@@ -11,7 +11,7 @@ import { EntityId } from '@moonweaveai/dsh-experimental-workspace-domain'
 import { DEFAULT_AUTONOMY_KEY, alignCharter, defaultAutonomy, overrideOf, type Autonomy } from './charterAutonomy.ts'
 import { personEntity } from './people.ts'
 import {
-  PERSON_KIND, bump, invalid, putPatches, requireManager, translate, type PeopleContext, type PeopleDomain,
+  PERSON_KIND, bump, forbidden, invalid, putPatches, requireManager, translate, type PeopleContext, type PeopleDomain,
 } from './support.ts'
 
 const choice = z.enum(['ask', 'full'])
@@ -32,7 +32,7 @@ function registerAutonomyActions(ctx: PeopleContext, domain: PeopleDomain, initi
       authority: 'routine', actionClass: 'workforce', input: setAutonomyInput,
       plan(input, actor) {
         // The charter change carries a member's approval; an agent cannot approve its own or another agent's autonomy.
-        if (actor.kind === 'agent') throw invalid('settings.agent-change')
+        if (actor.kind === 'agent') throw forbidden('settings.agent-change', { kind: PERSON_KIND, id: EntityId(input.agent) })
         requireManager(ctx, actor)
         const before = liveAgent(ctx, actor, input.agent)
         const prior = overrideOf(domain, before.id) ?? null
@@ -60,7 +60,7 @@ function registerAutonomyActions(ctx: PeopleContext, domain: PeopleDomain, initi
     workspace.registerAction('setDefaultAutonomy', {
       authority: 'routine', actionClass: 'workforce', input: setDefaultInput,
       plan(input, actor) {
-        if (actor.kind === 'agent') throw invalid('settings.agent-change')
+        if (actor.kind === 'agent') throw forbidden('settings.agent-change', { kind: 'settings', id: EntityId('workspace') })
         requireManager(ctx, actor)
         const prior = defaultAutonomy(domain, initial)
         return {

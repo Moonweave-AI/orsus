@@ -10,6 +10,8 @@ import type { HumanInboxItem, InboxChangeListener, NewInboxItem } from '@moonwea
 import * as domainPlugin from '@moonweaveai/dsh-experimental-workspace-domain'
 import type { ActResult, WorkspaceActor, WorkspaceChange } from '@moonweaveai/dsh-experimental-workspace-domain'
 import type { AllowanceRecord } from '@moonweaveai/dsh-experimental-autonomy'
+import type { BundleInfo } from '@moonweaveai/dsh-plugin-manager'
+import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import * as plugin from '../src/index.ts'
 
 interface Capabilities {
@@ -41,14 +43,51 @@ class FakeInbox {
     this.items.push(stored)
     return Promise.resolve(stored)
   }
+  postSystemAlert(alert: { source: string; incidentId: string; to: readonly string[]; title: string; body: string }) {
+    const item: HumanInboxItem = { ...alert, id: `alert-${this.items.length + 1}`, state: 'open', kind: 'alert' } as never
+    this.items.push(item)
+    return Promise.resolve({ item, created: true })
+  }
+  get(id: string): HumanInboxItem | undefined {
+    return this.items.find(item => item.id === id)
+  }
+  decide(id: string, decision: string) {
+    const item = this.get(id) as { state: string }
+    item.state = decision
+    return Promise.resolve(item)
+  }
   onChange(listener: InboxChangeListener): () => void {
     this.listeners.add(listener)
     return () => { this.listeners.delete(listener) }
   }
 }
 
+/** A bundle row of the fake plugin manager. */
+export type FakeBundle = Partial<BundleInfo> & { name: string }
+
+/** An MCP server of the fake resource runtime. */
+export interface FakeServer {
+  name: string
+  oauth: boolean
+  state?: { status: string; lastError?: string }
+  /** What `oauth().begin()` answers. */
+  begin?: { status: 'authorized' } | { status: 'redirect'; authorizationUrl: string }
+}
+
+const fullBundle = (row: FakeBundle): BundleInfo => ({
+  official: false, availability: 'profile', enabled: false, installed: false, optional: false, removable: true,
+  rows: [], overrides: [], profileOverrides: [], ...row,
+})
+
 /** Host plus the members, agents, and fake lifecycle services the people tests need. */
-export async function setup(options: { defaultAgentModel?: string } = {}) {
+export async function setup(options: {
+  defaultAgentModel?: string
+  bundles?: FakeBundle[]
+  servers?: FakeServer[]
+  skills?: boolean
+  /** Writes rows into the people domain before the plugin starts. */
+  seed?: (domain: Domain<typeof plugin.peopleDomainSpec>) => Promise<void>
+} = {}) {
   vi.useFakeTimers({ toFake: ['Date'] })
   const ctx = new Context()
   await mountMemoryStorageDomain(ctx)
@@ -78,7 +117,8 @@ export async function setup(options: { defaultAgentModel?: string } = {}) {
   resident('ask', 'Ask')
   resident('full', 'Full', 3)
   const clock = createFakeClock(new Date('2026-11-12T12:00:00.000Z'))
-  ctx.provide('humanInbox', new FakeInbox() as never)
+  const inbox = new FakeInbox()
+  ctx.provide('humanInbox', inbox as never)
   // Stored residents are immutable snapshots, so readers get copies.
   const snapshot = (row: FakeResident | undefined) => row === undefined ? undefined : structuredClone(row)
   const amendCharter = vi.fn((id: string, patch: { autonomy?: FakeResident['charter']['autonomy'] }, expectedRevision: number) => {
@@ -143,6 +183,50 @@ export async function setup(options: { defaultAgentModel?: string } = {}) {
     retire: (_: unknown, id: string) => lifecycle.archive(id),
     restore: (_: unknown, id: string) => lifecycle.restore(id),
   } as never)
+  const bundles = options.bundles ?? []
+  const change = (result: object = {}) => Promise.resolve({ changed: true, application: 'applied', stage: 'enable', target: '', ...result })
+  const manager = {
+    listBundles: vi.fn(() => Promise.resolve(bundles.map(fullBundle))),
+    inspect: vi.fn((): Promise<object> => Promise.resolve({ status: 'accepted', kind: 'registry', bundle: true, registry: 'npm' })),
+    installBundle: vi.fn((spec: string, _options?: object) => {
+      const row = bundles.find(item => item.name === spec)
+      if (row !== undefined) Object.assign(row, { installed: true, enabled: true })
+      return change({ stage: 'install' })
+    }),
+    removeBundle: vi.fn((name: string) => {
+      const at = bundles.findIndex(item => item.name === name)
+      if (at >= 0) bundles.splice(at, 1)
+      return change({ stage: 'remove' })
+    }),
+    setBundleEnabled: vi.fn((name: string, enabled: boolean) => {
+      Object.assign(bundles.find(item => item.name === name) ?? {}, { enabled })
+      return change()
+    }),
+  }
+  if (options.bundles !== undefined) ctx.provide('pluginManager', manager as never)
+  const servers = options.servers ?? []
+  const oauthOf = vi.fn((name: string) => ({ begin: () => Promise.resolve(servers.find(item => item.name === name)?.begin ?? { status: 'authorized' }) }))
+  const reconnect = vi.fn(() => Promise.resolve())
+  if (options.servers !== undefined) {
+    ctx.provide('mcpResources', {
+      list: () => servers.map(({ name, oauth, state }) => ({ name, oauth, ...state === undefined ? {} : { state } })),
+      oauth: oauthOf, reconnect,
+    } as never)
+  }
+  const registered = new Map<string, { name: string; description: string; content: string }>()
+  if (options.skills === true) {
+    ctx.provide('skills', {
+      register: (skill: { name: string; description: string; content: string }) => {
+        registered.set(skill.name, skill)
+        return () => { registered.delete(skill.name) }
+      },
+    } as never)
+  }
+  if (options.seed !== undefined) {
+    const seeding = await ctx.storageDomain.open(plugin.peopleDomainSpec)
+    await options.seed(seeding)
+    await seeding.close()
+  }
   await ctx.plugin(domainPlugin, domainPlugin.Config({ approvalTtlMinutes: 60, activityPageSize: 50, activityScanLimit: 200 }))
   await ctx.plugin(plugin, plugin.Config({ defaultAgentModel: options.defaultAgentModel ?? 'mock/default' }))
   const changes: WorkspaceChange[] = []
@@ -162,7 +246,7 @@ export async function setup(options: { defaultAgentModel?: string } = {}) {
   return {
     ctx, registry, space, owner, allowances, admin, member, guest, residents, resident, lifecycle, amendCharter, frozen, changes,
     human, agent, act, undo, clock,
-    domain: ctx.workspaceDomain,
+    domain: ctx.workspaceDomain, manager, bundles, servers, reconnect, oauthOf, inbox, registered,
   }
 }
 

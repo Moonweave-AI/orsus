@@ -11,8 +11,8 @@ import { OrgError, type MemberRef } from '@moonweaveai/dsh-experimental-org'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident'
 import { DocsStateError, SpaceStateError } from '@moonweaveai/dsh-space'
 import {
-  EntityId, WorkspaceActionInvalid,
-  type EntityFilter, type EntityPage, type EntityPatch, type I18nParam, type WorkspaceActor, type WorkspaceEntity,
+  EntityId, WorkspaceActionForbidden, WorkspaceActionInvalid,
+  type EntityFilter, type EntityPage, type EntityRef, type EntityPatch, type I18nParam, type WorkspaceActor, type WorkspaceEntity,
 } from '@moonweaveai/dsh-experimental-workspace-domain'
 import type { peopleDomainSpec } from './schema.ts'
 
@@ -36,13 +36,24 @@ export interface PeopleEnv {
   readonly domain: PeopleDomain
 }
 
-/** Kind names of the people area. */
+/** Kind name of members and agents. */
 export const PERSON_KIND = 'person'
+/** Kind name of organization teams. */
 export const TEAM_KIND = 'team'
+/** Kind name of organization roles. */
 export const ROLE_KIND = 'role'
+/** Kind name of Spaces. */
 export const SPACE_KIND = 'space'
+/** Kind name of member themes. */
 export const THEME_KIND = 'theme'
+/** Kind name of autonomy allowances. */
 export const ALLOWANCE_KIND = 'allowance'
+/** Kind name of plugin bundles and MCP connectors. */
+export const PLUGIN_KIND = 'plugin'
+/** Kind name of workspace skills. */
+export const SKILL_KIND = 'skill'
+/** Kind name of the credential inventory. */
+export const CREDENTIAL_KIND = 'credential'
 
 /**
  * Build a refusal result.
@@ -52,6 +63,16 @@ export const ALLOWANCE_KIND = 'allowance'
  */
 export function invalid(key: string, params?: Readonly<Record<string, I18nParam>>): WorkspaceActionInvalid {
   return new WorkspaceActionInvalid(params === undefined ? { key } : { key, params })
+}
+
+/**
+ * Build a refusal for an action the actor may never run, which the domain logs and returns as `forbidden`.
+ * @param key - dictionary key of the reason; the activity row carries it too.
+ * @param target - entity the refused action named.
+ * @returns the error an action throws from `plan`.
+ */
+export function forbidden(key: string, target: EntityRef): WorkspaceActionForbidden {
+  return new WorkspaceActionForbidden({ key }, target, { key })
 }
 
 /**

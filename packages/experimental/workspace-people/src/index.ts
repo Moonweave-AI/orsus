@@ -15,18 +15,26 @@ import type {} from '@moonweaveai/dsh-experimental-workspace-domain'
 import type {} from '@moonweaveai/dsh-space'
 import type {} from '@moonweaveai/dsh-member-preferences'
 import type {} from '@moonweaveai/dsh-experimental-autonomy'
+import type {} from '@moonweaveai/dsh-experimental-human-inbox'
+import type {} from '@moonweaveai/dsh-plugin-manager'
+import type {} from '@moonweaveai/dsh-mcp-resources'
+import type {} from '@moonweaveai/dsh-skill'
 import { registerAutonomy } from './autonomy.ts'
 import type { Autonomy } from './charterAutonomy.ts'
 import { registerPeople } from './people.ts'
+import { registerPurge } from './purge.ts'
+import { registerCredentials } from './credentials.ts'
+import { loadCatalog, registerPlugins } from './plugins.ts'
 import { peopleDomainSpec } from './schema.ts'
+import { registerSkills } from './skills.ts'
 import { registerSpaces } from './spaces.ts'
-import { PERSON_KIND, ROLE_KIND, SPACE_KIND, TEAM_KIND, THEME_KIND, ALLOWANCE_KIND } from './support.ts'
+import { PERSON_KIND, ROLE_KIND, SPACE_KIND, TEAM_KIND, THEME_KIND, ALLOWANCE_KIND, PLUGIN_KIND, SKILL_KIND, CREDENTIAL_KIND } from './support.ts'
 import { registerTeams } from './teams.ts'
 import { registerThemes } from './themes.ts'
 import { registerAllowances } from './allowances.ts'
 
 export * from './schema.ts'
-export { PERSON_KIND, ROLE_KIND, SPACE_KIND, TEAM_KIND, THEME_KIND, ALLOWANCE_KIND }
+export { PERSON_KIND, ROLE_KIND, SPACE_KIND, TEAM_KIND, THEME_KIND, ALLOWANCE_KIND, PLUGIN_KIND, SKILL_KIND, CREDENTIAL_KIND }
 
 /** Cordis plugin name. */
 export const name = 'workspace-people'
@@ -59,6 +67,7 @@ export const Config: z<ConfigInput, Config> = z.object({
  */
 export async function apply(ctx: Context, config: Config): Promise<void> {
   const domain = await ctx.storageDomain.open(peopleDomainSpec)
+  const plugins = await loadCatalog({ ctx, domain })
   ctx.effect(function* () {
     yield () => domain.close()
     yield registerPeople(ctx, domain, config)
@@ -67,5 +76,9 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     yield registerSpaces({ ctx, domain })
     yield registerThemes({ ctx, domain })
     yield registerAllowances({ ctx, domain })
+    yield registerPlugins({ ctx, domain }, plugins)
+    yield registerSkills({ ctx, domain })
+    yield registerPurge({ ctx, domain })
+    yield registerCredentials({ ctx, domain }, plugins)
   }, 'workspace-people')
 }

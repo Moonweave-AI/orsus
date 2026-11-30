@@ -21,7 +21,7 @@ import {
 import { alignCharter, defaultAutonomy, overrideOf } from './charterAutonomy.ts'
 import { bindingsOf, consequenceOf, handOver, holdingsOf } from './departure.ts'
 import {
-  PERSON_KIND, bump, dropPatch, invalid, memberRef, pageOf, putPatch, putPatches, requireManager, revOf, translate,
+  PERSON_KIND, bump, dropPatch, forbidden, invalid, memberRef, pageOf, putPatch, putPatches, requireManager, revOf, translate,
   type PeopleContext, type PeopleDomain, type PeopleSettings,
 } from './support.ts'
 
@@ -143,6 +143,7 @@ function humanEntity(ctx: PeopleContext, domain: PeopleDomain, spaceId: string, 
  * @returns the entity, or undefined when no such person is in the Space.
  */
 export function personEntity(ctx: PeopleContext, domain: PeopleDomain, id: string, spaceId: string): WorkspaceEntity | undefined {
+  if (domain.table('purged').get(id) !== undefined) return undefined
   const resident = ctx.residents.get(ResidentId(id))
   if (resident !== undefined) return resident.charter.personaPage.spaceId === spaceId ? agentEntity(ctx, domain, resident) : undefined
   return humanEntity(ctx, domain, spaceId, id)
@@ -154,12 +155,19 @@ function listPeople(ctx: PeopleContext, domain: PeopleDomain, filter: EntityFilt
     .map(row => humanEntity(ctx, domain, actor.spaceId, row.principalId))
     .filter((entity): entity is WorkspaceEntity => entity !== undefined)
   const agents = kind === 'human' ? [] : ctx.residents.list()
-    .filter(resident => resident.charter.personaPage.spaceId === actor.spaceId)
+    .filter(resident => resident.charter.personaPage.spaceId === actor.spaceId && domain.table('purged').get(resident.id) === undefined)
     .map(resident => agentEntity(ctx, domain, resident))
   return pageOf([...humans, ...agents], filter)
 }
 
-function lifecycleFor(ctx: PeopleContext, actor: WorkspaceActor) {
+/**
+ * The agent lifecycle calls as the actor makes them: a member through agent management, an agent through its own
+ * lifecycle authority.
+ * @param ctx - Host services.
+ * @param actor - who acts.
+ * @returns create, update, archive, and restore calls bound to the actor.
+ */
+export function lifecycleFor(ctx: PeopleContext, actor: WorkspaceActor) {
   if (actor.kind === 'human') {
     const manager = { principalId: actor.id, spaceId: actor.spaceId }
     return {
@@ -227,7 +235,7 @@ function registerAgentActions(ctx: PeopleContext, domain: PeopleDomain, settings
         rejectUnsupported({ id: input.id })
         requireManager(ctx, actor)
         // An agent creator may not hand out autonomy it cannot approve; the lifecycle clamps the rest to its own.
-        if (actor.kind === 'agent' && input.autonomy !== undefined) throw invalid('access.exceed-creator')
+        if (actor.kind === 'agent' && input.autonomy !== undefined) throw forbidden('access.exceed-creator', { kind: PERSON_KIND, id: EntityId(input.name), label: input.name })
         const profile = { ...profilePatchOf(input), ...input.autonomy === undefined ? {} : { autonomy: input.autonomy } }
         const model = input.model ?? (settings.defaultAgentModel === '' ? undefined : settings.defaultAgentModel)
         if (model === undefined) throw invalid('agent.model-required')
@@ -362,7 +370,10 @@ function registerAgentActions(ctx: PeopleContext, domain: PeopleDomain, settings
           target: target(before.id, before.name),
           text: { key: 'people.agent-restored', params: { name: before.name } },
           ask: { key: 'people.agent-restore-ask', params: { name: before.name } },
-          apply: () => apply(ctx, domain, before.id, actor, () => lifecycleFor(ctx, actor).restore(before.id)),
+          apply: () => apply(ctx, domain, before.id, actor, async () => {
+            await lifecycleFor(ctx, actor).restore(before.id)
+            await domain.transaction((tx) => { tx.table('purged').delete(before.id) })
+          }),
           inverse: () => ({ action: 'retireAgent', input: { id: before.id } }),
         }
       },
@@ -473,7 +484,7 @@ function registerMemberActions(ctx: PeopleContext, domain: PeopleDomain): Array<
     workspace.registerAction('setMemberRole', {
       authority: 'routine', actionClass: 'workforce', input: setMemberRoleInput,
       plan(input, actor) {
-        humanOnly(actor)
+        if (actor.kind === 'agent') throw forbidden('settings.agent-change', { kind: PERSON_KIND, id: EntityId(input.id) })
         requireManager(ctx, actor)
         const before = ownMember(input.id, actor)
         const prior = SPACE_ROLE[before['role'] as 'admin' | 'member' | 'viewer']

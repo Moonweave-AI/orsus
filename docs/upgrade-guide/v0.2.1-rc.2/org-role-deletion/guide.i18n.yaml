@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.1-rc.2/org-role-deletion/guide.md
+/:
+  en: 3c636894e0d9666e
+  zh: e6ef7ba403e99afb
+/organization-roles-can-be-deleted-restored-and-moved:
+  en: 51922bc178157aa9
+  zh: 0c91a4d2922b71ec
+/organization-roles-can-be-deleted-restored-and-moved/change:
+  en: c1a716f38907678e
+  zh: a583e0e7d0bdbf23
+/organization-roles-can-be-deleted-restored-and-moved/migration:
+  en: 79796e6b7af48b29
+  zh: 2aab60fff6ff3920
