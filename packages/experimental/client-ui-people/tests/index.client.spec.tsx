@@ -1,0 +1,78 @@
+/* oxlint-disable @stylistic/max-len -- one-line fixtures */
+// @vitest-environment jsdom
+/** Browser entry: registers the panel, the peek, the sidebar entry, the breadcrumbs, and loads the kinds. */
+import { cleanup, render, screen } from '@testing-library/react'
+import type { ReactNode } from 'react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { apply, inject, PANEL_ID, PEOPLE_PEEK } from '../src/client/index.ts'
+import { memberPage } from '../src/client/member-page.ts'
+
+afterEach(cleanup)
+
+function fakeContext(signal: AbortSignal | undefined = new AbortController().signal) {
+  const effects: unknown[] = []
+  const registered: { slot: string; key?: unknown; id?: unknown; label?: () => string; component: unknown; inject?: () => unknown }[] = []
+  const peeks = new Map<string, { crumbs: (id: string) => { getSnapshot: () => readonly { label: string }[]; set: (value: readonly { label: string }[]) => void }; expand: () => void }>()
+  const views: Record<string, { byId: Map<string, { name: string }> }> = { role: { byId: new Map([['r1', { name: 'Designer' }]]) }, person: { byId: new Map([['p1', { name: 'Ming' }]]) } }
+  const access = { subscribe: () => () => undefined, getSnapshot: () => ({ revision: 1, signal }) }
+  const store = { load: vi.fn(async () => undefined), view: (kind: string) => views[kind], getSnapshot: () => ({ link: 'live' }), subscribe: () => () => undefined }
+  const labels: string[] = []
+  const ctx = {
+    effect: (fn: () => unknown) => { const result = fn(); effects.push(result); return result },
+    locale: { register: vi.fn(() => () => undefined), bind: () => (key: string) => key, subscribe: (fn: () => void) => { labels.push('s'); fn(); return () => undefined } },
+    workspaceStore: store,
+    uiSpaceMemberAccess: access,
+    sidePeek: { open: vi.fn(), register: (kind: unknown, spec: never) => { peeks.set(String(kind), spec); return () => undefined } },
+    breadcrumbs: { register: vi.fn(() => () => undefined) },
+    slots: {
+      inject: (_slot: string, fn: () => unknown) => { fn() },
+      register: (meta: { name: string; key?: unknown; id?: unknown; label?: () => string; inject?: () => unknown }, component: unknown) => { registered.push({ slot: meta.name, key: meta.key, id: meta.id, label: meta.label, component, inject: meta.inject }); return () => undefined },
+    },
+  }
+  return { ctx, registered, peeks, store, access, effects }
+}
+
+describe('client entry', () => {
+  it('declares the services it needs', () => {
+    expect(inject).toContain('workspaceStore')
+  })
+
+  it('registers the panel, the peek, the sidebar entry, and loads the kinds', () => {
+    const { ctx, registered, peeks, store, effects } = fakeContext()
+    apply(ctx as never)
+    expect(store.load).toHaveBeenCalledWith('person')
+    expect(registered.map(row => [row.slot, row.key ?? row.id])).toEqual([['shell.peek', PEOPLE_PEEK], ['main', PANEL_ID], ['sidebar.panellist', PANEL_ID]])
+    expect(registered[2]!.label!()).toBe('title')
+    const injected = registered[1]!.inject!() as { hooks: { model: unknown }; openPeek: (id: string) => void }
+    injected.openPeek('p1')
+    expect((ctx.sidePeek.open as ReturnType<typeof vi.fn>).mock.calls[0]![0]).toMatchObject({ kind: PEOPLE_PEEK, id: 'p1' })
+    const peek = peeks.get(String(PEOPLE_PEEK))!
+    const first = peek.crumbs('p1')
+    expect(first.getSnapshot().map(crumb => crumb.label)).toEqual(['title', 'Ming'])
+    expect(peek.crumbs('p1')).toBe(first)
+    expect(peek.crumbs('role:r1').getSnapshot()[1]!.label).toBe('Designer')
+    expect(peek.crumbs('missing').getSnapshot()[1]!.label).toBe('missing')
+    expect(peek.expand()).toBeUndefined()
+    for (const dispose of effects) if (typeof dispose === 'function') dispose()
+  })
+})
+
+describe('memberPage', () => {
+  const Page = ({ text }: { text: string }): ReactNode => <p>{text}</p>
+  const access = (snapshot: { revision: number; signal: AbortSignal | undefined }) => ({ subscribe: () => () => undefined, getSnapshot: () => snapshot }) as never
+  it('shows the sign-in notice until the member is verified and the page afterwards', () => {
+    const Out = memberPage(access({ revision: 0, signal: undefined }), Page, () => 'Sign in')
+    render(<Out text="page" />)
+    expect(screen.getByRole('status').textContent).toBe('Sign in')
+    cleanup()
+    const aborted = new AbortController()
+    aborted.abort()
+    const Gone = memberPage(access({ revision: 1, signal: aborted.signal }), Page, () => 'Sign in')
+    render(<Gone text="page" />)
+    expect(screen.getByRole('status')).toBeTruthy()
+    cleanup()
+    const In = memberPage(access({ revision: 1, signal: new AbortController().signal }), Page, () => 'Sign in')
+    render(<In text="page" />)
+    expect(screen.getByText('page')).toBeTruthy()
+  })
+})

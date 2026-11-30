@@ -115,4 +115,45 @@ describe('Org', () => {
     expect(await screen.findByText('Sent to the Inbox for approval. It applies once approved.')).toBeTruthy()
     expect(applied.ok).toBe(true)
   })
+
+  it('moves focus between chart cards with the arrow keys by their position', () => {
+    page()
+    const cards = [...document.querySelectorAll<HTMLElement>('[data-nav]')]
+    const place = (el: HTMLElement, left: number, top: number): void => {
+      const box = { left, top, width: 100, height: 40, right: left + 100, bottom: top + 40, x: left, y: top }
+      el.getBoundingClientRect = () => ({ ...box, toJSON: () => ({}) })
+    }
+    cards.forEach((el, index) => { place(el, (index % 3) * 200, Math.floor(index / 3) * 100) })
+    const [first, second] = cards
+    first!.focus()
+    fireEvent.keyDown(first!, { key: 'ArrowRight' })
+    expect(document.activeElement).toBe(second)
+    fireEvent.keyDown(second!, { key: 'ArrowLeft' })
+    expect(document.activeElement).toBe(first)
+    fireEvent.keyDown(first!, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(cards[3])
+    fireEvent.keyDown(cards[3]!, { key: 'ArrowUp' })
+    expect(document.activeElement).toBe(first)
+    fireEvent.keyDown(first!, { key: 'ArrowLeft' })
+    expect(document.activeElement).toBe(first)
+    fireEvent.keyDown(first!, { key: 'a' })
+    document.body.focus()
+    fireEvent.keyDown(document.body.querySelector('[data-nav]')!, { key: 'ArrowRight' })
+  })
+
+  it('resets the team filter from its menu and offers undo on the toast of an assignment', async () => {
+    const undo = vi.fn(async () => applied)
+    const commands = controller({ assign: vi.fn(async () => ({ ok: true, value: null, undo })) })
+    page(model, commands)
+    fireEvent.click(screen.getByRole('button', { name: 'All teams' }))
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Growth' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Growth' }))
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'All teams' }))
+    expect(screen.getByRole('button', { name: 'All teams' })).toBeTruthy()
+    assignVacant()
+    fireEvent.click((await screen.findAllByRole('menuitem'))[0]!)
+    fireEvent.click(await screen.findByRole('button', { name: 'Undo' }))
+    await waitFor(() => { expect(undo).toHaveBeenCalled() })
+    expect(await screen.findByText('Undone')).toBeTruthy()
+  })
 })
