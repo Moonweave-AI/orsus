@@ -5,7 +5,7 @@ import { cleanup, render, screen } from '@testing-library/react'
 import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
 import { SlotTestRuntime } from '@moonweaveai/dsh-client-test-runtime'
 import * as clientEntry from '../src/client/index.ts'
-import { CustomizeIcon, SettingsIcon } from '../src/client/CustomizeIcon.tsx'
+import { CustomizeIcon } from '../src/client/CustomizeIcon.tsx'
 import { en } from '../src/client/locales.ts'
 import { memberPage } from '../src/client/member-page.ts'
 
@@ -31,31 +31,33 @@ async function setup() {
   runtime.ctx.provide('locale', locale)
   runtime.slots.installLocale(locale)
   locale.setLocale('en')
-  await runtime.declare({ 'main': { kind: 'keyed', scope: 'root' }, 'sidebar.panellist': { kind: 'list', scope: 'root' } })
+  await runtime.declare({ 'main': { kind: 'keyed', scope: 'root' }, 'sidebar.panellist': { kind: 'list', scope: 'root' }, 'settings.section': { kind: 'list', scope: 'root' } })
   const handle = await runtime.mount(clientEntry)
   return { runtime, handle, registered, locale }
 }
 
 describe('Customize browser plugin', () => {
-  it('registers both panels and sidebar entries, loads the kinds, and removes them on dispose', async () => {
+  it('registers the panel, sidebar entry, settings sections, loads the kinds, and removes them on dispose', async () => {
     const { runtime, handle, registered, locale } = await setup()
     expect(clientEntry.inject).toContain('workspaceStore')
-    expect(runtime.slots.entries('main').map(entry => entry.options['key'])).toEqual([clientEntry.PANEL_ID, clientEntry.SETTINGS_PANEL_ID])
+    expect(runtime.slots.entries('main').map(entry => entry.options['key'])).toEqual([clientEntry.PANEL_ID])
     const items = runtime.slots.entries('sidebar.panellist')
-    expect(items.map(entry => entry.component)).toEqual([CustomizeIcon, SettingsIcon])
-    expect(registered).toEqual([clientEntry.PANEL_ID, clientEntry.SETTINGS_PANEL_ID])
+    expect(items.map(entry => entry.component)).toEqual([CustomizeIcon])
+    expect(registered).toEqual([clientEntry.PANEL_ID])
+    const sections = runtime.slots.entries('settings.section').map((entry) => { const options = entry.options; return [options['id'], 'label' in options && typeof options.label === 'function' ? options.label() : undefined] })
+    expect(sections).toEqual([['agents', en.agents], ['credentials', en.credentials]])
     expect(store.load).toHaveBeenCalledWith('plugin')
     expect(store.load).toHaveBeenCalledWith('credential')
     const labels = items.map((entry) => { const options = entry.options; return 'label' in options && typeof options.label === 'function' ? options.label() : undefined })
-    expect(labels).toEqual([en.customize, en.settings])
+    expect(labels).toEqual([en.customize])
     locale.setLocale('zh')
     await handle.dispose()
     expect(runtime.slots.entries('main')).toHaveLength(0)
   })
 
-  it('renders the sidebar glyphs', () => {
-    render(<><CustomizeIcon size={16} /><SettingsIcon size={16} /></>)
-    expect(document.querySelectorAll('svg')).toHaveLength(2)
+  it('renders the sidebar glyph', () => {
+    render(<CustomizeIcon size={16} />)
+    expect(document.querySelectorAll('svg')).toHaveLength(1)
   })
 })
 

@@ -7,7 +7,7 @@ import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
 import type { WorkspaceStore } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
 import type { Outcome } from '../src/client/controller.ts'
 import { en } from '../src/client/locales.ts'
-import { Settings } from '../src/client/Settings.tsx'
+import { AgentsSettings, CredentialsSettings } from '../src/client/Settings.tsx'
 import { SettingsController, type SettingsModel } from '../src/client/settings-controller.ts'
 import type { AllowanceEntity, CredentialEntity } from '../src/client/types.ts'
 
@@ -21,9 +21,9 @@ const model = (patch: Partial<SettingsModel> = {}): SettingsModel => ({
   agents: [{ id: 'a1', name: 'Atlas', autonomy: null }, { id: 'a2', name: 'Quill', autonomy: 'full' }], plugins: new Map([['web', 'Web search']]), ...patch,
 })
 const ok: Outcome = { ok: true, value: 'x' }
-function mount(value: SettingsModel, overrides: Record<string, unknown> = {}) {
+function mount(value: SettingsModel, overrides: Record<string, unknown> = {}, section: 'agents' | 'credentials' = 'agents') {
   const commands = { reload: vi.fn(), addCredential: vi.fn(async () => ok), rotateCredential: vi.fn(async () => ok), deleteCredential: vi.fn(async () => ok), setAutonomy: vi.fn(async () => ok), revokeAllowance: vi.fn(async () => ok), ...overrides }
-  render(<Settings t={t} useModel={select => select(value)} commands={commands as never} />)
+  render(section === 'agents' ? <AgentsSettings t={t} useModel={select => select(value)} commands={commands as never} /> : <CredentialsSettings t={t} useModel={select => select(value)} commands={commands as never} />)
   return commands
 }
 
@@ -53,8 +53,7 @@ describe('Settings page', () => {
     expect(screen.getByText(en.noActiveAllowances)).toBeTruthy()
   })
   it('lists credentials, rotates one, and deletes one that plugins use', async () => {
-    const commands = mount(model())
-    fireEvent.click(screen.getByRole('button', { name: en.credentials }))
+    const commands = mount(model(), {}, 'credentials')
     expect(screen.getByText(en.notUsed)).toBeTruthy()
     fireEvent.click(screen.getAllByRole('button', { name: en.rotate })[0]!)
     await waitFor(() => { expect(commands.rotateCredential).toHaveBeenCalledWith('c1') })
@@ -68,8 +67,7 @@ describe('Settings page', () => {
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en.cancel }))
   })
   it('adds a credential after validating the reference', async () => {
-    const commands = mount(model({ credentials: [credential()] }))
-    fireEvent.click(screen.getByRole('button', { name: en.credentials }))
+    const commands = mount(model({ credentials: [credential()] }), {}, 'credentials')
     fireEvent.click(screen.getByRole('button', { name: en.addCredential }))
     const dialog = screen.getByRole('dialog')
     const add = within(dialog).getByRole('button', { name: en.add }) as HTMLButtonElement
@@ -97,8 +95,7 @@ describe('Settings page', () => {
     await waitFor(() => { expect(undo).toHaveBeenCalled() })
   })
   it('shows an empty credentials list', () => {
-    mount(model({ credentials: [] }))
-    fireEvent.click(screen.getByRole('button', { name: en.credentials }))
+    mount(model({ credentials: [] }), {}, 'credentials')
     expect(screen.getByText(en.noCredentialsYetTheyAre)).toBeTruthy()
   })
 })

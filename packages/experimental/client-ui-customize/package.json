@@ -34,6 +34,7 @@
         "@moonweaveai/dsh-client-ui-layout",
         "@moonweaveai/dsh-client-ui-primitives",
         "@moonweaveai/dsh-client-ui-renderer",
+        "@moonweaveai/dsh-client-ui-settings",
         "@moonweaveai/dsh-client-ui-sidebar",
         "@moonweaveai/dsh-client-ui-space",
         "@moonweaveai/dsh-experimental-client-workspace-store"
@@ -59,6 +60,7 @@
     "@moonweaveai/dsh-client-ui-layout": "workspace:*",
     "@moonweaveai/dsh-client-ui-primitives": "workspace:*",
     "@moonweaveai/dsh-client-ui-renderer": "workspace:*",
+    "@moonweaveai/dsh-client-ui-settings": "workspace:*",
     "@moonweaveai/dsh-client-ui-sidebar": "workspace:*",
     "@moonweaveai/dsh-client-ui-slots": "workspace:*",
     "@moonweaveai/dsh-client-ui-space": "workspace:*",

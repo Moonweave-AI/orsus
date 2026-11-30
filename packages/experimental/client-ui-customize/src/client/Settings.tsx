@@ -1,5 +1,5 @@
 /* oxlint-disable @stylistic/max-len -- one-line handlers keep the port diffable against the design lab page */
-/** Settings page: agent autonomy with active allowances, and credential references, over the workspace store. */
+/** Settings sections: agent autonomy with active allowances, and credential references, over the workspace store. */
 import { useState, type ReactNode } from 'react'
 import {
   Dialog, IconCheckCircleOutlineRegular, IconPlusOutlineRegular, IconRefreshOutlineRegular, IconTrashOutlineRegular, Toast, lab,
@@ -11,7 +11,7 @@ import type { SettingsController, SettingsModel } from './settings-controller.ts
 import type { CredentialEntity } from './types.ts'
 import css from './Settings.module.css'
 
-const { Avatar, Button, EmptyState, ErrorState, Field, Input, PageFrame, PageHeader, Segmented, Skeleton } = lab
+const { Avatar, Button, EmptyState, ErrorState, Field, Input, Segmented, Skeleton } = lab
 
 /** Services the registration injects. */
 export interface SettingsInjected {
@@ -24,7 +24,6 @@ export interface SettingsProps extends SettingsInjected {
   readonly useModel: SnapshotSelectorHook<SettingsModel>
 }
 
-type Section = 'agents' | 'credentials'
 type Dlg = { readonly kind: 'add' } | { readonly kind: 'delete'; readonly credential: CredentialEntity }
 type Notice = { readonly text: string; readonly undo?: (() => Promise<Outcome>) | undefined }
 
@@ -102,37 +101,62 @@ function AddDialog({ t, model, onClose, onAdd }: { readonly t: CustomizeT; reado
   )
 }
 
-/**
- * Settings page.
- * @param props - copy, the model hook, and the commands.
- * @returns the page.
- */
-export function Settings({ t, useModel, commands }: SettingsProps): ReactNode {
-  const model = useModel(state => state)
-  const [section, setSection] = useState<Section>('agents')
-  const [dialog, setDialog] = useState<Dlg | null>(null)
+function useReport(t: CustomizeT): { readonly notice: Notice | null; readonly clear: () => void; readonly run: (work: Promise<Outcome>, done: string) => void } {
   const [notice, setNotice] = useState<Notice | null>(null)
   const report = (outcome: Outcome, done: string): void => {
     if (outcome.ok) setNotice({ text: done, undo: outcome.undo })
     else setNotice({ text: t(outcome.key) })
   }
-  const run = (work: Promise<Outcome>, done: string): void => { void work.then((outcome) => { report(outcome, done) }) }
-  let body: ReactNode
+  return { notice, clear: () => { setNotice(null) }, run: (work, done) => { void work.then((outcome) => { report(outcome, done) }) } }
+}
+
+function Frame({ t, model, commands, children }: { readonly t: CustomizeT; readonly model: SettingsModel; readonly commands: SettingsController; readonly children: ReactNode }): ReactNode {
+  let body: ReactNode = children
   if (model.status === 'error') body = <ErrorState title={t('couldNotLoadSettings')} desc={t('theConnectionToTheWorkspace')} retryLabel={t('retry')} onRetry={() => { commands.reload() }} />
   else if (model.status === 'loading') body = <div className={css.skeleton} aria-busy="true" aria-label={t('loading')}>{[0, 1, 2].map(row => <Skeleton key={row} h={44} r={8} />)}</div>
-  else if (section === 'agents') body = <AgentsSection t={t} model={model} onAutonomy={(agent, autonomy) => { run(commands.setAutonomy(agent, autonomy), t('updated')) }} onRevoke={(id) => { run(commands.revokeAllowance(id), t('revoked')) }} />
-  else body = <CredentialsSection t={t} model={model} onAdd={() => { setDialog({ kind: 'add' }) }} onRotate={(id) => { run(commands.rotateCredential(id), t('rotated')) }} onDelete={(credential) => { setDialog({ kind: 'delete', credential }) }} />
-  const sections = [{ id: 'agents' as const, label: t('agents') }, { id: 'credentials' as const, label: t('credentials') }]
+  return <>{!model.online && <div className={css.banner} role="status">{t('youAreOfflineChangesSync')}</div>}{body}</>
+}
+
+function NoticeToast({ t, report }: { readonly t: CustomizeT; readonly report: ReturnType<typeof useReport> }): ReactNode {
+  const { notice, clear } = report
+  if (notice === null) return null
+  const undo = notice.undo
+  return <Toast text={notice.text} tone="success" {...undo === undefined ? {} : { actions: [{ label: t('undo'), onClick: () => { void undo().then((outcome) => { report.run(Promise.resolve(outcome), t('undone')) }) } }] }} onDone={clear} />
+}
+
+/**
+ * Agents section of Settings: per-agent autonomy and active allowances.
+ * @param props - copy, the model hook, and the commands.
+ * @returns the section.
+ */
+export function AgentsSettings({ t, useModel, commands }: SettingsProps): ReactNode {
+  const model = useModel(state => state)
+  const report = useReport(t)
   return (
-    <PageFrame width="wide" style={{ boxSizing: 'border-box' }}>
-      <PageHeader title={t('settings')} desc={t('agentAutonomyAllowancesAndCredential')} />
-      {!model.online && <div className={css.banner} role="status">{t('youAreOfflineChangesSync')}</div>}
-      <div className={css.layout}>
-        <nav className={css.nav} aria-label={t('settingsSections')}>
-          {sections.map(item => <button key={item.id} type="button" className={css.navItem} aria-current={section === item.id ? 'page' : undefined} onClick={() => { setSection(item.id) }}>{item.label}</button>)}
-        </nav>
-        <div className={css.content}>{body}</div>
-      </div>
+    <>
+      <Frame t={t} model={model} commands={commands}>
+        <AgentsSection t={t} model={model} onAutonomy={(agent, autonomy) => { report.run(commands.setAutonomy(agent, autonomy), t('updated')) }} onRevoke={(id) => { report.run(commands.revokeAllowance(id), t('revoked')) }} />
+      </Frame>
+      <NoticeToast t={t} report={report} />
+    </>
+  )
+}
+
+/**
+ * Credentials section of Settings: credential references with add, rotate, and delete.
+ * @param props - copy, the model hook, and the commands.
+ * @returns the section.
+ */
+export function CredentialsSettings({ t, useModel, commands }: SettingsProps): ReactNode {
+  const model = useModel(state => state)
+  const [dialog, setDialog] = useState<Dlg | null>(null)
+  const report = useReport(t)
+  const { run } = report
+  return (
+    <>
+      <Frame t={t} model={model} commands={commands}>
+        <CredentialsSection t={t} model={model} onAdd={() => { setDialog({ kind: 'add' }) }} onRotate={(id) => { run(commands.rotateCredential(id), t('rotated')) }} onDelete={(credential) => { setDialog({ kind: 'delete', credential }) }} />
+      </Frame>
       {dialog?.kind === 'add' && <AddDialog t={t} model={model} onClose={() => { setDialog(null) }} onAdd={(name, provider) => { setDialog(null); run(commands.addCredential(name, provider), t('credentialAdded')) }} />}
       {dialog?.kind === 'delete' && (
         <Dialog title={t('delete3', { name: dialog.credential.name })} size="sm" closeLabel={t('close')} onClose={() => { setDialog(null) }}
@@ -140,7 +164,7 @@ export function Settings({ t, useModel, commands }: SettingsProps): ReactNode {
           <ul className={css.cons}>{dialog.credential.usedBy.length > 0 && <li data-v="danger">{t('loseAccessAtOnceAnd', { names: dialog.credential.usedBy.map(id => model.plugins.get(id) ?? id).join(t('list.sep')) })}</li>}<li>{t('theReferenceIsRemovedThe')}</li></ul>
         </Dialog>
       )}
-      {notice !== null && <Toast text={notice.text} tone="success" {...notice.undo === undefined ? {} : { actions: [{ label: t('undo'), onClick: () => { void notice.undo?.().then((outcome) => { report(outcome, t('undone')) }) } }] }} onDone={() => { setNotice(null) }} />}
-    </PageFrame>
+      <NoticeToast t={t} report={report} />
+    </>
   )
 }
