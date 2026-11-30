@@ -121,7 +121,8 @@ export async function seed(home: string): Promise<number> {
   for (const team of DEMO_TEAMS) {
     const result = await ctx.workspaceDomain.act('createTeam', { name: team.name, owner: principals.get(team.owner) }, actor)
     if (!result.ok) throw new Error(`seed-people-demo: createTeam failed with ${result.status}`)
-    teams.set(team.key, String(result.value))
+    if (typeof result.value !== 'string') throw new Error('seed-people-demo: createTeam returned no id')
+    teams.set(team.key, result.value)
     applied += 1
   }
   for (const role of DEMO_ROLES) {
