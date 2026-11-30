@@ -308,7 +308,7 @@
 /* rows */
 /* ===== Rows ===== */
 .list { display: flex; flex-direction: column; }
-.lrow { position: relative; display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 0 12px; margin: 0 -12px; border-radius: var(--dsw-radius-8); transition: background var(--dsw-dur-color); width: calc(100% + 24px); text-align: left; }
+.lrow { box-sizing: border-box; position: relative; display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 0 12px; margin: 0 -12px; border-radius: var(--dsw-radius-8); transition: background var(--dsw-dur-color); width: calc(100% + 24px); text-align: left; }
 .lrow[data-dense='true'] { min-height: 32px; }
 .lrow[data-two='true'] { padding-top: 10px; padding-bottom: 10px; align-items: flex-start; }
 .lrow:hover, .lrow[data-s='hover'] { background: var(--dsw-state-hover); }

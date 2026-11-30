@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** Messages page: Data, Empty, Loading, and Error states, conversation selection, sending, and message actions. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
 import { bindSnapshotSelector, makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
 import type { EntityBase, KindView } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
@@ -261,5 +261,29 @@ describe('Messages page group flows', () => {
     fireEvent.click(screen.getByRole('button', { name: en.delete }))
     fireEvent.click(within(screen.getAllByRole('dialog').at(-1) as HTMLElement).getByRole('button', { name: en.deleteGroup }))
     await waitFor(() => { expect(act).toHaveBeenCalledWith('deleteGroup', { id: 'q4' }) })
+  })
+})
+
+describe('Messages page width', () => {
+  it('collapses the rail below 900px of page width and hides its toggle', () => {
+    let notify: ((entries: { contentRect: { width: number } }[]) => void) | undefined
+    const disconnect = vi.fn()
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: typeof notify) { notify = callback }
+      observe() {}
+      disconnect() { disconnect() }
+    })
+    try {
+      mount()
+      expect(screen.getByRole('button', { name: en.collapseConversations })).toBeTruthy()
+      act(() => { notify?.([{ contentRect: { width: 800 } }]) })
+      expect(screen.queryByRole('button', { name: en.collapseConversations })).toBeNull()
+      expect(screen.queryByRole('button', { name: en.expandConversations })).toBeNull()
+      act(() => { notify?.([]) })
+      act(() => { notify?.([{ contentRect: { width: 1000 } }]) })
+      expect(screen.getByRole('button', { name: en.collapseConversations })).toBeTruthy()
+      cleanup()
+      expect(disconnect).toHaveBeenCalled()
+    } finally { vi.unstubAllGlobals() }
   })
 })

@@ -43,6 +43,8 @@ type Dialog =
 
 const DETAILS_MIN = 260
 const DETAILS_MAX = 520
+/** Page width below which the conversation rail stays collapsed to avatars. */
+const NARROW_PAGE = 900
 
 function LoadingShell({ t }: { readonly t: MessagesT }) {
   return (
@@ -103,6 +105,7 @@ export function MessagesPage({ t, self, useGroups, useMessages, usePeople, act, 
   const [dialog, setDialog] = useState<Dialog | undefined>(undefined)
   const [notice, setNotice] = useState('')
   const [width, setWidth] = useState(296)
+  const [narrow, setNarrow] = useState(false)
   const root = useRef<HTMLDivElement>(null)
 
   const dir = useMemo(() => createDirectory(peopleView.items), [peopleView.items])
@@ -119,6 +122,14 @@ export function MessagesPage({ t, self, useGroups, useMessages, usePeople, act, 
     }
     return out
   }, [all])
+  const mounted = live?.id
+  useEffect(() => {
+    const el = root.current
+    if (el === null || typeof ResizeObserver === 'undefined') return undefined
+    const watch = new ResizeObserver(([entry]) => { if (entry !== undefined) setNarrow(entry.contentRect.width < NARROW_PAGE) })
+    watch.observe(el)
+    return () => { watch.disconnect() }
+  }, [mounted])
   useEffect(() => {
     const el = root.current?.querySelector<HTMLElement>('[data-thread-scroll]')
     if (el !== null && el !== undefined) el.scrollTop = el.scrollHeight
@@ -201,7 +212,7 @@ export function MessagesPage({ t, self, useGroups, useMessages, usePeople, act, 
     <div className={css.ms} ref={root}>
       <Rail t={t} dir={dir} self={self} groups={groups} lastByConv={lastByConv} selected={live.id} onSelect={open}
         onNew={() => { setSheet(true) }}
-        query={query} onQuery={setQuery} collapsed={railOff} onToggle={() => { setRailOff(!railOff) }} />
+        query={query} onQuery={setQuery} collapsed={railOff || narrow} hideToggle={narrow} onToggle={() => { setRailOff(!railOff) }} />
       <section className={css.thread} aria-label={dmPeer(live, self) === undefined ? live.name : dir.name(dmPeer(live, self) ?? self)}>
         <ThreadHeader t={t} dir={dir} self={self} group={live} detailsOpen={details} onDetails={() => { setDetails(!details) }}
           pinned={pins.length} onPins={() => { setDetails(true) }} onSearch={() => { setDialog({ kind: 'search' }) }}

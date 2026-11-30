@@ -23,6 +23,9 @@ export type InboxTab = 'needs' | 'updates' | 'later' | 'done'
 /** Reach of an allow decision. `always` changes the agent's charter. */
 export type AllowScope = 'once' | 'session' | 'hour' | 'always'
 
+/** Order of the list outside Later and Done. */
+export type InboxSort = 'newest' | 'oldest' | 'risk'
+
 /** Sandbox risk shown on an approval. */
 export type InboxRisk = 'low' | 'medium' | 'high'
 
@@ -42,6 +45,15 @@ export interface InboxAnswer {
 
 /** Item kinds in the order the filter row lists them. */
 export const INBOX_KINDS: readonly InboxItemKind[] = ['approval', 'decision', 'review', 'question', 'failure', 'mention', 'info']
+
+/**
+ * Whether a bulk Deny may act on an item kind.
+ * @param kind - item kind.
+ * @returns true for approvals, the only kind that can be denied without an answer.
+ */
+export function isBulkDeny(kind: InboxItemKind): boolean {
+  return kind === 'approval'
+}
 
 /**
  * Whether an item kind only needs acknowledging.

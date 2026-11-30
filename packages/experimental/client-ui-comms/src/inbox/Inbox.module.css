@@ -19,8 +19,14 @@
 .search input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; font: inherit; font-size: var(--dsw-font-size-13); color: var(--dsw-text-1); }
 .search input::placeholder { color: var(--dsw-text-3); }
 
-.row { position: relative; }
-.row[data-unread]::before { content: ''; position: absolute; left: -12px; top: 50%; width: 6px; height: 6px; margin-top: -3px; border-radius: var(--dsw-radius-full); background: var(--dsx-accent-text); }
+/* List rows sit flush in the column; the unread dot keeps its gutter. */
+.scroll [role='listitem'] { padding-left: 24px !important; margin: 0; width: 100%; }
+.scroll [role='listitem'][data-unread='true']::before { left: 8px; }
+.grow { flex: 1; min-width: 0; }
+.toolrow { display: flex; align-items: center; gap: var(--dsw-space-2); min-height: 28px; padding: var(--dsw-space-2) 0 0; flex: none; }
+.bulk { display: flex; align-items: center; gap: var(--dsw-space-2); margin: var(--dsw-space-1) 0 0; padding: var(--dsw-space-2) var(--dsw-space-2) var(--dsw-space-2) var(--dsw-space-3); border-bottom: 1px solid var(--dsw-border-subtle); flex: none; }
+.bulkCount { font-size: var(--dsw-font-size-13); font-weight: var(--dsw-font-weight-medium); color: var(--dsw-text-1); font-variant-numeric: tabular-nums; }
+.confirmList { margin: var(--dsw-space-3) 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--dsw-space-2); max-height: 180px; overflow: auto; font-size: var(--dsw-font-size-13); color: var(--dsw-text-2); }
 .badges { display: inline-flex; align-items: center; gap: var(--dsw-space-2); }
 .ago { font-size: var(--dsw-font-size-12); color: var(--dsw-text-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .mark { background: var(--dsx-accent-soft); color: var(--dsx-accent-text); border-radius: var(--dsw-radius-4); padding: 0 1px; }

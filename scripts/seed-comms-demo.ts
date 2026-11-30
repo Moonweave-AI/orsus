@@ -164,24 +164,32 @@ async function main(): Promise<void> {
     for (const title of session.checkpoints) await act('createCheckpoint', { session: id, title })
   }
 
-  // Approvals that carry a tool call expire when the Host restarts, so only the already allowed one names a call.
+  // Approvals that carry a tool call expire when the Host restarts, so the one that names a call stays open for the review.
   const post = async (kind: string, agent: string, title: string, body: string, extra: Record<string, unknown> = {}) =>
     (await ctx.humanInbox.post({ kind, to: [owner], from: memberRef(agent), title, body, ...extra } as never)).id
   const call = (session: string, toolName: string, args: string) => ({ toolCall: { sessionId: `product-${session}`, callId: `call-${toolName}-${session}`, toolName, arguments: args } })
   const risk = (level: 'low' | 'medium' | 'high', note: string) => ({ risk: { level, sandboxMode: 'workspace-write', note } })
-  await post('approval', 'scout', 'Scout wants to run the core package tests', 'Runs in the sandbox for up to 5 minutes.', { ...risk('high', 'Every shell command counts as high risk; this one only reads code and runs tests.') })
-  await post('approval', 'atlas', 'Atlas wants to push to main', '18 tests pass; touches only the auth folder.', { ...risk('high', 'Pushes to the protected branch.') })
-  await post('question', 'ledger', 'Vendor 1042 has no invoice and needs your call', '3 of 12 seats unused for 90 days.', { question: { questions: [{ id: 'q1', question: 'How should the missing invoice be handled?', header: 'Vendor 1042', options: [{ label: 'Ask the vendor', description: 'Ledger emails the vendor for the invoice.' }, { label: 'Book an estimate' }, { label: 'Skip this month' }], multiSelect: false }] } })
-  await post('draft', 'quill', 'Release moves to Dec 3; notify customers?', 'Quill drafted a notice for the customer list.', { draft: { to: ['customers@acme.co'], subject: 'Release date moved to Dec 3', body: 'Hello,\n\nThe v2.0 release moves to December 3 to finish the export fix.\n\nThe Acme team' } })
-  await post('proposal', 'atlas', 'Review: login timeout fix', '18 new tests.', { review: { spaceId: space.id, taskId: 'CAN-142', attemptId: 'attempt-1', sessionId: 'product-s1' } })
-  await post('alert', 'quill', 'Access to the sales sheet was denied', 'The Sheets connector needs to be authorized again.', { actions: [{ kind: 'reauth', provider: 'google' }] })
-  const g1 = await post('approval', 'quill', 'Quill wants to write the weekly draft', 'Writes one page.', { ...call('s3', 'write_page', '{"title":"Weekly draft"}'), ...risk('medium', 'Writes inside the Space.') })
+  // Newest first in the list: the requests are posted in the reverse of the order the page shows them.
   await post('approval', 'atlas', 'Atlas wants to add the 2.0 release to the calendar', 'Adds one calendar event.', { ...risk('low', 'Creates a calendar event.') })
+  await new Promise(resolve => setTimeout(resolve, 8))
+  await post('approval', 'quill', 'Quill wants to write the weekly draft', 'Writes one page.', { ...call('s3', 'write_page', '{"title":"Weekly draft"}'), ...risk('medium', 'Writes inside the Space.') })
+  await new Promise(resolve => setTimeout(resolve, 8))
+  await post('alert', 'quill', 'Access to the sales sheet was denied', 'The Sheets connector needs to be authorized again.', { actions: [{ kind: 'reauth', provider: 'google' }] })
+  await new Promise(resolve => setTimeout(resolve, 8))
+  await post('proposal', 'atlas', 'Review: login timeout fix', '18 new tests.', { review: { spaceId: space.id, taskId: 'CAN-142', attemptId: 'attempt-1', sessionId: 'product-s1' } })
+  await new Promise(resolve => setTimeout(resolve, 8))
+  await post('draft', 'quill', 'Release moves to Dec 3; notify customers?', 'Quill drafted a notice for the customer list.', { draft: { to: ['customers@acme.co'], subject: 'Release date moved to Dec 3', body: 'Hello,\n\nThe v2.0 release moves to December 3 to finish the export fix.\n\nThe Acme team' } })
+  await new Promise(resolve => setTimeout(resolve, 8))
+  await post('question', 'ledger', 'Vendor 1042 has no invoice and needs your call', '3 of 12 seats unused for 90 days.', { question: { questions: [{ id: 'q1', question: 'How should the missing invoice be handled?', header: 'Vendor 1042', options: [{ label: 'Ask the vendor', description: 'Ledger emails the vendor for the invoice.' }, { label: 'Book an estimate' }, { label: 'Skip this month' }], multiSelect: false }] } })
+  await new Promise(resolve => setTimeout(resolve, 8))
+  await post('approval', 'atlas', 'Atlas wants to push to main', '18 tests pass; touches only the auth folder.', { ...risk('high', 'Pushes to the protected branch.') })
+  await new Promise(resolve => setTimeout(resolve, 8))
+  await post('approval', 'scout', 'Scout wants to run the core package tests', 'Runs in the sandbox for up to 5 minutes.', { ...risk('medium', 'Every shell command counts as risky; this one only reads code and runs tests.') })
+  await new Promise(resolve => setTimeout(resolve, 8))
   const o1 = await post('brief', 'scout', 'Competitor research finished', 'Three competitors compared.')
-  const o2 = await post('brief', 'ledger', 'Scheduled run finished', 'The monthly report was refreshed.')
+  await post('brief', 'ledger', 'Scheduled run finished', 'The monthly report was refreshed.')
   await post('mention', 'sage', 'Sage mentioned you in Ship v2.4', 'Changelog draft is ready for your review.')
-  for (const id of [o1, o2]) await ctx.humanInbox.decide(id, 'done', { kind: 'human', principal: owner })
-  await act('allowRequest', { id: g1, scope: 'session' })
+  for (const id of [o1]) await ctx.humanInbox.decide(id, 'done', { kind: 'human', principal: owner })
   await act('grantAllowance', { agent: 'ledger', capability: 'plugin-write', scope: 'hour' })
   await act('grantAllowance', { agent: 'scout', capability: 'terminal-input', scope: 'hour' })
 

@@ -78,7 +78,7 @@ describe('states', () => {
     fireEvent.click(screen.getByRole('tab', { name: /Done/ }))
     expect(screen.getByText('Nothing handled yet')).toBeTruthy()
     fireEvent.click(screen.getByRole('tab', { name: /Priority/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'Filter by type' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Filter and sort' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Update' }))
     expect(screen.getByText('Nothing matches the filter')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Clear filter' }))

@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  lab, IconCheckOutlineRegular, IconAlarmClockOutlineRegular, IconCloseOutlineRegular, IconInboxOutlineRegular,
-  IconSearchOutlineRegular, IconChecklistOutlineRegular, IconSlidersTwoOutlineRegular,
+  lab, ConfirmDialog, IconCheckOutlineRegular, IconAlarmClockOutlineRegular, IconCloseOutlineRegular, IconInboxOutlineRegular,
+  IconSearchOutlineRegular, IconChecklistOutlineRegular, IconCheckCheckOutlineRegular, IconFilterOutlineRegular,
+  IconEllipsisOutlineRegular, IconShieldCheckOutlineRegular,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { InboxEntity, PersonEntity } from '../kinds.ts'
 import { Reading, personName } from './Reading.tsx'
 import {
-  INBOX_KINDS, RISK_TONE, agoLabel, isAck, isSnoozed, kindLabel, riskLabel, riskOf, tabOf,
-  type AllowScope, type InboxAnswer, type InboxItemKind, type InboxLoadState, type InboxOutcome, type InboxTab, type InboxTranslate,
+  INBOX_KINDS, RISK_TONE, agoLabel, isAck, isBulkDeny, isSnoozed, kindLabel, riskLabel, riskOf, tabOf,
+  type AllowScope, type InboxAnswer, type InboxItemKind, type InboxLoadState, type InboxOutcome, type InboxSort, type InboxTab,
+  type InboxTranslate,
 } from './model.ts'
 import css from './Inbox.module.css'
 
@@ -38,6 +40,10 @@ export interface InboxPageProps {
   readonly onRestore: (id: string, completion: number | undefined) => Promise<InboxOutcome>
   /** Open the work session of a failed run. */
   readonly onOpenSession?: ((sessionId: string) => void) | undefined
+  /** Open the page of agent allowances; the More menu offers it only when given. */
+  readonly onOpenAllowances?: (() => void) | undefined
+  /** Open the notification settings; the More menu offers it only when given. */
+  readonly onOpenNotifications?: (() => void) | undefined
 }
 
 /** Whether a key event comes from a field the member is typing in. */
@@ -69,6 +75,10 @@ export function InboxPage(props: InboxPageProps) {
   const [kind, setKind] = useState<InboxItemKind | 'all'>('all')
   const [query, setQuery] = useState('')
   const [unreadOnly, setUnreadOnly] = useState(false)
+  const [sort, setSort] = useState<InboxSort>('newest')
+  const [checked, setChecked] = useState<readonly string[]>([])
+  const [confirmDeny, setConfirmDeny] = useState(false)
+  const [notice, setNotice] = useState<string>()
   const needle = query.trim().toLowerCase()
   const searchRef = useRef<HTMLInputElement>(null)
   const byId = useMemo(() => new Map(people.map((person): [string, PersonEntity] => [person.id, person])), [people])
@@ -77,10 +87,15 @@ export function InboxPage(props: InboxPageProps) {
     const shown = items.filter(item => (needle !== '' || tabs.get(item.id) === tab)
       && (needle === '' || searchText(item, byId).includes(needle)) && (kind === 'all' || item.kind === kind)
       && (!unreadOnly || item.unread))
-    const when = (item: InboxEntity): number => tab === 'done' ? item.decidedAt ?? item.at : tab === 'later' ? item.snoozedUntil ?? 0 : item.at
-    return [...shown].sort((a, b) => tab === 'later' && needle === '' ? when(a) - when(b) : when(b) - when(a))
-  }, [items, tabs, tab, kind, needle, byId, unreadOnly])
-  const count = (target: InboxTab): number => items.filter(item => tabs.get(item.id) === target).length
+    const rank = (item: InboxEntity): number => ({ high: 0, medium: 1, low: 2 })[riskOf(item) ?? 'low']
+    return [...shown].sort((a, b) => {
+      if (tab === 'done') return (b.decidedAt ?? b.at) - (a.decidedAt ?? a.at)
+      if (tab === 'later') return (a.snoozedUntil ?? 0) - (b.snoozedUntil ?? 0)
+      if (sort === 'oldest') return a.at - b.at
+      return sort === 'risk' ? rank(a) - rank(b) || b.at - a.at : b.at - a.at
+    })
+  }, [items, tabs, tab, kind, needle, byId, unreadOnly, sort])
+  const count = (target: InboxTab): number => items.filter(item => tabs.get(item.id) === target && (target !== 'updates' || item.unread)).length
   const kinds = INBOX_KINDS.filter(candidate => items.some(item => item.kind === candidate))
   const current = status === 'ready' && selectedId !== undefined ? items.find(item => item.id === selectedId) : undefined
   const index = current === undefined ? -1 : list.findIndex(item => item.id === current.id)
@@ -122,13 +137,40 @@ export function InboxPage(props: InboxPageProps) {
     return () => { window.removeEventListener('keydown', onKey) }
   }, [props.onRead, props.onDismiss])
 
+  const toggle = (id: string): void => { setChecked(now => now.includes(id) ? now.filter(other => other !== id) : [...now, id]) }
+  const selected = checked.map(id => items.find(item => item.id === id)).filter((item): item is InboxEntity => item !== undefined)
+  const denyTargets = selected.filter(item => isBulkDeny(item.kind) && item.status === 'open')
+  const markDone = (): void => {
+    const ready = selected.filter(item => isAck(item.kind) && !item.dismissed)
+    for (const item of ready) void props.onDismiss(item.id)
+    setNotice(selected.length > ready.length
+      ? t('markedNDoneNeedYou', { done: ready.length, rest: selected.length - ready.length })
+      : t('markedNDone', { done: ready.length }))
+    setChecked([])
+  }
+  const denySelected = (): void => {
+    for (const item of denyTargets) void props.onDeny(item.id)
+    setConfirmDeny(false)
+    setChecked([])
+  }
   const waiting = count('needs')
   const filterItems: lab.MenuEntry[] = [
     { type: 'label', label: t('filterByType') },
     { id: 'kind-all', label: t('all'), checked: kind === 'all', onSelect: () => { setKind('all') } },
     ...kinds.map((candidate): lab.MenuEntry => ({ id: `kind-${candidate}`, label: kindLabel(candidate, t), checked: kind === candidate, onSelect: () => { setKind(candidate) } })),
     { type: 'sep' },
+    { type: 'sep' },
+    { type: 'label', label: t('sort') },
+    ...(['newest', 'oldest', 'risk'] as const).map((candidate): lab.MenuEntry => ({
+      id: `sort-${candidate}`, checked: sort === candidate, onSelect: () => { setSort(candidate) },
+      label: candidate === 'newest' ? t('newestFirst') : candidate === 'oldest' ? t('oldestFirst') : t('highestRiskFirst'),
+    })),
+    { type: 'sep' },
     { id: 'unread', label: t('unreadOnly'), checked: unreadOnly, onSelect: () => { setUnreadOnly(!unreadOnly) } },
+  ]
+  const moreItems: lab.MenuEntry[] = [
+    ...props.onOpenAllowances === undefined ? [] : [{ id: 'allowances', label: t('agentAllowances'), icon: IconShieldCheckOutlineRegular, onSelect: props.onOpenAllowances }],
+    ...props.onOpenNotifications === undefined ? [] : [{ id: 'notifications', label: t('notificationSettings'), onSelect: props.onOpenNotifications }],
   ]
   const empty = (): React.JSX.Element => {
     if (needle !== '') {
@@ -167,14 +209,18 @@ export function InboxPage(props: InboxPageProps) {
           <div className={css.head}>
             <div className={css.headRow}>
               <h1 className={css.heading}>{t('inbox')}</h1>
-              <lab.Menu width={232} align="end" label={t('filterByType')} items={filterItems}
-                trigger={menu => <lab.IconButton ref={menu.ref} icon={IconSlidersTwoOutlineRegular} label={t('filterByType')}
-                  pressed={kind !== 'all' || unreadOnly} onClick={menu.onClick} />} />
-              <lab.IconButton icon={IconChecklistOutlineRegular} label={t('markAllRead')}
+              <lab.Menu width={232} align="end" label={t('filterAndSort')} items={filterItems}
+                trigger={menu => <lab.IconButton ref={menu.ref} icon={IconFilterOutlineRegular} label={t('filterAndSort')}
+                  pressed={kind !== 'all' || sort !== 'newest' || unreadOnly} onClick={menu.onClick} />} />
+              <lab.IconButton icon={IconCheckCheckOutlineRegular} label={t('markAllRead')}
                 onClick={() => { for (const item of items) if (item.unread) void onRead(item.id, true) }} />
+              {moreItems.length > 0 && (
+                <lab.Menu width={232} align="end" label={t('more')} items={moreItems}
+                  trigger={menu => <lab.IconButton ref={menu.ref} icon={IconEllipsisOutlineRegular} label={t('more')} onClick={menu.onClick} />} />
+              )}
             </div>
             <p className={css.sub}>{waiting > 0 ? t('waitingOnYou', { waiting }) : t('nothingIsWaitingOnYou')}</p>
-            <lab.Tabs items={tabItems} value={tab} onChange={(id) => { setTab(id as InboxTab) }} />
+            <lab.Tabs items={tabItems} value={tab} onChange={(id) => { setTab(id as InboxTab); setChecked([]) }} />
           </div>
           <div className={css.search}>
             <IconSearchOutlineRegular size={14} />
@@ -192,6 +238,31 @@ export function InboxPage(props: InboxPageProps) {
           {needle !== '' && status === 'ready' && list.length > 0 && (
             <div className={css.count} aria-live="polite">{t('results', { length: list.length })}</div>
           )}
+          {checked.length > 0 && (
+            <div className={css.bulk} role="toolbar" aria-label={t('bulkActions')}>
+              <span className={css.bulkCount}>{t('nSelected', { n: checked.length })}</span><span className={css.grow} />
+              <lab.Button size="xs" v="secondary" onClick={() => { for (const item of selected) void onRead(item.id, true); setChecked([]) }}>{t('markRead')}</lab.Button>
+              {tab !== 'done' && tab !== 'later' && (
+                <>
+                  <lab.Button size="xs" v="secondary" onClick={markDone}>{t('markDone')}</lab.Button>
+                  <lab.Button size="xs" v="secondary" s={denyTargets.length > 0 ? undefined : 'disabled'} onClick={() => { setConfirmDeny(true) }}>{t('deny')}</lab.Button>
+                </>
+              )}
+              {tab === 'later' && (
+                <lab.Button size="xs" v="secondary" onClick={() => { for (const item of selected) void props.onSnooze(item.id, null); setChecked([]) }}>{t('wakeNow')}</lab.Button>
+              )}
+              <lab.Button size="xs" v="ghost" onClick={() => { setChecked([]) }}>{t('clear')}</lab.Button>
+            </div>
+          )}
+          {notice !== undefined && <div className={css.count} role="status">{notice}</div>}
+          <div className={css.toolrow}>
+            {kind !== 'all' && <lab.Chip on onClick={() => { setKind('all') }}>{kindLabel(kind, t)}</lab.Chip>}
+            {unreadOnly && <lab.Chip on onClick={() => { setUnreadOnly(false) }}>{t('unread')}</lab.Chip>}
+            <span className={css.grow} />
+            {status === 'ready' && list.length > 1 && checked.length === 0 && tab !== 'done' && (
+              <lab.Button size="xs" v="ghost" onClick={() => { setChecked(list.map(item => item.id)) }}>{t('selectAllN', { n: list.length })}</lab.Button>
+            )}
+          </div>
           <div className={css.scroll}>
             {status === 'loading' && <lab.SkeletonRows n={5} avatar={28} label={t('loadingTheInbox')} />}
             {status === 'error' && (
@@ -211,6 +282,7 @@ export function InboxPage(props: InboxPageProps) {
               return (
                 <div key={item.id} data-row={item.id}>
                   <lab.ListRow selected={current?.id === item.id} unread={item.unread} onClick={() => { onSelect(item.id) }}
+                    check={{ checked: checked.includes(item.id), anyChecked: checked.length > 0, onChange: () => { toggle(item.id) }, label: t('select') }}
                     leading={<lab.Avatar kind={agent?.kind ?? 'agent'} name={agent?.name ?? '?'} size={28} />}
                     title={<Highlight text={item.title} needle={needle} />}
                     subtitle={`${personName(byId, item.agent, t)} · ${kindLabel(item.kind, t)}`}
@@ -239,6 +311,13 @@ export function InboxPage(props: InboxPageProps) {
           )}
         </section>
       </lab.PageFrame></div>
+      {confirmDeny && (
+        <ConfirmDialog title={t('denyNRequests', { n: denyTargets.length })} confirmLabel={t('deny')} cancelLabel={t('cancel')} closeLabel={t('close')}
+          onClose={() => { setConfirmDeny(false) }} onConfirm={denySelected}>
+          <p>{t('agentsAreToldNo')}</p>
+          <ul className={css.confirmList}>{denyTargets.map(item => <li key={item.id}>{item.title}</li>)}</ul>
+        </ConfirmDialog>
+      )}
       <lab.OverlayPanel open={current !== undefined} onClose={() => { onSelect(undefined) }} dockKey="inbox" width={560} label={t('readingPane')}>
         {current !== undefined && (
           <div className={css.pane}>

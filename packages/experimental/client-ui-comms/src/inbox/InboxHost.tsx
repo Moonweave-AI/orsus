@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { KindView, StoreResult } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
+import { Toast } from '@moonweaveai/dsh-client-ui-primitives'
+import type { KindView, StoreResult, StoreUndo } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
 import type { InboxEntity, PersonEntity } from '../kinds.ts'
 import type { InboxActionInput } from './container.ts'
 import { InboxPage } from './InboxPage.tsx'
@@ -20,9 +21,18 @@ export interface InboxHostProps {
   readonly refetch: () => Promise<void>
   /** Open the work session of a failed run. */
   readonly onOpenSession?: ((sessionId: string) => void) | undefined
+  /** Open the page of agent allowances. */
+  readonly onOpenAllowances?: (() => void) | undefined
+  /** Open the notification settings. */
+  readonly onOpenNotifications?: (() => void) | undefined
   /** Clock source in epoch milliseconds; defaults to `Date.now`. */
   readonly clock?: (() => number) | undefined
 }
+
+/** Actions whose result the member can take back from a toast, and the toast text key of each. */
+const UNDOABLE = {
+  allowRequest: 'toastAllowed', denyRequest: 'toastDenied', dismissInbox: 'toastDone', snoozeInbox: 'toastLater',
+} as const
 
 /** Interval at which the clock advances, so Later items return close to their wake time. */
 const TICK_MS = 30_000
@@ -50,12 +60,15 @@ export function failureText(result: StoreResult, t: InboxTranslate): string | un
  * @param props - bound hooks, translate, and the container's actions.
  * @returns the page.
  */
-export function InboxHost({ t, useInbox, useItems, usePeople, act, refetch, onOpenSession, clock = Date.now }: InboxHostProps) {
+export function InboxHost({
+  t, useInbox, useItems, usePeople, act, refetch, onOpenSession, onOpenAllowances, onOpenNotifications, clock = Date.now,
+}: InboxHostProps) {
   const status = useInbox((view): InboxLoadState => view.status === 'error' ? 'error' : view.status === 'ready' ? 'ready' : 'loading')
   const items = useItems(all => all)
   const people = usePeople(all => all)
   const [selectedId, setSelectedId] = useState<string>()
   const [now, setNow] = useState(clock)
+  const [undoable, setUndoable] = useState<{ readonly text: string; readonly undo: StoreUndo }>()
   useEffect(() => {
     const id = setInterval(() => { setNow(clock()) }, TICK_MS)
     return () => { clearInterval(id) }
@@ -63,19 +76,34 @@ export function InboxHost({ t, useInbox, useItems, usePeople, act, refetch, onOp
   const run = useCallback(async (name: string, input: InboxActionInput): Promise<InboxOutcome> => {
     const result = await act(name, input)
     const reason = failureText(result, t)
+    if (result.ok && result.undo !== undefined && name in UNDOABLE && input.until !== null) {
+      setUndoable({ text: t(UNDOABLE[name as keyof typeof UNDOABLE]), undo: result.undo })
+    }
     return reason === undefined ? { ok: true } : { ok: false, reason }
   }, [act, t])
+  const undo = useCallback((handle: StoreUndo): void => {
+    setUndoable(undefined)
+    void handle.undo()
+  }, [])
   return (
-    <InboxPage t={t} status={status} items={items} people={people} now={now} selectedId={selectedId} onSelect={setSelectedId}
-      onRetry={() => { void refetch() }} onOpenSession={onOpenSession}
-      onAllow={(id, scope) => run('allowRequest', { id, scope })}
-      onDeny={id => run('denyRequest', { id })}
-      onAnswer={(id, answer) => run('answerInbox', {
-        id, ...(answer.text === undefined ? {} : { text: answer.text }), ...(answer.choice === undefined ? {} : { choice: answer.choice }),
-      })}
-      onRead={(id, read) => run('markInboxRead', { id, read })}
-      onSnooze={(id, until) => run('snoozeInbox', { id, until })}
-      onDismiss={id => run('dismissInbox', { id })}
-      onRestore={(id, completion) => run('restoreInboxItem', completion === undefined ? { id } : { id, completion })} />
+    <>
+      <InboxPage t={t} status={status} items={items} people={people} now={now} selectedId={selectedId} onSelect={setSelectedId}
+        onRetry={() => { void refetch() }} onOpenSession={onOpenSession}
+        onOpenAllowances={onOpenAllowances} onOpenNotifications={onOpenNotifications}
+        onAllow={(id, scope) => run('allowRequest', { id, scope })}
+        onDeny={id => run('denyRequest', { id })}
+        onAnswer={(id, answer) => run('answerInbox', {
+          id, ...(answer.text === undefined ? {} : { text: answer.text }),
+          ...(answer.choice === undefined ? {} : { choice: answer.choice }),
+        })}
+        onRead={(id, read) => run('markInboxRead', { id, read })}
+        onSnooze={(id, until) => run('snoozeInbox', { id, until })}
+        onDismiss={id => run('dismissInbox', { id })}
+        onRestore={(id, completion) => run('restoreInboxItem', completion === undefined ? { id } : { id, completion })} />
+      {undoable !== undefined && (
+        <Toast key={undoable.text} text={undoable.text} actions={[{ prefix: ' ', label: t('undo'), onClick: () => { undo(undoable.undo) } }]}
+          onDone={() => { setUndoable(undefined) }} />
+      )}
+    </>
   )
 }
