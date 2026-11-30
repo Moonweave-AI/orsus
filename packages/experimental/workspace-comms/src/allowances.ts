@@ -127,7 +127,7 @@ export function registerAllowances(c: CommsContext, workspace: WorkspaceDomainSe
           }
         }
         if (c.residents.get(ResidentId(input.agent)) === undefined) refuse('allowance.needs-agent')
-        const sessionId = sessionOfAgent(input.agent, input.session)
+        const sessionId = input.scope === 'hour' ? undefined : sessionOfAgent(input.agent, input.session)
         if (input.scope === 'session' && sessionId === undefined) refuse('allowance.needs-session')
         return {
           target: target('new', label),
