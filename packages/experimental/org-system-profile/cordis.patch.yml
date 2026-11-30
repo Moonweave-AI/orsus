@@ -164,6 +164,9 @@
     - id: space-chat
       name: '@moonweaveai/dsh-experimental-space-chat'
 
+    - id: workspace-domain
+      name: '@moonweaveai/dsh-experimental-workspace-domain'
+
     - id: watchdog
       name: '@moonweaveai/dsh-experimental-watchdog'
       disabled: !!js "!process.env.DSH_WATCHDOG_TOKEN"

@@ -572,6 +572,7 @@
     { "path": "./packages/experimental/autonomy" },
     { "path": "./packages/experimental/org" },
     { "path": "./packages/experimental/workforce" },
+    { "path": "./packages/experimental/workspace-domain" },
     { "path": "./packages/experimental/objectives" },
     { "path": "./packages/experimental/automations" },
     { "path": "./packages/experimental/resident-profile-controller" },

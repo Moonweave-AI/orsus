@@ -511,6 +511,12 @@ export interface TeamActivity {
   readonly source?: 'ui' | 'agent' | 'system'
   /** True when the row stores a command that reverses it and it has not been undone. */
   readonly undoable: boolean
+  /** Workspace entity the operation changed; present on rows written by the workspace domain. */
+  readonly entity?: { readonly kind: string; readonly id: string; readonly label?: string }
+  /** Localizable message of the operation; present on rows written by the workspace domain. */
+  readonly text?: { readonly key: string; readonly params?: Readonly<Record<string, string | number | boolean>> }
+  /** Inbox item that asked for approval of the operation. */
+  readonly itemId?: string
 }
 
 /**

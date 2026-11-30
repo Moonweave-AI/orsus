@@ -36,6 +36,7 @@ const OWNER_ONLY: Readonly<Record<string, readonly string[]>> = {
 const EXCLUDED: Readonly<Record<string, string>> = {
   [spaceLocalOwnerEndpoint]: 'Reports the automatic binding of the transport Peer. A member proof would replace that Peer.',
   'inbox/watchApprovals': 'A stream. The proof allowlist covers unary routes only.',
+  'workspace/watch': 'A stream. The proof allowlist covers unary routes only.',
   'appCenterPage/read': 'Host owner configuration. The controller refuses a Peer that resolves to a Space member.',
   'appCenterPage/replace': 'Host owner configuration. The controller refuses a Peer that resolves to a Space member.',
   'chatPage/linkSession': 'Writes a Session id into a conversation for every member. The id is not checked against the caller, so it stays local.',

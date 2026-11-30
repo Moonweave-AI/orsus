@@ -2328,6 +2328,9 @@ export default class SpaceRegistry extends Service {
         ...row.kind === undefined ? {} : { kind: row.kind },
         ...row.allowedBy === undefined ? {} : { allowedBy: row.allowedBy },
         ...row.source === undefined ? {} : { source: row.source },
+        ...row.entity === undefined ? {} : { entity: row.entity },
+        ...row.text === undefined ? {} : { text: row.text },
+        ...row.itemId === undefined ? {} : { itemId: row.itemId },
         target: target === undefined ? null : { pageId: target.id, title: target.title,
           kind: target.bodyKind === 'mount-file' ? 'project-file' as const : 'page' as const, relativePath: target.mountRelativePath } }
     })
@@ -2381,6 +2384,7 @@ export default class SpaceRegistry extends Service {
         await this.requireAudits().put(activityId, { ...row, result: 'undone' })
         const undoActivityId = await this.recordActivity({ spaceId, actorId, action: `undo:${row.action}`, pageId: row.pageId,
           detail: `Undid ${row.action}`, kind: row.kind ?? 'routine', source: input.source, result: 'applied',
+          ...row.entity === undefined ? {} : { entity: row.entity, text: { key: 'activity.undone', params: { action: row.action } } },
           ...input.origin === undefined ? {} : { origin: input.origin } })
         return { activityId, undoActivityId, operation: inverse.operation }
       }, () => {
@@ -2470,6 +2474,9 @@ export default class SpaceRegistry extends Service {
       ...entry.allowedBy === undefined ? {} : { allowedBy: entry.allowedBy },
       ...entry.source === undefined ? {} : { source: entry.source },
       ...entry.inverse === undefined ? {} : { inverse: entry.inverse },
+      ...entry.entity === undefined ? {} : { entity: entry.entity },
+      ...entry.text === undefined ? {} : { text: entry.text },
+      ...entry.itemId === undefined ? {} : { itemId: entry.itemId },
     })
     this.changed(entry.spaceId, 'team-activity')
     return rowId

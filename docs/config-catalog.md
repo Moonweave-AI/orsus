@@ -1481,7 +1481,7 @@ export type OwningSide = (typeof OWNING_SIDES)[number]
 ## `@moonweaveai/dsh-experimental-client-ui-home-inbox`
 
 - `inject`: `...homeInject` · `storageDomain`
-- `source`: [`packages/experimental/client-ui-home-inbox/src/index.ts:31`](../packages/experimental/client-ui-home-inbox/src/index.ts)
+- `source`: [`packages/experimental/client-ui-home-inbox/src/index.ts:32`](../packages/experimental/client-ui-home-inbox/src/index.ts)
 
 ```ts config-catalog
 /** Home tunables plus the two date property ids the planner writes. */
@@ -2547,6 +2547,27 @@ export interface Config {
 export interface Config {}
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-workforce -->
+
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-workspace-domain -->
+<a id="moonweaveaidsh-experimental-workspace-domain"></a>
+
+## `@moonweaveai/dsh-experimental-workspace-domain`
+
+- `inject`: `storageDomain` · `spaceRegistry` · `residents` · `humanInbox`
+- `source`: [`packages/experimental/workspace-domain/src/index.ts:56`](../packages/experimental/workspace-domain/src/index.ts)
+
+```ts config-catalog
+/** Configuration of the workspace domain. */
+export interface Config {
+  /** Minutes an unanswered approval stays open before the inbox expires it. */
+  readonly approvalTtlMinutes: number
+  /** Most activity rows one `activity` call returns. */
+  readonly activityPageSize: number
+  /** Most ledger rows one `activity` call reads while it looks for matching rows. */
+  readonly activityScanLimit: number
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-workspace-domain -->
 
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-worktree -->
 <a id="moonweaveaidsh-experimental-worktree"></a>
@@ -4036,7 +4057,7 @@ export interface Config {
 ## `@moonweaveai/dsh-schedule`
 
 - `inject`: `agents` · `sessions` · `storageDomain` · `sessionController` · `sessionPersistence`
-- `source`: [`packages/schedule/schedule/src/index.ts:79`](../packages/schedule/schedule/src/index.ts)
+- `source`: [`packages/schedule/schedule/src/index.ts:80`](../packages/schedule/schedule/src/index.ts)
 
 ```ts config-catalog
 /** Configuration for the Host Schedule domain. */

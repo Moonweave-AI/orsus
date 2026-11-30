@@ -1,0 +1,411 @@
+/** Engine behavior: every result path, authority path, approval replay, undo, activity, and the change stream. */
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { EntityId, WorkspaceActivityLost, WorkspaceKindUnknown, type ActResult } from '../src/index.ts'
+import { registerNotes, setup, type Host } from './harness.ts'
+
+const hosts: Host[] = []
+afterEach(async () => {
+  vi.restoreAllMocks()
+  vi.useRealTimers()
+  for (const host of hosts.splice(0).reverse()) await host.ctx.fiber.dispose()
+})
+
+async function fixture() {
+  const host = await setup()
+  hosts.push(host)
+  const notes = registerNotes(host)
+  return { host, notes, ...host }
+}
+
+const ok = (result: ActResult) => {
+  if (!result.ok) throw new Error(`expected ok, got ${result.status}: ${result.reason.key}`)
+  return result
+}
+
+describe('applied actions', () => {
+  it('creates, renames, and deletes a label with activity rows, undo handles, and stream batches', async () => {
+    const { domain, owner, human, changes } = await fixture()
+    const created = ok(await domain.act('label.create', { name: 'Urgent', color: 'red' }, human(owner)))
+    expect(created.value).toMatchObject({ rev: 1, name: 'Urgent', color: 'red' })
+    expect(created.undo).toEqual({ id: created.id, label: { key: 'label.created', params: { name: 'Urgent' } } })
+    expect(created.patches).toEqual([{ kind: 'label', id: (created.value as { id: string }).id, rev: 1, op: 'put' }])
+    const id = (created.value as { id: string }).id
+    ok(await domain.act('label.rename', { id, name: 'Soon' }, human(owner)))
+    const deleted = ok(await domain.act('label.delete', { id }, human(owner)))
+    expect(deleted.patches).toEqual([{ kind: 'label', id, rev: 3, op: 'drop' }])
+    expect(domain.get('label', EntityId(id), human(owner))).toBeUndefined()
+    expect(changes.map(change => change.seq)).toEqual([1, 2, 3])
+    expect(new Set(changes.map(change => change.epoch)).size).toBe(1)
+    expect(changes[0]).toMatchObject({ activityId: created.id })
+    const page = domain.activity({}, human(owner))
+    expect(page.items.map(item => item.op)).toEqual(['label.delete', 'label.rename', 'label.create'].slice(0, 3))
+    expect(page.items[0]).toMatchObject({
+      kind: 'routine', result: 'applied', actor: { kind: 'human', id: owner }, undoable: true,
+      target: { kind: 'label', id, label: 'Soon' }, text: { key: 'label.deleted', params: { name: 'Soon' } },
+    })
+  })
+
+  it('serves labels per Space with filter and paging, and hides other Spaces', async () => {
+    const { domain, owner, stranger, human, other } = await fixture()
+    for (const name of ['b', 'a', 'c']) ok(await domain.act('label.create', { name }, human(owner)))
+    const first = domain.query('label', { limit: 2 }, human(owner))
+    expect(first.items).toHaveLength(2)
+    expect(first.nextCursor).not.toBeNull()
+    const second = domain.query('label', { limit: 2, cursor: first.nextCursor! }, human(owner))
+    expect(second.items).toHaveLength(1)
+    expect(second.nextCursor).toBeNull()
+    expect(domain.query('label', { where: { name: 'a' } }, human(owner)).items).toMatchObject([{ name: 'a' }])
+    expect(domain.query('label', {}, human(stranger, other.id)).items).toEqual([])
+    const labelId = first.items[0]!.id
+    expect(domain.get('label', labelId, human(stranger, other.id))).toBeUndefined()
+    expect(() => domain.query('nope', {}, human(owner))).toThrow(WorkspaceKindUnknown)
+  })
+
+  it('refuses duplicate registrations and disposes them', async () => {
+    const { domain, notes } = await fixture()
+    expect(() => domain.registerKind('note', { list: () => ({ items: [], nextCursor: null }), get: () => undefined })).toThrow(/already registered/)
+    expect(() => domain.registerAction('note.write', { authority: 'routine', input: { safeParse: () => ({ success: false, error: { message: 'x' } }) }, plan: () => { throw new Error('x') } })).toThrow(/already registered/)
+    notes.dispose()
+    notes.dispose()
+    expect(() => domain.query('note', {}, { kind: 'human', id: 'x', spaceId: 'y' })).toThrow(WorkspaceKindUnknown)
+  })
+})
+
+describe('request problems', () => {
+  it('reports unknown actions, bad input, plan and apply refusals as invalid results', async () => {
+    const { domain, owner, human } = await fixture()
+    expect(await domain.act('nope', {}, human(owner))).toMatchObject({ ok: false, status: 'invalid', reason: { key: 'act.unknown-action' } })
+    expect(await domain.act('label.rename', { id: 1 }, human(owner))).toMatchObject({ status: 'invalid', reason: { key: 'act.invalid-input' } })
+    expect(await domain.act('label.rename', { id: 'missing', name: 'x' }, human(owner))).toMatchObject({ status: 'invalid', reason: { key: 'label.not-found' } })
+    expect(await domain.act('note.bad', { mode: 'plan-invalid' }, human(owner))).toMatchObject({ status: 'invalid', reason: { key: 'note.bad-plan' } })
+    expect(await domain.act('note.bad', { mode: 'apply-invalid' }, human(owner))).toMatchObject({ status: 'invalid', reason: { key: 'note.bad-apply' } })
+    await expect(domain.act('note.bad', { mode: 'plan-throws' }, human(owner))).rejects.toThrow('plan exploded')
+    await expect(domain.act('note.bad', { mode: 'apply-throws' }, human(owner))).rejects.toThrow('apply exploded')
+    const created = ok(await domain.act('label.create', { name: 'dup', id: 'fixed' }, human(owner)))
+    expect(created.value).toMatchObject({ id: 'fixed' })
+    expect(await domain.act('label.create', { name: 'dup', id: 'fixed' }, human(owner))).toMatchObject({ status: 'invalid', reason: { key: 'label.exists' } })
+  })
+
+  it('does not lose a delete when the label was renamed after planning', async () => {
+    const { domain, owner, human } = await fixture()
+    ok(await domain.act('label.create', { name: 'x', id: 'race2' }, human(owner)))
+    const results = await Promise.all([
+      domain.act('label.rename', { id: 'race2', name: 'y' }, human(owner)),
+      domain.act('label.delete', { id: 'race2' }, human(owner)),
+    ])
+    expect(results[1]).toMatchObject({ ok: false, status: 'invalid', reason: { key: 'label.changed' } })
+  })
+
+  it('does not lose an update when two renames plan against the same revision', async () => {
+    const { domain, owner, human } = await fixture()
+    ok(await domain.act('label.create', { name: 'x', id: 'race' }, human(owner)))
+    const results = await Promise.all([
+      domain.act('label.rename', { id: 'race', name: 'y' }, human(owner)),
+      domain.act('label.rename', { id: 'race', name: 'z' }, human(owner)),
+    ])
+    expect(results.map(result => result.ok)).toEqual([true, false])
+    expect(results[1]).toMatchObject({ status: 'invalid', reason: { key: 'label.changed' } })
+    expect(domain.get('label', EntityId('race'), human(owner))).toMatchObject({ name: 'y', rev: 2 })
+  })
+
+  it('reports who cannot act at all', async () => {
+    const { domain, guest, stranger, human, agent, owner } = await fixture()
+    const input = { name: 'x' }
+    expect(await domain.act('label.create', input, human(guest))).toMatchObject({ status: 'forbidden', reason: { key: 'act.viewer' } })
+    expect(await domain.act('label.create', input, human(stranger))).toMatchObject({ status: 'invalid', reason: { key: 'act.unknown-actor' } })
+    expect(await domain.act('label.create', input, agent('gone'))).toMatchObject({ status: 'forbidden', reason: { key: 'act.frozen' } })
+    expect(await domain.act('label.create', input, agent('nobody'))).toMatchObject({ status: 'invalid', reason: { key: 'act.unknown-actor' } })
+    expect(await domain.act('label.create', input, agent('abroad'))).toMatchObject({ status: 'invalid', reason: { key: 'act.unknown-actor' } })
+    const rows = domain.activity({ result: 'refused' }, human(owner)).items
+    expect(rows.map(row => row.text.key)).toEqual(['act.frozen', 'act.viewer'])
+    expect(rows[0]).toMatchObject({ kind: 'never', actor: { kind: 'agent', id: 'gone' } })
+  })
+
+  it('refuses a never action for everyone and logs it', async () => {
+    const { domain, owner, human, agent } = await fixture()
+    expect(await domain.act('note.nuke', {}, human(owner))).toMatchObject({ status: 'forbidden', reason: { key: 'act.never', params: { action: 'note.nuke' } } })
+    expect(await domain.act('note.nuke', {}, agent('full'))).toMatchObject({ status: 'forbidden' })
+    expect(domain.activity({ op: 'note.nuke' }, human(owner)).items).toHaveLength(2)
+  })
+})
+
+describe('bindings', () => {
+  it('stops on bindings until the caller forces, and an agent forcing a routine action asks first', async () => {
+    const { domain, owner, human, agent, notes, inbox } = await fixture()
+    notes.used.add('n1')
+    const blocked = await domain.act('note.touch', { id: 'n1' }, human(owner))
+    expect(blocked).toMatchObject({ ok: false, status: 'in-use', reason: { key: 'act.in-use', params: { count: 1 } }, bindings: [{ kind: 'run', why: 'run' }] })
+    expect(ok(await domain.act('note.touch', { id: 'n1' }, human(owner), { force: true })).patches).toEqual([])
+    const agentForced = await domain.act('note.touch', { id: 'n1' }, agent('ask'), { force: true })
+    expect(agentForced).toMatchObject({ ok: false, status: 'pending' })
+    expect(inbox.items).toHaveLength(1)
+    inbox.settle(0, 'approved', { kind: 'human', principal: owner })
+    await domain.flush()
+    expect(domain.activity({ result: 'applied', op: 'note.touch' }, human(owner)).items[0]).toMatchObject({ target: { label: 'n1' }, allowedBy: owner })
+  })
+})
+
+describe('agent authority', () => {
+  it('runs routine actions at once and records the agent as source', async () => {
+    const { domain, owner, human, agent } = await fixture()
+    ok(await domain.act('note.write', { id: 'a', text: 'hi' }, agent('ask')))
+    expect(domain.activity({}, human(owner)).items[0]).toMatchObject({ actor: { kind: 'agent', id: 'ask' }, kind: 'routine' })
+  })
+
+  it('asks for a sensitive action under Ask autonomy, then replays it as the agent when a member allows', async () => {
+    const { domain, owner, human, agent, inbox, notes, changes } = await fixture()
+    ok(await domain.act('note.write', { id: 'a', text: 'hi' }, human(owner)))
+    const pending = await domain.act('note.drop', { id: 'a' }, agent('ask'))
+    expect(pending).toMatchObject({ ok: false, status: 'pending', itemId: 'item-1', reason: { key: 'act.pending', params: { action: 'note.drop' } } })
+    expect(notes.notes.has('a')).toBe(true)
+    expect(inbox.items[0]).toMatchObject({
+      kind: 'approval', section: 'workspace-action', from: { kind: 'agent', resident: 'ask' }, to: [owner],
+    })
+    expect(inbox.items[0]!.basis.trigger).toMatch(/^workspace-action:/)
+    expect(inbox.items[0]!.body).toContain('note.drop-ask')
+    expect(inbox.items[0]!.body).toContain('id: a')
+    expect(inbox.items[0]!.body).toContain('note.drop-consequence')
+    expect(domain.activity({ result: 'pending' }, human(owner)).items).toMatchObject([{ actor: { kind: 'agent', id: 'ask' }, kind: 'sensitive', item: 'item-1', text: { key: 'note.drop-ask' } }])
+    const before = changes.length
+    inbox.settle(0, 'approved', { kind: 'human', principal: owner })
+    await domain.flush()
+    expect(notes.notes.has('a')).toBe(false)
+    expect(changes).toHaveLength(before + 1)
+    const applied = domain.activity({ op: 'note.drop', result: 'applied' }, human(owner)).items
+    expect(applied).toMatchObject([{ actor: { kind: 'agent', id: 'ask' }, allowedBy: owner, item: 'item-1', kind: 'sensitive' }])
+    inbox.settle(0, 'approved', { kind: 'human', principal: owner })
+    await domain.flush()
+    expect(domain.activity({ op: 'note.drop' }, human(owner)).items).toHaveLength(2)
+  })
+
+  it('records a denial or expiry and applies nothing', async () => {
+    const { domain, owner, human, agent, inbox, notes } = await fixture()
+    ok(await domain.act('note.write', { id: 'a', text: 'hi' }, human(owner)))
+    await domain.act('note.drop', { id: 'a' }, agent('ask'))
+    await domain.act('note.drop', { id: 'a' }, agent('ask'))
+    await domain.act('note.drop', { id: 'a' }, agent('ask'))
+    inbox.settle(0, 'rejected', { kind: 'human', principal: owner })
+    inbox.settle(1, 'expired', undefined, 'expired')
+    inbox.settle(2, 'done', { kind: 'human', principal: owner })
+    await domain.flush()
+    expect(notes.notes.has('a')).toBe(true)
+    expect(domain.activity({ result: 'denied' }, human(owner)).items.map(row => row.text)).toEqual([
+      { key: 'act.denied', params: { action: 'note.drop' } }, { key: 'act.denied', params: { action: 'note.drop' } }, { key: 'act.denied', params: { action: 'note.drop' } },
+    ])
+  })
+
+  it('never lets an agent approve, and ignores unrelated and non-final inbox changes', async () => {
+    const { domain, owner, human, agent, inbox, notes } = await fixture()
+    ok(await domain.act('note.write', { id: 'a', text: 'hi' }, human(owner)))
+    await domain.act('note.drop', { id: 'a' }, agent('ask'))
+    inbox.settle(0, 'approved', { kind: 'agent', resident: 'full' })
+    await domain.flush()
+    expect(notes.notes.has('a')).toBe(true)
+    expect(domain.activity({ result: 'refused' }, human(owner)).items[0]).toMatchObject({ kind: 'never', text: { key: 'act.approve-own' } })
+    const listener = [...inbox.listeners][0]!
+    const item = inbox.items[0]!
+    listener({ type: 'posted', item })
+    listener({ type: 'decided', item: { ...item, section: 'approval' } })
+    listener({ type: 'decided', item: { ...item, basis: {} } })
+    listener({ type: 'decided', item: { ...item, basis: { trigger: 'workspace-action:unknown' }, state: 'approved' } })
+    await domain.flush()
+    expect(domain.activity({}, human(owner)).items.filter(row => row.op === 'note.drop')).toHaveLength(2)
+  })
+
+  it('runs a sensitive action without asking under Full autonomy and records the agent as approver', async () => {
+    const { domain, owner, human, agent, inbox } = await fixture()
+    ok(await domain.act('note.write', { id: 'a', text: 'hi' }, human(owner)))
+    const done = ok(await domain.act('note.drop', { id: 'a' }, agent('full')))
+    expect(done.undo).toBeUndefined()
+    expect(inbox.items).toHaveLength(0)
+    expect(domain.activity({ op: 'note.drop' }, human(owner)).items[0]).toMatchObject({ allowedBy: 'full', undoable: false })
+  })
+
+  it('treats a capped Full agent as Ask, and an agent without a class level as Ask', async () => {
+    const { domain, owner, human, agent, residents } = await fixture()
+    ok(await domain.act('note.write', { id: 'a', text: 'hi' }, human(owner)))
+    expect(await domain.act('note.drop', { id: 'a' }, agent('capped'))).toMatchObject({ status: 'pending' })
+    residents.get('ask')!.charter.autonomy = {}
+    expect(await domain.act('note.drop', { id: 'a' }, agent('ask'))).toMatchObject({ status: 'pending' })
+  })
+
+  it('refuses a sensitive request when no member can approve, and cleans up when posting fails', async () => {
+    const { domain, owner, human, agent, inbox, registry } = await fixture()
+    ok(await domain.act('note.write', { id: 'a', text: 'hi' }, human(owner)))
+    inbox.failPost = new Error('inbox closed')
+    await expect(domain.act('note.drop', { id: 'a' }, agent('ask'))).rejects.toThrow('inbox closed')
+    inbox.failPost = undefined
+    vi.spyOn(registry, 'listMembers').mockReturnValue([])
+    expect(await domain.act('note.drop', { id: 'a' }, agent('ask'))).toMatchObject({ ok: false, status: 'refused', reason: { key: 'act.no-approver' } })
+    expect(inbox.items).toHaveLength(0)
+  })
+
+  it('refuses a request whose input is not JSON', async () => {
+    const { domain, agent, host } = await fixture()
+    expect(await domain.act('note.drop', { id: 'a', extra: () => 1 }, agent('ask'))).toMatchObject({ status: 'invalid', reason: { key: 'act.invalid-input' } })
+    expect(host.inbox.items).toHaveLength(0)
+  })
+
+  it('records a failed replay as a refused row', async () => {
+    const { domain, owner, human, agent, inbox, notes, host } = await fixture()
+    ok(await domain.act('note.write', { id: 'a', text: 'hi' }, human(owner)))
+    await domain.act('note.drop', { id: 'a' }, agent('ask'))
+    host.resident('ask', 'archived')
+    inbox.settle(0, 'approved', { kind: 'human', principal: owner })
+    await domain.flush()
+    expect(notes.notes.has('a')).toBe(true)
+    expect(domain.activity({ result: 'refused' }, human(owner)).items[0]).toMatchObject({ text: { key: 'act.replay-failed', params: { action: 'note.drop', detail: 'act.frozen' } } })
+  })
+})
+
+describe('undo', () => {
+  it('undoes a create, a rename, and a delete through stored inverses', async () => {
+    const { domain, owner, human } = await fixture()
+    const created = ok(await domain.act('label.create', { name: 'a', id: 'l1' }, human(owner)))
+    const renamed = ok(await domain.act('label.rename', { id: 'l1', name: 'b' }, human(owner)))
+    const undoRename = await domain.undo(renamed.id, human(owner))
+    expect(undoRename).toMatchObject({ ok: true, value: null })
+    expect(domain.get('label', EntityId('l1'), human(owner))).toMatchObject({ name: 'a' })
+    const deleted = ok(await domain.act('label.delete', { id: 'l1' }, human(owner)))
+    expect(await domain.undo(deleted.id, human(owner))).toMatchObject({ ok: true })
+    expect(domain.get('label', EntityId('l1'), human(owner))).toMatchObject({ name: 'a', rev: 5 })
+    expect(await domain.undo(created.id, human(owner))).toMatchObject({ ok: false, status: 'refused', reason: { key: 'undo.changed-since' } })
+    const rows = domain.activity({}, human(owner)).items
+    expect(rows.some(row => row.op === 'undo:label.rename' && row.text.key === 'activity.undone')).toBe(true)
+  })
+
+  it('undoes a create when nothing changed afterwards', async () => {
+    const { domain, owner, human } = await fixture()
+    const created = ok(await domain.act('label.create', { name: 'a', id: 'l2' }, human(owner)))
+    expect(await domain.undo(created.id, human(owner), 'req-1')).toMatchObject({ ok: true })
+    expect(domain.get('label', EntityId('l2'), human(owner))).toBeUndefined()
+    expect(await domain.undo(created.id, human(owner), 'req-1')).toMatchObject({ ok: true })
+    expect(await domain.undo(created.id, human(owner), 'req-2')).toMatchObject({ ok: false, status: 'invalid', reason: { key: 'undo.not-undoable' } })
+  })
+
+  it('refuses to undo after a later change, and writes nothing', async () => {
+    const { domain, owner, human, changes } = await fixture()
+    const first = ok(await domain.act('label.create', { name: 'a', id: 'l3' }, human(owner)))
+    ok(await domain.act('label.rename', { id: 'l3', name: 'b' }, human(owner)))
+    const seen = changes.length
+    expect(await domain.undo(first.id, human(owner))).toMatchObject({ ok: false, status: 'refused', reason: { key: 'undo.changed-since' } })
+    expect(changes).toHaveLength(seen)
+    expect(domain.get('label', EntityId('l3'), human(owner))).toMatchObject({ name: 'b' })
+  })
+
+  it('classifies unknown rows, guests, and an inverse that cannot run', async () => {
+    const { domain, owner, guest, human, notes, registry } = await fixture()
+    expect(await domain.undo('missing', human(owner))).toMatchObject({ status: 'invalid', reason: { key: 'undo.not-found' } })
+    const made = ok(await domain.act('note.write', { id: 'n', text: 'a' }, human(owner)))
+    expect(await domain.undo(made.id, human(guest))).toMatchObject({ status: 'forbidden', reason: { key: 'undo.forbidden' } })
+    const changed = ok(await domain.act('note.write', { id: 'm', text: 'a' }, human(owner)))
+    notes.notes.delete('m')
+    expect(await domain.undo(changed.id, human(owner))).toMatchObject({ status: 'refused', reason: { key: 'undo.changed-since' } })
+    const plain = await registry.recordActivity({ spaceId: human(owner).spaceId, actorId: owner, action: 'plain', pageId: null, detail: 'x', inverse: { operation: 'workspace.inverse', input: { nonsense: true } } })
+    expect(await domain.undo(plain, human(owner))).toMatchObject({ status: 'invalid', reason: { key: 'undo.not-undoable' } })
+  })
+
+  it('refuses when no owner serves a touched kind', async () => {
+    const { domain, owner, human, notes } = await fixture()
+    const made = ok(await domain.act('note.write', { id: 'n', text: 'a' }, human(owner)))
+    notes.dispose()
+    expect(await domain.undo(made.id, human(owner))).toMatchObject({ status: 'invalid', reason: { key: 'undo.not-undoable' } })
+  })
+
+  it('reports an inverse that is blocked as refused with its reason', async () => {
+    const { domain, owner, human, notes } = await fixture()
+    const made = ok(await domain.act('note.write', { id: 'n', text: 'a' }, human(owner)))
+    notes.used.add('n')
+    const blocked = await domain.undo(made.id, human(owner))
+    expect(blocked).toMatchObject({ ok: false, status: 'refused', reason: { key: 'undo.blocked' } })
+    expect(JSON.stringify(blocked)).toContain('in-use')
+  })
+
+  it('rethrows an unexpected ledger failure', async () => {
+    const { domain, owner, human, registry } = await fixture()
+    vi.spyOn(registry, 'undoActivity').mockRejectedValue(new Error('disk gone'))
+    await expect(domain.undo('x', human(owner))).rejects.toThrow('disk gone')
+  })
+
+  it('lets an agent request an undo through the ledger as an agent source', async () => {
+    const { domain, agent, registry } = await fixture()
+    const made = ok(await domain.act('label.create', { name: 'x', id: 'by-agent' }, agent('ask')))
+    const spy = vi.spyOn(registry, 'undoActivity')
+    await domain.undo(made.id, agent('ask'))
+    expect(spy).toHaveBeenCalledWith(expect.objectContaining({ source: 'agent' }))
+  })
+})
+
+describe('undo of an entity that stays readable', () => {
+  it('accepts a removal that left the entity at the removal revision', async () => {
+    const { domain, owner, human } = await fixture()
+    const archived = ok(await domain.act('soft.archive', {}, human(owner)))
+    expect(await domain.undo(archived.id, human(owner))).toMatchObject({ ok: true })
+  })
+})
+
+describe('activity log', () => {
+  it('shows rows with partial metadata and system rows', async () => {
+    const { domain, owner, human, registry, space } = await fixture()
+    await registry.recordActivity({ spaceId: space.id, actorId: owner, action: 'bare', pageId: null, detail: 'bare.detail', entity: { kind: 'label', id: 'l' } })
+    await registry.recordActivity({ spaceId: space.id, actorId: 'system', action: 'tick', pageId: null, detail: 'tick', source: 'system', entity: { kind: 'label', id: 'l', label: 'L' }, text: { key: 'tick' } })
+    const [system, bare] = domain.activity({}, human(owner)).items
+    expect(system).toMatchObject({ actor: { kind: 'system' }, target: { label: 'L' }, text: { key: 'tick' } })
+    expect(bare).toMatchObject({ actor: { kind: 'human' }, kind: 'routine', text: { key: 'bare.detail' }, target: { kind: 'label', id: 'l' } })
+    expect(bare?.target.label).toBeUndefined()
+  })
+
+  it('pages, filters, and skips rows other packages wrote', async () => {
+    const { domain, owner, human, registry, space } = await fixture()
+    await registry.recordActivity({ spaceId: space.id, actorId: owner, action: 'page-op', pageId: null, detail: 'x' })
+    for (const name of ['a', 'b', 'c', 'd']) ok(await domain.act('label.create', { name, id: name }, human(owner)))
+    const first = domain.activity({ limit: 2 }, human(owner))
+    expect(first.items).toHaveLength(2)
+    expect(first.nextCursor).not.toBeNull()
+    const second = domain.activity({ cursor: first.nextCursor!, limit: 5 }, human(owner))
+    expect(second.items).toHaveLength(2)
+    expect(second.nextCursor).toBeNull()
+    expect(domain.activity({ entityKind: 'label', entityId: EntityId('b') }, human(owner)).items).toHaveLength(1)
+    expect(domain.activity({ actorId: 'nobody' }, human(owner)).items).toEqual([])
+    expect(domain.activity({ limit: 0 }, human(owner)).items).toHaveLength(1)
+    expect(domain.activity({ entityKind: 'other' }, human(owner))).toEqual({ items: [], nextCursor: null })
+  })
+
+  it('stops scanning at the configured scan limit and hands back a cursor', async () => {
+    const { domain, owner, human, registry, space } = await fixture()
+    for (let i = 0; i < 12; i += 1) await registry.recordActivity({ spaceId: space.id, actorId: owner, action: 'page-op', pageId: null, detail: String(i) })
+    ok(await domain.act('label.create', { name: 'old', id: 'old' }, human(owner)))
+    for (let i = 0; i < 12; i += 1) await registry.recordActivity({ spaceId: space.id, actorId: owner, action: 'page-op', pageId: null, detail: String(i) })
+    const page = domain.activity({}, human(owner))
+    expect(page.items).toEqual([])
+    expect(page.nextCursor).not.toBeNull()
+  })
+})
+
+describe('activity that cannot be recorded', () => {
+  it('reports an applied action as unrecorded, and still publishes it', async () => {
+    const { domain, owner, human, registry, changes } = await fixture()
+    vi.spyOn(registry, 'recordActivity').mockRejectedValue(new Error('ledger down'))
+    await expect(domain.act('label.create', { name: 'x', id: 'lost' }, human(owner))).rejects.toBeInstanceOf(WorkspaceActivityLost)
+    expect(domain.get('label', EntityId('lost'), human(owner))).toBeDefined()
+    expect(changes.at(-1)).toMatchObject({ patches: [{ id: 'lost' }] })
+    expect(changes.at(-1)?.activityId).toBeUndefined()
+  })
+
+  it('reports an approval request as unrecorded', async () => {
+    const { domain, agent, registry } = await fixture()
+    vi.spyOn(registry, 'recordActivity').mockRejectedValue(new Error('ledger down'))
+    await expect(domain.act('note.drop', { id: 'a' }, agent('ask'))).rejects.toBeInstanceOf(WorkspaceActivityLost)
+  })
+
+  it('logs an approval replay that cannot be recorded', async () => {
+    const { domain, owner, agent, human, inbox, registry, ctx } = await fixture()
+    const logged = vi.spyOn(ctx.logger, 'error').mockImplementation(() => undefined)
+    await domain.act('note.write', { id: 'a', text: 'x' }, human(owner))
+    await domain.act('note.drop', { id: 'a' }, agent('ask'))
+    vi.spyOn(registry, 'recordActivity').mockRejectedValue(new Error('ledger down'))
+    inbox.settle(0, 'approved', { kind: 'human', principal: owner })
+    await domain.flush()
+    expect(logged).toHaveBeenCalledWith(expect.stringContaining("settling approval 'item-1' failed"), expect.any(Error))
+  })
+})
