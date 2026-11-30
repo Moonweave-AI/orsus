@@ -77,6 +77,7 @@ describe('release families', () => {
       '@moonweaveai/dsh-experimental-client-ui-space-chat',
       '@moonweaveai/dsh-experimental-client-ui-space-views',
       '@moonweaveai/dsh-experimental-client-ui-voice-input',
+      '@moonweaveai/dsh-experimental-client-ui-work',
       '@moonweaveai/dsh-experimental-client-workspace-store',
       '@moonweaveai/dsh-experimental-computer-use-cua-driver-mcp',
       '@moonweaveai/dsh-experimental-computer-use-cua-driver-native',
@@ -131,6 +132,7 @@ describe('release families', () => {
       '@moonweaveai/dsh-experimental-webworker-runtime',
       '@moonweaveai/dsh-experimental-workforce',
       '@moonweaveai/dsh-experimental-workspace-domain',
+      '@moonweaveai/dsh-experimental-workspace-work',
       '@moonweaveai/dsh-experimental-worktree',
     ])
   })

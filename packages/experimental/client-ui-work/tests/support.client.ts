@@ -1,0 +1,46 @@
+/** Fixtures of the work page specs: entities, a translator, and a fake workspace store. */
+import { vi, type Mock } from 'vitest'
+import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
+import type { WorkspaceState } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
+import type { ContainerProps } from '../src/client/containers.tsx'
+import { en } from '../src/client/locales.ts'
+import type { BlockEntity, MilestoneEntity, ProjectEntity, TaskEntity } from '../src/client/types.ts'
+
+export const t = makeTranslate(en)
+export const TODAY = 20_801
+
+const id = (value: string): never => value as never
+
+export const project = (patch: Partial<ProjectEntity> = {}): ProjectEntity => ({
+  id: id('launch'), rev: 1, name: 'Launch', lead: null, members: [], health: 'on', due: TODAY + 10, hue: 'cat-1', status: 'active', ...patch,
+})
+
+export const task = (patch: Partial<TaskEntity> = {}): TaskEntity => ({
+  id: id('CAN-1'), rev: 1, title: 'Write copy', status: 'todo', prio: 1, assignee: null, project: 'launch', due: TODAY + 1, ...patch,
+})
+
+export const block = (patch: Partial<BlockEntity> = {}): BlockEntity => ({
+  id: id('b1'), rev: 1, title: 'Focus time', day: TODAY, from: 9, to: 10, who: null, kind: 'focus', ...patch,
+})
+
+export const milestone = (patch: Partial<MilestoneEntity> = {}): MilestoneEntity => ({
+  id: id('m1'), rev: 1, project: 'launch', title: 'Beta', at: TODAY + 2, ...patch,
+})
+
+type Status = 'idle' | 'loading' | 'ready' | 'error'
+type KindName = 'project' | 'task' | 'milestone' | 'block'
+type Kinds = Partial<Record<KindName, { items: readonly unknown[]; status: Status }>>
+
+/** The state the store publishes for the given per-kind items and load states. */
+export function stateOf(kinds: Kinds): WorkspaceState {
+  const view = (kind: { items: readonly unknown[]; status: Status }) => (
+    { status: kind.status, refreshing: false, items: kind.items, byId: new Map() }
+  )
+  return { link: 'live', kinds: Object.fromEntries(Object.entries(kinds).map(([name, kind]) => [name, view(kind)])) } as never
+}
+
+/** Container props over fixed kinds; `act` is a mock the test scripts. */
+export function containerProps(kinds: Kinds): ContainerProps & { load: Mock; act: Mock; refetch: Mock } {
+  const state = stateOf(kinds)
+  return { useSnapshot: ((select: (value: WorkspaceState) => unknown) => select(state)) as never, load: vi.fn(), act: vi.fn(), refetch: vi.fn(), t, locale: 'en', now: () => TODAY * 86_400_000 }
+}

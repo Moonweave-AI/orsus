@@ -15486,10 +15486,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ProjectOverview extends Omit<ProjectRecord, \'requests\'> {\n    readonly delivery?: ProjectDeliverySummary;\n    readonly projectId: string;\n    readonly title: string;\n    readonly taskIds: readonly string[];\n    readonly attentionTaskIds: readonly string[];\n    readonly taskCounts: {\n        readonly total: number;\n        readonly needsAttention: number;\n        readonly inProgress: number;\n        readonly notStarted: number;\n        readonly completed: number;\n        readonly cancelled: number;\n    };\n    readonly participants: readonly {\n        readonly principalId: string;\n        readonly kind: \'human\' | \'ai\';\n        readonly roles: readonly (\'lead\' | \'member\' | \'agent_binding\' | \'assignee\' | \'collaborator\' | \'executor\')[];\n        readonly taskIds: readonly string[];\n        readonly projectRole: string | null;\n    }[];\n    readonly participantCounts: {\n        readonly total: number;\n        readonly human: number;\n        readonly ai: number;\n    };\n    readonly phases: readonly {\n        readonly id: string;\n        readonly title: string;\n        readonly taskIds: readonly string[];\n        readonly taskCounts: ProjectOverview[\'taskCounts\'];\n        readonly state: \'unmapped\' | \'not_started\' | \'in_progress\' | \'needs_attention\' | \'completed\';\n    }[];\n    readonly milestones: readonly {\n        readonly id: string;\n        readonly title: string;\n        readonly acceptedAt: string | null;\n        readonly taskIds: readonly string[];\n        reado /* …truncated — full shape in source */',
   },
   {
-    name: 'ProjectRecord',
-    declaration: 'export type ProjectRecord = z.infer<typeof projectRecord>;',
-  },
-  {
     name: 'ProjectRename',
     declaration: 'export interface ProjectRename {\n    readonly mountId: string | null;\n    readonly from: string;\n    readonly to: string;\n}',
   },
@@ -18034,10 +18030,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface TaskRelationsRequest {\n    readonly taskPageId: string;\n    readonly actorId: string;\n    readonly requestId: string;\n    readonly expectedRevision: number;\n    readonly projectIds?: readonly string[];\n    readonly primaryProjectId?: string | null;\n    readonly dependencyTaskIds?: readonly string[];\n    readonly dependencies?: readonly TaskDependency[];\n    readonly relatedTaskIds?: readonly string[];\n}',
   },
   {
-    name: 'TaskStatus',
-    declaration: 'export type TaskStatus = typeof TASK_STATUSES[number];',
-  },
-  {
     name: 'TaskVerificationFor',
     declaration: 'export type TaskVerificationFor = NonNullable<TaskMetaRecord[\'verificationFor\']>;',
   },
@@ -18816,10 +18808,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ViewKindSpec',
     declaration: 'export interface ViewKindSpec {\n    readonly validate: (config: ViewConfig | null) => string | null;\n    readonly propertyRefPaths?: readonly string[];\n    readonly literalRefs?: readonly string[];\n}',
-  },
-  {
-    name: 'ViewRecord',
-    declaration: 'export type ViewRecord = z.infer<typeof viewRecord>;',
   },
   {
     name: 'WatchdogEnforcementMethod',
