@@ -57,7 +57,7 @@ describe('agent actions', () => {
     const { act, human, owner, member } = await fixture({ defaultAgentModel: '' })
     await expect(act('createAgent', { name: 'Nova' }, human(owner))).resolves.toMatchObject({ status: 'invalid', reason: { key: 'agent.model-required' } })
     await expect(act('createAgent', { name: ' ask ', model: 'm/x' }, human(owner))).resolves.toMatchObject({ status: 'invalid', reason: { key: 'agent.name-taken' } })
-    await expect(act('createAgent', { name: 'Nova', model: 'm/x', about: 'hi', duties: [] }, human(owner))).resolves.toMatchObject({ status: 'invalid', reason: { key: 'person.field-unsupported', params: { fields: 'about,duties' } } })
+    await expect(act('createAgent', { name: 'Nova', model: 'm/x', autonomy: 'ask' }, human(owner))).resolves.toMatchObject({ status: 'invalid', reason: { key: 'person.field-unsupported', params: { fields: 'autonomy' } } })
     await expect(act('createAgent', { name: 'Nova', model: 'm/x' }, human(member))).resolves.toMatchObject({ status: 'invalid', reason: { key: 'people.manager-only' } })
     await expect(act('createAgent', { name: '' }, human(owner))).resolves.toMatchObject({ status: 'invalid' })
   })
@@ -77,7 +77,7 @@ describe('agent actions', () => {
     expect(residents.get('ask')?.charter.capabilities?.model).toBe('m/next')
     expect((await undo(updated, human(owner))).ok).toBe(true)
     expect(residents.get('ask')?.charter.capabilities?.model).toBe('mock/mock')
-    await expect(act('updateAgent', { id: 'ask', patch: { title: 'x', paused: true } }, human(owner))).resolves.toMatchObject({ reason: { key: 'person.field-unsupported', params: { fields: 'paused,title' } } })
+    await expect(act('updateAgent', { id: 'ask', patch: { roleId: 'x', paused: true } }, human(owner))).resolves.toMatchObject({ reason: { key: 'person.field-unsupported', params: { fields: 'roleId,paused' } } })
     await expect(act('updateAgent', { id: 'ask', patch: { name: 'Full' } }, human(owner))).resolves.toMatchObject({ reason: { key: 'agent.name-taken' } })
     const noop = await act('updateAgent', { id: 'ask', patch: {} }, human(owner))
     expect(noop.ok).toBe(true)
@@ -206,7 +206,7 @@ describe('member actions', () => {
     expect((await undo(named, human(owner))).ok).toBe(true)
     expect(domain.get('person', EntityId(member), human(owner))).toMatchObject({ name: 'Bo' })
     expect((await act('updateMember', { id: member, patch: {} }, human(owner))).ok).toBe(true)
-    await expect(act('updateMember', { id: member, patch: { title: 'x' } }, human(owner))).resolves.toMatchObject({ reason: { key: 'person.field-unsupported' } })
+    await expect(act('updateMember', { id: member, patch: { roleId: 'x' } }, human(owner))).resolves.toMatchObject({ reason: { key: 'person.field-unsupported' } })
     await expect(act('updateMember', { id: 'ghost', patch: {} }, human(owner))).resolves.toMatchObject({ reason: { key: 'person.not-found' } })
 
     const promoted = await act('setMemberRole', { id: member, role: 'admin' }, human(owner))
@@ -265,5 +265,44 @@ describe('person paused and frozen flags', () => {
     expect(demoted.ok).toBe(true)
     expect((await undo(demoted, human(owner))).ok).toBe(true)
     expect(domain.get('person', EntityId(member), human(owner))).toMatchObject({ spaceRole: 'admin' })
+  })
+})
+
+describe('profile fields', () => {
+  const duty = { id: 'd-1', text: 'Triage the inbox', cadence: 'daily', on: true }
+
+  it('stores about, avatar, title, and duties of an agent at creation and in updates, with undo', async () => {
+    const { act, undo, domain, human, owner, lifecycle } = await fixture()
+    const created = await act('createAgent', { name: 'Nova', about: 'Helps', avatar: 'N', title: 'Analyst', duties: [duty] }, human(owner))
+    const id = (created as { value: string }).value
+    expect(domain.get('person', EntityId(id), human(owner))).toMatchObject({ about: 'Helps', avatar: 'N', title: 'Analyst', duties: [duty] })
+    const callsBefore = lifecycle.update.mock.calls.length
+    const updated = await act('updateAgent', { id, patch: { about: 'Better', title: '', duties: [] } }, human(owner))
+    expect(updated.ok).toBe(true)
+    expect(lifecycle.update.mock.calls.length).toBe(callsBefore)
+    const after = domain.get('person', EntityId(id), human(owner))!
+    expect(after).toMatchObject({ about: 'Better', avatar: 'N' })
+    expect(after).not.toHaveProperty('title')
+    expect(after).not.toHaveProperty('duties')
+    expect((await undo(updated, human(owner))).ok).toBe(true)
+    expect(domain.get('person', EntityId(id), human(owner))).toMatchObject({ about: 'Helps', title: 'Analyst', duties: [duty] })
+    const cleared = await act('updateAgent', { id, patch: { about: '', avatar: '', title: '', duties: [] } }, human(owner))
+    expect(cleared.ok).toBe(true)
+    const bare = domain.get('person', EntityId(id), human(owner))!
+    for (const field of ['about', 'avatar', 'title', 'duties']) expect(bare).not.toHaveProperty(field)
+    await expect(act('updateAgent', { id, patch: { avatar: 'x'.repeat(33) } }, human(owner))).resolves.toMatchObject({ status: 'invalid' })
+  })
+
+  it('stores title, avatar, and email of a member, with undo', async () => {
+    const { act, undo, domain, human, owner, member } = await fixture()
+    const set = await act('updateMember', { id: member, patch: { title: 'Lead', avatar: 'B', email: 'bo@example.com' } }, human(owner))
+    expect(set.ok).toBe(true)
+    expect(domain.get('person', EntityId(member), human(owner))).toMatchObject({ title: 'Lead', avatar: 'B', email: 'bo@example.com' })
+    expect((await undo(set, human(owner))).ok).toBe(true)
+    const bare = domain.get('person', EntityId(member), human(owner))!
+    for (const field of ['title', 'avatar', 'email']) expect(bare).not.toHaveProperty(field)
+    await expect(act('updateMember', { id: member, patch: { email: 'nope' } }, human(owner))).resolves.toMatchObject({ status: 'invalid' })
+    await act('updateMember', { id: member, patch: { email: 'bo@example.com' } }, human(owner))
+    await expect(act('updateMember', { id: member, patch: { email: '' } }, human(owner))).resolves.toMatchObject({ ok: true })
   })
 })

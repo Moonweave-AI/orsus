@@ -46,7 +46,7 @@ kind: "package-reference"
 
 权限与实验室一致。`inviteMember`、`removeMember`、`setAccess`、`retireAgent`、`restoreAgent` 和 `deleteSpace` 为敏感动作：成员直接执行，非 Full 的智能体需要请求批准。其他动作为常规动作。成员必须是空间所有者或管理员；智能体的资格由生命周期服务检查。`retireAgent` 和 `removeMember` 接受 `reassignTo`，即接收离开者目标的人（智能体归档时目标原本交给决定归档的成员，`removeMember` 则交给执行者）。两者都会结束该人的角色任命和团队负责人身份，智能体归档还会暂停其计划和自动化并结束其许可。它们以 `in-use` 停止，每个角色、所负责团队、目标、许可和已启用自动化各对应一条绑定，带 `force` 时执行。需要空间主体的成员动作（`inviteMember`、`removeMember`、`setMemberRole`、`createSpace`）会以 `people.human-only` 拒绝智能体操作者。
 
-实验室有而目前没有服务存储的人员字段（`about`、`avatar`、`title`、`email`、`duties`、`autonomy`，以及下述移交）会以 `person.field-unsupported` 并附字段名被拒绝，不会被静默丢弃。
+`about`、`avatar`、`title`、`duties`，以及成员的 `email`，由本包保存在其领域的 `profile` 表中，每人一行，人员实体会携带它们。`createAgent` 和 `updateAgent` 接受前四项，`updateMember` 接受全部五项，空字符串或空列表会清除该字段。字符串为单语言，`duties` 保留实验室的行（`id`、`text`、`cadence`、`on`），但不执行它们。目前没有服务存储的人员字段（`autonomy`、`updateAgent` 的 `roleId` 和 `paused`、`updateMember` 的 `roleId`，以及 `createAgent` 和 `inviteMember` 的显式 `id`）会以 `person.field-unsupported` 并附字段名被拒绝，不会被静默丢弃。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
@@ -89,7 +89,6 @@ kind: "package-reference"
 <a id="known-limitations-and-deferred-work"></a>
 
 - **未注册的类型和动作。** `plugin`、`skill` 和 `credential` 类型，以及 `setAutonomy`、`setDefaultAutonomy`、`purge`、`installPlugin`、`removePlugin`、`setPluginEnabled`、`expireConnectorAuth`、`reauthConnector`、`createSkill`、`updateSkill`、`assignSkill`、`deleteSkill`、`restoreSkill`、`createCredential`、`rotateCredential`、`deleteCredential` 和 `grantAllowance`（自治许可存储只在批准决定时授予）动作，等待各自的所有者。
-- **人员字段。** `about`、`avatar`、`title`、`email`、`duties` 和 `autonomy` 目前没有存储位置。
 - **离职级联。** `removeMember` 和 `retireAgent` 只移交组织角色和目标；智能体另外依赖 resident profile controller 的归档级联。其他领域拥有的任务、项目和目标，在这些领域提供对应步骤之前不会被重新分配。
 - **邀请。** `inviteMember` 立即在空间注册表中创建成员并使用临时密码，只有人类邀请者会在结果中收到该密码；本包记录 `invitation` 行，因此在 `acceptInvite` 之前该人显示为 `invited`。登录不会自动接受邀请，也不会发送邮件。
 - **智能体操作者。** 智能体不能邀请或移除成员，也不能创建空间，因为空间注册表按成员主体授权这些操作。

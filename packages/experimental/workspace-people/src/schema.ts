@@ -1,6 +1,6 @@
 /**
- * Durable rows of the people kinds: one revision counter per entity whose owner keeps no revision of its own, and the
- * invitation of each member invited through `inviteMember`.
+ * Durable rows of the people kinds: one revision counter per entity whose owner keeps no revision of its own, the
+ * invitation of each member invited through `inviteMember`, and the profile fields of a person.
  * @module @moonweaveai/dsh-experimental-workspace-people/schema
  */
 
@@ -26,6 +26,32 @@ export const invitationSchema = z.object({
 /** Stored value of {@link invitationSchema}. */
 export type InvitationRecord = z.infer<typeof invitationSchema>
 
+/** One standing duty of a person: what it is, how often it runs, and whether it is switched on. */
+export const dutySchema = z.object({
+  id: z.string().min(1).max(64),
+  text: z.string().trim().min(1).max(400),
+  cadence: z.string().trim().min(1).max(80),
+  on: z.boolean(),
+})
+
+/** Stored value of {@link dutySchema}. */
+export type DutyRecord = z.infer<typeof dutySchema>
+
+/**
+ * Profile fields no other service stores: what a person says about themselves and the duties the lab shows. A field
+ * that equals the empty value is not stored.
+ */
+export const profileSchema = z.object({
+  about: z.string().max(2000).optional(),
+  avatar: z.string().min(1).max(32).optional(),
+  title: z.string().min(1).max(80).optional(),
+  email: z.email().optional(),
+  duties: z.array(dutySchema).max(50).optional(),
+})
+
+/** Stored value of {@link profileSchema}. */
+export type ProfileRecord = z.infer<typeof profileSchema>
+
 /** Storage domain of the people kinds. */
 export const peopleDomainSpec = defineDomain({
   name: 'workspace_people',
@@ -33,5 +59,6 @@ export const peopleDomainSpec = defineDomain({
   tables: {
     rev: domainTable<string, RevRecord>(revSchema),
     invitation: domainTable<string, InvitationRecord>(invitationSchema),
+    profile: domainTable<string, ProfileRecord>(profileSchema),
   },
 })
