@@ -71,6 +71,7 @@ kind: "package-group"
 | [`watchdog`](watchdog/README.zh.md) | 针对存活、卡住的轮次、重复调用与花费的独立监视器及受限 Host 控制接口 | `ctx.watchdog` |
 | [`watchdog-profile`](watchdog-profile/README.zh.md) | 把 watchdog 监视器作为独立 `dsh` 进程运行的 profile 层 | — |
 | [`client-ui-agent-team`](client-ui-agent-team/README.zh.md) | Web Team roster、任务板与 teammate 导航 | — |
+| [`client-ui-files`](client-ui-files/README.zh.md) | 文件页：编辑器分组、标签页、文件夹视图、快速打开、搜索、草稿和侧边栏文件树 | — |
 | [`client-ui-resident`](client-ui-resident/README.zh.md) | 常驻智能体的档案与记忆页：章程、职责、自主权矩阵、线程、事实、更正和章程草稿 | — |
 | [`client-ui-home-inbox`](client-ui-home-inbox/README.zh.md) | 首页：到期任务、等待决定的事项、最新简报，以及常驻智能体状态和每日预算 | — |
 | [`client-ui-goals-dashboards`](client-ui-goals-dashboards/README.zh.md) | 单个成员的工作统计：待决事项、到期任务、运行中的智能体和目标进度 | `ctx.workMetrics` |
