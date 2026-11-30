@@ -51,7 +51,7 @@ describe('work client entry', () => {
     expect(injected?.now()).toBeGreaterThan(0)
     const side = registered.filter(entry => entry.slot.name === 'sidebar.panellist')
     expect(side.map(entry => entry.slot.order)).toEqual([24, 26])
-    expect(side.map(entry => entry.slot.label?.())).toEqual(['Projects', 'Calendar'])
+    expect(side.map(entry => entry.slot.label?.())).toEqual(['Projects & tasks', 'Calendar'])
     const Icon = side[0]?.component as (props: { size: number }) => React.ReactElement
     expect(render(<Icon size={16} />).container.querySelector('svg')).not.toBeNull()
     hostApply()

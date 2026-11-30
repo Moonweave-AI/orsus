@@ -6,7 +6,7 @@ import type { SidebarPanelMetadata } from './contract/slots.ts'
 /** Second key of each `g` sequence (`L` reaches Customize, `C` the Calendar). */
 const SECOND_KEY_PANEL = new Map([
   ['KeyH', 'home'], ['KeyI', 'inbox'], ['KeyM', 'space-chat'],
-  ['KeyO', 'org-chart'], ['KeyT', 'teams'], ['KeyC', 'calendar'],
+  ['KeyO', 'org-chart'], ['KeyT', 'work-projects'], ['KeyC', 'work-calendar'],
   ['KeyG', 'goals'], ['KeyL', 'customize'],
 ])
 /** Find the registered panel for a jump target. */
