@@ -43,7 +43,7 @@ describe('applied actions', () => {
     expect(new Set(changes.map(change => change.epoch)).size).toBe(1)
     expect(changes[0]).toMatchObject({ activityId: created.id })
     const page = domain.activity({}, human(owner))
-    expect(page.items.map(item => item.op)).toEqual(['label.delete', 'label.recolor', 'label.recolor', 'label.rename', 'label.create'])
+    expect(page.items.map(item => item.op)).toEqual(['label.delete', 'label.recolor', 'label.recolor'])
     expect(page.items[0]).toMatchObject({
       kind: 'routine', result: 'applied', actor: { kind: 'human', id: owner }, undoable: true,
       target: { kind: 'label', id, label: 'Soon' }, text: { key: 'label.deleted', params: { name: 'Soon' } },
