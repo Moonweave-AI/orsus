@@ -4,13 +4,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createElement } from 'react'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
-import { Home } from '../src/home/Home.tsx'
-import { en as homeEn } from '../src/home/locales.ts'
 import { en } from '../src/inbox/locales.ts'
 import { argumentText, revealHidden } from '../src/inbox/tool-call-text.ts'
 import type { InboxPort } from '../src/inbox/port.ts'
 import type { InboxRow } from '../src/inbox/types.ts'
-import { GENERATED_AT, ok, port, view } from './support.client.ts'
+import { GENERATED_AT, ok } from './support.client.ts'
 import { InboxPeekUnderTest, InboxUnderTest, VIEWER, disposeInboxOwners } from './support-inbox.client.ts'
 
 afterEach(() => {
@@ -114,27 +112,5 @@ describe('Inbox detail', () => {
     expect(screen.getByRole<HTMLButtonElement>('button', { name: en['batch.approve'] }).disabled).toBe(true)
     expect(screen.getByRole<HTMLButtonElement>('button', { name: en['batch.reject'] }).disabled).toBe(false)
     expect(screen.getByText(en['batch.toolCalls'].replace('{count}', '1'))).toBeTruthy()
-  })
-})
-
-describe('Home', () => {
-  const source = () => port({
-    getToday: () => Promise.resolve(ok(view({ awaiting: [{ ...view().awaiting[0]!, runsToolCall: true }] }))),
-  })
-  const inbox = { list: vi.fn(), decide: vi.fn() }
-
-  it('offers the item detail instead of Approve for a tool call', async () => {
-    const openInboxItem = vi.fn()
-    render(<Home port={source()} t={makeTranslate(homeEn)} inbox={inbox} openInboxItem={openInboxItem} />)
-    fireEvent.click(await screen.findByRole('button', { name: homeEn['today.reviewCall'] }))
-    expect(openInboxItem).toHaveBeenCalledWith('i1')
-    expect(screen.queryByRole('button', { name: homeEn['today.approve'] })).toBeNull()
-    expect(screen.getByRole('button', { name: homeEn['today.reject'] })).toBeTruthy()
-  })
-
-  it('names the Inbox when it cannot navigate there', async () => {
-    render(<Home port={source()} t={makeTranslate(homeEn)} inbox={inbox} />)
-    expect(await screen.findByText(homeEn['today.reviewInInbox'])).toBeTruthy()
-    expect(screen.queryByRole('button', { name: homeEn['today.approve'] })).toBeNull()
   })
 })

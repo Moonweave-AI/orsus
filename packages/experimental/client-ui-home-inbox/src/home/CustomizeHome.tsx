@@ -1,87 +1,61 @@
-/**
- * Dialog that reorders and hides the Home sections of one member.
- * @module @moonweaveai/dsh-experimental-client-ui-home-inbox/home/CustomizeHome
- */
-
-import { useState, type ReactElement } from 'react'
-import {
-  Button, IconChevronDownOutlineRegular, IconChevronUpOutlineRegular, SettingRow, SettingsDialog,
-} from '@moonweaveai/dsh-client-ui-primitives'
+/** Customize Home: reorder the sections or hide the ones the member does not need. */
+import type { ReactNode } from 'react'
+import { IconChevronDownOutlineRegular, IconChevronUpOutlineRegular, SettingsDialog, lab } from '@moonweaveai/dsh-client-ui-primitives'
+import { HOME_HIDDEN_DEFAULT, HOME_SECTION_IDS, type HomeFields, type HomeLayoutInput } from './entity.ts'
 import type { HomeTranslate } from './model.ts'
-import { HOME_SECTIONS, type HomeSectionId, type HomeSectionLayout, type HomeSectionsRequest } from './types.ts'
 
 /** Props of {@link CustomizeHome}. */
 export interface CustomizeHomeProps {
-  /** The layout the page shows now. */
-  readonly layout: HomeSectionLayout
-  /** Translate in the Home namespace. */
   readonly t: HomeTranslate
-  /**
-   * Store a layout.
-   * @param request - ids in display order and the hidden ids.
-   * @returns whether the Host stored it.
-   */
-  readonly save: (request: HomeSectionsRequest) => Promise<boolean>
-  /** Close the dialog. */
+  readonly layout: HomeFields['layout']
   readonly onClose: () => void
+  /** Store a layout; resolves true once stored. */
+  readonly onChange: (layout: HomeLayoutInput) => Promise<boolean>
 }
 
 /**
- * Show every section with move and hide controls. Each change is stored at once; a failed write leaves the shown layout
- * unchanged and says so.
- * @param props - the layout, translator, and save and close actions.
- * @returns the dialog.
+ * Render the layout dialog.
+ * @param props - copy, the stored layout, and the callbacks.
+ * @returns the dialog with one row per section.
  */
-export function CustomizeHome({ layout, t, save, onClose }: CustomizeHomeProps): ReactElement {
-  const [failed, setFailed] = useState(false)
-  const [saving, setSaving] = useState(false)
-  async function commit(order: readonly HomeSectionId[], hidden: readonly HomeSectionId[]): Promise<void> {
-    setSaving(true)
-    setFailed(false)
-    try {
-      if (!await save({ order, hidden })) setFailed(true)
-    } catch {
-      setFailed(true)
-    } finally {
-      setSaving(false)
-    }
+export function CustomizeHome({ t, layout, onClose, onChange }: CustomizeHomeProps): ReactNode {
+  const { order, hidden } = layout
+  const move = (id: string, by: number): void => {
+    const next = [...order]
+    const from = next.indexOf(id as never)
+    const to = from + by
+    if (to < 0 || to >= next.length) return
+    const moved = next[from]
+    const other = next[to]
+    if (moved === undefined || other === undefined) return
+    next[from] = other
+    next[to] = moved
+    void onChange({ order: next, hidden: [...hidden] })
   }
-  // The first row's up button and the last row's down button are disabled, so a move always stays inside the list.
-  const move = (id: HomeSectionId, step: -1 | 1): void => {
-    const order = [...layout.order]
-    const from = order.indexOf(id)
-    order.splice(from, 1)
-    order.splice(from + step, 0, id)
-    void commit(order, layout.hidden)
-  }
-  const toggle = (id: HomeSectionId): void => {
-    void commit(layout.order, layout.hidden.includes(id) ? layout.hidden.filter(other => other !== id) : [...layout.hidden, id])
+  const toggle = (id: HomeFields['layout']['order'][number]): void => {
+    void onChange({ order: [...order], hidden: hidden.includes(id) ? hidden.filter(other => other !== id) : [...hidden, id] })
   }
   return (
-    <SettingsDialog
-      title={t('customize.title')} description={t('customize.description')} size="md"
-      closeLabel={t('customize.close')} onClose={onClose}
-      footer={<>
-        <Button variant="ghost" disabled={saving} onClick={() => { void commit(HOME_SECTIONS, []) }}>{t('customize.reset')}</Button>
-        <Button variant="accent" onClick={onClose}>{t('customize.done')}</Button>
-      </>}>
-      {layout.order.map((id, index) => {
-        const hidden = layout.hidden.includes(id)
-        const name = t(`section.${id}`)
+    <SettingsDialog title={t('customize')} description={t('customize.hint')} onClose={onClose} closeLabel={t('customize.close')} size="md"
+      footer={(
+        <>
+          <lab.Button v="ghost" onClick={() => { void onChange({ order: [...HOME_SECTION_IDS], hidden: [...HOME_HIDDEN_DEFAULT] }) }}>{t('customize.reset')}</lab.Button>
+          <span style={{ flex: 1 }} />
+          <lab.Button v="primary" onClick={onClose}>{t('customize.done')}</lab.Button>
+        </>
+      )}>
+      {order.map((id) => {
+        const off = hidden.includes(id)
         return (
-          <SettingRow key={id} label={name} dimmed={hidden} control={<>
-            <Button size="sm" variant="ghost" aria-label={t('customize.up', { section: name })} disabled={saving || index === 0}
-              onClick={() => { move(id, -1) }}><IconChevronUpOutlineRegular size={14} /></Button>
-            <Button size="sm" variant="ghost" aria-label={t('customize.down', { section: name })}
-              disabled={saving || index === layout.order.length - 1}
-              onClick={() => { move(id, 1) }}><IconChevronDownOutlineRegular size={14} /></Button>
-            <Button size="sm" variant="ghost" aria-pressed={!hidden} disabled={saving}
-              aria-label={t(hidden ? 'customize.show' : 'customize.hide', { section: name })}
-              onClick={() => { toggle(id) }}>{t(hidden ? 'customize.stateHidden' : 'customize.stateShown')}</Button>
-          </>} />
+          <lab.SettingRow key={id} label={t(`section.${id}`)} dimmed={off} control={(
+            <>
+              <lab.IconButton icon={IconChevronUpOutlineRegular} label={t('customize.up')} size="xs" onClick={() => { move(id, -1) }} />
+              <lab.IconButton icon={IconChevronDownOutlineRegular} label={t('customize.down')} size="xs" onClick={() => { move(id, 1) }} />
+              <lab.Switch checked={!off} label={off ? t('customize.show') : t('customize.hide')} onChange={() => { toggle(id) }} />
+            </>
+          )} />
         )
       })}
-      {failed && <p role="alert">{t('customize.failed')}</p>}
     </SettingsDialog>
   )
 }

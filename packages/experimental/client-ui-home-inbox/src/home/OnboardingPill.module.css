@@ -1,0 +1,17 @@
+/* Getting started pill. Geometry follows the design lab's onboarding card; colors read --dsw-* and --dsx-* roles only. */
+.onboard { margin: 0 var(--dsw-space-2) var(--dsw-space-2); padding: var(--dsw-space-3); border-radius: var(--dsw-radius-12); background: var(--dsw-bg-raised); box-shadow: 0 0 0 1px var(--dsw-border-subtle); }
+.onboard[data-min] { padding: 0; }
+.grow { flex: 1; min-width: 0; text-align: left; }
+.min { display: flex; align-items: center; gap: var(--dsw-space-2); width: 100%; height: 36px; padding: 0 var(--dsw-space-3); border: 0; background: none; font: inherit; font-size: var(--dsw-font-size-13); color: var(--dsw-text-2); border-radius: var(--dsw-radius-12); cursor: pointer; transition: background var(--dsw-dur-color), color var(--dsw-dur-color); }
+.min:hover { background: var(--dsw-state-hover); color: var(--dsw-text-1); }
+.head { display: flex; align-items: center; gap: var(--dsw-space-1); }
+.title { font-size: var(--dsw-font-size-13); line-height: var(--dsw-leading-20); font-weight: var(--dsw-font-weight-medium); color: var(--dsw-text-1); }
+.bar { height: 3px; margin: var(--dsw-space-2) 0 6px; border-radius: 2px; background: var(--dsw-state-selected); overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--dsx-accent-fill); border-radius: 2px; }
+.steps { margin: 0; padding: 0; list-style: none; }
+.step { display: flex; align-items: center; gap: var(--dsw-space-2); width: 100%; height: 28px; border: 0; background: none; font: inherit; font-size: var(--dsw-font-size-13); color: var(--dsw-text-1); text-align: left; cursor: pointer; }
+.step:disabled { cursor: default; }
+.step [data-done='true'] { color: var(--dsw-text-3); text-decoration: line-through; }
+.check { display: grid; place-items: center; width: 16px; height: 16px; flex: none; border-radius: 5px; box-shadow: inset 0 0 0 1.5px var(--dsw-border-strong); color: var(--dsx-on-accent); }
+.check[data-on='true'] { background: var(--dsx-accent-fill); box-shadow: none; }
+.doneText { margin: 6px 0 0; font-size: var(--dsw-font-size-12); line-height: var(--dsw-leading-16); color: var(--dsw-text-3); }

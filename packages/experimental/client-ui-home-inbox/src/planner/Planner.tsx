@@ -6,7 +6,7 @@ import {
 } from '@moonweaveai/dsh-client-ui-primitives'
 import { useFormatLocale, type FormatLocale } from '../client/format-locale.ts'
 import { BudgetMeter } from '../client/BudgetMeter.tsx'
-import { budgetBar, formatAmount } from '../home/model.ts'
+import { budgetBar, formatAmount } from '../home/format.ts'
 import css from './Planner.module.css'
 import { PageSkeleton } from '../client/PageSkeleton.tsx'
 import {

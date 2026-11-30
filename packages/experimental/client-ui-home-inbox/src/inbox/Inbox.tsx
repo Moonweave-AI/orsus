@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { Avatar, EmptyState, Illustration, Button, PageHeader, Menu, Toast, Tooltip, IconEllipsisOutlineRegular, IconRefreshOutlineRegular, IconChevronLeftOutlineRegular, IconChevronUpOutlineRegular, IconChevronDownOutlineRegular, IconQuestionOutlineRegular, IconCheckOutlineRegular, IconClockOutlineRegular, IconUserOutlineRegular, IconArchiveCheckOutlineRegular, IconSearchOutlineRegular, IconPlanOutlineRegular, IconSparkleRegular, IconShieldOutlineRegular, IconWarningTriangleOutlineRegular, IconLinkOutlineRegular, IconSlidersTwoOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
 import { useFormatLocale, type FormatLocale } from '../client/format-locale.ts'
-import { formatTime } from '../home/model.ts'
+import { formatTime } from '../home/format.ts'
 import css from './Inbox.module.css'
 import { ToolCallDetail } from './ToolCallDetail.tsx'
 import { PageSkeleton } from '../client/PageSkeleton.tsx'

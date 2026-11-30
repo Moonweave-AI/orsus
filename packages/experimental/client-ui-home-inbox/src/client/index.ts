@@ -1,6 +1,6 @@
 /** Browser entry of the Home and Inbox pages. */
 
-import type { UiHomeCaptureTask } from '../home/capture.ts'
+import type { UiHomeCaptureTask } from '../home/captureTask.ts'
 import type { Context as ClientContext } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-api-remotes/client'
 import remote from '@moonweaveai/dsh-experimental-client-ui-home-inbox/remote'
@@ -15,7 +15,6 @@ declare module '@moonweaveai/cordis' {
 
 export type { UiHomeCaptureTask }
 export type { HomeKey } from '../home/locales.ts'
-export type { HomePort } from '../home/port.ts'
 export { Home, type HomeInjected, type HomeProps } from '../home/Home.tsx'
 export type { InboxKey } from '../inbox/locales.ts'
 export type { InboxPort } from '../inbox/port.ts'

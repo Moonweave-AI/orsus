@@ -113,7 +113,7 @@ export type HomeFields = {
 }
 
 /** Input of `capture`. */
-export interface CaptureInput {
+export type CaptureInput = {
   readonly title: string
   /** Active project; absent files the task in the reserved Inbox project. */
   readonly projectId?: string
@@ -124,29 +124,29 @@ export interface CaptureInput {
 }
 
 /** Input of `remindLater` and `wakeInbox`. */
-export interface InboxIdInput {
+export type InboxIdInput = {
   readonly id: string
 }
 
 /** Input of `setHomeLayout`. */
-export interface HomeLayoutInput {
+export type HomeLayoutInput = {
   readonly order: HomeSectionName[]
   readonly hidden: HomeSectionName[]
 }
 
 /** Input of `dismissOnboarding`. */
-export interface DismissOnboardingInput {
+export type DismissOnboardingInput = {
   readonly dismissed: boolean
 }
 
 /** Input of `markAwaySeen`. */
-export interface MarkAwaySeenInput {
+export type MarkAwaySeenInput = {
   /** Epoch milliseconds to store as the last visit; the inverse restores the previous one. */
   readonly at: number
 }
 
 /** Input of `trashCapture`, the inverse of `capture`. */
-export interface TrashCaptureInput {
+export type TrashCaptureInput = {
   readonly id: string
   /** Page revision `capture` returned; a task edited since is left in place. */
   readonly revision: string

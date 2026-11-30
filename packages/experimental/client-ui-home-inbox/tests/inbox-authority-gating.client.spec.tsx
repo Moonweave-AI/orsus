@@ -6,7 +6,6 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
 import { Inbox } from '../src/inbox/Inbox.tsx'
 import { en, zh } from '../src/inbox/locales.ts'
-import { en as homeEn, zh as homeZh } from '../src/home/locales.ts'
 import { accepts, applicableIds } from '../src/inbox/sections.ts'
 import type { InboxPort } from '../src/inbox/port.ts'
 import type { InboxRow } from '../src/inbox/types.ts'
@@ -62,6 +61,6 @@ it('drops refused items from batch decisions and has both locales for each reaso
   expect(applicableIds([ITEM], [ITEM.id], 'rejected')).toEqual([ITEM.id])
   expect(accepts(ITEM, 'approved')).toBe(false)
   for (const key of ['authority.owner', 'authority.authorizer', 'authority.authorizerReject'] as const) {
-    for (const dictionary of [en, zh, homeEn, homeZh]) expect(dictionary[key]).toBeTruthy()
+    for (const dictionary of [en, zh]) expect(dictionary[key]).toBeTruthy()
   }
 })

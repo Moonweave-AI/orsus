@@ -10,7 +10,7 @@ import { en, zh } from '../src/inbox/locales.ts'
 import type { InboxPort } from '../src/inbox/port.ts'
 import type { InboxRow, InboxView } from '../src/inbox/types.ts'
 import { GENERATED_AT, fail, ok } from './support.client.ts'
-import { formatTime } from '../src/home/model.ts'
+import { formatTime } from '../src/home/format.ts'
 import { InboxUnderTest, VIEWER, disposeInboxOwners } from './support-inbox.client.ts'
 
 afterEach(() => {

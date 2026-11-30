@@ -1,18 +1,22 @@
-/** Source-safe Home page browser registration. */
+/** Source-safe Home page browser registration: the main panel, its sidebar entry, and the Getting started pill. */
 
 import type { Context as ClientContext } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-client-locale/client'
-import type { HostObservable } from '@moonweaveai/dsh-client-ui-slots'
 import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
 import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
-import { Home } from './Home.tsx'
-import { bindHomeCapture } from './capture.ts'
+import type {} from '@moonweaveai/dsh-client-ui-sidebar/client'
+import type { Source } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
+import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import { memberPanel } from '../client/member-panel.ts'
-import { HomeIcon } from './HomeIcon.tsx'
-import { en, NS, zh, type HomeKey } from './locales.ts'
-import { INBOX_ITEM_PEEK, PLANNER_TASK_PEEK, peekId, registerPagePath } from '../client/paths.ts'
 import { formatLocaleSource } from '../client/format-locale.ts'
-import type {} from '@moonweaveai/dsh-experimental-client-ui-home-inbox/remote'
+import { INBOX_ITEM_PEEK, peekId, registerPagePath } from '../client/paths.ts'
+import { Home } from './Home.tsx'
+import { HomeIcon } from './HomeIcon.tsx'
+import { OnboardingPill } from './OnboardingPill.tsx'
+import type { CaptureInput } from './entity.ts'
+import { en, NS, zh, type HomeKey } from './locales.ts'
+import { outcomeOf, viewOf, type HomeView } from './outcome.ts'
+import type { HomeCaptureResult } from './types.ts'
 
 declare module '@moonweaveai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
@@ -34,75 +38,114 @@ interface HomeSessionList {
 /** Main panel id of the Home page. */
 export const PANEL_ID = 'home' as MainPanelId
 
-/** Required browser services: slots, localized copy, and the mounted `home` Remote namespace. */
-export const inject = ['slots', 'locale', 'uiSpaceMemberAccess', 'remote.home', 'breadcrumbs', 'sidePeek']
+/** Browser services required before Home is mounted. */
+export const inject = ['slots', 'locale', 'uiSpaceMemberAccess', 'workspaceStore', 'breadcrumbs', 'sidePeek']
+
+/** How often Home reads the aggregate again, because inbox, task, and calendar changes arrive from other owners. */
+export const REFRESH_MS = 20_000
 
 const MemberPanel = memberPanel(Home, true)
 
 /**
- * Register the dictionary, the Home main panel, and its sidebar entry.
+ * Register the dictionary, the Home main panel, its sidebar entry, and the Getting started pill.
  * @param ctx - Client Context carrying the injected services.
- * @param changes - local invalidation target for Inbox changes made by Home, Inbox or a side peek.
+ * @param changes - local invalidation target for Inbox changes made by Inbox or a side peek.
  */
+/** Narrow the `capture` action value to the stored-task identity; undefined when the Host answered with another value. */
+function captureResult(value: JsonValue): HomeCaptureResult | undefined {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const { id, projectId, spaceId, revision } = value
+  if (typeof id !== 'string' || typeof projectId !== 'string') return undefined
+  return {
+    id,
+    projectId,
+    ...typeof spaceId === 'string' ? { spaceId } : {},
+    ...typeof revision === 'string' ? { revision } : {},
+  }
+}
+
 export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'client-ui-home-inbox: home dictionaries')
   const t = ctx.locale.bind(NS)
-  const formatLocale = formatLocaleSource(ctx.locale)
+  const store = ctx.workspaceStore
   registerPagePath(ctx, PANEL_ID, () => ({ group: t('crumb.group'), panel: t('panel') }))
-  const onInboxChanged = changes === undefined ? undefined : () => { changes.dispatchEvent(new Event('change')) }
-  const watchInbox = changes === undefined ? undefined : (listener: () => void) => {
-    changes.addEventListener('change', listener)
-    return () => { changes.removeEventListener('change', listener) }
+  const cache = store.select(state => state.kinds.home)
+  const memo = { of: cache.getSnapshot(), view: viewOf(cache.getSnapshot()) }
+  const view: Source<HomeView> = {
+    getSnapshot: () => {
+      const current = cache.getSnapshot()
+      if (current !== memo.of) { memo.of = current; memo.view = viewOf(current) }
+      return memo.view
+    },
+    subscribe: listener => cache.subscribe(listener),
   }
-  const capture = bindHomeCapture(ctx.remote.home, t)
-  if (capture !== undefined) ctx.effect(() => ctx.provide('uiHomeCaptureTask', async (request, signal) => {
+  const locale = formatLocaleSource(ctx.locale)
+  const run = async (action: string, input: JsonValue) => outcomeOf(await store.act(action, input))
+  ctx.effect(() => {
+    void store.load('home')
+    const refresh = (): void => { void store.refetch('home') }
+    const timer = setInterval(refresh, REFRESH_MS)
+    changes?.addEventListener('change', refresh)
+    return () => { clearInterval(timer); changes?.removeEventListener('change', refresh) }
+  }, 'client-ui-home-inbox: load home')
+  ctx.effect(() => ctx.provide('uiHomeCaptureTask', async (request, signal) => {
     const member = ctx.uiSpaceMemberAccess.getSnapshot().signal
     if (member === undefined || member.aborted || signal?.aborted === true) return undefined
-    const scope = signal === undefined ? member : AbortSignal.any([member, signal])
-    const result = await capture(request, scope)
-    return scope.aborted ? undefined : result
-  }), 'home: capture action')
-  const injected = () => {
-    const layout = ctx.get('layout')
-    const navigateSetup = ctx.get('uiSpaceNavigateSetup')
-    const knowledge: unknown = ctx.get('remote.knowledgePage')
-    const palette = ctx.get('commandPalette') as { open(options: { query: string }): void } | undefined
-    const hasPanel = (id: string): boolean => ctx.slots.entries('main').some(entry => entry.options.key === id)
-    const calendarPanel = (['calendar', 'projects', 'teams'] as const).find(hasPanel) as MainPanelId | undefined
-    const setupActions = (shell: NonNullable<typeof layout>, navigate: NonNullable<typeof navigateSetup>) => {
-      const setup = (destination: () => void) => () => {
-        ctx.get('navigationTrail')?.visit({ id: 'home', label: t('panel'), restore: () => { shell.selectPanel(PANEL_ID) } })
-        destination()
-      }
-      return {
-        invite: setup(() => { navigate('members') }),
-        folder: setup(() => { navigate('settings') }),
-        ...(hasPanel('teams') ? { project: setup(() => { navigate('project') }) } : {}),
-        agent: setup(() => {
-          if (hasPanel('org-chart')) shell.selectPanel('org-chart' as MainPanelId)
-          else navigate('members')
-        }),
-      }
+    const input: CaptureInput = {
+      title: request.title,
+      ...request.projectId === undefined ? {} : { projectId: request.projectId },
+      ...request.assignee === undefined ? {} : { assignee: request.assignee },
+      ...request.due === undefined ? {} : { due: request.due },
     }
+    const result = await store.act('capture', input)
+    return result.ok ? captureResult(result.value) : undefined
+  }), 'home: capture action')
+
+  const layout = () => ctx.get('layout')
+  const hasPanel = (id: string): boolean => ctx.slots.entries('main').some(entry => entry.options.key === id)
+  const injected = () => {
+    const calendarPanel = (['calendar', 'projects', 'teams'] as const).find(hasPanel) as MainPanelId | undefined
+    const shell = layout()
     return {
-      formatLocale, port: ctx.remote.home, memberAccess: ctx.uiSpaceMemberAccess, signInMessage: t('error.unauthenticated'),
-      onInboxChanged, watchInbox, inbox: ctx.get('remote')?.inbox, newTask: ctx.get('uiSpaceNewTask'),
-      openInboxItem: (id: string) => { ctx.sidePeek.open({ kind: INBOX_ITEM_PEEK, id: peekId(id) }) },
-      openTaskPeek: (id: string) => { ctx.sidePeek.open({ kind: PLANNER_TASK_PEEK, id: peekId(id) }) },
-      planner: ctx.remote.planner,
-      ask: palette === undefined || knowledge === undefined ? undefined : () => { palette.open({ query: '@' }) },
-      openInbox: layout === undefined || !hasPanel('inbox') ? undefined : () => { layout.selectPanel('inbox' as MainPanelId) },
-      openCalendar: layout === undefined || calendarPanel === undefined ? undefined : () => { layout.selectPanel(calendarPanel) },
-      setupActions: layout === undefined || navigateSetup === undefined ? undefined : setupActions(layout, navigateSetup),
+      hooks: { view, locale },
+      run,
+      reload: () => { void store.refetch('home') },
+      memberAccess: ctx.uiSpaceMemberAccess,
+      signInMessage: t('error.unauthenticated'),
+      openItem: (id: string) => { ctx.sidePeek.open({ kind: INBOX_ITEM_PEEK, id: peekId(id) }) },
+      openInbox: shell === undefined || !hasPanel('inbox') ? undefined : () => { shell.selectPanel('inbox' as MainPanelId) },
+      openCalendar: shell === undefined || calendarPanel === undefined ? undefined : () => { shell.selectPanel(calendarPanel) },
     }
   }
   ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL_ID, locale: NS, inject: injected }, MemberPanel))
   ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
     name: 'sidebar.panellist', id: PANEL_ID, order: 5, locale: NS, label: () => t('panel'),
   }, HomeIcon))
+  ctx.slots.inject('sidebar.onboarding', () => ctx.slots.register({
+    name: 'sidebar.onboarding', locale: NS,
+    inject: () => {
+      const navigate = ctx.get('uiSpaceNavigateSetup')
+      const shell = layout()
+      const go = (destination: () => void) => () => {
+        if (shell !== undefined) ctx.get('navigationTrail')?.visit({ id: 'home', label: t('panel'), restore: () => { shell.selectPanel(PANEL_ID) } })
+        destination()
+      }
+      return {
+        hooks: { view }, run,
+        open: {
+          ...navigate === undefined ? {} : {
+            invite: go(() => { navigate('members') }),
+            folder: go(() => { navigate('settings') }),
+            ...hasPanel('teams') ? { project: go(() => { navigate('project') }) } : {},
+          },
+          ...shell === undefined ? {} : { task: go(() => { shell.selectPanel(PANEL_ID) }), agent: go(() => { shell.selectPanel(hasPanel('org-chart') ? 'org-chart' as MainPanelId : PANEL_ID) }) },
+        },
+      }
+    },
+  }, OnboardingPill))
   ctx.inject(['layout', 'sessions'], (navigation) => {
     const panels = navigation.layout.panelInfo
-    const sessions = (navigation.get('sessions') as { readonly list: HostObservable<HomeSessionList> }).list
+    const sessions = (navigation.get('sessions') as { readonly list: { getSnapshot(): HomeSessionList; subscribe(listener: () => void): () => void } }).list
     let pending = true
     let disposed = false
     const land = (): void => {
