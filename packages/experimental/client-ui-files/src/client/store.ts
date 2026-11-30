@@ -85,7 +85,7 @@ export function ensureBody(id: string, rev: number): void {
   })
 }
 
-const live = (): FNode[] => runtime().ws.all('file').filter(f => !f.trashed) as FNode[]
+const live = (): FNode[] => runtime().ws.all('file').filter(f => !f.trashed)
 const withBodies = (list: readonly FNode[]): FNode[] => list.map((f) => { const b = bodies.get(f.id); return b?.text === undefined ? f : { ...f, body: b.text } })
 
 const view = (local: FsLocal, list: readonly FNode[], link: WorkspaceState['link']): FsState => {
@@ -102,7 +102,7 @@ const view = (local: FsLocal, list: readonly FNode[], link: WorkspaceState['link
 }
 
 /** Non-hook snapshot of the live files and editor state. */
-export const getFs = (): FsState => view(st, runtime().ws.all('file') as FNode[], runtime().ws.getSnapshot().link)
+export const getFs = (): FsState => view(st, runtime().ws.all('file'), runtime().ws.getSnapshot().link)
 
 /**
  * Live files plus editor state; re-renders when either changes. Bodies of files that have a draft or an open tab load on demand.
@@ -116,8 +116,8 @@ export function useFs(wanted: readonly string[] = []): FsState {
   const link = useSyncExternalStore(useCallback((l: () => void) => rt.ws.subscribe(l), [rt]), () => rt.ws.getSnapshot().link)
   const version = useSyncExternalStore(subscribe, () => bodyVersion)
   const key = wanted.join('\n')
-  useEffect(() => { for (const id of wanted) { const f = files.byId.get(id); if (f !== undefined && f.kind !== 'folder' && f.kind !== 'image') ensureBody(id, f.rev) } }, [key, files]) // eslint-disable-line react-hooks/exhaustive-deps
-  return useMemo(() => view(local, files.items as FNode[], link), [local, files, link, version]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { for (const id of wanted) { const f = files.byId.get(id); if (f !== undefined && f.kind !== 'folder' && f.kind !== 'image') ensureBody(id, f.rev) } }, [key, files])
+  return useMemo(() => view(local, files.items as FNode[], link), [local, files, link, version])
 }
 
 /**
@@ -312,7 +312,7 @@ export function openTab(wb: WB, tab: Tab, gid?: string): WB {
   let tabs: Tab[]
   if (ex) tabs = g.tabs.map(x => (x.key === tab.key ? { ...x, tmp: x.tmp && tab.tmp } : x))
   else if (tab.tmp && g.tabs.some(x => x.tmp)) tabs = g.tabs.map(x => (x.tmp ? tab : x))
-  else { const i = g.tabs.findIndex(x => x.key === g!.active); tabs = [...g.tabs.slice(0, i + 1), tab, ...g.tabs.slice(i + 1)] }
+  else { const i = g.tabs.findIndex(x => x.key === g.active); tabs = [...g.tabs.slice(0, i + 1), tab, ...g.tabs.slice(i + 1)] }
   const next = withGroup(w, { ...g, tabs, active: tab.key })
   return { ...next, focus: g.id, recent: touch(next.recent, tab) }
 }

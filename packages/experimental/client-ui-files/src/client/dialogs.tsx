@@ -1,4 +1,4 @@
-/* oxlint-disable @stylistic/max-len, typescript/no-non-null-assertion -- Markup and handlers ported from the design lab stay single-expression lines; each assertion follows a lookup in the same expression. */
+/* oxlint-disable @stylistic/max-len, typescript/no-non-null-assertion, typescript/no-confusing-void-expression -- Markup and handlers ported from the design lab stay single-expression lines and return state-setter calls; each assertion follows a lookup in the same expression. */
 /** The lab's modal dialog and confirmation dialog, rendered with the page's CSS module. */
 
 import { createPortal } from 'react-dom'

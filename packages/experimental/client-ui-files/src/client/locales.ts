@@ -1,4 +1,3 @@
-/* oxlint-disable @stylistic/max-len -- Markup and handlers ported from the design lab stay single-expression lines. */
 /** `files` dictionaries extracted from the design lab. */
 
 /** Locale namespace of this page. */

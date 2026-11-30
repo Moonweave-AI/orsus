@@ -1,4 +1,4 @@
-/* oxlint-disable @stylistic/max-len, typescript/no-non-null-assertion -- Markup and handlers ported from the design lab stay single-expression lines; each assertion follows a lookup in the same expression. */
+/* oxlint-disable @stylistic/max-len, typescript/no-non-null-assertion -- Markup and handlers ported from the design lab stay single-expression lines and return state-setter calls; each assertion follows a lookup in the same expression. */
 import { k } from './cx.ts'
 import { I } from './kit.ts'
 
@@ -22,7 +22,7 @@ export async function copyText(s: string) {
 /** Minimal Markdown renderer for the live preview: headings, lists, code, bold and paragraphs. */
 export function renderMd(src: string) {
   const inline = (s: string) => s.split(/(\*\*[^*]+\*\*|`[^`]+`)/).map((p, i) => p.startsWith('**') ? <strong key={i}>{p.slice(2, -2)}</strong> : p.startsWith('`') ? <code key={i}>{p.slice(1, -1)}</code> : p.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1'))
-  const out: JSX.Element[] = []; let list: string[] = []; let ol = false
+  const out: React.JSX.Element[] = []; let list: string[] = []; let ol = false
   const flush = () => { if (list.length) { const L = list; out.push(ol ? <ol key={out.length}>{L.map((x, i) => <li key={i}>{inline(x)}</li>)}</ol> : <ul key={out.length}>{L.map((x, i) => <li key={i}>{inline(x)}</li>)}</ul>); list = [] } }
   for (const line of src.split('\n')) {
     const h = /^(#{1,3}) (.*)/.exec(line); const li = /^[-*] (.*)/.exec(line); const nl = /^\d+\. (.*)/.exec(line)

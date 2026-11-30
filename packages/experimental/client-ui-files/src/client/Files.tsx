@@ -1,4 +1,4 @@
-/* oxlint-disable @stylistic/max-len, typescript/no-non-null-assertion -- Markup and handlers ported from the design lab stay single-expression lines; each assertion follows a lookup in the same expression. */
+/* oxlint-disable @stylistic/max-len, typescript/no-non-null-assertion, typescript/no-confusing-void-expression -- Markup and handlers ported from the design lab stay single-expression lines and return state-setter calls; each assertion follows a lookup in the same expression. */
 import { k } from './cx.ts'
 import { Button, I, PageFrame } from './kit.ts'
 import { Dialog } from './dialogs.tsx'
@@ -32,7 +32,7 @@ export function Files() {
   const [closing, setClosing] = useState<{ gid: string; keys: string[]; files: string[] } | null>(null)
   const [quick, setQuick] = useState(false); const [compare, setCompare] = useState<string | null>(null)
   const [search, setSearch] = useState<string | null>(null); const [upload, setUpload] = useState<{ dir: string | null } | null>(null); const [reviewFile, setReviewFile] = useState<string | null>(null)
-  const [cursors, setCursors] = useState<Record<string, { ln: number; col: number }>>({})
+  const [cursors, setCursors] = useState<Record<string, { ln: number; col: number } | undefined>>({})
   const wbRef = useRef<HTMLDivElement>(null); const mounted = useRef(false); const known = useRef(new Set<string>())
   const fsAll = fileView.items as FNode[]; const storeTabs = useSyncExternalStore(l => rt.ws.subscribe(l), () => rt.ws.view('tab')).items; const notices = useSyncExternalStore(l => rt.ws.subscribe(l), () => rt.ws.view('notice')).items.filter(n => n.kind === 'file-closed')
 
@@ -43,7 +43,7 @@ export function Files() {
       setWb(mk([grp(1, storeTabs.filter(x => s.fs.some(f => f.id === x.fileId)).map(x => F(x.fileId)))].filter(g => g.tabs.length)))
     }
     mounted.current = true
-  }, [storeTabs.length > 0 && s.fs.length > 0]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [storeTabs.length > 0 && s.fs.length > 0])
   /* Open file tabs are shared state: the workbench mirrors them into the store, and a delete or rename elsewhere reaches the tab strip through the file list. */
   const firstSync = useRef(true)
   useEffect(() => {
@@ -51,9 +51,9 @@ export function Files() {
     const open = new Set(wb.groups.flatMap(g => g.tabs.filter(x => x.kind === 'file').map(x => x.ref)))
     open.forEach((id) => { if (s.fs.some(f => f.id === id) && !storeTabs.some(x => x.fileId === id)) void openStoreTab(id) })
     storeTabs.forEach((x) => { if (!open.has(x.fileId)) void closeStoreTab(x.fileId) })
-  }, [wb]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (phase === 'ok') setWb(w => prune(w, s.fs)) }, [s.fs, phase]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (narrow && wb.groups.length > 1) setWb((w) => { const first = w.groups[0]!; const tabs = [...first.tabs]; w.groups.slice(1).forEach(g => g.tabs.forEach((x) => { if (!tabs.some(y => y.key === x.key)) tabs.push(x) })); const cur = w.groups.find(g => g.id === w.focus) ?? first; return { ...w, groups: [{ ...first, tabs, active: cur.active }], focus: first.id } }) }, [narrow, wb.groups.length]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [wb])
+  useEffect(() => { if (phase === 'ok') setWb(w => prune(w, s.fs)) }, [s.fs, phase])
+  useEffect(() => { if (narrow && wb.groups.length > 1) setWb((w) => { const first = w.groups[0]!; const tabs = [...first.tabs]; w.groups.slice(1).forEach(g => g.tabs.forEach((x) => { if (!tabs.some(y => y.key === x.key)) tabs.push(x) })); const cur = w.groups.find(g => g.id === w.focus) ?? first; return { ...w, groups: [{ ...first, tabs, active: cur.active }], focus: first.id } }) }, [narrow, wb.groups.length])
 
   const groups = wb.groups
   const focusG = groups.find(g => g.id === wb.focus) ?? groups[0]; const focusTab = focusG?.tabs.find(x => x.key === focusG.active)
@@ -61,7 +61,7 @@ export function Files() {
 
   const startLeave = (gid: string, keys: string[]) => setLeaving(p => new Set([...p, ...keys.map(key => `${gid}:${key}`)]))
   const commit = (gid: string, key: string) => { setLeaving((p) => { const n = new Set(p); n.delete(`${gid}:${key}`); return n }); setWb(w => closeTabs(w, gid, [key])) }
-  useEffect(() => { if (!leaving.size) return undefined; const h = window.setTimeout(() => { leaving.forEach((lk) => { const [g, ...r] = lk.split(':'); commit(g!, r.join(':')) }) }, 3000); return () => clearTimeout(h) }, [leaving]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!leaving.size) return undefined; const h = window.setTimeout(() => { leaving.forEach((lk) => { const [g, ...r] = lk.split(':'); commit(g!, r.join(':')) }) }, 3000); return () => clearTimeout(h) }, [leaving])
   const requestClose = (gid: string, keys: string[]) => {
     const g = wb.groups.find(x => x.id === gid); if (!g || !keys.length) return
     const stay = (ref: string) => wb.groups.some(x => x.tabs.some(y => y.kind === 'file' && y.ref === ref && !(x.id === gid && keys.includes(y.key))))
@@ -87,13 +87,13 @@ export function Files() {
     replaceDir: (gid, key, ref) => setWb((w) => { const g = w.groups.find(x => x.id === gid); if (!g) return w; const nt = D(ref); const has = g.tabs.some(x => x.key === nt.key)
       const tabs = has ? g.tabs.filter(x => x.key !== key) : g.tabs.map(x => (x.key === key ? { ...nt, tmp: x.tmp } : x)); return { ...w, groups: w.groups.map(x => (x.id === gid ? { ...g, tabs, active: nt.key } : x)) } }),
     split: (gid, key) => setWb(w => splitRight(w, gid, key)), previewSide: (gid, id) => setWb(w => previewSide(w, gid, id)),
-    reveal, copyPath,
+    reveal, copyPath: (id) => { void copyPath(id) },
     drop: (gid, zone, d) => setWb((w) => {
       if (d.tab) return moveTab(w, d.tab.g, d.tab.key, gid, zone === 'split')
       if (d.file) return zone === 'split' ? openRight(w, gid, tabOf('file', d.file)) : openFileOp(w, d.file, true, gid)
       return w
     }),
-    setCursor: (file, c) => setCursors(p => (p[file]?.ln === c.ln && p[file]?.col === c.col ? p : { ...p, [file]: c })), compare: setCompare, review: setReviewFile, upload: dir => setUpload({ dir }), stopAgent: () => setFsState({ agent: null }), retry: () => { void rt.ws.refetch('file') },
+    setCursor: (file, c) => setCursors(p => (p[file]?.ln === c.ln && p[file].col === c.col ? p : { ...p, [file]: c })), compare: setCompare, review: setReviewFile, upload: dir => setUpload({ dir }), stopAgent: () => setFsState({ agent: null }), retry: () => { void rt.ws.refetch('file') },
   }
 
   useEffect(() => {
@@ -118,8 +118,8 @@ export function Files() {
     const up = () => { delete el.dataset.dragging; window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up) }
     window.addEventListener('pointermove', move); window.addEventListener('pointerup', up)
   }
-  const newGroupIds = useMemo(() => { const fresh = new Set(groups.filter(g => mounted.current && !known.current.has(g.id)).map(g => g.id)); return fresh }, [groups.map(g => g.id).join()]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { groups.forEach(g => known.current.add(g.id)) }, [groups.length]) // eslint-disable-line react-hooks/exhaustive-deps
+  const newGroupIds = useMemo(() => { const fresh = new Set(groups.filter(g => mounted.current && !known.current.has(g.id)).map(g => g.id)); return fresh }, [groups.map(g => g.id).join()])
+  useEffect(() => { groups.forEach(g => known.current.add(g.id)) }, [groups.length])
 
   const lang = focusFile ? langOf(focusFile) : null; const ownFile = focusTab?.kind === 'file' ? focusFile : undefined
   const state = !ownFile || phase !== 'ok' ? null : s.agent?.file === ownFile.id ? 'agent' : s.disk[ownFile.id] != null ? 'disk' : isDirty(s, ownFile.id) ? 'dirty' : 'saved'
@@ -202,7 +202,7 @@ function QuickOpen({ s, recent, onClose, onPick }: { s: ReturnType<typeof useFs>
   const results = useMemo(() => {
     if (!q.trim()) { const r = recent.map(id => files.find(f => f.id === id)).filter(Boolean) as typeof files; return [...r, ...files.filter(f => !recent.includes(f.id)).sort((a, c) => pathStr(s.fs, a.id).localeCompare(pathStr(s.fs, c.id)))] }
     return files.map(f => ({ f, sc: Math.max(fuzzy(q, f.name) * 2, fuzzy(q, pathStr(s.fs, f.id))) })).filter(x => x.sc >= 0).sort((a, c) => c.sc - a.sc).map(x => x.f)
-  }, [q, s.fs, recent]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [q, s.fs, recent])
   useEffect(() => setI(0), [q])
   useEffect(() => { list.current?.querySelector('[data-active="true"]')?.scrollIntoView({ block: 'nearest' }) }, [i])
   const nrec = q.trim() ? 0 : recent.filter(id => files.some(f => f.id === id)).length

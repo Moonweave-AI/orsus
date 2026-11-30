@@ -1,4 +1,4 @@
-/* oxlint-disable @stylistic/max-len -- Markup and handlers ported from the design lab stay single-expression lines. */
+/* oxlint-disable @stylistic/max-len, typescript/no-confusing-void-expression -- Markup and handlers ported from the design lab stay single-expression lines and return state-setter calls. */
 import { k } from './cx.ts'
 import { Skeleton } from './kit.ts'
 
@@ -18,7 +18,7 @@ export function CodeEditor({ file, text, readOnly, onChange, onCursor, label }: 
   const [sc, setSc] = useState({ top: 0, left: 0 }); const [ln, setLn] = useState(1)
   const total = text.split('\n').length; const digits = String(total).length
   const report = () => { const el = ta.current; if (!el) return; const p = posOf(el.value, el.selectionStart); setLn(p.ln); onCursor(p) }
-  useLayoutEffect(() => { report() }, [file.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => { report() }, [file.id])
   return (
     <div className={k('fl-code')} style={{ ['--gw' as string]: `${Math.max(2, digits) * 8 + 28}px` }}>
       <div className={k('fl-gut')} aria-hidden><div style={{ transform: `translateY(${PAD - sc.top}px)` }}>{Array.from({ length: total }, (_, i) => <span key={i} data-cur={i + 1 === ln || undefined}>{i + 1}</span>)}</div></div>

@@ -1,4 +1,4 @@
-/* oxlint-disable @stylistic/max-len -- Markup and handlers ported from the design lab stay single-expression lines. */
+/* oxlint-disable @stylistic/max-len, typescript/no-confusing-void-expression -- Markup and handlers ported from the design lab stay single-expression lines and return state-setter calls. */
 import { k } from './cx.ts'
 import { Button, IconButton, I, SkeletonRows, ErrorState, EmptyState, Segmented, Check, Menu, SelectMenu, AgentAvatar, type MenuEntry } from './kit.ts'
 
@@ -24,7 +24,7 @@ export function FolderView({ s, dir, phase, onOpenFile, onEnter, onRetry, onUplo
   const loc = lang === 'zh' ? 'zh-CN' : 'en-US'
   const ago = (ms: number) => { const d = Math.round((ms - Date.now()) / 86400000); return d === 0 ? t('today') : new Intl.RelativeTimeFormat(loc, { numeric: 'auto' }).format(d, 'day') }
   const items = useMemo(() => kids(s.fs, dir).filter(f => f.name.toLowerCase().includes(q.toLowerCase()))
-    .sort((a, b) => (a.kind === 'folder' ? 0 : 1) - (b.kind === 'folder' ? 0 : 1) || (sort === 'name' ? a.name.localeCompare(b.name) : sort === 'mod' ? b.mod - a.mod : (b.size ?? 0) - (a.size ?? 0))), [s.fs, dir, q, sort])
+    .sort((a, b) => (a.kind === 'folder' ? 0 : 1) - (b.kind === 'folder' ? 0 : 1) || (sort === 'name' ? a.name.localeCompare(b.name) : sort === 'mod' ? b.mod - a.mod : b.size - a.size)), [s.fs, dir, q, sort])
   const page = items.slice(0, shownN)
   const open = (f: FNode) => (f.kind === 'folder' ? onEnter(f.id) : onOpenFile(f.id))
   const size = (f: FNode) => (f.kind === 'folder' ? t('items', { length: kids(s.fs, f.id).length }) : fmtSize(f.size))

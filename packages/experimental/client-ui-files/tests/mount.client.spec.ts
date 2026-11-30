@@ -17,7 +17,7 @@ async function mounted(get: (request: unknown) => unknown) {
   ctx.provide('locale', new LocaleRuntime(ctx))
   await ctx.plugin(SlotRegistry).await()
   const seats: string[] = []
-  vi.spyOn(ctx.slots, 'inject').mockImplementation(((name: string) => { seats.push(name); return () => {} }) as never)
+  vi.spyOn(ctx.slots, 'inject').mockImplementation((name: string) => { seats.push(name); return () => {} })
   await ctx.plugin({ inject: [...inject], apply }).await()
   return { ctx, selectPanel, registered, seats }
 }

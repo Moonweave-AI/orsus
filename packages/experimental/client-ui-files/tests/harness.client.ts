@@ -9,7 +9,7 @@ type Entity<E> = E & { readonly id: string; readonly rev: number }
 export type FileRow = Entity<FileEntity>
 
 /** One file row with defaults; `id` doubles as the name when none is given. */
-export function file(id: string, over: Partial<FileEntity> = {}): FileRow {
+export function file(id: string, over: Partial<FileEntity> & { rev?: number } = {}): FileRow {
   return { id, rev: 1, name: id, kind: 'text', parent: null, size: 10, mod: 1_700_000_000_000, ...over }
 }
 
@@ -39,8 +39,8 @@ export function bench(lists: Partial<Lists> = {}, script: Script = {}, link: 'li
     all: (kind: keyof Lists) => data[kind],
     getSnapshot: () => snapshot,
     subscribe: (l: () => void) => { listeners.add(l); return () => { listeners.delete(l) } },
-    load: vi.fn(() => Promise.resolve()),
-    refetch: vi.fn(() => Promise.resolve()),
+    load: vi.fn((_kind: string) => Promise.resolve()),
+    refetch: vi.fn((_kind?: string) => Promise.resolve()),
     act: vi.fn((name: string, input: Record<string, unknown>, options?: unknown) => {
       calls.push({ name, input, options })
       const scripted = script[name]

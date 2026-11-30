@@ -1,4 +1,4 @@
-/* oxlint-disable @stylistic/max-len, typescript/no-non-null-assertion -- Markup and handlers ported from the design lab stay single-expression lines; each assertion follows a lookup in the same expression. */
+/* oxlint-disable @stylistic/max-len, typescript/no-non-null-assertion, typescript/no-confusing-void-expression -- Markup and handlers ported from the design lab stay single-expression lines and return state-setter calls; each assertion follows a lookup in the same expression. */
 import { k } from './cx.ts'
 import { Button, ContextMenu, Collapse, type MenuEntry } from './kit.ts'
 import { Dialog, ConfirmDialog } from './dialogs.tsx'
@@ -39,7 +39,7 @@ export function FilesExplorer() {
     const up = ancestors(s.fs, active).filter(a => !open.has(a))
     if (up.length) setDirs(d => [...new Set([...d, ...up])])
     requestAnimationFrame(() => box.current?.querySelector('[data-active="true"]')?.scrollIntoView({ block: 'nearest' }))
-  }, [active]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [active])
 
   const openNode = (n: FNode, pin: boolean) => {
     if (n.kind === 'folder') { toggle(n.id); return }

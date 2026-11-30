@@ -1,4 +1,4 @@
-/* oxlint-disable @stylistic/max-len -- Markup and handlers ported from the design lab stay single-expression lines. */
+/* oxlint-disable @stylistic/max-len, typescript/no-confusing-void-expression -- Markup and handlers ported from the design lab stay single-expression lines and return state-setter calls. */
 import { k } from './cx.ts'
 import { Button, IconButton, I, EmptyState, Chip, SelectMenu, AgentAvatar } from './kit.ts'
 import { Dialog } from './dialogs.tsx'
@@ -53,7 +53,7 @@ export function SearchFiles({ s, onClose, onOpen, q0 = '' }: { s: FsState; onClo
   const t = useT(); const [q, setQ] = useState(q0); const [arch, setArch] = useState(true); const [kind, setKind] = useState<'all' | 'md' | 'text'>('all')
   const res = useMemo(() => {
     const v = q.trim().toLowerCase(); if (!v) return []
-    return s.fs.filter(f => f.kind !== 'folder' && f.kind !== 'image' && (arch || !pathStr(s.fs, f.id).startsWith('archive')) && (kind === 'all' || f.kind === kind) && (f.size ?? 0) <= MAX_EDIT)
+    return s.fs.filter(f => f.kind !== 'folder' && f.kind !== 'image' && (arch || !pathStr(s.fs, f.id).startsWith('archive')) && (kind === 'all' || f.kind === kind) && f.size <= MAX_EDIT)
       .map(f => ({ f, hits: textOf(s, f.id).split('\n').map((l, i) => ({ l, i })).filter(x => x.l.toLowerCase().includes(v)) })).filter(x => x.hits.length)
   }, [q, arch, kind, s])
   const total = res.reduce((a, r) => a + r.hits.length, 0)

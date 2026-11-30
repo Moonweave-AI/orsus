@@ -1,4 +1,4 @@
-/* oxlint-disable @stylistic/max-len, typescript/no-non-null-assertion -- Markup and handlers ported from the design lab stay single-expression lines; each assertion follows a lookup in the same expression. */
+/* oxlint-disable @stylistic/max-len, typescript/no-non-null-assertion, typescript/no-confusing-void-expression -- Markup and handlers ported from the design lab stay single-expression lines and return state-setter calls; each assertion follows a lookup in the same expression. */
 import { k } from './cx.ts'
 import { Button, IconButton, I, ErrorState, ContextMenu, Picker, AgentAvatar, type MenuEntry, type Opt } from './kit.ts'
 
@@ -36,8 +36,8 @@ export interface Bench {
   compare(id: string): void
   review(id: string): void
   upload(dir: string | null): void
-  stopAgent(): void
-  retry(): void
+  stopAgent: () => void
+  retry: () => void
 }
 
 const labelOf = (s: FsState, tab: Tab, t: Translate) => {
@@ -54,7 +54,7 @@ function TabStrip({ g, b, focused }: { g: Group; b: Bench; focused: boolean }) {
     const c = ref.current; if (!c) return; const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches; const next = new Map<string, number>()
     c.querySelectorAll<HTMLElement>('[data-key]').forEach((el) => { const k = el.dataset.key!; next.set(k, el.offsetLeft); const was = lefts.current.get(k); if (was != null && !reduce && Math.abs(was - el.offsetLeft) > 1) el.animate([{ transform: `translateX(${was - el.offsetLeft}px)` }, { transform: 'none' }], { duration: 200, easing: 'cubic-bezier(0.2, 0, 0, 1)' }) })
     lefts.current = next
-  }, [g.tabs.map(x => x.key).join()]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [g.tabs.map(x => x.key).join()])
   const activeTab = g.tabs.find(x => x.key === g.active); const activeFile = activeTab?.kind === 'file' ? s.fs.find(f => f.id === activeTab.ref) : undefined
   const last = b.wb.groups[b.wb.groups.length - 1]?.id === g.id; const canSplit = b.wb.groups.length < MAX_GROUPS || !last
   const menu = (el: HTMLElement): MenuEntry[] => {
@@ -121,7 +121,7 @@ function Crumbs({ g, tab, b }: { g: Group; tab: Tab; b: Bench }) {
   return (
     <nav className={k('fl-bc')} aria-label="breadcrumb">
       {chain.map((c, i) => {
-        const sibs: Opt<string>[] = kids(s.fs, c.parent).sort((x, y) => (x.kind === 'folder' ? 0 : 1) - (y.kind === 'folder' ? 0 : 1) || x.name.localeCompare(y.name)).map((f: FNode) => ({ id: f.id, label: f.name, art: <FIcon file={f} /> }))
+        const sibs: Opt[] = kids(s.fs, c.parent).sort((x, y) => (x.kind === 'folder' ? 0 : 1) - (y.kind === 'folder' ? 0 : 1) || x.name.localeCompare(y.name)).map((f: FNode) => ({ id: f.id, label: f.name, art: <FIcon file={f} /> }))
         return (
           <span key={c.id} className={k('row')}>{i > 0 && sep}
             <Picker<string> value={[c.id]} onChange={([id]) => id && pick(id)} options={sibs} searchable={sibs.length > 8} width={220} ariaLabel={c.name}
@@ -140,12 +140,12 @@ function Body({ g, tab, b }: { g: Group; tab: Tab; b: Bench }) {
   if (tab.kind === 'dir') return <FolderView s={s} dir={tab.ref || null} phase={b.phase} onOpenFile={id => b.openFile(id, true, g.id)} onEnter={id => b.replaceDir(g.id, tab.key, id)} onRetry={b.retry} onUpload={() => b.upload(tab.ref || null)} />
   if (!f) return null
   const text = textOf(s, f.id)
-  const waiting = f.kind !== 'image' && f.kind !== 'folder' && (f.size ?? 0) <= MAX_EDIT && !s.loaded.has(f.id)
+  const waiting = f.kind !== 'image' && f.kind !== 'folder' && f.size <= MAX_EDIT && !s.loaded.has(f.id)
   if (tab.kind === 'pv') return b.phase === 'loading' || waiting ? <EditorSkeleton /> : <LivePreview file={f} text={text} />
   if (b.phase === 'loading' || waiting) return <EditorSkeleton />
   if (b.phase === 'error') return <div className={k('fl-center')}><ErrorState title={t('cannotRead', { name: f.name })} desc={t('theFileServiceDidNot2')} onRetry={b.retry} retryLabel={t('retry')} /></div>
   if (f.kind === 'image') return <ImageView file={f} />
-  if ((f.size ?? 0) > MAX_EDIT || f.body === undefined) return <TooLarge f={f} />
+  if (f.size > MAX_EDIT || f.body === undefined) return <TooLarge f={f} />
   const agent = s.agent?.file === f.id ? s.agent : null; const changed = s.disk[f.id] != null; const ro = s.role === 'viewer'; const by = s.diskBy[f.id]
   return (
     <>
