@@ -11423,7 +11423,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ActionPlan',
-    declaration: 'export interface ActionPlan<R = JsonValue> {\n    readonly target: EntityRef;\n    readonly text: I18nText;\n    readonly ask?: I18nText;\n    readonly consequence?: I18nText;\n    readonly bindings?: readonly Binding[];\n    apply(): Promise<ApplyOutcome<R>>;\n    inverse?(outcome: ApplyOutcome<R>): ActionInverse | undefined;\n}',
+    declaration: 'export interface ActionPlan<R = JsonValue> {\n    readonly target: EntityRef;\n    readonly text: I18nText;\n    readonly ask?: I18nText;\n    readonly consequence?: I18nText;\n    readonly authority?: AuthKind;\n    readonly bindings?: readonly Binding[];\n    apply(): Promise<ApplyOutcome<R>>;\n    inverse?(outcome: ApplyOutcome<R>): ActionInverse | undefined;\n}',
   },
   {
     name: 'ActionReceipt',
@@ -14883,7 +14883,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'NewObjective',
-    declaration: 'export interface NewObjective {\n    readonly parent?: ObjectiveId | undefined;\n    readonly title: string;\n    readonly description?: string | undefined;\n    readonly owner: ObjectiveOwner;\n    readonly participants?: readonly MemberRef[] | undefined;\n    readonly projects?: readonly LinkedProjectId[] | undefined;\n    readonly period: ObjectivePeriod;\n    readonly state?: ObjectiveState | undefined;\n    readonly confidence?: ObjectiveConfidence | undefined;\n}',
+    declaration: 'export interface NewObjective {\n    readonly parent?: ObjectiveId | undefined;\n    readonly title: string;\n    readonly description?: string | undefined;\n    readonly owner: ObjectiveOwner;\n    readonly participants?: readonly MemberRef[] | undefined;\n    readonly projects?: readonly LinkedProjectId[] | undefined;\n    readonly period: ObjectivePeriod;\n    readonly state?: ObjectiveState | undefined;\n    readonly confidence?: ObjectiveConfidence | undefined;\n    readonly createdBy?: MemberRef | undefined;\n}',
   },
   {
     name: 'NewObjectiveCheckIn',
@@ -14911,7 +14911,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'Objective',
-    declaration: 'export interface Objective {\n    readonly id: ObjectiveId;\n    readonly parent?: ObjectiveId | undefined;\n    readonly title: string;\n    readonly description?: string | undefined;\n    readonly owner: ObjectiveOwner;\n    readonly participants?: readonly MemberRef[] | undefined;\n    readonly projects?: readonly LinkedProjectId[] | undefined;\n    readonly period: ObjectivePeriod;\n    readonly state: ObjectiveState;\n    readonly confidence?: ObjectiveConfidence | undefined;\n    readonly archived?: true | undefined;\n    readonly createdAt: number;\n    readonly updatedAt: number;\n}',
+    declaration: 'export interface Objective {\n    readonly id: ObjectiveId;\n    readonly parent?: ObjectiveId | undefined;\n    readonly title: string;\n    readonly description?: string | undefined;\n    readonly owner: ObjectiveOwner;\n    readonly participants?: readonly MemberRef[] | undefined;\n    readonly projects?: readonly LinkedProjectId[] | undefined;\n    readonly period: ObjectivePeriod;\n    readonly state: ObjectiveState;\n    readonly confidence?: ObjectiveConfidence | undefined;\n    readonly archived?: true | undefined;\n    readonly createdBy?: MemberRef | undefined;\n    readonly trashedAt?: number | undefined;\n    readonly createdAt: number;\n    readonly updatedAt: number;\n}',
   },
   {
     name: 'ObjectiveBindingResolver',
@@ -14939,7 +14939,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ObjectivePatch',
-    declaration: 'export interface ObjectivePatch {\n    readonly parent?: ObjectiveId | null;\n    readonly title?: string;\n    readonly description?: string | null;\n    readonly owner?: ObjectiveOwner;\n    readonly participants?: readonly MemberRef[];\n    readonly projects?: readonly LinkedProjectId[];\n    readonly period?: ObjectivePeriod;\n    readonly state?: ObjectiveState | undefined;\n    readonly confidence?: ObjectiveConfidence | null;\n    readonly archived?: boolean;\n}',
+    declaration: 'export interface ObjectivePatch {\n    readonly parent?: ObjectiveId | null;\n    readonly title?: string;\n    readonly description?: string | null;\n    readonly owner?: ObjectiveOwner;\n    readonly participants?: readonly MemberRef[];\n    readonly projects?: readonly LinkedProjectId[];\n    readonly period?: ObjectivePeriod;\n    readonly state?: ObjectiveState | undefined;\n    readonly confidence?: ObjectiveConfidence | null;\n    readonly archived?: boolean;\n    readonly trashed?: boolean;\n}',
   },
   {
     name: 'ObjectivePeriod',

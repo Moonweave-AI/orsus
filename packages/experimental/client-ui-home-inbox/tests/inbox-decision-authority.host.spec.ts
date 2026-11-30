@@ -8,7 +8,7 @@ import {
 } from '@moonweaveai/dsh-experimental-human-inbox'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import { systemClock } from '@moonweaveai/dsh-util-time'
-import { Config } from '../src/home/controller.ts'
+import { Config } from '../src/home/config.ts'
 import { InboxController } from '../src/inbox/controller.ts'
 
 const roots: Context[] = []

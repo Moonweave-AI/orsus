@@ -85,4 +85,29 @@ describe('Capture', () => {
     expect(request.assignee).toEqual({ kind: 'person', id: 'me' })
     expect(new Date(request.due).getDay()).toBe(1)
   })
+
+  it('lists an agent without a role, and keeps the pickers open while a menu is showing', async () => {
+    const fields = home({ choices: { projects: [], people: [], agents: [{ id: 'a2', name: 'Bare' }] } })
+    render(<Capture t={t} viewer="me" choices={fields.choices} openTitles={[]} now={NOW} onCapture={vi.fn() as never} />)
+    const input = screen.getByLabelText(en['capture.label'])
+    fireEvent.focus(input)
+    fireEvent.click(screen.getByRole('button', { name: en['capture.assignee'] }))
+    expect(await screen.findByRole('option', { name: /Bare/ })).toBeTruthy()
+    fireEvent.blur(input, { relatedTarget: document.body })
+    expect(screen.getByRole('button', { name: en['capture.due'] })).toBeTruthy()
+  })
+
+  it('hides the pickers again when focus leaves an empty form', () => {
+    mount()
+    const input = screen.getByLabelText(en['capture.label'])
+    fireEvent.focus(input)
+    fireEvent.blur(input, { relatedTarget: document.body })
+    expect(input.closest('form')?.querySelector('[data-hidden="true"]')).toBeTruthy()
+  })
+
+  it('counts characters in the warning colour once past the limit', () => {
+    const { input } = mount()
+    fireEvent.change(input, { target: { value: 'x'.repeat(CAPTURE_TITLE_MAX - 10) } })
+    expect(screen.getByText(`${CAPTURE_TITLE_MAX - 10}/${CAPTURE_TITLE_MAX}`)).toBeTruthy()
+  })
 })

@@ -25,11 +25,7 @@ export function CustomizeHome({ t, layout, onClose, onChange }: CustomizeHomePro
     const from = next.indexOf(id as never)
     const to = from + by
     if (to < 0 || to >= next.length) return
-    const moved = next[from]
-    const other = next[to]
-    if (moved === undefined || other === undefined) return
-    next[from] = other
-    next[to] = moved
+    next.splice(to, 0, ...next.splice(from, 1))
     void onChange({ order: next, hidden: [...hidden] })
   }
   const toggle = (id: HomeFields['layout']['order'][number]): void => {

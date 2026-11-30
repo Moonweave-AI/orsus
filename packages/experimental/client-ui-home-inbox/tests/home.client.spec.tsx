@@ -138,6 +138,20 @@ describe('Actions and outcomes', () => {
     await waitFor(() => { expect(undo).toHaveBeenCalledOnce() })
   })
 
+  it('clears the confirmation when it times out', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      mount(ready(), { run: runner(okOutcome()) })
+      fireEvent.click(screen.getByRole('button', { name: en['needs.later'] }))
+      await act(async () => { await Promise.resolve() })
+      expect(screen.getByText(/Snoozed/)).toBeTruthy()
+      act(() => { vi.advanceTimersByTime(9000) })
+      expect(screen.queryByText(/Snoozed/)).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('reports an undo that fails', async () => {
     const undo = vi.fn((): Promise<HomeOutcome> => Promise.resolve({ ok: false, key: 'reason.undo.changed-since' }))
     mount(ready(), { run: runner(okOutcome(undo)) })

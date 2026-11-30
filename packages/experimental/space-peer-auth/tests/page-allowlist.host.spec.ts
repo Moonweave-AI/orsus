@@ -114,7 +114,7 @@ describe('Space page Remote allowlist', () => {
   it('reports a Remote that is neither listed, excluded nor in an owner-only namespace', () => {
     expect(unclassified([
       { namespace: 'newPage', endpoint: 'newPage/read' },
-      { namespace: 'home', endpoint: 'home/getToday' },
+      { namespace: 'inbox', endpoint: 'inbox/list' },
       { namespace: 'accountController', endpoint: 'accountController/anything' },
       { namespace: 'chatPage', endpoint: 'chatPage/deleteGroup' },
     ])).toEqual(['newPage/read'])

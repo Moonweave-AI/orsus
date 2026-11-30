@@ -4,7 +4,7 @@ import { Context } from '@moonweaveai/cordis'
 import type { HumanInboxItem, InboxChange, InboxChangeListener, InboxDecision, InboxDecisionScope, InboxPage, InboxPageResult, MemberRef } from '@moonweaveai/dsh-experimental-human-inbox/types'
 import * as peerAuth from '@moonweaveai/dsh-experimental-space-peer-auth'
 import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
-import { Config } from '../src/home/controller.ts'
+import { Config } from '../src/home/config.ts'
 import { InboxController } from '../src/inbox/controller.ts'
 import type { InboxDecisionName } from '../src/inbox/sections.ts'
 

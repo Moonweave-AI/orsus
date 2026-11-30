@@ -130,6 +130,12 @@ describe('aggregate entity', () => {
     expect(h.home(h.human(h.owner))?.choices.agents).toEqual([{ id: 'dir', name: 'Dir' }, { id: 'scout', name: 'Scout', role: 'Analyst' }])
   })
 
+  it('marks the folder step done once a linked folder is active', async () => {
+    const h = await boot()
+    patchSnapshot(h, () => ({ mounts: [{ id: 'm1', status: 'active' }, { id: 'm2', status: 'removed' }] as never }))
+    expect(h.home(h.human(h.owner))?.onboarding.steps.find(step => step.id === 'folder')?.done).toBe(true)
+  })
+
   it('lists runs that ended since the last visit', async () => {
     const h = await boot()
     const task = applied<{ id: string }>(await h.act('capture', { title: 'Report' }, h.human(h.owner))).value.id
