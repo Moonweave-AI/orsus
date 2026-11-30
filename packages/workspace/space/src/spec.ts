@@ -797,6 +797,19 @@ export const auditInverse = z.object({
   expectedRevision: z.exactOptional(z.number().int().nonnegative()),
 })
 
+/** Workspace entity an operation changed. */
+export const auditEntity = z.object({
+  kind: z.string().min(1),
+  id: z.string().min(1),
+  label: z.exactOptional(z.string()),
+})
+
+/** Localizable message: a dictionary key and its scalar parameters. */
+export const auditText = z.object({
+  key: z.string().min(1),
+  params: z.exactOptional(z.record(z.string(), z.union([z.string(), z.number(), z.boolean()]))),
+})
+
 /** Actor, action, target, timestamp, producing ledger entry or tool call, outcome, authority, and undo command of a recorded operation. */
 export const auditRecord = z.object({
   spaceId: id,
@@ -815,6 +828,12 @@ export const auditRecord = z.object({
   source: z.exactOptional(z.enum(['ui', 'agent', 'system'])),
   /** Stored undo command; absent when the operation cannot be undone. */
   inverse: z.exactOptional(auditInverse),
+  /** Workspace entity the operation changed, for operations that do not target a page. */
+  entity: z.exactOptional(auditEntity),
+  /** Message the client renders in the viewer's language. */
+  text: z.exactOptional(auditText),
+  /** Inbox item that asked for approval of this operation. */
+  itemId: z.exactOptional(z.string().min(1)),
 })
 
 /** Host write lease and its expiry. */

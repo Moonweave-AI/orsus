@@ -120,6 +120,11 @@ export const spacePeerUnaryEndpoints = [
   'form/getEditor',
   'form/saveSettings',
   'form/submit',
+  'workspace/query',
+  'workspace/get',
+  'workspace/act',
+  'workspace/undo',
+  'workspace/activity',
 ] as const
 
 /** Maximum query size measured in UTF-16 code units. */

@@ -1,0 +1,111 @@
+/**
+ * Workspace domain: the registries, authority, activity, undo, and change stream that product areas build entity
+ * kinds and actions on. Provided as `ctx.workspaceDomain`; the Remote namespace is `workspace`.
+ * @module @moonweaveai/dsh-experimental-workspace-domain
+ */
+
+import type { Context } from '@moonweaveai/cordis'
+import z from '@moonweaveai/schemastery'
+import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
+import type {} from '@moonweaveai/dsh-storage-domain'
+import type {} from '@moonweaveai/dsh-experimental-human-inbox'
+import type {} from '@moonweaveai/dsh-experimental-resident'
+import type {} from '@moonweaveai/dsh-experimental-autonomy'
+import type {} from '@moonweaveai/dsh-space'
+import { WorkspaceController } from './controller.ts'
+import type { WorkspaceDomainService } from './definition.ts'
+import { registerLabels } from './labels.ts'
+import { workspaceDomainSpec } from './schema.ts'
+import { WorkspaceDomain, WORKSPACE_INVERSE_OPERATION } from './service.ts'
+import type { WorkspaceChange } from './types.ts'
+
+export * from './types.ts'
+export * from './definition.ts'
+export * from './errors.ts'
+export * from './schema.ts'
+export * from './controller.ts'
+export { WorkspaceDomain, FULL_AUTONOMY_LEVEL, WORKSPACE_ACTION_SECTION, WORKSPACE_INVERSE_OPERATION } from './service.ts'
+export type { WorkspaceDomainLimits, WorkspaceDomainPorts } from './service.ts'
+export { LABEL_KIND, registerLabels } from './labels.ts'
+
+declare module '@moonweaveai/cordis' {
+  interface Context {
+    /** Entity kind and action registries, authority, activity, undo, and the change stream of the workspace. */
+    workspaceDomain: WorkspaceDomainService
+  }
+
+  interface Events {
+    /**
+     * One applied action or undo changed entities. The batch carries entity ids and revisions only; a reader fetches
+     * the entity as its viewer may see it. It is a sibling of `space/changed`, which only invalidates a Space and has no
+     * per-entity payload.
+     * @param change - the batch.
+     * @mode emit
+     */
+    'workspace/changed'(change: WorkspaceChange): void
+  }
+}
+
+/** Cordis plugin name. */
+export const name = 'workspace-domain'
+
+/** Cordis injected services. */
+export const inject = ['storageDomain', 'spaceRegistry', 'residents', 'humanInbox']
+
+/** Configuration of the workspace domain. */
+export interface Config {
+  /** Minutes an unanswered approval stays open before the inbox expires it. */
+  readonly approvalTtlMinutes: number
+  /** Most activity rows one `activity` call returns. */
+  readonly activityPageSize: number
+  /** Most ledger rows one `activity` call reads while it looks for matching rows. */
+  readonly activityScanLimit: number
+}
+
+/** Config input as written in cordis.yml. */
+export type ConfigInput = Partial<Config>
+
+/** Loader config validator. */
+export const Config: z<ConfigInput, Config> = z.object({
+  approvalTtlMinutes: z.number().step(1).min(1).default(1440),
+  activityPageSize: z.number().step(1).min(1).max(500).default(50),
+  activityScanLimit: z.number().step(1).min(1).default(2000),
+})
+
+/** Same-process dependencies of the plugin. */
+export interface WorkspaceDomainPluginOptions {
+  /** Clock source for approval timestamps. */
+  readonly clock: Clock
+}
+
+/**
+ * Open the storage domain, provide `ctx.workspaceDomain`, register the Space undo operation, watch the inbox for
+ * approvals, and mount the Remote.
+ * @param ctx - Host context.
+ * @param config - validated settings.
+ * @returns after the domain opened and the service is provided.
+ */
+export async function apply(ctx: Context, config: Config): Promise<void> {
+  const domain = await ctx.storageDomain.open(workspaceDomainSpec)
+  const service = new WorkspaceDomain({
+    space: ctx.spaceRegistry,
+    inbox: ctx.humanInbox,
+    domain,
+    resident: id => ctx.residents.get(id),
+    capped: id => ctx.get('autonomyCaps')?.capOf(id) !== undefined,
+    publish: (change) => { ctx.emit('workspace/changed', change) },
+    subscribe: listener => ctx.on('workspace/changed', listener),
+    now: () => systemClock.now().getTime(),
+    logger: ctx.logger,
+    limits: config,
+  })
+  ctx.plugin(WorkspaceController)
+  ctx.effect(function* () {
+    yield () => domain.close()
+    yield () => service.flush()
+    yield ctx.spaceRegistry.registerUndoOperation(WORKSPACE_INVERSE_OPERATION, service.undoHandler())
+    yield ctx.humanInbox.onChange((change) => { service.observeInbox(change) })
+    yield registerLabels(service, domain)
+    yield ctx.provide('workspaceDomain', service)
+  }, 'workspace-domain')
+}

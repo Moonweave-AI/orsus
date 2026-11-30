@@ -133,3 +133,17 @@ it('runs a page inverse that names no state revision without a changed-since che
   await registry.undoActivity(request(activityId))
   expect(registry.getPage(page.id)?.lifecycle).toBe('trashed')
 })
+
+it('keeps a workspace entity, text, and approval item on the row and carries the entity to the undo row', async () => {
+  const { registry, space, owner, page, request, rows } = await fixture()
+  const activityId = await registry.recordActivity({ spaceId: space.id, actorId: owner, action: 'label.create', pageId: null, detail: 'label.created',
+    entity: { kind: 'label', id: 'l1', label: 'Bug' }, text: { key: 'label.created', params: { name: 'Bug' } }, itemId: 'item-1',
+    inverse: { operation: 'page.trash', input: { pageId: page.id, expectedStateRevision: pageMutationRevision(registry.getPage(page.id)!) } } })
+  expect(rows().find(row => row.id === activityId)).toMatchObject({
+    entity: { kind: 'label', id: 'l1', label: 'Bug' }, text: { key: 'label.created', params: { name: 'Bug' } }, itemId: 'item-1',
+  })
+  const undone = await registry.undoActivity(request(activityId))
+  expect(rows().find(row => row.id === undone.undoActivityId)).toMatchObject({
+    entity: { kind: 'label', id: 'l1', label: 'Bug' }, text: { key: 'activity.undone', params: { action: 'label.create' } },
+  })
+})

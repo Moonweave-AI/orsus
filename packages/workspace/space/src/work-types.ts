@@ -60,6 +60,9 @@ export interface ActivityEntry {
   readonly allowedBy?: string
   readonly source?: AuditRecord['source']
   readonly inverse?: AuditRecord['inverse']
+  readonly entity?: AuditRecord['entity']
+  readonly text?: AuditRecord['text']
+  readonly itemId?: AuditRecord['itemId']
 }
 
 /** One bulk task operation applied to every selected task. */
