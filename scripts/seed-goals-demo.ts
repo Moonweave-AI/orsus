@@ -7,6 +7,7 @@
  * The script refuses to run without an explicit `DSH_HOME` or against the default home `~/.dsh`.
  * @module scripts/seed-goals-demo
  */
+import { randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
@@ -15,6 +16,8 @@ import * as StorageJson from '@moonweaveai/dsh-storage-json'
 import * as StorageDomain from '@moonweaveai/dsh-storage-domain'
 import SpaceRegistry from '@moonweaveai/dsh-space'
 import * as objectives from '@moonweaveai/dsh-experimental-objectives'
+import * as humanInbox from '@moonweaveai/dsh-experimental-human-inbox'
+import { plannerBlockDomain } from '../packages/experimental/client-ui-home-inbox/src/planner/block-storage.ts'
 
 const DAY = 86_400_000
 /** Demo-only password of the seeded members; the home is isolated and throwaway. */
@@ -71,8 +74,66 @@ export async function seed(home: string): Promise<string> {
   await ctx.objectives.postCheckIn({ objectiveId: quality, text: 'Two blockers remain in sync.', confidence: 'at-risk' }, human(bo))
   const people = await goal('Hire two designers', cy, 'off-track')
   await measure(people, 'Offers accepted', 0, 2, 0, 'offers', cy)
+  await seedWorkday(ctx, space.id, { ada, bo, cy })
   await ctx.fiber.dispose()
   return space.id
+}
+
+/**
+ * Seed the Home page: an agent, a project, dated tasks, calendar blocks, and requests that wait for Ada.
+ * @param ctx - context that already holds the Space registry.
+ * @param spaceId - the demo Space.
+ * @param members - principal ids of the seeded members.
+ */
+async function seedWorkday(
+  ctx: Context, spaceId: string, members: { readonly ada: string; readonly bo: string; readonly cy: string },
+): Promise<void> {
+  const registry = ctx.spaceRegistry
+  const now = Date.now()
+  const at = (hours: number, minutes = 0): Date => {
+    const date = new Date(now)
+    date.setHours(hours, minutes, 0, 0)
+    return date
+  }
+  const project = (await registry.applyProject({ spaceId, actorId: members.ada, action: 'create', requestId: 'seed-launch', project: { title: 'Launch' } })).projectId
+  const scout = (await registry.upsertAgent({
+    spaceId, name: 'Scout', duty: 'Research', instructions: '', modelId: 'cantilune/default', toolPreset: 'read', mayOwnTasks: true,
+    avatar: { kind: 'monogram' }, shareLevel: 'interact',
+  })).id
+  const task = async (title: string, due: Date, owner: { person?: string; agent?: string }) => {
+    await registry.createPage({
+      spaceId, actorId: members.ada, requestId: `seed-${title}`, title, kind: 'task', bodyKind: 'prose', mediaType: 'text/plain', initialTaskProjectId: project,
+      ...owner.agent === undefined ? {} : { assigneeAgentId: owner.agent },
+      taskAgreement: { requestId: `seed-${title}`, objective: title, acceptanceCriteria: '', ...owner.person === undefined ? {} : { ownerPersonId: owner.person }, dueAt: due.toISOString() },
+    })
+  }
+  await task('Send the launch report', at(17), { person: members.ada })
+  await task('Review the pricing page', at(15), { agent: scout })
+  await task('Collect partner feedback', new Date(now - 86_400_000), { person: members.ada })
+  await task('Plan the offsite', new Date(now + 3 * 86_400_000), { person: members.ada })
+  const blocks = await ctx.storageDomain.open(plannerBlockDomain)
+  await blocks.transaction((tx) => {
+    const put = (title: string, kind: 'event' | 'focus', start: Date, end: Date) => {
+      const id = randomUUID()
+      tx.table('blocks').put(id, { id, spaceId, principalId: members.ada, title, kind, start: start.toISOString(), end: end.toISOString(), revision: 1 } as never)
+    }
+    put('Launch standup', 'event', at(9, 30), at(10))
+    put('Deep work: pricing', 'focus', at(13), at(15))
+  })
+  const stub = new Proxy({}, { get: (_target, key) => key === 'get' ? () => undefined : key === 'list' ? () => [] : () => () => undefined })
+  ctx.provide('residents', stub as never)
+  ctx.provide('residentBindings', stub as never)
+  await ctx.plugin(humanInbox)
+  const from = { kind: 'human', principal: members.bo } as const
+  const post = (kind: 'approval' | 'question' | 'draft', title: string, body: string, extra: object) =>
+    ctx.humanInbox.post({ kind, to: [members.ada], from: from, title, body, ...extra })
+  await post('approval', 'Send the contract to Acme', 'Bo wants to send the signed contract.', {
+    risk: { level: 'high', sandboxMode: 'workspace-write', note: 'Sends a document outside the workspace.' },
+  })
+  await post('question', 'Which headline should we ship?', 'Two headlines tested equally.', {
+    question: { questions: [{ id: 'q1', question: 'Which headline?', options: [{ label: 'Calm' }, { label: 'Bold' }] }] },
+  })
+  await post('draft', 'Reply to the investor update', 'A short reply is ready.', { draft: { to: ['investor@example.com'], subject: 'Update', body: 'Thanks for the note.' } })
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

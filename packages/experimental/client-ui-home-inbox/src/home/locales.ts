@@ -203,7 +203,7 @@ export const en = {
   'today.empty': 'Nothing scheduled today',
   'today.emptyHint': 'Capture something above, or plan the day in the calendar.',
   'today.later': 'Later',
-  'today.laterCount': '{count} tasks',
+  'today.laterCount': '{count}',
   'today.overdue': 'Overdue',
   'today.tomorrow': 'Tomorrow',
   'today.inDays': 'In {count} d',

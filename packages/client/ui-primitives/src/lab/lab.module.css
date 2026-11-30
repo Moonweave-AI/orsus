@@ -362,7 +362,7 @@
 
 /* shared.css */
 /* ===== Shared layer: frames, rows, resizing, responsive shell ===== */
-.pframe { width: 100%; padding: 24px var(--dsx-page-pad) 64px; margin-inline: auto; transition: max-width var(--dsw-dur-move) var(--dsw-ease-out), padding var(--dsw-dur-move) var(--dsw-ease-out), margin var(--dsw-dur-move) var(--dsw-ease-out); }
+.pframe { box-sizing: border-box; width: 100%; padding: 24px var(--dsx-page-pad) 64px; margin-inline: auto; transition: max-width var(--dsw-dur-move) var(--dsw-ease-out), padding var(--dsw-dur-move) var(--dsw-ease-out), margin var(--dsw-dur-move) var(--dsw-ease-out); }
 .pframe[data-align='start'] { margin-inline: 0; }
 .pframe[data-w='read'] { max-width: calc(var(--dsx-content-w) + 2 * var(--dsx-page-pad)); }
 .pframe[data-w='wide'] { max-width: calc(var(--dsx-wide-w) + 2 * var(--dsx-page-pad)); }
