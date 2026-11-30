@@ -9571,6 +9571,9 @@ importers:
       '@moonweaveai/dsh-experimental-budget':
         specifier: workspace:*
         version: link:../budget
+      '@moonweaveai/dsh-experimental-client-workspace-store':
+        specifier: workspace:*
+        version: link:../client-workspace-store
       '@moonweaveai/dsh-experimental-duty':
         specifier: workspace:*
         version: link:../duty
@@ -9583,6 +9586,9 @@ importers:
       '@moonweaveai/dsh-experimental-space-peer-auth':
         specifier: workspace:*
         version: link:../space-peer-auth
+      '@moonweaveai/dsh-experimental-workspace-domain':
+        specifier: workspace:*
+        version: link:../workspace-domain
       '@moonweaveai/dsh-member-preferences':
         specifier: workspace:*
         version: link:../../settings/member-preferences

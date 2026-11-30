@@ -14,6 +14,7 @@
   ],
   "exclude": [
     "src/home/controller.ts",
+    "src/home/domain.ts",
     "src/inbox/authority.ts",
     "src/inbox/controller.ts",
     "src/inbox/reminder-policy.ts",

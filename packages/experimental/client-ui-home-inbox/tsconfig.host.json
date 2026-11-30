@@ -9,6 +9,8 @@
     "src/index.ts",
     "src/current-residents.ts",
     "src/home/controller.ts",
+    "src/home/domain.ts",
+    "src/home/entity.ts",
     "src/home/types.ts",
     "src/inbox/authority.ts",
     "src/inbox/controller.ts",
@@ -41,6 +43,7 @@
     { "path": "../human-inbox" },
     { "path": "../resident" },
     { "path": "../space-peer-auth/tsconfig.host.json" },
+    { "path": "../workspace-domain" },
     { "path": "../../storage/storage-domain" },
     { "path": "../../core/tools" }
   ]

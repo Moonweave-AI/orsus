@@ -80,6 +80,8 @@ export interface HomeConfig {
   awayRunLimit: number
   /** Most inbox items Inbox search reads across all states, newest first. */
   inboxSearchLimit: number
+  /** Name of the reserved project that holds a capture made without a project. */
+  inboxProjectTitle: string
 }
 
 /** Plugin configuration after defaults are applied. */
@@ -99,6 +101,7 @@ export interface HomeControllerConfigInput {
     readonly urgentWithinMinutes?: number | null
     readonly awayRunLimit?: number | null
     readonly inboxSearchLimit?: number | null
+    readonly inboxProjectTitle?: string | null
   } | null
 }
 
@@ -113,6 +116,7 @@ export const Config = z.object({
     urgentWithinMinutes: z.number().step(1).min(1).default(60),
     awayRunLimit: z.number().step(1).min(1).default(5),
     inboxSearchLimit: z.number().step(1).min(1).default(5000),
+    inboxProjectTitle: z.string().min(1).max(300).default('Inbox'),
   }).default({}),
 })
 
