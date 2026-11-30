@@ -56,6 +56,9 @@ class FakeInbox {
     item.state = decision
     return Promise.resolve(item)
   }
+  audit(id: string): readonly { action: string; at: number }[] {
+    return this.get(id) === undefined ? [] : [{ action: 'approved', at: 7 }]
+  }
   onChange(listener: InboxChangeListener): () => void {
     this.listeners.add(listener)
     return () => { this.listeners.delete(listener) }

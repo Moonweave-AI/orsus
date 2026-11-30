@@ -4,8 +4,8 @@
  * @module @moonweaveai/dsh-experimental-workspace-people/charterAutonomy
  */
 
-import { randomUUID } from 'node:crypto'
 import { ACTION_CLASSES, AUTONOMY_VECTORS, type ResidentView } from '@moonweaveai/dsh-experimental-resident'
+import { agentApprovalTrigger, AGENT_APPROVAL_SECTION } from '@moonweaveai/dsh-experimental-resident-profile-controller'
 import type { WorkspaceActor } from '@moonweaveai/dsh-experimental-workspace-domain'
 import type { PeopleContext, PeopleDomain } from './support.ts'
 
@@ -48,8 +48,16 @@ export function overrideOf(domain: PeopleDomain, id: string): Autonomy | undefin
 export async function alignCharter(ctx: PeopleContext, agent: ResidentView, wanted: Autonomy, actor: WorkspaceActor): Promise<void> {
   const matrix = AUTONOMY_VECTORS[VECTOR[wanted]]
   if (ACTION_CLASSES.every(action => agent.charter.autonomy[action] === matrix[action])) return
+  // The charter resolver accepts a human approval only as a decided Inbox draft that names this update's revision.
+  const human = { kind: 'human' as const, principal: actor.id }
+  const trigger = agentApprovalTrigger('update', agent.id, agent.charterRevision)
+  const item = await ctx.humanInbox.post({
+    kind: 'draft', from: human, to: [actor.id], title: agent.name, body: trigger, section: AGENT_APPROVAL_SECTION, basis: { trigger },
+  })
+  await ctx.humanInbox.decide(item.id, 'approved', human)
+  const decided = Math.max(...ctx.humanInbox.audit(item.id).filter(entry => entry.action === 'approved').map(entry => entry.at))
   await ctx.residents.amendCharter(
     agent.id, { autonomy: { ...matrix } }, agent.charterRevision,
-    { kind: 'human', principal: actor.id, at: new Date(), requestId: randomUUID() },
+    { ...human, at: new Date(decided), requestId: item.id },
   )
 }

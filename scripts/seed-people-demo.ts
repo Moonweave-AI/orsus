@@ -4,8 +4,9 @@
  *
  * The script writes through the real people actions into `<home>/storages`, so a Web Host started with the same
  * `DSH_HOME` serves the rows. It refuses the default home and prints no credentials; the demo owner password is the
- * fixed test value {@link DEMO_PASSWORD}. Agents are not seeded: creating one needs the resident stack, so seed them
- * with the `createAgent` action of a running Host (see the package README of `workspace-people`).
+ * fixed test value {@link DEMO_PASSWORD}. Agents need the resident stack, so {@link seedAgents} creates them through the
+ * `createAgent` action of a running Host: start the Web Host on the same home, then pass its tokenized URL as
+ * `--host <url>` (with or without `--home`).
  */
 
 import { homedir } from 'node:os'
@@ -51,6 +52,136 @@ export const DEMO_ROLES: readonly DemoRole[] = [
   { name: 'Finance analyst', team: 'ops' },
   { name: 'Support triage', team: 'ops' },
 ]
+
+/** One demo agent; `role` names a demo role, `retired` archives the agent after creation. */
+export interface DemoAgent {
+  readonly name: string
+  readonly model: string
+  readonly role?: string
+  readonly about: string
+  readonly duties: readonly { readonly text: string; readonly cadence: string }[]
+  readonly retired?: boolean
+}
+
+/** Agents of the lab seed; models are route names under the first provider the Host reports. */
+export const DEMO_AGENTS: readonly DemoAgent[] = [
+  { name: 'Scout', model: 'sonnet-5.5', role: 'Researcher', about: 'Checks competitors, prices and market data', duties: [
+    { text: 'Summarize competitor price changes every Monday', cadence: 'weekly' }, { text: 'Brief one page when a new competitor appears', cadence: 'event' }] },
+  { name: 'Atlas', model: 'opus-5', role: 'Engineering lead', about: 'Owns code, review and releases', duties: [
+    { text: 'Check CI and open P1 bugs every morning', cadence: 'daily' }, { text: 'Run tests first when a PR asks for review', cadence: 'event' }] },
+  { name: 'Ledger', model: 'haiku-4.5', role: 'Finance analyst', about: 'Handles books and reports', duties: [{ text: 'Reconcile the ledger every month', cadence: 'monthly' }] },
+  { name: 'Quill', model: 'sonnet-5.5', role: 'Writer', about: 'Writes notes, blog posts and docs', duties: [] },
+  { name: 'Relay', model: 'haiku-4.5', about: 'Sorts customer mail', duties: [{ text: 'Sort incoming customer mail', cadence: 'event' }] },
+  { name: 'Pixel', model: 'haiku-4.5', about: '', duties: [], retired: true },
+]
+
+/** Profile fields of the demo owner, so the roster shows a title as the lab does. */
+export const DEMO_OWNER_TITLE = 'Founder · Owner'
+
+/** Fetch signature the Host calls use; tests pass a fake. */
+export type HostFetch = (url: string, init?: HostInit) => Promise<HostResponse>
+
+interface HostInit { method?: string; headers?: Record<string, string>; body?: string; redirect?: 'manual' }
+interface HostResponse {
+  readonly headers: { getSetCookie?: () => string[]; get: (name: string) => string | null }
+  json: () => Promise<unknown>
+}
+
+interface Wire { readonly result: { readonly ok: boolean; readonly value?: unknown; readonly error?: unknown } }
+
+/** Authenticated caller of one running Host's Remotes over the unary HTTP endpoints. */
+export class HostCaller {
+  private n = 0
+  /**
+   * @param origin - scheme, host, and port of the Host.
+   * @param cookie - the `dsh-auth-*` cookie the tokenized URL issued.
+   * @param http - fetch implementation.
+   */
+  constructor(private readonly origin: string, private readonly cookie: string, private readonly http: HostFetch) {}
+
+  /**
+   * Sign in with the tokenized URL the Host printed and keep the session cookie.
+   * @param url - `http://127.0.0.1:<port>/?token=...`.
+   * @param http - fetch implementation.
+   * @returns a caller acting as the Host's owner.
+   */
+  static async open(url: string, http: HostFetch): Promise<HostCaller> {
+    const target = new URL(url)
+    const response = await http(target.href, { method: 'GET', redirect: 'manual' })
+    const cookie = (response.headers.getSetCookie?.() ?? []).map(line => line.split(';')[0] ?? '').find(pair => pair.startsWith('dsh-auth-'))
+    if (cookie === undefined) throw new Error('seed-people-demo: the Host issued no session cookie; pass the tokenized URL it printed')
+    return new HostCaller(target.origin, cookie, http)
+  }
+
+  /**
+   * Call one Remote method.
+   * @param method - `namespace/method`.
+   * @param args - method arguments keyed by parameter name.
+   * @returns the method's return value.
+   */
+  async call(method: string, args: Record<string, unknown>): Promise<unknown> {
+    this.n += 1
+    const response = await this.http(`${this.origin}/api/${method}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: this.origin, cookie: this.cookie },
+      body: JSON.stringify({ type: 'client-request', rpcId: `seed-${this.n}`, method, payload: { args } }),
+    })
+    const wire = await response.json() as Wire
+    if (!wire.result.ok) throw new Error(`seed-people-demo: ${method} failed: ${JSON.stringify(wire.result.error)}`)
+    return wire.result.value
+  }
+
+  /**
+   * Run one workspace action as the owner.
+   * @param name - action name.
+   * @param input - action input.
+   * @returns the action result value.
+   */
+  async act(name: string, input: Record<string, unknown>): Promise<unknown> {
+    const result = await this.call('workspace/act', { request: { name, input } }) as { ok: boolean; status?: string; value?: unknown; reason?: { key: string } }
+    if (!result.ok) throw new Error(`seed-people-demo: ${name} was refused with ${result.status}: ${result.reason?.key}`)
+    return result.value
+  }
+
+  /**
+   * Read the entities of one kind.
+   * @param kind - kind name.
+   * @returns the rows.
+   */
+  async query(kind: string): Promise<readonly { id: string; name: string }[]> {
+    const page = await this.call('workspace/query', { request: { kind, filter: {} } }) as { items: { id: string; name: string }[] }
+    return page.items
+  }
+}
+
+/**
+ * Create the demo agents, set the owner's title, and archive the retired ones through a running Host.
+ * @param host - caller signed in as the owner of the Host that serves the seeded home.
+ * @returns the number of actions applied.
+ */
+export async function seedAgents(host: HostCaller): Promise<number> {
+  const providers = await host.call('llm/listProviders', {}) as readonly { id: string }[]
+  const provider = providers[0]?.id
+  if (provider === undefined) throw new Error('seed-people-demo: the Host has no model provider to route agents to')
+  const roles = new Map((await host.query('role')).map(role => [role.name, role.id]))
+  const known = new Set((await host.query('person')).map(person => person.name))
+  const owner = (await host.query('person')).find(person => person.name === DEMO_MEMBERS[0].name)
+  let applied = 0
+  if (owner !== undefined) { await host.act('updateMember', { id: owner.id, patch: { title: DEMO_OWNER_TITLE } }); applied += 1 }
+  for (const agent of DEMO_AGENTS) {
+    if (known.has(agent.name)) continue
+    const roleId = agent.role === undefined ? undefined : roles.get(agent.role)
+    if (agent.role !== undefined && roleId === undefined) throw new Error(`seed-people-demo: no role named ${agent.role}; seed the home first`)
+    const created = await host.act('createAgent', {
+      name: agent.name, model: `${provider}/${agent.model}`, ...roleId === undefined ? {} : { roleId },
+      ...agent.about === '' ? {} : { about: agent.about },
+      duties: agent.duties.map((duty, index) => ({ id: `d${index + 1}`, text: duty.text, cadence: duty.cadence, on: true })),
+    })
+    applied += 1
+    if (agent.retired === true) { await host.act('retireAgent', { id: (created as { id: string }).id }); applied += 1 }
+  }
+  return applied
+}
 
 /**
  * Resolve the isolated home from argv and refuse the default home.
@@ -116,7 +247,25 @@ export async function seed(home: string): Promise<number> {
   return applied
 }
 
+/**
+ * Read the `--host <url>` argument.
+ * @param argv - arguments after the script name.
+ * @returns the tokenized Host URL, or undefined when absent.
+ */
+export function hostFromArgs(argv: readonly string[]): string | undefined {
+  const at = argv.indexOf('--host')
+  return at < 0 ? undefined : argv[at + 1]
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const applied = await seed(homeFromArgs(process.argv.slice(2)))
-  process.stdout.write(`seed-people-demo: applied ${applied} actions\n`)
+  const argv = process.argv.slice(2)
+  const host = hostFromArgs(argv)
+  if (host === undefined || argv.includes('--home')) {
+    const applied = await seed(homeFromArgs(argv))
+    process.stdout.write(`seed-people-demo: applied ${applied} actions\n`)
+  }
+  if (host !== undefined) {
+    const applied = await seedAgents(await HostCaller.open(host, fetch as HostFetch))
+    process.stdout.write(`seed-people-demo: applied ${applied} agent actions\n`)
+  }
 }
