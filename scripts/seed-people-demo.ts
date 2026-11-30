@@ -239,7 +239,7 @@ export async function seed(home: string): Promise<number> {
   for (const team of DEMO_TEAMS) {
     const result = await ctx.workspaceDomain.act('createTeam', { name: team.name, owner: principals.get(team.owner) }, actor)
     if (!result.ok) throw new Error(`seed-people-demo: createTeam failed with ${result.status}`)
-    teams.set(team.key, String(result.value))
+    teams.set(team.key, JSON.stringify(result.value).replaceAll('"', ''))
     applied += 1
   }
   for (const role of DEMO_ROLES) {
@@ -270,7 +270,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     process.stdout.write(`seed-people-demo: applied ${applied} actions\n`)
   }
   if (host !== undefined) {
-    const applied = await seedAgents(await HostCaller.open(host, fetch as HostFetch))
+    const applied = await seedAgents(await HostCaller.open(host, fetch))
     process.stdout.write(`seed-people-demo: applied ${applied} agent actions\n`)
   }
 }

@@ -5,6 +5,14 @@
 
 import type { EntityBase } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
 
+/** One standing duty of an agent; the Host stores it without running it. */
+export interface Duty {
+  readonly id: string
+  readonly text: string
+  readonly cadence: string
+  readonly on: boolean
+}
+
 /** A Space member or an agent. */
 export interface PersonEntity extends EntityBase {
   readonly kind: 'human' | 'agent'
@@ -17,6 +25,22 @@ export interface PersonEntity extends EntityBase {
   readonly model?: string
   readonly paused?: boolean
   readonly admin?: boolean
+  /** The agent's own autonomy choice; null follows the workspace default. */
+  readonly autonomy?: 'ask' | 'full' | null
+  readonly duties?: readonly Duty[]
+  /** Plugin id to access level. */
+  readonly perms?: Readonly<Record<string, 'off' | 'read' | 'ask' | 'write'>>
+}
+
+/** A grant that lets an agent run one capability without asking, within a scope and a time. */
+export interface AllowanceEntity extends EntityBase {
+  readonly agent: string
+  readonly capability: string
+  readonly scope: string
+  readonly status: 'active' | 'revoked' | 'expired' | 'ended'
+  readonly createdAt: number
+  readonly expiresAt?: number
+  readonly uses: number
 }
 
 /** An organization team. `owner` is the person who holds its coordinator role. */
@@ -41,6 +65,8 @@ declare module '@moonweaveai/dsh-experimental-client-workspace-store/client' {
     person: PersonEntity
     /** Organization teams. */
     team: TeamEntity
+    /** Autonomy allowances of agents. */
+    allowance: AllowanceEntity
     /** Roles of the teams. */
     role: RoleEntity
   }

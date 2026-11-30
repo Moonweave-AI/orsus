@@ -1,0 +1,68 @@
+/* oxlint-disable @stylistic/max-len -- one-line fixtures */
+// @vitest-environment jsdom
+/** The org change log: rows, filters, paging, and its failure and empty surfaces. */
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { ActivityEntry } from '@moonweaveai/dsh-experimental-workspace-domain/types'
+import { Activity, activityText, ago } from '../src/client/Activity.tsx'
+import { controller, people, t } from './support.client.tsx'
+
+afterEach(cleanup)
+
+const row = (id: string, over: Partial<ActivityEntry> = {}): ActivityEntry => ({
+  id, at: Date.now() - 3 * 3_600_000, actor: { kind: 'human', id: 'yuki' }, op: 'createAgent', kind: 'routine', result: 'applied',
+  target: { kind: 'person', id: 'x', label: 'x' }, text: { key: 'people.agent-created', params: { name: 'Scout' } }, undoable: true, ...over,
+} as ActivityEntry)
+
+describe('activityText and ago', () => {
+  it('renders a known key and falls back to the action name for an unknown one', () => {
+    expect(activityText(t, row('a'))).toBe('Created agent Scout')
+    expect(activityText(t, row('b', { text: { key: 'other.thing' } }))).toBe('createAgent')
+  })
+  it('describes minutes, hours, and days', () => {
+    expect(ago(Date.now() - 5 * 60_000)).toMatch(/5 minutes ago/)
+    expect(ago(Date.now() - 3 * 3_600_000)).toMatch(/3 hours ago/)
+    expect(ago(Date.now() - 2 * 86_400_000)).toMatch(/2 days ago/)
+  })
+})
+
+describe('Activity', () => {
+  it('lists rows, filters them, and pages on request', async () => {
+    const entries = [row('1'), row('2', { result: 'pending', actor: { kind: 'agent', id: 'scout' } }), row('3', { actor: { kind: 'system', id: 'sys' } }), row('4', { actor: { kind: 'human', id: 'ghost' } })]
+    const activity = vi.fn(async (_id?: string, cursor?: string) => cursor === undefined ? { ok: true as const, items: entries, nextCursor: 'c1' } : { ok: true as const, items: [row('5')], nextCursor: null })
+    render(<Activity t={t} commands={controller({ activity })} people={people} />)
+    await waitFor(() => { expect(screen.getAllByText('Yuki Lin').length).toBeGreaterThan(0) })
+    expect(screen.getByText('System')).toBeTruthy()
+    expect(screen.getByText('ghost')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Pending' }))
+    expect(screen.queryByText('System')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Agent changes' }))
+    expect(screen.getByText('Scout', { selector: 'span span' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'All' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Show more' }))
+    await waitFor(() => { expect(activity).toHaveBeenLastCalledWith(undefined, 'c1') })
+    await waitFor(() => { expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull() })
+  })
+
+  it('shows the empty state, and the compact empty and error lines', async () => {
+    const empty = controller()
+    const { unmount } = render(<Activity t={t} commands={empty} people={people} />)
+    expect(screen.getByLabelText('Loading the activity')).toBeTruthy()
+    await waitFor(() => { expect(screen.getByText('No changes recorded yet.')).toBeTruthy() })
+    unmount()
+    render(<Activity t={t} commands={empty} people={people} entityId="scout" compact />)
+    await waitFor(() => { expect(screen.getByText('No changes yet.')).toBeTruthy() })
+    expect(empty.activity).toHaveBeenCalledWith('scout', undefined)
+  })
+
+  it('reports a failed read and retries it', async () => {
+    const activity = vi.fn().mockResolvedValueOnce({ ok: false }).mockResolvedValue({ ok: true, items: [row('1')], nextCursor: null })
+    const { unmount } = render(<Activity t={t} commands={controller({ activity })} people={people} />)
+    await waitFor(() => { expect(screen.getByText('Could not read the activity.')).toBeTruthy() })
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    await waitFor(() => { expect(screen.getAllByText('Yuki Lin').length).toBeGreaterThan(0) })
+    unmount()
+    render(<Activity t={t} commands={controller({ activity: vi.fn(async () => ({ ok: false })) })} people={people} compact />)
+    await waitFor(() => { expect(screen.getByText('Could not read the activity.')).toBeTruthy() })
+  })
+})

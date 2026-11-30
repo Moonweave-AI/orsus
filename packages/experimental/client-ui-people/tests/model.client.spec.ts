@@ -36,7 +36,7 @@ describe('outcomeOf', () => {
 })
 
 describe('OrgController', () => {
-  const ready = { person: view('ready', [{ id: 'p', rev: 1 }]), team: view('ready'), role: view('ready') }
+  const ready = { person: view('ready', [{ id: 'p', rev: 1 }]), team: view('ready'), role: view('ready'), allowance: view('ready') }
   it('reports loading, error, and ready, keeping one model object while nothing changed', () => {
     const loading = new OrgController(fakeStore({ ...ready, person: view('loading') }).store as unknown as WorkspaceStore)
     expect(loading.source.getSnapshot().status).toBe('loading')
@@ -64,8 +64,8 @@ describe('OrgController', () => {
     const controller = new OrgController(store as unknown as WorkspaceStore)
     controller.start()
     controller.reload()
-    expect(store.load.mock.calls.map(call => (call as unknown[])[0])).toEqual(['person', 'team', 'role'])
-    expect(store.refetch).toHaveBeenCalledTimes(3)
+    expect(store.load.mock.calls.map(call => (call as unknown[])[0])).toEqual(['person', 'team', 'role', 'allowance'])
+    expect(store.refetch).toHaveBeenCalledTimes(4)
     expect(await controller.assign('r', 'p')).toEqual({ ok: true, value: null })
     expect(store.act).toHaveBeenCalledWith('assignRole', { role: 'r', holder: 'p' })
   })
