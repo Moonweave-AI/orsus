@@ -29,6 +29,11 @@ export interface ApplyOutcome<R> {
   readonly value: R
   /** Every entity the plan changed, with the revision each has afterwards. */
   readonly patches: readonly EntityPatch[]
+  /**
+   * Entities the change touched as a side effect, such as an editor tab the change closed. They are published and returned
+   * with `patches`, but an undo neither restores them nor checks their revisions, so a later change to them never makes it stale.
+   */
+  readonly effects?: readonly EntityPatch[]
 }
 
 /**
@@ -46,6 +51,11 @@ export interface ActionPlan<R = JsonValue> {
   readonly consequence?: I18nText
   /** What a delete or cancel would disturb. A non-empty list stops the action unless the caller passes `force`. */
   readonly bindings?: readonly Binding[]
+  /**
+   * View state such as an open editor tab: the change is applied and published but writes no activity row and has no
+   * undo, and a read-only member may run it.
+   */
+  readonly silent?: boolean
   /**
    * Changes the entities through the owning service. It runs once, after authority passed.
    * @returns the value and the patches of the change.

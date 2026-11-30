@@ -573,6 +573,7 @@
     { "path": "./packages/experimental/org" },
     { "path": "./packages/experimental/workforce" },
     { "path": "./packages/experimental/workspace-domain" },
+    { "path": "./packages/experimental/workspace-knowledge" },
     { "path": "./packages/experimental/workspace-people" },
     { "path": "./packages/experimental/objectives" },
     { "path": "./packages/experimental/automations" },

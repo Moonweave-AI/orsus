@@ -170,6 +170,9 @@
     - id: workspace-people
       name: '@moonweaveai/dsh-experimental-workspace-people'
 
+    - id: workspace-knowledge
+      name: '@moonweaveai/dsh-experimental-workspace-knowledge'
+
     # Browser entity cache of the workspace domain; Web pages read their entities through it.
     - id: client-workspace-store
       name: '@moonweaveai/dsh-experimental-client-workspace-store'
