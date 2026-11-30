@@ -130,7 +130,8 @@ export function registerAllowances(c: CommsContext, workspace: WorkspaceDomainSe
             apply: () => Promise.resolve({ value: '', patches: [] }),
           }
         }
-        if (c.residents.get(ResidentId(input.agent)) === undefined) refuse('allowance.needs-agent')
+        const resident = c.residents.get(ResidentId(input.agent))
+        if (resident === undefined || resident.charter.personaPage.spaceId !== actor.spaceId) refuse('allowance.needs-agent')
         const sessionId = input.scope === 'hour' ? undefined : sessionOfAgent(input.agent, input.session)
         if (input.scope === 'session' && sessionId === undefined) refuse('allowance.needs-session')
         return {

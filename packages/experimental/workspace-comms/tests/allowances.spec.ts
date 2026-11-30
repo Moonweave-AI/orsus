@@ -114,4 +114,14 @@ describe('allowance kind', () => {
     expect(hour.ok).toBe(true)
     expect(host.allowances.records[0]).toMatchObject({ scope: 'hour', sessionId: undefined })
   })
+
+  it('refuses granting an allowance to an agent in another Space', async () => {
+    const host = await setup()
+    const foreign = await host.ctx.spaceRegistry.createSpace('Foreign')
+    const foreignOwner = (await host.ctx.spaceRegistry.inviteMember(foreign.id, null, 'Foreign Owner', 'owner', 'pw-foreign-1')).principalId
+    const res = await host.act({ kind: 'human', id: foreignOwner, spaceId: foreign.id }, 'grantAllowance', {
+      agent: 'scout', capability: 'run-code', scope: 'hour',
+    })
+    expect(res).toMatchObject({ ok: false, status: 'invalid', reason: { key: 'allowance.needs-agent' } })
+  })
 })
