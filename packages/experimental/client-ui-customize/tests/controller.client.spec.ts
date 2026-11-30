@@ -1,0 +1,106 @@
+import type { WorkspaceStore } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
+import { describe, expect, it, vi } from 'vitest'
+import { CustomizeController, outcomeOf, reasonKey } from '../src/client/controller.ts'
+
+type Status = 'idle' | 'loading' | 'ready' | 'error'
+const view = (status: Status, items: readonly Record<string, unknown>[] = []) => ({ status, refreshing: false, items, byId: new Map(items.map(item => [item['id'], item])) })
+
+function fakeStore(views: Record<string, ReturnType<typeof view>>, link = 'live') {
+  const listeners = new Set<() => void>()
+  const act = vi.fn(async (..._args: unknown[]) => ({ ok: true as const, value: 'x', id: 'a', patches: [] }))
+  const store = {
+    view: (kind: string) => views[kind],
+    getSnapshot: () => ({ link }),
+    subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } },
+    load: vi.fn(async () => undefined),
+    refetch: vi.fn(async () => undefined),
+    act,
+  }
+  return { store, act, notify: () => { for (const listener of listeners) listener() } }
+}
+
+const skill = (patch: Record<string, unknown> = {}) => ({ id: 's1', rev: 1, name: ['技', 'tech'], desc: ['说', 'desc'], body: 'b', scope: 'space', on: true, agents: ['a1'], updatedAt: 1, by: 'u', ...patch })
+
+describe('outcomeOf', () => {
+  it('passes success and chains undo', async () => {
+    const undo = vi.fn(async () => ({ ok: true as const, value: null, id: 'u', patches: [] }))
+    expect(outcomeOf({ ok: true, value: 1, id: 'a', patches: [] } as never)).toEqual({ ok: true, value: 1 })
+    const withUndo = outcomeOf({ ok: true, value: 1, id: 'a', patches: [], undo: { id: 'a', label: { key: 'x' }, undo } } as never)
+    expect(withUndo.ok && await withUndo.undo?.()).toEqual({ ok: true, value: null })
+  })
+  it('maps refusals to dictionary keys', () => {
+    expect(outcomeOf({ ok: false, status: 'pending', reason: { key: 'p' } } as never)).toEqual({ ok: false, key: 'reason.pending' })
+    expect(outcomeOf({ ok: false, status: 'unavailable', reason: { key: 'u' } } as never)).toEqual({ ok: false, key: 'reason.unavailable' })
+    expect(outcomeOf({ ok: false, status: 'in-use', reason: { key: 'i' } } as never)).toEqual({ ok: false, key: 'reason.in-use' })
+    expect(outcomeOf({ ok: false, status: 'refused', reason: { key: 'skill.not-found' } } as never)).toEqual({ ok: false, key: 'reason.skill.not-found' })
+    expect(reasonKey({ key: 'something.else' })).toBe('reason.generic')
+  })
+})
+
+describe('CustomizeController', () => {
+  const ready = () => ({
+    plugin: view('ready', [{ id: 'p', kind: 'plugin', rev: 1 }, { id: 'mcp:c', kind: 'connector', rev: 1 }]),
+    skill: view('ready', [skill(), skill({ id: 's2', trashed: true })]),
+    person: view('ready', [{ id: 'a1', kind: 'agent', status: 'active', name: 'Atlas' }, { id: 'a2', kind: 'agent', status: 'retired', name: 'Gone' }, { id: 'h', kind: 'human', status: 'active', name: 'Me' }]),
+  })
+  it('splits plugins from connectors, live from trashed skills, and names active agents', () => {
+    const { store } = fakeStore(ready())
+    const model = new CustomizeController(store as unknown as WorkspaceStore).source.getSnapshot()
+    expect(model).toMatchObject({ status: 'ready', online: true, agents: [{ id: 'a1', name: 'Atlas' }] })
+    expect(model.plugins.map(item => item.id)).toEqual(['p'])
+    expect(model.connectors.map(item => item.id)).toEqual(['mcp:c'])
+    expect(model.skills.map(item => item.id)).toEqual(['s1'])
+    expect(model.trashed.map(item => item.id)).toEqual(['s2'])
+  })
+  it('reports loading, error, and keeps one model object while nothing changed', () => {
+    const views = { ...ready(), plugin: view('loading') }
+    const { store } = fakeStore(views, 'down')
+    const controller = new CustomizeController(store as unknown as WorkspaceStore)
+    expect(controller.source.getSnapshot()).toMatchObject({ status: 'loading', online: false })
+    expect(controller.source.getSnapshot()).toBe(controller.source.getSnapshot())
+    views.plugin = view('error')
+    expect(controller.source.getSnapshot().status).toBe('error')
+    views.plugin = view('idle')
+    expect(controller.source.getSnapshot().status).toBe('loading')
+  })
+  it('subscribes through the store, loads, and reloads the kinds', () => {
+    const { store, notify } = fakeStore(ready())
+    const controller = new CustomizeController(store as unknown as WorkspaceStore)
+    const listener = vi.fn()
+    const stop = controller.source.subscribe(listener)
+    notify()
+    stop()
+    notify()
+    expect(listener).toHaveBeenCalledTimes(1)
+    controller.start()
+    controller.reload()
+    expect(store.load).toHaveBeenCalledTimes(3)
+    expect(store.refetch).toHaveBeenCalledTimes(3)
+  })
+  it('sends each command as its workspace action', async () => {
+    const { store, act } = fakeStore(ready())
+    const controller = new CustomizeController(store as unknown as WorkspaceStore)
+    await controller.setEnabled('p', true)
+    await controller.install('p')
+    await controller.remove('p')
+    await controller.reauth('mcp:c')
+    await controller.setSkillOn('s1', false)
+    await controller.deleteSkill('s1')
+    await controller.restoreSkill('s1')
+    expect(act.mock.calls.map(call => call[0])).toEqual(['setPluginEnabled', 'installPlugin', 'removePlugin', 'reauthConnector', 'updateSkill', 'deleteSkill', 'restoreSkill'])
+  })
+  it('creates a skill, and saves an edited one while reconciling its agents', async () => {
+    const { store, act } = fakeStore(ready())
+    const controller = new CustomizeController(store as unknown as WorkspaceStore)
+    const draft = { name: 'n', desc: 'd', body: 'b', scope: 'space' as const, agents: ['a2'] }
+    await controller.saveSkill(draft)
+    expect(act).toHaveBeenLastCalledWith('createSkill', { name: 'n', agents: ['a2'], desc: ['d', 'd'], body: 'b', scope: 'space' })
+    act.mockClear()
+    await controller.saveSkill(draft, skill() as never)
+    expect(act.mock.calls).toEqual([
+      ['assignSkill', { id: 's1', agent: 'a2' }],
+      ['assignSkill', { id: 's1', agent: 'a1', assign: false }],
+      ['updateSkill', { id: 's1', desc: ['d', 'd'], body: 'b', scope: 'space' }],
+    ])
+  })
+})

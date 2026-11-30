@@ -45,6 +45,7 @@
     "@moonweaveai/dsh-experimental-client-ui-goals-dashboards": "workspace:*",
     "@moonweaveai/dsh-experimental-client-ui-home-inbox": "workspace:*",
     "@moonweaveai/dsh-experimental-client-ui-knowledge": "workspace:*",
+    "@moonweaveai/dsh-experimental-client-ui-customize": "workspace:*",
     "@moonweaveai/dsh-experimental-client-ui-people": "workspace:*",
     "@moonweaveai/dsh-experimental-client-ui-resident": "workspace:*",
     "@moonweaveai/dsh-experimental-client-ui-space-chat": "workspace:*",

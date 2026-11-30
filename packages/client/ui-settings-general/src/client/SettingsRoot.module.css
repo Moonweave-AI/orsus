@@ -138,7 +138,7 @@
   align-items: center;
   gap: var(--dsw-space-2);
   flex: none;
-  height: var(--dsw-control-h-md);
+  height: 30px;
   padding: 0 var(--dsw-space-2);
   box-sizing: border-box;
   border: none;
@@ -148,7 +148,7 @@
   font-family: inherit;
   font-size: var(--dsw-font-size-13);
   line-height: var(--dsw-leading-20);
-  font-weight: var(--dsw-font-weight-regular);
+  font-weight: var(--dsw-font-weight-medium);
   color: var(--dsw-text-2);
   text-align: left;
   transition: background var(--dsw-dur-color) var(--dsw-ease-standard);
@@ -265,7 +265,7 @@
 
 .pagePanel {
   display: grid;
-  grid-template-columns: 248px minmax(0, 1fr);
+  grid-template-columns: 216px minmax(0, 1fr);
   height: 100%;
   min-height: 0;
   outline: none;

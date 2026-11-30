@@ -192,6 +192,9 @@
     - id: client-ui-people
       name: '@moonweaveai/dsh-experimental-client-ui-people'
 
+    - id: client-ui-customize
+      name: '@moonweaveai/dsh-experimental-client-ui-customize'
+
     - id: client-ui-resident
       name: '@moonweaveai/dsh-experimental-client-ui-resident'
 

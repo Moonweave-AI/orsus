@@ -49,7 +49,7 @@ const preferenceGroups = {
 type PreferenceGroup = keyof typeof preferenceGroups
 /** Personal sections follow the person across workspaces; every other section belongs to the workspace. */
 const personalOrder = ['account', 'appearance', 'autonomy', 'shortcuts', 'general']
-const workspaceOrder = ['models', 'agent-presets', 'plugins', 'privacy']
+const workspaceOrder = ['models', 'agent-presets', 'agents', 'credentials', 'plugins', 'privacy']
 const sectionOrder = [...personalOrder, ...workspaceOrder]
 type SettingsScope = 'personal' | 'workspace'
 const scopeOf = (id: string): SettingsScope => personalOrder.includes(id) ? 'personal' : 'workspace'
