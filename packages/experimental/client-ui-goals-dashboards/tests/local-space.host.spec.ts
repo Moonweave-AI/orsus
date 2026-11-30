@@ -10,10 +10,15 @@ import * as Pages from '../src/index.ts'
 const roots: Context[] = []
 const automatic = { spaceId: '$local' }
 const signal = () => new AbortController().signal
-function goals(ctx: Context): Pages.GoalsController {
-  const controller: unknown = ctx.get('goalsPage')
-  if (!(controller instanceof Pages.GoalsController)) throw new Error('Goals page is unavailable.')
-  return controller
+const kinds = new Map<string, { list(filter: object, actor: { kind: 'human'; id: string; spaceId: string }): { items: readonly unknown[] } }>()
+const objective = {
+  id: 'o1', title: 'T', owner: { kind: 'human', principal: 'p' }, state: 'active', period: { startsAt: 0, endsAt: 1 }, createdAt: 0, createdBy: 'p',
+}
+/** Number of goals the bound kind lists for a member of `spaceId`. */
+function served(spaceId: string): number {
+  const adapter = kinds.get('goal')
+  if (adapter === undefined) throw new Error('Goals kind is unavailable.')
+  return adapter.list({}, { kind: 'human', id: 'p', spaceId }).items.length
 }
 afterEach(async () => { await Promise.all(roots.splice(0).map(ctx => ctx.fiber.dispose())) })
 
@@ -32,7 +37,14 @@ async function fixture(media = new MemoryStorageMedia(), settings: { allowOwner?
   let member: VerifiedSpaceMember | undefined
   ctx.root.accessor('invocation', { get: () => ({ peer: {} }) })
   ctx.provide('verifiedSpaceMember', () => member)
-  ctx.provide('objectives', { tree: () => [], objectives: () => [], registerResolver: () => () => {} } as never)
+  kinds.clear()
+  ctx.provide('workspaceDomain', {
+    registerKind: (name: string, adapter: never) => { kinds.set(name, adapter); return () => { kinds.delete(name) } },
+    registerAction: () => () => {},
+  } as never)
+  ctx.provide('objectives', {
+    tree: () => [], objectives: () => [objective], keyResults: () => [], checkIns: () => [], registerResolver: () => () => {},
+  } as never)
   ctx.provide('residents', { get: () => undefined, list: () => [] } as never)
   ctx.provide('humanInbox', { list: () => ({ items: [], total: 0 }) } as never)
   ctx.provide('agents', { get: () => undefined } as never)
@@ -64,14 +76,14 @@ describe('local organization pages', () => {
       if (reason === 'org-pages-bound') ready(spaceId, host.ctx.get('organizationPagesSpace'))
     })
     const pages = await host.mount()
-    expect(host.ctx.get('goalsPage')).toBeUndefined()
+    expect(host.ctx.get('goalsDomain')).toBeUndefined()
     expect(host.ctx.get('organizationPagesSpace')).toBeUndefined()
     expect(host.ctx.get('appCenterPage')).toBeInstanceOf(Pages.AppCenterController)
     const home = await host.create('First use')
     host.as(home)
     await vi.waitFor(() => { expect(ready).toHaveBeenCalledExactlyOnceWith(home, home) })
 
-    await expect(goals(host.ctx).getTree(signal())).resolves.toMatchObject({ roots: [] })
+    expect(served(home)).toBe(1)
     expect(host.ctx.get('workMetrics')).toBeInstanceOf(Pages.WorkMetricsService)
     expect(host.ctx.get('automationsPage')).toBeInstanceOf(Pages.AutomationsController)
     await pages.dispose()
@@ -86,19 +98,19 @@ describe('local organization pages', () => {
     const foreign = await first.create('Unrelated')
     first.as(home)
     await first.ctx.spaceRegistry.setArchived(home, true)
-    await expect(goals(first.ctx).getTree(signal())).rejects.toMatchObject({ code: 'goals/forbidden' })
+    expect(served(home)).toBe(0)
     await first.close()
 
     const second = await fixture(media)
     await second.mount()
-    expect(second.ctx.get('goalsPage')).toBeUndefined()
+    expect(second.ctx.get('goalsDomain')).toBeUndefined()
     await second.ctx.spaceRegistry.setArchived(home, false)
-    await vi.waitFor(() => { expect(second.ctx.get('goalsPage')).toBeInstanceOf(Pages.GoalsController) })
+    await vi.waitFor(() => { expect(second.ctx.get('goalsDomain')).toBeInstanceOf(Pages.GoalsDomain) })
 
     second.as(foreign)
-    await expect(goals(second.ctx).getTree(signal())).rejects.toMatchObject({ code: 'goals/forbidden' })
+    expect(served(foreign)).toBe(0)
     second.as(home)
-    await expect(goals(second.ctx).getTree(signal())).resolves.toMatchObject({ roots: [] })
+    expect(served(home)).toBe(1)
   })
 
   it('does not choose a Space from multiple active Spaces even when each has an owner', async () => {
@@ -107,7 +119,7 @@ describe('local organization pages', () => {
     await host.create('Second')
     host.pinOwner(first)
     await host.mount()
-    expect(host.ctx.get('goalsPage')).toBeUndefined()
+    expect(host.ctx.get('goalsDomain')).toBeUndefined()
     expect(host.ctx.get('automationsPage')).toBeUndefined()
     expect(host.ctx.get('workMetrics')).toBeUndefined()
   })
@@ -121,10 +133,10 @@ describe('local organization pages', () => {
     if (!(automations instanceof Pages.AutomationsController)) {
       throw new Error('The local page services did not mount.')
     }
-    await expect(goals(host.ctx).getTree(signal())).resolves.toMatchObject({ roots: [] })
+    expect(served(home)).toBe(1)
 
     host.allowRemote()
-    await expect(goals(host.ctx).getTree(signal())).rejects.toMatchObject({ code: 'goals/forbidden' })
+    expect(served(home)).toBe(0)
     await expect(automations.list(signal())).rejects.toMatchObject({ code: 'automationsPage/forbidden' })
   })
 
@@ -132,14 +144,14 @@ describe('local organization pages', () => {
     const host = await fixture(undefined, { allowOwner: false })
     await host.create('Not authorized')
     await host.mount()
-    expect(host.ctx.get('goalsPage')).toBeUndefined()
+    expect(host.ctx.get('goalsDomain')).toBeUndefined()
   })
 
   it.each([{ remote: true }, { host: '0.0.0.0' }])('refuses automatic binding on a remote-capable deployment (%j)', async (settings) => {
     const host = await fixture(undefined, settings)
     await host.create('Not local')
     await expect(host.mount()).rejects.toThrow(/loopback-only Host/)
-    expect(host.ctx.get('goalsPage')).toBeUndefined()
+    expect(host.ctx.get('goalsDomain')).toBeUndefined()
     expect(host.ctx.storageDomain.get('org_pages_space_binding')).toBeUndefined()
   })
 

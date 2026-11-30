@@ -1,299 +1,270 @@
 // @vitest-environment jsdom
-/** Goals reading, truthful history, reload failures, and obsolete request cancellation. */
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+/** The Goals page in its loading, error, empty, and data states and through every action it sends. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { makeTranslate, registerDomSnapshotSerializer } from '@moonweaveai/dsh-client-test-runtime'
-import { RemoteError, type RemoteResult } from '@moonweaveai/dsh-typert-protocol'
-import { Goals } from '../src/goals/Goals.tsx'
-import { en, zh } from '../src/goals/locales.ts'
-import type { GoalsPort } from '../src/goals/port.ts'
-import type { GoalsView } from '../src/goals/types.ts'
-import { node, port, result, view } from './goals.support.client.ts'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
+import { Goals, type GoalOutcome, type GoalRow, type GoalsView } from '../src/goals/Goals.tsx'
+import { en } from '../src/goals/locales.ts'
 
-registerDomSnapshotSerializer()
 afterEach(cleanup)
 
-const failure = () => ({ ok: false as const, error: new RemoteError('gateway/internal', 'private stack', {}) })
+const DAY = 86_400_000
+const NOW = 100 * DAY
 
-describe('Goals reading', () => {
-  it.each([en, zh])('shows typed progress, nested objectives, owners, and history', async (dictionary) => {
-    const scripted = port()
-    scripted.getTree.mockResolvedValueOnce({ ok: true, value: view({ roots: [node({
-      children: [node({ id: 'child' as never, title: 'Child', keyResults: [], owner: { kind: 'circle', circle: 'team' as never } })],
-      keyResults: [
-        result(),
-        result({ id: 'bound' as never, title: 'Bound data', state: 'source-missing' }),
-        result({ id: 'empty' as never, title: 'Empty history', state: 'no-data', history: [] }),
-      ],
-    })] }) })
-    render(<Goals port={scripted} t={makeTranslate(dictionary)} />)
-    await screen.findByRole('heading', { level: 1, name: dictionary.panel })
-    expect(screen.getByText('Child')).toBeDefined()
-    expect(screen.getByRole('progressbar', { name: 'Adoption' }).getAttribute('value')).toBe('0.5')
-    expect(screen.getByText(dictionary['measurement.source-missing'])).toBeDefined()
-    const history = screen.getByText(makeTranslate(dictionary)('history', { title: 'Adoption' }))
-    fireEvent.click(history)
-    expect(screen.getAllByText(/50/).length).toBeGreaterThan(0)
-    const root = screen.getByText('Grow adoption').closest('details')!
-    fireEvent.click(root.querySelector('summary')!)
-    expect(scripted.getTree).toHaveBeenCalledTimes(1)
+const goal = (over: Partial<GoalRow> = {}): GoalRow => ({
+  id: 'g1', title: 'Double WAU', owner: 'ana', people: [], startsAt: 0, endsAt: NOW + 10 * DAY, state: 'active', projects: [],
+  krs: [
+    { id: 'k1', name: 'Signups', unit: '', start: 0, current: 5, target: 10, updatedAt: 0 },
+    { id: 'k2', name: 'Uptime', unit: '%', start: 90, current: 95, target: 99, auto: true, updatedAt: 0 },
+  ],
+  checkins: [
+    { id: 'c1', who: 'ana', health: 'on', text: 'Going well', at: 1 },
+    { id: 'c2', who: 'bob', health: 'risk', text: 'Maybe', at: 2, draft: true },
+  ],
+  ...over,
+})
+
+function setup(view: GoalsView, outcome: GoalOutcome = { ok: true }) {
+  const run = vi.fn(async (): Promise<GoalOutcome> => outcome)
+  const reload = vi.fn()
+  const utils = render(
+    <Goals t={makeTranslate(en)} useView={sel => sel(view)} run={run} reload={reload} nameOf={id => id.toUpperCase()} now={() => NOW} />,
+  )
+  return { run, reload, ...utils }
+}
+const ready = (...goals: GoalRow[]): GoalsView => ({ status: 'ready', goals })
+const open = () => { fireEvent.click(screen.getByText('Double WAU')) }
+
+describe('states', () => {
+  it('shows loading, error with retry, and the empty state with a create entry', () => {
+    const loading = setup({ status: 'loading' })
+    expect(screen.getByLabelText(en.loading)).toBeTruthy()
+    loading.unmount()
+    const failed = setup({ status: 'error' })
+    fireEvent.click(screen.getByText(en.retry))
+    expect(failed.reload).toHaveBeenCalledOnce()
+    failed.unmount()
+    setup(ready())
+    expect(screen.getByText(en.empty)).toBeTruthy()
+    fireEvent.click(screen.getAllByText(en.newGoal)[1]!)
+    expect(screen.getByLabelText(en.goalTitle)).toBeTruthy()
   })
 
-  it('adds a bound result inside the editor and keeps the unsaved objective title', async () => {
-    const scripted = port()
-    const owned = view({ canCreate: true, viewer: 'owner' })
-    scripted.getTree.mockResolvedValue({ ok: true, value: owned })
-    const updateObjective = vi.fn<NonNullable<GoalsPort['updateObjective']>>()
-    const addKeyResult = vi.fn<NonNullable<GoalsPort['addKeyResult']>>(async () => {
-      scripted.getTree.mockResolvedValue({ ok: true, value: view({ ...owned, roots: [node({ keyResults: [
-        result({ title: 'Shared tasks', target: { kind: 'task-rate' }, measurementSource: 'resolver' }),
-      ] })] }) })
-      return { ok: true, value: { id: 'new-result' } }
-    })
-    render(<Goals port={{ ...scripted, updateObjective, addKeyResult }} t={makeTranslate(en)} />)
-    fireEvent.click(await screen.findByRole('button', { name: en.editObjective }))
-    const editor = within(screen.getByRole('dialog', { name: en.editObjective }))
-    const objective = editor.getByRole('textbox', { name: en.titleField })
-    fireEvent.change(objective, { target: { value: 'Unsaved wording' } })
-    fireEvent.change(editor.getByRole('textbox', { name: en.resultTitle }), { target: { value: 'Shared tasks' } })
-    fireEvent.click(editor.getByRole('radio', { name: en['source.resolver'] }))
-    expect(editor.queryByRole('spinbutton')).toBeNull()
-    fireEvent.click(editor.getByRole('button', { name: en.newResult }))
-    await editor.findByRole('heading', { name: 'Shared tasks' })
-    expect(addKeyResult).toHaveBeenCalledWith({ objectiveId: 'objective', title: 'Shared tasks', source: 'shared-task-rate' }, expect.any(AbortSignal))
-    expect(objective).toHaveProperty('value', 'Unsaved wording')
-    expect(updateObjective).not.toHaveBeenCalled()
+  it('lists goals with health, progress, and the filter', () => {
+    setup(ready(goal(), goal({ id: 'g2', title: 'Ship v7', state: 'achieved' }), goal({ id: 'g3', title: 'Old', archived: true }), goal({ id: 'g4', title: 'Gone', trashedAt: 1 })))
+    expect(screen.getByText(en.subtitle.replace('{count}', '2'))).toBeTruthy()
+    expect(screen.queryByText('Gone')).toBeNull()
+    fireEvent.click(screen.getByRole('radio', { name: new RegExp(en['filter.done']) }))
+    expect(screen.queryByText('Double WAU')).toBeNull()
+    fireEvent.click(screen.getByRole('radio', { name: new RegExp(en['filter.risk']) }))
+    fireEvent.click(screen.getByText(en.clearFilter))
+    expect(screen.getByText('Double WAU')).toBeTruthy()
   })
 
-  it('shows an empty tree', async () => {
-    const scripted = port()
-    scripted.getTree.mockResolvedValueOnce({ ok: true, value: view({ roots: [] }) })
-    render(<Goals port={scripted} t={makeTranslate(en)} />)
-    await screen.findByText(en.empty)
-    expect(screen.queryByRole('heading', { level: 2 })).toBeNull()
-  })
-
-  it('keeps loaded content on Remote and transport failures and recovers through Retry', async () => {
-    const scripted = port()
-    render(<Goals port={scripted} t={makeTranslate(en)} />)
-    await screen.findByText('Grow adoption')
-    scripted.getTree.mockResolvedValueOnce(failure())
-    fireEvent.click(screen.getByRole('button', { name: en.refresh }))
-    expect((await screen.findByRole('alert')).textContent).toBe(en['error.generic'])
-    expect(screen.getByText('Grow adoption')).toBeDefined()
-    scripted.getTree.mockRejectedValueOnce(new Error('private stack'))
-    fireEvent.click(screen.getByRole('button', { name: en.retry }))
-    await waitFor(() => { expect(scripted.getTree).toHaveBeenCalledTimes(3) })
-    await waitFor(() => { expect(screen.getByRole('button', { name: en.retry }).hasAttribute('disabled')).toBe(false) })
-    fireEvent.click(screen.getByRole('button', { name: en.retry }))
-    await waitFor(() => { expect(screen.queryByRole('alert')).toBeNull() })
-  })
-
-  it.each(['goals/unauthenticated', 'goals/forbidden'] as const)('withdraws retained goals after %s', async (code) => {
-    const scripted = port()
-    render(<Goals port={scripted} t={makeTranslate(en)} />)
-    await screen.findByText('Grow adoption')
-    scripted.getTree.mockResolvedValueOnce({ ok: false, error: new RemoteError(code, 'private text', {}) })
-    fireEvent.click(screen.getByRole('button', { name: en.refresh }))
-    await screen.findByRole('alert')
-    expect(screen.queryByText('Grow adoption')).toBeNull()
-  })
-
-  it('records the localized target tree output without browser-specific timestamps', async () => {
-    const scripted = port()
-    scripted.getTree.mockResolvedValueOnce({ ok: true, value: view({ roots: [node({ keyResults: [
-      result({ history: [] }),
-      result({ id: 'money' as never, title: 'Revenue', target: { kind: 'currency', start: 0, goal: 100, currency: 'USD' },
-        history: [] }),
-      result({ id: 'done' as never, title: 'Launch', target: { kind: 'boolean' }, current: 1, progress: 1, history: [] }),
-      result({ id: 'rate' as never, title: 'Tasks', target: { kind: 'task-rate' }, current: 0.5, history: [] }),
-    ] })] }) })
-    const rendered = render(<Goals port={scripted} t={makeTranslate(en)} />)
-    await screen.findByText('Grow adoption')
-    expect(rendered.asFragment()).toMatchSnapshot()
-  })
-
-  it('centers the initial spinner and retries a failed first load', async () => {
-    const scripted = port()
-    const pending = Promise.withResolvers<RemoteResult<GoalsView>>()
-    scripted.getTree.mockReturnValueOnce(pending.promise)
-    render(<Goals port={scripted} t={makeTranslate(en)} />)
-    expect(screen.getByRole('status').getAttribute('aria-label')).toBe(en.loading)
-    await act(async () => { pending.resolve(failure()) })
-    expect(screen.queryByText('Grow adoption')).toBeNull()
-    const retry = Promise.withResolvers<RemoteResult<GoalsView>>()
-    scripted.getTree.mockReturnValueOnce(retry.promise)
-    fireEvent.click(screen.getByRole('button', { name: en.retry }))
-    expect(screen.getByRole('button', { name: en.retry }).hasAttribute('disabled')).toBe(true)
-    await act(async () => { retry.resolve({ ok: true, value: view() }) })
-    expect(screen.getByText('Grow adoption')).toBeDefined()
-  })
-
-  it('reports first-load transport failures without exposing their text', async () => {
-    const scripted = port()
-    scripted.getTree.mockRejectedValueOnce(new Error('private stack'))
-    render(<Goals port={scripted} t={makeTranslate(en)} />)
-    expect((await screen.findByRole('alert')).textContent).toBe(en['error.generic'])
-    expect(screen.queryByText('private stack')).toBeNull()
-  })
-
-  it.each(['success', 'failure', 'rejection'] as const)('ignores an obsolete %s after the port changes', async (outcome) => {
-    const old = port()
-    const pending = Promise.withResolvers<RemoteResult<GoalsView>>()
-    old.getTree.mockReturnValueOnce(pending.promise)
-    const rendered = render(<Goals port={old} t={makeTranslate(en)} />)
-    const active = old.getTree.mock.calls[0]![0]!
-    const current = port()
-    rendered.rerender(<Goals port={current} t={makeTranslate(en)} />)
-    await screen.findByText('Grow adoption')
-    expect(active.aborted).toBe(true)
-    await act(async () => {
-      if (outcome === 'success') pending.resolve({ ok: true, value: view({ roots: [] }) })
-      else if (outcome === 'failure') pending.resolve(failure())
-      else pending.reject(new Error('obsolete'))
-    })
-    expect(screen.getByText('Grow adoption')).toBeDefined()
-    expect(screen.queryByRole('alert')).toBeNull()
-    rendered.unmount()
-    expect(current.getTree.mock.calls[0]![0]!.aborted).toBe(true)
-  })
-
-  it('preserves the existing view while a reload is pending', async () => {
-    const scripted = port()
-    render(<Goals port={scripted} t={makeTranslate(en)} />)
-    await screen.findByText('Grow adoption')
-    const pending = Promise.withResolvers<RemoteResult<GoalsView>>()
-    scripted.getTree.mockReturnValueOnce(pending.promise)
-    fireEvent.click(screen.getByRole('button', { name: en.refresh }))
-    expect(screen.getByText('Grow adoption')).toBeDefined()
-    expect(screen.getByRole('button', { name: en.refresh }).hasAttribute('disabled')).toBe(true)
-    await act(async () => { pending.resolve({ ok: true, value: view() }) })
-  })
-
-  it('keeps narrow tree padding, wrapping, and focus rules, and leaves the page inset to PageFrame', () => {
-    const css = readFileSync(resolve(import.meta.dirname, '../src/goals/Goals.module.css'), 'utf8')
-    expect(css).toContain('overflow-wrap: anywhere')
-    expect(css).toContain('.node .node')
-    expect(css).toContain('summary:focus-visible')
-    expect(css).not.toContain('--dsh-frame-top-clearance')
+  it('uses the singular subtitle for one goal', () => {
+    setup(ready(goal()))
+    expect(screen.getByText(en['subtitle.one'].replace('{count}', '1'))).toBeTruthy()
   })
 })
 
-describe('Goals contributors', () => {
-  const choices = [
-    { kind: 'human', id: 'owner', name: 'Olive' }, { kind: 'human', id: 'peer', name: 'Pat' },
-    { kind: 'agent', id: 'scout', name: 'Scout' },
-  ] as const
-  const DAY = 86_400_000
-  const writer = (roots: GoalsView['roots'], patch: Partial<GoalsView> = {}): GoalsView => view({
-    roots, viewer: 'owner', canCreate: true, participantChoices: choices,
-    ownerChoices: [{ id: 'owner', name: 'Olive' }, { id: 'peer', name: 'Pat' }], ...patch,
-  })
-  const ok = { ok: true as const, value: { id: 'objective' } }
-
-  function open(current: GoalsView) {
-    const scripted = port()
-    scripted.getTree.mockResolvedValue({ ok: true, value: current })
-    const createObjective = vi.fn<NonNullable<GoalsPort['createObjective']>>(async () => ok)
-    const updateObjective = vi.fn<NonNullable<GoalsPort['updateObjective']>>(async () => ok)
-    render(<Goals port={{ ...scripted, createObjective, updateObjective }} t={makeTranslate(en)} />)
-    return { createObjective, updateObjective }
-  }
-
-  it('shows the owner, at most five contributor avatars with the total, and the days left', async () => {
-    const participants = ['a', 'b', 'c', 'd', 'e', 'f'].map(id => ({ kind: 'agent' as const, id, name: id.toUpperCase() }))
-    const scripted = port()
-    scripted.getTree.mockResolvedValue({ ok: true, value: view({ roots: [
-      node({ ownerName: 'Olive', period: { startsAt: Date.now() - DAY, endsAt: Date.now() + 3 * DAY - 1000 },
-        participants: [...participants, { kind: 'human', id: 'gone', name: 'Gil', former: true }] }),
-      node({ id: 'past' as never, title: 'Past', owner: { kind: 'agent', resident: 'scout' as never }, ownerName: 'Scout',
-        period: { startsAt: 1, endsAt: 2 } }),
-    ] }) })
-    render(<Goals port={scripted} t={makeTranslate(en)} />)
-    const current = within((await screen.findByText('Grow adoption')).closest('summary')!)
-    expect(current.getByRole('img', { name: 'Olive' }).getAttribute('data-kind')).toBe('human')
-    expect(current.getByRole('group', { name: /Gil \(former\)/ })).toBeDefined()
-    expect(current.getAllByRole('img')).toHaveLength(6)
-    expect(current.getByText('+2')).toBeDefined()
-    expect(current.getByText('7')).toBeDefined()
-    expect(current.getByText('3 days left')).toBeDefined()
-    const past = within(screen.getByText('Past').closest('summary')!)
-    expect(past.getByRole('img', { name: 'Scout' }).getAttribute('data-kind')).toBe('agent')
-    expect(past.getByText(en['card.ended'])).toBeDefined()
-    expect(past.queryByText(en['card.contributors'])).toBeNull()
+describe('actions', () => {
+  it('creates a goal with an end date and closes the form', async () => {
+    const { run } = setup(ready())
+    fireEvent.click(screen.getAllByText(en.newGoal)[0]!)
+    fireEvent.change(screen.getByLabelText(en.goalTitle), { target: { value: ' Grow ' } })
+    fireEvent.change(screen.getByLabelText(en.endDate), { target: { value: '2027-01-31' } })
+    fireEvent.click(screen.getByText(en.create))
+    await waitFor(() => { expect(run).toHaveBeenCalledWith('createGoal', { title: 'Grow', end: '2027-01-31' }) })
+    await waitFor(() => { expect(screen.queryByLabelText(en.goalTitle)).toBeNull() })
   })
 
-  it('creates with the picked people and agents, offering everyone but the picked owner', async () => {
-    const { createObjective } = open(writer([]))
-    fireEvent.click((await screen.findAllByRole('button', { name: en.newObjective }))[0]!)
-    const dialog = within(screen.getByRole('dialog', { name: en.newObjective }))
-    expect(dialog.queryByRole('checkbox', { name: 'Olive' })).toBeNull()
-    fireEvent.change(dialog.getByRole('combobox', { name: en.ownerField }), { target: { value: 'peer' } })
-    expect(dialog.queryByRole('checkbox', { name: 'Pat' })).toBeNull()
-    fireEvent.click(dialog.getByRole('checkbox', { name: 'Olive' }))
-    fireEvent.click(dialog.getByRole('checkbox', { name: 'Scout (agent)' }))
-    fireEvent.click(dialog.getByRole('checkbox', { name: 'Scout (agent)' }))
-    fireEvent.click(dialog.getByRole('checkbox', { name: 'Scout (agent)' }))
-    fireEvent.change(dialog.getByRole('textbox', { name: en.titleField }), { target: { value: 'Together' } })
-    fireEvent.click(dialog.getByRole('button', { name: en.save }))
-    await waitFor(() => { expect(createObjective).toHaveBeenCalled() })
-    expect(createObjective.mock.calls[0]![0]).toMatchObject({
-      ownerId: 'peer', participants: [{ kind: 'human', id: 'owner' }, { kind: 'agent', id: 'scout' }],
-    })
+  it('creates a goal without a date and cancels the form', async () => {
+    const { run } = setup(ready())
+    fireEvent.click(screen.getAllByText(en.newGoal)[0]!)
+    fireEvent.click(screen.getByText(en.cancel))
+    expect(screen.queryByLabelText(en.goalTitle)).toBeNull()
+    fireEvent.click(screen.getAllByText(en.newGoal)[0]!)
+    fireEvent.change(screen.getByLabelText(en.goalTitle), { target: { value: 'Solo' } })
+    fireEvent.submit(screen.getByLabelText(en.goalTitle).closest('form')!)
+    await waitFor(() => { expect(run).toHaveBeenCalledWith('createGoal', { title: 'Solo' }) })
   })
 
-  it('saves a first contributor on a goal that stored none, and creates without a known viewer', async () => {
-    const mine = node({ owner: { kind: 'human', principal: 'owner' }, ownerName: 'Olive' })
-    const edited = open(writer([mine]))
-    fireEvent.click((await screen.findByText(mine.title)).closest('summary')!)
-    fireEvent.click(screen.getAllByRole('button', { name: en.editObjective })[0]!)
-    const dialog = within(screen.getByRole('dialog'))
-    fireEvent.click(dialog.getByRole('checkbox', { name: 'Pat' }))
-    fireEvent.click(dialog.getByRole('button', { name: en.save }))
-    await waitFor(() => { expect(edited.updateObjective).toHaveBeenCalled() })
-    expect(edited.updateObjective.mock.calls[0]![0]).toMatchObject({ participants: [{ kind: 'human', id: 'peer' }] })
-    cleanup()
-    const { viewer: _viewer, ...anonymous } = writer([])
-    open(anonymous)
-    fireEvent.click((await screen.findAllByRole('button', { name: en.newObjective }))[0]!)
-    expect(within(screen.getByRole('dialog', { name: en.newObjective })).getByRole('checkbox', { name: 'Olive' })).toBeDefined()
+  it('ignores a blank title', () => {
+    const { run } = setup(ready())
+    fireEvent.click(screen.getAllByText(en.newGoal)[0]!)
+    const input = screen.getByLabelText(en.goalTitle)
+    fireEvent.change(input, { target: { value: '   ' } })
+    fireEvent.submit(input.closest('form')!)
+    expect(run).not.toHaveBeenCalled()
   })
 
-  it('omits an empty list when creating', async () => {
-    const { createObjective } = open(writer([], { ownerChoices: [] }))
-    fireEvent.click((await screen.findAllByRole('button', { name: en.newObjective }))[0]!)
-    const dialog = within(screen.getByRole('dialog', { name: en.newObjective }))
-    fireEvent.change(dialog.getByRole('textbox', { name: en.titleField }), { target: { value: 'Alone' } })
-    fireEvent.click(dialog.getByRole('button', { name: en.save }))
-    await waitFor(() => { expect(createObjective).toHaveBeenCalled() })
-    expect(createObjective.mock.calls[0]![0]).not.toHaveProperty('participants')
+  it('shows the failure reason and keeps the form open', async () => {
+    setup(ready(), { ok: false, key: 'reason.goal.limit' })
+    fireEvent.click(screen.getAllByText(en.newGoal)[0]!)
+    fireEvent.change(screen.getByLabelText(en.goalTitle), { target: { value: 'X' } })
+    fireEvent.click(screen.getByText(en.create))
+    expect((await screen.findByRole('alert')).textContent).toBe(en['reason.goal.limit'])
+    expect(screen.getByLabelText(en.goalTitle)).toBeTruthy()
   })
 
-  it('sends a changed list, keeps a former contributor selectable, and omits an unchanged one', async () => {
-    const stored = node({ participants: [{ kind: 'agent', id: 'retired', name: 'Rhea', former: true }] })
-    const { updateObjective } = open(writer([stored]))
-    const edit = async () => {
-      fireEvent.click(await screen.findByRole('button', { name: en.editObjective }))
-      return within(screen.getByRole('dialog', { name: en.editObjective }))
+  it('edits, moves, adds, and deletes key results and a manual value that did not change is not sent', async () => {
+    const { run } = setup(ready(goal()))
+    open()
+    expect(screen.getByText(en['result.auto'])).toBeTruthy()
+    const current = screen.getByLabelText('Current value of Signups') as HTMLInputElement
+    fireEvent.blur(current)
+    fireEvent.change(current, { target: { value: '8' } })
+    fireEvent.blur(current)
+    await waitFor(() => { expect(run).toHaveBeenCalledWith('updateKeyResult', { goal: 'g1', kr: 'k1', patch: { current: 8 } }) })
+    expect(screen.getByLabelText<HTMLInputElement>('Current value of Uptime').disabled).toBe(true)
+    fireEvent.click(screen.getByLabelText('Move Signups down'))
+    await waitFor(() => { expect(run).toHaveBeenCalledWith('moveKeyResult', { goal: 'g1', kr: 'k1', by: 1 }) })
+    fireEvent.click(screen.getByLabelText('Move Uptime up'))
+    await waitFor(() => { expect(run).toHaveBeenCalledWith('moveKeyResult', { goal: 'g1', kr: 'k2', by: -1 }) })
+    fireEvent.click(screen.getByLabelText('Delete Signups'))
+    await waitFor(() => { expect(run).toHaveBeenCalledWith('deleteKeyResult', { goal: 'g1', kr: 'k1' }) })
+    fireEvent.click(screen.getByText(en['result.add']))
+    fireEvent.change(screen.getByLabelText(en['result.name']), { target: { value: 'NPS' } })
+    fireEvent.change(screen.getByLabelText(en['result.target']), { target: { value: '60' } })
+    fireEvent.click(screen.getByText(en.save))
+    await waitFor(() => { expect(run).toHaveBeenCalledWith('createKeyResult', { goal: 'g1', name: 'NPS', start: 0, target: 60, unit: '' }) })
+    await waitFor(() => { expect(screen.queryByLabelText(en['result.name'])).toBeNull() })
+    fireEvent.click(screen.getByText(en['result.add']))
+    fireEvent.click(screen.getByText(en.cancel))
+    expect(screen.queryByLabelText(en['result.name'])).toBeNull()
+  })
+
+  it('posts a check-in and a draft, and publishes, discards, and deletes check-ins', async () => {
+    const { run } = setup(ready(goal()))
+    open()
+    const text = screen.getByLabelText(en['checkIn.text']) as HTMLInputElement
+    fireEvent.click(screen.getByText(en['checkIn.post']))
+    expect(run).not.toHaveBeenCalledWith('checkIn', expect.anything())
+    fireEvent.change(text, { target: { value: 'All good' } })
+    fireEvent.change(screen.getByLabelText(en['checkIn.health']), { target: { value: 'risk' } })
+    fireEvent.click(screen.getByText(en['checkIn.post']))
+    await waitFor(() => { expect(run).toHaveBeenCalledWith('checkIn', { goal: 'g1', health: 'risk', text: 'All good', draft: false }) })
+    fireEvent.change(text, { target: { value: 'Later' } })
+    fireEvent.click(screen.getByText(en['checkIn.saveDraft']))
+    await waitFor(() => { expect(run).toHaveBeenCalledWith('checkIn', { goal: 'g1', health: 'on', text: 'Later', draft: true }) })
+    fireEvent.click(screen.getByText(en['checkIn.publish']))
+    await waitFor(() => { expect(run).toHaveBeenCalledWith('publishCheckIn', { goal: 'g1', checkin: 'c2' }) })
+    fireEvent.click(screen.getByText(en['checkIn.discard']))
+    await waitFor(() => { expect(run).toHaveBeenCalledWith('discardCheckIn', { goal: 'g1', checkin: 'c2' }) })
+    fireEvent.click(screen.getByText(en['checkIn.delete']))
+    await waitFor(() => { expect(run).toHaveBeenCalledWith('deleteCheckIn', { goal: 'g1', checkin: 'c1' }) })
+  })
+
+  it('archives with an undo, restores from the archive, and deletes after confirmation', async () => {
+    const undo = vi.fn(async (): Promise<GoalOutcome> => ({ ok: false, key: 'reason.undo.changed-since' }))
+    const { run } = setup(ready(goal(), goal({ id: 'g9', title: 'Parked', archived: true })), { ok: true, undo })
+    open()
+    fireEvent.click(screen.getByText(en.archive))
+    await waitFor(() => { expect(run).toHaveBeenCalledWith('archiveGoal', { id: 'g1' }) })
+    fireEvent.click(await screen.findByText(en.undo))
+    await waitFor(() => { expect(undo).toHaveBeenCalledOnce() })
+    expect((await screen.findByRole('alert')).textContent).toBe(en['reason.undo.changed-since'])
+    fireEvent.click(screen.getByText(en['archived.group'].replace('{count}', '1')))
+    fireEvent.click(screen.getByText(en.restore))
+    await waitFor(() => { expect(run).toHaveBeenCalledWith('archiveGoal', { id: 'g9', archived: false }) })
+    fireEvent.click(screen.getAllByText(en.delete)[0]!)
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.click(within(dialog).getByText(en.delete, { selector: 'button *, button' }))
+    await waitFor(() => { expect(run).toHaveBeenCalledWith('deleteGoal', { id: 'g1' }) })
+  })
+
+  it('cancels the delete confirmation', async () => {
+    const { run } = setup(ready(goal()))
+    open()
+    fireEvent.click(screen.getAllByText(en.delete)[0]!)
+    fireEvent.click(await screen.findByText(en.cancel))
+    expect(run).not.toHaveBeenCalled()
+  })
+
+  it('shows owner, deadline, and description, and says a past goal ended', () => {
+    setup(ready(goal({ desc: 'Why it matters', owner: null, endsAt: NOW - DAY }), goal({ id: 'g2', title: 'Tomorrow', endsAt: NOW + 1 })))
+    fireEvent.click(screen.getByText('Double WAU'))
+    expect(screen.getByText('Why it matters')).toBeTruthy()
+    expect(screen.getByText(new RegExp(en.ended))).toBeTruthy()
+    fireEvent.click(screen.getByText('Tomorrow'))
+    expect(screen.getByText(new RegExp('1 day left'))).toBeTruthy()
+    expect(screen.getAllByText(new RegExp('ANA')).length).toBeGreaterThan(0)
+  })
+
+  it('says a goal without key results or check-ins has none', () => {
+    setup(ready(goal({ krs: [], checkins: [] })))
+    open()
+    expect(screen.getByText(en['progress.none'])).toBeTruthy()
+    expect(screen.getByText(en['checkIns.empty'])).toBeTruthy()
+  })
+
+  it('drops a second action that starts while the first one runs', async () => {
+    let finish: (() => void) | undefined
+    const run = vi.fn(() => new Promise<GoalOutcome>((resolve) => { finish = () => { resolve({ ok: true }) } }))
+    render(
+      <Goals t={makeTranslate(en)} useView={sel => sel(ready(goal()))} run={run} reload={() => undefined} nameOf={id => id}
+        now={() => NOW} />,
+    )
+    open()
+    fireEvent.click(screen.getByText(en.archive))
+    fireEvent.click(screen.getByLabelText('Delete Signups'))
+    expect(run).toHaveBeenCalledOnce()
+    finish?.()
+    await waitFor(() => { expect(run).toHaveBeenCalledOnce() })
+  })
+})
+
+describe('failures and timing', () => {
+  const failing = (actions: readonly string[]) => vi.fn(async (action: string): Promise<GoalOutcome> =>
+    actions.includes(action) ? { ok: false, key: 'reason.goal.limit' } : { ok: true })
+
+  it('keeps the key result form open and the check-in text when the Host refuses', async () => {
+    const run = failing(['createKeyResult', 'checkIn'])
+    render(
+      <Goals t={makeTranslate(en)} useView={sel => sel(ready(goal()))} run={run} reload={() => undefined} nameOf={id => id}
+        now={() => NOW} />,
+    )
+    open()
+    fireEvent.click(screen.getByText(en['result.add']))
+    fireEvent.change(screen.getByLabelText(en['result.name']), { target: { value: 'NPS' } })
+    fireEvent.change(screen.getByLabelText(en['result.target']), { target: { value: '60' } })
+    fireEvent.click(screen.getByText(en.save))
+    await screen.findByRole('alert')
+    expect(screen.getByLabelText(en['result.name'])).toBeTruthy()
+    const text = screen.getByLabelText(en['checkIn.text']) as HTMLInputElement
+    fireEvent.change(text, { target: { value: 'Keep me' } })
+    fireEvent.click(screen.getByText(en['checkIn.post']))
+    await waitFor(() => { expect(run).toHaveBeenCalledWith('checkIn', expect.anything()) })
+    await waitFor(() => { expect(text.value).toBe('Keep me') })
+  })
+
+  it('selecting the active filter again returns to all goals', () => {
+    setup(ready(goal()))
+    fireEvent.click(screen.getByRole('radio', { name: new RegExp(en['filter.all']) }))
+    expect(screen.getByText('Double WAU')).toBeTruthy()
+  })
+
+  it('closes the undo offer without an error when the undo succeeds', async () => {
+    const undo = vi.fn(async (): Promise<GoalOutcome> => ({ ok: true }))
+    setup(ready(goal()), { ok: true, undo })
+    open()
+    fireEvent.click(screen.getByText(en.archive))
+    fireEvent.click(await screen.findByText(en.undo))
+    await waitFor(() => { expect(undo).toHaveBeenCalledOnce() })
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('removes the undo offer once its time is up', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      setup(ready(goal()), { ok: true, undo: async () => ({ ok: true }) })
+      open()
+      fireEvent.click(screen.getByText(en.archive))
+      await screen.findByText(en.undo)
+      await vi.advanceTimersByTimeAsync(9000)
+      await waitFor(() => { expect(screen.queryByText(en.undo)).toBeNull() })
+    } finally {
+      vi.useRealTimers()
     }
-    let dialog = await edit()
-    expect(dialog.getByRole('checkbox', { name: 'Rhea (agent) (former)' })).toHaveProperty('checked', true)
-    fireEvent.click(dialog.getByRole('button', { name: en.save }))
-    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
-    expect(updateObjective.mock.calls[0]![0]).not.toHaveProperty('participants')
-    dialog = await edit()
-    fireEvent.click(dialog.getByRole('checkbox', { name: 'Rhea (agent) (former)' }))
-    fireEvent.click(dialog.getByRole('checkbox', { name: 'Pat' }))
-    fireEvent.click(dialog.getByRole('button', { name: en.save }))
-    await waitFor(() => { expect(updateObjective).toHaveBeenCalledTimes(2) })
-    expect(updateObjective.mock.calls[1]![0]).toMatchObject({ participants: [{ kind: 'human', id: 'peer' }] })
-  })
-
-  it('says when nobody else can be added', async () => {
-    open(writer([], { participantChoices: [choices[0]] }))
-    fireEvent.click((await screen.findAllByRole('button', { name: en.newObjective }))[0]!)
-    expect(within(screen.getByRole('dialog', { name: en.newObjective })).getByText(en['participants.none'])).toBeDefined()
   })
 })

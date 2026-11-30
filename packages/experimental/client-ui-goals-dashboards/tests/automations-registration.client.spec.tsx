@@ -11,7 +11,7 @@ import { registerPages as apply, pagesInject as inject } from '../src/client/pag
 import { en } from '../src/automations/locales.ts'
 import { inject as automationsInject } from '../src/automations/mount.ts'
 import { confirmDeletion, card, list, ok, port } from './automations.support.client.ts'
-import { port as goalsPort } from './goals.support.client.ts'
+import { workspaceStoreStub } from './workspace-store.support.client.ts'
 
 const runtimes: SlotTestRuntime[] = []
 
@@ -39,8 +39,9 @@ async function setup(options: { readonly registry?: boolean } = {}) {
   runtime.ctx.provide('breadcrumbs', { register: () => () => {} })
   const registry = new AutomationRuleRegistry()
   if (options.registry !== false) runtime.ctx.provide('scheduleAutomationRules', registry)
+  runtime.ctx.provide('workspaceStore', workspaceStoreStub() as never)
   runtime.remote.provideNamespaces({
-    automationsPage: scripted, goalsPage: goalsPort(),
+    automationsPage: scripted,
     appCenterPage: { read: async () => ({ ok: true, value: {} }), replace: async () => ({ ok: true, value: {} }) },
   })
   const locale = new LocaleRuntime(runtime.ctx)

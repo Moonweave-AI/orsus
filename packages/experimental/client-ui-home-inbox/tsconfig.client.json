@@ -13,7 +13,7 @@
     "src/css-modules.d.ts"
   ],
   "exclude": [
-    "src/home/controller.ts",
+    "src/home/domain.ts",
     "src/inbox/authority.ts",
     "src/inbox/reminder-policy.ts",
     "src/planner/block-storage.ts",
@@ -26,6 +26,7 @@
     { "path": "../../api/remotes/tsconfig.client.json" },
     { "path": "../../client/locale/tsconfig.client.json" },
     { "path": "../../client/store" },
+    { "path": "../client-workspace-store" },
     { "path": "../../client/ui-layout" },
     { "path": "../../client/ui-primitives" },
     { "path": "../../client/ui-renderer" },

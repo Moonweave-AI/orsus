@@ -149,6 +149,13 @@ export interface Objective {
   readonly confidence?: ObjectiveConfidence | undefined
   /** Archived objectives and their results remain stored for recovery. */
   readonly archived?: true | undefined
+  /** Who created it; absent on objectives stored before creators were recorded. */
+  readonly createdBy?: MemberRef | undefined
+  /**
+   * Epoch milliseconds the objective was moved to the trash; absent when it is not trashed. A trashed objective keeps all
+   * its records until it is removed.
+   */
+  readonly trashedAt?: number | undefined
   readonly createdAt: number
   readonly updatedAt: number
 }
@@ -168,6 +175,8 @@ export interface NewObjective {
   /** Defaults to `draft`. */
   readonly state?: ObjectiveState | undefined
   readonly confidence?: ObjectiveConfidence | undefined
+  /** Who creates it. Recorded as `createdBy`. */
+  readonly createdBy?: MemberRef | undefined
 }
 
 /** Fields of an objective a caller may change. `parent: null` moves it to the top level. */
@@ -187,6 +196,8 @@ export interface ObjectivePatch {
   readonly confidence?: ObjectiveConfidence | null
   /** Hide this objective or restore it without changing its state. */
   readonly archived?: boolean
+  /** Move this objective to the trash (`true`) or take it out again (`false`). Nothing is deleted. */
+  readonly trashed?: boolean
 }
 
 /** Target of a key result. `boolean` and `task-rate` targets run from 0 to 1. */

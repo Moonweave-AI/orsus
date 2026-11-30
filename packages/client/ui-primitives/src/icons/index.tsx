@@ -14,6 +14,7 @@ import {
   Archive,
   ArchiveRestore,
   ArchiveX,
+  ArrowRight,
   ArrowUpRight,
   Atom,
   BookOpenText,
@@ -337,6 +338,12 @@ export const IconLinkOutlineRegular = lucideIcon(Link, 16, ICON_LUCIDE_REGULAR_S
 
 /** Medium IconLinkOutline: Lucide `Link`. */
 export const IconLinkOutlineMedium = lucideIcon(Link, 16, ICON_LUCIDE_MEDIUM_STROKE, false)
+
+/** Regular IconRightOutline: Lucide `ArrowRight`. */
+export const IconRightOutlineRegular = lucideIcon(ArrowRight, 16, ICON_LUCIDE_REGULAR_STROKE, false)
+
+/** Medium IconRightOutline: Lucide `ArrowRight`. */
+export const IconRightOutlineMedium = lucideIcon(ArrowRight, 16, ICON_LUCIDE_MEDIUM_STROKE, false)
 
 /** Regular IconRightUpOutline: Lucide `ArrowUpRight`. */
 export const IconRightUpOutlineRegular = lucideIcon(ArrowUpRight, 16, ICON_LUCIDE_REGULAR_STROKE, false)

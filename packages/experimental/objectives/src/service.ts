@@ -242,6 +242,7 @@ export class ObjectivesEngine implements ObjectivesService {
       ...(participants.length === 0 ? {} : { participants }),
       ...(projects.length === 0 ? {} : { projects }),
       ...(input.confidence === undefined ? {} : { confidence: input.confidence }),
+      ...(input.createdBy === undefined ? {} : { createdBy: input.createdBy }),
     }
     await this.domain.transaction((tx) => {
       const table = tx.table('objectives')
@@ -266,7 +267,7 @@ export class ObjectivesEngine implements ObjectivesService {
       if (current === undefined) throw new ObjectiveNotFound(id)
       authorize?.(current)
       const {
-        confidence: previousConfidence, archived: wasArchived, description: previousDescription,
+        confidence: previousConfidence, archived: wasArchived, description: previousDescription, trashedAt: previousTrashedAt,
         participants: previousParticipants, projects: previousProjects, ...existing
       } = current
       const owner = patch.owner ?? current.owner
@@ -277,9 +278,13 @@ export class ObjectivesEngine implements ObjectivesService {
       if (patch.projects !== undefined) this.checkProjects(projects)
       const confidence = patch.confidence === undefined ? previousConfidence : patch.confidence
       const archived = patch.archived ?? wasArchived
+      const trashedAt = patch.trashed === undefined ? previousTrashedAt : patch.trashed ? now : undefined
       const description = patch.description === undefined ? previousDescription : description_(patch.description)
       if (archived === true && [...table.entries()].some(([, row]) => row.parent === id && row.archived !== true)) {
         throw new ObjectivesInvalid('an objective with visible children cannot be archived')
+      }
+      if (patch.trashed === true && [...table.entries()].some(([, row]) => row.parent === id && row.trashedAt === undefined)) {
+        throw new ObjectivesInvalid('an objective with children cannot be trashed')
       }
       if (patch.archived === false && current.parent !== undefined && table.get(current.parent)?.archived === true) {
         throw new ObjectivesInvalid('restore the parent objective first')
@@ -294,6 +299,7 @@ export class ObjectivesEngine implements ObjectivesService {
         period: period ?? current.period, state: patch.state ?? current.state, updatedAt: now,
         ...(confidence == null ? {} : { confidence }),
         ...(archived === true ? { archived: true as const } : {}),
+        ...(trashedAt === undefined ? {} : { trashedAt }),
       }
       table.put(id, next)
       return next
@@ -578,7 +584,7 @@ export class ObjectivesEngine implements ObjectivesService {
     const result: MutableNode[] = []
     const queue = roots.map(objective => ({ objective, into: result }))
     for (const { objective, into } of queue) {
-      if (objective.archived === true) continue
+      if (objective.archived === true || objective.trashedAt !== undefined) continue
       const own = keyResults.get(objective.id) ?? []
       const node: MutableNode = { objective, progress: weightedProgress(own), keyResults: own, children: [] }
       into.push(node)

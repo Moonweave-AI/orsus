@@ -226,6 +226,8 @@ export const SERVICE_WALK_EXEMPTIONS: Record<string, string> = {
   appleNewsCachedFollowingProvider: 'Host-injected provider alias without a named catalog entrypoint export; docs/subsystems/workspace.md#native-feed-authorization and packages/workspace/feed-collector/src/apple-news-following-cache-provider.ts own its protocol',
   appleNewsEditorialCacheProvider: 'Host-injected provider without a named catalog entrypoint export; docs/subsystems/workspace.md#native-feed-authorization and packages/workspace/feed-collector/src/apple-news-editorial-cache-provider.ts own its protocol',
   approvalDecisionCard: 'Client approval decision presenter owned by packages/client/ui-approval/README.md',
+  goalsDomain: 'Host-only workspace-kind provider owned by packages/experimental/client-ui-goals-dashboards/README.md',
+  homeDomain: 'Host-only workspace-kind provider owned by packages/experimental/client-ui-home-inbox/README.md',
   navigationTrail: 'Client destination history owned by packages/client/ui-layout/README.md',
   sidebarNavigation: 'Client sidebar navigation actions owned by packages/client/ui-sidebar/src/client/index.ts',
   settingsNavigation: 'Client settings-section navigation owned by packages/client/ui-settings-general/README.md',

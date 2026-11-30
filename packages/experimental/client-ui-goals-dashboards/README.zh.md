@@ -25,7 +25,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-把 Host 插件与 Space、space-peer-auth、objectives、residents、human-inbox、agent 服务和 automations 一起挂载；缺少任一服务会在加载时失败。设置、自主权、组织和空间聊天服务在已挂载时读取，不是必需项。在带有 slots、locale、layout、renderer、sidebar 和插件页的 Web 组合中挂载它的 `/client` 入口，即可加入目标侧边栏入口、自动化编辑器和应用中心卡片。每个浏览器页面等待自己的 Remote 命名空间，在 Host 控制器挂载之前保持空闲。
+把 Host 插件与 Space、space-peer-auth、objectives、residents、human-inbox、workspace-domain、agent 服务和 automations 一起挂载；缺少任一服务会在加载时失败。设置、自主权、组织和空间聊天服务在已挂载时读取，不是必需项。在带有 slots、locale、layout、renderer、sidebar 和插件页的 Web 组合中挂载它的 `/client` 入口，即可加入目标侧边栏入口、自动化编辑器和应用中心卡片。目标页读取工作区存储，其他浏览器页面等待自己的 Remote 命名空间，在 Host 控制器挂载之前保持空闲。
 
 ### 工作统计
 
@@ -36,7 +36,7 @@ kind: "package-reference"
 | `read(member, { now?, signal? })` | `WorkMetrics`：`generatedAt`、`pendingDecisions`、`due`（`overdue`、`upcoming`）、`runningAgents`，以及 `goals`（`active`、`achieved`、`atRisk`、`unmeasured`、`progress`）。 |
 | `dueTasks(member, { now?, signal?, horizonHours? })` | 到期统计背后的未完成带日期任务，每项含 `id`、`title`、`due` 和 `mine`，不截断。 |
 
-`pendingDecisions` 是唯一的“需要你”计数：未进入该成员“稍后”队列的、决策类（审批、草稿、申请、提案）和等待成员回答的 `question` 收件箱项。任务评审以草稿或提案项出现。提醒、通知和失败会列在收件箱中但不计入，首页和侧边栏使用这个数字。任务未被取消、不是核验任务、且未处于已完成并通过验收的状态时才算未完成。截止时间已过的任务计为逾期；只有日期的截止时间（UTC 午夜）在该 UTC 日结束时才算过期。在 `workMetrics.dueWindowHours`（默认 24，范围 1 到 720）内到期的任务计为即将到期。`runningAgents` 统计该成员可读、且有运行中线程的本空间常驻智能体。成员所在空间不是目标所绑定的空间时，`goals` 为 `null`；`progress` 是进行中和已达成目标进度的平均值，没有目标时为 `null`。目标树响应中的 `summary` 携带同一组 `goals` 统计。该服务没有 Remote 命名空间；Host 控制器传入它已验证的成员。
+`pendingDecisions` 是唯一的“需要你”计数：未进入该成员“稍后”队列的、决策类（审批、草稿、申请、提案）和等待成员回答的 `question` 收件箱项。任务评审以草稿或提案项出现。提醒、通知和失败会列在收件箱中但不计入，首页和侧边栏使用这个数字。任务未被取消、不是核验任务、且未处于已完成并通过验收的状态时才算未完成。截止时间已过的任务计为逾期；只有日期的截止时间（UTC 午夜）在该 UTC 日结束时才算过期。在 `workMetrics.dueWindowHours`（默认 24，范围 1 到 720）内到期的任务计为即将到期。`runningAgents` 统计该成员可读、且有运行中线程的本空间常驻智能体。成员所在空间不是目标所绑定的空间时，`goals` 为 `null`；`progress` 是进行中和已达成目标进度的平均值，没有目标时为 `null`。该服务没有 Remote 命名空间；Host 控制器传入它已验证的成员。
 
 仅监听本机回环地址的配置可将 `spaceId` 设为 `$local`。`automations.spaceId` 可省略或同设为 `$local`。组织页面会等待本机所有者获得唯一活跃空间的访问权，然后将该空间标识保存到 StorageDomain。之后即使再创建空间，页面也只服务已保存的空间。若该空间归档或本机所有者失去访问权，页面将拒绝访问。受管或共享部署使用显式标识。
 
@@ -72,15 +72,15 @@ kind: "package-reference"
 
 ### 目标
 
-在 `objectives` 和 `space-peer-auth` 旁挂载 Host 插件，并在具有槽位、语言、布局、渲染器和侧边栏的 Web 组合中挂载其 `/client` 入口。Host 配置必须提供 `spaceId`：不含空白字符的非空空间标识。目标服务没有逐记录的空间标识。请配置显式空间标识，或使用上文仅限本机的 `$local` 绑定。
+在 `objectives`、`space-peer-auth` 和 `workspace-domain` 旁挂载 Host 插件，并在具有槽位、语言、布局、渲染器和侧边栏的 Web 组合中挂载其 `/client` 入口。Host 配置必须提供 `spaceId`：不含空白字符的非空空间标识。目标服务没有逐记录的空间标识。请配置显式空间标识，或使用上文仅限本机的 `$local` 绑定。
 
-页面在打开和点击刷新时读取数据。摘要行显示工作统计中的目标统计：总体进度、进行中、有风险和待核对的目标。每个目标是一张卡片，含负责人、贡献者、关联项目、起止日期、进度条和关键结果；筛选标签缩小列表范围，空状态只提供一个操作。数值和金额目标显示当前值与目标值，布尔目标显示完成状态，任务比率显示百分比。目标进度采用 Host 对其自身关键结果的加权平均值；子目标不参与父目标进度。数据源缺失时保留上次值并显示警告；无数据的结果显示明确提示。展开历史可阅读每个保留样本，包括本地日期、数值和测量状态。
+目标页对应工作区域的 `goal` 实体类。Host 注册该实体类以及操作 `createGoal`、`updateGoal`、`archiveGoal`、`deleteGoal`、`restoreGoal`、`purgeGoal`、`linkProject`、`createKeyResult`、`updateKeyResult`、`deleteKeyResult`、`moveKeyResult`、`checkIn`、`publishCheckIn`、`discardCheckIn` 与 `deleteCheckIn`，页面只通过工作区存储读写。成员与常驻智能体运行同一组操作；智能体对成员定义的关键结果执行 `updateKeyResult` 和 `deleteKeyResult`，以及自主级别低于“标准”的智能体的每次目标写入，都会作为审批进入收件箱等待。
 
-具有编辑权限的活跃成员创建目标时可选择预设时长或自定义日期，从空间内的活跃成员和未归档常驻智能体中选择贡献者，并关联自己有权读取的 Space 项目。负责人不在贡献者选项中。关联项目只对能读取该项目的成员显示；保存替换列表时，会保留编辑者无权读取的项目关联。已离开的贡献者会标为前成员并保留在列表中，直到被移除，且不能再次添加。负责人可修改自己的草稿和进行中目标的标题、状态和时间区间，在目标编辑器中添加关键结果，记录进展，移除自己设定的关键结果，或删除目标。来源标签标识手动测量或已绑定解析器的结果。
+目标显示负责人、日期、剩余天数、健康度（负责人的评估，达成后为 `done`）以及进度，进度是各关键结果的平均值。筛选标签按健康度收窄列表，空状态提供一个操作。关键结果显示起始值、目标值、当前值和进度；由解析器测量的结果标为“自动”且只读。修改当前值、上移或下移、添加和删除关键结果、发布检查点或草稿、发布或丢弃草稿、归档、恢复和删除目标，各运行一个操作；操作生效后，只要目标未再变化，就提供撤销。删除的目标进入回收站，`restoreGoal` 将其恢复，`purgeGoal` 将其永久移除。
 
-自动关键结果统计活跃且未取消任务的完成率。计入的任务继承 Space 阅读权限，且所有活跃人类成员都能读取其当前修订。首次测量在创建时执行，之后按目标服务的刷新计划执行。
+自动关键结果测量的是活动且未取消、继承空间读取权限、且当前修订可被所有活跃人类成员读取的任务的完成率。创建时立即进行第一次测量，之后按目标服务的刷新计划测量。
 
-目标可以有描述。负责人和贡献者发布检查点，记录作者、文字、当时评估的信心和时间；发布会把该信心应用到目标。智能体写的检查点是草稿，由贡献者发布或丢弃；只有作者或负责人能删除检查点，删除不会改变信心。卡片显示最新的检查点并折叠其余。每个关键结果显示其权重和最后修改者；目标进度是按这些权重计算的加权平均值。当查看者能读取关联项目的工作流时，关联项目显示已完成和总任务数、负责人以及是否已归档。创建时可一次提交标题、描述和可选的第一个关键结果，第一个关键结果失败时不会留下目标。负责人通过检查点或编辑器设置信心，空间所有者或管理员可把自己的目标分配给其他活跃人类成员。归档不需确认即可隐藏目标，保留其关键结果和检查点并提供撤销；已归档的目标列在目标下方，并从那里恢复。删除是永久的，需按住确认：它会删除目标的关键结果和检查点，有子目标的目标会被拒绝。
+在人员领域向存储提供 `person` 实体类之前，人名按标识显示。
 
 ### 应用中心
 
@@ -95,7 +95,7 @@ Webhook 规则、A2A 暴露、信息源和消息连接器在这里没有不含�
 
 ### 无障碍与响应式行为
 
-目标和自动化使用原生选择框、输入框、折叠区和带名称的列表，所有控件都可按 DOM 顺序用键盘操作。目标树是带名称的列表。编辑器中的每个条件和动作行都是带名称的分组（`条件 1`、`动作 1`）。焦点环使用 `:focus-visible`，布局随阅读栏宽度调整。目标和自动化接受正整数属性 `longListThreshold`（默认 100，无效值抛出 `GoalsDashboardsConfigError`）；超过时根目标或运行历史使用 `content-visibility: auto`，跳过屏幕外布局，条目仍在无障碍树中。未做真实浏览器验证；jsdom 测试覆盖角色、标签和 CSS 规则。
+目标和自动化使用原生选择框、输入框、折叠区和带名称的列表，所有控件都可按 DOM 顺序用键盘操作。编辑器中的每个条件和动作行都是带名称的分组（`条件 1`、`动作 1`）。焦点环使用 `:focus-visible`，布局随阅读栏宽度调整。自动化接受正整数属性 `longListThreshold`（默认 100，无效值抛出 `GoalsDashboardsConfigError`）；超过时运行历史使用 `content-visibility: auto`，跳过屏幕外布局，条目仍在无障碍树中。未做真实浏览器验证；jsdom 测试覆盖角色、标签和 CSS 规则。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
@@ -107,7 +107,7 @@ Client 先挂载本包生成的 Remote 方法，再注册各页面。
 
 Host 入口 `apply` 将 `AppCenterController` 挂载到 `appCenterPage`。应用中心命名空间与 `ctx.settings` 和自主权服务分开。`read` 和 `replace` 是浏览器方法。`replace` 在调用 `settings.mutate` 之前重新检查本机所有者。冲突或策略拒绝都不会写入。浏览器在保存失败时保留草稿。
 
-`goalsPage` Remote 命名空间与 `ctx.objectives` 分离。每次读取都会先核对已核验成员资格和配置的空间，再访问目标树。响应省略绑定定义和历史记录操作者。这些共享目标对配置空间的所有已核验成员可见；服务没有记录级访问策略。查询失败时显示本地化重试提示，普通重新加载失败时保留先前的树。身份验证或空间访问被拒绝时撤下先前的树。卸载或替换端口会中止先前请求，并忽略其延迟结果。 活跃且具备写权限的人类成员可以创建由本人负责的目标，为本人进行中或草稿状态的目标添加手工数值关键结果，并记录手工结果的进展。每个测量样本记录已验证的成员身份。
+`goal` 实体类读取目标服务，只向配置空间的成员提供；每个操作写入前都会重新核对空间。响应省略绑定定义。目标的修订号保存在内存中，因此 Host 重启后撤销会因“此后已变化”而被拒绝。读取失败时显示本地化重试提示并保留已缓存的目标；被拒绝的操作在表单旁显示原因。
 
 历史是每个关键结果的数值历史，以样本列表呈现，不是重建的历史目标进度。原生展开控件保留键盘访问，窄布局允许身份和标题文本换行。macOS 顶部内边距在页面的 28px 基础上叠加窗口框架安全间距。
 
@@ -118,7 +118,7 @@ Host 入口 `apply` 将 `AppCenterController` 挂载到 `appCenterPage`。应用
 | [`src/app-center/controller.ts`](src/app-center/controller.ts) | 仅所有者可用的应用中心控制器及其设置写入 |
 | [`src/app-center/policy.ts`](src/app-center/policy.ts) | MCP 与字段所属检查，不含密钥字段 |
 | [`src/app-center/mount.ts`](src/app-center/mount.ts) | 插件页注册 |
-| [`src/goals/controller.ts`](src/goals/controller.ts) | 目标控制器及其空间绑定 |
+| [`src/goals/domain.ts`](src/goals/domain.ts) | `goal` 实体类、其操作和空间绑定 |
 | [`src/goals/metrics.ts`](src/goals/metrics.ts) | `ctx.workMetrics` 服务与目标统计 |
 | [`src/automations/controller.ts`](src/automations/controller.ts) | 自动化编辑器控制器及其配置 |
 | [`src/automations/mount.ts`](src/automations/mount.ts) | 词典和规则提供方注册 |
@@ -185,6 +185,6 @@ Host 入口 `apply` 将 `AppCenterController` 挂载到 `appCenterPage`。应用
 <details>
 <summary>维护者工作上下文 — 点击展开</summary>
 
-Host 和浏览器入口使用分开的编译配置。控制器通过注入的注册表读取 Space，并按错误名称识别账本错误。它不导入账本实现。本包与同一能力的其他页面共享目录，各自位于独立的 `src/<页面>` 文件夹。目标控制器适配现有目标数据，不持有持久化状态或刷新定时器。应用中心的列表是本插件的易变字段，因为 MCP 客户端不保存动作类别或常驻智能体允许列表。`appCenterPage` 留在空间成员一元调用允许列表之外。通用设置表单已关闭，因此这张卡片是唯一的编辑器。`editorSpaceId` 在设置了 `automations.spaceId` 时使用它，否则使用目标页的 `spaceId`。共享的注册文件保持可加，以便本包里的另一个页面能与编辑器合并。
+Host 和浏览器入口使用分开的编译配置。控制器通过注入的注册表读取 Space，并按错误名称识别账本错误。它不导入账本实现。本包与同一能力的其他页面共享目录，各自位于独立的 `src/<页面>` 文件夹。`goal` 实体类适配现有目标数据，不持有持久化状态或刷新定时器。应用中心的列表是本插件的易变字段，因为 MCP 客户端不保存动作类别或常驻智能体允许列表。`appCenterPage` 留在空间成员一元调用允许列表之外。通用设置表单已关闭，因此这张卡片是唯一的编辑器。`editorSpaceId` 在设置了 `automations.spaceId` 时使用它，否则使用目标页的 `spaceId`。共享的注册文件保持可加，以便本包里的另一个页面能与编辑器合并。
 
 </details>

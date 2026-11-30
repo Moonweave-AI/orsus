@@ -1,57 +1,74 @@
-/** Pure target formatting and timestamp-aware value history geometry. */
+/** Pure view model of the Goals page: progress, health, and time left of a `goal` entity. */
+import type { I18nText } from '@moonweaveai/dsh-experimental-workspace-domain/types'
 import type { TranslateNS } from '@moonweaveai/dsh-client-ui-slots'
-import type { ObjectiveOwner } from '@moonweaveai/dsh-experimental-objectives'
-import type { RemoteFailure } from '@moonweaveai/dsh-typert-protocol'
-import { assertNever } from '@moonweaveai/dsh-util-values'
-import type { GoalsKey, NS } from './locales.ts'
-import type { GoalsKeyResult } from './types.ts'
+import type { GoalFields, GoalHealth, GoalKeyResultEntity } from './entity.ts'
+import { en, type GoalsKey, type NS } from './locales.ts'
 
 /** Translator supplied by the Goals registration. */
 export type GoalsTranslate = TranslateNS<typeof NS>
 
+/** Health shown on a goal card; `done` follows the goal state and is never stored. */
+export type GoalCardHealth = GoalHealth | 'done'
+
+const DAY_MS = 86_400_000
+
 /**
- * Map a remote failure without displaying internal error text.
- * @param error - failed Remote query.
- * @returns localized notice key.
+ * Progress of one key result between its start and target values.
+ * @param kr - key result.
+ * @returns a fraction clamped to 0..1; 0 when start and target are equal.
  */
-export function failureKey(error: RemoteFailure): GoalsKey {
-  if (error.code === 'goals/unauthenticated') return 'error.unauthenticated'
-  if (error.code === 'goals/forbidden') return 'error.forbidden'
-  if (error.code === 'goals/invalid') return 'error.invalid'
-  if (error.code === 'goals/limit') return 'error.limit'
-  return 'error.generic'
+export function keyResultFraction(kr: Pick<GoalKeyResultEntity, 'start' | 'current' | 'target'>): number {
+  const span = kr.target - kr.start
+  if (span === 0) return 0
+  return Math.min(1, Math.max(0, (kr.current - kr.start) / span))
 }
 
 /**
- * Format a target in its native units; progress itself comes from the Host.
- * @param result - key result measurement.
- * @param t - Goals translator.
- * @returns localized current and target values, or an explicit no-data notice.
+ * Progress of a goal: the mean of its key results, or 1 once the goal is achieved.
+ * @param goal - goal fields.
+ * @returns a fraction in 0..1; 0 while there is no key result.
  */
-export function targetValue(result: GoalsKeyResult, t: GoalsTranslate): string {
-  if (result.state === 'no-data') return t('measurement.no-data')
-  const { target, current } = result
-  switch (target.kind) {
-    case 'number': return t('value.number', { current, goal: target.goal, unit: target.unit ?? '' }).trim()
-    case 'currency': return t('value.currency', { current, goal: target.goal, currency: target.currency })
-    case 'boolean': return t(current === 1 ? 'value.true' : 'value.false')
-    case 'task-rate': return t('value.rate', { percent: Math.round(current * 100) })
-    /* v8 ignore next -- The discriminant is a closed union at a typed same-process call. */
-    default: return assertNever(target)
-  }
+export function goalFraction(goal: Pick<GoalFields, 'krs' | 'state'>): number {
+  if (goal.state === 'achieved') return 1
+  if (goal.krs.length === 0) return 0
+  return goal.krs.reduce((sum, kr) => sum + keyResultFraction(kr), 0) / goal.krs.length
 }
 
 /**
- * Read the owner's stable identity, used for an initials avatar and its full label.
- * @param owner - objective owner.
- * @returns human principal, resident id, or circle id.
+ * Health of a goal card.
+ * @param goal - goal fields.
+ * @returns `done` for an achieved goal, the owner's assessment when present, otherwise `on`.
  */
-export function ownerId(owner: ObjectiveOwner): string {
-  switch (owner.kind) {
-    case 'human': return owner.principal
-    case 'agent': return owner.resident
-    case 'circle': return owner.circle
-    /* v8 ignore next -- The discriminant is a closed union at a typed same-process call. */
-    default: return assertNever(owner)
-  }
+export function goalHealth(goal: Pick<GoalFields, 'state' | 'confidence'>): GoalCardHealth {
+  return goal.state === 'achieved' ? 'done' : goal.confidence ?? 'on'
+}
+
+/**
+ * Whole days from `now` to the goal end.
+ * @param endsAt - epoch milliseconds the goal ends.
+ * @param now - epoch milliseconds of the reading.
+ * @returns days left, rounded up; negative once the goal has ended.
+ */
+export function daysLeft(endsAt: number, now: number): number {
+  return Math.ceil((endsAt - now) / DAY_MS)
+}
+
+/**
+ * Whether a goal appears in the active list.
+ * @param goal - goal fields.
+ * @returns true unless the goal is archived or trashed.
+ */
+export function isLive(goal: Pick<GoalFields, 'archived' | 'trashedAt'>): boolean {
+  return goal.archived !== true && goal.trashedAt === undefined
+}
+
+/**
+ * Dictionary key that explains a failed action.
+ * @param reason - the Host's localizable reason, or undefined when the call did not reach a decision.
+ * @returns `reason.<key>` when the dictionary has it, `reason.unavailable` without a reason, else `reason.generic`.
+ */
+export function reasonKey(reason: I18nText | undefined): GoalsKey {
+  if (reason === undefined) return 'reason.unavailable'
+  const key = `reason.${reason.key}`
+  return key in en ? key as GoalsKey : 'reason.generic'
 }

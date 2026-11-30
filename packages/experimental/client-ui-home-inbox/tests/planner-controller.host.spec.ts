@@ -730,7 +730,7 @@ describe('plugin', () => {
     await mountMemoryStorageDomain(ctx)
     await plugin.apply(ctx, plugin.Config({}))
     await vi.waitFor(() => {
-      expect([...ctx.registry.values()].map(runtime => runtime.name)).toEqual(expect.arrayContaining(['HomeController', 'PlannerController']))
+      expect([...ctx.registry.values()].map(runtime => runtime.name)).toEqual(expect.arrayContaining(['HomeDomain', 'PlannerController']))
     })
   })
 })

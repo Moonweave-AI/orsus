@@ -37,7 +37,7 @@ import type { SpaceDocsPort } from './SpaceDocsAccess.tsx'
 import { readSpaceTaskPeekId, SPACE_TASK_PEEK, spaceTask, spaceTaskCrumbs, spaceTaskPeekId, type SpaceTaskPeekTab } from './task-peek.ts'
 import { SpaceTaskPeekBody } from './SpaceTaskPeekBody.tsx'
 import { workBreadcrumbs } from './work-breadcrumbs.ts'
-import { createProjectLinkReader, type ProjectLinkReader } from './project-links.ts'
+import { createProjectLinkReader, goalTreeOf, type ProjectLinkReader } from './project-links.ts'
 import { createSpaceTreeStore, type SpaceTreeState } from './tree-state.ts'
 import { SpaceAgentConversation, SpaceAgentSession } from './SpaceAgentConversation.tsx'
 import { SpaceActivityTimeline } from './SpaceTeamActivity.tsx'
@@ -741,7 +741,7 @@ export function apply(ctx: ClientContext): void {
       shownTaskPeeks.set(shownTaskPeeks.getSnapshot() + 1)
       return () => { shownTaskPeeks.set(shownTaskPeeks.getSnapshot() - 1) }
     },
-    loadProjectLinks: createProjectLinkReader(() => ctx.get('remote.orgChart'), () => ctx.get('remote.goalsPage')),
+    loadProjectLinks: createProjectLinkReader(() => ctx.get('remote.orgChart'), () => goalTreeOf(ctx.get('workspaceStore'))),
     peekCard: (pageId: string): void => {
       const { spaceId, actorId } = store.getSnapshot()
       if (spaceId !== null) ctx.sidePeek.open({ kind: SPACE_CARD_PEEK, id: spaceCardPeekId({ spaceId, actorId, pageId }) })

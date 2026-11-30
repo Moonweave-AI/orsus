@@ -1377,17 +1377,17 @@ export interface CotTranslationPreferences {
 
 ## `@moonweaveai/dsh-experimental-client-ui-goals-dashboards`
 
-- `inject`: `...new Set([...goalsInject, ...metricsInject, ...automationsInject, ...appCenterInject])`
+- `inject`: `...new Set([...goalsDomainInject, ...metricsInject, ...automationsInject, ...appCenterInject])`
 - `refs`: `Volatile` (`@moonweaveai/cordis`)
 - `source`: [`packages/experimental/client-ui-goals-dashboards/src/index.ts:30`](../packages/experimental/client-ui-goals-dashboards/src/index.ts)
 
 ```ts config-catalog
 /** Goals Space binding, the work metrics due window, the editor under `automations`, and the owner-only app center. */
-export type PluginConfig = GoalsConfig & WorkMetricsConfig & AutomationsControllerConfig & AppCenterControllerConfig
+export type PluginConfig = GoalsDomainConfig & WorkMetricsConfig & AutomationsControllerConfig & AppCenterControllerConfig
 
-/** Goals configuration after validation. Objectives have no per-record Space identity. */
-export interface GoalsConfig {
-  /** Space whose verified members may read this Host's shared objectives. */
+/** Space binding of the goals Host. Objectives have no per-record Space identity, so one Space owns them all. */
+export interface GoalsDomainConfig extends LocalPageScope {
+  /** Space whose members read and change the shared objectives. */
   readonly spaceId: string
 }
 
@@ -1410,6 +1410,12 @@ export interface AutomationsControllerConfig {
 export interface AppCenterControllerConfig {
   /** App center limits and live lists. */
   readonly appCenter: AppCenterSection
+}
+
+/** Host-only policy applied to the controllers mounted by an automatic Space binding. */
+export interface LocalPageScope {
+  /** When true, the controller serves only the automatically bound local Space. */
+  readonly localSpaceOnly?: true
 }
 
 /** Counts and the Space binding of the editor. */
@@ -1482,18 +1488,18 @@ export type OwningSide = (typeof OWNING_SIDES)[number]
 
 ## `@moonweaveai/dsh-experimental-client-ui-home-inbox`
 
-- `inject`: `...homeInject` · `storageDomain`
-- `source`: [`packages/experimental/client-ui-home-inbox/src/index.ts:32`](../packages/experimental/client-ui-home-inbox/src/index.ts)
+- `inject`: `...new Set([...homeDomainInject, 'storageDomain'])`
+- `source`: [`packages/experimental/client-ui-home-inbox/src/index.ts:34`](../packages/experimental/client-ui-home-inbox/src/index.ts)
 
 ```ts config-catalog
 /** Home tunables plus the two date property ids the planner writes. */
-export interface PluginConfig extends HomeControllerConfig {
+export interface PluginConfig extends HomeTunables {
   /** Start and end date property ids. */
   readonly planner: PlannerConfig
 }
 
 /** Plugin configuration after defaults are applied. */
-export interface HomeControllerConfig {
+export interface HomeTunables {
   /** Home page data tunables. */
   readonly home: HomeConfig
 }
@@ -1508,25 +1514,25 @@ export interface PlannerConfig {
 
 /** Tunables of the Home page data, set under `home` in the plugin configuration. */
 export interface HomeConfig {
-  /** Most due tasks returned. */
+  /** Most due tasks Home lists. */
   dueTaskLimit: number
-  /** Most awaiting items returned; `awaitingTotal` still counts all. */
+  /** Most requests Home lists under Waiting on you; `needsCount` still counts all. */
   awaitingLimit: number
   /**
-   * Most inbox items read when looking for the latest brief, and the room Inbox leaves for rows other than open
-   * decisions. Open items waiting for the viewer are never cut by it.
+   * Most inbox items Home reads, and the room Inbox leaves for rows other than open decisions. Open items waiting for
+   * the viewer are never cut by it.
    */
   inboxScanLimit: number
   /** Most duty ledger records used per resident across the seven-day activity view. */
   ledgerReadLimit: number
-  /** Percent of the daily cost limit at which a resident gets the `budget-near` warning. */
-  budgetNearPercent: number
   /** Minutes before an open decision expires within which a new agent request raises a toast. */
   urgentWithinMinutes: number
-  /** Most ended runs listed in the "While you were away" summary; the counts still include all of them. */
+  /** Most ended runs listed in the away summary. */
   awayRunLimit: number
   /** Most inbox items Inbox search reads across all states, newest first. */
   inboxSearchLimit: number
+  /** Name of the reserved project that holds a capture made without a project. */
+  inboxProjectTitle: string
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-home-inbox -->

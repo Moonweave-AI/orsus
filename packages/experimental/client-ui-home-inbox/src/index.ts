@@ -5,7 +5,8 @@
 
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { Config as homeConfig, HomeController, inject as homeInject, type HomeControllerConfig } from './home/controller.ts'
+import { Config as homeConfig, type HomeTunables } from './home/config.ts'
+import { HomeDomain, homeDomainInject } from './home/domain.ts'
 import { registerScheduleReminderPolicy } from './inbox/reminder-policy.ts'
 import { plannerConfig, PlannerController, type PlannerConfig } from './planner/controller.ts'
 
@@ -16,8 +17,9 @@ export * from './home/types.ts'
 export * from './inbox/types.ts'
 export * from './planner/types.ts'
 
-export { HomeController } from './home/controller.ts'
-export type { HomeConfig, HomeControllerConfig, HomeControllerConfigInput } from './home/controller.ts'
+export { HomeDomain } from './home/domain.ts'
+export * from './home/entity.ts'
+export type { HomeConfig, HomeTunables, HomeTunablesInput } from './home/config.ts'
 export { PlannerController } from './planner/controller.ts'
 export type { PlannerConfig, PlannerControllerConfig } from './planner/controller.ts'
 
@@ -25,10 +27,10 @@ export type { PlannerConfig, PlannerControllerConfig } from './planner/controlle
 export const name = 'client-ui-home-inbox'
 
 /** Host services shared by the page controllers and calendar storage. */
-export const inject = [...homeInject, 'storageDomain']
+export const inject = [...new Set([...homeDomainInject, 'storageDomain'])]
 
 /** Home tunables plus the two date property ids the planner writes. */
-export interface PluginConfig extends HomeControllerConfig {
+export interface PluginConfig extends HomeTunables {
   /** Start and end date property ids. */
   readonly planner: PlannerConfig
 }
@@ -37,17 +39,17 @@ export interface PluginConfig extends HomeControllerConfig {
 export const Config = z.intersect([homeConfig, plannerConfig])
 
 /**
- * Mount the controllers of this package. Each page owns one controller and one Remote namespace.
- * Home owns `home` and Planner owns `planner`.
+ * Mount the controllers of this package. Planner owns `planner`; Home is served as the `home` workspace kind.
  * @param ctx - Host context.
- * @param config - validated plugin configuration. Planner reads `planner` and `home.ledgerReadLimit`.
+ * @param config - validated plugin configuration. Planner reads `planner` and `home.ledgerReadLimit`, and Home reads
+ *   the other `home` limits.
  */
 export async function apply(ctx: Context, config: PluginConfig): Promise<void> {
   const blocks = await ctx.storageDomain.open(plannerBlockDomain)
   try { await blocks.transaction(() => undefined) }
   catch (error) { await blocks.close(); throw error }
   ctx.effect(() => () => blocks.close(), 'planner block storage')
-  ctx.plugin(HomeController, { ...config, blocks })
+  ctx.plugin(HomeDomain, { ...config.home, blocks })
   registerScheduleReminderPolicy(ctx)
   ctx.plugin(PlannerController, { ...config, blocks })
   ctx.inject(['tools'], (child) => { registerPlannerProposalTool(child, blocks) })

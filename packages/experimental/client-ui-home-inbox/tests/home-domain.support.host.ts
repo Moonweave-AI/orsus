@@ -1,0 +1,107 @@
+/** In-memory Host for the Home kind: real Space registry, workspace domain, member preferences, and block storage with a fake inbox. */
+import { vi } from 'vitest'
+import { Context } from '@moonweaveai/cordis'
+import { mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
+import type { HumanInboxItem, InboxPage, InboxPageResult } from '@moonweaveai/dsh-experimental-human-inbox/types'
+import { apply as mountPreferences } from '@moonweaveai/dsh-member-preferences'
+import SpaceRegistry, { type SpaceSnapshot } from '@moonweaveai/dsh-space'
+import * as workspace from '@moonweaveai/dsh-experimental-workspace-domain'
+import type { ActResult, WorkspaceActor } from '@moonweaveai/dsh-experimental-workspace-domain'
+import { HomeDomain, type HomeDomainConfig } from '../src/home/domain.ts'
+import type { HomeFields } from '../src/home/entity.ts'
+import { plannerBlockDomain } from '../src/planner/block-storage.ts'
+
+/** Fake `ctx.humanInbox`: serves stored items and records snooze and wake calls. */
+export class FakeInbox {
+  readonly items: HumanInboxItem[] = []
+  readonly calls: { readonly op: 'snooze' | 'setLater'; readonly id: string; readonly arg: unknown }[] = []
+
+  list(principal: string, _section: string | undefined, page: InboxPage): InboxPageResult {
+    const matching = this.items.filter(item => item.to.includes(principal as never)
+      && (page.states === undefined || page.states.includes(item.state)))
+    return { items: matching.slice(page.offset ?? 0, (page.offset ?? 0) + page.limit), total: matching.length }
+  }
+
+  onChange(_listener: (change: unknown) => void): () => void {
+    return () => undefined
+  }
+
+  get(id: string): HumanInboxItem | undefined {
+    return this.items.find(item => item.id === id)
+  }
+
+  snooze(id: string, until: number): Promise<HumanInboxItem> {
+    this.calls.push({ op: 'snooze', id, arg: until })
+    return Promise.resolve(this.get(id) as HumanInboxItem)
+  }
+
+  setLater(id: string, later: boolean): Promise<HumanInboxItem> {
+    this.calls.push({ op: 'setLater', id, arg: later })
+    return Promise.resolve(this.get(id) as HumanInboxItem)
+  }
+}
+
+export const NOW = new Date('2026-11-12T15:00:00.000Z')
+
+/** Inbox item addressed to `to`. */
+export function item(id: string, to: string, patch: Partial<HumanInboxItem> = {}): HumanInboxItem {
+  return {
+    id, kind: 'approval', to: [to], from: { kind: 'agent', resident: 'scout' }, title: `Item ${id}`, body: `Body ${id}`,
+    basis: {}, section: 'approval', state: 'open', createdAt: NOW.getTime() - 1000, ...patch,
+  } as HumanInboxItem
+}
+
+/** Boot a Host with one Space, two members, a project, a resident, and the Home kind. */
+export async function boot(config: Partial<HomeDomainConfig> = {}, options: { readonly preferences?: boolean } = {}) {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(NOW)
+  const ctx = new Context()
+  await mountMemoryStorageDomain(ctx)
+  if (options.preferences !== false) await mountPreferences(ctx)
+  await ctx.plugin(SpaceRegistry)
+  const registry = ctx.spaceRegistry
+  const space = await registry.createSpace('Org')
+  const owner = (await registry.inviteMember(space.id, null, 'Ada', 'owner', 'password-ada')).principalId
+  const member = (await registry.inviteMember(space.id, owner, 'Bo', 'member', 'password-bo')).principalId
+  const project = (await registry.applyProject({ spaceId: space.id, actorId: owner, action: 'create', requestId: 'atlas', project: { title: 'Atlas' } })).projectId
+  const agentId = (await registry.upsertAgent({
+    spaceId: space.id, name: 'Scout', duty: '', instructions: '', modelId: 'cantilune/default', toolPreset: 'read', mayOwnTasks: true,
+    avatar: { kind: 'monogram' }, shareLevel: 'interact',
+  })).id
+  const inbox = new FakeInbox()
+  ctx.provide('humanInbox', inbox as never)
+  const residents = [{ id: 'scout', name: 'Scout', state: 'active', charter: { role: { title: 'Analyst' }, personaPage: { spaceId: space.id } } }]
+  ctx.provide('residents', { get: (id: string) => residents.find(row => row.id === id), list: () => residents } as never)
+  await ctx.plugin(workspace, workspace.Config({ approvalTtlMinutes: 60 }))
+  const blocks = await ctx.storageDomain.open(plannerBlockDomain)
+  await ctx.plugin(HomeDomain, {
+    awaitingLimit: 4, dueTaskLimit: 20, awayRunLimit: 5, inboxScanLimit: 500, inboxProjectTitle: 'Inbox', ...config, blocks,
+  })
+  const domain = ctx.workspaceDomain
+  const human = (principal: string): WorkspaceActor => ({ kind: 'human', id: principal, spaceId: space.id })
+  const agent = (id: string): WorkspaceActor => ({ kind: 'agent', id, spaceId: space.id })
+  const act = (name: string, input: unknown, actor: WorkspaceActor): Promise<ActResult> => domain.act(name, input, actor)
+  const home = (actor: WorkspaceActor): (HomeFields & { id: string; rev: number }) | undefined =>
+    domain.get('home', workspace.EntityId(actor.id), actor) as never
+  return { ctx, registry, space, agentId, owner, member, project, inbox, blocks, domain, human, agent, act, home, residents }
+}
+
+/** The value of an applied result, or a thrown description of the failure. */
+// oxlint-disable-next-line typescript/no-unnecessary-type-parameters -- the caller names the value type the action returns
+export function applied<T>(result: ActResult): { value: T; id: string; undo: NonNullable<Extract<ActResult, { ok: true }>['undo']> | undefined } {
+  if (!result.ok) throw new Error(`expected ok, got ${result.status}: ${result.reason.key} ${JSON.stringify(result.reason.params)}`)
+  return { value: result.value as T, id: result.id, undo: result.undo }
+}
+
+/**
+ * Make the Space report extra or changed snapshot fields on top of its real state.
+ * @param h - booted Host.
+ * @param change - fields to replace, given the real snapshot.
+ */
+export function patchSnapshot(h: Awaited<ReturnType<typeof boot>>, change: (real: SpaceSnapshot) => Partial<SpaceSnapshot>): void {
+  const real = h.registry.snapshot.bind(h.registry)
+  vi.spyOn(h.registry, 'snapshot').mockImplementation((...args) => {
+    const snapshot = real(...args)
+    return { ...snapshot, ...change(snapshot) }
+  })
+}

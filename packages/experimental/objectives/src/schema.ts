@@ -90,6 +90,8 @@ export const objectiveSchema: z.ZodType<Objective> = z.object({
   state: z.enum(OBJECTIVE_STATES),
   confidence: z.enum(OBJECTIVE_CONFIDENCES).optional(),
   archived: z.literal(true).optional(),
+  createdBy: memberRefSchema.optional(),
+  trashedAt: epochMs.optional(),
   createdAt: epochMs,
   updatedAt: epochMs,
 })
@@ -145,7 +147,8 @@ export const retainedNorthStarSchema: z.ZodType<RetainedNorthStar> = z.object({
 
 /**
  * Objective domain. Tables: `objectives` keyed by objective id, `key_results` keyed by key result id, `check_ins` keyed by
- * check-in id, and `north_stars`. A store written before `check_ins`, `description` and key result `position` existed opens
+ * check-in id, and `north_stars`. A store written before `check_ins`, `description`, `createdBy`, `trashedAt` and key
+ * result `position` existed opens
  * unchanged: the table starts empty and the fields are optional, so the version stays 1.
  * `north_stars` stays declared although nothing writes it: a backend that rewrites a whole unit keeps only declared tables,
  * so removing the declaration would erase rows that earlier releases stored.

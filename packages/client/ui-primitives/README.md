@@ -156,6 +156,7 @@ Product icons render Lucide glyphs behind the stable `Icon<Glyph>Regular` and `I
 | `IconBrowseOutline` | `AppWindow` | 16 |
 | `IconContextInjectionOutline` | `FileInput` | 16 |
 | `IconLinkOutline` | `Link` | 16 |
+| `IconRightOutline` | `ArrowRight` | 16 |
 | `IconRightUpOutline` | `ArrowUpRight` | 16 |
 | `IconEnhanceOutline` | `WandSparkles` | 16 |
 | `IconTrashOutline` | `Trash2` | 16 |

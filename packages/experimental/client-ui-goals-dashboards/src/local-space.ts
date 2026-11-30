@@ -39,6 +39,7 @@ export { LOCAL_SPACE } from '@moonweaveai/dsh-experimental-space-peer-auth'
 
 /** Host-only policy applied to the controllers mounted by an automatic Space binding. */
 export interface LocalPageScope {
+  /** When true, the controller serves only the automatically bound local Space. */
   readonly localSpaceOnly?: true
 }
 

@@ -54,7 +54,7 @@ describe('local owner binding', () => {
   it('never binds a unary-restricted Peer, an aborted Peer, or a Peer of another Host', async () => {
     const first = await boot()
     const second = await boot({ withPlugin: false })
-    const restricted = first.ctx.connection.createPeer({ principal: { kind: 'owner' }, restrictedUnary: ['home/getToday'] })
+    const restricted = first.ctx.connection.createPeer({ principal: { kind: 'owner' }, restrictedUnary: ['inbox/list'] })
     expect(SpacePeerAuth.verifiedSpaceMember(restricted)).toBeUndefined()
     const ended = first.peer()
     await ended.dispose()

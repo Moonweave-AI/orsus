@@ -87,10 +87,41 @@ function objectiveChoices(nodes: readonly ObjectiveNode[]): ProjectLinkChoice<Pr
   return nodes.flatMap(node => [{ id: node.id as ProjectObjectiveId, label: node.title }, ...objectiveChoices(node.children)])
 }
 
+/** The part of the workspace store that lists goals. */
+interface GoalStore {
+  load(kind: 'goal'): Promise<void>
+  view(kind: 'goal'): {
+    readonly status: string
+    readonly error?: { readonly message: string }
+    readonly items: readonly { readonly id: string; readonly title: string; readonly archived?: true; readonly trashedAt?: number }[]
+  }
+}
+
+/**
+ * Read the goal choices from the workspace store.
+ * @param store - the `workspaceStore` service when the Web Client provides it.
+ * @returns an objective tree source, or undefined without a store.
+ * Reading rejects with the store failure message when the `goal` kind could not be loaded.
+ */
+export function goalTreeOf(store: unknown): GoalsRemote | undefined {
+  if (store === undefined) return undefined
+  const goals = store as GoalStore
+  return {
+    async getTree() {
+      await goals.load('goal')
+      const view = goals.view('goal')
+      if (view.status === 'error') throw new Error(view.error?.message ?? view.status)
+      const roots = view.items.filter(goal => goal.archived !== true && goal.trashedAt === undefined)
+        .map(goal => ({ id: goal.id, title: goal.title, children: [] }))
+      return { ok: true as const, value: { roots } }
+    },
+  }
+}
+
 /**
  * Bind the choice reader to the optional organization namespaces.
  * @param chart - the `orgChart` namespace when its plugin is installed.
- * @param goals - the `goalsPage` namespace when its plugin is installed.
+ * @param goals - the objective tree source when the Goals plugin is installed; see {@link goalTreeOf}.
  * @returns a reader that reports each provider independently.
  */
 export function createProjectLinkReader(chart: () => unknown, goals: () => unknown): ProjectLinkReader {

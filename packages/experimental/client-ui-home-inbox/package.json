@@ -46,7 +46,8 @@
         "@moonweaveai/dsh-client-ui-primitives",
         "@moonweaveai/dsh-client-ui-renderer",
         "@moonweaveai/dsh-client-ui-sidebar",
-        "@moonweaveai/dsh-client-ui-space"
+        "@moonweaveai/dsh-client-ui-space",
+        "@moonweaveai/dsh-experimental-client-workspace-store"
       ],
       "platform": "web"
     }
@@ -66,6 +67,7 @@
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/dsh-experimental-human-inbox": "workspace:*",
+    "@moonweaveai/dsh-experimental-workspace-domain": "workspace:*",
     "@moonweaveai/dsh-member-preferences": "workspace:*",
     "@moonweaveai/dsh-schedule": "workspace:*",
     "@moonweaveai/dsh-space": "workspace:*",
@@ -97,6 +99,8 @@
     "@moonweaveai/dsh-experimental-human-inbox": "workspace:*",
     "@moonweaveai/dsh-experimental-resident": "workspace:*",
     "@moonweaveai/dsh-experimental-space-peer-auth": "workspace:*",
+    "@moonweaveai/dsh-experimental-workspace-domain": "workspace:*",
+    "@moonweaveai/dsh-experimental-client-workspace-store": "workspace:*",
     "@moonweaveai/dsh-member-preferences": "workspace:*",
     "@moonweaveai/dsh-schedule": "workspace:*",
     "@moonweaveai/dsh-space": "workspace:*",

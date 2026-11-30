@@ -1,15 +1,15 @@
 // @vitest-environment jsdom
 /** Browser registration of the Home main panel and its sidebar entry. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
 import { SlotTestRuntime } from '@moonweaveai/dsh-client-test-runtime'
 import * as clientEntry from '../src/client/index.ts'
 import { pagesInject as inject, registerPages as apply } from '../src/client/pages.ts'
 import { HomeIcon } from '../src/home/HomeIcon.tsx'
+import type { HomeFields } from '../src/home/entity.ts'
 import { en } from '../src/home/locales.ts'
-import { PANEL_ID } from '../src/home/mount.ts'
-import type { HomePort } from '../src/home/port.ts'
+import { inject as homeInject, PANEL_ID, REFRESH_MS, registerHome } from '../src/home/mount.ts'
 import { CalendarIcon } from '../src/planner/CalendarIcon.tsx'
 import { en as plannerEn } from '../src/planner/locales.ts'
 import { CALENDAR_PANEL } from '../src/planner/mount.ts'
@@ -22,7 +22,9 @@ import {
   PLANNER_MILESTONE_PEEK, PLANNER_TASK_PEEK, peekId, peekPaths, registerPagePath,
   type PeekPaths, type ShowDetailCrumb,
 } from '../src/client/paths.ts'
-import { ok, port, view } from './support.client.ts'
+import { ok } from './support.client.ts'
+import { home } from './home.support.client.ts'
+import { workspaceStoreStub } from './workspace-store.support.client.ts'
 import generated from './remote-contribution.client.ts'
 
 const runtimes: SlotTestRuntime[] = []
@@ -36,11 +38,10 @@ async function setup(
   withEntrypoint = false,
   shell: Readonly<Record<string, unknown>> = {},
   plannerRemote: Readonly<Record<string, unknown>> = {},
-  homePatch: Partial<HomePort> = {},
+  store = workspaceStoreStub(),
 ) {
   const runtime = await SlotTestRuntime.create()
   runtimes.push(runtime)
-  const scripted = port()
   let revision = 0
   let snapshot = { signal: new AbortController().signal as AbortSignal | undefined, revision }
   const listeners = new Set<() => void>()
@@ -60,12 +61,11 @@ async function setup(
   const breadcrumbs = new BreadcrumbRegistry(panels)
   const sidePeek = new SidePeekController({ claim: () => () => {} } as never,
     kind => runtime.slots.entries('shell.peek').some(entry => 'key' in entry.options && entry.options.key === kind))
+  runtime.ctx.provide('workspaceStore', store as never)
   runtime.ctx.provide('breadcrumbs', breadcrumbs)
   runtime.ctx.provide('sidePeek', sidePeek)
   const showPanel = (id: string | null): void => { panels.set({ activePanelId: id as MainPanelId | null }) }
-  runtime.ctx.provide('workspaceStore', { act: vi.fn(() => Promise.resolve({ ok: true })) } as never)
   runtime.remote.provideNamespaces({
-    home: { ...scripted, ...homePatch },
     planner: {
       getView: () => Promise.resolve({ ok: true as const, value: {
         generatedAt: 0, tasks: [], dueTasks: [], milestones: [], lanes: [], propertiesConfigured: true,
@@ -88,6 +88,7 @@ async function setup(
     'main': { kind: 'keyed', scope: 'root' },
     'sidebar.panellist': { kind: 'list', scope: 'root' },
     'sidebar.panel.badge': { kind: 'list', scope: 'root' },
+    'sidebar.onboarding': { kind: 'single', scope: 'root' },
     'shell.overlay': { kind: 'list', scope: 'root' },
     'shell.peek': { kind: 'keyed', scope: 'root' },
   })
@@ -101,11 +102,11 @@ async function setup(
   const handle = withEntrypoint
     ? await runtime.mount(clientEntry)
     : await runtime.mount({ inject: [...inject], apply })
-  return { runtime, handle, remoteMount, scripted, setMemberAccess, breadcrumbs, sidePeek, showPanel }
+  return { runtime, handle, remoteMount, store, setMemberAccess, breadcrumbs, sidePeek, showPanel }
 }
 
 describe('home browser plugin', () => {
-  it('mounts the generated contribution before registering the Home and Calendar panels', async () => {
+  it('mounts the generated contribution before registering the two Web panels', async () => {
     const { runtime, handle, remoteMount } = await setup(true)
     expect(remoteMount).toHaveBeenCalledExactlyOnceWith(generated)
     expect(runtime.slots.entries('main')).toHaveLength(2)
@@ -116,7 +117,7 @@ describe('home browser plugin', () => {
   it('waits for the mounted Remote namespace and registers the Home and Calendar pages', async () => {
     const { runtime, handle } = await setup()
     expect(inject).toEqual([
-      'slots', 'locale', 'uiSpaceMemberAccess', 'remote.home', 'breadcrumbs', 'sidePeek', 'remote.planner',
+      'slots', 'locale', 'uiSpaceMemberAccess', 'workspaceStore', 'breadcrumbs', 'sidePeek', 'remote.planner',
     ])
     const main = runtime.slots.entries('main')
     expect(main).toHaveLength(2)
@@ -144,13 +145,6 @@ describe('home browser plugin', () => {
     expect(runtime.slots.entries('sidebar.panellist')).toHaveLength(0)
   })
 
-  it('renders the Home page through the main slot with the mounted port', async () => {
-    const { runtime, scripted } = await setup()
-    const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
-    await slot.view.findByRole('heading', { level: 1 })
-    expect(scripted.getToday).toHaveBeenCalledTimes(1)
-  })
-
   it('provides the embeddable calendar and renders it with the mounted port in the requested mode', async () => {
     const { runtime } = await setup()
     await vi.waitFor(() => { expect(runtime.ctx.get('uiPlannerCalendar')).toBeDefined() })
@@ -161,24 +155,6 @@ describe('home browser plugin', () => {
     expect(view.queryByRole('heading', { level: 1 })).toBeNull()
     act(() => { runtime.ctx.locale.setLocale('zh') })
     expect(await view.findByRole('button', { name: '日' })).toBeTruthy()
-  })
-
-  it('withdraws a loaded panel and ignores a pending read from a superseded member revision', async () => {
-    const { runtime, scripted, setMemberAccess } = await setup()
-    const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
-    await slot.view.findByText('Send the report')
-
-    let finish!: (value: Awaited<ReturnType<typeof scripted.getToday>>) => void
-    const pending = new Promise<Awaited<ReturnType<typeof scripted.getToday>>>((resolve) => { finish = resolve })
-    vi.mocked(scripted.getToday).mockReturnValueOnce(pending)
-    act(() => { setMemberAccess(new AbortController().signal) })
-    const lastRead = scripted.getToday.mock.lastCall
-    expect(lastRead?.[0]?.aborted).toBe(false)
-    act(() => { setMemberAccess(undefined) })
-    expect(lastRead?.[0]?.aborted).toBe(true)
-    await slot.view.findByText(en['error.unauthenticated'])
-    await act(async () => { finish(await port().getToday()) })
-    expect(slot.view.queryByText('Send the report')).toBeNull()
   })
 
   it('registers each page path under its navigation group', async () => {
@@ -236,26 +212,6 @@ describe('home browser plugin', () => {
       await expect(sidePeek.expand()).rejects.toThrow('boom')
     })
 
-    it('opens task previews from the calendar and Home, and approves a Home decision', async () => {
-      const { services } = shell()
-      const { runtime, sidePeek, scripted } = await setup(false, services, {
-        getView: () => Promise.resolve(ok({
-          generatedAt: Date.now(), lanes: [], propertiesConfigured: true, dueTasks: [], milestones: [],
-          tasks: [{ id: 'loose', title: 'Loose end', startText: null, endText: null }],
-        })),
-      })
-      const home = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
-      fireEvent.click(await home.view.findByRole('button', { name: en['today.approve'] }))
-      await waitFor(() => { expect(scripted.getToday.mock.calls.length).toBeGreaterThan(1) })
-      fireEvent.click(await home.view.findByRole('button', { name: 'Send the report' }))
-      expect(sidePeek.view.getSnapshot().target).toEqual({ kind: PLANNER_TASK_PEEK, id: 't1' })
-      await vi.waitFor(() => { expect(runtime.ctx.get('uiPlannerCalendar')).toBeDefined() })
-      const Calendar = runtime.ctx.get('uiPlannerCalendar')!
-      const calendar = render(<Calendar />)
-      fireEvent.click(await calendar.findByRole('button', { name: plannerEn['task.openNamed'].replace('{title}', 'Loose end') }))
-      expect(sidePeek.view.getSnapshot().target).toEqual({ kind: PLANNER_TASK_PEEK, id: 'loose' })
-    })
-
     it('opens a milestone preview from the calendar', async () => {
       const today = new Date().toISOString()
       const { runtime, sidePeek } = await setup(false, {}, {
@@ -280,8 +236,6 @@ describe('home browser plugin', () => {
 })
 
 describe('home shell commands', () => {
-  const setupProgressView = () => view({ setup: { invite: false, folder: false, project: false, agent: false, task: false } })
-
   function sessionList() {
     type Summary = { id: string; blank: boolean; retainedBy: { mainView?: number } }
     return createSnapshotStore<{ byId: Record<string, Summary | undefined> }>({ byId: {} })
@@ -306,81 +260,117 @@ describe('home shell commands', () => {
     }
   }
 
-  it('offers the question mode, setup destinations, and a way back to Home', async () => {
+  const readyHome = (patch: Partial<HomeFields> = {}) => ({
+    status: 'ready', refreshing: false, byId: new Map(), items: [{ id: 'me', ...home(patch) }],
+  })
+
+  it('loads the home kind, renders it through the main slot, and reloads on the refresh interval and on inbox changes', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    try {
+      const { runtime, store, handle } = await setup()
+      expect(store.load).toHaveBeenCalledWith('home')
+      const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
+      act(() => { store.publish('home', readyHome()) })
+      expect(await slot.view.findByText('Approve the purchase')).toBeTruthy()
+      act(() => { vi.advanceTimersByTime(REFRESH_MS) })
+      expect(store.refetch).toHaveBeenCalledWith('home')
+      await handle.dispose()
+      store.refetch.mockClear()
+      act(() => { vi.advanceTimersByTime(REFRESH_MS) })
+      expect(store.refetch).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('refetches the home kind when the Inbox announces a change and when the page reloads after an error', async () => {
+    const changes = new EventTarget()
+    const { runtime, store, handle } = await setup()
+    await handle.dispose()
+    await runtime.mount({ inject: [...homeInject], apply: (ctx) => { registerHome(ctx, changes) } })
+    changes.dispatchEvent(new Event('change'))
+    expect(store.refetch).toHaveBeenCalledWith('home')
+    store.refetch.mockClear()
+    act(() => { store.publish('home', { status: 'error', refreshing: false, byId: new Map(), items: [] }) })
+    const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
+    fireEvent.click(await slot.view.findByRole('button', { name: en.retry }))
+    expect(store.refetch).toHaveBeenCalledWith('home')
+  })
+
+  it('opens the Inbox and calendar pages through the shell', async () => {
     const shell = shellServices()
-    const { runtime } = await setup(false, shell.services(), {}, {
-      getToday: () => Promise.resolve(ok(setupProgressView())),
-      capture: () => Promise.resolve(ok({ id: 't', projectId: 'p' })),
-    })
-    runtime.remote.provideNamespaces({ knowledgePage: {} })
+    const { runtime, store } = await setup(false, shell.services())
+    await runtime.mount({ inject: ['slots'], apply: (ctx) => {
+      ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: 'comms-inbox' as MainPanelId }, () => null))
+    } })
+    const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
+    act(() => { store.publish('home', readyHome()) })
+    fireEvent.click(await slot.view.findByText('Pick a headline'))
+    expect(shell.selectPanel).toHaveBeenLastCalledWith('comms-inbox')
+    fireEvent.click(slot.view.getByRole('button', { name: new RegExp(en['needs.openInbox']) }))
+    expect(shell.selectPanel).toHaveBeenLastCalledWith('comms-inbox')
+    fireEvent.click(slot.view.getByRole('button', { name: new RegExp(en['today.openCalendar']) }))
+    expect(shell.selectPanel).toHaveBeenLastCalledWith(CALENDAR_PANEL)
+  })
+
+  it('files a captured task through the capture action, under a live member access only', async () => {
+    const { runtime, store, setMemberAccess } = await setup()
+    await vi.waitFor(() => { expect(runtime.ctx.get('uiHomeCaptureTask')).toBeDefined() })
+    const run = runtime.ctx.get('uiHomeCaptureTask')!
+    store.act.mockResolvedValue({ ok: true, value: { id: 't', projectId: 'p', spaceId: 's', revision: 'r1' }, id: 'a', patches: [] })
+    const request = { title: 'Ship', assignee: { kind: 'agent' as const, id: 'a1' }, projectId: 'p', due: '2026-12-01T00:00:00.000Z' }
+    await expect(run(request)).resolves.toEqual({ id: 't', projectId: 'p', spaceId: 's', revision: 'r1' })
+    expect(store.act).toHaveBeenCalledWith('capture', request)
+    store.act.mockResolvedValueOnce({ ok: true, value: { id: 't', projectId: 'p' }, id: 'a', patches: [] })
+    await expect(run({ title: 'Bare' })).resolves.toEqual({ id: 't', projectId: 'p' })
+    store.act.mockResolvedValueOnce({ ok: true, value: 'odd', id: 'a', patches: [] })
+    await expect(run({ title: 'Odd' })).resolves.toBeUndefined()
+    store.act.mockResolvedValueOnce({ ok: true, value: { id: 1 }, id: 'a', patches: [] })
+    await expect(run({ title: 'Odd' })).resolves.toBeUndefined()
+    store.act.mockResolvedValueOnce({ ok: false, status: 'refused', reason: { key: 'x' } } as never)
+    await expect(run({ title: 'Refused' })).resolves.toBeUndefined()
+    await expect(run({ title: 'Cancelled' }, AbortSignal.abort())).resolves.toBeUndefined()
+    act(() => { setMemberAccess(undefined) })
+    await expect(run({ title: 'Signed out' })).resolves.toBeUndefined()
+  })
+
+  it('registers the Getting started pill with destinations for the steps the shell can reach', async () => {
+    const shell = shellServices()
+    const { runtime, store } = await setup(false, shell.services())
     await runtime.mount({ inject: ['slots'], apply: (ctx) => {
       ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: 'teams' as MainPanelId }, () => null))
       ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: 'org-chart' as MainPanelId }, () => null))
     } })
-    const home = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
-    fireEvent.click(await home.view.findByRole('button', { name: en['capture.askLabel'] }))
-    expect(shell.openPalette).toHaveBeenCalledExactlyOnceWith({ query: '@' })
-    const step = (name: keyof typeof en) => {
-      fireEvent.click(home.view.getByRole('button', { name: en['firstRun.startStep'].replace('{step}', en[name]) }))
-    }
-    step('firstRun.step.invite')
-    step('firstRun.step.folder')
-    step('firstRun.step.project')
-    step('firstRun.step.agent')
+    act(() => { store.publish('home', readyHome({ onboarding: { dismissed: false, steps: [
+      { id: 'agent', done: false }, { id: 'task', done: false }, { id: 'invite', done: false }, { id: 'project', done: false }, { id: 'folder', done: false },
+    ] } })) })
+    const pill = runtime.renderSlot('sidebar.onboarding', { wide: true })
+    fireEvent.click(await pill.view.findByRole('button', { name: new RegExp(en['onboarding.left'].replace('{count}', '5')) }))
+    for (const step of ['invite', 'folder', 'project', 'task', 'agent'] as const) fireEvent.click(pill.view.getByRole('button', { name: en[`step.${step}`] }))
     expect(shell.navigateSetup.mock.calls.map(call => call[0])).toEqual(['members', 'settings', 'project'])
-    expect(shell.selectPanel).toHaveBeenLastCalledWith('org-chart')
-    expect(shell.visits).toHaveLength(4)
+    expect(shell.selectPanel.mock.calls.map(call => call[0])).toEqual([PANEL_ID, 'org-chart'])
+    expect(shell.visits).toHaveLength(5)
     shell.visits[0]!.restore()
     expect(shell.selectPanel).toHaveBeenLastCalledWith(PANEL_ID)
-    fireEvent.click(home.view.getByRole('button', { name: new RegExp(en['today.openCalendar']) }))
-    expect(shell.selectPanel).toHaveBeenLastCalledWith(CALENDAR_PANEL)
   })
 
-  it('sends the agent step to members when no organization chart is mounted', async () => {
+  it('leaves out the step destinations the Host cannot reach, and sends the agent step to Home without an org chart', async () => {
+    const { runtime, store } = await setup()
+    act(() => { store.publish('home', readyHome()) })
+    const pill = runtime.renderSlot('sidebar.onboarding', { wide: true })
+    fireEvent.click(await pill.view.findByRole('button', { name: new RegExp(en['onboarding.left'].replace('{count}', '4')) }))
+    expect((pill.view.getByRole('button', { name: en['step.task'] })).disabled).toBe(true)
+    expect((pill.view.getByRole('button', { name: en['step.invite'] })).disabled).toBe(true)
+  })
+
+  it('sends the agent step to Home when no organization chart is mounted', async () => {
     const shell = shellServices()
-    const { runtime } = await setup(false, shell.services(), {}, {
-      getToday: () => Promise.resolve(ok(setupProgressView())),
-      capture: () => Promise.resolve(ok({ id: 't', projectId: 'p' })),
-    })
-    const home = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
-    const agentStep = en['firstRun.startStep'].replace('{step}', en['firstRun.step.agent'])
-    fireEvent.click(await home.view.findByRole('button', { name: agentStep }))
-    expect(shell.navigateSetup).toHaveBeenCalledExactlyOnceWith('members')
-  })
-
-  it('captures only under a live member access, and drops an answer the member lost access to', async () => {
-    let finish: ((value: Awaited<ReturnType<NonNullable<HomePort['capture']>>>) => void) | undefined
-    const capture = vi.fn<NonNullable<HomePort['capture']>>(() => Promise.resolve(ok({ id: 't', projectId: 'p' })))
-    const { runtime, setMemberAccess } = await setup(false, {}, {}, { capture })
-    await vi.waitFor(() => { expect(runtime.ctx.get('uiHomeCaptureTask')).toBeDefined() })
-    const run = runtime.ctx.get('uiHomeCaptureTask')!
-    const request = { title: 'Ship', requestId: 'r' }
-    await expect(run(request)).resolves.toEqual({ id: 't', projectId: 'p' })
-    await expect(run(request, new AbortController().signal)).resolves.toEqual({ id: 't', projectId: 'p' })
-    expect(capture.mock.calls[0]?.[0]).toMatchObject({ ...request, inboxProjectTitle: en['capture.project'] })
-    await expect(run(request, AbortSignal.abort())).resolves.toBeUndefined()
-    capture.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve }))
-    const pending = run(request)
-    act(() => { setMemberAccess(AbortSignal.abort()) })
-    finish!(ok({ id: 't', projectId: 'p' }))
-    await expect(pending).resolves.toEqual({ id: 't', projectId: 'p' })
-    await expect(run(request)).resolves.toBeUndefined()
-    act(() => { setMemberAccess(undefined) })
-    await expect(run(request)).resolves.toBeUndefined()
-    expect(capture).toHaveBeenCalledTimes(3)
-  })
-
-  it('discards a captured task whose access ended before the Host answered', async () => {
-    const lease = new AbortController()
-    const capture = vi.fn<NonNullable<HomePort['capture']>>(() => {
-      lease.abort()
-      return Promise.resolve(ok({ id: 't', projectId: 'p' }))
-    })
-    const { runtime, setMemberAccess } = await setup(false, {}, {}, { capture })
-    await vi.waitFor(() => { expect(runtime.ctx.get('uiHomeCaptureTask')).toBeDefined() })
-    act(() => { setMemberAccess(lease.signal) })
-    await expect(runtime.ctx.get('uiHomeCaptureTask')!({ title: 'Ship', requestId: 'r' })).resolves.toBeUndefined()
-    expect(capture).toHaveBeenCalledOnce()
+    const { runtime, store } = await setup(false, shell.services())
+    act(() => { store.publish('home', readyHome({ onboarding: { dismissed: false, steps: [{ id: 'agent', done: false }] } })) })
+    const pill = runtime.renderSlot('sidebar.onboarding', { wide: true })
+    fireEvent.click(await pill.view.findByRole('button', { name: /1/ }))
+    fireEvent.click(pill.view.getByRole('button', { name: en['step.agent'] }))
+    expect(shell.selectPanel).toHaveBeenLastCalledWith(PANEL_ID)
   })
 
   describe('landing after Session restoration', () => {

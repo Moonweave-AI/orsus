@@ -7,13 +7,10 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
 import { Automations } from '../src/automations/Automations.tsx'
 import { en as automationsEn, zh as automationsZh } from '../src/automations/locales.ts'
-import { Goals } from '../src/goals/Goals.tsx'
-import { en as goalsEn } from '../src/goals/locales.ts'
 import {
   DEFAULT_LONG_LIST_THRESHOLD, GoalsDashboardsConfigError, longAttribute, resolveLongListThreshold,
 } from '../src/client/long-list.ts'
 import { card, draft, history, list, ok, port as automationsPort } from './automations.support.client.ts'
-import { node, port as goalsPort, view as goalsView } from './goals.support.client.ts'
 
 afterEach(cleanup)
 
@@ -33,28 +30,6 @@ describe('long-list threshold', () => {
 
   it('names the error class', () => {
     expect(new GoalsDashboardsConfigError('x').name).toBe('GoalsDashboardsConfigError')
-  })
-})
-
-describe('Goals', () => {
-  it('labels the tree and marks long root lists', async () => {
-    const scripted = goalsPort()
-    scripted.getTree.mockResolvedValue({
-      ok: true,
-      value: goalsView({ roots: [node({ id: 'a' as never }), node({ id: 'b' as never, title: 'Second' })] }),
-    })
-    render(<Goals port={scripted} t={makeTranslate(goalsEn)} longListThreshold={1} />)
-    const tree = await screen.findByRole('list', { name: goalsEn.tree })
-    expect(tree.getAttribute('data-long')).toBe('true')
-    cleanup()
-    render(<Goals port={scripted} t={makeTranslate(goalsEn)} />)
-    expect((await screen.findByRole('list', { name: goalsEn.tree })).hasAttribute('data-long')).toBe(false)
-  })
-
-  it('rejects an invalid threshold', () => {
-    const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    expect(() => render(<Goals port={goalsPort()} t={makeTranslate(goalsEn)} longListThreshold={-1} />)).toThrow(GoalsDashboardsConfigError)
-    quiet.mockRestore()
   })
 })
 

@@ -77,7 +77,7 @@ describe('spaceMemberSearch.localOwner', () => {
     expect(await plain.json()).toMatchObject({ result: { ok: true, value: { owner: { spaceId: space.id } } } })
     const forged = await shared.fetch(request('f'.repeat(64)), ctx.connection.browserPeer)
     expect(forged.status).toBe(403)
-    const restricted = ctx.connection.createPeer({ principal: { kind: 'owner' }, restrictedUnary: ['home/getToday'] })
+    const restricted = ctx.connection.createPeer({ principal: { kind: 'owner' }, restrictedUnary: ['inbox/list'] })
     const refused = await shared.fetch(request(), restricted)
     expect(refused.status).toBe(403)
     await expect(call(ctx, restricted)).rejects.toMatchObject({ code: 'remote-access/denied' })

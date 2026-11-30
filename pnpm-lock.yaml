@@ -9513,6 +9513,9 @@ importers:
       '@moonweaveai/dsh-experimental-autonomy':
         specifier: workspace:*
         version: link:../autonomy
+      '@moonweaveai/dsh-experimental-client-workspace-store':
+        specifier: workspace:*
+        version: link:../client-workspace-store
       '@moonweaveai/dsh-experimental-human-inbox':
         specifier: workspace:*
         version: link:../human-inbox
@@ -9531,6 +9534,9 @@ importers:
       '@moonweaveai/dsh-experimental-space-peer-auth':
         specifier: workspace:*
         version: link:../space-peer-auth
+      '@moonweaveai/dsh-experimental-workspace-domain':
+        specifier: workspace:*
+        version: link:../workspace-domain
       '@moonweaveai/dsh-session':
         specifier: workspace:*
         version: link:../../core/session
@@ -9634,6 +9640,9 @@ importers:
       '@moonweaveai/dsh-experimental-budget':
         specifier: workspace:*
         version: link:../budget
+      '@moonweaveai/dsh-experimental-client-workspace-store':
+        specifier: workspace:*
+        version: link:../client-workspace-store
       '@moonweaveai/dsh-experimental-duty':
         specifier: workspace:*
         version: link:../duty
@@ -9646,6 +9655,9 @@ importers:
       '@moonweaveai/dsh-experimental-space-peer-auth':
         specifier: workspace:*
         version: link:../space-peer-auth
+      '@moonweaveai/dsh-experimental-workspace-domain':
+        specifier: workspace:*
+        version: link:../workspace-domain
       '@moonweaveai/dsh-member-preferences':
         specifier: workspace:*
         version: link:../../settings/member-preferences

@@ -138,6 +138,18 @@ describe('request problems', () => {
   })
 })
 
+describe('raised authority', () => {
+  it('lets one plan ask for a stricter class than the action registered and ignores a lower one', async () => {
+    const { domain, owner, human, agent, inbox } = await fixture()
+    expect(ok(await domain.act('note.raise', { id: 'n1', to: 'routine' }, agent('ask'))).value).toBeNull()
+    expect(await domain.act('note.raise', { id: 'n1', to: 'sensitive' }, agent('ask'))).toMatchObject({ ok: false, status: 'pending' })
+    expect(inbox.items).toHaveLength(1)
+    expect(ok(await domain.act('note.raise', { id: 'n1', to: 'sensitive' }, agent('full'))).value).toBeNull()
+    expect(ok(await domain.act('note.raise', { id: 'n1', to: 'sensitive' }, human(owner))).value).toBeNull()
+    expect(await domain.act('note.raise', { id: 'n1', to: 'never' }, human(owner))).toMatchObject({ status: 'forbidden', reason: { key: 'act.never' } })
+  })
+})
+
 describe('bindings', () => {
   it('stops on bindings until the caller forces, and an agent forcing a routine action asks first', async () => {
     const { domain, owner, human, agent, notes, inbox } = await fixture()

@@ -45,35 +45,27 @@ All fields are optional. Home fields live under `home`. Planner fields live unde
 
 | Field | Default | Meaning |
 |---|---|---|
-| `dueTaskLimit` | 20 | Most due tasks listed. |
-| `awaitingLimit` | 10 | Most waiting items listed; the total still counts all of them. |
-| `inboxScanLimit` | 500 | Room Inbox leaves for rows other than open decisions, and the most items Home reads to find the latest brief. Open decisions are never cut. |
+| `dueTaskLimit` | 20 | Most open tasks Home reads for Today and Later. |
+| `awaitingLimit` | 10 | Most requests listed under Waiting on you; the count still includes all of them. |
+| `inboxScanLimit` | 500 | Room Inbox leaves for rows other than open decisions, and the most inbox items Home scans. Open decisions are never cut. |
 | `ledgerReadLimit` | 1000 | Most duty ledger records used per resident across the seven-day activity view. |
-| `budgetNearPercent` | 90 | Percent of the daily cost limit at which a resident shows the near-budget warning. |
 | `urgentWithinMinutes` | 60 | A new agent request that expires within this many minutes counts as urgent for the banner. |
 | `planner.blockStartPropertyId` | empty | Id of the date property that stores the time block's start, an ISO-8601 instant. |
 | `planner.blockEndPropertyId` | empty | Id of the date property that stores the time block's end, an ISO-8601 instant. |
 
 ### What Home shows
 
-Home shows the date, a one-line summary, Needs you, and Today. Needs you lists the open decisions addressed to the member, the member’s tasks that are ready to review, waiting for input, or failed, and a link to the Inbox for the rest. Every count comes from the same Inbox and Space reads as the lists beside it. Today lists time blocks and tasks due today (when the goals plugin is mounted, its `workMetrics.dueWindowHours` decides which tasks count, so Home and Goals list the same ones), and Open calendar opens the calendar when Projects and tasks is registered. When the capture Remote is available, submitting a title saves a task without leaving Home. With no project or assignee chosen, it goes to the current Space’s reserved Inbox project, which is created on the first capture. The project and assignee menus list the Space’s active projects, human members, and agents that may own tasks; the Space registry checks the member’s write access to the chosen project and the assignee’s eligibility. A retry of the same submission reuses its request identity. Command or Ctrl+J focuses the capture field. The first blank Session selected during startup opens Home, while a restored existing conversation or already selected panel keeps its place. When present, Planner supplies today’s time blocks and the command palette opens Space questions. Today’s tasks and time blocks open the task preview, and waiting items and the brief open the Inbox item preview.
+Home reads one `home` workspace entity per member, served by `HomeDomain`. The page shows a greeting with the date and how many requests need the member and how many tasks run, a one-line capture field, Waiting on you, and Today. The sidebar Getting started pill reads the same entity.
 
-The setup checklist reads active members, mounts, projects, residents, and tasks from the current Space. Its steps open the corresponding management page or focus quick capture. Dismissal is saved per Space member. Show setup checklist restores it.
+Waiting on you lists the open inbox requests of the member that are not plain updates, newest first, up to `home.awaitingLimit`. Each row shows who asked, the kind and age, and a risk badge above low. A request that is not an approval has a Remind me later button that snoozes it for six hours; Undo wakes it. A link opens the full Inbox, and Needs you counts every open request, snoozed ones included. Mention and assignment notices stay in the Inbox.
 
-After an absence of at least ten minutes, a Since you left card counts the decisions, the brief, and the runs that finished or failed after the member’s last visit, and lists the newest `home.awayRunLimit` runs. The Host stores the last visit in the member preferences `home` field, so every device shows the same card; the card hides when nothing arrived. Customize Home reorders or hides the four sections (Since you left, Setup, Needs you, Today) and stores the layout in the same field; Reset restores the default order. A task row in Today has a menu to reschedule (today, tomorrow, next Monday, no date), reassign, start, submit, accept, open, or delete, and a confirmation offers Undo for dates and deletion. Typing a title that matches an open task shows a possible-duplicate notice, and Add then asks once more before it creates the task. Home shows no charts, budget figures, or resident roster.
+Today lists the member's calendar blocks of the day and the tasks that are overdue, due today, or run by an agent, with a Running mark and the owner. Later, collapsed, lists open tasks due after today. Both read the Space tasks and the planner blocks; Home writes neither.
 
-Open task in the capture confirmation previews the new task in the side peek. The preview reads the task under the member’s current access.
+Quick capture files a task with an optional project, owner (the member, another member, or an agent), and due date: today, tomorrow, next Monday, or none. It warns once about an open task with the same title. A capture confirmation offers Undo while the task is unchanged: the Host moves it to the trash only when the page revision still matches the one the capture returned.
 
-Until the Space has any activity, Home shows only the capture field and the checklist. The checklist is one collapsed row once a step is done, and it disappears when every step is done.
+Since you left lists the runs that finished or failed after the member's last visit, read from the member preferences `home` field; Mark as seen stores the visit. Customize Home reorders or hides Waiting on you, Today, and Since you left per member. Hiding deletes nothing, and every layout change offers Undo.
 
-| Part | Source and behavior |
-|---|---|
-| Tasks due | Today’s due list holds the member's own human tasks that are overdue or due today, earliest first; it leaves out tasks assigned to someone else or to an agent and tasks with a run. Accepted and cancelled tasks are skipped. The browser places them in the member's time zone: a deadline chosen as a date keeps that date, shows no clock time, and is overdue after that day ends, as in the calendar. |
-| Waiting for your decision | Open inbox items of kind approval, draft, requisition, or proposal addressed to the member, newest first, with the kind, the poster's name, and the time. The page shows how many more exist. |
-| Tasks needing you | Tasks the member owns whose status is review, waiting, or failed. Each opens in the task preview. |
-| Morning brief | The newest inbox item of kind brief addressed to the member, shown in the Since you left card when it arrived after the last visit. |
-
-Quick capture also takes an optional due date, sent as a UTC date, and offers each agent with its charter role title. A capture confirmation offers Undo while the task is unchanged: the Host moves it to the trash only when the page revision still matches the one the capture returned, and otherwise the task stays and says it changed. Each waiting decision on Home shows the same risk badge as the Inbox.
+The Getting started pill lists the steps still open: agent, task, invitation, project, and folder, each read from the Space. A step with a destination opens it. Dismissal is saved per Space member. Home refreshes every 20 seconds and when the Inbox announces a change, because tasks, blocks, and runs change outside the workspace domain.
 
 ### Where Home decisions go
 
@@ -103,21 +95,23 @@ Personal task placements are private to the active Space member. A competing pla
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The Host entry `apply` mounts the `home` and `planner` Remote controllers. Each reads `ctx.verifiedSpaceMember` from the Space peer adapter. Home reads the member’s Space snapshot, inbox items, and resident state. Planner rechecks member access before updating a task’s date properties. The Home dismissal and Planner calendar rows use the same storage domain. The domain serializes writes, which recheck member or Agent authority before changing a row. Browser calls surface failures in the relevant page.
+The Host entry `apply` mounts `HomeDomain`, which serves the `home` workspace kind, and the `planner` Remote controller. Planner reads `ctx.verifiedSpaceMember` from the Space peer adapter and rechecks member access before updating a task’s date properties. Home reads the member’s Space snapshot, Inbox, planner blocks, and runs through read-only adapters. The Home dismissal and Planner calendar rows use the same storage domain. The domain serializes writes, which recheck member or Agent authority before changing a row. Browser calls surface failures in the relevant page.
 
-The package keeps the Host and Client compiler faces apart. The wire types in `src/home/types.ts` have no value imports and are shared; `src/home/controller.ts` is Host-only. Package-level files (`src/index.ts`, `src/client/index.ts`, `package.json`, the tsconfig files) are shared by every page of the package; a page adds its own files under its own `src/<page>*` path and one registration call in each entry.
+The package keeps the Host and Client compiler faces apart. The wire types in `src/home/types.ts` have no value imports and are shared; `src/home/config.ts`, `src/home/domain.ts`, and `src/home/entity.ts` are Host-side, and `entity.ts` is browser-safe. Package-level files (`src/index.ts`, `src/client/index.ts`, `package.json`, the tsconfig files) are shared by every page of the package; a page adds its own files under its own `src/<page>*` path and one registration call in each entry.
 
 | File | Role |
 |---|---|
 | [`src/index.ts`](src/index.ts) | Host entry: configuration and controller mounting |
 | [`src/client/index.ts`](src/client/index.ts) | Browser entry: page registrations |
-| [`src/home/controller.ts`](src/home/controller.ts) | Home controller and its configuration |
-| [`src/home/types.ts`](src/home/types.ts) | Wire types and the `home/unauthenticated` error code |
+| [`src/home/domain.ts`](src/home/domain.ts) | `home` workspace kind and its actions |
+| [`src/home/config.ts`](src/home/config.ts) | Home tunables |
+| [`src/home/entity.ts`](src/home/entity.ts) | Browser-safe `home` entity and action inputs |
+| [`src/home/types.ts`](src/home/types.ts) | Capture command types and Remote error codes |
 | [`src/home/mount.ts`](src/home/mount.ts) | Dictionary, main panel, and sidebar registration |
-| [`src/home/workspace-decider.ts`](src/home/workspace-decider.ts) | Settles Home decisions through the workspace store |
-| [`src/home/port.ts`](src/home/port.ts) | Typed view of the `home` Remote namespace |
-| [`src/home/Home.tsx`](src/home/Home.tsx) | Page component |
-| [`src/home/model.ts`](src/home/model.ts) | Pure formatting, budget fill, and failure messages |
+| [`src/home/outcome.ts`](src/home/outcome.ts) | Store results and cache views as the page reads them |
+| [`src/home/Home.tsx`](src/home/Home.tsx) | Page component, with `Capture`, `Rows`, and `CustomizeHome` |
+| [`src/home/OnboardingPill.tsx`](src/home/OnboardingPill.tsx) | Sidebar Getting started pill |
+| [`src/home/model.ts`](src/home/model.ts) | Greeting, relative times, and due instants |
 | [`src/home/locales.ts`](src/home/locales.ts) | English and Chinese copy |
 | [`src/client/paths.ts`](src/client/paths.ts) | Header paths and side-peek kinds |
 | [`src/planner/outcome.ts`](src/planner/outcome.ts) | What a reload shows after an interrupted write |
