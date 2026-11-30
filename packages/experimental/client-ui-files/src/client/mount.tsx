@@ -1,0 +1,62 @@
+/** Browser registration of the Files page: main panel, sidebar tree, toast stack, and the workspace file bridge. */
+
+import type { Context } from '@moonweaveai/cordis'
+import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
+import type {} from '@moonweaveai/dsh-client-locale/client'
+import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
+import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
+import type {} from '@moonweaveai/dsh-client-ui-sidebar/client'
+import type {} from '@moonweaveai/dsh-experimental-client-workspace-store/client'
+import type {} from '@moonweaveai/dsh-experimental-workspace-domain/remote'
+import { EntityId } from '@moonweaveai/dsh-experimental-workspace-domain/types'
+import { en, NS, zh, type FilesKey } from './locales.ts'
+import { FilesPage } from './FilesPage.tsx'
+import { FilesSidebar } from './FilesSidebar.tsx'
+import { FilesToasts } from './FilesToasts.tsx'
+import { bindRuntime, type Translate } from './runtime.tsx'
+import { resetFsState } from './store.ts'
+import './kinds.ts'
+
+declare module '@moonweaveai/dsh-client-ui-slots' {
+  interface LocaleNamespaceMap {
+    /** Files page copy. */
+    files: FilesKey
+  }
+}
+
+/** Main panel id of the Files page; kept from the page it replaces so remembered places still resolve. */
+export const FILES_PANEL_ID = 'space-files' as MainPanelId
+
+/** Browser services the page requires. */
+export const inject = ['slots', 'locale', 'layout', 'breadcrumbs', 'workspaceStore', 'remote.workspace']
+
+/**
+ * Register the dictionaries, the Files panel, its sidebar section, and the toast stack, and bind the runtime they read.
+ * @param ctx - Client Context carrying the {@link inject} services.
+ */
+export function registerFiles(ctx: Context): void {
+  ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'client-ui-files: dictionaries')
+  const t = ctx.locale.bind(NS) as Translate
+  ctx.effect(() => {
+    const unbind = bindRuntime({
+      ws: ctx.workspaceStore,
+      readBody: async (id) => {
+        const result = await ctx.remote.workspace.get({ kind: 'file', id: EntityId(id) })
+        const body = result.ok ? result.value?.body : undefined
+        return typeof body === 'string' ? body : undefined
+      },
+      openFilesPage: () => { ctx.layout.selectPanel(FILES_PANEL_ID) },
+      locale: () => (ctx.locale.getLocale().active.startsWith('zh') ? 'zh' : 'en'),
+      t,
+    })
+    return () => { unbind(); resetFsState() }
+  }, 'client-ui-files: runtime')
+  const crumbs = createSnapshotStore([{ id: FILES_PANEL_ID, label: t('files') }])
+  ctx.effect(() => ctx.locale.subscribe(() => { crumbs.set([{ id: FILES_PANEL_ID, label: t('files') }]) }), 'client-ui-files: heading')
+  ctx.effect(() => ctx.breadcrumbs.register(FILES_PANEL_ID, crumbs), 'client-ui-files: crumbs')
+  ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: FILES_PANEL_ID, locale: NS, inject: () => ({}) }, FilesPage))
+  ctx.slots.inject('sidebar.navigation', () => ctx.slots.register({
+    name: 'sidebar.navigation', id: FILES_PANEL_ID, order: 20, locale: NS, inject: () => ({}),
+  }, FilesSidebar))
+  ctx.slots.inject('shell.overlay', () => ctx.slots.register({ name: 'shell.overlay', id: 'files.toasts', locale: NS, inject: () => ({}) }, FilesToasts))
+}
