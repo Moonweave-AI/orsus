@@ -39,7 +39,7 @@ PropsRuntime<'shell.topbar'> & PropsLocale<'sidebarRight'> & InjectFace<Assistan
       aria-label={t('assistant.open')} disabled={pending} onClick={() => {
         setPending(true); setError(null)
         void openAssistant().catch(() => { setError(t('assistant.failed')) }).finally(() => { setPending(false) })
-      }}><IconAgentPresetOutlineRegular size={16} /></button></Tooltip>
+      }}><IconAgentPresetOutlineRegular size={16} /><span>{t('assistant.ask')}</span></button></Tooltip>
   </div>
 }
 

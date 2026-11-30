@@ -154,36 +154,36 @@ body {
   /* Neutral ramp: warm, untinted gray (hue near 60 degrees, chroma under 0.01).
    * Do not use stops directly in components; use the role tokens below. */
   --dsw-gray-0: #ffffff;
-  --dsw-gray-50: #f8f7f4;
-  --dsw-gray-100: #f3f2ee;
-  --dsw-gray-150: #edebe6;
-  --dsw-gray-200: #e5e3dd;
-  --dsw-gray-300: #d6d3cb;
-  --dsw-gray-400: #b0ada5;
-  --dsw-gray-450: #9a968e;
-  --dsw-gray-500: #8a867e;
-  --dsw-gray-600: #66625b;
-  --dsw-gray-700: #4b4843;
-  --dsw-gray-800: #34322e;
-  --dsw-gray-850: #2a2926;
-  --dsw-gray-875: #262522;
-  --dsw-gray-900: #1d1c1a;
-  --dsw-gray-925: #181715;
-  --dsw-gray-950: #121110;
+  --dsw-gray-50: #fafaff;
+  --dsw-gray-100: #eef0ff;
+  --dsw-gray-150: #eaedfe;
+  --dsw-gray-200: #dfe2f2;
+  --dsw-gray-300: #c3c6d6;
+  --dsw-gray-400: #bfc6e0;
+  --dsw-gray-450: #99a0b9;
+  --dsw-gray-500: #8990a8;
+  --dsw-gray-600: #575e74;
+  --dsw-gray-700: #3f465c;
+  --dsw-gray-800: #2c303d;
+  --dsw-gray-850: #262a36;
+  --dsw-gray-875: #212532;
+  --dsw-gray-900: #191d29;
+  --dsw-gray-925: #131723;
+  --dsw-gray-950: #0a0e19;
   --dsw-gray-1000: #000000;
 
   /* Surface roles: canvas < surface < raised; sunken wells; elevated floating layers. */
-  --dsw-bg-canvas: var(--dsw-gray-50);
-  --dsw-bg-surface: var(--dsw-gray-0);
-  --dsw-bg-raised: var(--dsw-gray-0);
-  --dsw-bg-sunken: #f0eee9;
-  --dsw-bg-elevated: var(--dsw-gray-0);
+  --dsw-bg-canvas: #eaedfe;
+  --dsw-bg-surface: #fafaff;
+  --dsw-bg-raised: #f2f3ff;
+  --dsw-bg-sunken: #eef0ff;
+  --dsw-bg-elevated: #ffffff;
 
   /* Text roles. text-3 holds 4.5:1 on canvas, surface, and sunken in both themes. */
-  --dsw-text-1: var(--dsw-gray-900);
-  --dsw-text-2: var(--dsw-gray-700);
-  --dsw-text-3: var(--dsw-gray-600);
-  --dsw-text-disabled: var(--dsw-gray-500);
+  --dsw-text-1: #171b27;
+  --dsw-text-2: #3f465c;
+  --dsw-text-3: #575e74;
+  --dsw-text-disabled: #8e95ae;
 
   /* Status roles: fg is text-safe (4.5:1 on every surface role); bg and border are tints of fg for fills and outlines. */
   --dsw-danger-fg: #b42318;
@@ -200,15 +200,15 @@ body {
   --dsw-font-family-code: var(--ds-font-family-code);
 
   /* Interaction and line roles; translucent so they sit on any surface. */
-  --dsw-state-hover: rgb(29 28 26 / 5%);
-  --dsw-state-selected: rgb(29 28 26 / 8%);
-  --dsw-state-pressed: rgb(29 28 26 / 11%);
-  --dsw-border-subtle: rgb(29 28 26 / 7%);
-  --dsw-border-default: rgb(29 28 26 / 12%);
-  --dsw-border-strong: rgb(29 28 26 / 20%);
+  --dsw-state-hover: #e7eafb;
+  --dsw-state-selected: #dfe2f2;
+  --dsw-state-pressed: #d5dcf7;
+  --dsw-border-subtle: #e2e7ff;
+  --dsw-border-default: #d5dcf7;
+  --dsw-border-strong: #a3abc4;
 
   /* Shadows belong to floating layers only; cards and panels use a border. */
-  --dsw-shadow-rgb: 29 28 26;
+  --dsw-shadow-rgb: 23 27 39;
   --dsw-shadow-menu: 0 0 0 var(--dsw-border-width) var(--dsw-border-subtle), 0 8px 24px -4px rgb(var(--dsw-shadow-rgb) / 14%), 0 2px 6px rgb(var(--dsw-shadow-rgb) / 8%);
   --dsw-shadow-popover: 0 0 0 var(--dsw-border-width) var(--dsw-border-subtle), 0 12px 32px -6px rgb(var(--dsw-shadow-rgb) / 16%), 0 2px 8px rgb(var(--dsw-shadow-rgb) / 8%);
   --dsw-shadow-dialog: 0 0 0 var(--dsw-border-width) var(--dsw-border-subtle), 0 24px 48px -12px rgb(var(--dsw-shadow-rgb) / 20%);
@@ -216,16 +216,16 @@ body {
 }
 
 body[data-ds-dark-theme] {
-  --dsw-bg-canvas: var(--dsw-gray-950);
-  --dsw-bg-surface: var(--dsw-gray-925);
-  --dsw-bg-raised: var(--dsw-gray-900);
-  --dsw-bg-sunken: #0d0c0b;
-  --dsw-bg-elevated: var(--dsw-gray-875);
+  --dsw-bg-canvas: #0a0e19;
+  --dsw-bg-surface: #131723;
+  --dsw-bg-raised: #191d29;
+  --dsw-bg-sunken: #040712;
+  --dsw-bg-elevated: #262a36;
 
-  --dsw-text-1: var(--dsw-gray-100);
-  --dsw-text-2: var(--dsw-gray-400);
-  --dsw-text-3: var(--dsw-gray-450);
-  --dsw-text-disabled: var(--dsw-gray-600);
+  --dsw-text-1: #eef0ff;
+  --dsw-text-2: #bfc6e0;
+  --dsw-text-3: #99a0b9;
+  --dsw-text-disabled: #6f768e;
 
   --dsw-danger-fg: #ff8a7a;
   --dsw-danger-bg: rgb(255 138 122 / 12%);
@@ -237,12 +237,12 @@ body[data-ds-dark-theme] {
   --dsw-warn-bg: rgb(245 185 74 / 12%);
   --dsw-warn-border: rgb(245 185 74 / 40%);
 
-  --dsw-state-hover: rgb(243 242 238 / 5%);
-  --dsw-state-selected: rgb(243 242 238 / 8%);
-  --dsw-state-pressed: rgb(243 242 238 / 11%);
-  --dsw-border-subtle: rgb(243 242 238 / 7%);
-  --dsw-border-default: rgb(243 242 238 / 12%);
-  --dsw-border-strong: rgb(243 242 238 / 20%);
+  --dsw-state-hover: #212532;
+  --dsw-state-selected: #2a2e3a;
+  --dsw-state-pressed: #303441;
+  --dsw-border-subtle: #293044;
+  --dsw-border-default: #3f465c;
+  --dsw-border-strong: #636a81;
 
   --dsw-shadow-rgb: 0 0 0;
   --dsw-shadow-menu: 0 0 0 var(--dsw-border-width) var(--dsw-border-default), 0 8px 24px -4px rgb(var(--dsw-shadow-rgb) / 55%), 0 2px 6px rgb(var(--dsw-shadow-rgb) / 35%);
