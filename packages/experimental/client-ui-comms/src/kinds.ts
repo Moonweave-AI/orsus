@@ -1,0 +1,37 @@
+/**
+ * Entity types of the communication kinds as the workspace store caches them. Importing this module merges the kinds
+ * into `WorkspaceKinds`, so `store.act`, `selectKind('group')`, and the other store methods are typed for them.
+ * @module @moonweaveai/dsh-experimental-client-ui-comms/kinds
+ */
+
+import type { EntityBase } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
+import type {
+  AllowanceFields, CheckpointFields, GroupFields, InboxFields, MessageFields, PersonFields, SessionFields,
+} from '@moonweaveai/dsh-experimental-workspace-comms/types'
+
+/** One `group` entity: a direct message or a group as the viewing member sees it. */
+export interface GroupEntity extends EntityBase, GroupFields {}
+/** One `message` entity. */
+export interface MessageEntity extends EntityBase, MessageFields {}
+/** One work `session` entity. */
+export interface SessionEntity extends EntityBase, SessionFields {}
+/** One `inbox` entity projected for the viewing member. */
+export interface InboxEntity extends EntityBase, InboxFields {}
+/** One `allowance` entity. */
+export interface AllowanceEntity extends EntityBase, AllowanceFields {}
+/** One `checkpoint` entity. */
+export interface CheckpointEntity extends EntityBase, CheckpointFields {}
+/** One `person` entity, owned by the people area once it lands. */
+export interface PersonEntity extends EntityBase, PersonFields {}
+
+declare module '@moonweaveai/dsh-experimental-client-workspace-store/client' {
+  interface WorkspaceKinds {
+    group: GroupEntity
+    message: MessageEntity
+    session: SessionEntity
+    inbox: InboxEntity
+    allowance: AllowanceEntity
+    checkpoint: CheckpointEntity
+    person: PersonEntity
+  }
+}

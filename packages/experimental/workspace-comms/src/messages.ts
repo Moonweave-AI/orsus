@@ -101,10 +101,13 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
   const disposers = [
     workspace.registerKind(MESSAGE_KIND, {
       list(filter: EntityFilter, viewer: WorkspaceActor): EntityPage {
-        const conv = whereText(filter, 'conv')
-        if (conv === undefined) return { items: [], nextCursor: null }
-        const rows = c.chat.messages(ChannelId(conv), refOf(viewer))
-        const items = rows.slice(-c.limits.historyWindow).map(message => messageEntity(c, message))
+        const ref = refOf(viewer)
+        const named = whereText(filter, 'conv')
+        const conversations = named === undefined
+          ? c.chat.channels(ref).filter(channel => channel.scope.kind === 'group' || channel.scope.kind === 'dm').map(channel => channel.id)
+          : [ChannelId(named)]
+        const items = conversations.flatMap(conv => c.chat.messages(conv, ref).slice(-c.limits.historyWindow))
+          .map(message => messageEntity(c, message))
         return pageOf(items, filter)
       },
       get(id: EntityId, viewer: WorkspaceActor): WorkspaceEntity | undefined {

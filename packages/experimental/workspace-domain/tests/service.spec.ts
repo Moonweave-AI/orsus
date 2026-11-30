@@ -289,7 +289,7 @@ describe('plan extensions', () => {
     expect(ok(await domain.act('note.cap', { id: 'a' }, agent('ask'))).value).toBe('a')
     expect(domain.activity({ op: 'note.cap' }, human(owner)).items[0]).toMatchObject({ allowedBy: owner, result: 'applied' })
     expect(inbox.items).toHaveLength(0)
-    notes.allowance.by = undefined
+    delete notes.allowance.by
     expect(await domain.act('note.cap', { id: 'a' }, agent('ask'))).toMatchObject({ status: 'pending' })
   })
 
@@ -302,7 +302,7 @@ describe('plan extensions', () => {
     await domain.act('note.cap', { id: 'b' }, agent('ask'))
     inbox.settle(0, 'approved', { kind: 'human', principal: owner })
     inbox.items[0] = { ...inbox.items[0]!, decision: { verdict: 'approved', scope: 'hour', by: { kind: 'human', principal: owner }, at: 2 } }
-    for (const listener of inbox.listeners) listener({ type: 'decided', item: inbox.items[0]! })
+    for (const listener of inbox.listeners) listener({ type: 'decided', item: inbox.items[0] })
     inbox.settle(1, 'rejected', { kind: 'human', principal: owner })
     await domain.flush()
     expect(seen).toMatchObject([

@@ -1,0 +1,73 @@
+---
+description: "通信类型的网页：消息、收件箱和会话面板，数据来自工作区存储。"
+kind: "package-reference"
+---
+
+# @moonweaveai/dsh-experimental-client-ui-comms
+
+[English](README.md) | 中文
+
+## 概述
+
+本包把设计实验室的消息、收件箱和会话页面移植到产品中。每个页面都是接收 props 的组件；容器从工作区存储读取 `group`、`message`、`inbox`、`session`、`checkpoint`、`allowance` 和 `person`，并通过存储的 `act` 执行每次变更。
+
+## 目录
+
+- [使用本包](#use-this-package)
+- [了解实现](#understand-the-implementation)
+- [延伸阅读](#further-exploration)
+- [模型体验](#model-experience)
+- [已知限制与延后工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
+
+-----
+
+<a id="use-this-package"></a>
+## 使用本包
+
+在 Web 配置中于工作区存储和侧栏之后挂载本包。组织配置已挂载它。
+
+```yaml
+- name: '@moonweaveai/dsh-experimental-client-ui-comms'
+```
+
+它注册 `comms-messages` 和 `comms-inbox` 两个主面板及侧栏入口，并导出供会话头部使用的会话面板。
+
+<a id="understand-the-implementation"></a>
+## 了解实现
+
+容器暴露 `hooks` 区域的可观察对象，由渲染器绑定为选择器钩子，因此组件从不自行订阅。文案位于注册在 `comms-messages`、`comms-inbox` 和 `comms-session` 下的 `zh`、`en` 类型化词典。样式只使用产品令牌。
+
+动作即 [workspace-comms](../workspace-comms/README.zh.md) 注册的名称。已决定的审批不能撤销，只有所有者和管理员能看到批准与拒绝控件。
+
+<a id="further-exploration"></a>
+## 延伸阅读
+
+- [Workspace comms](../workspace-comms/README.zh.md) — 页面使用的类型和动作。
+- [Client workspace store](../client-workspace-store/README.zh.md) — 实体缓存和 `act`。
+
+<a id="model-experience"></a>
+## 模型体验
+
+无，因为页面读取工作区类型，也没有注册模型输入或工具。
+
+#### KV Cache 影响
+
+无关；本包不向模型请求贡献任何内容。
+
+## 已知限制与延后工作
+
+<a id="known-limitations-and-deferred-work"></a>
+
+- **会话面板。** 面板已导出，但在产品会话 id 映射到工作会话记录之前，不会挂载到会话头部。
+- **旧页面。** `client-ui-space-chat` 和 `client-ui-home-inbox` 中原有的空间聊天和收件箱页面保留，直到命令面板和槽位目录不再引用它们。
+
+<a id="dev-note"></a>
+### 开发备注
+
+<details>
+<summary>维护者工作上下文 — 点击展开</summary>
+
+无。
+
+</details>

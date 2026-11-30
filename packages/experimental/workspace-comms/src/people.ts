@@ -10,13 +10,15 @@ import {
 import { entityOf, isRetired, nameOf, pageOf, whereText, type CommsContext } from './core.ts'
 import { PERSON_KIND } from './types.ts'
 
-function personEntity(c: CommsContext, id: string, kind: 'human' | 'agent'): WorkspaceEntity {
-  return entityOf(c, PERSON_KIND, id, { kind, name: nameOf(c, id), status: isRetired(c, id) ? 'retired' : 'active' })
+function personEntity(c: CommsContext, id: string, kind: 'human' | 'agent', viewer: WorkspaceActor): WorkspaceEntity {
+  return entityOf(c, PERSON_KIND, id, {
+    kind, name: nameOf(c, id), status: isRetired(c, id) ? 'retired' : 'active', self: viewer.id === id,
+  })
 }
 
 function everyone(c: CommsContext, viewer: WorkspaceActor): WorkspaceEntity[] {
-  const humans = c.registry.listMembers(viewer.spaceId).map(member => personEntity(c, member.principalId, 'human'))
-  const agents = c.residents.list().filter(resident => resident.charter.personaPage.spaceId === viewer.spaceId).map(resident => personEntity(c, resident.id, 'agent'))
+  const humans = c.registry.listMembers(viewer.spaceId).map(member => personEntity(c, member.principalId, 'human', viewer))
+  const agents = c.residents.list().filter(resident => resident.charter.personaPage.spaceId === viewer.spaceId).map(resident => personEntity(c, resident.id, 'agent', viewer))
   return [...humans, ...agents]
 }
 

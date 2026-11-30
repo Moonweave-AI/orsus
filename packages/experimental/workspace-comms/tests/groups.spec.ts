@@ -52,7 +52,7 @@ describe('group kind', () => {
     expect(host.domain.get('group', id as never, actor)?.['humanLead']).toBe(host.member)
     const outside = await host.act(actor, 'setGroupLead', { id, lead: host.third })
     expect(outside).toMatchObject({ ok: false, status: 'invalid', reason: { key: 'group.lead-not-member' } })
-    const undone = await host.domain.undo((human as { undo: { id: string } }).undo.id as never, actor)
+    const undone = await host.domain.undo((human as { undo: { id: string } }).undo.id, actor)
     expect(undone.ok).toBe(true)
   })
 
@@ -85,12 +85,12 @@ describe('group kind', () => {
     expect(host.domain.get('group', id as never, actor)?.['left']).toEqual([host.member])
     const rename = await host.act(actor, 'renameGroup', { id, name: 'Shipped' })
     expect(host.domain.get('group', id as never, actor)?.['name']).toBe('Shipped')
-    await host.domain.undo((rename as { undo: { id: string } }).undo.id as never, actor)
+    await host.domain.undo((rename as { undo: { id: string } }).undo.id, actor)
     expect(host.domain.get('group', id as never, actor)?.['name']).toBe('Launch')
     const del = await host.act(actor, 'deleteGroup', { id })
     expect(host.domain.get('group', id as never, actor)?.['trashed']).toBe(true)
     expect(await host.act(actor, 'deleteGroup', { id })).toMatchObject({ ok: false, status: 'invalid', reason: { key: 'group.already-deleted' } })
-    await host.domain.undo((del as { undo: { id: string } }).undo.id as never, actor)
+    await host.domain.undo((del as { undo: { id: string } }).undo.id, actor)
     expect(host.domain.get('group', id as never, actor)?.['trashed']).toBe(false)
     expect(await host.act(actor, 'restoreGroup', { id })).toMatchObject({ ok: false, status: 'invalid', reason: { key: 'group.not-deleted' } })
     await host.act(actor, 'deleteGroup', { id })
@@ -110,7 +110,7 @@ describe('group kind', () => {
     const result = await host.act(host.human(host.owner), 'renameGroup', { id, name: 'x'.repeat(81) })
     expect(result.ok).toBe(false)
     const tooFew = await host.act(host.human(host.owner), 'leaveGroup', { id, person: host.member })
-    expect(tooFew).toMatchObject({ ok: false, status: 'invalid', reason: { key: expect.stringMatching(/^chat\./) } })
+    expect(tooFew).toMatchObject({ ok: false, status: 'invalid', reason: { key: expect.stringMatching(/^chat\./) as string } })
   })
 
   it('lets an agent invite an agent routinely but asks before it invites a person', async () => {

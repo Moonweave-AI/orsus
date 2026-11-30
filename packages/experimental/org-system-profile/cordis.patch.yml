@@ -183,6 +183,9 @@
       name: '@moonweaveai/dsh-experimental-tool-agent-bus'
 
     # ── Web pages (Host controller and browser entry share one row) ─────────
+    - id: client-ui-comms
+      name: '@moonweaveai/dsh-experimental-client-ui-comms'
+
     - id: client-ui-home-inbox
       name: '@moonweaveai/dsh-experimental-client-ui-home-inbox'
 

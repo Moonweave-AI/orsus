@@ -119,11 +119,11 @@ export function registerAllowances(c: CommsContext, workspace: WorkspaceDomainSe
       authority: 'routine',
       input: grantInput,
       plan(input, actor) {
-        const label = `${input.capability}`
+        const label = input.capability
         if (actor.kind === 'agent') {
           return {
             target: target('new', label), text: { key: 'allowance.granted' }, forbid: { key: 'allowance.grant-by-agent' },
-            apply: async () => ({ value: '', patches: [] }),
+            apply: () => Promise.resolve({ value: '', patches: [] }),
           }
         }
         if (c.residents.get(ResidentId(input.agent)) === undefined) refuse('allowance.needs-agent')
@@ -178,7 +178,7 @@ export function registerAllowances(c: CommsContext, workspace: WorkspaceDomainSe
           text: { key: 'capability.used', params: { label: input.label } },
           ask: { key: 'capability.ask', params: { label: input.label } },
           capability: input.capability,
-          async apply() { return { value: null, patches: [] } },
+          apply() { return Promise.resolve({ value: null, patches: [] }) },
         }
       },
     } satisfies ActionDefinition<z.infer<typeof useInput>, null>),

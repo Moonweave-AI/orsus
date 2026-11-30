@@ -1,0 +1,271 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { IconMessagesOutlineRegular, IconNewChatOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
+import { Button, EmptyState, ErrorState, Skeleton } from './ui.ts'
+import type { ActFn, ActInput, ActOutcome, MessagesT, UseKindView } from './types.ts'
+import type { GroupEntity, MessageEntity, PersonEntity } from './entities.ts'
+import { createDirectory, dmPeer, repliesOf, topLevel } from './model.ts'
+import { Rail } from './Rail.tsx'
+import { ErrorBar, ThreadBody, ThreadComposer, ThreadHeader, failureText } from './Thread.tsx'
+import { Details } from './Details.tsx'
+import { NewSheet } from './NewSheet.tsx'
+import {
+  AddMember, DeleteGroupDialog, GroupSettings, LeadDialog, LeaveDialog, RemoveDialog, SearchBar, type GroupChanges,
+} from './Flows.tsx'
+import { DeleteDialog, ThreadPanel } from './Msgx.tsx'
+import css from './Messages.module.css'
+
+/** Props of {@link MessagesPage}. */
+export interface MessagesPageProps {
+  readonly t: MessagesT
+  /** Person id of the viewing member. */
+  readonly self: string
+  /** Renderer-bound hook over the `group` kind view. */
+  readonly useGroups: UseKindView<GroupEntity>
+  /** Renderer-bound hook over the `message` kind view. */
+  readonly useMessages: UseKindView<MessageEntity>
+  /** Renderer-bound hook over the `person` kind view. */
+  readonly usePeople: UseKindView<PersonEntity>
+  /** Run a workspace action by name. */
+  readonly act: ActFn
+  /** Reload the kinds after a failed load. */
+  readonly reload: () => void
+}
+
+type Dialog =
+  | { readonly kind: 'delete'; readonly id: string }
+  | { readonly kind: 'lead'; readonly initial: string }
+  | { readonly kind: 'remove'; readonly who: string }
+  | { readonly kind: 'leave' }
+  | { readonly kind: 'deleteGroup' }
+  | { readonly kind: 'settings' }
+  | { readonly kind: 'invite' }
+  | { readonly kind: 'search' }
+
+const DETAILS_MIN = 260
+const DETAILS_MAX = 520
+
+function LoadingShell({ t }: { readonly t: MessagesT }) {
+  return (
+    <div className={css.ms} aria-busy="true" role="status" aria-label={t('loadingMessages')}>
+      <aside className={css.rail}>
+        <div className={css.railHead}><h1><Skeleton w={56} h={18} delay={0} /></h1></div>
+        <div className={css.list}>
+          {Array.from({ length: 7 }, (_, index) => (
+            <div className={css.sk} key={index}>
+              <Skeleton w={32} h={32} r={10} delay={0} />
+              <span className={`${css.grow} ${css.col} ${css.gap1}`}>
+                <Skeleton w={`${50 + (index % 3) * 14}%`} h={12} delay={0} />
+                <Skeleton w={`${70 - (index % 4) * 8}%`} h={10} delay={0} />
+              </span>
+            </div>
+          ))}
+        </div>
+      </aside>
+      <div className={css.thread}>
+        <div className={css.th}>
+          <Skeleton w={36} h={36} r={11} delay={0} />
+          <span className={`${css.col} ${css.gap1}`}><Skeleton w={160} h={14} delay={0} /><Skeleton w={280} h={10} delay={0} /></span>
+        </div>
+        <div className={css.scroll}>
+          <div className={css.chat} style={{ gap: 28 }}>
+            {[0, 1].map(index => (
+              <div className={css.msg} key={index}>
+                <Skeleton w={28} h={28} r={9} delay={0} />
+                <span className={`${css.col} ${css.gap2} ${css.grow}`}>
+                  <Skeleton w={110} h={12} delay={0} /><Skeleton w="92%" h={14} delay={0} /><Skeleton w="70%" h={14} delay={0} />
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * The Messages page: conversation rail, open thread with composer, details panel, and the dialogs of the group flows.
+ * It renders the Loading, Error, Empty, and Data states of the `group` kind.
+ * @param props - translate, viewer, kind hooks and action callbacks.
+ * @returns the page.
+ */
+export function MessagesPage({ t, self, useGroups, useMessages, usePeople, act, reload }: MessagesPageProps) {
+  const groupsView = useGroups(view => view)
+  const messagesView = useMessages(view => view)
+  const peopleView = usePeople(view => view)
+  const [sel, setSel] = useState('')
+  const [details, setDetails] = useState(false)
+  const [railOff, setRailOff] = useState(false)
+  const [sheet, setSheet] = useState(false)
+  const [query, setQuery] = useState('')
+  const [editing, setEditing] = useState<string | undefined>(undefined)
+  const [threadOf, setThreadOf] = useState<string | undefined>(undefined)
+  const [dialog, setDialog] = useState<Dialog | undefined>(undefined)
+  const [notice, setNotice] = useState('')
+  const [width, setWidth] = useState(296)
+  const root = useRef<HTMLDivElement>(null)
+
+  const dir = useMemo(() => createDirectory(peopleView.items), [peopleView.items])
+  const groups = useMemo(() => groupsView.items.filter(group => !group.trashed), [groupsView.items])
+  const all = messagesView.items
+  const live = groups.find(group => group.id === sel) ?? groups[0]
+  const messages = useMemo(() => (live === undefined ? [] : topLevel(all, live.id)), [all, live])
+  const lastByConv = useMemo(() => {
+    const out = new Map<string, MessageEntity>()
+    for (const message of all) {
+      if (message.replyTo !== undefined) continue
+      const seen = out.get(message.conv)
+      if (seen === undefined || seen.at < message.at) out.set(message.conv, message)
+    }
+    return out
+  }, [all])
+  useEffect(() => {
+    const el = root.current?.querySelector<HTMLElement>('[data-thread-scroll]')
+    if (el !== null && el !== undefined) el.scrollTop = el.scrollHeight
+  }, [live?.id, messages.length])
+
+  const loading = (groupsView.status === 'idle' || groupsView.status === 'loading') && groupsView.items.length === 0
+  if (loading) return <LoadingShell t={t} />
+  if (groupsView.status === 'error' && groupsView.items.length === 0) {
+    return (
+      <div className={css.ms}>
+        <div className={css.msFill}>
+          <ErrorState title={t('couldNotLoadMessages')}
+            desc={t('theWorkspaceDidNotRespond')}
+            retryLabel={t('retry')} onRetry={reload} />
+        </div>
+      </div>
+    )
+  }
+
+  const run = async (name: string, input: ActInput): Promise<ActOutcome> => {
+    const outcome = await act(name, input)
+    setNotice(outcome.ok ? '' : failureText(t, outcome))
+    return outcome
+  }
+  const open = (id: string): void => { setSel(id); setThreadOf(undefined); setEditing(undefined); setDialog(undefined) }
+  const created = (outcome: ActOutcome): void => { if (outcome.ok && typeof outcome.value === 'string') open(outcome.value) }
+  const sheetNode = sheet && (
+    <NewSheet t={t} dir={dir} self={self} groups={groups} onClose={() => { setSheet(false) }}
+      onCreate={(to, name, outcome) => {
+        setSheet(false)
+        const first = to[0]
+        if (to.length === 1 && first !== undefined) void run('createDM', { with: first }).then(created)
+        else {
+          const agent = to.find(id => !dir.human(id))
+          void run('createGroup', { name, members: [...to], outcome, ...(agent === undefined ? {} : { lead: agent }) }).then(created)
+        }
+      }} />
+  )
+
+  if (live === undefined) {
+    return (
+      <div className={css.ms}>
+        <div className={css.msFill}>
+          <EmptyState icon={IconMessagesOutlineRegular} title={t('noConversationsYet')}
+            desc={t('agentsLineUpHereLike')}
+            action={<Button v="primary" icon={IconNewChatOutlineRegular} onClick={() => { setSheet(true) }}>{t('newMessage')}</Button>} />
+        </div>
+        {sheetNode}
+      </div>
+    )
+  }
+
+  const pins = messages.filter(message => message.pinnedBy !== undefined && !message.deleted)
+  const attn = live.needs ? live.attn : undefined
+  const needsDm = attn === undefined ? undefined : groups.find(group => group.kind === 'dm' && group.members.includes(attn))?.id
+  const byId = (id: string): MessageEntity | undefined => all.find(message => message.id === id)
+  const togglePin = (message: MessageEntity): void => { void run('pinMessage', { id: message.id, pinned: message.pinnedBy === undefined }) }
+  const close = (): void => { setDialog(undefined) }
+  const doneThen = (outcome: ActOutcome): void => { if (outcome.ok) close() }
+  const changes = (value: GroupChanges): void => {
+    void (async () => {
+      let ok = true
+      if (value.name !== undefined) ok = (await run('renameGroup', { id: live.id, name: value.name })).ok
+      if (ok && value.lead !== undefined) ok = (await run('setGroupLead', { id: live.id, lead: value.lead })).ok
+      if (ok) close()
+    })()
+  }
+  const dragStart = (event: React.PointerEvent): void => {
+    event.preventDefault()
+    const x0 = event.clientX
+    const w0 = width
+    const move = (next: PointerEvent): void => { setWidth(Math.max(DETAILS_MIN, Math.min(DETAILS_MAX, w0 + (x0 - next.clientX)))) }
+    const up = (): void => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up) }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
+  const target = dialog?.kind === 'delete' ? byId(dialog.id) : undefined
+  const threadParent = threadOf === undefined ? undefined : byId(threadOf)
+  return (
+    <div className={css.ms} ref={root}>
+      <Rail t={t} dir={dir} self={self} groups={groups} lastByConv={lastByConv} selected={live.id} onSelect={open}
+        onNew={() => { setSheet(true) }}
+        query={query} onQuery={setQuery} collapsed={railOff} onToggle={() => { setRailOff(!railOff) }} />
+      <section className={css.thread} aria-label={dmPeer(live, self) === undefined ? live.name : dir.name(dmPeer(live, self) ?? self)}>
+        <ThreadHeader t={t} dir={dir} self={self} group={live} detailsOpen={details} onDetails={() => { setDetails(!details) }}
+          pinned={pins.length} onPins={() => { setDetails(true) }} onSearch={() => { setDialog({ kind: 'search' }) }}
+          onSettings={() => { setDialog({ kind: 'settings' }) }} />
+        {groupsView.status === 'error' && <ErrorBar t={t} onRetry={reload} />}
+        {notice !== '' && <div className={`${css.notice} ${css.bar}`} data-v="danger" role="alert">{notice}</div>}
+        <ThreadBody t={t} dir={dir} self={self} group={live} messages={messages} all={all} editing={editing} needsDm={needsDm}
+          onOpenConv={open} onReact={(id, emoji) => { void run('toggleReaction', { id, emoji }) }} onPin={togglePin}
+          onEdit={setEditing} onCancelEdit={() => { setEditing(undefined) }}
+          onSaveEdit={(id, text) => { void run('editMessage', { id, text }).then((outcome) => { if (outcome.ok) setEditing(undefined) }) }}
+          onDelete={(id) => { setDialog({ kind: 'delete', id }) }} onRestore={(id) => { void run('restoreMessage', { id }) }}
+          onThread={setThreadOf} />
+        {dialog?.kind === 'search' && <SearchBar t={t} dir={dir} messages={messages} onClose={close} />}
+        <ThreadComposer key={live.id} t={t} dir={dir} self={self} group={live}
+          onSend={(conv, text, route) => run('sendMessage', { conv, text, ...(route === undefined ? {} : { route }) })} />
+      </section>
+      {details && (
+        <div className={css.panel} style={{ width }}>
+          <div className={css.rz} role="separator" aria-orientation="vertical" aria-label={t('resizeDetails')} tabIndex={0}
+            onPointerDown={dragStart}
+            onKeyDown={(event) => {
+              if (event.key === 'ArrowLeft') { event.preventDefault(); setWidth(Math.min(DETAILS_MAX, width + 16)) }
+              if (event.key === 'ArrowRight') { event.preventDefault(); setWidth(Math.max(DETAILS_MIN, width - 16)) }
+            }} />
+          <Details t={t} dir={dir} self={self} group={live} pins={pins} onClose={() => { setDetails(false) }}
+            onEditOutcome={() => { setDialog({ kind: 'settings' }) }} onInvite={() => { setDialog({ kind: 'invite' }) }}
+            onMakeLead={(id) => { setDialog({ kind: 'lead', initial: id }) }} onRemove={(who) => { setDialog({ kind: 'remove', who }) }}
+            onUnpin={togglePin} onLeave={() => { setDialog({ kind: 'leave' }) }} />
+          {dialog?.kind === 'invite' && (
+            <AddMember t={t} dir={dir} group={live} note={notice} onClose={close}
+              onInvite={(person) => { void run('inviteToGroup', { id: live.id, person }).then(doneThen) }} />
+          )}
+        </div>
+      )}
+      {sheetNode}
+      {threadOf !== undefined && (
+        <ThreadPanel t={t} dir={dir} parent={threadParent} replies={repliesOf(all, threadOf)} onClose={() => { setThreadOf(undefined) }}
+          onReply={(text) => { void run('replyMessage', { id: threadOf, text }) }} />
+      )}
+      {dialog?.kind === 'delete' && (
+        <DeleteDialog t={t} who={target === undefined ? t('this') : dir.name(target.from)} replyCount={repliesOf(all, dialog.id).length}
+          pinned={target?.pinnedBy !== undefined} onClose={close}
+          onConfirm={() => { void run('deleteMessage', { id: dialog.id }).then(doneThen) }} />
+      )}
+      {dialog?.kind === 'lead' && (
+        <LeadDialog t={t} dir={dir} group={live} initial={dialog.initial} onClose={close}
+          onApply={(lead) => { void run('setGroupLead', { id: live.id, lead }).then(doneThen) }} />
+      )}
+      {dialog?.kind === 'remove' && (
+        <RemoveDialog t={t} dir={dir} group={live} who={dialog.who} onClose={close}
+          onConfirm={() => { void run('leaveGroup', { id: live.id, person: dialog.who }).then(doneThen) }} />
+      )}
+      {dialog?.kind === 'leave' && (
+        <LeaveDialog t={t} group={live} onClose={close} onConfirm={() => { void run('leaveGroup', { id: live.id }).then(doneThen) }} />
+      )}
+      {dialog?.kind === 'deleteGroup' && (
+        <DeleteGroupDialog t={t} group={live} onClose={close}
+          onConfirm={() => { void run('deleteGroup', { id: live.id }).then(doneThen) }} />
+      )}
+      {dialog?.kind === 'settings' && (
+        <GroupSettings t={t} dir={dir} self={self} group={live} onClose={close} onSave={changes}
+          takenNames={groups.filter(group => group.kind === 'group' && group.id !== live.id).map(group => group.name.trim().toLowerCase())}
+          onLeave={() => { setDialog({ kind: 'leave' }) }} onDelete={() => { setDialog({ kind: 'deleteGroup' }) }} />
+      )}
+    </div>
+  )
+}

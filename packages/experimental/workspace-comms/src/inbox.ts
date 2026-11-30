@@ -136,7 +136,7 @@ export function registerInbox(c: CommsContext, workspace: WorkspaceDomainService
       input: allowInput,
       plan(input, actor) {
         if (actor.kind === 'agent') {
-          return { target: { kind: INBOX_KIND, id: EntityId(input.id), label: input.id }, text: { key: 'inbox.allowed' }, forbid: agentForbidden, apply: async () => ({ value: null, patches: [] }) }
+          return { target: { kind: INBOX_KIND, id: EntityId(input.id), label: input.id }, text: { key: 'inbox.allowed' }, forbid: agentForbidden, apply: () => Promise.resolve({ value: null, patches: [] }) }
         }
         const item = itemOf(c, input.id, actor)
         if (item.state !== 'open') refuse('inbox.not-open')
@@ -157,7 +157,7 @@ export function registerInbox(c: CommsContext, workspace: WorkspaceDomainService
       input: denyInput,
       plan(input, actor) {
         if (actor.kind === 'agent') {
-          return { target: { kind: INBOX_KIND, id: EntityId(input.id), label: input.id }, text: { key: 'inbox.denied' }, forbid: agentForbidden, apply: async () => ({ value: null, patches: [] }) }
+          return { target: { kind: INBOX_KIND, id: EntityId(input.id), label: input.id }, text: { key: 'inbox.denied' }, forbid: agentForbidden, apply: () => Promise.resolve({ value: null, patches: [] }) }
         }
         const item = itemOf(c, input.id, actor)
         if (item.state !== 'open') refuse('inbox.not-open')
@@ -176,7 +176,7 @@ export function registerInbox(c: CommsContext, workspace: WorkspaceDomainService
       input: answerInput,
       plan(input, actor) {
         if (actor.kind === 'agent') {
-          return { target: { kind: INBOX_KIND, id: EntityId(input.id), label: input.id }, text: { key: 'inbox.answered' }, forbid: agentForbidden, apply: async () => ({ value: null, patches: [] }) }
+          return { target: { kind: INBOX_KIND, id: EntityId(input.id), label: input.id }, text: { key: 'inbox.answered' }, forbid: agentForbidden, apply: () => Promise.resolve({ value: null, patches: [] }) }
         }
         const item = itemOf(c, input.id, actor)
         if (item.state !== 'open') refuse('inbox.not-open')

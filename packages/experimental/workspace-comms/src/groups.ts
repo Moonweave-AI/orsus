@@ -86,7 +86,7 @@ function conversations(c: CommsContext, view: View): { channel: ChatChannel; tra
 }
 
 function groupOf(c: CommsContext, id: string, actor: WorkspaceActor): { channel: ChatChannel; trashed: boolean } {
-  const found = conversations(c, viewOf(c, actor)).find(item => item.channel.id === String(id))
+  const found = conversations(c, viewOf(c, actor)).find(item => item.channel.id === id)
   if (found === undefined) refuse('group.not-found')
   return found
 }

@@ -43,6 +43,7 @@
     "@moonweaveai/dsh-experimental-budget": "workspace:*",
     "@moonweaveai/dsh-experimental-client-ui-command-palette": "workspace:*",
     "@moonweaveai/dsh-experimental-client-ui-goals-dashboards": "workspace:*",
+    "@moonweaveai/dsh-experimental-client-ui-comms": "workspace:*",
     "@moonweaveai/dsh-experimental-client-ui-home-inbox": "workspace:*",
     "@moonweaveai/dsh-experimental-client-ui-knowledge": "workspace:*",
     "@moonweaveai/dsh-experimental-client-ui-org": "workspace:*",

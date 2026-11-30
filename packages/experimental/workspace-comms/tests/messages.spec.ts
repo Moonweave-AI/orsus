@@ -18,26 +18,27 @@ describe('message kind', () => {
     const entity = host.domain.get('message', id as never, actor)
     expect(entity).toMatchObject({ conv, from: host.owner, text: 'Hello team', edited: false, deleted: false, rx: {}, files: [], card: false })
     const sent = await host.act(actor, 'sendMessage', { conv, text: 'More', files: [{ name: 'a.txt', mediaType: 'text/plain', data: 'aGk=' }], route: ['scout'] })
-    const counts = { delivered: expect.any(Number), skipped: expect.any(Number), failed: expect.any(Number) }
+    const counts = { delivered: expect.any(Number) as number, skipped: expect.any(Number) as number, failed: expect.any(Number) as number }
     expect(sent).toMatchObject({ ok: true, value: { deliveries: counts } })
-    const second = (sent as { value: { id: string } }).value.id
+    const second = (sent as { value: Record<string, string> }).value['id']
     expect(host.domain.get('message', second as never, actor)?.['files']).toEqual([{ name: 'a.txt', mediaType: 'text/plain' }])
   })
 
-  it('lists the latest historyWindow messages of one conversation only', async () => {
+  it('lists the latest historyWindow messages of a conversation, or of every conversation without a filter', async () => {
     const { host, actor, conv } = await withConversation({ historyWindow: 2 })
     await host.act(actor, 'sendMessage', { conv, text: 'two' })
     await host.act(actor, 'sendMessage', { conv, text: 'three' })
     const page = host.domain.query('message', { where: { conv } }, actor)
     expect(page.items.map(item => item['text'])).toEqual(['two', 'three'])
-    expect(host.domain.query('message', {}, actor).items).toEqual([])
+    const all = host.domain.query('message', {}, actor).items
+    expect(all.map(item => item['text'])).toEqual(['two', 'three'])
     expect(host.domain.get('message', 'missing' as never, actor)).toBeUndefined()
   })
 
   it('replies, edits, deletes, restores, reacts and pins with inverses', async () => {
     const { host, actor, conv, id } = await withConversation()
     const reply = await host.act(actor, 'replyMessage', { id, text: 'Re: hello' })
-    const replyId = (reply as { value: { id: string } }).value.id
+    const replyId = (reply as { value: Record<string, string> }).value['id']
     expect(host.domain.get('message', replyId as never, actor)?.['replyTo']).toBe(id)
     expect(await host.act(actor, 'replyMessage', { id: 'missing', text: 'x' })).toMatchObject({ ok: false, status: 'invalid', reason: { key: 'message.not-found' } })
 

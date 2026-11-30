@@ -1,0 +1,73 @@
+---
+description: "Web pages of the communication kinds: Messages, Inbox, and the Session panel, read from the workspace store."
+kind: "package-reference"
+---
+
+# @moonweaveai/dsh-experimental-client-ui-comms
+
+English | [中文](README.zh.md)
+
+## Summary
+
+This package ports the Messages, Inbox, and Session pages of the design lab to the product. Each page is a component that takes props; a container reads `group`, `message`, `inbox`, `session`, `checkpoint`, `allowance`, and `person` from the workspace store and runs every change through the store's `act`.
+
+## Table of Contents
+
+- [Use this package](#use-this-package)
+- [Understand the implementation](#understand-the-implementation)
+- [Further Exploration](#further-exploration)
+- [Model Experience](#model-experience)
+- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
+- [Dev Note](#dev-note)
+
+-----
+
+<a id="use-this-package"></a>
+## Use this package
+
+Mount the package in a Web profile after the workspace store and the sidebar. The organization profile mounts it.
+
+```yaml
+- name: '@moonweaveai/dsh-experimental-client-ui-comms'
+```
+
+It registers the `comms-messages` and `comms-inbox` main panels with sidebar entries, and exports the Session panel for the Session header.
+
+<a id="understand-the-implementation"></a>
+## Understand the implementation
+
+Containers expose a `hooks` compartment of observables that the renderer binds to selector hooks, so components never subscribe. Copy lives in typed `zh` and `en` dictionaries registered under `comms-messages`, `comms-inbox`, and `comms-session`. Styles use only product tokens.
+
+Actions are the names registered by [workspace-comms](../workspace-comms/README.md). A decided approval has no undo, and only owners and admins see the approve and deny controls.
+
+<a id="further-exploration"></a>
+## Further Exploration
+
+- [Workspace comms](../workspace-comms/README.md) — the kinds and actions the pages use.
+- [Client workspace store](../client-workspace-store/README.md) — the entity cache and `act`.
+
+<a id="model-experience"></a>
+## Model Experience
+
+None, as the pages read workspace kinds and register no model inputs or tools.
+
+#### KV Cache effect
+
+Independent; the package contributes nothing to a model request.
+
+## Known Limitations and Deferred Work
+
+<a id="known-limitations-and-deferred-work"></a>
+
+- **Session panel.** The panel is exported but is not mounted in the Session header until the product session id maps to a work-session record.
+- **Older pages.** The previous Space chat and Inbox pages in `client-ui-space-chat` and `client-ui-home-inbox` remain until the command palette and the slot catalog stop referring to them.
+
+<a id="dev-note"></a>
+### Dev Note
+
+<details>
+<summary>Working context for maintainers — click to expand</summary>
+
+None.
+
+</details>

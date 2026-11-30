@@ -1,0 +1,69 @@
+/** Browser entry of the communication pages. */
+
+import type { Context as ClientContext } from '@moonweaveai/cordis'
+import type {} from '@moonweaveai/dsh-client-locale/client'
+import { IconInboxOutlineRegular, IconMessagesOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
+import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
+import type { PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
+import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
+import type {} from '@moonweaveai/dsh-client-ui-sidebar/client'
+import type {} from '@moonweaveai/dsh-experimental-client-workspace-store/client'
+import '../kinds.ts'
+import { InboxHost } from '../inbox/InboxHost.tsx'
+import { createInboxContainer } from '../inbox/container.ts'
+import { en as inboxEn, NS as INBOX_NS, zh as inboxZh } from '../inbox/locales.ts'
+import { createMessagesContainer } from '../messages/container.ts'
+import { en as messagesEn, NS as MESSAGES_NS, zh as messagesZh, type CommsMessagesKey } from '../messages/locales.ts'
+import { MessagesPage } from '../messages/MessagesPage.tsx'
+
+declare module '@moonweaveai/dsh-client-ui-slots' {
+  interface LocaleNamespaceMap {
+    /** Messages page copy. */
+    'comms-messages': CommsMessagesKey
+  }
+}
+
+/** Main panel id of the Messages page. */
+export const MESSAGES_PANEL = 'comms-messages' as MainPanelId
+/** Main panel id of the Inbox page. */
+export const INBOX_PANEL = 'comms-inbox' as MainPanelId
+
+/** Services the pages need before they register. */
+export const inject = ['slots', 'locale', 'workspaceStore']
+
+function MessagesIcon({ size }: Pick<PropsRuntime<'sidebar.panellist'>, 'size'>) {
+  return <IconMessagesOutlineRegular size={size} />
+}
+
+function InboxIcon({ size }: Pick<PropsRuntime<'sidebar.panellist'>, 'size'>) {
+  return <IconInboxOutlineRegular size={size} />
+}
+
+/**
+ * Register the Messages and Inbox pages and their sidebar entries over the workspace store.
+ * @param ctx - Client Context with the declared `inject` services available.
+ */
+export function apply(ctx: ClientContext): void {
+  ctx.effect(() => ctx.locale.register(MESSAGES_NS, { zh: messagesZh, en: messagesEn }), 'client-ui-comms: messages dictionary')
+  ctx.effect(() => ctx.locale.register(INBOX_NS, { zh: inboxZh, en: inboxEn }), 'client-ui-comms: inbox dictionary')
+  const store = ctx.workspaceStore
+  const self = (): string => store.all('person').find(person => person.self)?.id ?? ''
+  const messages = createMessagesContainer(store, self)
+  const inbox = createInboxContainer(store)
+  const tMessages = ctx.locale.bind(MESSAGES_NS)
+  const tInbox = ctx.locale.bind(INBOX_NS)
+  ctx.slots.inject('main', () => ctx.slots.register({
+    name: 'main', key: MESSAGES_PANEL, locale: MESSAGES_NS,
+    inject: () => ({ ...messages, self: messages.self, t: tMessages }),
+  }, MessagesPage))
+  ctx.slots.inject('main', () => ctx.slots.register({
+    name: 'main', key: INBOX_PANEL, locale: INBOX_NS,
+    inject: () => ({ ...inbox, t: tInbox }),
+  }, InboxHost))
+  ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
+    name: 'sidebar.panellist', id: MESSAGES_PANEL, order: 9, locale: MESSAGES_NS, label: () => tMessages('messages'),
+  }, MessagesIcon))
+  ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
+    name: 'sidebar.panellist', id: INBOX_PANEL, order: 8, locale: INBOX_NS, label: () => tInbox('inbox'),
+  }, InboxIcon))
+}

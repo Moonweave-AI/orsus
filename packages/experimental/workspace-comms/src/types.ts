@@ -202,6 +202,8 @@ export interface PersonFields {
   readonly kind: 'human' | 'agent'
   readonly name: string
   readonly status: 'active' | 'retired'
+  /** True for the person who views the entity. */
+  readonly self: boolean
 }
 
 /** Names of the kinds this package serves. */
