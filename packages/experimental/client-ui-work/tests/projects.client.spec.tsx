@@ -179,7 +179,7 @@ describe('Projects & tasks page', () => {
     expect(screen.getByRole('toolbar', { name: 'Bulk actions' })).toBeTruthy()
     fireEvent.click(screen.getByText('Delete'))
     fireEvent.click(within(screen.getByRole('dialog')).getByText('Delete'))
-    await waitFor(() => { expect(props.act).toHaveBeenCalledWith('deleteTask', expect.objectContaining({ id: expect.stringMatching(/^CAN-/) }), undefined) })
+    await waitFor(() => { expect(props.act).toHaveBeenCalledWith('deleteTask', expect.objectContaining({ id: expect.stringMatching(/^CAN-/) as string }), undefined) })
   })
 
   it('refuses and reports pending approvals through toasts', async () => {

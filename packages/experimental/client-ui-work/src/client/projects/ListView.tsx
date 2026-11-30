@@ -256,7 +256,7 @@ function Row({ task: x, ops, selected, focused, peeked, anySel, onToggle, onFocu
         {person?.kind === 'agent' && x.status !== 'done' && x.status !== 'canceled' && <lab.IconButton icon={G.play} size="xs" label={t('startARunWithP1', { p1: name(person) })} onClick={() => { ops.open(x.id, true) }} />}
         <lab.Menu align="end" label={t('more')} trigger={({ ref, onClick }) => <lab.IconButton icon={G.more} size="xs" label={t('more')} onClick={onClick} ref={ref} />}
           items={[
-            { id: 'link', label: t('copyLink'), icon: G.copy, onSelect: () => { void navigator.clipboard?.writeText(`#/projects/${x.id}`) } },
+            { id: 'link', label: t('copyLink'), icon: G.copy, onSelect: () => { void navigator.clipboard.writeText(`#/projects/${x.id}`) } },
             { id: 'dup', label: t('duplicate'), icon: CopyPlus, onSelect: () => { ops.add(t('p1Copy', { p1: x.title[0] }), { project: x.project, status: x.status, assignee: x.assignee, labels: x.labels, prio: x.prio, due: x.due, start: x.start }) } },
             { type: 'sep' },
             { id: 'del', label: t('delete2'), icon: G.trash, danger: true, onSelect: () => { if (ops.askDelete === undefined) ops.remove([x.id]); else ops.askDelete([x.id]) } },

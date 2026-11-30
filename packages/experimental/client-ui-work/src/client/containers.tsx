@@ -1,15 +1,15 @@
 /** Containers: read the workspace store, run actions with undo, and pass props to the prop-driven pages. */
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
 import type { SnapshotSelectorHook } from '@moonweaveai/dsh-client-store'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import type { KindName, StoreResult, WorkspaceState } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
-import { CalendarPage, type CalendarMode, type NewBlock } from './CalendarPage.tsx'
+import { CalendarPage } from './calendar/Calendar.tsx'
 import type { Translate } from './locales.ts'
-import { dayOf, shiftMonth } from './model.ts'
+import { dayOf } from './model.ts'
 import { ProjectsPage } from './projects/Projects.tsx'
-import { WorkProvider, buildModel, type Call } from './projects/model.tsx'
-import type { Notice, PageState } from './types.ts'
+import { WorkProvider, buildModel, type Call, type WorkModel } from './projects/model.tsx'
+import type { PageState } from './types.ts'
 
 /** Props both containers receive: the store state through the renderer's `hooks` compartment, plus bound callbacks. */
 export interface ContainerProps {
@@ -19,6 +19,10 @@ export interface ContainerProps {
   readonly load: (kind: KindName) => void
   /** Run a workspace action. */
   readonly act: (name: string, input: JsonValue, options?: { readonly force?: boolean }) => Promise<StoreResult>
+  /** Read one page of the activity log. */
+  readonly activity: WorkModel['activity']
+  /** Undo one applied activity entry. */
+  readonly undo: WorkModel['undo']
   /** Reload every loaded kind. */
   readonly refetch: () => void
   readonly t: Translate
@@ -43,29 +47,6 @@ export function useKinds({ load }: ContainerProps, snapshot: WorkspaceState, kin
 }
 
 /**
- * Run an action and turn its result into a notice with an undo.
- * @param props - container props.
- * @param setNotice - notice setter.
- * @returns a runner taking the action name, input, success text, and force flag.
- */
-function useRunner({ act, t }: ContainerProps, setNotice: (notice: Notice | undefined) => void) {
-  return async (name: string, input: JsonValue, done: string): Promise<void> => {
-    const result: StoreResult = await act(name, input)
-    if (result.ok) {
-      const { undo } = result
-      setNotice({
-        text: done,
-        ...(undo === undefined ? {} : {
-          undo: () => { void undo.undo().then((back) => { setNotice({ text: back.ok ? t('notice.undone') : t('notice.refused') }) }) },
-        }),
-      })
-      return
-    }
-    setNotice({ text: result.status === 'in-use' ? t('notice.inUse', { count: result.bindings.length }) : t('notice.refused') })
-  }
-}
-
-/**
  * Projects page bound to the store.
  * @param props - container props.
  * @returns the page element.
@@ -77,7 +58,11 @@ export function ProjectsContainer(props: ContainerProps) {
   const run =
     useCallback((call: Call, force: boolean):
     Promise<StoreResult> => act(call.action, call.input as JsonValue, force ? { force } : undefined), [act])
-  const model = useMemo(() => buildModel(snapshot, dayOf(now()), run, t, locale), [snapshot, now, run, t, locale])
+  const { activity, undo } = props
+  const model = useMemo(
+    () => buildModel(snapshot, dayOf(now()), run, t, locale, { activity, undo }),
+    [snapshot, now, run, t, locale, activity, undo],
+  )
   return (
     <WorkProvider model={model}>
       <ProjectsPage state={state} onRetry={props.refetch} />
@@ -91,24 +76,19 @@ export function ProjectsContainer(props: ContainerProps) {
  * @returns the page element.
  */
 export function CalendarContainer(props: ContainerProps) {
-  const { t } = props
   const snapshot = props.useSnapshot(state => state)
-  const state = useKinds(props, snapshot, ['block', 'task', 'milestone'])
-  const today = dayOf(props.now())
-  const [cursor, setCursor] = useState(today)
-  const [mode, setMode] = useState<CalendarMode>('week')
-  const [notice, setNotice] = useState<Notice | undefined>()
-  const run = useRunner(props, setNotice)
-  const navigate = (step: -1 | 0 | 1): void => {
-    if (step === 0) setCursor(today)
-    else setCursor(mode === 'week' ? cursor + 7 * step : shiftMonth(cursor, step))
-  }
+  const state = useKinds(props, snapshot, ['block', 'task', 'project', 'label', 'milestone'])
+  const { act, t, locale, now } = props
+  const run = useCallback((call: Call, force: boolean): Promise<StoreResult> => (
+    act(call.action, call.input as JsonValue, force ? { force } : undefined)
+  ), [act])
+  const model = useMemo(
+    () => buildModel(snapshot, dayOf(now()), run, t, locale, { activity: props.activity, undo: props.undo }),
+    [snapshot, now, run, t, locale, props.activity, props.undo],
+  )
   return (
-    <CalendarPage state={state} mode={mode} cursor={cursor} today={today} locale={props.locale} t={t} notice={notice}
-      blocks={snapshot.kinds.block?.items ?? []} tasks={snapshot.kinds.task?.items ?? []}
-      milestones={snapshot.kinds.milestone?.items ?? []}
-      onMode={setMode} onNavigate={navigate} onRetry={() => { props.refetch() }}
-      onCreateBlock={(block: NewBlock) => { void run('createBlock', { ...block }, t('block.create')) }}
-      onDeleteBlock={(id) => { void run('deleteBlock', { id }, t('block.deleted')) }} />
+    <WorkProvider model={model}>
+      <CalendarPage state={state} onRetry={props.refetch} />
+    </WorkProvider>
   )
 }

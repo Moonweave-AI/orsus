@@ -45,7 +45,7 @@ export function LabelPicker({ value, onChange, trigger, onManage, readOnly }: {
     setQ(''); setErr('')
   }
   const showCreate = needle.length > 0 && exact === undefined && readOnly !== true
-  const tooLong = [...q.trim()].length > LABEL_MAX
+  const tooLong = Array.from(q.trim()).length > LABEL_MAX
   const usesOf = (id: Id) => work.tasks.filter(x => x.labels.includes(id)).length
   return (
     <>

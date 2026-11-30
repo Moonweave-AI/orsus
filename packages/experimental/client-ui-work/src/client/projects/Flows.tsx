@@ -164,7 +164,7 @@ taskMenuItems(task: Task, ops: TaskMenuOps, ctx: Parameters<typeof fieldSpec>[3]
       ],
     },
     { type: 'sep' },
-    { id: 'link', label: t('copyLink'), icon: G.link, shortcut: '⌘L', onSelect: () => { void navigator.clipboard?.writeText(`#/projects/${task.id}`) } },
+    { id: 'link', label: t('copyLink'), icon: G.link, shortcut: '⌘L', onSelect: () => { void navigator.clipboard.writeText(`#/projects/${task.id}`) } },
     { id: 'dup', label: t('duplicate2'), icon: G.copy, onSelect: ops.dup },
     ...(task.status !== 'canceled' && task.status !== 'done' && ops.cancel !== undefined ? [{ id: 'cancel', label: t('cancelTask'), icon: G.ban, onSelect: ops.cancel }] : []),
     ...(task.status === 'done' && ops.archive !== undefined ? [{ id: 'archive', label: t('archive'), icon: G.archive, onSelect: ops.archive }] : []),

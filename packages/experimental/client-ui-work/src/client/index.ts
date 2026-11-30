@@ -44,6 +44,8 @@ export function apply(ctx: ClientContext): void {
       load: (kind: KindName) => { void store.load(kind) },
       act: (name: string, input: JsonValue, options?: { readonly force?: boolean }) => (options === undefined ? store.act(name, input) :
         store.act(name, input, options)),
+      activity: (filter: Parameters<typeof store.activity>[0]) => store.activity(filter),
+      undo: (id: Parameters<typeof store.undo>[0]) => store.undo(id),
       refetch: () => { void store.refetch() },
       t, locale: ctx.locale.getLocale().active, now: () => Date.now(),
     }

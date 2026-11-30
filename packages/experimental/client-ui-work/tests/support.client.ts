@@ -40,7 +40,7 @@ export function stateOf(kinds: Kinds): WorkspaceState {
 }
 
 /** Container props over fixed kinds; `act` is a mock the test scripts. */
-export function containerProps(kinds: Kinds): ContainerProps & { load: Mock; act: Mock; refetch: Mock } {
+export function containerProps(kinds: Kinds): ContainerProps & { load: Mock; act: Mock; activity: Mock; undo: Mock; refetch: Mock } {
   const state = stateOf(kinds)
-  return { useSnapshot: ((select: (value: WorkspaceState) => unknown) => select(state)) as never, load: vi.fn(), act: vi.fn(), refetch: vi.fn(), t, locale: 'en', now: () => TODAY * 86_400_000 }
+  return { useSnapshot: ((select: (value: WorkspaceState) => unknown) => select(state)) as never, load: vi.fn(), act: vi.fn(), activity: vi.fn(), undo: vi.fn(), refetch: vi.fn(), t, locale: 'en', now: () => TODAY * 86_400_000 }
 }

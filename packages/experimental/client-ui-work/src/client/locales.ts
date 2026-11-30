@@ -4,6 +4,8 @@
 export const NS = 'work'
 
 /** Simplified Chinese dictionary and key source. */
+import { en as calEn, zh as calZh } from './calendarcopy.ts'
+import { activityEn, activityZh } from './activitycopy.ts'
 import { en as labEn, zh as labZh } from './labcopy.ts'
 
 const baseZh = {
@@ -69,7 +71,7 @@ const baseZh = {
   'block.invalid': '结束时间必须晚于开始时间。',
   'empty.calendar.title': '暂无安排',
   'empty.calendar.desc': '添加时间块来规划本周。',
-  'panel.projects': '项目',
+  'panel.projects': '项目与任务',
   'panel.calendar': '日历',
   'crumb.group': '工作',
 } as const
@@ -138,7 +140,7 @@ const baseEn: Record<keyof typeof baseZh, string> = {
   'block.invalid': 'The end must be after the start.',
   'empty.calendar.title': 'Nothing scheduled',
   'empty.calendar.desc': 'Add a time block to plan this week.',
-  'panel.projects': 'Projects',
+  'panel.projects': 'Projects & tasks',
   'panel.calendar': 'Calendar',
   'crumb.group': 'Work',
 }
@@ -173,10 +175,10 @@ const extraEn: Record<keyof typeof extraZh, string> = {
 }
 
 /** Simplified Chinese dictionary and key source. */
-export const zh = { ...baseZh, ...labZh, ...extraZh }
+export const zh = { ...baseZh, ...labZh, ...calZh, ...extraZh, ...activityZh }
 
 /** English dictionary; its keys equal the Chinese keys. */
-export const en: Record<keyof typeof zh, string> = { ...baseEn, ...labEn, ...extraEn }
+export const en: Record<keyof typeof zh, string> = { ...baseEn, ...labEn, ...calEn, ...extraEn, ...activityEn }
 
 /** Every copy key of the work pages. */
 export type WorkKey = keyof typeof zh

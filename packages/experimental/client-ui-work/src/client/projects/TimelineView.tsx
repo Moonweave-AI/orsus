@@ -27,6 +27,8 @@ export function TimelineView({ tasks, ops, peekId, zoom }: { tasks: readonly Tas
   const [closed, setClosed] = useState<Set<string>>(new Set())
   const scroller = useRef<HTMLDivElement>(null)
   const [hover, setHover] = useState<string | null>(null)
+  // jsdom has no Element.scrollTo.
+  // oxlint-disable-next-line typescript/no-unnecessary-condition
   useEffect(() => { scroller.current?.scrollTo?.({ left: 0 }) }, [dayW])
   const scheduled = tasks.filter((x): x is Task & { start: number; due: number } => x.start !== null && x.due !== null)
   const undated = tasks.length - scheduled.length

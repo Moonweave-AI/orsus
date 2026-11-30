@@ -8,7 +8,8 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
 import { ConfirmDialog, lab } from '@moonweaveai/dsh-client-ui-primitives'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
-import type { StoreResult, WorkspaceState } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
+import type { ActivityFilter, ActivityId, ActivityPage } from '@moonweaveai/dsh-experimental-workspace-domain/types'
+import type { ReadResult, StoreResult, WorkspaceState } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
 import type { Translate } from '../locales.ts'
 import { formatDay } from '../model.ts'
 
@@ -50,14 +51,16 @@ export interface Project { id: Id; name: Bi; lead: Id | null; members: Id[]; hea
 export interface Label { id: Id; name: Bi; hue: string }
 export interface Milestone { id: Id; project: Id; title: Bi; at: number }
 export interface SavedView { id: Id; name: Bi; owner: Id; layout?: 'list' | 'board' | 'timeline' | 'calendar'; group?: string; filters?: Record<string, string[]>; q?: string }
-export interface Block { id: Id; title: Bi; day: number; from: number; to: number; who: Id | null; kind: 'focus' | 'run' | 'meeting'; state?: 'planned' | 'running' | 'done' | 'canceled'; repeat?: 'weekly' | 'weekdays' }
+export interface Block { id: Id; title: Bi; day: number; from: number; to: number; who: Id | null; kind: 'focus' | 'run' | 'meeting'; state?: 'planned' | 'running' | 'done' | 'canceled'; repeat?: 'weekly' | 'weekdays'; task?: Id; project?: Id; by?: Id; run?: Id }
 
 /** A workspace action named for the host, with lab-shaped input (day offsets, text pairs). */
 export interface Call { readonly action: string; readonly input: Record<string, unknown> }
 
 /** Action builders by name; each returns a {@link Call} that {@link useDo} runs. */
-export type ActionName = 'archiveTask' | 'cancelTask' | 'createProject' | 'createTask' | 'createView' | 'deleteTask' | 'moveTask' | 'updateTask'
-  | 'updateView' | 'label.create'
+export type ActionName = 'archiveProject' | 'archiveTask' | 'cancelTask' | 'createMilestone' | 'createProject' | 'createTask' | 'createView'
+  | 'deleteMilestone' | 'deleteProject' | 'deleteTask' | 'deleteView' | 'label.create' | 'label.delete' | 'label.recolor' | 'label.rename'
+  | 'mergeTasks' | 'moveTask' | 'purgeTask' | 'renameProject' | 'renameView' | 'restoreProject' | 'restoreTask' | 'updateMilestone'
+  | 'updateProject' | 'updateTask' | 'updateView'
 export const actions: Record<ActionName, (input?: Record<string, unknown>) => Call> = new Proxy<Record<ActionName,
   (input?: Record<string, unknown>) => Call>>(
   // The Proxy answers every name in ActionName; the target only types it.
@@ -92,6 +95,10 @@ export interface WorkModel {
   readonly blocks: readonly Block[]
   readonly people: readonly Person[]
   readonly actor: Id
+  /** Read one page of the activity log. */
+  readonly activity: (filter: ActivityFilter) => Promise<ReadResult<ActivityPage>>
+  /** Undo one applied activity entry. */
+  readonly undo: (id: ActivityId) => Promise<StoreResult>
   /** Run one action on the host. */
   readonly run: (call: Call, force: boolean) => Promise<StoreResult>
   readonly t: Translate
@@ -129,9 +136,10 @@ export function toHostInput(value: unknown, today: number, key = ''): JsonValue 
  * @param run - action runner.
  * @param t - page translator.
  * @param locale - BCP 47 locale.
+ * @param ledger - activity log reader and undo.
  * @returns the lab-shaped model.
  */
-export function buildModel(state: WorkspaceState, today: number, run: WorkModel['run'], t: Translate, locale: string): WorkModel {
+export function buildModel(state: WorkspaceState, today: number, run: WorkModel['run'], t: Translate, locale: string, ledger: Pick<WorkModel, 'activity' | 'undo'>): WorkModel {
   const rel = (day: number | null | undefined): number | null => (day === null || day === undefined ? null : day - today)
   const tasks = (state.kinds.task?.items ?? []).map(({ subs, desc, blockedBy, relates, ...x }): Task => ({
     ...x, prio: x.prio as Prio, title: pair(x.title), due: rel(x.due), start: rel(x.start), created: x.created - today, labels:
@@ -157,7 +165,7 @@ export function buildModel(state: WorkspaceState, today: number, run: WorkModel[
   const ids = new Set<Id>()
   for (const task of tasks) if (task.assignee !== null) ids.add(task.assignee)
   for (const project of projects) { if (project.lead !== null) ids.add(project.lead); project.members.forEach(member => ids.add(member)) }
-  return { today, tasks, projects, labels, milestones, views, blocks, people: [...ids].map(personFromId), actor: [...ids].find(id => !(id in AGENT_NAMES)) ?? 'you', run, t, locale }
+  return { today, tasks, projects, labels, milestones, views, blocks, people: [...ids].map(personFromId), actor: [...ids].find(id => !(id in AGENT_NAMES)) ?? 'you', run, t, locale, ...ledger }
 }
 
 const WorkContext = createContext<WorkModel | null>(null)
@@ -269,7 +277,7 @@ export function useDo(): UseDo {
     const forced = (result: Extract<StoreResult, { ok: true }>): void => { push({ v: 'success', title: t('deletedP1Tasks', { p1: 1 }), action: t('undo'), onAction: () => { void result.undo?.undo() } }) }
     const results = await Promise.all(ids.map(id => act(f => actions.deleteTask({ id, force: force || f }), { onForced: forced })))
     const done = results.filter(result => result.ok)
-    if (done.length > 0) push({ v: 'success', title: t('deletedP1Tasks', { p1: done.length }), action: t('undo'), onAction: () => { for (const result of done) if (result.ok) void result.undo?.undo() } })
+    if (done.length > 0) push({ v: 'success', title: t('deletedP1Tasks', { p1: done.length }), action: t('undo'), onAction: () => { for (const result of done) void result.undo?.undo() } })
     return done.length
   }, [act, push, t])
   const node = inUse === null ? null : (
