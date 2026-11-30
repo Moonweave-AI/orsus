@@ -1,0 +1,102 @@
+---
+description: "People kinds of the workspace domain: person, team, role, and space entities with the lab's member, agent, team, role, assignment, and space actions."
+kind: "package-reference"
+---
+
+# @moonweaveai/dsh-experimental-workspace-people
+
+English | [中文](README.zh.md)
+
+## Summary
+
+This package registers the people entity kinds with the workspace domain: `person` (members and agents), `team`, `role`, and `space`. It also registers the actions that change them, with the names the design lab uses: `createAgent`, `renameAgent`, `updateAgent`, `setAccess`, `retireAgent`, `restoreAgent`, `inviteMember`, `removeMember`, `updateMember`, `setMemberRole`, `createTeam`, `renameTeam`, `deleteTeam`, `restoreTeam`, `setTeamOwner`, `createRole`, `updateRole`, `assignRole`, `createSpace`, `renameSpace`, `deleteSpace`, and `restoreSpace`. Every action changes its entity through the service that owns it, so a member and an agent get the same rules, activity rows, undo, and change stream as every other kind.
+
+## Table of Contents
+
+- [Use this package](#use-this-package)
+- [Understand the implementation](#understand-the-implementation)
+- [Further Exploration](#further-exploration)
+- [Model Experience](#model-experience)
+- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
+- [Dev Note](#dev-note)
+
+-----
+
+<a id="use-this-package"></a>
+## Use this package
+
+Mount the package after `workspace-domain` with `ctx.storageDomain`, `ctx.spaceRegistry`, `ctx.org`, `ctx.residents`, and `ctx.agentManagement`. The organization profile mounts it.
+
+```yaml
+- name: '@moonweaveai/dsh-experimental-workspace-people'
+  config:
+    defaultAgentModel: ''
+```
+
+`defaultAgentModel` is the model route (`provider/model`) of an agent that `createAgent` creates without one. Empty means every creation must name a model, and a creation without one is `invalid` with `agent.model-required`.
+
+| Kind | Owner it reads | Entity fields |
+|---|---|---|
+| `person` | Space members and residents | `kind` (`human` or `agent`), `name`, `status`, `role` and `admin` for a member, `model`, `perms`, `paused`, `frozen` for an agent, `roleId` |
+| `team` | organization circles | `name`, `purpose`, `owner` (the holder of the coordinator role), `coordinatorRole`, `parent` |
+| `role` | organization roles | `name`, `team`, `desc`, `holder`; the coordinator role of a team is not served |
+| `space` | Space registry | `name`, `status` (`active` or `trashed`), `archived`, `members` |
+
+Authority follows the lab. `inviteMember`, `removeMember`, `setAccess`, `retireAgent`, `restoreAgent`, and `deleteSpace` are sensitive: a member runs them at once and an agent that is not Full asks for approval. The other actions are routine. A member must be the Space owner or an admin; an agent's standing is checked by the lifecycle service. Member actions that need a Space principal (`inviteMember`, `removeMember`, `setMemberRole`, `createSpace`) refuse an agent actor with `people.human-only`.
+
+The person fields the lab has and no service stores yet (`about`, `avatar`, `title`, `email`, `duties`, `autonomy`, and a `reassignTo` of a departing member) are rejected with `person.field-unsupported` and the names of the fields. They are never dropped silently.
+
+<a id="understand-the-implementation"></a>
+## Understand the implementation
+
+| File | Role |
+|---|---|
+| [`src/people.ts`](src/people.ts) | `person` kind, agent and member actions |
+| [`src/teams.ts`](src/teams.ts) | `team` and `role` kinds, team, role, and assignment actions |
+| [`src/spaces.ts`](src/spaces.ts) | `space` kind and space actions |
+| [`src/support.ts`](src/support.ts) | revision counters, failure translation, manager gate, patch helpers |
+| [`src/schema.ts`](src/schema.ts) | the `workspace_people` storage domain |
+
+Agent actions call `ctx.agentManagement` for a member and `ctx.agentLifecycle` for an agent, so creation, archive, and restore keep the journal, fence, and approval rules of the resident profile controller. Team and role actions call the organization registry; space actions call the Space registry.
+
+The change stream carries a revision per entity and a client keeps only higher revisions. Owners that keep no revision (`person` members, `role`) get a counter in the `workspace_people` domain, version 1, table `rev`, keyed `<kind>:<id>`. The `person` revision of an agent adds the charter revision, and the `team` revision adds the circle revision, so a change another surface makes still raises it. Changes the owning services make outside these actions do not raise a counter, so an undo cannot detect them for a member or a role.
+
+A team is deleted by archiving its circle, and the entity leaves the kind with a `drop` patch; `restoreTeam` is the inverse. `deleteTeam` of a team with roles other than the coordinator role is `invalid` with `team.has-roles`, because the organization registry has no way to move or delete a role. `createRole` has no undo for the same reason.
+
+<a id="further-exploration"></a>
+## Further Exploration
+
+- [Workspace domain](../workspace-domain/README.md) — the registries, authority, activity, and undo this package registers with.
+- [Resident profile controller](../resident-profile-controller/README.md) — agent lifecycle for members and agents.
+- [Org](../org/README.md) — circles, roles, and assignments.
+- [Space](../../workspace/space/README.md) — members, roles, and Spaces.
+
+<a id="model-experience"></a>
+## Model Experience
+
+Indirectly, through the services that own each kind, which log their own model-visible changes; this package adds no model input.
+
+#### KV Cache effect
+
+Independent; the package contributes nothing to a model request, so it cannot change prefix reuse.
+
+## Known Limitations and Deferred Work
+
+<a id="known-limitations-and-deferred-work"></a>
+
+- **Kinds and actions not registered.** `plugin`, `skill`, `credential`, `theme`, and `allowance`, and the actions `setAutonomy`, `setDefaultAutonomy`, `deleteRole`, `acceptInvite`, `purge`, `installPlugin`, `removePlugin`, `setPluginEnabled`, `expireConnectorAuth`, `reauthConnector`, `createSkill`, `updateSkill`, `assignSkill`, `deleteSkill`, `restoreSkill`, `createCredential`, `rotateCredential`, `deleteCredential`, `saveTheme`, `useTheme`, `deleteTheme`, and `grantAllowance` wait for their owners.
+- **Person fields.** `about`, `avatar`, `title`, `email`, `duties`, and `autonomy` have no stored home yet.
+- **Departure cascade.** `removeMember` and `retireAgent` do not reassign work; `retireAgent` returns the archive cascade of the resident profile controller only.
+- **Invitation.** `inviteMember` creates the member at once with a temporary password that only a human inviter receives in the result; there is no `invited` state yet.
+- **Team merge.** `deleteTeam` with `mergeInto` is refused until the organization registry can move a role.
+- **Agent actors.** An agent cannot invite or remove members or create Spaces, because the Space registry authorizes those by a member principal.
+
+<a id="dev-note"></a>
+### Dev Note
+
+<details>
+<summary>Working context for maintainers — click to expand</summary>
+
+None.
+
+</details>

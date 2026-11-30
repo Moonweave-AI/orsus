@@ -1,0 +1,102 @@
+---
+description: "工作区领域的人员类型：person、team、role 和 space 实体，以及设计实验室的成员、智能体、团队、角色、任职和空间动作。"
+kind: "package-reference"
+---
+
+# @moonweaveai/dsh-experimental-workspace-people
+
+[English](README.md) | 中文
+
+## 概述
+
+本包向工作区领域注册人员实体类型：`person`（成员和智能体）、`team`、`role` 和 `space`。它还注册修改这些实体的动作，名称与设计实验室一致：`createAgent`、`renameAgent`、`updateAgent`、`setAccess`、`retireAgent`、`restoreAgent`、`inviteMember`、`removeMember`、`updateMember`、`setMemberRole`、`createTeam`、`renameTeam`、`deleteTeam`、`restoreTeam`、`setTeamOwner`、`createRole`、`updateRole`、`assignRole`、`createSpace`、`renameSpace`、`deleteSpace` 和 `restoreSpace`。每个动作都通过拥有该实体的服务来修改它，因此成员和智能体适用与其他类型相同的规则、活动行、撤销和变更流。
+
+## 目录
+
+- [使用此包](#use-this-package)
+- [理解实现](#understand-the-implementation)
+- [进一步探索](#further-exploration)
+- [模型体验](#model-experience)
+- [已知限制与延期工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
+
+-----
+
+<a id="use-this-package"></a>
+## 使用此包
+
+在 `workspace-domain` 之后挂载本包，需要 `ctx.storageDomain`、`ctx.spaceRegistry`、`ctx.org`、`ctx.residents` 和 `ctx.agentManagement`。组织 profile 会挂载它。
+
+```yaml
+- name: '@moonweaveai/dsh-experimental-workspace-people'
+  config:
+    defaultAgentModel: ''
+```
+
+`defaultAgentModel` 是 `createAgent` 在未指定模型时使用的模型路由（`provider/model`）。为空表示每次创建都必须指定模型，缺少模型的创建会返回 `invalid` 和 `agent.model-required`。
+
+| 类型 | 读取的所属服务 | 实体字段 |
+|---|---|---|
+| `person` | 空间成员和 resident | `kind`（`human` 或 `agent`）、`name`、`status`；成员有 `role` 和 `admin`；智能体有 `model`、`perms`、`paused`、`frozen`；以及 `roleId` |
+| `team` | 组织 circle | `name`、`purpose`、`owner`（协调角色的持有人）、`coordinatorRole`、`parent` |
+| `role` | 组织角色 | `name`、`team`、`desc`、`holder`；团队的协调角色不对外提供 |
+| `space` | 空间注册表 | `name`、`status`（`active` 或 `trashed`）、`archived`、`members` |
+
+权限与实验室一致。`inviteMember`、`removeMember`、`setAccess`、`retireAgent`、`restoreAgent` 和 `deleteSpace` 为敏感动作：成员直接执行，非 Full 的智能体需要请求批准。其他动作为常规动作。成员必须是空间所有者或管理员；智能体的资格由生命周期服务检查。需要空间主体的成员动作（`inviteMember`、`removeMember`、`setMemberRole`、`createSpace`）会以 `people.human-only` 拒绝智能体操作者。
+
+实验室有而目前没有服务存储的人员字段（`about`、`avatar`、`title`、`email`、`duties`、`autonomy`，以及离开成员的 `reassignTo`）会以 `person.field-unsupported` 并附字段名被拒绝，不会被静默丢弃。
+
+<a id="understand-the-implementation"></a>
+## 理解实现
+
+| 文件 | 作用 |
+|---|---|
+| [`src/people.ts`](src/people.ts) | `person` 类型、智能体和成员动作 |
+| [`src/teams.ts`](src/teams.ts) | `team` 和 `role` 类型、团队、角色和任职动作 |
+| [`src/spaces.ts`](src/spaces.ts) | `space` 类型和空间动作 |
+| [`src/support.ts`](src/support.ts) | 修订计数、失败转换、管理者检查、补丁辅助 |
+| [`src/schema.ts`](src/schema.ts) | `workspace_people` 存储域 |
+
+智能体动作对成员调用 `ctx.agentManagement`，对智能体调用 `ctx.agentLifecycle`，因此创建、归档和恢复保持 resident profile controller 的日志、围栏和审批规则。团队和角色动作调用组织注册表；空间动作调用空间注册表。
+
+变更流为每个实体携带修订号，客户端只保留更高的修订号。不保存修订号的所有者（`person` 成员和 `role`）在 `workspace_people` 域（版本 1，表 `rev`，键为 `<kind>:<id>`）中有一个计数器。智能体的 `person` 修订号加上章程修订号，`team` 修订号加上 circle 修订号，因此其他界面造成的变更同样会使其增加。所属服务在这些动作之外做出的变更不会增加计数器，所以成员和角色的撤销无法检测到它们。
+
+团队通过归档其 circle 来删除，实体以 `drop` 补丁离开该类型；`restoreTeam` 是其逆操作。含有协调角色以外角色的团队执行 `deleteTeam` 会返回 `invalid` 和 `team.has-roles`，因为组织注册表无法移动或删除角色。出于同样原因，`createRole` 没有撤销。
+
+<a id="further-exploration"></a>
+## 进一步探索
+
+- [工作区领域](../workspace-domain/README.zh.md) — 本包所注册的注册表、权限、活动和撤销。
+- [Resident profile controller](../resident-profile-controller/README.zh.md) — 面向成员和智能体的智能体生命周期。
+- [组织](../org/README.zh.md) — circle、角色和任职。
+- [空间](../../workspace/space/README.zh.md) — 成员、角色和空间。
+
+<a id="model-experience"></a>
+## 模型体验
+
+间接通过拥有各类型的服务，这些服务自行记录对模型可见的变更；本包不增加模型输入。
+
+#### KV 缓存影响
+
+无关；本包不向模型请求添加任何内容，因此不会改变前缀复用。
+
+## 已知限制与延期工作
+
+<a id="known-limitations-and-deferred-work"></a>
+
+- **未注册的类型和动作。** `plugin`、`skill`、`credential`、`theme` 和 `allowance` 类型，以及 `setAutonomy`、`setDefaultAutonomy`、`deleteRole`、`acceptInvite`、`purge`、`installPlugin`、`removePlugin`、`setPluginEnabled`、`expireConnectorAuth`、`reauthConnector`、`createSkill`、`updateSkill`、`assignSkill`、`deleteSkill`、`restoreSkill`、`createCredential`、`rotateCredential`、`deleteCredential`、`saveTheme`、`useTheme`、`deleteTheme` 和 `grantAllowance` 动作，等待各自的所有者。
+- **人员字段。** `about`、`avatar`、`title`、`email`、`duties` 和 `autonomy` 目前没有存储位置。
+- **离职级联。** `removeMember` 和 `retireAgent` 不会重新分配工作；`retireAgent` 只返回 resident profile controller 的归档级联。
+- **邀请。** `inviteMember` 立即创建成员并使用临时密码，只有人类邀请者会在结果中收到该密码；目前还没有 `invited` 状态。
+- **团队合并。** 在组织注册表能够移动角色之前，带 `mergeInto` 的 `deleteTeam` 会被拒绝。
+- **智能体操作者。** 智能体不能邀请或移除成员，也不能创建空间，因为空间注册表按成员主体授权这些操作。
+
+<a id="dev-note"></a>
+### 开发备注
+
+<details>
+<summary>维护者工作上下文 — 点击展开</summary>
+
+无。
+
+</details>
