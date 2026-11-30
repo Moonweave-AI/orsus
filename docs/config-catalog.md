@@ -1487,7 +1487,7 @@ export type OwningSide = (typeof OWNING_SIDES)[number]
 ## `@moonweaveai/dsh-experimental-client-ui-home-inbox`
 
 - `inject`: `...new Set([...homeDomainInject, 'storageDomain'])`
-- `source`: [`packages/experimental/client-ui-home-inbox/src/index.ts:34`](../packages/experimental/client-ui-home-inbox/src/index.ts)
+- `source`: [`packages/experimental/client-ui-home-inbox/src/index.ts:33`](../packages/experimental/client-ui-home-inbox/src/index.ts)
 
 ```ts config-catalog
 /** Home tunables plus the two date property ids the planner writes. */
@@ -1579,39 +1579,6 @@ export interface OrganizationAccessConfig {
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-org -->
-
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-space-chat -->
-<a id="moonweaveaidsh-experimental-client-ui-space-chat"></a>
-
-## `@moonweaveai/dsh-experimental-client-ui-space-chat`
-
-- `source`: [`packages/experimental/client-ui-space-chat/src/index.ts:21`](../packages/experimental/client-ui-space-chat/src/index.ts)
-
-```ts config-catalog
-/** Chat page tunables. */
-export type PluginConfig = SpaceChatControllerConfig
-
-/** Plugin configuration after defaults are applied. */
-export interface SpaceChatControllerConfig {
-  /** Chat page tunables. */
-  readonly spaceChat: SpaceChatClientConfig
-}
-
-/** Tunables of the chat page, set under `spaceChat` in the plugin configuration. */
-export interface SpaceChatClientConfig {
-  /** Most recent messages returned with one timeline. */
-  messageLimit: number
-  /** Longest message text, and longest freeze reason, in UTF-16 code units. */
-  contentMaxChars: number
-  /** Most recent messages quoted into a work Session started from a whole conversation. */
-  workContextMessages: number
-  /** Most quoted message text in one work Session draft, in UTF-16 code units. */
-  workContextMaxChars: number
-  /** Milliseconds between reads of the agent activity projection while an agent works in the open conversation. */
-  agentStepPollMs: number
-}
-```
-<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-space-chat -->
 
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-space-views -->
 <a id="moonweaveaidsh-experimental-client-ui-space-views"></a>
@@ -2554,6 +2521,25 @@ export interface Config {}
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-workforce -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-workspace-comms -->
+<a id="moonweaveaidsh-experimental-workspace-comms"></a>
+
+## `@moonweaveai/dsh-experimental-workspace-comms`
+
+- `inject`: `workspaceDomain` · `spaceChat` · `humanInbox` · `autonomyAllowances` · `residents` · `spaceRegistry` · `storageDomain`
+- `source`: [`packages/experimental/workspace-comms/src/index.ts:45`](../packages/experimental/workspace-comms/src/index.ts)
+
+```ts config-catalog
+/** Configuration of the communication kinds. */
+export interface Config {
+  /** Most recent messages of a conversation that `query` lists. */
+  readonly historyWindow: number
+  /** Most Inbox items `query` lists for a member. */
+  readonly inboxWindow: number
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-workspace-comms -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-workspace-domain -->
 <a id="moonweaveaidsh-experimental-workspace-domain"></a>
 
@@ -2575,20 +2561,49 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-workspace-domain -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-workspace-knowledge -->
+<a id="moonweaveaidsh-experimental-workspace-knowledge"></a>
+
+## `@moonweaveai/dsh-experimental-workspace-knowledge`
+
+- `inject`: `storageDomain` · `spaceRegistry` · `workspaceDomain`
+- `source`: [`packages/experimental/workspace-knowledge/src/index.ts:33`](../packages/experimental/workspace-knowledge/src/index.ts)
+
+```ts config-catalog
+/** Configuration of the knowledge kinds. */
+export type Config = KnowledgeLimits
+
+/** Limits of the file kind. */
+export interface KnowledgeLimits {
+  /** Largest file whose text is served in a `get` or written by `writeFile`, in bytes. */
+  readonly maxInlineBytes: number
+  /** Most entries one disk reconciliation adopts per Space. */
+  readonly fileScanLimit: number
+  /** Directory under the mounted directory that holds deleted files until they are restored or purged. */
+  readonly trashDirectory: string
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-workspace-knowledge -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-workspace-people -->
 <a id="moonweaveaidsh-experimental-workspace-people"></a>
 
 ## `@moonweaveai/dsh-experimental-workspace-people`
 
-- `inject`: `workspaceDomain` · `storageDomain` · `spaceRegistry` · `org` · `residents` · `agentManagement` · `memberPreferences` · `autonomyAllowances`
-- `source`: [`packages/experimental/workspace-people/src/index.ts:36`](../packages/experimental/workspace-people/src/index.ts)
+- `inject`: `workspaceDomain` · `storageDomain` · `spaceRegistry` · `org` · `residents` · `agentManagement` · `humanInbox` · `memberPreferences` · `autonomyAllowances`
+- `source`: [`packages/experimental/workspace-people/src/index.ts:46`](../packages/experimental/workspace-people/src/index.ts)
 
 ```ts config-catalog
 /** Configuration of the people kinds. */
 export interface Config {
   /** Model route (`provider/model`) of an agent created without one. Empty requires every creation to name a model. */
   readonly defaultAgentModel: string
+  /** Autonomy of agents without an override until `setDefaultAutonomy` stores another: `ask` or `full`. */
+  readonly defaultAutonomy: Autonomy
 }
+
+/** The two autonomy choices of the lab. */
+export type Autonomy = 'ask' | 'full'
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-workspace-people -->
 
@@ -6079,8 +6094,12 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 | `@moonweaveai/dsh-experimental-client-ui-agent-team` | — | [`packages/experimental/client-ui-agent-team/src/index.ts`](../packages/experimental/client-ui-agent-team/src/index.ts) |
 | `@moonweaveai/dsh-experimental-client-ui-claude-code-mods` | — | [`packages/experimental/client-ui-claude-code-mods/src/index.ts`](../packages/experimental/client-ui-claude-code-mods/src/index.ts) |
 | `@moonweaveai/dsh-experimental-client-ui-command-palette` | — | [`packages/experimental/client-ui-command-palette/src/index.ts`](../packages/experimental/client-ui-command-palette/src/index.ts) |
+| `@moonweaveai/dsh-experimental-client-ui-comms` | — | [`packages/experimental/client-ui-comms/src/index.ts`](../packages/experimental/client-ui-comms/src/index.ts) |
+| `@moonweaveai/dsh-experimental-client-ui-customize` | — | [`packages/experimental/client-ui-customize/src/index.ts`](../packages/experimental/client-ui-customize/src/index.ts) |
+| `@moonweaveai/dsh-experimental-client-ui-docs` | — | [`packages/experimental/client-ui-docs/src/index.ts`](../packages/experimental/client-ui-docs/src/index.ts) |
 | `@moonweaveai/dsh-experimental-client-ui-files` | — | [`packages/experimental/client-ui-files/src/index.ts`](../packages/experimental/client-ui-files/src/index.ts) |
 | `@moonweaveai/dsh-experimental-client-ui-messages` | — | [`packages/experimental/client-ui-messages/src/index.ts`](../packages/experimental/client-ui-messages/src/index.ts) |
+| `@moonweaveai/dsh-experimental-client-ui-people` | — | [`packages/experimental/client-ui-people/src/index.ts`](../packages/experimental/client-ui-people/src/index.ts) |
 | `@moonweaveai/dsh-experimental-client-ui-resident` | — | [`packages/experimental/client-ui-resident/src/index.ts`](../packages/experimental/client-ui-resident/src/index.ts) |
 | `@moonweaveai/dsh-experimental-client-ui-voice-input` | — | [`packages/experimental/client-ui-voice-input/src/index.ts`](../packages/experimental/client-ui-voice-input/src/index.ts) |
 | `@moonweaveai/dsh-experimental-client-ui-work` | — | [`packages/experimental/client-ui-work/src/index.ts`](../packages/experimental/client-ui-work/src/index.ts) |

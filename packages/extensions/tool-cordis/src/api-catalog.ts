@@ -274,6 +274,37 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'agentManagement',
+    summary: 'Lifecycle of agents on behalf of a human member who may manage them (the organization owner or an admin).',
+    description: 'Lifecycle of agents on behalf of a human member who may manage them (the organization owner or an admin). The Service Provider is the resident profile controller; the consumer is the workspace actions. Standing is checked at every step like the Remote requests, and failures are the same typed refusals.',
+    methods: [
+      {
+        signature: 'create(manager: AgentManager, request: CreateAgentRequest): Promise<CreateAgentResult>',
+        description: 'Create an agent.',
+        parameters: [{ name: 'manager', description: 'member creating it.' }, { name: 'request', description: 'creation request; repeat a failed call with the same `requestId` and fields.' }],
+        returns: 'the created agent.',
+      },
+      {
+        signature: 'update(manager: AgentManager, request: UpdateAgentRequest): Promise<UpdateAgentResult>',
+        description: 'Change an agent\'s name, model, system prompt, or plugin permissions at the revision the caller read.',
+        parameters: [{ name: 'manager', description: 'member changing it.' }, { name: 'request', description: 'changed fields.' }],
+        returns: 'the committed revision.',
+      },
+      {
+        signature: 'archive(manager: AgentManager, residentId: string): Promise<ArchiveAgentResult>',
+        description: 'Archive an agent and list what was revoked.',
+        parameters: [{ name: 'manager', description: 'member archiving it.' }, { name: 'residentId', description: 'agent to archive.' }],
+        returns: 'the archived agent and its revoked items.',
+      },
+      {
+        signature: 'restore(manager: AgentManager, residentId: string): Promise<RestoreAgentResult>',
+        description: 'Restore an archived agent and list what must be granted again.',
+        parameters: [{ name: 'manager', description: 'member restoring it.' }, { name: 'residentId', description: 'agent to restore.' }],
+        returns: 'the restored agent and its re-grant list.',
+      },
+    ],
+  },
+  {
     key: 'agentPresets',
     summary: 'Registry of YAML-declared presets and the revisions live Agents retain.',
     description: 'Registry of YAML-declared presets and the revisions live Agents retain.',
@@ -3931,16 +3962,37 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'The stored role.',
       },
       {
-        signature: 'role(id: RoleId): Role | undefined',
+        signature: 'deleteRole(id: RoleId, authorize?: () => void): Promise<Role>',
+        description: 'Mark a role deleted. Its assignment history stays readable through OrgService.assignments.',
+        parameters: [{ name: 'id', description: 'role to delete.' }, { name: 'authorize', description: 'recheck admission inside the write transaction.' }],
+        returns: 'the stored tombstoned role.',
+        throws: ['OrgRoleNotFound when no live role has the id.', 'OrgInvalid when the role is the coordinator role of its circle.', 'OrgAssignmentInvalid when a member still fills the role.', 'OrgClosed when the registry is shutting down.'],
+      },
+      {
+        signature: 'restoreRole(id: RoleId, authorize?: () => void): Promise<Role>',
+        description: 'Bring a deleted role back.',
+        parameters: [{ name: 'id', description: 'deleted role.' }, { name: 'authorize', description: 'recheck admission inside the write transaction.' }],
+        returns: 'the live role.',
+        throws: ['OrgRoleNotFound when no deleted role has the id.', 'OrgCircleChangeRefused with `parent-unavailable` when the role\'s circle is archived.', 'OrgClosed when the registry is shutting down.'],
+      },
+      {
+        signature: 'moveRole(id: RoleId, circleId: CircleId, authorize?: () => void): Promise<Role>',
+        description: 'Move a role to another circle. Open and past assignments move with it.',
+        parameters: [{ name: 'id', description: 'role to move.' }, { name: 'circleId', description: 'destination circle.' }, { name: 'authorize', description: 'recheck admission inside the write transaction.' }],
+        returns: 'the moved role.',
+        throws: ['OrgRoleNotFound when no live role has the id.', 'OrgInvalid when the role is the coordinator role of its circle.', 'OrgCircleNotFound when the destination does not exist.', 'OrgCircleChangeRefused with `parent-unavailable` when the destination is archived.', 'OrgClosed when the registry is shutting down.'],
+      },
+      {
+        signature: 'role(id: RoleId, includeDeleted?: boolean): Role | undefined',
         description: 'Read one role.',
-        parameters: [{ name: 'id', description: 'role to read.' }],
+        parameters: [{ name: 'id', description: 'role to read.' }, { name: 'includeDeleted', description: 'whether to return a deleted role.' }],
         returns: 'the role, or `undefined` when none has that id.',
         throws: ['OrgClosed when the registry is shutting down.'],
       },
       {
-        signature: 'roles(circleId: CircleId): readonly Role[]',
+        signature: 'roles(circleId: CircleId, includeDeleted?: boolean): readonly Role[]',
         description: 'Read the roles of one circle in insertion order.',
-        parameters: [{ name: 'circleId', description: 'circle whose roles to read.' }],
+        parameters: [{ name: 'circleId', description: 'circle whose roles to read.' }, { name: 'includeDeleted', description: 'whether to include deleted roles.' }],
         returns: 'the circle\'s roles.',
         throws: ['OrgCircleNotFound when the circle does not exist.', 'OrgClosed when the registry is shutting down.'],
       },
@@ -11440,7 +11492,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ActionPlan',
-    declaration: 'export interface ActionPlan<R = JsonValue> {\n    readonly target: EntityRef;\n    readonly text: I18nText;\n    readonly ask?: I18nText;\n    readonly consequence?: I18nText;\n    readonly forbid?: I18nText;\n    readonly capability?: string;\n    readonly silent?: boolean;\n    readonly sensitive?: boolean;\n    readonly bindings?: readonly Binding[];\n    apply(): Promise<ApplyOutcome<R>>;\n    inverse?(outcome: ApplyOutcome<R>): ActionInverse | undefined;\n}',
+    declaration: 'export interface ActionPlan<R = JsonValue> {\n    readonly target: EntityRef;\n    readonly text: I18nText;\n    readonly ask?: I18nText;\n    readonly consequence?: I18nText;\n    readonly forbid?: I18nText;\n    readonly capability?: string;\n    readonly sensitive?: boolean;\n    readonly authority?: AuthKind;\n    readonly bindings?: readonly Binding[];\n    readonly silent?: boolean;\n    apply(): Promise<ApplyOutcome<R>>;\n    inverse?(outcome: ApplyOutcome<R>): ActionInverse | undefined;\n}',
   },
   {
     name: 'ActionReceipt',
@@ -11521,6 +11573,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'AgentHandle',
     declaration: 'export interface AgentHandle {\n    agent: Agent;\n    dispose(): Promise<void>;\n}',
+  },
+  {
+    name: 'AgentManager',
+    declaration: 'export interface AgentManager {\n    readonly principalId: string;\n    readonly spaceId: string;\n}',
   },
   {
     name: 'AgentOptions',
@@ -11648,7 +11704,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ApplyOutcome',
-    declaration: 'export interface ApplyOutcome<R> {\n    readonly value: R;\n    readonly patches: readonly EntityPatch[];\n}',
+    declaration: 'export interface ApplyOutcome<R> {\n    readonly value: R;\n    readonly patches: readonly EntityPatch[];\n    readonly effects?: readonly EntityPatch[];\n}',
   },
   {
     name: 'ApprovalDecisionOrigin',
@@ -14904,7 +14960,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'NewObjective',
-    declaration: 'export interface NewObjective {\n    readonly parent?: ObjectiveId | undefined;\n    readonly title: string;\n    readonly description?: string | undefined;\n    readonly owner: ObjectiveOwner;\n    readonly participants?: readonly MemberRef[] | undefined;\n    readonly projects?: readonly LinkedProjectId[] | undefined;\n    readonly period: ObjectivePeriod;\n    readonly state?: ObjectiveState | undefined;\n    readonly confidence?: ObjectiveConfidence | undefined;\n}',
+    declaration: 'export interface NewObjective {\n    readonly parent?: ObjectiveId | undefined;\n    readonly title: string;\n    readonly description?: string | undefined;\n    readonly owner: ObjectiveOwner;\n    readonly participants?: readonly MemberRef[] | undefined;\n    readonly projects?: readonly LinkedProjectId[] | undefined;\n    readonly period: ObjectivePeriod;\n    readonly state?: ObjectiveState | undefined;\n    readonly confidence?: ObjectiveConfidence | undefined;\n    readonly createdBy?: MemberRef | undefined;\n}',
   },
   {
     name: 'NewObjectiveCheckIn',
@@ -14932,7 +14988,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'Objective',
-    declaration: 'export interface Objective {\n    readonly id: ObjectiveId;\n    readonly parent?: ObjectiveId | undefined;\n    readonly title: string;\n    readonly description?: string | undefined;\n    readonly owner: ObjectiveOwner;\n    readonly participants?: readonly MemberRef[] | undefined;\n    readonly projects?: readonly LinkedProjectId[] | undefined;\n    readonly period: ObjectivePeriod;\n    readonly state: ObjectiveState;\n    readonly confidence?: ObjectiveConfidence | undefined;\n    readonly archived?: true | undefined;\n    readonly createdAt: number;\n    readonly updatedAt: number;\n}',
+    declaration: 'export interface Objective {\n    readonly id: ObjectiveId;\n    readonly parent?: ObjectiveId | undefined;\n    readonly title: string;\n    readonly description?: string | undefined;\n    readonly owner: ObjectiveOwner;\n    readonly participants?: readonly MemberRef[] | undefined;\n    readonly projects?: readonly LinkedProjectId[] | undefined;\n    readonly period: ObjectivePeriod;\n    readonly state: ObjectiveState;\n    readonly confidence?: ObjectiveConfidence | undefined;\n    readonly archived?: true | undefined;\n    readonly createdBy?: MemberRef | undefined;\n    readonly trashedAt?: number | undefined;\n    readonly createdAt: number;\n    readonly updatedAt: number;\n}',
   },
   {
     name: 'ObjectiveBindingResolver',
@@ -14960,7 +15016,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ObjectivePatch',
-    declaration: 'export interface ObjectivePatch {\n    readonly parent?: ObjectiveId | null;\n    readonly title?: string;\n    readonly description?: string | null;\n    readonly owner?: ObjectiveOwner;\n    readonly participants?: readonly MemberRef[];\n    readonly projects?: readonly LinkedProjectId[];\n    readonly period?: ObjectivePeriod;\n    readonly state?: ObjectiveState | undefined;\n    readonly confidence?: ObjectiveConfidence | null;\n    readonly archived?: boolean;\n}',
+    declaration: 'export interface ObjectivePatch {\n    readonly parent?: ObjectiveId | null;\n    readonly title?: string;\n    readonly description?: string | null;\n    readonly owner?: ObjectiveOwner;\n    readonly participants?: readonly MemberRef[];\n    readonly projects?: readonly LinkedProjectId[];\n    readonly period?: ObjectivePeriod;\n    readonly state?: ObjectiveState | undefined;\n    readonly confidence?: ObjectiveConfidence | null;\n    readonly archived?: boolean;\n    readonly trashed?: boolean;\n}',
   },
   {
     name: 'ObjectivePeriod',
@@ -16100,7 +16156,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'Role',
-    declaration: 'export interface Role {\n    readonly id: RoleId;\n    readonly circleId: CircleId;\n    readonly name: string;\n    readonly purpose: string;\n    readonly accountabilities: readonly string[];\n    readonly templateRef?: string | undefined;\n}',
+    declaration: 'export interface Role {\n    readonly id: RoleId;\n    readonly circleId: CircleId;\n    readonly name: string;\n    readonly purpose: string;\n    readonly accountabilities: readonly string[];\n    readonly templateRef?: string | undefined;\n    readonly deletedAt?: number | undefined;\n}',
   },
   {
     name: 'RoleId',

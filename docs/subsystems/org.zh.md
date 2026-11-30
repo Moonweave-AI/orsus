@@ -332,21 +332,60 @@ createRole(input: NewRole, authorize?: () => void): Promise<Role>
 updateRole(id: RoleId, patch: Pick<Role, 'name' | 'purpose' | 'accountabilities'>, authorize?: () => void): Promise<Role>
 
 /**
+ * Mark a role deleted. Its assignment history stays readable through {@link OrgService.assignments}.
+ * @param id - role to delete.
+ * @param authorize - recheck admission inside the write transaction.
+ * @returns the stored tombstoned role.
+ * @throws OrgRoleNotFound when no live role has the id.
+ * @throws OrgInvalid when the role is the coordinator role of its circle.
+ * @throws OrgAssignmentInvalid when a member still fills the role.
+ * @throws OrgClosed when the registry is shutting down.
+ */
+deleteRole(id: RoleId, authorize?: () => void): Promise<Role>
+
+/**
+ * Bring a deleted role back.
+ * @param id - deleted role.
+ * @param authorize - recheck admission inside the write transaction.
+ * @returns the live role.
+ * @throws OrgRoleNotFound when no deleted role has the id.
+ * @throws OrgCircleChangeRefused with `parent-unavailable` when the role's circle is archived.
+ * @throws OrgClosed when the registry is shutting down.
+ */
+restoreRole(id: RoleId, authorize?: () => void): Promise<Role>
+
+/**
+ * Move a role to another circle. Open and past assignments move with it.
+ * @param id - role to move.
+ * @param circleId - destination circle.
+ * @param authorize - recheck admission inside the write transaction.
+ * @returns the moved role.
+ * @throws OrgRoleNotFound when no live role has the id.
+ * @throws OrgInvalid when the role is the coordinator role of its circle.
+ * @throws OrgCircleNotFound when the destination does not exist.
+ * @throws OrgCircleChangeRefused with `parent-unavailable` when the destination is archived.
+ * @throws OrgClosed when the registry is shutting down.
+ */
+moveRole(id: RoleId, circleId: CircleId, authorize?: () => void): Promise<Role>
+
+/**
  * Read one role.
  * @param id - role to read.
+ * @param includeDeleted - whether to return a deleted role.
  * @returns the role, or `undefined` when none has that id.
  * @throws OrgClosed when the registry is shutting down.
  */
-role(id: RoleId): Role | undefined
+role(id: RoleId, includeDeleted?: boolean): Role | undefined
 
 /**
  * Read the roles of one circle in insertion order.
  * @param circleId - circle whose roles to read.
+ * @param includeDeleted - whether to include deleted roles.
  * @returns the circle's roles.
  * @throws OrgCircleNotFound when the circle does not exist.
  * @throws OrgClosed when the registry is shutting down.
  */
-roles(circleId: CircleId): readonly Role[]
+roles(circleId: CircleId, includeDeleted?: boolean): readonly Role[]
 
 /**
  * Open an assignment, closing any open assignment of the same role in the same write.
