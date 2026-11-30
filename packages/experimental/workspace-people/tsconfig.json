@@ -1,0 +1,30 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "lib/types"
+  },
+  "include": [
+    "src"
+  ],
+  "references": [
+    { "path": "../resident" },
+    { "path": "../org" },
+    { "path": "../autonomy" },
+    { "path": "../automations" },
+    { "path": "../objectives" },
+    { "path": "../resident-profile-controller" },
+    { "path": "../workspace-domain" },
+    { "path": "../human-inbox" },
+    { "path": "../../boot/plugin-manager" },
+    { "path": "../../mcp/mcp-resources" },
+    { "path": "../../skill/skill" },
+    { "path": "../../../vendor/cosmokit" },
+    { "path": "../../../vendor/cordis" },
+    { "path": "../../../vendor/schemastery" },
+    { "path": "../../util/values" },
+    { "path": "../../storage/storage-domain" },
+    { "path": "../../workspace/space" },
+    { "path": "../../settings/member-preferences" }
+  ]
+}

@@ -53,6 +53,7 @@ Create a circle, then store its coordinator role with the minted id, then assign
 | `createCircle` / `circle` / `circles` | Store a circle. The returned `coordinatorRole` is an id only; the role row is a later `createRole`. |
 | `updateCircle` | `CirclePatch` changes the name, purpose, responsibility labels, or parent. A null parent moves the circle to the root. |
 | `createRole` / `role` / `roles` | Store a role in an existing circle. Pass the circle's `coordinatorRole` as `id` for that role. |
+| `deleteRole` / `restoreRole` / `moveRole` | Tombstone a role that nobody fills, bring it back, or move it to another active circle with its assignments. The coordinator role cannot be deleted or moved. `role` and `roles` take `includeDeleted`. |
 | `assignVacant` | Atomically fill a vacant role; an occupied role fails with `OrgAssignmentInvalid` without ending its assignment. |
 | `assign` / `endAssignment` / `assignments` | Open an assignment, or set `until` on the open one. A new assignment closes the previous open assignment of that role. |
 | `coordinatorOf(circleId)` | Return the member who currently fills the circle's coordinator role. |
@@ -69,7 +70,7 @@ An objection round is unresolved when one entry is not marked `resolved: true`. 
 
 ### Storage
 
-The `circle`, `role`, `assignment`, and `decision_record` domains each have a `records` table. Creating a circle saves its minted coordinator role id. Assignment history stays in the assignment domain, keyed by role id and `since`.
+The `circle`, `role`, `assignment`, and `decision_record` domains each have a `records` table. Creating a circle saves its minted coordinator role id. Assignment history stays in the assignment domain, keyed by role id and `since`. Role domain version 2 adds the optional `deletedAt` tombstone; opening a version 1 role domain upgrades it by changing only the version stamp.
 
 Circle creation, edits, archive, and restore write the new revision and its history entry in one transaction. Archived circles are omitted from active reads. Archival requires no held roles, active children, or open decisions. Restoring requires an active parent if one is recorded. Restoring an earlier revision updates its name, purpose, domains, and parent as a new active revision. Edits can compare the revision displayed to the owner.
 

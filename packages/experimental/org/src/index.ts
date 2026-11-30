@@ -13,7 +13,7 @@ import type {} from '@moonweaveai/dsh-experimental-human-inbox'
 import type {} from '@moonweaveai/dsh-storage-domain'
 import { OrgInvalid } from './errors.ts'
 import {
-  assignmentDomainSpec, circleDomainSpec, decisionRecordDomainSpec, roleDomainSpec,
+  assignmentDomainSpec, circleDomainSpec, decisionRecordDomainSpec, roleDomainMigration, roleDomainSpec,
 } from './schema.ts'
 import { OrgRegistry } from './service.ts'
 import type { OrgDomains } from './service.ts'
@@ -123,7 +123,7 @@ async function openDomains(ctx: Context): Promise<OrgDomains> {
     const circle = await ctx.storageDomain.open(circleDomainSpec)
     opened.push(circle)
     await circle.transaction(() => undefined)
-    const role = await ctx.storageDomain.open(roleDomainSpec)
+    const role = await ctx.storageDomain.open(roleDomainSpec, roleDomainMigration)
     opened.push(role)
     await role.transaction(() => undefined)
     const assignment = await ctx.storageDomain.open(assignmentDomainSpec)

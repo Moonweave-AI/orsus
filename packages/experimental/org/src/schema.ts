@@ -5,6 +5,7 @@
  */
 
 import { z } from 'zod'
+import type { KvMigration } from '@moonweaveai/dsh-storage'
 import { defineDomain, domainTable } from '@moonweaveai/dsh-storage-domain'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import { CircleId, DecisionRecordId, DECISION_OUTCOMES, RoleId } from './types.ts'
@@ -66,6 +67,7 @@ export const roleSchema: z.ZodType<Role> = z.object({
   purpose: z.string().min(1),
   accountabilities: z.array(z.string().min(1)),
   templateRef: z.string().min(1).optional(),
+  deletedAt: epochMs.optional(),
 })
 
 /** Schema of a stored {@link Assignment}. */
@@ -97,15 +99,18 @@ export const circleDomainSpec = defineDomain({
   },
 })
 
-/** Role domain. Its only table is `records`, keyed by role id. */
+/** Role domain. Its only table is `records`, keyed by role id. Version 2 adds the optional `deletedAt` tombstone. */
 export const roleDomainSpec = defineDomain({
   name: 'role',
-  version: 1,
+  version: 2,
   layout: 'single',
   tables: {
     records: domainTable<RoleId, Role>(roleSchema),
   },
 })
+
+/** Version 1 to 2 of the role domain: every version 1 record is valid in version 2, so only the version stamp changes. */
+export const roleDomainMigration: KvMigration = { fromVersion: 1, prepare: () => [] }
 
 const handoffReceipt = z.strictObject({ expected: assignmentSchema, successor: memberRef, result: assignmentSchema })
 

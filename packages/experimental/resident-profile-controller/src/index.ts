@@ -25,7 +25,7 @@ import { registerAgentDirectory } from './agent-directory.ts'
 import { registerCharterAccess } from './charter-access.ts'
 import { agentJournalDomainSpec } from './agent-journal.ts'
 import { AgentLifecycle, type AgentActor } from './agent-lifecycle.ts'
-import type { AgentLifecycleService } from './agent-lifecycle-service.ts'
+import type { AgentLifecycleService, AgentManagementService, AgentManager } from './agent-lifecycle-service.ts'
 import { Config } from './config.ts'
 import { readPluginCatalog } from './plugin-catalog.ts'
 import { dailySpend, modelUsage, visibleRoles } from './roster.ts'
@@ -69,7 +69,7 @@ import type {
 export * from './types.ts'
 export * from './errors.ts'
 export * from './config.ts'
-export type { AgentLifecycleService, OwnerCreateAgentRequest } from './agent-lifecycle-service.ts'
+export type { AgentLifecycleService, AgentManagementService, AgentManager, OwnerCreateAgentRequest } from './agent-lifecycle-service.ts'
 export { PERMISSION_PRESET_IDS, permissionPresets } from './permission-presets.ts'
 export { AGENT_APPROVAL_SECTION, agentApprovalTrigger, type AgentOperation } from './charter-access.ts'
 
@@ -77,6 +77,8 @@ declare module '@moonweaveai/cordis' {
   interface Context {
     /** Agent lifecycle for agent callers: create, configure, retire, and restore inside the caller's own grants. */
     agentLifecycle: AgentLifecycleService
+    /** Agent lifecycle for a human member who may manage agents. */
+    agentManagement: AgentManagementService
   }
 }
 
@@ -119,6 +121,7 @@ export class ResidentProfileController extends TypertRemoteService {
     }, 'resident profile agent lifecycle')
     this.lifecycle = lifecycle
     this.ctx.effect(() => this.ctx.provide('agentLifecycle', this.agentService()), 'agent lifecycle for agents')
+    this.ctx.effect(() => this.ctx.provide('agentManagement', this.managementService()), 'agent lifecycle for managing members')
     registerAgentDirectory(this.ctx, resident => lifecycle.status(resident),
       (spaceId, request) => this.agentService().createForOwner(spaceId, request))
     // A persona page holds an agent's access grants; it is not a document people browse in the Space.
@@ -457,6 +460,47 @@ export class ResidentProfileController extends TypertRemoteService {
         return await this.refreshing(actor, this.agents().restore(actor, this.sameSpace(actor, residentId).id))
       },
     }
+  }
+
+  /** Lifecycle operations for a managing member, validated like the Remote requests. */
+  private managementService(): AgentManagementService {
+    return {
+      create: async (manager, request) => {
+        const actor = this.managerActor(manager)
+        assertKeys(request, ['requestId', 'name', 'roleId', 'model', 'systemPrompt', 'pluginPermissions'])
+        assertCreation(request)
+        if (request.roleId !== undefined) assertBounded(request.roleId, 'roleId', MAX_ID_LENGTH)
+        return await this.refreshing(actor, this.agents().create(actor, { ...request, name: request.name.trim() }))
+      },
+      update: async (manager, request) => {
+        const actor = this.managerActor(manager)
+        assertKeys(request, ['residentId', 'expectedRevision', 'name', 'model', 'systemPrompt', 'pluginPermissions'])
+        assertUpdate(request)
+        const resident = this.sameSpace(actor, request.residentId)
+        return await this.agents().update(actor, resident.id,
+          request.name === undefined ? request : { ...request, name: request.name.trim() })
+      },
+      archive: async (manager, residentId) => {
+        const actor = this.managerActor(manager)
+        return await this.refreshing(actor, this.agents().archive(actor, this.sameSpace(actor, residentId).id))
+      },
+      restore: async (manager, residentId) => {
+        const actor = this.managerActor(manager)
+        return await this.refreshing(actor, this.agents().restore(actor, this.sameSpace(actor, residentId).id))
+      },
+    }
+  }
+
+  /** Authorize a managing member named by the workspace domain; every recheck repeats the standing checks. */
+  private managerActor(manager: AgentManager): AgentActor {
+    const member: VerifiedSpaceMember = { kind: 'space-member', spaceId: brandString<VerifiedSpaceMember['spaceId']>(manager.spaceId),
+      principalId: brandString<VerifiedSpaceMember['principalId']>(manager.principalId) }
+    const standing = (): void => {
+      this.assertHuman(member)
+      if (!this.canManage(member)) throw forbidden('only the organization owner or an admin can manage agents')
+    }
+    standing()
+    return { principal: manager.principalId, spaceId: manager.spaceId, origin: { kind: 'human' }, standing, recheck: standing }
   }
 
   /** Resolve an agent of the acting agent's Space. An unknown agent and one of another Space look the same. */

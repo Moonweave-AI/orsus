@@ -69,6 +69,8 @@ kind: "package-reference"
 
 智能体调用方使用 `ctx.agentLifecycle`，[tool-resident](../tool-resident/README.zh.md) 的 `agent_create`、`agent_configure`、`agent_retire` 与 `agent_restore` 工具是它的薄封装。这些工具归类为 `workforce`：L2 时由成员批准该调用，L3 时调用直接运行并被报告。服务使每个结果保持在调用者自身授权之内，任何人授予的都不超过自己所持有的：拒绝调用者没有的插件或级别、将新智能体每个自主类别限制在创建者的级别、将其每日费用上限限制在创建者上限扣除其已创建智能体后的剩余额度、对已创建 `maxAgentsPerCreator` 个未归档智能体的创建者以 `resident-profile/creator-limit` 拒绝再创建、拒绝修改权限高于调用者的智能体、拒绝调用者归档自己。章程审批是收件箱保存的、由该智能体发给负责人的简报，解析器仅在该智能体的章程仍授予 workforce L2 或更高时接受它。请求不携带角色、自主级别或预算。 `createForOwner(spaceId, request)` 由模型工具调用创建智能体；请求使用目录权限预设（`careful`、`balanced` 或 `hands-off`），而不是插件权限。控制器将其注册为 Space 智能体目录的 `create`，因此 `canti_team_apply create` 经由它创建。调用所在的会话经 `ctx.agents.currentInitiator()` 决定权限：驻留智能体的会话以该智能体身份创建，走上述带上限和完全或询问自主规则的路径；成员自己的会话为负责人创建，但从不自行决定审批：调用会向收件箱发布草稿并以 `resident-profile/approval-required` 拒绝，直到负责人作出决定，之后用相同的 `requestId` 重复调用即可完成创建。没有会话的调用被拒绝。
 
+管理智能体的成员使用 `ctx.agentManagement`，它与 `createAgent`、`updateAgent`、`archiveAgent` 和 `restoreAgent` 这几个 Remote 做同样的事，区别只在于成员由调用方指定而不是从 Peer 读取。[workspace-people](../workspace-people/README.zh.md) 的工作区动作会调用它。它像 Remote 一样在每一步检查成员的资格。
+
 `presets` 为 `careful`（只读）、`balanced`（可读，写入前询问）与 `hands-off`（插件提供时可写）各给出每个插件一项权限；没有合适权限的插件不在其中。
 
 智能体同时构成空间的[智能体目录](../../workspace/space/README.zh.md)，因此任务可以指派给智能体。已创建完成、未归档、未被暂停冻结且职责未暂停的智能体，可在其身份页所在空间接受指派。已归档的智能体保留已持有的任务，不再接受新任务。指派不会向智能体授予页面访问权、工具权限或审批权。

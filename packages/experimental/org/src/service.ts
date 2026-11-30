@@ -187,7 +187,7 @@ export class OrgRegistry implements OrgService {
         authorize?.()
         const roles = tx.table('records')
         const existing = roles.get(id)
-        if (existing === undefined) throw new OrgRoleNotFound(id)
+        if (existing === undefined || existing.deletedAt !== undefined) throw new OrgRoleNotFound(id)
         this.requireActiveCircle(existing.circleId)
         const updated = { ...existing, name: requiredText(patch.name, 'name'), purpose: requiredText(patch.purpose, 'purpose'),
           accountabilities: labels(patch.accountabilities, 'accountabilities') }
@@ -199,18 +199,47 @@ export class OrgRegistry implements OrgService {
   }
 
   /** @inheritDoc */
-  role(id: RoleId): Role | undefined {
-    this.assertOpen()
-    const found = this.domains.role.table('records').get(id)
-    return found === undefined ? undefined : structuredClone(found)
+  deleteRole(id: RoleId, authorize?: () => void): Promise<Role> {
+    return this.changeRole(id, authorize, (role) => {
+      if (this.circle(role.circleId, true)?.coordinatorRole === id) throw new OrgInvalid('the coordinator role cannot be deleted')
+      for (const [, row] of this.domains.assignment.table('records').entries()) {
+        if (row.roleId === id && row.until === undefined) throw new OrgAssignmentInvalid('the role is held')
+      }
+      return { ...role, deletedAt: this.now() }
+    })
   }
 
   /** @inheritDoc */
-  roles(circleId: CircleId): readonly Role[] {
+  restoreRole(id: RoleId, authorize?: () => void): Promise<Role> {
+    return this.changeRole(id, authorize, (role) => {
+      this.requireActiveCircle(role.circleId)
+      const { deletedAt: _deletedAt, ...live } = role
+      return live
+    }, true)
+  }
+
+  /** @inheritDoc */
+  moveRole(id: RoleId, circleId: CircleId, authorize?: () => void): Promise<Role> {
+    return this.changeRole(id, authorize, (role) => {
+      if (this.circle(role.circleId, true)?.coordinatorRole === id) throw new OrgInvalid('the coordinator role cannot move')
+      this.requireActiveCircle(circleId)
+      return { ...role, circleId }
+    })
+  }
+
+  /** @inheritDoc */
+  role(id: RoleId, includeDeleted = false): Role | undefined {
+    this.assertOpen()
+    const found = this.domains.role.table('records').get(id)
+    return found === undefined || (!includeDeleted && found.deletedAt !== undefined) ? undefined : structuredClone(found)
+  }
+
+  /** @inheritDoc */
+  roles(circleId: CircleId, includeDeleted = false): readonly Role[] {
     this.assertOpen()
     if (this.domains.circle.table('records').get(circleId) === undefined) throw new OrgCircleNotFound(circleId)
     return [...this.domains.role.table('records').entries()]
-      .filter(([, row]) => row.circleId === circleId)
+      .filter(([, row]) => row.circleId === circleId && (includeDeleted || row.deletedAt === undefined))
       .map(([, row]) => structuredClone(row))
   }
 
@@ -321,7 +350,7 @@ export class OrgRegistry implements OrgService {
   /** @inheritDoc */
   assignments(roleId: RoleId): readonly Assignment[] {
     this.assertOpen()
-    this.requireRole(roleId)
+    this.requireRole(roleId, true)
     return [...this.domains.assignment.table('records').entries()]
       .filter(([, row]) => row.roleId === roleId)
       .map(([, row]) => structuredClone(row))
@@ -498,10 +527,23 @@ export class OrgRegistry implements OrgService {
     return circle
   }
 
-  private requireRole(roleId: RoleId): Role {
+  private requireRole(roleId: RoleId, includeDeleted = false): Role {
     const role = this.domains.role.table('records').get(roleId)
-    if (role === undefined) throw new OrgRoleNotFound(roleId)
+    if (role === undefined || (!includeDeleted && role.deletedAt !== undefined)) throw new OrgRoleNotFound(roleId)
     return role
+  }
+
+  private changeRole(
+    id: RoleId, authorize: (() => void) | undefined, change: (role: Role) => Role, deleted = false,
+  ): Promise<Role> {
+    return this.serial(async () => structuredClone(await this.domains.role.transaction((tx) => {
+      authorize?.()
+      const stored = this.requireRole(id, deleted)
+      if ((stored.deletedAt !== undefined) !== deleted) throw new OrgRoleNotFound(id)
+      const next = change(stored)
+      tx.table('records').put(id, next)
+      return next
+    })))
   }
 
   private requireOpen(id: DecisionRecordId): DecisionRecord {

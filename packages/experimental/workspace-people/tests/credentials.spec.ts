@@ -1,0 +1,103 @@
+/** The credential inventory kind: names, providers, and the plugins that rely on each secret; never a value. */
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { EntityId } from '@moonweaveai/dsh-experimental-workspace-domain'
+import { setup, type Host } from './harness.ts'
+
+const hosts: Host[] = []
+afterEach(async () => {
+  vi.restoreAllMocks()
+  vi.useRealTimers()
+  for (const host of hosts.splice(0).reverse()) await host.ctx.fiber.dispose()
+})
+async function fixture() {
+  const host = await setup({
+    bundles: [
+      { name: 'pkg-a', installed: true, enabled: true, meta: { title: 'Alpha' } }, { name: 'pkg-b', installed: true, enabled: false },
+    ],
+    servers: [{ name: 'crm', oauth: true }],
+  })
+  hosts.push(host)
+  return host
+}
+
+describe('createCredential', () => {
+  it('records a reference with its provider and users, never a value, and undo deletes it', async () => {
+    const { act, human, owner, domain, undo, changes } = await fixture()
+    const done = await act('createCredential', { name: 'Search key', provider: 'Brave', usedBy: ['pkg-b', 'pkg-b'] }, human(owner))
+    expect(done).toMatchObject({ ok: true, value: 'search-key' })
+    const row = domain.get('credential', EntityId('search-key'), human(owner))!
+    expect(row).toMatchObject({ name: 'Search key', provider: 'Brave', usedBy: ['pkg-b'], by: owner, rev: 2 })
+    expect(Object.keys(row).toSorted()).toEqual(['by', 'id', 'name', 'provider', 'rev', 'rotatedAt', 'usedBy'])
+    expect(changes.at(-1)?.patches.map(patch => patch.kind)).toEqual(['credential'])
+    const gone = await act('deleteCredential', { id: 'search-key' }, human(owner))
+    expect(gone).toMatchObject({ ok: false, status: 'in-use', bindings: [{ kind: 'plugin', id: 'pkg-b', label: 'pkg-b' }] })
+    expect(await undo(done, human(owner))).toMatchObject({ ok: false })
+  })
+
+  it('undoes the creation of an unused credential', async () => {
+    const { act, human, owner, domain, undo } = await fixture()
+    const done = await act('createCredential', { name: 'Solo', provider: 'X' }, human(owner))
+    expect(await undo(done, human(owner))).toMatchObject({ ok: true })
+    expect(domain.get('credential', EntityId('solo'), human(owner))).toBeUndefined()
+  })
+
+  it('refuses a taken name and an unknown plugin, and numbers a repeated id', async () => {
+    const { act, human, owner, member, registry, domain } = await fixture()
+    await act('createCredential', { name: 'Key', provider: 'X' }, human(owner))
+    expect(await act('createCredential', { name: 'KEY', provider: 'X' }, human(member))).toMatchObject({ reason: { key: 'credential.name-taken' } })
+    expect(await act('createCredential', { name: 'Other', provider: 'X', usedBy: ['zzz'] }, human(owner))).toMatchObject({ reason: { key: 'plugin.not-found' } })
+    expect(await act('createCredential', { name: '  ', provider: 'X' }, human(owner))).toMatchObject({ ok: false, status: 'invalid' })
+    const other = await registry.createSpace('Other')
+    const outsider = (await registry.inviteMember(other.id, null, 'Ola', 'owner', 'password-ola')).principalId
+    expect(await act('createCredential', { name: 'Key', provider: 'Y' }, human(outsider, other.id))).toMatchObject({ value: 'key-2' })
+    expect(domain.query('credential', {}, human(owner)).items.map(item => item.id)).toEqual(['key'])
+    expect(domain.get('credential', EntityId('key-2'), human(owner))).toBeUndefined()
+  })
+})
+
+describe('rotateCredential and deleteCredential', () => {
+  it('stamps the rotation time and offers no undo', async () => {
+    const { act, human, owner, domain } = await fixture()
+    await act('createCredential', { name: 'Key', provider: 'X' }, human(owner))
+    const before = domain.get('credential', EntityId('key'), human(owner))!['rotatedAt'] as number
+    vi.setSystemTime(before + 5000)
+    const rotated = await act('rotateCredential', { id: 'key' }, human(owner))
+    expect(rotated).toMatchObject({ ok: true })
+    expect(rotated).not.toHaveProperty('undo')
+    expect(domain.get('credential', EntityId('key'), human(owner))).toMatchObject({ rotatedAt: before + 5000, rev: 3 })
+    expect(await act('rotateCredential', { id: 'nope' }, human(owner))).toMatchObject({ reason: { key: 'credential.not-found' } })
+  })
+
+  it('deletes an unused credential at once, and stops on plugins that use it until forced', async () => {
+    const { act, human, owner, domain, manager, changes } = await fixture()
+    await act('createCredential', { name: 'Used', provider: 'X', usedBy: ['pkg-a', 'pkg-b', 'mcp:crm', 'pkg-a'] }, human(owner))
+    const stopped = await act('deleteCredential', { id: 'used' }, human(owner))
+    expect(stopped).toMatchObject({ ok: false, status: 'in-use' })
+    expect((stopped as { bindings: { id: string; label: string }[] }).bindings.map(binding => [binding.id, binding.label])).toEqual([
+      ['pkg-a', 'Alpha'], ['pkg-b', 'pkg-b'], ['mcp:crm', 'crm'],
+    ])
+    const done = await act('deleteCredential', { id: 'used' }, human(owner), true)
+    expect(done).toMatchObject({ ok: true })
+    expect(done).not.toHaveProperty('undo')
+    expect(manager.setBundleEnabled.mock.calls).toEqual([['pkg-a', false]])
+    expect(domain.get('credential', EntityId('used'), human(owner))).toBeUndefined()
+    expect(domain.get('plugin', EntityId('pkg-a'), human(owner))).toMatchObject({ on: false })
+    expect(changes.at(-1)?.patches.map(patch => `${patch.kind}:${patch.op}`).toSorted()).toEqual(['credential:drop', 'plugin:put'])
+    await act('createCredential', { name: 'Free', provider: 'X' }, human(owner))
+    expect(await act('deleteCredential', { id: 'free' }, human(owner))).toMatchObject({ ok: true })
+  })
+
+  it('names a plugin that is no longer listed by its id', async () => {
+    const { act, human, owner } = await fixture()
+    await act('createCredential', { name: 'Used', provider: 'X', usedBy: ['pkg-b'] }, human(owner))
+    await act('removePlugin', { id: 'pkg-b' }, human(owner))
+    expect(await act('deleteCredential', { id: 'used' }, human(owner))).toMatchObject({ bindings: [{ id: 'pkg-b', label: 'pkg-b' }] })
+  })
+
+  it('asks a member before an agent deletes a credential', async () => {
+    const { act, human, agent, owner, domain } = await fixture()
+    await act('createCredential', { name: 'Free', provider: 'X' }, human(owner))
+    expect(await act('deleteCredential', { id: 'free' }, agent('ask'))).toMatchObject({ ok: false, status: 'pending' })
+    expect(domain.get('credential', EntityId('free'), human(owner))).toBeDefined()
+  })
+})
