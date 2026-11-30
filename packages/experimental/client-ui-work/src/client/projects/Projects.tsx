@@ -10,6 +10,7 @@ import { ActivityDialog } from './Activity.tsx'
 import { CancelTaskDialog, ManageViewsDialog, MergeTasksDialog, MilestonesDialog, ProjectDialog, SaveViewDialog, TrashDialog } from './Dialogs.tsx'
 import { ExportDialog, ImportDialog } from './ImportExport.tsx'
 import { ManageLabelsDialog } from './ManageLabels.tsx'
+import { Peek } from './Peek.tsx'
 import { ListView, type GroupBy, type Ops } from './ListView.tsx'
 import { ProjectCards } from './ProjectCards.tsx'
 import { TimelineView } from './TimelineView.tsx'
@@ -98,6 +99,12 @@ export function ProjectsPage({ state, onRetry }: { state: 'loading' | 'error' | 
     archive: () => { void d.act(() => actions.archiveTask({ id: x.id }), { ok: t('taskArchived') }) },
     manageLabels: () => { setMore('labels') },
   }, menuCtx)
+  const peeked = tasks.find(x => x.id === peekId)
+  const order = visible.map(x => x.id)
+  const nav = (dir: 1 | -1): void => {
+    const next = order[(order.indexOf(peekId ?? '') + dir + order.length) % order.length]
+    if (next !== undefined) setPeekId(next)
+  }
   const rowMenu = (target: HTMLElement): lab.MenuEntry[] => {
     const id = target.closest('[data-row]')?.getAttribute('data-row')
     const x = id === null || id === undefined ? undefined : tasks.find(y => y.id === id)
@@ -174,6 +181,15 @@ export function ProjectsPage({ state, onRetry }: { state: 'loading' | 'error' | 
               {view === 'timeline' && <lab.Segmented collapse value={zoom} onChange={setZoom} items={[{ id: 'week', label: t('weeks') }, { id: 'month', label: t('months') }]} />}
             </div>
           )}
+          <lab.OverlayPanel open={peeked !== undefined && tab === 'tasks'} onClose={() => { setPeekId(null) }} dockKey="peek.projects" label={t('taskDetails')}>
+            {peeked !== undefined && (
+              <Peek key={peeked.id} task={peeked} all={tasks}
+                onPatch={(p) => { ops.patch(peeked.id, p) }} onClose={() => { setPeekId(null) }}
+                onNav={nav}
+                onOpen={setPeekId} menu={taskMenu(peeked)} onManageLabels={() => { setMore('labels') }}
+                onMilestones={() => { setMsProject(peeked.project); setMore('milestones') }} />
+            )}
+          </lab.OverlayPanel>
           <lab.ContextMenu width={240} items={rowMenu}>
             <div className={css['pj-body']}>
               {tab === 'projects' ? <div className={css['pj-scroll']}><ProjectCards tasks={tasks} onEdit={setEditProj} onMilestones={(p) => { setMsProject(p.id); setMore('milestones') }} onOpen={(p) => { setTab('tasks'); setFilters({ ...emptyFilters(), project: new Set([p.id]) }) }} /></div>

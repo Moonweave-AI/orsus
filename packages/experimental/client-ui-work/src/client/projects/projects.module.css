@@ -392,4 +392,8 @@
 .pj-chipb[data-on='true'] { background: var(--dsx-accent-soft); color: var(--dsx-accent-text); }
 .pj-fpanel { display: flex; flex-direction: column; gap: 8px; padding: 10px; max-height: 420px; overflow: auto; }
 .pj-fcheck { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--dsw-text-1); }
-.pj-ipchip { display: inline-flex; align-items: center; gap: 6px; }
+.pj-ipchip { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px 0 4px; border-radius: 11px; background: var(--dsw-state-selected); font-size: 13px; }
+.pj-ipval { display: inline-flex; align-items: center; min-height: 28px; padding: 0 8px; margin: 0 -8px; border-radius: var(--dsw-radius-6); font-size: 14px; color: var(--dsw-text-1); text-align: left; max-width: 100%; background: none; border: 0; cursor: pointer; }
+.pj-ipval:hover { background: var(--dsw-state-hover); }
+.pj-ipval:focus-visible { box-shadow: 0 0 0 2px var(--dsx-accent-fill); outline: 0; }
+.pj-ipchips { display: inline-flex; flex-wrap: wrap; gap: 4px; }

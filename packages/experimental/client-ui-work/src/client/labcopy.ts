@@ -485,6 +485,8 @@ export const zh = {
   'moreMenu': '更多',
   'trashP1': '回收站（{p1}）…',
   'activityMenu': '动态…',
+  'p1IsBlockedByThis': '{p1} 直接或间接被这项任务阻塞，再加会形成循环依赖。',
+  'taskDetails': '任务详情',
 }
 
 /** Keys of the `work` namespace. */
@@ -972,4 +974,6 @@ export const en = {
   'moreMenu': 'More',
   'trashP1': 'Trash ({p1})…',
   'activityMenu': 'Activity…',
+  'p1IsBlockedByThis': '{p1} is blocked by this task, directly or through other tasks. Adding it would create a loop.',
+  'taskDetails': 'Task details',
 } satisfies Record<WorkKey, string>

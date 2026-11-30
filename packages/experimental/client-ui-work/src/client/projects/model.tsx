@@ -31,7 +31,7 @@ export interface Task {
   labels: Id[]
   start: number | null
   due: number | null
-  est?: number
+  est?: number | null
   blocked?: boolean
   blockedBy?: Id[]
   relates?: Id[]
@@ -39,7 +39,7 @@ export interface Task {
   subs?: { title: Bi; done: boolean }[]
   recurring?: boolean
   created: number
-  milestone?: Id
+  milestone?: Id | null
   trashed?: boolean
   archived?: boolean
   by?: Id
@@ -222,7 +222,7 @@ export interface TaskDef
   prio?: Prio
   due?: number | null
   start?: number | null
-  milestone?: Id
+  milestone?: Id | null
   desc?: Bi }
 
 /** Store operations of the task views. */
