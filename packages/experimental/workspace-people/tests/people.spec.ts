@@ -178,7 +178,7 @@ describe('member actions', () => {
     const { act, undo, human, owner, agent, domain, registry, space } = await fixture()
     const invited = await act('inviteMember', { email: 'New@Example.com', name: 'Newt' }, human(owner))
     expect(invited.ok && (invited.value as { tempPassword: string }).tempPassword.length).toBeGreaterThan(8)
-    const id = (invited as { value: { id: string } }).value.id
+    const id = invited.ok ? (invited.value as { id: string }).id : ''
     expect(domain.get('person', EntityId(id), human(owner))).toMatchObject({ name: 'Newt', role: 'member', status: 'invited', email: 'new@example.com' })
     expect((await undo(invited, human(owner))).ok).toBe(true)
     expect(domain.get('person', EntityId(id), human(owner))).toBeUndefined()
@@ -195,7 +195,10 @@ describe('member actions', () => {
 
   it('accepts an invitation as the invited member or a manager, once', async () => {
     const { act, human, owner, member, domain, changes, space } = await fixture()
-    const invite = async (email: string) => ((await act('inviteMember', { email }, human(owner))) as { value: { id: string } }).value.id
+    const invite = async (email: string) => {
+      const result = await act('inviteMember', { email }, human(owner))
+      return result.ok ? (result.value as { id: string }).id : ''
+    }
     const first = await invite('a@example.com')
     const second = await invite('b@example.com')
     await expect(act('acceptInvite', { id: first }, human(member))).resolves.toMatchObject({ reason: { key: 'people.manager-only' } })
@@ -334,7 +337,7 @@ describe('autonomy', () => {
     const full = await act('setAutonomy', { agent: 'ask', autonomy: 'full' }, human(owner))
     expect(full.ok).toBe(true)
     expect(residents.get('ask')!.charter.autonomy).toEqual(FULL)
-    expect(amendCharter.mock.calls.at(-1)![3]).toMatchObject({ kind: 'human', principal: owner, requestId: expect.stringMatching(/^item-/) })
+    expect((amendCharter.mock.calls.at(-1) as readonly unknown[])[3]).toMatchObject({ kind: 'human', principal: owner, requestId: expect.stringMatching(/^item-/) })
     expect(domain.get('person', EntityId('ask'), human(owner))).toMatchObject({ autonomy: 'full' })
     expect((await undo(full, human(owner))).ok).toBe(true)
     expect(domain.get('person', EntityId('ask'), human(owner))).toMatchObject({ autonomy: null })

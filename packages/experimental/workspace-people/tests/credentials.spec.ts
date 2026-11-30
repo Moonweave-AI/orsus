@@ -73,7 +73,7 @@ describe('rotateCredential and deleteCredential', () => {
     await act('createCredential', { name: 'Used', provider: 'X', usedBy: ['pkg-a', 'pkg-b', 'mcp:crm', 'pkg-a'] }, human(owner))
     const stopped = await act('deleteCredential', { id: 'used' }, human(owner))
     expect(stopped).toMatchObject({ ok: false, status: 'in-use' })
-    expect((stopped as { bindings: { id: string; label: string }[] }).bindings.map(binding => [binding.id, binding.label])).toEqual([
+    expect(!stopped.ok && stopped.status === 'in-use' ? stopped.bindings.map(binding => [binding.id, binding.label]) : []).toEqual([
       ['pkg-a', 'Alpha'], ['pkg-b', 'pkg-b'], ['mcp:crm', 'crm'],
     ])
     const done = await act('deleteCredential', { id: 'used' }, human(owner), true)

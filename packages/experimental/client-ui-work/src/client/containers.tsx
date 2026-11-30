@@ -29,17 +29,25 @@ export interface ContainerProps {
   readonly locale: string
   /** Current time in epoch milliseconds. */
   readonly now: () => number
+  /** Optional external subscription to open the New Task or New Project dialog. */
+  readonly onCreateRequest?: ((listener: (kind: 'task' | 'project') => void) => () => void) | undefined
 }
 
 /**
- * Request each kind once and derive the page load state.
+ * Request each kind once and derive the page load state from the required kinds.
  * @param props - container props.
  * @param snapshot - current store state.
- * @param kinds - kinds the page shows.
- * @returns `error` when any kind failed, `loading` until all are ready, else `ready`.
+ * @param kinds - required kinds that gate page readiness.
+ * @param optional - optional cross-area kinds loaded without blocking readiness.
+ * @returns `error` when any required kind failed, `loading` until all required kinds are ready, else `ready`.
  */
-export function useKinds({ load }: ContainerProps, snapshot: WorkspaceState, kinds: readonly KindName[]): PageState {
-  const key = kinds.join(',')
+export function useKinds(
+  { load }: ContainerProps,
+  snapshot: WorkspaceState,
+  kinds: readonly KindName[],
+  optional: readonly string[] = [],
+): PageState {
+  const key = [...kinds, ...optional].join(',')
   useEffect(() => { for (const kind of key.split(',') as KindName[]) load(kind) }, [load, key])
   const views = kinds.map(kind => snapshot.kinds[kind]?.status)
   if (views.includes('error')) return 'error'
@@ -53,7 +61,7 @@ export function useKinds({ load }: ContainerProps, snapshot: WorkspaceState, kin
  */
 export function ProjectsContainer(props: ContainerProps) {
   const snapshot = props.useSnapshot(state => state)
-  const state = useKinds(props, snapshot, ['project', 'task', 'label', 'view', 'milestone'])
+  const state = useKinds(props, snapshot, ['project', 'task', 'label', 'view', 'milestone'], ['person', 'comment', 'attachment', 'run', 'inbox'])
   const { act, t, locale, now } = props
   const run =
     useCallback((call: Call, force: boolean):
@@ -65,7 +73,7 @@ export function ProjectsContainer(props: ContainerProps) {
   )
   return (
     <WorkProvider model={model}>
-      <ProjectsPage state={state} onRetry={props.refetch} />
+      <ProjectsPage state={state} onRetry={props.refetch} onCreateRequest={props.onCreateRequest} />
     </WorkProvider>
   )
 }
@@ -77,7 +85,7 @@ export function ProjectsContainer(props: ContainerProps) {
  */
 export function CalendarContainer(props: ContainerProps) {
   const snapshot = props.useSnapshot(state => state)
-  const state = useKinds(props, snapshot, ['block', 'task', 'project', 'label', 'milestone'])
+  const state = useKinds(props, snapshot, ['block', 'task', 'project', 'label', 'milestone'], ['person'])
   const { act, t, locale, now } = props
   const run = useCallback((call: Call, force: boolean): Promise<StoreResult> => (
     act(call.action, call.input as JsonValue, force ? { force } : undefined)

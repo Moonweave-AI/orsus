@@ -19,10 +19,10 @@ const settle = async (): Promise<void> => { await vi.waitFor(() => { expect(true
 describe('outcomes', () => {
   it('maps applied, pending, unavailable, refused, and known reasons', async () => {
     const undo = vi.fn(async () => ({ ok: true as const, value: null, id: 'u', patches: [] }))
-    const applied = outcomeOf({ ok: true, value: 1, id: 'a', patches: [], undo: { id: 'a', label: { key: 'x' }, undo } as never })
+    const applied = outcomeOf({ ok: true, value: 1, id: 'a' as never, patches: [], undo: { id: 'a', label: { key: 'x' }, undo } as never })
     expect(applied).toMatchObject({ ok: true, value: 1 })
     expect(await (applied as { undo: () => Promise<unknown> }).undo()).toMatchObject({ ok: true })
-    expect(outcomeOf({ ok: true, value: 2, id: 'a', patches: [] })).toEqual({ ok: true, value: 2 })
+    expect(outcomeOf({ ok: true, value: 2, id: 'a' as never, patches: [] })).toEqual({ ok: true, value: 2 })
     expect(outcomeOf({ ok: false, status: 'pending', reason: { key: 'k' }, itemId: 'i' } as never)).toEqual({ ok: false, key: 'reason.pending' })
     expect(outcomeOf({ ok: false, status: 'unavailable', reason: { key: 'k' }, error: { code: 'c', message: 'm' } } as never)).toEqual({ ok: false, key: 'reason.unavailable' })
     expect(outcomeOf({ ok: false, status: 'refused', reason: { key: 'knowledge.changed' } })).toEqual({ ok: false, key: 'reason.knowledge.changed' })
@@ -195,7 +195,8 @@ describe('commands', () => {
 describe('body without text', () => {
   it('opens a doc the Host holds without a body as an empty page', async () => {
     const { controller, store } = make(doc('a'))
-    store.read.mockResolvedValueOnce({ ok: true, value: { ...doc('a'), body: undefined } })
+    const { body: _body, ...bare } = doc('a')
+    store.read.mockResolvedValueOnce({ ok: true, value: bare })
     controller.select('a')
     await vi.waitFor(() => { expect(controller.ui.getSnapshot().body).toMatchObject({ status: 'ready', text: '' }) })
   })

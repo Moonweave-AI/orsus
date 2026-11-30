@@ -24,6 +24,13 @@ import { en as sessionEn, NS as SESSION_NS, zh as sessionZh } from '../session/l
 import { SessionChrome } from '../session/SessionChrome.tsx'
 import '../session/translate.ts'
 
+declare module '@moonweaveai/cordis' {
+  interface Context {
+    /** Open the Inbox panel and select one item by id. */
+    uiCommsOpenInboxItem?: (id: string) => void
+  }
+}
+
 declare module '@moonweaveai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** Messages page copy. */
@@ -75,10 +82,26 @@ export function apply(ctx: ClientContext): void {
     name: 'main', key: MESSAGES_PANEL, locale: MESSAGES_NS,
     inject: () => ({ ...messages, self: messages.self, t: tMessages }),
   }, MessagesPage))
+  const inboxFocusListeners = new Set<(id: string) => void>()
+  let pendingInboxFocus: string | undefined
+  const onFocusItem = (listener: (id: string) => void): () => void => {
+    inboxFocusListeners.add(listener)
+    if (pendingInboxFocus !== undefined) {
+      const id = pendingInboxFocus
+      pendingInboxFocus = undefined
+      listener(id)
+    }
+    return () => { inboxFocusListeners.delete(listener) }
+  }
+  ctx.effect(() => ctx.provide('uiCommsOpenInboxItem', (id: string) => {
+    ctx.get('layout')?.selectPanel(INBOX_PANEL)
+    if (inboxFocusListeners.size === 0) pendingInboxFocus = id
+    else for (const listener of inboxFocusListeners) listener(id)
+  }), 'client-ui-comms: open inbox item')
   ctx.slots.inject('main', () => ctx.slots.register({
     name: 'main', key: INBOX_PANEL, locale: INBOX_NS,
     inject: () => ({
-      ...inbox, t: tInbox,
+      ...inbox, t: tInbox, onFocusItem,
       onOpenNotifications: ctx.get('settingsNavigation') === undefined ? undefined : () => { ctx.get('settingsNavigation')?.openSection('general') },
     }),
   }, InboxHost))

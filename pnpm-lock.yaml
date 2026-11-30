@@ -9467,6 +9467,9 @@ importers:
       '@moonweaveai/dsh-experimental-client-ui-people':
         specifier: workspace:*
         version: link:../client-ui-people
+      '@moonweaveai/dsh-experimental-client-ui-work':
+        specifier: workspace:*
+        version: link:../client-ui-work
       '@moonweaveai/dsh-experimental-client-workspace-store':
         specifier: workspace:*
         version: link:../client-workspace-store
@@ -13166,9 +13169,15 @@ importers:
       '@moonweaveai/dsh-experimental-space-chat':
         specifier: workspace:*
         version: link:../space-chat
+      '@moonweaveai/dsh-experimental-space-peer-auth':
+        specifier: workspace:*
+        version: link:../space-peer-auth
       '@moonweaveai/dsh-experimental-workspace-domain':
         specifier: workspace:*
         version: link:../workspace-domain
+      '@moonweaveai/dsh-schedule':
+        specifier: workspace:*
+        version: link:../../schedule/schedule
       '@moonweaveai/dsh-session':
         specifier: workspace:*
         version: link:../../core/session

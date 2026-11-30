@@ -7,9 +7,10 @@ import {
   IconWarningTriangleOutlineRegular, Toast, lab,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/dsh-client-ui-slots'
-import type { CustomizeController, CustomizeModel, Outcome } from './controller.ts'
+import type { AutomationItem, CustomizeController, CustomizeModel, Outcome } from './controller.ts'
 import type { CustomizeT } from './locales.ts'
 import type { PluginEntity, SkillEntity } from './types.ts'
+import { AutomationEditor, AutomationPeek, AutomationsTab } from './Automations.tsx'
 import { PluginPage } from './PluginPage.tsx'
 import css from './Customize.module.css'
 
@@ -26,7 +27,7 @@ export interface CustomizeProps extends CustomizeInjected {
   readonly useModel: SnapshotSelectorHook<CustomizeModel>
 }
 
-type Tab = 'plugins' | 'discover' | 'connectors' | 'skills'
+type Tab = 'plugins' | 'discover' | 'connectors' | 'skills' | 'automations'
 type Filter = 'all' | 'on' | 'attn'
 type Notice = { readonly text: string; readonly undo?: (() => Promise<Outcome>) | undefined }
 
@@ -300,7 +301,12 @@ function Confirm({ t, title, lines, confirm, onConfirm, onClose }: { readonly t:
   )
 }
 
-type Dlg = { readonly kind: 'skill'; readonly skill?: SkillEntity } | { readonly kind: 'remove'; readonly item: PluginEntity } | { readonly kind: 'delete'; readonly skill: SkillEntity }
+type Dlg =
+  | { readonly kind: 'skill'; readonly skill?: SkillEntity }
+  | { readonly kind: 'remove'; readonly item: PluginEntity }
+  | { readonly kind: 'delete'; readonly skill: SkillEntity }
+  | { readonly kind: 'automation'; readonly item?: AutomationItem }
+  | { readonly kind: 'deleteAutomation'; readonly item: AutomationItem }
 
 /**
  * Customize page.
@@ -329,21 +335,29 @@ export function Customize({ t, useModel, commands }: CustomizeProps): ReactNode 
   const attention = model.connectors.filter(needsAttention).length
   const selPlugin = [...model.plugins, ...model.connectors].find(item => item.id === sel)
   const selSkill = model.skills.find(skill => skill.id === sel)
+  const selAuto = model.automations.find(item => item.id === sel)
   const tabProps: TabProps = { t, model, q, filter, sel, onOpen: open, onEnable: enable, onInstall: install, onReauth: reauth }
-  const searchable = tab !== 'skills' || model.skills.length > 0
-  const primary = tab === 'skills' && model.skills.length > 0 ? <Button v="primary" icon={IconPlusOutlineRegular} onClick={() => { setDialog({ kind: 'skill' }) }}>{t('newSkill')}</Button> : null
+  const searchable = (tab !== 'skills' || model.skills.length > 0) && (tab !== 'automations' || model.automations.length > 0)
+  const primary = tab === 'skills' && model.skills.length > 0
+    ? <Button v="primary" icon={IconPlusOutlineRegular} onClick={() => { setDialog({ kind: 'skill' }) }}>{t('newSkill')}</Button>
+    : tab === 'automations' && model.automations.length > 0
+      ? <Button v="primary" icon={IconPlusOutlineRegular} onClick={() => { setDialog({ kind: 'automation' }) }}>{t('newAutomation')}</Button>
+      : null
   let body: ReactNode
   if (model.status === 'error') body = <ErrorState title={t('couldNotLoadCustomize')} desc={t('theConnectionToTheWorkspace')} retryLabel={t('retry')} onRetry={() => { commands.reload() }} />
   else if (model.status === 'loading') body = <Rows label={t('loading')} />
   else if (tab === 'plugins') body = <PluginsTab {...tabProps} />
   else if (tab === 'discover') body = <DiscoverTab {...tabProps} />
   else if (tab === 'connectors') body = <ConnectorsTab {...tabProps} />
+  else if (tab === 'automations') body = <AutomationsTab t={t} model={model} q={q} sel={sel} onOpen={open} onNew={() => { setDialog({ kind: 'automation' }) }} onToggle={(item, on) => { run(commands.setAutomationActive(item.kind, item.id, on), on ? t('resumed') : t('paused')) }} />
   else body = <SkillsTab t={t} model={model} q={q} sel={sel} onOpen={open} onNew={() => { setDialog({ kind: 'skill' }) }} onSkillOn={(id, on) => { run(commands.setSkillOn(id, on), on ? t('enabled') : t('disabled')) }} />
-  const peek = selPlugin !== undefined && tab !== 'skills'
+  const peek = selPlugin !== undefined && tab !== 'skills' && tab !== 'automations'
     ? <PluginPeek t={t} model={model} item={selPlugin} onClose={() => { setSel('') }} onEnable={enable} onInstall={install} onReauth={reauth} onRemove={(item) => { setDialog({ kind: 'remove', item }) }} onOpenPage={setPage} />
     : selSkill !== undefined && tab === 'skills'
       ? <SkillPeek t={t} model={model} skill={selSkill} onClose={() => { setSel('') }} onEdit={() => { setDialog({ kind: 'skill', skill: selSkill }) }} onDelete={() => { setDialog({ kind: 'delete', skill: selSkill }) }} />
-      : null
+      : selAuto !== undefined && tab === 'automations'
+        ? <AutomationPeek t={t} model={model} item={selAuto} onClose={() => { setSel('') }} onToggle={(on) => { run(commands.setAutomationActive(selAuto.kind, selAuto.id, on), on ? t('resumed') : t('paused')) }} onRunNow={() => { run(commands.runNow(selAuto.kind, selAuto.id), t('runStarted')) }} onEdit={() => { setDialog({ kind: 'automation', item: selAuto }) }} onDelete={() => { setDialog({ kind: 'deleteAutomation', item: selAuto }) }} />
+        : null
   return (
     <div className={css.cz}>
       {page !== null && <PluginPage t={t} model={model} item={[...model.plugins, ...model.connectors].find(item => item.id === page)} backLabel={tab === 'discover' ? t('discover') : tab === 'connectors' ? t('connectorsApps') : t('plugins')} onBack={() => { setPage(null) }} onEnable={enable} onInstall={install} onRemove={(item) => { setDialog({ kind: 'remove', item }) }} />}
@@ -356,12 +370,13 @@ export function Customize({ t, useModel, commands }: CustomizeProps): ReactNode 
             { id: 'discover', label: t('discover') },
             { id: 'connectors', label: t('connectorsApps'), count: model.connectors.length },
             { id: 'skills', label: t('skills'), count: model.skills.length },
+            { id: 'automations', label: t('automations'), count: model.automations.length },
           ]} />
           {searchable && tab !== 'discover' && (
             <div className={css.bar}>
-              <div className={css.input}><I icon={IconSearchOutlineRegular} /><input aria-label={t('search')} placeholder={tab === 'plugins' ? t('searchPlugins') : tab === 'connectors' ? t('searchConnectors') : t('searchSkills')} value={q} onChange={(event) => { setQ(event.target.value) }} />{q !== '' && <button type="button" className={css.clear} aria-label={t('clearSearch')} onClick={() => { setQ('') }}><I icon={IconCloseOutlineRegular} size={14} /></button>}</div>
+              <div className={css.input}><I icon={IconSearchOutlineRegular} /><input aria-label={t('search')} placeholder={tab === 'plugins' ? t('searchPlugins') : tab === 'connectors' ? t('searchConnectors') : tab === 'automations' ? t('searchAutomations') : t('searchSkills')} value={q} onChange={(event) => { setQ(event.target.value) }} />{q !== '' && <button type="button" className={css.clear} aria-label={t('clearSearch')} onClick={() => { setQ('') }}><I icon={IconCloseOutlineRegular} size={14} /></button>}</div>
               <span className={css.grow} />
-              {tab !== 'skills' && <Segmented variant="light" value={filter} onChange={setFilter} items={[{ id: 'all', label: t('all') }, { id: 'on', label: t('enabled') }, ...tab === 'connectors' ? [{ id: 'attn' as const, label: attention > 0 ? t('needsAttention', { n: attention }) : t('needsAttention') }] : []]} />}
+              {tab !== 'skills' && tab !== 'automations' && <Segmented variant="light" value={filter} onChange={setFilter} items={[{ id: 'all', label: t('all') }, { id: 'on', label: t('enabled') }, ...tab === 'connectors' ? [{ id: 'attn' as const, label: attention > 0 ? t('needsAttention', { n: attention }) : t('needsAttention') }] : []]} />}
             </div>
           )}
           {tab === 'discover' && <div className={css.bar}><div className={css.input}><I icon={IconSearchOutlineRegular} /><input aria-label={t('searchTheMarketplace')} placeholder={t('searchPluginsAndConnectors')} value={q} onChange={(event) => { setQ(event.target.value) }} /></div></div>}
@@ -370,6 +385,8 @@ export function Customize({ t, useModel, commands }: CustomizeProps): ReactNode 
       </div>}
       {page === null && peek !== null && <aside className={css.aside}>{peek}</aside>}
       {dialog?.kind === 'skill' && <SkillEditor t={t} model={model} skill={dialog.skill} onClose={() => { setDialog(null) }} onSave={(draft) => { setDialog(null); run(commands.saveSkill(draft, dialog.skill), dialog.skill === undefined ? t('skillCreated') : t('skillSaved')) }} />}
+      {dialog?.kind === 'automation' && <AutomationEditor t={t} model={model} item={dialog.item} onClose={() => { setDialog(null) }} onSave={(draft) => { setDialog(null); run(commands.saveAutomation(draft, dialog.item), dialog.item === undefined ? t('automationCreated') : t('automationSaved')) }} />}
+      {dialog?.kind === 'deleteAutomation' && <Confirm t={t} title={t('deleteAutomation', { name: dialog.item.title })} confirm={t('delete')} lines={[t('deleteAutomationConfirm')]} onClose={() => { setDialog(null) }} onConfirm={() => { const { item } = dialog; setDialog(null); setSel(''); run(commands.deleteAutomationItem(item.kind, item.id), t('automationDeleted')) }} />}
       {dialog?.kind === 'delete' && <Confirm t={t} title={t('deleteSkill', { name: dialog.skill.name[1] })} confirm={t('delete')} lines={[...dialog.skill.agents.length > 0 ? [t('canNoLongerLoadIt', { names: dialog.skill.agents.map(id => model.agents.find(agent => agent.id === id)?.name ?? id).join(t('list.sep')) })] : [], t('runningSessionsOnlyNoticeOn')]} onClose={() => { setDialog(null) }} onConfirm={() => { const { skill } = dialog; setDialog(null); setSel(''); run(commands.deleteSkill(skill.id), t('skillDeleted')) }} />}
       {dialog?.kind === 'remove' && <Confirm t={t} title={t('remove', { name: dialog.item.name })} confirm={t('removeAction')} lines={[t('callsInFlightFinishFirst'), ...(dialog.item.agents ?? []).length > 0 ? [t('loseItsTools', { names: (dialog.item.agents ?? []).map(id => model.agents.find(agent => agent.id === id)?.name ?? id).join(t('list.sep')) })] : []]} onClose={() => { setDialog(null) }} onConfirm={() => { const { item } = dialog; setDialog(null); setSel(''); run(commands.remove(item.id), t('removed')) }} />}
       {notice !== null && <Toast text={notice.text} tone="success" {...notice.undo === undefined ? {} : { actions: [{ label: t('undo'), onClick: () => { void notice.undo?.().then((outcome) => { report(outcome, t('undone')) }) } }] }} onDone={() => { setNotice(null) }} />}

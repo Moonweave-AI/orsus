@@ -84,10 +84,11 @@ export const doc_trashSchema = z.object({
 /** Stored value of {@link doc_trashSchema}. */
 export type DocTrashRow = z.infer<typeof doc_trashSchema>
 
-/** One comment on a goal. Goals are not Space pages, so their comments live here instead of in the ledger. */
+/** One comment on a goal or a workspace-work task that does not live as a Space ledger page. */
 export const goalCommentSchema = z.object({
   id: z.string().min(1),
   spaceId: z.string().min(1),
+  kind: z.enum(['goal', 'task']).optional(),
   goalId: z.string().min(1),
   by: z.string().min(1),
   text: z.string(),

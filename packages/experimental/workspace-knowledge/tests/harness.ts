@@ -64,11 +64,11 @@ export async function setup() {
   await ctx.plugin(domainPlugin, domainPlugin.Config({ approvalTtlMinutes: 60, activityPageSize: 50, activityScanLimit: 200 }))
   let knowledge: Awaited<ReturnType<typeof ctx.storageDomain.open<typeof workspaceKnowledgeSpec>>> | undefined
   const open = ctx.storageDomain.open.bind(ctx.storageDomain)
-  vi.spyOn(ctx.storageDomain, 'open').mockImplementation(async (spec: never) => {
+  vi.spyOn(ctx.storageDomain, 'open').mockImplementation((async (spec: Parameters<typeof open>[0]) => {
     const opened = await open(spec)
-    if ((spec as { name: string }).name === 'workspace_knowledge') knowledge = opened
+    if (spec.name === 'workspace_knowledge') knowledge = opened as never
     return opened
-  })
+  }) as typeof open)
   await ctx.plugin(plugin, plugin.Config({ maxInlineBytes: 64, fileScanLimit: 50, trashDirectory: '.dsh-trash' }))
   const domain = ctx.workspaceDomain
   const changes: WorkspaceChange[] = []

@@ -158,6 +158,10 @@ const extraZh = {
   'p1People': '{p1} 人', 'p1Selected': '{p1} 项', 'p1Selected2': '已选 {p1} 项', 'p1StartsOnlyAfterYou': '{p1} 会在你点“开始运行”之后才动手。', 'p1Tasks': '{p1} 项任务',
   'p1TasksHaveNoDatesAnd': '{p1} 项任务没有日期，不在时间线上', 'removeP1Filter': '移除{p1}筛选', 'saveCurrentView2': '保存当前视图', 'startARunWithP1': '让 {p1} 开始运行', 'viewSaved': '视图已保存',
   'undo': '撤销', 'sentToTheInbox': '已发送到收件箱', 'refused': '操作被拒绝', 'inUse': '这些内容正在使用', 'stopAndDelete': '停止并删除', 'cancel': '取消', 'close': '关闭',
+  'agentRun': '智能体运行', 'startRun': '开始运行', 'stopRun': '停止运行', 'runRunning': '运行中', 'runStopped': '已停止',
+  'runStarted': '已开始运行', 'runStoppedToast': '已停止运行', 'comments': '评论', 'addComment': '发表评论', 'commentPlaceholder': '写一条评论…',
+  'resolve': '标为已解决', 'reopen': '重新打开', 'resolved': '已解决', 'noCommentsYet': '还没有评论。',
+  'attachments': '附件', 'addAttachment': '添加附件', 'attachmentNamePlaceholder': '文件名，例如 spec.pdf', 'noAttachmentsYet': '还没有附件。',
 } as const
 
 const extraEn: Record<keyof typeof extraZh, string> = {
@@ -172,6 +176,10 @@ const extraEn: Record<keyof typeof extraZh, string> = {
   'p1People': '{p1} people', 'p1Selected': '{p1} selected', 'p1Selected2': '{p1} selected', 'p1StartsOnlyAfterYou': '{p1} starts only after you press Start run.', 'p1Tasks': '{p1} tasks',
   'p1TasksHaveNoDatesAnd': '{p1} tasks have no dates and are not on the timeline', 'removeP1Filter': 'Remove {p1} filter', 'saveCurrentView2': 'Save current view', 'startARunWithP1': 'Start a run with {p1}', 'viewSaved': 'View saved',
   'undo': 'Undo', 'sentToTheInbox': 'Sent to the Inbox', 'refused': 'Refused', 'inUse': 'These items are in use', 'stopAndDelete': 'Stop and delete', 'cancel': 'Cancel', 'close': 'Close',
+  'agentRun': 'Agent run', 'startRun': 'Start run', 'stopRun': 'Stop run', 'runRunning': 'Running', 'runStopped': 'Stopped',
+  'runStarted': 'Run started', 'runStoppedToast': 'Run stopped', 'comments': 'Comments', 'addComment': 'Comment', 'commentPlaceholder': 'Write a comment…',
+  'resolve': 'Resolve', 'reopen': 'Reopen', 'resolved': 'Resolved', 'noCommentsYet': 'No comments yet.',
+  'attachments': 'Attachments', 'addAttachment': 'Add attachment', 'attachmentNamePlaceholder': 'File name, e.g. spec.pdf', 'noAttachmentsYet': 'No attachments yet.',
 }
 
 /** Simplified Chinese dictionary and key source. */

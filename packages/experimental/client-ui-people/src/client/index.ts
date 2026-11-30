@@ -15,6 +15,7 @@ import { Org } from './Org.tsx'
 import { PersonPeek, ROLE_PEEK_PREFIX } from './Peek.tsx'
 import { OrgIcon } from './OrgIcon.tsx'
 import './types.ts'
+export type { AllowanceEntity, Duty, PersonEntity, RoleEntity, TeamEntity, Waiting } from './types.ts'
 
 declare module '@moonweaveai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {

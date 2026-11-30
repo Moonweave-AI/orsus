@@ -79,6 +79,63 @@ export interface BlockEntity extends EntityBase {
   readonly run?: string
 }
 
+/** One execution log entry of a schedule or automation. */
+export interface RunLogEntry {
+  readonly id: string
+  readonly at: number
+  readonly status: 'ok' | 'failed'
+  readonly by: string
+  readonly manual?: boolean
+}
+
+/** One agent run. */
+export interface RunEntity extends EntityBase {
+  readonly agent: string
+  readonly title: string
+  readonly task?: string
+  readonly project?: string
+  readonly session?: string
+  readonly status: 'planned' | 'running' | 'done' | 'stopped'
+  readonly startedAt: number
+}
+
+/** One recurring schedule. */
+export interface ScheduleEntity extends EntityBase {
+  readonly title: string
+  readonly owner: string
+  readonly every: string
+  readonly project?: string
+  readonly paused: boolean
+  readonly pausedBy?: 'retire' | 'user' | 'project'
+  readonly instruction?: string
+  readonly overlap?: 'skip' | 'queue' | 'allow'
+  readonly notify?: boolean
+  readonly history?: readonly RunLogEntry[]
+}
+
+/** One event-driven automation. */
+export interface AutomationEntity extends EntityBase {
+  readonly title: string
+  readonly owner: string
+  readonly trigger: string
+  readonly project?: string
+  readonly on: boolean
+  readonly pausedBy?: 'retire' | 'user' | 'project'
+  readonly instruction?: string
+  readonly overlap?: 'skip' | 'queue' | 'allow'
+  readonly notify?: boolean
+  readonly history?: readonly RunLogEntry[]
+}
+
+/** One attachment on a task, doc, or goal. */
+export interface AttachmentEntity extends EntityBase {
+  readonly on: { readonly kind: 'doc' | 'task' | 'goal'; readonly id: string }
+  readonly name: string
+  readonly size: number
+  readonly by: string
+  readonly at: number
+}
+
 declare module '@moonweaveai/dsh-experimental-client-workspace-store/client' {
   interface WorkspaceKinds {
     /** Work area projects. */
@@ -91,6 +148,14 @@ declare module '@moonweaveai/dsh-experimental-client-workspace-store/client' {
     milestone: MilestoneEntity
     /** Work area calendar blocks. */
     block: BlockEntity
+    /** Work area agent runs. */
+    run: RunEntity
+    /** Work area recurring schedules. */
+    schedule: ScheduleEntity
+    /** Work area event-driven automations. */
+    automation: AutomationEntity
+    /** Attachments on tasks, docs, and goals. */
+    attachment: AttachmentEntity
   }
 }
 

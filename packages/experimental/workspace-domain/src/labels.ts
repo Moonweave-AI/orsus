@@ -30,6 +30,7 @@ const recolorInput = z.object({
   /** `null` clears the color. */
   color: z.string().min(1).max(32).nullable() })
 const deleteInput = z.object({ id: z.string().min(1) })
+const mergeInput = z.object({ from: z.string().min(1), into: z.string().min(1) })
 
 function entityOf(label: LabelRecord): WorkspaceEntity {
   return { id: EntityId(label.id), rev: label.rev, name: label.name, ...label.color === undefined ? {} : { color: label.color } }
@@ -60,12 +61,96 @@ async function remove(domain: LabelDomain, planned: LabelRecord): Promise<ApplyO
 }
 
 /**
- * Register the `label` kind and its four actions.
+ * Register the `label` kind and its actions (both the `label.*` names and the design lab's camelCase names, plus `mergeLabel`).
  * @param workspace - the domain to register with.
  * @param domain - the open workspace storage domain.
  * @returns one disposer that removes every registration.
  */
 export function registerLabels(workspace: WorkspaceDomainService, domain: LabelDomain): () => void {
+  const createDef: ActionDefinition<z.infer<typeof createInput>, WorkspaceEntity> = {
+    authority: 'routine',
+    input: createInput,
+    plan(input, actor) {
+      const id = input.id ?? randomUUID()
+      if (domain.table('label').get(id) !== undefined) throw new WorkspaceActionInvalid({ key: 'label.exists' })
+      const label: LabelRecord = {
+        id,
+        spaceId: actor.spaceId,
+        name: input.name,
+        rev: input.rev ?? 1,
+        ...input.color === undefined ? {} : { color: input.color },
+      }
+      return {
+        target: { kind: LABEL_KIND, id: EntityId(id), label: input.name },
+        text: { key: 'label.created', params: { name: input.name } },
+        apply: () => store(domain, undefined, label),
+        inverse: () => ({ action: 'label.delete', input: { id } }),
+      }
+    },
+  }
+  const renameDef: ActionDefinition<z.infer<typeof renameInput>, WorkspaceEntity> = {
+    authority: 'routine',
+    input: renameInput,
+    plan(input, actor) {
+      const before = ownLabel(domain, input.id, actor)
+      return {
+        target: { kind: LABEL_KIND, id: EntityId(before.id), label: input.name },
+        text: { key: 'label.renamed', params: { from: before.name, to: input.name } },
+        apply: () => store(domain, before, { ...before, name: input.name, rev: before.rev + 1 }),
+        inverse: () => ({ action: 'label.rename', input: { id: before.id, name: before.name } }),
+      }
+    },
+  }
+  const recolorDef: ActionDefinition<z.infer<typeof recolorInput>, WorkspaceEntity> = {
+    authority: 'routine',
+    input: recolorInput,
+    plan(input, actor) {
+      const before = ownLabel(domain, input.id, actor)
+      return {
+        target: { kind: LABEL_KIND, id: EntityId(before.id), label: before.name },
+        text: { key: 'label.recolored', params: { name: before.name } },
+        apply: () => {
+          const { color: _color, ...bare } = before
+          return store(domain, before, { ...bare, ...input.color === null ? {} : { color: input.color }, rev: before.rev + 1 })
+        },
+        inverse: () => ({ action: 'label.recolor', input: { id: before.id, color: before.color ?? null } }),
+      }
+    },
+  }
+  const deleteDef: ActionDefinition<z.infer<typeof deleteInput>, WorkspaceEntity> = {
+    authority: 'routine',
+    input: deleteInput,
+    plan(input, actor) {
+      const before = ownLabel(domain, input.id, actor)
+      return {
+        target: { kind: LABEL_KIND, id: EntityId(before.id), label: before.name },
+        text: { key: 'label.deleted', params: { name: before.name } },
+        apply: () => remove(domain, before),
+        inverse: () => ({ action: 'label.create', input: { id: before.id, name: before.name, rev: before.rev + 2, ...before.color === undefined ? {} : { color: before.color } } }),
+      }
+    },
+  }
+  const mergeDef: ActionDefinition<z.infer<typeof mergeInput>, WorkspaceEntity> = {
+    authority: 'routine',
+    input: mergeInput,
+    plan(input, actor) {
+      const source = ownLabel(domain, input.from, actor)
+      const target = ownLabel(domain, input.into, actor)
+      if (source.id === target.id) throw new WorkspaceActionInvalid({ key: 'label.merge-self' })
+      return {
+        target: { kind: LABEL_KIND, id: EntityId(target.id), label: target.name },
+        text: { key: 'label.merged', params: { from: source.name, into: target.name } },
+        apply: async () => {
+          const removed = await remove(domain, source)
+          return { value: entityOf(target), patches: removed.patches }
+        },
+        inverse: () => ({
+          action: 'label.create',
+          input: { id: source.id, name: source.name, rev: source.rev + 2, ...source.color === undefined ? {} : { color: source.color } },
+        }),
+      }
+    },
+  }
   const disposers = [
     workspace.registerKind(LABEL_KIND, {
       list(filter: EntityFilter, actor: WorkspaceActor): EntityPage {
@@ -84,69 +169,15 @@ export function registerLabels(workspace: WorkspaceDomainService, domain: LabelD
         return label?.spaceId === actor.spaceId ? entityOf(label) : undefined
       },
     }),
-    workspace.registerAction('label.create', {
-      authority: 'routine',
-      input: createInput,
-      plan(input, actor) {
-        const id = input.id ?? randomUUID()
-        if (domain.table('label').get(id) !== undefined) throw new WorkspaceActionInvalid({ key: 'label.exists' })
-        const label: LabelRecord = {
-          id,
-          spaceId: actor.spaceId,
-          name: input.name,
-          rev: input.rev ?? 1,
-          ...input.color === undefined ? {} : { color: input.color },
-        }
-        return {
-          target: { kind: LABEL_KIND, id: EntityId(id), label: input.name },
-          text: { key: 'label.created', params: { name: input.name } },
-          apply: () => store(domain, undefined, label),
-          inverse: () => ({ action: 'label.delete', input: { id } }),
-        }
-      },
-    } satisfies ActionDefinition<z.infer<typeof createInput>, WorkspaceEntity>),
-    workspace.registerAction('label.rename', {
-      authority: 'routine',
-      input: renameInput,
-      plan(input, actor) {
-        const before = ownLabel(domain, input.id, actor)
-        return {
-          target: { kind: LABEL_KIND, id: EntityId(before.id), label: input.name },
-          text: { key: 'label.renamed', params: { from: before.name, to: input.name } },
-          apply: () => store(domain, before, { ...before, name: input.name, rev: before.rev + 1 }),
-          inverse: () => ({ action: 'label.rename', input: { id: before.id, name: before.name } }),
-        }
-      },
-    } satisfies ActionDefinition<z.infer<typeof renameInput>, WorkspaceEntity>),
-    workspace.registerAction('label.recolor', {
-      authority: 'routine',
-      input: recolorInput,
-      plan(input, actor) {
-        const before = ownLabel(domain, input.id, actor)
-        return {
-          target: { kind: LABEL_KIND, id: EntityId(before.id), label: before.name },
-          text: { key: 'label.recolored', params: { name: before.name } },
-          apply: () => {
-            const { color: _color, ...bare } = before
-            return store(domain, before, { ...bare, ...input.color === null ? {} : { color: input.color }, rev: before.rev + 1 })
-          },
-          inverse: () => ({ action: 'label.recolor', input: { id: before.id, color: before.color ?? null } }),
-        }
-      },
-    } satisfies ActionDefinition<z.infer<typeof recolorInput>, WorkspaceEntity>),
-    workspace.registerAction('label.delete', {
-      authority: 'routine',
-      input: deleteInput,
-      plan(input, actor) {
-        const before = ownLabel(domain, input.id, actor)
-        return {
-          target: { kind: LABEL_KIND, id: EntityId(before.id), label: before.name },
-          text: { key: 'label.deleted', params: { name: before.name } },
-          apply: () => remove(domain, before),
-          inverse: () => ({ action: 'label.create', input: { id: before.id, name: before.name, rev: before.rev + 2, ...before.color === undefined ? {} : { color: before.color } } }),
-        }
-      },
-    } satisfies ActionDefinition<z.infer<typeof deleteInput>, WorkspaceEntity>),
+    workspace.registerAction('label.create', createDef),
+    workspace.registerAction('label.rename', renameDef),
+    workspace.registerAction('label.recolor', recolorDef),
+    workspace.registerAction('label.delete', deleteDef),
+    workspace.registerAction('createLabel', createDef),
+    workspace.registerAction('renameLabel', renameDef),
+    workspace.registerAction('recolorLabel', recolorDef),
+    workspace.registerAction('deleteLabel', deleteDef),
+    workspace.registerAction('mergeLabel', mergeDef),
   ]
   return () => { for (const dispose of disposers) dispose() }
 }

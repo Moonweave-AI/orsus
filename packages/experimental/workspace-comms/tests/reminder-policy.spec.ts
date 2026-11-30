@@ -2,7 +2,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import type { ScheduleReminderPolicy } from '@moonweaveai/dsh-schedule'
-import { registerScheduleReminderPolicy } from '../src/inbox/reminder-policy.ts'
+import { registerScheduleReminderPolicy } from '../src/reminder-policy.ts'
 
 const roots: Context[] = []
 afterEach(async () => { await Promise.all(roots.splice(0).map(ctx => ctx.fiber.dispose())) })

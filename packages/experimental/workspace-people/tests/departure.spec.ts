@@ -14,7 +14,7 @@ async function fixture() {
   hosts.push(host)
   return host
 }
-const idOf = (result: { ok: boolean }): string => (result as { value: string }).value
+const idOf = (result: { ok: boolean; value?: unknown }): string => result.value as string
 
 interface FakeObjective { id: string; owner: { kind: string; principal?: string; resident?: string }; archived?: true }
 
@@ -48,7 +48,7 @@ describe('retireAgent departure', () => {
     const role = idOf(await act('createRole', { name: 'Analyst', team, holder: 'ask' }, human(owner)))
     const stopped = await act('retireAgent', { id: 'ask' }, human(owner))
     expect(stopped).toMatchObject({ ok: false, status: 'in-use' })
-    expect((stopped as { bindings: { kind: string }[] }).bindings.map(binding => binding.kind).toSorted())
+    expect(!stopped.ok && stopped.status === 'in-use' ? stopped.bindings.map(binding => binding.kind).toSorted() : [])
       .toEqual(['allowance', 'automation', 'objective', 'role', 'team'])
     const done = await act('retireAgent', { id: 'ask', reassignTo: member }, human(owner), true)
     expect(done.ok).toBe(true)
@@ -84,7 +84,7 @@ describe('removeMember departure', () => {
     const role = idOf(await act('createRole', { name: 'Analyst', team, holder: member }, human(owner)))
     const stopped = await act('removeMember', { id: member }, human(owner))
     expect(stopped).toMatchObject({ ok: false, status: 'in-use' })
-    expect((stopped as { bindings: { kind: string }[] }).bindings.map(binding => binding.kind).toSorted()).toEqual(['objective', 'role', 'team'])
+    expect(!stopped.ok && stopped.status === 'in-use' ? stopped.bindings.map(binding => binding.kind).toSorted() : []).toEqual(['objective', 'role', 'team'])
     const removed = await act('removeMember', { id: member }, human(owner), true)
     expect(removed.ok).toBe(true)
     expect(objectives.updateObjective).toHaveBeenCalledWith('o-1', { owner: { kind: 'human', principal: owner } })

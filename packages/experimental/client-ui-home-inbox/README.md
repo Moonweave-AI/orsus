@@ -117,10 +117,6 @@ The package keeps the Host and Client compiler faces apart. The wire types in `s
 | [`src/planner/outcome.ts`](src/planner/outcome.ts) | What a reload shows after an interrupted write |
 | [`src/planner/MonthGrid.tsx`](src/planner/MonthGrid.tsx) | Month view |
 | [`src/planner/PlannerPeek.tsx`](src/planner/PlannerPeek.tsx) | Task and milestone side-peek bodies |
-| [`src/inbox/types.ts`](src/inbox/types.ts) | Wire types and the Inbox error codes |
-| [`src/inbox/port.ts`](src/inbox/port.ts) | Home decision port, implemented by `workspaceDecider` |
-| [`src/inbox/sections.ts`](src/inbox/sections.ts) | Section placement and which decision a kind accepts |
-| [`src/inbox/model.ts`](src/inbox/model.ts) | Authority refusal dictionary key |
 | [`src/planner/controller.ts`](src/planner/controller.ts) | Planner controller: `getView`, `getTask`, and `place` |
 | [`src/planner/types.ts`](src/planner/types.ts) | Wire types and the Planner error codes |
 | [`src/planner/schedule.ts`](src/planner/schedule.ts) | Instant parsing and local week arithmetic |

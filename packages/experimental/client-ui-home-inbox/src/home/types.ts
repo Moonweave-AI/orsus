@@ -45,9 +45,6 @@ export interface HomeCaptureResult {
   readonly revision?: string
 }
 
-/** Inbox wire types, re-exported from the package `./types` entry. */
-export type * from '../inbox/types.ts'
-
 /** Planner wire types, re-exported from the package `./types` entry. */
 export type * from '../planner/types.ts'
 

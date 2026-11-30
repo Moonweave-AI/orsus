@@ -1,11 +1,11 @@
 /** Peek sections: sub-tasks and relations. Comments and attachments belong to the areas that own those kinds. */
 
 import { useCallback, useEffect, useState } from 'react'
-import { ArrowDown, ArrowUp, ArrowUpFromLine, Link2, Plus, ShieldAlert, Trash2, TriangleAlert } from 'lucide-react'
+import { ArrowDown, ArrowUp, ArrowUpFromLine, Check, Link2, Paperclip, Play, Plus, ShieldAlert, Square, Trash2, TriangleAlert } from 'lucide-react'
 import { QuietField, lab } from '@moonweaveai/dsh-client-ui-primitives'
 import { statusLabel } from './cells.tsx'
-import { StatusIcon } from './parts.tsx'
-import { useDo, useT, type Task } from './model.tsx'
+import { StatusIcon, Who } from './parts.tsx'
+import { actions, useDo, useName, usePersonOf, useT, useWork, type Task } from './model.tsx'
 import { G } from './icons.tsx'
 import css from './projects.module.css'
 
@@ -156,6 +156,121 @@ export function RelationsEditor({ task, all, onPatch, onOpen }: {
         )
       })}
       {links.length === 0 && <p className={cx(css['t-ui-reg'], css['c3'])}>{t('noLinkedTasksAddBlocked')}</p>}
+    </>
+  )
+}
+
+/**
+ * Agent run card for a task assigned to an agent: shows running state or starts a run.
+ * @param props.task - the task.
+ * @returns the run card or null when unassigned to an agent and no runs exist.
+ */
+export function TaskRunCard({ task }: { task: Task }) {
+  const t = useT(); const work = useWork(); const d = useDo(); const personOf = usePersonOf(); const name = useName()
+  const assignee = personOf(task.assignee)
+  const taskRuns = work.runs.filter(run => run.task === task.id)
+  const active = taskRuns.find(run => run.status === 'running')
+  if (assignee?.kind !== 'agent' && taskRuns.length === 0) return null
+  const agent = active === undefined ? assignee : personOf(active.agent)
+  return (
+    <div style={{ marginTop: 12, padding: '10px 12px', borderRadius: 'var(--dsw-radius-8)', background: 'var(--dsw-bg-sunken)', boxShadow: 'inset 0 0 0 1px var(--dsw-border-subtle)', display: 'flex', alignItems: 'center', gap: 10 }}>
+      <Who id={agent?.id ?? task.assignee} size={22} />
+      <div className={cx(css['col'], css['grow'])} style={{ minWidth: 0 }}>
+        <span className={cx(css['t-ui'], css['c1'], css['trunc'])}>{active === undefined ? t('startARunWithP1', { p1: name(agent) }) : active.title[0]}</span>
+        <span className={cx(css['t-caption'], css['c3'])}>{active === undefined ? t('p1StartsOnlyAfterYou', { p1: name(agent) }) : t('runRunning')}</span>
+      </div>
+      {active === undefined
+        ? <lab.Button size="xs" v="primary" icon={Play} onClick={() => { void d.act(() => actions.startRun({ agent: agent?.id, task: task.id, project: task.project }), { ok: t('runStarted') }) }}>{t('startRun')}</lab.Button>
+        : <lab.Button size="xs" v="danger" icon={Square} onClick={() => { void d.act(() => actions.stopRun({ id: active.id }), { ok: t('runStoppedToast') }) }}>{t('stopRun')}</lab.Button>}
+    </div>
+  )
+}
+
+/**
+ * Task comments section backed by the workspace `comment` kind.
+ * @param props.task - the task.
+ * @returns the comments section.
+ */
+export function TaskComments({ task }: { task: Task }) {
+  const t = useT(); const work = useWork(); const d = useDo(); const personOf = usePersonOf(); const name = useName()
+  const [draft, setDraft] = useState('')
+  const items = work.comments.filter(comment => comment.on.kind === 'task' && comment.on.id === task.id)
+  const submit = (): void => {
+    const text = draft.trim()
+    if (text === '') return
+    setDraft('')
+    void d.act(() => actions.createComment({ on: { kind: 'task', id: task.id }, text }))
+  }
+  return (
+    <>
+      <div className={cx(css['pj-sh'], css['row'], css['gap2'])}>
+        <h3 className={cx(css['t-ui'], css['c1'], css['grow'])}>{t('comments')}{items.length > 0 && <span className={cx(css['c3'], css['tnum'])} style={{ marginLeft: 8, fontWeight: 400 }}>{items.length}</span>}</h3>
+      </div>
+      {items.length === 0 && <p className={cx(css['t-ui-reg'], css['c3'])}>{t('noCommentsYet')}</p>}
+      {items.map(comment => (
+        <div key={comment.id} className={css['pj-rel']} style={{ alignItems: 'flex-start', padding: '6px 0' }}>
+          <Who id={comment.by} size={20} />
+          <div className={cx(css['col'], css['grow'])} style={{ minWidth: 0, gap: 2 }}>
+            <div className={cx(css['row'], css['gap2'])}>
+              <span className={cx(css['t-caption'], css['c2'])}>{name(personOf(comment.by))}</span>
+              {comment.resolved === true && <lab.Badge>{t('resolved')}</lab.Badge>}
+            </div>
+            <span className={cx(css['t-ui-reg'], css['c1'])}>{comment.text}</span>
+          </div>
+          <lab.IconButton icon={Check} size="xs" label={comment.resolved === true ? t('reopen') : t('resolve')}
+            onClick={() => { void d.act(() => actions.resolveComment({ id: comment.id, resolved: comment.resolved !== true })) }} />
+          <lab.IconButton icon={Trash2} size="xs" label={t('delete')}
+            onClick={() => { void d.act(() => actions.deleteComment({ id: comment.id })) }} />
+        </div>
+      ))}
+      <div className={cx(css['row'], css['gap2'])} style={{ marginTop: 8 }}>
+        <span style={{ flex: 1, display: 'flex' }} onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); submit() } }}>
+          <QuietField size="sm" value={draft} label={t('addComment')} placeholder={t('commentPlaceholder')} onChange={setDraft} />
+        </span>
+        <lab.Button size="xs" disabled={draft.trim() === ''} onClick={submit}>{t('addComment')}</lab.Button>
+      </div>
+    </>
+  )
+}
+
+/**
+ * Task attachments section backed by the workspace `attachment` kind.
+ * @param props.task - the task.
+ * @returns the attachments section.
+ */
+export function TaskAttachments({ task }: { task: Task }) {
+  const t = useT(); const work = useWork(); const d = useDo()
+  const [adding, setAdding] = useState(false)
+  const [fileName, setFileName] = useState('')
+  const items = work.attachments.filter(att => att.on.kind === 'task' && att.on.id === task.id)
+  const submit = (): void => {
+    const clean = fileName.trim()
+    if (clean === '') { setAdding(false); return }
+    setFileName(''); setAdding(false)
+    void d.act(() => actions.addAttachment({ on: { kind: 'task', id: task.id }, name: clean, size: 0 }))
+  }
+  return (
+    <>
+      <div className={cx(css['pj-sh'], css['row'], css['gap2'])}>
+        <h3 className={cx(css['t-ui'], css['c1'], css['grow'])}>{t('attachments')}{items.length > 0 && <span className={cx(css['c3'], css['tnum'])} style={{ marginLeft: 8, fontWeight: 400 }}>{items.length}</span>}</h3>
+        <lab.IconButton icon={G.plus} size="xs" label={t('addAttachment')} onClick={() => { setAdding(true) }} />
+      </div>
+      {items.map(att => (
+        <div key={att.id} className={css['pj-rel']}>
+          <Paperclip size={14} />
+          <span className={cx(css['t-ui-reg'], css['c1'], css['trunc'], css['grow'])}>{att.name}</span>
+          <lab.IconButton icon={Trash2} size="xs" label={t('delete')} onClick={() => { void d.act(() => actions.deleteAttachment({ id: att.id })) }} />
+        </div>
+      ))}
+      {adding && (
+        <div className={cx(css['row'], css['gap2'])} style={{ marginTop: 6 }}>
+          <span style={{ flex: 1, display: 'flex' }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); submit() } else if (e.key === 'Escape') { setAdding(false); setFileName('') } }}>
+            <QuietField autoFocus size="sm" value={fileName} label={t('addAttachment')} placeholder={t('attachmentNamePlaceholder')} onChange={setFileName} />
+          </span>
+          <lab.Button size="xs" disabled={fileName.trim() === ''} onClick={submit}>{t('add')}</lab.Button>
+        </div>
+      )}
+      {items.length === 0 && !adding && <p className={cx(css['t-ui-reg'], css['c3'])}>{t('noAttachmentsYet')}</p>}
     </>
   )
 }

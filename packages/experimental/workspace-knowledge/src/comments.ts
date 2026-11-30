@@ -98,7 +98,7 @@ function entity(ports: KnowledgePorts, comment: Comment): WorkspaceEntity {
 
 function goalEntity(row: GoalCommentRow): WorkspaceEntity {
   return {
-    id: EntityId(row.id), rev: row.rev, on: { kind: 'goal', id: row.goalId }, by: row.by, text: row.text, at: row.at,
+    id: EntityId(row.id), rev: row.rev, on: { kind: row.kind ?? 'goal', id: row.goalId }, by: row.by, text: row.text, at: row.at,
     ...row.edited === true ? { edited: true } : {},
     ...row.resolved === undefined ? {} : { resolved: true, resolvedBy: row.resolved.by },
     ...row.parent === undefined ? {} : { parent: row.parent },
@@ -139,7 +139,8 @@ function adapter(ports: KnowledgePorts): KindAdapter {
 }
 
 function attachmentAdapter(ports: KnowledgePorts): KindAdapter {
-  const visible = (row: AttachmentRow, actor: WorkspaceActor): boolean => row.spaceId === actor.spaceId && (row.on.kind === 'goal' || canRead(ports, row.on.id, actor))
+  const visible = (row: AttachmentRow, actor: WorkspaceActor): boolean => row.spaceId === actor.spaceId
+    && (row.on.kind === 'goal' || (row.on.kind === 'task' && ports.space.getPage(row.on.id) === undefined) || canRead(ports, row.on.id, actor))
   return {
     list(filter: EntityFilter, actor: WorkspaceActor): EntityPage {
       const rows = [...ports.domain.table('attachment').entries()].map(([, row]) => row).filter(row => visible(row, actor)).toSorted((a, b) => a.id.localeCompare(b.id))
@@ -183,11 +184,12 @@ function own(ports: KnowledgePorts, id: string, actor: WorkspaceActor): Found {
   return { source: 'ledger', comment }
 }
 
-/** Page that carries an attached-to doc or task, after a read check; a goal has none. */
-function requireOn(ports: KnowledgePorts, on: { kind: 'doc' | 'task' | 'goal'; id: string }, actor: WorkspaceActor, action: 'comment' | 'read'): { id: string; label: string } {
-  if (on.kind === 'goal') return { id: on.id, label: on.id }
+/** Page that carries an attached-to doc or task, after a read check; a goal or workspace-work task has no ledger page. */
+function requireOn(ports: KnowledgePorts, on: { kind: 'doc' | 'task' | 'goal'; id: string }, actor: WorkspaceActor, action: 'comment' | 'read'): { id: string; label: string; ledger: boolean } {
+  if (on.kind === 'goal') return { id: on.id, label: on.id, ledger: false }
+  if (on.kind === 'task' && ports.space.getPage(on.id) === undefined) return { id: on.id, label: on.id, ledger: false }
   requireAction(ports, on.id, actor, action)
-  return { id: on.id, label: ports.space.getPage(on.id)!.title }
+  return { id: on.id, label: ports.space.getPage(on.id)!.title, ledger: true }
 }
 
 /**
@@ -219,9 +221,9 @@ export function registerComments(workspace: WorkspaceDomainService, ports: Knowl
           target: { kind: COMMENT_KIND, id: EntityId(on.id), label },
           text: { key: 'comment.created', params: { title: label } },
           async apply() {
-            if (input.on.kind === 'goal') {
+            if (!on.ledger) {
               const row: GoalCommentRow = {
-                id: `gc-${randomUUID()}`, spaceId: actor.spaceId, goalId: input.on.id, by: actor.id, text: input.text, at: ports.now(), rev: 1,
+                id: `gc-${randomUUID()}`, spaceId: actor.spaceId, kind: input.on.kind === 'task' ? 'task' : 'goal', goalId: input.on.id, by: actor.id, text: input.text, at: ports.now(), rev: 1,
                 ...input.parent === undefined ? {} : { parent: input.parent },
               }
               await putGoal(row)
@@ -358,7 +360,7 @@ export function registerComments(workspace: WorkspaceDomainService, ports: Knowl
       plan(input, actor) {
         const row = ports.domain.table('attachment').get(input.id)
         if (row === undefined || row.spaceId !== actor.spaceId) throw new WorkspaceActionInvalid({ key: 'attachment.not-found' })
-        if (row.on.kind !== 'goal') requireAction(ports, row.on.id, actor, 'comment')
+        if (row.on.kind !== 'goal' && !(row.on.kind === 'task' && ports.space.getPage(row.on.id) === undefined)) requireAction(ports, row.on.id, actor, 'comment')
         return {
           target: { kind: ATTACHMENT_KIND, id: EntityId(row.id), label: row.name },
           text: { key: 'attachment.removed', params: { name: row.name } },

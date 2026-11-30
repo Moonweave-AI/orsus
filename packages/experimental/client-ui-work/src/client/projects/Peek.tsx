@@ -7,7 +7,7 @@ import { dueTone, fieldSpec, prioLabel, statusLabel, useDueText, type FieldKind 
 import { LabelChip } from './ManageLabels.tsx'
 import { LabelPicker } from './Labels.tsx'
 import { PrioIcon, StatusIcon, Who } from './parts.tsx'
-import { RelationsEditor, Subtasks } from './PeekParts.tsx'
+import { RelationsEditor, Subtasks, TaskAttachments, TaskComments, TaskRunCard } from './PeekParts.tsx'
 import { isoOf, offsetOf } from './Dialogs.tsx'
 import { useFmtDate, useName, usePersonOf, useT, useWork, type Task } from './model.tsx'
 import { G } from './icons.tsx'
@@ -93,7 +93,10 @@ export function Peek({ task: x, all, onPatch, onClose, onNav, onOpen, menu, onMa
           <lab.InlineText multiline className={cx(css['t-body'], css['c2'], css['pj-desc'])} value={x.desc === undefined ? '' : x.desc[0]} placeholder={t('addADescription')} ariaLabel={t('description')}
             onCommit={(v) => { if (v !== (x.desc?.[0] ?? '')) onPatch({ desc: [v, v] }) }} />
           <Subtasks task={x} />
+          <TaskRunCard task={x} />
           <RelationsEditor task={x} all={all} onPatch={onPatch} onOpen={onOpen} />
+          <TaskAttachments task={x} />
+          <TaskComments task={x} />
         </div>
       </div>
     </lab.PeekFrame>

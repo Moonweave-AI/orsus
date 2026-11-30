@@ -33,7 +33,13 @@ const layoutOf = (v: SavedView): Layout => ({ view: v.layout === 'board' || v.la
  * @param props.onRetry - reloads the kinds.
  * @returns the page element.
  */
-export function ProjectsPage({ state, onRetry }: { state: 'loading' | 'error' | 'ready'; onRetry: () => void }) {
+export function ProjectsPage({
+  state, onRetry, onCreateRequest,
+}: {
+  state: 'loading' | 'error' | 'ready'
+  onRetry: () => void
+  onCreateRequest?: ((listener: (kind: 'task' | 'project') => void) => () => void) | undefined
+}) {
   const t = useT(); const work = useWork(); const d = useDo(); const name = useName(); const personOf = usePersonOf(); const fmt =
     useFmtDate()
   const tasks = useMemo(() => work.tasks.filter(x => x.archived !== true && x.trashed !== true), [work.tasks])
@@ -59,6 +65,8 @@ export function ProjectsPage({ state, onRetry }: { state: 'loading' | 'error' | 
   const empty = tasks.length === 0
   const phase: Phase = state === 'loading' ? 'loading' : state === 'error' ? 'error' : empty ? 'empty' : 'ok'
   const visible = useMemo(() => applyFilters(tasks, filters, q), [tasks, filters, q])
+
+  useEffect(() => onCreateRequest?.((kind) => { setDlg(kind) }), [onCreateRequest])
 
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
@@ -152,8 +160,18 @@ export function ProjectsPage({ state, onRetry }: { state: 'loading' | 'error' | 
       ]} />
   )
 
+  const topApproval = work.approvals[0]
+  const approvalActor = topApproval === undefined ? undefined : personOf(topApproval.agent)
+
   return (
     <div className={css['pj-frame']}>
+      {topApproval !== undefined && (
+        <lab.ApprovalBanner
+          actor={{ name: name(approvalActor) || topApproval.agent, avatar: <lab.Avatar kind="agent" name={name(approvalActor) || topApproval.agent} size={18} /> }}
+          text={topApproval.title}
+          itemId={topApproval.id}
+        />
+      )}
       <div className={css['pj']}>
         <div className={css['pj-main']}>
           <div className={css['pj-head']}>

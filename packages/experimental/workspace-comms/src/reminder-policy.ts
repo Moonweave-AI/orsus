@@ -1,6 +1,6 @@
 /**
  * Authority over the sender and recipients of Schedule reminders that a signed-in member sets over RPC.
- * @module @moonweaveai/dsh-experimental-client-ui-home-inbox/inbox/reminder-policy
+ * @module @moonweaveai/dsh-experimental-workspace-comms/reminder-policy
  */
 
 import type { Context } from '@moonweaveai/cordis'

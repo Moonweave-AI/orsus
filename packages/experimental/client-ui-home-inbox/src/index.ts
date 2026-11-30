@@ -7,14 +7,12 @@ import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import { Config as homeConfig, type HomeTunables } from './home/config.ts'
 import { HomeDomain, homeDomainInject } from './home/domain.ts'
-import { registerScheduleReminderPolicy } from './inbox/reminder-policy.ts'
 import { plannerConfig, PlannerController, type PlannerConfig } from './planner/controller.ts'
 
 import { plannerBlockDomain } from './planner/block-storage.ts'
 import { registerPlannerProposalTool } from './planner/proposal-tool.ts'
 
 export * from './home/types.ts'
-export * from './inbox/types.ts'
 export * from './planner/types.ts'
 
 export { HomeDomain } from './home/domain.ts'
@@ -50,7 +48,6 @@ export async function apply(ctx: Context, config: PluginConfig): Promise<void> {
   catch (error) { await blocks.close(); throw error }
   ctx.effect(() => () => blocks.close(), 'planner block storage')
   ctx.plugin(HomeDomain, { ...config.home, blocks })
-  registerScheduleReminderPolicy(ctx)
   ctx.plugin(PlannerController, { ...config, blocks })
   ctx.inject(['tools'], (child) => { registerPlannerProposalTool(child, blocks) })
 }

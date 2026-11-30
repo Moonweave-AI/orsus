@@ -23,7 +23,7 @@ describe('Home page states', () => {
   it('shows skeletons while loading', () => {
     mount({ status: 'loading' })
     expect(screen.getAllByLabelText(en.loading).length).toBeGreaterThan(0)
-    expect((screen.getByRole('button', { name: en.customize })).disabled).toBe(true)
+    expect((screen.getByRole('button', { name: en.customize }) as HTMLButtonElement).disabled).toBe(true)
   })
 
   it('offers a retry when the read failed', () => {

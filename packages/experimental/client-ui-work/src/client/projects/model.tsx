@@ -52,15 +52,20 @@ export interface Label { id: Id; name: Bi; hue: string }
 export interface Milestone { id: Id; project: Id; title: Bi; at: number }
 export interface SavedView { id: Id; name: Bi; owner: Id; layout?: 'list' | 'board' | 'timeline' | 'calendar'; group?: string; filters?: Record<string, string[]>; q?: string }
 export interface Block { id: Id; title: Bi; day: number; from: number; to: number; who: Id | null; kind: 'focus' | 'run' | 'meeting'; state?: 'planned' | 'running' | 'done' | 'canceled'; repeat?: 'weekly' | 'weekdays'; task?: Id; project?: Id; by?: Id; run?: Id }
+export interface Comment { id: Id; on: { readonly kind: 'doc' | 'task' | 'goal'; readonly id: Id }; by: Id; text: string; at: number; resolved?: boolean }
+export interface Attachment { id: Id; on: { readonly kind: 'doc' | 'task' | 'goal'; readonly id: Id }; name: string; size: number; by: Id; at: number }
+export interface Run { id: Id; agent: Id; title: Bi; task?: Id; project?: Id; session?: Id; status: 'planned' | 'running' | 'done' | 'stopped'; startedAt: number }
+export interface InboxApproval { id: Id; agent: Id; title: string; task?: Id }
 
 /** A workspace action named for the host, with lab-shaped input (day offsets, text pairs). */
 export interface Call { readonly action: string; readonly input: Record<string, unknown> }
 
 /** Action builders by name; each returns a {@link Call} that {@link useDo} runs. */
-export type ActionName = 'archiveProject' | 'archiveTask' | 'cancelTask' | 'createMilestone' | 'createProject' | 'createTask' | 'createView'
-  | 'deleteMilestone' | 'deleteProject' | 'deleteTask' | 'deleteView' | 'label.create' | 'label.delete' | 'label.recolor' | 'label.rename'
-  | 'mergeTasks' | 'moveTask' | 'purgeTask' | 'renameProject' | 'renameView' | 'restoreProject' | 'restoreTask' | 'updateMilestone'
-  | 'updateProject' | 'updateTask' | 'updateView'
+export type ActionName = 'addAttachment' | 'archiveProject' | 'archiveTask' | 'cancelTask' | 'createComment' | 'createMilestone' | 'createProject'
+  | 'createTask' | 'createView' | 'deleteAttachment' | 'deleteComment' | 'deleteMilestone' | 'deleteProject' | 'deleteTask' | 'deleteView'
+  | 'editComment' | 'label.create' | 'label.delete' | 'label.recolor' | 'label.rename' | 'mergeTasks' | 'moveTask' | 'purgeTask'
+  | 'renameProject' | 'renameView' | 'resolveComment' | 'restoreProject' | 'restoreTask' | 'startRun' | 'stopRun'
+  | 'updateMilestone' | 'updateProject' | 'updateTask' | 'updateView'
 export const actions: Record<ActionName, (input?: Record<string, unknown>) => Call> = new Proxy<Record<ActionName,
   (input?: Record<string, unknown>) => Call>>(
   // The Proxy answers every name in ActionName; the target only types it.
@@ -94,6 +99,10 @@ export interface WorkModel {
   readonly views: readonly SavedView[]
   readonly blocks: readonly Block[]
   readonly people: readonly Person[]
+  readonly comments: readonly Comment[]
+  readonly attachments: readonly Attachment[]
+  readonly runs: readonly Run[]
+  readonly approvals: readonly InboxApproval[]
   readonly actor: Id
   /** Read one page of the activity log. */
   readonly activity: (filter: ActivityFilter) => Promise<ReadResult<ActivityPage>>
@@ -162,10 +171,53 @@ export function buildModel(state: WorkspaceState, today: number, run: WorkModel[
       { q: x.q }),
   }))
   const blocks = (state.kinds.block?.items ?? []).map((x): Block => ({ ...x, title: pair(x.title), day: x.day - today }))
+  const runs = (state.kinds.run?.items ?? []).map((x): Run => ({ ...x, title: pair(x.title) }))
+  const attachments = (state.kinds.attachment?.items ?? []).map((x): Attachment => ({
+    id: x.id, on: x.on, name: x.name, size: x.size, by: x.by, at: x.at,
+  }))
+  const kindsRecord = state.kinds as Readonly<Record<string, { readonly items: readonly Record<string, unknown>[] } | undefined>>
+  const rawPeople = kindsRecord['person']?.items ?? []
+  const peopleById = new Map<Id, Person>()
+  let selfActor: Id | undefined
+  for (const row of rawPeople) {
+    const { id, kind, name, status, self } = row
+    if (typeof id !== 'string' || typeof name !== 'string') continue
+    const personKind: Person['kind'] = kind === 'agent' ? 'agent' : 'human'
+    const personStatus: Person['status'] = status === 'retired' || status === 'removed' || status === 'invited' ? status : 'active'
+    peopleById.set(id, { id, kind: personKind, name: pair(name), status: personStatus })
+    if (self === true) selfActor = id
+  }
+  const comments: Comment[] = []
+  for (const row of kindsRecord['comment']?.items ?? []) {
+    const { id, on, by, text, at, resolved } = row
+    const target = on !== null && typeof on === 'object' && !Array.isArray(on) ? on as Record<string, unknown> : undefined
+    const targetKind = target?.['kind']
+    const targetId = target?.['id']
+    if (typeof id === 'string' && (targetKind === 'doc' || targetKind === 'task' || targetKind === 'goal')
+      && typeof targetId === 'string' && typeof by === 'string' && typeof text === 'string' && typeof at === 'number') {
+      comments.push({ id, on: { kind: targetKind, id: targetId }, by, text, at, ...(resolved === true || (resolved !== null && typeof resolved === 'object') ? { resolved: true } : {}) })
+    }
+  }
+  const approvals: InboxApproval[] = []
+  for (const row of kindsRecord['inbox']?.items ?? []) {
+    const { id, kind, status, agent, title, task } = row
+    if (typeof id === 'string' && kind === 'approval' && status === 'open' && typeof agent === 'string' && typeof title === 'string') {
+      approvals.push({ id, agent, title, ...(typeof task === 'string' ? { task } : {}) })
+    }
+  }
   const ids = new Set<Id>()
-  for (const task of tasks) if (task.assignee !== null) ids.add(task.assignee)
+  for (const task of tasks) {
+    if (task.assignee !== null) ids.add(task.assignee)
+    if (task.by !== undefined) ids.add(task.by)
+  }
   for (const project of projects) { if (project.lead !== null) ids.add(project.lead); project.members.forEach(member => ids.add(member)) }
-  return { today, tasks, projects, labels, milestones, views, blocks, people: [...ids].map(personFromId), actor: [...ids].find(id => !(id in AGENT_NAMES)) ?? 'you', run, t, locale, ...ledger }
+  for (const id of ids) if (!peopleById.has(id)) peopleById.set(id, personFromId(id))
+  const people = [...peopleById.values()]
+  const actor = selfActor ?? people.find(person => person.kind === 'human')?.id ?? 'you'
+  return {
+    today, tasks, projects, labels, milestones, views, blocks, people, comments, attachments, runs, approvals, actor, run, t, locale,
+    ...ledger,
+  }
 }
 
 const WorkContext = createContext<WorkModel | null>(null)

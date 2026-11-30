@@ -1,6 +1,6 @@
 /** Pure Home view model and the conversion of store results. */
 import { describe, expect, it, vi } from 'vitest'
-import type { EntityOf, KindView, StoreResult } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
+import type { EntityOf, KindView } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
 import { en } from '../src/home/locales.ts'
 import {
   agoText, clock, dueInstant, dueText, greetingKey, kindKey, reminderClock, sourceText, stepsLeft, timeText,
@@ -87,7 +87,7 @@ describe('store results', () => {
   })
 
   it('wraps success with an undo that converts its own result', async () => {
-    expect(outcomeOf({ ok: true, value: 1, id: 'a', patches: [] } as StoreResult<unknown>)).toEqual({ ok: true, value: 1 })
+    expect(outcomeOf({ ok: true, value: 1, id: 'a' as never, patches: [] })).toEqual({ ok: true, value: 1 })
     const undo = vi.fn(() => Promise.resolve({ ok: false, status: 'refused', reason: { key: 'undo.changed-since' } }))
     const outcome = outcomeOf({ ok: true, value: 1, id: 'a', patches: [], undo: { undo } } as never)
     expect(outcome.ok && await outcome.undo?.()).toEqual({ ok: false, key: 'reason.undo.changed-since' })

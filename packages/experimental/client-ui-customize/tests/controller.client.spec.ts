@@ -42,6 +42,9 @@ describe('CustomizeController', () => {
     plugin: view('ready', [{ id: 'p', kind: 'plugin', rev: 1 }, { id: 'mcp:c', kind: 'connector', rev: 1 }]),
     skill: view('ready', [skill(), skill({ id: 's2', trashed: true })]),
     person: view('ready', [{ id: 'a1', kind: 'agent', status: 'active', name: 'Atlas' }, { id: 'a2', kind: 'agent', status: 'retired', name: 'Gone' }, { id: 'h', kind: 'human', status: 'active', name: 'Me' }]),
+    schedule: view('ready', [{ id: 'sc-1', rev: 1, title: 'Daily brief', owner: 'a1', every: 'Daily 09:00', paused: false }]),
+    automation: view('ready', [{ id: 'au-1', rev: 1, title: 'Triage alerts', owner: 'a1', trigger: 'On alert', on: true }]),
+    project: view('ready', [{ id: 'proj-1', rev: 1, name: 'Launch', status: 'active' }]),
   })
   it('splits plugins from connectors, live from trashed skills, and names active agents', () => {
     const { store } = fakeStore(ready())
@@ -74,8 +77,8 @@ describe('CustomizeController', () => {
     expect(listener).toHaveBeenCalledTimes(1)
     controller.start()
     controller.reload()
-    expect(store.load).toHaveBeenCalledTimes(3)
-    expect(store.refetch).toHaveBeenCalledTimes(3)
+    expect(store.load).toHaveBeenCalledTimes(6)
+    expect(store.refetch).toHaveBeenCalledTimes(6)
   })
   it('sends each command as its workspace action', async () => {
     const { store, act } = fakeStore(ready())
@@ -87,7 +90,15 @@ describe('CustomizeController', () => {
     await controller.setSkillOn('s1', false)
     await controller.deleteSkill('s1')
     await controller.restoreSkill('s1')
-    expect(act.mock.calls.map(call => call[0])).toEqual(['setPluginEnabled', 'installPlugin', 'removePlugin', 'reauthConnector', 'updateSkill', 'deleteSkill', 'restoreSkill'])
+    await controller.setAutomationActive('schedule', 'sc-1', false)
+    await controller.setAutomationActive('automation', 'au-1', false)
+    await controller.runNow('schedule', 'sc-1')
+    await controller.deleteAutomationItem('schedule', 'sc-1')
+    await controller.deleteAutomationItem('automation', 'au-1')
+    expect(act.mock.calls.map(call => call[0])).toEqual([
+      'setPluginEnabled', 'installPlugin', 'removePlugin', 'reauthConnector', 'updateSkill', 'deleteSkill', 'restoreSkill',
+      'setSchedulePaused', 'setAutomationOn', 'runNow', 'deleteSchedule', 'deleteAutomation',
+    ])
   })
   it('creates a skill, and saves an edited one while reconciling its agents', async () => {
     const { store, act } = fakeStore(ready())

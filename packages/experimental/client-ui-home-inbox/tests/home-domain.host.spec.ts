@@ -63,8 +63,13 @@ describe('aggregate entity', () => {
   })
 
   it('counts and lists requests under the pure rule', () => {
-    const rows = [item('a', 'p'), item('b', 'p', { kind: 'assignment' }), item('c', 'p', { state: 'approved' })]
-    const { counted, listed } = waitingItems(rows, 'p', NOW.getTime())
+    const rows = [
+      { id: 'a', kind: 'approval', agent: 'scout', title: 'A', status: 'open', at: NOW.getTime() - 1000 },
+      { id: 'b', kind: 'mention', agent: 'scout', title: 'B', status: 'open', at: NOW.getTime() - 500 },
+      { id: 'c', kind: 'approval', agent: 'scout', title: 'C', status: 'allowed', at: NOW.getTime() },
+      { id: 'd', kind: 'info', agent: 'scout', title: 'D', status: 'open', at: NOW.getTime() },
+    ]
+    const { counted, listed } = waitingItems(rows, NOW.getTime())
     expect(counted.map(row => row.id)).toEqual(['a', 'b'])
     expect(listed.map(row => row.id)).toEqual(['a'])
   })

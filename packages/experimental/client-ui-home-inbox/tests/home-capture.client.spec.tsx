@@ -22,7 +22,7 @@ describe('Capture', () => {
     const { onCapture, input } = mount()
     fireEvent.change(input, { target: { value: '  Call the bank ' } })
     submit()
-    await waitFor(() => { expect(input.value).toBe('') })
+    await waitFor(() => { expect((input as HTMLInputElement).value).toBe('') })
     const [request] = onCapture.mock.calls[0] as [{ title: string; due: string; projectId?: string }]
     expect(request.title).toBe('Call the bank')
     expect(new Date(request.due).getDate()).toBe(new Date(NOW).getDate())
@@ -34,7 +34,7 @@ describe('Capture', () => {
     fireEvent.change(input, { target: { value: 'Keep me' } })
     submit()
     await waitFor(() => { expect(onCapture).toHaveBeenCalledOnce() })
-    expect(input.value).toBe('Keep me')
+    expect((input as HTMLInputElement).value).toBe('Keep me')
   })
 
   it('rejects an empty and an overlong title', () => {

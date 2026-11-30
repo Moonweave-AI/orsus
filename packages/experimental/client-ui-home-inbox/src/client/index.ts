@@ -16,7 +16,6 @@ declare module '@moonweaveai/cordis' {
 export type { UiHomeCaptureTask }
 export type { HomeKey } from '../home/locales.ts'
 export { Home, type HomeInjected, type HomeProps } from '../home/Home.tsx'
-export type { InboxPort } from '../inbox/port.ts'
 export type { PlannerKey } from '../planner/locales.ts'
 export type { PlannerPort } from '../planner/port.ts'
 export { Planner, type PlannerInjected, type PlannerProps } from '../planner/Planner.tsx'

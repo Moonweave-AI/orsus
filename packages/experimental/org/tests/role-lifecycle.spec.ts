@@ -23,7 +23,7 @@ async function boot(pool = new MemoryMediaPool()): Promise<{ org: OrgService; po
   ctx.provide('humanInbox', {})
   let now = 1_000
   let n = 0
-  const clock = { now: () => new Date(now) }
+  const clock = { now: () => new Date(now) } as never
   await ctx.plugin(createOrgPlugin({ clock, ids: () => `id-${n++}` }), Config({ ownerPrincipal: 'owner' }))
   return { org: ctx.org, pool, ctx, tick: () => { now += 10 } }
 }

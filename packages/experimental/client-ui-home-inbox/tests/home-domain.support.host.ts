@@ -2,7 +2,7 @@
 import { vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
-import type { HumanInboxItem, InboxPage, InboxPageResult } from '@moonweaveai/dsh-experimental-human-inbox/types'
+import { isInboxDeferred, inboxSnoozedUntil, type HumanInboxItem, type InboxPage, type InboxPageResult } from '@moonweaveai/dsh-experimental-human-inbox'
 import { apply as mountPreferences } from '@moonweaveai/dsh-member-preferences'
 import SpaceRegistry, { type SpaceSnapshot } from '@moonweaveai/dsh-space'
 import * as workspace from '@moonweaveai/dsh-experimental-workspace-domain'
@@ -73,6 +73,46 @@ export async function boot(config: Partial<HomeDomainConfig> = {}, options: { re
   const residents = [{ id: 'scout', name: 'Scout', state: 'active', charter: { role: { title: 'Analyst' }, personaPage: { spaceId: space.id } } }]
   ctx.provide('residents', { get: (id: string) => residents.find(row => row.id === id), list: () => residents } as never)
   await ctx.plugin(workspace, workspace.Config({ approvalTtlMinutes: 60 }))
+  const mapKind = (kind: string): string => {
+    if (kind === 'brief' || kind === 'reminder' || kind === 'assignment') return 'info'
+    if (kind === 'draft' || kind === 'requisition' || kind === 'proposal') return 'decision'
+    if (kind === 'alert') return 'failure'
+    return kind
+  }
+  const mapStatus = (state: string): string => (state === 'approved' ? 'allowed' : state === 'rejected' ? 'denied' : state === 'done' ? 'resolved' : state === 'expired' ? 'withdrawn' : 'open')
+  ctx.workspaceDomain.registerKind('inbox', {
+    list(filter, actor) {
+      if (actor.kind !== 'human') return { items: [], nextCursor: null }
+      const now = Date.now()
+      const all = inbox.items
+        .filter(row => row.to.includes(actor.id as never))
+        .toSorted((a, b) => a.id.localeCompare(b.id))
+      const after = filter.cursor
+      const rest = after === undefined ? all : all.filter(row => row.id > after)
+      const slice = rest.slice(0, filter.limit ?? rest.length)
+      const last = slice.at(-1)
+      return {
+        items: slice.map((row) => {
+          const snoozed = inboxSnoozedUntil(row, actor.id, now)
+          return {
+            id: workspace.EntityId(row.id),
+            rev: 1,
+            kind: mapKind(row.kind),
+            agent: row.from.kind === 'agent' ? row.from.resident : row.from.principal,
+            title: row.title,
+            status: mapStatus(row.state),
+            at: row.createdAt,
+            later: isInboxDeferred(row, actor.id, now),
+            ...(snoozed === undefined ? {} : { snoozedUntil: snoozed }),
+            ...(row.risk === undefined ? {} : { risk: { level: row.risk.level } }),
+            ...(row.toolCall === undefined ? {} : { toolCall: { toolName: row.toolCall.toolName } }),
+          }
+        }),
+        nextCursor: last !== undefined && slice.length < rest.length ? last.id : null,
+      }
+    },
+    get() { return undefined },
+  })
   const blocks = await ctx.storageDomain.open(plannerBlockDomain)
   await ctx.plugin(HomeDomain, {
     awaitingLimit: 4, dueTaskLimit: 20, awayRunLimit: 5, inboxScanLimit: 500, inboxProjectTitle: 'Inbox', ...config, blocks,

@@ -15,7 +15,7 @@ async function fixture() {
   hosts.push(host)
   return host
 }
-const idOf = (result: { ok: boolean }): string => (result as { value: string }).value
+const idOf = (result: { ok: boolean; value?: unknown }): string => result.value as string
 
 describe('teams', () => {
   it('creates a team with an owner, renames it, and undoes each step', async () => {

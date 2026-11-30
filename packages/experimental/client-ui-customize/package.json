@@ -65,6 +65,7 @@
     "@moonweaveai/dsh-client-ui-slots": "workspace:*",
     "@moonweaveai/dsh-client-ui-space": "workspace:*",
     "@moonweaveai/dsh-experimental-client-ui-people": "workspace:*",
+    "@moonweaveai/dsh-experimental-client-ui-work": "workspace:*",
     "@moonweaveai/dsh-experimental-client-workspace-store": "workspace:*",
     "@moonweaveai/dsh-experimental-workspace-domain": "workspace:*",
     "@moonweaveai/dsh-typert-protocol": "workspace:*",

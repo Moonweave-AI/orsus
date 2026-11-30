@@ -6,9 +6,9 @@
  */
 
 import { Context } from '@moonweaveai/cordis'
-import { isInboxDeferred, InboxItemId, type HumanInboxItem, type MemberRef } from '@moonweaveai/dsh-experimental-human-inbox'
+import { InboxItemId, type HumanInboxItem, type MemberRef } from '@moonweaveai/dsh-experimental-human-inbox'
 import type {} from '@moonweaveai/dsh-experimental-human-inbox'
-import type {} from '@moonweaveai/dsh-experimental-resident'
+import { ResidentId } from '@moonweaveai/dsh-experimental-resident'
 import type { MemberPreferences } from '@moonweaveai/dsh-member-preferences'
 import { pageMutationRevision, SpaceStateError, type SpaceSnapshot } from '@moonweaveai/dsh-space'
 import {
@@ -19,11 +19,11 @@ import type {} from '@moonweaveai/dsh-experimental-workspace-domain'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import { randomUUID } from '@moonweaveai/dsh-util-crypto'
 import { z } from 'zod'
-import { inboxRisk, riskSource } from '../inbox/risk.ts'
 import type { PlannerBlockDomain } from '../planner/block-storage.ts'
 import {
   CAPTURE_TITLE_MAX, HOME_ACTIONS, HOME_KIND, HOME_SECTION_IDS, REMIND_LATER_MS,
-  type HomeAgendaRow, type HomeAwayRow, type HomeChoices, type HomeFields, type HomeNeed, type HomeSectionName, type HomeStep, type HomeWho,
+  type HomeAgendaRow, type HomeAwayRow, type HomeChoices, type HomeFields, type HomeNeed, type HomeRisk,
+  type HomeSectionName, type HomeStep, type HomeWho,
 } from './entity.ts'
 
 /** Tunables of the Home aggregate and the capture target. */
@@ -52,8 +52,51 @@ declare module '@moonweaveai/cordis' {
 
 const DAY_MS = 86_400_000
 const PAGE_SIZE = 100
-/** Inbox kinds that are plain updates: shown in the Inbox, never counted as waiting on the member. */
-const UPDATE_KINDS: readonly string[] = ['brief', 'reminder']
+const COMMAND_TOOLS: ReadonlySet<string> = new Set(['bash', 'pwsh', 'exec_command', 'write_stdin', 'run_code'])
+const MEDIUM_TOOLS: ReadonlySet<string> = new Set(['write', 'edit', 'apply_patch', 'web_fetch', 'web_search'])
+
+/** Projected `inbox` workspace entity fields read by Home. */
+export interface HomeInboxEntity {
+  readonly id: string
+  readonly kind: string
+  readonly agent: string
+  readonly title: string
+  readonly status: string
+  readonly at: number
+  readonly later?: boolean | undefined
+  readonly snoozedUntil?: number | undefined
+  readonly risk?: { readonly level?: HomeRisk | undefined } | undefined
+  readonly toolCall?: { readonly toolName?: string | undefined } | undefined
+}
+
+function asInboxEntity(row: WorkspaceEntity): HomeInboxEntity | undefined {
+  const { id, kind, agent, title, status, at, later, snoozedUntil, risk, toolCall } = row
+  if (typeof id !== 'string' || typeof kind !== 'string' || typeof agent !== 'string'
+    || typeof title !== 'string' || typeof status !== 'string' || typeof at !== 'number') return undefined
+  const riskObj = risk !== null && typeof risk === 'object' && !Array.isArray(risk) ? risk : undefined
+  const level = riskObj?.['level']
+  const parsedRisk: { readonly level: HomeRisk } | undefined = level === 'low' || level === 'medium' || level === 'high' ? { level } : undefined
+  const toolObj = toolCall !== null && typeof toolCall === 'object' && !Array.isArray(toolCall) ? toolCall : undefined
+  const toolName = typeof toolObj?.['toolName'] === 'string' ? toolObj['toolName'] : undefined
+  return {
+    id, kind, agent, title, status, at,
+    ...(typeof later === 'boolean' ? { later } : {}),
+    ...(typeof snoozedUntil === 'number' ? { snoozedUntil } : {}),
+    ...(parsedRisk === undefined ? {} : { risk: parsedRisk }),
+    ...(toolName === undefined ? {} : { toolCall: { toolName } }),
+  }
+}
+
+function approvalRisk(item: HomeInboxEntity): HomeRisk {
+  const level = item.risk?.level
+  if (level === 'low' || level === 'medium' || level === 'high') return level
+  const tool = item.toolCall?.toolName
+  if (tool !== undefined) {
+    if (COMMAND_TOOLS.has(tool) || tool.startsWith('terminal_')) return 'high'
+    if (MEDIUM_TOOLS.has(tool)) return 'medium'
+  }
+  return 'medium'
+}
 
 const id = z.string().trim().min(1).max(256)
 const section = z.enum(HOME_SECTION_IDS)
@@ -85,19 +128,19 @@ function invalid(key: string, params?: Record<string, string | number>): Workspa
 }
 
 /**
- * Open requests that wait for a member under the lab's count rule: every open item that is not a plain update.
- * @param items - open items of one member.
- * @param principal - the member.
+ * Open requests that wait for a member under the lab's count rule: every open `inbox` entity that is not `info`.
+ * @param items - `inbox` entities of one member.
  * @param now - epoch milliseconds.
- * @returns the counted items and the subset the member can act on now: not a mention or assignment notice, not snoozed.
+ * @returns the counted items and the subset the member can act on now: not `mention`, not deferred/snoozed.
  */
 export function waitingItems(
-  items: readonly HumanInboxItem[], principal: string, now: number,
-): { counted: HumanInboxItem[]; listed: HumanInboxItem[] } {
-  const counted = items.filter(item => item.state === 'open' && !UPDATE_KINDS.includes(item.kind))
-  const listed = counted.filter(item => item.kind !== 'mention' && item.kind !== 'assignment'
-    && !isInboxDeferred(item, principal, now))
-  return { counted, listed: listed.toSorted((left, right) => right.createdAt - left.createdAt) }
+  items: readonly HomeInboxEntity[], now: number,
+): { counted: HomeInboxEntity[]; listed: HomeInboxEntity[] } {
+  const counted = items.filter(item => item.status === 'open' && item.kind !== 'info')
+  const listed = counted.filter(item => item.kind !== 'mention'
+    && item.later !== true
+    && (item.snoozedUntil === undefined || item.snoozedUntil <= now))
+  return { counted, listed: listed.toSorted((left, right) => right.at - left.at) }
 }
 
 /** Strictly increasing revisions of the aggregate, derived from content. */
@@ -155,8 +198,8 @@ export class HomeDomain {
     const registry = this.ctx.spaceRegistry
     const now = Date.now()
     const snapshot = registry.snapshot(actor.spaceId, actor.id)
-    const items = this.openItems(actor.id)
-    const { counted, listed } = waitingItems(items, actor.id, now)
+    const items = this.openItems(actor)
+    const { counted, listed } = waitingItems(items, now)
     const preferences = this.ctx.get('memberPreferences')?.get(actor.id).home
     const agenda = this.agenda(snapshot, actor, now)
     const away = preferences?.lastVisitAt === undefined ? undefined : this.away(snapshot, preferences.lastVisitAt)
@@ -178,26 +221,42 @@ export class HomeDomain {
     return { id: EntityId(actor.id), rev, ...fields, now }
   }
 
-  private openItems(principal: string): HumanInboxItem[] {
-    const inbox = this.ctx.humanInbox
-    const kept: HumanInboxItem[] = []
-    for (let offset = 0; offset < this.config.inboxScanLimit; offset += PAGE_SIZE) {
-      const page = inbox.list(principal, undefined, { offset, limit: PAGE_SIZE, states: ['open'] })
-      kept.push(...page.items)
-      if (offset + page.items.length >= page.total) break
+  private openItems(actor: WorkspaceActor): HomeInboxEntity[] {
+    const kept: HomeInboxEntity[] = []
+    let cursor: string | undefined
+    while (kept.length < this.config.inboxScanLimit) {
+      let page: EntityPage
+      try {
+        page = this.ctx.workspaceDomain.query('inbox', {
+          limit: Math.min(PAGE_SIZE, this.config.inboxScanLimit - kept.length),
+          ...(cursor === undefined ? {} : { cursor }),
+        }, actor)
+      } catch (_error: unknown) {
+        // The `inbox` kind may not be mounted in isolated Host configurations.
+        break
+      }
+      for (const row of page.items) {
+        const parsed = asInboxEntity(row)
+        if (parsed !== undefined) kept.push(parsed)
+      }
+      if (page.nextCursor === null || page.items.length === 0) break
+      cursor = page.nextCursor
     }
     return kept
   }
 
-  private who(ref: MemberRef): HomeWho {
-    if (ref.kind === 'agent') return { id: ref.resident, name: this.ctx.residents.get(ref.resident)?.name ?? ref.resident, kind: 'agent' }
-    return { id: ref.principal, name: this.ctx.spaceRegistry.getPrincipal(ref.principal)?.displayName ?? ref.principal, kind: 'human' }
+  private who(id: string): HomeWho {
+    const resident = this.ctx.residents.get(ResidentId(id))
+    if (resident !== undefined) return { id, name: resident.name, kind: 'agent' }
+    const principal = this.ctx.spaceRegistry.getPrincipal(id)
+    if (principal !== undefined) return { id, name: principal.displayName, kind: 'human' }
+    return { id, name: id, kind: 'agent' }
   }
 
-  private need(item: HumanInboxItem): HomeNeed {
-    const risk = item.kind === 'approval' ? inboxRisk(riskSource(item)) : undefined
+  private need(item: HomeInboxEntity): HomeNeed {
+    const risk = item.kind === 'approval' ? approvalRisk(item) : undefined
     return {
-      id: item.id, title: item.title, kind: item.kind, from: this.who(item.from), at: item.createdAt,
+      id: item.id, title: item.title, kind: item.kind, from: this.who(item.agent), at: item.at,
       ...risk === undefined ? {} : { risk },
       snoozable: item.kind !== 'approval',
     }

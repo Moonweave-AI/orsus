@@ -12,7 +12,18 @@ import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
 import { CalendarContainer, ProjectsContainer } from './containers.tsx'
 import { en, NS, zh, type WorkKey } from './locales.ts'
 
-export type { BlockEntity, MilestoneEntity, ProjectEntity, TaskEntity } from './types.ts'
+export type {
+  AttachmentEntity, AutomationEntity, BlockEntity, MilestoneEntity, ProjectEntity, RunEntity, RunLogEntry, ScheduleEntity, TaskEntity,
+} from './types.ts'
+
+declare module '@moonweaveai/cordis' {
+  interface Context {
+    /** Open the Projects page and launch the New Task dialog. */
+    uiSpaceNewTask?: () => void
+    /** Open the Projects page and launch the New Project dialog. */
+    uiSpaceNewProject?: () => void
+  }
+}
 
 declare module '@moonweaveai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
@@ -37,6 +48,24 @@ export const inject = ['slots', 'locale', 'workspaceStore']
 export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'client-ui-work: dictionaries')
   const t = ctx.locale.bind(NS)
+  const createListeners = new Set<(kind: 'task' | 'project') => void>()
+  let pendingCreate: 'task' | 'project' | undefined
+  const onCreateRequest = (listener: (kind: 'task' | 'project') => void): () => void => {
+    createListeners.add(listener)
+    if (pendingCreate !== undefined) {
+      const kind = pendingCreate
+      pendingCreate = undefined
+      listener(kind)
+    }
+    return () => { createListeners.delete(listener) }
+  }
+  const triggerCreate = (kind: 'task' | 'project'): void => {
+    ctx.get('layout')?.selectPanel(PROJECTS_PANEL)
+    if (createListeners.size === 0) pendingCreate = kind
+    else for (const listener of createListeners) listener(kind)
+  }
+  ctx.effect(() => ctx.provide('uiSpaceNewTask', () => { triggerCreate('task') }), 'client-ui-work: new task trigger')
+  ctx.effect(() => ctx.provide('uiSpaceNewProject', () => { triggerCreate('project') }), 'client-ui-work: new project trigger')
   const injected = () => {
     const store = ctx.workspaceStore
     return {
@@ -47,6 +76,7 @@ export function apply(ctx: ClientContext): void {
       activity: (filter: Parameters<typeof store.activity>[0]) => store.activity(filter),
       undo: (id: Parameters<typeof store.undo>[0]) => store.undo(id),
       refetch: () => { void store.refetch() },
+      onCreateRequest,
       t, locale: ctx.locale.getLocale().active, now: () => Date.now(),
     }
   }

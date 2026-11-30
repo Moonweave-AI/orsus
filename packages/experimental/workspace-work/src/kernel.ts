@@ -8,7 +8,10 @@ import { z } from 'zod'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import { WorkspaceActionInvalid, EntityId, type ApplyOutcome, type EntityFilter, type EntityPage, type EntityPatch, type KindAdapter, type WorkspaceActor, type WorkspaceEntity } from '@moonweaveai/dsh-experimental-workspace-domain'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
-import type { BlockRecord, CounterRecord, MilestoneRecord, ProjectRecord, TaskRecord, ViewRecord, workDomainSpec } from './schema.ts'
+import type {
+  AutomationRecord, BlockRecord, CounterRecord, MilestoneRecord, ProjectRecord, RunRecord, ScheduleRecord, TaskRecord, ViewRecord,
+  workDomainSpec,
+} from './schema.ts'
 
 /** The open work domain. */
 export type WorkDomain = Domain<typeof workDomainSpec>
@@ -67,6 +70,24 @@ export const ACCESS = {
     put: (tx, row) => { tx.table('block').put(row.id, row) },
     remove: (tx, id) => { tx.table('block').delete(id) },
   } satisfies ListedAccess<BlockRecord>,
+  run: {
+    get: (source, id) => source.table('run').get(id),
+    rows: source => [...source.table('run').entries()].map(([, row]) => row),
+    put: (tx, row) => { tx.table('run').put(row.id, row) },
+    remove: (tx, id) => { tx.table('run').delete(id) },
+  } satisfies ListedAccess<RunRecord>,
+  schedule: {
+    get: (source, id) => source.table('schedule').get(id),
+    rows: source => [...source.table('schedule').entries()].map(([, row]) => row),
+    put: (tx, row) => { tx.table('schedule').put(row.id, row) },
+    remove: (tx, id) => { tx.table('schedule').delete(id) },
+  } satisfies ListedAccess<ScheduleRecord>,
+  automation: {
+    get: (source, id) => source.table('automation').get(id),
+    rows: source => [...source.table('automation').entries()].map(([, row]) => row),
+    put: (tx, row) => { tx.table('automation').put(row.id, row) },
+    remove: (tx, id) => { tx.table('automation').delete(id) },
+  } satisfies ListedAccess<AutomationRecord>,
   counter: {
     get: (source, id) => source.table('counter').get(id),
     put: (tx, row) => { tx.table('counter').put(row.id, row) },

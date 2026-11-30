@@ -25,6 +25,8 @@ export interface InboxHostProps {
   readonly onOpenAllowances?: (() => void) | undefined
   /** Open the notification settings. */
   readonly onOpenNotifications?: (() => void) | undefined
+  /** Subscribe to an external request to focus a specific Inbox item id. */
+  readonly onFocusItem?: ((listener: (id: string) => void) => () => void) | undefined
   /** Clock source in epoch milliseconds; defaults to `Date.now`. */
   readonly clock?: (() => number) | undefined
 }
@@ -61,12 +63,13 @@ export function failureText(result: StoreResult, t: InboxTranslate): string | un
  * @returns the page.
  */
 export function InboxHost({
-  t, useInbox, useItems, usePeople, act, refetch, onOpenSession, onOpenAllowances, onOpenNotifications, clock = Date.now,
+  t, useInbox, useItems, usePeople, act, refetch, onOpenSession, onOpenAllowances, onOpenNotifications, onFocusItem, clock = Date.now,
 }: InboxHostProps) {
   const status = useInbox((view): InboxLoadState => view.status === 'error' ? 'error' : view.status === 'ready' ? 'ready' : 'loading')
   const items = useItems(all => all)
   const people = usePeople(all => all)
   const [selectedId, setSelectedId] = useState<string>()
+  useEffect(() => onFocusItem?.((id) => { setSelectedId(id) }), [onFocusItem])
   const [now, setNow] = useState(clock)
   const [undoable, setUndoable] = useState<{ readonly text: string; readonly undo: StoreUndo }>()
   useEffect(() => {

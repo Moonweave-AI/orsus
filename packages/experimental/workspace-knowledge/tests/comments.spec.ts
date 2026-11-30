@@ -81,4 +81,19 @@ describe('comments', () => {
     vi.spyOn(registry, 'editComment').mockRejectedValue(Object.assign(new (await import('@moonweaveai/dsh-space')).SpaceRevisionConflictError(doc, 'a', 'b')))
     expect(await domain.act('editComment', { id, text: 'x' }, human(owner))).toMatchObject({ status: 'invalid', reason: { key: 'knowledge.changed' } })
   })
+
+  it('stores comments and attachments on workspace-work tasks that have no ledger page', async () => {
+    const { domain, owner, human } = await fixture()
+    const created = ok<{ id: string }>(await domain.act('createComment', { on: { kind: 'task', id: 'CAN-1' }, text: 'Looks good' }, human(owner)))
+    expect(domain.get('comment', EntityId(created.value.id), human(owner))).toMatchObject({ on: { kind: 'task', id: 'CAN-1' }, text: 'Looks good' })
+    ok(await domain.act('resolveComment', { id: created.value.id, resolved: true }, human(owner)))
+    expect(domain.get('comment', EntityId(created.value.id), human(owner))).toMatchObject({ resolved: true })
+    ok(await domain.act('deleteComment', { id: created.value.id }, human(owner)))
+    expect(domain.get('comment', EntityId(created.value.id), human(owner))).toBeUndefined()
+
+    const att = ok<{ id: string }>(await domain.act('addAttachment', { on: { kind: 'task', id: 'CAN-1' }, name: 'spec.pdf', size: 120 }, human(owner)))
+    expect(domain.get('attachment', EntityId(att.value.id), human(owner))).toMatchObject({ on: { kind: 'task', id: 'CAN-1' }, name: 'spec.pdf' })
+    ok(await domain.act('deleteAttachment', { id: att.value.id }, human(owner)))
+    expect(domain.get('attachment', EntityId(att.value.id), human(owner))).toBeUndefined()
+  })
 })

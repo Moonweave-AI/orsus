@@ -117,10 +117,6 @@ Host 入口 `apply` 挂载提供 `home` 工作区实体的 `HomeDomain` 和 `pla
 | [`src/planner/outcome.ts`](src/planner/outcome.ts) | 写入中断后重新加载所显示的结果 |
 | [`src/planner/MonthGrid.tsx`](src/planner/MonthGrid.tsx) | 月视图 |
 | [`src/planner/PlannerPeek.tsx`](src/planner/PlannerPeek.tsx) | 任务与里程碑的侧边预览 |
-| [`src/inbox/types.ts`](src/inbox/types.ts) | 传输类型和收件箱错误码 |
-| [`src/inbox/port.ts`](src/inbox/port.ts) | 首页决定端口，由 `workspaceDecider` 实现 |
-| [`src/inbox/sections.ts`](src/inbox/sections.ts) | 分区放置，以及一种类接受哪个决定 |
-| [`src/inbox/model.ts`](src/inbox/model.ts) | 权限拒绝的词典键 |
 | [`src/planner/controller.ts`](src/planner/controller.ts) | 规划控制器：`getView`、`getTask` 与 `place` |
 | [`src/planner/types.ts`](src/planner/types.ts) | 传输类型和规划错误码 |
 | [`src/planner/schedule.ts`](src/planner/schedule.ts) | 时刻解析和本地周计算 |

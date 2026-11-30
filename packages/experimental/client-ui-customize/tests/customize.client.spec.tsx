@@ -28,6 +28,10 @@ const model = (patch: Partial<CustomizeModel> = {}): CustomizeModel => ({
     plugin({ id: 'mcp:off', kind: 'connector', name: 'Sentry', on: false }),
   ],
   skills: [skill(), skill({ id: 's2', name: ['拉取', 'pr-review'], scope: 'plugin', from: 'git', draft: true, agents: [] }), skill({ id: 's3', name: ['个', 'mine'], scope: 'personal', on: false })],
+  automations: [
+    { kind: 'schedule', id: 'sc-1', title: 'Morning brief', owner: 'a1', cadence: 'Daily 09:00', project: 'proj-1', on: true, overlap: 'skip', notify: true, history: [] },
+  ],
+  projects: [{ id: 'proj-1', name: 'Launch' }],
   ...patch,
 })
 
@@ -35,7 +39,9 @@ const ok: Outcome = { ok: true, value: 'x' }
 function mount(value: CustomizeModel, overrides: Partial<Record<keyof CustomizeController, unknown>> = {}) {
   const commands = {
     reload: vi.fn(), setEnabled: vi.fn(async () => ok), install: vi.fn(async () => ok), remove: vi.fn(async () => ok), reauth: vi.fn(async () => ok),
-    setSkillOn: vi.fn(async () => ok), saveSkill: vi.fn(async () => ok), deleteSkill: vi.fn(async () => ok), restoreSkill: vi.fn(async () => ok), ...overrides,
+    setSkillOn: vi.fn(async () => ok), saveSkill: vi.fn(async () => ok), deleteSkill: vi.fn(async () => ok), restoreSkill: vi.fn(async () => ok),
+    setAutomationActive: vi.fn(async () => ok), runNow: vi.fn(async () => ok), saveAutomation: vi.fn(async () => ok), deleteAutomationItem: vi.fn(async () => ok),
+    ...overrides,
   }
   render(<Customize t={t} useModel={select => select(value)} commands={commands as unknown as CustomizeController} />)
   return commands

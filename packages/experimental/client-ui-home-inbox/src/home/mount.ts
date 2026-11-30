@@ -88,8 +88,18 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
     void store.load('home')
     const refresh = (): void => { void store.refetch('home') }
     const timer = setInterval(refresh, REFRESH_MS)
+    const kinds = (state: { readonly kinds: Readonly<Record<string, unknown>> }, key: string): unknown => state.kinds[key]
+    const stopInbox = store.select(state => kinds(state, 'inbox')).subscribe(refresh)
+    const stopTasks = store.select(state => kinds(state, 'task')).subscribe(refresh)
+    const stopBlocks = store.select(state => kinds(state, 'block')).subscribe(refresh)
     changes?.addEventListener('change', refresh)
-    return () => { clearInterval(timer); changes?.removeEventListener('change', refresh) }
+    return () => {
+      clearInterval(timer)
+      stopInbox()
+      stopTasks()
+      stopBlocks()
+      changes?.removeEventListener('change', refresh)
+    }
   }, 'client-ui-home-inbox: load home')
   ctx.effect(() => ctx.provide('uiHomeCaptureTask', async (request, signal) => {
     const member = ctx.uiSpaceMemberAccess.getSnapshot().signal
@@ -115,7 +125,11 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
       reload: () => { void store.refetch('home') },
       memberAccess: ctx.uiSpaceMemberAccess,
       signInMessage: t('error.unauthenticated'),
-      openItem: (_id: string) => { if (shell !== undefined && hasPanel(INBOX_PANEL)) shell.selectPanel(INBOX_PANEL) },
+      openItem: (id: string) => {
+        const focus = ctx.get('uiCommsOpenInboxItem') as ((itemId: string) => void) | undefined
+        if (focus !== undefined) focus(id)
+        else if (shell !== undefined && hasPanel(INBOX_PANEL)) shell.selectPanel(INBOX_PANEL)
+      },
       openInbox: shell === undefined || !hasPanel(INBOX_PANEL) ? undefined : () => { shell.selectPanel(INBOX_PANEL) },
       openCalendar: shell === undefined || calendarPanel === undefined ? undefined : () => { shell.selectPanel(calendarPanel) },
     }

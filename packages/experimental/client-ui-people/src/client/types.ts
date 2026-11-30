@@ -47,9 +47,10 @@ export interface AllowanceEntity extends EntityBase {
   readonly agent: string
   readonly capability: string
   readonly scope: string
+  readonly by?: string
   readonly status: 'active' | 'revoked' | 'expired' | 'ended'
   readonly createdAt: number
-  readonly expiresAt?: number
+  readonly expiresAt?: number | undefined
   readonly uses: number
 }
 

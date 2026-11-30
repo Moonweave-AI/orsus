@@ -4,8 +4,11 @@
  * @module @moonweaveai/dsh-experimental-client-ui-customize/client
  */
 
-import type {} from '@moonweaveai/dsh-experimental-client-ui-people/client'
+import type { AllowanceEntity } from '@moonweaveai/dsh-experimental-client-ui-people/client'
+import type { AutomationEntity, ProjectEntity, RunLogEntry, ScheduleEntity } from '@moonweaveai/dsh-experimental-client-ui-work/client'
 import type { EntityBase } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
+
+export type { AllowanceEntity, AutomationEntity, ProjectEntity, RunLogEntry, ScheduleEntity }
 
 /** An installable bundle (`kind: 'plugin'`) or an MCP server (`kind: 'connector'`, id `mcp:<server>`). */
 export interface PluginEntity extends EntityBase {
@@ -47,24 +50,10 @@ export interface CredentialEntity extends EntityBase {
   readonly by: string
 }
 
-/** A grant that lets an agent use one capability for a session or an hour without asking again. */
-export interface AllowanceEntity extends EntityBase {
-  readonly agent: string
-  readonly capability: string
-  readonly scope: 'session' | 'hour' | 'once'
-  readonly by: string
-  readonly createdAt: number
-  readonly expiresAt?: number
-  readonly status: 'active' | 'revoked' | 'expired' | 'ended'
-  readonly uses: number
-}
-
 declare module '@moonweaveai/dsh-experimental-client-workspace-store/client' {
   interface WorkspaceKinds {
     /** Credential references. */
     credential: CredentialEntity
-    /** Allowances of agents. */
-    allowance: AllowanceEntity
     /** Plugins and connectors. */
     plugin: PluginEntity
     /** Skills. */

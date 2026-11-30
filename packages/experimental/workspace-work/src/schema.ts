@@ -28,6 +28,15 @@ export const BLOCK_REPEAT = ['weekly', 'weekdays'] as const
 /** Layouts a saved view may open in. */
 export const VIEW_LAYOUT = ['list', 'board', 'timeline', 'calendar'] as const
 
+/** States of an agent run. */
+export const RUN_STATUS = ['planned', 'running', 'done', 'stopped'] as const
+
+/** Overlap policies of a schedule or automation. */
+export const OVERLAP_POLICY = ['skip', 'queue', 'allow'] as const
+
+/** Reasons a schedule or automation is paused. */
+export const PAUSED_BY = ['retire', 'user', 'project'] as const
+
 const id = z.string().min(1).max(120)
 const day = z.number().int()
 
@@ -153,6 +162,75 @@ export const blockSchema = z.object({
 /** Stored value of {@link blockSchema}. */
 export type BlockRecord = z.infer<typeof blockSchema>
 
+/** One execution entry in a schedule or automation history. */
+export const runLogSchema = z.object({
+  id,
+  at: z.number().int().nonnegative(),
+  status: z.enum(['ok', 'failed']),
+  by: id,
+  manual: z.boolean().optional(),
+})
+
+/** Stored value of {@link runLogSchema}. */
+export type RunLogRecord = z.infer<typeof runLogSchema>
+
+/** One agent run. */
+export const runSchema = z.object({
+  id,
+  spaceId: id,
+  agent: id,
+  title: z.string().trim().min(1).max(200),
+  task: id.optional(),
+  project: id.optional(),
+  session: id.optional(),
+  status: z.enum(RUN_STATUS),
+  startedAt: z.number().int().nonnegative(),
+  rev: z.number().int().positive(),
+})
+
+/** Stored value of {@link runSchema}. */
+export type RunRecord = z.infer<typeof runSchema>
+
+/** One recurring schedule. */
+export const scheduleSchema = z.object({
+  id,
+  spaceId: id,
+  title: z.string().trim().min(1).max(200),
+  owner: id,
+  every: z.string().trim().min(1).max(120),
+  project: id.optional(),
+  paused: z.boolean(),
+  pausedBy: z.enum(PAUSED_BY).optional(),
+  instruction: z.string().max(4000).optional(),
+  overlap: z.enum(OVERLAP_POLICY).optional(),
+  notify: z.boolean().optional(),
+  history: z.array(runLogSchema).optional(),
+  rev: z.number().int().positive(),
+})
+
+/** Stored value of {@link scheduleSchema}. */
+export type ScheduleRecord = z.infer<typeof scheduleSchema>
+
+/** One event-driven automation. */
+export const automationSchema = z.object({
+  id,
+  spaceId: id,
+  title: z.string().trim().min(1).max(200),
+  owner: id,
+  trigger: z.string().trim().min(1).max(200),
+  project: id.optional(),
+  on: z.boolean(),
+  pausedBy: z.enum(PAUSED_BY).optional(),
+  instruction: z.string().max(4000).optional(),
+  overlap: z.enum(OVERLAP_POLICY).optional(),
+  notify: z.boolean().optional(),
+  history: z.array(runLogSchema).optional(),
+  rev: z.number().int().positive(),
+})
+
+/** Stored value of {@link automationSchema}. */
+export type AutomationRecord = z.infer<typeof automationSchema>
+
 /** Highest task number issued in a Space; `rev` is the number. */
 export const counterSchema = z.object({ id, spaceId: id, rev: z.number().int().nonnegative() })
 
@@ -169,6 +247,9 @@ export const workDomainSpec = defineDomain({
     milestone: domainTable<string, MilestoneRecord>(milestoneSchema),
     view: domainTable<string, ViewRecord>(viewSchema),
     block: domainTable<string, BlockRecord>(blockSchema),
+    run: domainTable<string, RunRecord>(runSchema),
+    schedule: domainTable<string, ScheduleRecord>(scheduleSchema),
+    automation: domainTable<string, AutomationRecord>(automationSchema),
     counter: domainTable<string, CounterRecord>(counterSchema),
   },
 })
