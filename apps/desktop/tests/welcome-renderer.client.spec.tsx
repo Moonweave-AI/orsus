@@ -57,6 +57,16 @@ function mount(language = 'zh-CN', takeNotice = vi.fn<() => Promise<WelcomeNotic
   return { document, api, input, button, enterKey, submit, copy, unmount: mounted.unmount, stopAccount }
 }
 
+describe('desktop welcome theme', () => {
+  it('loads the token sheet that defines every color the renderer reads, so text and surfaces share one scheme', () => {
+    const entry = readFileSync(join(import.meta.dirname, '../src/client/welcome.tsx'), 'utf8')
+    for (const sheet of ['tokens.css', 'base.css', 'design-platform.css']) expect(entry).toContain(`ui-theme/src/styles/${sheet}'`)
+    const css = readFileSync(join(import.meta.dirname, '../renderer/welcome.css'), 'utf8')
+    expect(css).toContain('body[data-ds-dark-theme] { color-scheme: dark; }')
+    expect(css).not.toContain('window-material')
+  })
+})
+
 describe('desktop welcome presentation', () => {
   it.each(['zh-CN', 'en'])('renders the %s entry and API-key step', async (language) => {
     const view = mount(language)

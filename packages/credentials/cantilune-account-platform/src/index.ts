@@ -973,7 +973,8 @@ export class PlatformAccount extends CantiluneAccount {
       if (url.searchParams.get('provider') !== provider || !sameState(url.searchParams.get('state'), state)) {
         res.writeHead(400, { 'cache-control': 'no-store' }).end(); return
       }
-      res.writeHead(200, localPageHeaders()).end(localSignInPage(provider, state, locale))
+      const nonce = randomBytes(16).toString('base64url')
+      res.writeHead(200, localFormHeaders(nonce)).end(localSignInPage(provider, state, locale, nonce))
       return
     }
     if (req.method !== 'POST') { res.writeHead(400, { 'cache-control': 'no-store' }).end(); return }
@@ -991,12 +992,14 @@ export class PlatformAccount extends CantiluneAccount {
       posted.resolve(user.id)
     } catch (error) {
       if (error instanceof LocalPasswordLimit) {
-        res.writeHead(429, { ...localPageHeaders(), 'retry-after': String(error.retryAfterSeconds) })
-          .end(localSignInPage(provider, state, locale, 'limited'))
+        const nonce = randomBytes(16).toString('base64url')
+        res.writeHead(429, localFormHeaders(nonce, { 'retry-after': String(error.retryAfterSeconds) }))
+          .end(localSignInPage(provider, state, locale, nonce, 'limited'))
         return
       }
       const code = error instanceof DirectoryError ? error.code : 'storage'
-      res.writeHead(400, localPageHeaders()).end(localSignInPage(provider, state, locale, code))
+      const nonce = randomBytes(16).toString('base64url')
+      res.writeHead(400, localFormHeaders(nonce)).end(localSignInPage(provider, state, locale, nonce, code))
     }
   }
 
@@ -1098,7 +1101,42 @@ function escapeHtml(value: string): string {
   })
 }
 
-function localSignInPage(provider: OAuthProvider, state: string, locale: 'en_US' | 'zh_CN', error?: DirectoryError['code'] | 'limited'): string {
+/**
+ * Page chrome shared by the loopback sign-in form and result pages: the design lab's palette in both color schemes,
+ * a centered card, 13px type, 32px controls, and accent-filled primary buttons.
+ */
+const LOCAL_PAGE_STYLE = `
+    :root { color-scheme: light dark; --bg: #fafaff; --card: #ffffff; --ink: #171b27; --ink-2: #3f465c; --ink-3: #575e74; --line: #d5dcf7; --line-soft: #e2e7ff;
+      --accent: #9157d4; --accent-hover: #8147c3; --on-accent: #fffbff; --danger: #a80710; --danger-bg: #ffedea; --ok: #005f39; --ok-bg: #c1ffd5;
+      --field: color-mix(in srgb, var(--ink) 6%, transparent); --field-hover: color-mix(in srgb, var(--ink) 9%, transparent); }
+    @media (prefers-color-scheme: dark) { :root { --bg: #131723; --card: #191d29; --ink: #eef0ff; --ink-2: #bfc6e0; --ink-3: #99a0b9; --line: #3f465c; --line-soft: #293044;
+      --accent-hover: #a167e5; --danger: #ffb4ab; --danger-bg: #690005; --ok: #77daa1; --ok-bg: #003920; } }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 16px; background: var(--bg); color: var(--ink);
+      font: 13px/20px "Inter Variable", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; -webkit-font-smoothing: antialiased; }
+    main { width: min(100%, 380px); padding: 32px 28px 28px; border-radius: 16px; background: var(--card); box-shadow: 0 0 0 1px var(--line-soft), 0 24px 48px -16px rgb(0 0 0 / 0.18); }
+    .brand { display: flex; align-items: center; gap: 10px; margin-bottom: 20px; font-size: 15px; line-height: 24px; font-weight: 600; letter-spacing: -0.005em; }
+    .mark { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: var(--accent); color: var(--on-accent); font-size: 14px; font-weight: 600; }
+    h1 { margin: 0; font-size: 22px; line-height: 30px; font-weight: 600; letter-spacing: -0.015em; }
+    p { margin: 8px 0 0; color: var(--ink-2); font-size: 14px; line-height: 22px; }
+    p.problem { padding: 8px 12px; border-radius: 8px; background: var(--danger-bg); color: var(--danger); font-size: 13px; line-height: 20px; }
+    form { display: flex; flex-direction: column; gap: 14px; margin-top: 20px; }
+    label { display: flex; flex-direction: column; gap: 6px; font-weight: 500; }
+    input { height: 36px; padding: 0 12px; border: 0; border-radius: 8px; background: var(--field); color: var(--ink); font: inherit; font-size: 14px; font-weight: 400; }
+    input:hover { background: var(--field-hover); }
+    input:focus { outline: 0; box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent); }
+    button, .action { display: inline-flex; align-items: center; justify-content: center; height: 36px; padding: 0 16px; border: 0; border-radius: 8px; background: var(--accent); color: var(--on-accent);
+      font: inherit; font-size: 14px; font-weight: 500; text-decoration: none; cursor: pointer; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.18); }
+    button:hover, .action:hover { background: var(--accent-hover); }
+    button:focus-visible, .action:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    button.secondary, .action.secondary { background: transparent; color: var(--ink); box-shadow: 0 0 0 1px var(--line); }
+    button.secondary:hover, .action.secondary:hover { background: var(--field); }
+    @media (prefers-reduced-motion: no-preference) { input, button { transition: background 100ms, box-shadow 100ms; } }`
+
+/** Brand row shared by the loopback pages. */
+const LOCAL_PAGE_BRAND = '<div class="brand"><span class="mark" aria-hidden="true">C</span>Cantilune</div>'
+
+function localSignInPage(provider: OAuthProvider, state: string, locale: 'en_US' | 'zh_CN', nonce: string, error?: DirectoryError['code'] | 'limited'): string {
   escapeHtml('&<>"')
   const zh = locale === 'zh_CN'
   const title = zh ? `使用 ${providerName(provider)} 继续` : `Continue with ${providerName(provider)}`
@@ -1107,13 +1145,22 @@ function localSignInPage(provider: OAuthProvider, state: string, locale: 'en_US'
       : error === 'invalid' ? (zh ? '请填写有效的邮箱，密码至少 8 位。' : 'Enter a valid email and a password of at least 8 characters.')
         : error === 'conflict' ? (zh ? '这个邮箱已经绑定了另一个账号。' : 'That email is already linked to another account.')
           : error === undefined ? '' : (zh ? '暂时无法保存，请重试。' : 'Could not save the account. Try again.')
-  return `<!doctype html><html lang="${zh ? 'zh-CN' : 'en'}"><meta charset="utf-8"><title>${escapeHtml(title)}</title>`
-    + `<body><h1>${escapeHtml(title)}</h1>${problem === '' ? '' : `<p>${escapeHtml(problem)}</p>`}`
-    + `<form method="post"><label>${zh ? '邮箱' : 'Email'} <input name="email" type="email" required></label>`
-    + `<label>${zh ? '密码' : 'Password'} <input name="password" type="password" required minlength="8"></label>`
+  return `<!doctype html><html lang="${zh ? 'zh-CN' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>${escapeHtml(title)}</title><style nonce="${nonce}">${LOCAL_PAGE_STYLE}</style></head>`
+    + `<body><main>${LOCAL_PAGE_BRAND}<h1>${escapeHtml(title)}</h1>${problem === '' ? '' : `<p class="problem" role="alert">${escapeHtml(problem)}</p>`}`
+    + `<form method="post"><label>${zh ? '邮箱' : 'Email'} <input name="email" type="email" autocomplete="username" required></label>`
+    + `<label>${zh ? '密码' : 'Password'} <input name="password" type="password" autocomplete="current-password" required minlength="8"></label>`
     + `<input type="hidden" name="state" value="${escapeHtml(state)}">`
     + `<input type="hidden" name="provider" value="${escapeHtml(provider)}">`
-    + `<button type="submit">${zh ? '继续' : 'Continue'}</button></form></body></html>`
+    + `<button type="submit">${zh ? '继续' : 'Continue'}</button></form></main></body></html>`
+}
+
+/** Headers for a sign-in form page: no scripts, one nonce-bound style, and posts only back to the loopback origin. */
+function localFormHeaders(nonce: string, extra: Record<string, string> = {}): Record<string, string> {
+  return {
+    ...localPageHeaders(),
+    ...extra,
+    'content-security-policy': `default-src 'none'; style-src 'nonce-${nonce}'; form-action 'self'; frame-ancestors 'none'`,
+  }
 }
 
 /** Outcome shown by the loopback result page; both outcomes tell the user the tab is finished. */
@@ -1153,19 +1200,12 @@ function localResultPage(locale: 'en_US' | 'zh_CN', result: LocalResult, nonce: 
     return readFileSync(template, 'utf8').replace(/\{\{(lang|title|body|hint|close|return|nonce|outcome)\}\}/gu,
       (_, key: keyof typeof variables) => escapeHtml(variables[key]))
   }
-  const mark = `<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="${ok ? 'm7.5 12 3 3 6-6' : 'm9 9 6 6m0-6-6 6'}"/></svg>`
-  return `<!doctype html><html lang="${zh ? 'zh-CN' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>${escapeHtml(title)}</title><style nonce="${nonce}">
-    :root { color-scheme: light dark; --bg: #fafafa; --ink: rgb(36, 28, 49); --muted: rgb(129, 133, 140); --line: rgba(0, 0, 0, 0.1); --brand: rgb(111, 73, 230); --on: #fff; }
-    @media (prefers-color-scheme: dark) { :root { --bg: rgb(19, 14, 33); --ink: rgb(249, 245, 252); --muted: rgb(183, 177, 194); --line: rgba(255, 255, 255, 0.12); } }
-    * { box-sizing: border-box; } body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--bg); color: var(--ink);
-      font: 500 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", sans-serif; }
-    main { width: min(400px, calc(100% - 40px)); padding: 24px 0; text-align: center; }
-    .mark { margin: 0 auto 14px; color: ${ok ? '#398767' : '#bb5159'}; } h1 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.015em; }
-    p { margin: 12px 0 0; color: var(--muted); font-size: 15px; font-weight: 400; } .hint { color: var(--ink); font-weight: 500; }
-    button { margin-top: 18px; min-height: 36px; border: 0; border-radius: 8px; padding: 8px 18px; background: var(--brand); color: var(--on); font: inherit; font-size: 14px; cursor: pointer; }
-    button:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
-  </style></head><body><main role="status"><div class="mark">${mark}</div><h1>${escapeHtml(title)}</h1><p>${escapeHtml(body)}</p>
-    <p class="hint">${escapeHtml(hint)}</p><button type="button" id="close">${escapeHtml(close)}</button></main>
+  const mark = `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ok ? 'm5 12 4 4 10-10' : 'm7 7 10 10m0-10L7 17'}"/></svg>`
+  return `<!doctype html><html lang="${zh ? 'zh-CN' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>${escapeHtml(title)}</title><style nonce="${nonce}">${LOCAL_PAGE_STYLE}
+    main { text-align: center; } .brand { justify-content: center; } .result { display: grid; place-items: center; width: 52px; height: 52px; margin: 0 auto 16px; border-radius: 16px; color: ${ok ? 'var(--ok)' : 'var(--danger)'}; background: ${ok ? 'var(--ok-bg)' : 'var(--danger-bg)'}; }
+    p.hint { color: var(--ink-3); font-size: 13px; line-height: 20px; } button { margin-top: 20px; }
+  </style></head><body><main role="status">${LOCAL_PAGE_BRAND}<div class="result">${mark}</div><h1>${escapeHtml(title)}</h1><p>${escapeHtml(body)}</p>
+    <p class="hint">${escapeHtml(hint)}</p><button type="button" id="close" class="secondary">${escapeHtml(close)}</button></main>
     <script nonce="${nonce}">window.close();document.getElementById('close').onclick=function(){window.close()}</script></body></html>`
 }
 
