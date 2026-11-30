@@ -228,7 +228,7 @@ export function ThreadComposer({ t, dir, self, group, onSend }: ThreadComposerPr
   const target = isGroup ? (route === 'auto' ? leadOf(group) : route) : peer ?? self
   const mention = /(?:^|\s)@([\w一-龥]*)$/.exec(value)
   const mentionable = mention === null ? [] : dir.all.filter(person => person.status === 'active' && person.id !== self
-    && person.name.toLowerCase().startsWith(mention[1]?.toLowerCase() ?? ''))
+    && person.name.toLowerCase().startsWith(mention[0].replace(/^\s*@/, '').toLowerCase()))
   const locked = group.readOnly
   const send = (): void => {
     const text = value.trim()

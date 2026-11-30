@@ -55,7 +55,7 @@ export function ManageLabelsDialog({ onClose, onShow }: { onClose: () => void; o
   const { labels } = work
   const [q, setQ] = useState('')
   const [name, setName] = useState('')
-  const [hue, setHue] = useState(SWATCH_TOKENS[4] ?? '')
+  const [hue, setHue] = useState(SWATCH_TOKENS[4] as string)
   const [err, setErr] = useState('')
   const [confirm, setConfirm] = useState<string | null>(null)
   const [merging, setMerging] = useState<string | null>(null)
@@ -115,8 +115,10 @@ function LabelRow({ def: x, uses, views, confirming, merging, setConfirm, setMer
       const next = [...new Set(y.labels.map(k => (k === x.id ? into.id : k)))]
       await d.act(() => actions.updateTask({ id: y.id, patch: { labels: next } }))
     }
-    for (const v of work.views.filter(w => w.filters?.['label']?.includes(x.id) === true)) {
-      const next = (v.filters?.['label'] ?? []).map(k => (k === x.id ? into.id : k))
+    for (const v of work.views) {
+      const ls = v.filters?.['label']
+      if (ls === undefined || !ls.includes(x.id)) continue
+      const next = ls.map(k => (k === x.id ? into.id : k))
       await d.act(() => actions.updateView({ id: v.id, patch: { filters: { ...v.filters, label: [...new Set(next)] } } }))
     }
     await d.act(() => actions['label.delete']({ id: x.id }), { ok: t('mergedTasksNowUse', { uses: touched.length, p2: into.name[0] }) })

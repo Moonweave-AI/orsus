@@ -11,7 +11,7 @@ import {
   type HumanInboxItem, type InboxDecisionScope, type InboxItemState,
 } from '@moonweaveai/dsh-experimental-human-inbox'
 import {
-  EntityId, type ActionDefinition, type EntityFilter, type EntityPage, type WorkspaceActor,
+  EntityId, WorkspaceActionForbidden, type ActionDefinition, type EntityFilter, type EntityPage, type WorkspaceActor,
   type WorkspaceDomainService, type WorkspaceEntity,
 } from '@moonweaveai/dsh-experimental-workspace-domain'
 import { entityOf, guard, idOf, pageOf, plain, putPatch, refOf, refuse, whereText, type CommsContext } from './core.ts'
@@ -98,6 +98,15 @@ function itemOf(c: CommsContext, id: string, actor: WorkspaceActor): HumanInboxI
   return item
 }
 
+function openItem(c: CommsContext, id: string, actor: WorkspaceActor): HumanInboxItem {
+  if (actor.kind === 'agent') {
+    throw new WorkspaceActionForbidden(agentForbidden, { kind: INBOX_KIND, id: EntityId(id), label: id }, agentForbidden)
+  }
+  const item = itemOf(c, id, actor)
+  if (item.state !== 'open') refuse('inbox.not-open')
+  return item
+}
+
 const idInput = z.object({ id: z.string().min(1) })
 const allowInput = z.object({ id: z.string().min(1), scope: z.enum(['once', 'session', 'hour', 'always']).optional(), note: z.string().optional() })
 const denyInput = z.object({ id: z.string().min(1), note: z.string().optional() })
@@ -135,11 +144,7 @@ export function registerInbox(c: CommsContext, workspace: WorkspaceDomainService
       authority: 'routine',
       input: allowInput,
       plan(input, actor) {
-        if (actor.kind === 'agent') {
-          return { target: { kind: INBOX_KIND, id: EntityId(input.id), label: input.id }, text: { key: 'inbox.allowed' }, forbid: agentForbidden, apply: () => Promise.resolve({ value: null, patches: [] }) }
-        }
-        const item = itemOf(c, input.id, actor)
-        if (item.state !== 'open') refuse('inbox.not-open')
+        const item = openItem(c, input.id, actor)
         const scope = input.scope ?? 'once'
         if (item.risk?.level === 'high' && (scope === 'session' || scope === 'hour')) refuse('inbox.scope-not-offered', { scope })
         return {
@@ -156,11 +161,7 @@ export function registerInbox(c: CommsContext, workspace: WorkspaceDomainService
       authority: 'routine',
       input: denyInput,
       plan(input, actor) {
-        if (actor.kind === 'agent') {
-          return { target: { kind: INBOX_KIND, id: EntityId(input.id), label: input.id }, text: { key: 'inbox.denied' }, forbid: agentForbidden, apply: () => Promise.resolve({ value: null, patches: [] }) }
-        }
-        const item = itemOf(c, input.id, actor)
-        if (item.state !== 'open') refuse('inbox.not-open')
+        const item = openItem(c, input.id, actor)
         return {
           target: target(item),
           text: { key: 'inbox.denied', params: { title: item.title } },
@@ -175,11 +176,7 @@ export function registerInbox(c: CommsContext, workspace: WorkspaceDomainService
       authority: 'routine',
       input: answerInput,
       plan(input, actor) {
-        if (actor.kind === 'agent') {
-          return { target: { kind: INBOX_KIND, id: EntityId(input.id), label: input.id }, text: { key: 'inbox.answered' }, forbid: agentForbidden, apply: () => Promise.resolve({ value: null, patches: [] }) }
-        }
-        const item = itemOf(c, input.id, actor)
-        if (item.state !== 'open') refuse('inbox.not-open')
+        const item = openItem(c, input.id, actor)
         const asks = item.kind === 'question' || DECISION_KINDS.includes(item.kind)
         if (!asks) refuse('inbox.takes-no-answer')
         const text = input.text?.trim() ?? ''

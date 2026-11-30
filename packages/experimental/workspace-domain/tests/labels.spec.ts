@@ -41,4 +41,31 @@ describe('lab label actions', () => {
       await h.ctx.fiber.dispose()
     }
   })
+
+  it('covers colorless recolor, colored delete, and colored merge inverse paths', async () => {
+    const h = await setup()
+    try {
+      const actor = h.human(h.owner)
+      const bare = await h.domain.act('label.create', { name: 'Bare' }, actor)
+      expect(bare.ok).toBe(true)
+      if (!bare.ok) throw new Error('expected ok')
+      const bareId = (bare.value as { id: string }).id
+      const recolored = await h.domain.act('label.recolor', { id: bareId, color: 'blue' }, actor)
+      expect(recolored.ok).toBe(true)
+      expect((await h.domain.undo((recolored as { undo: { id: string } }).undo.id, actor)).ok).toBe(true)
+
+      const colored = await h.domain.act('label.create', { name: 'Colored', color: 'red' }, actor)
+      if (!colored.ok) throw new Error('expected ok')
+      const coloredId = (colored.value as { id: string }).id
+      const deleted = await h.domain.act('label.delete', { id: coloredId }, actor)
+      expect(deleted.ok).toBe(true)
+      expect((await h.domain.undo((deleted as { undo: { id: string } }).undo.id, actor)).ok).toBe(true)
+
+      const merged = await h.domain.act('mergeLabel', { from: coloredId, into: bareId }, actor)
+      expect(merged.ok).toBe(true)
+      expect((await h.domain.undo((merged as { undo: { id: string } }).undo.id, actor)).ok).toBe(true)
+    } finally {
+      await h.ctx.fiber.dispose()
+    }
+  })
 })

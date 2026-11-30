@@ -58,7 +58,7 @@ export function layoutLanes(blocks: readonly Block[]): Map<string, { lane: numbe
       ends[lane] = block.to
       lanes.set(block.id, lane)
     }
-    for (const block of cluster) out.set(block.id, { lane: lanes.get(block.id) ?? 0, n: ends.length })
+    for (const block of cluster) out.set(block.id, { lane: lanes.get(block.id) as number, n: ends.length })
     cluster = []
   }
   for (const block of sorted) {
@@ -73,7 +73,7 @@ export function layoutLanes(blocks: readonly Block[]): Map<string, { lane: numbe
 /** Props of {@link CalendarView}. */
 export interface CalendarViewProps {
   tasks: readonly Task[]
-  ops: Ops
+  ops: Pick<Ops, 'open' | 'patch'>
   peekId: string | null
   mode: CalMode
   setMode: (mode: CalMode) => void
@@ -133,18 +133,17 @@ export function CalendarView({ tasks, ops, peekId, mode, setMode, blockFilter, p
   const msOn = (off: number): Milestone[] => (!milestones ? [] : allMs.filter(m => m.at === off && (projectFilter === undefined || projectFilter(m.project))))
   const hue = (task: Task): string => work.projects.find(p => p.id === task.project)?.hue ?? 'var(--dsx-accent-text)'
 
-  const addBlock = (day: number, from: number, task?: Task): void => {
-    const agent = personOf(task?.assignee)
-    const run = task !== undefined && agent?.kind === 'agent'
+  const addBlock = (day: number, from: number, task: Task): void => {
+    const agent = personOf(task.assignee)
+    const run = agent?.kind === 'agent'
     const who = nm(agent)
-    const text = task === undefined ? t('cal.newTimeBlock')
-      : run ? t('cal.run', { who, p2: task.title[0] }) : t('cal.focus', { p1: task.title[0] })
-    void dx.act(() => ({ action: 'createBlock', input: { title: text, day, from, to: from + 1, who: task?.assignee ?? me, kind: run ? 'run' : 'focus', ...(task === undefined ? {} : { task: task.id }) } }),
+    const text = run ? t('cal.run', { who, p2: task.title[0] }) : t('cal.focus', { p1: task.title[0] })
+    void dx.act(() => ({ action: 'createBlock', input: { title: text, day, from, to: from + 1, who: task.assignee ?? me, kind: run ? 'run' : 'focus', task: task.id } }),
       { ok: run ? t('cal.runScheduledFor', { who }) : t('cal.timeReservedForTheTask') })
   }
   const scheduled = new Set(blocks.map(b => b.task))
   const open = (x: Task): boolean => x.status === 'todo' || x.status === 'progress' || x.status === 'backlog'
-  const inScope = (x: Task): boolean => x.due !== null && (mode === 'day' ? x.due === cur : mode === 'week' ? x.due >= mondayOf(cur) && x.due <= mondayOf(cur) + 6 : false)
+  const inScope = (x: Task): boolean => x.due !== null && (mode === 'day' ? x.due === cur : x.due >= mondayOf(cur) && x.due <= mondayOf(cur) + 6)
   const dueSoon = mode === 'month' ? [] : tasks.filter(x => inScope(x) && open(x) && !scheduled.has(x.id))
   const unscheduled = tasks.filter(x => open(x) && !scheduled.has(x.id) && x.due === null).slice(0, 20)
   const nTray = dueSoon.length + unscheduled.length
@@ -154,9 +153,10 @@ export function CalendarView({ tasks, ops, peekId, mode, setMode, blockFilter, p
       <StatusIcon status={x.status} size={14} /><span className={cx(css['t-ui-reg'], css['trunc'], css['grow'])} style={{ textAlign: 'left' }}>{l(x.title)}</span><Who id={x.assignee} size={18} />
     </button>
   )
+  const closeTray = (): void => { setTrayOpen(false) }
   const panel = showTray && (
-    <lab.OverlayPanel open={trayOpen} onClose={() => { setTrayOpen(false) }} dockKey="calendar.tray" width={300} label={t('cal.toSchedule')}>
-      <lab.PeekFrame variant="panel" title={t('cal.toSchedule')} onClose={() => { setTrayOpen(false) }}>
+    <lab.OverlayPanel open={trayOpen} onClose={closeTray} dockKey="calendar.tray" width={300} label={t('cal.toSchedule')}>
+      <lab.PeekFrame variant="panel" title={t('cal.toSchedule')} onClose={closeTray}>
         <div className={css['pj-tray']}>
           {mode !== 'month' && (
             <>
@@ -182,7 +182,7 @@ export function CalendarView({ tasks, ops, peekId, mode, setMode, blockFilter, p
       }}
       {...(exists(dlg.id) ? { onDelete: () => { const gone = dlg; void dx.act(force => ({ action: 'deleteBlock', input: { id: gone.id, force } }), { ok: gone.repeat === undefined ? t('cal.timeBlockDeleted') : t('cal.seriesDeleted') }) } } : {})}
       onDuplicate={(b) => { void dx.act(() => ({ action: 'createBlock', input: { title: b.title[0], day: b.day + 1, from: b.from, to: b.to, who: b.who, kind: b.kind, ...(b.task === undefined ? {} : { task: b.task }) } }), { ok: t('cal.duplicatedToTheNextDay') }) }}
-      {...(dlg.task === undefined ? {} : { onOpenTask: () => { if (dlg.task !== undefined) ops.open(dlg.task) } })} />
+      {...(dlg.task === undefined ? {} : { onOpenTask: () => { ops.open(dlg.task as string) } })} />
   )
   const header = (
     <div className={css['pj-calbar']}>
@@ -291,7 +291,7 @@ export function CalendarView({ tasks, ops, peekId, mode, setMode, blockFilter, p
                           }}><span className={css['pj-tg-plus']}><G.plus size={12} /></span></button>
                       ))}
                       {blocksOn(off).map((b) => {
-                        const p = personOf(b.who); const ln = lanes.get(b.id) ?? { lane: 0, n: 1 }; const own = isOwn(b)
+                        const p = personOf(b.who); const ln = lanes.get(b.id) as { lane: number; n: number }; const own = isOwn(b)
                         const added = b.by !== undefined && b.by !== me ? ` · ${t('cal.addedBy')}${nm(personOf(b.by))}` : ''
                         return (
                           <button key={b.id} type="button" draggable={own && b.repeat === undefined} data-dragging={dragId === b.id} onDragStart={(e) => { setDragId(b.id); e.dataTransfer.setData('text/block', b.id) }} onDragEnd={() => { setDragId(null) }}

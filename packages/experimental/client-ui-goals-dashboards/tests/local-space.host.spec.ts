@@ -145,4 +145,12 @@ describe('local organization pages', () => {
     expect(host.ctx.get('goalsDomain')).toBeUndefined()
     expect(host.ctx.storageDomain.get('org_pages_space_binding')).toBeUndefined()
   })
+
+  it('mounts directly when configured with an explicit spaceId', async () => {
+    const host = await fixture()
+    const home = await host.create('Explicit')
+    host.as(home)
+    await host.ctx.plugin(Pages, { spaceId: home }).await()
+    expect(served(home)).toBe(1)
+  })
 })

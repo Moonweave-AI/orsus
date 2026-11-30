@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
 import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
 import { SlotTestRuntime } from '@moonweaveai/dsh-client-test-runtime'
+import * as hostEntry from '../src/index.ts'
 import * as clientEntry from '../src/client/index.ts'
 import { CustomizeIcon } from '../src/client/CustomizeIcon.tsx'
 import { en } from '../src/client/locales.ts'
@@ -19,14 +20,15 @@ const view = (items: readonly unknown[] = []) => ({ status: 'ready', refreshing:
 const stableView = view()
 const store = { view: () => stableView, getSnapshot: () => ({ link: 'live' }), subscribe: () => () => undefined, load: vi.fn(async () => undefined), refetch: vi.fn(async () => undefined), act: vi.fn() }
 
-async function setup() {
+async function setup(verified = true) {
   const runtime = await SlotTestRuntime.create()
   runtimes.push(runtime)
-  const access = { signal: new AbortController().signal, revision: 0 }
+  const access = verified ? { signal: new AbortController().signal, revision: 0 } : { revision: 0 }
   const registered: string[] = []
+  const selectPanel = vi.fn()
   runtime.ctx.provide('uiSpaceMemberAccess', { getSnapshot: () => access, subscribe: () => () => undefined })
   runtime.ctx.provide('breadcrumbs', { register: (id: string) => { registered.push(id); return () => undefined } } as never)
-  runtime.ctx.provide('layout', {} as never)
+  runtime.ctx.provide('layout', { selectPanel } as never)
   runtime.ctx.provide('workspaceStore', store as never)
   const locale = new LocaleRuntime(runtime.ctx)
   runtime.ctx.provide('locale', locale)
@@ -34,7 +36,7 @@ async function setup() {
   locale.setLocale('en')
   await runtime.declare({ 'main': { kind: 'keyed', scope: 'root' }, 'sidebar.panellist': { kind: 'list', scope: 'root' }, 'settings.section': { kind: 'list', scope: 'root' } })
   const handle = await runtime.mount(clientEntry)
-  return { runtime, handle, registered, locale }
+  return { runtime, handle, registered, locale, selectPanel }
 }
 
 describe('Customize browser plugin', () => {
@@ -65,6 +67,22 @@ describe('Customize browser plugin', () => {
   it('renders the sidebar glyph', () => {
     render(<CustomizeIcon size={16} />)
     expect(document.querySelectorAll('svg')).toHaveLength(1)
+  })
+
+  it('routes pluginNavigation to the Customize panel and gates unauthenticated views', async () => {
+    expect(() => { hostEntry.apply() }).not.toThrow()
+    const { runtime, selectPanel } = await setup(false)
+    const nav = runtime.ctx.get('pluginNavigation') as { openBundle: (pkg: string) => void; openTab: (tab: string) => void }
+    nav.openBundle('@moonweaveai/dsh-web')
+    nav.openTab('skills')
+    expect(selectPanel).toHaveBeenCalledTimes(2)
+    expect(selectPanel).toHaveBeenNthCalledWith(1, clientEntry.PANEL_ID)
+    expect(selectPanel).toHaveBeenNthCalledWith(2, clientEntry.PANEL_ID)
+    const main = runtime.renderSlot('main', {}, { entryKey: clientEntry.PANEL_ID })
+    expect(await main.view.findByRole('status')).toHaveProperty('textContent', en['error.unauthenticated'])
+    const section = runtime.renderSlot('settings.section', { close: () => undefined })
+    const statuses = await section.view.findAllByRole('status')
+    expect(statuses.map(node => node.textContent)).toEqual([en['error.unauthenticated'], en['error.unauthenticated']])
   })
 })
 

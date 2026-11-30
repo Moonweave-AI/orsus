@@ -328,6 +328,14 @@ it('explains a refused local sign-in in the page language', async () => {
     method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ email: 'ada@example.com', password: 'correct-horse', state: a.searchParams.get('state') ?? '', provider: 'apple' }),
   })).text()).toContain('Could not save')
+  const { LocalPasswordLimit } = await import('../src/password-throttle.ts')
+  vi.spyOn(AccountDirectory.prototype, 'admitPassword').mockRejectedValueOnce(new LocalPasswordLimit(12))
+  const limitedRes = await fetch(`${apple.callbackOrigin}/oauth/local`, {
+    method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ email: 'ada@example.com', password: 'correct-horse', state: a.searchParams.get('state') ?? '', provider: 'apple' }),
+  })
+  expect(limitedRes.status).toBe(429)
+  expect(limitedRes.headers.get('retry-after')).toBe('12')
   expect((await fetch(`${apple.callbackOrigin}/oauth/local`, {
     method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ email: 'ada@example.com', password: 'correct-horse', state: 'nope', provider: 'apple' }),

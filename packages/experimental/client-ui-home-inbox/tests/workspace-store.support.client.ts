@@ -12,7 +12,11 @@ export function workspaceStoreStub() {
   return {
     select: <Out>(pick: (current: { kinds: Record<string, unknown> }) => Out) => ({
       getSnapshot: () => pick(state),
-      subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } },
+      subscribe: (listener: () => void) => {
+        const wrapped = (): void => { pick(state); listener() }
+        listeners.add(wrapped)
+        return () => { listeners.delete(wrapped) }
+      },
     }),
     load: vi.fn(async (_kind: string) => undefined),
     refetch: vi.fn(async (_kind: string) => undefined),

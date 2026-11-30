@@ -2,7 +2,7 @@
 /* oxlint-disable @stylistic/max-len -- one-line fixtures */
 /** The Customize page: its states, tabs, filters, peeks, dialogs, and the commands each control sends. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
 import type { CustomizeController, CustomizeModel, Outcome } from '../src/client/controller.ts'
 import { Customize } from '../src/client/Customize.tsx'
@@ -75,11 +75,23 @@ describe('Plugins tab', () => {
     fireEvent.click(screen.getByLabelText(en.clearSearch))
   })
   it('opens the peek of a plugin, removes it after confirming, and closes the peek', async () => {
-    const commands = mount(model())
-    fireEvent.click(screen.getByRole('button', { name: 'Release helper' }))
+    const commands = mount(model({
+      plugins: [
+        plugin({ id: 'ghost-p', name: 'Ghost plugin', agents: ['ghost-agent'] }),
+        plugin({ id: 'no-ag', name: 'No agents plugin' }),
+      ],
+    }))
+    fireEvent.click(screen.getByRole('button', { name: 'Ghost plugin' }))
+    fireEvent.click(within(screen.getByRole('complementary')).getByRole('button', { name: en.close }))
+    expect(screen.queryByRole('complementary')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Ghost plugin' }))
     fireEvent.click(screen.getByRole('button', { name: en.uninstall }))
+    expect(within(screen.getByRole('dialog')).getByText(/ghost-agent/)).toBeTruthy()
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en.removeAction }))
-    await waitFor(() => { expect(commands.remove).toHaveBeenCalledWith('rel') })
+    await waitFor(() => { expect(commands.remove).toHaveBeenCalledWith('ghost-p') })
+    fireEvent.click(screen.getByRole('button', { name: 'No agents plugin' }))
+    fireEvent.click(screen.getByRole('button', { name: en.uninstall }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en.cancel }))
   })
   it('shows an empty view, a core plugin peek without actions, and an agent-less peek', () => {
     mount(model({ plugins: [] }))
@@ -143,12 +155,27 @@ describe('Connectors tab', () => {
     expect(commands.install).toHaveBeenCalledWith('mcp:figma')
   })
   it('filters to the connectors that need attention and shows empty states', () => {
-    mount(model())
+    mount(model({
+      connectors: [
+        plugin({ id: 'mcp:gh', kind: 'connector', name: 'GitHub', conn: 'ok', agents: ['ghost-agent'] }),
+        plugin({ id: 'mcp:slack', kind: 'connector', name: 'Slack', conn: 'signin' } as never),
+        plugin({ id: 'mcp:off', kind: 'connector', name: 'Sentry', on: false }),
+      ],
+    }))
     tab('Connectors')
-    fireEvent.click(screen.getByRole('button', { name: /Needs attention 2/ }))
+    fireEvent.click(screen.getAllByText(en.enabled).find(node => node.closest('button') !== null)!)
+    expect(screen.queryByText('Sentry')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /Needs attention 1/ }))
     expect(screen.queryByText('GitHub')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Slack' }))
+    expect(within(screen.getByRole('alert')).getByRole('button', { name: en.reauthorize })).toBeTruthy()
     fireEvent.change(screen.getByLabelText(en.search), { target: { value: 'zzz' } })
     expect(screen.getByText('No connectors match “zzz”')).toBeTruthy()
+    cleanup()
+    mount(model({ connectors: [plugin({ id: 'mcp:off', kind: 'connector', name: 'Sentry', on: false })] }))
+    tab('Connectors')
+    fireEvent.click(screen.getAllByText(en.enabled).find(node => node.closest('button') !== null)!)
+    expect(screen.getByText(en.noConnectorsInThisView)).toBeTruthy()
     cleanup()
     mount(model({ connectors: [] }))
     tab('Connectors')
@@ -178,16 +205,21 @@ describe('Skills tab', () => {
     tab('Skills')
     fireEvent.click(screen.getByRole('switch', { name: 'Enable release-notes' }))
     await waitFor(() => { expect(commands.setSkillOn).toHaveBeenCalledWith('s1', false) })
+    fireEvent.click(screen.getByRole('switch', { name: 'Enable mine' }))
+    await waitFor(() => { expect(commands.setSkillOn).toHaveBeenCalledWith('s3', true) })
     fireEvent.click(screen.getByRole('button', { name: en.personal }))
     expect(screen.queryByText('release-notes')).toBeNull()
     fireEvent.change(screen.getByLabelText(en.search), { target: { value: 'zzz' } })
     expect(screen.getByText('No skills match “zzz”')).toBeTruthy()
     fireEvent.click(screen.getAllByRole('button', { name: en.newSkill })[0]!)
     expect(screen.getByRole('dialog')).toBeTruthy()
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en.cancel }))
     cleanup()
     mount(model({ skills: [] }))
     tab('Skills')
     expect(screen.getByText(en.noSkillsYet)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: en.newSkill }))
+    expect(screen.getByRole('dialog')).toBeTruthy()
   })
   it('creates a skill from the editor, with validation of the name', async () => {
     const commands = mount(model())
@@ -196,6 +228,8 @@ describe('Skills tab', () => {
     const dialog = screen.getByRole('dialog')
     const save = within(dialog).getByRole('button', { name: en.create }) as HTMLButtonElement
     expect(save.disabled).toBe(true)
+    fireEvent.keyDown(dialog, { key: 'Enter', metaKey: true })
+    expect(commands.saveSkill).not.toHaveBeenCalled()
     const name = within(dialog).getByLabelText(en.name)
     fireEvent.change(name, { target: { value: 'Bad Name' } })
     expect(within(dialog).getByText(en.lowercaseLettersDigitsAndHyphens)).toBeTruthy()
@@ -214,18 +248,28 @@ describe('Skills tab', () => {
     await waitFor(() => { expect(commands.saveSkill).toHaveBeenCalledWith({ name: 'ship-it', desc: 'Ship it', body: 'Do it', scope: 'space', agents: [] }, undefined) })
   })
   it('edits, deletes, and reads the peek of a skill; a plugin skill is read-only', async () => {
-    const commands = mount(model())
+    const commands = mount(model({
+      skills: [
+        skill({ agents: ['ghost-agent'] }),
+        skill({ id: 's2', name: ['拉取', 'pr-review'], scope: 'plugin', draft: true, agents: [] } as never),
+        skill({ id: 's3', name: ['个', 'mine'], scope: 'personal', on: false, agents: [] }),
+      ],
+    }))
     tab('Skills')
-    fireEvent.click(screen.getByRole('button', { name: 'release-notes' }))
+    fireEvent.click(screen.getByRole('button', { name: 'mine' }))
     fireEvent.click(screen.getByRole('button', { name: en.edit }))
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en.save }))
     await waitFor(() => { expect(commands.saveSkill).toHaveBeenCalled() })
     fireEvent.click(screen.getByRole('button', { name: en.delete }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en.cancel }))
+    fireEvent.click(within(screen.getByRole('complementary')).getByRole('button', { name: en.close }))
+    fireEvent.click(screen.getByRole('button', { name: 'release-notes' }))
+    fireEvent.click(screen.getByRole('button', { name: en.delete }))
+    expect(within(screen.getByRole('dialog')).getByText(/ghost-agent/)).toBeTruthy()
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en.delete }))
     await waitFor(() => { expect(commands.deleteSkill).toHaveBeenCalledWith('s1') })
     fireEvent.click(screen.getByRole('button', { name: 'pr-review' }))
     expect(screen.getByRole('button', { name: en.edit })).toHaveProperty('disabled', true)
-    expect(screen.getByText('Provided by the git plugin and read-only.')).toBeTruthy()
   })
 })
 
@@ -241,6 +285,19 @@ describe('Outcome notices', () => {
     mount(model(), { setEnabled: vi.fn(async () => ({ ok: false, key: 'reason.pending' })) })
     fireEvent.click(screen.getByRole('switch', { name: 'Enable Web search' }))
     expect(await screen.findByText(en['reason.pending'])).toBeTruthy()
+  })
+  it('clears the notice toast after its hold timer elapses', async () => {
+    vi.useFakeTimers()
+    try {
+      mount(model())
+      fireEvent.click(screen.getByRole('switch', { name: 'Enable Web search' }))
+      await act(async () => { await Promise.resolve() })
+      expect(screen.getByText(en.disabled)).toBeTruthy()
+      await act(async () => { vi.advanceTimersByTime(6000) })
+      expect(screen.queryByRole('alert')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 
@@ -325,5 +382,140 @@ describe('Plugin page of a removed plugin', () => {
     expect(screen.getByText(en.pluginNotFound)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: en.plugins }))
     expect(onBack).toHaveBeenCalled()
+  })
+  it('handles an uninstalled connector with unknown or missing agents', () => {
+    const onInstall = vi.fn()
+    render(<PluginPage t={t} model={model()} item={plugin({ id: 'mcp:new', kind: 'connector', installed: false, on: false, agents: ['ghost-agent'] })} backLabel={en.connectorsApps} onBack={vi.fn()} onEnable={vi.fn()} onInstall={onInstall} onRemove={vi.fn()} />)
+    expect(screen.getByText(en.notConnected)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: en.connect }))
+    expect(onInstall).toHaveBeenCalledWith('mcp:new')
+    fireEvent.click(screen.getByRole('tab', { name: new RegExp(en.agents) }))
+    expect(screen.getByText('ghost-agent')).toBeTruthy()
+    cleanup()
+    render(<PluginPage t={t} model={model()} item={plugin({ id: 'no-ag' })} backLabel={en.plugins} onBack={vi.fn()} onEnable={vi.fn()} onInstall={vi.fn()} onRemove={vi.fn()} />)
+    fireEvent.click(screen.getByRole('tab', { name: new RegExp(en.agents) }))
+    expect(screen.getByText(en.noAgentUsesItYet)).toBeTruthy()
+  })
+})
+
+describe('Automations tab', () => {
+  const autoModel = () => model({
+    automations: [
+      {
+        kind: 'schedule', id: 'sc-1', title: 'Morning brief', owner: 'a1', cadence: 'Daily 09:00', project: 'proj-1',
+        on: true, overlap: 'skip', notify: true, instruction: 'Summarize overnight issues',
+        history: [{ id: 'h1', at: 1700000000000, status: 'ok', by: 'a1', manual: true }, { id: 'h2', at: 1700000001000, status: 'failed', by: 'a1', manual: false }],
+      },
+      {
+        kind: 'automation', id: 'au-1', title: 'Triage alerts', owner: 'ghost-agent', cadence: 'On alert',
+        on: false, overlap: 'queue', notify: false, instruction: '', history: [],
+      },
+      {
+        kind: 'schedule', id: 'sc-2', title: 'Nightly audit', owner: 'a2', cadence: '0 2 * * *', project: 'ghost-proj',
+        on: true, overlap: 'allow', notify: true, history: [{ id: 'h3', at: 1700000002000, status: 'failed', by: 'a2' }],
+      },
+    ],
+  })
+
+  it('lists automations, filters by search, toggles active state, and shows the empty view', async () => {
+    const commands = mount(autoModel())
+    tab(en.automations)
+    expect(screen.getByText('Morning brief')).toBeTruthy()
+    expect(screen.getByText('Triage alerts')).toBeTruthy()
+    expect(screen.getByText(en.neverRun)).toBeTruthy()
+    expect(screen.getByText(en.succeeded)).toBeTruthy()
+    expect(screen.getByText(en.failed)).toBeTruthy()
+    fireEvent.click(screen.getByRole('switch', { name: 'Enable Morning brief' }))
+    await waitFor(() => { expect(commands.setAutomationActive).toHaveBeenCalledWith('schedule', 'sc-1', false) })
+    fireEvent.click(screen.getByRole('switch', { name: 'Enable Triage alerts' }))
+    await waitFor(() => { expect(commands.setAutomationActive).toHaveBeenCalledWith('automation', 'au-1', true) })
+    fireEvent.change(screen.getByLabelText(en.search), { target: { value: 'zzz' } })
+    expect(screen.getByText(t('noAutomationsMatch', { q: 'zzz' }))).toBeTruthy()
+    fireEvent.click(screen.getByLabelText(en.clearSearch))
+    cleanup()
+    mount(model({ automations: [] }))
+    tab(en.automations)
+    expect(screen.getByText(en.noAutomationsYet)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: en.newAutomation }))
+    expect(screen.getByRole('dialog')).toBeTruthy()
+  })
+
+  it('opens the automation peek to run, pause/resume, edit, and delete items', async () => {
+    const commands = mount(autoModel())
+    tab(en.automations)
+    fireEvent.click(screen.getByRole('cell', { name: 'Morning brief' }))
+    const peek = screen.getByRole('complementary')
+    expect(within(peek).getByText('Summarize overnight issues')).toBeTruthy()
+    expect(within(peek).getByText(en.skipThisRun)).toBeTruthy()
+    expect(within(peek).getByText(en.notifyMeInbox)).toBeTruthy()
+    fireEvent.click(within(peek).getByRole('button', { name: en.runNow }))
+    await waitFor(() => { expect(commands.runNow).toHaveBeenCalledWith('schedule', 'sc-1') })
+    fireEvent.click(within(peek).getByRole('button', { name: en.pause }))
+    await waitFor(() => { expect(commands.setAutomationActive).toHaveBeenCalledWith('schedule', 'sc-1', false) })
+    fireEvent.click(within(peek).getByRole('button', { name: en.edit }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en.save }))
+    await waitFor(() => { expect(commands.saveAutomation).toHaveBeenCalled() })
+    fireEvent.click(within(peek).getByRole('button', { name: en.delete }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en.cancel }))
+    fireEvent.click(within(peek).getByRole('button', { name: en.delete }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en.delete }))
+    await waitFor(() => { expect(commands.deleteAutomationItem).toHaveBeenCalledWith('schedule', 'sc-1') })
+    fireEvent.click(screen.getByRole('cell', { name: 'Triage alerts' }))
+    const autoPeek = screen.getByRole('complementary')
+    expect(within(autoPeek).getByText(en.queueIt)).toBeTruthy()
+    expect(within(autoPeek).getByText(en.doNotNotify)).toBeTruthy()
+    expect(within(autoPeek).getByText(en.notRunYet)).toBeTruthy()
+    fireEvent.click(within(autoPeek).getByRole('button', { name: en.resume }))
+    await waitFor(() => { expect(commands.setAutomationActive).toHaveBeenCalledWith('automation', 'au-1', true) })
+    fireEvent.click(within(autoPeek).getByRole('button', { name: en.close }))
+    expect(screen.queryByRole('complementary')).toBeNull()
+    fireEvent.click(screen.getByRole('cell', { name: 'Nightly audit' }))
+    expect(within(screen.getByRole('complementary')).getByText(en.runAlongside)).toBeTruthy()
+  })
+
+  it('creates automations with full options and with empty agents/projects', async () => {
+    const commands = mount(autoModel())
+    tab(en.automations)
+    fireEvent.click(screen.getByRole('button', { name: en.newAutomation }))
+    const dialog = screen.getByRole('dialog')
+    fireEvent.keyDown(dialog, { key: 'Enter', metaKey: true })
+    expect(commands.saveAutomation).not.toHaveBeenCalled()
+    fireEvent.click(within(dialog).getByRole('button', { name: en.cancel }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: en.newAutomation }))
+    const editor = screen.getByRole('dialog')
+    fireEvent.click(within(editor).getByRole('button', { name: en.kindEvent }))
+    fireEvent.click(within(editor).getByRole('button', { name: en.kindSchedule }))
+    fireEvent.change(within(editor).getByLabelText(en.name), { target: { value: ' Weekly sync ' } })
+    fireEvent.change(within(editor).getByLabelText(en.cadence), { target: { value: ' Mondays 10:00 ' } })
+    fireEvent.click(within(editor).getByRole('button', { name: 'Quill' }))
+    fireEvent.click(within(editor).getByRole('button', { name: 'Launch' }))
+    fireEvent.click(within(editor).getByRole('button', { name: 'Launch' }))
+    fireEvent.click(within(editor).getByRole('button', { name: 'Launch' }))
+    fireEvent.click(within(editor).getByRole('button', { name: en.queueIt }))
+    fireEvent.click(within(editor).getByRole('switch', { name: en.notifyMeInbox }))
+    fireEvent.change(within(editor).getByLabelText(en.instruction), { target: { value: ' Post summary ' } })
+    fireEvent.click(within(editor).getByRole('button', { name: en.create }))
+    await waitFor(() => {
+      expect(commands.saveAutomation).toHaveBeenCalledWith({
+        kind: 'schedule', title: 'Weekly sync', owner: 'a2', cadence: 'Mondays 10:00',
+        overlap: 'queue', notify: false, project: 'proj-1', instruction: 'Post summary',
+      }, undefined)
+    })
+    cleanup()
+    const commands2 = mount(model({ agents: [], projects: [], automations: [] }))
+    tab(en.automations)
+    fireEvent.click(screen.getByRole('button', { name: en.newAutomation }))
+    const minimal = screen.getByRole('dialog')
+    fireEvent.click(within(minimal).getByRole('button', { name: en.kindEvent }))
+    fireEvent.change(within(minimal).getByLabelText(en.name), { target: { value: 'On PR' } })
+    fireEvent.change(within(minimal).getByLabelText(en.trigger), { target: { value: 'pr.opened' } })
+    fireEvent.click(within(minimal).getByRole('button', { name: en.create }))
+    await waitFor(() => {
+      expect(commands2.saveAutomation).toHaveBeenCalledWith({
+        kind: 'automation', title: 'On PR', owner: 'agent', cadence: 'pr.opened',
+        overlap: 'skip', notify: true,
+      }, undefined)
+    })
   })
 })

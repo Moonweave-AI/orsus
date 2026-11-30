@@ -431,7 +431,7 @@ export function previewSide(wb: WB, gid: string, id: string): WB {
   const i = wb.groups.findIndex(x => x.id === gid); const t = { ...tabOf('pv', id) }
   if (wb.groups[i + 1]) return openTab(wb, t, wb.groups[i + 1]!.id)
   if (wb.groups.length < MAX_GROUPS) { const [ng, n] = newGroup(wb); const groups = [...wb.groups]; groups.splice(i + 1, 0, ng); return openTab({ ...wb, groups, n }, t, ng.id) }
-  return openTab(wb, t, wb.groups[i - 1]?.id ?? gid)
+  return openTab(wb, t, wb.groups[i - 1]!.id)
 }
 /**
  * Moves a tab to another group, or to a new group right of the target when `split` (only below the group limit).

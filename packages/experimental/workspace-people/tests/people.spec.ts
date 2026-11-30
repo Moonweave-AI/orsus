@@ -47,12 +47,16 @@ describe('agent waiting', () => {
     const { domain, human, owner, member, inbox } = await fixture()
     const post = (kind: string, title: string, to: string[], resident = 'ask') => inbox.post({ kind, title, to, from: { kind: 'agent', resident } } as never)
     await post('approval', 'Run the deploy', [owner, member])
+    await post('proposal', 'Ship v2', [owner])
     const decided = await post('question', 'Which region?', [owner])
     await post('brief', 'Daily summary', [owner])
     await post('approval', 'Other agent', [owner], 'full')
     await inbox.decide(decided.id, 'done')
     const waiting = domain.get('person', EntityId('ask'), human(owner))?.['waiting']
-    expect(waiting).toEqual([{ id: 'item-1', title: 'Run the deploy', at: 1 }])
+    expect(waiting).toEqual([
+      { id: 'item-1', title: 'Run the deploy', at: 1 },
+      { id: 'item-2', title: 'Ship v2', at: 1 },
+    ])
     expect(domain.get('person', EntityId('full'), human(owner))?.['waiting']).toHaveLength(1)
     expect(domain.get('person', EntityId(owner), human(owner))?.['waiting']).toBeUndefined()
   })
@@ -421,12 +425,17 @@ describe('purge', () => {
   })
 
   it('forbids an agent from raising its own access or granting above its own level', async () => {
-    const { act, agent } = await fixture()
+    const { act, agent, residents } = await fixture()
     await expect(act('setAccess', { agent: 'full', plugin: 'web', level: 'write' }, agent('full')))
       .resolves.toMatchObject({ ok: false, status: 'forbidden', reason: { key: 'access.raise-self' } })
     await expect(act('setAccess', { agent: 'ask', plugin: 'web', level: 'write' }, agent('full')))
       .resolves.toMatchObject({ ok: false, status: 'forbidden', reason: { key: 'access.exceed-creator' } })
     await expect(act('createAgent', { name: 'Over', perms: { web: 'write' } }, agent('full')))
+      .resolves.toMatchObject({ ok: false, status: 'forbidden', reason: { key: 'access.exceed-creator' } })
+    await expect(act('createAgent', { name: 'Within', perms: { todo: 'read', agents: 'read' } }, agent('full')))
+      .resolves.toMatchObject({ ok: true })
+    delete residents.get('full')!.charter.capabilities
+    await expect(act('createAgent', { name: 'NoCap', perms: { web: 'read' } }, agent('full')))
       .resolves.toMatchObject({ ok: false, status: 'forbidden', reason: { key: 'access.exceed-creator' } })
   })
 })

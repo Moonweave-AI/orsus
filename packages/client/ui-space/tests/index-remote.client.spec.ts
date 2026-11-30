@@ -12,6 +12,7 @@ import { createClientTest, type ClientTestFixtures, type TestClient, webApp } fr
 import { SessionId, SessionSeq } from '@moonweaveai/dsh-session/types'
 import { contentReferenceLink } from '@moonweaveai/dsh-space/references'
 import { en } from '../src/client/locales.ts'
+import { FILES_PANEL_ID } from '../src/client/files-panel.ts'
 import { teamAddress } from '../src/client/team-resource.ts'
 import type { SpaceInjected } from '../src/client/index.ts'
 import type { SpaceActivityTimelineOwnerProps } from '../src/client/SpaceViewSlot.ts'
@@ -312,4 +313,38 @@ test('hands a page to the Docs panel when it opens the page and keeps it in the 
   expect(opener).toHaveBeenLastCalledWith(f.page.page.id)
   expect(select).toHaveBeenCalledWith('spaces')
   expect(screen()).toMatchObject({ spaceId: f.space.id })
+}, 90_000)
+
+test('navigates setup project, selects Files panel on mount reference, runs before-send on work panel, and reads project links', async ({ mock, start }) => {
+  const f = await fixture(mock)
+  const selectContext = vi.fn(() => ok({ selected: false }))
+  const resolvedMount: SpaceResolvedContentReference = {
+    kind: 'project',
+    reference: { type: 'project', kind: 'file', spaceId: f.space.id, mountId: 'm1', path: 'readme.md' },
+    title: 'readme.md',
+  } as never
+  mock.load({ unary: {
+    'space/selectConversationContext': selectContext,
+    'space/resolveContentReference': () => ok(resolvedMount),
+    'space/readProject': () => ok({ content: '', encoding: 'utf8', size: 0, mtimeMs: 0, binary: false, truncated: false }),
+  } })
+  const client = await start()
+  const { panel } = await ready(client, f.space.id)
+  const disposeWorkSlot = client.ctx.slots.register({ name: 'main', key: 'work-projects' as never }, () => null)
+  const disposeFilesSlot = client.ctx.slots.register({ name: 'main', key: FILES_PANEL_ID }, () => null)
+  onTestFinished(() => { disposeWorkSlot(); disposeFilesSlot() })
+  const select = vi.spyOn(client.ctx.layout, 'selectPanel')
+  client.ctx.uiSpaceNavigateSetup('project')
+  expect(select).toHaveBeenCalledWith('work-projects')
+
+  client.ctx.layout.selectPanel('work-projects' as never)
+  await (client.ctx.waterfall as (event: string, id: SessionId) => Promise<void>)('conversation/before-send', 'sess-1' as SessionId)
+
+  const openRef = client.ctx.uiSpaceOpenReference
+  const link = contentReferenceLink({ type: 'project', kind: 'file', spaceId: f.space.id, mountId: 'm1', path: 'readme.md' })
+  await openRef(link)
+  expect(select).toHaveBeenCalledWith(FILES_PANEL_ID)
+
+  const loadLinks = injectedFunction<SpaceInjected, 'loadProjectLinks'>(panel, 'loadProjectLinks')
+  await expect(loadLinks(new AbortController().signal)).resolves.toBeDefined()
 }, 90_000)

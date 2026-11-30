@@ -5,7 +5,7 @@ import { CalendarOff, ChevronRight, FolderKanban } from 'lucide-react'
 import { lab } from '@moonweaveai/dsh-client-ui-primitives'
 import type { Ops } from './ListView.tsx'
 import { StatusIcon, Who } from './parts.tsx'
-import { useFmtDate, useT, useWork, type Task } from './model.tsx'
+import { useFmtDate, useT, useWork, type Project, type Task } from './model.tsx'
 import { formatDay } from '../model.ts'
 import css from './projects.module.css'
 
@@ -13,7 +13,10 @@ const { cx } = lab
 const R0 = -11
 const R1 = 46
 const ROW = 36
-interface RowDef { key: string; kind: 'project' | 'task'; y: number; task?: Task; pid?: string }
+type ScheduledTask = Task & { start: number; due: number }
+type RowDef =
+  | { key: string; kind: 'project'; y: number; project: Project; pid: string }
+  | { key: string; kind: 'task'; y: number; task: ScheduledTask; pid: string }
 
 /**
  * The timeline view.
@@ -38,13 +41,13 @@ export function TimelineView({ tasks, ops, peekId, zoom }: { tasks: readonly Tas
     for (const p of work.projects.filter(item => item.status === 'active')) {
       const own = scheduled.filter(x => x.project === p.id)
       if (own.length === 0) continue
-      out.push({ key: `p-${p.id}`, kind: 'project', y, pid: p.id }); y += ROW
+      out.push({ key: `p-${p.id}`, kind: 'project', y, project: p, pid: p.id }); y += ROW
       if (!closed.has(p.id)) for (const x of own.sort((a, b) => a.start - b.start)) { out.push({ key: x.id, kind: 'task', y, task: x, pid: p.id }); y += ROW }
     }
     return out
   }, [scheduled, closed, work.projects])
-  const height = rows.length > 0 ? (rows[rows.length - 1]?.y ?? 0) + ROW : 0
-  const byId = new Map(rows.flatMap(r => (r.task === undefined ? [] : [[r.task.id, r] as const])))
+  const height = rows.length * ROW
+  const byId = new Map(rows.flatMap(r => (r.kind === 'task' ? [[r.task.id, r] as const] : [])))
   const x0 = (offset: number) => (offset - R0) * dayW
   const dayDate = (i: number) => new Date((work.today + R0 + i) * 86_400_000)
   const months: { label: string; from: number; n: number }[] = []
@@ -53,11 +56,15 @@ export function TimelineView({ tasks, ops, peekId, zoom }: { tasks: readonly Tas
     const last = months[months.length - 1]
     if (last?.label === label) last.n++; else months.push({ label, from: i, n: 1 })
   }
-  const deps: { from: RowDef; to: RowDef }[] = []
+  const deps: { from: Extract<RowDef, { kind: 'task' }>; to: Extract<RowDef, { kind: 'task' }> }[] = []
   const focusId = hover ?? peekId
-  for (const r of rows) for (const b of r.task?.blockedBy ?? [])
-  { const from = byId.get(b); if (from !== undefined && r.task !== undefined && (focusId === b || focusId === r.task.id))
-    deps.push({ from, to: r }) }
+  for (const r of rows) {
+    if (r.kind !== 'task') continue
+    for (const b of r.task.blockedBy ?? []) {
+      const from = byId.get(b)
+      if (from !== undefined && (focusId === b || focusId === r.task.id)) deps.push({ from, to: r })
+    }
+  }
   return (
     <div className={css['pj-tl']} ref={scroller}>
       <div className={css['pj-tl-grid']} style={{ width: 320 + days * dayW, '--dw': `${dayW}px` } as CSSProperties}>
@@ -77,8 +84,7 @@ export function TimelineView({ tasks, ops, peekId, zoom }: { tasks: readonly Tas
           <div className={css['pj-tl-labels']}>
             {rows.map((r) => {
               if (r.kind === 'project') {
-                const p = work.projects.find(x => x.id === r.pid)
-                if (p === undefined) return null
+                const p = r.project
                 const own = tasks.filter(x => x.project === p.id)
                 const done = own.filter(x => x.status === 'done').length
                 const open = !closed.has(p.id)
@@ -89,7 +95,6 @@ export function TimelineView({ tasks, ops, peekId, zoom }: { tasks: readonly Tas
                 )
               }
               const x = r.task
-              if (x === undefined) return null
               return (
                 <button key={r.key} type="button" className={css['pj-tl-label']} data-peek={peekId === x.id} style={{ top: r.y }} onClick={() => { ops.open(x.id) }} onMouseEnter={() => { setHover(x.id) }} onMouseLeave={() => { setHover(null) }}>
                   <StatusIcon status={x.status} size={14} /><span className={cx(css['mono'], css['c3'], css['tnum'])} style={{ width: 56 }}>{x.id}</span><span className={cx(css['t-ui-reg'], css['c1'], css['trunc'], css['grow'])}>{x.title[0]}</span>
@@ -118,7 +123,6 @@ export function TimelineView({ tasks, ops, peekId, zoom }: { tasks: readonly Tas
                 )
               }
               const x = r.task
-              if (x?.start == null || x.due === null) return null
               const w = (x.due - x.start + 1) * dayW
               const kids = x.subs !== undefined && x.subs.length > 0 ? x.subs.filter(s => s.done).length / x.subs.length : x.status === 'done' ? 1 : 0
               const outside = w < 120
@@ -137,7 +141,6 @@ export function TimelineView({ tasks, ops, peekId, zoom }: { tasks: readonly Tas
               <defs><marker id="pj-arrow" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L6 3L0 6z" fill="context-stroke" /></marker></defs>
               {deps.map((d, i) => {
                 const from = d.from.task; const to = d.to.task
-                if (from?.due == null || to?.start == null) return null
                 const x1 = x0(from.due + 1); const y1 = d.from.y + ROW / 2; const x2 = x0(to.start); const y2 = d.to.y + ROW / 2
                 const mid = Math.max(x1 + 8, Math.min(x2 - 8, (x1 + x2) / 2))
                 return <path key={i} d={`M${x1} ${y1} H${mid} V${y2} H${x2 - 1}`} className={css['pj-tl-dep']} data-hot markerEnd="url(#pj-arrow)" />

@@ -145,7 +145,7 @@ export function SplitView(
       const entry = entries[0]
       if (entry !== undefined) setWidth(entry.contentRect.width)
     })
-    if (root.current !== null) observer.observe(root.current)
+    observer.observe(root.current as HTMLElement)
     return () => { observer.disconnect() }
   }, [])
   const resizable = useResizable({ id, initial: listWidth, min, max, edge: 'end', maxRatio: 0.5 })

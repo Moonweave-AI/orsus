@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /* oxlint-disable typescript/unbound-method -- fake controller methods are vi.fn() spies */
 /** The Org & agents page: views, filters, opening peeks, assigning, and creating an agent. */
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Org } from '../src/client/Org.tsx'
 import { applied, controller, model, t, useModelOf } from './support.client.tsx'
@@ -138,7 +138,7 @@ describe('Org', () => {
     fireEvent.keyDown(first!, { key: 'ArrowLeft' })
     expect(document.activeElement).toBe(first)
     fireEvent.keyDown(first!, { key: 'a' })
-    document.body.focus()
+    first!.blur()
     fireEvent.keyDown(document.body.querySelector('[data-nav]')!, { key: 'ArrowRight' })
   })
 
@@ -156,5 +156,105 @@ describe('Org', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Undo' }))
     await waitFor(() => { expect(undo).toHaveBeenCalled() })
     expect(await screen.findByText('Undone')).toBeTruthy()
+  })
+
+  it('covers chart, roles, and roster filters, empty states, unassigned assign, and missing-team fallbacks', async () => {
+    const commands = controller()
+    const rich: OrgModel = {
+      ...model,
+      people: [
+        ...model.people,
+        { rev: 1, id: 'sam' as never, kind: 'human', name: 'Sam', status: 'active' },
+        { rev: 1, id: 'inv-hold' as never, kind: 'human', name: 'InvHold', status: 'invited', roleId: 'r-inv' },
+        { rev: 1, id: 'pbot' as never, kind: 'agent', name: 'PBot', status: 'active', roleId: 'r-orphan', paused: true },
+      ],
+      teams: [
+        ...model.teams,
+        { rev: 1, id: 'solo-team' as never, name: 'SoloTeam', purpose: '', owner: 'nobody' },
+      ],
+      roles: [
+        ...model.roles,
+        { rev: 1, id: 'r-inv' as never, name: 'InvRole', team: 'solo-team', desc: '', holder: 'inv-hold' },
+        { rev: 1, id: 'r-orphan' as never, name: 'OrphanRole', team: 'no-team', desc: '', holder: 'pbot' },
+        { rev: 1, id: 'r-ghost-vac' as never, name: 'GhostVac', team: 'no-team', desc: '' },
+      ],
+    }
+    const { rerender } = page(rich, commands)
+    expect(screen.getByText('Sam')).toBeTruthy()
+    // Assign from an unassigned person card in Chart view
+    let samCard: HTMLElement | null = screen.getByRole('button', { name: 'Sam' })
+    while (samCard !== null && within(samCard).queryAllByRole('button', { name: 'Assign' }).length === 0) samCard = samCard.parentElement
+    fireEvent.click(within(samCard!).getByRole('button', { name: 'Assign' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: /GhostVac/ }))
+    await waitFor(() => { expect(commands.assign).toHaveBeenCalledWith('r-ghost-vac', 'sam') })
+
+    // Filter by kind = People on Chart view
+    fireEvent.click(screen.getByRole('button', { name: 'Everyone' }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'People' }))
+    expect(screen.getByText('No matching roles')).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('Search'), { target: { value: 'Sam' } })
+    expect(screen.getByText('Sam')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }))
+
+    // Roles view: team filter, kind filter, assign vacant, empty match
+    fireEvent.click(screen.getByRole('button', { name: 'Roles' }))
+    fireEvent.click(screen.getByRole('button', { name: 'All teams' }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Product' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Everyone' }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Agents' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }))
+    // Assign vacant role from Roles table
+    const assignBtns = screen.getAllByRole('button', { name: 'Assign' })
+    fireEvent.click(assignBtns[0]!)
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Sam/ }))
+    await waitFor(() => { expect(commands.assign).toHaveBeenCalled() })
+    fireEvent.change(screen.getByLabelText('Search'), { target: { value: 'no-such-role' } })
+    expect(screen.getByText('No matching roles')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }))
+
+    // Roster view: kind filter, team filter (owner + member), missing-team role, empty match
+    fireEvent.click(screen.getByRole('button', { name: 'Roster' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Everyone' }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'People' }))
+    fireEvent.click(screen.getByRole('button', { name: 'All teams' }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Product' }))
+    fireEvent.change(screen.getByLabelText('Search'), { target: { value: 'no-such-person' } })
+    expect(screen.getByText('No matching members')).toBeTruthy()
+
+    // Remove the currently filtered team to cover teamLabel fallback
+    rerender(<Org t={t} useModel={useModelOf({ ...rich, teams: [] })} commands={commands} openPeek={vi.fn()} />)
+    expect(screen.getByRole('button', { name: 'Team' })).toBeTruthy()
+  })
+
+  it('covers empty unassigned column, empty assign menu, default empty model, invite close, and toast expiry', async () => {
+    const commands = controller()
+    const noFree: OrgModel = {
+      ...model,
+      people: model.people.filter(p => p.id === 'yuki' || p.id === 'ming').map(({ model: _m, ...p }) => p),
+    }
+    page(noFree, commands)
+    expect(screen.getByText('Everyone has a role')).toBeTruthy()
+    assignVacant()
+    expect(await screen.findByText('Nothing to assign')).toBeTruthy()
+    // Open New -> Agent with no model on any person
+    fireEvent.click(screen.getByRole('button', { name: 'New' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Agent' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    // Open New -> Invite people and close it
+    fireEvent.click(screen.getByRole('button', { name: 'New' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Invite people' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    // Trigger toast under fake timers so onDone fires
+    vi.useFakeTimers()
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'New' }))
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Team' }))
+      fireEvent.change(screen.getByLabelText('Team name'), { target: { value: 'Ops' } })
+      fireEvent.click(screen.getByRole('button', { name: /^Create team/ }))
+      await act(async () => { await Promise.resolve() })
+      act(() => { vi.advanceTimersByTime(10_000) })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

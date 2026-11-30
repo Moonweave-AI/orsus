@@ -99,9 +99,12 @@ function AgentBody({ t, agent, role, team, commands, model, onOpen }: BodyProps 
       </div>
       <section className={css.psec}>
         <h4 className={css.pheading}>{t('duties')}</h4>
-        {(agent.duties ?? []).length === 0 ? <p className={css.caption}>{t('duties.none')}</p> : (agent.duties ?? []).map(duty => (
-          <div key={duty.id} className={css.duty}><span className={`${css.sub} ${css.grow}`}>{duty.text}</span><span className={css.caption}>{t(`cadence.${duty.cadence as 'daily'}`)}</span></div>
-        ))}
+        {(() => {
+          const duties = agent.duties ?? []
+          return duties.length === 0 ? <p className={css.caption}>{t('duties.none')}</p> : duties.map(duty => (
+            <div key={duty.id} className={css.duty}><span className={`${css.sub} ${css.grow}`}>{duty.text}</span><span className={css.caption}>{t(`cadence.${duty.cadence as 'daily'}`)}</span></div>
+          ))
+        })()}
       </section>
       <section className={css.psec}>
         <h4 className={css.pheading}>{t('org.changes')}</h4>

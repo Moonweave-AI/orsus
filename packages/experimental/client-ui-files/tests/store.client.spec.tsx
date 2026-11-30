@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
+import { useContext } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, renderHook } from '@testing-library/react'
+import { act, cleanup, render, renderHook } from '@testing-library/react'
+import { lab } from '@moonweaveai/dsh-client-ui-primitives'
 import {
   activate, closeTabs, closeStoreTab, createNode, deleteNode, discardDraft, dismissNotice, duplicateNode, EMPTY_WB, focusGroup,
   freeCopyName, getFs, isDirty, keepMine, moveNode, moveTab, nameProblem, openFileOp, openRight, openStoreTab, openTab, pinTab, previewSide,
@@ -9,8 +11,8 @@ import {
 } from '../src/client/store.ts'
 import { resetFsState } from '../src/client/store.ts'
 import type { FNode } from '../src/client/data.ts'
-import { applied, bench, failure, file } from './harness.client.ts'
-import { useToastStack } from '../src/client/runtime.tsx'
+import { applied, bench, failure, file, t } from './harness.client.ts'
+import { FilesProvider, pushToast, runtime, useT, useToastStack } from '../src/client/runtime.tsx'
 
 let unbind: (() => void) | undefined
 afterEach(() => { cleanup(); unbind?.(); resetFsState(); vi.restoreAllMocks() })
@@ -187,5 +189,73 @@ describe('hooks', () => {
     expect(side.result.current[0]).toBe(true)
     act(() => { side.result.current[1](false) })
     expect(side.result.current[0]).toBe(false)
+  })
+
+  it('covers store edge branches and runtime lifecycle', async () => {
+    expect(() => runtime()).toThrow('The Files runtime is not bound')
+    const defaultT = renderHook(() => useT()).result.current
+    expect(defaultT('file.closed', { name: 'x.md' })).toContain('x.md')
+    expect(defaultT('file.closed')).not.toContain('undefined')
+    render(<FilesProvider t={t}><div /></FilesProvider>)
+    cleanup()
+
+    const b = setup({ file: [file('a', { name: 'a.md', kind: 'md' })] })
+    b.runtime.locale = () => 'zh'
+    const toastHook = renderHook(() => useToastStack())
+    const pushed: lab.LabToastPush[] = []
+    function PushProbe() {
+      pushed.push(useContext(lab.LabToastContext))
+      return null
+    }
+    render(<FilesProvider t={t}><PushProbe /></FilesProvider>)
+    act(() => {
+      pushed[0]!({ v: 'info', title: 'FromContext', sticky: true })
+      pushToast({ v: 'info', title: 'Sticky', sticky: true })
+    })
+    expect(toastHook.result.current.map(x => x.title)).toEqual(['FromContext', 'Sticky'])
+
+    const fsHook = renderHook(() => useFs(['a']))
+    await act(async () => { await Promise.resolve() })
+    act(() => {
+      setDraft('a', 'v1')
+      setDraft('a', 'v2')
+      setDraft('unloaded', 'u1')
+      keepMine('unloaded')
+    })
+    b.bodies.set('a', undefined)
+    act(() => { b.set('file', [file('a', { name: 'a.md', kind: 'md', rev: 2 })]) })
+    await act(async () => { await Promise.resolve() })
+    expect(fsHook.result.current.disk['a']).toBe('')
+    expect(fsHook.result.current.diskBy['a']).toBeUndefined()
+    act(() => { resetFsState() })
+    expect(fsHook.result.current.drafts).toEqual({})
+
+    act(() => { b.unbind() })
+    expect(toastHook.result.current).toEqual([])
+  })
+
+  it('covers remaining workbench reducer branches', () => {
+    const f = (id: string) => tabOf('file', id)
+    let w = openTab(openTab(EMPTY_WB, f('a')), { ...f('b'), tmp: true })
+    w = openTab(w, f('b'))
+    expect(w.groups[0]!.tabs.map(x => x.ref)).toEqual(['a', 'b'])
+    w = openTab(openTab(openTab(EMPTY_WB, f('a')), { ...f('b'), tmp: true }), { ...f('c'), tmp: true })
+    expect(w.groups[0]!.tabs.map(x => x.ref)).toEqual(['a', 'c'])
+    const nullActive: WB = { groups: [{ id: 'g1', tabs: [f('a'), f('b')], active: null, w: 1 }], focus: 'g1', recent: [], n: 2 }
+    expect(closeTabs(nullActive, 'g1', ['f:a']).groups[0]!.active).toBeNull()
+
+    const three = openRight(openRight(openTab(EMPTY_WB, f('a')), 'g1', f('b')), 'g2', f('c'))
+    expect(previewSide(three, 'g3', 'c').groups[1]!.tabs.some(x => x.kind === 'pv')).toBe(true)
+    expect(previewSide(three, 'missing', 'c').groups).toHaveLength(3)
+    expect(resizeGroups(three, 0, 0.1).groups[2]!.w).toBe(1)
+
+    const collidingN: WB = { groups: [{ id: 'g1', tabs: [f('a')], active: 'f:a', w: 1 }], focus: 'g1', recent: [], n: 1 }
+    expect(moveTab(collidingN, 'g1', 'f:a', 'g1', true).groups).toHaveLength(2)
+
+    const two = openRight(openTab(EMPTY_WB, f('a')), 'g1', f('b'))
+    const prunedFocused = prune({ ...two, focus: 'g2' }, [file('a')] as never as FNode[])
+    expect(prunedFocused.focus).toBe('g1')
+    const prunedAll = prune(two, [])
+    expect(prunedAll.focus).toBe('')
   })
 })

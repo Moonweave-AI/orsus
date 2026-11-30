@@ -184,4 +184,27 @@ describe('doc sharing and access', () => {
     await domain.flush()
     expect(domain.get('doc', EntityId(a), human(owner))).toMatchObject({ shares: expect.arrayContaining([{ who: owner, role: 'edit' }]) })
   })
+
+  it('updates and clears doc status and project metadata with undo support', async () => {
+    const host = await fixture()
+    const { domain, owner, human } = host
+    const actor = human(owner)
+    const id = ok<{ id: string }>(await domain.act('createDoc', { title: 'Meta Doc' }, actor)).value.id
+    ok(await domain.act('setDocMeta', { id, status: 'draft', project: 'Launch' }, actor))
+    expect(domain.get('doc', EntityId(id), actor)).toMatchObject({ status: 'draft', project: 'Launch' })
+    ok(await domain.act('setDocMeta', { id, status: 'active' }, actor))
+    expect(domain.get('doc', EntityId(id), actor)).toMatchObject({ status: 'active', project: 'Launch' })
+    ok(await domain.act('setDocMeta', { id, project: 'Alpha' }, actor))
+    expect(domain.get('doc', EntityId(id), actor)).toMatchObject({ status: 'active', project: 'Alpha' })
+    const cleared = ok(await domain.act('setDocMeta', { id, status: null, project: null }, actor))
+    const afterClear = domain.get('doc', EntityId(id), actor)
+    expect(afterClear?.['status']).toBeUndefined()
+    expect(afterClear?.['project']).toBeUndefined()
+    expect((await domain.undo(cleared.id, actor)).ok).toBe(true)
+    expect(domain.get('doc', EntityId(id), actor)).toMatchObject({ status: 'active', project: 'Alpha' })
+    const second = ok<{ id: string }>(await domain.act('createDoc', { title: 'Meta Doc 2' }, actor)).value.id
+    const set2 = ok(await domain.act('setDocMeta', { id: second, status: 'draft' }, actor))
+    expect((await domain.undo(set2.id, actor)).ok).toBe(true)
+    expect(domain.get('doc', EntityId(second), actor)?.['status']).toBeUndefined()
+  })
 })

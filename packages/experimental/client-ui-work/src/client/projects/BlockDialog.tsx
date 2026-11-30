@@ -77,7 +77,7 @@ export function BlockDialog({ block, others, tasks, onSave, onDelete, onDuplicat
   const linked = b.task === undefined ? undefined : tasks.find(x => x.id === b.task)
   const dirty = title !== block.title[0] || JSON.stringify(b) !== JSON.stringify(block)
   const pickTask = (
-    <Picker<string> value={[b.task ?? 'none']} onChange={(v) => { if (v[0] !== undefined) setB({ ...(v[0] === 'none' ? { task: undefined } : { task: v[0] }) }) }} searchable ariaLabel={t('cal.linkedTask')} width={320} searchPlaceholder={t('cal.searchTasks')}
+    <Picker<string> value={[b.task ?? 'none']} onChange={(v) => { setB({ ...(v[0] === 'none' ? { task: undefined } : { task: v[0] }) }) }} searchable ariaLabel={t('cal.linkedTask')} width={320} searchPlaceholder={t('cal.searchTasks')}
       options={[{ id: 'none', label: t('cal.noLinkedTask') }, ...open.slice(0, 40).map(x => ({ id: x.id, label: l(x.title), sub: x.id, art: <StatusIcon status={x.status} size={14} /> }))]}
       trigger={({ ref, onClick, open: isOpen }) => (
         <Button ref={ref} v="ghost" size="sm" disabled={history} aria-expanded={isOpen} onClick={onClick} style={{ maxWidth: 260 }}>
@@ -104,11 +104,11 @@ export function BlockDialog({ block, others, tasks, onSave, onDelete, onDuplicat
           <Button size="xs" v="ghost" icon={Square} disabled>{b.state === 'running' ? t('cal.stopRun') : t('cal.openSession')}</Button>
         </div>
       )}
-      <SettingRow label={t('cal.title')} control={<QuietField autoFocus value={title} disabled={history} onChange={setTitle} label={t('cal.title')} invalid={showErr && effTitle === ''} maxLength={140} width={280} placeholder={agent === undefined ? t('cal.blockTitle') : effTitle || t('cal.runTitleAutoIfEmpty')} />} />
+      <SettingRow label={t('cal.title')} control={<QuietField autoFocus value={title} disabled={history} onChange={setTitle} label={t('cal.title')} invalid={showErr && effTitle === ''} maxLength={140} width={280} placeholder={agent === undefined ? t('cal.blockTitle') : effTitle} />} />
       <SettingRow label={t('cal.type')} control={<Segmented variant="light" aria-label={t('cal.type')} value={b.kind} onChange={(k) => { if (!history) setB({ kind: k, who: k === 'run' ? (agents.find(a => a.id === b.who)?.id ?? agents[0]?.id ?? null) : me, state: k === 'run' ? 'planned' : undefined }) }} items={KINDS.map(k => ({ id: k, label: kindL[k] }))} />} />
       {b.kind === 'run' && (
         <SettingRow label={t('cal.agent')} control={(
-          <Picker<string> value={b.who === null ? [] : [b.who]} onChange={(v) => { if (v[0] !== undefined) setB({ who: v[0] }) }} ariaLabel={t('cal.agent')} width={240}
+          <Picker<string> value={b.who === null ? [] : [b.who]} onChange={(v) => { setB({ who: v[0] }) }} ariaLabel={t('cal.agent')} width={240}
             options={agents.map(a => ({ id: a.id, label: nm(a), art: <Who id={a.id} size={16} /> }))}
             trigger={({ ref, onClick, open: isOpen }) => <Button ref={ref} v="ghost" size="sm" disabled={history} aria-expanded={isOpen} onClick={onClick}><Who id={b.who} size={16} />{nm(personOf(b.who))}</Button>} />
         )} />

@@ -2,7 +2,7 @@
 /* oxlint-disable @stylistic/max-len -- one-line fixtures */
 /** The Settings page and its controller: autonomy, allowances, and credential references. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
 import type { WorkspaceStore } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
 import type { Outcome } from '../src/client/controller.ts'
@@ -39,15 +39,19 @@ describe('Settings page', () => {
     expect(commands.reload).toHaveBeenCalled()
     expect(screen.getByText(en.youAreOfflineChangesSync)).toBeTruthy()
   })
-  it('sets autonomy per agent and revokes an allowance', async () => {
-    const commands = mount(model())
+  it('sets workspace default and per-agent autonomy, falls back to unknown agent id, and revokes an allowance', async () => {
+    const commands = mount(model({
+      allowances: [allowance(), allowance({ id: 'g2', agent: 'ghost-agent', scope: 'session', expiresAt: undefined })],
+    }))
+    fireEvent.click(within(screen.getByRole('group', { name: en.workspaceDefault })).getByText(en.fullAutonomy))
+    await waitFor(() => { expect(commands.setDefaultAutonomy).toHaveBeenCalledWith('full') })
     fireEvent.click(within(screen.getByRole('group', { name: 'Autonomy for Atlas' })).getByText(en.fullAutonomy))
     await waitFor(() => { expect(commands.setAutonomy).toHaveBeenCalledWith('a1', 'full') })
     fireEvent.click(within(screen.getByRole('group', { name: 'Autonomy for Quill' })).getByText(en.default))
     await waitFor(() => { expect(commands.setAutonomy).toHaveBeenCalledWith('a2', null) })
     fireEvent.click(screen.getAllByRole('button', { name: en.revoke })[0]!)
     await waitFor(() => { expect(commands.revokeAllowance).toHaveBeenCalledWith('g1') })
-    expect(screen.getByText(/Until the session ends/)).toBeTruthy()
+    expect(screen.getByText(/ghost-agent.*Until the session ends/)).toBeTruthy()
   })
   it('shows the empty views of agents and allowances', () => {
     mount(model({ agents: [], allowances: [] }))
@@ -55,11 +59,13 @@ describe('Settings page', () => {
     expect(screen.getByText(en.noActiveAllowances)).toBeTruthy()
   })
   it('lists credentials, rotates one, and deletes one that plugins use', async () => {
-    const commands = mount(model(), {}, 'credentials')
+    const commands = mount(model({ credentials: [credential({ usedBy: ['web', 'unknown-plugin'] }), credential({ id: 'c2', name: 'cred:unused', usedBy: [] })] }), {}, 'credentials')
     expect(screen.getByText(en.notUsed)).toBeTruthy()
+    expect(screen.getByText(/unknown-plugin/)).toBeTruthy()
     fireEvent.click(screen.getAllByRole('button', { name: en.rotate })[0]!)
     await waitFor(() => { expect(commands.rotateCredential).toHaveBeenCalledWith('c1') })
     fireEvent.click(screen.getByRole('button', { name: 'Delete cred:github-pat' }))
+    expect(within(screen.getByRole('dialog')).getByText(/unknown-plugin/)).toBeTruthy()
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en.delete }))
     await waitFor(() => { expect(commands.deleteCredential).toHaveBeenCalledWith('c1', true) })
     fireEvent.click(screen.getByRole('button', { name: 'Delete cred:unused' }))
@@ -68,26 +74,40 @@ describe('Settings page', () => {
     expect(within(screen.getByRole('dialog')).queryByText(/switched off/)).toBeNull()
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en.cancel }))
   })
-  it('adds a credential after validating the reference', async () => {
+  it('adds a credential after validating the reference and closes cleanly on cancel', async () => {
     const commands = mount(model({ credentials: [credential()] }), {}, 'credentials')
     fireEvent.click(screen.getByRole('button', { name: en.addCredential }))
     const dialog = screen.getByRole('dialog')
     const add = within(dialog).getByRole('button', { name: en.add }) as HTMLButtonElement
     expect(add.disabled).toBe(true)
-    const name = within(dialog).getByLabelText(en.referenceName)
+    fireEvent.keyDown(dialog, { key: 'Enter', metaKey: true })
+    expect(commands.addCredential).not.toHaveBeenCalled()
+    fireEvent.click(within(dialog).getByRole('button', { name: en.cancel }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: en.addCredential }))
+    const reopened = screen.getByRole('dialog')
+    const name = within(reopened).getByLabelText(en.referenceName)
     fireEvent.change(name, { target: { value: 'github' } })
-    expect(within(dialog).getByText(en.formatCredLowercaseName)).toBeTruthy()
+    expect(within(reopened).getByText(en.formatCredLowercaseName)).toBeTruthy()
     fireEvent.change(name, { target: { value: 'cred:github-pat' } })
-    expect(within(dialog).getByText(en.thisReferenceAlreadyExists)).toBeTruthy()
+    expect(within(reopened).getByText(en.thisReferenceAlreadyExists)).toBeTruthy()
     fireEvent.change(name, { target: { value: 'cred:sentry' } })
-    fireEvent.change(within(dialog).getByLabelText(en.provider), { target: { value: ' Sentry ' } })
-    fireEvent.click(add)
+    fireEvent.change(within(reopened).getByLabelText(en.provider), { target: { value: ' Sentry ' } })
+    fireEvent.click(within(reopened).getByRole('button', { name: en.add }))
     await waitFor(() => { expect(commands.addCredential).toHaveBeenCalledWith('cred:sentry', 'Sentry') })
   })
-  it('reports a refusal in a notice', async () => {
-    mount(model(), { setAutonomy: vi.fn(async () => ({ ok: false, key: 'reason.pending' })) })
-    fireEvent.click(within(screen.getByRole('group', { name: 'Autonomy for Atlas' })).getByText(en.fullAutonomy))
-    expect(await screen.findByText(en['reason.pending'])).toBeTruthy()
+  it('reports a refusal in a notice and clears it when the toast expires', async () => {
+    vi.useFakeTimers()
+    try {
+      mount(model(), { setAutonomy: vi.fn(async () => ({ ok: false, key: 'reason.pending' })) })
+      fireEvent.click(within(screen.getByRole('group', { name: 'Autonomy for Atlas' })).getByText(en.fullAutonomy))
+      await act(async () => { await Promise.resolve() })
+      expect(screen.getByText(en['reason.pending'])).toBeTruthy()
+      await act(async () => { vi.advanceTimersByTime(6000) })
+      expect(screen.queryByText(en['reason.pending'])).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
   })
   it('offers Undo for a reversible change', async () => {
     const undo = vi.fn(async () => ok)
@@ -144,10 +164,11 @@ describe('SettingsController', () => {
     await controller.rotateCredential('c1')
     await controller.deleteCredential('c1', true)
     await controller.setAutonomy('a1', null)
+    await controller.setDefaultAutonomy('full')
     await controller.revokeAllowance('g1')
     expect(act.mock.calls).toEqual([
       ['createCredential', { name: 'cred:a', provider: 'A' }], ['rotateCredential', { id: 'c1' }], ['deleteCredential', { id: 'c1' }, { force: true }],
-      ['setAutonomy', { agent: 'a1', autonomy: null }], ['revokeAllowance', { id: 'g1' }],
+      ['setAutonomy', { agent: 'a1', autonomy: null }], ['setDefaultAutonomy', { autonomy: 'full' }], ['revokeAllowance', { id: 'g1' }],
     ])
   })
 })

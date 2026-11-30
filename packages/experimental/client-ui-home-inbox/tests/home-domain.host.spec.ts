@@ -1,5 +1,7 @@
 /** Host tests for the `home` kind: the per-member aggregate, its count rules, and the Home actions. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { SpaceStateError } from '@moonweaveai/dsh-space'
+import * as hostEntry from '../src/index.ts'
 import { waitingItems } from '../src/home/domain.ts'
 import { applied, boot, item, NOW, patchSnapshot } from './home-domain.support.host.ts'
 
@@ -279,5 +281,117 @@ describe('layout, onboarding, and visits', () => {
     expect(h.home(h.human(h.owner))?.layout.order).toEqual(['needs', 'today', 'away'])
     expect(await h.act('setHomeLayout', { order: ['today', 'needs', 'away'], hidden: [] }, h.human(h.owner))).toMatchObject({ ok: false })
     expect(await h.act('markAwaySeen', { at: 1 }, h.human(h.owner))).toMatchObject({ ok: false })
+  })
+})
+
+describe('host entry and domain edge cases', () => {
+  it('mounts and disposes via the host entry and closes checklists when the transaction probe fails', async () => {
+    expect(hostEntry.inject).toContain('storageDomain')
+    const cfg = hostEntry.Config({})
+    const close = vi.fn(async () => undefined)
+    const transaction = vi.fn(async (fn: () => void) => { fn() })
+    const disposers: (() => unknown)[] = []
+    const plugin = vi.fn()
+    const ctx = {
+      storageDomain: { open: vi.fn(async () => ({ transaction, close })) },
+      effect: (fn: () => () => unknown) => { disposers.push(fn()) },
+      plugin,
+    }
+    await hostEntry.apply(ctx as never, cfg)
+    expect(plugin).toHaveBeenCalledWith(hostEntry.HomeDomain, expect.objectContaining({ awaitingLimit: cfg.home.awaitingLimit }))
+    await disposers[0]!()
+    expect(close).toHaveBeenCalledOnce()
+
+    const closeFail = vi.fn(async () => undefined)
+    const failCtx = {
+      storageDomain: { open: vi.fn(async () => ({ transaction: vi.fn(async () => { throw new Error('boom') }), close: closeFail })) },
+      effect: vi.fn(),
+      plugin: vi.fn(),
+    }
+    await expect(hostEntry.apply(failCtx as never, cfg)).rejects.toThrow('boom')
+    expect(closeFail).toHaveBeenCalledOnce()
+  })
+
+  it('parses inbox risk, toolCall, malformed rows, expired snoozes, and handles missing inbox kind', async () => {
+    const h = await boot({ awaitingLimit: 10 })
+    const realQuery = h.domain.query.bind(h.domain)
+    vi.spyOn(h.domain, 'query').mockImplementation((kind, filter, actor) => {
+      if (kind !== 'inbox') return realQuery(kind, filter, actor)
+      return {
+        items: [
+          { id: 'bad' as never, rev: 1 },
+          { id: 'r-high' as never, rev: 1, kind: 'approval', agent: 'scout', title: 'High', status: 'open', at: NOW.getTime() - 10, risk: { level: 'high' } },
+          { id: 'r-bash' as never, rev: 1, kind: 'approval', agent: 'scout', title: 'Bash', status: 'open', at: NOW.getTime() - 20, toolCall: { toolName: 'bash' } },
+          { id: 'r-term' as never, rev: 1, kind: 'approval', agent: 'scout', title: 'Term', status: 'open', at: NOW.getTime() - 30, toolCall: { toolName: 'terminal_run' } },
+          { id: 'r-med' as never, rev: 1, kind: 'approval', agent: 'scout', title: 'Write', status: 'open', at: NOW.getTime() - 40, toolCall: { toolName: 'write' } },
+          { id: 'r-other' as never, rev: 1, kind: 'approval', agent: 'scout', title: 'Other', status: 'open', at: NOW.getTime() - 50, risk: [], toolCall: { toolName: 'other' } },
+          { id: 'r-arr' as never, rev: 1, kind: 'approval', agent: 'scout', title: 'Arr', status: 'open', at: NOW.getTime() - 60, toolCall: [] },
+        ],
+        nextCursor: null,
+      }
+    })
+    const home = h.home(h.human(h.owner))
+    expect(home?.needsCount).toBe(6)
+    expect(home?.needs.map(n => [n.id, n.risk])).toEqual([
+      ['r-high', 'high'],
+      ['r-bash', 'high'],
+      ['r-term', 'high'],
+      ['r-med', 'medium'],
+      ['r-other', 'medium'],
+      ['r-arr', 'medium'],
+    ])
+    const { listed } = waitingItems([
+      { id: 'w1', kind: 'question', agent: 'scout', title: 'Expired', status: 'open', at: NOW.getTime(), snoozedUntil: NOW.getTime() - 1000 },
+      { id: 'w2', kind: 'question', agent: 'scout', title: 'Future', status: 'open', at: NOW.getTime(), snoozedUntil: NOW.getTime() + 1000 },
+    ], NOW.getTime())
+    expect(listed.map(i => i.id)).toEqual(['w1'])
+
+    vi.spyOn(h.domain, 'query').mockImplementationOnce(() => { throw new Error('no inbox') })
+    expect(h.home(h.human(h.owner))?.needsCount).toBe(0)
+  })
+
+  it('handles principal fallback, block without who, verification tasks, done tasks, unknown owners, multi-later/running sort, missing page on capture, revision conflict, and disposal', async () => {
+    const h = await boot()
+    const todayDay = Math.floor(new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate()).getTime() / 86_400_000)
+    const nowHour = NOW.getHours() + NOW.getMinutes() / 60
+    h.blocks.push({ id: 'b-no-who', spaceId: h.space.id, title: 'Solo block', day: todayDay, from: nowHour + 1, to: nowHour + 2 })
+    const tDone = applied<{ id: string }>(await h.act('capture', { title: 'Done task', due: new Date(NOW.getTime() + HOUR).toISOString() }, h.human(h.owner))).value.id
+    const tRun1 = applied<{ id: string }>(await h.act('capture', { title: 'Run 1' }, h.human(h.owner))).value.id
+    const tRun2 = applied<{ id: string }>(await h.act('capture', { title: 'Run 2' }, h.human(h.owner))).value.id
+    applied(await h.act('capture', { title: 'Later 1', due: new Date(NOW.getTime() + 5 * 24 * HOUR).toISOString() }, h.human(h.owner)))
+    applied(await h.act('capture', { title: 'Later 2', due: new Date(NOW.getTime() + 3 * 24 * HOUR).toISOString() }, h.human(h.owner)))
+    patchSnapshot(h, real => ({
+      directoryAgents: undefined as never,
+      taskMeta: [
+        ...real.taskMeta.map(m => m.pageId === tRun1 ? { ...m, ownerPrincipalId: 'ghost-human' } : m),
+        { pageId: 'verif-page', verificationFor: tDone } as never,
+      ],
+      pages: real.pages.map(p => (
+        p.id === tDone ? { ...p, status: 'done' as const }
+          : p.id === tRun1 ? { ...p, status: 'running' as const, dueAt: null }
+            : p.id === tRun2 ? { ...p, status: 'running' as const, dueAt: null, assigneeAgentId: 'ghost-agent' }
+              : p
+      )),
+    }))
+    const principalSpy = vi.spyOn(h.registry, 'getPrincipal').mockReturnValue(undefined)
+    const home = h.home(h.human(h.owner))
+    principalSpy.mockRestore()
+    expect(home?.viewerName).toBe(h.owner)
+    expect(home?.later.map(r => r.title)).toEqual(['Later 2', 'Later 1'])
+    expect(home?.today.find(r => r.id === tRun1)?.who).toEqual({ id: 'ghost-human', name: 'ghost-human', kind: 'human' })
+    expect(home?.today.find(r => r.id === tRun2)?.who).toEqual({ id: 'ghost-agent', name: 'ghost-agent', kind: 'agent' })
+
+    // Capture where getPage returns undefined -> no revision, no inverse
+    vi.spyOn(h.registry, 'getPage').mockReturnValueOnce(undefined)
+    const noRev = applied<{ id: string; revision?: string }>(await h.act('capture', { title: 'NoRev' }, h.human(h.owner)))
+    expect(noRev.value.revision).toBeUndefined()
+    expect(noRev.undo).toBeUndefined()
+
+    // trashCapture with revision conflict
+    const cap = applied<{ id: string; revision: string }>(await h.act('capture', { title: 'Conflict' }, h.human(h.owner)))
+    vi.spyOn(h.registry, 'trashPage').mockRejectedValueOnce(new SpaceStateError('page/revision-conflict', 'stale'))
+    expect(await h.act('trashCapture', { id: cap.value.id, revision: cap.value.revision }, h.human(h.owner))).toMatchObject({ ok: false, reason: { key: 'home.task-changed' } })
+
+    await h.dispose()
   })
 })

@@ -17,7 +17,7 @@ export function CodeEditor({ file, text, readOnly, onChange, onCursor, label }: 
   const ta = useRef<HTMLTextAreaElement>(null)
   const [sc, setSc] = useState({ top: 0, left: 0 }); const [ln, setLn] = useState(1)
   const total = text.split('\n').length; const digits = String(total).length
-  const report = () => { const el = ta.current; if (!el) return; const p = posOf(el.value, el.selectionStart); setLn(p.ln); onCursor(p) }
+  const report = () => { const el = ta.current as HTMLTextAreaElement; const p = posOf(el.value, el.selectionStart); setLn(p.ln); onCursor(p) }
   useLayoutEffect(() => { report() }, [file.id])
   return (
     <div className={k('fl-code')} style={{ ['--gw' as string]: `${Math.max(2, digits) * 8 + 28}px` }}>

@@ -10,7 +10,7 @@ import { AllowanceId, type AllowanceRecord } from '@moonweaveai/dsh-experimental
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import type { SessionId } from '@moonweaveai/dsh-session'
 import {
-  EntityId, type ActionDefinition, type SettledApproval, type EntityFilter, type EntityPage, type WorkspaceActor,
+  EntityId, WorkspaceActionForbidden, type ActionDefinition, type SettledApproval, type EntityFilter, type EntityPage, type WorkspaceActor,
   type WorkspaceDomainService, type WorkspaceEntity,
 } from '@moonweaveai/dsh-experimental-workspace-domain'
 import { entityOf, guard, nameOf, pageOf, putPatch, refuse, whereText, type CommsContext } from './core.ts'
@@ -125,10 +125,7 @@ export function registerAllowances(c: CommsContext, workspace: WorkspaceDomainSe
       plan(input, actor) {
         const label = input.capability
         if (actor.kind === 'agent') {
-          return {
-            target: target('new', label), text: { key: 'allowance.granted' }, forbid: { key: 'allowance.grant-by-agent' },
-            apply: () => Promise.resolve({ value: '', patches: [] }),
-          }
+          throw new WorkspaceActionForbidden({ key: 'allowance.grant-by-agent' }, target('new', label), { key: 'allowance.grant-by-agent' })
         }
         const resident = c.residents.get(ResidentId(input.agent))
         if (resident === undefined || resident.charter.personaPage.spaceId !== actor.spaceId) refuse('allowance.needs-agent')

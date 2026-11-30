@@ -1,6 +1,6 @@
 /** Day arithmetic, grouping, and recurrence of the work pages. */
 import { describe, expect, it } from 'vitest'
-import { dayOf, dueOn, formatDay, monthGrid, occursOn, shiftMonth, weekStartOf } from '../src/client/model.ts'
+import { dayOf, dueOn, formatDay, liveTasks, monthGrid, occursOn, shiftMonth, weekStartOf } from '../src/client/model.ts'
 import { block, milestone, task, TODAY } from './support.client.ts'
 
 // 20_800 is 2026-12-14, a Monday.
@@ -52,4 +52,10 @@ describe('work model', () => {
     expect(items.map(item => item.milestone)).toEqual([false, true])
   })
 
+  it('filters out trashed and archived tasks', () => {
+    const kept = task({ id: 'keep' as never })
+    const trashed = task({ id: 'trash' as never, trashed: true })
+    const archived = task({ id: 'arch' as never, archived: true })
+    expect(liveTasks([kept, trashed, archived]).map(item => item.id)).toEqual(['keep'])
+  })
 })

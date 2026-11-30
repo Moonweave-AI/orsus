@@ -39,3 +39,10 @@ it('exports code containing fence markers without closing the literal body early
   expect(documentMarkdown([{ id: 'code', type: 'code', language: 'markdown', text: '```text\nbefore\n\nafter  \n```' }]))
     .toBe('````markdown\n```text\nbefore\n\nafter  \n```\n````')
 })
+
+it('exports multiline quotes with empty lines and databaseView references', () => {
+  expect(documentMarkdown([
+    { id: 'q', type: 'quote', text: 'first\n\nsecond' },
+    { id: 'db', type: 'databaseView', databasePageId: 'db-1' } as never,
+  ])).toBe('> first\n>\n> second\n\n[[db-1]]')
+})

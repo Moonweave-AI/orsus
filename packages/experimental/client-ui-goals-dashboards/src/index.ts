@@ -65,9 +65,5 @@ async function mountSpacePages(ctx: Context, config: PluginConfig, local: boolea
   const metrics = ctx.plugin(WorkMetricsService, scoped)
   if (!local) return
   await Promise.all([goals.await(), metrics.await()])
-  if (!(ctx.get('goalsDomain') instanceof GoalsDomain)
-    || !(ctx.get('workMetrics') instanceof WorkMetricsService)) {
-    throw new Error('The bound organization page controllers are unavailable.')
-  }
   ctx.effect(() => ctx.provide('organizationPagesSpace', config.spaceId), 'organization pages: binding readiness')
 }

@@ -1,0 +1,305 @@
+// @vitest-environment jsdom
+/** Deep coverage for Peek, PeekParts (Subtasks, RelationsEditor, TaskRunCard, TaskComments, TaskAttachments), and TimelineView. */
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { lab } from '@moonweaveai/dsh-client-ui-primitives'
+import { Peek } from '../src/client/projects/Peek.tsx'
+import { RelationsEditor, Subtasks, TaskAttachments, TaskComments, TaskRunCard } from '../src/client/projects/PeekParts.tsx'
+import { TimelineView } from '../src/client/projects/TimelineView.tsx'
+import { WorkProvider, buildModel, type WorkModel } from '../src/client/projects/model.tsx'
+import { milestone, project, stateOf, t, task, TODAY } from './support.client.ts'
+
+afterEach(cleanup)
+
+const ready = <T,>(items: readonly T[]) => ({ items, status: 'ready' as const })
+const id = (value: string): never => value as never
+const okRes = (value: unknown = 'CAN-99') => ({ ok: true as const, value, id: 'a1', patches: [] })
+
+function makeModel(extraKinds: Record<string, { items: readonly unknown[]; status: 'ready' }> = {}, run = vi.fn(async () => okRes())): { model: WorkModel; run: typeof run } {
+  const state = stateOf({
+    project: ready([project(), project({ id: id('empty'), name: 'Empty' })]),
+    task: ready([
+      task({
+        id: id('CAN-1'), title: 'Task One', status: 'canceled', canceledReason: 'dup', blocked: true,
+        assignee: 'atlas', by: 'alice', labels: ['bug'], milestone: 'm1', desc: 'Old desc',
+        start: TODAY - 2, due: TODAY + 10, subs: [{ title: 'Sub A', done: false }, { title: 'Sub B', done: true }],
+      }),
+      task({ id: id('CAN-2'), title: 'Task Two', status: 'done', assignee: null, labels: [], start: TODAY, due: TODAY + 1, blockedBy: ['CAN-1'] }),
+      task({ id: id('CAN-3'), title: 'Undated', status: 'todo', assignee: 'alice', start: null, due: null, blockedBy: ['CAN-2'] }),
+    ]),
+    label: ready([{ id: id('bug'), rev: 1, name: 'Bug', color: 'var(--dsx-cat-rose)' }]),
+    milestone: ready([milestone({ id: id('m1'), at: TODAY + 3 }), milestone({ id: id('m2'), title: 'Later', at: TODAY + 8 })]),
+    person: ready([
+      { id: 'alice', kind: 'human', name: 'Alice', status: 'active', self: true },
+      { id: 'atlas', kind: 'agent', name: 'Atlas', status: 'active' },
+    ]),
+    ...extraKinds,
+  } as never)
+  const model = buildModel(state, TODAY, run as never, t, 'en', { activity: vi.fn() as never, undo: vi.fn() as never })
+  return { model, run }
+}
+
+describe('Peek & PeekParts', () => {
+  it('covers Peek header nav, copy link, properties, milestones, and description', () => {
+    const writeText = vi.fn(async () => undefined)
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+    const { model } = makeModel()
+    const onPatch = vi.fn(); const onClose = vi.fn(); const onNav = vi.fn(); const onOpen = vi.fn(); const onMilestones = vi.fn()
+    const view = render(
+      <lab.LabToastContext.Provider value={() => undefined}>
+        <WorkProvider model={model}>
+          <Peek task={model.tasks[0]!} all={[...model.tasks]} onPatch={onPatch} onClose={onClose} onNav={onNav} onOpen={onOpen}
+            onManageLabels={vi.fn()} onMilestones={onMilestones} menu={[{ id: 'm', label: 'Act', onSelect: vi.fn() }]} />
+        </WorkProvider>
+      </lab.LabToastContext.Provider>,
+    )
+    expect(screen.getByText(/dup/)).toBeTruthy()
+    // Prev / Next / Copy
+    fireEvent.click(screen.getByLabelText(/Previous/i))
+    fireEvent.click(screen.getByLabelText(/Next/i))
+    expect(onNav).toHaveBeenCalledWith(-1)
+    expect(onNav).toHaveBeenCalledWith(1)
+    fireEvent.click(screen.getByLabelText(/Copy link/i))
+    expect(writeText).toHaveBeenCalledWith('#/projects/CAN-1')
+    // Labels picker trigger
+    fireEvent.click(screen.getByText('Bug').closest('button') as HTMLElement)
+    fireEvent.click(screen.getByRole('option', { name: /Bug/ }))
+    expect(onPatch).toHaveBeenCalledWith({ labels: [] })
+    // Milestone select -> New milestone, pick Later (m2), and No milestone
+    fireEvent.click(screen.getByRole('button', { name: /Beta/ }))
+    fireEvent.click(screen.getByRole('option', { name: /New milestone/ }))
+    expect(onMilestones).toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: /Beta/ }))
+    fireEvent.click(screen.getByRole('option', { name: /Later/ }))
+    expect(onPatch).toHaveBeenCalledWith({ milestone: 'm2' })
+    fireEvent.click(screen.getByRole('button', { name: /Beta/ }))
+    fireEvent.click(screen.getByRole('option', { name: /No milestone/ }))
+    expect(onPatch).toHaveBeenCalledWith({ milestone: null })
+    // Assignee InlineProperty onChange
+    fireEvent.click(screen.getByRole('button', { name: /Atlas/ }))
+    fireEvent.click(screen.getByRole('option', { name: 'Unassigned' }))
+    expect(onPatch).toHaveBeenCalledWith({ assignee: null })
+    // Due date InlineProperty onChange (clear date & pick a date)
+    fireEvent.click(screen.getByRole('button', { name: /Dec 24/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Clear/i }))
+    expect(onPatch).toHaveBeenCalledWith({ due: null })
+    fireEvent.click(screen.getByRole('button', { name: /Dec 24/ }))
+    fireEvent.click(screen.getAllByRole('gridcell')[15] as HTMLElement)
+    expect(onPatch.mock.calls.some(([p]) => typeof (p as { due?: unknown }).due === 'number')).toBe(true)
+    // Estimate InlineProperty onChange
+    fireEvent.click(screen.getByRole('button', { name: /Set estimate/i }))
+    const numIn = screen.getByLabelText('Estimate')
+    numIn.textContent = '5'
+    fireEvent.keyDown(numIn, { key: 'Enter' })
+    expect(onPatch).toHaveBeenCalledWith({ est: 5 })
+    // Title & Description InlineText commit with unchanged text (and bare task with desc===undefined)
+    const titleEl = screen.getByRole('textbox', { name: 'Task title' })
+    fireEvent.blur(titleEl)
+    const descEl = screen.getByRole('textbox', { name: 'Description' })
+    fireEvent.blur(descEl)
+    // Render minimal task with unknown project, null due, no labels, no menu
+    const { desc: _desc, ...t1Base } = model.tasks[1]!
+    const bare = { ...t1Base, project: 'unknown-proj', due: null, milestone: null }
+    view.rerender(
+      <lab.LabToastContext.Provider value={() => undefined}>
+        <WorkProvider model={model}>
+          <Peek task={bare} all={[...model.tasks]} onPatch={onPatch} onClose={onClose} onNav={onNav} onOpen={onOpen} />
+        </WorkProvider>
+      </lab.LabToastContext.Provider>,
+    )
+    expect(screen.getByText('unknown-proj')).toBeTruthy()
+    expect(screen.getByText('Add labels')).toBeTruthy()
+    const bareDesc = screen.getByRole('textbox', { name: 'Description' })
+    fireEvent.blur(bareDesc)
+  })
+
+  it('covers Subtasks add, escape, empty blur, toggle, reorder, convert to task, and delete with undo', async () => {
+    const run = vi.fn(async () => okRes('CAN-88'))
+    const { model } = makeModel({}, run)
+    const toasts: lab.LabToast[] = []
+    render(
+      <lab.LabToastContext.Provider value={(toast) => { toasts.push(toast) }}>
+        <WorkProvider model={model}><Subtasks task={model.tasks[0]!} /></WorkProvider>
+      </lab.LabToastContext.Provider>,
+    )
+    // Add: empty Enter closes, Escape closes, empty blur closes, non-empty Enter adds
+    fireEvent.click(screen.getByLabelText('Add sub-task'))
+    fireEvent.keyDown(screen.getByLabelText('New sub-task'), { key: 'Enter' })
+    fireEvent.click(screen.getByLabelText('Add sub-task'))
+    fireEvent.keyDown(screen.getByLabelText('New sub-task'), { key: 'Escape' })
+    fireEvent.click(screen.getByLabelText('Add sub-task'))
+    fireEvent.blur(screen.getByLabelText('New sub-task'))
+    fireEvent.click(screen.getByLabelText('Add sub-task'))
+    const input = screen.getByLabelText('New sub-task')
+    fireEvent.keyDown(input, { key: 'a' })
+    fireEvent.change(input, { target: { value: 'Sub C' } })
+    fireEvent.blur(input)
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(() => { expect(run).toHaveBeenCalledWith(expect.objectContaining({ action: 'updateTask' }), false) })
+    // Rename sub-task inline (changed and unchanged)
+    const [subTitle, subTitle2] = screen.getAllByRole('textbox', { name: 'Sub-task title' })
+    if (subTitle !== undefined) {
+      subTitle.textContent = 'Sub A renamed'
+      fireEvent.input(subTitle)
+      fireEvent.blur(subTitle)
+    }
+    if (subTitle2 !== undefined) fireEvent.blur(subTitle2)
+    // Toggle done
+    fireEvent.click(screen.getAllByLabelText('Toggle done')[0] as HTMLElement)
+    // Reorder down on first, reorder up on second
+    fireEvent.click(screen.getAllByLabelText('Sub-task actions')[0] as HTMLElement)
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Move down' }))
+    fireEvent.click(screen.getAllByLabelText('Sub-task actions')[1] as HTMLElement)
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Move up' }))
+    // Convert to task
+    fireEvent.click(screen.getAllByLabelText('Sub-task actions')[0] as HTMLElement)
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Convert to task' }))
+    await waitFor(() => { expect(run).toHaveBeenCalledWith(expect.objectContaining({ action: 'createTask' }), false) })
+    // Delete with Undo toast
+    fireEvent.click(screen.getAllByLabelText('Sub-task actions')[0] as HTMLElement)
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete sub-task' }))
+    toasts.at(-1)?.onAction?.()
+  })
+
+  it('covers RelationsEditor cycle check, relates add/remove, missing link, and onOpen', async () => {
+    const { model } = makeModel()
+    const t1 = { ...model.tasks[0]!, blockedBy: ['missing-id', 'CAN-4'], relates: ['CAN-3'] }
+    const t2 = { ...model.tasks[1]!, blockedBy: ['CAN-1'] }
+    const t3 = { ...model.tasks[2]!, blockedBy: ['CAN-5'] }
+    const { blockedBy: _bb2, ...t2Base } = model.tasks[2]!
+    const t4 = { ...t2Base, id: 'CAN-4', title: ['Task Four', 'Task Four'] as [string, string] }
+    const t5 = { ...model.tasks[2]!, id: 'CAN-5', title: ['Task Five', 'Task Five'] as [string, string], blockedBy: ['CAN-3'] }
+    const onPatch = vi.fn(); const onOpen = vi.fn()
+    render(
+      <WorkProvider model={model}>
+        <RelationsEditor task={t1} all={[t1, t2, t3, t4, t5]} onPatch={onPatch} onOpen={onOpen} />
+      </WorkProvider>,
+    )
+    // Click existing relates link -> onOpen
+    fireEvent.click(screen.getByText('Undated').closest('button') as HTMLElement)
+    expect(onOpen).toHaveBeenCalledWith('CAN-3')
+    // Remove relates link and blockedBy link
+    fireEvent.click(screen.getByLabelText(/Remove link CAN-3/))
+    expect(onPatch).toHaveBeenCalledWith({ relates: [] })
+    fireEvent.click(screen.getByLabelText(/Remove link CAN-4/))
+    expect(onPatch).toHaveBeenCalledWith({ blockedBy: ['missing-id'], blocked: true })
+    // Open Add picker -> type search query -> pick CAN-2 (cycle) -> alert!
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+    fireEvent.change(screen.getByPlaceholderText(/Search tasks/i), { target: { value: 'Task' } })
+    fireEvent.click(await screen.findByRole('option', { name: /Task Two/ }))
+    expect(screen.getByRole('alert')).toBeTruthy()
+    // Pick CAN-5 as blockedBy (cycle CAN-5 <-> CAN-3 without CAN-1 -> exercises seen.has(from) & non-cyclic blockedBy add)
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+    fireEvent.click(await screen.findByRole('option', { name: /Task Five/ }))
+    expect(onPatch).toHaveBeenCalledWith(expect.objectContaining({ blocked: true }))
+    // Switch link type to Related (non-blocking) and pick CAN-2 -> succeeds!
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Related (non-blocking)' }))
+    fireEvent.click(await screen.findByRole('option', { name: /Task Two/ }))
+    expect(onPatch).toHaveBeenCalledWith({ relates: ['CAN-3', 'CAN-2'] })
+    // Render RelationsEditor with blockedBy: undefined and relates: undefined -> add both
+    cleanup()
+    const { blockedBy: _bb0, relates: _rel0, ...freshTask } = model.tasks[0]!
+    render(
+      <WorkProvider model={model}>
+        <RelationsEditor task={freshTask} all={[freshTask, t4]} onPatch={onPatch} onOpen={onOpen} />
+      </WorkProvider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+    fireEvent.click(await screen.findByRole('option', { name: /Task Four/ }))
+    expect(onPatch).toHaveBeenCalledWith({ blockedBy: ['CAN-4'], blocked: true })
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Related (non-blocking)' }))
+    fireEvent.click(await screen.findByRole('option', { name: /Task Four/ }))
+    expect(onPatch).toHaveBeenCalledWith({ relates: ['CAN-4'] })
+  })
+
+  it('covers TaskRunCard, TaskComments, and TaskAttachments', async () => {
+    const run = vi.fn(async () => okRes())
+    const { model } = makeModel({
+      run: ready([{ id: 'r1', agent: 'atlas', title: 'Running job', task: 'CAN-2', status: 'running', startedAt: 100 }]),
+      comment: ready([
+        { id: 'c1', on: { kind: 'task', id: 'CAN-1' }, by: 'alice', text: 'First', at: 100, resolved: false },
+        { id: 'c2', on: { kind: 'task', id: 'CAN-1' }, by: 'alice', text: 'Done', at: 101, resolved: true },
+      ]),
+      attachment: ready([{ id: 'a1', on: { kind: 'task', id: 'CAN-1' }, name: 'doc.pdf', size: 10, by: 'alice', at: 100 }]),
+    }, run)
+    const view = render(
+      <WorkProvider model={model}>
+        <TaskRunCard task={model.tasks[2]!} />
+        <TaskRunCard task={model.tasks[0]!} />
+        <TaskRunCard task={model.tasks[1]!} />
+        <TaskComments task={model.tasks[0]!} />
+        <TaskAttachments task={model.tasks[0]!} />
+      </WorkProvider>,
+    )
+    // Start run & Stop run
+    fireEvent.click(screen.getByRole('button', { name: 'Start run' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Stop run' }))
+    await waitFor(() => {
+      expect(run).toHaveBeenCalledWith(expect.objectContaining({ action: 'startRun' }), false)
+      expect(run).toHaveBeenCalledWith(expect.objectContaining({ action: 'stopRun' }), false)
+    })
+    // Comments: resolve, reopen, delete, empty Cmd+Enter, real Cmd+Enter
+    fireEvent.click(screen.getByLabelText('Resolve'))
+    fireEvent.click(screen.getByLabelText('Reopen'))
+    fireEvent.click(screen.getAllByLabelText('Delete')[0] as HTMLElement)
+    const commentInput = screen.getByRole('textbox')
+    fireEvent.keyDown(commentInput, { key: 'a' })
+    fireEvent.keyDown(commentInput, { key: 'Enter', metaKey: true })
+    fireEvent.change(commentInput, { target: { value: 'Nice!' } })
+    fireEvent.keyDown(commentInput, { key: 'Enter', ctrlKey: true })
+    await waitFor(() => { expect(run).toHaveBeenCalledWith(expect.objectContaining({ action: 'createComment' }), false) })
+    // Attachments: delete, add Escape, add empty Enter, add non-Enter key + real Enter
+    fireEvent.click(screen.getAllByLabelText('Delete').at(-1) as HTMLElement)
+    fireEvent.click(screen.getByLabelText('Add attachment'))
+    fireEvent.keyDown(screen.getAllByRole('textbox').at(-1) as HTMLElement, { key: 'a' })
+    fireEvent.keyDown(screen.getAllByRole('textbox').at(-1) as HTMLElement, { key: 'Escape' })
+    fireEvent.click(screen.getByLabelText('Add attachment'))
+    fireEvent.keyDown(screen.getAllByRole('textbox').at(-1) as HTMLElement, { key: 'Enter' })
+    fireEvent.click(screen.getByLabelText('Add attachment'))
+    const attInput = screen.getAllByRole('textbox').at(-1) as HTMLElement
+    fireEvent.change(attInput, { target: { value: 'plan.md' } })
+    fireEvent.keyDown(attInput, { key: 'Enter' })
+    await waitFor(() => { expect(run).toHaveBeenCalledWith(expect.objectContaining({ action: 'addAttachment' }), false) })
+    // Empty comments & attachments states
+    view.rerender(
+      <WorkProvider model={model}>
+        <TaskComments task={model.tasks[2]!} />
+        <TaskAttachments task={model.tasks[2]!} />
+      </WorkProvider>,
+    )
+    expect(screen.getByText(/No comments yet/i)).toBeTruthy()
+    expect(screen.getByText(/No attachments yet/i)).toBeTruthy()
+  })
+})
+
+describe('TimelineView', () => {
+  it('renders week and month zoom, collapses projects, hovers dependency arrows, and opens tasks', () => {
+    const { model } = makeModel()
+    const ops = { patch: vi.fn(), patchMany: vi.fn(), remove: vi.fn(), add: vi.fn(), open: vi.fn(), askDelete: vi.fn() }
+    const view = render(<WorkProvider model={model}><TimelineView tasks={model.tasks} ops={ops} peekId="CAN-1" zoom="week" /></WorkProvider>)
+    // Hover task label and task bar -> renders dependency path
+    const labelBtn = screen.getAllByRole('button', { name: /Task One/ })[0] as HTMLElement
+    fireEvent.mouseEnter(labelBtn)
+    expect(document.querySelectorAll('svg path').length).toBeGreaterThan(0)
+    fireEvent.mouseLeave(labelBtn)
+    fireEvent.click(labelBtn)
+    expect(ops.open).toHaveBeenCalledWith('CAN-1')
+    // Click task bar and hover task row
+    const barBtn = screen.getByRole('button', { name: /^Task One,/ })
+    fireEvent.mouseEnter(barBtn.parentElement as HTMLElement)
+    fireEvent.mouseLeave(barBtn.parentElement as HTMLElement)
+    fireEvent.click(barBtn)
+    expect(ops.open).toHaveBeenCalledTimes(2)
+    // Collapse and expand project row
+    const projBtn = screen.getByRole('button', { name: /Launch/ })
+    fireEvent.click(projBtn)
+    expect(projBtn.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(projBtn)
+    expect(projBtn.getAttribute('aria-expanded')).toBe('true')
+    // Month zoom + empty tasks
+    view.rerender(<WorkProvider model={model}><TimelineView tasks={model.tasks} ops={ops} peekId={null} zoom="month" /></WorkProvider>)
+    view.rerender(<WorkProvider model={model}><TimelineView tasks={[]} ops={ops} peekId={null} zoom="month" /></WorkProvider>)
+  })
+})

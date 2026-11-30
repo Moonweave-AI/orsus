@@ -46,4 +46,9 @@ describe('failure copy', () => {
     expect(reasonKey({ key: 'goal.something-new' })).toBe('reason.generic')
     expect(reasonKey(undefined)).toBe('reason.unavailable')
   })
+
+  it('exports client pagesInject', async () => {
+    const { pagesInject } = await import('../src/client/pages.ts')
+    expect(pagesInject.length).toBeGreaterThan(0)
+  })
 })

@@ -62,7 +62,7 @@ export function Rail(props: RailProps) {
   const rows = groups.filter(group => needle === '' || group.name.toLowerCase().includes(needle))
   const walk = (event: KeyboardEvent): void => {
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
-    const items = Array.from(list.current?.querySelectorAll<HTMLElement>('[data-row]') ?? [])
+    const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[data-row]'))
     const at = items.findIndex(item => item === document.activeElement)
     event.preventDefault()
     items[Math.max(0, Math.min(items.length - 1, at + (event.key === 'ArrowDown' ? 1 : -1)))]?.focus()

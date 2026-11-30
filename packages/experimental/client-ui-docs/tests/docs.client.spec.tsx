@@ -217,6 +217,31 @@ describe('rich body', () => {
     fireEvent.click(screen.getByText('notes'))
     expect(s.controller.ui.getSnapshot().docId).toBe('notes')
   })
+
+  it('edits status and project metadata properties through setDocMeta', async () => {
+    const s = setup([doc('plan', { status: 'draft', project: 'Launch' })])
+    mount(s)
+    await screen.findByLabelText('plan')
+    fireEvent.click(screen.getByText(en['prop.status.draft']))
+    fireEvent.click(await screen.findByRole('option', { name: en['prop.status.active'] }))
+    expect(s.store.act).toHaveBeenCalledWith('setDocMeta', { id: 'plan', status: 'active' }, {})
+    fireEvent.click(screen.getByText(en['prop.status.draft']))
+    fireEvent.click(await screen.findByRole('option', { name: en['prop.status.unset'] }))
+    expect(s.store.act).toHaveBeenCalledWith('setDocMeta', { id: 'plan', status: null }, {})
+    fireEvent.click(screen.getByText('Launch'))
+    const input = await screen.findByLabelText(en['prop.project'])
+    input.textContent = ' Alpha '
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(s.store.act).toHaveBeenCalledWith('setDocMeta', { id: 'plan', project: 'Alpha' }, {})
+    fireEvent.click(screen.getByText('Launch'))
+    const input2 = await screen.findByLabelText(en['prop.project'])
+    input2.textContent = '   '
+    fireEvent.keyDown(input2, { key: 'Enter' })
+    expect(s.store.act).toHaveBeenCalledWith('setDocMeta', { id: 'plan', project: null }, {})
+    cleanup()
+    mount(setup([doc('activeDoc', { status: 'active' })]))
+    expect(await screen.findByText(en['prop.status.active'])).toBeTruthy()
+  })
 })
 
 describe('top bar', () => {

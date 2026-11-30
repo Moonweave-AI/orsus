@@ -57,7 +57,7 @@ export function SearchFiles({ s, onClose, onOpen, q0 = '' }: { s: FsState; onClo
       .map(f => ({ f, hits: textOf(s, f.id).split('\n').map((l, i) => ({ l, i })).filter(x => x.l.toLowerCase().includes(v)) })).filter(x => x.hits.length)
   }, [q, arch, kind, s])
   const total = res.reduce((a, r) => a + r.hits.length, 0)
-  const hi = (l: string) => { const i = l.toLowerCase().indexOf(q.trim().toLowerCase()); return i < 0 ? l : <>{l.slice(0, i)}<mark className={k('fl-mark')}>{l.slice(i, i + q.trim().length)}</mark>{l.slice(i + q.trim().length)}</> }
+  const hi = (l: string) => { const i = l.toLowerCase().indexOf(q.trim().toLowerCase()); return <>{l.slice(0, i)}<mark className={k('fl-mark')}>{l.slice(i, i + q.trim().length)}</mark>{l.slice(i + q.trim().length)}</> }
   return (
     <div className={k('scrim')} data-pos="top" onClick={onClose}>
       <div className={k('cmd')} role="dialog" aria-label={t('searchInFiles')} onClick={e => e.stopPropagation()} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose() } }} style={{ width: 640 }}>

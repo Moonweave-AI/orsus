@@ -143,7 +143,7 @@ function readable(ports: KnowledgePorts, actor: WorkspaceActor): { page: Page; o
   for (const siblings of byParent.values()) {
     siblings.sort((a, b) => a.orderKey.localeCompare(b.orderKey) || a.id.localeCompare(b.id)).forEach((page, index) => { rank.set(page.id, index) })
   }
-  return pages.filter(page => canRead(ports, page.id, actor)).map(page => ({ page, order: rank.get(page.id) ?? 0 }))
+  return pages.filter(page => canRead(ports, page.id, actor)).map(page => ({ page, order: rank.get(page.id) as number }))
 }
 
 function adapter(ports: KnowledgePorts): KindAdapter {

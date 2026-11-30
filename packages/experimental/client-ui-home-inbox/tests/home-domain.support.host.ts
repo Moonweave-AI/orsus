@@ -145,7 +145,7 @@ export async function boot(config: Partial<HomeDomainConfig> = {}, options: { re
     get() { return undefined },
   })
   const checklists = await ctx.storageDomain.open(homeChecklistDomain)
-  await ctx.plugin(HomeDomain, {
+  const homeFork = await ctx.plugin(HomeDomain, {
     awaitingLimit: 4, dueTaskLimit: 20, awayRunLimit: 5, inboxScanLimit: 500, inboxProjectTitle: 'Inbox', ...config, checklists,
   })
   const domain = ctx.workspaceDomain
@@ -154,7 +154,10 @@ export async function boot(config: Partial<HomeDomainConfig> = {}, options: { re
   const act = (name: string, input: unknown, actor: WorkspaceActor): Promise<ActResult> => domain.act(name, input, actor)
   const home = (actor: WorkspaceActor): (HomeFields & { id: string; rev: number }) | undefined =>
     domain.get('home', workspace.EntityId(actor.id), actor) as never
-  return { ctx, registry, space, agentId, owner, member, project, inbox, blocks, checklists, domain, human, agent, act, home, residents }
+  return {
+    ctx, registry, space, agentId, owner, member, project, inbox, blocks, checklists, domain, human, agent, act, home, residents,
+    dispose: () => homeFork.dispose(),
+  }
 }
 
 /** The value of an applied result, or a thrown description of the failure. */

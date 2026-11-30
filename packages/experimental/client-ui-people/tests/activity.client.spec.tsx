@@ -28,7 +28,12 @@ describe('activityText and ago', () => {
 
 describe('Activity', () => {
   it('lists rows, filters them, and pages on request', async () => {
-    const entries = [row('1'), row('2', { result: 'pending', actor: { kind: 'agent', id: 'scout' } }), row('3', { actor: { kind: 'system', id: 'sys' } }), row('4', { actor: { kind: 'human', id: 'ghost' } })]
+    const entries = [
+      row('1'),
+      row('2', { result: 'pending', actor: { kind: 'agent', id: 'scout' } }),
+      row('3', { result: 'denied', actor: { kind: 'system', id: 'sys' } }),
+      row('4', { actor: { kind: 'human', id: 'ghost' } }),
+    ]
     const activity = vi.fn(async (_id?: string, cursor?: string) => cursor === undefined ? { ok: true as const, items: entries, nextCursor: 'c1' } : { ok: true as const, items: [row('5')], nextCursor: null })
     render(<Activity t={t} commands={controller({ activity })} people={people} />)
     await waitFor(() => { expect(screen.getAllByText('Yuki Lin').length).toBeGreaterThan(0) })

@@ -6,10 +6,9 @@ import { CalendarClock, CalendarRange, ChevronDown, Diamond, ListChecks, ListFil
 import { lab } from '@moonweaveai/dsh-client-ui-primitives'
 import { CalendarView, type CalMode } from '../projects/CalendarView.tsx'
 import { NewTaskDialog } from '../projects/Flows.tsx'
-import type { Ops } from '../projects/ListView.tsx'
 import { G } from '../projects/icons.tsx'
 import { Who } from '../projects/parts.tsx'
-import { useDo, useL, useName, useT, useWork, type Id } from '../projects/model.tsx'
+import { useDo, useL, useName, useT, useWork, type Id, type Task } from '../projects/model.tsx'
 import css from '../projects/projects.module.css'
 import { IcsDialog } from './Ics.tsx'
 
@@ -37,10 +36,9 @@ export function CalendarPage({ state, onRetry }: { state: 'loading' | 'error' | 
   const [filterOpen, setFilterOpen] = useState(false)
   const filterRef = useRef<HTMLButtonElement>(null)
   const visible = useMemo(() => tasks.filter(x => (proj.size === 0 || proj.has(x.project)) && (who.size === 0 || (x.assignee !== null && who.has(x.assignee)))), [tasks, proj, who])
-  const ops: Ops = useMemo(() => ({
-    patch: (id, p) => { void d.patch(id, p) }, patchMany: (ids, p) => { d.patchMany(ids, p) },
-    remove: (ids) => { void d.remove(ids) }, add: (title, def) => { void d.create(title, def) }, open: (id) => { setPeekId(id) },
-    askDelete: (ids) => { void d.remove(ids) },
+  const ops = useMemo(() => ({
+    patch: (id: Id, p: Partial<Task>) => { void d.patch(id, p) },
+    open: (id: Id) => { setPeekId(id) },
   }), [d])
   const nOff = LAYERS.filter(k => !layers.has(k)).length
   const n = proj.size + who.size + nOff

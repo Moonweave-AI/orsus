@@ -21,14 +21,16 @@ interface Lists { file: FileRow[]; tab: Array<Entity<TabEntity>>; notice: Array<
 export type Script = Record<string, (input: Record<string, unknown>, options?: unknown) => unknown>
 
 /** Build an in-memory store; `act` answers from `script` or with an applied empty result. */
-export function bench(lists: Partial<Lists> = {}, script: Script = {}, link: 'live' | 'reconnecting' = 'live') {
+export function bench(lists: Partial<Lists> = {}, script: Script = {}, link: 'live' | 'reconnecting' = 'live', fileStatus: 'ready' | 'loading' | 'error' = 'ready') {
   const data: Lists = { file: [], tab: [], notice: [], ...lists }
+  let status = fileStatus
   const listeners = new Set<() => void>()
   const views = new Map<string, unknown>()
   const viewOf = (kind: keyof Lists) => {
-    const cached = views.get(kind) as { items: unknown[] } | undefined
-    if (cached !== undefined && cached.items === data[kind]) return cached
-    const next = { status: 'ready', refreshing: false, items: data[kind], byId: new Map(data[kind].map(e => [e.id, e])) }
+    const cached = views.get(kind) as { items: unknown[]; status: string } | undefined
+    const wantedStatus = kind === 'file' ? status : 'ready'
+    if (cached !== undefined && cached.items === data[kind] && cached.status === wantedStatus) return cached
+    const next = { status: wantedStatus, refreshing: false, items: data[kind], byId: new Map(data[kind].map(e => [e.id, e])) }
     views.set(kind, next)
     return next
   }
@@ -52,6 +54,11 @@ export function bench(lists: Partial<Lists> = {}, script: Script = {}, link: 'li
     views.delete(kind)
     listeners.forEach((l) => { l() })
   }
+  const setFileStatus = (next: 'ready' | 'loading' | 'error') => {
+    status = next
+    views.delete('file')
+    listeners.forEach((l) => { l() })
+  }
   const bodies = new Map<string, string | undefined>()
   const runtime: FilesRuntime = {
     ws: ws as never as WorkspaceStore,
@@ -61,7 +68,36 @@ export function bench(lists: Partial<Lists> = {}, script: Script = {}, link: 'li
     t,
   }
   const unbind = bindRuntime(runtime)
-  return { ws, runtime, calls, set, bodies, unbind }
+  return { ws, runtime, calls, set, setFileStatus, bodies, unbind }
+}
+
+/** Install jsdom stubs needed by Files UI components. */
+export function stubDomGlobals() {
+  Element.prototype.scrollIntoView = vi.fn()
+  vi.stubGlobal('CSS', { escape: (value: string) => value })
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query, addEventListener: vi.fn(), removeEventListener: vi.fn(), addListener: vi.fn(), removeListener: vi.fn() }))
+  if (typeof globalThis.ResizeObserver === 'undefined') {
+    vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
+  }
+}
+
+/** Create a minimal DataTransfer mock for drag-and-drop tests. */
+export function makeDataTransfer(initial: Record<string, string> = {}, files: File[] = [], types?: string[]) {
+  const data = new Map<string, string>(Object.entries(initial))
+  return {
+    setData: (key: string, val: string) => { data.set(key, val) },
+    getData: (key: string) => data.get(key) ?? '',
+    types: types ?? [...data.keys(), ...(files.length ? ['Files'] : [])],
+    files,
+    effectAllowed: '',
+  }
+}
+
+/** Stub a 100x100 bounding box on an element for drag-zone tests. */
+export function stubBox(el: Element) {
+  el.getBoundingClientRect = () => ({
+    left: 0, width: 100, top: 0, right: 100, bottom: 100, height: 100, x: 0, y: 0, toJSON: () => ({}),
+  })
 }
 
 /** An applied `act` result. */

@@ -148,6 +148,18 @@ describe('preferences', () => {
     expect(reopened.preferences(h.human).get(channel.id)).toEqual(both)
     await expect(reopened.setPreference(channel.id, { pinned: true }, bo)).rejects.toMatchObject({ code: 'not-member' })
   })
+
+  it('clears humanLead when that human leaves and falls back to first member for legacy groupCreator', async () => {
+    const { groupCreator } = await import('../src/service.ts')
+    const h = await boot()
+    const channel = await h.chat.createGroup(h.human, {
+      name: 'Lead Test', outcome: 'Ship', members: [bo, h.agentA, h.agentB], lead: lead, humanLead: bo,
+    } as never)
+    const removed = await h.chat.removeMember(channel.id, bo, h.human)
+    expect(removed.channel.group?.humanLead).toBeUndefined()
+    const legacy = { ...channel, group: { name: 'Lead Test', outcome: 'Ship', lead } }
+    expect(groupCreator(legacy)).toEqual(channel.members[0])
+  })
 })
 
 describe('session links', () => {

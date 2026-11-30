@@ -2,7 +2,7 @@
 // @vitest-environment jsdom
 /* oxlint-disable typescript/unbound-method -- fake controller methods are vi.fn() spies */
 /** Side peek of a person, an agent, and a vacant role, with the agent profile it opens. */
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PersonPeek } from '../src/client/Peek.tsx'
 import { applied, controller, model, t, useModelOf } from './support.client.tsx'
@@ -145,5 +145,52 @@ describe('PersonPeek', () => {
     expect(screen.getByText('This agent holds no plugin access yet.')).toBeTruthy()
     fireEvent.click(screen.getByRole('tab', { name: 'Allowances' }))
     expect(screen.getByText(/No active allowances/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('tab', { name: 'Allowances' })).toBeNull()
+  })
+
+  it('covers paused agents, missing team, unassigned active human, vacant role description, toast dismiss, and profile fallbacks', async () => {
+    const commands = controller()
+    const extraModel = {
+      ...model,
+      people: [
+        ...model.people,
+        { rev: 1, id: 'sam' as never, kind: 'human' as const, name: 'Sam', status: 'active' as const },
+        { rev: 1, id: 'paused-bot' as never, kind: 'agent' as const, name: 'PausedBot', status: 'active' as const, roleId: 'r-orphan', paused: true, perms: { web: 'ask' as const }, duties: [{ id: 'd1', text: 'First', cadence: 'daily', on: true }, { id: 'd2', text: 'Second', cadence: 'weekly', on: false }] },
+      ],
+      roles: [
+        ...model.roles.map(r => r.id === 'r-release' ? { ...r, desc: 'Ships releases' } : r),
+        { rev: 1, id: 'r-orphan' as never, name: 'Orphan', team: 'no-team', desc: '', holder: 'paused-bot' },
+      ],
+    }
+    peek('sam', commands, extraModel)
+    expect(screen.getByText('Sam')).toBeTruthy()
+    cleanup()
+    peek('role:r-release', commands, extraModel)
+    expect(screen.getByText('Ships releases')).toBeTruthy()
+    cleanup()
+    peek('paused-bot', commands, extraModel)
+    expect(screen.getByText('Paused')).toBeTruthy()
+    expect(screen.getByText('Orphan ·')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Configure' }))
+    const about = await screen.findByLabelText('About', { exact: false })
+    const modelField = screen.getByLabelText('Model (provider/model)')
+    fireEvent.blur(about)
+    fireEvent.blur(modelField)
+    expect(commands.updateAgent).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('tab', { name: 'Access' }))
+    expect(screen.getByRole('button', { name: 'web' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('tab', { name: 'Autonomy' }))
+    expect(screen.getByText('Workspace default')).toBeTruthy()
+    fireEvent.click(screen.getByRole('tab', { name: 'Duties' }))
+    vi.useFakeTimers()
+    try {
+      fireEvent.click(screen.getAllByRole('switch', { name: 'On' })[0]!)
+      await act(async () => { await Promise.resolve() })
+      expect(commands.updateAgent).toHaveBeenCalled()
+      act(() => { vi.advanceTimersByTime(10_000) })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

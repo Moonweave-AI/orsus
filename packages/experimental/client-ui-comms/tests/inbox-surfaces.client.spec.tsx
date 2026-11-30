@@ -7,9 +7,10 @@ import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
 import type { InboxEntity } from '../src/kinds.ts'
 import { InboxHost } from '../src/inbox/InboxHost.tsx'
 import { InboxPage, type InboxPageProps } from '../src/inbox/InboxPage.tsx'
+import { personName } from '../src/inbox/Reading.tsx'
 import { InboxBadge, InboxNotifications } from '../src/inbox/Surfaces.tsx'
 import { en } from '../src/inbox/locales.ts'
-import { isBulkDeny } from '../src/inbox/model.ts'
+import { agoLabel, isBulkDeny, kindLabel, riskLabel, scopeLabel, snoozePresets } from '../src/inbox/model.ts'
 import { registerPagePath } from '../src/client/paths.ts'
 
 afterEach(cleanup)
@@ -192,12 +193,14 @@ describe('undo toast', () => {
 describe('page path', () => {
   it('registers a one-crumb path that follows the locale and withdraws with the effect', () => {
     let relabel = (): void => undefined
+    const stopLocale = vi.fn()
     const withdraw = vi.fn()
+    let disposeEffect: (() => void) | undefined
     let source: { getSnapshot(): unknown; subscribe(listener: () => void): () => void } | undefined
     let label = 'Inbox'
     const ctx = {
-      effect: (body: () => () => void) => { body() },
-      locale: { subscribe: (listener: () => void) => { relabel = listener; return () => undefined } },
+      effect: (body: () => () => void) => { disposeEffect = body() },
+      locale: { subscribe: (listener: () => void) => { relabel = listener; return stopLocale } },
       breadcrumbs: { register: (_id: string, registered: NonNullable<typeof source>) => { source = registered; return withdraw } },
     }
     registerPagePath(ctx as never, 'comms-inbox' as never, () => label)
@@ -209,5 +212,216 @@ describe('page path', () => {
     expect(listener).toHaveBeenCalled()
     expect(source?.getSnapshot()).toEqual([{ id: 'comms-inbox', label: '收件箱' }])
     stop?.()
+    disposeEffect?.()
+    expect(stopLocale).toHaveBeenCalledOnce()
+    expect(withdraw).toHaveBeenCalledOnce()
+  })
+})
+
+describe('inbox model, reading, page, and host edge branches', () => {
+  const source = <T,>(value: T) => <S,>(select: (v: T) => S): S => select(value)
+
+  it('covers model labels, age buckets, snooze presets, and assertNever', () => {
+    expect(riskLabel('low', t)).toBe('Low risk')
+    expect(agoLabel(NOW - 2 * 3_600_000, NOW, t)).toBe('2 h ago')
+    expect(agoLabel(NOW - 3 * 86_400_000, NOW, t)).toBe('3 d ago')
+    expect(personName(new Map(), undefined, t)).toBe('')
+
+    // Monday at 17:00 local time: toMonday wraps to 7 and 'today' (16:00) is omitted
+    const mondayLate = new Date(2026, 0, 5, 17, 0, 0, 0).getTime()
+    const presets = snoozePresets(mondayLate, t)
+    expect(presets.map(p => p.id)).toEqual(['hour', 'tomorrow', 'monday'])
+
+    expect(() => scopeLabel('bogus' as never, t)).toThrow('unhandled Inbox value')
+    expect(() => kindLabel('bogus' as never, t)).toThrow('unhandled Inbox value')
+    expect(() => riskLabel('bogus' as never, t)).toThrow('unhandled Inbox value')
+  })
+
+  it('handles search keyboard, filter reset, sorting ties, empty tabs, typing guards, and overlay close', () => {
+    const calls = setup([
+      item('a', { at: NOW - 10_000, unread: true, consequence: 'Deletes cache', risk: { level: 'low', note: '' } }),
+      item('b', { at: NOW - 20_000, unread: false, kind: 'question' }),
+      item('c', { at: NOW - 30_000, kind: 'question' }),
+      item('d1', { status: 'denied', decidedAt: NOW - 5_000, at: NOW - 50_000 }),
+      item('d2', { status: 'withdrawn', at: NOW - 40_000 }),
+      item('l1', { kind: 'question', later: true }),
+      item('l2', { kind: 'question', later: true }),
+    ])
+
+    // Typing guards on input, textarea, contenteditable
+    const ta = document.createElement('textarea')
+    const ce = document.createElement('div')
+    Object.defineProperty(ce, 'isContentEditable', { value: true })
+    document.body.append(ta, ce)
+    fireEvent.keyDown(ta, { key: 'j' })
+    fireEvent.keyDown(ce, { key: 'j' })
+    ta.remove()
+    ce.remove()
+
+    // Mark all read with mixed read/unread items
+    fireEvent.click(screen.getByRole('button', { name: 'Mark all read' }))
+    expect(calls.onRead).toHaveBeenCalledWith('a', true)
+
+    // Risk sort with non-approval (undefined risk -> low) and tie-breaker
+    fireEvent.click(screen.getByRole('button', { name: 'Filter and sort' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Highest risk first' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Filter and sort' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Approval' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Filter and sort' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'All' }))
+
+    // Empty updates tab, done tab sort, later tab sort
+    fireEvent.click(screen.getByRole('tab', { name: /Other/ }))
+    expect(screen.getByText('No other updates')).toBeTruthy()
+    fireEvent.keyDown(window, { key: 'j' }) // step on empty list
+    fireEvent.click(screen.getByRole('tab', { name: /Done/ }))
+    expect(screen.getByText('Withdrawn')).toBeTruthy()
+    fireEvent.click(screen.getByRole('tab', { name: /Snoozed/ }))
+
+    // Search input Escape/Enter/other keys & clear search button
+    fireEvent.click(screen.getByRole('tab', { name: /Priority/ }))
+    const search = screen.getByRole('textbox', { name: /search inbox/i })
+    fireEvent.keyDown(search, { key: 'a' })
+    fireEvent.keyDown(search, { key: 'Escape' })
+    fireEvent.change(search, { target: { value: 'deletes cache' } })
+    fireEvent.keyDown(search, { key: 'Enter' })
+    expect(screen.getByRole('group', { name: 'Item a' })).toBeTruthy()
+    // ApprovalCard keyboard guards: typing in input + unrelated key
+    fireEvent.keyDown(search, { key: 'd' })
+    fireEvent.keyDown(document.body, { key: 'x' })
+    // Close OverlayPanel via Escape
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    fireEvent.keyDown(search, { key: 'Escape' })
+    expect((search as HTMLInputElement).value).toBe('')
+    fireEvent.change(search, { target: { value: 'zzzz-no-match' } })
+    fireEvent.keyDown(search, { key: 'Enter' })
+    fireEvent.click(screen.getAllByRole('button', { name: 'Clear search' }).at(-1) as HTMLElement)
+    expect((search as HTMLInputElement).value).toBe('')
+  })
+
+  it('renders error without retry and reading pane details/outcomes', () => {
+    setup([], { status: 'error', onRetry: undefined })
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
+    cleanup()
+
+    const onOpenSession = vi.fn()
+    const items: InboxEntity[] = [
+      item('q1', {
+        kind: 'question', consequence: 'Needs choice', basis: 'Policy 1',
+        questions: [{ id: 'qq1', question: 'Pick?', detail: 'More detail', multiSelect: false, options: [{ label: 'Opt' }] }],
+      }),
+      item('f1', { kind: 'failure', toolCall: { toolName: 'run', sessionId: 'sess-1' } }),
+      item('c1', { status: 'allowed' } as never),
+      item('c2', { kind: 'question', status: 'answered', answer: { text: 'Yes' } } as never),
+      item('c3', { kind: 'question', status: 'answered', decidedBy: 'chika', answer: { text: '' } } as never),
+    ]
+    setup(items, { onOpenSession })
+    fireEvent.click(screen.getByText('Item q1'))
+    expect(screen.getByText('Needs choice')).toBeTruthy()
+    expect(screen.getByText('Policy 1')).toBeTruthy()
+    expect(screen.getByText('More detail')).toBeTruthy()
+    // Submit empty reply form
+    const input = screen.getByPlaceholderText('Write your answer')
+    fireEvent.submit(input.closest('form') as HTMLFormElement)
+
+    fireEvent.click(screen.getByText('Item f1'))
+    fireEvent.click(screen.getByRole('button', { name: 'Open session' }))
+    expect(onOpenSession).toHaveBeenCalledWith('')
+
+    fireEvent.click(screen.getByRole('tab', { name: /Done/ }))
+    fireEvent.click(screen.getByText('Item c1'))
+    expect(screen.getAllByText(/Allowed/).length).toBeGreaterThan(0)
+    fireEvent.click(screen.getByText('Item c2'))
+    expect(screen.getByText('Answered: Yes')).toBeTruthy()
+    fireEvent.click(screen.getByText('Item c3'))
+    expect(screen.getByText('Answered by chika')).toBeTruthy()
+  })
+
+  it('wires InboxHost status states, focus listener, clock tick, all action callbacks, failures, and toast onDone', async () => {
+    vi.useFakeTimers()
+    try {
+      const refetch = vi.fn(() => Promise.resolve())
+      const actFn = vi.fn(async (name: string) => {
+        if (name === 'denyRequest') return { ok: false as const, status: 'unavailable' as const }
+        return { ok: true as const, undo: { undo: vi.fn() } }
+      })
+      let focusListener: ((id: string) => void) | undefined
+      const onFocusItem = (listener: (id: string) => void) => { focusListener = listener; return () => { focusListener = undefined } }
+
+      const { rerender } = render(<InboxHost t={t} useInbox={source({ status: 'loading' }) as never} useItems={source([])} usePeople={source([])}
+        act={actFn as never} refetch={refetch} clock={() => NOW} />)
+      expect(screen.getByRole('status')).toBeTruthy()
+
+      rerender(<InboxHost t={t} useInbox={source({ status: 'error' }) as never} useItems={source([])} usePeople={source([])}
+        act={actFn as never} refetch={refetch} clock={() => NOW} />)
+      fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+      expect(refetch).toHaveBeenCalledOnce()
+
+      const items: InboxEntity[] = [
+        item('a1'),
+        item('d1', { kind: 'decision' }),
+        item('q1', { kind: 'question', questions: [] }),
+        item('i1', { kind: 'info' }),
+        item('r1', { kind: 'info', dismissed: true }),
+        item('r2', { kind: 'info', dismissed: true, completion: 42 }),
+      ]
+      let clockTick = NOW
+      rerender(<InboxHost t={t} useInbox={source({ status: 'ready' }) as never} useItems={source(items)} usePeople={source([])}
+        act={actFn as never} refetch={refetch} onFocusItem={onFocusItem} clock={() => { clockTick += 1000; return clockTick }} />)
+
+      act(() => { vi.advanceTimersByTime(30_000) })
+      act(() => { focusListener?.('a1') })
+      fireEvent.click(screen.getByRole('button', { name: /^Deny/ }))
+      await act(async () => { await Promise.resolve() })
+      expect(actFn).toHaveBeenCalledWith('denyRequest', { id: 'a1' })
+
+      fireEvent.click(screen.getByRole('button', { name: 'Mark unread' }))
+      await act(async () => { await Promise.resolve() })
+      expect(actFn).toHaveBeenCalledWith('markInboxRead', { id: 'a1', read: true })
+
+      // Answer with choice
+      act(() => { focusListener?.('d1') })
+      fireEvent.click(screen.getByRole('button', { name: 'Yes, go ahead' }))
+      await act(async () => { await Promise.resolve() })
+      expect(actFn).toHaveBeenCalledWith('answerInbox', { id: 'd1', choice: 'approved' })
+
+      // Answer with text
+      act(() => { focusListener?.('q1') })
+      const input = screen.getByPlaceholderText('Write your answer')
+      fireEvent.change(input, { target: { value: 'Looks good' } })
+      fireEvent.submit(input.closest('form') as HTMLFormElement)
+      await act(async () => { await Promise.resolve() })
+      expect(actFn).toHaveBeenCalledWith('answerInbox', { id: 'q1', text: 'Looks good' })
+
+      // Dismiss and let undo toast auto-close via onDone
+      act(() => { focusListener?.('i1') })
+      fireEvent.click(screen.getByRole('button', { name: /^Mark done/ }))
+      await act(async () => { await Promise.resolve() })
+      expect(actFn).toHaveBeenCalledWith('dismissInbox', { id: 'i1' })
+      act(() => { vi.advanceTimersByTime(10_000) })
+
+      // Restore without and with completion
+      act(() => { focusListener?.('r1') })
+      fireEvent.click(screen.getByRole('button', { name: 'Restore' }))
+      await act(async () => { await Promise.resolve() })
+      expect(actFn).toHaveBeenCalledWith('restoreInboxItem', { id: 'r1' })
+
+      act(() => { focusListener?.('r2') })
+      fireEvent.click(screen.getByRole('button', { name: 'Restore' }))
+      await act(async () => { await Promise.resolve() })
+      expect(actFn).toHaveBeenCalledWith('restoreInboxItem', { id: 'r2', completion: 42 })
+
+      // InboxNotifications toast auto-dismiss onDone
+      cleanup()
+      const { rerender: rerenderNotif } = render(
+        <InboxNotifications t={t} useItems={source([item('n1')])} useEnabled={source(true)} openInbox={vi.fn()} />,
+      )
+      rerenderNotif(<InboxNotifications t={t} useItems={source([item('n1'), item('n2')])} useEnabled={source(true)} openInbox={vi.fn()} />)
+      expect(screen.getByText('An agent request needs your decision.')).toBeTruthy()
+      act(() => { vi.advanceTimersByTime(10_000) })
+      expect(screen.queryByText('An agent request needs your decision.')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

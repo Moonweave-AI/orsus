@@ -111,7 +111,7 @@ export function NewProjectDialog({ onCreate, onClose }: { onCreate: (p: NewProje
       {...(bad ? { titleError: title.trim() === '' ? t('aProjectNeedsAName') : t('aProjectWithThisNameExists') } : {})}
       desc={desc} onDesc={setDesc} descPlaceholder={t('addADescriptionWhatThe')} createLabel={t('createProject')} onCreate={submit} disabled={title.trim() === ''}
       pills={<>
-        <lab.Picker value={[lead]} onChange={(v) => { if (v[0] !== undefined) setLead(v[0]) }} ariaLabel={t('lead')} searchable
+        <lab.Picker value={[lead]} onChange={(v) => { setLead(v[0] as string) }} ariaLabel={t('lead')} searchable
           options={people.filter(x => x.kind === 'human').map(x => ({ id: x.id, label: name(x), art: <Who id={x.id} size={16} /> }))}
           trigger={({ ref, onClick, open }) => <PropertyPill ref={ref} icon={<Who id={lead} size={16} />} label={t('lead')} aria-expanded={open} onClick={onClick}>{name(personOf(lead))}</PropertyPill>} />
         <lab.Picker value={team} onChange={setTeam} multiple ariaLabel={t('team')} searchable options={people.map(x => ({ id: x.id, label: name(x), art: <Who id={x.id} size={16} /> }))}

@@ -113,7 +113,7 @@ export function ManageViewsDialog({ onClose }: { onClose: () => void }) {
             <lab.IconButton icon={G.copy} size="xs" label={t('duplicateView')} onClick={() => { void d.act(() => actions.createView({ name: `${v.name[0]} (copy)`, ...(v.layout === undefined ? {} : { layout: v.layout }), ...(v.group === undefined ? {} : { group: v.group }), filters: v.filters ?? {}, q: v.q ?? '' })) }} />
             <lab.IconButton icon={G.trash} size="xs" label={t('deleteView')} onClick={() => { void d.act(() => actions.deleteView({ id: v.id }), { ok: t('deletedView', { name: v.name[0] }) }) }} />
           </div>
-          {(err[v.id] ?? '') !== '' && <Err text={err[v.id] ?? ''} />}
+          {err[v.id] !== undefined && err[v.id] !== '' && <Err text={err[v.id] as string} />}
         </div>
       ))}
     </Dialog>
@@ -238,7 +238,7 @@ export function MergeTasksDialog({ ids, tasks, onClose, onDone }:
 { ids: [string, string]; tasks: Task[]; onClose: () => void; onDone: () => void }) {
   const t = useT(); const d = useDo()
   const [into, setInto] = useState(ids[0])
-  const from = ids.find(x => x !== into) ?? ids[1]
+  const from = ids[0] === into ? ids[1] : ids[0]
   const pair = [tasks.find(x => x.id === into), tasks.find(x => x.id === from)]
   const merge = () => {
     void d.act(force => actions.mergeTasks({ from, into, force }), { ok: t('mergedInto', { from, into }), onOk: () => { onDone(); onClose() } })

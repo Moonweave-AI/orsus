@@ -880,4 +880,22 @@ describe('Browser entry', () => {
     await handle.dispose()
     expect(runtime.slots.entries('shell.overlay').some(e => e.options.id === 'command-palette')).toBe(false)
   })
+
+  it('prefers uiWorkNewTask over uiSpaceNewTask when provided', async () => {
+    const { runtime } = await setup()
+    const spaceTask = vi.fn(() => true)
+    const workTask = vi.fn(() => true)
+    runtime.ctx.provide('uiSpaceNewTask', spaceTask)
+    runtime.ctx.provide('uiWorkNewTask' as never, workTask as never)
+    const service = runtime.ctx.commandPalette
+    service.open({ filter: 'create' })
+    await vi.waitFor(() => { expect(service.getRows().map(row => row.id)).toContain('create:task') })
+    await service.selectItem('create:task')
+    expect(workTask).toHaveBeenCalledTimes(1)
+    expect(spaceTask).not.toHaveBeenCalled()
+    workTask.mockReturnValueOnce(false)
+    service.open({ filter: 'create' })
+    await service.selectItem('create:task')
+    expect(service.getSnapshot().runFailed).toBe(true)
+  })
 })

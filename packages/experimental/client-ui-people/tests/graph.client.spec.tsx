@@ -40,12 +40,23 @@ describe('buildGraph and settle', () => {
     step([a, b], [{ a: a.id, b: 'missing', len: 10, k: 0.1, kind: 'role' }], 1)
     expect(b.y).toBeGreaterThan(a.y)
   })
+  it('handles CJK labels, a single unassigned person, and zero-x-delta overlap separation', () => {
+    const solo = active.filter(person => person.id !== 'jo').map(person => person.id === 'relay' ? { ...person, name: '研发助手' } : person)
+    const graph = buildGraph('Acme', solo, roles, teams, 'role:')
+    expect(graph.nodes.find(node => node.id === 'm:relay')?.w).toBeGreaterThan(50)
+    const n1 = { id: 'a', kind: 'person' as const, x: 0, y: 0, vx: 0, vy: 0, w: 10, h: 60, pin: false, label: 'A', open: 'a' }
+    const n2 = { id: 'b', kind: 'person' as const, x: 0, y: 0, vx: 0, vy: 0, w: 10, h: 60, pin: false, label: 'B', open: 'b' }
+    step([n1, n2], [], 0)
+    expect(n2.x).toBeGreaterThan(n1.x)
+  })
 })
 
 describe('GraphView', () => {
+  let resizeCb: ((entries: { contentRect: { width: number; height: number } }[]) => void) | undefined
   beforeEach(() => {
+    resizeCb = undefined
     Object.defineProperty(Element.prototype, 'setPointerCapture', { value: () => undefined, configurable: true })
-    vi.stubGlobal('ResizeObserver', class { constructor(private readonly cb: (entries: { contentRect: { width: number; height: number } }[]) => void) {} observe() { this.cb([{ contentRect: { width: 900, height: 600 } }]) } disconnect() {} })
+    vi.stubGlobal('ResizeObserver', class { constructor(private readonly cb: (entries: { contentRect: { width: number; height: number } }[]) => void) { resizeCb = cb } observe() { this.cb([{ contentRect: { width: 900, height: 600 } }]) } disconnect() {} })
     vi.stubGlobal('requestAnimationFrame', (cb: () => void) => setTimeout(cb, 0))
     vi.stubGlobal('cancelAnimationFrame', (id: number) => { clearTimeout(id) })
   })
@@ -106,5 +117,13 @@ describe('GraphView', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Zoom out' }))
     fireEvent.click(screen.getByRole('button', { name: 'Fit to view' }))
     expect(screen.getByText('2 roles', { exact: false })).toBeTruthy()
+    fireEvent.pointerEnter(screen.getByRole('button', { name: 'Product' }))
+    fireEvent.pointerLeave(screen.getByRole('button', { name: 'Product' }))
+    act(() => { resizeCb?.([]) })
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }))
+    act(() => { resizeCb?.([{ contentRect: { width: 800, height: 500 } }]) })
+    cleanup()
+    view({ people: [], roles: [], teams: [] })
+    expect(screen.getByRole('button', { name: 'Acme' })).toBeTruthy()
   })
 })

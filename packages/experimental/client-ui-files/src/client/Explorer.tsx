@@ -45,7 +45,7 @@ export function FilesExplorer() {
     if (n.kind === 'folder') { toggle(n.id); return }
     setWb(w => openFileOp(w, n.id, pin)); go()
   }
-  const folderView = (id: string | null) => { setWb(w => openTab(w, tabOf('dir', id ?? ''))); go() }
+  const folderView = (id: string) => { setWb(w => openTab(w, tabOf('dir', id))); go() }
   const startNew = (type: 'file' | 'folder', parent: string | null) => { if (parent && !open.has(parent)) setDirs(d => [...d, parent]); setFsState({ edit: { kind: 'new', type, parent } }) }
   const copyPath = async (id: string) => { const p = pathStr(s.fs, id); say((await copyText(p)) ? t('pathCopied') : t('clipboardBlocked') + p) }
 
@@ -101,7 +101,7 @@ export function FilesExplorer() {
               onDrop={(e) => { delete e.currentTarget.dataset.over; const id = e.dataTransfer.getData('application/x-fl-file'); if (folder && id && id !== n.id && !within(s.fs, n.id, id)) { e.preventDefault(); void moveNode(id, n.id).then((r) => { if (r.ok) say(t('movedTo') + n.name) }) } }}
               onClick={() => !editing && openNode(n, false)} onDoubleClick={() => !editing && n.kind !== 'folder' && setWb(w => pinTab(w, w.focus, tabOf('file', n.id).key))}
               onKeyDown={(e) => {
-                const rows = [...(box.current?.querySelectorAll<HTMLElement>('[role=treeitem]') ?? [])]; const i = rows.indexOf(e.currentTarget)
+                const rows = [...box.current!.querySelectorAll<HTMLElement>('[role=treeitem]')]; const i = rows.indexOf(e.currentTarget)
                 if (e.key === 'ArrowDown') { e.preventDefault(); rows[i + 1]?.focus() } else if (e.key === 'ArrowUp') { e.preventDefault(); rows[i - 1]?.focus() }
                 else if (e.key === 'ArrowRight' && folder && !isOpen) { e.preventDefault(); toggle(n.id) } else if (e.key === 'ArrowLeft' && folder && isOpen) { e.preventDefault(); toggle(n.id) }
                 else if (e.key === 'Enter') { e.preventDefault(); if (folder) toggle(n.id); else { setWb(w => activate(openFileOp(w, n.id, true), w.focus, tabOf('file', n.id).key)); go() } }

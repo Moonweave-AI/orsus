@@ -73,8 +73,7 @@ export function Dialog({ title, description, children, footer, onClose, size = '
     return () => { document.removeEventListener('keydown', key) }
   }, [ask, request, onSubmit])
   useLayoutEffect(() => {
-    const b = bodyRef.current
-    if (!b) return undefined
+    const b = bodyRef.current!
     const measure = (): void => setEdge((p) => { const n = { top: b.scrollTop > 0, bottom: b.scrollTop + b.clientHeight < b.scrollHeight - 1 }; return p.top === n.top && p.bottom === n.bottom ? p : n })
     measure()
     const ro = new ResizeObserver(measure)

@@ -26,8 +26,7 @@ export function Subtasks({ task: x }: { task: Task }) {
   const move = (i: number, by: -1 | 1) => {
     const n = [...subs]
     const j = i + by
-    const a = n[i]; const b = n[j]
-    if (a === undefined || b === undefined) return
+    const a = n[i] as (typeof subs)[number]; const b = n[j] as (typeof subs)[number]
     n[i] = b; n[j] = a
     void set(n)
   }
@@ -120,7 +119,7 @@ export function RelationsEditor({ task, all, onPatch, onOpen }: {
     setErr('')
   }
   const remove = (k: 'blockedBy' | 'relates', id: string) => {
-    const next = (task[k] ?? []).filter(x => x !== id)
+    const next = (task[k] as string[]).filter(x => x !== id)
     onPatch(k === 'blockedBy' ? { blockedBy: next, blocked: next.length > 0 } : { relates: next })
   }
   useEffect(() => { setErr('') }, [task.id])
@@ -128,7 +127,7 @@ export function RelationsEditor({ task, all, onPatch, onOpen }: {
     <>
       <div className={cx(css['pj-sh'], css['row'], css['gap2'])}>
         <h3 className={cx(css['t-ui'], css['c1'], css['grow'])}>{t('relations')}</h3>
-        <lab.Picker<string> value={[]} onChange={(v) => { if (v[0] !== undefined) pick(v[0]) }} width={340} searchable searchPlaceholder={t('searchTasks')} ariaLabel={t('addRelation')}
+        <lab.Picker<string> value={[]} onChange={(v) => { pick(v[0] as string) }} width={340} searchable searchPlaceholder={t('searchTasks')} ariaLabel={t('addRelation')}
           loadOptions={search} options={[]}
           trigger={({ ref, onClick, open }) => <button ref={ref} type="button" className={css['pj-plain']} aria-expanded={open} onClick={() => { setErr(''); onClick() }}><Plus size={12} />{t('add')}</button>}
           footer={(
@@ -174,7 +173,7 @@ export function TaskRunCard({ task }: { task: Task }) {
   const agent = active === undefined ? assignee : personOf(active.agent)
   return (
     <div style={{ marginTop: 12, padding: '10px 12px', borderRadius: 'var(--dsw-radius-8)', background: 'var(--dsw-bg-sunken)', boxShadow: 'inset 0 0 0 1px var(--dsw-border-subtle)', display: 'flex', alignItems: 'center', gap: 10 }}>
-      <Who id={agent?.id ?? task.assignee} size={22} />
+      <Who id={active === undefined ? task.assignee : active.agent} size={22} />
       <div className={cx(css['col'], css['grow'])} style={{ minWidth: 0 }}>
         <span className={cx(css['t-ui'], css['c1'], css['trunc'])}>{active === undefined ? t('startARunWithP1', { p1: name(agent) }) : active.title[0]}</span>
         <span className={cx(css['t-caption'], css['c3'])}>{active === undefined ? t('p1StartsOnlyAfterYou', { p1: name(agent) }) : t('runRunning')}</span>

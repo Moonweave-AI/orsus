@@ -31,7 +31,7 @@ export function parseCsv(src: string): string[][] {
   let cur = ''
   let inq = false
   for (let i = 0; i < src.length; i++) {
-    const ch = src[i] ?? ''
+    const ch = src.charAt(i)
     if (inq) {
       if (ch === '"') { if (src[i + 1] === '"') { cur += '"'; i++ } else inq = false } else cur += ch
     } else if (ch === '"') inq = true

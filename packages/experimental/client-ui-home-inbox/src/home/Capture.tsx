@@ -86,8 +86,8 @@ export function Capture({ t, viewer, choices, openTitles, now, onCapture }: Capt
       {duplicate !== undefined && <p className={`${css.caption} ${css.dup}`} role="status">{t(acknowledged ? 'capture.duplicateAck' : 'capture.duplicate', { title: duplicate.title })}</p>}
       <div className={css.pick} data-hidden={!(focus || text.trim() !== '')}>
         <lab.Picker<string> ariaLabel={t('capture.project')} size="sm" matchWidth={false} width={220} searchable searchPlaceholder={t('capture.projectSearch')}
-          emptyLabel={t('capture.noMatches')} value={[project]} onChange={(next) => { setProject(next[0] ?? INBOX) }} options={projects}
-          summary={selected => selected[0]?.label ?? ''} />
+          emptyLabel={t('capture.noMatches')} value={[project]} onChange={(next) => { setProject(next[0] as string) }} options={projects}
+          summary={selected => (selected[0] as { label: string }).label} />
         <lab.SelectMenu ariaLabel={t('capture.assignee')} size="sm" matchWidth={false} width={200} numberKeys value={who} onChange={setWho} options={people} />
         <lab.SelectMenu ariaLabel={t('capture.due')} size="sm" matchWidth={false} width={180} numberKeys value={due}
           onChange={(next) => { setDue(next) }} options={DUE_CHOICES.map(choice => ({ id: choice, label: dueLabel[choice] }))} />

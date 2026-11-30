@@ -201,6 +201,42 @@ describe('home shell commands', () => {
     expect(shell.selectPanel).toHaveBeenLastCalledWith('comms-inbox')
     fireEvent.click(slot.view.getByRole('button', { name: new RegExp(en['today.openCalendar']) }))
     expect(shell.selectPanel).toHaveBeenLastCalledWith('work-calendar')
+    // Exercise injected `run` via snoozing a need
+    fireEvent.click(slot.view.getByRole('button', { name: en['needs.later'] }))
+    await vi.waitFor(() => { expect(store.act).toHaveBeenCalledWith('remindLater', { id: 'n2' }) })
+    // Exercise `uiCommsOpenInboxItem` when provided
+    const openInboxItem = vi.fn()
+    runtime.ctx.provide('uiCommsOpenInboxItem' as never, openInboxItem as never)
+    fireEvent.click(slot.view.getByText('Pick a headline'))
+    expect(openInboxItem).toHaveBeenCalledWith('n2')
+  })
+
+  it('ignores openItem when neither uiCommsOpenInboxItem nor inbox panel is available, and handles onboarding with work-projects or without layout', async () => {
+    const { runtime, store } = await setup()
+    const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
+    act(() => { store.publish('home', readyHome()) })
+    fireEvent.click(await slot.view.findByText('Pick a headline'))
+    cleanup()
+    // Onboarding with navigateSetup but no layout (shell === undefined)
+    const navigateSetup = vi.fn()
+    const noLayout = await setup(false, { uiSpaceNavigateSetup: navigateSetup })
+    act(() => { noLayout.store.publish('home', readyHome({ onboarding: { dismissed: false, steps: [{ id: 'invite', done: false }] } })) })
+    const pillNoLayout = noLayout.runtime.renderSlot('sidebar.onboarding', { wide: true })
+    fireEvent.click(await pillNoLayout.view.findByRole('button', { name: /1/ }))
+    fireEvent.click(pillNoLayout.view.getByRole('button', { name: en['step.invite'] }))
+    expect(navigateSetup).toHaveBeenCalledWith('members')
+    cleanup()
+    // Onboarding with work-projects panel and layout
+    const shell = shellServices()
+    const withProj = await setup(false, shell.services())
+    await withProj.runtime.mount({ inject: ['slots'], apply: (ctx) => {
+      ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: 'work-projects' as MainPanelId }, () => null))
+    } })
+    act(() => { withProj.store.publish('home', readyHome({ onboarding: { dismissed: false, steps: [{ id: 'project', done: false }] } })) })
+    const pillProj = withProj.runtime.renderSlot('sidebar.onboarding', { wide: true })
+    fireEvent.click(await pillProj.view.findByRole('button', { name: /1/ }))
+    fireEvent.click(pillProj.view.getByRole('button', { name: en['step.project'] }))
+    expect(shell.selectPanel).toHaveBeenCalledWith('work-projects')
   })
 
   it('files a captured task through the capture action, under a live member access only', async () => {

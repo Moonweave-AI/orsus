@@ -4,17 +4,19 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { apply as applyHost } from '../src/index.ts'
 import { apply, inject, PANEL_ID, PEOPLE_PEEK } from '../src/client/index.ts'
 import { memberPage } from '../src/client/member-page.ts'
 
 afterEach(cleanup)
 
-function fakeContext(signal: AbortSignal | undefined = new AbortController().signal) {
+function fakeContext(signal: AbortSignal | undefined | null = new AbortController().signal) {
   const effects: unknown[] = []
   const registered: { slot: string; key?: unknown; id?: unknown; label?: (() => string) | undefined; component: unknown; inject?: (() => unknown) | undefined }[] = []
   const peeks = new Map<string, { crumbs: (id: string) => { getSnapshot: () => readonly { label: string }[]; set: (value: readonly { label: string }[]) => void }; expand: () => void }>()
   const views: Record<string, { byId: Map<string, { name: string }> }> = { role: { byId: new Map([['r1', { name: 'Designer' }]]) }, person: { byId: new Map([['p1', { name: 'Ming' }]]) } }
-  const access = { subscribe: () => () => undefined, getSnapshot: () => ({ revision: 1, signal }) }
+  const snapshot = { revision: 1, signal: signal ?? undefined }
+  const access = { subscribe: () => () => undefined, getSnapshot: () => snapshot }
   const store = { load: vi.fn(async () => undefined), view: (kind: string) => views[kind], getSnapshot: () => ({ link: 'live' }), subscribe: () => () => undefined }
   const labels: string[] = []
   const ctx = {
@@ -53,7 +55,22 @@ describe('client entry', () => {
     expect(peek.crumbs('role:r1').getSnapshot()[1]!.label).toBe('Designer')
     expect(peek.crumbs('missing').getSnapshot()[1]!.label).toBe('missing')
     peek.expand()
+    const Icon = registered[2]!.component as (props: { size: number }) => ReactNode
+    render(<Icon size={16} />)
     for (const dispose of effects) if (typeof dispose === 'function') (dispose as () => void)()
+    applyHost()
+  })
+
+  it('shows the localized unauthenticated notice on the panel and peek before verification', () => {
+    const { ctx, registered } = fakeContext(null)
+    apply(ctx as never)
+    const PeekGate = registered[0]!.component as () => ReactNode
+    const PageGate = registered[1]!.component as () => ReactNode
+    render(<PeekGate />)
+    expect(screen.getByRole('status').textContent).toBe('error.unauthenticated')
+    cleanup()
+    render(<PageGate />)
+    expect(screen.getByRole('status').textContent).toBe('error.unauthenticated')
   })
 })
 

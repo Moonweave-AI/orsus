@@ -321,15 +321,19 @@ describe('plan extensions', () => {
     const stopBroken = domain.onSettled(() => Promise.reject(new Error('observer failed')))
     await domain.act('note.cap', { id: 'a' }, agent('ask'))
     await domain.act('note.cap', { id: 'b' }, agent('ask'))
+    await domain.act('note.drop', { id: 'c' }, agent('ask'))
     inbox.settle(0, 'approved', { kind: 'human', principal: owner })
     inbox.items[0] = { ...inbox.items[0]!, decision: { verdict: 'approved', scope: 'hour', by: { kind: 'human', principal: owner }, at: 2 } }
     for (const listener of inbox.listeners) listener({ type: 'decided', item: inbox.items[0] })
     inbox.settle(1, 'rejected', { kind: 'human', principal: owner })
+    inbox.settle(2, 'rejected', { kind: 'human', principal: owner })
     await domain.flush()
     expect(seen).toMatchObject([
       { action: 'note.cap', capability: 'note-cap', approved: true, decidedBy: owner, itemId: 'item-1' },
       { approved: false, itemId: 'item-2' },
+      { action: 'note.drop', approved: false, itemId: 'item-3' },
     ])
+    expect(seen[2]).not.toHaveProperty('capability')
     expect(domain.activity({ op: 'note.cap', result: 'applied' }, human(owner)).items).toHaveLength(1)
     stop()
     stopBroken()

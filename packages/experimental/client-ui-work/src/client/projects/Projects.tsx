@@ -80,7 +80,6 @@ export function ProjectsPage({
   const ops: Ops = useMemo(() => ({
     patch: (id, p) => { void d.patch(id, p) },
     patchMany: (ids, p) => { d.patchMany(ids, p) },
-    remove: (ids) => { void d.remove(ids); setPeekId(p => (p !== null && ids.includes(p) ? null : p)) },
     add: (title, def) => { void d.create(title, def, { quiet: true }) },
     open: (id) => { setPeekId(id) },
     askDelete: (ids) => { setDel(ids) },
@@ -94,7 +93,7 @@ export function ProjectsPage({
     const layout = layoutOf(v)
     setView(layout.view); setBy(layout.by as GroupBy)
     const next = emptyFilters()
-    for (const key of Object.keys(layout.filters) as FKey[]) for (const id of layout.filters[key] ?? []) next[key].add(id)
+    for (const [key, ids] of Object.entries(layout.filters) as [FKey, string[]][]) for (const id of ids) next[key].add(id)
     setFilters(next); setQ(layout.q); setActiveView(v.id); setSel(new Set())
   }
   const current = work.views.find(v => v.id === activeView)
@@ -110,8 +109,7 @@ export function ProjectsPage({
   const peeked = tasks.find(x => x.id === peekId)
   const order = visible.map(x => x.id)
   const nav = (dir: 1 | -1): void => {
-    const next = order[(order.indexOf(peekId ?? '') + dir + order.length) % order.length]
-    if (next !== undefined) setPeekId(next)
+    setPeekId(order[(order.indexOf(peekId as string) + dir + order.length) % order.length] as string)
   }
   const rowMenu = (target: HTMLElement): lab.MenuEntry[] => {
     const id = target.closest('[data-row]')?.getAttribute('data-row')

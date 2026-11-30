@@ -86,9 +86,9 @@ export function buildGraph(workspace: string, people: readonly PersonEntity[], r
     if (owner === undefined) continue
     const owned = teams.filter(team => team.owner === ownerId)
     if (!nodes.some(node => node.id === `m:${ownerId}`)) {
-      const at = owned.map(team => nodes.find(node => node.id === `t:${team.id}`))
-      const cx = at.reduce((sum, node) => sum + (node?.x ?? 0), 0) / owned.length
-      const cy = at.reduce((sum, node) => sum + (node?.y ?? 0), 0) / owned.length
+      const at = nodes.filter(node => owned.some(team => node.id === `t:${team.id}`))
+      const cx = at.reduce((sum, node) => sum + node.x, 0) / owned.length
+      const cy = at.reduce((sum, node) => sum + node.y, 0) / owned.length
       person(owner, { x: cx * 0.45, y: cy * 0.45 - 20 })
     }
     for (const team of owned) edges.push({ a: `m:${ownerId}`, b: `t:${team.id}`, len: 210, k: 0.03, kind: 'owns' })

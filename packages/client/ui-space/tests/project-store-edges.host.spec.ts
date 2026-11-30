@@ -31,3 +31,10 @@ it('maps a refused rename that is not a known reason to unknown', async () => {
     () => ({ spaceId: 'space', actorId: null }) as SpaceScreen)
   expect((await projects.renameProjectEntry('m', 'a', 'b')).status).toBe('unknown')
 })
+
+it('skips reloading parent folders that have not been listed yet', async () => {
+  const projects = store({
+    renameProjectPath: async () => ({ ok: true as const, value: { mountId: 'm', from: 'a', to: 'b', pagesMoved: 0 } }),
+  }, () => ({ spaceId: 'space', actorId: null, projects: {} }) as never)
+  expect(await projects.renameProjectEntry('m', 'a', 'b')).toEqual({ status: 'done' })
+})

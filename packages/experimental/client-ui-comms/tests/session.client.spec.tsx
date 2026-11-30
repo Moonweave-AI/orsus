@@ -267,6 +267,8 @@ describe('allowances', () => {
   it('closes on Escape and on an outside pointer', () => {
     open(props())
     openGrants()
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Enter' })
+    expect(screen.getByRole('dialog')).toBeTruthy()
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
     expect(screen.queryByRole('dialog')).toBeNull()
     fireEvent.keyDown(screen.getByRole('button', { name: /Allowances/ }), { key: 'Escape' })

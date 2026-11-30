@@ -1,4 +1,4 @@
-/* oxlint-disable @stylistic/max-len, typescript/no-unnecessary-condition -- ported from the design lab with its one-line handlers so the port stays diffable against the lab */
+/* oxlint-disable @stylistic/max-len -- ported from the design lab with its one-line handlers so the port stays diffable against the lab */
 import type { LabIcon } from '../types.ts'
 import { IconButton } from '../Button.tsx'
 import { I } from '../Icon.tsx'
@@ -79,7 +79,7 @@ export function nameError(name: string, taken: string[], t: LabT, opts?: { max?:
   const v = name.trim(); const max = opts?.max ?? 80; const bad = opts?.illegal ?? /[\\/:*?"<>|\u0000-\u001f]/
   if (!v) return t('nameEmpty')
   if (v.length > max) return t('nameTooLong', { max })
-  const m = v.match(bad); if (m) return t('nameIllegal', { char: m[0] ?? '' })
+  const m = v.match(bad); if (m) return t('nameIllegal', { char: m[0] })
   if (taken.some(x => x.trim().toLowerCase() === v.toLowerCase())) return t('nameTaken')
   return null
 }

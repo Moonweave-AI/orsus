@@ -208,12 +208,13 @@ export function MessagesPage({ t, self, useGroups, useMessages, usePeople, act, 
   }
   const target = dialog?.kind === 'delete' ? byId(dialog.id) : undefined
   const threadParent = threadOf === undefined ? undefined : byId(threadOf)
+  const peer = dmPeer(live, self)
   return (
     <div className={css.ms} ref={root}>
       <Rail t={t} dir={dir} self={self} groups={groups} lastByConv={lastByConv} selected={live.id} onSelect={open}
         onNew={() => { setSheet(true) }}
         query={query} onQuery={setQuery} collapsed={railOff || narrow} hideToggle={narrow} onToggle={() => { setRailOff(!railOff) }} />
-      <section className={css.thread} aria-label={dmPeer(live, self) === undefined ? live.name : dir.name(dmPeer(live, self) ?? self)}>
+      <section className={css.thread} aria-label={peer === undefined ? live.name : dir.name(peer)}>
         <ThreadHeader t={t} dir={dir} self={self} group={live} detailsOpen={details} onDetails={() => { setDetails(!details) }}
           pinned={pins.length} onPins={() => { setDetails(true) }} onSearch={() => { setDialog({ kind: 'search' }) }}
           onSettings={() => { setDialog({ kind: 'settings' }) }} />

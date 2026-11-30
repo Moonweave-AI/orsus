@@ -47,7 +47,7 @@ export function Peek({ task: x, all, onPatch, onClose, onNav, onOpen, menu, onMa
   const spec = (k: FieldKind) => fieldSpec(k, x, onPatch, { t, fmt, people: work.people, projects, name })
   const sel = (k: 'status' | 'prio' | 'project', label: string, display: ReactNode) => {
     const f = spec(k)
-    return <lab.InlineProperty kind="select" label={label} value={f.value[0] ?? null} options={f.options} onChange={f.set} display={display} />
+    return <lab.InlineProperty kind="select" label={label} value={f.value[0] as string} options={f.options} onChange={f.set} display={display} />
   }
   return (
     <lab.PeekFrame onPrev={() => { onNav(-1) }} onNext={() => { onNav(1) }} onCopy={() => { void navigator.clipboard.writeText(`#/projects/${x.id}`); push({ v: 'success', title: t('linkCopied') }) }}
@@ -69,7 +69,7 @@ export function Peek({ task: x, all, onPatch, onClose, onNav, onOpen, menu, onMa
             {sel('status', t('status'), <span className={cx(css['row'], css['gap2'])}><StatusIcon status={x.status} /><span>{statusLabel(t, x.status)}</span></span>)}
             {sel('prio', t('priority'), <span className={cx(css['row'], css['gap2'])}><PrioIcon prio={x.prio} /><span>{prioLabel(t, x.prio)}</span></span>)}
             <lab.InlineProperty kind="person" label={t('assignee')} value={[x.assignee ?? 'none']} options={spec('assignee').options}
-              onChange={(v) => { if (v[0] !== undefined) spec('assignee').set(v[0]) }}
+              onChange={(v) => { spec('assignee').set(v[0] as string) }}
               display={<span className={cx(css['row'], css['gap2'])}><Who id={x.assignee} size={20} /><span>{p === undefined ? t('unassigned') : name(p)}</span>{p?.kind === 'agent' && <lab.Badge>{t('agent2')}</lab.Badge>}</span>} />
             <lab.InlineProperty kind="date" label={t('dueDate')} value={x.due === null ? null : isoOf(work.today, x.due)} locale={work.locale}
               onChange={(v) => { onPatch({ due: v === null ? null : offsetOf(work.today, v) }) }}

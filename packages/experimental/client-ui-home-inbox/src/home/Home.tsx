@@ -59,23 +59,24 @@ export function Home({ t, useView, useLocale, run, reload, openInbox, openCalend
   const busy = useRef(false)
   const home = view.status === 'ready' ? view.home : undefined
 
+  const now = home?.now ?? 0
+
   /** Run one action, then show its success text with an undo, or its failure. */
-  const act = async (action: string, input: JsonValue, ok: string | null): Promise<boolean> => {
+  const act = async (action: string, input: JsonValue, ok: string): Promise<boolean> => {
     if (busy.current) return false
     busy.current = true
     try {
       const outcome = await run(action, input)
       if (!outcome.ok) { setNotice({ text: t(outcome.key) }); return false }
-      if (ok !== null) setNotice({ text: ok, undo: outcome.undo })
+      setNotice({ text: ok, undo: outcome.undo })
       return true
     } finally {
       busy.current = false
     }
   }
   const capture = (input: CaptureInput): Promise<boolean> => act('capture', input, t('capture.done', { title: input.title }))
-  const later = (need: HomeNeed): Promise<boolean> => act('remindLater', { id: need.id }, t('needs.snoozed', { time: reminderClock((home?.now ?? 0) + REMIND_LATER_MS) }))
+  const later = (need: HomeNeed): Promise<boolean> => act('remindLater', { id: need.id }, t('needs.snoozed', { time: reminderClock(now + REMIND_LATER_MS) }))
 
-  const now = home?.now ?? 0
   const date = new Intl.DateTimeFormat(locale, { month: 'long', day: 'numeric', weekday: 'long' }).format(now === 0 ? undefined : now)
   const hour = new Date(now === 0 ? Date.now() : now).getHours()
   const hidden = home?.layout.hidden ?? []

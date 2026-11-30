@@ -2,9 +2,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
-import SpaceRegistry from '@moonweaveai/dsh-space'
+import SpaceRegistry, { SpaceStateError } from '@moonweaveai/dsh-space'
 import { EntityId } from '@moonweaveai/dsh-experimental-workspace-domain'
+import { isDoc } from '../src/docs.ts'
 import * as plugin from '../src/index.ts'
+import { guard } from '../src/ports.ts'
 import { ok, setup, type Host } from './harness.ts'
 
 const hosts: Host[] = []
@@ -91,5 +93,74 @@ describe('config', () => {
     await ctx.plugin(SpaceRegistry)
     await expect(plugin.apply(ctx, plugin.Config({ trashDirectory: 'trash/x' }))).rejects.toThrow('trashDirectory')
     await ctx.fiber.dispose()
+  })
+})
+
+describe('doc, comment, and guard edge branches', () => {
+  it('classifies purged and folder content pages in isDoc and maps revision-conflict state errors in guard', async () => {
+    const { domain, owner, human, registry } = await mk()
+    const a = ok<{ id: string }>(await domain.act('createDoc', { title: 'A' }, human(owner))).value.id
+    const page = registry.getPage(a)!
+    expect(isDoc({ ...page, lifecycle: 'purged' })).toBe(false)
+    expect(isDoc({ ...page, kind: 'content', bodyKind: 'prose', organizationRole: 'folder' })).toBe(true)
+    await expect(guard(() => Promise.reject(new SpaceStateError('page/revision-conflict', 'stale')))).rejects.toMatchObject({ reason: { key: 'knowledge.changed' } })
+  })
+
+  it('handles missing head revision, equal sibling orderKeys, missing page in listPages, agent grants, and null share preview', async () => {
+    const { domain, owner, member, human, registry } = await mk()
+    const a = ok<{ id: string }>(await domain.act('createDoc', { title: 'A' }, human(owner))).value.id
+    const b = ok<{ id: string }>(await domain.act('createDoc', { title: 'B' }, human(owner))).value.id
+    const pageA = registry.getPage(a)!
+    const pageB = registry.getPage(b)!
+
+    // Equal orderKeys fall back to id tie-break; missing head revision falls back to empty text.
+    const listSpy = vi.spyOn(registry, 'listPages').mockReturnValue([{ ...pageA, orderKey: 'same' }, { ...pageB, orderKey: 'same' }])
+    const revSpy = vi.spyOn(registry, 'listRevisions').mockReturnValue([])
+    expect(domain.query('doc', {}, human(owner)).items.map(item => item.id)).toEqual([a, b].sort())
+    revSpy.mockRestore()
+
+    // get() falls back to order 0 when listPages omits the page.
+    listSpy.mockReturnValue([])
+    expect(domain.get('doc', EntityId(a), human(owner))).toMatchObject({ id: a, order: 0 })
+    listSpy.mockRestore()
+
+    // shareDoc with agent grant present (granteePrincipalId === '') and share() returning null (no preview step).
+    vi.spyOn(registry, 'grantsFor').mockReturnValue([{ granteePrincipalId: '', agentId: 'bot', level: 'edit' }] as never)
+    const shareSpy = vi.spyOn(registry, 'share').mockResolvedValue(null)
+    ok(await domain.act('shareDoc', { doc: a, who: member, role: 'view' }, human(owner)))
+    expect(shareSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('covers comment reanchor tie-breaking, unanchored comments, legacy goal rows, null resolvedBy, and missing page target', async () => {
+    const { knowledge, domain, owner, human, registry, space } = await mk()
+    const a = ok<{ id: string }>(await domain.act('createDoc', { title: 'A' }, human(owner))).value.id
+    await registry.editBlocks(a, registry.getPage(a)!.headRevisionId, [{ id: 'b1', type: 'quote', text: 'foo bar' }], owner)
+    ok(await domain.act('createComment', { on: { kind: 'doc', id: a }, text: 'plain' }, human(owner)))
+    const anchored = ok<{ id: string }>(await domain.act('createComment', {
+      on: { kind: 'doc', id: a },
+      text: 'anchored',
+      anchor: { block: 'b1', from: 0, to: 3, quote: 'foo' },
+    }, human(owner))).value.id
+    // Two occurrences of 'foo': second at 10 is farther from 0 than first at 3.
+    ok(await domain.act('reanchorComments', { doc: a, blocks: [{ id: 'b1', text: 'xx foo yy foo' }] }, human(owner)))
+    expect(domain.get('comment', EntityId(anchored), human(owner))).toMatchObject({ anchor: { block: 'b1', from: 3, to: 6, quote: 'foo' } })
+
+    // Legacy goal_comment row without `kind` defaults to 'goal'.
+    await knowledge().transaction((tx) => {
+      tx.table('goal_comment').put('gc-legacy', { id: 'gc-legacy', spaceId: space.id, goalId: 'g-1', by: owner, text: 'old', at: 1, rev: 1 })
+    })
+    expect(domain.get('comment', EntityId('gc-legacy'), human(owner))).toMatchObject({ on: { kind: 'goal', id: 'g-1' } })
+
+    // Resolved comment with resolvedBy === null renders empty string.
+    const realList = registry.listComments.bind(registry)
+    vi.spyOn(registry, 'listComments').mockImplementation(pageId => realList(pageId).map(comment => comment.id === anchored
+      ? { ...comment, resolvedAt: '2026-01-01T00:00:00.000Z', resolvedBy: null }
+      : comment))
+    expect(domain.get('comment', EntityId(anchored), human(owner))).toMatchObject({ resolved: true, resolvedBy: '' })
+
+    // editComment when getPage returns undefined falls back to empty label.
+    const realGetPage = registry.getPage.bind(registry)
+    vi.spyOn(registry, 'getPage').mockImplementation(id => id === a ? undefined : realGetPage(id))
+    ok(await domain.act('editComment', { id: anchored, text: 'edited' }, human(owner)))
   })
 })

@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Home } from '../src/home/Home.tsx'
+import { AgendaItem } from '../src/home/Rows.tsx'
 import { en } from '../src/home/locales.ts'
 import type { HomeOutcome, HomeView } from '../src/home/outcome.ts'
 import { NOW, okOutcome, ready, runner, t, useLocale, useViewOf } from './home.support.client.ts'
@@ -206,5 +207,19 @@ describe('Customize Home', () => {
     expect(screen.getByText(en['hidden.title'])).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: en['hidden.showAll'] }))
     await waitFor(() => { expect(props.run).toHaveBeenCalledWith('setHomeLayout', { order: ['needs', 'today', 'away'], hidden: [] }) })
+  })
+
+  it('files a capture through the page action and renders AgendaItem with empty or populated context menus', async () => {
+    const { props } = mount(ready())
+    const input = screen.getByLabelText(en['capture.label'])
+    fireEvent.change(input, { target: { value: 'Buy milk' } })
+    fireEvent.submit(input.closest('form')!)
+    await waitFor(() => { expect(props.run).toHaveBeenCalledWith('capture', expect.objectContaining({ title: 'Buy milk' })) })
+    cleanup()
+    const row = { id: 't1', type: 'task' as const, title: 'Review PR', running: false, done: false }
+    const { rerender } = render(<AgendaItem t={t} row={row} now={NOW} menu={[]} />)
+    expect(screen.queryByRole('button', { name: 'Review PR' })).toBeNull()
+    rerender(<AgendaItem t={t} row={row} now={NOW} menu={[{ id: 'done', label: 'Mark done', onSelect: vi.fn() }]} />)
+    expect(screen.getByRole('button', { name: 'Review PR' })).toBeTruthy()
   })
 })

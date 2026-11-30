@@ -2,6 +2,7 @@ import { Context } from '@moonweaveai/cordis'
 import { describe, expect, it, vi } from 'vitest'
 import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
 import { SlotRegistry } from '@moonweaveai/dsh-client-ui-renderer/client'
+import { apply as applyHost } from '../src/index.ts'
 import { apply, FILES_PANEL_ID, inject } from '../src/client/index.ts'
 import { runtime } from '../src/client/runtime.tsx'
 
@@ -14,24 +15,39 @@ async function mounted(get: (request: unknown) => unknown) {
   ctx.provide('workspaceStore', { view: () => ({ items: [] }) } as never)
   ctx.provide('remote', { workspace: { get: (request: unknown) => Promise.resolve(get(request)) } } as never)
   ctx.provide('remote.workspace', {} as never)
-  ctx.provide('locale', new LocaleRuntime(ctx))
+  const locale = new LocaleRuntime(ctx)
+  ctx.provide('locale', locale)
   await ctx.plugin(SlotRegistry).await()
   const seats: string[] = []
-  vi.spyOn(ctx.slots, 'inject').mockImplementation((name: string) => { seats.push(name); return () => {} })
-  await ctx.plugin({ inject: [...inject], apply }).await()
-  return { ctx, selectPanel, registered, seats }
+  const registeredProps: Array<Record<string, unknown>> = []
+  vi.spyOn(ctx.slots, 'register').mockImplementation(((spec: { inject?: () => Record<string, unknown> }) => {
+    registeredProps.push(spec.inject ? spec.inject() : {})
+    return () => {}
+  }) as never)
+  vi.spyOn(ctx.slots, 'inject').mockImplementation(((name: string, factory: () => () => void) => {
+    seats.push(name)
+    return factory()
+  }) as never)
+  const fork = ctx.plugin({ inject: [...inject], apply })
+  await fork.await()
+  return { ctx, fork, locale, selectPanel, registered, seats, registeredProps }
 }
 
 describe('Files registration', () => {
   it('registers the panel, its breadcrumb, the sidebar section and the toast stack', async () => {
-    const { seats, registered } = await mounted(() => ({ ok: true, value: { body: 'x' } }))
+    applyHost()
+    const { fork, locale, seats, registered, registeredProps } = await mounted(() => ({ ok: true, value: { body: 'x' } }))
     expect(registered).toEqual([FILES_PANEL_ID])
     expect(seats).toEqual(['main', 'sidebar.navigation', 'shell.overlay'])
+    expect(registeredProps).toEqual([{}, {}, {}])
+    locale.setLocale('zh')
+    expect(runtime().locale()).toBe('zh')
+    await fork.dispose()
   })
 
   it('binds a runtime that reads file text from the workspace Remote and opens the page', async () => {
     const requests: unknown[] = []
-    const { selectPanel } = await mounted((request) => {
+    const { fork, selectPanel } = await mounted((request) => {
       requests.push(request)
       const id = (request as { id: string }).id
       return id === 'a' ? { ok: true, value: { body: 'text' } } : id === 'b' ? { ok: true, value: { size: 1 } } : { ok: false }
@@ -44,5 +60,15 @@ describe('Files registration', () => {
     rt.openFilesPage()
     expect(selectPanel).toHaveBeenCalledWith(FILES_PANEL_ID)
     expect(rt.locale()).toBe('en')
+    await fork.dispose()
+  })
+
+  it('falls back to the raw class name when a CSS module has no entry', async () => {
+    vi.resetModules()
+    vi.doMock('../src/client/files.module.css', () => ({ default: { known: 'mapped' } }))
+    const { k } = await import('../src/client/cx.ts')
+    expect(k('known raw')).toBe('mapped raw')
+    vi.doUnmock('../src/client/files.module.css')
+    vi.resetModules()
   })
 })

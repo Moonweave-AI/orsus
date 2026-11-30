@@ -78,7 +78,7 @@ export function Popover({ anchor, open, onClose, align = 'start', width, matchWi
   }, [open, anchor, onClose, numberKeys])
   if (!open) return null
   const onKeyDown = (event: ReactKeyboardEvent) => {
-    const items = [...(ref.current?.querySelectorAll<HTMLElement>(ITEMS) ?? [])]
+    const items = [...event.currentTarget.querySelectorAll<HTMLElement>(ITEMS)]
     const index = items.indexOf(document.activeElement as HTMLElement)
     if (numberKeys === true && /^[1-9]$/.test(event.key) && (event.target as HTMLElement).closest('input') === null && !event.metaKey && !event.ctrlKey && !event.altKey) {
       const item = items[Number(event.key) - 1]

@@ -18,11 +18,11 @@ export type GroupBy = 'status' | 'assignee' | 'project' | 'priority'
 export interface Ops {
   patch(id: string, p: Partial<Task>): void
   patchMany(ids: string[], p: Partial<Task>): void
-  remove(ids: string[]): void
+  remove?: (ids: string[]) => void
   add(title: string, def: TaskDef): void
   open(id: string, run?: boolean): void
   /** Opens the delete confirmation; falls back to `remove`. */
-  askDelete?(ids: string[]): void
+  askDelete?: (ids: string[]) => void
   askCancel?(ids: string[]): void
   merge?(a: string, b: string): void
 }
@@ -181,11 +181,11 @@ export function ListView({ tasks, by, ops, peekId, sel, setSel, composing, setCo
           <FieldPop kind="project" onPatch={(p) => { ops.patchMany([...sel], p) }} render={({ ref, toggle, open }) => <button type="button" className={css['pj-plain']} ref={ref} aria-expanded={open} onClick={toggle}>{t('project')}<ChevronDown size={12} /></button>} />
           <lab.Menu align="end" label={t('more')} trigger={({ ref, onClick }) => <lab.IconButton icon={G.more} size="xs" label={t('moreBulkActions')} onClick={onClick} ref={ref} />}
             items={[
-              { id: 'merge', label: t('mergeTheseTwo'), icon: G.merge, disabled: sel.size !== 2 || ops.merge === undefined, onSelect: () => { const [a, b] = [...sel]; if (a !== undefined && b !== undefined) ops.merge?.(a, b) } },
+              { id: 'merge', label: t('mergeTheseTwo'), icon: G.merge, disabled: sel.size !== 2 || ops.merge === undefined, onSelect: () => { const [a, b] = [...sel] as [string, string]; ops.merge?.(a, b) } },
               { id: 'cancel', label: t('cancelTasks'), icon: G.ban, onSelect: () => { ops.askCancel?.([...sel]) } },
             ]} />
           <span className={css['pj-bsep']} />
-          <lab.Button v="ghost" size="sm" icon={G.trash} onClick={() => { const ids = [...sel]; if (ops.askDelete === undefined) ops.remove(ids); else ops.askDelete(ids); setSel(new Set()) }}>{t('delete')}</lab.Button>
+          <lab.Button v="ghost" size="sm" icon={G.trash} onClick={() => { ((ops.askDelete ?? ops.remove) as (ids: string[]) => void)([...sel]); setSel(new Set()) }}>{t('delete')}</lab.Button>
           <lab.IconButton icon={G.x} size="xs" label={t('clearSelection')} onClick={() => { setSel(new Set()) }} />
         </div>
       )}
@@ -259,7 +259,7 @@ function Row({ task: x, ops, selected, focused, peeked, anySel, onToggle, onFocu
             { id: 'link', label: t('copyLink'), icon: G.copy, onSelect: () => { void navigator.clipboard.writeText(`#/projects/${x.id}`) } },
             { id: 'dup', label: t('duplicate'), icon: CopyPlus, onSelect: () => { ops.add(t('p1Copy', { p1: x.title[0] }), { project: x.project, status: x.status, assignee: x.assignee, labels: x.labels, prio: x.prio, due: x.due, start: x.start }) } },
             { type: 'sep' },
-            { id: 'del', label: t('delete2'), icon: G.trash, danger: true, onSelect: () => { if (ops.askDelete === undefined) ops.remove([x.id]); else ops.askDelete([x.id]) } },
+            { id: 'del', label: t('delete2'), icon: G.trash, danger: true, onSelect: () => { ((ops.askDelete ?? ops.remove) as (ids: string[]) => void)([x.id]) } },
           ]} />
       </span>
       <FieldPop kind="due" task={x} onPatch={(p) => { ops.patch(x.id, p) }} render={({ ref, toggle }) => (

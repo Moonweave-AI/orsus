@@ -273,7 +273,7 @@ export class HomeDomain {
     const names = new Map(snapshot.principals.map(person => [person.id, person.displayName]))
     const agentNames = new Map([...snapshot.agents, ...snapshot.directoryAgents ?? []].map(agent => [agent.id, agent.name]))
     const verification = new Set(snapshot.taskMeta.filter(task => task.verificationFor != null).map(task => task.pageId))
-    const blocks: HomeAgendaRow[] = []
+    const blocks: (HomeAgendaRow & { readonly startsAt: number })[] = []
     const todayDay = Math.floor(now / DAY_MS)
     try {
       const page = this.ctx.workspaceDomain.query('block', { limit: 100 }, actor)
@@ -293,7 +293,7 @@ export class HomeDomain {
       // The `block` kind may not be mounted in isolated Host configurations.
     }
     const today: HomeAgendaRow[] = []
-    const later: HomeAgendaRow[] = []
+    const later: (HomeAgendaRow & { readonly dueAt: number })[] = []
     const titles: { id: string; title: string }[] = []
     for (const page of snapshot.pages) {
       if (page.kind !== 'task' || page.lifecycle !== 'active' || page.status === null || page.status === 'cancelled' || verification.has(page.id)) continue
@@ -314,11 +314,11 @@ export class HomeDomain {
       }
       const dueToday = dueAt !== undefined && dueAt < dayEnd && (dueAt >= dayStart.getTime() || open)
       if (dueToday || running) today.push(row)
-      else if (open && dueAt !== undefined && dueAt >= dayEnd) later.push(row)
+      else if (open && dueAt !== undefined && dueAt >= dayEnd) later.push({ ...row, dueAt })
     }
-    later.sort((left, right) => (left.dueAt ?? 0) - (right.dueAt ?? 0))
+    later.sort((left, right) => left.dueAt - right.dueAt)
     today.sort((left, right) => (left.startsAt ?? left.dueAt ?? 0) - (right.startsAt ?? right.dueAt ?? 0))
-    const timed = blocks.toSorted((left, right) => (left.startsAt ?? 0) - (right.startsAt ?? 0))
+    const timed = blocks.toSorted((left, right) => left.startsAt - right.startsAt)
     return { today: [...timed, ...today], later: later.slice(0, this.config.dueTaskLimit), titles }
   }
 

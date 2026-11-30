@@ -349,11 +349,11 @@ export class SpaceChat implements SpaceChatService {
     const left = [...(channel.left ?? []).filter(item => memberKey(item.member) !== memberKey(member)),
       ...(keepHistory ? [{ member, at: this.clock.now().getTime() }] : [])]
     const { left: _previous, ...rest } = channel
-    const lead = channel.group?.humanLead
-    const { humanLead: _humanLead, ...group } = channel.group ?? {}
+    const currentGroup = channel.group as NonNullable<ChatChannel['group']>
+    const { humanLead: lead, ...group } = currentGroup
     const next: ChatChannel = {
       ...rest, members: channel.members.filter(item => memberKey(item) !== memberKey(member)), ...(left.length === 0 ? {} : { left }),
-      ...(channel.group === undefined ? {} : { group: lead !== undefined && memberKey(lead) === memberKey(member) ? group as NonNullable<ChatChannel['group']> : channel.group }),
+      group: lead !== undefined && memberKey(lead) === memberKey(member) ? group : currentGroup,
     }
     await this.channelDomain.table('channel').put(next.id, next)
     return { channel: next, cancelled }

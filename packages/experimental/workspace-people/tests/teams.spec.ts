@@ -240,6 +240,18 @@ describe('role deletion and team merge', () => {
     await expect(act('restoreTeam', { id: from, roles: ['missing'] }, human(owner))).resolves.toMatchObject({ reason: { key: 'role.not-found' } })
   })
 
+  it('paginates teams with limit and cursor', async () => {
+    const { act, domain, human, owner } = await fixture()
+    await act('createTeam', { name: 'Alpha' }, human(owner))
+    await act('createTeam', { name: 'Beta' }, human(owner))
+    const first = domain.query('team', { limit: 1 }, human(owner))
+    expect(first.items).toHaveLength(1)
+    expect(first.nextCursor).not.toBeNull()
+    const second = domain.query('team', { cursor: first.nextCursor!, limit: 1 }, human(owner))
+    expect(second.items).toHaveLength(1)
+    expect(second.nextCursor).toBeNull()
+  })
+
   it('merges an empty team into another without moving roles', async () => {
     const { act, human, owner } = await fixture()
     const a = idOf(await act('createTeam', { name: 'A' }, human(owner)))

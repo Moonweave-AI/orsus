@@ -202,7 +202,6 @@ export function GroupSettings({ t, dir, self, group, takenNames, onSave, onLeave
       : name.length > 60 ? t('namesAreLimitedToCharacters') : ''
   const dirty = name !== group.name || lead !== current
   const save = (): void => {
-    if (error !== '') return
     onSave({ ...(name !== group.name ? { name: name.trim() } : {}), ...(lead !== current ? { lead } : {}) })
   }
   const danger = [

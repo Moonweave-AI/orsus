@@ -113,4 +113,25 @@ describe('CustomizeController', () => {
       ['updateSkill', { id: 's1', desc: ['d', 'd'], body: 'b', scope: 'space' }],
     ])
   })
+  it('creates and updates schedules and event automations', async () => {
+    const { store, act } = fakeStore(ready())
+    const controller = new CustomizeController(store as never)
+    const base = { title: 'Daily brief', owner: 'a1', cadence: 'Daily 09:00', overlap: 'skip' as const, notify: true }
+    await controller.saveAutomation({ ...base, kind: 'schedule' })
+    await controller.saveAutomation({ ...base, kind: 'schedule', project: '', instruction: '' })
+    await controller.saveAutomation({ ...base, kind: 'automation', cadence: 'On alert', project: 'proj-1', instruction: 'Check logs' })
+    const existingSchedule = { kind: 'schedule' as const, id: 'sc-1', title: 'Old', owner: 'a1', cadence: '0 9 * * *', on: true, overlap: 'skip' as const, notify: true, history: [] }
+    const existingAuto = { kind: 'automation' as const, id: 'au-1', title: 'Old', owner: 'a1', cadence: 'On alert', on: true, overlap: 'queue' as const, notify: false, history: [] }
+    await controller.saveAutomation({ ...base, kind: 'schedule', project: 'proj-1', instruction: 'Run check' }, existingSchedule)
+    await controller.saveAutomation({ ...base, kind: 'schedule', project: '', instruction: '' }, existingSchedule)
+    await controller.saveAutomation({ ...base, kind: 'automation', cadence: 'On PR' }, existingAuto)
+    expect(act.mock.calls).toEqual([
+      ['createSchedule', { title: 'Daily brief', owner: 'a1', overlap: 'skip', notify: true, every: 'Daily 09:00' }],
+      ['createSchedule', { title: 'Daily brief', owner: 'a1', overlap: 'skip', notify: true, every: 'Daily 09:00' }],
+      ['createAutomation', { title: 'Daily brief', owner: 'a1', overlap: 'skip', notify: true, project: 'proj-1', instruction: 'Check logs', trigger: 'On alert' }],
+      ['updateSchedule', { id: 'sc-1', patch: { title: 'Daily brief', owner: 'a1', overlap: 'skip', notify: true, project: 'proj-1', instruction: 'Run check', every: 'Daily 09:00' } }],
+      ['updateSchedule', { id: 'sc-1', patch: { title: 'Daily brief', owner: 'a1', overlap: 'skip', notify: true, project: null, instruction: null, every: 'Daily 09:00' } }],
+      ['updateAutomation', { id: 'au-1', patch: { title: 'Daily brief', owner: 'a1', overlap: 'skip', notify: true, project: null, instruction: null, trigger: 'On PR' } }],
+    ])
+  })
 })

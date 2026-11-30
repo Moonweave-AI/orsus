@@ -9,7 +9,7 @@ import type { Entry, EntryOptions } from '@moonweaveai/cordis-plugin-loader'
 import type {} from '@moonweaveai/dsh-hmr'
 import { composeEntries, loadProfileDirectory, readProfilePatches, reconcileProfilePatches } from '@moonweaveai/dsh-app-boot'
 import { withFileLock, writeFileAtomic } from '@moonweaveai/dsh-atomic-write'
-import { isMap, isSeq, parseDocument, Scalar, visit } from 'yaml'
+import { isMap, isSeq, parseDocument, Scalar, visit, type YAMLSeq } from 'yaml'
 
 declare module '@moonweaveai/cordis' {
   interface Context {
@@ -146,9 +146,7 @@ export class ConfigEditor extends Service {
    * @throws {Error} when the profile patch inserted no such row.
    */
   async removeEntry(id: string): Promise<void> {
-    await this.mutatePatch(id, (document) => {
-      if (!isSeq(document.contents)) throw new Error(`config-editor: patch root is not a sequence while removing "${id}"`)
-      const items = document.contents
+    await this.mutatePatch(id, (document, _patches, items) => {
       let found = false
       for (let index = items.items.length - 1; index >= 0; index--) {
         const inserted: unknown = document.getIn([index, 'insert'])
@@ -166,7 +164,7 @@ export class ConfigEditor extends Service {
 
   /** Edit the profile patch document, apply it through the Loader, and restore the file when applying fails. */
   private async mutatePatch(
-    id: string, change: (document: ReturnType<typeof parseDocument>, patches: PatchOptions[]) => void,
+    id: string, change: (document: ReturnType<typeof parseDocument>, patches: PatchOptions[], seq: YAMLSeq) => void,
   ): Promise<void> {
     const run = async (): Promise<void> => {
       const path = this.documentPath
@@ -174,8 +172,8 @@ export class ConfigEditor extends Service {
       await withFileLock(join(profile.dir, 'package.json'), async () => {
         const beforePatches = readProfilePatches('dsh', profile)
         await reconcileProfilePatches(this.ownerContext.root, beforePatches, 'dsh')
-        const { before, document } = await this.readPatchDocument(path)
-        change(document, yaml.load(before, { schema: entryListSchema }) as PatchOptions[])
+        const { before, document, seq } = await this.readPatchDocument(path)
+        change(document, yaml.load(before, { schema: entryListSchema }) as PatchOptions[], seq)
         const loaded = loadProfileDirectory('dsh', profile.dir, profile.installAnchor)
         const patches = readProfilePatches('dsh', profile, { ...loaded, patches: yaml.load(String(document), { schema: entryListSchema }) as PatchOptions[] })
         await this.writeAndReconcile(path, before, document, beforePatches, patches, id)
@@ -184,7 +182,7 @@ export class ConfigEditor extends Service {
     await this.runExclusive(run)
   }
 
-  private async readPatchDocument(path: string): Promise<{ before: string; document: ReturnType<typeof parseDocument> }> {
+  private async readPatchDocument(path: string): Promise<{ before: string; document: ReturnType<typeof parseDocument>; seq: YAMLSeq }> {
     let before: string
     try { before = await readFile(path, 'utf8') }
     catch (error) {
@@ -197,7 +195,7 @@ export class ConfigEditor extends Service {
     if (document.errors[0] !== undefined) throw document.errors[0]
     if (!isSeq(document.contents)) throw new Error('Profile patch must be a YAML sequence')
     document.contents.flow = false
-    return { before, document }
+    return { before, document, seq: document.contents }
   }
 
   private async writeAndReconcile(
@@ -256,9 +254,7 @@ export class ConfigEditor extends Service {
         if (fiber.state !== FiberState.ACTIVE) throw new Error('Configuration plugin is no longer active')
         const resolved: unknown = fiber.ctx.waterfall(fiber, 'internal/config', next, () => next)
         resolveConfig(fiber.runtime as NonNullable<typeof fiber.runtime>, resolved)
-        const { before, document } = await this.readPatchDocument(path)
-        const seq = document.contents
-        if (!isSeq(seq)) throw new Error('Profile patch must be a YAML sequence')
+        const { before, document, seq } = await this.readPatchDocument(path)
         const index = seq.items.findLastIndex((item, index) => isMap(item)
           && document.getIn([index, 'id']) === entry.options.id && !item.has('insert')
           && (!item.has('name') || document.getIn([index, 'name']) === entry.options.name))

@@ -13,10 +13,10 @@ import { FIcon, copyText } from './parts.tsx'
 import { ReviewDialog, SearchFiles, UploadDialog } from './Extra.tsx'
 import { activate, closeStoreTab, closeTabs, discardDraft, dismissNotice, focusGroup, isDirty, keepMine, moveTab, openFileOp, openRight, openStoreTab, openTab, pinTab, prune, previewSide, reloadFromDisk, resizeGroups, restoreNode, saveFile, setFsState, splitRight, tabOf, textOf, useFs, useOpenDirs, useSidebarOpen, useWb, type Group, type Tab, type WB } from './store.ts'
 
-const F = (id: string, tmp?: boolean): Tab => ({ ...tabOf('file', id), ...(tmp === undefined ? {} : { tmp }) })
+const F = (id: string): Tab => tabOf('file', id)
 const D = (ref: string): Tab => tabOf('dir', ref)
 const grp = (n: number, tabs: Tab[], active?: string): Group => ({ id: `g${n}`, tabs, active: active ?? tabs[0]!.key, w: 1 })
-const mk = (groups: Group[], recent: string[] = []): WB => ({ groups, focus: groups[0]?.id ?? '', recent, n: groups.length + 1 })
+const mk = (groups: Group[], recent: string[] = []): WB => ({ groups, focus: groups[0]!.id, recent, n: groups.length + 1 })
 
 /** Workbench: editor groups (up to 3) with their own tab strips, breadcrumb, status bar, quick open and the empty watermark. The explorer is the shell sidebar Files tree (see Explorer.tsx). */
 export function Files() {
@@ -84,7 +84,7 @@ export function Files() {
     focus: gid => setWb(w => focusGroup(w, gid)), activate: (gid, key) => setWb(w => activate(w, gid, key)), close: requestClose, commit,
     pin: (gid, key) => setWb(w => pinTab(w, gid, key)),
     openFile: (id, pin, gid) => setWb(w => openFileOp(w, id, pin, gid)), openDir: (ref, gid) => setWb(w => openTab(w, D(ref), gid)),
-    replaceDir: (gid, key, ref) => setWb((w) => { const g = w.groups.find(x => x.id === gid); if (!g) return w; const nt = D(ref); const has = g.tabs.some(x => x.key === nt.key)
+    replaceDir: (gid, key, ref) => setWb((w) => { const g = w.groups.find(x => x.id === gid)!; const nt = D(ref); const has = g.tabs.some(x => x.key === nt.key)
       const tabs = has ? g.tabs.filter(x => x.key !== key) : g.tabs.map(x => (x.key === key ? { ...nt, tmp: x.tmp } : x)); return { ...w, groups: w.groups.map(x => (x.id === gid ? { ...g, tabs, active: nt.key } : x)) } }),
     split: (gid, key) => setWb(w => splitRight(w, gid, key)), previewSide: (gid, id) => setWb(w => previewSide(w, gid, id)),
     reveal, copyPath: (id) => { void copyPath(id) },
@@ -125,7 +125,7 @@ export function Files() {
   const state = !ownFile || phase !== 'ok' ? null : s.agent?.file === ownFile.id ? 'agent' : s.disk[ownFile.id] != null ? 'disk' : isDirty(s, ownFile.id) ? 'dirty' : 'saved'
   const closeFiles = closing?.files ?? []
   const closeDlg = () => setClosing(null)
-  const doClose = (mode: 'save' | 'discard') => { if (!closing) return; const { gid, keys } = closing; setClosing(null); void (async () => { for (const id of closeFiles) { if (mode === 'save') await saveFile(id); else discardDraft(id) } startLeave(gid, keys) })() }
+  const doClose = (mode: 'save' | 'discard') => { const { gid, keys } = closing!; setClosing(null); void (async () => { for (const id of closeFiles) { if (mode === 'save') await saveFile(id); else discardDraft(id) } startLeave(gid, keys) })() }
   const cmp = compare ? s.fs.find(f => f.id === compare) : undefined
   const mine = cmp ? textOf(s, cmp.id).split('\n') : []; const theirs = cmp ? (s.disk[cmp.id] ?? cmp.body ?? '').split('\n') : []
 
@@ -143,7 +143,7 @@ export function Files() {
               {i > 0 && <div className={k('fl-sash')} role="separator" aria-orientation="vertical" tabIndex={0} aria-label={t('resizeEditorGroups')} aria-valuenow={Math.round((groups[i - 1]!.w / (groups[i - 1]!.w + g.w)) * 100)} aria-valuemin={18} aria-valuemax={82}
                 onPointerDown={e => dragSash(i - 1, e)} onDoubleClick={() => setWb(w => ({ ...w, groups: w.groups.map((x, k) => (k === i || k === i - 1 ? { ...x, w: 1 } : x)) }))}
                 onKeyDown={(e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); setWb(w => resizeGroups(w, i - 1, (e.key === 'ArrowLeft' ? -0.05 : 0.05) * sum * (e.shiftKey ? 3 : 1))) } }} />}
-              <div className={k('fl-gcell')} style={{ flex: `${g.w} 1 0` }}><EditorGroup g={g} b={b} focused={g.id === (focusG?.id ?? '')} isNew={newGroupIds.has(g.id)} /></div>
+              <div className={k('fl-gcell')} style={{ flex: `${g.w} 1 0` }}><EditorGroup g={g} b={b} focused={g.id === focusG!.id} isNew={newGroupIds.has(g.id)} /></div>
             </Fragment>))}
       </div>
       {groups.length > 0 && <div className={k('fl-status')} role="status" aria-label={t('statusBar')}>

@@ -20,11 +20,11 @@ export function InlineText({ value, onChange, onCommit, onCancel, placeholder, m
   useEffect(() => { if (autoFocus && ref.current) { ref.current.focus(); const r = document.createRange(); r.selectNodeContents(ref.current); if (!selectAll) r.collapse(false); const s = getSelection(); s?.removeAllRanges(); s?.addRange(r) } }, [autoFocus, selectAll])
   return (
     <Tag ref={ref} className={cx(css.inl, className)} contentEditable={readOnly ? false : plain()} suppressContentEditableWarning spellCheck={false} role="textbox" aria-label={ariaLabel ?? placeholder} aria-multiline={multiline || undefined} data-ph={placeholder} data-empty={value === '' || undefined}
-      onFocus={() => { initial.current = value }} onBlur={() => { onCommit?.(ref.current?.textContent ?? '') }}
-      onInput={(e: React.FormEvent<HTMLElement>) => onChange?.(e.currentTarget.textContent ?? '')}
+      onFocus={() => { initial.current = value }} onBlur={(e: React.FocusEvent<HTMLElement>) => { onCommit?.(e.currentTarget.textContent) }}
+      onInput={(e: React.FormEvent<HTMLElement>) => onChange?.(e.currentTarget.textContent)}
       onKeyDown={(e: React.KeyboardEvent<HTMLElement>) => {
         if (e.key === 'Enter' && !multiline) { e.preventDefault(); e.currentTarget.blur() }
-        else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (ref.current) ref.current.textContent = initial.current; onChange?.(initial.current); onCancel?.(); e.currentTarget.blur() }
+        else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); e.currentTarget.textContent = initial.current; onChange?.(initial.current); onCancel?.(); e.currentTarget.blur() }
       }}
       onPaste={(e: React.ClipboardEvent<HTMLElement>) => { e.preventDefault(); const txt = e.clipboardData.getData('text/plain'); document.execCommand('insertText', false, multiline ? txt : txt.replace(/\n+/g, ' ')) }} />
   )
@@ -44,18 +44,18 @@ const SLASH: SlashItem[] = [
 const MD: Record<string, BlockType> = { '#': 'h1', '##': 'h2', '###': 'h3', '-': 'bullet', '*': 'bullet', '1.': 'num', '[]': 'todo', '>': 'quote', '```': 'code' }
 let seq = 0; export const newBlockId = () => `b${Date.now().toString(36)}${(seq++).toString(36)}`
 
-const rowOf = (n: Node | null) => ((n instanceof Element ? n : n?.parentElement) ?? null)?.closest<HTMLElement>('[data-be-row]') ?? null
+const rowOf = (n: Node | null) => (n instanceof Element ? n : n?.parentElement)?.closest<HTMLElement>('[data-be-row]') ?? null
 const textOf = (row: HTMLElement) => row.querySelector<HTMLElement>('[data-be-text]')
 function pos(node: Node, off: number): { id: string; offset: number } | null {
   const row = rowOf(node); const te = row && textOf(row); if (!row || !te) return null
-  const r = document.createRange(); r.selectNodeContents(te); try { r.setEnd(node, off) } catch (error) { void error; return null }
+  const r = document.createRange(); r.selectNodeContents(te); r.setEnd(node, off)
   return { id: row.dataset.id!, offset: r.toString().length }
 }
 function selection() { const s = getSelection(); if (!s || !s.rangeCount) return null; const r = s.getRangeAt(0); const a = pos(r.startContainer, r.startOffset), b = pos(r.endContainer, r.endOffset); return a && b ? { a, b, collapsed: s.isCollapsed } : null }
 function place(id: string, offset: number, root: HTMLElement) {
-  const te = root.querySelector<HTMLElement>(`[data-be-row][data-id="${id}"] [data-be-text]`); if (!te) return; te.focus()
-  const w = document.createTreeWalker(te, NodeFilter.SHOW_TEXT); let left = offset; let n = w.nextNode(); const r = document.createRange()
-  while (n) { const len = n.textContent?.length ?? 0; if (left <= len) { r.setStart(n, left); r.collapse(true); const s = getSelection(); s?.removeAllRanges(); s?.addRange(r); return } left -= len; n = w.nextNode() }
+  const te = root.querySelector<HTMLElement>(`[data-be-row][data-id="${id}"] [data-be-text]`)!; te.focus()
+  const w = document.createTreeWalker(te, NodeFilter.SHOW_TEXT); const n = w.nextNode(); const r = document.createRange()
+  if (n && offset <= n.textContent!.length) { r.setStart(n, offset); r.collapse(true); const s = getSelection(); s?.removeAllRanges(); s?.addRange(r); return }
   r.selectNodeContents(te); r.collapse(false); const s = getSelection(); s?.removeAllRanges(); s?.addRange(r)
 }
 
@@ -82,7 +82,7 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
     return () => { css.highlights?.delete('dx-comment') }
   })
   useEffect(() => {
-    const on = () => { const s = selection(); const el = root.current; if (!rangeCb.current) return; if (!s || s.collapsed || !el?.contains(getSelection()!.anchorNode)) {  rangeCb.current(null); return } const te = el.querySelector<HTMLElement>(`[data-be-row][data-id="${s.a.id}"] [data-be-text]`); const txt = te?.textContent ?? ''; const to = s.b.id === s.a.id ? s.b.offset : txt.length; if (to <= s.a.offset) {  rangeCb.current(null); return } rangeCb.current({ block: s.a.id, from: s.a.offset, to, quote: txt.slice(s.a.offset, to) }) }
+    const on = () => { const s = selection(); const el = root.current; if (!rangeCb.current) return; if (!s || s.collapsed || !el?.contains(getSelection()!.anchorNode)) {  rangeCb.current(null); return } const te = el.querySelector<HTMLElement>(`[data-be-row][data-id="${s.a.id}"] [data-be-text]`)!; const txt = te.textContent; const to = s.b.id === s.a.id ? s.b.offset : txt.length; if (to <= s.a.offset) {  rangeCb.current(null); return } rangeCb.current({ block: s.a.id, from: s.a.offset, to, quote: txt.slice(s.a.offset, to) }) }
     document.addEventListener('selectionchange', on); return () =>{  document.removeEventListener('selectionchange', on) }
   }, [])
   const commit = useCallback((next: Block[], focus?: { id: string; offset: number; slash?: boolean | undefined }  ) => { req.current = focus ?? null; onChange(next) }, [onChange])
@@ -95,11 +95,11 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
     const b = v.current.find(x => x.id === s.a.id); const m = b && /^\/(\S{0,12})$/.exec(b.text)
     if (!b || !m || s.a.offset !== b.text.length || b.type === 'code') {  setSlash(null); return }
     const r = getSelection()!.getRangeAt(0).getBoundingClientRect()
-    const rowR = root.current?.querySelector(`[data-be-row][data-id="${b.id}"]`)?.getBoundingClientRect()
-    setSlash(cur => ({ id: b.id, x: (r.width || r.height ? r.left : rowR?.left ?? 0), y: (r.bottom || rowR?.bottom || 0) + 4, q: m[1]!, i: cur?.id === b.id ? cur.i : 0 }))
+    const rowR = root.current!.querySelector(`[data-be-row][data-id="${b.id}"]`)!.getBoundingClientRect()
+    setSlash(cur => ({ id: b.id, x: (r.width || r.height ? r.left : rowR.left), y: (r.bottom || rowR.bottom || 0) + 4, q: m[1]!, i: cur?.id === b.id ? cur.i : 0 }))
   }, [])
   const items = slash ? ALL.filter(s => `${t(s.labelKey)}${s.type}`.toLowerCase().includes(slash.q.toLowerCase())) : []
-  const choose = (type: BlockType) => { if (!slash) return; const id = slash.id; setSlash(null); if (!PROSE_KINDS.includes(type)) { const nb: Block = { id: newBlockId(), type: 'p', text: '' }; const k = v.current.findIndex(b => b.id === id);  commit([...v.current.slice(0, k), { id, type, text: '' }, nb, ...v.current.slice(k + 1)], { id: nb.id, offset: 0 }); return } commit(v.current.map(b => (b.id === id ? { ...b, type, text: '', checked: type === 'todo' ? false : undefined } : b)), { id, offset: 0 }) }
+  const choose = (type: BlockType) => { const id = slash!.id; setSlash(null); if (!PROSE_KINDS.includes(type)) { const nb: Block = { id: newBlockId(), type: 'p', text: '' }; const k = v.current.findIndex(b => b.id === id);  commit([...v.current.slice(0, k), { id, type, text: '' }, nb, ...v.current.slice(k + 1)], { id: nb.id, offset: 0 }); return } commit(v.current.map(b => (b.id === id ? { ...b, type, text: '', checked: type === 'todo' ? false : undefined } : b)), { id, offset: 0 }) }
 
   const slashBoot = useRef(!!initialSlashOpen)
   useEffect(() => {
@@ -110,11 +110,9 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
   useEffect(() => {
     const el = root.current; if (!el || readOnly) return
     const replace = (text: string) => {
-      const s = selection()
-      if (!s) return
+      const s = selection()!
       const list = v.current
       const i = list.findIndex(b => b.id === s.a.id), j = list.findIndex(b => b.id === s.b.id)
-      if (i < 0 || j < 0) return
       const from = list[i]!, to = list[j]!
       const pre = from.text.slice(0, s.a.offset), post = to.text.slice(s.b.offset)
       const lines = text.split('\n')
@@ -125,13 +123,12 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
       commit([...list.slice(0, i), first, ...mids, last, ...list.slice(j + 1)], { id: last.id, offset: lines[lines.length - 1]!.length })
     }
     const split = () => {
-      const s = selection(); if (!s) return; if (!s.collapsed) {  replace('\n'); return }
+      const s = selection()!; if (!s.collapsed) {  replace('\n'); return }
       const list = v.current
       const i = list.findIndex(b => b.id === s.a.id)
       const b = list[i]!
       const before = b.text.slice(0, s.a.offset), after = b.text.slice(s.a.offset)
       if (!b.text && (b.type === 'bullet' || b.type === 'todo' || b.type === 'quote')) {  commit(list.map(x => (x.id === b.id ? { ...x, type: 'p', checked: undefined } : x)), { id: b.id, offset: 0 }); return }
-      if (b.type === 'code' && before === '```') return
       const nt: BlockType = b.type === 'bullet' || b.type === 'todo' ? b.type : 'p'
       const nb: Block = { id: newBlockId(), type: nt, text: after, checked: nt === 'todo' ? false : undefined }
       commit([...list.slice(0, i), { ...b, text: before }, nb, ...list.slice(i + 1)], { id: nb.id, offset: 0 })
@@ -141,7 +138,6 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
       if (!s) return
       const list = v.current
       const i = list.findIndex(b => b.id === s.a.id)
-      if (i < 0) return
       const b = list[i]!
       switch (e.inputType) {
         case 'insertParagraph': case 'insertLineBreak': if (b.type === 'code' && s.collapsed) return
@@ -162,7 +158,7 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
         }
       }
     }
-    const onInput = () => { const s = selection(); if (!s) return; const row = root.current?.querySelector<HTMLElement>(`[data-be-row][data-id="${s.a.id}"]`); if (!row) return; const text = textOf(row)?.textContent ?? ''; const cur = v.current.find(b => b.id === s.a.id); if (cur && cur.text !== text) { v.current = updateText(cur.id, text); onChange(v.current) } syncSlash() }
+    const onInput = () => { const s = selection(); if (!s) return; const row = root.current!.querySelector<HTMLElement>(`[data-be-row][data-id="${s.a.id}"]`)!; const text = textOf(row)!.textContent; const cur = v.current.find(b => b.id === s.a.id); if (cur && cur.text !== text) { v.current = updateText(cur.id, text); onChange(v.current) } syncSlash() }
     const onSel = () => { const s = selection(); setFocusId(s && el.contains(getSelection()!.anchorNode) ? s.a.id : null) }
     el.addEventListener('beforeinput', onBefore); el.addEventListener('input', onInput); document.addEventListener('selectionchange', onSel)
     return () => { el.removeEventListener('beforeinput', onBefore); el.removeEventListener('input', onInput); document.removeEventListener('selectionchange', onSel) }
@@ -219,7 +215,7 @@ function rangeIn(root: HTMLElement, id: string, from: number, to: number): Range
   const te = root.querySelector<HTMLElement>(`[data-be-row][data-id="${id}"] [data-be-text]`); if (!te) return null
   const w = document.createTreeWalker(te, NodeFilter.SHOW_TEXT); let acc = 0; let sn: Node | null = null; let so = 0
   for (let n = w.nextNode(); n; n = w.nextNode()) {
-    const len = n.textContent?.length ?? 0
+    const len = n.textContent!.length
     if (!sn && from <= acc + len) { sn = n; so = from - acc }
     if (sn && to <= acc + len) { const r = document.createRange(); r.setStart(sn, so); r.setEnd(n, to - acc); return r }
     acc += len

@@ -51,7 +51,7 @@ function TabStrip({ g, b, focused }: { g: Group; b: Bench; focused: boolean }) {
   useEffect(() => { g.tabs.forEach(x => seen.current.add(x.key)) })
   const lefts = useRef(new Map<string, number>())
   useLayoutEffect(() => {
-    const c = ref.current; if (!c) return; const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches; const next = new Map<string, number>()
+    const c = ref.current!; const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches; const next = new Map<string, number>()
     c.querySelectorAll<HTMLElement>('[data-key]').forEach((el) => { const k = el.dataset.key!; next.set(k, el.offsetLeft); const was = lefts.current.get(k); if (was != null && !reduce && Math.abs(was - el.offsetLeft) > 1) el.animate([{ transform: `translateX(${was - el.offsetLeft}px)` }, { transform: 'none' }], { duration: 200, easing: 'cubic-bezier(0.2, 0, 0, 1)' }) })
     lefts.current = next
   }, [g.tabs.map(x => x.key).join()])
@@ -116,7 +116,7 @@ function Crumbs({ g, tab, b }: { g: Group; tab: Tab; b: Bench }) {
       </nav>
     )
   }
-  const pick = (id: string) => { const f = s.fs.find(x => x.id === id); if (!f) return; if (f.kind === 'folder') b.openDir(f.id, g.id); else b.openFile(f.id, false, g.id) }
+  const pick = (id: string) => { const f = s.fs.find(x => x.id === id)!; if (f.kind === 'folder') b.openDir(f.id, g.id); else b.openFile(f.id, false, g.id) }
   if (chain.length < 2) return null
   return (
     <nav className={k('fl-bc')} aria-label={t('breadcrumb')}>

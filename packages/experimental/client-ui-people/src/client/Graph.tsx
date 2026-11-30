@@ -51,8 +51,7 @@ export function GraphView({ t, workspace, people, roles, teams, selected, onOpen
     setView({ k, x: w / 2 - ((x0 + x1) / 2) * k, y: h / 2 - ((y0 + y1) / 2) * k })
   }, [data])
   useEffect(() => {
-    const element = box.current
-    if (element === null) return undefined
+    const element = box.current as HTMLDivElement
     const observer = new ResizeObserver(([entry]) => { if (entry !== undefined) setSize({ w: entry.contentRect.width, h: entry.contentRect.height }) })
     observer.observe(element)
     return () => { observer.disconnect() }
@@ -60,8 +59,7 @@ export function GraphView({ t, workspace, people, roles, teams, selected, onOpen
   useEffect(() => { touched.current = false }, [data])
   useEffect(() => { if (!touched.current) fit(size.w, size.h) }, [size.w, size.h, fit])
   useEffect(() => {
-    const element = box.current
-    if (element === null) return undefined
+    const element = box.current as HTMLDivElement
     const onWheel = (event: WheelEvent): void => {
       event.preventDefault()
       touched.current = true
@@ -94,8 +92,8 @@ export function GraphView({ t, workspace, people, roles, teams, selected, onOpen
   const drag = useRef<{ id: string; sx: number; sy: number; moved: boolean } | null>(null)
   const pan = useRef<{ sx: number; sy: number; vx: number; vy: number } | null>(null)
   const toWorld = (event: { clientX: number; clientY: number }): { x: number; y: number } => {
-    const rect = box.current?.getBoundingClientRect()
-    return { x: (event.clientX - (rect?.left ?? 0) - view.x) / view.k, y: (event.clientY - (rect?.top ?? 0) - view.y) / view.k }
+    const rect = (box.current as HTMLDivElement).getBoundingClientRect()
+    return { x: (event.clientX - rect.left - view.x) / view.k, y: (event.clientY - rect.top - view.y) / view.k }
   }
   const onNodeDown = (event: PointerEvent, node: GraphNode): void => {
     event.stopPropagation()
@@ -133,9 +131,8 @@ export function GraphView({ t, workspace, people, roles, teams, selected, onOpen
         <svg className={css.gsvg} width="1" height="1" aria-hidden>
           <g transform={`scale(${view.k})`}>
             {data.edges.map((edge) => {
-              const a = byId.get(edge.a)
-              const b = byId.get(edge.b)
-              if (a === undefined || b === undefined) return null
+              const a = byId.get(edge.a) as GraphNode
+              const b = byId.get(edge.b) as GraphNode
               const nx = -(b.y - a.y) * 0.06
               const ny = (b.x - a.x) * 0.06
               return <path key={edge.a + edge.b} className={css.gedge} data-kind={edge.kind} data-dim={neighbours !== null && !edgeOn(edge)} d={`M${a.x},${a.y} Q${(a.x + b.x) / 2 + nx},${(a.y + b.y) / 2 + ny} ${b.x},${b.y}`} />

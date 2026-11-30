@@ -59,7 +59,7 @@ export function InlineProperty(p: InlinePropertyProps) {
   } else {
     const multiple = p.kind === 'person' && p.multiple; const val = p.kind === 'person' ? p.value : p.value ? [p.value] : []
     const chosen = val.map(id => p.options.find(o => o.id === id)).filter(Boolean) as Opt<string>[]
-    body = <Picker multiple={multiple} disabled={p.readOnly} searchable={p.options.length > 6 || p.kind === 'person'} value={val} onChange={(v) =>{ p.kind === 'person' ? p.onChange(v) : p.onChange(v[0] ?? '') }} options={p.options} width={260} matchWidth={false}
+    body = <Picker multiple={multiple} disabled={p.readOnly} searchable={p.options.length > 6 || p.kind === 'person'} value={val} onChange={(v) =>{ p.kind === 'person' ? p.onChange(v) : p.onChange(v[0] as string) }} options={p.options} width={260} matchWidth={false}
       trigger={tp => <button ref={tp.ref} type="button" className={css.ipVal} disabled={p.readOnly} aria-readonly={p.readOnly || undefined} onClick={p.readOnly ? undefined : tp.onClick} aria-haspopup="listbox" aria-expanded={tp.open}>{p.display ?? (chosen.length ? <span className={css.ipChips}>{chosen.map(o => <span key={o.id} className={css.ipChip}>{p.kind === 'person' ? <Avatar name={o.label} size={16} kind={o.sub === 'Agent' ? 'agent' : 'human'} /> : o.art}{o.label}</span>)}</span> : empty)}</button>} />
   }
   return <><span className={css.k}>{p.label}</span><div className={cx(css.v, css.ipV)}>{body}</div></>
