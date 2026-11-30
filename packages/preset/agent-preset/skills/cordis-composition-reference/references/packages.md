@@ -213,6 +213,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/dsh-experimental-client-ui-space-chat` | yes | Web chat page: channels, structured bus cards with reassign, freeze, and escalate, and message-to-task conversion |
 | `@moonweaveai/dsh-experimental-client-ui-space-views` | yes | Web renderer slot for Space saved view kinds, including form submission, with an install notice for kinds no plugin renders |
 | `@moonweaveai/dsh-experimental-client-ui-voice-input` | no | Record speech and insert editable text into the conversation draft |
+| `@moonweaveai/dsh-experimental-client-workspace-store` | no | Client entity cache of the workspace domain: queries, change stream, actions with undo, and selector sources for containers |
 | `@moonweaveai/dsh-experimental-computer-use-cua-driver-mcp` | yes | Experimental computer use through an installed Cua Driver MCP executable |
 | `@moonweaveai/dsh-experimental-computer-use-cua-driver-native` | no | Experimental computer-use provider embedding the Cua Driver native npm SDK |
 | `@moonweaveai/dsh-experimental-cua-macos` | yes | macOS native provider for shared Computer Use application and window objects |

@@ -609,4 +609,154 @@ stop(): void
 Types: [BusEnvelope](agent-bus.md) · [BusThread](agent-bus.md) · [MemberRef](resident.md) · [ResidentId](resident.md) · [SendReceipt](agent-bus.md)
 
 Source: [`packages/experimental/space-chat/src/types.ts`](../../packages/experimental/space-chat/src/types.ts)
+
+<a id="ctxworkspace--workspacecontroller"></a>
+
+### `ctx.workspace` — `WorkspaceController`
+
+Controller of the `workspace` namespace.
+
+```ts cordis-catalog
+/**
+ * List the entities of one kind that the caller may read.
+ * @param request - kind and optional filter.
+ * @param signal - cancels the call.
+ * @returns one page.
+ */
+@Remote('query') async query(request: WorkspaceQueryRequest, signal: AbortSignal): Promise<EntityPage>
+
+/**
+ * Read one entity.
+ * @param request - kind and id.
+ * @param signal - cancels the call.
+ * @returns the entity, or null when it does not exist or the caller may not read it.
+ */
+@Remote('get') async get(request: WorkspaceGetRequest, signal: AbortSignal): Promise<WorkspaceEntity | null>
+
+/**
+ * Run one action as the caller.
+ * @param request - action name, input, and `force`.
+ * @param signal - cancels the call before the action starts.
+ * @returns the result; its `patches` also arrive on the stream.
+ */
+@Remote('act') async act(request: WorkspaceActRequest, signal: AbortSignal): Promise<ActResult>
+
+/**
+ * Undo one activity entry as the caller.
+ * @param request - the entry returned in an `undo` handle.
+ * @param signal - cancels the call before the undo starts.
+ * @returns the result; `undo.changed-since` when a touched entity moved on.
+ */
+@Remote('undo') async undo(request: WorkspaceUndoRequest, signal: AbortSignal): Promise<ActResult<null>>
+
+/**
+ * Read the Space's workspace activity, newest first.
+ * @param request - selection and page.
+ * @param signal - cancels the call.
+ * @returns one page.
+ */
+@Remote('activity') async activity(request: ActivityFilter, signal: AbortSignal): Promise<ActivityPage>
+
+/**
+ * Stream the Space's changes while the call stays open. A `put` carries the entity as this caller may read it, and a
+ * patch for an entity the caller may not read is dropped. On a new `epoch`, a gap in `seq`, or a reconnect the client
+ * reloads with `query`.
+ * @param signal - ends the stream.
+ * @returns batches in commit order.
+ */
+@Remote({ mode: 'stream' }) async *watch(signal: AbortSignal): AsyncIterable<WorkspaceChange>
+```
+
+Source: [`packages/experimental/workspace-domain/src/controller.ts`](../../packages/experimental/workspace-domain/src/controller.ts)
+
+<a id="ctxworkspacedomain--workspacedomainservice"></a>
+
+### `ctx.workspaceDomain` — `WorkspaceDomainService`
+
+The workspace domain service.
+
+```ts cordis-catalog
+/**
+ * Register the owner of one entity kind. An effect: pass the disposer to `ctx.effect`.
+ * @param kind - kind name, unique across the Host.
+ * @param adapter - reads the kind for a viewer.
+ * @returns a disposer that removes the registration.
+ * @throws Error when the kind is already registered.
+ */
+registerKind(kind: string, adapter: KindAdapter): () => void
+
+/**
+ * Register one action. An effect: pass the disposer to `ctx.effect`.
+ * @param name - action name, unique across the Host, for example `label.rename`.
+ * @param definition - authority, validator, and planner.
+ * @returns a disposer that removes the registration.
+ * @throws Error when the name is already registered.
+ */
+registerAction<I, R>(name: string, definition: ActionDefinition<I, R>): () => void
+
+/**
+ * Run an action as `actor`: validate, plan, check authority and bindings, apply, write the activity row with its
+ * inverse, and publish the patches. Failures that belong to the request come back as a result.
+ * @param name - registered action.
+ * @param input - untrusted input.
+ * @param actor - the acting member or agent.
+ * @param options - `force`.
+ * @returns the result.
+ * @throws WorkspaceActivityLost when the change applied but its activity row could not be written.
+ */
+act(name: string, input: unknown, actor: WorkspaceActor, options?: ActOptions): Promise<ActResult>
+
+/**
+ * Reverse one applied activity entry by running its stored inverse as `actor`. A target that changed after the
+ * entry refuses.
+ * @param activityId - entry returned in the `undo` handle.
+ * @param actor - the undoing member.
+ * @param requestId - makes a retry return the first outcome.
+ * @returns the result; `refused` with `undo.changed-since` when a touched entity moved on.
+ */
+undo(activityId: string, actor: WorkspaceActor, requestId?: string): Promise<ActResult<null>>
+
+/**
+ * List entities of a kind that `actor` may read.
+ * @param kind - registered kind.
+ * @param filter - selection and page.
+ * @param actor - viewer.
+ * @returns one page.
+ * @throws WorkspaceKindUnknown when no owner registered the kind.
+ */
+query(kind: string, filter: EntityFilter, actor: WorkspaceActor): EntityPage
+
+/**
+ * Read one entity.
+ * @param kind - registered kind.
+ * @param id - entity id.
+ * @param actor - viewer.
+ * @returns the entity, or undefined when missing or hidden.
+ * @throws WorkspaceKindUnknown when no owner registered the kind.
+ */
+get(kind: string, id: EntityId, actor: WorkspaceActor): WorkspaceEntity | undefined
+
+/**
+ * Read workspace activity of the actor's Space, newest first. Rows other packages wrote are not included.
+ * @param filter - selection and page.
+ * @param actor - viewer; must be a Space member.
+ * @returns one page.
+ */
+activity(filter: ActivityFilter, actor: WorkspaceActor): ActivityPage
+
+/**
+ * Observe the change stream.
+ * @param listener - receives every batch of every Space, after the change committed.
+ * @returns a function that stops the observation.
+ */
+watch(listener: (change: WorkspaceChange) => void): () => void
+
+/**
+ * Resolve when every approval replay in flight has finished.
+ * @returns a promise that never rejects.
+ */
+flush(): Promise<void>
+```
+
+Source: [`packages/experimental/workspace-domain/src/definition.ts`](../../packages/experimental/workspace-domain/src/definition.ts)
 <!-- END GENERATED cordis-surface -->

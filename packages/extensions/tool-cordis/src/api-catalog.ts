@@ -10199,6 +10199,49 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'workspace',
+    summary: 'Controller of the `workspace` namespace.',
+    description: 'Controller of the `workspace` namespace.',
+    methods: [
+      {
+        signature: '@Remote(\'query\') async query(request: WorkspaceQueryRequest, signal: AbortSignal): Promise<EntityPage>',
+        description: 'List the entities of one kind that the caller may read.',
+        parameters: [{ name: 'request', description: 'kind and optional filter.' }, { name: 'signal', description: 'cancels the call.' }],
+        returns: 'one page.',
+      },
+      {
+        signature: '@Remote(\'get\') async get(request: WorkspaceGetRequest, signal: AbortSignal): Promise<WorkspaceEntity | null>',
+        description: 'Read one entity.',
+        parameters: [{ name: 'request', description: 'kind and id.' }, { name: 'signal', description: 'cancels the call.' }],
+        returns: 'the entity, or null when it does not exist or the caller may not read it.',
+      },
+      {
+        signature: '@Remote(\'act\') async act(request: WorkspaceActRequest, signal: AbortSignal): Promise<ActResult>',
+        description: 'Run one action as the caller.',
+        parameters: [{ name: 'request', description: 'action name, input, and `force`.' }, { name: 'signal', description: 'cancels the call before the action starts.' }],
+        returns: 'the result; its `patches` also arrive on the stream.',
+      },
+      {
+        signature: '@Remote(\'undo\') async undo(request: WorkspaceUndoRequest, signal: AbortSignal): Promise<ActResult<null>>',
+        description: 'Undo one activity entry as the caller.',
+        parameters: [{ name: 'request', description: 'the entry returned in an `undo` handle.' }, { name: 'signal', description: 'cancels the call before the undo starts.' }],
+        returns: 'the result; `undo.changed-since` when a touched entity moved on.',
+      },
+      {
+        signature: '@Remote(\'activity\') async activity(request: ActivityFilter, signal: AbortSignal): Promise<ActivityPage>',
+        description: 'Read the Space\'s workspace activity, newest first.',
+        parameters: [{ name: 'request', description: 'selection and page.' }, { name: 'signal', description: 'cancels the call.' }],
+        returns: 'one page.',
+      },
+      {
+        signature: '@Remote({ mode: \'stream\' }) async *watch(signal: AbortSignal): AsyncIterable<WorkspaceChange>',
+        description: 'Stream the Space\'s changes while the call stays open. A `put` carries the entity as this caller may read it, and a patch for an entity the caller may not read is dropped. On a new `epoch`, a gap in `seq`, or a reconnect the client reloads with `query`.',
+        parameters: [{ name: 'signal', description: 'ends the stream.' }],
+        returns: 'batches in commit order.',
+      },
+    ],
+  },
+  {
     key: 'workspaceChanges',
     summary: 'Serves the summaries and file comparisons the recorder keeps for live Sessions.',
     description: 'Serves the summaries and file comparisons the recorder keeps for live Sessions.',
@@ -10313,6 +10356,72 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Stream a complete Workspace baseline followed by ordered increments. A non-owner receives only the Workspaces and Sessions `allows()` admits. When a delivered Workspace is no longer admitted at its next change or the next order change, the stream sends a `replace` frame with the complete filtered state instead of a `remove`, because a Client never resurrects a removed Workspace; a `remove` frame reports a deletion and reaches only a Client that received that Workspace.',
         parameters: [{ name: 'signal', description: 'generation cancellation.' }],
         returns: 'baseline followed by ordered Workspace increments.',
+      },
+    ],
+  },
+  {
+    key: 'workspaceDomain',
+    summary: 'The workspace domain service.',
+    description: 'The workspace domain service.',
+    methods: [
+      {
+        signature: 'registerKind(kind: string, adapter: KindAdapter): () => void',
+        description: 'Register the owner of one entity kind. An effect: pass the disposer to `ctx.effect`.',
+        parameters: [{ name: 'kind', description: 'kind name, unique across the Host.' }, { name: 'adapter', description: 'reads the kind for a viewer.' }],
+        returns: 'a disposer that removes the registration.',
+        throws: ['Error when the kind is already registered.'],
+      },
+      {
+        signature: 'registerAction<I, R>(name: string, definition: ActionDefinition<I, R>): () => void',
+        description: 'Register one action. An effect: pass the disposer to `ctx.effect`.',
+        parameters: [{ name: 'name', description: 'action name, unique across the Host, for example `label.rename`.' }, { name: 'definition', description: 'authority, validator, and planner.' }],
+        returns: 'a disposer that removes the registration.',
+        throws: ['Error when the name is already registered.'],
+      },
+      {
+        signature: 'act(name: string, input: unknown, actor: WorkspaceActor, options?: ActOptions): Promise<ActResult>',
+        description: 'Run an action as `actor`: validate, plan, check authority and bindings, apply, write the activity row with its inverse, and publish the patches. Failures that belong to the request come back as a result.',
+        parameters: [{ name: 'name', description: 'registered action.' }, { name: 'input', description: 'untrusted input.' }, { name: 'actor', description: 'the acting member or agent.' }, { name: 'options', description: '`force`.' }],
+        returns: 'the result.',
+        throws: ['WorkspaceActivityLost when the change applied but its activity row could not be written.'],
+      },
+      {
+        signature: 'undo(activityId: string, actor: WorkspaceActor, requestId?: string): Promise<ActResult<null>>',
+        description: 'Reverse one applied activity entry by running its stored inverse as `actor`. A target that changed after the entry refuses.',
+        parameters: [{ name: 'activityId', description: 'entry returned in the `undo` handle.' }, { name: 'actor', description: 'the undoing member.' }, { name: 'requestId', description: 'makes a retry return the first outcome.' }],
+        returns: 'the result; `refused` with `undo.changed-since` when a touched entity moved on.',
+      },
+      {
+        signature: 'query(kind: string, filter: EntityFilter, actor: WorkspaceActor): EntityPage',
+        description: 'List entities of a kind that `actor` may read.',
+        parameters: [{ name: 'kind', description: 'registered kind.' }, { name: 'filter', description: 'selection and page.' }, { name: 'actor', description: 'viewer.' }],
+        returns: 'one page.',
+        throws: ['WorkspaceKindUnknown when no owner registered the kind.'],
+      },
+      {
+        signature: 'get(kind: string, id: EntityId, actor: WorkspaceActor): WorkspaceEntity | undefined',
+        description: 'Read one entity.',
+        parameters: [{ name: 'kind', description: 'registered kind.' }, { name: 'id', description: 'entity id.' }, { name: 'actor', description: 'viewer.' }],
+        returns: 'the entity, or undefined when missing or hidden.',
+        throws: ['WorkspaceKindUnknown when no owner registered the kind.'],
+      },
+      {
+        signature: 'activity(filter: ActivityFilter, actor: WorkspaceActor): ActivityPage',
+        description: 'Read workspace activity of the actor\'s Space, newest first. Rows other packages wrote are not included.',
+        parameters: [{ name: 'filter', description: 'selection and page.' }, { name: 'actor', description: 'viewer; must be a Space member.' }],
+        returns: 'one page.',
+      },
+      {
+        signature: 'watch(listener: (change: WorkspaceChange) => void): () => void',
+        description: 'Observe the change stream.',
+        parameters: [{ name: 'listener', description: 'receives every batch of every Space, after the change committed.' }],
+        returns: 'a function that stops the observation.',
+      },
+      {
+        signature: 'flush(): Promise<void>',
+        description: 'Resolve when every approval replay in flight has finished.',
+        parameters: [],
+        returns: 'a promise that never rejects.',
       },
     ],
   },
@@ -11205,6 +11314,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [{ name: 'info', description: 'the run\'s identity snapshot (id + meta).' }],
   },
   {
+    name: 'workspace/changed',
+    mode: 'emit',
+    signature: '\'workspace/changed\'(change: WorkspaceChange): void',
+    summary: 'One applied action or undo changed entities.',
+    description: 'One applied action or undo changed entities. The batch carries entity ids and revisions only; a reader fetches the entity as its viewer may see it. It is a sibling of `space/changed`, which only invalidates a Space and has no per-entity payload.',
+    parameters: [{ name: 'change', description: 'the batch.' }],
+  },
+  {
     name: 'workspace/session-activity',
     mode: 'waterfall',
     signature: '\'workspace/session-activity\'( request: SessionActivityRequest, next: () => Promise<readonly SessionActivity[]>, ): Promise<readonly SessionActivity[]>',
@@ -11297,6 +11414,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ActionClassification = {\n    readonly kind: \'class\';\n    readonly actionClass: ActionClass;\n} | ScopeViolation;',
   },
   {
+    name: 'ActionDefinition',
+    declaration: 'export interface ActionDefinition<I = JsonValue, R = JsonValue> {\n    readonly authority: AuthKind;\n    readonly actionClass?: \'write-domain\' | \'task\' | \'message-agent\' | \'message-human\' | \'external-send\' | \'workforce\';\n    readonly input: InputValidator<I>;\n    plan(input: I, actor: WorkspaceActor): ActionPlan<R> | Promise<ActionPlan<R>>;\n}',
+  },
+  {
+    name: 'ActionInverse',
+    declaration: 'export interface ActionInverse {\n    readonly action: string;\n    readonly input: JsonValue;\n}',
+  },
+  {
+    name: 'ActionPlan',
+    declaration: 'export interface ActionPlan<R = JsonValue> {\n    readonly target: EntityRef;\n    readonly text: I18nText;\n    readonly ask?: I18nText;\n    readonly consequence?: I18nText;\n    readonly bindings?: readonly Binding[];\n    apply(): Promise<ApplyOutcome<R>>;\n    inverse?(outcome: ApplyOutcome<R>): ActionInverse | undefined;\n}',
+  },
+  {
     name: 'ActionReceipt',
     declaration: 'export interface ActionReceipt {\n    readonly index: number;\n    readonly kind: AutomationActionKind;\n    readonly status: ReceiptStatus;\n    readonly detail?: string | undefined;\n    readonly inboxItem?: string | undefined;\n    readonly durationMs?: number | undefined;\n    readonly sessionId?: string | undefined;\n    readonly createdPageId?: string | undefined;\n}',
   },
@@ -11309,8 +11438,12 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ActiveCredentialGrant {\n    readonly residentId: ResidentId;\n    readonly credential: string;\n    readonly approvalRequestId: string;\n    readonly issuedAt: number;\n    readonly state: \'active\';\n}',
   },
   {
-    name: 'ActivityEntry',
-    declaration: 'export interface ActivityEntry {\n    readonly spaceId: string;\n    readonly actorId: string;\n    readonly action: string;\n    readonly pageId: string | null;\n    readonly detail: string;\n    readonly origin?: AuditRecord[\'origin\'];\n    readonly result?: AuditRecord[\'result\'];\n    readonly kind?: AuditRecord[\'kind\'];\n    readonly allowedBy?: string;\n    readonly source?: AuditRecord[\'source\'];\n    readonly inverse?: AuditRecord[\'inverse\'];\n}',
+    name: 'ActivityFilter',
+    declaration: 'export interface ActivityFilter {\n    readonly op?: string;\n    readonly entityKind?: string;\n    readonly entityId?: EntityId;\n    readonly result?: ActivityEntry[\'result\'];\n    readonly actorId?: string;\n    readonly limit?: number;\n    readonly cursor?: string;\n}',
+  },
+  {
+    name: 'ActivityId',
+    declaration: 'export type ActivityId = Branded<\'WorkspaceActivityId\'>;',
   },
   {
     name: 'ActivityOrigin',
@@ -11319,6 +11452,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ActivityOriginAccess',
     declaration: 'export type ActivityOriginAccess = (origin: ActivityOrigin, viewer: {\n    readonly spaceId: string;\n    readonly actorId: string;\n}) => boolean;',
+  },
+  {
+    name: 'ActivityPage',
+    declaration: 'export interface ActivityPage {\n    readonly items: readonly ActivityEntry[];\n    readonly nextCursor: string | null;\n}',
+  },
+  {
+    name: 'ActResult',
+    declaration: 'export type ActResult<T = JsonValue> = {\n    readonly ok: true;\n    readonly value: T;\n    readonly id: ActivityId;\n    readonly undo?: UndoHandle;\n    readonly patches: readonly EntityPatch[];\n} | {\n    readonly ok: false;\n    readonly status: \'pending\';\n    readonly reason: I18nText;\n    readonly itemId: ApprovalItemId;\n} | {\n    readonly ok: false;\n    readonly status: \'in-use\';\n    readonly reason: I18nText;\n    readonly bindings: readonly Binding[];\n} | {\n    readonly ok: false;\n    readonly status: \'refused\' | \'invalid\' | \'forbidden\';\n    readonly reason: I18nText;\n};',
   },
   {
     name: 'AdapterRegistrationHandle',
@@ -11493,12 +11634,20 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type AppleNewsNativeConnection = \'disconnected\' | \'connected\' | \'unsupported\' | \'permission-required\' | \'missing\' | \'invalid-store\' | \'failed\';',
   },
   {
+    name: 'ApplyOutcome',
+    declaration: 'export interface ApplyOutcome<R> {\n    readonly value: R;\n    readonly patches: readonly EntityPatch[];\n}',
+  },
+  {
     name: 'ApprovalDecisionOrigin',
     declaration: 'export interface ApprovalDecisionOrigin {\n    readonly by?: string | undefined;\n    readonly source: ApprovalDecisionSource;\n}',
   },
   {
     name: 'ApprovalDecisionSource',
     declaration: 'export type ApprovalDecisionSource = (typeof APPROVAL_DECISION_SOURCES)[number];',
+  },
+  {
+    name: 'ApprovalItemId',
+    declaration: 'export type ApprovalItemId = Branded<\'WorkspaceApprovalItemId\'>;',
   },
   {
     name: 'ApprovalOutcome',
@@ -11631,6 +11780,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'AuditRecord',
     declaration: 'export type AuditRecord = Omit<z.infer<typeof auditRecord>, \'inverse\'> & {\n    readonly inverse?: AuditInverse;\n};',
+  },
+  {
+    name: 'AuthKind',
+    declaration: 'export type AuthKind = (typeof AUTH_KINDS)[number];',
   },
   {
     name: 'AuthorizationEntry',
@@ -11835,6 +11988,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'BeRealNativeConnection',
     declaration: 'export interface BeRealNativeConnection {\n    readonly account: string;\n}',
+  },
+  {
+    name: 'Binding',
+    declaration: 'export interface Binding {\n    readonly kind: string;\n    readonly id: EntityId;\n    readonly label?: string;\n    readonly why: string;\n}',
   },
   {
     name: 'BindingChange',
@@ -13141,6 +13298,26 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface EnsureVerificationCase {\n    readonly projectId: string;\n    readonly milestoneId: string | null;\n    readonly projectRunId: string;\n    readonly actorId: string;\n    readonly requestId: string;\n    readonly title: string;\n    readonly spec: VerificationCaseSpec;\n    readonly maxAttempts: number;\n    readonly resumeCancelled?: boolean;\n    readonly allowLegacyReuse?: boolean;\n}',
   },
   {
+    name: 'EntityFilter',
+    declaration: 'export interface EntityFilter {\n    readonly where?: Readonly<Record<string, JsonValue>>;\n    readonly limit?: number;\n    readonly cursor?: string;\n}',
+  },
+  {
+    name: 'EntityId',
+    declaration: 'export type EntityId = Branded<\'WorkspaceEntityId\'>;',
+  },
+  {
+    name: 'EntityPage',
+    declaration: 'export interface EntityPage {\n    readonly items: readonly WorkspaceEntity[];\n    readonly nextCursor: string | null;\n}',
+  },
+  {
+    name: 'EntityPatch',
+    declaration: 'export interface EntityPatch {\n    readonly kind: string;\n    readonly id: EntityId;\n    readonly rev: number;\n    readonly op: \'put\' | \'drop\';\n    readonly value?: WorkspaceEntity;\n}',
+  },
+  {
+    name: 'EntityRef',
+    declaration: 'export interface EntityRef {\n    readonly kind: string;\n    readonly id: EntityId;\n    readonly label?: string;\n}',
+  },
+  {
     name: 'EntryDescription',
     declaration: 'export interface EntryDescription {\n    entry: Entry;\n    schema: unknown;\n    inherited: Record<string, unknown>;\n    override: Record<string, unknown>;\n    effective: Record<string, unknown>;\n    overriddenByHigherLayer: string[];\n    profileOwned: boolean;\n}',
   },
@@ -13557,6 +13734,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface HumanInboxItem {\n    readonly id: InboxItemId;\n    readonly kind: InboxItemKind;\n    readonly to: readonly PrincipalId[];\n    readonly from: MemberRef;\n    readonly title: string;\n    readonly body: string;\n    readonly basis: InboxBasis;\n    readonly section: string;\n    readonly deferredFor?: readonly PrincipalId[] | undefined;\n    readonly snoozedFor?: readonly {\n        readonly principal: PrincipalId;\n        readonly until: number;\n    }[] | undefined;\n    readonly completion?: number | undefined;\n    readonly state: InboxItemState;\n    readonly createdAt: number;\n    readonly toolCall?: InboxToolCall | undefined;\n    readonly expiresAt?: number | undefined;\n    readonly readBy?: readonly PrincipalId[] | undefined;\n    readonly decision?: InboxDecisionRecord | undefined;\n    readonly risk?: InboxRisk | undefined;\n    readonly draft?: InboxDraftPayload | undefined;\n    readonly question?: InboxQuestionPayload | undefined;\n    readonly review?: InboxReviewBridge | undefined;\n    readonly actions?: readonly InboxAction[] | undefined;\n    readonly mirrored?: boolean | undefined;\n}',
   },
   {
+    name: 'I18nParam',
+    declaration: 'export type I18nParam = string | number | boolean;',
+  },
+  {
+    name: 'I18nText',
+    declaration: 'export interface I18nText {\n    readonly key: string;\n    readonly params?: Readonly<Record<string, I18nParam>>;\n}',
+  },
+  {
     name: 'ImageAttachmentLimits',
     declaration: 'export interface ImageAttachmentLimits {\n    maxImageBytes: number;\n    maxImagesPerMessage: number;\n    maxMessageImageBytes: number;\n    maxImagePixels: number;\n    maxImageDimension: number;\n    mediaTypes: readonly ImageMediaType[];\n}',
   },
@@ -13695,6 +13880,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'InputTrust',
     declaration: 'export type InputTrust = \'verified\' | \'internal\' | \'untrusted\';',
+  },
+  {
+    name: 'InputValidator',
+    declaration: 'export interface InputValidator<I> {\n    safeParse(value: unknown): {\n        readonly success: true;\n        readonly data: I;\n    } | {\n        readonly success: false;\n        readonly error: {\n            readonly message: string;\n        };\n    };\n}',
   },
   {
     name: 'InspectOptions',
@@ -13935,6 +14124,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'KeyResultView',
     declaration: 'export interface KeyResultView extends KeyResult {\n    readonly progress: number;\n    readonly lastChange: KeyResultChange;\n}',
+  },
+  {
+    name: 'KindAdapter',
+    declaration: 'export interface KindAdapter {\n    list(filter: EntityFilter, actor: WorkspaceActor): EntityPage;\n    get(id: EntityId, actor: WorkspaceActor): WorkspaceEntity | undefined;\n}',
   },
   {
     name: 'KnowledgeAnswer',
@@ -15479,10 +15672,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ReadOnlyReason',
     declaration: 'export type ReadOnlyReason = \'management-required\' | \'unaddressable\';',
-  },
-  {
-    name: 'ReadResult',
-    declaration: 'export interface ReadResult {\n    readonly status: \'full\' | \'partial\' | \'denied\' | \'missing\';\n    readonly message: string | null;\n    readonly pageId: string | null;\n    readonly revisionId: string | null;\n    readonly path: string | null;\n    readonly range: {\n        readonly start: number;\n        readonly end: number;\n    } | null;\n    readonly text: string | null;\n}',
   },
   {
     name: 'ReadResultView',
@@ -18537,6 +18726,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface UndoCommand {\n    readonly spaceId: string;\n    readonly actorId: string;\n    readonly requestId: string;\n    readonly input: JsonValue;\n    readonly expectedRevision: number | undefined;\n}',
   },
   {
+    name: 'UndoHandle',
+    declaration: 'export interface UndoHandle {\n    readonly id: ActivityId;\n    readonly label: I18nText;\n}',
+  },
+  {
     name: 'UndoHandler',
     declaration: 'export interface UndoHandler {\n    check(command: UndoCommand): void;\n    run(command: UndoCommand): Promise<void>;\n}',
   },
@@ -18885,6 +19078,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface Workspace {\n    readonly id: WorkspaceId;\n    readonly path: string;\n    readonly title: string;\n    readonly createdAt: string;\n    readonly updatedAt: string;\n    readonly sessionIds: readonly SessionId[];\n    setTitle(title: string): Promise<void>;\n    attachSession(sessionId: SessionId): Promise<void>;\n    insertSessionBefore(sessionId: SessionId, beforeSessionId?: SessionId): Promise<void>;\n    detachSession(sessionId: SessionId): Promise<void>;\n    status(): Promise<\'ok\' | \'missing-dir\'>;\n}',
   },
   {
+    name: 'WorkspaceActor',
+    declaration: 'export interface WorkspaceActor {\n    readonly kind: \'human\' | \'agent\';\n    readonly id: string;\n    readonly spaceId: string;\n}',
+  },
+  {
+    name: 'WorkspaceActRequest',
+    declaration: 'export interface WorkspaceActRequest {\n    readonly name: string;\n    readonly input: JsonValue;\n    readonly force?: boolean;\n}',
+  },
+  {
     name: 'WorkspaceArchiveSessionRequest',
     declaration: 'export interface WorkspaceArchiveSessionRequest {\n    readonly sessionId: SessionId;\n    readonly stopActivity?: boolean;\n}',
   },
@@ -18903,6 +19104,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'WorkspaceByteReadOptions',
     declaration: 'export interface WorkspaceByteReadOptions {\n    readonly range?: WorkspaceByteRange;\n    readonly baseFile?: string;\n}',
+  },
+  {
+    name: 'WorkspaceChange',
+    declaration: 'export interface WorkspaceChange {\n    readonly spaceId: string;\n    readonly epoch: string;\n    readonly seq: number;\n    readonly activityId?: ActivityId;\n    readonly patches: readonly EntityPatch[];\n}',
   },
   {
     name: 'WorkspaceChangedFile',
@@ -18989,6 +19194,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type WorkspaceFollowIncrement = {\n    readonly type: \'replace\';\n    readonly value: WorkspaceBaseline;\n} | {\n    readonly type: \'upsert\';\n    readonly workspace: WorkspaceView;\n} | {\n    readonly type: \'remove\';\n    readonly workspaceId: WorkspaceId;\n} | {\n    readonly type: \'order\';\n    readonly workspaceIds: readonly WorkspaceId[];\n} | {\n    readonly type: \'archived\';\n    readonly archivedSessionIds: readonly SessionId[];\n} | {\n    readonly type: \'pinned\';\n    readonly pinnedSessionIds: readonly SessionId[];\n};',
   },
   {
+    name: 'WorkspaceGetRequest',
+    declaration: 'export interface WorkspaceGetRequest {\n    readonly kind: string;\n    readonly id: EntityId;\n}',
+  },
+  {
     name: 'WorkspaceGitStatusRequest',
     declaration: 'export interface WorkspaceGitStatusRequest {\n    readonly workspaceId: WorkspaceId;\n}',
   },
@@ -19015,6 +19224,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'WorkspacePinValue',
     declaration: 'export interface WorkspacePinValue {\n    readonly pinnedSessionIds: readonly SessionId[];\n}',
+  },
+  {
+    name: 'WorkspaceQueryRequest',
+    declaration: 'export interface WorkspaceQueryRequest {\n    readonly kind: string;\n    readonly filter?: EntityFilter;\n}',
   },
   {
     name: 'WorkspaceRenameRequest',
@@ -19047,6 +19260,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'WorkspaceUnarchiveSessionRequest',
     declaration: 'export interface WorkspaceUnarchiveSessionRequest {\n    readonly sessionId: SessionId;\n}',
+  },
+  {
+    name: 'WorkspaceUndoRequest',
+    declaration: 'export interface WorkspaceUndoRequest {\n    readonly activityId: string;\n    readonly requestId?: string;\n}',
   },
   {
     name: 'WorkspaceUnpinSessionRequest',

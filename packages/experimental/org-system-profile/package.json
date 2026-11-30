@@ -49,6 +49,7 @@
     "@moonweaveai/dsh-experimental-client-ui-resident": "workspace:*",
     "@moonweaveai/dsh-experimental-client-ui-space-chat": "workspace:*",
     "@moonweaveai/dsh-experimental-client-ui-space-views": "workspace:*",
+    "@moonweaveai/dsh-experimental-client-workspace-store": "workspace:*",
     "@moonweaveai/dsh-experimental-duty": "workspace:*",
     "@moonweaveai/dsh-experimental-human-inbox": "workspace:*",
     "@moonweaveai/dsh-experimental-memory-sqlite": "workspace:*",

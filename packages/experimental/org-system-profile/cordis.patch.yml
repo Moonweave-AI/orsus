@@ -167,6 +167,10 @@
     - id: workspace-domain
       name: '@moonweaveai/dsh-experimental-workspace-domain'
 
+    # Browser entity cache of the workspace domain; Web pages read their entities through it.
+    - id: client-workspace-store
+      name: '@moonweaveai/dsh-experimental-client-workspace-store'
+
     - id: watchdog
       name: '@moonweaveai/dsh-experimental-watchdog'
       disabled: !!js "!process.env.DSH_WATCHDOG_TOKEN"
