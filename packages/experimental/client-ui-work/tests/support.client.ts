@@ -16,7 +16,7 @@ export const project = (patch: Partial<ProjectEntity> = {}): ProjectEntity => ({
 })
 
 export const task = (patch: Partial<TaskEntity> = {}): TaskEntity => ({
-  id: id('CAN-1'), rev: 1, title: 'Write copy', status: 'todo', prio: 1, assignee: null, project: 'launch', due: TODAY + 1, ...patch,
+  id: id('CAN-1'), rev: 1, title: 'Write copy', status: 'todo', prio: 1, assignee: null, project: 'launch', labels: [], start: null, due: TODAY + 1, created: TODAY - 3, ...patch,
 })
 
 export const block = (patch: Partial<BlockEntity> = {}): BlockEntity => ({
@@ -28,7 +28,7 @@ export const milestone = (patch: Partial<MilestoneEntity> = {}): MilestoneEntity
 })
 
 type Status = 'idle' | 'loading' | 'ready' | 'error'
-type KindName = 'project' | 'task' | 'milestone' | 'block'
+type KindName = 'project' | 'task' | 'milestone' | 'block' | 'label' | 'view'
 type Kinds = Partial<Record<KindName, { items: readonly unknown[]; status: Status }>>
 
 /** The state the store publishes for the given per-kind items and load states. */

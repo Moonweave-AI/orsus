@@ -42,7 +42,8 @@ export function apply(ctx: ClientContext): void {
     return {
       hooks: { snapshot: { getSnapshot: () => store.getSnapshot(), subscribe: (listener: () => void) => store.subscribe(listener) } },
       load: (kind: KindName) => { void store.load(kind) },
-      act: (name: string, input: JsonValue) => store.act(name, input),
+      act: (name: string, input: JsonValue, options?: { readonly force?: boolean }) => (options === undefined ? store.act(name, input) :
+        store.act(name, input, options)),
       refetch: () => { void store.refetch() },
       t, locale: ctx.locale.getLocale().active, now: () => Date.now(),
     }

@@ -81,3 +81,17 @@ export const DEMO_BLOCKS: readonly DemoBlock[] = [
   { title: 'Review the release notes draft', day: 2, from: 14, to: 15, who: 'chika', kind: 'focus' },
   { title: 'Scout weekly run', day: 4, from: 9, to: 9.75, who: 'scout', kind: 'run' },
 ]
+
+/** Labels of the demo: id, name, and color token. */
+export const DEMO_LABELS: readonly { id: string; name: string; color: string }[] = [
+  { id: 'bug', name: 'Bug', color: 'var(--dsx-cat-rose)' },
+  { id: 'feature', name: 'Feature', color: 'var(--dsx-cat-violet)' },
+  { id: 'docs', name: 'Docs', color: 'var(--dsx-cat-sky)' },
+  { id: 'ops', name: 'Ops', color: 'var(--dsx-cat-amber)' },
+]
+
+/** Labels per task id. */
+export const DEMO_TASK_LABELS: Readonly<Record<string, readonly string[]>> = {
+  'CAN-142': ['bug'], 'CAN-139': ['docs'], 'CAN-145': ['feature'], 'CAN-137': ['ops'], 'CAN-150': ['docs'], 'CAN-151': ['docs'], 'CAN-148': ['docs', 'ops'],
+  'CAN-152': ['docs'], 'CAN-153': ['feature'], 'CAN-130': ['ops'], 'CAN-158': ['docs'], 'CAN-160': ['feature'], 'CAN-165': ['bug'], 'CAN-166': ['docs'], 'CAN-156': ['ops'],
+}

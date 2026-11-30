@@ -27,9 +27,32 @@ export interface TaskEntity extends EntityBase {
   readonly prio: number
   readonly assignee: string | null
   readonly project: string
+  readonly labels: readonly string[]
+  readonly start: number | null
   readonly due: number | null
+  readonly est?: number
+  readonly blocked?: boolean
+  readonly blockedBy?: readonly string[]
+  readonly relates?: readonly string[]
+  readonly desc?: string
+  readonly subs?: readonly { readonly title: string; readonly done: boolean }[]
+  readonly recurring?: boolean
+  readonly created: number
+  readonly milestone?: string
   readonly trashed?: boolean
   readonly archived?: boolean
+  readonly by?: string
+  readonly canceledReason?: string
+}
+
+/** One saved view of the task list. */
+export interface ViewEntity extends EntityBase {
+  readonly name: string
+  readonly owner: string
+  readonly layout?: 'list' | 'board' | 'timeline' | 'calendar'
+  readonly group?: string
+  readonly filters?: Readonly<Record<string, readonly string[]>>
+  readonly q?: string
 }
 
 /** One project milestone. */
@@ -58,6 +81,8 @@ declare module '@moonweaveai/dsh-experimental-client-workspace-store/client' {
     project: ProjectEntity
     /** Work area tasks. */
     task: TaskEntity
+    /** Work area saved views. */
+    view: ViewEntity
     /** Work area milestones. */
     milestone: MilestoneEntity
     /** Work area calendar blocks. */

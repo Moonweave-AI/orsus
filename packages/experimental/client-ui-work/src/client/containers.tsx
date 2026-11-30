@@ -1,13 +1,14 @@
 /** Containers: read the workspace store, run actions with undo, and pass props to the prop-driven pages. */
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { SnapshotSelectorHook } from '@moonweaveai/dsh-client-store'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import type { KindName, StoreResult, WorkspaceState } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
 import { CalendarPage, type CalendarMode, type NewBlock } from './CalendarPage.tsx'
 import type { Translate } from './locales.ts'
 import { dayOf, shiftMonth } from './model.ts'
-import { ProjectsPage } from './ProjectsPage.tsx'
+import { ProjectsPage } from './projects/Projects.tsx'
+import { WorkProvider, buildModel, type Call } from './projects/model.tsx'
 import type { Notice, PageState } from './types.ts'
 
 /** Props both containers receive: the store state through the renderer's `hooks` compartment, plus bound callbacks. */
@@ -17,7 +18,7 @@ export interface ContainerProps {
   /** Request a kind once; the store keeps it current. */
   readonly load: (kind: KindName) => void
   /** Run a workspace action. */
-  readonly act: (name: string, input: JsonValue) => Promise<StoreResult>
+  readonly act: (name: string, input: JsonValue, options?: { readonly force?: boolean }) => Promise<StoreResult>
   /** Reload every loaded kind. */
   readonly refetch: () => void
   readonly t: Translate
@@ -70,20 +71,17 @@ function useRunner({ act, t }: ContainerProps, setNotice: (notice: Notice | unde
  * @returns the page element.
  */
 export function ProjectsContainer(props: ContainerProps) {
-  const { t } = props
   const snapshot = props.useSnapshot(state => state)
-  const state = useKinds(props, snapshot, ['project', 'task'])
-  const [tab, setTab] = useState<'tasks' | 'projects'>('tasks')
-  const [notice, setNotice] = useState<Notice | undefined>()
-  const run = useRunner(props, setNotice)
+  const state = useKinds(props, snapshot, ['project', 'task', 'label', 'view', 'milestone'])
+  const { act, t, locale, now } = props
+  const run =
+    useCallback((call: Call, force: boolean):
+    Promise<StoreResult> => act(call.action, call.input as JsonValue, force ? { force } : undefined), [act])
+  const model = useMemo(() => buildModel(snapshot, dayOf(now()), run, t, locale), [snapshot, now, run, t, locale])
   return (
-    <ProjectsPage state={state} tab={tab} locale={props.locale} t={t} notice={notice}
-      projects={snapshot.kinds.project?.items ?? []} tasks={snapshot.kinds.task?.items ?? []}
-      onTab={setTab} onRetry={() => { props.refetch() }}
-      onCreateTask={(input) => { void run('createTask', input, t('task.create')) }}
-      onCreateProject={(input) => { void run('createProject', input, t('project.create')) }}
-      onDeleteTask={(id) => { void run('deleteTask', { id }, t('notice.taskDeleted')) }}
-      onDeleteProject={(id) => { void run('deleteProject', { id }, t('notice.projectDeleted')) }} />
+    <WorkProvider model={model}>
+      <ProjectsPage state={state} onRetry={props.refetch} />
+    </WorkProvider>
   )
 }
 

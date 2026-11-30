@@ -4,7 +4,9 @@
 export const NS = 'work'
 
 /** Simplified Chinese dictionary and key source. */
-export const zh = {
+import { en as labEn, zh as labZh } from './labcopy.ts'
+
+const baseZh = {
   'projects.title': '项目',
   'projects.desc': '此空间的任务与项目。',
   'tab.tasks': '任务',
@@ -20,13 +22,13 @@ export const zh = {
   'project.delete': '删除{name}',
   'project.progress': '已完成 {done}/{total}',
   'project.due': '截止 {date}',
-  'health.on': '正常',
+  'health.on': '进展正常',
   'health.risk': '有风险',
-  'health.off': '已偏离',
+  'health.off': '需要关注',
   'status.backlog': '待规划',
   'status.todo': '待办',
   'status.progress': '进行中',
-  'status.review': '评审中',
+  'status.review': '待评审',
   'status.done': '已完成',
   'status.canceled': '已取消',
   'empty.tasks.title': '还没有任务',
@@ -73,7 +75,7 @@ export const zh = {
 } as const
 
 /** English dictionary; its keys equal the Chinese keys. */
-export const en: Record<keyof typeof zh, string> = {
+const baseEn: Record<keyof typeof baseZh, string> = {
   'projects.title': 'Projects',
   'projects.desc': 'Tasks and projects of this Space.',
   'tab.tasks': 'Tasks',
@@ -93,7 +95,7 @@ export const en: Record<keyof typeof zh, string> = {
   'health.risk': 'At risk',
   'health.off': 'Off track',
   'status.backlog': 'Backlog',
-  'status.todo': 'To do',
+  'status.todo': 'Todo',
   'status.progress': 'In progress',
   'status.review': 'In review',
   'status.done': 'Done',
@@ -140,6 +142,41 @@ export const en: Record<keyof typeof zh, string> = {
   'panel.calendar': 'Calendar',
   'crumb.group': 'Work',
 }
+
+/** Keys the ported lab pages need beyond the extracted lab copy. */
+const extraZh = {
+  'prio.0': '无优先级', 'prio.1': '紧急', 'prio.2': '高', 'prio.3': '中', 'prio.4': '低',
+  'aProjectWithThisNameExists': '已有同名项目，换一个名称。', 'closingNowDropsWhatYou': '关闭后，你在这里改动的内容不会保留。',
+  'confirmOnceThisProjectAlready': '确认一次：这个项目里已有同名任务。再点“创建任务”仍会创建。', 'createLabelP1': '创建标签“{p1}”', 'createMore': '连续创建',
+  'createdByP1': '{p1} 创建', 'createdLabelP1': '已创建标签“{p1}”', 'createdProjectP1': '已创建项目“{p1}”', 'deleteP1': '删除 {p1}？', 'deleteP1Tasks': '删除 {p1} 个任务？',
+  'deletedP1Tasks': '已删除 {p1} 个任务', 'discard': '放弃', 'discardUnsavedChanges': '放弃未保存的更改？', 'groupByP1': '按{p1}分组', 'invalidName': '标签名称为空或已存在。',
+  'itIsRemovedFromTheList': '。会从列表、看板、时间线和日历中移除，30 天内可以从回收站恢复，删除后几秒内也可以直接撤销。', 'itsP1SubTasksAreDeleted': '其中的 {p1} 个子任务一并删除。',
+  'keepEditing': '继续编辑', 'namesAreLimitedToP1': '名称最多 {p1} 个字符。', 'p1Active': '{p1} 项进行中', 'p1BlockedByIt': '{p1} 被它阻塞；删除后这些依赖会解除（撤销时恢复）。',
+  'p1Copy': '{p1}（副本）', 'p1HiddenByFilters': '（已隐藏 {p1} 项）', 'p1Members': '{p1} 位成员', 'p1Of': '{p1} / {p2} 已完成', 'p1OfP2Selected': '已选 {p1} 项，共 {p2} 项',
+  'p1People': '{p1} 人', 'p1Selected': '{p1} 项', 'p1Selected2': '已选 {p1} 项', 'p1StartsOnlyAfterYou': '{p1} 会在你点“开始运行”之后才动手。', 'p1Tasks': '{p1} 项任务',
+  'p1TasksHaveNoDatesAnd': '{p1} 项任务没有日期，不在时间线上', 'removeP1Filter': '移除{p1}筛选', 'saveCurrentView2': '保存当前视图', 'startARunWithP1': '让 {p1} 开始运行', 'viewSaved': '视图已保存',
+  'undo': '撤销', 'sentToTheInbox': '已发送到收件箱', 'refused': '操作被拒绝', 'inUse': '这些内容正在使用', 'stopAndDelete': '停止并删除', 'cancel': '取消', 'close': '关闭',
+} as const
+
+const extraEn: Record<keyof typeof extraZh, string> = {
+  'prio.0': 'No priority', 'prio.1': 'Urgent', 'prio.2': 'High', 'prio.3': 'Medium', 'prio.4': 'Low',
+  'aProjectWithThisNameExists': 'A project with this name exists. Pick another name.', 'closingNowDropsWhatYou': 'Closing now drops what you changed here.',
+  'confirmOnceThisProjectAlready': 'Confirm: this project already has a task with this title. Press Create task again to create it anyway.', 'createLabelP1': 'Create label "{p1}"', 'createMore': 'Create more',
+  'createdByP1': 'Created by {p1}', 'createdLabelP1': 'Created label "{p1}"', 'createdProjectP1': 'Created project "{p1}"', 'deleteP1': 'Delete {p1}?', 'deleteP1Tasks': 'Delete {p1} tasks?',
+  'deletedP1Tasks': 'Deleted {p1} tasks', 'discard': 'Discard', 'discardUnsavedChanges': 'Discard unsaved changes?', 'groupByP1': 'Group by {p1}', 'invalidName': 'The label name is empty or already exists.',
+  'itIsRemovedFromTheList': '. It is removed from the list, board, timeline and calendar. Restore it from Trash for 30 days, or undo right after deleting.', 'itsP1SubTasksAreDeleted': 'Its {p1} sub-tasks are deleted with it.',
+  'keepEditing': 'Keep editing', 'namesAreLimitedToP1': 'Names are limited to {p1} characters.', 'p1Active': '{p1} active', 'p1BlockedByIt': '{p1} is blocked by it. The dependency is removed (undo restores it).',
+  'p1Copy': '{p1} (copy)', 'p1HiddenByFilters': ' · {p1} hidden by filters', 'p1Members': '{p1} members', 'p1Of': '{p1} of {p2} done', 'p1OfP2Selected': '{p1} of {p2} selected',
+  'p1People': '{p1} people', 'p1Selected': '{p1} selected', 'p1Selected2': '{p1} selected', 'p1StartsOnlyAfterYou': '{p1} starts only after you press Start run.', 'p1Tasks': '{p1} tasks',
+  'p1TasksHaveNoDatesAnd': '{p1} tasks have no dates and are not on the timeline', 'removeP1Filter': 'Remove {p1} filter', 'saveCurrentView2': 'Save current view', 'startARunWithP1': 'Start a run with {p1}', 'viewSaved': 'View saved',
+  'undo': 'Undo', 'sentToTheInbox': 'Sent to the Inbox', 'refused': 'Refused', 'inUse': 'These items are in use', 'stopAndDelete': 'Stop and delete', 'cancel': 'Cancel', 'close': 'Close',
+}
+
+/** Simplified Chinese dictionary and key source. */
+export const zh = { ...baseZh, ...labZh, ...extraZh }
+
+/** English dictionary; its keys equal the Chinese keys. */
+export const en: Record<keyof typeof zh, string> = { ...baseEn, ...labEn, ...extraEn }
 
 /** Every copy key of the work pages. */
 export type WorkKey = keyof typeof zh

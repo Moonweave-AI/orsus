@@ -1,6 +1,6 @@
 /** Day arithmetic, grouping, and recurrence of the work pages. */
 import { describe, expect, it } from 'vitest'
-import { dayOf, dueOn, formatDay, groupTasks, liveTasks, monthGrid, occursOn, progressOf, shiftMonth, weekStartOf } from '../src/client/model.ts'
+import { dayOf, dueOn, formatDay, monthGrid, occursOn, shiftMonth, weekStartOf } from '../src/client/model.ts'
 import { block, milestone, task, TODAY } from './support.client.ts'
 
 // 20_800 is 2026-12-14, a Monday.
@@ -46,26 +46,10 @@ describe('work model', () => {
     expect(occursOn(weekdays, TODAY + 6)).toBe(false)
   })
 
-  it('groups live tasks by status and priority', () => {
-    const tasks = [
-      task({ id: 'a' as never, status: 'todo', prio: 1, due: 5 }), task({ id: 'b' as never, status: 'todo', prio: 3, due: 9 }),
-      task({ id: 'c' as never, status: 'todo', prio: 1, due: null }), task({ id: 'g' as never, status: 'todo', prio: 1, due: null }),
-      task({ id: 'h' as never, status: 'todo', prio: 1, due: 2 }), task({ id: 'd' as never, status: 'progress' }),
-      task({ id: 'e' as never, trashed: true }), task({ id: 'f' as never, archived: true }),
-    ]
-    const groups = groupTasks(liveTasks(tasks))
-    expect(groups.map(group => group.status)).toEqual(['progress', 'todo'])
-    expect(groups[1]?.tasks.map(item => item.id)).toEqual(['b', 'h', 'a', 'c', 'g'])
-  })
-
   it('lists due tasks and milestones of a day', () => {
     const tasks = [task({ due: TODAY }), task({ id: 'x' as never, due: TODAY, status: 'done' }), task({ id: 'y' as never, due: TODAY, status: 'canceled' })]
     const items = dueOn(TODAY, tasks, [milestone({ at: TODAY }), milestone({ id: 'm2' as never, at: TODAY, trashed: true })])
     expect(items.map(item => item.milestone)).toEqual([false, true])
   })
 
-  it('counts progress without canceled tasks', () => {
-    const tasks = [task({ status: 'done' }), task({ status: 'todo' }), task({ status: 'canceled' }), task({ project: 'other' })]
-    expect(progressOf(tasks, 'launch')).toEqual({ done: 1, total: 2 })
-  })
 })

@@ -10144,6 +10144,10 @@ importers:
         version: 18.3.1(react@18.3.1)
 
   packages/experimental/client-ui-work:
+    dependencies:
+      lucide-react:
+        specifier: 1.76.0
+        version: 1.76.0(@types/react@18.3.31)(react@18.3.1)
     devDependencies:
       '@moonweaveai/cordis':
         specifier: workspace:~

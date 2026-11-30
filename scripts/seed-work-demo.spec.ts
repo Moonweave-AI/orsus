@@ -18,7 +18,9 @@ describe('seed-work-demo', () => {
 
   it('orders projects before their tasks and shifts days from today', () => {
     const steps = seedSteps(100)
-    expect(steps[0]?.name).toBe('createProject')
+    expect(steps[0]?.name).toBe('label.create')
+    expect(steps.findIndex(step => step.name === 'createProject')).toBeGreaterThan(steps.findLastIndex(step => step.name === 'label.create'))
+    expect(steps.findIndex(step => step.name === 'createTask')).toBeGreaterThan(steps.findIndex(step => step.name === 'createProject'))
     expect(steps.some(step => step.name === 'createTask' && step.input.due === null)).toBe(true)
     expect(steps.find(step => step.name === 'createMilestone')?.input.at).toBeGreaterThan(100 - 60)
     expect(steps.at(-1)?.name).toBe('createBlock')

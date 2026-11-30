@@ -1,11 +1,8 @@
 /** Pure helpers of the Projects and Calendar pages: day arithmetic, grouping, and recurrence. */
 
-import type { BlockEntity, MilestoneEntity, TaskEntity, TaskStatus } from './types.ts'
+import type { BlockEntity, MilestoneEntity, TaskEntity } from './types.ts'
 
 const DAY_MS = 86_400_000
-
-/** Status order the task list groups by. */
-export const STATUS_ORDER: readonly TaskStatus[] = ['progress', 'review', 'todo', 'backlog', 'done', 'canceled']
 
 /**
  * UTC epoch day of a timestamp.
@@ -90,24 +87,6 @@ export function liveTasks(tasks: readonly TaskEntity[]): readonly TaskEntity[] {
   return tasks.filter(task => task.trashed !== true && task.archived !== true)
 }
 
-/** One status group of the task list. */
-export interface TaskGroup {
-  readonly status: TaskStatus
-  readonly tasks: readonly TaskEntity[]
-}
-
-/**
- * Group tasks by status in {@link STATUS_ORDER}, omitting empty groups.
- * @param tasks - visible tasks.
- * @returns groups with tasks ordered by priority then due day.
- */
-export function groupTasks(tasks: readonly TaskEntity[]): readonly TaskGroup[] {
-  const byDue = (a: TaskEntity, b: TaskEntity): number => b.prio - a.prio || (a.due ?? Infinity) - (b.due ?? Infinity)
-  return STATUS_ORDER
-    .map(status => ({ status, tasks: tasks.filter(task => task.status === status).sort(byDue) }))
-    .filter(group => group.tasks.length > 0)
-}
-
 /**
  * Milestones and open tasks due on a day, for the all-day row.
  * @param day - UTC epoch day.
@@ -126,15 +105,4 @@ export function dueOn(
     ...milestones.filter(item => item.at === day && item.trashed !== true)
       .map(item => ({ id: item.id, title: item.title, milestone: true })),
   ]
-}
-
-/**
- * Share of a project's visible tasks that are done.
- * @param tasks - visible tasks of any project.
- * @param project - project id.
- * @returns done and total counts.
- */
-export function progressOf(tasks: readonly TaskEntity[], project: string): { done: number; total: number } {
-  const own = tasks.filter(task => task.project === project && task.status !== 'canceled')
-  return { done: own.filter(task => task.status === 'done').length, total: own.length }
 }

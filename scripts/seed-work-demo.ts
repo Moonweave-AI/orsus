@@ -16,7 +16,7 @@ import * as storageDomain from '@moonweaveai/dsh-storage-domain'
 import SpaceRegistry from '@moonweaveai/dsh-space'
 import * as domainPlugin from '@moonweaveai/dsh-experimental-workspace-domain'
 import * as work from '@moonweaveai/dsh-experimental-workspace-work'
-import { DEMO_BLOCKS, DEMO_MILESTONES, DEMO_PROJECTS, DEMO_TASKS } from './seed-work-demo.data.ts'
+import { DEMO_BLOCKS, DEMO_LABELS, DEMO_MILESTONES, DEMO_PROJECTS, DEMO_TASKS, DEMO_TASK_LABELS } from './seed-work-demo.data.ts'
 
 /** Fixed test password of the demo owner in an isolated home. */
 export const DEMO_PASSWORD = 'demo-password-only'
@@ -44,13 +44,14 @@ export interface SeedStep { readonly name: string; readonly input: Record<string
 /**
  * Build the ordered action list of the demo.
  * @param today - UTC epoch day the day offsets count from.
- * @returns projects first, then tasks, milestones, and blocks.
+ * @returns labels and projects first, then tasks, milestones, and blocks.
  */
 export function seedSteps(today: number): readonly SeedStep[] {
   return [
+    ...DEMO_LABELS.map(({ id, name, color }) => ({ name: 'label.create', input: { id, name, color } })),
     ...DEMO_PROJECTS.map(({ id, name, lead, due, hue }) => ({ name: 'createProject', input: { id, name, lead, due: today + due, hue } })),
     ...DEMO_TASKS.map(({ id, title, status, prio, assignee, project, due }) => ({
-      name: 'createTask', input: { id, title, status, prio, assignee, project, due: due === null ? null : today + due },
+      name: 'createTask', input: { id, title, status, prio, assignee, project, labels: DEMO_TASK_LABELS[id] ?? [], due: due === null ? null : today + due, start: due === null ? null : today + due - 4 },
     })),
     ...DEMO_MILESTONES.map(({ id, project, title, at }) => ({ name: 'createMilestone', input: { id, project, title, at: today + at } })),
     ...DEMO_BLOCKS.map(block => ({ name: 'createBlock', input: { ...block, day: today + block.day } })),

@@ -47,6 +47,9 @@
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~"
   },
+  "dependencies": {
+    "lucide-react": "1.76.0"
+  },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/dsh-api-remotes": "workspace:*",
