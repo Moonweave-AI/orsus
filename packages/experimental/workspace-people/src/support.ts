@@ -11,7 +11,7 @@ import { ResidentId } from '@moonweaveai/dsh-experimental-resident'
 import { DocsStateError, SpaceStateError } from '@moonweaveai/dsh-space'
 import {
   EntityId, WorkspaceActionInvalid,
-  type EntityPatch, type I18nParam, type WorkspaceActor, type WorkspaceEntity,
+  type EntityFilter, type EntityPage, type EntityPatch, type I18nParam, type WorkspaceActor, type WorkspaceEntity,
 } from '@moonweaveai/dsh-experimental-workspace-domain'
 import type { peopleDomainSpec } from './schema.ts'
 
@@ -140,4 +140,29 @@ export function putPatch(kind: string, entity: WorkspaceEntity): EntityPatch {
  */
 export function dropPatch(kind: string, id: string, rev: number): EntityPatch {
   return { kind, id: EntityId(id), rev, op: 'drop' }
+}
+
+/**
+ * Put patches for the entities that exist.
+ * @param kind - entity kind.
+ * @param entities - entities after the change; undefined entries are skipped.
+ * @returns one put patch per defined entity.
+ */
+export function putPatches(kind: string, entities: readonly (WorkspaceEntity | undefined)[]): EntityPatch[] {
+  return entities.filter((entity): entity is WorkspaceEntity => entity !== undefined).map(entity => putPatch(kind, entity))
+}
+
+/**
+ * Order rows by id and cut one page after the filter's cursor.
+ * @param rows - every entity the actor can read.
+ * @param filter - cursor and limit of the page.
+ * @returns the page and the cursor of the next one, or null on the last page.
+ */
+export function pageOf(rows: readonly WorkspaceEntity[], filter: EntityFilter): EntityPage {
+  const sorted = rows.toSorted((a, b) => a.id.localeCompare(b.id))
+  const after = filter.cursor
+  const rest = after === undefined ? sorted : sorted.filter(row => row.id > after)
+  const items = rest.slice(0, filter.limit ?? rest.length)
+  const last = items.at(-1)
+  return { items, nextCursor: last !== undefined && items.length < rest.length ? last.id : null }
 }

@@ -52,8 +52,9 @@ function nameTaken(ctx: PeopleContext, candidate: string, except?: string): bool
 }
 
 function outcome(ctx: PeopleContext, id: string) {
-  const space = ctx.spaceRegistry.getSpace(id)
-  return { value: id, patches: space === undefined ? [] : [putPatch(SPACE_KIND, spaceEntity(ctx, space))] }
+  // The Space was just created, renamed, or restored, so the registry still holds it.
+  const space = ctx.spaceRegistry.getSpace(id) as StoredSpace
+  return { value: id, patches: [putPatch(SPACE_KIND, spaceEntity(ctx, space))] }
 }
 
 function registerSpaceActions({ ctx }: PeopleEnv): Array<() => void> {
@@ -65,18 +66,18 @@ function registerSpaceActions({ ctx }: PeopleEnv): Array<() => void> {
       plan(input, actor) {
         if (actor.kind === 'agent') throw invalid('people.human-only')
         if (nameTaken(ctx, input.name)) throw invalid('space.name-taken', { name: input.name })
-        let created = ''
+        const minted = { id: input.name }
         return {
           // The id is minted by the registry; the activity row is written after apply and reads it here.
-          get target() { return { kind: SPACE_KIND, id: EntityId(created === '' ? input.name : created), label: input.name } },
+          get target() { return { kind: SPACE_KIND, id: EntityId(minted.id), label: input.name } },
           text: { key: 'people.space-created', params: { name: input.name } },
           async apply() {
             const space = await translate(() => ctx.spaceRegistry.createSpace(input.name, null, actor.id))
-            created = space.id
+            minted.id = space.id
             await translate(() => ctx.spaceRegistry.setMember(space.id, actor.id, 'owner'))
             return outcome(ctx, space.id)
           },
-          inverse: () => ({ action: 'deleteSpace', input: { id: created } }),
+          inverse: () => ({ action: 'deleteSpace', input: { id: minted.id } }),
         }
       },
     } satisfies ActionDefinition<z.infer<typeof createSpaceInput>>),

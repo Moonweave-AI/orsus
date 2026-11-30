@@ -1,5 +1,6 @@
 /** Team, role, and assignment actions and the kinds they change. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { RoleId, OrgRoleNotFound } from '@moonweaveai/dsh-experimental-org'
 import { EntityId } from '@moonweaveai/dsh-experimental-workspace-domain'
 import { setup, type Host } from './harness.ts'
 
@@ -131,5 +132,27 @@ describe('roles', () => {
     await expect(act('createRole', { name: 'X', team: 'none' }, human(owner))).resolves.toMatchObject({ reason: { key: 'team.not-found' } })
     await expect(act('createRole', { name: 'X', team, holder: 'ghost' }, human(owner))).resolves.toMatchObject({ reason: { key: 'person.not-found' } })
     await expect(act('createRole', { name: 'Plain', team }, human(owner))).resolves.toMatchObject({ ok: true })
+  })
+
+  it('clears the owner of a team that has none', async () => {
+    const { act, human, owner } = await fixture()
+    const id = idOf(await act('createTeam', { name: 'Ops' }, human(owner)))
+    await expect(act('setTeamOwner', { id, owner: null }, human(owner))).resolves.toMatchObject({ ok: true })
+  })
+
+  it('reports an organization refusal as an invalid result', async () => {
+    const { act, ctx, human, owner } = await fixture()
+    const id = idOf(await act('createTeam', { name: 'Ops' }, human(owner)))
+    vi.spyOn(ctx.org, 'updateCircle').mockRejectedValue(new OrgRoleNotFound(RoleId('gone')))
+    await expect(act('renameTeam', { id, name: 'Platform' }, human(owner))).resolves.toMatchObject({
+      status: 'invalid', reason: { key: 'error.org.role-not-found' },
+    })
+  })
+
+  it('serves a nested team with its parent', async () => {
+    const { ctx, domain, human, owner, act } = await fixture()
+    const parent = idOf(await act('createTeam', { name: 'Ops' }, human(owner)))
+    const child = await ctx.org.createCircle({ name: 'Night', purpose: 'Night shift', domains: [], parent: ctx.org.circles().find(row => row.id === parent)!.id })
+    expect(domain.get('team', EntityId(child.id), human(owner))).toMatchObject({ parent })
   })
 })

@@ -6,12 +6,12 @@
 import { z } from 'zod'
 import { CircleId, RoleId, type Circle, type MemberRef, type Role } from '@moonweaveai/dsh-experimental-org'
 import {
-  EntityId, type ActionDefinition, type ApplyOutcome, type EntityFilter, type EntityPage, type EntityPatch, type WorkspaceEntity,
+  EntityId, type ActionDefinition, type ApplyOutcome, type EntityPatch, type WorkspaceEntity,
 } from '@moonweaveai/dsh-experimental-workspace-domain'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import { personEntity } from './people.ts'
 import {
-  PERSON_KIND, ROLE_KIND, TEAM_KIND, bump, dropPatch, invalid, memberRef, putPatch, requireManager, revOf, translate,
+  PERSON_KIND, ROLE_KIND, TEAM_KIND, bump, dropPatch, invalid, memberRef, pageOf, putPatch, putPatches, requireManager, revOf, translate,
   type PeopleContext, type PeopleEnv,
 } from './support.ts'
 
@@ -43,11 +43,13 @@ function openHolder(ctx: PeopleContext, roleId: RoleId): MemberRef | undefined {
 const personId = (member: MemberRef | undefined): string | undefined =>
   member === undefined ? undefined : member.kind === 'human' ? member.principal : member.resident
 
+const revisionOf = ({ revision = 1 }: Circle): number => revision
+
 function teamEntity({ ctx, domain }: PeopleEnv, circle: Circle): WorkspaceEntity {
   const owner = personId(openHolder(ctx, circle.coordinatorRole))
   return {
     id: EntityId(circle.id),
-    rev: (circle.revision ?? 1) + revOf(domain, TEAM_KIND, circle.id),
+    rev: (revisionOf(circle)) + revOf(domain, TEAM_KIND, circle.id),
     name: circle.name,
     purpose: circle.purpose,
     domains: [...circle.domains],
@@ -70,15 +72,6 @@ function roleEntity({ ctx, domain }: PeopleEnv, role: Role): WorkspaceEntity {
   }
 }
 
-function page(rows: readonly WorkspaceEntity[], filter: EntityFilter): EntityPage {
-  const sorted = rows.toSorted((a, b) => a.id.localeCompare(b.id))
-  const after = filter.cursor
-  const rest = after === undefined ? sorted : sorted.filter(row => row.id > after)
-  const items = rest.slice(0, filter.limit ?? rest.length)
-  const last = items.at(-1)
-  return { items, nextCursor: last !== undefined && items.length < rest.length ? last.id : null }
-}
-
 function activeCircle(ctx: PeopleContext, id: string): Circle {
   const circle = ctx.org.circle(CircleId(id))
   if (circle === undefined) throw invalid('team.not-found', { id })
@@ -87,8 +80,7 @@ function activeCircle(ctx: PeopleContext, id: string): Circle {
 
 function requireRole(ctx: PeopleContext, id: string): Role {
   const role = ctx.org.role(RoleId(id))
-  const circle = role === undefined ? undefined : ctx.org.circle(role.circleId)
-  if (role === undefined || circle === undefined || circle.coordinatorRole === role.id) throw invalid('role.not-found', { id })
+  if (role === undefined || ctx.org.circle(role.circleId)?.coordinatorRole === role.id) throw invalid('role.not-found', { id })
   return role
 }
 
@@ -119,21 +111,21 @@ async function ensureCoordinator(ctx: PeopleContext, circle: Circle): Promise<vo
 
 /** Patches for people whose held role may have changed. */
 async function personPatches(env: PeopleEnv, spaceId: string, ids: readonly (string | undefined)[]): Promise<EntityPatch[]> {
-  const patches: EntityPatch[] = []
+  const entities: (WorkspaceEntity | undefined)[] = []
   for (const id of new Set(ids)) {
     if (id === undefined) continue
     await bump(env.domain, PERSON_KIND, id)
-    const entity = personEntity(env.ctx, env.domain, id, spaceId)
-    if (entity !== undefined) patches.push(putPatch(PERSON_KIND, entity))
+    entities.push(personEntity(env.ctx, env.domain, id, spaceId))
   }
-  return patches
+  return putPatches(PERSON_KIND, entities)
 }
 
 async function teamOutcome(env: PeopleEnv, id: string, extra: readonly EntityPatch[] = []): Promise<ApplyOutcome<JsonValue>> {
   await bump(env.domain, TEAM_KIND, id)
-  const circle = env.ctx.org.circle(CircleId(id), true)
-  const patch = circle === undefined || circle.archivedAt !== undefined
-    ? dropPatch(TEAM_KIND, id, (circle?.revision ?? 1) + revOf(env.domain, TEAM_KIND, id))
+  // Archived circles stay readable with `includeArchived`, so the circle exists after every team action.
+  const circle = env.ctx.org.circle(CircleId(id), true) as Circle
+  const patch = circle.archivedAt !== undefined
+    ? dropPatch(TEAM_KIND, id, revisionOf(circle) + revOf(env.domain, TEAM_KIND, id))
     : putPatch(TEAM_KIND, teamEntity(env, circle))
   return { value: id, patches: [patch, ...extra] }
 }
@@ -158,16 +150,16 @@ function registerTeamActions(env: PeopleEnv): Array<() => void> {
         requireManager(ctx, actor)
         if (nameTaken(ctx, input.name)) throw invalid('team.name-taken', { name: input.name })
         const owner = input.owner === undefined ? undefined : memberRef(ctx, actor, input.owner)
-        let created = ''
+        const minted = { id: input.name }
         return {
           // The id is minted by the registry; the activity row is written after apply and reads it here.
-          get target() { return { kind: TEAM_KIND, id: EntityId(created === '' ? input.name : created), label: input.name } },
+          get target() { return { kind: TEAM_KIND, id: EntityId(minted.id), label: input.name } },
           text: { key: 'people.team-created', params: { name: input.name } },
           async apply() {
             const circle = await translate(() => ctx.org.createCircle(
               { name: input.name, purpose: input.name, domains: [] }, undefined, { actorId: actor.id },
             ))
-            created = circle.id
+            minted.id = circle.id
             if (owner === undefined) return await teamOutcome(env, circle.id)
             await translate(async () => {
               await ensureCoordinator(ctx, circle)
@@ -175,7 +167,7 @@ function registerTeamActions(env: PeopleEnv): Array<() => void> {
             })
             return await teamOutcome(env, circle.id, await personPatches(env, actor.spaceId, [personId(owner)]))
           },
-          inverse: () => ({ action: 'deleteTeam', input: { id: created } }),
+          inverse: () => ({ action: 'deleteTeam', input: { id: minted.id } }),
         }
       },
     } satisfies ActionDefinition<z.infer<typeof createTeamInput>>),
@@ -190,7 +182,7 @@ function registerTeamActions(env: PeopleEnv): Array<() => void> {
           text: { key: 'people.team-renamed', params: { from: before.name, to: input.name } },
           async apply() {
             await translate(() => ctx.org.updateCircle(
-              before.id, { name: input.name }, undefined, { actorId: actor.id, expectedRevision: before.revision ?? 1 },
+              before.id, { name: input.name }, undefined, { actorId: actor.id, expectedRevision: revisionOf(before) },
             ))
             return await teamOutcome(env, before.id)
           },
@@ -213,7 +205,7 @@ function registerTeamActions(env: PeopleEnv): Array<() => void> {
           async apply() {
             await translate(async () => {
               await hold(ctx, before.coordinatorRole, undefined)
-              await ctx.org.setCircleArchived(before.id, true, { actorId: actor.id, expectedRevision: before.revision ?? 1 })
+              await ctx.org.setCircleArchived(before.id, true, { actorId: actor.id, expectedRevision: revisionOf(before) })
             })
             return await teamOutcome(env, before.id, await personPatches(env, actor.spaceId, [owner]))
           },
@@ -233,7 +225,7 @@ function registerTeamActions(env: PeopleEnv): Array<() => void> {
           text: { key: 'people.team-restored', params: { name: before.name } },
           async apply() {
             await translate(async () => {
-              await ctx.org.setCircleArchived(before.id, false, { actorId: actor.id, expectedRevision: before.revision ?? 1 })
+              await ctx.org.setCircleArchived(before.id, false, { actorId: actor.id, expectedRevision: revisionOf(before) })
               if (owner !== undefined) await hold(ctx, before.coordinatorRole, owner)
             })
             return await teamOutcome(env, before.id, await personPatches(env, actor.spaceId, [personId(owner)]))
@@ -277,10 +269,10 @@ function registerRoleActions(env: PeopleEnv): Array<() => void> {
         requireManager(ctx, actor)
         const team = activeCircle(ctx, input.team)
         const holder = input.holder === undefined ? undefined : memberRef(ctx, actor, input.holder)
-        let created = ''
+        const minted = { id: input.name }
         return {
           // The id is minted by the registry; the activity row is written after apply and reads it here.
-          get target() { return { kind: ROLE_KIND, id: EntityId(created === '' ? input.name : created), label: input.name } },
+          get target() { return { kind: ROLE_KIND, id: EntityId(minted.id), label: input.name } },
           text: { key: 'people.role-created', params: { name: input.name, team: team.name } },
           async apply() {
             const role = await translate(async () => {
@@ -288,7 +280,7 @@ function registerRoleActions(env: PeopleEnv): Array<() => void> {
               if (holder !== undefined) await hold(ctx, made.id, holder)
               return made
             })
-            created = role.id
+            minted.id = role.id
             return await roleOutcome(env, role.id, await personPatches(env, actor.spaceId, [personId(holder)]))
           },
         }
@@ -343,14 +335,14 @@ export function registerTeams(env: PeopleEnv): () => void {
   const { ctx } = env
   const disposers = [
     ctx.workspaceDomain.registerKind(TEAM_KIND, {
-      list: filter => page(ctx.org.circles().map(circle => teamEntity(env, circle)), filter),
+      list: filter => pageOf(ctx.org.circles().map(circle => teamEntity(env, circle)), filter),
       get: (id) => {
         const circle = ctx.org.circle(CircleId(id))
         return circle === undefined ? undefined : teamEntity(env, circle)
       },
     }),
     ctx.workspaceDomain.registerKind(ROLE_KIND, {
-      list: filter => page(ctx.org.circles().flatMap(circle => ctx.org.roles(circle.id)
+      list: filter => pageOf(ctx.org.circles().flatMap(circle => ctx.org.roles(circle.id)
         .filter(role => role.id !== circle.coordinatorRole).map(role => roleEntity(env, role))), filter),
       get: (id) => {
         const role = ctx.org.role(RoleId(id))

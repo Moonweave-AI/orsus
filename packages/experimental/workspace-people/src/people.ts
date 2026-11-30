@@ -16,7 +16,7 @@ import {
 } from '@moonweaveai/dsh-experimental-workspace-domain'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import {
-  PERSON_KIND, bump, dropPatch, invalid, memberRef, putPatch, requireManager, revOf, translate,
+  PERSON_KIND, bump, dropPatch, invalid, memberRef, pageOf, putPatch, putPatches, requireManager, revOf, translate,
   type PeopleContext, type PeopleDomain,
 } from './support.ts'
 
@@ -137,16 +137,12 @@ export function personEntity(ctx: PeopleContext, domain: PeopleDomain, id: strin
 function listPeople(ctx: PeopleContext, domain: PeopleDomain, filter: EntityFilter, actor: WorkspaceActor): EntityPage {
   const kind = filter.where?.['kind']
   const humans = kind === 'agent' ? [] : ctx.spaceRegistry.listMembers(actor.spaceId)
-    .flatMap(row => humanEntity(ctx, domain, actor.spaceId, row.principalId) ?? [])
+    .map(row => humanEntity(ctx, domain, actor.spaceId, row.principalId))
+    .filter((entity): entity is WorkspaceEntity => entity !== undefined)
   const agents = kind === 'human' ? [] : ctx.residents.list()
     .filter(resident => resident.charter.personaPage.spaceId === actor.spaceId)
     .map(resident => agentEntity(ctx, domain, resident))
-  const rows = [...humans, ...agents].toSorted((a, b) => a.id.localeCompare(b.id))
-  const after = filter.cursor
-  const rest = after === undefined ? rows : rows.filter(row => row.id > after)
-  const page = rest.slice(0, filter.limit ?? rest.length)
-  const last = page.at(-1)
-  return { items: page, nextCursor: last !== undefined && page.length < rest.length ? last.id : null }
+  return pageOf([...humans, ...agents], filter)
 }
 
 function lifecycleFor(ctx: PeopleContext, actor: WorkspaceActor) {
@@ -195,7 +191,7 @@ async function apply(
   await translate(run)
   await bump(domain, PERSON_KIND, id)
   const entity = personEntity(ctx, domain, id, actor.spaceId)
-  return { value: id, patches: entity === undefined ? [] : [putPatch(PERSON_KIND, entity)] }
+  return { value: id, patches: putPatches(PERSON_KIND, [entity]) }
 }
 
 function registerAgentActions(ctx: PeopleContext, domain: PeopleDomain, defaultModel: string): Array<() => void> {
@@ -214,18 +210,18 @@ function registerAgentActions(ctx: PeopleContext, domain: PeopleDomain, defaultM
           requestId: randomUUID(), name: input.name, model, systemPrompt: input.prompt ?? '',
           pluginPermissions: pluginPermissions(input.perms), ...input.roleId === undefined ? {} : { roleId: input.roleId },
         }
-        let created = ''
+        const minted = { id: request.requestId }
         return {
           // The id is minted by the lifecycle; the activity row is written after apply and reads it here.
-          get target() { return { kind: PERSON_KIND, id: EntityId(created === '' ? request.requestId : created), label: input.name } },
+          get target() { return { kind: PERSON_KIND, id: EntityId(minted.id), label: input.name } },
           text: { key: 'people.agent-created', params: { name: input.name } },
           ask: { key: 'people.agent-create-ask', params: { name: input.name } },
           async apply() {
             const result = await translate(() => lifecycleFor(ctx, actor).create(request))
-            created = result.residentId
-            return await apply(ctx, domain, created, actor, () => Promise.resolve())
+            minted.id = result.residentId
+            return await apply(ctx, domain, minted.id, actor, () => Promise.resolve())
           },
-          inverse: () => ({ action: 'retireAgent', input: { id: created } }),
+          inverse: () => ({ action: 'retireAgent', input: { id: minted.id } }),
         }
       },
     } satisfies ActionDefinition<z.infer<typeof createAgentInput>>),
@@ -343,22 +339,22 @@ function registerMemberActions(ctx: PeopleContext, domain: PeopleDomain): Array<
         rejectUnsupported({ id: input.id })
         humanOnly(actor)
         requireManager(ctx, actor)
-        const display = input.name ?? input.email.split('@')[0] ?? input.email
+        const display = input.name ?? input.email.slice(0, input.email.indexOf('@'))
         // The member signs in with this password once; the invitation requires a replacement before the next sign-in.
         const password = randomBytes(12).toString('base64url')
-        let invited = ''
+        const minted = { id: input.email }
         return {
           // The principal id is minted by the Space registry; the activity row is written after apply and reads it here.
-          get target() { return { kind: PERSON_KIND, id: EntityId(invited === '' ? input.email : invited), label: display } },
+          get target() { return { kind: PERSON_KIND, id: EntityId(minted.id), label: display } },
           text: { key: 'people.member-invited', params: { name: display } },
           ask: { key: 'people.member-invite-ask', params: { name: display } },
           async apply() {
             const row = await translate(() => ctx.spaceRegistry.inviteMember(actor.spaceId, actor.id, display, 'member', password, input.email))
-            invited = row.principalId
-            const outcome = await apply(ctx, domain, invited, actor, () => Promise.resolve())
-            return { ...outcome, value: { id: invited, tempPassword: password } }
+            minted.id = row.principalId
+            const outcome = await apply(ctx, domain, minted.id, actor, () => Promise.resolve())
+            return { ...outcome, value: { id: minted.id, tempPassword: password } }
           },
-          inverse: () => ({ action: 'removeMember', input: { id: invited } }),
+          inverse: () => ({ action: 'removeMember', input: { id: minted.id } }),
         }
       },
     } satisfies ActionDefinition<z.infer<typeof inviteInput>>),

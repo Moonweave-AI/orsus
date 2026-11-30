@@ -218,4 +218,30 @@ describe('person paused and frozen flags', () => {
     expect(domain.get('person', EntityId('full'), human(owner))).toMatchObject({ paused: true, frozen: false })
     expect(domain.get('person', EntityId('ask'), human(owner))).toMatchObject({ paused: false, frozen: true })
   })
+
+  it('shows the role a member or an agent holds', async () => {
+    const { act, domain, human, owner, member } = await fixture()
+    const team = (await act('createTeam', { name: 'Ops' }, human(owner)) as { value: string }).value
+    const human1 = await act('createRole', { name: 'Lead', team, holder: member }, human(owner))
+    const agent1 = await act('createRole', { name: 'Scribe', team, holder: 'ask' }, human(owner))
+    expect(domain.get('person', EntityId(member), human(owner))).toMatchObject({ roleId: (human1 as { value: string }).value })
+    expect(domain.get('person', EntityId('ask'), human(owner))).toMatchObject({ roleId: (agent1 as { value: string }).value })
+    expect(domain.get('person', EntityId('full'), human(owner))).not.toHaveProperty('roleId')
+    expect(domain.get('person', EntityId(owner), human(owner))).not.toHaveProperty('roleId')
+  })
+
+  it('changes access of an agent stored without a capability selection', async () => {
+    const { act, residents, human, owner } = await fixture()
+    delete residents.get('ask')!.charter.capabilities
+    await expect(act('setAccess', { agent: 'ask', plugin: 'web', level: 'ask' }, human(owner))).resolves.toMatchObject({ ok: true })
+  })
+
+  it('undoes a demotion of an owner to admin', async () => {
+    const { act, undo, registry, space, domain, human, owner, member } = await fixture()
+    await registry.setRole(space.id, owner, member, 'owner')
+    const demoted = await act('setMemberRole', { id: member, role: 'admin' }, human(owner))
+    expect(demoted.ok).toBe(true)
+    expect((await undo(demoted, human(owner))).ok).toBe(true)
+    expect(domain.get('person', EntityId(member), human(owner))).toMatchObject({ spaceRole: 'admin' })
+  })
 })
