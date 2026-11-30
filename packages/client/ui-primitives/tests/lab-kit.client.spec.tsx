@@ -30,7 +30,7 @@ describe('lab Avatar and Bot', () => {
   })
 
   it('renders avatars with the state in the accessible name and stacks overflow', () => {
-    render(<><lab.Avatar name="Ada" state="busy" stateLabel="working" /><lab.AvatarStack max={2} people={[{ name: 'A' }, { name: 'B' }, { name: 'C' }, { name: 'D' }]} /></>)
+    render(<><lab.Avatar name="Ada" state="working" stateLabel="working" /><lab.AvatarStack max={2} people={[{ name: 'A' }, { name: 'B' }, { name: 'C' }, { name: 'D' }]} /></>)
     expect(screen.getByRole('img', { name: 'Ada (working)' })).toBeTruthy()
     expect(screen.getByText('+2')).toBeTruthy()
   })
@@ -222,7 +222,7 @@ describe('lab DecisionCard and DecisionPanel', () => {
 })
 
 describe('lab AgentApproval', () => {
-  const actor = { name: 'Atlas', kind: 'agent' as const }
+  const actor = { name: 'Atlas', avatar: <span>A</span> }
   it('allows with Cmd+Enter inside the card and folds to a result line', () => {
     const onDecide = vi.fn()
     render(<lab.AgentApproval actor={actor} title="Delete page" consequence="Removes it" onDecide={onDecide} />)
@@ -279,7 +279,7 @@ describe('lab right panel and overlay', () => {
     function Host() {
       const ref = useRef<HTMLButtonElement>(null)
       const [open] = useState(true)
-      return <><button ref={ref} type="button">anchor</button><lab.OverlayPanel open={open} onClose={() => undefined} label="Panel"><p>panel body</p></lab.OverlayPanel></>
+      return <><button ref={ref} type="button">anchor</button><lab.OverlayPanel dockKey="kit.panel" open={open} onClose={() => undefined} label="Panel"><p>panel body</p></lab.OverlayPanel></>
     }
     render(<Host />)
     expect(screen.getByText('panel body')).toBeTruthy()

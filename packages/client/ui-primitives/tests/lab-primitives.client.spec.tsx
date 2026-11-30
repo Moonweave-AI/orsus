@@ -25,7 +25,7 @@ describe('lab Button and IconButton', () => {
 
   it('uses a smaller icon in the xs size', () => {
     render(<lab.Button size="xs" icon={IconPlusOutlineRegular}>Tiny</lab.Button>)
-    expect(screen.getByRole('button', { name: 'Tiny' }).querySelector('svg').getAttribute('width')).toBe('14')
+    expect(screen.getByRole('button', { name: 'Tiny' }).querySelector('svg')?.getAttribute('width')).toBe('14')
   })
 
   it('swaps the icon for a spinner while loading and disables a disabled state', () => {
@@ -59,8 +59,8 @@ describe('lab Badge, Count and Chip', () => {
   it('renders a toned badge with a status dot and an untoned neutral dot', () => {
     const { container } = render(<><lab.Badge v="success" dot="success">Ok</lab.Badge><lab.Badge dot="neutral">Idle</lab.Badge><lab.Badge>Plain</lab.Badge></>)
     const badges = container.querySelectorAll('span[data-v], span:not([data-v])')
-    expect(screen.getByText('Ok').closest('span').getAttribute('data-v')).toBe('success')
-    expect(screen.getByText('Idle').querySelector('span').hasAttribute('data-v')).toBe(false)
+    expect(screen.getByText('Ok').closest('span')?.getAttribute('data-v')).toBe('success')
+    expect(screen.getByText('Idle').querySelector('span')?.hasAttribute('data-v')).toBe(false)
     expect(screen.getByText('Plain').querySelector('span')).toBeNull()
     expect(badges.length).toBeGreaterThan(0)
   })
@@ -212,6 +212,6 @@ describe('lab EmptyState, ErrorState and PageHeader', () => {
 
   it('renders a spinner as a decorative element', () => {
     const { container } = render(<lab.Spin />)
-    expect(container.firstElementChild.getAttribute('aria-hidden')).toBe('true')
+    expect(container.firstElementChild?.getAttribute('aria-hidden')).toBe('true')
   })
 })
