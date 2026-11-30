@@ -1,6 +1,6 @@
 /** Getting started: the sidebar pill that lists the setup steps still open, from the Host's reading of the Space. */
 import { useState, type ReactNode } from 'react'
-import { IconChevronDownOutlineRegular, IconCloseOutlineRegular, IconCheckOutlineRegular, lab } from '@moonweaveai/dsh-client-ui-primitives'
+import { IconChevronDownOutlineRegular, IconCloseOutlineRegular, IconCheckOutlineRegular, CantiluneMark, lab } from '@moonweaveai/dsh-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/dsh-client-ui-slots'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import type { HomeStep } from './entity.ts'
@@ -34,7 +34,7 @@ export function OnboardingPill({ t, useView, run, open, wide }: OnboardingPillPr
   return (
     <section className={css.onboard} data-min={minimized || undefined} aria-label={t('onboarding.title')}>
       {minimized
-        ? <button type="button" className={css.min} onClick={() => { setMinimized(false) }}><span className={css.grow}>{t('onboarding.left', { count: left })}</span></button>
+        ? <button type="button" className={css.min} onClick={() => { setMinimized(false) }}><CantiluneMark size={16} /><span className={css.grow}>{left === 1 ? t('onboarding.leftOne') : t('onboarding.left', { count: left })}</span></button>
         : (
           <div>
             <div className={css.head}>

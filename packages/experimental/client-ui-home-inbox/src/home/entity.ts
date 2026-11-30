@@ -53,6 +53,8 @@ export type HomeAgendaRow = {
   readonly id: string
   readonly type: 'block' | 'task'
   readonly title: string
+  /** Short task key such as `CAN-142`; absent for a block or a task without one. */
+  readonly key?: string | undefined
   /** Block start, epoch milliseconds; absent for a task. */
   readonly startsAt?: number
   /** Block end, epoch milliseconds; absent for a task. */

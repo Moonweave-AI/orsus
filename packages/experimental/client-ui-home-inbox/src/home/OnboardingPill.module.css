@@ -1,8 +1,8 @@
 /* Getting started pill. Geometry follows the design lab's onboarding card; colors read --dsw-* and --dsx-* roles only. */
-.onboard { margin: 0 var(--dsw-space-2) var(--dsw-space-2); padding: var(--dsw-space-3); border-radius: var(--dsw-radius-12); background: var(--dsw-bg-raised); box-shadow: 0 0 0 1px var(--dsw-border-subtle); }
+.onboard { margin: 0 var(--dsw-space-2) var(--dsw-space-2); padding: 10px 10px 6px; border-radius: var(--dsw-radius-12); background: var(--dsw-bg-raised); box-shadow: 0 0 0 1px var(--dsw-border-subtle); }
 .onboard[data-min] { padding: 0; }
 .grow { flex: 1; min-width: 0; text-align: left; }
-.min { display: flex; align-items: center; gap: var(--dsw-space-2); width: 100%; height: 36px; padding: 0 var(--dsw-space-3); border: 0; background: none; font: inherit; font-size: var(--dsw-font-size-13); color: var(--dsw-text-2); border-radius: var(--dsw-radius-12); cursor: pointer; transition: background var(--dsw-dur-color), color var(--dsw-dur-color); }
+.min { display: flex; align-items: center; gap: var(--dsw-space-2); width: 100%; height: 32px; padding: 0 10px; border: 0; background: none; font-family: inherit; font-size: var(--dsw-font-size-12); color: var(--dsw-text-2); border-radius: var(--dsw-radius-12); cursor: pointer; transition: background var(--dsw-dur-color), color var(--dsw-dur-color); }
 .min:hover { background: var(--dsw-state-hover); color: var(--dsw-text-1); }
 .head { display: flex; align-items: center; gap: var(--dsw-space-1); }
 .title { font-size: var(--dsw-font-size-13); line-height: var(--dsw-leading-13); font-weight: var(--dsw-font-weight-medium); color: var(--dsw-text-1); }

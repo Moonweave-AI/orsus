@@ -93,7 +93,7 @@ describe('aggregate entity', () => {
     expect(home?.today.map(row => row.title)).toEqual(['Block 00000000-0000-4000-8000-000000000002', 'Block 00000000-0000-4000-8000-000000000001', 'Overdue', 'Due today'])
     expect(home?.today[0]).toMatchObject({ type: 'block', running: true, done: false })
     expect(home?.today[1]).toMatchObject({ running: false, done: false })
-    expect(home?.today.find(row => row.id === dueToday)).toMatchObject({ type: 'task', who: { name: 'Ada', kind: 'human' } })
+    expect(home?.today.find(row => row.id === dueToday)).toMatchObject({ type: 'task', key: expect.stringMatching(/-\d+$/), who: { name: 'Ada', kind: 'human' } })
     expect(home?.today.find(row => row.id === overdue)?.dueAt).toBeLessThan(NOW.getTime())
     expect(home?.later.map(row => row.title)).toEqual(['Due next week'])
     expect(home?.openTitles.map(row => row.title).toSorted()).toEqual(['Due next week', 'Due today', 'Overdue', 'Undated'])

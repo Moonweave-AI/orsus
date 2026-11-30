@@ -44,6 +44,7 @@ describe('agenda text', () => {
     expect(sourceText(t, { ...block!, startsAt: undefined } as never)).toBe(en['today.calendar'])
     expect(sourceText(t, task!)).toBe(`${en['today.task']} · Ada`)
     expect(sourceText(t, chore!)).toBe(`${en['today.task']} · ${en['today.unassigned']}`)
+    expect(sourceText(t, { ...task!, key: 'CAN-142' })).toBe('CAN-142 · Ada')
   })
 
   it('maps inbox kinds and counts open steps', () => {

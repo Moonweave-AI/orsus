@@ -41,6 +41,11 @@ describe('Getting started pill', () => {
     expect(screen.getByRole('button', { name: t('onboarding.left', { count: 4 }) })).toBeTruthy()
   })
 
+  it('words the last open step in the singular', () => {
+    mount(ready({ onboarding: { dismissed: false, steps: steps(['agent', 'task', 'project', 'folder']) } }))
+    expect(screen.getByRole('button', { name: en['onboarding.leftOne'] })).toBeTruthy()
+  })
+
   it('dismisses through the action', () => {
     const run = mount(ready())
     fireEvent.click(screen.getByRole('button', { name: t('onboarding.left', { count: 4 }) }))

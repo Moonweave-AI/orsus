@@ -1,7 +1,7 @@
 /** Home: the greeting, quick capture, what waits for the member, and today's timeline, read from the `home` kind. */
 import { useRef, useState, type ReactNode } from 'react'
 import {
-  IconCalendarOutlineRegular, IconCheckOutlineRegular, IconChevronRightOutlineRegular, IconRefreshOutlineRegular,
+  IconCalendarOutlineRegular, IconCheckOutlineRegular, IconChevronRightOutlineRegular, IconRefreshOutlineRegular, IconRightOutlineRegular,
   IconSlidersTwoOutlineRegular,
   IconWarningTriangleOutlineRegular, Toast, lab,
 } from '@moonweaveai/dsh-client-ui-primitives'
@@ -87,7 +87,7 @@ export function Home({ t, useView, useLocale, run, reload, openInbox, openCalend
         <h2 id="home-needs" className={css.heading}>{t('needs.title')}</h2>
         {h !== undefined && h.needs.length > 0 && <lab.Badge v="warning">{h.needsCount}</lab.Badge>}
         <span className={css.grow} />
-        {openInbox !== undefined && <lab.Button v="ghost" size="sm" onClick={openInbox}>{t('needs.openInbox')}<lab.I icon={IconChevronRightOutlineRegular} size={14} /></lab.Button>}
+        {openInbox !== undefined && <lab.Button v="ghost" size="sm" onClick={openInbox}>{t('needs.openInbox')}<lab.I icon={IconRightOutlineRegular} size={14} /></lab.Button>}
       </div>
       {view.status === 'loading' && <lab.SkeletonRows n={3} avatar={28} label={t('loading')} />}
       {view.status === 'error' && (
@@ -127,7 +127,7 @@ export function Home({ t, useView, useLocale, run, reload, openInbox, openCalend
       <div className={css.secH}>
         <h2 id="home-today" className={css.heading}>{t('today.title')}</h2>
         <span className={css.grow} />
-        {openCalendar !== undefined && <lab.Button v="ghost" size="sm" onClick={openCalendar}>{t('today.openCalendar')}<lab.I icon={IconChevronRightOutlineRegular} size={14} /></lab.Button>}
+        {openCalendar !== undefined && <lab.Button v="ghost" size="sm" onClick={openCalendar}>{t('today.openCalendar')}<lab.I icon={IconRightOutlineRegular} size={14} /></lab.Button>}
       </div>
       {view.status === 'loading' && <lab.SkeletonRows n={4} avatar={20} label={t('loading')} />}
       {view.status === 'error' && <p className={`${css.uiReg} ${css.c3}`} style={{ padding: '4px 0' }}>{t('today.error')}</p>}

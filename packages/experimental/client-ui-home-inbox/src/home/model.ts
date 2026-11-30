@@ -89,14 +89,14 @@ export function timeText(t: HomeTranslate, row: HomeAgendaRow, now: number): str
  * Source line under an agenda row title.
  * @param t - translator.
  * @param row - agenda row.
- * @returns "Calendar · 09:00–10:00" for a block, "Task · Ada" for a task.
+ * @returns "Calendar · 09:00–10:00" for a block, "CAN-142 · Ada" for a task ("Task" without a key).
  */
 export function sourceText(t: HomeTranslate, row: HomeAgendaRow): string {
   if (row.type === 'block') {
     const range = row.startsAt === undefined || row.endsAt === undefined ? '' : ` · ${clock(row.startsAt)}–${clock(row.endsAt)}`
     return `${t('today.calendar')}${range}`
   }
-  return `${t('today.task')} · ${row.who?.name ?? t('today.unassigned')}`
+  return `${row.key ?? t('today.task')} · ${row.who?.name ?? t('today.unassigned')}`
 }
 
 /**

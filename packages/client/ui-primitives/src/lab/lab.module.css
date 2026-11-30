@@ -569,7 +569,7 @@ button.schip:hover { background: var(--dsw-state-hover); }
 .collapse { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows var(--dsw-dur-move) var(--dsw-ease-out), opacity var(--dsw-dur-move-fast) var(--dsw-ease-standard); }
 .collapse[data-open='true'] { grid-template-rows: 1fr; opacity: 1; }
 .collapseIn { min-height: 0; overflow: hidden; }
-.csumH { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 32px; padding: 0 6px; border-radius: var(--dsw-radius-6); color: var(--dsw-text-2); font-size: 13px; text-align: left; }
+.csumH { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 32px; padding: 0 6px; border: 0; background: none; cursor: pointer; border-radius: var(--dsw-radius-6); color: var(--dsw-text-2); font-family: inherit; font-size: 13px; text-align: left; }
 .csumH:hover { background: var(--dsw-state-hover); color: var(--dsw-text-1); }
 .csumS { color: var(--dsw-text-3); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .csumIc { margin-left: auto; flex: none; color: var(--dsw-text-3); transition: transform var(--dsw-dur-move-fast) var(--dsw-ease-out); }

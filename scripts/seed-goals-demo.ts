@@ -96,44 +96,60 @@ async function seedWorkday(
     return date
   }
   const project = (await registry.applyProject({ spaceId, actorId: members.ada, action: 'create', requestId: 'seed-launch', project: { title: 'Launch' } })).projectId
-  const scout = (await registry.upsertAgent({
-    spaceId, name: 'Scout', duty: 'Research', instructions: '', modelId: 'cantilune/default', toolPreset: 'read', mayOwnTasks: true,
+  const agent = async (name: string, duty: string) => (await registry.upsertAgent({
+    spaceId, name, duty, instructions: '', modelId: 'cantilune/default', toolPreset: 'read', mayOwnTasks: true,
     avatar: { kind: 'monogram' }, shareLevel: 'interact',
   })).id
-  const task = async (title: string, due: Date, owner: { person?: string; agent?: string }) => {
-    await registry.createPage({
+  const scout = await agent('Scout', 'Research')
+  const atlas = await agent('Atlas', 'Engineering')
+  const nova = await agent('Nova', 'Operations')
+  const task = async (title: string, due: Date, owner: { person?: string; agent?: string }, run = false) => {
+    const page = await registry.createPage({
       spaceId, actorId: members.ada, requestId: `seed-${title}`, title, kind: 'task', bodyKind: 'prose', mediaType: 'text/plain', initialTaskProjectId: project,
       ...owner.agent === undefined ? {} : { assigneeAgentId: owner.agent },
       taskAgreement: { requestId: `seed-${title}`, objective: title, acceptanceCriteria: '', ...owner.person === undefined ? {} : { ownerPersonId: owner.person }, dueAt: due.toISOString() },
     })
+    if (run) {
+      await registry.transitionTask(page.page.id, 'queued', members.ada)
+      await registry.transitionTask(page.page.id, 'running', members.ada)
+    }
   }
+  const day = (offset: number, hours = 17): Date => new Date(at(hours).getTime() + offset * 86_400_000)
   await task('Send the launch report', at(17), { person: members.ada })
   await task('Review the pricing page', at(15), { agent: scout })
   await task('Collect partner feedback', new Date(now - 86_400_000), { person: members.ada })
-  await task('Plan the offsite', new Date(now + 3 * 86_400_000), { person: members.ada })
+  await task('Plan the offsite', day(3), { person: members.ada })
+  await task('Fix the idle-login timeout', day(2), { agent: atlas }, true)
+  await task('Draft the v2.0 release notes', day(3), { agent: scout }, true)
+  await task('Write the incident triage runbook', day(9), { agent: nova }, true)
+  await task('Reconcile the vendor invoices', day(1), { agent: nova }, true)
   const blocks = await ctx.storageDomain.open(plannerBlockDomain)
   await blocks.transaction((tx) => {
     const put = (title: string, kind: 'event' | 'focus', start: Date, end: Date) => {
       const id = randomUUID()
       tx.table('blocks').put(id, { id, spaceId, principalId: members.ada, title, kind, start: start.toISOString(), end: end.toISOString(), revision: 1 } as never)
     }
-    put('Launch standup', 'event', at(9, 30), at(10))
-    put('Deep work: pricing', 'focus', at(13), at(15))
+    put('Focus: review the sandbox plan', 'focus', at(9), at(11))
+    put('Release review', 'event', at(14), at(15))
   })
   const stub = new Proxy({}, { get: (_target, key) => key === 'get' ? () => undefined : key === 'list' ? () => [] : () => () => undefined })
   ctx.provide('residents', stub as never)
   ctx.provide('residentBindings', stub as never)
   await ctx.plugin(humanInbox)
-  const from = { kind: 'human', principal: members.bo } as const
-  const post = (kind: 'approval' | 'question' | 'draft', title: string, body: string, extra: object) =>
-    ctx.humanInbox.post({ kind, to: [members.ada], from: from, title, body, ...extra })
-  await post('approval', 'Send the contract to Acme', 'Bo wants to send the signed contract.', {
-    risk: { level: 'high', sandboxMode: 'workspace-write', note: 'Sends a document outside the workspace.' },
-  })
-  await post('question', 'Which headline should we ship?', 'Two headlines tested equally.', {
-    question: { questions: [{ id: 'q1', question: 'Which headline?', options: [{ label: 'Calm' }, { label: 'Bold' }] }] },
-  })
-  await post('draft', 'Reply to the investor update', 'A short reply is ready.', { draft: { to: ['investor@example.com'], subject: 'Update', body: 'Thanks for the note.' } })
+  const person = (principal: string) => ({ kind: 'human', principal }) as const
+  const resident = (name: string) => ({ kind: 'agent', resident: name as never }) as const
+  const post = (kind: 'approval' | 'question' | 'draft', from: ReturnType<typeof person> | ReturnType<typeof resident>, title: string, body: string, extra: object) =>
+    ctx.humanInbox.post({ kind, to: [members.ada], from, title, body, ...extra })
+  const risk = (level: 'medium' | 'high', note: string) => ({ risk: { level, sandboxMode: level === 'high' ? 'danger-full-access' : 'workspace-write', note } })
+  const ask = (question: string, ...options: string[]) => ({ question: { questions: [{ id: 'q1', question, options: options.map(label => ({ label })) }] } })
+  await post('approval', person(members.bo), 'Send the contract to Acme', 'Bo wants to send the signed contract.', risk('high', 'Sends a document outside the workspace.'))
+  await post('question', person(members.bo), 'Which headline should we ship?', 'Two headlines tested equally.', ask('Which headline?', 'Calm', 'Bold'))
+  await post('draft', person(members.cy), 'Review the v2.0 release notes', 'Cy drafted the notes.', { draft: { to: ['team@example.com'], subject: 'v2.0', body: 'Highlights of v2.0.' } })
+  await post('approval', resident('Scout'), 'Scout wants to run the core package tests', 'Runs the unit tests of the core package.', risk('medium', 'Runs commands in the workspace.'))
+  await post('approval', resident('Atlas'), 'Atlas wants to push to main', 'Pushes the idle-login fix.', risk('high', 'Writes to a shared branch.'))
+  await post('question', resident('Nova'), 'Vendor 1042 has no invoice and needs your decision', 'Pay now or wait for the invoice.', ask('Pay Vendor 1042 now?', 'Pay', 'Wait'))
+  await post('question', resident('Scout'), 'The launch slips to Dec 3: notify customers?', 'Customers were told Dec 2.', ask('Notify customers?', 'Notify', 'Hold'))
+  await post('draft', resident('Atlas'), 'Reply to the investor update', 'A short reply is ready.', { draft: { to: ['investor@example.com'], subject: 'Update', body: 'Thanks for the note.' } })
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

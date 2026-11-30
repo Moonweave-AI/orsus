@@ -240,6 +240,7 @@ export class HomeDomain {
         : meta?.ownerPrincipalId == null ? undefined : { id: meta.ownerPrincipalId, name: names.get(meta.ownerPrincipalId) ?? meta.ownerPrincipalId, kind: 'human' as const }
       const row: HomeAgendaRow = {
         id: page.id, type: 'task', title: page.title, running, done: !open,
+        key: page.taskKey,
         ...dueAt === undefined || Number.isNaN(dueAt) ? {} : { dueAt },
         ...owner === undefined ? {} : { who: owner },
       }
