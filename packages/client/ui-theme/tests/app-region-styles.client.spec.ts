@@ -45,8 +45,6 @@ const CONVERSATION = 'client/ui-conversation/src/client/skeleton/ConversationRoo
 const DOCKKIT = 'client/ui-dockkit/src/components/dockkit.module.css'
 const PLUGIN_MANAGER = 'client/ui-plugin-manager/src/client/PluginManagerPage.module.css'
 const PLATFORM_OVERLAY = 'client/ui-settings-account/src/client/PlatformOverlay.module.css'
-const WORK_PAGES = 'client/ui-space/src/client/SpaceWorkPages.module.css'
-const WORK_MARKUP = 'client/ui-space/src/client/SpaceTeamWorkbench.tsx'
 
 /**
  * One chrome row: the sheet that lays it out, the markup that marks it, and the
@@ -138,17 +136,6 @@ const CHROME_ROWS: readonly ChromeRow[] = [
     file: 'client/ui-space/src/client/SpaceFilesPage.module.css',
     selector: '.header',
     markup: 'client/ui-space/src/client/SpaceFilesPage.tsx',
-  },
-  {
-    file: WORK_PAGES,
-    selector: '.detailHeader',
-    markup: WORK_MARKUP,
-  },
-  {
-    file: WORK_PAGES,
-    selector: '.taskBar',
-    markup: WORK_MARKUP,
-    height: ['min-height', '36px'],
   },
 ]
 

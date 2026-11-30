@@ -2275,7 +2275,6 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
       'client-ui-plugin-manager PluginManagerPage',
       'client-ui-settings-general SettingsPageOutlet',
       'client-ui-space SpacePage',
-      'client-ui-space SpaceTeamWorkbench',
       'client-ui-space SpaceFilesPage',
       'client-ui-workspace SessionManager',
       'experimental-client-ui-goals-dashboards Authorized',
