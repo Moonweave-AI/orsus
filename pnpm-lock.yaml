@@ -12909,12 +12909,18 @@ importers:
       '@moonweaveai/dsh-agent-loop-testkit':
         specifier: workspace:*
         version: link:../../test-support/agent-loop-testkit
+      '@moonweaveai/dsh-experimental-automations':
+        specifier: workspace:*
+        version: link:../automations
       '@moonweaveai/dsh-experimental-autonomy':
         specifier: workspace:*
         version: link:../autonomy
       '@moonweaveai/dsh-experimental-human-inbox':
         specifier: workspace:*
         version: link:../human-inbox
+      '@moonweaveai/dsh-experimental-objectives':
+        specifier: workspace:*
+        version: link:../objectives
       '@moonweaveai/dsh-experimental-org':
         specifier: workspace:*
         version: link:../org

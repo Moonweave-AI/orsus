@@ -205,7 +205,7 @@ describe('member actions', () => {
     expect(removed.ok).toBe(true)
     expect(changes.at(-1)?.patches[0]).toMatchObject({ kind: 'person', id: member, op: 'drop' })
     expect(domain.get('person', EntityId(member), human(owner))).toBeUndefined()
-    await expect(act('removeMember', { id: member, reassignTo: 'x' }, human(owner))).resolves.toMatchObject({ reason: { key: 'person.field-unsupported' } })
+    await expect(act('removeMember', { id: member, reassignTo: 'x' }, human(owner))).resolves.toMatchObject({ reason: { key: 'person.not-found' } })
     await expect(act('removeMember', { id: member }, human(owner))).resolves.toMatchObject({ reason: { key: 'person.not-found' } })
   })
 })

@@ -11,6 +11,8 @@
     { "path": "../resident" },
     { "path": "../org" },
     { "path": "../autonomy" },
+    { "path": "../automations" },
+    { "path": "../objectives" },
     { "path": "../resident-profile-controller" },
     { "path": "../workspace-domain" },
     { "path": "../../../vendor/cosmokit" },

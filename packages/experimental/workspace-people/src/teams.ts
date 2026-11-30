@@ -10,6 +10,7 @@ import {
 } from '@moonweaveai/dsh-experimental-workspace-domain'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import { personEntity } from './people.ts'
+import { openHolder, personId, revisionOf, roleEntity, rolePatches, teamEntity } from './orgEntities.ts'
 import {
   PERSON_KIND, ROLE_KIND, TEAM_KIND, bump, dropPatch, invalid, memberRef, pageOf, putPatch, putPatches, requireManager, revOf, translate,
   type PeopleContext, type PeopleEnv,
@@ -36,44 +37,6 @@ const updateRoleInput = z.object({
   patch: z.object({ name: name.optional(), team: z.string().min(1).optional(), desc: z.string().trim().max(400).optional() }),
 })
 const assignRoleInput = z.object({ role: z.string().min(1), holder: z.string().min(1).nullable() })
-
-/** The open holder of a role; a coordinator role that was never minted has none. */
-function openHolder(ctx: PeopleContext, roleId: RoleId): MemberRef | undefined {
-  if (ctx.org.role(roleId) === undefined) return undefined
-  return ctx.org.assignments(roleId).find(row => row.until === undefined)?.member
-}
-
-const personId = (member: MemberRef | undefined): string | undefined =>
-  member === undefined ? undefined : member.kind === 'human' ? member.principal : member.resident
-
-const revisionOf = ({ revision = 1 }: Circle): number => revision
-
-function teamEntity({ ctx, domain }: PeopleEnv, circle: Circle): WorkspaceEntity {
-  const owner = personId(openHolder(ctx, circle.coordinatorRole))
-  return {
-    id: EntityId(circle.id),
-    rev: (revisionOf(circle)) + revOf(domain, TEAM_KIND, circle.id),
-    name: circle.name,
-    purpose: circle.purpose,
-    domains: [...circle.domains],
-    coordinatorRole: circle.coordinatorRole,
-    ...circle.parent === undefined ? {} : { parent: circle.parent },
-    ...owner === undefined ? {} : { owner },
-  }
-}
-
-function roleEntity({ ctx, domain }: PeopleEnv, role: Role): WorkspaceEntity {
-  const holder = personId(openHolder(ctx, role.id))
-  return {
-    id: EntityId(role.id),
-    rev: revOf(domain, ROLE_KIND, role.id) + 1,
-    name: role.name,
-    team: role.circleId,
-    desc: role.purpose,
-    accountabilities: [...role.accountabilities],
-    ...holder === undefined ? {} : { holder },
-  }
-}
 
 function activeCircle(ctx: PeopleContext, id: string): Circle {
   const circle = ctx.org.circle(CircleId(id))
@@ -121,17 +84,6 @@ async function personPatches(env: PeopleEnv, spaceId: string, ids: readonly (str
     entities.push(personEntity(env.ctx, env.domain, id, spaceId))
   }
   return putPatches(PERSON_KIND, entities)
-}
-
-/** Patches for roles whose team or tombstone changed. */
-async function rolePatches(env: PeopleEnv, ids: readonly string[]): Promise<EntityPatch[]> {
-  const patches: EntityPatch[] = []
-  for (const id of ids) {
-    const rev = await bump(env.domain, ROLE_KIND, id)
-    const role = env.ctx.org.role(RoleId(id))
-    patches.push(role === undefined ? dropPatch(ROLE_KIND, id, rev + 1) : putPatch(ROLE_KIND, roleEntity(env, role)))
-  }
-  return patches
 }
 
 async function teamOutcome(env: PeopleEnv, id: string, extra: readonly EntityPatch[] = []): Promise<ApplyOutcome<JsonValue>> {
