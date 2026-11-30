@@ -120,7 +120,7 @@ async function main(): Promise<void> {
   const approval = { kind: 'human' as const, principal: owner, at: new Date(), requestId: 'seed-comms-demo' }
   for (const agent of DEMO_AGENTS) {
     const id = ResidentId(agent.key)
-    await ctx.residents.provision({ id, name: agent.name, charter: charter(space.id, owner, 3) } as never, approval as never)
+    await ctx.residents.provision({ id, name: agent.name, charter: charter(space.id, owner, 3) } as never, approval)
     people.set(agent.key, id)
   }
 
@@ -133,7 +133,7 @@ async function main(): Promise<void> {
     if (!result.ok) throw new Error(`${name} failed: ${result.status} ${JSON.stringify('reason' in result ? result.reason : null)}`)
     return result.value as string
   }
-  const memberRef = (key: string): MemberRef => DEMO_AGENTS.some(a => a.key === key) ? { kind: 'agent', resident: ResidentId(key) } : { kind: 'human', principal: people.get(key)! } as MemberRef
+  const memberRef = (key: string): MemberRef => DEMO_AGENTS.some(a => a.key === key) ? { kind: 'agent', resident: ResidentId(key) } : { kind: 'human', principal: people.get(key)! }
 
   const channels = new Map<string, string>()
   for (const conv of DEMO_CONVERSATIONS) {
@@ -156,7 +156,7 @@ async function main(): Promise<void> {
   }
 
   // Retiring after the conversations exist leaves the direct message read-only.
-  for (const agent of DEMO_AGENTS) if (agent.retired === true) await ctx.residents.archive(ResidentId(agent.key), approval as never)
+  for (const agent of DEMO_AGENTS) if (agent.retired === true) await ctx.residents.archive(ResidentId(agent.key), approval)
   const sessions = new Map<string, string>()
   for (const session of DEMO_SESSIONS) {
     const id = await act('createSession', { agent: session.agent, title: session.title, sessionId: `product-${session.key}`, ...'task' in session ? { task: session.task } : {}, ...'project' in session ? { project: session.project } : {} })

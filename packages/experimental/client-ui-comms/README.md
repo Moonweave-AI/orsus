@@ -31,7 +31,7 @@ Mount the package in a Web profile after the workspace store and the sidebar. Th
 - name: '@moonweaveai/dsh-experimental-client-ui-comms'
 ```
 
-It registers the `comms-messages` and `comms-inbox` main panels with sidebar entries, and exports the Session panel for the Session header.
+It registers the `comms-messages` and `comms-inbox` main panels with sidebar entries, and mounts the Session panel in the Session header seat `conversation.session.header.utilities`.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
@@ -59,7 +59,7 @@ Independent; the package contributes nothing to a model request.
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **Session panel.** The panel is exported but is not mounted in the Session header until the product session id maps to a work-session record.
+- **Session panel.** The header button appears only when a work session stores the open product Session id in `sessionId`; a Session without such a record shows no button, and creating the record is the `createSession` action.
 - **Older pages.** The previous Space chat and Inbox pages in `client-ui-space-chat` and `client-ui-home-inbox` remain until the command palette and the slot catalog stop referring to them.
 
 <a id="dev-note"></a>

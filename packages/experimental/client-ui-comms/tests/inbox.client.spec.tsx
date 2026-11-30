@@ -46,7 +46,7 @@ describe('states', () => {
   it('shows the list with the waiting count and tab counts (Data)', () => {
     setup([item('a'), item('b', { kind: 'info', body: 'Done building.' }), item('c', { status: 'allowed', decidedBy: 'chika', decidedAt: NOW })])
     expect(screen.getByText('1 waiting on you')).toBeTruthy()
-    expect(screen.getByRole('tab', { name: /Needs you/ })).toBeTruthy()
+    expect(screen.getByRole('tab', { name: /Priority/ })).toBeTruthy()
     expect(screen.getByText('Item a')).toBeTruthy()
     expect(screen.getByText('Medium risk')).toBeTruthy()
     fireEvent.click(screen.getByRole('tab', { name: /Done/ }))
@@ -73,12 +73,13 @@ describe('states', () => {
 
   it('explains each empty tab and a search or filter with no match', () => {
     setup([item('a', { kind: 'info' }), item('b', { kind: 'question' })])
-    fireEvent.click(screen.getByRole('tab', { name: /Later/ }))
+    fireEvent.click(screen.getByRole('tab', { name: /Snoozed/ }))
     expect(screen.getByText('Nothing in Later')).toBeTruthy()
     fireEvent.click(screen.getByRole('tab', { name: /Done/ }))
     expect(screen.getByText('Nothing handled yet')).toBeTruthy()
-    fireEvent.click(screen.getByRole('tab', { name: /Needs you/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'Update' }))
+    fireEvent.click(screen.getByRole('tab', { name: /Priority/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Filter by type' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Update' }))
     expect(screen.getByText('Nothing matches the filter')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Clear filter' }))
     fireEvent.change(screen.getByRole('textbox', { name: 'Search inbox' }), { target: { value: 'zzz' } })
@@ -281,7 +282,7 @@ describe('read marks, Later, and keys', () => {
     expect(screen.getByText('The agent is waiting, so this cannot be snoozed')).toBeTruthy()
     cleanup()
     const calls = setup([item('q', { kind: 'question', snoozedUntil: NOW + 3_600_000 })], {}, 'q')
-    expect(screen.getAllByText('Later').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Snoozed').length).toBeGreaterThan(0)
     fireEvent.click(screen.getByRole('button', { name: 'Wake now' }))
     await waitFor(() => { expect(calls.onSnooze).toHaveBeenCalledWith('q', null) })
     fireEvent.click(screen.getByRole('button', { name: 'Reschedule' }))
@@ -297,12 +298,12 @@ describe('read marks, Later, and keys', () => {
     expect(tabOf(item('i', { kind: 'info' }), NOW)).toBe('updates')
     setup([item('a', { kind: 'question', title: 'Second', snoozedUntil: NOW + 7_200_000 }),
       item('b', { kind: 'question', title: 'First', snoozedUntil: NOW + 3_600_000 })])
-    fireEvent.click(screen.getByRole('tab', { name: /Later/ }))
+    fireEvent.click(screen.getByRole('tab', { name: /Snoozed/ }))
     expect(screen.getAllByText(/^(First|Second)$/).map(row => row.textContent)).toEqual(['First', 'Second'])
     expect(snoozePresets(NOW, t).length).toBeGreaterThanOrEqual(3)
   })
 
-  it('moves with J and K, steps with the pane controls, searches with /, and closes', () => {
+  it('moves with J and K, steps with the pane controls, searches with /, and closes', async () => {
     setup([item('a', { at: NOW - 60_000 }), item('b', { at: NOW - 120_000 })], {}, 'a')
     expect(screen.getByText('1 / 2')).toBeTruthy()
     fireEvent.keyDown(window, { key: 'j' })
@@ -315,7 +316,7 @@ describe('read marks, Later, and keys', () => {
     fireEvent.keyDown(window, { key: '/' })
     expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Search inbox' }))
     fireEvent.click(screen.getByRole('button', { name: 'Close reading pane' }))
-    expect(screen.queryByRole('complementary')).toBeNull()
+    await waitFor(() => { expect(screen.queryByRole('complementary')).toBeNull() })
   })
 
   it('dismisses an open update with E and advances', async () => {

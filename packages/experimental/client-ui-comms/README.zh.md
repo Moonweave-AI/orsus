@@ -31,7 +31,7 @@ kind: "package-reference"
 - name: '@moonweaveai/dsh-experimental-client-ui-comms'
 ```
 
-它注册 `comms-messages` 和 `comms-inbox` 两个主面板及侧栏入口，并导出供会话头部使用的会话面板。
+它注册 `comms-messages` 和 `comms-inbox` 两个主面板及侧栏入口，并把会话面板挂载到会话头部的 `conversation.session.header.utilities` 位置。
 
 <a id="understand-the-implementation"></a>
 ## 了解实现
@@ -59,7 +59,7 @@ kind: "package-reference"
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **会话面板。** 面板已导出，但在产品会话 id 映射到工作会话记录之前，不会挂载到会话头部。
+- **会话面板。** 只有当某个工作会话的 `sessionId` 保存了当前产品会话 id 时，头部才显示该按钮；没有这条记录的会话不显示按钮，创建记录用 `createSession` 动作。
 - **旧页面。** `client-ui-space-chat` 和 `client-ui-home-inbox` 中原有的空间聊天和收件箱页面保留，直到命令面板和槽位目录不再引用它们。
 
 <a id="dev-note"></a>

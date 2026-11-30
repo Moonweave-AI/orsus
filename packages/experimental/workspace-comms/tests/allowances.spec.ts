@@ -104,4 +104,14 @@ describe('allowance kind', () => {
     await host.settle()
     expect(host.allowances.records).toHaveLength(1)
   })
+
+  it('grants an hour allowance without a session even when the agent has an open one', async () => {
+    const host = await setup()
+    const actor = host.human(host.owner)
+    const created = await host.act(actor, 'createSession', { agent: 'scout', title: 'Work', sessionId: 'product-1' })
+    expect(created.ok).toBe(true)
+    const hour = await host.act(actor, 'grantAllowance', { agent: 'scout', capability: 'run-code', scope: 'hour' })
+    expect(hour.ok).toBe(true)
+    expect(host.allowances.records[0]).toMatchObject({ scope: 'hour', sessionId: undefined })
+  })
 })

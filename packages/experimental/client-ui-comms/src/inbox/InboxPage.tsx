@@ -241,13 +241,13 @@ export function InboxPage(props: InboxPageProps) {
       </lab.PageFrame></div>
       <lab.OverlayPanel open={current !== undefined} onClose={() => { onSelect(undefined) }} dockKey="inbox" width={560} label={t('readingPane')}>
         {current !== undefined && (
-          <aside className={css.pane} aria-label={t('readingPane')}>
+          <div className={css.pane}>
             <Reading key={current.id} item={current} people={byId} now={now} t={t}
               position={index >= 0 ? [index + 1, list.length] : undefined}
               onAllow={props.onAllow} onDeny={props.onDeny} onAnswer={props.onAnswer} onRead={onRead} onSnooze={props.onSnooze}
               onDismiss={props.onDismiss} onRestore={props.onRestore} onOpenSession={props.onOpenSession}
               onDone={() => { advance(current.id) }} onClose={() => { onSelect(undefined) }} onStep={step} />
-          </aside>
+          </div>
         )}
       </lab.OverlayPanel>
     </div>
