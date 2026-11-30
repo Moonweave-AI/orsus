@@ -334,7 +334,7 @@ export function Customize({ t, useModel, commands }: CustomizeProps): ReactNode 
   return (
     <div className={css.cz}>
       <div className={css.main} role="region" aria-label={t('customize')}>
-        <PageFrame width="wide" className={css.in}>
+        <PageFrame width="wide" className={css.in} style={{ boxSizing: 'border-box' }}>
           <PageHeader title={t('customize')} desc={t('managePluginsConnectedAppsAnd')} actions={primary} />
           {!model.online && <div className={css.banner} data-v="warning" role="status">{t('youAreOfflineChangesSync')}</div>}
           <Tabs value={tab} onChange={(id) => { go(id as Tab) }} items={[

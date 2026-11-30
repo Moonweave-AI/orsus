@@ -124,7 +124,7 @@ export function Settings({ t, useModel, commands }: SettingsProps): ReactNode {
   else body = <CredentialsSection t={t} model={model} onAdd={() => { setDialog({ kind: 'add' }) }} onRotate={(id) => { run(commands.rotateCredential(id), t('rotated')) }} onDelete={(credential) => { setDialog({ kind: 'delete', credential }) }} />
   const sections = [{ id: 'agents' as const, label: t('agents') }, { id: 'credentials' as const, label: t('credentials') }]
   return (
-    <PageFrame width="wide">
+    <PageFrame width="wide" style={{ boxSizing: 'border-box' }}>
       <PageHeader title={t('settings')} desc={t('agentAutonomyAllowancesAndCredential')} />
       {!model.online && <div className={css.banner} role="status">{t('youAreOfflineChangesSync')}</div>}
       <div className={css.layout}>
