@@ -14,21 +14,23 @@ import type {} from '@moonweaveai/dsh-experimental-resident-profile-controller'
 import type {} from '@moonweaveai/dsh-experimental-workspace-domain'
 import type {} from '@moonweaveai/dsh-space'
 import type {} from '@moonweaveai/dsh-member-preferences'
+import type {} from '@moonweaveai/dsh-experimental-autonomy'
 import { registerPeople } from './people.ts'
 import { peopleDomainSpec } from './schema.ts'
 import { registerSpaces } from './spaces.ts'
-import { PERSON_KIND, ROLE_KIND, SPACE_KIND, TEAM_KIND, THEME_KIND } from './support.ts'
+import { PERSON_KIND, ROLE_KIND, SPACE_KIND, TEAM_KIND, THEME_KIND, ALLOWANCE_KIND } from './support.ts'
 import { registerTeams } from './teams.ts'
 import { registerThemes } from './themes.ts'
+import { registerAllowances } from './allowances.ts'
 
 export * from './schema.ts'
-export { PERSON_KIND, ROLE_KIND, SPACE_KIND, TEAM_KIND, THEME_KIND }
+export { PERSON_KIND, ROLE_KIND, SPACE_KIND, TEAM_KIND, THEME_KIND, ALLOWANCE_KIND }
 
 /** Cordis plugin name. */
 export const name = 'workspace-people'
 
 /** Cordis injected services. */
-export const inject = ['workspaceDomain', 'storageDomain', 'spaceRegistry', 'org', 'residents', 'agentManagement', 'memberPreferences']
+export const inject = ['workspaceDomain', 'storageDomain', 'spaceRegistry', 'org', 'residents', 'agentManagement', 'memberPreferences', 'autonomyAllowances']
 
 /** Configuration of the people kinds. */
 export interface Config {
@@ -58,5 +60,6 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     yield registerTeams({ ctx, domain })
     yield registerSpaces({ ctx, domain })
     yield registerThemes({ ctx, domain })
+    yield registerAllowances({ ctx, domain })
   }, 'workspace-people')
 }

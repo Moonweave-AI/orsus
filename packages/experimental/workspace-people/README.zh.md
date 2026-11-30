@@ -41,6 +41,7 @@ kind: "package-reference"
 | `team` | 组织 circle | `name`、`purpose`、`owner`（协调角色的持有人）、`coordinatorRole`、`parent` |
 | `role` | 组织角色 | `name`、`team`、`desc`、`holder`；团队的协调角色不对外提供 |
 | `space` | 空间注册表 | `name`、`status`（`active` 或 `trashed`）、`archived`、`members` |
+| `allowance` | 自治许可存储 | `agent`、`capability`、`scope`、`by`、`createdAt`、`expiresAt`、`status`（`active`、`revoked`、`expired`、`ended`）、`uses`、`session`；`revokeAllowance` 仅限成员且不可撤销 |
 | `theme` | 成员偏好 | `name`、`base`、`accent`（1 到 8）、`density`、`builtin`、`active`；仅限当前成员，并提供内置的 `light` 和 `dark` |
 
 权限与实验室一致。`inviteMember`、`removeMember`、`setAccess`、`retireAgent`、`restoreAgent` 和 `deleteSpace` 为敏感动作：成员直接执行，非 Full 的智能体需要请求批准。其他动作为常规动作。成员必须是空间所有者或管理员；智能体的资格由生命周期服务检查。需要空间主体的成员动作（`inviteMember`、`removeMember`、`setMemberRole`、`createSpace`）会以 `people.human-only` 拒绝智能体操作者。
@@ -55,6 +56,7 @@ kind: "package-reference"
 | [`src/people.ts`](src/people.ts) | `person` 类型、智能体和成员动作 |
 | [`src/teams.ts`](src/teams.ts) | `team` 和 `role` 类型、团队、角色和任职动作 |
 | [`src/spaces.ts`](src/spaces.ts) | `space` 类型和空间动作 |
+| [`src/allowances.ts`](src/allowances.ts) | `allowance` 类型和 `revokeAllowance` |
 | [`src/themes.ts`](src/themes.ts) | 成员范围的 `theme` 类型、`saveTheme`、`useTheme`、`deleteTheme` 和作为逆操作的 `restoreAppearance` |
 | [`src/support.ts`](src/support.ts) | 修订计数、失败转换、管理者检查、补丁辅助 |
 | [`src/schema.ts`](src/schema.ts) | `workspace_people` 存储域 |
@@ -86,7 +88,7 @@ kind: "package-reference"
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **未注册的类型和动作。** `plugin`、`skill`、`credential` 和 `allowance` 类型，以及 `setAutonomy`、`setDefaultAutonomy`、`deleteRole`、`acceptInvite`、`purge`、`installPlugin`、`removePlugin`、`setPluginEnabled`、`expireConnectorAuth`、`reauthConnector`、`createSkill`、`updateSkill`、`assignSkill`、`deleteSkill`、`restoreSkill`、`createCredential`、`rotateCredential`、`deleteCredential` 和 `grantAllowance` 动作，等待各自的所有者。
+- **未注册的类型和动作。** `plugin`、`skill` 和 `credential` 类型，以及 `setAutonomy`、`setDefaultAutonomy`、`deleteRole`、`acceptInvite`、`purge`、`installPlugin`、`removePlugin`、`setPluginEnabled`、`expireConnectorAuth`、`reauthConnector`、`createSkill`、`updateSkill`、`assignSkill`、`deleteSkill`、`restoreSkill`、`createCredential`、`rotateCredential`、`deleteCredential` 和 `grantAllowance`（自治许可存储只在批准决定时授予）动作，等待各自的所有者。
 - **人员字段。** `about`、`avatar`、`title`、`email`、`duties` 和 `autonomy` 目前没有存储位置。
 - **离职级联。** `removeMember` 和 `retireAgent` 不会重新分配工作；`retireAgent` 只返回 resident profile controller 的归档级联。
 - **邀请。** `inviteMember` 立即创建成员并使用临时密码，只有人类邀请者会在结果中收到该密码；目前还没有 `invited` 状态。

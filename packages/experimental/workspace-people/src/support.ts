@@ -34,6 +34,7 @@ export const TEAM_KIND = 'team'
 export const ROLE_KIND = 'role'
 export const SPACE_KIND = 'space'
 export const THEME_KIND = 'theme'
+export const ALLOWANCE_KIND = 'allowance'
 
 /**
  * Build a refusal result.

@@ -2576,8 +2576,8 @@ export interface Config {
 
 ## `@moonweaveai/dsh-experimental-workspace-people`
 
-- `inject`: `workspaceDomain` · `storageDomain` · `spaceRegistry` · `org` · `residents` · `agentManagement` · `memberPreferences`
-- `source`: [`packages/experimental/workspace-people/src/index.ts:34`](../packages/experimental/workspace-people/src/index.ts)
+- `inject`: `workspaceDomain` · `storageDomain` · `spaceRegistry` · `org` · `residents` · `agentManagement` · `memberPreferences` · `autonomyAllowances`
+- `source`: [`packages/experimental/workspace-people/src/index.ts:36`](../packages/experimental/workspace-people/src/index.ts)
 
 ```ts config-catalog
 /** Configuration of the people kinds. */

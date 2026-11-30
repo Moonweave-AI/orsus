@@ -10,6 +10,7 @@
   "references": [
     { "path": "../resident" },
     { "path": "../org" },
+    { "path": "../autonomy" },
     { "path": "../resident-profile-controller" },
     { "path": "../workspace-domain" },
     { "path": "../../../vendor/cosmokit" },

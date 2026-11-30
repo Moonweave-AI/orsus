@@ -9,6 +9,7 @@ import { Config as OrgConfig, createOrgPlugin } from '@moonweaveai/dsh-experimen
 import type { HumanInboxItem, InboxChangeListener, NewInboxItem } from '@moonweaveai/dsh-experimental-human-inbox/types'
 import * as domainPlugin from '@moonweaveai/dsh-experimental-workspace-domain'
 import type { ActResult, WorkspaceActor, WorkspaceChange } from '@moonweaveai/dsh-experimental-workspace-domain'
+import type { AllowanceRecord } from '@moonweaveai/dsh-experimental-autonomy'
 import * as plugin from '../src/index.ts'
 
 interface Capabilities {
@@ -84,6 +85,17 @@ export async function setup(options: { defaultAgentModel?: string } = {}) {
   ctx.provide('autonomyCaps', { capOf: () => undefined } as never)
   ctx.provide('residentControls', { isResidentFrozen: (id: string) => id === 'ask' && frozen.value } as never)
   const frozen = { value: false }
+  const allowances = new Map<string, AllowanceRecord>()
+  ctx.provide('autonomyAllowances', {
+    get: (id: string) => allowances.get(id),
+    list: () => [...allowances.values()],
+    statusOf: (record: AllowanceRecord) => record.revokedAt === undefined ? 'active' : 'revoked',
+    revoke: (id: string, by: string) => {
+      const next = { ...allowances.get(id)!, revokedAt: 100, revokedBy: by }
+      allowances.set(id, next)
+      return Promise.resolve(next)
+    },
+  } as never)
   await ctx.plugin(createOrgPlugin({ clock }), OrgConfig({ ownerPrincipal: owner }))
   ctx.provide('verifiedSpaceMember', ((peer: { member?: unknown }) => peer.member) as never)
   const lifecycle = {
@@ -139,7 +151,8 @@ export async function setup(options: { defaultAgentModel?: string } = {}) {
     return ctx.workspaceDomain.undo(result.undo.id, actor)
   }
   return {
-    ctx, registry, space, owner, admin, member, guest, residents, resident, lifecycle, frozen, changes, human, agent, act, undo, clock,
+    ctx, registry, space, owner, allowances, admin, member, guest, residents, resident, lifecycle, frozen, changes,
+    human, agent, act, undo, clock,
     domain: ctx.workspaceDomain,
   }
 }
