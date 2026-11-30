@@ -106,8 +106,10 @@ export function DocPage({ t, lang, now, commands, doc, docs, comments, people, b
         </div>
         <InlineText as="h1" className={css.title} value={title} onChange={setTitle} onCommit={rename} placeholder={t('title.placeholder')} ariaLabel={t('title.label')} />
         {empty ? null : <>
-          <PropertyGrid>{rows.slice(0, 3)}</PropertyGrid>
-          <lab.Collapse open={propsOpen}><PropertyGrid>{rows.slice(3)}</PropertyGrid></lab.Collapse>
+          <div className={css.props}>
+            <PropertyGrid>{rows.slice(0, 3)}</PropertyGrid>
+            <lab.Collapse open={propsOpen}><PropertyGrid>{rows.slice(3)}</PropertyGrid></lab.Collapse>
+          </div>
           <button type="button" className={css.more} onClick={() => { setPropsOpen(!propsOpen) }}>
             <I icon={propsOpen ? IconChevronDownOutlineRegular : IconChevronRightOutlineRegular} size={12} />
             {propsOpen ? t('props.hide') : t('props.more', { count: rows.length - 3 })}

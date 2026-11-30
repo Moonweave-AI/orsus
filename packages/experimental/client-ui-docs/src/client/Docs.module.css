@@ -27,6 +27,8 @@
 .icon { position: relative; display: grid; place-items: center; width: 56px; height: 56px; border-radius: 14px; background: var(--dsw-bg-canvas); color: var(--dsw-text-1); font-size: 28px; box-shadow: 0 0 0 1px var(--dsw-border-default), 0 0 0 4px var(--dsw-bg-canvas); z-index: 2; }
 button.icon:hover { background: var(--dsw-state-hover); }
 .title { margin: 8px 0 0; min-height: 36px; margin-left: -4px; padding: 0 4px; border-radius: var(--dsw-radius-6); font-size: 28px; line-height: 36px; font-weight: 600; letter-spacing: -0.022em; color: var(--dsw-text-1); }
+.props button { padding: 0 6px; border: 0; background: transparent; color: var(--dsw-text-1); font: inherit; opacity: 1; cursor: default; }
+.more { border: 0; background: transparent; cursor: pointer; }
 .more { display: flex; align-items: center; gap: 6px; width: fit-content; min-height: 32px; padding: 0 6px 0 0; color: var(--dsw-text-3); font-size: var(--dsw-font-size-13); }
 .more:hover { color: var(--dsw-text-1); }
 .hrSoft { height: 1px; margin: 14px 0 20px; background: var(--dsw-border-subtle); }
