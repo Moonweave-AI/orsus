@@ -3,10 +3,10 @@ import type { ShortcutCommandId, Shortcuts } from '@moonweaveai/dsh-client-short
 import type { ObservableSnapshot } from '@moonweaveai/dsh-client-store'
 import type { SidebarPanelMetadata } from './contract/slots.ts'
 
-/** Second key of each `g` sequence (`L` reaches Customize). */
+/** Second key of each `g` sequence (`L` reaches Customize, `C` the Calendar). */
 const SECOND_KEY_PANEL = new Map([
   ['KeyH', 'home'], ['KeyI', 'inbox'], ['KeyM', 'space-chat'],
-  ['KeyO', 'org-chart'], ['KeyT', 'teams'],
+  ['KeyO', 'org-chart'], ['KeyT', 'teams'], ['KeyC', 'calendar'],
   ['KeyG', 'goals'], ['KeyL', 'customize'],
 ])
 /** Find the registered panel for a jump target. */

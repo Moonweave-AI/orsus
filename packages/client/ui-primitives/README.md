@@ -44,7 +44,7 @@ Compose feature UI from these atoms whenever the web client needs a standard con
 <a id="component-catalog"></a>
 ### Component catalog
 
-Check this table before writing a control in a feature package. A plugin cannot import another plugin's component, so this package is the only place a control can be shared: reuse what fits, and lift a deliberate visual difference into a prop rather than starting a second copy.
+Check this table before writing a control in a feature package. A plugin cannot import another plugin's component, so this package is the only place a control can be shared: reuse what fits, and lift a deliberate visual difference into a prop rather than starting a second copy. The `lab` namespace (`import { lab } from '@moonweaveai/dsh-client-ui-primitives'`) holds the design-lab controls: Button, IconButton, Badge, Count, Chip, Tabs, Segmented, Field, Skeleton, EmptyState, ErrorState, PageHeader and Spin.
 
 | Export | What it is |
 |---|---|
@@ -190,6 +190,12 @@ Product icons render Lucide glyphs behind the stable `Icon<Glyph>Regular` and `I
 | `IconSendOutline` | `SendHorizontal` | 14 |
 | `IconQueueOutline` | `ListOrdered` | 14 |
 | `IconChecklistOutline` | `ListChecks` | 14 |
+| `IconHomeOutline` | `House` | 16 |
+| `IconInboxOutline` | `Inbox` | 16 |
+| `IconMessagesOutline` | `MessagesSquare` | 16 |
+| `IconFolderKanbanOutline` | `FolderKanban` | 16 |
+| `IconCalendarOutline` | `CalendarDays` | 16 |
+| `IconNetworkOutline` | `Network` | 16 |
 | `IconListPenOutline` | `NotebookPen` | 16 |
 | `IconGoalOutline` | `Target` | 16 |
 | `IconSparkle` | `Sparkles` | 16 |

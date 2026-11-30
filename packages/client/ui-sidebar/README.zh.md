@@ -29,7 +29,7 @@ kind: "package-reference"
 
 可选的 `sidebar.space.switcher` 席位显示当前 Space 和切换菜单。命令面板在 `sidebar.command` 放置**搜索或跳转…**入口。旁边的加号新建会话。`sidebar.actions` 在导航之后放置全局操作。
 
-面板导航之后依次显示 Space、文件和会话。Space 和文件区域填入 `sidebar.navigation`，会话浏览器填入 `sidebar.workspaces`，账号菜单填入 `sidebar.settings`。 收藏与最近同样填充 `sidebar.navigation`：收藏会固定当前面板并列出已固定的面板，最近列出最近打开的面板并提供清除操作。两个列表属于成员本人，作为成员偏好保存，所有设备显示同一份；浏览器存储只保留一份副本用于首屏和没有成员偏好的 Host，首次加载时会把仅存在于浏览器的列表发送给尚无列表的 Host。面板导航固定在顶部，这些分区在其下方滚动，收件箱是唯一的通知入口。
+面板导航之后依次显示 Space、文件和会话。Space 和文件区域填入 `sidebar.navigation`，会话浏览器填入 `sidebar.workspaces`，账号菜单填入 `sidebar.settings`。 最近填入会话浏览器之后的单例席位 `sidebar.recent`，“开始使用”胶囊填入账号页脚上方的单例席位 `sidebar.onboarding`。收藏同样填充 `sidebar.navigation`：收藏会固定当前面板并列出已固定的面板，最近列出最近打开的面板并提供清除操作。两个列表属于成员本人，作为成员偏好保存，所有设备显示同一份；浏览器存储只保留一份副本用于首屏和没有成员偏好的 Host，首次加载时会把仅存在于浏览器的列表发送给尚无列表的 Host。面板导航固定在顶部，这些分区在其下方滚动，收件箱是唯一的通知入口。
 
 ### Space 标识与新建会话
 
@@ -43,7 +43,7 @@ kind: "package-reference"
 
 ### 扁平导航
 
-侧栏用一个扁平列表显示已注册面板：`home`、`inbox`、`space-chat`（消息）、`teams`（项目与任务）、`goals`、`org-chart`，最后是自定义。自定义指向 `customize` 面板，名称由侧栏提供。`planner` 面板没有入口，仍可通过命令面板到达。其他已注册面板随后按注册顺序显示。导航行被弱化，让内容成为视觉重点；Space 树与 Workspace 会话位于其下的有界区块，内容为空时区块隐藏。Web 的 56px 窄栏显示每一行的图标。
+侧栏用一个扁平列表显示已注册面板：`home`、`inbox`、`space-chat`（消息）、`teams`（项目与任务）、`calendar`、`goals`、`org-chart`（组织与智能体）。`customize` 面板没有入口，由账号菜单或 `g l` 打开。`planner` 面板没有入口，仍可通过命令面板到达。其他已注册面板随后按注册顺序显示。导航行被弱化，让内容成为视觉重点；Space 树与 Workspace 会话位于其下的有界区块，内容为空时区块隐藏。Web 的 56px 窄栏显示每一行的图标。
 
 窄窗口通过抽屉显示导航。宽度小于 1024px 时使用顶部按钮，宽度为 760px 或更小时使用底部标签栏的「更多」。按 Esc 关闭抽屉，焦点回到打开抽屉的按钮。按钮在顶部与标签栏之间移动时保留焦点。
 

@@ -10,6 +10,8 @@ export interface HierarchyBarProps {
   readonly trailText: PropsLocale<'shortcuts.layout'>['t']
   /** Quiet icon actions at the bar's right end. */
   readonly barActions?: ReactNode
+  /** The Space that owns the page; rendered as the first crumb when its occupant renders content. */
+  readonly spaceRoot?: ReactNode
 }
 
 /**
@@ -18,7 +20,7 @@ export interface HierarchyBarProps {
  * @param props - the registered path and localized chrome.
  * @returns the navigation landmark.
  */
-export function HierarchyBar({ useBreadcrumbs, trailText, barActions }: HierarchyBarProps) {
+export function HierarchyBar({ useBreadcrumbs, trailText, barActions, spaceRoot }: HierarchyBarProps) {
   const crumbs = useBreadcrumbs(path => path)
   const [pending, setPending] = useState(false)
   const [failed, setFailed] = useState<readonly Crumb[]>()
@@ -37,6 +39,12 @@ export function HierarchyBar({ useBreadcrumbs, trailText, barActions }: Hierarch
   return (
     <nav className={css.trailBar} aria-label={trailText('breadcrumbs.label')} aria-busy={pending}>
       <ol className={css.trailCrumbs}>
+        {spaceRoot != null && spaceRoot !== false && (
+          <li className={css.trailSegment} data-shell-space-root>
+            {spaceRoot}
+            <span className={css.trailArrow} aria-hidden="true" />
+          </li>
+        )}
         {crumbs.map((crumb, index) => {
           const last = index === crumbs.length - 1
           const select = last ? undefined : crumb.select

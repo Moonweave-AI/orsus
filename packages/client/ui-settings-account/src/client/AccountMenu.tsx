@@ -1,7 +1,7 @@
 /** Sidebar account launcher and locally authoritative sign-out action. */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import {
-  Avatar, Toast, Menu, IconEllipsisOutlineMedium, IconPaperPlaneOutlineMedium, IconSettingsOutlineMedium,
+  Avatar, Toast, Menu, IconEllipsisOutlineMedium, IconPaperPlaneOutlineMedium, IconSlidersTwoOutlineMedium, IconSettingsOutlineMedium,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
 import type { AccountSectionInjected } from './AccountSection.tsx'
@@ -24,7 +24,7 @@ const EMPTY_NAME = { getSnapshot: () => null, subscribe: () => () => {} }
 export function AccountMenu({
   subscribeModelSignInRequired, wide, settingsShortcut, openSettings, openOnboarding, settingsOpen,
   useAccount, useTheme, signOut, hasRunningAccountTasks, refreshAccount, bonusNoticeShown, bonusNoticeDismissed,
-  contactUs, showLogin, clearLoginFailure, cancel, registerAccount, signInWithPassword, startOAuth, recovery, avatarFailed,
+  contactUs, openCustomize, showLogin, clearLoginFailure, cancel, registerAccount, signInWithPassword, startOAuth, recovery, avatarFailed,
   spaceName = EMPTY_NAME, t,
 }: AccountMenuProps) {
   const anchor = useRef<HTMLDivElement>(null)
@@ -79,6 +79,7 @@ export function AccountMenu({
       items={[
         { id: 'settings', label: t('settings'), icon: <IconSettingsOutlineMedium size={14} />,
           ...(settingsShortcut === undefined ? {} : { shortcut: settingsShortcut }) },
+        ...openCustomize === undefined ? [] : [{ id: 'customize', label: t('customize'), icon: <IconSlidersTwoOutlineMedium size={14} /> }],
         { id: 'contact', label: t('contactUs'), icon: <IconPaperPlaneOutlineMedium size={14} /> },
         { type: 'separator', id: 'account-actions' },
         signedIn ? { id: 'signout', label: t('signOut'), danger: true, disabled: busy }
@@ -87,6 +88,7 @@ export function AccountMenu({
       onClose={() => { setOpen(false) }}
       onSelect={(id) => {
         if (id === 'settings') { setOpen(false); trigger.current?.focus(); openSettings() }
+        else if (id === 'customize') { setOpen(false); openCustomize?.() }
         else if (id === 'contact') { setOpen(false); contactUs() }
         else if (id === 'signin') beginSignIn()
         else void requestSignOut()

@@ -2,16 +2,16 @@
 import { describe, expect, it } from 'vitest'
 import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
 import type { SidebarPanelMetadata } from '../src/client/contract/slots.ts'
-import { arrangeNavigation, NAVIGATION_ORDER } from '../src/client/navigation.ts'
+import { arrangeNavigation, CUSTOMIZE_PANEL_ID, hasNavigationRow, NAVIGATION_ORDER } from '../src/client/navigation.ts'
 
 const panel = (id: string, order = 0): SidebarPanelMetadata => ({ id: id as MainPanelId, order, label: id })
 const outline = (panels: readonly SidebarPanelMetadata[]): string[] => arrangeNavigation(panels).map(row => row.id)
 
 describe('arrangeNavigation', () => {
-  it('lists Home, Inbox, Messages, Projects & tasks, Goals, Org, then Customize, and and hides Planner', () => {
-    const ids = ['customize', 'home', 'inbox', 'planner', 'org-chart', 'space-chat', 'goals', 'teams']
+  it('lists Home, Inbox, Messages, Projects & tasks, Calendar, Goals, Org, then Customize, and hides Planner', () => {
+    const ids = ['customize', 'home', 'inbox', 'planner', 'org-chart', 'space-chat', 'goals', 'teams', 'calendar']
     expect(outline(ids.map((id, order) => panel(id, order)))).toEqual([
-      'home', 'inbox', 'space-chat', 'teams', 'goals', 'org-chart', 'customize',
+      'home', 'inbox', 'space-chat', 'teams', 'calendar', 'goals', 'org-chart', 'customize',
     ])
   })
 
@@ -31,5 +31,10 @@ describe('arrangeNavigation', () => {
 
   it('lists every panel at most once', () => {
     expect(new Set(NAVIGATION_ORDER).size).toBe(NAVIGATION_ORDER.length)
+  })
+
+  it('gives every panel a navigation row except Customize, which the account menu opens', () => {
+    expect(hasNavigationRow(CUSTOMIZE_PANEL_ID)).toBe(false)
+    expect(hasNavigationRow('home')).toBe(true)
   })
 })

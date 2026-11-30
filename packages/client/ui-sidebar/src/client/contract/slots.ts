@@ -50,6 +50,16 @@ declare module '@moonweaveai/dsh-client-ui-slots' {
      */
     'sidebar.workspaces': { kind: 'single'; scope: 'root'; owner: SidebarSectionOwnerProps }
     /**
+     * Last section of the scrolling column, after the session browser: Recent places.
+     * Declared by this package's `sidebar` entry.
+     */
+    'sidebar.recent': { kind: 'single'; scope: 'root'; owner: SidebarSectionOwnerProps }
+    /**
+     * Getting-started progress, pinned above the account row. The occupant renders its own collapsed pill and
+     * expanded checklist and nothing when setup is complete or dismissed.
+     */
+    'sidebar.onboarding': { kind: 'single'; scope: 'root'; owner: SidebarSettingsOwnerProps }
+    /**
      * Navigation sections below Work in the global sidebar column. Each registrant
      * owns its section content and uses the supplied geometry to render its rail control.
      */
@@ -203,6 +213,8 @@ export type SidebarRootComponentProps =
     | 'sidebar.panellist'
     | 'sidebar.panel.badge'
     | 'sidebar.workspaces'
+    | 'sidebar.recent'
+    | 'sidebar.onboarding'
     | 'sidebar.navigation'
     | 'sidebar.settings'
     | 'sidebar.footer.action'

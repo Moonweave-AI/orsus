@@ -1,4 +1,4 @@
-import { IconArchiveOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
+import { IconInboxOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
 import type { PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
 import type {} from '@moonweaveai/dsh-client-ui-sidebar/client'
 
@@ -8,5 +8,5 @@ import type {} from '@moonweaveai/dsh-client-ui-sidebar/client'
  * @returns a decorative archive icon.
  */
 export function InboxIcon({ size }: Pick<PropsRuntime<'sidebar.panellist'>, 'size'>) {
-  return <IconArchiveOutlineRegular size={size} />
+  return <IconInboxOutlineRegular size={size} />
 }

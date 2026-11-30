@@ -69,6 +69,8 @@ export interface AccountSectionInjected {
   refreshAccount: () => Promise<void>
   /** Open the external support questionnaire with the account, build and environment sampled by this click. */
   contactUs: () => void
+  /** Open the Customize page; absent while no Customize panel is registered. */
+  openCustomize?: () => void
   /** Open or dismiss the login dialog. */
   showLogin: (visible: boolean) => void
   /** Show the email form again after a failed explicit sign-in. */

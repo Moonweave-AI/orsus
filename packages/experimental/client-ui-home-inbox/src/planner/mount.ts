@@ -1,16 +1,18 @@
-/** Source-safe Planner calendar browser registration. The calendar has no panel; the Projects page embeds it. */
+/** Source-safe Planner calendar browser registration: the Calendar main panel and the calendar the Projects page embeds. */
 
 import type { Context as ClientContext } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-client-locale/client'
 import type { HostObservable } from '@moonweaveai/dsh-client-ui-slots'
 import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
 import { createElement, useSyncExternalStore, type ReactElement } from 'react'
+import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
+import { CalendarIcon } from './CalendarIcon.tsx'
 import { Planner } from './Planner.tsx'
 import { memberPanel } from '../client/member-panel.ts'
 import type { WeekStart } from './schedule.ts'
 import type { PlannerMode } from './model.ts'
 import { PlannerMilestonePeek, PlannerTaskPeek } from './PlannerPeek.tsx'
-import { PLANNER_MILESTONE_PEEK, PLANNER_TASK_PEEK, peekId, peekPaths } from '../client/paths.ts'
+import { PLANNER_MILESTONE_PEEK, PLANNER_TASK_PEEK, peekId, peekPaths, registerPagePath } from '../client/paths.ts'
 import type {} from '@moonweaveai/dsh-client-ui-space/client'
 import { en, NS, zh, type PlannerKey } from './locales.ts'
 import { formatLocaleSource } from '../client/format-locale.ts'
@@ -43,6 +45,9 @@ declare module '@moonweaveai/cordis' {
   }
 }
 
+/** Main panel id of the Calendar page. */
+export const CALENDAR_PANEL = 'calendar' as MainPanelId
+
 /** Required browser services: slots, localized copy, and the mounted `planner` Remote namespace. */
 export const inject = ['slots', 'locale', 'uiSpaceMemberAccess', 'remote.planner', 'breadcrumbs', 'sidePeek']
 
@@ -59,6 +64,7 @@ export function registerPlanner(ctx: ClientContext): void {
   const t = ctx.locale.bind(NS)
   const formatLocale = formatLocaleSource(ctx.locale)
   const labels = () => ({ group: t('crumb.group'), panel: t('panel') })
+  registerPagePath(ctx, CALENDAR_PANEL, labels)
   const tasks = peekPaths(ctx, labels, () => t('peek.task'))
   const milestones = peekPaths(ctx, labels, () => t('peek.milestone'))
   const openTaskPeek = (pageId: string): void => { ctx.sidePeek.open({ kind: PLANNER_TASK_PEEK, id: peekId(pageId) }) }
@@ -106,4 +112,14 @@ export function registerPlanner(ctx: ClientContext): void {
     })
   }
   ctx.effect(() => ctx.provide('uiPlannerCalendar', calendar), 'planner: embeddable calendar')
+  ctx.slots.inject('main', () => ctx.slots.register({
+    name: 'main', key: CALENDAR_PANEL, locale: NS,
+    inject: () => ({
+      formatLocale, newTask: ctx.get('uiSpaceNewTask'), port: ctx.remote.planner, weekStart: weekStart(), openTaskPeek, openMilestonePeek,
+      memberAccess: ctx.uiSpaceMemberAccess, signInMessage: t('error.unauthenticated'),
+    }),
+  }, MemberCalendar))
+  ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
+    name: 'sidebar.panellist', id: CALENDAR_PANEL, order: 25, locale: NS, label: () => t('panel'),
+  }, CalendarIcon))
 }

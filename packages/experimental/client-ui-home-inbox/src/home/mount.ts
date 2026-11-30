@@ -68,7 +68,7 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
     const knowledge: unknown = ctx.get('remote.knowledgePage')
     const palette = ctx.get('commandPalette') as { open(options: { query: string }): void } | undefined
     const hasPanel = (id: string): boolean => ctx.slots.entries('main').some(entry => entry.options.key === id)
-    const calendarPanel = (['projects', 'teams'] as const).find(hasPanel) as MainPanelId | undefined
+    const calendarPanel = (['calendar', 'projects', 'teams'] as const).find(hasPanel) as MainPanelId | undefined
     const setupActions = (shell: NonNullable<typeof layout>, navigate: NonNullable<typeof navigateSetup>) => {
       const setup = (destination: () => void) => () => {
         ctx.get('navigationTrail')?.visit({ id: 'home', label: t('panel'), restore: () => { shell.selectPanel(PANEL_ID) } })

@@ -60,7 +60,7 @@ it('shows the bound owner’s chart and withdraws a loaded chart when membership
         const panels = page.getByRole('navigation', { name: 'Global panels', exact: true })
         const group = panels.getByRole('button', { name: 'Workspace', exact: true })
         if (await group.count() && await group.getAttribute('aria-expanded') === 'false') await group.click()
-        await panels.getByRole('button', { name: 'Org and agents', exact: true }).click()
+        await panels.getByRole('button', { name: 'Org & agents', exact: true }).click()
       }
       await login(page, ownerName)
       await openChart(page)

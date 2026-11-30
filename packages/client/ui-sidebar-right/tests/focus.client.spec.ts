@@ -488,18 +488,39 @@ describe('sidebar keyboard commands', () => {
   })
 
   it.each([
-    { platform: 'macos', keys: ['Shift+Meta+B', 'Shift+Meta+\\', 'Alt+Meta+Enter', 'Alt+Meta+W', undefined] },
-    { platform: 'windows', keys: ['Control+Shift+B', 'Control+Shift+\\', 'Control+Alt+Enter', 'Control+Alt+W', 'Control+Alt+R'] },
-    { platform: 'linux', keys: [undefined, undefined, undefined, undefined, undefined] },
+    { platform: 'macos', keys: ['Shift+Meta+B', 'Alt+Meta+J', 'Shift+Meta+\\', 'Alt+Meta+Enter', 'Alt+Meta+W', undefined] },
+    { platform: 'windows', keys: ['Control+Shift+B', 'Control+Alt+J', 'Control+Shift+\\', 'Control+Alt+Enter', 'Control+Alt+W', 'Control+Alt+R'] },
+    { platform: 'linux', keys: [undefined, undefined, undefined, undefined, undefined, undefined] },
   ] as const)('publishes the Web defaults and unbound commands on $platform', ({ platform, keys }) => {
     const h = harness()
     const registry = new ShortcutRegistry('web', platform)
     releases.push(registerSidebarShortcuts({ register: command => registry.register(command),
       runtime: registry.runtime }, h.controller, makeTranslate(en), vi.fn()))
     expect(registry.catalog.getSnapshot().map(row => row.id)).toEqual([
-      'sidebar.right.toggle', 'pane.split', 'pane.fullscreen.toggle', 'page.close', 'page.refresh',
+      'sidebar.right.toggle', 'assistant.open', 'pane.split', 'pane.fullscreen.toggle', 'page.close', 'page.refresh',
     ])
     expect(registry.catalog.getSnapshot().map(row => row.aria)).toEqual(keys)
+  })
+})
+
+describe('assistant command', () => {
+  it('opens the assistant from its shortcut and reports a failed open on the console', async () => {
+    const h = harness()
+    const commands = new Map<string, ShortcutCommand>()
+    const openAssistant = vi.spyOn(h.controller, 'openAssistant')
+      .mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('no provider'))
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    releases.push(registerSidebarShortcuts({ runtime: 'desktop', register: (command) => {
+      commands.set(command.id, command)
+      return () => { commands.delete(command.id) }
+    } }, h.controller, makeTranslate(en), vi.fn()))
+    const pane = h.paneElement()
+    const resolved = commands.get('assistant.open')!.resolve({ target: pane, region: 'page', modal: null })
+    expect(resolved).toMatchObject({ status: 'handled' })
+    if (resolved.status === 'handled') { resolved.run(); resolved.run() }
+    await vi.waitFor(() => { expect(error).toHaveBeenCalledOnce() })
+    expect(openAssistant).toHaveBeenCalledTimes(2)
+    error.mockRestore()
   })
 })
 

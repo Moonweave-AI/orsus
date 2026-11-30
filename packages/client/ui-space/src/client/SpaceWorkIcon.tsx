@@ -1,4 +1,4 @@
-import { IconFolderOpenOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
+import { IconFolderKanbanOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
 import type { PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
 
 /**
@@ -7,5 +7,5 @@ import type { PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
  * @returns the folder icon.
  */
 export function WorkIcon({ size }: PropsRuntime<'sidebar.panellist'>) {
-  return <IconFolderOpenOutlineRegular size={size} />
+  return <IconFolderKanbanOutlineRegular size={size} />
 }

@@ -15,7 +15,9 @@ import { en as inboxEn } from '../src/inbox/locales.ts'
 import { inject as inboxInject, PANEL_ID as INBOX_PANEL, registerInbox } from '../src/inbox/mount.ts'
 import type { HomePort } from '../src/home/port.ts'
 import type { InboxRow } from '../src/inbox/types.ts'
+import { CalendarIcon } from '../src/planner/CalendarIcon.tsx'
 import { en as plannerEn } from '../src/planner/locales.ts'
+import { CALENDAR_PANEL } from '../src/planner/mount.ts'
 import { BreadcrumbRegistry } from '@moonweaveai/dsh-client-ui-layout/src/client/breadcrumbs.ts'
 import { SidePeekController } from '@moonweaveai/dsh-client-ui-layout/src/client/side-peek.ts'
 import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
@@ -119,33 +121,39 @@ describe('home browser plugin', () => {
   it('mounts the generated contribution before registering the two Web panels', async () => {
     const { runtime, handle, remoteMount } = await setup(true)
     expect(remoteMount).toHaveBeenCalledExactlyOnceWith(generated)
-    expect(runtime.slots.entries('main')).toHaveLength(2)
+    expect(runtime.slots.entries('main')).toHaveLength(3)
     await handle.dispose()
     expect(runtime.slots.entries('main')).toHaveLength(0)
   })
 
-  it('waits for the mounted Remote namespace and registers the Home and Inbox pages and no standalone Planner page', async () => {
+  it('waits for the mounted Remote namespace and registers the Home, Inbox and Calendar pages', async () => {
     const { runtime, handle } = await setup()
     expect(inject).toEqual([
       'slots', 'locale', 'uiSpaceMemberAccess', 'remote.home', 'breadcrumbs', 'sidePeek', 'remote.inbox', 'remote.planner',
     ])
     const main = runtime.slots.entries('main')
-    expect(main).toHaveLength(2)
+    expect(main).toHaveLength(3)
+    expect(main).toContainEqual(expect.objectContaining({ locale: 'planner', options: { key: CALENDAR_PANEL } }))
+    const calendarEntry = main.find(entry => entry.locale === 'planner')
+    expect(calendarEntry?.inject?.()).toHaveProperty('signInMessage', plannerEn['error.unauthenticated'])
     expect(main).toContainEqual(expect.objectContaining({ locale: 'home', options: { key: PANEL_ID } }))
     expect(main).toContainEqual(expect.objectContaining({ locale: 'inbox', options: { key: INBOX_PANEL } }))
-    expect(main.some(entry => entry.locale === 'planner')).toBe(false)
     const sidebar = runtime.slots.entries('sidebar.panellist')
     const homeEntry = sidebar.find(entry => entry.component === HomeIcon)
     const inboxEntry = sidebar.find(entry => entry.component === InboxIcon)
     expect(homeEntry?.options).toMatchObject({ id: PANEL_ID, order: 5 })
     expect(inboxEntry?.options).toMatchObject({ id: INBOX_PANEL, order: 6 })
-    expect(sidebar).toHaveLength(2)
+    const calendarRow = sidebar.find(entry => entry.component === CalendarIcon)
+    expect(calendarRow?.options).toMatchObject({ id: CALENDAR_PANEL, order: 25 })
+    expect(render(<CalendarIcon size={16} />).container.querySelector('svg')?.getAttribute('width')).toBe('16')
+    expect(sidebar).toHaveLength(3)
     const labelOf = (entry: typeof homeEntry): string | undefined =>
       entry?.options !== undefined && 'label' in entry.options && typeof entry.options.label === 'function'
         ? (entry.options.label)()
         : undefined
     expect(labelOf(homeEntry)).toBe(en['panel'])
     expect(labelOf(inboxEntry)).toBe(inboxEn['panel'])
+    expect(labelOf(calendarRow)).toBe(plannerEn['panel'])
     expect(runtime.ctx.locale.bind('home')('panel')).toBe(en['panel'])
     expect(runtime.ctx.locale.bind('inbox')('panel')).toBe(inboxEn['panel'])
     expect(runtime.ctx.locale.bind('planner')('panel')).toBe(plannerEn['panel'])
@@ -512,9 +520,8 @@ describe('home shell commands', () => {
     expect(shell.visits).toHaveLength(4)
     shell.visits[0]!.restore()
     expect(shell.selectPanel).toHaveBeenLastCalledWith(PANEL_ID)
-    // Projects is not mounted here, so the calendar link falls back to the Teams page.
     fireEvent.click(home.view.getByRole('button', { name: new RegExp(en['today.openCalendar']) }))
-    expect(shell.selectPanel).toHaveBeenLastCalledWith('teams')
+    expect(shell.selectPanel).toHaveBeenLastCalledWith(CALENDAR_PANEL)
   })
 
   it('sends the agent step to members when no organization chart is mounted', async () => {

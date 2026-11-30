@@ -29,23 +29,28 @@ it.each(['accepted', 'refused', 'disconnected', 'pending', 'identity-only', 'unk
   const frames: AccountView[] = [signedIn, signedIn, { status: 'signed-out', links, attempt: null }]
   const disposers: (() => void)[] = []
   const refreshSessions = vi.fn(() => Promise.resolve())
+  const selectPanel = vi.fn()
   let operations: AccountSectionInjected | undefined
+  let launcher: AccountSectionInjected | undefined
   const ctx = {
     effect: (install: () => (() => void) | undefined) => { const dispose = install(); if (dispose) disposers.push(dispose) },
     // This composition does not provide the optional Space and conversation services.
     inject: () => {},
+    get: (name: string) => name === 'layout' && outcome !== 'pending' ? { selectPanel } : undefined,
     locale: { register: () => () => {}, bind: () => (key: string) => key, getSnapshot: () => ({ active: 'en' }) },
     configForms: {
       get: () => ({ subscribe: () => () => {}, getSnapshot: () => ({ status: 'loading', value: undefined }) }),
       describe: () => ({ subscribe: () => () => {}, getSnapshot: () => ({ error: null }) }),
     },
     slots: {
+      entries: () => outcome === 'accepted' ? [{ options: { key: 'customize' } }] : [],
       inject: (_name: string, install: () => (() => void) | undefined) => {
         const dispose = install()
         if (dispose) disposers.push(dispose)
       },
-      register: (entry: { inject?: () => AccountSectionInjected }) => {
+      register: (entry: { name?: string; inject?: () => AccountSectionInjected }) => {
         if (entry.inject) operations = entry.inject()
+        if (entry.name === 'settings.launcher') launcher = operations
         return () => {}
       },
     },
@@ -71,6 +76,10 @@ it.each(['accepted', 'refused', 'disconnected', 'pending', 'identity-only', 'unk
     apply(ctx as never)
     await done.promise
     expect(initializeDefaultModel).toHaveBeenCalledTimes(eligible ? 1 : 0)
+    // The Customize page opens from the account menu only once its panel is registered and a layout exists.
+    expect(launcher?.openCustomize === undefined).toBe(outcome !== 'accepted')
+    launcher?.openCustomize?.()
+    expect(selectPanel.mock.calls).toEqual(outcome === 'accepted' ? [['customize']] : [])
     expect(refreshSessions).toHaveBeenCalledTimes(2)
     expect(observed).toEqual([
       { status: 'credential-stored', failed: false },

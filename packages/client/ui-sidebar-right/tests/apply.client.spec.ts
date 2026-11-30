@@ -14,7 +14,7 @@ import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
 import type { SlotRegistry } from '@moonweaveai/dsh-client-ui-renderer/client'
 import type { SessionId } from '@moonweaveai/dsh-session/types'
 import type { Shortcuts, ShortcutCommand } from '@moonweaveai/dsh-client-shortcuts/client'
-import { AssistantConversation, AssistantLauncher, AssistantTitle, type AssistantConversationInjected } from '../src/client/assistant.tsx'
+import { AssistantConversation, AssistantLauncher, AssistantTitle, type AssistantConversationInjected, type AssistantLauncherInjected } from '../src/client/assistant.tsx'
 import { apply, inject } from '../src/client/index.ts'
 import type { GuideInjected, SidebarRightInjected } from '../src/client/index.ts'
 import { apply as hostApply } from '../src/index.ts'
@@ -320,6 +320,11 @@ describe('ui-sidebar-right apply', () => {
     onTestFinished(() => { vi.unstubAllGlobals() })
     injected.toggleFullscreen()
     expect(injectedOf(seat('conversation.session.header.corner'))).toHaveProperty('hooks.shortcuts')
+    const launcher = injectedOf(seat('shell.topbar')) as AssistantLauncherInjected
+    expect(launcher).toHaveProperty('hooks.shortcuts')
+    const opening = vi.spyOn(ctx.sidebarRight, 'openAssistant').mockResolvedValue()
+    await launcher.openAssistant()
+    expect(opening).toHaveBeenCalledOnce()
     current.set({ key: SESSION })
     injected.openTab('guide', { revealIfOpened: false })
     const surface = instance.getSnapshot().bySession[SESSION]

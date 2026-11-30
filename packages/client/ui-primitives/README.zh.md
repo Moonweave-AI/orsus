@@ -44,7 +44,7 @@ kind: "package-library"
 <a id="component-catalog"></a>
 ### 组件目录
 
-在功能包里写控件之前，先查这张表。插件无法导入另一个插件的组件，因此本包是控件唯一可以共享的地方：合适的就复用，有意的视觉差异提升成 prop，而不是另起一份拷贝。
+在功能包里写控件之前，先查这张表。插件无法导入另一个插件的组件，因此本包是控件唯一可以共享的地方：合适的就复用，有意的视觉差异提升成 prop，而不是另起一份拷贝。`lab` 命名空间（`import { lab } from '@moonweaveai/dsh-client-ui-primitives'`）收纳设计实验室的控件：Button、IconButton、Badge、Count、Chip、Tabs、Segmented、Field、Skeleton、EmptyState、ErrorState、PageHeader 与 Spin。
 
 | 导出 | 是什么 |
 |---|---|
@@ -190,6 +190,12 @@ kind: "package-library"
 | `IconSendOutline` | `SendHorizontal` | 14 |
 | `IconQueueOutline` | `ListOrdered` | 14 |
 | `IconChecklistOutline` | `ListChecks` | 14 |
+| `IconHomeOutline` | `House` | 16 |
+| `IconInboxOutline` | `Inbox` | 16 |
+| `IconMessagesOutline` | `MessagesSquare` | 16 |
+| `IconFolderKanbanOutline` | `FolderKanban` | 16 |
+| `IconCalendarOutline` | `CalendarDays` | 16 |
+| `IconNetworkOutline` | `Network` | 16 |
 | `IconListPenOutline` | `NotebookPen` | 16 |
 | `IconGoalOutline` | `Target` | 16 |
 | `IconSparkle` | `Sparkles` | 16 |
