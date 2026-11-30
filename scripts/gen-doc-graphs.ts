@@ -186,7 +186,7 @@ const SERVICE_ROLES: ServiceRole[] = [
     pkg: 'plugin-manager',
     title: 'Current-profile plugin and bundle management',
     mode: 'core',
-    consumers: ['plugin-manager', 'ui-settings-plugin-inventory'],
+    consumers: ['plugin-manager'],
     note: 'Shares profile package operations with the CLI and reports persisted and running state to Web and agent callers.',
   },
   {
@@ -194,7 +194,7 @@ const SERVICE_ROLES: ServiceRole[] = [
     pkg: 'plugin-market',
     title: 'Plugin market index reader',
     mode: 'core',
-    consumers: ['client-ui-plugin-market', 'plugin-market'],
+    consumers: ['plugin-market'],
     note: 'Fetches and validates the index sources the user configures; installation goes through the plugin manager.',
   },
   {
@@ -412,6 +412,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     title: 'Agent lifecycle service',
     mode: 'core',
     note: 'Creates, configures, retires, and restores resident agents inside the caller\'s grants; every agent is a resident and the Space agent record projects from it.',
+  },
+  {
+    key: 'agentManagement',
+    pkg: 'experimental-resident-profile-controller',
+    title: 'Member agent management service',
+    mode: 'core',
+    note: 'Runs agent creation, update, archive, and restore for a named managing member with the same standing checks as the resident profile Remotes.',
   },
   {
     key: 'autonomyAllowances',

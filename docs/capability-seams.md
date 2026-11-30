@@ -29,10 +29,8 @@ flowchart LR
   svc_pluginRegistryProbe["ctx.pluginRegistryProbe<br/>Host registry response comparison"]
   pkg_plugin_manager["plugin-manager"]
   svc_pluginManager["ctx.pluginManager<br/>Current-profile plugin and bundle management"]
-  pkg_ui_settings_plugin_inventory["ui-settings-plugin-inventory"]
   pkg_plugin_market["plugin-market"]
   svc_pluginMarket["ctx.pluginMarket<br/>Plugin market index reader"]
-  pkg_client_ui_plugin_market["client-ui-plugin-market"]
   svc_profileContext["ctx.profileContext<br/>Launcher-owned profile data"]
   pkg_client_connection["client-connection"]
   svc_connection["ctx.connection<br/>Authenticated browser transport"]
@@ -111,6 +109,7 @@ flowchart LR
   svc_mcpController["ctx.mcpController<br/>Host MCP server Remote controller"]
   pkg_experimental_resident_profile_controller["experimental-resident-profile-controller"]
   svc_agentLifecycle["ctx.agentLifecycle<br/>Agent lifecycle service"]
+  svc_agentManagement["ctx.agentManagement<br/>Member agent management service"]
   pkg_experimental_autonomy["experimental-autonomy"]
   svc_autonomyAllowances["ctx.autonomyAllowances<br/>Autonomy allowance service"]
   svc_autonomyAllowanceController["ctx.autonomyAllowanceController<br/>Autonomy allowance Remote controller"]
@@ -361,8 +360,6 @@ flowchart LR
   svc_workspace["ctx.workspace<br/>Workspace Remote controller"]
   pkg_experimental_org["experimental-org"]
   svc_org["ctx.org<br/>Organization registry"]
-  pkg_experimental_client_ui_org["experimental-client-ui-org"]
-  svc_orgGovernance["ctx.orgGovernance<br/>Organization governance Remote controller"]
   pkg_experimental_workforce["experimental-workforce"]
   svc_workforce["ctx.workforce<br/>Resident lifecycle"]
   svc_workforceAdmission["ctx.workforceAdmission<br/>Workforce admission"]
@@ -454,7 +451,6 @@ flowchart LR
   pkg_experimental_claude_code_mods --> svc_claudeCodeMods
   pkg_experimental_client_ui_cot_translation --> svc_cotTranslation
   pkg_experimental_client_ui_knowledge --> svc_knowledgePage
-  pkg_experimental_client_ui_org --> svc_orgGovernance
   pkg_experimental_computer_use_cua_driver_mcp --> svc_computerUse
   pkg_experimental_computer_use_cua_driver_native --> svc_computerUse
   pkg_experimental_duty --> svc_duties
@@ -477,6 +473,7 @@ flowchart LR
   pkg_experimental_resident --> svc_residentTriage
   pkg_experimental_resident --> svc_residents
   pkg_experimental_resident_profile_controller --> svc_agentLifecycle
+  pkg_experimental_resident_profile_controller --> svc_agentManagement
   pkg_experimental_space_chat --> svc_spaceChat
   pkg_experimental_space_peer_auth --> svc_spaceMemberSearch
   pkg_experimental_speech_to_text --> svc_speechToText
@@ -663,12 +660,9 @@ flowchart LR
   svc_nativeReviews --> pkg_api_space_controller
   svc_officeToPdf --> pkg_client_ui_sidebar_documentpreview
   svc_org --> pkg_experimental_agent_bus
-  svc_orgGovernance --> pkg_experimental_client_ui_org
   svc_otel --> pkg_host_product_telemetry_otel
   svc_otel --> pkg_session_telemetry_otel
   svc_pluginManager --> pkg_plugin_manager
-  svc_pluginManager --> pkg_ui_settings_plugin_inventory
-  svc_pluginMarket --> pkg_client_ui_plugin_market
   svc_pluginMarket --> pkg_plugin_market
   svc_pluginRegistryProbe --> pkg_client_ui_plugin_manager
   svc_profileContext --> pkg_plugin_manager
@@ -801,8 +795,8 @@ flowchart LR
 | `ctx.translator` | `service` | [`experimental-translator`](../packages/experimental/translator) | - | [`experimental-client-ui-cot-translation`](../packages/experimental/client-ui-cot-translation) | - | Resolves Google or Bing requests and retains shared experimental records through the active Session writer. |
 | `ctx.hmr` | `core` | [`hmr`](../packages/boot/hmr) | - | [`app-boot`](../packages/boot/app-boot) | - | Owns module and exact configuration watchers; application mutations share its queue and automatic reloads await the application file lock. |
 | `ctx.pluginRegistryProbe` | `core` | [`client-ui-plugin-manager`](../packages/client/ui-plugin-manager) | - | [`client-ui-plugin-manager`](../packages/client/ui-plugin-manager) | - | Races public registry responses on the Host; the Client owns the initial registry recommendation. |
-| `ctx.pluginManager` | `core` | [`plugin-manager`](../packages/boot/plugin-manager) | - | [`plugin-manager`](../packages/boot/plugin-manager), `ui-settings-plugin-inventory` | - | Shares profile package operations with the CLI and reports persisted and running state to Web and agent callers. |
-| `ctx.pluginMarket` | `core` | [`plugin-market`](../packages/boot/plugin-market) | - | [`client-ui-plugin-market`](../packages/client/ui-plugin-market), [`plugin-market`](../packages/boot/plugin-market) | - | Fetches and validates the index sources the user configures; installation goes through the plugin manager. |
+| `ctx.pluginManager` | `core` | [`plugin-manager`](../packages/boot/plugin-manager) | - | [`plugin-manager`](../packages/boot/plugin-manager) | - | Shares profile package operations with the CLI and reports persisted and running state to Web and agent callers. |
+| `ctx.pluginMarket` | `core` | [`plugin-market`](../packages/boot/plugin-market) | - | [`plugin-market`](../packages/boot/plugin-market) | - | Fetches and validates the index sources the user configures; installation goes through the plugin manager. |
 | `ctx.profileContext` | `core` | [`app-boot`](../packages/boot/app-boot) | - | [`plugin-manager`](../packages/boot/plugin-manager) | - | The dsh launcher supplies data-only profile locations and composition inputs; reload scheduling belongs to dsh-hmr. |
 | `ctx.connection` | `core` | [`client-connection`](../packages/client/connection) | - | [`api-gateway`](../packages/api/gateway), [`host-frontend-static`](../packages/host/frontend-static) | - | Owns browser authentication and shared HTTP request dispatch; API adapters register endpoints and streams. |
 | `ctx.worktrees` | `seam` | [`experimental-worktree`](../packages/experimental/worktree) | [`experimental-worktree`](../packages/experimental/worktree) | [`experimental-tool-worktree`](../packages/experimental/tool-worktree) | - | Explicit experimental creation from a pinned local commit. Existing write permissions govern checkout and shared Git metadata; the working-directory service owns the resulting Session directory. |
@@ -831,6 +825,7 @@ flowchart LR
 | `ctx.pluginConfigController` | `core` | [`api-settings-controller`](../packages/api/settings-controller) | - | - | - | Reads and writes plugin configuration rows over the generated Remote namespace for the configuration page. |
 | `ctx.mcpController` | `core` | [`api-settings-controller`](../packages/api/settings-controller) | - | - | - | Lists configured MCP servers, reports their connection state, and starts sign-in and reconnect over the generated Remote namespace. |
 | `ctx.agentLifecycle` | `core` | [`experimental-resident-profile-controller`](../packages/experimental/resident-profile-controller) | - | - | - | Creates, configures, retires, and restores resident agents inside the caller's grants; every agent is a resident and the Space agent record projects from it. |
+| `ctx.agentManagement` | `core` | [`experimental-resident-profile-controller`](../packages/experimental/resident-profile-controller) | - | - | - | Runs agent creation, update, archive, and restore for a named managing member with the same standing checks as the resident profile Remotes. |
 | `ctx.autonomyAllowances` | `core` | [`experimental-autonomy`](../packages/experimental/autonomy) | - | - | - | Stores time-limited allowances granted for one use, one session, or one hour; each use is logged and a member can revoke it. |
 | `ctx.autonomyAllowanceController` | `core` | [`experimental-autonomy`](../packages/experimental/autonomy) | - | - | - | Serves allowance creation, listing, and revocation to human members over the generated Remote namespace. |
 | `ctx.workspaceFiles` | `core` | [`api-workspace-files`](../packages/api/workspace-files) | - | - | - | Serves stat, paged text, byte windows, directory listings, and the change feed for files inside a Session's workspace root, confined by lstat, containment, and a stat re-check. |
@@ -927,7 +922,6 @@ flowchart LR
 | `ctx.workspaceDomain` | `core` | [`experimental-workspace-domain`](../packages/experimental/workspace-domain) | - | [`experimental-client-workspace-store`](../packages/experimental/client-workspace-store) | - | Registers entity kinds and actions, runs every action for members and agents with authority, activity rows, and undo, and publishes entity patches with revisions. |
 | `ctx.workspace` | `service` | [`experimental-workspace-domain`](../packages/experimental/workspace-domain) | - | [`experimental-client-workspace-store`](../packages/experimental/client-workspace-store) | - | Serves queries, actions, undo, activity, and the change stream of the workspace domain to verified Space members. |
 | `ctx.org` | `core` | [`experimental-org`](../packages/experimental/org) | - | [`experimental-agent-bus`](../packages/experimental/agent-bus) | - | Stores circles, roles, assignments, and integrative decisions in separate domains, and posts the second unresolved objection round to the human inbox. |
-| `ctx.orgGovernance` | `service` | [`experimental-client-ui-org`](../packages/experimental/client-ui-org) | - | [`experimental-client-ui-org`](../packages/experimental/client-ui-org) | - | Checks organization ownership and resource access for Bus activity, Watchdog alerts, resident handoffs, and freezing or resuming threads. |
 | `ctx.workforce` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | [`experimental-resident-profile-controller`](../packages/experimental/resident-profile-controller) | - | Reads stored resident lifecycle records. Nothing writes them. |
 | `ctx.workforceAdmission` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | Refuses resident thread opens and duty delivery while offboarding reconciliation runs, and for residents whose workforce record is rejected, offboarding, or archived. A record that did not finish hiring or probation takes no outside work. |
 | `ctx.workforceCredentialGrants` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | Ledger of per-resident credential names that the credential service consults; offboarding revokes the rows. |

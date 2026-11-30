@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom'
 import clsx from 'clsx'
 import {
   ConnectionIndicator, Tooltip, focusWithoutRing, isBehindModal, useModalLayer,
-  IconAgentPresetOutlineMedium, IconArchiveOutlineMedium, IconCloseOutlineRegular, IconDataOutlineMedium,
+  IconAgentPresetOutlineMedium, IconArchiveOutlineMedium, IconCloseOutlineRegular,
   IconPersonalizationOutlineMedium, IconSettingsOutlineMedium, IconShieldOutlineRegular, IconSparkleRegular,
   IconUserOutlineMedium, PageFrame,
 } from '@moonweaveai/dsh-client-ui-primitives'
@@ -26,7 +26,6 @@ function navIcon(id: string) {
   if (id === 'appearance') return <IconPersonalizationOutlineMedium className={css.navIcon} size={16} />
   if (id === 'privacy' || id === 'autonomy') return <IconShieldOutlineRegular className={css.navIcon} size={16} />
   if (id === 'agent-presets') return <IconAgentPresetOutlineMedium className={css.navIcon} size={16} />
-  if (id === 'plugins') return <IconDataOutlineMedium className={css.navIcon} size={16} />
   if (id === 'archived-sessions') return <IconArchiveOutlineMedium className={css.navIcon} size={16} />
   return <IconSettingsOutlineMedium className={css.navIcon} size={16} />
 }
@@ -49,7 +48,7 @@ const preferenceGroups = {
 type PreferenceGroup = keyof typeof preferenceGroups
 /** Personal sections follow the person across workspaces; every other section belongs to the workspace. */
 const personalOrder = ['account', 'appearance', 'autonomy', 'shortcuts', 'general']
-const workspaceOrder = ['models', 'agent-presets', 'agents', 'credentials', 'plugins', 'privacy']
+const workspaceOrder = ['models', 'agent-presets', 'agents', 'credentials', 'agent-loop', 'shell', 'web-search', 'archived-sessions', 'privacy']
 const sectionOrder = [...personalOrder, ...workspaceOrder]
 type SettingsScope = 'personal' | 'workspace'
 const scopeOf = (id: string): SettingsScope => personalOrder.includes(id) ? 'personal' : 'workspace'

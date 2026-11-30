@@ -14,7 +14,6 @@ import type {} from '@moonweaveai/dsh-client-ui-layout/client'
 import type {} from '@moonweaveai/dsh-client-ui-session/client'
 import type {} from '@moonweaveai/dsh-client-ui-conversation/client'
 import type {} from '@moonweaveai/dsh-client-ui-sidebar-documentpreview/client'
-import type {} from '@moonweaveai/dsh-client-ui-sidebar-files/client'
 import type {} from '@moonweaveai/dsh-api-gateway/client'
 import type {} from '@moonweaveai/dsh-api-remotes/client'
 import type {} from '@moonweaveai/dsh-api-session-controller/remote'
@@ -103,10 +102,6 @@ export function apply(ctx: ClientContext): void {
     name: 'conversation.session.header.utilities',
     id: 'open-in-app', order: -10, locale: NS, inject: directoryInjected,
   }, SessionOpenInAppAction))
-  ctx.slots.inject('sidebar.right.tab.files.actions', () => ctx.slots.register({
-    name: 'sidebar.right.tab.files.actions',
-    id: 'open-in-app', locale: NS, inject: directoryInjected,
-  }, OpenInAppAction))
   const applications: OpenPathInjected['applications'] = (path, signal) => paths.applications(path, signal)
   const pathInjected = (): OpenPathInjected => ({
     hooks: { openInAppDesktop: paths.desktop },

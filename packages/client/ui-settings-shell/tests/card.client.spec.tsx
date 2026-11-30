@@ -20,24 +20,17 @@ function field(text: string, rest: Partial<SettingsFieldState> = {}): SettingsFi
   return { text, overridden: false, invalid: false, ...rest }
 }
 
-function renderCard(state: Partial<ShellCardState> = {}, view: 'summary' | 'page' = 'page') {
+function renderCard(state: Partial<ShellCardState> = {}) {
   const store = createSnapshotStore<ShellCardState>({
     ...settled, timeoutMs: field('60000'), maxOutputBytes: field('64000'), ...state,
   })
   const actions = { edit: vi.fn(), resetField: vi.fn(), save: vi.fn(), discard: vi.fn() }
-  const props = { ...actions, view, t, executor: 'bash', useShellCard: bindSnapshotSelector(store) } as ShellCardProps
+  const props = { ...actions, t, executor: 'bash', useShellCard: bindSnapshotSelector(store) } as ShellCardProps
   render(<ShellCard {...props} />)
   return actions
 }
 
 describe('ShellCard', () => {
-  it('renders its one-liner alone in the summary view', () => {
-    renderCard({}, 'summary')
-
-    expect(document.body.textContent).toBe(en.description)
-    expect(screen.queryByLabelText(en.timeoutMs)).toBeNull()
-  })
-
   it('says the plugin is not loaded in place of its fields while its namespace is unavailable', () => {
     renderCard({ available: false })
 

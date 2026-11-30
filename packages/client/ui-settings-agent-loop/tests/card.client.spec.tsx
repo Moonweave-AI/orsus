@@ -20,22 +20,15 @@ function field(text: string, rest: Partial<SettingsFieldState> = {}): SettingsFi
   return { text, overridden: false, invalid: false, ...rest }
 }
 
-function renderCard(state: Partial<AgentLoopCardState> = {}, view: 'summary' | 'page' = 'page') {
+function renderCard(state: Partial<AgentLoopCardState> = {}) {
   const store = createSnapshotStore<AgentLoopCardState>({ ...settled, maxParallelToolCalls: field('10'), ...state })
   const actions = { edit: vi.fn(), resetField: vi.fn(), save: vi.fn(), discard: vi.fn() }
-  const props = { ...actions, view, t, useAgentLoopCard: bindSnapshotSelector(store) } as AgentLoopCardProps
+  const props = { ...actions, t, useAgentLoopCard: bindSnapshotSelector(store) } as AgentLoopCardProps
   render(<AgentLoopCard {...props} />)
   return actions
 }
 
 describe('AgentLoopCard', () => {
-  it('renders its one-liner alone in the summary view', () => {
-    renderCard({}, 'summary')
-
-    expect(document.body.textContent).toBe(en.description)
-    expect(screen.queryByLabelText(en.maxParallel)).toBeNull()
-  })
-
   it('stages and saves the only field it owns', () => {
     const actions = renderCard({ dirty: true })
 

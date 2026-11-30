@@ -74,7 +74,7 @@ const protectedModules = new Set([
   '@moonweaveai/dsh-plugin-manager', '@moonweaveai/cordis-plugin-loader',
   '@moonweaveai/cordis-plugin-include', '@moonweaveai/dsh-api-gateway',
   '@moonweaveai/dsh-host-webserver', '@moonweaveai/dsh-client-modules',
-  '@moonweaveai/dsh-client-ui-settings-plugin-inventory', '@moonweaveai/dsh-client-ui-plugin-manager',
+  '@moonweaveai/dsh-client-ui-plugin-manager',
   '@moonweaveai/dsh-host-plugin-inventory', '@moonweaveai/dsh-typert-registry',
   '@moonweaveai/dsh-api-remotes', '@moonweaveai/dsh-api-remote-access',
   '@moonweaveai/cordis-plugin-timer', '@moonweaveai/dsh-client-connection',

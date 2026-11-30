@@ -1,27 +1,26 @@
 /** The composed shell and editable command limits. */
 
-import type {} from '@moonweaveai/dsh-client-ui-plugin-manager/client'
+import type {} from '@moonweaveai/dsh-client-ui-settings/client'
 import { SettingsForm, SettingsValueField, Tag } from '@moonweaveai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
 import { formLabels } from './locales.ts'
 import type { ShellCardFace } from './shell-card-controller.ts'
 import css from './ShellCard.module.css'
 
-/** Props the renderer binds for the shell page. */
+/** Props the renderer binds for the shell settings section. */
 export type ShellCardProps =
-  PropsRuntime<'plugins.item'>
+  PropsRuntime<'settings.section'>
   & PropsLocale<'settings.shell'>
   & InjectFace<ShellCardFace & { executor: 'bash' | 'pwsh' }>
 
 /**
- * Render the shell executor's one-liner or its settings form, as the Plugins page asks.
- * @param props - the view asked for, locale copy, the form snapshot, and its actions.
- * @returns the one-liner, or the form.
+ * Render the shell executor's settings form.
+ * @param props - locale copy, the form snapshot, and its actions.
+ * @returns the settings form.
  */
 export function ShellCard(props: ShellCardProps) {
   const { t } = props
   const state = props.useShellCard(snapshot => snapshot)
-  if (props.view === 'summary') return t('description')
   const disabled = !state.writable
   return (
     <SettingsForm labels={formLabels(t)} state={state} onSave={props.save} onDiscard={props.discard}>

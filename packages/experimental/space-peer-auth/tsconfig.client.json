@@ -11,8 +11,7 @@
     "src/client/local-owner.ts",
     "src/types.ts",
     "src/public-link-types.ts",
-    "src/protocol.ts",
-    "src/automation-endpoints.ts"
+    "src/protocol.ts"
   ],
   "references": [
     { "path": "../../../vendor/cordis" },

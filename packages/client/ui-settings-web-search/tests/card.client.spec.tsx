@@ -32,18 +32,10 @@ describe('WebSearchCard', () => {
       ...state,
     })
     const actions = cardActions()
-    const props = { ...actions, view: 'page', t, useWebSearchCard: bindSnapshotSelector(store) } as WebSearchCardProps
+    const props = { ...actions, t, useWebSearchCard: bindSnapshotSelector(store) } as WebSearchCardProps
     render(<WebSearchCard {...props} />)
     return actions
   }
-
-  it('renders its one-liner alone in the summary view', () => {
-    const store = createSnapshotStore<WebSearchCardState>({ ...settled, baseURL: field('') })
-    const props = { ...cardActions(), view: 'summary', t, useWebSearchCard: bindSnapshotSelector(store) } as WebSearchCardProps
-    render(<WebSearchCard {...props} />)
-    expect(document.body.textContent).toBe(en.description)
-    expect(screen.queryByLabelText(en.baseUrl)).toBeNull()
-  })
 
   it('stages the instance address and its reset', () => {
     const actions = renderWebSearch({ baseURL: field('http://search.test', { overridden: true }) })

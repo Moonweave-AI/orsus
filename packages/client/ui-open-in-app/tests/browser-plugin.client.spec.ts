@@ -195,14 +195,11 @@ describe('open-in-app browser half', () => {
     expect(ctx.slots.entries('deliverables.file.actions')).toHaveLength(0)
   })
 
-  it('adapts the Session directory, shares the controller with the file tree, and removes both on teardown', async () => {
+  it('adapts the Session directory and removes it on teardown', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ apps: [] }), { status: 200 })))
     const { ctx, fiber, list } = await bench()
     try {
       const entry = ctx.slots.entries('conversation.session.header.utilities')[0]
-      const files = ctx.slots.entries('sidebar.right.tab.files.actions')[0]
-      expect(files?.component).toBe(OpenInAppAction)
-      expect(files?.inject).toBe(entry?.inject)
       expect(entry?.options).toMatchObject({ id: 'open-in-app' })
       const header = entry?.component as SlotComponent<Pick<
         PropsRuntime<'conversation.session.header.utilities'>, 'sessionId' | 'useSessions'
@@ -219,7 +216,6 @@ describe('open-in-app browser half', () => {
       }
     } finally { await fiber.dispose() }
     expect(headerEntryIds(ctx)).not.toContain('open-in-app')
-    expect(ctx.slots.entries('sidebar.right.tab.files.actions')).toHaveLength(0)
   })
 
   it('injects the controller face: availability sources, launch carrier, choice, and icon URLs', async () => {

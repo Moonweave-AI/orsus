@@ -1377,13 +1377,12 @@ export interface CotTranslationPreferences {
 
 ## `@moonweaveai/dsh-experimental-client-ui-goals-dashboards`
 
-- `inject`: `...new Set([...goalsDomainInject, ...metricsInject, ...automationsInject, ...appCenterInject])`
-- `refs`: `Volatile` (`@moonweaveai/cordis`)
-- `source`: [`packages/experimental/client-ui-goals-dashboards/src/index.ts:30`](../packages/experimental/client-ui-goals-dashboards/src/index.ts)
+- `inject`: `...new Set([...goalsDomainInject, ...metricsInject])`
+- `source`: [`packages/experimental/client-ui-goals-dashboards/src/index.ts:21`](../packages/experimental/client-ui-goals-dashboards/src/index.ts)
 
 ```ts config-catalog
-/** Goals Space binding, the work metrics due window, the editor under `automations`, and the owner-only app center. */
-export type PluginConfig = GoalsDomainConfig & WorkMetricsConfig & AutomationsControllerConfig & AppCenterControllerConfig
+/** Goals Space binding and the work metrics due window. */
+export type PluginConfig = GoalsDomainConfig & WorkMetricsConfig
 
 /** Space binding of the goals Host. Objectives have no per-record Space identity, so one Space owns them all. */
 export interface GoalsDomainConfig extends LocalPageScope {
@@ -1400,86 +1399,11 @@ export interface WorkMetricsConfig {
   }
 }
 
-/** Plugin configuration of this controller after defaults are applied. */
-export interface AutomationsControllerConfig {
-  /** Editor tunables. */
-  readonly automations: AutomationsConfig
-}
-
-/** Plugin configuration slice owned by the app center. */
-export interface AppCenterControllerConfig {
-  /** App center limits and live lists. */
-  readonly appCenter: AppCenterSection
-}
-
 /** Host-only policy applied to the controllers mounted by an automatic Space binding. */
 export interface LocalPageScope {
   /** When true, the controller serves only the automatically bound local Space. */
   readonly localSpaceOnly?: true
 }
-
-/** Counts and the Space binding of the editor. */
-export interface AutomationsConfig {
-  /**
-   * Space whose members may edit rules. Null uses the Goals `spaceId` so an existing deployment
-   * keeps loading.
-   */
-  spaceId: string | null
-  /** Most readable rules returned by one list. */
-  maxListedRules: number
-  /** Most runs returned for one rule. */
-  maxRuns: number
-  /** Most characters of one draft field. */
-  maxFieldChars: number
-  /** Most readable pages offered as a scope or a sample. */
-  samplePageLimit: number
-  /** Most actions in one draft. */
-  maxActions: number
-  /** Most condition rows in one draft. */
-  maxConditions: number
-}
-
-/** MCP and sync caps, plus the two live lists. */
-export interface AppCenterSection {
-  /** Most MCP server rows. */
-  readonly maxServers: number
-  /** Most resident ids on one MCP server. */
-  readonly maxResidents: number
-  /** Most external-tool field rows. */
-  readonly maxSyncFields: number
-  /** Profile entry id of this plugin when the loader entry id is not the settings namespace. */
-  readonly settingsNamespace: string | undefined
-  /** Live MCP policy. Connection secrets stay on the MCP client. */
-  readonly mcpServers: Volatile<McpServerPolicy[]>
-  /** Live owning-side declarations. No sync engine reads them. */
-  readonly syncFields: Volatile<SyncFieldPolicy[]>
-}
-
-/** Action class and residents allowed to use one MCP server name. */
-export interface McpServerPolicy {
-  /** `serverName` of an MCP client instance. */
-  readonly serverName: string
-  /** Class applied to that server's tools. */
-  readonly actionClass: McpActionClass
-  /** Resident ids allowed to use the server. An empty list allows every resident; otherwise the autonomy gate denies other residents. */
-  readonly allowedResidents: readonly string[]
-}
-
-/** One external project field and the side that owns it. */
-export interface SyncFieldPolicy {
-  /** External tool name. */
-  readonly tool: string
-  /** Field name inside that tool. */
-  readonly field: string
-  /** Side whose value wins. */
-  readonly owner: OwningSide
-}
-
-/** One autonomy class an MCP server may declare. */
-export type McpActionClass = (typeof ACTION_CLASSES)[number]
-
-/** Owning side of one external project field. */
-export type OwningSide = (typeof OWNING_SIDES)[number]
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-goals-dashboards -->
 
@@ -1489,27 +1413,16 @@ export type OwningSide = (typeof OWNING_SIDES)[number]
 ## `@moonweaveai/dsh-experimental-client-ui-home-inbox`
 
 - `inject`: `...new Set([...homeDomainInject, 'storageDomain'])`
-- `source`: [`packages/experimental/client-ui-home-inbox/src/index.ts:33`](../packages/experimental/client-ui-home-inbox/src/index.ts)
+- `source`: [`packages/experimental/client-ui-home-inbox/src/index.ts:24`](../packages/experimental/client-ui-home-inbox/src/index.ts)
 
 ```ts config-catalog
-/** Home tunables plus the two date property ids the planner writes. */
-export interface PluginConfig extends HomeTunables {
-  /** Start and end date property ids. */
-  readonly planner: PlannerConfig
-}
+/** Home plugin configuration. */
+export type PluginConfig = HomeTunables
 
 /** Plugin configuration after defaults are applied. */
 export interface HomeTunables {
   /** Home page data tunables. */
   readonly home: HomeConfig
-}
-
-/** The two date property ids, as written under `planner` in the plugin configuration. */
-export interface PlannerConfig {
-  /** Property that stores the block start. An empty string means the id is not set. */
-  readonly blockStartPropertyId: string
-  /** Property that stores the block end. An empty string means the id is not set. */
-  readonly blockEndPropertyId: string
 }
 
 /** Tunables of the Home page data, set under `home` in the plugin configuration. */
@@ -1562,25 +1475,6 @@ export interface KnowledgeConfig {
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-knowledge -->
-
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-org -->
-<a id="moonweaveaidsh-experimental-client-ui-org"></a>
-
-## `@moonweaveai/dsh-experimental-client-ui-org`
-
-- `source`: [`packages/experimental/client-ui-org/src/chart/controller.ts:38`](../packages/experimental/client-ui-org/src/chart/controller.ts)
-
-```ts config-catalog
-/** Configuration accepted by the organization chart controller. */
-export type OrgChartControllerConfig = OrganizationAccessConfig
-
-/** Space selected by the Host operator for these organization pages. */
-export interface OrganizationAccessConfig {
-  /** Exact Space id. A local profile may supply the binding when this is absent. */
-  readonly spaceId?: string | null
-}
-```
-<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-org -->
 
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-space-views -->
 <a id="moonweaveaidsh-experimental-client-ui-space-views"></a>
@@ -2593,7 +2487,7 @@ export interface KnowledgeLimits {
 ## `@moonweaveai/dsh-experimental-workspace-people`
 
 - `inject`: `workspaceDomain` · `storageDomain` · `spaceRegistry` · `org` · `residents` · `agentManagement` · `humanInbox` · `memberPreferences` · `autonomyAllowances`
-- `source`: [`packages/experimental/workspace-people/src/index.ts:46`](../packages/experimental/workspace-people/src/index.ts)
+- `source`: [`packages/experimental/workspace-people/src/index.ts:45`](../packages/experimental/workspace-people/src/index.ts)
 
 ```ts config-catalog
 /** Configuration of the people kinds. */
@@ -6054,7 +5948,6 @@ export interface Config {
 | `@moonweaveai/dsh-client-ui-open-in-app` | — | [`packages/client/ui-open-in-app/src/index.ts`](../packages/client/ui-open-in-app/src/index.ts) |
 | `@moonweaveai/dsh-client-ui-permission-presets` | — | [`packages/client/ui-permission-presets/src/index.ts`](../packages/client/ui-permission-presets/src/index.ts) |
 | `@moonweaveai/dsh-client-ui-plan` | — | [`packages/client/ui-plan/src/index.ts`](../packages/client/ui-plan/src/index.ts) |
-| `@moonweaveai/dsh-client-ui-plugin-market` | — | [`packages/client/ui-plugin-market/src/index.ts`](../packages/client/ui-plugin-market/src/index.ts) |
 | `@moonweaveai/dsh-client-ui-reference` | — | [`packages/client/ui-reference/src/index.ts`](../packages/client/ui-reference/src/index.ts) |
 | `@moonweaveai/dsh-client-ui-renderer` | — | [`packages/client/ui-renderer/src/index.ts`](../packages/client/ui-renderer/src/index.ts) |
 | `@moonweaveai/dsh-client-ui-schedule` | — | [`packages/client/ui-schedule/src/index.ts`](../packages/client/ui-schedule/src/index.ts) |
@@ -6062,17 +5955,12 @@ export interface Config {
 | `@moonweaveai/dsh-client-ui-session` | — | [`packages/client/ui-session/src/index.ts`](../packages/client/ui-session/src/index.ts) |
 | `@moonweaveai/dsh-client-ui-settings` | — | [`packages/client/ui-settings/src/index.ts`](../packages/client/ui-settings/src/index.ts) |
 | `@moonweaveai/dsh-client-ui-settings-agent-loop` | — | [`packages/client/ui-settings-agent-loop/src/index.ts`](../packages/client/ui-settings-agent-loop/src/index.ts) |
-| `@moonweaveai/dsh-client-ui-settings-cantilune-tools` | — | [`packages/client/ui-settings-cantilune-tools/src/index.ts`](../packages/client/ui-settings-cantilune-tools/src/index.ts) |
-| `@moonweaveai/dsh-client-ui-settings-plugin-inventory` | — | [`packages/client/ui-settings-plugin-inventory/src/index.ts`](../packages/client/ui-settings-plugin-inventory/src/index.ts) |
-| `@moonweaveai/dsh-client-ui-settings-plugins` | — | [`packages/client/ui-settings-plugins/src/index.ts`](../packages/client/ui-settings-plugins/src/index.ts) |
 | `@moonweaveai/dsh-client-ui-settings-session-log` | — | [`packages/client/ui-settings-session-log/src/index.ts`](../packages/client/ui-settings-session-log/src/index.ts) |
 | `@moonweaveai/dsh-client-ui-settings-shell` | — | [`packages/client/ui-settings-shell/src/index.ts`](../packages/client/ui-settings-shell/src/index.ts) |
-| `@moonweaveai/dsh-client-ui-settings-subagent` | — | [`packages/client/ui-settings-subagent/src/index.ts`](../packages/client/ui-settings-subagent/src/index.ts) |
 | `@moonweaveai/dsh-client-ui-settings-web-search` | — | [`packages/client/ui-settings-web-search/src/index.ts`](../packages/client/ui-settings-web-search/src/index.ts) |
 | `@moonweaveai/dsh-client-ui-shortcuts` | — | [`packages/client/ui-shortcuts/src/index.ts`](../packages/client/ui-shortcuts/src/index.ts) |
 | `@moonweaveai/dsh-client-ui-sidebar` | — | [`packages/client/ui-sidebar/src/index.ts`](../packages/client/ui-sidebar/src/index.ts) |
 | `@moonweaveai/dsh-client-ui-sidebar-browser` | — | [`packages/client/ui-sidebar-browser/src/index.ts`](../packages/client/ui-sidebar-browser/src/index.ts) |
-| `@moonweaveai/dsh-client-ui-sidebar-files` | — | [`packages/client/ui-sidebar-files/src/index.ts`](../packages/client/ui-sidebar-files/src/index.ts) |
 | `@moonweaveai/dsh-client-ui-sidebar-right` | — | [`packages/client/ui-sidebar-right/src/index.ts`](../packages/client/ui-sidebar-right/src/index.ts) |
 | `@moonweaveai/dsh-client-ui-sidebar-terminal` | — | [`packages/client/ui-sidebar-terminal/src/index.ts`](../packages/client/ui-sidebar-terminal/src/index.ts) |
 | `@moonweaveai/dsh-client-ui-skill` | — | [`packages/client/ui-skill/src/index.ts`](../packages/client/ui-skill/src/index.ts) |
@@ -6102,7 +5990,6 @@ export interface Config {
 | `@moonweaveai/dsh-experimental-client-ui-files` | — | [`packages/experimental/client-ui-files/src/index.ts`](../packages/experimental/client-ui-files/src/index.ts) |
 | `@moonweaveai/dsh-experimental-client-ui-messages` | — | [`packages/experimental/client-ui-messages/src/index.ts`](../packages/experimental/client-ui-messages/src/index.ts) |
 | `@moonweaveai/dsh-experimental-client-ui-people` | — | [`packages/experimental/client-ui-people/src/index.ts`](../packages/experimental/client-ui-people/src/index.ts) |
-| `@moonweaveai/dsh-experimental-client-ui-resident` | — | [`packages/experimental/client-ui-resident/src/index.ts`](../packages/experimental/client-ui-resident/src/index.ts) |
 | `@moonweaveai/dsh-experimental-client-ui-voice-input` | — | [`packages/experimental/client-ui-voice-input/src/index.ts`](../packages/experimental/client-ui-voice-input/src/index.ts) |
 | `@moonweaveai/dsh-experimental-client-ui-work` | — | [`packages/experimental/client-ui-work/src/index.ts`](../packages/experimental/client-ui-work/src/index.ts) |
 | `@moonweaveai/dsh-experimental-client-workspace-store` | — | [`packages/experimental/client-workspace-store/src/index.ts`](../packages/experimental/client-workspace-store/src/index.ts) |

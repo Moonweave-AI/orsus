@@ -3136,30 +3136,18 @@ importers:
       '@moonweaveai/dsh-client-ui-settings-agent-loop':
         specifier: workspace:*
         version: link:../../client/ui-settings-agent-loop
-      '@moonweaveai/dsh-client-ui-settings-cantilune-tools':
-        specifier: workspace:*
-        version: link:../../client/ui-settings-cantilune-tools
       '@moonweaveai/dsh-client-ui-settings-general':
         specifier: workspace:*
         version: link:../../client/ui-settings-general
       '@moonweaveai/dsh-client-ui-settings-models':
         specifier: workspace:*
         version: link:../../client/ui-settings-models
-      '@moonweaveai/dsh-client-ui-settings-plugin-inventory':
-        specifier: workspace:*
-        version: link:../../client/ui-settings-plugin-inventory
-      '@moonweaveai/dsh-client-ui-settings-plugins':
-        specifier: workspace:*
-        version: link:../../client/ui-settings-plugins
       '@moonweaveai/dsh-client-ui-settings-session-log':
         specifier: workspace:*
         version: link:../../client/ui-settings-session-log
       '@moonweaveai/dsh-client-ui-settings-shell':
         specifier: workspace:*
         version: link:../../client/ui-settings-shell
-      '@moonweaveai/dsh-client-ui-settings-subagent':
-        specifier: workspace:*
-        version: link:../../client/ui-settings-subagent
       '@moonweaveai/dsh-client-ui-settings-web-search':
         specifier: workspace:*
         version: link:../../client/ui-settings-web-search
@@ -3175,9 +3163,6 @@ importers:
       '@moonweaveai/dsh-client-ui-sidebar-documentpreview':
         specifier: workspace:*
         version: link:../../client/ui-sidebar-documentpreview
-      '@moonweaveai/dsh-client-ui-sidebar-files':
-        specifier: workspace:*
-        version: link:../../client/ui-sidebar-files
       '@moonweaveai/dsh-client-ui-sidebar-right':
         specifier: workspace:*
         version: link:../../client/ui-sidebar-right
@@ -4871,9 +4856,6 @@ importers:
       '@moonweaveai/dsh-client-ui-sidebar-documentpreview':
         specifier: workspace:*
         version: link:../ui-sidebar-documentpreview
-      '@moonweaveai/dsh-client-ui-sidebar-files':
-        specifier: workspace:*
-        version: link:../ui-sidebar-files
       '@moonweaveai/dsh-client-ui-slots':
         specifier: workspace:*
         version: link:../ui-slots
@@ -5085,60 +5067,6 @@ importers:
       clsx:
         specifier: ^2.1.1
         version: 2.1.1
-      react:
-        specifier: ^18.2.0
-        version: 18.3.1
-      react-dom:
-        specifier: ^18.2.0
-        version: 18.3.1(react@18.3.1)
-
-  packages/client/ui-plugin-market:
-    devDependencies:
-      '@moonweaveai/cordis':
-        specifier: workspace:~
-        version: link:../../../vendor/cordis
-      '@moonweaveai/dsh-api-remotes':
-        specifier: workspace:*
-        version: link:../../api/remotes
-      '@moonweaveai/dsh-client-locale':
-        specifier: workspace:*
-        version: link:../locale
-      '@moonweaveai/dsh-client-store':
-        specifier: workspace:*
-        version: link:../store
-      '@moonweaveai/dsh-client-test-runtime':
-        specifier: workspace:*
-        version: link:../../test-support/client-runtime
-      '@moonweaveai/dsh-client-ui-plugin-manager':
-        specifier: workspace:*
-        version: link:../ui-plugin-manager
-      '@moonweaveai/dsh-client-ui-primitives':
-        specifier: workspace:*
-        version: link:../ui-primitives
-      '@moonweaveai/dsh-client-ui-renderer':
-        specifier: workspace:*
-        version: link:../ui-renderer
-      '@moonweaveai/dsh-client-ui-slots':
-        specifier: workspace:*
-        version: link:../ui-slots
-      '@moonweaveai/dsh-package-manifest':
-        specifier: workspace:*
-        version: link:../../util/package-manifest
-      '@moonweaveai/dsh-plugin-manager':
-        specifier: workspace:*
-        version: link:../../boot/plugin-manager
-      '@moonweaveai/dsh-plugin-market':
-        specifier: workspace:*
-        version: link:../../boot/plugin-market
-      '@moonweaveai/dsh-plugin-market-index':
-        specifier: workspace:*
-        version: link:../../util/plugin-market-index
-      '@moonweaveai/dsh-typert-protocol':
-        specifier: workspace:*
-        version: link:../../typert/protocol
-      '@testing-library/react':
-        specifier: ^16.1.0
-        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       react:
         specifier: ^18.2.0
         version: 18.3.1
@@ -5585,9 +5513,6 @@ importers:
       '@moonweaveai/dsh-client-test-runtime':
         specifier: workspace:*
         version: link:../../test-support/client-runtime
-      '@moonweaveai/dsh-client-ui-plugin-manager':
-        specifier: workspace:*
-        version: link:../ui-plugin-manager
       '@moonweaveai/dsh-client-ui-primitives':
         specifier: workspace:*
         version: link:../ui-primitives
@@ -5603,48 +5528,6 @@ importers:
       react:
         specifier: ^18.2.0
         version: 18.3.1
-
-  packages/client/ui-settings-cantilune-tools:
-    devDependencies:
-      '@moonweaveai/cordis':
-        specifier: workspace:~
-        version: link:../../../vendor/cordis
-      '@moonweaveai/dsh-api-remotes':
-        specifier: workspace:*
-        version: link:../../api/remotes
-      '@moonweaveai/dsh-brand':
-        specifier: workspace:*
-        version: link:../../util/brand
-      '@moonweaveai/dsh-client-locale':
-        specifier: workspace:*
-        version: link:../locale
-      '@moonweaveai/dsh-client-store':
-        specifier: workspace:*
-        version: link:../store
-      '@moonweaveai/dsh-client-test-runtime':
-        specifier: workspace:*
-        version: link:../../test-support/client-runtime
-      '@moonweaveai/dsh-client-ui-plugin-manager':
-        specifier: workspace:*
-        version: link:../ui-plugin-manager
-      '@moonweaveai/dsh-client-ui-primitives':
-        specifier: workspace:*
-        version: link:../ui-primitives
-      '@moonweaveai/dsh-client-ui-renderer':
-        specifier: workspace:*
-        version: link:../ui-renderer
-      '@moonweaveai/dsh-client-ui-slots':
-        specifier: workspace:*
-        version: link:../ui-slots
-      '@testing-library/react':
-        specifier: ^16.3.3
-        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
-      react:
-        specifier: ^18.2.0
-        version: 18.3.1
-      react-dom:
-        specifier: ^18.2.0
-        version: 18.3.1(react@18.3.1)
 
   packages/client/ui-settings-general:
     dependencies:
@@ -5765,90 +5648,6 @@ importers:
         specifier: ^18.2.0
         version: 18.3.1
 
-  packages/client/ui-settings-plugin-inventory:
-    devDependencies:
-      '@moonweaveai/cordis':
-        specifier: workspace:~
-        version: link:../../../vendor/cordis
-      '@moonweaveai/dsh-agent-preset-registry':
-        specifier: workspace:*
-        version: link:../../preset/agent-preset-registry
-      '@moonweaveai/dsh-api-remotes':
-        specifier: workspace:*
-        version: link:../../api/remotes
-      '@moonweaveai/dsh-client-locale':
-        specifier: workspace:*
-        version: link:../locale
-      '@moonweaveai/dsh-client-modules':
-        specifier: workspace:*
-        version: link:../modules
-      '@moonweaveai/dsh-client-store':
-        specifier: workspace:*
-        version: link:../store
-      '@moonweaveai/dsh-client-test-runtime':
-        specifier: workspace:*
-        version: link:../../test-support/client-runtime
-      '@moonweaveai/dsh-client-ui-agent-preset':
-        specifier: workspace:*
-        version: link:../ui-agent-preset
-      '@moonweaveai/dsh-client-ui-primitives':
-        specifier: workspace:*
-        version: link:../ui-primitives
-      '@moonweaveai/dsh-client-ui-renderer':
-        specifier: workspace:*
-        version: link:../ui-renderer
-      '@moonweaveai/dsh-client-ui-settings':
-        specifier: workspace:*
-        version: link:../ui-settings
-      '@moonweaveai/dsh-client-ui-slots':
-        specifier: workspace:*
-        version: link:../ui-slots
-      '@moonweaveai/dsh-package-manifest':
-        specifier: workspace:*
-        version: link:../../util/package-manifest
-      '@testing-library/react':
-        specifier: ^16.3.3
-        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
-      react:
-        specifier: ^18.2.0
-        version: 18.3.1
-      react-dom:
-        specifier: ^18.2.0
-        version: 18.3.1(react@18.3.1)
-
-  packages/client/ui-settings-plugins:
-    devDependencies:
-      '@moonweaveai/cordis':
-        specifier: workspace:~
-        version: link:../../../vendor/cordis
-      '@moonweaveai/dsh-client-locale':
-        specifier: workspace:*
-        version: link:../locale
-      '@moonweaveai/dsh-client-test-runtime':
-        specifier: workspace:*
-        version: link:../../test-support/client-runtime
-      '@moonweaveai/dsh-client-ui-plugin-manager':
-        specifier: workspace:*
-        version: link:../ui-plugin-manager
-      '@moonweaveai/dsh-client-ui-primitives':
-        specifier: workspace:*
-        version: link:../ui-primitives
-      '@moonweaveai/dsh-client-ui-renderer':
-        specifier: workspace:*
-        version: link:../ui-renderer
-      '@moonweaveai/dsh-client-ui-settings':
-        specifier: workspace:*
-        version: link:../ui-settings
-      '@moonweaveai/dsh-client-ui-slots':
-        specifier: workspace:*
-        version: link:../ui-slots
-      '@moonweaveai/dsh-util-values':
-        specifier: workspace:*
-        version: link:../../util/values
-      react:
-        specifier: ^18.2.0
-        version: 18.3.1
-
   packages/client/ui-settings-session-log:
     devDependencies:
       '@moonweaveai/cordis':
@@ -5908,45 +5707,6 @@ importers:
       '@moonweaveai/dsh-client-test-runtime':
         specifier: workspace:*
         version: link:../../test-support/client-runtime
-      '@moonweaveai/dsh-client-ui-plugin-manager':
-        specifier: workspace:*
-        version: link:../ui-plugin-manager
-      '@moonweaveai/dsh-client-ui-primitives':
-        specifier: workspace:*
-        version: link:../ui-primitives
-      '@moonweaveai/dsh-client-ui-renderer':
-        specifier: workspace:*
-        version: link:../ui-renderer
-      '@moonweaveai/dsh-client-ui-settings':
-        specifier: workspace:*
-        version: link:../ui-settings
-      '@moonweaveai/dsh-client-ui-slots':
-        specifier: workspace:*
-        version: link:../ui-slots
-      react:
-        specifier: ^18.2.0
-        version: 18.3.1
-
-  packages/client/ui-settings-subagent:
-    devDependencies:
-      '@moonweaveai/cordis':
-        specifier: workspace:~
-        version: link:../../../vendor/cordis
-      '@moonweaveai/dsh-api-remotes':
-        specifier: workspace:*
-        version: link:../../api/remotes
-      '@moonweaveai/dsh-client-locale':
-        specifier: workspace:*
-        version: link:../locale
-      '@moonweaveai/dsh-client-store':
-        specifier: workspace:*
-        version: link:../store
-      '@moonweaveai/dsh-client-test-runtime':
-        specifier: workspace:*
-        version: link:../../test-support/client-runtime
-      '@moonweaveai/dsh-client-ui-plugin-manager':
-        specifier: workspace:*
-        version: link:../ui-plugin-manager
       '@moonweaveai/dsh-client-ui-primitives':
         specifier: workspace:*
         version: link:../ui-primitives
@@ -5980,9 +5740,6 @@ importers:
       '@moonweaveai/dsh-client-test-runtime':
         specifier: workspace:*
         version: link:../../test-support/client-runtime
-      '@moonweaveai/dsh-client-ui-plugin-manager':
-        specifier: workspace:*
-        version: link:../ui-plugin-manager
       '@moonweaveai/dsh-client-ui-primitives':
         specifier: workspace:*
         version: link:../ui-primitives
@@ -6254,69 +6011,6 @@ importers:
       yaml:
         specifier: ^2.9.0
         version: 2.9.0
-
-  packages/client/ui-sidebar-files:
-    devDependencies:
-      '@moonweaveai/cordis':
-        specifier: workspace:~
-        version: link:../../../vendor/cordis
-      '@moonweaveai/dsh-api-remotes':
-        specifier: workspace:*
-        version: link:../../api/remotes
-      '@moonweaveai/dsh-api-workspace-files':
-        specifier: workspace:*
-        version: link:../../api/workspace-files
-      '@moonweaveai/dsh-client-locale':
-        specifier: workspace:*
-        version: link:../locale
-      '@moonweaveai/dsh-client-shortcuts':
-        specifier: workspace:*
-        version: link:../shortcuts
-      '@moonweaveai/dsh-client-store':
-        specifier: workspace:*
-        version: link:../store
-      '@moonweaveai/dsh-client-test-runtime':
-        specifier: workspace:*
-        version: link:../../test-support/client-runtime
-      '@moonweaveai/dsh-client-ui-dockkit':
-        specifier: workspace:*
-        version: link:../ui-dockkit
-      '@moonweaveai/dsh-client-ui-primitives':
-        specifier: workspace:*
-        version: link:../ui-primitives
-      '@moonweaveai/dsh-client-ui-renderer':
-        specifier: workspace:*
-        version: link:../ui-renderer
-      '@moonweaveai/dsh-client-ui-session':
-        specifier: workspace:*
-        version: link:../ui-session
-      '@moonweaveai/dsh-client-ui-sidebar-right':
-        specifier: workspace:*
-        version: link:../ui-sidebar-right
-      '@moonweaveai/dsh-client-ui-slots':
-        specifier: workspace:*
-        version: link:../ui-slots
-      '@moonweaveai/dsh-session':
-        specifier: workspace:*
-        version: link:../../core/session
-      '@moonweaveai/dsh-typert-protocol':
-        specifier: workspace:*
-        version: link:../../typert/protocol
-      '@moonweaveai/dsh-util-workspace-path':
-        specifier: workspace:*
-        version: link:../../util/workspace-path
-      '@testing-library/react':
-        specifier: ^16.3.3
-        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
-      clsx:
-        specifier: ^2.0.0
-        version: 2.1.1
-      react:
-        specifier: ^18.2.0
-        version: 18.3.1
-      react-dom:
-        specifier: ^18.2.0
-        version: 18.3.1(react@18.3.1)
 
   packages/client/ui-sidebar-right:
     devDependencies:
@@ -11426,9 +11120,6 @@ importers:
 
   packages/experimental/plugin-market-bundle:
     dependencies:
-      '@moonweaveai/dsh-client-ui-plugin-market':
-        specifier: workspace:*
-        version: link:../../client/ui-plugin-market
       '@moonweaveai/dsh-plugin-market':
         specifier: workspace:*
         version: link:../../boot/plugin-market

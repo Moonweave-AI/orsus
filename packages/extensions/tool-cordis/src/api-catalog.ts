@@ -4069,31 +4069,6 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
-    key: 'orgGovernance',
-    summary: 'Organization owner operations over the Bus and recipient-scoped watchdog alerts.',
-    description: 'Organization owner operations over the Bus and recipient-scoped watchdog alerts.',
-    methods: [
-      {
-        signature: '@Remote getBoard(signal: AbortSignal): GovernanceBoard',
-        description: 'Read current authorized circles, residents, recent threads, and delivered alerts.',
-        parameters: [{ name: 'signal', description: 'cancels the read.' }],
-        returns: 'the current operator\'s board.',
-      },
-      {
-        signature: '@Remote({ resources: { \'org-bus-resident\': (request: DispatchGovernanceRequest) => request.residentId } }) async dispatch(request: DispatchGovernanceRequest, signal: AbortSignal): Promise<GovernanceThreadResult>',
-        description: 'Deliver a bounded Bus handoff using the current owner as the actual sender.',
-        parameters: [{ name: 'request', description: 'authorized recipient, objective and retry identity.' }, { name: 'signal', description: 'cancels admission before the current write.' }],
-        returns: 'the thread whose envelope the resident accepted.',
-      },
-      {
-        signature: '@Remote({ resources: { \'org-bus-thread\': (request: ChangeGovernanceThreadRequest) => request.threadId } }) async setFrozen(request: ChangeGovernanceThreadRequest, signal: AbortSignal): Promise<GovernanceThreadResult>',
-        description: 'Pause or resume future sends on a visible Bus thread.',
-        parameters: [{ name: 'request', description: 'thread and requested freeze state.' }, { name: 'signal', description: 'cancels admission before changing the thread.' }],
-        returns: 'the updated thread identity.',
-      },
-    ],
-  },
-  {
     key: 'otel',
     summary: 'Shared transport provider.',
     description: 'Shared transport provider. Mounting creates no queue, identity, or network connection.',
@@ -11551,10 +11526,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface AdmittedTrigger {\n    readonly residentId: ResidentId;\n    readonly dutyId: DutyId;\n    readonly event: TriggerEvent;\n    experiment?: DutyTriggerExperiment | undefined;\n}',
   },
   {
-    name: 'AfterScheduleRecord',
-    declaration: 'export interface AfterScheduleRecord {\n    readonly id: ScheduleId;\n    readonly kind: \'after\';\n    readonly title: string;\n    readonly prompt: string;\n    readonly afterSeconds: number;\n    readonly scheduledAt: string;\n}',
-  },
-  {
     name: 'Agent',
     declaration: 'export interface Agent {\n    readonly id: SessionId;\n}',
   },
@@ -11665,6 +11636,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'AllowanceView',
     declaration: 'export interface AllowanceView extends AllowanceRecord {\n    readonly status: AllowanceStatus;\n    readonly agentName: string;\n}',
+  },
+  {
+    name: 'AllowedModelRoute',
+    declaration: 'export interface AllowedModelRoute {\n    readonly provider: string;\n    readonly model: string;\n}',
   },
   {
     name: 'AnonymousTranslationProvider',
@@ -11821,10 +11796,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'AtInput',
     declaration: 'export type AtInput = string | LocalAtInput;',
-  },
-  {
-    name: 'AtScheduleRecord',
-    declaration: 'export interface AtScheduleRecord {\n    readonly id: ScheduleId;\n    readonly kind: \'at\';\n    readonly title: string;\n    readonly prompt: string;\n    readonly scheduledAt: string;\n}',
   },
   {
     name: 'AttachmentAdmissionPart',
@@ -12281,10 +12252,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'CatalogOperation',
     declaration: 'export interface CatalogOperation extends OperationClass {\n    readonly operation: string;\n}',
-  },
-  {
-    name: 'ChangeGovernanceThreadRequest',
-    declaration: 'export interface ChangeGovernanceThreadRequest {\n    readonly threadId: ThreadId;\n    readonly frozen: boolean;\n}',
   },
   {
     name: 'ChangeResult',
@@ -12879,10 +12846,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface CronSchedule {\n    readonly cron: string;\n    readonly utcOffsetMinutes: number;\n}',
   },
   {
-    name: 'CronScheduleRecord',
-    declaration: 'export interface CronScheduleRecord {\n    readonly id: ScheduleId;\n    readonly kind: \'cron\';\n    readonly title: string;\n    readonly prompt: string;\n    readonly expression: string;\n    readonly timeZone: string;\n    readonly scheduledAt: string;\n}',
-  },
-  {
     name: 'CronWindow',
     declaration: 'export interface CronWindow {\n    readonly cron: string;\n    readonly durationMinutes: number;\n    readonly timeZone?: string | undefined;\n}',
   },
@@ -12897,10 +12860,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'DailyInput',
     declaration: 'export interface DailyInput {\n    readonly time: string;\n    readonly time_zone: string;\n}',
-  },
-  {
-    name: 'DailyScheduleRecord',
-    declaration: 'export interface DailyScheduleRecord {\n    readonly id: ScheduleId;\n    readonly kind: \'daily\';\n    readonly title: string;\n    readonly prompt: string;\n    readonly time: string;\n    readonly timeZone: string;\n    readonly scheduledAt: string;\n}',
   },
   {
     name: 'DataAccess',
@@ -13195,10 +13154,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export class DispatchDecisions extends DisposableOwner {\n    constructor(private readonly ctx: Context, private readonly sessions: ExecutionSessions, private readonly timeoutMs: number);\n    decide(request: DispatchDecisionRequest): Promise<DispatchChoice>;\n}',
   },
   {
-    name: 'DispatchGovernanceRequest',
-    declaration: 'export interface DispatchGovernanceRequest {\n    readonly residentId: ResidentId;\n    readonly objective: string;\n    readonly requestKey: string;\n}',
-  },
-  {
     name: 'DisposableOwner',
     declaration: 'export abstract class DisposableOwner {\n    dispose(): Promise<void>;\n}',
   },
@@ -13433,10 +13388,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'EventTrust',
     declaration: 'export type EventTrust = \'verified\' | \'internal\' | \'untrusted\';',
-  },
-  {
-    name: 'EveryScheduleRecord',
-    declaration: 'export interface EveryScheduleRecord {\n    readonly id: ScheduleId;\n    readonly kind: \'every\';\n    readonly title: string;\n    readonly prompt: string;\n    readonly everySeconds: number;\n    readonly scheduledAt: string;\n}',
   },
   {
     name: 'ExecutionSession',
@@ -13727,30 +13678,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface GoalView extends GoalSnapshot {\n    readonly roundsStarted: number;\n    readonly createdAt: number;\n    readonly updatedAt: number;\n    readonly activation: GoalActivation;\n}',
   },
   {
-    name: 'GovernanceAlert',
-    declaration: 'export interface GovernanceAlert {\n    readonly id: InboxItemId;\n    readonly residentId: ResidentId;\n    readonly title: string;\n    readonly body: string;\n}',
-  },
-  {
-    name: 'GovernanceBoard',
-    declaration: 'export interface GovernanceBoard {\n    readonly circles: readonly GovernanceCircle[];\n    readonly targets: readonly GovernanceTarget[];\n    readonly threads: readonly GovernanceThread[];\n    readonly alerts: readonly GovernanceAlert[];\n    readonly watchdogAvailable: boolean;\n}',
-  },
-  {
-    name: 'GovernanceCircle',
-    declaration: 'export interface GovernanceCircle {\n    readonly id: CircleId;\n    readonly name: string;\n    readonly coordinatorId?: ResidentId;\n}',
-  },
-  {
-    name: 'GovernanceTarget',
-    declaration: 'export interface GovernanceTarget {\n    readonly id: ResidentId;\n    readonly name: string;\n    readonly circleIds: readonly CircleId[];\n    readonly canDispatch: boolean;\n}',
-  },
-  {
-    name: 'GovernanceThread',
-    declaration: 'export interface GovernanceThread {\n    readonly id: ThreadId;\n    readonly state: BusThreadState;\n    readonly circleIds: readonly CircleId[];\n    readonly route: readonly string[];\n    readonly topic?: string;\n    readonly activity?: {\n        readonly from: string;\n        readonly to: string;\n        readonly act: BusAct;\n        readonly hop: number;\n        readonly maxHop: number;\n        readonly delivery: DeliveryState;\n    };\n    readonly tokens: number;\n    readonly canResume: boolean;\n}',
-  },
-  {
-    name: 'GovernanceThreadResult',
-    declaration: 'export interface GovernanceThreadResult {\n    readonly threadId: ThreadId;\n}',
-  },
-  {
     name: 'GrantAction',
     declaration: 'export type GrantAction = z.infer<typeof grantAction>;',
   },
@@ -13913,6 +13840,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'InboxPageResult',
     declaration: 'export interface InboxPageResult {\n    readonly items: readonly HumanInboxItem[];\n    readonly total: number;\n}',
+  },
+  {
+    name: 'InboxQuestionAnswerItem',
+    declaration: 'export interface InboxQuestionAnswerItem {\n    readonly id: string;\n    readonly selected: readonly string[];\n    readonly custom?: string | undefined;\n}',
   },
   {
     name: 'InboxQuestionItem',
@@ -15075,10 +15006,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type OnboardingPage = \'onboarding_welcome\' | \'onboarding_recharge\' | \'onboarding_use_case\' | \'onboarding_process\';',
   },
   {
-    name: 'OneShotScheduleRecord',
-    declaration: 'export type OneShotScheduleRecord = AfterScheduleRecord | AtScheduleRecord;',
-  },
-  {
     name: 'OpenThreadRequest',
     declaration: 'export interface OpenThreadRequest {\n    readonly topic: string;\n    readonly participants: readonly BusTarget[];\n    readonly budgetRef: string;\n    readonly requestKey?: string;\n}',
   },
@@ -15803,10 +15730,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface RecurringDispatchSource {\n    readonly owner: ScheduleDispatchOwnerId;\n    rules(): readonly RecurringDispatchRule[];\n    dispatch(occurrence: RecurringDispatchOccurrence, signal: AbortSignal): Promise<void | {\n        readonly retryAt: string;\n    }>;\n}',
   },
   {
-    name: 'RecurringScheduleRecord',
-    declaration: 'export type RecurringScheduleRecord = EveryScheduleRecord | DailyScheduleRecord | WeeklyScheduleRecord | CronScheduleRecord;',
-  },
-  {
     name: 'RedactedSecret',
     declaration: 'export interface RedactedSecret {\n    path: string[];\n    set: boolean;\n}',
   },
@@ -16203,10 +16126,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface RunQuery {\n    readonly ruleId?: AutomationId | undefined;\n    readonly limit?: number | undefined;\n}',
   },
   {
-    name: 'RunRecord',
-    declaration: 'export type RunRecord = z.infer<typeof runRecord>;',
-  },
-  {
     name: 'RunRevalidationPreconditions',
     declaration: 'export interface RunRevalidationPreconditions extends RunWritePreconditions {\n    readonly artifacts: readonly RunArtifactRecord[];\n    readonly expectedAcceptanceDecisionId: string | null;\n}',
   },
@@ -16337,10 +16256,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SchedulePauseResult',
     declaration: 'export type SchedulePauseResult = {\n    readonly changed: true;\n    readonly paused: boolean;\n} | {\n    readonly changed: false;\n    readonly code: \'schedule_not_found\' | \'schedule_ended\' | \'no_next_occurrence\' | \'subagent_session\' | \'session_archived\';\n};',
-  },
-  {
-    name: 'ScheduleRecord',
-    declaration: 'export type ScheduleRecord = OneShotScheduleRecord | RecurringScheduleRecord;',
   },
   {
     name: 'ScheduleReminderDelivery',
@@ -17827,6 +17742,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type SubagentListEntry = SubagentCatalogRow & {\n    readonly kind: \'child\';\n    readonly hasChildren: boolean;\n} | {\n    readonly kind: \'diagnostic\';\n    readonly id: SessionId;\n    readonly reason: \'corrupt\' | \'unsupported\' | \'unavailable\';\n};',
   },
   {
+    name: 'SubagentModelSelectionSettings',
+    declaration: 'export interface SubagentModelSelectionSettings {\n    enabled: boolean;\n    allowedModels: AllowedModelRoute[];\n}',
+  },
+  {
     name: 'SubagentPromptReceipt',
     declaration: 'export interface SubagentPromptReceipt {\n    readonly messageId: MessageId;\n}',
   },
@@ -19061,10 +18980,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'WeeklySchedule',
     declaration: 'export interface WeeklySchedule {\n    readonly weekly: {\n        readonly days: readonly number[];\n        readonly minute: number;\n    };\n    readonly utcOffsetMinutes: number;\n}',
-  },
-  {
-    name: 'WeeklyScheduleRecord',
-    declaration: 'export interface WeeklyScheduleRecord {\n    readonly id: ScheduleId;\n    readonly kind: \'weekly\';\n    readonly title: string;\n    readonly prompt: string;\n    readonly time: string;\n    readonly timeZone: string;\n    readonly weekdays: number[];\n    readonly scheduledAt: string;\n}',
   },
   {
     name: 'WorkflowAgentEndInfo',

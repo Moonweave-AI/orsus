@@ -1,27 +1,27 @@
 /**
- * The web-search settings page: the SearXNG instance origin.
+ * The web-search settings section: the SearXNG instance origin.
  */
 
+import type {} from '@moonweaveai/dsh-client-ui-settings/client'
 import { SettingsForm, SettingsValueField } from '@moonweaveai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
 import { formLabels } from './locales.ts'
 import type { WebSearchCardFace } from './web-search-card-controller.ts'
 
-/** Props the renderer binds for the web-search page. */
+/** Props the renderer binds for the web-search settings section. */
 export type WebSearchCardProps =
-  PropsRuntime<'plugins.item'>
+  PropsRuntime<'settings.section'>
   & PropsLocale<'settings.webSearch'>
   & InjectFace<WebSearchCardFace>
 
 /**
- * Render the web-search provider's one-liner or its settings form, as the Plugins page asks.
- * @param props - the view asked for, locale copy, the form snapshot, and its actions.
- * @returns the one-liner, or the form.
+ * Render the web-search provider's settings form.
+ * @param props - locale copy, the form snapshot, and its actions.
+ * @returns the settings form.
  */
 export function WebSearchCard(props: WebSearchCardProps) {
   const { t } = props
   const state = props.useWebSearchCard(snapshot => snapshot)
-  if (props.view === 'summary') return t('description')
   const disabled = !state.writable || state.saving
   return (
     <SettingsForm labels={formLabels(t)} state={state} onSave={props.save} onDiscard={props.discard}>

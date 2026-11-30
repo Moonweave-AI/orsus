@@ -71,7 +71,6 @@
     "@moonweaveai/dsh-client-ui-renderer": "workspace:*",
     "@moonweaveai/dsh-client-ui-session": "workspace:*",
     "@moonweaveai/dsh-client-ui-sidebar-documentpreview": "workspace:*",
-    "@moonweaveai/dsh-client-ui-sidebar-files": "workspace:*",
     "@moonweaveai/dsh-client-ui-slots": "workspace:*",
     "@moonweaveai/dsh-host-open-in-app": "workspace:*",
     "@moonweaveai/dsh-session": "workspace:*",

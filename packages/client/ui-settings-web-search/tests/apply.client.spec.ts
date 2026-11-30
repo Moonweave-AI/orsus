@@ -35,7 +35,7 @@ async function bench(served?: string[]) {
 function declareRoot(slots: SlotRegistry): () => void {
   return slots.register({
     name: 'root',
-    children: { 'plugins.item': { kind: 'list', scope: 'root' } },
+    children: { 'settings.section': { kind: 'list', scope: 'root' } },
   } as never, () => null)
 }
 
@@ -52,9 +52,9 @@ describe('ui-settings-web-search apply', () => {
     const { ctx, slots } = await bench(['web-search-searxng'])
     declareRoot(slots)
     await ctx.plugin({ inject: [...inject], apply }).await()
-    await vi.waitFor(() => { expect(slots.entries('plugins.item')).toHaveLength(1) })
-    const entry = slots.entries('plugins.item')[0]!
-    expect(entry.options).toMatchObject({ id: 'web-search', order: 20 })
+    await vi.waitFor(() => { expect(slots.entries('settings.section')).toHaveLength(1) })
+    const entry = slots.entries('settings.section')[0]!
+    expect(entry.options).toMatchObject({ id: 'web-search', order: 32 })
     expect(resolveSlotLabel(entry.options.label)).toBe('网页搜索')
     expect(entry.locale).toBe(NS)
     const face = (entry.inject as () => Pick<WebSearchCardFace, 'hooks'>)()
@@ -66,7 +66,7 @@ describe('ui-settings-web-search apply', () => {
     declareRoot(slots)
     await ctx.plugin({ inject: [...inject], apply }).await()
     await vi.waitFor(() => { expect(describeSettings).toHaveBeenCalled() })
-    expect(slots.entries('plugins.item')).toHaveLength(0)
+    expect(slots.entries('settings.section')).toHaveLength(0)
   })
 
   it('collapses the page on teardown', async () => {
@@ -74,8 +74,8 @@ describe('ui-settings-web-search apply', () => {
     declareRoot(slots)
     const fiber = ctx.plugin({ inject: [...inject], apply })
     await fiber.await()
-    await vi.waitFor(() => { expect(slots.entries('plugins.item')).toHaveLength(1) })
+    await vi.waitFor(() => { expect(slots.entries('settings.section')).toHaveLength(1) })
     await fiber.dispose()
-    expect(slots.entries('plugins.item')).toHaveLength(0)
+    expect(slots.entries('settings.section')).toHaveLength(0)
   })
 })

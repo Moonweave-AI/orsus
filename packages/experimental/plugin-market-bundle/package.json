@@ -33,7 +33,6 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "@moonweaveai/dsh-client-ui-plugin-market": "workspace:*",
     "@moonweaveai/dsh-plugin-market": "workspace:*"
   },
   "peerDependencies": {

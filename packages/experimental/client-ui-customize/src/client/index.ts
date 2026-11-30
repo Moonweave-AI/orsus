@@ -24,8 +24,8 @@ declare module '@moonweaveai/dsh-client-ui-slots' {
   }
 }
 
-/** Main panel id of the Customize page; `customize` itself belongs to the Plugins page this one is replacing. */
-export const PANEL_ID = 'customize-workspace' as MainPanelId
+/** Main panel id of the Customize page. */
+export const PANEL_ID = 'customize' as MainPanelId
 
 /** Browser services required before the panel is mounted. */
 export const inject = ['slots', 'locale', 'layout', 'breadcrumbs', 'workspaceStore', 'uiSpaceMemberAccess']
@@ -62,4 +62,19 @@ export function apply(ctx: Context): void {
     const unregister = ctx.breadcrumbs.register(PANEL_ID, crumbs)
     return () => { stop(); unregister() }
   }, 'client-ui-customize: breadcrumbs')
+  ctx.effect(() => ctx.provide('pluginNavigation', {
+    openBundle: (packageName: string) => {
+      ctx.layout.selectPanel(PANEL_ID)
+      customize.setTab('plugins')
+      customize.openPlugin(packageName)
+    },
+    openTab: (tabId: string) => {
+      ctx.layout.selectPanel(PANEL_ID)
+      if (tabId === 'discover' || tabId === 'connectors' || tabId === 'skills' || tabId === 'automations') {
+        customize.setTab(tabId)
+      } else {
+        customize.setTab('plugins')
+      }
+    },
+  }), 'client-ui-customize: plugin navigation')
 }

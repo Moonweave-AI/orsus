@@ -1,26 +1,25 @@
-/** The agent loop's settings page: how many tool calls one step may run at once. */
+/** The agent loop's settings section: how many tool calls one step may run at once. */
 
-import type {} from '@moonweaveai/dsh-client-ui-plugin-manager/client'
+import type {} from '@moonweaveai/dsh-client-ui-settings/client'
 import { SettingsForm, SettingsValueField } from '@moonweaveai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
 import { formLabels } from './locales.ts'
 import type { AgentLoopCardFace } from './agent-loop-card-controller.ts'
 
-/** Props the renderer binds for the agent-loop page. */
+/** Props the renderer binds for the agent-loop settings section. */
 export type AgentLoopCardProps =
-  PropsRuntime<'plugins.item'>
+  PropsRuntime<'settings.section'>
   & PropsLocale<'settings.agentLoop'>
   & InjectFace<AgentLoopCardFace>
 
 /**
- * Render the agent loop's one-liner or its settings form, as the Plugins page asks.
- * @param props - the view asked for, locale copy, the form snapshot, and its actions.
- * @returns the one-liner, or the form.
+ * Render the agent loop's settings form.
+ * @param props - locale copy, the form snapshot, and its actions.
+ * @returns the settings form.
  */
 export function AgentLoopCard(props: AgentLoopCardProps) {
   const { t } = props
   const state = props.useAgentLoopCard(snapshot => snapshot)
-  if (props.view === 'summary') return t('description')
   return (
     <SettingsForm labels={formLabels(t)} state={state} onSave={props.save} onDiscard={props.discard}>
       <SettingsValueField
