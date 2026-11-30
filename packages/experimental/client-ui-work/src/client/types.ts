@@ -73,6 +73,10 @@ export interface BlockEntity extends EntityBase {
   readonly kind: 'focus' | 'run' | 'meeting'
   readonly state?: 'planned' | 'running' | 'done' | 'canceled'
   readonly repeat?: 'weekly' | 'weekdays'
+  readonly task?: string
+  readonly project?: string
+  readonly by?: string
+  readonly run?: string
 }
 
 declare module '@moonweaveai/dsh-experimental-client-workspace-store/client' {
