@@ -4,7 +4,7 @@
  * @module @moonweaveai/dsh-experimental-workspace-domain/errors
  */
 
-import type { I18nText } from './types.ts'
+import type { EntityRef, I18nText } from './types.ts'
 
 /**
  * Thrown by an action's `plan` or `apply` when the request cannot be carried out; the domain returns it as an
@@ -15,6 +15,23 @@ export class WorkspaceActionInvalid extends Error {
 
   /** @param reason - text the client renders to the member. */
   constructor(readonly reason: I18nText) {
+    super(reason.key)
+  }
+}
+
+/**
+ * Thrown by an action's `plan` when the actor may never run the action on this target, such as an agent that changes
+ * autonomy; the domain writes a refused activity row naming the target and returns a `forbidden` result.
+ */
+export class WorkspaceActionForbidden extends Error {
+  override readonly name = 'WorkspaceActionForbidden'
+
+  /**
+   * @param reason - text the client renders to the member.
+   * @param target - entity the refused action named, for the activity row.
+   * @param text - past-tense line of what was attempted, for the activity row.
+   */
+  constructor(readonly reason: I18nText, readonly target: EntityRef, readonly text: I18nText) {
     super(reason.key)
   }
 }

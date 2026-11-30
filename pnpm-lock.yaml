@@ -12909,12 +12909,18 @@ importers:
       '@moonweaveai/dsh-agent-loop-testkit':
         specifier: workspace:*
         version: link:../../test-support/agent-loop-testkit
+      '@moonweaveai/dsh-experimental-automations':
+        specifier: workspace:*
+        version: link:../automations
       '@moonweaveai/dsh-experimental-autonomy':
         specifier: workspace:*
         version: link:../autonomy
       '@moonweaveai/dsh-experimental-human-inbox':
         specifier: workspace:*
         version: link:../human-inbox
+      '@moonweaveai/dsh-experimental-objectives':
+        specifier: workspace:*
+        version: link:../objectives
       '@moonweaveai/dsh-experimental-org':
         specifier: workspace:*
         version: link:../org
@@ -12930,9 +12936,18 @@ importers:
       '@moonweaveai/dsh-experimental-workspace-domain':
         specifier: workspace:*
         version: link:../workspace-domain
+      '@moonweaveai/dsh-mcp-resources':
+        specifier: workspace:*
+        version: link:../../mcp/mcp-resources
       '@moonweaveai/dsh-member-preferences':
         specifier: workspace:*
         version: link:../../settings/member-preferences
+      '@moonweaveai/dsh-plugin-manager':
+        specifier: workspace:*
+        version: link:../../boot/plugin-manager
+      '@moonweaveai/dsh-skill':
+        specifier: workspace:*
+        version: link:../../skill/skill
       '@moonweaveai/dsh-space':
         specifier: workspace:*
         version: link:../../workspace/space

@@ -36,6 +36,9 @@
       "path": "../../util/time"
     },
     {
+      "path": "../../storage/storage"
+    },
+    {
       "path": "../../storage/storage-domain"
     }
   ]

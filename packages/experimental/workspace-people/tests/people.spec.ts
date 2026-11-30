@@ -57,7 +57,7 @@ describe('agent actions', () => {
     const { act, human, owner, member } = await fixture({ defaultAgentModel: '' })
     await expect(act('createAgent', { name: 'Nova' }, human(owner))).resolves.toMatchObject({ status: 'invalid', reason: { key: 'agent.model-required' } })
     await expect(act('createAgent', { name: ' ask ', model: 'm/x' }, human(owner))).resolves.toMatchObject({ status: 'invalid', reason: { key: 'agent.name-taken' } })
-    await expect(act('createAgent', { name: 'Nova', model: 'm/x', about: 'hi', duties: [] }, human(owner))).resolves.toMatchObject({ status: 'invalid', reason: { key: 'person.field-unsupported', params: { fields: 'about,duties' } } })
+    await expect(act('createAgent', { name: 'Nova', model: 'm/x', id: 'nova' }, human(owner))).resolves.toMatchObject({ status: 'invalid', reason: { key: 'person.field-unsupported', params: { fields: 'id' } } })
     await expect(act('createAgent', { name: 'Nova', model: 'm/x' }, human(member))).resolves.toMatchObject({ status: 'invalid', reason: { key: 'people.manager-only' } })
     await expect(act('createAgent', { name: '' }, human(owner))).resolves.toMatchObject({ status: 'invalid' })
   })
@@ -77,7 +77,7 @@ describe('agent actions', () => {
     expect(residents.get('ask')?.charter.capabilities?.model).toBe('m/next')
     expect((await undo(updated, human(owner))).ok).toBe(true)
     expect(residents.get('ask')?.charter.capabilities?.model).toBe('mock/mock')
-    await expect(act('updateAgent', { id: 'ask', patch: { title: 'x', paused: true } }, human(owner))).resolves.toMatchObject({ reason: { key: 'person.field-unsupported', params: { fields: 'paused,title' } } })
+    await expect(act('updateAgent', { id: 'ask', patch: { roleId: 'x', paused: true } }, human(owner))).resolves.toMatchObject({ reason: { key: 'person.field-unsupported', params: { fields: 'roleId,paused' } } })
     await expect(act('updateAgent', { id: 'ask', patch: { name: 'Full' } }, human(owner))).resolves.toMatchObject({ reason: { key: 'agent.name-taken' } })
     const noop = await act('updateAgent', { id: 'ask', patch: {} }, human(owner))
     expect(noop.ok).toBe(true)
@@ -163,8 +163,9 @@ describe('member actions', () => {
     const invited = await act('inviteMember', { email: 'New@Example.com', name: 'Newt' }, human(owner))
     expect(invited.ok && (invited.value as { tempPassword: string }).tempPassword.length).toBeGreaterThan(8)
     const id = (invited as { value: { id: string } }).value.id
-    expect(domain.get('person', EntityId(id), human(owner))).toMatchObject({ name: 'Newt', role: 'member' })
+    expect(domain.get('person', EntityId(id), human(owner))).toMatchObject({ name: 'Newt', role: 'member', status: 'invited', email: 'new@example.com' })
     expect((await undo(invited, human(owner))).ok).toBe(true)
+    expect(domain.get('person', EntityId(id), human(owner))).toBeUndefined()
     expect(registry.listMembers(space.id).some(row => row.principalId === id)).toBe(false)
     await expect(act('inviteMember', { email: 'not-an-email' }, human(owner))).resolves.toMatchObject({ status: 'invalid' })
     await expect(act('inviteMember', { email: 'newt@example.com', id: 'x' }, human(owner))).resolves.toMatchObject({ reason: { key: 'person.field-unsupported' } })
@@ -176,6 +177,27 @@ describe('member actions', () => {
     await expect(act('removeMember', { id: owner }, agent('full'))).resolves.toMatchObject({ reason: { key: 'people.human-only' } })
   })
 
+  it('accepts an invitation as the invited member or a manager, once', async () => {
+    const { act, human, owner, member, domain, changes, space } = await fixture()
+    const invite = async (email: string) => ((await act('inviteMember', { email }, human(owner))) as { value: { id: string } }).value.id
+    const first = await invite('a@example.com')
+    const second = await invite('b@example.com')
+    await expect(act('acceptInvite', { id: first }, human(member))).resolves.toMatchObject({ reason: { key: 'people.manager-only' } })
+    await expect(act('acceptInvite', { id: first }, { kind: 'agent', id: 'full', spaceId: space.id })).resolves.toMatchObject({ reason: { key: 'people.human-only' } })
+    await expect(act('acceptInvite', { id: 'ghost' }, human(owner))).resolves.toMatchObject({ reason: { key: 'person.not-found' } })
+    await expect(act('acceptInvite', { id: member }, human(owner))).resolves.toMatchObject({ reason: { key: 'invite.not-pending' } })
+    const byManager = await act('acceptInvite', { id: first }, human(owner))
+    expect(byManager.ok).toBe(true)
+    expect(changes.at(-1)?.patches[0]).toMatchObject({ kind: 'person', op: 'put' })
+    expect(domain.get('person', EntityId(first), human(owner))).toMatchObject({ status: 'active', email: 'a@example.com' })
+    await expect(act('acceptInvite', { id: first }, human(owner))).resolves.toMatchObject({ reason: { key: 'invite.not-pending' } })
+    const bySelf = await act('acceptInvite', { id: second }, human(second))
+    expect(bySelf.ok).toBe(true)
+    const third = await invite('c@example.com')
+    await expect(act('removeMember', { id: third }, human(owner))).resolves.toMatchObject({ ok: true })
+    expect(domain.get('person', EntityId(third), human(owner))).toBeUndefined()
+  })
+
   it('removes a member, updates a name, and sets a role', async () => {
     const { act, undo, human, owner, member, admin, domain, changes } = await fixture()
     const named = await act('updateMember', { id: member, patch: { name: 'Bobby' } }, human(owner))
@@ -184,7 +206,7 @@ describe('member actions', () => {
     expect((await undo(named, human(owner))).ok).toBe(true)
     expect(domain.get('person', EntityId(member), human(owner))).toMatchObject({ name: 'Bo' })
     expect((await act('updateMember', { id: member, patch: {} }, human(owner))).ok).toBe(true)
-    await expect(act('updateMember', { id: member, patch: { title: 'x' } }, human(owner))).resolves.toMatchObject({ reason: { key: 'person.field-unsupported' } })
+    await expect(act('updateMember', { id: member, patch: { roleId: 'x' } }, human(owner))).resolves.toMatchObject({ reason: { key: 'person.field-unsupported' } })
     await expect(act('updateMember', { id: 'ghost', patch: {} }, human(owner))).resolves.toMatchObject({ reason: { key: 'person.not-found' } })
 
     const promoted = await act('setMemberRole', { id: member, role: 'admin' }, human(owner))
@@ -199,13 +221,13 @@ describe('member actions', () => {
     expect(viewer.ok).toBe(true)
     expect((await undo(viewer, human(owner))).ok).toBe(true)
     expect(domain.get('person', EntityId(admin), human(owner))).toMatchObject({ spaceRole: 'admin' })
-    await expect(act('setMemberRole', { id: member, role: 'admin' }, { kind: 'agent', id: 'full', spaceId: human(owner).spaceId })).resolves.toMatchObject({ reason: { key: 'people.human-only' } })
+    await expect(act('setMemberRole', { id: member, role: 'admin' }, { kind: 'agent', id: 'full', spaceId: human(owner).spaceId })).resolves.toMatchObject({ status: 'forbidden', reason: { key: 'settings.agent-change' } })
 
     const removed = await act('removeMember', { id: member }, human(owner))
     expect(removed.ok).toBe(true)
     expect(changes.at(-1)?.patches[0]).toMatchObject({ kind: 'person', id: member, op: 'drop' })
     expect(domain.get('person', EntityId(member), human(owner))).toBeUndefined()
-    await expect(act('removeMember', { id: member, reassignTo: 'x' }, human(owner))).resolves.toMatchObject({ reason: { key: 'person.field-unsupported' } })
+    await expect(act('removeMember', { id: member, reassignTo: 'x' }, human(owner))).resolves.toMatchObject({ reason: { key: 'person.not-found' } })
     await expect(act('removeMember', { id: member }, human(owner))).resolves.toMatchObject({ reason: { key: 'person.not-found' } })
   })
 })
@@ -243,5 +265,136 @@ describe('person paused and frozen flags', () => {
     expect(demoted.ok).toBe(true)
     expect((await undo(demoted, human(owner))).ok).toBe(true)
     expect(domain.get('person', EntityId(member), human(owner))).toMatchObject({ spaceRole: 'admin' })
+  })
+})
+
+describe('profile fields', () => {
+  const duty = { id: 'd-1', text: 'Triage the inbox', cadence: 'daily', on: true }
+
+  it('stores about, avatar, title, and duties of an agent at creation and in updates, with undo', async () => {
+    const { act, undo, domain, human, owner, lifecycle } = await fixture()
+    const created = await act('createAgent', { name: 'Nova', about: 'Helps', avatar: 'N', title: 'Analyst', duties: [duty] }, human(owner))
+    const id = (created as { value: string }).value
+    expect(domain.get('person', EntityId(id), human(owner))).toMatchObject({ about: 'Helps', avatar: 'N', title: 'Analyst', duties: [duty] })
+    const callsBefore = lifecycle.update.mock.calls.length
+    const updated = await act('updateAgent', { id, patch: { about: 'Better', title: '', duties: [] } }, human(owner))
+    expect(updated.ok).toBe(true)
+    expect(lifecycle.update.mock.calls.length).toBe(callsBefore)
+    const after = domain.get('person', EntityId(id), human(owner))!
+    expect(after).toMatchObject({ about: 'Better', avatar: 'N' })
+    expect(after).not.toHaveProperty('title')
+    expect(after).not.toHaveProperty('duties')
+    expect((await undo(updated, human(owner))).ok).toBe(true)
+    expect(domain.get('person', EntityId(id), human(owner))).toMatchObject({ about: 'Helps', title: 'Analyst', duties: [duty] })
+    const cleared = await act('updateAgent', { id, patch: { about: '', avatar: '', title: '', duties: [] } }, human(owner))
+    expect(cleared.ok).toBe(true)
+    const bare = domain.get('person', EntityId(id), human(owner))!
+    for (const field of ['about', 'avatar', 'title', 'duties']) expect(bare).not.toHaveProperty(field)
+    await expect(act('updateAgent', { id, patch: { prompt: 'Only the prompt' } }, human(owner))).resolves.toMatchObject({ ok: true })
+    await expect(act('updateAgent', { id, patch: { avatar: 'x'.repeat(33) } }, human(owner))).resolves.toMatchObject({ status: 'invalid' })
+  })
+
+  it('stores title, avatar, and email of a member, with undo', async () => {
+    const { act, undo, domain, human, owner, member } = await fixture()
+    const set = await act('updateMember', { id: member, patch: { title: 'Lead', avatar: 'B', email: 'bo@example.com' } }, human(owner))
+    expect(set.ok).toBe(true)
+    expect(domain.get('person', EntityId(member), human(owner))).toMatchObject({ title: 'Lead', avatar: 'B', email: 'bo@example.com' })
+    expect((await undo(set, human(owner))).ok).toBe(true)
+    const bare = domain.get('person', EntityId(member), human(owner))!
+    for (const field of ['title', 'avatar', 'email']) expect(bare).not.toHaveProperty(field)
+    await expect(act('updateMember', { id: member, patch: { email: 'nope' } }, human(owner))).resolves.toMatchObject({ status: 'invalid' })
+    await act('updateMember', { id: member, patch: { email: 'bo@example.com' } }, human(owner))
+    await expect(act('updateMember', { id: member, patch: { email: '' } }, human(owner))).resolves.toMatchObject({ ok: true })
+  })
+})
+
+describe('autonomy', () => {
+  const FULL = { read: 4, 'write-domain': 4, task: 4, 'message-agent': 4, 'message-human': 4, 'external-send': 2, 'merge-deploy': 2, spend: 0, workforce: 3 }
+  const ASK = { ...FULL, 'message-human': 2, workforce: 2 }
+
+  it('sets an agent override to the full or ask vector, clears it to the default, and undoes each step', async () => {
+    const { act, undo, domain, human, owner, residents, amendCharter } = await fixture()
+    expect(domain.get('person', EntityId('ask'), human(owner))).toMatchObject({ autonomy: null })
+    const full = await act('setAutonomy', { agent: 'ask', autonomy: 'full' }, human(owner))
+    expect(full.ok).toBe(true)
+    expect(residents.get('ask')!.charter.autonomy).toEqual(FULL)
+    expect(amendCharter.mock.calls.at(-1)![3]).toMatchObject({ kind: 'human', principal: owner })
+    expect(domain.get('person', EntityId('ask'), human(owner))).toMatchObject({ autonomy: 'full' })
+    expect((await undo(full, human(owner))).ok).toBe(true)
+    expect(domain.get('person', EntityId('ask'), human(owner))).toMatchObject({ autonomy: null })
+    expect(residents.get('ask')!.charter.autonomy).toEqual(ASK)
+    const ask = await act('setAutonomy', { agent: 'ask', autonomy: 'ask' }, human(owner))
+    expect(ask.ok).toBe(true)
+    const calls = amendCharter.mock.calls.length
+    await expect(act('setAutonomy', { agent: 'ask', autonomy: 'ask' }, human(owner))).resolves.toMatchObject({ ok: true })
+    expect(amendCharter.mock.calls.length).toBe(calls)
+    const inherited = await act('setAutonomy', { agent: 'ask', autonomy: null }, human(owner))
+    expect(inherited.ok).toBe(true)
+    expect(domain.get('person', EntityId('ask'), human(owner))).toMatchObject({ autonomy: null })
+  })
+
+  it('refuses agents, non managers, unknown and retired agents', async () => {
+    const { act, human, agent, owner, member, residents } = await fixture()
+    await expect(act('setAutonomy', { agent: 'ask', autonomy: 'full' }, agent('full'))).resolves.toMatchObject({ status: 'forbidden', reason: { key: 'settings.agent-change' } })
+    await expect(act('setDefaultAutonomy', { autonomy: 'full' }, agent('full'))).resolves.toMatchObject({ status: 'forbidden', reason: { key: 'settings.agent-change' } })
+    await expect(act('setAutonomy', { agent: 'ask', autonomy: 'full' }, human(member))).resolves.toMatchObject({ reason: { key: 'people.manager-only' } })
+    await expect(act('setDefaultAutonomy', { autonomy: 'full' }, human(member))).resolves.toMatchObject({ reason: { key: 'people.manager-only' } })
+    await expect(act('setAutonomy', { agent: 'ghost', autonomy: 'full' }, human(owner))).resolves.toMatchObject({ reason: { key: 'person.not-found' } })
+    residents.get('ask')!.state = 'archived'
+    await expect(act('setAutonomy', { agent: 'ask', autonomy: 'full' }, human(owner))).resolves.toMatchObject({ reason: { key: 'agent.is-retired' } })
+  })
+
+  it('moves every agent without an override when the workspace default changes, and undoes it', async () => {
+    const { act, undo, domain, human, owner, residents, changes } = await fixture()
+    await act('setAutonomy', { agent: 'full', autonomy: 'ask' }, human(owner))
+    const changed = await act('setDefaultAutonomy', { autonomy: 'full' }, human(owner))
+    expect(changed.ok).toBe(true)
+    expect(residents.get('ask')!.charter.autonomy).toEqual(FULL)
+    expect(residents.get('full')!.charter.autonomy).toEqual(ASK)
+    expect(changes.at(-1)?.patches.map(patch => patch.id)).toEqual(['ask'])
+    expect((await undo(changed, human(owner))).ok).toBe(true)
+    expect(residents.get('ask')!.charter.autonomy).toEqual(ASK)
+    expect(domain.get('person', EntityId('ask'), human(owner))).toMatchObject({ autonomy: null })
+  })
+
+  it('applies the workspace default to a created agent and an explicit choice over it', async () => {
+    const { act, domain, human, owner, agent, residents } = await fixture()
+    await act('setDefaultAutonomy', { autonomy: 'full' }, human(owner))
+    const plain = (await act('createAgent', { name: 'Nova' }, human(owner))) as { value: string }
+    expect(residents.get(plain.value)!.charter.autonomy).toEqual(FULL)
+    expect(domain.get('person', EntityId(plain.value), human(owner))).toMatchObject({ autonomy: null })
+    const chosen = (await act('createAgent', { name: 'Zed', autonomy: 'ask' }, human(owner))) as { value: string }
+    expect(residents.get(chosen.value)!.charter.autonomy).toEqual(ASK)
+    expect(domain.get('person', EntityId(chosen.value), human(owner))).toMatchObject({ autonomy: 'ask' })
+    await expect(act('createAgent', { name: 'Kid', autonomy: 'full' }, agent('full'))).resolves.toMatchObject({ status: 'forbidden', reason: { key: 'access.exceed-creator' } })
+    const byAgent = (await act('createAgent', { name: 'Kid' }, agent('full'))) as { value: string }
+    expect(residents.get(byAgent.value)!.charter.autonomy).not.toEqual(FULL)
+  })
+})
+
+describe('purge', () => {
+  it('removes a retired agent from the person kind and leaves its journal, and restore brings it back', async () => {
+    const { act, human, agent, owner, domain, changes } = await fixture()
+    expect(await act('purge', { kind: 'person', id: 'ask' }, human(owner))).toMatchObject({ ok: false, reason: { key: 'purge.not-retired' } })
+    await act('retireAgent', { id: 'ask' }, human(owner))
+    const purged = await act('purge', { kind: 'person', id: 'ask' }, human(owner))
+    expect(purged).toMatchObject({ ok: true, value: 'ask' })
+    expect(purged).not.toHaveProperty('undo')
+    expect(changes.at(-1)?.patches).toMatchObject([{ kind: 'person', id: 'ask', op: 'drop' }])
+    expect(domain.get('person', EntityId('ask'), human(owner))).toBeUndefined()
+    expect(domain.query('person', {}, human(owner)).items.map(item => item.id)).not.toContain('ask')
+    expect(await act('purge', { kind: 'person', id: 'ask' }, human(owner))).toMatchObject({ reason: { key: 'person.not-found' } })
+    expect(await act('restoreAgent', { id: 'ask' }, human(owner))).toMatchObject({ ok: true })
+    expect(domain.get('person', EntityId('ask'), human(owner))).toMatchObject({ status: 'active' })
+    expect(agent('ask').kind).toBe('agent')
+  })
+
+  it('refuses another area\'s kind, an unknown person, and a purge by a plain member, and asks for an agent', async () => {
+    const { act, human, agent, owner, member } = await fixture()
+    expect(await act('purge', { kind: 'doc', id: 'd' }, human(owner))).toMatchObject({ reason: { key: 'purge.kind-unsupported' } })
+    expect(await act('purge', { kind: 'person', id: owner }, human(owner))).toMatchObject({ reason: { key: 'person.not-found' } })
+    expect(await act('purge', { kind: 'person', id: 'ask' }, human(member))).toMatchObject({ reason: { key: 'people.manager-only' } })
+    await act('retireAgent', { id: 'ask' }, human(owner))
+    expect(await act('purge', { kind: 'person', id: 'ask' }, agent('full'))).toMatchObject({ ok: true })
   })
 })

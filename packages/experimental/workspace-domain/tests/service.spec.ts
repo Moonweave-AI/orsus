@@ -79,6 +79,10 @@ describe('request problems', () => {
     expect(await domain.act('label.rename', { id: 'missing', name: 'x' }, human(owner))).toMatchObject({ status: 'invalid', reason: { key: 'label.not-found' } })
     expect(await domain.act('note.bad', { mode: 'plan-invalid' }, human(owner))).toMatchObject({ status: 'invalid', reason: { key: 'note.bad-plan' } })
     expect(await domain.act('note.bad', { mode: 'apply-invalid' }, human(owner))).toMatchObject({ status: 'invalid', reason: { key: 'note.bad-apply' } })
+    expect(await domain.act('note.bad', { mode: 'plan-forbidden' }, human(owner))).toMatchObject({ status: 'forbidden', reason: { key: 'note.barred' } })
+    expect(domain.activity({ op: 'note.bad' }, human(owner)).items).toMatchObject([
+      { result: 'refused', kind: 'never', target: { kind: 'note', id: 'bad', label: 'Bad' }, text: { key: 'note.tried-bad' } },
+    ])
     await expect(domain.act('note.bad', { mode: 'plan-throws' }, human(owner))).rejects.toThrow('plan exploded')
     await expect(domain.act('note.bad', { mode: 'apply-throws' }, human(owner))).rejects.toThrow('apply exploded')
     const created = ok(await domain.act('label.create', { name: 'dup', id: 'fixed' }, human(owner)))
