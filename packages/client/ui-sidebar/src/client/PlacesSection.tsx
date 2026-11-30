@@ -9,9 +9,13 @@ import type { SidebarPlacesInjected } from './contract/slots.ts'
 import type { Place } from './places.ts'
 import css from './PlacesSection.module.css'
 
-/** Full props of both place sections. */
+/** Full props of the Favorites section. */
 export type PlacesSectionProps =
   PropsRuntime<'sidebar.navigation'> & InjectFace<SidebarPlacesInjected> & PropsLocale<'sidebar'>
+
+/** Full props of the Recent section, which sits after the session browser. */
+export type RecentSectionProps =
+  PropsRuntime<'sidebar.recent'> & InjectFace<SidebarPlacesInjected> & PropsLocale<'sidebar'>
 
 function Section({ label, action, children, collapsedLabel }: {
   label: string
@@ -107,7 +111,7 @@ export function FavoritesSection({
  * @param props - sidebar geometry, the place lists and locale.
  * @returns the section, or null in the rail or when nothing was opened yet.
  */
-export function RecentSection({ wide, usePlaces, usePanels, openPlace, clearRecent, t }: PlacesSectionProps) {
+export function RecentSection({ wide, usePlaces, usePanels, openPlace, clearRecent, t }: RecentSectionProps) {
   const stored = usePlaces(value => value.recent)
   const registered = usePanels(panels => new Set(panels.map(panel => panel.id)))
   const recent = stored.filter(place => registered.has(place.panel))

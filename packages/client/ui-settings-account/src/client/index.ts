@@ -7,7 +7,7 @@ import type {} from '@moonweaveai/dsh-client-ui-settings/client'
 import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
 import type {} from '@moonweaveai/dsh-client-ui-theme/client'
 import type {} from '@moonweaveai/dsh-client-ui-chat/client'
-import type {} from '@moonweaveai/dsh-client-ui-layout/client'
+import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
 import type {} from '@moonweaveai/dsh-api-remotes/client'
 import type { AccountView, AccountDetails, SignInAttemptId } from '@moonweaveai/dsh-cantilune-account/types'
 import type {} from '@moonweaveai/dsh-api-session-controller/client'
@@ -397,8 +397,14 @@ export function apply(ctx: Context): void {
       }),
     }, AccountPlatformHost))
   }
+  // The Customize page has no navigation row; the account menu opens it while its panel is registered.
+  const customize = (): Pick<AccountSectionInjected, 'openCustomize'> => {
+    const layout = ctx.get('layout')
+    return layout === undefined || !ctx.slots.entries('main').some(entry => entry.options.key === 'customize')
+      ? {} : { openCustomize: () => { layout.selectPanel('customize' as MainPanelId) } }
+  }
   ctx.slots.inject('settings.launcher', () => ctx.slots.register({
-    name: 'settings.launcher', locale: 'settings.account', inject: () => ({ ...operations, spaceName }),
+    name: 'settings.launcher', locale: 'settings.account', inject: () => ({ ...operations, ...customize(), spaceName }),
   }, AccountMenu))
   ctx.slots.inject('shell.notice', () => ctx.slots.register({
     name: 'shell.notice', id: 'account.expiry', locale: 'settings.account', inject: () => operations,

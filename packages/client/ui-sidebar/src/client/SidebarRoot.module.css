@@ -558,6 +558,16 @@
 
 .collapsed .regionArea { display: none; }
 
+/* Getting-started pill: pinned above the account row, hidden while its occupant renders nothing or the rail shows. */
+.onboardingArea {
+  flex: none;
+  min-width: 0;
+  padding-top: var(--dsw-space-1);
+}
+
+.onboardingArea:empty,
+.collapsed .onboardingArea { display: none; }
+
 /* Footer seats: additive actions stack above Settings. Each occupant owns its
    button geometry and hover chrome. */
 .footArea {

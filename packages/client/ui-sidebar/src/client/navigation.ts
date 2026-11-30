@@ -6,15 +6,28 @@
 import type { SidebarPanelMetadata } from './contract/slots.ts'
 
 /**
- * Main navigation order: Home, Inbox, Messages, Projects & tasks, Goals, Org. Only registered panels appear.
+ * Main navigation order: Home, Inbox, Messages, Projects & tasks, Calendar, Goals, Org & agents. Only registered
+ * panels appear.
  */
-export const NAVIGATION_ORDER: readonly string[] = ['home', 'inbox', 'space-chat', 'teams', 'goals', 'org-chart']
+export const NAVIGATION_ORDER: readonly string[] = ['home', 'inbox', 'space-chat', 'teams', 'calendar', 'goals', 'org-chart']
 
-/** The Customize destination, one row after the main navigation. */
+/**
+ * The Customize destination. It stays in the panel catalog (jump keys, favorites, Recent) but has no row in the
+ * main navigation: the account menu opens it.
+ */
 export const CUSTOMIZE_PANEL_ID = 'customize'
 
 /** Panels registered by other packages that have no navigation row; they stay reachable from the palette and jump keys. */
 export const UNLISTED_PANEL_IDS: ReadonlySet<string> = new Set(['planner'])
+
+/**
+ * Whether a panel has a row in the navigation list.
+ * @param id - registered panel id.
+ * @returns false for the Customize destination, which the account menu opens.
+ */
+export function hasNavigationRow(id: string): boolean {
+  return id !== CUSTOMIZE_PANEL_ID
+}
 
 /**
  * Arrange registered panels into the navigation rows.

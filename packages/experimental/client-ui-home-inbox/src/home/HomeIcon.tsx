@@ -1,4 +1,4 @@
-import { IconChecklistOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
+import { IconHomeOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
 import type { PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
 import type {} from '@moonweaveai/dsh-client-ui-sidebar/client'
 
@@ -8,5 +8,5 @@ import type {} from '@moonweaveai/dsh-client-ui-sidebar/client'
  * @returns decorative checklist icon.
  */
 export function HomeIcon({ size }: Pick<PropsRuntime<'sidebar.panellist'>, 'size'>) {
-  return <IconChecklistOutlineRegular size={size} />
+  return <IconHomeOutlineRegular size={size} />
 }

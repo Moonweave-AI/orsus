@@ -51,6 +51,16 @@ it('disables ancestors while pending and reports a failure until the path change
   expect(screen.queryByRole('alert')).toBeNull()
 })
 
+it('shows the Space root before the breadcrumb path', () => {
+  const path = createSnapshotStore<readonly Crumb[]>([{ id: 'task', label: 'Review' }])
+  const { container } = render(
+    <HierarchyBar useBreadcrumbs={bindSnapshotSelector(path)} trailText={key => key} spaceRoot={<span>Field notes</span>} />,
+  )
+  const root = container.querySelector('[data-shell-space-root]')
+  expect(root?.textContent).toBe('Field notes')
+  expect(root?.nextElementSibling?.textContent).toBe('Review')
+})
+
 function EditSheet({ locked }: { readonly locked: boolean }) {
   const [open, setOpen] = useState(false)
   return <>

@@ -19,6 +19,7 @@ import {
   BookOpenText,
   Bot,
   ChartColumn,
+  CalendarDays,
   Check,
   ChevronDown,
   ChevronLeft,
@@ -42,11 +43,14 @@ import {
   FileOutput,
   FoldVertical,
   Folder,
+  FolderKanban,
   FolderOpen,
   FolderPlus,
   Gauge,
   GitBranch,
   Globe,
+  House,
+  Inbox,
   Info,
   Link,
   List,
@@ -55,9 +59,11 @@ import {
   ListTree,
   LoaderCircle,
   Maximize,
+  MessagesSquare,
   Mic,
   Monitor,
   Moon,
+  Network,
   NotebookPen,
   PackageCheck,
   PanelLeft,
@@ -543,6 +549,42 @@ export const IconChecklistOutlineRegular = lucideIcon(ListChecks, 14, ICON_LUCID
 
 /** Medium IconChecklistOutline: Lucide `ListChecks`. */
 export const IconChecklistOutlineMedium = lucideIcon(ListChecks, 14, ICON_LUCIDE_MEDIUM_STROKE, false)
+
+/** Regular IconHomeOutline: Lucide `House`. */
+export const IconHomeOutlineRegular = lucideIcon(House, 16, ICON_LUCIDE_REGULAR_STROKE, false)
+
+/** Medium IconHomeOutline: Lucide `House`. */
+export const IconHomeOutlineMedium = lucideIcon(House, 16, ICON_LUCIDE_MEDIUM_STROKE, false)
+
+/** Regular IconInboxOutline: Lucide `Inbox`. */
+export const IconInboxOutlineRegular = lucideIcon(Inbox, 16, ICON_LUCIDE_REGULAR_STROKE, false)
+
+/** Medium IconInboxOutline: Lucide `Inbox`. */
+export const IconInboxOutlineMedium = lucideIcon(Inbox, 16, ICON_LUCIDE_MEDIUM_STROKE, false)
+
+/** Regular IconMessagesOutline: Lucide `MessagesSquare`. */
+export const IconMessagesOutlineRegular = lucideIcon(MessagesSquare, 16, ICON_LUCIDE_REGULAR_STROKE, false)
+
+/** Medium IconMessagesOutline: Lucide `MessagesSquare`. */
+export const IconMessagesOutlineMedium = lucideIcon(MessagesSquare, 16, ICON_LUCIDE_MEDIUM_STROKE, false)
+
+/** Regular IconFolderKanbanOutline: Lucide `FolderKanban`. */
+export const IconFolderKanbanOutlineRegular = lucideIcon(FolderKanban, 16, ICON_LUCIDE_REGULAR_STROKE, false)
+
+/** Medium IconFolderKanbanOutline: Lucide `FolderKanban`. */
+export const IconFolderKanbanOutlineMedium = lucideIcon(FolderKanban, 16, ICON_LUCIDE_MEDIUM_STROKE, false)
+
+/** Regular IconCalendarOutline: Lucide `CalendarDays`. */
+export const IconCalendarOutlineRegular = lucideIcon(CalendarDays, 16, ICON_LUCIDE_REGULAR_STROKE, false)
+
+/** Medium IconCalendarOutline: Lucide `CalendarDays`. */
+export const IconCalendarOutlineMedium = lucideIcon(CalendarDays, 16, ICON_LUCIDE_MEDIUM_STROKE, false)
+
+/** Regular IconNetworkOutline: Lucide `Network`. */
+export const IconNetworkOutlineRegular = lucideIcon(Network, 16, ICON_LUCIDE_REGULAR_STROKE, false)
+
+/** Medium IconNetworkOutline: Lucide `Network`. */
+export const IconNetworkOutlineMedium = lucideIcon(Network, 16, ICON_LUCIDE_MEDIUM_STROKE, false)
 
 /** Regular IconListPenOutline: Lucide `NotebookPen`. */
 export const IconListPenOutlineRegular = lucideIcon(NotebookPen, 16, ICON_LUCIDE_REGULAR_STROKE, false)

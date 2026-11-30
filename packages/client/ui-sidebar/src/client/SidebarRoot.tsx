@@ -3,14 +3,14 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import clsx from 'clsx'
 import {
-  CantiluneMark, IconPlusOutlineRegular,
+  CantiluneMark, IconNewChatOutlineRegular,
   IconPanelLeftOutlineRegular, isDarwinDesktop, Tooltip,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { InjectFace, PropsRenderSlots, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
 import type {
   SidebarPanelMetadata, SidebarRootComponentProps, SidebarRootInjected, SidebarSectionOwnerProps,
 } from './contract/slots.ts'
-import { arrangeNavigation } from './navigation.ts'
+import { arrangeNavigation, hasNavigationRow } from './navigation.ts'
 import { ResponsiveNavigation } from './ResponsiveNavigation.tsx'
 import css from './SidebarRoot.module.css'
 
@@ -98,7 +98,7 @@ export function SidebarRoot({
   const shortcut = useShortcuts(rows => rows.find(row => row.id === 'sidebar.left.toggle'))
   const newShortcut = useShortcuts(rows => rows.find(row => row.id === 'session.new'))
   const toggleLabel = collapsed ? t('toggle.open') : t('toggle.collapse')
-  const navigation = arrangeNavigation(panels)
+  const navigation = arrangeNavigation(panels).filter(panel => hasNavigationRow(panel.id))
   const openPanel = (id: SidebarPanelMetadata['id']): void => {
     selectPanel(id)
     onNavigate?.()
@@ -263,7 +263,7 @@ export function SidebarRoot({
             aria-keyshortcuts={newShortcut?.aria}
             onClick={createSession}
           >
-            <IconPlusOutlineRegular size={16} />
+            <IconNewChatOutlineRegular size={16} />
           </button>
         </Tooltip>
       </div>
@@ -303,7 +303,17 @@ export function SidebarRoot({
               expandSidebar: () => { if (collapsed) toggleSidebar() },
             })}
           </div>
+          <div className={css.section} data-sidebar-section="recent">
+            {renderSlot('sidebar.recent', {
+              wide,
+              expandSidebar: () => { if (collapsed) toggleSidebar() },
+            })}
+          </div>
         </div>
+      </div>
+
+      <div className={css.onboardingArea} data-sidebar-section="onboarding">
+        {renderSlot('sidebar.onboarding', { wide })}
       </div>
 
       {/* Footer actions stack above Settings in both sidebar widths. */}

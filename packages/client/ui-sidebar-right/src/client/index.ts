@@ -374,7 +374,7 @@ export function apply(ctx: ClientContext): void {
     const disposeAssistantOpener = controller.registerAssistantOpener(openAssistant)
     const disposeLauncher = ctx.slots.inject('shell.topbar', () => ctx.slots.register({
       name: 'shell.topbar', id: 'sidebar.assistant', locale: NS,
-      inject: () => ({ openAssistant: () => controller.openAssistant() }),
+      inject: () => ({ openAssistant: () => controller.openAssistant(), hooks: { shortcuts: ctx.shortcuts.catalog } }),
     }, AssistantLauncher))
     const disposeGuideTitle = ctx.slots.inject('sidebar.right.pane.tab.title', () => ctx.slots.register(
       { name: 'sidebar.right.pane.tab.title', key: GUIDE_ID },

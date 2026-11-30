@@ -56,8 +56,8 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
       >
         <svg
           aria-hidden="true"
-          class="lucide lucide-plus"
-          data-content="9162e4a5"
+          class="lucide lucide-square-pen lucide-pen-box lucide-edit lucide-pen-square"
+          data-content="a9412634"
           fill="none"
           height="16"
           stroke="currentColor"
@@ -96,7 +96,25 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
             style="display: contents;"
           />
         </div>
+        <div
+          class="section"
+          data-sidebar-section="recent"
+        >
+          <div
+            data-slot="sidebar.recent"
+            style="display: contents;"
+          />
+        </div>
       </div>
+    </div>
+    <div
+      class="onboardingArea"
+      data-sidebar-section="onboarding"
+    >
+      <div
+        data-slot="sidebar.onboarding"
+        style="display: contents;"
+      />
     </div>
     <div
       class="footArea"
@@ -227,8 +245,8 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
       >
         <svg
           aria-hidden="true"
-          class="lucide lucide-plus"
-          data-content="9162e4a5"
+          class="lucide lucide-square-pen lucide-pen-box lucide-edit lucide-pen-square"
+          data-content="a9412634"
           fill="none"
           height="16"
           stroke="currentColor"
@@ -267,7 +285,25 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
             style="display: contents;"
           />
         </div>
+        <div
+          class="section"
+          data-sidebar-section="recent"
+        >
+          <div
+            data-slot="sidebar.recent"
+            style="display: contents;"
+          />
+        </div>
       </div>
+    </div>
+    <div
+      class="onboardingArea"
+      data-sidebar-section="onboarding"
+    >
+      <div
+        data-slot="sidebar.onboarding"
+        style="display: contents;"
+      />
     </div>
     <div
       class="footArea"
@@ -349,8 +385,8 @@ exports[`sidebar shell snapshots > renders the collapsed rail after the crossfad
       >
         <svg
           aria-hidden="true"
-          class="lucide lucide-plus"
-          data-content="9162e4a5"
+          class="lucide lucide-square-pen lucide-pen-box lucide-edit lucide-pen-square"
+          data-content="a9412634"
           fill="none"
           height="16"
           stroke="currentColor"
@@ -389,7 +425,25 @@ exports[`sidebar shell snapshots > renders the collapsed rail after the crossfad
             style="display: contents;"
           />
         </div>
+        <div
+          class="section"
+          data-sidebar-section="recent"
+        >
+          <div
+            data-slot="sidebar.recent"
+            style="display: contents;"
+          />
+        </div>
       </div>
+    </div>
+    <div
+      class="onboardingArea"
+      data-sidebar-section="onboarding"
+    >
+      <div
+        data-slot="sidebar.onboarding"
+        style="display: contents;"
+      />
     </div>
     <div
       class="footArea"
@@ -520,8 +574,8 @@ exports[`sidebar shell snapshots > renders the expanded column (wordmark, quick 
       >
         <svg
           aria-hidden="true"
-          class="lucide lucide-plus"
-          data-content="9162e4a5"
+          class="lucide lucide-square-pen lucide-pen-box lucide-edit lucide-pen-square"
+          data-content="a9412634"
           fill="none"
           height="16"
           stroke="currentColor"
@@ -560,7 +614,25 @@ exports[`sidebar shell snapshots > renders the expanded column (wordmark, quick 
             style="display: contents;"
           />
         </div>
+        <div
+          class="section"
+          data-sidebar-section="recent"
+        >
+          <div
+            data-slot="sidebar.recent"
+            style="display: contents;"
+          />
+        </div>
       </div>
+    </div>
+    <div
+      class="onboardingArea"
+      data-sidebar-section="onboarding"
+    >
+      <div
+        data-slot="sidebar.onboarding"
+        style="display: contents;"
+      />
     </div>
     <div
       class="footArea"
@@ -691,8 +763,8 @@ exports[`sidebar shell snapshots > renders the expanded column in the default lo
       >
         <svg
           aria-hidden="true"
-          class="lucide lucide-plus"
-          data-content="9162e4a5"
+          class="lucide lucide-square-pen lucide-pen-box lucide-edit lucide-pen-square"
+          data-content="a9412634"
           fill="none"
           height="16"
           stroke="currentColor"
@@ -731,7 +803,25 @@ exports[`sidebar shell snapshots > renders the expanded column in the default lo
             style="display: contents;"
           />
         </div>
+        <div
+          class="section"
+          data-sidebar-section="recent"
+        >
+          <div
+            data-slot="sidebar.recent"
+            style="display: contents;"
+          />
+        </div>
       </div>
+    </div>
+    <div
+      class="onboardingArea"
+      data-sidebar-section="onboarding"
+    >
+      <div
+        data-slot="sidebar.onboarding"
+        style="display: contents;"
+      />
     </div>
     <div
       class="footArea"

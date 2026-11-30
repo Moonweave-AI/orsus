@@ -130,6 +130,11 @@ declare module '@moonweaveai/dsh-client-ui-slots' {
      * overlay a page header. Entries order among themselves and should render one 28px icon button.
      */
     'shell.topbar': { kind: 'list'; scope: 'root' }
+    /**
+     * The workspace root of the breadcrumb path: the Space that owns the shown page. It renders before the
+     * page's own crumbs while a panel with a path is selected, and nothing renders without an occupant.
+     */
+    'shell.topbar.root': { kind: 'single'; scope: 'root' }
     /** Account or workspace notices in the center column above the active panel. */
     'shell.notice': { kind: 'list'; scope: 'root' }
     /**
@@ -274,6 +279,7 @@ export function apply(ctx: ClientContext): void {
         'shell.bottom': { kind: 'single', scope: 'root' },
         'shell.notice': { kind: 'list', scope: 'root' },
         'shell.topbar': { kind: 'list', scope: 'root' },
+        'shell.topbar.root': { kind: 'single', scope: 'root' },
         'shell.overlay': { kind: 'list', scope: 'root' },
         'shell.leading': { kind: 'single', scope: 'root' },
       },

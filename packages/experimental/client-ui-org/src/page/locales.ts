@@ -7,8 +7,8 @@ export const NS = 'org-chart'
 
 /** English copy. */
 export const en = {
-  'nav': 'Org and agents',
-  'panel': 'Org and agents',
+  'nav': 'Org & agents',
+  'panel': 'Org & agents',
   'page.signIn': 'Sign in',
   'page.noSpace': 'No Space yet',
   'page.noSpaceBody': 'Teams, roles, and agents belong to a Space. Create one or choose one to continue.',

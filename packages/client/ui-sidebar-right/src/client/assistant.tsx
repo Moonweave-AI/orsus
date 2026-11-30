@@ -5,6 +5,7 @@ import type { InjectFace, PropsLocale, PropsRenderFactories, PropsRuntime } from
 import type { ConversationContentInputProps } from '@moonweaveai/dsh-client-ui-conversation/client'
 import type { SessionId } from '@moonweaveai/dsh-session/types'
 import type { ObservableSnapshot } from '@moonweaveai/dsh-client-store'
+import type { ShortcutCatalogEntry } from '@moonweaveai/dsh-client-shortcuts/client'
 import type { SessionHierarchyState } from '@moonweaveai/dsh-client-ui-workspace/client'
 import { AssistantSessionPicker, assistantSessionChoices } from './assistant-session-picker.tsx'
 import css from './assistant.module.css'
@@ -12,6 +13,8 @@ import css from './assistant.module.css'
 /** Plain launch operation supplied by the sidebar owner. */
 export interface AssistantLauncherInjected {
   readonly openAssistant: () => Promise<void>
+  /** Shortcut catalog behind the button's shortcut hint. */
+  readonly hooks: { readonly shortcuts: ObservableSnapshot<readonly ShortcutCatalogEntry[]> }
 }
 
 /** Workspace selection owned by the retained assistant occurrence. */
@@ -26,8 +29,9 @@ export interface AssistantConversationInjected {
  * @param props - panel selection, localized copy, and the real Session opener.
  * @returns the quiet top-bar icon button and any opening error.
  */
-export function AssistantLauncher({ usePanelInfo, openAssistant, t }:
+export function AssistantLauncher({ usePanelInfo, useShortcuts, openAssistant, t }:
 PropsRuntime<'shell.topbar'> & PropsLocale<'sidebarRight'> & InjectFace<AssistantLauncherInjected>) {
+  const shortcut = useShortcuts(rows => rows.find(row => row.id === 'assistant.open'))
   const showLauncher = usePanelInfo(({ activePanelId }) =>
     activePanelId !== null && activePanelId !== 'settings' && activePanelId !== 'sessions')
   const [pending, setPending] = useState(false)
@@ -35,11 +39,12 @@ PropsRuntime<'shell.topbar'> & PropsLocale<'sidebarRight'> & InjectFace<Assistan
   if (!showLauncher) return null
   return <div className={css.launcher}>
     {error === null ? null : <p className={css.error} role="alert">{error}</p>}
-    <Tooltip label={t('assistant.open')} side="bottom"><button type="button" className={css.button}
-      aria-label={t('assistant.open')} disabled={pending} onClick={() => {
+    <Tooltip label={t('assistant.open')} shortcutKeys={shortcut?.keys} side="bottom"><button type="button" className={css.button}
+      aria-label={t('assistant.open')} aria-keyshortcuts={shortcut?.aria} disabled={pending} onClick={() => {
         setPending(true); setError(null)
         void openAssistant().catch(() => { setError(t('assistant.failed')) }).finally(() => { setPending(false) })
-      }}><IconAgentPresetOutlineRegular size={16} /><span>{t('assistant.ask')}</span></button></Tooltip>
+      }}><IconAgentPresetOutlineRegular size={16} /><span>{t('assistant.ask')}</span>
+      {shortcut !== undefined && <kbd className={css.kbd} aria-hidden="true">{shortcut.keys.join('')}</kbd>}</button></Tooltip>
   </div>
 }
 

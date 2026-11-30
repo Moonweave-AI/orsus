@@ -40,6 +40,18 @@ export function registerSidebarShortcuts(shortcuts: Pick<Shortcuts, 'register' |
       return { status: 'handled', run: () => { if (sidebar.isTargetCurrent(target)) sidebar.toggleExpanded() } }
     },
   })]
+  disposers.push(shortcuts.register({
+    id: 'assistant.open' as ShortcutCommandId, label: () => t('assistant.open'), aliases: ['assistant', 'ask'],
+    defaults: {
+      'desktop:macos': { code: 'KeyJ', modifiers: ['primary'] },
+      'desktop:windows': { code: 'KeyJ', modifiers: ['primary'] },
+      'desktop:linux': { code: 'KeyJ', modifiers: ['primary'] },
+      'web:macos': { code: 'KeyJ', modifiers: ['primary', 'alt'] },
+      'web:windows': { code: 'KeyJ', modifiers: ['primary', 'alt'] },
+    },
+    regions: ['page', 'editable', 'terminal'], modals: [],
+    resolve: () => ({ status: 'handled', run: () => { void sidebar.openAssistant().catch((error: unknown) => { console.error('Assistant open failed', error) }) } }),
+  }))
   for (const kind of ['split', 'fullscreen'] as const) {
     const binding: ShortcutBinding = kind === 'split' ? { code: 'Backslash', modifiers: ['primary', 'shift'] }
       : { code: 'Enter', modifiers: ['primary', 'alt'] }

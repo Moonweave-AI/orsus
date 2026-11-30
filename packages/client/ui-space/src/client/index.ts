@@ -30,7 +30,7 @@ import { projectGraphResourceProvider } from './project-graph-resource.ts'
 import { projectGraphFileReference } from './project-graph-presentation.ts'
 import type { DataReference } from '@moonweaveai/dsh-data-tree/types'
 import type {} from '@moonweaveai/dsh-client-resources/client'
-import { SpaceSidebar, SpaceSwitcher } from './SpaceSidebar.tsx'
+import { SpaceRootCrumb, SpaceSidebar, SpaceSwitcher } from './SpaceSidebar.tsx'
 import { FILES_PANEL_ID, registerProjectFiles } from './project-registration.ts'
 import { spaceBreadcrumbs } from './breadcrumbs.ts'
 import { readSpaceCardPeekId, SPACE_CARD_PEEK, spaceCard, spaceCardCrumbs, spaceCardPeekId } from './card-peek.ts'
@@ -839,6 +839,9 @@ export function apply(ctx: ClientContext): void {
   ctx.slots.inject('sidebar.space.switcher', () => ctx.slots.register({
     name: 'sidebar.space.switcher', locale: NS, inject: () => injection,
   }, SpaceSwitcher))
+  ctx.slots.inject('shell.topbar.root', () => ctx.slots.register({
+    name: 'shell.topbar.root', locale: NS, inject: () => injection,
+  }, SpaceRootCrumb))
   ctx.slots.inject('sidebar.navigation', () => ctx.slots.register({
     name: 'sidebar.navigation', id: 'spaces', order: 10, locale: NS, inject: () => injection,
   }, SpaceSidebar))

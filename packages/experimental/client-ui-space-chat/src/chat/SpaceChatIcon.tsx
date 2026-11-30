@@ -1,4 +1,4 @@
-import { IconNewChatOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
+import { IconMessagesOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
 import type { PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
 import type {} from '@moonweaveai/dsh-client-ui-sidebar/client'
 
@@ -8,5 +8,5 @@ import type {} from '@moonweaveai/dsh-client-ui-sidebar/client'
  * @returns decorative chat icon.
  */
 export function SpaceChatIcon({ size }: Pick<PropsRuntime<'sidebar.panellist'>, 'size'>) {
-  return <IconNewChatOutlineRegular size={size} />
+  return <IconMessagesOutlineRegular size={size} />
 }

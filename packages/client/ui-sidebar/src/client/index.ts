@@ -19,7 +19,7 @@ import { FavoritesSection, RecentSection } from './PlacesSection.tsx'
 import { HeaderLeadingControls } from './HeaderLeadingControls.tsx'
 import { SidebarRoot } from './SidebarRoot.tsx'
 import { installJumpShortcuts } from './jump-shortcuts.ts'
-import { arrangeNavigation, CUSTOMIZE_PANEL_ID } from './navigation.ts'
+import { arrangeNavigation } from './navigation.ts'
 import { en, zh, type SidebarKey } from './locales.ts'
 
 export type {
@@ -81,9 +81,7 @@ export function apply(ctx: ClientContext): void {
         ...(badgeIds.has(id) ? { badge: true as const } : {}),
       }
     }).sort((a, b) => a.order - b.order)
-    // The Customize row is named by the sidebar, whichever page currently registers it.
-    const next = arrangeNavigation(registered).map(panel =>
-      panel.id === CUSTOMIZE_PANEL_ID ? { ...panel, label: ctx.locale.bind(NS)('nav.customize') } : panel)
+    const next = arrangeNavigation(registered)
     const previous = panels.getSnapshot()
     if (previous.length === next.length && previous.every((panel, index) => {
       const candidate = next[index] as SidebarPanelMetadata
@@ -161,8 +159,8 @@ export function apply(ctx: ClientContext): void {
   ctx.slots.inject('sidebar.navigation', () => ctx.slots.register({
     name: 'sidebar.navigation', id: 'favorites', order: 5, locale: NS, inject: placesProps,
   }, FavoritesSection))
-  ctx.slots.inject('sidebar.navigation', () => ctx.slots.register({
-    name: 'sidebar.navigation', id: 'recent', order: 1000, locale: NS, inject: placesProps,
+  ctx.slots.inject('sidebar.recent', () => ctx.slots.register({
+    name: 'sidebar.recent', locale: NS, inject: placesProps,
   }, RecentSection))
   ctx.effect(() => installJumpShortcuts(panels, ctx.shortcuts, selectPanel), 'ui-sidebar: jump shortcuts')
   ctx.slots.inject('sidebar', () => ctx.slots.register({
@@ -179,6 +177,8 @@ export function apply(ctx: ClientContext): void {
       'sidebar.panel.badge': { kind: 'list', scope: 'root' },
       'sidebar.navigation': { kind: 'list', scope: 'root' },
       'sidebar.workspaces': { kind: 'single', scope: 'root' },
+      'sidebar.recent': { kind: 'single', scope: 'root' },
+      'sidebar.onboarding': { kind: 'single', scope: 'root' },
       'sidebar.settings': { kind: 'single', scope: 'root' },
       'sidebar.footer.action': { kind: 'list', scope: 'root' },
     },

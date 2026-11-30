@@ -249,6 +249,27 @@ it.each([en, zh].flatMap(copy => ([false, true, 'unknown'] as const).map(running
   expect(screen.queryByRole('menu')).toBeNull()
 })
 
+it.each([en, zh])('adds a Customize item after Settings only when the Customize page can open', async (copy) => {
+  const operations = mount({ status: 'signed-out', attempt: null }, copy)
+  cleanup()
+  const { AccountMenu } = await import('../src/client/AccountMenu.tsx')
+  const openCustomize = vi.fn()
+  const view = (extra: Partial<AccountMenuProps>) => render(<AccountMenu {...({} as GlobalStandardProps)} {...operations}
+    wide settingsOpen={false} useAccount={selector => selector(operations.hooks.account.getSnapshot())}
+    useTheme={selector => selector(operations.hooks.theme.getSnapshot())} openOnboarding={() => {}} openSettings={() => {}}
+    t={key => key in copy ? copy[key as AccountKey] : key} {...extra} />)
+  view({})
+  fireEvent.click(screen.getByRole('button', { name: copy.menu }))
+  expect(screen.queryByRole('menuitem', { name: copy.customize })).toBeNull()
+  cleanup()
+  view({ openCustomize })
+  fireEvent.click(screen.getByRole('button', { name: copy.menu }))
+  expect(screen.getAllByRole('menuitem').map(item => item.textContent).slice(0, 2)).toEqual([copy.settings, copy.customize])
+  fireEvent.click(screen.getByRole('menuitem', { name: copy.customize }))
+  expect(openCustomize).toHaveBeenCalledOnce()
+  expect(screen.queryByRole('menu')).toBeNull()
+})
+
 it.each([en, zh])('updates the Settings menu keycaps and accessible combination from its owner', async (copy) => {
   const operations = mount({ status: 'signed-out', attempt: null }, copy)
   cleanup()

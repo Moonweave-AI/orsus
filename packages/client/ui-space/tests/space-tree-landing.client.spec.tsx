@@ -4,6 +4,7 @@ import { useSyncExternalStore } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
 import { afterEach, expect, it, vi } from 'vitest'
+import { SpaceRootCrumb } from '../src/client/SpaceSidebar.tsx'
 import { SpaceSidebar } from '../src/client/SpaceSidebar.tsx'
 import { SpaceLanding } from '../src/client/SpaceLanding.tsx'
 import { SpaceSettings } from '../src/client/SpaceSettings.tsx'
@@ -299,4 +300,14 @@ it('keeps the database sheet open when dismissal arrives during creation', async
   expect(screen.getByRole('dialog', { name: zh['space.defineDatabase'] })).toBeTruthy()
   settle(true)
   await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
+})
+
+it('names the active Space in the top bar and renders nothing before one is selected', async () => {
+  const { store } = await workspace()
+  const useSpace = <T,>(select: (value: ReturnType<typeof store.getSnapshot>) => T): T => select(store.getSnapshot())
+  const { container } = render(<SpaceRootCrumb useSpace={useSpace} />)
+  expect(container.textContent).toBe('Field notes')
+  cleanup()
+  const none = render(<SpaceRootCrumb useSpace={select => select({ ...store.getSnapshot(), spaceId: null })} />)
+  expect(none.container.textContent).toBe('')
 })

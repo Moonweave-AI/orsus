@@ -35,7 +35,7 @@ import css from './AppFrame.module.css'
 /** Full composed props: runtime share + child-slot render share + store share. */
 export type AppFrameProps =
   & PropsRuntime<'root'>
-  & PropsRenderSlots<'sidebar' | 'main' | 'rightbar' | 'shell.bottom' | 'shell.notice' | 'shell.topbar' | 'shell.overlay' | 'shell.leading' | 'shell.peek'>
+  & PropsRenderSlots<'sidebar' | 'main' | 'rightbar' | 'shell.bottom' | 'shell.notice' | 'shell.topbar' | 'shell.topbar.root' | 'shell.overlay' | 'shell.leading' | 'shell.peek'>
   & PropsStore<ReturnType<typeof createLayoutStore>>
   & PropsLocale<'common'>
   & ContextTrailBarProps
@@ -58,10 +58,11 @@ function CenterColumn(props: { children?: ReactNode }) {
  * Subscribes to the panel id here so the frame itself does not re-render per panel.
  */
 function TopBar({ usePanelInfo, renderSlot, children }:
-Pick<PropsRuntime<'root'>, 'usePanelInfo'> & PropsRenderSlots<'shell.topbar'> & { children: (actions: ReactNode) => ReactNode }) {
+Pick<PropsRuntime<'root'>, 'usePanelInfo'> & PropsRenderSlots<'shell.topbar' | 'shell.topbar.root'> & { children: (actions: ReactNode, root: ReactNode) => ReactNode }) {
   const panelId = usePanelInfo(info => info.activePanelId)
   const entries = useMemo(() => renderSlot('shell.topbar', {}), [renderSlot])
-  return children(panelId === null ? undefined : <div className={css.trailActions} data-shell-trail-actions>{entries}</div>)
+  const root = useMemo(() => renderSlot('shell.topbar.root', {}), [renderSlot])
+  return children(panelId === null ? undefined : <div className={css.trailActions} data-shell-trail-actions>{entries}</div>, root)
 }
 
 /** Subscribe to the main key without subscribing the column frame to each panel id. */
@@ -390,8 +391,8 @@ export function AppFrame({
         <HostConnectionBanner useConnectionState={useConnectionState} reconnectHost={reconnectHost} trailText={trailText} />
         {renderSlot('shell.notice', {})}
         <TopBar usePanelInfo={usePanelInfo} renderSlot={renderSlot}>
-          {actions => hierarchical
-            ? <HierarchyBar useBreadcrumbs={useBreadcrumbs} trailText={trailText} barActions={actions} />
+          {(actions, root) => hierarchical
+            ? <HierarchyBar useBreadcrumbs={useBreadcrumbs} trailText={trailText} barActions={actions} spaceRoot={root} />
             : <ContextTrailBar useTrail={useTrail} returnTo={returnTo} trailText={trailText} useDialogTrail={useDialogTrail}
               actions={actions} />}
         </TopBar>

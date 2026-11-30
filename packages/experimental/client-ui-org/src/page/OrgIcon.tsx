@@ -1,6 +1,6 @@
 /** Sidebar glyph of the organization page. */
 
-import { IconUsersOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
+import { IconNetworkOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
 import type { PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
 import type {} from '@moonweaveai/dsh-client-ui-sidebar/client'
 
@@ -10,5 +10,5 @@ import type {} from '@moonweaveai/dsh-client-ui-sidebar/client'
  * @returns decorative people icon.
  */
 export function OrgIcon({ size }: Pick<PropsRuntime<'sidebar.panellist'>, 'size'>) {
-  return <IconUsersOutlineRegular size={size} />
+  return <IconNetworkOutlineRegular size={size} />
 }

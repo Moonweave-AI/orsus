@@ -1,7 +1,7 @@
 /** Space selection and the current Space's compact navigation tree. */
 import { useState, type ReactNode } from 'react'
 import {
-  IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconChevronsUpDownOutlineRegular, IconChevronRightOutlineRegular,
+  IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular,
   IconDatabaseOutlineRegular, IconDeliverDocRegular, IconFolderOpenOutlineRegular, IconPlusOutlineRegular,
   IconSettingsOutlineRegular, IconTrashOutlineRegular, Menu, Tooltip, TreeRow, useTreeKeys,
   type MenuEntry,
@@ -17,6 +17,16 @@ import css from './SpaceSidebar.module.css'
 type SwitcherProps = Pick<SpaceInjected, 'useSpace' | 'actions' | 't' | 'navigate'> & { readonly wide: boolean }
 
 /**
+ * Name the Space that owns the shown page as the first breadcrumb.
+ * @param props - the Space snapshot hook.
+ * @returns the Space title, or nothing while no active Space is selected.
+ */
+export function SpaceRootCrumb({ useSpace }: Pick<SpaceInjected, 'useSpace'>): ReactNode {
+  const title = useSpace(value => value.spaces.find(space => space.id === value.spaceId && !space.archived)?.title)
+  return title === undefined ? null : <span className={css.rootCrumb} title={title}>{title}</span>
+}
+
+/**
  * Select active Spaces and open the Space directory, creation wizard or settings.
  * @param props - sidebar width, current Space snapshot and navigation actions.
  * @returns the sidebar Space switcher.
@@ -26,8 +36,6 @@ export function SpaceSwitcher({ wide, useSpace, actions, t, navigate }: Switcher
   const [open, setOpen] = useState(false)
   const spaces = screen.spaces.filter(space => !space.archived)
   const current = spaces.find(space => space.id === screen.spaceId)
-  const snapshot = screen.snapshot?.space.id === current?.id ? screen.snapshot : null
-  const members = snapshot?.members.filter(member => member.status === 'active').length ?? 0
   const name = current?.title ?? t('create.title')
   const items: MenuEntry[] = [
     { type: 'label', id: 'label', text: t('space.label') },
@@ -49,9 +57,7 @@ export function SpaceSwitcher({ wide, useSpace, actions, t, navigate }: Switcher
       aria-label={t('space.switcher')} aria-haspopup="menu" aria-expanded={open}
       title={wide ? undefined : name} onClick={() => { setOpen(value => !value) }}>
       <SpaceIdentityTile icon={current?.settings.icon} accent={current?.settings.accent} size={16} />
-      {wide && <><span className={css.switcherText}><strong>{name}</strong>
-        {current !== undefined && <span>{t(members === 1 ? 'space.memberCount.one' : 'space.memberCount', { count: members })}</span>}
-      </span><IconChevronsUpDownOutlineRegular size={14} /></>}
+      {wide && <><span className={css.switcherText}><strong>{name}</strong></span><IconChevronDownOutlineRegular size={14} /></>}
     </button>} />
 }
 
