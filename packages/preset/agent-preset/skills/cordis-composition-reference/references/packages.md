@@ -241,6 +241,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/dsh-experimental-watchdog` | yes | Watchdog: independent monitor process and restricted Host control interface for liveness, stuck turns, repeated calls, and spend |
 | `@moonweaveai/dsh-experimental-workforce` | yes | Resident admission, credential grant enforcement, access revocation, and stored lifecycle records |
 | `@moonweaveai/dsh-experimental-workspace-domain` | yes | Workspace domain core: entity kind and action registries, authority, approval replay, activity, undo, and the change stream behind the workspace Remote |
+| `@moonweaveai/dsh-experimental-workspace-knowledge` | yes | Knowledge entity kinds and actions on the workspace domain: docs, files, editor tabs, notices, and doc comments |
 | `@moonweaveai/dsh-experimental-worktree` | yes | Creates a named Git worktree and changes the calling Session working directory |
 | `@moonweaveai/dsh-hooks-claude-code` | yes | Bridge plugin: run a Claude Code hooks.json / settings hook config on the Cantilune interception seams |
 | `@moonweaveai/dsh-hooks-codex` | yes | Bridge plugin: run a Codex hooks.json hook config on the Cantilune interception seams |

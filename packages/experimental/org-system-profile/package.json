@@ -65,6 +65,7 @@
     "@moonweaveai/dsh-experimental-watchdog": "workspace:*",
     "@moonweaveai/dsh-experimental-workforce": "workspace:*",
     "@moonweaveai/dsh-experimental-workspace-domain": "workspace:*",
+    "@moonweaveai/dsh-experimental-workspace-knowledge": "workspace:*",
     "@moonweaveai/dsh-persona": "workspace:*",
     "@moonweaveai/dsh-skill-filesystem": "workspace:*",
     "@moonweaveai/dsh-tool-bash": "workspace:*",

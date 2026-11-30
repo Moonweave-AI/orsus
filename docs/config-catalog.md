@@ -2569,6 +2569,30 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-workspace-domain -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-workspace-knowledge -->
+<a id="moonweaveaidsh-experimental-workspace-knowledge"></a>
+
+## `@moonweaveai/dsh-experimental-workspace-knowledge`
+
+- `inject`: `storageDomain` · `spaceRegistry` · `workspaceDomain`
+- `source`: [`packages/experimental/workspace-knowledge/src/index.ts:33`](../packages/experimental/workspace-knowledge/src/index.ts)
+
+```ts config-catalog
+/** Configuration of the knowledge kinds. */
+export type Config = KnowledgeLimits
+
+/** Limits of the file kind. */
+export interface KnowledgeLimits {
+  /** Largest file whose text is served in a `get` or written by `writeFile`, in bytes. */
+  readonly maxInlineBytes: number
+  /** Most entries one disk reconciliation adopts per Space. */
+  readonly fileScanLimit: number
+  /** Directory under the mounted directory that holds deleted files until they are restored or purged. */
+  readonly trashDirectory: string
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-workspace-knowledge -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-worktree -->
 <a id="moonweaveaidsh-experimental-worktree"></a>
 

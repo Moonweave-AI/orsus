@@ -1,0 +1,84 @@
+/** Comment kind: ledger comments as lab comments, anchors, thread edits, resolution, deletion, and undo. */
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { EntityId } from '@moonweaveai/dsh-experimental-workspace-domain'
+import { ok, setup, type Host } from './harness.ts'
+
+const hosts: Host[] = []
+afterEach(async () => {
+  vi.restoreAllMocks()
+  vi.useRealTimers()
+  for (const host of hosts.splice(0).reverse()) await host.cleanup()
+})
+
+async function fixture() {
+  const host = await setup()
+  hosts.push(host)
+  const doc = ok<{ id: string }>(await host.domain.act('createDoc', { title: 'Plan' }, host.human(host.owner))).value.id
+  return { ...host, doc }
+}
+
+describe('comments', () => {
+  it('creates a comment with an anchor, lists it per page kind, and undoes the create', async () => {
+    const { domain, owner, human, doc, registry } = await fixture()
+    await registry.editBlocks(doc, registry.getPage(doc)!.headRevisionId, [{ id: 'b1', type: 'quote', text: 'Some text here' }], owner)
+    const made = ok<{ id: string }>(await domain.act('createComment', {
+      on: { kind: 'doc', id: doc }, text: 'Check this', anchor: { block: 'b1', from: 5, to: 9, quote: 'text' },
+    }, human(owner)))
+    const entity = domain.get('comment', EntityId(made.value.id), human(owner))
+    expect(entity).toMatchObject({ on: { kind: 'doc', id: doc }, by: owner, text: 'Check this', anchor: { block: 'b1', from: 5, to: 9, quote: 'text' }, replyState: 'none' })
+    expect(entity).not.toHaveProperty('edited')
+    expect(domain.query('comment', {}, human(owner)).items).toHaveLength(1)
+    ok(await domain.undo(made.undo!.id, human(owner)))
+    expect(domain.get('comment', EntityId(made.value.id), human(owner))).toBeUndefined()
+  })
+
+  it('creates a plain comment, a reply, and a task comment', async () => {
+    const { domain, owner, human, doc, registry, space } = await fixture()
+    const root = ok<{ id: string }>(await domain.act('createComment', { on: { kind: 'doc', id: doc }, text: 'Root' }, human(owner))).value.id
+    const reply = ok<{ id: string }>(await domain.act('createComment', { on: { kind: 'doc', id: doc }, text: 'Reply', parent: root }, human(owner))).value.id
+    expect(domain.get('comment', EntityId(reply), human(owner))).toMatchObject({ parent: root })
+    const task = await registry.createPage({ spaceId: space.id, title: 'Task', kind: 'task', bodyKind: 'prose', mediaType: 'text/markdown', text: '', actorId: owner })
+    const note = ok<{ id: string }>(await domain.act('createComment', { on: { kind: 'task', id: task.page.id }, text: 'On task' }, human(owner))).value.id
+    expect(domain.get('comment', EntityId(note), human(owner))).toMatchObject({ on: { kind: 'task', id: task.page.id } })
+    expect(domain.query('comment', { limit: 1 }, human(owner)).nextCursor).not.toBeNull()
+    const second = domain.query('comment', { limit: 1 }, human(owner))
+    expect(domain.query('comment', { cursor: second.nextCursor! }, human(owner)).items.length).toBeGreaterThan(0)
+  })
+
+  it('refuses an empty comment, a missing page, and a viewer without comment access', async () => {
+    const { domain, owner, guest, human, doc } = await fixture()
+    expect(await domain.act('createComment', { on: { kind: 'doc', id: doc }, text: '  ' }, human(owner))).toMatchObject({ status: 'invalid', reason: { key: 'comment.empty' } })
+    expect(await domain.act('createComment', { on: { kind: 'doc', id: 'missing' }, text: 'x' }, human(owner))).toMatchObject({ status: 'invalid', reason: { key: 'knowledge.page/not-found' } })
+    expect(await domain.act('createComment', { on: { kind: 'doc', id: doc }, text: 'x' }, human(guest))).toMatchObject({ status: 'invalid', reason: { key: 'knowledge.page/forbidden' } })
+  })
+
+  it('edits, resolves, reopens, and deletes a comment, with undo where the ledger can reverse it', async () => {
+    const { domain, owner, human, doc } = await fixture()
+    const id = ok<{ id: string }>(await domain.act('createComment', { on: { kind: 'doc', id: doc }, text: 'One' }, human(owner))).value.id
+    const edited = ok(await domain.act('editComment', { id, text: 'Two' }, human(owner)))
+    expect(domain.get('comment', EntityId(id), human(owner))).toMatchObject({ text: 'Two', edited: true })
+    ok(await domain.undo(edited.undo!.id, human(owner)))
+    expect(domain.get('comment', EntityId(id), human(owner))).toMatchObject({ text: 'One' })
+    expect(await domain.act('editComment', { id, text: ' ' }, human(owner))).toMatchObject({ status: 'invalid', reason: { key: 'comment.empty' } })
+    const resolved = ok(await domain.act('resolveComment', { id }, human(owner)))
+    expect(domain.get('comment', EntityId(id), human(owner))).toMatchObject({ resolved: true, resolvedBy: owner })
+    ok(await domain.undo(resolved.undo!.id, human(owner)))
+    expect(domain.get('comment', EntityId(id), human(owner))).not.toHaveProperty('resolved')
+    ok(await domain.act('resolveComment', { id, resolved: true }, human(owner)))
+    ok(await domain.act('resolveComment', { id, resolved: false }, human(owner)))
+    const deleted = ok(await domain.act('deleteComment', { id }, human(owner)))
+    expect(deleted.undo).toBeUndefined()
+    expect(deleted.patches[0]).toMatchObject({ op: 'drop' })
+    expect(await domain.act('editComment', { id, text: 'x' }, human(owner))).toMatchObject({ status: 'invalid', reason: { key: 'comment.not-found' } })
+  })
+
+  it('hides comments on pages the viewer may not read and refuses a stale edit as changed', async () => {
+    const { domain, owner, member, human, doc, registry } = await fixture()
+    const id = ok<{ id: string }>(await domain.act('createComment', { on: { kind: 'doc', id: doc }, text: 'One' }, human(owner))).value.id
+    await registry.updatePage(doc, { aclMode: 'restrict' })
+    expect(domain.get('comment', EntityId(id), human(member))).toBeUndefined()
+    expect(domain.query('comment', {}, human(member)).items).toEqual([])
+    vi.spyOn(registry, 'editComment').mockRejectedValue(Object.assign(new (await import('@moonweaveai/dsh-space')).SpaceRevisionConflictError(doc, 'a', 'b')))
+    expect(await domain.act('editComment', { id, text: 'x' }, human(owner))).toMatchObject({ status: 'invalid', reason: { key: 'knowledge.changed' } })
+  })
+})

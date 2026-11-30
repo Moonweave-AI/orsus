@@ -229,7 +229,7 @@ export class WorkspaceDomain implements WorkspaceDomainService {
       if (error instanceof WorkspaceActionInvalid) return failure('invalid', error.reason)
       throw error
     }
-    const barred = this.barred(actor)
+    const barred = this.barred(actor, plan.silent === true)
     if (barred !== undefined) {
       if (barred.status === 'invalid') return barred
       await this.log(name, actor, plan, { kind: 'never', result: 'refused', text: reason(barred.reason.key, { action: name }) }, options)
@@ -252,24 +252,27 @@ export class WorkspaceDomain implements WorkspaceDomainService {
     const outcome = await this.applyPlan(plan)
     if (outcome instanceof WorkspaceActionInvalid) return failure('invalid', outcome.reason)
     const patches = outcome.patches.map(refPatch)
+    const published = [...patches, ...(outcome.effects ?? []).map(refPatch)]
     const inverse = plan.inverse?.(outcome)
     let activityId: ActivityId | undefined
-    if (options.record) {
+    if (options.record && plan.silent !== true) {
       try {
         activityId = await this.log(name, actor, plan, {
           kind, result: 'applied', text: plan.text, allowedBy,
           inverse: inverse === undefined ? undefined : { ...inverse, touched: patches.map(touchedOf) },
         }, options)
       } catch (error) {
-        this.publish(actor.spaceId, undefined, patches)
+        this.publish(actor.spaceId, undefined, published)
         throw new WorkspaceActivityLost(name, error)
       }
     }
-    this.publish(actor.spaceId, activityId, patches)
+    this.publish(actor.spaceId, activityId, published)
     const value = outcome.value
-    if (activityId === undefined) return { ok: true, value, id: ActivityId(''), patches }
+    if (activityId === undefined) return { ok: true, value, id: ActivityId(''), patches: published }
     const undo = inverse === undefined ? undefined : { id: activityId, label: plan.text }
-    return undo === undefined ? { ok: true, value, id: activityId, patches } : { ok: true, value, id: activityId, undo, patches }
+    return undo === undefined
+      ? { ok: true, value, id: activityId, patches: published }
+      : { ok: true, value, id: activityId, undo, patches: published }
   }
 
   private async applyPlan(plan: ActionPlan): Promise<ApplyOutcome<JsonValue> | WorkspaceActionInvalid> {
@@ -282,7 +285,7 @@ export class WorkspaceDomain implements WorkspaceDomainService {
   }
 
   /** The reason an actor may not act at all, or undefined. A viewer or frozen agent is refused and logged; an unknown actor is invalid. */
-  private barred(actor: WorkspaceActor): ActFailure | undefined {
+  private barred(actor: WorkspaceActor, silent: boolean): ActFailure | undefined {
     if (actor.kind === 'agent') {
       const resident = this.ports.resident(ResidentId(actor.id))
       if (resident === undefined || resident.charter.personaPage.spaceId !== actor.spaceId) return failure('invalid', reason('act.unknown-actor'))
@@ -290,7 +293,7 @@ export class WorkspaceDomain implements WorkspaceDomainService {
     }
     const member = this.ports.space.listMembers(actor.spaceId).find(row => row.principalId === actor.id && row.status === 'active')
     if (member === undefined) return failure('invalid', reason('act.unknown-actor'))
-    return member.role === 'guest' ? failure('forbidden', reason('act.viewer')) : undefined
+    return member.role === 'guest' && !silent ? failure('forbidden', reason('act.viewer')) : undefined
   }
 
   /** Whether the agent acts without asking: its standing level for the action's class is Full, and no cap holds it at level 1. */
