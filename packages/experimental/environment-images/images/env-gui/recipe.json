@@ -1,0 +1,23 @@
+{
+  "name": "env-gui",
+  "repository": "cantilune/env-gui",
+  "version": "0.1.0",
+  "dockerfile": "Dockerfile",
+  "platforms": ["linux/amd64", "linux/arm64"],
+  "sourceDateEpoch": 1764720000,
+  "inputs": [
+    { "arg": "PARENT_IMAGE", "source": { "kind": "catalog", "name": "env-core" } }
+  ],
+  "helper": { "path": "/opt/cantilune/helper", "integrityPath": "/opt/cantilune/helper.sha256" },
+  "tools": [
+    { "name": "chromium", "argv": ["chromium", "--version"] },
+    { "name": "xvfb", "argv": ["sh", "-c", "command -v Xvfb"] },
+    { "name": "x11vnc", "argv": ["x11vnc", "-version"] },
+    { "name": "openbox", "argv": ["openbox", "--version"] },
+    { "name": "libreoffice", "argv": ["soffice", "--version"] },
+    { "name": "pandoc", "argv": ["pandoc", "--version"] },
+    { "name": "graphviz", "argv": ["dot", "-V"] },
+    { "name": "plantuml", "argv": ["sh", "-c", "command -v plantuml"] },
+    { "name": "fonts-cjk", "argv": ["sh", "-c", "fc-list | grep -qi 'Noto Sans CJK'"] }
+  ]
+}

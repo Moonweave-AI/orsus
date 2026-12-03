@@ -1,0 +1,7 @@
+{
+  "debian-bookworm-slim": { "image": "docker.io/library/debian:bookworm-slim", "digest": null },
+  "node-22-bookworm-slim": { "image": "docker.io/library/node:22-bookworm-slim", "digest": null },
+  "uv": { "image": "ghcr.io/astral-sh/uv:latest", "digest": null },
+  "pixi": { "image": "ghcr.io/prefix-dev/pixi:latest", "digest": null },
+  "cuda-runtime": { "image": "docker.io/nvidia/cuda:12.6.3-runtime-ubuntu22.04", "digest": null }
+}
