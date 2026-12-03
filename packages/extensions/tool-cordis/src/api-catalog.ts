@@ -4827,7 +4827,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     description: 'Connection factory and transport/connection registry for remote-helper providers.',
     methods: [
       {
-        signature: 'registerTransport<TConfig>(kind: string, factory: HelperTransportFactory<TConfig>): () => void',
+        signature: 'registerTransport<TConfig>(kind: string, factory: HelperTransportFactory<TConfig>): () => Promise<void>',
         description: 'Register a named HelperTransport factory under its transport kind.',
         parameters: [{ name: 'kind', description: 'unique transport kind identifier (e.g. `\'ssh\'`, `\'exec-stdio\'`, `\'vsock\'`).' }, { name: 'factory', description: 'factory constructing a transport from validated transport config.' }],
         returns: 'a disposer removing the transport registration.',
@@ -4859,7 +4859,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'a new {@link RemoteHelperConnection}.',
       },
       {
-        signature: 'registerConnection(name: string, connection: RemoteHelperConnection): () => void',
+        signature: 'registerConnection(name: string, connection: RemoteHelperConnection): () => Promise<void>',
         description: 'Register a live RemoteHelperConnection under a logical connection name.',
         parameters: [{ name: 'name', description: 'unique logical connection name referenced by remote-helper provider configs.' }, { name: 'connection', description: 'live connection instance.' }],
         returns: 'a disposer unregistering the connection.',

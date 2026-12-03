@@ -65,6 +65,7 @@ export {
   PendingOperations,
   RemoteHelperClient,
   RemoteHelperProviderBinding,
+  remoteHelperProviderConfigSchema,
   awaitRemoteHelperConnection,
   resolveRemoteHelperConnection,
   resolveRemoteHelperProviderConfig,
@@ -103,7 +104,7 @@ export class RemoteHelperService extends Service {
    * @returns a disposer removing the transport registration.
    * @throws when `kind` is empty or already registered.
    */
-  registerTransport<TConfig>(kind: string, factory: HelperTransportFactory<TConfig>): () => void {
+  registerTransport<TConfig>(kind: string, factory: HelperTransportFactory<TConfig>): () => Promise<void> {
     const normalized = kind.trim()
     if (normalized.length === 0) throw new Error('Remote-helper transport kind must be non-empty')
     if (this.transports.has(normalized)) throw new Error(`Remote-helper transport "${normalized}" is already registered`)
@@ -160,7 +161,7 @@ export class RemoteHelperService extends Service {
    * @returns a disposer unregistering the connection.
    * @throws when `name` is empty or already registered.
    */
-  registerConnection(name: string, connection: RemoteHelperConnection): () => void {
+  registerConnection(name: string, connection: RemoteHelperConnection): () => Promise<void> {
     const normalized = name.trim()
     if (normalized.length === 0) throw new Error('Remote-helper connection name must be non-empty')
     if (this.connections.has(normalized)) throw new Error(`Remote-helper connection "${normalized}" is already registered`)

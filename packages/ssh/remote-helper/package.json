@@ -32,6 +32,7 @@
     "@moonweaveai/dsh-util-values": "workspace:*"
   },
   "dependencies": {
+    "@moonweaveai/schemastery": "workspace:~",
     "zod": "4.4.3"
   },
   "devDependencies": {

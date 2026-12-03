@@ -126,7 +126,7 @@ Connection factory and transport/connection registry for remote-helper providers
  * @returns a disposer removing the transport registration.
  * @throws when `kind` is empty or already registered.
  */
-registerTransport<TConfig>(kind: string, factory: HelperTransportFactory<TConfig>): () => void
+registerTransport<TConfig>(kind: string, factory: HelperTransportFactory<TConfig>): () => Promise<void>
 
 /**
  * Look up a registered transport factory by kind.
@@ -165,7 +165,7 @@ connect(transport: HelperTransport, config: RemoteHelperConnectionConfig): Remot
  * @returns a disposer unregistering the connection.
  * @throws when `name` is empty or already registered.
  */
-registerConnection(name: string, connection: RemoteHelperConnection): () => void
+registerConnection(name: string, connection: RemoteHelperConnection): () => Promise<void>
 
 /**
  * Look up a registered connection by logical name.

@@ -8,6 +8,7 @@ import type { SubprocessCollectedOutputs, SubprocessHandle, SubprocessOutcome, S
 import { OutputCollector } from '@moonweaveai/dsh-subprocess-local/output'
 import {
   RemoteHelperProviderBinding,
+  remoteHelperProviderConfigSchema,
   RemoteOperationError,
   SshRpcPeer,
   doneSchema,
@@ -246,9 +247,7 @@ class RemoteProcess implements SubprocessHandle {
 
 /** Remote-helper subprocess provider; the remote helper selects POSIX process ownership. */
 export class RemoteHelperSubprocessRuntime extends SubprocessRuntime {
-  static Config: schema<Config> = schema.object({
-    connection: schema.string().default('ssh'),
-  })
+  static Config: schema<Config> = remoteHelperProviderConfigSchema
 
   private readonly binding: RemoteHelperProviderBinding
   private readonly live = new Set<RemoteProcess>()

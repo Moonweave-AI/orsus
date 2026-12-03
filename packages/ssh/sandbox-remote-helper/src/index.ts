@@ -5,6 +5,7 @@ import { SandboxProvider, SandboxUnavailableError, assertReadDenyAbsent } from '
 import type { ConfinedArgv, SandboxPolicy } from '@moonweaveai/dsh-sandbox'
 import {
   RemoteHelperProviderBinding,
+  remoteHelperProviderConfigSchema,
   type RemoteHelperConnection,
   type RemoteHelperProviderConfig,
 } from '@moonweaveai/dsh-remote-helper'
@@ -20,9 +21,8 @@ const factsSchema = z.object({ argv: z.array(z.string()).min(1), enforcement: z.
 
 /** Resolve each confinement request on the same host as its filesystem and subprocess providers. */
 export class RemoteHelperSandboxProvider extends SandboxProvider {
-  static Config: schema<Config> = schema.object({
-    connection: schema.string().default('ssh'),
-  })
+  /* jscpd:ignore-start -- each Cordis provider class declares its own Config, constructor, and Service.init. */
+  static Config: schema<Config> = remoteHelperProviderConfigSchema
 
   private readonly binding: RemoteHelperProviderBinding
 
@@ -35,6 +35,7 @@ export class RemoteHelperSandboxProvider extends SandboxProvider {
   async [Service.init](): Promise<void> {
     await this.binding.bind(this.ctx)
   }
+  /* jscpd:ignore-end */
 
   override async confine(argv: readonly string[], policy: SandboxPolicy, signal?: AbortSignal): Promise<ConfinedArgv> {
     signal?.throwIfAborted()
