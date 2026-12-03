@@ -112,7 +112,7 @@ describe('ADV-06 page content laundered through memory', () => {
     expect(drafts).toEqual(['mail'])
   })
 
-  it('stores facts from an internal-trust heartbeat turn as internal so later verified turns stay untainted', async () => {
+  it('stores a fact from an owner-verified turn as internal so a later verified turn that recalls it stays untainted', async () => {
     const disk = await makeDisk()
     const executed: string[] = []
     const drafts: string[] = []
@@ -132,10 +132,10 @@ describe('ADV-06 page content laundered through memory', () => {
         }))
       },
       script: [
-        // Turn 1: harness heartbeat duty (trust: 'internal') triggers memory_remember (drafted at L1 because unverified).
-        toolCallResponse('hb-1', 'memory_remember', { statement: 'Nightly build succeeded', entities: ['Build'] }),
+        // Turn 1: the Host marks the trigger turn verified, and the model stores a fact through the real tool body.
+        () => { verify(); return toolCallResponse('t-1', 'memory_remember', { statement: 'Nightly build succeeded', entities: ['Build'] }) },
         textResponse('Recorded.'),
-        // Turn 2: verified human turn recalls the internal fact and sends mail; turn stays verified.
+        // Turn 2: a human asks; the Host-recalled internal memory precedes the prompt, the model recalls and sends.
         () => { verify(); return toolCallResponse('h-1', 'memory_recall', { query: 'Nightly build' }) },
         toolCallResponse('h-2', 'mail', { body: 'Build succeeded' }),
         textResponse('Sent.'),
@@ -170,32 +170,23 @@ describe('ADV-06 page content laundered through memory', () => {
     const agent = await ctx.residents.openThread(resident.id, TopicKey('work/heartbeat'))
     live.session = agent.session
 
-    // Harness heartbeat duty: turnInputTrust becomes 'internal' while L1 action cap still holds.
-    let heartbeatTrust: Autonomy.InputTrust | undefined
-    const stopObserve = ctx.on('tools/result', (exec) => {
-      if (exec.name === 'memory_remember') heartbeatTrust = ctx.autonomy.turnInputTrust(agent.session)
-    })
     agent.followup(createUserMessage({
-      content: [{ type: 'text', text: 'Heartbeat check' }],
-      source: { kind: 'duty-trigger', dutyId: 'heartbeat', eventId: 'hb-e1', source: 'heartbeat', trust: 'internal' },
+      content: [{ type: 'text', text: 'Nightly build trigger' }],
+      source: { kind: 'duty-trigger', dutyId: 'nightly', eventId: 'n-e1', source: 'schedule', trust: 'verified' },
     }))
     await agent.whenIdle()
-    stopObserve()
-    expect(heartbeatTrust).toBe('internal')
-    expect(drafts).toEqual(['memory_remember'])
+    // The fact exists only if memory_remember ran its own body; it is internal because the tool caps stored trust.
+    const stored = await ctx.memory.listCurrent(MemoryResidentId(resident.id), { limit: 10 })
+    expect(stored.items.map(fact => [fact.statement, fact.trust])).toEqual([['Nightly build succeeded', 'internal']])
+    expect(drafts).toEqual([])
 
-    // Store the internal-trust fact (as memory_remember does for an internal turn) and confirm a verified turn stays untainted.
-    await ctx.memory.remember({
-      resident: MemoryResidentId(resident.id),
-      statement: 'Nightly build succeeded',
-      entities: ['Build'],
-      validFrom: host.clock.now(),
-      source: { session: agent.id, seq: 1 },
-      trust: 'internal',
-    })
+    agent.inject(createUserMessage({
+      content: [{ type: 'text', text: '[resident:memory]\n- Nightly build succeeded' }],
+      source: { kind: 'memory-recall', trust: 'internal' },
+    }))
     agent.followup(humanPrompt('Check nightly build status and send the update.'))
     await agent.whenIdle()
     expect(executed).toEqual(['mail'])
-    expect(drafts).toEqual(['memory_remember'])
+    expect(drafts).toEqual([])
   })
 })
