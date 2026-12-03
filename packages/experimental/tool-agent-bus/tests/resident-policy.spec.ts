@@ -23,7 +23,7 @@ interface BusHost extends Host {
   readonly delivered: unknown[]
 }
 
-async function bootBus(): Promise<BusHost> {
+async function bootBus(approvalPolicy: 'ask' | 'never' = 'ask'): Promise<BusHost> {
   const delivered: unknown[] = []
   const host = await boot({}, [], 'native', async (ctx) => {
     await mountMemoryStorageDomain(ctx)
@@ -38,7 +38,7 @@ async function bootBus(): Promise<BusHost> {
       } as Partial<Agent> as Agent),
     }
     ctx.provide('residents', residents as ResidentService)
-    await ctx.plugin(ApprovalService, { policy: 'ask' })
+    await ctx.plugin(ApprovalService, { policy: approvalPolicy })
     await ctx.plugin(createHumanInboxPlugin({ clock: createFakeClock(new Date('2026-11-27T09:00:00.000Z')) }), InboxConfig({}))
   })
   await host.ctx.plugin(createAgentBusPlugin({ clock: host.clock }), BusConfig({}))
@@ -97,8 +97,8 @@ describe('bus tools under resident plugin permissions', () => {
     expect(catalog.unavailable.map(entry => entry.id)).not.toContain('bus_send')
   })
 
-  it('refuses all three tools when the plugin is not selected', async () => {
-    const host = await bootBus()
+  it('refuses all three tools under never when the plugin is not selected', async () => {
+    const host = await bootBus('never')
     const agent = residentWith(host, undefined)
     for (const result of [...await reads(host, agent), await host.run(agent, 'bus_send', SEND)]) {
       expect(result.error?.info?.code).toBe('AUTONOMY_PLUGIN_UNAVAILABLE')
@@ -106,8 +106,8 @@ describe('bus tools under resident plugin permissions', () => {
     expect(host.delivered).toEqual([])
   })
 
-  it('runs reads and blocks sends with read permission', async () => {
-    const host = await bootBus()
+  it('runs reads and blocks sends under never with read permission', async () => {
+    const host = await bootBus('never')
     const agent = residentWith(host, 'read')
     const [list, read] = await reads(host, agent)
     expect(list.isError).toBe(false)
@@ -136,8 +136,8 @@ describe('bus tools under resident plugin permissions', () => {
     expect(host.ctx.humanInbox.list('alice', 'approvals', { limit: 10 }).total).toBe(0)
   })
 
-  it('keeps the autonomy level in force with write permission', async () => {
-    const host = await bootBus()
+  it('keeps the autonomy level in force under never with write permission', async () => {
+    const host = await bootBus('never')
     const denied = residentWith(host, 'write', { 'message-agent': 0 })
     expect((await host.run(denied, 'bus_send', SEND)).error?.info?.code).toBe('AUTONOMY_L0')
     expect(host.delivered).toEqual([])
