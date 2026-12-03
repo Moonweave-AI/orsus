@@ -3,9 +3,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import { useSyncExternalStore } from 'react'
-import type { JobsSnapshot } from '@moonweaveai/dsh-api-job-controller/client'
+import type { JobsSnapshot, JobView } from '@moonweaveai/dsh-api-job-controller/client'
 import type { SidebarRightOpenTab, TabId } from '@moonweaveai/dsh-client-ui-sidebar-right/client'
-import type { JobId, JobView } from '@moonweaveai/dsh-jobs/view'
 import type { SessionListState } from '@moonweaveai/dsh-api-session-controller/client'
 import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
 import type { GlobalStandardProps } from '@moonweaveai/dsh-client-ui-slots'
@@ -156,7 +155,7 @@ describe('OverviewLauncher', () => {
   })
 
   it('lists open side-question and terminal tabs plus jobs, focusing existing tabs and closing the popover', () => {
-    const job: JobView = { id: 'job-1' as JobId, kind: 'shell', label: 'build', status: 'running', startedAt: 1 }
+    const job: JobView = { id: 'job-1' as JobView['id'], kind: 'shell', label: 'build', status: 'running', startedAt: 1 }
     const { trigger, focusTab, openWorkbenchTab } = renderLauncher({
       tabs: [openTab('side-chat', 'side-1'), openTab('terminal', 'term-1')],
       jobs: { rows: { [SESSION]: [job] }, observed: {} },

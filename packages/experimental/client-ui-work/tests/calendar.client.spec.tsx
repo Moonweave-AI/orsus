@@ -534,7 +534,8 @@ describe('calendar helpers', () => {
       const { runMock, openTaskSession } = renderNewRunBlock(async () => ({ ok: true, value: 'blk-saved' }))
       await waitFor(() => {
         const runningPatch: unknown = expect.objectContaining({ state: 'running', run: 'run-new-1', session: 'ses-new-1' })
-        expect(runMock).toHaveBeenCalledWith(expect.objectContaining({ action: 'updateBlock', input: expect.objectContaining({ id: 'blk-saved', patch: runningPatch }) }), false)
+        const blockPatch: unknown = expect.objectContaining({ id: 'blk-saved', patch: runningPatch })
+        expect(runMock).toHaveBeenCalledWith(expect.objectContaining({ action: 'updateBlock', input: blockPatch }), false)
       })
       expect(openTaskSession).toHaveBeenCalledWith(expect.objectContaining({ blockId: 'blk-saved', runId: 'run-new-1', sessionId: 'ses-new-1' }))
     })
