@@ -330,6 +330,27 @@ it('proves Google and signs that person in', async () => {
   expect((await f.account.getState()).status).toBe('credential-stored')
 })
 
+it('keeps an existing platform grant when a provider sign-in completes afterwards', async () => {
+  const f = await fixture({ googleClientId: 'google-client' })
+  await f.account.startSignIn(client(), f.callbackOrigin, 'desktop')
+  await f.wait('waiting-browser')
+  expect((await fetch(`${f.callbackOrigin}/oauth/callback?code=test&state=${f.init().state}`, { redirect: 'manual' })).status).toBe(302)
+  await f.wait('succeeded')
+  const realFetch = globalThis.fetch
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = requestUrl(input)
+    if (url.startsWith('https://oauth2.googleapis.com/')) return Response.json({ access_token: 'token' })
+    if (url.startsWith('https://openidconnect.googleapis.com/')) return Response.json({ sub: 'google-1', email: 'ada@example.com', email_verified: true, name: 'Ada' })
+    return realFetch(input, init)
+  }))
+  await f.account.startOAuth(client(), f.callbackOrigin, 'web', 'google', 'login')
+  const page = await f.untilAuthorize('accounts.google.com')
+  const state = new URL(page.attempt?.authorizeUrl ?? '').searchParams.get('state')
+  expect((await fetch(`${f.callbackOrigin}/oauth/callback?code=provider-code&state=${state}`)).status).toBe(200)
+  await f.wait('succeeded')
+  expect(await f.account.getBalance(client())).toMatchObject({ status: 'ready', value: [{ balance: '1.00' }] })
+})
+
 it('signs in a new provider account from the login action', async () => {
   const f = await fixture({ googleClientId: 'google-client' })
   const realFetch = globalThis.fetch
