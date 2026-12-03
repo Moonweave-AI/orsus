@@ -4067,7 +4067,7 @@ Attribution-only additions: `inbox_decision`, `native-attempt`, `native-context`
 
 SHA-256: `60742c497525019b9b71cf5bf577bf1086ac94daeb8474af9843d6554564eabd`
 
-Sources: [`packages/experimental/duty/src/types.ts:372`](../packages/experimental/duty/src/types.ts)
+Sources: [`packages/experimental/duty/src/types.ts:392`](../packages/experimental/duty/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
