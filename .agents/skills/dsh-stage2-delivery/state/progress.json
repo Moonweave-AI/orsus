@@ -30,13 +30,13 @@
   "S0-2c": {
    "branch": "s2/S0/S0-2c",
    "merged": "2026-12-03"
+  },
+  "S0-2d": {
+   "branch": "s2/S0/S0-2d",
+   "merged": "2026-12-03"
   }
  },
  "inProgress": {
-  "S0-2d": {
-   "branch": "s2/S0/S0-2d",
-   "started": "2026-12-03"
-  },
   "S1-1": {
    "branch": "s2/S1/S1-1",
    "started": "2026-12-03"
@@ -103,6 +103,18 @@
    "wp": "S0-2b",
    "what": "3 cross-package clones between api/settings-controller member-preferences.ts and context/reply-language index.ts (identity-changed refresh, verifiedSpaceMember lookup, active account reader)",
    "fix": "shared helper in a third package, S0 pass"
+  },
+  {
+   "id": "D-S0-5",
+   "wp": "S0-2d",
+   "what": "client catalog: client-ui-customize/src/client/types.ts re-declares the four plugins.* slots owned by client/ui-plugin-manager slot-contract.ts; PluginActivationOwnerProps and PluginConfigViewProps not exported",
+   "fix": "after S0-2e (client paths busy)"
+  },
+  {
+   "id": "D-S0-6",
+   "wp": "S0-2d",
+   "what": "hygiene publint and node-next types not confirmed (need build:artifacts)",
+   "fix": "S0 pass"
   }
  ],
  "extra": {
