@@ -3404,6 +3404,7 @@ describe('Task detail rule header and run-time card', () => {
       if (this.getAttribute('role') === 'tab') return new DOMRect(this.getAttribute('data-detail-tab') === 'rule' ? 0 : 80, 0, 40, 30)
       return new DOMRect(0, 0, 0, 0)
     })
+    vi.useFakeTimers()
     try {
       let state: WorkspaceSnapshot = workspaces
       const h = mount({ records: [at] }, en, { useWorkspaces: select => select(state) })
@@ -3418,6 +3419,7 @@ describe('Task detail rule header and run-time card', () => {
       expect(within(link()).queryByText(en['detail.session'])).toBeNull()
       expect(within(link()).getByText(at.sessionId)).toBeDefined()
       fireEvent.mouseEnter(detailContext(detail)!)
+      act(() => { vi.advanceTimersByTime(400) })
       expect(tooltip()).toBe(en['detail.session'])
       fireEvent.mouseLeave(detailContext(detail)!)
       fireEvent.click(link())
@@ -3428,6 +3430,7 @@ describe('Task detail rule header and run-time card', () => {
       h.update({})
       expect(link().hasAttribute('disabled')).toBe(true)
       fireEvent.mouseEnter(detailContext(detail)!)
+      act(() => { vi.advanceTimersByTime(400) })
       expect(tooltip()).toBe(en['detail.session'])
       fireEvent.mouseLeave(detailContext(detail)!)
       state = workspaces
@@ -3446,6 +3449,7 @@ describe('Task detail rule header and run-time card', () => {
       expect(link()).toBe(focused)
       expect(document.activeElement).toBe(focused)
       fireEvent.mouseEnter(detailContext(detail)!)
+      act(() => { vi.advanceTimersByTime(400) })
       expect(tooltip()).toBeUndefined()
       fireEvent.mouseLeave(detailContext(detail)!)
       strip = 240
@@ -3466,6 +3470,7 @@ describe('Task detail rule header and run-time card', () => {
       expect(detailContext(detail)).toBeNull()
       expect(observer.disconnect).toHaveBeenCalledTimes(1)
     } finally {
+      vi.useRealTimers()
       vi.restoreAllMocks()
       vi.unstubAllGlobals()
     }
