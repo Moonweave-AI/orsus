@@ -34,15 +34,15 @@
   "S0-2d": {
    "branch": "s2/S0/S0-2d",
    "merged": "2026-12-03"
+  },
+  "G-S0-fix-1": {
+   "branch": "s2/G/G-S0-fix-1",
+   "merged": "2026-12-03"
   }
  },
  "inProgress": {
   "S1-1": {
    "branch": "s2/S1/S1-1",
-   "started": "2026-12-03"
-  },
-  "G-S0-fix-1": {
-   "branch": "s2/S0/G-S0-fix-1",
    "started": "2026-12-03"
   },
   "G-S0-fix-2": {
@@ -55,6 +55,10 @@
   },
   "S0-2e": {
    "branch": "s2/S0/S0-2e",
+   "started": "2026-12-03"
+  },
+  "S1-2": {
+   "branch": "s2/S1/S1-2",
    "started": "2026-12-03"
   }
  },
@@ -199,6 +203,11 @@
    "date": "2026-12-03",
    "event": "coverage-baseline",
    "detail": "test:coverage on the pre-S0-3 tip under heavy load: 331 failed / 54947 (149 files; 203 timeout blocks); failing files listed in the Lead scratch; rerun quietly after S0-2 merges"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "builders",
+   "detail": "S1-2 runs on agy neon-high and may run typecheck and the ssh suites because a cross-repo rename cannot be checked by reading; the phase pass still runs the unified checks"
   }
  ]
 }
