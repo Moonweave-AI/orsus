@@ -965,7 +965,7 @@ describe('sandbox escalation API (write/edit)', () => {
       roots: homes,
       files: [],
       replaced: [],
-      allow: homes.flatMap(home => ['dsh-runtimes', 'skills', 'AGENTS.md', 'attachments', join('cache', 'attachments')]
+      allow: homes.flatMap(home => ['dsh-runtimes', 'skills', 'AGENTS.md', 'attachments', join('cache', 'attachments'), 'workspaces']
         .map(entry => join(home, entry))),
     }
   }
