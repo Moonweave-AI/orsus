@@ -86,6 +86,7 @@ Promotion requires a named product role, documented public behavior and limitati
 | [`memory-sqlite`](memory-sqlite/README.md) | SQLite provider for `ctx.memory`: valid-time facts, FTS5 recall, nightly consolidation, optional vector index | `ctx.memory` |
 | [`duty`](duty/README.md) | Duty admission pipeline, trigger sources, quiet hours gating, and admission ledger | `ctx.duties` |
 | [`environment`](environment/README.md) | Persistent, isolated agent environments, host provider, reference-counted leases, and host capacity limits | `ctx.environments` |
+| [`environment-apple-container`](environment-apple-container/README.md) | Apple container VM-per-container environment provider on macOS 26+ Apple silicon over vsock or exec-stdio | — |
 | [`environment-ssh`](environment-ssh/README.md) | SSH aliases bound as persistent remote environments over the existing SSH helper | — |
 | [`environment-images`](environment-images/README.md) | Multi-architecture env-core, env-gui, and env-gpu image recipes, digest-pinned catalog, SBOM manifest, and shared cache plan | `ctx.environmentImages` |
 | [`agent-bus`](agent-bus/README.md) | Envelopes, threads, hop and budget limits, and delivery between residents, circles, and humans | `ctx.agentBus` |

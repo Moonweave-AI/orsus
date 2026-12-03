@@ -426,6 +426,7 @@
       "@moonweaveai/dsh-experimental-duty/types": ["./packages/experimental/duty/src/types.ts"],
       "@moonweaveai/dsh-experimental-environment": ["./packages/experimental/environment/src"],
       "@moonweaveai/dsh-experimental-environment/types": ["./packages/experimental/environment/src/types.ts"],
+      "@moonweaveai/dsh-experimental-environment-apple-container": ["./packages/experimental/environment-apple-container/src"],
       "@moonweaveai/dsh-experimental-environment-ssh": ["./packages/experimental/environment-ssh/src"],
       "@moonweaveai/dsh-experimental-environment-images": ["./packages/experimental/environment-images/src"],
       "@moonweaveai/dsh-experimental-watchdog": ["./packages/experimental/watchdog/src"],

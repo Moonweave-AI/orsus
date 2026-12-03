@@ -1,0 +1,55 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/environment-apple-container/README.md
+/:
+  en: cfd1c23fcffa4be6
+  zh: 5a54af9b76c96c06
+/moonweaveai-dsh-experimental-environment-apple-container:
+  en: 5aa9ffd514fe81da
+  zh: 0faf7c8c7f2c93b5
+/moonweaveai-dsh-experimental-environment-apple-container/summary:
+  en: 6219b7696ee1302e
+  zh: fe91d6ffd3958480
+/moonweaveai-dsh-experimental-environment-apple-container/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 681d42329c5b9ef6
+/moonweaveai-dsh-experimental-environment-apple-container/use-this-package:
+  en: bbff250eba0f1b89
+  zh: 0a618f05cc88ee2b
+/moonweaveai-dsh-experimental-environment-apple-container/use-this-package/when-to-choose-it:
+  en: 10216550ffeb838c
+  zh: 754ea8be2207a40a
+/moonweaveai-dsh-experimental-environment-apple-container/use-this-package/minimal-configuration:
+  en: ca286937f7163264
+  zh: 2b4cd21156200ffb
+/moonweaveai-dsh-experimental-environment-apple-container/use-this-package/provisioning-and-connecting:
+  en: 0883c45a766d3791
+  zh: 7977b74cfc1fb610
+/moonweaveai-dsh-experimental-environment-apple-container/understand-the-implementation:
+  en: 7da9de007e023927
+  zh: 949cfb65eac8898f
+/moonweaveai-dsh-experimental-environment-apple-container/further-exploration:
+  en: aa22ba14b2a7a01c
+  zh: e6a334601f2e27ac
+/moonweaveai-dsh-experimental-environment-apple-container/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-dsh-experimental-environment-apple-container/model-experience/apple-container-environment-provider:
+  en: a9905bed01a2a49d
+  zh: 91b2fd9f49cda9fb
+/moonweaveai-dsh-experimental-environment-apple-container/model-experience/apple-container-environment-provider/what-the-model-sees:
+  en: 673145decaaafa79
+  zh: 6ce3b36d9645173d
+/moonweaveai-dsh-experimental-environment-apple-container/model-experience/apple-container-environment-provider/token-effect:
+  en: b4de7a7d1902a50c
+  zh: 16153100afc7e017
+/moonweaveai-dsh-experimental-environment-apple-container/model-experience/apple-container-environment-provider/kv-cache-effect:
+  en: 0942a88e8d0f0546
+  zh: 5a3410c3307e5d9a
+/moonweaveai-dsh-experimental-environment-apple-container/known-limitations-and-deferred-work:
+  en: b95b5cf4e55b6df1
+  zh: eabb68792c138d34
+/moonweaveai-dsh-experimental-environment-apple-container/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: 3bb0c20c93f16f98
