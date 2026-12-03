@@ -51,6 +51,7 @@ function harness() {
     autoFullscreen: () => false,
     openWithFocus: (_sessionId, open) => { open() },
     closeWithFocus: (_sessionId, _paneId, close) => { close() },
+    resolveOrCreateSession: () => Promise.resolve('s1' as SessionId),
   })
   const instance = createSidebarRightStore(() => ({ kind: 'guide', title: 'seed' })).create()
   // The runtime mints the Session's store before any seat renders, and the plugin adopts it.
@@ -101,6 +102,10 @@ describe('SidebarRightController — opening', () => {
       expect(getPane(h.layout(), pane).tabs).toContain(terminals[0]!.id)
       expect(getPane(h.layout(), pane).tabs).toContain(terminals[1]!.id)
     } finally { release() }
+  })
+
+  it('resolves the Session to act on through the host', async () => {
+    await expect(harness().controller.resolveOrCreateSession()).resolves.toBe('s1')
   })
 
   it('refuses every write while no Session is on screen', () => {

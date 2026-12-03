@@ -159,6 +159,11 @@ export interface SidebarRightHost {
    * @param close - the synchronous cleanup and removal.
    */
   readonly closeWithFocus: (sessionId: SessionId, paneId: PaneId, close: () => void) => void
+  /**
+   * Resolve the active or first known Session, creating one when none exists.
+   * @returns the resolved or newly created Session id.
+   */
+  readonly resolveOrCreateSession: () => Promise<SessionId>
 }
 
 /** Where an open lands; every field is optional and the defaults are the common case. */
@@ -348,6 +353,14 @@ export class SidebarRightController implements ISidebarRight {
     this.mounted = sessions.onScreen
     this.openTabs = sessions.openTabs
     this.tabDomain = new TabDomain(this, pin)
+  }
+
+  /**
+   * Resolve the Session a command should act on when none is on screen.
+   * @returns the active or first known Session id, or a newly created one.
+   */
+  resolveOrCreateSession(): Promise<SessionId> {
+    return this.host.resolveOrCreateSession()
   }
 
   /**
