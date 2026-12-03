@@ -1,0 +1,487 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { Context } from '@moonweaveai/cordis'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
+import {
+  Config as EnvironmentConfig,
+  createEnvironmentPlugin,
+  EnvironmentError,
+  EnvironmentId,
+  HOST_IMAGE_REF,
+  type EnvironmentActor,
+  type EnvironmentLeaseHolder,
+  type EnvironmentOwner,
+  type EnvironmentSpec,
+  type RemoteHelperConnection,
+} from '@moonweaveai/dsh-experimental-environment'
+import {
+  apply,
+  Config,
+  createEnvironmentSshPlugin,
+  inject,
+  name,
+  SshEnvironmentProvider,
+  sshAliasOfImage,
+  sshImageRef,
+  type SshAliasConfig,
+} from '../src/index.ts'
+import { createFakeLinks, GPU_ALIAS, GPU_CONFIG, type FakeLinks } from './support.ts'
+
+const OWNER: EnvironmentOwner = { kind: 'resident', id: 'res-1' }
+const ACTOR: EnvironmentActor = { kind: 'human', id: 'alice' }
+const HOLDER: EnvironmentLeaseHolder = { id: 'turn-1', kind: 'session', priority: 'work' }
+const IDLE_MINUTES = 5
+
+function sshConnection(connection: RemoteHelperConnection): Extract<RemoteHelperConnection, { kind: 'remote-helper' }> {
+  if (connection.kind !== 'remote-helper') throw new Error(`expected a remote-helper connection, got ${connection.kind}`)
+  return connection
+}
+
+async function expectCode(promise: PromiseLike<unknown>, code: string): Promise<EnvironmentError> {
+  try {
+    await promise
+  } catch (error: unknown) {
+    expect(error).toBeInstanceOf(EnvironmentError)
+    expect((error as EnvironmentError).code).toBe(code)
+    return error as EnvironmentError
+  }
+  throw new Error(`expected ${code}, but the promise resolved`)
+}
+
+function specFor(alias: string, overrides: Partial<EnvironmentSpec> = {}): EnvironmentSpec {
+  return {
+    provider: 'ssh',
+    isolation: 'remote',
+    image: sshImageRef(alias),
+    volumes: [],
+    network: { posture: 'balanced' },
+    resources: { cpus: 2, memoryMiB: 1024, gpus: 0 },
+    idleSuspendMinutes: IDLE_MINUTES,
+    destroyAfterDays: 30,
+    guiIdleStopMinutes: 10,
+    ...overrides,
+  }
+}
+
+describe('ssh environment provider through ctx.environments', () => {
+  let ctx: Context
+  let clock: FakeClock
+  let media: MemoryStorageMedia
+  let links: FakeLinks
+
+  async function mountEnvironments(target: Context): Promise<void> {
+    await target.plugin(createEnvironmentPlugin({ clock }), EnvironmentConfig({
+      providers: ['ssh'],
+      idleSuspendMinutes: IDLE_MINUTES,
+    }))
+  }
+
+  async function mountSsh(target: Context, aliases: Record<string, SshAliasConfig> = { [GPU_ALIAS]: GPU_CONFIG }): Promise<void> {
+    await target.plugin(createEnvironmentSshPlugin({ links: links.factory }), Config({ aliases }))
+  }
+
+  beforeEach(async () => {
+    ctx = new Context()
+    clock = createFakeClock(new Date('2026-12-03T08:00:00.000Z'))
+    media = new MemoryStorageMedia()
+    links = createFakeLinks()
+    await mountMemoryStorageDomain(ctx, { media })
+    await mountEnvironments(ctx)
+    await mountSsh(ctx)
+  })
+
+  afterEach(async () => {
+    await ctx.fiber.dispose()
+    expect(clock.pendingTimers).toBe(0)
+  })
+
+  async function provision(alias: string = GPU_ALIAS) {
+    const spec = await ctx.environments.resolve({ provider: 'ssh', image: sshImageRef(alias) })
+    return ctx.environments.provision(spec, OWNER, ACTOR)
+  }
+
+  it('registers the ssh provider and resolves it as a remote isolation level', async () => {
+    expect(ctx.environments.listProviders()).toEqual(['host', 'ssh'])
+    const spec = await ctx.environments.resolve({ provider: 'ssh', image: sshImageRef(GPU_ALIAS) })
+    expect(spec).toMatchObject({ provider: 'ssh', isolation: 'remote', image: sshImageRef(GPU_ALIAS) })
+  })
+
+  it('binds an alias without contacting the host until the first lease', async () => {
+    const record = await provision()
+    expect(record).toMatchObject({ provider: 'ssh', isolation: 'remote', state: 'stopped' })
+    expect(record.providerInstanceId).toBe(`ssh:${GPU_ALIAS}:${record.id}`)
+    expect(links.opened).toHaveLength(0)
+  })
+
+  it('opens one helper link for concurrent leases and forwards requests over transport ssh', async () => {
+    const record = await provision()
+    const first = await ctx.environments.lease(record.id, HOLDER)
+    const second = await ctx.environments.lease(record.id, { ...HOLDER, id: 'turn-2' })
+    expect(links.opened).toHaveLength(1)
+    expect(links.opened[0]!.alias).toBe(GPU_ALIAS)
+
+    const connection = sshConnection(first.connection)
+    expect(connection.transport).toBe('ssh')
+    await expect(connection.request('fs.resolve', { path: '/srv/work' })).resolves.toEqual({
+      method: 'fs.resolve',
+      params: { path: '/srv/work' },
+    })
+    expect(links.opened[0]!.requests).toEqual([{ method: 'fs.resolve', params: { path: '/srv/work' } }])
+    expect(ctx.environments.get(record.id)?.state).toBe('running')
+
+    await first.release()
+    await second.release()
+  })
+
+  it('suspends idle environments by releasing the link and relinks on the next lease', async () => {
+    const record = await provision()
+    const lease = await ctx.environments.lease(record.id, HOLDER)
+    const connection = sshConnection(lease.connection)
+    await lease.release()
+    await clock.advance(IDLE_MINUTES * 60_000)
+
+    expect(ctx.environments.get(record.id)?.state).toBe('suspended')
+    expect(links.opened[0]!.disposals).toBe(1)
+    await expectCode(connection.request('fs.stat', {}), 'ENVIRONMENT_INVALID_STATE')
+
+    const resumed = await ctx.environments.lease(record.id, HOLDER)
+    expect(links.opened).toHaveLength(2)
+    await expect(sshConnection(resumed.connection).request('hello', {})).resolves.toBeDefined()
+    await resumed.release()
+  })
+
+  it('destroys by releasing the link and forgetting the instance without remote deletion', async () => {
+    const record = await provision()
+    const lease = await ctx.environments.lease(record.id, HOLDER)
+    await ctx.environments.destroy(record.id, ACTOR, { keepVolumes: false })
+
+    expect(lease.active).toBe(false)
+    expect(links.opened[0]!.disposals).toBe(1)
+    expect(links.opened[0]!.requests).toEqual([])
+    expect(ctx.environments.get(record.id)?.state).toBe('destroyed')
+    await expectCode(ctx.environments.lease(record.id, HOLDER), 'ENVIRONMENT_INVALID_STATE')
+  })
+
+  it('reports snapshot and restore as unsupported', async () => {
+    const record = await provision()
+    await expectCode(ctx.environments.snapshot(record.id, 'before', ACTOR), 'ENVIRONMENT_UNSUPPORTED_OPERATION')
+    await expectCode(ctx.environments.restore(record.id, 'snap' as never, ACTOR), 'ENVIRONMENT_SNAPSHOT_NOT_FOUND')
+  })
+
+  it('fails a lease with ENVIRONMENT_PROVIDER_UNAVAILABLE when the helper does not verify', async () => {
+    links.failWith = new Error('SSH helper digest differs from the configured artifact')
+    const record = await provision()
+    const error = await expectCode(ctx.environments.lease(record.id, HOLDER), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+    expect(error.message).toContain('digest differs')
+    expect(error.cause).toBe(links.failWith)
+    expect(ctx.environments.activeLeaseCount(record.id)).toBe(0)
+    expect(ctx.environments.get(record.id)?.state).toBe('failed')
+  })
+
+  it('rejects an image that names no configured alias', async () => {
+    const spec = await ctx.environments.resolve({ provider: 'ssh', image: sshImageRef('other-box') })
+    const error = await expectCode(ctx.environments.provision(spec, OWNER, ACTOR), 'ENVIRONMENT_INPUT_INVALID')
+    expect(error.message).toContain(GPU_ALIAS)
+    const hostSpec = await ctx.environments.resolve({ provider: 'ssh', image: HOST_IMAGE_REF })
+    await expectCode(ctx.environments.provision(hostSpec, OWNER, ACTOR), 'ENVIRONMENT_INPUT_INVALID')
+  })
+
+  it('releases links and unregisters the provider when the plugin is disposed', async () => {
+    const record = await provision()
+    const lease = await ctx.environments.lease(record.id, HOLDER)
+    expect(lease.active).toBe(true)
+    await ctx.fiber.dispose()
+    expect(links.opened[0]!.disposals).toBe(1)
+  })
+
+  it('reconnects an environment persisted as running after a process restart', async () => {
+    const record = await provision()
+    const lease = await ctx.environments.lease(record.id, HOLDER)
+    expect(lease.active).toBe(true)
+    await ctx.fiber.dispose()
+    expect(links.opened).toHaveLength(1)
+
+    ctx = new Context()
+    await mountMemoryStorageDomain(ctx, { media })
+    await mountEnvironments(ctx)
+    await mountSsh(ctx)
+    expect(ctx.environments.get(record.id)?.state).toBe('running')
+    const again = await ctx.environments.lease(record.id, HOLDER)
+    expect(links.opened).toHaveLength(2)
+    await expect(sshConnection(again.connection).request('hello', {})).resolves.toBeDefined()
+    await again.release()
+  })
+
+  it('skips destroyed and instance-less records when rehydrating', async () => {
+    const gone = await provision()
+    await ctx.environments.destroy(gone.id, ACTOR, { keepVolumes: false })
+    const kept = await provision()
+    await ctx.fiber.dispose()
+
+    ctx = new Context()
+    await mountMemoryStorageDomain(ctx, { media })
+    await mountEnvironments(ctx)
+    await mountSsh(ctx)
+    const lease = await ctx.environments.lease(kept.id, HOLDER)
+    expect(links.opened).toHaveLength(1)
+    await lease.release()
+    await clock.advance(IDLE_MINUTES * 60_000)
+  })
+})
+
+describe('ssh environment provider options and configuration', () => {
+  let ctx: Context
+  let links: FakeLinks
+
+  beforeEach(async () => {
+    ctx = new Context()
+    links = createFakeLinks()
+    await mountMemoryStorageDomain(ctx, { media: new MemoryStorageMedia() })
+    await ctx.plugin(createEnvironmentPlugin({ clock: createFakeClock(new Date('2026-12-03T08:00:00.000Z')) }), EnvironmentConfig({}))
+  })
+
+  afterEach(async () => {
+    await ctx.fiber.dispose()
+  })
+
+  function load(aliases: Record<string, SshAliasConfig>): void {
+    createEnvironmentSshPlugin({ links: links.factory }).apply(ctx, { aliases })
+  }
+
+  it('exposes plugin identity and schema defaults', () => {
+    const plugin = createEnvironmentSshPlugin({ links: links.factory })
+    expect(plugin).toMatchObject({ name, inject })
+    expect(name).toBe('environment-ssh')
+    expect(Config({ aliases: { a: GPU_CONFIG } }).aliases.a).toMatchObject({ helper: '/opt/cantilune/helper' })
+    expect(() => Config({} as never)).toThrow()
+  })
+
+  it('registers through the default module entry over the SSH connection links', () => {
+    apply(ctx, { aliases: { a: GPU_CONFIG } })
+    expect(ctx.environments.listProviders()).toEqual(['host', 'ssh'])
+  })
+
+  it('fails at load for misconfiguration', () => {
+    const cases: [Record<string, SshAliasConfig>, string][] = [
+      [{}, 'at least one SSH alias'],
+      [{ 'bad@alias': GPU_CONFIG }, 'must start with a letter or digit'],
+      [{ a: { ...GPU_CONFIG, helper: 'relative/helper' } }, '`helper` must be an absolute'],
+      [{ a: { ...GPU_CONFIG, workspace: 'work' } }, '`workspace` must be an absolute'],
+      [{ a: { ...GPU_CONFIG, helperHash: 'XYZ' } }, '`helperHash` must be a lowercase SHA-256'],
+      [{ a: { ...GPU_CONFIG, launch: { kind: 'node-script', node: 'node' } } }, '`launch.node` must be an absolute'],
+      [{ a: { ...GPU_CONFIG, launch: { kind: 'node-script', node: '/usr/bin/node', bootstrapPath: '/b.js' } } }, 'must be set together'],
+      [{ a: { ...GPU_CONFIG, launch: { kind: 'node-script', node: '/usr/bin/node', bootstrapPath: 'b.js', bootstrapHash: 'b'.repeat(64) } } }, '`launch.bootstrapPath` must be an absolute'],
+      [{ a: { ...GPU_CONFIG, launch: { kind: 'node-script', node: '/usr/bin/node', bootstrapPath: '/b.js', bootstrapHash: 'nope' } } }, '`launch.bootstrapHash` must be a lowercase'],
+    ]
+    for (const [aliases, message] of cases) expect(() => { load(aliases) }).toThrow(message)
+    expect(() => { createEnvironmentSshPlugin({ links: links.factory }).apply(ctx, { aliases: { a: GPU_CONFIG }, extra: 1 } as never) })
+      .toThrow('unknown config key "extra"')
+    expect(ctx.environments.listProviders()).toEqual(['host'])
+  })
+
+  it('accepts a node-script launch with a paired bootstrap', () => {
+    load({
+      a: {
+        ...GPU_CONFIG,
+        launch: { kind: 'node-script', node: '/usr/bin/node', bootstrapPath: '/b.js', bootstrapHash: 'b'.repeat(64) },
+      },
+    })
+    expect(ctx.environments.listProviders()).toEqual(['host', 'ssh'])
+  })
+})
+
+describe('SshEnvironmentProvider', () => {
+  const id = EnvironmentId('env_1')
+  let links: FakeLinks
+  let provider: SshEnvironmentProvider
+
+  function makeProvider(platform: NodeJS.Platform = 'linux', aliases: Record<string, SshAliasConfig> = { [GPU_ALIAS]: GPU_CONFIG }): SshEnvironmentProvider {
+    return new SshEnvironmentProvider({ aliases: new Map(Object.entries(aliases)), links: links.factory, platform })
+  }
+
+  beforeEach(() => {
+    links = createFakeLinks()
+    provider = makeProvider()
+  })
+
+  async function created(): Promise<string> {
+    return (await provider.create(specFor(GPU_ALIAS), id)).instanceId
+  }
+
+  it('probes by client platform and alias count without contacting a host', async () => {
+    await expect(provider.probe()).resolves.toMatchObject({ available: true, isolation: 'remote', runtime: 'ssh (1 bound alias)' })
+    await expect(makeProvider('darwin', { a: GPU_CONFIG, b: GPU_CONFIG }).probe()).resolves.toMatchObject({ runtime: 'ssh (2 bound aliases)' })
+    await expect(makeProvider('win32').probe()).resolves.toMatchObject({ available: false, reason: expect.stringContaining('win32') })
+    expect(new SshEnvironmentProvider({ aliases: new Map(), links: links.factory }).kind).toBe('ssh')
+    expect(links.opened).toHaveLength(0)
+  })
+
+  it('rejects every operation on an already aborted signal', async () => {
+    const instanceId = await created()
+    const controller = new AbortController()
+    controller.abort(new Error('cancelled'))
+    const { signal } = controller
+    const calls = [
+      provider.probe(signal),
+      provider.create(specFor(GPU_ALIAS), id, signal),
+      provider.start(instanceId, signal),
+      provider.stop(instanceId, signal),
+      provider.pause(instanceId, signal),
+      provider.remove(instanceId, false, signal),
+      provider.connect(instanceId, signal),
+      provider.stats(instanceId, signal),
+    ]
+    for (const call of calls) await expect(call).rejects.toThrow('cancelled')
+    expect(links.opened).toHaveLength(0)
+  })
+
+  it('reports unknown instances', async () => {
+    await expectCode(provider.start('nope'), 'ENVIRONMENT_NOT_FOUND')
+    await expectCode(provider.stop('nope'), 'ENVIRONMENT_NOT_FOUND')
+    await expectCode(provider.connect('nope'), 'ENVIRONMENT_NOT_FOUND')
+    await expectCode(provider.stats('nope'), 'ENVIRONMENT_NOT_FOUND')
+    await expect(provider.remove('nope', false)).resolves.toBeUndefined()
+  })
+
+  it('creates with the alias workspace and refuses foreign images', async () => {
+    await expect(provider.create(specFor(GPU_ALIAS), id)).resolves.toEqual({
+      instanceId: `ssh:${GPU_ALIAS}:env_1`,
+      workspacePath: '/srv/work',
+    })
+    await expectCode(provider.create(specFor('absent'), id), 'ENVIRONMENT_INPUT_INVALID')
+    await expectCode(provider.create(specFor(GPU_ALIAS, { image: HOST_IMAGE_REF }), id), 'ENVIRONMENT_INPUT_INVALID')
+  })
+
+  it('starts idempotently, shares the link across connections, and reports stats', async () => {
+    const instanceId = await created()
+    await expect(provider.stats(instanceId)).resolves.toEqual({ memoryMiB: 0, cpuSeconds: 0, running: false })
+    await provider.start(instanceId)
+    await provider.start(instanceId)
+    const a = await provider.connect(instanceId)
+    const b = await provider.connect(instanceId)
+    expect(links.opened).toHaveLength(1)
+    expect(a).not.toBe(b)
+    await expect(provider.stats(instanceId)).resolves.toEqual({ memoryMiB: 1024, cpuSeconds: 0, running: true })
+  })
+
+  it('refuses connections while stopped and closes handles on stop', async () => {
+    const instanceId = await created()
+    await expectCode(provider.connect(instanceId), 'ENVIRONMENT_INVALID_STATE')
+    await provider.start(instanceId)
+    const connection = sshConnection(await provider.connect(instanceId))
+    await connection.close()
+    await connection.close()
+    await expectCode(connection.request('x', {}), 'ENVIRONMENT_INVALID_STATE')
+
+    const live = sshConnection(await provider.connect(instanceId))
+    await provider.stop(instanceId)
+    await expectCode(live.request('x', {}), 'ENVIRONMENT_INVALID_STATE')
+    expect(links.opened[0]!.disposals).toBe(1)
+    await provider.stop(instanceId)
+    expect(links.opened[0]!.disposals).toBe(1)
+  })
+
+  it('pause releases the link like stop', async () => {
+    const instanceId = await created()
+    await provider.start(instanceId)
+    await provider.pause(instanceId)
+    expect(links.opened[0]!.disposals).toBe(1)
+  })
+
+  it('coalesces concurrent opens and gives a stop that races an open a released link', async () => {
+    const instanceId = await created()
+    const release = links.hold()
+    const starting = provider.start(instanceId)
+    const connecting = provider.start(instanceId)
+    const stopping = provider.stop(instanceId)
+    release()
+    await Promise.all([starting, connecting, stopping])
+    expect(links.opened).toHaveLength(1)
+    expect(links.opened[0]!.disposals).toBe(1)
+    await expectCode(provider.connect(instanceId), 'ENVIRONMENT_INVALID_STATE')
+  })
+
+  it('lets a stop that races a failing open settle without reporting the open error twice', async () => {
+    const instanceId = await created()
+    const release = links.hold()
+    links.failWith = new Error('connection refused')
+    const starting = provider.start(instanceId)
+    const stopping = provider.stop(instanceId)
+    release()
+    await expectCode(starting, 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+    await expect(stopping).resolves.toBeUndefined()
+  })
+
+  it('wraps an open failure and leaves the instance stopped', async () => {
+    const instanceId = await created()
+    links.failWith = new Error('connection refused')
+    await expectCode(provider.start(instanceId), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+    await expect(provider.stats(instanceId)).resolves.toMatchObject({ running: false })
+    links.failWith = 'not an error' as never
+    const error = await expectCode(provider.start(instanceId), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+    expect(error.message).toContain('not an error')
+  })
+
+  it('reports the abort reason when cancelled while opening', async () => {
+    const instanceId = await created()
+    const controller = new AbortController()
+    const release = links.hold()
+    const starting = provider.start(instanceId, controller.signal)
+    controller.abort(new Error('cancelled'))
+    links.failWith = new Error('closed early')
+    release()
+    await expect(starting).rejects.toThrow('cancelled')
+  })
+
+  it('removes instances, releasing the link even when remote cleanup fails', async () => {
+    const instanceId = await created()
+    await provider.start(instanceId)
+    links.disposeFails = true
+    await provider.stop(instanceId)
+    await provider.start(instanceId)
+    await expect(provider.remove(instanceId, true)).rejects.toThrow('remote cleanup failed')
+    await expectCode(provider.stats(instanceId), 'ENVIRONMENT_NOT_FOUND')
+  })
+
+  it('hydrates running records lazily and ignores duplicates and foreign images', async () => {
+    const spec = specFor(GPU_ALIAS)
+    provider.hydrate('ssh:gpu-box:env_9', EnvironmentId('env_9'), spec, true)
+    provider.hydrate('ssh:gpu-box:env_9', EnvironmentId('env_9'), spec, false)
+    provider.hydrate('other', EnvironmentId('env_8'), specFor(GPU_ALIAS, { image: HOST_IMAGE_REF }), true)
+    await expectCode(provider.stats('other'), 'ENVIRONMENT_NOT_FOUND')
+    expect(links.opened).toHaveLength(0)
+    const connection = await provider.connect('ssh:gpu-box:env_9')
+    expect(connection.kind).toBe('remote-helper')
+    expect(links.opened).toHaveLength(1)
+
+    provider.hydrate('ssh:gpu-box:env_7', EnvironmentId('env_7'), spec, false)
+    await expectCode(provider.connect('ssh:gpu-box:env_7'), 'ENVIRONMENT_INVALID_STATE')
+  })
+
+  it('fails honestly when a hydrated alias is no longer configured', async () => {
+    const dropped = makeProvider('linux', { other: GPU_CONFIG })
+    dropped.hydrate('ssh:gpu-box:env_9', EnvironmentId('env_9'), specFor(GPU_ALIAS), true)
+    const error = await expectCode(dropped.connect('ssh:gpu-box:env_9'), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+    expect(error.message).toContain('no longer configured')
+    await expectCode(dropped.start('ssh:gpu-box:env_9'), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+  })
+
+  it('disposes every link and reports a release failure after releasing the rest', async () => {
+    const first = (await provider.create(specFor(GPU_ALIAS), EnvironmentId('env_a'))).instanceId
+    const second = (await provider.create(specFor(GPU_ALIAS), EnvironmentId('env_b'))).instanceId
+    await provider.start(first)
+    links.disposeFails = true
+    await provider.start(second)
+    await expect(provider.dispose()).rejects.toThrow('remote cleanup failed')
+    expect(links.opened.map(link => link.disposals)).toEqual([1, 1])
+    await expect(provider.dispose()).resolves.toBeUndefined()
+  })
+})
+
+describe('SSH alias image references', () => {
+  it('round-trips an alias through a digest-pinned image reference', () => {
+    expect(sshImageRef('gpu-box')).toBe(`ssh/gpu-box@sha256:${'0'.repeat(64)}`)
+    expect(sshAliasOfImage(sshImageRef('gpu.box_1'))).toBe('gpu.box_1')
+    expect(sshAliasOfImage(HOST_IMAGE_REF)).toBeUndefined()
+    expect(sshAliasOfImage(`ssh/gpu-box@sha256:${'1'.repeat(64)}`)).toBeUndefined()
+  })
+})

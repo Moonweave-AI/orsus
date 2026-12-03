@@ -1,0 +1,55 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/environment-ssh/README.md
+/:
+  en: 68d988cff38ea8b2
+  zh: 10ba2970ac9ebc47
+/moonweaveai-dsh-experimental-environment-ssh:
+  en: 69e19f732cc5ed62
+  zh: 73d1139f49ada981
+/moonweaveai-dsh-experimental-environment-ssh/summary:
+  en: 00eb8adc2b25e7aa
+  zh: 6bacf9e19f22d8f2
+/moonweaveai-dsh-experimental-environment-ssh/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 681d42329c5b9ef6
+/moonweaveai-dsh-experimental-environment-ssh/use-this-package:
+  en: bbff250eba0f1b89
+  zh: 0a618f05cc88ee2b
+/moonweaveai-dsh-experimental-environment-ssh/use-this-package/when-to-choose-it:
+  en: ca9f9db9fc9baab2
+  zh: 223b32a6d8ed2ece
+/moonweaveai-dsh-experimental-environment-ssh/use-this-package/minimal-configuration:
+  en: 98d5f4222fba9b9d
+  zh: f67e2fdbd1e63507
+/moonweaveai-dsh-experimental-environment-ssh/use-this-package/binding-an-alias:
+  en: 15e666f0e5adb75b
+  zh: bb60110fc338f511
+/moonweaveai-dsh-experimental-environment-ssh/understand-the-implementation:
+  en: 997c487f0d4b6d8a
+  zh: 4e8107dd1bbc8a9b
+/moonweaveai-dsh-experimental-environment-ssh/further-exploration:
+  en: 94cb6152793dc524
+  zh: f24c3c1fb18c64fe
+/moonweaveai-dsh-experimental-environment-ssh/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-dsh-experimental-environment-ssh/model-experience/ssh-environment-provider:
+  en: 3db65cf76fda2bcb
+  zh: 5f36cad661b2b52f
+/moonweaveai-dsh-experimental-environment-ssh/model-experience/ssh-environment-provider/what-the-model-sees:
+  en: 1d77998aa8f624bb
+  zh: 8fb9eacbf58ca7b9
+/moonweaveai-dsh-experimental-environment-ssh/model-experience/ssh-environment-provider/token-effect:
+  en: b4de7a7d1902a50c
+  zh: 16153100afc7e017
+/moonweaveai-dsh-experimental-environment-ssh/model-experience/ssh-environment-provider/kv-cache-effect:
+  en: 0942a88e8d0f0546
+  zh: 5a3410c3307e5d9a
+/moonweaveai-dsh-experimental-environment-ssh/known-limitations-and-deferred-work:
+  en: 694a75ed54db739c
+  zh: 954ec8deadac4e4e
+/moonweaveai-dsh-experimental-environment-ssh/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: 3bb0c20c93f16f98

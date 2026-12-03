@@ -1,0 +1,123 @@
+---
+description: "SSH environment provider: binds configured SSH aliases as persistent remote environments over the existing SSH helper."
+kind: "package-reference"
+---
+
+# @moonweaveai/dsh-experimental-environment-ssh
+
+English | [中文](README.zh.md)
+
+## Summary
+
+Registers the `ssh` provider (`isolation: 'remote'`) with `ctx.environments`. Each configured SSH alias becomes a persistent environment record whose `connect()` returns a `remote-helper` connection with transport `ssh`, backed by one `@moonweaveai/dsh-ssh` helper session per running environment. Suspend, stop, and destroy release that session, which makes the helper clean up the remote ranges it manages; the remote host, its files, and its processes outside those ranges are never created, deleted, or stopped.
+
+## Table of Contents
+
+- [Use this package](#use-this-package)
+- [Understand the implementation](#understand-the-implementation)
+- [Further Exploration](#further-exploration)
+- [Model Experience](#model-experience)
+- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
+- [Dev Note](#dev-note)
+
+-----
+
+<a id="use-this-package"></a>
+## Use this package
+
+### When to choose it
+
+Choose this package when an agent or work Session needs a reachable POSIX host, such as a GPU server or a build machine, as its persistent computer through the same `ctx.environments` leases that container providers use. The host needs the version-matched helper artifact that `@moonweaveai/dsh-ssh` already deploys, and the SSH alias needs working non-interactive authentication and known-host entries in the local OpenSSH configuration.
+
+### Minimal configuration
+
+```yaml
+- name: '@moonweaveai/dsh-experimental-environment-ssh'
+  config:
+    aliases:
+      gpu-box:
+        launch:
+          kind: executable
+        helper: /opt/cantilune/helper
+        helperHash: '<64 lowercase hex characters>'
+        workspace: /srv/work
+```
+
+| Field | Default | Meaning |
+|---|---|---|
+| `aliases` | required | Map from OpenSSH host alias to its helper coordinates. At least one alias; names start with a letter or digit and use only letters, digits, `_`, `.`, and `-`. |
+| `aliases.<alias>.launch` | required | `{ kind: executable }` or `{ kind: node-script, node, bootstrapPath?, bootstrapHash? }`, with absolute remote paths and a paired bootstrap path and hash. |
+| `aliases.<alias>.helper` | required | Absolute remote path of the installed helper entry. |
+| `aliases.<alias>.helperHash` | required | Lowercase SHA-256 of that helper; a different digest refuses the connection. |
+| `aliases.<alias>.workspace` | required | Absolute remote default workspace, reported as the environment's workspace path. |
+| `aliases.<alias>.requestTimeoutMs`, `maxFrameBytes`, `maxPending`, `leaseMs` | `@moonweaveai/dsh-ssh` defaults | Passed through to the SSH connection unchanged. |
+
+The plugin requires the `environments` service, so mount `@moonweaveai/dsh-experimental-environment` first. Unknown keys, an empty alias map, invalid alias names, relative paths, malformed hashes, and unpaired bootstrap fields fail at load. Add `ssh` to the `providers` list of the environment plugin to let `resolve()` select it.
+
+### Binding an alias
+
+An environment names its alias through its image reference. `sshImageRef(alias)` builds the digest-pinned reference `ssh/<alias>@sha256:0…0`; the all-zero digest satisfies the service's pinning rule because an SSH host has no OCI image.
+
+```ts
+const spec = await ctx.environments.resolve({ provider: 'ssh', image: sshImageRef('gpu-box') })
+const record = await ctx.environments.provision(spec, owner, actor)
+const lease = await ctx.environments.lease(record.id, holder)
+const connection = lease.connection // { kind: 'remote-helper', transport: 'ssh', request(), close() }
+```
+
+`connection.request(method, params, signal?)` sends one helper RPC and returns the raw response for the caller to validate; helper failures reach the caller as the `RemoteOperationError` that `@moonweaveai/dsh-ssh` raises. `provision()` rejects an image that names no configured alias with `ENVIRONMENT_INPUT_INVALID`.
+
+<a id="understand-the-implementation"></a>
+## Understand the implementation
+
+**Lifecycle.** `create()` records the alias and its workspace without contacting the host. `start()`, run by the first lease, opens one verified helper link per environment; a host that is unreachable or whose helper digest differs fails the lease with `ENVIRONMENT_PROVIDER_UNAVAILABLE`, which the service records as a `failed` environment. Every connection handle of one environment shares that link. `stop()`, `pause()` (idle suspend), and `remove()` close the handles and dispose the link; the next lease opens a new one.
+
+**Link ownership.** Each link owns one `SshConnection` in a private Cordis context, so any number of aliases coexist without sharing the Host's `ctx.ssh` slot. The provider owns every link it opens and disposes them when the plugin disposes; records stay persisted. An environment persisted as `running` before a process restart reconnects on its next `connect()`.
+
+**Probe.** `probe()` reports `available` on Linux and macOS clients, the platforms `@moonweaveai/dsh-ssh` supports, and does not contact any host. Reachability is checked by `start()`.
+
+**Accounting.** `stats()` reports the memory allocated in the spec while running and zero CPU seconds; the remote host's real usage is not sampled.
+
+<a id="further-exploration"></a>
+## Further Exploration
+
+- [Environment package](../environment/README.md): the `ctx.environments` service, leases, and host capacity limits.
+- [SSH package](../../ssh/ssh/README.md): the helper protocol, stream security, and connection behavior reused here.
+- [Environments subsystem](../../../docs/subsystems/environments.md): lifecycle state machine and the provider interface.
+
+<a id="model-experience"></a>
+## Model Experience
+
+### SSH environment provider
+
+#### What the model sees
+
+No prompt text or tool schemas are registered by this provider. Tools mounted over the bound environment keep their names and schemas.
+
+#### Token effect
+
+Zero direct token effect.
+
+#### KV Cache effect
+
+This package appends or modifies no model-visible messages, so an existing prompt prefix stays reusable.
+
+## Known Limitations and Deferred Work
+
+<a id="known-limitations-and-deferred-work"></a>
+
+- **The alias is carried by the image reference.** `EnvironmentSpec` has no provider-specific field, so the `ssh/<alias>@sha256:0…0` reference is the binding. A dedicated spec field needs an `environment` package change.
+- **A lost SSH session is not repaired.** `@moonweaveai/dsh-ssh` connections do not reconnect, so after a dropped session requests fail until the environment is suspended and leased again. An environment whose first start failed is `failed` and is bound again with a new record.
+- **No snapshots, volumes, or isolation.** `snapshot()` and `restore()` fail with `ENVIRONMENT_UNSUPPORTED_OPERATION`, `keepVolumes` has no meaning, and the egress `network` posture is recorded but not enforced on a remote host.
+- **Binding is not mounted yet.** The `environment-binding` preset row that mounts the filesystem, subprocess, and sandbox providers over this connection, and the rename of the SSH provider packages, ship in follow-up work packages.
+- **One helper session per environment.** Two environments bound to the same alias open two SSH sessions.
+
+<a id="dev-note"></a>
+### Dev Note
+
+<details>
+<summary>Working context for maintainers — click to expand</summary>
+
+None.
+
+</details>

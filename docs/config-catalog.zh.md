@@ -1628,6 +1628,30 @@ export type EgressPosture = 'balanced' | 'strict' | 'disabled'
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-environment -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-environment-ssh -->
+<a id="moonweaveaidsh-experimental-environment-ssh"></a>
+
+## `@moonweaveai/dsh-experimental-environment-ssh`
+
+- `inject`: `environments`
+- `refs`: [`SshConnectionConfig`](#moonweaveaidsh-ssh)
+- `source`: [`packages/experimental/environment-ssh/src/index.ts:25`](../packages/experimental/environment-ssh/src/index.ts)
+
+```ts config-catalog
+/** Deployment configuration of `@moonweaveai/dsh-experimental-environment-ssh`. */
+export interface Config {
+  /** SSH host aliases bound as environments, keyed by the OpenSSH alias; at least one entry. */
+  aliases: Record<string, SshAliasConfig>
+}
+
+/**
+ * Deployment-owned SSH identity and installed helper for one alias. These are the
+ * `@moonweaveai/dsh-ssh` connection fields except `host`, which is the alias itself.
+ */
+export type SshAliasConfig = Omit<SshConnectionConfig, 'host'>
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-environment-ssh -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-human-inbox -->
 <a id="moonweaveaidsh-experimental-human-inbox"></a>
 
