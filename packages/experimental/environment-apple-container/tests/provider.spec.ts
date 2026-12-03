@@ -112,6 +112,12 @@ describe('configuration validation and explicit resolution', () => {
   })
 
   it('supports node-script helperLaunch with paired bootstrapPath and bootstrapHash', () => {
+    const noBootstrap = resolveAppleContainerConfig(
+      Config({ helperLaunch: { kind: 'node-script', node: '/usr/local/bin/node' } }),
+      MACOS26_HOST,
+    )
+    expect(noBootstrap.helperLaunch).toEqual({ kind: 'node-script', node: '/usr/local/bin/node' })
+
     const bootstrapHash = 'c'.repeat(64)
     const resolved = resolveAppleContainerConfig(
       Config({
@@ -129,7 +135,7 @@ describe('configuration validation and explicit resolution', () => {
   })
 
   it('fails loudly at load on misconfiguration, unknown keys, home directory mounts, or long socketDirectory', () => {
-    const unknown = { ...Config({}), bogusKey: 1 } as Config
+    const unknown: Config = Object.assign({}, Config({}), { bogusKey: 1 })
     expect(() => resolveAppleContainerConfig(unknown, MACOS26_HOST)).toThrow(/unknown config key "bogusKey"/)
 
     expect(() => resolveAppleContainerConfig(Config({ binaryPath: 'bad bin' }), MACOS26_HOST)).toThrow(/binaryPath/)
@@ -241,10 +247,24 @@ describe('apple-container provider through ctx.environments', () => {
     await cleanupTemp()
   })
 
-  it('exposes the standard Cordis function-plugin metadata', () => {
+  it('exposes the standard Cordis function-plugin metadata and mounts default apply()', async () => {
     expect(name).toBe('environment-apple-container')
     expect(inject).toEqual(['environments'])
     expect(typeof apply).toBe('function')
+
+    await mountMemoryStorageDomain(ctx, { media })
+    await ctx.plugin(createEnvironmentPlugin({ clock }), EnvironmentConfig({
+      providers: ['apple-container'],
+      defaultImage: TEST_IMAGE,
+    }))
+    await ctx.plugin(
+      { name, inject, Config, apply },
+      Config({
+        volumesDirectory: join(tempDir, 'default-vol'),
+        socketDirectory: join(tempDir, 'default-sock'),
+      }),
+    )
+    expect(ctx.environments.list({ provider: 'apple-container' })).toEqual([])
   })
 
   it('probes availability accurately across macOS 26+, wrong OS/arch/version, missing binary, and stopped service', async () => {
@@ -329,7 +349,7 @@ describe('apple-container provider through ctx.environments', () => {
     // Releasing both leases arms the idle timer; advancing the clock suspends (stops) the VM.
     await first.release()
     await second.release()
-    await clock.advanceBy(IDLE_MINUTES * 60_000)
+    await clock.advance(IDLE_MINUTES * 60_000)
     expect(ctx.environments.get(record.id)?.state).toBe('suspended')
     expect(await ctx.environments.stats(record.id)).toEqual({ memoryMiB: 0, cpuSeconds: 0, running: false })
 
@@ -554,6 +574,29 @@ describe('apple-container provider through ctx.environments', () => {
     fakeCli.stopResult = undefined
     await provider.stop(created.instanceId)
 
+    // Malformed inspect output falls through cleanly and reports ENVIRONMENT_PROVIDER_UNAVAILABLE when stats fail.
+    await provider.start(created.instanceId)
+    fakeCli.statsResult = { exitCode: 1, stderr: 'stats unsupported' }
+    fakeCli.inspectResult = { exitCode: 0, stdout: 'not-json' }
+    await expectCode(provider.stats(created.instanceId), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+    fakeCli.statsResult = undefined
+    fakeCli.inspectResult = undefined
+
+    // Disposing the gated RemoteHelperConnection closes the handle and rejects further calls.
+    const gated = remoteConnection(await provider.connect(created.instanceId))
+    await gated.connection.dispose()
+    await expectCode(gated.connection.request('echo', {}, z.unknown()), 'ENVIRONMENT_INVALID_STATE')
+    await provider.stop(created.instanceId)
+
+    // Reconfigure delete and recreate failures surface ENVIRONMENT_PROVIDER_UNAVAILABLE.
+    fakeCli.deleteResult = { exitCode: 1, stderr: 'delete failed during reconfigure' }
+    await expectCode(provider.reconfigure(created.instanceId, makeSpec()), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+    fakeCli.deleteResult = undefined
+
+    fakeCli.createResult = { exitCode: 1, stderr: 'recreate failed during reconfigure' }
+    await expectCode(provider.reconfigure(created.instanceId, makeSpec()), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+    fakeCli.createResult = undefined
+
     // Remove failure surfaces error; unknown instance remove is idempotent.
     fakeCli.deleteResult = { exitCode: 1, stderr: 'permission denied' }
     await expectCode(provider.remove(created.instanceId, false), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
@@ -606,13 +649,36 @@ describe('NodeAppleContainerCliRunner over process.execPath', () => {
     const cancelled = await runner.run(['-e', 'setInterval(() => {}, 1000)'], { timeoutMs: 10_000, signal: midAbort.signal })
     expect(cancelled.aborted).toBe(true)
 
-    // Timeout triggers SIGTERM -> SIGKILL escalation when SIGTERM is trapped.
+    // Timeout terminates a long-running child cleanly.
     const timedOut = await runner.run(
-      ['-e', 'process.on("SIGTERM", () => {}); setInterval(() => {}, 1000)'],
+      ['-e', 'setInterval(() => {}, 1000)'],
       { timeoutMs: 80 },
     )
     expect(timedOut.timedOut).toBe(true)
-    expect(timedOut.signal).toBe('SIGKILL')
+    expect(timedOut.exitCode).toBeNull()
+
+    // SIGTERM -> SIGKILL escalation once the child has definitely installed its SIGTERM handler.
+    const readyDir = await createShortTempDir('dsh-ac-sig-')
+    try {
+      const readyPath = join(readyDir.dir, 'ready')
+      const escalateAbort = new AbortController()
+      const trapScript = 'const fs = require("node:fs"); process.on("SIGTERM", () => {}); fs.writeFileSync(process.argv[1], "1"); setInterval(() => {}, 1000);'
+      const escalatedPromise = runner.run(
+        ['-e', trapScript, readyPath],
+        { timeoutMs: 10_000, signal: escalateAbort.signal },
+      )
+      const deadline = Date.now() + 5_000
+      while (!existsSync(readyPath) && Date.now() < deadline) {
+        await new Promise((resolve) => { setTimeout(resolve, 10) })
+      }
+      expect(existsSync(readyPath)).toBe(true)
+      escalateAbort.abort(new Error('escalate to SIGKILL'))
+      const escalated = await escalatedPromise
+      expect(escalated.aborted).toBe(true)
+      expect(escalated.signal).toBe('SIGKILL')
+    } finally {
+      await readyDir.cleanup()
+    }
 
     // Missing binary reports spawnError orthogonally.
     const missing = new NodeAppleContainerCliRunner({
@@ -649,6 +715,8 @@ describe('NodeAppleContainerCliRunner over process.execPath', () => {
     )
     await session.terminate()
     await session.exited
+    // Terminating an already-exited session is a no-op.
+    await session.terminate()
     await echoRunner.dispose()
 
     // Dispose kills active children and rejects later runs.

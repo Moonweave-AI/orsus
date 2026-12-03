@@ -196,13 +196,17 @@ describe('Apple container mount isolation and probes', () => {
     const conn = await provider.connect(created.instanceId)
     if (conn.kind !== 'remote-helper') throw new Error('expected remote-helper connection')
 
-    const report = await runIsolationProbes(createHelperIsolationProbeClient(conn.connection), {
+    const probeClient = createHelperIsolationProbeClient(conn.connection)
+    const report = await runIsolationProbes(probeClient, {
       hostPid: 9999,
       hostCmdlineMarker: '/Applications/CantiluneHost',
       hostHome: MACOS26_HOST.homeDir,
       otherEnvironmentVolumePath: '/other-env/workspace/secret.txt',
       forbiddenSockets: ['/var/run/docker.sock', '/run/docker.sock', '/var/run/container-xpc.sock'],
     })
+
+    // Reading a path that exists in lstat (e.g. a directory) but returns FS_NOT_FOUND on readText yields undefined.
+    expect(await probeClient.readText('/workspace')).toBeUndefined()
 
     expect(report.passed).toBe(true)
     expect(report.checks.map(check => ({ name: check.name, passed: check.passed }))).toEqual([

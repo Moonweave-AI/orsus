@@ -379,32 +379,38 @@ export class AppleContainerEnvironmentProvider implements EnvironmentProvider {
    * @returns a gated `remote-helper` connection carrying transport `'vsock'` or `'exec-stdio'`.
    */
   async connect(id: string, signal?: AbortSignal): Promise<RemoteHelperConnection> {
+    const instance = this.requireRunning(id, signal)
+    const link = await this.openLink(instance, signal)
+    if (instance.link !== link) throw this.releasedWhileOpening(instance)
+    return this.bindConnectionHandle(instance, link)
+  }
+
+  private requireRunning(id: string, signal?: AbortSignal): ContainerInstance {
     if (signal?.aborted) throw abortErrorOf(signal)
     const instance = this.require(id)
     if (!instance.running) throw this.notRunning(instance)
-    const link = await this.openLink(instance, signal)
-    if (instance.link !== link) throw this.releasedWhileOpening(instance)
+    return instance
+  }
 
-    let closed = false
-    const onClose = (): void => {
-      closed = true
-      instance.connections.delete(onClose)
+  private bindConnectionHandle(instance: ContainerInstance, link: HelperLink): RemoteHelperConnection {
+    let active = true
+    const detach = (): void => {
+      active = false
+      instance.connections.delete(detach)
     }
-    instance.connections.add(onClose)
-
+    const close = (): Promise<void> => {
+      detach()
+      return Promise.resolve()
+    }
+    instance.connections.add(detach)
+    const assertActive = (): void => {
+      if (!active) throw this.notRunning(instance)
+    }
     return {
       kind: 'remote-helper',
       transport: link.transport,
-      connection: gateHelperConnection(link.connection, () => {
-        if (closed) throw this.notRunning(instance)
-      }, () => {
-        onClose()
-        return Promise.resolve()
-      }),
-      close: () => {
-        onClose()
-        return Promise.resolve()
-      },
+      connection: gateHelperConnection(link.connection, assertActive, close),
+      close,
     }
   }
 
@@ -605,12 +611,16 @@ export class AppleContainerEnvironmentProvider implements EnvironmentProvider {
     }
   }
 
+  private assertOpenSignal(instance: ContainerInstance, signal: AbortSignal): void {
+    if (signal.aborted) throw this.releasedWhileOpening(instance)
+  }
+
   private async resolveVsockDialer(instance: ContainerInstance, signal: AbortSignal): Promise<VsockDialer | undefined> {
     const inspected = await this.inspectContainer(instance.instanceId, signal)
-    if (signal.aborted) throw this.releasedWhileOpening(instance)
+    this.assertOpenSignal(instance, signal)
     if (this.vsockDialerFactory !== undefined) {
       const custom = await this.vsockDialerFactory.createDialer(instance.instanceId, inspected, signal)
-      if (signal.aborted) throw this.releasedWhileOpening(instance)
+      this.assertOpenSignal(instance, signal)
       if (custom !== undefined) return custom
     }
     if (inspected?.vsockSocketPath !== undefined) {
@@ -702,27 +712,36 @@ export class AppleContainerEnvironmentProvider implements EnvironmentProvider {
   }
 
   private async releaseLink(instance: ContainerInstance): Promise<void> {
-    for (const close of [...instance.connections]) close()
+    const closers = [...instance.connections]
+    instance.connections.clear()
+    for (const close of closers) close()
     instance.openAbort?.abort(new Error('Apple container instance was released.'))
-    const pending = instance.opening
-    if (pending !== undefined) await pending.catch(() => undefined)
-    const link = instance.link
+    if (instance.opening !== undefined) {
+      try {
+        await instance.opening
+      } catch (_openError: unknown) {
+        // Teardown discards in-flight handshake errors already surfaced to connect() callers.
+      }
+    }
+    const activeLink = instance.link
     instance.link = undefined
-    await link?.dispose()
+    if (activeLink !== undefined) await activeLink.dispose()
   }
 }
 
-function waitUnlessAborted<T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+async function waitUnlessAborted<T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
   if (signal === undefined) return promise
-  if (signal.aborted) return Promise.reject(abortErrorOf(signal))
-  const settled = Promise.withResolvers<T>()
-  const onAbort = (): void => { settled.reject(abortErrorOf(signal)) }
-  signal.addEventListener('abort', onAbort, { once: true })
-  promise.then(
-    (value) => { signal.removeEventListener('abort', onAbort); settled.resolve(value) },
-    (error: unknown) => { signal.removeEventListener('abort', onAbort); settled.reject(error) },
-  )
-  return settled.promise
+  if (signal.aborted) throw abortErrorOf(signal)
+  let onAbort: (() => void) | undefined
+  const cancelled = new Promise<never>((_resolve, reject) => {
+    onAbort = (): void => { reject(abortErrorOf(signal)) }
+    signal.addEventListener('abort', onAbort, { once: true })
+  })
+  try {
+    return await Promise.race([promise, cancelled])
+  } finally {
+    if (onAbort !== undefined) signal.removeEventListener('abort', onAbort)
+  }
 }
 
 function newInstance(

@@ -326,7 +326,7 @@ export class NodeAppleContainerCliRunner implements AppleContainerCliRunner {
       stdio: ['ignore', 'pipe', 'pipe'],
       env: scrubHostEnv(process.env),
     })
-    this.trackChild(child)
+    void this.trackChild(child)
 
     return new Promise<CliRunResult>((resolveResult) => {
       const stdoutChunks: Buffer[] = []

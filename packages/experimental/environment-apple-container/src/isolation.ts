@@ -78,7 +78,19 @@ export function socketDirKeyOf(instanceId: string): string {
 }
 
 async function ensurePrivateDirectory(path: string): Promise<string> {
-  await mkdir(path, { recursive: true, mode: 0o700 })
+  try {
+    await mkdir(path, { recursive: true, mode: 0o700 })
+  } catch (error: unknown) {
+    const code = (error as NodeJS.ErrnoException).code
+    if (code === 'EEXIST' || code === 'ENOTDIR') {
+      throw new EnvironmentError(
+        `Apple container host directory '${path}' must be a real directory, not a symbolic link or file.`,
+        'ENVIRONMENT_INPUT_INVALID',
+        { provider: 'apple-container', cause: error },
+      )
+    }
+    throw error
+  }
   const info = await lstat(path)
   if (info.isSymbolicLink() || !info.isDirectory()) {
     throw new EnvironmentError(

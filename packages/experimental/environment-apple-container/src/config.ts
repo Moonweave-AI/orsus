@@ -68,7 +68,7 @@ const strictConfigSchema = zod.object({
   networkName: zod.string().regex(NETWORK_NAME, 'must start with a letter or digit and contain only letters, digits, "_", ".", and "-"').optional(),
   volumesDirectory: zod.string().min(1).refine(value => !hasControlChar(value), 'must not contain control characters').optional(),
   socketDirectory: zod.string().min(1).refine(value => !hasControlChar(value), 'must not contain control characters').optional(),
-  defaultCpus: zod.number().finite().min(0.1),
+  defaultCpus: zod.number().min(0.1),
   defaultMemoryMiB: zod.number().int().min(64),
   commandTimeoutMs: zod.number().int().min(1).max(MAX_TIMER_MS),
   stopTimeoutSeconds: zod.number().int().min(1).max(3_600),
@@ -103,17 +103,25 @@ function normalizeGuestPath(path: string, field: string): string {
   return normalized
 }
 
-function normalizeLaunch(launch: HelperLaunch): HelperLaunch {
+type ParsedHelperLaunch = zod.infer<typeof strictConfigSchema>['helperLaunch']
+
+function normalizeLaunch(launch: ParsedHelperLaunch): HelperLaunch {
   if (launch.kind === 'executable') return { kind: 'executable' }
   const { bootstrapPath, bootstrapHash } = launch
   if ((bootstrapPath === undefined) !== (bootstrapHash === undefined)) {
     throw new Error('environment-apple-container: `helperLaunch.bootstrapPath` and `helperLaunch.bootstrapHash` must be set together')
   }
+  if (bootstrapPath !== undefined && bootstrapHash !== undefined) {
+    return {
+      kind: 'node-script',
+      node: normalizeGuestPath(launch.node, 'helperLaunch.node'),
+      bootstrapPath: normalizeGuestPath(bootstrapPath, 'helperLaunch.bootstrapPath'),
+      bootstrapHash,
+    }
+  }
   return {
     kind: 'node-script',
     node: normalizeGuestPath(launch.node, 'helperLaunch.node'),
-    ...(bootstrapPath === undefined ? {} : { bootstrapPath: normalizeGuestPath(bootstrapPath, 'helperLaunch.bootstrapPath') }),
-    ...(bootstrapHash === undefined ? {} : { bootstrapHash }),
   }
 }
 

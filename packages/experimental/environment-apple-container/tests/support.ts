@@ -85,16 +85,15 @@ export function serveFakeHelper(input: Readable, output: Writable, config: FakeH
         const targetPath = String(params.path)
         return {
           targetKey: targetPath,
-          path: targetPath,
-          requestedPath: targetPath,
+          displayPath: targetPath,
         }
       }
       case 'fs.readText': {
-        const target = params.target as { path: string }
-        if (!Object.hasOwn(guestFiles, target.path)) {
-          throw new RemoteOperationError(`File not found: ${target.path}`, 'FS_NOT_FOUND')
+        const target = params.target as { targetKey: string }
+        if (!Object.hasOwn(guestFiles, target.targetKey)) {
+          throw new RemoteOperationError(`File not found: ${target.targetKey}`, 'FS_NOT_FOUND')
         }
-        return guestFiles[target.path]
+        return guestFiles[target.targetKey]
       }
       case 'stream.open': {
         if (config.allocateStream === undefined) throw new Error('fake helper has no stream allocator')
@@ -428,8 +427,9 @@ export function createFakeCliRunner(): FakeCliController {
           await Promise.race([
             execGate,
             new Promise<never>((_resolve, reject) => {
-              if (signal.aborted) { reject(signal.reason); return }
-              signal.addEventListener('abort', () => { reject(signal.reason) }, { once: true })
+              const toError = (): Error => (signal.reason instanceof Error ? signal.reason : new Error(String(signal.reason)))
+              if (signal.aborted) { reject(toError()); return }
+              signal.addEventListener('abort', () => { reject(toError()) }, { once: true })
             }),
           ])
         }

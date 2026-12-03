@@ -45,7 +45,7 @@ export interface Config {
   /** Absolute POSIX path inside container images holding the helper's lowercase SHA-256 hex digest. */
   helperIntegrityPath: string
   /** Optional host-pinned lowercase SHA-256 of the helper entry; overrides reading `helperIntegrityPath`. */
-  helperHash?: string | undefined
+  helperHash?: string
   /** Helper launch mode inside the container (`executable` or `node-script`). */
   helperLaunch: HelperLaunch
   /** Absolute POSIX default workspace directory inside the container. */
@@ -53,11 +53,11 @@ export interface Config {
   /** Mount container root filesystems read-only with a writable `/tmp` tmpfs. */
   readOnlyRootfs: boolean
   /** Optional container network name used for non-disabled egress postures. */
-  networkName?: string | undefined
+  networkName?: string
   /** Host directory storing per-environment persistent volume subdirectories; omit to resolve under the user home. */
-  volumesDirectory?: string | undefined
+  volumesDirectory?: string
   /** Short host directory storing per-environment `/run/cantilune-helper` Unix socket mounts; omit for a per-user `/tmp` path. */
-  socketDirectory?: string | undefined
+  socketDirectory?: string
   /** Default virtual CPU count applied when creating containers. */
   defaultCpus: number
   /** Default memory allocation in MiB applied when creating containers. */

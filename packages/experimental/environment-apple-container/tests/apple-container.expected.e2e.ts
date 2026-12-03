@@ -2,7 +2,7 @@
  * Owner-local expected acceptance test for `@moonweaveai/dsh-experimental-environment-apple-container`.
  *
  * Requires macOS 26+ on Apple silicon, Apple `container` CLI installed and started
- * (`container system start`, decision D3), and a digest-pinned image in `DSH_APPLE_CONTAINER_IMAGE`
+ * (`container system start`), and a digest-pinned image in `DSH_APPLE_CONTAINER_IMAGE`
  * carrying `/opt/cantilune/helper` and `/opt/cantilune/helper.sha256`. Self-skips with an
  * explicit diagnostic message whenever any prerequisite is absent.
  */
@@ -38,20 +38,20 @@ const binaryPath = process.env.DSH_APPLE_CONTAINER_BIN ?? 'container'
 const testImage = process.env.DSH_APPLE_CONTAINER_IMAGE
 
 function checkPrerequisites(): string | undefined {
+  if (testImage === undefined || testImage.trim().length === 0) {
+    return 'DSH_APPLE_CONTAINER_IMAGE is not set to a digest-pinned image carrying /opt/cantilune/helper'
+  }
   if (platform() !== 'darwin') return `requires macOS 26+ on Apple silicon (found platform '${platform()}')`
   if (arch() !== 'arm64') return `requires Apple silicon (found arch '${arch()}')`
   const major = parseDarwinMajor(release())
   if (major === undefined || major < 25) return `requires macOS 26+ (Darwin >= 25, found '${release()}')`
   const versionCheck = spawnSync(binaryPath, ['--version'], { stdio: 'ignore', timeout: 10_000 })
   if (versionCheck.status !== 0) {
-    return `Apple container CLI ('${binaryPath}') is not installed (D3 pending)`
+    return `Apple container CLI ('${binaryPath}') is not installed`
   }
   const statusCheck = spawnSync(binaryPath, ['system', 'status'], { stdio: 'ignore', timeout: 10_000 })
   if (statusCheck.status !== 0) {
     return `Apple container system service is not running; run '${binaryPath} system start'`
-  }
-  if (testImage === undefined || testImage.trim().length === 0) {
-    return 'DSH_APPLE_CONTAINER_IMAGE is not set to a digest-pinned image carrying /opt/cantilune/helper'
   }
   return undefined
 }
