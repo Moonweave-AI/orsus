@@ -25,8 +25,10 @@ import { MAX_TIMER_DELAY_MS } from '@moonweaveai/dsh-timeout'
 import { SandboxUnavailableError, assertReadDenyAbsent, classifyRunnerFailure, isRunnerSpawnFailure } from '@moonweaveai/dsh-sandbox'
 import type { ConfinedArgv, SandboxMode } from '@moonweaveai/dsh-sandbox'
 import type {} from '@moonweaveai/dsh-sandbox-policy'
+import { resolveManagedPython } from './interpreter.ts'
 import { bootstrapInput, PYTHON_BOOTSTRAP_LOADER } from './launch.ts'
 import type { BootMessage, ChildToHost, ReplyMessage } from './protocol.ts'
+export { MANAGED_PYTHON_VERSION, PythonInterpreterUnavailableError, resolveManagedPython } from './interpreter.ts'
 import { checkDoneValue, encodeJsonPlain, hasUnsafeIntegerToken, logTruncationMarker, validateChildFrame } from './protocol.ts'
 
 // Re-export the fd-3 wire vocabulary so the runtime and its tests share one
@@ -94,13 +96,16 @@ export interface Config {
   /**
    * Absolute path, relative path, or basename of a CPython 3.10+ interpreter.
    * Resolved and validated once at plugin load under a five-second force-kill
-   * deadline; a basename searches `PATH`.
+   * deadline; a basename searches `PATH`. When omitted, the interpreter comes
+   * from `uv python find 3.12`; a missing `uv` or 3.12 fails load with a
+   * `PythonInterpreterUnavailableError` naming `uv python install 3.12`, and
+   * the system `python3` is never used.
    */
   pythonBin?: string
 }
 
 /** {@link Config} with all defaults filled. */
-type ResolvedConfig = Required<Config>
+type ResolvedConfig = Required<Omit<Config, 'pythonBin'>> & Pick<Config, 'pythonBin'>
 
 /**
  * The seam's language-portable identifier subset (see
@@ -750,7 +755,7 @@ export class PythonPtcRuntime extends PtcRuntime {
     maxLogBytes: z.number().default(65_536),
     maxValueBytes: z.number().default(32_768),
     graceMs: z.number().default(3_000),
-    pythonBin: z.string().default('python3'),
+    pythonBin: z.string().optional(),
   })
 
   readonly language = 'python'
@@ -827,7 +832,7 @@ export class PythonPtcRuntime extends PtcRuntime {
     // environment (see the resolvePythonBin JSDoc), so it is rejected here
     // too. All three are self-contained configuration errors that fail at
     // load.
-    if (this.config.pythonBin === '' || this.config.pythonBin.includes('\0')) {
+    if (this.config.pythonBin !== undefined && (this.config.pythonBin === '' || this.config.pythonBin.includes('\0'))) {
       throw new Error(`dsh-ptc-runtime-python: config.pythonBin must be a non-empty path without NUL bytes, got ${JSON.stringify(this.config.pythonBin)}`)
     }
     // `maxWallMs` and `graceMs` are armed with setTimeout, which clamps any
@@ -945,10 +950,16 @@ export class PythonPtcRuntime extends PtcRuntime {
     // self-contained misconfiguration into a late worker-exit. A missing or
     // unsupported interpreter is a load failure. Later filesystem mutation is
     // outside config validation; a missing executable settles as worker-exit.
-    const pythonBin = resolvePythonBin(this.config.pythonBin)
-    if (pythonBin === undefined) {
-      const explicit = isAbsolute(this.config.pythonBin) || this.config.pythonBin.includes('/')
-      throw new Error(`dsh-ptc-runtime-python: config.pythonBin ${JSON.stringify(this.config.pythonBin)} ${explicit ? 'is not an executable regular file' : 'does not resolve on PATH'}`)
+    const configuredBin = this.config.pythonBin
+    let pythonBin: string | undefined
+    if (configuredBin === undefined) {
+      pythonBin = resolveManagedPython()
+    } else {
+      pythonBin = resolvePythonBin(configuredBin)
+      if (pythonBin === undefined) {
+        const explicit = isAbsolute(configuredBin) || configuredBin.includes('/')
+        throw new Error(`dsh-ptc-runtime-python: config.pythonBin ${JSON.stringify(configuredBin)} ${explicit ? 'is not an executable regular file' : 'does not resolve on PATH'}`)
+      }
     }
     validatePythonBin(pythonBin)
     this.pythonBin = pythonBin

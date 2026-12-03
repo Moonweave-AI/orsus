@@ -14,6 +14,7 @@
 - 启用 Node.js TypeScript 类型剥离。仓库构建脚本用 tsdown 的 native 配置加载器加载 `tsdown.config.ts`，因此当 `NODE_OPTIONS` 含 `--no-experimental-strip-types` 或 Node.js 构建缺少 TypeScript 支持时会失败；`pnpm run build` 会先检查这一条件并指出原因。
 - 启用了 Corepack 的 pnpm。仓库在 `package.json` 中固定使用 `pnpm@11.28.5`；如果 `pnpm --version` 无法通过 Corepack 解析，请先运行 `corepack enable`。
 - Git 2.26 或更高版本；钩子设置会启用 Git 的 worktree 专属配置扩展。
+- 可选：带 CPython 3.12 的 [uv](https://docs.astral.sh/uv/)（`uv python install 3.12`），供 `ptc-runtime-python` 使用；该包需要 CPython 3.10 或更高版本，并通过 `uv python find 3.12` 解析默认解释器，绝不回退到系统 `python3`，因此 macOS 自带的 CPython 3.9 不够用。如需使用其他 CPython 3.10+ 可执行文件，请设置该包的 `pythonBin` 配置。
 - 可选：一个 Cantilune API key，用于 Web、headless 和 ACP（Agent Client Protocol）自动化 agent（智能体）演示以及真实 API 的 e2e 测试。
 
 ### Windows 与 WSL 2

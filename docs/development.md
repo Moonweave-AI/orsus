@@ -12,6 +12,7 @@ The setup tutorial takes a new contributor from prerequisites to a checked check
 - Node.js TypeScript type stripping enabled. The repository build scripts load `tsdown.config.ts` with tsdown's native config loader, so they fail when `--no-experimental-strip-types` is in `NODE_OPTIONS` or the Node.js build lacks TypeScript support; `pnpm run build` checks this first and names the cause.
 - Corepack-enabled pnpm. The repo pins `pnpm@11.28.5` in `package.json`; run `corepack enable` if `pnpm --version` does not resolve through Corepack.
 - Git 2.26 or newer; hook setup enables Git's worktree-specific configuration extension.
+- Optional: [uv](https://docs.astral.sh/uv/) with CPython 3.12 (`uv python install 3.12`) for `ptc-runtime-python`, which needs CPython 3.10 or newer and resolves its default interpreter through `uv python find 3.12`; it never falls back to the system `python3`, so macOS system CPython 3.9 is not enough. Set the package's `pythonBin` config to use another CPython 3.10+ executable.
 - Optional: a Cantilune API key for the Web, headless, and ACP automation demos and real-API e2e tests.
 
 ### Windows and WSL 2
