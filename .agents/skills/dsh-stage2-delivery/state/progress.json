@@ -166,6 +166,10 @@
   "G-S0-fix-18": {
    "branch": "s2/S0/G-S0-fix-18",
    "merged": "2026-12-03"
+  },
+  "S1-5-fix-2": {
+   "branch": "s2/S1/S1-5-fix-2",
+   "merged": "2026-12-03"
   }
  },
  "inProgress": {
@@ -179,10 +183,6 @@
   },
   "S1-10-fix-1": {
    "branch": "s2/S1/S1-10-fix-1",
-   "started": "2026-12-03"
-  },
-  "S1-5-fix-2": {
-   "branch": "s2/S1/S1-5-fix-2",
    "started": "2026-12-03"
   },
   "G-S0-fix-22": {
