@@ -36,3 +36,9 @@ The owner accepted decisions D1 to D13 of the plan on 2026-12-03 ([plan section 
 ### Builders also run on Google Antigravity
 
 - On 2026-12-03 the owner asked to use Antigravity through its official CLI to speed up delivery, with Gemini 4 Neon (high, medium) for building and Gemini 4 Carbon (high) for debate and review, and to watch progress live. The Lead installed the official `agy` CLI with the installer published at antigravity.google and runs it headless with per-run permission rules (no push, no hook bypass), streaming each run's steps. Claude subagents keep running in parallel.
+
+### The CI criterion of each gate is checked locally until the owner opens a pull request
+
+- Evidence: `.github/workflows/ci.yml` runs only on `pull_request`, on paid enterprise runners, and the GitHub CLI is not installed on this machine.
+- Applied on 2026-12-03: opening a draft pull request would start paid runner time, which the run may not spend. Each gate's "CI matrix green" criterion is met by the Lead's unified local run (build, typecheck, lint, hygiene, doc-sync, test:coverage) on macOS, and the gate record lists Linux and Windows CI as owner-pending.
+- Veto inline, or open a draft pull request from `s2/integration` to let CI run.
