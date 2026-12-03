@@ -9,7 +9,7 @@ import {
   type RemoteHelperConnection,
 } from '@moonweaveai/dsh-experimental-environment'
 import { SshConnection, type Config as SshConfig } from '@moonweaveai/dsh-ssh'
-import { RemoteOperationError } from '@moonweaveai/dsh-ssh/protocol'
+import { RemoteOperationError } from '@moonweaveai/dsh-remote-helper'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { Config, createEnvironmentSshPlugin, sshConnectionLinks, sshImageRef } from '../src/index.ts'

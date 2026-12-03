@@ -10571,6 +10571,9 @@ importers:
       '@moonweaveai/dsh-experimental-environment':
         specifier: workspace:*
         version: link:../environment
+      '@moonweaveai/dsh-remote-helper':
+        specifier: workspace:*
+        version: link:../../ssh/remote-helper
       '@moonweaveai/dsh-ssh':
         specifier: workspace:*
         version: link:../../ssh/ssh
