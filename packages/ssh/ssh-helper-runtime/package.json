@@ -24,9 +24,9 @@
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/dsh-app-boot": "workspace:*",
-    "@moonweaveai/dsh-fs-ssh": "workspace:*",
-    "@moonweaveai/dsh-subprocess-ssh": "workspace:*",
-    "@moonweaveai/dsh-sandbox-ssh": "workspace:*"
+    "@moonweaveai/dsh-fs-remote-helper": "workspace:*",
+    "@moonweaveai/dsh-subprocess-remote-helper": "workspace:*",
+    "@moonweaveai/dsh-sandbox-remote-helper": "workspace:*"
   },
   "dependencies": {
     "@moonweaveai/cordis": "workspace:~",
@@ -41,6 +41,7 @@
     "@moonweaveai/dsh-llm": "workspace:*",
     "@moonweaveai/dsh-ptc-runtime": "workspace:*",
     "@moonweaveai/dsh-ptc-runtime-node": "workspace:*",
+    "@moonweaveai/dsh-remote-helper": "workspace:*",
     "@moonweaveai/dsh-sandbox": "workspace:*",
     "@moonweaveai/dsh-sandbox-local": "workspace:*",
     "@moonweaveai/dsh-sandbox-policy": "workspace:*",

@@ -2484,7 +2484,7 @@
     {
       "doc": "docs/subsystems/ssh.md",
       "symbol": "HelperLaunch",
-      "source": "packages/ssh/ssh/src/index.ts"
+      "source": "packages/ssh/remote-helper/src/connection.ts"
     },
     {
       "doc": "docs/subsystems/ssh.md",

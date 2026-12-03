@@ -40,8 +40,9 @@
 | `approval/request` | `waterfall` | [`packages/interaction/user-approval/src/types.ts:146`](../packages/interaction/user-approval/src/types.ts) | [`user-approval`](../packages/interaction/user-approval) (`waterfall`) | [`acp`](../packages/acp/acp), `human-inbox`, `remotes` |
 | `authorization/settled` | `emit` | [`packages/credentials/authorization/src/index.ts:57`](../packages/credentials/authorization/src/index.ts) | [`authorization`](../packages/credentials/authorization) (`events.dispatch`) | - |
 | `autonomy/allowance-changed` | `emit` | [`packages/experimental/autonomy/src/allowance-types.ts:244`](../packages/experimental/autonomy/src/allowance-types.ts) | `autonomy` (`emit`) | `autonomy`, `workspace-comms` |
-| `autonomy/untrusted-send-drafted` | `emit` | [`packages/experimental/autonomy/src/index.ts:383`](../packages/experimental/autonomy/src/index.ts) | `autonomy` (`emit`) | `watchdog` |
-| `cantilune-account/identity-changed` | `emit` | [`packages/credentials/cantilune-account/src/types.ts:152`](../packages/credentials/cantilune-account/src/types.ts) | [`cantilune-account-platform`](../packages/credentials/cantilune-account-platform) (`emit`) | [`reply-language`](../packages/context/reply-language), `settings-controller`, `space-peer-auth`, `workspace-controller` |
+| `autonomy/archived-resident-tool-attempt` | `emit` | [`packages/experimental/autonomy/src/index.ts:411`](../packages/experimental/autonomy/src/index.ts) | `autonomy` (`emit`) | `watchdog` |
+| `autonomy/untrusted-send-drafted` | `emit` | [`packages/experimental/autonomy/src/index.ts:402`](../packages/experimental/autonomy/src/index.ts) | `autonomy` (`emit`) | `watchdog` |
+| `cantilune-account/identity-changed` | `emit` | [`packages/credentials/cantilune-account/src/types.ts:152`](../packages/credentials/cantilune-account/src/types.ts) | [`cantilune-account-platform`](../packages/credentials/cantilune-account-platform) (`emit`) | [`member-preferences`](../packages/settings/member-preferences), `space-peer-auth`, `workspace-controller` |
 | `cantilune-account/model-sign-in-required` | `emit` | [`packages/credentials/cantilune-account/src/types.ts:147`](../packages/credentials/cantilune-account/src/types.ts) | [`cantilune-account`](../packages/credentials/cantilune-account) (`emit`) | `remotes` |
 | `cantilune-account/session-expired` | `emit` | [`packages/credentials/cantilune-account/src/types.ts:143`](../packages/credentials/cantilune-account/src/types.ts) | [`cantilune-account-platform`](../packages/credentials/cantilune-account-platform) (`emit`) | `account-controller`, `remotes` |
 | `cantilune-account/signed-out` | `emit` | [`packages/credentials/cantilune-account/src/index.ts:12`](../packages/credentials/cantilune-account/src/index.ts) | [`cantilune-account-platform`](../packages/credentials/cantilune-account-platform) (`emit`) | [`cantilune-account`](../packages/credentials/cantilune-account) |
@@ -125,7 +126,7 @@
 | `internal/config` | [`config-editor`](../packages/boot/config-editor) (`waterfall`) | [`llm-pi-ai`](../packages/llm/llm-pi-ai) |
 | `internal/dispatch` | - | [`terminal-bash`](../packages/terminal/terminal-bash) |
 | `internal/plugin` | - | `computer-use-cua-driver-native`, `inspector`, `loader`, [`lsp-stdio`](../packages/lsp/lsp-stdio), [`mcp-client`](../packages/mcp/mcp-client), `modules` |
-| `internal/service` | - | `gateway`, `space-controller` |
+| `internal/service` | - | `gateway`, [`remote-helper`](../packages/ssh/remote-helper), `space-controller` |
 | `internal/status` | - | [`agent`](../packages/core/agent), `inspector`, `translator`, [`web`](../packages/web/web) |
 | `internal/update` | - | [`app-boot`](../packages/boot/app-boot) |
 | `loader/volatile-update` | - | [`cua`](../packages/experimental/cua), [`llm-cantilune`](../packages/llm/llm-cantilune), [`llm-pi-ai`](../packages/llm/llm-pi-ai), [`plugin-market`](../packages/boot/plugin-market), `product-analytics`, `speech-to-text`, `ui-settings-general` |

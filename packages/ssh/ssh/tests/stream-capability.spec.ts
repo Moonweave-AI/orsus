@@ -5,8 +5,7 @@ import { Context } from '@moonweaveai/cordis'
 import { connect as tlsConnect } from 'node:tls'
 import { describe, expect, it, vi } from 'vitest'
 import { RemoteProcesses } from '../src/helper-processes.ts'
-import type { SshStreamEndpoint } from '../src/schemas.ts'
-import { authenticateStream, SSH_STREAM_TLS_OPTIONS } from '../src/stream-security.ts'
+import { SSH_STREAM_TLS_OPTIONS, authenticateStream, type SshStreamEndpoint } from '@moonweaveai/dsh-remote-helper'
 
 async function connect(endpoint: SshStreamEndpoint, capability: string): Promise<Socket> {
   const socket = createConnection(endpoint.path)

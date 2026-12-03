@@ -6,9 +6,7 @@ import { mkdtemp, realpath, rm } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { z } from 'zod'
 import { runSshHelper } from '../../src/helper.ts'
-import { SshRpcPeer } from '../../src/protocol.ts'
-import { helloSchema, type SshStreamEndpoint } from '../../src/schemas.ts'
-import { authenticateStream } from '../../src/stream-security.ts'
+import { SshRpcPeer, authenticateStream, helloSchema, type SshStreamEndpoint } from '@moonweaveai/dsh-remote-helper'
 
 export async function createHelperHarness(handshake = true, leaseMs = 30_000, kind: 'node-script' | 'executable' = 'node-script') {
   const root = await realpath(await mkdtemp('/tmp/dsh-ssh-rpc-'))

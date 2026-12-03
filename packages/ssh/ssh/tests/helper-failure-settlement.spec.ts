@@ -7,7 +7,7 @@ import LocalFileSystem from '@moonweaveai/dsh-fs-local'
 import LocalSubprocessRuntime from '@moonweaveai/dsh-subprocess-local'
 import { describe, expect, it, vi } from 'vitest'
 import { RemoteProcesses } from '../src/helper-processes.ts'
-import { authenticateStream } from '../src/stream-security.ts'
+import { authenticateStream } from '@moonweaveai/dsh-remote-helper'
 
 describe.skipIf(process.platform === 'win32')('SSH failed process settlement', () => {
   it('reuses a one-process capacity after ENOENT and preserves late done errors', async () => {

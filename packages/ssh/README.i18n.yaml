@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/ssh/README.md
 /:
-  en: cc733bef2f8faa24
-  zh: 5af0a04d349066ce
+  en: 2c196d4243c348d3
+  zh: e6774b2e5c2537ad
 /ssh-posix-remote-execution-providers:
   en: b0cf352e20ea98f7
   zh: 2cd695d6e0710822
@@ -15,8 +15,8 @@
   en: 09848f4d056e4fc1
   zh: 8df6139cff0288f6
 /ssh-posix-remote-execution-providers/packages:
-  en: 9834da4173b14e73
-  zh: 3061df591af18dbb
+  en: 31b80da2fb9cd551
+  zh: 855a1e31a4e380a6
 /ssh-posix-remote-execution-providers/related-documentation:
   en: 7ebd72bec519e550
   zh: 20023cb415ddae24

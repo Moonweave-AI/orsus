@@ -9,8 +9,7 @@ import { z } from 'zod'
 import { createHelperHarness } from './fixtures/helper.ts'
 import { runSshHelper } from '../src/helper.ts'
 import { RemoteProcesses } from '../src/helper-processes.ts'
-import { helloSchema, preparedSchema, targetSchema } from '../src/schemas.ts'
-import { SSH_MAX_TEXT_STREAMS } from '../src/protocol.ts'
+import { SSH_MAX_TEXT_STREAMS, helloSchema, preparedSchema, targetSchema } from '@moonweaveai/dsh-remote-helper'
 
 const entryPath = fileURLToPath(new URL('../src/helper-entry.ts', import.meta.url))
 const nextSchema = z.object({ done: z.boolean(), value: z.string() })

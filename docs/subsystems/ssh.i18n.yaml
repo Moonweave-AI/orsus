@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/subsystems/ssh.md
 /ssh:
-  en: 847a37e7a77c8a3f
-  zh: 33f4de7837ec2faa
+  en: 46746926cfd3177c
+  zh: 62d9eb84fadca2e4
 /ssh/execution-coordinates:
   en: 6dca62a58ecbc1ff
   zh: 1ebb7dbe79927701
 /ssh/transport-and-trust:
-  en: e807ecd0222acb80
-  zh: b2077393b549a7fe
+  en: a389eda215d6ab52
+  zh: 71dc56a1e9466aae
 /ssh/process-lifetime-and-cancellation:
   en: 3e29eb0f47ca4d21
   zh: 9d880e082d39577e

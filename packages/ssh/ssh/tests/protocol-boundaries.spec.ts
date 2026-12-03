@@ -2,7 +2,7 @@ import { once } from 'node:events'
 import { PassThrough, Readable, Writable } from 'node:stream'
 import { describe, expect, it, onTestFinished } from 'vitest'
 import { z } from 'zod'
-import { SshRpcPeer } from '../src/protocol.ts'
+import { SshRpcPeer } from '@moonweaveai/dsh-remote-helper'
 
 function frame(value: unknown): Buffer {
   const body = Buffer.from(JSON.stringify(value))

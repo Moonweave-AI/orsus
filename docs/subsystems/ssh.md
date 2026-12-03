@@ -2,7 +2,7 @@
 
 English | [中文](ssh.zh.md)
 
-The [SSH provider family](../../packages/ssh/README.md) supplies one remote filesystem/process world through a deployment-owned OpenSSH connection. The Harness, model transport and Session storage remain on the host. The family implements the existing filesystem, subprocess and sandbox APIs; it introduces no SSH-specific model tools.
+The [remote-helper and SSH provider family](../../packages/ssh/README.md) supplies a remote filesystem/process world through a transport-agnostic helper protocol and deployment-owned transports such as OpenSSH. The Harness, model transport and Session storage remain on the host. The family implements the existing filesystem, subprocess and sandbox APIs; it introduces no SSH-specific model tools.
 
 ## Execution coordinates
 
@@ -14,7 +14,7 @@ Filesystem identities, executable lookup, process cwd, sandbox workspace roots a
 
 Administrative RPC uses the helper’s SSH exec streams. Ordinary stdin, stdout, stderr, terminal output and optional fd 7 control traffic use separately authenticated forwarded Unix sockets. Each forwarded stream has its own SSH channel window; paused program output does not share the control or administrative window. All channels still share connection bandwidth and transport failure.
 
-Deployment authentication, installed artifact verification and per-stream TLS authentication belong to [`dsh-ssh`](../../packages/ssh/ssh/README.md). The helper executes filesystem and process requests with trusted local providers on the remote machine. SSH is a transport; the selected remote sandbox provider enforces file effects.
+[`dsh-remote-helper`](../../packages/ssh/remote-helper/README.md) owns the helper wire protocol, Zod schemas, per-stream TLS-PSK authentication, artifact digest verification, lease expiry, the `HelperTransport` seam (`kind`, `open(signal): Promise<HelperChannel>`, `close()`), and the `ctx.remoteHelper` transport and connection registry. [`dsh-ssh`](../../packages/ssh/ssh/README.md) implements `HelperTransport` over OpenSSH while preserving deployment authentication and connection semantics. [`dsh-fs-remote-helper`](../../packages/ssh/fs-remote-helper/README.md), [`dsh-subprocess-remote-helper`](../../packages/ssh/subprocess-remote-helper/README.md), and [`dsh-sandbox-remote-helper`](../../packages/ssh/sandbox-remote-helper/README.md) select their backing connection by `connection` name (default `'ssh'`). The helper executes filesystem and process requests with trusted local providers on the remote machine; the selected remote sandbox provider enforces file effects.
 
 ## Process lifetime and cancellation
 
@@ -73,15 +73,15 @@ interface Config {
 
 ```ts public-api
 /** One non-reconnecting SSH session; loss invalidates all active operations. */
-declare class SshConnection extends Service {
+declare class SshConnection extends Service implements RemoteHelperConnection {
   static Config: schema<Config>;
   /** Verified remote helper coordinates; callers must await this before launch. */
-  readonly ready: Promise<Hello>;
+  readonly ready: Promise<HelperHello>;
   constructor(ctx: Context, config: Config);
   /** Hold plugin readiness until the remote identity and helper digest are verified. */
   async [Service.init](): Promise<void>;
   /** Verified remote PTC launch configuration; script deployments require a verified bootstrap. */
-  get ptcLaunch(): { kind: 'embedded'; executable: string } | { kind: 'node-script'; executable: string; bootstrapPath: string };
+  get ptcLaunch(): RemoteHelperPtcLaunch;
   /**
      * Send a helper operation; cancellation never replays an ambiguous mutation.
      * @param method - the private helper operation.
@@ -91,7 +91,7 @@ declare class SshConnection extends Service {
      * @param wait - allow a process observation to outlast the administrative deadline.
      * @returns the validated remote result.
      */
-  async request<T>(method: string, params: unknown, result: z.ZodType<T>, signal?: AbortSignal, wait: boolean = false): Promise<T>;
+  async request<T>(method: string, params: unknown, result: z.ZodType<T>, signal?: AbortSignal, wait?: boolean): Promise<T>;
   /**
      * Forward one authenticated stream through an independent SSH channel.
      * @param endpoint - private coordinates issued by this connection's helper.
@@ -111,6 +111,93 @@ declare class SshConnection extends Service {
 ## Cordis API
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
+
+<a id="ctxremotehelper--remotehelperservice"></a>
+
+### `ctx.remoteHelper` — `RemoteHelperService`
+
+Connection factory and transport/connection registry for remote-helper providers.
+
+```ts cordis-catalog
+/**
+ * Register a named {@link HelperTransport} factory under its transport kind.
+ * @param kind - unique transport kind identifier (e.g. `'ssh'`, `'exec-stdio'`, `'vsock'`).
+ * @param factory - factory constructing a transport from validated transport config.
+ * @returns a disposer removing the transport registration.
+ * @throws when `kind` is empty or already registered.
+ */
+registerTransport<TConfig>(kind: string, factory: HelperTransportFactory<TConfig>): () => void
+
+/**
+ * Look up a registered transport factory by kind.
+ * @param kind - transport kind identifier.
+ * @returns the registered factory, or `undefined` when absent.
+ */
+getTransport(kind: string): HelperTransportFactory | undefined
+
+/**
+ * List currently registered transport kinds.
+ * @returns sorted transport kind names.
+ */
+listTransports(): string[]
+
+/**
+ * Construct a {@link HelperTransport} from a registered transport kind.
+ * @param kind - registered transport kind identifier.
+ * @param config - transport-specific configuration passed to the factory.
+ * @returns a fresh {@link HelperTransport}.
+ * @throws when `kind` is not registered.
+ */
+createTransport(kind: string, config: unknown): HelperTransport
+
+/**
+ * Open a {@link RemoteHelperConnection} over a supplied {@link HelperTransport}.
+ * @param transport - concrete carrier implementing {@link HelperTransport}.
+ * @param config - validated helper launch, digest, framing, and lease settings.
+ * @returns a new {@link RemoteHelperConnection}.
+ */
+connect(transport: HelperTransport, config: RemoteHelperConnectionConfig): RemoteHelperConnection
+
+/**
+ * Register a live {@link RemoteHelperConnection} under a logical connection name.
+ * @param name - unique logical connection name referenced by remote-helper provider configs.
+ * @param connection - live connection instance.
+ * @returns a disposer unregistering the connection.
+ * @throws when `name` is empty or already registered.
+ */
+registerConnection(name: string, connection: RemoteHelperConnection): () => void
+
+/**
+ * Look up a registered connection by logical name.
+ * @param name - logical connection name.
+ * @returns the connection, or `undefined` when absent.
+ */
+getConnection(name: string): RemoteHelperConnection | undefined
+
+/**
+ * Look up a registered connection by logical name, failing loudly when absent.
+ * @param name - logical connection name.
+ * @returns the registered {@link RemoteHelperConnection}.
+ * @throws when no connection is registered under `name`.
+ */
+requireConnection(name: string): RemoteHelperConnection
+
+/**
+ * List currently registered logical connection names.
+ * @returns sorted connection names.
+ */
+listConnections(): string[]
+
+/**
+ * Observe registration of a named connection.
+ * @param name - logical connection name to watch.
+ * @param listener - callback invoked when that connection is registered.
+ * @returns a disposer removing the listener.
+ */
+onConnectionRegistered(name: string, listener: () => void): () => void
+```
+
+Source: [`packages/ssh/remote-helper/src/index.ts`](../../packages/ssh/remote-helper/src/index.ts)
 
 <a id="ctxssh--sshconnection"></a>
 

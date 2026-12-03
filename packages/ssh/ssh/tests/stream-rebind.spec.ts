@@ -11,7 +11,7 @@ import LocalSandboxProvider from '@moonweaveai/dsh-sandbox-local'
 import { SandboxUnavailableError } from '@moonweaveai/dsh-sandbox'
 import type { SubprocessHandle } from '@moonweaveai/dsh-subprocess'
 import { RemoteProcesses } from '../src/helper-processes.ts'
-import { authenticateStream } from '../src/stream-security.ts'
+import { authenticateStream } from '@moonweaveai/dsh-remote-helper'
 
 describe.skipIf(process.platform === 'win32')('SSH stream pathname replacement', () => {
   it('keeps the key and payload private when a workspace-write process rebinds and relays the listener', async ({ skip }) => {

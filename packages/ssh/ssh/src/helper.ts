@@ -13,10 +13,24 @@ import { SandboxPolicyService } from '@moonweaveai/dsh-sandbox-policy'
 import { SessionProjectionRegistry } from '@moonweaveai/dsh-session-projection'
 import type { SandboxExecutionPolicy, SandboxPolicy } from '@moonweaveai/dsh-sandbox'
 import { z } from 'zod'
-import { SshRpcPeer, RemoteOperationError, SSH_MAX_PROCESS_HANDLES, SSH_MAX_TEXT_STREAMS, SSH_PROTOCOL_VERSION } from './protocol.ts'
+import {
+  HelperLease,
+  RemoteOperationError,
+  SSH_MAX_PROCESS_HANDLES,
+  SSH_MAX_TEXT_STREAMS,
+  SSH_PROTOCOL_VERSION,
+  SshRpcPeer,
+  editSchema,
+  environmentSchema,
+  intentSchema,
+  policySchema,
+  processIdSchema,
+  remotePath,
+  targetSchema,
+  textStreamIdSchema,
+  type SshTextStreamId,
+} from '@moonweaveai/dsh-remote-helper'
 import { RemoteProcesses } from './helper-processes.ts'
-import { editSchema, environmentSchema, intentSchema, policySchema, processIdSchema, remotePath, targetSchema, textStreamIdSchema } from './schemas.ts'
-import type { SshTextStreamId } from './schemas.ts'
 
 const MAX_FRAME_BYTES = 64 * 1024 * 1024
 const MAX_TEXT_BYTES = 8 * 1024 * 1024
@@ -34,11 +48,11 @@ async function services() {
   return { ctx, close: async () => { for (const fiber of fibers.reverse()) await fiber.dispose() } }
 }
 
-/** The private helper's authenticated transport and process lifetime. */
-export interface HelperTransport {
-  /** Authenticated request bytes from OpenSSH. */
+/** The private helper's authenticated administrative streams and process lifetime. */
+export interface SshHelperIo {
+  /** Authenticated request bytes from the transport. */
   input: Readable
-  /** Responses carried only by OpenSSH exec stdout. */
+  /** Responses carried only by the transport's administrative output stream. */
   output: Writable
   /** Installed entry whose digest is compared by the client. */
   entryPath: string
@@ -52,7 +66,7 @@ export interface HelperTransport {
  * Run a helper until its channel closes or its client lease expires.
  * @param transport - private process streams, entry identity, and cancellation.
  */
-export async function runSshHelper(transport: HelperTransport): Promise<void> {
+export async function runSshHelper(transport: SshHelperIo): Promise<void> {
   if (process.platform !== 'linux' && process.platform !== 'darwin') throw new Error('SSH helper requires a POSIX host')
   transport.signal.throwIfAborted()
   const runtime = await services()
@@ -61,14 +75,13 @@ export async function runSshHelper(transport: HelperTransport): Promise<void> {
   const processes = new RemoteProcesses(ctx, root, SSH_MAX_PROCESS_HANDLES, 30_000)
   const lifetime = new AbortController()
   const iterators = new Map<SshTextStreamId, { iterator: AsyncIterator<string>; controller: AbortController }>()
-  let lease: NodeJS.Timeout | undefined
-  let leaseMs = 30_000
   let initialized = false
   let workspace = process.cwd()
   let cleanup: Promise<void> | undefined
+  const lease = new HelperLease(30_000, () => { peer.close(new Error('SSH helper client lease expired')) })
   const close = (): Promise<void> => {
     cleanup ??= (async () => {
-      if (lease !== undefined) clearTimeout(lease)
+      lease.stop()
       lifetime.abort(new Error('SSH helper is closing'))
       for (const record of iterators.values()) record.controller.abort(lifetime.signal.reason)
       await Promise.allSettled([...iterators.values()].map(async record => record.iterator.return?.()))
@@ -80,10 +93,6 @@ export async function runSshHelper(transport: HelperTransport): Promise<void> {
       }
     })()
     return cleanup
-  }
-  const touchLease = (): void => {
-    if (lease !== undefined) clearTimeout(lease)
-    lease = setTimeout(() => { peer.close(new Error('SSH helper client lease expired')) }, leaseMs)
   }
   const policy = async (raw: unknown, signal: AbortSignal): Promise<SandboxExecutionPolicy> => {
     const parsed = policySchema.parse(raw)
@@ -101,9 +110,8 @@ export async function runSshHelper(transport: HelperTransport): Promise<void> {
       }).strict().parse(raw)
       if (transport.kind === 'executable' && input.bootstrapPath !== undefined) throw new Error('Executable SSH helper uses its embedded PTC bootstrap')
       workspace = ctx.fs.processPath(await ctx.fs.resolve(input.workspace, { signal }))
-      leaseMs = input.leaseMs
       initialized = true
-      touchLease()
+      lease.touch(input.leaseMs)
       return {
         protocol: SSH_PROTOCOL_VERSION, hash: createHash('sha256').update(readFileSync(transport.entryPath)).digest('hex'),
         kind: transport.kind, platform: process.platform, nodeVersion: process.version, executable: process.execPath, root, workspace,
@@ -111,7 +119,7 @@ export async function runSshHelper(transport: HelperTransport): Promise<void> {
       }
     }
     if (!initialized || cleanup !== undefined) throw new Error('SSH helper is not accepting operations')
-    if (method === 'heartbeat') { object.parse(raw); touchLease(); return null }
+    if (method === 'heartbeat') { object.parse(raw); lease.touch(); return null }
     if (method === 'close') { object.parse(raw); await close(); return null }
     if (method === 'process.prepare') return processes.prepare(raw)
     if (method === 'process.start') return processes.start(processIdRequest.parse(raw).id, signal)
@@ -253,7 +261,7 @@ export async function runSshHelper(transport: HelperTransport): Promise<void> {
   const onAbort = (): void => { peer.close(new Error('SSH helper transport was terminated')) }
   transport.signal.addEventListener('abort', onAbort, { once: true })
   if (transport.signal.aborted) onAbort()
-  else touchLease()
+  else lease.touch()
   try { await closed.promise; await close() }
   finally { transport.signal.removeEventListener('abort', onAbort) }
 

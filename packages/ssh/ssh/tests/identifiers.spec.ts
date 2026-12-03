@@ -1,6 +1,5 @@
 import { expect, expectTypeOf, it } from 'vitest'
-import { preparedSchema, processIdSchema, textStreamIdSchema } from '../src/schemas.ts'
-import type { SshProcessId, SshTextStreamId } from '../src/schemas.ts'
+import { preparedSchema, processIdSchema, textStreamIdSchema, type SshProcessId, type SshTextStreamId } from '@moonweaveai/dsh-remote-helper'
 
 it('keeps process and text-stream identities distinct while retaining their UUID wire values', () => {
   const wire = 'a25daf3e-c6dd-4bb7-9f39-14f09eb2d155'

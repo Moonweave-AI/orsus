@@ -1,0 +1,37 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/ssh/remote-helper/README.md
+/:
+  en: 5d5883db8dcd0da8
+  zh: 9310d0d66ee9563a
+/moonweaveai-dsh-remote-helper:
+  en: 50e586a21ab8207e
+  zh: 1651bffddf1fa6ab
+/moonweaveai-dsh-remote-helper/summary:
+  en: b672797849182b41
+  zh: 1b15636ba57f7d48
+/moonweaveai-dsh-remote-helper/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 725b47765ee8f30b
+/moonweaveai-dsh-remote-helper/use-this-package:
+  en: e596b0cf157be1b2
+  zh: 83b360a948f907cf
+/moonweaveai-dsh-remote-helper/understand-the-implementation:
+  en: e945bf5fc8ce1945
+  zh: 4b4b0226d1ddc84f
+/moonweaveai-dsh-remote-helper/further-exploration:
+  en: 88a4f79dd41e1be0
+  zh: a3c504b09f94c109
+/moonweaveai-dsh-remote-helper/model-experience:
+  en: 4d88a0669ab98c53
+  zh: 201ea4048ca76eb0
+/moonweaveai-dsh-remote-helper/model-experience/kv-cache-effect:
+  en: bb2b4cae7d430d5b
+  zh: daa6f01fe6d15444
+/moonweaveai-dsh-remote-helper/known-limitations-and-deferred-work:
+  en: 9547b3d8774095e3
+  zh: eb8b7fec850122b3
+/moonweaveai-dsh-remote-helper/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: 8ec3e73528ddb1a6

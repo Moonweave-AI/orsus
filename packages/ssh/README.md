@@ -1,5 +1,5 @@
 ---
-description: "The POSIX SSH provider family: shared connection, remote filesystem, managed subprocesses and file-effect sandbox."
+description: "The POSIX remote-helper and SSH provider family: shared protocol and transport seam, OpenSSH connection, remote filesystem, managed subprocesses and file-effect sandbox."
 kind: "package-group"
 ---
 
@@ -22,11 +22,12 @@ This family runs files, ordinary processes, terminals and sandbox enforcement on
 
 | Package | Responsibility | Service |
 |---|---|---|
-| [`ssh`](ssh/README.md) | Connection, helper identity and transport lifecycle | `ctx.ssh` |
+| [`remote-helper`](remote-helper/README.md) | Wire protocol, schemas, TLS-PSK stream auth, verification, lease expiry and transport registry | `ctx.remoteHelper` |
+| [`ssh`](ssh/README.md) | OpenSSH transport, helper identity and connection lifecycle | `ctx.ssh` |
 | [`ssh-helper-runtime`](ssh-helper-runtime/README.md) | Private Node-free executable distribution | — |
-| [`fs-ssh`](fs-ssh/README.md) | Remote file identity, reads and guarded atomic mutations | `ctx.fs` |
-| [`subprocess-ssh`](subprocess-ssh/README.md) | Executable lookup, processes, control streams and terminals | `ctx.subprocess` |
-| [`sandbox-ssh`](sandbox-ssh/README.md) | Remote file-effect confinement and enforcement facts | `ctx.sandbox` |
+| [`fs-remote-helper`](fs-remote-helper/README.md) | Remote file identity, reads and guarded atomic mutations | `ctx.fs` |
+| [`subprocess-remote-helper`](subprocess-remote-helper/README.md) | Executable lookup, processes, control streams and terminals | `ctx.subprocess` |
+| [`sandbox-remote-helper`](sandbox-remote-helper/README.md) | Remote file-effect confinement and enforcement facts | `ctx.sandbox` |
 
 <a id="related-documentation"></a>
 ## Related documentation
