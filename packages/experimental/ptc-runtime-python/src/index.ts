@@ -755,7 +755,7 @@ export class PythonPtcRuntime extends PtcRuntime {
     maxLogBytes: z.number().default(65_536),
     maxValueBytes: z.number().default(32_768),
     graceMs: z.number().default(3_000),
-    pythonBin: z.string().optional(),
+    pythonBin: z.string(),
   })
 
   readonly language = 'python'
