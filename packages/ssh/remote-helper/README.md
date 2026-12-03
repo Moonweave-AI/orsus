@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`dsh-remote-helper` owns the shared remote-helper wire protocol, Zod schemas, TLS-PSK stream authentication, artifact verification, lease expiry, `HelperTransport` seam, and the `ctx.remoteHelper` transport and connection registry. Concrete transports such as `@moonweaveai/dsh-ssh` implement `HelperTransport`, while `@moonweaveai/dsh-fs-remote-helper`, `@moonweaveai/dsh-subprocess-remote-helper`, and `@moonweaveai/dsh-sandbox-remote-helper` consume any named `RemoteHelperConnection`.
+`dsh-remote-helper` owns the shared remote-helper wire protocol, Zod schemas, TLS-PSK stream authentication, artifact verification, lease expiry, `HelperTransport` seam, and the `ctx.remoteHelper` transport and connection registry. Concrete transports implement `HelperTransport`: `ssh` in `@moonweaveai/dsh-ssh`, and `exec-stdio` and `vsock` in this package, while `@moonweaveai/dsh-fs-remote-helper`, `@moonweaveai/dsh-subprocess-remote-helper`, and `@moonweaveai/dsh-sandbox-remote-helper` consume any named `RemoteHelperConnection`.
 
 ## Table of Contents
 
@@ -29,6 +29,8 @@ Mount `RemoteHelperService` to register transports (`registerTransport`), open t
 
 Implement `HelperTransport` (`kind`, `open(signal): Promise<HelperChannel>`, `close()`) to carry the framed RPC streams and raw data streams over a new carrier. `RemoteHelperClient` runs the versioned handshake, verifies the helper digest, runtime kind, and optional PTC bootstrap digest through `verifyHelperArtifact`, maintains the heartbeat loop through `startHelperHeartbeat`, and authenticates every data stream through `authenticateStream`.
 
+This package ships two carriers. `ExecStdioTransport` runs administrative RPC over the stdio of an `ExecSession` that the environment provider opens, and dials data streams on Unix sockets in a host directory bind-mounted into the environment (default guest path `/run/cantilune-helper`). `VsockTransport` dials a guest vsock port for the administrative channel and one port per data stream, whose number is the suffix of the helper-published path `<root>/vsock-<port>`; `hybridVsockDialer` serves Firecracker and Cloud Hypervisor host sockets, while Apple Virtualization providers supply their own `VsockDialer`. Resolve settings with `resolveExecStdioTransportConfig` or `resolveVsockTransportConfig` before constructing a transport; every field is explicit, and deadlines and ports are validated at load.
+
 -----
 
 <a id="understand-the-implementation"></a>
@@ -38,6 +40,8 @@ Implement `HelperTransport` (`kind`, `open(signal): Promise<HelperChannel>`, `cl
 <summary>Implementation internals — click to expand</summary>
 
 `SshRpcPeer` frames bounded length-prefixed JSON messages with reserved capacity for heartbeats, close, process termination, and text-stream close. `authenticateStream` binds every data stream to its administrative-channel 256-bit pre-shared key under TLSv1.2 `PSK-AES256-GCM-SHA384` without sending the key as payload data.
+
+Every carrier keeps the TLS-PSK stream authentication and artifact verification of `RemoteHelperClient` unchanged, so the carrier is trusted only to move bytes. `ExecStdioTransport` additionally refuses endpoint paths outside the guest directory, paths with `.`, `..` or empty segments, symlinks that resolve outside the host directory, and non-socket entries, because the environment can write that directory. The administrative channels have no authentication of their own: exec-stdio relies on the provider's exec session and vsock on the guest port being bound only by the helper image. Each transport opens one channel and does not reconnect; an unexpected session end or socket close reports an unconfirmed outcome to every pending request.
 
 `HelperLease` owns helper-side inactivity expiry and cancels cleanly on shutdown. `RemoteHelperClient` never reconnects or replays an ambiguous mutation after transport loss; disposal sends `close` when reachable, destroys TLS streams before their raw sockets, and awaits channel and transport quiescence.
 
@@ -68,7 +72,8 @@ This package contributes no request-prefix content. Its consumers own model-visi
 
 - The wire protocol remains POSIX-oriented; Windows helper endpoints are not supported.
 - Transport loss leaves in-flight remote operations unconfirmed and never replays them automatically.
-- Additional transports (`exec-stdio` and `vsock`) attach to `HelperTransport` in follow-up work.
+- The installed helper does not yet publish `vsock-<port>` stream paths or listen on a vsock administrative port; `VsockTransport` is verified against a fake helper until the guest image work lands.
+- Real-environment acceptance for `exec-stdio` is opt-in: `DSH_EXEC_STDIO_TEST_CONFIG` names an exec command and bind-mounted directory, and the test skips without it.
 
 <a id="dev-note"></a>
 ### Dev Note

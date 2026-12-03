@@ -79,6 +79,25 @@ export type {
   RemoteHelperPtcLaunch,
 } from './connection.ts'
 
+export {
+  EXEC_STDIO_GUEST_SOCKET_DIRECTORY,
+  ExecStdioTransport,
+  VsockTransport,
+  hostSocketPath,
+  hybridVsockDialer,
+  resolveExecStdioTransportConfig,
+  resolveVsockTransportConfig,
+  vsockPortFromEndpointPath,
+} from './transports/index.ts'
+export type {
+  ExecSession,
+  ExecStdioTransportRequest,
+  ExecStdioTransportSpec,
+  VsockDialer,
+  VsockTransportRequest,
+  VsockTransportSpec,
+} from './transports/index.ts'
+
 declare module '@moonweaveai/cordis' {
   interface Context { remoteHelper: RemoteHelperService }
 }
