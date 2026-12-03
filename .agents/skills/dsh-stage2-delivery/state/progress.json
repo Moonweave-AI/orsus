@@ -7,8 +7,21 @@
  "phase": "S0",
  "done": [],
  "merged": {},
- "inProgress": {},
- "parked": {},
+ "inProgress": {
+  "S0-1": {
+   "branch": "s2/S0/S0-1",
+   "started": "2026-12-03"
+  }
+ },
+ "parked": {
+  "S0-5": {
+   "condition": "owner decision",
+   "evidence": "Five Stage 1 items listed in state/decisions.md item 5",
+   "needed": "Owner answers for the trial and drill, bus_envelope recording, client-ui-knowledge, frame-time budgets, never-granted credential default",
+   "recommended": "Accept the recommendations in decisions.md item 5",
+   "blocks": []
+  }
+ },
  "skipped": {
   "S1-16": "D3 accepted 2026-12-03: hosted sandboxes only when a user needs them",
   "S3-5": "D7 accepted 2026-12-03: defer A2A until the domain packs land"
