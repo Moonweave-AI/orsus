@@ -150,6 +150,8 @@ export interface EgressRequest {
   readonly networkName: string
   /** Policy recorded in the environment's spec. */
   readonly policy: EgressPolicyRef
+  /** Host-side gateway address of the environment's internal network, which the egress listeners bind to and advertise. */
+  readonly listen: { readonly host: string }
 }
 
 /** Container settings and teardown handle returned by an egress attachment. */

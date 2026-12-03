@@ -164,7 +164,7 @@ describe('docker provider through ctx.environments', () => {
     ctx.provide('egress' as string, egress.seam)
     const spec = await ctx.environments.resolve({ provider: 'docker', network: { posture: 'strict' } })
     const record = await ctx.environments.provision(spec, OWNER, ACTOR)
-    expect(egress.attaches).toEqual([{ environmentId: record.id, networkName: `cantilune-net-${record.id}`, policy: { posture: 'strict' } }])
+    expect(egress.attaches).toEqual([{ environmentId: record.id, networkName: `cantilune-net-${record.id}`, policy: { posture: 'strict' }, listen: { host: '172.30.0.1' } }])
     expect(engine.containers.get(`cantilune-${record.id}`)?.body).toMatchObject({ Env: ['HTTPS_PROXY=http://172.20.0.1:3128'] })
   })
 

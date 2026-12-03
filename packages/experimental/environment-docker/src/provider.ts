@@ -484,7 +484,13 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
     signal?: AbortSignal,
   ): Promise<void> {
     const names = namesOf(this.docker.namePrefix, instance.id)
-    const egress = await seam?.attach({ environmentId: instance.id, networkName: names.network, policy: spec.network }, signal)
+    // `?.` skips evaluating the arguments, so no gateway address is read without a seam.
+    const egress = await seam?.attach({
+      environmentId: instance.id,
+      networkName: names.network,
+      policy: spec.network,
+      listen: await this.listenAddress(instance.id, names.network, signal),
+    }, signal)
     const socketDirectory = join(this.docker.socketRoot, instance.id)
     try {
       if (egress !== undefined) await this.admitEgress(instance.id, egress)
@@ -495,6 +501,19 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
       throw error
     }
     instance.egress = egress
+  }
+
+  /** Read the network's Host-side gateway address; an `Internal` network without one has no address the egress listeners could serve. */
+  private async listenAddress(id: EnvironmentId, network: string, signal?: AbortSignal): Promise<{ readonly host: string }> {
+    const host = await this.engine.networkGateway(network, signal)
+    if (host === undefined) {
+      throw new EnvironmentError(
+        `Docker environment '${id}' cannot use egress: the container engine reports no gateway address for its internal network, so no address is available for the egress listeners.`,
+        'ENVIRONMENT_PROVIDER_UNAVAILABLE',
+        { environmentId: id, provider: this.kind },
+      )
+    }
+    return { host }
   }
 
   /** Refuse an attachment whose advertised addresses a container cannot reach, then let the container user open its sockets. */
