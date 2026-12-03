@@ -546,6 +546,24 @@ describe('face-aware source classification', () => {
     expect(existsSync(join(root, 'packages/client/probe/lib'))).toBe(false)
   })
 
+  it('skips redundant per-project TypeScript diagnostics when generating Host Typert modules', async () => {
+    const { root, source } = generatedHostFixture('schema')
+    writeFileSync(
+      join(root, 'packages/client/probe/src/index.ts'),
+      `${source}\nexport const typeMismatch: number = 'not-a-number'\n`,
+    )
+
+    const state = await readPackageDependencyState(root, policy())
+    const subject = state.facts[0]
+    if (subject === undefined) throw new Error('generated Host fixture was not classified')
+
+    expect(subject.hostRuntimeExportUses).toContainEqual(expect.objectContaining({
+      packageName: 'zod', specifier: 'zod', exportName: 'z',
+      sourcePath: 'packages/client/probe/lib/typert.host.js',
+    }))
+    expect(existsSync(join(root, 'packages/client/probe/lib'))).toBe(false)
+  })
+
   it('counts browser imports, JSX, type-only references, and augmentations as development inputs', async () => {
     const subject = await sourceFacts({
       'src/index.ts': [

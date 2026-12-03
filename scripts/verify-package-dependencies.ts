@@ -351,11 +351,13 @@ function hasGeneratedHostExport(pkg: WorkspacePackageManifest): boolean {
     && nodeExportTargets((exports as Record<string, unknown>)['./typert']).includes('./lib/typert.host.js')
 }
 
-/** Generate Host modules in memory, without the build plugin's artifact writes. */
+/** Generate Host modules in memory, without the build plugin's artifact writes or redundant tsc diagnostics. */
 function generatedHostSources(root: string, packages: readonly WorkspacePackageManifest[]): ReadonlyMap<string, string> {
   const selected = packages.filter(hasGeneratedHostExport)
   if (selected.length === 0) return new Map()
-  const artifacts = new WorkspaceTypertGenerator(root).generate(selected.map(pkg => pkg.name), ['host'])
+  // TypeScript diagnostics are owned by `typecheck`; running per-package diagnostics here takes several minutes.
+  const artifacts = new WorkspaceTypertGenerator(root, { checkDiagnostics: false })
+    .generate(selected.map(pkg => pkg.name), ['host'])
   const sources = new Map(artifacts.map(artifact => [artifact.package, artifact.js]))
   for (const pkg of selected) {
     if (!sources.has(pkg.name)) throw new Error(`${pkg.manifestPath}: declared Host Typert export has no generated module`)
