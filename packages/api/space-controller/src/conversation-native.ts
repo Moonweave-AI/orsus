@@ -81,8 +81,8 @@ function isLocalOwnerUserSource(source: PromptSourceLike): boolean {
     return source.trust !== 'untrusted'
   }
   if (source.kind === 'chat') {
-    if (source.trust === 'untrusted') return false
-    return typeof source.author === 'string' && source.author.startsWith('human:')
+    // Chat delivery stamps `verified` only for an author with active owner standing; anything else fails closed.
+    return source.trust === 'verified' && typeof source.author === 'string' && source.author.startsWith('human:')
   }
   if (source.kind === 'duty-trigger') {
     if (source.trust === 'untrusted') return false
@@ -763,7 +763,7 @@ function fallbackV7QueryResult(
  */
 export function registerConversationAuthorization(ctx: Context): void {
   ctx.inject(['sessionProjections'], (scope) => {
-    scope.sessionProjections.register({ key: 'nativeConversationAuthorization', stateVersion: 4,
+    scope.sessionProjections.register({ key: 'nativeConversationAuthorization', stateVersion: 5,
       stateSchema: z.object({ localOwner: z.boolean(), modelId: z.string().nullable(), requestId: z.string().nullable(),
         continuationAllowed: z.boolean(), spaceId: z.string().nullable(), projectId: z.string().nullable(), pageId: z.string().nullable(),
         attempts: z.record(z.string(), z.object({ taskId: z.string(), spaceId: z.string(), sessionId: z.string(),

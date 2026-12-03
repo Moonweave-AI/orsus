@@ -198,7 +198,8 @@ it('rechecks read-only mode and edit confirmation even for cached successful mut
   // When ApprovalService exposes request() and approves, edit confirmation prompts and applies.
   let askedTool: string | undefined
   const approvalStub = ctx.get('approval')!
-  const prevRequest = approvalStub.request.bind(approvalStub)
+  // The fixture stub may lack request(); restore whatever own property it had.
+  const previous = Object.getOwnPropertyDescriptor(approvalStub, 'request')
   approvalStub.request = (req) => {
     askedTool = req.toolName
     return Promise.resolve('allowed-once' as const)
@@ -211,7 +212,8 @@ it('rechecks read-only mode and edit confirmation even for cached successful mut
     expect(allowed.isError).toBeFalsy()
     expect(ctx.spaceRegistry.listProjects(space.id, 'owner')).toHaveLength(2)
   } finally {
-    approvalStub.request = prevRequest
+    if (previous === undefined) Reflect.deleteProperty(approvalStub, 'request')
+    else Object.defineProperty(approvalStub, 'request', previous)
   }
 })
 
@@ -1164,7 +1166,7 @@ it('preserves local-owner Space access across inbox_decision wakeups and intra-t
   expect((await run('canti_content_read', { refs: [{ spaceId: space.id, nodeId: doc.page.id }], view: 'content' })).isError).toBe(true)
 })
 
-it('authorizes first-party space-chat, work, schedule, and internal duty-trigger prompts while blocking untrusted external triggers', async () => {
+it('authorizes first-party space-chat, work, schedule, internal duty-trigger, and verified chat prompts while blocking unverified chat and untrusted external triggers', async () => {
   const { ctx, session, run } = await fixture()
   const space = await ctx.spaceRegistry.createSpace('Workspace Entrypoints')
   const doc = await ctx.spaceRegistry.createPage({
@@ -1176,7 +1178,7 @@ it('authorizes first-party space-chat, work, schedule, and internal duty-trigger
     { kind: 'work', runId: 'run-1', taskId: 'CAN-1' },
     { kind: 'schedule' },
     { kind: 'duty-trigger', source: 'workspace:daily-check' },
-    { kind: 'chat', author: 'human:owner' },
+    { kind: 'chat', author: 'human:owner', trust: 'verified' },
   ] as const) {
     session.append('user/message', createUserMessage({
       content: [{ type: 'text', text: `Trigger from ${source.kind}` }],
@@ -1185,6 +1187,16 @@ it('authorizes first-party space-chat, work, schedule, and internal duty-trigger
     expect(ctx.sessionProjections.stateOf(session, 'nativeConversationAuthorization')).toMatchObject({ localOwner: true })
     const res = await run('canti_content_read', { refs: [{ spaceId: space.id, nodeId: doc.page.id }], view: 'content' })
     expect(res.isError).toBeFalsy()
+  }
+
+  // A human chat author without verified owner standing stays blocked.
+  for (const source of [{ kind: 'chat', author: 'human:guest' }, { kind: 'chat', author: 'human:owner', trust: 'untrusted' }] as const) {
+    session.append('user/message', createUserMessage({
+      content: [{ type: 'text', text: 'Chat message' }],
+      source: source as never,
+    }), { surfaceOp: 'append' })
+    expect(ctx.sessionProjections.stateOf(session, 'nativeConversationAuthorization')).toMatchObject({ localOwner: false })
+    expect((await run('canti_content_read', { refs: [{ spaceId: space.id, nodeId: doc.page.id }], view: 'content' })).isError).toBe(true)
   }
 
   // Unverified external webhook duty-trigger stays blocked.
