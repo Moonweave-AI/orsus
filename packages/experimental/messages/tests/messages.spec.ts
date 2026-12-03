@@ -1,7 +1,7 @@
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import z from '@moonweaveai/schemastery'
 import { applyCommittedWal, decryptSqlite, deriveEncKey, encryptSqlite, PAGE_SIZE, walFrameChecksum, walHeaderChecksum } from '../src/codec.ts'
 import { captureCapabilities } from '../src/capabilities.ts'
@@ -416,6 +416,32 @@ describe('plugin tools', () => {
     const memory = openService({ home, accountIds: ['account-1'], conversationIds: [] })
     memory.close()
     for (const dispose of cleanup.reverse()) await dispose()
+  })
+  it('polls the message runtime for automations on the supervision interval until disposed', async () => {
+    vi.useFakeTimers()
+    const cleanup: (() => void | Promise<void>)[] = []
+    const ingests: unknown[] = []
+    const bridge = {
+      get: () => ({ ingest: (event: unknown) => { ingests.push(event); return Promise.resolve() } }),
+      effect(work: () => () => void) { cleanup.push(work()) },
+    }
+    const ctx = {
+      get() { return undefined },
+      provide() { return () => {} },
+      inject(deps: string[], bind: (child: typeof bridge) => void) { if (deps.includes('automations')) bind(bridge) },
+      tools: { register() { return () => {} } },
+      async effect(work: () => Promise<() => void | Promise<void>>) { cleanup.push(await work()) },
+    }
+    try {
+      await apply(ctx as never, validateConfig({ runtimeEnabled: true, home: ':memory:', accountIds: ['account-1'], conversationIds: [] }))
+      expect(cleanup.length).toBeGreaterThan(1)
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect(vi.getTimerCount()).toBeGreaterThan(0)
+      for (const dispose of cleanup.reverse()) await dispose()
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
   })
   it('bridges synced WeChat/QQ messages into automations.ingest with deduplication', async () => {
     const svc = service(['account-1'])

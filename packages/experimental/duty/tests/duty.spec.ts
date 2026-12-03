@@ -675,6 +675,8 @@ describe('Duty Admission Subsystem', () => {
       { ...validBase, kind: '' },
       { ...validBase, origin: { source: '' } },
       { ...validBase, trust: 'invalid-trust' },
+      { ...validBase, principal: 7 },
+      { ...validBase, authorResident: 7 },
       { ...validBase, dedupeKey: 123 },
       { ...validBase, occurredAt: new Date(NaN) },
       { ...validBase, payload: 'not-an-array' },
@@ -1710,6 +1712,33 @@ describe('Duty Admission Subsystem', () => {
     expect(() => allowing.registerLifecycleAdmission({ deny: () => undefined })).toThrow(DutyError)
     await domain.close()
     await fresh.fiber.dispose()
+  })
+
+  it('trusts no human chat sender when no owner verifier is configured', async () => {
+    const domain = await ctx.storageDomain.open(dutyDomainSpec)
+    const service = new DutyServiceImpl(ctx, domain, ctx.residents, {
+      clock, globalDailyActivationCap: 3, directMessagesPerDay: 200, maxConcurrentThreads: 2,
+      memoryRecallLimit: 0, ledgerRetentionDays: 0, triggerLimits: () => false,
+    })
+    try {
+      await service.deliverDirectMessage({
+        eventId: TriggerEventId('chat:m1:res-alpha'),
+        residentId: residentA,
+        sender: { kind: 'human', principal: 'mika' },
+        conversationId: 'c1',
+        messageId: 'm1',
+        occurredAt: clock.now(),
+        content: 'hi',
+        message: createUserMessage({
+          content: [{ type: 'text', text: 'hi' }],
+          source: { kind: 'chat', messageId: 'm1', channelId: 'c1', author: 'human:mika', trust: 'verified' },
+        }),
+      })
+      expect(followupMessages[0]?.source).toMatchObject({ trust: 'untrusted' })
+    } finally {
+      service.dispose()
+      await domain.close()
+    }
   })
 
   it('drops a trigger whose lifecycle admission flips while a delivery hook runs, before any thread opens', async () => {

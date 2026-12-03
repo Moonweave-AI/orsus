@@ -177,6 +177,14 @@ describe('runUvFind', () => {
     }
   })
 
+  it('reports a uv executable that cannot start as spawn-failed', async () => {
+    const binDir = await makeTempDir('dsh-uv-unstartable-')
+    await writeExecutable(binDir, 'uv', '#!/nonexistent/dsh-interpreter\n')
+    vi.stubEnv('PATH', `${binDir}:/usr/bin:/bin`)
+
+    expect(runUvFind('3.12')).toMatchObject({ kind: 'spawn-failed', code: 'ENOENT' })
+  })
+
   it('ignores empty and relative PATH entries when locating uv', async () => {
     const binDir = await makeTempDir('dsh-uv-rel-path-')
     await writeExecutable(binDir, 'uv', '#!/bin/sh\nprintf "/hijacked/python3\\n"\n')

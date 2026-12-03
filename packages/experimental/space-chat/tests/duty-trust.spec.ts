@@ -13,7 +13,13 @@ import SpaceRegistry from '@moonweaveai/dsh-space'
 import { Config as ChatConfig, createSpaceChatPlugin } from '../src/index.ts'
 import { respondDuty, view } from './harness.ts'
 
-async function bootIntegration(options: { chatClaimsAllOwners?: boolean } = {}) {
+interface IntegrationOptions {
+  readonly chatClaimsAllOwners?: boolean
+  /** Provide extra Host services before the chat plugin mounts. */
+  readonly prepare?: (ctx: Context, ids: { readonly otherSpaceId: string; readonly ownerPrincipal: string }) => void
+}
+
+async function bootIntegration(options: IntegrationOptions = {}) {
   const ctx = new Context()
   const clock = createFakeClock(new Date('2026-11-12T18:00:00.000Z'))
   await mountMemoryStorageDomain(ctx)
@@ -70,6 +76,7 @@ async function bootIntegration(options: { chatClaimsAllOwners?: boolean } = {}) 
     }),
   } as Partial<HumanInboxService> as HumanInboxService)
 
+  options.prepare?.(ctx, { otherSpaceId: viewerSpace.id, ownerPrincipal: owner.principalId })
   let next = 0
   const createId = () => `${++next}`
   await ctx.plugin(createAgentBusPlugin({ clock, createId }), BusConfig({})).await()
@@ -94,7 +101,7 @@ async function bootIntegration(options: { chatClaimsAllOwners?: boolean } = {}) 
     scope: { kind: 'space', ref: space.id },
     members: [ownerRef, memberRef, agentARef, agentBRef],
   })
-  return { ctx, space, channel, ownerRef, memberRef, agentARef, agentBRef, followups }
+  return { ctx, space, viewerSpace, channel, ownerRef, memberRef, agentARef, agentBRef, followups }
 }
 
 describe('space-chat and DutyService admission trust integration', () => {
@@ -151,5 +158,52 @@ describe('space-chat and DutyService admission trust integration', () => {
       expect.objectContaining({ status: 'delivered', resident: h.agentARef.resident, via: 'duty' }),
     ])
     expect(h.followups[0]?.source).toMatchObject({ kind: 'duty-trigger', trust: 'untrusted' })
+  })
+
+  describe('owner lookup from mounted Host services', () => {
+    const provide = (ctx: Context, name: string, value: unknown): void => { ctx.provide(name as never, value as never) }
+    const orphanChannel = (h: Awaited<ReturnType<typeof bootIntegration>>) => h.ctx.spaceChat.createChannel({
+      scope: { kind: 'space', ref: 'unregistered-space' },
+      members: [h.ownerRef, h.memberRef, h.agentARef],
+    })
+    const trustOf = async (h: Awaited<ReturnType<typeof bootIntegration>>, channelId: typeof h.channel.id, author: MemberRef) =>
+      (await h.ctx.spaceChat.postMessage(author, { channelId, content: 'Hello @agent:resident-a' })).trigger.trust
+
+    it('also counts ownership of the organization pages Space', async () => {
+      const h = await bootIntegration({ prepare: (ctx, ids) => { provide(ctx, 'organizationPagesSpace', ids.otherSpaceId) } })
+      expect(await trustOf(h, h.channel.id, h.memberRef)).toBe('verified')
+    })
+
+    it('rejects a sender that is not a registered human principal', async () => {
+      const h = await bootIntegration()
+      const ghost: MemberRef = { kind: 'human', principal: 'unregistered-principal' }
+      const channel = await h.ctx.spaceChat.createChannel({ scope: { kind: 'space', ref: h.space.id }, members: [ghost, h.agentARef] })
+      expect(await trustOf(h, channel.id, ghost)).toBe('untrusted')
+    })
+
+    it('uses the local Space owner resolver when no registry Space matches the channel', async () => {
+      const h = await bootIntegration({
+        prepare: (ctx, ids) => { provide(ctx, 'resolveLocalSpaceOwner', () => ({ principalId: ids.ownerPrincipal })) },
+      })
+      const channel = await orphanChannel(h)
+      expect(await trustOf(h, channel.id, h.ownerRef)).toBe('verified')
+      expect(await trustOf(h, channel.id, h.memberRef)).toBe('untrusted')
+    })
+
+    it('falls back to the organization owner check and fails closed when it throws', async () => {
+      const org = await bootIntegration({
+        prepare: (ctx, ids) => {
+          provide(ctx, 'resolveLocalSpaceOwner', () => undefined)
+          provide(ctx, 'org', { isOwner: (principal: string) => principal === ids.ownerPrincipal })
+        },
+      })
+      const orgChannel = await orphanChannel(org)
+      expect(await trustOf(org, orgChannel.id, org.ownerRef)).toBe('verified')
+      expect(await trustOf(org, orgChannel.id, org.memberRef)).toBe('untrusted')
+      const closed = await bootIntegration({
+        prepare: (ctx) => { provide(ctx, 'org', { isOwner: () => { throw new Error('registry closed') } }) },
+      })
+      expect(await trustOf(closed, (await orphanChannel(closed)).id, closed.ownerRef)).toBe('untrusted')
+    })
   })
 })

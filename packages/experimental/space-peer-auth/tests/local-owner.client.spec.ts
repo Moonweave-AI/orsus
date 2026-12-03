@@ -38,6 +38,80 @@ function fakeRemote(answer: () => Promise<Answer>) {
   return { remote, calls }
 }
 
+describe('local owner binding Space selection', () => {
+  const other: SpaceLocalOwnerResult = { owner: { spaceId: 'space-2' as never, principalId: 'principal-2' as never } }
+  const boot = async (select?: (spaceId: string, signal: AbortSignal) => Promise<SpaceLocalOwnerResult | undefined>, initial = 1) => {
+    const connection = fakeGeneration(initial)
+    const { remote, calls } = fakeRemote(async () => ({ ok: true, value: owner }))
+    const lifetime = new AbortController()
+    const binding = createLocalOwnerBinding(connection.generation, remote, lifetime.signal, undefined, undefined, select)
+    await vi.waitFor(() => { expect(binding.getSnapshot('space-1')).toBeDefined() })
+    return { binding, calls, connection, lifetime }
+  }
+
+  it('switches the lease to the Space the Host selected', async () => {
+    const select = vi.fn(async () => other)
+    const { binding } = await boot(select)
+    const notified = vi.fn()
+    binding.subscribe(notified)
+    await binding.selectSpace?.('space-2')
+    expect(select).toHaveBeenCalledWith('space-2', expect.any(AbortSignal))
+    expect(binding.getPrincipalId?.('space-2')).toBe('principal-2')
+    expect(binding.getSnapshot('space-1')).toBeUndefined()
+    expect(notified).toHaveBeenCalled()
+  })
+
+  it('does nothing when that Space is already leased, the Connection has no generation, or the binding ended', async () => {
+    const select = vi.fn(async () => other)
+    const { binding, connection, lifetime } = await boot(select)
+    await binding.selectSpace?.('space-1')
+    connection.change(undefined)
+    await binding.selectSpace?.('space-2')
+    lifetime.abort()
+    await binding.selectSpace?.('space-2')
+    expect(select).not.toHaveBeenCalled()
+  })
+
+  it('looks the owner up again when the Host cannot switch Spaces', async () => {
+    const { binding, calls } = await boot(undefined)
+    await binding.selectSpace?.('space-2')
+    await vi.waitFor(() => { expect(calls).toHaveLength(2) })
+  })
+
+  it('looks the owner up again when the Host selects no owner or the request fails', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const none = await boot(async () => undefined)
+    await none.binding.selectSpace?.('space-2')
+    await vi.waitFor(() => { expect(none.calls).toHaveLength(2) })
+    expect(error).not.toHaveBeenCalled()
+    const failing = await boot(async () => { throw new Error('select refused') })
+    await failing.binding.selectSpace?.('space-2')
+    expect(error).toHaveBeenCalledWith('[space-peer-auth] active Space switch failed', expect.any(Error))
+    await vi.waitFor(() => { expect(failing.calls).toHaveLength(2) })
+  })
+
+  it('drops a selection that finishes after the binding ended', async () => {
+    const pending = Promise.withResolvers<SpaceLocalOwnerResult | undefined>()
+    const { binding, lifetime } = await boot(() => pending.promise)
+    const selecting = binding.selectSpace?.('space-2')
+    lifetime.abort()
+    pending.resolve(other)
+    await selecting
+    expect(binding.getPrincipalId?.('space-2')).toBeUndefined()
+  })
+
+  it('stays quiet about a failed selection that was superseded by the end of the binding', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const pending = Promise.withResolvers<SpaceLocalOwnerResult | undefined>()
+    const { binding, lifetime } = await boot(() => pending.promise)
+    const selecting = binding.selectSpace?.('space-2')
+    lifetime.abort()
+    pending.reject(new Error('aborted'))
+    await selecting
+    expect(error).not.toHaveBeenCalled()
+  })
+})
+
 describe('local owner binding', () => {
   it('keeps one identity across renewals of the same owner and ends it when the generation is replaced', async () => {
     const connection = fakeGeneration(1)

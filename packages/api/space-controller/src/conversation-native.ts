@@ -415,13 +415,13 @@ function isNotFoundError(error: unknown): boolean {
 /** Apply a task patch through the workspace domain and return the stored task projection, or undefined when the update or re-read fails. */
 async function applyV7TaskPatch(
   domain: WorkspaceDomainQueryFace,
+  act: NonNullable<WorkspaceDomainQueryFace['act']>,
   taskId: string,
   patch: Record<string, JsonValue>,
   actor: WorkspaceDomainActor,
   spaceId: string,
 ): Promise<JsonValue | undefined> {
-  if (domain.act === undefined) return undefined
-  const updated = await domain.act('updateTask', { id: taskId, patch }, actor)
+  const updated = await act('updateTask', { id: taskId, patch }, actor)
   if (!updated.ok) return undefined
   const stored = lookupV7Entity(domain, 'task', taskId, actor)
   if (stored === undefined) return undefined
@@ -516,6 +516,7 @@ async function tryV7WorkspaceOperation(
   }
 
   if (typeof domain.act !== 'function') return undefined
+  const act = domain.act.bind(domain)
 
   if (operation === 'taskApply') {
     assertMutation()
@@ -577,7 +578,7 @@ async function tryV7WorkspaceOperation(
       const current = lookupV7Entity(domain, 'task', taskId, actor)
       return current === undefined ? undefined : json({ task: formatV7Task(current, spaceId), ...formatV7Task(current, spaceId) })
     }
-    return applyV7TaskPatch(domain, taskId, patch, actor, spaceId)
+    return applyV7TaskPatch(domain, act, taskId, patch, actor, spaceId)
   }
 
   if (operation === 'taskTransition') {
@@ -591,7 +592,7 @@ async function tryV7WorkspaceOperation(
       ...mapped.blocked === undefined ? {} : { blocked: mapped.blocked },
       ...transition === 'cancel' && typeof fields['reason'] === 'string' ? { canceledReason: fields['reason'] } : {},
     }
-    return applyV7TaskPatch(domain, taskId, patch, actor, spaceId)
+    return applyV7TaskPatch(domain, act, taskId, patch, actor, spaceId)
   }
 
   if (operation === 'projectApply') {

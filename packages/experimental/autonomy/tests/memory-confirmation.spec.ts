@@ -156,6 +156,58 @@ describe('memory confirmation', () => {
   })
 })
 
+describe('memory confirmation handler ownership', () => {
+  it('keeps a newer handler when a stale registration is disposed again', async () => {
+    const service = new AutonomyServiceImpl(DEFAULT_MERGE_DEPLOY_PATTERNS, () => true)
+    const stale = service.registerMemoryConfirmation(() => Promise.resolve())
+    stale()
+    const current = vi.fn(() => Promise.resolve())
+    service.registerMemoryConfirmation(current)
+    stale()
+    const confirmation: MemoryConfirmation = {
+      residentId: request.residentId, fact: FACT, principal: 'owner', itemId: InboxItemId('item-2'), at: DECIDED_AT,
+    }
+    await service.applyMemoryConfirmation(confirmation)
+    expect(current).toHaveBeenCalledWith(confirmation)
+  })
+})
+
+describe('approved inbox decisions as input', () => {
+  const make = (verifies: boolean) => new AutonomyServiceImpl(
+    DEFAULT_MERGE_DEPLOY_PATTERNS, () => true, () => undefined, () => verifies, () => false,
+  )
+  const approval = (verdict: string): MessageSource => ({ kind: 'inbox_decision', verdict } as MessageSource)
+
+  it('verifies a turn that has no other input when the human approved', () => {
+    const service = make(true)
+    const agent = agentOf('s-approved')
+    service.observeSessionEvent(agent.session, agent.session.append('turn/start', { turn: 1 }))
+    const user = agent.session.append('user/message', createUserMessage({
+      source: approval('approved'), content: [{ type: 'text', text: 'approved' }],
+    }), { surfaceOp: 'append' })
+    service.observeSessionEvent(agent.session, user)
+    expect(service.turnInputTrust(agent.session)).toBe('verified')
+  })
+
+  it('leaves the turn unverified for a rejected decision or a Session that does not verify', () => {
+    const verifying = make(true)
+    const rejected = agentOf('s-rejected')
+    verifying.observeSessionEvent(rejected.session, rejected.session.append('turn/start', { turn: 1 }))
+    verifying.observeSessionEvent(rejected.session, rejected.session.append('user/message', createUserMessage({
+      source: approval('rejected'), content: [{ type: 'text', text: 'no' }],
+    }), { surfaceOp: 'append' }))
+    expect(verifying.turnInputTrust(rejected.session)).not.toBe('verified')
+
+    const closed = make(false)
+    const agent = agentOf('s-not-verified')
+    closed.observeSessionEvent(agent.session, agent.session.append('turn/start', { turn: 1 }))
+    closed.observeSessionEvent(agent.session, agent.session.append('user/message', createUserMessage({
+      source: approval('approved'), content: [{ type: 'text', text: 'yes' }],
+    }), { surfaceOp: 'append' }))
+    expect(closed.turnInputTrust(agent.session)).not.toBe('verified')
+  })
+})
+
 describe('human inbox port memory confirmation', () => {
   function inbox() {
     const posted: NewInboxItem[] = []
