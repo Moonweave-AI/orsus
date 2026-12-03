@@ -64,7 +64,7 @@
 
 [`@moonweaveai/dsh-experimental-environment-egress`](../../packages/experimental/environment-egress/README.zh.md) 挂载 `ctx.egress`（`EgressService`），其 `attach()` 的请求与结果字段与 Docker 提供方的 `EgressSeam` 相同；提供方通过插件选项接收它，环境内不做 TLS 拦截，也不安装 CA：
 
-- **凭据网关。** 每个已挂载的环境拥有一个私有宿主机 Unix 套接字（绑定挂载至 `/run/cantilune-egress/gateway.sock`）和一个对外暴露为 `gateway.cantilune.internal` 且需要每次挂载专属令牌的可选 TCP 监听器。对 `/<service>/…` 的请求先校验智能体授权（未知服务或未授权智能体返回 `CREDENTIAL_NOT_GRANTED`），拒绝路径中的穿越与编码分隔符，按请求从 `ctx.credentials` 解析 `CredentialRef`，仅在宿主机到上游的 HTTPS 跳上注入密钥，并返回不含密钥值与宿主机路径的清理错误。`POST /_git/credential` 向 `git-credential-cantilune` 助手发放 `https` 仓库的凭据，其 `store` 与 `erase` 操作均为空操作；助手脚本尚未安装到 `env-core` 镜像中。
+- **凭据网关。** 每个已挂载的环境拥有一个私有宿主机 Unix 套接字（绑定挂载至 `/run/cantilune-egress/gateway.sock`）和一个对外暴露为 `gateway.cantilune.internal` 且需要每次挂载专属令牌的可选 TCP 监听器。对 `/<service>/…` 的请求先校验智能体授权（未知服务或未授权智能体返回 `CREDENTIAL_NOT_GRANTED`），拒绝路径中的穿越与编码分隔符，按请求从 `ctx.credentials` 解析 `CredentialRef`，仅在宿主机到上游的 HTTPS 跳上注入密钥，并返回不含密钥值与宿主机路径的清理错误。已配置的 git 远端使用同一路由与检查：`attach()` 返回 `GIT_CONFIG_*` 条目，把 `https://<host>/…` 改写为网关的 `/<name>/…` 路由并发送挂载令牌，网关在通往上游的跳上以 HTTP Basic 认证添加凭据，并不缓冲地流式传输智能 HTTP 请求与响应。环境可读取的任何响应或设置都不含该凭据。
 - **SNI/DNS 正向代理。** 按环境正向代理评估连接上的每个普通 HTTP 请求、必须以 SNI 与 `CONNECT` 主机一致的 ClientHello 开头的 `CONNECT` 隧道、按 SNI 处理的原始 TLS（拒绝 ECH、ESNI 与缺失的名称）以及 UDP DNS 查询，从不解密 TLS。它对每个名称只解析一次，拒绝回环、私有与元数据地址的应答，只拨号已检查过的地址，并强制执行 `balanced`、`strict` 或 `disabled` 姿态、全局与按环境允许/拒绝列表及允许的目标端口，对被拒请求返回 `EGRESS_DENIED`。
 - **即时放宽、污染切换与审计。** 策略持久化于 `egress_policy` 存储域（`egress_policies` 表，基于 `revision` 执行比较并交换）。通过 `widenPolicy()` 提交的已审批放宽在下一次请求即刻生效；`setTainted(id, true)` 立即将环境切换为 `strict` 允许列表、关闭更严格列表所拒绝的已打开连接，并阻止带凭据写操作，直至清除。每次决策以容错派发方式发往 `onAudit()` 订阅者与 `egress/audit`。
 

@@ -1,5 +1,5 @@
 ---
-description: "面向隔离环境的宿主机反向代理凭据网关、git 凭据助手、无 TLS 拦截的 SNI/DNS 正向代理、出站策略与审计流。"
+description: "面向隔离环境的宿主机反向代理凭据网关（含带凭据的 git 远端）、无 TLS 拦截的 SNI/DNS 正向代理、出站策略与审计流。"
 kind: "package-reference"
 ---
 
@@ -60,15 +60,13 @@ kind: "package-reference"
 | `gatewayHostname`、`gatewayTcpHost`、`gatewayTcpPort`、`gatewayAdvertiseIp` | `'gateway.cantilune.internal'`、`'127.0.0.1'`、`0`、自动推导 | 由每次挂载专属令牌保护的可选 TCP 网关监听器，以及暴露给环境 `/etc/hosts` 的主机映射。`gatewayTcpHost` 为空时禁用该监听器。 |
 | `proxyBindHost`、`proxyBindPort`、`proxyAdvertiseHost` | `'127.0.0.1'`、`0`、实际绑定地址 | 每个正向代理的监听地址与端口，以及容器通过其他地址访问时写入 `HTTP_PROXY` 的主机。 |
 | `dnsForwarderEnabled`、`dnsBindHost`、`dnsBindPort`、`dnsAdvertiseHost`、`dnsTtlSeconds` | `true`、`'127.0.0.1'`、`0`、实际绑定地址、`5` | 按环境 UDP DNS 转发器：对策略拒绝的域名返回 `REFUSED`，并可设置对外地址与应答 TTL。 |
-| `gitCredentialHelperPath` | `'/usr/local/bin/git-credential-cantilune'` | 在 `GIT_CREDENTIAL_HELPER` 中暴露的容器内助手路径，并通过 `GIT_CONFIG_*` 配置为 `credential.helper`。 |
 | `strictAllowDomains`、`balancedAllowDomains`、`balancedWriteDomains`、`denyDomains` | 包源/学术默认列表、`[]`、`[]` | 经校验的精确或 `*.` 域名列表；显式拒绝规则始终优先于允许列表。 |
 | `balancedAllowGeneralHttpRead`、`allowedPorts` | `true`、`[80, 443]` | 控制未受污染 `balanced` 姿态下的普通 HTTP `GET`/`HEAD` 读取以及允许的 TCP 目标端口。 |
 | `upstreamTimeoutMs`、`handshakeTimeoutMs`、`maxClientHelloBytes`、`maxGatewayBodyBytes`、`maxAuditEntries` | `30000`、`10000`、`16384`、`16777216`、`10000` | 经校验的超时、解析缓冲区上限、请求体上限与内存审计环形缓冲区容量。 |
-| `gitCredentialMaxBodyBytes`、`gitCredentialMaxResponseBytes`、`gitCredentialTimeoutMs` | `16384`、`65536`、`10000` | 一次 git 凭据请求的大小上限、助手接受的应答上限与助手的截止时间。 |
 | `upstreamCaPems` | `[]` | 网关上游额外信任的 PEM 证书（例如私有 CA）；系统根证书仍然受信。 |
-| `services`、`gitServices` | `{}` | 已配置的 HTTPS 反向代理服务（`/<service>/…`）与 `/_git/credential` 主机条目及按智能体授权列表。git 条目可设置 `pathPrefix` 与 `allowWhenTainted`，服务可设置 `allowWriteWhenTainted`。 |
+| `services`、`gitServices` | `{}` | 已配置的 HTTPS 反向代理服务与 git 远端，均以 `/<name>/…` 提供并带按智能体授权列表。git 远端可设置 `pathPrefix`、`username` 与 `allowWhenTainted`，服务可设置 `allowWriteWhenTainted`。git 远端需要 TCP 网关监听器。 |
 
-[配置目录](../../../docs/config-catalog.zh.md#moonweaveaidsh-experimental-environment-egress)列出全部可接受字段。未知配置键、非 `https:` 网关上游、URL 内嵌凭据、非法域名模式、重复的 git `(host, pathPrefix)`、非法证书、非法 `CredentialRef` 名称、超出 Unix 套接字路径长度的 `socketRoot` 以及越界数值在加载时即失败，不会注册任何服务。
+[配置目录](../../../docs/config-catalog.zh.md#moonweaveaidsh-experimental-environment-egress)列出全部可接受字段。未知配置键、非 `https:` 网关上游、URL 内嵌凭据、非法域名模式、重复的 git `(host, pathPrefix)`、与服务同名的 git 远端、没有 TCP 网关监听器的 `gitServices`、非法证书、非法 `CredentialRef` 名称、超出 Unix 套接字路径长度的 `socketRoot` 以及越界数值在加载时即失败，不会注册任何服务。
 
 ### 挂载环境与实时更新策略
 
@@ -111,7 +109,7 @@ await attachment.release()
 
 **凭据网关。** 路由形如 `/<service>/<path>`。每个路径段先做百分号解码，若为 `.`、`..` 或含分隔符、反斜杠、NUL 字节则拒绝。网关丢弃逐跳头、调用方的所有 `Authorization` 头以及被注入的头或查询参数（不区分大小写匹配），每次请求现解析 `credentialRef` 使轮换立即生效，仅在通往上游的 HTTPS 跳上注入密钥，并从上游响应头中遮蔽密钥的原文、URL 编码与 Base64 形式。超过 `maxGatewayBodyBytes` 的请求体得到带 `Connection: close` 的 `413`。上游请求会被跟踪，客户端离开或网关关闭时即销毁。
 
-**git 凭据。** `POST /_git/credential` 只接受 `protocol: "https"`、主机端口 `443` 与规范化后的仓库路径。`pathPrefix` 匹配该前缀、其子路径以及带 `.git` 的前缀，取最长匹配。污染状态下拒绝发放凭据，除非条目设置 `allowWhenTainted`。`store` 与 `erase` 不执行任何操作。助手脚本限制从 `git` 与网关读取的数据量，并在截止时间停止。
+**git 远端。** 每个 `gitServices` 条目都是指向 `https://<host>` 的网关路由 `/<name>/…`。`attach()` 返回的 `GIT_CONFIG_*` 条目让 `git` 把 `https://<host>/<pathPrefix>` 改写为 `<网关 URL>/<name>/<pathPrefix>`（`url.<base>.insteadOf`），并以 `http.extraHeader` 发送按挂载的网关令牌；环境内不存在凭据助手、助手脚本或凭据端点。该路由只服务智能 HTTP：`GET …/info/refs?service=git-upload-pack` 或 `git-receive-pack`，以及 `POST …/git-upload-pack` 或 `git-receive-pack`。其他路径、方法或查询得到 `EGRESS_DENIED`；`pathPrefix`（该前缀、其子路径以及带 `.git` 的前缀）之外的仓库得到 `CREDENTIAL_NOT_GRANTED`。通过授权、污染与凭据检查后，网关解析 `credentialRef`，在通往上游的跳上添加使用 `username` 的 HTTP Basic 认证，并不缓冲地流式传输请求与响应正文，因此大包与分块包不受 `maxGatewayBodyBytes` 限制。污染状态下拒绝 git 请求，除非条目设置 `allowWhenTainted`。拒绝沿用与其他网关决策相同的带类型错误与 `git-credential` 审计记录。
 
 **无 TLS 拦截的正向代理。** Node 的 HTTP 解析器负责切分普通 HTTP，因此保持连接上的每个请求都按自身的方法、目标与 `Host` 头单独评估；`Host` 不匹配、URL 内嵌凭据与相对目标得到 `400`。`CONNECT` 仅限 TLS：客户端首批字节必须是 ClientHello，其 SNI 须等于 `CONNECT` 主机，80 端口上的其他协议被拒绝。SNI 解析器扫描全部扩展，拒绝 ECH 与 ESNI、重复的 `server_name` 扩展以及缺失的名称。域名只解析一次，只要任一应答属于回环、私有、链路本地、元数据、IPv4 映射、NAT64、6to4 或 Teredo 地址，代理就拒绝连接，并且只拨号已检查过的地址，所以 DNS 重绑定无法改变已批准名称的去向。IP 字面量与数字形式的主机写法（`2130706433`、`0x7f.1`、`[::ffff:7f00:1]`）在解析前即被拒绝。`setTainted` 与策略变更会重新评估所有已打开的连接，并关闭不再允许的连接（审计记录为 `tunnel-revoke`）。
 
@@ -120,12 +118,11 @@ await attachment.release()
 | 源文件 | 职责 |
 |---|---|
 | [`src/service.ts`](src/service.ts) | `ctx.egress`：挂载、策略存储、污染、审计 |
-| [`src/gateway.ts`](src/gateway.ts) | 凭据网关与 git 凭据端点 |
+| [`src/gateway.ts`](src/gateway.ts) | 凭据网关，含流式传输的 git 远端 |
 | [`src/forward-proxy.ts`](src/forward-proxy.ts) | 普通 HTTP、`CONNECT` 与原始 TLS 处理及固定地址拨号 |
 | [`src/sni.ts`](src/sni.ts) | ClientHello 解析器 |
 | [`src/dns.ts`](src/dns.ts) | UDP DNS 转发器 |
 | [`src/policy.ts`](src/policy.ts) | 域名评估与地址分类 |
-| [`src/git-credential.ts`](src/git-credential.ts) | 助手客户端与生成的脚本 |
 
 </details>
 
@@ -160,10 +157,10 @@ await attachment.release()
 <a id="known-limitations-and-deferred-work"></a>
 
 - **容器无法访问默认监听器。** 它们绑定并对外宣告 `127.0.0.1`，在 Docker 内部网络上那是容器自己的回环。依赖 `HTTP_PROXY` 或 TCP 网关之前，需把 `proxyBindHost`、`proxyAdvertiseHost`、`gatewayTcpHost`、`gatewayAdvertiseIp` 及 DNS 对应项设为网络可达的地址。
-- **`environment-docker` 尚未使用 `ctx.egress`。** 它只通过插件选项接收 `EgressSeam`，因此从 `cordis.yml` 同时挂载两个插件时容器没有出站；`env-core` 镜像也没有安装 `git-credential-cantilune`。`0o600` 套接字可能无法被无 root 容器用户读取。
+- **`environment-docker` 尚未使用 `ctx.egress`。** 它只通过插件选项接收 `EgressSeam`，因此从 `cordis.yml` 同时挂载两个插件时容器没有出站。`0o600` 套接字可能无法被无 root 容器用户读取。
 - **无法自定义基础 URL 的客户端留在宿主机侧。** 由于不安装 TLS 拦截根 CA，任何需要密钥且无法修改基础 URL 的 SDK 或 CLI 必须作为宿主机侧 MCP 服务器运行，而非放入隔离环境内。
 - **污染信号需显式触发。** 调用方直接调用 `ctx.egress.setTainted(environmentId, boolean)`；目前没有子系统自动传播轮次污染。
-- **git 助手把令牌交给 `git`。** 密钥从不出现在环境变量、文件或参数中，`store` 与 `erase` 为空操作，但 `git` 进程与助手会在一次 HTTPS 操作期间于内存中持有令牌。可通过 `/<service>/…` 访问的仓库可避免这种暴露。仅对其凭据可承受污染风险的仓库设置 `allowWhenTainted`。
+- **git 远端只覆盖经 TCP 网关的智能 HTTP。** git 无法连接 Unix 套接字，因此通过 `gatewayHostname` 与 `GIT_CONFIG_*` 中的令牌访问网关。哑 HTTP、Git LFS 与 `ssh://` 远端会被拒绝或不被改写，上游重定向也不会被改写，被重定向的请求会不带凭据离开网关。仅对其凭据可承受污染风险的仓库设置 `allowWhenTainted`，因为同一远端同时服务拉取与推送。
 - **ClientHello 检查无法看穿 GREASE ECH。** 带有 ECH 扩展的 ClientHello 即使外层 SNI 被允许也会被拒绝，因此总是发送 GREASE ECH 的客户端需要关闭 ECH。
 - **网关 TCP 端口复用。** 固定的 `gatewayTcpPort` 只能服务一个已挂载环境；在同一端口挂载第二个环境会失败。
 

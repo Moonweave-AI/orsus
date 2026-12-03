@@ -1805,8 +1805,6 @@ export interface Config {
   dnsAdvertiseHost: string
   /** TTL in seconds of DNS answers returned by the forwarder; kept short so answers do not outlive policy changes. */
   dnsTtlSeconds: number
-  /** In-container executable path of the `git` credential helper. */
-  gitCredentialHelperPath: string
   /** Domain patterns permitted under `'strict'` posture and during tainted turns. */
   strictAllowDomains: string[]
   /** Additional domain patterns permitted under untainted `'balanced'` posture. */
@@ -1827,19 +1825,13 @@ export interface Config {
   maxClientHelloBytes: number
   /** Maximum request body bytes accepted by the credential gateway. */
   maxGatewayBodyBytes: number
-  /** Maximum `/_git/credential` request body bytes. */
-  gitCredentialMaxBodyBytes: number
-  /** Maximum `/_git/credential` response bytes accepted by the git credential client. */
-  gitCredentialMaxResponseBytes: number
-  /** Deadline in milliseconds for one git credential client request to the gateway. */
-  gitCredentialTimeoutMs: number
   /** Host-only CA certificates (PEM) trusted when the gateway dials configured HTTPS upstreams, for private enterprise CAs. */
   upstreamCaPems: string[]
   /** Maximum retained in-memory audit events per service instance. */
   maxAuditEntries: number
   /** Reverse-proxy credential services keyed by `/<service>` route segment. */
   services: Record<string, GatewayServiceInput>
-  /** Git credential host entries served by `/_git/credential`, keyed by logical name. */
+  /** Git remotes the gateway reverse-proxies at `/<name>/...` with the credential added Host-side, keyed by route segment. */
   gitServices: Record<string, GitCredentialServiceInput>
 }
 
@@ -1861,19 +1853,19 @@ export interface GatewayServiceInput {
   allowWriteWhenTainted?: boolean
 }
 
-/** One git host credential mapping configured on the Host credential gateway (unvalidated input). */
+/** One git remote served through the Host credential gateway (unvalidated input). */
 export interface GitCredentialServiceInput {
   /** Target git hostname (for example `'github.com'`). */
   host: string
-  /** Optional repository path prefix matched against the git `path` attribute. */
+  /** Optional repository path prefix; the service serves only repositories at or below it. */
   pathPrefix?: string
   /** Name of the `ctx.credentials` reference resolved per request. */
   credentialRef: string
-  /** Git username returned alongside the resolved secret (defaults to `'x-access-token'`). */
+  /** HTTP Basic username the gateway pairs with the resolved secret upstream (defaults to `'x-access-token'`). */
   username?: string
-  /** Agent or owner identifiers permitted to obtain credentials for this host. */
+  /** Agent or owner identifiers permitted to use this remote. */
   allowedAgents: string[]
-  /** Whether the credential is still issued during tainted turns; defaults to `false` because git cannot tell reads from pushes. */
+  /** Whether git requests are still forwarded during tainted turns; defaults to `false` because a push and a fetch share one service. */
   allowWhenTainted?: boolean
 }
 
