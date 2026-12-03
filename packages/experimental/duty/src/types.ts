@@ -50,8 +50,13 @@ export interface TriggerEvent {
   readonly kind: string
   /** Producing source details. */
   readonly origin: TriggerEventOrigin
-  /** Origin trust level. */
+  /**
+   * Trust level the producer claims. Admission assigns the level by `kind` ({@link admissionTrustFor}); the claim
+   * can only lower it.
+   */
   readonly trust: TriggerTrust
+  /** Authenticated principal of the owner who authored an item of kind `chat` or `owner`; without it that kind is `untrusted`. */
+  readonly principal?: string | undefined
   /** Deduplication key checked within duty cooldown windows. */
   readonly dedupeKey: string
   /** When the event occurred in the outside world or at source. */

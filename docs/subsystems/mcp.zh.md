@@ -60,7 +60,7 @@ stdio 和 Streamable HTTP 都使用官方 SDK 的协商、发现、协议校验�
 <a id="resources-and-instructions"></a>
 ## 资源与指令
 
-资源调用必须显式指定配置的服务器名称。系统提示词组装服务可用时，资源服务从派发所用的同一注册表列出调用方可见的名称，包括没有工具或指令的服务器。共享注册表在分发前，于调用 Agent 的作用域中解析该名称；不可用的服务器会在发出网络请求前失败。发现和读取均按需执行，也支持只提供资源而不提供工具的服务器。[资源包](../../packages/mcp/mcp-resources/README.zh.md) 维护分页和内容渲染规则；其生成的工具 schema 位于[工具目录](../tool-catalog.zh.md#moonweaveaidsh-mcp-resources)。
+资源调用必须显式指定配置的服务器名称。系统提示词组装服务可用时，资源服务从派发所用的同一注册表列出调用方可见的名称，包括没有工具或指令的服务器。共享注册表在分发前，于调用 Agent 的作用域中解析该名称；不可用的服务器会在发出网络请求前失败。常驻 Agent 还要通过自主性闸门：服务器不在常驻智能体章程 `mcpServers` 列表中的每个 MCP 工具调用和每个资源调用，都会在任何只读分类或租约生效之前被以 `AUTONOMY_PLUGIN_UNAVAILABLE` 拒绝。发现和读取均按需执行，也支持只提供资源而不提供工具的服务器。[资源包](../../packages/mcp/mcp-resources/README.zh.md) 维护分页和内容渲染规则；其生成的工具 schema 位于[工具目录](../tool-catalog.zh.md#moonweaveaidsh-mcp-resources)。
 
 资源提供方仍由连接拥有。作用域释放时移除注册；MCP 客户端控制取消和恢复。规范结果为程序化调用方保留完整 JSON，文本投影则以描述替换二进制 blob。返回的文本进入普通工具历史；服务器连接本身不会触发内容读取。
 

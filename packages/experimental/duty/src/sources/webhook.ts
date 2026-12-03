@@ -12,8 +12,6 @@ export interface DutyWebhookRuleOptions<K extends string> {
   readonly kind: K
   /** Configured adapter instance accepted by the rule. */
   readonly source: WebhookSourceId
-  /** Whether this rule explicitly grants verified duty trust to the adapter's event data. */
-  readonly verified?: boolean
   /** Largest accepted size in UTF-8 bytes of the JSON-serialized provider event; larger deliveries are refused. */
   readonly maxEventBytes: number
 }
@@ -40,9 +38,9 @@ export class DutyWebhookEventTooLargeError extends Error {
 
 /**
  * Build a trusted Host rule for registration as a webhook runtime effect.
- * Authentication alone leaves provider data untrusted for duty admission.
+ * Provider data is `untrusted` for duty admission, authenticated or not.
  * @param duties - admission service that records the decision.
- * @param options - exact adapter binding and Host-owned trust setting.
+ * @param options - exact adapter binding.
  * @returns a webhook rule whose matching invocations wait for admission and request no Session.
  * The webhook runtime starts each invocation independently with no shared slot or queue, so waiting for triage
  * delays only that delivery and the runtime's teardown drain. A delivery over `maxEventBytes` throws
@@ -53,7 +51,7 @@ export function createDutyWebhookRule<K extends string>(
   duties: Pick<DutyService, 'deliver'>,
   options: DutyWebhookRuleOptions<K>,
 ): WebhookRule<K> {
-  const { id, kind, source, verified, maxEventBytes } = options
+  const { id, kind, source, maxEventBytes } = options
   if (source.trim() === '') throw new TypeError('duty webhook rule requires a non-empty adapter source')
   if (!Number.isSafeInteger(maxEventBytes) || maxEventBytes < 1) {
     throw new TypeError('duty webhook rule maxEventBytes must be a positive integer')
@@ -71,7 +69,7 @@ export function createDutyWebhookRule<K extends string>(
         id: TriggerEventId(randomUUID()),
         kind: 'webhook',
         origin: { source, ref: delivery.deliveryId },
-        trust: verified === true ? 'verified' : 'untrusted',
+        trust: 'untrusted',
         dedupeKey: JSON.stringify([kind, source, delivery.deliveryId]),
         occurredAt: new Date(delivery.receivedAt),
         payload: [{ type: 'text', text: serialized }],

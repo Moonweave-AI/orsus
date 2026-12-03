@@ -462,14 +462,14 @@ describe('Duty Admission Subsystem', () => {
       dutyId: dutyWatch,
       eventId: event.id,
       source: 'rss',
-      trust: 'verified',
+      trust: 'untrusted',
     })
     expect(followupMessages[0]!.content).toEqual([{
       type: 'text',
       text: [
         '[DUTY TRIGGER]',
         'This message is a trigger delivered to your duty duty-watch from rss',
-        'trust: verified',
+        'trust: untrusted',
         'dedupe_key_json: "item-1"',
         'payload_json: [{"type":"text","text":"Telemetry alert"}]',
       ].join('\n'),

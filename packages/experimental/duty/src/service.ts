@@ -20,6 +20,7 @@ import { evaluateAdmissionCheck, type AdmissionCheckResult } from './admission.t
 import { deriveTopicKey, executeAdmission, queueOnThread, recallForThread } from './execution.ts'
 import { pauseTargetKey, type dutyDomainSpec } from './schema.ts'
 import { TurnUsageFold } from './usage.ts'
+import { withAdmissionTrust } from './trust.ts'
 import type {
   AdmissionDecision, AdmittedTrigger, DirectMessage, DirectMessageDecision, DirectMessageDropped, DropReason, DroppedDecision,
   DutyAdmissionHook, DutyDeliveryOptions, DutyLedgerRange, DutyLedgerRecord, DutyTurnUsage,
@@ -496,23 +497,25 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
     return finish({ decision, route: 'direct-message', eventId, residentId, topicKey, sessionId })
   }
 
-  private async deliverEvent(event: TriggerEvent): Promise<AdmissionDecision> {
+  private async deliverEvent(submitted: TriggerEvent): Promise<AdmissionDecision> {
     const startTimeMs = this.options.clock.now().getTime()
     const stageOutcomes: Record<string, StageRecord> = {}
 
     // Stage 1: Normalize and Validate
-    const validationError = this.validateEvent(event)
+    const validationError = this.validateEvent(submitted)
     if (validationError !== undefined) {
       stageOutcomes.normalize = { status: 'drop', detail: validationError }
       const decision: AdmissionDecision = {
         decision: 'dropped',
-        eventId: event.id,
+        eventId: submitted.id,
         reason: 'invalid-event',
         message: validationError,
       }
-      await this.recordLedgerEntry(event, undefined, undefined, stageOutcomes, startTimeMs, decision)
+      await this.recordLedgerEntry(submitted, undefined, undefined, stageOutcomes, startTimeMs, decision)
       return decision
     }
+    // Every later stage and the injected trigger message see the trust the source kind earns, not the producer's claim.
+    const event = withAdmissionTrust(submitted)
     stageOutcomes.normalize = { status: 'pass' }
 
     const blocked = this.lifecycleReason()

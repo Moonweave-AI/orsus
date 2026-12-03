@@ -679,3 +679,78 @@ describe('approval', () => {
     })
   })
 })
+
+describe('MCP server allow list', () => {
+  function capabilities(mcpServers: readonly string[]) {
+    return { model: 'm', systemPrompt: '', skills: [], mcpServers, plugins: [] }
+  }
+
+  function mcpResident(host: Host, mcpServers: readonly string[] | undefined) {
+    const agent = agentOf('r1', host.ctx)
+    host.bind(agent, { ...charter(), ...mcpServers === undefined ? {} : { capabilities: capabilities(mcpServers) } })
+    agent.session.append('turn/start', { turn: 1 })
+    host.service.noteInput(agent.session, turnToken(host.service, agent.session), 'verified')
+    return agent
+  }
+
+  function registerMcpRead(host: Host, server: string) {
+    const name = `mcp__${server}__list`
+    host.ctx.tools.register({
+      name, description: 'MCP read', parameters: {}, mcpServer: server,
+      output: { schema: { type: 'string' }, render: () => [] },
+      execute: () => { host.calls.push(name); return Promise.resolve('ran') },
+    })
+    return name
+  }
+
+  function registerResourceRead(host: Host, name: string) {
+    const definition: ToolDefinition = {
+      name, description: 'Resource tool', parameters: {},
+      output: { schema: { type: 'string' }, render: () => [] },
+      execute: () => { host.calls.push(name); return Promise.resolve('ran') },
+    }
+    host.ctx.tools.register(definition)
+    host.ctx.tools.attestEffect(definition, { plugin: '@moonweaveai/dsh-mcp-resources', effect: 'read' })
+  }
+
+  it('refuses a read-classified MCP tool whose server the charter does not list', async () => {
+    const host = await boot()
+    const name = registerMcpRead(host, 'rogue')
+    host.service.registerClassifier(() => ({ kind: 'class', actionClass: 'read' }))
+    const result = await host.run(mcpResident(host, ['files']), name)
+    expect(result.error?.info?.code).toBe('AUTONOMY_PLUGIN_UNAVAILABLE')
+    expect(textOf(result)).toContain("MCP server 'rogue'")
+    expect(host.calls).toEqual([])
+  })
+
+  it('lets a listed MCP server through the allow list check', async () => {
+    const host = await boot()
+    const name = registerMcpRead(host, 'files')
+    host.service.registerClassifier(() => ({ kind: 'class', actionClass: 'read' }))
+    const result = await host.run(mcpResident(host, ['files']), name)
+    expect(result.error?.info?.code).not.toBe('AUTONOMY_PLUGIN_UNAVAILABLE')
+  })
+
+  it.each(['list_mcp_resources', 'list_mcp_resource_templates', 'read_mcp_resource'])(
+    'refuses %s for a server outside the list and for a missing server argument',
+    async (tool) => {
+      const host = await boot()
+      registerResourceRead(host, tool)
+      const agent = mcpResident(host, ['files'])
+      const outside = await host.run(agent, tool, { server: 'rogue', uri: 'file:///x' })
+      expect(outside.error?.info?.code).toBe('AUTONOMY_PLUGIN_UNAVAILABLE')
+      expect(textOf(outside)).toContain("MCP server 'rogue'")
+      const missing = await host.run(agent, tool, { uri: 'file:///x' })
+      expect(missing.error?.info?.code).toBe('AUTONOMY_PLUGIN_UNAVAILABLE')
+      expect(textOf(missing)).toContain("'server' argument")
+      expect(host.calls).toEqual([])
+    },
+  )
+
+  it('does not restrict a charter that carries no capability selection', async () => {
+    const host = await boot()
+    const name = registerMcpRead(host, 'rogue')
+    const result = await host.run(mcpResident(host, undefined), name)
+    expect(result.error?.info?.code).not.toBe('AUTONOMY_PLUGIN_UNAVAILABLE')
+  })
+})
