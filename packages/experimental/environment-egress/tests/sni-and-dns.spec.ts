@@ -2,16 +2,9 @@ import { createSocket } from 'node:dgram'
 import { createServer as createTcpServer, type AddressInfo } from 'node:net'
 import { connect as tlsConnect } from 'node:tls'
 import { afterEach, describe, expect, it } from 'vitest'
-import {
-  buildDnsAnswerResponse,
-  buildDnsErrorResponse,
-  buildDnsQueryPacket,
-  EgressError,
-  parseDnsQueryPacket,
-  parseTlsClientHelloSni,
-  startDnsForwarder,
-  type DnsForwarderHandle,
-} from '../src/index.ts'
+import { buildDnsAnswerResponse, buildDnsErrorResponse, buildDnsQueryPacket, parseDnsQueryPacket, startDnsForwarder, type DnsForwarderHandle } from '../src/dns.ts'
+import { EgressError } from '../src/errors.ts'
+import { parseTlsClientHelloSni } from '../src/sni.ts'
 
 async function captureRealClientHello(servername: string | undefined): Promise<Buffer> {
   const chunks: Buffer[] = []

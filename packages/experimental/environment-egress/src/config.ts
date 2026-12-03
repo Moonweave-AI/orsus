@@ -4,6 +4,7 @@
  * @module @moonweaveai/dsh-experimental-environment-egress/config
  */
 
+import { X509Certificate } from 'node:crypto'
 import { isIP } from 'node:net'
 import { join } from 'node:path'
 import { credentialRef, isCredentialRefName } from '@moonweaveai/dsh-credentials'
@@ -11,7 +12,8 @@ import type { EgressPosture } from '@moonweaveai/dsh-experimental-environment'
 import { MAX_CLOCK_DELAY_MS } from '@moonweaveai/dsh-util-time'
 import { assertNever } from '@moonweaveai/dsh-util-values'
 import z from '@moonweaveai/schemastery'
-import { isValidServiceName, normalizeDomainList, normalizeHostname } from './policy.ts'
+import { gatewaySocketPath, MAX_UNIX_SOCKET_PATH_BYTES } from './gateway.ts'
+import { isValidServiceName, normalizeDomainList, normalizeHostname, normalizeRepositoryPath } from './policy.ts'
 import type {
   CredentialInjectionRule,
   EgressHostFacts,
@@ -61,7 +63,7 @@ export const DEFAULT_BALANCED_ALLOW_DOMAINS: readonly string[] = [
 
 /** Deployment configuration of `@moonweaveai/dsh-experimental-environment-egress`. */
 export interface Config {
-  /** Default egress posture applied by `resolve()` (`'balanced'` per D5; tainted turns switch to `'strict'`). */
+  /** Default egress posture applied by `resolve()` (`'balanced'`; tainted turns switch to `'strict'`). */
   posture: EgressPosture
   /** Host directory holding per-environment gateway Unix sockets; empty uses `$XDG_RUNTIME_DIR` or tmpdir. */
   socketRoot: string
@@ -79,12 +81,18 @@ export interface Config {
   proxyBindHost: string
   /** TCP port for the forward proxy listener (`0` allocates an ephemeral port). */
   proxyBindPort: number
+  /** Address environments use to reach the forward proxy; empty advertises the bound address. */
+  proxyAdvertiseHost: string
   /** Whether to bind a per-environment UDP DNS forwarder enforcing domain policy. */
   dnsForwarderEnabled: boolean
   /** Bind address for per-environment UDP DNS forwarder listeners. */
   dnsBindHost: string
   /** UDP port for the DNS forwarder listener (`0` allocates an ephemeral port). */
   dnsBindPort: number
+  /** Address environments use to reach the DNS forwarder; empty advertises the bound address. */
+  dnsAdvertiseHost: string
+  /** TTL in seconds of DNS answers returned by the forwarder; kept short so answers do not outlive policy changes. */
+  dnsTtlSeconds: number
   /** In-container executable path of the `git` credential helper. */
   gitCredentialHelperPath: string
   /** Domain patterns permitted under `'strict'` posture and during tainted turns. */
@@ -107,6 +115,14 @@ export interface Config {
   maxClientHelloBytes: number
   /** Maximum request body bytes accepted by the credential gateway. */
   maxGatewayBodyBytes: number
+  /** Maximum `/_git/credential` request body bytes. */
+  gitCredentialMaxBodyBytes: number
+  /** Maximum `/_git/credential` response bytes accepted by the git credential client. */
+  gitCredentialMaxResponseBytes: number
+  /** Deadline in milliseconds for one git credential client request to the gateway. */
+  gitCredentialTimeoutMs: number
+  /** Host-only CA certificates (PEM) trusted when the gateway dials configured HTTPS upstreams, for private enterprise CAs. */
+  upstreamCaPems: string[]
   /** Maximum retained in-memory audit events per service instance. */
   maxAuditEntries: number
   /** Reverse-proxy credential services keyed by `/<service>` route segment. */
@@ -150,6 +166,7 @@ const gitServiceSchema: z<GitCredentialServiceInput> = z.object({
   credentialRef: z.string().required(),
   username: z.string(),
   allowedAgents: z.array(z.string()).required(),
+  allowWhenTainted: z.boolean(),
 })
 
 /** Validated loader configuration schema. */
@@ -163,9 +180,12 @@ export const Config: z<ConfigInput, Config> = z.object({
   gatewayAdvertiseIp: z.string().default(''),
   proxyBindHost: z.string().default('127.0.0.1'),
   proxyBindPort: z.number().step(1).default(0),
+  proxyAdvertiseHost: z.string().default(''),
   dnsForwarderEnabled: z.boolean().default(true),
   dnsBindHost: z.string().default('127.0.0.1'),
   dnsBindPort: z.number().step(1).default(0),
+  dnsAdvertiseHost: z.string().default(''),
+  dnsTtlSeconds: z.number().step(1).default(5),
   gitCredentialHelperPath: z.string().default('/usr/local/bin/git-credential-cantilune'),
   strictAllowDomains: z.array(z.string()).default([...DEFAULT_STRICT_ALLOW_DOMAINS]),
   balancedAllowDomains: z.array(z.string()).default([...DEFAULT_BALANCED_ALLOW_DOMAINS]),
@@ -177,6 +197,10 @@ export const Config: z<ConfigInput, Config> = z.object({
   handshakeTimeoutMs: z.number().step(1).default(10_000),
   maxClientHelloBytes: z.number().step(1).default(16_384),
   maxGatewayBodyBytes: z.number().step(1).default(16 * 1024 * 1024),
+  gitCredentialMaxBodyBytes: z.number().step(1).default(16 * 1024),
+  gitCredentialMaxResponseBytes: z.number().step(1).default(64 * 1024),
+  gitCredentialTimeoutMs: z.number().step(1).default(10_000),
+  upstreamCaPems: z.array(z.string()).default([]),
   maxAuditEntries: z.number().step(1).default(10_000),
   services: z.dict(gatewayServiceSchema).default({}),
   gitServices: z.dict(gitServiceSchema).default({}),
@@ -193,9 +217,12 @@ export const CONFIG_KEYS: readonly string[] = [
   'gatewayAdvertiseIp',
   'proxyBindHost',
   'proxyBindPort',
+  'proxyAdvertiseHost',
   'dnsForwarderEnabled',
   'dnsBindHost',
   'dnsBindPort',
+  'dnsAdvertiseHost',
+  'dnsTtlSeconds',
   'gitCredentialHelperPath',
   'strictAllowDomains',
   'balancedAllowDomains',
@@ -207,6 +234,10 @@ export const CONFIG_KEYS: readonly string[] = [
   'handshakeTimeoutMs',
   'maxClientHelloBytes',
   'maxGatewayBodyBytes',
+  'gitCredentialMaxBodyBytes',
+  'gitCredentialMaxResponseBytes',
+  'gitCredentialTimeoutMs',
+  'upstreamCaPems',
   'maxAuditEntries',
   'services',
   'gitServices',
@@ -228,6 +259,7 @@ const GIT_SERVICE_KEYS = new Set([
   'credentialRef',
   'username',
   'allowedAgents',
+  'allowWhenTainted',
 ])
 
 function fail(message: string): never {
@@ -393,11 +425,10 @@ function validateGitService(name: string, input: GitCredentialServiceInput): Git
   }
   let pathPrefix: string | undefined
   if (input.pathPrefix !== undefined && input.pathPrefix !== '') {
-    const cleaned = input.pathPrefix.replace(/^\/+/, '')
-    if (cleaned.length === 0 || cleaned.includes('..') || /[\r\n\0]/.test(cleaned)) {
+    pathPrefix = normalizeRepositoryPath(input.pathPrefix)
+    if (pathPrefix === undefined) {
       fail(`gitService "${name}": \`pathPrefix\` must be a safe repository path prefix`)
     }
-    pathPrefix = cleaned
   }
   const allowedAgents = validateAgentList(`gitService "${name}"`, input.allowedAgents)
   return {
@@ -407,6 +438,7 @@ function validateGitService(name: string, input: GitCredentialServiceInput): Git
     credentialRef: credentialRef(input.credentialRef),
     username,
     allowedAgents,
+    allowWhenTainted: input.allowWhenTainted ?? false,
   }
 }
 
@@ -426,6 +458,10 @@ export function resolveEgressSpec(config: Config, host: EgressHostFacts): Egress
   const socketRoot = config.socketRoot !== ''
     ? absolutePath('socketRoot', config.socketRoot)
     : absolutePath('socketRoot', join(host.runtimeDir ?? host.tmpDir, 'cantilune-egress'))
+  const longestSocketPath = Buffer.byteLength(gatewaySocketPath(socketRoot, 'x'.repeat(256)))
+  if (longestSocketPath > MAX_UNIX_SOCKET_PATH_BYTES) {
+    fail(`\`socketRoot\` is too long: gateway Unix socket paths would take ${longestSocketPath} bytes, above the ${MAX_UNIX_SOCKET_PATH_BYTES}-byte limit`)
+  }
   const containerSocketPath = absolutePath('containerSocketPath', config.containerSocketPath)
   const gitCredentialHelperPath = absolutePath('gitCredentialHelperPath', config.gitCredentialHelperPath)
 
@@ -442,8 +478,11 @@ export function resolveEgressSpec(config: Config, host: EgressHostFacts): Egress
 
   const proxyBindHost = bindHost('proxyBindHost', config.proxyBindHost, false)
   const proxyBindPort = integer('proxyBindPort', config.proxyBindPort, 0, 65_535)
+  const proxyAdvertiseHost = bindHost('proxyAdvertiseHost', config.proxyAdvertiseHost, true)
   const dnsBindHost = bindHost('dnsBindHost', config.dnsBindHost, false)
   const dnsBindPort = integer('dnsBindPort', config.dnsBindPort, 0, 65_535)
+  const dnsAdvertiseHost = bindHost('dnsAdvertiseHost', config.dnsAdvertiseHost, true)
+  const dnsTtlSeconds = integer('dnsTtlSeconds', config.dnsTtlSeconds, 0, 3600)
 
   if (config.allowedPorts.length === 0) fail('`allowedPorts` must list at least one TCP port')
   const portSet = new Set<number>()
@@ -462,9 +501,25 @@ export function resolveEgressSpec(config: Config, host: EgressHostFacts): Egress
   }
 
   const gitServices: GitCredentialServiceSpec[] = []
+  const gitRoutes = new Map<string, string>()
   for (const [entryName, entryInput] of Object.entries(config.gitServices)) {
-    gitServices.push(validateGitService(entryName, entryInput))
+    const entry = validateGitService(entryName, entryInput)
+    const route = `${entry.host}/${entry.pathPrefix ?? ''}`
+    const duplicate = gitRoutes.get(route)
+    if (duplicate !== undefined) {
+      fail(`gitService "${entryName}" repeats the host and path prefix of gitService "${duplicate}"`)
+    }
+    gitRoutes.set(route, entryName)
+    gitServices.push(entry)
   }
+
+  const upstreamCaPems = config.upstreamCaPems.map((pem, index) => {
+    try {
+      return new X509Certificate(pem).toString()
+    } catch (error: unknown) {
+      return fail(`\`upstreamCaPems\`[${index}] must be a PEM-encoded X.509 certificate (${error instanceof Error ? error.message : String(error)})`)
+    }
+  })
 
   return {
     posture: config.posture,
@@ -476,9 +531,12 @@ export function resolveEgressSpec(config: Config, host: EgressHostFacts): Egress
     gatewayAdvertiseIp,
     proxyBindHost,
     proxyBindPort,
+    proxyAdvertiseHost,
     dnsForwarderEnabled: config.dnsForwarderEnabled,
     dnsBindHost,
     dnsBindPort,
+    dnsAdvertiseHost,
+    dnsTtlSeconds,
     gitCredentialHelperPath,
     strictAllowDomains,
     balancedAllowDomains,
@@ -490,6 +548,10 @@ export function resolveEgressSpec(config: Config, host: EgressHostFacts): Egress
     handshakeTimeoutMs: integer('handshakeTimeoutMs', config.handshakeTimeoutMs, 100, MAX_CLOCK_DELAY_MS),
     maxClientHelloBytes: integer('maxClientHelloBytes', config.maxClientHelloBytes, 512, 262_144),
     maxGatewayBodyBytes: integer('maxGatewayBodyBytes', config.maxGatewayBodyBytes, 1024, 128 * 1024 * 1024),
+    gitCredentialMaxBodyBytes: integer('gitCredentialMaxBodyBytes', config.gitCredentialMaxBodyBytes, 256, 1024 * 1024),
+    gitCredentialMaxResponseBytes: integer('gitCredentialMaxResponseBytes', config.gitCredentialMaxResponseBytes, 256, 1024 * 1024),
+    gitCredentialTimeoutMs: integer('gitCredentialTimeoutMs', config.gitCredentialTimeoutMs, 100, MAX_CLOCK_DELAY_MS),
+    upstreamCaPems: Object.freeze(upstreamCaPems),
     maxAuditEntries: integer('maxAuditEntries', config.maxAuditEntries, 1, 1_000_000),
     services,
     gitServices: Object.freeze(gitServices),

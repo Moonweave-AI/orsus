@@ -1,24 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
-import {
-  CONFIG_KEYS,
-  Config,
-  EgressError,
-  evaluateEgressDomain,
-  isPrivateOrInternalHost,
-  isValidServiceName,
-  matchesAnyDomain,
-  matchesDomainPattern,
-  normalizeDomainList,
-  normalizeDomainPattern,
-  normalizeHostname,
-  resolveEgressSpec,
-  resolvePolicyRequest,
-  toEgressErrorPayload,
-  type ConfigInput,
-  type EgressHostFacts,
-  type EgressSpec,
-} from '../src/index.ts'
+import { CONFIG_KEYS, Config, resolveEgressSpec, type ConfigInput } from '../src/config.ts'
+import { EgressError, toEgressErrorPayload } from '../src/errors.ts'
+import { evaluateEgressDomain, isPrivateOrInternalHost, isValidServiceName, matchesAnyDomain, matchesDomainPattern, normalizeDomainList, normalizeDomainPattern, normalizeHostname, resolvePolicyRequest } from '../src/policy.ts'
+import { type EgressHostFacts, type EgressSpec } from '../src/types.ts'
 
 const HOST: EgressHostFacts = { runtimeDir: '/run/user/1000', tmpDir: '/tmp' }
 

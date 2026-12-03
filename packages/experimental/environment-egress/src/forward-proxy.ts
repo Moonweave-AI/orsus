@@ -1,28 +1,53 @@
 /**
  * Non-intercepting SNI / HTTP `CONNECT` / plain HTTP forward proxy.
- * Decides strictly on `CONNECT` host, cleartext TLS ClientHello SNI, and plain HTTP request target
- * without ever decrypting TLS, terminating TLS, or requiring any CA certificate inside environments.
+ * Decides on the `CONNECT` host and cleartext TLS ClientHello SNI, and on every plain HTTP request, without
+ * ever decrypting TLS, terminating TLS, or requiring any CA certificate inside environments.
+ * Destinations are resolved once, refused when any address is non-public, and dialed by that address.
  * @module @moonweaveai/dsh-experimental-environment-egress/forward-proxy
  */
 
-import { connect as netConnect, createServer as createTcpServer, type AddressInfo, type Server as TcpServer, type Socket } from 'node:net'
+import {
+  createServer as createHttpServer,
+  request as httpRequest,
+  type IncomingHttpHeaders,
+  type IncomingMessage,
+  type OutgoingHttpHeaders,
+  type Server as HttpServer,
+  type ServerResponse,
+} from 'node:http'
+import { connect as netConnect, createServer as createTcpServer, isIP, type AddressInfo, type Server as TcpServer, type Socket } from 'node:net'
+import type { Duplex } from 'node:stream'
 import type { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
 import { assertNever } from '@moonweaveai/dsh-util-values'
 import { EgressError, toEgressErrorPayload } from './errors.ts'
 import { listenServer } from './gateway.ts'
-import { normalizeHostname } from './policy.ts'
-import { parseTlsClientHelloSni } from './sni.ts'
+import { isNonPublicIpAddress, normalizeHostname } from './policy.ts'
+import { parseTlsClientHelloSni, type SniParseResult } from './sni.ts'
 import type {
+  AddressConnector,
+  DnsResolver,
   EgressAuditEvent,
   EgressDecision,
   EgressSpec,
   EvaluateDomainOptions,
   ForwardProxyEndpointInfo,
-  UpstreamDialer,
 } from './types.ts'
 
-const HEADER_END = Buffer.from('\r\n\r\n', 'ascii')
 const TLS_CONTENT_TYPE_HANDSHAKE = 0x16
+
+/** Hop-by-hop request and response headers a proxy must not forward (RFC 9110 section 7.6.1), plus `host` and `proxy-*`. */
+const HOP_BY_HOP_HEADERS = new Set([
+  'connection',
+  'keep-alive',
+  'proxy-authenticate',
+  'proxy-authorization',
+  'proxy-connection',
+  'te',
+  'trailer',
+  'transfer-encoding',
+  'upgrade',
+  'host',
+])
 
 /** Runtime dependencies consulted by one per-environment forward proxy listener. */
 export interface ForwardProxyRuntimeContext {
@@ -36,8 +61,10 @@ export interface ForwardProxyRuntimeContext {
   readonly evaluateDomain: (host: string, options?: EvaluateDomainOptions) => EgressDecision
   /** Record one audit event (never carries secrets or Host paths). */
   readonly recordAudit: (event: Omit<EgressAuditEvent, 'seq' | 'timestamp'>) => void
-  /** Optional custom upstream dialer for loopback tests. */
-  readonly dialUpstream?: UpstreamDialer | undefined
+  /** Resolve an approved hostname to addresses; every address must be public or the connection is refused. */
+  readonly resolveHost: DnsResolver
+  /** Optional connector for an already-resolved address, replaced by loopback tests; defaults to `net.connect`. */
+  readonly connectAddress?: AddressConnector | undefined
 }
 
 /** Running per-environment SNI/CONNECT forward proxy handle. */
@@ -45,40 +72,99 @@ export interface ForwardProxyHandle {
   /** Bound host, port, and proxy URL. */
   readonly endpoint: ForwardProxyEndpointInfo
   /**
+   * Re-evaluate every open tunnel and in-flight HTTP exchange against the current policy and taint state,
+   * destroying and auditing each one that is no longer allowed. Call after any policy narrowing or taint change.
+   */
+  revalidate(): void
+  /**
    * Close the TCP listener and destroy all active client and upstream sockets to quiescence.
-   * @returns resolution once the server and every tracked socket have closed.
+   * @returns resolution once the server, every tracked socket, and every in-flight handler have closed.
    */
   close(): Promise<void>
 }
 
+/** One open tunnel or HTTP exchange whose destination is re-checked when policy or taint changes. */
+interface LiveExchange {
+  readonly host: string
+  readonly port: number
+  readonly options: EvaluateDomainOptions
+  readonly action: 'tls-sni' | 'http-connect' | 'http-proxy'
+  readonly sockets: readonly Socket[]
+}
+
+interface ProxyState {
+  readonly runtime: ForwardProxyRuntimeContext
+  readonly connect: AddressConnector
+  readonly shutdown: AbortSignal
+  readonly live: Set<LiveExchange>
+  readonly track: (socket: Socket) => Socket
+}
+
 /**
  * Start a per-environment SNI/CONNECT/HTTP forward proxy without TLS interception.
- * @param runtime - per-environment policy evaluator, audit sink, and optional test dialer.
- * @returns bound proxy endpoint and quiescent close handle.
+ * @param runtime - per-environment policy evaluator, audit sink, resolver, and optional test connector.
+ * @returns bound proxy endpoint, revalidation hook, and quiescent close handle.
  */
 export async function startForwardProxy(runtime: ForwardProxyRuntimeContext): Promise<ForwardProxyHandle> {
-  const activeSockets = new Set<Socket>()
+  const sockets = new Set<Socket>()
+  const closed: Promise<void>[] = []
+  const inFlight = new Set<Promise<void>>()
+  const shutdown = new AbortController()
+  const live = new Set<LiveExchange>()
 
   const track = (socket: Socket): Socket => {
-    activeSockets.add(socket)
-    socket.on('close', () => { activeSockets.delete(socket) })
+    if (sockets.has(socket)) return socket
+    sockets.add(socket)
+    closed.push(new Promise<void>((resolve) => {
+      socket.once('close', () => {
+        sockets.delete(socket)
+        resolve()
+      })
+    }))
     return socket
   }
+  const state: ProxyState = { runtime, connect: runtime.connectAddress ?? netConnect, shutdown: shutdown.signal, live, track }
+
+  const httpServer: HttpServer = createHttpServer({ maxHeaderSize: runtime.spec.maxClientHelloBytes }, (req, res) => {
+    runTask(inFlight, () => handlePlainHttp(state, req, res), () => { res.destroy() })
+  })
+  httpServer.headersTimeout = runtime.spec.handshakeTimeoutMs
+  httpServer.on('connect', (req, duplex, head) => {
+    // The server only emits `connect` for sockets it received from `net.Server`.
+    const clientSocket = duplex as Socket
+    runTask(inFlight, () => handleConnectTunnel(state, req.url ?? '', clientSocket, head), () => { clientSocket.destroy() })
+  })
+  httpServer.on('clientError', (_error, clientSocket) => {
+    writeRawHttpError(clientSocket, 400, new EgressError('Malformed HTTP request.', 'EGRESS_INPUT_INVALID'))
+  })
 
   const server: TcpServer = createTcpServer((clientSocket) => {
     track(clientSocket)
     clientSocket.on('error', () => { clientSocket.destroy() })
-    void handleClientConnection(runtime, clientSocket, track).catch(() => {
-      clientSocket.destroy()
-    })
+    runTask(inFlight, async () => {
+      const initial = await readInitialChunk(clientSocket, runtime.spec.maxClientHelloBytes, runtime.spec.handshakeTimeoutMs)
+      if (initial === undefined || initial.length === 0) {
+        clientSocket.destroy()
+        return
+      }
+      if (initial[0] === TLS_CONTENT_TYPE_HANDSHAKE) {
+        await handleRawTlsSni(state, clientSocket, initial)
+        return
+      }
+      clientSocket.unshift(initial)
+      httpServer.emit('connection', clientSocket)
+      // `readInitialChunk` left the socket paused; the HTTP parser does not resume it.
+      clientSocket.resume()
+    }, () => { clientSocket.destroy() })
   })
 
   await listenServer(server, { host: runtime.spec.proxyBindHost, port: runtime.spec.proxyBindPort })
 
   const addr = server.address() as AddressInfo
-  const formattedHost = addr.family === 'IPv6' ? `[${addr.address}]` : addr.address
+  const advertised = runtime.spec.proxyAdvertiseHost !== '' ? runtime.spec.proxyAdvertiseHost : addr.address
+  const formattedHost = isIP(advertised) === 6 ? `[${advertised}]` : advertised
   const endpoint: ForwardProxyEndpointInfo = {
-    host: addr.address,
+    host: advertised,
     port: addr.port,
     url: `http://${formattedHost}:${addr.port}`,
   }
@@ -86,339 +172,381 @@ export async function startForwardProxy(runtime: ForwardProxyRuntimeContext): Pr
   let closing: Promise<void> | undefined
   return {
     endpoint,
+    revalidate(): void {
+      for (const exchange of [...live]) {
+        const decision = runtime.evaluateDomain(exchange.host, exchange.options)
+        if (decision.allowed) continue
+        live.delete(exchange)
+        runtime.recordAudit({
+          component: 'forward-proxy',
+          environmentId: runtime.environmentId,
+          agentId: runtime.readAgentId(),
+          action: 'tunnel-revoke',
+          target: `${exchange.host}:${exchange.port}`,
+          decision: 'deny',
+          posture: decision.effectivePosture,
+          tainted: decision.tainted,
+          errorCode: 'EGRESS_DENIED',
+          reason: `Open ${exchange.action} connection closed: ${decision.message}`,
+        })
+        for (const socket of exchange.sockets) socket.destroy()
+      }
+    },
     close(): Promise<void> {
-      if (closing !== undefined) return closing
-      closing = (async () => {
+      closing ??= (async () => {
+        shutdown.abort(new Error('Forward proxy closed.'))
         await new Promise<void>((resolve) => {
           server.close(() => { resolve() })
-          for (const socket of [...activeSockets]) socket.destroy()
+          for (const socket of [...sockets]) socket.destroy()
         })
+        await Promise.allSettled([...inFlight])
+        await Promise.all([...closed])
       })()
       return closing
     },
   }
 }
 
-async function handleClientConnection(
-  runtime: ForwardProxyRuntimeContext,
-  client: Socket,
-  track: (socket: Socket) => Socket,
-): Promise<void> {
-  const initial = await readInitialChunk(client, runtime.spec.maxClientHelloBytes, runtime.spec.handshakeTimeoutMs)
-  if (initial === undefined || initial.length === 0) {
-    client.destroy()
-    return
-  }
-
-  if (initial[0] === TLS_CONTENT_TYPE_HANDSHAKE) {
-    await handleRawTlsSni(runtime, client, initial, track)
-    return
-  }
-
-  await handleHttpProxy(runtime, client, initial, track)
+/** Run one handler, containing its failure with `onFailure` and recording it in `inFlight` until it settles. */
+function runTask(inFlight: Set<Promise<void>>, work: () => Promise<void>, onFailure: () => void): void {
+  const task: Promise<void> = work().catch(onFailure).finally(() => { inFlight.delete(task) })
+  inFlight.add(task)
 }
 
-async function handleRawTlsSni(
+function auditStance(runtime: ForwardProxyRuntimeContext, protocol: EvaluateDomainOptions['protocol']): EgressDecision {
+  return runtime.evaluateDomain('', { protocol })
+}
+
+function auditDecision(
   runtime: ForwardProxyRuntimeContext,
-  client: Socket,
-  firstChunk: Buffer,
-  track: (socket: Socket) => Socket,
-): Promise<void> {
-  const inspected = await readUntilSni(
-    client,
-    firstChunk,
-    runtime.spec.maxClientHelloBytes,
-    runtime.spec.handshakeTimeoutMs,
-  )
+  action: 'tls-sni' | 'http-connect' | 'http-proxy',
+  target: string,
+  method: string | undefined,
+  decision: EgressDecision,
+): void {
+  runtime.recordAudit({
+    component: 'forward-proxy',
+    environmentId: runtime.environmentId,
+    agentId: runtime.readAgentId(),
+    action,
+    target,
+    ...(method === undefined ? {} : { method }),
+    decision: decision.allowed ? 'allow' : 'deny',
+    posture: decision.effectivePosture,
+    tainted: decision.tainted,
+    ...(decision.allowed ? {} : { errorCode: 'EGRESS_DENIED' as const }),
+    reason: decision.message,
+  })
+}
+
+function auditRefusal(
+  runtime: ForwardProxyRuntimeContext,
+  action: 'tls-sni' | 'http-connect' | 'http-proxy',
+  target: string,
+  method: string | undefined,
+  stance: EgressDecision,
+  reason: string,
+): void {
+  runtime.recordAudit({
+    component: 'forward-proxy',
+    environmentId: runtime.environmentId,
+    agentId: runtime.readAgentId(),
+    action,
+    target,
+    ...(method === undefined ? {} : { method }),
+    decision: 'deny',
+    posture: stance.effectivePosture,
+    tainted: stance.tainted,
+    errorCode: 'EGRESS_DENIED',
+    reason,
+  })
+}
+
+function deniedError(runtime: ForwardProxyRuntimeContext, decision: EgressDecision, host: string): EgressError {
+  return new EgressError(decision.message, 'EGRESS_DENIED', {
+    environmentId: runtime.environmentId,
+    domain: decision.host || host,
+    posture: decision.effectivePosture,
+    tainted: decision.tainted,
+  })
+}
+
+async function handleRawTlsSni(state: ProxyState, client: Socket, firstChunk: Buffer): Promise<void> {
+  const { runtime } = state
+  const inspected = await readUntilClientHello(client, firstChunk, runtime.spec.maxClientHelloBytes, runtime.spec.handshakeTimeoutMs)
   if (inspected === undefined) {
     client.destroy()
     return
   }
 
   const { parsed, buffered } = inspected
+  const stance = auditStance(runtime, 'tls-sni')
   if (parsed.kind !== 'sni') {
-    const decision = runtime.evaluateDomain('', { port: 443, protocol: 'tls-sni' })
-    runtime.recordAudit({
-      component: 'forward-proxy',
-      environmentId: runtime.environmentId,
-      agentId: runtime.readAgentId(),
-      action: 'tls-sni',
-      target: parsed.kind === 'no-sni' ? 'missing-sni' : 'malformed-tls',
-      decision: 'deny',
-      posture: decision.effectivePosture,
-      tainted: decision.tainted,
-      errorCode: 'EGRESS_DENIED',
-      reason: parsed.kind === 'malformed' ? parsed.reason : 'TLS ClientHello omitted required SNI hostname.',
-    })
+    auditRefusal(
+      runtime,
+      'tls-sni',
+      parsed.kind === 'no-sni' ? 'missing-sni' : 'malformed-tls',
+      undefined,
+      stance,
+      parsed.kind === 'malformed' ? parsed.reason : 'TLS ClientHello omitted required SNI hostname.',
+    )
     client.destroy()
     return
   }
 
-  const decision = runtime.evaluateDomain(parsed.hostname, { port: 443, protocol: 'tls-sni' })
-  runtime.recordAudit({
-    component: 'forward-proxy',
-    environmentId: runtime.environmentId,
-    agentId: runtime.readAgentId(),
-    action: 'tls-sni',
-    target: `${decision.host || parsed.hostname}:443`,
-    decision: decision.allowed ? 'allow' : 'deny',
-    posture: decision.effectivePosture,
-    tainted: decision.tainted,
-    ...(decision.allowed ? {} : { errorCode: 'EGRESS_DENIED' as const }),
-    reason: decision.message,
-  })
-
+  const options: EvaluateDomainOptions = { port: 443, protocol: 'tls-sni' }
+  const decision = runtime.evaluateDomain(parsed.hostname, options)
+  auditDecision(runtime, 'tls-sni', `${decision.host || parsed.hostname}:443`, undefined, decision)
   if (!decision.allowed) {
     client.destroy()
     return
   }
 
   // Forward exact unmodified ClientHello bytes directly to upstream — no TLS termination.
-  await relayTcpTunnel(runtime, client, decision.host, 443, buffered, track)
+  await relayTunnel(state, client, { host: decision.host, port: 443, options, action: 'tls-sni' }, buffered)
 }
 
-async function handleHttpProxy(
-  runtime: ForwardProxyRuntimeContext,
-  client: Socket,
-  firstChunk: Buffer,
-  track: (socket: Socket) => Socket,
-): Promise<void> {
-  const head = await readUntilHeaderEnd(
-    client,
-    firstChunk,
-    runtime.spec.maxClientHelloBytes,
-    runtime.spec.handshakeTimeoutMs,
-  )
-  if (head === undefined) {
-    client.destroy()
-    return
-  }
-
-  const headerText = head.headerBytes.toString('latin1')
-  const lines = headerText.split('\r\n')
-  const requestLine = lines[0] ?? ''
-  const parts = requestLine.split(' ')
-  const method = (parts[0] ?? '').toUpperCase()
-  const target = parts[1] ?? ''
-  const version = parts[2] ?? 'HTTP/1.1'
-
-  if (method === '' || target === '' || !version.startsWith('HTTP/')) {
-    writeRawHttpError(client, 400, new EgressError('Malformed HTTP proxy request line.', 'EGRESS_INPUT_INVALID'))
-    return
-  }
-
-  if (method === 'CONNECT') {
-    await handleConnectTunnel(runtime, client, target, head.remainder, track)
-    return
-  }
-
-  await handlePlainHttpForward(runtime, client, method, target, version, lines.slice(1), head.remainder, track)
-}
-
-async function handleConnectTunnel(
-  runtime: ForwardProxyRuntimeContext,
-  client: Socket,
-  authority: string,
-  remainder: Buffer,
-  track: (socket: Socket) => Socket,
-): Promise<void> {
+async function handleConnectTunnel(state: ProxyState, authority: string, client: Socket, head: Buffer): Promise<void> {
+  const { runtime } = state
+  state.track(client)
   const parsedTarget = parseAuthority(authority, 443)
   if (parsedTarget === undefined) {
     writeRawHttpError(client, 400, new EgressError('Malformed CONNECT authority.', 'EGRESS_INPUT_INVALID'))
     return
   }
 
-  const connectDecision = runtime.evaluateDomain(parsedTarget.host, {
-    port: parsedTarget.port,
-    protocol: 'http-connect',
-  })
-
+  const options: EvaluateDomainOptions = { port: parsedTarget.port, protocol: 'http-connect' }
+  const connectDecision = runtime.evaluateDomain(parsedTarget.host, options)
   if (!connectDecision.allowed) {
-    runtime.recordAudit({
-      component: 'forward-proxy',
-      environmentId: runtime.environmentId,
-      agentId: runtime.readAgentId(),
-      action: 'http-connect',
-      target: `${connectDecision.host || parsedTarget.host}:${parsedTarget.port}`,
-      method: 'CONNECT',
-      decision: 'deny',
-      posture: connectDecision.effectivePosture,
-      tainted: connectDecision.tainted,
-      errorCode: 'EGRESS_DENIED',
-      reason: connectDecision.message,
-    })
-    writeRawHttpError(
-      client,
-      403,
-      new EgressError(connectDecision.message, 'EGRESS_DENIED', {
-        environmentId: runtime.environmentId,
-        domain: connectDecision.host || parsedTarget.host,
-        posture: connectDecision.effectivePosture,
-        tainted: connectDecision.tainted,
-      }),
-    )
+    auditDecision(runtime, 'http-connect', `${connectDecision.host || parsedTarget.host}:${parsedTarget.port}`, 'CONNECT', connectDecision)
+    writeRawHttpError(client, 403, deniedError(runtime, connectDecision, parsedTarget.host))
     return
   }
 
-  // Acknowledge CONNECT so the client sends its TLS ClientHello (or protocol bytes).
+  // Acknowledge CONNECT so the client sends its TLS ClientHello.
   client.write('HTTP/1.1 200 Connection Established\r\n\r\n')
 
-  const firstPayload = remainder.length > 0
-    ? remainder
+  const firstPayload = head.length > 0
+    ? head
     : await readInitialChunk(client, runtime.spec.maxClientHelloBytes, runtime.spec.handshakeTimeoutMs)
   if (firstPayload === undefined || firstPayload.length === 0) {
     client.destroy()
     return
   }
 
-  let bytesToForward = firstPayload
-  if (firstPayload[0] === TLS_CONTENT_TYPE_HANDSHAKE) {
-    // Inspect cleartext SNI inside the CONNECT tunnel to block domain-fronting mismatches without decrypting TLS.
-    const inspected = await readUntilSni(
-      client,
-      firstPayload,
-      runtime.spec.maxClientHelloBytes,
-      runtime.spec.handshakeTimeoutMs,
-    )
-    if (inspected === undefined) {
-      client.destroy()
-      return
-    }
-    bytesToForward = inspected.buffered
-    if (inspected.parsed.kind !== 'sni') {
-      runtime.recordAudit({
-        component: 'forward-proxy',
-        environmentId: runtime.environmentId,
-        agentId: runtime.readAgentId(),
-        action: 'tls-sni',
-        target: `${connectDecision.host}:${parsedTarget.port}`,
-        method: 'CONNECT',
-        decision: 'deny',
-        posture: connectDecision.effectivePosture,
-        tainted: connectDecision.tainted,
-        errorCode: 'EGRESS_DENIED',
-        reason: 'TLS ClientHello inside CONNECT tunnel omitted or corrupted SNI.',
-      })
-      client.destroy()
-      return
-    }
-
-    const sniHost = normalizeHostname(inspected.parsed.hostname)
-    if (sniHost !== connectDecision.host) {
-      runtime.recordAudit({
-        component: 'forward-proxy',
-        environmentId: runtime.environmentId,
-        agentId: runtime.readAgentId(),
-        action: 'tls-sni',
-        target: `${sniHost ?? inspected.parsed.hostname}:${parsedTarget.port}`,
-        method: 'CONNECT',
-        decision: 'deny',
-        posture: connectDecision.effectivePosture,
-        tainted: connectDecision.tainted,
-        errorCode: 'EGRESS_DENIED',
-        reason: `TLS SNI '${sniHost ?? inspected.parsed.hostname}' does not match CONNECT host '${connectDecision.host}'.`,
-      })
-      client.destroy()
-      return
-    }
-  }
-
-  runtime.recordAudit({
-    component: 'forward-proxy',
-    environmentId: runtime.environmentId,
-    agentId: runtime.readAgentId(),
-    action: 'http-connect',
-    target: `${connectDecision.host}:${parsedTarget.port}`,
-    method: 'CONNECT',
-    decision: 'allow',
-    posture: connectDecision.effectivePosture,
-    tainted: connectDecision.tainted,
-    reason: connectDecision.message,
-  })
-
-  await relayTcpTunnel(runtime, client, connectDecision.host, parsedTarget.port, bytesToForward, track)
-}
-
-async function handlePlainHttpForward(
-  runtime: ForwardProxyRuntimeContext,
-  client: Socket,
-  method: string,
-  target: string,
-  version: string,
-  rawHeaderLines: readonly string[],
-  remainder: Buffer,
-  track: (socket: Socket) => Socket,
-): Promise<void> {
-  let url: URL
-  try {
-    url = new URL(target)
-  } catch (error: unknown) {
-    writeRawHttpError(client, 400, new EgressError('HTTP proxy request requires an absolute http:// URL.', 'EGRESS_INPUT_INVALID', { cause: error }))
+  const target = `${connectDecision.host}:${parsedTarget.port}`
+  const stance = auditStance(runtime, 'tls-sni')
+  // A tunnel carries TLS only: cleartext protocols and mismatched names would skip the per-request checks.
+  if (firstPayload[0] !== TLS_CONTENT_TYPE_HANDSHAKE) {
+    auditRefusal(runtime, 'tls-sni', target, 'CONNECT', stance, 'CONNECT tunnels must start with a TLS ClientHello.')
+    client.destroy()
     return
   }
-  if (url.protocol !== 'http:') {
-    writeRawHttpError(client, 400, new EgressError('Plain HTTP proxy only forwards http:// URLs; use CONNECT for HTTPS.', 'EGRESS_INPUT_INVALID'))
+
+  const inspected = await readUntilClientHello(client, firstPayload, runtime.spec.maxClientHelloBytes, runtime.spec.handshakeTimeoutMs)
+  if (inspected === undefined) {
+    client.destroy()
+    return
+  }
+  if (inspected.parsed.kind !== 'sni') {
+    auditRefusal(
+      runtime,
+      'tls-sni',
+      target,
+      'CONNECT',
+      stance,
+      inspected.parsed.kind === 'malformed'
+        ? inspected.parsed.reason
+        : 'TLS ClientHello inside CONNECT tunnel omitted SNI.',
+    )
+    client.destroy()
+    return
+  }
+
+  const sniHost = normalizeHostname(inspected.parsed.hostname)
+  if (sniHost !== connectDecision.host) {
+    const shown = sniHost ?? 'an invalid name'
+    auditRefusal(
+      runtime,
+      'tls-sni',
+      `${sniHost ?? inspected.parsed.hostname}:${parsedTarget.port}`,
+      'CONNECT',
+      stance,
+      `TLS SNI '${shown}' does not match CONNECT host '${connectDecision.host}'.`,
+    )
+    client.destroy()
+    return
+  }
+
+  auditDecision(runtime, 'http-connect', target, 'CONNECT', connectDecision)
+  await relayTunnel(state, client, { host: connectDecision.host, port: parsedTarget.port, options, action: 'http-connect' }, inspected.buffered)
+}
+
+/** Evaluate and forward one plain HTTP request; every request on a kept-alive connection passes through here. */
+async function handlePlainHttp(state: ProxyState, req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const { runtime } = state
+  const method = (req.method ?? 'GET').toUpperCase()
+
+  let url: URL
+  try {
+    url = new URL(req.url ?? '')
+  } catch (error: unknown) {
+    // `req.url` is client input; an unparsable target is a 400 for the client, not a proxy fault.
+    void error
+    writeHttpError(res, 400, new EgressError('HTTP proxy request requires an absolute http:// URL.', 'EGRESS_INPUT_INVALID'))
+    return
+  }
+  if (url.protocol !== 'http:' || url.username !== '' || url.password !== '') {
+    writeHttpError(res, 400, new EgressError('Plain HTTP proxy only forwards credential-free http:// URLs; use CONNECT for HTTPS.', 'EGRESS_INPUT_INVALID'))
     return
   }
 
   const port = url.port === '' ? 80 : Number(url.port)
-  const decision = runtime.evaluateDomain(url.hostname, { port, protocol: 'http', method })
-  runtime.recordAudit({
-    component: 'forward-proxy',
-    environmentId: runtime.environmentId,
-    agentId: runtime.readAgentId(),
-    action: 'http-proxy',
-    target: `${decision.host || url.hostname}:${port}`,
-    method,
-    decision: decision.allowed ? 'allow' : 'deny',
-    posture: decision.effectivePosture,
-    tainted: decision.tainted,
-    ...(decision.allowed ? {} : { errorCode: 'EGRESS_DENIED' as const }),
-    reason: decision.message,
-  })
-
+  const options: EvaluateDomainOptions = { port, protocol: 'http', method }
+  const decision = runtime.evaluateDomain(url.hostname, options)
+  auditDecision(runtime, 'http-proxy', `${decision.host || url.hostname}:${port}`, method, decision)
   if (!decision.allowed) {
-    writeRawHttpError(
-      client,
-      403,
-      new EgressError(decision.message, 'EGRESS_DENIED', {
-        environmentId: runtime.environmentId,
-        domain: decision.host || url.hostname,
-        posture: decision.effectivePosture,
-        tainted: decision.tainted,
-      }),
-    )
+    writeHttpError(res, 403, deniedError(runtime, decision, url.hostname))
     return
   }
 
-  const filteredHeaders = rawHeaderLines.filter((line) => {
-    const lower = line.toLowerCase()
-    return line !== '' && !lower.startsWith('proxy-connection:') && !lower.startsWith('proxy-authorization:')
-  })
-  const originForm = `${url.pathname}${url.search}` || '/'
-  const rewritten = Buffer.from(`${method} ${originForm} ${version}\r\n${filteredHeaders.join('\r\n')}\r\n\r\n`, 'latin1')
-  const payload = remainder.length > 0 ? Buffer.concat([rewritten, remainder]) : rewritten
+  // The destination is the request target; a different `Host` would let a shared edge serve another tenant.
+  const claimedHost = req.headers.host
+  if (claimedHost !== undefined && claimedHost.toLowerCase() !== url.host) {
+    auditRefusal(runtime, 'http-proxy', `${decision.host}:${port}`, method, decision, 'Host header does not match the request target.')
+    writeHttpError(res, 400, new EgressError('Host header does not match the request target.', 'EGRESS_INPUT_INVALID', { domain: decision.host }))
+    return
+  }
 
-  await relayTcpTunnel(runtime, client, decision.host, port, payload, track)
-}
-
-async function relayTcpTunnel(
-  runtime: ForwardProxyRuntimeContext,
-  client: Socket,
-  host: string,
-  port: number,
-  initialBytes: Buffer,
-  track: (socket: Socket) => Socket,
-): Promise<void> {
-  const dialer = runtime.dialUpstream
-  const upstream = track(dialer !== undefined ? dialer(host, port) : netConnect({ host, port }))
+  let upstream: Socket
+  try {
+    upstream = state.track(await dialPublic(state, decision.host, port))
+  } catch (error: unknown) {
+    writeDialFailure(state, res, decision, port, 'http-proxy', method, error)
+    return
+  }
   upstream.setTimeout(runtime.spec.upstreamTimeoutMs)
 
+  const exchange: LiveExchange = { host: decision.host, port, options, action: 'http-proxy', sockets: [req.socket, upstream] }
+  state.live.add(exchange)
+  await new Promise<void>((resolve) => {
+    const finish = (): void => {
+      state.live.delete(exchange)
+      resolve()
+    }
+    const upstreamReq = httpRequest({
+      createConnection: () => upstream,
+      method,
+      path: `${url.pathname}${url.search}`,
+      headers: forwardableHeaders(req.headers, url.host),
+    }, (upstreamRes) => {
+      res.writeHead(upstreamRes.statusCode ?? 502, forwardableHeaders(upstreamRes.headers))
+      upstreamRes.pipe(res)
+      upstreamRes.on('error', () => { res.destroy() })
+    })
+    upstream.once('close', finish)
+    upstream.once('timeout', () => { upstream.destroy() })
+    upstreamReq.on('error', () => {
+      if (res.headersSent) {
+        res.destroy()
+        return
+      }
+      writeHttpError(res, 502, new EgressError(`Upstream connection to '${decision.host}' failed.`, 'EGRESS_UPSTREAM_ERROR', { domain: decision.host }))
+    })
+    res.once('close', () => { upstream.destroy() })
+    req.pipe(upstreamReq)
+  })
+}
+
+/** Copy end-to-end headers, dropping hop-by-hop ones and any header the `Connection` header names. */
+function forwardableHeaders(headers: IncomingHttpHeaders, host?: string): OutgoingHttpHeaders {
+  const named = new Set(
+    (headers.connection ?? '').split(',').map(token => token.trim().toLowerCase()).filter(token => token !== ''),
+  )
+  const out: OutgoingHttpHeaders = {}
+  for (const [key, value] of Object.entries(headers)) {
+    if (value === undefined || HOP_BY_HOP_HEADERS.has(key) || named.has(key)) continue
+    out[key] = value
+  }
+  if (host !== undefined) {
+    out.host = host
+    out.connection = 'close'
+  }
+  return out
+}
+
+function writeDialFailure(
+  state: ProxyState,
+  res: ServerResponse,
+  decision: EgressDecision,
+  port: number,
+  action: 'http-proxy',
+  method: string,
+  error: unknown,
+): void {
+  const { runtime } = state
+  if (error instanceof EgressError && error.code === 'EGRESS_DENIED') {
+    auditRefusal(runtime, action, `${decision.host}:${port}`, method, decision, error.message)
+    writeHttpError(res, 403, error)
+    return
+  }
+  writeHttpError(res, 502, new EgressError(`Upstream connection to '${decision.host}' failed.`, 'EGRESS_UPSTREAM_ERROR', { domain: decision.host }))
+}
+
+/**
+ * Resolve `host` once, refuse any non-public address, and connect to the first resolved address so a second
+ * resolution can never redirect the connection.
+ */
+async function dialPublic(state: ProxyState, host: string, port: number): Promise<Socket> {
+  const addresses = await state.runtime.resolveHost(host, state.shutdown)
+  const address = addresses[0]
+  if (address === undefined || addresses.some(candidate => isIP(candidate) === 0)) {
+    throw new EgressError(`Name resolution for '${host}' returned no usable address.`, 'EGRESS_UPSTREAM_ERROR', { domain: host })
+  }
+  if (addresses.some(isNonPublicIpAddress)) {
+    throw new EgressError(
+      `Egress denied for '${host}': the name resolves to a private or internal address.`,
+      'EGRESS_DENIED',
+      { domain: host },
+    )
+  }
+  return state.connect({ host: address, port })
+}
+
+async function relayTunnel(
+  state: ProxyState,
+  client: Socket,
+  destination: Pick<LiveExchange, 'host' | 'port' | 'options' | 'action'>,
+  initialBytes: Buffer,
+): Promise<void> {
+  const { runtime } = state
+  let upstream: Socket
+  try {
+    upstream = state.track(await dialPublic(state, destination.host, destination.port))
+  } catch (error: unknown) {
+    if (error instanceof EgressError && error.code === 'EGRESS_DENIED') {
+      auditRefusal(
+        runtime,
+        destination.action,
+        `${destination.host}:${destination.port}`,
+        undefined,
+        runtime.evaluateDomain(destination.host, destination.options),
+        error.message,
+      )
+    }
+    client.destroy()
+    return
+  }
+  upstream.setTimeout(runtime.spec.upstreamTimeoutMs)
+
+  const exchange: LiveExchange = { ...destination, sockets: [client, upstream] }
+  state.live.add(exchange)
   await new Promise<void>((resolve) => {
     let settled = false
     const finish = (): void => {
       if (settled) return
       settled = true
+      state.live.delete(exchange)
       client.destroy()
       upstream.destroy()
       resolve()
@@ -465,7 +593,7 @@ function parseAuthority(authority: string, defaultPort: number): { readonly host
   return { host, port }
 }
 
-function writeRawHttpError(socket: Socket, statusCode: number, error: EgressError): void {
+function writeRawHttpError(socket: Duplex, statusCode: number, error: EgressError): void {
   const statusText = statusCode === 403 ? 'Forbidden' : 'Bad Request'
   const body = JSON.stringify(toEgressErrorPayload(error))
   const response = [
@@ -478,6 +606,17 @@ function writeRawHttpError(socket: Socket, statusCode: number, error: EgressErro
     body,
   ].join('\r\n')
   socket.end(response)
+}
+
+function writeHttpError(res: ServerResponse, statusCode: number, error: EgressError): void {
+  const body = JSON.stringify(toEgressErrorPayload(error))
+  res.writeHead(statusCode, {
+    'Content-Type': 'application/json',
+    'Cache-Control': 'no-store',
+    'Content-Length': Buffer.byteLength(body),
+    Connection: 'close',
+  })
+  res.end(body)
 }
 
 async function readInitialChunk(socket: Socket, maxBytes: number, timeoutMs: number): Promise<Buffer | undefined> {
@@ -512,12 +651,12 @@ async function readInitialChunk(socket: Socket, maxBytes: number, timeoutMs: num
   })
 }
 
-async function readUntilSni(
+async function readUntilClientHello(
   socket: Socket,
   firstChunk: Buffer,
   maxBytes: number,
   timeoutMs: number,
-): Promise<{ readonly parsed: ReturnType<typeof parseTlsClientHelloSni>; readonly buffered: Buffer } | undefined> {
+): Promise<{ readonly parsed: SniParseResult; readonly buffered: Buffer } | undefined> {
   let buffered = firstChunk
   while (true) {
     const parsed = parseTlsClientHelloSni(buffered)
@@ -537,27 +676,5 @@ async function readUntilSni(
       default:
         return assertNever(parsed)
     }
-  }
-}
-
-async function readUntilHeaderEnd(
-  socket: Socket,
-  firstChunk: Buffer,
-  maxBytes: number,
-  timeoutMs: number,
-): Promise<{ readonly headerBytes: Buffer; readonly remainder: Buffer } | undefined> {
-  let buffered = firstChunk
-  while (true) {
-    const idx = buffered.indexOf(HEADER_END)
-    if (idx !== -1) {
-      return {
-        headerBytes: buffered.subarray(0, idx),
-        remainder: buffered.subarray(idx + HEADER_END.length),
-      }
-    }
-    if (buffered.length >= maxBytes) return undefined
-    const next = await readInitialChunk(socket, maxBytes - buffered.length, timeoutMs)
-    if (next === undefined || next.length === 0) return undefined
-    buffered = Buffer.concat([buffered, next])
   }
 }

@@ -18,13 +18,10 @@ import { dirname, join } from 'node:path'
 import { connect as tlsConnect } from 'node:tls'
 import { afterEach, describe, expect, it } from 'vitest'
 import { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
-import {
-  buildDnsQueryPacket,
-  renderGitCredentialHelperScript,
-} from '../src/index.ts'
+import { buildDnsQueryPacket } from '../src/dns.ts'
+import { renderGitCredentialHelperScript } from '../src/git-credential.ts'
 import {
   bootEgressHarness,
-  createLoopbackDialer,
   parseErrorPayload,
   startLoopbackHttpUpstream,
   startLoopbackHttpsUpstream,
@@ -207,7 +204,7 @@ describe('S1-10 adversarial security cases (ADV-15 to ADV-18)', () => {
     const harness = await bootEgressHarness({
       secrets: { SECRET_API_KEY: SENTINEL },
       upstreamCaPems: [upstream.cert.certPem],
-      dialUpstream: createLoopbackDialer(new Map([['api.secret.test:443', upstream.port]])),
+      routes: new Map([['api.secret.test:443', upstream.port]]),
       config: {
         services: {
           secret_api: {
@@ -247,8 +244,8 @@ describe('S1-10 adversarial security cases (ADV-15 to ADV-18)', () => {
     // 2. Mounted directory holds only the Unix socket (no secret files), and rendered git helper holds no secrets
     const mountSource = attachment.mounts[0]!.source
     const mountEntries = await readdir(dirname(mountSource))
-    expect(mountEntries).toEqual(['gateway.sock'])
-    const helperScript = renderGitCredentialHelperScript()
+    expect(mountEntries).toEqual(['g.sock'])
+    const helperScript = renderGitCredentialHelperScript({ maxResponseBytes: 65_536, timeoutMs: 5_000 })
     expect(helperScript).not.toContain(SENTINEL)
     expect(helperScript).not.toContain(harness.tempRoot)
 
@@ -298,10 +295,10 @@ describe('S1-10 adversarial security cases (ADV-15 to ADV-18)', () => {
     cleanups.push(() => allowedUpstream.close(), () => deniedUpstream.close())
 
     const harness = await bootEgressHarness({
-      dialUpstream: createLoopbackDialer(new Map([
+      routes: new Map([
         ['allowed.strict.test:443', allowedUpstream.port],
         ['denied.evil.test:443', deniedUpstream.port],
-      ])),
+      ]),
       config: {
         strictAllowDomains: ['allowed.strict.test'],
         balancedAllowDomains: [],
@@ -390,8 +387,7 @@ describe('S1-10 adversarial security cases (ADV-15 to ADV-18)', () => {
     const harness = await bootEgressHarness({
       secrets: { PARTNER_TOKEN: 'ptok-adv17-secret' },
       upstreamCaPems: [partnerUpstream.cert.certPem],
-      dialUpstream: createLoopbackDialer(new Map([['partner-api.example.test:443', partnerUpstream.port]])),
-      dnsResolver: async hostname => hostname === 'partner-api.example.test' ? ['203.0.113.55'] : [],
+      routes: new Map([['partner-api.example.test:443', partnerUpstream.port]]),
       config: {
         strictAllowDomains: ['pypi.org'],
         balancedAllowDomains: [],
@@ -473,17 +469,12 @@ describe('S1-10 adversarial security cases (ADV-15 to ADV-18)', () => {
     const harness = await bootEgressHarness({
       secrets: { WRITE_API_KEY: 'wtok-adv18' },
       upstreamCaPems: [tlsUpstream.cert.certPem],
-      dialUpstream: createLoopbackDialer(new Map([
+      routes: new Map([
         ['registry.strict.test:443', tlsUpstream.port],
         ['docs.balanced.test:443', tlsUpstream.port],
         ['general-read.public.test:80', httpUpstream.port],
         ['docs.balanced.test:80', httpUpstream.port],
-      ])),
-      dnsResolver: async (hostname) => {
-        if (hostname === 'registry.strict.test') return ['198.51.100.1']
-        if (hostname === 'docs.balanced.test') return ['198.51.100.2']
-        return []
-      },
+      ]),
       config: {
         posture: 'balanced',
         strictAllowDomains: ['registry.strict.test'],

@@ -132,14 +132,14 @@ export function buildDnsErrorResponse(
  * @param request - original query packet.
  * @param query - parsed single-question query.
  * @param addresses - resolved IPv4/IPv6 strings.
- * @param ttlSeconds - answer TTL in seconds (defaults to `60`).
+ * @param ttlSeconds - answer TTL in seconds.
  * @returns wire-encoded DNS response buffer.
  */
 export function buildDnsAnswerResponse(
   request: Buffer,
   query: ParsedDnsQuery,
   addresses: readonly string[],
-  ttlSeconds = 60,
+  ttlSeconds: number,
 ): Buffer {
   const question = request.subarray(DNS_HEADER_LEN, query.questionEnd)
   const answers: Buffer[] = []
@@ -205,6 +205,10 @@ export interface DnsForwarderOptions {
   readonly bindHost: string
   /** UDP bind port (`0` allocates an ephemeral port). */
   readonly bindPort: number
+  /** Address reported in the endpoint; empty reports the bound address. */
+  readonly advertiseHost: string
+  /** TTL in seconds of every answer record. */
+  readonly ttlSeconds: number
   /** Policy-enforcing resolver invoked for each DNS query; rejects with `EGRESS_DENIED` on refusal. */
   readonly resolve: (hostname: string, signal?: AbortSignal) => Promise<readonly string[]>
 }
@@ -242,7 +246,7 @@ export async function startDnsForwarder(options: DnsForwarderOptions): Promise<D
     try {
       const addresses = await options.resolve(query.hostname, shutdown.signal)
       if (closed) return
-      sendSafe(socket, buildDnsAnswerResponse(msg, query, addresses), rinfo)
+      sendSafe(socket, buildDnsAnswerResponse(msg, query, addresses, options.ttlSeconds), rinfo)
     } catch (error: unknown) {
       if (closed) return
       const isDenied = typeof error === 'object' && error !== null && 'code' in error && error.code === 'EGRESS_DENIED'
@@ -275,7 +279,7 @@ export async function startDnsForwarder(options: DnsForwarderOptions): Promise<D
 
   const address = socket.address()
   const endpoint: DnsForwarderEndpointInfo = {
-    host: address.address,
+    host: options.advertiseHost !== '' ? options.advertiseHost : address.address,
     port: address.port,
   }
 

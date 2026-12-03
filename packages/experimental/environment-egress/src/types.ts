@@ -82,6 +82,8 @@ export interface GitCredentialServiceInput {
   username?: string
   /** Agent or owner identifiers permitted to obtain credentials for this host. */
   allowedAgents: string[]
+  /** Whether the credential is still issued during tainted turns; defaults to `false` because git cannot tell reads from pushes. */
+  allowWhenTainted?: boolean
 }
 
 /** One validated git credential mapping held by the Host credential gateway. */
@@ -98,6 +100,8 @@ export interface GitCredentialServiceSpec {
   readonly username: string
   /** Agent identifiers permitted to request credentials for this host. */
   readonly allowedAgents: ReadonlySet<string>
+  /** Whether the credential is still issued during tainted turns. */
+  readonly allowWhenTainted: boolean
 }
 
 /** Host facts read once at plugin load so config resolution never inspects `process.env` later. */
@@ -128,12 +132,18 @@ export interface EgressSpec {
   readonly proxyBindHost: string
   /** TCP port for the forward proxy listener (`0` allocates an ephemeral port). */
   readonly proxyBindPort: number
+  /** Address environments use to reach the forward proxy; empty advertises the bound address. */
+  readonly proxyAdvertiseHost: string
   /** Whether to bind a per-environment UDP DNS forwarder enforcing domain policy. */
   readonly dnsForwarderEnabled: boolean
   /** Bind address for per-environment UDP DNS forwarder listeners. */
   readonly dnsBindHost: string
   /** UDP port for the DNS forwarder listener (`0` allocates an ephemeral port). */
   readonly dnsBindPort: number
+  /** Address environments use to reach the DNS forwarder; empty advertises the bound address. */
+  readonly dnsAdvertiseHost: string
+  /** TTL in seconds of DNS answers returned by the forwarder. */
+  readonly dnsTtlSeconds: number
   /** In-container path of the installed `git` credential helper executable. */
   readonly gitCredentialHelperPath: string
   /** Domain patterns allowed under `'strict'` posture and during tainted turns. */
@@ -156,6 +166,14 @@ export interface EgressSpec {
   readonly maxClientHelloBytes: number
   /** Maximum request body bytes accepted by the credential gateway. */
   readonly maxGatewayBodyBytes: number
+  /** Maximum `/_git/credential` request body bytes. */
+  readonly gitCredentialMaxBodyBytes: number
+  /** Maximum `/_git/credential` response bytes accepted by the git credential client. */
+  readonly gitCredentialMaxResponseBytes: number
+  /** Deadline in milliseconds for one git credential client request to the gateway. */
+  readonly gitCredentialTimeoutMs: number
+  /** Host-only CA certificates (PEM) trusted when the gateway dials configured HTTPS upstreams. */
+  readonly upstreamCaPems: readonly string[]
   /** Maximum retained in-memory audit events per service instance (FIFO ring bound). */
   readonly maxAuditEntries: number
   /** Validated reverse-proxy credential services keyed by route segment. */
@@ -298,6 +316,7 @@ export type EgressAuditAction =
   | 'git-credential'
   | 'policy-update'
   | 'taint-change'
+  | 'tunnel-revoke'
 
 /** Stable machine-routable failure codes raised by `ctx.egress`. */
 export type EgressErrorCode =
@@ -441,7 +460,15 @@ export interface GitCredentialResponse {
 /** Endpoint locator used by the git credential helper to reach the Host gateway. */
 export type GitCredentialEndpoint =
   | { readonly kind: 'unix'; readonly socketPath: string }
-  | { readonly kind: 'http'; readonly baseUrl: string }
+  | { readonly kind: 'http'; readonly baseUrl: string; readonly token?: string | undefined }
+
+/** Bounds applied by the git credential client to one gateway request. */
+export interface GitCredentialClientLimits {
+  /** Maximum response bytes accepted. */
+  readonly maxResponseBytes: number
+  /** Deadline in milliseconds for the whole request. */
+  readonly timeoutMs: number
+}
 
 /**
  * Custom upstream TCP dialer injected in tests to route domain names to local loopback listeners
@@ -451,6 +478,15 @@ export type GitCredentialEndpoint =
  * @returns a connected Node TCP socket.
  */
 export type UpstreamDialer = (host: string, port: number) => Socket
+
+/**
+ * Opens a TCP connection to an already-resolved, policy-approved address. The forward proxy resolves a hostname
+ * once, refuses non-public addresses, and connects to that address; tests replace this to reach loopback listeners.
+ * Structurally matches `net.connect` for TCP options.
+ * @param target - resolved public IP address and destination port.
+ * @returns a connecting Node TCP socket.
+ */
+export type AddressConnector = (target: { readonly host: string; readonly port: number }) => Socket
 
 /**
  * Custom DNS resolver injected in tests to answer policy-approved DNS lookups deterministically

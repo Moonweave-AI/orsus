@@ -23,12 +23,16 @@ import CredentialProvider, {
 import {
   Config,
   createEnvironmentEgressPlugin,
+  type AddressConnector,
   type ConfigInput,
   type DnsResolver,
   type EgressErrorPayload,
   type UpstreamDialer,
 } from '../../src/index.ts'
 import { createLoopbackTlsCertificate, type TestTlsCertificate } from './tls.ts'
+
+/** Git credential client bounds used by tests. */
+export const GIT_CLIENT_LIMITS = { maxResponseBytes: 65_536, timeoutMs: 5_000 } as const
 
 /** Parse a gateway or forward-proxy JSON error body with typed access. */
 export function parseErrorPayload(body: string): EgressErrorPayload {
@@ -241,6 +245,35 @@ export function createLoopbackDialer(routes: ReadonlyMap<string, number>): Upstr
   }
 }
 
+/**
+ * Loopback stand-ins for name resolution and connecting: each routed hostname resolves to a distinct public-looking
+ * address, and connecting to that address and port reaches the routed loopback listener.
+ */
+export function createLoopbackNetwork(routes: ReadonlyMap<string, number>): {
+  readonly resolver: DnsResolver
+  readonly connector: AddressConnector
+} {
+  const addresses = new Map<string, string>()
+  for (const key of routes.keys()) {
+    const host = key.split(':')[0] ?? key
+    if (!addresses.has(host)) addresses.set(host, `198.51.100.${addresses.size + 1}`)
+  }
+  return {
+    resolver: async (hostname) => {
+      const address = addresses.get(hostname)
+      return address === undefined ? [] : [address]
+    },
+    connector: ({ host, port }) => {
+      for (const [name, address] of addresses) {
+        if (address !== host) continue
+        const mapped = routes.get(`${name}:${port}`) ?? routes.get(name)
+        if (mapped !== undefined) return netConnect({ host: '127.0.0.1', port: mapped })
+      }
+      throw new Error(`No loopback route configured for ${host}:${port}`)
+    },
+  }
+}
+
 export interface BootedEgressHarness {
   readonly ctx: Context
   readonly clock: FakeClock
@@ -253,8 +286,11 @@ export interface BootEgressOptions {
   readonly config?: ConfigInput | undefined
   readonly secrets?: Record<string, string> | undefined
   readonly upstreamCaPems?: readonly string[] | undefined
+  /** Hostname (or `host:port`) to loopback port routes used by the gateway, DNS forwarder, and forward proxy. */
+  readonly routes?: ReadonlyMap<string, number> | undefined
   readonly dialUpstream?: UpstreamDialer | undefined
   readonly dnsResolver?: DnsResolver | undefined
+  readonly connectAddress?: AddressConnector | undefined
   readonly media?: MemoryStorageMedia | undefined
 }
 
@@ -269,14 +305,19 @@ export async function bootEgressHarness(options: BootEgressOptions = {}): Promis
   await mountMemoryStorageDomain(ctx, { media })
   await ctx.plugin(MemoryCredentials, options.secrets ?? {})
 
+  const network = options.routes === undefined ? undefined : createLoopbackNetwork(options.routes)
   const plugin = createEnvironmentEgressPlugin({
     clock,
     host: { runtimeDir: undefined, tmpDir: tempRoot },
-    upstreamCaPems: options.upstreamCaPems,
-    dialUpstream: options.dialUpstream,
-    dnsResolver: options.dnsResolver,
+    dialUpstream: options.dialUpstream ?? (options.routes === undefined ? undefined : createLoopbackDialer(options.routes)),
+    dnsResolver: options.dnsResolver ?? network?.resolver,
+    connectAddress: options.connectAddress ?? network?.connector,
   })
-  const parsedConfig = Config({ socketRoot, ...options.config })
+  const parsedConfig = Config({
+    socketRoot,
+    ...(options.upstreamCaPems === undefined ? {} : { upstreamCaPems: [...options.upstreamCaPems] }),
+    ...options.config,
+  })
   await ctx.plugin(plugin, parsedConfig)
 
   return {

@@ -17,11 +17,15 @@ const TLS_RECORD_HEADER_LEN = 5
 const TLS_CONTENT_TYPE_HANDSHAKE = 0x16
 const TLS_HANDSHAKE_CLIENT_HELLO = 0x01
 const TLS_EXT_SERVER_NAME = 0x0000
+/** Encrypted Client Hello (final `0xfe0d`, draft `0xfe08` to `0xfe0c`) and legacy ESNI (`0xffce`) hide the real server name. */
+const TLS_EXT_ENCRYPTED_SERVER_NAME = new Set([0xfe08, 0xfe09, 0xfe0a, 0xfe0b, 0xfe0c, 0xfe0d, 0xffce])
 const TLS_SNI_HOST_NAME = 0x00
 
 /**
  * Inspect leading bytes of a TCP connection for a TLS ClientHello and extract its SNI hostname.
  * Never decrypts or modifies bytes; the caller forwards the exact original buffer once policy approves.
+ * Scans the whole extension block and reports `malformed` for anything a server could read differently from this
+ * parser: duplicate or multiple server names, trailing bytes, and encrypted server-name extensions.
  * @param buffer - leading bytes accumulated from the client socket.
  * @returns parsed SNI hostname, `no-sni`, `need-more`, `not-tls`, or `malformed`.
  */
@@ -90,6 +94,11 @@ export function parseTlsClientHelloSni(buffer: Buffer): SniParseResult {
     return { kind: 'malformed', reason: 'TLS ClientHello extensions length exceeds handshake boundary.' }
   }
 
+  if (extensionsEnd !== handshakeEnd) {
+    return { kind: 'malformed', reason: 'TLS ClientHello has bytes after its extensions.' }
+  }
+
+  let serverName: SniParseResult | undefined
   while (offset < extensionsEnd) {
     if (offset + 4 > extensionsEnd) return { kind: 'malformed', reason: 'TLS extension header truncated.' }
     const extType = buffer.readUInt16BE(offset)
@@ -97,13 +106,17 @@ export function parseTlsClientHelloSni(buffer: Buffer): SniParseResult {
     offset += 4
     if (offset + extLen > extensionsEnd) return { kind: 'malformed', reason: 'TLS extension payload truncated.' }
 
+    if (TLS_EXT_ENCRYPTED_SERVER_NAME.has(extType)) {
+      return { kind: 'malformed', reason: 'TLS ClientHello carries an encrypted server name extension (ECH or ESNI).' }
+    }
     if (extType === TLS_EXT_SERVER_NAME) {
-      return parseServerNameExtension(buffer, offset, offset + extLen)
+      if (serverName !== undefined) return { kind: 'malformed', reason: 'TLS ClientHello repeats the server_name extension.' }
+      serverName = parseServerNameExtension(buffer, offset, offset + extLen)
     }
     offset += extLen
   }
 
-  return { kind: 'no-sni' }
+  return serverName ?? { kind: 'no-sni' }
 }
 
 function parseServerNameExtension(buffer: Buffer, start: number, end: number): SniParseResult {
@@ -113,6 +126,9 @@ function parseServerNameExtension(buffer: Buffer, start: number, end: number): S
   const listEnd = offset + listLen
   if (listEnd > end) return { kind: 'malformed', reason: 'SNI server_name list length exceeds extension.' }
 
+  if (listEnd !== end) return { kind: 'malformed', reason: 'SNI server_name extension has bytes after its list.' }
+
+  let hostname: string | undefined
   while (offset < listEnd) {
     if (offset + 3 > listEnd) return { kind: 'malformed', reason: 'SNI entry header truncated.' }
     const nameType = buffer[offset]
@@ -120,12 +136,12 @@ function parseServerNameExtension(buffer: Buffer, start: number, end: number): S
     offset += 3
     if (offset + nameLen > listEnd) return { kind: 'malformed', reason: 'SNI hostname payload truncated.' }
     if (nameType === TLS_SNI_HOST_NAME) {
+      if (hostname !== undefined) return { kind: 'malformed', reason: 'SNI server_name list repeats the host_name type.' }
       if (nameLen === 0) return { kind: 'malformed', reason: 'SNI hostname is empty.' }
-      const hostname = buffer.subarray(offset, offset + nameLen).toString('ascii')
-      return { kind: 'sni', hostname }
+      hostname = buffer.subarray(offset, offset + nameLen).toString('latin1')
     }
     offset += nameLen
   }
 
-  return { kind: 'no-sni' }
+  return hostname === undefined ? { kind: 'no-sni' } : { kind: 'sni', hostname }
 }

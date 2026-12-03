@@ -4,7 +4,7 @@
  * @module @moonweaveai/dsh-experimental-environment-egress/policy
  */
 
-import { isIP } from 'node:net'
+import { BlockList, isIP } from 'node:net'
 import type { EgressPosture } from '@moonweaveai/dsh-experimental-environment'
 import { assertNever } from '@moonweaveai/dsh-util-values'
 import { EgressError } from './errors.ts'
@@ -20,6 +20,33 @@ import type {
 const DOMAIN_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
 const SERVICE_NAME = /^[a-z0-9][a-z0-9_-]{0,63}$/
 const READ_ONLY_HTTP_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
+const NUMERIC_LABEL = /^(?:[0-9]+|0x[0-9a-f]*)$/
+
+/** Address ranges that never identify a public Internet destination. IPv4 rules also match IPv4-mapped IPv6 forms. */
+const NON_PUBLIC_ADDRESSES = new BlockList()
+for (const [network, prefix] of [
+  ['0.0.0.0', 8],
+  ['10.0.0.0', 8],
+  ['100.64.0.0', 10],
+  ['127.0.0.0', 8],
+  ['169.254.0.0', 16],
+  ['172.16.0.0', 12],
+  ['192.0.0.0', 24],
+  ['192.168.0.0', 16],
+  ['198.18.0.0', 15],
+  ['224.0.0.0', 3],
+] as const) NON_PUBLIC_ADDRESSES.addSubnet(network, prefix, 'ipv4')
+for (const [network, prefix] of [
+  ['::', 96],
+  ['64:ff9b::', 96],
+  ['100::', 64],
+  ['2001::', 32],
+  ['2001:db8::', 32],
+  ['2002::', 16],
+  ['fc00::', 7],
+  ['fe80::', 10],
+  ['ff00::', 8],
+] as const) NON_PUBLIC_ADDRESSES.addSubnet(network, prefix, 'ipv6')
 
 /**
  * Validate and normalize a hostname (no wildcards, no port, no brackets, lowercase, no trailing dot).
@@ -38,6 +65,8 @@ export function normalizeHostname(raw: string): string | undefined {
   for (const label of labels) {
     if (!DOMAIN_LABEL.test(label)) return undefined
   }
+  // `getaddrinfo` reads an all-numeric or `0x` final label as an IPv4 integer (`2130706433`, `0177.0.0.1`, `0x7f.1`).
+  if (NUMERIC_LABEL.test(labels.at(-1) ?? '')) return undefined
   return value
 }
 
@@ -67,6 +96,20 @@ export function normalizeDomainPattern(raw: string): string {
     throw new EgressError(`Invalid domain pattern '${raw}'.`, 'EGRESS_INPUT_INVALID')
   }
   return normalized
+}
+
+/**
+ * Normalize a git repository path or path prefix (`org/repo`, `/org/`) into slash-separated segments.
+ * Rejects empty, dot, and dot-dot segments and characters a git host or URL parser could read as another path.
+ * @param raw - candidate repository path.
+ * @returns normalized path without leading or trailing slash, or `undefined` when unsafe.
+ */
+export function normalizeRepositoryPath(raw: string): string | undefined {
+  const trimmed = raw.replace(/^\/+/, '').replace(/\/+$/, '')
+  if (trimmed.length === 0 || /[\\%?#\0\r\n]/.test(trimmed)) return undefined
+  const segments = trimmed.split('/')
+  if (segments.some(segment => segment === '' || segment === '.' || segment === '..')) return undefined
+  return segments.join('/')
 }
 
 /**
@@ -123,6 +166,19 @@ export function matchesAnyDomain(host: string, patterns: readonly string[]): boo
 }
 
 /**
+ * Whether an IP address literal is loopback, private, link-local, metadata, multicast, reserved, or a
+ * transition-mechanism form (NAT64, 6to4, Teredo, IPv4-mapped, IPv4-compatible) of such an address.
+ * Compares binary addresses, so expanded, compressed, and hexadecimal IPv6 spellings of one address agree.
+ * @param ip - IPv4 or IPv6 address literal without brackets.
+ * @returns `true` when the address is not a public Internet destination; `false` for non-IP input.
+ */
+export function isNonPublicIpAddress(ip: string): boolean {
+  const version = isIP(ip)
+  if (version === 0) return false
+  return NON_PUBLIC_ADDRESSES.check(ip, version === 4 ? 'ipv4' : 'ipv6')
+}
+
+/**
  * Whether a normalized host is an IP literal, loopback, link-local, metadata, or private hostname.
  * @param host - normalized lowercase hostname or IP literal.
  * @returns `true` when direct forwarding to `host` is refused as a private or internal target.
@@ -136,44 +192,7 @@ export function isPrivateOrInternalHost(host: string): boolean {
   ) {
     return true
   }
-  const ipVersion = isIP(host)
-  if (ipVersion === 4) return isPrivateIpv4(host)
-  if (ipVersion === 6) return isPrivateIpv6(host)
-  return false
-}
-
-function isPrivateIpv4(ip: string): boolean {
-  const parts = ip.split('.').map(Number)
-  const a = parts[0] ?? 0
-  const b = parts[1] ?? 0
-  return (
-    a === 0
-    || a === 10
-    || a === 127
-    || (a === 169 && b === 254)
-    || (a === 172 && b >= 16 && b <= 31)
-    || (a === 192 && b === 168)
-    || (a === 100 && b >= 64 && b <= 127)
-    || a >= 224
-  )
-}
-
-function isPrivateIpv6(ip: string): boolean {
-  const lower = ip.toLowerCase()
-  if (lower === '::' || lower === '::1') return true
-  if (lower.startsWith('::ffff:')) {
-    const mapped = lower.slice('::ffff:'.length)
-    if (isIP(mapped) === 4) return isPrivateIpv4(mapped)
-  }
-  return (
-    lower.startsWith('fc')
-    || lower.startsWith('fd')
-    || lower.startsWith('fe8')
-    || lower.startsWith('fe9')
-    || lower.startsWith('fea')
-    || lower.startsWith('feb')
-    || lower.startsWith('ff')
-  )
+  return isNonPublicIpAddress(host)
 }
 
 /**

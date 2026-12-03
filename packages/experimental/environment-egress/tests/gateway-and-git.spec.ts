@@ -6,17 +6,12 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { credentialRef } from '@moonweaveai/dsh-credentials'
 import { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
 import { MemoryStorageMedia } from '@moonweaveai/dsh-agent-loop-testkit'
-import {
-  EgressError,
-  formatGitCredentialOutput,
-  parseGitCredentialInput,
-  renderGitCredentialHelperScript,
-  runGitCredentialHelper,
-  type EgressAuditEvent,
-} from '../src/index.ts'
+import { EgressError } from '../src/errors.ts'
+import { formatGitCredentialOutput, parseGitCredentialInput, renderGitCredentialHelperScript, runGitCredentialHelper } from '../src/git-credential.ts'
+import { type EgressAuditEvent } from '../src/types.ts'
 import {
   bootEgressHarness,
-  createLoopbackDialer,
+  GIT_CLIENT_LIMITS,
   parseErrorPayload,
   startLoopbackHttpsUpstream,
   type BootedEgressHarness,
@@ -97,7 +92,7 @@ describe('credential gateway, git credential helper, persistence, and lifecycle'
         API_BASIC_SECRET: 'tok-v1-basic',
       },
       upstreamCaPems: [upstream.cert.certPem],
-      dialUpstream: createLoopbackDialer(new Map([['api.upstream.test:443', upstream.port]])),
+      routes: new Map([['api.upstream.test:443', upstream.port]]),
       config: {
         dnsForwarderEnabled: false,
         services: {
@@ -158,14 +153,14 @@ describe('credential gateway, git credential helper, persistence, and lifecycle'
 
     // 2. Credential rotation takes effect on the very next request without restart.
     await harness.ctx.credentials.rotate(credentialRef('API_HEADER_SECRET'), 'tok-v2-rotated')
-    const r2 = await tcpHttpRequest(gwAddr!.tcpUrl!, '/header_svc/models')
+    const r2 = await tcpHttpRequest(gwAddr!.tcpUrl!, '/header_svc/models', { headers: { 'x-cantilune-gateway-token': attachment.env.CANTILUNE_GATEWAY_TOKEN! } })
     expect(r2.statusCode).toBe(200)
     expect(upstream.requests[1]?.headers.authorization).toBe('Bearer tok-v2-rotated')
 
     // 3. Query param injection overwrites container-supplied param and respects allowedMethods.
     const r3 = await unixHttpRequest(gwAddr!.socketPath, '/query_svc/items?api_key=spoof&q=cats')
     expect(r3.statusCode).toBe(200)
-    expect(upstream.requests[2]?.url).toBe('/search/items?api_key=tok-v1-query&q=cats')
+    expect(upstream.requests[2]?.url).toBe('/search/items?q=cats&api_key=tok-v1-query')
 
     const methodDenied = await unixHttpRequest(gwAddr!.socketPath, '/query_svc/items', { method: 'POST', body: '{}' })
     expect(methodDenied.statusCode).toBe(403)
@@ -253,7 +248,7 @@ describe('credential gateway, git credential helper, persistence, and lifecycle'
     const orgOut = await runGitCredentialHelper(
       'get',
       'protocol=https\nhost=github.com\npath=moonweave/cantilune.git\n\n',
-      { kind: 'unix', socketPath: sockGranted },
+      { kind: 'unix', socketPath: sockGranted }, GIT_CLIENT_LIMITS,
     )
     expect(orgOut).toBe('username=org-bot\npassword=ghp_org_secret_value\n\n')
 
@@ -261,19 +256,19 @@ describe('credential gateway, git credential helper, persistence, and lifecycle'
     const defaultOut = await runGitCredentialHelper(
       'get',
       'protocol=https\nhost=github.com\npath=other/repo.git\n\n',
-      { kind: 'unix', socketPath: sockGranted },
+      { kind: 'unix', socketPath: sockGranted }, GIT_CLIENT_LIMITS,
     )
     expect(defaultOut).toBe('username=x-access-token\npassword=ghp_default_secret_value\n\n')
 
     // store and erase are strict no-ops
-    expect(await runGitCredentialHelper('store', 'protocol=https\nhost=github.com\n\n', { kind: 'unix', socketPath: sockGranted })).toBe('')
-    expect(await runGitCredentialHelper('erase', 'protocol=https\nhost=github.com\n\n', { kind: 'unix', socketPath: sockGranted })).toBe('')
+    expect(await runGitCredentialHelper('store', 'protocol=https\nhost=github.com\n\n', { kind: 'unix', socketPath: sockGranted }, GIT_CLIENT_LIMITS)).toBe('')
+    expect(await runGitCredentialHelper('erase', 'protocol=https\nhost=github.com\n\n', { kind: 'unix', socketPath: sockGranted }, GIT_CLIENT_LIMITS)).toBe('')
 
     // Ungranted environment is refused with CREDENTIAL_NOT_GRANTED
     await expect(runGitCredentialHelper(
       'get',
       'protocol=https\nhost=github.com\n\n',
-      { kind: 'unix', socketPath: sockDenied },
+      { kind: 'unix', socketPath: sockDenied }, GIT_CLIENT_LIMITS,
     )).rejects.toMatchObject({ code: 'CREDENTIAL_NOT_GRANTED' })
 
     // Input/output validation helpers
@@ -281,7 +276,7 @@ describe('credential gateway, git credential helper, persistence, and lifecycle'
     expect(() => formatGitCredentialOutput({ username: 'a\nb', password: 'ok' })).toThrow(EgressError)
 
     // Real spawned executable script with scrubbed env (NO secret in script or env!)
-    const scriptSource = renderGitCredentialHelperScript()
+    const scriptSource = renderGitCredentialHelperScript({ maxResponseBytes: 65_536, timeoutMs: 5_000 })
     expect(scriptSource).not.toContain('ghp_org_secret_value')
     expect(scriptSource).not.toContain(harness.tempRoot)
     const scriptPath = join(harness.tempRoot, 'git-credential-cantilune')
