@@ -592,9 +592,7 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
     ctx.on('agent/status', onAgentStatus),
     ctx.on('agent/disposed', onAgentDisposed),
   ]
-  if (typeof inbox.onChange === 'function') {
-    stops.push(inbox.onChange(onInboxChange))
-  }
+  stops.push(inbox.onChange(onInboxChange))
 
   return {
     typingAgents(channelId: string): readonly string[] {

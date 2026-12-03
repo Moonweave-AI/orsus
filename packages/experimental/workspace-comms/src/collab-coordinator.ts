@@ -1365,9 +1365,7 @@ export function createCollabCoordinator(ctx: Context, c: CommsContext): CollabCo
   ]
 
   const inbox = ctx.get('humanInbox') ?? c.inbox
-  if (typeof inbox.onChange === 'function') {
-    stops.push(inbox.onChange(onInboxChange))
-  }
+  stops.push(inbox.onChange(onInboxChange))
 
   const handle: CollabCoordinatorHandle = {
     planWave,
