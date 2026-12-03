@@ -366,6 +366,55 @@ describe('Cross-surface Swarm Observatory (org-swarm-store + swarm-data)', () =>
   })
 })
 
+describe('group wave actor status precedence', () => {
+  it('lets a running status and a waiting gate outrank later step results, while live activities overwrite freely', () => {
+    const org: OrgSnapshot = {
+      connected: true,
+      people: [],
+      teams: [],
+      roles: [],
+      workSessions: [],
+      groups: [{
+        id: 'grp-priority',
+        name: 'Priority group',
+        kind: 'group',
+        members: [],
+        activeWave: {
+          waveId: 'wave-priority',
+          status: 'running',
+          steps: [
+            { stepId: 's-x1', assigneeId: 'x', assigneeName: 'X', assigneeKind: 'agent', status: 'running' },
+            { stepId: 's-x2', assigneeId: 'x', assigneeName: 'X', assigneeKind: 'agent', status: 'error' },
+            { stepId: 's-x3', assigneeId: 'x', assigneeName: 'X', assigneeKind: 'agent', status: 'ok' },
+            { stepId: 's-y1', assigneeId: 'y', assigneeName: 'Y', assigneeKind: 'agent', status: 'error' },
+            { stepId: 's-z1', assigneeId: 'z', assigneeName: 'Z', assigneeKind: 'agent', status: 'input-required', humanPrompt: 'Proceed?' },
+            { stepId: 's-z2', assigneeId: 'z', assigneeName: 'Z', assigneeKind: 'agent', status: 'running' },
+            { stepId: 's-z3', assigneeId: 'z', assigneeName: 'Z', assigneeKind: 'agent', status: 'error' },
+            { stepId: 's-w1', assigneeId: 'w', assigneeName: 'W', assigneeKind: 'agent', status: 'ok' },
+          ],
+        },
+        liveActivities: [
+          { id: 'act-fail', actorId: 'a1', agentName: 'A1', status: 'error' },
+          { id: 'act-done', actorId: 'a2', agentName: 'A2', status: 'ok' },
+          { id: 'act-run', actorId: 'a3', agentName: 'A3', status: 'running' },
+        ],
+      }],
+    }
+
+    const entry = synthesizeCrossSurfaceSwarmData(org).find(item => item.sourceKind === 'group' && item.sourceId === 'grp-priority')
+    const byName = Object.fromEntries((entry?.model.agents ?? []).map(agent => [agent.displayName, `${agent.status}/${agent.machineState}`]))
+    expect(byName).toEqual({
+      X: 'running/error',
+      Y: 'failed/error',
+      Z: 'running/waiting',
+      W: 'inactive/done',
+      A1: 'failed/error',
+      A2: 'inactive/done',
+      A3: 'running/executing',
+    })
+  })
+})
+
 describe('SwarmWorkbench + LiveFlowViews + TopologyCrewViews cross-surface UI', () => {
   const tZh = makeTranslate(zh, commonZh)
   const tEn = makeTranslate(en, commonEn)

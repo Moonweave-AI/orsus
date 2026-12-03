@@ -595,6 +595,7 @@ export function deriveUnifiedSwarmModel(options: DeriveUnifiedSwarmOptions): Swa
   if (team !== undefined) {
     for (const member of team.members) {
       if (member.role === 'lead') {
+        /* v8 ignore next -- a lead-role member implies resolvedLeadDisplay is defined; the fallback satisfies the type. */
         pushMatchedMemberEntry(member, leadOrgAgent, resolvedLeadDisplay ?? 'Coordinator')
         continue
       }
