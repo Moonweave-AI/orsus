@@ -124,6 +124,14 @@
   "S1-1-fix-1": {
    "branch": "s2/S1/S1-1-fix-1",
    "started": "2026-12-03"
+  },
+  "S1-3-fix-1": {
+   "branch": "s2/S1/S1-3-fix-1",
+   "started": "2026-12-03"
+  },
+  "G-S0-fix-13": {
+   "branch": "s2/S0/G-S0-fix-13",
+   "started": "2026-12-03"
   }
  },
  "parked": {
@@ -268,6 +276,12 @@
   },
   "S1-1-fix-1": {
    "reason": "G-S0/S1 review findings"
+  },
+  "S1-3-fix-1": {
+   "reason": "review findings"
+  },
+  "G-S0-fix-13": {
+   "reason": "review findings"
   }
  },
  "approvedDecisions": {
