@@ -8,6 +8,8 @@ import { randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import type { Agent } from '@moonweaveai/dsh-agent'
+import { brandString } from '@moonweaveai/dsh-brand'
+import type { UserMessage } from '@moonweaveai/dsh-llm'
 import type { Session, SessionEvent, SessionId } from '@moonweaveai/dsh-session'
 import type { Clock, TimerHandle } from '@moonweaveai/dsh-util-time'
 import { classifyTopicKey, residentBindingForSession, type ResidentService } from '@moonweaveai/dsh-experimental-resident'
@@ -481,7 +483,7 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
       const agent = await this.residents.openThread(residentId, topicKey)
       const recalled = await recallForThread(agent, residentId, message.content, this.memory, this.options.memoryRecallLimit)
       // The thread open and recall may take time, so every check runs again before the message is queued.
-      const result = queueOnThread(agent, message.message, recalled,
+      const result = queueOnThread(agent, this.withVerifiedChatTrust(message, resident.charter.personaPage.spaceId), recalled,
         thread => this.checkDirectDelivery(message, resident.charterRevision, pending, thread))
       queued = 'withheld' in result ? result : { decision: result.decision, sessionId: agent.id }
       if (!('withheld' in queued)) {
@@ -779,6 +781,25 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
       this.ctx.logger.warn(`duty: owner principal verification failed for '${principal}'`, error)
       return false
     }
+  }
+
+  /**
+   * Rewrite the trust a chat message carries from standing checked here, so a caller's stamp is never relied on.
+   * A human sender is `verified` only as an active owner of the space; an agent author is `internal` only while
+   * active. Other sources pass through unchanged.
+   */
+  private withVerifiedChatTrust(message: DirectMessage, spaceId: string): UserMessage {
+    const source = message.message.source
+    if (source.kind !== 'chat') return message.message
+    const author = source.author
+    let trust: 'verified' | 'internal' | 'untrusted' = 'untrusted'
+    if (author.startsWith('human:')) {
+      const principal = brandString<TriggerPrincipalId>(author.slice('human:'.length))
+      if (this.verifyOwnerPrincipal(principal, spaceId)) trust = 'verified'
+    } else if (author.startsWith('agent:') && this.isActiveResident(brandString<ResidentId>(author.slice('agent:'.length)))) {
+      trust = 'internal'
+    }
+    return { ...message.message, source: { ...source, trust } }
   }
 
   private isActiveResident(id: ResidentId): boolean {

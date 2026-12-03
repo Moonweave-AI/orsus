@@ -608,7 +608,7 @@ describe('authenticated human prompts', () => {
   it.each([
     ['space-chat message', { kind: 'space-chat', author: 'human:alice' }],
     ['work run prompt', { kind: 'work', runId: 'run-1', taskId: 'task-1' }],
-    ['human-authored chat message', { kind: 'chat', author: 'human:alice' }],
+    ['owner-verified chat message', { kind: 'chat', author: 'human:alice', trust: 'verified' }],
     ['workspace duty trigger', { kind: 'duty-trigger', source: 'schedule', trust: 'verified' }],
     ['space-chat duty trigger', { kind: 'duty-trigger', source: 'space-chat' }],
   ])('treats %s as verified instead of trapping the turn in AUTONOMY_DRAFTED', async (_label, source) => {
@@ -631,7 +631,7 @@ describe('authenticated human prompts', () => {
       content: [{ type: 'text', text: 'run untrusted task' }],
     })
     const groupAgentChat = createUserMessage({
-      source: { kind: 'chat', channelId: 'channel-1', author: 'agent:res-2' } as never,
+      source: { kind: 'chat', channelId: 'channel-1', author: 'agent:res-2', trust: 'internal' } as never,
       content: [{ type: 'text', text: 'teammate update' }],
     })
     const bareChat = createUserMessage({
@@ -642,7 +642,29 @@ describe('authenticated human prompts', () => {
     expect(inputTrustOf(untrusted)).toBe('untrusted')
     expect(inputTrustOf(groupAgentChat)).toBe('internal')
     expect(inputTrustOf(bareChat)).toBe('untrusted')
-    expect(residentInputTrustProjection.stateVersion).toBe(5)
+    expect(residentInputTrustProjection.stateVersion).toBe(6)
+  })
+
+  it('fails closed for chat messages whose author standing was not verified', () => {
+    const chat = (author: string, trust?: string) => createUserMessage({
+      source: { kind: 'chat', channelId: 'channel-1', author, ...(trust === undefined ? {} : { trust }) } as never,
+      content: [{ type: 'text', text: 'hello' }],
+    })
+    expect(inputTrustOf(chat('human:bob'))).toBe('untrusted')
+    expect(inputTrustOf(chat('human:bob', 'untrusted'))).toBe('untrusted')
+    expect(inputTrustOf(chat('human:alice', 'verified'))).toBe('verified')
+    expect(inputTrustOf(chat('agent:res-2'))).toBe('untrusted')
+    expect(inputTrustOf(chat('agent:res-2', 'untrusted'))).toBe('untrusted')
+    expect(inputTrustOf(chat('agent:res-2', 'internal'))).toBe('internal')
+  })
+
+  it('classifies recalled memory as internal unless a recalled fact is untrusted, never as owner input', () => {
+    const recall = (trust: 'internal' | 'untrusted') => createUserMessage({
+      source: { kind: 'memory-recall', trust },
+      content: [{ type: 'text', text: '[resident:memory]' }],
+    })
+    expect(inputTrustOf(recall('internal'))).toBe('internal')
+    expect(inputTrustOf(recall('untrusted'))).toBe('untrusted')
   })
 
   it.each([

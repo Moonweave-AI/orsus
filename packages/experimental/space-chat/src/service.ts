@@ -7,7 +7,7 @@ import type { Agent } from '@moonweaveai/dsh-agent'
 import type { AgentBusService, BusEnvelope } from '@moonweaveai/dsh-experimental-agent-bus/types'
 import { dedupeMembers, deliverToAgent, memberKey } from '@moonweaveai/dsh-experimental-agent-bus'
 import { brandString } from '@moonweaveai/dsh-brand'
-import type { AdmissionDecision, DirectMessageDecision, DutyService, TriggerEventId, TriggerPrincipalId } from '@moonweaveai/dsh-experimental-duty/types'
+import type { AdmissionDecision, DirectMessageDecision, DutyService, TriggerEventId, TriggerPrincipalId, TriggerTrust } from '@moonweaveai/dsh-experimental-duty/types'
 import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
 import { ResidentId, TopicKey, type DutySpec, type MemberRef } from '@moonweaveai/dsh-experimental-resident/types'
 import { createUserMessage, type UserMessage } from '@moonweaveai/dsh-llm'
@@ -1339,6 +1339,7 @@ export class SpaceChat implements SpaceChatService {
             message,
             this.groupFrame(channel, message, resident, waveOptions),
             this.waveContextFor(channel, message, resident, waveOptions),
+            this.deliveryTrust(message, channel, resident),
           ),
         })
       } else {
@@ -1380,6 +1381,21 @@ export class SpaceChat implements SpaceChatService {
     return undefined
   }
 
+  /**
+   * Standing stamped on the delivered chat message: a human is `verified` only with active owner standing,
+   * and an agent is `internal` only while its resident record is active.
+   */
+  private deliveryTrust(message: ChatMessage, channel: ChatChannel, resident: ResidentId): TriggerTrust {
+    if (message.author.kind === 'human') return this.triggerFor(message, channel, [resident]).trust
+    try {
+      const state = this.residents.get(message.author.resident)?.state
+      return state === undefined || state === 'archived' ? 'untrusted' : 'internal'
+    } catch (_error: unknown) {
+      // An unreadable resident record gives no evidence of active standing.
+      return 'untrusted'
+    }
+  }
+
   private triggerForResident(message: ChatMessage, channel: ChatChannel, resident: ResidentId): TriggerEvent {
     return { ...this.triggerFor(message, channel, [resident]), id: brandString<TriggerEventId>(`chat:${message.id}:${resident}`) }
   }
@@ -1402,6 +1418,7 @@ export class SpaceChat implements SpaceChatService {
         message,
         this.groupFrame(channel, message, resident, waveOptions),
         this.waveContextFor(channel, message, resident, waveOptions),
+        this.deliveryTrust(message, channel, resident),
       ))
     } catch (error: unknown) {
       return this.failed(resident, 'deliver', 'unknown', error)
@@ -1499,8 +1516,10 @@ function directRecipient(channel: ChatChannel, author: MemberRef): ResidentId | 
 }
 
 /** The logged user message a resident thread receives for one chat message. */
-function chatUserMessage(message: ChatMessage, group?: ChatGroupFrame, wave?: ChatWaveContext): UserMessage {
-  return createUserMessage({ content: [{ type: 'text', text: frameChatMessage(message, group, wave) }], source: chatSource(message) })
+function chatUserMessage(
+  message: ChatMessage, group: ChatGroupFrame | undefined, wave: ChatWaveContext | undefined, trust: TriggerTrust,
+): UserMessage {
+  return createUserMessage({ content: [{ type: 'text', text: frameChatMessage(message, group, wave) }], source: chatSource(message, trust) })
 }
 
 /** Scope ref of a new direct message, for a pair already in member-key order. */

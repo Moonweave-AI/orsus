@@ -13,6 +13,12 @@ import type { ActivatedDecision, CoalescedDecision, DutyTriggerExperiment, Trigg
 
 declare module '@moonweaveai/dsh-llm' {
   interface MessageSourceMap {
+    /** Memory the Host recalled for an idle resident thread; never owner input. */
+    'memory-recall': {
+      readonly kind: 'memory-recall'
+      /** `untrusted` when any recalled fact is untrusted, otherwise `internal`. */
+      readonly trust: 'internal' | 'untrusted'
+    }
     'duty-trigger': {
       readonly kind: 'duty-trigger'
       readonly dutyId?: string | undefined
@@ -182,7 +188,10 @@ export async function recallForThread(
   try {
     const recalled = await memory.recall({ resident: residentId, text: text.trim(), limit })
     if (recalled.length === 0) return undefined
-    return createUserMessage({ content: [{ type: 'text', text: formatMemoryBlock(recalled) }], source: { kind: 'user' } })
+    return createUserMessage({
+      content: [{ type: 'text', text: formatMemoryBlock(recalled) }],
+      source: { kind: 'memory-recall', trust: recalled.some(item => item.untrustedMarker) ? 'untrusted' : 'internal' },
+    })
   } catch (_error: unknown) {
     // Recall failure does not block input that still passes admission.
     return undefined

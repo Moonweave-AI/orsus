@@ -59,7 +59,11 @@ const chatDuty: DutySpec = {
   autonomy: 1, topicKey: { template: 'duty:{dutyId}' }, cooldownMs: 0, maxActivationsPerDay: 0,
 }
 
-async function boot(config: Partial<Config> = {}, memory?: Pick<MemoryService, 'recall'>): Promise<Host> {
+async function boot(
+  config: Partial<Config> = {},
+  memory?: Pick<MemoryService, 'recall'>,
+  isOwnerPrincipal: (principal: string) => boolean = () => false,
+): Promise<Host> {
   const ctx = new Context()
   contexts.push(ctx)
   if (memory !== undefined) ctx.provide('memory', memory as MemoryService)
@@ -107,7 +111,7 @@ async function boot(config: Partial<Config> = {}, memory?: Pick<MemoryService, '
     },
   }
   ctx.provide('residents', residents as ResidentService)
-  await ctx.plugin(createDutyPlugin({ clock }), Config({ triageModel: 'mock-triage', ...config }))
+  await ctx.plugin(createDutyPlugin({ clock, isOwnerPrincipal }), Config({ triageModel: 'mock-triage', ...config }))
   return host
 }
 
@@ -331,6 +335,36 @@ describe('direct-message route', () => {
     night.opening.run = () => night.clock.advance(1_800_000)
     await expect(night.ctx.duties.deliverDirectMessage(direct('m1'))).resolves.toMatchObject({ decision: 'deferred' })
     expect(night.queued).toEqual([])
+  })
+
+  it('stamps chat trust from owner standing checked at admission, not from the caller', async () => {
+    const chat = (id: string, author: string): DirectMessage => ({
+      ...direct(id),
+      message: createUserMessage({
+        content: [{ type: 'text', text: 'hi' }],
+        source: { kind: 'chat', messageId: id, channelId: 'c1', author, trust: 'verified' },
+      }),
+    })
+    const h = await boot({}, undefined, principal => principal === 'mika')
+    await h.ctx.duties.deliverDirectMessage(chat('m1', 'human:mika'))
+    await h.ctx.duties.deliverDirectMessage(chat('m2', 'human:bob'))
+    await h.ctx.duties.deliverDirectMessage(chat('m3', `agent:${ada}`))
+    await h.ctx.duties.deliverDirectMessage(chat('m4', 'agent:res-gone'))
+    expect(h.queued.map(message => message.source)).toMatchObject([
+      { trust: 'verified' }, { trust: 'untrusted' }, { trust: 'internal' }, { trust: 'untrusted' },
+    ])
+  })
+
+  it('injects recalled memory with a non-owner source that is untrusted only when a recalled fact is', async () => {
+    const recalled = (...markers: boolean[]): Pick<MemoryService, 'recall'> => ({
+      recall: () => Promise.resolve(markers.map(untrustedMarker => ({ statement: 'fact', untrustedMarker }) as MemoryItem)),
+    })
+    const trusted = await boot({}, recalled(false))
+    await trusted.ctx.duties.deliverDirectMessage(direct('m1'))
+    expect(trusted.injected[0]?.source).toEqual({ kind: 'memory-recall', trust: 'internal' })
+    const mixed = await boot({}, recalled(false, true))
+    await mixed.ctx.duties.deliverDirectMessage(direct('m1'))
+    expect(mixed.injected[0]?.source).toEqual({ kind: 'memory-recall', trust: 'untrusted' })
   })
 
   it('joins a running thread and injects recalled memory only into an idle one', async () => {
