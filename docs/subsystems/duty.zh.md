@@ -38,7 +38,7 @@ Duty 子系统决定一个事件是否唤醒常驻 agent。`ctx.duties` 接收�
 
 <a id="trigger-message"></a>
 
-Duty 准入从决策输入取得 `eventId` 和已准入的 `dutyId`，从事件 origin 复制生产方 `source` 和可选的 `ref`，并记录准入按来源种类指定的 `trust`：`webhook`、`feed`、`channel`、`page` 内容以及没有规则的种类为 `untrusted`，由 harness 自行构建的 `heartbeat`、`schedule`、`space-event` 事件为 `internal`，`automation` 最高为 `internal`，`chat` 与 `owner` 条目仅在 `principal` 携带所有者已认证主体时沿用生产方的级别（否则为 `untrusted`）。生产方的声明只能降低级别，不能提高。历史消息可以缺少这些字段，仍可显示为用户消息。早期生产方复制整个 origin，其中可以包含任意字段。进行信任判断的消费方必须核实元数据来自当前的 Duty 准入逻辑，并将无法核实的消息视为不可信。
+Duty 准入从决策输入取得 `eventId` 和已准入的 `dutyId`，从事件 origin 复制生产方 `source` 和可选的 `ref`，并记录准入按来源种类和核验身份指定的 `trust`：`webhook`、`feed`、`channel`、`page` 内容以及没有规则的种类为 `untrusted`；由 harness 构建的 `heartbeat`、`schedule`、`space-event` 以及 `automation` 事件最高为 `internal`；`owner` 条目仅在准入核实品牌化的 `principal` 当前具有有效所有者身份时沿用生产方的级别（否则为 `untrusted`）；`chat` 条目对已核验的有效所有者 `principal` 沿用生产方的级别，对无人类 `principal` 且已核验的未归档同伴 `authorResident` 最高为 `internal`，其余情况（包括非所有者人类）均为 `untrusted`。生产方的声明只能降低级别，不能提高。历史消息可以缺少这些字段，仍可显示为用户消息。早期生产方复制整个 origin，其中可以包含任意字段。进行信任判断的消费方必须核实元数据来自当前的 Duty 准入逻辑，并将无法核实的消息视为不可信。
 
 默认情况下，推迟的决定会设置内存定时器，在静默时段结束时再次调用 `deliver`。`deliver(event, { deferredRedelivery: 'caller' })` 将重试交给调用方；定时适配器使用此选项。定时器、去重时间与激活计数只存在于内存中，重启后清空。
 

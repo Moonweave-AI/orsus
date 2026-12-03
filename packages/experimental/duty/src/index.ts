@@ -10,6 +10,7 @@ import type {} from '@moonweaveai/dsh-experimental-autonomy'
 import z from '@moonweaveai/schemastery'
 import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
 import type {} from '@moonweaveai/dsh-storage-domain'
+import type SpaceRegistry from '@moonweaveai/dsh-space'
 import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
 import type { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import { readDutyTriggerIdentity } from './execution.ts'
@@ -18,7 +19,7 @@ import { openDutyDomain } from './schema.ts'
 import { DutyServiceImpl } from './service.ts'
 import { DutyTriage } from './triage.ts'
 import { flushScheduledTrigger } from './schedule-persistence.ts'
-import type { DutyService, TriggerLimitBinding } from './types.ts'
+import type { DutyService, TriggerLimitBinding, TriggerPrincipalId } from './types.ts'
 import { registerDutySchedules, type DutyScheduleEntry } from './sources/schedule.ts'
 
 export * from './types.ts'
@@ -112,6 +113,15 @@ export interface DutyPluginOptions {
    * @returns whether the ceiling is installed.
    */
   readonly triggerLimits?: (session: Agent['session'], limits: TriggerLimitBinding) => boolean
+  /**
+   * Verifies whether a trigger principal holds active owner standing for the target resident's Space.
+   * Omit it to verify against mounted Host services (`ctx.spaceRegistry`, `ctx.resolveLocalSpaceOwner`, and `ctx.org`),
+   * failing closed when none confirms ownership.
+   * @param principal - branded principal id from a `chat` or `owner` trigger event.
+   * @param spaceId - Space id of the routed resident's persona page.
+   * @returns true only when the principal is a verified active owner.
+   */
+  readonly isOwnerPrincipal?: (principal: TriggerPrincipalId, spaceId: string) => boolean
 }
 
 /** Cordis plugin structure for duty. */
@@ -153,6 +163,54 @@ function bindTriggerLimits(ctx: Context, session: Agent['session'], limits: Trig
   // ctx.autonomy is optional. Without it, or without the method, the ceiling cannot be installed.
   const autonomy = ctx.get('autonomy')
   return autonomy?.applyTriggerLimits?.(session, limits) ?? false
+}
+
+interface OrgOwnerLookupContext {
+  get(key: 'organizationPagesSpace'): string | undefined
+  get(key: 'resolveLocalSpaceOwner'): ((spaceId?: string) => { readonly spaceId: string; readonly principalId: string } | undefined) | undefined
+  get(key: 'org'): { isOwner(principal: string): boolean } | undefined
+}
+
+function isActiveHumanSpaceOwner(registry: SpaceRegistry, spaceId: string, principal: string): boolean {
+  const space = registry.getSpace(spaceId)
+  if (space === undefined || space.deleted || space.archived || space.lifecycle !== 'active') return false
+  const record = registry.getPrincipal(principal)
+  if (record?.kind !== 'local-user' && record?.kind !== 'account') return false
+  return registry.listMembers(spaceId).some(
+    member => member.status === 'active' && member.role === 'owner' && member.principalId === principal,
+  )
+}
+
+/** Verify active owner standing from mounted Host services, failing closed when none confirms it. */
+function verifyHostOwnerPrincipal(ctx: Context, principal: TriggerPrincipalId, spaceId: string): boolean {
+  const host: OrgOwnerLookupContext = ctx
+  const registry = ctx.get('spaceRegistry')
+  const rawOrgSpace = host.get('organizationPagesSpace')
+  const orgSpaceId = typeof rawOrgSpace === 'string' && rawOrgSpace.trim() !== '' ? rawOrgSpace : undefined
+  if (registry !== undefined && typeof registry.getSpace === 'function'
+    && typeof registry.getPrincipal === 'function' && typeof registry.listMembers === 'function') {
+    const hasTargetSpace = registry.getSpace(spaceId) !== undefined
+    const hasOrgSpace = orgSpaceId !== undefined && registry.getSpace(orgSpaceId) !== undefined
+    if (hasTargetSpace || hasOrgSpace) {
+      return (hasTargetSpace && isActiveHumanSpaceOwner(registry, spaceId, principal))
+        || (hasOrgSpace && isActiveHumanSpaceOwner(registry, orgSpaceId, principal))
+    }
+  }
+  const resolveLocal = host.get('resolveLocalSpaceOwner')
+  if (typeof resolveLocal === 'function') {
+    const owner = resolveLocal(spaceId)
+    if (owner !== undefined) return owner.principalId === principal
+  }
+  const org = host.get('org')
+  if (org !== undefined && typeof org.isOwner === 'function') {
+    try {
+      return org.isOwner(principal)
+    } catch (_error: unknown) {
+      // A closed or unavailable org registry fails closed for owner verification.
+      return false
+    }
+  }
+  return false
 }
 
 async function start(ctx: Context, config: Config, options: DutyPluginOptions): Promise<void> {
@@ -207,6 +265,7 @@ async function start(ctx: Context, config: Config, options: DutyPluginOptions): 
       memoryRecallLimit: config.memoryRecallLimit,
       ledgerRetentionDays: config.ledgerRetentionDays,
       triggerLimits: options.triggerLimits ?? ((session, limits) => bindTriggerLimits(ctx, session, limits)),
+      isOwnerPrincipal: options.isOwnerPrincipal ?? ((principal, spaceId) => verifyHostOwnerPrincipal(ctx, principal, spaceId)),
     }, memory, triage.handle)
     pauses = id => service.isPaused(id)
     yield () => { pauses = undefined }

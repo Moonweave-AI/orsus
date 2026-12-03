@@ -103,6 +103,15 @@ export interface SpaceChatPluginOptions {
   readonly createId?: () => string
   /** Task create and owner change. Defaults to `ctx.spaceRegistry` when that service is mounted. */
   readonly taskStore?: ChatTaskStore
+  /**
+   * Verifies whether a human author currently holds active owner standing in the target Space.
+   * Omit it to check mounted Host services (`ctx.spaceRegistry`, `ctx.resolveLocalSpaceOwner`, and `ctx.org`),
+   * failing closed when none confirms ownership.
+   * @param principal - human principal id.
+   * @param spaceId - Space id derived from the channel or target resident, when known.
+   * @returns true only when the principal is a verified active owner.
+   */
+  readonly isOwnerPrincipal?: (principal: string, spaceId?: string) => boolean
 }
 
 /** Cordis plugin structure for space-chat. */
@@ -140,6 +149,41 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
 }
 /* jscpd:ignore-end */
 
+interface OwnerLookupHost {
+  get(key: 'organizationPagesSpace'): string | undefined
+  get(key: 'resolveLocalSpaceOwner'): ((spaceId?: string) => { readonly principalId: string } | undefined) | undefined
+  get(key: 'org'): { isOwner(principal: string): boolean } | undefined
+}
+
+function isHostOwnerPrincipal(ctx: Context, principal: string, spaceId?: string): boolean {
+  const host: OwnerLookupHost = ctx
+  const registry = ctx.get('spaceRegistry')
+  const hasRegistry = registry !== undefined && typeof registry.getSpace === 'function'
+    && typeof registry.getPrincipal === 'function' && typeof registry.listMembers === 'function'
+  const orgSpace = host.get('organizationPagesSpace')
+  const spaces = hasRegistry
+    ? [spaceId, typeof orgSpace === 'string' && orgSpace.trim() !== '' ? orgSpace : undefined]
+      .filter((id): id is string => id !== undefined && registry.getSpace(id) !== undefined)
+    : []
+  if (hasRegistry && spaces.length > 0) {
+    const kind = registry.getPrincipal(principal)?.kind
+    if (kind !== 'local-user' && kind !== 'account') return false
+    return spaces.some((id) => {
+      const space = registry.getSpace(id)
+      return space !== undefined && !space.deleted && !space.archived && space.lifecycle === 'active'
+        && registry.listMembers(id).some(m => m.status === 'active' && m.role === 'owner' && m.principalId === principal)
+    })
+  }
+  const localOwner = host.get('resolveLocalSpaceOwner')?.(spaceId)
+  if (localOwner !== undefined) return localOwner.principalId === principal
+  try {
+    return host.get('org')?.isOwner(principal) === true
+  } catch (_error: unknown) {
+    // A closed or unavailable org registry fails closed for owner checks.
+    return false
+  }
+}
+
 async function start(ctx: Context, config: Config, options: SpaceChatPluginOptions): Promise<void> {
   assertSpaceChatConfig(config)
   const channels = await ctx.storageDomain.open(chatChannelDomainSpec, chatChannelMigration)
@@ -171,6 +215,8 @@ async function start(ctx: Context, config: Config, options: SpaceChatPluginOptio
     preferences,
     { maxGroupRecipients: config.maxGroupRecipients, maxHandoffHops: config.maxHandoffHops, groupRetentionDays: config.groupRetentionDays },
     links,
+    undefined,
+    options.isOwnerPrincipal ?? ((principal, spaceId) => isHostOwnerPrincipal(ctx, principal, spaceId)),
   )
   await chat.purgeExpiredGroups()
   await chat.retireArchivedAgents()

@@ -138,7 +138,7 @@ Duty 还导出一道检查，决定常驻智能体的条目是否立即送达人
 
 <a id="trigger-framing"></a>
 
-模型以一个写入日志的文本块接收已准入的职责触发消息；私信路由原样排入调用方的消息。前两行是 `[DUTY TRIGGER]` 和 `This message is a trigger delivered to your duty <dutyId> from <origin.source>`，随后是 `trust: <trust>`、`dedupe_key_json` 和 `payload_json`。准入按事件种类指定 `<trust>`（webhook、feed、channel、page 内容为 `untrusted`；heartbeat、schedule、space-event 为 `internal`；仅带有 `principal` 的所有者 `chat` 或 `owner` 条目为 `verified`），生产方的声明只能降低它。图像和文件块以 JSON 数据呈现在 payload 中。原生附件需要通过单独的消息投递。
+模型以一个写入日志的文本块接收已准入的职责触发消息；私信路由原样排入调用方的消息。前两行是 `[DUTY TRIGGER]` 和 `This message is a trigger delivered to your duty <dutyId> from <origin.source>`，随后是 `trust: <trust>`、`dedupe_key_json` 和 `payload_json`。准入按事件种类和核验身份指定 `<trust>`（webhook、feed、channel、page 内容为 `untrusted`；heartbeat、schedule、space-event 和 automation 最高为 `internal`；`chat` 或 `owner` 条目仅在准入核实品牌化的 `principal` 为有效所有者时为 `verified`，无人类 `principal` 且带已核验未归档同伴 `authorResident` 的 `chat` 条目最高为 `internal`），生产方的声明只能降低它。图像和文件块以 JSON 数据呈现在 payload 中。原生附件需要通过单独的消息投递。
 
 <a id="further-exploration"></a>
 ## 延伸阅读

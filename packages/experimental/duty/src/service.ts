@@ -25,7 +25,7 @@ import type {
   AdmissionDecision, AdmittedTrigger, DirectMessage, DirectMessageDecision, DirectMessageDropped, DropReason, DroppedDecision,
   DutyAdmissionHook, DutyDeliveryOptions, DutyLedgerRange, DutyLedgerRecord, DutyTurnUsage,
   DutyLifecycleAdmission, DutyService, PauseTarget, StageRecord, StoredPauseRecord, TriageDecision, TriageHandler,
-  TriggerEvent, TriggerLimitBinding, TriggerSource,
+  TriggerEvent, TriggerLimitBinding, TriggerPrincipalId, TriggerSource,
 } from './types.ts'
 
 /** Options supplied when constructing the duty service. */
@@ -49,6 +49,14 @@ export interface DutyServiceOptions {
    * @returns whether the ceiling is installed.
    */
   readonly triggerLimits: (session: Agent['session'], limits: TriggerLimitBinding) => boolean
+  /**
+   * Verify whether a trigger principal holds active owner standing for the target resident's Space.
+   * Omit to fail closed (`false`).
+   * @param principal - branded principal id from a `chat` or `owner` trigger event.
+   * @param spaceId - Space id of the routed resident's persona page.
+   * @returns true only when the principal is a verified active owner.
+   */
+  readonly isOwnerPrincipal?: ((principal: TriggerPrincipalId, spaceId: string) => boolean) | undefined
 }
 
 /** An activation charged provisionally until its trigger reaches the Agent. */
@@ -514,42 +522,40 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
       await this.recordLedgerEntry(submitted, undefined, undefined, stageOutcomes, startTimeMs, decision)
       return decision
     }
-    // Every later stage and the injected trigger message see the trust the source kind earns, not the producer's claim.
-    const event = withAdmissionTrust(submitted)
     stageOutcomes.normalize = { status: 'pass' }
 
     const blocked = this.lifecycleReason()
     if (blocked !== undefined) {
       stageOutcomes.lifecycle = { status: 'drop', detail: blocked }
       const decision: AdmissionDecision = {
-        decision: 'dropped', eventId: event.id, reason: 'lifecycle', message: blocked,
+        decision: 'dropped', eventId: submitted.id, reason: 'lifecycle', message: blocked,
       }
-      await this.recordLedgerEntry(event, undefined, undefined, stageOutcomes, startTimeMs, decision)
+      await this.recordLedgerEntry(submitted, undefined, undefined, stageOutcomes, startTimeMs, decision)
       return decision
     }
 
     // Stage 2: Route
-    const candidates = routeTriggerEvent(event, this.residents)
+    const candidates = routeTriggerEvent(submitted, this.residents)
     if (candidates.length === 0) {
       stageOutcomes.route = { status: 'drop', detail: 'No candidate resident duties matched' }
       const decision: AdmissionDecision = {
         decision: 'dropped',
-        eventId: event.id,
+        eventId: submitted.id,
         reason: 'no-route',
       }
-      await this.recordLedgerEntry(event, undefined, undefined, stageOutcomes, startTimeMs, decision)
+      await this.recordLedgerEntry(submitted, undefined, undefined, stageOutcomes, startTimeMs, decision)
       return decision
     }
     stageOutcomes.route = { status: 'pass', detail: `${candidates.length} candidate(s) matched` }
 
     // Process first candidate (or evaluate across candidates)
     const candidate = candidates[0] as CandidateDuty
-    const decision = await this.evaluateCandidate(event, candidate, stageOutcomes, startTimeMs)
+    const decision = await this.evaluateCandidate(submitted, candidate, stageOutcomes, startTimeMs)
     return decision
   }
 
   private async evaluateCandidate(
-    event: TriggerEvent,
+    submitted: TriggerEvent,
     candidate: CandidateDuty,
     stageOutcomes: Record<string, StageRecord>,
     startTimeMs: number,
@@ -565,15 +571,20 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
       stageOutcomes.route = { status: 'drop', detail: `Resident '${residentId}' not found` }
       const decision: AdmissionDecision = {
         decision: 'dropped',
-        eventId: event.id,
+        eventId: submitted.id,
         residentId,
         dutyId: duty.id,
         reason: 'no-route',
         message: `Resident '${residentId}' not found`,
       }
-      await this.recordLedgerEntry(event, residentId, duty.id, stageOutcomes, startTimeMs, decision)
+      await this.recordLedgerEntry(submitted, residentId, duty.id, stageOutcomes, startTimeMs, decision)
       return decision
     }
+    // Every later stage and the injected trigger message see the trust the source kind and verified identity earn.
+    const event = withAdmissionTrust(submitted, {
+      isOwner: principal => this.verifyOwnerPrincipal(principal, resident.charter.personaPage.spaceId),
+      isResident: id => this.isActiveResident(id),
+    })
     const blocked = this.lifecycleReason(residentId)
     if (blocked !== undefined) {
       stageOutcomes.lifecycle = { status: 'drop', detail: blocked }
@@ -704,10 +715,15 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
         if (early !== undefined) return early
         /* v8 ignore next -- the check above already refused a resident without this duty */
         const fresh = afterHooks.resident?.charter.duties.find(spec => spec.id === duty.id) ?? currentDuty
+        const deliverySpaceId = (afterHooks.resident ?? currentResident).charter.personaPage.spaceId
+        const deliveredEvent = withAdmissionTrust(event, {
+          isOwner: principal => this.verifyOwnerPrincipal(principal, deliverySpaceId),
+          isResident: id => this.isActiveResident(id),
+        })
         return executeAdmission<ExecutionWithheld>(
-          event, residentId, fresh, topicKey, this.residents, this.memory, this.options.memoryRecallLimit,
+          deliveredEvent, residentId, fresh, topicKey, this.residents, this.memory, this.options.memoryRecallLimit,
           admitted.experiment,
-          agent => this.checkDelivery(event, revision, pending, agent),
+          agent => this.checkDelivery(deliveredEvent, revision, pending, agent),
         )
       })
       if (hooked.kind === 'rejected') {
@@ -752,6 +768,22 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
     } catch (error: unknown) {
       return { failure: error instanceof Error ? error.message : 'The resident store is unavailable.' }
     }
+  }
+
+  private verifyOwnerPrincipal(principal: TriggerPrincipalId, spaceId: string): boolean {
+    const check = this.options.isOwnerPrincipal
+    if (check === undefined) return false
+    try {
+      return check(principal, spaceId)
+    } catch (error: unknown) {
+      this.ctx.logger.warn(`duty: owner principal verification failed for '${principal}'`, error)
+      return false
+    }
+  }
+
+  private isActiveResident(id: ResidentId): boolean {
+    const author = this.readResident(id).resident
+    return author !== undefined && author.state !== 'archived'
   }
 
   private async deliverAfterHooks<T>(
@@ -938,6 +970,8 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
     if (trust !== 'verified' && trust !== 'internal' && trust !== 'untrusted') {
       return 'Invalid event trust level'
     }
+    if (event.principal !== undefined && typeof event.principal !== 'string') return 'Invalid event principal'
+    if (event.authorResident !== undefined && typeof event.authorResident !== 'string') return 'Invalid event authorResident'
     if (typeof event.dedupeKey !== 'string') return 'Missing or invalid event dedupeKey'
     if (!(event.occurredAt instanceof Date) || Number.isNaN(event.occurredAt.getTime())) {
       return 'Missing or invalid occurredAt instant'

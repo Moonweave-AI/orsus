@@ -61,6 +61,9 @@
     },
     {
       "path": "../../schedule/schedule"
+    },
+    {
+      "path": "../../workspace/space"
     }
   ]
 }
