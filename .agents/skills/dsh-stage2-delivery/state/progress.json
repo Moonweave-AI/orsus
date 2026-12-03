@@ -62,15 +62,15 @@
   "S1-6": {
    "branch": "s2/S1/S1-6",
    "merged": "2026-12-03"
+  },
+  "G-S0-fix-4": {
+   "branch": "s2/G/G-S0-fix-4",
+   "merged": "2026-12-03"
   }
  },
  "inProgress": {
   "S1-2": {
    "branch": "s2/S1/S1-2",
-   "started": "2026-12-03"
-  },
-  "G-S0-fix-4": {
-   "branch": "s2/S0/G-S0-fix-4",
    "started": "2026-12-03"
   }
  },
