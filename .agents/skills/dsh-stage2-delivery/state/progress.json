@@ -170,6 +170,14 @@
   "S1-5-fix-2": {
    "branch": "s2/S1/S1-5-fix-2",
    "merged": "2026-12-03"
+  },
+  "S1-10-fix-1": {
+   "branch": "s2/S1/S1-10-fix-1",
+   "merged": "2026-12-03"
+  },
+  "G-S0-fix-22": {
+   "branch": "s2/S0/G-S0-fix-22",
+   "merged": "2026-12-03"
   }
  },
  "inProgress": {
@@ -179,14 +187,6 @@
   },
   "G-S0-fix-21": {
    "branch": "s2/S0/G-S0-fix-21",
-   "started": "2026-12-03"
-  },
-  "S1-10-fix-1": {
-   "branch": "s2/S1/S1-10-fix-1",
-   "started": "2026-12-03"
-  },
-  "G-S0-fix-22": {
-   "branch": "s2/S0/G-S0-fix-22",
    "started": "2026-12-03"
   }
  },
