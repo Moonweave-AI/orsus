@@ -11,9 +11,9 @@
  */
 
 import { execFileSync, spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
-import { accessSync, constants as fsConstants, readFileSync, statSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { delimiter, isAbsolute, join, resolve } from 'node:path'
+import { isAbsolute } from 'node:path'
 import { getHeapStatistics } from 'node:v8'
 import type { Duplex } from 'node:stream'
 import { Context } from '@moonweaveai/cordis'
@@ -25,10 +25,10 @@ import { MAX_TIMER_DELAY_MS } from '@moonweaveai/dsh-timeout'
 import { SandboxUnavailableError, assertReadDenyAbsent, classifyRunnerFailure, isRunnerSpawnFailure } from '@moonweaveai/dsh-sandbox'
 import type { ConfinedArgv, SandboxMode } from '@moonweaveai/dsh-sandbox'
 import type {} from '@moonweaveai/dsh-sandbox-policy'
-import { PythonInterpreterUnavailableError, resolveManagedPython } from './interpreter.ts'
+import { PythonInterpreterUnavailableError, resolveManagedPython, resolvePythonBin } from './interpreter.ts'
 import { bootstrapInput, PYTHON_BOOTSTRAP_LOADER } from './launch.ts'
 import type { BootMessage, ChildToHost, ReplyMessage } from './protocol.ts'
-export { PythonInterpreterUnavailableError } from './interpreter.ts'
+export { PythonInterpreterUnavailableError, resolvePythonBin } from './interpreter.ts'
 export type { PythonInterpreterUnavailableReason } from './interpreter.ts'
 import { checkDoneValue, encodeJsonPlain, hasUnsafeIntegerToken, logTruncationMarker, validateChildFrame } from './protocol.ts'
 
@@ -393,50 +393,6 @@ export function readProcessStart(pid: number): string | undefined {
   } catch {
     return undefined
   }
-}
-
-/**
- * Resolve `pythonBin` to one executable absolute path at plugin load. A basename
- * searches the current process `PATH`; the child receives
- * no `PATH`, so Node's own lookup would otherwise fall back to the platform
- * default (`/usr/bin:/bin`) and miss interpreters
- * that live only on the caller's `PATH` (Nix, pyenv, Homebrew, conda). An
- * absolute path is verified in place, and an explicitly relative path is first
- * resolved against the load-time working directory. When no candidate is an
- * executable regular file, `undefined` is returned and the load check rejects
- * the configuration: falling back to the bare name would let spawn's scrubbed env
- * execvp silently start a system interpreter from the platform default PATH
- * that the caller never asked for.
- * @param bin - the configured interpreter (absolute path, relative path, or bare command).
- * @returns an absolute path when resolvable, else `undefined`.
- */
-export function resolvePythonBin(bin: string): string | undefined {
-  const executableFile = (candidate: string): string | undefined => {
-    try {
-      accessSync(candidate, fsConstants.X_OK)
-      return statSync(candidate).isFile() ? candidate : undefined
-    } catch {
-      // Missing, inaccessible, and non-stat-able candidates are ordinary
-      // lookup misses; the constructor reports the final load error.
-      return undefined
-    }
-  }
-  if (isAbsolute(bin)) return executableFile(bin)
-  if (bin.includes('/')) return executableFile(resolve(bin))
-  const path = process.env.PATH
-  /* v8 ignore next -- PATH is set in every environment the runtime boots in; the guard is defensive. */
-  if (path === undefined) return undefined
-  for (const dir of path.split(delimiter)) {
-    // An empty PATH segment (a `::`, implicitly CWD on POSIX) and a RELATIVE
-    // segment (`bin` or `.`) are skipped: a basename must never resolve against
-    // the working directory, and the returned candidate must be an absolute
-    // path — spawn() resolves a relative pythonBin against the host CWD, which
-    // is outside the seam contract.
-    if (dir === '' || !isAbsolute(dir)) continue
-    const executable = executableFile(join(dir, bin))
-    if (executable !== undefined) return executable
-  }
-  return undefined
 }
 
 /** Lowest CPython version supported by the bootstrap and its traceback behavior. */

@@ -1,7 +1,6 @@
 import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, parse } from 'node:path'
+import { join, relative } from 'node:path'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import * as rootExports from '../src/index.ts'
 import type { Config, PythonInterpreterUnavailableReason } from '../src/index.ts'
@@ -135,7 +134,7 @@ describe('runUvFind', () => {
         return [line.slice(0, idx), line.slice(idx + 1)]
       }),
     )
-    expect(captured['PWD']).toBe(realpathSync(tmpdir()))
+    expect(captured['PWD']).toBe('/')
     expect(captured['ARGS']).toBe('python find --system --managed-python --no-project --no-config --no-python-downloads 3.12')
     for (const key of [
       'VIRTUAL_ENV', 'CONDA_PREFIX', 'UV_PYTHON', 'UV_PYTHON_PREFERENCE',
@@ -178,31 +177,18 @@ describe('runUvFind', () => {
     }
   })
 
-  it('falls back to the filesystem root when TMPDIR is missing or not a directory', async () => {
-    const binDir = await makeTempDir('dsh-uv-bad-tmp-')
-    const captureFile = join(binDir, 'pwd.txt')
-    await writeExecutable(binDir, 'uv', [
-      '#!/bin/sh',
-      `pwd > ${JSON.stringify(captureFile)}`,
-      'printf "/managed/cpython-3.12/bin/python3.12\\n"',
-    ].join('\n'))
-    const filePath = join(binDir, 'not-a-dir')
-    await writeFile(filePath, '')
-    vi.stubEnv('PATH', `${binDir}:/usr/bin:/bin`)
+  it('ignores empty and relative PATH entries when locating uv', async () => {
+    const binDir = await makeTempDir('dsh-uv-rel-path-')
+    await writeExecutable(binDir, 'uv', '#!/bin/sh\nprintf "/hijacked/python3\\n"\n')
+    const relDir = relative(process.cwd(), binDir)
+    vi.stubEnv('PATH', `::.:${relDir}:`)
 
-    const { readFile } = await import('node:fs/promises')
-    const expectedRoot = realpathSync(parse(process.cwd()).root)
-    for (const badTmp of [filePath, join(binDir, 'missing-dir')]) {
-      vi.stubEnv('TMPDIR', badTmp)
-      const outcome = runUvFind('3.12')
-      expect(outcome).toEqual({
-        kind: 'exited',
-        status: 0,
-        stdout: '/managed/cpython-3.12/bin/python3.12\n',
-        stderr: '',
-      })
-      expect((await readFile(captureFile, 'utf8')).trim()).toBe(expectedRoot)
+    const outcome = runUvFind('3.12')
+    expect(outcome.kind).toBe('spawn-failed')
+    if (outcome.kind === 'spawn-failed') {
+      expect(outcome.code).toBe('ENOENT')
     }
+    expect(() => resolveManagedPython()).toThrow(PythonInterpreterUnavailableError)
   })
 })
 
@@ -265,6 +251,23 @@ describe('PythonPtcRuntime — managed interpreter load validation', () => {
       (error: unknown) => error instanceof PythonInterpreterUnavailableError && error.reason === 'uv-missing',
     )
     expect(missingCtx.get('ptcRuntime')).toBeUndefined()
+  })
+
+  it('boots when TMPDIR points at a non-directory or missing path', async () => {
+    const binDir = await makeTempDir('dsh-uv-unusable-tmp-')
+    const fakePython = await writeExecutable(binDir, 'fake-cpython', '#!/bin/sh\necho "cpython 3 12 0"\n')
+    await writeExecutable(binDir, 'uv', `#!/bin/sh\nprintf '%s\\n' ${JSON.stringify(fakePython)}\n`)
+    const filePath = join(binDir, 'not-a-dir')
+    await writeFile(filePath, '')
+    vi.stubEnv('PATH', `${binDir}:/usr/bin:/bin`)
+
+    for (const badTmp of [filePath, join(binDir, 'missing-dir')]) {
+      vi.stubEnv('TMPDIR', badTmp)
+      const ctx = await createRuntimeContext()
+      const fiber = await ctx.plugin(PythonPtcRuntime)
+      expect(ctx.get('ptcRuntime')).toBeDefined()
+      await fiber.dispose()
+    }
   })
 
   it('rejects empty and NUL-containing pythonBin strings at load', async () => {
