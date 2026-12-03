@@ -1770,12 +1770,12 @@ export type PullPolicy = 'missing' | 'never'
 
 - `inject`: `storageDomain` · `credentials`
 - `refs`: [`EgressPosture`](../packages/experimental/environment/src/index.ts)
-- `source`: [`packages/experimental/environment-egress/src/config.ts:63`](../packages/experimental/environment-egress/src/config.ts)
+- `source`: [`packages/experimental/environment-egress/src/config.ts:65`](../packages/experimental/environment-egress/src/config.ts)
 
 ```ts config-catalog
 /** Deployment configuration of `@moonweaveai/dsh-experimental-environment-egress`. */
 export interface Config {
-  /** Default egress posture applied by `resolve()` (`'balanced'` per D5; tainted turns switch to `'strict'`). */
+  /** Default egress posture applied by `resolve()` (`'balanced'`; tainted turns switch to `'strict'`). */
   posture: EgressPosture
   /** Host directory holding per-environment gateway Unix sockets; empty uses `$XDG_RUNTIME_DIR` or tmpdir. */
   socketRoot: string
@@ -1793,12 +1793,18 @@ export interface Config {
   proxyBindHost: string
   /** TCP port for the forward proxy listener (`0` allocates an ephemeral port). */
   proxyBindPort: number
+  /** Address environments use to reach the forward proxy; empty advertises the bound address. */
+  proxyAdvertiseHost: string
   /** Whether to bind a per-environment UDP DNS forwarder enforcing domain policy. */
   dnsForwarderEnabled: boolean
   /** Bind address for per-environment UDP DNS forwarder listeners. */
   dnsBindHost: string
   /** UDP port for the DNS forwarder listener (`0` allocates an ephemeral port). */
   dnsBindPort: number
+  /** Address environments use to reach the DNS forwarder; empty advertises the bound address. */
+  dnsAdvertiseHost: string
+  /** TTL in seconds of DNS answers returned by the forwarder; kept short so answers do not outlive policy changes. */
+  dnsTtlSeconds: number
   /** In-container executable path of the `git` credential helper. */
   gitCredentialHelperPath: string
   /** Domain patterns permitted under `'strict'` posture and during tainted turns. */
@@ -1821,6 +1827,14 @@ export interface Config {
   maxClientHelloBytes: number
   /** Maximum request body bytes accepted by the credential gateway. */
   maxGatewayBodyBytes: number
+  /** Maximum `/_git/credential` request body bytes. */
+  gitCredentialMaxBodyBytes: number
+  /** Maximum `/_git/credential` response bytes accepted by the git credential client. */
+  gitCredentialMaxResponseBytes: number
+  /** Deadline in milliseconds for one git credential client request to the gateway. */
+  gitCredentialTimeoutMs: number
+  /** Host-only CA certificates (PEM) trusted when the gateway dials configured HTTPS upstreams, for private enterprise CAs. */
+  upstreamCaPems: string[]
   /** Maximum retained in-memory audit events per service instance. */
   maxAuditEntries: number
   /** Reverse-proxy credential services keyed by `/<service>` route segment. */
@@ -1859,6 +1873,8 @@ export interface GitCredentialServiceInput {
   username?: string
   /** Agent or owner identifiers permitted to obtain credentials for this host. */
   allowedAgents: string[]
+  /** Whether the credential is still issued during tainted turns; defaults to `false` because git cannot tell reads from pushes. */
+  allowWhenTainted?: boolean
 }
 
 /** How the credential gateway injects a resolved secret into an outbound upstream request. */

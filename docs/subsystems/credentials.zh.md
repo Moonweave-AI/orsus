@@ -149,7 +149,7 @@ AccountDetails.balance 将充值钱包投影为 value、赠送钱包投影为 bo
 
 ## 隔离环境凭据网关
 
-面向隔离智能体环境时，[`@moonweaveai/dsh-experimental-environment-egress`](../../packages/experimental/environment-egress/README.zh.md) 将凭据值严格保留在宿主机侧：已配置的网关服务与 git 主机条目仅保存 `CredentialRef` 名称，每次请求通过 `ctx.credentials.resolve()` 现解析，并注册 `CredentialUsageReporter` 使 `listUsage()`、`rotate()` 与 `remove()` 按引用感知全部网关依赖，而从不向环境或审计日志暴露密钥值。
+面向隔离智能体环境时，[`@moonweaveai/dsh-experimental-environment-egress`](../../packages/experimental/environment-egress/README.zh.md) 将凭据值严格保留在宿主机侧：已配置的网关服务与 git 主机条目仅保存 `CredentialRef` 名称，每次请求通过 `ctx.credentials.resolve()` 现解析，并注册 `CredentialUsageReporter` 使 `listUsage()`、`rotate()` 与 `remove()` 按引用感知全部网关依赖，而从不把密钥值写入审计日志，也不放入环境的变量、文件或进程参数；git 助手只在一次 HTTPS 操作期间把一个令牌交给 `git`。
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 

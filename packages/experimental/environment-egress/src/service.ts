@@ -5,6 +5,7 @@
  * @module @moonweaveai/dsh-experimental-environment-egress/service
  */
 
+import { randomBytes } from 'node:crypto'
 import { lookup } from 'node:dns/promises'
 import type { Context } from '@moonweaveai/cordis'
 import type { CredentialProvider, CredentialUsage } from '@moonweaveai/dsh-credentials'
@@ -14,9 +15,10 @@ import { startDnsForwarder, type DnsForwarderHandle } from './dns.ts'
 import { EgressError } from './errors.ts'
 import { startForwardProxy, type ForwardProxyHandle } from './forward-proxy.ts'
 import { startGatewayServer, type GatewayServerHandle } from './gateway.ts'
-import { evaluateEgressDomain, isValidServiceName, normalizeDomainList, resolvePolicyRequest } from './policy.ts'
+import { evaluateEgressDomain, isNonPublicIpAddress, isValidServiceName, normalizeDomainList, resolvePolicyRequest } from './policy.ts'
 import type { EgressPolicyDomain } from './schema.ts'
 import type {
+  AddressConnector,
   DnsForwarderEndpointInfo,
   DnsResolver,
   EgressAttachRequest,
@@ -49,10 +51,10 @@ export interface EgressServiceOptions {
   readonly spec: EgressSpec
   /** Clock owning audit and policy timestamps. */
   readonly clock: Clock
-  /** Optional Host-only CA PEM certificates trusted when the gateway dials configured HTTPS upstreams. */
-  readonly upstreamCaPems?: readonly string[] | undefined
-  /** Optional custom upstream TCP dialer for loopback tests. */
+  /** Optional custom gateway upstream TCP dialer for loopback tests. */
   readonly dialUpstream?: UpstreamDialer | undefined
+  /** Optional custom resolved-address connector for forward-proxy loopback tests. */
+  readonly connectAddress?: AddressConnector | undefined
   /** Optional custom DNS resolver for loopback tests. */
   readonly dnsResolver?: DnsResolver | undefined
 }
@@ -72,13 +74,14 @@ export class EgressServiceImpl implements EgressService {
   private readonly credentials: CredentialProvider
   private readonly spec: EgressSpec
   private readonly clock: Clock
-  private readonly upstreamCaPems: readonly string[] | undefined
   private readonly dialUpstream: UpstreamDialer | undefined
+  private readonly connectAddress: AddressConnector | undefined
   private readonly dnsResolver: DnsResolver
 
   private readonly policies = new Map<string, EgressPolicyRecord>()
   private readonly taintedEnvironments = new Set<string>()
   private readonly attachments = new Map<string, ActiveAttachment>()
+  private readonly attachLocks = new Map<string, Promise<void>>()
   private readonly writeLocks = new Map<string, Promise<void>>()
   private readonly auditListeners = new Set<(event: EgressAuditEvent) => void>()
   private readonly auditBuffer: EgressAuditEvent[] = []
@@ -94,8 +97,8 @@ export class EgressServiceImpl implements EgressService {
     this.credentials = options.credentials
     this.spec = options.spec
     this.clock = options.clock
-    this.upstreamCaPems = options.upstreamCaPems
     this.dialUpstream = options.dialUpstream
+    this.connectAddress = options.connectAddress
     this.dnsResolver = options.dnsResolver ?? defaultDnsResolver
   }
 
@@ -248,6 +251,7 @@ export class EgressServiceImpl implements EgressService {
       })
 
       this.policies.set(environmentId, committed)
+      this.attachments.get(environmentId)?.forwardProxy.revalidate()
       this.recordAudit({
         component: 'policy',
         environmentId,
@@ -270,6 +274,7 @@ export class EgressServiceImpl implements EgressService {
     else this.taintedEnvironments.delete(environmentId)
 
     const policy = this.readPolicyOrDefault(environmentId)
+    if (tainted) this.attachments.get(environmentId)?.forwardProxy.revalidate()
     this.recordAudit({
       component: 'policy',
       environmentId,
@@ -325,7 +330,24 @@ export class EgressServiceImpl implements EgressService {
       })
     }
 
-    return await this.dnsResolver(decision.host, signal)
+    const addresses = await this.dnsResolver(decision.host, signal)
+    if (addresses.some(isNonPublicIpAddress)) {
+      const message = `Egress denied for '${decision.host}': the name resolves to a private or internal address.`
+      this.recordAudit({
+        component: 'dns',
+        environmentId,
+        agentId: policy.agentId,
+        action: 'dns-resolve',
+        target: decision.host,
+        decision: 'deny',
+        posture: decision.effectivePosture,
+        tainted: decision.tainted,
+        errorCode: 'EGRESS_DENIED',
+        reason: message,
+      })
+      throw new EgressError(message, 'EGRESS_DENIED', { environmentId, domain: decision.host })
+    }
+    return addresses
   }
 
   /** @inheritdoc */
@@ -337,28 +359,14 @@ export class EgressServiceImpl implements EgressService {
         environmentId: request.environmentId,
       })
     }
+    return await this.serializeAttach(request.environmentId, () => this.attachSerialized(request, signal))
+  }
 
-    const resolvedAgentId = this.resolveAgentId(request)
-    if (!this.policies.has(request.environmentId)) {
-      await this.setPolicy(request.environmentId, {
-        agentId: resolvedAgentId,
-        posture: request.policy.posture,
-        allow: request.policy.allow,
-        deny: request.policy.deny,
-      })
-    } else if (request.agentId !== undefined) {
-      const existing = this.policies.get(request.environmentId)
-      if (existing !== undefined && existing.agentId !== resolvedAgentId) {
-        await this.setPolicy(request.environmentId, {
-          agentId: resolvedAgentId,
-          posture: existing.posture,
-          allow: existing.allow,
-          deny: existing.deny,
-          allowedWriteDomains: existing.allowedWriteDomains,
-          grantedServices: existing.grantedServices,
-        })
-      }
-    }
+  private async attachSerialized(request: EgressAttachRequest, signal: AbortSignal | undefined): Promise<EgressAttachment> {
+    this.assertOpen()
+    if (signal?.aborted) throw abortError(signal)
+
+    await this.reconcilePolicy(request)
 
     const previous = this.attachments.get(request.environmentId)
     if (previous !== undefined) {
@@ -367,6 +375,7 @@ export class EgressServiceImpl implements EgressService {
     if (signal?.aborted) throw abortError(signal)
     this.assertOpen()
 
+    const tcpToken = randomBytes(32).toString('hex')
     let gateway: GatewayServerHandle | undefined
     let forwardProxy: ForwardProxyHandle | undefined
     let dnsForwarder: DnsForwarderHandle | undefined
@@ -379,7 +388,7 @@ export class EgressServiceImpl implements EgressService {
         readPolicy: () => this.readPolicyOrDefault(request.environmentId),
         isTainted: () => this.taintedEnvironments.has(request.environmentId),
         recordAudit: (event) => { this.recordAudit(event) },
-        upstreamCaPems: this.upstreamCaPems,
+        tcpToken,
         dialUpstream: this.dialUpstream,
       })
       if (signal?.aborted) throw abortError(signal)
@@ -390,7 +399,8 @@ export class EgressServiceImpl implements EgressService {
         readAgentId: () => this.readPolicyOrDefault(request.environmentId).agentId,
         evaluateDomain: (host, opts) => this.evaluateDomain(request.environmentId, host, opts),
         recordAudit: (event) => { this.recordAudit(event) },
-        dialUpstream: this.dialUpstream,
+        resolveHost: this.dnsResolver,
+        connectAddress: this.connectAddress,
       })
       if (signal?.aborted) throw abortError(signal)
 
@@ -398,6 +408,8 @@ export class EgressServiceImpl implements EgressService {
         dnsForwarder = await startDnsForwarder({
           bindHost: this.spec.dnsBindHost,
           bindPort: this.spec.dnsBindPort,
+          advertiseHost: this.spec.dnsAdvertiseHost,
+          ttlSeconds: this.spec.dnsTtlSeconds,
           resolve: (hostname, resolveSignal) => this.resolveDns(request.environmentId, hostname, resolveSignal),
         })
         if (signal?.aborted) throw abortError(signal)
@@ -418,8 +430,7 @@ export class EgressServiceImpl implements EgressService {
       forwardProxy,
       dnsForwarder,
       release: (): Promise<void> => {
-        if (releasePromise !== undefined) return releasePromise
-        releasePromise = (async () => {
+        releasePromise ??= (async () => {
           if (this.attachments.get(request.environmentId) === active) {
             this.attachments.delete(request.environmentId)
           }
@@ -444,15 +455,24 @@ export class EgressServiceImpl implements EgressService {
       ? `http://${this.spec.gatewayHostname}:${gatewayTcpPort}`
       : `http://${this.spec.gatewayHostname}`
 
-    // Container environment variables contain ONLY in-container paths, proxy addresses, and service hostnames —
-    // never credential values and never Host filesystem paths.
+    // Container environment variables contain ONLY in-container paths, proxy addresses, service hostnames, and the
+    // per-environment TCP gateway token — never credential values and never Host filesystem paths.
+    const noProxy = `localhost,127.0.0.1,${this.spec.gatewayHostname}`
     const env: Record<string, string> = {
       CANTILUNE_GATEWAY_SOCKET: this.spec.containerSocketPath,
       CANTILUNE_GATEWAY_URL: gatewayUrl,
+      CANTILUNE_GATEWAY_TOKEN: tcpToken,
       HTTP_PROXY: forwardProxy.endpoint.url,
       HTTPS_PROXY: forwardProxy.endpoint.url,
-      NO_PROXY: `localhost,127.0.0.1,${this.spec.gatewayHostname}`,
+      NO_PROXY: noProxy,
+      http_proxy: forwardProxy.endpoint.url,
+      https_proxy: forwardProxy.endpoint.url,
+      no_proxy: noProxy,
       GIT_CREDENTIAL_HELPER: this.spec.gitCredentialHelperPath,
+      GIT_CONFIG_COUNT: '1',
+      GIT_CONFIG_KEY_0: 'credential.helper',
+      GIT_CONFIG_VALUE_0: this.spec.gitCredentialHelperPath,
+      GIT_TERMINAL_PROMPT: '0',
     }
     if (dnsForwarder !== undefined) {
       env.CANTILUNE_DNS_SERVER = `${dnsForwarder.endpoint.host}:${dnsForwarder.endpoint.port}`
@@ -470,6 +490,35 @@ export class EgressServiceImpl implements EgressService {
       ]),
       release: active.release,
     }
+  }
+
+  /**
+   * Create the policy on first attach. On later attaches the request may only narrow the stored policy (stricter
+   * posture, more deny rules); a different principal starts from the request with no runtime grants or widenings.
+   */
+  private async reconcilePolicy(request: EgressAttachRequest): Promise<void> {
+    const resolvedAgentId = this.resolveAgentId(request)
+    const existing = this.policies.get(request.environmentId)
+    if (existing === undefined || existing.agentId !== resolvedAgentId) {
+      await this.setPolicy(request.environmentId, {
+        agentId: resolvedAgentId,
+        posture: request.policy.posture,
+        allow: request.policy.allow,
+        deny: request.policy.deny,
+      })
+      return
+    }
+    const posture = stricterPosture(existing.posture, request.policy.posture)
+    const deny = mergeUnique(existing.deny, normalizeDomainList(request.policy.deny ?? []))
+    if (posture === existing.posture && deny.length === existing.deny.length) return
+    await this.setPolicy(request.environmentId, {
+      agentId: existing.agentId,
+      posture,
+      allow: existing.allow,
+      deny,
+      allowedWriteDomains: existing.allowedWriteDomains,
+      grantedServices: existing.grantedServices,
+    })
   }
 
   /** @inheritdoc */
@@ -513,6 +562,7 @@ export class EgressServiceImpl implements EgressService {
   async dispose(): Promise<void> {
     if (this.disposed) return
     this.disposed = true
+    await Promise.allSettled([...this.attachLocks.values()])
     const active = [...this.attachments.values()]
     this.attachments.clear()
     await Promise.allSettled(active.map(item => item.release()))
@@ -534,8 +584,9 @@ export class EgressServiceImpl implements EgressService {
     const existing = this.policies.get(request.environmentId)
     if (existing !== undefined) return existing.agentId
     const envRecord = this.ctx.get('environments')?.get(request.environmentId)
-    if (envRecord !== undefined) return envRecord.owner.id
-    return String(request.environmentId)
+    // Qualify by owner kind so a project or session id can never equal a resident id in `allowedAgents`.
+    if (envRecord !== undefined) return `${envRecord.owner.kind}:${envRecord.owner.id}`
+    return `environment:${String(request.environmentId)}`
   }
 
   private readPolicyOrDefault(environmentId: EnvironmentId): EgressPolicyRecord {
@@ -543,7 +594,7 @@ export class EgressServiceImpl implements EgressService {
     if (existing !== undefined) return existing
     return {
       environmentId,
-      agentId: String(environmentId),
+      agentId: `environment:${String(environmentId)}`,
       posture: this.spec.posture,
       allow: [],
       deny: [],
@@ -557,6 +608,20 @@ export class EgressServiceImpl implements EgressService {
   private effectivePostureOf(policy: EgressPolicyRecord): EgressPosture {
     if (policy.posture === 'disabled') return 'disabled'
     return this.taintedEnvironments.has(policy.environmentId) ? 'strict' : policy.posture
+  }
+
+  private async serializeAttach<T>(environmentId: EnvironmentId, work: () => Promise<T>): Promise<T> {
+    const previous = this.attachLocks.get(environmentId) ?? Promise.resolve()
+    const run = previous.then(work, work)
+    const marker = run.then(() => undefined, () => undefined)
+    this.attachLocks.set(environmentId, marker)
+    try {
+      return await run
+    } finally {
+      if (this.attachLocks.get(environmentId) === marker) {
+        this.attachLocks.delete(environmentId)
+      }
+    }
   }
 
   private async serializeWrite<T>(environmentId: EnvironmentId, work: () => Promise<T>): Promise<T> {
@@ -632,10 +697,32 @@ function mergeUnique(base: readonly string[], additions: readonly string[]): rea
   return Object.freeze(out)
 }
 
-async function defaultDnsResolver(hostname: string, signal?: AbortSignal): Promise<readonly string[]> {
+/**
+ * Resolve a hostname through the operating system resolver, abandoning the wait when `signal` aborts.
+ * @param hostname - normalized DNS name to resolve.
+ * @param signal - stops waiting for the lookup; `getaddrinfo` itself cannot be cancelled.
+ * @returns every resolved IPv4 and IPv6 address.
+ */
+export async function defaultDnsResolver(hostname: string, signal?: AbortSignal): Promise<readonly string[]> {
   if (signal?.aborted) throw abortError(signal)
-  const records = await lookup(hostname, { all: true })
-  return records.map(record => record.address)
+  const pending = lookup(hostname, { all: true })
+  if (signal === undefined) return (await pending).map(record => record.address)
+  // `getaddrinfo` cannot be cancelled; stop waiting for it as soon as the caller aborts.
+  let rejectOnAbort!: (reason: Error) => void
+  const aborted = new Promise<never>((_resolve, reject) => { rejectOnAbort = reject })
+  const onAbort = (): void => { rejectOnAbort(abortError(signal)) }
+  signal.addEventListener('abort', onAbort, { once: true })
+  try {
+    return (await Promise.race([pending, aborted])).map(record => record.address)
+  } finally {
+    signal.removeEventListener('abort', onAbort)
+  }
+}
+
+const POSTURE_STRICTNESS: Readonly<Record<EgressPosture, number>> = { balanced: 0, strict: 1, disabled: 2 }
+
+function stricterPosture(left: EgressPosture, right: EgressPosture): EgressPosture {
+  return POSTURE_STRICTNESS[right] > POSTURE_STRICTNESS[left] ? right : left
 }
 
 function abortError(signal: AbortSignal): Error {

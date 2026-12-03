@@ -14,18 +14,10 @@ import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
 import { Config, resolveEgressSpec } from './config.ts'
 import { openEgressPolicyDomain } from './schema.ts'
 import { EgressServiceImpl } from './service.ts'
-import type { DnsResolver, EgressHostFacts, UpstreamDialer } from './types.ts'
+import type { AddressConnector, DnsResolver, EgressHostFacts, UpstreamDialer } from './types.ts'
 
-export * from './config.ts'
-export * from './dns.ts'
-export * from './errors.ts'
-export * from './forward-proxy.ts'
-export * from './gateway.ts'
-export * from './git-credential.ts'
-export * from './policy.ts'
-export * from './schema.ts'
-export * from './service.ts'
-export * from './sni.ts'
+export { Config, type ConfigInput } from './config.ts'
+export { EgressError, toEgressErrorPayload, type EgressErrorOptions, type EgressErrorPayload } from './errors.ts'
 export type * from './types.ts'
 
 /** Cordis plugin name. */
@@ -40,10 +32,10 @@ export interface EnvironmentEgressPluginOptions {
   readonly clock?: Clock | undefined
   /** Host environment facts read once at load; defaults to `XDG_RUNTIME_DIR` and `os.tmpdir()`. */
   readonly host?: EgressHostFacts | undefined
-  /** Optional Host-only CA PEM certificates trusted when dialing configured HTTPS gateway upstreams. */
-  readonly upstreamCaPems?: readonly string[] | undefined
-  /** Optional custom upstream TCP dialer for loopback tests. */
+  /** Optional custom gateway upstream TCP dialer for loopback tests. */
   readonly dialUpstream?: UpstreamDialer | undefined
+  /** Optional custom resolved-address connector for forward-proxy loopback tests. */
+  readonly connectAddress?: AddressConnector | undefined
   /** Optional custom DNS resolver for loopback tests. */
   readonly dnsResolver?: DnsResolver | undefined
 }
@@ -109,8 +101,8 @@ async function start(ctx: Context, config: Config, options: EnvironmentEgressPlu
     credentials: ctx.credentials,
     spec,
     clock: options.clock ?? systemClock,
-    upstreamCaPems: options.upstreamCaPems,
     dialUpstream: options.dialUpstream,
+    connectAddress: options.connectAddress,
     dnsResolver: options.dnsResolver,
   })
 

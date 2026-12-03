@@ -1,24 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
-import {
-  CONFIG_KEYS,
-  Config,
-  EgressError,
-  evaluateEgressDomain,
-  isPrivateOrInternalHost,
-  isValidServiceName,
-  matchesAnyDomain,
-  matchesDomainPattern,
-  normalizeDomainList,
-  normalizeDomainPattern,
-  normalizeHostname,
-  resolveEgressSpec,
-  resolvePolicyRequest,
-  toEgressErrorPayload,
-  type ConfigInput,
-  type EgressHostFacts,
-  type EgressSpec,
-} from '../src/index.ts'
+import { CONFIG_KEYS, Config, resolveEgressSpec, type ConfigInput } from '../src/config.ts'
+import { EgressError, toEgressErrorPayload } from '../src/errors.ts'
+import { evaluateEgressDomain, isNonPublicIpAddress, isPrivateOrInternalHost, isValidServiceName, normalizeRepositoryPath, matchesAnyDomain, matchesDomainPattern, normalizeDomainList, normalizeDomainPattern, normalizeHostname, resolvePolicyRequest } from '../src/policy.ts'
+import { type EgressHostFacts, type EgressSpec } from '../src/types.ts'
 
 const HOST: EgressHostFacts = { runtimeDir: '/run/user/1000', tmpDir: '/tmp' }
 
@@ -27,6 +12,13 @@ function specWith(overrides: ConfigInput = {}): EgressSpec {
 }
 
 describe('Config schema and resolveEgressSpec', () => {
+  it('accepts a gateway service that lists no request headers to strip', () => {
+    const spec = resolveEgressSpec(Object.assign(Config({}), {
+      services: { plain: { upstream: 'https://api.example.test/v1', credentialRef: 'PLAIN', inject: { kind: 'header', name: 'X-Key' }, allowedAgents: ['a'] } },
+    }), HOST)
+    expect([...spec.services.get('plain')!.stripRequestHeaders]).toEqual([])
+  })
+
   it('keeps CONFIG_KEYS equal to the Schemastery Config object keys', () => {
     const schemaKeys = Object.keys(Config.dict ?? {}).sort()
     expect([...CONFIG_KEYS].sort()).toEqual(schemaKeys)
@@ -440,5 +432,88 @@ describe('domain normalization, matching, and policy evaluation', () => {
         tainted: true,
       },
     })
+  })
+})
+
+describe('load-time validation of new settings and hostile address forms', () => {
+  const header = { kind: 'header', name: 'x-api-key' } as const
+  const service = { upstream: 'https://api.example.com/v1', credentialRef: 'API_KEY', inject: header, allowedAgents: ['a'] }
+
+  it('rejects unknown keys at every nesting level and malformed upstream URLs', () => {
+    for (const inject of [
+      { kind: 'header', name: 'x-api-key' },
+      { kind: 'query', param: 'key' },
+      { kind: 'basic', username: 'bot' },
+    ] as const) {
+      const config = Config({ services: { svc: { ...service, inject } } })
+      Object.assign(config.services.svc!.inject, { extra: 1 })
+      expect(() => resolveEgressSpec(config, HOST)).toThrow(/unknown inject key "extra"/)
+    }
+
+    const unknownService = Config({ services: { svc: service } })
+    Object.assign(unknownService.services.svc!, { extra: 1 })
+    expect(() => resolveEgressSpec(unknownService, HOST)).toThrow(/unknown key "extra"/)
+
+    const unknownGit = Config({ gitServices: { repo: { host: 'github.com', credentialRef: 'GH_TOKEN', allowedAgents: ['a'] } } })
+    Object.assign(unknownGit.gitServices.repo!, { extra: 1 })
+    expect(() => resolveEgressSpec(unknownGit, HOST)).toThrow(/unknown key "extra"/)
+
+    expect(() => specWith({ services: { svc: { ...service, upstream: 'not a url' } } })).toThrow(/valid HTTPS URL/)
+    expect(specWith({ services: { svc: { ...service, stripRequestHeaders: ['X-Trace'] } } }).services.get('svc')?.stripRequestHeaders.has('x-trace')).toBe(true)
+  })
+
+  it('bounds socket paths, advertised hosts, TTL, git limits, duplicate git routes, and CA bundles', async () => {
+    const { createLoopbackTlsCertificate } = await import('./support/tls.ts')
+    const { certPem } = createLoopbackTlsCertificate(['ca.test'])
+
+    expect(() => specWith({ socketRoot: `/tmp/${'a'.repeat(90)}` })).toThrow(/socketRoot.*too long/)
+    expect(specWith({ socketRoot: '/tmp/cantilune-egress' }).socketRoot).toBe('/tmp/cantilune-egress')
+    expect(() => specWith({ proxyAdvertiseHost: 'proxy.internal' })).toThrow(/proxyAdvertiseHost/)
+    expect(() => specWith({ dnsAdvertiseHost: 'dns.internal' })).toThrow(/dnsAdvertiseHost/)
+    expect(() => specWith({ dnsTtlSeconds: 99_999 })).toThrow(/dnsTtlSeconds/)
+    expect(() => specWith({ gitCredentialMaxBodyBytes: 1 })).toThrow(/gitCredentialMaxBodyBytes/)
+    expect(() => specWith({ gitCredentialMaxResponseBytes: 1 })).toThrow(/gitCredentialMaxResponseBytes/)
+    expect(() => specWith({ gitCredentialTimeoutMs: 1 })).toThrow(/gitCredentialTimeoutMs/)
+    expect(() => specWith({ upstreamCaPems: ['not a certificate'] })).toThrow(/upstreamCaPems.*\[0\]/)
+    expect(specWith({ upstreamCaPems: [certPem] }).upstreamCaPems).toHaveLength(1)
+
+    const repo = { host: 'github.com', credentialRef: 'GH_TOKEN', pathPrefix: 'org/repo', allowedAgents: ['a'] }
+    expect(() => specWith({ gitServices: { one: repo, two: { ...repo, pathPrefix: '/org/repo/' } } })).toThrow(/repeats the host and path prefix/)
+    const spec = specWith({ gitServices: { one: repo, two: { ...repo, pathPrefix: 'org/other' }, three: { host: repo.host, credentialRef: repo.credentialRef, allowedAgents: repo.allowedAgents } } })
+    expect(spec.gitServices.map(entry => entry.pathPrefix)).toEqual(['org/repo', 'org/other', undefined])
+    for (const unsafe of ['org/../x', 'org//x', 'org/./x', 'org\\x', 'org/%2e%2e/x', 'org/x?y', '///']) {
+      expect(() => specWith({ gitServices: { bad: { ...repo, pathPrefix: unsafe } } }), unsafe).toThrow(/pathPrefix/)
+    }
+  })
+
+  it('rejects numeric host spellings that getaddrinfo reads as IPv4 addresses', () => {
+    for (const host of ['2130706433', '0177.0.0.1', '0x7f.1', '127.1', '1.2.3.4.5', 'example.0x']) {
+      expect(normalizeHostname(host), host).toBeUndefined()
+    }
+    expect(normalizeHostname('v4.example.com')).toBe('v4.example.com')
+    expect(normalizeHostname('127.0.0.1')).toBe('127.0.0.1')
+    expect(() => normalizeDomainPattern('*.-bad.example.com')).toThrow(/Invalid wildcard/)
+  })
+
+  it('classifies every spelling of a non-public IPv6 or IPv4 address by its binary value', () => {
+    for (const ip of [
+      '0:0:0:0:0:0:0:1', '::ffff:7f00:1', '::ffff:127.0.0.1', '::ffff:a9fe:a9fe', '::7f00:1', '64:ff9b::7f00:1',
+      '100::1', '2001:db8::1', '2002:7f00:1::1', 'fc00::1', 'fe80::1', 'ff02::1', '198.19.0.1', '100.64.0.1', '224.0.0.1',
+    ]) {
+      expect(isNonPublicIpAddress(ip), ip).toBe(true)
+    }
+    for (const ip of ['8.8.8.8', '2001:4860:4860::8888', '93.184.216.34', 'not-an-ip']) {
+      expect(isNonPublicIpAddress(ip), ip).toBe(false)
+    }
+  })
+
+  it('defaults the evaluated port by protocol and rejects unsafe repository paths', () => {
+    const spec = specWith({ allowedPorts: [80, 443] })
+    const policy = { posture: 'balanced', allow: [], deny: [], allowedWriteDomains: [] } as const
+    expect(evaluateEgressDomain('docs.python.org', spec, policy, false, { protocol: 'http' }).allowed).toBe(true)
+    expect(normalizeRepositoryPath('/org/repo/')).toBe('org/repo')
+    for (const unsafe of ['', '..', 'a/../b', 'a//b', 'a%2fb', 'a\\b', 'a?b', 'a#b']) {
+      expect(normalizeRepositoryPath(unsafe), unsafe).toBeUndefined()
+    }
   })
 })

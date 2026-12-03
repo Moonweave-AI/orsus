@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-挂载 `ctx.egress`（`EgressService`），在无 TLS 拦截的前提下控制隔离智能体环境的全部出站流量与凭据注入。每个环境拥有一个挂载到容器内的 Unix 套接字及可选 `gateway.cantilune.internal` 端点的宿主机反向代理，将 `/<service>/…` 转发至已配置的 HTTPS 上游并按请求从 `ctx.credentials` 解析注入凭据，同时为镜像内 `git` 凭据助手提供 `/_git/credential`。每个环境的正向代理仅检查 `CONNECT` 主机、明文 TLS ClientHello SNI 与 DNS 查询，强制执行 `balanced`、`strict` 或 `disabled` 姿态、按环境允许/拒绝列表、即时生效的已审批放宽以及污染自动切回 `strict`，并将每条决策发往 `egress/audit`。
+让隔离的智能体环境调用获批的 HTTPS API、通过 HTTPS 运行 `git` 并访问允许的主机，而环境内不持有凭据值，也不需要拦截 TLS 的 CA。按环境的凭据网关仅在宿主机到上游的跳上注入密钥，正向代理与 DNS 转发器强制执行 `balanced`、`strict` 或 `disabled` 姿态，并支持即时生效的已审批放宽与污染后切回 `strict`。每条决策都会发往 `egress/audit`。任何需要出站访问的环境都可选用本包。容器仍需要一条通往宿主机监听器的路由，本包无法单独提供。
 
 ## 目录
 
@@ -57,20 +57,22 @@ kind: "package-reference"
 |---|---|---|
 | `posture` | `'balanced'` | `resolve()` 填充的基础出站姿态（`'balanced'`、`'strict'` 或 `'disabled'`）；受污染轮次始终强制使用 `'strict'`。 |
 | `socketRoot`、`containerSocketPath` | `$XDG_RUNTIME_DIR` 或 tmpdir、`'/run/cantilune-egress/gateway.sock'` | 存放按环境 Unix 套接字的宿主机目录以及容器内绑定挂载目标路径。 |
-| `gatewayHostname`、`gatewayTcpHost`、`gatewayTcpPort`、`gatewayAdvertiseIp` | `'gateway.cantilune.internal'`、`'127.0.0.1'`、`0`、自动推导 | 可选的回环 TCP 网关监听器与暴露给环境 `/etc/hosts` 的主机映射。 |
-| `proxyBindHost`、`proxyBindPort` | `'127.0.0.1'`、`0` | 每个环境 SNI/`CONNECT`/HTTP 正向代理的监听地址与端口。 |
-| `dnsForwarderEnabled`、`dnsBindHost`、`dnsBindPort` | `true`、`'127.0.0.1'`、`0` | 启用按环境 UDP DNS 转发器，对策略拒绝的域名直接返回 `REFUSED`。 |
-| `gitCredentialHelperPath` | `'/usr/local/bin/git-credential-cantilune'` | 在 `GIT_CREDENTIAL_HELPER` 中暴露的容器内路径。 |
+| `gatewayHostname`、`gatewayTcpHost`、`gatewayTcpPort`、`gatewayAdvertiseIp` | `'gateway.cantilune.internal'`、`'127.0.0.1'`、`0`、自动推导 | 由每次挂载专属令牌保护的可选 TCP 网关监听器，以及暴露给环境 `/etc/hosts` 的主机映射。`gatewayTcpHost` 为空时禁用该监听器。 |
+| `proxyBindHost`、`proxyBindPort`、`proxyAdvertiseHost` | `'127.0.0.1'`、`0`、实际绑定地址 | 每个正向代理的监听地址与端口，以及容器通过其他地址访问时写入 `HTTP_PROXY` 的主机。 |
+| `dnsForwarderEnabled`、`dnsBindHost`、`dnsBindPort`、`dnsAdvertiseHost`、`dnsTtlSeconds` | `true`、`'127.0.0.1'`、`0`、实际绑定地址、`5` | 按环境 UDP DNS 转发器：对策略拒绝的域名返回 `REFUSED`，并可设置对外地址与应答 TTL。 |
+| `gitCredentialHelperPath` | `'/usr/local/bin/git-credential-cantilune'` | 在 `GIT_CREDENTIAL_HELPER` 中暴露的容器内助手路径，并通过 `GIT_CONFIG_*` 配置为 `credential.helper`。 |
 | `strictAllowDomains`、`balancedAllowDomains`、`balancedWriteDomains`、`denyDomains` | 包源/学术默认列表、`[]`、`[]` | 经校验的精确或 `*.` 域名列表；显式拒绝规则始终优先于允许列表。 |
 | `balancedAllowGeneralHttpRead`、`allowedPorts` | `true`、`[80, 443]` | 控制未受污染 `balanced` 姿态下的普通 HTTP `GET`/`HEAD` 读取以及允许的 TCP 目标端口。 |
 | `upstreamTimeoutMs`、`handshakeTimeoutMs`、`maxClientHelloBytes`、`maxGatewayBodyBytes`、`maxAuditEntries` | `30000`、`10000`、`16384`、`16777216`、`10000` | 经校验的超时、解析缓冲区上限、请求体上限与内存审计环形缓冲区容量。 |
-| `services`、`gitServices` | `{}` | 已配置的 HTTPS 反向代理服务（`/<service>/…`）与 `/_git/credential` 主机条目及按智能体授权列表。 |
+| `gitCredentialMaxBodyBytes`、`gitCredentialMaxResponseBytes`、`gitCredentialTimeoutMs` | `16384`、`65536`、`10000` | 一次 git 凭据请求的大小上限、助手接受的应答上限与助手的截止时间。 |
+| `upstreamCaPems` | `[]` | 网关上游额外信任的 PEM 证书（例如私有 CA）；系统根证书仍然受信。 |
+| `services`、`gitServices` | `{}` | 已配置的 HTTPS 反向代理服务（`/<service>/…`）与 `/_git/credential` 主机条目及按智能体授权列表。git 条目可设置 `pathPrefix` 与 `allowWhenTainted`，服务可设置 `allowWriteWhenTainted`。 |
 
-未知配置键、非 `https:` 网关上游、URL 内嵌凭据、非法域名模式、非法 `CredentialRef` 名称以及越界数值在加载时即失败，不会注册任何服务。
+[配置目录](../../../docs/config-catalog.zh.md#moonweaveaidsh-experimental-environment-egress)列出全部可接受字段。未知配置键、非 `https:` 网关上游、URL 内嵌凭据、非法域名模式、重复的 git `(host, pathPrefix)`、非法证书、非法 `CredentialRef` 名称、超出 Unix 套接字路径长度的 `socketRoot` 以及越界数值在加载时即失败，不会注册任何服务。
 
 ### 挂载环境与实时更新策略
 
-`ctx.egress` 在结构上直接满足 `@moonweaveai/dsh-experimental-environment-docker` 的 `EgressSeam`，因此 Docker 提供方无需改动即可直接使用。
+`ctx.egress.attach()` 的请求与结果字段与 `@moonweaveai/dsh-experimental-environment-docker` 的 `EgressSeam` 相同，提供方可将 `ctx.egress` 作为该接缝传入。对同一环境再次挂载只能收窄其已存储的策略；来自不同主体的请求会替换策略并丢弃先前的授权。
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
@@ -102,19 +104,38 @@ await attachment.release()
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-**按环境隔离与身份绑定。** 调用 `attach()` 会为该 `EnvironmentId` 绑定专属监听器（位于 `0o700` 按环境目录内的 `0o600` Unix 套接字、可选回环 TCP 网关、TCP SNI/`CONNECT`/HTTP 正向代理与可选 UDP DNS 转发器）。由于身份绑定在监听器而非 HTTP 请求头上，环境无法伪造其他智能体的授权。
+<details>
+<summary>实现内部机制——点击展开</summary>
 
-**无密钥暴露的凭据网关。** 网关路由剥离逐跳头与伪造鉴权头，每次请求通过 `ctx.credentials.resolve()` 现解析 `service.credentialRef` 使轮换立即生效，仅在宿主机到上游的 HTTPS 跳上以请求头、查询参数或 Basic 认证注入密钥，并在拒绝或失败时返回不含密钥与宿主机路径的清理错误（`CREDENTIAL_NOT_GRANTED`、`EGRESS_DENIED`、`EGRESS_UPSTREAM_ERROR`）。`git-credential-cantilune` 按需查询 `/_git/credential`，并将 `store` 与 `erase` 作为空操作处理。
+**按环境隔离与身份绑定。** `attach()` 为一个 `EnvironmentId` 绑定专属监听器：位于 `<socketRoot>/<sha256(id) 的前 16 位十六进制>/g.sock` 的 `0o600` Unix 套接字（定长路径，满足 `sun_path` 限制）、可选 TCP 网关、正向代理与可选 UDP DNS 转发器。身份属于监听器，因此环境无法冒用其他智能体的授权。TCP 网关同时可被宿主机上的其他进程访问，所以需要 `attach()` 以 `CANTILUNE_GATEWAY_TOKEN` 返回的每次挂载专属令牌。同一环境的并发挂载逐个执行，`AbortSignal` 取消会释放已启动的全部资源。
 
-**无拦截的 SNI 与 DNS 代理。** 正向代理永不终结 TLS、不持有私有 CA，也不向 `EgressAttachment` 添加任何 CA 环境变量或挂载。对原始 TLS 连接仅检查明文 ClientHello 字节中的 SNI；对 HTTP `CONNECT` 强制校验目标主机并核对 ClientHello SNI 与 `CONNECT` 主机一致以阻止域前置，随后将未经修改的 ClientHello 字节直接透传至上游。调用 `setTainted(id, true)` 后有效姿态立即切换为 `'strict'`，拒绝仅限 balanced 的域名、普通 HTTP 读取与带凭据写操作，直至调用 `setTainted(id, false)`。
+**凭据网关。** 路由形如 `/<service>/<path>`。每个路径段先做百分号解码，若为 `.`、`..` 或含分隔符、反斜杠、NUL 字节则拒绝。网关丢弃逐跳头、调用方的所有 `Authorization` 头以及被注入的头或查询参数（不区分大小写匹配），每次请求现解析 `credentialRef` 使轮换立即生效，仅在通往上游的 HTTPS 跳上注入密钥，并从上游响应头中遮蔽密钥的原文、URL 编码与 Base64 形式。超过 `maxGatewayBodyBytes` 的请求体得到带 `Connection: close` 的 `413`。上游请求会被跟踪，客户端离开或网关关闭时即销毁。
 
-**持久化、审计与清理。** 策略持久化于 `egress_policy` 存储域（`egress_policies` 表，基于 `revision` 做 CAS）。每次决策以容错派发方式向 `onAudit()` 订阅者与 `egress/audit` 发出 `EgressAuditEvent`。释放挂载或卸载插件时会关闭全部服务端、销毁活动套接字、在不跟随符号链接的前提下删除 Unix 套接字，并最后关闭存储域。
+**git 凭据。** `POST /_git/credential` 只接受 `protocol: "https"`、主机端口 `443` 与规范化后的仓库路径。`pathPrefix` 匹配该前缀、其子路径以及带 `.git` 的前缀，取最长匹配。污染状态下拒绝发放凭据，除非条目设置 `allowWhenTainted`。`store` 与 `erase` 不执行任何操作。助手脚本限制从 `git` 与网关读取的数据量，并在截止时间停止。
+
+**无 TLS 拦截的正向代理。** Node 的 HTTP 解析器负责切分普通 HTTP，因此保持连接上的每个请求都按自身的方法、目标与 `Host` 头单独评估；`Host` 不匹配、URL 内嵌凭据与相对目标得到 `400`。`CONNECT` 仅限 TLS：客户端首批字节必须是 ClientHello，其 SNI 须等于 `CONNECT` 主机，80 端口上的其他协议被拒绝。SNI 解析器扫描全部扩展，拒绝 ECH 与 ESNI、重复的 `server_name` 扩展以及缺失的名称。域名只解析一次，只要任一应答属于回环、私有、链路本地、元数据、IPv4 映射、NAT64、6to4 或 Teredo 地址，代理就拒绝连接，并且只拨号已检查过的地址，所以 DNS 重绑定无法改变已批准名称的去向。IP 字面量与数字形式的主机写法（`2130706433`、`0x7f.1`、`[::ffff:7f00:1]`）在解析前即被拒绝。`setTainted` 与策略变更会重新评估所有已打开的连接，并关闭不再允许的连接（审计记录为 `tunnel-revoke`）。
+
+**持久化、审计与清理。** 策略持久化于 `egress_policy` 存储域（`egress_policies` 表，基于 `revision` 做比较并交换）。每次决策向 `onAudit()` 订阅者与 `egress/audit` 发出 `EgressAuditEvent`，监听器失败被限制在局部。释放挂载或卸载插件会关闭全部服务端与套接字、中止进行中的上游请求与 DNS 查询、删除 Unix 套接字，并最后关闭存储域。
+
+| 源文件 | 职责 |
+|---|---|
+| [`src/service.ts`](src/service.ts) | `ctx.egress`：挂载、策略存储、污染、审计 |
+| [`src/gateway.ts`](src/gateway.ts) | 凭据网关与 git 凭据端点 |
+| [`src/forward-proxy.ts`](src/forward-proxy.ts) | 普通 HTTP、`CONNECT` 与原始 TLS 处理及固定地址拨号 |
+| [`src/sni.ts`](src/sni.ts) | ClientHello 解析器 |
+| [`src/dns.ts`](src/dns.ts) | UDP DNS 转发器 |
+| [`src/policy.ts`](src/policy.ts) | 域名评估与地址分类 |
+| [`src/git-credential.ts`](src/git-credential.ts) | 助手客户端与生成的脚本 |
+
+</details>
+
+-----
 
 <a id="further-exploration"></a>
 ## 延伸阅读
 
-- [环境子系统](../../../docs/subsystems/environments.zh.md)：环境生命周期、Docker `EgressSeam` 与生成的 `ctx.egress` Cordis API 参考。
-- [凭证子系统](../../../docs/subsystems/credentials.zh.md)：`ctx.credentials` 按请求解析、轮换与依赖报告。
+- [环境子系统](../../../docs/subsystems/environments.zh.md)：环境生命周期、出站代理与生成的 `ctx.egress` Cordis API 参考。
+- [凭据子系统](../../../docs/subsystems/credentials.zh.md)：`ctx.credentials` 按请求解析、轮换与依赖报告。
 - [Docker 环境提供方](../environment-docker/README.zh.md)：消费 `EgressSeam` 的按环境内部网络实现。
 
 <a id="model-experience"></a>
@@ -138,10 +159,13 @@ await attachment.release()
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **容器到宿主机的路由依赖提供方网桥。** 回环 TCP 网关与正向代理地址在宿主机网络测试中可直接访问；容器提供方通过 `EgressAttachment` 及各提供方自身的网桥路由将内部网络接入这些宿主机监听器。
+- **容器无法访问默认监听器。** 它们绑定并对外宣告 `127.0.0.1`，在 Docker 内部网络上那是容器自己的回环。依赖 `HTTP_PROXY` 或 TCP 网关之前，需把 `proxyBindHost`、`proxyAdvertiseHost`、`gatewayTcpHost`、`gatewayAdvertiseIp` 及 DNS 对应项设为网络可达的地址。
+- **`environment-docker` 尚未使用 `ctx.egress`。** 它只通过插件选项接收 `EgressSeam`，因此从 `cordis.yml` 同时挂载两个插件时容器没有出站；`env-core` 镜像也没有安装 `git-credential-cantilune`。`0o600` 套接字可能无法被无 root 容器用户读取。
 - **无法自定义基础 URL 的客户端留在宿主机侧。** 由于不安装 TLS 拦截根 CA，任何需要密钥且无法修改基础 URL 的 SDK 或 CLI 必须作为宿主机侧 MCP 服务器运行，而非放入隔离环境内。
-- **在 S8-1 接入轮次污染前，污染信号由调用方显式触发。** 调用方当前直接调用 `ctx.egress.setTainted(environmentId, boolean)`；来自 `taint` 子系统的自动传播随 S8-1 交付。
-- **按请求的 git 助手通过 stdin/stdout 将令牌交给 `git`。** 尽管密钥从不出现在环境变量、文件或进程参数中且 `store`/`erase` 为空操作，使用凭据助手的 `git` 子进程仍会在该次 HTTPS 操作期间于内存中持有令牌；支持 HTTP 反向代理 URL 的仓库可通过 `/<service>/…` 路由进一步避免内存中接触令牌。
+- **污染信号需显式触发。** 调用方直接调用 `ctx.egress.setTainted(environmentId, boolean)`；目前没有子系统自动传播轮次污染。
+- **git 助手把令牌交给 `git`。** 密钥从不出现在环境变量、文件或参数中，`store` 与 `erase` 为空操作，但 `git` 进程与助手会在一次 HTTPS 操作期间于内存中持有令牌。可通过 `/<service>/…` 访问的仓库可避免这种暴露。仅对其凭据可承受污染风险的仓库设置 `allowWhenTainted`。
+- **ClientHello 检查无法看穿 GREASE ECH。** 带有 ECH 扩展的 ClientHello 即使外层 SNI 被允许也会被拒绝，因此总是发送 GREASE ECH 的客户端需要关闭 ECH。
+- **网关 TCP 端口复用。** 固定的 `gatewayTcpPort` 只能服务一个已挂载环境；在同一端口挂载第二个环境会失败。
 
 <a id="dev-note"></a>
 ### 开发备注

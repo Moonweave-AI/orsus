@@ -149,7 +149,7 @@ Bonus notification queries return an AccountBonusBatch with the current Platform
 
 ## Isolated environment credential gateway
 
-For isolated agent environments, [`@moonweaveai/dsh-experimental-environment-egress`](../../packages/experimental/environment-egress/README.md) keeps credential values on the Host: configured gateway services and git host entries hold only `CredentialRef` names, resolve them per request through `ctx.credentials.resolve()`, and register a `CredentialUsageReporter` so `listUsage()`, `rotate()`, and `remove()` observe every gateway dependency by reference without exposing secret values to the environment or audit log.
+For isolated agent environments, [`@moonweaveai/dsh-experimental-environment-egress`](../../packages/experimental/environment-egress/README.md) keeps credential values on the Host: configured gateway services and git host entries hold only `CredentialRef` names, resolve them per request through `ctx.credentials.resolve()`, and register a `CredentialUsageReporter` so `listUsage()`, `rotate()`, and `remove()` observe every gateway dependency by reference without putting secret values in the audit log or in the environment's variables, files, or process arguments; the git helper hands one token to `git` for one HTTPS operation.
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
