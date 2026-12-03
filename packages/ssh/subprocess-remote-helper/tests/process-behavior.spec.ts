@@ -71,7 +71,7 @@ async function setup(options: { pause?: 'prepare' | 'connect' | 'start'; failPre
       return host
     },
   }
-  ctx.provide('ssh', { dispose: async () => {}, ...connection } as never)
+  ctx.provide('ssh', connection as never)
   const fiber = await ctx.plugin(RemoteHelperSubprocessRuntime)
   const close = async () => {
     gate.resolve(undefined)

@@ -7,7 +7,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { seedV7Demo } from './seed-v7-demo.ts'
 
 /** Read every table of one SQLite storage unit (`u_<unit>_<table>`) into JSON-like form. */
-function readSqliteUnit(db: DatabaseSync, unit: string): { raw: string; tables: Record<string, Record<string, unknown>> } {
+/** Read one storage unit's tables; `T` names the parsed JSON row types the caller expects. */
+function readSqliteUnit<T extends object>(db: DatabaseSync, unit: string): { raw: string; tables: T } {
   const prefix = `u_${unit}_`
   const names = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND substr(name, 1, length(?)) = ? ORDER BY name")
     .all(prefix, prefix) as { name: string }[]
@@ -21,7 +22,7 @@ function readSqliteUnit(db: DatabaseSync, unit: string): { raw: string; tables: 
     })
     tables[logical] = Object.fromEntries(entries)
   }
-  return { raw: JSON.stringify({ tables }), tables }
+  return { raw: JSON.stringify({ tables }), tables: tables as T }
 }
 
 const dirs: string[] = []
@@ -63,15 +64,12 @@ describe('seed-v7-demo', () => {
     const db = new DatabaseSync(join(dir, 'storages', 'cantilune.sqlite'), { readOnly: true })
     try {
       // Work storage: rewritten human principals, 5th design label, rich CAN-142/CAN-130/CAN-151, views, schedules, automations
-      const work = readSqliteUnit(db, 'workspace_work')
-      const workRaw = work.raw
-      const workJson = work as {
-        tables: {
-          project: Record<string, { lead: string; members: string[]; health: string; hue: string }>
-          task: Record<string, { assignee: string | null; blocked?: boolean; recurring?: boolean; subs?: unknown[]; blockedBy?: string[] }>
-          block: Record<string, { who: string | null; task?: string; state?: string }>
-        }
-      }
+      const workJson = readSqliteUnit<{
+        project: Record<string, { lead: string; members: string[]; health: string; hue: string }>
+        task: Record<string, { assignee: string | null; blocked?: boolean; recurring?: boolean; subs?: unknown[]; blockedBy?: string[] }>
+        block: Record<string, { who: string | null; task?: string; state?: string }>
+      }>(db, 'workspace_work')
+      const workRaw = workJson.raw
       expect(workRaw).toContain('v-bugs')
       expect(workRaw).toContain('sc1')
       expect(workRaw).toContain('au2')
@@ -89,9 +87,8 @@ describe('seed-v7-demo', () => {
       expect(workJson.tables.block['b2']?.state).toBe('running')
 
       // People storage: credentials, profiles, autonomy, retired agents
-      const people = readSqliteUnit(db, 'workspace_people')
-      const peopleRaw = people.raw
-      const peopleJson = people as { tables: { profile: Record<string, { autonomy?: string }> } }
+      const peopleJson = readSqliteUnit<{ profile: Record<string, { autonomy?: string }> }>(db, 'workspace_people')
+      const peopleRaw = peopleJson.raw
       expect(peopleRaw).toContain('ANTHROPIC_API_KEY')
       expect(peopleRaw).toContain('GITHUB_TOKEN')
       expect(peopleRaw).toContain('SLACK_BOT_TOKEN')

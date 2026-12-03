@@ -85,7 +85,9 @@ describe('observeActiveAccountUserId', () => {
     const ctx = host()
     const seen: Array<string | null> = []
     observeActiveAccountUserId(ctx, (userId) => { seen.push(userId) })
-    const emit = (identity: unknown): void => { ctx.emit('cantilune-account/identity-changed' as never, identity as never) }
+    const emit = (identity: { userId: string } | null): void => {
+      ;(ctx as { emit: (event: string, data: { userId: string } | null) => void }).emit('cantilune-account/identity-changed', identity)
+    }
     emit({ userId: 'next' })
     emit(null)
     expect(seen).toEqual(['next', null])

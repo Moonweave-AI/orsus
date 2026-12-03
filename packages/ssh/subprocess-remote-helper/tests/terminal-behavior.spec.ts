@@ -56,7 +56,7 @@ async function setup(options: {
       return host
     }),
   }
-  ctx.provide('ssh', { dispose: async () => {}, ...connection } as never)
+  ctx.provide('ssh', connection as never)
   const fiber = await ctx.plugin(RemoteHelperSubprocessRuntime)
   let closing: Promise<void> | undefined
   const dispose = (): Promise<void> => closing ??= fiber.dispose()
