@@ -25,10 +25,11 @@ import { MAX_TIMER_DELAY_MS } from '@moonweaveai/dsh-timeout'
 import { SandboxUnavailableError, assertReadDenyAbsent, classifyRunnerFailure, isRunnerSpawnFailure } from '@moonweaveai/dsh-sandbox'
 import type { ConfinedArgv, SandboxMode } from '@moonweaveai/dsh-sandbox'
 import type {} from '@moonweaveai/dsh-sandbox-policy'
-import { resolveManagedPython } from './interpreter.ts'
+import { PythonInterpreterUnavailableError, resolveManagedPython } from './interpreter.ts'
 import { bootstrapInput, PYTHON_BOOTSTRAP_LOADER } from './launch.ts'
 import type { BootMessage, ChildToHost, ReplyMessage } from './protocol.ts'
-export { MANAGED_PYTHON_VERSION, PythonInterpreterUnavailableError, resolveManagedPython } from './interpreter.ts'
+export { PythonInterpreterUnavailableError } from './interpreter.ts'
+export type { PythonInterpreterUnavailableReason } from './interpreter.ts'
 import { checkDoneValue, encodeJsonPlain, hasUnsafeIntegerToken, logTruncationMarker, validateChildFrame } from './protocol.ts'
 
 // Re-export the fd-3 wire vocabulary so the runtime and its tests share one
@@ -396,7 +397,7 @@ export function readProcessStart(pid: number): string | undefined {
 
 /**
  * Resolve `pythonBin` to one executable absolute path at plugin load. A basename
- * (the default `python3`) searches the current process `PATH`; the child receives
+ * searches the current process `PATH`; the child receives
  * no `PATH`, so Node's own lookup would otherwise fall back to the platform
  * default (`/usr/bin:/bin`) and miss interpreters
  * that live only on the caller's `PATH` (Nix, pyenv, Homebrew, conda). An
@@ -832,8 +833,10 @@ export class PythonPtcRuntime extends PtcRuntime {
     // environment (see the resolvePythonBin JSDoc), so it is rejected here
     // too. All three are self-contained configuration errors that fail at
     // load.
-    if (this.config.pythonBin !== undefined && (this.config.pythonBin === '' || this.config.pythonBin.includes('\0'))) {
-      throw new Error(`dsh-ptc-runtime-python: config.pythonBin must be a non-empty path without NUL bytes, got ${JSON.stringify(this.config.pythonBin)}`)
+    // Schemastery preserves `null` on optional string fields when YAML omits a value (`pythonBin:`).
+    const configuredBin = this.config.pythonBin ?? undefined
+    if (configuredBin !== undefined && (configuredBin === '' || configuredBin.includes('\0'))) {
+      throw new Error(`dsh-ptc-runtime-python: config.pythonBin must be a non-empty path without NUL bytes, got ${JSON.stringify(configuredBin)}`)
     }
     // `maxWallMs` and `graceMs` are armed with setTimeout, which clamps any
     // delay past MAX_TIMER_DELAY_MS to 1 ms without a word — turning a
@@ -950,10 +953,13 @@ export class PythonPtcRuntime extends PtcRuntime {
     // self-contained misconfiguration into a late worker-exit. A missing or
     // unsupported interpreter is a load failure. Later filesystem mutation is
     // outside config validation; a missing executable settles as worker-exit.
-    const configuredBin = this.config.pythonBin
     let pythonBin: string | undefined
     if (configuredBin === undefined) {
-      pythonBin = resolveManagedPython()
+      const managed = resolveManagedPython()
+      pythonBin = resolvePythonBin(managed)
+      if (pythonBin === undefined) {
+        throw new PythonInterpreterUnavailableError('uv-failed', `resolved interpreter ${JSON.stringify(managed)} is not an executable regular file`)
+      }
     } else {
       pythonBin = resolvePythonBin(configuredBin)
       if (pythonBin === undefined) {

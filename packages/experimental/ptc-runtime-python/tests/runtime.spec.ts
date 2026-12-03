@@ -2,17 +2,20 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, relative, resolve } from 'node:path'
+import { basename, delimiter, dirname, join, relative, resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createRuntimeContext } from './setup.ts'
+import { describeWithManagedPython, probeManagedPython } from './managed-python.ts'
 import { PythonPtcRuntime, hostFrameParseCeiling, readProcessStart, resolvePythonBin } from '../src/index.ts'
 import { logTruncationMarker } from '../src/protocol.ts'
 import type { Config } from '../src/index.ts'
 
-// Absolute supported interpreter path for shell wrappers. The runtime gives a
-// child only TMPDIR, so a bare `python3` inside a wrapper would resolve against
-// /bin/sh's default PATH rather than the caller's selected interpreter.
-const PYABS = resolvePythonBin('python3') ?? 'python3'
+// Absolute uv-managed CPython 3.12 path for shell wrappers and explicit-path
+// tests. The runtime gives a child only TMPDIR, so a bare interpreter name
+// inside a wrapper would resolve against /bin/sh's default PATH instead of the
+// provisioned CPython 3.12 executable.
+const managedPython = probeManagedPython()
+const PYABS = managedPython.bin ?? ''
 import type { PtcBindingFunction, PtcJsonValue, PtcRunResult } from '@moonweaveai/dsh-ptc-runtime'
 
 const { failNextReadOf, tempDirs, tempFiles } = vi.hoisted(() => ({
@@ -68,7 +71,7 @@ afterEach(() => {
   for (const file of tempFiles.splice(0)) rmSync(file, { force: true })
 })
 
-describe('PythonPtcRuntime — seam descriptors and misuse', () => {
+describeWithManagedPython(managedPython, 'PythonPtcRuntime — seam descriptors and misuse', () => {
   it('registers the seam descriptors', async () => {
     const { runtime } = await setup()
     expect(runtime.language).toBe('python')
@@ -328,8 +331,7 @@ describe('PythonPtcRuntime — seam descriptors and misuse', () => {
     // The same validation that rejects bad explicit paths must admit a good
     // one: an absolute path to the real interpreter (or a wrapper around it)
     // is the deployment form the validation exists to serve.
-    const pyAbs = resolvePythonBin('python3') ?? 'python3'
-    const { runtime, fiber } = await setup({ pythonBin: pyAbs, maxWallMs: 30_000 })
+    const { runtime, fiber } = await setup({ pythonBin: PYABS, maxWallMs: 30_000 })
     const result = await runtime.run(runtime.resolve({ program: 'return 1', bindings: [] }))
     expect(result.error).toBeUndefined()
     expect(result.value).toBe(1)
@@ -431,12 +433,11 @@ describe('PythonPtcRuntime — seam descriptors and misuse', () => {
     // case pins the contract (absolute candidate wins over a relative PATH
     // prefix), not a worker-exit distinction, which would need an executable
     // named python3 in the test CWD.
-    const cp = await import('node:child_process')
-    const nodePath = await import('node:path')
-    const pythonDir = nodePath.dirname(cp.execFileSync('which', ['python3'], { encoding: 'utf8' }).trim())
+    const pythonDir = dirname(PYABS)
+    const pythonName = basename(PYABS)
     vi.stubEnv('PATH', `.:${pythonDir}`)
     try {
-      const { runtime, fiber } = await setup({ pythonBin: 'python3', maxWallMs: 30_000 })
+      const { runtime, fiber } = await setup({ pythonBin: pythonName, maxWallMs: 30_000 })
       const result = await runtime.run(runtime.resolve({ program: 'return 1', bindings: [] }))
       expect(result.error).toBeUndefined()
       expect(result.value).toBe(1)
@@ -472,15 +473,14 @@ describe('PythonPtcRuntime — seam descriptors and misuse', () => {
     // PATH entry like a `python3` directory would be chosen over a later real
     // interpreter. The stub PATH puts such a directory first and asserts the
     // real interpreter is used.
-    const cp = await import('node:child_process')
-    const nodePath = await import('node:path')
     const { mkdirSync } = await import('node:fs')
-    const realPythonDir = nodePath.dirname(cp.execFileSync('which', ['python3'], { encoding: 'utf8' }).trim())
+    const realPythonDir = dirname(PYABS)
+    const pythonName = basename(PYABS)
     const fakeDir = makeTempDirSync('dsh-fake-bin-')
-    mkdirSync(nodePath.join(fakeDir, 'python3')) // A directory named python3, executable by default.
+    mkdirSync(join(fakeDir, pythonName)) // A directory named like the interpreter, executable by default.
     vi.stubEnv('PATH', `${fakeDir}:${realPythonDir}`)
     try {
-      const { runtime, fiber } = await setup({ pythonBin: 'python3', maxWallMs: 30_000 })
+      const { runtime, fiber } = await setup({ pythonBin: pythonName, maxWallMs: 30_000 })
       const result = await runtime.run(runtime.resolve({ program: 'return 1', bindings: [] }))
       expect(result.error).toBeUndefined()
       expect(result.value).toBe(1)
@@ -710,7 +710,7 @@ describe('PythonPtcRuntime — process identity', () => {
   })
 })
 
-describe('PythonPtcRuntime — inherited resource limits', () => {
+describeWithManagedPython(managedPython, 'PythonPtcRuntime — inherited resource limits', () => {
   // Darwin deliberately does not apply RLIMIT_AS, and its shell rejects `ulimit -v`.
   it.skipIf(process.platform === 'darwin')('runs under an inherited hard limit tighter than addressSpaceMb', async () => {
     // An unprivileged process may lower a hard rlimit but never raise it. Under
@@ -954,7 +954,7 @@ describe('PythonPtcRuntime — inherited resource limits', () => {
   }, 20_000)
 })
 
-describe('PythonPtcRuntime — programs and bindings', () => {
+describeWithManagedPython(managedPython, 'PythonPtcRuntime — programs and bindings', () => {
   it('runs a top-level script, captures print output, and returns `result`', async () => {
     const { runtime } = await setup()
     const result = await runtime.run(runtime.resolve({
@@ -2653,12 +2653,19 @@ describe('PythonPtcRuntime — programs and bindings', () => {
   })
 
   it('resolves a basename pythonBin to an absolute path (runs a real program)', async () => {
-    // A bare `python3` basename must resolve against PATH and actually launch
+    // A bare interpreter basename must resolve against PATH and actually launch
     // under the empty-env spawn — exercises the accessSync success branch.
-    const { runtime } = await setup({ pythonBin: 'python3' })
-    const result = await runtime.run(runtime.resolve({ program: 'return 7', bindings: [] }))
-    expect(result.error).toBeUndefined()
-    expect(result.value).toBe(7)
+    const pythonDir = dirname(PYABS)
+    const pythonName = basename(PYABS)
+    vi.stubEnv('PATH', `${pythonDir}${delimiter}${process.env.PATH ?? ''}`)
+    try {
+      const { runtime } = await setup({ pythonBin: pythonName })
+      const result = await runtime.run(runtime.resolve({ program: 'return 7', bindings: [] }))
+      expect(result.error).toBeUndefined()
+      expect(result.value).toBe(7)
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 
   it('rejects at load a basename pythonBin with no PATH match', async () => {
@@ -2949,7 +2956,7 @@ describe('PythonPtcRuntime — programs and bindings', () => {
   })
 })
 
-describe('PythonPtcRuntime — budgets, termination, disposal', () => {
+describeWithManagedPython(managedPython, 'PythonPtcRuntime — budgets, termination, disposal', () => {
   it('kills a wall-clock runaway program via SIGTERM/SIGKILL and reports timeout', async () => {
     const { runtime } = await setup({ maxWallMs: 500, graceMs: 200 })
     const start = Date.now()
@@ -3699,7 +3706,7 @@ describe('PythonPtcRuntime — budgets, termination, disposal', () => {
   }, 20_000)
 })
 
-describe('PythonPtcRuntime — hostile peer', () => {
+describeWithManagedPython(managedPython, 'PythonPtcRuntime — hostile peer', () => {
   it('drops garbage bytes and unknown-shape frames posted directly to fd 3', async () => {
     // The model program can reach fd 3 and write anything. We inject a
     // non-JSON line, a valid JSON but unknown-shape frame, and a broken done
