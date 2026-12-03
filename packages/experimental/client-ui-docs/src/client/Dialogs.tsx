@@ -476,7 +476,13 @@ export function HistoryDialog({ t, lang, now, commands, doc, people, report, onC
   )
 }
 
-function downloadDoc(filename: string, content: string, mime: string): void {
+/**
+ * Trigger a client-side file download for a text payload.
+ * @param filename - Suggested file name for the browser download.
+ * @param content - UTF-8 text content to download.
+ * @param mime - MIME type for the Blob (for example `text/csv;charset=utf-8`).
+ */
+export function downloadDoc(filename: string, content: string, mime: string): void {
   if (typeof URL === 'undefined' || typeof document === 'undefined' || typeof URL.createObjectURL !== 'function') return
   const blob = new Blob([content], { type: mime })
   const url = URL.createObjectURL(blob)

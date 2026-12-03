@@ -18,6 +18,7 @@ import { ConfirmDialog, Dialog, QuietArea, QuietField, lab } from '@moonweaveai/
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import type { DocsController, Outcome } from './controller.ts'
 import { ChartDbView, DashboardDbView, FeedDbView, FormDbView, ListDbView, TimelineDbView } from './DatabaseViews.tsx'
+import { downloadDoc } from './Dialogs.tsx'
 import type { DocsKey, DocsT } from './locales.ts'
 import { personOf } from './people.ts'
 import { docIcon } from './tree.ts'
@@ -212,17 +213,6 @@ function toCsv(rows: readonly DbRowEntity[], schema: readonly DbPropertyEntity[]
   const head = [...schema.map(c => c.name), 'Note'].map(esc).join(',')
   const body = rows.map(r => [...schema.map(col => cellToString(r, col)), r.note ?? ''].map(esc).join(','))
   return `${[head, ...body].join('\n')}\n`
-}
-
-function downloadText(filename: string, content: string, mime: string): void {
-  if (typeof URL === 'undefined' || typeof document === 'undefined' || typeof URL.createObjectURL !== 'function') return
-  const blob = new Blob([content], { type: mime })
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = filename
-  link.click()
-  URL.revokeObjectURL(url)
 }
 
 function parseCsvRows(csv: string, schema: readonly DbPropertyEntity[], untitled: string): JsonValue[] {
@@ -617,7 +607,7 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
   }
 
   const exportCsv = (subset: readonly DbRowEntity[]): void => {
-    downloadText(`${doc.title.replace(/\s+/g, '-').toLowerCase() || 'database'}.csv`, toCsv(subset, schema), 'text/csv;charset=utf-8')
+    downloadDoc(`${doc.title.replace(/\s+/g, '-').toLowerCase() || 'database'}.csv`, toCsv(subset, schema), 'text/csv;charset=utf-8')
     report({ ok: true, value: null }, t('db.exportedCsv', { count: subset.length }))
   }
 
