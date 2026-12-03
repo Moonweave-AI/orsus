@@ -22,10 +22,10 @@
 
 | 状态 | 含义 | 允许的转换 |
 |---|---|---|
-| `provisioning` | 记录已创建，正在等待 `provider.create(spec)`。 | `stopped`（创建成功）、`failed`（创建失败）、`destroyed`（创建期间调用 `destroy()`）。 |
-| `stopped` | 已置备并分配实例，无运行中进程。 | `running`（首个租约启动）、`destroyed`。 |
+| `provisioning` | 记录已创建，正在等待 `provider.create(spec)`。 | `stopped`（创建成功）、`failed`（创建失败，或重启中断了置备）、`destroyed`（创建期间调用 `destroy()`）。 |
+| `stopped` | 已置备并分配实例，无运行中进程。 | `running`（首个租约启动）、`failed`（启动失败）、`destroyed`。 |
 | `running` | 已启动并在宿主机限额中占用一个槽位及对应 `memoryMiB`。 | `suspended`（调用 `suspend()` 或最后租约释放后空闲超时）、`destroyed`。 |
-| `suspended` | 已暂停或停止并保留卷，不占用宿主机容量。 | `running`（下次租约经 `provider.start()` 恢复）、`destroyed`。 |
+| `suspended` | 已暂停或停止并保留卷，不占用宿主机容量。 | `running`（下次租约经 `provider.start()` 恢复）、`failed`（恢复失败）、`destroyed`。 |
 | `failed` | 置备或启动失败，`failureReason` 记录诊断原因。 | `destroyed`。 |
 | `destroyed` | 终态；提供方实例已移除（`keepVolumes` 控制是否保留卷）。 | 无（重复调用 `destroy()` 保持幂等）。 |
 
@@ -35,7 +35,7 @@
 
 - 隔离请求（常驻智能体，默认 `profile: 'isolated'`）探测 `config.providers`（默认 `['apple-container', 'docker']`）。若均无响应，`resolve()` 抛出列出每个候选 `ProviderProbeOutcome` 的 `ENVIRONMENT_PROVIDER_UNAVAILABLE`，绝不回退到 `host`。
 - 工作 Session 请求（`profile: 'session'`）探测 `config.sessionProviders`（默认 `['host']`）。
-- 非 `host` 镜像引用必须携带小写 `sha256` 或 `sha512` 摘要；未锁定标签以 `IMAGE_NOT_PINNED` 失败。
+- 非 `host` 镜像引用必须为 `name@sha256:<64 位十六进制>` 或 `name@sha512:<128 位十六进制>`，摘要为小写；未锁定标签以 `IMAGE_NOT_PINNED` 失败。卷名匹配 `[A-Za-z0-9][A-Za-z0-9_.-]*`，挂载路径唯一、为绝对路径且已规范化，并避开 `/`、`/opt/cantilune` 与 `/run/cantilune-helper`。
 - 内置 `host` 提供方报告 `isolation: 'same-world'`，使用 `HOST_IMAGE_REF`，将默认出站策略设为 `'disabled'`，并返回封装本地 `ctx.fs`、`ctx.subprocess` 与 `ctx.sandbox` 的 `kind: 'host'` 连接。
 
 ## 租约、空闲挂起与宿主机限制
@@ -46,6 +46,9 @@
 2. **容量队列。** 启动受 `maxRunningEnvironments`（默认 `8`）与 `maxTotalMemoryMiB`（默认 `12288`）约束。容量饱和时，等待租约进入队列，`work` 严格优先于 `heartbeat`，同优先级内按先来先服务排队。单个环境请求内存超过 `maxTotalMemoryMiB` 时立即以 `ENVIRONMENT_CAPACITY` 失败；排队超过 `leaseWaitSeconds`（默认 `120`）仍未获批的等待者以 `ENVIRONMENT_CAPACITY` 失败。
 3. **空闲挂起。** 释放 `running` 环境的最后一个活跃租约会启动 `idleSuspendMinutes`（默认 `30`）计时器；到期前获取新租约会取消计时器。计时器到期且活跃租约仍为零时，服务优先调用 `provider.pause()`（未实现时回退到 `provider.stop()`），将状态转为 `suspended`，释放宿主机容量并唤醒排队等待者。
 4. **过期与卸载。** 主动释放、`holder.ttlMs` 超时、强制挂起、销毁或服务卸载均会使活跃租约失效；此后调用 `assertActive()` 或 `requireConnection()` 会抛出 `ENVIRONMENT_LEASE_EXPIRED`。服务卸载会取消所有计时器、以 `ENVIRONMENT_CLOSED` 拒绝排队等待者、关闭连接、排空在途存储写入，并最后关闭 `environment` 存储域。
+5. **串行化。** 同一环境的租约启动、挂起、销毁、快照、恢复与 `updateRecord` 逐个执行。仅当环境运行中或其启动正在进行时才占用容量。`updateRecord` 在写入前调用提供方可选的 `reconfigure()`；存在活动租约时 `restore()` 失败。
+6. **连接。** `kind: 'remote-helper'` 连接携带 `transport` 与 `@moonweaveai/dsh-remote-helper` 的 `RemoteHelperConnection`（`ready`、`ptcLaunch`、`request()`、`connectStream()`、`dispose()`）；租约结束后的调用以 `ENVIRONMENT_LEASE_EXPIRED` 失败。
+7. **重启恢复。** 启动时，上次进程遗留的活动租约行转为 `expired`，`running` 记录回填容量调度器，`provisioning` 记录转为 `failed`。
 
 ## 错误码
 
@@ -110,12 +113,14 @@ lease(id: EnvironmentId, holder: EnvironmentLeaseHolder, signal?: AbortSignal): 
 snapshot( id: EnvironmentId, label: string, actor: EnvironmentActor, signal?: AbortSignal, ): Promise<EnvironmentSnapshotRecord>
 
 /**
- * Restore an environment to a previously created snapshot.
+ * Restore an environment to a previously created snapshot. Serialized with the other lifecycle
+ * operations of `id`; fails while the environment has active leases.
  * @param id - target environment id.
  * @param snapshot - snapshot id belonging to `id`.
  * @param actor - initiating actor.
  * @param signal - cancels provider restore.
  * @returns the updated environment record.
+ * @throws EnvironmentError `ENVIRONMENT_INVALID_STATE` when the environment has active leases.
  */
 restore( id: EnvironmentId, snapshot: EnvironmentSnapshotId, actor: EnvironmentActor, signal?: AbortSignal, ): Promise<EnvironmentRecord>
 
@@ -141,11 +146,17 @@ destroy( id: EnvironmentId, actor: EnvironmentActor, options: EnvironmentDestroy
 
 /**
  * Update mutable specification fields of an environment record using compare-and-swap on `revision`.
+ * `image`, `volumes`, and `resources` change only while the environment is not running, and
+ * `resources.memoryMiB` must not exceed `maxTotalMemoryMiB`. A changed `idleSuspendMinutes`
+ * re-arms the idle timer of an unleased running environment.
  * @param id - target environment id.
  * @param expectedRevision - revision the caller read before preparing `patch`.
  * @param patch - validated fields to replace.
  * @returns the updated record with `revision === expectedRevision + 1`.
  * @throws EnvironmentError `ENVIRONMENT_CONFLICT` when stored `revision` differs from `expectedRevision`.
+ * @throws EnvironmentError `ENVIRONMENT_INVALID_STATE` when the environment is destroyed, or running while
+ *   `image`, `volumes`, or `resources` change.
+ * @throws EnvironmentError `ENVIRONMENT_CAPACITY` when `resources.memoryMiB` exceeds `maxTotalMemoryMiB`.
  */
 updateRecord( id: EnvironmentId, expectedRevision: number, patch: EnvironmentRecordPatch, ): Promise<EnvironmentRecord>
 
@@ -215,5 +226,5 @@ registerProvider(provider: EnvironmentProvider): () => void
 listProviders(): readonly EnvironmentProviderKind[]
 ```
 
-Source: [`packages/experimental/environment/src/types.ts`](../../packages/experimental/environment/src/types.ts)
+Source: [`packages/experimental/environment/src/host-types.ts`](../../packages/experimental/environment/src/host-types.ts)
 <!-- END GENERATED cordis-surface -->

@@ -2203,9 +2203,10 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'restore( id: EnvironmentId, snapshot: EnvironmentSnapshotId, actor: EnvironmentActor, signal?: AbortSignal, ): Promise<EnvironmentRecord>',
-        description: 'Restore an environment to a previously created snapshot.',
+        description: 'Restore an environment to a previously created snapshot. Serialized with the other lifecycle operations of `id`; fails while the environment has active leases.',
         parameters: [{ name: 'id', description: 'target environment id.' }, { name: 'snapshot', description: 'snapshot id belonging to `id`.' }, { name: 'actor', description: 'initiating actor.' }, { name: 'signal', description: 'cancels provider restore.' }],
         returns: 'the updated environment record.',
+        throws: ['EnvironmentError `ENVIRONMENT_INVALID_STATE` when the environment has active leases.'],
       },
       {
         signature: 'suspend(id: EnvironmentId, options?: EnvironmentSuspendOptions): Promise<EnvironmentRecord>',
@@ -2221,10 +2222,10 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'updateRecord( id: EnvironmentId, expectedRevision: number, patch: EnvironmentRecordPatch, ): Promise<EnvironmentRecord>',
-        description: 'Update mutable specification fields of an environment record using compare-and-swap on `revision`.',
+        description: 'Update mutable specification fields of an environment record using compare-and-swap on `revision`. `image`, `volumes`, and `resources` change only while the environment is not running, and `resources.memoryMiB` must not exceed `maxTotalMemoryMiB`. A changed `idleSuspendMinutes` re-arms the idle timer of an unleased running environment.',
         parameters: [{ name: 'id', description: 'target environment id.' }, { name: 'expectedRevision', description: 'revision the caller read before preparing `patch`.' }, { name: 'patch', description: 'validated fields to replace.' }],
         returns: 'the updated record with `revision === expectedRevision + 1`.',
-        throws: ['EnvironmentError `ENVIRONMENT_CONFLICT` when stored `revision` differs from `expectedRevision`.'],
+        throws: ['EnvironmentError `ENVIRONMENT_CONFLICT` when stored `revision` differs from `expectedRevision`.', 'EnvironmentError `ENVIRONMENT_INVALID_STATE` when the environment is destroyed, or running while `image`, `volumes`, or `resources` change.', 'EnvironmentError `ENVIRONMENT_CAPACITY` when `resources.memoryMiB` exceeds `maxTotalMemoryMiB`.'],
       },
       {
         signature: 'get(id: EnvironmentId): EnvironmentRecord | undefined',
@@ -13882,7 +13883,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'EnvironmentProvider',
-    declaration: 'export interface EnvironmentProvider {\n    readonly kind: EnvironmentProviderKind;\n    readonly isolation: EnvironmentIsolation;\n    probe(signal?: AbortSignal): Promise<ProbeResult>;\n    create(spec: EnvironmentSpec, id: EnvironmentId, signal?: AbortSignal): Promise<ProviderCreateResult>;\n    start(id: string, signal?: AbortSignal): Promise<void>;\n    stop(id: string, signal?: AbortSignal): Promise<void>;\n    pause?(id: string, signal?: AbortSignal): Promise<void>;\n    remove(id: string, keepVolumes: boolean, signal?: AbortSignal): Promise<void>;\n    connect(id: string, signal?: AbortSignal): Promise<RemoteHelperConnection>;\n    snapshot?(id: string, label: string, signal?: AbortSignal): Promise<string>;\n    restore?(id: string, snapshotRef: string, signal?: AbortSignal): Promise<void>;\n    stats(id: string, signal?: AbortSignal): Promise<EnvironmentStats>;\n}',
+    declaration: 'export interface EnvironmentProvider {\n    readonly kind: EnvironmentProviderKind;\n    readonly isolation: EnvironmentIsolation;\n    probe(signal?: AbortSignal): Promise<ProbeResult>;\n    create(spec: EnvironmentSpec, id: EnvironmentId, signal?: AbortSignal): Promise<ProviderCreateResult>;\n    start(id: string, signal?: AbortSignal): Promise<void>;\n    stop(id: string, signal?: AbortSignal): Promise<void>;\n    pause?(id: string, signal?: AbortSignal): Promise<void>;\n    remove(id: string, keepVolumes: boolean, signal?: AbortSignal): Promise<void>;\n    connect(id: string, signal?: AbortSignal): Promise<RemoteHelperConnection>;\n    snapshot?(id: string, label: string, signal?: AbortSignal): Promise<string>;\n    restore?(id: string, snapshotRef: string, signal?: AbortSignal): Promise<void>;\n    reconfigure?(id: string, spec: EnvironmentSpec): Promise<void>;\n    stats(id: string, signal?: AbortSignal): Promise<EnvironmentStats>;\n}',
   },
   {
     name: 'EnvironmentProviderKind',
