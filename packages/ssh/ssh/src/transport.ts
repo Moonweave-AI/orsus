@@ -89,7 +89,13 @@ export class SshTransport implements HelperTransport {
     child.stderr.resume() // SSH diagnostics can contain configured paths; operation errors remain structured.
     const closeListeners = new Set<(error: Error) => void>()
     const notifyClose = (error: Error): void => {
-      for (const listener of [...closeListeners]) listener(error)
+      for (const listener of [...closeListeners]) {
+        try {
+          listener(error)
+        } catch (listenerError) {
+          console.warn('ssh close listener failed', listenerError)
+        }
+      }
     }
     child.once('error', (error) => { notifyClose(error) })
     child.once('close', () => { notifyClose(new Error('SSH helper disconnected; remote outcomes and cleanup are unknown')) })

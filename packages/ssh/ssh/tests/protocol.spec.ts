@@ -2,7 +2,7 @@ import { PassThrough } from 'node:stream'
 import { once } from 'node:events'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { SshRpcPeer, RemoteOperationError } from '@moonweaveai/dsh-remote-helper'
+import { SshRpcPeer, RemoteHelperTransportError, RemoteOperationError } from '@moonweaveai/dsh-remote-helper'
 
 describe('SSH helper protocol', () => {
   it('validates responses and retains typed operation errors', async () => {
@@ -28,7 +28,12 @@ describe('SSH helper protocol', () => {
     const header = Buffer.alloc(4)
     header.writeUInt32BE(65)
     inbound.write(header)
-    await expect(closed).resolves.toEqual([expect.objectContaining({ message: 'SSH helper sent an invalid frame length' })])
+    const [error] = await closed as [RemoteHelperTransportError]
+    expect(error).toBeInstanceOf(RemoteHelperTransportError)
+    expect(error).toMatchObject({
+      code: 'TRANSPORT_PROTOCOL_ERROR',
+      message: 'SSH helper sent an invalid frame length; remote operation outcome and cleanup are unknown',
+    })
   })
 
   it('cancels an admitted operation without replaying it', async () => {
