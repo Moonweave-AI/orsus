@@ -154,9 +154,30 @@
   "S1-10": {
    "branch": "s2/S1/S1-10",
    "merged": "2026-12-03"
+  },
+  "G-S0-fix-17": {
+   "branch": "s2/G/G-S0-fix-17",
+   "merged": "2026-12-03"
   }
  },
- "inProgress": {},
+ "inProgress": {
+  "G-S0-fix-18": {
+   "branch": "s2/S0/G-S0-fix-18",
+   "started": "2026-12-03"
+  },
+  "G-S0-fix-19": {
+   "branch": "s2/S0/G-S0-fix-19",
+   "started": "2026-12-03"
+  },
+  "G-S0-fix-20": {
+   "branch": "s2/S0/G-S0-fix-20",
+   "started": "2026-12-03"
+  },
+  "G-S0-fix-21": {
+   "branch": "s2/S0/G-S0-fix-21",
+   "started": "2026-12-03"
+  }
+ },
  "parked": {
   "S0-5": {
    "condition": "owner decision",
@@ -338,6 +359,26 @@
   "G-S0-fix-16": {
    "title": "doc-sync: docker README fence and plugin package list",
    "by": "lead"
+  },
+  "G-S0-fix-17": {
+   "title": "ui-conversation client exemption glob matches Vitest",
+   "by": "lead"
+  },
+  "G-S0-fix-18": {
+   "title": "changed-line coverage gaps (group 18)",
+   "lane": "U"
+  },
+  "G-S0-fix-19": {
+   "title": "changed-line coverage gaps (group 19)",
+   "lane": "U"
+  },
+  "G-S0-fix-20": {
+   "title": "changed-line coverage gaps (group 20)",
+   "lane": "B"
+  },
+  "G-S0-fix-21": {
+   "title": "changed-line coverage gaps (group 21)",
+   "lane": "B"
   }
  },
  "approvedDecisions": {
@@ -466,6 +507,11 @@
    "date": "2026-12-03",
    "event": "S1-10 merged at af395718f",
    "detail": "407 env tests pass; catalog, pairing, graphs, cordis, plugin list, tsconfig-paths gates pass; D12 review pending"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "G-S0 coverage: 11 full-run and 19 scoped failures were load timeouts that pass alone; changed-line gaps in S0 packages split into fix-18..21",
+   "detail": "S1 package gaps (23 files) deferred to G-S1"
   }
  ]
 }
