@@ -110,11 +110,7 @@ const CORE_CAPABILITIES: readonly Row[] = [
   },
 ]
 
-const pluginInput = z.object({
-  id: z.string().min(1),
-  /** Install spec for a package the plugin manager no longer lists, such as a removed workspace bundle or external source. */
-  spec: z.string().min(1).optional(),
-  approvedBuilds: z.array(z.string().min(1)).optional(),
+const connectorFields = {
   /** Authentication mode when adding an MCP connector (`mcp:<name>`). */
   auth: z.enum(['oauth', 'apikey', 'local']).optional(),
   /** Explicit MCP transport when adding an MCP connector (`mcp:<name>`). */
@@ -125,14 +121,17 @@ const pluginInput = z.object({
   args: z.array(z.string().max(500)).max(64).optional(),
   /** Extra HTTP headers when adding a streamable-http MCP connector. */
   headers: z.record(z.string().min(1).max(120), z.string().max(2000)).optional(),
+}
+const pluginInput = z.object({
+  id: z.string().min(1),
+  /** Install spec for a package the plugin manager no longer lists, such as a removed workspace bundle or external source. */
+  spec: z.string().min(1).optional(),
+  approvedBuilds: z.array(z.string().min(1)).optional(),
+  ...connectorFields,
 })
 const testConnectorInput = z.object({
   id: z.string().min(1),
-  auth: z.enum(['oauth', 'apikey', 'local']).optional(),
-  transport: z.enum(['stdio', 'streamable-http']).optional(),
-  target: z.string().max(1000).optional(),
-  args: z.array(z.string().max(500)).max(64).optional(),
-  headers: z.record(z.string().min(1).max(120), z.string().max(2000)).optional(),
+  ...connectorFields,
 })
 const refInput = z.object({ id: z.string().min(1) })
 const enableInput = z.object({ id: z.string().min(1), on: z.boolean() })
@@ -739,6 +738,12 @@ function registerBundleActions(env: PeopleEnv, catalog: Catalog): Array<() => vo
     return row
   }
   const target = (row: Row) => ({ kind: PLUGIN_KIND, id: row.id, label: row['name'] as string })
+  const removalFace = (row: Row, holderCount: number) => ({
+    target: target(row),
+    text: { key: 'people.plugin-removed', params: { name: row['name'] as string } },
+    ask: { key: 'people.plugin-remove-ask', params: { name: row['name'] as string } },
+    consequence: { key: 'people.plugin-remove-consequence', params: { agents: holderCount } },
+  })
   return [
     workspace.registerAction('installPlugin', {
       authority: 'sensitive', actionClass: 'workforce', input: pluginInput,
@@ -821,10 +826,7 @@ function registerBundleActions(env: PeopleEnv, catalog: Catalog): Array<() => vo
           const priorConfig = domain.table('connector_config').get(server)
           const holders = holdersOf(env, actor, input.id)
           return {
-            target: target(row),
-            text: { key: 'people.plugin-removed', params: { name: row['name'] as string } },
-            ask: { key: 'people.plugin-remove-ask', params: { name: row['name'] as string } },
-            consequence: { key: 'people.plugin-remove-consequence', params: { agents: holders.length } },
+            ...removalFace(row, holders.length),
             async apply() {
               const stripped = await stripGrants(env, actor, input.id)
               const editor = readConfigEditor(ctx)
@@ -870,10 +872,7 @@ function registerBundleActions(env: PeopleEnv, catalog: Catalog): Array<() => vo
         if (bundle === undefined || !bundle.removable || bundle.readOnlyReason !== undefined) throw invalid('plugin.protected', { id: input.id })
         const holders = holdersOf(env, actor, input.id)
         return {
-          target: target(row),
-          text: { key: 'people.plugin-removed', params: { name: row['name'] as string } },
-          ask: { key: 'people.plugin-remove-ask', params: { name: row['name'] as string } },
-          consequence: { key: 'people.plugin-remove-consequence', params: { agents: holders.length } },
+          ...removalFace(row, holders.length),
           async apply() {
             const stripped = await stripGrants(env, actor, input.id)
             settled(await translate(() => manager(env).removeBundle(input.id)), input.id)
