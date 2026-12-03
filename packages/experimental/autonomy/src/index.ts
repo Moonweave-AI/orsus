@@ -8,7 +8,7 @@ import z from '@moonweaveai/schemastery'
 import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
 import type {} from '@moonweaveai/dsh-api-session-controller/types'
 import { HumanInboxProvider, organizationApprovers, wakeAfterApproval } from '@moonweaveai/dsh-experimental-human-inbox'
-import type {} from '@moonweaveai/dsh-experimental-resident'
+import { residentBindingForSession } from '@moonweaveai/dsh-experimental-resident'
 import type {} from '@moonweaveai/dsh-session-projection'
 import type {} from '@moonweaveai/dsh-storage-domain'
 import type { PrincipalId, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
@@ -243,6 +243,7 @@ async function mount(ctx: Context, config: Config, options: AutonomyPluginOption
       const disposePort = service.registerInbox(
         createHumanInboxPort(inboxCtx.humanInbox, recipients, config.fallbackApprovers, config.maxArgumentChars),
       )
+      const pendingConfirmations = new Set<Promise<void>>()
       // When a human approves a resident tool approval or draft asynchronously after its wait ended (or session went idle),
       // grant the allowance/credit FIRST, then actively wake the idle originating session to continue.
       const disposeAsyncCredits = inboxCtx.humanInbox.onChange((change) => {
@@ -253,14 +254,17 @@ async function mount(ctx: Context, config: Config, options: AutonomyPluginOption
         if (decision === undefined || decision.by.kind !== 'human') return
         const confirmedFact = change.item.section === MEMORY_CONFIRMATION_SECTION ? change.item.basis.facts?.[0] : undefined
         if (confirmedFact !== undefined) {
-          void service.applyMemoryConfirmation({
+          const work = service.applyMemoryConfirmation({
             residentId: change.item.from.resident,
             fact: confirmedFact,
             principal: decision.by.principal,
             itemId: change.item.id,
+            at: new Date(decision.at),
           }).catch((error: unknown) => {
             ctx.logger.warn(`autonomy: applying the memory confirmation of '${change.item.id}' failed: ${String(error)}`)
           })
+          pendingConfirmations.add(work)
+          void work.finally(() => { pendingConfirmations.delete(work) })
           return
         }
         const residentId = change.item.from.resident
@@ -345,13 +349,28 @@ async function mount(ctx: Context, config: Config, options: AutonomyPluginOption
           ctx.logger.warn(`autonomy: unblocking approvals for allowance '${record.id}' failed: ${String(error)}`)
         })
       })
-      return () => {
+      inboxCtx.effect(() => async () => {
         disposeAllowanceUnblock()
         disposeAsyncCredits()
         disposePort()
-      }
+        await Promise.allSettled([...pendingConfirmations])
+      })
     }).dispose
     yield registerAutonomyEnforcement(ctx, service, { maxApprovalArgumentChars: config.maxApprovalArgumentChars, allowances, activeWaits })
+    yield ctx.on('tools/result', (exec) => {
+      const agent = exec.agent
+      if (agent === undefined) return
+      let residentId: ResidentId | undefined
+      try {
+        residentId = residentBindingForSession(ctx.residentBindings, agent.session, id => ctx.sessions.get(id))?.residentId
+      } catch (_error: unknown) {
+        // An unreadable ancestor chain cannot identify an archived resident; enforcement already denied the call.
+        return
+      }
+      if (residentId !== undefined && ctx.residents.get(residentId)?.state === 'archived') {
+        ctx.emit('autonomy/archived-resident-tool-attempt', residentId, agent.session.id, exec.name)
+      }
+    })
     yield ctx.inject(['sessionProjections'], (projectionCtx) => {
       projectionCtx.sessionProjections.register(residentInputTrustProjection)
     }).dispose
@@ -381,5 +400,14 @@ declare module '@moonweaveai/cordis' {
      * @mode emit
      */
     'autonomy/untrusted-send-drafted'(residentId: ResidentId, sessionId: string, toolName: string): void
+    /**
+     * A Session bound to an archived resident (directly or through an ancestor) attempted a tool call through `ctx.tools`.
+     * Observers must not block: the tool result does not wait for them.
+     * @param residentId - archived resident the Session is bound to.
+     * @param sessionId - calling Session id.
+     * @param toolName - the requested tool.
+     * @mode emit
+     */
+    'autonomy/archived-resident-tool-attempt'(residentId: ResidentId, sessionId: SessionId, toolName: string): void
   }
 }

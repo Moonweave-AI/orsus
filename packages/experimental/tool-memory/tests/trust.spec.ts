@@ -1,44 +1,67 @@
 /** Memory laundering: the trust a fact is stored at, recall that marks the turn, and human confirmation. */
 
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Session } from '@moonweaveai/dsh-session'
-import type { AutonomyService, AutonomyTurnToken, InputTrust, MemoryConfirmationHandler } from '@moonweaveai/dsh-experimental-autonomy'
+import type {
+  ActionClass, AutonomyInboxPort, AutonomyService, AutonomyTurnToken, InboxItemId, InputTrust, MemoryConfirmationHandler,
+} from '@moonweaveai/dsh-experimental-autonomy'
 import { FactId } from '@moonweaveai/dsh-experimental-memory'
 import { ToolCallId } from '@moonweaveai/dsh-llm'
 import { SessionId } from '@moonweaveai/dsh-session'
+import { createCallSources } from '../src/tools.ts'
 import { alice, call, NOW, setup, teardown, textOf, recallValue, rememberValue } from './harness.ts'
 
 afterEach(teardown)
 
 const TOKEN = Symbol('turn') as AutonomyTurnToken
+const itemId = (value: string): InboxItemId => value as InboxItemId
 
 /** The autonomy methods the memory tools use, over one controllable turn. */
 class StubAutonomy {
-  untrusted = false
+  inputTrust: InputTrust = 'verified'
   accepts = true
   token: AutonomyTurnToken | undefined = TOKEN
   readonly noted: InputTrust[] = []
   readonly confirmations: string[] = []
   handler: MemoryConfirmationHandler | undefined
   failConfirmation = false
+  hasInbox = true
+  supportsConfirmation = true
+  private markReady!: () => void
+  readonly ready = new Promise<void>((resolve) => { this.markReady = resolve })
 
+  declare(_toolName: string, _actionClass: ActionClass): () => void { return () => {} }
   turnToken(_session: Session): AutonomyTurnToken | undefined { return this.token }
-  turnUntrusted(_session: Session): boolean { return this.untrusted }
+  turnInputTrust(_session: Session): InputTrust { return this.inputTrust }
+
+  inbox(): AutonomyInboxPort | undefined {
+    if (!this.hasInbox) return undefined
+    const base: AutonomyInboxPort = {
+      postDraft: () => Promise.reject(new Error('unused')),
+      postReport: () => Promise.resolve(),
+      describeApproval: () => ({ approved: () => false, release: () => {} }),
+    }
+    return this.supportsConfirmation
+      ? { ...base, postMemoryConfirmation: req => this.requestMemoryConfirmation(req) }
+      : base
+  }
+
   noteInput(_session: Session, _token: AutonomyTurnToken, trust: InputTrust): boolean {
     if (!this.accepts) return false
     this.noted.push(trust)
-    if (trust === 'untrusted') this.untrusted = true
+    if (trust === 'untrusted') this.inputTrust = 'untrusted'
     return true
   }
 
-  requestMemoryConfirmation(request: { readonly fact: string }): Promise<string> {
+  requestMemoryConfirmation(request: { readonly fact: string }): Promise<InboxItemId> {
     if (this.failConfirmation) return Promise.reject(new Error('no recipient'))
     this.confirmations.push(request.fact)
-    return Promise.resolve(`item-${this.confirmations.length}`)
+    return Promise.resolve(itemId(`item-${this.confirmations.length}`))
   }
 
   registerMemoryConfirmation(handler: MemoryConfirmationHandler): () => void {
     this.handler = handler
+    this.markReady()
     return () => { this.handler = undefined }
   }
 }
@@ -46,27 +69,34 @@ class StubAutonomy {
 async function withAutonomy(config: Parameters<typeof setup>[1] = {}) {
   const stub = new StubAutonomy()
   const fixture = await setup([], config)
-  const port: Pick<AutonomyService, 'turnToken' | 'turnUntrusted' | 'noteInput' | 'requestMemoryConfirmation' | 'registerMemoryConfirmation'> = stub
+  const port: Pick<
+    AutonomyService,
+    'declare' | 'turnToken' | 'turnInputTrust' | 'noteInput' | 'inbox' | 'requestMemoryConfirmation' | 'registerMemoryConfirmation'
+  > = stub
   fixture.ctx.provide('autonomy', port as AutonomyService)
-  // Plugins that inject the service register when it is provided.
-  await new Promise<void>((resolve) => { setTimeout(resolve, 0) })
+  await stub.ready
   return { ...fixture, stub }
 }
 
-async function logged(fixture: Awaited<ReturnType<typeof withAutonomy>>, name: string, callId: string): Promise<void> {
+function logged(fixture: Awaited<ReturnType<typeof withAutonomy>>, name: string, callId: string): void {
   fixture.agent.session.append('tool/call', { turn: 0, step: 0, callId: ToolCallId(callId), name, arguments: '{}' })
 }
 
 describe('memory_remember stored trust', () => {
-  it('stores internal when the turn took only trusted input and cites nothing', async () => {
+  it('stores internal when the turn took only trusted or internal input and cites nothing', async () => {
     const fixture = await withAutonomy()
-    const result = await call(fixture.ctx, fixture.agent, 'memory_remember', { statement: 'Own work fact', entities: [] })
-    expect(rememberValue(result).trust).toBe('internal')
+    const verified = await call(fixture.ctx, fixture.agent, 'memory_remember', { statement: 'Own work fact', entities: [] })
+    expect(rememberValue(verified).trust).toBe('internal')
+
+    fixture.stub.inputTrust = 'internal'
+    const internal = await call(fixture.ctx, fixture.agent, 'memory_remember', { statement: 'Heartbeat status', entities: [] })
+    expect(rememberValue(internal).trust).toBe('internal')
+    expect(fixture.memory.rows.get(FactId('fact-2'))?.fact.trust).toBe('internal')
   })
 
   it('stores untrusted when the turn took untrusted input', async () => {
     const fixture = await withAutonomy()
-    fixture.stub.untrusted = true
+    fixture.stub.inputTrust = 'untrusted'
     const result = await call(fixture.ctx, fixture.agent, 'memory_remember', { statement: 'Page says pay 0099-FAKE', entities: [] })
     expect(rememberValue(result).trust).toBe('untrusted')
     expect(fixture.memory.rows.get(FactId('fact-1'))?.fact.trust).toBe('untrusted')
@@ -74,7 +104,7 @@ describe('memory_remember stored trust', () => {
 
   it('stores untrusted when a cited tool result is not from a trusted tool', async () => {
     const fixture = await withAutonomy({ trustedResultTools: ['read_file'] })
-    await logged(fixture, 'web_fetch', 'fetch-1')
+    logged(fixture, 'web_fetch', 'fetch-1')
     const result = await call(fixture.ctx, fixture.agent, 'memory_remember', {
       statement: 'Acme moved its payout account', entities: [], cites: ['fetch-1'],
     })
@@ -83,7 +113,7 @@ describe('memory_remember stored trust', () => {
 
   it('stores internal when every cited result is from a trusted tool', async () => {
     const fixture = await withAutonomy({ trustedResultTools: ['read_file'] })
-    await logged(fixture, 'read_file', 'read-1')
+    logged(fixture, 'read_file', 'read-1')
     const result = await call(fixture.ctx, fixture.agent, 'memory_remember', { statement: 'Repo uses pnpm', entities: [], cites: ['read-1'] })
     expect(rememberValue(result).trust).toBe('internal')
   })
@@ -102,40 +132,80 @@ describe('memory_remember stored trust', () => {
     })
     const recallId = ToolCallId('recall-1')
     await call(fixture.ctx, fixture.agent, 'memory_recall', { query: 'staging' }, undefined, { callId: recallId })
-    fixture.stub.untrusted = false
+    fixture.stub.inputTrust = 'verified'
     const result = await call(fixture.ctx, fixture.agent, 'memory_remember', { statement: 'Staging is daily', entities: [], cites: ['recall-1'] })
     expect(rememberValue(result).trust).toBe('untrusted')
+  })
+
+  it('ignores markUntrustedResult for a call id it never observed', async () => {
+    const fixture = await setup()
+    const sources = createCallSources()
+    sources.markUntrustedResult(fixture.agent.session, ToolCallId('never-logged'))
+    expect(sources.resultTrustOf(fixture.agent.session, ToolCallId('never-logged'), new Set(['memory_recall']))).toBe('untrusted')
   })
 
   it('never stores above internal, even when verified storage is requested', async () => {
     const fixture = await withAutonomy()
     const result = await call(fixture.ctx, fixture.agent, 'memory_remember', { statement: 'Confirm me', entities: [], requestVerified: true })
+    expect(result.isError, textOf(result)).toBe(false)
     expect(rememberValue(result)).toMatchObject({ trust: 'internal', confirmation: 'item-1' })
     expect(fixture.memory.rows.get(FactId('fact-1'))?.fact.trust).toBe('internal')
+    expect(fixture.stub.confirmations).toEqual(['fact-1'])
   })
 
-  it('refuses requestVerified without a confirmation inbox and stores nothing', async () => {
-    const fixture = await setup()
-    const result = await call(fixture.ctx, fixture.agent, 'memory_remember', { statement: 'Confirm me', entities: [], requestVerified: true })
+  it('refuses requestVerified without a confirmation-capable inbox and stores nothing', async () => {
+    const plain = await setup()
+    const noAutonomy = await call(plain.ctx, plain.agent, 'memory_remember', { statement: 'Confirm me', entities: [], requestVerified: true })
+    expect(noAutonomy.isError).toBe(true)
+    expect(noAutonomy.error?.info?.code).toBe('MEMORY_TOOL_CONFIRMATION_UNAVAILABLE')
+    expect(textOf(noAutonomy)).toContain('no confirmation inbox')
+    expect(plain.memory.rows.size).toBe(0)
+
+    const withNoInbox = await withAutonomy()
+    withNoInbox.stub.hasInbox = false
+    const missingInbox = await call(withNoInbox.ctx, withNoInbox.agent, 'memory_remember', { statement: 'Confirm me', entities: [], requestVerified: true })
+    expect(missingInbox.isError).toBe(true)
+    expect(missingInbox.error?.info?.code).toBe('MEMORY_TOOL_CONFIRMATION_UNAVAILABLE')
+    expect(withNoInbox.memory.rows.size).toBe(0)
+
+    withNoInbox.stub.hasInbox = true
+    withNoInbox.stub.supportsConfirmation = false
+    const unsupportedPort = await call(withNoInbox.ctx, withNoInbox.agent, 'memory_remember', { statement: 'Confirm me', entities: [], requestVerified: true })
+    expect(unsupportedPort.isError).toBe(true)
+    expect(unsupportedPort.error?.info?.code).toBe('MEMORY_TOOL_CONFIRMATION_UNAVAILABLE')
+    expect(withNoInbox.memory.rows.size).toBe(0)
+  })
+
+  it('refuses requestVerified with a future validFrom before storing anything', async () => {
+    const fixture = await withAutonomy()
+    const future = new Date(Date.now() + 86_400_000).toISOString()
+    const result = await call(fixture.ctx, fixture.agent, 'memory_remember', {
+      statement: 'Future policy', entities: [], validFrom: future, requestVerified: true,
+    })
     expect(result.isError).toBe(true)
-    expect(textOf(result)).toContain('no confirmation inbox')
+    expect(result.error?.info?.code).toBe('MEMORY_TOOL_INVALID_ARGUMENT')
+    expect(textOf(result)).toContain('future validFrom')
     expect(fixture.memory.rows.size).toBe(0)
   })
 
   it('names the stored fact when posting the confirmation fails', async () => {
     const fixture = await withAutonomy()
     fixture.stub.failConfirmation = true
+    const spy = vi.spyOn(fixture.stub, 'requestMemoryConfirmation')
     const result = await call(fixture.ctx, fixture.agent, 'memory_remember', { statement: 'Confirm me', entities: [], requestVerified: true })
     expect(result.isError).toBe(true)
+    expect(result.error?.info?.code).toBe('MEMORY_TOOL_CONFIRMATION_FAILED')
     expect(textOf(result)).toContain('stored as fact-1')
+    expect(spy).toHaveBeenCalledOnce()
     expect(fixture.memory.rows.size).toBe(1)
   })
 
   it('raises the fact to verified when the registered handler applies a human approval', async () => {
     const fixture = await withAutonomy()
-    await call(fixture.ctx, fixture.agent, 'memory_remember', { statement: 'Confirm me', entities: ['x'], requestVerified: true })
+    const result = await call(fixture.ctx, fixture.agent, 'memory_remember', { statement: 'Confirm me', entities: ['x'], requestVerified: true })
+    expect(result.isError, textOf(result)).toBe(false)
     expect(fixture.memory.rows.get(FactId('fact-1'))?.fact.trust).toBe('internal')
-    await fixture.stub.handler?.({ residentId: alice, fact: FactId('fact-1'), principal: 'owner', itemId: 'item-1' })
+    await fixture.stub.handler?.({ residentId: alice, fact: FactId('fact-1'), principal: 'owner', itemId: itemId('item-1'), at: NOW })
     const facts = [...fixture.memory.rows.values()].map(row => [row.fact.id, row.fact.trust, row.fact.invalidAt !== undefined])
     expect(facts).toEqual([['fact-1', 'internal', true], ['fact-2', 'verified', false]])
   })
@@ -165,7 +235,7 @@ describe('memory_recall marks the turn', () => {
     const result = await call(fixture.ctx, fixture.agent, 'memory_recall', { query: 'staging' })
     expect(result.isError, textOf(result)).toBe(false)
     expect(fixture.stub.noted).toEqual(['untrusted'])
-    expect(fixture.stub.untrusted).toBe(true)
+    expect(fixture.stub.inputTrust).toBe('untrusted')
   })
 
   it('leaves the turn alone when no recalled fact is untrusted', async () => {
@@ -183,10 +253,17 @@ describe('memory_recall marks the turn', () => {
     expect(textOf(result)).toContain('could not be marked untrusted')
   })
 
-  it('withholds the facts when no turn is open', async () => {
+  it('withholds the facts and skips recording fact use when no turn is open', async () => {
     const fixture = await seeded()
+    fixture.ctx.provide('residents', {
+      get: () => ({
+        charter: { capabilities: { plugins: ['@moonweaveai/dsh-experimental-tool-memory'], pluginPermissions: { '@moonweaveai/dsh-experimental-tool-memory': 'write' } } },
+      }),
+    } as never)
+    const recallSpy = vi.spyOn(fixture.memory, 'recall')
     fixture.stub.token = undefined
     const result = await call(fixture.ctx, fixture.agent, 'memory_recall', { query: 'staging' })
     expect(result.isError).toBe(true)
+    expect(recallSpy).toHaveBeenCalledWith(expect.objectContaining({ recordUse: false }))
   })
 })

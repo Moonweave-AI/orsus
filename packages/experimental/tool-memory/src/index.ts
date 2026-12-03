@@ -85,8 +85,8 @@ export function apply(ctx: Context, config: Config): void {
   ctx.inject(['autonomy'], (scope) => {
     for (const tool of writes) scope.effect(() => scope.autonomy.declare(tool.name, 'write-domain'))
     // A human approval of a confirmation item raises the named fact to `verified`.
-    scope.effect(() => scope.autonomy.registerMemoryConfirmation(async ({ residentId, fact }) => {
-      await ctx.memory.confirmFact(residentId, fact, new Date())
+    scope.effect(() => scope.autonomy.registerMemoryConfirmation(async ({ residentId, fact, at }) => {
+      await ctx.memory.confirmFact(residentId, fact, at)
     }))
   })
 }

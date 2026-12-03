@@ -59,7 +59,7 @@ export class AutonomyNoRecipient extends AutonomyError {
   }
 }
 
-/** A memory confirmation was requested while no inbox provider is registered. Nothing was posted. */
+/** A memory confirmation was requested while no inbox provider with confirmation support is registered. Nothing was posted. */
 export class AutonomyMemoryConfirmationUnavailable extends AutonomyError {
   readonly code = 'memory-confirmation-unavailable'
 

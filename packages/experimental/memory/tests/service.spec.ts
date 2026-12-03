@@ -198,17 +198,37 @@ describe('listing and episodes', () => {
 })
 
 describe('confirmFact', () => {
-  it('replaces a current fact with a verified copy that keeps its statement, entities, and source', async () => {
+  it('replaces a current fact with a verified copy that keeps its statement, entities, entity/predicate, and source', async () => {
     const { memory, fiber } = await provider()
     try {
-      const id = await memory.remember(write('Acme pays on net 30', { entities: ['Acme'], trust: 'internal' }))
+      const id = await memory.remember(write('Acme pays on net 30', {
+        entities: ['Acme'], entity: 'Acme', predicate: 'payment_terms', trust: 'internal',
+      }))
       const confirmed = await memory.confirmFact(alice, id, at(5))
       expect(memory.rows.get(id)?.fact.invalidAt).toEqual(at(5))
       expect(memory.rows.get(confirmed)?.fact).toMatchObject({
-        statement: 'Acme pays on net 30', entities: ['Acme'], source, trust: 'verified', validFrom: at(5),
+        statement: 'Acme pays on net 30', entities: ['Acme'], entity: 'Acme', predicate: 'payment_terms',
+        source, trust: 'verified', validFrom: at(5),
       })
       const current = await memory.listCurrent(alice, { limit: 10 })
       expect(current.items.map(fact => fact.id)).toEqual([confirmed])
+    } finally {
+      await fiber.dispose()
+    }
+  })
+
+  it('clamps confirmation time to validFrom on clock skew and scans across pages', async () => {
+    const { memory, fiber } = await provider()
+    try {
+      const target = await memory.remember(write('Oldest fact on second page', { validFrom: at(2), trust: 'internal' }))
+      for (let i = 0; i < 105; i += 1) {
+        await memory.remember(write(`Newer fact ${i}`, { validFrom: at(3), trust: 'internal' }))
+      }
+      const confirmed = await memory.confirmFact(alice, target, at(1))
+      expect(memory.rows.get(target)?.fact.invalidAt).toEqual(at(2))
+      expect(memory.rows.get(confirmed)?.fact).toMatchObject({
+        statement: 'Oldest fact on second page', trust: 'verified', validFrom: at(2),
+      })
     } finally {
       await fiber.dispose()
     }

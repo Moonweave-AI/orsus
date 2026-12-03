@@ -1,4 +1,7 @@
-/** Typed failures of the memory tools. Each leaves every stored fact and request unchanged. */
+/**
+ * Typed failures of the memory tools. Each leaves stored facts and requests unchanged except
+ * `MEMORY_TOOL_CONFIRMATION_FAILED`, which leaves the newly stored unconfirmed fact in place.
+ */
 
 import { HarnessError } from '@moonweaveai/dsh-llm'
 

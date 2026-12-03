@@ -1,30 +1,99 @@
-/** Turn trust for memory writes, and the human confirmation seam between `memory_remember` and the inbox. */
+/** Turn trust for memory writes, the human confirmation seam, and archived-resident tool-attempt reporting. */
 
-import { describe, expect, it, vi } from 'vitest'
-import { InboxItemId, type HumanInboxItem, type HumanInboxService, type NewInboxItem } from '@moonweaveai/dsh-experimental-human-inbox'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
+import { createFakeClock, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
+import { createUserMessage, ToolCallId, type MessageSource } from '@moonweaveai/dsh-llm'
 import { SessionId } from '@moonweaveai/dsh-session'
 import {
-  AutonomyMemoryConfirmationConflict, AutonomyMemoryConfirmationUnavailable, AutonomyNoRecipient, AutonomyServiceImpl, createHumanInboxPort,
-  DEFAULT_MERGE_DEPLOY_PATTERNS, MEMORY_CONFIRMATION_SECTION, type ConfirmableFactId, type MemoryConfirmationRequest,
+  createHumanInboxPlugin, Config as InboxConfig, InboxItemId,
+  type HumanInboxItem, type HumanInboxService, type NewInboxItem,
+} from '@moonweaveai/dsh-experimental-human-inbox'
+import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
+import {
+  AutonomyMemoryConfirmationConflict, AutonomyMemoryConfirmationUnavailable, AutonomyNoRecipient, AutonomyServiceImpl,
+  createHumanInboxPort, DEFAULT_MERGE_DEPLOY_PATTERNS, MEMORY_CONFIRMATION_SECTION,
+  type ConfirmableFactId, type MemoryConfirmation, type MemoryConfirmationRequest,
 } from '../src/index.ts'
-import { agentOf, charter, ResidentId, WORKTREE } from './harness.ts'
+import { agentOf, boot, charter, ResidentId, WORKTREE } from './harness.ts'
 
 const FACT = 'fact-1' as ConfirmableFactId
+const DECIDED_AT = new Date('2026-11-10T09:05:00.000Z')
 const request: MemoryConfirmationRequest = { residentId: ResidentId('ada'), fact: FACT, statement: 'Acme pays on net 30', session: SessionId('s1') }
 
-describe('turnUntrusted', () => {
-  it('is true without a verified input, false after one, and true again once untrusted input joins', () => {
+function say(agent: ReturnType<typeof agentOf>, source: MessageSource, text = 'run'): void {
+  agent.session.append('user/message', createUserMessage({ source, content: [{ type: 'text', text }] }), { surfaceOp: 'append' })
+}
+
+describe('turnUntrusted and turnInputTrust', () => {
+  it('distinguishes verified, internal, and untrusted turns while keeping the L1 cap on internal turns', () => {
     const service = new AutonomyServiceImpl(DEFAULT_MERGE_DEPLOY_PATTERNS, () => true)
     const agent = agentOf('s-turn')
+    service.registerWriteScope(() => [WORKTREE])
     expect(service.turnUntrusted(agent.session)).toBe(true)
+    expect(service.turnInputTrust(agent.session)).toBe('untrusted')
+
     service.observeSessionEvent(agent.session, agent.session.append('turn/start', { turn: 1 }))
     const token = service.turnToken(agent.session)
     if (token === undefined) throw new Error('no turn token')
     expect(service.turnUntrusted(agent.session)).toBe(true)
+    expect(service.turnInputTrust(agent.session)).toBe('untrusted')
+
+    // Internal input allows `internal` memory storage while keeping the L1 action cap.
+    service.noteInput(agent.session, token, 'internal')
+    expect(service.turnUntrusted(agent.session)).toBe(true)
+    expect(service.turnInputTrust(agent.session)).toBe('internal')
+    expect(service.evaluate(agent, 'write', { file_path: 'a' }, charter({ 'write-domain': 4 })).effectiveLevel).toBe(1)
+
+    // Untrusted input taints the turn; a later internal input cannot untaint it.
+    service.noteInput(agent.session, token, 'untrusted')
+    expect(service.turnInputTrust(agent.session)).toBe('untrusted')
+    service.noteInput(agent.session, token, 'internal')
+    expect(service.turnInputTrust(agent.session)).toBe('untrusted')
+
+    // Explicit verified input lifts both turnUntrusted and turnInputTrust.
     service.noteInput(agent.session, token, 'verified')
     expect(service.turnUntrusted(agent.session)).toBe(false)
-    service.noteInput(agent.session, token, 'untrusted')
+    expect(service.turnInputTrust(agent.session)).toBe('verified')
+
+    // bindTurn resets internal and verified trust.
+    service.bindTurn(agent.session, token, undefined)
+    expect(service.turnInputTrust(agent.session)).toBe('untrusted')
+  })
+
+  it('observes internal heartbeat duty triggers without lifting the L1 cap and ignores host context', () => {
+    const service = new AutonomyServiceImpl(DEFAULT_MERGE_DEPLOY_PATTERNS, () => true)
+    const agent = agentOf('s-heartbeat')
+    const push = (source: MessageSource) => {
+      const event = agent.session.append('user/message', createUserMessage({ source, content: [{ type: 'text', text: 'tick' }] }), { surfaceOp: 'append' })
+      service.observeSessionEvent(agent.session, event)
+    }
+    service.observeSessionEvent(agent.session, agent.session.append('turn/start', { turn: 1 }))
+    push({ kind: 'runtime-context' })
+    expect(service.turnInputTrust(agent.session)).toBe('untrusted')
+
+    push({ kind: 'duty-trigger', dutyId: 'hb', eventId: 'e1', source: 'heartbeat', trust: 'internal' })
+    expect(service.turnInputTrust(agent.session)).toBe('internal')
     expect(service.turnUntrusted(agent.session)).toBe(true)
+
+    push({ kind: 'duty-trigger', dutyId: 'hb', eventId: 'e2', source: 'web:acme.example', trust: 'untrusted' })
+    expect(service.turnInputTrust(agent.session)).toBe('untrusted')
+  })
+
+  it('treats a verified duty trigger as at least internal when verifyHumanPrompts is off', () => {
+    const service = new AutonomyServiceImpl(DEFAULT_MERGE_DEPLOY_PATTERNS, () => true)
+    const agent = agentOf('s-duty-verified')
+    service.observeSessionEvent(agent.session, agent.session.append('turn/start', { turn: 1 }))
+    const event = agent.session.append(
+      'user/message',
+      createUserMessage({
+        source: { kind: 'duty-trigger', dutyId: 'd', eventId: 'e1', source: 'schedule', trust: 'verified' },
+        content: [{ type: 'text', text: 'run' }],
+      }),
+      { surfaceOp: 'append' },
+    )
+    service.observeSessionEvent(agent.session, event)
+    expect(service.turnUntrusted(agent.session)).toBe(true)
+    expect(service.turnInputTrust(agent.session)).toBe('internal')
   })
 
   it('caps every class at L1 after a recalled untrusted fact marks the turn', () => {
@@ -55,7 +124,8 @@ describe('memory confirmation', () => {
   it('posts through the registered inbox port', async () => {
     const service = make()
     service.registerInbox({
-      postDraft: vi.fn(), postReport: vi.fn(), describeApproval: vi.fn(), postMemoryConfirmation: () => Promise.resolve('item-9'),
+      postDraft: vi.fn(), postReport: vi.fn(), describeApproval: vi.fn(),
+      postMemoryConfirmation: () => Promise.resolve(InboxItemId('item-9')),
     })
     expect(await service.requestMemoryConfirmation(request)).toBe('item-9')
   })
@@ -65,7 +135,9 @@ describe('memory confirmation', () => {
     const handler = vi.fn(() => Promise.resolve())
     const dispose = service.registerMemoryConfirmation(handler)
     expect(() => service.registerMemoryConfirmation(handler)).toThrow(AutonomyMemoryConfirmationConflict)
-    const confirmation = { residentId: request.residentId, fact: FACT, principal: 'owner', itemId: 'item-1' }
+    const confirmation: MemoryConfirmation = {
+      residentId: request.residentId, fact: FACT, principal: 'owner', itemId: InboxItemId('item-1'), at: DECIDED_AT,
+    }
     await service.applyMemoryConfirmation(confirmation)
     expect(handler).toHaveBeenCalledWith(confirmation)
     dispose()
@@ -91,13 +163,13 @@ describe('human inbox port memory confirmation', () => {
     return { posted, service }
   }
 
-  it('posts a proposal to the charter humans that names the fact', async () => {
+  it('posts a proposal to the charter humans without the interrupted-session trigger prefix', async () => {
     const { posted, service } = inbox()
     const port = createHumanInboxPort(service, () => ['alice'], [], 2000)
     expect(await port.postMemoryConfirmation?.(request)).toBe('item-1')
     expect(posted[0]).toMatchObject({
       kind: 'proposal', to: ['alice'], section: MEMORY_CONFIRMATION_SECTION, from: { kind: 'agent', resident: 'ada' },
-      basis: { facts: [FACT] },
+      basis: { trigger: 'memory-confirmation:s1', facts: [FACT] },
     })
     expect(posted[0]?.body).toContain('Acme pays on net 30')
   })
@@ -109,3 +181,113 @@ describe('human inbox port memory confirmation', () => {
     expect(posted).toEqual([])
   })
 })
+
+describe('autonomy memory confirmation over the real human inbox', () => {
+  async function bootInboxHost(state: 'active' | 'archived' = 'active') {
+    const clock = createFakeClock(DECIDED_AT)
+    const followup = vi.fn()
+    const host = await boot({ fallbackApprovers: ['fallback'] }, [], 'native', async (ctx) => {
+      await mountMemoryStorageDomain(ctx, {})
+      const residents: Pick<ResidentService, 'get' | 'threads' | 'openThread'> = {
+        get: id => ({
+          id, name: 'Ada', state, charterRevision: 1, createdAt: 1,
+          charter: { ...charter({}, id), escalation: [{ kind: 'human' as const, principal: 'alice' }] },
+        }),
+        threads: () => [],
+        openThread: () => Promise.resolve({ status: 'idle', followup } as never),
+      }
+      ctx.provide('residents', residents as ResidentService)
+      await ctx.plugin(createHumanInboxPlugin({ clock }), InboxConfig({}))
+    })
+    return { ...host, clock, followup }
+  }
+
+  it('applies human approval without waking the resident, logs handler failures, and drains in-flight work on disposal', async () => {
+    const host = await bootInboxHost()
+    const agent = agentOf('s-confirm', host.ctx)
+    host.bind(agent, charter({}, 'ada'))
+    host.ctx.provide('agents', { get: () => ({ status: 'idle', session: agent.session, followup: host.followup }) } as never)
+
+    // 1. Successful approval applies the confirmation with decision timestamp and does NOT wake the idle agent.
+    const applied: MemoryConfirmation[] = []
+    let disposeHandler = host.ctx.autonomy.registerMemoryConfirmation((confirmation) => {
+      applied.push(confirmation)
+      return Promise.resolve()
+    })
+    const itemId = await host.ctx.autonomy.requestMemoryConfirmation({ ...request, session: agent.id })
+    await host.ctx.humanInbox.decide(itemId, 'approved', { kind: 'human', principal: 'alice' })
+    await vi.waitFor(() => { expect(applied).toHaveLength(1) })
+    expect(applied[0]).toEqual({
+      residentId: request.residentId, fact: FACT, principal: 'alice', itemId, at: DECIDED_AT,
+    })
+    expect(host.followup).not.toHaveBeenCalled()
+    disposeHandler()
+
+    // 2. Failing handler is caught and logged.
+    const warn = vi.spyOn(host.ctx.logger, 'warn').mockImplementation(() => {})
+    disposeHandler = host.ctx.autonomy.registerMemoryConfirmation(() => Promise.reject(new Error('storage offline')))
+    const failingId = await host.ctx.autonomy.requestMemoryConfirmation({ ...request, session: agent.id })
+    await host.ctx.humanInbox.decide(failingId, 'approved', { kind: 'human', principal: 'alice' })
+    await vi.waitFor(() => {
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining(`applying the memory confirmation of '${failingId}' failed`))
+    })
+    warn.mockRestore()
+    disposeHandler()
+
+    // 3. Disposing autonomy awaits an in-flight confirmation before completing.
+    let release!: () => void
+    let started!: () => void
+    const entered = new Promise<void>((resolve) => { started = resolve })
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    let finished = false
+    host.ctx.autonomy.registerMemoryConfirmation(async () => {
+      started()
+      await gate
+      finished = true
+    })
+    const slowId = await host.ctx.autonomy.requestMemoryConfirmation({ ...request, session: agent.id })
+    await host.ctx.humanInbox.decide(slowId, 'approved', { kind: 'human', principal: 'alice' })
+    await entered
+    let disposed = false
+    const disposing = host.ctx.fiber.dispose().then(() => { disposed = true })
+    await Promise.resolve()
+    expect(disposed).toBe(false)
+    expect(finished).toBe(false)
+    release()
+    await disposing
+    expect(finished).toBe(true)
+    expect(disposed).toBe(true)
+  })
+
+  it('emits autonomy/archived-resident-tool-attempt for stale-handle tool executions and ignores unreadable bindings', async () => {
+    const host = await bootInboxHost('archived')
+    onTestFinished(() => host.ctx.fiber.dispose())
+    const attempts: [string, string, string][] = []
+    host.ctx.on('autonomy/archived-resident-tool-attempt', (residentId, sessionId, toolName) => {
+      attempts.push([residentId, sessionId, toolName])
+    })
+    const agent = agentOf('s-stale', host.ctx)
+    host.bind(agent, charter({}, 'ada'))
+    await host.ctx.tools.execute({
+      signal: new AbortController().signal, callId: ToolCallId('late-1'), name: 'read', arguments: {}, agent,
+    })
+    expect(attempts).toEqual([['ada', 's-stale', 'read']])
+
+    // An unreadable ancestor chain or agentless tool execution is safely ignored by the tools/result observer.
+    await host.ctx.tools.execute({
+      signal: new AbortController().signal, callId: ToolCallId('late-no-agent'), name: 'read', arguments: {},
+    })
+    const orphan = agentOf('s-orphan', host.ctx)
+    const broken = vi.spyOn(host.ctx.residentBindings, 'boundResidentId').mockImplementation(() => { throw new Error('broken') })
+    try {
+      await host.ctx.tools.execute({
+        signal: new AbortController().signal, callId: ToolCallId('late-2'), name: 'read', arguments: {}, agent: orphan,
+      })
+    } finally {
+      broken.mockRestore()
+    }
+    expect(attempts).toEqual([['ada', 's-stale', 'read']])
+  })
+})
+
+export { say }

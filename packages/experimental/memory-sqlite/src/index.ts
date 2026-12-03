@@ -265,8 +265,8 @@ export class SqliteMemory extends MemoryService {
 
   /**
    * A `supersedes` fact must share at least one entity with the write, compared case- and space-insensitively without
-   * aliases; otherwise the call rejects with {@link MemorySqliteError} `MEMORY_SQLITE_SUPERSEDES_UNRELATED` and
-   * changes nothing.
+   * aliases, unless neither fact names any entity; otherwise the call rejects with {@link MemorySqliteError}
+   * `MEMORY_SQLITE_SUPERSEDES_UNRELATED` and changes nothing.
    * @inheritDoc
    */
   async remember(write: MemoryWrite): Promise<FactId> {

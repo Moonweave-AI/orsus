@@ -18,7 +18,7 @@ import type { AutonomyCapRecord } from './caps-types.ts'
 import { AutonomyInboxConflict, AutonomyMemoryConfirmationConflict, AutonomyMemoryConfirmationUnavailable } from './errors.ts'
 import type {
   ActionClass, ActionClassification, AutonomyEvaluation, AutonomyInboxPort, AutonomyLevel, AutonomyService, AutonomyTurnToken,
-  ExternalAutonomyDecision, ExternalAutonomyInput, InputTrust, MemoryConfirmation, MemoryConfirmationHandler,
+  ExternalAutonomyDecision, ExternalAutonomyInput, InboxItemId, InputTrust, MemoryConfirmation, MemoryConfirmationHandler,
   MemoryConfirmationRequest, ToolClassifier, TriggerLimitInput, TurnAutonomy, WriteScopeResolver,
 } from './types.ts'
 
@@ -67,6 +67,8 @@ interface SessionAutonomy {
   readonly byPrompt: boolean
   /** Whether the turn took input that no authenticated human prompt can vouch for. */
   readonly tainted: boolean
+  /** Whether the turn admitted an `internal`-trust input (such as a harness heartbeat duty or `noteInput(..., 'internal')`). */
+  readonly internal: boolean
   readonly authority: symbol
 }
 
@@ -177,6 +179,7 @@ export class AutonomyServiceImpl implements AutonomyService {
         verified: inheritedVerified,
         byPrompt: false,
         tainted: false,
+        internal: false,
         authority: Symbol(),
         ...(pending === undefined ? {} : { limits: pending }),
       })
@@ -201,7 +204,7 @@ export class AutonomyServiceImpl implements AutonomyService {
   }
 
   /** @inheritdoc */
-  requestMemoryConfirmation(request: MemoryConfirmationRequest): Promise<string> {
+  requestMemoryConfirmation(request: MemoryConfirmationRequest): Promise<InboxItemId> {
     const port = this.inboxProvider?.port
     if (port?.postMemoryConfirmation === undefined) return Promise.reject(new AutonomyMemoryConfirmationUnavailable(request.residentId))
     return port.postMemoryConfirmation(request)
@@ -234,23 +237,32 @@ export class AutonomyServiceImpl implements AutonomyService {
    * producer's decision.
    */
   private observeInput(session: Session, state: SessionAutonomy, message: UserMessage): void {
-    if (!this.verifies(session)) return
     const source: { readonly kind: string; readonly verdict?: unknown } = message.source
-    if (source.kind === 'inbox_decision' && source.verdict === 'approved') {
+    if (this.verifies(session) && source.kind === 'inbox_decision' && source.verdict === 'approved') {
       if (!state.tainted && !state.verified && !this.historyUnverified(session)) {
         this.sessions.set(session, { ...state, verified: true, byPrompt: true, authority: Symbol() })
       }
       return
     }
     const trust = inputTrustOf(message)
-    if (trust === 'internal') return
+    if (trust === 'internal') {
+      // Host context messages leave input trust unchanged; admitted internal inputs (heartbeat duties, agent chat) mark `internal`.
+      if ((source.kind === 'duty-trigger' || source.kind === 'chat') && !state.internal) {
+        this.sessions.set(session, { ...state, internal: true })
+      }
+      return
+    }
     if (trust === 'untrusted') {
       if (state.tainted && !state.byPrompt) return
       this.sessions.set(session, state.byPrompt
         ? { ...state, tainted: true, verified: false, byPrompt: false, authority: Symbol() }
         : { ...state, tainted: true })
-    } else if (!state.tainted && !state.verified && !this.historyUnverified(session)) {
+      return
+    }
+    if (this.verifies(session) && !state.tainted && !state.verified && !this.historyUnverified(session)) {
       this.sessions.set(session, { ...state, verified: true, byPrompt: true, authority: Symbol() })
+    } else if (source.kind === 'duty-trigger' && !state.internal) {
+      this.sessions.set(session, { ...state, internal: true })
     }
   }
 
@@ -347,7 +359,7 @@ export class AutonomyServiceImpl implements AutonomyService {
     const captured = limits === undefined
       ? undefined
       : { duty: limits.duty === undefined ? undefined : { ...limits.duty }, taskOverride: limits.taskOverride }
-    this.sessions.set(session, { ...state, limits: captured, verified: false, byPrompt: false, authority: Symbol() })
+    this.sessions.set(session, { ...state, limits: captured, verified: false, byPrompt: false, internal: false, authority: Symbol() })
     return true
   }
 
@@ -355,7 +367,9 @@ export class AutonomyServiceImpl implements AutonomyService {
   noteInput(session: Session, token: AutonomyTurnToken, trust: InputTrust): boolean {
     const state = this.current(session)
     if (state?.token !== token) return false
-    if (trust !== 'internal') {
+    if (trust === 'internal') {
+      if (!state.internal) this.sessions.set(session, { ...state, internal: true })
+    } else {
       const tainted = state.tainted || trust === 'untrusted'
       this.sessions.set(session, { ...state, tainted, verified: trust === 'verified', byPrompt: false, authority: Symbol() })
     }
@@ -396,6 +410,14 @@ export class AutonomyServiceImpl implements AutonomyService {
   /** @inheritdoc */
   turnUntrusted(session: Session): boolean {
     return this.untrustedTurn(session, this.current(session))
+  }
+
+  /** @inheritdoc */
+  turnInputTrust(session: Session): InputTrust {
+    const state = this.current(session)
+    if (!this.untrustedTurn(session, state)) return 'verified'
+    if (state !== null && state !== undefined && !state.tainted && state.internal) return 'internal'
+    return 'untrusted'
   }
 
   /** A turn without verified input, or without readable state, is untrusted. */

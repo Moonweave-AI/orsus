@@ -9,7 +9,7 @@ import type { Branded } from '@moonweaveai/dsh-brand'
 import type { Agent } from '@moonweaveai/dsh-agent'
 import type { Session, SessionId } from '@moonweaveai/dsh-session'
 import type { ToolDefinition, ToolEffect } from '@moonweaveai/dsh-tools'
-import type { InboxBasis, ToolApprovalDetail } from '@moonweaveai/dsh-experimental-human-inbox/types'
+import type { InboxBasis, InboxItemId, ToolApprovalDetail } from '@moonweaveai/dsh-experimental-human-inbox/types'
 import type { ApprovalScope } from './allowance-types.ts'
 import type {
   ActionClass, AutonomyLevel, Charter, DutyId, PrincipalId, ResidentId,
@@ -18,6 +18,7 @@ import type {
 export * from './allowance-types.ts'
 export { ACTION_CLASSES } from '@moonweaveai/dsh-experimental-resident/types'
 export type { ActionClass, AutonomyLevel, DutyId, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+export type { InboxItemId } from '@moonweaveai/dsh-experimental-human-inbox/types'
 
 /** Id of an inbox draft that holds an action the effective level did not allow to run. */
 export type AutonomyDraftId = Branded<'AutonomyDraftId'>
@@ -217,7 +218,9 @@ export interface MemoryConfirmation {
   /** The approving human. */
   readonly principal: PrincipalId
   /** Id of the inbox item the human decided. */
-  readonly itemId: string
+  readonly itemId: InboxItemId
+  /** Instant when the human approved the confirmation. */
+  readonly at: Date
 }
 
 /**
@@ -257,7 +260,7 @@ export interface AutonomyInboxPort {
    * @param request - the resident, fact, statement, and asking Session.
    * @returns the id of the inbox item.
    */
-  postMemoryConfirmation?(request: MemoryConfirmationRequest): Promise<string>
+  postMemoryConfirmation?(request: MemoryConfirmationRequest): Promise<InboxItemId>
 }
 
 /** Action-class classification, turn context, and the inbox seam for resident Agents. */
@@ -336,15 +339,15 @@ export interface AutonomyService {
    * Ask a human to confirm a stored fact as `verified`. Only a human decision on the posted item can apply it.
    * @param request - the resident, fact, statement, and asking Session.
    * @returns the id of the inbox item.
-   * @throws AutonomyMemoryConfirmationUnavailable when no inbox provider is registered.
+   * @throws AutonomyMemoryConfirmationUnavailable when no inbox provider is registered or the port lacks confirmation support.
    * @throws AutonomyNoRecipient when the resident has no human recipient.
    */
-  requestMemoryConfirmation(request: MemoryConfirmationRequest): Promise<string>
+  requestMemoryConfirmation(request: MemoryConfirmationRequest): Promise<InboxItemId>
   /**
    * Register the one function that applies an approved memory confirmation; at most one is active.
    * @param handler - applies the approval.
    * @returns an idempotent disposer for this registration.
-   * @throws AutonomyInboxConflict when a handler is already registered.
+   * @throws AutonomyMemoryConfirmationConflict when a handler is already registered.
    */
   registerMemoryConfirmation(handler: MemoryConfirmationHandler): () => void
   /**
@@ -355,6 +358,14 @@ export interface AutonomyService {
    * @returns true when the turn is capped at L1 for lack of verified input.
    */
   turnUntrusted(session: Session): boolean
+  /**
+   * Report the admitted input trust of the open turn of a Session: `verified` when the turn holds verified input,
+   * `internal` when it admitted internal input without any untrusted input, and `untrusted` otherwise (including
+   * when no turn is open or its state is unreadable). This is a read; it changes nothing.
+   * @param session - exact live Session.
+   * @returns the turn's admitted input trust.
+   */
+  turnInputTrust(session: Session): InputTrust
   /**
    * Compute the effective level of one call.
    * @param agent - calling Agent.

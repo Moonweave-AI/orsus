@@ -11,7 +11,9 @@ const NAMES = ['memory_recall', 'memory_remember', 'memory_request_forget']
 
 describe('plugin', () => {
   it('fills the documented limit defaults', () => {
-    expect(Config({})).toEqual({ defaultRecallLimit: 8, maxRecallLimit: 25, maxTextChars: 1000, maxEntities: 16 })
+    expect(Config({})).toEqual({
+      defaultRecallLimit: 8, maxRecallLimit: 25, maxTextChars: 1000, maxEntities: 16, trustedResultTools: [],
+    })
   })
 
   it('declares the services it consumes', () => {
