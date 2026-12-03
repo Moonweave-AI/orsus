@@ -1628,6 +1628,43 @@ export type EgressPosture = 'balanced' | 'strict' | 'disabled'
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-environment -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-environment-images -->
+<a id="moonweaveaidsh-experimental-environment-images"></a>
+
+## `@moonweaveai/dsh-experimental-environment-images`
+
+- `source`: [`packages/experimental/environment-images/src/index.ts:33`](../packages/experimental/environment-images/src/index.ts)
+
+```ts config-catalog
+/** Deployment configuration of `@moonweaveai/dsh-experimental-environment-images`. */
+export interface Config {
+  /** Absolute path of `images.json`; SBOM files are read from its directory. */
+  catalogPath: string
+  /** Registry prefix joined to catalog references; empty keeps `cantilune/<name>@sha256:...`. */
+  registry: string
+  /** Platforms every catalog image must provide; the first is the default for `resolve()`. */
+  platforms: ImagePlatform[]
+  /** Location of the shared per-owner cache volume. */
+  cache: CacheConfig
+}
+
+/** OCI platform an image variant runs on. */
+export type ImagePlatform = (typeof IMAGE_PLATFORMS)[number]
+
+/** Cache location settings. */
+export interface CacheConfig {
+  /** Logical name of the per-owner cache volume; the environment service scopes it by owner. */
+  readonly volumeName: string
+  /** Absolute mount path inside the environment. */
+  readonly mountPath: string
+  /** Subdirectory of the mount used by `uv`. */
+  readonly uvDir: string
+  /** Subdirectory of the mount used by `pixi`. */
+  readonly pixiDir: string
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-environment-images -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-environment-ssh -->
 <a id="moonweaveaidsh-experimental-environment-ssh"></a>
 
@@ -4009,7 +4046,7 @@ export interface Config {
 ## `@moonweaveai/dsh-reply-language`
 
 - `inject`: `systemPrompt` · `memberPreferences`
-- `source`: [`packages/context/reply-language/src/index.ts:25`](../packages/context/reply-language/src/index.ts)
+- `source`: [`packages/context/reply-language/src/index.ts:23`](../packages/context/reply-language/src/index.ts)
 
 ```ts config-catalog
 /** Which member's preference the Host's agents follow. */

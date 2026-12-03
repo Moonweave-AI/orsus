@@ -1,9 +1,9 @@
 import { Context } from '@moonweaveai/cordis'
-import { afterEach, describe, expect, it } from 'vitest'
+import { EnvironmentError } from '@moonweaveai/dsh-experimental-environment'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   apply,
   Config,
-  EnvironmentError,
   ImageCatalogService,
   inject,
   name,
@@ -84,6 +84,10 @@ describe('ImageCatalogService', () => {
 describe('environment-images plugin', () => {
   let ctx: Context
 
+  beforeEach(() => {
+    ctx = new Context()
+  })
+
   afterEach(async () => {
     await ctx.fiber.dispose()
   })
@@ -96,7 +100,7 @@ describe('environment-images plugin', () => {
       platforms: ['linux/amd64', 'linux/arm64'],
       cache: CACHE,
     })
-    expect(() => Config({} as never)).toThrow()
+    expect(() => Config({})).toThrow()
   })
 
   it('mounts ctx.environmentImages from the shipped catalog and removes it on dispose', async () => {
@@ -126,12 +130,12 @@ describe('environment-images plugin', () => {
     ctx = new Context()
     const catalogPath = new URL('../images/images.json', import.meta.url).pathname
     const config = { catalogPath, registry: '', platforms: ['linux/amd64', 'linux/arm64'], cache: CACHE, ...override }
-    expect(() => apply(ctx, config as never)).toThrow(message)
+    expect(() => { apply(ctx, config as never) }).toThrow(message)
     expect(ctx.get('environmentImages')).toBeUndefined()
   })
 
   it('fails at load when the catalog file is missing', () => {
     ctx = new Context()
-    expect(() => apply(ctx, Config({ catalogPath: '/nonexistent/images.json' }))).toThrow(/cannot be read as JSON/)
+    expect(() => { apply(ctx, Config({ catalogPath: '/nonexistent/images.json' })) }).toThrow(/cannot be read as JSON/)
   })
 })

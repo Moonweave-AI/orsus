@@ -2172,6 +2172,38 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'environmentImages',
+    summary: 'Read API over the validated catalog that environment providers consume.',
+    description: 'Read API over the validated catalog that environment providers consume.',
+    methods: [
+      {
+        signature: 'resolve(name: ImageName, platform?: ImagePlatform): ResolvedImage',
+        description: 'Resolve an image to digest-pinned references.',
+        parameters: [{ name: 'name', description: 'short image name.' }, { name: 'platform', description: 'requested platform; defaults to the first configured platform.' }],
+        returns: 'the pinned references and catalog entry.',
+        throws: ['EnvironmentError `ENVIRONMENT_INPUT_INVALID` for an unknown image, an unconfigured platform, or a platform the entry lacks.'],
+      },
+      {
+        signature: 'list(): readonly CatalogEntry[]',
+        description: 'List built images.',
+        parameters: [],
+        returns: 'catalog entries ordered by name.',
+      },
+      {
+        signature: 'cachePlan(): CachePlan',
+        description: 'Describe the shared cache for one environment.',
+        parameters: [],
+        returns: 'the volume and variables to apply.',
+      },
+      {
+        signature: 'sbomManifest(): readonly SbomManifestRow[]',
+        description: 'List every SBOM of the catalog.',
+        parameters: [],
+        returns: 'rows ordered by image then platform.',
+      },
+    ],
+  },
+  {
     key: 'environments',
     summary: 'Service contract mounted on `ctx.environments`.',
     description: 'Service contract mounted on `ctx.environments`.',
@@ -12641,6 +12673,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ButtonProps {\n    readonly label: string;\n    readonly hotkey?: string | undefined;\n    readonly disabled?: boolean | undefined;\n    readonly onPress?: (() => unknown) | undefined;\n}',
   },
   {
+    name: 'CachePlan',
+    declaration: 'export interface CachePlan {\n    readonly volume: EnvironmentVolumeSpec;\n    readonly env: Readonly<Record<string, string>>;\n}',
+  },
+  {
     name: 'CantiluneArguments',
     declaration: 'export type CantiluneArguments<K extends CantiluneOperation> = InferArgs<(typeof parameters)[K]>;',
   },
@@ -12691,6 +12727,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'CatalogActionClass',
     declaration: 'export type CatalogActionClass = \'read\' | \'write-domain\' | \'task\' | \'message-agent\' | \'external-send\' | \'workforce\' | \'spend\';',
+  },
+  {
+    name: 'CatalogEntry',
+    declaration: 'export interface CatalogEntry {\n    readonly name: ImageName;\n    readonly ref: string;\n    readonly version: string;\n    readonly platforms: Readonly<Partial<Record<ImagePlatform, PlatformBuild>>>;\n    readonly recipeDigest: string;\n    readonly buildDate: string;\n}',
   },
   {
     name: 'CatalogOperation',
@@ -14381,6 +14421,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ImageMediaType = \'image/png\' | \'image/jpeg\' | \'image/webp\' | \'image/gif\';',
   },
   {
+    name: 'ImageName',
+    declaration: 'export type ImageName = (typeof IMAGE_NAMES)[number];',
+  },
+  {
+    name: 'ImagePlatform',
+    declaration: 'export type ImagePlatform = (typeof IMAGE_PLATFORMS)[number];',
+  },
+  {
     name: 'ImageRef',
     declaration: 'export type ImageRef = Branded<\'ImageRef\'>;',
   },
@@ -15793,6 +15841,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface PlatformAccountConnection {\n    source: FeedSourceId;\n    account: string;\n}',
   },
   {
+    name: 'PlatformBuild',
+    declaration: 'export interface PlatformBuild {\n    readonly digest: string;\n    readonly sbom: SbomRecord;\n}',
+  },
+  {
     name: 'PlatformSession',
     declaration: 'export interface PlatformSession {\n    readonly origin: string;\n    readonly token: string;\n    readonly userId: AccountUserId | null;\n    readonly embeddedPageDist?: string;\n    readonly requestHeaders?: Readonly<Record<string, string>>;\n}',
   },
@@ -16685,6 +16737,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ResolvedCredential {\n    value: string;\n    source: string;\n}',
   },
   {
+    name: 'ResolvedImage',
+    declaration: 'export interface ResolvedImage {\n    readonly name: ImageName;\n    readonly platform: ImagePlatform;\n    readonly ref: ImageRef;\n    readonly platformRef: ImageRef;\n    readonly entry: CatalogEntry;\n}',
+  },
+  {
     name: 'ResolvedNormalRetryPolicy',
     declaration: 'export interface ResolvedNormalRetryPolicy extends ResolvedRetryBackoff {\n    readonly mode: \'normal\';\n    readonly maxRetries: number;\n    readonly retryableCodes: readonly string[];\n}',
   },
@@ -16855,6 +16911,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SaveTextSpill',
     declaration: 'export interface SaveTextSpill {\n    owner: SpillOwner;\n    source: SpillSource;\n    suggestedName: string;\n    content: string;\n}',
+  },
+  {
+    name: 'SbomManifestRow',
+    declaration: 'export interface SbomManifestRow {\n    readonly image: ImageName;\n    readonly platform: ImagePlatform;\n    readonly path: string;\n    readonly sha256: string;\n}',
+  },
+  {
+    name: 'SbomRecord',
+    declaration: 'export interface SbomRecord {\n    readonly path: string;\n    readonly sha256: string;\n}',
   },
   {
     name: 'ScheduleCatalogEntry',

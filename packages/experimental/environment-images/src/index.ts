@@ -42,16 +42,7 @@ export interface Config {
 }
 
 /** Config as written in `cordis.yml`; absent fields receive the defaults of {@link Config}. */
-export interface ConfigInput {
-  /** Absolute path of `images.json`. */
-  catalogPath: string
-  /** Registry prefix. */
-  registry?: string | undefined
-  /** Required platforms. */
-  platforms?: ImagePlatform[] | undefined
-  /** Cache location. */
-  cache?: Partial<CacheConfig> | undefined
-}
+export type ConfigInput = Partial<Config>
 
 /** Validated loader configuration schema. */
 export const Config: z<ConfigInput, Config> = z.object({

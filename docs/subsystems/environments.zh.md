@@ -59,6 +59,43 @@
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.zh.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
 
+<a id="ctxenvironmentimages--environmentimageservice"></a>
+
+### `ctx.environmentImages` — `EnvironmentImageService`
+
+Read API over the validated catalog that environment providers consume.
+
+```ts cordis-catalog
+/**
+ * Resolve an image to digest-pinned references.
+ * @param name - short image name.
+ * @param platform - requested platform; defaults to the first configured platform.
+ * @returns the pinned references and catalog entry.
+ * @throws EnvironmentError `ENVIRONMENT_INPUT_INVALID` for an unknown image, an unconfigured platform, or a platform the entry lacks.
+ */
+resolve(name: ImageName, platform?: ImagePlatform): ResolvedImage
+
+/**
+ * List built images.
+ * @returns catalog entries ordered by name.
+ */
+list(): readonly CatalogEntry[]
+
+/**
+ * Describe the shared cache for one environment.
+ * @returns the volume and variables to apply.
+ */
+cachePlan(): CachePlan
+
+/**
+ * List every SBOM of the catalog.
+ * @returns rows ordered by image then platform.
+ */
+sbomManifest(): readonly SbomManifestRow[]
+```
+
+Source: [`packages/experimental/environment-images/src/types.ts`](../../packages/experimental/environment-images/src/types.ts)
+
 <a id="ctxenvironments--environmentservice"></a>
 
 ### `ctx.environments` — `EnvironmentService`

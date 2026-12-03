@@ -26,19 +26,14 @@ export interface ImageTool {
 }
 
 /** Build input resolved to a digest-pinned image reference and passed as a Dockerfile `ARG`. */
-export type RecipeInput =
-  | {
-    /** Dockerfile `ARG` that receives the reference. */
-    readonly arg: string
-    /** A third-party base image listed in the base pins file. */
-    readonly source: { readonly kind: 'pin'; readonly key: string }
-  }
-  | {
-    /** Dockerfile `ARG` that receives the reference. */
-    readonly arg: string
-    /** Another image of this catalog, which must be built first. */
-    readonly source: { readonly kind: 'catalog'; readonly name: ImageName }
-  }
+export interface RecipeInput {
+  /** Dockerfile `ARG` that receives the reference. */
+  readonly arg: string
+  /** A third-party base listed in the base pins file, or another image of this catalog that must be built first. */
+  readonly source:
+    | { readonly kind: 'pin'; readonly key: string }
+    | { readonly kind: 'catalog'; readonly name: ImageName }
+}
 
 /** Declarative build recipe of one image; the Dockerfile lives beside it. */
 export interface ImageRecipe {

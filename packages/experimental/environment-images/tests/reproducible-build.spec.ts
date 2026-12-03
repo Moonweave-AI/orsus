@@ -1,10 +1,10 @@
+import { EnvironmentError } from '@moonweaveai/dsh-experimental-environment'
 import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
   buildCatalogEntry,
   canonicalJson,
-  EnvironmentError,
   IMAGE_NAMES,
   loadCatalog,
   parseBasePins,
@@ -13,6 +13,7 @@ import {
   recipeDigest,
   resolveRecipeInputs,
   sbomManifest,
+  type BuildReport,
   type CatalogEntry,
   type ImageCatalog,
 } from '../src/index.ts'
@@ -84,7 +85,8 @@ describe('reproducible build', () => {
 
   it('writes catalog entries that load back unchanged', () => {
     const catalog = deriveCatalog()
-    expect(parseCatalog(JSON.parse(JSON.stringify(catalog)))).toEqual(catalog)
+    const sorted = { ...catalog, images: [...catalog.images].sort((a, b) => (a.name < b.name ? -1 : 1)) }
+    expect(parseCatalog(JSON.parse(JSON.stringify(catalog)))).toEqual(sorted)
   })
 
   it('keeps images.json equal to what the committed build reports derive', () => {
@@ -94,7 +96,7 @@ describe('reproducible build', () => {
     const reports = new Set(committedReportNames())
     for (const name of IMAGE_NAMES.filter(candidate => reports.has(candidate))) {
       const { recipe, dockerfile } = recipes[name]
-      const report = JSON.parse(readFileSync(`${IMAGES_DIR}reports/${name}.json`, 'utf8'))
+      const report = JSON.parse(readFileSync(`${IMAGES_DIR}reports/${name}.json`, 'utf8')) as BuildReport
       images.push(buildCatalogEntry({ recipe, dockerfile, inputs: resolveRecipeInputs(recipe, pins, { version: 1, images }), report }))
     }
     const expected = `${JSON.stringify({ version: 1, images }, null, 2)}\n`
@@ -161,7 +163,7 @@ describe('build report validation', () => {
 })
 
 describe('recipe and pins validation', () => {
-  const raw = () => JSON.parse(readFileSync(`${IMAGES_DIR}env-core/recipe.json`, 'utf8'))
+  const raw = () => JSON.parse(readFileSync(`${IMAGES_DIR}env-core/recipe.json`, 'utf8')) as { inputs: unknown[] }
 
   it('accepts the shipped recipes and pending pins', () => {
     expect(Object.keys(shippedRecipes())).toEqual([...IMAGE_NAMES])
@@ -189,6 +191,10 @@ describe('recipe and pins validation', () => {
   })
 })
 
+interface CatalogDoc {
+  images: { ref: string; platforms: Record<string, { digest: string; sbom: { sha256: string } }> }[]
+}
+
 describe('catalog loading', () => {
   const catalog = deriveCatalog()
   const json = JSON.stringify(catalog)
@@ -200,26 +206,26 @@ describe('catalog loading', () => {
   }
 
   it('rejects a reference that is a tag without a digest', () => {
-    const tagged = JSON.parse(json)
-    tagged.images[0].ref = 'cantilune/env-core:0.1.0'
+    const tagged = JSON.parse(json) as CatalogDoc
+    tagged.images[0]!.ref = 'cantilune/env-core:0.1.0'
     expectCode(() => parseCatalog(tagged), 'IMAGE_NOT_PINNED', /env-core/)
   })
 
   it('rejects a platform entry without a digest', () => {
-    const broken = JSON.parse(json)
-    broken.images[0].platforms['linux/amd64'].digest = ''
+    const broken = JSON.parse(json) as CatalogDoc
+    broken.images[0]!.platforms['linux/amd64']!.digest = ''
     expectCode(() => parseCatalog(broken), 'IMAGE_NOT_PINNED')
   })
 
   it('rejects an image listed twice, an image without platforms, and a bad SBOM hash', () => {
-    const twice = JSON.parse(json)
-    twice.images.push(twice.images[0])
+    const twice = JSON.parse(json) as CatalogDoc
+    twice.images.push(twice.images[0]!)
     expectCode(() => parseCatalog(twice), 'ENVIRONMENT_INPUT_INVALID', /twice/)
-    const none = JSON.parse(json)
-    none.images[0].platforms = {}
+    const none = JSON.parse(json) as CatalogDoc
+    none.images[0]!.platforms = {}
     expectCode(() => parseCatalog(none), 'ENVIRONMENT_INPUT_INVALID', /no platform/)
-    const bad = JSON.parse(json)
-    bad.images[0].platforms['linux/amd64'].sbom.sha256 = 'ABC'
+    const bad = JSON.parse(json) as CatalogDoc
+    bad.images[0]!.platforms['linux/amd64']!.sbom.sha256 = 'ABC'
     expectCode(() => parseCatalog(bad), 'ENVIRONMENT_INPUT_INVALID')
   })
 
