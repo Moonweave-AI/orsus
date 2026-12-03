@@ -29,10 +29,15 @@ describe('spatial map card header', () => {
   })
 })
 
-describe('spatial map card subtitle', () => {
-  it('renders a subtitle under the title', () => {
-    render(<IntelligentMarkdown text={fence('ui', { type: 'spatial-map', title: 'Room', subtitle: 'Top view', items: [item] })} labels={labels} />)
-    expect(screen.getByText('Top view')).toBeTruthy()
+describe('card subtitle', () => {
+  it('renders a flow stack subtitle under the title', () => {
+    render(
+      <IntelligentMarkdown
+        text={fence('ui', { type: 'flow-stack', title: 'Pipeline', subtitle: 'Top to bottom', layers: [{ title: 'Ingest' }] })}
+        labels={labels}
+      />,
+    )
+    expect(screen.getByText('Top to bottom')).toBeTruthy()
   })
 })
 

@@ -93,7 +93,9 @@ describe('client entry', () => {
     const openSection = vi.fn()
     const withNavigation = { ...base.ctx, get: (service: string) => service === 'settingsNavigation' ? { openSection } : base.ctx.get(service) }
     apply(withNavigation as never)
-    const open = (registered: typeof base.registered) => (registered[1]!.inject!() as { openModelSettings: () => void }).openModelSettings()
+    const open = (registered: typeof base.registered) => {
+      (registered[1]!.inject!() as { openModelSettings: () => void }).openModelSettings()
+    }
     open(base.registered)
     expect(openSection).toHaveBeenCalledWith('models')
     expect(base.selectPanel).not.toHaveBeenCalledWith('settings')

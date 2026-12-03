@@ -663,7 +663,7 @@ describe('Shelf cards and detail pages for uncommon item states', () => {
   it('turns a skill on from its shelf card, opens a disabled skill page, and reports an empty skill search', async () => {
     const commands = mount(model())
     clickFilter(en.filterSkills)
-    fireEvent.click(screen.getByRole('switch', { name: `Enable ${'mine'}` }))
+    fireEvent.click(screen.getByRole('switch', { name: 'Enable mine' }))
     await waitFor(() => { expect(commands.setSkillOn).toHaveBeenCalledWith('s3', true) })
     fireEvent.click(screen.getByRole('button', { name: 'mine' }))
     expect(screen.getAllByText(en.disabled).length).toBeGreaterThan(0)
