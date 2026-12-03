@@ -423,4 +423,22 @@ describe('forward proxy policy enforcement', () => {
     const stalled = await rawExchange(port, 'GET http://other.strict.test/slow HTTP/1.1\r\nHost: other.strict.test\r\n\r\n')
     expect(statusCodes(stalled)).toEqual([502])
   })
+
+  it('closes a tunnel whose host has no usable address or whose upstream refuses the connection', async () => {
+    const unused = createServer()
+    await new Promise<void>((resolve) => { unused.listen(0, '127.0.0.1', resolve) })
+    const { port: refusedPort } = unused.address() as AddressInfo
+    await new Promise<void>((resolve) => { unused.close(() => { resolve() }) })
+    const { port } = await boot({
+      dnsResolver: async host => host === 'ok.strict.test' ? ['93.184.216.34'] : [],
+      connectAddress: () => netConnect({ host: '127.0.0.1', port: refusedPort }),
+    })
+    for (const host of ['ok.strict.test', 'other.strict.test']) {
+      const tunnel = await openSocket(port)
+      tunnel.write(`CONNECT ${host}:443 HTTP/1.1\r\nHost: ${host}:443\r\n\r\n`)
+      expect(await nextChunk(tunnel)).toContain('200 Connection Established')
+      tunnel.write(clientHello(sniExtension(host)))
+      await closed(tunnel)
+    }
+  })
 })
