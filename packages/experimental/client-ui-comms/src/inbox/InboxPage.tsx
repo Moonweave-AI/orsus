@@ -150,8 +150,8 @@ export function InboxPage(props: InboxPageProps) {
       return
     }
     void Promise.all(ready.map(item => Promise.resolve(props.onDismiss(item.id)))).then((outcomes) => {
-      const succeeded = outcomes.filter(res => res === undefined || res.ok).length
-      const failed = outcomes.find((res): res is Extract<InboxOutcome, { readonly ok: false }> => res !== undefined && !res.ok)
+      const succeeded = outcomes.filter(res => res.ok).length
+      const failed = outcomes.find((res): res is Extract<InboxOutcome, { readonly ok: false }> => !res.ok)
       if (failed !== undefined) {
         setNotice(failed.reason || t('couldNotCompleteThisAction'))
         return
@@ -165,7 +165,7 @@ export function InboxPage(props: InboxPageProps) {
   const denySelected = (): void => {
     setConfirmDeny(false)
     void Promise.all(denyTargets.map(item => Promise.resolve(props.onDeny(item.id)))).then((outcomes) => {
-      const failed = outcomes.find((res): res is Extract<InboxOutcome, { readonly ok: false }> => res !== undefined && !res.ok)
+      const failed = outcomes.find((res): res is Extract<InboxOutcome, { readonly ok: false }> => !res.ok)
       if (failed !== undefined) {
         setNotice(failed.reason || t('couldNotCompleteThisAction'))
         return
@@ -236,7 +236,7 @@ export function InboxPage(props: InboxPageProps) {
                   const unread = items.filter(item => item.unread)
                   void Promise.all(unread.map(item => Promise.resolve(onRead(item.id, true)))).then((outcomes) => {
                     const failed = outcomes.find(
-                      (res): res is Extract<InboxOutcome, { readonly ok: false }> => res !== undefined && !res.ok,
+                      (res): res is Extract<InboxOutcome, { readonly ok: false }> => !res.ok,
                     )
                     if (failed !== undefined) setNotice(failed.reason || t('couldNotCompleteThisAction'))
                   })
@@ -274,7 +274,7 @@ export function InboxPage(props: InboxPageProps) {
               <span className={css.bulkCount}>{t('nSelected', { n: checked.length })}</span><span className={css.grow} />
               <lab.Button size="xs" v="secondary" onClick={() => {
                 void Promise.all(selected.map(item => Promise.resolve(onRead(item.id, true)))).then((outcomes) => {
-                  const failed = outcomes.find((res): res is Extract<InboxOutcome, { readonly ok: false }> => res !== undefined && !res.ok)
+                  const failed = outcomes.find((res): res is Extract<InboxOutcome, { readonly ok: false }> => !res.ok)
                   if (failed !== undefined) { setNotice(failed.reason || t('couldNotCompleteThisAction')); return }
                   setChecked([])
                 })
@@ -289,7 +289,7 @@ export function InboxPage(props: InboxPageProps) {
                 <lab.Button size="xs" v="secondary" onClick={() => {
                   void Promise.all(selected.map(item => Promise.resolve(props.onSnooze(item.id, null)))).then((outcomes) => {
                     const failed = outcomes.find(
-                      (res): res is Extract<InboxOutcome, { readonly ok: false }> => res !== undefined && !res.ok,
+                      (res): res is Extract<InboxOutcome, { readonly ok: false }> => !res.ok,
                     )
                     if (failed !== undefined) { setNotice(failed.reason || t('couldNotCompleteThisAction')); return }
                     setChecked([])

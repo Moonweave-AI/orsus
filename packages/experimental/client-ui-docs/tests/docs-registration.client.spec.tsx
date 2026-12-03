@@ -53,12 +53,14 @@ describe('Docs browser plugin', () => {
     expect(fake.store.load).toHaveBeenCalledWith('doc')
     expect(fake.store.load).toHaveBeenCalledWith('comment')
     expect(runtime.slots.entries('main')).toHaveLength(1)
+    const panelOptions: unknown = expect.objectContaining({ key: DOCS_PANEL })
     expect(runtime.slots.entries('main')).toEqual([
-      expect.objectContaining({ locale: 'docs', options: expect.objectContaining({ key: DOCS_PANEL }) }),
+      expect.objectContaining({ locale: 'docs', options: panelOptions }),
     ])
     expect(runtime.slots.entries('main').some(entry => entry.options.key === 'spaces')).toBe(false)
+    const spacesOptions: unknown = expect.objectContaining({ id: 'spaces', order: 10, priority: -1 })
     expect(runtime.slots.entries('sidebar.navigation')).toEqual(expect.arrayContaining([
-      expect.objectContaining({ locale: 'docs', options: expect.objectContaining({ id: 'spaces', order: 10, priority: -1 }) }),
+      expect.objectContaining({ locale: 'docs', options: spacesOptions }),
     ]))
     expect(runtime.slots.entries('shell.topbar')).toHaveLength(1)
     const page = runtime.renderSlot('main', {}, { entryKey: DOCS_PANEL })
@@ -139,7 +141,7 @@ describe('Docs browser plugin', () => {
     const fake = fakeStore([doc('plan', { by: 'ana' })])
     const origLoad = fake.store.load
     const origView = fake.store.view
-    const boundStore = Object.assign(Object.create(null), fake.store, {
+    const boundStore = Object.assign(Object.create(null) as object, fake.store, {
       load(this: unknown, kind: string) {
         if (this !== boundStore) throw new TypeError('detached load receiver')
         return (origLoad as (k: string) => Promise<void>)(kind)

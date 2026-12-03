@@ -35,7 +35,7 @@ function renderSettled(
   fileMentions: MarkdownFileMentions | undefined,
   pathImages: MarkdownPathImages | undefined,
   intelligentUi?: boolean,
-  renderInlineText?: ((text: string) => ReactNode) | undefined,
+  renderInlineText?: (text: string) => ReactNode,
 ): ReactNode[] {
   const root = parseGfmWithMath(text)
   const targets = createReferenceTargets()

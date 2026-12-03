@@ -40,7 +40,7 @@ const kinds = (extra: Parameters<typeof containerProps>[0] = {}): Parameters<typ
   label: ready([]),
   person: ready(PEOPLE),
   ...extra,
-} as never)
+})
 
 function mount(extra: Parameters<typeof containerProps>[0] = {}) {
   const props = containerProps(kinds(extra))
@@ -316,7 +316,7 @@ describe('calendar helpers', () => {
       label: ready([]),
       milestone: ready([]),
       person: ready(PEOPLE),
-    } as never)
+    })
     const model = buildModel(state, TODAY, vi.fn(async () => applied()) as never, t, 'zh', { activity: vi.fn() as never, undo: vi.fn() as never })
     const base = { id: 'b1', title: ['Focus', 'Focus'] as [string, string], day: 0, from: 10, to: 11, who: 'me' as never, kind: 'focus' as const, task: 'CAN-1', by: 'atlas' as never }
     const staleOther = { ...base, from: 11, to: 12 }
@@ -387,7 +387,7 @@ describe('calendar helpers', () => {
     fireEvent.click(screen.getByLabelText('Repeat'))
     fireEvent.click(screen.getByRole('option', { name: 'Weekly' }))
     // Render run with no agents to cover chooseTheAgentThatRuns validation and switching to run with 0 agents
-    const noAgentModel = buildModel(stateOf({ project: ready([project()]), task: ready([]), block: ready([]), label: ready([]), milestone: ready([]), person: ready([]) } as never), TODAY, vi.fn(async () => applied()) as never, t, 'en', { activity: vi.fn() as never, undo: vi.fn() as never })
+    const noAgentModel = buildModel(stateOf({ project: ready([project()]), task: ready([]), block: ready([]), label: ready([]), milestone: ready([]), person: ready([]) }), TODAY, vi.fn(async () => applied()) as never, t, 'en', { activity: vi.fn() as never, undo: vi.fn() as never })
     const badRun = { id: 'b4', title: ['', ''] as [string, string], day: 0, from: 9, to: 10, who: null, kind: 'focus' as const }
     view.rerender(
       <WorkProvider model={noAgentModel}>
@@ -414,7 +414,7 @@ describe('calendar helpers', () => {
       label: ready([]),
       milestone: ready([milestone({ at: TODAY })]),
       person: ready(PEOPLE),
-    } as never)
+    })
     const richModel = buildModel(richState, TODAY, runAct as never, t, 'zh', { activity: vi.fn() as never, undo: vi.fn() as never })
     const ops = { patch: vi.fn(), patchMany: vi.fn(), remove: vi.fn(), add: vi.fn(), open: vi.fn(), askDelete: vi.fn() }
     const onMs = vi.fn()
@@ -492,9 +492,11 @@ describe('calendar helpers', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Run now & open session' }))
     await waitFor(() => {
       expect(runMock).toHaveBeenCalledWith(expect.objectContaining({ action: 'startRun' }), false)
+      const runningPatch: unknown = expect.objectContaining({ state: 'running', run: 'run-cal-1', session: 'ses-cal-1' })
+      const blockPatch: unknown = expect.objectContaining({ id: 'b-run-1', patch: runningPatch })
       expect(runMock).toHaveBeenCalledWith(expect.objectContaining({
         action: 'updateBlock',
-        input: expect.objectContaining({ id: 'b-run-1', patch: expect.objectContaining({ state: 'running', run: 'run-cal-1', session: 'ses-cal-1' }) }),
+        input: blockPatch,
       }), false)
       expect(openTaskSession).toHaveBeenCalledWith(expect.objectContaining({
         agent: 'scout',
@@ -640,7 +642,7 @@ describe('calendar helpers', () => {
         }),
       ]),
       person: ready(PEOPLE),
-    } as never)
+    })
     const taskSessionModel = buildModel(taskSessionState, TODAY, vi.fn(async () => applied()) as never, t, 'en', {
       activity: vi.fn() as never,
       undo: vi.fn() as never,

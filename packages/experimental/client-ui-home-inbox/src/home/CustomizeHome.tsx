@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react'
 import { SettingsDialog, lab } from '@moonweaveai/dsh-client-ui-primitives'
 import { HOME_HIDDEN_DEFAULT, HOME_SECTION_IDS, type HomeFields, type HomeLayoutInput } from './entity.ts'
-import { IconArrowDown, IconArrowUp, IconEye, IconEyeOff, IconRotateCcw } from './icons.tsx'
+import { IconEye, IconEyeOff, IconRotateCcw } from './icons.tsx'
 import type { HomeTranslate } from './model.ts'
 
 /** Props of {@link CustomizeHome}. */
@@ -46,8 +46,8 @@ export function CustomizeHome({ t, layout, onClose, onChange }: CustomizeHomePro
         return (
           <lab.SettingRow key={id} label={t(`section.${id}`)} dimmed={off} control={(
             <>
-              <lab.IconButton icon={IconArrowUp} label={t('customize.up')} size="xs" onClick={() => { move(id, -1) }} />
-              <lab.IconButton icon={IconArrowDown} label={t('customize.down')} size="xs" onClick={() => { move(id, 1) }} />
+              <lab.IconButton icon={lab.IconArrowUp} label={t('customize.up')} size="xs" onClick={() => { move(id, -1) }} />
+              <lab.IconButton icon={lab.IconArrowDown} label={t('customize.down')} size="xs" onClick={() => { move(id, 1) }} />
               <lab.IconButton icon={off ? IconEyeOff : IconEye} label={off ? t('customize.show') : t('customize.hide')} size="xs" pressed={!off} onClick={() => { toggle(id) }} />
             </>
           )} />

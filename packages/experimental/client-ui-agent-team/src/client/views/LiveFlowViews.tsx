@@ -554,7 +554,7 @@ export function AgentLanesView({
                         </button>
                       </span>
                     </div>
-                  ) : packed.items.length === 0 && hasActiveAgentGate && agentGate !== undefined ? (
+                  ) : packed.items.length === 0 && hasActiveAgentGate ? (
                     <div className={css.laneWaitBlock} data-human-gate="true">
                       <span className={css.trunc}>
                         <span className={`${css.statusDot} ${css.statusDotWaiting}`} style={{ display: 'inline-block', marginRight: 6 }} />
@@ -568,10 +568,10 @@ export function AgentLanesView({
                           type="button"
                           className={css.gateConfirmBtn}
                           data-human-gate-confirm="true"
-                          disabled={agentGateKey !== undefined && pendingGates.has(agentGateKey)}
+                          disabled={pendingGates.has(agentGateKey)}
                           onClick={() => { triggerConfirmGate(agentGate.waveId, agentGate.stepId) }}
                         >
-                          {agentGateKey !== undefined && pendingGates.has(agentGateKey)
+                          {pendingGates.has(agentGateKey)
                             ? t('gate.confirming')
                             : t('gate.confirmNow')}
                         </button>

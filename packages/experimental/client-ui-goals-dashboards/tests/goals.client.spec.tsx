@@ -277,7 +277,8 @@ describe('create dialog and peek actions', () => {
     fireEvent.click(within(peek).getByRole('button', { name: /Sam Park/ }))
     fireEvent.click(await screen.findByRole('option', { name: en['owner.none'] }))
     await waitFor(() => {
-      expect(run).toHaveBeenCalledWith('updateGoal', expect.objectContaining({ id: 'g2', patch: expect.objectContaining({ owner: null }) }))
+      const ownerCleared: unknown = expect.objectContaining({ owner: null })
+      expect(run).toHaveBeenCalledWith('updateGoal', expect.objectContaining({ id: 'g2', patch: ownerCleared }))
     })
   })
 

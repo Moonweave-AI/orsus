@@ -171,9 +171,9 @@ export function ShortcutReference({
   const parsedImport = (() => {
     if (ioMode !== 'import' || ioText.trim() === '') return null
     try {
-      const raw: object | null = JSON.parse(ioText)
+      const raw: unknown = JSON.parse(ioText)
       if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return null
-      const entries = Object.entries(raw)
+      const entries: [string, unknown][] = Object.entries(raw)
       const valid: [ShortcutCommandId, ShortcutBinding | null][] = []
       const unknown: string[] = []
       for (const [id, value] of entries) {

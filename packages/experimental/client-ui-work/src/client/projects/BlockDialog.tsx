@@ -131,7 +131,7 @@ export function BlockDialog({ block, others, tasks, onSave, onDelete, onDuplicat
             setSaveErr(storeResultError(saved, t))
             return
           }
-          if (saved !== undefined && saved.ok && typeof saved.value === 'string') {
+          if (saved !== undefined && typeof saved.value === 'string') {
             blockId = saved.value
           }
         }

@@ -1277,7 +1277,7 @@ export function FeedPage({
                 flow={flow ?? nativeSearchFlow}
                 resource={nativeInput ? input : undefined}
                 selectWebSite={source.webSearch === 'site'}
-                canSignInDesktop={canConnectDesktop && Boolean(desktop?.open)}
+                canSignInDesktop={canConnectDesktop && desktop?.open !== undefined}
                 desktopStatus={desktopStatus}
                 desktopPending={desktopPending === source.id}
                 onDesktopSignIn={canConnectDesktop && desktop ? () => {

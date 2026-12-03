@@ -1,5 +1,6 @@
 /** Pure view model of the Goals page: progress, health, formatting, and time left of a `goal` entity. */
 import type { I18nText } from '@moonweaveai/dsh-experimental-workspace-domain/types'
+import { lab } from '@moonweaveai/dsh-client-ui-primitives'
 import type { TranslateNS } from '@moonweaveai/dsh-client-ui-slots'
 import type { GoalCheckInEntity, GoalFields, GoalHealth, GoalKeyResultEntity } from './entity.ts'
 import { en, type GoalsKey, type NS } from './locales.ts'
@@ -10,7 +11,6 @@ export type GoalsTranslate = TranslateNS<typeof NS>
 /** Health shown on a goal row; `done` follows the goal state and is never stored. */
 export type GoalCardHealth = GoalHealth | 'done'
 
-const MINUTE_MS = 60_000
 const DAY_MS = 86_400_000
 
 /**
@@ -107,11 +107,7 @@ export function fmtShortDate(ms: number, locale?: string): string {
  * @returns localized relative time string.
  */
 export function agoText(t: GoalsTranslate, at: number, now: number): string {
-  const minutes = Math.floor((now - at) / MINUTE_MS)
-  if (minutes < 1) return t('ago.now')
-  if (minutes < 60) return t('ago.minutes', { count: minutes })
-  const hours = Math.floor(minutes / 60)
-  return hours < 24 ? t('ago.hours', { count: hours }) : t('ago.days', { count: Math.floor(hours / 24) })
+  return lab.relativeAgeText(t, at, now)
 }
 
 /**

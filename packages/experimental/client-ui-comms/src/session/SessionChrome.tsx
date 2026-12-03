@@ -137,8 +137,7 @@ interface LineageBranch {
 }
 
 function readChatLegacy(snapshot: ConversationSnapshot): ChatLegacySlice | undefined {
-  const getView = snapshot.views.get as (target: string) => { readonly legacy?: ChatLegacySlice } | undefined
-  return getView.call(snapshot.views, 'chat')?.legacy
+  return (snapshot.views.get('chat') as { readonly legacy?: ChatLegacySlice } | undefined)?.legacy
 }
 
 function parsePlanSteps(value: unknown): readonly PlanStep[] {
@@ -173,7 +172,7 @@ function presetDisplayLabel(preset: string, t: SessionTranslate): string {
 }
 
 function commandOfCall(call: ToolResultNode | RunningToolCall): string {
-  const fromArgs = typeof call.args?.text === 'function' ? call.args.text('command') : undefined
+  const fromArgs = typeof (call.args as typeof call.args | undefined)?.text === 'function' ? call.args.text('command') : undefined
   if (fromArgs !== undefined && fromArgs.trim() !== '') return fromArgs.trim()
   if ('call' in call && call.call !== null) {
     try {
@@ -395,8 +394,9 @@ function OutputFloatBody({ output, t }: { readonly output: LatestOutput | null; 
   const badgeLabel = output.status === 'failed' ? t('failed') : output.status === 'running' ? t('running') : t('done')
   const copy = (): void => {
     const payload = output.text !== '' ? output.text : output.command
-    if (typeof navigator !== 'undefined' && navigator.clipboard !== undefined) {
-      void navigator.clipboard.writeText(payload).catch(() => undefined)
+    const clipboard = typeof navigator === 'undefined' ? undefined : (navigator as { readonly clipboard?: Clipboard }).clipboard
+    if (clipboard !== undefined) {
+      void clipboard.writeText(payload).catch(() => undefined)
     }
     setCopied(true)
   }
@@ -438,7 +438,7 @@ export function SessionChrome(props: SessionChromeProps): ReactNode {
   const view = props.useWorkSessions(value => value)
   const checkpoints = props.useCheckpoints(value => value)
   const allowances = props.useAllowances(value => value)
-  const people = props.usePeople(value => value)
+  const people = props.usePeople(value => value as readonly EnrichedPerson[])
   const plugins = props.usePlugins === undefined ? [] : props.usePlugins(value => value)
   const selectedOverrides = useSyncExternalStore(
     selection?.subscribe ?? NOOP_SUBSCRIBE,
@@ -464,7 +464,7 @@ export function SessionChrome(props: SessionChromeProps): ReactNode {
   const nameOf = (id: string): string => people.find(person => person.id === id)?.name ?? id
   const resolvedAgent = resolveSessionAgent(selectedOverrides, sessionId, view.items, people)
   const agentId = resolvedAgent?.builtin === true ? workSession?.agent : (resolvedAgent?.id ?? workSession?.agent)
-  const boundPerson = agentId === undefined ? undefined : people.find(person => person.id === agentId) as EnrichedPerson | undefined
+  const boundPerson = agentId === undefined ? undefined : people.find(person => person.id === agentId)
   const unifiedMode: UnifiedPermissionMode = presetToMode(permissionPreset)
     ?? (boundPerson?.autonomy === 'ask' || boundPerson?.autonomy === 'auto' || boundPerson?.autonomy === 'full'
       ? boundPerson.autonomy
@@ -570,8 +570,8 @@ export function SessionChrome(props: SessionChromeProps): ReactNode {
 
   const run = (name: string, input: Parameters<SessionContainer['act']>[1]): void => {
     void Promise.resolve(act(name, input)).then((result) => {
-      if (result !== undefined && !result.ok) {
-        const msg = 'reason' in result && typeof result.reason?.params?.['message'] === 'string' && result.reason.params['message'].trim() !== ''
+      if (!result.ok) {
+        const msg = 'reason' in result && typeof result.reason.params?.['message'] === 'string' && result.reason.params['message'].trim() !== ''
           ? result.reason.params['message']
           : t('actionFailed')
         push({ v: 'error', title: msg })

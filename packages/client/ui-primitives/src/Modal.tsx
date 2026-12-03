@@ -180,7 +180,7 @@ export function Modal({
       >
         <DialogScopeContext.Provider value={scope}>
           {headless
-            ? <>{showTrail === true && placement !== 'palette' && trail?.renderTrail(id)}{children}</>
+            ? <>{showTrail && placement !== 'palette' && trail?.renderTrail(id)}{children}</>
             : (
               <>
                 <div className={clsx(css.content, contentClassName)}>

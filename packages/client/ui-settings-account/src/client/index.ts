@@ -328,7 +328,7 @@ export function apply(ctx: Context): void {
       })
     },
     async configureOAuthProvider(input) {
-      const accountRemote = ctx.remote.account as typeof ctx.remote.account & {
+      const accountRemote = ctx.remote.account as {
         configureOAuthProvider?: (value: ConfigureOAuthClientInput) => Promise<RemoteResult<AccountView>>
       }
       if (accountRemote.configureOAuthProvider === undefined) throw new Error('account oauth configuration unavailable')
@@ -336,7 +336,7 @@ export function apply(ctx: Context): void {
       if (!result.ok) throw new Error('account oauth configuration failed')
     },
     async configureAndStartOAuth(input, intent) {
-      const accountRemote = ctx.remote.account as typeof ctx.remote.account & {
+      const accountRemote = ctx.remote.account as {
         configureOAuthProvider?: (value: ConfigureOAuthClientInput) => Promise<RemoteResult<AccountView>>
         startDeviceFlow?: (target: 'github', id?: string) => Promise<RemoteResult<AccountView>>
       }
@@ -355,7 +355,7 @@ export function apply(ctx: Context): void {
       })
     },
     async signInWithVerifiedToken(provider, token) {
-      const accountRemote = ctx.remote.account as typeof ctx.remote.account & {
+      const accountRemote = ctx.remote.account as {
         signInWithVerifiedToken?: (target: 'google' | 'github', value: string) => Promise<RemoteResult<AccountView>>
       }
       if (accountRemote.signInWithVerifiedToken === undefined) throw new Error('account verified token sign-in unavailable')
@@ -363,7 +363,7 @@ export function apply(ctx: Context): void {
       if (!result.ok) throw new Error('account verified token sign-in failed')
     },
     async startDeviceFlow(provider, clientId) {
-      const accountRemote = ctx.remote.account as typeof ctx.remote.account & {
+      const accountRemote = ctx.remote.account as {
         startDeviceFlow?: (target: 'github', id?: string) => Promise<RemoteResult<AccountView>>
       }
       const { startDeviceFlow } = accountRemote

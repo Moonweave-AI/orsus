@@ -159,7 +159,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
     if (dirty === true) setAsking(true)
     else onClose()
   }, [dirty, onClose])
-  const dirtyProps = (dirty === true && discard !== undefined ? { dirty, discard } : {}) as DialogDirty
+  const dirtyProps = (dirty === true ? { dirty, discard } : {}) as DialogDirty
   const bodyContent = (
     <>
       <div className={css.rows}>{children}</div>

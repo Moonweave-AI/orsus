@@ -35,7 +35,7 @@ function makeModel(extraKinds: Record<string, { items: readonly unknown[]; statu
       { id: 'atlas', kind: 'agent', name: 'Atlas', status: 'active' },
     ]),
     ...extraKinds,
-  } as never)
+  })
   const model = buildModel(state, TODAY, run as never, t, 'en', { activity: vi.fn() as never, undo: vi.fn() as never })
   return { model, run }
 }
@@ -251,9 +251,10 @@ describe('Peek & PeekParts', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Start run/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Stop' }))
     await waitFor(() => {
+      const runInput: unknown = expect.objectContaining({ task: 'CAN-1', title: 'CAN-1: Task One' })
       expect(run).toHaveBeenCalledWith(expect.objectContaining({
         action: 'startRun',
-        input: expect.objectContaining({ task: 'CAN-1', title: 'CAN-1: Task One' }),
+        input: runInput,
       }), false)
       expect(run).toHaveBeenCalledWith(expect.objectContaining({ action: 'stopRun' }), false)
     })

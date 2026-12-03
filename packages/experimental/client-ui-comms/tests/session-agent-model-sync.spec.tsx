@@ -367,9 +367,9 @@ describe('SessionAgentSeat model synchronization', () => {
 
     // Org Agent model is edited from Org & Agents -> person patch updates test-role-2 model to anthropic/claude-sonnet-4.
     currentPeople = [
-      people[0]!,
-      { ...people[1]!, rev: 2, model: 'anthropic/claude-sonnet-4' } as PersonEntity,
-      people[2]!,
+      people[0],
+      { ...people[1], rev: 2, model: 'anthropic/claude-sonnet-4' },
+      people[2],
     ]
     rerender(
       <SessionHeaderAgent
@@ -396,9 +396,9 @@ describe('SessionAgentSeat model synchronization', () => {
     // createSessionModelSync short-circuits with ZERO directory.select call and preserves reasoningEffort.
     env.setUserModelSelection({ provider: 'deepseek', model: 'deepseek-v4.1-flash', reasoningEffort: 'high' })
     currentPeople = [
-      people[0]!,
-      { ...people[1]!, rev: 3, model: 'deepseek/deepseek-v4.1-flash' } as PersonEntity,
-      people[2]!,
+      people[0],
+      { ...people[1], rev: 3, model: 'deepseek/deepseek-v4.1-flash' },
+      people[2],
     ]
     rerender(
       <SessionHeaderAgent
@@ -454,7 +454,7 @@ describe('syncActivity live session gating', () => {
         storeListeners.add(listener)
         return () => { storeListeners.delete(listener) }
       },
-    } as never as WorkspaceStore
+    } as never
 
     const statusSource = {
       getSnapshot: () => liveStatuses,
@@ -586,7 +586,7 @@ describe('syncActivity live session gating', () => {
         storeListeners.add(listener)
         return () => { storeListeners.delete(listener) }
       },
-    } as never as WorkspaceStore
+    } as never
     const ctx = {
       workspaceStore: store,
       locale: {
@@ -604,7 +604,7 @@ describe('syncActivity live session gating', () => {
         if (typeof dispose === 'function') cleanups.push(dispose)
       },
       provide: () => () => undefined,
-      get: (key: string) => modelEnv.ctx.get(key as never),
+      get: (key: string) => (modelEnv.ctx as { get(name: string): unknown }).get(key),
       inject: () => undefined,
     } as never as ClientContext
 
@@ -613,8 +613,8 @@ describe('syncActivity live session gating', () => {
 
     // Simulate remote person SSE patch while user is on Org & Agents (SessionHeaderAgent unmounted).
     currentPeople = [
-      currentPeople[0]!,
-      { ...currentPeople[1]!, rev: 2, model: 'anthropic/claude-sonnet-4' } as PersonEntity,
+      currentPeople[0],
+      { ...currentPeople[1], rev: 2, model: 'anthropic/claude-sonnet-4' },
     ]
     for (const listener of storeListeners) listener()
 

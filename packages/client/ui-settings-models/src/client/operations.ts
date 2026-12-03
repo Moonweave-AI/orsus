@@ -134,6 +134,16 @@ export function recommendedModelForProvider(
 }
 
 /**
+ * Read the model catalog from a Host whose session remote may not offer it.
+ * @param ctx - client context.
+ * @returns the catalog response, or undefined when the session remote or its catalog read is absent.
+ */
+export async function readModelCatalog(ctx: ClientContext): Promise<Awaited<ReturnType<ClientContext['remote']['session']['modelCatalog']>> | undefined> {
+  const session = ctx.remote.session as { readonly modelCatalog?: ClientContext['remote']['session']['modelCatalog'] } | undefined
+  return await session?.modelCatalog?.()
+}
+
+/**
  * Bind the page's Host operations to the plugin's own Remote namespaces.
  * @param ctx - the page plugin's context, which declares `remote.credentials`,
  * `remote.llm`, and `remote.settings` in its own `inject`.
@@ -174,10 +184,10 @@ export function createModelsOperations(ctx: ClientContext): ModelsOperations {
       return response.ok ? { kind: 'previewed', impact: response.value } : { kind: 'refused', message: response.error.message }
     },
     promoteDefaultModel: async (provider) => {
-      const catalog = await ctx.remote.session?.modelCatalog?.()
+      const catalog = await readModelCatalog(ctx)
       if (catalog === undefined || !catalog.ok) return
       const { default: currentDefault, routableProviders, groups } = catalog.value
-      const currentProvider = currentDefault?.provider
+      const currentProvider = (currentDefault as { readonly provider?: string } | undefined)?.provider
       const currentUsable = currentProvider !== undefined
         && routableProviders.includes(currentProvider)
         && groups.some(group => group.id === currentProvider && group.models.length > 0)

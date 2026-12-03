@@ -1,4 +1,5 @@
 /** Pure view model of the Home page: greeting, relative times, due labels, and the due instant that capture sends. */
+import { lab } from '@moonweaveai/dsh-client-ui-primitives'
 import type { TranslateNS } from '@moonweaveai/dsh-client-ui-slots'
 import type { HomeAgendaRow, HomeNeed, HomeRisk } from './entity.ts'
 import type { HomeKey, NS } from './locales.ts'
@@ -12,7 +13,6 @@ export type DueChoice = 'none' | 'today' | 'tomorrow' | 'monday'
 /** Due choices in menu order. */
 export const DUE_CHOICES: readonly DueChoice[] = ['none', 'today', 'tomorrow', 'monday']
 
-const MINUTE_MS = 60_000
 /** Milliseconds in one hour. */
 const HOUR_MS = 3_600_000
 const DAY_MS = 86_400_000
@@ -37,11 +37,7 @@ export function greetingKey(hour: number): 'greeting.morning' | 'greeting.aftern
  * @returns "just now", "3 min ago", "2 h ago", or "4 d ago".
  */
 export function agoText(t: HomeTranslate, at: number, now: number): string {
-  const minutes = Math.floor((now - at) / MINUTE_MS)
-  if (minutes < 1) return t('ago.now')
-  if (minutes < 60) return t('ago.minutes', { count: minutes })
-  const hours = Math.floor(minutes / 60)
-  return hours < 24 ? t('ago.hours', { count: hours }) : t('ago.days', { count: Math.floor(hours / 24) })
+  return lab.relativeAgeText(t, at, now)
 }
 
 /**
