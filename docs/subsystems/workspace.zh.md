@@ -657,6 +657,16 @@ Serve the catalog and coalesce bounded reads of the same public stream.
  */
 @Remote async search(request: FeedSearchRequest): Promise<FeedSearchResult>
 
+/**
+ * Search across all subscribed/collected snapshots and, when local matches are sparse or live mode is requested,
+ * concurrently query enabled public live adapters and free public discovery with graceful degradation.
+ * @param request - Free-text query, optional mediaType/source filter, limit, and live flag.
+ * @param signal - Optional caller cancellation signal.
+ * @param authorization - Optional model tool authorization context.
+ * @returns Deduplicated, ranked cross-source search hits with rich media metadata.
+ */
+async searchAcrossSources( request: FeedCrossSourceSearchRequest, signal: AbortSignal = this.invocationSignal(), authorization?: FeedModelAuthorization, ): Promise<FeedSearchResult>
+
 /** Read a retained item visible to the Host owner.
  * @param ref - Reference returned by a feed read or search.
  * @returns Retained body or summary coverage, or unavailable when the item is no longer visible.
@@ -1013,7 +1023,7 @@ Serve the catalog and coalesce bounded reads of the same public stream.
 @Remote async disconnectPlatformAccount(source: FeedSourceId): Promise<boolean>
 ```
 
-Types: [AppleNewsEditorialCacheConnection](workspace.zh.md#native-feed-authorization) · [AppleNewsNativeConnection](workspace.zh.md#native-feed-authorization) · [BeRealNativeAuthorization](workspace.zh.md#native-feed-authorization) · [BeRealNativeAuthorizationState](workspace.zh.md#native-feed-authorization) · [BeRealNativeCompletion](workspace.zh.md#native-feed-authorization) · [BeRealNativeConnection](workspace.zh.md#native-feed-authorization) · [DoubanNativeConnection](workspace.zh.md#native-feed-authorization) · [FeedAccountResult](../../packages/workspace/feed-collector/README.zh.md#use-this-package) · [FeedFlow](../../packages/workspace/feed-collector/README.zh.md#use-this-package) · [FeedItemRef](../../packages/workspace/feed-collector/README.zh.md#use-this-package) · [FeedItemResult](../../packages/workspace/feed-collector/README.zh.md#use-this-package) · [FeedReadResult](../../packages/workspace/feed-collector/README.zh.md#use-this-package) · [FeedSearchRequest](../../packages/workspace/feed-collector/README.zh.md#use-this-package) · [FeedSearchResult](../../packages/workspace/feed-collector/README.zh.md#use-this-package) · [FeedSource](../../packages/workspace/feed-collector/README.zh.md#use-this-package) · [FeedSourceId](../../packages/workspace/feed-collector/README.zh.md#use-this-package) · [FeedSubscriptionList](../../packages/workspace/feed-collector/README.zh.md#use-this-package) · [FeedSubscriptionRequest](../../packages/workspace/feed-collector/README.zh.md#use-this-package) · [IssuerAuthorization](../../packages/workspace/feed-collector/README.zh.md#use-this-package) · [IssuerCompletionResult](../../packages/workspace/feed-collector/README.zh.md#use-this-package) · [IssuerConnection](../../packages/workspace/feed-collector/README.zh.md#use-this-package) · [IssuerProviderId](../../packages/workspace/feed-collector/README.zh.md#use-this-package) · [LizhiNativeConnection](workspace.zh.md#native-feed-authorization) · [MailboxConnection](../../packages/workspace/feed-collector/README.zh.md#use-this-package) · [MailboxProviderId](../../packages/workspace/feed-collector/README.zh.md#use-this-package) · [MaimaiNativeAuthorization](workspace.zh.md#native-feed-authorization) · [MaimaiNativeAuthorizationState](workspace.zh.md#native-feed-authorization) · [MaimaiNativeCompletion](workspace.zh.md#native-feed-authorization) · [MaimaiNativeConnection](workspace.zh.md#native-feed-authorization) · [MastodonAttemptId](../../packages/workspace/feed-collector/README.zh.md#use-this-package) · [MastodonAuthorization](../../packages/workspace/feed-collector/README.zh.md#use-this-package) · [MastodonConnection](../../packages/workspace/feed-collector/README.zh.md#use-this-package) · [PlatformAccountConnection](workspace.zh.md#native-feed-authorization) · [WechatSetupCandidateId](workspace.zh.md#native-feed-authorization) · [WechatSetupState](workspace.zh.md#native-feed-authorization) · [YangshipinNativeAuthorization](workspace.zh.md#native-feed-authorization) · [YangshipinNativeAuthorizationState](workspace.zh.md#native-feed-authorization) · [YangshipinNativeChallengeAnswer](workspace.zh.md#native-feed-authorization) · [YangshipinNativeCompletion](workspace.zh.md#native-feed-authorization) · [YangshipinNativeConnection](workspace.zh.md#native-feed-authorization)
+Types: [AppleNewsEditorialCacheConnection](workspace.zh.md#native-feed-authorization) · [AppleNewsNativeConnection](workspace.zh.md#native-feed-authorization) · [BeRealNativeAuthorization](workspace.zh.md#native-feed-authorization) · [BeRealNativeAuthorizationState](workspace.zh.md#native-feed-authorization) · [BeRealNativeCompletion](workspace.zh.md#native-feed-authorization) · [BeRealNativeConnection](workspace.zh.md#native-feed-authorization) · [DoubanNativeConnection](workspace.zh.md#native-feed-authorization) · [FeedAccountResult](../../packages/workspace/feed-collector/README.zh.md#use-this-package) · [FeedCrossSourceSearchRequest](../../packages/workspace/feed-collector/README.zh.md#use-this-package) · [FeedFlow](../../packages/workspace/feed-collector/README.zh.md#use-this-package) · [FeedItemRef](../../packages/workspace/feed-collector/README.zh.md#use-this-package) · [FeedItemResult](../../packages/workspace/feed-collector/README.zh.md#use-this-package) · [FeedModelAuthorization](../../packages/workspace/feed-collector/README.zh.md#use-this-package) · [FeedReadResult](../../packages/workspace/feed-collector/README.zh.md#use-this-package) · [FeedSearchRequest](../../packages/workspace/feed-collector/README.zh.md#use-this-package) · [FeedSearchResult](../../packages/workspace/feed-collector/README.zh.md#use-this-package) · [FeedSource](../../packages/workspace/feed-collector/README.zh.md#use-this-package) · [FeedSourceId](../../packages/workspace/feed-collector/README.zh.md#use-this-package) · [FeedSubscriptionList](../../packages/workspace/feed-collector/README.zh.md#use-this-package) · [FeedSubscriptionRequest](../../packages/workspace/feed-collector/README.zh.md#use-this-package) · [IssuerAuthorization](../../packages/workspace/feed-collector/README.zh.md#use-this-package) · [IssuerCompletionResult](../../packages/workspace/feed-collector/README.zh.md#use-this-package) · [IssuerConnection](../../packages/workspace/feed-collector/README.zh.md#use-this-package) · [IssuerProviderId](../../packages/workspace/feed-collector/README.zh.md#use-this-package) · [LizhiNativeConnection](workspace.zh.md#native-feed-authorization) · [MailboxConnection](../../packages/workspace/feed-collector/README.zh.md#use-this-package) · [MailboxProviderId](../../packages/workspace/feed-collector/README.zh.md#use-this-package) · [MaimaiNativeAuthorization](workspace.zh.md#native-feed-authorization) · [MaimaiNativeAuthorizationState](workspace.zh.md#native-feed-authorization) · [MaimaiNativeCompletion](workspace.zh.md#native-feed-authorization) · [MaimaiNativeConnection](workspace.zh.md#native-feed-authorization) · [MastodonAttemptId](../../packages/workspace/feed-collector/README.zh.md#use-this-package) · [MastodonAuthorization](../../packages/workspace/feed-collector/README.zh.md#use-this-package) · [MastodonConnection](../../packages/workspace/feed-collector/README.zh.md#use-this-package) · [PlatformAccountConnection](workspace.zh.md#native-feed-authorization) · [WechatSetupCandidateId](workspace.zh.md#native-feed-authorization) · [WechatSetupState](workspace.zh.md#native-feed-authorization) · [YangshipinNativeAuthorization](workspace.zh.md#native-feed-authorization) · [YangshipinNativeAuthorizationState](workspace.zh.md#native-feed-authorization) · [YangshipinNativeChallengeAnswer](workspace.zh.md#native-feed-authorization) · [YangshipinNativeCompletion](workspace.zh.md#native-feed-authorization) · [YangshipinNativeConnection](workspace.zh.md#native-feed-authorization)
 
 Source: [`packages/workspace/feed-collector/src/index.ts`](../../packages/workspace/feed-collector/src/index.ts)
 
@@ -3163,6 +3173,43 @@ async setMember(spaceId: string, principalId: string, role: MemberRecord['role']
  * @returns the new owner membership, or undefined when the space is absent, archived, or already has a human owner.
  */
 async provisionLocalOwner(spaceId: string, displayName: string): Promise<MemberRecord | undefined>
+
+/**
+ * Provision a verified account as an active owner of a Space.
+ * @param spaceId - active space id.
+ * @param identity - verified account identity.
+ * @returns the active owner membership, or undefined when the space is absent or inactive.
+ */
+async provisionAccountOwner(spaceId: string, identity: AccountSpaceOwnerIdentity): Promise<MemberRecord | undefined>
+
+/**
+ * Ensure a verified account owns at least one active Space. Migrates an unclaimed local-only Space
+ * when no account owns it yet; otherwise creates a dedicated clean personal Space for the account.
+ * @param identity - verified account identity.
+ * @returns the resolved or created Space and its canonical account principal id.
+ */
+async ensureAccountOwnerSpace( identity: AccountSpaceOwnerIdentity, ): Promise<{ readonly space: Stored<SpaceRecord>; readonly principalId: string }>
+
+/**
+ * Ensure at least one clean active Space exists on first boot and has a local owner.
+ * Creates no sample content or demo entities.
+ * @param displayName - display name for the local owner principal.
+ * @param title - title of the newly created Space when none exists.
+ * @returns the existing or newly created Space and its active human owner principal id.
+ */
+async ensureCleanPersonalSpace( displayName: string, title: string = 'Personal', ): Promise<{ readonly space: Stored<SpaceRecord>; readonly principalId: string }>
+
+/**
+ * Set the host account visibility scope for host-level Space listings and Space creation.
+ * @param scope - unrestricted anonymous local mode, signed-in account scope, or signed-out isolation.
+ */
+setAccountScope(scope: SpaceAccountScope): void
+
+/**
+ * Read the current host account visibility scope.
+ * @returns active scope controlling host-level Space listings.
+ */
+getAccountScope(): SpaceAccountScope
 
 /**
  * One principal.
@@ -5422,7 +5469,7 @@ Host service backing the generated `ctx.remote.workspace` namespace.
  * @param request - directory path to register.
  * @returns the Workspace and whether this call created it.
  */
-@Remote('create') create(request: WorkspaceCreateRequest): Promise<WorkspaceCreateValue>
+@Remote('create') async create(request: WorkspaceCreateRequest): Promise<WorkspaceCreateValue>
 
 /**
  * Initialize or reuse the default Workspace during first-use startup. The

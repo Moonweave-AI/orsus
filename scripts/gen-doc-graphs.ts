@@ -1171,6 +1171,14 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Registers entity kinds and actions, runs every action for members and agents with authority, activity rows, and undo, and publishes entity patches with revisions.',
   },
   {
+    key: 'workspaceComms',
+    pkg: 'experimental-workspace-comms',
+    title: 'Workspace communication',
+    mode: 'core',
+    consumers: ['experimental-client-workspace-store'],
+    note: 'Registers the communication entity kinds and actions on the workspace domain: groups, messages, work sessions, Inbox items, allowances, and checkpoints.',
+  },
+  {
     key: 'workspace',
     pkg: 'experimental-workspace-domain',
     title: 'Workspace Remote controller',

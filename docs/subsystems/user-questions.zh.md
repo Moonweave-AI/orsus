@@ -260,18 +260,16 @@ async askTimed( request: AskUserQuestionRequest & { agent: Agent }, callId: Tool
 /**
  * Ask the scoped answerer waterfall and wait for the user's answer.
  *
- * When a caller supplies an agent, human interaction is valid only for the
- * exact live runtime root. Runtime ownership, not durable session lineage,
- * decides this boundary: an owned child has no human answerer and would
- * block forever, while a lineage-bearing session resumed as a new runtime
- * root may ask normally.
+ * When a caller supplies a delegated child agent whose `parentSession` chain
+ * reaches a live runtime root, the prompt routes to that root so the user
+ * sees it inline inside the root Work Session.
  *
  * @param request Questions, owner agent, and abort signal.
  * @returns The answer chosen or typed by the human.
  * @throws {UserQuestionError} code `ASK_ABORTED` when the supplied signal
  *   is already or becomes aborted, `CALLER_NOT_LIVE` when a supplied agent
  *   is not the registry's exact live instance, or `DELEGATED_CALLER` when
- *   that live agent is owned by another agent.
+ *   that live agent is owned by another agent without a live root ancestor.
  */
 async ask(request: AskUserQuestionRequest): Promise<AskUserQuestionAnswer>
 ```

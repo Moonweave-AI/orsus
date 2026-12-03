@@ -678,6 +678,25 @@ Controller of the `workspace` namespace.
 
 Source: [`packages/experimental/workspace-domain/src/controller.ts`](../../packages/experimental/workspace-domain/src/controller.ts)
 
+<a id="ctxworkspacecomms--workspacecommsservice"></a>
+
+### `ctx.workspaceComms` — `WorkspaceCommsService`
+
+Host lookup of Work Session to Resident bindings owned by `workspace-comms`.
+
+```ts cordis-catalog
+/**
+ * Read the Resident bound to a product Work Session, if any.
+ * @param sessionId - product Session id.
+ * @returns the bound Resident id, or undefined when the Session has no Work Session binding.
+ */
+boundResidentId(sessionId: SessionId): ResidentId | undefined
+```
+
+Types: [ResidentId](resident.md) · [SessionId](core.md)
+
+Source: [`packages/experimental/workspace-comms/src/index.ts`](../../packages/experimental/workspace-comms/src/index.ts)
+
 <a id="ctxworkspacedomain--workspacedomainservice"></a>
 
 ### `ctx.workspaceDomain` — `WorkspaceDomainService`
@@ -781,6 +800,26 @@ watch(listener: (change: WorkspaceChange) => void): () => void
  * @returns a promise that never rejects.
  */
 flush(): Promise<void>
+
+/**
+ * Run or await the pending replay of a settled approval item idempotently.
+ * @param itemId - inbox item id of the approval.
+ * @param actor - member settling the approval.
+ * @returns the replayed action result, or undefined when the item is not a pending workspace action or was denied.
+ */
+settlePending(itemId: string, actor: WorkspaceActor): Promise<ActResult | undefined>
+
+/**
+ * Names of all currently registered entity kinds, sorted alphabetically.
+ * @returns registered kind names.
+ */
+listKinds(): readonly string[]
+
+/**
+ * Names of all currently registered actions, sorted alphabetically.
+ * @returns registered action names.
+ */
+listActions(): readonly string[]
 ```
 
 Source: [`packages/experimental/workspace-domain/src/definition.ts`](../../packages/experimental/workspace-domain/src/definition.ts)

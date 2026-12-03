@@ -298,18 +298,20 @@ circleHistory(id: CircleId, limit: number, beforeRevision?: number): readonly Ci
  * Read one circle.
  * @param id - circle to read.
  * @param includeArchived - whether to include an archived circle.
+ * @param spaceId - optional Space filter; defaults to the active organization Space when available.
  * @returns the circle, or `undefined` when none has that id.
  * @throws OrgClosed when the registry is shutting down.
  */
-circle(id: CircleId, includeArchived?: boolean): Circle | undefined
+circle(id: CircleId, includeArchived?: boolean, spaceId?: string): Circle | undefined
 
 /**
  * Read circles in insertion order.
  * @param includeArchived - whether to include archived circles.
+ * @param spaceId - optional Space filter; defaults to the active organization Space when available.
  * @returns the stored circles.
  * @throws OrgClosed when the registry is shutting down.
  */
-circles(includeArchived?: boolean): readonly Circle[]
+circles(includeArchived?: boolean, spaceId?: string): readonly Circle[]
 
 /**
  * Store a role in an existing circle.

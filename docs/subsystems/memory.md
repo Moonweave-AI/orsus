@@ -312,6 +312,18 @@ abstract invalidate(id: FactId, at: Date, reason: string, actor: MemoryActor): P
 abstract correctFact( resident: ResidentId, fact: FactId, at: Date, reason: string, actor: MemoryActor, ): Promise<void>
 
 /**
+ * Raise one currently valid fact to `verified` after a human confirmed it. The fact is replaced, at `at`, by a copy
+ * with the same statement, entities, and source whose trust is `verified`; the original keeps its history.
+ * @param resident - resident that owns the fact.
+ * @param fact - fact id to confirm.
+ * @param at - first instant at which the verified copy holds; not earlier than the fact's `validFrom`.
+ * @returns the id of the verified copy.
+ * @throws {MemoryError} `MEMORY_FACT_NOT_FOUND` when the fact is missing, belongs to another resident, or is not
+ * current; `MEMORY_INVALID_INTERVAL` when `at` precedes its `validFrom`. Nothing changes.
+ */
+async confirmFact(resident: ResidentId, fact: FactId, at: Date): Promise<FactId>
+
+/**
  * Merge duplicates, invalidate contradicted facts, decay unused facts, and refresh the self-summary of one resident.
  * @param resident - whose memory to consolidate.
  * @param window - the creation-time range of facts and episodes to examine.

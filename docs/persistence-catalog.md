@@ -1090,7 +1090,7 @@ Source: [`packages/core/session/src/types.ts:343`](../packages/core/session/src/
 
 Types: [TeamId](subsystems/agent-team.md)
 
-Source: [`packages/experimental/agent-team/src/types.ts:490`](../packages/experimental/agent-team/src/types.ts)
+Source: [`packages/experimental/agent-team/src/types.ts:491`](../packages/experimental/agent-team/src/types.ts)
 
 <a id="teaminsight--log-only"></a>
 
@@ -1103,7 +1103,7 @@ Source: [`packages/experimental/agent-team/src/types.ts:490`](../packages/experi
 
 Types: [TeamId](subsystems/agent-team.md)
 
-Source: [`packages/experimental/agent-team/src/types.ts:492`](../packages/experimental/agent-team/src/types.ts)
+Source: [`packages/experimental/agent-team/src/types.ts:493`](../packages/experimental/agent-team/src/types.ts)
 
 <a id="teammember--log-only"></a>
 
@@ -1116,7 +1116,7 @@ Source: [`packages/experimental/agent-team/src/types.ts:492`](../packages/experi
 
 Types: [TeamId](subsystems/agent-team.md) · [TeamMemberSnapshot](subsystems/agent-team.md)
 
-Source: [`packages/experimental/agent-team/src/types.ts:473`](../packages/experimental/agent-team/src/types.ts)
+Source: [`packages/experimental/agent-team/src/types.ts:474`](../packages/experimental/agent-team/src/types.ts)
 
 <a id="teammessagedelivered--log-only"></a>
 
@@ -1134,7 +1134,7 @@ Source: [`packages/experimental/agent-team/src/types.ts:473`](../packages/experi
 
 Types: [TeamId](subsystems/agent-team.md) · [TeamMessageId](subsystems/agent-team.md)
 
-Source: [`packages/experimental/agent-team/src/types.ts:479`](../packages/experimental/agent-team/src/types.ts)
+Source: [`packages/experimental/agent-team/src/types.ts:480`](../packages/experimental/agent-team/src/types.ts)
 
 <a id="teammessagequeued--log-only"></a>
 
@@ -1147,7 +1147,7 @@ Source: [`packages/experimental/agent-team/src/types.ts:479`](../packages/experi
 
 Types: [TeamId](subsystems/agent-team.md) · [TeamMessageSnapshot](subsystems/agent-team.md)
 
-Source: [`packages/experimental/agent-team/src/types.ts:477`](../packages/experimental/agent-team/src/types.ts)
+Source: [`packages/experimental/agent-team/src/types.ts:478`](../packages/experimental/agent-team/src/types.ts)
 
 <a id="teamspan--log-only"></a>
 
@@ -1160,7 +1160,7 @@ Source: [`packages/experimental/agent-team/src/types.ts:477`](../packages/experi
 
 Types: [TeamId](subsystems/agent-team.md)
 
-Source: [`packages/experimental/agent-team/src/types.ts:488`](../packages/experimental/agent-team/src/types.ts)
+Source: [`packages/experimental/agent-team/src/types.ts:489`](../packages/experimental/agent-team/src/types.ts)
 
 <a id="teamstate--log-only"></a>
 
@@ -1173,7 +1173,7 @@ Source: [`packages/experimental/agent-team/src/types.ts:488`](../packages/experi
 
 Types: [TeamId](subsystems/agent-team.md)
 
-Source: [`packages/experimental/agent-team/src/types.ts:494`](../packages/experimental/agent-team/src/types.ts)
+Source: [`packages/experimental/agent-team/src/types.ts:495`](../packages/experimental/agent-team/src/types.ts)
 
 <a id="teamtask--log-only"></a>
 
@@ -1186,7 +1186,7 @@ Source: [`packages/experimental/agent-team/src/types.ts:494`](../packages/experi
 
 Types: [TeamId](subsystems/agent-team.md) · [TeamTaskSnapshot](subsystems/agent-team.md)
 
-Source: [`packages/experimental/agent-team/src/types.ts:475`](../packages/experimental/agent-team/src/types.ts)
+Source: [`packages/experimental/agent-team/src/types.ts:476`](../packages/experimental/agent-team/src/types.ts)
 
 <a id="teamwave--log-only"></a>
 
@@ -1199,7 +1199,7 @@ Source: [`packages/experimental/agent-team/src/types.ts:475`](../packages/experi
 
 Types: [TeamId](subsystems/agent-team.md)
 
-Source: [`packages/experimental/agent-team/src/types.ts:486`](../packages/experimental/agent-team/src/types.ts)
+Source: [`packages/experimental/agent-team/src/types.ts:487`](../packages/experimental/agent-team/src/types.ts)
 
 ### `todo/*`
 
@@ -4067,7 +4067,7 @@ Attribution-only additions: `inbox_decision`, `native-attempt`, `native-context`
 
 SHA-256: `60742c497525019b9b71cf5bf577bf1086ac94daeb8474af9843d6554564eabd`
 
-Sources: [`packages/experimental/duty/src/types.ts:367`](../packages/experimental/duty/src/types.ts)
+Sources: [`packages/experimental/duty/src/types.ts:372`](../packages/experimental/duty/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -5970,7 +5970,7 @@ Sources: [`packages/experimental/agent-team/src/types.ts:205`](../packages/exper
 
 SHA-256: `2eafefdc6f79a4922d68a787a09eaf4dd2b2369c3777fba4c05e800b5678ac8e`
 
-Sources: [`packages/experimental/agent-team/src/types.ts:293`](../packages/experimental/agent-team/src/types.ts)
+Sources: [`packages/experimental/agent-team/src/types.ts:294`](../packages/experimental/agent-team/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -5990,7 +5990,7 @@ Sources: [`packages/experimental/agent-team/src/types.ts:293`](../packages/exper
 
 SHA-256: `2152caf1a71e588e4df2358a806dea24936c1c47131134f01a12939d12cdc0c0`
 
-Sources: [`packages/experimental/agent-team/src/types.ts:302`](../packages/experimental/agent-team/src/types.ts)
+Sources: [`packages/experimental/agent-team/src/types.ts:303`](../packages/experimental/agent-team/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -7497,7 +7497,7 @@ Sources: [`packages/llm/llm/src/types.ts:161`](../packages/llm/llm/src/types.ts)
 
 SHA-256: `85cf9ce3b782e33bf69d021cd9211510dc6e0f276984c55722e5087ee7b984d3`
 
-Sources: [`packages/experimental/agent-team/src/types.ts:490`](../packages/experimental/agent-team/src/types.ts)
+Sources: [`packages/experimental/agent-team/src/types.ts:491`](../packages/experimental/agent-team/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -7623,7 +7623,7 @@ Sources: [`packages/core/agent/src/types.ts:96`](../packages/core/agent/src/type
 
 SHA-256: `f30fc2dae45994eef1b60834ee6cf75ee540465965bf9e2cbcea67b777a0bdf5`
 
-Sources: [`packages/experimental/agent-team/src/types.ts:492`](../packages/experimental/agent-team/src/types.ts)
+Sources: [`packages/experimental/agent-team/src/types.ts:493`](../packages/experimental/agent-team/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -9153,7 +9153,7 @@ Sources: [`packages/web/web-search-cantilune/src/provider.ts:61`](../packages/we
 
 SHA-256: `1916f884344c4410b1cb4901abc00d8b8070415ee669e4fde5b6d1435f85718b`
 
-Sources: [`packages/experimental/agent-team/src/types.ts:473`](../packages/experimental/agent-team/src/types.ts)
+Sources: [`packages/experimental/agent-team/src/types.ts:474`](../packages/experimental/agent-team/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -9181,7 +9181,7 @@ Sources: [`packages/core/session/src/types.ts:343`](../packages/core/session/src
 
 SHA-256: `ea08ec1df0c33108fd03345b9af199cf04dea450aa045d3c683f216311403403`
 
-Sources: [`packages/experimental/agent-team/src/types.ts:477`](../packages/experimental/agent-team/src/types.ts)
+Sources: [`packages/experimental/agent-team/src/types.ts:478`](../packages/experimental/agent-team/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -9195,7 +9195,7 @@ Sources: [`packages/experimental/agent-team/src/types.ts:477`](../packages/exper
 
 SHA-256: `0bcfaf5566d271028429ac7b562cb59053c9d78b8ae14708c35fac835108d1b1`
 
-Sources: [`packages/experimental/agent-team/src/types.ts:479`](../packages/experimental/agent-team/src/types.ts)
+Sources: [`packages/experimental/agent-team/src/types.ts:480`](../packages/experimental/agent-team/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -9319,7 +9319,7 @@ Sources: [`packages/compaction/compaction/src/types.ts:82`](../packages/compacti
 
 SHA-256: `2afad46cb0a3ba49e345271cc81b1ffd7bd360e7a477c2b355ea4d88ba5a52a1`
 
-Sources: [`packages/experimental/agent-team/src/types.ts:488`](../packages/experimental/agent-team/src/types.ts)
+Sources: [`packages/experimental/agent-team/src/types.ts:489`](../packages/experimental/agent-team/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -9372,7 +9372,7 @@ Sources: [`packages/compaction/compaction-image-offload/src/projection.ts:25`](.
 
 SHA-256: `a40d12070f6f4a124f32fb3cc86e7857554702e32f0eda3080a25c4b9ac9b18c`
 
-Sources: [`packages/experimental/agent-team/src/types.ts:475`](../packages/experimental/agent-team/src/types.ts)
+Sources: [`packages/experimental/agent-team/src/types.ts:476`](../packages/experimental/agent-team/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -9386,7 +9386,7 @@ Sources: [`packages/experimental/agent-team/src/types.ts:475`](../packages/exper
 
 SHA-256: `5e88d1251c7a5cc19b34aa9579ff4fabad71a33ebdaba335baac1c3b5e9a28c0`
 
-Sources: [`packages/experimental/agent-team/src/types.ts:494`](../packages/experimental/agent-team/src/types.ts)
+Sources: [`packages/experimental/agent-team/src/types.ts:495`](../packages/experimental/agent-team/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -9400,7 +9400,7 @@ Sources: [`packages/experimental/agent-team/src/types.ts:494`](../packages/exper
 
 SHA-256: `f004177f7c4f3dc7702474f7bbb7a3dfa60d81229b9099dae13a153623d22f90`
 
-Sources: [`packages/experimental/agent-team/src/types.ts:486`](../packages/experimental/agent-team/src/types.ts)
+Sources: [`packages/experimental/agent-team/src/types.ts:487`](../packages/experimental/agent-team/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|

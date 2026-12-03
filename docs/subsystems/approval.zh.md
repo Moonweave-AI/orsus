@@ -116,6 +116,30 @@ Approval service that applies session policy before answerers and logs every ask
 setPolicy(agent: Agent, policy: ApprovalPolicy): void
 
 /**
+ * List active in-flight approval requests, optionally filtered to one Session or its descendants.
+ * @param sessionId - when supplied, returns requests belonging to this Session or rooted at it.
+ * @returns detached snapshots of matching pending requests.
+ */
+listPending(sessionId?: SessionId): PendingApprovalSnapshot[]
+
+/**
+ * Settle one in-flight approval request by id.
+ * @param requestId - identifier of the pending request.
+ * @param outcome - decision to apply.
+ * @param origin - optional decision origin recorded on `approval/decided`.
+ * @returns true when a matching in-flight request was settled; false otherwise.
+ */
+resolvePending(requestId: ApprovalRequestId, outcome: ApprovalOutcome, origin?: ApprovalDecisionOrigin): boolean
+
+/**
+ * Re-dispatch every in-flight approval for a Session (or its child Sessions) across the `approval/request`
+ * waterfall with `replayed: true` so a re-attached Client UI immediately renders the live approval card.
+ * @param sessionId - Session (or root Session) whose pending approvals should replay.
+ * @returns number of in-flight approvals re-dispatched.
+ */
+replayPending(sessionId: SessionId): number
+
+/**
  * Ask the composed answerers to decide one readonly same-process request.
  * The service borrows the request, agent, session, and live signal directly.
  * The request requires an open turn because the audit pair must be enclosed
@@ -171,7 +195,7 @@ effectivePolicy(session: Session): ApprovalPolicy
 overrideOf(session: Session): ApprovalPolicy | undefined
 ```
 
-Types: [Agent](core.zh.md) · [Session](session.zh.md) · [ToolCallId](core.zh.md)
+Types: [Agent](core.zh.md) · [Session](session.zh.md) · [SessionId](core.zh.md) · [ToolCallId](core.zh.md)
 
 Source: [`packages/interaction/user-approval/src/index.ts`](../../packages/interaction/user-approval/src/index.ts)
 

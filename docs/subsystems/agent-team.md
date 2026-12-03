@@ -10,13 +10,14 @@ Types shared by the experimental implicit-root Team domain, model tools, and hos
 
 ```ts type-equiv
 /** Whole durable value written on every teammate lifecycle change. */
-interface TeamMemberSnapshot {
+interface TeamMemberSnapshot extends OrgMemberIdentity {
   readonly id: SessionId
   readonly name: string
   readonly description: string
   readonly provider: string
   readonly context: 'fresh' | 'fork'
   readonly phase: TeamMemberPhase
+  readonly model?: string
   readonly error?: string
 }
 ```
@@ -81,12 +82,14 @@ The Lead Session publishes `SessionProjectionMap.agentTeam` with durable roster 
 
 ```ts type-equiv
 /** One durable roster row published through the `agentTeam` Session projection. */
-interface TeamMemberProjection {
+interface TeamMemberProjection extends OrgMemberIdentity {
   readonly id: SessionId
   readonly name: string
   readonly role: 'lead' | 'teammate'
   /** Durable lifecycle; the Lead row is always `active`. Turn activity comes from Session status. */
   readonly phase: TeamMemberPhase
+  readonly description?: string
+  readonly model?: string
   readonly error?: string
 }
 ```
@@ -116,6 +119,11 @@ interface TeamTaskView {
 interface TeamProjection {
   readonly members: TeamMemberProjection[]
   readonly tasks: TeamTaskView[]
+  readonly waves?: SwarmWaveSnapshot[]
+  readonly spans?: SwarmSpanSnapshot[]
+  readonly handoffs?: SwarmHandoffSnapshot[]
+  readonly insights?: SwarmInsightSnapshot[]
+  readonly stateTransitions?: SwarmStateTransitionSnapshot[]
   readonly failure?: string
 }
 ```
@@ -201,6 +209,38 @@ listTasks(caller: Agent): TeamTaskView[]
 async updateTask(caller: Agent, request: UpdateTeamTaskRequest): Promise<TeamTaskView>
 
 /**
+ * Fan out a parallel DAG wave of scoped worker subtasks with isolated contexts.
+ * @param caller - exact live Team Lead Agent.
+ * @param request - wave label, task definitions, providers, and abort signal.
+ * @returns created wave, mapped tasks, spawned teammates, blocked task ids, and synthesis summary.
+ */
+async dispatchWave(caller: Agent, request: DispatchSwarmWaveRequest): Promise<DispatchSwarmWaveResult>
+
+/**
+ * Transfer ownership or delegate work using a compressed ContextPacket.
+ * @param caller - exact live sending Team member.
+ * @param request - target member, structured context packet fields, and abort signal.
+ * @returns recorded handoff snapshot and accepted inbox message id.
+ */
+async handoffTeammate(caller: Agent, request: HandoffTeammateRequest): Promise<HandoffTeammateResult>
+
+/**
+ * Record or update a verified node in the Team's shared Blackboard / Memory Graph.
+ * @param caller - exact live Team member authoring the insight.
+ * @param request - key, category, summary, confidence, tags, and outgoing links.
+ * @returns committed insight node.
+ */
+async recordInsight(caller: Agent, request: RecordTeamInsightRequest): Promise<SwarmInsightSnapshot>
+
+/**
+ * Query the Team's shared Blackboard / Memory Graph.
+ * @param caller - exact live Team member reading shared memory.
+ * @param query - optional kind, tag, author, search text, and limit filters.
+ * @returns matching shared insight nodes.
+ */
+queryMemory(caller: Agent, query?: QueryTeamMemoryRequest): SwarmInsightSnapshot[]
+
+/**
  * Wait for the next Team-domain or member-status change.
  * @param caller - exact live Team member waiting for activity.
  * @param timeoutMs - bounded wait duration from ten seconds through one hour.
@@ -218,6 +258,26 @@ async waitForChange(caller: Agent, timeoutMs: number, signal: AbortSignal): Prom
 interrupt(caller: Agent, targetName: string): { previousStatus: 'running' | 'inactive' }
 
 /**
+ * List active Org Resident agents mounted on the Host context for Swarm binding and prompting.
+ * @returns active Org residents, or an empty array when Org services are absent.
+ */
+listOrgResidents(): ResolvedOrgResident[]
+
+/**
+ * Resolve the Org Resident bound to one Team Lead Session, if any.
+ * @param rootId - Lead Session identity.
+ * @returns resolved Lead Org resident, or undefined when unbound.
+ */
+resolveLeadOrgResident(rootId: SessionId): ResolvedOrgResident | undefined
+
+/**
+ * Resolve Swarm Mode orchestration preferences persisted on one Lead Session, if any.
+ * @param rootId - Lead Session identity.
+ * @returns resolved Swarm Mode preferences, or undefined when unset.
+ */
+resolveSessionSwarmMode(rootId: SessionId): ResolvedSessionSwarmMode | undefined
+
+/**
  * Resolve a caller without throwing, used by scoped-tool installation and observers.
  * @param agent - candidate exact live Agent.
  * @returns Team membership, or undefined for non-Team subagents and stale identities.
@@ -225,7 +285,7 @@ interrupt(caller: Agent, targetName: string): { previousStatus: 'running' | 'ina
 tryMembership(agent: Agent): TeamMembership | undefined
 ```
 
-Types: [Agent](core.md)
+Types: [Agent](core.md) · [SessionId](core.md)
 
 Source: [`packages/experimental/agent-team/src/index.ts`](../../packages/experimental/agent-team/src/index.ts)
 <!-- END GENERATED cordis-surface -->

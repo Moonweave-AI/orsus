@@ -96,6 +96,28 @@ Owns the deployment's configured permission presets, the fixed Auto integration 
 @Remote('catalog') catalog(): PermissionCatalog
 
 /**
+ * List active in-flight approval requests for a Session (including its delegated child Sessions).
+ * @param sessionId - Session (or root Session) whose live pending approvals to query.
+ * @returns detached snapshots of live pending approvals.
+ */
+@Remote('pendingApprovals') pendingApprovals(sessionId: SessionId): PendingApprovalSnapshot[]
+
+/**
+ * Settle one in-flight approval request from a re-attached Client UI.
+ * @param requestId - identifier of the pending approval request.
+ * @param outcome - interactive decision chosen by the user.
+ * @returns true when the pending approval was still live and settled.
+ */
+@Remote('resolvePendingApproval') resolvePendingApproval(requestId: ApprovalRequestId, outcome: 'allowed-once' | 'rejected'): boolean
+
+/**
+ * Replay all live pending approvals for a Session across the `approval/request` waterfall.
+ * @param sessionId - Session (or root Session) that just attached in the UI.
+ * @returns number of live approvals re-dispatched.
+ */
+@Remote('replayPendingApprovals') replayPendingApprovals(sessionId: SessionId): number
+
+/**
  * Publish the fixed current-session Auto preset for the calling
  * integration's effect lifetime.
  * @param admit - synchronous gate run before live Auto selection or restore.
@@ -140,7 +162,7 @@ optionOf(name: string): PresetOption
 set(session: Session, name: string): void
 ```
 
-Types: [Session](session.md)
+Types: [PendingApprovalSnapshot](approval.md) · [Session](session.md) · [SessionId](core.md)
 
 Source: [`packages/interaction/permission-presets/src/index.ts`](../../packages/interaction/permission-presets/src/index.ts)
 
