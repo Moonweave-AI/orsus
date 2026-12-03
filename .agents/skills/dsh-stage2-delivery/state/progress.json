@@ -14,14 +14,13 @@
   "S0-3": {
    "branch": "s2/S0/S0-3",
    "merged": "2026-12-03"
-  }
- },
- "inProgress": {
+  },
   "S0-4": {
    "branch": "s2/S0/S0-4",
-   "started": "2026-12-03"
+   "merged": "2026-12-03"
   }
  },
+ "inProgress": {},
  "parked": {
   "S0-5": {
    "condition": "owner decision",
@@ -55,6 +54,12 @@
    "wp": "S0-3",
    "what": "webhook verified option removed: needs an upgrade guide; docs/cookbook/writing-a-trigger-source pair line 25 still says Host configuration can set verified; autonomy README lists MCP resource tools as not runnable by residents",
    "fix": "S0-2"
+  },
+  {
+   "id": "D-S0-3",
+   "wp": "S0-4",
+   "what": "generated docs (tool catalog memory_remember cites/requestVerified, config catalog trustedResultTools, cordis catalog) need regeneration; snapshots carrying memory tool schemas may change",
+   "fix": "S0 pass"
   }
  ],
  "extra": {},
