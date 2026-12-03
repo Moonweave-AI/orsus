@@ -200,6 +200,10 @@
   "S1-10-fix-3": {
    "branch": "s2/S1/S1-10-fix-3",
    "started": "2026-12-03"
+  },
+  "G-S0-fix-23": {
+   "branch": "s2/G-S0/G-S0-fix-23",
+   "started": "2026-12-03"
   }
  },
  "parked": {
