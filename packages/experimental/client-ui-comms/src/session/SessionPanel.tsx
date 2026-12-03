@@ -7,13 +7,12 @@ import {
 import type { AllowanceEntity, CheckpointEntity, PersonEntity, SessionEntity } from '../kinds.ts'
 import { CheckpointList, type CheckpointRequest } from './CheckpointList.tsx'
 import type { GrantChoice } from './CapabilityRequests.tsx'
-import type { SessionPluginItem } from './container.ts'
-import { GrantsPopover, type PluginAccessLevel, type UnifiedPermissionMode } from './GrantsPopover.tsx'
+import { GrantsPopover, type SessionPermissionControlsProps } from './GrantsPopover.tsx'
 import type { SessionTranslate } from './translate.ts'
 import css from './SessionPanel.module.css'
 
 /** Props of {@link SessionPanel}. */
-export interface SessionPanelProps {
+export interface SessionPanelProps extends SessionPermissionControlsProps {
   /** The Session to show; absent renders the empty state. */
   readonly session: SessionEntity | undefined
   /** Checkpoints and branches of all Sessions; the panel keeps the ones of `session`. */
@@ -48,18 +47,6 @@ export interface SessionPanelProps {
   readonly onRevoke: (id: string) => void
   /** Grant a capability to the Session agent for a session or an hour. */
   readonly onGrant: (choice: GrantChoice) => void
-  /** Active unified permission mode (`ask` / `auto` / `full`), when available. */
-  readonly permissionMode?: UnifiedPermissionMode | undefined
-  /** Switch the unified permission mode for the Session and bound agent. */
-  readonly onSelectMode?: ((mode: UnifiedPermissionMode) => void) | undefined
-  /** Bound agent's current per-capability/plugin permissions. */
-  readonly agentPerms?: Readonly<Record<string, PluginAccessLevel>> | undefined
-  /** Installed Customize plugins and connectors available to toggle. */
-  readonly plugins?: readonly SessionPluginItem[] | undefined
-  /** Update one capability or plugin access level for the bound agent. */
-  readonly onSetAccess?: ((plugin: string, level: PluginAccessLevel) => void) | undefined
-  /** Open the bound agent's full Permissions profile. */
-  readonly onOpenAgentProfile?: (() => void) | undefined
 }
 
 const STATUS_TONE = { running: 'run', waiting: 'need', idle: 'idle', closed: 'closed' } as const

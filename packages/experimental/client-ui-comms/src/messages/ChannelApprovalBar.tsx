@@ -4,11 +4,10 @@
  * @module @moonweaveai/dsh-experimental-client-ui-comms/messages/ChannelApprovalBar
  */
 
-import { useMemo, useState, type ReactNode } from 'react'
-import { lab } from '@moonweaveai/dsh-client-ui-primitives'
+import { useMemo, type ReactNode } from 'react'
 import type { InboxEntity } from '../kinds.ts'
+import { InlineApprovalBar } from '../shared/InlineApprovalBar.tsx'
 import type { ActFn, MessagesT } from './types.ts'
-import css from './ChannelApprovalBar.module.css'
 
 /** Props of {@link ChannelApprovalBar}. */
 export interface ChannelApprovalBarProps {
@@ -49,9 +48,6 @@ export function ChannelApprovalBar({
   act,
   t,
 }: ChannelApprovalBarProps): ReactNode {
-  const [busyId, setBusyId] = useState<string | null>(null)
-  const [failed, setFailed] = useState(false)
-
   const pending = useMemo(() => {
     const members = new Set(memberIds)
     return inboxItems
@@ -63,86 +59,23 @@ export function ChannelApprovalBar({
   if (current === undefined) return null
 
   const agentName = agentNames.get(current.agent) ?? current.agent
-  const toolName = current.toolCall?.toolName ?? current.capability
-  const pluginId = current.toolCall?.pluginId ?? current.plugin
-  const reasonText = current.consequence?.trim() || current.body.trim()
-  const isBusy = busyId === current.id
-
-  const allow = async (scope: 'once' | 'session' | 'always'): Promise<void> => {
-    if (busyId !== null) return
-    setBusyId(current.id)
-    setFailed(false)
-    try {
-      const effectiveScope = scope === 'session' && !current.repeatable ? 'once' : scope
-      const outcome = await act('allowRequest', { id: current.id, scope: effectiveScope })
-      if (!outcome.ok) {
-        setFailed(true)
-        return
-      }
-      if (scope === 'always' && pluginId !== undefined && pluginId !== '' && !pluginId.startsWith('tool:')) {
-        try {
-          await act('setAccess', { agent: current.agent, plugin: pluginId, level: 'write' })
-        } catch {
-          // Best-effort plugin charter sync; the allowance grant from allowRequest already succeeded.
-        }
-      }
-    } catch {
-      setFailed(true)
-    } finally {
-      setBusyId(null)
-    }
-  }
-
-  const deny = async (): Promise<void> => {
-    if (busyId !== null) return
-    setBusyId(current.id)
-    setFailed(false)
-    try {
-      const outcome = await act('denyRequest', { id: current.id })
-      if (!outcome.ok) setFailed(true)
-    } catch {
-      setFailed(true)
-    } finally {
-      setBusyId(null)
-    }
-  }
-
   return (
-    <section className={css.bar} role="region" aria-label={t('approval.barAria')} data-channel-approval={current.id}>
-      <div className={css.header}>
-        <span className={css.avatar} aria-hidden="true">
-          <lab.Bot name={agentName} size={20} />
-        </span>
-        <div className={css.copy}>
-          <div className={css.titleRow}>
-            <span className={css.title}>{t('approval.needsPermission', { agent: agentName, title: current.title })}</span>
-            {toolName !== undefined && toolName !== '' && <span className={css.tag}>{toolName}</span>}
-            {pluginId !== undefined && pluginId !== '' && <span className={css.tag}>{pluginId}</span>}
-          </div>
-          {reasonText !== '' && <p className={css.reason}>{reasonText}</p>}
-        </div>
-        {pending.length > 1 && (
-          <span className={css.more}>{t('approval.moreCount', { count: pending.length - 1 })}</span>
-        )}
-      </div>
-      <div className={css.actions}>
-        <lab.Button size="xs" v="primary" {...(isBusy ? { s: 'disabled' as const } : {})} onClick={() => { void allow('once') }}>
-          {t('approval.allowOnce')}
-        </lab.Button>
-        {current.repeatable && (
-          <lab.Button size="xs" v="secondary" {...(isBusy ? { s: 'disabled' as const } : {})} onClick={() => { void allow('session') }}>
-            {t('approval.allowSession')}
-          </lab.Button>
-        )}
-        <lab.Button size="xs" v="secondary" {...(isBusy ? { s: 'disabled' as const } : {})} onClick={() => { void allow('always') }}>
-          {t('approval.allowAlways')}
-        </lab.Button>
-        <span className={css.spacer} />
-        <lab.Button size="xs" v="ghost" {...(isBusy ? { s: 'disabled' as const } : {})} onClick={() => { void deny() }}>
-          {t('approval.reject')}
-        </lab.Button>
-      </div>
-      {failed && <p className={css.error} role="alert">{t('approval.failed')}</p>}
-    </section>
+    <InlineApprovalBar
+      current={current}
+      agentName={agentName}
+      pendingCount={pending.length}
+      dataAttr="data-channel-approval"
+      act={act}
+      labels={{
+        barAria: t('approval.barAria'),
+        needsPermission: t('approval.needsPermission', { agent: agentName, title: current.title }),
+        moreCount: pending.length > 1 ? t('approval.moreCount', { count: pending.length - 1 }) : undefined,
+        allowOnce: t('approval.allowOnce'),
+        allowSession: t('approval.allowSession'),
+        allowAlways: t('approval.allowAlways'),
+        reject: t('approval.reject'),
+        failed: t('approval.failed'),
+      }}
+    />
   )
 }

@@ -44,8 +44,24 @@ const MODES: readonly { readonly mode: UnifiedPermissionMode; readonly labelKey:
   { mode: 'full', labelKey: 'modeFull' },
 ]
 
+/** Optional unified permission mode and per-capability/plugin controls shared by {@link GrantsPopover} and {@link SessionPanel}. */
+export interface SessionPermissionControlsProps {
+  /** Active unified permission mode (`ask` / `auto` / `full`), when available. */
+  readonly permissionMode?: UnifiedPermissionMode | undefined
+  /** Switch the unified permission mode for both Session sandbox and bound Agent autonomy. */
+  readonly onSelectMode?: ((mode: UnifiedPermissionMode) => void) | undefined
+  /** Bound agent's current per-capability/plugin permission levels. */
+  readonly agentPerms?: Readonly<Record<string, PluginAccessLevel>> | undefined
+  /** Installed Customize plugins and connectors available to toggle. */
+  readonly plugins?: readonly SessionPluginItem[] | undefined
+  /** Update one capability or plugin access level for the bound agent via `setAccess`. */
+  readonly onSetAccess?: ((plugin: string, level: PluginAccessLevel) => void) | undefined
+  /** Open the bound agent's full Permissions profile. */
+  readonly onOpenAgentProfile?: (() => void) | undefined
+}
+
 /** Props of {@link GrantsPopover}. */
-export interface GrantsPopoverProps {
+export interface GrantsPopoverProps extends SessionPermissionControlsProps {
   /** Name of the Session agent, used in sentences. */
   readonly agentName: string
   /** Allowances of the Session agent; entries that are not active are not listed. */
@@ -62,18 +78,6 @@ export interface GrantsPopoverProps {
   readonly onGrant: (choice: GrantChoice) => void
   /** Close the popover. */
   readonly onClose: () => void
-  /** Active unified permission mode (`ask` / `auto` / `full`), when available. */
-  readonly permissionMode?: UnifiedPermissionMode | undefined
-  /** Switch the unified permission mode for both Session sandbox and bound Agent autonomy. */
-  readonly onSelectMode?: ((mode: UnifiedPermissionMode) => void) | undefined
-  /** Bound agent's current per-capability/plugin permission levels. */
-  readonly agentPerms?: Readonly<Record<string, PluginAccessLevel>> | undefined
-  /** Installed Customize plugins and connectors available to toggle. */
-  readonly plugins?: readonly SessionPluginItem[] | undefined
-  /** Update one capability or plugin access level for the bound agent via `setAccess`. */
-  readonly onSetAccess?: ((plugin: string, level: PluginAccessLevel) => void) | undefined
-  /** Open the bound agent's full Permissions profile. */
-  readonly onOpenAgentProfile?: (() => void) | undefined
 }
 
 function levelOf(
@@ -155,61 +159,41 @@ export function GrantsPopover({
         <>
           <div className={css.menuLabel}>{t('capabilitiesAndPlugins')}</div>
           <div className={css.capMatrix} role="list" aria-label={t('capabilitiesAndPlugins')}>
-            {BUILTIN_CAPABILITIES.map(({ id, labelKey, fallbackKey }) => {
-              const current = levelOf(agentPerms, id, fallbackKey)
-              const label = t(labelKey)
-              return (
-                <div className={css.capRow} key={id} role="listitem" data-capability={id}>
-                  <span className={css.capName} title={label}>{label}</span>
-                  <div className={css.segGroup} role="group" aria-label={label}>
-                    {ACCESS_LEVELS.map(({ level, labelKey: lvKey }) => {
-                      const isCurrent = current === level
-                      return (
-                        <button
-                          key={level}
-                          type="button"
-                          className={css.segBtn}
-                          data-level={level}
-                          data-active={isCurrent ? 'true' : undefined}
-                          aria-pressed={isCurrent}
-                          disabled={viewer}
-                          onClick={() => { onSetAccess(id, level) }}
-                        >
-                          {t(lvKey)}
-                        </button>
-                      )
-                    })}
-                  </div>
+            {[
+              ...BUILTIN_CAPABILITIES.map(({ id, labelKey, fallbackKey }) => ({
+                id,
+                label: t(labelKey),
+                current: levelOf(agentPerms, id, fallbackKey),
+              })),
+              ...extraPlugins.map(plugin => ({
+                id: plugin.id,
+                label: plugin.name,
+                current: levelOf(agentPerms, plugin.id),
+              })),
+            ].map(({ id, label, current }) => (
+              <div className={css.capRow} key={id} role="listitem" data-capability={id}>
+                <span className={css.capName} title={label}>{label}</span>
+                <div className={css.segGroup} role="group" aria-label={label}>
+                  {ACCESS_LEVELS.map(({ level, labelKey: lvKey }) => {
+                    const isCurrent = current === level
+                    return (
+                      <button
+                        key={level}
+                        type="button"
+                        className={css.segBtn}
+                        data-level={level}
+                        data-active={isCurrent ? 'true' : undefined}
+                        aria-pressed={isCurrent}
+                        disabled={viewer}
+                        onClick={() => { onSetAccess(id, level) }}
+                      >
+                        {t(lvKey)}
+                      </button>
+                    )
+                  })}
                 </div>
-              )
-            })}
-            {extraPlugins.map((plugin) => {
-              const current = levelOf(agentPerms, plugin.id)
-              return (
-                <div className={css.capRow} key={plugin.id} role="listitem" data-capability={plugin.id}>
-                  <span className={css.capName} title={plugin.name}>{plugin.name}</span>
-                  <div className={css.segGroup} role="group" aria-label={plugin.name}>
-                    {ACCESS_LEVELS.map(({ level, labelKey: lvKey }) => {
-                      const isCurrent = current === level
-                      return (
-                        <button
-                          key={level}
-                          type="button"
-                          className={css.segBtn}
-                          data-level={level}
-                          data-active={isCurrent ? 'true' : undefined}
-                          aria-pressed={isCurrent}
-                          disabled={viewer}
-                          onClick={() => { onSetAccess(plugin.id, level) }}
-                        >
-                          {t(lvKey)}
-                        </button>
-                      )
-                    })}
-                  </div>
-                </div>
-              )
-            })}
+              </div>
+            ))}
           </div>
           <div className={css.sep} />
         </>
