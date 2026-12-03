@@ -102,6 +102,10 @@
   "G-S0-fix-9": {
    "branch": "s2/S0/G-S0-fix-9",
    "merged": "2026-12-03"
+  },
+  "G-S0-fix-12": {
+   "branch": "s2/S0/G-S0-fix-12",
+   "merged": "2026-12-03"
   }
  },
  "inProgress": {
@@ -111,10 +115,6 @@
   },
   "G-S0-fix-11": {
    "branch": "s2/S0/G-S0-fix-11",
-   "started": "2026-12-03"
-  },
-  "G-S0-fix-12": {
-   "branch": "s2/S0/G-S0-fix-12",
    "started": "2026-12-03"
   },
   "S1-1-fix-1": {
@@ -332,6 +332,11 @@
    "date": "2026-12-03",
    "event": "merged",
    "detail": "S1-3, S1-2-fix-2, G-S0-fix-7, G-S0-fix-8, G-S0-fix-9 merged; SSH/environment suites 347 tests pass"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "merged",
+   "detail": "G-S0-fix-12: shared transport channel helpers (0 clones); verify-package-dependencies 344s->14s by skipping redundant diagnostics; client-ui-comms devDependency"
   }
  ]
 }
