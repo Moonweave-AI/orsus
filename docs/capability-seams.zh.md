@@ -359,6 +359,8 @@ flowchart LR
   pkg_experimental_workspace_domain["experimental-workspace-domain"]
   svc_workspaceDomain["ctx.workspaceDomain<br/>Workspace domain"]
   pkg_experimental_client_workspace_store["experimental-client-workspace-store"]
+  pkg_experimental_workspace_comms["experimental-workspace-comms"]
+  svc_workspaceComms["ctx.workspaceComms<br/>Workspace communication"]
   svc_workspace["ctx.workspace<br/>Workspace Remote controller"]
   pkg_experimental_org["experimental-org"]
   svc_org["ctx.org<br/>Organization registry"]
@@ -486,6 +488,7 @@ flowchart LR
   pkg_experimental_workforce --> svc_workforce
   pkg_experimental_workforce --> svc_workforceAdmission
   pkg_experimental_workforce --> svc_workforceCredentialGrants
+  pkg_experimental_workspace_comms --> svc_workspaceComms
   pkg_experimental_workspace_domain --> svc_workspace
   pkg_experimental_workspace_domain --> svc_workspaceDomain
   pkg_experimental_worktree --> svc_worktrees
@@ -779,6 +782,7 @@ flowchart LR
   svc_workingDirectory --> pkg_tool_pwsh
   svc_workingDirectory --> pkg_tool_working_directory
   svc_workspace --> pkg_experimental_client_workspace_store
+  svc_workspaceComms --> pkg_experimental_client_workspace_store
   svc_workspaceDomain --> pkg_experimental_client_workspace_store
   svc_workspaceRegistry --> pkg_api_session_controller
   svc_workspaceRegistry --> pkg_api_workspace_controller
@@ -922,6 +926,7 @@ flowchart LR
 | `ctx.watchdog` | `core` | [`experimental-watchdog`](../packages/experimental/watchdog) | - | - | - | 向一个私有 Peer 提供受限的 watchdog.* Remote 方法，按精确事件游标跟踪运行中的轮次，并保存事件记录、线程冻结与自主性下调。 |
 | `ctx.humanInbox` | `core` | [`experimental-human-inbox`](../packages/experimental/human-inbox) | - | - | - | 为人类收件人排队，并在同一事务提交条目变更与审计记录。常驻审批应答器在批准前检查确切的 Session 绑定。 |
 | `ctx.workspaceDomain` | `core` | [`experimental-workspace-domain`](../packages/experimental/workspace-domain) | - | [`experimental-client-workspace-store`](../packages/experimental/client-workspace-store) | - | 注册实体类和操作，以成员和 agent 的身份运行每个操作并附带授权、活动记录和撤销，同时发布带修订号的实体补丁。 |
+| `ctx.workspaceComms` | `core` | [`experimental-workspace-comms`](../packages/experimental/workspace-comms) | - | [`experimental-client-workspace-store`](../packages/experimental/client-workspace-store) | - | 在工作区域上注册通信实体类和操作：群组、消息、工作会话、收件箱条目、授权和检查点。 |
 | `ctx.workspace` | `service` | [`experimental-workspace-domain`](../packages/experimental/workspace-domain) | - | [`experimental-client-workspace-store`](../packages/experimental/client-workspace-store) | - | 向已验证的 Space 成员提供工作区域的查询、操作、撤销、活动和变更流。 |
 | `ctx.org` | `core` | [`experimental-org`](../packages/experimental/org) | - | [`experimental-agent-bus`](../packages/experimental/agent-bus) | - | 把圈子、角色、任命和整合决策分别存在各自的领域中，并把第二轮仍未解决的异议投递到人类收件箱。 |
 | `ctx.workforce` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | [`experimental-resident-profile-controller`](../packages/experimental/resident-profile-controller) | - | 读取已存的常驻成员生命周期记录。没有任何代码写入这些记录。 |
