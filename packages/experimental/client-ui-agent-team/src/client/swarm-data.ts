@@ -439,12 +439,7 @@ export function deriveUnifiedSwarmModel(options: DeriveUnifiedSwarmOptions): Swa
   const liveModels = options.liveModels ?? new Map<SessionId, string>()
   const isPreview = options.isPreview ?? false
 
-  const activePeople = org.people.filter(person => person.status !== 'retired')
-  const humanPeople = activePeople.filter(person => person.kind === 'human')
-  const orgAgents = activePeople.filter(person => person.kind === 'agent')
-  const peopleById = new Map(activePeople.map(person => [person.id, person]))
-  const rolesById = new Map(org.roles.map(role => [role.id, role]))
-  const teamsById = new Map(org.teams.map(item => [item.id, item]))
+  const { activePeople, orgAgents, peopleById, rolesById, teamsById, owners, orgTeams } = deriveOrgSummaryStructures(org)
 
   // Map each Org agent to its role, team, and human owner.
   const orgAgentMeta = (agent: OrgPersonRecord) => {
@@ -453,43 +448,6 @@ export function deriveUnifiedSwarmModel(options: DeriveUnifiedSwarmOptions): Swa
     const owner = orgTeam?.owner === undefined ? undefined : peopleById.get(orgTeam.owner)
     return { role, orgTeam, owner }
   }
-
-  const owners: SwarmHumanOwner[] = humanPeople
-    .filter(human => org.teams.some(item => item.owner === human.id) || human.title !== undefined || humanPeople.length <= 3)
-    .map((human) => {
-      const owned = org.teams.filter(item => item.owner === human.id)
-      const ownedTeamIds = new Set(owned.map(item => item.id))
-      const waitingCount = orgAgents.reduce((sum, agent) => {
-        const { orgTeam } = orgAgentMeta(agent)
-        const belongs = orgTeam !== undefined && ownedTeamIds.has(orgTeam.id)
-        return sum + (belongs ? (agent.waiting?.length ?? 0) : 0)
-      }, 0)
-      return {
-        id: human.id,
-        name: human.name,
-        ...human.title === undefined ? {} : { title: human.title },
-        teamsOwned: owned.map(item => item.name),
-        waitingCount,
-      }
-    })
-
-  const orgTeams: SwarmOrgTeam[] = org.teams.map((orgTeam) => {
-    const teamRoles = org.roles.filter(role => role.team === orgTeam.id)
-    const holderIds = teamRoles
-      .map(role => role.holder)
-      .filter((id): id is string => id !== undefined && peopleById.has(id))
-    const owner = orgTeam.owner === undefined ? undefined : peopleById.get(orgTeam.owner)
-    return {
-      id: orgTeam.id,
-      name: orgTeam.name,
-      purpose: orgTeam.purpose,
-      ...orgTeam.owner === undefined ? {} : { ownerId: orgTeam.owner },
-      ...owner === undefined ? {} : { ownerName: owner.name },
-      memberIds: [...new Set(holderIds)],
-      roleCount: teamRoles.length,
-      vacantCount: teamRoles.filter(role => role.holder === undefined).length,
-    }
-  })
 
   const tasks = team?.tasks ?? []
   const waves = team?.waves ?? []
@@ -605,33 +563,39 @@ export function deriveUnifiedSwarmModel(options: DeriveUnifiedSwarmOptions): Swa
   const disambiguatedEntries: ResolvedMemberEntry[] = []
   let disambiguatedWorkerIndex = 0
 
+  const pushMatchedMemberEntry = (
+    member: NonNullable<DeriveUnifiedSwarmOptions['team']>['members'][number],
+    matchedOrg: OrgPersonRecord | undefined,
+    displayName: string,
+  ): void => {
+    const meta = matchedOrg === undefined ? undefined : orgAgentMeta(matchedOrg)
+    const residentId = member.residentId ?? matchedOrg?.id
+    const avatarSeed = member.avatarSeed ?? residentId ?? member.name
+    const roleTitle = member.roleTitle ?? meta?.role?.name
+    const teamId = member.teamId ?? meta?.orgTeam?.id
+    const teamName = member.teamName ?? meta?.orgTeam?.name
+    const ownerId = member.ownerId ?? meta?.owner?.id
+    const ownerName = meta?.owner?.name ?? (ownerId === undefined ? undefined : peopleById.get(ownerId)?.name)
+    displayNameByMemberId.set(member.id, displayName)
+    resolvedEntries.push({
+      member,
+      matchedOrg,
+      displayName,
+      residentId,
+      avatarSeed,
+      roleTitle,
+      teamId,
+      teamName,
+      ownerId,
+      ownerName,
+      disambiguated: false,
+    })
+  }
+
   if (team !== undefined) {
     for (const member of team.members) {
       if (member.role === 'lead') {
-        const matchedOrg = leadOrgAgent
-        const meta = matchedOrg === undefined ? undefined : orgAgentMeta(matchedOrg)
-        const displayName = resolvedLeadDisplay ?? 'Coordinator'
-        const residentId = member.residentId ?? matchedOrg?.id
-        const avatarSeed = member.avatarSeed ?? residentId ?? member.name
-        const roleTitle = member.roleTitle ?? meta?.role?.name
-        const teamId = member.teamId ?? meta?.orgTeam?.id
-        const teamName = member.teamName ?? meta?.orgTeam?.name
-        const ownerId = member.ownerId ?? meta?.owner?.id
-        const ownerName = meta?.owner?.name ?? (ownerId === undefined ? undefined : peopleById.get(ownerId)?.name)
-        displayNameByMemberId.set(member.id, displayName)
-        resolvedEntries.push({
-          member,
-          matchedOrg,
-          displayName,
-          residentId,
-          avatarSeed,
-          roleTitle,
-          teamId,
-          teamName,
-          ownerId,
-          ownerName,
-          disambiguated: false,
-        })
+        pushMatchedMemberEntry(member, leadOrgAgent, resolvedLeadDisplay ?? 'Coordinator')
         continue
       }
 
@@ -697,33 +661,12 @@ export function deriveUnifiedSwarmModel(options: DeriveUnifiedSwarmOptions): Swa
         continue
       }
 
-      const meta = matchedOrg === undefined ? undefined : orgAgentMeta(matchedOrg)
       const explicitDisplay = member.displayName !== undefined && member.displayName.trim().toLowerCase() !== 'lead'
         ? member.displayName
         : undefined
       const displayName = explicitDisplay ?? matchedOrg?.name ?? member.name
       usedDisplayNames.add(normalizeKey(displayName))
-      displayNameByMemberId.set(member.id, displayName)
-      const residentId = member.residentId ?? matchedOrg?.id
-      const avatarSeed = member.avatarSeed ?? residentId ?? member.name
-      const roleTitle = member.roleTitle ?? meta?.role?.name
-      const teamId = member.teamId ?? meta?.orgTeam?.id
-      const teamName = member.teamName ?? meta?.orgTeam?.name
-      const ownerId = member.ownerId ?? meta?.owner?.id
-      const ownerName = meta?.owner?.name ?? (ownerId === undefined ? undefined : peopleById.get(ownerId)?.name)
-      resolvedEntries.push({
-        member,
-        matchedOrg,
-        displayName,
-        residentId,
-        avatarSeed,
-        roleTitle,
-        teamId,
-        teamName,
-        ownerId,
-        ownerName,
-        disambiguated: false,
-      })
+      pushMatchedMemberEntry(member, matchedOrg, displayName)
     }
   }
 
@@ -1301,6 +1244,41 @@ function deriveOrgSummaryStructures(org: OrgSnapshot): {
   return { activePeople, orgAgents, peopleById, rolesById, teamsById, owners, orgTeams }
 }
 
+function recordGroupActorStatus(
+  actorId: string,
+  stepStatus: 'running' | 'ok' | 'error' | 'input-required',
+  waitingHumanGate: HumanGateWaitInfo | undefined,
+  actorGateById: Map<string, HumanGateWaitInfo>,
+  actorStatusById: Map<string, LiveMemberStatus>,
+  actorStateById: Map<string, SwarmAgentState>,
+  preserveHigherPriority: boolean,
+): void {
+  if (waitingHumanGate !== undefined) {
+    actorGateById.set(actorId, waitingHumanGate)
+    actorStatusById.set(actorId, 'running')
+    actorStateById.set(actorId, 'waiting')
+  } else if (stepStatus === 'running') {
+    actorStatusById.set(actorId, 'running')
+    if (!preserveHigherPriority || actorStateById.get(actorId) !== 'waiting') {
+      actorStateById.set(actorId, 'executing')
+    }
+  } else if (stepStatus === 'error') {
+    if (!preserveHigherPriority || actorStatusById.get(actorId) !== 'running') {
+      actorStatusById.set(actorId, 'failed')
+    }
+    if (!preserveHigherPriority || actorStateById.get(actorId) !== 'waiting') {
+      actorStateById.set(actorId, 'error')
+    }
+  } else {
+    if (!preserveHigherPriority || actorStatusById.get(actorId) === undefined) {
+      actorStatusById.set(actorId, 'inactive')
+    }
+    if (!preserveHigherPriority || actorStateById.get(actorId) === undefined) {
+      actorStateById.set(actorId, 'done')
+    }
+  }
+}
+
 function normalizeStepStatus(
   raw: string | undefined,
   actorKind: 'agent' | 'human',
@@ -1394,20 +1372,15 @@ function projectGroupWaveEntry(
       ...waitingHumanGate === undefined ? {} : { waitingHumanGate },
     })
 
-    if (waitingHumanGate !== undefined) {
-      actorGateById.set(actorId, waitingHumanGate)
-      actorStatusById.set(actorId, 'running')
-      actorStateById.set(actorId, 'waiting')
-    } else if (stepStatus === 'running') {
-      actorStatusById.set(actorId, 'running')
-      if (actorStateById.get(actorId) !== 'waiting') actorStateById.set(actorId, 'executing')
-    } else if (stepStatus === 'error') {
-      if (actorStatusById.get(actorId) !== 'running') actorStatusById.set(actorId, 'failed')
-      if (actorStateById.get(actorId) !== 'waiting') actorStateById.set(actorId, 'error')
-    } else {
-      if (actorStatusById.get(actorId) === undefined) actorStatusById.set(actorId, 'inactive')
-      if (actorStateById.get(actorId) === undefined) actorStateById.set(actorId, 'done')
-    }
+    recordGroupActorStatus(
+      actorId,
+      stepStatus,
+      waitingHumanGate,
+      actorGateById,
+      actorStatusById,
+      actorStateById,
+      true,
+    )
   }
 
   const activities = group.liveActivities ?? []
@@ -1444,20 +1417,15 @@ function projectGroupWaveEntry(
       ...waitingHumanGate === undefined ? {} : { waitingHumanGate },
     })
 
-    if (waitingHumanGate !== undefined) {
-      actorGateById.set(actorId, waitingHumanGate)
-      actorStatusById.set(actorId, 'running')
-      actorStateById.set(actorId, 'waiting')
-    } else if (stepStatus === 'running') {
-      actorStatusById.set(actorId, 'running')
-      actorStateById.set(actorId, 'executing')
-    } else if (stepStatus === 'error') {
-      actorStatusById.set(actorId, 'failed')
-      actorStateById.set(actorId, 'error')
-    } else {
-      actorStatusById.set(actorId, 'inactive')
-      actorStateById.set(actorId, 'done')
-    }
+    recordGroupActorStatus(
+      actorId,
+      stepStatus,
+      waitingHumanGate,
+      actorGateById,
+      actorStatusById,
+      actorStateById,
+      false,
+    )
   }
 
   const rawHandoffs = group.handoffs ?? []

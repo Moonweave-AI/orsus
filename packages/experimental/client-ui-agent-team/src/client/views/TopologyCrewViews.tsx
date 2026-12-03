@@ -5,7 +5,7 @@ import { lab } from '@moonweaveai/dsh-client-ui-primitives'
 import type { TranslateNS } from '@moonweaveai/dsh-client-ui-slots'
 import type { NS, TeamKey } from '../locales.ts'
 import type { SwarmAgentNode, SwarmViewModel } from '../swarm-data.ts'
-import { formatHumanDuration, type SwarmViewProps } from './LiveFlowViews.tsx'
+import { formatCubicBezier, formatHumanDuration, type SwarmViewProps } from './LiveFlowViews.tsx'
 import css from '../SwarmWorkbench.module.css'
 
 interface AgentGovernanceProps {
@@ -535,13 +535,7 @@ interface MeasuredGraphLayout {
 
 function verticalCurve(x1: number, y1: number, x2: number, y2: number): string {
   const midY = (y1 + y2) / 2
-  const pts = [
-    x1.toFixed(1), y1.toFixed(1),
-    x1.toFixed(1), midY.toFixed(1),
-    x2.toFixed(1), midY.toFixed(1),
-    x2.toFixed(1), y2.toFixed(1),
-  ]
-  return ['M', pts[0], pts[1], 'C', pts[2], `${pts[3]},`, pts[4], `${pts[5]},`, pts[6], pts[7]].join(' ')
+  return formatCubicBezier(x1, y1, x1, midY, x2, midY, x2, y2)
 }
 
 /**
@@ -809,6 +803,82 @@ export function AgentGraphView({ model, t, onOpenAgent }: SwarmViewProps) {
   )
 }
 
+interface OrgAgentCardProps {
+  readonly agent: SwarmAgentNode
+  readonly isPreview: boolean
+  readonly roleFallback: string
+  readonly showTools: boolean
+  readonly t: TranslateNS<typeof NS>
+  readonly onOpenAgent?: (agent: SwarmAgentNode) => void
+  readonly onConfigureAgent?: (agent: SwarmAgentNode) => void
+  readonly onAdoptAgent?: (agent: SwarmAgentNode) => Promise<void> | void
+  readonly onConfirmHumanGate?: (waveId: string, stepId: string) => Promise<void> | void
+}
+
+function OrgAgentCard({
+  agent,
+  isPreview,
+  roleFallback,
+  showTools,
+  t,
+  onOpenAgent,
+  onConfigureAgent,
+  onAdoptAgent,
+  onConfirmHumanGate,
+}: OrgAgentCardProps) {
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      className={css.queueTaskCard}
+      style={{ cursor: onOpenAgent !== undefined && !isPreview ? 'pointer' : 'default' }}
+      onClick={() => { if (onOpenAgent !== undefined && !isPreview) onOpenAgent(agent) }}
+      onKeyDown={(event) => {
+        if ((event.key === 'Enter' || event.key === ' ') && onOpenAgent !== undefined && !isPreview) {
+          event.preventDefault()
+          onOpenAgent(agent)
+        }
+      }}
+    >
+      <div className={css.crewHead}>
+        <ActorAvatar agent={agent} size={24} />
+        <div className={css.crewIdentity}>
+          <div className={css.laneAgentNameRow}>
+            <span style={{ fontSize: 12, fontWeight: 600 }}>{agent.displayName}</span>
+            <ActorKindBadge agent={agent} t={t} />
+          </div>
+          <span className={css.muted}>{agent.roleTitle ?? agent.model ?? roleFallback}</span>
+        </div>
+        <AgentGovernanceButton
+          agent={agent}
+          isPreview={isPreview}
+          t={t}
+          {...onConfigureAgent === undefined ? {} : { onConfigureAgent }}
+          {...onAdoptAgent === undefined ? {} : { onAdoptAgent }}
+        />
+        <span className={statusDotClass(agent)} />
+      </div>
+      <HumanGateBanner
+        agent={agent}
+        isPreview={isPreview}
+        t={t}
+        {...onConfirmHumanGate === undefined ? {} : { onConfirmHumanGate }}
+      />
+      {showTools && agent.tools.length > 0 && (
+        <div className={css.toolTileRow}>
+          {agent.tools.slice(0, 3).map(tool => <span key={tool.id} className={css.toolTile}>{tool.label}</span>)}
+        </div>
+      )}
+      {agent.waitingItems[0] !== undefined && (
+        <div className={css.escalationBanner}>
+          <span>↑</span>
+          <span className={css.trunc}>{t('org.escalation', { title: agent.waitingItems[0].title })}</span>
+        </div>
+      )}
+    </div>
+  )
+}
+
 /**
  * View 10: Agent Org Chart — live rendering of the workspace's real Org hierarchy
  * (Human Owners at top → Org Teams → Roles → Org Resident Agents + active Swarm workers)
@@ -818,6 +888,12 @@ export function AgentGraphView({ model, t, onOpenAgent }: SwarmViewProps) {
  */
 export function AgentOrgChartView({ model, t, onOpenAgent, onConfigureAgent, onAdoptAgent, onConfirmHumanGate }: SwarmViewProps) {
   const unassignedAgents = model.agents.filter(a => a.teamId === undefined)
+  const cardCallbacks = {
+    ...onOpenAgent === undefined ? {} : { onOpenAgent },
+    ...onConfigureAgent === undefined ? {} : { onConfigureAgent },
+    ...onAdoptAgent === undefined ? {} : { onAdoptAgent },
+    ...onConfirmHumanGate === undefined ? {} : { onConfirmHumanGate },
+  }
 
   return (
     <div className={css.auiTray} data-swarm-view="org">
@@ -861,56 +937,15 @@ export function AgentOrgChartView({ model, t, onOpenAgent, onConfigureAgent, onA
                   )}
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                     {members.map(agent => (
-                      <div
+                      <OrgAgentCard
                         key={agent.id}
-                        role="button"
-                        tabIndex={0}
-                        className={css.queueTaskCard}
-                        style={{ cursor: onOpenAgent !== undefined && !model.isPreview ? 'pointer' : 'default' }}
-                        onClick={() => { if (onOpenAgent !== undefined && !model.isPreview) onOpenAgent(agent) }}
-                        onKeyDown={(event) => {
-                          if ((event.key === 'Enter' || event.key === ' ') && onOpenAgent !== undefined && !model.isPreview) {
-                            event.preventDefault()
-                            onOpenAgent(agent)
-                          }
-                        }}
-                      >
-                        <div className={css.crewHead}>
-                          <ActorAvatar agent={agent} size={24} />
-                          <div className={css.crewIdentity}>
-                            <div className={css.laneAgentNameRow}>
-                              <span style={{ fontSize: 12, fontWeight: 600 }}>{agent.displayName}</span>
-                              <ActorKindBadge agent={agent} t={t} />
-                            </div>
-                            <span className={css.muted}>{agent.roleTitle ?? agent.model ?? (agent.actorKind === 'human' ? t('actor.humanRole') : t('role.teammate'))}</span>
-                          </div>
-                          <AgentGovernanceButton
-                            agent={agent}
-                            isPreview={model.isPreview}
-                            t={t}
-                            {...onConfigureAgent === undefined ? {} : { onConfigureAgent }}
-                            {...onAdoptAgent === undefined ? {} : { onAdoptAgent }}
-                          />
-                          <span className={statusDotClass(agent)} />
-                        </div>
-                        <HumanGateBanner
-                          agent={agent}
-                          isPreview={model.isPreview}
-                          t={t}
-                          {...onConfirmHumanGate === undefined ? {} : { onConfirmHumanGate }}
-                        />
-                        {agent.tools.length > 0 && (
-                          <div className={css.toolTileRow}>
-                            {agent.tools.slice(0, 3).map(tool => <span key={tool.id} className={css.toolTile}>{tool.label}</span>)}
-                          </div>
-                        )}
-                        {agent.waitingItems[0] !== undefined && (
-                          <div className={css.escalationBanner}>
-                            <span>↑</span>
-                            <span className={css.trunc}>{t('org.escalation', { title: agent.waitingItems[0].title })}</span>
-                          </div>
-                        )}
-                      </div>
+                        agent={agent}
+                        isPreview={model.isPreview}
+                        roleFallback={agent.actorKind === 'human' ? t('actor.humanRole') : t('role.teammate')}
+                        showTools
+                        t={t}
+                        {...cardCallbacks}
+                      />
                     ))}
                   </div>
                 </div>
@@ -928,53 +963,15 @@ export function AgentOrgChartView({ model, t, onOpenAgent, onConfigureAgent, onA
                 <strong style={{ fontSize: 13 }}>{t('org.unassigned')}</strong>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                   {unassignedAgents.map(agent => (
-                    <div
+                    <OrgAgentCard
                       key={agent.id}
-                      role="button"
-                      tabIndex={0}
-                      className={css.queueTaskCard}
-                      style={{ cursor: onOpenAgent !== undefined && !model.isPreview ? 'pointer' : 'default' }}
-                      onClick={() => { if (onOpenAgent !== undefined && !model.isPreview) onOpenAgent(agent) }}
-                      onKeyDown={(event) => {
-                        if ((event.key === 'Enter' || event.key === ' ') && onOpenAgent !== undefined && !model.isPreview) {
-                          event.preventDefault()
-                          onOpenAgent(agent)
-                        }
-                      }}
-                    >
-                      <div className={css.crewHead}>
-                        <ActorAvatar agent={agent} size={24} />
-                        <div className={css.crewIdentity}>
-                          <div className={css.laneAgentNameRow}>
-                            <span style={{ fontSize: 12, fontWeight: 600 }}>{agent.displayName}</span>
-                            <ActorKindBadge agent={agent} t={t} />
-                          </div>
-                          <span className={css.muted}>
-                            {agent.roleTitle ?? agent.model ?? (agent.actorKind === 'human' ? t('actor.humanRole') : t(agent.role === 'lead' ? 'role.lead' : 'role.teammate'))}
-                          </span>
-                        </div>
-                        <AgentGovernanceButton
-                          agent={agent}
-                          isPreview={model.isPreview}
-                          t={t}
-                          {...onConfigureAgent === undefined ? {} : { onConfigureAgent }}
-                          {...onAdoptAgent === undefined ? {} : { onAdoptAgent }}
-                        />
-                        <span className={statusDotClass(agent)} />
-                      </div>
-                      <HumanGateBanner
-                        agent={agent}
-                        isPreview={model.isPreview}
-                        t={t}
-                        {...onConfirmHumanGate === undefined ? {} : { onConfirmHumanGate }}
-                      />
-                      {agent.waitingItems[0] !== undefined && (
-                        <div className={css.escalationBanner}>
-                          <span>↑</span>
-                          <span className={css.trunc}>{t('org.escalation', { title: agent.waitingItems[0].title })}</span>
-                        </div>
-                      )}
-                    </div>
+                      agent={agent}
+                      isPreview={model.isPreview}
+                      roleFallback={agent.actorKind === 'human' ? t('actor.humanRole') : t(agent.role === 'lead' ? 'role.lead' : 'role.teammate')}
+                      showTools={false}
+                      t={t}
+                      {...cardCallbacks}
+                    />
                   ))}
                 </div>
               </div>

@@ -10,7 +10,7 @@ import type {
 import { lab } from '@moonweaveai/dsh-client-ui-primitives'
 import type { TeamKey } from '../locales.ts'
 import { resolveSwarmAgent, type SwarmAgentNode, type SwarmViewModel } from '../swarm-data.ts'
-import type { SwarmViewProps } from './LiveFlowViews.tsx'
+import { formatCubicBezier, type SwarmViewProps } from './LiveFlowViews.tsx'
 import css from '../SwarmWorkbench.module.css'
 
 const FLAME_ACCENT: Record<SwarmSpanKind, string> = {
@@ -197,13 +197,15 @@ interface MeasuredHorizontalStage {
 
 function horizontalCurve(x1: number, y1: number, x2: number, y2: number): string {
   const midX = (x1 + x2) / 2
-  const pts = [
-    x1.toFixed(1), y1.toFixed(1),
-    midX.toFixed(1), y1.toFixed(1),
-    midX.toFixed(1), y2.toFixed(1),
-    x2.toFixed(1), y2.toFixed(1),
-  ]
-  return ['M', pts[0], pts[1], 'C', pts[2], `${pts[3]},`, pts[4], `${pts[5]},`, pts[6], pts[7]].join(' ')
+  return formatCubicBezier(x1, y1, midX, y1, midX, y2, x2, y2)
+}
+
+function observeStageResize(stage: HTMLElement, measure: () => void): (() => void) | undefined {
+  measure()
+  if (typeof ResizeObserver === 'undefined') return undefined
+  const observer = new ResizeObserver(measure)
+  observer.observe(stage)
+  return () => { observer.disconnect() }
 }
 
 /**
@@ -281,11 +283,7 @@ export function MemoryGraphView({ model, t }: SwarmViewProps) {
       setSvgStage({ width: stageRect.width, height: stageRect.height, edges })
     }
 
-    measure()
-    if (typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(measure)
-    observer.observe(stage)
-    return () => { observer.disconnect() }
+    return observeStageResize(stage, measure)
   }, [measureKey])
 
   return (
@@ -533,12 +531,28 @@ export function AgentOverlapMapView({ model, t }: SwarmViewProps) {
       setSvgStage({ width: stageRect.width, height: stageRect.height, edges })
     }
 
-    measure()
-    if (typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(measure)
-    observer.observe(stage)
-    return () => { observer.disconnect() }
+    return observeStageResize(stage, measure)
   }, [measureKey])
+
+  const renderOverlapAgentColumn = (agents: readonly SwarmAgentNode[], side: 'left' | 'right') => (
+    <div className={css.overlapCol}>
+      {agents.map((agent) => {
+        const involved = involvedAgentIds.has(agent.id)
+        const sideAttr = side === 'left' ? { 'data-overlap-left': agent.id } : { 'data-overlap-right': agent.id }
+        return (
+          <div
+            key={agent.id}
+            {...sideAttr}
+            data-overlap-involved={involved ? 'true' : 'false'}
+            className={involved ? css.graphPillNode : `${css.graphPillNode} ${css.overlapAgentDim}`}
+          >
+            <lab.AgentAvatar agentId={agent.avatarSeed} name={agent.displayName} size={22} live={agent.status === 'running'} presence={false} />
+            <span className={css.trunc}>{agent.displayName}</span>
+          </div>
+        )
+      })}
+    </div>
+  )
 
   return (
     <div className={css.auiTray} data-swarm-view="overlap">
@@ -579,22 +593,7 @@ export function AgentOverlapMapView({ model, t }: SwarmViewProps) {
               </svg>
             )}
 
-            <div className={css.overlapCol}>
-              {leftAgents.map((agent) => {
-                const involved = involvedAgentIds.has(agent.id)
-                return (
-                  <div
-                    key={agent.id}
-                    data-overlap-left={agent.id}
-                    data-overlap-involved={involved ? 'true' : 'false'}
-                    className={involved ? css.graphPillNode : `${css.graphPillNode} ${css.overlapAgentDim}`}
-                  >
-                    <lab.AgentAvatar agentId={agent.avatarSeed} name={agent.displayName} size={22} live={agent.status === 'running'} presence={false} />
-                    <span className={css.trunc}>{agent.displayName}</span>
-                  </div>
-                )
-              })}
-            </div>
+            {renderOverlapAgentColumn(leftAgents, 'left')}
 
             <div className={css.overlapCol}>
               {sortedScopes.map((entry) => {
@@ -630,22 +629,7 @@ export function AgentOverlapMapView({ model, t }: SwarmViewProps) {
               })}
             </div>
 
-            <div className={css.overlapCol}>
-              {rightAgents.map((agent) => {
-                const involved = involvedAgentIds.has(agent.id)
-                return (
-                  <div
-                    key={agent.id}
-                    data-overlap-right={agent.id}
-                    data-overlap-involved={involved ? 'true' : 'false'}
-                    className={involved ? css.graphPillNode : `${css.graphPillNode} ${css.overlapAgentDim}`}
-                  >
-                    <lab.AgentAvatar agentId={agent.avatarSeed} name={agent.displayName} size={22} live={agent.status === 'running'} presence={false} />
-                    <span className={css.trunc}>{agent.displayName}</span>
-                  </div>
-                )
-              })}
-            </div>
+            {renderOverlapAgentColumn(rightAgents, 'right')}
           </div>
         )}
       </div>

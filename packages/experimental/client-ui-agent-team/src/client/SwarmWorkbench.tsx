@@ -25,6 +25,7 @@ import {
   sourceBadgeClass,
   sourceKindLabelKey,
   TraceWaterfallView,
+  type SwarmViewCallbacks,
 } from './views/LiveFlowViews.tsx'
 import {
   AgentCrewView,
@@ -89,7 +90,7 @@ export interface SwarmConfirmHumanGateDetail {
 }
 
 /** Props for {@link SwarmWorkbench}. */
-export interface SwarmWorkbenchProps {
+export interface SwarmWorkbenchProps extends SwarmViewCallbacks {
   /** Unified Org + Swarm view-model (live workspace + session projection or simulated wave preview). */
   readonly model: SwarmViewModel
   /** Localized translation function bound to `agent-team`. */
@@ -106,18 +107,6 @@ export interface SwarmWorkbenchProps {
   readonly activeEntryId?: string
   /** Optional callback when the user selects a cross-surface wave, task/goal run, or session entry. */
   readonly onSelectEntry?: (entryId: string) => void
-  /** Optional callback when clicking an agent to open its conversation. */
-  readonly onOpenAgent?: (agent: SwarmAgentNode) => void
-  /** Optional callback to settle an inline Inbox approval item (`Approve` / `Deny`). */
-  readonly onDecideApproval?: (waitingId: string, decision: 'approved' | 'denied') => Promise<void> | void
-  /** Optional callback to open an Org-managed agent's permissions & config in `组织与智能体`. */
-  readonly onConfigureAgent?: (agent: SwarmAgentNode) => void
-  /** Optional callback to adopt a legacy ephemeral specialist into `组织与智能体` with Lead-capped permissions. */
-  readonly onAdoptAgent?: (agent: SwarmAgentNode) => Promise<void> | void
-  /** Optional callback to navigate to the originating surface when clicking a Source Badge. */
-  readonly onNavigateSource?: (sourceKind: SwarmSourceKind, sourceId: string) => void
-  /** Optional callback to confirm a waiting `HumanActor` elicitation gate step. */
-  readonly onConfirmHumanGate?: (waveId: string, stepId: string) => Promise<void> | void
   /** Optional callback to exit simulated wave preview when `model.isPreview` is true. */
   readonly onExitPreview?: () => void
   /** Compact spacing for the docked Session Split-Pane drawer. */
