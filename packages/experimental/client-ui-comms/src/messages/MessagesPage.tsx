@@ -123,7 +123,7 @@ export function MessagesPage({ t, self, useGroups, useMessages, usePeople, useIn
 
   const dir = useMemo(() => createDirectory(peopleView.items), [peopleView.items])
   const effectiveSelf = useMemo(
-    () => peopleView.items.find(person => person.self === true)?.id ?? self,
+    () => peopleView.items.find(person => person.self)?.id ?? self,
     [peopleView.items, self],
   )
   const groups = useMemo(() => groupsView.items.filter(group => !group.trashed), [groupsView.items])
@@ -196,7 +196,7 @@ export function MessagesPage({ t, self, useGroups, useMessages, usePeople, useIn
           event.preventDefault()
           void Promise.all(active.map(h => Promise.resolve(act('stopHandoff', { id: live.id, threadId: h.threadId })))).then((outcomes) => {
             const failed = outcomes.find(
-              (outcome): outcome is Exclude<ActOutcome, { readonly ok: true }> => outcome !== undefined && !outcome.ok,
+              (outcome): outcome is Exclude<ActOutcome, { readonly ok: true }> => !outcome.ok,
             )
             if (failed !== undefined) setNotice(failureText(t, failed))
           })

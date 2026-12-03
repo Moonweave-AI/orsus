@@ -9,6 +9,7 @@ import type {} from '@moonweaveai/dsh-client-ui-settings-models/client'
 import type {} from '@moonweaveai/dsh-client-ui-space/client'
 import type {} from '@moonweaveai/dsh-experimental-client-workspace-store/client'
 import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
+import { lab } from '@moonweaveai/dsh-client-ui-primitives'
 import { AutomationsPage } from './Automations.tsx'
 import { Customize } from './Customize.tsx'
 import { AutomationsIcon, CustomizeIcon } from './CustomizeIcon.tsx'
@@ -87,7 +88,7 @@ function textOf(value: string | { readonly en: string; readonly zh?: string } | 
 function createMarketClient(ctx: Context): MarketClient {
   return {
     async search(query: string): Promise<readonly MarketSearchEntry[]> {
-      const raw: unknown = ctx.get('remote.pluginMarket' as never)
+      const raw: unknown = lab.optionalService(ctx, 'remote.pluginMarket')
       if (typeof raw !== 'object' || raw === null) return []
       const remote = raw as RemotePluginMarketLike
       if (typeof remote.listIndexes !== 'function' || typeof remote.search !== 'function') return []
@@ -133,8 +134,8 @@ function createMarketClient(ctx: Context): MarketClient {
 }
 
 async function fetchModelOptions(ctx: Context): Promise<readonly ModelOption[]> {
-  const remoteContainer: unknown = ctx.get('remote' as never)
-  const raw: unknown = ctx.get('remote.session' as never)
+  const remoteContainer: unknown = lab.optionalService(ctx, 'remote')
+  const raw: unknown = lab.optionalService(ctx, 'remote.session')
     ?? (typeof remoteContainer === 'object' && remoteContainer !== null && 'session' in remoteContainer
       ? (remoteContainer as { readonly session?: unknown }).session
       : undefined)
@@ -161,7 +162,7 @@ async function fetchModelOptions(ctx: Context): Promise<readonly ModelOption[]> 
 }
 
 function resolveActiveSpaceId(ctx: Context): string | undefined {
-  const uiSpace: unknown = ctx.get('uiSpace' as never)
+  const uiSpace: unknown = lab.optionalService(ctx, 'uiSpace')
   if (typeof uiSpace === 'object' && uiSpace !== null) {
     if ('getSnapshot' in uiSpace && typeof uiSpace.getSnapshot === 'function') {
       const snap: unknown = (uiSpace as { getSnapshot(): unknown }).getSnapshot()
@@ -174,7 +175,7 @@ function resolveActiveSpaceId(ctx: Context): string | undefined {
       if (id !== '') return id
     }
   }
-  const members: unknown = ctx.get('uiSpaceMembers' as never)
+  const members: unknown = lab.optionalService(ctx, 'uiSpaceMembers')
   if (typeof members === 'object' && members !== null && 'getSnapshot' in members && typeof members.getSnapshot === 'function') {
     const snap: unknown = (members as { getSnapshot(): unknown }).getSnapshot()
     if (typeof snap === 'object' && snap !== null && 'spaceId' in snap && typeof snap.spaceId === 'string' && snap.spaceId !== '') {

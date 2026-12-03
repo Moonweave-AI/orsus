@@ -2,13 +2,13 @@
 import type { ReactNode } from 'react'
 
 /** Props of the shared lab icons. */
-export interface LabIconProps {
+export interface StrokeIconProps {
   /** Width and height in pixels. */
   readonly size?: number
 }
 
-/** Props of {@link LabIcon}. */
-export interface LabIconFrameProps {
+/** Props of {@link StrokeIcon}. */
+export interface StrokeIconFrameProps {
   /** Width and height in pixels. */
   readonly size: number
   /** Stroke geometry drawn in a 24-unit view box. */
@@ -20,7 +20,7 @@ export interface LabIconFrameProps {
  * @param props - pixel size and the stroke geometry.
  * @returns the decorative SVG element.
  */
-export function LabIcon({ size, children }: LabIconFrameProps): ReactNode {
+export function StrokeIcon({ size, children }: StrokeIconFrameProps): ReactNode {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5}
       strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -34,8 +34,8 @@ export function LabIcon({ size, children }: LabIconFrameProps): ReactNode {
  * @param props - optional pixel size.
  * @returns the SVG icon.
  */
-export function IconArrowUp({ size = 16 }: LabIconProps): ReactNode {
-  return <LabIcon size={size}><path vectorEffect="non-scaling-stroke" d="m5 12 7-7 7 7" /><path vectorEffect="non-scaling-stroke" d="M12 19V5" /></LabIcon>
+export function IconArrowUp({ size = 16 }: StrokeIconProps): ReactNode {
+  return <StrokeIcon size={size}><path vectorEffect="non-scaling-stroke" d="m5 12 7-7 7 7" /><path vectorEffect="non-scaling-stroke" d="M12 19V5" /></StrokeIcon>
 }
 
 /**
@@ -43,6 +43,6 @@ export function IconArrowUp({ size = 16 }: LabIconProps): ReactNode {
  * @param props - optional pixel size.
  * @returns the SVG icon.
  */
-export function IconArrowDown({ size = 16 }: LabIconProps): ReactNode {
-  return <LabIcon size={size}><path vectorEffect="non-scaling-stroke" d="M12 5v14" /><path vectorEffect="non-scaling-stroke" d="m19 12-7 7-7-7" /></LabIcon>
+export function IconArrowDown({ size = 16 }: StrokeIconProps): ReactNode {
+  return <StrokeIcon size={size}><path vectorEffect="non-scaling-stroke" d="M12 5v14" /><path vectorEffect="non-scaling-stroke" d="m19 12-7 7-7-7" /></StrokeIcon>
 }

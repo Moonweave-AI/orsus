@@ -40,6 +40,11 @@ export interface HomeDomainConfig {
   readonly inboxProjectTitle: string
 }
 
+/** Id string of the value a create action returned: the string itself, otherwise its JSON text. */
+function createdId(value: unknown): string {
+  return typeof value === 'string' ? value : JSON.stringify(value)
+}
+
 /** Services the Home kind reads. */
 export const homeDomainInject = ['spaceRegistry', 'residents', 'humanInbox', 'workspaceDomain']
 
@@ -582,7 +587,7 @@ export class HomeDomain {
             apply: async () => {
               const created = await this.ctx.workspaceDomain.act('createProject', { name: input.title }, actor)
               if (created.ok) {
-                const projectId = String(created.value)
+                const projectId = createdId(created.value)
                 return { ...this.patch(actor), value: { id: projectId, projectId, spaceId: actor.spaceId, source: 'work', kind: 'project' } }
               }
               if (created.status === 'invalid' && created.reason.key === 'act.unknown-action') {
@@ -757,7 +762,7 @@ export class HomeDomain {
           if (createdProject.status === 'invalid' && createdProject.reason.key === 'act.unknown-action') return undefined
           throw invalid(createdProject.reason.key)
         }
-        targetProjectId = String(createdProject.value)
+        targetProjectId = createdId(createdProject.value)
       }
     }
     const created = await this.ctx.workspaceDomain.act('createTask', {
@@ -770,7 +775,7 @@ export class HomeDomain {
       if (created.status === 'invalid' && created.reason.key === 'act.unknown-action') return undefined
       throw invalid(created.reason.key)
     }
-    return { id: String(created.value), projectId: targetProjectId, spaceId: actor.spaceId, source: 'work' }
+    return { id: createdId(created.value), projectId: targetProjectId, spaceId: actor.spaceId, source: 'work' }
   }
 
   /** File a task in the member's Space, in a chosen project when one is named, and for a chosen owner. */

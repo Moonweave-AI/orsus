@@ -43,7 +43,9 @@ export function apply(ctx: Context): void {
   ctx.effect(() => ctx.locale.register(NS, { en, zh }), 'client-ui-people: dictionaries')
   const t = ctx.locale.bind(NS)
   const loadCatalog: ModelCatalogLoader = async () => {
-    const session = typeof ctx.get === 'function' ? ctx.get('remote.session') : undefined
+    const session = typeof ctx.get === 'function'
+      ? lab.optionalService(ctx, 'remote.session') as { modelCatalog(): ReturnType<ModelCatalogLoader> } | undefined
+      : undefined
     if (session === undefined) return { ok: false }
     return await session.modelCatalog()
   }
@@ -77,10 +79,10 @@ export function apply(ctx: Context): void {
       : undefined) ?? (() => undefined),
     'client-ui-people: adopt space members page',
   )
-  const openSignIn = lab.signInOpener(name => (typeof ctx.get === 'function' ? ctx.get(name as never) : undefined))
+  const openSignIn = lab.signInOpener(name => (typeof ctx.get === 'function' ? lab.optionalService(ctx, name) : undefined))
   const openModelSettings = (): void => {
     const nav = typeof ctx.get === 'function'
-      ? ctx.get('settingsNavigation' as never) as { readonly openSection?: (id: string) => void } | undefined
+      ? lab.optionalService(ctx, 'settingsNavigation') as { readonly openSection?: (id: string) => void } | undefined
       : undefined
     if (nav?.openSection !== undefined) {
       nav.openSection('models')

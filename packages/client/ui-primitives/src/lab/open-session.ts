@@ -144,8 +144,8 @@ interface ResolvedWorkspace {
 
 async function resolveWorkspace(services: SessionOpenServices): Promise<ResolvedWorkspace | undefined> {
   const { workspaces, workspaceRegistry } = services
-  let items: readonly WorkspaceItem[] = workspaces?.list?.getSnapshot?.()?.items ?? []
-  if (items.length === 0) items = workspaces?.getSnapshot?.()?.items ?? []
+  let items: readonly WorkspaceItem[] = workspaces?.list?.getSnapshot?.().items ?? []
+  if (items.length === 0) items = workspaces?.getSnapshot?.().items ?? []
   if (items.length === 0) items = workspaceRegistry?.list?.() ?? []
   if (items.length === 0 && typeof workspaces?.initializeDefault === 'function') {
     try {
@@ -295,7 +295,7 @@ export async function openSessionWithPrompt(request: OpenSessionRequest): Promis
   select(createdId)
   await renameSession(services, createdId, request.title)
 
-  const entry = sessions?.list?.getSnapshot?.()?.byId[createdId]
+  const entry = sessions?.list?.getSnapshot?.().byId[createdId]
   const bound = sessions?.binding?.(createdId)?.session?.getSnapshot?.()
   const alreadyActive = entry?.running === true || entry?.blank === false || bound?.running === true || bound?.blank === false
   if (!alreadyActive) {

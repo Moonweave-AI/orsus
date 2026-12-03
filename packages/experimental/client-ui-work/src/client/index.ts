@@ -149,9 +149,10 @@ export function apply(ctx: ClientContext): void {
           if (typeof taskRow?.desc === 'string' && taskRow.desc.trim() !== '') {
             lines.push('', taskRow.desc.trim())
           }
-          if (Array.isArray(taskRow?.subs) && taskRow.subs.length > 0) {
+          const subs = taskRow?.subs ?? []
+          if (subs.length > 0) {
             lines.push('', 'Subtasks:')
-            for (const [idx, sub] of taskRow.subs.entries()) {
+            for (const [idx, sub] of subs.entries()) {
               lines.push(`${idx + 1}. [${sub.done ? 'x' : ' '}] ${sub.title}`)
             }
           }
@@ -160,18 +161,19 @@ export function apply(ctx: ClientContext): void {
         const sessionTitle = request.task !== '' && !request.title.startsWith(`${request.task}: `)
           ? `${request.task}: ${request.title}`
           : request.title
+        const { agent } = request
         const opened = await lab.openSessionWithPrompt({
-          get: name => ctx.get(name as never),
+          get: name => lab.optionalService(ctx, name),
           ...(request.sessionId === undefined ? {} : { sessionId: request.sessionId }),
           title: sessionTitle,
           prompt: buildTaskPrompt(),
-          ...(request.agent === undefined ? {} : {
+          ...(agent === undefined ? {} : {
             bindAgent: async (sessionId: string): Promise<void> => {
-              await store.act('bindSessionAgent', { sessionId, agent: request.agent, title: request.title })
+              await store.act('bindSessionAgent', { sessionId, agent, title: request.title })
             },
             createViaStore: async (cwd: string | undefined): Promise<unknown> => {
               const created = await store.act('createSession', {
-                agent: request.agent,
+                agent,
                 title: request.title,
                 ...(request.task === '' ? {} : { task: request.task }),
                 ...(request.project === '' ? {} : { project: request.project }),
@@ -191,7 +193,7 @@ export function apply(ctx: ClientContext): void {
           await store.act('startRun', {
             task: request.task,
             ...(request.project === '' ? {} : { project: request.project }),
-            ...(request.agent === undefined ? {} : { agent: request.agent }),
+            ...(agent === undefined ? {} : { agent }),
             title: sessionTitle,
             session: createdSessionId,
           })

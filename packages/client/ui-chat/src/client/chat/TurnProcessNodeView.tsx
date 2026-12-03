@@ -159,7 +159,7 @@ export const TurnProcessNodeView = memo(function TurnProcessNodeView({
 }: TurnProcessNodeViewProps) {
   if (turnProcess === undefined) throw new Error('turn-process node requires Turn process owner state')
   const sessionRunning = useSession(s => s.running)
-  const modelSelection = useProjection?.('modelSelection')
+  const modelSelection = useProjection('modelSelection')
   const turn = node.location.kind === 'turn' || node.location.kind === 'step'
     ? node.location.turn
     : undefined

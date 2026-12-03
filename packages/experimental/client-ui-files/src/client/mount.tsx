@@ -2,6 +2,7 @@
 
 import type { Context } from '@moonweaveai/cordis'
 import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
+import { lab } from '@moonweaveai/dsh-client-ui-primitives'
 import type {} from '@moonweaveai/dsh-client-locale/client'
 import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
 import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
@@ -48,19 +49,19 @@ export function registerFiles(ctx: Context): void {
       openFilesPage: () => { ctx.layout.selectPanel(FILES_PANEL_ID) },
       openFolderSettings: () => {
         if (typeof ctx.get !== 'function') return
-        const uiSpace = ctx.get('uiSpace' as never) as { readonly navigate?: (destination: 'mounts' | 'settings') => void } | undefined
+        const uiSpace = lab.optionalService(ctx, 'uiSpace') as { readonly navigate?: (destination: 'mounts' | 'settings') => void } | undefined
         if (uiSpace?.navigate !== undefined) {
           uiSpace.navigate('mounts')
           return
         }
-        const navigateSetup = ctx.get('uiSpaceNavigateSetup' as never) as ((destination: 'home' | 'members' | 'settings' | 'project' | 'mounts') => void) | undefined
+        const navigateSetup = lab.optionalService(ctx, 'uiSpaceNavigateSetup') as ((destination: 'home' | 'members' | 'settings' | 'project' | 'mounts') => void) | undefined
         navigateSetup?.('settings')
       },
       hasMounts: async () => {
         if (typeof ctx.get !== 'function') return undefined
         const spaceId = ctx.get('uiSpaceMembers')?.getSnapshot().spaceId ?? null
         if (spaceId === null) return undefined
-        const spaceRemote = ctx.get('remote.space' as never) as {
+        const spaceRemote = lab.optionalService(ctx, 'remote.space') as {
           readonly snapshot?: (
             req: { readonly spaceId: string },
           ) => Promise<

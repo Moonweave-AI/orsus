@@ -131,7 +131,8 @@ describe('openSessionWithPrompt', () => {
       remote: { session: { prompt: remotePrompt, rename: remoteRename } },
     }))
     expect(remoteRename).toHaveBeenCalledWith({ sessionId: 'r3', title: 'Goal: ship' })
-    expect(remotePrompt).toHaveBeenCalledWith(expect.objectContaining({ requestId: expect.stringMatching(/^session-prompt-/) }))
+    const generatedId: unknown = expect.stringMatching(/^session-prompt-/)
+    expect(remotePrompt).toHaveBeenCalledWith(expect.objectContaining({ requestId: generatedId }))
     Reflect.deleteProperty(globalThis.crypto, 'randomUUID')
     if (original !== undefined) Object.defineProperty(Object.getPrototypeOf(globalThis.crypto), 'randomUUID', original)
   })

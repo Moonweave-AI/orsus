@@ -145,7 +145,7 @@ export function registerGoals(ctx: Context): void {
   const store = ctx.workspaceStore
   const view: Source<GoalsView> = lab.deriveSource(store.select(state => state.kinds.goal), viewOf)
   const aux: Source<GoalsAux> = lab.deriveSource(store.select(state => state), auxOf)
-  const openSignIn = lab.signInOpener(name => ctx.get(name as never))
+  const openSignIn = lab.signInOpener(name => lab.optionalService(ctx, name))
   const Authorized = memberPage(ctx.uiSpaceMemberAccess, Goals, () => t('error.unauthenticated'), openSignIn)
 
   ctx.inject(['breadcrumbs'], (withCrumbs) => {
@@ -193,17 +193,18 @@ export function registerGoals(ctx: Context): void {
       lines.push('', 'Review this goal and its key results, advance the work, and update progress using `workspace_act` (`updateKeyResult`, `checkIn`).')
       return lines.join('\n')
     }
+    const { agent } = request
     const opened = await lab.openSessionWithPrompt({
-      get: name => ctx.get(name as never),
+      get: name => lab.optionalService(ctx, name),
       ...(request.sessionId === undefined ? {} : { sessionId: request.sessionId }),
       title: sessionTitle,
       prompt: buildGoalPrompt(),
-      ...(request.agent === undefined ? {} : {
+      ...(agent === undefined ? {} : {
         bindAgent: async (sessionId: string): Promise<void> => {
-          await store.act('bindSessionAgent', { sessionId, agent: request.agent, title: sessionTitle })
+          await store.act('bindSessionAgent', { sessionId, agent, title: sessionTitle })
         },
         createViaStore: async (cwd: string | undefined): Promise<unknown> => {
-          const created = await store.act('createSession', { agent: request.agent, title: sessionTitle, ...(cwd === undefined ? {} : { cwd }) })
+          const created = await store.act('createSession', { agent, title: sessionTitle, ...(cwd === undefined ? {} : { cwd }) })
           return created.ok ? created.value : undefined
         },
       }),

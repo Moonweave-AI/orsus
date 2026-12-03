@@ -37,7 +37,7 @@ function makeModel(extraKinds: Record<string, { items: readonly unknown[]; statu
       { id: 'atlas', kind: 'agent', name: 'Atlas', status: 'active' },
     ]),
     ...extraKinds,
-  } as never)
+  })
   const model = buildModel(state, TODAY, run as never, t, 'en', { activity: vi.fn() as never, undo: vi.fn() as never })
   return { model, run }
 }

@@ -230,3 +230,13 @@ export function signInOpener(get: (name: 'uiSettingsAccount' | 'uiSpaceMembers')
     members?.openSignIn?.()
   }
 }
+
+/**
+ * Read a client service that the page's context type does not declare, such as a service of an optional plugin.
+ * @param ctx - client context.
+ * @param name - service name.
+ * @returns the service, or undefined when no plugin provides it.
+ */
+export function optionalService(ctx: object, name: string): unknown {
+  return (ctx as { get(service: string): unknown }).get(name)
+}

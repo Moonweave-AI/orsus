@@ -163,7 +163,7 @@ export class OrgController {
     const views: Views = [this.store.view('person'), this.store.view('team'), this.store.view('role'), this.store.view('allowance')]
     const snapshot = this.store.getSnapshot()
     const online = snapshot.link === 'live'
-    const kindsObj = 'kinds' in snapshot && snapshot.kinds !== undefined ? snapshot.kinds : undefined
+    const kindsObj = (snapshot as { readonly kinds?: typeof snapshot.kinds }).kinds
     const inboxView = kindsObj === undefined ? undefined : Object.entries(kindsObj).find(([key]) => key === 'inbox')?.[1]
     const last = this.last
     if (last !== undefined && last.online === online && last.inboxView === inboxView && last.modelOptions === this.modelOptions && last.defaultModel === this.defaultModel && last.views.every((view, index) => view === views[index])) return last.value

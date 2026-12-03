@@ -172,8 +172,8 @@ describe('Connectors shelf, curated templates & Test Connection', () => {
     const dialog = screen.getByRole('dialog')
     // Click Linear template chip -> pre-fills real Linear MCP URL.
     fireEvent.click(within(dialog).getByRole('button', { name: 'Linear' }))
-    expect((within(dialog).getByLabelText(en.name) as HTMLInputElement).value).toBe('linear')
-    expect((within(dialog).getByLabelText(en.connectorUrl) as HTMLInputElement).value).toBe('https://mcp.linear.app/mcp')
+    expect(within(dialog).getByLabelText<HTMLInputElement>(en.name).value).toBe('linear')
+    expect(within(dialog).getByLabelText<HTMLInputElement>(en.connectorUrl).value).toBe('https://mcp.linear.app/mcp')
 
     // Invalid URL shows inline error without calling testConnector.
     fireEvent.change(within(dialog).getByLabelText(en.connectorUrl), { target: { value: 'not-a-url' } })
@@ -464,7 +464,7 @@ describe('Automations page', () => {
     fireEvent.click(screen.getAllByRole('button', { name: en.newAutomation })[0]!)
     const minimal = screen.getByRole('dialog')
     // Ask Agent is disabled when no agents exist and warning is shown.
-    expect((within(minimal).getByRole('button', { name: en.autoActAskAgent }) as HTMLButtonElement).disabled).toBe(true)
+    expect(within(minimal).getByRole<HTMLButtonElement>('button', { name: en.autoActAskAgent }).disabled).toBe(true)
     expect(within(minimal).getByText(en.autoNoAgentsWarning)).toBeTruthy()
     fireEvent.click(within(minimal).getByRole('button', { name: en.autoTriggerWebhook }))
     fireEvent.change(within(minimal).getByLabelText(en.name), { target: { value: 'On Deploy' } })
@@ -472,13 +472,14 @@ describe('Automations page', () => {
     fireEvent.click(within(minimal).getByRole('button', { name: en.autoActHttp }))
     fireEvent.click(within(minimal).getByRole('button', { name: en.autoPresetFeishu }))
     fireEvent.click(within(minimal).getByRole('button', { name: en.create }))
+    const feishuUrl: unknown = expect.stringContaining('open.feishu.cn')
     await waitFor(() => {
       expect(commands2.saveAutomation).toHaveBeenCalledWith(expect.objectContaining({
         kind: 'automation',
         title: 'On Deploy',
         cadence: 'webhook:deploy',
         triggerSpec: { kind: 'webhook', hook: 'deploy' },
-        actions: [expect.objectContaining({ kind: 'http', method: 'POST', url: expect.stringContaining('open.feishu.cn') })],
+        actions: [expect.objectContaining({ kind: 'http', method: 'POST', url: feishuUrl })],
       }), undefined)
     })
     expect((commands2.saveAutomation as ReturnType<typeof vi.fn>).mock.calls[0]?.[0]).not.toHaveProperty('owner', 'agent')

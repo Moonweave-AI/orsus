@@ -142,7 +142,7 @@ const hash = (s: string): number => { let h = 0; for (const c of s) h = (h * 31 
  * @param colorId - chosen color preset id or 6-digit hex color.
  * @returns compact persisted avatar specification.
  */
-export function encodeBotAvatar(shapeId: BotShapeId, colorId: BotColorId | string): string {
+export function encodeBotAvatar(shapeId: BotShapeId, colorId: string): string {
   return `${shapeId}:${colorId}`
 }
 
@@ -152,7 +152,7 @@ export function encodeBotAvatar(shapeId: BotShapeId, colorId: BotColorId | strin
  * @param avatar - persisted avatar string, if any.
  * @returns parsed silhouette id, preset color id, and raw hex color when present.
  */
-export function parseBotAvatar(avatar?: string | undefined): {
+export function parseBotAvatar(avatar?: string): {
   readonly shapeId?: BotShapeId
   readonly colorId?: BotColorId
   readonly hexColor?: string
@@ -181,7 +181,7 @@ export function parseBotAvatar(avatar?: string | undefined): {
  * @param avatar - optional persisted avatar spec (`"<shape>:<color>"`).
  * @returns the avatar definition, resolved body color, and effective shape/color preset ids.
  */
-export function botLook(name: string, theme: LabTheme, avatar?: string | undefined): {
+export function botLook(name: string, theme: LabTheme, avatar?: string): {
   readonly def: AvatarDefinition
   readonly color: string
   readonly shapeId: BotShapeId

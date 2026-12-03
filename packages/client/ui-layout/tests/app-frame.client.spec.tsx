@@ -116,7 +116,7 @@ function mountFrame(windowWidth = frameWidth, trail = new NavigationTrail(), mai
   const sidePeek = new SidePeekController(rightPanel, () => true)
   const useBreadcrumbs = bindSnapshotSelector(breadcrumbs.current)
   const useSidePeek = bindSnapshotSelector(sidePeek.view)
-  const localeStore = createSnapshotStore({ active: 'en' as 'en' | 'zh' })
+  const localeStore = createSnapshotStore<{ active: 'en' | 'zh' }>({ active: 'en' })
   const useLocale = bindSnapshotSelector(localeStore)
   const rightPanelHost = {
     occupied: () => rightPanel.holder() !== undefined,

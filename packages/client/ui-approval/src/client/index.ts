@@ -81,7 +81,7 @@ interface OptionalWorkspaceStoreFace {
 }
 
 function optionalWorkspaceStoreOf(ctx: ClientContext): OptionalWorkspaceStoreFace | undefined {
-  const candidate = ctx.get('workspaceStore' as never) as Partial<OptionalWorkspaceStoreFace> | undefined
+  const candidate = (ctx as { get(service: string): unknown }).get('workspaceStore') as Partial<OptionalWorkspaceStoreFace> | undefined
   if (candidate === undefined || typeof candidate.all !== 'function' || typeof candidate.act !== 'function') return undefined
   return candidate as OptionalWorkspaceStoreFace
 }
@@ -137,7 +137,7 @@ function pendingApprovalRemoteOf(remote: object): PendingApprovalRemoteFace | un
   if (!('permissionPresets' in remote)) return undefined
   const presets = remote.permissionPresets
   if (typeof presets !== 'object' || presets === null) return undefined
-  return presets as PendingApprovalRemoteFace
+  return presets
 }
 
 function requestIdentity(
@@ -222,10 +222,12 @@ function syncPendingApprovals(
   activeCards: Map<string, ActiveCard>,
 ): () => void {
   const sessions = ctx.sessions
-  if (sessions.list === undefined || typeof sessions.list.subscribe !== 'function') return () => {}
+  const list = sessions.list as { readonly subscribe?: typeof sessions.list.subscribe } | undefined
+  if (list?.subscribe === undefined) return () => {}
   const stopProjections = new Map<SessionId, () => void>()
   const querying = new Set<SessionId>()
   let disposed = false
+  const isDisposed = (): boolean => disposed
 
   const dismissSessionCards = (sessionId: SessionId, onlyRecovered: boolean): void => {
     for (const [identity, card] of [...activeCards.entries()]) {
@@ -244,7 +246,7 @@ function syncPendingApprovals(
     querying.add(sessionId)
     try {
       const response = await remote.pendingApprovals(sessionId)
-      if (disposed || !response.ok) return
+      if (isDisposed() || !response.ok) return
       const liveIds = new Set<string>()
       for (const item of response.value) {
         const displaySessionId = item.rootSessionId === sessionId ? sessionId : item.sessionId
@@ -292,7 +294,7 @@ function syncPendingApprovals(
 
   const reconcile = (): void => {
     if (disposed) return
-    const snapshot = sessions.list.getSnapshot()
+    const snapshot = sessions.list.getSnapshot() as { readonly byId?: ReturnType<typeof sessions.list.getSnapshot>['byId'] } | undefined
     const byId = snapshot?.byId
     if (byId === undefined) return
     const bound = new Map(Object.values(byId).flatMap((summary) => {
@@ -307,7 +309,8 @@ function syncPendingApprovals(
     }
     for (const [sessionId, binding] of bound) {
       if (stopProjections.has(sessionId)) continue
-      const activityFace = binding.session.projections?.faceOf?.('sessionActivity')
+      const projections = binding.session.projections as { readonly faceOf?: typeof binding.session.projections.faceOf } | undefined
+      const activityFace = projections?.faceOf?.('sessionActivity')
       const onActivity = (): void => {
         const view: unknown = activityFace?.getSnapshot()
         const openApprovals = typeof view === 'object' && view !== null && 'openApprovals' in view && typeof view.openApprovals === 'number'
@@ -319,7 +322,8 @@ function syncPendingApprovals(
           void recoverForSession(sessionId)
         }
       }
-      const stopActivity = activityFace?.subscribe?.(onActivity) ?? (() => {})
+      const subscribable = activityFace as { readonly subscribe?: (listener: () => void) => () => void } | undefined
+      const stopActivity = subscribable?.subscribe?.(onActivity) ?? (() => {})
       stopProjections.set(sessionId, stopActivity)
       void recoverForSession(sessionId)
     }

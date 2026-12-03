@@ -124,7 +124,7 @@ function presetToAutonomyMode(preset: string): 'ask' | 'auto' | 'full' | undefin
 function syncBoundAgentAutonomy(ctx: ClientContext, sessionId: SessionId, preset: string): void {
   const mode = presetToAutonomyMode(preset)
   if (mode === undefined) return
-  const store = ctx.get('workspaceStore' as never) as Partial<OptionalWorkspaceStoreSync> | undefined
+  const store = (ctx as { get(service: string): unknown }).get('workspaceStore') as Partial<OptionalWorkspaceStoreSync> | undefined
   if (store === undefined || typeof store.all !== 'function' || typeof store.act !== 'function') return
   const workSession = store.all('session').find(item => item.sessionId === sessionId || item.id === sessionId)
   if (workSession?.agent === undefined) return

@@ -463,7 +463,7 @@ export function storeResultError(result: Exclude<StoreResult, { ok: true }>, t: 
   if (result.status === 'pending') return t('sentToTheInbox')
   if (result.status === 'forbidden') return t('err.forbidden')
   if (result.status === 'unavailable') return t('err.unavailable')
-  if ('reason' in result && result.reason !== undefined) {
+  if ('reason' in result) {
     const params = result.reason.params
     const message = params?.['message']
     if (typeof message === 'string' && message.trim() !== '') return message

@@ -90,8 +90,8 @@ const pct = (value: number): string => `${Math.round(value * 100)}%`
 
 function idOf(value: unknown): string | undefined {
   if (typeof value === 'string' && value !== '') return value
-  if (value !== null && typeof value === 'object' && 'id' in value && typeof (value as { id: unknown }).id === 'string') {
-    return (value as { id: string }).id
+  if (value !== null && typeof value === 'object' && 'id' in value && typeof value.id === 'string') {
+    return value.id
   }
   return undefined
 }

@@ -244,7 +244,8 @@ describe('work client entry', () => {
     expect(store.act).toHaveBeenCalledWith('bindSessionAgent', { sessionId: 'ses-prod-1', agent: 'role-2', title: '测试' })
     expect(openSession).toHaveBeenCalledWith('ses-prod-1')
     expect(rename).toHaveBeenCalledWith('CAN-1: 测试')
-    expect(prompt).toHaveBeenCalledWith([{ type: 'text', text: expect.stringContaining('Task CAN-1: 测试') }], 'queue')
+    const promptText: unknown = expect.stringContaining('Task CAN-1: 测试')
+    expect(prompt).toHaveBeenCalledWith([{ type: 'text', text: promptText }], 'queue')
     expect(setDraft).not.toHaveBeenCalled()
     expect(store.act).toHaveBeenCalledWith('updateRun', { id: 'run-1', session: 'ses-prod-1' })
 

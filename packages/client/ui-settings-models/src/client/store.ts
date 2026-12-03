@@ -15,6 +15,7 @@ import type {
 import type { SnapshotStore } from '@moonweaveai/dsh-client-store'
 import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
 import type { SettingsDescribeFace } from '@moonweaveai/dsh-client-ui-settings/client'
+import { readModelCatalog } from './operations.ts'
 import type { SettingsSchemaOperations } from './schema-operations.ts'
 
 /**
@@ -268,7 +269,7 @@ export class ModelsSettingsStore {
         credential: undefined,
       }
     })
-    const catalog = await this.ctx.remote.session?.modelCatalog?.()
+    const catalog = await readModelCatalog(this.ctx)
     if (generation !== this.generation) return
     const modelGroups = catalog?.ok ? catalog.value.groups : []
     const defaultModel = catalog?.ok ? catalog.value.default : undefined

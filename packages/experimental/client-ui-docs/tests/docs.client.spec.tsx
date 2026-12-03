@@ -719,9 +719,10 @@ describe('last paths', () => {
     fireEvent.change(within(dialog).getByLabelText(en['db.propName']), { target: { value: 'Budget' } })
     fireEvent.click(within(dialog).getByText(en['db.propAddAction']))
     await waitFor(() => {
+      const budgetColumn: unknown = expect.arrayContaining([expect.objectContaining({ id: 'p-budget', name: 'Budget', type: 'text', show: true })])
       expect(s.store.act).toHaveBeenCalledWith('saveDbViews', expect.objectContaining({
         docId: 'tracker',
-        schema: expect.arrayContaining([expect.objectContaining({ id: 'p-budget', name: 'Budget', type: 'text', show: true })]),
+        schema: budgetColumn,
       }), {})
     })
 
@@ -729,9 +730,10 @@ describe('last paths', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Website' }))
     fireEvent.click(await menuItem(en['db.propDelete']))
     await waitFor(() => {
+      const withoutUrl: unknown = expect.not.arrayContaining([expect.objectContaining({ id: 'p-url' })])
       expect(s.store.act).toHaveBeenCalledWith('saveDbViews', expect.objectContaining({
         docId: 'tracker',
-        schema: expect.not.arrayContaining([expect.objectContaining({ id: 'p-url' })]),
+        schema: withoutUrl,
       }), {})
     })
   })

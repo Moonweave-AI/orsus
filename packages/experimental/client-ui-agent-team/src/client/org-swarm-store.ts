@@ -274,22 +274,22 @@ interface DuckWorkspaceStore {
   load?(kind: string): Promise<void>
 }
 
-function asArray<T>(items: readonly unknown[] | undefined): readonly T[] {
-  return Array.isArray(items) ? (items as readonly T[]) : []
+function asArray(items: readonly unknown[] | undefined): readonly unknown[] {
+  return Array.isArray(items) ? items : []
 }
 
 function snapshotFromWorkspaceState(state: WorkspaceState): OrgSnapshot {
   const kinds = state.kinds as Readonly<Record<string, { readonly items?: readonly unknown[] } | undefined>>
-  const people = asArray<OrgPersonRecord>(kinds['person']?.items)
+  const people = asArray(kinds['person']?.items) as readonly OrgPersonRecord[]
   lab.syncAgentLooks(people)
   return {
     people,
-    teams: asArray<OrgTeamRecord>(kinds['team']?.items),
-    roles: asArray<OrgRoleRecord>(kinds['role']?.items),
-    workSessions: asArray<OrgWorkSessionRecord>(kinds['session']?.items),
-    groups: asArray<OrgGroupWaveRecord>(kinds['group']?.items),
-    runs: asArray<OrgRunRecord>(kinds['run']?.items),
-    goals: asArray<OrgGoalRecord>(kinds['goal']?.items),
+    teams: asArray(kinds['team']?.items) as readonly OrgTeamRecord[],
+    roles: asArray(kinds['role']?.items) as readonly OrgRoleRecord[],
+    workSessions: asArray(kinds['session']?.items) as readonly OrgWorkSessionRecord[],
+    groups: asArray(kinds['group']?.items) as readonly OrgGroupWaveRecord[],
+    runs: asArray(kinds['run']?.items) as readonly OrgRunRecord[],
+    goals: asArray(kinds['goal']?.items) as readonly OrgGoalRecord[],
     connected: true,
   }
 }
