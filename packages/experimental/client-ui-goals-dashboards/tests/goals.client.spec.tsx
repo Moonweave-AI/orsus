@@ -177,6 +177,27 @@ describe('create dialog and peek actions', () => {
     })
   })
 
+  it.each([
+    ['an entity record', { id: 'g-record' }, 'g-record'],
+    ['a record without an id', { name: 'no id' }, undefined],
+    ['no value', null, undefined],
+  ])('adds the first key result to the goal identified by %s', async (_label, value, expectedGoal) => {
+    const { run } = setup(ready(goal()), { ok: true, value })
+    fireEvent.keyDown(window, { key: 'n' })
+    fireEvent.change(screen.getByLabelText(en.goalTitle), { target: { value: 'Double WAU' } })
+    fireEvent.change(screen.getByLabelText(en['result.name']), { target: { value: 'Active users' } })
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(en.create) }))
+    await waitFor(() => { expect(run).toHaveBeenCalledWith('createGoal', expect.objectContaining({ title: 'Double WAU' })) })
+    if (expectedGoal === undefined) {
+      await waitFor(() => { expect(screen.queryByLabelText(en.goalTitle)).toBeNull() })
+      expect(run).not.toHaveBeenCalledWith('createKeyResult', expect.anything())
+    } else {
+      await waitFor(() => {
+        expect(run).toHaveBeenCalledWith('createKeyResult', expect.objectContaining({ goal: expectedGoal, name: 'Active users' }))
+      })
+    }
+  })
+
   it('opens GoalPeek and runs KR, project, check-in, duplicate, archive, and delete actions', async () => {
     const undo = vi.fn(async (): Promise<GoalOutcome> => ({ ok: true }))
     const { run, openProject } = setup(ready(goal()), { ok: true, value: 'p-new', undo })
@@ -197,6 +218,8 @@ describe('create dialog and peek actions', () => {
     // Reorder and delete KR (via ConfirmDialog)
     fireEvent.click(screen.getAllByRole('button', { name: en['result.moveDown'] })[0]!)
     await waitFor(() => { expect(run).toHaveBeenCalledWith('moveKeyResult', { goal: 'g1', kr: 'k1', by: 1 }) })
+    fireEvent.click(screen.getAllByRole('button', { name: en['result.moveUp'] })[1]!)
+    await waitFor(() => { expect(run).toHaveBeenCalledWith('moveKeyResult', { goal: 'g1', kr: 'k2', by: -1 }) })
     fireEvent.click(screen.getByRole('button', { name: t('result.delete', { name: 'Signups' }) }))
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: en['checkIn.delete'] }))
     await waitFor(() => { expect(run).toHaveBeenCalledWith('deleteKeyResult', { goal: 'g1', kr: 'k1' }) })

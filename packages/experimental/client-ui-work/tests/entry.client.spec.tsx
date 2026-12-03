@@ -259,4 +259,97 @@ describe('work client entry', () => {
     expect(prompt).toHaveBeenCalledTimes(1)
     expect(store.act).toHaveBeenCalledWith('updateRun', { id: 'run-stale', session: 'ses-prod-1' })
   })
+
+  describe('openTaskSession through the Host store', () => {
+    interface WorkSetup {
+      readonly createSession?: (request: unknown) => unknown
+      readonly workspaces?: unknown
+      readonly sessionController?: unknown
+    }
+
+    async function setupWork(options: WorkSetup = {}) {
+      const ctx = new Context()
+      const registered: { slot: Slot; component: unknown }[] = []
+      ctx.provide('slots', {
+        inject: (_name: string, callback: () => unknown) => callback(),
+        register: (slot: never, component: unknown) => { registered.push({ slot, component }); return () => {} },
+      })
+      ctx.provide('locale', { register: () => () => {}, bind: () => t, getLocale: () => ({ active: 'en' }), subscribe: () => () => {} })
+      ctx.provide('breadcrumbs', { register: () => () => {} })
+      const state = stateOf({
+        task: {
+          status: 'ready',
+          items: [{
+            id: 'CAN-2',
+            title: 'Wire store',
+            desc: 'Create sessions through the store',
+            project: 'p1',
+            subs: [{ id: 's1', title: 'Design', done: true }, { id: 's2', title: 'Build', done: false }],
+          }],
+        },
+        project: { status: 'ready', items: [{ id: 'p1', name: 'Core' }] },
+      } as never)
+      const store = {
+        getSnapshot: () => state, subscribe: () => () => {},
+        load: vi.fn(async () => {}), refetch: vi.fn(async () => {}),
+        act: vi.fn(async (name: string, input: unknown) => (
+          name === 'createSession' && options.createSession !== undefined
+            ? options.createSession(input)
+            : { ok: true }
+        )),
+        activity: vi.fn(async () => ({ ok: true, items: [] })), undo: vi.fn(async () => ({ ok: true })),
+      }
+      const selectPanel = vi.fn()
+      const setDraft = vi.fn()
+      ctx.provide('layout', { selectPanel })
+      ctx.provide('conversation', { input: { shell: () => ({ draftSnapshot: { text: '' }, setDraft }) } })
+      if (options.workspaces !== undefined) ctx.provide('workspaces', options.workspaces as never)
+      if (options.sessionController !== undefined) ctx.provide('sessionController' as never, options.sessionController as never)
+      ctx.provide('workspaceStore', store)
+      await ctx.plugin({ inject, apply }).await()
+      const injected = registered.find(entry => entry.slot.name === 'main')?.slot.inject?.()
+      return { injected, store, selectPanel, setDraft }
+    }
+
+    it('creates the session with task, project and workspace path, lists subtasks in the prompt, and starts a run', async () => {
+      const { injected, store, setDraft } = await setupWork({
+        createSession: () => ({ ok: true, value: { sessionId: 'ses-store-1' } }),
+        workspaces: { list: { getSnapshot: () => ({ items: [{ path: '/repo/core' }] }) } },
+      })
+      await injected?.openTaskSession({ agent: 'scout', task: 'CAN-2', project: 'p1', title: 'Wire store' })
+      expect(store.act).toHaveBeenCalledWith('createSession', {
+        agent: 'scout', title: 'Wire store', task: 'CAN-2', project: 'p1', cwd: '/repo/core',
+      })
+      expect(store.act).toHaveBeenCalledWith('startRun', {
+        task: 'CAN-2', project: 'p1', agent: 'scout', title: 'CAN-2: Wire store', session: 'ses-store-1',
+      })
+      const draft = setDraft.mock.calls[0]?.[0] as string
+      expect(draft).toContain('Project: Core')
+      expect(draft).toContain('Subtasks:\n1. [x] Design\n2. [ ] Build')
+    })
+
+    it('omits empty task, project and workspace fields from the store session request and starts no run', async () => {
+      const { injected, store } = await setupWork({ createSession: () => ({ ok: true, value: 'ses-store-2' }) })
+      await injected?.openTaskSession({ agent: 'scout', task: '', project: '', title: 'Ad hoc' })
+      expect(store.act).toHaveBeenCalledWith('createSession', { agent: 'scout', title: 'Ad hoc' })
+      expect(store.act).not.toHaveBeenCalledWith('startRun', expect.anything())
+    })
+
+    it('records no run and binds no agent when the store cannot create the session', async () => {
+      const { injected, store, selectPanel } = await setupWork({ createSession: () => ({ ok: false, status: 'refused' }) })
+      await injected?.openTaskSession({ agent: 'scout', task: 'CAN-2', project: 'p1', title: 'Wire store' })
+      expect(selectPanel).toHaveBeenCalledWith(null)
+      expect(store.act).not.toHaveBeenCalledWith('bindSessionAgent', expect.anything())
+      expect(store.act).not.toHaveBeenCalledWith('startRun', expect.anything())
+    })
+
+    it('starts an unassigned run without project or agent fields', async () => {
+      const { injected, store } = await setupWork({
+        sessionController: { createSession: async () => ({ sessionId: 'ses-ctl-1' }) },
+      })
+      await injected?.openTaskSession({ task: 'CAN-2', project: '', title: 'Wire store' })
+      expect(store.act).toHaveBeenCalledWith('startRun', { task: 'CAN-2', title: 'CAN-2: Wire store', session: 'ses-ctl-1' })
+      expect(store.act).not.toHaveBeenCalledWith('bindSessionAgent', expect.anything())
+    })
+  })
 })

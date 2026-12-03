@@ -394,7 +394,7 @@ function OutputFloatBody({ output, t }: { readonly output: LatestOutput | null; 
   const badgeLabel = output.status === 'failed' ? t('failed') : output.status === 'running' ? t('running') : t('done')
   const copy = (): void => {
     const payload = output.text !== '' ? output.text : output.command
-    const clipboard = typeof navigator === 'undefined' ? undefined : (navigator as { readonly clipboard?: Clipboard }).clipboard
+    const { clipboard } = navigator as { readonly clipboard?: Clipboard }
     if (clipboard !== undefined) {
       void clipboard.writeText(payload).catch(() => undefined)
     }

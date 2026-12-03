@@ -94,6 +94,21 @@ describe('ChannelApprovalBar', () => {
     view.unmount()
   })
 
+  it('shows how many further approvals are waiting behind the current one', () => {
+    const act = vi.fn(async () => ({ ok: true as const, value: null }))
+    render(
+      <ChannelApprovalBar
+        channelId="ch-1"
+        memberIds={['chika', 'scout']}
+        agentNames={new Map([['scout', 'Scout']])}
+        inboxItems={[approvalItem(), approvalItem({ id: EntityId('in-2'), at: 2000 }), approvalItem({ id: EntityId('in-3'), at: 3000 })]}
+        act={act}
+        t={t}
+      />,
+    )
+    expect(screen.getByText(t('approval.moreCount', { count: 2 }))).toBeTruthy()
+  })
+
   it('classifies runtime permission items out of Inbox and renders SessionApprovalBar inline for Work Session drafts and background Main Agent approvals', async () => {
     const infoItem: InboxEntity = {
       id: EntityId('info-1'), rev: 1, kind: 'info', agent: 'scout', title: 'Daily brief', body: 'All green',
@@ -139,5 +154,27 @@ describe('ChannelApprovalBar', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Allow once' }))
     await waitFor(() => { expect(act).toHaveBeenCalledWith('allowRequest', { id: 'draft-main', scope: 'once' }) })
     view.unmount()
+  })
+
+  it('shows how many further tool drafts are waiting behind the current SessionApprovalBar request', () => {
+    const draft = (id: string, at: number): InboxEntity => ({
+      id: EntityId(id), rev: 1, kind: 'decision', agent: 'scout', title: `Draft ${id}`,
+      body: 'canti_space_query', status: 'open', at, unread: true, later: false, repeatable: true, dismissed: false,
+      questions: [], actions: 0, toolCall: { toolName: 'canti_space_query', sessionId: 'sess-main' },
+    })
+    const items = [draft('d1', 1000), draft('d2', 2000)]
+    const sessionT = makeTranslate(sessionEn)
+    render(
+      <SessionApprovalBar
+        sessionId={SessionId('sess-main')}
+        useWorkSessions={select => select({ status: 'ready', refreshing: false, byId: new Map(), items: [] })}
+        usePeople={select => select([{ id: EntityId('scout'), rev: 1, kind: 'agent', name: 'Scout', status: 'active' } as never])}
+        useItems={select => select(items)}
+        selection={createSessionAgentSelectionStore({} as never)}
+        act={vi.fn(async () => ({ ok: true as const, value: null, id: 'act-1' as never, patches: [] }))}
+        t={sessionT}
+      />,
+    )
+    expect(screen.getByText(sessionT('approvalMoreCount', { count: 1 }))).toBeTruthy()
   })
 })

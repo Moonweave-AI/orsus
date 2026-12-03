@@ -349,6 +349,16 @@ describe('15-View Affect-UI Swarm Workbench', () => {
     rendered.unmount()
   })
 
+  it('resolves the owner name of a team member from the Org directory when no Org agent is matched', () => {
+    const team: TeamProjection = {
+      members: [{ id: LEAD, name: 'lead', role: 'lead', phase: 'active', ownerId: 'owner-demo' }],
+      tasks: [],
+    }
+    const ownerOnlyOrg: OrgSnapshot = { ...sampleOrg, people: [sampleOrg.people[0]!], teams: [], roles: [] }
+    const model = deriveSwarmViewModel(team, new Map([[LEAD, false]]), new Map(), false, ownerOnlyOrg)
+    expect(model.agents[0]).toMatchObject({ displayName: 'Coordinator', ownerId: 'owner-demo', ownerName: 'Cantilune Demo' })
+  })
+
   it('merges an unbound historical lead member into a real Org agent and removes literal "lead" labels across spans, handoffs, and transitions', () => {
     const historicalTeam: TeamProjection = {
       members: [
@@ -1056,6 +1066,37 @@ describe('SwarmPage unified Org Observatory & multi-surface launcher', () => {
     expect(screen.getByRole('status').textContent).toContain(en['page.previewBanner'])
   })
 
+  it('lists sessions that carry team activity as runs, newest first, and skips sessions without a team', () => {
+    const summary = (id: SessionId, displayTitle: string, updatedAt: number, running: boolean): SessionSummary => ({
+      id, displayTitle, updatedAt, running, retainedBy: {}, blank: false,
+    })
+    const quiet: TeamProjection = {
+      ...realSwarmProjection,
+      members: [realSwarmProjection.members[0]!],
+      tasks: [],
+      waves: [],
+      handoffs: [],
+      insights: [],
+    }
+    const { props } = makePageProps(
+      {
+        [LEAD]: { state: 'ready', error: null, values: { agentTeam: realSwarmProjection } },
+        [API]: { state: 'ready', error: null, values: { agentTeam: quiet } },
+        [UI]: { state: 'ready', error: null, values: {} },
+      },
+      {
+        [LEAD]: summary(LEAD, 'Refactor auth', 20, true),
+        [API]: summary(API, 'Idle team', 10, false),
+        [UI]: summary(UI, 'No team', 5, false),
+      },
+    )
+    render(<SwarmPage {...props} />)
+    expect(screen.getByText(/1 active runs/u)).toBeTruthy()
+    expect(screen.getAllByText('Refactor auth').length).toBeGreaterThan(0)
+    expect(screen.queryByText('Idle team')).toBeNull()
+    expect(screen.queryByText('No team')).toBeNull()
+  })
+
   it('registers composer chip, header drawer, sidebar destination, and handles dsh:launch-org-swarm events', async () => {
     const ctx = new Context()
     const selectPanel = vi.fn()
@@ -1164,5 +1205,38 @@ describe('SwarmPage unified Org Observatory & multi-surface launcher', () => {
     await fiber.dispose()
     expect(ctx.slots.entries('main').some(entry => entry.options.key === SWARM_PANEL_ID)).toBe(false)
     expect(ctx.slots.entries('conversation.input.left').some(entry => entry.options.id === 'agent-team-swarm')).toBe(false)
+  })
+
+  it('registers the Swarm breadcrumb trail and refreshes it when the locale changes', async () => {
+    const ctx = new Context()
+    const withdraw = vi.fn()
+    const register = vi.fn((_panel: string, _source: { getSnapshot(): readonly { label: string }[] }) => withdraw)
+    ctx.provide('layout' as never, { selectPanel: vi.fn() } as never)
+    ctx.provide('sessions', { binding: () => undefined, create: vi.fn() })
+    ctx.provide('uiWorkspace', { openSession: vi.fn() } as never)
+    const locale = new LocaleRuntime(ctx)
+    ctx.provide('locale', locale)
+    ctx.provide('breadcrumbs' as never, { register } as never)
+    await ctx.plugin(SlotRegistry).await()
+    ctx.slots.register({
+      name: 'root',
+      children: {
+        main: { kind: 'keyed', scope: 'root' },
+        'sidebar.panellist': { kind: 'list', scope: 'root' },
+        'conversation.session.header.actions': { kind: 'list', scope: 'session' },
+        'conversation.input.left': { kind: 'list', scope: 'session' },
+      },
+    } as never, () => null)
+
+    const fiber = ctx.plugin({ inject: [...inject], apply })
+    await fiber.await()
+
+    expect(register).toHaveBeenCalledTimes(1)
+    const [panel, source] = register.mock.calls[0]!
+    expect(panel).toBe(SWARM_PANEL_ID)
+    expect(source.getSnapshot().map(crumb => crumb.label)).toEqual([en['nav.group'], en['nav.swarm']])
+
+    await fiber.dispose()
+    expect(withdraw).toHaveBeenCalledTimes(1)
   })
 })
