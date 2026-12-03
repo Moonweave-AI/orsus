@@ -95,7 +95,7 @@ The duty plugin owns a Host `ScheduleDispatchService` child when no `scheduleDis
 
 The repeat window and the `directMessagesPerDay` count are held per process: a restart clears both, so one message id can be accepted again and the day's count starts at zero.
 
-The checks run before the thread opens and again after memory recall, immediately before the message is queued. Each decision is written to the ledger with `route: 'direct-message'` and no duty id. `ledger` leaves these records out unless the range sets `directMessages`, so duty reports and trials count duties only. The version 3 store opens version 1 and version 2 stores and keeps their rows.
+The checks run before the thread opens and again after memory recall, immediately before the message is queued. Each decision is written to the ledger with `route: 'direct-message'` and no duty id. `ledger` leaves these records out unless the range sets `directMessages`, so duty reports and trials count duties only. The version 3 store opens version 1 and version 2 stores and keeps their rows. Before queueing, the route rewrites the `trust` of a `chat` source from owner standing it checks itself, so the caller's stamp is not relied on.
 
 <a id="interruption-score-and-briefs"></a>
 ### Interruption score and briefs
@@ -153,7 +153,7 @@ Indirectly, through framed trigger messages, direct messages framed by the calle
 
 #### KV Cache effect
 
-When recall returns facts, the package adds a separate logged message headed `[resident:memory]`. The trigger frame and recalled facts contribute to request tokens and can affect cache reuse.
+When recall returns facts, the package adds a separate logged message headed `[resident:memory]`. The trigger frame and recalled facts contribute to request tokens and can affect cache reuse. The message has source `memory-recall` with trust `internal`, or `untrusted` when any recalled fact is untrusted, and never counts as owner input.
 
 ## Known Limitations and Deferred Work
 

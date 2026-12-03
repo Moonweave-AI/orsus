@@ -66,7 +66,7 @@ Set `requireToolPolicy: true` on the `resident` plugin so bound calls stay denie
 | `turnToken(session)` | Captures the current committed turn’s token before a producer can wait. |
 | `bindTurn(session, token, limits)` | Sets duty and task limits and resets trust for the captured turn. |
 | `turnUntrusted(session)` | Reads whether the turn has no verified input, so every level is capped at L1; `memory_remember` uses it to choose the stored trust. |
-| `requestMemoryConfirmation(request)` / `registerMemoryConfirmation(handler)` | Posts a `memory-confirmation` proposal to the resident's human recipients, and registers the one function that applies an approved item; `tool-memory` registers it to replace the fact with a `verified` copy. |
+| `requestMemoryConfirmation(request)` / `registerMemoryConfirmation(handler)` | Posts a `memory-confirmation` proposal to the resident's human recipients, and registers the one function that applies an approved item; `tool-memory` registers it to replace the fact with a `verified` copy. | The item takes the same approver rule and urgency screening as an `approval`, and the request is refused while no handler is registered.
 | `noteInput(session, token, trust)` | Records the current Host producer’s decision for the captured turn. Only `verified` lifts the L1 cap. |
 | `classify(agent, toolName, input, charter)` | Returns `{ kind: 'class', actionClass }` or `{ kind: 'scope-violation', reason }`. |
 | `approvalScopes(residentId, toolName, input)` | Lists the lifetimes a human may choose for one approval: `once` and `always` for a sensitive call, otherwise every scope. A tool that only its definition classifies is judged by the default class, which is sensitive. |

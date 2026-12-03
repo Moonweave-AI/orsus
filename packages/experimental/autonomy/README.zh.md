@@ -66,7 +66,7 @@ kind: "package-reference"
 | `turnToken(session)` | 提供方在开始等待前获取当前已提交轮次的令牌。 |
 | `bindTurn(session, token, limits)` | 为令牌对应的轮次设置职责和任务限制，并重置信任度。 |
 | `turnUntrusted(session)` | 读取本轮是否没有已验证输入（此时所有等级上限为 L1）；`memory_remember` 据此选择存入的可信等级。 |
-| `requestMemoryConfirmation(request)` / `registerMemoryConfirmation(handler)` | 向 resident 的人类接收人发出 `memory-confirmation` 提案，并注册应用已批准条目的唯一函数；`tool-memory` 注册它来把事实替换为 `verified` 副本。 |
+| `requestMemoryConfirmation(request)` / `registerMemoryConfirmation(handler)` | 向 resident 的人类接收人发出 `memory-confirmation` 提案，并注册应用已批准条目的唯一函数；`tool-memory` 注册它来把事实替换为 `verified` 副本。 |该条目适用与 `approval` 相同的审批人规则和紧迫措辞筛查；未注册处理函数时请求会被拒绝。
 | `noteInput(session, token, trust)` | 记录当前 Host 提供方对令牌对应轮次的信任判定。只有 `verified` 能解除 L1 上限。 |
 | `classify(agent, toolName, input, charter)` | 返回 `{ kind: 'class', actionClass }` 或 `{ kind: 'scope-violation', reason }`。 |
 | `approvalScopes(residentId, toolName, input)` | 列出人类批准一次调用时可选的时长：敏感调用只有 `once` 与 `always`，其余调用提供全部范围。仅由工具定义分类的工具按默认类别判断，默认类别属于敏感。 |
