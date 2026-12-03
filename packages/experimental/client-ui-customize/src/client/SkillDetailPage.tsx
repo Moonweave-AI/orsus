@@ -5,6 +5,7 @@ import {
   IconChevronLeftOutlineRegular, IconEditOutlineRegular, IconSparkleRegular, IconTrashOutlineRegular, lab,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { CustomizeModel } from './controller.ts'
+import { DetailMetaAside } from './DetailMetaAside.tsx'
 import type { CustomizeT } from './locales.ts'
 import { humanizePluginName, PromptCards } from './PluginPage.tsx'
 import { SquircleGlyph } from './SquircleGlyph.tsx'
@@ -115,33 +116,18 @@ export function SkillDetailPage({
               <pre className={css.pre}>{skill.body}</pre>
             </section>
           </div>
-          <aside className={css.dside} aria-label={t('details')}>
-            <div className={css.metaCard}>
-              <div className={css.props}>
-                <div className={css.k}>{t('status')}</div>
-                <div className={css.v}><Badge v={skill.on ? 'success' : 'outline'}>{skill.on ? t('enabled') : t('disabled')}</Badge></div>
-                <div className={css.k}>{t('scope')}</div>
-                <div className={css.v}><Badge v="outline">{scopeLabel(t, skill.scope)}</Badge></div>
-                {fromLabel !== undefined && (
-                  <>
-                    <div className={css.k}>{t('source')}</div>
-                    <div className={css.v}>{fromLabel}</div>
-                  </>
-                )}
-                <div className={css.k}>{t('usedBy')}</div>
-                <div className={css.v}>
-                  {holders.length === 0 ? t('noAgentUsesItYet') : (
-                    <span className={css.metaAgents}>
-                      <span className={css.avstack}>
-                        {holders.map(agent => <Avatar key={agent.id} kind="agent" name={agent.name} size={20} />)}
-                      </span>
-                      <span>{holders.map(agent => agent.name).join(t('list.sep'))}</span>
-                    </span>
-                  )}
-                </div>
-              </div>
-            </div>
-          </aside>
+          <DetailMetaAside t={t} agents={holders}>
+            <div className={css.k}>{t('status')}</div>
+            <div className={css.v}><Badge v={skill.on ? 'success' : 'outline'}>{skill.on ? t('enabled') : t('disabled')}</Badge></div>
+            <div className={css.k}>{t('scope')}</div>
+            <div className={css.v}><Badge v="outline">{scopeLabel(t, skill.scope)}</Badge></div>
+            {fromLabel !== undefined && (
+              <>
+                <div className={css.k}>{t('source')}</div>
+                <div className={css.v}>{fromLabel}</div>
+              </>
+            )}
+          </DetailMetaAside>
         </div>
       </PageFrame>
     </div>

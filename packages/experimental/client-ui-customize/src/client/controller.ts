@@ -156,10 +156,15 @@ type RichAutomationEntity = AutomationEntity & {
   readonly history?: readonly AutomationHistoryEntry[]
 }
 
-function mapSchedule(item: RichScheduleEntity): AutomationItem {
+function mapAutomationBase(
+  kind: 'schedule' | 'automation',
+  item: RichScheduleEntity | RichAutomationEntity,
+  cadence: string,
+  on: boolean,
+): AutomationItem {
   return {
-    kind: 'schedule', id: item.id, title: item.title, owner: item.owner, cadence: item.every,
-    project: item.project, on: !item.paused, instruction: item.instruction,
+    kind, id: item.id, title: item.title, owner: item.owner, cadence,
+    project: item.project, on, instruction: item.instruction,
     overlap: item.overlap ?? 'skip', notify: item.notify ?? true,
     ...(item.triggerSpec === undefined ? {} : { triggerSpec: item.triggerSpec }),
     ...(item.actions === undefined ? {} : { actions: item.actions }),
@@ -167,14 +172,28 @@ function mapSchedule(item: RichScheduleEntity): AutomationItem {
   }
 }
 
+function mapSchedule(item: RichScheduleEntity): AutomationItem {
+  return mapAutomationBase('schedule', item, item.every, !item.paused)
+}
+
 function mapAutomation(item: RichAutomationEntity): AutomationItem {
+  return mapAutomationBase('automation', item, item.trigger, item.on)
+}
+
+function buildPluginActionPayload(
+  id: string,
+  options: InstallPluginOptions | undefined,
+  includeSpec: boolean,
+): Record<string, JsonValue> {
+  if (options === undefined) return { id }
   return {
-    kind: 'automation', id: item.id, title: item.title, owner: item.owner, cadence: item.trigger,
-    project: item.project, on: item.on, instruction: item.instruction,
-    overlap: item.overlap ?? 'skip', notify: item.notify ?? true,
-    ...(item.triggerSpec === undefined ? {} : { triggerSpec: item.triggerSpec }),
-    ...(item.actions === undefined ? {} : { actions: item.actions }),
-    history: item.history ?? [],
+    id,
+    ...(includeSpec && options.spec !== undefined ? { spec: options.spec } : {}),
+    ...(options.auth === undefined ? {} : { auth: options.auth }),
+    ...(options.transport === undefined ? {} : { transport: options.transport }),
+    ...(options.target === undefined ? {} : { target: options.target }),
+    ...(options.args === undefined ? {} : { args: [...options.args] }),
+    ...(options.headers === undefined ? {} : { headers: { ...options.headers } }),
   }
 }
 
@@ -273,18 +292,7 @@ export class CustomizeController {
    * @returns the outcome.
    */
   async install(id: string, options?: InstallPluginOptions): Promise<Outcome> {
-    const payload = options === undefined
-      ? { id }
-      : {
-        id,
-        ...(options.spec === undefined ? {} : { spec: options.spec }),
-        ...(options.auth === undefined ? {} : { auth: options.auth }),
-        ...(options.transport === undefined ? {} : { transport: options.transport }),
-        ...(options.target === undefined ? {} : { target: options.target }),
-        ...(options.args === undefined ? {} : { args: [...options.args] }),
-        ...(options.headers === undefined ? {} : { headers: { ...options.headers } }),
-      }
-    return outcomeOf(await this.store.act('installPlugin', payload))
+    return outcomeOf(await this.store.act('installPlugin', buildPluginActionPayload(id, options, true)))
   }
 
   /**
@@ -294,17 +302,7 @@ export class CustomizeController {
    * @returns the outcome carrying the probe response.
    */
   async testConnector(id: string, options?: InstallPluginOptions): Promise<Outcome> {
-    const payload = options === undefined
-      ? { id }
-      : {
-        id,
-        ...(options.auth === undefined ? {} : { auth: options.auth }),
-        ...(options.transport === undefined ? {} : { transport: options.transport }),
-        ...(options.target === undefined ? {} : { target: options.target }),
-        ...(options.args === undefined ? {} : { args: [...options.args] }),
-        ...(options.headers === undefined ? {} : { headers: { ...options.headers } }),
-      }
-    return outcomeOf(await this.store.act('testConnector', payload))
+    return outcomeOf(await this.store.act('testConnector', buildPluginActionPayload(id, options, false)))
   }
 
   /**

@@ -485,47 +485,39 @@ export function WorkspaceSettings({ t, useModel, commands, loadModels }: Setting
           </div>
         </Dialog>
       )}
-      {dialog?.kind === 'agent' && (
-        <Dialog title={t('addAgent')} size="md" closeLabel={t('close')} onClose={closeDialog}
-          onSubmit={() => {
-            if (agentName.trim() === '' || dialogBusy) return
-            const nextName = agentName.trim()
-            const nextRole = agentRole.trim()
-            const nextModel = agentModel.trim()
-            const nextAvatar = agentAvatar.trim()
-            submitDialog(
-              nextAvatar === ''
-                ? commands.createAgent(nextName, nextRole === '' ? undefined : nextRole, nextModel === '' ? undefined : nextModel)
-                : commands.createAgent(nextName, nextRole === '' ? undefined : nextRole, nextModel === '' ? undefined : nextModel, nextAvatar),
-              t('agentCreated'),
-            )
-          }}
-          footer={<>
-            <Button v="ghost" onClick={closeDialog}>{t('cancel')}</Button>
-            <Button v="primary" kbd="⌘↵" aria-label={t('create')} disabled={agentName.trim() === '' || dialogBusy} onClick={() => {
-              const nextName = agentName.trim()
-              const nextRole = agentRole.trim()
-              const nextModel = agentModel.trim()
-              const nextAvatar = agentAvatar.trim()
-              submitDialog(
-                nextAvatar === ''
-                  ? commands.createAgent(nextName, nextRole === '' ? undefined : nextRole, nextModel === '' ? undefined : nextModel)
-                  : commands.createAgent(nextName, nextRole === '' ? undefined : nextRole, nextModel === '' ? undefined : nextModel, nextAvatar),
-                t('agentCreated'),
-              )
-            }}>{t('create')}</Button>
-          </>}>
-          <div className={css.form}>
-            {dialogError !== null && <div className={css.banner} role="alert"><I icon={IconWarningTriangleOutlineRegular} size={14} /><span>{dialogError}</span></div>}
-            <AgentAvatarPicker compact name={agentName} value={agentAvatar} onChange={setAgentAvatar} />
-            <Field label={t('agentName')}><Input value={agentName} onChange={(event) => { setAgentName(event.target.value) }} /></Field>
-            <Field label={t('agentRole')}><Input value={agentRole} onChange={(event) => { setAgentRole(event.target.value) }} /></Field>
-            <Field label={t('modelSelectLabel')} {...(modelsLoading ? { hint: t('modelLoading') } : {})}>
-              <SelectMenu ariaLabel={t('modelSelectLabel')} value={agentModel} options={selectModelOptions} onChange={setAgentModel} />
-            </Field>
-          </div>
-        </Dialog>
-      )}
+      {dialog?.kind === 'agent' && (() => {
+        const submitAgentCreate = (): void => {
+          if (agentName.trim() === '' || dialogBusy) return
+          const nextName = agentName.trim()
+          const nextRole = agentRole.trim()
+          const nextModel = agentModel.trim()
+          const nextAvatar = agentAvatar.trim()
+          submitDialog(
+            nextAvatar === ''
+              ? commands.createAgent(nextName, nextRole === '' ? undefined : nextRole, nextModel === '' ? undefined : nextModel)
+              : commands.createAgent(nextName, nextRole === '' ? undefined : nextRole, nextModel === '' ? undefined : nextModel, nextAvatar),
+            t('agentCreated'),
+          )
+        }
+        return (
+          <Dialog title={t('addAgent')} size="md" closeLabel={t('close')} onClose={closeDialog}
+            onSubmit={submitAgentCreate}
+            footer={<>
+              <Button v="ghost" onClick={closeDialog}>{t('cancel')}</Button>
+              <Button v="primary" kbd="⌘↵" aria-label={t('create')} disabled={agentName.trim() === '' || dialogBusy} onClick={submitAgentCreate}>{t('create')}</Button>
+            </>}>
+            <div className={css.form}>
+              {dialogError !== null && <div className={css.banner} role="alert"><I icon={IconWarningTriangleOutlineRegular} size={14} /><span>{dialogError}</span></div>}
+              <AgentAvatarPicker compact name={agentName} value={agentAvatar} onChange={setAgentAvatar} />
+              <Field label={t('agentName')}><Input value={agentName} onChange={(event) => { setAgentName(event.target.value) }} /></Field>
+              <Field label={t('agentRole')}><Input value={agentRole} onChange={(event) => { setAgentRole(event.target.value) }} /></Field>
+              <Field label={t('modelSelectLabel')} {...(modelsLoading ? { hint: t('modelLoading') } : {})}>
+                <SelectMenu ariaLabel={t('modelSelectLabel')} value={agentModel} options={selectModelOptions} onChange={setAgentModel} />
+              </Field>
+            </div>
+          </Dialog>
+        )
+      })()}
       {dialog?.kind === 'removeMember' && (
         <Dialog title={t('remove', { name: dialog.member.name })} size="sm" closeLabel={t('close')} onClose={closeDialog}
           footer={<>
