@@ -86,6 +86,7 @@ kind: "package-group"
 | [`memory-sqlite`](memory-sqlite/README.zh.md) | `ctx.memory` 的 SQLite provider：有效时间事实、FTS5 召回、夜间整合、可选向量索引 | `ctx.memory` |
 | [`duty`](duty/README.zh.md) | 常驻智能体 duty 准入管线、触发源、静默时段门禁与准入账本 | `ctx.duties` |
 | [`environment`](environment/README.zh.md) | 持久、隔离的智能体环境、host 提供方、引用计数租约与宿主机容量限制 | `ctx.environments` |
+| [`environment-ssh`](environment-ssh/README.zh.md) | 将 SSH 别名绑定为持久远端环境，复用现有 SSH 辅助程序 | — |
 | [`agent-bus`](agent-bus/README.zh.md) | 常驻智能体、圈子和人之间的信封、线程、跳数与预算限制，以及投递 | `ctx.agentBus` |
 | [`space-chat`](space-chat/README.zh.md) | 聊天频道、常驻智能体聊天投递、总线投影，以及写回总线的卡片操作 | `ctx.spaceChat` |
 | [`tool-agent-bus`](tool-agent-bus/README.zh.md) | 供模型发送、读取和列出 agent-bus 线程的工具 | 在 `ctx.tools` 上注册工具；使用 `ctx.agentBus` |
