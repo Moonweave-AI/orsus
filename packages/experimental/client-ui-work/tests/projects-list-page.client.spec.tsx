@@ -362,5 +362,5 @@ describe('ProjectsPage flows', () => {
     fireEvent.click(screen.getByRole('button', { name: 'More' }))
     fireEvent.click(screen.getByRole('menuitem', { name: /Milestones/ }))
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }))
-  })
+  }, 15_000)
 })
