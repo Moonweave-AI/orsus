@@ -22,13 +22,13 @@
   "S0-2a": {
    "branch": "s2/S0/S0-2a",
    "merged": "2026-12-03"
+  },
+  "S0-2b": {
+   "branch": "s2/S0/S0-2b",
+   "merged": "2026-12-03"
   }
  },
  "inProgress": {
-  "S0-2b": {
-   "branch": "s2/S0/S0-2b",
-   "started": "2026-12-03"
-  },
   "S0-2c": {
    "branch": "s2/S0/S0-2c",
    "started": "2026-12-03"
@@ -85,6 +85,12 @@
    "wp": "S0-4",
    "what": "generated docs (tool catalog memory_remember cites/requestVerified, config catalog trustedResultTools, cordis catalog) need regeneration; snapshots carrying memory tool schemas may change",
    "fix": "S0 pass"
+  },
+  {
+   "id": "D-S0-4",
+   "wp": "S0-2b",
+   "what": "3 cross-package clones between api/settings-controller member-preferences.ts and context/reply-language index.ts (identity-changed refresh, verifiedSpaceMember lookup, active account reader)",
+   "fix": "shared helper in a third package, S0 pass"
   }
  ],
  "extra": {
@@ -160,6 +166,11 @@
    "date": "2026-12-03",
    "event": "S1-1",
    "detail": "Built on agy neon-high (three commits on s2/S1/S1-1); merge waits for S0-2 because its registrations touch scripts, tsconfig and the lockfile"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "coverage-baseline",
+   "detail": "test:coverage on the pre-S0-3 tip under heavy load: 331 failed / 54947 (149 files; 203 timeout blocks); failing files listed in the Lead scratch; rerun quietly after S0-2 merges"
   }
  ]
 }
