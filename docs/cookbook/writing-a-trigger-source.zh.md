@@ -22,7 +22,7 @@
 
 ## 事件规则
 
-- 将 `kind` 设为真实来源，因为准入据此分配 `trust`，生产者的声明只能降低它：webhook、feed、channel 和 page 内容为 `untrusted`；heartbeat、schedule 和 space-event 为 `internal`；只有带已认证 `principal` 的所有者撰写项才可能是 `verified`。
+- 将 `kind` 设为真实来源，因为准入根据 `kind` 与经验证的作者身份分配 `trust`，生产者的声明只能降低它：`webhook`、`feed`、`channel`、`page` 及未知类型为 `untrusted`；`heartbeat`、`schedule`、`space-event` 和 `automation` 均上限为 `internal`（`capAtInternal`：`verified` 降为 `internal`，`untrusted` 保持 `untrusted`）；在 `principal` 中携带带品牌标识的 `TriggerPrincipalId` 的 `owner` 与 `chat` 项，仅在通过已挂载的 Host 服务（`spaceRegistry`、`resolveLocalSpaceOwner` 或 `org`）或 `DutyServiceOptions.isOwnerPrincipal` 通过活跃所有者验证时，才保留至多其声明的信任级别（含 `verified`），否则默认拒绝并降为 `untrusted`；不含 `principal` 但携带指向活跃且未归档同行常驻 agent 的 `authorResident` 的 `chat` 项上限为 `internal`，其余 `chat` 项均为 `untrusted`。
 - 同一发生事件被重复投递时，`dedupeKey` 必须保持稳定，准入才能丢弃重复事件。
 - 仅当事件指明了常驻 agent（例如提及）时才添加 `targets`；否则由准入按 duty 的触发器规格路由。
 - 用 `topicHint` 生成线程主题键。
