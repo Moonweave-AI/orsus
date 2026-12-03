@@ -91,7 +91,7 @@ declare class SshConnection extends Service implements RemoteHelperConnection {
      * @param wait - allow a process observation to outlast the administrative deadline.
      * @returns the validated remote result.
      */
-  async request<T>(method: string, params: unknown, result: z.ZodType<T>, signal?: AbortSignal, wait?: boolean): Promise<T>;
+  async request<T>(method: string, params: unknown, result: z.ZodType<T>, signal?: AbortSignal, wait: boolean = false): Promise<T>;
   /**
      * Forward one authenticated stream through an independent SSH channel.
      * @param endpoint - private coordinates issued by this connection's helper.

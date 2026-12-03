@@ -3,7 +3,8 @@
  * @module @moonweaveai/dsh-experimental-environment-images/types
  */
 
-import type { EnvironmentVolumeSpec, ImageRef } from '@moonweaveai/dsh-experimental-environment/types'
+import type { ImageRef } from '@moonweaveai/dsh-experimental-environment'
+import type { EnvironmentVolumeSpec } from '@moonweaveai/dsh-experimental-environment/types'
 
 /** Platforms every image is built for. */
 export const IMAGE_PLATFORMS = ['linux/amd64', 'linux/arm64'] as const

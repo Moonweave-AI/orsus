@@ -10543,6 +10543,9 @@ importers:
       '@moonweaveai/dsh-llm':
         specifier: workspace:*
         version: link:../../llm/llm
+      '@moonweaveai/dsh-remote-helper':
+        specifier: workspace:*
+        version: link:../../ssh/remote-helper
       '@moonweaveai/dsh-sandbox':
         specifier: workspace:*
         version: link:../../sandbox/sandbox
