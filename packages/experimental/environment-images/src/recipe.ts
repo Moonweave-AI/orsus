@@ -1,0 +1,195 @@
+/**
+ * Image recipes: validation, resolved build inputs, and the deterministic catalog entry.
+ * @module @moonweaveai/dsh-experimental-environment-images/recipe
+ */
+
+import { createHash } from 'node:crypto'
+import { z } from 'zod'
+import { invalid, notPinned, schemaFailure } from './errors.ts'
+import {
+  IMAGE_NAMES,
+  IMAGE_PLATFORMS,
+  type BasePins,
+  type BuildReport,
+  type CatalogEntry,
+  type ImageCatalog,
+  type ImageRecipe,
+} from './types.ts'
+
+/** Pattern of a SHA-256 image digest. */
+export const SHA256_DIGEST = /^sha256:[0-9a-f]{64}$/
+
+const HEX_64 = /^[0-9a-f]{64}$/
+
+const imageName = z.enum(IMAGE_NAMES)
+const platform = z.enum(IMAGE_PLATFORMS)
+const absolutePath = z.string().regex(/^\/[^\s]*$/, 'must be an absolute path')
+
+const recipeSchema = z.strictObject({
+  name: imageName,
+  repository: z.string().regex(/^[a-z0-9]+(?:[._-][a-z0-9]+)*(?:\/[a-z0-9]+(?:[._-][a-z0-9]+)*)+$/),
+  version: z.string().min(1),
+  dockerfile: z.string().min(1),
+  platforms: z.array(platform).min(1),
+  sourceDateEpoch: z.number().int().nonnegative(),
+  inputs: z.array(z.strictObject({
+    arg: z.string().regex(/^[A-Z][A-Z0-9_]*$/),
+    source: z.union([
+      z.strictObject({ kind: z.literal('pin'), key: z.string().min(1) }),
+      z.strictObject({ kind: z.literal('catalog'), name: imageName }),
+    ]),
+  })),
+  helper: z.strictObject({ path: absolutePath, integrityPath: absolutePath }),
+  tools: z.array(z.strictObject({ name: z.string().min(1), argv: z.array(z.string()).min(1) })).min(1),
+})
+
+const pinsSchema = z.record(
+  z.string().min(1),
+  z.strictObject({ image: z.string().min(1), digest: z.string().regex(SHA256_DIGEST).nullable() }),
+)
+
+const reportSchema = z.strictObject({
+  index: z.string(),
+  platforms: z.partialRecord(platform, z.strictObject({
+    digest: z.string(),
+    sbom: z.strictObject({ path: z.string(), sha256: z.string() }),
+  })),
+})
+
+/**
+ * Validate a parsed recipe document.
+ * @param raw - parsed JSON of `recipe.json`.
+ * @returns the typed recipe.
+ * @throws EnvironmentError `ENVIRONMENT_INPUT_INVALID` for an unknown key, a bad field, or a repeated platform or input.
+ */
+export function parseRecipe(raw: unknown): ImageRecipe {
+  const result = recipeSchema.safeParse(raw)
+  if (!result.success) throw schemaFailure('image recipe', result.error)
+  const recipe = result.data
+  if (new Set(recipe.platforms).size !== recipe.platforms.length) {
+    throw invalid(`image recipe ${recipe.name} repeats a platform`)
+  }
+  if (new Set(recipe.inputs.map(input => input.arg)).size !== recipe.inputs.length) {
+    throw invalid(`image recipe ${recipe.name} repeats a build argument`)
+  }
+  return recipe
+}
+
+/**
+ * Validate a parsed base pins document.
+ * @param raw - parsed JSON of `base-pins.json`.
+ * @returns the typed pins; `null` digests stay pending.
+ * @throws EnvironmentError `ENVIRONMENT_INPUT_INVALID` for a malformed pin.
+ */
+export function parseBasePins(raw: unknown): BasePins {
+  const result = pinsSchema.safeParse(raw)
+  if (!result.success) throw schemaFailure('base pins', result.error)
+  return result.data
+}
+
+/**
+ * Resolve every build input of a recipe to a digest-pinned reference.
+ * @param recipe - validated recipe.
+ * @param pins - third-party base pins.
+ * @param catalog - catalog holding already built parent images.
+ * @returns build argument name to `<image>@sha256:<hex>`, ordered as in the recipe.
+ * @throws EnvironmentError `IMAGE_NOT_PINNED` when a pin is missing or still pending, or a parent image is not in the catalog.
+ */
+export function resolveRecipeInputs(
+  recipe: ImageRecipe,
+  pins: BasePins,
+  catalog: ImageCatalog,
+): Readonly<Record<string, string>> {
+  const resolved: Record<string, string> = {}
+  for (const { arg, source } of recipe.inputs) {
+    if (source.kind === 'pin') {
+      const pin = pins[source.key]
+      if (pin === undefined) throw notPinned(`image ${recipe.name}: base pin "${source.key}" is not listed`)
+      if (pin.digest === null) throw notPinned(`image ${recipe.name}: base pin "${source.key}" (${pin.image}) has no digest yet`)
+      resolved[arg] = `${pin.image.replace(/:[^:/]+$/, '')}@${pin.digest}`
+    } else {
+      const parent = catalog.images.find(entry => entry.name === source.name)
+      if (parent === undefined) throw notPinned(`image ${recipe.name}: parent image ${source.name} is not built`)
+      resolved[arg] = parent.ref
+    }
+  }
+  return resolved
+}
+
+/**
+ * Serialize a JSON value with object keys sorted at every depth.
+ * @param value - JSON-compatible value.
+ * @returns compact JSON text that does not depend on key insertion order.
+ */
+export function canonicalJson(value: unknown): string {
+  return JSON.stringify(value, (_key, nested: unknown) => {
+    if (typeof nested !== 'object' || nested === null || Array.isArray(nested)) return nested
+    return Object.fromEntries(Object.entries(nested).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+  })
+}
+
+/**
+ * Hash everything that determines the content of a build.
+ * @param recipe - validated recipe.
+ * @param dockerfile - Dockerfile text.
+ * @param inputs - result of {@link resolveRecipeInputs}.
+ * @returns lowercase hex SHA-256.
+ */
+export function recipeDigest(
+  recipe: ImageRecipe,
+  dockerfile: string,
+  inputs: Readonly<Record<string, string>>,
+): string {
+  return createHash('sha256').update(canonicalJson({ recipe, dockerfile, inputs })).digest('hex')
+}
+
+function checkSbomPath(path: string, where: string): void {
+  const segments = path.split('/')
+  if (path.startsWith('/') || segments.some(segment => segment === '' || segment === '.' || segment === '..')) {
+    throw invalid(`${where}: SBOM path "${path}" must be a normalized relative path`)
+  }
+}
+
+/**
+ * Build the catalog entry for a finished build. The same recipe, inputs, and report always give the same entry;
+ * the build date comes from the recipe, never from the clock.
+ * @param options - recipe, Dockerfile text, resolved inputs, and the report written by the build procedure.
+ * @returns the catalog entry.
+ * @throws EnvironmentError `IMAGE_NOT_PINNED` for a missing or malformed digest; `ENVIRONMENT_INPUT_INVALID`
+ *   when the report platforms differ from the recipe or an SBOM record is malformed.
+ */
+export function buildCatalogEntry(options: {
+  readonly recipe: ImageRecipe
+  readonly dockerfile: string
+  readonly inputs: Readonly<Record<string, string>>
+  readonly report: BuildReport
+}): CatalogEntry {
+  const { recipe, dockerfile, inputs } = options
+  const parsed = reportSchema.safeParse(options.report)
+  if (!parsed.success) throw schemaFailure(`build report of ${recipe.name}`, parsed.error)
+  const report = parsed.data
+  if (!SHA256_DIGEST.test(report.index)) throw notPinned(`build report of ${recipe.name}: index digest "${report.index}" is not sha256:<hex>`)
+  const reported = Object.keys(report.platforms).sort()
+  if (reported.join() !== [...recipe.platforms].sort().join()) {
+    throw invalid(`build report of ${recipe.name} lists ${reported.join(', ')}; the recipe builds ${recipe.platforms.join(', ')}`)
+  }
+  for (const [name, build] of Object.entries(report.platforms)) {
+    if (!SHA256_DIGEST.test(build.digest)) throw notPinned(`build report of ${recipe.name}: ${name} digest "${build.digest}" is not sha256:<hex>`)
+    if (!HEX_64.test(build.sbom.sha256)) throw invalid(`build report of ${recipe.name}: ${name} SBOM hash is not lowercase SHA-256`)
+    checkSbomPath(build.sbom.path, `build report of ${recipe.name}`)
+  }
+  const platforms: CatalogEntry['platforms'] = Object.fromEntries(
+    IMAGE_PLATFORMS.flatMap((name) => {
+      const build = report.platforms[name]
+      return build === undefined ? [] : [[name, build]]
+    }),
+  )
+  return {
+    name: recipe.name,
+    ref: `${recipe.repository}@${report.index}`,
+    version: recipe.version,
+    platforms,
+    recipeDigest: recipeDigest(recipe, dockerfile, inputs),
+    buildDate: new Date(recipe.sourceDateEpoch * 1000).toISOString(),
+  }
+}

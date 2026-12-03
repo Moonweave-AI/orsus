@@ -848,6 +848,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Owns environment records, leases, the capacity queue and the built-in same-world host provider; remote providers such as environment-ssh register through ctx.environments.',
   },
   {
+    key: 'environmentImages',
+    pkg: 'environment-images',
+    title: 'Environment image catalog',
+    mode: 'core',
+    note: 'Owns the digest-pinned image catalog, SBOM manifest and shared cache plan that environment providers read to resolve env-core, env-gui and env-gpu.',
+  },
+  {
     key: 'ssh',
     pkg: 'ssh',
     title: 'POSIX SSH connection owner',

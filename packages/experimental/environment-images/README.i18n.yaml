@@ -1,0 +1,58 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/environment-images/README.md
+/:
+  en: da83989d10118715
+  zh: 990a2dae3107abc2
+/moonweaveai-dsh-experimental-environment-images:
+  en: 9d7b831d4b235f0b
+  zh: 04e0e952748fb463
+/moonweaveai-dsh-experimental-environment-images/summary:
+  en: b4ebb6623bbb000a
+  zh: 75faeaed3406028d
+/moonweaveai-dsh-experimental-environment-images/table-of-contents:
+  en: e0f2e003ad7eb4ee
+  zh: 3c979b01e5bf7fbe
+/moonweaveai-dsh-experimental-environment-images/use-this-package:
+  en: bbff250eba0f1b89
+  zh: 0a618f05cc88ee2b
+/moonweaveai-dsh-experimental-environment-images/use-this-package/when-to-choose-it:
+  en: ed81b46b3eb5335d
+  zh: 22e418cf47fa9e2f
+/moonweaveai-dsh-experimental-environment-images/use-this-package/minimal-configuration:
+  en: ae998ad421ecd3e8
+  zh: 58f3e05e430fbdc8
+/moonweaveai-dsh-experimental-environment-images/use-this-package/resolving-an-image:
+  en: e67a8ed292416403
+  zh: 670d18f1542b6f54
+/moonweaveai-dsh-experimental-environment-images/understand-the-implementation:
+  en: 201d17f0d464355a
+  zh: f85359e6b1312412
+/moonweaveai-dsh-experimental-environment-images/measured-startup-time-and-idle-memory:
+  en: 2dd878f5ac92f4a6
+  zh: c8e5c6d5abf23d48
+/moonweaveai-dsh-experimental-environment-images/further-exploration:
+  en: 198f8ed7142215c5
+  zh: 968ea64c1e00a281
+/moonweaveai-dsh-experimental-environment-images/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-dsh-experimental-environment-images/model-experience/environment-images:
+  en: 7f7fcc522fe49d2a
+  zh: 1968b93df988ded9
+/moonweaveai-dsh-experimental-environment-images/model-experience/environment-images/what-the-model-sees:
+  en: 2fab8a138fdb7b07
+  zh: 8a441beb0d063525
+/moonweaveai-dsh-experimental-environment-images/model-experience/environment-images/token-effect:
+  en: b4de7a7d1902a50c
+  zh: 16153100afc7e017
+/moonweaveai-dsh-experimental-environment-images/model-experience/environment-images/kv-cache-effect:
+  en: 0942a88e8d0f0546
+  zh: a92b788fcc8c3978
+/moonweaveai-dsh-experimental-environment-images/known-limitations-and-deferred-work:
+  en: be3d986cd0a00787
+  zh: 4419e733c2ec3207
+/moonweaveai-dsh-experimental-environment-images/known-limitations-and-deferred-work/dev-note:
+  en: 5645d55297a3ccc1
+  zh: 5f23531f916388cb

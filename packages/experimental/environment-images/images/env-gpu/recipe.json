@@ -1,0 +1,17 @@
+{
+  "name": "env-gpu",
+  "repository": "cantilune/env-gpu",
+  "version": "0.1.0",
+  "dockerfile": "Dockerfile",
+  "platforms": ["linux/amd64", "linux/arm64"],
+  "sourceDateEpoch": 1764720000,
+  "inputs": [
+    { "arg": "PARENT_IMAGE", "source": { "kind": "catalog", "name": "env-core" } },
+    { "arg": "CUDA_IMAGE", "source": { "kind": "pin", "key": "cuda-runtime" } }
+  ],
+  "helper": { "path": "/opt/cantilune/helper", "integrityPath": "/opt/cantilune/helper.sha256" },
+  "tools": [
+    { "name": "cuda-runtime", "argv": ["sh", "-c", "ls /usr/local/cuda/lib64/libcudart.so.* > /dev/null"] },
+    { "name": "cuda-ldconfig", "argv": ["sh", "-c", "ldconfig -p | grep -q libcudart"] }
+  ]
+}

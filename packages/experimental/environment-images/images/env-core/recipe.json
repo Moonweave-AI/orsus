@@ -1,0 +1,30 @@
+{
+  "name": "env-core",
+  "repository": "cantilune/env-core",
+  "version": "0.1.0",
+  "dockerfile": "Dockerfile",
+  "platforms": ["linux/amd64", "linux/arm64"],
+  "sourceDateEpoch": 1764720000,
+  "inputs": [
+    { "arg": "BASE_IMAGE", "source": { "kind": "pin", "key": "debian-bookworm-slim" } },
+    { "arg": "NODE_IMAGE", "source": { "kind": "pin", "key": "node-22-bookworm-slim" } },
+    { "arg": "UV_IMAGE", "source": { "kind": "pin", "key": "uv" } },
+    { "arg": "PIXI_IMAGE", "source": { "kind": "pin", "key": "pixi" } }
+  ],
+  "helper": { "path": "/opt/cantilune/helper", "integrityPath": "/opt/cantilune/helper.sha256" },
+  "tools": [
+    { "name": "bash", "argv": ["bash", "--version"] },
+    { "name": "coreutils", "argv": ["ls", "--version"] },
+    { "name": "curl", "argv": ["curl", "--version"] },
+    { "name": "git", "argv": ["git", "--version"] },
+    { "name": "jq", "argv": ["jq", "--version"] },
+    { "name": "ripgrep", "argv": ["rg", "--version"] },
+    { "name": "node", "argv": ["node", "--version"] },
+    { "name": "npm", "argv": ["npm", "--version"] },
+    { "name": "uv", "argv": ["uv", "--version"] },
+    { "name": "cpython-3.12", "argv": ["sh", "-c", "python3.12 --version | grep -q '^Python 3\\.12\\.'"] },
+    { "name": "pixi", "argv": ["pixi", "--version"] },
+    { "name": "helper-integrity", "argv": ["sh", "-c", "test \"$(sha256sum /opt/cantilune/helper | cut -d' ' -f1)\" = \"$(cat /opt/cantilune/helper.sha256)\""] },
+    { "name": "cache-dirs", "argv": ["sh", "-c", "test \"$UV_CACHE_DIR\" = /cache/uv && test \"$PIXI_CACHE_DIR\" = /cache/pixi && test -w /cache"] }
+  ]
+}
