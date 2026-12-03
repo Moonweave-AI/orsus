@@ -78,13 +78,13 @@
   "G-S0-fix-5": {
    "branch": "s2/G/G-S0-fix-5",
    "merged": "2026-12-03"
+  },
+  "G-S0-fix-6": {
+   "branch": "s2/G/G-S0-fix-6",
+   "merged": "2026-12-03"
   }
  },
  "inProgress": {
-  "G-S0-fix-6": {
-   "branch": "s2/S0/G-S0-fix-6",
-   "started": "2026-12-03"
-  },
   "G-S0-fix-7": {
    "branch": "s2/S0/G-S0-fix-7",
    "started": "2026-12-03"
@@ -99,6 +99,10 @@
   },
   "S1-2-fix-2": {
    "branch": "s2/S1/S1-2-fix-2",
+   "started": "2026-12-03"
+  },
+  "G-S0-fix-9": {
+   "branch": "s2/S0/G-S0-fix-9",
    "started": "2026-12-03"
   }
  },
@@ -212,6 +216,10 @@
   "S1-2-fix-2": {
    "source": "S1-2 review (opus, D12)",
    "scope": "provider rebinding on connection reload; connection type check; -L path check in SshTransport; stale notes/graph edges; registrations as effects; transport-neutral error text; environment-ssh README"
+  },
+  "G-S0-fix-9": {
+   "source": "G-S0-fix-6 merge check",
+   "scope": "apps/desktop command-manager-flow AppleScript tests and welcome-startup Windows cases time out when run alone"
   }
  },
  "approvedDecisions": {
