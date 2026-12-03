@@ -115,6 +115,21 @@ describe('Git porcelain-v2, numstat, and unified diff parsers', () => {
     ])
   })
 
+  it('skips malformed ordinary entries and ignores unrecognized record types', () => {
+    const porcelain = [
+      '1 MM N... 100644',
+      '1 .M N... 100644 100644 100644 111 222 kept.ts',
+      'x unknown record',
+      '',
+    ].join('\0')
+
+    const parsed = parsePorcelainV2Status(porcelain)
+
+    expect(parsed.staged).toEqual([])
+    expect(parsed.unstaged).toEqual([{ path: 'kept.ts', status: 'M', added: 0, deleted: 0 }])
+    expect(parsed.untracked).toEqual([])
+  })
+
   it('parses unified diff hunks with accurate old and new line numbers', () => {
     const raw = [
       'diff --git a/src/login.ts b/src/login.ts',
