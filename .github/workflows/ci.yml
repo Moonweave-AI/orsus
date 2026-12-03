@@ -167,6 +167,11 @@ jobs:
         with:
           node-version: ${{ env.PRIMARY_NODE_VERSION }}
 
+      - uses: astral-sh/setup-uv@v10.4.2
+
+      - name: Install CPython 3.12 for ptc-runtime-python
+        run: uv python install 3.12
+
       - name: Configure pnpm store path
         id: pnpm-store
         run: |
@@ -312,6 +317,11 @@ jobs:
       - uses: actions/setup-node@v7.0.0
         with:
           node-version: ${{ env.PRIMARY_NODE_VERSION }}
+
+      - uses: astral-sh/setup-uv@v10.4.2
+
+      - name: Install CPython 3.12 for ptc-runtime-python
+        run: uv python install 3.12
 
       - name: Configure pnpm store path
         id: pnpm-store

@@ -1553,7 +1553,7 @@ export type Config = CuaConfig
 ## `@moonweaveai/dsh-experimental-duty`
 
 - `inject`: `storageDomain` · `residents` · `residentTriage` · `sessions` · `sessionPersistence`
-- `source`: [`packages/experimental/duty/src/index.ts:60`](../packages/experimental/duty/src/index.ts)
+- `source`: [`packages/experimental/duty/src/index.ts:61`](../packages/experimental/duty/src/index.ts)
 
 ```ts config-catalog
 /** Configuration schema for the duty admission plugin. */
@@ -2342,6 +2342,8 @@ export interface Config {
   maxTextChars: number
   /** Most entities one remembered fact may name. */
   maxEntities: number
+  /** Tool names whose results may support an `internal` fact when cited; any other cited result makes it `untrusted`. */
+  trustedResultTools: string[]
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-tool-memory -->

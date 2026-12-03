@@ -22,7 +22,7 @@
 
 ## 事件规则
 
-- `trust` 取决于谁授权了这些数据：Host 写入的数据为 `internal`，仅当 Host 配置明确指定时才为 `verified`，其余为 `untrusted`。
+- 将 `kind` 设为真实来源，因为准入据此分配 `trust`，生产者的声明只能降低它：webhook、feed、channel 和 page 内容为 `untrusted`；heartbeat、schedule 和 space-event 为 `internal`；只有带已认证 `principal` 的所有者撰写项才可能是 `verified`。
 - 同一发生事件被重复投递时，`dedupeKey` 必须保持稳定，准入才能丢弃重复事件。
 - 仅当事件指明了常驻 agent（例如提及）时才添加 `targets`；否则由准入按 duty 的触发器规格路由。
 - 用 `topicHint` 生成线程主题键。

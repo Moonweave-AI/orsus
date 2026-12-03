@@ -1082,10 +1082,13 @@ registerRouteUsage(source: (provider: string) => readonly LlmRouteUser[]): () =>
 @Remote removalImpact(provider: string): LlmRemovalImpact
 
 /**
- * Check that a registered route can list its models, as a reachability probe. Nothing is stored and no model is run.
+ * Check that a registered route can reach its live provider endpoint and list models.
+ * When the provider belongs to a settings namespace with registered model discovery, runs a live
+ * network-only probe so latency and connectivity reflect the real upstream endpoint; falls back
+ * to a minimal model call when the endpoint does not expose a model listing API.
  * @param provider - registered provider route.
  * @param signal - caller cancellation supplied by the Remote carrier.
- * @returns the model count, or the failure the route reported.
+ * @returns the model count and measured latency, or the failure the route reported.
  */
 @Remote async probeProvider(provider: string, signal: AbortSignal): Promise<LlmProbeResult>
 

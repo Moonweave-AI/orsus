@@ -9,8 +9,8 @@
   en: 6cc2cd9ced70bb09
   zh: 1c0e6cb4ba2ed637
 /tool-schema-catalog/tool-package-map:
-  en: 25b1d872d1788de4
-  zh: 9a5dc96875af2bdd
+  en: 980f5b58ba31e481
+  zh: 5fb86479c18f1493
 /tool-schema-catalog/moonweaveai-dsh-cantilune-tools:
   en: 739df9ce474aafe9
   zh: 739df9ce474aafe9
@@ -135,11 +135,26 @@
   en: c822f261fde14144
   zh: c822f261fde14144
 /tool-schema-catalog/moonweaveai-dsh-feed-collector/canti-feed-read:
-  en: 317333865de51cc0
-  zh: 7e3a1a97f8672589
+  en: bdf268ef50722adc
+  zh: dcc60e3381a1fa3f
 /tool-schema-catalog/moonweaveai-dsh-feed-collector/canti-feed-search:
-  en: 70e66e083d54f67a
-  zh: 35abd9f85872d831
+  en: a8c38d5eb599e981
+  zh: d7c284ed8b8d33b5
+/tool-schema-catalog/moonweaveai-dsh-feed-collector/feed-list:
+  en: 138c566409613407
+  zh: 027bbdb15b5d875d
+/tool-schema-catalog/moonweaveai-dsh-feed-collector/feed-read:
+  en: 6946c6edc455956d
+  zh: 204c289f226dab5c
+/tool-schema-catalog/moonweaveai-dsh-feed-collector/feed-search:
+  en: cdf818e251e0c07e
+  zh: b342c4cb8f9c3c03
+/tool-schema-catalog/moonweaveai-dsh-feed-collector/feed-sources:
+  en: 364fdc29ce09c377
+  zh: 930be5e8954d3739
+/tool-schema-catalog/moonweaveai-dsh-feed-collector/feed-subscribe:
+  en: dccfa87f664e4f42
+  zh: 510eedcc3096bc2f
 /tool-schema-catalog/moonweaveai-dsh-plugin-manager:
   en: ba1acf46fabe0e00
   zh: ba1acf46fabe0e00
@@ -392,12 +407,24 @@
 /tool-schema-catalog/moonweaveai-dsh-experimental-tool-agent-team:
   en: d5d91ba6fcf34c30
   zh: d5d91ba6fcf34c30
+/tool-schema-catalog/moonweaveai-dsh-experimental-tool-agent-team/dispatch-swarm-wave:
+  en: bc235c889ebc6b57
+  zh: d0b301192206f2b5
+/tool-schema-catalog/moonweaveai-dsh-experimental-tool-agent-team/handoff-teammate:
+  en: 67796993ad68c9ac
+  zh: c48edcb530cc92b3
 /tool-schema-catalog/moonweaveai-dsh-experimental-tool-agent-team/interrupt-agent:
   en: c3c7af05ceb9f8c9
   zh: ec379e0b42110c6a
 /tool-schema-catalog/moonweaveai-dsh-experimental-tool-agent-team/list-agents:
   en: f9457f033f75f00a
   zh: a2d60ec44118c34c
+/tool-schema-catalog/moonweaveai-dsh-experimental-tool-agent-team/query-team-memory:
+  en: 9cbc62dc8ac198b4
+  zh: 2da9933800d11964
+/tool-schema-catalog/moonweaveai-dsh-experimental-tool-agent-team/record-team-insight:
+  en: 05f7032b978ceb3d
+  zh: 7c1fc2eb5c14a96c
 /tool-schema-catalog/moonweaveai-dsh-experimental-tool-agent-team/send-message:
   en: ec50e6a0b86aecc6
   zh: 29c8728536a5adf1
@@ -417,8 +444,8 @@
   en: 2eac7360ba68b1bd
   zh: b5d676bf288c245e
 /tool-schema-catalog/moonweaveai-dsh-experimental-tool-agent-team/wait-agent:
-  en: d486efd04e432a9b
-  zh: 8275506c2dd40817
+  en: ee86b5f079885c5e
+  zh: 7622ec108d8a551b
 /tool-schema-catalog/moonweaveai-dsh-tool-todo:
   en: 11050975246ee97a
   zh: 11050975246ee97a
