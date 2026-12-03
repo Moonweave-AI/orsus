@@ -103,6 +103,23 @@ describe('openSessionWithPrompt', () => {
     expect(await lab.openSessionWithPrompt(request({ sessionController: { createSession: async () => ({}) } }))).toBeUndefined()
   })
 
+  it('reads a created id from an id field and from an unusable controller reply', async () => {
+    const byId = await lab.openSessionWithPrompt(request({ sessionController: { createSession: async () => ({ id: ' c2 ' }) } }))
+    expect(byId?.id).toBe('c2')
+    const create = vi.fn(async () => null)
+    expect(await lab.openSessionWithPrompt(request({ sessions: { create } }))).toBeUndefined()
+    expect(create).toHaveBeenCalledWith(undefined)
+  })
+
+  it('does not rename a created session when the title is blank', async () => {
+    const rename = vi.fn(async () => undefined)
+    const result = await lab.openSessionWithPrompt(request({
+      sessions: { create: async () => 'n1', binding: () => ({ session: { rename } }) },
+    }, { title: '   ' }))
+    expect(result).toEqual({ id: 'n1', created: true })
+    expect(rename).not.toHaveBeenCalled()
+  })
+
   it('dispatches through the remote prompt, then the remote sendMessage, and reports refusals as failed dispatch', async () => {
     const remotePrompt = vi.fn(async () => ({ ok: true }))
     await lab.openSessionWithPrompt(request({ sessionController: { createSession: async () => 'r1' }, remote: { session: { prompt: remotePrompt } } }))
