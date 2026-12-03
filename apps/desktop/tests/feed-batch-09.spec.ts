@@ -18,6 +18,7 @@ it('reads selected stock discussions through the installed adapter', async () =>
   const result = await installed.func(page, { symbol: 'SH600519', limit: 1 })
   expect(evaluate.mock.calls[0]?.[0]).toContain('symbol=SH600519')
   expect(normalizeOpenCliRows(result, 10, 4096, command.fields)).toEqual([{
-    id: 'https://xueqiu.com/42/123', title: 'Discussion', url: 'https://xueqiu.com/42/123', publishedAt: '2023-11-14T22:13:20.000Z',
+    id: 'https://xueqiu.com/42/123', title: 'Discussion', url: 'https://xueqiu.com/42/123',
+    publishedAt: '2023-11-14T22:13:20.000Z', author: 'A', mediaType: 'article',
   }])
 })

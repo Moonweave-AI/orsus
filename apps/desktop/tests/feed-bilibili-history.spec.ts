@@ -24,8 +24,10 @@ describe('Bilibili watch history', () => {
     const items = normalizeOpenCliRows(await read(sessionFetch), 10, 4096)
     expect(items).toEqual([
       { id: 'BV1xx411c7mD', title: 'Current upload',
-        url: 'https://www.bilibili.com/video/BV1xx411c7mD', publishedAt: '2023-11-14T22:13:20.000Z' },
-      { id: 'https://www.bilibili.com/video/av45', title: 'Legacy upload', url: 'https://www.bilibili.com/video/av45' },
+        url: 'https://www.bilibili.com/video/BV1xx411c7mD', publishedAt: '2023-11-14T22:13:20.000Z',
+        mediaType: 'video', videoUrl: 'https://www.bilibili.com/video/BV1xx411c7mD' },
+      { id: 'https://www.bilibili.com/video/av45', title: 'Legacy upload', url: 'https://www.bilibili.com/video/av45',
+        mediaType: 'video', videoUrl: 'https://www.bilibili.com/video/av45' },
     ])
     expect(sessionFetch.mock.calls.map(([url]) => typeof url === 'string' ? url : url instanceof URL ? url.href : url.url)).toEqual([
       'https://api.bilibili.com/x/web-interface/nav',

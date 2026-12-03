@@ -19,6 +19,7 @@ const state = vi.hoisted(() => ({
     status: 'signed-out', attempt: null, links: { usageUrl: '', topUpUrl: '' },
   }),
   quit: vi.fn(),
+  focusApp: vi.fn(),
   startHost: vi.fn().mockResolvedValue({ url: 'http://127.0.0.1:3080/?token=test', injections: [] }),
   stopHost: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
   loadWorkspace: vi.fn<(url: string) => Promise<void>>().mockResolvedValue(undefined),
@@ -61,6 +62,7 @@ vi.mock('electron', () => ({
     setAppLogsPath: vi.fn(),
     getPreferredSystemLanguages: () => ['en-US'],
     on: (name: string, callback: (...args: unknown[]) => void) => { state.appListeners.set(name, callback) },
+    focus: state.focusApp,
     quit: state.quit,
     exit: vi.fn(),
   },
@@ -293,13 +295,17 @@ it.each([false, true])('starts welcome onboarding without carrying update focus 
   expect(await state.operations!.takeNotice()).toBeUndefined()
   state.showWorkspace.mockClear()
   state.focusWorkspace.mockClear()
+  state.focusApp.mockClear()
   vi.stubEnv('DSH_DESKTOP_OPEN_DEVTOOLS', '1')
   state.accountListener!({ ...account, status: 'credential-stored', attempt: { id: attemptId, phase: 'succeeded' } })
-  await vi.waitFor(() => { expect(state.showInactiveWorkspace).toHaveBeenCalledOnce() })
-  expect(state.showWorkspace).not.toHaveBeenCalled()
-  expect(state.focusWorkspace).not.toHaveBeenCalled()
+  await vi.waitFor(() => { expect(state.focusWorkspace).toHaveBeenCalledOnce() })
+  expect(state.showInactiveWorkspace).not.toHaveBeenCalled()
+  expect(state.showWorkspace).toHaveBeenCalledTimes(2)
   expect(state.moveTopWorkspace).not.toHaveBeenCalled()
-  expect(state.openDevTools).not.toHaveBeenCalled()
+  expect(state.openDevTools).toHaveBeenCalledOnce()
+  if (process.platform === 'darwin') expect(state.focusApp).toHaveBeenCalledWith({ steal: true })
+  state.showWorkspace.mockClear()
+  state.focusWorkspace.mockClear()
   state.appListeners.get('open-url')!({ preventDefault: vi.fn() }, 'cantilune://open')
   expect(state.showWorkspace).toHaveBeenCalledOnce()
   expect(state.focusWorkspace).toHaveBeenCalledOnce()
