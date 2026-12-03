@@ -247,6 +247,8 @@ flowchart LR
   pkg_environment_ssh["environment-ssh"]
   pkg_environment_images["environment-images"]
   svc_environmentImages["ctx.environmentImages<br/>Environment image catalog"]
+  pkg_environment_egress["environment-egress"]
+  svc_egress["ctx.egress<br/>Environment credential gateway and SNI/DNS egress proxy"]
   pkg_ssh["ssh"]
   svc_ssh["ctx.ssh<br/>POSIX SSH connection owner"]
   pkg_subprocess["subprocess"]
@@ -447,6 +449,7 @@ flowchart LR
   pkg_desktop_host --> svc_desktopFeedProvider
   pkg_environment --> svc_environments
   pkg_environment_docker --> svc_environments
+  pkg_environment_egress --> svc_egress
   pkg_environment_images --> svc_environmentImages
   pkg_environment_ssh --> svc_environments
   pkg_experimental_agent_bus --> svc_agentBus
@@ -902,6 +905,7 @@ flowchart LR
 | `ctx.remoteHelper` | `core` | [`remote-helper`](../packages/ssh/remote-helper) | - | [`fs-remote-helper`](../packages/ssh/fs-remote-helper), [`subprocess-remote-helper`](../packages/ssh/subprocess-remote-helper), [`sandbox-remote-helper`](../packages/ssh/sandbox-remote-helper) | - | Owns the helper wire protocol, schemas, TLS-PSK stream authentication, artifact verification, lease expiry, HelperTransport seam and named connection registry. |
 | `ctx.environments` | `seam` | `environment` | `environment-docker`, `environment-ssh` | - | - | Owns environment records, leases, the capacity queue and the built-in same-world host provider; remote providers such as environment-docker and environment-ssh register through ctx.environments. |
 | `ctx.environmentImages` | `core` | `environment-images` | - | - | - | Owns the digest-pinned image catalog, SBOM manifest and shared cache plan that environment providers read to resolve env-core, env-gui and env-gpu. |
+| `ctx.egress` | `core` | `environment-egress` | - | - | - | Owns the Host-side reverse-proxy credential gateway, git credential helper, non-intercepting SNI/DNS forward proxy, egress policies, taint switching and audit stream. |
 | `ctx.ssh` | `core` | [`ssh`](../packages/ssh/ssh) | - | [`fs-remote-helper`](../packages/ssh/fs-remote-helper), [`subprocess-remote-helper`](../packages/ssh/subprocess-remote-helper), [`sandbox-remote-helper`](../packages/ssh/sandbox-remote-helper) | - | Owns one authenticated OpenSSH connection over HelperTransport, installed helper identity, independent program streams and disconnect cleanup for the paired remote providers. |
 | `ctx.subprocess` | `seam` | [`subprocess`](../packages/subprocess/subprocess) | [`subprocess-local`](../packages/subprocess/subprocess-local), [`subprocess-remote-helper`](../packages/ssh/subprocess-remote-helper) | [`bash-local`](../packages/shell/bash-local), [`bash-sandbox`](../packages/shell/bash-sandbox), [`terminal-bash`](../packages/terminal/terminal-bash), [`lsp-stdio`](../packages/lsp/lsp-stdio), [`subagent-acp`](../packages/subagent/subagent-acp), [`subagent-codex`](../packages/subagent/subagent-codex), [`subagent-claude-code`](../packages/subagent/subagent-claude-code) | - | The bash executors, the PTY shell backend, the LSP host, and the out-of-process ACP, Codex, and Claude Code subagent backends spawn through ctx.subprocess; the service owns process coordinates, tree/session lifetime, stdio dispositions, terminal mechanics, and kill escalation. |
 | `ctx.shell` | `seam` | [`shell`](../packages/shell/shell) | [`bash-local`](../packages/shell/bash-local), [`bash-sandbox`](../packages/shell/bash-sandbox), [`pwsh-local`](../packages/shell/pwsh-local) | [`tool-bash`](../packages/shell/tool-bash), [`tool-pwsh`](../packages/shell/tool-pwsh), [`hooks-claude-code`](../packages/experimental/hooks-claude-code), [`hooks-codex`](../packages/experimental/hooks-codex) | - | The model-facing shell tools and hook bridges consume this seam; sandboxed, remote, or PowerShell executors replace bash-local without touching them. |

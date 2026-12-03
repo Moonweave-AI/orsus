@@ -147,6 +147,10 @@ AccountDetails.balance projects recharge wallets in value and promotional wallet
 
 Bonus notification queries return an AccountBonusBatch with the current Platform account id and eligible orders in server order. AccountBonusNotification retains the server message and expiry without projecting credentials. Acknowledgment carries the expected account id and order id; the Host refuses it after an account change. Both notification operations use the initiating UI language through x-client-locale, without a language query parameter.
 
+## Isolated environment credential gateway
+
+For isolated agent environments, [`@moonweaveai/dsh-experimental-environment-egress`](../../packages/experimental/environment-egress/README.md) keeps credential values on the Host: configured gateway services and git host entries hold only `CredentialRef` names, resolve them per request through `ctx.credentials.resolve()`, and register a `CredentialUsageReporter` so `listUsage()`, `rotate()`, and `remove()` observe every gateway dependency by reference without exposing secret values to the environment or audit log.
+
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
 <a id="cordis-surface"></a>

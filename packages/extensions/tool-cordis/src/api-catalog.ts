@@ -2172,6 +2172,100 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'egress',
+    summary: 'Service interface mounted on `ctx.egress`.',
+    description: 'Service interface mounted on `ctx.egress`. Satisfies `@moonweaveai/dsh-experimental-environment-docker`\'s `EgressSeam` directly.',
+    methods: [
+      {
+        signature: 'resolve(request: EgressPolicyRequest): ResolvedEgressPolicy',
+        description: 'Resolve a caller policy request into normalized, explicit policy fields using validated plugin config.',
+        parameters: [{ name: 'request', description: 'optional posture and domain overrides.' }],
+        returns: 'frozen, normalized policy fields.',
+        throws: ['EgressError `EGRESS_INPUT_INVALID` when any domain pattern or service name is malformed.'],
+      },
+      {
+        signature: 'attach(request: EgressAttachRequest, signal?: AbortSignal): Promise<EgressAttachment>',
+        description: 'Attach one environment to its per-environment Host credential gateway, SNI/CONNECT forward proxy, and optional UDP DNS forwarder.',
+        parameters: [{ name: 'request', description: 'environment id, network name, policy reference, and optional agent id.' }, { name: 'signal', description: 'cancels attachment setup before listeners bind.' }],
+        returns: 'container environment variables, hosts entries, socket mount, and quiescent `release()` handle.',
+        throws: ['EgressError `EGRESS_INPUT_INVALID` or `EGRESS_CLOSED`.'],
+      },
+      {
+        signature: 'getPolicy(environmentId: EnvironmentId): EgressPolicyRecord | undefined',
+        description: 'Read the persisted egress policy record of one environment.',
+        parameters: [{ name: 'environmentId', description: 'target environment id.' }],
+        returns: 'the stored policy record, or `undefined` when none is stored.',
+      },
+      {
+        signature: 'setPolicy(environmentId: EnvironmentId, input: SetEgressPolicyInput): Promise<EgressPolicyRecord>',
+        description: 'Create or replace an environment\'s persisted egress policy record.',
+        parameters: [{ name: 'environmentId', description: 'target environment id.' }, { name: 'input', description: 'agent id, optional posture, allow/deny/write domain lists, and granted services.' }],
+        returns: 'the committed policy record with an incremented revision.',
+      },
+      {
+        signature: 'widenPolicy( environmentId: EnvironmentId, expectedRevision: number, widening: EgressPolicyWidening, ): Promise<EgressPolicyRecord>',
+        description: 'Atomically apply an approved widening to an environment\'s persisted policy using compare-and-swap on `revision`. The widened policy takes effect immediately on the very next gateway, forward-proxy, or DNS request.',
+        parameters: [{ name: 'environmentId', description: 'target environment id.' }, { name: 'expectedRevision', description: 'revision observed by the caller before approval.' }, { name: 'widening', description: 'approved domain additions, service grants, or posture update.' }],
+        returns: 'the updated policy record with `revision === expectedRevision + 1`.',
+        throws: ['EgressError `EGRESS_POLICY_NOT_FOUND`, `EGRESS_CONFLICT`, `EGRESS_INPUT_INVALID`, or `EGRESS_CLOSED`.'],
+      },
+      {
+        signature: 'setTainted(environmentId: EnvironmentId, tainted: boolean, reason?: string): void',
+        description: 'Mark an environment\'s active turn as tainted (switching effective egress posture to `\'strict\'` immediately) or clear taint on the next verified human input.',
+        parameters: [{ name: 'environmentId', description: 'target environment id.' }, { name: 'tainted', description: '`true` to enforce `\'strict\'` allow list; `false` to restore the base posture.' }, { name: 'reason', description: 'optional short explanation recorded in the audit stream.' }],
+      },
+      {
+        signature: 'isTainted(environmentId: EnvironmentId): boolean',
+        description: 'Report whether an environment is currently marked tainted.',
+        parameters: [{ name: 'environmentId', description: 'target environment id.' }],
+        returns: '`true` when tainted (`strict` posture forced).',
+      },
+      {
+        signature: 'evaluateDomain(environmentId: EnvironmentId, host: string, options?: EvaluateDomainOptions): EgressDecision',
+        description: 'Evaluate one domain against an environment\'s current policy and taint state without making a network call.',
+        parameters: [{ name: 'environmentId', description: 'target environment id.' }, { name: 'host', description: 'candidate hostname.' }, { name: 'options', description: 'optional port, protocol, and HTTP method.' }],
+        returns: 'structured allow/deny decision with model-safe message.',
+      },
+      {
+        signature: 'resolveDns(environmentId: EnvironmentId, hostname: string, signal?: AbortSignal): Promise<readonly string[]>',
+        description: 'Enforce egress policy on a DNS lookup before resolving, auditing the decision.',
+        parameters: [{ name: 'environmentId', description: 'target environment id.' }, { name: 'hostname', description: 'destination hostname to resolve.' }, { name: 'signal', description: 'cancels the upstream resolver call.' }],
+        returns: 'resolved IP addresses when permitted.',
+        throws: ['EgressError `EGRESS_DENIED` when policy refuses `hostname`.'],
+      },
+      {
+        signature: 'onAudit(listener: (event: EgressAuditEvent) => void): () => void',
+        description: 'Subscribe to the egress audit stream. Listener failures are contained and never fail the audited request.',
+        parameters: [{ name: 'listener', description: 'invoked synchronously on every emitted {@link EgressAuditEvent}.' }],
+        returns: 'disposer that unsubscribes `listener`.',
+      },
+      {
+        signature: 'listAudit(filter?: EgressAuditFilter): readonly EgressAuditEvent[]',
+        description: 'Read retained egress audit events in append order.',
+        parameters: [{ name: 'filter', description: 'optional environment, component, and decision predicates.' }],
+        returns: 'matching audit events.',
+      },
+      {
+        signature: 'getGatewayAddress(environmentId: EnvironmentId): GatewayEndpointInfo | undefined',
+        description: 'Inspect the bound Host gateway addresses for a currently attached environment.',
+        parameters: [{ name: 'environmentId', description: 'attached environment id.' }],
+        returns: 'Unix socket path and optional TCP URL, or `undefined` when not attached.',
+      },
+      {
+        signature: 'getForwardProxyAddress(environmentId: EnvironmentId): ForwardProxyEndpointInfo | undefined',
+        description: 'Inspect the bound forward-proxy address for a currently attached environment.',
+        parameters: [{ name: 'environmentId', description: 'attached environment id.' }],
+        returns: 'host, port, and proxy URL, or `undefined` when not attached.',
+      },
+      {
+        signature: 'getDnsForwarderAddress(environmentId: EnvironmentId): DnsForwarderEndpointInfo | undefined',
+        description: 'Inspect the bound UDP DNS forwarder address for a currently attached environment.',
+        parameters: [{ name: 'environmentId', description: 'attached environment id.' }],
+        returns: 'host and UDP port, or `undefined` when not attached or disabled.',
+      },
+    ],
+  },
+  {
     key: 'environmentImages',
     summary: 'Read API over the validated catalog that environment providers consume.',
     description: 'Read API over the validated catalog that environment providers consume.',
@@ -11383,6 +11477,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [{ name: 'change', description: 'domain, table (`\'\'` for global), key (`\'\'` for global), operation discriminant, and on `put` the new snapshot.' }],
   },
   {
+    name: 'egress/audit',
+    mode: 'emit',
+    signature: '\'egress/audit\'(event: EgressAuditEvent): void',
+    summary: 'Emitted after every credential gateway, forward-proxy, DNS, git-credential, policy, or taint decision.',
+    description: 'Emitted after every credential gateway, forward-proxy, DNS, git-credential, policy, or taint decision. Event payloads never carry credential values or Host filesystem paths. Listener failures are contained.',
+    parameters: [{ name: 'event', description: 'structured egress audit record.' }],
+  },
+  {
     name: 'feedback/committed',
     mode: 'parallel',
     signature: '\'feedback/committed\'(inspection: SessionInspection): void',
@@ -13663,6 +13765,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export abstract class DisposableOwner {\n    dispose(): Promise<void>;\n}',
   },
   {
+    name: 'DnsForwarderEndpointInfo',
+    declaration: 'export interface DnsForwarderEndpointInfo {\n    readonly host: string;\n    readonly port: number;\n}',
+  },
+  {
     name: 'Domain',
     declaration: 'export interface Domain<S extends DomainSpec> {\n    readonly name: string;\n    readonly global: DomainGlobalHandleOf<S>;\n    table<N extends keyof S[\'tables\'] & string>(name: N): KvTable<TableKeyOf<S, N>, TableValueOf<S, N>>;\n    transaction<T>(fn: (transaction: DomainTransaction<S>) => T & (T extends PromiseLike<unknown> ? never : unknown)): Promise<T>;\n    close(): Promise<void>;\n}',
   },
@@ -13811,8 +13917,56 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface EditGoalRequest {\n    readonly objective?: string;\n    readonly maxGoalRounds?: number;\n}',
   },
   {
+    name: 'EgressAttachRequest',
+    declaration: 'export interface EgressAttachRequest {\n    readonly environmentId: EnvironmentId;\n    readonly networkName: string;\n    readonly policy: EgressPolicyRef;\n    readonly agentId?: string | undefined;\n}',
+  },
+  {
+    name: 'EgressAuditAction',
+    declaration: 'export type EgressAuditAction = \'http-forward\' | \'tls-sni\' | \'http-connect\' | \'http-proxy\' | \'dns-resolve\' | \'git-credential\' | \'policy-update\' | \'taint-change\';',
+  },
+  {
+    name: 'EgressAuditComponent',
+    declaration: 'export type EgressAuditComponent = \'gateway\' | \'forward-proxy\' | \'dns\' | \'git-credential\' | \'policy\';',
+  },
+  {
+    name: 'EgressAuditEvent',
+    declaration: 'export interface EgressAuditEvent {\n    readonly seq: number;\n    readonly timestamp: number;\n    readonly component: EgressAuditComponent;\n    readonly environmentId: EnvironmentId;\n    readonly agentId?: string | undefined;\n    readonly action: EgressAuditAction;\n    readonly target: string;\n    readonly method?: string | undefined;\n    readonly decision: \'allow\' | \'deny\';\n    readonly posture: EgressPosture;\n    readonly tainted: boolean;\n    readonly errorCode?: EgressErrorCode | undefined;\n    readonly reason: string;\n}',
+  },
+  {
+    name: 'EgressAuditFilter',
+    declaration: 'export interface EgressAuditFilter {\n    readonly environmentId?: EnvironmentId | undefined;\n    readonly component?: EgressAuditComponent | undefined;\n    readonly decision?: \'allow\' | \'deny\' | undefined;\n}',
+  },
+  {
+    name: 'EgressDecision',
+    declaration: 'export interface EgressDecision {\n    readonly allowed: boolean;\n    readonly host: string;\n    readonly effectivePosture: EgressPosture;\n    readonly tainted: boolean;\n    readonly reasonCode: EgressDecisionReasonCode;\n    readonly message: string;\n}',
+  },
+  {
+    name: 'EgressDecisionReasonCode',
+    declaration: 'export type EgressDecisionReasonCode = \'allowed-strict\' | \'allowed-balanced\' | \'allowed-env-allow\' | \'allowed-general-http-read\' | \'denied-disabled\' | \'denied-invalid-host\' | \'denied-port\' | \'denied-private-address\' | \'denied-explicit-deny\' | \'denied-tainted-strict\' | \'denied-not-allowed\' | \'denied-write-not-allowed\';',
+  },
+  {
+    name: 'EgressErrorCode',
+    declaration: 'export type EgressErrorCode = \'EGRESS_DENIED\' | \'CREDENTIAL_NOT_GRANTED\' | \'EGRESS_POLICY_NOT_FOUND\' | \'EGRESS_CONFLICT\' | \'EGRESS_INPUT_INVALID\' | \'EGRESS_UPSTREAM_ERROR\' | \'EGRESS_CLOSED\';',
+  },
+  {
+    name: 'EgressPolicyApprover',
+    declaration: 'export interface EgressPolicyApprover {\n    readonly kind: \'human\' | \'system\';\n    readonly id: string;\n}',
+  },
+  {
+    name: 'EgressPolicyRecord',
+    declaration: 'export interface EgressPolicyRecord {\n    readonly environmentId: EnvironmentId;\n    readonly agentId: string;\n    readonly posture: EgressPosture;\n    readonly allow: readonly string[];\n    readonly deny: readonly string[];\n    readonly allowedWriteDomains: readonly string[];\n    readonly grantedServices: readonly string[];\n    readonly revision: number;\n    readonly updatedAt: number;\n}',
+  },
+  {
     name: 'EgressPolicyRef',
     declaration: 'export interface EgressPolicyRef {\n    readonly posture: EgressPosture;\n    readonly policyId?: string | undefined;\n    readonly allow?: readonly string[] | undefined;\n    readonly deny?: readonly string[] | undefined;\n}',
+  },
+  {
+    name: 'EgressPolicyRequest',
+    declaration: 'export interface EgressPolicyRequest {\n    readonly posture?: EgressPosture | undefined;\n    readonly allow?: readonly string[] | undefined;\n    readonly deny?: readonly string[] | undefined;\n    readonly allowedWriteDomains?: readonly string[] | undefined;\n    readonly grantedServices?: readonly string[] | undefined;\n}',
+  },
+  {
+    name: 'EgressPolicyWidening',
+    declaration: 'export interface EgressPolicyWidening {\n    readonly allowDomains?: readonly string[] | undefined;\n    readonly allowWriteDomains?: readonly string[] | undefined;\n    readonly grantServices?: readonly string[] | undefined;\n    readonly posture?: EgressPosture | undefined;\n    readonly approvedBy: EgressPolicyApprover;\n    readonly reason?: string | undefined;\n}',
   },
   {
     name: 'EgressPosture',
@@ -13985,6 +14139,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'EpochHeader',
     declaration: 'export interface EpochHeader {\n    config: LlmCallConfig;\n    adapterDefaults?: LlmCallConfigAdapterDefaults;\n    tools?: ToolSchema[];\n    system?: never;\n}',
+  },
+  {
+    name: 'EvaluateDomainOptions',
+    declaration: 'export interface EvaluateDomainOptions {\n    readonly port?: number | undefined;\n    readonly protocol?: \'tls-sni\' | \'http-connect\' | \'http\' | \'dns\' | undefined;\n    readonly method?: string | undefined;\n}',
   },
   {
     name: 'EventData',
@@ -14195,6 +14353,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ForgetRequestStatus = \'pending\' | \'already-pending\';',
   },
   {
+    name: 'ForwardProxyEndpointInfo',
+    declaration: 'export interface ForwardProxyEndpointInfo {\n    readonly host: string;\n    readonly port: number;\n    readonly url: string;\n}',
+  },
+  {
     name: 'FreezeReceipt',
     declaration: 'export interface FreezeReceipt {\n    readonly freeze: ThreadFreezeRecord;\n    readonly alreadyFrozen: boolean;\n    readonly turnCancelled: boolean;\n}',
   },
@@ -14253,6 +14415,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'FsWriteOutcome',
     declaration: 'export interface FsWriteOutcome {\n    operation: \'create\' | \'update\';\n    version: FsVersion;\n    before: string | null;\n    after: string;\n}',
+  },
+  {
+    name: 'GatewayEndpointInfo',
+    declaration: 'export interface GatewayEndpointInfo {\n    readonly socketPath: string;\n    readonly tcpUrl: string | undefined;\n}',
   },
   {
     name: 'GenerateOptions',
@@ -16739,6 +16905,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ResolvedCredential {\n    value: string;\n    source: string;\n}',
   },
   {
+    name: 'ResolvedEgressPolicy',
+    declaration: 'export interface ResolvedEgressPolicy {\n    readonly posture: EgressPosture;\n    readonly allow: readonly string[];\n    readonly deny: readonly string[];\n    readonly allowedWriteDomains: readonly string[];\n    readonly grantedServices: readonly string[];\n}',
+  },
+  {
     name: 'ResolvedImage',
     declaration: 'export interface ResolvedImage {\n    readonly name: ImageName;\n    readonly platform: ImagePlatform;\n    readonly ref: ImageRef;\n    readonly platformRef: ImageRef;\n    readonly entry: CatalogEntry;\n}',
   },
@@ -17753,6 +17923,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SessionWriteOperation',
     declaration: 'export type SessionWriteOperation = \'create\' | \'resume\';',
+  },
+  {
+    name: 'SetEgressPolicyInput',
+    declaration: 'export interface SetEgressPolicyInput extends EgressPolicyRequest {\n    readonly agentId: string;\n}',
   },
   {
     name: 'SettingsDescribeOptions',

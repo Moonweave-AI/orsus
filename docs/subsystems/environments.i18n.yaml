@@ -20,6 +20,9 @@
 /agent-environments/docker-compatible-provider:
   en: f2d38692903354a6
   zh: 1e2b5ac990df519d
+/agent-environments/credential-gateway-and-sni-dns-egress-proxy:
+  en: 1aec3d832ce1514d
+  zh: b37babd907e2541e
 /agent-environments/error-codes:
-  en: df7ecc4e6a0eabc6
-  zh: a5bd0f8a81cabda9
+  en: a0d399803037c8c4
+  zh: 26a3e2517204efae

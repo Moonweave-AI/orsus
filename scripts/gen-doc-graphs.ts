@@ -855,6 +855,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Owns the digest-pinned image catalog, SBOM manifest and shared cache plan that environment providers read to resolve env-core, env-gui and env-gpu.',
   },
   {
+    key: 'egress',
+    pkg: 'environment-egress',
+    title: 'Environment credential gateway and SNI/DNS egress proxy',
+    mode: 'core',
+    note: 'Owns the Host-side reverse-proxy credential gateway, git credential helper, non-intercepting SNI/DNS forward proxy, egress policies, taint switching and audit stream.',
+  },
+  {
     key: 'ssh',
     pkg: 'ssh',
     title: 'POSIX SSH connection owner',
