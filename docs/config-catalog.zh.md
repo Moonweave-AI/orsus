@@ -3991,7 +3991,7 @@ export interface Config {
 ## `@moonweaveai/dsh-reply-language`
 
 - `inject`: `systemPrompt` · `memberPreferences`
-- `source`: [`packages/context/reply-language/src/index.ts:22`](../packages/context/reply-language/src/index.ts)
+- `source`: [`packages/context/reply-language/src/index.ts:25`](../packages/context/reply-language/src/index.ts)
 
 ```ts config-catalog
 /** Which member's preference the Host's agents follow. */

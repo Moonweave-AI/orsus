@@ -990,24 +990,30 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'whether the update was accepted for the current turn.',
       },
       {
-        signature: 'requestMemoryConfirmation(request: MemoryConfirmationRequest): Promise<string>',
+        signature: 'requestMemoryConfirmation(request: MemoryConfirmationRequest): Promise<InboxItemId>',
         description: 'Ask a human to confirm a stored fact as `verified`. Only a human decision on the posted item can apply it.',
         parameters: [{ name: 'request', description: 'the resident, fact, statement, and asking Session.' }],
         returns: 'the id of the inbox item.',
-        throws: ['AutonomyMemoryConfirmationUnavailable when no inbox provider is registered.', 'AutonomyNoRecipient when the resident has no human recipient.'],
+        throws: ['AutonomyMemoryConfirmationUnavailable when no inbox provider is registered or the port lacks confirmation support.', 'AutonomyNoRecipient when the resident has no human recipient.'],
       },
       {
         signature: 'registerMemoryConfirmation(handler: MemoryConfirmationHandler): () => void',
         description: 'Register the one function that applies an approved memory confirmation; at most one is active.',
         parameters: [{ name: 'handler', description: 'applies the approval.' }],
         returns: 'an idempotent disposer for this registration.',
-        throws: ['AutonomyInboxConflict when a handler is already registered.'],
+        throws: ['AutonomyMemoryConfirmationConflict when a handler is already registered.'],
       },
       {
         signature: 'turnUntrusted(session: Session): boolean',
         description: 'Report whether the open turn of a Session has no verified input, the state in which every effective level is capped at L1. A turn that took any unverified input, a Session without an open turn, and an unreadable turn state all count as untrusted. This is a read; it changes nothing.',
         parameters: [{ name: 'session', description: 'exact live Session.' }],
         returns: 'true when the turn is capped at L1 for lack of verified input.',
+      },
+      {
+        signature: 'turnInputTrust(session: Session): InputTrust',
+        description: 'Report the admitted input trust of the open turn of a Session: `verified` when the turn holds verified input, `internal` when it admitted internal input without any untrusted input, and `untrusted` otherwise (including when no turn is open or its state is unreadable). This is a read; it changes nothing.',
+        parameters: [{ name: 'session', description: 'exact live Session.' }],
+        returns: 'the turn\'s admitted input trust.',
       },
       {
         signature: 'evaluate( agent: Agent, toolName: string, input: unknown, charter: Charter, effect?: ToolEffect, tool?: Readonly<ToolDefinition>, ): AutonomyEvaluation',
@@ -3613,10 +3619,10 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'async confirmFact(resident: ResidentId, fact: FactId, at: Date): Promise<FactId>',
-        description: 'Raise one currently valid fact to `verified` after a human confirmed it. The fact is replaced, at `at`, by a copy with the same statement, entities, and source whose trust is `verified`; the original keeps its history.',
-        parameters: [{ name: 'resident', description: 'resident that owns the fact.' }, { name: 'fact', description: 'fact id to confirm.' }, { name: 'at', description: 'first instant at which the verified copy holds; not earlier than the fact\'s `validFrom`.' }],
+        description: 'Raise one currently valid fact to `verified` after a human confirmed it. The fact is replaced, at `at` (clamped to at least the fact\'s `validFrom` so clock skew cannot reject an approval), by a copy with the same statement, entities, and source whose trust is `verified`; the original keeps its history.',
+        parameters: [{ name: 'resident', description: 'resident that owns the fact.' }, { name: 'fact', description: 'fact id to confirm.' }, { name: 'at', description: 'requested instant at which the verified copy holds; clamped to at least the fact\'s `validFrom`.' }],
         returns: 'the id of the verified copy.',
-        throws: ['{MemoryError} `MEMORY_FACT_NOT_FOUND` when the fact is missing, belongs to another resident, or is not current; `MEMORY_INVALID_INTERVAL` when `at` precedes its `validFrom`. Nothing changes.'],
+        throws: ['{MemoryError} `MEMORY_FACT_NOT_FOUND` when the fact is missing, belongs to another resident, or is not current; `MEMORY_INVALID_REQUEST` when `at` is an invalid date. Nothing changes.'],
       },
       {
         signature: 'abstract consolidate(resident: ResidentId, window: ConsolidationWindow): Promise<ConsolidationReport>',
@@ -11120,6 +11126,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [{ name: 'change', description: 'the change and the record after it.' }],
   },
   {
+    name: 'autonomy/archived-resident-tool-attempt',
+    mode: 'emit',
+    signature: '\'autonomy/archived-resident-tool-attempt\'(residentId: ResidentId, sessionId: SessionId, toolName: string): void',
+    summary: 'A Session bound to an archived resident (directly or through an ancestor) attempted a tool call through `ctx.tools`.',
+    description: 'A Session bound to an archived resident (directly or through an ancestor) attempted a tool call through `ctx.tools`. Observers must not block: the tool result does not wait for them.',
+    parameters: [{ name: 'residentId', description: 'archived resident the Session is bound to.' }, { name: 'sessionId', description: 'calling Session id.' }, { name: 'toolName', description: 'the requested tool.' }],
+  },
+  {
     name: 'autonomy/untrusted-send-drafted',
     mode: 'emit',
     signature: '\'autonomy/untrusted-send-drafted\'(residentId: ResidentId, sessionId: string, toolName: string): void',
@@ -12341,7 +12355,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'AutonomyInboxPort',
-    declaration: 'export interface AutonomyInboxPort {\n    postDraft(record: AutonomyActionRecord): Promise<AutonomyDraftId>;\n    postReport(record: AutonomyActionRecord): Promise<void>;\n    describeApproval(detail: ToolApprovalDetail): AutonomyApprovalClaim;\n    postMemoryConfirmation?(request: MemoryConfirmationRequest): Promise<string>;\n}',
+    declaration: 'export interface AutonomyInboxPort {\n    postDraft(record: AutonomyActionRecord): Promise<AutonomyDraftId>;\n    postReport(record: AutonomyActionRecord): Promise<void>;\n    describeApproval(detail: ToolApprovalDetail): AutonomyApprovalClaim;\n    postMemoryConfirmation?(request: MemoryConfirmationRequest): Promise<InboxItemId>;\n}',
   },
   {
     name: 'AutonomyLevel',
@@ -15133,7 +15147,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'MemoryConfirmation',
-    declaration: 'export interface MemoryConfirmation {\n    readonly residentId: ResidentId;\n    readonly fact: ConfirmableFactId;\n    readonly principal: PrincipalId;\n    readonly itemId: string;\n}',
+    declaration: 'export interface MemoryConfirmation {\n    readonly residentId: ResidentId;\n    readonly fact: ConfirmableFactId;\n    readonly principal: PrincipalId;\n    readonly itemId: InboxItemId;\n    readonly at: Date;\n}',
   },
   {
     name: 'MemoryConfirmationHandler',

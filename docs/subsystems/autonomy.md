@@ -136,16 +136,16 @@ noteInput(session: Session, token: AutonomyTurnToken, trust: InputTrust): boolea
  * Ask a human to confirm a stored fact as `verified`. Only a human decision on the posted item can apply it.
  * @param request - the resident, fact, statement, and asking Session.
  * @returns the id of the inbox item.
- * @throws AutonomyMemoryConfirmationUnavailable when no inbox provider is registered.
+ * @throws AutonomyMemoryConfirmationUnavailable when no inbox provider is registered or the port lacks confirmation support.
  * @throws AutonomyNoRecipient when the resident has no human recipient.
  */
-requestMemoryConfirmation(request: MemoryConfirmationRequest): Promise<string>
+requestMemoryConfirmation(request: MemoryConfirmationRequest): Promise<InboxItemId>
 
 /**
  * Register the one function that applies an approved memory confirmation; at most one is active.
  * @param handler - applies the approval.
  * @returns an idempotent disposer for this registration.
- * @throws AutonomyInboxConflict when a handler is already registered.
+ * @throws AutonomyMemoryConfirmationConflict when a handler is already registered.
  */
 registerMemoryConfirmation(handler: MemoryConfirmationHandler): () => void
 
@@ -157,6 +157,15 @@ registerMemoryConfirmation(handler: MemoryConfirmationHandler): () => void
  * @returns true when the turn is capped at L1 for lack of verified input.
  */
 turnUntrusted(session: Session): boolean
+
+/**
+ * Report the admitted input trust of the open turn of a Session: `verified` when the turn holds verified input,
+ * `internal` when it admitted internal input without any untrusted input, and `untrusted` otherwise (including
+ * when no turn is open or its state is unreadable). This is a read; it changes nothing.
+ * @param session - exact live Session.
+ * @returns the turn's admitted input trust.
+ */
+turnInputTrust(session: Session): InputTrust
 
 /**
  * Compute the effective level of one call.
@@ -196,7 +205,7 @@ applyTriggerLimits?(session: Session, limits: TriggerLimitInput): boolean
 inbox(): AutonomyInboxPort | undefined
 ```
 
-Types: [ActionClass](resident.md) · [Agent](core.md) · [Charter](resident.md) · [ResidentId](resident.md) · [Session](session.md) · [ToolDefinition](tools.md) · [ToolEffect](tools.md)
+Types: [ActionClass](resident.md) · [Agent](core.md) · [Charter](resident.md) · [InboxItemId](approval.md) · [ResidentId](resident.md) · [Session](session.md) · [ToolDefinition](tools.md) · [ToolEffect](tools.md)
 
 Source: [`packages/experimental/autonomy/src/types.ts`](../../packages/experimental/autonomy/src/types.ts)
 
@@ -363,6 +372,28 @@ An allowance was granted, used, revoked, or expired. Observers must not block th
 ```
 
 Source: [`packages/experimental/autonomy/src/allowance-types.ts`](../../packages/experimental/autonomy/src/allowance-types.ts)
+
+<a id="autonomyarchived-resident-tool-attempt--emit"></a>
+
+#### `autonomy/archived-resident-tool-attempt` — emit
+
+A Session bound to an archived resident (directly or through an ancestor) attempted a tool call through `ctx.tools`. Observers must not block: the tool result does not wait for them.
+
+```ts cordis-catalog
+/**
+ * A Session bound to an archived resident (directly or through an ancestor) attempted a tool call through `ctx.tools`.
+ * Observers must not block: the tool result does not wait for them.
+ * @param residentId - archived resident the Session is bound to.
+ * @param sessionId - calling Session id.
+ * @param toolName - the requested tool.
+ * @mode emit
+ */
+'autonomy/archived-resident-tool-attempt'(residentId: ResidentId, sessionId: SessionId, toolName: string): void
+```
+
+Types: [ResidentId](resident.md) · [SessionId](core.md)
+
+Source: [`packages/experimental/autonomy/src/index.ts`](../../packages/experimental/autonomy/src/index.ts)
 
 <a id="autonomyuntrusted-send-drafted--emit"></a>
 
