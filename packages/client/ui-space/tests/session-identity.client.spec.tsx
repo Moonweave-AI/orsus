@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 import { useSyncExternalStore } from 'react'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { SessionId } from '@moonweaveai/dsh-session'
 import * as Persistence from '@moonweaveai/dsh-session-persistence-jsonl'
@@ -70,12 +70,12 @@ it('shows one identity per consecutive assigned agent across assistant steps and
       reply: row.getAttribute('data-reply'), identity: row.querySelector('p')?.textContent ?? null,
     }))
     expect(identities()).toEqual([
-      { reply: '10', identity: 'AA' }, { reply: '20', identity: null }, { reply: '30', identity: null },
-      { reply: '40', identity: 'BB' }, { reply: '50', identity: null }, { reply: '60', identity: 'AA' },
+      { reply: '10', identity: 'A' }, { reply: '20', identity: null }, { reply: '30', identity: null },
+      { reply: '40', identity: 'B' }, { reply: '50', identity: null }, { reply: '60', identity: 'A' },
     ])
     await expect(`${JSON.stringify(identities(), null, 2)}\n`).toMatchFileSnapshot('./expected/consecutive-agent-identities.json')
     view.rerender(<Replies mounted={[50, 60]} />)
-    expect(identities()).toEqual([{ reply: '50', identity: null }, { reply: '60', identity: 'AA' }])
+    expect(identities()).toEqual([{ reply: '50', identity: null }, { reply: '60', identity: 'A' }])
     view.rerender(<Replies />)
     expect(view.container.querySelectorAll('p')).toHaveLength(3)
     chat = new ChatSnapshotBuilder().replace({ nodes, timeline })
@@ -84,13 +84,15 @@ it('shows one identity per consecutive assigned agent across assistant steps and
     const other = await host.space.createSpace('Another workspace')
     await act(async () => { await store.selectSpace(other.id) })
     expect(identities()).toEqual([
-      { reply: '10', identity: 'AA' }, { reply: '20', identity: null }, { reply: '30', identity: null },
-      { reply: '40', identity: 'BB' }, { reply: '50', identity: null }, { reply: '60', identity: 'AA' },
+      { reply: '10', identity: 'A' }, { reply: '20', identity: null }, { reply: '30', identity: null },
+      { reply: '40', identity: 'B' }, { reply: '50', identity: null }, { reply: '60', identity: 'A' },
     ])
   } finally { await host.dispose() }
 })
 
 it('shows persisted sidebar identities and reports an unavailable conversation catalog without inventing history', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'space-identity-home-'))
+  vi.stubEnv('DSH_HOME', home)
   const host = await api()
   try {
     const space = await host.space.createSpace('Team')
@@ -161,7 +163,11 @@ it('shows persisted sidebar identities and reports an unavailable conversation c
     await act(async () => { await store.refresh() })
     expect(store.getSnapshot().bindings.map(binding => binding.sessionId).sort())
       .toEqual(['discussion-topic', 'manual-topic', 'task-topic'])
-  } finally { await host.dispose() }
+  } finally {
+    await host.dispose()
+    vi.unstubAllEnvs()
+    await rm(home, { recursive: true, force: true })
+  }
 })
 
 it('isolates actor drafts and rejects a previous actor’s delayed mounted-write response', async () => {
