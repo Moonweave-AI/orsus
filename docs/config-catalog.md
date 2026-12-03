@@ -1626,6 +1626,73 @@ export type EgressPosture = 'balanced' | 'strict' | 'disabled'
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-environment -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-environment-apple-container -->
+<a id="moonweaveaidsh-experimental-environment-apple-container"></a>
+
+## `@moonweaveai/dsh-experimental-environment-apple-container`
+
+- `inject`: `environments`
+- `refs`: [`HelperLaunch`](subsystems/ssh.md)
+- `source`: [`packages/experimental/environment-apple-container/src/index.ts:32`](../packages/experimental/environment-apple-container/src/index.ts)
+
+```ts config-catalog
+/** Deployment configuration of `@moonweaveai/dsh-experimental-environment-apple-container`. */
+export interface Config {
+  /** Path or command name of the Apple `container` CLI executable. */
+  binaryPath: string
+  /** Minimum Darwin kernel major version accepted by `probe()` (`25` corresponds to macOS 26). */
+  minDarwinMajor: number
+  /** Transport selection: `'auto'` uses `vsock` when available and falls back to `exec-stdio`. */
+  transport: AppleContainerTransportPreference
+  /** Guest vsock port where the helper accepts its administrative RPC channel. */
+  vsockAdminPort: number
+  /** Deadline in milliseconds for the hybrid-vsock host socket handshake. */
+  vsockHandshakeTimeoutMs: number
+  /** Absolute POSIX path of the remote helper entry inside container images. */
+  helperPath: string
+  /** Absolute POSIX path inside container images holding the helper's lowercase SHA-256 hex digest. */
+  helperIntegrityPath: string
+  /** Optional host-pinned lowercase SHA-256 of the helper entry; overrides reading `helperIntegrityPath`. */
+  helperHash?: string
+  /** Helper launch mode inside the container (`executable` or `node-script`). */
+  helperLaunch: HelperLaunch
+  /** Absolute POSIX default workspace directory inside the container. */
+  workspace: string
+  /** Mount container root filesystems read-only with a writable `/tmp` tmpfs. */
+  readOnlyRootfs: boolean
+  /** Optional container network name used for non-disabled egress postures. */
+  networkName?: string
+  /** Host directory storing per-environment persistent volume subdirectories; omit to resolve under the user home. */
+  volumesDirectory?: string
+  /** Short host directory storing per-environment `/run/cantilune-helper` Unix socket mounts; omit for a per-user `/tmp` path. */
+  socketDirectory?: string
+  /** Default virtual CPU count applied when creating containers. */
+  defaultCpus: number
+  /** Default memory allocation in MiB applied when creating containers. */
+  defaultMemoryMiB: number
+  /** Deadline in milliseconds for control CLI commands (`--version`, `system status`, `create`, `start`, `delete`, `inspect`, `stats`). */
+  commandTimeoutMs: number
+  /** Graceful stop timeout in seconds passed to `container stop --time`. */
+  stopTimeoutSeconds: number
+  /** Grace period in milliseconds between `SIGTERM` and `SIGKILL` when terminating owned CLI child processes. */
+  killGraceMs: number
+  /** Maximum bytes captured from stdout or stderr of one control CLI invocation. */
+  maxOutputBytes: number
+  /** Administrative RPC request and teardown deadline in milliseconds passed to `@moonweaveai/dsh-remote-helper`. */
+  requestTimeoutMs: number
+  /** Maximum JSON payload bytes per helper request or response. */
+  maxFrameBytes: number
+  /** Maximum concurrent ordinary helper RPC requests. */
+  maxPending: number
+  /** Remote helper heartbeat lease window in milliseconds. */
+  leaseMs: number
+}
+
+/** Transport strategy used by {@link AppleContainerEnvironmentProvider.connect}. */
+export type AppleContainerTransportPreference = 'auto' | 'vsock' | 'exec-stdio'
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-environment-apple-container -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-environment-images -->
 <a id="moonweaveaidsh-experimental-environment-images"></a>
 
