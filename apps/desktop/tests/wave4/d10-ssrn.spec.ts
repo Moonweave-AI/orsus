@@ -31,6 +31,7 @@ it('normalizes papers from the exact RSS document shown in the browser', async (
   const result = run(rss)
   await expect(result.read).resolves.toEqual([{
     id: '7654321', title: 'Selected paper', url: 'https://papers.ssrn.com/sol3/papers.cfm?abstract_id=7654321',
+    mediaType: 'article', sourceName: 'SSRN RSS for author with id 759326',
   }])
   expect(result.goto.mock.calls).toEqual([[url]])
 })

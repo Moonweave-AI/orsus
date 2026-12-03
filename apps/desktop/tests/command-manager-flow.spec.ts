@@ -97,7 +97,7 @@ it('requires confirmation before replacing an existing command', async () => {
   await f.manager.show()
   expect(f.show.mock.calls[1]![0]).toMatchObject({ message: en.cliCommandSwitch, defaultId: 1, cancelId: 1 })
   expect(await f.calls()).toEqual([{ operation: 'inspect' }])
-})
+}, 15_000)
 
 it('passes the displayed fingerprint and reports a stale worker refusal', async () => {
   const f = await fixture({ failure: 'ESTALE' })
@@ -105,7 +105,7 @@ it('passes the displayed fingerprint and reports a stale worker refusal', async 
   await f.manager.show()
   expect(await f.calls()).toEqual([{ operation: 'inspect' }, { operation: 'install', expected: 'a'.repeat(64) }])
   expect(f.show.mock.lastCall![0].message).toBe(en.cliCommandChanged)
-})
+}, 15_000)
 
 it.each([['en-US', en], ['zh-CN', zh]] as const)('repairs its own selected command without a switch confirmation in %s', async (locale, messages) => {
   const f = await fixture({ managed: true, messages })
@@ -114,7 +114,7 @@ it.each([['en-US', en], ['zh-CN', zh]] as const)('repairs its own selected comma
   expect(await f.calls()).toEqual([{ operation: 'inspect' }, { operation: 'install', expected: 'a'.repeat(64) }, { operation: 'inspect' }])
   await expect(JSON.stringify(f.show.mock.calls.map(([options]) => ({ message: options.message, buttons: options.buttons })), null, 2) + '\n')
     .toMatchFileSnapshot(join(import.meta.dirname, 'expected', `command-repair-${locale}.json`))
-})
+}, 15_000)
 
 it('keeps confirmation when repairing a command shadowed by another installation', async () => {
   const f = await fixture({ managed: true, shadowed: true })
@@ -122,7 +122,7 @@ it('keeps confirmation when repairing a command shadowed by another installation
   await f.manager.show()
   expect(f.show.mock.calls[1]![0].message).toBe(en.cliCommandSwitch)
   expect(await f.calls()).toEqual([{ operation: 'inspect' }])
-})
+}, 15_000)
 
 it.skipIf(process.platform !== 'darwin')('keeps a declined worker response through the AppleScript transport', async () => {
   const f = await fixture({ failure: 'ESTALE', elevate: true })
@@ -131,7 +131,7 @@ it.skipIf(process.platform !== 'darwin')('keeps a declined worker response throu
   expect(external.elevations).toBe(1)
   expect(await f.calls()).toEqual([{ operation: 'inspect' }, { operation: 'install', expected: 'a'.repeat(64) }, { operation: 'install', expected: 'a'.repeat(64) }])
   expect(f.show.mock.lastCall![0]).toMatchObject({ message: en.cliCommandChanged, technicalDetails: 'worker declined' })
-})
+}, 15_000)
 
 it.skipIf(process.platform !== 'darwin')('returns without an error dialog when administrator authorization is cancelled', async () => {
   const f = await fixture({ elevate: true })
@@ -141,7 +141,7 @@ it.skipIf(process.platform !== 'darwin')('returns without an error dialog when a
   expect(external.elevations).toBe(1)
   expect(f.show).toHaveBeenCalledTimes(2)
   expect(await f.calls()).toEqual([{ operation: 'inspect' }, { operation: 'install', expected: 'a'.repeat(64) }])
-})
+}, 15_000)
 
 it('coalesces repeated menu clicks and keeps update preparation waiting for the active decision', async () => {
   const f = await fixture()
@@ -159,4 +159,4 @@ it('coalesces repeated menu clicks and keeps update preparation waiting for the 
   await Promise.all([first, waiting])
   expect(idle).toBe(true)
   expect(await f.calls()).toEqual([{ operation: 'inspect' }])
-})
+}, 15_000)

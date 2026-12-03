@@ -3,8 +3,8 @@
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, describe, expect, it } from 'vitest'
-import { cleanup, fireEvent, render, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import type { SessionId } from '@moonweaveai/dsh-session/types'
 import { absoluteFileAddress, sessionFileAddress } from '@moonweaveai/dsh-util-workspace-path'
 import { CodeBody } from '../src/client/code/CodeBody.tsx'
@@ -87,8 +87,14 @@ describe('CodeBody', () => {
     const copy = view.getByRole('button', { name: 'Copy' })
     expect(copy.textContent).toBe('')
     expect(view.getAllByRole('button')).toHaveLength(1)
-    fireEvent.mouseEnter(copy)
-    expect(view.getByRole('tooltip').textContent).toBe('Copy')
+    vi.useFakeTimers()
+    try {
+      fireEvent.mouseEnter(copy)
+      act(() => { vi.advanceTimersByTime(400) })
+      expect(view.getByRole('tooltip').textContent).toBe('Copy')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('carries multiline grammar state across pages and preserves completed lines through settlement', () => {

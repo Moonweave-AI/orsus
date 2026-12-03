@@ -1073,14 +1073,21 @@ describe('TrajectoryTable', () => {
     expect(toolTag?.getAttribute('title')).toBeNull()
     expect(toolIcon).toBeTruthy()
 
-    fireEvent.mouseEnter(toolTag as HTMLElement)
-    expect(screen.queryByRole('tooltip')).toBeNull()
-    fireEvent.mouseEnter(toolIcon as HTMLElement)
-    const tooltip = screen.getByRole('tooltip')
-    expect(tooltip.textContent).toBe('TOOL')
-    expect(tooltip.getAttribute('data-side')).toBe('right')
-    fireEvent.mouseLeave(toolIcon as HTMLElement)
-    expect(screen.queryByRole('tooltip')).toBeNull()
+    vi.useFakeTimers()
+    try {
+      fireEvent.mouseEnter(toolTag as HTMLElement)
+      act(() => { vi.advanceTimersByTime(400) })
+      expect(screen.queryByRole('tooltip')).toBeNull()
+      fireEvent.mouseEnter(toolIcon as HTMLElement)
+      act(() => { vi.advanceTimersByTime(400) })
+      const tooltip = screen.getByRole('tooltip')
+      expect(tooltip.textContent).toBe('TOOL')
+      expect(tooltip.getAttribute('data-side')).toBe('right')
+      fireEvent.mouseLeave(toolIcon as HTMLElement)
+      expect(screen.queryByRole('tooltip')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('uses information and compression glyphs for injected and compacted context', () => {

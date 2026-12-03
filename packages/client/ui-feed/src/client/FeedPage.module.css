@@ -550,7 +550,7 @@
   transition: color 140ms ease;
 }
 .items a:hover, .itemLink:hover { color: var(--dsw-alias-link); }
-.items a:focus-visible, .itemLink:focus-visible { outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-link)); outline-offset: 2px; border-radius: var(--dsw-radius-4); }
+.items a:focus-visible, .itemLink:focus-visible { outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 2px; border-radius: var(--dsw-radius-4); }
 .metadata { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; font-size: 12px; line-height: 18px; color: var(--feed-ink-muted); overflow-wrap: anywhere; }
 .mediaBadge {
   display: inline-flex;

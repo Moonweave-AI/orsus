@@ -13,10 +13,6 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
       class="logoRow"
       data-window-drag="true"
     >
-      <div
-        data-slot="sidebar.space.switcher"
-        style="display: contents;"
-      />
       <button
         aria-label="Expand sidebar"
         class="iconButton toggle"
@@ -41,6 +37,10 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
           style="display: contents;"
         />
       </button>
+      <div
+        data-slot="sidebar.space.switcher"
+        style="display: contents;"
+      />
     </div>
     <div
       class="quickRow"
@@ -153,6 +153,26 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
       class="logoRow"
       data-window-drag="true"
     >
+      <button
+        aria-label="Collapse sidebar"
+        class="iconButton toggle"
+        type="button"
+      >
+        <svg
+          aria-hidden="true"
+          class="lucide lucide-panel-left lucide-sidebar"
+          data-content="977a02c9"
+          fill="none"
+          height="16"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="1.5"
+          viewBox="0 0 24 24"
+          width="16"
+          xmlns="http://www.w3.org/2000/svg"
+        />
+      </button>
       <div
         data-slot="sidebar.space.switcher"
         style="display: contents;"
@@ -176,7 +196,7 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
                 <svg
                   aria-hidden="true"
                   class="root"
-                  data-content="628c4e5b"
+                  data-content="5edeb5f5"
                   fill="none"
                   height="18.065928"
                   viewBox="0 0 120.00 90.33"
@@ -210,26 +230,6 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
           </span>
         </button>
       </div>
-      <button
-        aria-label="Collapse sidebar"
-        class="iconButton toggle"
-        type="button"
-      >
-        <svg
-          aria-hidden="true"
-          class="lucide lucide-panel-left lucide-sidebar"
-          data-content="977a02c9"
-          fill="none"
-          height="16"
-          stroke="currentColor"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          stroke-width="1.5"
-          viewBox="0 0 24 24"
-          width="16"
-          xmlns="http://www.w3.org/2000/svg"
-        />
-      </button>
     </div>
     <div
       class="quickRow"
@@ -342,10 +342,6 @@ exports[`sidebar shell snapshots > renders the collapsed rail after the crossfad
       class="logoRow"
       data-window-drag="true"
     >
-      <div
-        data-slot="sidebar.space.switcher"
-        style="display: contents;"
-      />
       <button
         aria-label="Expand sidebar"
         class="iconButton toggle"
@@ -370,6 +366,10 @@ exports[`sidebar shell snapshots > renders the collapsed rail after the crossfad
           style="display: contents;"
         />
       </button>
+      <div
+        data-slot="sidebar.space.switcher"
+        style="display: contents;"
+      />
     </div>
     <div
       class="quickRow"
@@ -482,6 +482,26 @@ exports[`sidebar shell snapshots > renders the expanded column (wordmark, quick 
       class="logoRow"
       data-window-drag="true"
     >
+      <button
+        aria-label="Collapse sidebar"
+        class="iconButton toggle"
+        type="button"
+      >
+        <svg
+          aria-hidden="true"
+          class="lucide lucide-panel-left lucide-sidebar"
+          data-content="977a02c9"
+          fill="none"
+          height="16"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="1.5"
+          viewBox="0 0 24 24"
+          width="16"
+          xmlns="http://www.w3.org/2000/svg"
+        />
+      </button>
       <div
         data-slot="sidebar.space.switcher"
         style="display: contents;"
@@ -505,7 +525,7 @@ exports[`sidebar shell snapshots > renders the expanded column (wordmark, quick 
                 <svg
                   aria-hidden="true"
                   class="root"
-                  data-content="c9084edb"
+                  data-content="12430e35"
                   fill="none"
                   height="18.065928"
                   viewBox="0 0 120.00 90.33"
@@ -539,26 +559,6 @@ exports[`sidebar shell snapshots > renders the expanded column (wordmark, quick 
           </span>
         </button>
       </div>
-      <button
-        aria-label="Collapse sidebar"
-        class="iconButton toggle"
-        type="button"
-      >
-        <svg
-          aria-hidden="true"
-          class="lucide lucide-panel-left lucide-sidebar"
-          data-content="977a02c9"
-          fill="none"
-          height="16"
-          stroke="currentColor"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          stroke-width="1.5"
-          viewBox="0 0 24 24"
-          width="16"
-          xmlns="http://www.w3.org/2000/svg"
-        />
-      </button>
     </div>
     <div
       class="quickRow"
@@ -671,6 +671,26 @@ exports[`sidebar shell snapshots > renders the expanded column in the default lo
       class="logoRow"
       data-window-drag="true"
     >
+      <button
+        aria-label="收起侧边栏"
+        class="iconButton toggle"
+        type="button"
+      >
+        <svg
+          aria-hidden="true"
+          class="lucide lucide-panel-left lucide-sidebar"
+          data-content="977a02c9"
+          fill="none"
+          height="16"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="1.5"
+          viewBox="0 0 24 24"
+          width="16"
+          xmlns="http://www.w3.org/2000/svg"
+        />
+      </button>
       <div
         data-slot="sidebar.space.switcher"
         style="display: contents;"
@@ -694,7 +714,7 @@ exports[`sidebar shell snapshots > renders the expanded column in the default lo
                 <svg
                   aria-hidden="true"
                   class="root"
-                  data-content="16bca76d"
+                  data-content="253dc31b"
                   fill="none"
                   height="18.065928"
                   viewBox="0 0 120.00 90.33"
@@ -728,26 +748,6 @@ exports[`sidebar shell snapshots > renders the expanded column in the default lo
           </span>
         </button>
       </div>
-      <button
-        aria-label="收起侧边栏"
-        class="iconButton toggle"
-        type="button"
-      >
-        <svg
-          aria-hidden="true"
-          class="lucide lucide-panel-left lucide-sidebar"
-          data-content="977a02c9"
-          fill="none"
-          height="16"
-          stroke="currentColor"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          stroke-width="1.5"
-          viewBox="0 0 24 24"
-          width="16"
-          xmlns="http://www.w3.org/2000/svg"
-        />
-      </button>
     </div>
     <div
       class="quickRow"

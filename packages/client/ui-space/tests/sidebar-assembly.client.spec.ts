@@ -1288,6 +1288,7 @@ test('opens a new Workspace conversation through the Space panel action', async 
       projections: { kind: 'sequenced', asOfSeq: -1, values: {} },
     }] } },
     'commands/list': { ok: true, value: [] }, 'skills/list': { ok: true, value: { skills: [] } },
+    'schedule/list': { ok: true, value: [] },
   } })
 
   const client = await start()

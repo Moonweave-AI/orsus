@@ -162,13 +162,19 @@ it('shows the complete row identity in a tooltip outside the table clipping area
   }
   const ui = render(<InspectorTable {...props} />)
   const id = ui.getByText(identity)
-  fireEvent.mouseEnter(id)
-  const tooltip = ui.getByRole('tooltip', { hidden: true })
-  expect(tooltip.textContent).toBe(identity)
-  expect(tooltip.parentElement).toBe(document.body)
-  expect(ui.container.contains(tooltip)).toBe(false)
-  fireEvent.mouseLeave(id)
-  expect(ui.queryByRole('tooltip', { hidden: true })).toBeNull()
+  vi.useFakeTimers()
+  try {
+    fireEvent.mouseEnter(id)
+    act(() => { vi.advanceTimersByTime(400) })
+    const tooltip = ui.getByRole('tooltip', { hidden: true })
+    expect(tooltip.textContent).toBe(identity)
+    expect(tooltip.parentElement).toBe(document.body)
+    expect(ui.container.contains(tooltip)).toBe(false)
+    fireEvent.mouseLeave(id)
+    expect(ui.queryByRole('tooltip', { hidden: true })).toBeNull()
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 it('handles empty history, pagination retry, loading state, and removal of the selected record', async () => {

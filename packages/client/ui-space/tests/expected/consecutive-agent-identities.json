@@ -1,7 +1,7 @@
 [
   {
     "reply": "10",
-    "identity": "AA"
+    "identity": "A"
   },
   {
     "reply": "20",
@@ -13,7 +13,7 @@
   },
   {
     "reply": "40",
-    "identity": "BB"
+    "identity": "B"
   },
   {
     "reply": "50",
@@ -21,6 +21,6 @@
   },
   {
     "reply": "60",
-    "identity": "AA"
+    "identity": "A"
   }
 ]

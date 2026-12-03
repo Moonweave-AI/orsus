@@ -22,7 +22,10 @@ it('uses one native view GET for large AV and equivalent BV URLs through the mer
     } })
     expect(await runFeedCommand(source, detail.command, page, 1, 10000, url, {
       signal: new AbortController().signal, timeoutMs: 2000,
-    })).toEqual([{ id, title: native.title, url, summary: native.desc, publishedAt: '2023-11-14T22:13:20.000Z' }])
+    })).toEqual([{
+      id, title: native.title, url, summary: native.desc, publishedAt: '2023-11-14T22:13:20.000Z',
+      mediaType: 'video', videoUrl: url,
+    }])
   }
   expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
     `https://api.bilibili.com/x/web-interface/view?aid=${native.aid}`,

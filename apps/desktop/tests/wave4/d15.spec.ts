@@ -35,7 +35,8 @@ describe('bundled OpenCLI native operations', () => {
     vi.stubGlobal('fetch', guarded)
     try {
       await expect(runFeedCommand(source, command, null, 1, 8192, 'graphs & tools')).resolves.toEqual([
-        { id: 'fixture', title: 'fixture', url: 'https://www.npmjs.com/package/fixture', summary: 'Example library', publishedAt: '2026-11-04' },
+        { id: 'fixture', title: 'fixture', url: 'https://www.npmjs.com/package/fixture', summary: 'Example library',
+          publishedAt: '2026-11-04', excerpt: 'Example library', mediaType: 'article' },
       ])
       const request = new Request(transport.mock.calls[0]?.[0] ?? 'https://unexpected.invalid')
       const url = new URL(request.url)
@@ -227,7 +228,8 @@ describe('bundled OpenCLI native operations', () => {
       ] } } }),
     })
     await expect(runFeedCommand(source, command, page, 1, 8192, '1002')).resolves.toEqual([
-      { id: '1002', title: 'Requested post', url: 'https://x.com/example/status/1002', content: { text: 'Requested post', format: 'text' } },
+      { id: '1002', title: 'Requested post', url: 'https://x.com/example/status/1002',
+        author: 'example', mediaType: 'article', content: { text: 'Requested post', format: 'text' } },
     ])
     await expect(runFeedCommand(source, command, page, 10, 8192, '1003')).rejects.toThrow('Feed detail identity did not match')
   })

@@ -960,7 +960,7 @@ button.schip:hover { background: var(--dsw-state-hover); }
 .avPicker[data-compact='true'] .avShapeBtn { height: 32px; }
 .avShapeBtn:hover { background: var(--dsw-state-hover); transform: translateY(-1px); }
 .avShapeBtn[data-active='true'] { background: var(--dsx-accent-soft); box-shadow: inset 0 0 0 1.5px var(--dsx-accent-fill); }
-.avShapeBtn:focus-visible, .avColorBtn:focus-visible, .avPickerChip:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--dsx-surface), 0 0 0 4px var(--dsx-accent-fill); }
+.avShapeBtn:focus-visible, .avColorBtn:focus-visible, .avPickerChip:focus-visible { outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 2px; }
 .avColorRow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .avColorBtn {
   display: grid;
