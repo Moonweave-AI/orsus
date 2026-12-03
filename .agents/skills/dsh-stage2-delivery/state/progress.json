@@ -104,7 +104,28 @@
    "merged": "2026-12-03"
   }
  },
- "inProgress": {},
+ "inProgress": {
+  "G-S0-fix-10": {
+   "branch": "s2/S0/G-S0-fix-10",
+   "started": "2026-12-03"
+  },
+  "G-S0-fix-11": {
+   "branch": "s2/S0/G-S0-fix-11",
+   "started": "2026-12-03"
+  },
+  "G-S0-fix-12": {
+   "branch": "s2/S0/G-S0-fix-12",
+   "started": "2026-12-03"
+  },
+  "S1-1-fix-1": {
+   "branch": "s2/S1/S1-1-fix-1",
+   "started": "2026-12-03"
+  },
+  "S1-7": {
+   "branch": "s2/S1/S1-7",
+   "started": "2026-12-03"
+  }
+ },
  "parked": {
   "S0-5": {
    "condition": "owner decision",
@@ -219,6 +240,18 @@
   "G-S0-fix-9": {
    "source": "G-S0-fix-6 merge check",
    "scope": "apps/desktop command-manager-flow AppleScript tests and welcome-startup Windows cases time out when run alone"
+  },
+  "G-S0-fix-10": {
+   "reason": "G-S0/S1 review findings"
+  },
+  "G-S0-fix-11": {
+   "reason": "G-S0/S1 review findings"
+  },
+  "G-S0-fix-12": {
+   "reason": "G-S0/S1 review findings"
+  },
+  "S1-1-fix-1": {
+   "reason": "G-S0/S1 review findings"
   }
  },
  "approvedDecisions": {
