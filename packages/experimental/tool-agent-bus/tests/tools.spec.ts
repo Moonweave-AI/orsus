@@ -170,6 +170,9 @@ describe('bus tools', () => {
       noteInput: () => false,
       evaluate: unused,
       inbox: () => undefined,
+      requestMemoryConfirmation: unused,
+      registerMemoryConfirmation: unused,
+      turnUntrusted: () => false,
     }
     harness.ctx.provide('autonomy', autonomy)
     harness.ctx.provide('tools', { register: () => undefined, attestEffect: () => undefined })

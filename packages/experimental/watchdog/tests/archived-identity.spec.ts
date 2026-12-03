@@ -47,7 +47,7 @@ describe('archived identity incident', () => {
     const { ctx, service, bound } = await boot('archived')
     const parent = ctx.sessions.create()
     bound.set(parent.id, ada)
-    const child = ctx.sessions.create({ parentSession: parent.id })
+    const child = ctx.sessions.create(undefined, { meta: { parentSession: parent.id, origin: 'subagent' } })
     child.append('turn/start', { turn: 1 })
     requestTool(child, 'lookup', 'c1')
     await vi.waitFor(() => { expect(service.listIncidents()).toHaveLength(1) })

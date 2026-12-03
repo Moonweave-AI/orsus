@@ -53,7 +53,7 @@ describe('plugin', () => {
   it('exposes the failure code of an inconsistent configuration', () => {
     const ctx = new Context()
     expect(() => {
-      ToolMemory.apply(ctx, { defaultRecallLimit: 9, maxRecallLimit: 5, maxTextChars: 1, maxEntities: 1 })
+      ToolMemory.apply(ctx, { defaultRecallLimit: 9, maxRecallLimit: 5, maxTextChars: 1, maxEntities: 1, trustedResultTools: [] })
     }).toThrow(expect.objectContaining({ code: 'MEMORY_TOOL_INVALID_CONFIG' }))
   })
 })

@@ -339,14 +339,14 @@ export interface AutonomyService {
    * @throws AutonomyMemoryConfirmationUnavailable when no inbox provider is registered.
    * @throws AutonomyNoRecipient when the resident has no human recipient.
    */
-  requestMemoryConfirmation?(request: MemoryConfirmationRequest): Promise<string>
+  requestMemoryConfirmation(request: MemoryConfirmationRequest): Promise<string>
   /**
    * Register the one function that applies an approved memory confirmation; at most one is active.
    * @param handler - applies the approval.
    * @returns an idempotent disposer for this registration.
    * @throws AutonomyInboxConflict when a handler is already registered.
    */
-  registerMemoryConfirmation?(handler: MemoryConfirmationHandler): () => void
+  registerMemoryConfirmation(handler: MemoryConfirmationHandler): () => void
   /**
    * Report whether the open turn of a Session has no verified input, the state in which every effective level is
    * capped at L1. A turn that took any unverified input, a Session without an open turn, and an unreadable turn
@@ -354,7 +354,7 @@ export interface AutonomyService {
    * @param session - exact live Session.
    * @returns true when the turn is capped at L1 for lack of verified input.
    */
-  turnUntrusted?(session: Session): boolean
+  turnUntrusted(session: Session): boolean
   /**
    * Compute the effective level of one call.
    * @param agent - calling Agent.

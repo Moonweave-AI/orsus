@@ -148,6 +148,7 @@ export interface RecallValue {
   readonly items: readonly {
     readonly id: string
     readonly source: { readonly session: string; readonly seq: number }
+    readonly trust: string
     readonly invalidAt?: string
   }[]
 }
@@ -156,6 +157,7 @@ export interface RecallValue {
 export interface RememberValue {
   readonly id: string
   readonly source: { readonly session: string; readonly seq: number }
+  readonly trust: string
 }
 
 type TextResult = { readonly content: readonly { readonly type: string; readonly text?: string }[] }

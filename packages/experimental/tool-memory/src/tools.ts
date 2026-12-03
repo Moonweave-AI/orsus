@@ -179,7 +179,7 @@ function recalledItem(item: MemoryItem) {
  */
 function storedTrust(deps: MemoryToolDeps, session: Session, cites: readonly string[]): Trust {
   const autonomy = deps.autonomy()
-  const turn: Trust = autonomy === undefined || autonomy.turnUntrusted?.(session) === false ? 'internal' : 'untrusted'
+  const turn: Trust = autonomy === undefined || !autonomy.turnUntrusted(session) ? 'internal' : 'untrusted'
   const cited = cites.map(id => deps.sources.resultTrustOf(session, ToolCallId(id), deps.trustedResultTools))
   return leastTrusted(['internal', turn, ...cited])
 }
