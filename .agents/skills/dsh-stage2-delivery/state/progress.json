@@ -146,6 +146,10 @@
   "S1-5-fix-1": {
    "branch": "s2/S1/S1-5-fix-1",
    "merged": "2026-12-03"
+  },
+  "G-S0-fix-16": {
+   "branch": "s2/G/G-S0-fix-16",
+   "merged": "2026-12-03"
   }
  },
  "inProgress": {
@@ -331,6 +335,10 @@
     "packages/preset/agent-preset-registry"
    ],
    "status": "pending"
+  },
+  "G-S0-fix-16": {
+   "title": "doc-sync: docker README fence and plugin package list",
+   "by": "lead"
   }
  },
  "approvedDecisions": {
@@ -449,6 +457,11 @@
    "date": "2026-12-03",
    "event": "S1-5 merged with fix-1 at e12d2913b; conflicts with S1-4 resolved (gen-doc-graphs, families, lockfile, seams zh mirror)",
    "detail": "lead"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "G-S0-fix-16 committed 09430009b",
+   "detail": "doc-typecheck, verify-plugin-packages, translation pairing pass"
   }
  ]
 }
