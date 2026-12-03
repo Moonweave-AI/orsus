@@ -151,6 +151,43 @@ function isReadOnlyUnattestedTool(
   return READ_ONLY_TOOL_PATTERN.test(toolName) && !MUTATING_TOOL_PATTERN.test(toolName)
 }
 
+/** Names of the shared `mcp-resources` tools; each takes the MCP server it reads from as the `server` argument. */
+const MCP_RESOURCE_TOOL_NAMES: ReadonlySet<string> = new Set(['list_mcp_resources', 'list_mcp_resource_templates', 'read_mcp_resource'])
+
+/**
+ * Check one call against the charter's MCP server allow list before any level, lease or read classification applies.
+ * Covers MCP tools (by their registered server) and the `mcp-resources` tools (by their `server` argument), so a
+ * read-classified or read-leased call cannot reach a server the charter does not list.
+ * @param exec - the call being gated.
+ * @param definition - the resolved tool definition, if any.
+ * @param charter - the calling resident's charter; a charter without capabilities has no allow list.
+ * @returns a refusal naming the server, or undefined when the call is not an MCP call or its server is listed.
+ */
+function mcpServerRefusal(exec: ToolExecution, definition: Readonly<ToolDefinition> | undefined, charter: Charter): Refusal | undefined {
+  const capabilities = charter.capabilities
+  if (capabilities === undefined) return undefined
+  const isResource = MCP_RESOURCE_TOOL_NAMES.has(exec.name)
+  const args = exec.arguments
+  const argumentServer = isResource && typeof args === 'object' && args !== null && 'server' in args && typeof args.server === 'string'
+    ? args.server
+    : undefined
+  const server = definition?.mcpServer ?? argumentServer
+  if (server === undefined) {
+    return isResource
+      ? {
+        code: 'AUTONOMY_PLUGIN_UNAVAILABLE',
+        reason: `Not allowed: '${exec.name}' needs a 'server' argument naming an MCP server this agent has.`,
+      }
+      : undefined
+  }
+  return capabilities.mcpServers.includes(server)
+    ? undefined
+    : {
+      code: 'AUTONOMY_PLUGIN_UNAVAILABLE',
+      reason: `Not allowed: '${exec.name}' uses MCP server '${server}', which this agent does not have.`,
+    }
+}
+
 /** Synthesize an access record for a registered tool without an explicit effect lease (e.g. MCP or plugin tool). */
 function unattestedAccessOf(
   toolName: string,
@@ -503,6 +540,8 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
 
     const mode = permissionModeOf(agent, charter)
     const definition: Readonly<ToolDefinition> | undefined = ctx.tools.get(exec.name, agent)
+    const mcpRefusal = mcpServerRefusal(exec, definition, charter)
+    if (mcpRefusal !== undefined) return deny(mcpRefusal.code, mcpRefusal.reason)
     const admitted = definition === undefined ? undefined : admittedAccess(agent, definition)
     const lease = definition === undefined || admitted !== undefined ? undefined : ctx.tools.effectLease(definition, exec.arguments)
     const rawAttested = admitted ?? (lease === undefined ? undefined : accessOf(exec.name, charter, lease))
