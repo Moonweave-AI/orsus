@@ -18,13 +18,13 @@
   "S0-4": {
    "branch": "s2/S0/S0-4",
    "merged": "2026-12-03"
+  },
+  "S0-2a": {
+   "branch": "s2/S0/S0-2a",
+   "merged": "2026-12-03"
   }
  },
  "inProgress": {
-  "S0-2a": {
-   "branch": "s2/S0/S0-2a",
-   "started": "2026-12-03"
-  },
   "S0-2b": {
    "branch": "s2/S0/S0-2b",
    "started": "2026-12-03"
@@ -39,6 +39,10 @@
   },
   "S1-1": {
    "branch": "s2/S1/S1-1",
+   "started": "2026-12-03"
+  },
+  "G-S0-fix-1": {
+   "branch": "s2/S0/G-S0-fix-1",
    "started": "2026-12-03"
   }
  },
@@ -83,7 +87,23 @@
    "fix": "S0 pass"
   }
  ],
- "extra": {},
+ "extra": {
+  "G-S0-fix-1": {
+   "source": "review of S0-1 (carbon-high)",
+   "scope": "ptc-runtime-python uv resolution hardening and s0-debts corrections",
+   "branch": "s2/S0/G-S0-fix-1"
+  },
+  "G-S0-fix-2": {
+   "source": "review of S0-3 (carbon-high): 7 blocking",
+   "scope": "duty trust principal and laundering, space-chat compatibility, autonomy MCP body guard and pluginPermissions, cross-package test imports; docs and upgrade guide items go to S0-2d",
+   "waitsFor": "S0-2b merge (shared paths)"
+  },
+  "G-S0-fix-3": {
+   "source": "review of S0-4 (carbon-high): 8 blocking",
+   "scope": "memory_remember binding and pre-store check, SqliteMemory confirmFact, approval wake race, internal trust, watchdog delivery and stale handles, tests and coverage, branded InboxItemId",
+   "waitsFor": "S0-2b merge (shared paths)"
+  }
+ },
  "approvedDecisions": {
   "date": "2026-12-03",
   "accepted": [
@@ -135,6 +155,11 @@
    "date": "2026-12-03",
    "event": "delegation",
    "detail": "Antigravity agy 1.5.23 added as a builder and reviewer runtime per the owner (gemini-4-neon-high/medium build, gemini-4-carbon-high review); S1-1 started early on agy because it overlaps no S0-2 path"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S1-1",
+   "detail": "Built on agy neon-high (three commits on s2/S1/S1-1); merge waits for S0-2 because its registrations touch scripts, tsconfig and the lockfile"
   }
  ]
 }
