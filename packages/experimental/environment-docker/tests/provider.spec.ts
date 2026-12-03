@@ -1,0 +1,623 @@
+import { chmod, stat } from 'node:fs/promises'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { z } from 'zod'
+import { EnvironmentId, ImageRef, type RemoteHelperConnection } from '@moonweaveai/dsh-experimental-environment'
+import { SSH_PROTOCOL_VERSION } from '@moonweaveai/dsh-remote-helper'
+import {
+  DockerEnvironmentProvider,
+  type ConfigInput,
+  type EgressRequest,
+  type EgressSeam,
+  type HelperClientFactory,
+} from '../src/index.ts'
+import { FakeEngine, HELPER_HASH } from './support/fake-engine.ts'
+import { dockerSpec, ENV_ID, expectCode, IMAGE, privateRoot, removeRoot, specFor } from './support/fixtures.ts'
+import { createFakeHelpers, type FakeHelpers } from './support/helpers.ts'
+
+const NAME = 'cantilune-env_1'
+
+let engine: FakeEngine
+let root: string
+let helpers: FakeHelpers
+let provider: DockerEnvironmentProvider
+
+interface Built {
+  readonly config?: ConfigInput
+  readonly egress?: EgressSeam
+  readonly platform?: NodeJS.Platform
+  readonly factory?: HelperClientFactory | 'default'
+}
+
+function build(options: Built = {}): DockerEnvironmentProvider {
+  return new DockerEnvironmentProvider({
+    spec: dockerSpec(engine.socketPath, root, options.config),
+    helpers: options.factory === 'default' ? undefined : options.factory ?? helpers.factory,
+    egress: options.egress,
+    platform: options.platform ?? 'linux',
+  })
+}
+
+function fakeEgress(): { seam: EgressSeam; attaches: EgressRequest[]; releases: { count: number; fails: boolean } } {
+  const attaches: EgressRequest[] = []
+  const releases = { count: 0, fails: false }
+  return {
+    attaches,
+    releases,
+    seam: {
+      attach: (request) => {
+        attaches.push(request)
+        return Promise.resolve({
+          env: { HTTPS_PROXY: 'http://gateway.cantilune.internal:3128' },
+          extraHosts: ['gateway.cantilune.internal:10.0.0.2'],
+          mounts: [],
+          release: () => {
+            releases.count++
+            return releases.fails ? Promise.reject(new Error('detach failed')) : Promise.resolve()
+          },
+        })
+      },
+    },
+  }
+}
+
+beforeEach(async () => {
+  engine = await FakeEngine.start()
+  engine.images.add(IMAGE)
+  root = await privateRoot()
+  helpers = createFakeHelpers()
+  provider = build()
+})
+
+afterEach(async () => {
+  await provider.dispose().then(undefined, () => undefined)
+  await engine.close()
+  await removeRoot(root)
+})
+
+async function created(target: DockerEnvironmentProvider = provider): Promise<string> {
+  return (await target.create(specFor(), ENV_ID)).instanceId
+}
+
+async function running(target: DockerEnvironmentProvider = provider): Promise<string> {
+  const instanceId = await created(target)
+  await target.start(instanceId)
+  return instanceId
+}
+
+function helperConnection(connection: RemoteHelperConnection): Extract<RemoteHelperConnection, { kind: 'remote-helper' }> {
+  if (connection.kind !== 'remote-helper') throw new Error(`expected a remote-helper connection, got ${connection.kind}`)
+  return connection
+}
+
+describe('probe', () => {
+  it('reports an available Engine with its flavor and version', async () => {
+    await expect(provider.probe()).resolves.toEqual({ available: true, isolation: 'container', runtime: 'docker-engine 27.1.0' })
+    expect(provider.kind).toBe('docker')
+    expect(provider.isolation).toBe('container')
+  })
+
+  it('recognizes rootless Podman', async () => {
+    engine.version = { Version: '5.2.0', ApiVersion: '1.41', Components: [{ Name: 'Podman Engine' }] }
+    engine.info = { SecurityOptions: ['name=rootless'] }
+    await expect(provider.probe()).resolves.toMatchObject({ available: true, runtime: 'podman 5.2.0 (rootless)' })
+  })
+
+  it('names an unreachable socket without its path', async () => {
+    await engine.close()
+    const result = await provider.probe()
+    expect(result).toMatchObject({ available: false, isolation: 'container' })
+    expect(result.reason).toContain('not reachable')
+    expect(result.reason).not.toContain('/tmp')
+    engine = await FakeEngine.start()
+  })
+
+  it('refuses an Engine API older than configured', async () => {
+    engine.version = { ...engine.version, ApiVersion: '1.40' }
+    expect((await provider.probe()).reason).toContain('older than the configured 1.41')
+  })
+
+  it('refuses a rootful daemon only when rootless is required', async () => {
+    const strict = build({ config: { rootlessDaemon: 'require' } })
+    expect((await strict.probe()).reason).toContain('runs as root')
+    engine.info = { SecurityOptions: ['name=rootless'] }
+    expect((await strict.probe()).available).toBe(true)
+  })
+
+  it('requires a configured runtime class to exist on the Engine', async () => {
+    const sandboxed = build({ config: { runtimeClass: 'runsc' } })
+    expect((await sandboxed.probe()).reason).toContain("no OCI runtime named 'runsc'")
+    engine.info = { Runtimes: { runc: {}, runsc: {} } }
+    expect((await sandboxed.probe()).available).toBe(true)
+  })
+
+  it('reports Windows clients as unsupported', async () => {
+    expect((await build({ platform: 'win32' }).probe()).reason).toContain('Unix socket')
+  })
+
+  it('rejects when cancelled before or during the probe', async () => {
+    const controller = new AbortController()
+    controller.abort(new Error('before'))
+    await expect(provider.probe(controller.signal)).rejects.toThrow('before')
+    const during = new AbortController()
+    engine.rules.push({ match: () => true, status: 0, hang: true })
+    const pending = provider.probe(during.signal)
+    during.abort(new Error('during'))
+    await expect(pending).rejects.toThrow('during')
+  })
+
+  it('defaults the client platform to the running process', async () => {
+    const defaulted = new DockerEnvironmentProvider({ spec: dockerSpec(engine.socketPath, root) })
+    expect((await defaulted.probe()).available).toBe(process.platform !== 'win32')
+  })
+})
+
+describe('create', () => {
+  it('creates an internal network, scoped volumes, a private socket directory, and a stopped container', async () => {
+    const result = await provider.create(specFor(), ENV_ID)
+    expect(result).toEqual({ instanceId: NAME, workspacePath: '/workspace' })
+    expect(engine.networks.get('cantilune-net-env_1')?.body).toMatchObject({ Internal: true, Labels: { 'cantilune.prefix': 'cantilune', 'cantilune.environment': 'env_1' } })
+    expect([...engine.volumes.keys()]).toEqual(['cantilune-vol-env_1-workspace'])
+    const container = engine.containers.get(NAME)
+    expect(container?.running).toBe(false)
+    expect(container?.body.HostConfig).toMatchObject({ Privileged: false, NetworkMode: 'cantilune-net-env_1', CapDrop: ['ALL'], ReadonlyRootfs: true })
+    expect((await stat(root)).mode & 0o777).toBe(0o700)
+    expect((await stat(join(root, 'env_1'))).mode & 0o777).toBe(0o777)
+    expect(engine.pulls).toEqual([])
+  })
+
+  it('pulls a missing image and passes the configured platform', async () => {
+    engine.images.clear()
+    const arm = build({ config: { platform: 'linux/arm64' } })
+    await arm.create(specFor(), ENV_ID)
+    expect(engine.pulls).toEqual([IMAGE])
+    expect(engine.requestsMatching('POST', /images\/create/u)[0]?.query.get('platform')).toBe('linux/arm64')
+    expect(engine.requestsMatching('POST', /containers\/create/u)[0]?.query.get('platform')).toBe('linux/arm64')
+  })
+
+  it('refuses to pull when `pull` is never and creates nothing', async () => {
+    engine.images.clear()
+    const offline = build({ config: { pull: 'never' } })
+    const error = await expectCode(offline.create(specFor(), ENV_ID), 'ENVIRONMENT_INPUT_INVALID')
+    expect(error.message).toContain('`pull` is `never`')
+    expect(engine.networks.size + engine.containers.size + engine.volumes.size).toBe(0)
+  })
+
+  it('maps a failed pull to a provider failure without the engine detail', async () => {
+    engine.images.clear()
+    engine.pullLines = ['{"error":"denied: /var/lib/registry/token"}']
+    const error = await expectCode(provider.create(specFor(), ENV_ID), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+    expect(error.message).not.toContain('/var/lib')
+  })
+
+  it('removes everything it created when the container cannot be created', async () => {
+    engine.rules.push({ match: request => request.path === '/containers/create', status: 500 })
+    const error = await expectCode(provider.create(specFor(), ENV_ID), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+    expect(error.message).toContain('Container engine rejected create container with status 500')
+    expect(error.message).not.toContain('/fake/host')
+    expect(engine.networks.size + engine.volumes.size + engine.containers.size).toBe(0)
+    await expect(stat(join(root, 'env_1'))).rejects.toThrow()
+  })
+
+  it('reports objects it could not remove after a failed creation', async () => {
+    engine.rules.push({ match: request => request.path === '/containers/create', status: 500 })
+    engine.rules.push({ match: request => request.method === 'DELETE' && request.path.startsWith('/networks/'), status: 500 })
+    const error = await expectCode(provider.create(specFor(), ENV_ID), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+    expect(error.message).toContain('1 created object(s) could not be removed')
+    expect(error.cause).toBeInstanceOf(AggregateError)
+    expect(engine.networks.size).toBe(1)
+  })
+
+  it('fails when the socket root is shared with other users and creates no engine objects', async () => {
+    await chmod(root, 0o755)
+    const error = await expectCode(provider.create(specFor(), ENV_ID), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+    expect(error.message).toContain('`socketRoot`')
+    expect(error.message).not.toContain('/tmp')
+    expect(engine.networks.size).toBe(0)
+  })
+
+  it('creates the socket root when it does not exist', async () => {
+    const nested = join(root, 'nested', 'sockets')
+    const nestedProvider = new DockerEnvironmentProvider({ spec: dockerSpec(engine.socketPath, nested), helpers: helpers.factory, platform: 'linux' })
+    await nestedProvider.create(specFor(), ENV_ID)
+    expect((await stat(join(nested, 'env_1'))).isDirectory()).toBe(true)
+  })
+
+  it('attaches the egress seam to the environment network and applies its container settings', async () => {
+    const egress = fakeEgress()
+    const gated = build({ egress: egress.seam })
+    await gated.create(specFor({ network: { posture: 'strict' } }), ENV_ID)
+    expect(egress.attaches).toEqual([{ environmentId: ENV_ID, networkName: 'cantilune-net-env_1', policy: { posture: 'strict' } }])
+    expect(engine.containers.get(NAME)?.body).toMatchObject({ Env: ['HTTPS_PROXY=http://gateway.cantilune.internal:3128'] })
+    expect(egress.releases.count).toBe(0)
+  })
+
+  it('releases the egress attachment when the container cannot be created', async () => {
+    const egress = fakeEgress()
+    const gated = build({ egress: egress.seam })
+    engine.rules.push({ match: request => request.path === '/containers/create', status: 500 })
+    await expectCode(gated.create(specFor(), ENV_ID), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+    expect(egress.releases.count).toBe(1)
+  })
+
+  it('rethrows a cancellation and still removes what it created', async () => {
+    const controller = new AbortController()
+    engine.rules.push({ match: request => request.path === '/containers/create', status: 0, hang: true })
+    const pending = provider.create(specFor(), ENV_ID, controller.signal)
+    await new Promise<void>((resolve) => { setTimeout(resolve, 50) })
+    controller.abort(new Error('cancelled'))
+    await expect(pending).rejects.toThrow('cancelled')
+    expect(engine.networks.size + engine.volumes.size).toBe(0)
+  })
+
+  it('refuses a cancelled signal and a disposed provider', async () => {
+    const controller = new AbortController()
+    controller.abort(new Error('before'))
+    await expect(provider.create(specFor(), ENV_ID, controller.signal)).rejects.toThrow('before')
+    await provider.dispose()
+    await expectCode(provider.create(specFor(), ENV_ID), 'ENVIRONMENT_CLOSED')
+  })
+})
+
+describe('start and stop', () => {
+  it('starts the container once and stops it again', async () => {
+    const instanceId = await created()
+    await provider.start(instanceId)
+    await provider.start(instanceId)
+    expect(engine.containers.get(NAME)?.running).toBe(true)
+    await provider.stop(instanceId)
+    expect(engine.containers.get(NAME)?.running).toBe(false)
+  })
+
+  it('names unknown instances and cancelled calls', async () => {
+    await expectCode(provider.start('missing'), 'ENVIRONMENT_NOT_FOUND')
+    await expectCode(provider.stop('missing'), 'ENVIRONMENT_NOT_FOUND')
+    const controller = new AbortController()
+    controller.abort(new Error('before'))
+    await expect(provider.start(NAME, controller.signal)).rejects.toThrow('before')
+    await expect(provider.stop(NAME, controller.signal)).rejects.toThrow('before')
+  })
+
+  it('fails honestly when the container was removed behind the provider', async () => {
+    const instanceId = await created()
+    engine.containers.delete(NAME)
+    const error = await expectCode(provider.start(instanceId), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+    expect(error.message).toContain('no longer exists')
+    await expectCode(provider.connect(instanceId), 'ENVIRONMENT_INVALID_STATE')
+  })
+
+  it('maps an engine refusal to a provider failure', async () => {
+    const instanceId = await created()
+    engine.rules.push({ match: request => request.path.endsWith('/start'), status: 500 })
+    await expectCode(provider.start(instanceId), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+    await expectCode(provider.connect(instanceId), 'ENVIRONMENT_INVALID_STATE')
+  })
+
+  it('reports a stop failure from releasing the helper only after the container stopped', async () => {
+    const instanceId = await running()
+    await provider.connect(instanceId)
+    helpers.clients[0]!.dispose = () => Promise.reject(new Error('helper cleanup failed'))
+    await expect(provider.stop(instanceId)).rejects.toThrow('helper cleanup failed')
+    expect(engine.containers.get(NAME)?.running).toBe(false)
+  })
+})
+
+describe('connect', () => {
+  it('reuses the open helper session for a later connect', async () => {
+    const instanceId = await running()
+    await provider.connect(instanceId)
+    await provider.connect(instanceId)
+    expect(helpers.clients).toHaveLength(1)
+  })
+
+  it('opens one verified helper session per environment and forwards requests until closed', async () => {
+    const instanceId = await running()
+    const [first, second] = await Promise.all([provider.connect(instanceId), provider.connect(instanceId)])
+    expect(helpers.clients).toHaveLength(1)
+    const client = helpers.clients[0]!
+    expect(client.transport.kind).toBe('exec-stdio')
+    expect(client.config).toEqual({
+      launch: { kind: 'executable' },
+      helperHash: HELPER_HASH,
+      workspace: '/workspace',
+      requestTimeoutMs: 2000,
+      maxFrameBytes: 4 * 1024 * 1024,
+      maxPending: 32,
+      leaseMs: 60_000,
+    })
+    const connection = helperConnection(first)
+    expect(connection.transport).toBe('exec-stdio')
+    await expect(connection.connection.ready).resolves.toMatchObject({ protocol: SSH_PROTOCOL_VERSION, hash: HELPER_HASH })
+    await expect(connection.connection.request('hello', {}, z.unknown())).resolves.toEqual({ method: 'hello', params: {} })
+    expect(connection.connection.ptcLaunch).toEqual({ kind: 'embedded', executable: '/opt/cantilune/helper' })
+    await connection.close()
+    await connection.close()
+    await expectCode(Promise.resolve().then(() => connection.connection.request('hello', {}, z.unknown())), 'ENVIRONMENT_INVALID_STATE')
+    await expect(helperConnection(second).connection.request('hello', {}, z.unknown())).resolves.toBeDefined()
+    await helperConnection(second).connection.dispose()
+    expect(client.disposals).toBe(0)
+  })
+
+  it('reads the helper digest as the container user without a shell', async () => {
+    const instanceId = await running()
+    await provider.connect(instanceId)
+    const read = [...engine.execs.values()].find(exec => exec.cmd[0] === 'cat')
+    expect(read).toMatchObject({ cmd: ['cat', '/opt/cantilune/helper.sha256'] })
+    expect(read?.body).not.toHaveProperty('User')
+  })
+
+  it('runs the helper through an exec of the in-image path with the transport it was given', async () => {
+    const viaTransport: HelperClientFactory = (transport) => {
+      const opened = transport.open()
+      return {
+        ready: opened.then(() => ({
+          protocol: SSH_PROTOCOL_VERSION, hash: HELPER_HASH, kind: 'executable' as const, platform: 'linux', nodeVersion: 'v22.0.0',
+          executable: '/opt/cantilune/helper', root: '/run/cantilune-helper', workspace: '/workspace',
+        })),
+        ptcLaunch: { kind: 'embedded', executable: '/opt/cantilune/helper' },
+        request: () => Promise.reject(new Error('unused')),
+        connectStream: () => Promise.reject(new Error('unused')),
+        dispose: () => transport.close(),
+      }
+    }
+    const wired = build({ factory: viaTransport })
+    const instanceId = await running(wired)
+    const connection = await wired.connect(instanceId)
+    const helper = [...engine.execs.values()].find(exec => exec.cmd[0] === '/opt/cantilune/helper')
+    expect(helper?.body).toMatchObject({ AttachStdin: true, Env: ['NODE_OPTIONS=--disable-sigusr1'] })
+    await wired.stop(instanceId)
+    await expectCode(Promise.resolve().then(() => helperConnection(connection).connection.request('x', {}, z.unknown())), 'ENVIRONMENT_INVALID_STATE')
+  })
+
+  it('refuses a connection while the instance is not running', async () => {
+    const instanceId = await created()
+    await expectCode(provider.connect(instanceId), 'ENVIRONMENT_INVALID_STATE')
+    await expectCode(provider.connect('missing'), 'ENVIRONMENT_NOT_FOUND')
+    const controller = new AbortController()
+    controller.abort(new Error('before'))
+    await expect(provider.connect(instanceId, controller.signal)).rejects.toThrow('before')
+  })
+
+  it.each([
+    ['a missing integrity file', { exitCode: 1, stdout: '' }],
+    ['a malformed integrity file', { exitCode: 0, stdout: 'not a digest\n' }],
+  ])('fails the connection for %s', async (_label, outcome) => {
+    const instanceId = await running()
+    engine.execOutcome = () => outcome
+    const error = await expectCode(provider.connect(instanceId), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+    expect(error.message).toContain('helper integrity file')
+    expect(helpers.clients).toHaveLength(0)
+  })
+
+  it('disposes a client whose helper does not verify and reports why', async () => {
+    const instanceId = await running()
+    helpers.failReady = new Error('helper digest differs')
+    helpers.disposeFails = true
+    const error = await expectCode(provider.connect(instanceId), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+    expect(error.message).toContain('helper digest differs')
+    expect(helpers.clients[0]!.disposals).toBe(1)
+    helpers.failReady = 'plain failure'
+    helpers.disposeFails = false
+    expect((await expectCode(provider.connect(instanceId), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')).message).toContain('plain failure')
+  })
+
+  it('starts a container the engine stopped behind a hydrated running record', async () => {
+    const spec = specFor()
+    await created()
+    const restarted = build()
+    restarted.hydrate(NAME, ENV_ID, spec, true)
+    restarted.hydrate(NAME, ENV_ID, spec, false)
+    expect(engine.containers.get(NAME)?.running).toBe(false)
+    await restarted.connect(NAME)
+    expect(engine.containers.get(NAME)?.running).toBe(true)
+    await restarted.dispose()
+  })
+
+  it('lets one caller stop waiting without cancelling the open other callers share', async () => {
+    const instanceId = await running()
+    const release = helpers.hold()
+    const controller = new AbortController()
+    const impatient = provider.connect(instanceId, controller.signal)
+    const patient = provider.connect(instanceId)
+    await vi.waitFor(() => { expect(helpers.clients).toHaveLength(1) })
+    controller.abort(new Error('impatient'))
+    await expect(impatient).rejects.toThrow('impatient')
+    release()
+    await expect(patient).resolves.toMatchObject({ kind: 'remote-helper' })
+    expect(helpers.clients).toHaveLength(1)
+  })
+
+  it('cancels an open that races a stop and releases the half-open client', async () => {
+    const instanceId = await running()
+    helpers.hold()
+    const connecting = expectCode(provider.connect(instanceId), 'ENVIRONMENT_INVALID_STATE')
+    await vi.waitFor(() => { expect(helpers.clients).toHaveLength(1) })
+    await provider.stop(instanceId)
+    await connecting
+    expect(helpers.clients[0]!.disposals).toBe(1)
+    await expectCode(provider.connect(instanceId), 'ENVIRONMENT_INVALID_STATE')
+  })
+
+  it('reports a helper that never speaks through the default client as unavailable', async () => {
+    const real = build({ factory: 'default' })
+    const instanceId = await running(real)
+    engine.session = (socket) => { socket.end() }
+    const error = await expectCode(real.connect(instanceId), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+    expect(error.message).toContain('did not verify its helper')
+    await real.dispose()
+  })
+})
+
+describe('stats', () => {
+  it('samples working-set memory and CPU time of a running container', async () => {
+    const instanceId = await running()
+    await expect(provider.stats(instanceId)).resolves.toEqual({ memoryMiB: 200, cpuSeconds: 2.5, running: true })
+  })
+
+  it('reports zero usage while stopped or missing', async () => {
+    const instanceId = await created()
+    await expect(provider.stats(instanceId)).resolves.toEqual({ memoryMiB: 0, cpuSeconds: 0, running: false })
+    engine.containers.delete(NAME)
+    await expect(provider.stats(instanceId)).resolves.toMatchObject({ running: false })
+  })
+
+  it('names unknown instances and cancelled calls', async () => {
+    await expectCode(provider.stats('missing'), 'ENVIRONMENT_NOT_FOUND')
+    const controller = new AbortController()
+    controller.abort(new Error('before'))
+    await expect(provider.stats(NAME, controller.signal)).rejects.toThrow('before')
+  })
+})
+
+describe('reconfigure', () => {
+  it('recreates the stopped container with the new image, volumes, and resources', async () => {
+    const instanceId = await created()
+    const next = specFor({
+      resources: { cpus: 4, memoryMiB: 2048, gpus: 0 },
+      volumes: [{ name: 'workspace', mountPath: '/workspace', readOnly: false }, { name: 'cache', mountPath: '/cache', readOnly: false }],
+    })
+    await provider.reconfigure(instanceId, next)
+    expect(engine.containers.get(NAME)?.body.HostConfig).toMatchObject({ Memory: 2048 * 1024 * 1024, NanoCpus: 4_000_000_000 })
+    expect([...engine.volumes.keys()].sort()).toEqual(['cantilune-vol-env_1-cache', 'cantilune-vol-env_1-workspace'])
+    await provider.start(instanceId)
+  })
+
+  it('pulls a replaced image and reattaches egress', async () => {
+    const egress = fakeEgress()
+    const gated = build({ egress: egress.seam })
+    const instanceId = await created(gated)
+    const other = `cantilune/env-gui@sha256:${'c'.repeat(64)}`
+    await gated.reconfigure(instanceId, specFor({ image: ImageRef(other) }))
+    expect(engine.pulls).toEqual([other])
+    expect(egress.releases.count).toBe(1)
+    expect(egress.attaches).toHaveLength(2)
+  })
+
+  it('refuses a running instance and an unknown one', async () => {
+    const instanceId = await running()
+    await expectCode(provider.reconfigure(instanceId, specFor()), 'ENVIRONMENT_INVALID_STATE')
+    await expectCode(provider.reconfigure('missing', specFor()), 'ENVIRONMENT_NOT_FOUND')
+  })
+
+  it('leaves no container when recreation fails, so the next start reports it', async () => {
+    const instanceId = await created()
+    engine.rules.push({ match: request => request.path === '/containers/create', status: 500, once: true })
+    await expectCode(provider.reconfigure(instanceId, specFor()), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+    await expectCode(provider.start(instanceId), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+  })
+})
+
+describe('remove', () => {
+  it('removes the container, network, volumes, and socket directory', async () => {
+    const instanceId = await created()
+    await provider.remove(instanceId, false)
+    expect(engine.containers.size + engine.networks.size + engine.volumes.size).toBe(0)
+    await expect(stat(join(root, 'env_1'))).rejects.toThrow()
+    await expectCode(provider.start(instanceId), 'ENVIRONMENT_NOT_FOUND')
+  })
+
+  it('retains named volumes when asked to', async () => {
+    const instanceId = await created()
+    await provider.remove(instanceId, true)
+    expect(engine.containers.size + engine.networks.size).toBe(0)
+    expect([...engine.volumes.keys()]).toEqual(['cantilune-vol-env_1-workspace'])
+  })
+
+  it('closes handles, releases the helper, and stops a running container before removing it', async () => {
+    const egress = fakeEgress()
+    const gated = build({ egress: egress.seam })
+    const instanceId = await running(gated)
+    const connection = helperConnection(await gated.connect(instanceId))
+    await gated.remove(instanceId, false)
+    expect(helpers.clients[0]!.disposals).toBe(1)
+    expect(egress.releases.count).toBe(1)
+    await expectCode(Promise.resolve().then(() => connection.connection.request('x', {}, z.unknown())), 'ENVIRONMENT_INVALID_STATE')
+  })
+
+  it('cleans up an instance it does not track and ignores names made under another prefix', async () => {
+    await created()
+    const stranger = build()
+    await stranger.remove(NAME, false)
+    expect(engine.containers.size + engine.networks.size + engine.volumes.size).toBe(0)
+    const before = engine.requests.length
+    await stranger.remove('other-env_1', false)
+    expect(engine.requests.length).toBe(before)
+  })
+
+  it('stops at a failed container removal and succeeds on retry', async () => {
+    const instanceId = await created()
+    engine.rules.push({ match: request => request.method === 'DELETE' && request.path.startsWith('/containers/'), status: 500, once: true })
+    await expectCode(provider.remove(instanceId, false), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+    expect(engine.networks.size).toBe(1)
+    await provider.remove(instanceId, false)
+    expect(engine.containers.size + engine.networks.size + engine.volumes.size).toBe(0)
+  })
+
+  it('attempts every independent cleanup step and reports the failures together', async () => {
+    const egress = fakeEgress()
+    egress.releases.fails = true
+    const gated = build({ egress: egress.seam })
+    const instanceId = await running(gated)
+    await gated.connect(instanceId)
+    helpers.clients[0]!.dispose = () => Promise.reject(new Error('helper cleanup failed'))
+    engine.rules.push({ match: request => request.method === 'DELETE' && request.path.startsWith('/networks/'), status: 500 })
+    const error = await expectCode(gated.remove(instanceId, false), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+    expect(error.message).toContain('removed only in part')
+    expect((error.cause as AggregateError).errors).toHaveLength(3)
+    expect(engine.containers.size).toBe(0)
+    expect(engine.volumes.size).toBe(0)
+  })
+
+  it('refuses cancelled calls and a disposed provider', async () => {
+    const controller = new AbortController()
+    controller.abort(new Error('before'))
+    await expect(provider.remove(NAME, false, controller.signal)).rejects.toThrow('before')
+    await provider.dispose()
+    await expectCode(provider.remove(NAME, false), 'ENVIRONMENT_CLOSED')
+  })
+})
+
+describe('inventory and teardown', () => {
+  it('lists the objects of its name prefix', async () => {
+    await created()
+    await expect(provider.listOwned()).resolves.toEqual({
+      containers: [NAME],
+      networks: ['cantilune-net-env_1'],
+      volumes: ['cantilune-vol-env_1-workspace'],
+    })
+    engine.rules.push({ match: request => request.path === '/networks', status: 500 })
+    await expectCode(provider.listOwned(), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+  })
+
+  it('stops containers, releases helpers and egress, and refuses later work on dispose', async () => {
+    const egress = fakeEgress()
+    const gated = build({ egress: egress.seam })
+    const instanceId = await running(gated)
+    const connection = helperConnection(await gated.connect(instanceId))
+    await gated.dispose()
+    expect(engine.containers.get(NAME)?.running).toBe(false)
+    expect(helpers.clients[0]!.disposals).toBe(1)
+    expect(egress.releases.count).toBe(1)
+    expect(engine.containers.size).toBe(1)
+    await expectCode(Promise.resolve().then(() => connection.connection.request('x', {}, z.unknown())), 'ENVIRONMENT_INVALID_STATE')
+    await expectCode(gated.start(instanceId), 'ENVIRONMENT_CLOSED')
+    await expect(gated.dispose()).resolves.toBeUndefined()
+  })
+
+  it('releases egress and reports the first failure after attempting every instance', async () => {
+    const egress = fakeEgress()
+    const gated = build({ egress: egress.seam })
+    await running(gated)
+    await gated.create(specFor(), EnvironmentId('env_2'))
+    engine.rules.push({ match: request => request.path.endsWith('/stop'), status: 500 })
+    await expectCode(gated.dispose(), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+    expect(egress.releases.count).toBe(2)
+  })
+
+  it('tracks a hydrated instance without any engine call', async () => {
+    const before = engine.requests.length
+    provider.hydrate(NAME, ENV_ID, specFor(), false)
+    expect(engine.requests.length).toBe(before)
+    await expectCode(provider.start(NAME), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+  })
+})

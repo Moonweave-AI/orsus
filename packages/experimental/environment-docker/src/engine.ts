@@ -1,0 +1,503 @@
+/**
+ * Docker Engine API client over a Unix socket, shared by Docker, rootless Podman, OrbStack, Colima,
+ * and Docker Desktop sockets. It never shells out to a CLI.
+ * @module @moonweaveai/dsh-experimental-environment-docker/engine
+ */
+
+import { request as httpRequest } from 'node:http'
+import type { Socket } from 'node:net'
+import { PassThrough } from 'node:stream'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { abortErrorOf } from '@moonweaveai/dsh-experimental-environment'
+import type { ExecSession } from '@moonweaveai/dsh-remote-helper'
+import { z } from 'zod'
+import { EngineError } from './errors.ts'
+import type { ContainerState, DockerSpec, ExecOptions, ExecResult, OwnedObjects } from './types.ts'
+
+const versionSchema = z.object({
+  Version: z.string(),
+  ApiVersion: z.string(),
+  Components: z.array(z.object({ Name: z.string() })).default([]),
+  Platform: z.object({ Name: z.string() }).optional(),
+})
+
+const infoSchema = z.object({
+  Name: z.string().optional(),
+  OperatingSystem: z.string().optional(),
+  SecurityOptions: z.array(z.string()).optional(),
+  Runtimes: z.record(z.string(), z.unknown()).optional(),
+  Host: z.object({ Security: z.object({ Rootless: z.boolean().optional() }).optional() }).optional(),
+})
+
+const idSchema = z.object({ Id: z.string().min(1) })
+
+const inspectSchema = z.object({
+  Id: z.string().min(1),
+  State: z.object({ Running: z.boolean() }),
+  Config: z.object({ Labels: z.record(z.string(), z.string()).nullable().optional() }),
+})
+
+const statsSchema = z.object({
+  memory_stats: z.object({
+    usage: z.number().optional(),
+    stats: z.object({ inactive_file: z.number().optional(), cache: z.number().optional() }).optional(),
+  }),
+  cpu_stats: z.object({ cpu_usage: z.object({ total_usage: z.number() }) }),
+})
+
+const execInspectSchema = z.object({ Running: z.boolean(), ExitCode: z.number().nullable() })
+const volumeListSchema = z.object({ Volumes: z.array(z.object({ Name: z.string() })).nullable() })
+const networkListSchema = z.array(z.object({ Name: z.string() }))
+const containerListSchema = z.array(z.object({ Names: z.array(z.string()) }))
+const pullLineSchema = z.object({ error: z.string().optional() })
+
+/** Parsed `/version` document. */
+export type EngineVersion = z.infer<typeof versionSchema>
+/** Parsed `/info` document. */
+export type EngineInfo = z.infer<typeof infoSchema>
+
+/** Largest multiplexed-stream frame accepted from the Engine, in bytes. */
+export const MAX_STREAM_FRAME_BYTES = 64 * 1024 * 1024
+
+/** Wire stream a multiplexed frame belongs to. */
+export type FrameStream = 'stdout' | 'stderr'
+
+/** Incremental decoder of the Engine's multiplexed attach stream (8-byte header, then payload). */
+export class FrameParser {
+  private buffer: Buffer = Buffer.alloc(0)
+
+  /**
+   * Feed received bytes and emit every complete frame.
+   * @param chunk - bytes read from the stream, split at any position.
+   * @param onFrame - receives each complete frame's stream and payload.
+   * @returns an EngineError `protocol` when a frame announces more than {@link MAX_STREAM_FRAME_BYTES}; the stream is unusable afterwards.
+   */
+  push(chunk: Buffer, onFrame: (stream: FrameStream, payload: Buffer) => void): EngineError | undefined {
+    this.buffer = this.buffer.length === 0 ? chunk : Buffer.concat([this.buffer, chunk])
+    while (this.buffer.length >= 8) {
+      const size = this.buffer.readUInt32BE(4)
+      if (size > MAX_STREAM_FRAME_BYTES) return new EngineError('read exec stream', 'protocol')
+      if (this.buffer.length < 8 + size) return undefined
+      const stream: FrameStream = this.buffer[0] === 1 ? 'stdout' : 'stderr'
+      const payload = this.buffer.subarray(8, 8 + size)
+      this.buffer = this.buffer.subarray(8 + size)
+      onFrame(stream, payload)
+    }
+    return undefined
+  }
+}
+
+interface RequestOptions {
+  readonly query?: Readonly<Record<string, string>> | undefined
+  readonly body?: unknown
+  readonly signal?: AbortSignal | undefined
+  readonly timeoutMs?: number | undefined
+  /** Statuses that are not failures; defaults to 200, 201, and 204. */
+  readonly ok?: readonly number[] | undefined
+}
+
+interface RawResponse {
+  readonly status: number
+  readonly body: Buffer
+}
+
+const DEFAULT_OK: readonly number[] = [200, 201, 204]
+
+/** HTTP client of one Engine socket. Each request opens its own connection, so the client holds no sockets between calls. */
+export class EngineClient {
+  /**
+   * @param spec - socket path, API version, and request deadline.
+   */
+  constructor(private readonly spec: Pick<DockerSpec, 'socketPath' | 'apiVersion' | 'requestTimeoutMs'>) {}
+
+  /**
+   * Read the Engine's version document.
+   * @param signal - cancels the request.
+   * @returns the parsed document.
+   */
+  async version(signal?: AbortSignal): Promise<EngineVersion> {
+    return this.parse('read version', await this.call('read version', 'GET', '/version', { signal }), versionSchema)
+  }
+
+  /**
+   * Read the Engine's system information.
+   * @param signal - cancels the request.
+   * @returns the parsed document.
+   */
+  async info(signal?: AbortSignal): Promise<EngineInfo> {
+    return this.parse('read info', await this.call('read info', 'GET', '/info', { signal }), infoSchema)
+  }
+
+  /**
+   * Test whether an image is present locally.
+   * @param ref - image reference.
+   * @param signal - cancels the request.
+   * @returns `true` when present.
+   */
+  async hasImage(ref: string, signal?: AbortSignal): Promise<boolean> {
+    return (await this.call('inspect image', 'GET', `/images/${ref}/json`, { signal, ok: [200, 404] })).status === 200
+  }
+
+  /**
+   * Pull an image and wait for the pull to finish.
+   * @param ref - digest-pinned image reference.
+   * @param platform - platform to pull; empty selects the Engine's own.
+   * @param timeoutMs - deadline for the whole pull.
+   * @param signal - cancels the pull.
+   * @throws EngineError `api` when the registry or Engine reports a pull error in the progress stream.
+   */
+  async pullImage(ref: string, platform: string, timeoutMs: number, signal?: AbortSignal): Promise<void> {
+    const query: Record<string, string> = { fromImage: ref }
+    if (platform !== '') query.platform = platform
+    const response = await this.call('pull image', 'POST', '/images/create', { query, signal, timeoutMs })
+    for (const line of response.body.toString('utf8').split('\n')) {
+      const parsed = pullLineSchema.safeParse(parseJson(line))
+      if (parsed.success && parsed.data.error !== undefined) {
+        throw new EngineError('pull image', 'api', { status: 500, detail: parsed.data.error })
+      }
+    }
+  }
+
+  /**
+   * Create an internal bridge network: containers on it have no route to the Host network or the internet.
+   * @param name - network name.
+   * @param labels - labels to set.
+   * @param signal - cancels the request.
+   */
+  async createInternalNetwork(name: string, labels: Readonly<Record<string, string>>, signal?: AbortSignal): Promise<void> {
+    await this.call('create network', 'POST', '/networks/create', {
+      body: { Name: name, Driver: 'bridge', Internal: true, Attachable: false, EnableIPv6: false, CheckDuplicate: true, Labels: labels },
+      signal,
+    })
+  }
+
+  /**
+   * Remove a network; an absent network is already removed.
+   * @param name - network name.
+   * @param signal - cancels the request.
+   */
+  async removeNetwork(name: string, signal?: AbortSignal): Promise<void> {
+    await this.call('remove network', 'DELETE', `/networks/${name}`, { signal, ok: [204, 404] })
+  }
+
+  /**
+   * Create a named local volume.
+   * @param name - volume name.
+   * @param labels - labels to set.
+   * @param signal - cancels the request.
+   */
+  async createVolume(name: string, labels: Readonly<Record<string, string>>, signal?: AbortSignal): Promise<void> {
+    await this.call('create volume', 'POST', '/volumes/create', { body: { Name: name, Driver: 'local', Labels: labels }, signal })
+  }
+
+  /**
+   * Remove a volume; an absent volume is already removed.
+   * @param name - volume name.
+   * @param signal - cancels the request.
+   */
+  async removeVolume(name: string, signal?: AbortSignal): Promise<void> {
+    await this.call('remove volume', 'DELETE', `/volumes/${name}`, { signal, ok: [204, 404] })
+  }
+
+  /**
+   * Create a container.
+   * @param name - container name.
+   * @param body - Engine create-container document.
+   * @param platform - platform to create for; empty selects the Engine's own.
+   * @param signal - cancels the request.
+   * @returns the Engine container id.
+   */
+  async createContainer(name: string, body: unknown, platform: string, signal?: AbortSignal): Promise<string> {
+    const query: Record<string, string> = { name }
+    if (platform !== '') query.platform = platform
+    return this.parse('create container', await this.call('create container', 'POST', '/containers/create', { query, body, signal }), idSchema).Id
+  }
+
+  /**
+   * Read a container's state and labels.
+   * @param name - container name.
+   * @param signal - cancels the request.
+   * @returns the state, or `undefined` when the container does not exist.
+   */
+  async inspectContainer(name: string, signal?: AbortSignal): Promise<ContainerState | undefined> {
+    const response = await this.call('inspect container', 'GET', `/containers/${name}/json`, { signal, ok: [200, 404] })
+    if (response.status === 404) return undefined
+    const parsed = this.parse('inspect container', response, inspectSchema)
+    return { id: parsed.Id, running: parsed.State.Running, labels: parsed.Config.Labels ?? {} }
+  }
+
+  /**
+   * Start a container; a running container stays running.
+   * @param name - container name.
+   * @param signal - cancels the request.
+   */
+  async startContainer(name: string, signal?: AbortSignal): Promise<void> {
+    await this.call('start container', 'POST', `/containers/${name}/start`, { signal, ok: [204, 304] })
+  }
+
+  /**
+   * Stop a container, killing it after the grace period; a stopped or absent container is already stopped.
+   * @param name - container name.
+   * @param graceSeconds - seconds before the kill.
+   * @param signal - cancels the request.
+   */
+  async stopContainer(name: string, graceSeconds: number, signal?: AbortSignal): Promise<void> {
+    await this.call('stop container', 'POST', `/containers/${name}/stop`, {
+      query: { t: String(graceSeconds) },
+      signal,
+      ok: [204, 304, 404],
+      timeoutMs: this.spec.requestTimeoutMs + graceSeconds * 1000,
+    })
+  }
+
+  /**
+   * Remove a container and its anonymous volumes; an absent container is already removed.
+   * @param name - container name.
+   * @param signal - cancels the request.
+   */
+  async removeContainer(name: string, signal?: AbortSignal): Promise<void> {
+    await this.call('remove container', 'DELETE', `/containers/${name}`, { query: { force: 'true', v: 'true' }, signal, ok: [204, 404] })
+  }
+
+  /**
+   * Sample a running container's resource usage.
+   * @param name - container name.
+   * @param signal - cancels the request.
+   * @returns working-set memory in bytes (usage minus inactive file cache) and cumulative CPU nanoseconds.
+   */
+  async containerUsage(name: string, signal?: AbortSignal): Promise<{ readonly memoryBytes: number; readonly cpuNanoseconds: number }> {
+    const response = await this.call('read container stats', 'GET', `/containers/${name}/stats`, { query: { stream: 'false', 'one-shot': 'true' }, signal })
+    const parsed = this.parse('read container stats', response, statsSchema)
+    const cache = parsed.memory_stats.stats?.inactive_file ?? parsed.memory_stats.stats?.cache ?? 0
+    return {
+      memoryBytes: Math.max(0, (parsed.memory_stats.usage ?? 0) - cache),
+      cpuNanoseconds: parsed.cpu_stats.cpu_usage.total_usage,
+    }
+  }
+
+  /**
+   * List the containers, networks, and volumes labeled with a name prefix.
+   * @param prefix - `cantilune.prefix` label value.
+   * @param signal - cancels the requests.
+   * @returns object names sorted within each kind.
+   */
+  async listOwned(prefix: string, signal?: AbortSignal): Promise<OwnedObjects> {
+    const filters = JSON.stringify({ label: [`cantilune.prefix=${prefix}`] })
+    const [containers, networks, volumes] = await Promise.all([
+      this.call('list containers', 'GET', '/containers/json', { query: { all: 'true', filters }, signal }),
+      this.call('list networks', 'GET', '/networks', { query: { filters }, signal }),
+      this.call('list volumes', 'GET', '/volumes', { query: { filters }, signal }),
+    ])
+    return {
+      containers: this.parse('list containers', containers, containerListSchema).flatMap(entry => entry.Names.map(name => name.replace(/^\//u, ''))).sort(),
+      networks: this.parse('list networks', networks, networkListSchema).map(entry => entry.Name).sort(),
+      volumes: (this.parse('list volumes', volumes, volumeListSchema).Volumes ?? []).map(entry => entry.Name).sort(),
+    }
+  }
+
+  /**
+   * List the names of volumes carrying a label.
+   * @param label - `key=value` label filter.
+   * @param signal - cancels the request.
+   * @returns volume names.
+   */
+  async listVolumesByLabel(label: string, signal?: AbortSignal): Promise<readonly string[]> {
+    const response = await this.call('list volumes', 'GET', '/volumes', { query: { filters: JSON.stringify({ label: [label] }) }, signal })
+    return (this.parse('list volumes', response, volumeListSchema).Volumes ?? []).map(entry => entry.Name)
+  }
+
+  /**
+   * Run a command to completion inside a running container and capture its output.
+   * @param container - container name.
+   * @param command - program and arguments, run without a shell.
+   * @param options - user, working directory, environment, and cancellation.
+   * @returns exit status and decoded output.
+   * @throws EngineError when the Engine rejects the exec or never reports it finished.
+   */
+  async exec(container: string, command: readonly string[], options: ExecOptions = {}): Promise<ExecResult> {
+    const id = await this.createExec(container, command, options, false)
+    const response = await this.call('start exec', 'POST', `/exec/${id}/start`, { body: { Detach: false, Tty: false }, signal: options.signal })
+    const parser = new FrameParser()
+    const out: Buffer[] = []
+    const err: Buffer[] = []
+    const malformed = parser.push(response.body, (stream, payload) => { (stream === 'stdout' ? out : err).push(payload) })
+    if (malformed !== undefined) throw malformed
+    return { exitCode: await this.awaitExit(id, options.signal), stdout: Buffer.concat(out).toString('utf8'), stderr: Buffer.concat(err).toString('utf8') }
+  }
+
+  /**
+   * Start a command inside a running container with stdin and stdout attached and no TTY.
+   * @param container - container name.
+   * @param command - program and arguments, run without a shell.
+   * @param options - user, working directory, and environment.
+   * @param signal - cancels opening only; the session never observes it afterwards.
+   * @returns a session whose `input` carries the command's stdout, `output` its stdin, and `exited` settles when the stream closes.
+   *   `terminate()` ends stdin and closes the connection; the Engine API has no exec kill, so a process that ignores stdin EOF
+   *   runs until the container stops.
+   * @throws EngineError when the Engine does not upgrade the connection to a raw stream.
+   */
+  async openExecSession(container: string, command: readonly string[], options: ExecOptions, signal: AbortSignal): Promise<ExecSession> {
+    const id = await this.createExec(container, command, { ...options, signal }, true)
+    const payload = Buffer.from(JSON.stringify({ Detach: false, Tty: false }))
+    const { socket, head } = await new Promise<{ socket: Socket; head: Buffer }>((resolve, reject) => {
+      const deadline = AbortSignal.timeout(this.spec.requestTimeoutMs)
+      const request = httpRequest({
+        socketPath: this.spec.socketPath,
+        path: this.path(`/exec/${id}/start`),
+        method: 'POST',
+        agent: false,
+        headers: { 'Content-Type': 'application/json', 'Content-Length': payload.length, Connection: 'Upgrade', Upgrade: 'tcp' },
+      })
+      let cancelled: Error | undefined
+      const stop = (): void => {
+        cancelled = deadline.aborted ? new EngineError('start exec', 'timeout') : abortErrorOf(signal)
+        request.destroy(cancelled)
+      }
+      const cleanup = (): void => {
+        signal.removeEventListener('abort', stop)
+        deadline.removeEventListener('abort', stop)
+      }
+      signal.addEventListener('abort', stop, { once: true })
+      deadline.addEventListener('abort', stop, { once: true })
+      request.once('upgrade', (_response, upgraded, rest) => {
+        cleanup()
+        resolve({ socket: upgraded, head: rest })
+      })
+      request.once('response', (response) => {
+        cleanup()
+        response.resume()
+        reject(new EngineError('start exec', 'api', { status: Number(response.statusCode) }))
+      })
+      request.once('error', (error: Error) => {
+        cleanup()
+        reject(cancelled ?? new EngineError('start exec', 'unreachable', { cause: error }))
+      })
+      request.end(payload)
+    })
+    return sessionOf(socket, head)
+  }
+
+  private async createExec(container: string, command: readonly string[], options: ExecOptions, stdin: boolean): Promise<string> {
+    const body = {
+      AttachStdin: stdin,
+      AttachStdout: true,
+      AttachStderr: true,
+      Tty: false,
+      Cmd: command,
+      ...(options.env === undefined ? {} : { Env: options.env }),
+      ...(options.user === undefined ? {} : { User: options.user }),
+      ...(options.workingDir === undefined ? {} : { WorkingDir: options.workingDir }),
+    }
+    return this.parse('create exec', await this.call('create exec', 'POST', `/containers/${container}/exec`, { body, signal: options.signal }), idSchema).Id
+  }
+
+  private async awaitExit(id: string, signal: AbortSignal | undefined): Promise<number> {
+    const deadline = AbortSignal.timeout(this.spec.requestTimeoutMs)
+    const until = signal === undefined ? deadline : AbortSignal.any([signal, deadline])
+    for (;;) {
+      const state = this.parse('inspect exec', await this.call('inspect exec', 'GET', `/exec/${id}/json`, { signal: until }), execInspectSchema)
+      if (!state.Running) {
+        if (state.ExitCode === null) throw new EngineError('inspect exec', 'protocol')
+        return state.ExitCode
+      }
+      await sleep(25, undefined, { signal: until })
+    }
+  }
+
+  private path(path: string, query?: Readonly<Record<string, string>>): string {
+    const search = query === undefined ? '' : `?${new URLSearchParams(query).toString()}`
+    return `/v${this.spec.apiVersion}${path}${search}`
+  }
+
+  private parse<T>(operation: string, response: RawResponse, schema: z.ZodType<T>): T {
+    const parsed = schema.safeParse(parseJson(response.body.toString('utf8')))
+    if (!parsed.success) throw new EngineError(operation, 'protocol', { cause: parsed.error })
+    return parsed.data
+  }
+
+  private async call(operation: string, method: string, path: string, options: RequestOptions = {}): Promise<RawResponse> {
+    const timeout = AbortSignal.timeout(options.timeoutMs ?? this.spec.requestTimeoutMs)
+    const signal = options.signal === undefined ? timeout : AbortSignal.any([options.signal, timeout])
+    const payload = options.body === undefined ? undefined : Buffer.from(JSON.stringify(options.body))
+    let response: RawResponse
+    try {
+      response = await new Promise<RawResponse>((resolve, reject) => {
+        const request = httpRequest({
+          socketPath: this.spec.socketPath,
+          path: this.path(path, options.query),
+          method,
+          signal,
+          agent: false,
+          headers: payload === undefined ? {} : { 'Content-Type': 'application/json', 'Content-Length': payload.length },
+        }, (incoming) => {
+          const chunks: Buffer[] = []
+          incoming.on('data', (chunk: Buffer) => chunks.push(chunk))
+          incoming.once('end', () => { resolve({ status: Number(incoming.statusCode), body: Buffer.concat(chunks) }) })
+          incoming.once('error', reject)
+        })
+        request.once('error', reject)
+        request.end(payload)
+      })
+    } catch (error: unknown) {
+      if (options.signal?.aborted === true) throw abortErrorOf(options.signal)
+      throw new EngineError(operation, timeout.aborted ? 'timeout' : 'unreachable', { cause: error })
+    }
+    if (!(options.ok ?? DEFAULT_OK).includes(response.status)) {
+      throw new EngineError(operation, 'api', { status: response.status, detail: messageOf(response.body) })
+    }
+    return response
+  }
+}
+
+/** Parse JSON; text that is not JSON becomes `undefined`, which no response schema accepts. */
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text)
+  } catch (_syntaxError: unknown) {
+    // JSON.parse throws only SyntaxError; text that is not JSON carries no value.
+    return undefined
+  }
+}
+
+function messageOf(body: Buffer): string {
+  const parsed = z.object({ message: z.string() }).safeParse(parseJson(body.toString('utf8')))
+  return parsed.success ? parsed.data.message : body.toString('utf8')
+}
+
+/** Wrap an upgraded raw-stream socket as a helper exec session. */
+function sessionOf(socket: Socket, head: Buffer): ExecSession {
+  const input = new PassThrough()
+  const output = new PassThrough()
+  const parser = new FrameParser()
+  const closed = Promise.withResolvers<void>()
+  const feed = (chunk: Buffer): void => {
+    const malformed = parser.push(chunk, (stream, payload) => {
+      if (stream === 'stdout' && !input.write(payload)) {
+        socket.pause()
+        input.once('drain', () => { socket.resume() })
+      }
+    })
+    if (malformed !== undefined) socket.destroy(malformed)
+  }
+  if (head.length > 0) feed(head)
+  socket.on('data', feed)
+  socket.once('end', () => { input.end() })
+  // The close event below reports every socket failure; the error event itself carries nothing more.
+  socket.on('error', () => undefined)
+  socket.once('close', () => {
+    input.end()
+    output.destroy()
+    closed.resolve()
+  })
+  output.pipe(socket)
+  return {
+    input,
+    output,
+    exited: closed.promise,
+    terminate: async () => {
+      output.end()
+      socket.destroy()
+      await closed.promise
+    },
+  }
+}

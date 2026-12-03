@@ -50,6 +50,16 @@ Leases are reference-counted per environment:
 6. **Connections.** A `kind: 'remote-helper'` connection carries `transport` and the `RemoteHelperConnection` of `@moonweaveai/dsh-remote-helper` (`ready`, `ptcLaunch`, `request()`, `connectStream()`, `dispose()`); calls after the lease ends fail with `ENVIRONMENT_LEASE_EXPIRED`.
 7. **Restart recovery.** At startup, active lease rows from a prior process become `expired`, `running` records seed the capacity scheduler, and `provisioning` records become `failed`.
 
+## Docker-compatible provider
+
+The `docker` provider of [`@moonweaveai/dsh-experimental-environment-docker`](../../packages/experimental/environment-docker/README.md) runs each environment as a container of a Docker-compatible Engine and registers with `isolation: 'container'`:
+
+- **Control.** The Engine HTTP API over a configured Unix socket (`socketPath` or `DOCKER_HOST`), never a CLI. `probe()` identifies Docker Engine, rootless Podman, OrbStack, Colima, and Docker Desktop from `/version` and `/info`; `rootlessDaemon: 'require'` refuses a rootful daemon, and `runtimeClass` selects a runtime such as gVisor or Kata.
+- **Defaults.** A non-root user, no privileged mode or host network, all capabilities dropped, `no-new-privileges`, the Engine's default seccomp and AppArmor profiles, a read-only root plus named volumes and tmpfs mounts, and memory, CPU, and process limits from the spec.
+- **Network.** One `Internal` bridge network per environment, so the container has no default route and no external DNS. The egress gateway attaches through the provider's `EgressSeam`; without one, every egress posture behaves as `disabled`.
+- **Lifecycle.** `create()` makes the network, volumes, socket directory, and a stopped container, and removes them again when it fails. Stop and idle suspend end the container's processes and keep volumes. `remove()` deletes the container, network, socket directory, and, unless `keepVolumes`, the volumes. Every object is named from the environment id and labeled with the name prefix. `snapshot()` and `restore()` are unsupported.
+- **Connection.** `connect()` verifies the helper digest recorded in the image, opens one exec of the in-image helper per environment, and returns a `remote-helper` connection with transport `exec-stdio`; data streams use a Host directory bind-mounted at `/run/cantilune-helper`.
+
 ## Error codes
 
 All operational failures raise `EnvironmentError` (subclass of `HarnessError`) with one of these stable codes: `ENVIRONMENT_PROVIDER_UNAVAILABLE`, `ENVIRONMENT_CAPACITY`, `ENVIRONMENT_NOT_FOUND`, `ENVIRONMENT_LEASE_EXPIRED`, `IMAGE_NOT_PINNED`, `ENVIRONMENT_CONFLICT`, `ENVIRONMENT_INVALID_STATE`, `ENVIRONMENT_PROVIDER_EXISTS`, `ENVIRONMENT_SNAPSHOT_NOT_FOUND`, `ENVIRONMENT_UNSUPPORTED_OPERATION`, `ENVIRONMENT_INPUT_INVALID`, and `ENVIRONMENT_CLOSED`.

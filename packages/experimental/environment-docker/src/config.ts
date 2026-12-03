@@ -1,0 +1,214 @@
+/**
+ * Deployment configuration of the Docker-compatible environment provider: schema and load-time
+ * resolution into explicit settings.
+ * @module @moonweaveai/dsh-experimental-environment-docker/config
+ */
+
+import { join } from 'node:path'
+import { volumeMountPathProblem } from '@moonweaveai/dsh-experimental-environment'
+import { EXEC_STDIO_GUEST_SOCKET_DIRECTORY } from '@moonweaveai/dsh-remote-helper'
+import z from '@moonweaveai/schemastery'
+import type { DockerPlatform, DockerSpec, HostFacts, PullPolicy, RootlessDaemonPolicy } from './types.ts'
+
+/** Newest timer delay Node accepts, in milliseconds. */
+const MAX_TIMER_MS = 2_147_483_647
+
+/** Oldest Engine API minor version the provider's request bodies require (`1.41`). */
+export const MIN_API_MINOR = 41
+
+/** Deployment configuration of `@moonweaveai/dsh-experimental-environment-docker`. */
+export interface Config {
+  /** Engine Unix socket; empty reads `DOCKER_HOST` (`unix://` only) at load. */
+  socketPath: string
+  /** Engine API version prefix, `1.41` or newer. */
+  apiVersion: string
+  /** Prefix of container, network, and volume names. */
+  namePrefix: string
+  /** Host directory for per-environment helper socket directories; empty uses `$XDG_RUNTIME_DIR` or the temporary directory. */
+  socketRoot: string
+  /** Non-root user (and optional group) the helper and tools run as. */
+  user: string
+  /** In-container workspace path. */
+  workspacePath: string
+  /** In-image helper path. */
+  helperPath: string
+  /** In-image helper SHA-256 file path. */
+  helperIntegrityPath: string
+  /** `require` refuses rootful daemons at probe time. */
+  rootlessDaemon: RootlessDaemonPolicy
+  /** OCI runtime such as `runsc` or `kata`; empty selects the Engine default. */
+  runtimeClass: string
+  /** Pull and run platform; empty selects the Engine's own. */
+  platform: DockerPlatform | ''
+  /** `missing` pulls absent images; `never` fails instead. */
+  pull: PullPolicy
+  /** Device driver for GPU requests. */
+  gpuDriver: string
+  /** Maximum processes per container. */
+  pidsLimit: number
+  /** Writable tmpfs paths over the read-only root. */
+  tmpfs: string[]
+  /** Size of each tmpfs in MiB. */
+  tmpfsSizeMiB: number
+  /** Deadline of one Engine API request in milliseconds. */
+  requestTimeoutMs: number
+  /** Deadline of one image pull in milliseconds. */
+  pullTimeoutMs: number
+  /** Seconds a container gets to stop before it is killed. */
+  stopTimeoutSeconds: number
+  /** Maximum JSON payload bytes per helper frame. */
+  maxFrameBytes: number
+  /** Maximum concurrent ordinary helper requests. */
+  maxPending: number
+  /** Helper lease in milliseconds. */
+  leaseMs: number
+}
+
+/** Config as written in `cordis.yml`; absent fields receive the defaults of {@link Config}. */
+export type ConfigInput = Partial<Config>
+
+/** Validated loader configuration schema. */
+export const Config: z<ConfigInput, Config> = z.object({
+  socketPath: z.string().default(''),
+  apiVersion: z.string().default('1.41'),
+  namePrefix: z.string().default('cantilune'),
+  socketRoot: z.string().default(''),
+  user: z.string().default('1000:1000'),
+  workspacePath: z.string().default('/workspace'),
+  helperPath: z.string().default('/opt/cantilune/helper'),
+  helperIntegrityPath: z.string().default('/opt/cantilune/helper.sha256'),
+  rootlessDaemon: z.union([z.const('any'), z.const('require')]).default('any'),
+  runtimeClass: z.string().default(''),
+  platform: z.union([z.const(''), z.const('linux/amd64'), z.const('linux/arm64')]).default(''),
+  pull: z.union([z.const('missing'), z.const('never')]).default('missing'),
+  gpuDriver: z.string().default('nvidia'),
+  pidsLimit: z.number().step(1).default(512),
+  tmpfs: z.array(z.string()).default(['/tmp', '/var/tmp']),
+  tmpfsSizeMiB: z.number().step(1).default(256),
+  requestTimeoutMs: z.number().step(1).default(30_000),
+  pullTimeoutMs: z.number().step(1).default(600_000),
+  stopTimeoutSeconds: z.number().step(1).default(10),
+  maxFrameBytes: z.number().step(1).default(4 * 1024 * 1024),
+  maxPending: z.number().step(1).default(32),
+  leaseMs: z.number().step(1).default(60_000),
+})
+
+/** Every key of {@link Config}; a test keeps it equal to the schema. */
+export const CONFIG_KEYS: readonly string[] = [
+  'socketPath',
+  'apiVersion',
+  'namePrefix',
+  'socketRoot',
+  'user',
+  'workspacePath',
+  'helperPath',
+  'helperIntegrityPath',
+  'rootlessDaemon',
+  'runtimeClass',
+  'platform',
+  'pull',
+  'gpuDriver',
+  'pidsLimit',
+  'tmpfs',
+  'tmpfsSizeMiB',
+  'requestTimeoutMs',
+  'pullTimeoutMs',
+  'stopTimeoutSeconds',
+  'maxFrameBytes',
+  'maxPending',
+  'leaseMs',
+]
+
+const NAME_PREFIX = /^[a-z0-9][a-z0-9_.-]{0,31}$/
+const API_VERSION = /^1\.(\d{2,3})$/
+const USER_PART = '(?:[0-9]+|[a-z_][a-z0-9_-]*)'
+const USER = new RegExp(`^${USER_PART}(?::${USER_PART})?$`)
+const TOKEN = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/
+
+function fail(message: string): never {
+  throw new Error(`environment-docker: ${message}`)
+}
+
+function integer(field: string, value: number, min: number, max: number): number {
+  if (!Number.isInteger(value) || value < min || value > max) fail(`\`${field}\` must be an integer from ${min} to ${max}`)
+  return value
+}
+
+function absolutePath(field: string, value: string): string {
+  if (!value.startsWith('/') || value.includes('\0')) fail(`\`${field}\` must be an absolute path`)
+  return value
+}
+
+function inImagePath(field: string, value: string): string {
+  const problem = volumeMountPathProblem(value)
+  if (problem !== undefined) fail(`\`${field}\` ${problem}`)
+  return value
+}
+
+/** Validates an in-image file path; the helper lives in the reserved directory that volume mounts may not use. */
+function imageFilePath(field: string, value: string): string {
+  const normalized = value.startsWith('/') && !value.includes('\0') && !value.includes('//') && !value.endsWith('/')
+    && !value.split('/').some(part => part === '.' || part === '..')
+  if (!normalized) fail(`\`${field}\` must be a normalized absolute path`)
+  if (value.startsWith(`${EXEC_STDIO_GUEST_SOCKET_DIRECTORY}/`)) fail(`\`${field}\` must not be inside ${EXEC_STDIO_GUEST_SOCKET_DIRECTORY}`)
+  return value
+}
+
+function resolveSocketPath(configured: string, host: HostFacts): string {
+  const raw = configured !== '' ? configured : host.dockerHost
+  if (raw === undefined || raw === '') fail('set `socketPath` or `DOCKER_HOST` to the Engine Unix socket')
+  if (raw.startsWith('unix://')) return absolutePath('socketPath', raw.slice('unix://'.length))
+  if (raw.includes('://')) fail('only Unix sockets are supported; `socketPath` and `DOCKER_HOST` must be `unix://<absolute path>` or an absolute path')
+  return absolutePath('socketPath', raw)
+}
+
+function resolveUser(value: string): string {
+  if (!USER.test(value)) fail('`user` must be a numeric id or name with an optional `:group`')
+  const first = value.split(':')[0]
+  if (first === '0' || first === 'root') fail('`user` must not be root; containers run without root privileges')
+  return value
+}
+
+/**
+ * Validate a loaded configuration and resolve every omitted path from Host facts.
+ * @param config - loader-validated configuration.
+ * @param host - environment facts read once at load.
+ * @returns explicit settings with absolute paths and validated ranges.
+ * @throws Error naming the offending field when the configuration is invalid.
+ */
+export function resolveDockerSpec(config: Config, host: HostFacts): DockerSpec {
+  const unknownKey = Object.keys(config).find(key => !CONFIG_KEYS.includes(key))
+  if (unknownKey !== undefined) fail(`unknown config key "${unknownKey}"`)
+  const apiMinor = API_VERSION.exec(config.apiVersion)?.[1]
+  if (apiMinor === undefined || Number(apiMinor) < MIN_API_MINOR) fail(`\`apiVersion\` must be 1.${MIN_API_MINOR} or newer`)
+  if (!NAME_PREFIX.test(config.namePrefix)) fail('`namePrefix` must be 1 to 32 lowercase letters, digits, `_`, `.`, or `-`, starting with a letter or digit')
+  if (config.runtimeClass !== '' && !TOKEN.test(config.runtimeClass)) fail('`runtimeClass` must be a plain runtime name')
+  if (!TOKEN.test(config.gpuDriver)) fail('`gpuDriver` must be a plain driver name')
+  const tmpfs = config.tmpfs.map(path => inImagePath('tmpfs', path))
+  if (new Set(tmpfs).size !== tmpfs.length) fail('`tmpfs` repeats a path')
+  const socketRoot = config.socketRoot !== '' ? absolutePath('socketRoot', config.socketRoot) : join(host.runtimeDir ?? host.tmpDir, 'cantilune-environments')
+  return {
+    socketPath: resolveSocketPath(config.socketPath, host),
+    apiVersion: config.apiVersion,
+    namePrefix: config.namePrefix,
+    socketRoot: absolutePath('socketRoot', socketRoot),
+    user: resolveUser(config.user),
+    workspacePath: inImagePath('workspacePath', config.workspacePath),
+    helperPath: imageFilePath('helperPath', config.helperPath),
+    helperIntegrityPath: imageFilePath('helperIntegrityPath', config.helperIntegrityPath),
+    rootlessDaemon: config.rootlessDaemon,
+    runtimeClass: config.runtimeClass,
+    platform: config.platform,
+    pull: config.pull,
+    gpuDriver: config.gpuDriver,
+    pidsLimit: integer('pidsLimit', config.pidsLimit, 16, 1_000_000),
+    tmpfs,
+    tmpfsSizeMiB: integer('tmpfsSizeMiB', config.tmpfsSizeMiB, 1, 65_536),
+    requestTimeoutMs: integer('requestTimeoutMs', config.requestTimeoutMs, 1, MAX_TIMER_MS),
+    pullTimeoutMs: integer('pullTimeoutMs', config.pullTimeoutMs, 1, MAX_TIMER_MS),
+    stopTimeoutSeconds: integer('stopTimeoutSeconds', config.stopTimeoutSeconds, 0, 3600),
+    maxFrameBytes: integer('maxFrameBytes', config.maxFrameBytes, 1, 64 * 1024 * 1024),
+    maxPending: integer('maxPending', config.maxPending, 1, 128),
+    leaseMs: integer('leaseMs', config.leaseMs, 3000, 600_000),
+  }
+}

@@ -1,0 +1,55 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/environment-docker/README.md
+/:
+  en: 131db2c4108cee2e
+  zh: a1138edcdc3296ae
+/moonweaveai-dsh-experimental-environment-docker:
+  en: c146fccc1fe93daa
+  zh: 0b403f9f33356dd7
+/moonweaveai-dsh-experimental-environment-docker/summary:
+  en: 7f04623c2118b9f7
+  zh: 28ec1c023b43daad
+/moonweaveai-dsh-experimental-environment-docker/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 681d42329c5b9ef6
+/moonweaveai-dsh-experimental-environment-docker/use-this-package:
+  en: bbff250eba0f1b89
+  zh: 0a618f05cc88ee2b
+/moonweaveai-dsh-experimental-environment-docker/use-this-package/when-to-choose-it:
+  en: 353ae6c02b021ba5
+  zh: d5782ff7bcf2fc73
+/moonweaveai-dsh-experimental-environment-docker/use-this-package/minimal-configuration:
+  en: 914f3a113519f697
+  zh: ea8c0001e29625c1
+/moonweaveai-dsh-experimental-environment-docker/use-this-package/provisioning-an-environment:
+  en: 5de290422185c7e4
+  zh: 27b58626ddc3cc79
+/moonweaveai-dsh-experimental-environment-docker/understand-the-implementation:
+  en: c9b17940664da4cd
+  zh: 7c7890b8b84ea968
+/moonweaveai-dsh-experimental-environment-docker/further-exploration:
+  en: 319eec3ac1da61b1
+  zh: 1bc284d58b1c2db6
+/moonweaveai-dsh-experimental-environment-docker/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-dsh-experimental-environment-docker/model-experience/docker-environment-provider:
+  en: d7182a98f56bb09a
+  zh: f6920078925a8548
+/moonweaveai-dsh-experimental-environment-docker/model-experience/docker-environment-provider/what-the-model-sees:
+  en: 81b716dbb27bcc7c
+  zh: baac801c110431a5
+/moonweaveai-dsh-experimental-environment-docker/model-experience/docker-environment-provider/token-effect:
+  en: b4de7a7d1902a50c
+  zh: 16153100afc7e017
+/moonweaveai-dsh-experimental-environment-docker/model-experience/docker-environment-provider/kv-cache-effect:
+  en: 0942a88e8d0f0546
+  zh: 5a3410c3307e5d9a
+/moonweaveai-dsh-experimental-environment-docker/known-limitations-and-deferred-work:
+  en: 9739ee6e9004b74c
+  zh: 931e291762df919f
+/moonweaveai-dsh-experimental-environment-docker/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: 3bb0c20c93f16f98

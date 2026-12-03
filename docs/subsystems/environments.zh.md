@@ -50,6 +50,16 @@
 6. **连接。** `kind: 'remote-helper'` 连接携带 `transport` 与 `@moonweaveai/dsh-remote-helper` 的 `RemoteHelperConnection`（`ready`、`ptcLaunch`、`request()`、`connectStream()`、`dispose()`）；租约结束后的调用以 `ENVIRONMENT_LEASE_EXPIRED` 失败。
 7. **重启恢复。** 启动时，上次进程遗留的活动租约行转为 `expired`，`running` 记录回填容量调度器，`provisioning` 记录转为 `failed`。
 
+## 兼容 Docker 的提供方
+
+[`@moonweaveai/dsh-experimental-environment-docker`](../../packages/experimental/environment-docker/README.zh.md) 的 `docker` 提供方将每个环境作为兼容 Docker 的 Engine 上的一个容器运行，并以 `isolation: 'container'` 注册：
+
+- **控制。** 通过配置的 Unix 套接字（`socketPath` 或 `DOCKER_HOST`）使用 Engine HTTP API，从不使用 CLI。`probe()` 依据 `/version` 与 `/info` 识别 Docker Engine、无 root Podman、OrbStack、Colima 与 Docker Desktop；`rootlessDaemon: 'require'` 拒绝以 root 运行的守护进程，`runtimeClass` 选择 gVisor 或 Kata 等运行时。
+- **默认值。** 非 root 用户、无特权模式与宿主网络、丢弃全部 capability、`no-new-privileges`、Engine 默认的 seccomp 与 AppArmor 配置、只读根加具名卷与 tmpfs 挂载，以及来自规格的内存、CPU 与进程数限制。
+- **网络。** 每个环境一个 `Internal` 桥接网络，因此容器没有默认路由，也没有外部 DNS。出站网关通过提供方的 `EgressSeam` 接入；没有它时，每种出站姿态的行为都等同于 `disabled`。
+- **生命周期。** `create()` 创建网络、卷、套接字目录和一个已停止的容器，失败时再将其移除。停止与空闲挂起会结束容器进程并保留卷。`remove()` 删除容器、网络、套接字目录，并在未设置 `keepVolumes` 时删除卷。每个对象的名称都由环境 id 派生，并带有名称前缀标签。不支持 `snapshot()` 与 `restore()`。
+- **连接。** `connect()` 校验镜像中记录的辅助程序摘要，为每个环境打开一个镜像内辅助程序的 exec，并返回传输为 `exec-stdio` 的 `remote-helper` 连接；数据流使用绑定挂载在 `/run/cantilune-helper` 的 Host 目录。
+
 ## 错误码
 
 所有运行期失败均抛出 `EnvironmentError`（`HarnessError` 子类），使用以下稳定错误码：`ENVIRONMENT_PROVIDER_UNAVAILABLE`、`ENVIRONMENT_CAPACITY`、`ENVIRONMENT_NOT_FOUND`、`ENVIRONMENT_LEASE_EXPIRED`、`IMAGE_NOT_PINNED`、`ENVIRONMENT_CONFLICT`、`ENVIRONMENT_INVALID_STATE`、`ENVIRONMENT_PROVIDER_EXISTS`、`ENVIRONMENT_SNAPSHOT_NOT_FOUND`、`ENVIRONMENT_UNSUPPORTED_OPERATION`、`ENVIRONMENT_INPUT_INVALID` 与 `ENVIRONMENT_CLOSED`。

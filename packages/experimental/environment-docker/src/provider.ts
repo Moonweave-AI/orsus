@@ -1,0 +1,602 @@
+/**
+ * `docker` environment provider: runs each environment as a rootless, non-privileged container on
+ * an internal network, controlled over a Docker-compatible Engine API socket, and connects to the
+ * in-image helper with the `exec-stdio` transport.
+ * @module @moonweaveai/dsh-experimental-environment-docker/provider
+ */
+
+import { join } from 'node:path'
+import {
+  abortErrorOf,
+  EnvironmentError,
+  EnvironmentId,
+  gateHelperConnection,
+  type EnvironmentProvider,
+  type EnvironmentSpec,
+  type EnvironmentStats,
+  type ProbeResult,
+  type ProviderCreateResult,
+  type RemoteHelperConnection,
+} from '@moonweaveai/dsh-experimental-environment'
+import {
+  ExecStdioTransport,
+  RemoteHelperClient,
+  resolveExecStdioTransportConfig,
+  type HelperTransport,
+  type RemoteHelperConnection as HelperConnection,
+  type RemoteHelperConnectionConfig,
+} from '@moonweaveai/dsh-remote-helper'
+import { containerBody, ENVIRONMENT_LABEL, environmentIdOf, labelsOf, namesOf, volumeNameOf } from './containers.ts'
+import { EngineClient } from './engine.ts'
+import { EngineError } from './errors.ts'
+import { describeEngine, engineLabel } from './runtime.ts'
+import { prepareSocketDirectory, removeSocketDirectory } from './socket-directory.ts'
+import type { DockerSpec, EgressAttachment, EgressSeam, EngineDescription, OwnedObjects } from './types.ts'
+
+const MIB = 1024 * 1024
+const HELPER_HASH = /^[0-9a-f]{64}$/
+
+/**
+ * Builds the helper client of one exec session; the provider disposes every client it builds.
+ * @param transport - exec-stdio transport bound to the environment's container.
+ * @param config - helper launch, digest, framing, and lease settings.
+ * @returns a client that verifies the helper before `ready` resolves.
+ */
+export type HelperClientFactory = (transport: HelperTransport, config: RemoteHelperConnectionConfig) => HelperConnection
+
+/**
+ * Default factory: a real {@link RemoteHelperClient}.
+ * @param transport - exec-stdio transport bound to the environment's container.
+ * @param config - helper launch, digest, framing, and lease settings.
+ * @returns the connected client.
+ */
+export const remoteHelperClients: HelperClientFactory = (transport, config) => new RemoteHelperClient(transport, config)
+
+interface DockerInstance {
+  readonly id: EnvironmentId
+  readonly name: string
+  spec: EnvironmentSpec
+  /** `true` between `start()` and `stop()`, and after hydrating a record persisted as running. */
+  running: boolean
+  egress: EgressAttachment | undefined
+  helper: HelperConnection | undefined
+  /** Handshake in flight; shared by every caller and owned by the instance, never by one caller's signal. */
+  opening: Promise<HelperConnection> | undefined
+  /** Cancels `opening` when the instance is released. */
+  openAbort: AbortController | undefined
+  readonly connections: Set<() => void>
+}
+
+/** Options for constructing a {@link DockerEnvironmentProvider}. */
+export interface DockerEnvironmentProviderOptions {
+  /** Validated settings. */
+  readonly spec: DockerSpec
+  /** Engine client; defaults to one over `spec.socketPath`. */
+  readonly engine?: EngineClient | undefined
+  /** Helper client factory; defaults to {@link remoteHelperClients}. */
+  readonly helpers?: HelperClientFactory | undefined
+  /** Egress gateway; without one the environment network has no route out. */
+  readonly egress?: EgressSeam | undefined
+  /** Client platform reported by the probe; defaults to `process.platform`. */
+  readonly platform?: NodeJS.Platform | undefined
+}
+
+/**
+ * Environment provider whose instances are containers of a Docker-compatible Engine. Each
+ * environment owns one internal network (no default route), its named volumes, one helper socket
+ * directory, and one container; all are named from the environment id and labeled with the name prefix,
+ * so removal needs no stored state.
+ */
+export class DockerEnvironmentProvider implements EnvironmentProvider {
+  /** Provider kind identifier. */
+  readonly kind = 'docker' as const
+  /** Isolation level: a container, or a gVisor or Kata sandbox when `runtimeClass` names one. */
+  readonly isolation = 'container' as const
+
+  private readonly instances = new Map<string, DockerInstance>()
+  private readonly docker: DockerSpec
+  private readonly engine: EngineClient
+  private readonly helpers: HelperClientFactory
+  private readonly egress: EgressSeam | undefined
+  private readonly platform: NodeJS.Platform
+  private disposed = false
+
+  /**
+   * @param options - settings, Engine client, helper factory, egress seam, and client platform.
+   */
+  constructor(options: DockerEnvironmentProviderOptions) {
+    this.docker = options.spec
+    this.engine = options.engine ?? new EngineClient(options.spec)
+    this.helpers = options.helpers ?? remoteHelperClients
+    this.egress = options.egress
+    this.platform = options.platform ?? process.platform
+  }
+
+  /**
+   * Ask the Engine for its version and information and check the configured requirements.
+   * @param signal - cancels the probe.
+   * @returns `available` with the engine flavor, version, and rootless status; otherwise the reason
+   *   (unreachable socket, Engine API older than configured, rootful daemon under `rootlessDaemon: require`,
+   *   missing `runtimeClass`, or a Windows client).
+   */
+  async probe(signal?: AbortSignal): Promise<ProbeResult> {
+    if (signal?.aborted) throw abortErrorOf(signal)
+    if (this.platform === 'win32') {
+      return unavailable('Engine named pipes are not supported; the provider needs a Unix socket on a POSIX Host')
+    }
+    let described: EngineDescription
+    try {
+      described = describeEngine(...(await Promise.all([this.engine.version(signal), this.engine.info(signal)])))
+    } catch (error: unknown) {
+      if (error instanceof EngineError) return unavailable(error.message)
+      throw error
+    }
+    const minor = (api: string): number => Number(api.split('.')[1])
+    if (minor(described.apiVersion) < minor(this.docker.apiVersion)) {
+      return unavailable(`the Engine API ${described.apiVersion} is older than the configured ${this.docker.apiVersion}`)
+    }
+    if (this.docker.rootlessDaemon === 'require' && !described.rootless) {
+      return unavailable('the Engine daemon runs as root and `rootlessDaemon` is `require`')
+    }
+    if (this.docker.runtimeClass !== '' && !described.runtimes.includes(this.docker.runtimeClass)) {
+      return unavailable(`the Engine has no OCI runtime named '${this.docker.runtimeClass}'`)
+    }
+    return { available: true, isolation: 'container', runtime: engineLabel(described) }
+  }
+
+  /**
+   * Create the environment's network, volumes, socket directory, and stopped container. Objects created
+   * before a failure are removed again; a cleanup failure is reported with the creation failure.
+   * @param spec - resolved specification.
+   * @param id - durable environment id.
+   * @param signal - cancels creation.
+   * @returns the container name as instance id and the configured workspace path.
+   * @throws EnvironmentError `ENVIRONMENT_INPUT_INVALID` when the image is absent and `pull` is `never`;
+   *   `ENVIRONMENT_PROVIDER_UNAVAILABLE` when the Engine or the socket root refuses.
+   */
+  async create(spec: EnvironmentSpec, id: EnvironmentId, signal?: AbortSignal): Promise<ProviderCreateResult> {
+    if (signal?.aborted) throw abortErrorOf(signal)
+    if (this.disposed) throw this.closed()
+    const names = namesOf(this.docker.namePrefix, id)
+    const instance = newInstance(id, names.container, spec, false)
+    const undo: (() => Promise<void>)[] = []
+    try {
+      await this.guard(id, 'be created', async () => {
+        await this.ensureImage(spec.image, signal)
+        await prepareSocketDirectory(this.docker.socketRoot, id)
+        undo.push(() => removeSocketDirectory(this.docker.socketRoot, id))
+        await this.engine.createInternalNetwork(names.network, labelsOf(this.docker.namePrefix, id), signal)
+        undo.push(() => this.engine.removeNetwork(names.network))
+        for (const volume of spec.volumes) {
+          const name = volumeNameOf(this.docker.namePrefix, id, volume.name)
+          await this.engine.createVolume(name, labelsOf(this.docker.namePrefix, id), signal)
+          undo.push(() => this.engine.removeVolume(name))
+        }
+        await this.buildContainer(instance, spec, signal)
+      })
+    } catch (error: unknown) {
+      throw await this.afterFailedCreate(error, undo, id)
+    }
+    this.instances.set(names.container, instance)
+    return { instanceId: names.container, workspacePath: this.docker.workspacePath }
+  }
+
+  /**
+   * Start the container if it is not running; idempotent while running.
+   * @param id - provider instance identifier.
+   * @param signal - cancels startup.
+   * @throws EnvironmentError `ENVIRONMENT_PROVIDER_UNAVAILABLE` when the container no longer exists or the Engine refuses.
+   */
+  async start(id: string, signal?: AbortSignal): Promise<void> {
+    if (signal?.aborted) throw abortErrorOf(signal)
+    const instance = this.require(id)
+    await this.guard(instance.id, 'start', () => this.ensureContainerRunning(instance, signal))
+    instance.running = true
+  }
+
+  /**
+   * Release the helper session, then stop the container; its volumes and network stay.
+   * @param id - provider instance identifier.
+   * @param signal - cancels stop before any release begins.
+   * @returns resolution once the container is stopped.
+   */
+  async stop(id: string, signal?: AbortSignal): Promise<void> {
+    if (signal?.aborted) throw abortErrorOf(signal)
+    const instance = this.require(id)
+    await this.guard(instance.id, 'stop', () => this.halt(instance))
+  }
+
+  /**
+   * Remove the container, then the network, unretained volumes, and socket directory. A failed container
+   * removal stops the rest, so a later call retries from the container; other cleanup failures are all
+   * attempted and reported together.
+   * @param id - provider instance identifier.
+   * @param keepVolumes - whether to retain the environment's named volumes.
+   * @param signal - cancels removal between steps.
+   * @throws EnvironmentError `ENVIRONMENT_PROVIDER_UNAVAILABLE` when the Engine refuses a step.
+   */
+  async remove(id: string, keepVolumes: boolean, signal?: AbortSignal): Promise<void> {
+    if (signal?.aborted) throw abortErrorOf(signal)
+    if (this.disposed) throw this.closed()
+    const instance = this.instances.get(id)
+    const rawId = instance?.id ?? environmentIdOf(this.docker.namePrefix, id)
+    if (rawId === undefined) return
+    const envId = EnvironmentId(rawId)
+    const names = namesOf(this.docker.namePrefix, envId)
+    const failures: unknown[] = []
+    await this.guard(envId, 'be removed', async () => {
+      if (instance !== undefined) await attempt(failures, () => this.halt(instance))
+      await this.engine.removeContainer(names.container, signal)
+      await attempt(failures, async () => { await instance?.egress?.release() })
+      await attempt(failures, () => this.engine.removeNetwork(names.network, signal))
+      if (!keepVolumes) {
+        await attempt(failures, async () => {
+          for (const volume of await this.engine.listVolumesByLabel(`${ENVIRONMENT_LABEL}=${envId}`, signal)) {
+            await this.engine.removeVolume(volume, signal)
+          }
+        })
+      }
+      await attempt(failures, () => removeSocketDirectory(this.docker.socketRoot, envId))
+    })
+    this.instances.delete(id)
+    if (failures.length > 0) {
+      throw new EnvironmentError(
+        `Docker environment '${envId}' was removed only in part; destroy it again to retry the remaining cleanup.`,
+        'ENVIRONMENT_PROVIDER_UNAVAILABLE',
+        { environmentId: envId, provider: this.kind, cause: new AggregateError(failures) },
+      )
+    }
+  }
+
+  /**
+   * Open a `remote-helper` connection with transport `'exec-stdio'`. All handles of one instance share
+   * one helper session: an exec of the in-image helper whose stdout and stdin carry framed RPC while
+   * data streams use the bind-mounted socket directory. The helper digest read from the image is verified
+   * before the connection is ready. A session lost to a helper crash fails requests until the
+   * environment is suspended and leased again.
+   * @param id - provider instance identifier.
+   * @param signal - cancels connection establishment.
+   * @returns a connection whose helper connection forwards to the instance's shared session until closed.
+   * @throws EnvironmentError `ENVIRONMENT_INVALID_STATE` when the instance is not running;
+   *   `ENVIRONMENT_PROVIDER_UNAVAILABLE` when the container, helper, or its integrity file fails.
+   */
+  async connect(id: string, signal?: AbortSignal): Promise<RemoteHelperConnection> {
+    if (signal?.aborted) throw abortErrorOf(signal)
+    const instance = this.require(id)
+    if (!instance.running) throw this.notRunning(instance)
+    const helper = await this.openHelper(instance, signal)
+    /* v8 ignore next -- only a stop that lands between the shared open settling and this resumption reaches it. */
+    if (instance.helper !== helper) throw this.releasedWhileOpening(instance)
+    let closed = false
+    const onClose = (): void => {
+      closed = true
+      instance.connections.delete(onClose)
+    }
+    instance.connections.add(onClose)
+    return {
+      kind: 'remote-helper',
+      transport: 'exec-stdio',
+      connection: gateHelperConnection(helper, () => {
+        if (closed) throw this.notRunning(instance)
+      }, () => {
+        onClose()
+        return Promise.resolve()
+      }),
+      close: () => {
+        onClose()
+        return Promise.resolve()
+      },
+    }
+  }
+
+  /**
+   * Sample the container's working-set memory and cumulative CPU time.
+   * @param id - provider instance identifier.
+   * @param signal - cancels the sample.
+   * @returns zero usage and `running: false` while the container is stopped.
+   */
+  async stats(id: string, signal?: AbortSignal): Promise<EnvironmentStats> {
+    if (signal?.aborted) throw abortErrorOf(signal)
+    const instance = this.require(id)
+    return this.guard(instance.id, 'report usage', async () => {
+      const state = await this.engine.inspectContainer(instance.name, signal)
+      if (state?.running !== true) return { memoryMiB: 0, cpuSeconds: 0, running: false }
+      const usage = await this.engine.containerUsage(instance.name, signal)
+      return { memoryMiB: Math.round(usage.memoryBytes / MIB), cpuSeconds: usage.cpuNanoseconds / 1e9, running: true }
+    })
+  }
+
+  /**
+   * Adopt a replaced image, volume list, or resource allocation by recreating the stopped container
+   * on the same network. New volumes are created; volumes dropped from the spec are retained.
+   * A failure after the old container is removed leaves no container, and the next `start()` fails
+   * until the environment is destroyed.
+   * @param id - provider instance identifier.
+   * @param spec - complete specification the record holds after the update.
+   * @throws EnvironmentError `ENVIRONMENT_INVALID_STATE` when the instance is running.
+   */
+  async reconfigure(id: string, spec: EnvironmentSpec): Promise<void> {
+    const instance = this.require(id)
+    if (instance.running) throw this.invalidState(instance, 'running')
+    await this.guard(instance.id, 'be reconfigured', async () => {
+      await this.ensureImage(spec.image)
+      for (const volume of spec.volumes) {
+        await this.engine.createVolume(
+          volumeNameOf(this.docker.namePrefix, instance.id, volume.name),
+          labelsOf(this.docker.namePrefix, instance.id),
+        )
+      }
+      await this.engine.removeContainer(instance.name)
+      await instance.egress?.release()
+      instance.egress = undefined
+      await this.buildContainer(instance, spec)
+      instance.spec = spec
+    })
+  }
+
+  /**
+   * Restore tracking for a persisted record after a process restart. A record persisted as running
+   * reconnects on the next {@link connect}, which starts the container if the Engine stopped it.
+   * @param instanceId - stored provider instance id.
+   * @param id - durable environment id.
+   * @param spec - reconstructed spec.
+   * @param running - whether the stored record is running.
+   */
+  hydrate(instanceId: string, id: EnvironmentId, spec: EnvironmentSpec, running: boolean): void {
+    if (this.instances.has(instanceId)) return
+    this.instances.set(instanceId, newInstance(id, instanceId, spec, running))
+  }
+
+  /**
+   * List the Engine objects labeled with this provider's name prefix, for leak checks and manual sweeps.
+   * @param signal - cancels the requests.
+   * @returns container, network, and volume names.
+   */
+  listOwned(signal?: AbortSignal): Promise<OwnedObjects> {
+    return this.guard(undefined, 'list its objects', () => this.engine.listOwned(this.docker.namePrefix, signal))
+  }
+
+  /**
+   * Cancel handshakes in flight, close every connection handle and helper session, stop every container,
+   * and release every egress attachment; records, networks, volumes, and containers stay. Every later
+   * operation fails with `ENVIRONMENT_CLOSED`. Instances persisted as running restart on their next
+   * `connect()` after hydration by a new provider.
+   * @returns resolution once every instance is released; rejects with the first failure after all were attempted.
+   */
+  async dispose(): Promise<void> {
+    this.disposed = true
+    const outcomes = await Promise.allSettled([...this.instances.values()].map(async (instance) => {
+      try {
+        await this.halt(instance)
+      } finally {
+        await instance.egress?.release()
+        instance.egress = undefined
+      }
+    }))
+    this.instances.clear()
+    const failed = outcomes.find(outcome => outcome.status === 'rejected')
+    if (failed !== undefined) throw this.translate(failed.reason, undefined, 'be released')
+  }
+
+  private require(id: string): DockerInstance {
+    if (this.disposed) throw this.closed()
+    const instance = this.instances.get(id)
+    if (instance === undefined) {
+      throw new EnvironmentError(`Docker environment instance '${id}' does not exist.`, 'ENVIRONMENT_NOT_FOUND', { provider: this.kind })
+    }
+    return instance
+  }
+
+  private closed(): EnvironmentError {
+    return new EnvironmentError('Docker environment provider is closed.', 'ENVIRONMENT_CLOSED', { provider: this.kind })
+  }
+
+  private invalidState(instance: DockerInstance, state: 'running' | 'stopped'): EnvironmentError {
+    return new EnvironmentError(
+      `Docker environment instance '${instance.name}' is ${state === 'running' ? 'running and cannot be reconfigured' : 'not running and cannot accept connections'}.`,
+      'ENVIRONMENT_INVALID_STATE',
+      { environmentId: instance.id, provider: this.kind, state },
+    )
+  }
+
+  private notRunning(instance: DockerInstance): EnvironmentError {
+    return this.invalidState(instance, 'stopped')
+  }
+
+  private releasedWhileOpening(instance: DockerInstance): EnvironmentError {
+    return new EnvironmentError(
+      `Docker environment instance '${instance.name}' was released while its helper session was opening.`,
+      'ENVIRONMENT_INVALID_STATE',
+      { environmentId: instance.id, provider: this.kind, state: 'stopped' },
+    )
+  }
+
+  /** Run `work`, converting an Engine failure to the provider's structured error; other errors pass through. */
+  private async guard<T>(id: EnvironmentId | undefined, action: string, work: () => Promise<T>): Promise<T> {
+    try {
+      return await work()
+    } catch (error: unknown) {
+      throw this.translate(error, id, action)
+    }
+  }
+
+  private translate(error: unknown, id: EnvironmentId | undefined, action: string): unknown {
+    if (!(error instanceof EngineError)) return error
+    return new EnvironmentError(
+      `Docker environment could not ${action}: ${error.message}`,
+      'ENVIRONMENT_PROVIDER_UNAVAILABLE',
+      { environmentId: id, provider: this.kind, cause: error },
+    )
+  }
+
+  private async afterFailedCreate(error: unknown, undo: readonly (() => Promise<void>)[], id: EnvironmentId): Promise<unknown> {
+    const cleanup: unknown[] = []
+    for (const step of [...undo].reverse()) await attempt(cleanup, step)
+    if (cleanup.length === 0) return error
+    return new EnvironmentError(
+      `Docker environment '${id}' failed to be created and ${cleanup.length} created object(s) could not be removed; they carry the name prefix label and are listed by listOwned().`,
+      'ENVIRONMENT_PROVIDER_UNAVAILABLE',
+      { environmentId: id, provider: this.kind, cause: new AggregateError([error, ...cleanup]) },
+    )
+  }
+
+  private async ensureImage(ref: string, signal?: AbortSignal): Promise<void> {
+    if (await this.engine.hasImage(ref, signal)) return
+    if (this.docker.pull === 'never') {
+      throw new EnvironmentError(
+        `Image '${ref}' is not present on the container engine and \`pull\` is \`never\`; load it first.`,
+        'ENVIRONMENT_INPUT_INVALID',
+        { provider: this.kind },
+      )
+    }
+    await this.engine.pullImage(ref, this.docker.platform, this.docker.pullTimeoutMs, signal)
+  }
+
+  /** Attach egress, then create the container; the attachment is released when creation fails. */
+  private async buildContainer(instance: DockerInstance, spec: EnvironmentSpec, signal?: AbortSignal): Promise<void> {
+    const names = namesOf(this.docker.namePrefix, instance.id)
+    const egress = await this.egress?.attach({ environmentId: instance.id, networkName: names.network, policy: spec.network }, signal)
+    const socketDirectory = join(this.docker.socketRoot, instance.id)
+    const body = containerBody({ docker: this.docker, spec, id: instance.id, socketDirectory, egress })
+    try {
+      await this.engine.createContainer(names.container, body, this.docker.platform, signal)
+    } catch (error: unknown) {
+      await egress?.release()
+      throw error
+    }
+    instance.egress = egress
+  }
+
+  private async ensureContainerRunning(instance: DockerInstance, signal?: AbortSignal): Promise<void> {
+    const state = await this.engine.inspectContainer(instance.name, signal)
+    if (state === undefined) {
+      throw new EnvironmentError(
+        `Docker environment instance '${instance.name}' no longer exists on the container engine; destroy the environment and provision it again.`,
+        'ENVIRONMENT_PROVIDER_UNAVAILABLE',
+        { environmentId: instance.id, provider: this.kind },
+      )
+    }
+    if (!state.running) await this.engine.startContainer(instance.name, signal)
+  }
+
+  /** Close handles, cancel and release the helper session, then stop the container even when the release failed. */
+  private async halt(instance: DockerInstance): Promise<void> {
+    instance.running = false
+    for (const close of [...instance.connections]) close()
+    instance.openAbort?.abort(new Error('Docker environment instance was released.'))
+    // A cancelled or failed open already reported its error to the callers waiting on it.
+    if (instance.opening !== undefined) await instance.opening.then(undefined, () => undefined)
+    const helper = instance.helper
+    instance.helper = undefined
+    try {
+      await helper?.dispose()
+    } finally {
+      await this.engine.stopContainer(instance.name, this.docker.stopTimeoutSeconds)
+    }
+  }
+
+  /**
+   * Share one handshake among all callers. A caller's `signal` only stops that caller from waiting;
+   * the handshake itself is cancelled by {@link halt}.
+   */
+  private openHelper(instance: DockerInstance, signal?: AbortSignal): Promise<HelperConnection> {
+    if (instance.helper !== undefined) return Promise.resolve(instance.helper)
+    if (instance.opening === undefined) {
+      const openAbort = new AbortController()
+      instance.openAbort = openAbort
+      instance.opening = this.openOnce(instance, openAbort.signal).finally(() => {
+        instance.opening = undefined
+        instance.openAbort = undefined
+      })
+    }
+    return waitUnlessAborted(instance.opening, signal)
+  }
+
+  private async openOnce(instance: DockerInstance, signal: AbortSignal): Promise<HelperConnection> {
+    let client: HelperConnection | undefined
+    try {
+      await this.ensureContainerRunning(instance, signal)
+      const helperHash = await this.readHelperHash(instance, signal)
+      client = this.helpers(this.transportOf(instance), {
+        launch: { kind: 'executable' },
+        helperHash,
+        workspace: this.docker.workspacePath,
+        requestTimeoutMs: this.docker.requestTimeoutMs,
+        maxFrameBytes: this.docker.maxFrameBytes,
+        maxPending: this.docker.maxPending,
+        leaseMs: this.docker.leaseMs,
+      })
+      await waitUnlessAborted(client.ready, signal)
+    } catch (error: unknown) {
+      await client?.dispose().then(undefined, () => undefined)
+      if (signal.aborted) throw this.releasedWhileOpening(instance)
+      throw new EnvironmentError(
+        `Docker environment instance '${instance.name}' did not verify its helper: ${error instanceof Error ? error.message : String(error)}`,
+        'ENVIRONMENT_PROVIDER_UNAVAILABLE',
+        { environmentId: instance.id, provider: this.kind, cause: error },
+      )
+    }
+    instance.helper = client
+    return client
+  }
+
+  private transportOf(instance: DockerInstance): ExecStdioTransport {
+    return new ExecStdioTransport(resolveExecStdioTransportConfig({
+      socketDirectory: join(this.docker.socketRoot, instance.id),
+      requestTimeoutMs: this.docker.requestTimeoutMs,
+      openExec: signal => this.engine.openExecSession(
+        instance.name,
+        [this.docker.helperPath],
+        { env: ['NODE_OPTIONS=--disable-sigusr1'] },
+        signal,
+      ),
+    }))
+  }
+
+  /**
+   * Read the helper digest recorded in the image. The root filesystem is read-only and the integrity
+   * file belongs to root, so a tool running as the container user cannot change it.
+   */
+  private async readHelperHash(instance: DockerInstance, signal: AbortSignal): Promise<string> {
+    const result = await this.engine.exec(instance.name, ['cat', this.docker.helperIntegrityPath], { signal })
+    const hash = result.stdout.trim()
+    if (result.exitCode !== 0 || !HELPER_HASH.test(hash)) {
+      throw new EnvironmentError(
+        'The image has no readable helper integrity file holding a lowercase SHA-256.',
+        'ENVIRONMENT_PROVIDER_UNAVAILABLE',
+        { environmentId: instance.id, provider: this.kind },
+      )
+    }
+    return hash
+  }
+}
+
+function unavailable(reason: string): ProbeResult {
+  return { available: false, isolation: 'container', reason }
+}
+
+function newInstance(id: EnvironmentId, name: string, spec: EnvironmentSpec, running: boolean): DockerInstance {
+  return { id, name, spec, running, egress: undefined, helper: undefined, opening: undefined, openAbort: undefined, connections: new Set() }
+}
+
+/** Run one cleanup step and record its failure instead of throwing, so independent steps all run. */
+async function attempt(failures: unknown[], work: () => Promise<void>): Promise<void> {
+  try {
+    await work()
+  } catch (error: unknown) {
+    failures.push(error)
+  }
+}
+
+/** Reject when `signal` aborts while `promise` is pending, without cancelling `promise`. */
+async function waitUnlessAborted<T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  if (signal === undefined) return await promise
+  const aborted = Promise.withResolvers<never>()
+  const onAbort = (): void => { aborted.reject(abortErrorOf(signal)) }
+  signal.addEventListener('abort', onAbort, { once: true })
+  try {
+    return await Promise.race([promise, aborted.promise])
+  } finally {
+    signal.removeEventListener('abort', onAbort)
+  }
+}

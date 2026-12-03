@@ -1,0 +1,98 @@
+import { describe, expect, it } from 'vitest'
+import { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
+import { containerBody, environmentIdOf, labelsOf, namesOf, volumeNameOf, type EgressAttachment } from '../src/index.ts'
+import { dockerSpec, ENV_ID, IMAGE, specFor } from './support/fixtures.ts'
+
+const docker = dockerSpec('/run/docker.sock', '/run/user/1/cantilune-environments')
+
+function bodyOf(options: { egress?: EgressAttachment; spec?: ReturnType<typeof specFor>; docker?: typeof docker } = {}) {
+  return containerBody({
+    docker: options.docker ?? docker,
+    spec: options.spec ?? specFor(),
+    id: ENV_ID,
+    socketDirectory: '/run/user/1/cantilune-environments/env_1',
+    egress: options.egress,
+  }) as { HostConfig: Record<string, unknown> } & Record<string, unknown>
+}
+
+describe('container names and labels', () => {
+  it('derives deterministic names scoped by environment id', () => {
+    expect(namesOf('cantilune', ENV_ID)).toEqual({ container: 'cantilune-env_1', network: 'cantilune-net-env_1' })
+    expect(volumeNameOf('cantilune', ENV_ID, 'workspace')).toBe('cantilune-vol-env_1-workspace')
+    expect(labelsOf('cantilune', ENV_ID)).toEqual({ 'cantilune.prefix': 'cantilune', 'cantilune.environment': 'env_1' })
+  })
+
+  it('recovers the environment id only from names made under the prefix', () => {
+    expect(environmentIdOf('cantilune', 'cantilune-env_1')).toBe('env_1')
+    expect(environmentIdOf('cantilune', 'other-env_1')).toBeUndefined()
+    expect(environmentIdOf('cantilune', 'cantilune-')).toBeUndefined()
+    expect(namesOf('cantilune', EnvironmentId('env_2')).container).toBe('cantilune-env_2')
+  })
+})
+
+describe('container create document', () => {
+  it('is unprivileged, off the host network, capability-free, and read-only with default confinement profiles', () => {
+    const body = bodyOf()
+    expect(body.Image).toBe(IMAGE)
+    expect(body.User).toBe('1000:1000')
+    expect(body.WorkingDir).toBe('/workspace')
+    expect(body.HostConfig).toMatchObject({
+      Privileged: false,
+      NetworkMode: 'cantilune-net-env_1',
+      ReadonlyRootfs: true,
+      CapDrop: ['ALL'],
+      SecurityOpt: ['no-new-privileges:true'],
+      Init: true,
+      IpcMode: 'private',
+      PidMode: '',
+      RestartPolicy: { Name: 'no' },
+      PidsLimit: 512,
+      Memory: 1024 * 1024 * 1024,
+      MemorySwap: 1024 * 1024 * 1024,
+      NanoCpus: 2_000_000_000,
+      ExtraHosts: [],
+      Tmpfs: { '/tmp': 'rw,nosuid,nodev,size=256m', '/var/tmp': 'rw,nosuid,nodev,size=256m' },
+    })
+    expect(body.HostConfig).not.toHaveProperty('CapAdd')
+    expect(body.HostConfig).not.toHaveProperty('Runtime')
+    expect(body.HostConfig).not.toHaveProperty('DeviceRequests')
+    expect(body.HostConfig).not.toHaveProperty('Devices')
+    expect(JSON.stringify(body)).not.toMatch(/unconfined|"host"|--privileged/u)
+    expect(body.Env).toEqual([])
+  })
+
+  it('mounts environment-scoped volumes and only the helper socket directory from the Host', () => {
+    const spec = specFor({ volumes: [
+      { name: 'workspace', mountPath: '/workspace', readOnly: false },
+      { name: 'cache', mountPath: '/cache', readOnly: true },
+    ] })
+    expect(bodyOf({ spec }).HostConfig.Mounts).toEqual([
+      { Type: 'volume', Source: 'cantilune-vol-env_1-workspace', Target: '/workspace', ReadOnly: false, VolumeOptions: { Labels: labelsOf('cantilune', ENV_ID) } },
+      { Type: 'volume', Source: 'cantilune-vol-env_1-cache', Target: '/cache', ReadOnly: true, VolumeOptions: { Labels: labelsOf('cantilune', ENV_ID) } },
+      { Type: 'bind', Source: '/run/user/1/cantilune-environments/env_1', Target: '/run/cantilune-helper', ReadOnly: false },
+    ])
+  })
+
+  it('adds the runtime class and GPU request only when configured', () => {
+    const gpu = specFor({ resources: { cpus: 0.5, memoryMiB: 512, gpus: 2 } })
+    const body = bodyOf({ spec: gpu, docker: dockerSpec('/run/docker.sock', '/srv/s', { runtimeClass: 'runsc', gpuDriver: 'cdi' }) })
+    expect(body.HostConfig).toMatchObject({
+      Runtime: 'runsc',
+      DeviceRequests: [{ Driver: 'cdi', Count: 2, Capabilities: [['gpu']] }],
+      NanoCpus: 500_000_000,
+    })
+  })
+
+  it('applies an egress attachment: variables, hosts, and read-only mounts', () => {
+    const egress: EgressAttachment = {
+      env: { HTTPS_PROXY: 'http://gateway.cantilune.internal:3128' },
+      extraHosts: ['gateway.cantilune.internal:172.30.0.2'],
+      mounts: [{ source: '/run/cantilune/gateway.sock', target: '/run/gateway.sock', readOnly: true }],
+      release: () => Promise.resolve(),
+    }
+    const body = bodyOf({ egress })
+    expect(body.Env).toEqual(['HTTPS_PROXY=http://gateway.cantilune.internal:3128'])
+    expect(body.HostConfig).toMatchObject({ ExtraHosts: ['gateway.cantilune.internal:172.30.0.2'] })
+    expect(body.HostConfig.Mounts).toContainEqual({ Type: 'bind', Source: '/run/cantilune/gateway.sock', Target: '/run/gateway.sock', ReadOnly: true })
+  })
+})

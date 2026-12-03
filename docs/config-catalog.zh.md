@@ -1628,6 +1628,74 @@ export type EgressPosture = 'balanced' | 'strict' | 'disabled'
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-environment -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-environment-docker -->
+<a id="moonweaveaidsh-experimental-environment-docker"></a>
+
+## `@moonweaveai/dsh-experimental-environment-docker`
+
+- `inject`: `environments`
+- `source`: [`packages/experimental/environment-docker/src/config.ts:20`](../packages/experimental/environment-docker/src/config.ts)
+
+```ts config-catalog
+/** Deployment configuration of `@moonweaveai/dsh-experimental-environment-docker`. */
+export interface Config {
+  /** Engine Unix socket; empty reads `DOCKER_HOST` (`unix://` only) at load. */
+  socketPath: string
+  /** Engine API version prefix, `1.41` or newer. */
+  apiVersion: string
+  /** Prefix of container, network, and volume names. */
+  namePrefix: string
+  /** Host directory for per-environment helper socket directories; empty uses `$XDG_RUNTIME_DIR` or the temporary directory. */
+  socketRoot: string
+  /** Non-root user (and optional group) the helper and tools run as. */
+  user: string
+  /** In-container workspace path. */
+  workspacePath: string
+  /** In-image helper path. */
+  helperPath: string
+  /** In-image helper SHA-256 file path. */
+  helperIntegrityPath: string
+  /** `require` refuses rootful daemons at probe time. */
+  rootlessDaemon: RootlessDaemonPolicy
+  /** OCI runtime such as `runsc` or `kata`; empty selects the Engine default. */
+  runtimeClass: string
+  /** Pull and run platform; empty selects the Engine's own. */
+  platform: DockerPlatform | ''
+  /** `missing` pulls absent images; `never` fails instead. */
+  pull: PullPolicy
+  /** Device driver for GPU requests. */
+  gpuDriver: string
+  /** Maximum processes per container. */
+  pidsLimit: number
+  /** Writable tmpfs paths over the read-only root. */
+  tmpfs: string[]
+  /** Size of each tmpfs in MiB. */
+  tmpfsSizeMiB: number
+  /** Deadline of one Engine API request in milliseconds. */
+  requestTimeoutMs: number
+  /** Deadline of one image pull in milliseconds. */
+  pullTimeoutMs: number
+  /** Seconds a container gets to stop before it is killed. */
+  stopTimeoutSeconds: number
+  /** Maximum JSON payload bytes per helper frame. */
+  maxFrameBytes: number
+  /** Maximum concurrent ordinary helper requests. */
+  maxPending: number
+  /** Helper lease in milliseconds. */
+  leaseMs: number
+}
+
+/** Whether a rootful Engine daemon is acceptable. */
+export type RootlessDaemonPolicy = 'any' | 'require'
+
+/** Platforms the Engine can be asked to pull and run. */
+export type DockerPlatform = 'linux/amd64' | 'linux/arm64'
+
+/** Image acquisition policy. */
+export type PullPolicy = 'missing' | 'never'
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-environment-docker -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-environment-images -->
 <a id="moonweaveaidsh-experimental-environment-images"></a>
 

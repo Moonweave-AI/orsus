@@ -1,0 +1,183 @@
+/**
+ * Types shared by the Docker-compatible environment provider: resolved settings, Host facts,
+ * Engine API results, and the egress attachment seam.
+ * @module @moonweaveai/dsh-experimental-environment-docker/types
+ */
+
+import type { EgressPolicyRef, EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
+
+/** Platforms the Engine can be asked to pull and run. */
+export type DockerPlatform = 'linux/amd64' | 'linux/arm64'
+
+/** Whether a rootful Engine daemon is acceptable. */
+export type RootlessDaemonPolicy = 'any' | 'require'
+
+/** Image acquisition policy. */
+export type PullPolicy = 'missing' | 'never'
+
+/** Host facts read once at load so resolution never reads the process environment. */
+export interface HostFacts {
+  /** Value of `DOCKER_HOST`, or `undefined` when unset. */
+  readonly dockerHost: string | undefined
+  /** Value of `XDG_RUNTIME_DIR`, or `undefined` when unset. */
+  readonly runtimeDir: string | undefined
+  /** Operating-system temporary directory. */
+  readonly tmpDir: string
+}
+
+/** Validated settings of the provider; every field is explicit. */
+export interface DockerSpec {
+  /** Absolute path of the Engine Unix socket. */
+  readonly socketPath: string
+  /** Engine API version prefix, for example `1.41`. */
+  readonly apiVersion: string
+  /** Prefix of container, network, and volume names and the `cantilune.prefix` label. */
+  readonly namePrefix: string
+  /** Absolute Host directory holding one helper socket directory per environment. */
+  readonly socketRoot: string
+  /** User and optional group the helper and tools run as; never root. */
+  readonly user: string
+  /** Absolute in-container working directory reported as the environment workspace. */
+  readonly workspacePath: string
+  /** Absolute in-image path of the helper executable. */
+  readonly helperPath: string
+  /** Absolute in-image path of the helper's SHA-256 file. */
+  readonly helperIntegrityPath: string
+  /** Whether a rootful daemon is refused by the probe. */
+  readonly rootlessDaemon: RootlessDaemonPolicy
+  /** OCI runtime name such as `runsc` or `kata`; empty selects the Engine default. */
+  readonly runtimeClass: string
+  /** Platform passed to pulls and container creation; empty selects the Engine's own. */
+  readonly platform: DockerPlatform | ''
+  /** Whether a missing image is pulled. */
+  readonly pull: PullPolicy
+  /** Engine device driver used when an environment requests GPUs. */
+  readonly gpuDriver: string
+  /** Maximum processes per container. */
+  readonly pidsLimit: number
+  /** In-container paths mounted as writable tmpfs over the read-only root. */
+  readonly tmpfs: readonly string[]
+  /** Size of each tmpfs mount in MiB. */
+  readonly tmpfsSizeMiB: number
+  /** Deadline of one Engine API request in milliseconds. */
+  readonly requestTimeoutMs: number
+  /** Deadline of one image pull in milliseconds. */
+  readonly pullTimeoutMs: number
+  /** Seconds a container gets to stop before it is killed. */
+  readonly stopTimeoutSeconds: number
+  /** Maximum JSON payload bytes per helper frame. */
+  readonly maxFrameBytes: number
+  /** Maximum concurrent ordinary helper requests. */
+  readonly maxPending: number
+  /** Helper lease in milliseconds. */
+  readonly leaseMs: number
+}
+
+/** Engine flavors told apart by `/version` and `/info`. */
+export type EngineFlavor = 'docker-engine' | 'podman' | 'orbstack' | 'colima' | 'docker-desktop' | 'unknown'
+
+/** What the probe learned about the Engine behind the socket. */
+export interface EngineDescription {
+  /** Engine flavor. */
+  readonly flavor: EngineFlavor
+  /** Engine product version. */
+  readonly version: string
+  /** Newest Engine API version the daemon speaks. */
+  readonly apiVersion: string
+  /** Whether the daemon runs without root. */
+  readonly rootless: boolean
+  /** OCI runtime names the daemon can start containers with. */
+  readonly runtimes: readonly string[]
+}
+
+/** Output of a command run inside a container. */
+export interface ExecResult {
+  /** Exit status of the command. */
+  readonly exitCode: number
+  /** Captured standard output, decoded as UTF-8. */
+  readonly stdout: string
+  /** Captured standard error, decoded as UTF-8. */
+  readonly stderr: string
+}
+
+/** Options of one command run inside a container. */
+export interface ExecOptions {
+  /** User to run as; defaults to the container's user. */
+  readonly user?: string | undefined
+  /** Working directory; defaults to the container's. */
+  readonly workingDir?: string | undefined
+  /** Environment entries of the form `NAME=value`. */
+  readonly env?: readonly string[] | undefined
+  /** Cancels the command's request; the process keeps running if it already started. */
+  readonly signal?: AbortSignal | undefined
+}
+
+/** Facts about a container read back from the Engine. */
+export interface ContainerState {
+  /** Engine container id. */
+  readonly id: string
+  /** Whether the container is running. */
+  readonly running: boolean
+  /** Labels set at creation. */
+  readonly labels: Readonly<Record<string, string>>
+}
+
+/** Names of the Engine objects labeled as owned by this provider's name prefix. */
+export interface OwnedObjects {
+  /** Container names. */
+  readonly containers: readonly string[]
+  /** Network names. */
+  readonly networks: readonly string[]
+  /** Volume names. */
+  readonly volumes: readonly string[]
+}
+
+/** Bind mount an egress attachment adds to the container. */
+export interface EgressMount {
+  /** Absolute Host path. */
+  readonly source: string
+  /** Absolute in-container path. */
+  readonly target: string
+  /** Whether the mount is read-only inside the container. */
+  readonly readOnly: boolean
+}
+
+/** Inputs for attaching one environment's internal network to an egress gateway. */
+export interface EgressRequest {
+  /** Environment the network belongs to. */
+  readonly environmentId: EnvironmentId
+  /** Name of the environment's internal network. */
+  readonly networkName: string
+  /** Policy recorded in the environment's spec. */
+  readonly policy: EgressPolicyRef
+}
+
+/** Container settings and teardown handle returned by an egress attachment. */
+export interface EgressAttachment {
+  /** Variables added to the container environment, for example proxy settings. */
+  readonly env: Readonly<Record<string, string>>
+  /** `host:ip` entries added to the container hosts file, for example `gateway.cantilune.internal`. */
+  readonly extraHosts: readonly string[]
+  /** Bind mounts added to the container, for example the credential-gateway Unix socket. */
+  readonly mounts: readonly EgressMount[]
+  /**
+   * Detach the network from the gateway.
+   * @returns resolution once the gateway no longer routes for the network.
+   */
+  release(): Promise<void>
+}
+
+/**
+ * Egress gateway the provider attaches each environment network to. Without one, the internal
+ * network has no route out and every egress posture behaves as `disabled`.
+ */
+export interface EgressSeam {
+  /**
+   * Connect an environment's internal network to the egress proxy and credential gateway.
+   * Called while the environment is created or its container is recreated, before the container exists.
+   * @param request - environment, network, and policy.
+   * @param signal - cancels the attachment.
+   * @returns container settings and a teardown handle the provider releases on removal or disposal.
+   */
+  attach(request: EgressRequest, signal?: AbortSignal): Promise<EgressAttachment>
+}

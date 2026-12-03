@@ -1,0 +1,103 @@
+import { describe, expect, it } from 'vitest'
+import { Config, CONFIG_KEYS, resolveDockerSpec, type ConfigInput, type HostFacts } from '../src/index.ts'
+
+const HOST: HostFacts = { dockerHost: 'unix:///run/user/1000/docker.sock', runtimeDir: '/run/user/1000', tmpDir: '/tmp' }
+
+function resolve(input: ConfigInput = {}, host: HostFacts = HOST) {
+  return resolveDockerSpec(Config(input), host)
+}
+
+describe('docker provider configuration', () => {
+  it('keeps the known-key list equal to the schema', () => {
+    expect([...CONFIG_KEYS].sort()).toEqual(Object.keys(Config.dict ?? {}).sort())
+  })
+
+  it('resolves rootless, non-privileged defaults from DOCKER_HOST and the runtime directory', () => {
+    expect(resolve()).toEqual({
+      socketPath: '/run/user/1000/docker.sock',
+      apiVersion: '1.41',
+      namePrefix: 'cantilune',
+      socketRoot: '/run/user/1000/cantilune-environments',
+      user: '1000:1000',
+      workspacePath: '/workspace',
+      helperPath: '/opt/cantilune/helper',
+      helperIntegrityPath: '/opt/cantilune/helper.sha256',
+      rootlessDaemon: 'any',
+      runtimeClass: '',
+      platform: '',
+      pull: 'missing',
+      gpuDriver: 'nvidia',
+      pidsLimit: 512,
+      tmpfs: ['/tmp', '/var/tmp'],
+      tmpfsSizeMiB: 256,
+      requestTimeoutMs: 30_000,
+      pullTimeoutMs: 600_000,
+      stopTimeoutSeconds: 10,
+      maxFrameBytes: 4 * 1024 * 1024,
+      maxPending: 32,
+      leaseMs: 60_000,
+    })
+  })
+
+  it('falls back to the temporary directory without a runtime directory', () => {
+    expect(resolve({}, { ...HOST, runtimeDir: undefined }).socketRoot).toBe('/tmp/cantilune-environments')
+  })
+
+  it('prefers explicit paths over Host facts and accepts both socket spellings', () => {
+    expect(resolve({ socketPath: '/var/run/podman.sock', socketRoot: '/srv/socks' })).toMatchObject({
+      socketPath: '/var/run/podman.sock',
+      socketRoot: '/srv/socks',
+    })
+    expect(resolve({ socketPath: 'unix:///var/run/docker.sock' }).socketPath).toBe('/var/run/docker.sock')
+    expect(resolve({}, { ...HOST, dockerHost: '/var/run/docker.sock' }).socketPath).toBe('/var/run/docker.sock')
+  })
+
+  it.each([
+    ['no socket anywhere', {}, { ...HOST, dockerHost: undefined }, 'set `socketPath` or `DOCKER_HOST`'],
+    ['empty DOCKER_HOST', {}, { ...HOST, dockerHost: '' }, 'set `socketPath` or `DOCKER_HOST`'],
+    ['TCP DOCKER_HOST', {}, { ...HOST, dockerHost: 'tcp://127.0.0.1:2375' }, 'only Unix sockets are supported'],
+    ['SSH socketPath', { socketPath: 'ssh://host' }, HOST, 'only Unix sockets are supported'],
+    ['relative socketPath', { socketPath: 'docker.sock' }, HOST, '`socketPath` must be an absolute path'],
+    ['relative socketRoot', { socketRoot: 'socks' }, HOST, '`socketRoot` must be an absolute path'],
+    ['unix:// without a path', { socketPath: 'unix://rel' }, HOST, '`socketPath` must be an absolute path'],
+    ['old API', { apiVersion: '1.40' }, HOST, '`apiVersion` must be 1.41 or newer'],
+    ['malformed API', { apiVersion: 'v1.41' }, HOST, '`apiVersion` must be 1.41 or newer'],
+    ['bad prefix', { namePrefix: 'Bad Prefix' }, HOST, '`namePrefix`'],
+    ['root user', { user: '0' }, HOST, '`user` must not be root'],
+    ['root user by name', { user: 'root:wheel' }, HOST, '`user` must not be root'],
+    ['malformed user', { user: 'a b' }, HOST, '`user` must be a numeric id or name'],
+    ['relative workspace', { workspacePath: 'workspace' }, HOST, '`workspacePath` must be an absolute path'],
+    ['workspace at root', { workspacePath: '/' }, HOST, '`workspacePath` must not be the filesystem root'],
+    ['helper in the reserved socket directory', { helperPath: '/run/cantilune-helper/helper' }, HOST, '`helperPath`'],
+    ['relative integrity path', { helperIntegrityPath: 'sha' }, HOST, '`helperIntegrityPath`'],
+    ['bad runtime class', { runtimeClass: '-runsc' }, HOST, '`runtimeClass` must be a plain runtime name'],
+    ['bad GPU driver', { gpuDriver: '' }, HOST, '`gpuDriver` must be a plain driver name'],
+    ['relative tmpfs', { tmpfs: ['tmp'] }, HOST, '`tmpfs` must be an absolute path'],
+    ['duplicate tmpfs', { tmpfs: ['/tmp', '/tmp'] }, HOST, '`tmpfs` repeats a path'],
+    ['tiny pids limit', { pidsLimit: 1 }, HOST, '`pidsLimit` must be an integer from 16'],
+    ['zero tmpfs size', { tmpfsSizeMiB: 0 }, HOST, '`tmpfsSizeMiB`'],
+    ['zero request timeout', { requestTimeoutMs: 0 }, HOST, '`requestTimeoutMs`'],
+    ['oversized pull timeout', { pullTimeoutMs: 2_147_483_648 }, HOST, '`pullTimeoutMs`'],
+    ['negative stop timeout', { stopTimeoutSeconds: -1 }, HOST, '`stopTimeoutSeconds`'],
+    ['zero frame limit', { maxFrameBytes: 0 }, HOST, '`maxFrameBytes`'],
+    ['too many pending', { maxPending: 129 }, HOST, '`maxPending`'],
+    ['short lease', { leaseMs: 100 }, HOST, '`leaseMs`'],
+  ] satisfies [string, ConfigInput, HostFacts, string][])('fails at load for %s', (_label, input, host, message) => {
+    expect(() => resolve(input, host)).toThrow(message)
+  })
+
+  it('rejects unknown keys', () => {
+    expect(() => resolveDockerSpec(Object.assign(Config({}), { surprise: 1 }), HOST)).toThrow('unknown config key "surprise"')
+  })
+
+  it('accepts a runtime class, a platform, a custom prefix, and an empty tmpfs list', () => {
+    expect(resolve({ runtimeClass: 'runsc', platform: 'linux/arm64', namePrefix: 'dsh-1', tmpfs: [], pull: 'never', rootlessDaemon: 'require' })).toMatchObject({
+      runtimeClass: 'runsc',
+      platform: 'linux/arm64',
+      namePrefix: 'dsh-1',
+      tmpfs: [],
+      pull: 'never',
+      rootlessDaemon: 'require',
+    })
+  })
+})

@@ -17,6 +17,9 @@
 /agent-environments/leases-idle-suspend-and-host-limits:
   en: 91cf13f00c315e91
   zh: 489dee727096d8f6
+/agent-environments/docker-compatible-provider:
+  en: f2d38692903354a6
+  zh: 1e2b5ac990df519d
 /agent-environments/error-codes:
   en: df7ecc4e6a0eabc6
   zh: a5bd0f8a81cabda9

@@ -1,0 +1,136 @@
+---
+description: "兼容 Docker 的环境提供方：将智能体环境作为无 root、非特权容器运行在每个环境独立的内部网络上，经 Engine API Unix 套接字控制。"
+kind: "package-reference"
+---
+
+# @moonweaveai/dsh-experimental-environment-docker
+
+[English](README.md) | 中文
+
+## 概述
+
+向 `ctx.environments` 注册 `docker` 提供方（`isolation: 'container'`）。每个环境是兼容 Docker 的 Engine（Docker Engine、无 root Podman、OrbStack、Colima、Docker Desktop）上的一个容器，通过其 Unix 套接字以 Engine HTTP API 访问，从不经由 CLI。容器以非 root 用户运行，没有特权、宿主网络或 capability，根文件系统只读并使用具名卷，且位于每个环境独立、没有出站路由的内部网络上。`connect()` 返回传输为 `exec-stdio` 的 `remote-helper` 连接，连向镜像中安装的辅助程序。
+
+## 目录
+
+- [使用本包](#use-this-package)
+- [理解实现](#understand-the-implementation)
+- [延伸阅读](#further-exploration)
+- [模型体验](#model-experience)
+- [已知限制与延后工作](#known-limitations-and-deferred-work)
+- [开发笔记](#dev-note)
+
+-----
+
+<a id="use-this-package"></a>
+## 使用本包
+
+### 何时选择
+
+当智能体需要在已运行兼容 Docker 的 Engine 的机器上拥有自己的持久计算机，使其文件、进程与网络与 Host 及其他智能体隔开时，选择本包。镜像必须按摘要锁定，并在 `/opt/cantilune/helper` 携带辅助程序，其 SHA-256 位于同一目录，如 `@moonweaveai/dsh-experimental-environment-images` 的 `env-core` 镜像。macOS 上若已安装 `apple-container`，请优先使用它；Docker Desktop、OrbStack 或 Colima 的 Engine 套接字可用于控制，但辅助程序的数据流需要 Host 与容器共享的套接字目录，macOS 上基于虚拟机的 Engine 无法提供。
+
+### 最小配置
+
+```yaml
+- name: '@moonweaveai/dsh-experimental-environment-docker'
+  config:
+    socketPath: /run/user/1000/podman/podman.sock
+```
+
+| 字段 | 默认值 | 含义 |
+|---|---|---|
+| `socketPath` | `''` | Engine Unix 套接字。为空时在加载时读取 `DOCKER_HOST`（仅 `unix://`）；两者都未设置则插件加载失败。 |
+| `apiVersion` | `1.41` | Engine API 版本前缀，须为 `1.41` 或更新。探测会拒绝 API 更旧的 Engine。 |
+| `namePrefix` | `cantilune` | 容器、网络与卷名称的前缀，也是 `cantilune.prefix` 标签的值。 |
+| `socketRoot` | `''` | 存放每个环境一个辅助程序套接字目录的 Host 目录。为空时使用 `$XDG_RUNTIME_DIR` 或临时目录，并拼接 `cantilune-environments`。它必须仅所有者可访问。 |
+| `user` | `1000:1000` | 容器的非 root 用户及可选的组；`0` 与 `root` 会被拒绝。 |
+| `workspacePath` | `/workspace` | 工作目录及上报的工作区路径。 |
+| `helperPath`、`helperIntegrityPath` | `/opt/cantilune/helper`、`/opt/cantilune/helper.sha256` | 镜像内的辅助程序及保存其 SHA-256 的文件。 |
+| `rootlessDaemon` | `any` | `require` 使探测拒绝以 root 运行的守护进程。 |
+| `runtimeClass` | `''` | OCI 运行时，例如 `runsc`（gVisor）或 `kata`；为空时选用 Engine 默认值。Engine 缺少它时探测失败。 |
+| `platform` | `''` | 拉取与创建所用的 `linux/amd64` 或 `linux/arm64`；为空时选用 Engine 自身的平台。 |
+| `pull` | `missing` | `never` 在镜像缺失时失败，而不是拉取。 |
+| `gpuDriver` | `nvidia` | 环境请求 GPU 时使用的设备驱动。 |
+| `pidsLimit`、`tmpfs`、`tmpfsSizeMiB` | `512`、`['/tmp', '/var/tmp']`、`256` | 进程数上限，以及只读根文件系统之上的可写 tmpfs 挂载。 |
+| `requestTimeoutMs`、`pullTimeoutMs`、`stopTimeoutSeconds` | `30000`、`600000`、`10` | 单次 Engine 请求的期限、单次拉取的期限与停止宽限期。 |
+| `maxFrameBytes`、`maxPending`、`leaseMs` | `4194304`、`32`、`60000` | 辅助程序的帧大小、并发与租约设置。 |
+
+本插件需要 `environments` 服务，因此请先挂载 `@moonweaveai/dsh-experimental-environment`，并将 `docker` 加入其 `providers` 列表。未知键、缺少套接字设置、非 Unix 的 `DOCKER_HOST`、早于 `1.41` 的 Engine API、root `user`、相对路径或保留路径、重复的 `tmpfs` 路径以及越界数值，在加载时失败。已配置但没有应答的套接字不会使加载失败；探测会报告它，`resolve()` 在 `ENVIRONMENT_PROVIDER_UNAVAILABLE` 中列出它。
+
+### 创建环境
+
+```ts
+const spec = await ctx.environments.resolve({
+  provider: 'docker',
+  image: ctx.environmentImages.resolve('env-core').ref,
+  volumes: [{ name: 'workspace', mountPath: '/workspace', readOnly: false }],
+})
+const record = await ctx.environments.provision(spec, owner, actor)
+const lease = await ctx.environments.lease(record.id, holder)
+const connection = lease.connection // { kind: 'remote-helper', transport: 'exec-stdio', connection, close() }
+```
+
+`provision()` 拉取缺失的镜像（除非 `pull` 为 `never`），然后创建网络、卷、套接字目录和一个已停止的容器。创建失败会移除已创建的对象；若该清理也失败，错误会说明还剩多少对象，`provider.listOwned()` 会列出它们的名称。
+
+<a id="understand-the-implementation"></a>
+## 理解实现
+
+**隔离默认值。** 每个容器创建时都带有 `Privileged: false`、使用用户自定义内部网络而非宿主网络、`CapDrop: ['ALL']`、`no-new-privileges`、Engine 默认的 seccomp 与 AppArmor 配置（绝不使用 `unconfined`）、只读根文件系统、私有 IPC、init 进程、进程数上限，以及来自规格的内存（无 swap）与 CPU 限制。可写空间只有规格中的具名卷和配置的 tmpfs 挂载。唯一挂载的 Host 路径是位于 `/run/cantilune-helper` 的每环境辅助程序套接字目录；`socketRoot` 以 `0700` 模式创建，其他用户可打开时会被拒绝，每个环境目录对所有用户可写，使映射后的无 root 用户能创建套接字，同时经由根目录仍不可被他人访问。
+
+**网络。** 每个环境拥有一个 `Internal` 桥接网络，因此容器没有默认路由，也没有外部 DNS。凭据网关工作包的出站网关通过 `createEnvironmentDockerPlugin` 的 `EgressSeam` 选项接入：创建或重建容器时，它收到网络名称与规格中的策略，返回要添加的环境变量、hosts 条目与挂载，以及一个释放句柄。没有该接入点时，每个 `network.posture` 的行为都等同于 `disabled`。
+
+**名称与卷。** 容器、网络与卷的名称由环境 id 派生（`<prefix>-<id>`、`<prefix>-net-<id>`、`<prefix>-vol-<id>-<name>`），并带有 `cantilune.prefix` 与 `cantilune.environment` 标签，因此无需保存状态即可移除。卷只属于一个环境；以 `keepVolumes` 保留的卷以该名称留在 Engine 中。
+
+**生命周期。** `start()` 启动容器；`stop()` 与空闲挂起先释放辅助程序会话，再停止容器，这会结束其进程但保留卷。`remove()` 先移除容器，失败则就此停止，然后依次处理网络、未保留的卷与套接字目录，逐项尝试并一并报告所有失败。`reconfigure()` 为替换后的镜像、卷列表或资源重建已停止的容器。`dispose()` 关闭会话、停止容器并释放出站接入；网络、卷与容器保留，持久为运行中的记录会在下一次 `connect()` 时重启其容器。
+
+**辅助程序连接。** `connect()` 从镜像读取辅助程序摘要，打开一个附带 stdio 的 `helperPath` exec，并向 `RemoteHelperClient` 提供 `exec-stdio` 传输，其数据流使用共享套接字目录。同一环境的所有句柄共用一个会话。Engine 的多路复用流在无 TTY 下解码，stderr 被丢弃。
+
+**探测。** `probe()` 读取 `/version` 与 `/info`，识别 Docker Engine、Podman、OrbStack、Colima 与 Docker Desktop，以及守护进程是否无 root。失败文本从不包含套接字路径或其他 Host 路径；Engine 的错误文本只保留在错误的 `detail` 上。
+
+<a id="further-exploration"></a>
+## 延伸阅读
+
+- [环境包](../environment/README.zh.md)：`ctx.environments` 服务、租约与宿主机容量限制。
+- [镜像目录](../environment-images/README.zh.md)：按摘要锁定的 `env-core`、`env-gui` 与 `env-gpu` 引用及共享缓存卷。
+- [远程辅助程序](../../ssh/remote-helper/README.zh.md)：此处使用的 `exec-stdio` 传输与辅助程序协议。
+- [环境子系统](../../../docs/subsystems/environments.zh.md)：生命周期状态机与提供方接口。
+
+<a id="model-experience"></a>
+## 模型体验
+
+### Docker 环境提供方
+
+#### 模型看到什么
+
+`docker` 提供方不注册提示文本或工具模式。挂载在已绑定环境之上的工具保持其名称与模式不变。
+
+#### Token 影响
+
+无直接 token 影响。
+
+#### KV 缓存影响
+
+本包不追加或修改任何模型可见消息，因此既有提示前缀仍可复用。
+
+## 已知限制与延后工作
+
+<a id="known-limitations-and-deferred-work"></a>
+
+- **凭据网关落地前没有出站路由。** 环境无法访问其内部网络之外的任何地址，包括包注册表，`balanced` 与 `strict` 姿态仅被记录，不被强制执行。网关工作包提供 `EgressSeam`。
+- **辅助程序的数据流需要共享的 Host 目录。** Docker Desktop、OrbStack、Colima 或 Podman machine 的 Engine 运行在虚拟机中，其绑定挂载无法把 Unix 套接字带回 Host，`connect()` 在那里失败；请使用原生 Linux Engine，或在 macOS 上使用 Apple container 提供方。
+- **没有快照。** `snapshot()` 与 `restore()` 以 `ENVIRONMENT_UNSUPPORTED_OPERATION` 失败；容器 commit 会漏掉保存工作成果的卷。
+- **卷只属于一个环境。** 提供方收不到所有者，因此镜像目录的每所有者 `/cache` 卷按环境各建一份，以 `keepVolumes` 保留的卷也不会被之后的环境接管。
+- **丢失的辅助程序会话不会被修复。** 辅助程序崩溃后请求持续失败，直到环境被挂起并重新租用；Engine API 没有 exec 终止操作，因此忽略 stdin EOF 的辅助程序会运行到其容器停止。
+- **镜像完整性依赖镜像本身。** 预期的辅助程序摘要读取自只读镜像根，非 root 用户无法修改；它并不证明镜像由可信配方构建。
+- **不支持私有注册表。** 拉取不发送注册表凭据；请先把私有镜像加载进 Engine，并设置 `pull: never`。
+- **`reconfigure()` 失败会留下没有容器的环境。** 旧容器在创建新容器之前被移除，因此请销毁该环境后重新创建。
+
+<a id="dev-note"></a>
+### 开发备注
+
+<details>
+<summary>维护者的工作上下文——点击展开</summary>
+
+无。
+
+</details>
