@@ -7,6 +7,7 @@
 import type { Context } from '@moonweaveai/cordis'
 import { hydrateProviderRecords } from '@moonweaveai/dsh-experimental-environment'
 import z from '@moonweaveai/schemastery'
+import { z as zod } from 'zod'
 import { SSH_ALIAS_PATTERN, type SshAliasConfig } from './alias.ts'
 import { sshConnectionLinks, type SshHelperLinkFactory } from './link.ts'
 import { SshEnvironmentProvider } from './provider.ts'
@@ -79,26 +80,49 @@ export interface EnvironmentSshPlugin {
 
 const HEX_64 = /^[0-9a-f]{64}$/
 
+/*
+ * Mirrors the field checks `SshConnection` applies when it constructs, so an alias that would fail on
+ * its first lease fails at load. Unknown keys are rejected because Schemastery keeps them.
+ */
+const absolutePath = zod.string().startsWith('/', 'must be an absolute remote path')
+const sha256 = zod.string().regex(HEX_64, 'must be a lowercase SHA-256')
+const aliasSchema = zod.object({
+  launch: zod.discriminatedUnion('kind', [
+    zod.object({
+      kind: zod.literal('node-script'),
+      node: absolutePath,
+      bootstrapPath: absolutePath.optional(),
+      bootstrapHash: sha256.optional(),
+    }).strict(),
+    zod.object({ kind: zod.literal('executable') }).strict(),
+  ]),
+  helper: absolutePath,
+  helperHash: sha256,
+  workspace: absolutePath,
+  requestTimeoutMs: zod.number().int().positive().max(2_147_483_647).optional(),
+  maxFrameBytes: zod.number().int().positive().max(64 * 1024 * 1024).optional(),
+  maxPending: zod.number().int().positive().max(128).optional(),
+  leaseMs: zod.number().int().min(3000).max(600_000).optional(),
+}).strict()
+
 function validateAlias(alias: string, config: SshAliasConfig): void {
   const where = `environment-ssh: alias "${alias}"`
   if (!SSH_ALIAS_PATTERN.test(alias)) {
     throw new Error(`${where} must start with a letter or digit and contain only letters, digits, '_', '.', and '-'`)
   }
-  for (const [field, value] of [['helper', config.helper], ['workspace', config.workspace]] as const) {
-    if (!value.startsWith('/')) throw new Error(`${where}: \`${field}\` must be an absolute remote path`)
+  const parsed = aliasSchema.safeParse(config)
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0] as (typeof parsed.error.issues)[number]
+    const field = issue.path.join('.')
+    if (issue.code === 'unrecognized_keys') {
+      throw new Error(`${where}: unknown key ${issue.keys.map(key => `"${field === '' ? key : `${field}.${key}`}"`).join(', ')}`)
+    }
+    throw new Error(`${where}: \`${field}\` ${issue.message}`)
   }
-  if (!HEX_64.test(config.helperHash)) throw new Error(`${where}: \`helperHash\` must be a lowercase SHA-256`)
   if (config.launch.kind === 'node-script') {
-    const { node, bootstrapPath, bootstrapHash } = config.launch
-    if (!node.startsWith('/')) throw new Error(`${where}: \`launch.node\` must be an absolute remote path`)
+    const { bootstrapPath, bootstrapHash } = config.launch
     if ((bootstrapPath === undefined) !== (bootstrapHash === undefined)) {
       throw new Error(`${where}: \`launch.bootstrapPath\` and \`launch.bootstrapHash\` must be set together`)
-    }
-    if (bootstrapPath !== undefined && !bootstrapPath.startsWith('/')) {
-      throw new Error(`${where}: \`launch.bootstrapPath\` must be an absolute remote path`)
-    }
-    if (bootstrapHash !== undefined && !HEX_64.test(bootstrapHash)) {
-      throw new Error(`${where}: \`launch.bootstrapHash\` must be a lowercase SHA-256`)
     }
   }
 }
@@ -147,8 +171,9 @@ function start(ctx: Context, config: Config, options: EnvironmentSshPluginOption
 
   hydrateProviderRecords(ctx.environments.list({ provider: provider.kind }), provider)
 
+  // Cordis runs the yielded disposers in reverse: the provider unregisters before its links are released.
   ctx.effect(function* () {
-    yield ctx.environments.registerProvider(provider)
     yield () => provider.dispose()
+    yield ctx.environments.registerProvider(provider)
   }, 'environment-ssh.provider')
 }

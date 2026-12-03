@@ -9,7 +9,7 @@ import {
   type RemoteHelperConnection,
 } from '@moonweaveai/dsh-experimental-environment'
 import { SshConnection, type Config as SshConfig } from '@moonweaveai/dsh-ssh'
-import { RemoteOperationError } from '@moonweaveai/dsh-remote-helper'
+import { RemoteHelperService, RemoteOperationError } from '@moonweaveai/dsh-remote-helper'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { Config, createEnvironmentSshPlugin, sshConnectionLinks, sshImageRef } from '../src/index.ts'
@@ -50,9 +50,15 @@ describe.skipIf(!enabled)('POSIX SSH runtime through the environment binding', (
       lease = await ctx.environments.lease(record.id, { id: 'e2e-turn', kind: 'session', priority: 'work' })
       const bound = sshConnection(lease.connection)
       expect(bound.transport).toBe('ssh')
+      // The lease's helper connection is the connection type the remote-helper providers consume.
+      await ctx.plugin(RemoteHelperService)
+      ctx.remoteHelper.registerConnection('environment', bound.connection)
+      expect(ctx.remoteHelper.requireConnection('environment')).toBe(bound.connection)
+      await expect(bound.connection.ready).resolves.toEqual(await direct.ssh.ready)
+      expect(bound.connection.ptcLaunch).toEqual(direct.ssh.ptcLaunch)
 
       const request = async (method: string, params: unknown) => ({
-        bound: await bound.request(method, params),
+        bound: await bound.connection.request(method, params, z.unknown()),
         direct: await direct.ssh.request(method, params, z.unknown()),
       })
       const resolved = await request('fs.resolve', { path: aliasConfig.workspace })
@@ -69,7 +75,7 @@ describe.skipIf(!enabled)('POSIX SSH runtime through the environment binding', (
       const missing = await request('fs.resolve', { path: `${aliasConfig.workspace}/environment-ssh-missing`, cwd: undefined })
       const missingTarget = missing.bound
       const codes = await Promise.all([
-        remoteErrorCode(bound.request('fs.readText', { target: missingTarget })),
+        remoteErrorCode(bound.connection.request('fs.readText', { target: missingTarget }, z.unknown())),
         remoteErrorCode(direct.ssh.request('fs.readText', { target: missingTarget }, z.unknown())),
       ])
       expect(codes[0]).toBe('FS_NOT_FOUND')
@@ -77,7 +83,7 @@ describe.skipIf(!enabled)('POSIX SSH runtime through the environment binding', (
 
       await ctx.environments.destroy(record.id, { kind: 'system', id: 'e2e' }, { keepVolumes: false })
       expect(lease.active).toBe(false)
-      await expect(bound.request('fs.stat', { target })).rejects.toThrow()
+      await expect(bound.connection.request('fs.stat', { target }, z.unknown())).rejects.toThrow()
     } finally {
       if (lease?.active === true) await lease.release()
       await direct.fiber.dispose()

@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Registers the `ssh` provider (`isolation: 'remote'`) with `ctx.environments`. Each configured SSH alias becomes a persistent environment record whose `connect()` returns a `remote-helper` connection with transport `ssh`, backed by one `@moonweaveai/dsh-ssh` helper session per running environment. Suspend, stop, and destroy release that session, which makes the helper clean up the remote ranges it manages; the remote host, its files, and its processes outside those ranges are never created, deleted, or stopped.
+Registers the `ssh` provider (`isolation: 'remote'`) with `ctx.environments`. Each configured SSH alias becomes a persistent environment record whose `connect()` returns a `remote-helper` connection with transport `ssh`, backed by one `@moonweaveai/dsh-ssh` helper session per running environment, as the `RemoteHelperConnection` of `@moonweaveai/dsh-remote-helper`. Suspend, stop, and destroy release that session, which makes the helper clean up the remote ranges it manages; the remote host, its files, and its processes outside those ranges are never created, deleted, or stopped.
 
 ## Table of Contents
 
@@ -52,7 +52,7 @@ Choose this package when an agent or work Session needs a reachable POSIX host, 
 | `aliases.<alias>.workspace` | required | Absolute remote default workspace, reported as the environment's workspace path. |
 | `aliases.<alias>.requestTimeoutMs`, `maxFrameBytes`, `maxPending`, `leaseMs` | `@moonweaveai/dsh-ssh` defaults | Passed through to the SSH connection unchanged. |
 
-The plugin requires the `environments` service, so mount `@moonweaveai/dsh-experimental-environment` first. Unknown keys, an empty alias map, invalid alias names, relative paths, malformed hashes, and unpaired bootstrap fields fail at load. Add `ssh` to the `providers` list of the environment plugin to let `resolve()` select it.
+The plugin requires the `environments` service, so mount `@moonweaveai/dsh-experimental-environment` first. Unknown keys (also inside an alias or its `launch`), an empty alias map, invalid alias names, relative paths, malformed hashes, out-of-range timeouts and frame limits, and unpaired bootstrap fields fail at load. Add `ssh` to the `providers` list of the environment plugin to let `resolve()` select it.
 
 ### Binding an alias
 
@@ -62,15 +62,15 @@ An environment names its alias through its image reference. `sshImageRef(alias)`
 const spec = await ctx.environments.resolve({ provider: 'ssh', image: sshImageRef('gpu-box') })
 const record = await ctx.environments.provision(spec, owner, actor)
 const lease = await ctx.environments.lease(record.id, holder)
-const connection = lease.connection // { kind: 'remote-helper', transport: 'ssh', request(), close() }
+const connection = lease.connection // { kind: 'remote-helper', transport: 'ssh', connection, close() }
 ```
 
-`connection.request(method, params, signal?)` sends one helper RPC and returns the raw response for the caller to validate; helper failures reach the caller as the `RemoteOperationError` that `@moonweaveai/dsh-remote-helper` raises. `provision()` rejects an image that names no configured alias with `ENVIRONMENT_INPUT_INVALID`.
+`connection.connection.request(method, params, zodResult, signal?)` sends one helper RPC and returns the response parsed by the caller's `zod` schema; helper failures reach the caller as the `RemoteOperationError` that `@moonweaveai/dsh-remote-helper` raises. `provision()` rejects an image that names no configured alias with `ENVIRONMENT_INPUT_INVALID`.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
-**Lifecycle.** `create()` records the alias and its workspace without contacting the host. `start()`, run by the first lease, opens one verified helper link per environment; a host that is unreachable or whose helper digest differs fails the lease with `ENVIRONMENT_PROVIDER_UNAVAILABLE`, which the service records as a `failed` environment. Every connection handle of one environment shares that link. `stop()`, `pause()` (idle suspend), and `remove()` close the handles and dispose the link; the next lease opens a new one.
+**Lifecycle.** `create()` records the alias and its workspace without contacting the host. `start()`, run by the first lease, opens one verified helper link per environment; a host that is unreachable or whose helper digest differs fails the lease with `ENVIRONMENT_PROVIDER_UNAVAILABLE`, which the service records as a `failed` environment. Every connection handle of one environment shares that link. `stop()`, `pause()` (idle suspend), and `remove()` close the handles and dispose the link; the next lease opens a new one. A stop that races an open cancels it and the waiting `start()` or `connect()` fails with `ENVIRONMENT_INVALID_STATE`, and a caller's own `signal` only stops that caller waiting, not the open other callers share.
 
 **Link ownership.** Each link owns one `SshConnection` in a private Cordis context, so any number of aliases coexist without sharing the Host's `ctx.ssh` slot. The provider owns every link it opens and disposes them when the plugin disposes; records stay persisted. An environment persisted as `running` before a process restart reconnects on its next `connect()`.
 
@@ -92,7 +92,7 @@ const connection = lease.connection // { kind: 'remote-helper', transport: 'ssh'
 
 #### What the model sees
 
-No prompt text or tool schemas are registered by this provider. Tools mounted over the bound environment keep their names and schemas.
+The `ssh` provider registers no prompt text or tool schemas. Tools mounted over the bound environment keep their names and schemas.
 
 #### Token effect
 
@@ -109,7 +109,7 @@ This package appends or modifies no model-visible messages, so an existing promp
 - **The alias is carried by the image reference.** `EnvironmentSpec` has no provider-specific field, so the `ssh/<alias>@sha256:0…0` reference is the binding. A dedicated spec field needs an `environment` package change.
 - **A lost SSH session is not repaired.** `@moonweaveai/dsh-ssh` connections do not reconnect, so after a dropped session requests fail until the environment is suspended and leased again. An environment whose first start failed is `failed` and is bound again with a new record.
 - **No snapshots, volumes, or isolation.** `snapshot()` and `restore()` fail with `ENVIRONMENT_UNSUPPORTED_OPERATION`, `keepVolumes` has no meaning, and the egress `network` posture is recorded but not enforced on a remote host.
-- **Binding is not mounted yet.** The `environment-binding` preset row that mounts the filesystem, subprocess, and sandbox providers over this connection, and the rename of the SSH provider packages, ship in follow-up work packages.
+- **Binding is not mounted yet.** The `environment-binding` preset row that mounts the filesystem, subprocess, and sandbox providers over this connection ships in a follow-up work package.
 - **One helper session per environment.** Two environments bound to the same alias open two SSH sessions.
 
 <a id="dev-note"></a>

@@ -1,3 +1,5 @@
+import { SSH_PROTOCOL_VERSION, type RemoteHelperConnection } from '@moonweaveai/dsh-remote-helper'
+import type { z } from 'zod'
 import type { SshAliasConfig, SshHelperLink, SshHelperLinkFactory } from '../src/index.ts'
 
 export const GPU_ALIAS = 'gpu-box'
@@ -10,6 +12,7 @@ export const GPU_CONFIG: SshAliasConfig = {
 }
 
 export interface FakeLink extends SshHelperLink {
+  readonly connection: RemoteHelperConnection
   readonly alias: string
   readonly requests: { method: string; params: unknown }[]
   disposals: number
@@ -42,17 +45,33 @@ export function createFakeLinks(): FakeLinks {
       }
     },
     factory: {
-      async open(alias) {
-        if (gate !== undefined) await gate
+      async open(alias, _config, signal) {
+        if (gate !== undefined) await Promise.race([gate, abortion(signal)])
+        signal?.throwIfAborted()
         if (state.failWith !== undefined) throw state.failWith
         const failDispose = state.disposeFails
         const link: FakeLink = {
           alias,
           requests: [],
           disposals: 0,
-          request: (method, params) => {
-            link.requests.push({ method, params })
-            return Promise.resolve({ method, params })
+          connection: {
+            ready: Promise.resolve({
+              protocol: SSH_PROTOCOL_VERSION,
+              hash: 'a'.repeat(64),
+              kind: 'executable',
+              platform: 'linux',
+              nodeVersion: 'v22.0.0',
+              executable: '/opt/cantilune/helper',
+              root: '/run/cantilune-helper',
+              workspace: '/srv/work',
+            }),
+            ptcLaunch: { kind: 'embedded', executable: '/opt/cantilune/helper' },
+            request: <T>(method: string, params: unknown, result: z.ZodType<T>): Promise<T> => {
+              link.requests.push({ method, params })
+              return Promise.resolve(result.parse({ method, params }))
+            },
+            connectStream: () => Promise.reject(new Error('the fake link opens no streams')),
+            dispose: () => Promise.reject(new Error('callers must not dispose the shared helper connection')),
           },
           dispose: () => {
             link.disposals++
@@ -65,4 +84,11 @@ export function createFakeLinks(): FakeLinks {
     },
   }
   return state
+}
+
+/** Rejects with the signal's reason once it aborts; never settles for a missing signal. */
+function abortion(signal: AbortSignal | undefined): Promise<never> {
+  const never = Promise.withResolvers<never>()
+  signal?.addEventListener('abort', () => { never.reject(signal.reason) }, { once: true })
+  return never.promise
 }

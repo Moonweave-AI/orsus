@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
+import { z } from 'zod'
 import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
 import {
   Config as EnvironmentConfig,
@@ -121,7 +122,7 @@ describe('ssh environment provider through ctx.environments', () => {
 
     const connection = sshConnection(first.connection)
     expect(connection.transport).toBe('ssh')
-    await expect(connection.request('fs.resolve', { path: '/srv/work' })).resolves.toEqual({
+    await expect(connection.connection.request('fs.resolve', { path: '/srv/work' }, z.unknown())).resolves.toEqual({
       method: 'fs.resolve',
       params: { path: '/srv/work' },
     })
@@ -141,11 +142,11 @@ describe('ssh environment provider through ctx.environments', () => {
 
     expect(ctx.environments.get(record.id)?.state).toBe('suspended')
     expect(links.opened[0]!.disposals).toBe(1)
-    await expectCode(connection.request('fs.stat', {}), 'ENVIRONMENT_INVALID_STATE')
+    await expectCode(connection.connection.request('fs.stat', {}, z.unknown()), 'ENVIRONMENT_LEASE_EXPIRED')
 
     const resumed = await ctx.environments.lease(record.id, HOLDER)
     expect(links.opened).toHaveLength(2)
-    await expect(sshConnection(resumed.connection).request('hello', {})).resolves.toBeDefined()
+    await expect(sshConnection(resumed.connection).connection.request('hello', {}, z.unknown())).resolves.toBeDefined()
     await resumed.release()
   })
 
@@ -207,7 +208,7 @@ describe('ssh environment provider through ctx.environments', () => {
     expect(ctx.environments.get(record.id)?.state).toBe('running')
     const again = await ctx.environments.lease(record.id, HOLDER)
     expect(links.opened).toHaveLength(2)
-    await expect(sshConnection(again.connection).request('hello', {})).resolves.toBeDefined()
+    await expect(sshConnection(again.connection).connection.request('hello', {}, z.unknown())).resolves.toBeDefined()
     await again.release()
   })
 
@@ -267,6 +268,8 @@ describe('ssh environment provider options and configuration', () => {
       [{ a: { ...GPU_CONFIG, helper: 'relative/helper' } }, '`helper` must be an absolute'],
       [{ a: { ...GPU_CONFIG, workspace: 'work' } }, '`workspace` must be an absolute'],
       [{ a: { ...GPU_CONFIG, helperHash: 'XYZ' } }, '`helperHash` must be a lowercase SHA-256'],
+      [{ a: Object.assign({}, GPU_CONFIG, { extra: 1 }) }, 'unknown key "extra"'],
+      [{ a: { ...GPU_CONFIG, launch: Object.assign({}, GPU_CONFIG.launch, { extra: 1 }) } }, 'unknown key "launch.extra"'],
       [{ a: { ...GPU_CONFIG, launch: { kind: 'node-script', node: 'node' } } }, '`launch.node` must be an absolute'],
       [{ a: { ...GPU_CONFIG, launch: { kind: 'node-script', node: '/usr/bin/node', bootstrapPath: '/b.js' } } }, 'must be set together'],
       [{ a: { ...GPU_CONFIG, launch: { kind: 'node-script', node: '/usr/bin/node', bootstrapPath: 'b.js', bootstrapHash: 'b'.repeat(64) } } }, '`launch.bootstrapPath` must be an absolute'],
@@ -310,7 +313,7 @@ describe('SshEnvironmentProvider', () => {
   it('probes by client platform and alias count without contacting a host', async () => {
     await expect(provider.probe()).resolves.toMatchObject({ available: true, isolation: 'remote', runtime: 'ssh (1 bound alias)' })
     await expect(makeProvider('darwin', { a: GPU_CONFIG, b: GPU_CONFIG }).probe()).resolves.toMatchObject({ runtime: 'ssh (2 bound aliases)' })
-    await expect(makeProvider('win32').probe()).resolves.toMatchObject({ available: false, reason: expect.stringContaining('win32') })
+    await expect(makeProvider('win32').probe()).resolves.toMatchObject({ available: false, reason: expect.stringContaining('win32') as string })
     expect(new SshEnvironmentProvider({ aliases: new Map(), links: links.factory }).kind).toBe('ssh')
     expect(links.opened).toHaveLength(0)
   })
@@ -370,11 +373,13 @@ describe('SshEnvironmentProvider', () => {
     const connection = sshConnection(await provider.connect(instanceId))
     await connection.close()
     await connection.close()
-    await expectCode(connection.request('x', {}), 'ENVIRONMENT_INVALID_STATE')
+    await expectCode(connection.connection.request('x', {}, z.unknown()), 'ENVIRONMENT_INVALID_STATE')
 
     const live = sshConnection(await provider.connect(instanceId))
     await provider.stop(instanceId)
-    await expectCode(live.request('x', {}), 'ENVIRONMENT_INVALID_STATE')
+    await expectCode(live.connection.request('x', {}, z.unknown()), 'ENVIRONMENT_INVALID_STATE')
+    expect(() => live.connection.ptcLaunch).toThrow('not running')
+    await expectCode(live.connection.connectStream({ path: '/run/cantilune-helper/s', capability: 'c'.repeat(64) }), 'ENVIRONMENT_INVALID_STATE')
     expect(links.opened[0]!.disposals).toBe(1)
     await provider.stop(instanceId)
     expect(links.opened[0]!.disposals).toBe(1)
@@ -394,9 +399,10 @@ describe('SshEnvironmentProvider', () => {
     const connecting = provider.start(instanceId)
     const stopping = provider.stop(instanceId)
     release()
-    await Promise.all([starting, connecting, stopping])
-    expect(links.opened).toHaveLength(1)
-    expect(links.opened[0]!.disposals).toBe(1)
+    await expectCode(starting, 'ENVIRONMENT_INVALID_STATE')
+    await expectCode(connecting, 'ENVIRONMENT_INVALID_STATE')
+    await expect(stopping).resolves.toBeUndefined()
+    expect(links.opened).toHaveLength(0)
     await expectCode(provider.connect(instanceId), 'ENVIRONMENT_INVALID_STATE')
   })
 
@@ -407,7 +413,7 @@ describe('SshEnvironmentProvider', () => {
     const starting = provider.start(instanceId)
     const stopping = provider.stop(instanceId)
     release()
-    await expectCode(starting, 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+    await expectCode(starting, 'ENVIRONMENT_INVALID_STATE')
     await expect(stopping).resolves.toBeUndefined()
   })
 
@@ -427,9 +433,79 @@ describe('SshEnvironmentProvider', () => {
     const release = links.hold()
     const starting = provider.start(instanceId, controller.signal)
     controller.abort(new Error('cancelled'))
-    links.failWith = new Error('closed early')
-    release()
     await expect(starting).rejects.toThrow('cancelled')
+    release()
+    await provider.stop(instanceId)
+  })
+
+  it('refuses new work once disposed', async () => {
+    const instanceId = await created()
+    await provider.dispose()
+    await expectCode(provider.create(specFor(GPU_ALIAS), id), 'ENVIRONMENT_CLOSED')
+    await expectCode(provider.remove(instanceId, false), 'ENVIRONMENT_CLOSED')
+    await expectCode(provider.stats(instanceId), 'ENVIRONMENT_CLOSED')
+    await expectCode(provider.start(instanceId), 'ENVIRONMENT_CLOSED')
+  })
+
+  it('adopts a replaced spec for stats while stopped', async () => {
+    const instanceId = await created()
+    await provider.reconfigure(instanceId, { ...specFor(GPU_ALIAS), resources: { cpus: 1, memoryMiB: 4096, gpus: 0 } })
+    await provider.start(instanceId)
+    await expect(provider.stats(instanceId)).resolves.toMatchObject({ memoryMiB: 4096 })
+    await expectCode(provider.reconfigure('nope', specFor(GPU_ALIAS)), 'ENVIRONMENT_NOT_FOUND')
+  })
+
+  it('waits for an open with a live signal and lets the connection handle dispose itself', async () => {
+    const instanceId = await created()
+    const controller = new AbortController()
+    await provider.start(instanceId, controller.signal)
+    const connection = sshConnection(await provider.connect(instanceId, controller.signal))
+    await connection.connection.dispose()
+    await expectCode(connection.connection.request('x', {}, z.unknown()), 'ENVIRONMENT_INVALID_STATE')
+    expect(links.opened[0]!.requests).toHaveLength(0)
+  })
+
+  it('surfaces a link open failure to a caller waiting with a live signal', async () => {
+    const instanceId = await created()
+    links.failWith = new Error('connection refused')
+    await expectCode(provider.start(instanceId, new AbortController().signal), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+  })
+
+  it('disposes a link that finished opening after the instance was released', async () => {
+    const instanceId = await created()
+    const gate = Promise.withResolvers<undefined>()
+    let disposals = 0
+    const slow = new SshEnvironmentProvider({
+      aliases: new Map([[GPU_ALIAS, GPU_CONFIG]]),
+      platform: 'linux',
+      links: {
+        open: async (alias, config) => {
+          await gate.promise
+          const link = await links.factory.open(alias, config)
+          return { connection: link.connection, dispose: () => { disposals++; return link.dispose() } }
+        },
+      },
+    })
+    const slowId = (await slow.create(specFor(GPU_ALIAS), id)).instanceId
+    expect(instanceId).toBe(slowId)
+    const starting = slow.start(slowId)
+    const stopping = slow.stop(slowId)
+    gate.resolve(undefined)
+    await expectCode(starting, 'ENVIRONMENT_INVALID_STATE')
+    await stopping
+    expect(disposals).toBe(1)
+  })
+
+  it.each([0, 1, 2, 3, 4, 5, 6, 8, 10, 12])('settles a start or connect that races a stop after %i ticks', async (ticks) => {
+    const instanceId = await created()
+    const release = links.hold()
+    const starting = provider.start(instanceId)
+    const connecting = provider.connect(instanceId).catch((error: unknown) => error)
+    release()
+    for (let tick = 0; tick < ticks; tick++) await Promise.resolve()
+    const stopping = provider.stop(instanceId)
+    await Promise.allSettled([starting, connecting, stopping])
+    expect(links.opened.every(link => link.disposals === 1)).toBe(true)
   })
 
   it('removes instances, releasing the link even when remote cleanup fails', async () => {
