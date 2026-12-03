@@ -392,8 +392,8 @@ interface HostLlmFace {
 }
 
 function llmFromHost(ctx: PeopleContext): HostLlmFace | undefined {
-  const raw: unknown = ctx.get('llm' as never)
-  return typeof raw === 'object' && raw !== null ? raw as HostLlmFace : undefined
+  const raw: unknown = ctx.get('llm' as string)
+  return typeof raw === 'object' && raw !== null ? raw : undefined
 }
 
 function defaultModelFromHost(ctx: PeopleContext): string | undefined {
@@ -427,7 +427,7 @@ function defaultModelFromHost(ctx: PeopleContext): string | undefined {
     }
     return undefined
   }
-  const raw: unknown = ctx.get('agentDefaultModel' as never)
+  const raw: unknown = ctx.get('agentDefaultModel' as string)
   if (typeof raw === 'object' && raw !== null && 'currentSelection' in raw && typeof raw.currentSelection === 'function') {
     const selection: unknown = (raw as { currentSelection(): unknown }).currentSelection()
     if (typeof selection === 'object' && selection !== null) {
@@ -771,6 +771,14 @@ function registerMemberActions(ctx: PeopleContext, domain: PeopleDomain): Array<
     return entity
   }
   const label = (entity: WorkspaceEntity): string => entity['name'] as string
+  const invitationOf = (id: string, actor: WorkspaceActor, state: 'invited' | 'accepted', refusal: string) => {
+    humanOnly(actor)
+    if (actor.id !== id) requireManager(ctx, actor)
+    const before = ownActiveMember(id, actor)
+    const row = domain.table('invitation').get(id)
+    if (row?.state !== state) throw invalid(refusal, { name: label(before) })
+    return { before, row }
+  }
   return [
     workspace.registerAction('inviteMember', {
       authority: 'sensitive', actionClass: 'workforce', input: inviteInput,
@@ -815,11 +823,7 @@ function registerMemberActions(ctx: PeopleContext, domain: PeopleDomain): Array<
     workspace.registerAction('acceptInvite', {
       authority: 'routine', actionClass: 'workforce', input: acceptInviteInput,
       plan(input, actor) {
-        humanOnly(actor)
-        if (actor.id !== input.id) requireManager(ctx, actor)
-        const before = ownActiveMember(input.id, actor)
-        const row = domain.table('invitation').get(input.id)
-        if (row?.state !== 'invited') throw invalid('invite.not-pending', { name: label(before) })
+        const { before, row } = invitationOf(input.id, actor, 'invited', 'invite.not-pending')
         return {
           target: { kind: PERSON_KIND, id: EntityId(input.id), label: label(before) },
           text: { key: 'people.invite-accepted', params: { name: label(before) } },
@@ -833,11 +837,7 @@ function registerMemberActions(ctx: PeopleContext, domain: PeopleDomain): Array<
     workspace.registerAction('revertInvite', {
       authority: 'routine', actionClass: 'workforce', input: acceptInviteInput,
       plan(input, actor) {
-        humanOnly(actor)
-        if (actor.id !== input.id) requireManager(ctx, actor)
-        const before = ownActiveMember(input.id, actor)
-        const row = domain.table('invitation').get(input.id)
-        if (row?.state !== 'accepted') throw invalid('invite.not-accepted', { name: label(before) })
+        const { before, row } = invitationOf(input.id, actor, 'accepted', 'invite.not-accepted')
         return {
           target: { kind: PERSON_KIND, id: EntityId(input.id), label: label(before) },
           text: { key: 'people.invite-reverted', params: { name: label(before) } },

@@ -108,13 +108,14 @@ function summarizeDeliverablesEvent(data: unknown): string | undefined {
   if (data === null || typeof data !== 'object') return undefined
   const rec = data as {
     readonly summary?: unknown
-    readonly files?: readonly { readonly path?: unknown; readonly title?: unknown; readonly description?: unknown }[]
+    readonly files?: unknown
   }
   if (typeof rec.summary === 'string' && rec.summary.trim() !== '') {
     return truncateSummary(rec.summary)
   }
   if (Array.isArray(rec.files) && rec.files.length > 0) {
-    const labels = rec.files
+    const files: readonly { readonly path?: unknown; readonly title?: unknown }[] = rec.files
+    const labels = files
       .map(file => typeof file.title === 'string' && file.title.trim() !== ''
         ? file.title.trim()
         : typeof file.path === 'string' && file.path.trim() !== ''
@@ -154,7 +155,7 @@ function extractStreamDelta(data: unknown): string {
   const rec = data as {
     readonly delta?: unknown
     readonly text?: unknown
-    readonly chunk?: { readonly type?: unknown; readonly text?: unknown }
+    readonly chunk?: { readonly type?: unknown; readonly text?: unknown } | null
   }
   if (typeof rec.delta === 'string') return rec.delta
   if (typeof rec.text === 'string') return rec.text
@@ -496,7 +497,7 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
       }
       return
     }
-    if (frame.type === 'end' && frame.outcome.kind === 'abandoned') {
+    if (frame.outcome.kind === 'abandoned') {
       clearResidentProgress(route.channelId, route.resident, false)
     }
   }
@@ -510,10 +511,12 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
     }
     if (routes.length === 0 && item.from.kind === 'agent') {
       const resident = item.from.resident
+      const typingRoutes: ChatSessionRoute[] = []
       for (const [channelId, typing] of typingByChannel.entries()) {
-        if (typing.has(resident)) routes.push({ resident, channelId: ChannelId(channelId) })
+        if (typing.has(resident)) typingRoutes.push({ resident, channelId: ChannelId(channelId) })
       }
-      if (routes.length === 0) {
+      routes.push(...typingRoutes)
+      if (typingRoutes.length === 0) {
         for (const route of sessionRoutes.values()) {
           if (route.resident === resident && !routes.some(existing => existing.channelId === route.channelId)) {
             routes.push(route)
@@ -550,7 +553,7 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
         const provider = inbox instanceof HumanInboxProvider ? inbox : undefined
         const settledByWaiter = provider?.wasSettledByWaiter(item.id) === true
         // When no live waiter resumed the call (and autonomy/human-inbox did not already claim it), wake the chat session cleanly.
-        if (!settledByWaiter && sessionId !== undefined && ctx.get('autonomy' as never) === undefined && ctx.get('agents') !== undefined) {
+        if (!settledByWaiter && sessionId !== undefined && ctx.get('autonomy' as string) === undefined && ctx.get('agents') !== undefined) {
           void wakeAfterApproval(ctx, item, { sessionId }).catch((error: unknown) => {
             ctx.logger.warn(`workspace-comms: waking chat session after approval '${item.id}' failed: ${String(error)}`)
           })
@@ -589,7 +592,7 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
     ctx.on('agent/status', onAgentStatus),
     ctx.on('agent/disposed', onAgentDisposed),
   ]
-  if (typeof inbox?.onChange === 'function') {
+  if (typeof inbox.onChange === 'function') {
     stops.push(inbox.onChange(onInboxChange))
   }
 

@@ -153,23 +153,36 @@ export async function alignCharter(ctx: PeopleContext, agent: ResidentView, want
   const capabilitiesUnchanged = nextCapabilities === undefined
     || (agent.charter.capabilities !== undefined && sameCapabilities(agent.charter.capabilities, nextCapabilities))
   if (autonomyUnchanged && capabilitiesUnchanged) return
-  // The charter resolver accepts a human approval only as a decided Inbox draft that names this update's revision.
-  const human = { kind: 'human' as const, principal: actor.id }
+  await amendWithApproval(ctx, agent, actor.id, {
+    autonomy: { ...matrix },
+    ...(capabilitiesUnchanged ? {} : { capabilities: nextCapabilities }),
+  })
+}
+
+/**
+ * Amend an agent's charter on a member's behalf.
+ * The charter resolver accepts a human approval only as a decided Inbox draft that names this update's revision.
+ * @param ctx - Host services.
+ * @param agent - the agent as read now.
+ * @param approverId - the member whose approval authorizes the protected charter fields.
+ * @param amendment - the charter fields to change.
+ * @returns after the charter is amended.
+ * @throws a charter error of the resident package when the amendment is refused.
+ */
+async function amendWithApproval(
+  ctx: PeopleContext,
+  agent: ResidentView,
+  approverId: string,
+  amendment: Parameters<PeopleContext['residents']['amendCharter']>[1],
+): Promise<void> {
+  const human = { kind: 'human' as const, principal: approverId }
   const trigger = agentApprovalTrigger('update', agent.id, agent.charterRevision)
   const item = await ctx.humanInbox.post({
-    kind: 'draft', from: human, to: [actor.id], title: agent.name, body: trigger, section: AGENT_APPROVAL_SECTION, basis: { trigger },
+    kind: 'draft', from: human, to: [approverId], title: agent.name, body: trigger, section: AGENT_APPROVAL_SECTION, basis: { trigger },
   })
   await ctx.humanInbox.decide(item.id, 'approved', human)
   const decided = Math.max(...ctx.humanInbox.audit(item.id).filter(entry => entry.action === 'approved').map(entry => entry.at))
-  await ctx.residents.amendCharter(
-    agent.id,
-    {
-      autonomy: { ...matrix },
-      ...(capabilitiesUnchanged ? {} : { capabilities: nextCapabilities }),
-    },
-    agent.charterRevision,
-    { ...human, at: new Date(decided), requestId: item.id },
-  )
+  await ctx.residents.amendCharter(agent.id, amendment, agent.charterRevision, { ...human, at: new Date(decided), requestId: item.id })
 }
 
 function backfilledCapabilitiesOf(capabilities: AgentCapabilityConfig): AgentCapabilityConfig | undefined {
@@ -217,22 +230,10 @@ export async function backfillLegacyResidentPermissions(ctx: PeopleContext): Pro
     const managerId = spaceBackfillManager(ctx, agent.charter.personaPage.spaceId)
     if (managerId === undefined) continue
     try {
-      const human = { kind: 'human' as const, principal: managerId }
-      const trigger = agentApprovalTrigger('update', agent.id, agent.charterRevision)
-      const item = await ctx.humanInbox.post({
-        kind: 'draft', from: human, to: [managerId], title: agent.name, body: trigger, section: AGENT_APPROVAL_SECTION, basis: { trigger },
-      })
-      await ctx.humanInbox.decide(item.id, 'approved', human)
-      const decided = Math.max(...ctx.humanInbox.audit(item.id).filter(entry => entry.action === 'approved').map(entry => entry.at))
-      await ctx.residents.amendCharter(
-        agent.id,
-        { capabilities: nextCapabilities },
-        agent.charterRevision,
-        { ...human, at: new Date(decided), requestId: item.id },
-      )
+      await amendWithApproval(ctx, agent, managerId, { capabilities: nextCapabilities })
       amended += 1
     } catch (error: unknown) {
-      ctx.logger?.warn('Failed to backfill legacy resident permissions', { residentId: agent.id, error })
+      ctx.logger.warn('Failed to backfill legacy resident permissions', { residentId: agent.id, error })
     }
   }
   return amended

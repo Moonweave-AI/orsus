@@ -99,10 +99,10 @@ describe('teams', () => {
     const other = idOf(await act('createTeam', { name: 'Foreign Team' }, human(owner)))
     const origCircles = ctx.org.circles.bind(ctx.org)
     const origCircle = ctx.org.circle.bind(ctx.org)
-    vi.spyOn(ctx.org, 'circles').mockImplementation(() => origCircles().map(c => c.id === other ? { ...c, spaceId: 'other-space' } as never : c))
+    vi.spyOn(ctx.org, 'circles').mockImplementation(() => origCircles().map(c => c.id === other ? { ...c, spaceId: 'other-space' } : c))
     vi.spyOn(ctx.org, 'circle').mockImplementation((id, includeArchived) => {
       const c = origCircle(id, includeArchived)
-      return c !== undefined && c.id === other ? { ...c, spaceId: 'other-space' } as never : c
+      return c !== undefined && c.id === other ? { ...c, spaceId: 'other-space' } : c
     })
     expect(domain.query('team', {}, human(owner)).items.map(t => t.id)).toEqual([mine])
     expect(domain.get('team', EntityId(other), human(owner))).toBeUndefined()

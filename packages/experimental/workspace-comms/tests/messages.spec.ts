@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-assignment -- Vitest asymmetric matchers are typed as any. */
 import { describe, expect, it, vi } from 'vitest'
 import type { CommsContext } from '../src/core.ts'
 import { resolveMentionedActors } from '../src/messages.ts'
@@ -127,8 +128,7 @@ describe('message kind', () => {
       envelopeId: env.id,
       runs: [{ resident: 'scout' as never, sessionId: 'sess-1' as never, via: 'direct' as const }],
     }
-    const spy = host.ctx.spaceChat.message
-    host.ctx.spaceChat.message = (() => fakeCard) as typeof spy
+    const spy = vi.spyOn(host.ctx.spaceChat, 'message').mockImplementation(() => fakeCard)
     try {
       const cardEntity = host.domain.get('message', id as never, actor)
       expect(cardEntity).toMatchObject({
@@ -137,7 +137,7 @@ describe('message kind', () => {
         handoff: { envelopeId: env.id, threadId: thread.id, act: 'handoff', from: host.owner, to: 'scout' },
       })
     } finally {
-      host.ctx.spaceChat.message = spy
+      spy.mockRestore()
     }
   })
 

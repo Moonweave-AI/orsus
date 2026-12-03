@@ -220,6 +220,7 @@ export async function setup(options: { historyWindow?: number; beforeComms?: (ct
   const residentListeners = new Set<(change: { readonly kind: string; readonly resident: ResidentView }) => void>()
   ctx.provide('residents', {
     get: (id: string) => residents.get(id),
+    roleTitles: () => undefined,
     list: () => [...residents.values()],
     onChange: (listener: (change: { readonly kind: string; readonly resident: ResidentView }) => void) => {
       residentListeners.add(listener)

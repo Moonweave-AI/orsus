@@ -107,7 +107,7 @@ describe('session and checkpoint kinds', () => {
     const reverted = await host.act(actor, 'requestRevert', { checkpoint: cp1 })
     expect(reverted.ok).toBe(true)
     const rawVal = reverted.ok && typeof reverted.value === 'object' && reverted.value !== null && !Array.isArray(reverted.value) ? reverted.value : {}
-    const value = { backup: String(rawVal['backup'] ?? ''), discarded: Array.isArray(rawVal['discarded']) ? rawVal['discarded'].map(String) : [] }
+    const value = { backup: typeof rawVal['backup'] === 'string' ? rawVal['backup'] : '', discarded: Array.isArray(rawVal['discarded']) ? rawVal['discarded'].map(String) : [] }
     expect(value.discarded).toEqual([cp2])
     expect(host.domain.get('checkpoint', cp1 as never, actor)?.['status']).toBe('reverted')
     expect(host.domain.get('checkpoint', cp2 as never, actor)?.['status']).toBe('discarded')

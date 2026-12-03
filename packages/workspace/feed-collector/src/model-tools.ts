@@ -82,6 +82,48 @@ export interface FeedSourcesListing {
   readonly sources: readonly FeedCatalogSourceItem[]
 }
 
+/**
+ * List the catalog sources a `feed_sources` request selects.
+ * @param filter - Optional name, category, subscription, and size filters.
+ * @param subscribedIds - Sources the member currently subscribes to.
+ * @returns The matching sources, at most the clamped limit (1 to 500, default 50).
+ */
+export function listFeedCatalog(
+  filter: {
+    readonly query?: string | undefined
+    readonly category?: string | undefined
+    readonly subscribedOnly?: boolean | undefined
+    readonly limit?: number | undefined
+  } | undefined,
+  subscribedIds: ReadonlySet<FeedSourceId>,
+): FeedSourcesListing {
+  const allowed = feedCatalog.filter(row => row.name !== 'Spotify')
+  const needle = filter?.query?.trim().toLowerCase() ?? ''
+  const catNeedle = filter?.category?.trim().toLowerCase() ?? ''
+  const limit = filter?.limit !== undefined && Number.isFinite(filter.limit)
+    ? Math.max(1, Math.min(Math.trunc(filter.limit), 500))
+    : 50
+  const matched = allowed.filter((row) => {
+    const id = brandString<FeedSourceId>(row.id)
+    if (filter?.subscribedOnly === true && !subscribedIds.has(id)) return false
+    if (catNeedle !== '' && !row.category.toLowerCase().includes(catNeedle)) return false
+    if (needle !== '') {
+      const hay = `${row.id} ${row.name} ${row.category} ${row.notes}`.toLowerCase()
+      if (!hay.includes(needle)) return false
+    }
+    return true
+  })
+  return {
+    status: 'ok',
+    total: matched.length,
+    catalogTotal: allowed.length,
+    sources: matched.slice(0, limit).map((row) => {
+      const id = brandString<FeedSourceId>(row.id)
+      return { id, name: row.name, category: row.category, subscribed: subscribedIds.has(id), flows: [...row.flows] }
+    }),
+  }
+}
+
 /** Result returned by `feed_subscribe`. */
 export interface FeedSubscribeResult {
   readonly status: 'ok' | 'unavailable'
@@ -148,6 +190,19 @@ function json(value: object): JsonValue {
   return snapshot as JsonValue
 }
 
+function searchResponse(result: FeedSearchResult, structured: boolean): JsonValue {
+  if (structured && result.status === 'ok') {
+    return json({
+      status: 'ok',
+      mode: result.mode,
+      items: result.items.map(formatAgentItem),
+      truncated: result.truncated,
+      ...(result.partial && { partial: true }),
+    })
+  }
+  return json(result)
+}
+
 function formatAgentItem(hit: FeedSearchHit): FeedAgentItem {
   const sourceName = hit.item.sourceName ?? feedCatalog.find(row => row.id === hit.source)?.name ?? hit.source
   const enriched = enrichFeedItem(hit.item, { sourceName })
@@ -180,10 +235,15 @@ interface OptionalResidentCharterService {
   charterForSession?(sessionId: string): unknown
 }
 
+/** Whether a user message source names an RPC caller or a principal. */
+function carriesRpcOrPrincipal(source: object): boolean {
+  return ('rpcId' in source && source.rpcId !== undefined) || ('principal' in source && source.principal !== undefined)
+}
+
 /** Whether `sessionId` is bound to a live resident in the mounted resident services. */
 function isResidentSession(scope: Context, sessionId: string): boolean {
-  const getService = scope.get.bind(scope) as (name: string) => object | undefined
-  const residents = getService('residents') as OptionalResidentService | undefined
+  const getService = scope.get.bind(scope) as (name: string) => OptionalResidentService & OptionalResidentCharterService | undefined
+  const residents = getService('residents')
   if (residents !== undefined) {
     if (typeof residents.residentForSession === 'function') {
       try {
@@ -199,7 +259,7 @@ function isResidentSession(scope: Context, sessionId: string): boolean {
       }
     }
   }
-  const charters = getService('residentCharters') as OptionalResidentCharterService | undefined
+  const charters = getService('residentCharters')
   if (charters !== undefined && typeof charters.charterForSession === 'function') {
     try {
       return charters.charterForSession(sessionId) !== undefined
@@ -248,7 +308,7 @@ function sessionTurnToken(session: Session, isProtected: boolean): string | null
       continue
     }
     if (FEED_CONTINUATION_SOURCE_KINDS.has(sourceKind)) continue
-    if (isProtected && sourceKind === 'user' && (!('rpcId' in source) || source.rpcId === undefined) && (!('principal' in source) || source.principal === undefined)) {
+    if (isProtected && sourceKind === 'user' && !carriesRpcOrPrincipal(source)) {
       return null
     }
     if (ALLOWED_SESSION_SOURCE_KINDS.has(sourceKind)) return `${sourceKind}:${String(event.seq)}`
@@ -289,10 +349,10 @@ export function installFeedTools(ctx: Context, operations: FeedToolOperations): 
       const access: FeedModelAccess = { protected: false, fence: 'public-cross-source' }
       return {
         access,
-        stillAuthorized: async () => {
+        stillAuthorized: () => new Promise<boolean>((resolve) => {
           exec.signal.throwIfAborted()
-          return hasFeedAccess(scope, exec, false, enabled) === token
-        },
+          resolve(hasFeedAccess(scope, exec, false, enabled) === token)
+        }),
       }
     }
 
@@ -366,16 +426,7 @@ export function installFeedTools(ctx: Context, operations: FeedToolOperations): 
         }
         const result = await operations.search(request, exec.signal, authorization)
         if (!await authorization.stillAuthorized()) return denied
-        if (structured && result.status === 'ok') {
-          return json({
-            status: 'ok',
-            mode: result.mode,
-            items: result.items.map(formatAgentItem),
-            truncated: result.truncated,
-            ...(result.partial && { partial: true }),
-          })
-        }
-        return json(result)
+        return searchResponse(result, structured)
       }
 
       const authorization = publicAuthorization(exec)
@@ -395,16 +446,7 @@ export function installFeedTools(ctx: Context, operations: FeedToolOperations): 
           ...(args.live !== undefined && { live: args.live }),
         }, exec.signal, authorization)
       if (!await authorization.stillAuthorized()) return denied
-      if (structured && result.status === 'ok') {
-        return json({
-          status: 'ok',
-          mode: result.mode,
-          items: result.items.map(formatAgentItem),
-          truncated: result.truncated,
-          ...(result.partial && { partial: true }),
-        })
-      }
-      return json(result)
+      return searchResponse(result, structured)
     }
 
     async function executeFeedRead(
@@ -493,31 +535,7 @@ export function installFeedTools(ctx: Context, operations: FeedToolOperations): 
         }
         const overview = operations.listOverview ? await operations.listOverview(1) : undefined
         const subscribedIds = new Set((overview?.subscriptions ?? []).filter(item => item.enabled).map(item => item.sourceId))
-        const allowed = feedCatalog.filter(row => row.name !== 'Spotify')
-        const needle = args.query?.trim().toLowerCase() ?? ''
-        const catNeedle = args.category?.trim().toLowerCase() ?? ''
-        const filtered = allowed.filter((row) => {
-          const id = brandString<FeedSourceId>(row.id)
-          if (args.subscribedOnly === true && !subscribedIds.has(id)) return false
-          if (catNeedle !== '' && !row.category.toLowerCase().includes(catNeedle)) return false
-          if (needle !== '') {
-            const hay = `${row.id} ${row.name} ${row.category} ${row.notes}`.toLowerCase()
-            if (!hay.includes(needle)) return false
-          }
-          return true
-        })
-        const result: FeedSourcesListing = {
-          status: 'ok',
-          total: filtered.length,
-          catalogTotal: allowed.length,
-          sources: filtered.slice(0, limit).map(row => ({
-            id: brandString<FeedSourceId>(row.id),
-            name: row.name,
-            category: row.category,
-            subscribed: subscribedIds.has(brandString<FeedSourceId>(row.id)),
-            flows: [...row.flows],
-          })),
-        }
+        const result = listFeedCatalog({ ...args, limit }, subscribedIds)
         return await authorization.stillAuthorized() ? json(result) : denied
       },
     })
