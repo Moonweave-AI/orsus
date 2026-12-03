@@ -18,4 +18,9 @@ The owner accepted decisions D1 to D13 of the plan on 2026-12-03 ([plan section 
 
 ## Parked by the Lead
 
-None yet.
+### S0-1-snapshots: 204 of 236 recorded-session snapshots fail on the v7 base
+
+- Stop conditions 2 (would overwrite committed Session generations) and 6 (a fix the owner reverted).
+- Evidence: [s0-snapshots.md](s0-snapshots.md). Every failure except two comes from fixtures recorded under provider `deepseek-official`; the shipped code knows only `cantilune-official`. The two others need CPython 3.10 or newer, which S0-1 provides through `uv`.
+- Decision needed: pick one repair. (a) Re-apply the replay registration of `deepseek-official` in each `cordis.snapshot.yml`, which you reverted on 2026-11-29; it needs no paid call and leaves recorded sessions unchanged. (b) Re-record all scenarios under `cantilune-official` inside the D1 recording sub-cap, which writes new generations. (c) Let `llm-replay` accept a declared provider alias.
+- Recommended answer: (a) now, if the revert was not meant to reject it, then (b) for the scenarios Stage 2 touches once the D1 caps exist. Until then the Lead treats the 204 failures as the known baseline and reports any new failure separately.

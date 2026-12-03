@@ -20,6 +20,13 @@
    "needed": "Owner answers for the trial and drill, bus_envelope recording, client-ui-knowledge, frame-time budgets, never-granted credential default",
    "recommended": "Accept the recommendations in decisions.md item 5",
    "blocks": []
+  },
+  "S0-1-snapshots": {
+   "condition": "2 and 6",
+   "evidence": "state/s0-snapshots.md: 202 failures from deepseek-official fixtures; the replay registration fix was reverted by the owner on 2026-11-29",
+   "needed": "Choose (a) re-apply replay registration, (b) re-record within D1, or (c) replay alias",
+   "recommended": "(a) now, then (b) for Stage 2 scenarios after D1 caps",
+   "blocks": []
   }
  },
  "skipped": {
@@ -60,6 +67,16 @@
    "date": "2026-12-03",
    "event": "bootstrap",
    "detail": "s2/integration created at the head of org/v7/integration in .worktrees/s2-integration"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "scheduling",
+   "detail": "Dependencies count as satisfied once merged into s2/integration; done is set by the phase gate, so requiring done would deadlock packages inside one phase"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "snapshot-baseline",
+   "detail": "Keyless snapshot run on s2/integration: 204 failed, 30 passed, 2 skipped; phase passes compare against this baseline"
   }
  ]
 }
