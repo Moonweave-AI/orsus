@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This package gives a resident's model three tools over `ctx.memory`: `memory_recall` searches the facts that hold now, `memory_remember` stores one fact at the least trusted of the turn's input and the results it cites, never above internal, and `memory_request_forget` asks for a wrong fact to be withdrawn. Every call acts on the resident that owns the calling Session; a Session that no resident owns is refused. Each result is canonical JSON that the Session log keeps, so the model-visible text and the UI card can be rebuilt from the log. The package is published under its experimental name and provides no stability guarantee.
+This package gives a resident's model three tools over `ctx.memory`: `memory_recall` searches the facts that hold now, `memory_remember` stores one fact at the least trusted of the turn's input and the results it cites, never above internal, and `memory_request_forget` asks for a wrong fact to be withdrawn. Every call acts on the resident that owns the calling Session; other Sessions are refused. Each result is canonical JSON that the Session log keeps, so the model-visible text and the UI card can be rebuilt from the log. The package is published under its experimental name and provides no stability guarantee.
 
 ## Table of Contents
 

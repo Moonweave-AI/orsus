@@ -56,6 +56,7 @@ const SENTENCE_MODEL_EXPERIENCE: Readonly<Record<string, SentenceContract>> = {
   'packages/experimental/client-ui-voice-input': { kind: 'none', reason: 'Inserts reviewable text into the unsent draft without submitting to the Agent.' },
   'packages/experimental/plugin-market-bundle': { kind: 'indirect', reason: 'Mounts the pluginMarket service, which lets the Creator preset register the plugin_market tool documented in packages/boot/plugin-market.' },
   'packages/experimental/voice-input-bundle': { kind: 'none', reason: 'Composes dictation and preparation plugins without adding any model-facing contribution.' },
+  'packages/experimental/client-ui-session-workbench': { kind: 'none', reason: 'The workbench tabs and Host routes serve the user; the Side Question tab starts an ordinary Session whose input reaches the model through normal user submission.' },
   'packages/experimental/memory': { kind: 'none', reason: 'The Service Definition sends nothing to a model; recalling and writing packages own the model-visible memory.' },
   'packages/experimental/memory-sqlite': { kind: 'none', reason: 'The provider adds nothing to a model request; recalling and writing packages own the model-visible memory, and embedding requests carry no conversation.' },
   'packages/telemetry/otel': { kind: 'none', reason: 'The service delivers caller-selected records without changing model context.' },

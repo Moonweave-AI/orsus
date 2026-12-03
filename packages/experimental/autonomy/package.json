@@ -93,9 +93,6 @@
     "@moonweaveai/dsh-api-session-controller": {
       "optional": true
     },
-    "@moonweaveai/dsh-experimental-human-inbox": {
-      "optional": true
-    },
     "@moonweaveai/dsh-session-projection": {
       "optional": true
     },
