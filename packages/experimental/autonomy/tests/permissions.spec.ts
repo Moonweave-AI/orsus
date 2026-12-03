@@ -45,11 +45,15 @@ async function bootPermissions(
 
 /** A charter that selects exactly the plugins of `permissions`; `undefined` stores capabilities without a map. */
 function granted(permissions: Record<string, PluginPermission> | undefined, levels: Parameters<typeof charter>[0] = {}): Charter {
+  const ids = permissions === undefined ? [] : Object.keys(permissions)
   return {
     ...charter({ 'external-send': 4, ...levels }),
     capabilities: {
-      model: 'provider/model', systemPrompt: '', skills: [], mcpServers: [],
-      plugins: permissions === undefined ? [FS] : Object.keys(permissions),
+      model: 'provider/model',
+      systemPrompt: '',
+      skills: [],
+      mcpServers: ids.filter(id => id.startsWith('mcp:')).map(id => id.slice('mcp:'.length)),
+      plugins: permissions === undefined ? [FS] : ids.filter(id => !id.startsWith('mcp:')),
       ...(permissions === undefined ? {} : { pluginPermissions: permissions }),
     },
   }

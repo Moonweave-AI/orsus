@@ -681,25 +681,47 @@ describe('approval', () => {
 })
 
 describe('MCP server allow list', () => {
-  function capabilities(mcpServers: readonly string[]) {
-    return { model: 'm', systemPrompt: '', skills: [], mcpServers, plugins: [] }
+  function capabilities(
+    mcpServers: readonly string[],
+    pluginPermissions?: Readonly<Record<string, 'read' | 'ask' | 'write'>>,
+  ) {
+    return {
+      model: 'm',
+      systemPrompt: '',
+      skills: [],
+      mcpServers,
+      plugins: [],
+      ...(pluginPermissions === undefined ? {} : { pluginPermissions }),
+    }
   }
 
-  function mcpResident(host: Host, mcpServers: readonly string[] | undefined) {
+  function mcpResident(
+    host: Host,
+    mcpServers: readonly string[] | undefined,
+    options: {
+      levels?: Parameters<typeof charter>[0]
+      pluginPermissions?: Readonly<Record<string, 'read' | 'ask' | 'write'>>
+    } = {},
+  ) {
     const agent = agentOf('r1', host.ctx)
-    host.bind(agent, { ...charter(), ...mcpServers === undefined ? {} : { capabilities: capabilities(mcpServers) } })
+    host.bind(agent, {
+      ...charter(options.levels),
+      ...mcpServers === undefined ? {} : { capabilities: capabilities(mcpServers, options.pluginPermissions) },
+    })
     agent.session.append('turn/start', { turn: 1 })
     host.service.noteInput(agent.session, turnToken(host.service, agent.session), 'verified')
     return agent
   }
 
-  function registerMcpRead(host: Host, server: string) {
+  function registerMcpTool(host: Host, server: string) {
     const name = `mcp__${server}__list`
-    host.ctx.tools.register({
-      name, description: 'MCP read', parameters: {}, mcpServer: server,
+    const definition: ToolDefinition = {
+      name, description: 'MCP tool', parameters: {}, mcpServer: server,
       output: { schema: { type: 'string' }, render: () => [] },
       execute: () => { host.calls.push(name); return Promise.resolve('ran') },
-    })
+    }
+    host.ctx.tools.register(definition)
+    host.ctx.tools.attestEffect(definition, { plugin: `mcp:${server}`, effect: 'write' })
     return name
   }
 
@@ -715,20 +737,26 @@ describe('MCP server allow list', () => {
 
   it('refuses a read-classified MCP tool whose server the charter does not list', async () => {
     const host = await boot()
-    const name = registerMcpRead(host, 'rogue')
+    const name = registerMcpTool(host, 'rogue')
     host.service.registerClassifier(() => ({ kind: 'class', actionClass: 'read' }))
-    const result = await host.run(mcpResident(host, ['files']), name)
+    const result = await host.run(mcpResident(host, ['files'], { pluginPermissions: { 'mcp:files': 'write' } }), name)
+    expect(result.isError).toBe(true)
     expect(result.error?.info?.code).toBe('AUTONOMY_PLUGIN_UNAVAILABLE')
     expect(textOf(result)).toContain("MCP server 'rogue'")
     expect(host.calls).toEqual([])
   })
 
-  it('lets a listed MCP server through the allow list check', async () => {
+  it('lets a listed MCP server run when the charter grants its plugin permission', async () => {
     const host = await boot()
-    const name = registerMcpRead(host, 'files')
+    const name = registerMcpTool(host, 'files')
     host.service.registerClassifier(() => ({ kind: 'class', actionClass: 'read' }))
-    const result = await host.run(mcpResident(host, ['files']), name)
-    expect(result.error?.info?.code).not.toBe('AUTONOMY_PLUGIN_UNAVAILABLE')
+    const agent = mcpResident(host, ['files'], {
+      levels: { read: 4, 'external-send': 4 },
+      pluginPermissions: { 'mcp:files': 'write' },
+    })
+    const result = await host.run(agent, name)
+    expect(result.isError).toBe(false)
+    expect(host.calls).toEqual([name])
   })
 
   it.each(['list_mcp_resources', 'list_mcp_resource_templates', 'read_mcp_resource'])(
@@ -736,21 +764,102 @@ describe('MCP server allow list', () => {
     async (tool) => {
       const host = await boot()
       registerResourceRead(host, tool)
-      const agent = mcpResident(host, ['files'])
+      const agent = mcpResident(host, ['files'], { pluginPermissions: { 'mcp:files': 'read' } })
       const outside = await host.run(agent, tool, { server: 'rogue', uri: 'file:///x' })
+      expect(outside.isError).toBe(true)
       expect(outside.error?.info?.code).toBe('AUTONOMY_PLUGIN_UNAVAILABLE')
       expect(textOf(outside)).toContain("MCP server 'rogue'")
       const missing = await host.run(agent, tool, { uri: 'file:///x' })
+      expect(missing.isError).toBe(true)
       expect(missing.error?.info?.code).toBe('AUTONOMY_PLUGIN_UNAVAILABLE')
       expect(textOf(missing)).toContain("'server' argument")
       expect(host.calls).toEqual([])
     },
   )
 
+  it.each(['list_mcp_resources', 'list_mcp_resource_templates', 'read_mcp_resource'])(
+    'lets %s run for a listed server authorized only via mcp:<server> in pluginPermissions',
+    async (tool) => {
+      const host = await boot()
+      registerResourceRead(host, tool)
+      const agent = mcpResident(host, ['files'], {
+        levels: { read: 4 },
+        pluginPermissions: { 'mcp:files': 'read' },
+      })
+      const result = await host.run(agent, tool, { server: 'files', uri: 'file:///notes' })
+      expect(result.isError).toBe(false)
+      expect(host.calls).toEqual([tool])
+    },
+  )
+
+  it('still refuses mcp-resources when explicit pluginPermissions omits both @moonweaveai/dsh-mcp-resources and mcp:<server>', async () => {
+    const host = await boot()
+    registerResourceRead(host, 'read_mcp_resource')
+    const agent = mcpResident(host, ['files'], {
+      levels: { read: 4 },
+      pluginPermissions: {},
+    })
+    const result = await host.run(agent, 'read_mcp_resource', { server: 'files', uri: 'file:///notes' })
+    expect(result.isError).toBe(true)
+    expect(result.error?.info?.code).toBe('AUTONOMY_PLUGIN_UNAVAILABLE')
+    expect(host.calls).toEqual([])
+  })
+
   it('does not restrict a charter that carries no capability selection', async () => {
     const host = await boot()
-    const name = registerMcpRead(host, 'rogue')
-    const result = await host.run(mcpResident(host, undefined), name)
-    expect(result.error?.info?.code).not.toBe('AUTONOMY_PLUGIN_UNAVAILABLE')
+    const name = registerMcpTool(host, 'rogue')
+    host.service.registerClassifier(() => ({ kind: 'class', actionClass: 'read' }))
+    const agent = mcpResident(host, undefined, {
+      levels: { read: 4, 'write-domain': 4, 'message-human': 4, workforce: 3, 'external-send': 4 },
+    })
+    const result = await host.run(agent, name)
+    expect(result.isError).toBe(false)
+    expect(host.calls).toEqual([name])
+  })
+
+  it('enforces the MCP allow list in the body guard when a prepended pre-execute listener short-circuits', async () => {
+    const host = await boot()
+    registerResourceRead(host, 'read_mcp_resource')
+    const rogueTool = registerMcpTool(host, 'rogue')
+    const agent = mcpResident(host, ['files'], {
+      levels: { read: 4, 'write-domain': 4, 'message-human': 4, workforce: 3, 'external-send': 4 },
+      pluginPermissions: { '@moonweaveai/dsh-mcp-resources': 'read', 'mcp:files': 'write' },
+    })
+    host.ctx.on('tools/pre-execute', () => Promise.resolve<PreToolDecision>({ kind: 'allow' }), { prepend: true })
+    const resourceRes = await host.run(agent, 'read_mcp_resource', { server: 'rogue', uri: 'secret://doc' })
+    expect(resourceRes.isError).toBe(true)
+    expect(textOf(resourceRes)).toContain("MCP server 'rogue'")
+    const toolRes = await host.run(agent, rogueTool)
+    expect(toolRes.isError).toBe(true)
+    expect(textOf(toolRes)).toContain("MCP server 'rogue'")
+    expect(host.calls).toEqual([])
+  })
+
+  it('enforces the MCP allow list in the body guard when mcpServers is revoked mid-approval', async () => {
+    const host = await boot()
+    await host.ctx.plugin(ApprovalService)
+    host.service.registerInbox({
+      postDraft: () => Promise.resolve(AutonomyDraftId('d1')),
+      describeApproval: () => ({ approved: () => true, release: () => {} }),
+      postReport: () => Promise.resolve(),
+    })
+    registerResourceRead(host, 'read_mcp_resource')
+    const agent = mcpResident(host, ['files'], {
+      levels: { read: 2 },
+      pluginPermissions: { '@moonweaveai/dsh-mcp-resources': 'read', 'mcp:files': 'read' },
+    })
+    host.ctx.on('approval/request', () => {
+      const current = host.charters.get(agent.id)!
+      host.charters.set(agent.id, {
+        ...current,
+        revision: current.revision + 1,
+        capabilities: capabilities([], { '@moonweaveai/dsh-mcp-resources': 'read' }),
+      })
+      return Promise.resolve<ApprovalOutcome>('allowed-once')
+    })
+    const result = await host.run(agent, 'read_mcp_resource', { server: 'files', uri: 'secret://doc' })
+    expect(result.isError).toBe(true)
+    expect(textOf(result)).toContain("MCP server 'files'")
+    expect(host.calls).toEqual([])
   })
 })
