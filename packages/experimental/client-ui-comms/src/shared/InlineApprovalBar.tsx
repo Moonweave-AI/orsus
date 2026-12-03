@@ -78,8 +78,7 @@ export function InlineApprovalBar({
     setBusyId(current.id)
     setFailed(false)
     try {
-      const effectiveScope = scope === 'session' && !current.repeatable ? 'once' : scope
-      const outcome = await act('allowRequest', { id: current.id, scope: effectiveScope })
+      const outcome = await act('allowRequest', { id: current.id, scope })
       if (!outcome.ok) {
         setFailed(true)
         return
