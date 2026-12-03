@@ -507,6 +507,53 @@ describe('calendar helpers', () => {
     })
   })
 
+  describe('Run now & open session on a new run block', () => {
+    function renderNewRunBlock(onSave: () => unknown) {
+      const openTaskSession = vi.fn()
+      const runMock = vi.fn(async (call: { action: string }) => {
+        if (call.action === 'startRun') return { ok: true as const, value: { id: 'run-new-1', session: 'ses-new-1' }, id: 'a1' as never, patches: [] }
+        return { ok: true as const, value: null, id: 'a2' as never, patches: [] }
+      })
+      const model = buildModel(stateOf({
+        person: ready([{ id: 'you', kind: 'human', name: 'You', self: true }, { id: 'scout', kind: 'agent', name: 'Scout' }]),
+      }), 20_000, runMock, t, 'en', { activity: async () => ({ ok: true, value: { items: [], nextCursor: null } }), undo: async () => ({ ok: true, value: null, id: 'u' as never, patches: [] }), openTaskSession })
+      const draft = { id: 'b-new-1', title: ['Agent sweep', 'Agent sweep'] as [string, string], day: 0, from: 11, to: 12, who: 'scout', kind: 'run' as const, state: 'planned' as const }
+      const onClose = vi.fn()
+      render(
+        <lab.LabToastContext.Provider value={() => undefined}>
+          <WorkProvider model={model}>
+            <BlockDialog block={draft} isNew others={[]} tasks={[]} onSave={onSave} onClose={onClose} />
+          </WorkProvider>
+        </lab.LabToastContext.Provider>,
+      )
+      fireEvent.click(screen.getByRole('button', { name: 'Run now & open session' }))
+      return { runMock, openTaskSession, onClose }
+    }
+
+    it('saves the block first and links the started run to the id the store returned', async () => {
+      const { runMock, openTaskSession } = renderNewRunBlock(async () => ({ ok: true, value: 'blk-saved' }))
+      await waitFor(() => {
+        const runningPatch: unknown = expect.objectContaining({ state: 'running', run: 'run-new-1', session: 'ses-new-1' })
+        expect(runMock).toHaveBeenCalledWith(expect.objectContaining({ action: 'updateBlock', input: expect.objectContaining({ id: 'blk-saved', patch: runningPatch }) }), false)
+      })
+      expect(openTaskSession).toHaveBeenCalledWith(expect.objectContaining({ blockId: 'blk-saved', runId: 'run-new-1', sessionId: 'ses-new-1' }))
+    })
+
+    it('starts the run without updating a block when saving returns no store result', async () => {
+      const { runMock, openTaskSession } = renderNewRunBlock(() => undefined)
+      await waitFor(() => { expect(openTaskSession).toHaveBeenCalledWith(expect.objectContaining({ runId: 'run-new-1', sessionId: 'ses-new-1' })) })
+      expect(runMock).not.toHaveBeenCalledWith(expect.objectContaining({ action: 'updateBlock' }), expect.anything())
+    })
+
+    it('reports a failed save and starts no run', async () => {
+      const { runMock, openTaskSession, onClose } = renderNewRunBlock(async () => ({ ok: false, status: 'unavailable' }))
+      expect(await screen.findByText(t('err.unavailable'))).toBeTruthy()
+      expect(runMock).not.toHaveBeenCalled()
+      expect(openTaskSession).not.toHaveBeenCalled()
+      expect(onClose).not.toHaveBeenCalled()
+    })
+  })
+
   it('displays linked Session names in CalendarView and BlockDialog instead of raw UUIDs or session codes', () => {
     const agentUuid = 'a266921a-db47-44a9-b873-84c52a167502'
     const openTaskSession = vi.fn()
