@@ -681,7 +681,7 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
         return {
           target: target(doc),
           text: { key: 'doc.revisions-listed', params: { title: doc.title } },
-          async apply() {
+          apply() {
             const revisions = ports.space.listRevisions(doc.id)
               .toSorted((a, b) => b.sequence - a.sequence)
               .map(rev => ({
@@ -692,7 +692,7 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
                 createdAt: Date.parse(rev.createdAt),
                 current: rev.id === doc.headRevisionId,
               }))
-            return { value: { revisions }, patches: [] }
+            return Promise.resolve({ value: { revisions }, patches: [] })
           },
         }
       },

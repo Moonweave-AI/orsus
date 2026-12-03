@@ -88,6 +88,7 @@ export function registerFiles(workspace: WorkspaceDomainService, ports: Knowledg
 export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePorts): FilesRegistration {
   const queue = new Queue()
   let disposed = false
+  const isDisposed = (): boolean => disposed
   const files = () => ports.domain.table('file')
   const rowsOf = (spaceId: string): FileRecord[] => [...files().entries()].map(([, row]) => row).filter(row => row.spaceId === spaceId)
   const byId = (id: string, actor: WorkspaceActor): FileRecord => {
@@ -277,7 +278,7 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
         throw error
       }
       for (const entry of entries) {
-        if (disposed) return
+        if (isDisposed()) return
         if (skip.has(entry.name) || entry.isSymbolicLink() || (!entry.isFile() && !entry.isDirectory()) || ILLEGAL_NAME.test(entry.name)) continue
         if (scanned >= ports.limits.fileScanLimit) return
         scanned += 1
@@ -333,7 +334,7 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
     if (disposed) return
     const directory = ports.rootOf(spaceId)
     const patches = directory === undefined ? await clearDetached(spaceId) : await reconcileDirectory(spaceId, directory)
-    if (!disposed && patches.length > 0) workspace.announce(spaceId, patches)
+    if (!isDisposed() && patches.length > 0) workspace.announce(spaceId, patches)
   })
 
   const bindingsOf = (spaceId: string, rootId: string): Binding[] => {
