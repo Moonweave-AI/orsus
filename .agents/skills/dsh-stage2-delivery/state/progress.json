@@ -149,10 +149,6 @@
   }
  },
  "inProgress": {
-  "S1-8": {
-   "branch": "s2/S1/S1-8",
-   "started": "2026-12-03"
-  },
   "S1-10": {
    "branch": "s2/S1/S1-10",
    "started": "2026-12-03"
@@ -179,6 +175,25 @@
    "action": "Install a container runtime (D3 Apple container or Docker) and name a registry the images may be pushed to; the Lead then pins the five base digests, runs images/build.sh, regenerates images.json and records startup time and idle memory in the S1-7 README",
    "recommendation": "Use ghcr.io under the Moonweave-AI organization as the registry, and measure once D3 Apple container is installed",
    "blocks": []
+  },
+  "S1-8": {
+   "condition": "scope denial needs owner",
+   "evidence": "builder refused permission to add two type-link exemptions in scripts/gen-cordis-catalog.ts; gen-doc-graphs fails without them",
+   "needed": "owner confirms S1-8 may add EnvironmentBoundData and EnvironmentChangedData exemptions",
+   "recommendation": "allow",
+   "branch": "s2/S1/S1-8",
+   "worktree": ".worktrees/s2-S1-8 (uncommitted work kept)",
+   "blocks": [
+    "S1-8b",
+    "S1-9",
+    "S1-11",
+    "S1-12",
+    "S1-13",
+    "S1-14",
+    "S1-15",
+    "S3-4",
+    "S2-1"
+   ]
   }
  },
  "skipped": {
