@@ -30,9 +30,9 @@ import { nativeReadObserver } from '../src/native-read-observation.ts'
 import { coverageTestTimeoutOptions } from '../../../../scripts/coverage-partitions.ts'
 
 const laneTestTimeout = coverageTestTimeoutOptions(process.env.DSH_COVERAGE_TEST_TIMEOUT_MS).testTimeout ?? 0
-const verificationTimeout = Math.max(15_000, laneTestTimeout)
-// This full closure includes serial durable stage/review/delivery commits (37s in isolation); preserve larger CI budgets.
-const closureTimeout = Math.max(60_000, laneTestTimeout)
+const verificationTimeout = Math.max(30_000, laneTestTimeout)
+// This full closure includes serial durable stage/review/delivery commits (37s alone, longer under load); preserve larger CI budgets.
+const closureTimeout = Math.max(120_000, laneTestTimeout)
 const resources: { ctx: Context; root: string }[] = []
 afterEach(async () => {
   for (const { ctx, root } of resources.splice(0).reverse()) {

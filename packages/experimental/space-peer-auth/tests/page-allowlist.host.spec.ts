@@ -74,7 +74,7 @@ function allRemotes(): Array<{ namespace: string; endpoint: string }> {
 describe('Space page Remote allowlist', () => {
   const declared = globSync('*/*/src/**/*.ts', { cwd: PACKAGES, exclude: path => path.includes('node_modules') })
     .map(path => `${PACKAGES}${path}`)
-    .filter(file => readFileSync(file, 'utf8').includes('verifiedSpaceMember'))
+    .filter(file => /verifiedSpaceMember|resolveVerifiedSpaceMemberId/.test(readFileSync(file, 'utf8')))
     .flatMap(remoteEndpoints)
 
   it('lists or excludes every method of a controller that resolves a Space member', () => {

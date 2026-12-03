@@ -36,6 +36,8 @@ import { registerNativeGraphSources } from '../src/native-graph-sources.ts'
 import { nativeSessionCapabilities } from '../src/native.ts'
 import { nativeDataAccess, nativeDataCapabilities } from '../src/native-data.ts'
 
+/** Project review closures run serial durable commits; the default 5s budget fails under host load. */
+const projectReviewTimeout = 30_000
 const resources: { ctx: Context; root: string }[] = []
 afterEach(async () => {
   for (const { ctx, root } of resources.splice(0)) {
@@ -633,7 +635,7 @@ it.each([false, true])('checks current milestone evidence at queued acceptance (
     expect(registry.structuredPlan(project.projectId, 'owner').milestoneAcceptances[0]?.basis).toContain(stageId)
   }
   expect(ctx.nativeProjectRuns.get(record.id).phase).not.toBe('completed')
-})
+}, projectReviewTimeout)
 
 it('starts one distinct read-only reviewer and durably accepts only from its exact Session', async () => {
   const test = await fixture()
@@ -1543,7 +1545,7 @@ it.each(['allowed', 'scope_denied', 'before_after'] as const)('retains original 
     if (unrelated === null) throw new Error('intermediate revision missing')
     expect(() => ctx.nativeReviews.readRevision(reviewerSessionId, output.page.id, unrelated.id)).toThrow()
   }
-})
+}, projectReviewTimeout)
 
 it('deduplicates changing project context across accepted tasks while retaining their shared exact original source', async () => {
   const test = await projectFixture(true, 4)
@@ -1613,7 +1615,7 @@ it('deduplicates changing project context across accepted tasks while retaining 
   expect(stage?.inputPins.filter(pin => pin.pageId === project.projectId)).toEqual([
     { pageId: project.projectId, revisionId: context.id, anchor: null, role: 'project-context' },
   ])
-})
+}, projectReviewTimeout)
 
 async function producerContinuationFixture(maxProducerContinuations = 1) {
   const test = await projectFixture(false, 2, maxProducerContinuations)
