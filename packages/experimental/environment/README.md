@@ -1,0 +1,135 @@
+---
+description: "Persistent, isolated agent environments, the built-in host provider, reference-counted leases, and host-wide capacity limits."
+kind: "package-reference"
+---
+
+# @moonweaveai/dsh-experimental-environment
+
+English | [中文](README.zh.md)
+
+## Summary
+
+`ctx.environments` manages persistent and ephemeral execution environments across registered providers (`host`, `apple-container`, `docker`, `ssh`, and remote adapters). It resolves caller requests into digest-pinned specifications, persists compare-and-swap records in the `environment` storage domain, manages reference-counted leases with automatic idle suspend, and enforces host-wide running-count and memory limits with priority queuing.
+
+## Table of Contents
+
+- [Use this package](#use-this-package)
+- [Understand the implementation](#understand-the-implementation)
+- [Further Exploration](#further-exploration)
+- [Model Experience](#model-experience)
+- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
+- [Dev Note](#dev-note)
+
+-----
+
+<a id="use-this-package"></a>
+## Use this package
+
+### When to choose it
+
+Choose this package when residents, work Sessions, subagents, or jobs need named execution environments with explicit isolation selection, reference-counted lifecycle management, and host-wide concurrency limits. The package includes the built-in `host` provider (`isolation: 'same-world'`), which wraps the mounted local `ctx.fs`, `ctx.subprocess`, and `ctx.sandbox` providers.
+
+### Minimal configuration
+
+```yaml
+- name: '@moonweaveai/dsh-experimental-environment'
+  config:
+    providers:
+      - apple-container
+      - docker
+    idleSuspendMinutes: 30
+    destroyAfterDays: 30
+    maxRunningEnvironments: 8
+    maxTotalMemoryMiB: 12288
+    leaseWaitSeconds: 120
+    guiIdleStopMinutes: 10
+```
+
+| Field | Default | Meaning |
+|---|---|---|
+| `providers` | `['apple-container', 'docker']` | Preference-ordered providers probed for isolated requests (residents). Never falls back to `host`. |
+| `sessionProviders` | `['host']` | Preference-ordered providers probed when a request sets `profile: 'session'`. |
+| `idleSuspendMinutes` | `30` | Minutes a running environment waits with zero active leases before automatic idle suspend. |
+| `destroyAfterDays` | `30` | Days an idle environment is retained before destroy eligibility (volumes kept). |
+| `maxRunningEnvironments` | `8` | Host-wide maximum number of concurrently running or starting environments. |
+| `maxTotalMemoryMiB` | `12288` | Host-wide maximum aggregate memory allocation in MiB across running or starting environments. |
+| `leaseWaitSeconds` | `120` | Maximum seconds a queued lease waits for host capacity before rejecting with `ENVIRONMENT_CAPACITY`. |
+| `guiIdleStopMinutes` | `10` | Minutes an environment's lazy display, VNC, and browser stack stay idle before stopping. |
+| `defaultImage` | absent | Optional digest-pinned OCI image reference filled by `resolve()` for non-host providers. Unpinned tags fail at load with `IMAGE_NOT_PINNED`. |
+| `defaultCpus` | `2` | Default virtual CPU count filled by `resolve()`. |
+| `defaultMemoryMiB` | `1024` | Default memory allocation in MiB filled by `resolve()`. |
+| `defaultGpus` | `0` | Default GPU count filled by `resolve()`. |
+| `defaultEgressPosture` | `'balanced'` | Default egress network posture filled by `resolve()` for non-host providers (`'disabled'` for `host`). |
+
+The plugin requires `storageDomain`. Unknown keys, duplicate or blank provider names, `null` values, out-of-range limits, and unpinned `defaultImage` references fail at load.
+
+### Using the service
+
+`ctx.environments` exposes the `EnvironmentService` interface:
+
+| Method | Purpose |
+|---|---|
+| `resolve(request, signal?)` | Probes candidate providers in configured order, selects the first that answers, validates digest pinning, and returns a frozen `EnvironmentSpec`. Throws `ENVIRONMENT_PROVIDER_UNAVAILABLE` with every probe outcome when none answers. |
+| `provision(spec, owner, actor, signal?)` | Persists a `provisioning` record, allocates the provider instance, and transitions to `stopped` via compare-and-swap (or `failed` on provider error). |
+| `lease(id, holder, signal?)` | Acquires a reference-counted `EnvironmentLease`. The first lease starts or resumes the environment under host limits; queued leases prioritize `work` ahead of `heartbeat` and time out after `leaseWaitSeconds`. |
+| `snapshot(id, label, actor, signal?)` | Creates a provider snapshot and persists its `EnvironmentSnapshotRecord` in `environment_snapshots`. |
+| `restore(id, snapshot, actor, signal?)` | Restores an environment to a stored snapshot through its provider and increments `revision`. |
+| `suspend(id, options?)` | Suspends a running environment (calling `pause()` when available, else `stop()`), frees its capacity slot, and wakes queued leases. Refuses while leased unless `force: true`. |
+| `destroy(id, actor, { keepVolumes }, signal?)` | Cancels queued waiters, expires active leases, stops and removes the provider instance, and marks the record `destroyed`. |
+| `updateRecord(id, expectedRevision, patch)` | Updates mutable spec fields with compare-and-swap on `revision`, rejecting stale writes with `ENVIRONMENT_CONFLICT`. |
+| `get(id)` / `list(filter?)` | Reads one record or lists records filtered by `owner`, `ownerKind`, `provider`, or `state`. |
+| `getSnapshot(id)` / `listSnapshots(environmentId)` | Reads one snapshot or lists snapshots belonging to an environment. |
+| `listLeases(environmentId?)` / `activeLeaseCount(id)` | Lists durable lease rows or reads the live in-process lease reference count. |
+| `stats(id, signal?)` | Reads point-in-time CPU, memory, disk, and GPU usage from the owning provider. |
+| `registerProvider(provider)` / `listProviders()` | Registers an `EnvironmentProvider` under its `kind` (returning an idempotent disposer) or lists registered kinds. |
+
+<a id="understand-the-implementation"></a>
+## Understand the implementation
+
+**Storage domain.** Records are stored in the `environment` domain (version 1) across three tables: `environments`, `environment_leases`, and `environment_snapshots`. Every mutation on `environments` runs inside a single-domain atomic transaction checking `revision` (compare-and-swap). At startup, previously `active` lease rows from a prior process are marked `expired`, persisted `running` environments seed the capacity scheduler, and their idle timers are armed.
+
+**Selection and isolation.** `resolve()` never falls back silently from isolated providers to `host`. When `profile` is omitted or `'isolated'`, only `config.providers` (or an explicit request override) is probed. Every non-host image reference must carry a lowercase `sha256` or `sha512` digest; unpinned tags fail with `IMAGE_NOT_PINNED`.
+
+**Leases and capacity queue.** Leases are reference-counted per environment. Concurrent first leases coalesce onto one `provider.start()` call without double-reserving host capacity. Releasing the last lease arms a timer for `idleSuspendMinutes`; a new lease before expiry cancels it. When `maxRunningEnvironments` or `maxTotalMemoryMiB` is saturated, start requests queue with `'work'` ordered ahead of `'heartbeat'` and FIFO within each priority. A single environment whose `memoryMiB` exceeds `maxTotalMemoryMiB` fails immediately with `ENVIRONMENT_CAPACITY`. On plugin disposal, queued waiters fail with `ENVIRONMENT_CLOSED`, active leases expire and close their connections, pending writes drain, and the storage domain closes last.
+
+<a id="further-exploration"></a>
+## Further Exploration
+
+- [Environments subsystem](../../../docs/subsystems/environments.md) — full lifecycle state machine, provider interface, error codes, and capacity scheduling rules.
+- [Storage domains](../../storage/storage-domain/README.md) — schema validation and single-domain atomic transactions backing the `environment` domain.
+
+<a id="model-experience"></a>
+## Model Experience
+
+### Environment lifecycle service
+
+#### What the model sees
+
+No prompt text or tool schemas are registered directly by this service layer. Downstream binding plugins and model tools project environment facts through logged Session events and tool results.
+
+#### Token effect
+
+Zero direct token effect. Service operations manage durable records, provider instances, and connections without appending model messages.
+
+#### KV Cache effect
+
+This package appends or modifies no model-visible messages, so an existing prompt prefix stays reusable.
+
+## Known Limitations and Deferred Work
+
+<a id="known-limitations-and-deferred-work"></a>
+
+- **Isolated runtime providers ship in separate packages.** This package provides the `ctx.environments` service and the built-in `host` provider (`isolation: 'same-world'`); container, VM, and SSH providers (`environment-docker`, `environment-apple-container`, `environment-ssh`) register through `registerProvider()`.
+- **No automatic destroy sweeper yet.** `destroyAfterDays` and `guiIdleStopMinutes` are validated and persisted on each environment record; background destroy sweeping and lazy GUI display stop timers belong to the lifecycle controller work package.
+- **No preset binding or model tool yet.** Agent realm mounting (`environment-binding`), Session events (`environment/bound`, `environment/changed`), and the `environment` model tool ship in follow-up work packages.
+- **Host provider does not support snapshots.** Calling `snapshot()` or `restore()` on a `host` environment fails with `ENVIRONMENT_UNSUPPORTED_OPERATION`.
+
+<a id="dev-note"></a>
+### Dev Note
+
+<details>
+<summary>Working context for maintainers — click to expand</summary>
+
+None.
+
+</details>

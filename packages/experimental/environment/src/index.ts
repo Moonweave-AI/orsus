@@ -1,0 +1,253 @@
+/**
+ * Persistent, isolated agent environments (`ctx.environments`), built-in `host`
+ * provider, reference-counted leases, and host-wide capacity limits.
+ * @module @moonweaveai/dsh-experimental-environment
+ */
+
+import type { Context } from '@moonweaveai/cordis'
+import type {} from '@moonweaveai/dsh-fs'
+import type {} from '@moonweaveai/dsh-sandbox'
+import type {} from '@moonweaveai/dsh-storage-domain'
+import type {} from '@moonweaveai/dsh-subprocess'
+import { MAX_CLOCK_DELAY_MS, systemClock, type Clock } from '@moonweaveai/dsh-util-time'
+import z from '@moonweaveai/schemastery'
+import { HostEnvironmentProvider } from './host-provider.ts'
+import { openEnvironmentDomain } from './schema.ts'
+import { EnvironmentServiceImpl, parseImageRef } from './service.ts'
+import type { EgressPosture, EnvironmentService, ImageRef } from './types.ts'
+
+export * from './types.ts'
+export * from './errors.ts'
+export * from './schema.ts'
+export * from './capacity.ts'
+export * from './host-provider.ts'
+export * from './service.ts'
+
+declare module '@moonweaveai/cordis' {
+  interface Context {
+    /** Environment lifecycle, provider selection, leases, and host capacity limits. */
+    environments: EnvironmentService
+  }
+}
+
+/** Cordis plugin name. */
+export const name = 'environment'
+
+/** Services required before `ctx.environments` starts. */
+export const inject = ['storageDomain']
+
+/** Largest `idleSuspendMinutes` whose millisecond delay stays within {@link MAX_CLOCK_DELAY_MS}. */
+export const MAX_IDLE_SUSPEND_MINUTES = Math.floor(MAX_CLOCK_DELAY_MS / 60_000)
+
+/** Largest `leaseWaitSeconds` whose millisecond delay stays within {@link MAX_CLOCK_DELAY_MS}. */
+export const MAX_LEASE_WAIT_SECONDS = Math.floor(MAX_CLOCK_DELAY_MS / 1_000)
+
+/** Deployment configuration of `@moonweaveai/dsh-experimental-environment`. */
+export interface Config {
+  /** Preference-ordered provider kinds probed for isolated requests (residents); never falls back to `'host'`. */
+  providers: string[]
+  /** Preference-ordered provider kinds probed for work Session requests (`profile: 'session'`). */
+  sessionProviders: string[]
+  /** Minutes an unleased running environment waits before automatic idle suspend. */
+  idleSuspendMinutes: number
+  /** Days an unused environment is kept before destroy eligibility (volumes retained). */
+  destroyAfterDays: number
+  /** Host-wide maximum count of concurrently running environments. */
+  maxRunningEnvironments: number
+  /** Host-wide maximum aggregate memory in MiB across running environments. */
+  maxTotalMemoryMiB: number
+  /** Maximum seconds a queued lease waits for host capacity before failing with `ENVIRONMENT_CAPACITY`. */
+  leaseWaitSeconds: number
+  /** Minutes a lazy GUI display stack stays idle before stopping. */
+  guiIdleStopMinutes: number
+  /** Optional default digest-pinned image reference used by `resolve()` for non-host providers. */
+  defaultImage?: string | undefined
+  /** Default virtual CPU count filled by `resolve()` when omitted from a request. */
+  defaultCpus: number
+  /** Default memory allocation (MiB) filled by `resolve()` when omitted from a request. */
+  defaultMemoryMiB: number
+  /** Default GPU count filled by `resolve()` when omitted from a request. */
+  defaultGpus: number
+  /** Default egress network posture filled by `resolve()` for isolated providers. */
+  defaultEgressPosture: EgressPosture
+}
+
+/** Config as written in `cordis.yml`; absent fields receive the defaults of {@link Config}. */
+export type ConfigInput = Partial<Config>
+
+/** Validated loader configuration schema. */
+export const Config: z<ConfigInput, Config> = z.object({
+  providers: z.array(z.string().min(1)).default(['apple-container', 'docker']),
+  sessionProviders: z.array(z.string().min(1)).default(['host']),
+  idleSuspendMinutes: z.number().step(1).min(1).max(MAX_IDLE_SUSPEND_MINUTES).default(30),
+  destroyAfterDays: z.number().step(1).min(1).default(30),
+  maxRunningEnvironments: z.number().step(1).min(1).default(8),
+  maxTotalMemoryMiB: z.number().step(1).min(1).default(12288),
+  leaseWaitSeconds: z.number().step(1).min(1).max(MAX_LEASE_WAIT_SECONDS).default(120),
+  guiIdleStopMinutes: z.number().step(1).min(1).default(10),
+  defaultImage: z.union([z.string().min(1), z.const(undefined)]),
+  defaultCpus: z.number().min(0.1).default(2),
+  defaultMemoryMiB: z.number().step(1).min(1).default(1024),
+  defaultGpus: z.number().step(1).min(0).default(0),
+  defaultEgressPosture: z.union([z.const('balanced'), z.const('strict'), z.const('disabled')]).default('balanced'),
+})
+
+/** Same-process dependencies accepted by {@link createEnvironmentPlugin}. */
+export interface EnvironmentPluginOptions {
+  /** Clock owning idle suspend, lease TTL, and capacity wait timers. */
+  readonly clock: Clock
+  /** Optional workspace path resolver for the built-in `host` provider. */
+  readonly hostWorkspacePath?: (() => string) | undefined
+}
+
+/** Cordis plugin object providing `ctx.environments`. */
+export interface EnvironmentPlugin {
+  /** Cordis plugin name. */
+  readonly name: typeof name
+  /** Required Cordis services. */
+  readonly inject: typeof inject
+  /** Validated configuration schema. */
+  readonly Config: typeof Config
+  /**
+   * Start the environment service and register the built-in `host` provider.
+   * @param ctx - Host Cordis context with `storageDomain`.
+   * @param config - validated plugin configuration.
+   * @returns resolution once `ctx.environments` is mounted.
+   */
+  apply(ctx: Context, config: Config): Promise<void>
+}
+
+const KNOWN_CONFIG_KEYS: readonly string[] = [
+  'providers',
+  'sessionProviders',
+  'idleSuspendMinutes',
+  'destroyAfterDays',
+  'maxRunningEnvironments',
+  'maxTotalMemoryMiB',
+  'leaseWaitSeconds',
+  'guiIdleStopMinutes',
+  'defaultImage',
+  'defaultCpus',
+  'defaultMemoryMiB',
+  'defaultGpus',
+  'defaultEgressPosture',
+]
+
+function validateConfigAtLoad(config: Config): ImageRef | undefined {
+  const unknownKey = Object.keys(config).find(key => !KNOWN_CONFIG_KEYS.includes(key))
+  if (unknownKey !== undefined) {
+    throw new Error(`environment: unknown config key "${unknownKey}"`)
+  }
+  validateProviderList(config.providers, 'providers')
+  validateProviderList(config.sessionProviders, 'sessionProviders')
+  const rawDefaultImage: unknown = config.defaultImage
+  if (rawDefaultImage === null) {
+    throw new Error('environment: `defaultImage` cannot be null; supply a digest-pinned image or omit the key.')
+  }
+  if (config.defaultImage === undefined) return undefined
+  return parseImageRef(config.defaultImage)
+}
+
+function validateProviderList(list: readonly string[], field: string): void {
+  const seen = new Set<string>()
+  for (const kind of list) {
+    if (kind.trim().length === 0) {
+      throw new Error(`environment: "${field}" must not contain blank provider names`)
+    }
+    if (seen.has(kind)) {
+      throw new Error(`environment: "${field}" contains duplicate provider "${kind}"`)
+    }
+    seen.add(kind)
+  }
+}
+
+/* jscpd:ignore-start -- each package declares its own Cordis plugin exports; sharing them would need a new cross-package dependency. */
+/**
+ * Build the environment plugin over an explicit clock; the module itself is the
+ * plugin over `systemClock`.
+ * @param options - same-process dependencies.
+ * @returns Cordis plugin object.
+ */
+export function createEnvironmentPlugin(options: EnvironmentPluginOptions): EnvironmentPlugin {
+  return {
+    name,
+    inject,
+    Config,
+    apply: async (ctx, config) => {
+      await start(ctx, config, options)
+    },
+  }
+}
+
+/**
+ * Open the `environment` storage domain, register the `host` provider, and mount `ctx.environments`.
+ * @param ctx - Host Cordis context.
+ * @param config - validated plugin configuration.
+ * @returns resolution once `ctx.environments` is provided.
+ */
+export async function apply(ctx: Context, config: Config): Promise<void> {
+  await start(ctx, config, { clock: systemClock })
+}
+/* jscpd:ignore-end */
+
+async function start(ctx: Context, config: Config, options: EnvironmentPluginOptions): Promise<void> {
+  const defaultImage = validateConfigAtLoad(config)
+  const domain = await openEnvironmentDomain(ctx.storageDomain)
+  const service = new EnvironmentServiceImpl(ctx, domain, {
+    providers: config.providers,
+    sessionProviders: config.sessionProviders,
+    idleSuspendMinutes: config.idleSuspendMinutes,
+    destroyAfterDays: config.destroyAfterDays,
+    maxRunningEnvironments: config.maxRunningEnvironments,
+    maxTotalMemoryMiB: config.maxTotalMemoryMiB,
+    leaseWaitSeconds: config.leaseWaitSeconds,
+    guiIdleStopMinutes: config.guiIdleStopMinutes,
+    ...(defaultImage === undefined ? {} : { defaultImage }),
+    defaultCpus: config.defaultCpus,
+    defaultMemoryMiB: config.defaultMemoryMiB,
+    defaultGpus: config.defaultGpus,
+    defaultEgressPosture: config.defaultEgressPosture,
+  }, options.clock)
+
+  try {
+    await service.initialize()
+  } catch (error: unknown) {
+    await service.dispose()
+    await domain.close()
+    throw error
+  }
+
+  const hostProvider = new HostEnvironmentProvider({
+    readProviders: () => ({
+      fs: ctx.get('fs'),
+      subprocess: ctx.get('subprocess'),
+      sandbox: ctx.get('sandbox'),
+    }),
+    ...(options.hostWorkspacePath === undefined ? {} : { workspacePath: options.hostWorkspacePath }),
+  })
+
+  for (const record of service.list({ provider: 'host' })) {
+    if (record.providerInstanceId !== undefined && record.state !== 'destroyed') {
+      hostProvider.hydrate(record.providerInstanceId, record.id, {
+        provider: record.provider,
+        isolation: record.isolation,
+        image: record.image,
+        volumes: record.volumes,
+        network: record.network,
+        resources: record.resources,
+        idleSuspendMinutes: record.idleSuspendMinutes,
+        destroyAfterDays: record.destroyAfterDays,
+        guiIdleStopMinutes: record.guiIdleStopMinutes,
+      }, record.state === 'running')
+    }
+  }
+
+  ctx.effect(function* () {
+    yield service.registerProvider(hostProvider)
+    yield ctx.provide('environments', service)
+    yield async () => {
+      await service.dispose()
+      await domain.close()
+    }
+  }, 'environment.service')
+}

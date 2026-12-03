@@ -1584,6 +1584,50 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-duty -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-environment -->
+<a id="moonweaveaidsh-experimental-environment"></a>
+
+## `@moonweaveai/dsh-experimental-environment`
+
+- `inject`: `storageDomain`
+- `source`: [`packages/experimental/environment/src/index.ts:46`](../packages/experimental/environment/src/index.ts)
+
+```ts config-catalog
+/** Deployment configuration of `@moonweaveai/dsh-experimental-environment`. */
+export interface Config {
+  /** Preference-ordered provider kinds probed for isolated requests (residents); never falls back to `'host'`. */
+  providers: string[]
+  /** Preference-ordered provider kinds probed for work Session requests (`profile: 'session'`). */
+  sessionProviders: string[]
+  /** Minutes an unleased running environment waits before automatic idle suspend. */
+  idleSuspendMinutes: number
+  /** Days an unused environment is kept before destroy eligibility (volumes retained). */
+  destroyAfterDays: number
+  /** Host-wide maximum count of concurrently running environments. */
+  maxRunningEnvironments: number
+  /** Host-wide maximum aggregate memory in MiB across running environments. */
+  maxTotalMemoryMiB: number
+  /** Maximum seconds a queued lease waits for host capacity before failing with `ENVIRONMENT_CAPACITY`. */
+  leaseWaitSeconds: number
+  /** Minutes a lazy GUI display stack stays idle before stopping. */
+  guiIdleStopMinutes: number
+  /** Optional default digest-pinned image reference used by `resolve()` for non-host providers. */
+  defaultImage?: string | undefined
+  /** Default virtual CPU count filled by `resolve()` when omitted from a request. */
+  defaultCpus: number
+  /** Default memory allocation (MiB) filled by `resolve()` when omitted from a request. */
+  defaultMemoryMiB: number
+  /** Default GPU count filled by `resolve()` when omitted from a request. */
+  defaultGpus: number
+  /** Default egress network posture filled by `resolve()` for isolated providers. */
+  defaultEgressPosture: EgressPosture
+}
+
+/** Egress network posture referenced by an environment. */
+export type EgressPosture = 'balanced' | 'strict' | 'disabled'
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-environment -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-human-inbox -->
 <a id="moonweaveaidsh-experimental-human-inbox"></a>
 
