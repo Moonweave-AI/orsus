@@ -184,6 +184,10 @@
   "S1-5-fix-2": {
    "branch": "s2/S1/S1-5-fix-2",
    "started": "2026-12-03"
+  },
+  "G-S0-fix-22": {
+   "branch": "s2/S0/G-S0-fix-22",
+   "started": "2026-12-03"
   }
  },
  "parked": {
@@ -401,6 +405,10 @@
    "deps": [
     "S1-5"
    ]
+  },
+  "G-S0-fix-22": {
+   "title": "client typecheck errors in coverage-fix tests",
+   "lane": "U"
   }
  },
  "approvedDecisions": {
