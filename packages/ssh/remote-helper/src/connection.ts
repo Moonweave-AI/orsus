@@ -2,6 +2,7 @@
 
 import type { Socket } from 'node:net'
 import type { Context } from '@moonweaveai/cordis'
+import schema from '@moonweaveai/schemastery'
 import { z } from 'zod'
 import { assertNever } from '@moonweaveai/dsh-util-values'
 import { SshRpcPeer, SSH_PROTOCOL_VERSION } from './protocol.ts'
@@ -257,6 +258,11 @@ export interface RemoteHelperProviderConfig {
   connection?: string
 }
 
+/** Cordis config schema shared by every remote-helper provider; `connection` defaults to `'ssh'`. */
+export const remoteHelperProviderConfigSchema: schema<RemoteHelperProviderConfig> = schema.object({
+  connection: schema.string().default('ssh'),
+})
+
 /** Resolved provider configuration with its explicit non-empty connection name. */
 export interface RemoteHelperProviderSpec {
   /** Connection name used to look up the {@link RemoteHelperConnection}. */
@@ -312,7 +318,7 @@ export function resolveRemoteHelperConnection(ctx: Context, connectionName: stri
 export async function awaitRemoteHelperConnection(ctx: Context, connectionName: string): Promise<RemoteHelperConnection> {
   const immediate = findActiveConnection(ctx, connectionName)
   if (immediate !== undefined) {
-    if ('ready' in immediate && immediate.ready !== undefined) await immediate.ready
+    await immediate.ready
     return immediate
   }
   const loading = ctx.get(connectionName, false) as Partial<RemoteHelperConnection> | undefined
@@ -366,10 +372,11 @@ export async function awaitRemoteHelperConnection(ctx: Context, connectionName: 
   const disposeCancel = ctx.effect(() => () => {
     finish(() => { resolved.reject(new Error(`Remote-helper provider disposed while waiting for connection "${connectionName}"`)) })
   })
-  cleanupFns.push(disposeCancel)
+  // The effect body only rejects an already-settled wait, so its disposer cannot fail.
+  cleanupFns.push(() => { void disposeCancel() })
   check()
   const connection = await resolved.promise
-  if ('ready' in connection && connection.ready !== undefined) await connection.ready
+  await connection.ready
   return connection
 }
 

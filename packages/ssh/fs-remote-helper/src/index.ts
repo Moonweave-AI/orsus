@@ -9,6 +9,7 @@ import type { SandboxExecutionPolicy, SandboxMode } from '@moonweaveai/dsh-sandb
 import type {} from '@moonweaveai/dsh-sandbox-policy'
 import {
   RemoteHelperProviderBinding,
+  remoteHelperProviderConfigSchema,
   RemoteOperationError,
   editResultSchema,
   entriesSchema,
@@ -46,9 +47,8 @@ function remotePolicy(policy: SandboxExecutionPolicy): SandboxExecutionPolicy {
 /** Remote filesystem paired with a named remote-helper connection and its subprocess/sandbox providers. */
 export class RemoteHelperFileSystem extends FileSystem {
   static inject = ['sandboxPolicy']
-  static Config: schema<Config> = schema.object({
-    connection: schema.string().default('ssh'),
-  })
+  /* jscpd:ignore-start -- each Cordis provider class declares its own Config, constructor, and Service.init. */
+  static Config: schema<Config> = remoteHelperProviderConfigSchema
 
   private readonly binding: RemoteHelperProviderBinding
 
@@ -61,6 +61,7 @@ export class RemoteHelperFileSystem extends FileSystem {
   async [Service.init](): Promise<void> {
     await this.binding.bind(this.ctx)
   }
+  /* jscpd:ignore-end */
 
   override get sandboxMode(): SandboxMode { return this.ctx.sandboxPolicy.defaultMode }
 

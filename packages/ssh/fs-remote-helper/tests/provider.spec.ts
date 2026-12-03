@@ -232,7 +232,7 @@ describe('SSH filesystem provider', () => {
     const fs = await ctx.plugin(RemoteHelperFileSystem, { connection: 'env-alpha' })
     onTestFinished(async () => {
       await fs.dispose()
-      unregister()
+      await unregister()
       await policy.dispose()
       await remoteHelper.dispose()
     })

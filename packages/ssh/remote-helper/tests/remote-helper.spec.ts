@@ -50,7 +50,7 @@ describe('RemoteHelperService and transport primitives', () => {
     expect(() => ctx.remoteHelper.registerTransport('   ', () => fakeTransport)).toThrow('non-empty')
     expect(() => ctx.remoteHelper.createTransport('missing', {})).toThrow('not registered')
 
-    disposeTransport()
+    await disposeTransport()
     expect(ctx.remoteHelper.listTransports()).toEqual([])
     expect(ctx.remoteHelper.getTransport('fake')).toBeUndefined()
 
@@ -69,7 +69,7 @@ describe('RemoteHelperService and transport primitives', () => {
     expect(() => ctx.remoteHelper.registerConnection('', fakeConnection)).toThrow('non-empty')
     expect(() => ctx.remoteHelper.requireConnection('absent')).toThrow('not registered')
 
-    disposeConnection()
+    await disposeConnection()
     expect(ctx.remoteHelper.listConnections()).toEqual([])
   })
 
@@ -130,10 +130,10 @@ describe('RemoteHelperService and transport primitives', () => {
   })
 
   it('verifies helper artifact digest, launch kind, and bootstrap digest', () => {
-    expect(() => verifyHelperArtifact(hello, { helperHash: hello.hash, kind: 'executable' })).not.toThrow()
-    expect(() => verifyHelperArtifact(hello, { helperHash: 'b'.repeat(64), kind: 'executable' })).toThrow('helper digest')
-    expect(() => verifyHelperArtifact(hello, { helperHash: hello.hash, kind: 'node-script' })).toThrow('launch kind')
-    expect(() => verifyHelperArtifact(hello, { helperHash: hello.hash, kind: 'executable', bootstrapHash: 'c'.repeat(64) })).toThrow('bootstrap digest')
+    expect(() => { verifyHelperArtifact(hello, { helperHash: hello.hash, kind: 'executable' }) }).not.toThrow()
+    expect(() => { verifyHelperArtifact(hello, { helperHash: 'b'.repeat(64), kind: 'executable' }) }).toThrow('helper digest')
+    expect(() => { verifyHelperArtifact(hello, { helperHash: hello.hash, kind: 'node-script' }) }).toThrow('launch kind')
+    expect(() => { verifyHelperArtifact(hello, { helperHash: hello.hash, kind: 'executable', bootstrapHash: 'c'.repeat(64) }) }).toThrow('bootstrap digest')
   })
 
   it('resets and expires HelperLease deterministically under fake timers', async () => {
@@ -180,7 +180,7 @@ describe('RemoteHelperService and transport primitives', () => {
     const unregister = ctx.remoteHelper.registerConnection('env-late', fakeConnection)
     expect(await waiting).toBe(fakeConnection)
     expect(resolveRemoteHelperConnection(ctx, 'env-late')).toBe(fakeConnection)
-    unregister()
+    await unregister()
 
     class NamedService extends Service {
       readonly ready = Promise.resolve(hello)
