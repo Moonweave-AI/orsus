@@ -1,7 +1,7 @@
 /** Source-safe Goals panel registration, owned by the plugin fiber. */
 import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-client-locale/client'
-import type { Crumb, MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
+import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
 import { IconGoalOutlineRegular, lab } from '@moonweaveai/dsh-client-ui-primitives'
 import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
 import type {} from '@moonweaveai/dsh-client-ui-sidebar/client'
@@ -135,26 +135,6 @@ function auxOf(state: WorkspaceState): GoalsAux {
   }
 }
 
-function crumbSource(read: () => readonly Crumb[]): {
-  readonly getSnapshot: () => readonly Crumb[]
-  readonly subscribe: (listener: () => void) => () => void
-  readonly refresh: () => void
-} {
-  let current = read()
-  const listeners = new Set<() => void>()
-  return {
-    getSnapshot: () => current,
-    subscribe: (listener) => {
-      listeners.add(listener)
-      return () => { listeners.delete(listener) }
-    },
-    refresh: () => {
-      current = read()
-      for (const listener of listeners) listener()
-    },
-  }
-}
-
 /**
  * Register Goals, its dictionaries, breadcrumb path, and sidebar entry through reversible contributions.
  * @param ctx - browser context with the declared services.
@@ -165,19 +145,11 @@ export function registerGoals(ctx: Context): void {
   const store = ctx.workspaceStore
   const view: Source<GoalsView> = lab.deriveSource(store.select(state => state.kinds.goal), viewOf)
   const aux: Source<GoalsAux> = lab.deriveSource(store.select(state => state), auxOf)
-  const openSignIn = (): void => {
-    const account = ctx.get('uiSettingsAccount' as never) as { readonly openSignIn?: () => void } | undefined
-    if (account?.openSignIn !== undefined) {
-      account.openSignIn()
-      return
-    }
-    const members = ctx.get('uiSpaceMembers') as { readonly openSignIn?: () => void } | undefined
-    members?.openSignIn?.()
-  }
+  const openSignIn = lab.signInOpener(name => ctx.get(name as never))
   const Authorized = memberPage(ctx.uiSpaceMemberAccess, Goals, () => t('error.unauthenticated'), openSignIn)
 
   ctx.inject(['breadcrumbs'], (withCrumbs) => {
-    const crumbs = crumbSource(() => [
+    const crumbs = lab.crumbSource(() => [
       { id: `${PANEL_ID}:group`, label: t('crumb.group') },
       { id: PANEL_ID, label: t('panel') },
     ])
@@ -197,119 +169,6 @@ export function registerGoals(ctx: Context): void {
     readonly krs: readonly { readonly name: string; readonly current: number; readonly target: number; readonly unit: string }[]
     readonly projects: readonly string[]
   }): Promise<string | undefined> => {
-    interface ClientWorkspaceItem {
-      readonly workspaceId?: string
-      readonly id?: string
-      readonly path?: string
-      readonly cwd?: string
-    }
-    interface ClientSessionFace {
-      readonly prompt?: (
-        content: readonly { readonly type: 'text'; readonly text: string }[],
-        mode: 'queue' | 'steer',
-      ) => Promise<{ readonly ok?: boolean } | undefined>
-      readonly send?: (text: string) => Promise<unknown>
-      readonly rename?: (title: string) => Promise<unknown>
-      readonly getSnapshot?: () => { readonly running?: boolean; readonly blank?: boolean }
-    }
-    interface ClientSessionListEntry {
-      readonly id: string
-      readonly cwd?: string
-      readonly blank?: boolean
-      readonly running?: boolean
-    }
-    const uiWorkspace = ctx.get('uiWorkspace' as never) as {
-      openSession?: (id: string) => void
-      openWorkspace?: (workspaceId: string, beforeOpen?: (sessionId: string) => void) => Promise<void>
-    } | undefined
-    const workspaces = ctx.get('workspaces' as never) as {
-      readonly list?: { getSnapshot?: () => { readonly items: readonly ClientWorkspaceItem[] } }
-      getSnapshot?: () => { readonly items: readonly ClientWorkspaceItem[] }
-      initializeDefault?: () => Promise<ClientWorkspaceItem | undefined>
-    } | undefined
-    const workspaceRegistry = ctx.get('workspaceRegistry' as never) as {
-      list?: () => readonly ClientWorkspaceItem[]
-    } | undefined
-    const sessions = ctx.get('sessions' as never) as {
-      create?: (options?: { readonly workspaceId?: string; readonly cwd?: string }) => Promise<string>
-      selectSession?: (id: string) => void
-      refresh?: () => Promise<void>
-      binding?: (id: string) => { readonly session?: ClientSessionFace } | undefined
-      list?: {
-        getSnapshot?: () => {
-          readonly phase?: string
-          readonly byId: Readonly<Record<string, ClientSessionListEntry>>
-        }
-      }
-    } | undefined
-    const remote = ctx.get('remote' as never) as {
-      readonly session?: {
-        prompt?: (payload: {
-          readonly requestId: string
-          readonly sessionId: string
-          readonly mode: 'queue' | 'steer'
-          readonly content: readonly { readonly type: 'text'; readonly text: string }[]
-        }) => Promise<{ readonly ok?: boolean } | undefined>
-        sendMessage?: (payload: {
-          readonly sessionId: string
-          readonly content: string
-        }) => Promise<{ readonly ok?: boolean } | undefined>
-        rename?: (payload: { readonly sessionId: string; readonly title: string }) => Promise<unknown>
-      }
-    } | undefined
-    const sessionController = ctx.get('sessionController' as never) as {
-      createSession?: (
-        options?: { readonly cwd?: string; readonly workspaceId?: string },
-      ) => Promise<string | { readonly id?: string; readonly sessionId?: string }>
-    } | undefined
-    const conversation = ctx.get('conversation' as never) as {
-      readonly input?: {
-        shell?: (id: string) => {
-          readonly draftSnapshot?: { readonly text?: string }
-          setDraft?: (text: string) => void
-        }
-      }
-    } | undefined
-    const makeRequestId = (): string => (
-      typeof globalThis.crypto?.randomUUID === 'function'
-        ? globalThis.crypto.randomUUID()
-        : `goal-prompt-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
-    )
-    const readWorkspaceField = (value: string | undefined): string | undefined => {
-      const trimmed = value?.trim()
-      return trimmed !== undefined && trimmed !== '' ? trimmed : undefined
-    }
-    const resolveClientWorkspace = async (): Promise<{ readonly workspaceId?: string; readonly cwd?: string } | undefined> => {
-      let items: readonly ClientWorkspaceItem[] = workspaces?.list?.getSnapshot?.()?.items ?? []
-      if (items.length === 0) items = workspaces?.getSnapshot?.()?.items ?? []
-      if (items.length === 0) items = workspaceRegistry?.list?.() ?? []
-      if (items.length === 0 && typeof workspaces?.initializeDefault === 'function') {
-        try {
-          const prepared = await workspaces.initializeDefault()
-          if (prepared !== undefined) items = [prepared]
-        } catch (_error: unknown) {
-          // Default workspace initialization may be ineligible or fail offline.
-        }
-      }
-      if (items.length === 0) return undefined
-      const picked = items.find(item => readWorkspaceField(item.path ?? item.cwd) !== undefined) ?? items[0]
-      if (picked === undefined) return undefined
-      const workspaceId = readWorkspaceField(picked.workspaceId ?? picked.id)
-      const cwd = readWorkspaceField(picked.path ?? picked.cwd)
-      return {
-        ...(workspaceId === undefined ? {} : { workspaceId }),
-        ...(cwd === undefined ? {} : { cwd }),
-      }
-    }
-    const extractId = (raw: unknown): string | undefined => {
-      if (typeof raw === 'string' && raw.trim() !== '') return raw.trim()
-      if (raw !== null && typeof raw === 'object') {
-        const rec = raw as { readonly sessionId?: unknown; readonly id?: unknown }
-        if (typeof rec.sessionId === 'string' && rec.sessionId.trim() !== '') return rec.sessionId.trim()
-        if (typeof rec.id === 'string' && rec.id.trim() !== '') return rec.id.trim()
-      }
-      return undefined
-    }
     const cleanGoalTitle = request.title.trim()
     const goalPrefix = t('panel')
     const sessionTitle = cleanGoalTitle === ''
@@ -334,139 +193,23 @@ export function registerGoals(ctx: Context): void {
       lines.push('', 'Review this goal and its key results, advance the work, and update progress using `workspace_act` (`updateKeyResult`, `checkIn`).')
       return lines.join('\n')
     }
-    const renameSession = async (targetSessionId: string, title: string): Promise<void> => {
-      const clean = title.trim()
-      if (clean === '') return
-      try {
-        const boundSession = sessions?.binding?.(targetSessionId)?.session
-        if (typeof boundSession?.rename === 'function') {
-          await boundSession.rename(clean)
-          return
-        }
-        if (typeof remote?.session?.rename === 'function') {
-          await remote.session.rename({ sessionId: targetSessionId, title: clean })
-        }
-      } catch (_error: unknown) {
-        // Renaming is best-effort and must not block session open or prompt dispatch.
-      }
-    }
-    const dispatchGoalPrompt = async (targetSessionId: string, prompt: string): Promise<boolean> => {
-      if (prompt === '') return false
-      try {
-        const boundSession = sessions?.binding?.(targetSessionId)?.session
-        if (typeof boundSession?.prompt === 'function') {
-          const result = await boundSession.prompt([{ type: 'text', text: prompt }], 'queue')
-          return result === undefined || result.ok !== false
-        }
-        if (typeof boundSession?.send === 'function') {
-          await boundSession.send(prompt)
-          return true
-        }
-        if (typeof remote?.session?.prompt === 'function') {
-          const result = await remote.session.prompt({
-            requestId: makeRequestId(),
-            sessionId: targetSessionId,
-            mode: 'queue',
-            content: [{ type: 'text', text: prompt }],
-          })
-          return result === undefined || result.ok !== false
-        }
-        if (typeof remote?.session?.sendMessage === 'function') {
-          const result = await remote.session.sendMessage({ sessionId: targetSessionId, content: prompt })
-          return result === undefined || result.ok !== false
-        }
-      } catch (_error: unknown) {
-        // Fall back to seeding the composer draft if immediate prompt submission fails.
-      }
-      return false
-    }
-    const seedDraft = (targetSessionId: string): void => {
-      if (conversation?.input?.shell === undefined) return
-      try {
-        const shell = conversation.input.shell(targetSessionId)
-        if ((shell.draftSnapshot?.text ?? '').trim() === '') {
-          shell.setDraft?.(buildGoalPrompt())
-        }
-      } catch (_error: unknown) {
-        // The session input shell may not be materialized yet in headless or mock environments.
-      }
-    }
-    const selectAndNavigate = (targetSessionId: string): void => {
-      sessions?.selectSession?.(targetSessionId)
-      uiWorkspace?.openSession?.(targetSessionId)
-      ctx.get('layout')?.selectPanel(null)
-    }
-
-    const existing = request.sessionId?.trim()
-    if (existing !== undefined && existing !== '') {
-      let listSnap = sessions?.list?.getSnapshot?.()
-      if (listSnap !== undefined && listSnap.byId[existing] === undefined && typeof sessions?.refresh === 'function') {
-        try {
-          await sessions.refresh()
-        } catch (_error: unknown) {
-          // Refresh may fail offline or in mock environments; use the latest snapshot.
-        }
-        listSnap = sessions.list?.getSnapshot?.()
-      }
-      const catalogMissing = listSnap !== undefined && listSnap.phase === 'ready' && listSnap.byId[existing] === undefined
-      if (!catalogMissing) {
-        if (request.agent !== undefined) {
-          await store.act('bindSessionAgent', { sessionId: existing, agent: request.agent, title: sessionTitle })
-        }
-        selectAndNavigate(existing)
-        return existing
-      }
-    }
-
-    const activeWorkspace = await resolveClientWorkspace()
-    let createdId: string | undefined
-    if (typeof sessionController?.createSession === 'function') {
-      createdId = extractId(await sessionController.createSession({
-        ...(activeWorkspace?.cwd === undefined ? {} : { cwd: activeWorkspace.cwd }),
-        ...(activeWorkspace?.workspaceId === undefined ? {} : { workspaceId: activeWorkspace.workspaceId }),
-      }))
-    } else if (typeof sessions?.create === 'function') {
-      // Host SessionCommandController.create accepts workspaceId or cwd, never both.
-      const createOptions = activeWorkspace?.workspaceId !== undefined
-        ? { workspaceId: activeWorkspace.workspaceId }
-        : activeWorkspace?.cwd !== undefined
-          ? { cwd: activeWorkspace.cwd }
-          : undefined
-      createdId = extractId(await sessions.create(createOptions))
-    } else if (activeWorkspace?.workspaceId !== undefined && uiWorkspace?.openWorkspace !== undefined) {
-      await uiWorkspace.openWorkspace(activeWorkspace.workspaceId, (nextId) => { createdId = nextId })
-    } else if (request.agent !== undefined) {
-      const created = await store.act('createSession', {
-        agent: request.agent,
-        title: sessionTitle,
-        ...(activeWorkspace?.cwd === undefined ? {} : { cwd: activeWorkspace.cwd }),
-      })
-      if (created.ok) createdId = extractId(created.value)
-    }
-
-    if (createdId === undefined) {
-      ctx.get('layout')?.selectPanel(null)
-      return undefined
-    }
-    if (request.agent !== undefined) {
-      await store.act('bindSessionAgent', { sessionId: createdId, agent: request.agent, title: sessionTitle })
-    }
-    selectAndNavigate(createdId)
-    await renameSession(createdId, sessionTitle)
-
-    const listEntry = sessions?.list?.getSnapshot?.()?.byId[createdId]
-    const bindingSnap = sessions?.binding?.(createdId)?.session?.getSnapshot?.()
-    const alreadyActive = listEntry?.running === true
-      || listEntry?.blank === false
-      || bindingSnap?.running === true
-      || bindingSnap?.blank === false
-    if (!alreadyActive) {
-      const dispatched = await dispatchGoalPrompt(createdId, buildGoalPrompt().trim())
-      if (!dispatched) {
-        seedDraft(createdId)
-      }
-    }
-    return createdId
+    const opened = await lab.openSessionWithPrompt({
+      get: name => ctx.get(name as never),
+      ...(request.sessionId === undefined ? {} : { sessionId: request.sessionId }),
+      title: sessionTitle,
+      prompt: buildGoalPrompt(),
+      ...(request.agent === undefined ? {} : {
+        bindAgent: async (sessionId: string): Promise<void> => {
+          await store.act('bindSessionAgent', { sessionId, agent: request.agent, title: sessionTitle })
+        },
+        createViaStore: async (cwd: string | undefined): Promise<unknown> => {
+          const created = await store.act('createSession', { agent: request.agent, title: sessionTitle, ...(cwd === undefined ? {} : { cwd }) })
+          return created.ok ? created.value : undefined
+        },
+      }),
+      closePanel: () => { ctx.get('layout')?.selectPanel(null) },
+    })
+    return opened?.id
   }
 
   const injected = (): GoalsInjected & { readonly hooks: { readonly view: typeof view; readonly aux: typeof aux } } => {

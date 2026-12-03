@@ -294,15 +294,7 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
 
   const layout = () => ctx.get('layout')
   const hasPanel = (id: string): boolean => ctx.slots.entries('main').some(entry => entry.options.key === id)
-  const openSignIn = (): void => {
-    const account = optionalService(ctx, 'uiSettingsAccount') as { readonly openSignIn?: () => void } | undefined
-    if (account?.openSignIn !== undefined) {
-      account.openSignIn()
-      return
-    }
-    const members = optionalService(ctx, 'uiSpaceMembers') as { readonly openSignIn?: () => void } | undefined
-    members?.openSignIn?.()
-  }
+  const openSignIn = lab.signInOpener(name => optionalService(ctx, name))
   const injected = () => {
     const calendarPanel = (['work-calendar', 'calendar', 'work-projects', 'projects', 'teams'] as const).find(hasPanel) as MainPanelId | undefined
     const shell = layout()

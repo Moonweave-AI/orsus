@@ -450,7 +450,7 @@ describe('lab helpers (deriveSource, memberPage, mapStoreOutcome)', () => {
 
 describe('lab helpers (knownReasonKey, relativeAgeText)', () => {
   it('maps known Host reasons to dictionary keys and the rest to the generic key', () => {
-    const reasonKey = lab.knownReasonKey<string>(new Set(['doc.not-found']))
+    const reasonKey = lab.knownReasonKey<string>(new Set(['doc.not-found']), 'reason.generic')
     expect(reasonKey({ key: 'doc.not-found' })).toBe('reason.doc.not-found')
     expect(reasonKey({ key: 'other' })).toBe('reason.generic')
   })

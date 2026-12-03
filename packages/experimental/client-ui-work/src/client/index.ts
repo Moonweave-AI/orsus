@@ -8,7 +8,7 @@ import type {} from '@moonweaveai/dsh-client-ui-sidebar/client'
 import type { KindName } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
-import { IconCalendarOutlineRegular, IconFolderKanbanOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
+import { IconCalendarOutlineRegular, IconFolderKanbanOutlineRegular, lab } from '@moonweaveai/dsh-client-ui-primitives'
 import type { Crumb, MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
 import { CalendarContainer, ProjectsContainer } from './containers.tsx'
 import { en, NS, zh, type WorkKey } from './locales.ts'
@@ -136,111 +136,6 @@ export function apply(ctx: ClientContext): void {
         readonly blockId?: string | undefined
         readonly sessionId?: string | undefined
       }) => {
-        interface ClientWorkspaceItem {
-          readonly workspaceId?: string
-          readonly id?: string
-          readonly path?: string
-          readonly cwd?: string
-          readonly sessionIds?: readonly string[]
-        }
-        interface ClientSessionFace {
-          readonly prompt?: (
-            content: readonly { readonly type: 'text'; readonly text: string }[],
-            mode: 'queue' | 'steer',
-          ) => Promise<{ readonly ok?: boolean } | undefined>
-          readonly send?: (text: string) => Promise<unknown>
-          readonly rename?: (title: string) => Promise<unknown>
-          readonly getSnapshot?: () => { readonly running?: boolean; readonly blank?: boolean }
-        }
-        const uiWorkspace = ctx.get('uiWorkspace') as {
-          openSession?: (id: string) => void
-          openWorkspace?: (workspaceId: string, beforeOpen?: (sessionId: string) => void) => Promise<void>
-        } | undefined
-        const workspaces = ctx.get('workspaces') as {
-          readonly list?: { getSnapshot?: () => { readonly items: readonly ClientWorkspaceItem[] } }
-          getSnapshot?: () => { readonly items: readonly ClientWorkspaceItem[] }
-          initializeDefault?: () => Promise<ClientWorkspaceItem | undefined>
-        } | undefined
-        const workspaceRegistry = ctx.get('workspaceRegistry' as never) as {
-          list?: () => readonly ClientWorkspaceItem[]
-        } | undefined
-        interface ClientSessionListEntry {
-          readonly id: string
-          readonly cwd?: string
-          readonly blank?: boolean
-          readonly running?: boolean
-        }
-        const sessions = ctx.get('sessions') as {
-          create?: (options?: { readonly workspaceId?: string; readonly cwd?: string }) => Promise<string>
-          selectSession?: (id: string) => void
-          refresh?: () => Promise<void>
-          binding?: (id: string) => { readonly session?: ClientSessionFace } | undefined
-          list?: {
-            getSnapshot?: () => {
-              readonly phase?: string
-              readonly byId: Readonly<Record<string, ClientSessionListEntry>>
-            }
-          }
-        } | undefined
-        const remote = ctx.get('remote' as never) as {
-          readonly session?: {
-            prompt?: (payload: {
-              readonly requestId: string
-              readonly sessionId: string
-              readonly mode: 'queue' | 'steer'
-              readonly content: readonly { readonly type: 'text'; readonly text: string }[]
-            }) => Promise<{ readonly ok?: boolean } | undefined>
-            sendMessage?: (payload: {
-              readonly sessionId: string
-              readonly content: string
-            }) => Promise<{ readonly ok?: boolean } | undefined>
-            rename?: (payload: { readonly sessionId: string; readonly title: string }) => Promise<unknown>
-          }
-        } | undefined
-        const sessionController = ctx.get('sessionController' as never) as {
-          createSession?: (
-            options?: { readonly cwd?: string; readonly workspaceId?: string },
-          ) => Promise<string | { readonly id?: string; readonly sessionId?: string }>
-        } | undefined
-        const conversation = ctx.get('conversation') as {
-          readonly input?: {
-            shell?: (id: string) => {
-              readonly draftSnapshot?: { readonly text?: string }
-              setDraft?: (text: string) => void
-            }
-          }
-        } | undefined
-        const makeRequestId = (): string => (
-          typeof globalThis.crypto?.randomUUID === 'function'
-            ? globalThis.crypto.randomUUID()
-            : `work-prompt-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
-        )
-        const readWorkspaceField = (value: string | undefined): string | undefined => {
-          const trimmed = value?.trim()
-          return trimmed !== undefined && trimmed !== '' ? trimmed : undefined
-        }
-        const resolveClientWorkspace = async (): Promise<{ readonly workspaceId?: string; readonly cwd?: string } | undefined> => {
-          let items: readonly ClientWorkspaceItem[] = workspaces?.list?.getSnapshot?.()?.items ?? []
-          if (items.length === 0) items = workspaces?.getSnapshot?.()?.items ?? []
-          if (items.length === 0) items = workspaceRegistry?.list?.() ?? []
-          if (items.length === 0 && typeof workspaces?.initializeDefault === 'function') {
-            try {
-              const prepared = await workspaces.initializeDefault()
-              if (prepared !== undefined) items = [prepared]
-            } catch (_error: unknown) {
-              // Default workspace initialization may be ineligible or fail offline.
-            }
-          }
-          if (items.length === 0) return undefined
-          const picked = items.find(item => readWorkspaceField(item.path ?? item.cwd) !== undefined) ?? items[0]
-          if (picked === undefined) return undefined
-          const workspaceId = readWorkspaceField(picked.workspaceId ?? picked.id)
-          const cwd = readWorkspaceField(picked.path ?? picked.cwd)
-          return {
-            ...(workspaceId === undefined ? {} : { workspaceId }),
-            ...(cwd === undefined ? {} : { cwd }),
-          }
-        }
         const buildTaskPrompt = (): string => {
           const snapshot = store.getSnapshot()
           const taskRow = snapshot.kinds.task?.items.find(item => item.id === request.task)
@@ -262,159 +157,33 @@ export function apply(ctx: ClientContext): void {
           }
           return lines.join('\n')
         }
-        const seedDraft = (targetSessionId: string): void => {
-          if (conversation?.input?.shell === undefined) return
-          const prompt = buildTaskPrompt().trim()
-          if (prompt === '') return
-          try {
-            const shell = conversation.input.shell(targetSessionId)
-            if ((shell.draftSnapshot?.text ?? '').trim() === '') {
-              shell.setDraft?.(prompt)
-            }
-          } catch (_error: unknown) {
-            // The session input shell may not be materialized yet in headless or mock environments.
-          }
-        }
-        const renameSession = async (targetSessionId: string, title: string): Promise<void> => {
-          const clean = title.trim()
-          if (clean === '') return
-          try {
-            const boundSession = sessions?.binding?.(targetSessionId)?.session
-            if (typeof boundSession?.rename === 'function') {
-              await boundSession.rename(clean)
-              return
-            }
-            if (typeof remote?.session?.rename === 'function') {
-              await remote.session.rename({ sessionId: targetSessionId, title: clean })
-            }
-          } catch (_error: unknown) {
-            // Renaming is best-effort and must not block session open or prompt dispatch.
-          }
-        }
-        const dispatchTaskPrompt = async (targetSessionId: string, prompt: string): Promise<boolean> => {
-          if (prompt === '') return false
-          try {
-            const boundSession = sessions?.binding?.(targetSessionId)?.session
-            if (typeof boundSession?.prompt === 'function') {
-              const result = await boundSession.prompt([{ type: 'text', text: prompt }], 'queue')
-              return result === undefined || result.ok !== false
-            }
-            if (typeof boundSession?.send === 'function') {
-              await boundSession.send(prompt)
-              return true
-            }
-            if (typeof remote?.session?.prompt === 'function') {
-              const result = await remote.session.prompt({
-                requestId: makeRequestId(),
-                sessionId: targetSessionId,
-                mode: 'queue',
-                content: [{ type: 'text', text: prompt }],
-              })
-              return result === undefined || result.ok !== false
-            }
-            if (typeof remote?.session?.sendMessage === 'function') {
-              const result = await remote.session.sendMessage({ sessionId: targetSessionId, content: prompt })
-              return result === undefined || result.ok !== false
-            }
-          } catch (_error: unknown) {
-            // Fall back to seeding the composer draft if immediate prompt submission fails.
-          }
-          return false
-        }
-        const selectAndNavigate = (targetSessionId: string): void => {
-          sessions?.selectSession?.(targetSessionId)
-          uiWorkspace?.openSession?.(targetSessionId)
-          ctx.get('layout')?.selectPanel(null)
-        }
-        const extractSessionId = (raw: unknown): string | undefined => {
-          if (typeof raw === 'string' && raw.trim() !== '') return raw.trim()
-          if (raw !== null && typeof raw === 'object') {
-            const rec = raw as { readonly sessionId?: unknown; readonly id?: unknown }
-            if (typeof rec.sessionId === 'string' && rec.sessionId.trim() !== '') return rec.sessionId.trim()
-            if (typeof rec.id === 'string' && rec.id.trim() !== '') return rec.id.trim()
-          }
-          return undefined
-        }
-
-        const existingSessionId = request.sessionId?.trim()
-        if (existingSessionId !== undefined && existingSessionId !== '') {
-          let listSnap = sessions?.list?.getSnapshot?.()
-          if (listSnap !== undefined && listSnap.byId[existingSessionId] === undefined && typeof sessions?.refresh === 'function') {
-            try {
-              await sessions.refresh()
-            } catch (_error: unknown) {
-              // Refresh may fail offline or in mock environments; use the latest snapshot.
-            }
-            listSnap = sessions.list?.getSnapshot?.()
-          }
-          const catalogMissing = listSnap !== undefined && listSnap.phase === 'ready' && listSnap.byId[existingSessionId] === undefined
-          if (!catalogMissing) {
-            if (request.agent !== undefined) {
-              await store.act('bindSessionAgent', { sessionId: existingSessionId, agent: request.agent, title: request.title })
-            }
-            selectAndNavigate(existingSessionId)
-            return
-          }
-        }
-
-        const activeWorkspace = await resolveClientWorkspace()
-        let createdSessionId: string | undefined
-
-        if (typeof sessionController?.createSession === 'function') {
-          const created = await sessionController.createSession({
-            ...(activeWorkspace?.cwd === undefined ? {} : { cwd: activeWorkspace.cwd }),
-            ...(activeWorkspace?.workspaceId === undefined ? {} : { workspaceId: activeWorkspace.workspaceId }),
-          })
-          createdSessionId = extractSessionId(created)
-        } else if (typeof sessions?.create === 'function') {
-          // Host SessionCommandController.create accepts workspaceId or cwd, never both.
-          const createOptions = activeWorkspace?.workspaceId !== undefined
-            ? { workspaceId: activeWorkspace.workspaceId }
-            : activeWorkspace?.cwd !== undefined
-              ? { cwd: activeWorkspace.cwd }
-              : undefined
-          const created = await sessions.create(createOptions)
-          createdSessionId = extractSessionId(created)
-        } else if (activeWorkspace?.workspaceId !== undefined && uiWorkspace?.openWorkspace !== undefined) {
-          await uiWorkspace.openWorkspace(activeWorkspace.workspaceId, (nextId) => { createdSessionId = nextId })
-        } else if (request.agent !== undefined) {
-          const created = await store.act('createSession', {
-            agent: request.agent,
-            title: request.title,
-            ...(request.task === '' ? {} : { task: request.task }),
-            ...(request.project === '' ? {} : { project: request.project }),
-            ...(activeWorkspace?.cwd === undefined ? {} : { cwd: activeWorkspace.cwd }),
-          })
-          if (created.ok) createdSessionId = extractSessionId(created.value)
-        }
-
-        if (createdSessionId === undefined) {
-          ctx.get('layout')?.selectPanel(null)
-          return
-        }
-
-        if (request.agent !== undefined) {
-          await store.act('bindSessionAgent', { sessionId: createdSessionId, agent: request.agent, title: request.title })
-        }
-        selectAndNavigate(createdSessionId)
-
         const sessionTitle = request.task !== '' && !request.title.startsWith(`${request.task}: `)
           ? `${request.task}: ${request.title}`
           : request.title
-        await renameSession(createdSessionId, sessionTitle)
-
-        const listEntry = sessions?.list?.getSnapshot?.()?.byId[createdSessionId]
-        const bindingSnap = sessions?.binding?.(createdSessionId)?.session?.getSnapshot?.()
-        const alreadyActive = listEntry?.running === true
-          || listEntry?.blank === false
-          || bindingSnap?.running === true
-          || bindingSnap?.blank === false
-        if (!alreadyActive) {
-          const dispatched = await dispatchTaskPrompt(createdSessionId, buildTaskPrompt().trim())
-          if (!dispatched) {
-            seedDraft(createdSessionId)
-          }
-        }
+        const opened = await lab.openSessionWithPrompt({
+          get: name => ctx.get(name as never),
+          ...(request.sessionId === undefined ? {} : { sessionId: request.sessionId }),
+          title: sessionTitle,
+          prompt: buildTaskPrompt(),
+          ...(request.agent === undefined ? {} : {
+            bindAgent: async (sessionId: string): Promise<void> => {
+              await store.act('bindSessionAgent', { sessionId, agent: request.agent, title: request.title })
+            },
+            createViaStore: async (cwd: string | undefined): Promise<unknown> => {
+              const created = await store.act('createSession', {
+                agent: request.agent,
+                title: request.title,
+                ...(request.task === '' ? {} : { task: request.task }),
+                ...(request.project === '' ? {} : { project: request.project }),
+                ...(cwd === undefined ? {} : { cwd }),
+              })
+              return created.ok ? created.value : undefined
+            },
+          }),
+          closePanel: () => { ctx.get('layout')?.selectPanel(null) },
+        })
+        if (opened?.created !== true) return
+        const createdSessionId = opened.id
 
         if (request.runId !== undefined) {
           await store.act('updateRun', { id: request.runId, session: createdSessionId })

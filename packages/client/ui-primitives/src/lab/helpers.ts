@@ -158,10 +158,11 @@ export function mapStoreOutcome<Value, Reason, Binding, Key extends string, Extr
 /**
  * Build the refusal-reason mapper of a page from the Host reasons its dictionary covers.
  * @param known - Host reason keys that have a `reason.<key>` dictionary entry.
- * @returns a mapper that returns `reason.<key>` for a known reason and `reason.generic` otherwise.
+ * @param fallback - dictionary key returned for any other reason.
+ * @returns a mapper that returns `reason.<key>` for a known reason and `fallback` otherwise.
  */
-export function knownReasonKey<Key extends string>(known: ReadonlySet<string>): (reason: { readonly key: string }) => Key {
-  return reason => (known.has(reason.key) ? `reason.${reason.key}` : 'reason.generic') as Key
+export function knownReasonKey<Key extends string>(known: ReadonlySet<string>, fallback: Key): (reason: { readonly key: string }) => Key {
+  return reason => (known.has(reason.key) ? `reason.${reason.key}` as Key : fallback)
 }
 
 /** Translator for the relative-age dictionary keys read by {@link relativeAgeText}. */
@@ -184,4 +185,48 @@ export function relativeAgeText(t: RelativeAgeTranslate, at: number, now: number
   if (minutes < MINUTES_PER_HOUR) return t('ago.minutes', { count: minutes })
   const hours = Math.floor(minutes / MINUTES_PER_HOUR)
   return hours < HOURS_PER_DAY ? t('ago.hours', { count: hours }) : t('ago.days', { count: Math.floor(hours / HOURS_PER_DAY) })
+}
+
+/** Subscribable breadcrumb list returned by {@link crumbSource}. */
+export interface CrumbSource<Crumb> extends LabSource<readonly Crumb[]> {
+  /** Re-read the crumbs and notify subscribers, for example after a locale change. */
+  refresh(): void
+}
+
+/**
+ * Hold a page's breadcrumb list in a source that re-reads on demand.
+ * @param read - builds the current crumbs.
+ * @returns the source; its snapshot changes identity on each `refresh`.
+ */
+export function crumbSource<Crumb>(read: () => readonly Crumb[]): CrumbSource<Crumb> {
+  let current = read()
+  const listeners = new Set<() => void>()
+  return {
+    getSnapshot: () => current,
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
+    refresh: () => {
+      current = read()
+      for (const listener of listeners) listener()
+    },
+  }
+}
+
+/**
+ * Build the sign-in opener of a member page: the account service when present, otherwise the space members service.
+ * @param get - reads an optional client service by name.
+ * @returns a callback that opens the sign-in dialog of the first service that offers one, or does nothing.
+ */
+export function signInOpener(get: (name: 'uiSettingsAccount' | 'uiSpaceMembers') => unknown): () => void {
+  return () => {
+    const account = get('uiSettingsAccount') as { readonly openSignIn?: () => void } | undefined
+    if (account?.openSignIn !== undefined) {
+      account.openSignIn()
+      return
+    }
+    const members = get('uiSpaceMembers') as { readonly openSignIn?: () => void } | undefined
+    members?.openSignIn?.()
+  }
 }
