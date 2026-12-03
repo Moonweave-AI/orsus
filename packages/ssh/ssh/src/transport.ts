@@ -5,7 +5,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createConnection, type Socket } from 'node:net'
 import { assertNever } from '@moonweaveai/dsh-util-values'
-import { PendingOperations } from '@moonweaveai/dsh-remote-helper'
+import { PendingOperations, awaitConnected } from '@moonweaveai/dsh-remote-helper'
 import type { HelperChannel, HelperLaunch, HelperTransport, SshStreamEndpoint } from '@moonweaveai/dsh-remote-helper'
 
 /** Validated deployment settings required by {@link SshTransport}. */
@@ -159,25 +159,7 @@ export class SshTransport implements HelperTransport {
       this.rawSockets.delete(socket)
       void this.track(cancelForward()).catch(() => {})
     })
-    await new Promise<void>((resolve, reject) => {
-      const cleanup = (): void => {
-        combined.removeEventListener('abort', aborted)
-        socket.off('connect', connected)
-        socket.off('error', failed)
-        socket.off('close', closed)
-      }
-      const connected = (): void => { cleanup(); resolve() }
-      const failed = (error: Error): void => { cleanup(); reject(error) }
-      const closed = (): void => { failed(new Error('SSH connection closed before stream establishment')) }
-      const aborted = (): void => {
-        socket.destroy(combined.reason instanceof Error ? combined.reason : new Error(String(combined.reason)))
-      }
-      socket.once('connect', connected)
-      socket.once('error', failed)
-      socket.once('close', closed)
-      combined.addEventListener('abort', aborted, { once: true })
-    })
-    return socket
+    return awaitConnected(socket, combined, 'SSH connection closed before stream establishment')
   }
 
   private controlPath(): string {

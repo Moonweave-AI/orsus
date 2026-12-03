@@ -2,6 +2,8 @@
 
 import type { Socket } from 'node:net'
 import { PendingOperations } from '../connection.ts'
+import type { SshStreamEndpoint } from '../schemas.ts'
+import type { HelperChannel } from '../transport.ts'
 
 /** Largest timer delay Node accepts, in milliseconds. */
 const MAX_TIMER_MS = 2_147_483_647
@@ -24,15 +26,20 @@ export function requireDeadlineMs(name: string, value: number): number {
  * Wait until a socket created by the caller is connected, destroying it when `signal` aborts first.
  * @param socket - a socket that is connecting or already connected.
  * @param signal - cancellation of establishment.
+ * @param closedMessage - error message when the socket closes before connecting.
  * @returns the same socket once it is connected.
  * @throws when the socket errors, closes or `signal` aborts before it connects.
  */
-export async function awaitConnected(socket: Socket, signal: AbortSignal): Promise<Socket> {
+export async function awaitConnected(
+  socket: Socket,
+  signal: AbortSignal,
+  closedMessage = 'Helper transport closed before stream establishment',
+): Promise<Socket> {
   if (signal.aborted) {
     socket.destroy()
     signal.throwIfAborted()
   }
-  if (!socket.connecting && !socket.destroyed) return socket
+  if ('connecting' in socket && !socket.connecting && !socket.destroyed) return socket
   await new Promise<void>((resolve, reject) => {
     const cleanup = (): void => {
       signal.removeEventListener('abort', aborted)
@@ -42,7 +49,7 @@ export async function awaitConnected(socket: Socket, signal: AbortSignal): Promi
     }
     const connected = (): void => { cleanup(); resolve() }
     const failed = (error: Error): void => { cleanup(); reject(error) }
-    const closed = (): void => { failed(new Error('Helper transport closed before stream establishment')) }
+    const closed = (): void => { failed(new Error(closedMessage)) }
     const aborted = (): void => {
       socket.destroy(signal.reason instanceof Error ? signal.reason : new Error(String(signal.reason)))
     }
@@ -54,6 +61,22 @@ export async function awaitConnected(socket: Socket, signal: AbortSignal): Promi
   return socket
 }
 
+/**
+ * Race an asynchronous teardown step against a fixed deadline.
+ * @param promise - teardown work that must settle before `timeoutMs`.
+ * @param timeoutMs - deadline in milliseconds.
+ * @param message - error message rejected when the deadline expires first.
+ * @returns the resolved value of `promise` when it settles in time.
+ * @throws when `promise` rejects or `timeoutMs` elapses first.
+ */
+export function raceDeadline<T>(promise: Promise<T>, timeoutMs: number, message: string): Promise<T> {
+  const deadline = AbortSignal.timeout(timeoutMs)
+  const expired = new Promise<never>((_resolve, reject) => {
+    deadline.addEventListener('abort', () => { reject(new Error(message)) }, { once: true })
+  })
+  return Promise.race([promise, expired])
+}
+
 /** Raw-socket ownership, close notification, and idempotent teardown for one transport channel. */
 export class ChannelCore {
   /** Aborted when the channel closes; bounds every in-flight stream establishment. */
@@ -62,11 +85,53 @@ export class ChannelCore {
   readonly operations = new PendingOperations()
   private readonly sockets = new Set<Socket>()
   private readonly listeners = new Set<(error: Error) => void>()
+  private opened = false
+  private detachOpenAbort: (() => void) | undefined
   private closing: Promise<void> | undefined
 
   /** True once teardown has started; later carrier failures are expected and not reported. */
   get isClosing(): boolean {
     return this.closing !== undefined
+  }
+
+  /**
+   * Enforce single-open semantics and forward an optional open-time abort signal to {@link lifetime}.
+   * @param kind - transport kind used in the duplicate-open failure message.
+   * @param signal - optional cancellation signal active until the channel closes.
+   * @throws when called more than once on the same channel core.
+   */
+  beginOpen(kind: string, signal?: AbortSignal): void {
+    if (this.opened) throw new Error(`${kind} transport opens one channel per instance`)
+    this.opened = true
+    if (signal === undefined) return
+    const onAbort = (): void => { this.lifetime.abort(signal.reason) }
+    if (signal.aborted) {
+      onAbort()
+      return
+    }
+    signal.addEventListener('abort', onAbort, { once: true })
+    this.detachOpenAbort = () => { signal.removeEventListener('abort', onAbort) }
+  }
+
+  /**
+   * Build a {@link HelperChannel} bound to this core's operation tracker, close listeners, and teardown.
+   * @param io - framed RPC streams carried by the channel.
+   * @param openStream - carrier-specific stream opener tracked until teardown drains.
+   * @param release - carrier release invoked once on channel close.
+   * @returns the {@link HelperChannel} exposed by the transport.
+   */
+  createChannel(
+    io: Pick<HelperChannel, 'input' | 'output'>,
+    openStream: (endpoint: SshStreamEndpoint, signal?: AbortSignal) => Promise<Socket>,
+    release: () => Promise<void>,
+  ): HelperChannel {
+    return {
+      input: io.input,
+      output: io.output,
+      openStream: (endpoint, streamSignal) => this.operations.track(openStream(endpoint, streamSignal)),
+      onClose: listener => this.onClose(listener),
+      close: () => this.close(release),
+    }
   }
 
   /**
@@ -107,6 +172,8 @@ export class ChannelCore {
   close(release: () => Promise<void>): Promise<void> {
     this.closing ??= (async () => {
       this.lifetime.abort(new Error('Helper channel is closing'))
+      this.detachOpenAbort?.()
+      this.detachOpenAbort = undefined
       const closed = [...this.sockets].reverse().map(socket => new Promise<void>((resolve) => {
         if (socket.closed) resolve()
         else { socket.once('close', () => { resolve() }); socket.destroy() }

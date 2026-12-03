@@ -84,6 +84,7 @@ export {
   EXEC_STDIO_GUEST_SOCKET_DIRECTORY,
   ExecStdioTransport,
   VsockTransport,
+  awaitConnected,
   hostSocketPath,
   hybridVsockDialer,
   resolveExecStdioTransportConfig,
