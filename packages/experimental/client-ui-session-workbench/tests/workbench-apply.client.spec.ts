@@ -80,7 +80,7 @@ function mountPlugin(mountedSession: SessionId | undefined): Harness {
     },
   } satisfies Record<string, unknown>
 
-  apply(fake as Partial<Context> as Context)
+  apply(Object.assign(Object.create(null) as Context, fake))
   if (overviewInjected === undefined || shortcutResolve === undefined) throw new Error('Overview registrations missing')
   return {
     injected: overviewInjected(),

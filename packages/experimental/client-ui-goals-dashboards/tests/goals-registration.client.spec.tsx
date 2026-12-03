@@ -5,7 +5,8 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
 import { SlotTestRuntime } from '@moonweaveai/dsh-client-test-runtime'
 import { IconGoalOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
-import type { WorkspaceState } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
+import { ActivityId } from '@moonweaveai/dsh-experimental-workspace-domain/types'
+import type { StoreResult, WorkspaceState } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
 import { PANEL_ID, inject, personName, registerGoals as apply } from '../src/goals/mount.ts'
 import { en } from '../src/goals/locales.ts'
 
@@ -33,7 +34,7 @@ function fakeStore(state: WorkspaceState) {
     }),
     load: vi.fn(async () => undefined),
     refetch: vi.fn(async () => undefined),
-    act: vi.fn(async () => ({ ok: true as const, value: null, id: 'a', patches: [] })),
+    act: vi.fn<(action: string, input?: unknown) => Promise<StoreResult>>(async () => ({ ok: true, value: null, id: ActivityId('a'), patches: [] })),
   }
   return { store, publish: (next: WorkspaceState) => { state = next; for (const listener of listeners) listener() } }
 }
@@ -303,8 +304,8 @@ describe('Goals browser plugin', () => {
     const { runtime, fake } = await setup(true, storeGoalState('agent-1', 'agent'))
     fake.store.act.mockImplementation(async (action: string) => (
       action === 'createSession'
-        ? { ok: true as const, value: { sessionId: 'ses-store-1' }, id: 'a', patches: [] }
-        : { ok: true as const, value: null, id: 'a', patches: [] }
+        ? { ok: true as const, value: { sessionId: 'ses-store-1' }, id: ActivityId('a'), patches: [] }
+        : { ok: true as const, value: null, id: ActivityId('a'), patches: [] }
     ))
     const selectPanel = vi.fn()
     stubServices(runtime, { sessions: {}, workspaces: { list: { getSnapshot: () => ({ items: workspaces }) } }, layout: { selectPanel } })
@@ -326,8 +327,8 @@ describe('Goals browser plugin', () => {
     const { runtime, fake } = await setup(true, storeGoalState('agent-1', 'agent'))
     fake.store.act.mockImplementation(async (action: string) => (
       action === 'createSession'
-        ? { ok: false as const, status: 'refused' as const, reason: { code: 'x', message: 'm' } }
-        : { ok: true as const, value: null, id: 'a', patches: [] }
+        ? { ok: false as const, status: 'refused' as const, reason: { key: 'x' } }
+        : { ok: true as const, value: null, id: ActivityId('a'), patches: [] }
     ))
     const selectPanel = vi.fn()
     stubServices(runtime, { sessions: {}, layout: { selectPanel } })

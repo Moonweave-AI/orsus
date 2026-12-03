@@ -141,7 +141,7 @@ describe('Memory graph and overlap map stages', () => {
     const [first, second] = model.agents
     const scoped: SwarmViewModel = {
       ...model,
-      scopeMatrix: [{ scope: 'packages/api', owners: [first!.displayName], conflict: false }],
+      scopeMatrix: [{ scope: 'packages/api', owners: [first!.displayName], taskIds: [], conflict: false }],
     }
     const view = render(<SwarmWorkbench model={scoped} t={t} initialView="overlap" />)
     const involved = [...view.container.querySelectorAll('[data-overlap-involved="true"]')]
