@@ -188,6 +188,14 @@
   "G-S0-fix-21": {
    "branch": "s2/S0/G-S0-fix-21",
    "started": "2026-12-03"
+  },
+  "S1-10-fix-2": {
+   "branch": "s2/S1/S1-10-fix-2",
+   "started": "2026-12-03"
+  },
+  "S1-4-fix-1": {
+   "branch": "s2/S1/S1-4-fix-1",
+   "started": "2026-12-03"
   }
  },
  "parked": {
@@ -409,6 +417,20 @@
   "G-S0-fix-22": {
    "title": "client typecheck errors in coverage-fix tests",
    "lane": "U"
+  },
+  "S1-10-fix-2": {
+   "title": "git through gateway route, no secret-returning helper",
+   "lane": "B",
+   "deps": [
+    "S1-10-fix-1"
+   ]
+  },
+  "S1-4-fix-1": {
+   "title": "environment-docker composes with ctx.egress (wiring, reachable listeners, socket access)",
+   "lane": "B",
+   "deps": [
+    "S1-10-fix-1"
+   ]
   }
  },
  "approvedDecisions": {
@@ -552,6 +574,11 @@
    "date": "2026-12-03",
    "event": "D12 review of S1-10 rejected it: 10 blocking, 3 non-blocking findings",
    "detail": "S1-10-fix-1 verifies and fixes; review at agy/reviews/review-S1-10.findings.md"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S1-10 follow-ups queued; workforce revocation of egress grants pending as a later fix",
+   "detail": "D12 re-review of egress after S1-10-fix-2"
   }
  ]
 }
