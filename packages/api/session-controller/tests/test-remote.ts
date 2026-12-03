@@ -99,6 +99,8 @@ export interface TestSessionRemoteDefaults {
   readonly cwd: string
   readonly nativeOpen?: boolean
   readonly maxSideChats?: number
+  /** Whether to install a fallback attachments stub when the context lacks one (default `true`). */
+  readonly provideAttachments?: boolean
   readonly saveDefaultModelSelection?: (selection: AgentModelSelection) => void | Promise<void>
   readonly openPath?: (path: string, signal: AbortSignal) => Promise<void>
   readonly fileApplications?: SessionControllerInternals['fileApplications']
@@ -268,7 +270,7 @@ function installControllers(
       },
     } as never)
   }
-  if (ctx.get('attachments') === undefined) {
+  if (defaults.provideAttachments !== false && ctx.get('attachments') === undefined) {
     ctx.provide('attachments', {
       imageLimits: TEST_IMAGE_LIMITS,
       admitPromptContent: async (
