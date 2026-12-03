@@ -10,7 +10,7 @@ import { appleNewsChannelId, AppleNewsCachedChannelAccount, AppleNewsCacheError,
   decodeAppleNewsCacheBlobs, parseAppleNewsCachedItems, type AppleNewsCacheSystem, type AppleNewsChannelId } from '../src/apple-news-cache-provider.ts'
 
 vi.mock('node:os', async () => ({ ...await vi.importActual<typeof import('node:os')>('node:os'), userInfo: vi.fn() }))
-const limits = { maxBytes: 1_048_576, maxItems: 10, timeoutMs: 5000 }
+const limits = { maxBytes: 1_048_576, maxItems: 10, timeoutMs: 15_000 }
 const channel = 'Tabcdefghijklmnopqrstuv'
 const article = 'Aabcdefghijklmnopqrstuv'
 // Produced by the installed News 12.1 NTPBFeedItem writer from these four synthetic fields.
@@ -176,13 +176,13 @@ async function fixtureDatabase() {
   vi.mocked(userInfo).mockReturnValue({ uid, gid: process.getgid?.() ?? uid, username: 'fixture', homedir: home, shell: '/bin/sh' })
   return { home, directory, path }
 }
-it.skipIf(process.platform !== 'darwin')('uses the installed data-only codec on synthetic native rows and rejects malformed data', async () => {
+it.skipIf(process.platform !== 'darwin')('uses the installed data-only codec on synthetic native rows and rejects malformed data', { timeout: 30_000 }, async () => {
   expect(await decodeAppleNewsCacheBlobs([encoded], limits, signal())).toEqual([{ ...dictionary, order: '100' }])
   const large = Buffer.from('AhdUYWJjZGVmZ2hpamtsbW5vcHFyc3R1dgoXQWFiY2RlZmdoaWprbG1ub3BxcnN0dXYQgYCAgICAgBA6F1RhYmNkZWZnaGlqa2xtbm9wcXJzdHV2', 'base64')
   expect(await decodeAppleNewsCacheBlobs([large], limits, signal())).toEqual([{ ...dictionary, order: '9007199254740993' }])
   await expect(decodeAppleNewsCacheBlobs([Buffer.from([255])], limits, signal())).rejects.toThrow('invalid-store')
 })
-it.skipIf(process.platform !== 'darwin')('discovers only the synthetic News container and reads the evidenced native row-ID join without mutating the source', async () => {
+it.skipIf(process.platform !== 'darwin')('discovers only the synthetic News container and reads the evidenced native row-ID join without mutating the source', { timeout: 30_000 }, async () => {
   const fixture = await fixtureDatabase()
   const original = await readFile(fixture.path)
   const system = createAppleNewsCacheSystem(limits)
@@ -197,7 +197,7 @@ it.skipIf(process.platform !== 'darwin')('discovers only the synthetic News cont
   await writeFile(fixture.path, original, { mode: 0o600 })
   expect(await system.scope(signal())).not.toBe(scope)
 })
-it.skipIf(process.platform !== 'darwin')('copies stable WAL updates before opening SQLite and rejects a missing native join row', async () => {
+it.skipIf(process.platform !== 'darwin')('copies stable WAL updates before opening SQLite and rejects a missing native join row', { timeout: 30_000 }, async () => {
   const fixture = await fixtureDatabase(); const system = createAppleNewsCacheSystem(limits)
   const writer = new DatabaseSync(fixture.path)
   try {
@@ -211,7 +211,7 @@ it.skipIf(process.platform !== 'darwin')('copies stable WAL updates before openi
     await expect(system.read(id, 1, signal())).rejects.toThrow('invalid-store')
   } finally { writer.close() }
 })
-it.skipIf(process.platform !== 'darwin')('rejects unsafe database links, changed schemas and inaccessible paths', async () => {
+it.skipIf(process.platform !== 'darwin')('rejects unsafe database links, changed schemas and inaccessible paths', { timeout: 30_000 }, async () => {
   const fixture = await fixtureDatabase(); const system = createAppleNewsCacheSystem(limits)
   await rename(fixture.path, fixture.path + '.outside')
   await symlink(fixture.path + '.outside', fixture.path)

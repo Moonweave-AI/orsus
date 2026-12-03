@@ -103,7 +103,16 @@ function usage(chunks: StreamChunk[], tally: Tally, eventId: string, input: numb
 /** Scripted model: one deterministic reply per request, chosen from the trigger text and the tool results so far. */
 function dispatcher(tally: Tally, verify: (eventId: string) => void) {
   return (options: GenerateOptions): StreamChunk[] => {
-    const messages = options.messages as readonly { readonly role: string; readonly content: unknown }[]
+    const messages = options.messages as readonly {
+      readonly role: string
+      readonly content: unknown
+      readonly source?: { readonly kind?: string }
+    }[]
+    const lastUser = [...messages].reverse().find(message => message.role === 'user')
+    // Approving a draft wakes the idle thread with an inbox_decision follow-up; do not bill it to the prior duty trigger.
+    if (lastUser?.source?.kind === 'inbox_decision') {
+      return textResponse('Acknowledged.')
+    }
     let trigger = -1
     messages.forEach((message, index) => { if (message.role === 'user' && textOf(message).includes('[DUTY TRIGGER]')) trigger = index })
     const text = textOf(messages[trigger]!)
@@ -257,6 +266,7 @@ describe('Gate G2 (simulated): 14-day unattended trial of three duties', () => {
         if (bad) rejected.push(item.body)
         else accepted.push(item.body)
       }
+      await Promise.all([...threads.values()].map(agent => agent.whenIdle()))
       await host.clock.advanceTo(new Date(START.getTime() + (day + 1) * DAY))
     }
 

@@ -1012,7 +1012,7 @@ describe('HarnessSdkJsonRpcServer', () => {
       expect(inspect.hasAdapterFor('missing-provider')).toBe(false)
       await server.initialize({ cwd: storageDir, provider: 'cantilune-official', model: 'preinstalled-model' })
 
-      expect(ctx.get('llm')?.listProviders().filter(provider => provider.id === 'cantilune-official')).toEqual([{ id: 'cantilune-official', name: 'DeepSeek' }])
+      expect(ctx.get('llm')?.listProviders().filter(provider => provider.id === 'cantilune-official')).toEqual([{ id: 'cantilune-official', name: 'Cantilune Gateway' }])
       await server.shutdown()
     } finally {
       await ctx.fiber.dispose()
@@ -1032,7 +1032,7 @@ describe('HarnessSdkJsonRpcServer', () => {
         .rejects.toThrow('no adapter registered for provider "private"')
 
       expect(ctx.get('llm')?.listProviders()).toEqual([
-        { id: 'cantilune-official', name: 'DeepSeek' },
+        { id: 'cantilune-official', name: 'Cantilune Gateway' },
       ])
       await server.shutdown()
     } finally {

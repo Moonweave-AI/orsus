@@ -2,8 +2,27 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 import { seedV7Demo } from './seed-v7-demo.ts'
+
+/** Read every table of one SQLite storage unit (`u_<unit>_<table>`) into JSON-like form. */
+function readSqliteUnit(db: DatabaseSync, unit: string): { raw: string; tables: Record<string, Record<string, unknown>> } {
+  const prefix = `u_${unit}_`
+  const names = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND substr(name, 1, length(?)) = ? ORDER BY name")
+    .all(prefix, prefix) as { name: string }[]
+  const tables: Record<string, Record<string, unknown>> = {}
+  for (const { name } of names) {
+    const logical = name.slice(prefix.length)
+    const rows = db.prepare(`SELECT key, value FROM "${name}"`).all() as { key: string; value: string }[]
+    const entries: [string, unknown][] = rows.map((row) => {
+      const parsed: unknown = JSON.parse(row.value)
+      return [row.key, parsed]
+    })
+    tables[logical] = Object.fromEntries(entries)
+  }
+  return { raw: JSON.stringify({ tables }), tables }
+}
 
 const dirs: string[] = []
 
@@ -41,54 +60,61 @@ describe('seed-v7-demo', () => {
     expect(patch).toContain('welcomeNoticeVersion: "2026-09-28.1"')
     expect(patch).toContain('credentialOnboarding: false')
 
-    // Work storage: rewritten human principals, 5th design label, rich CAN-142/CAN-130/CAN-151, views, schedules, automations
-    const workRaw = readFileSync(join(dir, 'storages', 'workspace_work.json'), 'utf8')
-    const workJson = JSON.parse(workRaw) as {
-      tables: {
-        project: Record<string, { lead: string; members: string[]; health: string; hue: string }>
-        task: Record<string, { assignee: string | null; blocked?: boolean; recurring?: boolean; subs?: unknown[]; blockedBy?: string[] }>
-        block: Record<string, { who: string | null; task?: string; state?: string }>
+    const db = new DatabaseSync(join(dir, 'storages', 'cantilune.sqlite'), { readOnly: true })
+    try {
+      // Work storage: rewritten human principals, 5th design label, rich CAN-142/CAN-130/CAN-151, views, schedules, automations
+      const work = readSqliteUnit(db, 'workspace_work')
+      const workRaw = work.raw
+      const workJson = work as {
+        tables: {
+          project: Record<string, { lead: string; members: string[]; health: string; hue: string }>
+          task: Record<string, { assignee: string | null; blocked?: boolean; recurring?: boolean; subs?: unknown[]; blockedBy?: string[] }>
+          block: Record<string, { who: string | null; task?: string; state?: string }>
+        }
       }
+      expect(workRaw).toContain('v-bugs')
+      expect(workRaw).toContain('sc1')
+      expect(workRaw).toContain('au2')
+      expect(workRaw).toContain('run-b2')
+      expect(workJson.tables.project['launch']?.lead).not.toBe('chika')
+      expect(workJson.tables.project['launch']?.members).not.toContain('chika')
+      expect(workJson.tables.project['launch']?.health).toBe('risk')
+      expect(workJson.tables.task['CAN-150']?.assignee).not.toBe('yuki')
+      expect(workJson.tables.task['CAN-130']?.blocked).toBe(true)
+      expect(workJson.tables.task['CAN-151']?.recurring).toBe(true)
+      expect(workJson.tables.task['CAN-142']?.subs).toHaveLength(5)
+      expect(workJson.tables.task['CAN-145']?.blockedBy).toEqual(['CAN-142'])
+      expect(workJson.tables.block['b1']?.who).not.toBe('chika')
+      expect(workJson.tables.block['b2']?.task).toBe('CAN-142')
+      expect(workJson.tables.block['b2']?.state).toBe('running')
+
+      // People storage: credentials, profiles, autonomy, retired agents
+      const people = readSqliteUnit(db, 'workspace_people')
+      const peopleRaw = people.raw
+      const peopleJson = people as { tables: { profile: Record<string, { autonomy?: string }> } }
+      expect(peopleRaw).toContain('ANTHROPIC_API_KEY')
+      expect(peopleRaw).toContain('GITHUB_TOKEN')
+      expect(peopleRaw).toContain('SLACK_BOT_TOKEN')
+      expect(peopleRaw).toContain('chika@acme.co')
+      expect(peopleRaw).toContain('jo@acme.co')
+      expect(peopleJson.tables.profile['scout']?.autonomy).toBe('full')
+
+      // Knowledge storage: doc_meta, comments, attachment, tabs, empty logs dir without .keep dotfiles
+      const knowledgeRaw = readSqliteUnit(db, 'workspace_knowledge').raw
+      expect(knowledgeRaw).toContain('trace.har')
+      expect(knowledgeRaw).toContain('Ship v2.0 by Dec 20')
+      expect(existsSync(join(dir, 'demo-workspace', 'logs'))).toBe(true)
+      expect(existsSync(join(dir, 'demo-workspace', 'logs', '.keep'))).toBe(false)
+      expect(existsSync(join(dir, 'demo-workspace', 'archive', '.keep'))).toBe(false)
+
+      // Real durable JSONL sessions exist on disk
+      expect(existsSync(join(dir, 'sessions'))).toBe(true)
+      const commsRaw = readSqliteUnit(db, 'workspace_comms').raw
+      expect(commsRaw).toContain('product-s1')
+      expect(commsRaw).toContain('product-s2')
+      expect(commsRaw).toContain('Read repository status and diffs')
+    } finally {
+      db.close()
     }
-    expect(workRaw).toContain('v-bugs')
-    expect(workRaw).toContain('sc1')
-    expect(workRaw).toContain('au2')
-    expect(workRaw).toContain('run-b2')
-    expect(workJson.tables.project['launch']?.lead).not.toBe('chika')
-    expect(workJson.tables.project['launch']?.members).not.toContain('chika')
-    expect(workJson.tables.project['launch']?.health).toBe('risk')
-    expect(workJson.tables.task['CAN-150']?.assignee).not.toBe('yuki')
-    expect(workJson.tables.task['CAN-130']?.blocked).toBe(true)
-    expect(workJson.tables.task['CAN-151']?.recurring).toBe(true)
-    expect(workJson.tables.task['CAN-142']?.subs).toHaveLength(5)
-    expect(workJson.tables.task['CAN-145']?.blockedBy).toEqual(['CAN-142'])
-    expect(workJson.tables.block['b1']?.who).not.toBe('chika')
-    expect(workJson.tables.block['b2']?.task).toBe('CAN-142')
-    expect(workJson.tables.block['b2']?.state).toBe('running')
-
-    // People storage: credentials, profiles, autonomy, retired agents
-    const peopleRaw = readFileSync(join(dir, 'storages', 'workspace_people.json'), 'utf8')
-    const peopleJson = JSON.parse(peopleRaw) as { tables: { profile: Record<string, { autonomy?: string }> } }
-    expect(peopleRaw).toContain('ANTHROPIC_API_KEY')
-    expect(peopleRaw).toContain('GITHUB_TOKEN')
-    expect(peopleRaw).toContain('SLACK_BOT_TOKEN')
-    expect(peopleRaw).toContain('chika@acme.co')
-    expect(peopleRaw).toContain('jo@acme.co')
-    expect(peopleJson.tables.profile['scout']?.autonomy).toBe('full')
-
-    // Knowledge storage: doc_meta, comments, attachment, tabs, empty logs dir without .keep dotfiles
-    const knowledgeRaw = readFileSync(join(dir, 'storages', 'workspace_knowledge.json'), 'utf8')
-    expect(knowledgeRaw).toContain('trace.har')
-    expect(knowledgeRaw).toContain('Ship v2.0 by Dec 20')
-    expect(existsSync(join(dir, 'demo-workspace', 'logs'))).toBe(true)
-    expect(existsSync(join(dir, 'demo-workspace', 'logs', '.keep'))).toBe(false)
-    expect(existsSync(join(dir, 'demo-workspace', 'archive', '.keep'))).toBe(false)
-
-    // Real durable JSONL sessions exist on disk
-    expect(existsSync(join(dir, 'sessions'))).toBe(true)
-    const commsRaw = readFileSync(join(dir, 'storages', 'workspace_comms.json'), 'utf8')
-    expect(commsRaw).toContain('product-s1')
-    expect(commsRaw).toContain('product-s2')
-    expect(commsRaw).toContain('Read repository status and diffs')
   }, 30_000)
 })

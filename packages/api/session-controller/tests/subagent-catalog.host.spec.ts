@@ -196,6 +196,7 @@ describe('SessionController subagent catalog', () => {
     await ctx.plugin(AgentRegistry)
     installSessionReadTestServices(ctx)
     const controller = createSessionTestController(ctx, defaults)
+    await new Promise(resolve => setTimeout(resolve, 0))
     const session = ctx.sessions.create(PARENT, { meta: { cwd: '/workspace' } })
     const expected = ctx.sessionProjections.snapshot(session)
     expect(expected.values.subagentCatalog).toBeUndefined()

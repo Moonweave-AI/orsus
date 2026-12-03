@@ -1756,10 +1756,10 @@ describe('plugin registration and config', () => {
     const fiber = await ctx.plugin(LlmCantilune, {
       baseURL: server.url,
     })
-    expect(ctx.llm.listProviders()).toEqual([{ id: 'cantilune-official', name: 'DeepSeek' }])
+    expect(ctx.llm.listProviders()).toEqual([{ id: 'cantilune-official', name: 'Cantilune Gateway' }])
     expect(ctx.llm.listConfigurableProviders()).toEqual([{
       provider: 'cantilune-official',
-      displayName: 'DeepSeek',
+      displayName: 'Cantilune Gateway',
       settingsNs: 'llm-cantilune-api-key',
       settingsPath: [],
       credentialRefs: ['CANTILUNE_API_KEY'],
@@ -1793,7 +1793,7 @@ describe('plugin registration and config', () => {
     const ctx = new Context()
     await ctx.plugin(LlmRuntime)
     await ctx.plugin(LlmCantilune, { baseURL: 'http://127.0.0.1:1' })
-    expect(ctx.llm.listProviders()).toEqual([{ id: 'cantilune-official', name: 'DeepSeek' }])
+    expect(ctx.llm.listProviders()).toEqual([{ id: 'cantilune-official', name: 'Cantilune Gateway' }])
     await expect(ctx.llm.listModels('cantilune-official')).resolves.toEqual([
       { provider: 'cantilune-official', id: 'deepseek-flash', name: 'DeepSeek-V4.1-Flash', inputModalities: ['text', 'image'] },
       {
@@ -2219,7 +2219,7 @@ describe('plugin registration and config', () => {
     const ctx = new Context()
     await ctx.plugin(LlmRuntime)
     await ctx.plugin(LlmCantilune, {})
-    expect(ctx.llm.listProviders()).toEqual([{ id: 'cantilune-official', name: 'DeepSeek' }])
+    expect(ctx.llm.listProviders()).toEqual([{ id: 'cantilune-official', name: 'Cantilune Gateway' }])
   })
 
   it('loads keyless with an empty catalog and fails requests actionably', async () => {
@@ -2227,7 +2227,7 @@ describe('plugin registration and config', () => {
     const ctx = new Context()
     await ctx.plugin(LlmRuntime)
     await ctx.plugin(LlmCantilune, { baseURL: 'http://127.0.0.1:1' })
-    expect(ctx.llm.listProviders()).toEqual([{ id: 'cantilune-official', name: 'DeepSeek' }])
+    expect(ctx.llm.listProviders()).toEqual([{ id: 'cantilune-official', name: 'Cantilune Gateway' }])
     await expect(ctx.llm.listModels('cantilune-official')).resolves.toEqual([])
     const first = await assemble(ctx, { model: 'deepseek-flash', messages: [] })
     expect(first.finish).toMatchObject({ kind: 'error', failure: { code: 'MISSING_CREDENTIAL' } })
@@ -2308,7 +2308,7 @@ describe('plugin registration and config', () => {
     await ctx.plugin(LlmRuntime)
     // Registration succeeds; no call is made (would hit api.cantilune.com).
     await ctx.plugin(LlmCantilune, {})
-    expect(ctx.llm.listProviders()).toEqual([{ id: 'cantilune-official', name: 'DeepSeek' }])
+    expect(ctx.llm.listProviders()).toEqual([{ id: 'cantilune-official', name: 'Cantilune Gateway' }])
   })
 
   it('adapter is constructible directly for embedding over the shared resolver', async () => {

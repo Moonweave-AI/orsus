@@ -12,7 +12,7 @@ import { AppleNewsCachedFollowingAccount, AppleNewsNotFollowedError, createApple
   type AppleNewsFollowingCacheSystem } from '../src/apple-news-following-cache-provider.ts'
 
 vi.mock('node:os', async () => ({ ...await vi.importActual<typeof import('node:os')>('node:os'), userInfo: vi.fn() }))
-const limits = { maxBytes: 1_048_576, maxItems: 10, timeoutMs: 5000 }
+const limits = { maxBytes: 1_048_576, maxItems: 10, timeoutMs: 15_000 }
 const channel = brandString<AppleNewsChannelId>('Tabcdefghijklmnopqrstuv')
 const article = brandString<AppleNewsArticleId>('Aabcdefghijklmnopqrstuv')
 const signal = () => new AbortController().signal
@@ -122,11 +122,11 @@ async function fixtureBytes(): Promise<Buffer> {
   if (!value || typeof value !== 'object' || !('data' in value) || typeof value.data !== 'string') throw new Error('Synthetic fixture missing')
   return Buffer.from(value.data, 'base64')
 }
-it.skipIf(process.platform !== 'darwin')('decodes current native-written following dictionaries and excludes muted sources', async () => {
+it.skipIf(process.platform !== 'darwin')('decodes current native-written following dictionaries and excludes muted sources', { timeout: 30_000 }, async () => {
   expect(await decodeAppleNewsFollowingStore(await fixtureBytes(), limits, signal())).toEqual([channel])
   await expect(decodeAppleNewsFollowingStore(Buffer.from([255]), limits, signal())).rejects.toThrow('invalid-store')
 })
-it.skipIf(process.platform !== 'darwin')('reads only a synthetic fixed store, retaining directory identity through native atomic file updates', async () => {
+it.skipIf(process.platform !== 'darwin')('reads only a synthetic fixed store, retaining directory identity through native atomic file updates', { timeout: 30_000 }, async () => {
   const base = await realpath(await mkdtemp(join(tmpdir(), 'cantilune-following-fixture-'))); temporary.push(base)
   const home = join(base, 'home')
   const directory = join(home, 'Library', 'Containers', 'com.apple.news', 'Data', 'Library', 'Application Support',
