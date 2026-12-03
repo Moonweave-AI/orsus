@@ -6,6 +6,7 @@
 
 import { join } from 'node:path'
 import { volumeMountPathProblem } from '@moonweaveai/dsh-experimental-environment'
+import { EXEC_STDIO_GUEST_SOCKET_DIRECTORY } from '@moonweaveai/dsh-remote-helper'
 import z from '@moonweaveai/schemastery'
 import type { DockerPlatform, DockerSpec, HostFacts, PullPolicy, RootlessDaemonPolicy } from './types.ts'
 
@@ -144,6 +145,15 @@ function inImagePath(field: string, value: string): string {
   return value
 }
 
+/** Validates an in-image file path; the helper lives in the reserved directory that volume mounts may not use. */
+function imageFilePath(field: string, value: string): string {
+  const normalized = value.startsWith('/') && !value.includes('\0') && !value.includes('//') && !value.endsWith('/')
+    && !value.split('/').some(part => part === '.' || part === '..')
+  if (!normalized) fail(`\`${field}\` must be a normalized absolute path`)
+  if (value.startsWith(`${EXEC_STDIO_GUEST_SOCKET_DIRECTORY}/`)) fail(`\`${field}\` must not be inside ${EXEC_STDIO_GUEST_SOCKET_DIRECTORY}`)
+  return value
+}
+
 function resolveSocketPath(configured: string, host: HostFacts): string {
   const raw = configured !== '' ? configured : host.dockerHost
   if (raw === undefined || raw === '') fail('set `socketPath` or `DOCKER_HOST` to the Engine Unix socket')
@@ -184,8 +194,8 @@ export function resolveDockerSpec(config: Config, host: HostFacts): DockerSpec {
     socketRoot: absolutePath('socketRoot', socketRoot),
     user: resolveUser(config.user),
     workspacePath: inImagePath('workspacePath', config.workspacePath),
-    helperPath: inImagePath('helperPath', config.helperPath),
-    helperIntegrityPath: inImagePath('helperIntegrityPath', config.helperIntegrityPath),
+    helperPath: imageFilePath('helperPath', config.helperPath),
+    helperIntegrityPath: imageFilePath('helperIntegrityPath', config.helperIntegrityPath),
     rootlessDaemon: config.rootlessDaemon,
     runtimeClass: config.runtimeClass,
     platform: config.platform,

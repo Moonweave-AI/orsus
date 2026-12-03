@@ -278,12 +278,15 @@ describe('interactive exec session', () => {
 
   it('stops reading when the consumer is slow and resumes without losing bytes', async () => {
     const big = Buffer.alloc(512 * 1024, 7)
-    engine.session = (socket) => { socket.end(frame('stdout', big)) }
+    engine.session = (socket) => {
+      socket.write(frame('stdout', big))
+      setTimeout(() => { socket.end(frame('stdout', 'tail')) }, 200)
+    }
     const session = await client.openExecSession('c', ['h'], {}, new AbortController().signal)
     await new Promise<void>((resolve) => { setTimeout(resolve, 100) })
     let received = 0
     for await (const chunk of session.input) received += (chunk as Buffer).length
-    expect(received).toBe(big.length)
+    expect(received).toBe(big.length + 4)
     await session.exited
   })
 

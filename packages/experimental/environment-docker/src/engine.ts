@@ -366,7 +366,7 @@ export class EngineClient {
       request.once('response', (response) => {
         cleanup()
         response.resume()
-        reject(new EngineError('start exec', 'api', { status: response.statusCode ?? 0 }))
+        reject(new EngineError('start exec', 'api', { status: Number(response.statusCode) }))
       })
       request.once('error', (error: Error) => {
         cleanup()
@@ -432,7 +432,7 @@ export class EngineClient {
         }, (incoming) => {
           const chunks: Buffer[] = []
           incoming.on('data', (chunk: Buffer) => chunks.push(chunk))
-          incoming.once('end', () => { resolve({ status: incoming.statusCode ?? 0, body: Buffer.concat(chunks) }) })
+          incoming.once('end', () => { resolve({ status: Number(incoming.statusCode), body: Buffer.concat(chunks) }) })
           incoming.once('error', reject)
         })
         request.once('error', reject)
@@ -449,12 +449,13 @@ export class EngineClient {
   }
 }
 
-/** Parse JSON, returning the parse failure itself so the following schema check reports it as a protocol error. */
+/** Parse JSON; text that is not JSON becomes `undefined`, which no response schema accepts. */
 function parseJson(text: string): unknown {
   try {
     return JSON.parse(text)
-  } catch (error: unknown) {
-    return error
+  } catch (_syntaxError: unknown) {
+    // JSON.parse throws only SyntaxError; text that is not JSON carries no value.
+    return undefined
   }
 }
 

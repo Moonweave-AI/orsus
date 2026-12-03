@@ -44,7 +44,12 @@ const HELPER_HASH = /^[0-9a-f]{64}$/
  */
 export type HelperClientFactory = (transport: HelperTransport, config: RemoteHelperConnectionConfig) => HelperConnection
 
-/** Default factory: a real {@link RemoteHelperClient}. */
+/**
+ * Default factory: a real {@link RemoteHelperClient}.
+ * @param transport - exec-stdio transport bound to the environment's container.
+ * @param config - helper launch, digest, framing, and lease settings.
+ * @returns the connected client.
+ */
 export const remoteHelperClients: HelperClientFactory = (transport, config) => new RemoteHelperClient(transport, config)
 
 interface DockerInstance {
@@ -584,14 +589,14 @@ async function attempt(failures: unknown[], work: () => Promise<void>): Promise<
 }
 
 /** Reject when `signal` aborts while `promise` is pending, without cancelling `promise`. */
-function waitUnlessAborted<T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
-  if (signal === undefined) return promise
-  const settled = Promise.withResolvers<T>()
-  const onAbort = (): void => { settled.reject(abortErrorOf(signal)) }
+async function waitUnlessAborted<T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  if (signal === undefined) return await promise
+  const aborted = Promise.withResolvers<never>()
+  const onAbort = (): void => { aborted.reject(abortErrorOf(signal)) }
   signal.addEventListener('abort', onAbort, { once: true })
-  promise.then(
-    (value) => { signal.removeEventListener('abort', onAbort); settled.resolve(value) },
-    (error: unknown) => { signal.removeEventListener('abort', onAbort); settled.reject(error) },
-  )
-  return settled.promise
+  try {
+    return await Promise.race([promise, aborted.promise])
+  } finally {
+    signal.removeEventListener('abort', onAbort)
+  }
 }

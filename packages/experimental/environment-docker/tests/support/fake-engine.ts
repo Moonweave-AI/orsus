@@ -99,6 +99,7 @@ export class FakeEngine {
   private nextId = 1
   private readonly exitCodes = new Map<string, number>()
   private readonly inspections = new Map<string, number>()
+  private readonly connections = new Set<Socket>()
 
   private constructor(readonly socketPath: string, private readonly directory: string, private readonly server: Server) {}
 
@@ -108,6 +109,10 @@ export class FakeEngine {
     const socketPath = join(directory, 'engine.sock')
     const server = createServer()
     const engine = new FakeEngine(socketPath, directory, server)
+    server.on('connection', (socket) => {
+      engine.connections.add(socket)
+      socket.once('close', () => { engine.connections.delete(socket) })
+    })
     server.on('request', (request, response) => { void engine.handle(request, response) })
     server.on('upgrade', (request, socket, head) => { void engine.upgrade(request, socket as Socket, head) })
     await new Promise<void>((resolve) => { server.listen(socketPath, resolve) })
@@ -116,6 +121,7 @@ export class FakeEngine {
 
   async close(): Promise<void> {
     this.server.closeAllConnections()
+    for (const socket of this.connections) socket.destroy()
     await new Promise<void>((resolve) => { this.server.close(() => { resolve() }) })
     await rm(this.directory, { recursive: true, force: true })
   }
@@ -177,9 +183,10 @@ export class FakeEngine {
       incoming.socket.destroy()
       return
     }
-    const reply = (status: number, body?: unknown): void => {
+    const reply = (status: number, body?: unknown): boolean => {
       response.writeHead(status, { 'Content-Type': 'application/json' })
       response.end(body === undefined ? undefined : JSON.stringify(body))
+      return true
     }
     if (rule?.body !== undefined) {
       response.writeHead(rule.status)
@@ -193,7 +200,7 @@ export class FakeEngine {
     this.route(request, reply, response)
   }
 
-  private route(request: FakeRequest, reply: (status: number, body?: unknown) => void, response: ServerResponse): void {
+  private route(request: FakeRequest, reply: (status: number, body?: unknown) => boolean, response: ServerResponse): boolean | undefined {
     const { method, path } = request
     const body = request.body as Record<string, unknown> | undefined
     const labelFilter = (): string[] => {

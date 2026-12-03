@@ -87,7 +87,7 @@ describe('docker provider configuration', () => {
   })
 
   it('rejects unknown keys', () => {
-    expect(() => resolveDockerSpec({ ...Config({}), surprise: 1 } as never, HOST)).toThrow('unknown config key "surprise"')
+    expect(() => resolveDockerSpec(Object.assign(Config({}), { surprise: 1 }), HOST)).toThrow('unknown config key "surprise"')
   })
 
   it('accepts a runtime class, a platform, a custom prefix, and an empty tmpfs list', () => {

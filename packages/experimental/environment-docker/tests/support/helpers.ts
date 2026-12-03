@@ -1,5 +1,5 @@
 /** Fake helper clients: record the transport and config the provider builds, and never touch a real helper. */
-import { SSH_PROTOCOL_VERSION, type HelperTransport, type RemoteHelperConnection, type RemoteHelperConnectionConfig } from '@moonweaveai/dsh-remote-helper'
+import { SSH_PROTOCOL_VERSION, type HelperHello, type HelperTransport, type RemoteHelperConnection, type RemoteHelperConnectionConfig } from '@moonweaveai/dsh-remote-helper'
 import type { HelperClientFactory } from '../../src/index.ts'
 
 export interface FakeClient extends RemoteHelperConnection {
@@ -37,13 +37,13 @@ export function createFakeHelpers(): FakeHelpers {
       const held = gate
       const failure = state.failReady
       const failDispose = state.disposeFails
-      const ready = (async () => {
+      const ready = (async (): Promise<HelperHello> => {
         if (held !== undefined) await held
         if (failure !== undefined) throw failure
         return {
           protocol: SSH_PROTOCOL_VERSION,
           hash: config.helperHash,
-          kind: 'executable' as const,
+          kind: 'executable',
           platform: 'linux',
           nodeVersion: 'v22.0.0',
           executable: '/opt/cantilune/helper',

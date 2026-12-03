@@ -303,6 +303,13 @@ describe('start and stop', () => {
 })
 
 describe('connect', () => {
+  it('reuses the open helper session for a later connect', async () => {
+    const instanceId = await running()
+    await provider.connect(instanceId)
+    await provider.connect(instanceId)
+    expect(helpers.clients).toHaveLength(1)
+  })
+
   it('opens one verified helper session per environment and forwards requests until closed', async () => {
     const instanceId = await running()
     const [first, second] = await Promise.all([provider.connect(instanceId), provider.connect(instanceId)])

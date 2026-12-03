@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
 import {
@@ -103,7 +103,7 @@ describe('docker provider through ctx.environments', () => {
 
     await lease.release()
     await clock.advance(IDLE_MINUTES * 60_000)
-    expect(ctx.environments.get(record.id)?.state).toBe('suspended')
+    await vi.waitFor(() => { expect(ctx.environments.get(record.id)?.state).toBe('suspended') })
     expect(engine.containers.get(`cantilune-${record.id}`)?.running).toBe(false)
     expect(helpers.clients[0]!.disposals).toBe(1)
   })
@@ -150,8 +150,8 @@ describe('docker provider through ctx.environments', () => {
 
   it('fails at load, before registering, when the configuration is invalid', () => {
     const plugin = createEnvironmentDockerPlugin({ host: HOST })
-    expect(() => plugin.apply(ctx, { ...Config({}), socketPath: '' })).toThrow('set `socketPath` or `DOCKER_HOST`')
-    expect(() => plugin.apply(ctx, { ...Config({ socketPath: engine.socketPath }), user: 'root' })).toThrow('`user` must not be root')
+    expect(() => { plugin.apply(ctx, Object.assign(Config({}), { socketPath: '' })) }).toThrow('set `socketPath` or `DOCKER_HOST`')
+    expect(() => { plugin.apply(ctx, Object.assign(Config({ socketPath: engine.socketPath }), { user: 'root' })) }).toThrow('`user` must not be root')
     expect(ctx.environments.listProviders()).toEqual(['host', 'docker'])
   })
 
