@@ -1164,7 +1164,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-automations`
 
 - `inject`: `storageDomain` · `duties` · `humanInbox` · `spaceRegistry`
-- `source`: [`packages/experimental/automations/src/index.ts:64`](../packages/experimental/automations/src/index.ts)
+- `source`: [`packages/experimental/automations/src/index.ts:63`](../packages/experimental/automations/src/index.ts)
 
 ```ts config-catalog
 /** Deployment settings. Every field is a tunable with a validated default. */
@@ -1991,7 +1991,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-ptc-runtime-python`
 
 - `inject`: `sandbox` · `sandboxPolicy`
-- `source`: [`packages/experimental/ptc-runtime-python/src/index.ts:47`](../packages/experimental/ptc-runtime-python/src/index.ts)
+- `source`: [`packages/experimental/ptc-runtime-python/src/index.ts:48`](../packages/experimental/ptc-runtime-python/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config: every cap, changeable from `cordis.yml` (no hardcoded tunables). */
@@ -5590,7 +5590,7 @@ export interface Config {
 
 ## `@moonweaveai/dsh-user-approval`
 
-- `source`: [`packages/interaction/user-approval/src/index.ts:145`](../packages/interaction/user-approval/src/index.ts)
+- `source`: [`packages/interaction/user-approval/src/index.ts:157`](../packages/interaction/user-approval/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config. All optional — `static Config` supplies the defaults. */

@@ -265,7 +265,7 @@ export function Welcome({ api }: { api: WelcomeApi }) {
   function startProvider(provider: 'google' | 'github' | 'apple') {
     if (provider === 'google' || provider === 'github') {
       const capability = accountState?.providers?.[provider]
-      const { startDeviceFlow } = api
+      const startDeviceFlow = api.startDeviceFlow?.bind(api)
       if (provider === 'github' && capability?.mode === 'device-flow' && startDeviceFlow !== undefined) {
         void begin(() => startDeviceFlow('github'), intent === 'register')
         return
@@ -294,7 +294,7 @@ export function Welcome({ api }: { api: WelcomeApi }) {
       setAccountState(next)
       const chosen = setupProvider
       setSetupProvider(null)
-      const { startDeviceFlow } = api
+      const startDeviceFlow = api.startDeviceFlow?.bind(api)
       if (chosen === 'github' && clientSecret === '' && startDeviceFlow !== undefined) {
         await begin(() => startDeviceFlow('github', clientId), intent === 'register')
       } else {

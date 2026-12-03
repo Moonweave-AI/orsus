@@ -4,12 +4,13 @@
  */
 
 import type {} from '@moonweaveai/dsh-client-ui-slots'
-import type { ConfigForm, ConfigFormSnapshot } from '@moonweaveai/dsh-client-ui-settings/client'
+import type {} from '@moonweaveai/dsh-client-ui-plugin-manager/client'
 import type { AllowanceEntity } from '@moonweaveai/dsh-experimental-client-ui-people/client'
 import type { AutomationEntity, ProjectEntity, RunLogEntry, ScheduleEntity } from '@moonweaveai/dsh-experimental-client-ui-work/client'
 import type { EntityBase } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
 
 export type { AllowanceEntity, AutomationEntity, ProjectEntity, RunLogEntry, ScheduleEntity }
+export type { ConfigPageForm, PluginActivationOwnerProps, PluginConfigViewProps } from '@moonweaveai/dsh-client-ui-plugin-manager/client'
 
 /** Logical catalog grouping of a plugin or connector row. */
 export type PluginGroup = 'bundle' | 'capability' | 'runtime' | 'connector'
@@ -129,25 +130,6 @@ export interface ConfigSlotsSnapshot {
   readonly activationKeys: readonly string[]
 }
 
-/** Reactive page values and commands supplied to a `plugins.item`, `plugins.bundle.config`, or `plugins.row.config` slot. */
-export interface ConfigPageForm {
-  readonly state: ConfigFormSnapshot<Record<string, unknown>>
-  readonly mutate: ConfigForm<Record<string, unknown>>['mutate']
-}
-
-/** Owner props passed to `plugins.item`, `plugins.bundle.config`, and `plugins.row.config` slots. */
-export interface PluginConfigViewProps {
-  readonly view: 'summary' | 'page'
-  readonly form?: ConfigPageForm | undefined
-}
-
-/** Owner props passed to `plugins.bundle.activation` guidance slots. */
-export interface PluginActivationOwnerProps {
-  readonly packageName: string
-  readonly onDismiss: () => void
-  readonly onOpenDetails: () => void
-}
-
 /** One plugin entry returned from a configured remote plugin market registry. */
 export interface MarketSearchEntry {
   readonly id: string
@@ -170,19 +152,6 @@ export interface MarketClient {
    * @returns matching marketplace entries across configured indexes.
    */
   search(query: string): Promise<readonly MarketSearchEntry[]>
-}
-
-declare module '@moonweaveai/dsh-client-ui-slots' {
-  interface SlotMap {
-    /** Official capability configuration items (such as `feed`, `shell`, `agent-loop`, `web-search`). */
-    'plugins.item': { kind: 'list'; scope: 'root'; owner: PluginConfigViewProps }
-    /** Optional post-enable guidance keyed by a bundle's package name. */
-    'plugins.bundle.activation': { kind: 'keyed'; scope: 'root'; owner: PluginActivationOwnerProps }
-    /** A bundle's own configuration, keyed by the bundle's package name. */
-    'plugins.bundle.config': { kind: 'keyed'; scope: 'root'; owner: PluginConfigViewProps }
-    /** Configuration of one row a bundle declares, keyed `<package name>#<row id>`. */
-    'plugins.row.config': { kind: 'keyed'; scope: 'root'; owner: PluginConfigViewProps }
-  }
 }
 
 declare module '@moonweaveai/dsh-experimental-client-workspace-store/client' {

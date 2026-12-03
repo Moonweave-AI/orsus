@@ -364,7 +364,6 @@
       "@moonweaveai/dsh-experimental-client-ui-docs/client": ["./packages/experimental/client-ui-docs/src/client/index.ts"],
       "@moonweaveai/dsh-experimental-client-ui-session-workbench": ["./packages/experimental/client-ui-session-workbench/src/index.ts"],
       "@moonweaveai/dsh-experimental-client-ui-session-workbench/client": ["./packages/experimental/client-ui-session-workbench/src/client/index.ts"],
-      "@moonweaveai/dsh-experimental-client-ui-session-workbench/paths": ["./packages/experimental/client-ui-session-workbench/src/paths.ts"],
       "@moonweaveai/dsh-experimental-client-ui-session-workbench/types": ["./packages/experimental/client-ui-session-workbench/src/types.ts"],
       "@moonweaveai/dsh-experimental-client-workspace-store": ["./packages/experimental/client-workspace-store/src/index.ts"],
       "@moonweaveai/dsh-experimental-client-workspace-store/client": ["./packages/experimental/client-workspace-store/src/client/index.ts"],

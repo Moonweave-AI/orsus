@@ -84,7 +84,11 @@ export function outcomeOf(result: StoreResult): Outcome {
   return lab.mapStoreOutcome(result, reasonKey)
 }
 
-/** Pick the dictionary key for a refusal: `reason.<key>` for a known Host reason, otherwise the generic key. */
+/**
+ * Pick the dictionary key for a refusal.
+ * @param reason - Host refusal text.
+ * @returns `reason.<key>` for a known Host reason, otherwise the generic key.
+ */
 export const reasonKey: (reason: I18nText) => DocsKey = lab.knownReasonKey<DocsKey>(REASONS, 'reason.generic')
 
 /** How long an edit waits before it is written and comment anchors are updated, so typing sends one revision per pause. */

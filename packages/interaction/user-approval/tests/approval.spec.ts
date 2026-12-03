@@ -30,7 +30,7 @@ function fakeAgent(seed: Array<{ type: string }> = [{ type: 'turn/start' }, { ty
         return event as unknown as SessionEvent
       },
     },
-  } as unknown as Agent
+  } as never as Agent
   return { agent, appended }
 }
 
@@ -174,7 +174,7 @@ describe('ApprovalService.request', () => {
         eventAt: () => ({ type: 'turn/start' }),
         append: () => { throw failure },
       },
-    } as unknown as Agent
+    } as never as Agent
 
     await expect(ctx.approval.request(requestOf(agent))).rejects.toBe(failure)
   })
