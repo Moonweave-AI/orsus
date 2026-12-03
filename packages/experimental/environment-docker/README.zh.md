@@ -84,7 +84,9 @@ const connection = lease.connection // { kind: 'remote-helper', transport: 'exec
 
 **隔离默认值。** 每个容器创建时都带有 `Privileged: false`、使用用户自定义内部网络而非宿主网络、`CapDrop: ['ALL']`、`no-new-privileges`、Engine 默认的 seccomp 与 AppArmor 配置（绝不使用 `unconfined`）、只读根文件系统、私有 IPC、init 进程、进程数上限，以及来自规格的内存（无 swap）与 CPU 限制。可写空间只有规格中的具名卷和配置的 tmpfs 挂载。唯一挂载的 Host 路径是位于 `/run/cantilune-helper` 的每环境辅助程序套接字目录；`socketRoot` 以 `0700` 模式创建，其他用户可打开时会被拒绝，每个环境目录对所有用户可写，使映射后的无 root 用户能创建套接字，同时经由根目录仍不可被他人访问。
 
-**网络。** 每个环境拥有一个 `Internal` 桥接网络，因此容器没有默认路由，也没有外部 DNS。凭据网关工作包的出站网关通过 `createEnvironmentDockerPlugin` 的 `EgressSeam` 选项接入：创建或重建容器时，它收到网络名称与规格中的策略，返回要添加的环境变量、hosts 条目与挂载，以及一个释放句柄。没有该接入点时，每个 `network.posture` 的行为都等同于 `disabled`。
+**网络。** 每个环境拥有一个 `Internal` 桥接网络，因此容器没有默认路由，也没有外部 DNS。出站网关通过 `EgressSeam` 接入：创建或重建容器时，它收到网络名称与规格中的策略，返回要添加的环境变量、hosts 条目与挂载，以及一个释放句柄。接入点取自 `createEnvironmentDockerPlugin` 的 `egress` 选项，否则取自已挂载 `@moonweaveai/dsh-experimental-environment-egress` 时的 `ctx.egress` 服务（每次接入时读取，因此与挂载顺序无关）。`network.posture` 不是 `disabled` 却没有接入点时，`create()` 与 `reconfigure()` 会在任何 Engine 对象变化之前以 `ENVIRONMENT_PROVIDER_UNAVAILABLE` 失败；容器绝不会在出站开放或缺失的情况下运行。若接入在 `HTTP_PROXY`、`HTTPS_PROXY`、`CANTILUNE_DNS_SERVER` 或某个 hosts 条目中通告环回地址、`localhost` 或未指定地址，则会被拒绝并释放，因为在 `Internal` 网络上该地址就是容器自己的环回。
+
+**网关套接字。** 出站服务以 Host 用户专属的 `0600` 模式创建每个环境的网关 Unix 套接字，而被无 root 用户命名空间映射为其他 uid 的容器用户无法打开它。提供方将已挂载的套接字放宽为 `0666`，且仅当该套接字所在的每环境目录对组和其他用户关闭时才这样做，否则拒绝该接入。访问控制由此落在这个私有目录上：其他 Host 用户无法进入到套接字，每个容器也只会拿到自己环境的路径。提供方不对套接字执行 `chown`，因为无 root 守护进程无法指派映射后的 uid，且映射因 Engine 而异。
 
 **名称与卷。** 容器、网络与卷的名称由环境 id 派生（`<prefix>-<id>`、`<prefix>-net-<id>`、`<prefix>-vol-<id>-<name>`），并带有 `cantilune.prefix` 与 `cantilune.environment` 标签，因此无需保存状态即可移除。卷只属于一个环境；以 `keepVolumes` 保留的卷以该名称留在 Engine 中。
 
@@ -123,7 +125,7 @@ const connection = lease.connection // { kind: 'remote-helper', transport: 'exec
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **凭据网关落地前没有出站路由。** 环境无法访问其内部网络之外的任何地址，包括包注册表，`balanced` 与 `strict` 姿态仅被记录，不被强制执行。网关工作包提供 `EgressSeam`。
+- **出站监听地址暂时无法从容器访问。** 出站服务把代理、TCP 网关和 DNS 转发器绑定到其自身配置中的固定地址（默认 `127.0.0.1`），其 `attach()` 请求没有每环境的监听地址。因此提供方会拒绝环回地址的通告，而不是在没有路由的情况下运行；只有当 `attach()` 能绑定到环境网络的网关地址并通告该地址之后，姿态不是 `disabled` 的环境才可创建。
 - **辅助程序的数据流需要共享的 Host 目录。** Docker Desktop、OrbStack、Colima 或 Podman machine 的 Engine 运行在虚拟机中，其绑定挂载无法把 Unix 套接字带回 Host，`connect()` 在那里失败；请使用原生 Linux Engine，或在 macOS 上使用 Apple container 提供方。
 - **没有快照。** `snapshot()` 与 `restore()` 以 `ENVIRONMENT_UNSUPPORTED_OPERATION` 失败；容器 commit 会漏掉保存工作成果的卷。
 - **卷只属于一个环境。** 提供方收不到所有者，因此镜像目录的每所有者 `/cache` 卷按环境各建一份，以 `keepVolumes` 保留的卷也不会被之后的环境接管。

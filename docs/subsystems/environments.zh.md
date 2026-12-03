@@ -56,13 +56,13 @@
 
 - **控制。** 通过配置的 Unix 套接字（`socketPath` 或 `DOCKER_HOST`）使用 Engine HTTP API，从不使用 CLI。`probe()` 依据 `/version` 与 `/info` 识别 Docker Engine、无 root Podman、OrbStack、Colima 与 Docker Desktop；`rootlessDaemon: 'require'` 拒绝以 root 运行的守护进程，`runtimeClass` 选择 gVisor 或 Kata 等运行时。
 - **默认值。** 非 root 用户、无特权模式与宿主网络、丢弃全部 capability、`no-new-privileges`、Engine 默认的 seccomp 与 AppArmor 配置、只读根加具名卷与 tmpfs 挂载，以及来自规格的内存、CPU 与进程数限制。
-- **网络。** 每个环境一个 `Internal` 桥接网络，因此容器没有默认路由，也没有外部 DNS。出站网关通过提供方的 `EgressSeam` 接入；没有它时，每种出站姿态的行为都等同于 `disabled`。
+- **网络。** 每个环境一个 `Internal` 桥接网络，因此容器没有默认路由，也没有外部 DNS。出站网关通过提供方的 `EgressSeam` 接入（插件选项，否则取已挂载的 `ctx.egress`）；姿态不是 `disabled` 却没有它时，创建会失败，通告环回地址的接入会被拒绝。
 - **生命周期。** `create()` 创建网络、卷、套接字目录和一个已停止的容器，失败时再将其移除。停止与空闲挂起会结束容器进程并保留卷。`remove()` 删除容器、网络、套接字目录，并在未设置 `keepVolumes` 时删除卷。每个对象的名称都由环境 id 派生，并带有名称前缀标签。不支持 `snapshot()` 与 `restore()`。
 - **连接。** `connect()` 校验镜像中记录的辅助程序摘要，为每个环境打开一个镜像内辅助程序的 exec，并返回传输为 `exec-stdio` 的 `remote-helper` 连接；数据流使用绑定挂载在 `/run/cantilune-helper` 的 Host 目录。
 
 ## 凭据网关与 SNI/DNS 出站代理
 
-[`@moonweaveai/dsh-experimental-environment-egress`](../../packages/experimental/environment-egress/README.zh.md) 挂载 `ctx.egress`（`EgressService`），其 `attach()` 的请求与结果字段与 Docker 提供方的 `EgressSeam` 相同；提供方通过插件选项接收它，环境内不做 TLS 拦截，也不安装 CA：
+[`@moonweaveai/dsh-experimental-environment-egress`](../../packages/experimental/environment-egress/README.zh.md) 挂载 `ctx.egress`（`EgressService`），其 `attach()` 的请求与结果字段与 Docker 提供方的 `EgressSeam` 相同；提供方取自其插件选项或已挂载的服务，环境内不做 TLS 拦截，也不安装 CA：
 
 - **凭据网关。** 每个已挂载的环境拥有一个私有宿主机 Unix 套接字（绑定挂载至 `/run/cantilune-egress/gateway.sock`）和一个对外暴露为 `gateway.cantilune.internal` 且需要每次挂载专属令牌的可选 TCP 监听器。对 `/<service>/…` 的请求先校验智能体授权（未知服务或未授权智能体返回 `CREDENTIAL_NOT_GRANTED`），拒绝路径中的穿越与编码分隔符，按请求从 `ctx.credentials` 解析 `CredentialRef`，仅在宿主机到上游的 HTTPS 跳上注入密钥，并返回不含密钥值与宿主机路径的清理错误。`POST /_git/credential` 向 `git-credential-cantilune` 助手发放 `https` 仓库的凭据，其 `store` 与 `erase` 操作均为空操作；助手脚本尚未安装到 `env-core` 镜像中。
 - **SNI/DNS 正向代理。** 按环境正向代理评估连接上的每个普通 HTTP 请求、必须以 SNI 与 `CONNECT` 主机一致的 ClientHello 开头的 `CONNECT` 隧道、按 SNI 处理的原始 TLS（拒绝 ECH、ESNI 与缺失的名称）以及 UDP DNS 查询，从不解密 TLS。它对每个名称只解析一次，拒绝回环、私有与元数据地址的应答，只拨号已检查过的地址，并强制执行 `balanced`、`strict` 或 `disabled` 姿态、全局与按环境允许/拒绝列表及允许的目标端口，对被拒请求返回 `EGRESS_DENIED`。
