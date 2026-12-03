@@ -19,7 +19,6 @@ import { connect as tlsConnect } from 'node:tls'
 import { afterEach, describe, expect, it } from 'vitest'
 import { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
 import { buildDnsQueryPacket } from '../src/dns.ts'
-import { renderGitCredentialHelperScript } from '../src/git-credential.ts'
 import {
   bootEgressHarness,
   parseErrorPayload,
@@ -241,13 +240,12 @@ describe('S1-10 adversarial security cases (ADV-15 to ADV-18)', () => {
     expect(serializedEnv).not.toContain(harness.tempRoot)
     expect(JSON.stringify(attachment.extraHosts)).not.toContain(SENTINEL)
 
-    // 2. Mounted directory holds only the Unix socket (no secret files), and rendered git helper holds no secrets
+    // 2. Mounted directory holds only the Unix socket (no secret files); git configuration holds no secret either
     const mountSource = attachment.mounts[0]!.source
     const mountEntries = await readdir(dirname(mountSource))
     expect(mountEntries).toEqual(['g.sock'])
-    const helperScript = renderGitCredentialHelperScript({ maxInputBytes: 16_384, maxResponseBytes: 65_536, timeoutMs: 5_000 })
-    expect(helperScript).not.toContain(SENTINEL)
-    expect(helperScript).not.toContain(harness.tempRoot)
+    expect(attachment.env.GIT_CONFIG_KEY_1).toMatch(/^url\..+\.insteadOf$/u)
+    expect(attachment.env.GIT_CREDENTIAL_HELPER).toBeUndefined()
 
     // 3. A simulated in-environment process inspecting its own env, argv, and mounted files cannot read the secret
     const probeOutput = await new Promise<string>((resolve, reject) => {

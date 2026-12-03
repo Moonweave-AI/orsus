@@ -2,8 +2,8 @@
  * Per-environment Host reverse-proxy credential gateway.
  * Listens on a private Unix domain socket (mounted into the environment) and an optional
  * loopback TCP endpoint (`gateway.cantilune.internal`), routes `/<service>/…` to configured
- * HTTPS upstreams while injecting per-request credentials from `ctx.credentials`, and serves
- * `/_git/credential` for the in-image `git` credential helper.
+ * HTTPS upstreams while injecting per-request credentials from `ctx.credentials`. Configured git remotes are
+ * served on the same `/<name>/…` routes, restricted to smart-HTTP requests and streamed in both directions.
  * @module @moonweaveai/dsh-experimental-environment-egress/gateway
  */
 
@@ -13,11 +13,12 @@ import { createServer, type ClientRequest, type IncomingMessage, type Server, ty
 import { request as httpsRequest, type RequestOptions as HttpsRequestOptions } from 'node:https'
 import type { AddressInfo, Server as TcpServer, Socket } from 'node:net'
 import { dirname, join } from 'node:path'
+import type { Readable } from 'node:stream'
 import type { CredentialProvider } from '@moonweaveai/dsh-credentials'
 import type { EgressPosture, EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
 import { assertNever } from '@moonweaveai/dsh-util-values'
 import { EgressError, toEgressErrorPayload } from './errors.ts'
-import { isValidServiceName, normalizeHostname, normalizeRepositoryPath } from './policy.ts'
+import { isValidServiceName, normalizeRepositoryPath } from './policy.ts'
 import type {
   EgressAuditEvent,
   EgressPolicyRecord,
@@ -218,11 +219,6 @@ async function handleGatewayRequest(
     return
   }
 
-  if (rawUrl === '/_git/credential' || rawUrl.startsWith('/_git/credential?')) {
-    await handleGitCredentialRequest(runtime, req, res, method, policy, effectivePosture, tainted)
-    return
-  }
-
   const route = parseServiceRoute(rawUrl)
   if (route === undefined) {
     denyGateway(runtime, res, {
@@ -240,11 +236,15 @@ async function handleGatewayRequest(
     return
   }
 
+  const gitEntry = runtime.spec.gitServices.find(entry => entry.name === route.serviceName)
+  const auditKind: GatewayAuditKind = gitEntry === undefined
+    ? { component: 'gateway', action: 'http-forward' }
+    : { component: 'git-credential', action: 'git-credential' }
+
   if (effectivePosture === 'disabled') {
     denyGateway(runtime, res, {
       statusCode: 403,
-      component: 'gateway',
-      action: 'http-forward',
+      ...auditKind,
       agentId: policy.agentId,
       target: route.serviceName,
       service: route.serviceName,
@@ -254,6 +254,11 @@ async function handleGatewayRequest(
       code: 'EGRESS_DENIED',
       message: `Egress is disabled for this environment; gateway service '${route.serviceName}' cannot be reached.`,
     })
+    return
+  }
+
+  if (gitEntry !== undefined) {
+    await handleGitRequest(runtime, state, req, res, { entry: gitEntry, route, method, policy, effectivePosture, tainted })
     return
   }
 
@@ -364,171 +369,125 @@ async function handleGatewayRequest(
     reason: `Forwarded ${method} request to configured upstream for service '${service.name}'.`,
   })
 
-  await forwardToUpstreamHttps(runtime, state, service, method, targetUrl, headers, body, resolved.value, res)
+  await forwardToUpstreamHttps(runtime, state, service.name, method, targetUrl, headers, body, resolved.value, res)
 }
 
-async function handleGitCredentialRequest(
+/** Facts of one gateway request already resolved before it is dispatched to a git remote. */
+interface GitRequestContext {
+  readonly entry: GitCredentialServiceSpec
+  readonly route: ParsedServiceRoute
+  readonly method: string
+  readonly policy: EgressPolicyRecord
+  readonly effectivePosture: EgressPosture
+  readonly tainted: boolean
+}
+
+/** Smart-HTTP endpoints a git remote serves: path suffix below the repository and the one method each accepts. */
+const GIT_SMART_HTTP_ENDPOINTS: ReadonlyArray<{ readonly suffix: string; readonly method: string }> = [
+  { suffix: '/info/refs', method: 'GET' },
+  { suffix: '/git-upload-pack', method: 'POST' },
+  { suffix: '/git-receive-pack', method: 'POST' },
+]
+const GIT_ADVERTISEMENT_QUERY = /^\?service=git-(?:upload|receive)-pack$/u
+
+/** Request headers never forwarded on git requests; the gateway does not negotiate `100 Continue` with the upstream. */
+const GIT_STRIPPED_REQUEST_HEADERS: ReadonlySet<string> = new Set(['expect'])
+
+/**
+ * Forward one smart-HTTP git request to the configured remote with the Host-resolved credential added as HTTP Basic
+ * authentication. The request body and the response stream through without being buffered.
+ */
+async function handleGitRequest(
   runtime: GatewayRuntimeContext,
+  state: GatewayConnectionState,
   req: IncomingMessage,
   res: ServerResponse,
-  method: string,
-  policy: EgressPolicyRecord,
-  effectivePosture: EgressPosture,
-  tainted: boolean,
+  git: GitRequestContext,
 ): Promise<void> {
-  if (method !== 'POST') {
-    const err = new EgressError('Git credential endpoint accepts POST requests only.', 'EGRESS_INPUT_INVALID')
-    writeJsonError(res, 405, err)
-    return
-  }
-
-  const rawBody = await readBoundedBody(req, runtime.spec.gitCredentialMaxBodyBytes)
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(rawBody.toString('utf8'))
-  } catch (error: unknown) {
-    writeJsonError(res, 400, new EgressError('Git credential request body must be valid JSON.', 'EGRESS_INPUT_INVALID', { cause: error }))
-    return
-  }
-
-  if (
-    typeof parsed !== 'object'
-    || parsed === null
-    || !('host' in parsed)
-    || typeof parsed.host !== 'string'
-  ) {
-    writeJsonError(res, 400, new EgressError('Git credential request requires a string `host`.', 'EGRESS_INPUT_INVALID'))
-    return
-  }
-
-  if (!('protocol' in parsed) || parsed.protocol !== 'https') {
-    writeJsonError(res, 400, new EgressError('Git credentials are issued for `protocol` "https" only.', 'EGRESS_INPUT_INVALID'))
-    return
-  }
-
-  const [hostWithoutPort = '', port, ...extraAuthority] = parsed.host.split(':')
-  const host = normalizeHostname(hostWithoutPort)
-  if (host === undefined || extraAuthority.length > 0 || (port !== undefined && port !== '443')) {
-    writeJsonError(res, 400, new EgressError('Git credential request `host` is invalid.', 'EGRESS_INPUT_INVALID'))
-    return
-  }
-  let repositoryPath: string | undefined
-  if ('path' in parsed && typeof parsed.path === 'string' && parsed.path !== '') {
-    repositoryPath = normalizeRepositoryPath(parsed.path)
-    if (repositoryPath === undefined) {
-      writeJsonError(res, 400, new EgressError('Git credential request `path` is invalid.', 'EGRESS_INPUT_INVALID'))
-      return
-    }
-  }
-
-  if (effectivePosture === 'disabled') {
+  const { entry, route, method, policy, effectivePosture, tainted } = git
+  const deny = (statusCode: number, code: EgressError['code'], message: string): void => {
     denyGateway(runtime, res, {
-      statusCode: 403,
+      statusCode,
       component: 'git-credential',
       action: 'git-credential',
       agentId: policy.agentId,
-      target: host,
-      domain: host,
+      target: entry.host,
+      domain: entry.host,
+      service: entry.name,
+      method,
       posture: effectivePosture,
       tainted,
-      code: 'EGRESS_DENIED',
-      message: `Egress is disabled for this environment; git credential for '${host}' refused.`,
+      code,
+      message,
     })
+  }
+
+  if (!entry.allowedAgents.has(policy.agentId) && !policy.grantedServices.includes(entry.name)) {
+    deny(403, 'CREDENTIAL_NOT_GRANTED', `Git remote '${entry.name}' is not granted to agent '${policy.agentId}'.`)
     return
   }
 
-  const entry = findMatchingGitService(runtime.spec.gitServices, host, repositoryPath, policy)
-  if (entry === undefined) {
-    denyGateway(runtime, res, {
-      statusCode: 403,
-      component: 'git-credential',
-      action: 'git-credential',
-      agentId: policy.agentId,
-      target: host,
-      domain: host,
-      posture: effectivePosture,
-      tainted,
-      code: 'CREDENTIAL_NOT_GRANTED',
-      message: `Git credential for host '${host}' is not granted to agent '${policy.agentId}'.`,
-    })
+  const repositoryPath = parseGitRepositoryPath(route, method)
+  if (repositoryPath === undefined) {
+    deny(403, 'EGRESS_DENIED', `Git remote '${entry.name}' serves only smart-HTTP clone, fetch, and push requests.`)
+    return
+  }
+  if (entry.pathPrefix !== undefined && !isWithinRepositoryPrefix(repositoryPath, entry.pathPrefix)) {
+    deny(403, 'CREDENTIAL_NOT_GRANTED', `Git remote '${entry.name}' does not serve the requested repository.`)
     return
   }
 
   if (tainted && !entry.allowWhenTainted) {
-    denyGateway(runtime, res, {
-      statusCode: 403,
-      component: 'git-credential',
-      action: 'git-credential',
-      agentId: policy.agentId,
-      target: host,
-      domain: host,
-      service: entry.name,
-      posture: effectivePosture,
-      tainted,
-      code: 'EGRESS_DENIED',
-      message: `Git credential for host '${host}' is refused during a tainted turn.`,
-    })
+    deny(403, 'EGRESS_DENIED', `Git remote '${entry.name}' is refused during a tainted turn.`)
     return
   }
 
+  // Per-request resolution from ctx.credentials — never cached across requests.
   const resolved = await runtime.credentials.resolve(entry.credentialRef)
   if (resolved === undefined || resolved.value.length === 0) {
-    denyGateway(runtime, res, {
-      statusCode: 403,
-      component: 'git-credential',
-      action: 'git-credential',
-      agentId: policy.agentId,
-      target: host,
-      domain: host,
-      service: entry.name,
-      posture: effectivePosture,
-      tainted,
-      code: 'CREDENTIAL_NOT_GRANTED',
-      message: `Git credential for host '${host}' is not configured or not granted.`,
-    })
+    deny(403, 'CREDENTIAL_NOT_GRANTED', `Credential for git remote '${entry.name}' is not configured or not granted.`)
     return
   }
+
+  if (state.shutdown.aborted) throw new EgressError('Credential gateway closed.', 'EGRESS_CLOSED')
+
+  const { targetUrl, headers } = buildUpstreamRequest(
+    {
+      upstream: entry.upstream,
+      inject: { kind: 'basic', username: entry.username },
+      stripRequestHeaders: GIT_STRIPPED_REQUEST_HEADERS,
+    },
+    route,
+    req.headers,
+    resolved.value,
+  )
 
   runtime.recordAudit({
     component: 'git-credential',
     environmentId: runtime.environmentId,
     agentId: policy.agentId,
     action: 'git-credential',
-    target: host,
+    target: entry.host,
+    method,
     decision: 'allow',
     posture: effectivePosture,
     tainted,
-    reason: `Issued per-request git credential for host '${host}' (service '${entry.name}').`,
+    reason: `Forwarded git ${method} request to '${entry.host}' for git remote '${entry.name}'.`,
   })
 
-  const payload = JSON.stringify({ username: entry.username, password: resolved.value })
-  res.writeHead(200, {
-    'content-type': 'application/json',
-    'cache-control': 'no-store',
-    'content-length': String(Buffer.byteLength(payload)),
-  })
-  res.end(payload)
+  await forwardToUpstreamHttps(runtime, state, entry.name, method, targetUrl, headers, req, resolved.value, res)
 }
 
-function findMatchingGitService(
-  entries: readonly GitCredentialServiceSpec[],
-  host: string,
-  path: string | undefined,
-  policy: EgressPolicyRecord,
-): GitCredentialServiceSpec | undefined {
-  let best: GitCredentialServiceSpec | undefined
-  for (const entry of entries) {
-    if (entry.host !== host) continue
-    const granted = entry.allowedAgents.has(policy.agentId) || policy.grantedServices.includes(entry.name)
-    if (!granted) continue
-    if (entry.pathPrefix !== undefined) {
-      if (path === undefined || !isWithinRepositoryPrefix(path, entry.pathPrefix)) continue
-    }
-    if (best === undefined || (entry.pathPrefix?.length ?? -1) > (best.pathPrefix?.length ?? -1)) {
-      best = entry
-    }
-  }
-  return best
+/**
+ * Repository path of a smart-HTTP git request, or `undefined` when the method, path, or query is not one that
+ * `git clone`, `git fetch`, or `git push` sends.
+ */
+function parseGitRepositoryPath(route: ParsedServiceRoute, method: string): string | undefined {
+  const endpoint = GIT_SMART_HTTP_ENDPOINTS.find(candidate => candidate.method === method && route.subPath.endsWith(candidate.suffix))
+  if (endpoint === undefined) return undefined
+  const queryAccepted = endpoint.suffix === '/info/refs' ? GIT_ADVERTISEMENT_QUERY.test(route.search) : route.search === ''
+  if (!queryAccepted) return undefined
+  return normalizeRepositoryPath(route.subPath.slice(0, route.subPath.length - endpoint.suffix.length))
 }
 
 /** Whether `path` is the prefix itself, a child of it, or the same repository with a `.git` suffix. */
@@ -569,8 +528,11 @@ function isSafeRouteSegment(segment: string): boolean {
   return decoded !== '.' && decoded !== '..' && !/[/\\\0]/.test(decoded)
 }
 
+/** Parts of a routed service that decide how one request is rewritten for its upstream. */
+type UpstreamRouteSpec = Pick<GatewayServiceSpec, 'upstream' | 'inject' | 'stripRequestHeaders'>
+
 function buildUpstreamRequest(
-  service: GatewayServiceSpec,
+  service: UpstreamRouteSpec,
   route: ParsedServiceRoute,
   incomingHeaders: IncomingMessage['headers'],
   secretValue: string,
@@ -626,18 +588,21 @@ function buildUpstreamRequest(
 async function forwardToUpstreamHttps(
   runtime: GatewayRuntimeContext,
   state: GatewayConnectionState,
-  service: GatewayServiceSpec,
+  serviceName: string,
   method: string,
   targetUrl: URL,
   headers: Record<string, string | string[]>,
-  body: Buffer,
+  body: Buffer | Readable,
   secretValue: string,
   clientRes: ServerResponse,
 ): Promise<void> {
-  if (body.length > 0) {
-    headers['content-length'] = String(body.length)
-  } else {
-    delete headers['content-length']
+  // A streamed body keeps the client's own framing: its `content-length`, or chunked transfer coding when absent.
+  if (Buffer.isBuffer(body)) {
+    if (body.length > 0) {
+      headers['content-length'] = String(body.length)
+    } else {
+      delete headers['content-length']
+    }
   }
 
   const port = targetUrl.port === '' ? 443 : Number(targetUrl.port)
@@ -692,9 +657,9 @@ async function forwardToUpstreamHttps(
         writeJsonError(
           clientRes,
           504,
-          new EgressError(`Upstream for gateway service '${service.name}' timed out.`, 'EGRESS_UPSTREAM_ERROR', {
+          new EgressError(`Upstream for gateway service '${serviceName}' timed out.`, 'EGRESS_UPSTREAM_ERROR', {
             environmentId: runtime.environmentId,
-            service: service.name,
+            service: serviceName,
           }),
         )
       }
@@ -710,15 +675,20 @@ async function forwardToUpstreamHttps(
       writeJsonError(
         clientRes,
         502,
-        new EgressError(`Upstream connection for gateway service '${service.name}' failed.`, 'EGRESS_UPSTREAM_ERROR', {
+        new EgressError(`Upstream connection for gateway service '${serviceName}' failed.`, 'EGRESS_UPSTREAM_ERROR', {
           environmentId: runtime.environmentId,
-          service: service.name,
+          service: serviceName,
         }),
       )
     })
 
-    if (body.length > 0) upstreamReq.write(body)
-    upstreamReq.end()
+    if (Buffer.isBuffer(body)) {
+      if (body.length > 0) upstreamReq.write(body)
+      upstreamReq.end()
+      return
+    }
+    body.once('error', () => { upstreamReq.destroy() })
+    body.pipe(upstreamReq)
   })
 }
 
@@ -763,15 +733,19 @@ async function readBoundedBody(req: IncomingMessage, maxBytes: number): Promise<
   })
 }
 
-interface GatewayDenialOptions {
-  readonly statusCode: number
+/** Audit component and action recorded for decisions on one kind of gateway route. */
+interface GatewayAuditKind {
   readonly component: 'gateway' | 'git-credential'
   readonly action: 'http-forward' | 'git-credential'
+}
+
+interface GatewayDenialOptions extends GatewayAuditKind {
+  readonly statusCode: number
   readonly agentId: string
   readonly target: string
   readonly service?: string | undefined
   readonly domain?: string | undefined
-  readonly method?: string | undefined
+  readonly method: string
   readonly posture: EgressPosture
   readonly tainted: boolean
   readonly code: EgressError['code']
@@ -792,7 +766,7 @@ function denyGateway(runtime: GatewayRuntimeContext, res: ServerResponse, option
     agentId: options.agentId,
     action: options.action,
     target: options.target,
-    ...(options.method === undefined ? {} : { method: options.method }),
+    method: options.method,
     decision: 'deny',
     posture: options.posture,
     tainted: options.tainted,

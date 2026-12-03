@@ -3,10 +3,8 @@ import { request as httpRequest } from 'node:http'
 import { afterEach, describe, expect, it } from 'vitest'
 import { credentialRef } from '@moonweaveai/dsh-credentials'
 import { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
-import { runGitCredentialHelper } from '../src/git-credential.ts'
 import {
   bootEgressHarness,
-  GIT_CLIENT_LIMITS,
   MemoryCredentials,
   parseErrorPayload,
   startLoopbackHttpsUpstream,
@@ -124,7 +122,7 @@ describe('credential gateway hardening', () => {
     const harness = await boot(upstream)
     const { address } = await attach(harness, 'env-routes')
     for (const path of [
-      '/svc/%2e%2e/secret', '/svc/%2E%2E', '/svc/a%2fb', '/svc/a%5cb', '/svc/%zz', '/svc/a\\b', '/svc/%00', '/Bad.Name/x', '/', '/_git/x',
+      '/svc/%2e%2e/secret', '/svc/%2E%2E', '/svc/a%2fb', '/svc/a%5cb', '/svc/%zz', '/svc/a\\b', '/svc/%00', '/Bad.Name/x', '/', '/_git/x', '/_git/credential',
     ]) {
       const reply = await send(address, path)
       expect(reply.statusCode, path).toBe(400)
@@ -175,12 +173,9 @@ describe('credential gateway hardening', () => {
     expect(upstream.requests[2]?.headers.authorization).toBe(`Basic ${Buffer.from(`u:${SECRET}`).toString('base64')}`)
     expect(upstream.requests[2]?.url).toBe('/b')
     expect(attachment.env.CANTILUNE_GATEWAY_TOKEN).toBeDefined()
-    expect(attachment.env).toMatchObject({
-      GIT_CONFIG_COUNT: '1',
-      GIT_CONFIG_KEY_0: 'credential.helper',
-      GIT_CONFIG_VALUE_0: '/usr/local/bin/git-credential-cantilune',
-      GIT_TERMINAL_PROMPT: '0',
-    })
+    expect(attachment.env.GIT_TERMINAL_PROMPT).toBe('0')
+    expect(attachment.env.GIT_CONFIG_COUNT).toBeUndefined()
+    expect(attachment.env.GIT_CREDENTIAL_HELPER).toBeUndefined()
     expect(JSON.stringify(attachment.env)).not.toContain(SECRET)
   })
 
@@ -210,11 +205,6 @@ describe('credential gateway hardening', () => {
     const disabled = await send(address, '/svc/x')
     expect(disabled.statusCode).toBe(403)
     expect(parseErrorPayload(disabled.body).error.message).toContain('disabled')
-    const disabledGit = await send(address, '/_git/credential', {
-      method: 'POST',
-      body: JSON.stringify({ protocol: 'https', host: 'github.com' }),
-    })
-    expect(disabledGit.statusCode).toBe(403)
   })
 
   it('requires the per-attachment token on the TCP listener and binds IPv6 loopback when asked', async () => {
@@ -324,62 +314,6 @@ describe('credential gateway hardening', () => {
     await releasing
     expect(await pending).toBe('dropped')
     expect(upstream.requests).toHaveLength(0)
-  })
-
-  it('rejects malformed git credential requests and enforces host, port, protocol, path, taint, and size limits', async () => {
-    const upstream = await startLoopbackHttpsUpstream(['api.upstream.test'])
-    cleanups.push(() => upstream.close())
-    const harness = await boot(upstream, {
-      gitCredentialMaxBodyBytes: 256,
-      gitServices: {
-        gh_org: { host: 'github.com', pathPrefix: 'moonweave', credentialRef: 'GH', username: 'org', allowedAgents: ['agent-1'], allowWhenTainted: true },
-        gh_deep: { host: 'github.com', pathPrefix: 'moonweave/deep', credentialRef: 'GH', username: 'deep', allowedAgents: ['agent-1'] },
-        gh: { host: 'github.com', credentialRef: 'GH', allowedAgents: ['agent-1'] },
-        gh_absent: { host: 'absent.test', credentialRef: 'NOPE', allowedAgents: ['agent-1'] },
-        gh_other: { host: 'other.test', credentialRef: 'GH', allowedAgents: ['someone-else'] },
-      },
-    }, { API_SECRET: SECRET, GH: 'ghp_secret_value' })
-    const { address, environmentId } = await attach(harness, 'env-git')
-    const post = (body: unknown, method = 'POST') => send(address, '/_git/credential', { method, body: typeof body === 'string' ? body : JSON.stringify(body) })
-    const base = { protocol: 'https', host: 'github.com' }
-
-    expect((await post('{}', 'GET')).statusCode).toBe(405)
-    expect((await post('not json')).statusCode).toBe(400)
-    expect((await post('null')).statusCode).toBe(400)
-    expect((await post({ protocol: 'https' })).statusCode).toBe(400)
-    expect((await post({ host: 'github.com' })).statusCode).toBe(400)
-    expect((await post({ ...base, protocol: 'http' })).statusCode).toBe(400)
-    expect((await post({ ...base, host: 'github.com:8443' })).statusCode).toBe(400)
-    expect((await post({ ...base, host: 'github.com:443:1' })).statusCode).toBe(400)
-    expect((await post({ ...base, host: 'under_score' })).statusCode).toBe(400)
-    expect((await post({ ...base, path: 'a/../b' })).statusCode).toBe(400)
-    expect((await post({ ...base, path: 'a%2fb' })).statusCode).toBe(400)
-    expect((await post({ ...base, host: 'x'.repeat(400) })).statusCode).toBe(413)
-
-    const ok = await post({ ...base, host: 'github.com:443' })
-    expect(ok.statusCode).toBe(200)
-    expect(JSON.parse(ok.body)).toEqual({ username: 'x-access-token', password: 'ghp_secret_value' })
-    expect(ok.headers['cache-control']).toBe('no-store')
-
-    for (const [path, username] of [
-      ['moonweave', 'org'], ['moonweave.git', 'org'], ['/moonweave/repo.git/', 'org'], ['moonweave.git/info', 'org'],
-      ['moonweave/deep/repo', 'deep'], ['moonweave/other', 'org'], ['moonweaveevil/repo', 'x-access-token'], ['other/repo', 'x-access-token'],
-    ] as const) {
-      const reply = await post({ ...base, path })
-      expect((JSON.parse(reply.body) as { username: string }).username, path).toBe(username)
-    }
-
-    expect((await post({ protocol: 'https', host: 'other.test' })).statusCode).toBe(403)
-    expect((await post({ protocol: 'https', host: 'absent.test' })).statusCode).toBe(403)
-
-    harness.ctx.egress.setTainted(environmentId, true, 'test')
-    expect((await post(base)).statusCode).toBe(403)
-    expect((await post({ ...base, path: 'moonweave/repo' })).statusCode).toBe(200)
-    const audit = JSON.stringify(harness.ctx.egress.listAudit({ environmentId }))
-    expect(audit).not.toContain('ghp_secret_value')
-
-    await expect(runGitCredentialHelper('get', 'protocol=https\nhost=absent.test\n\n', { kind: 'unix', socketPath: address.socketPath }, GIT_CLIENT_LIMITS))
-      .rejects.toMatchObject({ code: 'CREDENTIAL_NOT_GRANTED' })
   })
 
   it('forwards to root and explicit-port upstreams and dials without the test connector', async () => {

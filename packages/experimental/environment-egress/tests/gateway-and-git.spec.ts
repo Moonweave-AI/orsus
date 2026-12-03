@@ -1,17 +1,12 @@
-import { spawn } from 'node:child_process'
-import { access, chmod, writeFile } from 'node:fs/promises'
+import { access } from 'node:fs/promises'
 import { request as httpRequest } from 'node:http'
-import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { credentialRef } from '@moonweaveai/dsh-credentials'
 import { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
 import { MemoryStorageMedia } from '@moonweaveai/dsh-agent-loop-testkit'
-import { EgressError } from '../src/errors.ts'
-import { formatGitCredentialOutput, parseGitCredentialInput, renderGitCredentialHelperScript, runGitCredentialHelper } from '../src/git-credential.ts'
 import { type EgressAuditEvent } from '../src/types.ts'
 import {
   bootEgressHarness,
-  GIT_CLIENT_LIMITS,
   parseErrorPayload,
   startLoopbackHttpsUpstream,
   type BootedEgressHarness,
@@ -72,7 +67,7 @@ async function tcpHttpRequest(
   })
 }
 
-describe('credential gateway, git credential helper, persistence, and lifecycle', () => {
+describe('credential gateway, persistence, and lifecycle', () => {
   const cleanups: Array<() => Promise<void>> = []
 
   afterEach(async () => {
@@ -197,106 +192,6 @@ describe('credential gateway, git credential helper, persistence, and lifecycle'
     expect(auditJson).not.toContain('tok-v1-query')
     expect(auditJson).not.toContain('tok-v1-basic')
     expect(auditJson).not.toContain(harness.tempRoot)
-  })
-
-  it('serves git credentials per request through both the TypeScript client and the rendered executable script', async () => {
-    const harness = await bootEgressHarness({
-      secrets: {
-        GH_ORG_TOKEN: 'ghp_org_secret_value',
-        GH_DEFAULT_TOKEN: 'ghp_default_secret_value',
-      },
-      config: {
-        dnsForwarderEnabled: false,
-        gitServices: {
-          github_default: {
-            host: 'github.com',
-            credentialRef: 'GH_DEFAULT_TOKEN',
-            allowedAgents: ['res-git'],
-          },
-          github_org: {
-            host: 'github.com',
-            pathPrefix: 'moonweave/',
-            credentialRef: 'GH_ORG_TOKEN',
-            username: 'org-bot',
-            allowedAgents: ['res-git'],
-          },
-        },
-      },
-    })
-    cleanups.push(() => harness.dispose())
-
-    const envGranted = EnvironmentId('env-git-ok')
-    const envDenied = EnvironmentId('env-git-no')
-    const attGranted = await harness.ctx.egress.attach({
-      environmentId: envGranted,
-      networkName: 'net-git-1',
-      policy: { posture: 'balanced' },
-      agentId: 'res-git',
-    })
-    const attDenied = await harness.ctx.egress.attach({
-      environmentId: envDenied,
-      networkName: 'net-git-2',
-      policy: { posture: 'balanced' },
-      agentId: 'res-other',
-    })
-    cleanups.push(() => attGranted.release(), () => attDenied.release())
-
-    const sockGranted = harness.ctx.egress.getGatewayAddress(envGranted)!.socketPath
-    const sockDenied = harness.ctx.egress.getGatewayAddress(envDenied)!.socketPath
-
-    // Longest pathPrefix match wins
-    const orgOut = await runGitCredentialHelper(
-      'get',
-      'protocol=https\nhost=github.com\npath=moonweave/cantilune.git\n\n',
-      { kind: 'unix', socketPath: sockGranted }, GIT_CLIENT_LIMITS,
-    )
-    expect(orgOut).toBe('username=org-bot\npassword=ghp_org_secret_value\n\n')
-
-    // Fallback host match
-    const defaultOut = await runGitCredentialHelper(
-      'get',
-      'protocol=https\nhost=github.com\npath=other/repo.git\n\n',
-      { kind: 'unix', socketPath: sockGranted }, GIT_CLIENT_LIMITS,
-    )
-    expect(defaultOut).toBe('username=x-access-token\npassword=ghp_default_secret_value\n\n')
-
-    // store and erase are strict no-ops
-    expect(await runGitCredentialHelper('store', 'protocol=https\nhost=github.com\n\n', { kind: 'unix', socketPath: sockGranted }, GIT_CLIENT_LIMITS)).toBe('')
-    expect(await runGitCredentialHelper('erase', 'protocol=https\nhost=github.com\n\n', { kind: 'unix', socketPath: sockGranted }, GIT_CLIENT_LIMITS)).toBe('')
-
-    // Ungranted environment is refused with CREDENTIAL_NOT_GRANTED
-    await expect(runGitCredentialHelper(
-      'get',
-      'protocol=https\nhost=github.com\n\n',
-      { kind: 'unix', socketPath: sockDenied }, GIT_CLIENT_LIMITS,
-    )).rejects.toMatchObject({ code: 'CREDENTIAL_NOT_GRANTED' })
-
-    // Input/output validation helpers
-    expect(() => parseGitCredentialInput('host=github.com\n')).toThrow(EgressError)
-    expect(() => formatGitCredentialOutput({ username: 'a\nb', password: 'ok' })).toThrow(EgressError)
-
-    // Real spawned executable script with scrubbed env (NO secret in script or env!)
-    const scriptSource = renderGitCredentialHelperScript({ maxInputBytes: 16_384, maxResponseBytes: 65_536, timeoutMs: 5_000 })
-    expect(scriptSource).not.toContain('ghp_org_secret_value')
-    expect(scriptSource).not.toContain(harness.tempRoot)
-    const scriptPath = join(harness.tempRoot, 'git-credential-cantilune')
-    await writeFile(scriptPath, scriptSource, { mode: 0o700 })
-    await chmod(scriptPath, 0o700)
-
-    const spawned = await new Promise<{ exitCode: number | null; stdout: string }>((resolve, reject) => {
-      const child = spawn(process.execPath, [scriptPath, 'get'], {
-        env: { CANTILUNE_GATEWAY_SOCKET: sockGranted },
-        stdio: ['pipe', 'pipe', 'pipe'],
-      })
-      let stdout = ''
-      child.stdout.setEncoding('utf8')
-      child.stdout.on('data', (c: string) => { stdout += c })
-      child.once('error', reject)
-      child.once('exit', (code) => { resolve({ exitCode: code, stdout }) })
-      child.stdin.end('protocol=https\nhost=github.com\npath=moonweave/repo\n\n')
-    })
-    expect(spawned.exitCode).toBe(0)
-    expect(spawned.stdout).toBe('username=org-bot\npassword=ghp_org_secret_value\n\n')
   })
 
   it('persists policies across restarts, enforces CAS revisions, contains audit listener failures, and cleans up sockets on disposal', async () => {

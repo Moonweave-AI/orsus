@@ -1,5 +1,5 @@
 ---
-description: "Host reverse-proxy credential gateway, git credential helper, non-intercepting SNI/DNS forward proxy, egress policy, and audit stream for isolated environments."
+description: "Host reverse-proxy credential gateway with credentialed git remotes, non-intercepting SNI/DNS forward proxy, egress policy, and audit stream for isolated environments."
 kind: "package-reference"
 ---
 
@@ -60,15 +60,13 @@ Choose this package whenever isolated agent environments (`environment-docker` o
 | `gatewayHostname`, `gatewayTcpHost`, `gatewayTcpPort`, `gatewayAdvertiseIp` | `'gateway.cantilune.internal'`, `'127.0.0.1'`, `0`, derived | Optional TCP gateway listener protected by a per-attachment token, and the `/etc/hosts` mapping exposed inside environments. An empty `gatewayTcpHost` disables the listener. |
 | `proxyBindHost`, `proxyBindPort`, `proxyAdvertiseHost` | `'127.0.0.1'`, `0`, bound address | Bind address and port of each forward proxy, and the host written into `HTTP_PROXY` when containers reach it at another address. |
 | `dnsForwarderEnabled`, `dnsBindHost`, `dnsBindPort`, `dnsAdvertiseHost`, `dnsTtlSeconds` | `true`, `'127.0.0.1'`, `0`, bound address, `5` | Per-environment UDP DNS forwarders that return `REFUSED` for policy-denied domains, the advertised address, and the answer TTL. |
-| `gitCredentialHelperPath` | `'/usr/local/bin/git-credential-cantilune'` | In-container helper path advertised in `GIT_CREDENTIAL_HELPER` and installed as `credential.helper` through `GIT_CONFIG_*`. |
 | `strictAllowDomains`, `balancedAllowDomains`, `balancedWriteDomains`, `denyDomains` | package/scholarly defaults, `[]`, `[]` | Validated exact or `*.` domain lists; explicit deny rules always override allow lists. |
 | `balancedAllowGeneralHttpRead`, `allowedPorts` | `true`, `[80, 443]` | Controls plain HTTP `GET`/`HEAD` reading under untainted `balanced` posture and permitted TCP destination ports. |
 | `upstreamTimeoutMs`, `handshakeTimeoutMs`, `maxClientHelloBytes`, `maxGatewayBodyBytes`, `maxAuditEntries` | `30000`, `10000`, `16384`, `16777216`, `10000` | Validated timeouts, parser buffer limits, request body ceiling, and in-memory audit ring capacity. |
-| `gitCredentialMaxBodyBytes`, `gitCredentialMaxResponseBytes`, `gitCredentialTimeoutMs` | `16384`, `65536`, `10000` | Bounds on one git credential request, the reply the helper accepts, and the helper's deadline. |
 | `upstreamCaPems` | `[]` | Extra PEM certificates trusted for gateway upstreams, for example a private CA; system roots stay trusted. |
-| `services`, `gitServices` | `{}` | Configured HTTPS reverse-proxy services (`/<service>/…`) and `/_git/credential` host entries with per-agent grant lists. A git entry takes an optional `pathPrefix` and `allowWhenTainted`; a service takes `allowWriteWhenTainted`. |
+| `services`, `gitServices` | `{}` | Configured HTTPS reverse-proxy services and git remotes, each served at `/<name>/…` with a per-agent grant list. A git remote takes an optional `pathPrefix`, `username`, and `allowWhenTainted`; a service takes `allowWriteWhenTainted`. A git remote needs the TCP gateway listener. |
 
-The [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-experimental-environment-egress) lists every accepted field. Unknown config keys, non-`https:` gateway upstreams, embedded URL credentials, malformed domain patterns, duplicate git `(host, pathPrefix)` pairs, invalid certificates, invalid `CredentialRef` names, a `socketRoot` too long for a Unix socket path, and out-of-range numeric bounds fail at load before any service registers.
+The [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-experimental-environment-egress) lists every accepted field. Unknown config keys, non-`https:` gateway upstreams, embedded URL credentials, malformed domain patterns, duplicate git `(host, pathPrefix)` pairs, a git remote named like a service, `gitServices` without a TCP gateway listener, invalid certificates, invalid `CredentialRef` names, a `socketRoot` too long for a Unix socket path, and out-of-range numeric bounds fail at load before any service registers.
 
 ### Attaching an environment and applying live policy updates
 
@@ -111,7 +109,7 @@ await attachment.release()
 
 **Credential gateway.** A route is `/<service>/<path>`. Each path segment is percent-decoded and refused when it is `.` or `..` or holds a separator, backslash, or NUL byte. The gateway drops hop-by-hop headers, every caller `Authorization` header, and the injected header or query parameter (matched case-insensitively), resolves `credentialRef` per request so rotation applies at once, injects the secret only on the HTTPS hop to the upstream, and redacts raw, URL-encoded, and Base64 forms of the secret from upstream response headers. Request bodies over `maxGatewayBodyBytes` get `413` with `Connection: close`. Upstream requests are tracked and destroyed when the client leaves or the gateway closes.
 
-**Git credentials.** `POST /_git/credential` accepts only `protocol: "https"`, host port `443`, and a normalized repository path. A `pathPrefix` matches the prefix, its children, and the prefix with `.git`; the longest match wins. Taint refuses the credential unless the entry sets `allowWhenTainted`. `store` and `erase` do nothing. The helper script reads at most 16 KiB from `git`, caps the reply, and stops at its deadline.
+**Git remotes.** Each `gitServices` entry is a gateway route `/<name>/…` to `https://<host>`. `attach()` returns `GIT_CONFIG_*` entries that make `git` rewrite `https://<host>/<pathPrefix>` to `<gateway URL>/<name>/<pathPrefix>` (`url.<base>.insteadOf`) and send the per-attachment gateway token as `http.extraHeader`; no credential helper, helper script, or credential endpoint exists in the environment. The route serves only smart-HTTP: `GET …/info/refs?service=git-upload-pack` or `git-receive-pack`, and `POST …/git-upload-pack` or `git-receive-pack`. Any other path, method, or query gets `EGRESS_DENIED`; a repository outside `pathPrefix` (the prefix, its children, and the prefix with `.git`) gets `CREDENTIAL_NOT_GRANTED`. After the grant, taint, and credential checks, the gateway resolves `credentialRef`, adds HTTP Basic authentication with `username` on the upstream hop, and streams request and response bodies without buffering, so large and chunked packs pass without the `maxGatewayBodyBytes` limit. Taint refuses git requests unless the entry sets `allowWhenTainted`. Refusals use the same typed errors and `git-credential` audit records as other gateway decisions.
 
 **Forward proxy without TLS interception.** Node's HTTP parser frames plain HTTP, so every request on a kept-alive connection is evaluated against its own method, target, and `Host` header; a mismatched `Host`, URL credentials, and relative targets get `400`. `CONNECT` is TLS-only: the first client bytes must be a ClientHello whose SNI equals the `CONNECT` host, and other protocols on port 80 are refused. The SNI parser scans every extension and refuses ECH and ESNI, repeated `server_name` extensions, and missing names. Names resolve once, the proxy refuses the connection when any answer is loopback, private, link-local, metadata, IPv4-mapped, NAT64, 6to4, or Teredo, and it dials the address it checked, so DNS rebinding cannot redirect an approved name. IP literals and numeric host spellings (`2130706433`, `0x7f.1`, `[::ffff:7f00:1]`) are refused before resolution. `setTainted` and policy changes re-evaluate every open connection and close the ones that are no longer allowed (`tunnel-revoke` audit records).
 
@@ -120,12 +118,11 @@ await attachment.release()
 | Source | Role |
 |---|---|
 | [`src/service.ts`](src/service.ts) | `ctx.egress`: attach, policy store, taint, audit |
-| [`src/gateway.ts`](src/gateway.ts) | Credential gateway and git credential endpoint |
+| [`src/gateway.ts`](src/gateway.ts) | Credential gateway, including streamed git remotes |
 | [`src/forward-proxy.ts`](src/forward-proxy.ts) | Plain HTTP, `CONNECT`, and raw TLS handling with pinned dials |
 | [`src/sni.ts`](src/sni.ts) | ClientHello parser |
 | [`src/dns.ts`](src/dns.ts) | UDP DNS forwarder |
 | [`src/policy.ts`](src/policy.ts) | Domain evaluation and address classification |
-| [`src/git-credential.ts`](src/git-credential.ts) | Helper client and generated script |
 
 </details>
 
@@ -160,10 +157,10 @@ This package appends or modifies no system prompt or prior Session messages, so 
 <a id="known-limitations-and-deferred-work"></a>
 
 - **A container cannot reach the default listeners.** They bind and advertise `127.0.0.1`, which is the container's own loopback on an internal Docker network. Set `proxyBindHost`, `proxyAdvertiseHost`, `gatewayTcpHost`, `gatewayAdvertiseIp`, and the DNS equivalents to an address the network can reach before relying on `HTTP_PROXY` or the TCP gateway.
-- **`environment-docker` does not consume `ctx.egress` yet.** It receives an `EgressSeam` only through its plugin option, so mounting both plugins from `cordis.yml` leaves containers without egress; the `env-core` image also does not install `git-credential-cantilune`. A `0o600` socket can be unreadable to a rootless container user.
+- **`environment-docker` does not consume `ctx.egress` yet.** It receives an `EgressSeam` only through its plugin option, so mounting both plugins from `cordis.yml` leaves containers without egress. A `0o600` socket can be unreadable to a rootless container user.
 - **Clients that cannot override their base URL stay Host-side.** Because no TLS-intercepting CA is installed, any SDK or CLI that requires a secret and refuses a custom base URL must run on the Host as an MCP server rather than inside an isolated environment.
 - **Taint signaling is explicit.** Callers invoke `ctx.egress.setTainted(environmentId, boolean)` directly; no subsystem propagates turn taint automatically yet.
-- **The git helper hands the token to `git`.** The secret never appears in environment variables, files, or arguments, and `store` and `erase` are no-ops, but the `git` process and the helper hold the token in memory for one HTTPS operation. Repositories reachable through `/<service>/…` avoid that exposure. Set `allowWhenTainted` only for repositories whose credential tolerates taint.
+- **Git remotes cover smart-HTTP over the TCP gateway only.** Git cannot dial a Unix socket, so it reaches the gateway at `gatewayHostname` with the token from `GIT_CONFIG_*`. Dumb-HTTP, Git LFS, and `ssh://` remotes are refused or unrewritten, and an upstream redirect is not rewritten, so a redirected request leaves the gateway without a credential. Set `allowWhenTainted` only for repositories whose credential tolerates taint, since one remote serves both fetch and push.
 - **ClientHello inspection cannot see inside GREASE ECH.** A ClientHello that carries an ECH extension is refused even when the outer SNI is allowed, so clients that always send GREASE ECH need ECH disabled.
 - **Gateway TCP port reuse.** A fixed `gatewayTcpPort` serves one attached environment; attaching a second environment on the same port fails.
 

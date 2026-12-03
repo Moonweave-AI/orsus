@@ -1,6 +1,6 @@
 /**
  * Typed structured errors raised by `ctx.egress`, the credential gateway,
- * the SNI/DNS forward proxy, and the git credential helper.
+ * the SNI/DNS forward proxy, and credentialed git remotes.
  * Error messages never include credential values or Host filesystem paths.
  * @module @moonweaveai/dsh-experimental-environment-egress/errors
  */
