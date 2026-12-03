@@ -50,13 +50,13 @@
   "G-S0-fix-3": {
    "branch": "s2/G/G-S0-fix-3",
    "merged": "2026-12-03"
+  },
+  "G-S0-fix-2": {
+   "branch": "s2/G/G-S0-fix-2",
+   "merged": "2026-12-03"
   }
  },
  "inProgress": {
-  "G-S0-fix-2": {
-   "branch": "s2/S0/G-S0-fix-2",
-   "started": "2026-12-03"
-  },
   "S0-2e": {
    "branch": "s2/S0/S0-2e",
    "started": "2026-12-03"
