@@ -22,7 +22,7 @@ A trigger source turns an external occurrence into a `TriggerEvent` for [duty ad
 
 ## Event rules
 
-- Set `trust` from who authorized the data: `internal` for Host-written data, `verified` only when Host configuration says so, otherwise `untrusted`.
+- Set `kind` to the true source, because admission assigns `trust` from it and a producer's claim can only lower it: `untrusted` for webhook, feed, channel, and page content; `internal` for heartbeat, schedule, and space-event; `verified` only for owner-authored items with an authenticated `principal`.
 - Make `dedupeKey` stable across redelivery of the same occurrence, so admission drops the duplicate.
 - Add `targets` only when the occurrence names residents, such as a mention; admission otherwise routes by the duties' trigger specs.
 - Use `topicHint` for the thread topic key.

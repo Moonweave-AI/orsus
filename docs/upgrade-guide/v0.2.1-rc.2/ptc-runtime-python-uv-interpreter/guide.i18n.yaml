@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.1-rc.2/ptc-runtime-python-uv-interpreter/guide.md
+/:
+  en: a18aa8adea9cf59e
+  zh: 6823026730ffb832
+/ptc-runtime-python-resolves-its-interpreter-through-uv:
+  en: a5f32cba86d46a93
+  zh: a74fde3a6a4204d2
+/ptc-runtime-python-resolves-its-interpreter-through-uv/change:
+  en: 2ada664f0228909c
+  zh: eca1bbf57c37b182
+/ptc-runtime-python-resolves-its-interpreter-through-uv/migration:
+  en: d032033554f008db
+  zh: e05ba0b341e3f0f5

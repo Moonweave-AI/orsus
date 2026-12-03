@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.1-rc.2/duty-webhook-trust-by-source-kind/guide.md
+/:
+  en: af3c17b474615dce
+  zh: 7fd484482f131e3f
+/duty-admission-assigns-trust-by-source-kind:
+  en: 2f52a40523c1fa81
+  zh: 9ade1d24fb1eb072
+/duty-admission-assigns-trust-by-source-kind/change:
+  en: 76b44ab80a3bac8e
+  zh: b9852932eaa42aa0
+/duty-admission-assigns-trust-by-source-kind/migration:
+  en: 34b30aea1d6251cf
+  zh: b521a950b2239370
