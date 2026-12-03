@@ -245,6 +245,7 @@ flowchart LR
   pkg_sandbox_remote_helper["sandbox-remote-helper"]
   pkg_environment["environment"]
   svc_environments["ctx.environments<br/>Agent environment lifecycle"]
+  pkg_environment_apple_container["environment-apple-container"]
   pkg_environment_docker["environment-docker"]
   pkg_environment_ssh["environment-ssh"]
   pkg_environment_images["environment-images"]
@@ -448,6 +449,7 @@ flowchart LR
   pkg_data_tree --> svc_dataTree
   pkg_desktop_host --> svc_desktopFeedProvider
   pkg_environment --> svc_environments
+  pkg_environment_apple_container --> svc_environments
   pkg_environment_docker --> svc_environments
   pkg_environment_images --> svc_environmentImages
   pkg_environment_ssh --> svc_environments
@@ -902,7 +904,7 @@ flowchart LR
 | `ctx.scheduleDispatch` | `core` | [`schedule`](../packages/schedule/schedule) | - | [`experimental-duty`](../packages/experimental/duty) | - | 为受信任的本地消费者装载周期规则，并在消费者接受每次触发后确认该次触发。 |
 | `ctx.goals` | `core` | [`goal`](../packages/goal/goal) | - | - | - | 从会话日志折叠带修订版本的目标状态，并将实时延续激活保留在进程本地。 |
 | `ctx.remoteHelper` | `core` | [`remote-helper`](../packages/ssh/remote-helper) | - | [`fs-remote-helper`](../packages/ssh/fs-remote-helper), [`subprocess-remote-helper`](../packages/ssh/subprocess-remote-helper), [`sandbox-remote-helper`](../packages/ssh/sandbox-remote-helper) | - | 拥有辅助程序线路协议、模式校验、TLS-PSK 流认证、产物校验、租期到期、`HelperTransport` seam 及具名连接注册表。 |
-| `ctx.environments` | `seam` | `environment` | `environment-docker`, `environment-ssh` | - | - | 管理环境记录、租约、容量队列与内置的同一世界 host Provider；environment-docker、environment-ssh 等远程 Provider 通过 ctx.environments 注册。 |
+| `ctx.environments` | `seam` | `environment` | `environment-apple-container`, `environment-docker`, `environment-ssh` | - | - | 管理环境记录、租约、容量队列与内置的同一世界 host Provider；environment-apple-container、environment-docker 与 environment-ssh 等隔离及远程 Provider 通过 ctx.environments 注册。 |
 | `ctx.environmentImages` | `core` | `environment-images` | - | - | - | 管理按摘要固定的镜像目录、SBOM 清单与共享缓存方案，供环境 Provider 解析 env-core、env-gui 与 env-gpu。 |
 | `ctx.ssh` | `core` | [`ssh`](../packages/ssh/ssh) | - | [`fs-remote-helper`](../packages/ssh/fs-remote-helper), [`subprocess-remote-helper`](../packages/ssh/subprocess-remote-helper), [`sandbox-remote-helper`](../packages/ssh/sandbox-remote-helper) | - | 通过 `HelperTransport` 负责一条经过认证的 OpenSSH 连接、已安装辅助程序身份、独立程序流，以及配套远端提供方的断连清理。 |
 | `ctx.subprocess` | `seam` | [`subprocess`](../packages/subprocess/subprocess) | [`subprocess-local`](../packages/subprocess/subprocess-local), [`subprocess-remote-helper`](../packages/ssh/subprocess-remote-helper) | [`bash-local`](../packages/shell/bash-local), [`bash-sandbox`](../packages/shell/bash-sandbox), [`terminal-bash`](../packages/terminal/terminal-bash), [`lsp-stdio`](../packages/lsp/lsp-stdio), [`subagent-acp`](../packages/subagent/subagent-acp), [`subagent-codex`](../packages/subagent/subagent-codex), [`subagent-claude-code`](../packages/subagent/subagent-claude-code) | - | Bash 执行器、PTY shell 后端、LSP Host，以及进程外 ACP、Codex 和 Claude Code subagent 后端都通过 ctx.subprocess 执行 spawn；该服务负责进程坐标、进程树／会话生命周期、stdio 处置、终端机制和 kill 升级。 |

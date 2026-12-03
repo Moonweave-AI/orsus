@@ -86,6 +86,7 @@ kind: "package-group"
 | [`memory-sqlite`](memory-sqlite/README.zh.md) | `ctx.memory` 的 SQLite provider：有效时间事实、FTS5 召回、夜间整合、可选向量索引 | `ctx.memory` |
 | [`duty`](duty/README.zh.md) | 常驻智能体 duty 准入管线、触发源、静默时段门禁与准入账本 | `ctx.duties` |
 | [`environment`](environment/README.zh.md) | 持久、隔离的智能体环境、host 提供方、引用计数租约与宿主机容量限制 | `ctx.environments` |
+| [`environment-apple-container`](environment-apple-container/README.zh.md) | 在 Apple 芯片 macOS 26+ 上通过 vsock 或 exec-stdio 运行每容器一虚拟机的 Apple container 环境提供方 | — |
 | [`environment-ssh`](environment-ssh/README.zh.md) | 将 SSH 别名绑定为持久远端环境，复用现有 SSH 辅助程序 | — |
 | [`environment-docker`](environment-docker/README.zh.md) | 兼容 Docker Engine API 的提供方，在每个环境独立的内部网络中运行无 root、非特权容器 | — |
 | [`environment-images`](environment-images/README.zh.md) | env-core、env-gui、env-gpu 多架构镜像配方、按摘要固定的目录、SBOM 清单与共享缓存方案 | `ctx.environmentImages` |
