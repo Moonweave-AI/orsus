@@ -65,7 +65,7 @@ const lease = await ctx.environments.lease(record.id, holder)
 const connection = lease.connection // { kind: 'remote-helper', transport: 'ssh', request(), close() }
 ```
 
-`connection.request(method, params, signal?)` 发送一次辅助程序 RPC，并把原始响应交给调用方校验；辅助程序失败以 `@moonweaveai/dsh-ssh` 抛出的 `RemoteOperationError` 到达调用方。`provision()` 对未指向任何已配置别名的镜像返回 `ENVIRONMENT_INPUT_INVALID`。
+`connection.request(method, params, signal?)` 发送一次辅助程序 RPC，并把原始响应交给调用方校验；辅助程序失败以 `@moonweaveai/dsh-remote-helper` 抛出的 `RemoteOperationError` 到达调用方。`provision()` 对未指向任何已配置别名的镜像返回 `ENVIRONMENT_INPUT_INVALID`。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现

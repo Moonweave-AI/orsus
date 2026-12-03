@@ -65,7 +65,7 @@ const lease = await ctx.environments.lease(record.id, holder)
 const connection = lease.connection // { kind: 'remote-helper', transport: 'ssh', request(), close() }
 ```
 
-`connection.request(method, params, signal?)` sends one helper RPC and returns the raw response for the caller to validate; helper failures reach the caller as the `RemoteOperationError` that `@moonweaveai/dsh-ssh` raises. `provision()` rejects an image that names no configured alias with `ENVIRONMENT_INPUT_INVALID`.
+`connection.request(method, params, signal?)` sends one helper RPC and returns the raw response for the caller to validate; helper failures reach the caller as the `RemoteOperationError` that `@moonweaveai/dsh-remote-helper` raises. `provision()` rejects an image that names no configured alias with `ENVIRONMENT_INPUT_INVALID`.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
