@@ -1,7 +1,7 @@
 /** Account settings renders safe Host state and explicit login actions. */
 import { useState } from 'react'
 import { Button, Modal } from '@moonweaveai/dsh-client-ui-primitives'
-import type { AccountDetails, AccountOAuthProvider, AccountView, ConfigureOAuthClientInput, SignInAttemptId } from '@moonweaveai/dsh-cantilune-account/types'
+import type { AccountDetails, AccountView, SignInAttemptId } from '@moonweaveai/dsh-cantilune-account/types'
 import type { PropsRuntime, PropsLocale, InjectFace, HostObservable } from '@moonweaveai/dsh-client-ui-slots'
 import type { ThemeSnapshot } from '@moonweaveai/dsh-client-ui-theme/client'
 import type { PlatformPages } from './platform-pages.ts'
@@ -14,6 +14,7 @@ import { formatBalance } from './formatBalance.ts'
 import type { BonusNotice } from './bonus-notices.ts'
 import { ProfileHome, SpaceMemberProfileCard } from './ProfileHome.tsx'
 import { SignOutDialog } from './SignOutDialog.tsx'
+import type { AccountOAuthActions } from './SignInDialog.tsx'
 import { UsageBoard } from './UsageBoard.tsx'
 import type { UsageReport } from './usage-view.ts'
 import css from './AccountSection.module.css'
@@ -51,7 +52,7 @@ export interface AccountSnapshot {
 }
 
 /** Host operations injected into the Cordis-free account component. */
-export interface AccountSectionInjected {
+export interface AccountSectionInjected extends AccountOAuthActions {
   /** @param snapshot - picture attempt whose rendered image failed; superseded attempts are ignored. */
   avatarFailed: (snapshot: AccountAvatarSnapshot) => void
   /** Subscribe to live model sign-in guidance; the returned function removes the listener.
@@ -94,16 +95,6 @@ export interface AccountSectionInjected {
   signInWithPassword: (email: string, password: string) => Promise<number | void>
   /** Password recovery over the account Remote namespace. */
   recovery: PasswordRecoveryActions
-  /** @param provider - external account provider. @param intent - create an account or enter one. */
-  startOAuth: (provider: AccountOAuthProvider, intent: 'login' | 'register') => Promise<void>
-  /** Persist runtime OAuth client credentials on this Host. */
-  configureOAuthProvider?: (input: ConfigureOAuthClientInput) => Promise<void>
-  /** Save OAuth credentials and immediately start the provider flow inside the same browser click gesture. */
-  configureAndStartOAuth?: (input: ConfigureOAuthClientInput, intent: 'login' | 'register') => Promise<void>
-  /** Verify a live Google or GitHub token directly against the provider API and sign in. */
-  signInWithVerifiedToken?: (provider: 'google' | 'github', token: string) => Promise<void>
-  /** Start GitHub Device Authorization Flow. */
-  startDeviceFlow?: (provider: 'github', clientId?: string) => Promise<void>
   /** @param id - attempt to cancel. @returns after cancellation or an already-admitted commit. */
   cancel: (id: SignInAttemptId) => Promise<void>
   /** @returns whether a running task currently uses the account token. */

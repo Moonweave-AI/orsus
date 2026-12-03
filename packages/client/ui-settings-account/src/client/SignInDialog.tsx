@@ -10,12 +10,47 @@ import css from './SignInDialog.module.css'
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
+/** External OAuth and device-flow sign-in actions shared between account surfaces and the sign-in dialog. */
+export interface AccountOAuthActions {
+  /** @param provider - external account provider. @param intent - create an account or enter one. */
+  startOAuth: (provider: AccountOAuthProvider, intent: 'login' | 'register') => Promise<void>
+  /** Persist runtime OAuth client credentials on this Host. */
+  configureOAuthProvider?: (input: ConfigureOAuthClientInput) => Promise<void>
+  /** Persist runtime OAuth credentials and immediately start the provider redirect inside one click gesture. */
+  configureAndStartOAuth?: (input: ConfigureOAuthClientInput, intent: 'login' | 'register') => Promise<void>
+  /** Verify a live Google or GitHub token directly against the provider API and sign in. */
+  signInWithVerifiedToken?: (provider: 'google' | 'github', token: string) => Promise<void>
+  /** Start GitHub Device Authorization Flow. */
+  startDeviceFlow?: (provider: 'github', clientId?: string) => Promise<void>
+}
+
+/**
+ * Forward defined OAuth action callbacks into {@link SignInDialog} without passing `undefined` optional properties.
+ * @param actions - Source callbacks from the injected account face.
+ * @returns Object containing `startOAuth` plus any defined optional OAuth callbacks.
+ */
+export function pickAccountOAuthProps(actions: {
+  startOAuth: AccountOAuthActions['startOAuth']
+  configureOAuthProvider?: AccountOAuthActions['configureOAuthProvider'] | undefined
+  configureAndStartOAuth?: AccountOAuthActions['configureAndStartOAuth'] | undefined
+  signInWithVerifiedToken?: AccountOAuthActions['signInWithVerifiedToken'] | undefined
+  startDeviceFlow?: AccountOAuthActions['startDeviceFlow'] | undefined
+}): AccountOAuthActions {
+  return {
+    startOAuth: actions.startOAuth,
+    ...(actions.configureOAuthProvider === undefined ? {} : { configureOAuthProvider: actions.configureOAuthProvider }),
+    ...(actions.configureAndStartOAuth === undefined ? {} : { configureAndStartOAuth: actions.configureAndStartOAuth }),
+    ...(actions.signInWithVerifiedToken === undefined ? {} : { signInWithVerifiedToken: actions.signInWithVerifiedToken }),
+    ...(actions.startDeviceFlow === undefined ? {} : { startDeviceFlow: actions.startDeviceFlow }),
+  }
+}
+
 /** @param props - safe account state, localized copy, and user actions. @returns login dialog. */
 export function SignInDialog({
   account, colorScheme, start, cancel, close, useApiKey, clearLoginFailure, registerAccount,
   signInWithPassword, startOAuth, configureOAuthProvider, configureAndStartOAuth, signInWithVerifiedToken, startDeviceFlow,
   recovery, reauthenticating = false, switchingAccount = false, t,
-}: {
+}: AccountOAuthActions & {
   account: AccountSnapshot
   /** Resolved scheme of the active application theme; the copied link carries it. */
   colorScheme: 'light' | 'dark'
@@ -30,16 +65,6 @@ export function SignInDialog({
   registerAccount: (email: string, password: string) => Promise<void>
   /** @param email - existing account address. @param password - account secret. */
   signInWithPassword: (email: string, password: string) => Promise<number | void>
-  /** @param provider - external account provider. @param intent - create an account or enter one. */
-  startOAuth: (provider: AccountOAuthProvider, intent: 'login' | 'register') => Promise<void>
-  /** Persist runtime OAuth client credentials on this Host. */
-  configureOAuthProvider?: (input: ConfigureOAuthClientInput) => Promise<void>
-  /** Persist runtime OAuth credentials and immediately start the provider redirect inside one click gesture. */
-  configureAndStartOAuth?: (input: ConfigureOAuthClientInput, intent: 'login' | 'register') => Promise<void>
-  /** Verify a live Google or GitHub token directly against the provider API and sign in. */
-  signInWithVerifiedToken?: (provider: 'google' | 'github', token: string) => Promise<void>
-  /** Start GitHub Device Authorization Flow. */
-  startDeviceFlow?: (provider: 'github', clientId?: string) => Promise<void>
   recovery: PasswordRecoveryActions
   /** Prompt for account proof after the Host invalidates the previous credential. */
   reauthenticating?: boolean
