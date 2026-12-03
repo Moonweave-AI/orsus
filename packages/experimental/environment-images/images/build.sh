@@ -6,6 +6,7 @@
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+mkdir -p "$here/reports"
 : "${REGISTRY:?set REGISTRY to the registry prefix that receives the images}"
 : "${HELPER_DIR:?set HELPER_DIR to the directory containing cantilune-helper}"
 names=("$@")

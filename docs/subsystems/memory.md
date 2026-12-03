@@ -320,7 +320,8 @@ abstract correctFact( resident: ResidentId, fact: FactId, at: Date, reason: stri
  * @param at - requested instant at which the verified copy holds; clamped to at least the fact's `validFrom`.
  * @returns the id of the verified copy.
  * @throws {MemoryError} `MEMORY_FACT_NOT_FOUND` when the fact is missing, belongs to another resident, or is not
- * current; `MEMORY_INVALID_REQUEST` when `at` is an invalid date. Nothing changes.
+ * current; `MEMORY_INVALID_REQUEST` when `at` is an invalid date or the fact has a scheduled end (`invalidAt` in the
+ * future), which a verified copy could not keep. Nothing changes.
  */
 async confirmFact(resident: ResidentId, fact: FactId, at: Date): Promise<FactId>
 

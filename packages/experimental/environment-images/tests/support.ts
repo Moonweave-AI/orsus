@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import {
   IMAGE_NAMES,
@@ -61,5 +61,7 @@ export function fakeReport(recipe: ImageRecipe, salt = ''): BuildReport {
 }
 
 export function committedReportNames(): string[] {
+  // Git does not keep the empty reports directory before the first image build.
+  if (!existsSync(`${IMAGES_DIR}reports`)) return []
   return readdirSync(`${IMAGES_DIR}reports`).filter(file => file.endsWith('.json')).map(file => file.slice(0, -'.json'.length))
 }

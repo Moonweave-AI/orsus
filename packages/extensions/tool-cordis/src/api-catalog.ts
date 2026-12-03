@@ -3654,7 +3654,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Raise one currently valid fact to `verified` after a human confirmed it. The fact is replaced, at `at` (clamped to at least the fact\'s `validFrom` so clock skew cannot reject an approval), by a copy with the same statement, entities, and source whose trust is `verified`; the original keeps its history.',
         parameters: [{ name: 'resident', description: 'resident that owns the fact.' }, { name: 'fact', description: 'fact id to confirm.' }, { name: 'at', description: 'requested instant at which the verified copy holds; clamped to at least the fact\'s `validFrom`.' }],
         returns: 'the id of the verified copy.',
-        throws: ['{MemoryError} `MEMORY_FACT_NOT_FOUND` when the fact is missing, belongs to another resident, or is not current; `MEMORY_INVALID_REQUEST` when `at` is an invalid date. Nothing changes.'],
+        throws: ['{MemoryError} `MEMORY_FACT_NOT_FOUND` when the fact is missing, belongs to another resident, or is not current; `MEMORY_INVALID_REQUEST` when `at` is an invalid date or the fact has a scheduled end (`invalidAt` in the future), which a verified copy could not keep. Nothing changes.'],
       },
       {
         signature: 'abstract consolidate(resident: ResidentId, window: ConsolidationWindow): Promise<ConsolidationReport>',
