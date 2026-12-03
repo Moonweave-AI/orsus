@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** Browser registration of the Goals main panel and its sidebar entry. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
 import { SlotTestRuntime } from '@moonweaveai/dsh-client-test-runtime'
 import { IconGoalOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
@@ -36,6 +36,29 @@ function fakeStore(state: WorkspaceState) {
     act: vi.fn(async () => ({ ok: true as const, value: null, id: 'a', patches: [] })),
   }
   return { store, publish: (next: WorkspaceState) => { state = next; for (const listener of listeners) listener() } }
+}
+
+function stubServices(runtime: SlotTestRuntime, services: Readonly<Record<string, unknown>>): void {
+  const origGet = (runtime.ctx as { get(name: string): unknown }).get.bind(runtime.ctx)
+  vi.spyOn(runtime.ctx, 'get').mockImplementation(((key: string) => (
+    Object.hasOwn(services, key) ? services[key] : origGet(key)
+  )) as typeof runtime.ctx.get)
+}
+
+const createSessionController = (createSession: () => Promise<{ sessionId: string }>) => ({ createSession })
+
+function storeGoalState(owner: string, ownerKind: 'agent' | 'human'): WorkspaceState {
+  const goal = {
+    id: 'g-store', rev: 1, title: 'Store goal', owner, people: [],
+    startsAt: 0, endsAt: Date.now() + 86_400_000, state: 'active', projects: [], krs: [], checkins: [],
+  }
+  return {
+    link: 'live',
+    kinds: {
+      goal: { status: 'ready', refreshing: false, items: [goal], byId: new Map() },
+      person: { status: 'ready', refreshing: false, items: [{ id: owner, name: 'Owner', kind: ownerKind }], byId: new Map() },
+    },
+  } as never
 }
 
 async function setup(authenticated = true, state: WorkspaceState = { link: 'live', kinds: {} }) {
@@ -261,5 +284,73 @@ describe('Goals browser plugin', () => {
     await vi.waitFor(() => { expect(createSession).toHaveBeenCalledTimes(1) })
     expect(initializeDefault).toHaveBeenCalledTimes(1)
     expect(createSession).toHaveBeenCalledWith({ cwd: '/srv/default-ws', workspaceId: 'ws-default' })
+  })
+
+  it('opens the account sign-in dialog from the signed-out gate', async () => {
+    const { runtime } = await setup(false)
+    const openSignIn = vi.fn()
+    stubServices(runtime, { uiSettingsAccount: { openSignIn } })
+    const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
+    await slot.view.findByText(en['error.unauthenticated'])
+    fireEvent.click(slot.view.getByRole('button'))
+    expect(openSignIn).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['a workspace path without an id', [{ path: '/srv/only-path' }], { agent: 'agent-1', title: `${en.panel}: Store goal`, cwd: '/srv/only-path' }],
+    ['no workspace', [], { agent: 'agent-1', title: `${en.panel}: Store goal` }],
+  ])('creates the agent session through the store when no client session service exists (%s)', async (_label, workspaces, createArgs) => {
+    const { runtime, fake } = await setup(true, storeGoalState('agent-1', 'agent'))
+    fake.store.act.mockImplementation(async (action: string) => (
+      action === 'createSession'
+        ? { ok: true as const, value: { sessionId: 'ses-store-1' }, id: 'a', patches: [] }
+        : { ok: true as const, value: null, id: 'a', patches: [] }
+    ))
+    const selectPanel = vi.fn()
+    stubServices(runtime, { sessions: {}, workspaces: { list: { getSnapshot: () => ({ items: workspaces }) } }, layout: { selectPanel } })
+
+    const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
+    fireEvent.click(await slot.view.findByText('Store goal'))
+    fireEvent.click(await slot.view.findByRole('button', { name: en['agentSession.advance'] }))
+
+    await vi.waitFor(() => { expect(selectPanel).toHaveBeenCalledWith(null) })
+    expect(fake.store.act).toHaveBeenCalledWith('createSession', createArgs)
+    expect(fake.store.act).toHaveBeenCalledWith('bindSessionAgent', {
+      sessionId: 'ses-store-1',
+      agent: 'agent-1',
+      title: `${en.panel}: Store goal`,
+    })
+  })
+
+  it('closes the panel without binding an agent when the store cannot create the session', async () => {
+    const { runtime, fake } = await setup(true, storeGoalState('agent-1', 'agent'))
+    fake.store.act.mockImplementation(async (action: string) => (
+      action === 'createSession'
+        ? { ok: false as const, status: 'refused' as const, reason: { code: 'x', message: 'm' } }
+        : { ok: true as const, value: null, id: 'a', patches: [] }
+    ))
+    const selectPanel = vi.fn()
+    stubServices(runtime, { sessions: {}, layout: { selectPanel } })
+
+    const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
+    fireEvent.click(await slot.view.findByText('Store goal'))
+    fireEvent.click(await slot.view.findByRole('button', { name: en['agentSession.advance'] }))
+
+    await vi.waitFor(() => { expect(selectPanel).toHaveBeenCalledWith(null) })
+    expect(fake.store.act).not.toHaveBeenCalledWith('bindSessionAgent', expect.anything())
+  })
+
+  it('opens a goal session without an agent binding when the owner is a human', async () => {
+    const { runtime, fake } = await setup(true, storeGoalState('yuki', 'human'))
+    const createSession = vi.fn(async () => ({ sessionId: 'ses-human-1' }))
+    const selectPanel = vi.fn()
+    stubServices(runtime, { sessionController: createSessionController(createSession), layout: { selectPanel } })
+
+    const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
+    fireEvent.click(await slot.view.findByText('Store goal'))
+    fireEvent.click(await slot.view.findByRole('button', { name: en['agentSession.advance'] }))
+
+    await vi.waitFor(() => { expect(createSession).toHaveBeenCalledTimes(1) })
+    expect(fake.store.act).not.toHaveBeenCalledWith('bindSessionAgent', expect.anything())
   })
 })
