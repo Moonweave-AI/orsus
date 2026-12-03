@@ -114,7 +114,11 @@ const REASONS = new Set<string>([
   'connector.runtime-absent', 'automation.invalid', 'people.manager-only',
 ])
 
-/** Pick the dictionary key for a refusal: `reason.<key>` for a known Host reason, otherwise the generic key. */
+/**
+ * Pick the dictionary key for a refusal.
+ * @param reason - Host refusal text.
+ * @returns `reason.<key>` for a known Host reason, otherwise the generic key.
+ */
 export const reasonKey: (reason: I18nText) => CustomizeKey = lab.knownReasonKey<CustomizeKey>(REASONS, 'reason.generic')
 
 /**
