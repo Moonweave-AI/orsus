@@ -178,6 +178,36 @@ describe('Settings page', () => {
     await waitFor(() => { expect(createAgent).toHaveBeenCalledWith('Nova', 'Ops', 'openai/gpt-5') })
     expect(within(screen.getByRole('dialog')).getByText(en['reason.agent.model-required'])).toBeTruthy()
   })
+  it('ignores a keyboard submit while the agent name is empty and omits blank optional agent fields', async () => {
+    const createAgent = vi.fn(async () => ({ ok: false as const, key: 'reason.agent.model-required' as const }))
+    const commands = {
+      reload: vi.fn(), addCredential: vi.fn(async () => ok), rotateCredential: vi.fn(async () => ok),
+      deleteCredential: vi.fn(async () => ok), setAutonomy: vi.fn(async () => ok),
+      setDefaultAutonomy: vi.fn(async () => ok), revokeAllowance: vi.fn(async () => ok),
+      restoreAgent: vi.fn(async () => ok), retireAgent: vi.fn(async () => ok),
+      renameSpace: vi.fn(async () => ok), deleteSpace: vi.fn(async () => ok),
+      inviteMember: vi.fn(async () => ok), removeMember: vi.fn(async () => ok),
+      setMemberRole: vi.fn(async () => ok), createAgent,
+    }
+    const loadModels = async () => [{ id: 'openai/gpt-5', label: 'GPT-5', provider: 'openai', isDefault: true }]
+    render(<WorkspaceSettings t={t} useModel={select => select(model())} commands={commands as never} loadModels={loadModels} />)
+    fireEvent.click(screen.getByRole('button', { name: en.addAgent }))
+    const dialog = screen.getByRole('dialog')
+    const name = within(dialog).getByLabelText(en.agentName)
+    fireEvent.keyDown(name, { key: 'Enter', metaKey: true })
+    expect(createAgent).not.toHaveBeenCalled()
+    fireEvent.change(name, { target: { value: 'Nova' } })
+    fireEvent.keyDown(name, { key: 'Enter', metaKey: true })
+    await waitFor(() => { expect(createAgent).toHaveBeenLastCalledWith('Nova', undefined, undefined) })
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Crown' }))
+    fireEvent.keyDown(within(screen.getByRole('dialog')).getByLabelText(en.agentName), { key: 'Enter', metaKey: true })
+    await waitFor(() => { expect(createAgent).toHaveBeenLastCalledWith('Nova', undefined, undefined, expect.stringMatching(/^crown:/)) })
+    fireEvent.change(within(screen.getByRole('dialog')).getByLabelText(en.agentRole), { target: { value: 'Ops' } })
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en.modelSelectLabel }))
+    fireEvent.click(screen.getByRole('option', { name: 'GPT-5' }))
+    fireEvent.keyDown(within(screen.getByRole('dialog')).getByLabelText(en.agentName), { key: 'Enter', metaKey: true })
+    await waitFor(() => { expect(createAgent).toHaveBeenLastCalledWith('Nova', 'Ops', 'openai/gpt-5', expect.stringMatching(/^crown:/)) })
+  })
   it('supports auto autonomy mode on both workspace default and per-agent rows', async () => {
     const setAutonomy = vi.fn(async () => ok)
     const setDefaultAutonomy = vi.fn(async () => ok)

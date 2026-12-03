@@ -100,6 +100,23 @@ describe('CustomizeController', () => {
       'setSchedulePaused', 'setAutomationOn', 'runNow', 'deleteSchedule', 'deleteAutomation',
     ])
   })
+  it('forwards connector options to install and omits the package spec when testing a connector', async () => {
+    const { store, act } = fakeStore(ready())
+    const controller = new CustomizeController(store as never)
+    const options = {
+      spec: 'pkg@1', auth: 'apikey', transport: 'stdio', target: 'node', args: ['a.js'], headers: { 'x-key': 'k' },
+    } as const
+    await controller.install('mcp:c', options)
+    await controller.testConnector('mcp:c', options)
+    await controller.testConnector('mcp:c')
+    expect(act.mock.calls).toEqual([
+      ['installPlugin', { id: 'mcp:c', spec: 'pkg@1', auth: 'apikey', transport: 'stdio', target: 'node', args: ['a.js'], headers: { 'x-key': 'k' } }],
+      ['testConnector', { id: 'mcp:c', auth: 'apikey', transport: 'stdio', target: 'node', args: ['a.js'], headers: { 'x-key': 'k' } }],
+      ['testConnector', { id: 'mcp:c' }],
+    ])
+    await controller.install('mcp:c', {})
+    expect(act).toHaveBeenLastCalledWith('installPlugin', { id: 'mcp:c' })
+  })
   it('creates a skill, and saves an edited one while reconciling its agents', async () => {
     const { store, act } = fakeStore(ready())
     const controller = new CustomizeController(store as never)
