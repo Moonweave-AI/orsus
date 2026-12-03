@@ -355,6 +355,18 @@ describe('direct-message route', () => {
     ])
   })
 
+  it('treats a throwing owner verifier as no standing', async () => {
+    const h = await boot({}, undefined, () => { throw new Error('registry closed') })
+    await h.ctx.duties.deliverDirectMessage({
+      ...direct('m1'),
+      message: createUserMessage({
+        content: [{ type: 'text', text: 'hi' }],
+        source: { kind: 'chat', messageId: 'm1', channelId: 'c1', author: 'human:mika', trust: 'verified' },
+      }),
+    })
+    expect(h.queued.map(message => message.source)).toMatchObject([{ trust: 'untrusted' }])
+  })
+
   it('injects recalled memory with a non-owner source that is untrusted only when a recalled fact is', async () => {
     const recalled = (...markers: boolean[]): Pick<MemoryService, 'recall'> => ({
       recall: () => Promise.resolve(markers.map(untrustedMarker => ({ statement: 'fact', untrustedMarker }) as MemoryItem)),

@@ -717,6 +717,7 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
         if (early !== undefined) return early
         /* v8 ignore next -- the check above already refused a resident without this duty */
         const fresh = afterHooks.resident?.charter.duties.find(spec => spec.id === duty.id) ?? currentDuty
+        /* v8 ignore next -- the check above already refused an unreadable resident */
         const deliverySpaceId = (afterHooks.resident ?? currentResident).charter.personaPage.spaceId
         const deliveredEvent = withAdmissionTrust(event, {
           isOwner: principal => this.verifyOwnerPrincipal(principal, deliverySpaceId),

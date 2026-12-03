@@ -105,6 +105,7 @@ export function admissionTrustFor(
         return capAtInternal(supplied)
       }
       return 'untrusted'
+    /* v8 ignore next 2 -- exhaustive over TriggerSourceKind. */
     default:
       return assertNever(kind, 'trigger source kind')
   }
