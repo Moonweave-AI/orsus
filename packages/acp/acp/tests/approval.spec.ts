@@ -76,7 +76,7 @@ describe('ACP machine permission policy', () => {
       seq: log.seq,
       eventAt: seq => log.eventAt(seq),
       snapshotEvents: (fromSeq, toSeqExclusive) => log.snapshotEvents(fromSeq, toSeqExclusive),
-      append: (() => ({})) as Session['append'],
+      append: () => ({}),
     }
     const foreign = { session: session as Session } as Partial<Agent> as Agent
     await expect(harness.ctx.approval.request({ agent: foreign, toolName: 'bash', callId: ToolCallId('call') }))

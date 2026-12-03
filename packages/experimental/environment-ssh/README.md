@@ -59,6 +59,13 @@ The plugin requires the `environments` service, so mount `@moonweaveai/dsh-exper
 An environment names its alias through its image reference. `sshImageRef(alias)` builds the digest-pinned reference `ssh/<alias>@sha256:0…0`; the all-zero digest satisfies the service's pinning rule because an SSH host has no OCI image.
 
 ```ts
+import type { Context } from '@moonweaveai/cordis'
+import type { EnvironmentActor, EnvironmentLeaseHolder, EnvironmentOwner } from '@moonweaveai/dsh-experimental-environment'
+import { sshImageRef } from '@moonweaveai/dsh-experimental-environment-ssh'
+
+declare const ctx: Context
+declare const owner: EnvironmentOwner, actor: EnvironmentActor, holder: EnvironmentLeaseHolder
+
 const spec = await ctx.environments.resolve({ provider: 'ssh', image: sshImageRef('gpu-box') })
 const record = await ctx.environments.provision(spec, owner, actor)
 const lease = await ctx.environments.lease(record.id, holder)

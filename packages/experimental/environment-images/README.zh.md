@@ -19,7 +19,7 @@ kind: "package-reference"
 - [延伸阅读](#further-exploration)
 - [模型体验](#model-experience)
 - [已知限制与延后工作](#known-limitations-and-deferred-work)
-- [开发笔记](#dev-note)
+- [开发备注](#dev-note)
 
 -----
 
@@ -52,6 +52,12 @@ kind: "package-reference"
 ### 解析镜像
 
 ```ts
+import type { Context } from '@moonweaveai/cordis'
+import type {} from '@moonweaveai/dsh-experimental-environment'
+import type {} from '@moonweaveai/dsh-experimental-environment-images'
+
+declare const ctx: Context
+
 const image = ctx.environmentImages.resolve('env-core', 'linux/arm64')
 const cache = ctx.environmentImages.cachePlan()
 const spec = await ctx.environments.resolve({
@@ -124,7 +130,7 @@ const spec = await ctx.environments.resolve({
 - **`images/build.sh` 尚未运行。** 脚本与 Dockerfile 已编写但未执行；首次构建可能需要小幅修正。
 
 <a id="dev-note"></a>
-### 开发笔记
+### 开发备注
 
 <details>
 <summary>维护者工作背景 — 点击展开</summary>

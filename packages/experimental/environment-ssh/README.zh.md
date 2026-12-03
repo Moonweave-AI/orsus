@@ -59,6 +59,13 @@ kind: "package-reference"
 环境通过其镜像引用指明别名。`sshImageRef(alias)` 构造摘要锁定的引用 `ssh/<alias>@sha256:0…0`；全零摘要满足服务的锁定规则，因为 SSH 主机没有 OCI 镜像。
 
 ```ts
+import type { Context } from '@moonweaveai/cordis'
+import type { EnvironmentActor, EnvironmentLeaseHolder, EnvironmentOwner } from '@moonweaveai/dsh-experimental-environment'
+import { sshImageRef } from '@moonweaveai/dsh-experimental-environment-ssh'
+
+declare const ctx: Context
+declare const owner: EnvironmentOwner, actor: EnvironmentActor, holder: EnvironmentLeaseHolder
+
 const spec = await ctx.environments.resolve({ provider: 'ssh', image: sshImageRef('gpu-box') })
 const record = await ctx.environments.provision(spec, owner, actor)
 const lease = await ctx.environments.lease(record.id, holder)

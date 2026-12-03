@@ -8,6 +8,7 @@ import { seedV7Demo } from './seed-v7-demo.ts'
 
 /** Read every table of one SQLite storage unit (`u_<unit>_<table>`) into JSON-like form. */
 /** Read one storage unit's tables; `T` names the parsed JSON row types the caller expects. */
+// oxlint-disable-next-line typescript/no-unnecessary-type-parameters -- T types untyped JSON rows for the caller's assertions.
 function readSqliteUnit<T extends object>(db: DatabaseSync, unit: string): { raw: string; tables: T } {
   const prefix = `u_${unit}_`
   const names = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND substr(name, 1, length(?)) = ? ORDER BY name")

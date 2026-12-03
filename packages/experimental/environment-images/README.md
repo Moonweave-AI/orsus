@@ -52,6 +52,12 @@ Unknown keys, a relative `catalogPath`, a registry with a trailing slash, empty 
 ### Resolving an image
 
 ```ts
+import type { Context } from '@moonweaveai/cordis'
+import type {} from '@moonweaveai/dsh-experimental-environment'
+import type {} from '@moonweaveai/dsh-experimental-environment-images'
+
+declare const ctx: Context
+
 const image = ctx.environmentImages.resolve('env-core', 'linux/arm64')
 const cache = ctx.environmentImages.cachePlan()
 const spec = await ctx.environments.resolve({

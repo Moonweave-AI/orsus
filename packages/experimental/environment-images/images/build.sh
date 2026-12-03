@@ -35,14 +35,14 @@ for name in "${names[@]}"; do
   platforms="$(jq -r '.platforms | join(",")' "$recipe")"
   resolve_inputs "$recipe"
   target="$REGISTRY/$repository"
-  docker buildx build "$here/$name" \
+  # Default build attestations would add an extra manifest to the index and change its digest.
+  BUILDX_NO_DEFAULT_ATTESTATIONS=1 docker buildx build "$here/$name" \
     --file "$here/$name/$(jq -r .dockerfile "$recipe")" \
     --platform "$platforms" \
     --build-context "helper=$HELPER_DIR" \
     --build-arg "SOURCE_DATE_EPOCH=$epoch" \
     "${input_args[@]}" \
     --output "type=image,name=$target,push=true,rewrite-timestamp=true" \
-    --provenance=false \
     --metadata-file "$here/reports/$name.metadata.json"
   index="$(jq -r '."containerimage.digest"' "$here/reports/$name.metadata.json")"
   manifest="$(docker buildx imagetools inspect --raw "$target@$index")"
