@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.1-rc.2/duty-webhook-trust-by-source-kind/guide.md
 /:
-  en: af3c17b474615dce
-  zh: 7fd484482f131e3f
+  en: a944e5afddb88fd4
+  zh: c9e9bfae42441e98
 /duty-admission-assigns-trust-by-source-kind:
   en: 2f52a40523c1fa81
   zh: 9ade1d24fb1eb072
 /duty-admission-assigns-trust-by-source-kind/change:
-  en: 76b44ab80a3bac8e
-  zh: b9852932eaa42aa0
+  en: a5556d19f0e3b76e
+  zh: abe343560e38c4aa
 /duty-admission-assigns-trust-by-source-kind/migration:
-  en: 34b30aea1d6251cf
-  zh: b521a950b2239370
+  en: 7abe969b78136175
+  zh: d8a82b55e7f9be4b

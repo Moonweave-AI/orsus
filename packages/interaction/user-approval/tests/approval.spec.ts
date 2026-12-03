@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/dsh-agent'
+import type { Agent, AgentRegistry } from '@moonweaveai/dsh-agent'
 import { ToolCallId } from '@moonweaveai/dsh-llm'
 import { carrierKeyOf, createScope } from '@moonweaveai/dsh-scope'
 import type { Scope } from '@moonweaveai/dsh-scope'
@@ -9,28 +9,33 @@ import type { SessionEvent } from '@moonweaveai/dsh-session'
 import SystemPrompt from '@moonweaveai/dsh-system-prompt'
 import ApprovalService, { ApprovalOutcome, ApprovalRequest, setApprovalPolicy } from '@moonweaveai/dsh-user-approval'
 
+let fakeSessionCounter = 0
+
 /**
- * A minimal Agent stand-in — the service only reaches `agent.session.append`
- * and indexed log reads. Seeded inside an open turn by default (request()'s
- * turn-enclosure precondition); pass `seed` to stage idle/closed logs.
- * Returns the recorded audit appends alongside the fake.
+ * A minimal Agent stand-in backed by a real Session — the service reaches
+ * `agent.session.append` and indexed log reads. Seeded inside an open turn by
+ * default (request()'s turn-enclosure precondition); pass `'idle'` or `'closed'`
+ * to stage idle/closed logs. Returns the recorded audit appends alongside the fake.
  */
-function fakeAgent(seed: Array<{ type: string }> = [{ type: 'turn/start' }, { type: 'user/message' }]): { agent: Agent; appended: Array<{ type: string; data: Record<string, unknown> }> } {
+function fakeAgent(turnState: 'open' | 'idle' | 'closed' = 'open'): { agent: Agent; appended: Array<{ type: string; data: Record<string, unknown> }> } {
+  const real = Session.create(SessionId(`fake-approval-${++fakeSessionCounter}`))
+  if (turnState !== 'idle') real.append('turn/start', { turn: 1 })
+  if (turnState === 'closed') real.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
   const appended: Array<{ type: string; data: Record<string, unknown> }> = []
-  const events: Array<{ type: string; data?: Record<string, unknown> }> = [...seed]
-  const agent = {
-    session: {
-      header: {},
-      get seq() { return events.length },
-      eventAt: (seq: number) => events[seq],
-      append: (type: string, data: Record<string, unknown>) => {
-        const event = { type, data }
-        events.push(event)
-        appended.push(event)
-        return event as unknown as SessionEvent
-      },
-    },
-  } as never as Agent
+  const baseAppend = real.append.bind(real)
+  const session: Partial<Session> = {
+    id: real.id,
+    header: real.header,
+    get seq() { return real.seq },
+    eventAt: seq => real.eventAt(seq),
+    snapshotEvents: (fromSeq, toSeqExclusive) => real.snapshotEvents(fromSeq, toSeqExclusive),
+    append: ((type: Parameters<Session['append']>[0], data: Parameters<Session['append']>[1]) => {
+      const event = baseAppend(type, data)
+      appended.push({ type: event.type, data: { ...event.data } })
+      return event
+    }),
+  }
+  const agent = { id: real.id, session: session as Session } as Partial<Agent> as Agent
   return { agent, appended }
 }
 
@@ -47,7 +52,7 @@ function requestOf(agent: Agent, overrides: Partial<ApprovalRequest> = {}): Appr
 describe('ApprovalService.request', () => {
   it('throws before appending anything when no turn has ever opened (idle ask)', async () => {
     const ctx = await mounted()
-    const { agent, appended } = fakeAgent([])
+    const { agent, appended } = fakeAgent('idle')
 
     await expect(ctx.approval.request(requestOf(agent))).rejects.toThrow(/outside an open turn/)
     expect(appended).toHaveLength(0)
@@ -55,7 +60,7 @@ describe('ApprovalService.request', () => {
 
   it('throws between turns — a closed turn does not satisfy the enclosure precondition', async () => {
     const ctx = await mounted()
-    const { agent, appended } = fakeAgent([{ type: 'turn/start' }, { type: 'turn/end' }])
+    const { agent, appended } = fakeAgent('closed')
 
     await expect(ctx.approval.request(requestOf(agent))).rejects.toThrow(/outside an open turn/)
     expect(appended).toHaveLength(0)
@@ -124,7 +129,7 @@ describe('ApprovalService.request', () => {
     await ctx.plugin(ApprovalService)
     const session = ctx.sessions.create(SessionId('asked-observer-throw'))
     session.append('turn/start', { turn: 1 })
-    const agent = { session } as unknown as Agent
+    const agent = { id: session.id, session } as Partial<Agent> as Agent
     const warn = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => {})
     ctx.on('session/event', (_session, event) => {
       if (event.type === 'approval/asked') throw new Error('observer failed after asked append')
@@ -147,7 +152,7 @@ describe('ApprovalService.request', () => {
     await ctx.plugin(ApprovalService)
     const session = ctx.sessions.create(SessionId('decided-observer-throw'))
     session.append('turn/start', { turn: 1 })
-    const agent = { session } as unknown as Agent
+    const agent = { id: session.id, session } as Partial<Agent> as Agent
     const warn = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => {})
     ctx.on('session/event', (_session, event) => {
       if (event.type === 'approval/decided') throw new Error('observer failed after decided append')
@@ -167,14 +172,17 @@ describe('ApprovalService.request', () => {
   it('propagates an append failure that prevented audit log growth', async () => {
     const ctx = await mounted()
     const failure = new Error('append failed before log growth')
-    const agent = {
-      session: {
-        header: {},
-        seq: 1,
-        eventAt: () => ({ type: 'turn/start' }),
-        append: () => { throw failure },
-      },
-    } as never as Agent
+    const log = Session.create(SessionId('append-failure'))
+    log.append('turn/start', { turn: 1 })
+    const failingSession: Partial<Session> = {
+      id: log.id,
+      header: log.header,
+      get seq() { return log.seq },
+      eventAt: seq => log.eventAt(seq),
+      snapshotEvents: (fromSeq, toSeqExclusive) => log.snapshotEvents(fromSeq, toSeqExclusive),
+      append: () => { throw failure },
+    }
+    const agent = { id: log.id, session: failingSession as Session } as Partial<Agent> as Agent
 
     await expect(ctx.approval.request(requestOf(agent))).rejects.toBe(failure)
   })
@@ -367,7 +375,7 @@ describe('approval policy (the approval/policy fold)', () => {
   function sessionAgent(id: string): { agent: Agent; session: Session } {
     const session = Session.create(SessionId(id))
     session.append('turn/start', { turn: 1 })
-    const agent = { id, session } as unknown as Agent
+    const agent = { id: session.id, session } as Partial<Agent> as Agent
     return { agent, session }
   }
 
@@ -383,9 +391,9 @@ describe('approval policy (the approval/policy fold)', () => {
 
   it('rejects a policy outside the closed vocabulary before appending', () => {
     const append = vi.fn()
-    const session = { append } as unknown as Session
+    const session: Partial<Session> = { append: append as Session['append'] }
 
-    expect(() => { setApprovalPolicy(session, 'sometimes' as Parameters<typeof setApprovalPolicy>[1]) })
+    expect(() => { setApprovalPolicy(session as Session, 'sometimes' as Parameters<typeof setApprovalPolicy>[1]) })
       .toThrow('approval policy must be one of "ask" or "never"')
     expect(append).not.toHaveBeenCalled()
   })
@@ -588,7 +596,7 @@ describe('approval decision origin', () => {
     expect(Object.keys(open.appended[0]?.data ?? {}).sort()).toEqual(['id', 'toolName'])
     expect(Object.keys(open.appended[1]?.data ?? {}).sort()).toEqual(['id', 'outcome', 'source'])
 
-    const idle = fakeAgent([])
+    const idle = fakeAgent('idle')
     expect(() => { ctx.approval.record(idle.agent, { toolName: 'bash', origin: { source: 'allowance' } }) }).toThrow(/outside an open turn/)
     expect(idle.appended).toHaveLength(0)
   })
@@ -607,10 +615,14 @@ describe('in-flight approval tracking, live unblocking, and child-to-root routin
     })
     childSession.append('turn/start', { turn: 1 })
 
-    const rootAgent = { id: rootSession.id, session: rootSession, inject: vi.fn() } as never as Agent
-    const childAgent = { id: childSession.id, session: childSession, inject: vi.fn() } as never as Agent
+    const rootAgent = { id: rootSession.id, session: rootSession, inject: vi.fn() } as Partial<Agent> as Agent
+    const childAgent = { id: childSession.id, session: childSession, inject: vi.fn() } as Partial<Agent> as Agent
     const liveAgents = new Map<SessionId, Agent>([[rootSession.id, rootAgent], [childSession.id, childAgent]])
-    ctx.provide('agents', { get: (id: SessionId) => liveAgents.get(id), roots: () => [rootAgent] } as never)
+    const agentsRegistry: Partial<AgentRegistry> = {
+      get: (id: SessionId) => liveAgents.get(id),
+      roots: () => [rootAgent],
+    }
+    ctx.provide('agents', agentsRegistry as AgentRegistry)
 
     const seen: Array<{
       agentId: SessionId

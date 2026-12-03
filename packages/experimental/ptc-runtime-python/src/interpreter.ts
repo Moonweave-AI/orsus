@@ -1,9 +1,8 @@
 /** Default CPython resolution through `uv python find`, with typed failures that name the install command. */
 
 import { execFileSync } from 'node:child_process'
-import { statSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { isAbsolute, parse } from 'node:path'
+import { accessSync, constants as fsConstants, statSync } from 'node:fs'
+import { delimiter, isAbsolute, join, resolve } from 'node:path'
 import { assertNever } from '@moonweaveai/dsh-util-values'
 
 /** The CPython minor version the repository provisions with `uv python install`. */
@@ -71,24 +70,54 @@ function uvFindEnvironment(): NodeJS.ProcessEnv {
   )
 }
 
-function isDirectory(path: string): boolean {
-  try {
-    return statSync(path).isDirectory()
-  } catch {
-    return false
+/**
+ * Resolve `bin` to one executable absolute path. A basename searches the
+ * current process `PATH`, skipping empty and relative entries so lookup never
+ * resolves against the working directory. An absolute path is verified in
+ * place, and an explicitly relative path is resolved against the current
+ * working directory. When no candidate is an executable regular file,
+ * `undefined` is returned so callers never fall back to `execvp` default paths.
+ * @param bin - executable absolute path, relative path, or bare command name.
+ * @returns an absolute path when resolvable, else `undefined`.
+ */
+export function resolvePythonBin(bin: string): string | undefined {
+  const executableFile = (candidate: string): string | undefined => {
+    try {
+      accessSync(candidate, fsConstants.X_OK)
+      return statSync(candidate).isFile() ? candidate : undefined
+    } catch {
+      // Missing, inaccessible, and non-stat-able candidates are ordinary
+      // lookup misses; callers report the final load error.
+      return undefined
+    }
   }
+  if (isAbsolute(bin)) return executableFile(bin)
+  if (bin.includes('/')) return executableFile(resolve(bin))
+  const path = process.env.PATH
+  /* v8 ignore next -- PATH is set in every environment the runtime boots in; the guard is defensive. */
+  if (path === undefined) return undefined
+  for (const dir of path.split(delimiter)) {
+    // Empty PATH segments (`::`, implicitly CWD on POSIX) and relative
+    // segments (`bin` or `.`) are skipped so a bare name never resolves
+    // against a working or world-writable directory.
+    if (dir === '' || !isAbsolute(dir)) continue
+    const executable = executableFile(join(dir, bin))
+    if (executable !== undefined) return executable
+  }
+  return undefined
 }
 
-/** Pick a neutral working directory for `uv python find`, falling back to the filesystem root when `TMPDIR` is unusable. */
-function neutralUvCwd(): string {
-  const candidate = tmpdir()
-  return isDirectory(candidate) ? candidate : parse(process.cwd()).root
-}
-
-/** Spawns the real `uv` found on `PATH`, restricted to uv-managed installations with neutral cwd and scrubbed env. */
+/**
+ * Spawns the absolute `uv` resolved from absolute `PATH` entries, restricted to
+ * uv-managed installations with `cwd: '/'` and scrubbed env.
+ */
 export const runUvFind: UvFindRunner = (version) => {
+  const uvBin = resolvePythonBin('uv')
+  if (uvBin === undefined) {
+    return { kind: 'spawn-failed', code: 'ENOENT', message: 'uv is not on PATH' }
+  }
   try {
-    const stdout = execFileSync('uv', [
+    const stdout = execFileSync(uvBin, [
       'python',
       'find',
       '--system',
@@ -98,7 +127,7 @@ export const runUvFind: UvFindRunner = (version) => {
       '--no-python-downloads',
       version,
     ], {
-      cwd: neutralUvCwd(),
+      cwd: '/',
       env: uvFindEnvironment(),
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],

@@ -165,6 +165,11 @@ jobs:
         with:
           node-version: ${{ env.PRIMARY_NODE_VERSION }}
 
+      - uses: astral-sh/setup-uv@v10.4.2
+
+      - name: Install CPython 3.12 for ptc-runtime-python
+        run: uv python install 3.12
+
       - name: Configure persistent pnpm store
         run: echo "PNPM_CONFIG_STORE_DIR=$HOME/.local/share/pnpm/store" >> "$GITHUB_ENV"
 
@@ -497,6 +502,13 @@ jobs:
         with:
           node-version: ${{ env.PRIMARY_NODE_VERSION }}
           cache: pnpm
+
+      - uses: astral-sh/setup-uv@v10.4.2
+        if: matrix.platform == 'linux'
+
+      - name: Install CPython 3.12 for ptc-runtime-python
+        if: matrix.platform == 'linux'
+        run: uv python install 3.12
 
       - name: Report runner capacity
         run: >-

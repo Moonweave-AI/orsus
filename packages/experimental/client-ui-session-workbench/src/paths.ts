@@ -1,7 +1,7 @@
 /**
  * Shared Host HTTP route path constants for the Session right-sidebar workbench.
  * Host registrations use these exact leading-slash keys; browser requests strip the leading slash via `.slice(1)`.
- * @module @moonweaveai/dsh-experimental-client-ui-session-workbench/paths
+ * @module @moonweaveai/dsh-experimental-client-ui-session-workbench
  */
 
 /** Authenticated file write, create, mkdir, and delete route. */
