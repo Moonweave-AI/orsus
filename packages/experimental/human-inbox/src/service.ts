@@ -18,7 +18,7 @@ import {
 } from './errors.ts'
 import { auditKey, inboxItemSchema } from './schema.ts'
 import type { inboxItemDomainSpec } from './schema.ts'
-import { DECISION_KINDS, InboxItemId, isPersonalAcknowledgement } from './types.ts'
+import { DECISION_KINDS, InboxItemId, isGovernedApproval, isPersonalAcknowledgement } from './types.ts'
 import type {
   HumanInboxService, InboxAction, InboxApproverPolicy, InboxAuditAction, InboxAuditActor, InboxAuditEntry,
   InboxChange, InboxChangeListener, InboxDecision, InboxDecisionScope, InboxItemKind, InboxRisk, HumanInboxItem,
@@ -318,7 +318,7 @@ export class HumanInboxProvider implements HumanInboxService {
         const item = tx.table('items').get(id)
         if (item === undefined) throw new InboxItemNotFound(id)
         if (decider === undefined || !item.to.includes(decider.principal)) throw new InboxDecisionForbidden(id)
-        if (item.kind === 'approval' && [...this.approverPolicies].some(policy => !policy(structuredClone(item), decider.principal))) {
+        if (isGovernedApproval(item) && [...this.approverPolicies].some(policy => !policy(structuredClone(item), decider.principal))) {
           throw new InboxDecisionForbidden(id)
         }
         if (item.state !== 'open') throw new InboxItemNotOpen(id, item.state)
@@ -865,7 +865,7 @@ export class HumanInboxProvider implements HumanInboxService {
     if (item.title.trim().length === 0) throw new InboxItemInvalid('its title is empty')
     if (item.expiresAt !== undefined && !(item.expiresAt > now)) throw new InboxItemInvalid('it expires in the past')
     this.validatePayload(item)
-    if (item.kind === 'approval') {
+    if (isGovernedApproval(item)) {
       const text = comparable(`${item.title}\n${item.body}`)
       const phrase = this.urgencyMatchers.find(({ normalized }) => text.includes(normalized))
       if (phrase !== undefined) throw new InboxUrgencyRejected(phrase.original)

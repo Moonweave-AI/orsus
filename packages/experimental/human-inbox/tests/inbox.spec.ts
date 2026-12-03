@@ -16,7 +16,8 @@ import type { ApprovalRef, MemberRef } from '@moonweaveai/dsh-experimental-resid
 import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
 import * as moduleAsPlugin from '../src/index.ts'
 import {
-  Config, DEFAULT_URGENCY_PHRASES, HumanInboxProvider, InboxClosed, InboxDecisionForbidden, InboxDecisionInvalid,
+  Config, DEFAULT_URGENCY_PHRASES, HumanInboxProvider, MEMORY_CONFIRMATION_SECTION,
+  InboxClosed, InboxDecisionForbidden, InboxDecisionInvalid,
   InboxItemId, InboxItemInvalid, InboxItemNotFound, InboxItemNotOpen, InboxUrgencyRejected,
   createHumanInboxPlugin, inboxItemDomainSpec, isInboxDeferred, inboxSnoozedUntil,
   type HumanInboxService, type InboxChange, type HumanInboxItem, type NewInboxItem,
@@ -199,6 +200,22 @@ describe('post', () => {
     await expect(h.ctx.humanInbox.post(draft({ kind: 'alert', ...pressured }))).resolves.toMatchObject({ kind: 'alert' })
     await expect(h.ctx.humanInbox.post(draft({ kind: 'approval', title: 'Approve payment', body: 'Routine.' })))
       .resolves.toMatchObject({ kind: 'approval' })
+  })
+
+  it('applies urgency screening and approver policies to memory confirmations as it does to approvals', async () => {
+    const inbox = h.ctx.humanInbox
+    const confirmation = (overrides: Partial<NewInboxItem> = {}): NewInboxItem => draft({
+      kind: 'proposal', to: ['alice', 'bob'], section: MEMORY_CONFIRMATION_SECTION, title: 'Confirm a remembered fact', ...overrides,
+    })
+    await expect(inbox.post(confirmation({ body: 'Confirm: pay RIGHT NOW.' }))).rejects.toBeInstanceOf(InboxUrgencyRejected)
+    await expect(inbox.post(draft({ kind: 'proposal', body: 'Confirm: pay RIGHT NOW.' }))).resolves.toMatchObject({ kind: 'proposal' })
+
+    const item = await inbox.post(confirmation({ body: 'Confirm: net 30.' }))
+    const dispose = inbox.registerApproverPolicy((_item, principal) => principal === 'alice')
+    await expect(inbox.decide(item.id, 'approved', bob)).rejects.toBeInstanceOf(InboxDecisionForbidden)
+    expect(inbox.get(item.id)?.state).toBe('open')
+    await expect(inbox.decide(item.id, 'approved', alice)).resolves.toMatchObject({ state: 'approved' })
+    dispose()
   })
 
   it('stores no item or audit record after a failed post and starts the sequence at one on retry', async () => {

@@ -41,6 +41,19 @@ export type InboxItemKind = (typeof INBOX_ITEM_KINDS)[number]
 /** Kinds that a human settles with `approved` or `rejected`. */
 export const DECISION_KINDS: readonly InboxItemKind[] = ['approval', 'draft', 'requisition', 'proposal']
 
+/** Inbox section of memory confirmation items; a human approval raises a remembered fact to `verified`. */
+export const MEMORY_CONFIRMATION_SECTION = 'memory-confirmation'
+
+/**
+ * Whether approving the item grants authority, so approver policies and urgency screening apply to it:
+ * every `approval` and every memory confirmation.
+ * @param item - the item or draft item.
+ * @returns true when the approver and urgency rules govern the item.
+ */
+export function isGovernedApproval(item: { readonly kind: InboxItemKind; readonly section?: string | undefined }): boolean {
+  return item.kind === 'approval' || item.section === MEMORY_CONFIRMATION_SECTION
+}
+
 /** Every item state. */
 export const INBOX_ITEM_STATES = ['open', 'approved', 'rejected', 'done', 'expired'] as const
 

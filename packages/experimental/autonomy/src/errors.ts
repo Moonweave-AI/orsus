@@ -69,6 +69,19 @@ export class AutonomyMemoryConfirmationUnavailable extends AutonomyError {
   }
 }
 
+/** An approved memory confirmation arrived while no handler is registered; the fact stays unverified although the item is approved. */
+export class AutonomyMemoryConfirmationUnhandled extends AutonomyError {
+  readonly code = 'memory-confirmation-unhandled'
+
+  /**
+   * @param resident - resident whose fact was approved.
+   * @param itemId - the approved inbox item.
+   */
+  constructor(readonly resident: string, readonly itemId: string) {
+    super(`Inbox item '${itemId}' confirmed a fact of resident '${resident}', but no memory confirmation handler is registered, so the fact stays unverified.`)
+  }
+}
+
 /** A second memory confirmation handler tried to register. The first stays active. */
 export class AutonomyMemoryConfirmationConflict extends AutonomyError {
   readonly code = 'memory-confirmation-conflict'

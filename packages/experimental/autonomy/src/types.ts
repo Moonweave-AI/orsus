@@ -229,8 +229,8 @@ export interface MemoryConfirmation {
  */
 export type MemoryConfirmationHandler = (confirmation: MemoryConfirmation) => Promise<void>
 
-/** Inbox section of memory confirmation items. */
-export const MEMORY_CONFIRMATION_SECTION = 'memory-confirmation'
+/** Inbox section of memory confirmation items; the human inbox applies its approver and urgency rules to them. */
+export { MEMORY_CONFIRMATION_SECTION } from '@moonweaveai/dsh-experimental-human-inbox/types'
 
 /**
  * Inbox operations autonomy consumes. The human-inbox package provides them

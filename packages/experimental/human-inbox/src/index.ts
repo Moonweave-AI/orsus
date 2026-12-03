@@ -19,7 +19,7 @@ import { sandboxRisk } from './risk.ts'
 import { registerSessionMirrors } from './session-mirror.ts'
 import { inboxItemDomainSpec } from './schema.ts'
 import { HumanInboxProvider } from './service.ts'
-import type { HumanInboxService } from './types.ts'
+import { MEMORY_CONFIRMATION_SECTION, type HumanInboxService } from './types.ts'
 
 export * from './types.ts'
 export * from './errors.ts'
@@ -216,7 +216,7 @@ async function start(ctx: Context, config: Config, options: HumanInboxPluginOpti
       // workspace-domain wakes after replaying the approved action.
       if (item.section === 'workspace-action' && ctx.get('workspaceDomain' as string) !== undefined) return
       // Memory confirmations already completed in the originating turn; approving raises fact trust without waking the resident.
-      if (item.section === 'memory-confirmation') return
+      if (item.section === MEMORY_CONFIRMATION_SECTION) return
       // autonomy wakes after granting the allowance/credit for resident tool approvals and drafts.
       if (ctx.get('autonomy' as string) !== undefined
         && item.from.kind === 'agent'

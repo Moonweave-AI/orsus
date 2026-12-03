@@ -8,7 +8,7 @@ import type { Context } from '@moonweaveai/cordis'
 import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
 import type {} from '@moonweaveai/dsh-space'
 import type { HumanInboxProvider } from './service.ts'
-import type { HumanInboxItem, PrincipalId } from './types.ts'
+import { isGovernedApproval, type HumanInboxItem, type PrincipalId } from './types.ts'
 
 declare module '@moonweaveai/cordis' {
   interface Context {
@@ -46,7 +46,7 @@ export function registerDecisionRouting(
       && ctx.spaceRegistry.listMembers(space.id).some(member => member.status === 'active' && member.principalId === principal))
     .map(space => space.id)
   const deciders = (item: HumanInboxItem): PrincipalId[] => {
-    const organization = item.kind === 'approval' ? organizationApprovers(ctx) : []
+    const organization = isGovernedApproval(item) ? organizationApprovers(ctx) : []
     if (item.from.kind === 'agent') {
       const spaceId = residents.get(item.from.resident)?.charter.personaPage.spaceId
       return [...spaceId === undefined ? [] : owners(spaceId), ...organization]
