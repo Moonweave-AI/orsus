@@ -174,6 +174,28 @@ describe('resolveResidentModelSelection', () => {
       model: 'gpt-4o-mini',
     })
   })
+
+  it('matches providers and model ids case-insensitively and carries a configured effort into an unloaded catalog', () => {
+    expect(resolveResidentModelSelection('OpenAI/GPT-4O-MINI', CATALOG_GROUPS)).toEqual({
+      provider: 'openai',
+      model: 'gpt-4o-mini',
+    })
+    expect(resolveResidentModelSelection({ provider: 'openai', model: 'gpt-4o-mini', reasoningEffort: ' high ' }, [])).toEqual({
+      provider: 'openai',
+      model: 'gpt-4o-mini',
+      reasoningEffort: 'high',
+    })
+  })
+
+  it('falls back to a model whose id is the whole provider/model string, and rejects models missing from the provider', () => {
+    const gateway: readonly ModelCatalogGroupFace[] = [{ id: 'gateway', name: 'Gateway', models: [{ id: 'openai/gpt-4o-mini', name: 'Routed' }] }]
+    expect(resolveResidentModelSelection('openai/gpt-4o-mini', gateway)).toEqual({
+      provider: 'gateway',
+      model: 'openai/gpt-4o-mini',
+    })
+    expect(resolveResidentModelSelection('openai/not-in-catalog', CATALOG_GROUPS)).toBeUndefined()
+    expect(resolveResidentModelSelection({ provider: 'openai', model: 'not-in-catalog' }, CATALOG_GROUPS)).toBeUndefined()
+  })
 })
 
 describe('SessionAgentSeat model synchronization', () => {
@@ -265,6 +287,29 @@ describe('SessionAgentSeat model synchronization', () => {
       model: 'claude-sonnet-4',
       reasoningEffort: 'medium',
     })
+  })
+
+  it('still binds the picked agent when the model sync request rejects', async () => {
+    const syncModel = vi.fn(async () => { throw new Error('model directory unavailable') })
+    const act = vi.fn(async () => ({ ok: true as const, value: 'ses_reject' }))
+    const selection = createSessionAgentSelectionStore({ act } as never as WorkspaceStore)
+    const emptySessions: KindView<SessionEntity> = { status: 'ready', refreshing: false, items: [], byId: new Map() }
+
+    render(
+      <WorkspaceAgentChip
+        sessionId={'reject-sync-1' as SeatSessionId}
+        useWorkSessions={select => select(emptySessions)}
+        usePeople={select => select(people)}
+        selection={selection}
+        onSyncSessionModel={syncModel}
+        t={t}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Choose agent' }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /Scout/ }))
+
+    await waitFor(() => { expect(syncModel).toHaveBeenCalledWith('reject-sync-1', 'anthropic/claude-sonnet-4', { reason: 'agent-switch' }) })
+    expect(act).toHaveBeenCalledWith('bindSessionAgent', { sessionId: 'reject-sync-1', agent: 'scout' })
   })
 
   it('preserves an explicit user model switch without reverting back to the bound agent default', async () => {

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** Session header seat: Plan/Output floats, Grants popover, and Branches/Checkpoints popover. */
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { EntityId } from '@moonweaveai/dsh-experimental-workspace-domain/types'
 import type { KindView } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
@@ -29,6 +29,7 @@ interface SetupOptions {
   sessionsById?: Readonly<Record<SessionId, SessionSummary>>
   projections?: Readonly<Record<string, unknown>>
   chatLegacy?: { readonly nodes: readonly unknown[]; readonly runningCalls: readonly unknown[] }
+  people?: readonly PersonEntity[]
 }
 
 function setup(options: SetupOptions = {}) {
@@ -62,7 +63,7 @@ function setup(options: SetupOptions = {}) {
     useWorkSessions: <T,>(select: (v: KindView<SessionEntity>) => T) => select(view(options.items ?? [], options.status ?? 'ready')),
     useCheckpoints: <T,>(select: (v: readonly CheckpointEntity[]) => T) => select(options.checkpoints ?? []),
     useAllowances: <T,>(select: (v: readonly AllowanceEntity[]) => T) => select(options.allowances ?? []),
-    usePeople: <T,>(select: (v: readonly PersonEntity[]) => T) => select([{ id: EntityId('atlas'), rev: 1, kind: 'agent', name: 'Atlas', status: 'active', self: false }]),
+    usePeople: <T,>(select: (v: readonly PersonEntity[]) => T) => select(options.people ?? [{ id: EntityId('atlas'), rev: 1, kind: 'agent', name: 'Atlas', status: 'active', self: false }]),
   } as never as SessionChromeProps
   render(<SessionChrome {...props} />)
   return { act, openSession, forkSession }
@@ -118,6 +119,62 @@ describe('SessionChrome', () => {
     expect(screen.getByText('Done')).toBeTruthy()
     expect(screen.getByText('pnpm test --filter auth')).toBeTruthy()
     expect(screen.getByText(/line 1/)).toBeTruthy()
+  })
+
+  it('shows the default permission mode while no agent is bound to a session', () => {
+    setup({ items: [], people: [] })
+    expect(screen.getByRole('button', { name: 'Grants and access' }).textContent).toContain('Auto')
+  })
+
+  describe('Output float copy action', () => {
+    const toolResult = (text: string) => ({
+      kind: 'tool-result',
+      seq: 5,
+      time: 1000,
+      callId: 'c1',
+      name: 'bash',
+      args: { text: (key: string) => (key === 'command' ? ' pnpm lint ' : undefined) },
+      call: { name: 'bash', argsRaw: '{}' },
+      callTime: 900,
+      content: text === '' ? [] : [{ type: 'text', text }],
+      isError: false,
+      subCalls: [],
+    })
+
+    afterEach(() => { Reflect.deleteProperty(navigator, 'clipboard') })
+
+    function openOutput(text: string): void {
+      setup({ blank: false, chatLegacy: { runningCalls: [], nodes: [toolResult(text)] } })
+      fireEvent.click(screen.getByRole('button', { name: 'Output (floating)' }))
+    }
+
+    it('reads the command from the tool arguments and shows the copied state without a clipboard', () => {
+      openOutput('lint ok')
+      expect(screen.getByText('pnpm lint')).toBeTruthy()
+      fireEvent.click(screen.getByRole('button', { name: 'Copy' }))
+      expect(screen.getByRole('button', { name: 'Copied' })).toBeTruthy()
+    })
+
+    it('copies the output text, or the command when the tool printed nothing', () => {
+      const writeText = vi.fn(() => Promise.resolve())
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+      openOutput('lint ok')
+      fireEvent.click(screen.getByRole('button', { name: 'Copy' }))
+      expect(writeText).toHaveBeenLastCalledWith('lint ok')
+      cleanup()
+      openOutput('')
+      fireEvent.click(screen.getByRole('button', { name: 'Copy' }))
+      expect(writeText).toHaveBeenLastCalledWith('pnpm lint')
+    })
+
+    it('still shows the copied state when the clipboard rejects the write', async () => {
+      const writeText = vi.fn(() => Promise.reject(new Error('denied')))
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+      openOutput('lint ok')
+      fireEvent.click(screen.getByRole('button', { name: 'Copy' }))
+      await waitFor(() => { expect(writeText).toHaveBeenCalledTimes(1) })
+      expect(screen.getByRole('button', { name: 'Copied' })).toBeTruthy()
+    })
   })
 
   it('opens a dedicated Grants popover with permission preset, revoke, and grant', () => {
