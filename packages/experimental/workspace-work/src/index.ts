@@ -139,8 +139,9 @@ interface WorkSessionEventBus {
   on(event: 'session/disposed', listener: (session: { readonly id: string }) => void): () => void
 }
 
+// oxlint-disable-next-line typescript/no-unnecessary-type-parameters -- Callers name the structural port read from the Host service.
 function readOptionalObject<T extends object>(ctx: Context, key: string): T | undefined {
-  const raw: unknown = ctx.get(key as never)
+  const raw: unknown = ctx.get(key)
   return typeof raw === 'object' && raw !== null ? raw as T : undefined
 }
 
@@ -211,7 +212,7 @@ export function resolveSpaceWorkspaceDir(ctx: Context, spaceId: string): string 
   return resolveSpaceWorkspace(ctx, spaceId).cwd
 }
 
-function unwrapAgentHandle(handle: { readonly agent?: LiveAgentPort } | LiveAgentPort | undefined): LiveAgentPort | undefined {
+function unwrapAgentHandle(handle: { readonly agent?: LiveAgentPort | undefined } | LiveAgentPort | undefined): LiveAgentPort | undefined {
   if (handle === undefined) return undefined
   if ('agent' in handle && handle.agent !== undefined) return handle.agent
   if ('id' in handle && typeof handle.id === 'string') return handle

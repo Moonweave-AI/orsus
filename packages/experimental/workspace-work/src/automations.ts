@@ -1140,12 +1140,12 @@ export function registerAutomations(
           target: { kind: AUTOMATION_KIND, id: EntityId(row.id), label: row.title },
           text: { key: 'automation.tested', params: { title: row.title } },
           apply: () => Promise.resolve({
-            value: { matched: true, conditionsPassed: true, wouldRun: [], needsApproval: false } as JsonValue,
+            value: { matched: true, conditionsPassed: true, wouldRun: [], needsApproval: false },
             patches: [],
           }),
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof testAutomationInput>, JsonValue>),
+    } satisfies ActionDefinition<z.infer<typeof testAutomationInput>>),
   ]
   return () => {
     runUnsubscribe?.()
