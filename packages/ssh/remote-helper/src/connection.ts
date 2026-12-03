@@ -2,7 +2,6 @@
 
 import type { Socket } from 'node:net'
 import type { Context } from '@moonweaveai/cordis'
-import schema from '@moonweaveai/schemastery'
 import { z } from 'zod'
 import { assertNever } from '@moonweaveai/dsh-util-values'
 import { SshRpcPeer, SSH_PROTOCOL_VERSION } from './protocol.ts'
@@ -257,11 +256,6 @@ export interface RemoteHelperProviderConfig {
    */
   connection?: string
 }
-
-/** Cordis config schema shared by every remote-helper provider; `connection` defaults to `'ssh'`. */
-export const remoteHelperProviderConfigSchema: schema<RemoteHelperProviderConfig> = schema.object({
-  connection: schema.string().default('ssh'),
-})
 
 /** Resolved provider configuration with its explicit non-empty connection name. */
 export interface RemoteHelperProviderSpec {

@@ -2698,7 +2698,7 @@ export interface Config {
 
 - `inject`: `sandboxPolicy`
 - `refs`: [`RemoteHelperProviderConfig`](../packages/ssh/remote-helper/src/index.ts)
-- `source`: [`packages/ssh/fs-remote-helper/src/index.ts:29`](../packages/ssh/fs-remote-helper/src/index.ts)
+- `source`: [`packages/ssh/fs-remote-helper/src/index.ts:27`](../packages/ssh/fs-remote-helper/src/index.ts)
 
 ```ts config-catalog
 /** Configuration selecting the remote-helper connection backing this filesystem provider. */
@@ -4089,7 +4089,7 @@ export interface Config {
 ## `@moonweaveai/dsh-sandbox-remote-helper`
 
 - `refs`: [`RemoteHelperProviderConfig`](../packages/ssh/remote-helper/src/index.ts)
-- `source`: [`packages/ssh/sandbox-remote-helper/src/index.ts:17`](../packages/ssh/sandbox-remote-helper/src/index.ts)
+- `source`: [`packages/ssh/sandbox-remote-helper/src/index.ts:15`](../packages/ssh/sandbox-remote-helper/src/index.ts)
 
 ```ts config-catalog
 /** Configuration selecting the remote-helper connection backing this sandbox provider. */
@@ -4931,7 +4931,7 @@ export interface Config {
 ## `@moonweaveai/dsh-subprocess-remote-helper`
 
 - `refs`: [`RemoteHelperProviderConfig`](../packages/ssh/remote-helper/src/index.ts)
-- `source`: [`packages/ssh/subprocess-remote-helper/src/index.ts:31`](../packages/ssh/subprocess-remote-helper/src/index.ts)
+- `source`: [`packages/ssh/subprocess-remote-helper/src/index.ts:29`](../packages/ssh/subprocess-remote-helper/src/index.ts)
 
 ```ts config-catalog
 /** Configuration selecting the remote-helper connection backing this subprocess provider. */

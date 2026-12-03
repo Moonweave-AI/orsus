@@ -1,7 +1,8 @@
 /** Transport-agnostic remote-helper service, protocol, schemas, verification, lease and connection helpers. */
 
 import { Context, Service } from '@moonweaveai/cordis'
-import { RemoteHelperClient, type RemoteHelperConnection, type RemoteHelperConnectionConfig } from './connection.ts'
+import schema from '@moonweaveai/schemastery'
+import { RemoteHelperClient, type RemoteHelperConnection, type RemoteHelperConnectionConfig, type RemoteHelperProviderConfig } from './connection.ts'
 import type { HelperTransport, HelperTransportFactory } from './transport.ts'
 
 export {
@@ -65,7 +66,6 @@ export {
   PendingOperations,
   RemoteHelperClient,
   RemoteHelperProviderBinding,
-  remoteHelperProviderConfigSchema,
   awaitRemoteHelperConnection,
   resolveRemoteHelperConnection,
   resolveRemoteHelperProviderConfig,
@@ -78,6 +78,11 @@ export type {
   RemoteHelperProviderSpec,
   RemoteHelperPtcLaunch,
 } from './connection.ts'
+
+/** Cordis config schema shared by every remote-helper provider; `connection` defaults to `'ssh'`. */
+export const remoteHelperProviderConfigSchema: schema<RemoteHelperProviderConfig> = schema.object({
+  connection: schema.string().default('ssh'),
+})
 
 declare module '@moonweaveai/cordis' {
   interface Context { remoteHelper: RemoteHelperService }
