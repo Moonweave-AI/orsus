@@ -844,8 +844,8 @@ const SERVICE_ROLES: ServiceRole[] = [
     pkg: 'environment',
     title: 'Agent environment lifecycle',
     mode: 'seam',
-    implementations: ['environment-ssh'],
-    note: 'Owns environment records, leases, the capacity queue and the built-in same-world host provider; remote providers such as environment-ssh register through ctx.environments.',
+    implementations: ['environment-docker', 'environment-ssh'],
+    note: 'Owns environment records, leases, the capacity queue and the built-in same-world host provider; remote providers such as environment-docker and environment-ssh register through ctx.environments.',
   },
   {
     key: 'environmentImages',

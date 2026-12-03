@@ -1,0 +1,105 @@
+/**
+ * Docker-compatible environment provider: runs agent environments as rootless, non-privileged
+ * containers on a per-environment internal network, controlled over an Engine API Unix socket
+ * (Docker Engine, rootless Podman, OrbStack, Colima, Docker Desktop), and registers them as the
+ * `docker` provider of `ctx.environments`.
+ * @module @moonweaveai/dsh-experimental-environment-docker
+ */
+
+import { tmpdir } from 'node:os'
+import type { Context } from '@moonweaveai/cordis'
+import { hydrateProviderRecords } from '@moonweaveai/dsh-experimental-environment'
+import { Config, resolveDockerSpec } from './config.ts'
+import { DockerEnvironmentProvider, type HelperClientFactory } from './provider.ts'
+import type { EgressSeam, HostFacts } from './types.ts'
+
+export * from './config.ts'
+export * from './containers.ts'
+export * from './engine.ts'
+export * from './errors.ts'
+export * from './provider.ts'
+export * from './runtime.ts'
+export * from './socket-directory.ts'
+export type * from './types.ts'
+
+/** Cordis plugin name. */
+export const name = 'environment-docker'
+
+/** Services required before the provider registers. */
+export const inject = ['environments']
+
+/** Same-process dependencies accepted by {@link createEnvironmentDockerPlugin}. */
+export interface EnvironmentDockerPluginOptions {
+  /** Builds helper clients; defaults to a real `RemoteHelperClient`. */
+  readonly helpers?: HelperClientFactory | undefined
+  /** Egress gateway the internal networks attach to; absent means no route out. */
+  readonly egress?: EgressSeam | undefined
+  /** Host facts for resolving omitted paths; defaults to `DOCKER_HOST`, `XDG_RUNTIME_DIR`, and the temporary directory. */
+  readonly host?: HostFacts | undefined
+}
+
+/** Cordis plugin object registering the `docker` environment provider. */
+export interface EnvironmentDockerPlugin {
+  /** Cordis plugin name. */
+  readonly name: typeof name
+  /** Required Cordis services. */
+  readonly inject: typeof inject
+  /** Validated configuration schema. */
+  readonly Config: typeof Config
+  /**
+   * Register the `docker` provider and rehydrate its persisted records.
+   * @param ctx - Host Cordis context with `environments`.
+   * @param config - validated plugin configuration.
+   * @throws Error when the configuration is invalid, before anything registers.
+   */
+  apply(ctx: Context, config: Config): void
+}
+
+/* jscpd:ignore-start -- each package declares its own Cordis plugin exports; sharing them would need a new cross-package dependency. */
+/**
+ * Build the plugin over explicit same-process dependencies; the module itself is the plugin over the defaults.
+ * @param options - helper factory, egress gateway, and Host facts.
+ * @returns Cordis plugin object.
+ */
+export function createEnvironmentDockerPlugin(options: EnvironmentDockerPluginOptions): EnvironmentDockerPlugin {
+  return {
+    name,
+    inject,
+    Config,
+    apply: (ctx, config) => {
+      start(ctx, config, options)
+    },
+  }
+}
+
+/**
+ * Register the `docker` environment provider with `ctx.environments`.
+ * @param ctx - Host Cordis context with `environments`.
+ * @param config - validated plugin configuration.
+ * @throws Error when the configuration is invalid, before anything registers.
+ */
+export function apply(ctx: Context, config: Config): void {
+  start(ctx, config, {})
+}
+/* jscpd:ignore-end */
+
+function start(ctx: Context, config: Config, options: EnvironmentDockerPluginOptions): void {
+  const host: HostFacts = options.host ?? {
+    dockerHost: process.env.DOCKER_HOST,
+    runtimeDir: process.env.XDG_RUNTIME_DIR,
+    tmpDir: tmpdir(),
+  }
+  const provider = new DockerEnvironmentProvider({
+    spec: resolveDockerSpec(config, host),
+    helpers: options.helpers,
+    egress: options.egress,
+  })
+
+  hydrateProviderRecords(ctx.environments.list({ provider: provider.kind }), provider)
+
+  // Cordis runs the yielded disposers in reverse: the provider unregisters before its containers and sessions are released.
+  ctx.effect(function* () {
+    yield () => provider.dispose()
+    yield ctx.environments.registerProvider(provider)
+  }, 'environment-docker.provider')
+}

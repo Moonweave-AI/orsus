@@ -1,0 +1,136 @@
+---
+description: "Docker-compatible environment provider: runs agent environments as rootless, non-privileged containers on per-environment internal networks, controlled over an Engine API Unix socket."
+kind: "package-reference"
+---
+
+# @moonweaveai/dsh-experimental-environment-docker
+
+English | [中文](README.zh.md)
+
+## Summary
+
+Registers the `docker` provider (`isolation: 'container'`) with `ctx.environments`. Each environment is one container of a Docker-compatible Engine (Docker Engine, rootless Podman, OrbStack, Colima, Docker Desktop) reached through its Unix socket with the Engine HTTP API, never through a CLI. A container runs as a non-root user without privileges, host networking, or capabilities, on a read-only root with named volumes, and on a per-environment internal network that has no route out. `connect()` returns a `remote-helper` connection with transport `exec-stdio` to the helper installed in the image.
+
+## Table of Contents
+
+- [Use this package](#use-this-package)
+- [Understand the implementation](#understand-the-implementation)
+- [Further Exploration](#further-exploration)
+- [Model Experience](#model-experience)
+- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
+- [Dev Note](#dev-note)
+
+-----
+
+<a id="use-this-package"></a>
+## Use this package
+
+### When to choose it
+
+Choose this package when an agent needs a persistent computer of its own on a machine that already runs a Docker-compatible Engine, so that its files, processes, and network stay apart from the Host and from other agents. The image must be digest-pinned and carry the helper at `/opt/cantilune/helper` with its SHA-256 beside it, as the `env-core` image of `@moonweaveai/dsh-experimental-environment-images` does. Use `apple-container` on macOS when it is installed; the Engine socket of Docker Desktop, OrbStack, or Colima works for control, but the helper's data streams need a socket directory the Host and the container share, which a virtual-machine Engine on macOS does not provide.
+
+### Minimal configuration
+
+```yaml
+- name: '@moonweaveai/dsh-experimental-environment-docker'
+  config:
+    socketPath: /run/user/1000/podman/podman.sock
+```
+
+| Field | Default | Meaning |
+|---|---|---|
+| `socketPath` | `''` | Engine Unix socket. Empty reads `DOCKER_HOST` (`unix://` only) at load; with neither set the plugin fails to load. |
+| `apiVersion` | `1.41` | Engine API version prefix; `1.41` or newer. The probe refuses an Engine that speaks an older API. |
+| `namePrefix` | `cantilune` | Prefix of container, network, and volume names and value of the `cantilune.prefix` label. |
+| `socketRoot` | `''` | Host directory holding one helper socket directory per environment. Empty uses `$XDG_RUNTIME_DIR` or the temporary directory, joined with `cantilune-environments`. It must be accessible to its owner only. |
+| `user` | `1000:1000` | Non-root user and optional group of the container; `0` and `root` are refused. |
+| `workspacePath` | `/workspace` | Working directory and reported workspace path. |
+| `helperPath`, `helperIntegrityPath` | `/opt/cantilune/helper`, `/opt/cantilune/helper.sha256` | In-image helper and the file holding its SHA-256. |
+| `rootlessDaemon` | `any` | `require` makes the probe refuse a daemon that runs as root. |
+| `runtimeClass` | `''` | OCI runtime such as `runsc` (gVisor) or `kata`; empty selects the Engine default. The probe fails when the Engine lacks it. |
+| `platform` | `''` | `linux/amd64` or `linux/arm64` for pulls and creation; empty selects the Engine's own. |
+| `pull` | `missing` | `never` fails instead of pulling an absent image. |
+| `gpuDriver` | `nvidia` | Device driver used when an environment requests GPUs. |
+| `pidsLimit`, `tmpfs`, `tmpfsSizeMiB` | `512`, `['/tmp', '/var/tmp']`, `256` | Process limit and writable tmpfs mounts over the read-only root. |
+| `requestTimeoutMs`, `pullTimeoutMs`, `stopTimeoutSeconds` | `30000`, `600000`, `10` | Deadline of one Engine request, of one pull, and the stop grace period. |
+| `maxFrameBytes`, `maxPending`, `leaseMs` | `4194304`, `32`, `60000` | Helper framing, concurrency, and lease settings. |
+
+The plugin requires the `environments` service, so mount `@moonweaveai/dsh-experimental-environment` first and add `docker` to its `providers` list. Unknown keys, a missing socket setting, a non-Unix `DOCKER_HOST`, an Engine API older than `1.41`, a root `user`, relative or reserved paths, a repeated `tmpfs` path, and out-of-range numbers fail at load. A socket that is configured but not answering does not fail the load; the probe reports it and `resolve()` lists it in `ENVIRONMENT_PROVIDER_UNAVAILABLE`.
+
+### Provisioning an environment
+
+```ts
+const spec = await ctx.environments.resolve({
+  provider: 'docker',
+  image: ctx.environmentImages.resolve('env-core').ref,
+  volumes: [{ name: 'workspace', mountPath: '/workspace', readOnly: false }],
+})
+const record = await ctx.environments.provision(spec, owner, actor)
+const lease = await ctx.environments.lease(record.id, holder)
+const connection = lease.connection // { kind: 'remote-helper', transport: 'exec-stdio', connection, close() }
+```
+
+`provision()` pulls a missing image (unless `pull` is `never`), then creates the network, volumes, socket directory, and a stopped container. A creation failure removes what was created; if that cleanup also fails, the error says how many objects remain and `provider.listOwned()` names them.
+
+<a id="understand-the-implementation"></a>
+## Understand the implementation
+
+**Isolation defaults.** Every container is created with `Privileged: false`, a user-defined internal network instead of the host network, `CapDrop: ['ALL']`, `no-new-privileges`, the Engine's default seccomp and AppArmor profiles (never `unconfined`), a read-only root filesystem, private IPC, an init process, a process limit, and memory (without swap) and CPU limits from the spec. Writable space is the spec's named volumes and the configured tmpfs mounts. The only Host path mounted is the per-environment helper socket directory at `/run/cantilune-helper`; `socketRoot` is created with mode `0700` and refused when other users can open it, and each environment directory is writable by all so a mapped rootless user can create sockets while staying unreachable through the root.
+
+**Network.** Each environment owns one `Internal` bridge network, so the container has no default route and no external DNS. The egress gateway of the credential-gateway work package attaches through the `EgressSeam` option of `createEnvironmentDockerPlugin`: it receives the network name and the spec's policy when a container is created or recreated and returns environment variables, hosts entries, and mounts to add plus a release handle. Without a seam every `network.posture` behaves as `disabled`.
+
+**Names and volumes.** Container, network, and volume names derive from the environment id (`<prefix>-<id>`, `<prefix>-net-<id>`, `<prefix>-vol-<id>-<name>`) and carry the `cantilune.prefix` and `cantilune.environment` labels, so removal works without stored state. Volumes are scoped to one environment; a volume kept with `keepVolumes` stays in the Engine under that name.
+
+**Lifecycle.** `start()` starts the container; `stop()` and idle suspend release the helper session, then stop the container, which ends its processes but keeps volumes. `remove()` removes the container first and stops there if that fails, then the network, unretained volumes, and socket directory, attempting each and reporting all failures together. `reconfigure()` recreates the stopped container for a replaced image, volume list, or resources. `dispose()` closes sessions, stops containers, and releases egress; networks, volumes, and containers stay, and a record persisted as running restarts its container on the next `connect()`.
+
+**Helper connection.** `connect()` reads the helper digest from the image, opens one exec of `helperPath` with stdio attached, and gives `RemoteHelperClient` an `exec-stdio` transport whose data streams use the shared socket directory. One session serves every handle of an environment. The Engine's multiplexed stream is decoded without a TTY and stderr is discarded.
+
+**Probe.** `probe()` reads `/version` and `/info` and recognizes Docker Engine, Podman, OrbStack, Colima, and Docker Desktop and whether the daemon is rootless. Failure texts never contain the socket path or other Host paths; Engine error text stays on the error's `detail`.
+
+<a id="further-exploration"></a>
+## Further Exploration
+
+- [Environment package](../environment/README.md): the `ctx.environments` service, leases, and host capacity limits.
+- [Image catalog](../environment-images/README.md): digest-pinned `env-core`, `env-gui`, and `env-gpu` references and the shared cache volume.
+- [Remote helper](../../ssh/remote-helper/README.md): the `exec-stdio` transport and the helper protocol used here.
+- [Environments subsystem](../../../docs/subsystems/environments.md): lifecycle state machine and the provider interface.
+
+<a id="model-experience"></a>
+## Model Experience
+
+### Docker environment provider
+
+#### What the model sees
+
+The `docker` provider registers no prompt text or tool schemas. Tools mounted over the bound environment keep their names and schemas.
+
+#### Token effect
+
+Zero direct token effect.
+
+#### KV Cache effect
+
+This package appends or modifies no model-visible messages, so an existing prompt prefix stays reusable.
+
+## Known Limitations and Deferred Work
+
+<a id="known-limitations-and-deferred-work"></a>
+
+- **No egress route until the credential gateway lands.** Environments reach nothing outside their internal network, including package registries, and `balanced` and `strict` postures are recorded but not enforced. The gateway work package supplies the `EgressSeam`.
+- **The helper's data streams need a shared Host directory.** A Docker Desktop, OrbStack, Colima, or Podman-machine Engine runs in a virtual machine, so its bind mounts cannot carry Unix sockets back to the Host and `connect()` fails there; use a native Linux Engine, or the Apple container provider on macOS.
+- **No snapshots.** `snapshot()` and `restore()` fail with `ENVIRONMENT_UNSUPPORTED_OPERATION`; a container commit would miss the volumes that hold the work.
+- **Volumes belong to one environment.** The provider receives no owner, so the per-owner `/cache` volume of the image catalog is created per environment, and a volume kept by `keepVolumes` is not adopted by a later environment.
+- **A lost helper session is not repaired.** After a helper crash requests fail until the environment is suspended and leased again, and the Engine API has no exec kill, so a helper that ignores stdin EOF runs until its container stops.
+- **Image integrity relies on the image.** The expected helper digest is read from the read-only image root, which a user without root cannot change; it does not prove the image was built from a trusted recipe.
+- **Private registries are not supported.** Pulls send no registry credentials; load private images into the Engine first and set `pull: never`.
+- **A failed `reconfigure()` leaves no container.** The old container is removed before the new one is created, so destroy and provision the environment again.
+
+<a id="dev-note"></a>
+### Dev Note
+
+<details>
+<summary>Working context for maintainers — click to expand</summary>
+
+None.
+
+</details>
