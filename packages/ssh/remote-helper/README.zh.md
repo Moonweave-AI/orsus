@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-`dsh-remote-helper` 拥有共享的远端辅助程序线路协议、Zod 校验模式、TLS-PSK 流认证、产物校验、租期到期、`HelperTransport` seam 以及 `ctx.remoteHelper` 传输与连接注册表。`@moonweaveai/dsh-ssh` 等具体传输实现 `HelperTransport`，而 `@moonweaveai/dsh-fs-remote-helper`、`@moonweaveai/dsh-subprocess-remote-helper` 和 `@moonweaveai/dsh-sandbox-remote-helper` 消费任意具名 `RemoteHelperConnection`。
+`dsh-remote-helper` 拥有共享的远端辅助程序线路协议、Zod 校验模式、TLS-PSK 流认证、产物校验、租期到期、`HelperTransport` seam 以及 `ctx.remoteHelper` 传输与连接注册表。具体传输实现 `HelperTransport`：`ssh` 位于 `@moonweaveai/dsh-ssh`，`exec-stdio` 与 `vsock` 位于本包，而 `@moonweaveai/dsh-fs-remote-helper`、`@moonweaveai/dsh-subprocess-remote-helper` 和 `@moonweaveai/dsh-sandbox-remote-helper` 消费任意具名 `RemoteHelperConnection`。
 
 ## 目录
 
@@ -29,6 +29,8 @@ kind: "package-reference"
 
 实现 `HelperTransport`（`kind`、`open(signal): Promise<HelperChannel>`、`close()`）即可在新的传输载体上承载分帧 RPC 流和原始数据流。`RemoteHelperClient` 执行带版本握手，通过 `verifyHelperArtifact` 校验辅助程序摘要、运行形式及可选 PTC 引导摘要，通过 `startHelperHeartbeat` 维持心跳循环，并通过 `authenticateStream` 认证每条数据流。
 
+本包提供两种载体。`ExecStdioTransport` 通过环境提供方打开的 `ExecSession` 的 stdio 承载管理 RPC，并在挂载进环境的宿主目录（默认环境内路径 `/run/cantilune-helper`）中的 Unix 套接字上拨号数据流。`VsockTransport` 为管理通道拨号客户机 vsock 端口，并为每条数据流拨号一个端口，端口号取自辅助程序发布路径 `<root>/vsock-<port>` 的后缀；`hybridVsockDialer` 适用于 Firecracker 与 Cloud Hypervisor 的宿主套接字，Apple Virtualization 提供方则自带 `VsockDialer`。构造传输前先用 `resolveExecStdioTransportConfig` 或 `resolveVsockTransportConfig` 解析设置；所有字段均显式给出，期限与端口在加载时校验。
+
 -----
 
 <a id="understand-the-implementation"></a>
@@ -38,6 +40,8 @@ kind: "package-reference"
 <summary>实现细节 — 点击展开</summary>
 
 `SshRpcPeer` 使用有界长度前缀对 JSON 消息分帧，并为心跳、关闭、进程终止和文本流关闭保留独立容量。`authenticateStream` 使用 TLSv1.2 `PSK-AES256-GCM-SHA384` 将每条数据流绑定到管理通道签发的 256 位预共享密钥，且从不以负载字节发送该密钥。
+
+每种载体都保持 `RemoteHelperClient` 的 TLS-PSK 流认证与产物校验不变，因此载体只被信任于搬运字节。`ExecStdioTransport` 还会拒绝客户机目录之外的端点路径、含 `.`、`..` 或空段的路径、解析后落在宿主目录之外的符号链接以及非套接字条目，因为环境可以写入该目录。管理通道自身不带认证：exec-stdio 依赖提供方的 exec 会话，vsock 依赖客户机端口只被辅助程序镜像绑定。每个传输只打开一条通道且不重连；会话意外结束或套接字关闭时，向所有待处理请求报告结果未确认。
 
 `HelperLease` 负责辅助程序侧的空闲租期到期并在正常关闭时干净取消。`RemoteHelperClient` 在传输丢失后绝不重连或重放结果不明的修改；释放时在可达前提下发送 `close`，先销毁 TLS 流再关闭底层套接字，并等待通道和传输进入静止状态。
 
@@ -68,7 +72,8 @@ kind: "package-reference"
 
 - 线路协议仍面向 POSIX 环境；不支持 Windows 辅助程序端点。
 - 传输丢失后，在途远端操作的结果无法确认，且绝不自动重放。
-- 其余传输（`exec-stdio` 与 `vsock`）将在后续工作中接入 `HelperTransport`。
+- 已安装的辅助程序尚不发布 `vsock-<port>` 流路径，也不在 vsock 管理端口上监听；在客户机镜像工作落地前，`VsockTransport` 仅针对伪造辅助程序验证。
+- `exec-stdio` 的真实环境验收需主动开启：`DSH_EXEC_STDIO_TEST_CONFIG` 指向 exec 命令与已挂载目录，缺少时测试跳过。
 
 <a id="dev-note"></a>
 ### 开发备注

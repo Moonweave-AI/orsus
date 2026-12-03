@@ -79,6 +79,25 @@ export type {
   RemoteHelperPtcLaunch,
 } from './connection.ts'
 
+export {
+  EXEC_STDIO_GUEST_SOCKET_DIRECTORY,
+  ExecStdioTransport,
+  VsockTransport,
+  hostSocketPath,
+  hybridVsockDialer,
+  resolveExecStdioTransportConfig,
+  resolveVsockTransportConfig,
+  vsockPortFromEndpointPath,
+} from './transports/index.ts'
+export type {
+  ExecSession,
+  ExecStdioTransportRequest,
+  ExecStdioTransportSpec,
+  VsockDialer,
+  VsockTransportRequest,
+  VsockTransportSpec,
+} from './transports/index.ts'
+
 /** Cordis config schema shared by every remote-helper provider; `connection` defaults to `'ssh'`. */
 export const remoteHelperProviderConfigSchema: schema<RemoteHelperProviderConfig> = schema.object({
   connection: schema.string().default('ssh'),
