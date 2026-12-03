@@ -178,13 +178,13 @@
   "G-S0-fix-22": {
    "branch": "s2/S0/G-S0-fix-22",
    "merged": "2026-12-03"
+  },
+  "G-S0-fix-20": {
+   "branch": "s2/S0/G-S0-fix-20",
+   "merged": "2026-12-03"
   }
  },
  "inProgress": {
-  "G-S0-fix-20": {
-   "branch": "s2/S0/G-S0-fix-20",
-   "started": "2026-12-03"
-  },
   "G-S0-fix-21": {
    "branch": "s2/S0/G-S0-fix-21",
    "started": "2026-12-03"
