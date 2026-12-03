@@ -130,13 +130,13 @@
   "G-S0-fix-14": {
    "branch": "s2/integration",
    "merged": "2026-12-03"
+  },
+  "S1-3-fix-1": {
+   "branch": "s2/S1/S1-3-fix-1",
+   "merged": "2026-12-03"
   }
  },
  "inProgress": {
-  "S1-3-fix-1": {
-   "branch": "s2/S1/S1-3-fix-1",
-   "started": "2026-12-03"
-  },
   "S1-4": {
    "branch": "s2/S1/S1-4",
    "started": "2026-12-03"
@@ -381,6 +381,11 @@
    "date": "2026-12-03",
    "event": "owner",
    "detail": "Owner approved a fix package editing packages/api/space-controller/src/conversation-native.ts; G-S0-fix-14 landed directly on integration"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "merged",
+   "detail": "S1-3-fix-1: transports hardened (socketRoot negotiation, bounded close, open/close quiescence, error containment, no host paths); 473 tests pass"
   }
  ]
 }
