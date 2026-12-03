@@ -87,6 +87,7 @@ describe('release families', () => {
       '@moonweaveai/dsh-experimental-cua-macos',
       '@moonweaveai/dsh-cua',
       '@moonweaveai/dsh-experimental-duty',
+      '@moonweaveai/dsh-experimental-environment',
       '@moonweaveai/dsh-hook-protocol',
       '@moonweaveai/dsh-hooks-claude-code',
       '@moonweaveai/dsh-hooks-codex',
