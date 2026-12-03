@@ -70,13 +70,17 @@
   "S1-2": {
    "branch": "s2/S1/S1-2",
    "merged": "2026-12-03"
+  },
+  "S1-2-fix-1": {
+   "branch": "s2/S1/S1-2-fix-1",
+   "merged": "2026-12-03"
+  },
+  "G-S0-fix-5": {
+   "branch": "s2/G/G-S0-fix-5",
+   "merged": "2026-12-03"
   }
  },
  "inProgress": {
-  "G-S0-fix-5": {
-   "branch": "s2/S0/G-S0-fix-5",
-   "started": "2026-12-03"
-  },
   "G-S0-fix-6": {
    "branch": "s2/S0/G-S0-fix-6",
    "started": "2026-12-03"
@@ -85,8 +89,8 @@
    "branch": "s2/S0/G-S0-fix-7",
    "started": "2026-12-03"
   },
-  "S1-2-fix-1": {
-   "branch": "s2/S1/S1-2-fix-1",
+  "G-S0-fix-8": {
+   "branch": "s2/S0/G-S0-fix-8",
    "started": "2026-12-03"
   }
  },
@@ -192,6 +196,10 @@
   "S1-2-fix-1": {
    "source": "S1-2 merge checks",
    "scope": "9 oxlint errors in packages/ssh from S1-2; remaining fs/sandbox remote-helper provider clone"
+  },
+  "G-S0-fix-8": {
+   "source": "S0-2 cleanup review (agy carbon-high)",
+   "scope": "client bundle purity in session-workbench/ui-sidebar-right; acp approval test header; member-preferences helpers tests/README/export surface; InlineApprovalBar coverage and dead branch; ui-primitives makeRequestId crypto and test restore"
   }
  },
  "approvedDecisions": {
