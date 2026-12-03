@@ -508,7 +508,9 @@ it('wakes an idle originating session via followup after post-block approval and
   await ctx.humanInbox.decide(item.id, 'approved', { kind: 'human', principal: approval.principal })
   await vi.waitFor(() => { expect(followup).toHaveBeenCalledTimes(1) })
   const msg = followup.mock.calls[0]?.[0]
-  expect(msg?.content[0]).toMatchObject({ type: 'text', text: expect.stringContaining('Approve deploy_release') })
+  const wake = msg?.content[0]
+  expect(wake?.type).toBe('text')
+  expect(wake !== undefined && 'text' in wake ? wake.text : '').toContain('Approve deploy_release')
 
   // Active in-flight waiter does NOT trigger a duplicate wake when approved.
   followup.mockClear()

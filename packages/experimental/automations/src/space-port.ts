@@ -83,7 +83,7 @@ export function createSpacePort(space: SpaceFacade): AutomationSpacePort {
       const member = space.listMembers(owned.id).find(entry => entry.principalId === principal)
       if (member?.status === 'removed') return false
       if (principal === 'owner') return true
-      if (member === undefined || member.status !== 'active') return false
+      if (member === undefined) return false
       if (action === 'read') return true
       return member.role === 'owner' || member.role === 'admin' || member.role === 'member'
     },

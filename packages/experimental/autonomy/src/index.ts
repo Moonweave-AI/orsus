@@ -156,7 +156,7 @@ function mountedWorkspacePath(ctx: Context, spaceId: string): string | undefined
   const space = ctx.get('spaceRegistry')?.getSpace(spaceId)
   const workspaceId = space?.mountWorkspaceId
   if (workspaceId == null) return undefined
-  const raw: unknown = ctx.get('workspaceRegistry' as never)
+  const raw: unknown = ctx.get('workspaceRegistry' as string)
   if (typeof raw !== 'object' || raw === null || !('get' in raw) || typeof raw.get !== 'function') return undefined
   const ws: unknown = (raw.get as (id: string) => unknown)(workspaceId)
   if (typeof ws !== 'object' || ws === null || !('path' in ws) || typeof ws.path !== 'string' || ws.path.length === 0) {

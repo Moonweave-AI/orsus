@@ -6,6 +6,7 @@ import { randomUUID } from '@moonweaveai/dsh-util-crypto'
 
 import { providerAuthorizationUrl } from './authorize-url.ts'
 import { newResetCode, resetDigest, resetPolicy, sendResetMail } from './password-recovery.ts'
+import { httpsPicture, usableEmail } from './profile-fields.ts'
 
 const FLOW_MS = 600_000
 const TICKET_MS = 120_000
@@ -13,7 +14,6 @@ const PASSWORD_ITERATIONS = 100_000
 const CREATE_USERS = 'CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, name TEXT NOT NULL, salt TEXT NOT NULL, hash TEXT NOT NULL)'
 const INSERT_USER = 'INSERT INTO users (id, email, name, salt, hash) VALUES (?, ?, ?, ?, ?)'
 const SELECT_USER = 'SELECT id, email, name, salt, hash FROM users WHERE email = ?'
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const STATE = /^[A-Za-z0-9_-]{16,128}$/
 const CANCELLED = 'Sign-in was cancelled. Return to Cantilune and try again.\n登录已取消。请回到 Cantilune 再试一次。'
 
@@ -403,17 +403,6 @@ function pictureOf(profile: unknown, field = 'picture'): { picture?: string } {
   return picture === undefined ? {} : { picture }
 }
 
-function httpsPicture(value: string | undefined): string | undefined {
-  if (value === undefined || value.length > 2_000) return undefined
-  try {
-    const url = new URL(value)
-    if (url.protocol !== 'https:') return undefined
-    return url.href
-  } catch {
-    return undefined
-  }
-}
-
 function providerOf(value: string | undefined): 'google' | 'github' | undefined {
   if (value === 'google' || value === 'github') return value
   return undefined
@@ -446,13 +435,6 @@ function loopbackOrigin(value: string | undefined): string | undefined {
 function oauthState(value: string | undefined): string | undefined {
   if (value === undefined || !STATE.test(value)) return undefined
   return value
-}
-
-function usableEmail(value: string | undefined): string | undefined {
-  if (value === undefined) return undefined
-  const email = value.trim().toLowerCase()
-  if (email.length > 320 || !EMAIL.test(email)) return undefined
-  return email
 }
 
 function signInFailure(error: unknown, codeLength: number): string {

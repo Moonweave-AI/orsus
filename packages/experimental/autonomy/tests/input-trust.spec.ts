@@ -5,7 +5,7 @@ import { createUserMessage, type MessageSource } from '@moonweaveai/dsh-llm'
 import { inputTrustOf } from '../src/input-trust.ts'
 
 function trigger(fields: Record<string, string | undefined>) {
-  const source: MessageSource = { kind: 'duty-trigger', dutyId: 'd', eventId: 'e', source: 'schedule', ...fields } as MessageSource
+  const source: MessageSource = { kind: 'duty-trigger', dutyId: 'd', eventId: 'e', source: 'schedule', ...fields }
   return createUserMessage({ source, content: [{ type: 'text', text: 'run' }] })
 }
 

@@ -257,8 +257,8 @@ export class AutonomyServiceImpl implements AutonomyService {
   /** Whether any live ancestor along `header.parentSession` currently holds verified turn trust. */
   private hasVerifiedAncestor(session: Session): boolean {
     const visited = new Set<SessionId>([session.id])
-    let current: Session | undefined = session
-    while (current !== undefined) {
+    let current: Session = session
+    for (;;) {
       const parentId = current.header.parentSession
       if (parentId === undefined || visited.has(parentId)) return false
       visited.add(parentId)
@@ -271,7 +271,6 @@ export class AutonomyServiceImpl implements AutonomyService {
       }
       current = parent
     }
-    return false
   }
 
   /** Whether the trigger budget of the Session is used up. Exhausted budgets allow no further action. */
