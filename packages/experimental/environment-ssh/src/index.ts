@@ -5,7 +5,7 @@
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-experimental-environment'
+import { hydrateProviderRecords } from '@moonweaveai/dsh-experimental-environment'
 import z from '@moonweaveai/schemastery'
 import { SSH_ALIAS_PATTERN, type SshAliasConfig } from './alias.ts'
 import { sshConnectionLinks, type SshHelperLinkFactory } from './link.ts'
@@ -145,21 +145,7 @@ function start(ctx: Context, config: Config, options: EnvironmentSshPluginOption
   const aliases = validateConfigAtLoad(config)
   const provider = new SshEnvironmentProvider({ aliases, links: options.links })
 
-  for (const record of ctx.environments.list({ provider: provider.kind })) {
-    if (record.providerInstanceId !== undefined && record.state !== 'destroyed') {
-      provider.hydrate(record.providerInstanceId, record.id, {
-        provider: record.provider,
-        isolation: record.isolation,
-        image: record.image,
-        volumes: record.volumes,
-        network: record.network,
-        resources: record.resources,
-        idleSuspendMinutes: record.idleSuspendMinutes,
-        destroyAfterDays: record.destroyAfterDays,
-        guiIdleStopMinutes: record.guiIdleStopMinutes,
-      }, record.state === 'running')
-    }
-  }
+  hydrateProviderRecords(ctx.environments.list({ provider: provider.kind }), provider)
 
   ctx.effect(function* () {
     yield ctx.environments.registerProvider(provider)
