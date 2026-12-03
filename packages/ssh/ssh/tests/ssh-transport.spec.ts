@@ -138,4 +138,25 @@ describe.skipIf(process.platform === 'win32')('SshTransport as HelperTransport',
     expect(child.signals).toContain('SIGTERM')
     expect(mocks.rm).toHaveBeenCalledWith('/virtual/ssh-transport-test', { recursive: true, force: true })
   })
+
+  it.each(['relative/socket', '/tmp/a:b', '/tmp/a\nb', '/tmp/a\rb', '/tmp/a\0b'])(
+    'refuses to forward the unsafe stream path %j before any OpenSSH command',
+    async (path) => {
+      const child = new FakeChild()
+      mocks.mkdtemp.mockResolvedValue('/virtual/ssh-transport-paths')
+      mocks.rm.mockResolvedValue(undefined)
+      mocks.spawn.mockReturnValue(child)
+      const transport = new SshTransport({
+        host: 'transport-alias', launch: { kind: 'executable' }, helper: '/opt/cantilune/dsh-ssh-helper', requestTimeoutMs: 5000,
+      })
+      onTestFinished(async () => {
+        await transport.close()
+        child.stderr.destroy()
+        vi.clearAllMocks()
+      })
+      const channel = await transport.open()
+      await expect(channel.openStream({ path, capability: 'b'.repeat(64) })).rejects.toThrow('invalid stream path')
+      expect(mocks.execFile).not.toHaveBeenCalled()
+    },
+  )
 })

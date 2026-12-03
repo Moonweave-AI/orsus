@@ -25,7 +25,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-挂载 `RemoteHelperService` 以注册传输（`registerTransport`）、基于传输打开连接（`connect`），或为远端辅助程序提供方发布具名连接（`registerConnection`）。提供方优先在 `ctx.remoteHelper` 中解析 `connection` 名称，再回退到同名 Cordis 服务（例如 `ctx.ssh`），因此既有 SSH 组合无需额外配置即可继续工作。
+挂载 `RemoteHelperService` 以注册传输（`registerTransport`）、基于传输打开连接（`connect`），或为远端辅助程序提供方发布具名连接（`registerConnection`）。提供方优先在 `ctx.remoteHelper` 中解析 `connection` 名称，再回退到同名 Cordis 服务（例如 `ctx.ssh`），因此既有 SSH 组合无需额外配置即可继续工作。具名连接被替换或移除时（例如 `ssh` 插件重载），提供方会重启并重新绑定；名称两者都不匹配时记录警告，提供方继续等待。
 
 实现 `HelperTransport`（`kind`、`open(signal): Promise<HelperChannel>`、`close()`）即可在新的传输载体上承载分帧 RPC 流和原始数据流。`RemoteHelperClient` 执行带版本握手，通过 `verifyHelperArtifact` 校验辅助程序摘要、运行形式及可选 PTC 引导摘要，通过 `startHelperHeartbeat` 维持心跳循环，并通过 `authenticateStream` 认证每条数据流。
 

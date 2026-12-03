@@ -7,7 +7,7 @@ import { assertNever } from '@moonweaveai/dsh-util-values'
 import { SshRpcPeer, SSH_PROTOCOL_VERSION } from './protocol.ts'
 import { helloSchema, type SshStreamEndpoint } from './schemas.ts'
 import { authenticateStream } from './stream-security.ts'
-import type { HelperChannel, HelperTransport } from './transport.ts'
+import { transportLabel, type HelperChannel, type HelperTransport } from './transport.ts'
 import { verifyHelperArtifact, type HelperHello } from './verification.ts'
 import { startHelperHeartbeat } from './lease.ts'
 
@@ -92,6 +92,7 @@ export class RemoteHelperClient implements RemoteHelperConnection {
   private failure: Error | undefined
   private readonly sockets = new Set<Socket>()
   private remote: HelperHello | undefined
+  private readonly label: string
 
   /**
    * Open the transport, verify the remote helper handshake, and start the heartbeat loop.
@@ -102,6 +103,7 @@ export class RemoteHelperClient implements RemoteHelperConnection {
     private readonly transport: HelperTransport,
     private readonly config: RemoteHelperConnectionConfig,
   ) {
+    this.label = transportLabel(transport.kind)
     this.ready = this.start()
     // Startup uses Node I/O, local validation, and Error-valued RPC failures.
     void this.ready.catch((error: unknown) => { this.fail(error as Error) })
@@ -109,12 +111,12 @@ export class RemoteHelperClient implements RemoteHelperConnection {
 
   /** Verified remote PTC launch configuration; script deployments require a verified bootstrap. */
   get ptcLaunch(): RemoteHelperPtcLaunch {
-    if (this.remote === undefined) throw new Error('SSH helper is not ready')
+    if (this.remote === undefined) throw new Error(`${this.label} helper is not ready`)
     const launch = this.config.launch
     switch (launch.kind) {
       case 'executable': return { kind: 'embedded', executable: this.remote.executable }
       case 'node-script':
-        if (launch.bootstrapPath === undefined) throw new Error('SSH PTC requires a verified bootstrapPath and bootstrapHash')
+        if (launch.bootstrapPath === undefined) throw new Error(`${this.label} PTC requires a verified bootstrapPath and bootstrapHash`)
         return { kind: 'node-script', executable: this.remote.executable, bootstrapPath: launch.bootstrapPath }
       /* v8 ignore next -- Config parsing admits only these two launch kinds. */
       default: return assertNever(launch)
@@ -161,7 +163,7 @@ export class RemoteHelperClient implements RemoteHelperConnection {
     this.assertOpen()
     const combined = signal === undefined ? this.lifetime.signal : AbortSignal.any([signal, this.lifetime.signal])
     const remote = endpoint.path
-    if (!remote.startsWith(`${hello.root}/`) || /[:\r\n\0]/u.test(remote)) throw new Error('SSH helper returned an invalid stream path')
+    if (!remote.startsWith(`${hello.root}/`) || /[:\r\n\0]/u.test(remote)) throw new Error(`${this.label} helper returned an invalid stream path`)
     combined.throwIfAborted()
     const raw = await (this.channel as HelperChannel).openStream(endpoint, combined)
     this.sockets.add(raw)
@@ -175,7 +177,7 @@ export class RemoteHelperClient implements RemoteHelperConnection {
 
   private async disposeOnce(): Promise<void> {
     this.closed = true
-    this.lifetime.abort(new Error('SSH connection is closing'))
+    this.lifetime.abort(new Error(`${this.label} connection is closing`))
     this.stopHeartbeat?.()
     this.stopHeartbeat = undefined
     try {
@@ -199,7 +201,7 @@ export class RemoteHelperClient implements RemoteHelperConnection {
   }
 
   private assertOpen(): void {
-    if (this.closed) throw new Error('SSH connection is closed')
+    if (this.closed) throw new Error(`${this.label} connection is closed`)
     if (this.failure !== undefined) throw this.failure
   }
 
@@ -223,7 +225,7 @@ export class RemoteHelperClient implements RemoteHelperConnection {
     const channel = await this.transport.open(this.lifetime.signal)
     this.channel = channel
     this.detachChannelClose = channel.onClose((error) => { this.fail(error) })
-    if (this.closed) throw new Error('SSH connection closed before startup')
+    if (this.closed) throw new Error(`${this.label} connection closed before startup`)
     const rpc = new SshRpcPeer(channel.input, channel.output, this.config.maxFrameBytes, this.config.maxPending)
     this.rpc = rpc
     rpc.once('closed', (error) => { this.fail(error as Error) })
@@ -235,7 +237,7 @@ export class RemoteHelperClient implements RemoteHelperConnection {
       ...(bootstrapPath === undefined ? {} : { bootstrapPath }),
     }, helloSchema, AbortSignal.timeout(this.config.requestTimeoutMs))
     verifyHelperArtifact(hello, {
-      helperHash: this.config.helperHash, kind: launch.kind,
+      transportKind: this.transport.kind, helperHash: this.config.helperHash, kind: launch.kind,
       ...(bootstrapHash === undefined ? {} : { bootstrapHash }),
     })
     this.remote = hello
@@ -276,17 +278,35 @@ export function resolveRemoteHelperProviderConfig(config?: RemoteHelperProviderC
 }
 
 /**
+ * Check that a Cordis service named as a connection implements {@link RemoteHelperConnection}.
+ * @param value - the service value found under the configured name.
+ * @param connectionName - configured connection name, used in the error.
+ * @returns the validated connection.
+ * @throws when `request`, `connectStream` or `dispose` is not a function.
+ */
+function assertConnectionService(value: object, connectionName: string): RemoteHelperConnection {
+  const candidate: Partial<Record<keyof RemoteHelperConnection, unknown>> = value
+  for (const method of ['request', 'connectStream', 'dispose'] as const) {
+    if (typeof candidate[method] !== 'function') {
+      throw new Error(`Service "${connectionName}" is not a remote-helper connection: it has no ${method}() method`)
+    }
+  }
+  return value as RemoteHelperConnection
+}
+
+/**
  * Look up an active named {@link RemoteHelperConnection} from `ctx.remoteHelper` or Cordis services.
  * @param ctx - Cordis context owning the provider.
  * @param connectionName - configured connection name.
  * @returns the active connection, or `undefined` when not yet available.
+ * @throws when a Cordis service named `connectionName` is not a remote-helper connection.
  */
 function findActiveConnection(ctx: Context, connectionName: string): RemoteHelperConnection | undefined {
-  const registry = ctx.get('remoteHelper')
-  const registered = registry?.getConnection(connectionName)
+  const registered = ctx.get('remoteHelper')?.getConnection(connectionName)
   if (registered !== undefined) return registered
-  const service = ctx.get(connectionName, true) as RemoteHelperConnection | undefined
-  return service
+  const service: unknown = ctx.get(connectionName, true)
+  if (typeof service !== 'object' || service === null) return undefined
+  return assertConnectionService(service, connectionName)
 }
 
 /**
@@ -307,7 +327,10 @@ export function resolveRemoteHelperConnection(ctx: Context, connectionName: stri
  * @param ctx - Cordis context owning the initializing provider.
  * @param connectionName - configured connection name.
  * @returns the active {@link RemoteHelperConnection} once ready.
- * @throws when the loading connection fails or the provider fiber is disposed before readiness.
+ * @throws when the loading connection fails, a service under that name is not a connection,
+ * or the provider fiber is disposed before readiness.
+ * Logs a warning naming the connection when none is resolvable at call time, then waits without a deadline
+ * because a not-yet-loaded connection is indistinguishable from a misspelled name.
  */
 export async function awaitRemoteHelperConnection(ctx: Context, connectionName: string): Promise<RemoteHelperConnection> {
   const immediate = findActiveConnection(ctx, connectionName)
@@ -322,6 +345,12 @@ export async function awaitRemoteHelperConnection(ctx: Context, connectionName: 
     if (active !== undefined) return active
     return loading as RemoteHelperConnection
   }
+  const registered = ctx.get('remoteHelper')?.listConnections() ?? []
+  ctx.logger.warn(
+    `Remote-helper provider is waiting for connection "${connectionName}", which is neither a registered connection `
+    + `(registered: ${registered.length === 0 ? 'none' : registered.join(', ')}) nor a Cordis service; `
+    + 'check the provider `connection` setting. It keeps waiting until the connection appears.',
+  )
   const resolved = Promise.withResolvers<RemoteHelperConnection>()
   const cleanupFns: Array<() => void> = []
   let settled = false
@@ -350,28 +379,65 @@ export async function awaitRemoteHelperConnection(ctx: Context, connectionName: 
       )
     }
   }
-  let detachRegistry: (() => void) | undefined
+  let detachRegistry: (() => Promise<void>) | undefined
   const watchRegistry = (): void => {
-    detachRegistry?.()
+    void detachRegistry?.()
     detachRegistry = undefined
     const registry = ctx.get('remoteHelper')
-    if (registry !== undefined) detachRegistry = registry.onConnectionRegistered(connectionName, check)
+    if (registry !== undefined) detachRegistry = registry.onConnectionChange(connectionName, check)
   }
   watchRegistry()
-  cleanupFns.push(() => { detachRegistry?.(); detachRegistry = undefined })
+  cleanupFns.push(() => { void detachRegistry?.(); detachRegistry = undefined })
   cleanupFns.push(ctx.on('internal/service', (name) => {
     if (name === 'remoteHelper') watchRegistry()
     if (name === connectionName || name === 'remoteHelper') check()
   }))
-  const disposeCancel = ctx.effect(() => () => {
+  // Fiber disposal waits for this startup to settle, so the wait must end on the disposal notification itself.
+  const rejectDisposed = (): void => {
     finish(() => { resolved.reject(new Error(`Remote-helper provider disposed while waiting for connection "${connectionName}"`)) })
-  })
-  // The effect body only rejects an already-settled wait, so its disposer cannot fail.
-  cleanupFns.push(() => { void disposeCancel() })
+  }
+  cleanupFns.push(ctx.on('internal/plugin', (fiber) => { if (fiber === ctx.fiber && fiber.uid === null) rejectDisposed() }))
   check()
   const connection = await resolved.promise
   await connection.ready
   return connection
+}
+
+/**
+ * Restart the provider fiber once its bound connection is no longer the one the name resolves to.
+ * Cordis restarts only fibers that inject a service, and the configured name may be a registry entry
+ * or a Cordis service chosen by config, so the fiber watches both.
+ * @param ctx - Cordis context owning the provider.
+ * @param connectionName - configured connection name.
+ * @param bound - the connection the provider is bound to.
+ */
+function followConnection(ctx: Context, connectionName: string, bound: RemoteHelperConnection): void {
+  const registered = (): RemoteHelperConnection | undefined => ctx.get('remoteHelper')?.getConnection(connectionName)
+  // Cordis hands out a fresh traceable wrapper per read, so a service connection has no comparable identity;
+  // any provide or removal event for its name after binding therefore means the bound instance is gone.
+  const fromRegistry = registered() === bound
+  let restarting = false
+  const restart = (): void => {
+    if (restarting) return
+    restarting = true
+    ctx.fiber.restart().catch((error: unknown) => { ctx.logger.error(error) })
+  }
+  const checkRegistry = (): void => {
+    const current = registered()
+    if (fromRegistry ? current !== bound : current !== undefined) restart()
+  }
+  let detachRegistry: (() => Promise<void>) | undefined
+  const watchRegistry = (): void => {
+    void detachRegistry?.()
+    detachRegistry = ctx.get('remoteHelper')?.onConnectionChange(connectionName, checkRegistry)
+  }
+  watchRegistry()
+  ctx.effect(() => () => { void detachRegistry?.(); detachRegistry = undefined })
+  ctx.on('internal/service', (name) => {
+    if (name === 'remoteHelper') { watchRegistry(); checkRegistry() }
+    if (name === connectionName && !fromRegistry) restart()
+  })
+  checkRegistry()
 }
 
 /**
@@ -391,11 +457,14 @@ export class RemoteHelperProviderBinding {
   }
 
   /**
-   * Wait for the configured connection to become ready and keep it for later calls.
+   * Wait for the configured connection to become ready, keep it for later calls, and restart the provider
+   * fiber when that connection is replaced or removed so it rebinds to the new instance.
    * @param ctx - Cordis context owning the provider.
    */
   async bind(ctx: Context): Promise<void> {
-    this.bound = await awaitRemoteHelperConnection(ctx, this.spec.connection)
+    const bound = await awaitRemoteHelperConnection(ctx, this.spec.connection)
+    this.bound = bound
+    followConnection(ctx, this.spec.connection, bound)
   }
 
   /**

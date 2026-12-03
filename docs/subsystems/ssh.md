@@ -154,7 +154,7 @@ createTransport(kind: string, config: unknown): HelperTransport
  * Open a {@link RemoteHelperConnection} over a supplied {@link HelperTransport}.
  * @param transport - concrete carrier implementing {@link HelperTransport}.
  * @param config - validated helper launch, digest, framing, and lease settings.
- * @returns a new {@link RemoteHelperConnection}.
+ * @returns a new {@link RemoteHelperConnection}, disposed when the calling plugin context unloads.
  */
 connect(transport: HelperTransport, config: RemoteHelperConnectionConfig): RemoteHelperConnection
 
@@ -189,12 +189,12 @@ requireConnection(name: string): RemoteHelperConnection
 listConnections(): string[]
 
 /**
- * Observe registration of a named connection.
+ * Observe registration and removal of a named connection.
  * @param name - logical connection name to watch.
- * @param listener - callback invoked when that connection is registered.
- * @returns a disposer removing the listener.
+ * @param listener - callback invoked after that connection is registered or unregistered.
+ * @returns a disposer removing the listener, also run when the calling plugin context unloads.
  */
-onConnectionRegistered(name: string, listener: () => void): () => void
+onConnectionChange(name: string, listener: () => void): () => Promise<void>
 ```
 
 Source: [`packages/ssh/remote-helper/src/index.ts`](../../packages/ssh/remote-helper/src/index.ts)

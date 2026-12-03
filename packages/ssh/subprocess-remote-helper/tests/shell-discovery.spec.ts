@@ -14,7 +14,7 @@ it('validates remote shell facts and distinguishes a lookup miss from transport 
     if (failure !== undefined) throw failure
     return schema.parse(method === 'terminal.environment' ? facts : '/remote/bin/bash')
   })
-  ctx.provide('ssh', { request } as never)
+  ctx.provide('ssh', { request, connectStream: vi.fn(), dispose: vi.fn(async () => {}) } as never)
   const runtime = new RemoteHelperSubprocessRuntime(ctx)
   const signal = new AbortController().signal
   try {

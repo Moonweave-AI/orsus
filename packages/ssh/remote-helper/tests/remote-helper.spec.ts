@@ -130,10 +130,10 @@ describe('RemoteHelperService and transport primitives', () => {
   })
 
   it('verifies helper artifact digest, launch kind, and bootstrap digest', () => {
-    expect(() => { verifyHelperArtifact(hello, { helperHash: hello.hash, kind: 'executable' }) }).not.toThrow()
-    expect(() => { verifyHelperArtifact(hello, { helperHash: 'b'.repeat(64), kind: 'executable' }) }).toThrow('helper digest')
-    expect(() => { verifyHelperArtifact(hello, { helperHash: hello.hash, kind: 'node-script' }) }).toThrow('launch kind')
-    expect(() => { verifyHelperArtifact(hello, { helperHash: hello.hash, kind: 'executable', bootstrapHash: 'c'.repeat(64) }) }).toThrow('bootstrap digest')
+    expect(() => { verifyHelperArtifact(hello, { transportKind: 'ssh', helperHash: hello.hash, kind: 'executable' }) }).not.toThrow()
+    expect(() => { verifyHelperArtifact(hello, { transportKind: 'ssh', helperHash: 'b'.repeat(64), kind: 'executable' }) }).toThrow('helper digest')
+    expect(() => { verifyHelperArtifact(hello, { transportKind: 'ssh', helperHash: hello.hash, kind: 'node-script' }) }).toThrow('launch kind')
+    expect(() => { verifyHelperArtifact(hello, { transportKind: 'ssh', helperHash: hello.hash, kind: 'executable', bootstrapHash: 'c'.repeat(64) }) }).toThrow('bootstrap digest')
   })
 
   it('resets and expires HelperLease deterministically under fake timers', async () => {
@@ -196,5 +196,75 @@ describe('RemoteHelperService and transport primitives', () => {
     expect(resolved.ptcLaunch).toEqual({ kind: 'embedded', executable: hello.executable })
     await resolved.dispose()
     expect((ctx.get('customConn') as NamedService).dispose).toHaveBeenCalledOnce()
+  })
+
+  it('rejects a Cordis service that is not a remote-helper connection and names the configured connection', async () => {
+    class NotAConnection extends Service {
+      constructor(c: Context) { super(c, 'wrongKind') }
+      request = vi.fn()
+    }
+    const ctx = new Context()
+    const fiber = await ctx.plugin(NotAConnection)
+    onTestFinished(async () => { await fiber.dispose() })
+    expect(() => resolveRemoteHelperConnection(ctx, 'wrongKind')).toThrow('Service "wrongKind" is not a remote-helper connection')
+    await expect(awaitRemoteHelperConnection(ctx, 'wrongKind')).rejects.toThrow('no connectStream() method')
+  })
+
+  it('warns once naming a connection that is neither registered nor a service, then keeps waiting', async () => {
+    const ctx = new Context()
+    const service = await ctx.plugin(RemoteHelperService)
+    const warn = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => {})
+    onTestFinished(async () => { warn.mockRestore(); await service.dispose() })
+    let waiting: Promise<unknown> | undefined
+    const waiter = await ctx.plugin({ inject: ['remoteHelper'], apply: (inner: Context) => {
+      waiting = awaitRemoteHelperConnection(inner, 'sssh')
+    } })
+    const outcome = vi.fn()
+    void waiting?.then(outcome, outcome)
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(warn).toHaveBeenCalledOnce()
+    expect(String(warn.mock.calls[0]?.[0])).toContain('"sssh"')
+    expect(outcome).not.toHaveBeenCalled()
+    await waiter.dispose()
+    await expect(waiting).rejects.toThrow('disposed while waiting')
+  })
+
+  it('names the transport kind in neutral errors and keeps the SSH wording for ssh', () => {
+    const fake = (kind: string): HelperTransport => ({ kind, open: vi.fn(), close: vi.fn(async () => {}) })
+    const config = {
+      launch: { kind: 'executable' as const }, helperHash: hello.hash, workspace: '/workspace',
+      requestTimeoutMs: 5000, maxFrameBytes: 64 * 1024, maxPending: 8, leaseMs: 30_000,
+    }
+    for (const [kind, label] of [['ssh', 'SSH'], ['vsock', 'vsock']] as const) {
+      const client = new RemoteHelperClient(fake(kind), config)
+      void client.ready.catch(() => {})
+      expect(() => client.ptcLaunch).toThrow(`${label} helper is not ready`)
+    }
+    expect(() => { verifyHelperArtifact(hello, { transportKind: 'vsock', helperHash: 'b'.repeat(64), kind: 'executable' }) })
+      .toThrow('vsock helper digest differs')
+  })
+
+  it('owns connect() clients and connection listeners as effects of the calling context', async () => {
+    const ctx = new Context()
+    const service = await ctx.plugin(RemoteHelperService)
+    onTestFinished(async () => { await service.dispose() })
+    const listener = vi.fn()
+    const owner = await ctx.plugin({ inject: ['remoteHelper'], apply: (inner: Context) => {
+      inner.remoteHelper.onConnectionChange('watched', listener)
+    } })
+    const registration = ctx.remoteHelper.registerConnection('watched', {
+      ready: Promise.resolve(hello), ptcLaunch: { kind: 'embedded', executable: hello.executable },
+      request: vi.fn(), connectStream: vi.fn(), dispose: vi.fn(async () => {}),
+    })
+    expect(listener).toHaveBeenCalledTimes(1)
+    await registration()
+    expect(listener).toHaveBeenCalledTimes(2)
+    await owner.dispose()
+    const again = ctx.remoteHelper.registerConnection('watched', {
+      ready: Promise.resolve(hello), ptcLaunch: { kind: 'embedded', executable: hello.executable },
+      request: vi.fn(), connectStream: vi.fn(), dispose: vi.fn(async () => {}),
+    })
+    expect(listener).toHaveBeenCalledTimes(2)
+    await again()
   })
 })

@@ -2,12 +2,15 @@
 
 import type { z } from 'zod'
 import type { helloSchema } from './schemas.ts'
+import { transportLabel } from './transport.ts'
 
 /** Validated handshake coordinates reported by a remote helper. */
 export type HelperHello = z.infer<typeof helloSchema>
 
 /** Expected remote helper artifact identity verified during the hello handshake. */
 export interface HelperArtifactExpectation {
+  /** Transport kind carrying the connection; names the carrier in mismatch errors. */
+  readonly transportKind: string
   /** Lowercase SHA-256 of the installed helper entry. */
   readonly helperHash: string
   /** Expected helper launch kind (`'node-script'` or `'executable'`). */
@@ -23,7 +26,8 @@ export interface HelperArtifactExpectation {
  * @throws when the helper digest, runtime kind, or PTC bootstrap digest disagrees.
  */
 export function verifyHelperArtifact(hello: HelperHello, expected: HelperArtifactExpectation): void {
-  if (hello.hash !== expected.helperHash) throw new Error('SSH helper digest differs from the configured artifact')
-  if (hello.kind !== expected.kind) throw new Error('SSH helper runtime differs from the configured launch kind')
-  if (hello.bootstrapHash !== expected.bootstrapHash) throw new Error('SSH PTC bootstrap digest differs from the configured artifact')
+  const label = transportLabel(expected.transportKind)
+  if (hello.hash !== expected.helperHash) throw new Error(`${label} helper digest differs from the configured artifact`)
+  if (hello.kind !== expected.kind) throw new Error(`${label} helper runtime differs from the configured launch kind`)
+  if (hello.bootstrapHash !== expected.bootstrapHash) throw new Error(`${label} PTC bootstrap digest differs from the configured artifact`)
 }

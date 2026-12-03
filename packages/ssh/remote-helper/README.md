@@ -25,7 +25,7 @@ English | [中文](README.zh.md)
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount `RemoteHelperService` to register transports (`registerTransport`), open transport-backed connections (`connect`), or publish named connections (`registerConnection`) for remote-helper providers. Providers resolve their `connection` name against `ctx.remoteHelper` first and fall back to the matching Cordis service name (such as `ctx.ssh`), so existing SSH compositions continue to work without extra wiring.
+Mount `RemoteHelperService` to register transports (`registerTransport`), open transport-backed connections (`connect`), or publish named connections (`registerConnection`) for remote-helper providers. Providers resolve their `connection` name against `ctx.remoteHelper` first and fall back to the matching Cordis service name (such as `ctx.ssh`), so existing SSH compositions continue to work without extra wiring. A provider restarts and rebinds when its named connection is replaced or removed, as when the `ssh` plugin reloads. A name that matches neither logs a warning and the provider keeps waiting for it.
 
 Implement `HelperTransport` (`kind`, `open(signal): Promise<HelperChannel>`, `close()`) to carry the framed RPC streams and raw data streams over a new carrier. `RemoteHelperClient` runs the versioned handshake, verifies the helper digest, runtime kind, and optional PTC bootstrap digest through `verifyHelperArtifact`, maintains the heartbeat loop through `startHelperHeartbeat`, and authenticates every data stream through `authenticateStream`.
 
