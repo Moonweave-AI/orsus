@@ -161,6 +161,7 @@ export function apply(ctx: ClientContext): void {
       autoFullscreen: () => autoFullscreen,
       openWithFocus: (sessionId, open) => { openWithPaneFocus(document, sessionId, open) },
       closeWithFocus: (sessionId, paneId, close) => { closeWithPaneFocus(document, sessionId, paneId, close) },
+      resolveOrCreateSession: () => resolveOrCreateSidebarSession(ctx),
     },
     () => {
       const next = controller.isExpanded()
@@ -302,7 +303,7 @@ export function apply(ctx: ClientContext): void {
         controller.toggleExpanded()
         return
       }
-      const sessionId = await resolveOrCreateSidebarSession(ctx)
+      const sessionId = await controller.resolveOrCreateSession()
       pendingExpandSession = sessionId
       views.select(sessionId)
       if (adoptedActions.has(sessionId)) {
@@ -440,7 +441,7 @@ export function apply(ctx: ClientContext): void {
  * @param ctx - Client context carrying `uiSession`, `sessions`, and `workspaces`.
  * @returns The resolved or newly created session id.
  */
-export function resolveOrCreateSidebarSession(ctx: Context): Promise<SessionId> {
+function resolveOrCreateSidebarSession(ctx: Context): Promise<SessionId> {
   const existing = ctx.uiSession.adapter.current.getSnapshot().key as SessionId | undefined
     ?? ctx.sessions.list.getSnapshot().ids[0]
   if (existing !== undefined) return Promise.resolve(existing)

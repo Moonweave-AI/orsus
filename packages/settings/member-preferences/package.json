@@ -22,6 +22,10 @@
       "types": "./lib/types/types.d.ts",
       "default": "./lib/types/types.js"
     },
+    "./member-identity": {
+      "types": "./lib/types/member-identity.d.ts",
+      "default": "./lib/types/member-identity.js"
+    },
     "./src/*": "./src/*",
     "./package.json": "./package.json"
   },

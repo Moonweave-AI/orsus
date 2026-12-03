@@ -67,6 +67,7 @@ it('pins restored records during adoption before the first render or store mutat
     autoFullscreen: () => false,
     openWithFocus: (_sessionId, open) => { open() },
     closeWithFocus: (_sessionId, _paneId, close) => { close() },
+    resolveOrCreateSession: () => Promise.resolve('s1' as SessionId),
   })
   expect(controller.tabsIn(sessionId)).toEqual([])
   const restored = createSidebarRightStore(seed).create(sessionId)

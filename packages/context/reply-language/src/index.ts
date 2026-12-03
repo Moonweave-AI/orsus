@@ -8,10 +8,8 @@
 
 import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-system-prompt'
-import {
-  observeActiveAccountUserId,
-  resolveVerifiedSpaceMemberId,
-} from '@moonweaveai/dsh-member-preferences'
+import type {} from '@moonweaveai/dsh-member-preferences'
+import { observeActiveAccountUserId, resolveVerifiedSpaceMemberId } from '@moonweaveai/dsh-member-preferences/member-identity'
 import type { MemberPreferencesView } from '@moonweaveai/dsh-member-preferences/types'
 import z from '@moonweaveai/schemastery'
 

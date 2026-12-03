@@ -8,13 +8,13 @@
 
 import { Context } from '@moonweaveai/cordis'
 import type { MemberPreferencesView, MemberProfilePatch, SavedTheme, ThemeSpec } from '@moonweaveai/dsh-member-preferences/types'
+import { MemberPreferencesError } from '@moonweaveai/dsh-member-preferences'
 import {
   activeAccountReader,
   extractActiveUserId,
-  MemberPreferencesError,
   observeActiveAccountUserId,
   resolveVerifiedSpaceMemberId,
-} from '@moonweaveai/dsh-member-preferences'
+} from '@moonweaveai/dsh-member-preferences/member-identity'
 import { principalOf, Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
 
 /** Member key of the Host's local owner, whose devices share one preference record. */

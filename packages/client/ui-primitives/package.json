@@ -26,6 +26,7 @@
     "@moonweaveai/dsh-client-store": "workspace:*",
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/dsh-util-code-language": "workspace:*",
+    "@moonweaveai/dsh-util-crypto": "workspace:*",
     "react": "^18.2.0",
     "react-aria-components": "1.22.1",
     "lucide-react": "1.76.0",

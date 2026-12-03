@@ -5088,6 +5088,9 @@ importers:
       '@moonweaveai/dsh-util-code-language':
         specifier: workspace:*
         version: link:../../util/code-language
+      '@moonweaveai/dsh-util-crypto':
+        specifier: workspace:*
+        version: link:../../util/crypto
       '@moonweaveai/dsh-util-workspace-path':
         specifier: workspace:*
         version: link:../../util/workspace-path

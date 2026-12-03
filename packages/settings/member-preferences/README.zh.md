@@ -26,6 +26,8 @@ kind: "package-reference"
 
 在 `storageDomain` 之后挂载本插件。它提供 `ctx.memberPreferences`，包含 `get`、`update`、`reset`、`saveTheme` 和 `deleteTheme`。每位成员最多保存 50 个自定义主题，名称不可重复。Host 所有者 Peer 通过 `dsh-api-settings-controller` 中的 `memberPreferences` Remote 访问；`isQuietNow` 判断免打扰时段，结束早于开始时跨午夜。`home` 字段保存首页分区顺序、隐藏的分区 id 和成员上次离开首页的时间。补丁中的列表会替换已存列表，空列表恢复页面默认值，该字段出现之前保存的记录读作默认值，`reset` 不改变该字段。档案还以 `places` 保存侧边栏的收藏与最近列表（最多 12 个收藏和 8 个最近，每项为面板 id 与标签）；`update` 一次替换一个列表，`places` 出现之前保存的记录读作空列表。
 
+`@moonweaveai/dsh-member-preferences/member-identity` 子路径导出 Host 使用方共用的成员解析辅助函数：`activeAccountReader` 与 `extractActiveUserId` 读取可选的 `cantiluneAccount` 服务，`observeActiveAccountUserId` 跟踪 `cantilune-account/identity-changed` 事件和账户服务的晚挂载，`resolveVerifiedSpaceMemberId` 读取可选的 `verifiedSpaceMember` 查询。
+
 -----
 
 <a id="source-map"></a>
@@ -38,6 +40,7 @@ kind: "package-reference"
 | [`src/schema.ts`](src/schema.ts) | 存储域与 zod 模式。 |
 | [`src/types.ts`](src/types.ts) | 公开的值类型与补丁类型。 |
 | [`src/quiet-hours.ts`](src/quiet-hours.ts) | 免打扰时段判断。 |
+| [`src/member-identity.ts`](src/member-identity.ts) | 当前账户与已验证成员查询，以 `/member-identity` 导出。 |
 
 -----
 
