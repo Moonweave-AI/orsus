@@ -447,6 +447,10 @@
     "S1-10-fix-2",
     "S1-4-fix-1"
    ]
+  },
+  "G-S0-fix-23": {
+   "title": "cover resident model-resolution and watchdog archived-identity branches",
+   "lane": "B"
   }
  },
  "approvedDecisions": {
@@ -600,6 +604,11 @@
    "date": "2026-12-03",
    "event": "S1-10-fix-2 merged: git uses gateway routes; no upgrade guide needed (egress keys never released)",
    "detail": "S1-10-fix-3 adds per-attach listen host, docker IPAM plumbing, stale helper wording"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "G-S0-fix-23",
+   "detail": "G-S0 final run: lint 0, doc-sync 0, 12617 tests pass; 3 apple-news codec tests time out (sandbox limit, darwin-only, owner-machine check); 6 uncovered changed branches in resident and watchdog"
   }
  ]
 }
