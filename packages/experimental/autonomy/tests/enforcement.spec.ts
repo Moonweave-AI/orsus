@@ -258,6 +258,34 @@ describe('drafts, scopes, and trust', () => {
     expect(host.calls).toEqual([])
   })
 
+  describe('write scope from the Space mounted workspace', () => {
+    const mountedHost = (workspace: unknown) => boot({}, [], 'native', (ctx) => {
+      ctx.provide('spaceRegistry', {
+        getSpace: (id: string) => (id === 's' ? { mountWorkspaceId: 'w1' } : undefined),
+      } as Partial<Context['spaceRegistry']> as Context['spaceRegistry'])
+      if (workspace !== undefined) ctx.provide('workspaceRegistry' as never, { get: () => workspace } as never)
+      return Promise.resolve()
+    })
+
+    it('lets a resident write under the workspace mounted on its persona Space', async () => {
+      const host = await mountedHost({ path: '/mnt/ws' })
+      const result = await host.run(resident(host), 'write', { file_path: '/mnt/ws/notes.md' })
+      // Inside the mounted scope the call proceeds to the approval gate instead of failing the scope check.
+      expect(result.error?.info?.code).not.toBe('AUTONOMY_SCOPE_VIOLATION')
+      expect(textOf(result)).toContain('requires approval')
+    })
+
+    it.each([
+      ['no workspace registry', undefined],
+      ['a workspace without a path', { path: '' }],
+      ['an unknown workspace', 'missing'],
+    ])('keeps the working directory as the only write scope with %s', async (_label, workspace) => {
+      const host = await mountedHost(workspace)
+      const result = await host.run(resident(host), 'write', { file_path: '/mnt/ws/notes.md' })
+      expect(result.error?.info?.code).toBe('AUTONOMY_SCOPE_VIOLATION')
+    })
+  })
+
   it('treats unconfirmed source fields as untrusted and clears live trust at committed turn end', async () => {
     const host = await boot()
     const inbox = inboxPort()
