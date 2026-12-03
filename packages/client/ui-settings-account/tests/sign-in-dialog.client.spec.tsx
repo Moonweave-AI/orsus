@@ -3,7 +3,7 @@
 import { cleanup, fireEvent, render, screen, act } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { AccountView, SignInAttemptId } from '@moonweaveai/dsh-cantilune-account/types'
-import { SignInDialog } from '../src/client/SignInDialog.tsx'
+import { SignInDialog, pickAccountOAuthProps } from '../src/client/SignInDialog.tsx'
 import { en, zh } from '../src/client/locales.ts'
 
 afterEach(cleanup)
@@ -400,4 +400,15 @@ it('does not append theme query parameter to external Google or GitHub OAuth URL
     .toBe('http://localhost:4321/auth/authorize?state=1&theme=light')
   expect(authorizeUrlWithTheme('http://127.0.0.1:4321/other?state=1', 'dark', ''))
     .toBe('http://127.0.0.1:4321/other?state=1')
+})
+
+it('keeps only the OAuth callbacks that are defined', () => {
+  const startOAuth = vi.fn(async () => {})
+  const configureOAuthProvider = vi.fn(async () => {})
+  const configureAndStartOAuth = vi.fn(async () => {})
+  const signInWithVerifiedToken = vi.fn(async () => {})
+  const startDeviceFlow = vi.fn(async () => {})
+  expect(pickAccountOAuthProps({ startOAuth })).toEqual({ startOAuth })
+  expect(pickAccountOAuthProps({ startOAuth, configureOAuthProvider, configureAndStartOAuth, signInWithVerifiedToken, startDeviceFlow }))
+    .toEqual({ startOAuth, configureOAuthProvider, configureAndStartOAuth, signInWithVerifiedToken, startDeviceFlow })
 })
