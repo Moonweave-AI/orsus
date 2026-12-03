@@ -66,7 +66,7 @@ export function normalizeHostname(raw: string): string | undefined {
     if (!DOMAIN_LABEL.test(label)) return undefined
   }
   // `getaddrinfo` reads an all-numeric or `0x` final label as an IPv4 integer (`2130706433`, `0177.0.0.1`, `0x7f.1`).
-  if (NUMERIC_LABEL.test(labels.at(-1) ?? '')) return undefined
+  if (NUMERIC_LABEL.test(value.slice(value.lastIndexOf('.') + 1))) return undefined
   return value
 }
 
@@ -368,6 +368,7 @@ export function evaluateEgressDomain(
       )
     }
 
+    /* v8 ignore next 2 -- closed union; `disabled` returned above. */
     default:
       return assertNever(effectivePosture)
   }

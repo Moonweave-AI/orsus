@@ -250,8 +250,8 @@ async function postGatewayJson(
         const target = new URL(path, endpoint.baseUrl)
         if (endpoint.token !== undefined) headers['x-cantilune-gateway-token'] = endpoint.token
         req = httpRequest({
-          hostname: target.hostname,
-          port: target.port === '' ? 80 : Number(target.port),
+          hostname: target.hostname.replace(/^\[|\]$/gu, ''),
+          port: target.port,
           path: target.pathname,
           method: 'POST',
           headers,
@@ -260,6 +260,7 @@ async function postGatewayJson(
         })
         break
       }
+      /* v8 ignore next 2 -- closed union checked by the compiler. */
       default:
         assertNever(endpoint)
     }
@@ -283,7 +284,7 @@ async function postGatewayJson(
       })
       res.on('end', () => {
         resolve({
-          statusCode: res.statusCode ?? 502,
+          statusCode: res.statusCode as number,
           body: Buffer.concat(chunks).toString('utf8'),
         })
       })

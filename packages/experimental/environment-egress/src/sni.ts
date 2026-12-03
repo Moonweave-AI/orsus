@@ -34,8 +34,8 @@ export function parseTlsClientHelloSni(buffer: Buffer): SniParseResult {
   if (buffer[0] !== TLS_CONTENT_TYPE_HANDSHAKE) return { kind: 'not-tls' }
   if (buffer.length < TLS_RECORD_HEADER_LEN) return { kind: 'need-more' }
 
-  const major = buffer[1] ?? 0
-  const minor = buffer[2] ?? 0
+  const major = buffer.readUInt8(1)
+  const minor = buffer.readUInt8(2)
   if (major !== 0x03 || minor > 0x04) return { kind: 'not-tls' }
 
   const recordLen = buffer.readUInt16BE(3)
@@ -45,13 +45,11 @@ export function parseTlsClientHelloSni(buffer: Buffer): SniParseResult {
   if (buffer.length < totalRecordEnd) return { kind: 'need-more' }
 
   let offset = TLS_RECORD_HEADER_LEN
-  const handshakeType = buffer[offset]
+  const handshakeType = buffer.readUInt8(offset)
   if (handshakeType !== TLS_HANDSHAKE_CLIENT_HELLO) {
     return { kind: 'malformed', reason: 'First TLS handshake message is not a ClientHello.' }
   }
-  const handshakeLen = ((buffer[offset + 1] ?? 0) << 16)
-    | ((buffer[offset + 2] ?? 0) << 8)
-    | (buffer[offset + 3] ?? 0)
+  const handshakeLen = buffer.readUIntBE(offset + 1, 3)
   offset += 4
 
   const handshakeEnd = offset + handshakeLen
@@ -67,7 +65,7 @@ export function parseTlsClientHelloSni(buffer: Buffer): SniParseResult {
 
   // SessionID
   if (offset + 1 > handshakeEnd) return { kind: 'malformed', reason: 'TLS ClientHello missing session id length.' }
-  const sessionIdLen = buffer[offset] ?? 0
+  const sessionIdLen = buffer.readUInt8(offset)
   offset += 1 + sessionIdLen
   if (offset > handshakeEnd) return { kind: 'malformed', reason: 'TLS ClientHello session id truncated.' }
 
@@ -79,7 +77,7 @@ export function parseTlsClientHelloSni(buffer: Buffer): SniParseResult {
 
   // CompressionMethods
   if (offset + 1 > handshakeEnd) return { kind: 'malformed', reason: 'TLS ClientHello missing compression methods.' }
-  const compressionLen = buffer[offset] ?? 0
+  const compressionLen = buffer.readUInt8(offset)
   offset += 1 + compressionLen
   if (offset > handshakeEnd) return { kind: 'malformed', reason: 'TLS ClientHello compression methods truncated.' }
 
@@ -131,7 +129,7 @@ function parseServerNameExtension(buffer: Buffer, start: number, end: number): S
   let hostname: string | undefined
   while (offset < listEnd) {
     if (offset + 3 > listEnd) return { kind: 'malformed', reason: 'SNI entry header truncated.' }
-    const nameType = buffer[offset]
+    const nameType = buffer.readUInt8(offset)
     const nameLen = buffer.readUInt16BE(offset + 1)
     offset += 3
     if (offset + nameLen > listEnd) return { kind: 'malformed', reason: 'SNI hostname payload truncated.' }

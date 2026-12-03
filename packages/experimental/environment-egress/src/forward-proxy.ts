@@ -132,7 +132,7 @@ export async function startForwardProxy(runtime: ForwardProxyRuntimeContext): Pr
   httpServer.on('connect', (req, duplex, head) => {
     // The server only emits `connect` for sockets it received from `net.Server`.
     const clientSocket = duplex as Socket
-    runTask(inFlight, () => handleConnectTunnel(state, req.url ?? '', clientSocket, head), () => { clientSocket.destroy() })
+    runTask(inFlight, () => handleConnectTunnel(state, String(req.url), clientSocket, head), () => { clientSocket.destroy() })
   })
   httpServer.on('clientError', (_error, clientSocket) => {
     writeRawHttpError(clientSocket, 400, new EgressError('Malformed HTTP request.', 'EGRESS_INPUT_INVALID'))
@@ -385,11 +385,11 @@ async function handleConnectTunnel(state: ProxyState, authority: string, client:
 /** Evaluate and forward one plain HTTP request; every request on a kept-alive connection passes through here. */
 async function handlePlainHttp(state: ProxyState, req: IncomingMessage, res: ServerResponse): Promise<void> {
   const { runtime } = state
-  const method = (req.method ?? 'GET').toUpperCase()
+  const method = String(req.method).toUpperCase()
 
   let url: URL
   try {
-    url = new URL(req.url ?? '')
+    url = new URL(String(req.url))
   } catch (error: unknown) {
     // `req.url` is client input; an unparsable target is a 400 for the client, not a proxy fault.
     void error
@@ -440,9 +440,12 @@ async function handlePlainHttp(state: ProxyState, req: IncomingMessage, res: Ser
       path: `${url.pathname}${url.search}`,
       headers: forwardableHeaders(req.headers, url.host),
     }, (upstreamRes) => {
-      res.writeHead(upstreamRes.statusCode ?? 502, forwardableHeaders(upstreamRes.headers))
+      res.writeHead(upstreamRes.statusCode as number, forwardableHeaders(upstreamRes.headers))
       upstreamRes.pipe(res)
-      upstreamRes.on('error', () => { res.destroy() })
+      // An upstream that drops mid-response must not leave the client waiting for the rest of the body.
+      upstreamRes.once('close', () => {
+        if (!res.writableEnded) res.destroy()
+      })
     })
     upstream.once('close', finish)
     upstream.once('timeout', () => { upstream.destroy() })
@@ -560,7 +563,7 @@ async function relayTunnel(
 
     const startPipe = (): void => {
       upstream.setTimeout(0)
-      if (initialBytes.length > 0) upstream.write(initialBytes)
+      upstream.write(initialBytes)
       client.pipe(upstream)
       upstream.pipe(client)
     }
@@ -621,10 +624,7 @@ function writeHttpError(res: ServerResponse, statusCode: number, error: EgressEr
 
 async function readInitialChunk(socket: Socket, maxBytes: number, timeoutMs: number): Promise<Buffer | undefined> {
   return await new Promise<Buffer | undefined>((resolve) => {
-    let settled = false
     const done = (value: Buffer | undefined): void => {
-      if (settled) return
-      settled = true
       clearTimeout(timer)
       socket.removeListener('data', onData)
       socket.removeListener('end', onEnd)
@@ -673,6 +673,7 @@ async function readUntilClientHello(
         buffered = Buffer.concat([buffered, next])
         break
       }
+      /* v8 ignore next 2 -- closed union checked by the compiler. */
       default:
         return assertNever(parsed)
     }

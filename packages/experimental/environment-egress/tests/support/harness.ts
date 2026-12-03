@@ -43,6 +43,8 @@ export function parseErrorPayload(body: string): EgressErrorPayload {
 export class MemoryCredentials extends CredentialProvider {
   private readonly refs = new Map<string, string>()
   private readonly records = new Map<string, CredentialRecord>()
+  /** Resolutions wait for this promise when set, so tests can hold a gateway request mid-flight. */
+  gate: Promise<void> | undefined
 
   constructor(ctx: Context, seed: Record<string, string> = {}) {
     super(ctx)
@@ -52,6 +54,7 @@ export class MemoryCredentials extends CredentialProvider {
   }
 
   protected override async resolveCredential(ref: CredentialRef): Promise<ResolvedCredential | undefined> {
+    await this.gate
     const value = this.refs.get(ref)
     return value !== undefined && value.length > 0 ? { value, source: 'memory' } : undefined
   }

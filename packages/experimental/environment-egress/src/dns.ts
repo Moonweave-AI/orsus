@@ -48,7 +48,7 @@ export function parseDnsQueryPacket(packet: Buffer): ParsedDnsQuery | undefined 
   let offset = DNS_HEADER_LEN
   const labels: string[] = []
   while (offset < packet.length) {
-    const len = packet[offset] ?? 0
+    const len = packet.readUInt8(offset)
     offset += 1
     if (len === 0) break
     // Reject compression pointers or reserved label lengths in questions.
@@ -145,30 +145,23 @@ export function buildDnsAnswerResponse(
   const answers: Buffer[] = []
   for (const addr of addresses) {
     if (query.qtype === DNS_TYPE_A && isIP(addr) === 4) {
-      const octets = addr.split('.').map(Number)
       const rr = Buffer.alloc(16)
       rr.writeUInt16BE(0xc00c, 0) // pointer to QNAME at offset 12
       rr.writeUInt16BE(DNS_TYPE_A, 2)
       rr.writeUInt16BE(DNS_CLASS_IN, 4)
       rr.writeUInt32BE(ttlSeconds, 6)
       rr.writeUInt16BE(4, 10)
-      rr[12] = octets[0] ?? 0
-      rr[13] = octets[1] ?? 0
-      rr[14] = octets[2] ?? 0
-      rr[15] = octets[3] ?? 0
+      rr.set(addr.split('.').map(Number), 12)
       answers.push(rr)
     } else if (query.qtype === DNS_TYPE_AAAA && isIP(addr) === 6) {
-      const bytes = encodeIpv6Bytes(addr)
-      if (bytes !== undefined) {
-        const rr = Buffer.alloc(28)
-        rr.writeUInt16BE(0xc00c, 0)
-        rr.writeUInt16BE(DNS_TYPE_AAAA, 2)
-        rr.writeUInt16BE(DNS_CLASS_IN, 4)
-        rr.writeUInt32BE(ttlSeconds, 6)
-        rr.writeUInt16BE(16, 10)
-        bytes.copy(rr, 12)
-        answers.push(rr)
-      }
+      const rr = Buffer.alloc(28)
+      rr.writeUInt16BE(0xc00c, 0)
+      rr.writeUInt16BE(DNS_TYPE_AAAA, 2)
+      rr.writeUInt16BE(DNS_CLASS_IN, 4)
+      rr.writeUInt32BE(ttlSeconds, 6)
+      rr.writeUInt16BE(16, 10)
+      encodeIpv6Bytes(addr).copy(rr, 12)
+      answers.push(rr)
     }
   }
   const rd = query.flags & 0x0100
@@ -181,21 +174,19 @@ export function buildDnsAnswerResponse(
   return Buffer.concat([header, question, ...answers])
 }
 
-function encodeIpv6Bytes(addr: string): Buffer | undefined {
-  const halves = addr.split('::')
-  if (halves.length > 2) return undefined
-  const left = halves[0] === '' ? [] : (halves[0]?.split(':') ?? [])
-  const right = halves.length === 2 ? (halves[1] === '' ? [] : (halves[1]?.split(':') ?? [])) : []
-  const missing = 8 - left.length - right.length
-  if (missing < 0) return undefined
-  const groups = [...left, ...Array<string>(missing).fill('0'), ...right]
-  if (groups.length !== 8) return undefined
+/** Encode an address that `isIP` accepted as IPv6, including `::` compression and an embedded dotted IPv4 tail. */
+function encodeIpv6Bytes(addr: string): Buffer {
+  const dotted = /(\d+)\.(\d+)\.(\d+)\.(\d+)$/u.exec(addr)
+  const text = dotted === null
+    ? addr
+    : `${addr.slice(0, dotted.index)}${((Number(dotted[1]) << 8) | Number(dotted[2])).toString(16)}:${((Number(dotted[3]) << 8) | Number(dotted[4])).toString(16)}`
+  const gap = text.indexOf('::')
+  const groupsOf = (part: string): string[] => part === '' ? [] : part.split(':')
+  const left = groupsOf(gap === -1 ? text : text.slice(0, gap))
+  const right = gap === -1 ? [] : groupsOf(text.slice(gap + 2))
+  const groups = [...left, ...Array<string>(8 - left.length - right.length).fill('0'), ...right]
   const out = Buffer.alloc(16)
-  for (let i = 0; i < 8; i++) {
-    const parsed = Number.parseInt(groups[i] ?? '0', 16)
-    if (Number.isNaN(parsed) || parsed < 0 || parsed > 0xffff) return undefined
-    out.writeUInt16BE(parsed, i * 2)
-  }
+  groups.forEach((group, index) => { out.writeUInt16BE(Number.parseInt(group, 16), index * 2) })
   return out
 }
 
@@ -275,7 +266,7 @@ export async function startDnsForwarder(options: DnsForwarderOptions): Promise<D
   })
 
   // Ignore late socket errors during/after close without crashing the Host process.
-  socket.on('error', () => undefined)
+  socket.on('error', ignoreSendResult)
 
   const address = socket.address()
   const endpoint: DnsForwarderEndpointInfo = {
@@ -301,11 +292,11 @@ export async function startDnsForwarder(options: DnsForwarderOptions): Promise<D
   }
 }
 
+/** Send callback: a reply that cannot be delivered to a UDP peer has nobody to report to. */
+function ignoreSendResult(): void {
+  // Nothing to do: see the doc comment.
+}
+
 function sendSafe(socket: DgramSocket, payload: Buffer, rinfo: RemoteInfo): void {
-  try {
-    socket.send(payload, rinfo.port, rinfo.address, () => undefined)
-  } catch (error: unknown) {
-    // Socket already closed during shutdown; nothing to report to the dropped peer.
-    void error
-  }
+  socket.send(payload, rinfo.port, rinfo.address, ignoreSendResult)
 }

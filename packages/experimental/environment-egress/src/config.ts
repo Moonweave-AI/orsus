@@ -326,6 +326,7 @@ function validateInjectionRule(serviceName: string, rule: CredentialInjectionRul
       }
       return { kind: 'basic', username: rule.username }
     }
+    /* v8 ignore next 2 -- closed union; `Config` validation rejects any other `kind` first. */
     default:
       return assertNever(rule)
   }
@@ -353,7 +354,9 @@ function validateGatewayService(name: string, input: GatewayServiceInput): Gatew
   try {
     upstream = new URL(input.upstream)
   } catch (error: unknown) {
-    fail(`service "${name}": \`upstream\` must be a valid HTTPS URL (${error instanceof Error ? error.message : String(error)})`)
+    // The URL parser's message restates the input; the field name and expected form are the actionable part.
+    void error
+    fail(`service "${name}": \`upstream\` must be a valid HTTPS URL`)
   }
   if (upstream.protocol !== 'https:') {
     fail(`service "${name}": \`upstream\` must use the https: protocol so credentials are only sent over TLS`)
@@ -517,7 +520,9 @@ export function resolveEgressSpec(config: Config, host: EgressHostFacts): Egress
     try {
       return new X509Certificate(pem).toString()
     } catch (error: unknown) {
-      return fail(`\`upstreamCaPems\`[${index}] must be a PEM-encoded X.509 certificate (${error instanceof Error ? error.message : String(error)})`)
+      // The parser's message can quote certificate bytes; report only which entry is invalid.
+      void error
+      return fail(`\`upstreamCaPems\`[${index}] must be a PEM-encoded X.509 certificate`)
     }
   })
 

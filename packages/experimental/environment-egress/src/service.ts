@@ -693,16 +693,21 @@ function mergeUnique(base: readonly string[], additions: readonly string[]): rea
   return Object.freeze(out)
 }
 
-async function defaultDnsResolver(hostname: string, signal?: AbortSignal): Promise<readonly string[]> {
+/**
+ * Resolve a hostname through the operating system resolver, abandoning the wait when `signal` aborts.
+ * @param hostname - normalized DNS name to resolve.
+ * @param signal - stops waiting for the lookup; `getaddrinfo` itself cannot be cancelled.
+ * @returns every resolved IPv4 and IPv6 address.
+ */
+export async function defaultDnsResolver(hostname: string, signal?: AbortSignal): Promise<readonly string[]> {
   if (signal?.aborted) throw abortError(signal)
   const pending = lookup(hostname, { all: true })
   if (signal === undefined) return (await pending).map(record => record.address)
   // `getaddrinfo` cannot be cancelled; stop waiting for it as soon as the caller aborts.
-  let onAbort: () => void = () => undefined
-  const aborted = new Promise<never>((_resolve, reject) => {
-    onAbort = () => { reject(abortError(signal)) }
-    signal.addEventListener('abort', onAbort, { once: true })
-  })
+  let rejectOnAbort!: (reason: Error) => void
+  const aborted = new Promise<never>((_resolve, reject) => { rejectOnAbort = reject })
+  const onAbort = (): void => { rejectOnAbort(abortError(signal)) }
+  signal.addEventListener('abort', onAbort, { once: true })
   try {
     return (await Promise.race([pending, aborted])).map(record => record.address)
   } finally {

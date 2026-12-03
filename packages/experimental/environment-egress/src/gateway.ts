@@ -8,7 +8,7 @@
  */
 
 import { createHash, timingSafeEqual } from 'node:crypto'
-import { chmod, lstat, mkdir, rm, unlink } from 'node:fs/promises'
+import { chmod, mkdir, rm } from 'node:fs/promises'
 import { createServer, type ClientRequest, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { request as httpsRequest, type RequestOptions as HttpsRequestOptions } from 'node:https'
 import type { AddressInfo, Server as TcpServer, Socket } from 'node:net'
@@ -111,7 +111,7 @@ export async function startGatewayServer(runtime: GatewayRuntimeContext): Promis
 
   await mkdir(runtime.spec.socketRoot, { recursive: true, mode: 0o700 })
   await mkdir(envDir, { recursive: true, mode: 0o700 })
-  await unlinkIfPresent(socketPath)
+  await rm(socketPath, { force: true })
 
   const unixSockets = new Set<Socket>()
   const tcpSockets = new Set<Socket>()
@@ -123,6 +123,7 @@ export async function startGatewayServer(runtime: GatewayRuntimeContext): Promis
   const makeHandler = (requireToken: boolean) => (req: IncomingMessage, res: ServerResponse): void => {
     const task: Promise<void> = handleGatewayRequest(runtime, state, requireToken, req, res)
       .catch((error: unknown) => {
+        /* v8 ignore next 4 -- defensive: no handler step throws after the response head is written. */
         if (res.headersSent) {
           res.destroy()
           return
@@ -131,7 +132,7 @@ export async function startGatewayServer(runtime: GatewayRuntimeContext): Promis
           ? error
           : new EgressError('Credential gateway request failed.', 'EGRESS_UPSTREAM_ERROR', { cause: error })
         const tooLarge = error instanceof RequestBodyTooLargeError
-        writeJsonError(res, tooLarge ? 413 : statusForError(egressErr), egressErr, tooLarge)
+        writeJsonError(res, tooLarge ? 413 : (egressErr.code === 'EGRESS_CLOSED' ? 503 : 502), egressErr, tooLarge)
       })
       .finally(() => { inFlight.delete(task) })
     inFlight.add(task)
@@ -149,7 +150,7 @@ export async function startGatewayServer(runtime: GatewayRuntimeContext): Promis
       closeTrackedServer(unixServer, unixSockets),
     ])
     await Promise.allSettled([...inFlight])
-    await cleanupSocketDirectory(envDir, socketPath)
+    await rm(envDir, { recursive: true, force: true })
   }
 
   try {
@@ -193,8 +194,8 @@ async function handleGatewayRequest(
   req: IncomingMessage,
   res: ServerResponse,
 ): Promise<void> {
-  const rawUrl = req.url ?? '/'
-  const method = (req.method ?? 'GET').toUpperCase()
+  const rawUrl = String(req.url)
+  const method = String(req.method).toUpperCase()
   const policy = runtime.readPolicy()
   const tainted = runtime.isTainted()
   const effectivePosture: EgressPosture = policy.posture === 'disabled'
@@ -588,6 +589,7 @@ function buildUpstreamRequest(
     : (service.inject.kind === 'basic' ? 'authorization' : undefined)
 
   for (const [rawKey, value] of Object.entries(incomingHeaders)) {
+    /* v8 ignore next -- parsed request headers are never undefined; the type only marks them optional. */
     if (value === undefined) continue
     const key = rawKey.toLowerCase()
     if (HOP_BY_HOP_HEADERS.has(key) || key === 'authorization' || key === GATEWAY_TOKEN_HEADER) continue
@@ -613,6 +615,7 @@ function buildUpstreamRequest(
       headers.authorization = `Basic ${encoded}`
       break
     }
+    /* v8 ignore next 2 -- closed union checked by the compiler. */
     default:
       assertNever(service.inject)
   }
@@ -660,10 +663,10 @@ async function forwardToUpstreamHttps(
   const redactions = secretRepresentations(secretValue)
 
   await new Promise<void>((resolve) => {
-    let settled = false
     const upstreamReq = httpsRequest(requestOptions, (upstreamRes) => {
       const outHeaders: Record<string, string | string[]> = {}
       for (const [rawKey, value] of Object.entries(upstreamRes.headers)) {
+        /* v8 ignore next -- parsed response headers are never undefined; the type only marks them optional. */
         if (value === undefined) continue
         const key = rawKey.toLowerCase()
         if (HOP_BY_HOP_HEADERS.has(key)) continue
@@ -671,17 +674,13 @@ async function forwardToUpstreamHttps(
           ? value.map(item => redactSecret(item, redactions))
           : redactSecret(value, redactions)
       }
-      clientRes.writeHead(upstreamRes.statusCode ?? 502, outHeaders)
+      clientRes.writeHead(upstreamRes.statusCode as number, outHeaders)
       upstreamRes.pipe(clientRes)
-      upstreamRes.on('error', () => {
-        if (!clientRes.writableEnded) clientRes.destroy()
-      })
+      upstreamRes.on('error', () => { clientRes.destroy() })
     })
     state.upstreamRequests.add(upstreamReq)
 
     const done = (): void => {
-      if (settled) return
-      settled = true
       state.upstreamRequests.delete(upstreamReq)
       resolve()
     }
@@ -742,28 +741,23 @@ async function readBoundedBody(req: IncomingMessage, maxBytes: number): Promise<
   return await new Promise<Buffer>((resolve, reject) => {
     const chunks: Buffer[] = []
     let total = 0
-    let done = false
 
-    req.on('data', (chunk: Buffer) => {
-      if (done) return
+    const onEnd = (): void => { resolve(Buffer.concat(chunks)) }
+    const onData = (chunk: Buffer): void => {
       total += chunk.length
-      if (total > maxBytes) {
-        done = true
-        // Keep reading and discarding so the 413 reply is delivered before the connection closes.
-        chunks.length = 0
-        reject(new RequestBodyTooLargeError(`Gateway request body exceeds limit of ${maxBytes} bytes.`, 'EGRESS_INPUT_INVALID'))
+      if (total <= maxBytes) {
+        chunks.push(chunk)
         return
       }
-      chunks.push(chunk)
-    })
-    req.on('end', () => {
-      if (done) return
-      done = true
-      resolve(Buffer.concat(chunks))
-    })
-    req.on('error', (error: Error) => {
-      if (done) return
-      done = true
+      req.off('data', onData)
+      req.off('end', onEnd)
+      // Discard the rest of the body so the 413 reply is delivered before the connection closes.
+      req.resume()
+      reject(new RequestBodyTooLargeError(`Gateway request body exceeds limit of ${maxBytes} bytes.`, 'EGRESS_INPUT_INVALID'))
+    }
+    req.on('data', onData)
+    req.once('end', onEnd)
+    req.once('error', (error: Error) => {
       reject(new EgressError('Failed to read gateway request body.', 'EGRESS_UPSTREAM_ERROR', { cause: error }))
     })
   })
@@ -826,26 +820,6 @@ function tokenMatches(presented: string | string[] | undefined, expected: string
   return timingSafeEqual(left, right)
 }
 
-function statusForError(error: EgressError): number {
-  switch (error.code) {
-    case 'EGRESS_DENIED':
-    case 'CREDENTIAL_NOT_GRANTED':
-      return 403
-    case 'EGRESS_INPUT_INVALID':
-      return 400
-    case 'EGRESS_POLICY_NOT_FOUND':
-      return 404
-    case 'EGRESS_CONFLICT':
-      return 409
-    case 'EGRESS_CLOSED':
-      return 503
-    case 'EGRESS_UPSTREAM_ERROR':
-      return 502
-    default:
-      return assertNever(error.code)
-  }
-}
-
 function createTrackedServer(
   handler: (req: IncomingMessage, res: ServerResponse) => void,
   sockets: Set<Socket>,
@@ -891,29 +865,4 @@ async function closeTrackedServer(server: Server | undefined, sockets: Set<Socke
     server.closeAllConnections()
     for (const socket of [...sockets]) socket.destroy()
   })
-}
-
-async function unlinkIfPresent(path: string): Promise<void> {
-  try {
-    const stats = await lstat(path)
-    if (stats.isSymbolicLink() || stats.isSocket() || stats.isFile()) {
-      await unlink(path)
-    }
-  } catch (error: unknown) {
-    // Missing path before bind or after cleanup is expected; rethrow permission or I/O failures.
-    if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT') return
-    throw error
-  }
-}
-
-async function cleanupSocketDirectory(envDir: string, socketPath: string): Promise<void> {
-  await unlinkIfPresent(socketPath).catch(() => undefined)
-  try {
-    const stats = await lstat(envDir)
-    if (stats.isSymbolicLink()) await unlink(envDir)
-    else if (stats.isDirectory()) await rm(envDir, { recursive: true, force: true })
-  } catch (error: unknown) {
-    // Directory already absent during teardown.
-    if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT') return
-  }
 }
