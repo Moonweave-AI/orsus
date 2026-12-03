@@ -1,0 +1,103 @@
+/**
+ * Typed structured errors raised by `ctx.environments` and its providers.
+ * @module @moonweaveai/dsh-experimental-environment/errors
+ */
+
+import { HarnessError } from '@moonweaveai/dsh-llm'
+import type {
+  EnvironmentId,
+  EnvironmentLeaseId,
+  EnvironmentProviderKind,
+  EnvironmentSnapshotId,
+  EnvironmentState,
+  ProviderProbeOutcome,
+} from './types.ts'
+
+/**
+ * Stable machine-routable failure codes for the environment subsystem.
+ *
+ * - `ENVIRONMENT_PROVIDER_UNAVAILABLE`: no candidate provider passed `probe()`, or the record's provider is not registered.
+ * - `ENVIRONMENT_CAPACITY`: host limits (`maxRunningEnvironments` or `maxTotalMemoryMiB`) prevented a start or timed out the wait queue.
+ * - `ENVIRONMENT_NOT_FOUND`: referenced environment id does not exist.
+ * - `ENVIRONMENT_LEASE_EXPIRED`: lease handle was released, expired, or invalidated by suspension, destruction, or disposal.
+ * - `IMAGE_NOT_PINNED`: image reference is missing or lacks a cryptographic digest pin.
+ * - `ENVIRONMENT_CONFLICT`: compare-and-swap on `revision` detected a concurrent modification.
+ * - `ENVIRONMENT_INVALID_STATE`: requested lifecycle operation is not allowed in the environment's current state.
+ * - `ENVIRONMENT_PROVIDER_EXISTS`: duplicate provider registration for the same `kind`.
+ * - `ENVIRONMENT_SNAPSHOT_NOT_FOUND`: referenced snapshot id does not exist or belongs to another environment.
+ * - `ENVIRONMENT_UNSUPPORTED_OPERATION`: provider does not implement an optional operation (`snapshot` or `restore`).
+ * - `ENVIRONMENT_INPUT_INVALID`: caller-supplied request, patch, owner, actor, holder, or volume is invalid.
+ * - `ENVIRONMENT_CLOSED`: operation requested after the environment service disposed.
+ */
+export type EnvironmentErrorCode =
+  | 'ENVIRONMENT_PROVIDER_UNAVAILABLE'
+  | 'ENVIRONMENT_CAPACITY'
+  | 'ENVIRONMENT_NOT_FOUND'
+  | 'ENVIRONMENT_LEASE_EXPIRED'
+  | 'IMAGE_NOT_PINNED'
+  | 'ENVIRONMENT_CONFLICT'
+  | 'ENVIRONMENT_INVALID_STATE'
+  | 'ENVIRONMENT_PROVIDER_EXISTS'
+  | 'ENVIRONMENT_SNAPSHOT_NOT_FOUND'
+  | 'ENVIRONMENT_UNSUPPORTED_OPERATION'
+  | 'ENVIRONMENT_INPUT_INVALID'
+  | 'ENVIRONMENT_CLOSED'
+
+/** Structured diagnostic context attached to an {@link EnvironmentError}. */
+export interface EnvironmentErrorOptions extends ErrorOptions {
+  /** Target environment id, when the failure concerns one. */
+  readonly environmentId?: EnvironmentId | undefined
+  /** Target lease id, when the failure concerns one. */
+  readonly leaseId?: EnvironmentLeaseId | undefined
+  /** Target snapshot id, when the failure concerns one. */
+  readonly snapshotId?: EnvironmentSnapshotId | undefined
+  /** Provider kind involved in the failure, when applicable. */
+  readonly provider?: EnvironmentProviderKind | undefined
+  /** Current environment state that rejected the operation, when applicable. */
+  readonly state?: EnvironmentState | undefined
+  /** Expected revision supplied to a compare-and-swap write. */
+  readonly expectedRevision?: number | undefined
+  /** Stored revision observed during a compare-and-swap conflict. */
+  readonly actualRevision?: number | undefined
+  /** Probe results collected across every candidate provider during `resolve()`. */
+  readonly probeResults?: readonly ProviderProbeOutcome[] | undefined
+}
+
+/** Structured failure raised by `ctx.environments` and environment providers. */
+export class EnvironmentError extends HarnessError {
+  declare readonly code: EnvironmentErrorCode
+  /** Target environment id, or `undefined` when not scoped to one environment. */
+  readonly environmentId: EnvironmentId | undefined
+  /** Target lease id, or `undefined` when not scoped to one lease. */
+  readonly leaseId: EnvironmentLeaseId | undefined
+  /** Target snapshot id, or `undefined` when not scoped to one snapshot. */
+  readonly snapshotId: EnvironmentSnapshotId | undefined
+  /** Provider kind, or `undefined` when not scoped to one provider. */
+  readonly provider: EnvironmentProviderKind | undefined
+  /** Observed environment state, or `undefined` when not a state refusal. */
+  readonly state: EnvironmentState | undefined
+  /** Expected CAS revision, or `undefined` when not a CAS conflict. */
+  readonly expectedRevision: number | undefined
+  /** Actual stored CAS revision, or `undefined` when not a CAS conflict. */
+  readonly actualRevision: number | undefined
+  /** Probe outcomes collected during `resolve()`, or `undefined` for other errors. */
+  readonly probeResults: readonly ProviderProbeOutcome[] | undefined
+
+  /**
+   * @param message - actionable description of what failed.
+   * @param code - stable failure code.
+   * @param options - optional structured diagnostic fields and causal error.
+   */
+  constructor(message: string, code: EnvironmentErrorCode, options?: EnvironmentErrorOptions) {
+    super(message, code, options)
+    this.name = 'EnvironmentError'
+    this.environmentId = options?.environmentId
+    this.leaseId = options?.leaseId
+    this.snapshotId = options?.snapshotId
+    this.provider = options?.provider
+    this.state = options?.state
+    this.expectedRevision = options?.expectedRevision
+    this.actualRevision = options?.actualRevision
+    this.probeResults = options?.probeResults
+  }
+}
