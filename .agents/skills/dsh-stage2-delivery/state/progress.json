@@ -72,6 +72,18 @@
   "S1-2": {
    "branch": "s2/S1/S1-2",
    "started": "2026-12-03"
+  },
+  "G-S0-fix-5": {
+   "branch": "s2/S0/G-S0-fix-5",
+   "started": "2026-12-03"
+  },
+  "G-S0-fix-6": {
+   "branch": "s2/S0/G-S0-fix-6",
+   "started": "2026-12-03"
+  },
+  "G-S0-fix-7": {
+   "branch": "s2/S0/G-S0-fix-7",
+   "started": "2026-12-03"
   }
  },
  "parked": {
@@ -160,6 +172,18 @@
   "G-S0-fix-4": {
    "source": "post-merge checks of S0-2e and S1-6",
    "scope": "client-ui-work projects-list-page test regression from S0-2e; 4 jscpd clones in environment and environment-ssh"
+  },
+  "G-S0-fix-5": {
+   "source": "quiet coverage rerun vs v7 base",
+   "scope": "10 test files failing on s2/integration but not (or less) on org/v7/integration"
+  },
+  "G-S0-fix-6": {
+   "source": "quiet coverage rerun vs v7 base",
+   "scope": "pre-existing v7 test failures in apps/desktop and client UI packages"
+  },
+  "G-S0-fix-7": {
+   "source": "quiet coverage rerun vs v7 base",
+   "scope": "pre-existing v7 test failures in backend packages and scripts"
   }
  },
  "approvedDecisions": {
