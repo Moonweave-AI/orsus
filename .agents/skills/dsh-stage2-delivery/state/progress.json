@@ -54,19 +54,23 @@
   "G-S0-fix-2": {
    "branch": "s2/G/G-S0-fix-2",
    "merged": "2026-12-03"
+  },
+  "S0-2e": {
+   "branch": "s2/S0/S0-2e",
+   "merged": "2026-12-03"
+  },
+  "S1-6": {
+   "branch": "s2/S1/S1-6",
+   "merged": "2026-12-03"
   }
  },
  "inProgress": {
-  "S0-2e": {
-   "branch": "s2/S0/S0-2e",
-   "started": "2026-12-03"
-  },
   "S1-2": {
    "branch": "s2/S1/S1-2",
    "started": "2026-12-03"
   },
-  "S1-6": {
-   "branch": "s2/S1/S1-6",
+  "G-S0-fix-4": {
+   "branch": "s2/S0/G-S0-fix-4",
    "started": "2026-12-03"
   }
  },
@@ -152,6 +156,10 @@
   "S0-2f": {
    "source": "integration gate recheck after S0-2a..d",
    "scope": "unknown casts in user-approval tests, WelcomePage lint, session-workbench ./paths export and files list (publint), stale config and persistence catalogs"
+  },
+  "G-S0-fix-4": {
+   "source": "post-merge checks of S0-2e and S1-6",
+   "scope": "client-ui-work projects-list-page test regression from S0-2e; 4 jscpd clones in environment and environment-ssh"
   }
  },
  "approvedDecisions": {
