@@ -8,7 +8,7 @@ import type { HumanInboxService, InboxItemId } from '@moonweaveai/dsh-experiment
 import type { PrincipalId, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import { SessionId } from '@moonweaveai/dsh-session/types'
 import { AutonomyNoRecipient } from './errors.ts'
-import { AutonomyDraftId, type AutonomyActionRecord, type AutonomyInboxPort } from './types.ts'
+import { AutonomyDraftId, MEMORY_CONFIRMATION_SECTION, type AutonomyActionRecord, type AutonomyInboxPort } from './types.ts'
 
 /**
  * Human recipients of a resident's escalations.
@@ -44,14 +44,27 @@ export function createHumanInboxPort(
   maxArgumentChars: number,
 ): AutonomyInboxPort {
   const openDrafts = new Map<string, InboxItemId>()
-  const to = (record: AutonomyActionRecord): readonly PrincipalId[] => {
-    const named = recipients(record.residentId)
+  const recipientsOf = (resident: ResidentId): readonly PrincipalId[] => {
+    const named = recipients(resident)
     const chosen = named.length > 0 ? named : fallback
-    if (chosen.length === 0) throw new AutonomyNoRecipient(record.residentId)
+    if (chosen.length === 0) throw new AutonomyNoRecipient(resident)
     return chosen
   }
+  const to = (record: AutonomyActionRecord): readonly PrincipalId[] => recipientsOf(record.residentId)
   return {
     describeApproval: detail => inbox.describeToolApproval(detail),
+    async postMemoryConfirmation(request) {
+      const item = await inbox.post({
+        kind: 'proposal',
+        to: recipientsOf(request.residentId),
+        from: { kind: 'agent', resident: request.residentId },
+        title: 'Confirm a remembered fact as verified',
+        body: `Resident ${request.residentId} asks you to confirm: ${request.statement}`,
+        basis: { trigger: `session ${request.session}`, facts: [request.fact] },
+        section: MEMORY_CONFIRMATION_SECTION,
+      })
+      return item.id
+    },
     async postDraft(record) {
       const key = createHash('sha256').update(JSON.stringify([record.residentId, record.toolName, record.arguments])).digest('hex')
       for (const [other, id] of openDrafts) if (inbox.get(id)?.state !== 'open') openDrafts.delete(other)

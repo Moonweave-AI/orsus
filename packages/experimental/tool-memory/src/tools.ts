@@ -1,8 +1,11 @@
 /** Definitions of the three memory tools over `ctx.memory` and `ctx.residentMemory`. */
 
 import type { Agent } from '@moonweaveai/dsh-agent'
-import { FactId, type MemoryItem, type MemoryService, type MemorySource, type ResidentId } from '@moonweaveai/dsh-experimental-memory'
-import type { ToolCallId } from '@moonweaveai/dsh-llm/brand'
+import type { AutonomyService, MemoryConfirmationRequest } from '@moonweaveai/dsh-experimental-autonomy'
+import {
+  FactId, leastTrusted, type MemoryItem, type MemoryService, type MemorySource, type ResidentId, type Trust,
+} from '@moonweaveai/dsh-experimental-memory'
+import { ToolCallId } from '@moonweaveai/dsh-llm/brand'
 import type { Session, SessionEvent, SessionSeq } from '@moonweaveai/dsh-session'
 import { defineTool, type ToolDefinition, type ToolRunContext } from '@moonweaveai/dsh-tools'
 import { MemoryToolError } from './errors.ts'
@@ -39,6 +42,13 @@ export interface MemoryToolDeps {
   readonly sources: CallSources
   /** The current instant; replaceable so tests control time. */
   readonly now: () => Date
+  /**
+   * The autonomy service, read at each call. Without it no turn trust exists: a remembered fact is stored at
+   * `internal`, a recall marks nothing, and a confirmation request fails.
+   */
+  readonly autonomy: () => Pick<AutonomyService, 'turnToken' | 'noteInput' | 'turnUntrusted' | 'requestMemoryConfirmation'> | undefined
+  /** Tools whose results may support an `internal` fact when a call cites them; every other cited result is `untrusted`. */
+  readonly trustedResultTools: ReadonlySet<string>
 }
 
 const SCORE_DECIMALS = 10_000
@@ -84,6 +94,27 @@ export interface CallSources {
    * @throws {MemoryToolError} `MEMORY_TOOL_NO_SOURCE_EVENT` when no `tool/call` event was observed for the call.
    */
   sourceOf(session: Session, exec: ToolRunContext): MemorySource
+  /**
+   * Record that a call's result carried untrusted content, so a later citation of it stays untrusted.
+   * @param session - the calling Session.
+   * @param callId - the model-requested call whose result carried it.
+   */
+  markUntrustedResult(session: Session, callId: ToolCallId): void
+  /**
+   * Judge the trust of a cited tool result.
+   * @param session - the citing Session.
+   * @param callId - the cited call.
+   * @param trustedTools - tool names whose results are `internal`.
+   * @returns `internal` only for an observed call of a trusted tool whose result carried no untrusted content;
+   * `untrusted` for every other call, including one this ledger never observed.
+   */
+  resultTrustOf(session: Session, callId: ToolCallId, trustedTools: ReadonlySet<string>): Trust
+}
+
+/** What the ledger keeps of one observed call. */
+interface ObservedCall {
+  readonly tool: string
+  untrustedResult: boolean
 }
 
 /**
@@ -92,12 +123,16 @@ export interface CallSources {
  */
 export function createCallSources(): CallSources {
   const sessions = new WeakMap<Session, Map<ToolCallId, SessionSeq>>()
+  const observed = new WeakMap<Session, Map<ToolCallId, ObservedCall>>()
   return {
     observe(session, event) {
       if (event.type === 'tool/call') {
         const calls = sessions.get(session) ?? new Map<ToolCallId, SessionSeq>()
         calls.set(event.data.callId, event.seq)
         sessions.set(session, calls)
+        const known = observed.get(session) ?? new Map<ToolCallId, ObservedCall>()
+        known.set(event.data.callId, { tool: event.data.name, untrustedResult: false })
+        observed.set(session, known)
       } else if (event.type === 'tool/result') {
         sessions.get(session)?.delete(event.data.message.toolCallId)
       }
@@ -108,6 +143,14 @@ export function createCallSources(): CallSources {
         throw new MemoryToolError('No logged tool call carries this request, so the fact has no source event to cite.', 'MEMORY_TOOL_NO_SOURCE_EVENT')
       }
       return { session: session.id, seq }
+    },
+    markUntrustedResult(session, callId) {
+      const call = observed.get(session)?.get(callId)
+      if (call !== undefined) call.untrustedResult = true
+    },
+    resultTrustOf(session, callId, trustedTools) {
+      const call = observed.get(session)?.get(callId)
+      return call !== undefined && !call.untrustedResult && trustedTools.has(call.tool) ? 'internal' : 'untrusted'
     },
   }
 }
@@ -127,6 +170,32 @@ function recalledItem(item: MemoryItem) {
     trust: item.trust,
     untrusted: item.untrustedMarker,
     score: roundScore(item.score),
+  }
+}
+
+/**
+ * Decide the trust a remembered fact is stored at: the least trusted of the turn's inputs and every cited result,
+ * never above `internal`. Only a human confirmation raises it to `verified`.
+ */
+function storedTrust(deps: MemoryToolDeps, session: Session, cites: readonly string[]): Trust {
+  const autonomy = deps.autonomy()
+  const turn: Trust = autonomy === undefined || autonomy.turnUntrusted?.(session) === false ? 'internal' : 'untrusted'
+  const cited = cites.map(id => deps.sources.resultTrustOf(session, ToolCallId(id), deps.trustedResultTools))
+  return leastTrusted(['internal', turn, ...cited])
+}
+
+/** Post the confirmation item; a failure names the fact that was already stored. */
+async function requestConfirmation(
+  post: (request: MemoryConfirmationRequest) => Promise<string>, request: MemoryConfirmationRequest, id: FactId, trust: Trust,
+): Promise<string> {
+  try {
+    return await post(request)
+  } catch (cause) {
+    throw new MemoryToolError(
+      `The fact was stored as ${id} with trust ${trust}, but the confirmation request failed, so it stays unconfirmed.`,
+      'MEMORY_TOOL_CONFIRMATION_FAILED',
+      { cause },
+    )
   }
 }
 
@@ -154,7 +223,18 @@ export function createMemoryTools(deps: MemoryToolDeps): [ToolDefinition, ToolDe
       const limit = checkRecallLimit(args.limit, limits)
       const resident = await residentOf(deps, agent)
       exec.signal.throwIfAborted()
+      const autonomy = deps.autonomy()
+      const token = autonomy?.turnToken(agent.session)
       const items = await services.memory.recall({ resident, text: query, asOf: now(), limit, recordUse: deps.recordsUse(resident) })
+      if (items.some(item => item.untrustedMarker)) {
+        sources.markUntrustedResult(agent.session, exec.rootCallId)
+        if (autonomy !== undefined && (token === undefined || !autonomy.noteInput(agent.session, token, 'untrusted'))) {
+          throw new MemoryToolError(
+            'The recalled facts include untrusted content but the turn could not be marked untrusted, so none are returned. Retry in a live turn.',
+            'MEMORY_TOOL_TURN_UNAVAILABLE',
+          )
+        }
+      }
       return { limit, count: items.length, items: items.map(recalledItem) }
     },
     presentCall: presentRecallCall,
@@ -177,14 +257,26 @@ export function createMemoryTools(deps: MemoryToolDeps): [ToolDefinition, ToolDe
       const validFrom = args.validFrom === undefined ? now() : parseValidFrom(args.validFrom)
       const resident = await residentOf(deps, agent)
       const source = sources.sourceOf(agent.session, exec)
+      const confirm = args.requestVerified === true ? deps.autonomy()?.requestMemoryConfirmation : undefined
+      if (args.requestVerified === true && confirm === undefined) {
+        throw new MemoryToolError(
+          'Verified storage needs a human to confirm the fact and no confirmation inbox is available. Store the fact without requestVerified.',
+          'MEMORY_TOOL_CONFIRMATION_UNAVAILABLE',
+        )
+      }
+      const trust = storedTrust(deps, agent.session, args.cites ?? [])
       exec.signal.throwIfAborted()
-      const id = await services.memory.remember({ resident, statement, entities, validFrom, source, trust: 'internal' })
+      const id = await services.memory.remember({ resident, statement, entities, validFrom, source, trust })
+      const confirmation = confirm === undefined
+        ? undefined
+        : await requestConfirmation(confirm, { residentId: resident, fact: id, statement, session: agent.session.id }, id, trust)
       return {
         id,
         entities,
         validFrom: validFrom.toISOString(),
         source: sourceView(source),
-        trust: 'internal' as const,
+        trust,
+        ...confirmation === undefined ? {} : { confirmation },
       }
     },
     presentCall: presentRememberCall,

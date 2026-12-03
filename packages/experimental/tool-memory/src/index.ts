@@ -34,6 +34,8 @@ export interface Config {
   maxTextChars: number
   /** Most entities one remembered fact may name. */
   maxEntities: number
+  /** Tool names whose results may support an `internal` fact when cited; any other cited result makes it `untrusted`. */
+  trustedResultTools: string[]
 }
 
 /** Limits as written in cordis.yml; absent fields take the defaults of {@link Config}. */
@@ -45,6 +47,7 @@ export const Config: z<ConfigInput, Config> = z.object({
   maxRecallLimit: z.number().step(1).min(1).default(25),
   maxTextChars: z.number().step(1).min(1).default(1000),
   maxEntities: z.number().step(1).min(1).default(16),
+  trustedResultTools: z.array(String).default([]),
 })
 
 /**
@@ -63,7 +66,15 @@ export function apply(ctx: Context, config: Config): void {
     const view = ctx.get('residents')?.get(resident)
     return view !== undefined && pluginPermission(view.charter.capabilities, plugin) === 'write'
   }
-  const [recall, ...writes] = createMemoryTools({ services: ctx, limits: config, sources, now: () => new Date(), recordsUse })
+  const [recall, ...writes] = createMemoryTools({
+    services: ctx,
+    limits: config,
+    sources,
+    now: () => new Date(),
+    recordsUse,
+    autonomy: () => ctx.get('autonomy'),
+    trustedResultTools: new Set(config.trustedResultTools),
+  })
   ctx.tools.register(recall)
   ctx.tools.attestEffect(recall, { plugin, effect: 'read' })
   for (const tool of writes) {
@@ -73,5 +84,9 @@ export function apply(ctx: Context, config: Config): void {
   // The writes change the resident's own memory pages and requests; they send nothing outside the Host.
   ctx.inject(['autonomy'], (scope) => {
     for (const tool of writes) scope.effect(() => scope.autonomy.declare(tool.name, 'write-domain'))
+    // A human approval of a confirmation item raises the named fact to `verified`.
+    scope.effect(() => scope.autonomy.registerMemoryConfirmation?.(async ({ residentId, fact }) => {
+      await ctx.memory.confirmFact(residentId, fact, new Date())
+    }))
   })
 }

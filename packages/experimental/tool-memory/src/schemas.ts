@@ -73,13 +73,25 @@ export const REMEMBER_PARAMETERS = {
     description: 'Names the fact is about, such as people, projects, or systems. May be empty.',
   },
   validFrom: { type: 'string', description: 'ISO 8601 date or date-time the fact became true. Omit for now.' },
+  cites: {
+    type: 'array',
+    items: { type: 'string' },
+    description: 'Ids of the earlier tool calls whose results this fact relies on. A fact that relies on fetched or received content is stored untrusted.',
+  },
+  requestVerified: {
+    type: 'boolean',
+    description: 'Ask a human to confirm the fact. It is stored as internal until a human confirms it.',
+  },
 } as const
 
 /** Result of `memory_remember`. */
 export const REMEMBER_OUTPUT = {
   type: 'object',
   additionalProperties: false,
-  properties: FACT_PROPERTIES,
+  properties: {
+    ...FACT_PROPERTIES,
+    confirmation: { type: 'string', description: 'Id of the pending confirmation item; present only when verified storage was requested.' },
+  },
 } as const
 
 /** Parameters of `memory_request_forget`. */

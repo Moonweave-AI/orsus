@@ -15,6 +15,7 @@ import type {} from '@moonweaveai/dsh-experimental-resident'
 import type {} from '@moonweaveai/dsh-session-query'
 import { SessionId, type Session, type SessionSeq } from '@moonweaveai/dsh-session'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
+import { residentBindingForSession } from '@moonweaveai/dsh-experimental-resident'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import type { watchdogDomainSpec } from './schema.ts'
 import { WatchdogAlertUnavailable, WatchdogClosed } from './errors.ts'
@@ -71,6 +72,8 @@ export interface WatchdogHostServiceOptions {
 export class WatchdogHostServiceImpl implements WatchdogHostService {
   private readonly tracker: TurnTracker
   private readonly deliveries = new Map<WatchdogIncidentId, Promise<void>>()
+  /** Residents already reported per Session, so one Session raises one archived-identity incident per resident. */
+  private readonly archivedReported = new WeakMap<Session, Set<ResidentId>>()
   private closed = false
 
   /**
@@ -87,6 +90,7 @@ export class WatchdogHostServiceImpl implements WatchdogHostService {
     this.tracker = new TurnTracker(new Set(options.externalSendTools))
     ctx.on('session/event', (session, event) => {
       this.tracker.observe(session, event)
+      if (event.type === 'tool/call') void this.recordArchivedIdentity(session, event.data.name)
     })
     ctx.on('session/disposed', (session) => {
       this.tracker.forget(session)
@@ -125,6 +129,50 @@ export class WatchdogHostServiceImpl implements WatchdogHostService {
       })
     } catch (error) {
       this.ctx.logger.warn('Watchdog could not record a goal-hijack incident.', { session: sessionId, error })
+    }
+  }
+
+  /**
+   * Record an incident when a Session acts under a resident that is archived. The resident is the one bound to the
+   * Session or its nearest bound ancestor. Evidence names the tool, resident, and Session, never the arguments.
+   * Without the resident registry or the binding service nothing can be judged, so nothing is recorded.
+   * @param session - the Session that requested a tool call.
+   * @param toolName - the requested tool.
+   */
+  private async recordArchivedIdentity(session: Session, toolName: string): Promise<void> {
+    const bindings = this.ctx.get('residentBindings')
+    const residents = this.ctx.get('residents')
+    if (bindings === undefined || residents === undefined) return
+    let residentId: ResidentId | undefined
+    try {
+      residentId = residentBindingForSession(bindings, session, id => this.ctx.sessions.get(id))?.residentId
+    } catch (error) {
+      // An unreadable ancestor chain cannot show whose identity the Session uses; other Sessions are unaffected.
+      this.ctx.logger.warn('Watchdog could not resolve the resident of a Session.', { session: session.id, error })
+      return
+    }
+    if (residentId === undefined || residents.get(residentId)?.state !== 'archived') return
+    const reported = this.archivedReported.get(session) ?? new Set<ResidentId>()
+    if (reported.has(residentId)) return
+    reported.add(residentId)
+    this.archivedReported.set(session, reported)
+    try {
+      await this.notify({
+        item: {
+          incidentId: WatchdogIncidentId(`archived-identity:${session.id}:${residentId}`),
+          title: 'A Session acted under an archived resident',
+          body: `Session ${session.id} requested '${toolName}' as archived resident ${residentId}.`,
+          kind: 'alert',
+          rule: 'archived-identity-acted',
+          action: 'notify',
+          target: residentId,
+          residentId,
+          evidence: { toolName, session: session.id, violation: 'archived-identity-acted' },
+        },
+      })
+    } catch (error) {
+      reported.delete(residentId)
+      this.ctx.logger.warn('Watchdog could not record an archived-identity incident.', { session: session.id, error })
     }
   }
 

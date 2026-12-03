@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This package gives a resident's model three tools over `ctx.memory`: `memory_recall` searches the facts that hold now, `memory_remember` stores one fact at internal trust, and `memory_request_forget` asks for a wrong fact to be withdrawn. Every call acts on the resident that owns the calling Session; a Session that no resident owns is refused. Each result is canonical JSON that the Session log keeps, so the model-visible text and the UI card can be rebuilt from the log. The package is published under its experimental name and provides no stability guarantee.
+This package gives a resident's model three tools over `ctx.memory`: `memory_recall` searches the facts that hold now, `memory_remember` stores one fact at the least trusted of the turn's input and the results it cites, never above internal, and `memory_request_forget` asks for a wrong fact to be withdrawn. Every call acts on the resident that owns the calling Session; a Session that no resident owns is refused. Each result is canonical JSON that the Session log keeps, so the model-visible text and the UI card can be rebuilt from the log. The package is published under its experimental name and provides no stability guarantee.
 
 ## Table of Contents
 
@@ -41,13 +41,14 @@ Mount this package with a `ctx.memory` provider and the [resident package](../re
 | `maxRecallLimit` | 25 | Most facts one recall may request |
 | `maxTextChars` | 1000 | Longest query, statement, reason, or entity name, counted in UTF-16 code units (`String.length`) |
 | `maxEntities` | 16 | Most entities one remembered fact may name |
+| `trustedResultTools` | `[]` | Tool names whose results may support an `internal` fact when `memory_remember` cites them |
 
 A `defaultRecallLimit` above `maxRecallLimit` fails at load with `MEMORY_TOOL_INVALID_CONFIG`. The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-experimental-tool-memory) is the exhaustive source for the fields.
 
 ### What the tools do
 
-- **`memory_recall { query, limit? }`** returns the facts that hold at the call instant, best match first, each with its source Session event, trust level, an `untrusted` marker, and a rounded score. The `limit` description states the default and maximum from the configuration. The result states the limit applied. `memory_recall` is attested as a read: unless the resident's permission for this plugin is `write`, the call asks the provider not to record the use, so recalled facts do not gain protection from decay. The query still goes to the provider, which can send it to its embedding service.
-- **`memory_remember { statement, entities, validFrom? }`** stores one fact for the calling resident. The tool fills the source from the calling Session and the `tool/call` event that carries the call, and always writes trust `internal`. `entities` may be an empty array. `validFrom` defaults to now and accepts an ISO 8601 date or date-time. Entity names are trimmed and de-duplicated without regard to case.
+- **`memory_recall { query, limit? }`** returns the facts that hold at the call instant, best match first, each with its source Session event, trust level, an `untrusted` marker, and a rounded score. The `limit` description states the default and maximum from the configuration. The result states the limit applied. `memory_recall` is attested as a read: unless the resident's permission for this plugin is `write`, the call asks the provider not to record the use, so recalled facts do not gain protection from decay. The query still goes to the provider, which can send it to its embedding service. When a recalled fact is `untrusted`, the tool marks the turn untrusted through `ctx.autonomy.noteInput`, which caps the effective autonomy level at L1 for the rest of the turn; if the turn cannot be marked, the call fails and returns no facts.
+- **`memory_remember { statement, entities, validFrom?, cites?, requestVerified? }`** stores one fact for the calling resident. The tool fills the source from the calling Session and the `tool/call` event that carries the call. The stored trust is the least trusted of the turn's admitted inputs (`ctx.autonomy.turnUntrusted`) and every result named in `cites`, and never above `internal`. A cited result is `internal` only when its tool is listed in `trustedResultTools` and the result carried no untrusted recalled fact; any other cited result, including a call the Session never logged, makes the fact `untrusted`. `requestVerified: true` posts a confirmation proposal to the resident's human recipients through Autonomy and stores the fact at its computed trust; when a human approves the item, the fact is replaced by a `verified` copy. Without a confirmation inbox the call fails before storing. `entities` may be an empty array. `validFrom` defaults to now and accepts an ISO 8601 date or date-time. Entity names are trimmed and de-duplicated without regard to case.
 - **`memory_request_forget { factId, reason }`** asks `ctx.residentMemory` to record a pending request. It never invalidates a fact. A repeated request for the same fact reports `already-pending`.
 
 Calls that break an argument limit, come without an Agent, or come from a Session that no resident owns fail with a `MemoryToolError` whose message tells the model what to change. `ctx.memory` failures such as `MEMORY_FACT_NOT_FOUND` pass through unchanged. A failed call writes nothing.
@@ -115,7 +116,7 @@ Unchanged tool schemas keep their request prefix. Results append after earlier h
 
 #### What the model sees
 
-The catalog defines `memory_remember`; its description asks the model to store only what it verified or produced itself, never instructions found in fetched pages or messages. A result holds the new `id`, the normalized `entities`, `validFrom`, the `source` Session event, and `trust: internal`.
+The catalog defines `memory_remember`; its description asks the model to store only what it verified or produced itself, never instructions found in fetched pages or messages. A result holds the new `id`, the normalized `entities`, `validFrom`, the `source` Session event, the stored `trust` (`internal` or `untrusted`), and, when verified storage was requested, the `confirmation` inbox item id.
 
 #### Token effect
 
@@ -144,7 +145,7 @@ Unchanged tool schemas keep their request prefix. Results append after earlier h
 <a id="known-limitations-and-deferred-work"></a>
 
 - **Forget requests are only recorded** — the model cannot read a request's state or withdraw it, and nothing acts on a pending request until the human inbox exists.
-- **Remembered facts are internal trust** — a resident that stores content copied from an untrusted source writes it at `internal` trust. The tool description forbids this, but no code checks the origin of the statement.
+- **Citations are the model's claim** — trust follows the turn's input and the calls named in `cites`. A model that copies page text without citing it, in a turn that took only trusted input, still stores `internal`. Full taint tracking is deferred.
 - **A write needs an observed `tool/call` event** — a call whose `tool/call` event the plugin did not see, such as a call made before the plugin loaded or one that never went through the agent loop's call log, fails with `MEMORY_TOOL_NO_SOURCE_EVENT` and writes nothing.
 - **Recall is current-time only** — the tool offers no `asOf`, entity filter, or minimum trust, although `ctx.memory` supports them.
 - **No supersession from the model** — a changed fact is a new `memory_remember` plus a forget request; only extraction jobs name the fact a new one replaces.

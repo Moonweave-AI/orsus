@@ -9,6 +9,9 @@ import { HarnessError } from '@moonweaveai/dsh-llm'
  * - `MEMORY_TOOL_NOT_RESIDENT`: the calling Session belongs to no resident; memory belongs to residents.
  * - `MEMORY_TOOL_INVALID_ARGUMENT`: an argument is empty, too long, or not a valid instant.
  * - `MEMORY_TOOL_NO_SOURCE_EVENT`: no observed `tool/call` event in the calling Session can serve as the fact's source.
+ * - `MEMORY_TOOL_TURN_UNAVAILABLE`: a recall returned untrusted facts but the turn could not be marked untrusted; the facts were withheld.
+ * - `MEMORY_TOOL_CONFIRMATION_UNAVAILABLE`: `requestVerified` was set and no confirmation inbox exists; nothing was stored.
+ * - `MEMORY_TOOL_CONFIRMATION_FAILED`: the fact was stored but its confirmation request could not be posted.
  * - `MEMORY_TOOL_INVALID_CONFIG`: the plugin configuration is inconsistent; raised at load, before any tool exists.
  */
 export type MemoryToolErrorCode =
@@ -16,6 +19,9 @@ export type MemoryToolErrorCode =
   | 'MEMORY_TOOL_NOT_RESIDENT'
   | 'MEMORY_TOOL_INVALID_ARGUMENT'
   | 'MEMORY_TOOL_NO_SOURCE_EVENT'
+  | 'MEMORY_TOOL_TURN_UNAVAILABLE'
+  | 'MEMORY_TOOL_CONFIRMATION_UNAVAILABLE'
+  | 'MEMORY_TOOL_CONFIRMATION_FAILED'
   | 'MEMORY_TOOL_INVALID_CONFIG'
 
 /** Typed memory-tool failure whose `code` is one closed taxonomy member. */

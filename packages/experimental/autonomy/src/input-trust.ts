@@ -26,7 +26,8 @@ const EXTERNAL_TRIGGER_SOURCE = /^(?:web|webhook|external|email|http|https):/iu
 
 /**
  * Classify one user message. Owner prompts, first-party user-initiated space-chat messages, work-run prompts, and
- * workspace-configured duty triggers are `verified`; Host context is `internal`; external untrusted ingress
+ * workspace-configured duty triggers are `verified` unless the trigger says `internal`;
+ * Host context is `internal`; external untrusted ingress
  * (external webhooks, third-party pages, unattributed deliveries, or quoted chat transcripts) stays `untrusted`.
  * @param message - the logged message.
  * @returns `verified` for trusted first-party input, `internal` for Host context, otherwise `untrusted`.
@@ -63,7 +64,7 @@ export function inputTrustOf(message: UserMessage): InputTrust {
     if (typeof source.source === 'string' && EXTERNAL_TRIGGER_SOURCE.test(source.source) && source.trust !== 'verified') {
       return 'untrusted'
     }
-    return 'verified'
+    return source.trust === 'internal' ? 'internal' : 'verified'
   }
   if (source.kind !== 'user' || source.ownerEntry !== true || source.principal !== undefined) return 'untrusted'
   if (typeof source.rpcId !== 'string' || source.rpcId.startsWith(RELAYED_PROMPT_PREFIX)) return 'untrusted'
@@ -91,7 +92,7 @@ declare module '@moonweaveai/dsh-session-projection/types' {
 export const residentInputTrustProjection = {
   key: 'residentInputTrust',
   // Increase whenever `inputTrustOf` classifies any message differently, so stored state is folded again.
-  stateVersion: 4,
+  stateVersion: 5,
   stateSchema: z.object({ unverified: z.boolean() }),
   init: () => ({ unverified: false }),
   apply: (state, event) => !state.unverified && event.type === 'user/message' && inputTrustOf(event.data) === 'untrusted'

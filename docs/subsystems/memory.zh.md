@@ -25,7 +25,7 @@
 type Trust = 'verified' | 'internal' | 'untrusted'
 ```
 
-`recall` 把 `untrusted` 事实的分数乘以 provider 配置的权重，并设置 `untrustedMarker`。`minTrust` 只接纳该等级及更可信的事实；省略时接纳所有等级。
+`recall` 把 `untrusted` 事实的分数乘以 provider 配置的权重，并设置 `untrustedMarker`。`minTrust` 只接纳该等级及更可信的事实；省略时接纳所有等级。 `memory_remember` 工具以本轮已接纳输入与调用所引用工具结果中最低的可信等级存入事实，且不高于 `internal`；被召回的 `untrusted` 事实会把本轮标记为不可信，使其自治等级上限为 L1。只有 `confirmFact` 能达到 `verified`：它在人类批准后，把当前事实替换为 `verified` 副本。
 
 ```ts type-equiv
 /** The Session event a fact was derived from; every memory write names one. */
@@ -138,6 +138,8 @@ interface RecallSpec {
 `invalidate(id, at, reason, actor)` 把 `invalidAt` 设为 `at`；`at` 可以在过去或未来，但不得早于 `validFrom`。首次失效会被保留。携带 `supersedes` 的 `MemoryWrite` 会在同一步骤中，于自身的 `validFrom` 使被指明的事实失效。
 
 `correctFact(resident, fact, at, reason, actor)` 是人工纠正路径。仅当事实属于被指明的常驻 agent 且在 `at` 时仍然成立时，它才在一次更新中使该事实失效；缺失、属于其他常驻 agent 以及已失效的事实都以同一个 `MEMORY_FACT_NOT_FOUND` 错误报告。纠正一个已安排未来 `invalidAt` 的事实会覆盖先前的失效及其归属记录。被纠正的事实自 `at` 起不再出现在 `recall` 和 `listCurrent` 中。
+
+`confirmFact(resident, fact, at)` 是人类确认路径。它把被寻址 resident 的当前事实替换为自 `at` 起有效、可信等级为 `verified` 的副本，陈述、实体和来源保持不变；原事实在 `at` 作为替代而失效。它通过 `listCurrent` 找到事实，因此所有 provider 都支持；事实缺失、属于其他 resident 或已失效时报告 `MEMORY_FACT_NOT_FOUND`。`leastTrusted(levels)` 把多个来源的可信等级合并为派生事实的可信等级。
 
 ```ts type-equiv
 /** Who invalidated a fact; recorded with the invalidation. */

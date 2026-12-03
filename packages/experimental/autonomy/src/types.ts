@@ -9,7 +9,7 @@ import type { Branded } from '@moonweaveai/dsh-brand'
 import type { Agent } from '@moonweaveai/dsh-agent'
 import type { Session, SessionId } from '@moonweaveai/dsh-session'
 import type { ToolDefinition, ToolEffect } from '@moonweaveai/dsh-tools'
-import type { ToolApprovalDetail } from '@moonweaveai/dsh-experimental-human-inbox/types'
+import type { InboxBasis, ToolApprovalDetail } from '@moonweaveai/dsh-experimental-human-inbox/types'
 import type { ApprovalScope } from './allowance-types.ts'
 import type {
   ActionClass, AutonomyLevel, Charter, DutyId, PrincipalId, ResidentId,
@@ -196,6 +196,39 @@ export interface AutonomyActionRecord {
   readonly untrusted: boolean
 }
 
+/** The fact a {@link MemoryConfirmationRequest} names, spelled as the human inbox records it in `basis.facts`. */
+export type ConfirmableFactId = NonNullable<InboxBasis['facts']>[number]
+
+/** A resident's request that a human confirm one of its facts as `verified`. */
+export interface MemoryConfirmationRequest {
+  readonly residentId: ResidentId
+  /** The stored fact the human would confirm. */
+  readonly fact: ConfirmableFactId
+  /** The fact's statement, shown to the human. */
+  readonly statement: string
+  /** The Session that asked. */
+  readonly session: SessionId
+}
+
+/** A human's approval of a {@link MemoryConfirmationRequest}. */
+export interface MemoryConfirmation {
+  readonly residentId: ResidentId
+  readonly fact: ConfirmableFactId
+  /** The approving human. */
+  readonly principal: PrincipalId
+  /** Id of the inbox item the human decided. */
+  readonly itemId: string
+}
+
+/**
+ * Applies an approved confirmation. A rejection is logged by autonomy; the inbox item stays decided.
+ * @param confirmation - the approval.
+ */
+export type MemoryConfirmationHandler = (confirmation: MemoryConfirmation) => Promise<void>
+
+/** Inbox section of memory confirmation items. */
+export const MEMORY_CONFIRMATION_SECTION = 'memory-confirmation'
+
 /**
  * Inbox operations autonomy consumes. The human-inbox package provides them
  * through {@link AutonomyService.registerInbox}.
@@ -219,6 +252,12 @@ export interface AutonomyInboxPort {
    * @returns the claim that reports whether a human approved this call's inbox item, and how.
    */
   describeApproval(detail: ToolApprovalDetail): AutonomyApprovalClaim
+  /**
+   * Post a proposal that asks a human to confirm a fact as `verified`. A provider without it cannot take confirmations.
+   * @param request - the resident, fact, statement, and asking Session.
+   * @returns the id of the inbox item.
+   */
+  postMemoryConfirmation?(request: MemoryConfirmationRequest): Promise<string>
 }
 
 /** Action-class classification, turn context, and the inbox seam for resident Agents. */
@@ -293,6 +332,29 @@ export interface AutonomyService {
    * @returns whether the update was accepted for the current turn.
    */
   noteInput(session: Session, token: AutonomyTurnToken, trust: InputTrust): boolean
+  /**
+   * Ask a human to confirm a stored fact as `verified`. Only a human decision on the posted item can apply it.
+   * @param request - the resident, fact, statement, and asking Session.
+   * @returns the id of the inbox item.
+   * @throws AutonomyMemoryConfirmationUnavailable when no inbox provider is registered.
+   * @throws AutonomyNoRecipient when the resident has no human recipient.
+   */
+  requestMemoryConfirmation?(request: MemoryConfirmationRequest): Promise<string>
+  /**
+   * Register the one function that applies an approved memory confirmation; at most one is active.
+   * @param handler - applies the approval.
+   * @returns an idempotent disposer for this registration.
+   * @throws AutonomyInboxConflict when a handler is already registered.
+   */
+  registerMemoryConfirmation?(handler: MemoryConfirmationHandler): () => void
+  /**
+   * Report whether the open turn of a Session has no verified input, the state in which every effective level is
+   * capped at L1. A turn that took any unverified input, a Session without an open turn, and an unreadable turn
+   * state all count as untrusted. This is a read; it changes nothing.
+   * @param session - exact live Session.
+   * @returns true when the turn is capped at L1 for lack of verified input.
+   */
+  turnUntrusted?(session: Session): boolean
   /**
    * Compute the effective level of one call.
    * @param agent - calling Agent.

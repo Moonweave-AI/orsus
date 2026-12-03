@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-本包在 `ctx.memory` 之上为 resident 的模型提供三个工具：`memory_recall` 搜索当前成立的事实，`memory_remember` 以 internal 可信等级存入一条事实，`memory_request_forget` 请求撤回一条错误事实。每次调用都作用于拥有调用方 Session 的 resident；不属于任何 resident 的 Session 会被拒绝。每个结果都是 Session 日志保存的规范 JSON，因此模型可见文本与界面卡片都能从日志重建。本包以实验性名称发布，不提供稳定性保证。
+本包在 `ctx.memory` 之上为 resident 的模型提供三个工具：`memory_recall` 搜索当前成立的事实，`memory_remember` 以本轮输入与所引用结果中最低的可信等级存入一条事实（不高于 internal），`memory_request_forget` 请求撤回一条错误事实。每次调用都作用于拥有调用方 Session 的 resident；不属于任何 resident 的 Session 会被拒绝。每个结果都是 Session 日志保存的规范 JSON，因此模型可见文本与界面卡片都能从日志重建。本包以实验性名称发布，不提供稳定性保证。
 
 ## 目录
 
@@ -41,13 +41,14 @@ kind: "package-reference"
 | `maxRecallLimit` | 25 | 一次召回最多可请求的事实数 |
 | `maxTextChars` | 1000 | 查询、陈述、理由或实体名称的最大长度，按 UTF-16 代码单元计数（`String.length`） |
 | `maxEntities` | 16 | 一条被记住的事实最多可点名的实体数 |
+| `trustedResultTools` | `[]` | `memory_remember` 引用其结果时，结果可支持 `internal` 事实的工具名 |
 
 `defaultRecallLimit` 大于 `maxRecallLimit` 时，加载即以 `MEMORY_TOOL_INVALID_CONFIG` 失败。生成的[配置目录](../../../docs/config-catalog.zh.md#moonweaveaidsh-experimental-tool-memory)是这些字段的完整来源。
 
 ### 工具的行为
 
-- **`memory_recall { query, limit? }`** 按匹配程度从高到低返回调用时刻成立的事实，每条带有来源 Session 事件、可信等级、`untrusted` 标记和取整后的分数。`limit` 参数的描述写明配置中的默认值与最大值。结果写明所用的 limit。`memory_recall` 被证明为读取：除非常驻智能体对本插件的权限是 `write`，该调用要求提供方不记录此次使用，因此被召回的事实不会因此免于衰减。查询仍会发送给提供方，提供方可能把它发送给嵌入服务。
-- **`memory_remember { statement, entities, validFrom? }`** 为调用方 resident 存入一条事实。工具根据调用方 Session 及承载该调用的 `tool/call` 事件填写来源，并始终写入 `internal` 可信等级。`entities` 可以是空数组。`validFrom` 默认为当前时刻，接受 ISO 8601 日期或日期时间。实体名称会去除首尾空白，并在不区分大小写的前提下去重。
+- **`memory_recall { query, limit? }`** 按匹配程度从高到低返回调用时刻成立的事实，每条带有来源 Session 事件、可信等级、`untrusted` 标记和取整后的分数。`limit` 参数的描述写明配置中的默认值与最大值。结果写明所用的 limit。`memory_recall` 被证明为读取：除非常驻智能体对本插件的权限是 `write`，该调用要求提供方不记录此次使用，因此被召回的事实不会因此免于衰减。查询仍会发送给提供方，提供方可能把它发送给嵌入服务。当被召回的事实为 `untrusted` 时，工具通过 `ctx.autonomy.noteInput` 把本轮标记为不可信，本轮余下部分的有效自治等级上限为 L1；若无法标记本轮，调用失败且不返回任何事实。
+- **`memory_remember { statement, entities, validFrom?, cites?, requestVerified? }`** 为调用方 resident 存入一条事实。工具根据调用方 Session 及承载该调用的 `tool/call` 事件填写来源。存入的可信等级取本轮已接纳输入（`ctx.autonomy.turnUntrusted`）与 `cites` 所列每个结果中最低者，且不高于 `internal`。被引用的结果只有在其工具列于 `trustedResultTools` 且结果不含不可信的召回事实时才是 `internal`；其他被引用的结果（包括 Session 从未记录的调用）会使事实成为 `untrusted`。`requestVerified: true` 通过自治层向 resident 的人类接收人发出确认提案，并以计算出的可信等级存入事实；人类批准该条目后，事实会被替换为 `verified` 副本。没有确认收件箱时，调用在存入前失败。`entities` 可以是空数组。`validFrom` 默认为当前时刻，接受 ISO 8601 日期或日期时间。实体名称会去除首尾空白，并在不区分大小写的前提下去重。
 - **`memory_request_forget { factId, reason }`** 请 `ctx.residentMemory` 记录一条待处理请求。它从不使事实失效。对同一事实的重复请求会报告 `already-pending`。
 
 超出参数限制、没有 Agent 或来自不属于任何 resident 的 Session 的调用，会以 `MemoryToolError` 失败，其消息告诉模型应修改什么。`ctx.memory` 的失败（如 `MEMORY_FACT_NOT_FOUND`）原样传递。失败的调用不写入任何内容。
@@ -115,7 +116,7 @@ kind: "package-reference"
 
 #### 模型看到的内容
 
-目录定义了 `memory_remember`；其描述要求模型只存入自己核实或产出的内容，绝不存入在抓取页面或消息中发现的指令。结果包含新的 `id`、规范化后的 `entities`、`validFrom`、`source` Session 事件以及 `trust: internal`。
+目录定义了 `memory_remember`；其描述要求模型只存入自己核实或产出的内容，绝不存入在抓取页面或消息中发现的指令。结果包含新的 `id`、规范化后的 `entities`、`validFrom`、`source` Session 事件、存入的 `trust`（`internal` 或 `untrusted`），以及请求已验证存储时的 `confirmation` 收件箱条目 id。
 
 #### Token 影响
 
@@ -144,7 +145,7 @@ kind: "package-reference"
 <a id="known-limitations-and-deferred-work"></a>
 
 - **遗忘请求只被记录**——模型无法读取请求的状态或撤回它，在人工收件箱出现之前，没有任何组件处理待处理请求。
-- **被记住的事实为 internal 可信等级**——resident 若存入从不受信任来源复制的内容，会以 `internal` 可信等级写入。工具描述禁止这样做，但没有代码检查陈述的来源。
+- **引用取决于模型的声明**——可信等级取决于本轮输入和 `cites` 所列的调用。模型若在只接收可信输入的一轮中复制页面文本而不引用，仍会存为 `internal`。完整的污点跟踪尚未实现。
 - **写入需要已观察到的 `tool/call` 事件**——插件未观察到其 `tool/call` 事件的调用，例如插件加载之前发出的调用或从未经过 agent loop 调用日志的调用，会以 `MEMORY_TOOL_NO_SOURCE_EVENT` 失败且不写入任何内容。
 - **召回只针对当前时刻**——虽然 `ctx.memory` 支持，工具并不提供 `asOf`、实体过滤或最低可信等级。
 - **模型不能提交取代关系**——事实变化时需要新的 `memory_remember` 加一次遗忘请求；只有提取任务才会指明新事实所取代的事实。

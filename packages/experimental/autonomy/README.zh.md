@@ -65,6 +65,8 @@ kind: "package-reference"
 | `registerInbox(port)` | 提供 `postDraft`、`postReport` 和 `describeApproval`；挂载 `ctx.humanInbox` 时插件会基于它注册一个。同一时刻只能有一个提供方。`humanInbox` 端口对同一常驻智能体、工具和参数返回已有的未决草稿，而不重复发布。 |
 | `turnToken(session)` | 提供方在开始等待前获取当前已提交轮次的令牌。 |
 | `bindTurn(session, token, limits)` | 为令牌对应的轮次设置职责和任务限制，并重置信任度。 |
+| `turnUntrusted(session)` | 读取本轮是否没有已验证输入（此时所有等级上限为 L1）；`memory_remember` 据此选择存入的可信等级。 |
+| `requestMemoryConfirmation(request)` / `registerMemoryConfirmation(handler)` | 向 resident 的人类接收人发出 `memory-confirmation` 提案，并注册应用已批准条目的唯一函数；`tool-memory` 注册它来把事实替换为 `verified` 副本。 |
 | `noteInput(session, token, trust)` | 记录当前 Host 提供方对令牌对应轮次的信任判定。只有 `verified` 能解除 L1 上限。 |
 | `classify(agent, toolName, input, charter)` | 返回 `{ kind: 'class', actionClass }` 或 `{ kind: 'scope-violation', reason }`。 |
 | `approvalScopes(residentId, toolName, input)` | 列出人类批准一次调用时可选的时长：敏感调用只有 `once` 与 `always`，其余调用提供全部范围。仅由工具定义分类的工具按默认类别判断，默认类别属于敏感。 |
@@ -116,7 +118,7 @@ kind: "package-reference"
 - **没有引用。** 消息的任何文本都不包含 `[CHAT CONTEXT]`，无论在哪一行或哪个位置。
 - **历史干净。** Session 日志中本轮及此前任何轮次都没有未验证的用户消息，包括继承与被替换的事件。`residentInputTrust` Session 投影从日志推导此结果，因此在重启和恢复后依然成立。没有 Session 投影注册表时，任何提示都不会通过验证。一旦出现未验证输入，该 Session 之后的任何提示都不再通过验证；要使用已验证提示，请新建线程。
 
-Host 上下文消息不改变信任度。其他任何消息，包括聊天投递、职责触发、智能体消息、作业通知、注入的记忆和恢复转发，都是未验证输入。工具结果不会降低信任度：已验证轮次读取的文件、页面或记忆可能带有指令，这些指令会以已验证级别运行。插件代码运行在 Host 内部，受信任不会自行写入 `ownerEntry`。`noteInput` 仍由 Host 提供方决定，且不查看历史。
+Host 上下文消息不改变信任度。其他任何消息，包括聊天投递、职责触发、智能体消息、作业通知、注入的记忆和恢复转发，都是未验证输入。工具结果不会降低信任度：已验证轮次读取的文件或页面可能带有指令，这些指令会以已验证级别运行。被召回的 `untrusted` 记忆事实是例外：`memory_recall` 会调用 `noteInput(…, 'untrusted')`，使该轮余下部分的上限为 L1。信任度为 `internal` 的职责触发属于内部输入，不会验证任何内容；`verified` 与未标注的工作区触发为已验证，`untrusted` 或来自外部来源且未标 `verified` 的触发保持不可信。插件代码运行在 Host 内部，受信任不会自行写入 `ownerEntry`。`noteInput` 仍由 Host 提供方决定，且不查看历史。
 
 ### 分类
 

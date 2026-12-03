@@ -25,7 +25,7 @@ A fact holds from `validFrom` inclusive until `invalidAt` exclusive. Every fact 
 type Trust = 'verified' | 'internal' | 'untrusted'
 ```
 
-`recall` multiplies the score of an `untrusted` fact by the provider's configured weight and sets `untrustedMarker`. `minTrust` admits facts at that level or more trusted; omitted, it admits every level.
+`recall` multiplies the score of an `untrusted` fact by the provider's configured weight and sets `untrustedMarker`. `minTrust` admits facts at that level or more trusted; omitted, it admits every level. The `memory_remember` tool stores a fact at the least trusted of the turn's admitted inputs and the tool results the call cites, never above `internal`; a recalled `untrusted` fact marks the turn untrusted, which caps its autonomy at L1. `verified` is reached only through `confirmFact`, which replaces a current fact with a `verified` copy after a human approved it.
 
 ```ts type-equiv
 /** The Session event a fact was derived from; every memory write names one. */
@@ -138,6 +138,8 @@ Time is valid time only: the service has no query for the facts a resident held 
 `invalidate(id, at, reason, actor)` sets `invalidAt` to `at`, which may be past or future and must not precede `validFrom`. The first invalidation is kept. A `MemoryWrite` that carries `supersedes` invalidates the named fact at its own `validFrom` in the same step.
 
 `correctFact(resident, fact, at, reason, actor)` is the human correction path. It invalidates the fact only when it belongs to the addressed resident and holds at `at`, in one update, and reports missing, foreign, and already invalid facts with the same `MEMORY_FACT_NOT_FOUND` error. Correcting a fact that already has a scheduled future `invalidAt` overwrites that earlier invalidation and its attribution. The corrected fact is absent from `recall` and `listCurrent` from `at` on.
+
+`confirmFact(resident, fact, at)` is the human confirmation path. It replaces a current fact of the addressed resident with a copy at trust `verified` valid from `at`, with the same statement, entities, and source; the original is invalidated at `at` as a supersession. It finds the fact through `listCurrent`, so every provider supports it, and it reports a missing, foreign, or inactive fact with `MEMORY_FACT_NOT_FOUND`. `leastTrusted(levels)` combines the trust of several origins into the trust of a derived fact.
 
 ```ts type-equiv
 /** Who invalidated a fact; recorded with the invalidation. */

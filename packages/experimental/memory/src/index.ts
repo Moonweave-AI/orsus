@@ -33,10 +33,14 @@ export {
   formatActor,
   isCurrentAt,
   isTrustAtLeast,
+  leastTrusted,
   resolveRecallQuery,
   scoreFact,
   selectRecall,
 } from './semantics.ts'
+
+/** Facts read per page while {@link MemoryService.confirmFact} looks for its fact. */
+const CONFIRM_SCAN_PAGE = 100
 
 /**
  * Host-only verification of extraction evidence reconstructed from durable source records.
@@ -135,6 +139,41 @@ export abstract class MemoryService extends Service {
     reason: string,
     actor: MemoryActor,
   ): Promise<void>
+
+  /**
+   * Raise one currently valid fact to `verified` after a human confirmed it. The fact is replaced, at `at`, by a copy
+   * with the same statement, entities, and source whose trust is `verified`; the original keeps its history.
+   * @param resident - resident that owns the fact.
+   * @param fact - fact id to confirm.
+   * @param at - first instant at which the verified copy holds; not earlier than the fact's `validFrom`.
+   * @returns the id of the verified copy.
+   * @throws {MemoryError} `MEMORY_FACT_NOT_FOUND` when the fact is missing, belongs to another resident, or is not
+   * current; `MEMORY_INVALID_INTERVAL` when `at` precedes its `validFrom`. Nothing changes.
+   */
+  async confirmFact(resident: ResidentId, fact: FactId, at: Date): Promise<FactId> {
+    let after: FactId | undefined
+    for (;;) {
+      const page = await this.listCurrent(resident, { limit: CONFIRM_SCAN_PAGE, ...after === undefined ? {} : { after } })
+      const found = page.items.find(item => item.id === fact)
+      if (found !== undefined) {
+        return this.remember({
+          resident,
+          statement: found.statement,
+          entities: found.entities,
+          ...found.entity === undefined ? {} : { entity: found.entity },
+          ...found.predicate === undefined ? {} : { predicate: found.predicate },
+          validFrom: at,
+          source: found.source,
+          trust: 'verified',
+          supersedes: fact,
+        })
+      }
+      if (page.next === undefined) {
+        throw new MemoryError(`memory: fact ${fact} for resident "${resident}" is missing, belongs to another resident, or is inactive`, 'MEMORY_FACT_NOT_FOUND', { fact })
+      }
+      after = page.next
+    }
+  }
 
   /**
    * Merge duplicates, invalidate contradicted facts, decay unused facts, and refresh the self-summary of one resident.

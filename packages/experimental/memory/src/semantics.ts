@@ -21,6 +21,17 @@ export function isTrustAtLeast(trust: Trust, minimum: Trust): boolean {
 }
 
 /**
+ * Combine the trust of several origins into the trust of a fact derived from all of them.
+ * @param levels - the trust of every origin; at least one.
+ * @returns the least trusted level among them.
+ */
+export function leastTrusted(levels: readonly [Trust, ...Trust[]]): Trust {
+  let least: Trust = levels[0]
+  for (const level of levels) if (!isTrustAtLeast(level, least)) least = level
+  return least
+}
+
+/**
  * Decide whether a fact holds at an instant: it holds from `validFrom` inclusive until `invalidAt` exclusive.
  * @param fact - the fact's validity interval.
  * @param asOf - the instant to evaluate.

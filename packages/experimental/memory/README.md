@@ -34,6 +34,7 @@ This is a library-style Service Definition with no default provider. The package
 | `recall(query)` | Facts relevant to `text` and `entities`, as they held at `asOf` |
 | `remember(write)` | Store one fact; returns its `FactId` |
 | `invalidate(id, at, reason, actor)` | Withdraw a fact from `at` onward without deleting it |
+| `confirmFact(resident, fact, at)` | Replace a current fact with a `verified` copy after a human confirmed it; `leastTrusted(levels)` combines origin trust |
 | `consolidate(resident, window)` | Merge duplicates, invalidate contradicted facts, decay unused facts, refresh the self-summary |
 | `listCurrent(resident, page)` | Facts that hold now, newest first, in pages |
 | `hasCurrentFact(resident, fact)` | Whether the exact fact belongs to the resident and holds at the provider’s current time |
