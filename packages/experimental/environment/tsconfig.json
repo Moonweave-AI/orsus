@@ -36,6 +36,9 @@
       "path": "../../llm/llm"
     },
     {
+      "path": "../../ssh/remote-helper"
+    },
+    {
       "path": "../../sandbox/sandbox"
     },
     {

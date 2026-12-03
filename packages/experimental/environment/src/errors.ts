@@ -4,14 +4,8 @@
  */
 
 import { HarnessError } from '@moonweaveai/dsh-llm'
-import type {
-  EnvironmentId,
-  EnvironmentLeaseId,
-  EnvironmentProviderKind,
-  EnvironmentSnapshotId,
-  EnvironmentState,
-  ProviderProbeOutcome,
-} from './types.ts'
+import type { EnvironmentId, EnvironmentLeaseId, EnvironmentSnapshotId, EnvironmentState } from './ids.ts'
+import type { EnvironmentProviderKind, ProviderProbeOutcome } from './types.ts'
 
 /**
  * Stable machine-routable failure codes for the environment subsystem.

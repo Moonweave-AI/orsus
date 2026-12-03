@@ -7,22 +7,21 @@
 
 import { abortErrorOf } from './capacity.ts'
 import { EnvironmentError } from './errors.ts'
+import type { HostEnvironmentProviders, EnvironmentProvider, RemoteHelperConnection } from './host-types.ts'
+import type { EnvironmentId } from './ids.ts'
+import { specOfRecord } from './service.ts'
 import type {
-  EnvironmentId,
-  EnvironmentProvider,
   EnvironmentRecord,
   EnvironmentSpec,
   EnvironmentStats,
-  HostEnvironmentProviders,
   ProbeResult,
   ProviderCreateResult,
-  RemoteHelperConnection,
 } from './types.ts'
 
 interface HostInstance {
   readonly id: EnvironmentId
   readonly instanceId: string
-  readonly spec: EnvironmentSpec
+  spec: EnvironmentSpec
   running: boolean
   readonly connections: Set<() => void>
 }
@@ -151,6 +150,19 @@ export class HostEnvironmentProvider implements EnvironmentProvider {
   }
 
   /**
+   * Adopt the replaced resources of a non-running instance so `stats()` reports them.
+   * @param id - provider instance identifier.
+   * @param spec - complete specification the record holds after the update.
+   * @returns resolution once the instance holds `spec`.
+   */
+  reconfigure(id: string, spec: EnvironmentSpec): Promise<void> {
+    return this.withInstance(id, undefined, (instance) => {
+      instance.spec = spec
+      return Promise.resolve()
+    })
+  }
+
+  /**
    * Open a same-world connection wrapping the Host context's `fs`, `subprocess`, and `sandbox` services.
    * @param id - provider instance identifier.
    * @param signal - cancels connection establishment.
@@ -246,17 +258,7 @@ export function hydrateProviderRecords(
 ): void {
   for (const record of records) {
     if (record.providerInstanceId !== undefined && record.state !== 'destroyed') {
-      provider.hydrate(record.providerInstanceId, record.id, {
-        provider: record.provider,
-        isolation: record.isolation,
-        image: record.image,
-        volumes: record.volumes,
-        network: record.network,
-        resources: record.resources,
-        idleSuspendMinutes: record.idleSuspendMinutes,
-        destroyAfterDays: record.destroyAfterDays,
-        guiIdleStopMinutes: record.guiIdleStopMinutes,
-      }, record.state === 'running')
+      provider.hydrate(record.providerInstanceId, record.id, specOfRecord(record), record.state === 'running')
     }
   }
 }

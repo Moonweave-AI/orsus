@@ -61,7 +61,7 @@ Choose this package when residents, work Sessions, subagents, or jobs need named
 | `defaultGpus` | `0` | Default GPU count filled by `resolve()`. |
 | `defaultEgressPosture` | `'balanced'` | Default egress network posture filled by `resolve()` for non-host providers (`'disabled'` for `host`). |
 
-The plugin requires `storageDomain`. Unknown keys, duplicate or blank provider names, `null` values, out-of-range limits, and unpinned `defaultImage` references fail at load.
+The plugin requires `storageDomain`. Unknown keys, duplicate or blank provider names, out-of-range limits, a `null` `defaultImage`, and unpinned `defaultImage` references fail at load.
 
 ### Using the service
 
@@ -76,7 +76,7 @@ The plugin requires `storageDomain`. Unknown keys, duplicate or blank provider n
 | `restore(id, snapshot, actor, signal?)` | Restores an environment to a stored snapshot through its provider and increments `revision`. |
 | `suspend(id, options?)` | Suspends a running environment (calling `pause()` when available, else `stop()`), frees its capacity slot, and wakes queued leases. Refuses while leased unless `force: true`. |
 | `destroy(id, actor, { keepVolumes }, signal?)` | Cancels queued waiters, expires active leases, stops and removes the provider instance, and marks the record `destroyed`. |
-| `updateRecord(id, expectedRevision, patch)` | Updates mutable spec fields with compare-and-swap on `revision`, rejecting stale writes with `ENVIRONMENT_CONFLICT`. |
+| `updateRecord(id, expectedRevision, patch)` | Updates mutable spec fields with compare-and-swap on `revision`, rejecting stale writes with `ENVIRONMENT_CONFLICT`. While the environment runs, `image`, `volumes`, and `resources` changes fail with `ENVIRONMENT_INVALID_STATE`; `resources.memoryMiB` above `maxTotalMemoryMiB` fails with `ENVIRONMENT_CAPACITY`. |
 | `get(id)` / `list(filter?)` | Reads one record or lists records filtered by `owner`, `ownerKind`, `provider`, or `state`. |
 | `getSnapshot(id)` / `listSnapshots(environmentId)` | Reads one snapshot or lists snapshots belonging to an environment. |
 | `listLeases(environmentId?)` / `activeLeaseCount(id)` | Lists durable lease rows or reads the live in-process lease reference count. |
@@ -92,6 +92,12 @@ The plugin requires `storageDomain`. Unknown keys, duplicate or blank provider n
 
 **Leases and capacity queue.** Leases are reference-counted per environment. Concurrent first leases coalesce onto one `provider.start()` call without double-reserving host capacity. Releasing the last lease arms a timer for `idleSuspendMinutes`; a new lease before expiry cancels it. When `maxRunningEnvironments` or `maxTotalMemoryMiB` is saturated, start requests queue with `'work'` ordered ahead of `'heartbeat'` and FIFO within each priority. A single environment whose `memoryMiB` exceeds `maxTotalMemoryMiB` fails immediately with `ENVIRONMENT_CAPACITY`. On plugin disposal, queued waiters fail with `ENVIRONMENT_CLOSED`, active leases expire and close their connections, pending writes drain, and the storage domain closes last.
 
+**Lifecycle serialization.** Lease start, suspend, destroy, snapshot, restore, and `updateRecord` for one environment run one at a time. Capacity is reserved only while the environment is running or its start is in flight, so a failed or cancelled start, a suspend, and a destroy each release it. `updateRecord` calls the provider's optional `reconfigure()` before writing so scheduler state, idle timers, and provider specs stay consistent, and `restore()` fails with `ENVIRONMENT_INVALID_STATE` while leases are active. A start failure moves a `stopped` or `suspended` environment to `failed`.
+
+**Connections.** A lease connection is `{ kind: 'host', providers }` or `{ kind: 'remote-helper', transport, connection, close() }`, where `connection` is the `RemoteHelperConnection` of `@moonweaveai/dsh-remote-helper` (`ready`, `ptcLaunch`, `request()`, `connectStream()`, `dispose()`). Calls made after the lease ends fail with `ENVIRONMENT_LEASE_EXPIRED`; end use by releasing the lease.
+
+**Validation and recovery.** Volume names match `[A-Za-z0-9][A-Za-z0-9_.-]*`; mount paths are unique, absolute, and normalized, and avoid `/`, `/opt/cantilune`, and `/run/cantilune-helper`. Image references are `name@sha256:<64 hex>` or `name@sha512:<128 hex>`. At startup a `provisioning` record left by a prior process becomes `failed` with a restart `failureReason`.
+
 <a id="further-exploration"></a>
 ## Further Exploration
 
@@ -105,7 +111,7 @@ The plugin requires `storageDomain`. Unknown keys, duplicate or blank provider n
 
 #### What the model sees
 
-No prompt text or tool schemas are registered directly by this service layer. Downstream binding plugins and model tools project environment facts through logged Session events and tool results.
+The `ctx.environments` service layer registers no prompt text or tool schemas directly. Downstream binding plugins and model tools project environment facts through logged Session events and tool results.
 
 #### Token effect
 
@@ -119,7 +125,7 @@ This package appends or modifies no model-visible messages, so an existing promp
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **Isolated runtime providers ship in separate packages.** This package provides the `ctx.environments` service and the built-in `host` provider (`isolation: 'same-world'`); container, VM, and SSH providers (`environment-docker`, `environment-apple-container`, `environment-ssh`) register through `registerProvider()`.
+- **Isolated runtime providers ship in separate packages.** This package provides the `ctx.environments` service and the built-in `host` provider (`isolation: 'same-world'`); the `ssh` provider ships in `environment-ssh`, and container and VM providers (`environment-docker`, `environment-apple-container`) are separate packages; all register through `registerProvider()`.
 - **No automatic destroy sweeper yet.** `destroyAfterDays` and `guiIdleStopMinutes` are validated and persisted on each environment record; background destroy sweeping and lazy GUI display stop timers belong to the lifecycle controller work package.
 - **No preset binding or model tool yet.** Agent realm mounting (`environment-binding`), Session events (`environment/bound`, `environment/changed`), and the `environment` model tool ship in follow-up work packages.
 - **Host provider does not support snapshots.** Calling `snapshot()` or `restore()` on a `host` environment fails with `ENVIRONMENT_UNSUPPORTED_OPERATION`.

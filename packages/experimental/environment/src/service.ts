@@ -10,8 +10,12 @@ import { randomUUID } from '@moonweaveai/dsh-util-crypto'
 import { MAX_CLOCK_DELAY_MS, type Clock, type TimerHandle } from '@moonweaveai/dsh-util-time'
 import { assertNever, deepFreeze } from '@moonweaveai/dsh-util-values'
 import { abortErrorOf, CapacityScheduler } from './capacity.ts'
-import { EnvironmentError } from './errors.ts'
-import type { EnvironmentDomain } from './schema.ts'
+import type {
+  EnvironmentLease,
+  EnvironmentProvider,
+  EnvironmentService,
+  RemoteHelperConnection,
+} from './host-types.ts'
 import {
   EnvironmentId,
   EnvironmentLeaseId,
@@ -19,31 +23,34 @@ import {
   HOST_IMAGE_REF,
   ImageRef,
   isDigestPinnedImageRef,
-  type EgressPolicyRef,
-  type EgressPosture,
-  type EnvironmentActor,
-  type EnvironmentDestroyOptions,
-  type EnvironmentFilter,
-  type EnvironmentLease,
-  type EnvironmentLeaseHolder,
-  type EnvironmentLeaseRecord,
-  type EnvironmentOwner,
-  type EnvironmentProvider,
-  type EnvironmentProviderKind,
-  type EnvironmentRecord,
-  type EnvironmentRecordPatch,
-  type EnvironmentRequest,
-  type EnvironmentResources,
-  type EnvironmentService,
-  type EnvironmentSnapshotRecord,
-  type EnvironmentSpec,
-  type EnvironmentStats,
-  type EnvironmentSuspendOptions,
-  type EnvironmentVolumeSpec,
-  type LeasePriority,
-  type ProbeResult,
-  type ProviderProbeOutcome,
-  type RemoteHelperConnection,
+  isValidVolumeName,
+  volumeMountPathProblem,
+} from './ids.ts'
+import { gateHelperConnection } from './connection-gate.ts'
+import { EnvironmentError } from './errors.ts'
+import { LifecycleGate } from './lifecycle-gate.ts'
+import type { EnvironmentDomain } from './schema.ts'
+import type {
+  EgressPolicyRef,
+  EgressPosture,
+  EnvironmentActor,
+  EnvironmentDestroyOptions,
+  EnvironmentFilter,
+  EnvironmentLeaseHolder,
+  EnvironmentLeaseRecord,
+  EnvironmentOwner,
+  EnvironmentProviderKind,
+  EnvironmentRecord,
+  EnvironmentRecordPatch,
+  EnvironmentRequest,
+  EnvironmentResources,
+  EnvironmentSnapshotRecord,
+  EnvironmentSpec,
+  EnvironmentStats,
+  EnvironmentSuspendOptions,
+  EnvironmentVolumeSpec,
+  ProbeResult,
+  ProviderProbeOutcome,
 } from './types.ts'
 
 /** Validated runtime configuration consumed by {@link EnvironmentServiceImpl}. */
@@ -169,10 +176,16 @@ function validateVolumes(volumes: readonly EnvironmentVolumeSpec[]): readonly En
   const seenMountPaths = new Set<string>()
   const normalized: EnvironmentVolumeSpec[] = []
   for (const volume of volumes) {
-    validateNonEmptyId(volume.name, 'volume name')
-    if (!volume.mountPath.startsWith('/') || volume.mountPath.trim() !== volume.mountPath) {
+    if (!isValidVolumeName(volume.name)) {
       throw new EnvironmentError(
-        `Volume '${volume.name}' mountPath must be an absolute path starting with '/'.`,
+        `Volume name ${JSON.stringify(volume.name)} must start with a letter or digit and contain only letters, digits, '_', '.', and '-'.`,
+        'ENVIRONMENT_INPUT_INVALID',
+      )
+    }
+    const mountProblem = volumeMountPathProblem(volume.mountPath)
+    if (mountProblem !== undefined) {
+      throw new EnvironmentError(
+        `Volume '${volume.name}' mountPath ${JSON.stringify(volume.mountPath)} ${mountProblem}.`,
         'ENVIRONMENT_INPUT_INVALID',
       )
     }
@@ -228,6 +241,68 @@ function validatePositiveDays(value: number, field: string): number {
   return value
 }
 
+/**
+ * Bind a `'remote-helper'` connection to its lease: helper requests and stream connections reject with
+ * `ENVIRONMENT_LEASE_EXPIRED` once the lease ends, and disposing the helper connection only closes this handle.
+ */
+function gateConnection(connection: RemoteHelperConnection, assertActive: () => void): RemoteHelperConnection {
+  if (connection.kind === 'host') return connection
+  return {
+    ...connection,
+    connection: gateHelperConnection(connection.connection, assertActive, () => connection.close()),
+  }
+}
+
+function applyPatch(record: EnvironmentRecord, patch: EnvironmentRecordPatch): EnvironmentRecord {
+  return {
+    ...record,
+    ...(patch.image === undefined ? {} : { image: patch.image }),
+    ...(patch.volumes === undefined ? {} : { volumes: patch.volumes }),
+    ...(patch.network === undefined ? {} : { network: patch.network }),
+    ...(patch.resources === undefined ? {} : { resources: patch.resources }),
+    ...(patch.idleSuspendMinutes === undefined ? {} : { idleSuspendMinutes: patch.idleSuspendMinutes }),
+    ...(patch.destroyAfterDays === undefined ? {} : { destroyAfterDays: patch.destroyAfterDays }),
+    ...(patch.guiIdleStopMinutes === undefined ? {} : { guiIdleStopMinutes: patch.guiIdleStopMinutes }),
+  }
+}
+
+/**
+ * Rebuild the {@link EnvironmentSpec} a record was provisioned or last updated with.
+ * @param record - stored environment record.
+ * @returns the record's specification fields.
+ */
+export function specOfRecord(record: EnvironmentRecord): EnvironmentSpec {
+  return {
+    provider: record.provider,
+    isolation: record.isolation,
+    image: record.image,
+    volumes: record.volumes,
+    network: record.network,
+    resources: record.resources,
+    idleSuspendMinutes: record.idleSuspendMinutes,
+    destroyAfterDays: record.destroyAfterDays,
+    guiIdleStopMinutes: record.guiIdleStopMinutes,
+  }
+}
+
+/**
+ * Read a row the service wrote earlier. Rows are never deleted, so a missing row means storage was
+ * edited behind the service.
+ */
+function requireStored<T>(row: T | undefined, key: string): T {
+  /* v8 ignore next 3 -- storage edited behind the service. */
+  if (row === undefined) throw new EnvironmentError(`Stored row '${key}' is missing.`, 'ENVIRONMENT_NOT_FOUND')
+  return row
+}
+
+function revisionConflict(id: EnvironmentId, expectedRevision: number, actualRevision: number): EnvironmentError {
+  return new EnvironmentError(
+    `Environment '${id}' compare-and-swap conflict: expected revision ${expectedRevision}, found ${actualRevision}.`,
+    'ENVIRONMENT_CONFLICT',
+    { environmentId: id, expectedRevision, actualRevision },
+  )
+}
+
 function errorSummary(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
@@ -243,7 +318,7 @@ export class EnvironmentServiceImpl implements EnvironmentService {
   private readonly activeLeases = new Map<EnvironmentId, Set<LiveLease>>()
   private readonly leaseIndex = new Map<EnvironmentLeaseId, LiveLease>()
   private readonly idleTimers = new Map<EnvironmentId, TimerHandle>()
-  private readonly inFlightStarts = new Map<EnvironmentId, Promise<EnvironmentRecord>>()
+  private readonly gate = new LifecycleGate<EnvironmentId>()
   private readonly pendingConnects = new Map<EnvironmentId, number>()
   private readonly pendingOps = new Set<Promise<unknown>>()
   private disposed = false
@@ -272,8 +347,9 @@ export class EnvironmentServiceImpl implements EnvironmentService {
   }
 
   /**
-   * Reconcile persisted records at startup: expire leases orphaned by a prior process,
-   * seed host capacity for persisted `'running'` environments, and arm their idle timers.
+   * Reconcile persisted records at startup: expire leases orphaned by a prior process, fail records
+   * a prior process left in `'provisioning'`, seed host capacity for persisted `'running'`
+   * environments, and arm their idle timers.
    * @returns resolution once startup reconciliation finishes.
    */
   async initialize(): Promise<void> {
@@ -283,6 +359,17 @@ export class EnvironmentServiceImpl implements EnvironmentService {
       for (const [leaseId, lease] of leases.entries()) {
         if (lease.state === 'active') {
           leases.put(leaseId, { ...lease, state: 'expired', releasedAt: now })
+        }
+      }
+      const environments = tx.table('environments')
+      for (const [environmentId, record] of environments.entries()) {
+        if (record.state === 'provisioning') {
+          environments.put(environmentId, {
+            ...record,
+            state: 'failed',
+            failureReason: 'provisioning was interrupted by a restart',
+            revision: record.revision + 1,
+          })
         }
       }
     })
@@ -337,7 +424,7 @@ export class EnvironmentServiceImpl implements EnvironmentService {
 
     for (const kind of candidates) validateNonEmptyId(kind, 'provider kind')
 
-    const probeResults: ProviderProbeOutcome[] = []
+    const probeResults: (ProviderProbeOutcome & { readonly reason: string })[] = []
     let selected: { provider: EnvironmentProvider; probe: ProbeResult } | undefined
 
     for (const kind of candidates) {
@@ -374,7 +461,7 @@ export class EnvironmentServiceImpl implements EnvironmentService {
     if (selected === undefined) {
       const detail = probeResults.length === 0
         ? 'no candidate providers configured'
-        : probeResults.map(outcome => `${outcome.kind}: ${outcome.reason ?? 'unavailable'}`).join('; ')
+        : probeResults.map(outcome => `${outcome.kind}: ${outcome.reason}`).join('; ')
       throw new EnvironmentError(
         `No configured environment provider is available (${detail}).`,
         'ENVIRONMENT_PROVIDER_UNAVAILABLE',
@@ -504,60 +591,83 @@ export class EnvironmentServiceImpl implements EnvironmentService {
         }
       }
       if (!this.disposed) {
-        await this.markFailedIfRevision(id, 1, errorSummary(error))
+        await this.markFailed(id, errorSummary(error), 1)
       }
       throw error
     }
   }
 
-  updateRecord(
+  async updateRecord(
     id: EnvironmentId,
     expectedRevision: number,
     patch: EnvironmentRecordPatch,
   ): Promise<EnvironmentRecord> {
-    try {
-      this.assertOpen()
-      if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 1) {
-        throw new EnvironmentError('expectedRevision must be a positive integer.', 'ENVIRONMENT_INPUT_INVALID', {
-          environmentId: id,
-        })
-      }
-      const image = patch.image === undefined ? undefined : parseImageRef(patch.image)
-      const volumes = patch.volumes === undefined ? undefined : validateVolumes(patch.volumes)
-      const network = patch.network === undefined ? undefined : validateNetwork(patch.network)
-      const resources = patch.resources === undefined ? undefined : validateResources(patch.resources)
-      const idleSuspendMinutes = patch.idleSuspendMinutes === undefined
-        ? undefined
-        : validateMinutes(patch.idleSuspendMinutes, 'idleSuspendMinutes', true)
-      const destroyAfterDays = patch.destroyAfterDays === undefined
-        ? undefined
-        : validatePositiveDays(patch.destroyAfterDays, 'destroyAfterDays')
-      const guiIdleStopMinutes = patch.guiIdleStopMinutes === undefined
-        ? undefined
-        : validateMinutes(patch.guiIdleStopMinutes, 'guiIdleStopMinutes', false)
-
-      return this.casRecord(id, expectedRevision, (current) => {
-        if (current.state === 'destroyed') {
-          throw new EnvironmentError(
-            `Environment '${id}' is destroyed and cannot be updated.`,
-            'ENVIRONMENT_INVALID_STATE',
-            { environmentId: id, state: current.state },
-          )
-        }
-        return {
-          ...current,
-          ...(image === undefined ? {} : { image }),
-          ...(volumes === undefined ? {} : { volumes }),
-          ...(network === undefined ? {} : { network }),
-          ...(resources === undefined ? {} : { resources }),
-          ...(idleSuspendMinutes === undefined ? {} : { idleSuspendMinutes }),
-          ...(destroyAfterDays === undefined ? {} : { destroyAfterDays }),
-          ...(guiIdleStopMinutes === undefined ? {} : { guiIdleStopMinutes }),
-        }
+    this.assertOpen()
+    if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 1) {
+      throw new EnvironmentError('expectedRevision must be a positive integer.', 'ENVIRONMENT_INPUT_INVALID', {
+        environmentId: id,
       })
-    } catch (error: unknown) {
-      return Promise.reject(error instanceof Error ? error : new Error(String(error)))
     }
+    const validated: EnvironmentRecordPatch = {
+      ...(patch.image === undefined ? {} : { image: parseImageRef(patch.image) }),
+      ...(patch.volumes === undefined ? {} : { volumes: validateVolumes(patch.volumes) }),
+      ...(patch.network === undefined ? {} : { network: validateNetwork(patch.network) }),
+      ...(patch.resources === undefined ? {} : { resources: validateResources(patch.resources) }),
+      ...(patch.idleSuspendMinutes === undefined
+        ? {}
+        : { idleSuspendMinutes: validateMinutes(patch.idleSuspendMinutes, 'idleSuspendMinutes', true) }),
+      ...(patch.destroyAfterDays === undefined
+        ? {}
+        : { destroyAfterDays: validatePositiveDays(patch.destroyAfterDays, 'destroyAfterDays') }),
+      ...(patch.guiIdleStopMinutes === undefined
+        ? {}
+        : { guiIdleStopMinutes: validateMinutes(patch.guiIdleStopMinutes, 'guiIdleStopMinutes', false) }),
+    }
+    return await this.trackOp(this.gate.run(id, () => this.updateLocked(id, expectedRevision, validated)))
+  }
+
+  private async updateLocked(
+    id: EnvironmentId,
+    expectedRevision: number,
+    patch: EnvironmentRecordPatch,
+  ): Promise<EnvironmentRecord> {
+    this.assertOpen()
+    const current = this.requireRecord(id)
+    if (current.state === 'destroyed') {
+      throw new EnvironmentError(
+        `Environment '${id}' is destroyed and cannot be updated.`,
+        'ENVIRONMENT_INVALID_STATE',
+        { environmentId: id, state: current.state },
+      )
+    }
+    if (current.revision !== expectedRevision) throw revisionConflict(id, expectedRevision, current.revision)
+
+    const changesInstance = patch.image !== undefined || patch.volumes !== undefined || patch.resources !== undefined
+    if (changesInstance && current.state === 'running') {
+      throw new EnvironmentError(
+        `Environment '${id}' is running; suspend it before changing image, volumes, or resources.`,
+        'ENVIRONMENT_INVALID_STATE',
+        { environmentId: id, state: current.state },
+      )
+    }
+    if (patch.resources !== undefined && patch.resources.memoryMiB > this.config.maxTotalMemoryMiB) {
+      throw new EnvironmentError(
+        `Environment '${id}' requests ${patch.resources.memoryMiB} MiB, exceeding maxTotalMemoryMiB (${this.config.maxTotalMemoryMiB} MiB).`,
+        'ENVIRONMENT_CAPACITY',
+        { environmentId: id },
+      )
+    }
+
+    const next = applyPatch(current, patch)
+    if (changesInstance && current.providerInstanceId !== undefined) {
+      const provider = this.requireProvider(current.provider)
+      await provider.reconfigure?.(current.providerInstanceId, specOfRecord(next))
+    }
+    // Every write that changes more than lease bookkeeping runs under this environment's gate, so the
+    // revision checked above still holds; lease release bookkeeping may bump it concurrently.
+    const updated = await this.casRecord(id, undefined, latest => applyPatch(latest, patch))
+    if (patch.idleSuspendMinutes !== undefined) this.armIdleIfUnleased(id)
+    return updated
   }
 
   lease(
@@ -576,25 +686,123 @@ export class EnvironmentServiceImpl implements EnvironmentService {
     this.assertOpen()
     validateHolder(holder)
     if (signal?.aborted) throw abortErrorOf(signal)
-    const initial = this.requireRecord(id)
-    this.assertLeaseableState(initial)
+    this.assertLeaseableState(this.requireRecord(id))
     this.clearIdleTimer(id)
-    this.pendingConnects.set(id, (this.pendingConnects.get(id) ?? 0) + 1)
+    this.adjustPendingConnects(id, 1)
+
+    // The acquisition owns the pending count until it settles, even when the caller stops waiting first.
+    const acquisition = this.acquireLease(id, holder, signal).finally(() => {
+      this.adjustPendingConnects(id, -1)
+      this.armIdleIfUnleased(id)
+    })
+    return this.awaitWithSignal(this.trackOp(acquisition), signal, (late) => { void late.release() })
+  }
+
+  private adjustPendingConnects(id: EnvironmentId, delta: 1 | -1): void {
+    const next = (this.pendingConnects.get(id) ?? 0) + delta
+    if (next <= 0) this.pendingConnects.delete(id)
+    else this.pendingConnects.set(id, next)
+  }
+
+  /**
+   * Reserve host capacity outside the gate, so a queued lease never blocks suspend or destroy of its
+   * environment, then grant the lease under the gate. A concurrent suspend, update, or destroy can
+   * invalidate the reservation before the gate is reached; the loop reserves again in that case.
+   */
+  private async acquireLease(
+    id: EnvironmentId,
+    holder: EnvironmentLeaseHolder,
+    signal?: AbortSignal,
+  ): Promise<EnvironmentLease> {
+    for (;;) {
+      const record = this.requireRecord(id)
+      this.assertLeaseableState(record)
+      if (record.state !== 'running') {
+        this.requireProvider(record.provider)
+        this.requireInstanceId(record)
+      }
+      const reservedMiB = record.resources.memoryMiB
+      await this.capacity.reserve(id, reservedMiB, holder.priority, signal)
+      const granted = await this.gate.run(id, () => this.grantLeaseLocked(id, holder, reservedMiB, signal))
+      if (granted !== undefined) return granted
+    }
+  }
+
+  /**
+   * Under the gate: start or resume the environment when needed, connect, and commit the lease row.
+   * @returns the lease, or `undefined` when the reservation no longer matches the record and the caller must reserve again.
+   */
+  private async grantLeaseLocked(
+    id: EnvironmentId,
+    holder: EnvironmentLeaseHolder,
+    reservedMiB: number,
+    signal?: AbortSignal,
+  ): Promise<EnvironmentLease | undefined> {
+    const current = this.requireRecord(id)
+    if (current.state !== 'running' && !(await this.startFromReservation(current, reservedMiB, signal))) return undefined
+    return this.connectAndCommitLease(id, holder, signal)
+  }
+
+  /**
+   * Start or resume a non-running environment on a capacity reservation. While the environment is not
+   * `'running'`, the reservation exists only for this call, so every failure releases it.
+   * @returns `false` when the reservation was lost or no longer fits the record.
+   */
+  private async startFromReservation(
+    current: EnvironmentRecord,
+    reservedMiB: number,
+    signal?: AbortSignal,
+  ): Promise<boolean> {
+    const id = current.id
+    try {
+      this.assertOpen()
+      if (signal?.aborted) throw abortErrorOf(signal)
+      this.assertLeaseableState(current)
+      if (!this.capacity.isReserved(id) || current.resources.memoryMiB !== reservedMiB) {
+        this.capacity.release(id)
+        return false
+      }
+      const provider = this.requireProvider(current.provider)
+      const instanceId = this.requireInstanceId(current)
+      try {
+        await provider.start(instanceId)
+        await this.casRecord(id, undefined, latest => ({ ...latest, state: 'running' }))
+      } catch (error: unknown) {
+        if (!this.disposed) await this.markFailed(id, errorSummary(error))
+        throw error
+      }
+      return true
+    } catch (error: unknown) {
+      this.capacity.release(id)
+      throw error
+    }
+  }
+
+  private async connectAndCommitLease(
+    id: EnvironmentId,
+    holder: EnvironmentLeaseHolder,
+    signal?: AbortSignal,
+  ): Promise<EnvironmentLease> {
+    const running = this.requireRecord(id)
+    const provider = this.requireProvider(running.provider)
+    const instanceId = this.requireInstanceId(running)
+    const connection = await provider.connect(instanceId, signal)
 
     try {
-      const running = await this.ensureRunning(id, holder.priority, signal)
-      const provider = this.requireProvider(running.provider)
-      const instanceId = this.requireInstanceId(running)
-      const connection = await provider.connect(instanceId, signal)
+      this.assertOpen()
+      if (signal?.aborted) throw abortErrorOf(signal)
+    } catch (error: unknown) {
+      await this.closeConnectionQuietly(connection)
+      throw error
+    }
 
-      if (this.disposed) {
-        await this.closeConnectionQuietly(connection)
-        throw new EnvironmentError('Environment service is closed.', 'ENVIRONMENT_CLOSED', { environmentId: id })
-      }
-
-      const leaseId = EnvironmentLeaseId(`lease_${randomUUID()}`)
-      const acquiredAt = this.clock.now().getTime()
-      const leaseRow: EnvironmentLeaseRecord = {
+    const leaseId = EnvironmentLeaseId(`lease_${randomUUID()}`)
+    let updatedRecord: EnvironmentRecord
+    let acquiredAt: number
+    let leaseRow: EnvironmentLeaseRecord
+    try {
+      acquiredAt = this.clock.now().getTime()
+      leaseRow = {
         id: leaseId,
         environmentId: id,
         holder: {
@@ -606,96 +814,61 @@ export class EnvironmentServiceImpl implements EnvironmentService {
         acquiredAt,
         state: 'active',
       }
+      updatedRecord = await this.casRecord(id, undefined, latest => ({ ...latest, lastLeaseAt: acquiredAt }), (tx) => {
+        tx.table('environment_leases').put(leaseId, leaseRow)
+      })
+    } catch (error: unknown) {
+      await this.closeConnectionQuietly(connection)
+      throw error
+    }
 
-      let updatedRecord: EnvironmentRecord
-      try {
-        updatedRecord = await this.domain.transaction((tx) => {
-          const environments = tx.table('environments')
-          const latest = environments.get(id)
-          if (latest === undefined) {
-            throw new EnvironmentError(`Environment '${id}' was not found.`, 'ENVIRONMENT_NOT_FOUND', {
-              environmentId: id,
-            })
-          }
-          if (latest.state !== 'running') {
-            throw new EnvironmentError(
-              `Environment '${id}' is '${latest.state}' and cannot grant a lease.`,
-              'ENVIRONMENT_INVALID_STATE',
-              { environmentId: id, state: latest.state },
-            )
-          }
-          const next: EnvironmentRecord = {
-            ...latest,
-            lastLeaseAt: acquiredAt,
-            revision: latest.revision + 1,
-          }
-          environments.put(id, next)
-          tx.table('environment_leases').put(leaseId, leaseRow)
-          return next
-        })
-      } catch (error: unknown) {
-        await this.closeConnectionQuietly(connection)
-        throw error
+    const assertActive = (): void => {
+      if (!live.active) {
+        throw new EnvironmentError(
+          `Lease '${leaseId}' on environment '${id}' is no longer active.`,
+          'ENVIRONMENT_LEASE_EXPIRED',
+          { environmentId: id, leaseId },
+        )
       }
+    }
+    const live: LiveLease = {
+      id: leaseId,
+      environmentId: id,
+      connection: gateConnection(connection, assertActive),
+      active: true,
+      ttlTimer: undefined,
+      releasePromise: undefined,
+    }
+    let set = this.activeLeases.get(id)
+    if (set === undefined) {
+      set = new Set()
+      this.activeLeases.set(id, set)
+    }
+    set.add(live)
+    this.leaseIndex.set(leaseId, live)
 
-      const live: LiveLease = {
-        id: leaseId,
-        environmentId: id,
-        connection,
-        active: true,
-        ttlTimer: undefined,
-        releasePromise: undefined,
-      }
-      let set = this.activeLeases.get(id)
-      if (set === undefined) {
-        set = new Set()
-        this.activeLeases.set(id, set)
-      }
-      set.add(live)
-      this.leaseIndex.set(leaseId, live)
+    if (holder.ttlMs !== undefined) {
+      live.ttlTimer = this.clock.setTimeout(() => {
+        void this.trackOp(this.terminateLease(live, 'expired'))
+      }, holder.ttlMs)
+    }
 
-      if (holder.ttlMs !== undefined) {
-        live.ttlTimer = this.clock.setTimeout(() => {
-          void this.trackOp(this.terminateLease(live, 'expired'))
-        }, holder.ttlMs)
-      }
-
-      return {
-        id: leaseId,
-        environmentId: id,
-        holder: leaseRow.holder,
-        acquiredAt,
-        record: updatedRecord,
-        connection,
-        get active(): boolean {
-          return live.active
-        },
-        assertActive: () => {
-          if (!live.active) {
-            throw new EnvironmentError(
-              `Lease '${leaseId}' on environment '${id}' is no longer active.`,
-              'ENVIRONMENT_LEASE_EXPIRED',
-              { environmentId: id, leaseId },
-            )
-          }
-        },
-        requireConnection: () => {
-          if (!live.active) {
-            throw new EnvironmentError(
-              `Lease '${leaseId}' on environment '${id}' is no longer active.`,
-              'ENVIRONMENT_LEASE_EXPIRED',
-              { environmentId: id, leaseId },
-            )
-          }
-          return live.connection
-        },
-        release: () => this.terminateLease(live, 'released'),
-      }
-    } finally {
-      const remaining = (this.pendingConnects.get(id) ?? 1) - 1
-      if (remaining <= 0) this.pendingConnects.delete(id)
-      else this.pendingConnects.set(id, remaining)
-      this.armIdleIfUnleased(id)
+    return {
+      id: leaseId,
+      environmentId: id,
+      holder: leaseRow.holder,
+      acquiredAt,
+      record: updatedRecord,
+      connection: live.connection,
+      get active(): boolean {
+        return live.active
+      },
+      assertActive,
+      requireConnection: () => {
+        assertActive()
+        return live.connection
+      },
+      release: () => this.terminateLease(live, 'released'),
     }
   }
 
@@ -719,85 +892,31 @@ export class EnvironmentServiceImpl implements EnvironmentService {
     }
   }
 
-  private async ensureRunning(
-    id: EnvironmentId,
-    priority: LeasePriority,
-    signal?: AbortSignal,
-  ): Promise<EnvironmentRecord> {
-    const existingStart = this.inFlightStarts.get(id)
-    if (existingStart !== undefined) return this.awaitWithSignal(existingStart, signal)
-
-    const current = this.requireRecord(id)
-    if (current.state === 'running') return current
-    this.assertLeaseableState(current)
-
-    await this.capacity.reserve(id, current.resources.memoryMiB, priority, signal)
-
-    if (this.disposed) {
-      this.capacity.release(id)
-      throw new EnvironmentError('Environment service is closed.', 'ENVIRONMENT_CLOSED', { environmentId: id })
-    }
-
-    const joinedStart = this.inFlightStarts.get(id)
-    if (joinedStart !== undefined) return this.awaitWithSignal(joinedStart, signal)
-
-    const refreshed = this.requireRecord(id)
-    if (refreshed.state === 'running') return refreshed
-    if (refreshed.state !== 'stopped' && refreshed.state !== 'suspended') {
-      this.capacity.release(id)
-      throw new EnvironmentError(
-        `Environment '${id}' transitioned to '${refreshed.state}' before start.`,
-        'ENVIRONMENT_INVALID_STATE',
-        { environmentId: id, state: refreshed.state },
-      )
-    }
-
-    const provider = this.requireProvider(refreshed.provider)
-    const instanceId = this.requireInstanceId(refreshed)
-    const startRevision = refreshed.revision
-
-    const startOp = (async (): Promise<EnvironmentRecord> => {
-      try {
-        await provider.start(instanceId)
-        return await this.casRecord(id, startRevision, latest => ({
-          ...latest,
-          state: 'running',
-        }))
-      } catch (error: unknown) {
-        this.capacity.release(id)
-        if (!this.disposed) {
-          await this.markFailedIfRevision(id, startRevision, errorSummary(error))
-        }
-        throw error
-      } finally {
-        this.inFlightStarts.delete(id)
-        this.armIdleIfUnleased(id)
-      }
-    })()
-
-    this.inFlightStarts.set(id, startOp)
-    return this.awaitWithSignal(startOp, signal)
-  }
-
-  private awaitWithSignal<T>(operation: Promise<T>, signal?: AbortSignal): Promise<T> {
+  /**
+   * Reject as soon as `signal` aborts while `operation` keeps running; a value `operation` produces
+   * afterwards goes to `discard` so it cannot outlive its caller.
+   */
+  private awaitWithSignal<T>(operation: Promise<T>, signal: AbortSignal | undefined, discard: (late: T) => void): Promise<T> {
     if (signal === undefined) return operation
-    if (signal.aborted) return Promise.reject(abortErrorOf(signal))
-    return new Promise<T>((resolve, reject) => {
-      const onAbort = (): void => {
-        reject(abortErrorOf(signal))
-      }
-      signal.addEventListener('abort', onAbort, { once: true })
-      operation.then(
-        (value) => {
-          signal.removeEventListener('abort', onAbort)
-          resolve(value)
-        },
-        (error: unknown) => {
-          signal.removeEventListener('abort', onAbort)
-          reject(error instanceof Error ? error : new Error(String(error)))
-        },
-      )
-    })
+    const settled = Promise.withResolvers<T>()
+    let aborted = false
+    const onAbort = (): void => {
+      aborted = true
+      settled.reject(abortErrorOf(signal))
+    }
+    signal.addEventListener('abort', onAbort, { once: true })
+    operation.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort)
+        if (aborted) discard(value)
+        else settled.resolve(value)
+      },
+      (error: unknown) => {
+        signal.removeEventListener('abort', onAbort)
+        if (!aborted) settled.reject(error)
+      },
+    )
+    return settled.promise
   }
 
   private terminateLease(live: LiveLease, terminalState: 'released' | 'expired'): Promise<void> {
@@ -808,35 +927,18 @@ export class EnvironmentServiceImpl implements EnvironmentService {
       live.ttlTimer = undefined
     }
     this.leaseIndex.delete(live.id)
-    const set = this.activeLeases.get(live.environmentId)
-    if (set !== undefined) {
-      set.delete(live)
-      if (set.size === 0) this.activeLeases.delete(live.environmentId)
-    }
+    // A live lease is a member of its environment's set until its first termination, which is this one.
+    const set = this.activeLeases.get(live.environmentId) as Set<LiveLease>
+    set.delete(live)
+    if (set.size === 0) this.activeLeases.delete(live.environmentId)
 
     const operation = (async (): Promise<void> => {
       await this.closeConnectionQuietly(live.connection)
       const releasedAt = this.clock.now().getTime()
       try {
-        await this.domain.transaction((tx) => {
+        await this.casRecord(live.environmentId, undefined, env => ({ ...env, lastLeaseAt: releasedAt }), (tx) => {
           const leases = tx.table('environment_leases')
-          const storedLease = leases.get(live.id)
-          if (storedLease !== undefined && storedLease.state === 'active') {
-            leases.put(live.id, {
-              ...storedLease,
-              state: terminalState,
-              releasedAt,
-            })
-          }
-          const environments = tx.table('environments')
-          const env = environments.get(live.environmentId)
-          if (env !== undefined && env.state !== 'destroyed') {
-            environments.put(live.environmentId, {
-              ...env,
-              lastLeaseAt: releasedAt,
-              revision: env.revision + 1,
-            })
-          }
+          leases.put(live.id, { ...requireStored(leases.get(live.id), live.id), state: terminalState, releasedAt })
         })
       } catch (error: unknown) {
         this.ctx.logger.warn(`Failed to persist lease '${live.id}' ${terminalState} state.`, error)
@@ -875,11 +977,8 @@ export class EnvironmentServiceImpl implements EnvironmentService {
   }
 
   private async suspendIfIdle(id: EnvironmentId): Promise<void> {
-    if (this.disposed || this.activeLeaseCount(id) > 0) return
-    const current = this.domain.table('environments').get(id)
-    if (current === undefined || current.state !== 'running') return
     try {
-      await this.runSuspend(id)
+      await this.gate.run(id, () => this.suspendLocked(id, undefined, true))
     } catch (error: unknown) {
       this.ctx.logger.warn(`Idle suspend failed for environment '${id}'.`, error)
     }
@@ -890,6 +989,21 @@ export class EnvironmentServiceImpl implements EnvironmentService {
   }
 
   private async runSuspend(id: EnvironmentId, options?: EnvironmentSuspendOptions): Promise<EnvironmentRecord> {
+    this.assertOpen()
+    if (options?.signal?.aborted) throw abortErrorOf(options.signal)
+    this.requireRecord(id)
+    return this.gate.run(id, () => this.suspendLocked(id, options, false))
+  }
+
+  /**
+   * Under the gate: pause or stop a running environment.
+   * @param idleOnly - `true` for the idle timer, which does nothing while a lease is active or being acquired.
+   */
+  private async suspendLocked(
+    id: EnvironmentId,
+    options: EnvironmentSuspendOptions | undefined,
+    idleOnly: boolean,
+  ): Promise<EnvironmentRecord> {
     this.assertOpen()
     if (options?.signal?.aborted) throw abortErrorOf(options.signal)
     const current = this.requireRecord(id)
@@ -912,6 +1026,7 @@ export class EnvironmentServiceImpl implements EnvironmentService {
         return assertNever(current.state, 'EnvironmentState')
     }
 
+    if (idleOnly && (this.activeLeaseCount(id) > 0 || (this.pendingConnects.get(id) ?? 0) > 0)) return current
     if (this.activeLeaseCount(id) > 0) {
       if (options?.force !== true) {
         throw new EnvironmentError(
@@ -926,8 +1041,6 @@ export class EnvironmentServiceImpl implements EnvironmentService {
     this.clearIdleTimer(id)
     const provider = this.requireProvider(current.provider)
     const instanceId = this.requireInstanceId(current)
-    const latestBeforeCall = this.requireRecord(id)
-    if (latestBeforeCall.state !== 'running') return latestBeforeCall
 
     if (provider.pause !== undefined) {
       await provider.pause(instanceId, options?.signal)
@@ -935,10 +1048,7 @@ export class EnvironmentServiceImpl implements EnvironmentService {
       await provider.stop(instanceId, options?.signal)
     }
 
-    const updated = await this.casRecord(id, latestBeforeCall.revision, latest => ({
-      ...latest,
-      state: 'suspended',
-    }))
+    const updated = await this.casRecord(id, undefined, latest => ({ ...latest, state: 'suspended' }))
     this.capacity.release(id)
     return updated
   }
@@ -964,6 +1074,7 @@ export class EnvironmentServiceImpl implements EnvironmentService {
     const current = this.requireRecord(id)
     if (current.state === 'destroyed') return current
 
+    // Queued capacity waits are cancelled before the gate, which a waiting lease does not hold.
     this.clearIdleTimer(id)
     this.capacity.cancelEnvironment(
       id,
@@ -972,6 +1083,20 @@ export class EnvironmentServiceImpl implements EnvironmentService {
         state: 'destroyed',
       }),
     )
+    return this.gate.run(id, () => this.destroyLocked(id, actor, options, signal))
+  }
+
+  private async destroyLocked(
+    id: EnvironmentId,
+    actor: EnvironmentActor,
+    options: EnvironmentDestroyOptions,
+    signal?: AbortSignal,
+  ): Promise<EnvironmentRecord> {
+    this.assertOpen()
+    const current = this.requireRecord(id)
+    if (current.state === 'destroyed') return current
+
+    this.clearIdleTimer(id)
     await this.expireEnvironmentLeases(id)
 
     if (current.providerInstanceId !== undefined) {
@@ -982,9 +1107,8 @@ export class EnvironmentServiceImpl implements EnvironmentService {
       await provider.remove(current.providerInstanceId, options.keepVolumes, signal)
     }
 
-    const refreshed = this.requireRecord(id)
     const destroyedAt = this.clock.now().getTime()
-    const updated = await this.casRecord(id, refreshed.revision, latest => ({
+    const updated = await this.casRecord(id, undefined, latest => ({
       ...latest,
       state: 'destroyed',
       destroyedAt,
@@ -1013,6 +1137,17 @@ export class EnvironmentServiceImpl implements EnvironmentService {
     validateNonEmptyId(label, 'snapshot label')
     validateActor(actor)
     if (signal?.aborted) throw abortErrorOf(signal)
+    this.requireRecord(id)
+    return this.gate.run(id, () => this.snapshotLocked(id, label, actor, signal))
+  }
+
+  private async snapshotLocked(
+    id: EnvironmentId,
+    label: string,
+    actor: EnvironmentActor,
+    signal?: AbortSignal,
+  ): Promise<EnvironmentSnapshotRecord> {
+    this.assertOpen()
     const current = this.requireRecord(id)
     this.assertSnapshottableState(current, 'snapshot')
     const provider = this.requireProvider(current.provider)
@@ -1057,8 +1192,25 @@ export class EnvironmentServiceImpl implements EnvironmentService {
     this.assertOpen()
     validateActor(actor)
     if (signal?.aborted) throw abortErrorOf(signal)
+    this.requireRecord(id)
+    return this.gate.run(id, () => this.restoreLocked(id, snapshotId, signal))
+  }
+
+  private async restoreLocked(
+    id: EnvironmentId,
+    snapshotId: EnvironmentSnapshotId,
+    signal?: AbortSignal,
+  ): Promise<EnvironmentRecord> {
+    this.assertOpen()
     const current = this.requireRecord(id)
     this.assertSnapshottableState(current, 'restore')
+    if (this.activeLeaseCount(id) > 0) {
+      throw new EnvironmentError(
+        `Environment '${id}' has ${this.activeLeaseCount(id)} active lease(s); release them before restoring a snapshot.`,
+        'ENVIRONMENT_INVALID_STATE',
+        { environmentId: id, state: current.state },
+      )
+    }
     const snapshotRecord = this.domain.table('environment_snapshots').get(snapshotId)
     if (snapshotRecord === undefined || snapshotRecord.environmentId !== id) {
       throw new EnvironmentError(
@@ -1077,7 +1229,7 @@ export class EnvironmentServiceImpl implements EnvironmentService {
     }
     const instanceId = this.requireInstanceId(current)
     await provider.restore(instanceId, snapshotRecord.providerSnapshotRef, signal)
-    return this.casRecord(id, current.revision, latest => ({ ...latest }))
+    return this.casRecord(id, undefined, latest => ({ ...latest }))
   }
 
   private assertSnapshottableState(record: EnvironmentRecord, action: 'snapshot' | 'restore'): void {
@@ -1154,23 +1306,19 @@ export class EnvironmentServiceImpl implements EnvironmentService {
     return this.activeLeases.get(id)?.size ?? 0
   }
 
-  stats(id: EnvironmentId, signal?: AbortSignal): Promise<EnvironmentStats> {
-    try {
-      this.assertOpen()
-      if (signal?.aborted) return Promise.reject(abortErrorOf(signal))
-      const current = this.requireRecord(id)
-      if (current.providerInstanceId === undefined || current.state === 'destroyed') {
-        throw new EnvironmentError(
-          `Environment '${id}' is in state '${current.state}' and has no live provider instance.`,
-          'ENVIRONMENT_INVALID_STATE',
-          { environmentId: id, state: current.state },
-        )
-      }
-      const provider = this.requireProvider(current.provider)
-      return provider.stats(current.providerInstanceId, signal)
-    } catch (error: unknown) {
-      return Promise.reject(error instanceof Error ? error : new Error(String(error)))
+  async stats(id: EnvironmentId, signal?: AbortSignal): Promise<EnvironmentStats> {
+    this.assertOpen()
+    if (signal?.aborted) throw abortErrorOf(signal)
+    const current = this.requireRecord(id)
+    if (current.providerInstanceId === undefined || current.state === 'destroyed') {
+      throw new EnvironmentError(
+        `Environment '${id}' is in state '${current.state}' and has no live provider instance.`,
+        'ENVIRONMENT_INVALID_STATE',
+        { environmentId: id, state: current.state },
+      )
     }
+    const provider = this.requireProvider(current.provider)
+    return await provider.stats(current.providerInstanceId, signal)
   }
 
   /**
@@ -1202,25 +1350,22 @@ export class EnvironmentServiceImpl implements EnvironmentService {
     await Promise.allSettled(leases.map(live => this.terminateLease(live, 'expired')))
   }
 
+  /**
+   * Replace one record in a transaction that reads the latest row.
+   * @param expectedRevision - revision the caller read, or `undefined` for callers whose gate
+   *   already serializes every state change; lease bookkeeping may bump `revision` concurrently.
+   */
   private casRecord(
     id: EnvironmentId,
-    expectedRevision: number,
+    expectedRevision: number | undefined,
     mutate: (current: EnvironmentRecord) => EnvironmentRecord,
+    alsoWrite?: (tx: Parameters<Parameters<EnvironmentDomain['transaction']>[0]>[0]) => void,
   ): Promise<EnvironmentRecord> {
     return this.domain.transaction((tx) => {
       const table = tx.table('environments')
-      const current = table.get(id)
-      if (current === undefined) {
-        throw new EnvironmentError(`Environment '${id}' was not found.`, 'ENVIRONMENT_NOT_FOUND', {
-          environmentId: id,
-        })
-      }
-      if (current.revision !== expectedRevision) {
-        throw new EnvironmentError(
-          `Environment '${id}' compare-and-swap conflict: expected revision ${expectedRevision}, found ${current.revision}.`,
-          'ENVIRONMENT_CONFLICT',
-          { environmentId: id, expectedRevision, actualRevision: current.revision },
-        )
+      const current = requireStored(table.get(id), id)
+      if (expectedRevision !== undefined && current.revision !== expectedRevision) {
+        throw revisionConflict(id, expectedRevision, current.revision)
       }
       const next: EnvironmentRecord = {
         ...mutate(current),
@@ -1230,11 +1375,12 @@ export class EnvironmentServiceImpl implements EnvironmentService {
         createdBy: current.createdBy,
       }
       table.put(id, next)
+      alsoWrite?.(tx)
       return next
     })
   }
 
-  private async markFailedIfRevision(id: EnvironmentId, expectedRevision: number, reason: string): Promise<void> {
+  private async markFailed(id: EnvironmentId, reason: string, expectedRevision?: number): Promise<void> {
     try {
       await this.casRecord(id, expectedRevision, current => ({
         ...current,
