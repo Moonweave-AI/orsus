@@ -12,13 +12,13 @@ import Lsp from '@moonweaveai/dsh-lsp'
 import * as LspStdio from '@moonweaveai/dsh-lsp-stdio'
 import { SessionProjectionRegistry } from '@moonweaveai/dsh-session-projection'
 import { SandboxPolicyService } from '@moonweaveai/dsh-sandbox-policy'
-import { SshFileSystem } from '@moonweaveai/dsh-fs-ssh'
-import { SshSubprocessRuntime } from '@moonweaveai/dsh-subprocess-ssh'
-import { SshSandboxProvider } from '@moonweaveai/dsh-sandbox-ssh'
+import { RemoteHelperFileSystem } from '@moonweaveai/dsh-fs-remote-helper'
+import { RemoteHelperSubprocessRuntime } from '@moonweaveai/dsh-subprocess-remote-helper'
+import { RemoteHelperSandboxProvider } from '@moonweaveai/dsh-sandbox-remote-helper'
+import { doneSchema, preparedSchema } from '@moonweaveai/dsh-remote-helper'
 import type { SandboxPolicy } from '@moonweaveai/dsh-sandbox'
 import type { SubprocessHandle } from '@moonweaveai/dsh-subprocess'
-import { SshConnection, type Config } from '../src/index.ts'
-import { doneSchema, preparedSchema } from '../src/schemas.ts'
+import { SshConnection, type Config, type SshTransport } from '../src/index.ts'
 
 const configPath = process.env.DSH_SSH_TEST_CONFIG
 const bootstrap = process.env.DSH_SSH_TEST_BOOTSTRAP
@@ -32,9 +32,9 @@ async function setup() {
   const projection = ctx.plugin(SessionProjectionRegistry)
   const policy = ctx.plugin(SandboxPolicyService, { mode: 'workspace-write', workspaceRoot: config.workspace })
   const connection = ctx.plugin(SshConnection, config)
-  const fs = ctx.plugin(SshFileSystem)
-  const subprocess = ctx.plugin(SshSubprocessRuntime)
-  const sandbox = ctx.plugin(SshSandboxProvider)
+  const fs = ctx.plugin(RemoteHelperFileSystem)
+  const subprocess = ctx.plugin(RemoteHelperSubprocessRuntime)
+  const sandbox = ctx.plugin(RemoteHelperSandboxProvider)
   const fibers = [projection, policy, connection, fs, subprocess, sandbox]
   const dispose = async (): Promise<void> => { for (const fiber of fibers.reverse()) await fiber.dispose() }
   try {
@@ -224,7 +224,7 @@ describe.skipIf(!enabled)('POSIX SSH runtime acceptance', () => {
       expect(scope).toMatch(/dsh-subprocess-[^\n]+\.scope$/)
       const scopeTarget = await observer.ctx.fs.resolve(scope)
       expect(await observer.ctx.fs.stat(scopeTarget)).toBeDefined()
-      const sshChild = Reflect.get(victim.ctx.ssh, 'child') as ChildProcess
+      const sshChild = (Reflect.get(victim.ctx.ssh, 'transport') as SshTransport).child as ChildProcess
       sshChild.kill('SIGKILL')
       await expect(handle.done).rejects.toThrow(/disconnect|closed|SSH/i)
       await expect(handle.waitForExit()).rejects.toThrow()

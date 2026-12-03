@@ -16959,7 +16959,7 @@ importers:
         specifier: 0.35.5
         version: 0.35.5(@types/node@22.20.1)
 
-  packages/ssh/fs-ssh:
+  packages/ssh/fs-remote-helper:
     dependencies:
       '@moonweaveai/schemastery':
         specifier: link:../../../vendor/schemastery
@@ -16974,17 +16974,33 @@ importers:
       '@moonweaveai/dsh-fs':
         specifier: workspace:*
         version: link:../../fs/fs
+      '@moonweaveai/dsh-remote-helper':
+        specifier: workspace:*
+        version: link:../remote-helper
       '@moonweaveai/dsh-sandbox':
         specifier: workspace:*
         version: link:../../sandbox/sandbox
       '@moonweaveai/dsh-sandbox-policy':
         specifier: workspace:*
         version: link:../../sandbox/sandbox-policy
-      '@moonweaveai/dsh-ssh':
-        specifier: workspace:*
-        version: link:../ssh
 
-  packages/ssh/sandbox-ssh:
+  packages/ssh/remote-helper:
+    dependencies:
+      zod:
+        specifier: 4.4.3
+        version: 4.4.3
+    devDependencies:
+      '@moonweaveai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+      '@moonweaveai/dsh-brand':
+        specifier: workspace:*
+        version: link:../../util/brand
+      '@moonweaveai/dsh-util-values':
+        specifier: workspace:*
+        version: link:../../util/values
+
+  packages/ssh/sandbox-remote-helper:
     dependencies:
       '@moonweaveai/schemastery':
         specifier: link:../../../vendor/schemastery
@@ -16996,12 +17012,12 @@ importers:
       '@moonweaveai/cordis':
         specifier: workspace:~
         version: link:../../../vendor/cordis
+      '@moonweaveai/dsh-remote-helper':
+        specifier: workspace:*
+        version: link:../remote-helper
       '@moonweaveai/dsh-sandbox':
         specifier: workspace:*
         version: link:../../sandbox/sandbox
-      '@moonweaveai/dsh-ssh':
-        specifier: workspace:*
-        version: link:../ssh
 
   packages/ssh/ssh:
     dependencies:
@@ -17015,21 +17031,18 @@ importers:
       '@moonweaveai/cordis':
         specifier: workspace:~
         version: link:../../../vendor/cordis
-      '@moonweaveai/dsh-brand':
-        specifier: workspace:*
-        version: link:../../util/brand
       '@moonweaveai/dsh-fs':
         specifier: workspace:*
         version: link:../../fs/fs
       '@moonweaveai/dsh-fs-local':
         specifier: workspace:*
         version: link:../../fs/fs-local
+      '@moonweaveai/dsh-fs-remote-helper':
+        specifier: workspace:*
+        version: link:../fs-remote-helper
       '@moonweaveai/dsh-fs-sandbox':
         specifier: workspace:*
         version: link:../../fs/fs-sandbox
-      '@moonweaveai/dsh-fs-ssh':
-        specifier: workspace:*
-        version: link:../fs-ssh
       '@moonweaveai/dsh-lsp':
         specifier: workspace:*
         version: link:../../lsp/lsp
@@ -17039,6 +17052,9 @@ importers:
       '@moonweaveai/dsh-ptc-runtime-node':
         specifier: workspace:*
         version: link:../../ptc-runtime/ptc-runtime-node
+      '@moonweaveai/dsh-remote-helper':
+        specifier: workspace:*
+        version: link:../remote-helper
       '@moonweaveai/dsh-sandbox':
         specifier: workspace:*
         version: link:../../sandbox/sandbox
@@ -17048,9 +17064,9 @@ importers:
       '@moonweaveai/dsh-sandbox-policy':
         specifier: workspace:*
         version: link:../../sandbox/sandbox-policy
-      '@moonweaveai/dsh-sandbox-ssh':
+      '@moonweaveai/dsh-sandbox-remote-helper':
         specifier: workspace:*
-        version: link:../sandbox-ssh
+        version: link:../sandbox-remote-helper
       '@moonweaveai/dsh-session-projection':
         specifier: workspace:*
         version: link:../../session/session-projection
@@ -17060,9 +17076,9 @@ importers:
       '@moonweaveai/dsh-subprocess-local':
         specifier: workspace:*
         version: link:../../subprocess/subprocess-local
-      '@moonweaveai/dsh-subprocess-ssh':
+      '@moonweaveai/dsh-subprocess-remote-helper':
         specifier: workspace:*
-        version: link:../subprocess-ssh
+        version: link:../subprocess-remote-helper
       '@moonweaveai/dsh-util-values':
         specifier: workspace:*
         version: link:../../util/values
@@ -17105,6 +17121,9 @@ importers:
       '@moonweaveai/dsh-ptc-runtime-node':
         specifier: workspace:*
         version: link:../../ptc-runtime/ptc-runtime-node
+      '@moonweaveai/dsh-remote-helper':
+        specifier: workspace:*
+        version: link:../remote-helper
       '@moonweaveai/dsh-sandbox':
         specifier: workspace:*
         version: link:../../sandbox/sandbox
@@ -17166,17 +17185,17 @@ importers:
       '@moonweaveai/dsh-app-boot':
         specifier: workspace:*
         version: link:../../boot/app-boot
-      '@moonweaveai/dsh-fs-ssh':
+      '@moonweaveai/dsh-fs-remote-helper':
         specifier: workspace:*
-        version: link:../fs-ssh
-      '@moonweaveai/dsh-sandbox-ssh':
+        version: link:../fs-remote-helper
+      '@moonweaveai/dsh-sandbox-remote-helper':
         specifier: workspace:*
-        version: link:../sandbox-ssh
-      '@moonweaveai/dsh-subprocess-ssh':
+        version: link:../sandbox-remote-helper
+      '@moonweaveai/dsh-subprocess-remote-helper':
         specifier: workspace:*
-        version: link:../subprocess-ssh
+        version: link:../subprocess-remote-helper
 
-  packages/ssh/subprocess-ssh:
+  packages/ssh/subprocess-remote-helper:
     dependencies:
       '@moonweaveai/schemastery':
         specifier: link:../../../vendor/schemastery
@@ -17188,9 +17207,9 @@ importers:
       '@moonweaveai/cordis':
         specifier: workspace:~
         version: link:../../../vendor/cordis
-      '@moonweaveai/dsh-ssh':
+      '@moonweaveai/dsh-remote-helper':
         specifier: workspace:*
-        version: link:../ssh
+        version: link:../remote-helper
       '@moonweaveai/dsh-subprocess':
         specifier: workspace:*
         version: link:../../subprocess/subprocess

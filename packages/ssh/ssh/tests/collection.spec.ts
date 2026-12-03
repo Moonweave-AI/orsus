@@ -3,9 +3,9 @@ import { createHash } from 'node:crypto'
 import { readFile, rm } from 'node:fs/promises'
 import { Context } from '@moonweaveai/cordis'
 import { describe, expect, it } from 'vitest'
-import { SshSubprocessRuntime } from '@moonweaveai/dsh-subprocess-ssh'
+import { RemoteHelperSubprocessRuntime } from '@moonweaveai/dsh-subprocess-remote-helper'
+import { doneSchema, preparedSchema } from '@moonweaveai/dsh-remote-helper'
 import { createHelperHarness } from './fixtures/helper.ts'
-import { doneSchema, preparedSchema } from '../src/schemas.ts'
 import { z } from 'zod'
 
 const digest = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex')
@@ -45,7 +45,7 @@ describe.skipIf(process.platform === 'win32')('SSH collected output', () => {
     const helper = await createHelperHarness()
     const ctx = new Context()
     ctx.provide('ssh', helper.connection as never)
-    const fiber = await ctx.plugin(SshSubprocessRuntime)
+    const fiber = await ctx.plugin(RemoteHelperSubprocessRuntime)
     let spill: string | undefined
     try {
       const bytes = Buffer.from([0x61, 0x62, 0x63, 0x64, 0xff, 0x65, 0x66, 0x67])

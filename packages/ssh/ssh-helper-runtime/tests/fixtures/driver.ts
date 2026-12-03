@@ -6,9 +6,9 @@ import { Context } from '@moonweaveai/cordis'
 import { boot } from '@moonweaveai/dsh-app-boot'
 import type { SubprocessHandle } from '@moonweaveai/dsh-subprocess'
 import type {} from '@moonweaveai/dsh-ssh'
-import type {} from '@moonweaveai/dsh-fs-ssh'
-import type {} from '@moonweaveai/dsh-subprocess-ssh'
-import type {} from '@moonweaveai/dsh-sandbox-ssh'
+import type {} from '@moonweaveai/dsh-fs-remote-helper'
+import type {} from '@moonweaveai/dsh-subprocess-remote-helper'
+import type {} from '@moonweaveai/dsh-sandbox-remote-helper'
 import type {} from '@moonweaveai/dsh-ptc-runtime-node'
 
 const [configPath, reportPath, sandbox] = process.argv.slice(2)

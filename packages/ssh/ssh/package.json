@@ -23,29 +23,17 @@
     "./helper": {
       "types": "./lib/types/helper-entry.d.ts",
       "default": "./lib/helper.js"
-    },
-    "./protocol": {
-      "types": "./lib/types/protocol.d.ts",
-      "default": "./lib/protocol.js"
-    },
-    "./schemas": {
-      "types": "./lib/types/schemas.d.ts",
-      "default": "./lib/schemas.js"
     }
   },
   "files": [
     "lib/index.js",
     "lib/helper.js",
-    "lib/protocol.js",
-    "lib/schemas.js",
-    "lib/protocol-*.js",
-    "lib/schemas-*.js",
-    "lib/stream-security-*.js",
     "lib/types/**/*.d.ts"
   ],
   "license": "MIT",
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-remote-helper": "workspace:*",
     "@moonweaveai/dsh-fs": "workspace:*",
     "@moonweaveai/dsh-fs-local": "workspace:*",
     "@moonweaveai/dsh-fs-sandbox": "workspace:*",
@@ -55,7 +43,6 @@
     "@moonweaveai/dsh-sandbox-local": "workspace:*",
     "@moonweaveai/dsh-sandbox-policy": "workspace:*",
     "@moonweaveai/dsh-session-projection": "workspace:*",
-    "@moonweaveai/dsh-brand": "workspace:*",
     "@moonweaveai/dsh-util-values": "workspace:*"
   },
   "dependencies": {
@@ -64,6 +51,7 @@
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-remote-helper": "workspace:*",
     "@moonweaveai/dsh-fs": "workspace:*",
     "@moonweaveai/dsh-fs-local": "workspace:*",
     "@moonweaveai/dsh-fs-sandbox": "workspace:*",
@@ -74,12 +62,11 @@
     "@moonweaveai/dsh-sandbox-policy": "workspace:*",
     "@moonweaveai/dsh-session-projection": "workspace:*",
     "@moonweaveai/dsh-ptc-runtime-node": "workspace:*",
-    "@moonweaveai/dsh-fs-ssh": "workspace:*",
-    "@moonweaveai/dsh-subprocess-ssh": "workspace:*",
-    "@moonweaveai/dsh-sandbox-ssh": "workspace:*",
+    "@moonweaveai/dsh-fs-remote-helper": "workspace:*",
+    "@moonweaveai/dsh-subprocess-remote-helper": "workspace:*",
+    "@moonweaveai/dsh-sandbox-remote-helper": "workspace:*",
     "@moonweaveai/dsh-lsp": "workspace:*",
     "@moonweaveai/dsh-lsp-stdio": "workspace:*",
-    "@moonweaveai/dsh-brand": "workspace:*",
     "@moonweaveai/dsh-util-values": "workspace:*"
   }
 }

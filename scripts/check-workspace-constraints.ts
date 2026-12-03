@@ -227,12 +227,8 @@ const packageFileExtras: Readonly<Record<string, readonly string[]>> = {
   '@moonweaveai/dsh-skill-badge': ['assets'],
   '@moonweaveai/dsh-skill-office': ['assets'],
   '@moonweaveai/dsh-subprocess': ['lib/control.js'],
-  // SSH launches a private helper and shares wire definitions and TLS setup
-  // between that helper and the connection owner.
-  '@moonweaveai/dsh-ssh': [
-    'lib/helper.js', 'lib/protocol.js', 'lib/schemas.js',
-    'lib/protocol-*.js', 'lib/schemas-*.js', 'lib/stream-security-*.js',
-  ],
+  // SSH launches a private helper entry alongside its OpenSSH connection service.
+  '@moonweaveai/dsh-ssh': ['lib/helper.js'],
   // Ordinary native containment ships a path-loaded runner and its shared
   // runner chunk beside the existing node-pty permission repair.
   '@moonweaveai/dsh-subprocess-local': [

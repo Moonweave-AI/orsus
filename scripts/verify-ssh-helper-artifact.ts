@@ -86,9 +86,9 @@ export function artifactComposition(connection: { id: string; name: string; conf
     { id: 'projections', name: '@moonweaveai/dsh-session-projection' },
     { id: 'policy', name: '@moonweaveai/dsh-sandbox-policy', config: { mode: 'workspace-write', workspaceRoot: workspace } },
     connection,
-    { id: 'fs', name: '@moonweaveai/dsh-fs-ssh' },
-    { id: 'subprocess', name: '@moonweaveai/dsh-subprocess-ssh' },
-    { id: 'sandbox', name: '@moonweaveai/dsh-sandbox-ssh' },
+    { id: 'fs', name: '@moonweaveai/dsh-fs-remote-helper' },
+    { id: 'subprocess', name: '@moonweaveai/dsh-subprocess-remote-helper' },
+    { id: 'sandbox', name: '@moonweaveai/dsh-sandbox-remote-helper' },
   ]
   return rows.map(row => `- ${JSON.stringify(row)}`).join('\n')
     + '\n- id: ptc\n  name: "@moonweaveai/dsh-ptc-runtime-node"\n  inject: [ssh]\n  config:\n    launch: !!js ctx.ssh.ptcLaunch\n'
