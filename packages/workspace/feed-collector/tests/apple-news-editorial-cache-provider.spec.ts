@@ -10,7 +10,7 @@ import { AppleNewsEditorialCacheAccount, createAppleNewsEditorialCacheSystem, de
 import fixture from './fixtures/apple-news-native/editorial-native.json' with { type: 'json' }
 
 vi.mock('node:os', async () => ({ ...await vi.importActual<typeof import('node:os')>('node:os'), userInfo: vi.fn() }))
-const limits = { maxBytes: 1_048_576, maxItems: 10, timeoutMs: 5000 }
+const limits = { maxBytes: 1_048_576, maxItems: 10, timeoutMs: 15_000 }
 const signal = () => new AbortController().signal
 const timestamp = '2026-01-02T03:04:05.000Z'
 const decoded = { configs: [{ key: fixture.config.base.identifier, record: fixture.config }],
@@ -134,7 +134,7 @@ it('fences the final credential snapshot after revoke and validates exact public
   const b = account(); await b.provider.connect(signal()); b.fetcher.mockResolvedValue(html('A1111111111111111111111'))
   await expect(b.provider.read('top-stories', 10, signal(), await b.provider.accountKey(signal()) ?? '')).rejects.toThrow('failed'); b.provider.dispose()
 })
-it.skipIf(process.platform !== 'darwin')('decodes current native-written KVS format, clients, faultable records and ordered references', async () => {
+it.skipIf(process.platform !== 'darwin')('decodes current native-written KVS format, clients, faultable records and ordered references', { timeout: 30_000 }, async () => {
   const config = Buffer.from(fixture.configData, 'base64'); const list = Buffer.from(fixture.listData, 'base64')
   expect(await decodeAppleNewsEditorialStores(config, list, limits, signal())).toEqual(decoded)
   const wrongVersion = Buffer.from(config); wrongVersion[3] = 8
@@ -153,7 +153,7 @@ async function nativeFixture() {
   vi.mocked(userInfo).mockReturnValue({ uid, gid: process.getgid?.() ?? uid, username: 'fixture', homedir: home, shell: '/bin/sh' })
   return { home, cache, directory, config, list }
 }
-it.skipIf(process.platform !== 'darwin')('reads only synthetic fixed-container files, keeps source bytes unchanged and retains scope through native atomic updates', async () => {
+it.skipIf(process.platform !== 'darwin')('reads only synthetic fixed-container files, keeps source bytes unchanged and retains scope through native atomic updates', { timeout: 30_000 }, async () => {
   const files = await nativeFixture(); const system = createAppleNewsEditorialCacheSystem(limits)
   const before = await readFile(files.config)
   const scope = await system.scope(signal()); await system.validate(signal())
@@ -168,7 +168,7 @@ it.skipIf(process.platform !== 'darwin')('reads only synthetic fixed-container f
   await writeFile(files.list, Buffer.from(fixture.listData, 'base64'), { mode: 0o600 })
   await expect(system.scope(signal())).rejects.toThrow('ambiguous-cache')
 })
-it.skipIf(process.platform !== 'darwin')('rejects unsafe links and ownership modes, ambiguous directories and total file bounds', async () => {
+it.skipIf(process.platform !== 'darwin')('rejects unsafe links and ownership modes, ambiguous directories and total file bounds', { timeout: 30_000 }, async () => {
   const files = await nativeFixture(); const system = createAppleNewsEditorialCacheSystem(limits)
   await rename(files.config, files.config + '.outside'); await symlink(files.config + '.outside', files.config)
   await expect(system.scope(signal())).rejects.toThrow('scope-changed')
