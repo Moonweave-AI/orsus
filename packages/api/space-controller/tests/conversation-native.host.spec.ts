@@ -5,7 +5,7 @@ import { spaceAdapter } from '@moonweaveai/dsh-data-sources/src/space.ts'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import Storage from '@moonweaveai/dsh-storage'
 import * as Sqlite from '@moonweaveai/dsh-storage-sqlite'
@@ -1245,4 +1245,101 @@ it('lazily inherits Space scope for Swarm subagents spawned before the Lead boun
   } finally {
     detach()
   }
+})
+
+describe('workspaceDomain task bridge', () => {
+  async function bridged(outcome: { ok: boolean } = { ok: true }, afterAct: (entities: Record<string, unknown>[]) => void = () => {}) {
+    const { ctx, agent, prompt, run } = await fixture()
+    const space = await ctx.spaceRegistry.createSpace('Unified task Space')
+    prompt()
+    ctx.provide('residentBindings' as never, {
+      boundResidentId: (sid: string) => (sid === String(agent.id) ? 'res-1' : undefined),
+    } as never)
+    ctx.provide('residents' as never, {
+      get: (id: string) => (id === 'res-1' ? { charter: { personaPage: { spaceId: space.id } } } : undefined),
+    } as never)
+    // A native content page is not an active task, so the native operation reports the id unavailable.
+    const note = await ctx.spaceRegistry.createPage({ spaceId: space.id, title: 'Not a native task', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain' })
+    const taskId = note.page.id
+    const tasks: Record<string, unknown>[] = [{ id: taskId, rev: 1, title: 'Bridged task', status: 'todo' }]
+    const patches: Array<{ action: string; input: Record<string, unknown> }> = []
+    ctx.provide('workspaceDomain' as never, {
+      query: (kind: string) => ({
+        items: kind === 'task' ? tasks : kind === 'project' ? [{ id: taskId, rev: 1, name: 'Bridged project', status: 'active' }] : [],
+        nextCursor: null,
+      }),
+      act: (action: string, input: Record<string, unknown>) => {
+        patches.push({ action, input })
+        afterAct(tasks)
+        return Promise.resolve(outcome)
+      },
+    } as never)
+    const parse = (result: Awaited<ReturnType<typeof run>>) =>
+      JSON.parse(result.content[0]?.type === 'text' ? result.content[0].text : '{}') as Record<string, unknown>
+    return { space, taskId, run, patches, parse }
+  }
+
+  it.each([
+    { transition: 'start', extra: {}, patch: { status: 'progress', blocked: false } },
+    { transition: 'request_review', extra: {}, patch: { status: 'review' } },
+    { transition: 'cancel', extra: { reason: 'Superseded' }, patch: { status: 'canceled', canceledReason: 'Superseded' } },
+  ])('maps the $transition transition onto a workspaceDomain task patch', async ({ transition, extra, patch }) => {
+    const { taskId, run, patches, parse } = await bridged()
+    const result = await run('canti_task_transition', { taskId, transition, expectedRevision: 1, requestId: `bridge-${transition}`, ...extra })
+    expect(result.isError).toBeFalsy()
+    expect(parse(result)).toMatchObject({ taskId, title: 'Bridged task' })
+    expect(patches).toMatchObject([{ action: 'updateTask', input: { id: taskId, patch } }])
+  })
+
+  it('applies a task update and dependency list to a workspaceDomain task', async () => {
+    const { taskId, run, patches } = await bridged()
+    const result = await run('canti_task_apply', {
+      action: 'update', spaceId: 'null', taskId, expectedRevision: 1, task: { title: ' Renamed ', objective: 'Do it', priority: 2 },
+      assignee: { principalId: 'atlas' }, relations: { dependencyTaskIds: ['CAN-0'] }, requestId: 'bridge-update',
+    })
+    expect(result.isError).toBeFalsy()
+    expect(patches[0]?.input).toMatchObject({ patch: { title: 'Renamed', desc: 'Do it', prio: 2, assignee: 'atlas', blockedBy: ['CAN-0'] } })
+  })
+
+  it('returns the stored workspaceDomain task when an update changes nothing', async () => {
+    const { taskId, run, patches, parse } = await bridged()
+    const result = await run('canti_task_apply', { action: 'update', spaceId: 'null', taskId, expectedRevision: 1, requestId: 'bridge-noop' })
+    expect(result.isError).toBeFalsy()
+    expect(parse(result)).toMatchObject({ taskId })
+    expect(patches).toEqual([])
+  })
+
+  it('updates a workspaceDomain project the legacy store does not know', async () => {
+    const { space, taskId: projectId, run, patches } = await bridged()
+    const result = await run('canti_project_apply', {
+      action: 'update', spaceId: space.id, projectId, expectedRevision: 1, project: { title: 'Renamed project' }, requestId: 'bridge-project',
+    })
+    expect(result.isError).toBeFalsy()
+    expect(patches.map(entry => entry.action)).toEqual(['renameProject'])
+  })
+
+  it('reports the original failure when the updated task cannot be read back', async () => {
+    const { taskId, run, patches } = await bridged({ ok: true }, (entities) => { entities.length = 0 })
+    const result = await run('canti_task_transition', { taskId, transition: 'start', expectedRevision: 1, requestId: 'bridge-lost' })
+    expect(result.isError).toBe(true)
+    expect(patches).toHaveLength(1)
+  })
+
+  it('reports the original failure when workspaceDomain refuses the update', async () => {
+    const { taskId, run, patches } = await bridged({ ok: false })
+    const result = await run('canti_task_transition', { taskId, transition: 'start', expectedRevision: 1, requestId: 'bridge-refused' })
+    expect(result.isError).toBe(true)
+    expect(patches).toHaveLength(1)
+  })
+})
+
+it('treats a literal null parentNodeId as the Space root when creating content', async () => {
+  const { ctx, prompt, run } = await fixture()
+  const space = await ctx.spaceRegistry.createSpace('Root create Space')
+  prompt()
+  const created = await run('canti_content_edit', {
+    action: 'create', spaceId: space.id, parentNodeId: 'null', title: 'Root note', text: 'Body', requestId: 'root-create',
+  })
+  expect(created.isError).toBeFalsy()
+  expect(ctx.spaceRegistry.snapshot(space.id).pages.find(page => page.title === 'Root note')?.parentId).toBeNull()
 })
