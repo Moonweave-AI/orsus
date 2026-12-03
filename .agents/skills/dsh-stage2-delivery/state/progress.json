@@ -291,6 +291,9 @@
   },
   "S1-5-fix-1": {
    "reason": "S1-5 did not compile; 4 tests failed"
+  },
+  "G-S0-fix-15": {
+   "reason": "G-S0 unified check: lint and doc-sync failures"
   }
  },
  "approvedDecisions": {
