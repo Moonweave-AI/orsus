@@ -3,7 +3,7 @@ import { SessionId } from '@moonweaveai/dsh-session'
 import { describe, expect, it } from 'vitest'
 import {
   FactId, MemoryError, ResidentId, TRUST_LEVELS, compareListedFacts, compareRecallItems, formatActor,
-  isCurrentAt, isTrustAtLeast, resolveRecallQuery, scoreFact, selectRecall,
+  isCurrentAt, isTrustAtLeast, leastTrusted, resolveRecallQuery, scoreFact, selectRecall,
   type MemoryFact, type MemoryItem, type RecallSpec, type Trust,
 } from '../src/index.ts'
 
@@ -122,5 +122,18 @@ describe('formatActor', () => {
   })
   it('fails on an actor kind outside the union', () => {
     expect(() => formatActor({ kind: 'robot' } as never)).toThrow('unreachable variant in memory actor kind')
+  })
+})
+
+describe('leastTrusted', () => {
+  const cases: [readonly [Trust, ...Trust[]], Trust][] = [
+    [['internal'], 'internal'],
+    [['internal', 'untrusted'], 'untrusted'],
+    [['untrusted', 'verified', 'internal'], 'untrusted'],
+    [['verified', 'internal'], 'internal'],
+    [['verified'], 'verified'],
+  ]
+  it.each(cases)('combines %j into %s', (levels, expected) => {
+    expect(leastTrusted(levels)).toBe(expected)
   })
 })

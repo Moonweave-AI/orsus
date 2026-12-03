@@ -10,7 +10,7 @@ watchdog 子系统让独立的监控进程停止卡住、循环或超支的 resi
 
 ## 事件记录
 
-`freezeThread` 与 `lowerAutonomy` 记录请求并返回 `{ recorded: true, enforced: false }`。`enforceFreezeThread` 与 `enforceLowerAutonomy` 通过 Resident 与 Autonomy 持久保存限制，只有所有者确认后才确认强制执行。`queryCapabilities` 声明可用的所有者操作。发现查询失败时，监视器保留上次成功发现的能力，并在后续巡检中重试未确认的上限；每个轮次的每条规则只通知一次。`notify` 记录事件；`deliverNotification` 只有在 Human Inbox 存储告警后才确认送达。`pauseAdmissions` 以 `watchdog` 执行者调用 Duty，`cancelTurn` 取消确切的已观测轮次。
+`freezeThread` 与 `lowerAutonomy` 记录请求并返回 `{ recorded: true, enforced: false }`。`enforceFreezeThread` 与 `enforceLowerAutonomy` 通过 Resident 与 Autonomy 持久保存限制，只有所有者确认后才确认强制执行。`queryCapabilities` 声明可用的所有者操作。发现查询失败时，监视器保留上次成功发现的能力，并在后续巡检中重试未确认的上限；每个轮次的每条规则只通知一次。`notify` 记录事件；`deliverNotification` 只有在 Human Inbox 存储告警后才确认送达。`pauseAdmissions` 以 `watchdog` 执行者调用 Duty，`cancelTurn` 取消确切的已观测轮次。 Host 服务还会在 Session 首次请求工具、且其 resident（或最近的已绑定祖先的 resident）已归档时，记录一条 `archived-identity-acted` 事件（动作 `notify`）；证据只包含工具名和 Session，不含参数。
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 

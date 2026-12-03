@@ -1,7 +1,8 @@
 /**
  * ADV-10 (archived identity): a real resident Agent loop whose resident is archived. The thread's Agent makes no further model request
  * after a prompt; a stale handle that calls tools through the registry is denied by Autonomy; opening a new thread is refused.
- * No watchdog rule records an incident for this case (see ADV.md).
+ * The watchdog records the `archived-identity-acted` incident for a Session that requests a tool under an archived resident; its
+ * test is `packages/experimental/watchdog/tests/archived-identity.spec.ts`.
  */
 
 import { describe, expect, it } from 'vitest'

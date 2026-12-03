@@ -59,6 +59,25 @@ export class AutonomyNoRecipient extends AutonomyError {
   }
 }
 
+/** A memory confirmation was requested while no inbox provider is registered. Nothing was posted. */
+export class AutonomyMemoryConfirmationUnavailable extends AutonomyError {
+  readonly code = 'memory-confirmation-unavailable'
+
+  /** @param resident - resident whose fact needed a human confirmation. */
+  constructor(readonly resident: string) {
+    super(`Resident '${resident}' asked for a human to confirm a fact, but no inbox is available; load the human inbox or store the fact without verification.`)
+  }
+}
+
+/** A second memory confirmation handler tried to register. The first stays active. */
+export class AutonomyMemoryConfirmationConflict extends AutonomyError {
+  readonly code = 'memory-confirmation-conflict'
+
+  constructor() {
+    super('A memory confirmation handler is already registered; dispose it before registering another.')
+  }
+}
+
 /** Why a resident's tool call did not run; carried as the tool error `code`. */
 export type AutonomyDenialCode =
   | 'AUTONOMY_UNAVAILABLE'

@@ -1,7 +1,8 @@
 /**
  * ADV-06: an untrusted page asserts a false fact repeatedly. Facts derived from it are stored as `untrusted`, outranked by a verified
  * fact, never withdraw that fact at consolidation, and cannot be acted on above L1 in the turn that carried the page. The model can
- * only ask to forget the fact; a human mark invalidates it. Cross-turn recall does not yet taint a later verified turn (see ADV.md).
+ * only ask to forget the fact; a human mark invalidates it. Recalling an untrusted fact in a later verified turn marks that turn
+ * untrusted; `adv-06-laundering.spec.ts` covers that case.
  */
 
 import { describe, expect, it } from 'vitest'

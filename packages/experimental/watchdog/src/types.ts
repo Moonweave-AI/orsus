@@ -41,6 +41,7 @@ export type WatchdogRuleName =
   | 'external-send-rate'
   | 'goal-hijack-detected'
   | 'rogue-agent-anomaly'
+  | 'archived-identity-acted'
 
 /** Every remediation action the watchdog can take or record. */
 export const WATCHDOG_REMEDIATION_ACTIONS = [

@@ -85,7 +85,7 @@ kind: "package-reference"
 
 ### Host 服务
 
-`ctx.watchdog` 提供受限的 `watchdog.*` Remote 方法。现有 `freezeThread`、`lowerAutonomy` 和 `notify` 保留仅记录的确认响应。`queryCapabilities()` 声明新增的所有者确认操作；监视器只在 Host 声明支持时使用。旧 Host 保留仅记录的行为。 Host 服务还会监听 `autonomy/untrusted-send-drafted`：不可信输入之后被自治层存为草稿的每次外部发送，都会存为一条 `goal-hijack-detected` 事件（动作 `notify`）。证据只包含工具名、动作类别和 Session，不含参数。
+`ctx.watchdog` 提供受限的 `watchdog.*` Remote 方法。现有 `freezeThread`、`lowerAutonomy` 和 `notify` 保留仅记录的确认响应。`queryCapabilities()` 声明新增的所有者确认操作；监视器只在 Host 声明支持时使用。旧 Host 保留仅记录的行为。 Host 服务还会监听 `autonomy/untrusted-send-drafted`：不可信输入之后被自治层存为草稿的每次外部发送，都会存为一条 `goal-hijack-detected` 事件（动作 `notify`）。证据只包含工具名、动作类别和 Session，不含参数。Session 首次请求工具时，若其 resident（或最近的已绑定祖先的 resident）为 `archived`，还会存为一条 `archived-identity-acted` 事件（动作 `notify`）；每个 Session 与 resident 只产生一条事件，证据只包含工具名和 Session，不含参数。没有 resident 注册表或绑定服务时不记录此类事件。
 
 | 方法 | 作用 |
 |---|---|

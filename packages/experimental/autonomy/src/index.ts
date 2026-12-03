@@ -24,7 +24,7 @@ import { approvalWaitKey, registerAutonomyEnforcement } from './enforcement.ts'
 import { createHumanInboxPort } from './inbox.ts'
 import { residentInputTrustProjection } from './input-trust.ts'
 import { AutonomyServiceImpl } from './service.ts'
-import type { AutonomyService } from './types.ts'
+import { MEMORY_CONFIRMATION_SECTION, type AutonomyService } from './types.ts'
 
 export * from './allowance-controller.ts'
 export * from './allowance-scope.ts'
@@ -251,6 +251,18 @@ async function mount(ctx: Context, config: Config, options: AutonomyPluginOption
         if (change.item.section === 'workspace-action') return
         const decision = change.item.decision
         if (decision === undefined || decision.by.kind !== 'human') return
+        const confirmedFact = change.item.section === MEMORY_CONFIRMATION_SECTION ? change.item.basis.facts?.[0] : undefined
+        if (confirmedFact !== undefined) {
+          void service.applyMemoryConfirmation({
+            residentId: change.item.from.resident,
+            fact: confirmedFact,
+            principal: decision.by.principal,
+            itemId: change.item.id,
+          }).catch((error: unknown) => {
+            ctx.logger.warn(`autonomy: applying the memory confirmation of '${change.item.id}' failed: ${String(error)}`)
+          })
+          return
+        }
         const residentId = change.item.from.resident
         const provider = inboxCtx.humanInbox instanceof HumanInboxProvider ? inboxCtx.humanInbox : undefined
 

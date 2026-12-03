@@ -34,6 +34,7 @@ kind: "package-reference"
 | `recall(query)` | 与 `text` 和 `entities` 相关、在 `asOf` 时成立的事实 |
 | `remember(write)` | 存储一条事实，返回其 `FactId` |
 | `invalidate(id, at, reason, actor)` | 自 `at` 起使事实退出召回，但不删除 |
+| `confirmFact(resident, fact, at)` | 人类确认后，把当前事实替换为 `verified` 副本；`leastTrusted(levels)` 合并多个来源的可信等级 |
 | `consolidate(resident, window)` | 合并重复、使被矛盾的事实失效、衰减未使用的事实、刷新自我摘要 |
 | `listCurrent(resident, page)` | 当前成立的事实，最新优先，分页返回 |
 | `hasCurrentFact(resident, fact)` | 指定事实是否归该常驻 agent 所有且在 provider 的当前时刻成立 |

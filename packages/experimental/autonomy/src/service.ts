@@ -15,10 +15,11 @@ import type { ApprovalScope } from './allowance-types.ts'
 import { ActionClassifier, DEFAULT_ACTION_CLASS } from './classifier.ts'
 import { inputTrustOf } from './input-trust.ts'
 import type { AutonomyCapRecord } from './caps-types.ts'
-import { AutonomyInboxConflict } from './errors.ts'
+import { AutonomyInboxConflict, AutonomyMemoryConfirmationConflict, AutonomyMemoryConfirmationUnavailable } from './errors.ts'
 import type {
   ActionClass, ActionClassification, AutonomyEvaluation, AutonomyInboxPort, AutonomyLevel, AutonomyService, AutonomyTurnToken,
-  ExternalAutonomyDecision, ExternalAutonomyInput, InputTrust, ToolClassifier, TriggerLimitInput, TurnAutonomy, WriteScopeResolver,
+  ExternalAutonomyDecision, ExternalAutonomyInput, InputTrust, MemoryConfirmation, MemoryConfirmationHandler,
+  MemoryConfirmationRequest, ToolClassifier, TriggerLimitInput, TurnAutonomy, WriteScopeResolver,
 } from './types.ts'
 
 /** Highest effective level while the turn carries untrusted input. */
@@ -80,6 +81,7 @@ export class AutonomyServiceImpl implements AutonomyService {
   /** Token ceiling and spend of the trigger work that is still open on a Session. */
   private readonly budgets = new WeakMap<Session, { cap: number; spent: number }>()
   private inboxProvider: { readonly port: AutonomyInboxPort } | undefined
+  private confirmationHandler: { readonly handle: MemoryConfirmationHandler } | undefined
 
   /**
    * @param mergeDeployPatterns - validated shell merge/deploy pattern sources.
@@ -196,6 +198,33 @@ export class AutonomyServiceImpl implements AutonomyService {
     if (state === undefined) return
     state.observedSeq = event.seq
     if (event.type === 'user/message' && event.surfaceOp === 'append') this.observeInput(session, state, event.data)
+  }
+
+  /** @inheritdoc */
+  requestMemoryConfirmation(request: MemoryConfirmationRequest): Promise<string> {
+    const port = this.inboxProvider?.port
+    if (port?.postMemoryConfirmation === undefined) return Promise.reject(new AutonomyMemoryConfirmationUnavailable(request.residentId))
+    return port.postMemoryConfirmation(request)
+  }
+
+  /** @inheritdoc */
+  registerMemoryConfirmation(handler: MemoryConfirmationHandler): () => void {
+    if (this.confirmationHandler !== undefined) throw new AutonomyMemoryConfirmationConflict()
+    const entry = { handle: handler }
+    this.confirmationHandler = entry
+    return () => {
+      if (this.confirmationHandler === entry) this.confirmationHandler = undefined
+    }
+  }
+
+  /**
+   * Apply a human's approval of a memory confirmation item.
+   * @param confirmation - the approval read from the decided inbox item.
+   * @returns after the registered handler finished.
+   * @throws the handler's failure; autonomy's caller logs it.
+   */
+  async applyMemoryConfirmation(confirmation: MemoryConfirmation): Promise<void> {
+    await this.confirmationHandler?.handle(confirmation)
   }
 
   /**
@@ -365,15 +394,25 @@ export class AutonomyServiceImpl implements AutonomyService {
     return this.levels(agent, classification, classification.actionClass, charter, true)
   }
 
+  /** @inheritdoc */
+  turnUntrusted(session: Session): boolean {
+    return this.untrustedTurn(session, this.current(session))
+  }
+
+  /** A turn without verified input, or without readable state, is untrusted. */
+  private untrustedTurn(session: Session, state: SessionAutonomy | undefined | null): boolean {
+    const ownVerified = state?.verified === true && !(state.byPrompt && this.historyUnverified(session))
+    const inheritedVerified = !ownVerified && state !== null && state?.tainted !== true
+      && session.header.parentSession !== undefined && this.hasVerifiedAncestor(session)
+    return !ownVerified && !inheritedVerified
+  }
+
   private levels(
     agent: Agent, classification: ActionClassification, actionClass: ActionClass, charter: Charter, limitUntrusted: boolean,
   ): AutonomyEvaluation {
     const state = this.current(agent.session)
     const turn = state?.limits
-    const ownVerified = state?.verified === true && !(state.byPrompt && this.historyUnverified(agent.session))
-    const inheritedVerified = !ownVerified && state !== null && state?.tainted !== true
-      && agent.session.header.parentSession !== undefined && this.hasVerifiedAncestor(agent.session)
-    const untrusted = !ownVerified && !inheritedVerified
+    const untrusted = this.untrustedTurn(agent.session, state)
     const charterLevel = charter.autonomy[actionClass]
     const capLevel = this.capOf(charter.residentId)?.level
     return {

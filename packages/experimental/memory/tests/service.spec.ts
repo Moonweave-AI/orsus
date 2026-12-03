@@ -196,3 +196,35 @@ describe('listing and episodes', () => {
     expect(await memory.consolidate(alice, { from: at(1), to: at(2) })).toMatchObject({ resident: alice, merged: 0, invalidated: [] })
   })
 })
+
+describe('confirmFact', () => {
+  it('replaces a current fact with a verified copy that keeps its statement, entities, and source', async () => {
+    const { memory, fiber } = await provider()
+    try {
+      const id = await memory.remember(write('Acme pays on net 30', { entities: ['Acme'], trust: 'internal' }))
+      const confirmed = await memory.confirmFact(alice, id, at(5))
+      expect(memory.rows.get(id)?.fact.invalidAt).toEqual(at(5))
+      expect(memory.rows.get(confirmed)?.fact).toMatchObject({
+        statement: 'Acme pays on net 30', entities: ['Acme'], source, trust: 'verified', validFrom: at(5),
+      })
+      const current = await memory.listCurrent(alice, { limit: 10 })
+      expect(current.items.map(fact => fact.id)).toEqual([confirmed])
+    } finally {
+      await fiber.dispose()
+    }
+  })
+
+  it('rejects a missing, foreign, or already replaced fact and changes nothing', async () => {
+    const { memory, fiber } = await provider()
+    try {
+      const id = await memory.remember(write('A fact'))
+      expect(await failure(() => memory.confirmFact(alice, FactId('missing'), at(5)))).toEqual(['MEMORY_FACT_NOT_FOUND', 'missing'])
+      expect(await failure(() => memory.confirmFact(bob, id, at(5)))).toEqual(['MEMORY_FACT_NOT_FOUND', id])
+      await memory.confirmFact(alice, id, at(5))
+      expect(await failure(() => memory.confirmFact(alice, id, at(6)))).toEqual(['MEMORY_FACT_NOT_FOUND', id])
+      expect(memory.rows.size).toBe(2)
+    } finally {
+      await fiber.dispose()
+    }
+  })
+})

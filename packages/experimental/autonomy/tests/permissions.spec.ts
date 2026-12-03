@@ -638,7 +638,7 @@ describe('authenticated human prompts', () => {
     expect(inputTrustOf(untrusted)).toBe('untrusted')
     expect(inputTrustOf(groupAgentChat)).toBe('internal')
     expect(inputTrustOf(bareChat)).toBe('untrusted')
-    expect(residentInputTrustProjection.stateVersion).toBe(4)
+    expect(residentInputTrustProjection.stateVersion).toBe(5)
   })
 
   it.each([
