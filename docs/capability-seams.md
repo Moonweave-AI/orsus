@@ -241,10 +241,10 @@ flowchart LR
   pkg_fs_remote_helper["fs-remote-helper"]
   pkg_subprocess_remote_helper["subprocess-remote-helper"]
   pkg_sandbox_remote_helper["sandbox-remote-helper"]
-  pkg_ssh["ssh"]
   pkg_environment["environment"]
   svc_environments["ctx.environments<br/>Agent environment lifecycle"]
   pkg_environment_ssh["environment-ssh"]
+  pkg_ssh["ssh"]
   svc_ssh["ctx.ssh<br/>POSIX SSH connection owner"]
   pkg_subprocess["subprocess"]
   svc_subprocess["ctx.subprocess<br/>Subprocess seam"]
@@ -686,7 +686,6 @@ flowchart LR
   svc_remoteAccess --> pkg_api_workspace_controller
   svc_remoteHelper --> pkg_fs_remote_helper
   svc_remoteHelper --> pkg_sandbox_remote_helper
-  svc_remoteHelper --> pkg_ssh
   svc_remoteHelper --> pkg_subprocess_remote_helper
   svc_residentBindings --> pkg_experimental_human_inbox
   svc_residentCharters --> pkg_experimental_tool_resident
@@ -895,7 +894,7 @@ flowchart LR
 | `ctx.schedule` | `core` | [`schedule`](../packages/schedule/schedule) | - | - | - | Stores tasks independently of Session activation and queues due messages in the original Session. |
 | `ctx.scheduleDispatch` | `core` | [`schedule`](../packages/schedule/schedule) | - | [`experimental-duty`](../packages/experimental/duty) | - | Arms recurring rules for trusted local consumers and acknowledges each occurrence after the consumer accepts it. |
 | `ctx.goals` | `core` | [`goal`](../packages/goal/goal) | - | - | - | Folds revisioned objective state from the session log and keeps live continuation activation process-local. |
-| `ctx.remoteHelper` | `core` | [`remote-helper`](../packages/ssh/remote-helper) | - | [`fs-remote-helper`](../packages/ssh/fs-remote-helper), [`subprocess-remote-helper`](../packages/ssh/subprocess-remote-helper), [`sandbox-remote-helper`](../packages/ssh/sandbox-remote-helper), [`ssh`](../packages/ssh/ssh) | - | Owns the helper wire protocol, schemas, TLS-PSK stream authentication, artifact verification, lease expiry, HelperTransport seam and named connection registry. |
+| `ctx.remoteHelper` | `core` | [`remote-helper`](../packages/ssh/remote-helper) | - | [`fs-remote-helper`](../packages/ssh/fs-remote-helper), [`subprocess-remote-helper`](../packages/ssh/subprocess-remote-helper), [`sandbox-remote-helper`](../packages/ssh/sandbox-remote-helper) | - | Owns the helper wire protocol, schemas, TLS-PSK stream authentication, artifact verification, lease expiry, HelperTransport seam and named connection registry. |
 | `ctx.environments` | `seam` | `environment` | `environment-ssh` | - | - | Owns environment records, leases, the capacity queue and the built-in same-world host provider; remote providers such as environment-ssh register through ctx.environments. |
 | `ctx.ssh` | `core` | [`ssh`](../packages/ssh/ssh) | - | [`fs-remote-helper`](../packages/ssh/fs-remote-helper), [`subprocess-remote-helper`](../packages/ssh/subprocess-remote-helper), [`sandbox-remote-helper`](../packages/ssh/sandbox-remote-helper) | - | Owns one authenticated OpenSSH connection over HelperTransport, installed helper identity, independent program streams and disconnect cleanup for the paired remote providers. |
 | `ctx.subprocess` | `seam` | [`subprocess`](../packages/subprocess/subprocess) | [`subprocess-local`](../packages/subprocess/subprocess-local), [`subprocess-remote-helper`](../packages/ssh/subprocess-remote-helper) | [`bash-local`](../packages/shell/bash-local), [`bash-sandbox`](../packages/shell/bash-sandbox), [`terminal-bash`](../packages/terminal/terminal-bash), [`lsp-stdio`](../packages/lsp/lsp-stdio), [`subagent-acp`](../packages/subagent/subagent-acp), [`subagent-codex`](../packages/subagent/subagent-codex), [`subagent-claude-code`](../packages/subagent/subagent-claude-code) | - | The bash executors, the PTY shell backend, the LSP host, and the out-of-process ACP, Codex, and Claude Code subagent backends spawn through ctx.subprocess; the service owns process coordinates, tree/session lifetime, stdio dispositions, terminal mechanics, and kill escalation. |

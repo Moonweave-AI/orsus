@@ -836,7 +836,7 @@ const SERVICE_ROLES: ServiceRole[] = [
     pkg: 'remote-helper',
     title: 'Remote-helper connection and transport registry',
     mode: 'core',
-    consumers: ['fs-remote-helper', 'subprocess-remote-helper', 'sandbox-remote-helper', 'ssh'],
+    consumers: ['fs-remote-helper', 'subprocess-remote-helper', 'sandbox-remote-helper'],
     note: 'Owns the helper wire protocol, schemas, TLS-PSK stream authentication, artifact verification, lease expiry, HelperTransport seam and named connection registry.',
   },
   {
