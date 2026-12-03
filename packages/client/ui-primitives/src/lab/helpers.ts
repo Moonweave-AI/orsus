@@ -154,3 +154,34 @@ export function mapStoreOutcome<Value, Reason, Binding, Key extends string, Extr
   }
   return { ok: false, key: reasonKey(result.reason) }
 }
+
+/**
+ * Build the refusal-reason mapper of a page from the Host reasons its dictionary covers.
+ * @param known - Host reason keys that have a `reason.<key>` dictionary entry.
+ * @returns a mapper that returns `reason.<key>` for a known reason and `reason.generic` otherwise.
+ */
+export function knownReasonKey<Key extends string>(known: ReadonlySet<string>): (reason: { readonly key: string }) => Key {
+  return reason => (known.has(reason.key) ? `reason.${reason.key}` : 'reason.generic') as Key
+}
+
+/** Translator for the relative-age dictionary keys read by {@link relativeAgeText}. */
+export type RelativeAgeTranslate = (key: 'ago.now' | 'ago.minutes' | 'ago.hours' | 'ago.days', params?: { readonly count: number }) => string
+
+const MINUTE_MS = 60_000
+const MINUTES_PER_HOUR = 60
+const HOURS_PER_DAY = 24
+
+/**
+ * Relative age of an event.
+ * @param t - translator of the page dictionary.
+ * @param at - epoch milliseconds of the event.
+ * @param now - epoch milliseconds of the reading.
+ * @returns "just now", minutes, hours or days ago.
+ */
+export function relativeAgeText(t: RelativeAgeTranslate, at: number, now: number): string {
+  const minutes = Math.floor((now - at) / MINUTE_MS)
+  if (minutes < 1) return t('ago.now')
+  if (minutes < MINUTES_PER_HOUR) return t('ago.minutes', { count: minutes })
+  const hours = Math.floor(minutes / MINUTES_PER_HOUR)
+  return hours < HOURS_PER_DAY ? t('ago.hours', { count: hours }) : t('ago.days', { count: Math.floor(hours / HOURS_PER_DAY) })
+}

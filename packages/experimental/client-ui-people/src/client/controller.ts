@@ -99,14 +99,8 @@ export function outcomeOf(result: StoreResult): Outcome {
   return mapped
 }
 
-/**
- * Pick the dictionary key for a refusal.
- * @param reason - Host reason.
- * @returns `reason.<key>` for a known reason, otherwise the generic key.
- */
-export function reasonKey(reason: I18nText): PeopleKey {
-  return REASONS.has(reason.key) ? `reason.${reason.key}` as PeopleKey : 'reason.generic'
-}
+/** Pick the dictionary key for a refusal: `reason.<key>` for a known Host reason, otherwise the generic key. */
+export const reasonKey: (reason: I18nText) => PeopleKey = lab.knownReasonKey<PeopleKey>(REASONS)
 
 /**
  * Resolve user-facing error copy from a failed outcome, preserving any Host message detail.

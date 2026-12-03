@@ -447,3 +447,20 @@ describe('lab helpers (deriveSource, memberPage, mapStoreOutcome)', () => {
     expect(lab.mapStoreOutcome({ ok: false, status: 'refused', reason: 'denied' }, reasonKey)).toEqual({ ok: false, key: 'reason.denied' })
   })
 })
+
+describe('lab helpers (knownReasonKey, relativeAgeText)', () => {
+  it('maps known Host reasons to dictionary keys and the rest to the generic key', () => {
+    const reasonKey = lab.knownReasonKey<string>(new Set(['doc.not-found']))
+    expect(reasonKey({ key: 'doc.not-found' })).toBe('reason.doc.not-found')
+    expect(reasonKey({ key: 'other' })).toBe('reason.generic')
+  })
+
+  it('reports minutes, hours and days of age', () => {
+    const t = (key: string, params?: { readonly count: number }): string => `${key}:${params?.count ?? ''}`
+    const minute = 60_000
+    expect(lab.relativeAgeText(t, 0, 30_000)).toBe('ago.now:')
+    expect(lab.relativeAgeText(t, 0, 5 * minute)).toBe('ago.minutes:5')
+    expect(lab.relativeAgeText(t, 0, 180 * minute)).toBe('ago.hours:3')
+    expect(lab.relativeAgeText(t, 0, 3 * 24 * 60 * minute)).toBe('ago.days:3')
+  })
+})

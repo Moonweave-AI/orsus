@@ -1,5 +1,6 @@
 /** Conversion of workspace store results and cache views into what the Home page reads. */
-import type { EntityOf, KindView, StoreResult, StoreUndo } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
+import { lab } from '@moonweaveai/dsh-client-ui-primitives'
+import type { EntityOf, KindView, StoreResult } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
 import type { HomeFields } from './entity.ts'
 import { en, type HomeKey } from './locales.ts'
 
@@ -21,10 +22,6 @@ export type HomeOutcome =
   | { readonly ok: true; readonly value: unknown; readonly undo?: () => Promise<HomeOutcome> }
   | { readonly ok: false; readonly key: HomeKey }
 
-function undoOf(undo: StoreUndo): () => Promise<HomeOutcome> {
-  return async () => outcomeOf(await undo.undo())
-}
-
 /**
  * Convert a store result to a page outcome.
  * @param result - result of `act` or `undo`.
@@ -32,13 +29,10 @@ function undoOf(undo: StoreUndo): () => Promise<HomeOutcome> {
  * that explains the failure.
  */
 export function outcomeOf(result: StoreResult<unknown>): HomeOutcome {
-  if (result.ok) {
-    return result.undo === undefined ? { ok: true, value: result.value } : { ok: true, value: result.value, undo: undoOf(result.undo) }
-  }
-  if (result.status === 'pending') return { ok: false, key: 'reason.pending' }
-  if (result.status === 'unavailable') return { ok: false, key: 'reason.unavailable' }
-  const key = `reason.${result.reason.key}`
-  return { ok: false, key: key in en ? key as HomeKey : 'reason.generic' }
+  return lab.mapStoreOutcome(result, (reason) => {
+    const key = `reason.${reason.key}`
+    return key in en ? key as HomeKey : 'reason.generic'
+  })
 }
 
 /**
