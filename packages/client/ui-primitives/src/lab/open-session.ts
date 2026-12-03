@@ -1,5 +1,7 @@
 /** Opens or creates a Host session for a lab page and hands it a prompt, over the loosely typed client services. */
 
+import { randomUUID } from '@moonweaveai/dsh-util-crypto'
+
 /** Name of a client service {@link openSessionWithPrompt} reads. */
 export type SessionOpenServiceName = 'uiWorkspace' | 'workspaces' | 'workspaceRegistry' | 'sessions' | 'remote' | 'sessionController' | 'conversation'
 
@@ -120,11 +122,6 @@ function extractId(raw: unknown): string | undefined {
   return undefined
 }
 
-function makeRequestId(): string {
-  const cryptoFace: { readonly randomUUID?: () => string } = globalThis.crypto
-  return cryptoFace.randomUUID?.() ?? `session-prompt-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
-}
-
 function serviceFaces(get: OpenSessionRequest['get']): SessionOpenServices {
   return {
     uiWorkspace: get('uiWorkspace') as SessionOpenServices['uiWorkspace'],
@@ -196,7 +193,7 @@ async function dispatchPrompt(services: SessionOpenServices, sessionId: string, 
       return true
     }
     if (typeof remote?.prompt === 'function') {
-      const result = await remote.prompt({ requestId: makeRequestId(), sessionId, mode: 'queue', content: [{ type: 'text', text: prompt }] })
+      const result = await remote.prompt({ requestId: randomUUID(), sessionId, mode: 'queue', content: [{ type: 'text', text: prompt }] })
       return result === undefined || result.ok !== false
     }
     if (typeof remote?.sendMessage === 'function') {

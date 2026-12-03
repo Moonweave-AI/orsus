@@ -104,11 +104,13 @@ describe('openSessionWithPrompt', () => {
   })
 
   it('dispatches through the remote prompt, then the remote sendMessage, and reports refusals as failed dispatch', async () => {
-    const randomUUID = vi.spyOn(globalThis.crypto, 'randomUUID')
     const remotePrompt = vi.fn(async () => ({ ok: true }))
     await lab.openSessionWithPrompt(request({ sessionController: { createSession: async () => 'r1' }, remote: { session: { prompt: remotePrompt } } }))
-    expect(remotePrompt).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'r1', mode: 'queue' }))
-    expect(randomUUID).toHaveBeenCalled()
+    expect(remotePrompt).toHaveBeenCalledWith(expect.objectContaining({
+      sessionId: 'r1',
+      mode: 'queue',
+      requestId: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/),
+    }))
     const sendMessage = vi.fn(async () => ({ ok: false }))
     const setDraft = vi.fn()
     await lab.openSessionWithPrompt(request({
@@ -120,10 +122,7 @@ describe('openSessionWithPrompt', () => {
     expect(setDraft).toHaveBeenCalledWith('Do it')
   })
 
-  it('falls back to a generated request id when randomUUID is unavailable and renames through the remote', async () => {
-    const original = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(globalThis.crypto), 'randomUUID')
-    vi.spyOn(globalThis.crypto, 'randomUUID').mockImplementation(() => { throw new Error('unreachable') })
-    Object.defineProperty(globalThis.crypto, 'randomUUID', { value: undefined, configurable: true })
+  it('renames through the remote', async () => {
     const remoteRename = vi.fn(async () => undefined)
     const remotePrompt = vi.fn(async () => undefined)
     await lab.openSessionWithPrompt(request({
@@ -131,10 +130,7 @@ describe('openSessionWithPrompt', () => {
       remote: { session: { prompt: remotePrompt, rename: remoteRename } },
     }))
     expect(remoteRename).toHaveBeenCalledWith({ sessionId: 'r3', title: 'Goal: ship' })
-    const generatedId: unknown = expect.stringMatching(/^session-prompt-/)
-    expect(remotePrompt).toHaveBeenCalledWith(expect.objectContaining({ requestId: generatedId }))
-    Reflect.deleteProperty(globalThis.crypto, 'randomUUID')
-    if (original !== undefined) Object.defineProperty(Object.getPrototypeOf(globalThis.crypto), 'randomUUID', original)
+    expect(remotePrompt).toHaveBeenCalled()
   })
 
   it('sends the prompt through a session that only offers send', async () => {

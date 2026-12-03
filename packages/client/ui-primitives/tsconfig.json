@@ -18,6 +18,9 @@
       "path": "../../util/code-language"
     },
     {
+      "path": "../../util/crypto"
+    },
+    {
       "path": "../../util/workspace-path"
     }
   ]
