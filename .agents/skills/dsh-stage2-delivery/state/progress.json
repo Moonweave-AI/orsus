@@ -82,30 +82,29 @@
   "G-S0-fix-6": {
    "branch": "s2/G/G-S0-fix-6",
    "merged": "2026-12-03"
-  }
- },
- "inProgress": {
-  "G-S0-fix-7": {
-   "branch": "s2/S0/G-S0-fix-7",
-   "started": "2026-12-03"
-  },
-  "G-S0-fix-8": {
-   "branch": "s2/S0/G-S0-fix-8",
-   "started": "2026-12-03"
   },
   "S1-3": {
    "branch": "s2/S1/S1-3",
-   "started": "2026-12-03"
+   "merged": "2026-12-03"
   },
   "S1-2-fix-2": {
    "branch": "s2/S1/S1-2-fix-2",
-   "started": "2026-12-03"
+   "merged": "2026-12-03"
+  },
+  "G-S0-fix-7": {
+   "branch": "s2/S0/G-S0-fix-7",
+   "merged": "2026-12-03"
+  },
+  "G-S0-fix-8": {
+   "branch": "s2/S0/G-S0-fix-8",
+   "merged": "2026-12-03"
   },
   "G-S0-fix-9": {
    "branch": "s2/S0/G-S0-fix-9",
-   "started": "2026-12-03"
+   "merged": "2026-12-03"
   }
  },
+ "inProgress": {},
  "parked": {
   "S0-5": {
    "condition": "owner decision",
@@ -288,6 +287,11 @@
    "date": "2026-12-03",
    "event": "builders",
    "detail": "S1-2 runs on agy neon-high and may run typecheck and the ssh suites because a cross-repo rename cannot be checked by reading; the phase pass still runs the unified checks"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "merged",
+   "detail": "S1-3, S1-2-fix-2, G-S0-fix-7, G-S0-fix-8, G-S0-fix-9 merged; SSH/environment suites 347 tests pass"
   }
  ]
 }
