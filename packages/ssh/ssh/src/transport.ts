@@ -5,6 +5,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createConnection, type Socket } from 'node:net'
 import { assertNever } from '@moonweaveai/dsh-util-values'
+import { PendingOperations } from '@moonweaveai/dsh-remote-helper'
 import type { HelperChannel, HelperLaunch, HelperTransport, SshStreamEndpoint } from '@moonweaveai/dsh-remote-helper'
 
 /** Validated deployment settings required by {@link SshTransport}. */
@@ -28,7 +29,7 @@ export class SshTransport implements HelperTransport {
   private directory: string | undefined
   private closed = false
   private readonly lifetime = new AbortController()
-  private readonly operations = new Set<Promise<unknown>>()
+  private readonly operations = new PendingOperations()
   private readonly rawSockets = new Set<Socket>()
   private nextSocket = 0
   private channelClosing: Promise<void> | undefined
@@ -131,7 +132,7 @@ export class SshTransport implements HelperTransport {
     try {
       await this.closeChannel()
     } finally {
-      while (this.operations.size > 0) await Promise.allSettled([...this.operations])
+      await this.operations.drain()
       if (this.directory !== undefined) await rm(this.directory, { recursive: true, force: true })
     }
   }
@@ -182,9 +183,7 @@ export class SshTransport implements HelperTransport {
   }
 
   private track<T>(operation: Promise<T>): Promise<T> {
-    this.operations.add(operation)
-    void operation.finally(() => { this.operations.delete(operation) }).catch(() => {})
-    return operation
+    return this.operations.track(operation)
   }
 
   private async controlCommand(args: string[], signal?: AbortSignal): Promise<void> {

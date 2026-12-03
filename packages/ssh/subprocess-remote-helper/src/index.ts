@@ -7,22 +7,19 @@ import { SubprocessRuntime, SubprocessExecutableNotFoundError } from '@moonweave
 import type { SubprocessCollectedOutputs, SubprocessHandle, SubprocessOutcome, SubprocessOutputMode, SubprocessSpawnSpec, SubprocessTerminalHandle, SubprocessTerminalEnvironment, SubprocessTerminalSignal, SubprocessTerminalSpawnSpec } from '@moonweaveai/dsh-subprocess'
 import { OutputCollector } from '@moonweaveai/dsh-subprocess-local/output'
 import {
+  RemoteHelperProviderBinding,
   RemoteOperationError,
   SshRpcPeer,
-  awaitRemoteHelperConnection,
   doneSchema,
   foregroundSchema,
   outputSnapshotFrameLimit,
   outputSnapshotSchema,
   preparedSchema,
   remotePath,
-  resolveRemoteHelperConnection,
-  resolveRemoteHelperProviderConfig,
   streamEndpointSchema,
   terminalActivitySchema,
   type RemoteHelperConnection,
   type RemoteHelperProviderConfig,
-  type RemoteHelperProviderSpec,
   type SshProcessId,
 } from '@moonweaveai/dsh-remote-helper'
 import { z } from 'zod'
@@ -253,8 +250,7 @@ export class RemoteHelperSubprocessRuntime extends SubprocessRuntime {
     connection: schema.string().default('ssh'),
   })
 
-  private readonly spec: RemoteHelperProviderSpec
-  private boundConnection: RemoteHelperConnection | undefined
+  private readonly binding: RemoteHelperProviderBinding
   private readonly live = new Set<RemoteProcess>()
   private readonly terminals = new Set<SubprocessTerminalHandle>()
   private readonly terminalAllocations = new Set<Promise<SubprocessTerminalHandle>>()
@@ -262,7 +258,7 @@ export class RemoteHelperSubprocessRuntime extends SubprocessRuntime {
 
   constructor(ctx: Context, config?: Config) {
     super(ctx)
-    this.spec = resolveRemoteHelperProviderConfig(config)
+    this.binding = new RemoteHelperProviderBinding(config)
     ctx.effect(() => async () => {
       this.lifetime.abort(new Error('SSH subprocess provider disposed'))
       for (const handle of this.live) handle.terminate()
@@ -288,7 +284,7 @@ export class RemoteHelperSubprocessRuntime extends SubprocessRuntime {
 
   /** Wait for the configured remote-helper connection to become ready before publishing `ctx.subprocess`. */
   async [Service.init](): Promise<void> {
-    this.boundConnection = await awaitRemoteHelperConnection(this.ctx, this.spec.connection)
+    await this.binding.bind(this.ctx)
   }
 
   override async resolveExecutable(command: string, env?: Readonly<Record<string, string>>, signal?: AbortSignal): Promise<string> {
@@ -330,7 +326,7 @@ export class RemoteHelperSubprocessRuntime extends SubprocessRuntime {
   }
 
   private connection(): RemoteHelperConnection {
-    return this.boundConnection ?? resolveRemoteHelperConnection(this.ctx, this.spec.connection)
+    return this.binding.connection(this.ctx)
   }
 
   private async createTerminal(spec: SubprocessTerminalSpawnSpec, signal: AbortSignal): Promise<SubprocessTerminalHandle> {

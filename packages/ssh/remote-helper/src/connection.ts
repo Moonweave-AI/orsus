@@ -87,7 +87,7 @@ export class RemoteHelperClient implements RemoteHelperConnection {
   private closed = false
   private tearingDown = false
   private readonly lifetime = new AbortController()
-  private readonly operations = new Set<Promise<unknown>>()
+  private readonly operations = new PendingOperations()
   private disposal: Promise<void> | undefined
   private failure: Error | undefined
   private readonly sockets = new Set<Socket>()
@@ -193,7 +193,7 @@ export class RemoteHelperClient implements RemoteHelperConnection {
       }))
       const channelClosed = this.channel !== undefined ? this.channel.close() : Promise.resolve()
       await Promise.all([channelClosed, ...socketClosures])
-      while (this.operations.size > 0) await Promise.allSettled([...this.operations])
+      await this.operations.drain()
       await this.transport.close()
     }
   }
@@ -204,9 +204,7 @@ export class RemoteHelperClient implements RemoteHelperConnection {
   }
 
   private track<T>(operation: Promise<T>): Promise<T> {
-    this.operations.add(operation)
-    void operation.finally(() => { this.operations.delete(operation) }).catch(() => {})
-    return operation
+    return this.operations.track(operation)
   }
 
   private fail(error: Error): void {
@@ -373,4 +371,60 @@ export async function awaitRemoteHelperConnection(ctx: Context, connectionName: 
   const connection = await resolved.promise
   if ('ready' in connection && connection.ready !== undefined) await connection.ready
   return connection
+}
+
+/**
+ * A provider's resolved connection spec and the connection it binds when its service initializes.
+ */
+export class RemoteHelperProviderBinding {
+  /** Resolved connection spec. */
+  readonly spec: RemoteHelperProviderSpec
+  private bound: RemoteHelperConnection | undefined
+
+  /**
+   * @param config - optional provider configuration naming the connection.
+   * @throws when `connection` is empty or whitespace-only.
+   */
+  constructor(config?: RemoteHelperProviderConfig) {
+    this.spec = resolveRemoteHelperProviderConfig(config)
+  }
+
+  /**
+   * Wait for the configured connection to become ready and keep it for later calls.
+   * @param ctx - Cordis context owning the provider.
+   */
+  async bind(ctx: Context): Promise<void> {
+    this.bound = await awaitRemoteHelperConnection(ctx, this.spec.connection)
+  }
+
+  /**
+   * Return the bound connection, or resolve the configured one when the provider has not bound yet.
+   * @param ctx - Cordis context owning the provider.
+   * @returns the active connection.
+   * @throws when no active connection matches the configured name.
+   */
+  connection(ctx: Context): RemoteHelperConnection {
+    return this.bound ?? resolveRemoteHelperConnection(ctx, this.spec.connection)
+  }
+}
+
+/** In-flight operations that teardown waits for, including ones started while it waits. */
+export class PendingOperations {
+  private readonly operations = new Set<Promise<unknown>>()
+
+  /**
+   * Track an operation until it settles.
+   * @param operation - the operation to track.
+   * @returns the same operation.
+   */
+  track<T>(operation: Promise<T>): Promise<T> {
+    this.operations.add(operation)
+    void operation.finally(() => { this.operations.delete(operation) }).catch(() => {})
+    return operation
+  }
+
+  /** Resolve once every tracked operation, including any added while waiting, has settled. */
+  async drain(): Promise<void> {
+    while (this.operations.size > 0) await Promise.allSettled([...this.operations])
+  }
 }

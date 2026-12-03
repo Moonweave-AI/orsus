@@ -62,7 +62,9 @@ export {
   startHelperHeartbeat,
 } from './lease.ts'
 export {
+  PendingOperations,
   RemoteHelperClient,
+  RemoteHelperProviderBinding,
   awaitRemoteHelperConnection,
   resolveRemoteHelperConnection,
   resolveRemoteHelperProviderConfig,

@@ -4,12 +4,9 @@ import schema from '@moonweaveai/schemastery'
 import { SandboxProvider, SandboxUnavailableError, assertReadDenyAbsent } from '@moonweaveai/dsh-sandbox'
 import type { ConfinedArgv, SandboxPolicy } from '@moonweaveai/dsh-sandbox'
 import {
-  awaitRemoteHelperConnection,
-  resolveRemoteHelperConnection,
-  resolveRemoteHelperProviderConfig,
+  RemoteHelperProviderBinding,
   type RemoteHelperConnection,
   type RemoteHelperProviderConfig,
-  type RemoteHelperProviderSpec,
 } from '@moonweaveai/dsh-remote-helper'
 import { z } from 'zod'
 
@@ -27,17 +24,16 @@ export class RemoteHelperSandboxProvider extends SandboxProvider {
     connection: schema.string().default('ssh'),
   })
 
-  private readonly spec: RemoteHelperProviderSpec
-  private boundConnection: RemoteHelperConnection | undefined
+  private readonly binding: RemoteHelperProviderBinding
 
   constructor(ctx: Context, config?: Config) {
     super(ctx)
-    this.spec = resolveRemoteHelperProviderConfig(config)
+    this.binding = new RemoteHelperProviderBinding(config)
   }
 
   /** Wait for the configured remote-helper connection to become ready before publishing `ctx.sandbox`. */
   async [Service.init](): Promise<void> {
-    this.boundConnection = await awaitRemoteHelperConnection(this.ctx, this.spec.connection)
+    await this.binding.bind(this.ctx)
   }
 
   override async confine(argv: readonly string[], policy: SandboxPolicy, signal?: AbortSignal): Promise<ConfinedArgv> {
@@ -67,7 +63,7 @@ export class RemoteHelperSandboxProvider extends SandboxProvider {
   }
 
   private connection(): RemoteHelperConnection {
-    return this.boundConnection ?? resolveRemoteHelperConnection(this.ctx, this.spec.connection)
+    return this.binding.connection(this.ctx)
   }
 }
 

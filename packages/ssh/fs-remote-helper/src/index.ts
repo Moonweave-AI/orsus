@@ -8,20 +8,17 @@ import type { FsDirEntry, FsEditOutcome, FsEditRequest, FsErrorCode, FsInfo, FsP
 import type { SandboxExecutionPolicy, SandboxMode } from '@moonweaveai/dsh-sandbox'
 import type {} from '@moonweaveai/dsh-sandbox-policy'
 import {
+  RemoteHelperProviderBinding,
   RemoteOperationError,
-  awaitRemoteHelperConnection,
   editResultSchema,
   entriesSchema,
   infoSchema,
   pathInfoSchema,
-  resolveRemoteHelperConnection,
-  resolveRemoteHelperProviderConfig,
   targetSchema,
   textStreamIdSchema,
   writeResultSchema,
   type RemoteHelperConnection,
   type RemoteHelperProviderConfig,
-  type RemoteHelperProviderSpec,
 } from '@moonweaveai/dsh-remote-helper'
 import { z } from 'zod'
 
@@ -53,17 +50,16 @@ export class RemoteHelperFileSystem extends FileSystem {
     connection: schema.string().default('ssh'),
   })
 
-  private readonly spec: RemoteHelperProviderSpec
-  private boundConnection: RemoteHelperConnection | undefined
+  private readonly binding: RemoteHelperProviderBinding
 
   constructor(ctx: Context, config?: Config) {
     super(ctx)
-    this.spec = resolveRemoteHelperProviderConfig(config)
+    this.binding = new RemoteHelperProviderBinding(config)
   }
 
   /** Wait for the configured remote-helper connection to become ready before publishing `ctx.fs`. */
   async [Service.init](): Promise<void> {
-    this.boundConnection = await awaitRemoteHelperConnection(this.ctx, this.spec.connection)
+    await this.binding.bind(this.ctx)
   }
 
   override get sandboxMode(): SandboxMode { return this.ctx.sandboxPolicy.defaultMode }
@@ -141,7 +137,7 @@ export class RemoteHelperFileSystem extends FileSystem {
   }
 
   private connection(): RemoteHelperConnection {
-    return this.boundConnection ?? resolveRemoteHelperConnection(this.ctx, this.spec.connection)
+    return this.binding.connection(this.ctx)
   }
 
   private async call<T>(method: string, params: unknown, resultSchema: z.ZodType<T>, signal?: AbortSignal): Promise<T> {
