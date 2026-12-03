@@ -4921,6 +4921,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Observe registration and removal of a named connection.',
         parameters: [{ name: 'name', description: 'logical connection name to watch.' }, { name: 'listener', description: 'callback invoked after that connection is registered or unregistered.' }],
         returns: 'a disposer removing the listener, also run when the calling plugin context unloads.',
+        throws: ['when `name` is empty or whitespace-only.'],
       },
     ],
   },
@@ -14322,7 +14323,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'HelperChannel',
-    declaration: 'export interface HelperChannel {\n    readonly input: Readable;\n    readonly output: Writable;\n    openStream(endpoint: SshStreamEndpoint, signal?: AbortSignal): Promise<Socket>;\n    onClose(listener: (error: Error) => void): () => void;\n    close(): Promise<void>;\n}',
+    declaration: 'export interface HelperChannel {\n    readonly input: Readable;\n    readonly output: Writable;\n    readonly socketRoot?: string;\n    openStream(endpoint: SshStreamEndpoint, signal?: AbortSignal): Promise<Socket>;\n    onClose(listener: (error: Error) => void): () => void;\n    close(): Promise<void>;\n}',
   },
   {
     name: 'HelperHello',

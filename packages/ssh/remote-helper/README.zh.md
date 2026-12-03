@@ -25,11 +25,11 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-挂载 `RemoteHelperService` 以注册传输（`registerTransport`）、基于传输打开连接（`connect`），或为远端辅助程序提供方发布具名连接（`registerConnection`）。提供方优先在 `ctx.remoteHelper` 中解析 `connection` 名称，再回退到同名 Cordis 服务（例如 `ctx.ssh`），因此既有 SSH 组合无需额外配置即可继续工作。具名连接被替换或移除时（例如 `ssh` 插件重载），提供方会重启并重新绑定；名称两者都不匹配时记录警告，提供方继续等待。
+挂载 `RemoteHelperService` 即可使用预注册的 `exec-stdio` 与 `vsock` 传输、注册其他传输（`registerTransport`）、基于传输打开连接（`connect`），或为远端辅助程序提供方发布具名连接（`registerConnection`）。提供方优先在 `ctx.remoteHelper` 中解析 `connection` 名称，再回退到同名 Cordis 服务（例如 `ctx.ssh`），因此既有 SSH 组合无需额外配置即可继续工作。具名连接被替换或移除时，提供方会重启并重新绑定，且在 `followConnection` 重启期间抑制未解析连接警告；首次启动时名称两者都不匹配会记录警告并继续等待。
 
 实现 `HelperTransport`（`kind`、`open(signal): Promise<HelperChannel>`、`close()`）即可在新的传输载体上承载分帧 RPC 流和原始数据流。`RemoteHelperClient` 执行带版本握手，通过 `verifyHelperArtifact` 校验辅助程序摘要、运行形式及可选 PTC 引导摘要，通过 `startHelperHeartbeat` 维持心跳循环，并通过 `authenticateStream` 认证每条数据流。
 
-本包提供两种载体。`ExecStdioTransport` 通过环境提供方打开的 `ExecSession` 的 stdio 承载管理 RPC，并在挂载进环境的宿主目录（默认环境内路径 `/run/cantilune-helper`）中的 Unix 套接字上拨号数据流。`VsockTransport` 为管理通道拨号客户机 vsock 端口，并为每条数据流拨号一个端口，端口号取自辅助程序发布路径 `<root>/vsock-<port>` 的后缀；`hybridVsockDialer` 适用于 Firecracker 与 Cloud Hypervisor 的宿主套接字，Apple Virtualization 提供方则自带 `VsockDialer`。构造传输前先用 `resolveExecStdioTransportConfig` 或 `resolveVsockTransportConfig` 解析设置；所有字段均显式给出，期限与端口在加载时校验。
+本包提供两种载体。`ExecStdioTransport` 通过环境提供方打开的 `ExecSession` 的 stdio 承载管理 RPC，在 `hello` 握手时协商 `socketRoot` 使辅助程序在挂载进环境的宿主目录（默认环境内路径 `/run/cantilune-helper`）内分配会话套接字，并在这些 Unix 套接字上拨号数据流。`VsockTransport` 为管理通道拨号客户机 vsock 端口，并为每条数据流拨号一个端口，端口号取自辅助程序发布路径 `<root>/vsock-<port>` 的后缀；`hybridVsockDialer` 适用于 Firecracker 与 Cloud Hypervisor 的宿主套接字，Apple Virtualization 提供方则自带 `VsockDialer`。构造传输前先用 `resolveExecStdioTransportConfig` 或 `resolveVsockTransportConfig` 解析设置；所有字段均显式给出，路径、期限与端口在加载时校验。
 
 -----
 
@@ -39,9 +39,9 @@ kind: "package-reference"
 <details>
 <summary>实现细节 — 点击展开</summary>
 
-`SshRpcPeer` 使用有界长度前缀对 JSON 消息分帧，并为心跳、关闭、进程终止和文本流关闭保留独立容量。`authenticateStream` 使用 TLSv1.2 `PSK-AES256-GCM-SHA384` 将每条数据流绑定到管理通道签发的 256 位预共享密钥，且从不以负载字节发送该密钥。
+`SshRpcPeer` 使用有界长度前缀对 JSON 消息分帧，并为心跳、关闭、进程终止和文本流关闭保留独立容量；在断连或损坏帧时抛出按传输类型标注并声明结果未确认的类型化 `RemoteHelperTransportError`。`authenticateStream` 使用 TLSv1.2 `PSK-AES256-GCM-SHA384` 将每条数据流绑定到管理通道签发的 256 位预共享密钥，且从不以负载字节发送该密钥。
 
-每种载体都保持 `RemoteHelperClient` 的 TLS-PSK 流认证与产物校验不变，因此载体只被信任于搬运字节。`ExecStdioTransport` 还会拒绝客户机目录之外的端点路径、含 `.`、`..` 或空段的路径、解析后落在宿主目录之外的符号链接以及非套接字条目，因为环境可以写入该目录。管理通道自身不带认证：exec-stdio 依赖提供方的 exec 会话，vsock 依赖客户机端口只被辅助程序镜像绑定。每个传输只打开一条通道且不重连；会话意外结束或套接字关闭时，向所有待处理请求报告结果未确认。
+每种载体都保持 `RemoteHelperClient` 的 TLS-PSK 流认证与产物校验不变，因此载体只被信任于搬运字节。`ExecStdioTransport` 与 `hybridVsockDialer` 还会校验宿主套接字与目录的所有权、非组／全局可写权限以及非符号链接套接字条目，并在抛出的错误消息中省略宿主文件系统路径。管理通道自身不带认证：exec-stdio 依赖提供方的 exec 会话，vsock 依赖客户机端口只被辅助程序镜像绑定。每个传输只打开一条通道、绝不重连、以 `requestTimeoutMs` 约束关闭静止，并在意外丢失时报告结果未确认。
 
 `HelperLease` 负责辅助程序侧的空闲租期到期并在正常关闭时干净取消。`RemoteHelperClient` 在传输丢失后绝不重连或重放结果不明的修改；释放时在可达前提下发送 `close`，先销毁 TLS 流再关闭底层套接字，并等待通道和传输进入静止状态。
 
