@@ -357,6 +357,8 @@ flowchart LR
   pkg_experimental_workspace_domain["experimental-workspace-domain"]
   svc_workspaceDomain["ctx.workspaceDomain<br/>Workspace domain"]
   pkg_experimental_client_workspace_store["experimental-client-workspace-store"]
+  pkg_experimental_workspace_comms["experimental-workspace-comms"]
+  svc_workspaceComms["ctx.workspaceComms<br/>Workspace communication"]
   svc_workspace["ctx.workspace<br/>Workspace Remote controller"]
   pkg_experimental_org["experimental-org"]
   svc_org["ctx.org<br/>Organization registry"]
@@ -484,6 +486,7 @@ flowchart LR
   pkg_experimental_workforce --> svc_workforce
   pkg_experimental_workforce --> svc_workforceAdmission
   pkg_experimental_workforce --> svc_workforceCredentialGrants
+  pkg_experimental_workspace_comms --> svc_workspaceComms
   pkg_experimental_workspace_domain --> svc_workspace
   pkg_experimental_workspace_domain --> svc_workspaceDomain
   pkg_experimental_worktree --> svc_worktrees
@@ -777,6 +780,7 @@ flowchart LR
   svc_workingDirectory --> pkg_tool_pwsh
   svc_workingDirectory --> pkg_tool_working_directory
   svc_workspace --> pkg_experimental_client_workspace_store
+  svc_workspaceComms --> pkg_experimental_client_workspace_store
   svc_workspaceDomain --> pkg_experimental_client_workspace_store
   svc_workspaceRegistry --> pkg_api_session_controller
   svc_workspaceRegistry --> pkg_api_workspace_controller
@@ -920,6 +924,7 @@ flowchart LR
 | `ctx.watchdog` | `core` | [`experimental-watchdog`](../packages/experimental/watchdog) | - | - | - | Serves the restricted watchdog.* Remote methods to one private Peer, tracks live turns by exact event cursor, and stores incidents, thread freezes, and autonomy clamps. |
 | `ctx.humanInbox` | `core` | [`experimental-human-inbox`](../packages/experimental/human-inbox) | - | - | - | Queues items for human recipients and commits each item change with its audit row. Its resident approval answerer checks the exact Session binding before granting approval. |
 | `ctx.workspaceDomain` | `core` | [`experimental-workspace-domain`](../packages/experimental/workspace-domain) | - | [`experimental-client-workspace-store`](../packages/experimental/client-workspace-store) | - | Registers entity kinds and actions, runs every action for members and agents with authority, activity rows, and undo, and publishes entity patches with revisions. |
+| `ctx.workspaceComms` | `core` | [`experimental-workspace-comms`](../packages/experimental/workspace-comms) | - | [`experimental-client-workspace-store`](../packages/experimental/client-workspace-store) | - | Registers the communication entity kinds and actions on the workspace domain: groups, messages, work sessions, Inbox items, allowances, and checkpoints. |
 | `ctx.workspace` | `service` | [`experimental-workspace-domain`](../packages/experimental/workspace-domain) | - | [`experimental-client-workspace-store`](../packages/experimental/client-workspace-store) | - | Serves queries, actions, undo, activity, and the change stream of the workspace domain to verified Space members. |
 | `ctx.org` | `core` | [`experimental-org`](../packages/experimental/org) | - | [`experimental-agent-bus`](../packages/experimental/agent-bus) | - | Stores circles, roles, assignments, and integrative decisions in separate domains, and posts the second unresolved objection round to the human inbox. |
 | `ctx.workforce` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | [`experimental-resident-profile-controller`](../packages/experimental/resident-profile-controller) | - | Reads stored resident lifecycle records. Nothing writes them. |
