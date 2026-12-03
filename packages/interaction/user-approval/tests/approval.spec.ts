@@ -693,7 +693,7 @@ describe('pending approval presentation and multi-level routing', () => {
     void ctx.approval.request(requestOf(agent, {
       callId: ToolCallId('call-9'),
       reason: 'needs write access',
-      displayReason: 'Write a file',
+      displayReason: { en: 'Write a file' },
       actorName: 'Ada',
       pluginId: 'plugin-x',
       capability: 'fs.write',
@@ -703,7 +703,7 @@ describe('pending approval presentation and multi-level routing', () => {
       toolName: 'echo',
       callId: 'call-9',
       reason: 'needs write access',
-      displayReason: 'Write a file',
+      displayReason: { en: 'Write a file' },
       actorName: 'Ada',
       pluginId: 'plugin-x',
       capability: 'fs.write',
