@@ -512,6 +512,11 @@
    "date": "2026-12-03",
    "event": "G-S0 coverage: 11 full-run and 19 scoped failures were load timeouts that pass alone; changed-line gaps in S0 packages split into fix-18..21",
    "detail": "S1 package gaps (23 files) deferred to G-S1"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "Antigravity sandbox cannot run vitest coverage (vitest reads the parent repository package.json, which the sandbox denies); coverage work goes to Claude subagents",
+   "detail": "fix-19 and fix-20 moved from agy to Claude subagents"
   }
  ]
 }
