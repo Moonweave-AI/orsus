@@ -279,6 +279,20 @@ describe('GuidedTourModal', () => {
     expect(await screen.findByText(en['tour.created'])).toBeTruthy()
   })
 
+  it('shows a refused welcome page and a refused starter project without a model shortcut', async () => {
+    const refuse = vi.fn(async (): Promise<HomeOutcome> => ({ ok: false, key: 'reason.agent.model-required' }))
+    const onOpenModels = vi.fn()
+    render(<StatefulTour initialStep={1} run={refuse} onOpenModels={onOpenModels} />)
+    fireEvent.click(screen.getByRole('button', { name: en['tour.step.docs.action'] }))
+    expect(await screen.findByRole('alert')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: en['tour.step.home.openModels'] })).toBeNull()
+    cleanup()
+    render(<StatefulTour initialStep={3} run={refuse} onOpenModels={onOpenModels} />)
+    fireEvent.click(screen.getByRole('button', { name: en['tour.step.projects.action'] }))
+    expect(await screen.findByRole('alert')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: en['tour.step.home.openModels'] })).toBeNull()
+  })
+
   it('shows live existing-entity checkmarks when Space already has items', () => {
     render(
       <StatefulTour

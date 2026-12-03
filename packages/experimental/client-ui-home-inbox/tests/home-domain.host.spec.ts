@@ -541,6 +541,34 @@ describe('workspace-work, workspace-people, and watch integration', () => {
     expect((await h.domain.undo(capProj.id, actor)).ok).toBe(true)
     expect(purgedProjects).toEqual([capProj.value.id])
 
+    // The Inbox project made by the first capture is reused, and a named active project is used as given.
+    expect(createdProjects).toHaveLength(2)
+    const reused = applied<{ projectId: string }>(await h.act('capture', { title: 'Second' }, actor))
+    expect(createdProjects).toHaveLength(2)
+    expect(reused.value.projectId).toBe(capTask.value.projectId)
+    const named = applied<{ projectId: string }>(await h.act('capture', { title: 'Named', projectId: 'proj-1' }, actor))
+    expect(named.value.projectId).toBe('proj-1')
+
+    await h.dispose()
+  })
+
+  it('names a created project by the JSON text of a non-string action value, and falls back to the Space registry without the action', async () => {
+    const h = await boot()
+    const actor = h.human(h.owner)
+    const fallback = applied<{ id: string; projectId: string }>(await h.act('capture', { kind: 'project', title: 'Registry plan' }, actor))
+    expect(h.registry.getPage(fallback.value.projectId)?.title).toBe('Registry plan')
+    const { z } = await import('zod')
+    h.domain.registerAction('createProject', {
+      authority: 'routine',
+      input: z.object({ name: z.string() }),
+      plan: input => ({
+        target: { kind: 'project', id: 'p-new' as never, label: input.name },
+        text: { key: 'project.created' },
+        apply: async () => ({ value: { handle: 7 }, patches: [{ kind: 'project', id: 'p-new' as never, rev: 1, op: 'put' }] }),
+      }),
+    })
+    const object = applied<{ id: string }>(await h.act('capture', { kind: 'project', title: 'Object plan' }, actor))
+    expect(object.value.id).toBe('{"handle":7}')
     await h.dispose()
   })
 })

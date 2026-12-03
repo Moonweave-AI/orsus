@@ -211,6 +211,14 @@ describe('home shell commands', () => {
     expect(openInboxItem).toHaveBeenCalledWith('n2')
   })
 
+  it('hands the Home panel a sign-in opener that uses the members service', async () => {
+    const openSignIn = vi.fn()
+    const { runtime } = await setup(false, { uiSpaceMembers: { openSignIn } })
+    const props = runtime.slots.entries('main')[0]!.inject!() as { onSignIn: () => void }
+    props.onSignIn()
+    expect(openSignIn).toHaveBeenCalledOnce()
+  })
+
   it('ignores openItem when neither uiCommsOpenInboxItem nor inbox panel is available, and handles onboarding with work-projects or without layout', async () => {
     const { runtime, store } = await setup()
     const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
