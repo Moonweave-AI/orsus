@@ -235,9 +235,26 @@ describe('create', () => {
     const egress = fakeEgress()
     const gated = build({ egress: egress.seam })
     await gated.create(specFor({ network: { posture: 'strict' } }), ENV_ID)
-    expect(egress.attaches).toEqual([{ environmentId: ENV_ID, networkName: 'cantilune-net-env_1', policy: { posture: 'strict' } }])
+    expect(egress.attaches).toEqual([
+      { environmentId: ENV_ID, networkName: 'cantilune-net-env_1', policy: { posture: 'strict' }, listen: { host: '172.30.0.1' } },
+    ])
     expect(engine.containers.get(NAME)?.body).toMatchObject({ Env: ['HTTPS_PROXY=http://gateway.cantilune.internal:3128'] })
     expect(egress.releases.count).toBe(0)
+  })
+
+  it('fails loud and removes everything when the Engine reports no gateway for the internal network', async () => {
+    engine.networkIpam = { Config: [{ Subnet: '172.30.0.0/16' }] }
+    const egress = fakeEgress()
+    const gated = build({ egress: egress.seam })
+    const error = await expectCode(gated.create(specFor({ network: { posture: 'strict' } }), ENV_ID), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+    expect(error.message).toContain('no gateway address')
+    expect(egress.attaches).toEqual([])
+    expect(engine.networks.size + engine.volumes.size + engine.containers.size).toBe(0)
+  })
+
+  it('does not read the network gateway without an egress seam', async () => {
+    await provider.create(specFor(), ENV_ID)
+    expect(engine.requests.some(request => request.method === 'GET' && request.path === '/networks/cantilune-net-env_1')).toBe(false)
   })
 
   it('fails before creating any object when the posture needs egress and no gateway is available', async () => {

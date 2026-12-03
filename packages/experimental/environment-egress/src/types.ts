@@ -385,6 +385,21 @@ export interface EgressAttachRequest {
   readonly policy: EgressPolicyRef
   /** Optional agent identifier; falls back to stored policy, `ctx.environments` owner, or `environmentId`. */
   readonly agentId?: string | undefined
+  /**
+   * Address this attachment's forward proxy, TCP gateway, and DNS forwarder bind to and advertise, for example the
+   * Host-side gateway address of the environment's internal network. Omitted: the deployment settings
+   * (`proxyBindHost`, `gatewayTcpHost`, `dnsBindHost` and their advertise fields) apply.
+   */
+  readonly listen?: EgressListenAddress | undefined
+}
+
+/** Per-attachment listener address of an {@link EgressAttachRequest}. */
+export interface EgressListenAddress {
+  /**
+   * IPv4 or IPv6 literal. Unspecified addresses (`0.0.0.0`, `::`) are refused; loopback addresses are accepted only
+   * when the deployment's `proxyBindHost` is itself loopback.
+   */
+  readonly host: string
 }
 
 /**

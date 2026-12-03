@@ -70,7 +70,7 @@ The [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-exper
 
 ### Attaching an environment and applying live policy updates
 
-`ctx.egress.attach()` has the same request and result fields as `@moonweaveai/dsh-experimental-environment-docker`'s `EgressSeam`, so a provider passes `ctx.egress` as that seam. Re-attaching an environment can only narrow its stored policy; a request from a different principal replaces the policy and drops earlier grants.
+`ctx.egress.attach()` has the same request and result fields as `@moonweaveai/dsh-experimental-environment-docker`'s `EgressSeam`, so a provider passes `ctx.egress` as that seam. Re-attaching an environment can only narrow its stored policy; a request from a different principal replaces the policy and drops earlier grants. An optional `listen: { host }` binds and advertises that attachment's forward proxy, TCP gateway, and DNS forwarder on one IP literal instead of the deployment addresses; unspecified addresses (`0.0.0.0`, `::`) are refused, loopback is accepted only when `proxyBindHost` is loopback, and a bind failure releases every listener and fails with `EGRESS_UPSTREAM_ERROR`.
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
@@ -156,8 +156,7 @@ This package appends or modifies no system prompt or prior Session messages, so 
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **A container cannot reach the default listeners.** They bind and advertise `127.0.0.1`, which is the container's own loopback on an internal Docker network. Set `proxyBindHost`, `proxyAdvertiseHost`, `gatewayTcpHost`, `gatewayAdvertiseIp`, and the DNS equivalents to an address the network can reach before relying on `HTTP_PROXY` or the TCP gateway.
-- **`environment-docker` does not consume `ctx.egress` yet.** It receives an `EgressSeam` only through its plugin option, so mounting both plugins from `cordis.yml` leaves containers without egress. A `0o600` socket can be unreadable to a rootless container user.
+- **A container cannot reach the default listeners.** They bind and advertise `127.0.0.1`, which is the container's own loopback on an internal Docker network. `environment-docker` passes the network's gateway address as `listen`; any other provider must do the same, or set `proxyBindHost`, `proxyAdvertiseHost`, `gatewayTcpHost`, `gatewayAdvertiseIp`, and the DNS equivalents to an address the network can reach.
 - **Clients that cannot override their base URL stay Host-side.** Because no TLS-intercepting CA is installed, any SDK or CLI that requires a secret and refuses a custom base URL must run on the Host as an MCP server rather than inside an isolated environment.
 - **Taint signaling is explicit.** Callers invoke `ctx.egress.setTainted(environmentId, boolean)` directly; no subsystem propagates turn taint automatically yet.
 - **Git remotes cover smart-HTTP over the TCP gateway only.** Git cannot dial a Unix socket, so it reaches the gateway at `gatewayHostname` with the token from `GIT_CONFIG_*`. Dumb-HTTP, Git LFS, and `ssh://` remotes are refused or unrewritten, and an upstream redirect is not rewritten, so a redirected request leaves the gateway without a credential. Set `allowWhenTainted` only for repositories whose credential tolerates taint, since one remote serves both fetch and push.

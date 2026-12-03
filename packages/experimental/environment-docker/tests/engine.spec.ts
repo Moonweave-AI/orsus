@@ -111,6 +111,18 @@ describe('images, networks, and volumes', () => {
     expect((await failure(client.createInternalNetwork('net-a', {}))).status).toBe(409)
   })
 
+  it('reads the IPv4 gateway of a network and reports none when the Engine has no address', async () => {
+    await client.createInternalNetwork('net-a', {})
+    expect(await client.networkGateway('net-a')).toBe('172.30.0.1')
+    engine.networkIpam = { Config: [{ Gateway: 'fd00::1' }, { Subnet: '10.0.0.0/8' }] }
+    expect(await client.networkGateway('net-a')).toBeUndefined()
+    engine.networkIpam = { Config: null }
+    expect(await client.networkGateway('net-a')).toBeUndefined()
+    engine.networkIpam = undefined
+    expect(await client.networkGateway('net-a')).toBeUndefined()
+    expect((await failure(client.networkGateway('absent'))).status).toBe(404)
+  })
+
   it('creates, lists by label, and removes volumes', async () => {
     await client.createVolume('vol-a', { 'cantilune.environment': 'env_1' })
     await client.createVolume('vol-b', { 'cantilune.environment': 'env_2' })
