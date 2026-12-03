@@ -18,6 +18,7 @@
     { "path": "../../client/ui-slots" },
     { "path": "../client-workspace-store" },
     { "path": "../workspace-comms" },
-    { "path": "../workspace-domain" }
+    { "path": "../workspace-domain" },
+    { "path": "../../util/values" }
   ]
 }
