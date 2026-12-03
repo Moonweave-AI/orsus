@@ -207,16 +207,12 @@ export function Dialog(props: DialogProps) {
       {footer != null && <footer className={css.footer} data-dialog-part="footer" data-edge={edges.bottom ? true : undefined}>{footer}</footer>}
       {dragging && dropLabel !== undefined && <div className={css.drop} aria-hidden="true">{dropLabel}</div>}
       {asking && discard !== undefined && (
-        <ConfirmDialog
-          title={discard.title}
-          confirmLabel={discard.confirm}
-          cancelLabel={discard.cancel}
+        <DiscardConfirmDialog
+          discard={discard}
           closeLabel={closeLabel}
-          onClose={() => { setAsking(false) }}
+          onCancel={() => { setAsking(false) }}
           onConfirm={() => { setAsking(false); onClose() }}
-        >
-          {discard.body}
-        </ConfirmDialog>
+        />
       )}
     </>
   )
@@ -287,5 +283,35 @@ export function ConfirmDialog({
     >
       {children != null && <div className={css.consequence}>{children}</div>}
     </Dialog>
+  )
+}
+
+/**
+ * Render the discard-changes confirmation dialog when a dirty dialog close is intercepted.
+ * @param props - Confirmation copy, close label, and dismiss/confirm callbacks.
+ * @returns The confirmation modal element.
+ */
+export function DiscardConfirmDialog({
+  discard,
+  closeLabel,
+  onCancel,
+  onConfirm,
+}: {
+  discard: DiscardLabels
+  closeLabel: string
+  onCancel: () => void
+  onConfirm: () => void
+}) {
+  return (
+    <ConfirmDialog
+      title={discard.title}
+      confirmLabel={discard.confirm}
+      cancelLabel={discard.cancel}
+      closeLabel={closeLabel}
+      onClose={onCancel}
+      onConfirm={onConfirm}
+    >
+      {discard.body}
+    </ConfirmDialog>
   )
 }

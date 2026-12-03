@@ -2,7 +2,7 @@
 
 import { useCallback, useState, type KeyboardEvent, type ReactNode } from 'react'
 import clsx from 'clsx'
-import { ConfirmDialog, Dialog } from './Dialog.tsx'
+import { Dialog, DiscardConfirmDialog } from './Dialog.tsx'
 import type { DialogDirty, DialogSize, DialogTabs } from './Dialog.tsx'
 import { IconCloseOutlineRegular } from './icons/index.tsx'
 import { Button as LabButton } from './lab/Button.tsx'
@@ -178,6 +178,19 @@ export function SettingsDialog(props: SettingsDialogProps) {
     </>
   )
 
+  const nameInput = onTitle === undefined
+    ? undefined
+    : (
+      <input
+        className={css.nameInput}
+        aria-label={nameLabel}
+        value={title}
+        onChange={(event) => { onTitle(event.target.value) }}
+        onBlur={onTitleBlur}
+        onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }}
+      />
+    )
+
   if (tabs !== undefined && tabs.items.length > 0) {
     const activeTab = tabs.items.find(item => item.id === tabs.value) ?? tabs.items[0]
     const onTabKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
@@ -203,18 +216,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
           <div className={dialogCss.splitIdentity}>
             {leading}
             <div className={dialogCss.splitIdentityText}>
-              {onTitle === undefined
-                ? <h2 className={dialogCss.title}>{title}</h2>
-                : (
-                  <input
-                    className={css.nameInput}
-                    aria-label={nameLabel}
-                    value={title}
-                    onChange={(event) => { onTitle(event.target.value) }}
-                    onBlur={onTitleBlur}
-                    onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }}
-                  />
-                )}
+              {nameInput ?? <h2 className={dialogCss.title}>{title}</h2>}
               {description !== undefined && <p className={css.description}>{description}</p>}
             </div>
           </div>
@@ -246,16 +248,12 @@ export function SettingsDialog(props: SettingsDialogProps) {
           {footer != null && <footer className={dialogCss.splitFooter} data-dialog-part="footer">{footer}</footer>}
         </div>
         {asking && discard !== undefined && (
-          <ConfirmDialog
-            title={discard.title}
-            confirmLabel={discard.confirm}
-            cancelLabel={discard.cancel}
+          <DiscardConfirmDialog
+            discard={discard}
             closeLabel={closeLabel}
-            onClose={() => { setAsking(false) }}
+            onCancel={() => { setAsking(false) }}
             onConfirm={() => { setAsking(false); onClose() }}
-          >
-            {discard.body}
-          </ConfirmDialog>
+          />
         )}
       </div>
     )
@@ -289,14 +287,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
           <div className={css.name}>
             {leading}
             <div className={css.nameColumn}>
-              <input
-                className={css.nameInput}
-                aria-label={nameLabel}
-                value={title}
-                onChange={(event) => { onTitle(event.target.value) }}
-                onBlur={onTitleBlur}
-                onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }}
-              />
+              {nameInput}
               {description !== undefined && <p className={css.description}>{description}</p>}
             </div>
           </div>

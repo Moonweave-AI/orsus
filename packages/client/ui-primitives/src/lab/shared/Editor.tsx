@@ -1092,9 +1092,7 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
       if (inSpecial(e.target)) return
       composingRef.current = true
     }
-    const onCompEnd = (e: Event) => {
-      if (inSpecial(e.target)) return
-      composingRef.current = false
+    const syncActiveBlockText = () => {
       const s = selection(); if (!s) return
       const row = root.current?.querySelector<HTMLElement>(`[data-be-row][data-id="${s.a.id}"]`)
       const te = row && textOf(row)
@@ -1103,6 +1101,11 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
       const cur = v.current.find(b => b.id === s.a.id)
       if (cur && cur.text !== text) { v.current = updateText(cur.id, text); onChange(v.current) }
       syncSlash()
+    }
+    const onCompEnd = (e: Event) => {
+      if (inSpecial(e.target)) return
+      composingRef.current = false
+      syncActiveBlockText()
     }
     const onBefore = (e: InputEvent) => {
       if (inSpecial(e.target) || composingRef.current || e.isComposing) return
@@ -1193,14 +1196,7 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
     }
     const onInput = (e: Event) => {
       if (inSpecial(e.target) || composingRef.current || (e as InputEvent).isComposing) return
-      const s = selection(); if (!s) return
-      const row = root.current?.querySelector<HTMLElement>(`[data-be-row][data-id="${s.a.id}"]`)
-      const te = row && textOf(row)
-      if (!te) return
-      const text = readBlockMarkdown(te)
-      const cur = v.current.find(b => b.id === s.a.id)
-      if (cur && cur.text !== text) { v.current = updateText(cur.id, text); onChange(v.current) }
-      syncSlash()
+      syncActiveBlockText()
     }
     const onSel = () => {
       const s = selection()
@@ -1268,6 +1264,11 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
         }
       }
     }
+    const findNextProseBlock = (idx: number, dir: -1 | 1): Block | undefined => {
+      let nextIdx = idx + dir
+      while (nextIdx >= 0 && nextIdx < v.current.length && !PROSE_KINDS.includes(v.current[nextIdx]!.type)) nextIdx += dir
+      return nextIdx >= 0 && nextIdx < v.current.length ? v.current[nextIdx] : undefined
+    }
     if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey) {
       const s = selection()
       if (s && s.collapsed) {
@@ -1276,10 +1277,8 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
         if (cur) {
           const dir = e.key === 'ArrowLeft' ? -1 : 1
           if ((dir === -1 && s.a.offset === 0) || (dir === 1 && s.a.offset === cur.text.length)) {
-            let nextIdx = idx + dir
-            while (nextIdx >= 0 && nextIdx < v.current.length && !PROSE_KINDS.includes(v.current[nextIdx]!.type)) nextIdx += dir
-            if (nextIdx >= 0 && nextIdx < v.current.length) {
-              const target = v.current[nextIdx]!
+            const target = findNextProseBlock(idx, dir)
+            if (target) {
               e.preventDefault()
               const nextOffset = dir === -1 ? target.text.length : 0
               setFocusId(target.id)
@@ -1311,10 +1310,8 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
             return dir === -1 ? !cur.text.slice(0, s.a.offset).includes('\n') : !cur.text.slice(s.a.offset).includes('\n')
           })()
           if (isEdge) {
-            let nextIdx = idx + dir
-            while (nextIdx >= 0 && nextIdx < v.current.length && !PROSE_KINDS.includes(v.current[nextIdx]!.type)) nextIdx += dir
-            if (nextIdx >= 0 && nextIdx < v.current.length) {
-              const target = v.current[nextIdx]!
+            const target = findNextProseBlock(idx, dir)
+            if (target) {
               e.preventDefault()
               const nextOffset = Math.min(s.a.offset, target.text.length)
               req.current = { id: target.id, offset: nextOffset }

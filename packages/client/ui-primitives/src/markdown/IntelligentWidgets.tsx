@@ -652,18 +652,23 @@ function parseFlowStack(raw: JsonRecord): FlowStackSpec | undefined {
   }
 }
 
+function WidgetCardHeader({ title, subtitle }: { readonly title?: string | undefined; readonly subtitle?: string | undefined }) {
+  if (title === undefined && subtitle === undefined) return null
+  return (
+    <div className={css.cardHeader}>
+      <div className={css.cardTitleGroup}>
+        {title !== undefined && <h4 className={css.cardTitle}>{title}</h4>}
+        {subtitle !== undefined && <p className={css.cardSubtitle}>{subtitle}</p>}
+      </div>
+    </div>
+  )
+}
+
 function FlowStackWidget({ spec }: { readonly spec: FlowStackSpec }) {
   const horizontal = spec.direction === 'horizontal'
   return (
     <section className={css.card} data-intelligent-widget="flow-stack">
-      {(spec.title !== undefined || spec.subtitle !== undefined) && (
-        <div className={css.cardHeader}>
-          <div className={css.cardTitleGroup}>
-            {spec.title !== undefined && <h4 className={css.cardTitle}>{spec.title}</h4>}
-            {spec.subtitle !== undefined && <p className={css.cardSubtitle}>{spec.subtitle}</p>}
-          </div>
-        </div>
-      )}
+      <WidgetCardHeader title={spec.title} subtitle={spec.subtitle} />
       <div className={css.cardBody}>
         <div className={css.flowStack} data-direction={spec.direction}>
           {spec.layers.map((layer, idx) => (
@@ -796,14 +801,7 @@ function parseEntityCards(raw: JsonRecord): EntityCardsSpec | undefined {
 function EntityCardsWidget({ spec, labels }: { readonly spec: EntityCardsSpec; readonly labels: IntelligentUiLabels }) {
   return (
     <section className={css.card} data-intelligent-widget="entity-cards">
-      {(spec.title !== undefined || spec.subtitle !== undefined) && (
-        <div className={css.cardHeader}>
-          <div className={css.cardTitleGroup}>
-            {spec.title !== undefined && <h4 className={css.cardTitle}>{spec.title}</h4>}
-            {spec.subtitle !== undefined && <p className={css.cardSubtitle}>{spec.subtitle}</p>}
-          </div>
-        </div>
-      )}
+      <WidgetCardHeader title={spec.title} subtitle={spec.subtitle} />
       <div className={css.cardBody}>
         <div className={css.entityGrid} data-cols={spec.columns}>
           {spec.items.map((item) => {
@@ -1033,14 +1031,7 @@ function InteractiveSelectorWidget({ spec, labels }: { readonly spec: Interactiv
 
   return (
     <section className={css.card} data-intelligent-widget="interactive-selector">
-      {(spec.title !== undefined || spec.subtitle !== undefined) && (
-        <div className={css.cardHeader}>
-          <div className={css.cardTitleGroup}>
-            {spec.title !== undefined && <h4 className={css.cardTitle}>{spec.title}</h4>}
-            {spec.subtitle !== undefined && <p className={css.cardSubtitle}>{spec.subtitle}</p>}
-          </div>
-        </div>
-      )}
+      <WidgetCardHeader title={spec.title} subtitle={spec.subtitle} />
       <div className={css.cardBody}>
         {spec.variant === 'segmented' ? (
           <div className={css.selectorTabs} role="tablist" aria-label={spec.title ?? labels.optionsAria}>
@@ -1164,14 +1155,7 @@ function CalculatorWidget({ spec, labels }: { readonly spec: CalculatorSpec; rea
 
   return (
     <section className={css.card} data-intelligent-widget="calculator">
-      {(spec.title !== undefined || spec.subtitle !== undefined) && (
-        <div className={css.cardHeader}>
-          <div className={css.cardTitleGroup}>
-            {spec.title !== undefined && <h4 className={css.cardTitle}>{spec.title}</h4>}
-            {spec.subtitle !== undefined && <p className={css.cardSubtitle}>{spec.subtitle}</p>}
-          </div>
-        </div>
-      )}
+      <WidgetCardHeader title={spec.title} subtitle={spec.subtitle} />
       <div className={css.cardBody}>
         {spec.sliders.map((slider) => {
           const val = values[slider.id] ?? slider.defaultValue
@@ -1429,14 +1413,7 @@ function StatChartView({ chart }: { readonly chart: ChartSpec }) {
 function StatGridWidget({ spec }: { readonly spec: StatGridSpec }) {
   return (
     <section className={css.card} data-intelligent-widget="stat-grid">
-      {(spec.title !== undefined || spec.subtitle !== undefined) && (
-        <div className={css.cardHeader}>
-          <div className={css.cardTitleGroup}>
-            {spec.title !== undefined && <h4 className={css.cardTitle}>{spec.title}</h4>}
-            {spec.subtitle !== undefined && <p className={css.cardSubtitle}>{spec.subtitle}</p>}
-          </div>
-        </div>
-      )}
+      <WidgetCardHeader title={spec.title} subtitle={spec.subtitle} />
       <div className={css.cardBody}>
         {spec.stats.length > 0 && (
           <div className={css.statGrid}>
