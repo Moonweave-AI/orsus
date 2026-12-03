@@ -168,8 +168,8 @@ export interface EgressAttachment {
 }
 
 /**
- * Egress gateway the provider attaches each environment network to. Without one, the internal
- * network has no route out and every egress posture behaves as `disabled`.
+ * Egress gateway the provider attaches each environment network to. An environment whose network
+ * posture is not `disabled` cannot be created or reconfigured without one.
  */
 export interface EgressSeam {
   /**
@@ -181,3 +181,9 @@ export interface EgressSeam {
    */
   attach(request: EgressRequest, signal?: AbortSignal): Promise<EgressAttachment>
 }
+
+/**
+ * Where the provider finds its {@link EgressSeam}: the seam itself, or a function read at every
+ * attachment so a later mount, unmount, or reload of the `egress` service takes effect.
+ */
+export type EgressSource = EgressSeam | (() => EgressSeam | undefined)

@@ -9,7 +9,7 @@ import {
   type EnvironmentOwner,
   type RemoteHelperConnection,
 } from '@moonweaveai/dsh-experimental-environment'
-import { apply, Config, createEnvironmentDockerPlugin, inject, name } from '../src/index.ts'
+import { apply, Config, createEnvironmentDockerPlugin, inject, name, type EgressRequest, type EgressSeam } from '../src/index.ts'
 import { FakeEngine } from './support/fake-engine.ts'
 import { HOST, IMAGE, expectCode, privateRoot, removeRoot } from './support/fixtures.ts'
 import { createFakeHelpers, type FakeHelpers } from './support/helpers.ts'
@@ -67,8 +67,19 @@ describe('docker provider through ctx.environments', () => {
     await removeRoot(root)
   })
 
+  function recordingEgress(): { seam: EgressSeam; attaches: EgressRequest[] } {
+    const attaches: EgressRequest[] = []
+    const seam: EgressSeam = {
+      attach: (request) => {
+        attaches.push(request)
+        return Promise.resolve({ env: { HTTPS_PROXY: 'http://172.20.0.1:3128' }, extraHosts: [], mounts: [], release: () => Promise.resolve() })
+      },
+    }
+    return { seam, attaches }
+  }
+
   async function provision() {
-    const spec = await ctx.environments.resolve({ provider: 'docker' })
+    const spec = await ctx.environments.resolve({ provider: 'docker', network: { posture: 'disabled' } })
     return ctx.environments.provision(spec, OWNER, ACTOR)
   }
 
@@ -146,6 +157,42 @@ describe('docker provider through ctx.environments', () => {
     expect(engine.containers.get(`cantilune-${record.id}`)?.running).toBe(true)
     await again.release()
     await clock.advance(IDLE_MINUTES * 60_000)
+  })
+
+  it('attaches to the egress service mounted from the same configuration', async () => {
+    const egress = recordingEgress()
+    ctx.provide('egress' as string, egress.seam)
+    const spec = await ctx.environments.resolve({ provider: 'docker', network: { posture: 'strict' } })
+    const record = await ctx.environments.provision(spec, OWNER, ACTOR)
+    expect(egress.attaches).toEqual([{ environmentId: record.id, networkName: `cantilune-net-${record.id}`, policy: { posture: 'strict' } }])
+    expect(engine.containers.get(`cantilune-${record.id}`)?.body).toMatchObject({ Env: ['HTTPS_PROXY=http://172.20.0.1:3128'] })
+  })
+
+  it('prefers the egress option over the mounted service', async () => {
+    const mounted = recordingEgress()
+    const optioned = recordingEgress()
+    const other = new Context()
+    await mountMemoryStorageDomain(other, { media: new MemoryStorageMedia() })
+    await other.plugin(createEnvironmentPlugin({ clock }), EnvironmentConfig({ providers: ['docker'], defaultImage: IMAGE }))
+    other.provide('egress' as string, mounted.seam)
+    await other.plugin(
+      createEnvironmentDockerPlugin({ helpers: helpers.factory, host: HOST, egress: optioned.seam }),
+      Config({ socketPath: engine.socketPath, socketRoot: root, requestTimeoutMs: 2000 }),
+    )
+    try {
+      await other.environments.provision(await other.environments.resolve({ provider: 'docker', network: { posture: 'strict' } }), OWNER, ACTOR)
+      expect(optioned.attaches).toHaveLength(1)
+      expect(mounted.attaches).toHaveLength(0)
+    } finally {
+      await other.fiber.dispose()
+    }
+  })
+
+  it('refuses a posture that needs egress when no egress service is mounted and leaves nothing behind', async () => {
+    const spec = await ctx.environments.resolve({ provider: 'docker', network: { posture: 'balanced' } })
+    const error = await expectCode(ctx.environments.provision(spec, OWNER, ACTOR), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+    expect(error.message).toContain('no egress service is available')
+    expect(engine.networks.size + engine.volumes.size + engine.containers.size).toBe(0)
   })
 
   it('fails at load, before registering, when the configuration is invalid', () => {

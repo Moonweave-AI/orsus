@@ -1,4 +1,5 @@
-import { chmod, stat } from 'node:fs/promises'
+import { chmod, mkdir, stat, writeFile } from 'node:fs/promises'
+import { createServer, type Server } from 'node:net'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
@@ -7,6 +8,7 @@ import { SSH_PROTOCOL_VERSION } from '@moonweaveai/dsh-remote-helper'
 import {
   DockerEnvironmentProvider,
   type ConfigInput,
+  type EgressMount,
   type EgressRequest,
   type EgressSeam,
   type HelperClientFactory,
@@ -38,7 +40,13 @@ function build(options: Built = {}): DockerEnvironmentProvider {
   })
 }
 
-function fakeEgress(): { seam: EgressSeam; attaches: EgressRequest[]; releases: { count: number; fails: boolean } } {
+interface FakeEgress {
+  readonly seam: EgressSeam
+  readonly attaches: EgressRequest[]
+  readonly releases: { count: number; fails: boolean }
+}
+
+function fakeEgress(overrides: { env?: Record<string, string>; mounts?: EgressMount[] } = {}): FakeEgress {
   const attaches: EgressRequest[] = []
   const releases = { count: 0, fails: false }
   return {
@@ -48,9 +56,9 @@ function fakeEgress(): { seam: EgressSeam; attaches: EgressRequest[]; releases: 
       attach: (request) => {
         attaches.push(request)
         return Promise.resolve({
-          env: { HTTPS_PROXY: 'http://gateway.cantilune.internal:3128' },
+          env: overrides.env ?? { HTTPS_PROXY: 'http://gateway.cantilune.internal:3128' },
           extraHosts: ['gateway.cantilune.internal:10.0.0.2'],
-          mounts: [],
+          mounts: overrides.mounts ?? [],
           release: () => {
             releases.count++
             return releases.fails ? Promise.reject(new Error('detach failed')) : Promise.resolve()
@@ -230,6 +238,94 @@ describe('create', () => {
     expect(egress.attaches).toEqual([{ environmentId: ENV_ID, networkName: 'cantilune-net-env_1', policy: { posture: 'strict' } }])
     expect(engine.containers.get(NAME)?.body).toMatchObject({ Env: ['HTTPS_PROXY=http://gateway.cantilune.internal:3128'] })
     expect(egress.releases.count).toBe(0)
+  })
+
+  it('fails before creating any object when the posture needs egress and no gateway is available', async () => {
+    const error = await expectCode(provider.create(specFor({ network: { posture: 'balanced' } }), ENV_ID), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+    expect(error.message).toContain("posture 'balanced'")
+    expect(engine.requests).toEqual([])
+    expect((await stat(root)).isDirectory()).toBe(true)
+    await expect(stat(join(root, 'env_1'))).rejects.toThrow()
+  })
+
+  it('reads a gateway supplied as a function at every attachment', async () => {
+    const egress = fakeEgress()
+    let current: EgressSeam | undefined = egress.seam
+    const gated = new DockerEnvironmentProvider({
+      spec: dockerSpec(engine.socketPath, root),
+      helpers: helpers.factory,
+      egress: () => current,
+      platform: 'linux',
+    })
+    await gated.create(specFor({ network: { posture: 'strict' } }), ENV_ID)
+    expect(egress.attaches).toHaveLength(1)
+    current = undefined
+    await expectCode(gated.create(specFor({ network: { posture: 'strict' } }), EnvironmentId('env_2')), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+    await gated.create(specFor(), EnvironmentId('env_3'))
+    expect(egress.attaches).toHaveLength(1)
+  })
+
+  it('refuses an attachment that advertises the container loopback and releases it', async () => {
+    const egress = fakeEgress({ env: { HTTPS_PROXY: 'http://127.0.0.1:3128' } })
+    const gated = build({ egress: egress.seam })
+    const error = await expectCode(gated.create(specFor({ network: { posture: 'strict' } }), ENV_ID), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+    expect(error.message).toContain('HTTPS_PROXY advertises http://127.0.0.1:3128')
+    expect(egress.releases.count).toBe(1)
+    expect(engine.networks.size + engine.volumes.size + engine.containers.size).toBe(0)
+  })
+
+  describe('gateway socket mounts', () => {
+    let socketDirectory: string
+    let socketPath: string
+    let server: Server
+
+    beforeEach(async () => {
+      socketDirectory = join(root, 'egress', 'abc')
+      await mkdir(socketDirectory, { recursive: true, mode: 0o700 })
+      await chmod(socketDirectory, 0o700)
+      socketPath = join(socketDirectory, 'g.sock')
+      server = createServer()
+      await new Promise<void>((resolve) => { server.listen(socketPath, resolve) })
+      await chmod(socketPath, 0o600)
+    })
+
+    afterEach(async () => {
+      await new Promise<void>((resolve) => { server.close(() => { resolve() }) })
+    })
+
+    const mounted = (): EgressMount[] => [{ source: socketPath, target: '/run/cantilune-egress/gateway.sock', readOnly: false }]
+
+    it('opens the socket to the container user and mounts it', async () => {
+      const gated = build({ egress: fakeEgress({ mounts: mounted() }).seam })
+      await gated.create(specFor(), ENV_ID)
+      expect((await stat(socketPath)).mode & 0o777).toBe(0o666)
+      expect((await stat(socketDirectory)).mode & 0o777).toBe(0o700)
+      expect(engine.containers.get(NAME)?.body.HostConfig).toMatchObject({
+        Mounts: [
+          { Type: 'volume' },
+          { Type: 'bind', Target: '/run/cantilune-helper' },
+          { Type: 'bind', Source: socketPath, Target: '/run/cantilune-egress/gateway.sock', ReadOnly: false },
+        ],
+      })
+    })
+
+    it('keeps the socket closed and releases the attachment when its directory is open to other Host users', async () => {
+      await chmod(socketDirectory, 0o755)
+      const egress = fakeEgress({ mounts: mounted() })
+      const gated = build({ egress: egress.seam })
+      await expectCode(gated.create(specFor(), ENV_ID), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+      expect((await stat(socketPath)).mode & 0o777).toBe(0o600)
+      expect(egress.releases.count).toBe(1)
+      expect(engine.networks.size + engine.volumes.size + engine.containers.size).toBe(0)
+    })
+
+    it('leaves a mount that is not a socket unchanged', async () => {
+      const file = join(socketDirectory, 'plain')
+      await writeFile(file, 'x', { mode: 0o600 })
+      const gated = build({ egress: fakeEgress({ mounts: [{ source: file, target: '/etc/x', readOnly: true }] }).seam })
+      await gated.create(specFor(), ENV_ID)
+      expect((await stat(file)).mode & 0o777).toBe(0o600)
+    })
   })
 
   it('releases the egress attachment when the container cannot be created', async () => {
@@ -491,6 +587,12 @@ describe('reconfigure', () => {
     expect(engine.pulls).toEqual([other])
     expect(egress.releases.count).toBe(1)
     expect(egress.attaches).toHaveLength(2)
+  })
+
+  it('refuses a posture that needs egress without a gateway before removing the old container', async () => {
+    const instanceId = await created()
+    await expectCode(provider.reconfigure(instanceId, specFor({ network: { posture: 'strict' } })), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+    expect(engine.containers.has(NAME)).toBe(true)
   })
 
   it('refuses a running instance and an unknown one', async () => {
