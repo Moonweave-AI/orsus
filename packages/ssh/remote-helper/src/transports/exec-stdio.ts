@@ -6,7 +6,7 @@ import { dirname, isAbsolute, join, posix, resolve, sep } from 'node:path'
 import type { Readable, Writable } from 'node:stream'
 import type { SshStreamEndpoint } from '../schemas.ts'
 import type { HelperChannel, HelperTransport } from '../transport.ts'
-import { ChannelCore, awaitConnected, requireDeadlineMs } from './channel.ts'
+import { ChannelCore, awaitConnected, raceDeadline, requireDeadlineMs } from './channel.ts'
 
 /** Guest directory where the provider bind-mounts the host socket directory. */
 export const EXEC_STDIO_GUEST_SOCKET_DIRECTORY = '/run/cantilune-helper'
@@ -98,9 +98,6 @@ export class ExecStdioTransport implements HelperTransport {
   readonly kind = 'exec-stdio'
   private readonly core = new ChannelCore()
   private session: ExecSession | undefined
-  private opened = false
-  private detachOpenAbort: (() => void) | undefined
-  private transportClosing: Promise<void> | undefined
 
   /**
    * Create a transport for one non-reconnecting exec session.
@@ -115,16 +112,7 @@ export class ExecStdioTransport implements HelperTransport {
    * @throws when called twice or when the session cannot be opened.
    */
   async open(signal?: AbortSignal): Promise<HelperChannel> {
-    if (this.opened) throw new Error('exec-stdio transport opens one channel per instance')
-    this.opened = true
-    if (signal !== undefined) {
-      const onAbort = (): void => { this.core.lifetime.abort(signal.reason) }
-      if (signal.aborted) onAbort()
-      else {
-        signal.addEventListener('abort', onAbort, { once: true })
-        this.detachOpenAbort = () => { signal.removeEventListener('abort', onAbort) }
-      }
-    }
+    this.core.beginOpen(this.kind, signal)
     const session = await this.spec.openExec(this.core.lifetime.signal)
     this.session = session
     if (this.core.isClosing || this.core.lifetime.signal.aborted) {
@@ -134,13 +122,11 @@ export class ExecStdioTransport implements HelperTransport {
     void session.exited.then(() => {
       this.core.reportLoss(new Error('exec-stdio helper session ended; remote outcomes and cleanup are unknown'))
     })
-    return {
-      input: session.input,
-      output: session.output,
-      openStream: (endpoint, streamSignal) => this.core.operations.track(this.openSocket(endpoint, streamSignal)),
-      onClose: listener => this.core.onClose(listener),
-      close: () => this.closeChannel(),
-    }
+    return this.core.createChannel(
+      session,
+      (endpoint, streamSignal) => this.openSocket(endpoint, streamSignal),
+      () => this.releaseSession(),
+    )
   }
 
   /**
@@ -148,23 +134,18 @@ export class ExecStdioTransport implements HelperTransport {
    * @returns after the session has ended and establishment has settled.
    */
   close(): Promise<void> {
-    this.transportClosing ??= this.closeChannel()
-    return this.transportClosing
+    return this.core.close(() => this.releaseSession())
   }
 
-  private closeChannel(): Promise<void> {
-    return this.core.close(async () => {
-      this.detachOpenAbort?.()
-      this.detachOpenAbort = undefined
-      const session = this.session
-      if (session === undefined) return
-      session.output.end()
-      const deadline = AbortSignal.timeout(this.spec.requestTimeoutMs)
-      const expired = new Promise<never>((_resolve, reject) => {
-        deadline.addEventListener('abort', () => { reject(new Error('exec-stdio helper session did not end before the deadline')) }, { once: true })
-      })
-      await Promise.race([Promise.all([session.terminate(), session.exited]), expired])
-    })
+  private async releaseSession(): Promise<void> {
+    const session = this.session
+    if (session === undefined) return
+    session.output.end()
+    await raceDeadline(
+      Promise.all([session.terminate(), session.exited]),
+      this.spec.requestTimeoutMs,
+      'exec-stdio helper session did not end before the deadline',
+    )
   }
 
   private async openSocket(endpoint: SshStreamEndpoint, signal?: AbortSignal): Promise<Socket> {

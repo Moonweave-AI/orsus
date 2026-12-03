@@ -3,7 +3,7 @@
 import { createConnection, type Socket } from 'node:net'
 import type { SshStreamEndpoint } from '../schemas.ts'
 import type { HelperChannel, HelperTransport } from '../transport.ts'
-import { ChannelCore, awaitConnected, requireDeadlineMs } from './channel.ts'
+import { ChannelCore, awaitConnected, raceDeadline, requireDeadlineMs } from './channel.ts'
 
 /** Highest vsock port number (32 bits). */
 const MAX_VSOCK_PORT = 0xffff_ffff
@@ -123,9 +123,6 @@ export class VsockTransport implements HelperTransport {
   readonly kind = 'vsock'
   private readonly core = new ChannelCore()
   private admin: Socket | undefined
-  private opened = false
-  private detachOpenAbort: (() => void) | undefined
-  private transportClosing: Promise<void> | undefined
 
   /**
    * Create a transport for one non-reconnecting guest helper.
@@ -140,16 +137,7 @@ export class VsockTransport implements HelperTransport {
    * @throws when called twice or when the guest does not accept the connection.
    */
   async open(signal?: AbortSignal): Promise<HelperChannel> {
-    if (this.opened) throw new Error('vsock transport opens one channel per instance')
-    this.opened = true
-    if (signal !== undefined) {
-      const onAbort = (): void => { this.core.lifetime.abort(signal.reason) }
-      if (signal.aborted) onAbort()
-      else {
-        signal.addEventListener('abort', onAbort, { once: true })
-        this.detachOpenAbort = () => { signal.removeEventListener('abort', onAbort) }
-      }
-    }
+    this.core.beginOpen(this.kind, signal)
     const admin = this.core.adopt(await this.spec.dialer.dial(this.spec.adminPort, this.core.lifetime.signal))
     this.admin = admin
     if (this.core.isClosing || this.core.lifetime.signal.aborted) {
@@ -159,13 +147,11 @@ export class VsockTransport implements HelperTransport {
     admin.once('close', () => {
       this.core.reportLoss(new Error('vsock helper disconnected; remote outcomes and cleanup are unknown'))
     })
-    return {
-      input: admin,
-      output: admin,
-      openStream: (endpoint, streamSignal) => this.core.operations.track(this.dialStream(endpoint, streamSignal)),
-      onClose: listener => this.core.onClose(listener),
-      close: () => this.closeChannel(),
-    }
+    return this.core.createChannel(
+      { input: admin, output: admin },
+      (endpoint, streamSignal) => this.dialStream(endpoint, streamSignal),
+      () => this.releaseAdmin(),
+    )
   }
 
   /**
@@ -173,24 +159,19 @@ export class VsockTransport implements HelperTransport {
    * @returns after every socket has closed and establishment has settled.
    */
   close(): Promise<void> {
-    this.transportClosing ??= this.closeChannel()
-    return this.transportClosing
+    return this.core.close(() => this.releaseAdmin())
   }
 
-  private closeChannel(): Promise<void> {
-    return this.core.close(async () => {
-      this.detachOpenAbort?.()
-      this.detachOpenAbort = undefined
-      const admin = this.admin
-      if (admin === undefined || admin.closed) return
-      const closed = new Promise<void>((resolve) => { admin.once('close', () => { resolve() }) })
-      const deadline = AbortSignal.timeout(this.spec.requestTimeoutMs)
-      const expired = new Promise<never>((_resolve, reject) => {
-        deadline.addEventListener('abort', () => { reject(new Error('vsock administrative socket did not close before the deadline')) }, { once: true })
-      })
-      admin.destroy()
-      await Promise.race([closed, expired])
-    })
+  private async releaseAdmin(): Promise<void> {
+    const admin = this.admin
+    if (admin === undefined || admin.closed) return
+    const closed = new Promise<void>((resolve) => { admin.once('close', () => { resolve() }) })
+    admin.destroy()
+    await raceDeadline(
+      closed,
+      this.spec.requestTimeoutMs,
+      'vsock administrative socket did not close before the deadline',
+    )
   }
 
   private async dialStream(endpoint: SshStreamEndpoint, signal?: AbortSignal): Promise<Socket> {

@@ -1,5 +1,6 @@
 /** Concrete HelperTransport carriers for exec sessions and guest vsock, beside the SSH transport in `dsh-ssh`. */
 
+export { awaitConnected } from './channel.ts'
 export {
   EXEC_STDIO_GUEST_SOCKET_DIRECTORY,
   ExecStdioTransport,
