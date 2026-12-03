@@ -190,14 +190,13 @@
   "S1-4-fix-1": {
    "branch": "s2/S1/S1-4-fix-1",
    "merged": "2026-12-03"
-  }
- },
- "inProgress": {
+  },
   "S1-10-fix-2": {
    "branch": "s2/S1/S1-10-fix-2",
-   "started": "2026-12-03"
+   "merged": "2026-12-03"
   }
  },
+ "inProgress": {},
  "parked": {
   "S0-5": {
    "condition": "owner decision",
@@ -587,6 +586,11 @@
    "date": "2026-12-03",
    "event": "S1-10 follow-ups queued; workforce revocation of egress grants pending as a later fix",
    "detail": "D12 re-review of egress after S1-10-fix-2"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S1-10-fix-2 merged: git uses gateway routes; no upgrade guide needed (egress keys never released)",
+   "detail": "S1-10-fix-3 adds per-attach listen host, docker IPAM plumbing, stale helper wording"
   }
  ]
 }
