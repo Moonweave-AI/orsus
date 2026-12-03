@@ -257,7 +257,7 @@ function toPluginTool(tool: PluginToolInfo): JsonValue {
 }
 
 function readConfigEditor(ctx: PeopleEnv['ctx']): ConfigEditorLike | undefined {
-  const raw: unknown = ctx.get('configEditor' as never)
+  const raw: unknown = ctx.get('configEditor' as string)
   if (typeof raw !== 'object' || raw === null) return undefined
   if (!('entries' in raw) || typeof raw.entries !== 'function') return undefined
   if (!('addEntry' in raw) || typeof raw.addEntry !== 'function') return undefined
@@ -277,12 +277,12 @@ function findMcpEntry(editor: ConfigEditorLike, server: string): ConfigEntryLike
 }
 
 function oauthCallbackUrl(ctx: PeopleEnv['ctx']): string {
-  const web: unknown = ctx.get('webServer' as never)
+  const web: unknown = ctx.get('webServer' as string)
   if (typeof web === 'object' && web !== null && 'getOrigin' in web) {
-    const getOrigin = (web as WebServerOriginLike).getOrigin
-    if (typeof getOrigin === 'function') {
+    const origin = web as WebServerOriginLike
+    if (typeof origin.getOrigin === 'function') {
       try {
-        return `${getOrigin.call(web)}/api/mcp.oauth-callback`
+        return `${origin.getOrigin()}/api/mcp.oauth-callback`
       } catch (_error) {
         // Fall back to default loopback origin before webserver binds a port.
       }
@@ -357,18 +357,22 @@ interface ToolScan {
 }
 
 function readToolsFromRegistry(ctx: PeopleEnv['ctx']): ToolScan {
-  const registry: unknown = ctx.get('tools' as never)
+  const registry: unknown = ctx.get('tools' as string)
   if (typeof registry !== 'object' || registry === null || !('schemas' in registry) || typeof registry.schemas !== 'function') {
     return { schemas: [], attested: [] }
   }
-  const rawSchemas: unknown = registry.schemas()
+  const rawSchemas: unknown = Reflect.apply(registry.schemas, registry, [])
   if (!Array.isArray(rawSchemas)) return { schemas: [], attested: [] }
   const schemas: { readonly name: string; readonly description: string }[] = []
   const attested: PluginToolInfo[] = []
-  const getTool = 'get' in registry && typeof registry.get === 'function' ? registry.get.bind(registry) : undefined
-  const attestedEffect = 'attestedEffect' in registry && typeof registry.attestedEffect === 'function'
-    ? registry.attestedEffect.bind(registry) : undefined
-  for (const entry of rawSchemas) {
+  const getFn = 'get' in registry ? registry.get : undefined
+  const getTool: ((name: string) => unknown) | undefined = typeof getFn === 'function'
+    ? (name: string): unknown => Reflect.apply(getFn, registry, [name]) : undefined
+  const attestedFn = 'attestedEffect' in registry ? registry.attestedEffect : undefined
+  const attestedEffect: ((def: unknown) => unknown) | undefined = typeof attestedFn === 'function'
+    ? (def: unknown): unknown => Reflect.apply(attestedFn, registry, [def]) : undefined
+  const rawEntries: readonly unknown[] = rawSchemas
+  for (const entry of rawEntries) {
     if (typeof entry !== 'object' || entry === null) continue
     const name = 'name' in entry && typeof entry.name === 'string' ? entry.name : undefined
     const description = 'description' in entry && typeof entry.description === 'string' ? entry.description : ''
@@ -393,12 +397,13 @@ async function readInventoryEntries(ctx: PeopleEnv['ctx']): Promise<readonly Plu
   if (pm !== undefined && typeof pm.listPlugins === 'function') {
     return await pm.listPlugins()
   }
-  const inv: unknown = ctx.get('pluginInventory' as never)
+  const inv: unknown = ctx.get('pluginInventory' as string)
   if (typeof inv !== 'object' || inv === null || !('list' in inv) || typeof inv.list !== 'function') return []
-  const snap: unknown = await inv.list()
+  const snap: unknown = await Reflect.apply(inv.list, inv, [])
   if (typeof snap !== 'object' || snap === null || !('entries' in snap) || !Array.isArray(snap.entries)) return []
   const out: PluginInfo[] = []
-  for (const item of snap.entries) {
+  const rawItems: readonly unknown[] = snap.entries
+  for (const item of rawItems) {
     if (typeof item !== 'object' || item === null) continue
     if (!('entryId' in item) || typeof item.entryId !== 'string') continue
     if (!('moduleName' in item) || typeof item.moduleName !== 'string') continue
@@ -453,7 +458,7 @@ function bundleRow(
       ...(entry === undefined ? {} : {
         entryId: entry.entryId,
         enabled: entry.enabled,
-        ...(entry.fiberPhase === null || entry.fiberPhase === undefined ? {} : { fiberPhase: entry.fiberPhase }),
+        ...(entry.fiberPhase === null ? {} : { fiberPhase: entry.fiberPhase }),
         ...(entry.readOnlyReason === undefined ? {} : { readOnly: true }),
       }),
     }
@@ -589,7 +594,7 @@ export async function loadCatalog({ ctx, domain }: PeopleEnv): Promise<Catalog> 
     async refresh() {
       const pm = ctx.get('pluginManager')
       const listed = (await pm?.listBundles() ?? []).filter(bundle => !isInternalLayer(bundle.name))
-      const pmTools = await Promise.resolve(pm?.listPluginTools?.() ?? [])
+      const pmTools = await Promise.resolve(pm?.listPluginTools() ?? [])
       const scanned = readToolsFromRegistry(ctx)
       scannedSchemas = scanned.schemas
       const toolsByPlugin = new Map<string, JsonValue[]>()
@@ -743,7 +748,7 @@ function registerBundleActions(env: PeopleEnv, catalog: Catalog): Array<() => vo
           const server = input.id.slice(CONNECTOR_PREFIX.length).trim()
           if (server === '' || !SERVER_NAME_PATTERN.test(server)) throw invalid('plugin.not-found', { id: input.id })
           const listed = catalog.rows().find(item => item.id === input.id)
-          if (listed?.['installed'] === true && listed?.['on'] === true) throw invalid('plugin.installed', { id: input.id })
+          if (listed?.['installed'] === true && listed['on'] === true) throw invalid('plugin.installed', { id: input.id })
           const label = listed === undefined ? server : listed['name'] as string
           const targetUrl = input.target ?? input.spec
           return {

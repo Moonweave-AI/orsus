@@ -232,7 +232,7 @@ export async function backfillLegacyResidentPermissions(ctx: PeopleContext): Pro
       )
       amended += 1
     } catch (error: unknown) {
-      ctx.logger?.warn('Failed to backfill legacy resident permissions', { residentId: agent.id, error })
+      ctx.logger.warn('Failed to backfill legacy resident permissions', { residentId: agent.id, error })
     }
   }
   return amended

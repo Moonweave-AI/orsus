@@ -310,7 +310,7 @@ function registerDefinitions(agent: Agent, execution: CantiluneExecution, groups
   const scoped = agent.ctx.extend({})
   const tools = scoped.get('tools')
   if (tools === undefined) throw new Error('native capabilities require the tool registry')
-  const autonomy = scoped.get('autonomy' as never) as OptionalAutonomyFace | undefined
+  const autonomy = scoped.get('autonomy' as string) as OptionalAutonomyFace | undefined
   const all = definitions(agent, execution, audit)
   const selected = [...new Set(groups)].flatMap(group => all[group])
   const undo: (() => void)[] = []

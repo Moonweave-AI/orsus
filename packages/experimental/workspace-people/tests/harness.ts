@@ -225,6 +225,7 @@ export async function setup(options: {
   const change = (result: object = {}) => Promise.resolve({ changed: true, application: 'applied', stage: 'enable', target: '', ...result })
   const manager = {
     listBundles: vi.fn(() => Promise.resolve(bundles.map(fullBundle))),
+    listPluginTools: vi.fn(() => []),
     listPlugins: vi.fn(() => Promise.resolve(runtimePlugins.map(entry => ({ ...entry })))),
     inspect: vi.fn((): Promise<object> => Promise.resolve({ status: 'accepted', kind: 'registry', bundle: true, registry: 'npm' })),
     installBundle: vi.fn((spec: string, _options?: object) => {

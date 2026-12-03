@@ -392,8 +392,8 @@ interface HostLlmFace {
 }
 
 function llmFromHost(ctx: PeopleContext): HostLlmFace | undefined {
-  const raw: unknown = ctx.get('llm' as never)
-  return typeof raw === 'object' && raw !== null ? raw as HostLlmFace : undefined
+  const raw: unknown = ctx.get('llm' as string)
+  return typeof raw === 'object' && raw !== null ? raw : undefined
 }
 
 function defaultModelFromHost(ctx: PeopleContext): string | undefined {
@@ -427,7 +427,7 @@ function defaultModelFromHost(ctx: PeopleContext): string | undefined {
     }
     return undefined
   }
-  const raw: unknown = ctx.get('agentDefaultModel' as never)
+  const raw: unknown = ctx.get('agentDefaultModel' as string)
   if (typeof raw === 'object' && raw !== null && 'currentSelection' in raw && typeof raw.currentSelection === 'function') {
     const selection: unknown = (raw as { currentSelection(): unknown }).currentSelection()
     if (typeof selection === 'object' && selection !== null) {
