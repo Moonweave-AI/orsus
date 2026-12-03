@@ -54,15 +54,20 @@ const LIST_PARAMETERS = {
   },
 } as const
 
+/** Output properties both paged tools report. */
+const PAGE_PROPERTIES = {
+  count: { type: 'integer', required: true },
+  items: { type: 'array', required: true },
+  nextCursor: { oneOf: [{ type: 'string' }, { type: 'null' }], required: true },
+} as const
+
 const LIST_OUTPUT = {
   type: 'object',
   additionalProperties: false,
   properties: {
     spaceId: { type: 'string', required: true },
     kind: { type: 'string', required: true },
-    count: { type: 'integer', required: true },
-    items: { type: 'array', required: true },
-    nextCursor: { oneOf: [{ type: 'string' }, { type: 'null' }], required: true },
+    ...PAGE_PROPERTIES,
   },
 } as const
 
@@ -154,9 +159,7 @@ const ACTIVITY_OUTPUT = {
   additionalProperties: false,
   properties: {
     spaceId: { type: 'string', required: true },
-    count: { type: 'integer', required: true },
-    items: { type: 'array', required: true },
-    nextCursor: { oneOf: [{ type: 'string' }, { type: 'null' }], required: true },
+    ...PAGE_PROPERTIES,
   },
 } as const
 
