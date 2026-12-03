@@ -533,7 +533,7 @@ export type Config = LocalConfig
 ## `@moonweaveai/dsh-cantilune-account-platform`
 
 - `inject`: `credentials` · `authorization`
-- `source`: [`packages/credentials/cantilune-account-platform/src/index.ts:33`](../packages/credentials/cantilune-account-platform/src/index.ts)
+- `source`: [`packages/credentials/cantilune-account-platform/src/index.ts:52`](../packages/credentials/cantilune-account-platform/src/index.ts)
 
 ```ts config-catalog
 /** Deployment-specific platform and request deadlines. */
@@ -572,6 +572,8 @@ export interface Config {
   passwordTrackedAddresses?: number
   /** HTTPS origin that holds Google and GitHub client secrets. Empty keeps provider proof on this Host. */
   authBrokerOrigin?: string
+  /** First-party HTTPS OAuth relay origin for one-click Google and GitHub sign-in. Empty disables the relay. */
+  oauthRelayOrigin?: string
   /** Google OAuth client id. Empty disables that provider when no broker is configured. */
   googleClientId?: string
   /** Optional Google client secret for a confidential client. */
@@ -1094,7 +1096,7 @@ export interface BusLimits {
 ## `@moonweaveai/dsh-experimental-agent-team`
 
 - `inject`: `agents` · `sessions` · `sessionPersistence` · `sessionProjections` · `subagents`
-- `source`: [`packages/experimental/agent-team/src/types.ts:153`](../packages/experimental/agent-team/src/types.ts)
+- `source`: [`packages/experimental/agent-team/src/types.ts:318`](../packages/experimental/agent-team/src/types.ts)
 
 ```ts config-catalog
 /** Team-service deployment limits. */
@@ -1160,7 +1162,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-automations`
 
 - `inject`: `storageDomain` · `duties` · `humanInbox` · `spaceRegistry`
-- `source`: [`packages/experimental/automations/src/index.ts:62`](../packages/experimental/automations/src/index.ts)
+- `source`: [`packages/experimental/automations/src/index.ts:64`](../packages/experimental/automations/src/index.ts)
 
 ```ts config-catalog
 /** Deployment settings. Every field is a tunable with a validated default. */
@@ -1199,7 +1201,7 @@ export interface Config {
   approvalExpiryHours: number
   /** Minutes in which failed runs of one rule revision with one cause share one open Inbox alert. */
   failureAlertWindowMinutes: number
-  /** Hostnames an `http` action may call. Empty denies every host. */
+  /** Hostnames an `http` action may call (`*` allows all http/https hosts when explicitly enabled). Empty denies every host. */
   httpAllowedHosts: string[]
   /** Seconds before an `http` action is aborted. */
   httpTimeoutSeconds: number
@@ -1207,6 +1209,8 @@ export interface Config {
   httpMaxBodyBytes: number
   /** Credential reference sent as a bearer token. Empty sends no credential. */
   httpCredentialRef: string
+  /** Optional shared secret checked on incoming webhook/OneBot requests via `X-Cantilune-Webhook-Secret` or `Authorization: Bearer`. */
+  webhookSecret: string
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-automations -->
@@ -1382,10 +1386,10 @@ export interface CotTranslationPreferences {
 /** Goals Space binding and the work metrics due window. */
 export type PluginConfig = GoalsDomainConfig & WorkMetricsConfig
 
-/** Space binding of the goals Host. Objectives have no per-record Space identity, so one Space owns them all. */
+/** Optional legacy Space binding of the goals Host; multi-Space requests resolve from `actor.spaceId`. */
 export interface GoalsDomainConfig extends LocalPageScope {
-  /** Space whose members read and change the shared objectives. */
-  readonly spaceId: string
+  /** Legacy Space id fallback for pre-multi-Space objectives stored without a `spaceId`. */
+  readonly spaceId?: string
 }
 
 /** Tunables of the work metrics, set under `workMetrics` in the plugin configuration. */
@@ -1556,7 +1560,7 @@ export interface Config {
   heartbeatMinutes: number
   /** Jitter in minutes applied to heartbeat trigger intervals. */
   heartbeatJitterMinutes: number
-  /** Low-cost model route for stage 4 triage; required. */
+  /** Low-cost model route for stage 4 triage; empty resolves dynamically via configured models. */
   triageModel: string
   /** Maximum candidates in one triage turn. */
   triageBatchSize: number
@@ -1584,7 +1588,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-human-inbox`
 
 - `inject`: `storageDomain` · `residents` · `residentBindings`
-- `source`: [`packages/experimental/human-inbox/src/index.ts:50`](../packages/experimental/human-inbox/src/index.ts)
+- `source`: [`packages/experimental/human-inbox/src/index.ts:53`](../packages/experimental/human-inbox/src/index.ts)
 
 ```ts config-catalog
 /** Configuration of the human inbox plugin. */
@@ -1933,7 +1937,7 @@ export interface QQMediaConfig {
 ## `@moonweaveai/dsh-experimental-objectives`
 
 - `inject`: `storageDomain`
-- `source`: [`packages/experimental/objectives/src/index.ts:37`](../packages/experimental/objectives/src/index.ts)
+- `source`: [`packages/experimental/objectives/src/index.ts:38`](../packages/experimental/objectives/src/index.ts)
 
 ```ts config-catalog
 /** Configuration of the objective service. */
@@ -1985,7 +1989,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-ptc-runtime-python`
 
 - `inject`: `sandbox` · `sandboxPolicy`
-- `source`: [`packages/experimental/ptc-runtime-python/src/index.ts:45`](../packages/experimental/ptc-runtime-python/src/index.ts)
+- `source`: [`packages/experimental/ptc-runtime-python/src/index.ts:47`](../packages/experimental/ptc-runtime-python/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config: every cap, changeable from `cordis.yml` (no hardcoded tunables). */
@@ -2041,7 +2045,10 @@ export interface Config {
   /**
    * Absolute path, relative path, or basename of a CPython 3.10+ interpreter.
    * Resolved and validated once at plugin load under a five-second force-kill
-   * deadline; a basename searches `PATH`.
+   * deadline; a basename searches `PATH`. When omitted, the interpreter comes
+   * from `uv python find 3.12`; a missing `uv` or 3.12 fails load with a
+   * `PythonInterpreterUnavailableError` naming `uv python install 3.12`, and
+   * the system `python3` is never used.
    */
   pythonBin?: string
 }
@@ -2054,7 +2061,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-resident`
 
 - `inject`: `storageDomain`
-- `source`: [`packages/experimental/resident/src/index.ts:74`](../packages/experimental/resident/src/index.ts)
+- `source`: [`packages/experimental/resident/src/index.ts:84`](../packages/experimental/resident/src/index.ts)
 
 ```ts config-catalog
 /** Deployment limits of the resident registry. */
@@ -2299,7 +2306,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-tool-agent-team`
 
 - `inject`: `agents` · `agentTeams` · `tools` · `systemPrompt`
-- `source`: [`packages/experimental/tool-agent-team/src/index.ts:17`](../packages/experimental/tool-agent-team/src/index.ts)
+- `source`: [`packages/experimental/tool-agent-team/src/index.ts:19`](../packages/experimental/tool-agent-team/src/index.ts)
 
 ```ts config-catalog
 /** Tool routing configuration. */
@@ -2421,7 +2428,7 @@ export interface Config {}
 ## `@moonweaveai/dsh-experimental-workspace-comms`
 
 - `inject`: `workspaceDomain` · `spaceChat` · `humanInbox` · `autonomyAllowances` · `residents` · `spaceRegistry` · `storageDomain`
-- `source`: [`packages/experimental/workspace-comms/src/index.ts:45`](../packages/experimental/workspace-comms/src/index.ts)
+- `source`: [`packages/experimental/workspace-comms/src/index.ts:85`](../packages/experimental/workspace-comms/src/index.ts)
 
 ```ts config-catalog
 /** Configuration of the communication kinds. */
@@ -2440,7 +2447,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-workspace-domain`
 
 - `inject`: `storageDomain` · `spaceRegistry` · `residents` · `humanInbox`
-- `source`: [`packages/experimental/workspace-domain/src/index.ts:56`](../packages/experimental/workspace-domain/src/index.ts)
+- `source`: [`packages/experimental/workspace-domain/src/index.ts:62`](../packages/experimental/workspace-domain/src/index.ts)
 
 ```ts config-catalog
 /** Configuration of the workspace domain. */
@@ -2461,7 +2468,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-workspace-knowledge`
 
 - `inject`: `storageDomain` · `spaceRegistry` · `workspaceDomain`
-- `source`: [`packages/experimental/workspace-knowledge/src/index.ts:33`](../packages/experimental/workspace-knowledge/src/index.ts)
+- `source`: [`packages/experimental/workspace-knowledge/src/index.ts:35`](../packages/experimental/workspace-knowledge/src/index.ts)
 
 ```ts config-catalog
 /** Configuration of the knowledge kinds. */
@@ -2485,6 +2492,7 @@ export interface KnowledgeLimits {
 ## `@moonweaveai/dsh-experimental-workspace-people`
 
 - `inject`: `workspaceDomain` · `storageDomain` · `spaceRegistry` · `org` · `residents` · `agentManagement` · `humanInbox` · `memberPreferences` · `autonomyAllowances`
+- `refs`: [`AutonomyMode`](../packages/experimental/resident/src/index.ts)
 - `source`: [`packages/experimental/workspace-people/src/index.ts:45`](../packages/experimental/workspace-people/src/index.ts)
 
 ```ts config-catalog
@@ -2492,12 +2500,12 @@ export interface KnowledgeLimits {
 export interface Config {
   /** Model route (`provider/model`) of an agent created without one. Empty requires every creation to name a model. */
   readonly defaultAgentModel: string
-  /** Autonomy of agents without an override until `setDefaultAutonomy` stores another: `ask` or `full`. */
+  /** Autonomy of agents without an override until `setDefaultAutonomy` stores another: `ask`, `auto`, or `full`. */
   readonly defaultAutonomy: Autonomy
 }
 
-/** The two autonomy choices of the lab. */
-export type Autonomy = 'ask' | 'full'
+/** The three unified permission modes: Ask every time (`ask`), Auto (`auto`), and Full access (`full`). */
+export type Autonomy = AutonomyMode
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-workspace-people -->
 
@@ -2536,7 +2544,7 @@ export interface Config {
 ## `@moonweaveai/dsh-feed-collector`
 
 - `inject`: `typert` · `credentials` · `storageDomain`
-- `source`: [`packages/workspace/feed-collector/src/index.ts:145`](../packages/workspace/feed-collector/src/index.ts)
+- `source`: [`packages/workspace/feed-collector/src/index.ts:169`](../packages/workspace/feed-collector/src/index.ts)
 
 ```ts config-catalog
 /** Collection limits applied by the Host. */
@@ -2561,8 +2569,10 @@ export interface Config {
   mastodonAuthorizationTimeoutMs: number
   /** Authorization broker that exchanges issuer application codes. */
   authorizationBroker: string
-  /** SearXNG engines used for explicit public site searches. Defaults to Yahoo. */
+  /** SearXNG engines used for explicit public site searches. Defaults to Bing, DuckDuckGo, Brave, and Google. */
   publicWebEngines?: readonly string[]
+  /** Allow agent sessions (Work Sessions, Space Chat, Duty, Subagents) to invoke feed tools. Defaults to true. */
+  allowAgentFeedTools?: boolean
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-feed-collector -->
@@ -5576,7 +5586,7 @@ export interface Config {
 
 ## `@moonweaveai/dsh-user-approval`
 
-- `source`: [`packages/interaction/user-approval/src/index.ts:141`](../packages/interaction/user-approval/src/index.ts)
+- `source`: [`packages/interaction/user-approval/src/index.ts:145`](../packages/interaction/user-approval/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config. All optional — `static Config` supplies the defaults. */
@@ -5988,6 +5998,7 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 | `@moonweaveai/dsh-experimental-client-ui-files` | — | [`packages/experimental/client-ui-files/src/index.ts`](../packages/experimental/client-ui-files/src/index.ts) |
 | `@moonweaveai/dsh-experimental-client-ui-messages` | — | [`packages/experimental/client-ui-messages/src/index.ts`](../packages/experimental/client-ui-messages/src/index.ts) |
 | `@moonweaveai/dsh-experimental-client-ui-people` | — | [`packages/experimental/client-ui-people/src/index.ts`](../packages/experimental/client-ui-people/src/index.ts) |
+| `@moonweaveai/dsh-experimental-client-ui-session-workbench` | `connection` · `subprocess` | [`packages/experimental/client-ui-session-workbench/src/index.ts`](../packages/experimental/client-ui-session-workbench/src/index.ts) |
 | `@moonweaveai/dsh-experimental-client-ui-voice-input` | — | [`packages/experimental/client-ui-voice-input/src/index.ts`](../packages/experimental/client-ui-voice-input/src/index.ts) |
 | `@moonweaveai/dsh-experimental-client-ui-work` | — | [`packages/experimental/client-ui-work/src/index.ts`](../packages/experimental/client-ui-work/src/index.ts) |
 | `@moonweaveai/dsh-experimental-client-workspace-store` | — | [`packages/experimental/client-workspace-store/src/index.ts`](../packages/experimental/client-workspace-store/src/index.ts) |
