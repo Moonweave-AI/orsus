@@ -2,7 +2,7 @@ import { once } from 'node:events'
 import { PassThrough, Readable, Writable } from 'node:stream'
 import { describe, expect, it, onTestFinished } from 'vitest'
 import { z } from 'zod'
-import { SshRpcPeer } from '@moonweaveai/dsh-remote-helper'
+import { RemoteHelperTransportError, SshRpcPeer } from '@moonweaveai/dsh-remote-helper'
 
 function frame(value: unknown): Buffer {
   const body = Buffer.from(JSON.stringify(value))
@@ -129,21 +129,33 @@ describe('SSH protocol wire and allocation bounds', () => {
     const header = Buffer.alloc(4)
     header.writeUInt32BE(length)
     input.write(header)
-    expect((await closed)[0]).toMatchObject({ message: 'SSH helper sent an invalid frame length' })
+    expect((await closed)[0]).toMatchObject({
+      name: 'RemoteHelperTransportError',
+      code: 'TRANSPORT_PROTOCOL_ERROR',
+      message: 'SSH helper sent an invalid frame length; remote operation outcome and cleanup are unknown',
+    })
   })
 
   it.each([null, { type: 'unknown' }, { type: 'result', id: 1, value: null }])('rejects malformed JSON protocol fields', async (raw) => {
     const { connection, input } = peer()
     const closed = once(connection, 'closed')
     input.write(frame(raw))
-    expect((await closed)[0]).toBeInstanceOf(Error)
+    const [error] = await closed as [RemoteHelperTransportError]
+    expect(error).toBeInstanceOf(RemoteHelperTransportError)
+    expect(error.code).toBe('TRANSPORT_PROTOCOL_ERROR')
+    expect(error.message).toContain('outcome and cleanup are unknown')
+    expect(error.cause).toBeInstanceOf(Error)
   })
 
   it('rejects invalid JSON bytes within a complete frame', async () => {
     const { connection, input } = peer()
     const closed = once(connection, 'closed')
     input.write(Buffer.from([0, 0, 0, 1, 123]))
-    expect((await closed)[0]).toBeInstanceOf(SyntaxError)
+    const [error] = await closed as [RemoteHelperTransportError]
+    expect(error).toBeInstanceOf(RemoteHelperTransportError)
+    expect(error.code).toBe('TRANSPORT_PROTOCOL_ERROR')
+    expect(error.message).toContain('outcome and cleanup are unknown')
+    expect(error.cause).toBeInstanceOf(SyntaxError)
   })
 
   it.each(['header', 'payload'] as const)('reports an unknown outcome when EOF splits the %s', async (part) => {
@@ -151,7 +163,11 @@ describe('SSH protocol wire and allocation bounds', () => {
     const closed = once(connection, 'closed')
     const full = frame({ type: 'cancel', id: 'cancelled' })
     input.end(full.subarray(0, part === 'header' ? 2 : full.length - 1))
-    expect((await closed)[0]).toMatchObject({ message: 'SSH helper disconnected during a frame; outcome is unknown' })
+    expect((await closed)[0]).toMatchObject({
+      name: 'RemoteHelperTransportError',
+      code: 'TRANSPORT_DISCONNECTED',
+      message: 'SSH helper disconnected during a frame; remote operation outcome and cleanup are unknown',
+    })
   })
 
   it('accepts fragmented Uint8Array chunks and more than one frame per chunk', async () => {
@@ -187,7 +203,11 @@ describe('SSH protocol wire and allocation bounds', () => {
     const closed = once(connection, 'closed')
     input.write(frame({ type: 'request', id: 'one', method: 'read', params: {} }))
     if (kind !== 'unexpected') input.write(frame({ type: 'request', id: kind === 'duplicate' ? 'one' : 'two', method: 'read', params: {} }))
-    expect((await closed)[0]).toMatchObject({ message: 'SSH helper received an unexpected or excessive request' })
+    expect((await closed)[0]).toMatchObject({
+      name: 'RemoteHelperTransportError',
+      code: 'TRANSPORT_PROTOCOL_ERROR',
+      message: 'SSH helper received an unexpected or excessive request; remote operation outcome and cleanup are unknown',
+    })
   })
 
   it('ignores late replies and unknown cancellation identities', async () => {

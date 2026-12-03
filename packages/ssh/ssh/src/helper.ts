@@ -1,7 +1,7 @@
 /** Private POSIX SSH helper; filesystem and process effects use the installed local providers. */
 import { createHash, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, rm, stat } from 'node:fs/promises'
 import type { Readable, Writable } from 'node:stream'
 import { Context } from '@moonweaveai/cordis'
 import { FsError, type FsTarget, type FsWriteIntent, type FsVersion } from '@moonweaveai/dsh-fs'
@@ -62,6 +62,22 @@ export interface SshHelperIo {
   signal: AbortSignal
 }
 
+async function createSocketRoot(socketRoot?: string): Promise<string> {
+  if (socketRoot === undefined) return mkdtemp('/tmp/dsh-ssh-')
+  const trimmed = socketRoot.replace(/\/+$/u, '')
+  if (!trimmed.startsWith('/') || trimmed.length === 0 || trimmed.includes('\0')) {
+    throw new Error('SSH helper socketRoot must be an absolute POSIX directory other than "/"')
+  }
+  const segments = trimmed.slice(1).split('/')
+  if (segments.some(segment => segment === '' || segment === '.' || segment === '..')) {
+    throw new Error('SSH helper socketRoot must be a canonical POSIX directory path')
+  }
+  const info = await stat(trimmed)
+  if (!info.isDirectory()) throw new Error('SSH helper socketRoot must be an existing directory')
+  // Keep the session prefix short so nested Unix socket paths stay within POSIX sun_path limits.
+  return mkdtemp(`${trimmed}/h-`)
+}
+
 /**
  * Run a helper until its channel closes or its client lease expires.
  * @param transport - private process streams, entry identity, and cancellation.
@@ -71,13 +87,15 @@ export async function runSshHelper(transport: SshHelperIo): Promise<void> {
   transport.signal.throwIfAborted()
   const runtime = await services()
   const { ctx } = runtime
-  const root = await mkdtemp('/tmp/dsh-ssh-')
-  const processes = new RemoteProcesses(ctx, root, SSH_MAX_PROCESS_HANDLES, 30_000)
+  let root: string | undefined
+  let processes: RemoteProcesses | undefined
   const lifetime = new AbortController()
   const iterators = new Map<SshTextStreamId, { iterator: AsyncIterator<string>; controller: AbortController }>()
   let initialized = false
   let workspace = process.cwd()
   let cleanup: Promise<void> | undefined
+  const isClosing = (): boolean => cleanup !== undefined
+  const isInitialized = (): boolean => initialized
   const lease = new HelperLease(30_000, () => { peer.close(new Error('SSH helper client lease expired')) })
   const close = (): Promise<void> => {
     cleanup ??= (async () => {
@@ -86,10 +104,12 @@ export async function runSshHelper(transport: SshHelperIo): Promise<void> {
       for (const record of iterators.values()) record.controller.abort(lifetime.signal.reason)
       await Promise.allSettled([...iterators.values()].map(async record => record.iterator.return?.()))
       iterators.clear()
-      try { await processes.close() }
+      try { await processes?.close() }
       finally {
         try { await runtime.close() }
-        finally { await rm(root, { recursive: true, force: true }) }
+        finally {
+          if (root !== undefined) await rm(root, { recursive: true, force: true })
+        }
       }
     })()
     return cleanup
@@ -103,22 +123,39 @@ export async function runSshHelper(transport: SshHelperIo): Promise<void> {
   const peer = new SshRpcPeer(transport.input, transport.output, MAX_FRAME_BYTES, 128, async (method, raw, requestSignal) => {
     const signal = AbortSignal.any([requestSignal, lifetime.signal])
     if (method === 'hello') {
-      if (initialized) throw new Error('SSH helper handshake already completed')
+      if (isInitialized()) throw new Error('SSH helper handshake already completed')
+      if (isClosing()) throw new Error('SSH helper is not accepting operations')
       const input = z.object({
         protocol: z.literal(SSH_PROTOCOL_VERSION), workspace: remotePath, leaseMs: z.number().int().min(3000).max(600_000),
-        bootstrapPath: remotePath.optional(),
+        bootstrapPath: remotePath.optional(), socketRoot: remotePath.optional(),
       }).strict().parse(raw)
       if (transport.kind === 'executable' && input.bootstrapPath !== undefined) throw new Error('Executable SSH helper uses its embedded PTC bootstrap')
-      workspace = ctx.fs.processPath(await ctx.fs.resolve(input.workspace, { signal }))
+      const hash = createHash('sha256').update(readFileSync(transport.entryPath)).digest('hex')
+      const bootstrapHash = input.bootstrapPath === undefined
+        ? undefined
+        : createHash('sha256').update(readFileSync(input.bootstrapPath)).digest('hex')
+      const resolvedWorkspace = ctx.fs.processPath(await ctx.fs.resolve(input.workspace, { signal }))
+      if (isInitialized()) throw new Error('SSH helper handshake already completed')
+      if (isClosing()) throw new Error('SSH helper is not accepting operations')
+      signal.throwIfAborted()
+      const createdRoot = await createSocketRoot(input.socketRoot)
+      if (isInitialized() || isClosing() || signal.aborted) {
+        await rm(createdRoot, { recursive: true, force: true })
+        throw new Error(isInitialized() ? 'SSH helper handshake already completed' : 'SSH helper is not accepting operations')
+      }
+      root = createdRoot
+      processes = new RemoteProcesses(ctx, createdRoot, SSH_MAX_PROCESS_HANDLES, 30_000)
+      workspace = resolvedWorkspace
       initialized = true
       lease.touch(input.leaseMs)
       return {
-        protocol: SSH_PROTOCOL_VERSION, hash: createHash('sha256').update(readFileSync(transport.entryPath)).digest('hex'),
-        kind: transport.kind, platform: process.platform, nodeVersion: process.version, executable: process.execPath, root, workspace,
-        ...(input.bootstrapPath === undefined ? {} : { bootstrapHash: createHash('sha256').update(readFileSync(input.bootstrapPath)).digest('hex') }),
+        protocol: SSH_PROTOCOL_VERSION, hash,
+        kind: transport.kind, platform: process.platform, nodeVersion: process.version, executable: process.execPath,
+        root: createdRoot, workspace,
+        ...(bootstrapHash === undefined ? {} : { bootstrapHash }),
       }
     }
-    if (!initialized || cleanup !== undefined) throw new Error('SSH helper is not accepting operations')
+    if (!isInitialized() || isClosing() || processes === undefined) throw new Error('SSH helper is not accepting operations')
     if (method === 'heartbeat') { object.parse(raw); lease.touch(); return null }
     if (method === 'close') { object.parse(raw); await close(); return null }
     if (method === 'process.prepare') return processes.prepare(raw)

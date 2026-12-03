@@ -8,8 +8,16 @@ import { SshRpcPeer, SSH_PROTOCOL_VERSION } from './protocol.ts'
 import { helloSchema, type SshStreamEndpoint } from './schemas.ts'
 import { authenticateStream } from './stream-security.ts'
 import { transportLabel, type HelperChannel, type HelperTransport } from './transport.ts'
+import { raceDeadline } from './transports/channel.ts'
 import { verifyHelperArtifact, type HelperHello } from './verification.ts'
 import { startHelperHeartbeat } from './lease.ts'
+
+/** Internal symbol owned by {@link RemoteHelperService} to track fibers restarting via `followConnection`. */
+export const kRebindingFibers = Symbol('remoteHelper.rebindingFibers')
+
+interface RebindingRegistry {
+  readonly [kRebindingFibers]?: Map<object, Set<string>>
+}
 
 /** Installed helper invocation; script deployments may also install a PTC bootstrap. */
 export type HelperLaunch = {
@@ -167,8 +175,13 @@ export class RemoteHelperClient implements RemoteHelperConnection {
     combined.throwIfAborted()
     const raw = await (this.channel as HelperChannel).openStream(endpoint, combined)
     this.sockets.add(raw)
-    raw.once('close', () => { this.sockets.delete(raw) })
-    const authenticated = await authenticateStream(raw, endpoint.capability, this.config.requestTimeoutMs, combined)
+    const guardRawError = (): void => {}
+    raw.on('error', guardRawError)
+    raw.once('close', () => {
+      raw.off('error', guardRawError)
+      this.sockets.delete(raw)
+    })
+    const authenticated = await authenticateStream(raw, endpoint.capability, this.config.requestTimeoutMs, combined, this.label)
     this.sockets.add(authenticated)
     authenticated.on('error', () => { authenticated.destroy() })
     authenticated.once('close', () => { this.sockets.delete(authenticated) })
@@ -189,12 +202,17 @@ export class RemoteHelperClient implements RemoteHelperConnection {
       this.detachChannelClose = undefined
       this.rpc?.close()
       // TLS wrappers release their reads before their underlying sockets close.
-      const socketClosures = [...this.sockets].reverse().map(socket => new Promise<void>((resolve) => {
+      const socketClosures = Promise.all([...this.sockets].reverse().map(socket => new Promise<void>((resolve) => {
         if (socket.closed) resolve()
         else { socket.once('close', () => { resolve() }); socket.destroy() }
-      }))
+      })))
+      const boundedSockets = raceDeadline(
+        socketClosures,
+        this.config.requestTimeoutMs,
+        `${this.label} data sockets did not close before the deadline`,
+      )
       const channelClosed = this.channel !== undefined ? this.channel.close() : Promise.resolve()
-      await Promise.all([channelClosed, ...socketClosures])
+      await Promise.all([channelClosed, boundedSockets])
       await this.operations.drain()
       await this.transport.close()
     }
@@ -226,7 +244,14 @@ export class RemoteHelperClient implements RemoteHelperConnection {
     this.channel = channel
     this.detachChannelClose = channel.onClose((error) => { this.fail(error) })
     if (this.closed) throw new Error(`${this.label} connection closed before startup`)
-    const rpc = new SshRpcPeer(channel.input, channel.output, this.config.maxFrameBytes, this.config.maxPending)
+    const rpc = new SshRpcPeer(
+      channel.input,
+      channel.output,
+      this.config.maxFrameBytes,
+      this.config.maxPending,
+      undefined,
+      this.label,
+    )
     this.rpc = rpc
     rpc.once('closed', (error) => { this.fail(error as Error) })
     const launch = this.config.launch
@@ -235,6 +260,7 @@ export class RemoteHelperClient implements RemoteHelperConnection {
     const hello = await rpc.request('hello', {
       protocol: SSH_PROTOCOL_VERSION, workspace: this.config.workspace, leaseMs: this.config.leaseMs,
       ...(bootstrapPath === undefined ? {} : { bootstrapPath }),
+      ...(channel.socketRoot === undefined ? {} : { socketRoot: channel.socketRoot }),
     }, helloSchema, AbortSignal.timeout(this.config.requestTimeoutMs))
     verifyHelperArtifact(hello, {
       transportKind: this.transport.kind, helperHash: this.config.helperHash, kind: launch.kind,
@@ -322,6 +348,32 @@ export function resolveRemoteHelperConnection(ctx: Context, connectionName: stri
   return connection
 }
 
+function markRebinding(ctx: Context, connectionName: string): () => void {
+  const tracker = (ctx.get('remoteHelper') as RebindingRegistry | undefined)?.[kRebindingFibers]
+  if (tracker === undefined) return () => {}
+  let names = tracker.get(ctx.fiber)
+  if (names === undefined) {
+    names = new Set()
+    tracker.set(ctx.fiber, names)
+  }
+  names.add(connectionName)
+  return () => {
+    const current = tracker.get(ctx.fiber)
+    if (current === undefined) return
+    current.delete(connectionName)
+    if (current.size === 0) tracker.delete(ctx.fiber)
+  }
+}
+
+function consumeRebinding(ctx: Context, connectionName: string): boolean {
+  const tracker = (ctx.get('remoteHelper') as RebindingRegistry | undefined)?.[kRebindingFibers]
+  const names = tracker?.get(ctx.fiber)
+  if (names === undefined || !names.has(connectionName)) return false
+  names.delete(connectionName)
+  if (names.size === 0) tracker?.delete(ctx.fiber)
+  return true
+}
+
 /**
  * Wait for a named {@link RemoteHelperConnection} to become ready during provider initialization.
  * @param ctx - Cordis context owning the initializing provider.
@@ -329,31 +381,37 @@ export function resolveRemoteHelperConnection(ctx: Context, connectionName: stri
  * @returns the active {@link RemoteHelperConnection} once ready.
  * @throws when the loading connection fails, a service under that name is not a connection,
  * or the provider fiber is disposed before readiness.
- * Logs a warning naming the connection when none is resolvable at call time, then waits without a deadline
- * because a not-yet-loaded connection is indistinguishable from a misspelled name.
+ * Logs a warning naming the connection when none is resolvable at call time (except across a
+ * provider restart triggered by `followConnection` while a previously bound connection is replacing),
+ * then waits without a deadline because a not-yet-loaded connection is indistinguishable from a misspelled name.
  */
 export async function awaitRemoteHelperConnection(ctx: Context, connectionName: string): Promise<RemoteHelperConnection> {
-  const immediate = findActiveConnection(ctx, connectionName)
+  const normalized = connectionName.trim()
+  const rebinding = consumeRebinding(ctx, normalized)
+  const immediate = findActiveConnection(ctx, normalized)
   if (immediate !== undefined) {
     await immediate.ready
     return immediate
   }
-  const loading = ctx.get(connectionName, false) as Partial<RemoteHelperConnection> | undefined
+  const loading = ctx.get(normalized, false) as Partial<RemoteHelperConnection> | undefined
   if (loading !== undefined && loading.ready !== undefined) {
     await loading.ready
-    const active = findActiveConnection(ctx, connectionName)
+    const active = findActiveConnection(ctx, normalized)
     if (active !== undefined) return active
-    return loading as RemoteHelperConnection
+    return assertConnectionService(loading, normalized)
   }
-  const registered = ctx.get('remoteHelper')?.listConnections() ?? []
-  ctx.logger.warn(
-    `Remote-helper provider is waiting for connection "${connectionName}", which is neither a registered connection `
-    + `(registered: ${registered.length === 0 ? 'none' : registered.join(', ')}) nor a Cordis service; `
-    + 'check the provider `connection` setting. It keeps waiting until the connection appears.',
-  )
+  if (!rebinding) {
+    const registered = ctx.get('remoteHelper')?.listConnections() ?? []
+    ctx.logger.warn(
+      `Remote-helper provider is waiting for connection "${normalized}", which is neither a registered connection `
+      + `(registered: ${registered.length === 0 ? 'none' : registered.join(', ')}) nor a Cordis service; `
+      + 'check the provider `connection` setting. It keeps waiting until the connection appears.',
+    )
+  }
   const resolved = Promise.withResolvers<RemoteHelperConnection>()
   const cleanupFns: Array<() => void> = []
   let settled = false
+  let observedPending: Promise<unknown> | undefined
   const finish = (action: () => void): void => {
     if (settled) return
     settled = true
@@ -361,17 +419,28 @@ export async function awaitRemoteHelperConnection(ctx: Context, connectionName: 
     for (const dispose of cleanupFns.splice(0)) dispose()
   }
   const check = (): void => {
-    const found = findActiveConnection(ctx, connectionName)
+    let found: RemoteHelperConnection | undefined
+    try {
+      found = findActiveConnection(ctx, normalized)
+    } catch (error) {
+      finish(() => { resolved.reject(error instanceof Error ? error : new Error(String(error))) })
+      return
+    }
     if (found !== undefined) {
       finish(() => { resolved.resolve(found) })
       return
     }
-    const pending = ctx.get(connectionName, false) as Partial<RemoteHelperConnection> | undefined
-    if (pending !== undefined && pending.ready !== undefined) {
+    const pending = ctx.get(normalized, false) as Partial<RemoteHelperConnection> | undefined
+    if (pending !== undefined && pending.ready !== undefined && pending.ready !== observedPending) {
+      observedPending = pending.ready
       void pending.ready.then(
         () => {
-          const active = findActiveConnection(ctx, connectionName) ?? (pending as RemoteHelperConnection)
-          finish(() => { resolved.resolve(active) })
+          try {
+            const active = findActiveConnection(ctx, normalized) ?? assertConnectionService(pending, normalized)
+            finish(() => { resolved.resolve(active) })
+          } catch (error) {
+            finish(() => { resolved.reject(error instanceof Error ? error : new Error(String(error))) })
+          }
         },
         (error: unknown) => {
           finish(() => { resolved.reject(error instanceof Error ? error : new Error(String(error))) })
@@ -384,17 +453,17 @@ export async function awaitRemoteHelperConnection(ctx: Context, connectionName: 
     void detachRegistry?.()
     detachRegistry = undefined
     const registry = ctx.get('remoteHelper')
-    if (registry !== undefined) detachRegistry = registry.onConnectionChange(connectionName, check)
+    if (registry !== undefined) detachRegistry = registry.onConnectionChange(normalized, check)
   }
   watchRegistry()
   cleanupFns.push(() => { void detachRegistry?.(); detachRegistry = undefined })
   cleanupFns.push(ctx.on('internal/service', (name) => {
     if (name === 'remoteHelper') watchRegistry()
-    if (name === connectionName || name === 'remoteHelper') check()
+    if (name === normalized || name === 'remoteHelper') check()
   }))
   // Fiber disposal waits for this startup to settle, so the wait must end on the disposal notification itself.
   const rejectDisposed = (): void => {
-    finish(() => { resolved.reject(new Error(`Remote-helper provider disposed while waiting for connection "${connectionName}"`)) })
+    finish(() => { resolved.reject(new Error(`Remote-helper provider disposed while waiting for connection "${normalized}"`)) })
   }
   cleanupFns.push(ctx.on('internal/plugin', (fiber) => { if (fiber === ctx.fiber && fiber.uid === null) rejectDisposed() }))
   check()
@@ -412,7 +481,8 @@ export async function awaitRemoteHelperConnection(ctx: Context, connectionName: 
  * @param bound - the connection the provider is bound to.
  */
 function followConnection(ctx: Context, connectionName: string, bound: RemoteHelperConnection): void {
-  const registered = (): RemoteHelperConnection | undefined => ctx.get('remoteHelper')?.getConnection(connectionName)
+  const normalized = connectionName.trim()
+  const registered = (): RemoteHelperConnection | undefined => ctx.get('remoteHelper')?.getConnection(normalized)
   // Cordis hands out a fresh traceable wrapper per read, so a service connection has no comparable identity;
   // any provide or removal event for its name after binding therefore means the bound instance is gone.
   const fromRegistry = registered() === bound
@@ -420,7 +490,10 @@ function followConnection(ctx: Context, connectionName: string, bound: RemoteHel
   const restart = (): void => {
     if (restarting) return
     restarting = true
-    ctx.fiber.restart().catch((error: unknown) => { ctx.logger.error(error) })
+    const clearRebinding = markRebinding(ctx, normalized)
+    ctx.fiber.restart()
+      .catch((error: unknown) => { ctx.logger.error(error) })
+      .finally(() => { clearRebinding() })
   }
   const checkRegistry = (): void => {
     const current = registered()
@@ -429,13 +502,13 @@ function followConnection(ctx: Context, connectionName: string, bound: RemoteHel
   let detachRegistry: (() => Promise<void>) | undefined
   const watchRegistry = (): void => {
     void detachRegistry?.()
-    detachRegistry = ctx.get('remoteHelper')?.onConnectionChange(connectionName, checkRegistry)
+    detachRegistry = ctx.get('remoteHelper')?.onConnectionChange(normalized, checkRegistry)
   }
   watchRegistry()
   ctx.effect(() => () => { void detachRegistry?.(); detachRegistry = undefined })
   ctx.on('internal/service', (name) => {
     if (name === 'remoteHelper') { watchRegistry(); checkRegistry() }
-    if (name === connectionName && !fromRegistry) restart()
+    if (name === normalized && !fromRegistry) restart()
   })
   checkRegistry()
 }

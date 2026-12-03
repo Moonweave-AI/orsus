@@ -1,12 +1,23 @@
 /** `exec-stdio` HelperTransport: RPC over an exec session's stdio, data streams over a bind-mounted Unix socket directory. */
 
 import { createConnection, type Socket } from 'node:net'
+import type { Stats } from 'node:fs'
 import { lstat, realpath } from 'node:fs/promises'
-import { dirname, isAbsolute, join, posix, resolve, sep } from 'node:path'
+import { dirname, isAbsolute, join, parse, posix, resolve, sep } from 'node:path'
 import type { Readable, Writable } from 'node:stream'
+import { RemoteHelperTransportError } from '../protocol.ts'
 import type { SshStreamEndpoint } from '../schemas.ts'
 import type { HelperChannel, HelperTransport } from '../transport.ts'
-import { ChannelCore, awaitConnected, raceDeadline, requireDeadlineMs } from './channel.ts'
+import {
+  ChannelCore,
+  assertPrivateDirectory,
+  awaitConnected,
+  destroySocketBounded,
+  raceDeadline,
+  requireDeadlineMs,
+  withCombinedSignal,
+  wrapHostIoError,
+} from './channel.ts'
 
 /** Guest directory where the provider bind-mounts the host socket directory. */
 export const EXEC_STDIO_GUEST_SOCKET_DIRECTORY = '/run/cantilune-helper'
@@ -57,20 +68,44 @@ export interface ExecStdioTransportSpec {
  * Apply defaults and validate an exec-stdio request.
  * @param request - unresolved deployment settings.
  * @returns settings with every field explicit.
- * @throws when a directory is not absolute or the deadline is not a valid timer delay.
+ * @throws when a directory is invalid, root, contains NUL, or the deadline is not a valid timer delay.
  */
 export function resolveExecStdioTransportConfig(request: ExecStdioTransportRequest): ExecStdioTransportSpec {
-  if (!isAbsolute(request.socketDirectory)) throw new Error('exec-stdio socketDirectory must be an absolute host path')
+  if (request.socketDirectory.includes('\0') || !isAbsolute(request.socketDirectory)) {
+    throw new Error('exec-stdio socketDirectory must be an absolute host path')
+  }
+  const socketDirectory = resolve(request.socketDirectory)
+  if (socketDirectory === parse(socketDirectory).root) {
+    throw new Error('exec-stdio socketDirectory must be an absolute host path other than "/"')
+  }
   const guest = posix.normalize(request.guestSocketDirectory ?? EXEC_STDIO_GUEST_SOCKET_DIRECTORY).replace(/\/+$/u, '')
   if (!guest.startsWith('/') || guest.length === 0 || guest.includes('\0')) {
     throw new Error('exec-stdio guestSocketDirectory must be an absolute POSIX path other than "/"')
   }
   return {
     openExec: request.openExec,
-    socketDirectory: resolve(request.socketDirectory),
+    socketDirectory,
     guestSocketDirectory: guest,
     requestTimeoutMs: requireDeadlineMs('exec-stdio requestTimeoutMs', request.requestTimeoutMs),
   }
+}
+
+function hostSocketSegments(spec: ExecStdioTransportSpec, guestPath: string): { path: string; segments: string[] } {
+  const prefix = `${spec.guestSocketDirectory}/`
+  if (!guestPath.startsWith(prefix) || guestPath.includes('\0')) {
+    throw new RemoteHelperTransportError(
+      'exec-stdio helper returned a stream path outside the shared socket directory',
+      'TRANSPORT_INVALID_PATH',
+    )
+  }
+  const segments = guestPath.slice(prefix.length).split('/')
+  if (segments.some(segment => segment === '' || segment === '.' || segment === '..')) {
+    throw new RemoteHelperTransportError(
+      'exec-stdio helper returned a non-canonical stream path',
+      'TRANSPORT_INVALID_PATH',
+    )
+  }
+  return { path: join(spec.socketDirectory, ...segments), segments }
 }
 
 /**
@@ -81,57 +116,65 @@ export function resolveExecStdioTransportConfig(request: ExecStdioTransportReque
  * @throws when the path is outside the guest directory or contains `.`, `..`, empty or NUL segments.
  */
 export function hostSocketPath(spec: ExecStdioTransportSpec, guestPath: string): string {
-  const prefix = `${spec.guestSocketDirectory}/`
-  if (!guestPath.startsWith(prefix) || guestPath.includes('\0')) {
-    throw new Error('exec-stdio helper returned a stream path outside the shared socket directory')
-  }
-  const segments = guestPath.slice(prefix.length).split('/')
-  if (segments.some(segment => segment === '' || segment === '.' || segment === '..')) {
-    throw new Error('exec-stdio helper returned a non-canonical stream path')
-  }
-  return join(spec.socketDirectory, ...segments)
+  return hostSocketSegments(spec, guestPath).path
 }
 
 /** Carrier that runs the helper through a provider-opened exec session and dials Unix sockets in a shared directory. */
 export class ExecStdioTransport implements HelperTransport {
   /** Transport kind identifier registered for exec sessions. */
   readonly kind = 'exec-stdio'
-  private readonly core = new ChannelCore()
+  private readonly core: ChannelCore
   private session: ExecSession | undefined
 
   /**
    * Create a transport for one non-reconnecting exec session.
    * @param spec - settings from {@link resolveExecStdioTransportConfig}.
    */
-  constructor(private readonly spec: ExecStdioTransportSpec) {}
+  constructor(private readonly spec: ExecStdioTransportSpec) {
+    this.core = new ChannelCore(this.kind, spec.requestTimeoutMs)
+  }
 
   /**
    * Open the exec session and return its channel.
-   * @param signal - cancellation of startup and of pending stream establishment.
+   * @param signal - cancellation of channel establishment only; detached once `open` settles.
    * @returns the channel carrying RPC over the session stdio and Unix-socket dialing.
-   * @throws when called twice or when the session cannot be opened.
+   * @throws when called twice, already closed, cancelled, or when the session cannot be opened.
    */
-  async open(signal?: AbortSignal): Promise<HelperChannel> {
-    this.core.beginOpen(this.kind, signal)
-    const session = await this.spec.openExec(this.core.lifetime.signal)
-    this.session = session
-    if (this.core.isClosing || this.core.lifetime.signal.aborted) {
-      await session.terminate()
-      throw new Error('exec-stdio connection closed before startup')
-    }
-    void session.exited.then(() => {
-      this.core.reportLoss(new Error('exec-stdio helper session ended; remote outcomes and cleanup are unknown'))
+  open(signal?: AbortSignal): Promise<HelperChannel> {
+    return this.core.runOpen(signal, async (openSignal) => {
+      const session = await this.spec.openExec(openSignal)
+      if (this.core.isClosing || openSignal.aborted) {
+        await this.terminateSession(session)
+        throw new RemoteHelperTransportError('exec-stdio connection closed before startup', 'TRANSPORT_DISCONNECTED')
+      }
+      this.session = session
+      void session.exited.then(
+        () => {
+          this.core.reportLoss(new RemoteHelperTransportError(
+            'exec-stdio helper session ended; remote outcomes and cleanup are unknown',
+            'TRANSPORT_DISCONNECTED',
+          ))
+        },
+        (error: unknown) => {
+          this.core.reportLoss(new RemoteHelperTransportError(
+            'exec-stdio helper session failed; remote outcomes and cleanup are unknown',
+            'TRANSPORT_DISCONNECTED',
+            { cause: error },
+          ))
+        },
+      )
+      return this.core.createChannel(
+        session,
+        (endpoint, streamSignal) => this.openSocket(endpoint, streamSignal),
+        () => this.releaseSession(),
+        this.spec.guestSocketDirectory,
+      )
     })
-    return this.core.createChannel(
-      session,
-      (endpoint, streamSignal) => this.openSocket(endpoint, streamSignal),
-      () => this.releaseSession(),
-    )
   }
 
   /**
    * Release the exec session and any open data sockets.
-   * @returns after the session has ended and establishment has settled.
+   * @returns after the session has ended and in-flight establishment has settled.
    */
   close(): Promise<void> {
     return this.core.close(() => this.releaseSession())
@@ -140,31 +183,97 @@ export class ExecStdioTransport implements HelperTransport {
   private async releaseSession(): Promise<void> {
     const session = this.session
     if (session === undefined) return
+    await this.terminateSession(session)
+  }
+
+  private async terminateSession(session: ExecSession): Promise<void> {
     session.output.end()
+    // Ignore an exit rejection caused by our own termination; terminate() owns teardown errors.
+    const settledExit = session.exited.catch((_exitError: unknown) => { /* Teardown waits for exit settlement. */ })
     await raceDeadline(
-      Promise.all([session.terminate(), session.exited]),
+      Promise.all([session.terminate(), settledExit]),
       this.spec.requestTimeoutMs,
       'exec-stdio helper session did not end before the deadline',
     )
   }
 
-  private async openSocket(endpoint: SshStreamEndpoint, signal?: AbortSignal): Promise<Socket> {
-    const combined = signal === undefined ? this.core.lifetime.signal : AbortSignal.any([signal, this.core.lifetime.signal])
-    combined.throwIfAborted()
-    const path = hostSocketPath(this.spec, endpoint.path)
-    await this.assertSocketInsideDirectory(path)
-    combined.throwIfAborted()
-    const socket = this.core.adopt(createConnection({ path, allowHalfOpen: true }))
-    return awaitConnected(socket, combined)
+  private openSocket(endpoint: SshStreamEndpoint, signal?: AbortSignal): Promise<Socket> {
+    return withCombinedSignal(signal, this.core.lifetime.signal, async (combined) => {
+      combined.throwIfAborted()
+      const { path, segments } = hostSocketSegments(this.spec, endpoint.path)
+      await this.assertSocketInsideDirectory(path, segments, endpoint.path)
+      combined.throwIfAborted()
+      const socket = this.core.adopt(createConnection({ path, allowHalfOpen: true }))
+      try {
+        return await awaitConnected(socket, combined, 'exec-stdio connection closed before stream establishment')
+      } catch (error) {
+        await destroySocketBounded(
+          socket,
+          this.spec.requestTimeoutMs,
+          'exec-stdio data socket did not close before the deadline',
+        ).catch((_closeError: unknown) => { /* Keep the primary connect or abort error. */ })
+        if (combined.aborted) throw error
+        throw wrapHostIoError(`exec-stdio stream "${endpoint.path}"`, error)
+      }
+    })
   }
 
-  // The environment can write the shared directory; a planted symlink must not redirect the dial
-  // to another host socket. TLS-PSK authentication rejects any non-helper peer that is still reached.
-  private async assertSocketInsideDirectory(path: string): Promise<void> {
-    const [root, parent, entry] = await Promise.all([
-      realpath(this.spec.socketDirectory), realpath(dirname(path)), lstat(path),
-    ])
-    if (parent !== root && !parent.startsWith(`${root}${sep}`)) throw new Error('exec-stdio stream path resolves outside the shared socket directory')
-    if (!entry.isSocket()) throw new Error('exec-stdio stream path is not a Unix socket')
+  // The environment can write the shared directory; verify ownership, non-group/world-writable
+  // permissions, every intermediate directory, and the socket entry without leaking Host paths.
+  private async assertSocketInsideDirectory(path: string, segments: readonly string[], guestPath: string): Promise<void> {
+    await assertPrivateDirectory(this.spec.socketDirectory, 'exec-stdio socketDirectory')
+    let current = this.spec.socketDirectory
+    for (const segment of segments.slice(0, -1)) {
+      current = join(current, segment)
+      let info: Stats
+      try {
+        info = await lstat(current)
+      } catch (error) {
+        throw wrapHostIoError(`exec-stdio stream "${guestPath}"`, error)
+      }
+      if (info.isSymbolicLink()) {
+        throw new RemoteHelperTransportError(
+          'exec-stdio stream path resolves outside the shared socket directory',
+          'TRANSPORT_INVALID_PATH',
+        )
+      }
+      if (!info.isDirectory()) {
+        throw new RemoteHelperTransportError(
+          'exec-stdio stream path parent is not a directory',
+          'TRANSPORT_INVALID_PATH',
+        )
+      }
+      if (process.getuid !== undefined && info.uid !== process.getuid()) {
+        throw new RemoteHelperTransportError(
+          'exec-stdio stream directory must be owned by the current user',
+          'TRANSPORT_INVALID_PATH',
+        )
+      }
+      if ((info.mode & 0o022) !== 0) {
+        throw new RemoteHelperTransportError(
+          'exec-stdio stream directory must not be group- or world-writable',
+          'TRANSPORT_INVALID_PATH',
+        )
+      }
+    }
+    let root: string
+    let parent: string
+    let entry: Stats
+    try {
+      ;[root, parent, entry] = await Promise.all([
+        realpath(this.spec.socketDirectory), realpath(dirname(path)), lstat(path),
+      ])
+    } catch (error) {
+      throw wrapHostIoError(`exec-stdio stream "${guestPath}"`, error)
+    }
+    if (parent !== root && !parent.startsWith(`${root}${sep}`)) {
+      throw new RemoteHelperTransportError(
+        'exec-stdio stream path resolves outside the shared socket directory',
+        'TRANSPORT_INVALID_PATH',
+      )
+    }
+    if (!entry.isSocket()) {
+      throw new RemoteHelperTransportError('exec-stdio stream path is not a Unix socket', 'TRANSPORT_INVALID_PATH')
+    }
   }
 }

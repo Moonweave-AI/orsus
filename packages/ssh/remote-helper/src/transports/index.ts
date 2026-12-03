@@ -4,7 +4,6 @@ export { awaitConnected } from './channel.ts'
 export {
   EXEC_STDIO_GUEST_SOCKET_DIRECTORY,
   ExecStdioTransport,
-  hostSocketPath,
   resolveExecStdioTransportConfig,
 } from './exec-stdio.ts'
 export type {
@@ -16,7 +15,6 @@ export {
   VsockTransport,
   hybridVsockDialer,
   resolveVsockTransportConfig,
-  vsockPortFromEndpointPath,
 } from './vsock.ts'
 export type {
   VsockDialer,

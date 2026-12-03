@@ -1,6 +1,7 @@
 /** In-process or child-process fake helper speaking the real framing and TLS-PSK stream authentication. */
 import { randomBytes } from 'node:crypto'
 import { appendFileSync } from 'node:fs'
+import type { Socket } from 'node:net'
 import type { Readable, Writable } from 'node:stream'
 import { createServer, type Server } from 'node:tls'
 import { SshRpcPeer, SSH_PROTOCOL_VERSION } from '../../src/protocol.ts'
@@ -39,10 +40,11 @@ export function fileRecorder(path: string): (event: string) => void {
  * @param input - stream carrying framed requests from the client.
  * @param output - stream carrying framed responses to the client.
  * @param options - namespace, observation and crash hooks.
- * @returns a stop function closing the peer and every stream server.
+ * @returns an async stop function destroying active sockets and awaiting server close.
  */
-export function serveFakeHelper(input: Readable, output: Writable, options: FakeHelperOptions): () => void {
-  const servers = new Set<Server>()
+export function serveFakeHelper(input: Readable, output: Writable, options: FakeHelperOptions): () => Promise<void> {
+  const servers = new Map<Server, Promise<void>>()
+  const sockets = new Set<Socket>()
   const peer = new SshRpcPeer(input, output, 64 * 1024, 16, async (method, params, signal) => {
     switch (method) {
       case 'hello':
@@ -71,13 +73,25 @@ export function serveFakeHelper(input: Readable, output: Writable, options: Fake
       ...SSH_STREAM_TLS_OPTIONS, allowHalfOpen: true,
       pskCallback: (_socket, identity) => identity === 'dsh-stream' ? capability : null,
     })
-    servers.add(server)
-    server.on('tlsClientError', () => { options.record(`${mode}:rejected`) })
+    const serverClosed = new Promise<void>((resolve) => { server.once('close', () => { resolve() }) })
+    servers.set(server, serverClosed)
+    server.on('connection', (rawSocket: Socket) => {
+      sockets.add(rawSocket)
+      rawSocket.once('close', () => { sockets.delete(rawSocket) })
+    })
+    server.on('tlsClientError', (_error, socket) => {
+      options.record(`${mode}:rejected`)
+      socket.destroy()
+    })
     server.on('secureConnection', (socket) => {
+      sockets.add(socket)
       options.record(`${mode}:secure`)
       server.close()
       socket.on('error', () => {})
-      socket.once('close', () => { options.record(`${mode}:closed`) })
+      socket.once('close', () => {
+        sockets.delete(socket)
+        options.record(`${mode}:closed`)
+      })
       if (mode === 'echo') { socket.pipe(socket); return }
       const chunk = Buffer.alloc(1024, 0x61)
       const pump = (): void => { while (!socket.destroyed && socket.write(chunk)) { /* fill the send buffer */ } }
@@ -90,8 +104,19 @@ export function serveFakeHelper(input: Readable, output: Writable, options: Fake
     })
     return { path: location.published, capability: capability.toString('hex') }
   }
+  let stopping: Promise<void> | undefined
   return () => {
-    peer.close()
-    for (const server of servers) server.close()
+    stopping ??= (async () => {
+      peer.close()
+      const socketCloses = [...sockets].map(socket => new Promise<void>((resolve) => {
+        if (socket.closed) resolve()
+        else { socket.once('close', () => { resolve() }); socket.destroy() }
+      }))
+      for (const server of servers.keys()) {
+        if (server.listening) server.close()
+      }
+      await Promise.all([...socketCloses, ...servers.values()])
+    })()
+    return stopping
   }
 }

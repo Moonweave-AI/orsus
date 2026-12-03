@@ -11,6 +11,11 @@ export interface HelperChannel {
   /** Writable stream carrying framed RPC requests to the helper. */
   readonly output: Writable
   /**
+   * Optional guest directory under which the helper should allocate its private per-session socket
+   * directory during `hello`; when omitted, the helper allocates under its default temporary directory.
+   */
+  readonly socketRoot?: string
+  /**
    * Dial one raw byte stream to a helper-published endpoint before TLS-PSK authentication.
    * @param endpoint - private coordinates issued by the helper.
    * @param signal - cancellation for establishing the underlying stream.

@@ -11,5 +11,6 @@ const stop = serveFakeHelper(process.stdin, process.stdout, {
   record,
   crash: () => { process.exit(7) },
 })
-process.stdin.once('end', () => { stop(); process.exit(0) })
-process.on('SIGTERM', () => { stop(); process.exit(0) })
+const shutdown = (): void => { void stop().finally(() => { process.exit(0) }) }
+process.stdin.once('end', shutdown)
+process.on('SIGTERM', shutdown)

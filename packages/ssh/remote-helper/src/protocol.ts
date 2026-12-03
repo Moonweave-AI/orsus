@@ -46,6 +46,34 @@ function operationError(error: unknown): Error {
   return error instanceof Error ? error : new Error(String(error))
 }
 
+/** Machine-readable failure codes for remote-helper transport, stream, and framing errors. */
+export type RemoteHelperTransportErrorCode =
+  | 'TRANSPORT_DISCONNECTED'
+  | 'TRANSPORT_PROTOCOL_ERROR'
+  | 'TRANSPORT_STREAM_FAILED'
+  | 'TRANSPORT_TIMEOUT'
+  | 'TRANSPORT_CAPACITY'
+  | 'TRANSPORT_CANCELLED'
+  | 'TRANSPORT_INVALID_PATH'
+
+/** Structured failure raised by a remote-helper transport, stream authenticator, or framing peer. */
+export class RemoteHelperTransportError extends Error {
+  /**
+   * Construct a typed transport or framing failure.
+   * @param message - operator- and caller-visible failure summary without Host filesystem paths.
+   * @param code - stable discriminant identifying the failure class.
+   * @param options - optional underlying cause preserved for diagnostics.
+   */
+  constructor(
+    message: string,
+    readonly code: RemoteHelperTransportErrorCode,
+    options?: ErrorOptions,
+  ) {
+    super(message, options)
+    this.name = 'RemoteHelperTransportError'
+  }
+}
+
 /** A remote error retains its typed filesystem or sandbox code. */
 export class RemoteOperationError extends Error {
   constructor(message: string, readonly code?: string) {
@@ -72,6 +100,7 @@ export class SshRpcPeer extends EventEmitter {
     private readonly maxFrameBytes: number,
     private readonly maxPending: number,
     private readonly handler?: RequestHandler,
+    private readonly label = 'SSH',
   ) {
     super()
     input.on('error', (error) => { this.close(error) })
@@ -92,7 +121,9 @@ export class SshRpcPeer extends EventEmitter {
     signal?.throwIfAborted()
     if (this.failure !== undefined) throw this.failure
     const kind = requestClass(method)
-    if (this.atCapacity(kind, this.pending.values())) throw new Error('SSH helper pending request limit reached')
+    if (this.atCapacity(kind, this.pending.values())) {
+      throw new RemoteHelperTransportError(`${this.label} helper pending request limit reached`, 'TRANSPORT_CAPACITY')
+    }
     const id = randomUUID() as SshRpcRequestId
     const result = Promise.withResolvers<unknown>()
     void result.promise.catch(() => {})
@@ -100,7 +131,10 @@ export class SshRpcPeer extends EventEmitter {
     const abort = (): void => {
       // Keep the credit until the remote handler replies; cancellation does
       // not mean its resource cleanup has finished.
-      result.reject(new Error('SSH operation cancelled; a completed remote mutation is not rolled back'))
+      result.reject(new RemoteHelperTransportError(
+        `${this.label} operation cancelled; a completed remote mutation is not rolled back`,
+        'TRANSPORT_CANCELLED',
+      ))
       void this.send({ type: 'cancel', id }).catch(() => {})
     }
     signal?.addEventListener('abort', abort, { once: true })
@@ -119,7 +153,12 @@ export class SshRpcPeer extends EventEmitter {
    * Fail pending operations and abort remote handlers without claiming rollback.
    * @param error - the transport failure reported to all pending operations.
    */
-  close(error = new Error('SSH connection lost; remote operation outcome and cleanup are unknown')): void {
+  close(
+    error: Error = new RemoteHelperTransportError(
+      `${this.label} connection lost; remote operation outcome and cleanup are unknown`,
+      'TRANSPORT_DISCONNECTED',
+    ),
+  ): void {
     if (this.failure !== undefined) return
     this.failure = error
     for (const pending of this.pending.values()) pending.reject(error)
@@ -135,7 +174,10 @@ export class SshRpcPeer extends EventEmitter {
     if (this.failure !== undefined) return Promise.reject(this.failure)
     const body = Buffer.from(JSON.stringify(frame))
     if (body.length > this.maxFrameBytes || this.queuedBytes + body.length + 4 > this.maxFrameBytes * 2) {
-      return Promise.reject(new Error('SSH helper frame or write queue limit exceeded'))
+      return Promise.reject(new RemoteHelperTransportError(
+        `${this.label} helper frame or write queue limit exceeded`,
+        'TRANSPORT_CAPACITY',
+      ))
     }
     const header = Buffer.alloc(4)
     header.writeUInt32BE(body.length)
@@ -175,7 +217,12 @@ export class SshRpcPeer extends EventEmitter {
           offset += count
           if (headerBytes < 4) continue
           const size = header.readUInt32BE(0)
-          if (size === 0 || size > this.maxFrameBytes) throw new Error('SSH helper sent an invalid frame length')
+          if (size === 0 || size > this.maxFrameBytes) {
+            throw new RemoteHelperTransportError(
+              `${this.label} helper sent an invalid frame length; remote operation outcome and cleanup are unknown`,
+              'TRANSPORT_PROTOCOL_ERROR',
+            )
+          }
           payload = Buffer.alloc(size)
           payloadBytes = 0
         }
@@ -184,14 +231,28 @@ export class SshRpcPeer extends EventEmitter {
         payloadBytes += count
         offset += count
         if (payloadBytes === payload.length) {
-          const frame = frameSchema.parse(JSON.parse(payload.toString('utf8')))
+          let frame: Frame
+          try {
+            frame = frameSchema.parse(JSON.parse(payload.toString('utf8')))
+          } catch (error) {
+            throw new RemoteHelperTransportError(
+              `${this.label} helper sent an invalid frame; remote operation outcome and cleanup are unknown`,
+              'TRANSPORT_PROTOCOL_ERROR',
+              { cause: error },
+            )
+          }
           payload = undefined
           headerBytes = 0
           this.receive(frame)
         }
       }
     }
-    throw new Error(headerBytes > 0 || payload !== undefined ? 'SSH helper disconnected during a frame; outcome is unknown' : 'SSH helper disconnected; outcome is unknown')
+    throw new RemoteHelperTransportError(
+      headerBytes > 0 || payload !== undefined
+        ? `${this.label} helper disconnected during a frame; remote operation outcome and cleanup are unknown`
+        : `${this.label} helper disconnected; remote operation outcome and cleanup are unknown`,
+      'TRANSPORT_DISCONNECTED',
+    )
   }
 
   private receive(frame: Frame): void {
@@ -204,12 +265,17 @@ export class SshRpcPeer extends EventEmitter {
       return
     }
     if (frame.type === 'cancel') {
-      this.active.get(frame.id)?.controller.abort(new Error('SSH caller cancelled the operation'))
+      this.active.get(frame.id)?.controller.abort(
+        new RemoteHelperTransportError(`${this.label} caller cancelled the operation`, 'TRANSPORT_CANCELLED'),
+      )
       return
     }
     const kind = requestClass(frame.method)
     if (this.handler === undefined || this.active.has(frame.id) || this.atCapacity(kind, this.active.values())) {
-      throw new Error('SSH helper received an unexpected or excessive request')
+      throw new RemoteHelperTransportError(
+        `${this.label} helper received an unexpected or excessive request; remote operation outcome and cleanup are unknown`,
+        'TRANSPORT_PROTOCOL_ERROR',
+      )
     }
     const controller = new AbortController()
     this.active.set(frame.id, { controller, requestClass: kind })

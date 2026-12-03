@@ -1,15 +1,24 @@
 /** Helper leases, stream ownership and request validation over the administrative wire. */
 import { createHash, randomUUID } from 'node:crypto'
-import { readFile, stat, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { PassThrough } from 'node:stream'
 import { fileURLToPath } from 'node:url'
 import { LocalFileSystem } from '@moonweaveai/dsh-fs-local'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { z } from 'zod'
 import { createHelperHarness } from './fixtures/helper.ts'
 import { runSshHelper } from '../src/helper.ts'
 import { RemoteProcesses } from '../src/helper-processes.ts'
-import { SSH_MAX_TEXT_STREAMS, helloSchema, preparedSchema, targetSchema } from '@moonweaveai/dsh-remote-helper'
+import {
+  ExecStdioTransport,
+  RemoteHelperClient,
+  SSH_MAX_TEXT_STREAMS,
+  doneSchema,
+  helloSchema,
+  preparedSchema,
+  resolveExecStdioTransportConfig,
+  targetSchema,
+} from '@moonweaveai/dsh-remote-helper'
 
 const entryPath = fileURLToPath(new URL('../src/helper-entry.ts', import.meta.url))
 const nextSchema = z.object({ done: z.boolean(), value: z.string() })
@@ -235,5 +244,79 @@ describe.skipIf(process.platform === 'win32')('SSH helper wire and lifecycle bou
       }
       await expect(test.client.request('process.wait', { id: 'malformed' }, z.unknown())).rejects.toThrow()
     } finally { await test.close() }
+  })
+
+  it('negotiates socketRoot during hello for exec-stdio data streams and cleans up only its session directory', async () => {
+    const sharedDir = await mkdtemp('/tmp/dsh-exec-root-')
+    const workspaceDir = await mkdtemp('/tmp/dsh-exec-ws-')
+    onTestFinished(async () => {
+      await rm(sharedDir, { recursive: true, force: true })
+      await rm(workspaceDir, { recursive: true, force: true })
+    })
+
+    // Invalid socketRoot values must be rejected during hello.
+    const invalidHarness = await createHelperHarness(false)
+    try {
+      const notDir = `${workspaceDir}/file`
+      await writeFile(notDir, 'x')
+      for (const badRoot of ['/', '/tmp/../etc', `${workspaceDir}/missing`, notDir]) {
+        await expect(invalidHarness.client.request('hello', {
+          protocol: 2, workspace: invalidHarness.root, leaseMs: 3000, socketRoot: badRoot,
+        }, helloSchema)).rejects.toThrow()
+      }
+    } finally { await invalidHarness.close() }
+
+    // Real runSshHelper behind ExecStdioTransport + RemoteHelperClient must complete process.prepare + connectStream.
+    const toHelper = new PassThrough()
+    const fromHelper = new PassThrough()
+    const helperController = new AbortController()
+    const entryHash = createHash('sha256').update(await readFile(entryPath)).digest('hex')
+    const serving = runSshHelper({
+      input: toHelper, output: fromHelper, kind: 'node-script', entryPath, signal: helperController.signal,
+    })
+    const transport = new ExecStdioTransport(resolveExecStdioTransportConfig({
+      openExec: async () => ({
+        input: fromHelper, output: toHelper, exited: serving,
+        terminate: async () => { helperController.abort(); await serving },
+      }),
+      socketDirectory: sharedDir,
+      guestSocketDirectory: sharedDir,
+      requestTimeoutMs: 10_000,
+    }))
+    const client = new RemoteHelperClient(transport, {
+      launch: { kind: 'node-script', node: process.execPath },
+      helperHash: entryHash,
+      workspace: workspaceDir,
+      requestTimeoutMs: 10_000,
+      maxFrameBytes: 4 * 1024 * 1024,
+      maxPending: 16,
+      leaseMs: 30_000,
+    })
+    onTestFinished(async () => { await client.dispose() })
+
+    const facts = await client.ready
+    expect(facts.root.startsWith(`${sharedDir}/`)).toBe(true)
+    const prepared = await client.request('process.prepare', {
+      argv: [process.execPath, '-e', 'process.stdout.write("real-exec-stdio")'],
+      cwd: workspaceDir,
+      graceMs: 5000,
+      stdio: { stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' },
+    }, preparedSchema)
+    const stdout = await client.connectStream(prepared.streams.stdout!)
+    const stderr = await client.connectStream(prepared.streams.stderr!)
+    const chunks: Buffer[] = []
+    stdout.on('data', (chunk: Buffer) => { chunks.push(chunk) })
+    stderr.resume()
+    stdout.resume()
+    await client.request('process.start', { id: prepared.id }, z.object({}).strict())
+    const done = await client.request('process.done', { id: prepared.id }, doneSchema, undefined, true)
+    expect(done.outcome.exitCode).toBe(0)
+    expect(Buffer.concat(chunks).toString('utf8')).toBe('real-exec-stdio')
+    stdout.destroy()
+    stderr.destroy()
+
+    await client.dispose()
+    await expect(stat(facts.root)).rejects.toMatchObject({ code: 'ENOENT' })
+    expect((await stat(sharedDir)).isDirectory()).toBe(true)
   })
 })

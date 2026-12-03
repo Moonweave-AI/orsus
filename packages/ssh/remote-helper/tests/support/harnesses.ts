@@ -4,6 +4,7 @@ import { createServer, createConnection, type Server, type Socket } from 'node:n
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PassThrough } from 'node:stream'
+import { onTestFinished } from 'vitest'
 import { SshTransport } from '@moonweaveai/dsh-ssh'
 import {
   ExecStdioTransport, VsockTransport, resolveExecStdioTransportConfig, resolveVsockTransportConfig,
@@ -44,19 +45,20 @@ export async function createExecStdioHarness(): Promise<TransportHarness> {
   const toHelper = new PassThrough()
   const fromHelper = new PassThrough()
   let terminated = false
-  let stopHelper: (() => void) | undefined
+  let stopHelper: (() => Promise<void>) | undefined
   const ended = Promise.withResolvers<undefined>()
-  const end = (): void => {
+  const end = (): Promise<void> => {
     terminated = true
-    stopHelper?.()
+    const stopped = stopHelper?.() ?? Promise.resolve()
     toHelper.destroy()
     fromHelper.destroy()
     ended.resolve(undefined)
+    return stopped
   }
   let next = 0
   const session: ExecSession = {
     input: fromHelper, output: toHelper, exited: ended.promise,
-    terminate: async () => { end() },
+    terminate: async () => { await end() },
   }
   const transport = new ExecStdioTransport(resolveExecStdioTransportConfig({
     openExec: async () => {
@@ -64,7 +66,7 @@ export async function createExecStdioHarness(): Promise<TransportHarness> {
         root: guest,
         allocate: () => { const name = `s${next++}`; return { published: `${guest}/${name}`, host: join(directory, name) } },
         record: fileRecorder(log),
-        crash: end,
+        crash: () => { void end() },
       })
       return session
     },
@@ -72,7 +74,7 @@ export async function createExecStdioHarness(): Promise<TransportHarness> {
   }))
   return {
     transport, events: () => readEvents(log), quiescent: () => terminated,
-    dispose: async () => { end(); await rm(directory, { recursive: true, force: true }) },
+    dispose: async () => { await end(); await rm(directory, { recursive: true, force: true }) },
   }
 }
 
@@ -85,7 +87,7 @@ export async function createVsockHarness(): Promise<TransportHarness> {
   const accepted = new Set<Socket>()
   const dialed = new Set<Socket>()
   const servers: Server[] = []
-  let stopHelper: (() => void) | undefined
+  let stopHelper: (() => Promise<void>) | undefined
   let nextPort = 2000
   const admin = createServer((socket) => {
     accepted.add(socket)
@@ -118,7 +120,7 @@ export async function createVsockHarness(): Promise<TransportHarness> {
   return {
     transport, events: () => readEvents(log), quiescent: () => [...dialed].every(socket => socket.closed),
     dispose: async () => {
-      stopHelper?.()
+      await stopHelper?.()
       for (const socket of accepted) socket.destroy()
       await Promise.all(servers.map(server => new Promise<void>((resolve) => { server.close(() => { resolve() }) })))
       await rm(directory, { recursive: true, force: true })
@@ -161,18 +163,22 @@ child.on('exit', (code) => { process.exit(code === null ? 1 : code) })
   const saved = {
     PATH: process.env.PATH, FAKE_HELPER_ROOT: process.env.FAKE_HELPER_ROOT, FAKE_HELPER_EVENTS: process.env.FAKE_HELPER_EVENTS,
   }
+  let restored = false
+  const restore = (): void => {
+    if (restored) return
+    restored = true
+    for (const [name, value] of Object.entries(saved)) {
+      if (value === undefined) Reflect.deleteProperty(process.env, name)
+      else process.env[name] = value
+    }
+  }
+  onTestFinished(restore)
   process.env.PATH = `${bin}:${saved.PATH ?? ''}`
   process.env.FAKE_HELPER_ROOT = helperRoot
   process.env.FAKE_HELPER_EVENTS = log
   const transport = new SshTransport({
     host: 'fake-host', launch: { kind: 'executable' }, helper: '/opt/cantilune/helper', requestTimeoutMs: HARNESS_TIMEOUT_MS,
   })
-  const restore = (): void => {
-    for (const [name, value] of Object.entries(saved)) {
-      if (value === undefined) Reflect.deleteProperty(process.env, name)
-      else process.env[name] = value
-    }
-  }
   return {
     transport, events: () => readEvents(log),
     quiescent: () => {
