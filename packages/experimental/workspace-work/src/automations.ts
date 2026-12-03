@@ -11,11 +11,13 @@
 import { z } from 'zod'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import {
-  EntityId, WorkspaceActionInvalid, type ActionDefinition, type EntityFilter, type EntityPage, type WorkspaceActor,
+  EntityId, WorkspaceActionInvalid, type ActionDefinition, type EntityFilter, type EntityPage, type EntityPatch, type WorkspaceActor,
   type WorkspaceDomainService, type WorkspaceEntity,
 } from '@moonweaveai/dsh-experimental-workspace-domain'
 import { opaqueId, slug } from './ids.ts'
-import { ACCESS, Changes, adapterOf, applyPatch, entityOf, ownRow, toJson, undoPatch, type WorkDomain } from './kernel.ts'
+import {
+  ACCESS, Changes, adapterOf, applyPatch, entityOf, ownRow, toJson, undoPatch, type Access, type ListedAccess, type Row, type WorkDomain,
+} from './kernel.ts'
 import { cleanHumanTitle, isOpaqueId, parseUuidPrefixedTitle, type ResolveRunTitlePort } from './runs.ts'
 import { OVERLAP_POLICY, jsonRecordSchema, type AutomationRecord, type RunLogRecord, type ScheduleRecord } from './schema.ts'
 
@@ -508,6 +510,20 @@ function translateHostError(error: unknown): never {
   throw new WorkspaceActionInvalid({ key: 'automation.invalid', params: { detail: message } })
 }
 
+type RuleKind = typeof SCHEDULE_KIND | typeof AUTOMATION_KIND
+
+const RULE_KEYS = {
+  [SCHEDULE_KIND]: {
+    notFound: 'schedule.not-found', created: 'schedule.created', updated: 'schedule.updated', deleted: 'schedule.deleted',
+  },
+  [AUTOMATION_KIND]: {
+    notFound: 'automation.not-found', created: 'automation.created', updated: 'automation.updated', deleted: 'automation.deleted',
+  },
+} as const
+
+type CommonCreate = Omit<z.infer<typeof createScheduleInput>, 'every' | 'paused'>
+type CommonPatch = Omit<z.infer<typeof updateScheduleInput>['patch'], 'every'>
+
 /**
  * Register the `schedule` and `automation` kinds and their actions.
  * When `getAutomations` returns a live `ctx.automations` engine, rules and runs bridge directly to it and
@@ -576,6 +592,229 @@ export function registerAutomations(
     return ruleToEntity(rule, engine.runs({ ruleId: rule.id, limit: 20 }), metaByRule.get(rule.id), resolveRunTitle)
   }
 
+  const hostRuns = (engine: AutomationsServicePort, rule: HostAutomationRuleView): readonly HostAutomationRun[] =>
+    engine.runs({ ruleId: rule.id, limit: 20 })
+
+  const putOutcome = (
+    kind: RuleKind,
+    rule: HostAutomationRuleView,
+    runs: readonly HostAutomationRun[],
+  ): { readonly value: WorkspaceEntity; readonly patches: EntityPatch[] } => {
+    const entity = ruleToEntity(rule, runs, metaByRule.get(rule.id), resolveRunTitle)
+    return { value: entity, patches: [{ kind, id: entity.id, rev: entity.rev, op: 'put' }] }
+  }
+
+  /** The live rule of `kind` in the actor's Space, or the kind's not-found failure. */
+  const engineRule = (
+    engine: AutomationsServicePort,
+    kind: RuleKind,
+    ruleId: string,
+    actor: WorkspaceActor,
+  ): HostAutomationRuleView => {
+    ensureRunSubscription()
+    const rule = engine.get(ruleId)
+    if (rule === undefined || rule.scopePage !== actor.spaceId || (rule.trigger['kind'] === 'schedule') !== (kind === SCHEDULE_KIND)) {
+      throw new WorkspaceActionInvalid({ key: RULE_KEYS[kind].notFound })
+    }
+    return rule
+  }
+
+  const planEngineCreate = (
+    kind: RuleKind,
+    engine: AutomationsServicePort,
+    actor: WorkspaceActor,
+    input: CommonCreate,
+    spec: {
+      readonly title: string
+      readonly trigger: Record<string, unknown>
+      readonly enabled: boolean
+      readonly cadence: string
+      readonly inverseAction: string
+    },
+  ) => {
+    const actions = synthesizeActions(input.actions, input.instruction, input.owner, actor, spec.title)
+    const minted = { id: input.id ?? spec.title }
+    return {
+      get target() { return { kind, id: EntityId(minted.id), label: spec.title } },
+      text: { key: RULE_KEYS[kind].created, params: { title: spec.title } },
+      async apply() {
+        try {
+          const rule = await engine.create({
+            scopePage: actor.spaceId,
+            authorizer: actor.id,
+            name: spec.title,
+            trigger: spec.trigger,
+            ...(input.conditions === undefined ? {} : { conditions: input.conditions }),
+            actions,
+            enabled: spec.enabled,
+            overlap: input.overlap ?? 'skip',
+          }, editorOptions(actor, actions, input.approveExternal))
+          minted.id = rule.id
+          metaByRule.set(rule.id, {
+            owner: input.owner, project: input.project, instruction: input.instruction,
+            notify: input.notify ?? true, cadence: spec.cadence,
+          })
+          return putOutcome(kind, rule, [])
+        } catch (error: unknown) {
+          translateHostError(error)
+        }
+      },
+      inverse: () => ({ action: spec.inverseAction, input: { id: minted.id } }),
+    }
+  }
+
+  const planEngineUpdate = (
+    kind: RuleKind,
+    engine: AutomationsServicePort,
+    actor: WorkspaceActor,
+    ruleId: string,
+    patch: CommonPatch,
+    trigger: {
+      /** The patch's schedule cadence or event trigger text. */
+      readonly input: string | undefined
+      readonly parse: (trigger: string, explicit?: Record<string, unknown>) => Record<string, unknown>
+    },
+  ) => {
+    const before = engineRule(engine, kind, ruleId, actor)
+    const priorMeta = metaByRule.get(before.id)
+    const nextOwner = patch.owner ?? priorMeta?.owner ?? ruleOwnerOf(before)
+    const cleanPatchTitle = patch.title === undefined
+      ? undefined
+      : sanitizeAutomationTitle(actor.spaceId, patch.title, nextOwner, kind, resolveRunTitle)
+    const nextTitle = cleanPatchTitle ?? sanitizeAutomationTitle(actor.spaceId, before.name, nextOwner, kind, resolveRunTitle)
+    const nextTrigger = patch.triggerSpec !== undefined || trigger.input !== undefined
+      ? trigger.parse(trigger.input ?? priorMeta?.cadence ?? formatTriggerSummary(before.trigger), patch.triggerSpec)
+      : undefined
+    const instruction = patch.instruction ?? undefined
+    const actionOwner = patch.owner ?? priorMeta?.owner
+    const nextActions = patch.actions !== undefined
+      ? synthesizeActions(patch.actions, instruction, actionOwner, actor, nextTitle)
+      : patch.instruction !== undefined || patch.owner !== undefined
+        ? synthesizeActions(undefined, instruction, actionOwner, actor, nextTitle)
+        : undefined
+    return {
+      target: { kind, id: EntityId(before.id), label: nextTitle },
+      text: { key: RULE_KEYS[kind].updated, params: { title: nextTitle } },
+      async apply() {
+        try {
+          const updated = await engine.update(before.id, {
+            ...(cleanPatchTitle === undefined ? {} : { name: cleanPatchTitle }),
+            ...(nextTrigger === undefined ? {} : { trigger: nextTrigger }),
+            ...(patch.conditions === undefined ? {} : { conditions: patch.conditions }),
+            ...(nextActions === undefined ? {} : { actions: nextActions }),
+            ...(patch.overlap === undefined || patch.overlap === null ? {} : { overlap: patch.overlap }),
+          }, editorOptions(actor, nextActions ?? before.actions, patch.approveExternal), before.revision)
+          metaByRule.set(before.id, {
+            ...priorMeta,
+            ...(patch.owner === undefined ? {} : { owner: patch.owner }),
+            ...(patch.project === undefined ? {} : { project: patch.project ?? undefined }),
+            ...(patch.instruction === undefined ? {} : { instruction: patch.instruction ?? undefined }),
+            ...(patch.notify === undefined ? {} : { notify: patch.notify ?? undefined }),
+            ...(trigger.input === undefined ? {} : { cadence: trigger.input }),
+          })
+          return putOutcome(kind, updated, hostRuns(engine, updated))
+        } catch (error: unknown) {
+          translateHostError(error)
+        }
+      },
+    }
+  }
+
+  const planEngineToggle = (
+    kind: RuleKind,
+    engine: AutomationsServicePort,
+    actor: WorkspaceActor,
+    ruleId: string,
+    enabled: boolean,
+    textKey: string,
+    inverse: (before: HostAutomationRuleView) => { readonly action: string; readonly input: Record<string, JsonValue> },
+  ) => {
+    const before = engineRule(engine, kind, ruleId, actor)
+    const cleanTitle = sanitizeAutomationTitle(
+      actor.spaceId, before.name, ruleOwnerOf(before, metaByRule.get(before.id)?.owner), kind, resolveRunTitle,
+    )
+    return {
+      target: { kind, id: EntityId(before.id), label: cleanTitle },
+      text: { key: textKey, params: { title: cleanTitle } },
+      async apply() {
+        try {
+          const updated = await engine.update(before.id, { enabled }, { principal: actor.id }, before.revision)
+          return putOutcome(kind, updated, hostRuns(engine, updated))
+        } catch (error: unknown) {
+          translateHostError(error)
+        }
+      },
+      inverse: () => inverse(before),
+    }
+  }
+
+  const planEngineDelete = (kind: RuleKind, engine: AutomationsServicePort, actor: WorkspaceActor, ruleId: string) => {
+    const before = engineRule(engine, kind, ruleId, actor)
+    const snapshot = ruleToEntity(before, hostRuns(engine, before), metaByRule.get(before.id), resolveRunTitle)
+    return {
+      target: { kind, id: EntityId(before.id), label: before.name },
+      text: { key: RULE_KEYS[kind].deleted, params: { title: before.name } },
+      async apply() {
+        try {
+          await engine.remove(before.id, { principal: actor.id }, before.revision)
+          metaByRule.delete(before.id)
+          const patches: EntityPatch[] = [{ kind, id: snapshot.id, rev: snapshot.rev + 1, op: 'drop' }]
+          return { value: snapshot, patches }
+        } catch (error: unknown) {
+          translateHostError(error)
+        }
+      },
+    }
+  }
+
+  const localPlan = <R extends Row & { readonly title: string }>(
+    kind: RuleKind,
+    access: Access<R>,
+    before: R | undefined,
+    after: R,
+    textKey: string,
+    inverse?: () => { readonly action: string; readonly input: Record<string, JsonValue> },
+  ) => ({
+    target: { kind, id: EntityId(after.id), label: after.title },
+    text: { key: textKey, params: { title: after.title } },
+    apply: () => new Changes(domain).put(kind, access, before, after).apply(entityOf(after)),
+    ...(inverse === undefined ? {} : { inverse }),
+  })
+
+  const localDelete = <R extends Row & { readonly title: string }>(
+    kind: RuleKind,
+    access: ListedAccess<R>,
+    before: R,
+    textKey: string,
+    inverse: () => { readonly action: string; readonly input: Record<string, JsonValue> },
+  ) => ({
+    target: { kind, id: EntityId(before.id), label: before.title },
+    text: { key: textKey, params: { title: before.title } },
+    apply: () => new Changes(domain).removing(kind, access, before).apply(entityOf(before)),
+    inverse,
+  })
+
+  const localRunNow = <R extends Row & {
+    readonly title: string
+    readonly owner: string
+    readonly history?: readonly RunLogRecord[] | undefined
+  }>(kind: RuleKind, access: Access<R>, actor: WorkspaceActor, rowId: string, entry: RunLogRecord) => {
+    const before = ownRow(domain, access, rowId, actor, RULE_KEYS[kind].notFound)
+    const cleanTitle = sanitizeAutomationTitle(actor.spaceId, before.title, before.owner, kind, resolveRunTitle)
+    const after: R = { ...before, title: cleanTitle, history: [entry, ...(before.history ?? [])], rev: before.rev + 1 }
+    return localPlan(kind, access, before, after, 'run.manual')
+  }
+
+  /** Applies the patch's title cleanup for rows kept in the local work domain. */
+  const retitledPatch = <P extends { readonly title?: string | undefined }>(
+    kind: RuleKind,
+    actor: WorkspaceActor,
+    patch: P,
+    owner: string,
+  ): P => patch.title === undefined
+    ? patch
+    : { ...patch, title: sanitizeAutomationTitle(actor.spaceId, patch.title, owner, kind, resolveRunTitle) }
+
   const disposers = [
     workspace.registerKind(SCHEDULE_KIND, {
       list: (filter, actor) => {
@@ -606,37 +845,13 @@ export function registerAutomations(
         const cleanTitle = sanitizeAutomationTitle(actor.spaceId, input.title, owner, SCHEDULE_KIND, resolveRunTitle)
         if (engine !== undefined) {
           ensureRunSubscription()
-          const trigger = parseScheduleTrigger(input.every, input.triggerSpec)
-          const actions = synthesizeActions(input.actions, input.instruction, input.owner, actor, cleanTitle)
-          const minted = { id: input.id ?? cleanTitle }
-          return {
-            get target() { return { kind: SCHEDULE_KIND, id: EntityId(minted.id), label: cleanTitle } },
-            text: { key: 'schedule.created', params: { title: cleanTitle } },
-            async apply() {
-              try {
-                const rule = await engine.create({
-                  scopePage: actor.spaceId,
-                  authorizer: actor.id,
-                  name: cleanTitle,
-                  trigger,
-                  ...(input.conditions === undefined ? {} : { conditions: input.conditions }),
-                  actions,
-                  enabled: input.paused !== true,
-                  overlap: input.overlap ?? 'skip',
-                }, editorOptions(actor, actions, input.approveExternal))
-                minted.id = rule.id
-                metaByRule.set(rule.id, {
-                  owner: input.owner, project: input.project, instruction: input.instruction,
-                  notify: input.notify ?? true, cadence: input.every,
-                })
-                const entity = ruleToEntity(rule, [], metaByRule.get(rule.id), resolveRunTitle)
-                return { value: entity, patches: [{ kind: SCHEDULE_KIND, id: entity.id, rev: entity.rev, op: 'put' }] }
-              } catch (error: unknown) {
-                translateHostError(error)
-              }
-            },
-            inverse: () => ({ action: 'deleteSchedule', input: { id: minted.id } }),
-          }
+          return planEngineCreate(SCHEDULE_KIND, engine, actor, input, {
+            title: cleanTitle,
+            trigger: parseScheduleTrigger(input.every, input.triggerSpec),
+            enabled: input.paused !== true,
+            cadence: input.every,
+            inverseAction: 'deleteSchedule',
+          })
         }
         const schedId = input.id ?? opaqueId('sc')
         if (ACCESS.schedule.get(domain, schedId) !== undefined) throw new WorkspaceActionInvalid({ key: 'schedule.exists' })
@@ -650,12 +865,9 @@ export function registerAutomations(
           rev: input.rev ?? 1,
           ...optionalAutomationFields(input),
         }
-        return {
-          target: { kind: SCHEDULE_KIND, id: EntityId(schedId), label: row.title },
-          text: { key: 'schedule.created', params: { title: row.title } },
-          apply: () => new Changes(domain).put(SCHEDULE_KIND, ACCESS.schedule, undefined, row).apply(entityOf(row)),
-          inverse: () => ({ action: 'deleteSchedule', input: { id: schedId } }),
-        }
+        return localPlan(SCHEDULE_KIND, ACCESS.schedule, undefined, row, RULE_KEYS[SCHEDULE_KIND].created, () => ({
+          action: 'deleteSchedule', input: { id: schedId },
+        }))
       },
     } satisfies ActionDefinition<z.infer<typeof createScheduleInput>, WorkspaceEntity>),
     workspace.registerAction('updateSchedule', {
@@ -664,69 +876,16 @@ export function registerAutomations(
       plan(input, actor) {
         const engine = liveEngine()
         if (engine !== undefined) {
-          ensureRunSubscription()
-          const before = engine.get(input.id)
-          if (before === undefined || before.scopePage !== actor.spaceId || before.trigger['kind'] !== 'schedule') {
-            throw new WorkspaceActionInvalid({ key: 'schedule.not-found' })
-          }
-          const priorMeta = metaByRule.get(before.id)
-          const nextOwner = input.patch.owner ?? priorMeta?.owner ?? ruleOwnerOf(before)
-          const cleanPatchTitle = input.patch.title === undefined
-            ? undefined
-            : sanitizeAutomationTitle(actor.spaceId, input.patch.title, nextOwner, SCHEDULE_KIND, resolveRunTitle)
-          const nextTitle = cleanPatchTitle
-            ?? sanitizeAutomationTitle(actor.spaceId, before.name, nextOwner, SCHEDULE_KIND, resolveRunTitle)
-          const nextTrigger = input.patch.triggerSpec !== undefined || input.patch.every !== undefined
-            ? parseScheduleTrigger(input.patch.every ?? priorMeta?.cadence ?? formatTriggerSummary(before.trigger), input.patch.triggerSpec)
-            : undefined
-          const nextActions = input.patch.actions !== undefined
-            ? synthesizeActions(
-              input.patch.actions, input.patch.instruction ?? undefined, input.patch.owner ?? priorMeta?.owner, actor, nextTitle,
-            )
-            : input.patch.instruction !== undefined || input.patch.owner !== undefined
-              ? synthesizeActions(undefined, input.patch.instruction ?? undefined, input.patch.owner ?? priorMeta?.owner, actor, nextTitle)
-              : undefined
-          return {
-            target: { kind: SCHEDULE_KIND, id: EntityId(before.id), label: nextTitle },
-            text: { key: 'schedule.updated', params: { title: nextTitle } },
-            async apply() {
-              try {
-                const updated = await engine.update(before.id, {
-                  ...(cleanPatchTitle === undefined ? {} : { name: cleanPatchTitle }),
-                  ...(nextTrigger === undefined ? {} : { trigger: nextTrigger }),
-                  ...(input.patch.conditions === undefined ? {} : { conditions: input.patch.conditions }),
-                  ...(nextActions === undefined ? {} : { actions: nextActions }),
-                  ...(input.patch.overlap === undefined || input.patch.overlap === null ? {} : { overlap: input.patch.overlap }),
-                }, editorOptions(actor, nextActions ?? before.actions, input.patch.approveExternal), before.revision)
-                metaByRule.set(before.id, {
-                  ...priorMeta,
-                  ...(input.patch.owner === undefined ? {} : { owner: input.patch.owner }),
-                  ...(input.patch.project === undefined ? {} : { project: input.patch.project ?? undefined }),
-                  ...(input.patch.instruction === undefined ? {} : { instruction: input.patch.instruction ?? undefined }),
-                  ...(input.patch.notify === undefined ? {} : { notify: input.patch.notify ?? undefined }),
-                  ...(input.patch.every === undefined ? {} : { cadence: input.patch.every }),
-                })
-                const runs = engine.runs({ ruleId: updated.id, limit: 20 })
-                const entity = ruleToEntity(updated, runs, metaByRule.get(updated.id), resolveRunTitle)
-                return { value: entity, patches: [{ kind: SCHEDULE_KIND, id: entity.id, rev: entity.rev, op: 'put' }] }
-              } catch (error: unknown) {
-                translateHostError(error)
-              }
-            },
-          }
+          return planEngineUpdate(SCHEDULE_KIND, engine, actor, input.id, input.patch, {
+            input: input.patch.every, parse: parseScheduleTrigger,
+          })
         }
-        const before = ownRow(domain, ACCESS.schedule, input.id, actor, 'schedule.not-found')
-        const nextOwner = input.patch.owner ?? before.owner
-        const patch = input.patch.title === undefined
-          ? input.patch
-          : { ...input.patch, title: sanitizeAutomationTitle(actor.spaceId, input.patch.title, nextOwner, SCHEDULE_KIND, resolveRunTitle) }
+        const before = ownRow(domain, ACCESS.schedule, input.id, actor, RULE_KEYS[SCHEDULE_KIND].notFound)
+        const patch = retitledPatch(SCHEDULE_KIND, actor, input.patch, input.patch.owner ?? before.owner)
         const after: ScheduleRecord = { ...applyPatch(before, patch), rev: before.rev + 1 }
-        return {
-          target: { kind: SCHEDULE_KIND, id: EntityId(before.id), label: after.title },
-          text: { key: 'schedule.updated', params: { title: after.title } },
-          apply: () => new Changes(domain).put(SCHEDULE_KIND, ACCESS.schedule, before, after).apply(entityOf(after)),
-          inverse: () => ({ action: 'updateSchedule', input: { id: before.id, patch: undoPatch(before, patch) } }),
-        }
+        return localPlan(SCHEDULE_KIND, ACCESS.schedule, before, after, RULE_KEYS[SCHEDULE_KIND].updated, () => ({
+          action: 'updateSchedule', input: { id: before.id, patch: undoPatch(before, patch) },
+        }))
       },
     } satisfies ActionDefinition<z.infer<typeof updateScheduleInput>, WorkspaceEntity>),
     workspace.registerAction('setSchedulePaused', {
@@ -734,32 +893,13 @@ export function registerAutomations(
       input: setSchedulePausedInput,
       plan(input, actor) {
         const engine = liveEngine()
+        const textKey = input.paused ? 'schedule.paused' : 'schedule.resumed'
         if (engine !== undefined) {
-          ensureRunSubscription()
-          const before = engine.get(input.id)
-          if (before === undefined || before.scopePage !== actor.spaceId || before.trigger['kind'] !== 'schedule') {
-            throw new WorkspaceActionInvalid({ key: 'schedule.not-found' })
-          }
-          const cleanTitle = sanitizeAutomationTitle(
-            actor.spaceId, before.name, ruleOwnerOf(before, metaByRule.get(before.id)?.owner), SCHEDULE_KIND, resolveRunTitle,
-          )
-          return {
-            target: { kind: SCHEDULE_KIND, id: EntityId(before.id), label: cleanTitle },
-            text: { key: input.paused ? 'schedule.paused' : 'schedule.resumed', params: { title: cleanTitle } },
-            async apply() {
-              try {
-                const updated = await engine.update(before.id, { enabled: !input.paused }, { principal: actor.id }, before.revision)
-                const runs = engine.runs({ ruleId: updated.id, limit: 20 })
-                const entity = ruleToEntity(updated, runs, metaByRule.get(updated.id), resolveRunTitle)
-                return { value: entity, patches: [{ kind: SCHEDULE_KIND, id: entity.id, rev: entity.rev, op: 'put' }] }
-              } catch (error: unknown) {
-                translateHostError(error)
-              }
-            },
-            inverse: () => ({ action: 'setSchedulePaused', input: { id: before.id, paused: !before.enabled } }),
-          }
+          return planEngineToggle(SCHEDULE_KIND, engine, actor, input.id, !input.paused, textKey, before => ({
+            action: 'setSchedulePaused', input: { id: before.id, paused: !before.enabled },
+          }))
         }
-        const before = ownRow(domain, ACCESS.schedule, input.id, actor, 'schedule.not-found')
+        const before = ownRow(domain, ACCESS.schedule, input.id, actor, RULE_KEYS[SCHEDULE_KIND].notFound)
         const { pausedBy: _pausedBy, ...bare } = before
         const after: ScheduleRecord = {
           ...bare,
@@ -767,12 +907,9 @@ export function registerAutomations(
           ...(input.paused ? { pausedBy: 'user' as const } : {}),
           rev: before.rev + 1,
         }
-        return {
-          target: { kind: SCHEDULE_KIND, id: EntityId(before.id), label: before.title },
-          text: { key: input.paused ? 'schedule.paused' : 'schedule.resumed', params: { title: before.title } },
-          apply: () => new Changes(domain).put(SCHEDULE_KIND, ACCESS.schedule, before, after).apply(entityOf(after)),
-          inverse: () => ({ action: 'setSchedulePaused', input: { id: before.id, paused: before.paused } }),
-        }
+        return localPlan(SCHEDULE_KIND, ACCESS.schedule, before, after, textKey, () => ({
+          action: 'setSchedulePaused', input: { id: before.id, paused: before.paused },
+        }))
       },
     } satisfies ActionDefinition<z.infer<typeof setSchedulePausedInput>, WorkspaceEntity>),
     workspace.registerAction('deleteSchedule', {
@@ -780,41 +917,15 @@ export function registerAutomations(
       input: idInput,
       plan(input, actor) {
         const engine = liveEngine()
-        if (engine !== undefined) {
-          ensureRunSubscription()
-          const before = engine.get(input.id)
-          if (before === undefined || before.scopePage !== actor.spaceId || before.trigger['kind'] !== 'schedule') {
-            throw new WorkspaceActionInvalid({ key: 'schedule.not-found' })
-          }
-          const runs = engine.runs({ ruleId: before.id, limit: 20 })
-          const snapshot = ruleToEntity(before, runs, metaByRule.get(before.id), resolveRunTitle)
-          return {
-            target: { kind: SCHEDULE_KIND, id: EntityId(before.id), label: before.name },
-            text: { key: 'schedule.deleted', params: { title: before.name } },
-            async apply() {
-              try {
-                await engine.remove(before.id, { principal: actor.id }, before.revision)
-                metaByRule.delete(before.id)
-                return { value: snapshot, patches: [{ kind: SCHEDULE_KIND, id: snapshot.id, rev: snapshot.rev + 1, op: 'drop' }] }
-              } catch (error: unknown) {
-                translateHostError(error)
-              }
-            },
-          }
-        }
-        const before = ownRow(domain, ACCESS.schedule, input.id, actor, 'schedule.not-found')
-        return {
-          target: { kind: SCHEDULE_KIND, id: EntityId(before.id), label: before.title },
-          text: { key: 'schedule.deleted', params: { title: before.title } },
-          apply: () => new Changes(domain).removing(SCHEDULE_KIND, ACCESS.schedule, before).apply(entityOf(before)),
-          inverse: () => ({
-            action: 'createSchedule',
-            input: {
-              id: before.id, title: before.title, owner: before.owner, every: before.every, paused: before.paused, rev: before.rev + 2,
-              ...optionalAutomationFields(before),
-            },
-          }),
-        }
+        if (engine !== undefined) return planEngineDelete(SCHEDULE_KIND, engine, actor, input.id)
+        const before = ownRow(domain, ACCESS.schedule, input.id, actor, RULE_KEYS[SCHEDULE_KIND].notFound)
+        return localDelete(SCHEDULE_KIND, ACCESS.schedule, before, RULE_KEYS[SCHEDULE_KIND].deleted, () => ({
+          action: 'createSchedule',
+          input: {
+            id: before.id, title: before.title, owner: before.owner, every: before.every, paused: before.paused, rev: before.rev + 2,
+            ...optionalAutomationFields(before),
+          },
+        }))
       },
     } satisfies ActionDefinition<z.infer<typeof idInput>, WorkspaceEntity>),
     workspace.registerAction('createAutomation', {
@@ -826,37 +937,13 @@ export function registerAutomations(
         const cleanTitle = sanitizeAutomationTitle(actor.spaceId, input.title, owner, AUTOMATION_KIND, resolveRunTitle)
         if (engine !== undefined) {
           ensureRunSubscription()
-          const trigger = parseEventTrigger(input.trigger, input.triggerSpec)
-          const actions = synthesizeActions(input.actions, input.instruction, input.owner, actor, cleanTitle)
-          const minted = { id: input.id ?? cleanTitle }
-          return {
-            get target() { return { kind: AUTOMATION_KIND, id: EntityId(minted.id), label: cleanTitle } },
-            text: { key: 'automation.created', params: { title: cleanTitle } },
-            async apply() {
-              try {
-                const rule = await engine.create({
-                  scopePage: actor.spaceId,
-                  authorizer: actor.id,
-                  name: cleanTitle,
-                  trigger,
-                  ...(input.conditions === undefined ? {} : { conditions: input.conditions }),
-                  actions,
-                  enabled: input.on ?? true,
-                  overlap: input.overlap ?? 'skip',
-                }, editorOptions(actor, actions, input.approveExternal))
-                minted.id = rule.id
-                metaByRule.set(rule.id, {
-                  owner: input.owner, project: input.project, instruction: input.instruction,
-                  notify: input.notify ?? true, cadence: input.trigger,
-                })
-                const entity = ruleToEntity(rule, [], metaByRule.get(rule.id), resolveRunTitle)
-                return { value: entity, patches: [{ kind: AUTOMATION_KIND, id: entity.id, rev: entity.rev, op: 'put' }] }
-              } catch (error: unknown) {
-                translateHostError(error)
-              }
-            },
-            inverse: () => ({ action: 'deleteAutomation', input: { id: minted.id } }),
-          }
+          return planEngineCreate(AUTOMATION_KIND, engine, actor, input, {
+            title: cleanTitle,
+            trigger: parseEventTrigger(input.trigger, input.triggerSpec),
+            enabled: input.on ?? true,
+            cadence: input.trigger,
+            inverseAction: 'deleteAutomation',
+          })
         }
         const autoId = input.id ?? opaqueId('au')
         if (ACCESS.automation.get(domain, autoId) !== undefined) throw new WorkspaceActionInvalid({ key: 'automation.exists' })
@@ -870,12 +957,9 @@ export function registerAutomations(
           rev: input.rev ?? 1,
           ...optionalAutomationFields(input),
         }
-        return {
-          target: { kind: AUTOMATION_KIND, id: EntityId(autoId), label: row.title },
-          text: { key: 'automation.created', params: { title: row.title } },
-          apply: () => new Changes(domain).put(AUTOMATION_KIND, ACCESS.automation, undefined, row).apply(entityOf(row)),
-          inverse: () => ({ action: 'deleteAutomation', input: { id: autoId } }),
-        }
+        return localPlan(AUTOMATION_KIND, ACCESS.automation, undefined, row, RULE_KEYS[AUTOMATION_KIND].created, () => ({
+          action: 'deleteAutomation', input: { id: autoId },
+        }))
       },
     } satisfies ActionDefinition<z.infer<typeof createAutomationInput>, WorkspaceEntity>),
     workspace.registerAction('updateAutomation', {
@@ -884,72 +968,16 @@ export function registerAutomations(
       plan(input, actor) {
         const engine = liveEngine()
         if (engine !== undefined) {
-          ensureRunSubscription()
-          const before = engine.get(input.id)
-          if (before === undefined || before.scopePage !== actor.spaceId || before.trigger['kind'] === 'schedule') {
-            throw new WorkspaceActionInvalid({ key: 'automation.not-found' })
-          }
-          const priorMeta = metaByRule.get(before.id)
-          const nextOwner = input.patch.owner ?? priorMeta?.owner ?? ruleOwnerOf(before)
-          const cleanPatchTitle = input.patch.title === undefined
-            ? undefined
-            : sanitizeAutomationTitle(actor.spaceId, input.patch.title, nextOwner, AUTOMATION_KIND, resolveRunTitle)
-          const nextTitle = cleanPatchTitle
-            ?? sanitizeAutomationTitle(actor.spaceId, before.name, nextOwner, AUTOMATION_KIND, resolveRunTitle)
-          const nextTrigger = input.patch.triggerSpec !== undefined || input.patch.trigger !== undefined
-            ? parseEventTrigger(input.patch.trigger ?? priorMeta?.cadence ?? formatTriggerSummary(before.trigger), input.patch.triggerSpec)
-            : undefined
-          const nextActions = input.patch.actions !== undefined
-            ? synthesizeActions(
-              input.patch.actions, input.patch.instruction ?? undefined, input.patch.owner ?? priorMeta?.owner, actor, nextTitle,
-            )
-            : input.patch.instruction !== undefined || input.patch.owner !== undefined
-              ? synthesizeActions(undefined, input.patch.instruction ?? undefined, input.patch.owner ?? priorMeta?.owner, actor, nextTitle)
-              : undefined
-          return {
-            target: { kind: AUTOMATION_KIND, id: EntityId(before.id), label: nextTitle },
-            text: { key: 'automation.updated', params: { title: nextTitle } },
-            async apply() {
-              try {
-                const updated = await engine.update(before.id, {
-                  ...(cleanPatchTitle === undefined ? {} : { name: cleanPatchTitle }),
-                  ...(nextTrigger === undefined ? {} : { trigger: nextTrigger }),
-                  ...(input.patch.conditions === undefined ? {} : { conditions: input.patch.conditions }),
-                  ...(nextActions === undefined ? {} : { actions: nextActions }),
-                  ...(input.patch.overlap === undefined || input.patch.overlap === null ? {} : { overlap: input.patch.overlap }),
-                }, editorOptions(actor, nextActions ?? before.actions, input.patch.approveExternal), before.revision)
-                metaByRule.set(before.id, {
-                  ...priorMeta,
-                  ...(input.patch.owner === undefined ? {} : { owner: input.patch.owner }),
-                  ...(input.patch.project === undefined ? {} : { project: input.patch.project ?? undefined }),
-                  ...(input.patch.instruction === undefined ? {} : { instruction: input.patch.instruction ?? undefined }),
-                  ...(input.patch.notify === undefined ? {} : { notify: input.patch.notify ?? undefined }),
-                  ...(input.patch.trigger === undefined ? {} : { cadence: input.patch.trigger }),
-                })
-                const runs = engine.runs({ ruleId: updated.id, limit: 20 })
-                const entity = ruleToEntity(updated, runs, metaByRule.get(updated.id), resolveRunTitle)
-                return { value: entity, patches: [{ kind: AUTOMATION_KIND, id: entity.id, rev: entity.rev, op: 'put' }] }
-              } catch (error: unknown) {
-                translateHostError(error)
-              }
-            },
-          }
+          return planEngineUpdate(AUTOMATION_KIND, engine, actor, input.id, input.patch, {
+            input: input.patch.trigger, parse: parseEventTrigger,
+          })
         }
-        const before = ownRow(domain, ACCESS.automation, input.id, actor, 'automation.not-found')
-        const nextOwner = input.patch.owner ?? before.owner
-        const patch = input.patch.title === undefined
-          ? input.patch
-          : {
-            ...input.patch,
-            title: sanitizeAutomationTitle(actor.spaceId, input.patch.title, nextOwner, AUTOMATION_KIND, resolveRunTitle),
-          }
+        const before = ownRow(domain, ACCESS.automation, input.id, actor, RULE_KEYS[AUTOMATION_KIND].notFound)
+        const patch = retitledPatch(AUTOMATION_KIND, actor, input.patch, input.patch.owner ?? before.owner)
         const after: AutomationRecord = { ...applyPatch(before, patch), rev: before.rev + 1 }
-        return {
-          target: { kind: AUTOMATION_KIND, id: EntityId(before.id), label: after.title },
-          text: { key: 'automation.updated', params: { title: after.title } },
-          apply: () => new Changes(domain).put(AUTOMATION_KIND, ACCESS.automation, before, after).apply(entityOf(after)),
-          inverse: () => ({ action: 'updateAutomation', input: { id: before.id, patch: undoPatch(before, patch) } }),
-        }
+        return localPlan(AUTOMATION_KIND, ACCESS.automation, before, after, RULE_KEYS[AUTOMATION_KIND].updated, () => ({
+          action: 'updateAutomation', input: { id: before.id, patch: undoPatch(before, patch) },
+        }))
       },
     } satisfies ActionDefinition<z.infer<typeof updateAutomationInput>, WorkspaceEntity>),
     workspace.registerAction('setAutomationOn', {
@@ -957,32 +985,13 @@ export function registerAutomations(
       input: setAutomationOnInput,
       plan(input, actor) {
         const engine = liveEngine()
+        const textKey = input.on ? 'automation.enabled' : 'automation.disabled'
         if (engine !== undefined) {
-          ensureRunSubscription()
-          const before = engine.get(input.id)
-          if (before === undefined || before.scopePage !== actor.spaceId || before.trigger['kind'] === 'schedule') {
-            throw new WorkspaceActionInvalid({ key: 'automation.not-found' })
-          }
-          const cleanTitle = sanitizeAutomationTitle(
-            actor.spaceId, before.name, ruleOwnerOf(before, metaByRule.get(before.id)?.owner), AUTOMATION_KIND, resolveRunTitle,
-          )
-          return {
-            target: { kind: AUTOMATION_KIND, id: EntityId(before.id), label: cleanTitle },
-            text: { key: input.on ? 'automation.enabled' : 'automation.disabled', params: { title: cleanTitle } },
-            async apply() {
-              try {
-                const updated = await engine.update(before.id, { enabled: input.on }, { principal: actor.id }, before.revision)
-                const runs = engine.runs({ ruleId: updated.id, limit: 20 })
-                const entity = ruleToEntity(updated, runs, metaByRule.get(updated.id), resolveRunTitle)
-                return { value: entity, patches: [{ kind: AUTOMATION_KIND, id: entity.id, rev: entity.rev, op: 'put' }] }
-              } catch (error: unknown) {
-                translateHostError(error)
-              }
-            },
-            inverse: () => ({ action: 'setAutomationOn', input: { id: before.id, on: before.enabled } }),
-          }
+          return planEngineToggle(AUTOMATION_KIND, engine, actor, input.id, input.on, textKey, before => ({
+            action: 'setAutomationOn', input: { id: before.id, on: before.enabled },
+          }))
         }
-        const before = ownRow(domain, ACCESS.automation, input.id, actor, 'automation.not-found')
+        const before = ownRow(domain, ACCESS.automation, input.id, actor, RULE_KEYS[AUTOMATION_KIND].notFound)
         const { pausedBy: _pausedBy, ...bare } = before
         const after: AutomationRecord = {
           ...bare,
@@ -990,12 +999,9 @@ export function registerAutomations(
           ...(input.on ? {} : { pausedBy: 'user' as const }),
           rev: before.rev + 1,
         }
-        return {
-          target: { kind: AUTOMATION_KIND, id: EntityId(before.id), label: before.title },
-          text: { key: input.on ? 'automation.enabled' : 'automation.disabled', params: { title: before.title } },
-          apply: () => new Changes(domain).put(AUTOMATION_KIND, ACCESS.automation, before, after).apply(entityOf(after)),
-          inverse: () => ({ action: 'setAutomationOn', input: { id: before.id, on: before.on } }),
-        }
+        return localPlan(AUTOMATION_KIND, ACCESS.automation, before, after, textKey, () => ({
+          action: 'setAutomationOn', input: { id: before.id, on: before.on },
+        }))
       },
     } satisfies ActionDefinition<z.infer<typeof setAutomationOnInput>, WorkspaceEntity>),
     workspace.registerAction('deleteAutomation', {
@@ -1003,41 +1009,15 @@ export function registerAutomations(
       input: idInput,
       plan(input, actor) {
         const engine = liveEngine()
-        if (engine !== undefined) {
-          ensureRunSubscription()
-          const before = engine.get(input.id)
-          if (before === undefined || before.scopePage !== actor.spaceId || before.trigger['kind'] === 'schedule') {
-            throw new WorkspaceActionInvalid({ key: 'automation.not-found' })
-          }
-          const runs = engine.runs({ ruleId: before.id, limit: 20 })
-          const snapshot = ruleToEntity(before, runs, metaByRule.get(before.id), resolveRunTitle)
-          return {
-            target: { kind: AUTOMATION_KIND, id: EntityId(before.id), label: before.name },
-            text: { key: 'automation.deleted', params: { title: before.name } },
-            async apply() {
-              try {
-                await engine.remove(before.id, { principal: actor.id }, before.revision)
-                metaByRule.delete(before.id)
-                return { value: snapshot, patches: [{ kind: AUTOMATION_KIND, id: snapshot.id, rev: snapshot.rev + 1, op: 'drop' }] }
-              } catch (error: unknown) {
-                translateHostError(error)
-              }
-            },
-          }
-        }
-        const before = ownRow(domain, ACCESS.automation, input.id, actor, 'automation.not-found')
-        return {
-          target: { kind: AUTOMATION_KIND, id: EntityId(before.id), label: before.title },
-          text: { key: 'automation.deleted', params: { title: before.title } },
-          apply: () => new Changes(domain).removing(AUTOMATION_KIND, ACCESS.automation, before).apply(entityOf(before)),
-          inverse: () => ({
-            action: 'createAutomation',
-            input: {
-              id: before.id, title: before.title, owner: before.owner, trigger: before.trigger, on: before.on, rev: before.rev + 2,
-              ...optionalAutomationFields(before),
-            },
-          }),
-        }
+        if (engine !== undefined) return planEngineDelete(AUTOMATION_KIND, engine, actor, input.id)
+        const before = ownRow(domain, ACCESS.automation, input.id, actor, RULE_KEYS[AUTOMATION_KIND].notFound)
+        return localDelete(AUTOMATION_KIND, ACCESS.automation, before, RULE_KEYS[AUTOMATION_KIND].deleted, () => ({
+          action: 'createAutomation',
+          input: {
+            id: before.id, title: before.title, owner: before.owner, trigger: before.trigger, on: before.on, rev: before.rev + 2,
+            ...optionalAutomationFields(before),
+          },
+        }))
       },
     } satisfies ActionDefinition<z.infer<typeof idInput>, WorkspaceEntity>),
     workspace.registerAction('runNow', {
@@ -1046,12 +1026,7 @@ export function registerAutomations(
       plan(input, actor) {
         const engine = liveEngine()
         if (engine !== undefined) {
-          ensureRunSubscription()
-          const rule = engine.get(input.id)
-          const expectedSchedule = input.kind === SCHEDULE_KIND
-          if (rule === undefined || rule.scopePage !== actor.spaceId || (rule.trigger['kind'] === 'schedule') !== expectedSchedule) {
-            throw new WorkspaceActionInvalid({ key: expectedSchedule ? 'schedule.not-found' : 'automation.not-found' })
-          }
+          const rule = engineRule(engine, input.kind, input.id, actor)
           const cleanTitle = sanitizeAutomationTitle(
             actor.spaceId, rule.name, ruleOwnerOf(rule, metaByRule.get(rule.id)?.owner), input.kind, resolveRunTitle,
           )
@@ -1063,9 +1038,7 @@ export function registerAutomations(
                 const preview = engine.previewRunNow(rule.id)
                 await engine.runNow(rule.id, { principal: actor.id, approveExternal: true }, preview.revision)
                 const refreshed = engine.get(rule.id) ?? rule
-                const runs = engine.runs({ ruleId: rule.id, limit: 20 })
-                const entity = ruleToEntity(refreshed, runs, metaByRule.get(rule.id), resolveRunTitle)
-                return { value: entity, patches: [{ kind: input.kind, id: entity.id, rev: entity.rev, op: 'put' }] }
+                return putOutcome(input.kind, refreshed, hostRuns(engine, rule))
               } catch (error: unknown) {
                 translateHostError(error)
               }
@@ -1081,24 +1054,9 @@ export function registerAutomations(
           manual: true,
           durationMs: input.durationMs ?? Math.max(0, now() - started),
         }
-        if (input.kind === SCHEDULE_KIND) {
-          const before = ownRow(domain, ACCESS.schedule, input.id, actor, 'schedule.not-found')
-          const cleanTitle = sanitizeAutomationTitle(actor.spaceId, before.title, before.owner, SCHEDULE_KIND, resolveRunTitle)
-          const after: ScheduleRecord = { ...before, title: cleanTitle, history: [entry, ...(before.history ?? [])], rev: before.rev + 1 }
-          return {
-            target: { kind: SCHEDULE_KIND, id: EntityId(before.id), label: cleanTitle },
-            text: { key: 'run.manual', params: { title: cleanTitle } },
-            apply: () => new Changes(domain).put(SCHEDULE_KIND, ACCESS.schedule, before, after).apply(entityOf(after)),
-          }
-        }
-        const before = ownRow(domain, ACCESS.automation, input.id, actor, 'automation.not-found')
-        const cleanTitle = sanitizeAutomationTitle(actor.spaceId, before.title, before.owner, AUTOMATION_KIND, resolveRunTitle)
-        const after: AutomationRecord = { ...before, title: cleanTitle, history: [entry, ...(before.history ?? [])], rev: before.rev + 1 }
-        return {
-          target: { kind: AUTOMATION_KIND, id: EntityId(before.id), label: cleanTitle },
-          text: { key: 'run.manual', params: { title: cleanTitle } },
-          apply: () => new Changes(domain).put(AUTOMATION_KIND, ACCESS.automation, before, after).apply(entityOf(after)),
-        }
+        return input.kind === SCHEDULE_KIND
+          ? localRunNow(SCHEDULE_KIND, ACCESS.schedule, actor, input.id, entry)
+          : localRunNow(AUTOMATION_KIND, ACCESS.automation, actor, input.id, entry)
       },
     } satisfies ActionDefinition<z.infer<typeof runNowInput>, WorkspaceEntity>),
     workspace.registerAction('testAutomation', {
