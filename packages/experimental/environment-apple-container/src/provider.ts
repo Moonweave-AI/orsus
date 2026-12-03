@@ -8,6 +8,8 @@ import {
   abortErrorOf,
   EnvironmentError,
   gateHelperConnection,
+  openSingleFlight,
+  waitUnlessAborted,
   isDigestPinnedImageRef,
   type EnvironmentId,
   type EnvironmentProvider,
@@ -550,15 +552,7 @@ export class AppleContainerEnvironmentProvider implements EnvironmentProvider {
 
   private async openLink(instance: ContainerInstance, signal?: AbortSignal): Promise<HelperLink> {
     if (instance.link !== undefined) return instance.link
-    if (instance.opening === undefined) {
-      const openAbort = new AbortController()
-      instance.openAbort = openAbort
-      instance.opening = this.openOnce(instance, openAbort.signal).finally(() => {
-        instance.opening = undefined
-        instance.openAbort = undefined
-      })
-    }
-    return waitUnlessAborted(instance.opening, signal)
+    return openSingleFlight(instance, openSignal => this.openOnce(instance, openSignal), signal)
   }
 
   private async openOnce(instance: ContainerInstance, signal: AbortSignal): Promise<HelperLink> {
@@ -726,21 +720,6 @@ export class AppleContainerEnvironmentProvider implements EnvironmentProvider {
     const activeLink = instance.link
     instance.link = undefined
     if (activeLink !== undefined) await activeLink.dispose()
-  }
-}
-
-async function waitUnlessAborted<T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
-  if (signal === undefined) return promise
-  if (signal.aborted) throw abortErrorOf(signal)
-  let onAbort: (() => void) | undefined
-  const cancelled = new Promise<never>((_resolve, reject) => {
-    onAbort = (): void => { reject(abortErrorOf(signal)) }
-    signal.addEventListener('abort', onAbort, { once: true })
-  })
-  try {
-    return await Promise.race([promise, cancelled])
-  } finally {
-    if (onAbort !== undefined) signal.removeEventListener('abort', onAbort)
   }
 }
 
