@@ -50,6 +50,7 @@ export type {
   HelperTransport,
   HelperTransportFactory,
 } from './transport.ts'
+export { transportLabel } from './transport.ts'
 export {
   verifyHelperArtifact,
 } from './verification.ts'
@@ -148,10 +149,12 @@ export class RemoteHelperService extends Service {
    * Open a {@link RemoteHelperConnection} over a supplied {@link HelperTransport}.
    * @param transport - concrete carrier implementing {@link HelperTransport}.
    * @param config - validated helper launch, digest, framing, and lease settings.
-   * @returns a new {@link RemoteHelperConnection}.
+   * @returns a new {@link RemoteHelperConnection}, disposed when the calling plugin context unloads.
    */
   connect(transport: HelperTransport, config: RemoteHelperConnectionConfig): RemoteHelperConnection {
-    return new RemoteHelperClient(transport, config)
+    const client = new RemoteHelperClient(transport, config)
+    this.ctx.effect(() => () => client.dispose())
+    return client
   }
 
   /**
@@ -166,13 +169,16 @@ export class RemoteHelperService extends Service {
     if (normalized.length === 0) throw new Error('Remote-helper connection name must be non-empty')
     if (this.connections.has(normalized)) throw new Error(`Remote-helper connection "${normalized}" is already registered`)
     this.connections.set(normalized, connection)
-    const listeners = this.connectionListeners.get(normalized)
-    if (listeners !== undefined) {
-      for (const listener of [...listeners]) listener()
-    }
+    this.notifyConnectionChange(normalized)
     return this.ctx.effect(() => () => {
-      if (this.connections.get(normalized) === connection) this.connections.delete(normalized)
+      if (this.connections.get(normalized) !== connection) return
+      this.connections.delete(normalized)
+      this.notifyConnectionChange(normalized)
     })
+  }
+
+  private notifyConnectionChange(name: string): void {
+    for (const listener of [...this.connectionListeners.get(name) ?? []]) listener()
   }
 
   /**
@@ -205,22 +211,23 @@ export class RemoteHelperService extends Service {
   }
 
   /**
-   * Observe registration of a named connection.
+   * Observe registration and removal of a named connection.
    * @param name - logical connection name to watch.
-   * @param listener - callback invoked when that connection is registered.
-   * @returns a disposer removing the listener.
+   * @param listener - callback invoked after that connection is registered or unregistered.
+   * @returns a disposer removing the listener, also run when the calling plugin context unloads.
    */
-  onConnectionRegistered(name: string, listener: () => void): () => void {
+  onConnectionChange(name: string, listener: () => void): () => Promise<void> {
     let listeners = this.connectionListeners.get(name)
     if (listeners === undefined) {
       listeners = new Set()
       this.connectionListeners.set(name, listeners)
     }
-    listeners.add(listener)
-    return () => {
-      listeners.delete(listener)
-      if (listeners.size === 0) this.connectionListeners.delete(name)
-    }
+    const registered = listeners
+    registered.add(listener)
+    return this.ctx.effect(() => () => {
+      registered.delete(listener)
+      if (registered.size === 0 && this.connectionListeners.get(name) === registered) this.connectionListeners.delete(name)
+    })
   }
 }
 

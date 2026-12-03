@@ -4856,7 +4856,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         signature: 'connect(transport: HelperTransport, config: RemoteHelperConnectionConfig): RemoteHelperConnection',
         description: 'Open a RemoteHelperConnection over a supplied HelperTransport.',
         parameters: [{ name: 'transport', description: 'concrete carrier implementing {@link HelperTransport}.' }, { name: 'config', description: 'validated helper launch, digest, framing, and lease settings.' }],
-        returns: 'a new {@link RemoteHelperConnection}.',
+        returns: 'a new {@link RemoteHelperConnection}, disposed when the calling plugin context unloads.',
       },
       {
         signature: 'registerConnection(name: string, connection: RemoteHelperConnection): () => Promise<void>',
@@ -4885,10 +4885,10 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'sorted connection names.',
       },
       {
-        signature: 'onConnectionRegistered(name: string, listener: () => void): () => void',
-        description: 'Observe registration of a named connection.',
-        parameters: [{ name: 'name', description: 'logical connection name to watch.' }, { name: 'listener', description: 'callback invoked when that connection is registered.' }],
-        returns: 'a disposer removing the listener.',
+        signature: 'onConnectionChange(name: string, listener: () => void): () => Promise<void>',
+        description: 'Observe registration and removal of a named connection.',
+        parameters: [{ name: 'name', description: 'logical connection name to watch.' }, { name: 'listener', description: 'callback invoked after that connection is registered or unregistered.' }],
+        returns: 'a disposer removing the listener, also run when the calling plugin context unloads.',
       },
     ],
   },

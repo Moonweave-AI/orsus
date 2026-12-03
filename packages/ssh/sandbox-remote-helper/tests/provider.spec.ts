@@ -15,6 +15,8 @@ async function setup(raw: unknown = completeFacts) {
   const dispatch = vi.fn(async (_method: string, _params: unknown, _signal?: AbortSignal) => raw)
   class Connection extends Service {
     constructor(ctx: Context) { super(ctx, 'ssh') }
+    connectStream = vi.fn()
+    dispose = vi.fn(async () => {})
     async request<T>(method: string, params: unknown, result: z.ZodType<T>, signal?: AbortSignal): Promise<T> {
       return result.parse(await dispatch(method, params, signal))
     }
@@ -113,6 +115,8 @@ it('uses an explicitly configured named connection service', async () => {
   const dispatch = vi.fn(async (_method: string, _params: unknown, _signal?: AbortSignal) => completeFacts)
   class NamedConnection extends Service {
     constructor(ctx: Context) { super(ctx, 'envSandbox') }
+    connectStream = vi.fn()
+    dispose = vi.fn(async () => {})
     async request<T>(method: string, params: unknown, result: z.ZodType<T>, signal?: AbortSignal): Promise<T> {
       return result.parse(await dispatch(method, params, signal))
     }

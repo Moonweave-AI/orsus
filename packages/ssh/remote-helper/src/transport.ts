@@ -53,3 +53,12 @@ export interface HelperTransport {
  * @returns a fresh {@link HelperTransport} instance.
  */
 export type HelperTransportFactory<TConfig = unknown> = (config: TConfig) => HelperTransport
+
+/**
+ * Name a transport kind for operator-facing errors.
+ * @param kind - {@link HelperTransport.kind}.
+ * @returns `'SSH'` for the `'ssh'` kind and the kind identifier itself otherwise.
+ */
+export function transportLabel(kind: string): string {
+  return kind === 'ssh' ? 'SSH' : kind
+}

@@ -15,6 +15,8 @@ async function setup() {
   const dispatch = vi.fn<Dispatch>()
   class WireConnection extends Service {
     constructor(ctx: Context) { super(ctx, 'ssh') }
+    connectStream = vi.fn()
+    dispose = vi.fn(async () => {})
     async request<T>(method: string, params: unknown, result: z.ZodType<T>, signal?: AbortSignal): Promise<T> {
       return result.parse(await dispatch(method, params, signal))
     }
@@ -238,5 +240,65 @@ describe('SSH filesystem provider', () => {
     })
     expect(await ctx.fs.readText(target)).toBe('from named connection')
     expect(dispatch).toHaveBeenCalledWith('fs.readText', { target }, undefined)
+  })
+
+  it('rebinds to a replaced Cordis-service connection when the connection plugin reloads', async () => {
+    const calls: string[] = []
+    const makeConnection = (label: string) => class extends Service {
+      constructor(ctx: Context) { super(ctx, 'ssh') }
+      connectStream = vi.fn()
+      dispose = vi.fn(async () => {})
+      async request<T>(_method: string, _params: unknown, result: z.ZodType<T>): Promise<T> {
+        calls.push(label)
+        return result.parse('text')
+      }
+    }
+    class Policy extends Service {
+      readonly defaultMode = 'read-only'
+      constructor(ctx: Context) { super(ctx, 'sandboxPolicy') }
+      resolve(): SandboxExecutionPolicy { return { mode: 'read-only', workspaceRoot: '/remote/work' } }
+    }
+    const ctx = new Context()
+    const policy = await ctx.plugin(Policy)
+    const first = await ctx.plugin(makeConnection('first'))
+    const fs = await ctx.plugin(RemoteHelperFileSystem)
+    onTestFinished(async () => { await fs.dispose(); await policy.dispose() })
+    await ctx.fs.readText(target)
+    await first.dispose()
+    const second = await ctx.plugin(makeConnection('second'))
+    onTestFinished(async () => { await second.dispose() })
+    await vi.waitFor(async () => { await ctx.fs.readText(target); expect(calls.at(-1)).toBe('second') })
+    expect(calls).toEqual(['first', 'second'])
+  })
+
+  it('rebinds to a re-registered registry connection after the bound one unregisters', async () => {
+    const connection = (label: string, calls: string[]) => ({
+      ready: Promise.resolve({} as never),
+      ptcLaunch: { kind: 'embedded' as const, executable: '/opt/helper' },
+      request: async <T>(_method: string, _params: unknown, result: z.ZodType<T>): Promise<T> => {
+        calls.push(label)
+        return result.parse('text')
+      },
+      connectStream: vi.fn(),
+      dispose: vi.fn(async () => {}),
+    })
+    class Policy extends Service {
+      readonly defaultMode = 'read-only'
+      constructor(ctx: Context) { super(ctx, 'sandboxPolicy') }
+      resolve(): SandboxExecutionPolicy { return { mode: 'read-only', workspaceRoot: '/remote/work' } }
+    }
+    const calls: string[] = []
+    const ctx = new Context()
+    const remoteHelper = await ctx.plugin(RemoteHelperService)
+    const policy = await ctx.plugin(Policy)
+    const unregisterFirst = ctx.remoteHelper.registerConnection('env-beta', connection('first', calls))
+    const fs = await ctx.plugin(RemoteHelperFileSystem, { connection: 'env-beta' })
+    onTestFinished(async () => { await fs.dispose(); await policy.dispose(); await remoteHelper.dispose() })
+    await ctx.fs.readText(target)
+    await unregisterFirst()
+    const unregisterSecond = ctx.remoteHelper.registerConnection('env-beta', connection('second', calls))
+    onTestFinished(async () => { await unregisterSecond() })
+    await vi.waitFor(async () => { await ctx.fs.readText(target); expect(calls.at(-1)).toBe('second') })
+    expect(calls).toEqual(['first', 'second'])
   })
 })
