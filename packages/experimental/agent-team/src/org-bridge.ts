@@ -175,6 +175,7 @@ export interface OrgResidentQuery {
 }
 
 /** Read an optional named service from a Cordis Context without hard static injection. */
+// oxlint-disable-next-line typescript/no-unnecessary-type-parameters -- the caller names the structural face of the optional service.
 function optionalService<T>(ctx: Context, name: string): T | undefined {
   const getter = (ctx as { get?: (key: string) => T | undefined }).get
   if (typeof getter !== 'function') return undefined
@@ -334,6 +335,24 @@ export interface ResolvedSessionSwarmMode {
   readonly teamId?: string
 }
 
+function listSpaceIdsSafely(ctx: Context): string[] {
+  const spaces = optionalService<DuckSpaceRegistryService>(ctx, 'spaceRegistry')
+  if (spaces?.listSpaces === undefined) return []
+  try {
+    return spaces.listSpaces().map(space => space.id)
+  } catch {
+    // Space registry may be closed during shutdown.
+    return []
+  }
+}
+
+function isOpenRowForSession(row: Readonly<Record<string, unknown>>, sessionId: SessionId): boolean {
+  if (row['status'] === 'closed') return false
+  const rowSessionId = typeof row['sessionId'] === 'string' ? row['sessionId'] : undefined
+  const rowId = typeof row['id'] === 'string' ? row['id'] : undefined
+  return rowSessionId === sessionId || rowId === sessionId
+}
+
 /**
  * Resolve optional Swarm Mode orchestration preferences persisted on a Lead Session row in `workspaceDomain`.
  * @param ctx - Cordis context that may optionally carry `workspaceDomain` and `spaceRegistry`.
@@ -346,22 +365,10 @@ export function resolveSessionSwarmModeFromWorkspace(
 ): ResolvedSessionSwarmMode | undefined {
   const workspaceDomain = optionalService<DuckWorkspaceDomainService>(ctx, 'workspaceDomain')
   if (workspaceDomain?.query === undefined) return undefined
-  const spaces = optionalService<DuckSpaceRegistryService>(ctx, 'spaceRegistry')
-  let spaceIds: string[] = []
-  if (spaces?.listSpaces !== undefined) {
-    try {
-      spaceIds = spaces.listSpaces().map(space => space.id)
-    } catch (_error: unknown) {
-      // Space registry may be closed during shutdown.
-      spaceIds = []
-    }
-  }
+  const spaceIds = listSpaceIdsSafely(ctx)
   const parseSwarmMode = (items: readonly Readonly<Record<string, unknown>>[]): ResolvedSessionSwarmMode | undefined => {
     for (const row of items) {
-      if (row['status'] === 'closed') continue
-      const rowSessionId = typeof row['sessionId'] === 'string' ? row['sessionId'] : undefined
-      const rowId = typeof row['id'] === 'string' ? row['id'] : undefined
-      if (rowSessionId !== sessionId && rowId !== sessionId) continue
+      if (!isOpenRowForSession(row, sessionId)) continue
       const raw = row['swarmMode']
       if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return undefined
       const record = raw as { readonly enabled?: unknown; readonly selectedAgentIds?: unknown; readonly teamId?: unknown }
@@ -402,22 +409,10 @@ export function resolveSessionSwarmModeFromWorkspace(
 function resolveResidentFromWorkspaceDomain(ctx: Context, sessionId: SessionId): string | undefined {
   const workspaceDomain = optionalService<DuckWorkspaceDomainService>(ctx, 'workspaceDomain')
   if (workspaceDomain?.query === undefined) return undefined
-  const spaces = optionalService<DuckSpaceRegistryService>(ctx, 'spaceRegistry')
-  let spaceIds: string[] = []
-  if (spaces?.listSpaces !== undefined) {
-    try {
-      spaceIds = spaces.listSpaces().map(space => space.id)
-    } catch {
-      // Space registry may be closed during shutdown.
-      spaceIds = []
-    }
-  }
+  const spaceIds = listSpaceIdsSafely(ctx)
   const matchItems = (items: readonly Readonly<Record<string, unknown>>[]): string | undefined => {
     for (const row of items) {
-      if (row['status'] === 'closed') continue
-      const rowSessionId = typeof row['sessionId'] === 'string' ? row['sessionId'] : undefined
-      const rowId = typeof row['id'] === 'string' ? row['id'] : undefined
-      if (rowSessionId !== sessionId && rowId !== sessionId) continue
+      if (!isOpenRowForSession(row, sessionId)) continue
       const agent = typeof row['agent'] === 'string'
         ? row['agent'].trim()
         : typeof row['agentId'] === 'string'
@@ -505,6 +500,40 @@ export function resolveSessionOrgResident(
 }
 
 /**
+ * Match a candidate teammate specification against a resident list by id, slug,
+ * display name, or role title.
+ * @param residents - resident records to search.
+ * @param query - candidate resident id, teammate name, display name, or role string.
+ * @returns the matched resident, or undefined when none matches.
+ */
+export function matchOrgResidentIn(
+  residents: readonly ResolvedOrgResident[],
+  query: OrgResidentQuery,
+): ResolvedOrgResident | undefined {
+  if (residents.length === 0) return undefined
+
+  const norm = (value: string | undefined): string => value?.trim().toLowerCase() ?? ''
+  const targetId = norm(query.residentId)
+  if (targetId.length > 0) {
+    const byId = residents.find(row => row.residentId.toLowerCase() === targetId || row.slug === targetId)
+    if (byId !== undefined) return byId
+  }
+
+  const candidates = [norm(query.name), norm(query.displayName), norm(query.role)].filter(item => item.length > 0)
+  for (const candidate of candidates) {
+    const candidateSlug = residentSlug(candidate)
+    const exact = residents.find(row =>
+      row.residentId.toLowerCase() === candidate
+      || row.slug === candidate
+      || (candidateSlug.length > 0 && row.slug === candidateSlug)
+      || row.displayName.toLowerCase() === candidate
+      || (row.roleTitle !== undefined && row.roleTitle.toLowerCase() === candidate))
+    if (exact !== undefined) return exact
+  }
+  return undefined
+}
+
+/**
  * Match a candidate teammate specification against active Org Resident agents by id, slug,
  * display name, or role title.
  * @param ctx - Cordis context that may optionally carry `residents` and `org`.
@@ -515,28 +544,24 @@ export function matchOrgResident(
   ctx: Context,
   query: OrgResidentQuery,
 ): ResolvedOrgResident | undefined {
-  const active = listActiveOrgResidents(ctx)
-  if (active.length === 0) return undefined
+  return matchOrgResidentIn(listActiveOrgResidents(ctx), query)
+}
 
-  const norm = (value: string | undefined): string => value?.trim().toLowerCase() ?? ''
-  const targetId = norm(query.residentId)
-  if (targetId.length > 0) {
-    const byId = active.find(row => row.residentId.toLowerCase() === targetId || row.slug === targetId)
-    if (byId !== undefined) return byId
+/**
+ * Pick present optional Org identity fields without retaining undefined keys.
+ * @param source - record carrying Org identity fields.
+ * @returns a new object with only the defined identity fields.
+ */
+export function pickOrgFields(source: OrgMemberIdentity): OrgMemberIdentity {
+  return {
+    ...source.residentId === undefined ? {} : { residentId: source.residentId },
+    ...source.displayName === undefined ? {} : { displayName: source.displayName },
+    ...source.roleTitle === undefined ? {} : { roleTitle: source.roleTitle },
+    ...source.teamId === undefined ? {} : { teamId: source.teamId },
+    ...source.teamName === undefined ? {} : { teamName: source.teamName },
+    ...source.ownerId === undefined ? {} : { ownerId: source.ownerId },
+    ...source.avatarSeed === undefined ? {} : { avatarSeed: source.avatarSeed },
   }
-
-  const candidates = [norm(query.name), norm(query.displayName), norm(query.role)].filter(item => item.length > 0)
-  for (const candidate of candidates) {
-    const candidateSlug = residentSlug(candidate)
-    const exact = active.find(row =>
-      row.residentId.toLowerCase() === candidate
-      || row.slug === candidate
-      || (candidateSlug.length > 0 && row.slug === candidateSlug)
-      || row.displayName.toLowerCase() === candidate
-      || (row.roleTitle !== undefined && row.roleTitle.toLowerCase() === candidate))
-    if (exact !== undefined) return exact
-  }
-  return undefined
 }
 
 /**

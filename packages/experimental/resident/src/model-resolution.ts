@@ -26,10 +26,21 @@ const primingFlights = new WeakMap<object, { readonly key: string; readonly prom
  * @returns the latest explicit selection, or undefined when the Session has none.
  */
 export function latestSessionModelSelection(session: Session): ModelSelection | undefined {
+  return latestSessionModelSelectionEvent(session)?.selection
+}
+
+/**
+ * Read the newest valid `model/selection` event and its sequence number from a Session.
+ * @param session - live Session whose history is inspected.
+ * @returns the latest valid selection with its event sequence, or undefined when the Session has none.
+ */
+export function latestSessionModelSelectionEvent(
+  session: Session,
+): { readonly seq: number; readonly selection: ModelSelection } | undefined {
   // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
   const events = session.snapshotEvents()
   for (let i = events.length - 1; i >= 0; i--) {
-    const event: { readonly type?: string; readonly data?: unknown } | undefined = events[i]
+    const event: { readonly seq?: number; readonly type?: string; readonly data?: unknown } | undefined = events[i]
     if (event?.type !== 'model/selection' || typeof event.data !== 'object' || event.data === null) continue
     const data = event.data as Readonly<Record<string, unknown>>
     const provider = data['provider']
@@ -38,11 +49,14 @@ export function latestSessionModelSelection(session: Session): ModelSelection | 
     if (typeof provider !== 'string' || provider.length === 0) continue
     if (typeof model !== 'string' || model.length === 0) continue
     return {
-      provider,
-      model,
-      ...(typeof reasoningEffort === 'string' && reasoningEffort.length > 0
-        ? { reasoningEffort: ReasoningEffortId(reasoningEffort) }
-        : {}),
+      seq: event.seq ?? 0,
+      selection: {
+        provider,
+        model,
+        ...(typeof reasoningEffort === 'string' && reasoningEffort.length > 0
+          ? { reasoningEffort: ReasoningEffortId(reasoningEffort) }
+          : {}),
+      },
     }
   }
   return undefined

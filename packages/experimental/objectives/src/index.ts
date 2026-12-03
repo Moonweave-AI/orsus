@@ -188,7 +188,7 @@ async function start(ctx: Context, config: Config, options: ObjectivesPluginOpti
     engine.arm()
     yield bus.on('workspace/changed', (change) => {
       if (disposed) return
-      if (!Array.isArray(change?.patches) || !change.patches.some(patch => patch.kind === 'task')) return
+      if (change.patches === undefined || !change.patches.some(patch => patch.kind === 'task')) return
       const spaceId = typeof change.spaceId === 'string' && change.spaceId.trim() !== '' ? change.spaceId.trim() : undefined
       void engine.refreshTaskRates(spaceId).then((outcomes) => {
         if (disposed) return
@@ -203,7 +203,7 @@ async function start(ctx: Context, config: Config, options: ObjectivesPluginOpti
           }
         }
         if (changedObjectives.size === 0) return
-        const rawDomain: unknown = ctx.get('workspaceDomain' as never)
+        const rawDomain: unknown = ctx.get('workspaceDomain' as string)
         const workspaceDomain = typeof rawDomain === 'object' && rawDomain !== null
           ? rawDomain as OptionalWorkspaceDomainPort
           : undefined

@@ -357,7 +357,7 @@ const TEAM_TOOL_ACTION_CLASSES: Readonly<Record<string, TeamAutonomyActionClass>
 /** Register the complete Team tool set in one exact Agent scope with effect attestations. */
 function install(agent: Agent, ctx: Context, config: Required<Config>): () => void {
   const scoped = agent.ctx
-  const autonomy = ctx.get('autonomy' as never) as OptionalTeamAutonomyFace | undefined
+  const autonomy = ctx.get('autonomy' as string) as OptionalTeamAutonomyFace | undefined
   const disposers: Array<() => unknown> = []
   const register = (disposer: () => unknown): void => { disposers.push(disposer) }
   const registerTool = (tool: ToolDefinition, effect: 'read' | 'write'): void => {

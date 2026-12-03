@@ -250,10 +250,9 @@ describe('reply routing', () => {
       humanNames: { [h.human.principal]: 'Chika' },
     })
     expect(delivery.status).toBe('delivered')
-    const deliveredBlock = h.directMessages.at(-1)!.message.content
-    const text = Array.isArray(deliveredBlock)
-      ? deliveredBlock.map(part => ('text' in part ? part.text : '')).join('\n')
-      : String(deliveredBlock)
+    const text = h.directMessages.at(-1)!.message.content
+      .map(part => ('text' in part ? part.text : ''))
+      .join('\n')
 
     expect(text).toContain('<room_blackboard>')
     expect(text).toContain('</room_blackboard>')

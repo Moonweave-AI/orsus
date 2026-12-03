@@ -63,7 +63,7 @@ async function bindLocalSpace(
   clear: (scope: Context) => void,
 ): Promise<BoundSpaceController> {
   let controller: BoundSpaceController = {
-    setActiveSpace: async () => undefined,
+    setActiveSpace: () => Promise.resolve(undefined),
     clearActiveSpace: () => {},
   }
   const scope = ctx.inject(['spaceRegistry', 'connection', 'storageDomain'], async (local) => {
@@ -159,7 +159,7 @@ export async function mountLocalOrganizationSpace(ctx: Context): Promise<void> {
   let bound: string | undefined
   let disposed = false
   let controller: BoundSpaceController = {
-    setActiveSpace: async () => undefined,
+    setActiveSpace: () => Promise.resolve(undefined),
     clearActiveSpace: () => {},
   }
   ctx.provide('organizationPagesSpace')

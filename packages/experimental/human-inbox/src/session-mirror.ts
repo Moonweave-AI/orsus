@@ -214,7 +214,7 @@ export function registerSessionMirrors(
         readonly by: PrincipalId
         readonly scope: InboxDecisionScope
       }>((resolve) => {
-        resolveInbox = decision => resolve({ winner: 'inbox', ...decision })
+        resolveInbox = (decision) => { resolve({ winner: 'inbox', ...decision }) }
       })
       if (principal !== undefined) {
         activeMirrors.set(itemId, { sessionId: session.id, toolName: req.toolName, principal, resolve: resolveInbox })

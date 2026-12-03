@@ -125,7 +125,7 @@ describe('tool-agent-team swarm tools and effect attestations', () => {
 
     const memoryRes = await execute(ctx, lead, 'query_team_memory', { tag: 'swarm' })
     expect(memoryRes.isError, text(memoryRes)).toBe(false)
-    expect(JSON.parse(text(memoryRes)).insights).toHaveLength(1)
+    expect((JSON.parse(text(memoryRes)) as { insights: readonly unknown[] }).insights).toHaveLength(1)
 
     const waveRes = await execute(ctx, lead, 'dispatch_swarm_wave', {
       label: 'Context Wave',

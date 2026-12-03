@@ -15,7 +15,9 @@ import {
   buildOrgPersonaPrefix,
   listActiveOrgResidents,
   matchOrgResident,
+  matchOrgResidentIn,
   mergeOrgIdentity,
+  pickOrgFields,
   provisionSpecialistOrgResident,
   residentSlug,
   resolveSessionOrgResident,
@@ -56,31 +58,6 @@ export function extractConciseRoleLabel(description: string | undefined): string
 
 function normKey(value: string | undefined): string {
   return value?.trim().toLowerCase() ?? ''
-}
-
-function matchFromResidents(
-  residents: readonly ResolvedOrgResident[],
-  query: OrgResidentQuery,
-): ResolvedOrgResident | undefined {
-  if (residents.length === 0) return undefined
-  const targetId = normKey(query.residentId)
-  if (targetId.length > 0) {
-    const byId = residents.find(row => row.residentId.toLowerCase() === targetId || row.slug === targetId)
-    if (byId !== undefined) return byId
-  }
-  const candidates = [normKey(query.name), normKey(query.displayName), normKey(query.role)]
-    .filter(item => item.length > 0)
-  for (const candidate of candidates) {
-    const candidateSlug = residentSlug(candidate)
-    const exact = residents.find(row =>
-      row.residentId.toLowerCase() === candidate
-      || row.slug === candidate
-      || (candidateSlug.length > 0 && row.slug === candidateSlug)
-      || row.displayName.toLowerCase() === candidate
-      || (row.roleTitle !== undefined && row.roleTitle.toLowerCase() === candidate))
-    if (exact !== undefined) return exact
-  }
-  return undefined
 }
 
 function disambiguateMemberSlug(
@@ -277,7 +254,7 @@ export class TeamRoster {
 
     const activeResidents = this.listOrgResidents()
     const unclaimedResidents = activeResidents.filter(row => !claimedResidentIds.has(row.residentId))
-    const directMatch = matchFromResidents(activeResidents, query)
+    const directMatch = matchOrgResidentIn(activeResidents, query)
 
     const reqResidentNorm = normKey(query.residentId)
     const reqNameNorm = normKey(query.name)
@@ -308,7 +285,7 @@ export class TeamRoster {
     if (!collided) {
       return { leadOrg, claimedResidentIds, matchedOrg: directMatch, collided: false }
     }
-    const fallbackOrg = matchFromResidents(unclaimedResidents, query) ?? unclaimedResidents[0]
+    const fallbackOrg = matchOrgResidentIn(unclaimedResidents, query) ?? unclaimedResidents[0]
     return { leadOrg, claimedResidentIds, matchedOrg: fallbackOrg, collided: true }
   }
 
@@ -327,7 +304,7 @@ export class TeamRoster {
       name: 'lead',
       role: 'lead',
       status: availability(root),
-      ...leadOrg === undefined ? {} : extractOrgIdentity(leadOrg),
+      ...leadOrg === undefined ? {} : pickOrgFields(leadOrg),
       ...leadModel === undefined ? {} : { model: leadModel },
       diagnostics: [],
     }]
@@ -346,7 +323,7 @@ export class TeamRoster {
         description: member.description,
         provider: member.provider,
         context: member.context,
-        ...extractOrgIdentity(member),
+        ...pickOrgFields(member),
         ...model === undefined ? {} : { model },
         diagnostics: member.error === undefined ? [] : [member.error],
       })
@@ -733,7 +710,7 @@ export class TeamRoster {
       description: member.description,
       provider: member.provider,
       context: member.context,
-      ...extractOrgIdentity(member),
+      ...pickOrgFields(member),
       ...model === undefined ? {} : { model },
       diagnostics: [],
     }
@@ -781,19 +758,6 @@ export class TeamRoster {
 /** Turn availability is independent of whether the Agent is loaded. */
 function availability(agent: Agent | undefined): 'running' | 'inactive' {
   return agent?.status === 'running' ? 'running' : 'inactive'
-}
-
-/** Pick present optional Org identity fields without retaining undefined keys. */
-function extractOrgIdentity(source: OrgMemberIdentity): OrgMemberIdentity {
-  return {
-    ...source.residentId === undefined ? {} : { residentId: source.residentId },
-    ...source.displayName === undefined ? {} : { displayName: source.displayName },
-    ...source.roleTitle === undefined ? {} : { roleTitle: source.roleTitle },
-    ...source.teamId === undefined ? {} : { teamId: source.teamId },
-    ...source.teamName === undefined ? {} : { teamName: source.teamName },
-    ...source.ownerId === undefined ? {} : { ownerId: source.ownerId },
-    ...source.avatarSeed === undefined ? {} : { avatarSeed: source.avatarSeed },
-  }
 }
 
 /** Read the latest explicit `model/selection` event recorded on the Lead Session, if any. */

@@ -5,6 +5,7 @@ import { brandString } from '@moonweaveai/dsh-brand'
 import type { ContentBlock } from '@moonweaveai/dsh-llm'
 import type { SessionEvent, SessionEventMap, SessionId } from '@moonweaveai/dsh-session'
 import type { ProjectionDefinition } from '@moonweaveai/dsh-session-projection'
+import { pickOrgFields } from './org-bridge.ts'
 import type {
   OrgMemberIdentity,
   SwarmContextPacket,
@@ -155,7 +156,7 @@ const swarmContextPacketSchema = z.object({
   artifactPaths: z.array(z.string()),
   openQuestions: z.array(z.string()).optional(),
   tokenBudget: positiveSafeInteger,
-  compressionRatio: z.number().finite().min(0).max(1),
+  compressionRatio: z.number().min(0).max(1),
   droppedNoiseSummary: z.string().optional(),
 }).strict() as z.ZodType<SwarmContextPacket>
 
@@ -174,7 +175,7 @@ const swarmInsightSnapshotSchema = z.object({
   kind: z.enum(['fact', 'decision', 'artifact', 'risk']),
   summary: z.string(),
   authorAgent: z.string(),
-  confidence: z.number().finite().min(0).max(1),
+  confidence: z.number().min(0).max(1),
   tags: z.array(z.string()),
   linksTo: z.array(z.string()),
   timestamp: nonNegativeSafeInteger,
@@ -550,18 +551,6 @@ interface CachedProjectionEntry {
 
 /** Client views keyed by the projected collections they were derived from. */
 const teamProjectionViews = new WeakMap<readonly TeamMemberSnapshot[], WeakMap<readonly TeamTaskSnapshot[], CachedProjectionEntry>>()
-
-function pickOrgFields(source: OrgMemberIdentity): OrgMemberIdentity {
-  return {
-    ...source.residentId === undefined ? {} : { residentId: source.residentId },
-    ...source.displayName === undefined ? {} : { displayName: source.displayName },
-    ...source.roleTitle === undefined ? {} : { roleTitle: source.roleTitle },
-    ...source.teamId === undefined ? {} : { teamId: source.teamId },
-    ...source.teamName === undefined ? {} : { teamName: source.teamName },
-    ...source.ownerId === undefined ? {} : { ownerId: source.ownerId },
-    ...source.avatarSeed === undefined ? {} : { avatarSeed: source.avatarSeed },
-  }
-}
 
 function buildTeamProjection(state: TeamProjectionState): TeamProjection {
   const rootId = brandString<SessionId>(state.id)

@@ -149,6 +149,7 @@ export function createLocalOwnerBinding(
     const combined = AbortSignal.any([own.signal, lifetime])
     try {
       const selected = await requestSelectSpace(spaceId, combined)
+      // oxlint-disable-next-line typescript/no-unnecessary-condition -- abort can arrive while the request is awaited.
       if (own.signal.aborted || lifetime.aborted || generation.getSnapshot() === undefined) return
       if (selected?.owner != null) {
         end(false)
@@ -161,6 +162,7 @@ export function createLocalOwnerBinding(
         return
       }
     } catch (error: unknown) {
+      // oxlint-disable-next-line typescript/no-unnecessary-condition -- abort can arrive while the request is awaited.
       if (!own.signal.aborted && !lifetime.aborted) {
         console.error('[space-peer-auth] active Space switch failed', error)
       }

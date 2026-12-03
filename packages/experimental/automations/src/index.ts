@@ -9,7 +9,6 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
-import type { PrincipalId } from '@moonweaveai/dsh-experimental-resident/types'
 import type {} from '@moonweaveai/dsh-storage-domain'
 import type {} from '@moonweaveai/dsh-experimental-duty'
 import type {} from '@moonweaveai/dsh-experimental-human-inbox'
@@ -219,6 +218,29 @@ function readWebhookSecret(req: IncomingMessage): string | undefined {
   return undefined
 }
 
+/** Reply 405 or 401 and return false unless the request is a POST carrying the configured webhook secret. */
+function authorizePost(req: IncomingMessage, res: ServerResponse, config: Config): boolean {
+  if (req.method !== 'POST') {
+    sendJson(res, 405, { ok: false, error: 'method-not-allowed' })
+    return false
+  }
+  if (!secretsMatch(config.webhookSecret, readWebhookSecret(req))) {
+    sendJson(res, 401, { ok: false, error: 'unauthorized' })
+    return false
+  }
+  return true
+}
+
+/** Read the request body within the configured limit, replying 413 or 400 and returning undefined on failure. */
+async function readLimitedBody(req: IncomingMessage, res: ServerResponse, config: Config): Promise<string | undefined> {
+  try {
+    return await readRequestBody(req, config.httpMaxBodyBytes)
+  } catch (error: unknown) {
+    sendJson(res, error instanceof Error && error.message === 'body-too-large' ? 413 : 400, { ok: false, error: 'invalid-body' })
+    return undefined
+  }
+}
+
 async function readRequestBody(req: IncomingMessage, maxBytes: number): Promise<string> {
   const chunks: Buffer[] = []
   let total = 0
@@ -241,6 +263,23 @@ function scalarEventData(record: Record<string, unknown>, base: Record<string, s
   return out
 }
 
+/** Render a primitive OneBot field as text; objects, arrays, null, and undefined have no textual form. */
+function scalarText(value: unknown): string | undefined {
+  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'bigint' || typeof value === 'boolean') return String(value)
+  return undefined
+}
+
+/** Concatenate the `text` segments of a OneBot message array. */
+function segmentsText(segments: readonly unknown[]): string {
+  return segments.map((seg) => {
+    if (typeof seg === 'object' && seg !== null && 'type' in seg && seg.type === 'text' && 'data' in seg
+      && typeof seg.data === 'object' && seg.data !== null && 'text' in seg.data) {
+      return scalarText(seg.data.text) ?? ''
+    }
+    return ''
+  }).join('')
+}
+
 /**
  * Parse a OneBot v11 HTTP event payload into a `chat.message` automation event.
  * @param payload - parsed JSON object posted to `/api/automations/onebot`.
@@ -255,8 +294,8 @@ export function parseOneBotMessageEvent(
 ): AutomationEvent | undefined {
   if (payload['post_type'] !== 'message') return undefined
   const messageType = payload['message_type'] === 'group' ? 'group' : 'private'
-  const userId = payload['user_id'] !== undefined ? String(payload['user_id']) : ''
-  const groupId = payload['group_id'] !== undefined ? String(payload['group_id']) : undefined
+  const userId = scalarText(payload['user_id']) ?? ''
+  const groupId = scalarText(payload['group_id'])
   const senderObj = typeof payload['sender'] === 'object' && payload['sender'] !== null ? payload['sender'] as Record<string, unknown> : undefined
   const senderName = (typeof senderObj?.['card'] === 'string' && senderObj['card'].trim() !== '' ? senderObj['card'].trim() : undefined)
     ?? (typeof senderObj?.['nickname'] === 'string' && senderObj['nickname'].trim() !== '' ? senderObj['nickname'].trim() : undefined)
@@ -266,21 +305,17 @@ export function parseOneBotMessageEvent(
     : typeof payload['message'] === 'string'
       ? payload['message']
       : Array.isArray(payload['message'])
-        ? payload['message'].map((seg) => {
-          if (typeof seg === 'object' && seg !== null && 'type' in seg && seg.type === 'text' && 'data' in seg && typeof seg.data === 'object' && seg.data !== null && 'text' in seg.data) {
-            return String((seg.data as { text?: unknown }).text ?? '')
-          }
-          return ''
-        }).join('')
+        ? segmentsText(payload['message'])
         : ''
   const channel = messageType === 'group' && groupId !== undefined ? `qq:group:${groupId}` : `qq:private:${userId || 'unknown'}`
-  const messageId = payload['message_id'] !== undefined ? `onebot:${String(payload['message_id'])}` : fallbackId
+  const rawMessageId = scalarText(payload['message_id'])
+  const messageId = rawMessageId === undefined ? fallbackId : `onebot:${rawMessageId}`
   const scopePage = typeof payload['scopePage'] === 'string' && payload['scopePage'].trim() !== '' ? payload['scopePage'].trim() : undefined
   return {
     id: messageId,
     kind: 'chat.message',
     ...(scopePage === undefined ? {} : { scopePage }),
-    actor: 'system' as PrincipalId,
+    actor: 'system',
     at,
     trust: 'untrusted',
     data: {
@@ -366,14 +401,7 @@ async function start(ctx: Context, config: Config, options: AutomationsPluginOpt
     void engine.ingest(event).catch((error: unknown) => { ctx.logger.error(error) })
   }
   const handleWebhook = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
-    if (req.method !== 'POST') {
-      sendJson(res, 405, { ok: false, error: 'method-not-allowed' })
-      return
-    }
-    if (!secretsMatch(config.webhookSecret, readWebhookSecret(req))) {
-      sendJson(res, 401, { ok: false, error: 'unauthorized' })
-      return
-    }
+    if (!authorizePost(req, res, config)) return
     const pathname = new URL(req.url ?? '/', 'http://127.0.0.1').pathname
     const rawHook = pathname.startsWith(`${WEBHOOK_PREFIX}/`) ? pathname.slice(WEBHOOK_PREFIX.length + 1) : ''
     const hook = decodeURIComponent(rawHook).replace(/\/+$/u, '').trim()
@@ -381,13 +409,8 @@ async function start(ctx: Context, config: Config, options: AutomationsPluginOpt
       sendJson(res, 400, { ok: false, error: 'invalid-hook' })
       return
     }
-    let rawBody: string
-    try {
-      rawBody = await readRequestBody(req, config.httpMaxBodyBytes)
-    } catch (error: unknown) {
-      sendJson(res, error instanceof Error && error.message === 'body-too-large' ? 413 : 400, { ok: false, error: 'invalid-body' })
-      return
-    }
+    const rawBody = await readLimitedBody(req, res, config)
+    if (rawBody === undefined) return
     let parsed: Record<string, unknown> = {}
     if (rawBody.trim() !== '') {
       try {
@@ -403,7 +426,7 @@ async function start(ctx: Context, config: Config, options: AutomationsPluginOpt
       id: ids(),
       kind: 'webhook',
       ...(scopePage === undefined ? {} : { scopePage }),
-      actor: 'system' as PrincipalId,
+      actor: 'system',
       at: options.clock.now().getTime(),
       trust: 'untrusted',
       data: scalarEventData(parsed, { hook }),
@@ -412,21 +435,9 @@ async function start(ctx: Context, config: Config, options: AutomationsPluginOpt
     sendJson(res, 200, { ok: true, hook, runs: triggered.length, runIds: triggered.map(run => run.id) })
   }
   const handleOneBot = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
-    if (req.method !== 'POST') {
-      sendJson(res, 405, { ok: false, error: 'method-not-allowed' })
-      return
-    }
-    if (!secretsMatch(config.webhookSecret, readWebhookSecret(req))) {
-      sendJson(res, 401, { ok: false, error: 'unauthorized' })
-      return
-    }
-    let rawBody: string
-    try {
-      rawBody = await readRequestBody(req, config.httpMaxBodyBytes)
-    } catch (error: unknown) {
-      sendJson(res, error instanceof Error && error.message === 'body-too-large' ? 413 : 400, { ok: false, error: 'invalid-body' })
-      return
-    }
+    if (!authorizePost(req, res, config)) return
+    const rawBody = await readLimitedBody(req, res, config)
+    if (rawBody === undefined) return
     let parsed: Record<string, unknown>
     try {
       const value: unknown = JSON.parse(rawBody || '{}')
@@ -449,7 +460,7 @@ async function start(ctx: Context, config: Config, options: AutomationsPluginOpt
     sendJson(res, 200, { ok: true, runs: triggered.length, runIds: triggered.map(run => run.id) })
   }
   ctx.inject(['webServer' as never], (webCtx) => {
-    const server = asWebServer(webCtx.get('webServer' as never))
+    const server = asWebServer(webCtx.get('webServer' as string))
     if (server === undefined) return
     webCtx.effect(function* () {
       yield server.register({ kind: 'prefix', path: WEBHOOK_PREFIX, handler: handleWebhook })

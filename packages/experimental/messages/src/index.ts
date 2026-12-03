@@ -387,7 +387,7 @@ export async function apply(ctx: Context, config: Volatile<Config>): Promise<voi
         child.effect(() => () => { attachments = undefined })
       })
       ctx.inject(['automations' as never], (autoCtx) => {
-        const automations = asAutomationsIngest(autoCtx.get('automations' as never))
+        const automations = asAutomationsIngest(autoCtx.get('automations' as string))
         if (automations === undefined) return
         const seenIds = new Set<string>()
         const startedAt = Date.now()
@@ -400,7 +400,7 @@ export async function apply(ctx: Context, config: Volatile<Config>): Promise<voi
             void pollMessagesToAutomations(service, automations, seenIds, startedAt)
               .finally(() => { running = false })
           }, intervalMs)
-          timer.unref?.()
+          timer.unref()
           return () => { clearInterval(timer) }
         }, 'messages.automations-bridge')
       })
