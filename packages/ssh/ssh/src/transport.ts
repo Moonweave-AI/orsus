@@ -140,6 +140,8 @@ export class SshTransport implements HelperTransport {
   private async openForwardedStream(endpoint: SshStreamEndpoint, signal?: AbortSignal): Promise<Socket> {
     const combined = signal === undefined ? this.lifetime.signal : AbortSignal.any([signal, this.lifetime.signal])
     combined.throwIfAborted()
+    // OpenSSH splits -L specs on ':'; the helper-root prefix is checked by the client, which knows the root.
+    if (!endpoint.path.startsWith('/') || /[:\r\n\0]/u.test(endpoint.path)) throw new Error('SSH helper returned an invalid stream path')
     const local = join(this.directory as string, `s${this.nextSocket++}`)
     const forward = `${local}:${endpoint.path}`
     const cancelForward = async (): Promise<void> => {
