@@ -138,13 +138,17 @@
   "S1-4": {
    "branch": "s2/S1/S1-4",
    "merged": "2026-12-03"
+  },
+  "S1-5": {
+   "branch": "s2/S1/S1-5",
+   "merged": "2026-12-03"
+  },
+  "S1-5-fix-1": {
+   "branch": "s2/S1/S1-5-fix-1",
+   "merged": "2026-12-03"
   }
  },
  "inProgress": {
-  "S1-5": {
-   "branch": "s2/S1/S1-5",
-   "started": "2026-12-03"
-  },
   "S1-8": {
    "branch": "s2/S1/S1-8",
    "started": "2026-12-03"
@@ -425,6 +429,11 @@
    "date": "2026-12-03",
    "event": "lead",
    "detail": "S1-8 scope widened to package.json deps and pnpm install --offline (not hand-edited lockfile); S1-8b queued for per-Agent provider mounting"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S1-5 merged with fix-1 at e12d2913b; conflicts with S1-4 resolved (gen-doc-graphs, families, lockfile, seams zh mirror)",
+   "detail": "lead"
   }
  ]
 }
