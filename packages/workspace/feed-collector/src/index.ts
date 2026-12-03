@@ -346,7 +346,7 @@ export default class FeedController extends TypertRemoteService {
       search: (request, signal, authorization) => this.searchVisible(request, signal, authorization),
       searchAcrossSources: (request, signal, authorization) => this.searchAcrossSources(request, signal, authorization),
       listOverview: (limit, mediaType) => this.listFeedOverview(limit, mediaType),
-      listCatalog: filter => this.listCatalogForTool(filter),
+      listCatalog: filter => Promise.resolve(this.listCatalogForTool(filter)),
       setSubscription: request => this.setSubscriptionForTool(request),
       read: (source, ref, signal, authorization) => this.readRetained(ref, signal, brandString<FeedSourceId>(source.id), authorization),
       readByTarget: (target, signal, authorization) => this.readByTarget(target, signal, authorization),
@@ -1358,19 +1358,19 @@ export default class FeedController extends TypertRemoteService {
           ? selectedInstance(request.resource)?.hostname.replace(/^www\./i, '')
           : undefined
 
-        let fixedAdapterFailed = false
+        const fixedAdapter = { failed: false }
         const [adapterResults, instanceHits, inputNativeHits, indexedHits, accountHits, desktopHits, discovery] = await Promise.all([
           Promise.all(publicLiveRoutes.map(async ({ entry, route }) => {
             try {
               const routeSignal = AbortSignal.any([cancellation, AbortSignal.timeout(Math.min(this.config.timeoutMs, 6500))])
               const readResult = await this.searchFixedPublic(route, query, routeSignal)
-              if (readResult.status !== 'ok') { fixedAdapterFailed = true; return [] as FeedSearchHit[] }
+              if (readResult.status !== 'ok') { fixedAdapter.failed = true; return [] as FeedSearchHit[] }
               const sourceId = brandString<FeedSourceId>(entry.id)
               return retainLiveHits(sourceId, entry.name, route.flow, readResult.items, readResult.fetchedAt, 'live')
             } catch (error) {
               // Individual live adapter timeouts degrade gracefully so other sources still return hits.
               void error
-              fixedAdapterFailed = true
+              fixedAdapter.failed = true
               return [] as FeedSearchHit[]
             }
           })),
@@ -1422,8 +1422,8 @@ export default class FeedController extends TypertRemoteService {
           }
         }
         if (request.sourceId === undefined) {
-          if (fixedAdapterFailed || discovery.partial) partial = true
-        } else if ((fixedAdapterFailed || discovery.partial) && liveHits.length === 0) {
+          if (fixedAdapter.failed || discovery.partial) partial = true
+        } else if ((fixedAdapter.failed || discovery.partial) && liveHits.length === 0) {
           partial = true
         }
       }
@@ -1488,12 +1488,12 @@ export default class FeedController extends TypertRemoteService {
     }
   }
 
-  private async listCatalogForTool(filter?: {
+  private listCatalogForTool(filter?: {
     readonly query?: string | undefined
     readonly category?: string | undefined
     readonly subscribedOnly?: boolean | undefined
     readonly limit?: number | undefined
-  }): Promise<FeedSourcesListing> {
+  }): FeedSourcesListing {
     const subscribedIds = new Set(
       (this.subscriptions?.list() ?? []).filter(entry => entry.enabled).map(entry => entry.source),
     )

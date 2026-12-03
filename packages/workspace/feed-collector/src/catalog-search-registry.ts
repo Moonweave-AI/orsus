@@ -157,7 +157,7 @@ const INSTANCE_URL_SOURCES = new Set<string>([
 
 const FIXED_NATIVE_ROUTE_SOURCES = new Set<string>([
   ...nativeFeedSearchRoutes
-    .filter(route => !('instance' in route && route.instance === true))
+    .filter(route => route.instance !== true)
     .map(route => route.sourceName),
   ...indexedFeedSearchRoutes.map(route => route.sourceName),
 ])

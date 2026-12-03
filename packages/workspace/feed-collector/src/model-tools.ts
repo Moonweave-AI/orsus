@@ -180,10 +180,15 @@ interface OptionalResidentCharterService {
   charterForSession?(sessionId: string): unknown
 }
 
+/** Whether a user message source names an RPC caller or a principal. */
+function carriesRpcOrPrincipal(source: object): boolean {
+  return ('rpcId' in source && source.rpcId !== undefined) || ('principal' in source && source.principal !== undefined)
+}
+
 /** Whether `sessionId` is bound to a live resident in the mounted resident services. */
 function isResidentSession(scope: Context, sessionId: string): boolean {
-  const getService = scope.get.bind(scope) as (name: string) => object | undefined
-  const residents = getService('residents') as OptionalResidentService | undefined
+  const getService = scope.get.bind(scope) as (name: string) => OptionalResidentService & OptionalResidentCharterService | undefined
+  const residents = getService('residents')
   if (residents !== undefined) {
     if (typeof residents.residentForSession === 'function') {
       try {
@@ -199,7 +204,7 @@ function isResidentSession(scope: Context, sessionId: string): boolean {
       }
     }
   }
-  const charters = getService('residentCharters') as OptionalResidentCharterService | undefined
+  const charters = getService('residentCharters')
   if (charters !== undefined && typeof charters.charterForSession === 'function') {
     try {
       return charters.charterForSession(sessionId) !== undefined
@@ -248,7 +253,7 @@ function sessionTurnToken(session: Session, isProtected: boolean): string | null
       continue
     }
     if (FEED_CONTINUATION_SOURCE_KINDS.has(sourceKind)) continue
-    if (isProtected && sourceKind === 'user' && (!('rpcId' in source) || source.rpcId === undefined) && (!('principal' in source) || source.principal === undefined)) {
+    if (isProtected && sourceKind === 'user' && !carriesRpcOrPrincipal(source)) {
       return null
     }
     if (ALLOWED_SESSION_SOURCE_KINDS.has(sourceKind)) return `${sourceKind}:${String(event.seq)}`
@@ -289,10 +294,10 @@ export function installFeedTools(ctx: Context, operations: FeedToolOperations): 
       const access: FeedModelAccess = { protected: false, fence: 'public-cross-source' }
       return {
         access,
-        stillAuthorized: async () => {
+        stillAuthorized: () => new Promise<boolean>((resolve) => {
           exec.signal.throwIfAborted()
-          return hasFeedAccess(scope, exec, false, enabled) === token
-        },
+          resolve(hasFeedAccess(scope, exec, false, enabled) === token)
+        }),
       }
     }
 

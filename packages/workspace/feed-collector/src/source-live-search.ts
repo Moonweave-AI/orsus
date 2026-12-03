@@ -1060,7 +1060,7 @@ export async function queryDuckDuckGoLite(
     const title = cleanSearchTitle(match[2] ?? '')
     if (!title) continue
     seen.add(url)
-    const startIdx = (match.index ?? 0) + match[0].length
+    const startIdx = match.index + match[0].length
     const nextIdx = matches[i + 1]?.index ?? Math.min(html.length, startIdx + 2000)
     const slice = html.slice(startIdx, nextIdx)
     const snippetMatch = /<td\b[^>]*class=["'][^"']*\bresult-snippet\b[^"']*["'][^>]*>([\s\S]*?)<\/td>/i.exec(slice)

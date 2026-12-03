@@ -874,9 +874,9 @@ export async function queryWeRead(
   })
   if (!response.ok) return null
   const payload = asRecord(await response.json())
-  const directBooks = Array.isArray(payload?.books) ? payload.books : []
-  const groupedBooks = Array.isArray(payload?.results)
-    ? payload.results.flatMap((group) => {
+  const directBooks: unknown[] = Array.isArray(payload?.books) ? payload.books : []
+  const groupedBooks: unknown[] = Array.isArray(payload?.results)
+    ? payload.results.flatMap((group): unknown[] => {
       const record = asRecord(group)
       return Array.isArray(record?.books) ? record.books : []
     })
@@ -1330,7 +1330,7 @@ export async function queryCrossref(
     const abstractText = typeof work?.abstract === 'string' ? buildExcerpt(work.abstract) : undefined
     const created = asRecord(work?.created)
     const publishedAt = typeof created?.['date-time'] === 'string' ? created['date-time'] : undefined
-    const summary = abstractText ?? [venue, doi && `DOI: ${doi}`].filter(Boolean).join(' · ') ?? undefined
+    const summary = abstractText ?? [venue, doi && `DOI: ${doi}`].filter(Boolean).join(' · ')
     items.push(enrichFeedItem({
       id: `crossref:${doi ?? url}`,
       title: firstTitle,
