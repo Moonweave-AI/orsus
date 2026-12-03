@@ -66,13 +66,13 @@
   "G-S0-fix-4": {
    "branch": "s2/G/G-S0-fix-4",
    "merged": "2026-12-03"
+  },
+  "S1-2": {
+   "branch": "s2/S1/S1-2",
+   "merged": "2026-12-03"
   }
  },
  "inProgress": {
-  "S1-2": {
-   "branch": "s2/S1/S1-2",
-   "started": "2026-12-03"
-  },
   "G-S0-fix-5": {
    "branch": "s2/S0/G-S0-fix-5",
    "started": "2026-12-03"
@@ -83,6 +83,10 @@
   },
   "G-S0-fix-7": {
    "branch": "s2/S0/G-S0-fix-7",
+   "started": "2026-12-03"
+  },
+  "S1-2-fix-1": {
+   "branch": "s2/S1/S1-2-fix-1",
    "started": "2026-12-03"
   }
  },
@@ -184,6 +188,10 @@
   "G-S0-fix-7": {
    "source": "quiet coverage rerun vs v7 base",
    "scope": "pre-existing v7 test failures in backend packages and scripts"
+  },
+  "S1-2-fix-1": {
+   "source": "S1-2 merge checks",
+   "scope": "9 oxlint errors in packages/ssh from S1-2; remaining fs/sandbox remote-helper provider clone"
   }
  },
  "approvedDecisions": {
