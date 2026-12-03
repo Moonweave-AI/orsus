@@ -60,6 +60,13 @@ The plugin requires the `environments` service, so mount `@moonweaveai/dsh-exper
 ### Provisioning an environment
 
 ```ts
+import type { Context } from '@moonweaveai/cordis'
+import type { EnvironmentActor, EnvironmentLeaseHolder, EnvironmentOwner } from '@moonweaveai/dsh-experimental-environment'
+import type {} from '@moonweaveai/dsh-experimental-environment-images'
+
+declare const ctx: Context
+declare const owner: EnvironmentOwner, actor: EnvironmentActor, holder: EnvironmentLeaseHolder
+
 const spec = await ctx.environments.resolve({
   provider: 'docker',
   image: ctx.environmentImages.resolve('env-core').ref,

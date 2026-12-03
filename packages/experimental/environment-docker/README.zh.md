@@ -60,6 +60,13 @@ kind: "package-reference"
 ### 创建环境
 
 ```ts
+import type { Context } from '@moonweaveai/cordis'
+import type { EnvironmentActor, EnvironmentLeaseHolder, EnvironmentOwner } from '@moonweaveai/dsh-experimental-environment'
+import type {} from '@moonweaveai/dsh-experimental-environment-images'
+
+declare const ctx: Context
+declare const owner: EnvironmentOwner, actor: EnvironmentActor, holder: EnvironmentLeaseHolder
+
 const spec = await ctx.environments.resolve({
   provider: 'docker',
   image: ctx.environmentImages.resolve('env-core').ref,
