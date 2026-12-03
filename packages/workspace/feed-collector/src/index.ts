@@ -47,7 +47,7 @@ import { resolveMaimaiNativeClient } from './maimai-native-protocol.ts'
 import type { WechatFeedOnboarding, WechatSetupCandidateId, WechatSetupState } from './wechat-onboarding-types.ts'
 import type { MaimaiNativeAuthorization, MaimaiNativeAuthorizationState, MaimaiNativeCompletion,
   MaimaiNativeConnection } from './maimai-native-types.ts'
-import { installFeedTools, type FeedListOverview, type FeedModelAccess, type FeedModelAuthorization, type FeedSourcesListing, type FeedSubscribeResult } from './model-tools.ts'
+import { installFeedTools, listFeedCatalog, type FeedListOverview, type FeedModelAccess, type FeedModelAuthorization, type FeedSourcesListing, type FeedSubscribeResult } from './model-tools.ts'
 import { buildExcerpt, enrichFeedItem, safeMediaUrl, stripHtmlToText } from './media-extract.ts'
 import { mergeAndRankCrossSourceHits, searchPublicDiscovery } from './cross-source-search.ts'
 import { searchSourceLive } from './source-live-search.ts'
@@ -1497,37 +1497,7 @@ export default class FeedController extends TypertRemoteService {
     const subscribedIds = new Set(
       (this.subscriptions?.list() ?? []).filter(entry => entry.enabled).map(entry => entry.source),
     )
-    const allowed = feedCatalog.filter(row => row.name !== 'Spotify')
-    const needle = filter?.query?.trim().toLowerCase() ?? ''
-    const catNeedle = filter?.category?.trim().toLowerCase() ?? ''
-    const limit = filter?.limit !== undefined && Number.isFinite(filter.limit)
-      ? Math.max(1, Math.min(Math.trunc(filter.limit), 500))
-      : 50
-    const matched = allowed.filter((row) => {
-      const id = brandString<FeedSourceId>(row.id)
-      if (filter?.subscribedOnly === true && !subscribedIds.has(id)) return false
-      if (catNeedle !== '' && !row.category.toLowerCase().includes(catNeedle)) return false
-      if (needle !== '') {
-        const hay = `${row.id} ${row.name} ${row.category} ${row.notes}`.toLowerCase()
-        if (!hay.includes(needle)) return false
-      }
-      return true
-    })
-    return {
-      status: 'ok',
-      total: matched.length,
-      catalogTotal: allowed.length,
-      sources: matched.slice(0, limit).map((row) => {
-        const id = brandString<FeedSourceId>(row.id)
-        return {
-          id,
-          name: row.name,
-          category: row.category,
-          subscribed: subscribedIds.has(id),
-          flows: [...row.flows],
-        }
-      }),
-    }
+    return listFeedCatalog(filter, subscribedIds)
   }
 
   private async setSubscriptionForTool(request: {

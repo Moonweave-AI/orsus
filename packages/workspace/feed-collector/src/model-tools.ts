@@ -82,6 +82,48 @@ export interface FeedSourcesListing {
   readonly sources: readonly FeedCatalogSourceItem[]
 }
 
+/**
+ * List the catalog sources a `feed_sources` request selects.
+ * @param filter - Optional name, category, subscription, and size filters.
+ * @param subscribedIds - Sources the member currently subscribes to.
+ * @returns The matching sources, at most the clamped limit (1 to 500, default 50).
+ */
+export function listFeedCatalog(
+  filter: {
+    readonly query?: string | undefined
+    readonly category?: string | undefined
+    readonly subscribedOnly?: boolean | undefined
+    readonly limit?: number | undefined
+  } | undefined,
+  subscribedIds: ReadonlySet<FeedSourceId>,
+): FeedSourcesListing {
+  const allowed = feedCatalog.filter(row => row.name !== 'Spotify')
+  const needle = filter?.query?.trim().toLowerCase() ?? ''
+  const catNeedle = filter?.category?.trim().toLowerCase() ?? ''
+  const limit = filter?.limit !== undefined && Number.isFinite(filter.limit)
+    ? Math.max(1, Math.min(Math.trunc(filter.limit), 500))
+    : 50
+  const matched = allowed.filter((row) => {
+    const id = brandString<FeedSourceId>(row.id)
+    if (filter?.subscribedOnly === true && !subscribedIds.has(id)) return false
+    if (catNeedle !== '' && !row.category.toLowerCase().includes(catNeedle)) return false
+    if (needle !== '') {
+      const hay = `${row.id} ${row.name} ${row.category} ${row.notes}`.toLowerCase()
+      if (!hay.includes(needle)) return false
+    }
+    return true
+  })
+  return {
+    status: 'ok',
+    total: matched.length,
+    catalogTotal: allowed.length,
+    sources: matched.slice(0, limit).map((row) => {
+      const id = brandString<FeedSourceId>(row.id)
+      return { id, name: row.name, category: row.category, subscribed: subscribedIds.has(id), flows: [...row.flows] }
+    }),
+  }
+}
+
 /** Result returned by `feed_subscribe`. */
 export interface FeedSubscribeResult {
   readonly status: 'ok' | 'unavailable'
@@ -146,6 +188,19 @@ function json(value: object): JsonValue {
   const snapshot = snapshotJsonValue(value)
   if (snapshot === undefined) throw new Error('Feed result is not lossless JSON')
   return snapshot as JsonValue
+}
+
+function searchResponse(result: FeedSearchResult, structured: boolean): JsonValue {
+  if (structured && result.status === 'ok') {
+    return json({
+      status: 'ok',
+      mode: result.mode,
+      items: result.items.map(formatAgentItem),
+      truncated: result.truncated,
+      ...(result.partial && { partial: true }),
+    })
+  }
+  return json(result)
 }
 
 function formatAgentItem(hit: FeedSearchHit): FeedAgentItem {
@@ -371,16 +426,7 @@ export function installFeedTools(ctx: Context, operations: FeedToolOperations): 
         }
         const result = await operations.search(request, exec.signal, authorization)
         if (!await authorization.stillAuthorized()) return denied
-        if (structured && result.status === 'ok') {
-          return json({
-            status: 'ok',
-            mode: result.mode,
-            items: result.items.map(formatAgentItem),
-            truncated: result.truncated,
-            ...(result.partial && { partial: true }),
-          })
-        }
-        return json(result)
+        return searchResponse(result, structured)
       }
 
       const authorization = publicAuthorization(exec)
@@ -400,16 +446,7 @@ export function installFeedTools(ctx: Context, operations: FeedToolOperations): 
           ...(args.live !== undefined && { live: args.live }),
         }, exec.signal, authorization)
       if (!await authorization.stillAuthorized()) return denied
-      if (structured && result.status === 'ok') {
-        return json({
-          status: 'ok',
-          mode: result.mode,
-          items: result.items.map(formatAgentItem),
-          truncated: result.truncated,
-          ...(result.partial && { partial: true }),
-        })
-      }
-      return json(result)
+      return searchResponse(result, structured)
     }
 
     async function executeFeedRead(
@@ -498,31 +535,7 @@ export function installFeedTools(ctx: Context, operations: FeedToolOperations): 
         }
         const overview = operations.listOverview ? await operations.listOverview(1) : undefined
         const subscribedIds = new Set((overview?.subscriptions ?? []).filter(item => item.enabled).map(item => item.sourceId))
-        const allowed = feedCatalog.filter(row => row.name !== 'Spotify')
-        const needle = args.query?.trim().toLowerCase() ?? ''
-        const catNeedle = args.category?.trim().toLowerCase() ?? ''
-        const filtered = allowed.filter((row) => {
-          const id = brandString<FeedSourceId>(row.id)
-          if (args.subscribedOnly === true && !subscribedIds.has(id)) return false
-          if (catNeedle !== '' && !row.category.toLowerCase().includes(catNeedle)) return false
-          if (needle !== '') {
-            const hay = `${row.id} ${row.name} ${row.category} ${row.notes}`.toLowerCase()
-            if (!hay.includes(needle)) return false
-          }
-          return true
-        })
-        const result: FeedSourcesListing = {
-          status: 'ok',
-          total: filtered.length,
-          catalogTotal: allowed.length,
-          sources: filtered.slice(0, limit).map(row => ({
-            id: brandString<FeedSourceId>(row.id),
-            name: row.name,
-            category: row.category,
-            subscribed: subscribedIds.has(brandString<FeedSourceId>(row.id)),
-            flows: [...row.flows],
-          })),
-        }
+        const result = listFeedCatalog({ ...args, limit }, subscribedIds)
         return await authorization.stillAuthorized() ? json(result) : denied
       },
     })

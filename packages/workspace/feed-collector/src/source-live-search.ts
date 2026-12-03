@@ -1,8 +1,5 @@
 /** Keyless per-source live search adapters and universal site-scoped live search fallback for catalog sources. */
-import { createHash } from 'node:crypto'
-import { brandString } from '@moonweaveai/dsh-brand'
 import type { WebRuntime } from '@moonweaveai/dsh-web'
-import { feedCatalog } from './catalog.ts'
 import { resolveCatalogSearchSpecByName, type CatalogSourceSearchSpec } from './catalog-search-registry.ts'
 import { buildExcerpt, decodeHtmlEntities, enrichFeedItem, formatDuration, looksLikeHtml, safeMediaUrl, stripHtmlToText } from './media-extract.ts'
 import { parseFeed } from './parse.ts'
@@ -10,7 +7,7 @@ import {
   queryAppleMusic, queryApplePodcasts, queryBangumi, queryCratesIo, queryCrossref, queryDblp,
   queryDockerHub, queryHuggingFace, queryJuejin, queryMastodonPublic, queryMyAnimeList, queryNpm,
   queryOpenAlex, queryOpenReview, queryPackagist, queryPyPiExact, queryRubyGems, querySteam,
-  queryToutiao, queryWeRead, queryWeibo, queryYouTube,
+  queryToutiao, queryWeRead, queryWeibo, queryYouTube, resolveCatalogId,
 } from './platform-live-search.ts'
 import type { FeedSourceId, ParsedFeedItem } from './types.ts'
 
@@ -41,12 +38,7 @@ export interface LiveSourceRecord {
  * @param explicitId - Optional explicit catalog source identifier.
  * @returns Branded source identifier.
  */
-export function resolveDiscoverySourceId(sourceName: string, explicitId?: FeedSourceId): FeedSourceId {
-  if (explicitId) return explicitId
-  const catalogMatch = feedCatalog.find(entry => entry.name === sourceName)
-  if (catalogMatch) return brandString<FeedSourceId>(catalogMatch.id)
-  return brandString<FeedSourceId>(`feed-discovery-${createHash('sha256').update(sourceName).digest('hex').slice(0, 12)}`)
-}
+export const resolveDiscoverySourceId = resolveCatalogId
 
 /**
  * Resolve the primary public web hostname for a catalog source name.
