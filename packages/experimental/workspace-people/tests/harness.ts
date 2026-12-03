@@ -96,6 +96,10 @@ export async function setup(options: {
   skills?: boolean
   /** Writes rows into the people domain before the plugin starts. */
   seed?: (domain: Domain<typeof plugin.peopleDomainSpec>) => Promise<void>
+  /** Runs after the host services are provided and before the people plugin starts. */
+  beforePlugin?: (ctx: Context) => void | Promise<void>
+  /** Provides the resident registry without its change feed. Defaults to a registry that emits changes. */
+  residentChangeFeed?: boolean
 } = {}) {
   vi.useFakeTimers({ toFake: ['Date'] })
   const ctx = new Context()
@@ -151,9 +155,11 @@ export async function setup(options: {
     get: (id: string) => snapshot(residents.get(id)),
     list: () => [...residents.values()].map(row => snapshot(row)),
     amendCharter,
-    onChange: (listener: (change: { readonly kind: string; readonly resident: FakeResident }) => void | Promise<void>) => {
-      residentListeners.add(listener)
-      return () => { residentListeners.delete(listener) }
+    ...options.residentChangeFeed === false ? {} : {
+      onChange: (listener: (change: { readonly kind: string; readonly resident: FakeResident }) => void | Promise<void>) => {
+        residentListeners.add(listener)
+        return () => { residentListeners.delete(listener) }
+      },
     },
   } as never)
   ctx.provide('autonomyCaps', { capOf: () => undefined } as never)
@@ -272,6 +278,7 @@ export async function setup(options: {
     await seeding.close()
   }
   await ctx.plugin(domainPlugin, domainPlugin.Config({ approvalTtlMinutes: 60, activityPageSize: 50, activityScanLimit: 200 }))
+  await options.beforePlugin?.(ctx)
   await ctx.plugin(plugin, plugin.Config({ defaultAgentModel: options.defaultAgentModel ?? 'mock/default' }))
   const changes: WorkspaceChange[] = []
   ctx.workspaceDomain.watch(change => changes.push(change))

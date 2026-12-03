@@ -329,6 +329,15 @@ describe('doc sharing and access', () => {
     expect(afterDel.db?.rows).toHaveLength(2)
   })
 
+  it('projects the task, hue, cover, and icon of a database row', async () => {
+    const { domain, owner, human } = await fixture()
+    const actor = human(owner)
+    const dbId = ok<{ id: string }>(await domain.act('createDoc', { title: 'Gallery', kind: 'db' }, actor)).value.id
+    ok(await domain.act('createDbRow', { docId: dbId, title: 'Poster', task: 'page-1', hue: 120, cover: 'aurora', icon: 'rocket' }, actor))
+    const entity = domain.get('doc', EntityId(dbId), actor) as { db?: { rows: { title: string; task?: string; hue?: number; cover?: string; icon?: string }[] } }
+    expect(entity.db?.rows[0]).toMatchObject({ title: 'Poster', task: 'page-1', hue: 120, cover: 'aurora', icon: 'rocket' })
+  })
+
   it('persists custom database property types, options, cell values, null clearing, and exact undo', async () => {
     const { domain, owner, human } = await fixture()
     const actor = human(owner)

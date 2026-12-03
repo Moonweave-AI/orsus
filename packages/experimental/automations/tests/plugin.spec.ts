@@ -346,6 +346,19 @@ describe('Space port', () => {
     expect(port.owners('nope')).toEqual([])
   })
 
+  it('authorizes Space-wide access by membership and role', async () => {
+    const h = await boot()
+    const port = createSpacePort(h.space)
+    const owner = await h.space.inviteMember(h.spaceId, null, 'Owner', 'owner', 'secret')
+    const member = await h.space.inviteMember(h.spaceId, owner.principalId, 'Member', 'member', 'secret')
+    const guest = await h.space.inviteMember(h.spaceId, owner.principalId, 'Guest', 'guest', 'secret')
+    expect(port.canAct(owner.principalId, h.spaceId, 'write')).toBe(true)
+    expect(port.canAct(member.principalId, h.spaceId, 'write')).toBe(true)
+    expect(port.canAct(guest.principalId, h.spaceId, 'read')).toBe(true)
+    expect(port.canAct(guest.principalId, h.spaceId, 'write')).toBe(false)
+    expect(port.canAct('stranger', h.spaceId, 'read')).toBe(false)
+  })
+
   it('refuses a property change that Space holds for a human preview', async () => {
     const h = await boot()
     vi.spyOn(h.space, 'setProperty').mockResolvedValue({ stored: false, previewId: 'preview-1' })
@@ -534,6 +547,37 @@ describe('webhook and OneBot v11 HTTP routes', () => {
     // OneBot heartbeat is ignored cleanly.
     const hbRes = await invoke('/api/automations/onebot', '/api/automations/onebot', JSON.stringify({ post_type: 'meta_event' }), { 'x-cantilune-webhook-secret': 'top-secret' })
     expect(hbRes).toMatchObject({ status: 200, body: { ok: true, ignored: true } })
+  })
+
+  it('refuses other methods, oversized or unreadable bodies, bad hook names, and non-object OneBot JSON', async () => {
+    const routes = new Map<string, (req: unknown, res: unknown) => Promise<void>>()
+    const t = await boot({ config: { webhookSecret: 'top-secret', httpMaxBodyBytes: 16 } })
+    t.ctx.provide('webServer' as never, {
+      register(route: { path: string; handler: (req: unknown, res: unknown) => Promise<void> }) {
+        routes.set(route.path, route.handler)
+        return () => { routes.delete(route.path) }
+      },
+    } as never)
+    await vi.waitFor(() => { expect(routes.has('/api/automations/onebot')).toBe(true) })
+    const invoke = async (path: string, url: string, chunks: () => AsyncGenerator<Buffer>, method = 'POST') => {
+      let status = 0
+      let text = ''
+      const req = { method, url, headers: { authorization: 'Bearer top-secret' }, [Symbol.asyncIterator]: chunks }
+      const res = { writeHead(code: number) { status = code }, end(chunk?: string) { text = chunk ?? '' } }
+      await routes.get(path)!(req, res)
+      return { status, error: (JSON.parse(text) as { error?: string }).error }
+    }
+    const body = (text: string) => async function* () { yield Buffer.from(text, 'utf8') }
+    const hook = '/api/automations/webhooks'
+    expect(await invoke(hook, `${hook}/deploy`, body('{}'), 'GET')).toEqual({ status: 405, error: 'method-not-allowed' })
+    expect(await invoke(hook, `${hook}/deploy`, body('x'.repeat(32)))).toEqual({ status: 413, error: 'invalid-body' })
+    expect(await invoke(hook, `${hook}/deploy`, () => (async function* () { await Promise.resolve(); throw new Error('socket reset') })())).toEqual({ status: 400, error: 'invalid-body' })
+    expect(await invoke(hook, `${hook}/`, body('{}'))).toEqual({ status: 400, error: 'invalid-hook' })
+    expect(await invoke(hook, `${hook}/a%2Fb`, body('{}'))).toEqual({ status: 400, error: 'invalid-hook' })
+    expect(await invoke('/api/automations/onebot', '/api/automations/onebot', body('{}'), 'PUT')).toEqual({ status: 405, error: 'method-not-allowed' })
+    expect(await invoke('/api/automations/onebot', '/api/automations/onebot', body('x'.repeat(32)))).toEqual({ status: 413, error: 'invalid-body' })
+    expect(await invoke('/api/automations/onebot', '/api/automations/onebot', body('[]'))).toEqual({ status: 400, error: 'invalid-json' })
+    expect(await invoke('/api/automations/onebot', '/api/automations/onebot', body('{oops'))).toEqual({ status: 400, error: 'invalid-json' })
   })
 
   it('supports Space-wide automation rules scoped to spaceId and rejects non-members', async () => {

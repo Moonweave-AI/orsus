@@ -414,6 +414,61 @@ describe('runs, schedules, and automations', () => {
     }
   })
 
+  it('finds the mounted Workspace by id in the list, and falls back to the first Workspace with a path when the mount has none', async () => {
+    const h = await setup()
+    try {
+      const listed = { workspaceId: 'ws-listed', path: '/srv/listed-repo' }
+      const pathless = { id: 'ws-pathless' }
+      h.ctx.provide('workspaceRegistry' as never, { list: () => [listed, pathless] } as never)
+      await h.registry.setMount(h.space.id, 'ws-listed')
+      expect(resolveSpaceWorkspaceDir(h.ctx, h.space.id)).toBe('/srv/listed-repo')
+      // A mount the registry does not know resolves like an unmounted Space.
+      await h.registry.setMount(h.space.id, 'ws-unknown')
+      expect(resolveSpaceWorkspaceDir(h.ctx, h.space.id)).toBe('/srv/listed-repo')
+      // A mounted Workspace without a path resolves like an unmounted Space.
+      await h.registry.setMount(h.space.id, 'ws-pathless')
+      expect(resolveSpaceWorkspaceDir(h.ctx, h.space.id)).toBe('/srv/listed-repo')
+    } finally {
+      await h.ctx.fiber.dispose()
+    }
+  })
+
+  it('names the mount as the Workspace of a new Session when the mounted record carries no id', async () => {
+    const h = await setup()
+    try {
+      h.ctx.provide('workspaceRegistry' as never, { get: () => ({ path: '/srv/anonymous' }), list: () => [] } as never)
+      const create = vi.fn(() => Promise.resolve({ sessionId: 'ses-anonymous' }))
+      h.ctx.provide('sessionController' as never, { create } as never)
+      h.ctx.provide('agents' as never, { get: () => undefined } as never)
+      await h.registry.setMount(h.space.id, 'ws-anonymous')
+      const started = await h.domain.act('startRun', { id: 'run-anonymous', agent: 'full', title: 'Anonymous mount' }, h.human(h.owner))
+      expect(started.ok).toBe(true)
+      expect(create).toHaveBeenCalledWith({ workspaceId: 'ws-anonymous' })
+    } finally {
+      await h.ctx.fiber.dispose()
+    }
+  })
+
+  it('hands the mounted Workspace directory of the Space to the collaboration work node of a started run', async () => {
+    const h = await setup()
+    try {
+      const workNodes: Array<Record<string, unknown>> = []
+      h.ctx.provide('workspaceRegistry' as never, { get: (id: string) => id === 'ws-prod' ? { id, path: '/repo/product' } : undefined, list: () => [] } as never)
+      h.ctx.provide('collabCoordinator' as never, {
+        executeWorkNode: vi.fn((node: Record<string, unknown>) => { workNodes.push(node); return Promise.resolve() }),
+        onWaveChange: () => () => {},
+      } as never)
+      await h.registry.setMount(h.space.id, 'ws-prod')
+      const actor = h.human(h.owner)
+      const created = await h.domain.act('createTask', { title: 'Mounted run', assignee: 'full' }, actor)
+      const taskId = created.ok ? (created.value as string) : ''
+      expect((await h.domain.act('startRun', { id: 'run-mounted', task: taskId, agent: 'full', session: 'ses-mounted' }, actor)).ok).toBe(true)
+      expect(workNodes).toEqual([expect.objectContaining({ workspaceDir: '/repo/product' })])
+    } finally {
+      await h.ctx.fiber.dispose()
+    }
+  })
+
   it('creates a visible product Session with workspace, binding, title, and prompt instead of hidden residents.openThread', async () => {
     const h = await setup()
     try {
