@@ -26,13 +26,13 @@
   "S0-2b": {
    "branch": "s2/S0/S0-2b",
    "merged": "2026-12-03"
+  },
+  "S0-2c": {
+   "branch": "s2/S0/S0-2c",
+   "merged": "2026-12-03"
   }
  },
  "inProgress": {
-  "S0-2c": {
-   "branch": "s2/S0/S0-2c",
-   "started": "2026-12-03"
-  },
   "S0-2d": {
    "branch": "s2/S0/S0-2d",
    "started": "2026-12-03"
@@ -43,6 +43,18 @@
   },
   "G-S0-fix-1": {
    "branch": "s2/S0/G-S0-fix-1",
+   "started": "2026-12-03"
+  },
+  "G-S0-fix-2": {
+   "branch": "s2/S0/G-S0-fix-2",
+   "started": "2026-12-03"
+  },
+  "G-S0-fix-3": {
+   "branch": "s2/S0/G-S0-fix-3",
+   "started": "2026-12-03"
+  },
+  "S0-2e": {
+   "branch": "s2/S0/S0-2e",
    "started": "2026-12-03"
   }
  },
@@ -108,6 +120,10 @@
    "source": "review of S0-4 (carbon-high): 8 blocking",
    "scope": "memory_remember binding and pre-store check, SqliteMemory confirmFact, approval wake race, internal trust, watchdog delivery and stale handles, tests and coverage, branded InboxItemId",
    "waitsFor": "S0-2b merge (shared paths)"
+  },
+  "S0-2e": {
+   "source": "S0-2c left 57 client clones; D-S0-4 left 3 backend cross-package clones",
+   "scope": "remaining jscpd clones to zero"
   }
  },
  "approvedDecisions": {
