@@ -525,17 +525,17 @@
   },
   {
    "date": "2026-12-03",
-   "event": "S1-5 merged with fix-1 at e12d2913b; conflicts with S1-4 resolved (gen-doc-graphs, families, lockfile, seams zh mirror)",
+   "event": "S1-5 merged with fix-1; conflicts with S1-4 resolved (gen-doc-graphs, families, lockfile, seams zh mirror)",
    "detail": "lead"
   },
   {
    "date": "2026-12-03",
-   "event": "G-S0-fix-16 committed 09430009b",
+   "event": "G-S0-fix-16 committed on s2/integration",
    "detail": "doc-typecheck, verify-plugin-packages, translation pairing pass"
   },
   {
    "date": "2026-12-03",
-   "event": "S1-10 merged at af395718f",
+   "event": "S1-10 merged",
    "detail": "407 env tests pass; catalog, pairing, graphs, cordis, plugin list, tsconfig-paths gates pass; D12 review pending"
   },
   {
