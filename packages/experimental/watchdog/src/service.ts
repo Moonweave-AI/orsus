@@ -16,7 +16,7 @@ import type {} from '@moonweaveai/dsh-session-query'
 import { SessionId, type Session, type SessionSeq } from '@moonweaveai/dsh-session'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import { residentBindingForSession } from '@moonweaveai/dsh-experimental-resident'
-import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import { ResidentId, type PrincipalId } from '@moonweaveai/dsh-experimental-resident/types'
 import type { watchdogDomainSpec } from './schema.ts'
 import { WatchdogAlertUnavailable, WatchdogClosed } from './errors.ts'
 import { TurnTracker } from './tracker.ts'
@@ -73,7 +73,7 @@ export class WatchdogHostServiceImpl implements WatchdogHostService {
   private readonly tracker: TurnTracker
   private readonly deliveries = new Map<WatchdogIncidentId, Promise<void>>()
   /** Residents already reported per Session, so one Session raises one archived-identity incident per resident. */
-  private readonly archivedReported = new WeakMap<Session, Set<ResidentId>>()
+  private readonly archivedReported = new Map<SessionId, Set<ResidentId>>()
   private closed = false
 
   /**
@@ -94,9 +94,13 @@ export class WatchdogHostServiceImpl implements WatchdogHostService {
     })
     ctx.on('session/disposed', (session) => {
       this.tracker.forget(session)
+      this.archivedReported.delete(session.id)
     })
     ctx.on('autonomy/untrusted-send-drafted', (residentId, sessionId, toolName) => {
       void this.recordGoalHijack(residentId, sessionId, toolName)
+    })
+    ctx.on('autonomy/archived-resident-tool-attempt', (residentId, sessionId, toolName) => {
+      void this.recordArchivedIdentityFor(residentId, sessionId, toolName)
     })
   }
 
@@ -152,27 +156,32 @@ export class WatchdogHostServiceImpl implements WatchdogHostService {
       return
     }
     if (residentId === undefined || residents.get(residentId)?.state !== 'archived') return
-    const reported = this.archivedReported.get(session) ?? new Set<ResidentId>()
+    await this.recordArchivedIdentityFor(residentId, session.id, toolName)
+  }
+
+  private async recordArchivedIdentityFor(residentId: ResidentId, sessionId: SessionId, toolName: string): Promise<void> {
+    const reported = this.archivedReported.get(sessionId) ?? new Set<ResidentId>()
     if (reported.has(residentId)) return
     reported.add(residentId)
-    this.archivedReported.set(session, reported)
+    this.archivedReported.set(sessionId, reported)
     try {
       await this.notify({
         item: {
-          incidentId: WatchdogIncidentId(`archived-identity:${session.id}:${residentId}`),
+          incidentId: WatchdogIncidentId(`archived-identity:${sessionId}:${residentId}`),
           title: 'A Session acted under an archived resident',
-          body: `Session ${session.id} requested '${toolName}' as archived resident ${residentId}.`,
+          body: `Session ${sessionId} requested '${toolName}' as archived resident ${residentId}.`,
           kind: 'alert',
           rule: 'archived-identity-acted',
           action: 'notify',
           target: residentId,
           residentId,
-          evidence: { toolName, session: session.id, violation: 'archived-identity-acted' },
+          evidence: { toolName, session: sessionId, violation: 'archived-identity-acted' },
         },
       })
     } catch (error) {
       reported.delete(residentId)
-      this.ctx.logger.warn('Watchdog could not record an archived-identity incident.', { session: session.id, error })
+      if (reported.size === 0) this.archivedReported.delete(sessionId)
+      this.ctx.logger.warn('Watchdog could not record an archived-identity incident.', { session: sessionId, error })
     }
   }
 
@@ -502,7 +511,7 @@ export class WatchdogHostServiceImpl implements WatchdogHostService {
     if (inbox === undefined || controls === undefined) throw new WatchdogAlertUnavailable('services-unavailable')
     const to = incident.residentId === undefined
       ? await controls.authorizedHumans(this.options.operators ?? [])
-      : await controls.escalationRecipients(incident.residentId)
+      : await this.recipientsForResident(controls, incident.residentId)
     if (to.length === 0) throw new WatchdogAlertUnavailable('no-authorized-recipient')
     const title = String(incident.evidence['title'])
     const { item } = await inbox.postSystemAlert({
@@ -519,6 +528,27 @@ export class WatchdogHostServiceImpl implements WatchdogHostService {
       basis: { trigger: `watchdog incident ${incident.id}` },
     })
     return item.id
+  }
+
+  /**
+   * Resolve authorized alert recipients for a resident. Archived residents cannot receive ordinary escalations, so
+   * `ResidentArchived` falls back to the archived charter's still-authorized humans and then configured operators.
+   */
+  private async recipientsForResident(
+    controls: Context['residentControls'],
+    residentId: ResidentId,
+  ): Promise<readonly PrincipalId[]> {
+    try {
+      return await controls.escalationRecipients(residentId)
+    } catch (error) {
+      if (!refusedWith(error, 'archived')) throw error
+      const view = this.ctx.get('residents')?.get(residentId)
+      const charterHumans = view?.charter.escalation.flatMap(member => member.kind === 'human' ? [member.principal] : []) ?? []
+      const charterRecipients = charterHumans.length > 0 ? await controls.authorizedHumans(charterHumans) : []
+      return charterRecipients.length > 0
+        ? charterRecipients
+        : await controls.authorizedHumans(this.options.operators ?? [])
+    }
   }
 
   private isCurrentTurn(session: Session, turnId: WatchdogTurnId, lastEventSeq: SessionSeq): boolean {
