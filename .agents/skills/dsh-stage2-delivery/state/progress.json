@@ -92,6 +92,14 @@
   "G-S0-fix-8": {
    "branch": "s2/S0/G-S0-fix-8",
    "started": "2026-12-03"
+  },
+  "S1-3": {
+   "branch": "s2/S1/S1-3",
+   "started": "2026-12-03"
+  },
+  "S1-2-fix-2": {
+   "branch": "s2/S1/S1-2-fix-2",
+   "started": "2026-12-03"
   }
  },
  "parked": {
@@ -200,6 +208,10 @@
   "G-S0-fix-8": {
    "source": "S0-2 cleanup review (agy carbon-high)",
    "scope": "client bundle purity in session-workbench/ui-sidebar-right; acp approval test header; member-preferences helpers tests/README/export surface; InlineApprovalBar coverage and dead branch; ui-primitives makeRequestId crypto and test restore"
+  },
+  "S1-2-fix-2": {
+   "source": "S1-2 review (opus, D12)",
+   "scope": "provider rebinding on connection reload; connection type check; -L path check in SshTransport; stale notes/graph edges; registrations as effects; transport-neutral error text; environment-ssh README"
   }
  },
  "approvedDecisions": {
