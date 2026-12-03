@@ -51,14 +51,17 @@ export function inputTrustOf(message: UserMessage): InputTrust {
     return source.trust === 'untrusted' ? 'untrusted' : 'verified'
   }
   if (source.kind === 'chat') {
-    if (source.trust === 'untrusted') return 'untrusted'
-    if (typeof source.author === 'string' && source.author.startsWith('human:')) return 'verified'
+    // The delivering service stamps `trust`; an unstamped or unverified chat author never lifts input trust.
+    if (typeof source.author === 'string' && source.author.startsWith('human:')) {
+      return source.trust === 'verified' ? 'verified' : 'untrusted'
+    }
     if (typeof source.author === 'string' && source.author.startsWith('agent:')
       && typeof source.channelId === 'string' && source.channelId.length > 0) {
-      return 'internal'
+      return source.trust === 'internal' ? 'internal' : 'untrusted'
     }
     return 'untrusted'
   }
+  if (source.kind === 'memory-recall') return source.trust === 'untrusted' ? 'untrusted' : 'internal'
   if (source.kind === 'duty-trigger') {
     if (source.trust === 'untrusted') return 'untrusted'
     if (typeof source.source === 'string' && EXTERNAL_TRIGGER_SOURCE.test(source.source) && source.trust !== 'verified') {
@@ -92,7 +95,7 @@ declare module '@moonweaveai/dsh-session-projection/types' {
 export const residentInputTrustProjection = {
   key: 'residentInputTrust',
   // Increase whenever `inputTrustOf` classifies any message differently, so stored state is folded again.
-  stateVersion: 5,
+  stateVersion: 6,
   stateSchema: z.object({ unverified: z.boolean() }),
   init: () => ({ unverified: false }),
   apply: (state, event) => !state.unverified && event.type === 'user/message' && inputTrustOf(event.data) === 'untrusted'

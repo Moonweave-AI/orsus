@@ -1,7 +1,7 @@
 /** The ctx.memory contract through the SQLite provider: as-of recall, invalidation, ranking, paging, and persistence. */
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { SessionId } from '@moonweaveai/dsh-session'
 import { FactId, MemoryService, type MemoryItem } from '@moonweaveai/dsh-experimental-memory'
@@ -245,6 +245,27 @@ describe('supersession', () => {
     const empty = await memory.remember(write('deploy freeze is lifted', { entities: [], validFrom: day(1) }))
     expect(await failure(() => memory.remember(write('deploy freeze is lifted', { entities: ['Deploy'], validFrom: day(2), supersedes: empty }))))
       .toEqual(['MEMORY_SQLITE_SUPERSEDES_UNRELATED', empty])
+  })
+
+  it('refuses to confirm a fact whose scheduled end has not passed and keeps it current', async () => {
+    const { memory } = await mount()
+    const bounded = await memory.remember(write('freeze ends soon', { validFrom: day(1), trust: 'internal' }))
+    await memory.invalidate(bounded, new Date(Date.UTC(2999, 0, 1)), 'scheduled end', owner)
+    expect(await failure(() => memory.confirmFact(alice, bounded, day(5)))).toEqual(['MEMORY_INVALID_REQUEST', bounded])
+    expect((await memory.listCurrent(alice, { limit: 10 })).items.map(item => [item.id, item.trust])).toEqual([[bounded, 'internal']])
+  })
+
+  it('finishes a confirmation that started before disposal instead of failing on a closed file', async () => {
+    const { memory, fiber } = await mount()
+    const id = await memory.remember(write('acme pays net 30', { entities: ['Acme'], validFrom: day(3), trust: 'untrusted' }))
+    const read = memory.listCurrent.bind(memory)
+    vi.spyOn(memory, 'listCurrent').mockImplementation(async (resident, page) => {
+      await new Promise(resolve => setTimeout(resolve, 10))
+      return read(resident, page)
+    })
+    const confirming = memory.confirmFact(alice, id, day(5))
+    await fiber.dispose()
+    await expect(confirming).resolves.toEqual(expect.any(String))
   })
 
   it('confirms facts with empty and non-empty entities and clamps clock skew', async () => {

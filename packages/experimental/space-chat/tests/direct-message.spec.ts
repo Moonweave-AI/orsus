@@ -120,7 +120,7 @@ describe('a direct message to an agent', () => {
     expect(h.followups).toHaveLength(1)
     expect(h.followups[0]?.content).toEqual([{ type: 'text', text: frameChatMessage(posted.message) }])
     expect(h.followups[0]?.source).toEqual({
-      kind: 'chat', messageId: posted.message.id, channelId: channel.id, author: `human:${h.human.principal}`,
+      kind: 'chat', messageId: posted.message.id, channelId: channel.id, author: `human:${h.human.principal}`, trust: 'verified',
     })
     expect(posted.message.runs).toHaveLength(1)
   })

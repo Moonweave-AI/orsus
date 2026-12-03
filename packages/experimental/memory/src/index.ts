@@ -149,14 +149,24 @@ export abstract class MemoryService extends Service {
    * @param at - requested instant at which the verified copy holds; clamped to at least the fact's `validFrom`.
    * @returns the id of the verified copy.
    * @throws {MemoryError} `MEMORY_FACT_NOT_FOUND` when the fact is missing, belongs to another resident, or is not
-   * current; `MEMORY_INVALID_REQUEST` when `at` is an invalid date. Nothing changes.
+   * current; `MEMORY_INVALID_REQUEST` when `at` is an invalid date or the fact has a scheduled end (`invalidAt` in the
+   * future), which a verified copy could not keep. Nothing changes.
    */
   async confirmFact(resident: ResidentId, fact: FactId, at: Date): Promise<FactId> {
+    if (Number.isNaN(at.getTime())) {
+      throw new MemoryError('memory: the confirmation time is an invalid date', 'MEMORY_INVALID_REQUEST', { fact })
+    }
     let after: FactId | undefined
     for (;;) {
       const page = await this.listCurrent(resident, { limit: CONFIRM_SCAN_PAGE, ...after === undefined ? {} : { after } })
       const found = page.items.find(item => item.id === fact)
       if (found !== undefined) {
+        if (found.invalidAt !== undefined) {
+          throw new MemoryError(
+            `memory: fact ${fact} has a scheduled end, so it cannot be confirmed; let it expire or correct it`,
+            'MEMORY_INVALID_REQUEST', { fact },
+          )
+        }
         const effectiveAt = at.getTime() < found.validFrom.getTime() ? found.validFrom : at
         return this.remember({
           resident,

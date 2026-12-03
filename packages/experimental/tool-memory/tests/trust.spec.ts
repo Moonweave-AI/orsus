@@ -210,6 +210,28 @@ describe('memory_remember stored trust', () => {
     expect(facts).toEqual([['fact-1', 'internal', true], ['fact-2', 'verified', false]])
   })
 
+  it('waits for an approved confirmation that is still applying before memory is disposed', async () => {
+    const fixture = await withAutonomy()
+    await call(fixture.ctx, fixture.agent, 'memory_remember', { statement: 'Confirm me', entities: ['x'], requestVerified: true })
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    const confirm = fixture.memory.confirmFact.bind(fixture.memory)
+    vi.spyOn(fixture.memory, 'confirmFact').mockImplementation(async (...args) => {
+      await gate
+      return confirm(...args)
+    })
+    const applying = fixture.stub.handler?.({ residentId: alice, fact: FactId('fact-1'), principal: 'owner', itemId: itemId('item-1'), at: NOW })
+    let disposed = false
+    const disposing = fixture.ctx.fiber.dispose().then(() => { disposed = true })
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(disposed).toBe(false)
+    release()
+    await applying
+    await disposing
+    expect(disposed).toBe(true)
+    expect(fixture.memory.rows.get(FactId('fact-2'))?.fact.trust).toBe('verified')
+  })
+
   it('refuses to confirm a fact that is no longer current', async () => {
     const fixture = await withAutonomy()
     await expect(fixture.memory.confirmFact(alice, FactId('missing'), NOW)).rejects.toMatchObject({ code: 'MEMORY_FACT_NOT_FOUND' })

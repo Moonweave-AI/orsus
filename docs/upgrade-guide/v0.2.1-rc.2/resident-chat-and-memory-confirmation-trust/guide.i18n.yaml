@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.1-rc.2/resident-chat-and-memory-confirmation-trust/guide.md
+/:
+  en: 4cb7dd59a34edbc9
+  zh: d0df142959ffbbc1
+/chat-input-and-memory-confirmations-fail-closed:
+  en: 5c9a742c922dc83a
+  zh: 464ae4fbeab0250f
+/chat-input-and-memory-confirmations-fail-closed/change:
+  en: 6505d77a4a4651a2
+  zh: 2a4ee6f4fb307d75
+/chat-input-and-memory-confirmations-fail-closed/migration:
+  en: 13063ac873a596a0
+  zh: 284b4999476bf5c2

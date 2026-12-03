@@ -15,7 +15,9 @@ import type { ApprovalScope } from './allowance-types.ts'
 import { ActionClassifier, DEFAULT_ACTION_CLASS } from './classifier.ts'
 import { inputTrustOf } from './input-trust.ts'
 import type { AutonomyCapRecord } from './caps-types.ts'
-import { AutonomyInboxConflict, AutonomyMemoryConfirmationConflict, AutonomyMemoryConfirmationUnavailable } from './errors.ts'
+import {
+  AutonomyInboxConflict, AutonomyMemoryConfirmationConflict, AutonomyMemoryConfirmationUnavailable, AutonomyMemoryConfirmationUnhandled,
+} from './errors.ts'
 import type {
   ActionClass, ActionClassification, AutonomyEvaluation, AutonomyInboxPort, AutonomyLevel, AutonomyService, AutonomyTurnToken,
   ExternalAutonomyDecision, ExternalAutonomyInput, InboxItemId, InputTrust, MemoryConfirmation, MemoryConfirmationHandler,
@@ -206,7 +208,10 @@ export class AutonomyServiceImpl implements AutonomyService {
   /** @inheritdoc */
   requestMemoryConfirmation(request: MemoryConfirmationRequest): Promise<InboxItemId> {
     const port = this.inboxProvider?.port
-    if (port?.postMemoryConfirmation === undefined) return Promise.reject(new AutonomyMemoryConfirmationUnavailable(request.residentId))
+    // Without a handler an approval could not be applied, so no item is posted.
+    if (port?.postMemoryConfirmation === undefined || this.confirmationHandler === undefined) {
+      return Promise.reject(new AutonomyMemoryConfirmationUnavailable(request.residentId))
+    }
     return port.postMemoryConfirmation(request)
   }
 
@@ -224,10 +229,13 @@ export class AutonomyServiceImpl implements AutonomyService {
    * Apply a human's approval of a memory confirmation item.
    * @param confirmation - the approval read from the decided inbox item.
    * @returns after the registered handler finished.
-   * @throws the handler's failure; autonomy's caller logs it.
+   * @throws {@link AutonomyMemoryConfirmationUnhandled} when no handler is registered, or the handler's failure;
+   * autonomy's caller logs it.
    */
   async applyMemoryConfirmation(confirmation: MemoryConfirmation): Promise<void> {
-    await this.confirmationHandler?.handle(confirmation)
+    const entry = this.confirmationHandler
+    if (entry === undefined) throw new AutonomyMemoryConfirmationUnhandled(confirmation.residentId, confirmation.itemId)
+    await entry.handle(confirmation)
   }
 
   /**

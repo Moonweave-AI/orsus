@@ -234,6 +234,18 @@ describe('confirmFact', () => {
     }
   })
 
+  it('rejects an invalid confirmation time before looking for the fact', async () => {
+    const { memory, fiber } = await provider()
+    try {
+      const id = await memory.remember(write('A fact'))
+      expect(await failure(() => memory.confirmFact(alice, FactId('missing'), new Date(Number.NaN)))).toEqual(['MEMORY_INVALID_REQUEST', 'missing'])
+      expect(await failure(() => memory.confirmFact(alice, id, new Date(Number.NaN)))).toEqual(['MEMORY_INVALID_REQUEST', id])
+      expect(memory.rows.size).toBe(1)
+    } finally {
+      await fiber.dispose()
+    }
+  })
+
   it('rejects a missing, foreign, or already replaced fact and changes nothing', async () => {
     const { memory, fiber } = await provider()
     try {

@@ -10,7 +10,8 @@ import {
 } from '@moonweaveai/dsh-experimental-human-inbox'
 import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
 import {
-  AutonomyMemoryConfirmationConflict, AutonomyMemoryConfirmationUnavailable, AutonomyNoRecipient, AutonomyServiceImpl,
+  AutonomyMemoryConfirmationConflict, AutonomyMemoryConfirmationUnavailable, AutonomyMemoryConfirmationUnhandled,
+  AutonomyNoRecipient, AutonomyServiceImpl,
   createHumanInboxPort, DEFAULT_MERGE_DEPLOY_PATTERNS, MEMORY_CONFIRMATION_SECTION,
   type ConfirmableFactId, type MemoryConfirmation, type MemoryConfirmationRequest,
 } from '../src/index.ts'
@@ -121,8 +122,17 @@ describe('memory confirmation', () => {
     await expect(service.requestMemoryConfirmation(request)).rejects.toMatchObject({ code: 'memory-confirmation-unavailable' })
   })
 
+  it('refuses to post while no handler could apply an approval', async () => {
+    const service = make()
+    const post = vi.fn(() => Promise.resolve(InboxItemId('item-9')))
+    service.registerInbox({ postDraft: vi.fn(), postReport: vi.fn(), describeApproval: vi.fn(), postMemoryConfirmation: post })
+    await expect(service.requestMemoryConfirmation(request)).rejects.toBeInstanceOf(AutonomyMemoryConfirmationUnavailable)
+    expect(post).not.toHaveBeenCalled()
+  })
+
   it('posts through the registered inbox port', async () => {
     const service = make()
+    service.registerMemoryConfirmation(() => Promise.resolve())
     service.registerInbox({
       postDraft: vi.fn(), postReport: vi.fn(), describeApproval: vi.fn(),
       postMemoryConfirmation: () => Promise.resolve(InboxItemId('item-9')),
@@ -141,7 +151,7 @@ describe('memory confirmation', () => {
     await service.applyMemoryConfirmation(confirmation)
     expect(handler).toHaveBeenCalledWith(confirmation)
     dispose()
-    await service.applyMemoryConfirmation(confirmation)
+    await expect(service.applyMemoryConfirmation(confirmation)).rejects.toBeInstanceOf(AutonomyMemoryConfirmationUnhandled)
     expect(handler).toHaveBeenCalledOnce()
   })
 })

@@ -17,6 +17,12 @@ declare module '@moonweaveai/dsh-llm' {
       readonly messageId: string
       readonly channelId: string
       readonly author: string
+      /**
+       * Standing of the author, verified by the delivering service: `verified` for a human with active owner
+       * standing, `internal` for an active resident, otherwise `untrusted`. Absent means unverified, which readers
+       * treat as `untrusted`.
+       */
+      readonly trust?: 'verified' | 'internal' | 'untrusted' | undefined
     }
   }
 }
@@ -27,6 +33,8 @@ export interface ChatMessageSource {
   readonly messageId: string
   readonly channelId: string
   readonly author: string
+  /** Author standing verified at delivery; absent means unverified and reads as `untrusted`. */
+  readonly trust?: 'verified' | 'internal' | 'untrusted' | undefined
 }
 
 /**
@@ -175,14 +183,19 @@ export function frameChatMessage(
 /**
  * Source fields for a delivered chat message. `author` is {@link memberKey}.
  * @param message - message being delivered.
+ * @param trust - author standing the caller verified; omit when none was verified.
  * @returns the `chat` source.
  */
-export function chatSource(message: Pick<ChatMessage, 'id' | 'channelId' | 'author'>): ChatMessageSource {
+export function chatSource(
+  message: Pick<ChatMessage, 'id' | 'channelId' | 'author'>,
+  trust?: ChatMessageSource['trust'],
+): ChatMessageSource {
   return {
     kind: 'chat',
     messageId: message.id,
     channelId: message.channelId,
     author: memberKey(message.author),
+    ...(trust === undefined ? {} : { trust }),
   }
 }
 

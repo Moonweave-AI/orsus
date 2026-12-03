@@ -315,6 +315,12 @@ export class SqliteMemory extends MemoryService {
   }
 
   /** @inheritDoc */
+  override confirmFact(resident: ResidentId, fact: FactId, at: Date): Promise<FactId> {
+    // The read and the replacing write are separate awaits; tracking the whole call keeps the file open between them.
+    return this.track(super.confirmFact(resident, fact, at))
+  }
+
+  /** @inheritDoc */
   // oxlint-disable-next-line typescript/require-await -- async turns synchronous SQL failures into rejections
   async listCurrent(resident: ResidentId, page: MemoryPageRequest): Promise<MemoryPage<MemoryFact>> {
     if (!Number.isSafeInteger(page.limit) || page.limit < 1) {
