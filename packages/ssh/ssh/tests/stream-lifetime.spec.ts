@@ -5,7 +5,7 @@ import { createConnection, createServer, type Socket } from 'node:net'
 import { Context } from '@moonweaveai/cordis'
 import { describe, expect, it } from 'vitest'
 import { RemoteProcesses } from '../src/helper-processes.ts'
-import { authenticateStream } from '../src/stream-security.ts'
+import { authenticateStream } from '@moonweaveai/dsh-remote-helper'
 
 describe('SSH TLS cancellation ownership', () => {
   it('cancels an authenticated stream before closing its underlying socket', async () => {

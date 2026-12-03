@@ -11,7 +11,7 @@ import { LocalSubprocessRuntime } from '@moonweaveai/dsh-subprocess-local'
 import type { SubprocessHandle, SubprocessOutcome } from '@moonweaveai/dsh-subprocess'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { RemoteProcesses } from '../src/helper-processes.ts'
-import { authenticateStream } from '../src/stream-security.ts'
+import { authenticateStream } from '@moonweaveai/dsh-remote-helper'
 
 vi.mock('node:tls', async (original) => {
   const actual = await original<typeof import('node:tls')>()

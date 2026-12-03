@@ -9,10 +9,16 @@ import { finished, pipeline } from 'node:stream/promises'
 import type { Context } from '@moonweaveai/cordis'
 import type { SubprocessHandle, SubprocessSpawnSpec, SubprocessTerminalHandle } from '@moonweaveai/dsh-subprocess'
 import { logSpillFailure, OutputCollector, prepareManagedProcessBinding, type SpillFailureReporter } from '@moonweaveai/dsh-subprocess-local/output'
-import { doneSchema, outputSnapshotFrameLimit, spawnSchema, type SshProcessId, type SshStreamEndpoint } from './schemas.ts'
+import {
+  SSH_STREAM_TLS_OPTIONS,
+  SshRpcPeer,
+  doneSchema,
+  outputSnapshotFrameLimit,
+  spawnSchema,
+  type SshProcessId,
+  type SshStreamEndpoint,
+} from '@moonweaveai/dsh-remote-helper'
 import { z } from 'zod'
-import { SSH_STREAM_TLS_OPTIONS } from './stream-security.ts'
-import { SshRpcPeer } from './protocol.ts'
 
 type Request = z.infer<typeof spawnSchema>
 type Completion = z.infer<typeof doneSchema>

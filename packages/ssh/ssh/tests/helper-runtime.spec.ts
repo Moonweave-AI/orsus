@@ -6,7 +6,7 @@ import { SubprocessExecutableNotFoundError } from '@moonweaveai/dsh-subprocess'
 import { LocalSubprocessRuntime } from '@moonweaveai/dsh-subprocess-local'
 import { z } from 'zod'
 import { createHelperHarness as helper } from './fixtures/helper.ts'
-import { targetSchema, writeResultSchema, editResultSchema, infoSchema, entriesSchema } from '../src/schemas.ts'
+import { targetSchema, writeResultSchema, editResultSchema, infoSchema, entriesSchema } from '@moonweaveai/dsh-remote-helper'
 
 
 const policy = (workspaceRoot: string) => ({ mode: 'workspace-write', workspaceRoot })

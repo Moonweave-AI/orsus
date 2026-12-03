@@ -8,7 +8,7 @@ import LocalFileSystem from '@moonweaveai/dsh-fs-local'
 import LocalSubprocessRuntime from '@moonweaveai/dsh-subprocess-local'
 import { describe, expect, it, vi } from 'vitest'
 import { RemoteProcesses } from '../src/helper-processes.ts'
-import { authenticateStream } from '../src/stream-security.ts'
+import { authenticateStream } from '@moonweaveai/dsh-remote-helper'
 
 vi.mock('node:fs/promises', async (original) => {
   const actual = await original<typeof import('node:fs/promises')>()

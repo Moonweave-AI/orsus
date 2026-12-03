@@ -3,7 +3,7 @@ import { Duplex, PassThrough } from 'node:stream'
 import { Context } from '@moonweaveai/cordis'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { z } from 'zod'
-import { SshRpcPeer } from '../src/protocol.ts'
+import { SshRpcPeer } from '@moonweaveai/dsh-remote-helper'
 import { SshConnection } from '../src/index.ts'
 
 const transport = vi.hoisted(() => ({ spawn: vi.fn(), execFile: vi.fn(), connect: vi.fn(), tlsConnect: vi.fn() }))

@@ -1,0 +1,200 @@
+/** Remote-helper service registry, transport contract, artifact verification, lease expiry and connection resolution. */
+import { duplexPair } from 'node:stream'
+import type { Socket } from 'node:net'
+import { Context, Service } from '@moonweaveai/cordis'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
+import { z } from 'zod'
+import {
+  HelperLease,
+  RemoteHelperClient,
+  RemoteHelperService,
+  SSH_PROTOCOL_VERSION,
+  SshRpcPeer,
+  awaitRemoteHelperConnection,
+  resolveRemoteHelperConnection,
+  resolveRemoteHelperProviderConfig,
+  verifyHelperArtifact,
+  type HelperChannel,
+  type HelperHello,
+  type HelperTransport,
+  type RemoteHelperConnection,
+} from '../src/index.ts'
+
+const hello: HelperHello = {
+  protocol: SSH_PROTOCOL_VERSION,
+  hash: 'a'.repeat(64),
+  kind: 'executable',
+  platform: 'linux',
+  nodeVersion: 'v24.19.0',
+  executable: '/opt/cantilune/helper',
+  root: '/tmp/remote-helper',
+  workspace: '/workspace',
+}
+
+describe('RemoteHelperService and transport primitives', () => {
+  it('registers transports and connections with disposal cleanup and rejects duplicates', async () => {
+    const ctx = new Context()
+    const fiber = await ctx.plugin(RemoteHelperService)
+    onTestFinished(async () => { await fiber.dispose() })
+
+    const fakeTransport: HelperTransport = {
+      kind: 'fake',
+      open: vi.fn(),
+      close: vi.fn(async () => {}),
+    }
+    const disposeTransport = ctx.remoteHelper.registerTransport('fake', () => fakeTransport)
+    expect(ctx.remoteHelper.listTransports()).toEqual(['fake'])
+    expect(ctx.remoteHelper.getTransport('fake')).toBeTypeOf('function')
+    expect(ctx.remoteHelper.createTransport('fake', {})).toBe(fakeTransport)
+    expect(() => ctx.remoteHelper.registerTransport('fake', () => fakeTransport)).toThrow('already registered')
+    expect(() => ctx.remoteHelper.registerTransport('   ', () => fakeTransport)).toThrow('non-empty')
+    expect(() => ctx.remoteHelper.createTransport('missing', {})).toThrow('not registered')
+
+    disposeTransport()
+    expect(ctx.remoteHelper.listTransports()).toEqual([])
+    expect(ctx.remoteHelper.getTransport('fake')).toBeUndefined()
+
+    const fakeConnection: RemoteHelperConnection = {
+      ready: Promise.resolve(hello),
+      ptcLaunch: { kind: 'embedded', executable: hello.executable },
+      request: vi.fn(),
+      connectStream: vi.fn(),
+      dispose: vi.fn(async () => {}),
+    }
+    const disposeConnection = ctx.remoteHelper.registerConnection('env-1', fakeConnection)
+    expect(ctx.remoteHelper.listConnections()).toEqual(['env-1'])
+    expect(ctx.remoteHelper.getConnection('env-1')).toBe(fakeConnection)
+    expect(ctx.remoteHelper.requireConnection('env-1')).toBe(fakeConnection)
+    expect(() => ctx.remoteHelper.registerConnection('env-1', fakeConnection)).toThrow('already registered')
+    expect(() => ctx.remoteHelper.registerConnection('', fakeConnection)).toThrow('non-empty')
+    expect(() => ctx.remoteHelper.requireConnection('absent')).toThrow('not registered')
+
+    disposeConnection()
+    expect(ctx.remoteHelper.listConnections()).toEqual([])
+  })
+
+  it('connects a RemoteHelperClient through HelperTransport and runs handshake, RPC, and close', async () => {
+    const ctx = new Context()
+    const fiber = await ctx.plugin(RemoteHelperService)
+    const [clientEnd, serverEnd] = duplexPair()
+    const closeListeners = new Set<(error: Error) => void>()
+    const channelClose = vi.fn(async () => {
+      clientEnd.destroy()
+      serverEnd.destroy()
+    })
+    const transportClose = vi.fn(async () => {})
+    const transport: HelperTransport = {
+      kind: 'memory',
+      open: async (): Promise<HelperChannel> => ({
+        input: clientEnd,
+        output: clientEnd,
+        openStream: async () => { throw new Error('unused in RPC test') },
+        onClose: (listener) => {
+          closeListeners.add(listener)
+          return () => { closeListeners.delete(listener) }
+        },
+        close: channelClose,
+      }),
+      close: transportClose,
+    }
+    const helperPeer = new SshRpcPeer(serverEnd, serverEnd, 64 * 1024, 8, async (method, params) => {
+      if (method === 'hello') return hello
+      if (method === 'ping') return params
+      if (method === 'close') return null
+      throw new Error(`unexpected method ${method}`)
+    })
+    const connection = ctx.remoteHelper.connect(transport, {
+      launch: { kind: 'executable' },
+      helperHash: hello.hash,
+      workspace: hello.workspace,
+      requestTimeoutMs: 5000,
+      maxFrameBytes: 64 * 1024,
+      maxPending: 8,
+      leaseMs: 30_000,
+    })
+    onTestFinished(async () => {
+      await connection.dispose()
+      helperPeer.close()
+      clientEnd.destroy()
+      serverEnd.destroy()
+      await fiber.dispose()
+    })
+
+    expect(connection).toBeInstanceOf(RemoteHelperClient)
+    expect(await connection.ready).toEqual(hello)
+    expect(connection.ptcLaunch).toEqual({ kind: 'embedded', executable: hello.executable })
+    expect(await connection.request('ping', { ok: true }, z.object({ ok: z.boolean() }))).toEqual({ ok: true })
+    await connection.dispose()
+    expect(channelClose).toHaveBeenCalledOnce()
+    expect(transportClose).toHaveBeenCalledOnce()
+  })
+
+  it('verifies helper artifact digest, launch kind, and bootstrap digest', () => {
+    expect(() => verifyHelperArtifact(hello, { helperHash: hello.hash, kind: 'executable' })).not.toThrow()
+    expect(() => verifyHelperArtifact(hello, { helperHash: 'b'.repeat(64), kind: 'executable' })).toThrow('helper digest')
+    expect(() => verifyHelperArtifact(hello, { helperHash: hello.hash, kind: 'node-script' })).toThrow('launch kind')
+    expect(() => verifyHelperArtifact(hello, { helperHash: hello.hash, kind: 'executable', bootstrapHash: 'c'.repeat(64) })).toThrow('bootstrap digest')
+  })
+
+  it('resets and expires HelperLease deterministically under fake timers', async () => {
+    vi.useFakeTimers()
+    try {
+      const onExpire = vi.fn()
+      const lease = new HelperLease(3000, onExpire)
+      lease.touch()
+      await vi.advanceTimersByTimeAsync(2000)
+      expect(onExpire).not.toHaveBeenCalled()
+      lease.touch(5000)
+      await vi.advanceTimersByTimeAsync(4000)
+      expect(onExpire).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(onExpire).toHaveBeenCalledOnce()
+      lease.stop()
+      lease.touch(1000)
+      await vi.advanceTimersByTimeAsync(2000)
+      expect(onExpire).toHaveBeenCalledOnce()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('resolves provider connection configs explicitly and awaits late registrations', async () => {
+    expect(resolveRemoteHelperProviderConfig()).toEqual({ connection: 'ssh' })
+    expect(resolveRemoteHelperProviderConfig({ connection: ' env-a ' })).toEqual({ connection: 'env-a' })
+    expect(() => resolveRemoteHelperProviderConfig({ connection: '   ' })).toThrow('non-empty')
+
+    const ctx = new Context()
+    const fiber = await ctx.plugin(RemoteHelperService)
+    onTestFinished(async () => { await fiber.dispose() })
+
+    expect(() => resolveRemoteHelperConnection(ctx, 'env-late')).toThrow('is not available')
+
+    const fakeConnection: RemoteHelperConnection = {
+      ready: Promise.resolve(hello),
+      ptcLaunch: { kind: 'embedded', executable: hello.executable },
+      request: vi.fn(),
+      connectStream: vi.fn(async (): Promise<Socket> => { throw new Error('unused') }),
+      dispose: vi.fn(async () => {}),
+    }
+    const waiting = awaitRemoteHelperConnection(ctx, 'env-late')
+    const unregister = ctx.remoteHelper.registerConnection('env-late', fakeConnection)
+    expect(await waiting).toBe(fakeConnection)
+    expect(resolveRemoteHelperConnection(ctx, 'env-late')).toBe(fakeConnection)
+    unregister()
+
+    class NamedService extends Service {
+      readonly ready = Promise.resolve(hello)
+      readonly ptcLaunch = { kind: 'embedded' as const, executable: hello.executable }
+      constructor(c: Context) { super(c, 'customConn') }
+      request = vi.fn()
+      connectStream = vi.fn()
+      dispose = vi.fn(async () => {})
+    }
+    const serviceFiber = await ctx.plugin(NamedService)
+    onTestFinished(async () => { await serviceFiber.dispose() })
+    const resolved = await awaitRemoteHelperConnection(ctx, 'customConn')
+    expect(resolved.ptcLaunch).toEqual({ kind: 'embedded', executable: hello.executable })
+    await resolved.dispose()
+    expect((ctx.get('customConn') as NamedService).dispose).toHaveBeenCalledOnce()
+  })
+})

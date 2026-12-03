@@ -2,7 +2,7 @@ import { PassThrough } from 'node:stream'
 import { once } from 'node:events'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { SshRpcPeer, RemoteOperationError } from '../src/protocol.ts'
+import { SshRpcPeer, RemoteOperationError } from '@moonweaveai/dsh-remote-helper'
 
 describe('SSH helper protocol', () => {
   it('validates responses and retains typed operation errors', async () => {

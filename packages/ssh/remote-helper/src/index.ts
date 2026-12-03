@@ -1,0 +1,224 @@
+/** Transport-agnostic remote-helper service, protocol, schemas, verification, lease and connection helpers. */
+
+import { Context, Service } from '@moonweaveai/cordis'
+import { RemoteHelperClient, type RemoteHelperConnection, type RemoteHelperConnectionConfig } from './connection.ts'
+import type { HelperTransport, HelperTransportFactory } from './transport.ts'
+
+export {
+  RemoteOperationError,
+  SSH_MAX_PROCESS_HANDLES,
+  SSH_MAX_TEXT_STREAMS,
+  SSH_PROTOCOL_VERSION,
+  SshRpcPeer,
+} from './protocol.ts'
+export {
+  doneSchema,
+  editResultSchema,
+  editSchema,
+  entriesSchema,
+  environmentSchema,
+  foregroundSchema,
+  helloSchema,
+  infoSchema,
+  intentSchema,
+  outcomeSchema,
+  outputSnapshotFrameLimit,
+  outputSnapshotSchema,
+  pathInfoSchema,
+  policySchema,
+  preparedSchema,
+  processIdSchema,
+  remotePath,
+  spawnSchema,
+  streamEndpointSchema,
+  targetSchema,
+  terminalActivitySchema,
+  textStreamIdSchema,
+  writeResultSchema,
+} from './schemas.ts'
+export type {
+  SshProcessId,
+  SshStreamEndpoint,
+  SshTextStreamId,
+} from './schemas.ts'
+export {
+  SSH_STREAM_TLS_OPTIONS,
+  authenticateStream,
+} from './stream-security.ts'
+export type {
+  HelperChannel,
+  HelperTransport,
+  HelperTransportFactory,
+} from './transport.ts'
+export {
+  verifyHelperArtifact,
+} from './verification.ts'
+export type {
+  HelperArtifactExpectation,
+  HelperHello,
+} from './verification.ts'
+export {
+  HelperLease,
+  startHelperHeartbeat,
+} from './lease.ts'
+export {
+  RemoteHelperClient,
+  awaitRemoteHelperConnection,
+  resolveRemoteHelperConnection,
+  resolveRemoteHelperProviderConfig,
+} from './connection.ts'
+export type {
+  HelperLaunch,
+  RemoteHelperConnection,
+  RemoteHelperConnectionConfig,
+  RemoteHelperProviderConfig,
+  RemoteHelperProviderSpec,
+  RemoteHelperPtcLaunch,
+} from './connection.ts'
+
+declare module '@moonweaveai/cordis' {
+  interface Context { remoteHelper: RemoteHelperService }
+}
+
+/** Connection factory and transport/connection registry for remote-helper providers. */
+export class RemoteHelperService extends Service {
+  private readonly transports = new Map<string, HelperTransportFactory>()
+  private readonly connections = new Map<string, RemoteHelperConnection>()
+  private readonly connectionListeners = new Map<string, Set<() => void>>()
+
+  /**
+   * Register `ctx.remoteHelper` in the Cordis context.
+   * @param ctx - owning Cordis context.
+   */
+  constructor(ctx: Context) {
+    super(ctx, 'remoteHelper')
+  }
+
+  /**
+   * Register a named {@link HelperTransport} factory under its transport kind.
+   * @param kind - unique transport kind identifier (e.g. `'ssh'`, `'exec-stdio'`, `'vsock'`).
+   * @param factory - factory constructing a transport from validated transport config.
+   * @returns a disposer removing the transport registration.
+   * @throws when `kind` is empty or already registered.
+   */
+  registerTransport<TConfig>(kind: string, factory: HelperTransportFactory<TConfig>): () => void {
+    const normalized = kind.trim()
+    if (normalized.length === 0) throw new Error('Remote-helper transport kind must be non-empty')
+    if (this.transports.has(normalized)) throw new Error(`Remote-helper transport "${normalized}" is already registered`)
+    this.transports.set(normalized, factory as HelperTransportFactory)
+    return this.ctx.effect(() => () => {
+      if (this.transports.get(normalized) === factory) this.transports.delete(normalized)
+    })
+  }
+
+  /**
+   * Look up a registered transport factory by kind.
+   * @param kind - transport kind identifier.
+   * @returns the registered factory, or `undefined` when absent.
+   */
+  getTransport(kind: string): HelperTransportFactory | undefined {
+    return this.transports.get(kind)
+  }
+
+  /**
+   * List currently registered transport kinds.
+   * @returns sorted transport kind names.
+   */
+  listTransports(): string[] {
+    return [...this.transports.keys()].sort()
+  }
+
+  /**
+   * Construct a {@link HelperTransport} from a registered transport kind.
+   * @param kind - registered transport kind identifier.
+   * @param config - transport-specific configuration passed to the factory.
+   * @returns a fresh {@link HelperTransport}.
+   * @throws when `kind` is not registered.
+   */
+  createTransport(kind: string, config: unknown): HelperTransport {
+    const factory = this.transports.get(kind)
+    if (factory === undefined) throw new Error(`Remote-helper transport "${kind}" is not registered`)
+    return factory(config)
+  }
+
+  /**
+   * Open a {@link RemoteHelperConnection} over a supplied {@link HelperTransport}.
+   * @param transport - concrete carrier implementing {@link HelperTransport}.
+   * @param config - validated helper launch, digest, framing, and lease settings.
+   * @returns a new {@link RemoteHelperConnection}.
+   */
+  connect(transport: HelperTransport, config: RemoteHelperConnectionConfig): RemoteHelperConnection {
+    return new RemoteHelperClient(transport, config)
+  }
+
+  /**
+   * Register a live {@link RemoteHelperConnection} under a logical connection name.
+   * @param name - unique logical connection name referenced by remote-helper provider configs.
+   * @param connection - live connection instance.
+   * @returns a disposer unregistering the connection.
+   * @throws when `name` is empty or already registered.
+   */
+  registerConnection(name: string, connection: RemoteHelperConnection): () => void {
+    const normalized = name.trim()
+    if (normalized.length === 0) throw new Error('Remote-helper connection name must be non-empty')
+    if (this.connections.has(normalized)) throw new Error(`Remote-helper connection "${normalized}" is already registered`)
+    this.connections.set(normalized, connection)
+    const listeners = this.connectionListeners.get(normalized)
+    if (listeners !== undefined) {
+      for (const listener of [...listeners]) listener()
+    }
+    return this.ctx.effect(() => () => {
+      if (this.connections.get(normalized) === connection) this.connections.delete(normalized)
+    })
+  }
+
+  /**
+   * Look up a registered connection by logical name.
+   * @param name - logical connection name.
+   * @returns the connection, or `undefined` when absent.
+   */
+  getConnection(name: string): RemoteHelperConnection | undefined {
+    return this.connections.get(name)
+  }
+
+  /**
+   * Look up a registered connection by logical name, failing loudly when absent.
+   * @param name - logical connection name.
+   * @returns the registered {@link RemoteHelperConnection}.
+   * @throws when no connection is registered under `name`.
+   */
+  requireConnection(name: string): RemoteHelperConnection {
+    const connection = this.connections.get(name)
+    if (connection === undefined) throw new Error(`Remote-helper connection "${name}" is not registered`)
+    return connection
+  }
+
+  /**
+   * List currently registered logical connection names.
+   * @returns sorted connection names.
+   */
+  listConnections(): string[] {
+    return [...this.connections.keys()].sort()
+  }
+
+  /**
+   * Observe registration of a named connection.
+   * @param name - logical connection name to watch.
+   * @param listener - callback invoked when that connection is registered.
+   * @returns a disposer removing the listener.
+   */
+  onConnectionRegistered(name: string, listener: () => void): () => void {
+    let listeners = this.connectionListeners.get(name)
+    if (listeners === undefined) {
+      listeners = new Set()
+      this.connectionListeners.set(name, listeners)
+    }
+    listeners.add(listener)
+    return () => {
+      listeners.delete(listener)
+      if (listeners.size === 0) this.connectionListeners.delete(name)
+    }
+  }
+}
+
+export default RemoteHelperService

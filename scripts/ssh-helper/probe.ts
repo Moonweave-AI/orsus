@@ -1,8 +1,8 @@
 /** Short handshake against an actual executable, with bounded process ownership. */
 import { spawn } from 'node:child_process'
 import { z } from 'zod'
-import { SshRpcPeer, SSH_PROTOCOL_VERSION } from '../../packages/ssh/ssh/src/protocol.ts'
-import { helloSchema } from '../../packages/ssh/ssh/src/schemas.ts'
+import { SshRpcPeer, SSH_PROTOCOL_VERSION } from '../../packages/ssh/remote-helper/src/protocol.ts'
+import { helloSchema } from '../../packages/ssh/remote-helper/src/schemas.ts'
 
 /**
  * Run a packaged helper and read its runtime version through the private wire protocol.
