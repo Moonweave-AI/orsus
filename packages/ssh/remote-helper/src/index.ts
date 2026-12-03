@@ -2,15 +2,34 @@
 
 import { Context, Service } from '@moonweaveai/cordis'
 import schema from '@moonweaveai/schemastery'
-import { RemoteHelperClient, type RemoteHelperConnection, type RemoteHelperConnectionConfig, type RemoteHelperProviderConfig } from './connection.ts'
+import {
+  RemoteHelperClient,
+  kRebindingFibers,
+  type RemoteHelperConnection,
+  type RemoteHelperConnectionConfig,
+  type RemoteHelperProviderConfig,
+} from './connection.ts'
 import type { HelperTransport, HelperTransportFactory } from './transport.ts'
+import {
+  ExecStdioTransport,
+  VsockTransport,
+  resolveExecStdioTransportConfig,
+  resolveVsockTransportConfig,
+  type ExecStdioTransportRequest,
+  type VsockDialer,
+  type VsockTransportRequest,
+} from './transports/index.ts'
 
 export {
+  RemoteHelperTransportError,
   RemoteOperationError,
   SSH_MAX_PROCESS_HANDLES,
   SSH_MAX_TEXT_STREAMS,
   SSH_PROTOCOL_VERSION,
   SshRpcPeer,
+} from './protocol.ts'
+export type {
+  RemoteHelperTransportErrorCode,
 } from './protocol.ts'
 export {
   doneSchema,
@@ -85,11 +104,9 @@ export {
   ExecStdioTransport,
   VsockTransport,
   awaitConnected,
-  hostSocketPath,
   hybridVsockDialer,
   resolveExecStdioTransportConfig,
   resolveVsockTransportConfig,
-  vsockPortFromEndpointPath,
 } from './transports/index.ts'
 export type {
   ExecSession,
@@ -105,22 +122,63 @@ export const remoteHelperProviderConfigSchema: schema<RemoteHelperProviderConfig
   connection: schema.string().default('ssh'),
 })
 
+function parseExecStdioRequest(raw: unknown): ExecStdioTransportRequest {
+  if (typeof raw !== 'object' || raw === null) throw new Error('exec-stdio transport config must be an object')
+  const candidate: Partial<Record<keyof ExecStdioTransportRequest, unknown>> = raw
+  if (typeof candidate.openExec !== 'function') throw new Error('exec-stdio openExec must be a function')
+  if (typeof candidate.socketDirectory !== 'string') throw new Error('exec-stdio socketDirectory must be a string')
+  if (candidate.guestSocketDirectory !== undefined && typeof candidate.guestSocketDirectory !== 'string') {
+    throw new Error('exec-stdio guestSocketDirectory must be a string')
+  }
+  if (typeof candidate.requestTimeoutMs !== 'number') throw new Error('exec-stdio requestTimeoutMs must be a number')
+  return {
+    openExec: candidate.openExec as ExecStdioTransportRequest['openExec'],
+    socketDirectory: candidate.socketDirectory,
+    ...(candidate.guestSocketDirectory === undefined ? {} : { guestSocketDirectory: candidate.guestSocketDirectory }),
+    requestTimeoutMs: candidate.requestTimeoutMs,
+  }
+}
+
+function parseVsockRequest(raw: unknown): VsockTransportRequest {
+  if (typeof raw !== 'object' || raw === null) throw new Error('vsock transport config must be an object')
+  const candidate: Partial<Record<keyof VsockTransportRequest, unknown>> = raw
+  if (typeof candidate.dialer !== 'object' || candidate.dialer === null) {
+    throw new Error('vsock dialer must be an object with a dial() method')
+  }
+  const dialerCandidate: Partial<Record<keyof VsockDialer, unknown>> = candidate.dialer
+  if (typeof dialerCandidate.dial !== 'function') {
+    throw new Error('vsock dialer must be an object with a dial() method')
+  }
+  if (typeof candidate.adminPort !== 'number') throw new Error('vsock adminPort must be a number')
+  if (typeof candidate.requestTimeoutMs !== 'number') throw new Error('vsock requestTimeoutMs must be a number')
+  return {
+    dialer: candidate.dialer as VsockDialer,
+    adminPort: candidate.adminPort,
+    requestTimeoutMs: candidate.requestTimeoutMs,
+  }
+}
+
 declare module '@moonweaveai/cordis' {
   interface Context { remoteHelper: RemoteHelperService }
 }
 
 /** Connection factory and transport/connection registry for remote-helper providers. */
 export class RemoteHelperService extends Service {
+  private readonly rebindingFibers = new Map<object, Set<string>>()
   private readonly transports = new Map<string, HelperTransportFactory>()
   private readonly connections = new Map<string, RemoteHelperConnection>()
   private readonly connectionListeners = new Map<string, Set<() => void>>()
 
   /**
-   * Register `ctx.remoteHelper` in the Cordis context.
+   * Register `ctx.remoteHelper` in the Cordis context with the built-in `'exec-stdio'` and `'vsock'` transports.
    * @param ctx - owning Cordis context.
    */
   constructor(ctx: Context) {
     super(ctx, 'remoteHelper')
+    Object.defineProperty(this, kRebindingFibers, { value: this.rebindingFibers })
+    ctx.effect(() => () => { this.rebindingFibers.clear() })
+    this.registerTransport('exec-stdio', raw => new ExecStdioTransport(resolveExecStdioTransportConfig(parseExecStdioRequest(raw))))
+    this.registerTransport('vsock', raw => new VsockTransport(resolveVsockTransportConfig(parseVsockRequest(raw))))
   }
 
   /**
@@ -134,9 +192,11 @@ export class RemoteHelperService extends Service {
     const normalized = kind.trim()
     if (normalized.length === 0) throw new Error('Remote-helper transport kind must be non-empty')
     if (this.transports.has(normalized)) throw new Error(`Remote-helper transport "${normalized}" is already registered`)
-    this.transports.set(normalized, factory as HelperTransportFactory)
-    return this.ctx.effect(() => () => {
-      if (this.transports.get(normalized) === factory) this.transports.delete(normalized)
+    return this.ctx.effect(() => {
+      this.transports.set(normalized, factory as HelperTransportFactory)
+      return () => {
+        if (this.transports.get(normalized) === factory) this.transports.delete(normalized)
+      }
     })
   }
 
@@ -146,7 +206,9 @@ export class RemoteHelperService extends Service {
    * @returns the registered factory, or `undefined` when absent.
    */
   getTransport(kind: string): HelperTransportFactory | undefined {
-    return this.transports.get(kind)
+    const normalized = kind.trim()
+    if (normalized.length === 0) return undefined
+    return this.transports.get(normalized)
   }
 
   /**
@@ -165,8 +227,9 @@ export class RemoteHelperService extends Service {
    * @throws when `kind` is not registered.
    */
   createTransport(kind: string, config: unknown): HelperTransport {
-    const factory = this.transports.get(kind)
-    if (factory === undefined) throw new Error(`Remote-helper transport "${kind}" is not registered`)
+    const normalized = kind.trim()
+    const factory = normalized.length === 0 ? undefined : this.transports.get(normalized)
+    if (factory === undefined) throw new Error(`Remote-helper transport "${normalized}" is not registered`)
     return factory(config)
   }
 
@@ -193,17 +256,26 @@ export class RemoteHelperService extends Service {
     const normalized = name.trim()
     if (normalized.length === 0) throw new Error('Remote-helper connection name must be non-empty')
     if (this.connections.has(normalized)) throw new Error(`Remote-helper connection "${normalized}" is already registered`)
-    this.connections.set(normalized, connection)
-    this.notifyConnectionChange(normalized)
-    return this.ctx.effect(() => () => {
-      if (this.connections.get(normalized) !== connection) return
-      this.connections.delete(normalized)
-      this.notifyConnectionChange(normalized)
+    const dispose = this.ctx.effect(() => {
+      this.connections.set(normalized, connection)
+      return () => {
+        if (this.connections.get(normalized) !== connection) return
+        this.connections.delete(normalized)
+        this.notifyConnectionChange(normalized)
+      }
     })
+    this.notifyConnectionChange(normalized)
+    return dispose
   }
 
   private notifyConnectionChange(name: string): void {
-    for (const listener of [...this.connectionListeners.get(name) ?? []]) listener()
+    for (const listener of [...this.connectionListeners.get(name) ?? []]) {
+      try {
+        listener()
+      } catch (error) {
+        this.ctx.logger.error(error)
+      }
+    }
   }
 
   /**
@@ -212,7 +284,9 @@ export class RemoteHelperService extends Service {
    * @returns the connection, or `undefined` when absent.
    */
   getConnection(name: string): RemoteHelperConnection | undefined {
-    return this.connections.get(name)
+    const normalized = name.trim()
+    if (normalized.length === 0) return undefined
+    return this.connections.get(normalized)
   }
 
   /**
@@ -222,8 +296,9 @@ export class RemoteHelperService extends Service {
    * @throws when no connection is registered under `name`.
    */
   requireConnection(name: string): RemoteHelperConnection {
-    const connection = this.connections.get(name)
-    if (connection === undefined) throw new Error(`Remote-helper connection "${name}" is not registered`)
+    const normalized = name.trim()
+    const connection = normalized.length === 0 ? undefined : this.connections.get(normalized)
+    if (connection === undefined) throw new Error(`Remote-helper connection "${normalized}" is not registered`)
     return connection
   }
 
@@ -240,18 +315,25 @@ export class RemoteHelperService extends Service {
    * @param name - logical connection name to watch.
    * @param listener - callback invoked after that connection is registered or unregistered.
    * @returns a disposer removing the listener, also run when the calling plugin context unloads.
+   * @throws when `name` is empty or whitespace-only.
    */
   onConnectionChange(name: string, listener: () => void): () => Promise<void> {
-    let listeners = this.connectionListeners.get(name)
-    if (listeners === undefined) {
-      listeners = new Set()
-      this.connectionListeners.set(name, listeners)
-    }
-    const registered = listeners
-    registered.add(listener)
-    return this.ctx.effect(() => () => {
-      registered.delete(listener)
-      if (registered.size === 0 && this.connectionListeners.get(name) === registered) this.connectionListeners.delete(name)
+    const normalized = name.trim()
+    if (normalized.length === 0) throw new Error('Remote-helper connection name must be non-empty')
+    return this.ctx.effect(() => {
+      let listeners = this.connectionListeners.get(normalized)
+      if (listeners === undefined) {
+        listeners = new Set()
+        this.connectionListeners.set(normalized, listeners)
+      }
+      const registered = listeners
+      registered.add(listener)
+      return () => {
+        registered.delete(listener)
+        if (registered.size === 0 && this.connectionListeners.get(normalized) === registered) {
+          this.connectionListeners.delete(normalized)
+        }
+      }
     })
   }
 }

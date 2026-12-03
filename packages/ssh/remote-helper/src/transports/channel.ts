@@ -1,7 +1,10 @@
-/** Channel lifecycle shared by the exec-stdio and vsock transports. */
+/** Channel lifecycle, signal composition, socket ownership, and Host-path safety shared by transports. */
 
+import type { Stats } from 'node:fs'
+import { lstat } from 'node:fs/promises'
 import type { Socket } from 'node:net'
 import { PendingOperations } from '../connection.ts'
+import { RemoteHelperTransportError } from '../protocol.ts'
 import type { SshStreamEndpoint } from '../schemas.ts'
 import type { HelperChannel } from '../transport.ts'
 
@@ -20,6 +23,86 @@ export function requireDeadlineMs(name: string, value: number): number {
     throw new Error(`${name} must be a positive integer of at most ${MAX_TIMER_MS} milliseconds`)
   }
   return value
+}
+
+/**
+ * Wrap a Host filesystem or socket error so model-visible messages omit Host filesystem paths.
+ * @param subject - guest-side or transport-side subject name safe for model-visible errors.
+ * @param error - underlying Node or validation error.
+ * @returns a typed {@link RemoteHelperTransportError} retaining `error` as its `cause`.
+ */
+export function wrapHostIoError(subject: string, error: unknown): RemoteHelperTransportError {
+  if (error instanceof RemoteHelperTransportError) return error
+  const code = typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'string'
+    ? error.code
+    : undefined
+  return new RemoteHelperTransportError(
+    `${subject} failed${code === undefined ? '' : ` (${code})`}`,
+    'TRANSPORT_STREAM_FAILED',
+    { cause: error },
+  )
+}
+
+/**
+ * Verify that a Host directory exists as a real directory owned by the current user and is not
+ * group- or world-writable, without exposing the Host path in the thrown message.
+ * @param dirPath - absolute Host directory path to inspect via `lstat`.
+ * @param subject - transport-side subject name used in failure messages.
+ * @returns the `lstat` metadata of the verified directory.
+ * @throws {RemoteHelperTransportError} when the entry is missing, a symlink, not a directory,
+ * owned by another user, or group/world-writable.
+ */
+export async function assertPrivateDirectory(dirPath: string, subject: string): Promise<Stats> {
+  let info: Stats
+  try {
+    info = await lstat(dirPath)
+  } catch (error) {
+    throw wrapHostIoError(subject, error)
+  }
+  if (!info.isDirectory()) {
+    throw new RemoteHelperTransportError(`${subject} must be a non-symlink directory`, 'TRANSPORT_INVALID_PATH')
+  }
+  if (process.getuid !== undefined && info.uid !== process.getuid()) {
+    throw new RemoteHelperTransportError(`${subject} must be owned by the current user`, 'TRANSPORT_INVALID_PATH')
+  }
+  if ((info.mode & 0o022) !== 0) {
+    throw new RemoteHelperTransportError(`${subject} must not be group- or world-writable`, 'TRANSPORT_INVALID_PATH')
+  }
+  return info
+}
+
+/**
+ * Run an operation under a signal that aborts whenever either `first` or `second` aborts,
+ * detaching both listeners as soon as `work` settles.
+ * @param first - optional caller cancellation signal.
+ * @param second - transport lifetime cancellation signal.
+ * @param work - asynchronous work receiving the combined signal.
+ * @returns the settled result of `work`.
+ */
+export async function withCombinedSignal<T>(
+  first: AbortSignal | undefined,
+  second: AbortSignal,
+  work: (signal: AbortSignal) => Promise<T>,
+): Promise<T> {
+  if (first === undefined) return work(second)
+  const controller = new AbortController()
+  const forward = (source: AbortSignal): (() => void) => {
+    const onAbort = (): void => { controller.abort(source.reason) }
+    if (source.aborted) {
+      onAbort()
+      return () => {}
+    }
+    source.addEventListener('abort', onAbort, { once: true })
+    return () => { source.removeEventListener('abort', onAbort) }
+  }
+  const detachFirst = forward(first)
+  const detachSecond = forward(second)
+  try {
+    return await work(controller.signal)
+  } finally {
+    detachFirst()
+    detachSecond()
+  }
 }
 
 /**
@@ -49,7 +132,7 @@ export async function awaitConnected(
     }
     const connected = (): void => { cleanup(); resolve() }
     const failed = (error: Error): void => { cleanup(); reject(error) }
-    const closed = (): void => { failed(new Error(closedMessage)) }
+    const closed = (): void => { failed(new RemoteHelperTransportError(closedMessage, 'TRANSPORT_STREAM_FAILED')) }
     const aborted = (): void => {
       socket.destroy(signal.reason instanceof Error ? signal.reason : new Error(String(signal.reason)))
     }
@@ -62,32 +145,70 @@ export async function awaitConnected(
 }
 
 /**
- * Race an asynchronous teardown step against a fixed deadline.
+ * Race an asynchronous teardown step against a fixed deadline, clearing the timer on settlement.
  * @param promise - teardown work that must settle before `timeoutMs`.
  * @param timeoutMs - deadline in milliseconds.
  * @param message - error message rejected when the deadline expires first.
  * @returns the resolved value of `promise` when it settles in time.
  * @throws when `promise` rejects or `timeoutMs` elapses first.
  */
-export function raceDeadline<T>(promise: Promise<T>, timeoutMs: number, message: string): Promise<T> {
-  const deadline = AbortSignal.timeout(timeoutMs)
+export async function raceDeadline<T>(promise: Promise<T>, timeoutMs: number, message: string): Promise<T> {
+  // Prevent an unhandled rejection if the deadline expires before `promise` settles.
+  void promise.catch(() => {})
+  let timer: NodeJS.Timeout | undefined
   const expired = new Promise<never>((_resolve, reject) => {
-    deadline.addEventListener('abort', () => { reject(new Error(message)) }, { once: true })
+    timer = setTimeout(() => { reject(new RemoteHelperTransportError(message, 'TRANSPORT_TIMEOUT')) }, timeoutMs)
   })
-  return Promise.race([promise, expired])
+  try {
+    return await Promise.race([promise, expired])
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
-/** Raw-socket ownership, close notification, and idempotent teardown for one transport channel. */
+/**
+ * Destroy a socket and await its `'close'` event within `timeoutMs`, attaching a passive `'error'`
+ * listener so destruction cannot raise an uncaught socket error.
+ * @param socket - socket to destroy.
+ * @param timeoutMs - deadline in milliseconds.
+ * @param message - error message when the socket does not emit `'close'` before `timeoutMs`.
+ * @returns once `'close'` fires or `socket.closed` is already true.
+ */
+export async function destroySocketBounded(socket: Socket, timeoutMs: number, message: string): Promise<void> {
+  if (socket.closed) return
+  const guardError = (): void => {}
+  socket.on('error', guardError)
+  const closed = new Promise<void>((resolve) => {
+    socket.once('close', () => {
+      socket.off('error', guardError)
+      resolve()
+    })
+  })
+  socket.destroy()
+  await raceDeadline(closed, timeoutMs, message)
+}
+
+/** Raw-socket ownership, close notification, and bounded idempotent teardown for one transport channel. */
 export class ChannelCore {
   /** Aborted when the channel closes; bounds every in-flight stream establishment. */
   readonly lifetime = new AbortController()
-  /** Establishment operations that teardown awaits. */
+  /** Establishment operations (including `open` and `openStream`) that teardown awaits. */
   readonly operations = new PendingOperations()
   private readonly sockets = new Set<Socket>()
   private readonly listeners = new Set<(error: Error) => void>()
   private opened = false
-  private detachOpenAbort: (() => void) | undefined
+  private lost = false
   private closing: Promise<void> | undefined
+
+  /**
+   * Create channel lifecycle state for one transport instance.
+   * @param kind - transport kind identifier used in diagnostics.
+   * @param requestTimeoutMs - deadline in milliseconds bounding teardown quiescence.
+   */
+  constructor(
+    private readonly kind: string,
+    private readonly requestTimeoutMs: number,
+  ) {}
 
   /** True once teardown has started; later carrier failures are expected and not reported. */
   get isClosing(): boolean {
@@ -95,22 +216,21 @@ export class ChannelCore {
   }
 
   /**
-   * Enforce single-open semantics and forward an optional open-time abort signal to {@link lifetime}.
-   * @param kind - transport kind used in the duplicate-open failure message.
-   * @param signal - optional cancellation signal active until the channel closes.
-   * @throws when called more than once on the same channel core.
+   * Run single-open establishment tracked by {@link operations}, cancelling on either `signal` or
+   * channel close and detaching `signal` as soon as `open` settles.
+   * @param signal - optional establishment-only cancellation signal.
+   * @param work - carrier establishment logic receiving the combined open-time signal.
+   * @returns the opened channel.
+   * @throws when already opened, already closed, or cancelled before opening.
    */
-  beginOpen(kind: string, signal?: AbortSignal): void {
-    if (this.opened) throw new Error(`${kind} transport opens one channel per instance`)
-    this.opened = true
-    if (signal === undefined) return
-    const onAbort = (): void => { this.lifetime.abort(signal.reason) }
-    if (signal.aborted) {
-      onAbort()
-      return
+  runOpen<T>(signal: AbortSignal | undefined, work: (openSignal: AbortSignal) => Promise<T>): Promise<T> {
+    if (this.opened) return Promise.reject(new Error(`${this.kind} transport opens one channel per instance`))
+    if (this.isClosing) return Promise.reject(new RemoteHelperTransportError(`${this.kind} transport is closed`, 'TRANSPORT_DISCONNECTED'))
+    if (signal?.aborted) {
+      return Promise.reject(signal.reason instanceof Error ? signal.reason : new Error(String(signal.reason)))
     }
-    signal.addEventListener('abort', onAbort, { once: true })
-    this.detachOpenAbort = () => { signal.removeEventListener('abort', onAbort) }
+    this.opened = true
+    return this.operations.track(withCombinedSignal(signal, this.lifetime.signal, work))
   }
 
   /**
@@ -118,16 +238,19 @@ export class ChannelCore {
    * @param io - framed RPC streams carried by the channel.
    * @param openStream - carrier-specific stream opener tracked until teardown drains.
    * @param release - carrier release invoked once on channel close.
+   * @param socketRoot - optional guest directory negotiated during `hello`.
    * @returns the {@link HelperChannel} exposed by the transport.
    */
   createChannel(
     io: Pick<HelperChannel, 'input' | 'output'>,
     openStream: (endpoint: SshStreamEndpoint, signal?: AbortSignal) => Promise<Socket>,
     release: () => Promise<void>,
+    socketRoot?: string,
   ): HelperChannel {
     return {
       input: io.input,
       output: io.output,
+      ...(socketRoot === undefined ? {} : { socketRoot }),
       openStream: (endpoint, streamSignal) => this.operations.track(openStream(endpoint, streamSignal)),
       onClose: listener => this.onClose(listener),
       close: () => this.close(release),
@@ -145,43 +268,77 @@ export class ChannelCore {
   }
 
   /**
-   * Report unexpected carrier loss to every listener unless teardown already started.
+   * Report unexpected carrier loss at most once to every listener unless teardown already started.
+   * Exceptions from individual listeners are contained so sibling observers still run.
    * @param error - the loss; its message must state that remote outcomes are unconfirmed.
    */
   reportLoss(error: Error): void {
-    if (this.isClosing) return
-    for (const listener of [...this.listeners]) listener(error)
+    if (this.isClosing || this.lost) return
+    this.lost = true
+    for (const listener of [...this.listeners]) {
+      try {
+        listener(error)
+      } catch (listenerError) {
+        console.warn(`${this.kind} close listener failed`, listenerError)
+      }
+    }
   }
 
   /**
-   * Own a raw data socket until it closes or the channel closes.
+   * Own a raw data socket until it closes or the channel closes, guarding against unhandled `'error'` events.
    * @param socket - connected or connecting raw socket.
    * @returns the same socket.
    */
   adopt(socket: Socket): Socket {
     this.sockets.add(socket)
-    socket.once('close', () => { this.sockets.delete(socket) })
+    // Prevent unhandled 'error' crashes in the gap between connect and TLS wrapping.
+    const guardError = (): void => {}
+    socket.on('error', guardError)
+    socket.once('close', () => {
+      socket.off('error', guardError)
+      this.sockets.delete(socket)
+    })
     return socket
   }
 
   /**
-   * Destroy owned sockets, run the carrier-specific release once, and await in-flight establishment.
-   * @param release - carrier release awaited after sockets are destroyed.
-   * @returns after every owned socket and operation has settled; repeated calls share one teardown.
+   * Destroy owned data sockets, run the carrier-specific release once, and await quiescence bounded by
+   * `requestTimeoutMs`.
+   * @param release - carrier release awaited alongside socket and operation shutdown.
+   * @returns after owned sockets and in-flight operations have settled; repeated calls share one teardown.
    */
   close(release: () => Promise<void>): Promise<void> {
     this.closing ??= (async () => {
-      this.lifetime.abort(new Error('Helper channel is closing'))
-      this.detachOpenAbort?.()
-      this.detachOpenAbort = undefined
-      const closed = [...this.sockets].reverse().map(socket => new Promise<void>((resolve) => {
-        if (socket.closed) resolve()
-        else { socket.once('close', () => { resolve() }); socket.destroy() }
-      }))
-      try { await release() } finally {
-        await Promise.all(closed)
-        await this.operations.drain()
+      this.lifetime.abort(new RemoteHelperTransportError(`${this.kind} channel is closing`, 'TRANSPORT_DISCONNECTED'))
+      const destroyAdopted = (): Promise<void> => Promise.all(
+        [...this.sockets].reverse().map(socket => new Promise<void>((resolve) => {
+          if (socket.closed) resolve()
+          else { socket.once('close', () => { resolve() }); socket.destroy() }
+        })),
+      ).then(() => undefined)
+      const initialSocketsClosed = destroyAdopted()
+      let releaseError: unknown
+      let hasReleaseError = false
+      try {
+        await release()
+      } catch (error) {
+        releaseError = error
+        hasReleaseError = true
       }
+      let cleanupError: unknown
+      let hasCleanupError = false
+      try {
+        await raceDeadline(
+          Promise.all([initialSocketsClosed, this.operations.drain()]).then(() => destroyAdopted()),
+          this.requestTimeoutMs,
+          `${this.kind} transport teardown did not reach quiescence before the deadline`,
+        )
+      } catch (error) {
+        cleanupError = error
+        hasCleanupError = true
+      }
+      if (hasReleaseError) throw releaseError
+      if (hasCleanupError) throw cleanupError
     })()
     return this.closing
   }

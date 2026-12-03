@@ -3,7 +3,8 @@ import { once } from 'node:events'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { z } from 'zod'
 import {
-  RemoteHelperClient, SshRpcPeer, streamEndpointSchema, type RemoteHelperConnection, type SshStreamEndpoint,
+  RemoteHelperClient, RemoteHelperTransportError, SshRpcPeer, streamEndpointSchema, transportLabel,
+  type RemoteHelperConnection, type SshStreamEndpoint,
 } from '../../src/index.ts'
 import { FAKE_HELPER_HASH } from './fake-helper.ts'
 import { HARNESS_TIMEOUT_MS, type TransportHarness } from './harnesses.ts'
@@ -94,9 +95,14 @@ export function describeTransportConformance(kind: string, create: () => Promise
       const inflight = client.request('hang', {}, z.null(), undefined, true)
       const crashed = client.request('crash', {}, z.null(), undefined, true)
       const failures = await Promise.allSettled([inflight, crashed])
+      const expectedLabel = transportLabel(kind)
       for (const failure of failures) {
         expect(failure.status).toBe('rejected')
-        expect(String((failure as PromiseRejectedResult).reason)).toMatch(/outcome.*unknown|unknown/u)
+        const reason: unknown = (failure as PromiseRejectedResult).reason
+        expect(reason).toBeInstanceOf(RemoteHelperTransportError)
+        expect(String(reason)).toMatch(/outcome.*unknown|unknown/u)
+        expect(String(reason)).toContain(expectedLabel)
+        if (kind !== 'ssh') expect(String(reason)).not.toContain('SSH ')
       }
       await expect(client.request('echo', { n: 4 }, echoSchema)).rejects.toThrow()
       await expect(client.connectStream({ path: '/x', capability: '0'.repeat(64) })).rejects.toThrow()
