@@ -18,12 +18,8 @@ import {
 } from '../swarm-data.ts'
 import css from '../SwarmWorkbench.module.css'
 
-/** Shared props for every Affect-UI swarm view component. */
-export interface SwarmViewProps {
-  /** Normalized unified Org + Swarm view-model. */
-  readonly model: SwarmViewModel
-  /** Localized translation function bound to `agent-team`. */
-  readonly t: TranslateNS<typeof NS>
+/** Optional interactive callbacks shared by {@link SwarmViewProps} and the workbench container. */
+export interface SwarmViewCallbacks {
   /** Optional callback to open one member's conversation session. */
   readonly onOpenAgent?: (agent: SwarmAgentNode) => void
   /** Optional callback to settle an inline Inbox approval item (`Approve` / `Deny`). */
@@ -36,6 +32,45 @@ export interface SwarmViewProps {
   readonly onNavigateSource?: (sourceKind: SwarmSourceKind, sourceId: string) => void
   /** Optional callback to confirm a waiting `HumanActor` elicitation gate step. */
   readonly onConfirmHumanGate?: (waveId: string, stepId: string) => Promise<void> | void
+}
+
+/** Shared props for every Affect-UI swarm view component. */
+export interface SwarmViewProps extends SwarmViewCallbacks {
+  /** Normalized unified Org + Swarm view-model. */
+  readonly model: SwarmViewModel
+  /** Localized translation function bound to `agent-team`. */
+  readonly t: TranslateNS<typeof NS>
+}
+
+/**
+ * Format an SVG cubic Bezier path command between two points with explicit control points.
+ * @param x1 - Start X coordinate.
+ * @param y1 - Start Y coordinate.
+ * @param cx1 - First control point X coordinate.
+ * @param cy1 - First control point Y coordinate.
+ * @param cx2 - Second control point X coordinate.
+ * @param cy2 - Second control point Y coordinate.
+ * @param x2 - End X coordinate.
+ * @param y2 - End Y coordinate.
+ * @returns An SVG path `d` attribute string.
+ */
+export function formatCubicBezier(
+  x1: number,
+  y1: number,
+  cx1: number,
+  cy1: number,
+  cx2: number,
+  cy2: number,
+  x2: number,
+  y2: number,
+): string {
+  const pts = [
+    x1.toFixed(1), y1.toFixed(1),
+    cx1.toFixed(1), cy1.toFixed(1),
+    cx2.toFixed(1), cy2.toFixed(1),
+    x2.toFixed(1), y2.toFixed(1),
+  ]
+  return ['M', pts[0], pts[1], 'C', pts[2], `${pts[3]},`, pts[4], `${pts[5]},`, pts[6], pts[7]].join(' ')
 }
 
 /**

@@ -9,6 +9,7 @@ import {
   IconRefreshOutlineRegular, IconWarningTriangleOutlineRegular, lab,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { AgentRef, CustomizeModel, PluginAccessLevel } from './controller.ts'
+import { DetailMetaAside } from './DetailMetaAside.tsx'
 import { connectorBrandOf, iconToneOf, pluginIcon } from './icons.ts'
 import type { CustomizeKey, CustomizeT } from './locales.ts'
 import { findConnectorTemplate } from './mcp-templates.ts'
@@ -16,7 +17,7 @@ import { SquircleGlyph } from './SquircleGlyph.tsx'
 import type { ConfigPageForm, ConfigSlotsSnapshot, PluginCategory, PluginEntity, PluginToolEntry } from './types.ts'
 import css from './Customize.module.css'
 
-const { AgentAvatar, Avatar, Badge, Button, EmptyState, I, PageFrame, Segmented, SettingCard, SettingItem, Switch, Tabs } = lab
+const { AgentAvatar, Badge, Button, EmptyState, I, PageFrame, Segmented, SettingCard, SettingItem, Switch, Tabs } = lab
 
 const MESSAGES_BUNDLE_ID = '@moonweaveai/dsh-experimental-messages-profile'
 
@@ -583,47 +584,32 @@ export function PluginPage({
               </>
             )}
           </div>
-          <aside className={css.dside} aria-label={t('details')}>
-            <div className={css.metaCard}>
-              <div className={css.props}>
-                <div className={css.k}>{t('status')}</div>
-                <div className={css.v}>
-                  {core ? t('alwaysOn') : item.installed && item.on ? (connector ? t('connected') : t('enabled')) : (connector ? t('notConnected') : t('disabled'))}
-                </div>
-                <div className={css.k}>{t('source')}</div>
-                <div className={css.v}>{item.tier === 'workspace' ? t('space') : core ? t('builtIn') : t('official')}</div>
-                {item.category !== undefined && (
-                  <>
-                    <div className={css.k}>{t('category')}</div>
-                    <div className={css.v}>{t(CATEGORY_KEYS[item.category])}</div>
-                  </>
-                )}
-                {item.version !== undefined && (
-                  <>
-                    <div className={css.k}>{t('version')}</div>
-                    <div className={`${css.v} ${css.tnum}`}>{item.version}</div>
-                  </>
-                )}
-                {connector && item.transport !== undefined && (
-                  <>
-                    <div className={css.k}>{t('transport')}</div>
-                    <div className={css.v}>{item.transport === 'stdio' ? t('connectorTransportStdio') : t('connectorTransportHttp')}</div>
-                  </>
-                )}
-                <div className={css.k}>{t('usedBy')}</div>
-                <div className={css.v}>
-                  {names.length === 0 ? t('noAgentUsesItYet') : (
-                    <span className={css.metaAgents}>
-                      <span className={css.avstack}>
-                        {names.map(agent => <Avatar key={agent.id} kind="agent" name={agent.name} size={20} />)}
-                      </span>
-                      <span>{names.map(agent => agent.name).join(t('list.sep'))}</span>
-                    </span>
-                  )}
-                </div>
-              </div>
+          <DetailMetaAside t={t} agents={names}>
+            <div className={css.k}>{t('status')}</div>
+            <div className={css.v}>
+              {core ? t('alwaysOn') : item.installed && item.on ? (connector ? t('connected') : t('enabled')) : (connector ? t('notConnected') : t('disabled'))}
             </div>
-          </aside>
+            <div className={css.k}>{t('source')}</div>
+            <div className={css.v}>{item.tier === 'workspace' ? t('space') : core ? t('builtIn') : t('official')}</div>
+            {item.category !== undefined && (
+              <>
+                <div className={css.k}>{t('category')}</div>
+                <div className={css.v}>{t(CATEGORY_KEYS[item.category])}</div>
+              </>
+            )}
+            {item.version !== undefined && (
+              <>
+                <div className={css.k}>{t('version')}</div>
+                <div className={`${css.v} ${css.tnum}`}>{item.version}</div>
+              </>
+            )}
+            {connector && item.transport !== undefined && (
+              <>
+                <div className={css.k}>{t('transport')}</div>
+                <div className={css.v}>{item.transport === 'stdio' ? t('connectorTransportStdio') : t('connectorTransportHttp')}</div>
+              </>
+            )}
+          </DetailMetaAside>
         </div>
       </PageFrame>
     </div>

@@ -59,8 +59,8 @@ export const ICON_COLOR_MAP: Readonly<Record<IconColorKey, string>> = Object.fro
   ICON_COLORS.map(c => [c.id, c.hex]),
 ) as Record<IconColorKey, string>
 
-/** Map of 200+ curated vector icon keys to Lucide components. */
-export const VECTOR_ICON_MAP: Readonly<Record<string, LucideIcon>> = {
+/** Named monochrome Lucide icons a doc can pick or receive from the Host. */
+export const DOC_ICONS = {
   'rocket': Rocket,
   'map': MapIcon,
   'shield-check': ShieldCheck,
@@ -85,6 +85,14 @@ export const VECTOR_ICON_MAP: Readonly<Record<string, LucideIcon>> = {
   'flame': Flame,
   'compass': Compass,
   'check-square': CheckSquare,
+} as const satisfies Record<string, LucideIcon>
+
+/** Valid named icon keys in {@link DOC_ICONS}. */
+export type DocIconKey = keyof typeof DOC_ICONS
+
+/** Map of 200+ curated vector icon keys to Lucide components. */
+export const VECTOR_ICON_MAP: Readonly<Record<string, LucideIcon>> = {
+  ...DOC_ICONS,
   'activity': Activity,
   'alarm-clock': AlarmClock,
   'alert-circle': AlertCircle,

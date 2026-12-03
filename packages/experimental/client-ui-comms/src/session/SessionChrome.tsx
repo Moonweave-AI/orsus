@@ -13,7 +13,7 @@ import type { AllowanceEntity, CheckpointEntity, PersonEntity, SessionEntity } f
 import type { SessionContainer, SessionPluginItem } from './container.ts'
 import { CheckpointList } from './CheckpointList.tsx'
 import { GrantsPopover, type PluginAccessLevel, type UnifiedPermissionMode } from './GrantsPopover.tsx'
-import { BUILTIN_SESSION_AGENT_ID, resolveSessionAgent, type SessionAgentSelectionStore } from './SessionAgentSeat.tsx'
+import { BUILTIN_SESSION_AGENT_ID, resolveSessionAgent, runWithActionErrorToast, type SessionAgentSelectionStore } from './SessionAgentSeat.tsx'
 import type { SessionTranslate } from './translate.ts'
 import css from './SessionPanel.module.css'
 
@@ -569,16 +569,7 @@ export function SessionChrome(props: SessionChromeProps): ReactNode {
   }, [isRunning, motionAgentId, sessionId])
 
   const run = (name: string, input: Parameters<SessionContainer['act']>[1]): void => {
-    void Promise.resolve(act(name, input)).then((result) => {
-      if (!result.ok) {
-        const msg = 'reason' in result && typeof result.reason.params?.['message'] === 'string' && result.reason.params['message'].trim() !== ''
-          ? result.reason.params['message']
-          : t('actionFailed')
-        push({ v: 'error', title: msg })
-      }
-    }).catch(() => {
-      push({ v: 'error', title: t('actionFailed') })
-    })
+    runWithActionErrorToast(act(name, input), push, t('actionFailed'))
   }
   const toggleFloat = (kind: 'plan' | 'output'): void => {
     setFloats(current => current.includes(kind) ? current.filter(item => item !== kind) : [...current, kind])

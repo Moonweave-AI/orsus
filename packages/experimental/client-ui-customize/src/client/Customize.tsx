@@ -17,6 +17,7 @@ import type { CustomizeKey, CustomizeT } from './locales.ts'
 import {
   MCP_CONNECTOR_TEMPLATES, matchConnectorBrand, templateToPluginEntity, type McpConnectorTemplate,
 } from './mcp-templates.ts'
+import { useOutcomeNotice } from './outcome-notice.ts'
 import {
   ConfigSlotMount, humanizePluginName, localizedPluginCopy, PluginPage, type ConfigFormGetter, type PluginConfigRenderSlot,
 } from './PluginPage.tsx'
@@ -168,6 +169,66 @@ function FeedsSection({
   )
 }
 
+function ShelfCardHit({
+  title,
+  glyph,
+  onOpen,
+  children,
+}: {
+  readonly title: string
+  readonly glyph: ReactNode
+  readonly onOpen: () => void
+  readonly children: ReactNode
+}): ReactNode {
+  return (
+    <button type="button" className={css.shelfHit} aria-label={title} onClick={onOpen}>
+      {glyph}
+      <span className={css.shelfBody}>
+        <span className={css.shelfTop}>
+          <span className={`${css.shelfTitle} ${css.trunc}`}>{title}</span>
+        </span>
+        {children}
+      </span>
+    </button>
+  )
+}
+
+function MarketPluginCard({
+  title,
+  desc,
+  glyph,
+  pills,
+  installed,
+  t,
+  onOpen,
+  onInstall,
+}: {
+  readonly title: string
+  readonly desc: string
+  readonly glyph: ReactNode
+  readonly pills: ReactNode
+  readonly installed: boolean
+  readonly t: CustomizeT
+  readonly onOpen: () => void
+  readonly onInstall: () => void
+}): ReactNode {
+  return (
+    <div className={css.shelfCard}>
+      <ShelfCardHit title={title} onOpen={onOpen} glyph={glyph}>
+        <span className={css.cardDs}>{desc}</span>
+      </ShelfCardHit>
+      <div className={css.shelfFooter}>
+        <span className={css.shelfPills}>{pills}</span>
+        <div className={css.shelfAct}>
+          {installed
+            ? <span className={css.state} data-v="muted">{t('installed')}</span>
+            : <Button size="sm" icon={IconDownloadOutlineRegular} onClick={onInstall}>{t('install')}</Button>}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function PluginShelfCard({
   t, item, onOpen, onEnable, onInstall,
 }: {
@@ -182,23 +243,23 @@ function PluginShelfCard({
   const sourcePill = item.tier === 'core' ? t('builtIn') : item.tier === 'workspace' ? t('space') : t('official')
   return (
     <div className={css.shelfCard} data-dim={item.installed && !item.on ? 'true' : undefined}>
-      <button type="button" className={css.shelfHit} aria-label={copy.name} onClick={onOpen}>
-        <SquircleGlyph
-          icon={pluginIcon(item)}
-          src={item.icon}
-          brand={connectorBrandOf(item)}
-          tone={iconToneOf(item)}
-          size="md"
-        />
-        <span className={css.shelfBody}>
-          <span className={css.shelfTop}>
-            <span className={`${css.shelfTitle} ${css.trunc}`}>{copy.name}</span>
-          </span>
-          {item.error !== undefined && item.error !== ''
-            ? <span className={css.rs} data-v="danger"><I icon={IconWarningTriangleOutlineRegular} size={12} /><span className={css.trunc}>{item.error}</span></span>
-            : copy.desc !== '' && <span className={css.cardDs}>{copy.desc}</span>}
-        </span>
-      </button>
+      <ShelfCardHit
+        title={copy.name}
+        onOpen={onOpen}
+        glyph={(
+          <SquircleGlyph
+            icon={pluginIcon(item)}
+            src={item.icon}
+            brand={connectorBrandOf(item)}
+            tone={iconToneOf(item)}
+            size="md"
+          />
+        )}
+      >
+        {item.error !== undefined && item.error !== ''
+          ? <span className={css.rs} data-v="danger"><I icon={IconWarningTriangleOutlineRegular} size={12} /><span className={css.trunc}>{item.error}</span></span>
+          : copy.desc !== '' && <span className={css.cardDs}>{copy.desc}</span>}
+      </ShelfCardHit>
       <div className={css.shelfFooter}>
         <span className={css.shelfPills}>
           <Badge v={item.tier === 'official' ? 'accent' : 'outline'}>{sourcePill}</Badge>
@@ -235,28 +296,28 @@ function ConnectorShelfCard({
   const toolCount = item.tools?.length ?? 0
   return (
     <div className={css.shelfCard} data-dim={off ? 'true' : undefined}>
-      <button type="button" className={css.shelfHit} aria-label={item.name} onClick={onOpen}>
-        <SquircleGlyph
-          icon={pluginIcon(item)}
-          src={item.icon}
-          brand={connectorBrandOf(item)}
-          tone={iconToneOf(item)}
-          size="md"
-        />
-        <span className={css.shelfBody}>
-          <span className={css.shelfTop}>
-            <span className={`${css.shelfTitle} ${css.trunc}`}>{item.name}</span>
+      <ShelfCardHit
+        title={item.name}
+        onOpen={onOpen}
+        glyph={(
+          <SquircleGlyph
+            icon={pluginIcon(item)}
+            src={item.icon}
+            brand={connectorBrandOf(item)}
+            tone={iconToneOf(item)}
+            size="md"
+          />
+        )}
+      >
+        {!off && needsAttention(item) ? (
+          <span className={css.rs} data-v={item.conn === 'error' ? 'danger' : undefined}>
+            <I icon={IconWarningTriangleOutlineRegular} size={12} />
+            <span className={css.trunc}>{item.connNote ?? t('needsSignIn')}</span>
           </span>
-          {!off && needsAttention(item) ? (
-            <span className={css.rs} data-v={item.conn === 'error' ? 'danger' : undefined}>
-              <I icon={IconWarningTriangleOutlineRegular} size={12} />
-              <span className={css.trunc}>{item.connNote ?? t('needsSignIn')}</span>
-            </span>
-          ) : (
-            <span className={css.cardDs}>{item.desc || t('connector')}</span>
-          )}
-        </span>
-      </button>
+        ) : (
+          <span className={css.cardDs}>{item.desc || t('connector')}</span>
+        )}
+      </ShelfCardHit>
       <div className={css.shelfFooter}>
         <span className={css.shelfPills}>
           <Badge v="outline">{item.transport === 'stdio' ? t('connectorTransportStdio') : t('connectorTransportHttp')}</Badge>
@@ -814,7 +875,7 @@ export function Customize({ t, useModel, useNav, useConfigSlots, renderSlot, mar
   const [marketState, setMarketState] = useState<'idle' | 'loading' | 'error'>('idle')
   const [page, setPage] = useState<OpenPage | null>(null)
   const [dialog, setDialog] = useState<Dlg | null>(null)
-  const [notice, setNotice] = useState<Notice | null>(null)
+  const { notice, setNotice, report, run } = useOutcomeNotice(t)
 
   useEffect(() => {
     if (nav.seq === 0) return
@@ -850,12 +911,6 @@ export function Customize({ t, useModel, useNav, useConfigSlots, renderSlot, mar
     return () => { cancelled = true }
   }, [view, market, q])
 
-  const report = (outcome: Outcome, done: string): Outcome => {
-    if (outcome.ok) setNotice({ text: done, tone: 'success', undo: outcome.undo })
-    else setNotice({ text: t(outcome.key), tone: 'danger' })
-    return outcome
-  }
-  const run = (work: Promise<Outcome>, done: string): Promise<Outcome> => work.then(outcome => report(outcome, done))
   const enable = (id: string, on: boolean): void => { void run(commands.setEnabled(id, on), on ? t('enabled') : t('disabled')) }
   const install = (id: string, options?: InstallPluginOptions): Promise<Outcome> =>
     run(options === undefined ? commands.install(id) : commands.install(id, options), t('installed'))
@@ -989,24 +1044,53 @@ export function Customize({ t, useModel, useNav, useConfigSlots, renderSlot, mar
     if (category === 'feeds') {
       return <FeedsSection t={t} configSlots={configSlots} renderSlot={renderSlot} getConfigForm={getConfigForm} searchQuery={q} />
     }
+    const renderPluginsGrid = (): ReactNode => (
+      <div className={css.shelfGrid}>
+        {filteredPlugins.map(item => (
+          <PluginShelfCard
+            key={item.id}
+            t={t}
+            item={item}
+            onOpen={() => { setPage({ kind: 'plugin', id: item.id }) }}
+            onEnable={enable}
+            onInstall={(id) => { void install(id) }}
+          />
+        ))}
+      </div>
+    )
+    const renderConnectorsGrid = (): ReactNode => (
+      <div className={css.shelfGrid}>
+        {filteredConnectors.map(item => (
+          <ConnectorShelfCard
+            key={item.id}
+            t={t}
+            item={item}
+            onOpen={() => { setPage({ kind: 'plugin', id: item.id }) }}
+            onEnable={enable}
+            onInstall={(id) => { void install(id) }}
+            onReauth={reauth}
+          />
+        ))}
+      </div>
+    )
+    const renderSkillsGrid = (): ReactNode => (
+      <div className={css.shelfGrid}>
+        {filteredSkills.map(skill => (
+          <SkillShelfCard
+            key={skill.id}
+            t={t}
+            skill={skill}
+            onOpen={() => { setPage({ kind: 'skill', id: skill.id }) }}
+            onToggle={(id, on) => { void run(commands.setSkillOn(id, on), on ? t('enabled') : t('disabled')) }}
+          />
+        ))}
+      </div>
+    )
     if (category === 'plugins') {
       if (filteredPlugins.length === 0) {
         return <EmptyState icon={IconSearchOutlineRegular} title={q === '' ? t('noPluginsInThisView') : t('noPluginsMatch', { q })} desc={t('tryAnotherKeywordOrLook')} />
       }
-      return (
-        <div className={css.shelfGrid}>
-          {filteredPlugins.map(item => (
-            <PluginShelfCard
-              key={item.id}
-              t={t}
-              item={item}
-              onOpen={() => { setPage({ kind: 'plugin', id: item.id }) }}
-              onEnable={enable}
-              onInstall={(id) => { void install(id) }}
-            />
-          ))}
-        </div>
-      )
+      return renderPluginsGrid()
     }
     if (category === 'connectors') {
       return (
@@ -1022,19 +1106,7 @@ export function Customize({ t, useModel, useNav, useConfigSlots, renderSlot, mar
               {filteredConnectors.length > 0 && (
                 <section>
                   <GroupHead label={t('connectedApps')} n={filteredConnectors.length} />
-                  <div className={css.shelfGrid}>
-                    {filteredConnectors.map(item => (
-                      <ConnectorShelfCard
-                        key={item.id}
-                        t={t}
-                        item={item}
-                        onOpen={() => { setPage({ kind: 'plugin', id: item.id }) }}
-                        onEnable={enable}
-                        onInstall={(id) => { void install(id) }}
-                        onReauth={reauth}
-                      />
-                    ))}
-                  </div>
+                  {renderConnectorsGrid()}
                 </section>
               )}
               {availableTemplates.length > 0 && (
@@ -1077,17 +1149,7 @@ export function Customize({ t, useModel, useNav, useConfigSlots, renderSlot, mar
           {filteredSkills.length === 0 ? (
             <EmptyState icon={IconSearchOutlineRegular} title={t('noSkillsMatch', { q })} desc={t('tryAnotherKeywordOrCreate')} action={<Button onClick={() => { setDialog({ kind: 'skill' }) }}>{t('newSkill')}</Button>} />
           ) : (
-            <div className={css.shelfGrid}>
-              {filteredSkills.map(skill => (
-                <SkillShelfCard
-                  key={skill.id}
-                  t={t}
-                  skill={skill}
-                  onOpen={() => { setPage({ kind: 'skill', id: skill.id }) }}
-                  onToggle={(id, on) => { void run(commands.setSkillOn(id, on), on ? t('enabled') : t('disabled')) }}
-                />
-              ))}
-            </div>
+            renderSkillsGrid()
           )}
         </>
       )
@@ -1104,52 +1166,19 @@ export function Customize({ t, useModel, useNav, useConfigSlots, renderSlot, mar
         {filteredPlugins.length > 0 && (
           <section>
             <GroupHead label={t('filterPlugins')} n={filteredPlugins.length} />
-            <div className={css.shelfGrid}>
-              {filteredPlugins.map(item => (
-                <PluginShelfCard
-                  key={item.id}
-                  t={t}
-                  item={item}
-                  onOpen={() => { setPage({ kind: 'plugin', id: item.id }) }}
-                  onEnable={enable}
-                  onInstall={(id) => { void install(id) }}
-                />
-              ))}
-            </div>
+            {renderPluginsGrid()}
           </section>
         )}
         {filteredConnectors.length > 0 && (
           <section>
             <GroupHead label={t('filterConnectors')} n={filteredConnectors.length} />
-            <div className={css.shelfGrid}>
-              {filteredConnectors.map(item => (
-                <ConnectorShelfCard
-                  key={item.id}
-                  t={t}
-                  item={item}
-                  onOpen={() => { setPage({ kind: 'plugin', id: item.id }) }}
-                  onEnable={enable}
-                  onInstall={(id) => { void install(id) }}
-                  onReauth={reauth}
-                />
-              ))}
-            </div>
+            {renderConnectorsGrid()}
           </section>
         )}
         {filteredSkills.length > 0 && (
           <section>
             <GroupHead label={t('filterSkills')} n={filteredSkills.length} />
-            <div className={css.shelfGrid}>
-              {filteredSkills.map(skill => (
-                <SkillShelfCard
-                  key={skill.id}
-                  t={t}
-                  skill={skill}
-                  onOpen={() => { setPage({ kind: 'skill', id: skill.id }) }}
-                  onToggle={(id, on) => { void run(commands.setSkillOn(id, on), on ? t('enabled') : t('disabled')) }}
-                />
-              ))}
-            </div>
+            {renderSkillsGrid()}
           </section>
         )}
         {showFeedsCard && (
@@ -1212,53 +1241,45 @@ export function Customize({ t, useModel, useNav, useConfigSlots, renderSlot, mar
                   {shownBundles.map((item) => {
                     const copy = localizedPluginCopy(item, t)
                     return (
-                      <div className={css.shelfCard} key={item.id}>
-                        <button type="button" className={css.shelfHit} aria-label={copy.name} onClick={() => { setPage({ kind: 'plugin', id: item.id }) }}>
-                          <SquircleGlyph icon={pluginIcon(item)} src={item.icon} brand={connectorBrandOf(item)} tone={iconToneOf(item)} size="md" />
-                          <span className={css.shelfBody}>
-                            <span className={css.shelfTop}><span className={`${css.shelfTitle} ${css.trunc}`}>{copy.name}</span></span>
-                            <span className={css.cardDs}>{copy.desc}</span>
-                          </span>
-                        </button>
-                        <div className={css.shelfFooter}>
-                          <span className={css.shelfPills}>
+                      <MarketPluginCard
+                        key={item.id}
+                        title={copy.name}
+                        desc={copy.desc}
+                        glyph={<SquircleGlyph icon={pluginIcon(item)} src={item.icon} brand={connectorBrandOf(item)} tone={iconToneOf(item)} size="md" />}
+                        pills={(
+                          <>
                             <Badge v={item.tier === 'official' ? 'accent' : 'outline'}>{item.tier === 'workspace' ? t('community') : t('official')}</Badge>
                             {item.category !== undefined && <Badge v="outline">{t(CATEGORY_KEYS[item.category])}</Badge>}
                             {item.exp === true && <Badge v="info">{t('experimental')}</Badge>}
-                          </span>
-                          <div className={css.shelfAct}>
-                            {item.installed
-                              ? <span className={css.state} data-v="muted">{t('installed')}</span>
-                              : <Button size="sm" icon={IconDownloadOutlineRegular} onClick={() => { void install(item.id) }}>{t('install')}</Button>}
-                          </div>
-                        </div>
-                      </div>
+                          </>
+                        )}
+                        installed={item.installed}
+                        t={t}
+                        onOpen={() => { setPage({ kind: 'plugin', id: item.id }) }}
+                        onInstall={() => { void install(item.id) }}
+                      />
                     )
                   })}
                   {shownRemoteMarket.map((entry) => {
                     const copy = marketCopy(entry, t)
                     return (
-                      <div className={css.shelfCard} key={`market:${entry.id}`}>
-                        <button type="button" className={css.shelfHit} aria-label={copy.name} onClick={() => { setPage({ kind: 'plugin', id: entry.id, marketEntry: entry }) }}>
-                          <SquircleGlyph icon={pluginIcon({ id: entry.id, kind: 'plugin', pkg: entry.id })} tone={entry.official ? 'brand' : 'devtools'} size="md" />
-                          <span className={css.shelfBody}>
-                            <span className={css.shelfTop}><span className={`${css.shelfTitle} ${css.trunc}`}>{copy.name}</span></span>
-                            <span className={css.cardDs}>{copy.desc}</span>
-                          </span>
-                        </button>
-                        <div className={css.shelfFooter}>
-                          <span className={css.shelfPills}>
+                      <MarketPluginCard
+                        key={`market:${entry.id}`}
+                        title={copy.name}
+                        desc={copy.desc}
+                        glyph={<SquircleGlyph icon={pluginIcon({ id: entry.id, kind: 'plugin', pkg: entry.id })} tone={entry.official ? 'brand' : 'devtools'} size="md" />}
+                        pills={(
+                          <>
                             <Badge v={entry.official ? 'accent' : 'outline'}>{entry.official ? t('official') : t('community')}</Badge>
                             <Badge v="outline">{entry.indexTitle ?? t('marketRegistry')}</Badge>
                             {entry.version !== undefined && <span className={`${css.tnum} ${css.caption}`}>{entry.version}</span>}
-                          </span>
-                          <div className={css.shelfAct}>
-                            {entry.installed
-                              ? <span className={css.state} data-v="muted">{t('installed')}</span>
-                              : <Button size="sm" icon={IconDownloadOutlineRegular} onClick={() => { void install(entry.id, entry.spec === undefined ? undefined : { spec: entry.spec }) }}>{t('install')}</Button>}
-                          </div>
-                        </div>
-                      </div>
+                          </>
+                        )}
+                        installed={entry.installed}
+                        t={t}
+                        onOpen={() => { setPage({ kind: 'plugin', id: entry.id, marketEntry: entry }) }}
+                        onInstall={() => { void install(entry.id, entry.spec === undefined ? undefined : { spec: entry.spec }) }}
+                      />
                     )
                   })}
                 </div>

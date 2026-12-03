@@ -8,7 +8,7 @@ import {
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
 import type { AccountSectionInjected } from './AccountSection.tsx'
 import { SignOutDialog } from './SignOutDialog.tsx'
-import { SignInDialog } from './SignInDialog.tsx'
+import { pickAccountOAuthProps, SignInDialog } from './SignInDialog.tsx'
 import { AccountAvatar } from './AccountAvatar.tsx'
 import { AccountNoticeStack } from './AccountNotice.tsx'
 import css from './AccountMenu.module.css'
@@ -130,11 +130,8 @@ export function AccountMenu(props: AccountMenuProps) {
       start={start} cancel={cancel} clearLoginFailure={clearLoginFailure} registerAccount={registerAccount}
       reauthenticating={account.view?.expired === true}
       switchingAccount={switchingAccount}
-      signInWithPassword={signInWithPassword} startOAuth={startOAuth}
-      {...(configureOAuthProvider === undefined ? {} : { configureOAuthProvider })}
-      {...(configureAndStartOAuth === undefined ? {} : { configureAndStartOAuth })}
-      {...(signInWithVerifiedToken === undefined ? {} : { signInWithVerifiedToken })}
-      {...(startDeviceFlow === undefined ? {} : { startDeviceFlow })}
+      signInWithPassword={signInWithPassword}
+      {...pickAccountOAuthProps({ startOAuth, configureOAuthProvider, configureAndStartOAuth, signInWithVerifiedToken, startDeviceFlow })}
       recovery={recovery} t={t}
       close={() => { setSwitchingAccount(false); showLogin(false) }}
       useApiKey={() => { setSwitchingAccount(false); showLogin(false); openOnboarding('cantilune-official') }} />}

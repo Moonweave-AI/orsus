@@ -176,6 +176,22 @@ export function DocPage(props: DocPageProps): ReactNode {
     return renderInline(block.text, people, docs, onOpen, onOpenFile, onOpenTask)
   }
 
+  const docReferenceChip = (
+    kind: 'page' | 'wiki',
+    label: string,
+    target: string,
+    linked: DocEntity | undefined,
+  ): lab.InlineChipSpec => {
+    const parsedIcon = parseDocIcon(linked?.icon)
+    return {
+      kind,
+      label: label || linked?.title || target,
+      ...(parsedIcon?.kind === 'emoji' ? { iconEmoji: parsedIcon.value } : {}),
+      ...(parsedIcon?.kind === 'image' ? { iconImage: parsedIcon.src } : {}),
+      ...(parsedIcon?.kind === 'lucide' && parsedIcon.hex ? { iconColor: parsedIcon.hex } : {}),
+    }
+  }
+
   const renderInlineChip = useCallback((token: lab.InlineRefToken): lab.InlineChipSpec => {
     switch (token.kind) {
       case 'mention': {
@@ -195,26 +211,12 @@ export function DocPage(props: DocPageProps): ReactNode {
         return { kind: 'file', label: token.label, title: token.target }
       case 'page': {
         const linked = docs.find(candidate => candidate.id === token.target)
-        const parsedIcon = parseDocIcon(linked?.icon)
-        return {
-          kind: 'page',
-          label: token.label || linked?.title || token.target,
-          ...(parsedIcon?.kind === 'emoji' ? { iconEmoji: parsedIcon.value } : {}),
-          ...(parsedIcon?.kind === 'image' ? { iconImage: parsedIcon.src } : {}),
-          ...(parsedIcon?.kind === 'lucide' && parsedIcon.hex ? { iconColor: parsedIcon.hex } : {}),
-        }
+        return docReferenceChip('page', token.label, token.target, linked)
       }
       case 'wiki': {
         const needle = token.target.trim().toLowerCase()
         const linked = docs.find(candidate => candidate.trashed !== true && (candidate.id === token.target || candidate.title.trim().toLowerCase() === needle))
-        const parsedIcon = parseDocIcon(linked?.icon)
-        return {
-          kind: 'wiki',
-          label: token.label || linked?.title || token.target,
-          ...(parsedIcon?.kind === 'emoji' ? { iconEmoji: parsedIcon.value } : {}),
-          ...(parsedIcon?.kind === 'image' ? { iconImage: parsedIcon.src } : {}),
-          ...(parsedIcon?.kind === 'lucide' && parsedIcon.hex ? { iconColor: parsedIcon.hex } : {}),
-        }
+        return docReferenceChip('wiki', token.label, token.target, linked)
       }
       case 'task':
         return { kind: 'task', label: token.label }

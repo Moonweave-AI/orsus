@@ -72,15 +72,13 @@ export function useKinds(
  * @param props - container props.
  * @returns the page element.
  */
-export function ProjectsContainer(props: ContainerProps) {
-  const snapshot = props.useSnapshot(state => state)
-  const state = useKinds(props, snapshot, ['project', 'task', 'label', 'view', 'milestone', 'person'], ['comment', 'attachment', 'run', 'inbox', 'doc'])
-  const { act, t, locale, now, openInboxItem, openProjects, openCalendar, openDoc, openTaskSession } = props
-  const run =
-    useCallback((call: Call, force: boolean):
-    Promise<StoreResult> => act(call.action, call.input as JsonValue, force ? { force } : undefined), [act])
-  const { activity, undo } = props
-  const model = useMemo(
+function useWorkModel(props: ContainerProps, snapshot: Parameters<typeof buildModel>[0]) {
+  const { act, t, locale, now, activity, undo, openInboxItem, openProjects, openCalendar, openDoc, openTaskSession } = props
+  const run = useCallback(
+    (call: Call, force: boolean): Promise<StoreResult> => act(call.action, call.input as JsonValue, force ? { force } : undefined),
+    [act],
+  )
+  return useMemo(
     () => buildModel(snapshot, dayOf(now()), run, t, locale, {
       activity,
       undo,
@@ -92,6 +90,12 @@ export function ProjectsContainer(props: ContainerProps) {
     }),
     [snapshot, now, run, t, locale, activity, undo, openInboxItem, openProjects, openCalendar, openDoc, openTaskSession],
   )
+}
+
+export function ProjectsContainer(props: ContainerProps) {
+  const snapshot = props.useSnapshot(state => state)
+  const state = useKinds(props, snapshot, ['project', 'task', 'label', 'view', 'milestone', 'person'], ['comment', 'attachment', 'run', 'inbox', 'doc'])
+  const model = useWorkModel(props, snapshot)
   return (
     <WorkProvider model={model}>
       <ProjectsPage
@@ -99,7 +103,7 @@ export function ProjectsContainer(props: ContainerProps) {
         onRetry={props.refetch}
         onCreateRequest={props.onCreateRequest}
         onProjectCrumb={props.onProjectCrumb}
-        openDoc={openDoc}
+        openDoc={props.openDoc}
       />
     </WorkProvider>
   )
@@ -113,25 +117,10 @@ export function ProjectsContainer(props: ContainerProps) {
 export function CalendarContainer(props: ContainerProps) {
   const snapshot = props.useSnapshot(state => state)
   const state = useKinds(props, snapshot, ['block', 'task', 'project', 'label', 'milestone', 'person'], ['inbox', 'run', 'comment', 'attachment', 'doc'])
-  const { act, t, locale, now, openInboxItem, openProjects, openCalendar, openDoc, openTaskSession } = props
-  const run = useCallback((call: Call, force: boolean): Promise<StoreResult> => (
-    act(call.action, call.input as JsonValue, force ? { force } : undefined)
-  ), [act])
-  const model = useMemo(
-    () => buildModel(snapshot, dayOf(now()), run, t, locale, {
-      activity: props.activity,
-      undo: props.undo,
-      ...(openInboxItem === undefined ? {} : { openInboxItem }),
-      ...(openProjects === undefined ? {} : { openProjects }),
-      ...(openCalendar === undefined ? {} : { openCalendar }),
-      ...(openDoc === undefined ? {} : { openDoc }),
-      ...(openTaskSession === undefined ? {} : { openTaskSession }),
-    }),
-    [snapshot, now, run, t, locale, props.activity, props.undo, openInboxItem, openProjects, openCalendar, openDoc, openTaskSession],
-  )
+  const model = useWorkModel(props, snapshot)
   return (
     <WorkProvider model={model}>
-      <CalendarPage state={state} onRetry={props.refetch} openDoc={openDoc} />
+      <CalendarPage state={state} onRetry={props.refetch} openDoc={props.openDoc} />
     </WorkProvider>
   )
 }

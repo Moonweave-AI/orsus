@@ -237,6 +237,22 @@ export function OverviewLauncher(props: OverviewLauncherProps): ReactNode {
     })
   }
 
+  const renderTabFocusRow = (tabId: TabId, icon: ReactNode, label: string) => (
+    <button
+      key={tabId}
+      type="button"
+      className={css.overviewRow}
+      onClick={() => {
+        if (activeSessionId !== undefined) {
+          runAndClose(() => { focusTab(activeSessionId, tabId) })
+        }
+      }}
+    >
+      {icon}
+      <span className={css.overviewRowLabel}>{label}</span>
+    </button>
+  )
+
   const popover = open && typeof document !== 'undefined'
     ? createPortal(
       <div
@@ -346,20 +362,10 @@ export function OverviewLauncher(props: OverviewLauncherProps): ReactNode {
             <span className={css.overviewCountPill}>{sideChatTabs.length}</span>
           </div>
           {sideChatTabs.length > 0
-            ? sideChatTabs.slice(0, 4).map((entry, idx) => (
-              <button
-                key={entry.tabId}
-                type="button"
-                className={css.overviewRow}
-                onClick={() => {
-                  if (activeSessionId !== undefined) {
-                    runAndClose(() => { focusTab(activeSessionId, entry.tabId) })
-                  }
-                }}
-              >
-                <MessageSquarePlus size={14} className={css.overviewRowIcon} aria-hidden="true" />
-                <span className={css.overviewRowLabel}>{`${t('tab.sideChat')} #${idx + 1}`}</span>
-              </button>
+            ? sideChatTabs.slice(0, 4).map((entry, idx) => renderTabFocusRow(
+              entry.tabId,
+              <MessageSquarePlus size={14} className={css.overviewRowIcon} aria-hidden="true" />,
+              `${t('tab.sideChat')} #${idx + 1}`,
             ))
             : (
               <button
@@ -381,20 +387,10 @@ export function OverviewLauncher(props: OverviewLauncherProps): ReactNode {
             <span>{t('overview.backgroundTasks')}</span>
             <span className={css.overviewCountPill}>{backgroundTaskCount}</span>
           </div>
-          {terminalTabs.slice(0, 2).map((entry, idx) => (
-            <button
-              key={entry.tabId}
-              type="button"
-              className={css.overviewRow}
-              onClick={() => {
-                if (activeSessionId !== undefined) {
-                  runAndClose(() => { focusTab(activeSessionId, entry.tabId) })
-                }
-              }}
-            >
-              <Terminal size={14} className={css.overviewRowIcon} aria-hidden="true" />
-              <span className={css.overviewRowLabel}>{`${t('guide.task.terminal')} #${idx + 1}`}</span>
-            </button>
+          {terminalTabs.slice(0, 2).map((entry, idx) => renderTabFocusRow(
+            entry.tabId,
+            <Terminal size={14} className={css.overviewRowIcon} aria-hidden="true" />,
+            `${t('guide.task.terminal')} #${idx + 1}`,
           ))}
           {jobRows.slice(0, 3).map(job => (
             <button

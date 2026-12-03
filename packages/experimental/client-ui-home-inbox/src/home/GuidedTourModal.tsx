@@ -18,15 +18,9 @@ import css from './GuidedTourModal.module.css'
 
 const FIRST_STEP: TourStepMeta = { id: 'home', panel: 'home' }
 
-/** Props of {@link GuidedTourModal}. */
-export interface GuidedTourModalProps {
+/** Shared callbacks and translator accepted by {@link GuidedTourModal} and {@link GuidedTourOverlay}. */
+export interface GuidedTourSharedProps {
   readonly t: HomeTranslate
-  /** Whether the modal is visible. */
-  readonly open: boolean
-  /** Zero-based index of the current tour step (0..4). */
-  readonly step: number
-  /** Live Space entity counts and model readiness. */
-  readonly status: TourSpaceStatus
   /** Execute a workspace action such as `createDoc`, `writeDoc`, `createAgent`, `createProject`, or `createTask`. */
   readonly run: (action: string, input: JsonValue) => Promise<HomeOutcome>
   /** Move to another step index. */
@@ -45,19 +39,20 @@ export interface GuidedTourModalProps {
   readonly onOpenAutomations?: (() => void) | undefined
 }
 
+/** Props of {@link GuidedTourModal}. */
+export interface GuidedTourModalProps extends GuidedTourSharedProps {
+  /** Whether the modal is visible. */
+  readonly open: boolean
+  /** Zero-based index of the current tour step (0..4). */
+  readonly step: number
+  /** Live Space entity counts and model readiness. */
+  readonly status: TourSpaceStatus
+}
+
 /** Props of {@link GuidedTourOverlay}, which mounts the tour in `shell.overlay`. */
-export interface GuidedTourOverlayProps {
-  readonly t: HomeTranslate
+export interface GuidedTourOverlayProps extends GuidedTourSharedProps {
   readonly useTour: SnapshotSelectorHook<TourState>
   readonly useStatus: SnapshotSelectorHook<TourSpaceStatus>
-  readonly run: (action: string, input: JsonValue) => Promise<HomeOutcome>
-  readonly onStepChange: (step: number) => void
-  readonly onClose: () => void
-  readonly onFinish?: (() => void) | undefined
-  readonly onNavigatePanel?: ((panel: string) => void) | undefined
-  readonly onOpenModels?: (() => void) | undefined
-  readonly onOpenDoc?: ((docId: string) => void) | undefined
-  readonly onOpenAutomations?: (() => void) | undefined
 }
 
 interface StepError {
@@ -214,6 +209,29 @@ export function GuidedTourModal({
 
   const currentError = stepError?.step === current.id ? stepError : null
 
+  const renderCreatedBadge = (shown: boolean): ReactNode => (
+    shown ? (
+      <span className={css.feedbackOk} role="status">
+        <IconCheckCircleFillRegular size={15} />
+        {t('tour.created')}
+      </span>
+    ) : null
+  )
+
+  const renderStepError = (allowOpenModels = false): ReactNode => (
+    currentError !== null ? (
+      <div className={css.feedbackErr} role="alert">
+        <IconWarningTriangleOutlineRegular size={14} />
+        <span className={allowOpenModels ? css.grow : undefined}>{currentError.message}</span>
+        {allowOpenModels && currentError.needsModel === true && onOpenModels !== undefined && (
+          <lab.Button v="ghost" size="xs" onClick={() => { dismiss(); onOpenModels() }}>
+            {t('tour.step.home.openModels')}
+          </lab.Button>
+        )}
+      </div>
+    ) : null
+  )
+
   const renderStatusBadge = (): ReactNode => {
     if (current.id === 'home') {
       if (status.modelsConfigured) {
@@ -284,12 +302,7 @@ export function GuidedTourModal({
               </>
             )}
           </div>
-          {currentError !== null && (
-            <div className={css.feedbackErr} role="alert">
-              <IconWarningTriangleOutlineRegular size={14} />
-              <span>{currentError.message}</span>
-            </div>
-          )}
+          {renderStepError()}
         </div>
       )
     }
@@ -314,24 +327,9 @@ export function GuidedTourModal({
               onClick={() => { void createStarterAgent() }}>
               {busyStep === 'agents' ? t('tour.creating') : t('tour.step.agents.action')}
             </lab.Button>
-            {createdAgent && (
-              <span className={css.feedbackOk} role="status">
-                <IconCheckCircleFillRegular size={15} />
-                {t('tour.created')}
-              </span>
-            )}
+            {renderCreatedBadge(createdAgent)}
           </div>
-          {currentError !== null && (
-            <div className={css.feedbackErr} role="alert">
-              <IconWarningTriangleOutlineRegular size={14} />
-              <span className={css.grow}>{currentError.message}</span>
-              {currentError.needsModel === true && onOpenModels !== undefined && (
-                <lab.Button v="ghost" size="xs" onClick={() => { dismiss(); onOpenModels() }}>
-                  {t('tour.step.home.openModels')}
-                </lab.Button>
-              )}
-            </div>
-          )}
+          {renderStepError(true)}
         </div>
       )
     }
@@ -356,19 +354,9 @@ export function GuidedTourModal({
               onClick={() => { void createStarterWork() }}>
               {busyStep === 'projects' ? t('tour.creating') : t('tour.step.projects.action')}
             </lab.Button>
-            {createdWork && (
-              <span className={css.feedbackOk} role="status">
-                <IconCheckCircleFillRegular size={15} />
-                {t('tour.created')}
-              </span>
-            )}
+            {renderCreatedBadge(createdWork)}
           </div>
-          {currentError !== null && (
-            <div className={css.feedbackErr} role="alert">
-              <IconWarningTriangleOutlineRegular size={14} />
-              <span>{currentError.message}</span>
-            </div>
-          )}
+          {renderStepError()}
         </div>
       )
     }

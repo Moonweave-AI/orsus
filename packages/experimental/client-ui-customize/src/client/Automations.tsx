@@ -9,6 +9,7 @@ import type { SnapshotSelectorHook } from '@moonweaveai/dsh-client-ui-slots'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import type { AutomationDraft, AutomationHistoryEntry, AutomationItem, CustomizeController, CustomizeModel, Outcome } from './controller.ts'
 import type { CustomizeKey, CustomizeT } from './locales.ts'
+import { useOutcomeNotice } from './outcome-notice.ts'
 import css from './Customize.module.css'
 
 const {
@@ -22,12 +23,6 @@ type ActionCardKind = 'ask-resident' | 'http' | 'mcp-call' | 'notify'
 type ChatSource = 'wechat' | 'qq' | 'space-chat' | 'all'
 type WorkspaceEventKind = 'record.created' | 'record.status.changed' | 'record.due' | 'mention'
 type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
-
-type Notice = {
-  readonly text: string
-  readonly tone?: 'success' | 'danger' | undefined
-  readonly undo?: (() => Promise<Outcome>) | undefined
-}
 
 function httpPreset(
   key: 'qq-onebot' | 'wecom' | 'feishu' | 'custom',
@@ -876,13 +871,7 @@ export function AutomationsPage({ t, useModel, commands }: AutomationsPageProps)
   const [filter, setFilter] = useState<AutoFilter>('all')
   const [sel, setSel] = useState('')
   const [dialog, setDialog] = useState<AutoDialog | null>(null)
-  const [notice, setNotice] = useState<Notice | null>(null)
-  const report = (outcome: Outcome, done: string): Outcome => {
-    if (outcome.ok) setNotice({ text: done, tone: 'success', undo: outcome.undo })
-    else setNotice({ text: t(outcome.key), tone: 'danger' })
-    return outcome
-  }
-  const run = (work: Promise<Outcome>, done: string): Promise<Outcome> => work.then(outcome => report(outcome, done))
+  const { notice, setNotice, report, run } = useOutcomeNotice(t)
   const selAuto = model.automations.find(item => item.id === sel)
   const peekResize = useResizable({ id: 'automations-peek', initial: 440, min: 320, max: 760, edge: 'start', maxRatio: 0.5 })
   const moreItems = [

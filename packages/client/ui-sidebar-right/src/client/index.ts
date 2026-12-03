@@ -20,6 +20,7 @@
  * guide registers through those stages unmodified, exactly as a type shipped
  * from another package does — `ui-sidebar-documentpreview` is the live proof.
  */
+import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-client-shortcuts/client'
 import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
 import { AssistantLauncher, AssistantConversation, AssistantTitle } from './assistant.tsx'
@@ -301,10 +302,7 @@ export function apply(ctx: ClientContext): void {
         controller.toggleExpanded()
         return
       }
-      const existing = ctx.uiSession.adapter.current.getSnapshot().key as SessionId | undefined
-        ?? ctx.sessions.list.getSnapshot().ids[0]
-      const workspaceId = ctx.workspaces.list.getSnapshot().items[0]?.workspaceId
-      const sessionId = existing ?? await ctx.sessions.create(workspaceId === undefined ? {} : { workspaceId })
+      const sessionId = await resolveOrCreateSidebarSession(ctx)
       pendingExpandSession = sessionId
       views.select(sessionId)
       if (adoptedActions.has(sessionId)) {
@@ -435,4 +433,17 @@ export function apply(ctx: ClientContext): void {
       adoptions.clear()
     }
   }, 'ui-sidebar-right: seats and shipped tab type')
+}
+
+/**
+ * Return the active or first known session, creating one in the first workspace when none exist.
+ * @param ctx - Client context carrying `uiSession`, `sessions`, and `workspaces`.
+ * @returns The resolved or newly created session id.
+ */
+export function resolveOrCreateSidebarSession(ctx: Context): Promise<SessionId> {
+  const existing = ctx.uiSession.adapter.current.getSnapshot().key as SessionId | undefined
+    ?? ctx.sessions.list.getSnapshot().ids[0]
+  if (existing !== undefined) return Promise.resolve(existing)
+  const workspaceId = ctx.workspaces.list.getSnapshot().items[0]?.workspaceId
+  return ctx.sessions.create(workspaceId === undefined ? {} : { workspaceId })
 }

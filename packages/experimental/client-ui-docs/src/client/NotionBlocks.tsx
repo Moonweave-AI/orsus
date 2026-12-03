@@ -161,15 +161,20 @@ function SyncedBlockCard({
   )
 }
 
-function ImageBlockCard({
-  block, t, onUpdate,
-}: {
+interface MediaBlockCardProps {
   readonly block: Block
   readonly t: DocsT
   readonly onUpdate: (nextText: string) => void
-}): ReactNode {
+}
+
+function useMediaUrlBlock(block: Block) {
   const payload = parseBlockPayload<{ url: string; caption: string }>(block.text, { url: '', caption: '' })
   const [urlDraft, setUrlDraft] = useState(payload.url)
+  return { payload, urlDraft, setUrlDraft }
+}
+
+function ImageBlockCard({ block, t, onUpdate }: MediaBlockCardProps): ReactNode {
+  const { payload, urlDraft, setUrlDraft } = useMediaUrlBlock(block)
   const [lightboxOpen, setLightboxOpen] = useState(false)
   const portalRoot = typeof document === 'undefined' ? null : document.body
 
@@ -244,15 +249,8 @@ function ImageBlockCard({
   )
 }
 
-function VideoBlockCard({
-  block, t, onUpdate,
-}: {
-  readonly block: Block
-  readonly t: DocsT
-  readonly onUpdate: (nextText: string) => void
-}): ReactNode {
-  const payload = parseBlockPayload<{ url: string; caption: string }>(block.text, { url: '', caption: '' })
-  const [urlDraft, setUrlDraft] = useState(payload.url)
+function VideoBlockCard({ block, t, onUpdate }: MediaBlockCardProps): ReactNode {
+  const { payload, urlDraft, setUrlDraft } = useMediaUrlBlock(block)
   const embed = parseVideoEmbed(payload.url)
 
   return (

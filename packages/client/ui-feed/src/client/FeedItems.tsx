@@ -415,6 +415,18 @@ export function FeedItem({ item, itemRef = item.ref, origin, readItem, t }: Item
     )
   }
 
+  const renderCardBody = () => (
+    <>
+      <h3 id={titleId} className={css.itemTitle}>
+        {href ? <a className={css.itemLink} href={href} target="_blank" rel="noreferrer">{item.title}</a> : item.title}
+      </h3>
+      {renderMetadata()}
+      {excerpt && content?.kind !== 'summary' && <p className={`${css.itemSummary} ${css.clamp2}`}>{excerpt}</p>}
+      {renderFooter()}
+      {renderReaderDrawer()}
+    </>
+  )
+
   if (mediaType === 'video') {
     return (
       <article className={`${css.itemCard} ${css.videoCard}`} data-media-type="video">
@@ -447,13 +459,7 @@ export function FeedItem({ item, itemRef = item.ref, origin, readItem, t }: Item
           )}
         </button>
         <div className={css.cardBody}>
-          <h3 id={titleId} className={css.itemTitle}>
-            {href ? <a className={css.itemLink} href={href} target="_blank" rel="noreferrer">{item.title}</a> : item.title}
-          </h3>
-          {renderMetadata()}
-          {excerpt && content?.kind !== 'summary' && <p className={`${css.itemSummary} ${css.clamp2}`}>{excerpt}</p>}
-          {renderFooter()}
-          {renderReaderDrawer()}
+          {renderCardBody()}
         </div>
       </article>
     )
@@ -481,13 +487,7 @@ export function FeedItem({ item, itemRef = item.ref, origin, readItem, t }: Item
           </div>
         )}
         <div className={css.cardBody}>
-          <h3 id={titleId} className={css.itemTitle}>
-            {href ? <a className={css.itemLink} href={href} target="_blank" rel="noreferrer">{item.title}</a> : item.title}
-          </h3>
-          {renderMetadata()}
-          {excerpt && content?.kind !== 'summary' && <p className={`${css.itemSummary} ${css.clamp2}`}>{excerpt}</p>}
-          {renderFooter()}
-          {renderReaderDrawer()}
+          {renderCardBody()}
         </div>
         {renderLightbox()}
       </article>

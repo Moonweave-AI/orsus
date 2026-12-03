@@ -423,18 +423,19 @@ export class DocsController {
                 values[k] = typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' ? v : [...v]
               }
             }
-            return {
+            const cloned: Record<string, JsonValue> = {
               title: r.title,
               status: r.status,
               owner: r.owner,
               date: r.date,
               area: [...r.area],
               risk: r.risk,
-              ...(r.note === undefined ? {} : { note: r.note }),
-              ...(r.task === undefined ? {} : { task: r.task }),
-              ...(r.hue === undefined ? {} : { hue: r.hue }),
-              ...(r.values === undefined ? {} : { values }),
             }
+            if (r.note !== undefined) cloned['note'] = r.note
+            if (r.task !== undefined) cloned['task'] = r.task
+            if (r.hue !== undefined) cloned['hue'] = r.hue
+            if (r.values !== undefined) cloned['values'] = values
+            return cloned
           }),
         })
         if (!imported.ok) return imported

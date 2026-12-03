@@ -4,44 +4,11 @@
  */
 
 import { createElement, type ReactNode } from 'react'
-import {
-  BookOpen, Bug, Calendar, CheckSquare, Code2, Compass, Database, FileText, Flame, Folder, Landmark, Layers,
-  Map as MapIcon, NotebookPen, Rocket, ScrollText, ShieldCheck, Table, Table2, Terminal, Timer, Users, Wallet, Wrench,
-  type LucideIcon,
-} from 'lucide-react'
-import { ICON_COLOR_MAP, VECTOR_ICON_MAP, type IconColorKey } from './icon-catalog.ts'
+import { FileText, Folder, Table2, type LucideIcon } from 'lucide-react'
+import { DOC_ICONS, ICON_COLOR_MAP, VECTOR_ICON_MAP, type DocIconKey, type IconColorKey } from './icon-catalog.ts'
 import type { DocEntity } from './types.ts'
 
-/** Named monochrome Lucide icons a doc can pick or receive from the Host. */
-export const DOC_ICONS = {
-  'rocket': Rocket,
-  'map': MapIcon,
-  'shield-check': ShieldCheck,
-  'table-2': Table2,
-  'table': Table,
-  'database': Database,
-  'notebook-pen': NotebookPen,
-  'scroll-text': ScrollText,
-  'layers': Layers,
-  'bug': Bug,
-  'wrench': Wrench,
-  'landmark': Landmark,
-  'wallet': Wallet,
-  'users': Users,
-  'calendar': Calendar,
-  'timer': Timer,
-  'book-open': BookOpen,
-  'file-text': FileText,
-  'folder': Folder,
-  'code': Code2,
-  'terminal': Terminal,
-  'flame': Flame,
-  'compass': Compass,
-  'check-square': CheckSquare,
-} as const satisfies Record<string, LucideIcon>
-
-/** Valid named icon keys in {@link DOC_ICONS}. */
-export type DocIconKey = keyof typeof DOC_ICONS
+export { DOC_ICONS, type DocIconKey }
 
 const KIND_ICON: Readonly<Record<DocEntity['kind'], LucideIcon>> = {
   page: FileText,

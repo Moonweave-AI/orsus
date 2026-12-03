@@ -266,6 +266,36 @@ function selectionWithCatalogReasoning(
   }
 }
 
+function matchProviderModelInGroups(
+  groups: readonly ModelCatalogGroupFace[],
+  provider: string,
+  model: string,
+  effort: string | undefined,
+  exactModelFallback?: string,
+): SessionModelSelection | undefined {
+  for (const group of groups) {
+    if (group.id !== provider) continue
+    const match = group.models.find(entry => entry.id === model)
+    if (match !== undefined) return selectionWithCatalogReasoning(group, match, effort)
+  }
+  if (exactModelFallback !== undefined) {
+    for (const group of groups) {
+      const match = group.models.find(entry => entry.id === exactModelFallback)
+      if (match !== undefined) return selectionWithCatalogReasoning(group, match, effort)
+    }
+  }
+  const lowerProvider = provider.toLowerCase()
+  const lowerModel = model.toLowerCase()
+  for (const group of groups) {
+    if (group.id.toLowerCase() !== lowerProvider) continue
+    const match = group.models.find(entry => entry.id.toLowerCase() === lowerModel)
+    if (match !== undefined) return selectionWithCatalogReasoning(group, match, effort)
+  }
+  return groups.length === 0
+    ? { provider, model, ...(effort === undefined ? {} : { reasoningEffort: effort }) }
+    : undefined
+}
+
 /**
  * Parse a Resident's configured model specification and match it against the loaded catalog groups
  * so provider, model id, and default reasoning effort align with an exact routable catalog entry.
@@ -283,21 +313,7 @@ export function resolveResidentModelSelection(
     const model = spec.model.trim()
     const effort = spec.reasoningEffort?.trim() || undefined
     if (provider === '' || model === '') return undefined
-    for (const group of groups) {
-      if (group.id !== provider) continue
-      const match = group.models.find(entry => entry.id === model)
-      if (match !== undefined) return selectionWithCatalogReasoning(group, match, effort)
-    }
-    const lowerProvider = provider.toLowerCase()
-    const lowerModel = model.toLowerCase()
-    for (const group of groups) {
-      if (group.id.toLowerCase() !== lowerProvider) continue
-      const match = group.models.find(entry => entry.id.toLowerCase() === lowerModel)
-      if (match !== undefined) return selectionWithCatalogReasoning(group, match, effort)
-    }
-    return groups.length === 0
-      ? { provider, model, ...(effort === undefined ? {} : { reasoningEffort: effort }) }
-      : undefined
+    return matchProviderModelInGroups(groups, provider, model, effort)
   }
   const trimmed = spec.trim()
   if (trimmed === '') return undefined
@@ -306,23 +322,7 @@ export function resolveResidentModelSelection(
     const provider = trimmed.slice(0, slash).trim()
     const model = trimmed.slice(slash + 1).trim()
     if (provider === '' || model === '') return undefined
-    for (const group of groups) {
-      if (group.id !== provider) continue
-      const match = group.models.find(entry => entry.id === model)
-      if (match !== undefined) return selectionWithCatalogReasoning(group, match, undefined)
-    }
-    for (const group of groups) {
-      const match = group.models.find(entry => entry.id === trimmed)
-      if (match !== undefined) return selectionWithCatalogReasoning(group, match, undefined)
-    }
-    const lowerProvider = provider.toLowerCase()
-    const lowerModel = model.toLowerCase()
-    for (const group of groups) {
-      if (group.id.toLowerCase() !== lowerProvider) continue
-      const match = group.models.find(entry => entry.id.toLowerCase() === lowerModel)
-      if (match !== undefined) return selectionWithCatalogReasoning(group, match, undefined)
-    }
-    return groups.length === 0 ? { provider, model } : undefined
+    return matchProviderModelInGroups(groups, provider, model, undefined, trimmed)
   }
   for (const group of groups) {
     const match = group.models.find(entry => entry.id === trimmed)
@@ -461,6 +461,70 @@ function AgentPickerMenu({
   return typeof document === 'undefined' ? content : createPortal(content, document.body)
 }
 
+type ActionToastOutcome = {
+  readonly ok: boolean
+  readonly reason?: { readonly params?: Record<string, unknown> }
+}
+
+/**
+ * Run a workspace or agent-selection action and surface any failure via the error toast.
+ * @param promise - Action outcome or promise resolving to an action outcome.
+ * @param push - Toast dispatcher.
+ * @param fallbackTitle - Localized fallback error message when the result carries no message.
+ */
+export function runWithActionErrorToast(
+  promise: Promise<ActionToastOutcome | undefined> | ActionToastOutcome | void,
+  push: (toast: { v: 'error'; title: string }) => void,
+  fallbackTitle: string,
+): void {
+  void Promise.resolve(promise).then((result) => {
+    if (result !== undefined && !result.ok) {
+      const msg = result.reason !== undefined
+        && typeof result.reason.params?.['message'] === 'string'
+        && result.reason.params['message'].trim() !== ''
+        ? result.reason.params['message']
+        : fallbackTitle
+      push({ v: 'error', title: msg })
+    }
+  }).catch(() => {
+    push({ v: 'error', title: fallbackTitle })
+  })
+}
+
+function createAgentPicker(params: {
+  readonly sessionId: SessionId | undefined
+  readonly currentAgentId: string
+  readonly options: ReturnType<typeof buildMenuOptions>
+  readonly selection: SessionAgentSelectionStore
+  readonly onSyncSessionModel: SessionModelSync | undefined
+  readonly lastObservedModelRef: {
+    current: { readonly sessionId: string; readonly agentId: string; readonly model: string | undefined } | null
+  }
+  readonly lastAutoSyncedRef: { current: string | null }
+  readonly setOpen: (open: boolean) => void
+  readonly push: (toast: { v: 'error'; title: string }) => void
+  readonly fallbackTitle: string
+}): (agentId: string) => void {
+  return (agentId: string): void => {
+    params.setOpen(false)
+    const picked = params.options.find(option => option.id === agentId)
+    const switched = agentId !== params.currentAgentId
+    if (
+      params.sessionId !== undefined
+      && params.onSyncSessionModel !== undefined
+      && picked !== undefined
+      && picked.builtin !== true
+      && picked.model !== undefined
+      && switched
+    ) {
+      params.lastObservedModelRef.current = { sessionId: params.sessionId, agentId: picked.id, model: picked.model }
+      params.lastAutoSyncedRef.current = `${params.sessionId}:${picked.id}:${picked.model}`
+      void Promise.resolve(params.onSyncSessionModel(params.sessionId, picked.model, { reason: 'agent-switch' })).catch(() => undefined)
+    }
+    runWithActionErrorToast(params.selection.select(params.sessionId, agentId), params.push, params.fallbackTitle)
+  }
+}
+
 function activityBadgeText(activity: lab.Activity, t: SessionTranslate): string | null {
   switch (activity) {
     case 'thinking': return t('activityThinking')
@@ -527,33 +591,18 @@ export function WorkspaceAgentChip(props: WorkspaceAgentChipProps): ReactNode {
     void Promise.resolve(onSyncSessionModel(sessionId, active.model, { reason: 'init' })).catch(() => undefined)
   }, [active.builtin, active.id, active.model, onSyncSessionModel, sessionId])
   const options = buildMenuOptions(agents, t)
-  const pickAgent = (agentId: string): void => {
-    setOpen(false)
-    const picked = options.find(option => option.id === agentId)
-    const switched = agentId !== active.id
-    if (
-      sessionId !== undefined
-      && onSyncSessionModel !== undefined
-      && picked !== undefined
-      && picked.builtin !== true
-      && picked.model !== undefined
-      && switched
-    ) {
-      lastObservedModelRef.current = { sessionId, agentId: picked.id, model: picked.model }
-      lastAutoSyncedRef.current = `${sessionId}:${picked.id}:${picked.model}`
-      void Promise.resolve(onSyncSessionModel(sessionId, picked.model, { reason: 'agent-switch' })).catch(() => undefined)
-    }
-    void Promise.resolve(selection.select(sessionId, agentId)).then((result) => {
-      if (result !== undefined && !result.ok) {
-        const msg = 'reason' in result && typeof result.reason.params?.['message'] === 'string' && result.reason.params['message'].trim() !== ''
-          ? result.reason.params['message']
-          : t('actionFailed')
-        push({ v: 'error', title: msg })
-      }
-    }).catch(() => {
-      push({ v: 'error', title: t('actionFailed') })
-    })
-  }
+  const pickAgent = createAgentPicker({
+    sessionId,
+    currentAgentId: active.id,
+    options,
+    selection,
+    onSyncSessionModel,
+    lastObservedModelRef,
+    lastAutoSyncedRef,
+    setOpen,
+    push,
+    fallbackTitle: t('actionFailed'),
+  })
   return (
     <div className={css.agentChipWrap} ref={root}>
       <button
@@ -695,33 +744,18 @@ export function SessionHeaderAgent(props: SessionHeaderAgentProps): ReactNode {
     )
   }
   const options = buildMenuOptions(agents, t)
-  const pickAgent = (agentId: string): void => {
-    setOpen(false)
-    const picked = options.find(option => option.id === agentId)
-    const switched = agentId !== current.id
-    if (
-      sessionId !== undefined
-      && onSyncSessionModel !== undefined
-      && picked !== undefined
-      && picked.builtin !== true
-      && picked.model !== undefined
-      && switched
-    ) {
-      lastObservedModelRef.current = { sessionId, agentId: picked.id, model: picked.model }
-      lastAutoSyncedRef.current = `${sessionId}:${picked.id}:${picked.model}`
-      void Promise.resolve(onSyncSessionModel(sessionId, picked.model, { reason: 'agent-switch' })).catch(() => undefined)
-    }
-    void Promise.resolve(selection.select(sessionId, agentId)).then((result) => {
-      if (result !== undefined && !result.ok) {
-        const msg = 'reason' in result && typeof result.reason.params?.['message'] === 'string' && result.reason.params['message'].trim() !== ''
-          ? result.reason.params['message']
-          : t('actionFailed')
-        push({ v: 'error', title: msg })
-      }
-    }).catch(() => {
-      push({ v: 'error', title: t('actionFailed') })
-    })
-  }
+  const pickAgent = createAgentPicker({
+    sessionId,
+    currentAgentId: current.id,
+    options,
+    selection,
+    onSyncSessionModel,
+    lastObservedModelRef,
+    lastAutoSyncedRef,
+    setOpen,
+    push,
+    fallbackTitle: t('actionFailed'),
+  })
   return (
     <div className={css.agentChipWrap} ref={root}>
       <button
