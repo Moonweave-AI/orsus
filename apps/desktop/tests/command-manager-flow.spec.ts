@@ -23,9 +23,13 @@ vi.mock('node:child_process', async (importOriginal) => {
   const invoke = async (file: string, args: string[], options: ExecFileOptions) => {
     if (file !== '/usr/bin/osascript') return execute(file, args, options)
     external.elevations++
-    // Exercise AppleScript's real stdout/error transport without authorizing an OS mutation.
-    return execute(file, external.cancelAuthorization ? ['-e', 'error number -128']
-      : ['-e', args[1]!.replace(' with administrator privileges', ''), ...args.slice(2)], options)
+    // Never start the real osascript: it can raise an administrator prompt or wait on the OS.
+    // The stand-in runs the worker directly and reproduces osascript's stdout and cancellation (-128) results.
+    if (external.cancelAuthorization) {
+      throw Object.assign(new Error('osascript failed'), { stdout: '', stderr: 'execution error: User canceled. (-128)\n' })
+    }
+    const [node, entry, operation, expected] = args.slice(2) as [string, string, string, string]
+    return execute(node, [entry, operation, ...expected === '' ? [] : [expected]], options)
   }
   return { ...actual, execFile: Object.assign(vi.fn(), { [promisify.custom]: invoke }) }
 })

@@ -310,4 +310,4 @@ it.each([false, true])('starts welcome onboarding without carrying update focus 
   expect(state.showWorkspace).toHaveBeenCalledOnce()
   expect(state.focusWorkspace).toHaveBeenCalledOnce()
 
-})
+}, 30_000) // The first case pays the cold transform of the main.ts module graph (about 8s on macOS), not a hang.
