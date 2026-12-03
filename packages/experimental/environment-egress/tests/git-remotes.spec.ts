@@ -45,7 +45,7 @@ function open(
   })
 }
 
-interface SendOptions { method?: string; headers?: Record<string, string>; body?: Buffer | string }
+interface SendOptions { method?: string; headers?: Record<string, string>; body?: Buffer | string | undefined }
 
 async function send(target: Target, path: string, options: SendOptions = {}): Promise<Reply> {
   return await new Promise((resolve, reject) => {
