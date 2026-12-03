@@ -12,7 +12,10 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { ConfinedArgv, SandboxMode } from '@moonweaveai/dsh-sandbox'
 import type { Config } from '../src/index.ts'
 import { PythonPtcRuntime } from '../src/index.ts'
+import { describeWithManagedPython, probeManagedPython } from './managed-python.ts'
 import { createRuntimeContext } from './setup.ts'
+
+const managedPython = probeManagedPython()
 
 /** Probe the provider independently so a Python launch regression cannot skip confinement tests. */
 const sandboxUsable = await (async () => {
@@ -48,7 +51,7 @@ function confinement(argv: readonly string[]): ConfinedArgv {
   }
 }
 
-describe('Python file sandbox', () => {
+describe('Python file sandbox — dependency gating', () => {
   it.each(['sandbox', 'sandboxPolicy'] as const)('does not register without the required %s service', async (missing) => {
     const ctx = new Context()
     onTestFinished(async () => { await ctx.fiber.dispose() })
@@ -60,7 +63,9 @@ describe('Python file sandbox', () => {
     await ctx.plugin(PythonPtcRuntime)
     expect(ctx.get('ptcRuntime')).toBeUndefined()
   })
+})
 
+describeWithManagedPython(managedPython, 'Python file sandbox', () => {
   it.skipIf(!sandboxUsable)('denies direct Python writes under the standing read-only policy', async () => {
     const { run, cwd } = await setup()
     const target = join(cwd, 'protected.txt')

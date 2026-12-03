@@ -1,6 +1,10 @@
 import { EventEmitter } from 'node:events'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
-import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest'
+import type { Config } from '../src/index.ts'
 import { createRuntimeContext } from './setup.ts'
 
 /**
@@ -11,11 +15,28 @@ import { createRuntimeContext } from './setup.ts'
 const { execFileSyncMock, spawnMock } = vi.hoisted(() => ({ execFileSyncMock: vi.fn(), spawnMock: vi.fn() }))
 vi.mock('node:child_process', async (importOriginal) => {
   const original = await importOriginal<typeof import('node:child_process')>()
-  execFileSyncMock.mockImplementation(original.execFileSync)
+  execFileSyncMock.mockImplementation(() => 'cpython 3 12 0\n')
   return { ...original, execFileSync: execFileSyncMock, spawn: spawnMock }
 })
 
 const { PythonPtcRuntime } = await import('../src/index.ts')
+
+let stubDir = ''
+let stubPython = ''
+
+beforeAll(() => {
+  stubDir = mkdtempSync(join(tmpdir(), 'dsh-boot-write-py-'))
+  stubPython = join(stubDir, 'python3.12')
+  writeFileSync(stubPython, '#!/bin/sh\necho "cpython 3 12 0"\n', { mode: 0o755 })
+})
+
+afterAll(() => {
+  if (stubDir !== '') rmSync(stubDir, { recursive: true, force: true })
+})
+
+function mountRuntime(ctx: Awaited<ReturnType<typeof createRuntimeContext>>, config: Config = {}) {
+  return ctx.plugin(PythonPtcRuntime, { pythonBin: stubPython, ...config })
+}
 
 /** A `child_process.ChildProcess` stand-in whose fd-3 pipe rejects every write. */
 function fakeChildWithThrowingFd3(): EventEmitter {
@@ -150,7 +171,7 @@ describe('PythonPtcRuntime — controlled subprocess pipes', () => {
       setImmediate(() => child.emit('error', error))
       return child
     })
-    await ctx.plugin(PythonPtcRuntime)
+    await mountRuntime(ctx)
     const result = await ctx.ptcRuntime.run(ctx.ptcRuntime.resolve({ program: 'return 42', bindings: [] }))
     expect(result.error?.kind).toBe(runnerEvidence ? 'sandbox-unavailable' : 'worker-exit')
     expect(result.sandbox).toEqual({ mode: 'read-only', denied: false, enforcement: 'partial' })
@@ -170,7 +191,7 @@ describe('PythonPtcRuntime — controlled subprocess pipes', () => {
       return child
     })
     const ctx = await createRuntimeContext()
-    await ctx.plugin(PythonPtcRuntime)
+    await mountRuntime(ctx)
     const result = await ctx.ptcRuntime.run(ctx.ptcRuntime.resolve({ program: 'return 42', bindings: [] }))
     expect(result.error?.kind).toBe('worker-exit')
     expect(result.error?.message).toContain('failed to load python bootstrap')
@@ -204,7 +225,7 @@ describe('PythonPtcRuntime — controlled subprocess pipes', () => {
       })
       return child
     })
-    await ctx.plugin(PythonPtcRuntime)
+    await mountRuntime(ctx)
     const result = await ctx.ptcRuntime.run(ctx.ptcRuntime.resolve({ program: 'return 42', bindings: [] }))
     expect(result.error?.kind).toBe('sandbox-unavailable')
     expect(result.error?.message).toContain('sandbox-fatal: permission denied')
@@ -229,7 +250,7 @@ describe('PythonPtcRuntime — controlled subprocess pipes', () => {
     }
     spawnMock.mockImplementation(() => { spawned.resolve(undefined); return child })
     const ctx = await createRuntimeContext()
-    const fiber = await ctx.plugin(PythonPtcRuntime)
+    const fiber = await mountRuntime(ctx)
     const runtime = ctx.ptcRuntime as InstanceType<typeof PythonPtcRuntime>
     const run = runtime.run(runtime.resolve({
       program: 'return 1',
@@ -273,10 +294,10 @@ describe('PythonPtcRuntime — controlled subprocess pipes', () => {
 
   it('force-kills a version probe that exceeds its load-time deadline', async () => {
     const ctx = await createRuntimeContext()
-    const fiber = await ctx.plugin(PythonPtcRuntime)
+    const fiber = await mountRuntime(ctx)
 
     expect(execFileSyncMock).toHaveBeenCalledWith(
-      expect.any(String),
+      stubPython,
       expect.arrayContaining(['-I', '-c']),
       expect.objectContaining({ timeout: 5_000, killSignal: 'SIGKILL' }),
     )
@@ -292,7 +313,7 @@ describe('PythonPtcRuntime — controlled subprocess pipes', () => {
     // constructs. This test would see that rejection; the fix makes it resolve.
     spawnMock.mockImplementation(() => fakeChildWithThrowingFd3())
     const ctx = await createRuntimeContext()
-    const fiber = await ctx.plugin(PythonPtcRuntime)
+    const fiber = await mountRuntime(ctx)
     const runtime = ctx.ptcRuntime as InstanceType<typeof PythonPtcRuntime>
 
     const result = await runtime.run(runtime.resolve({ program: 'return 1', bindings: [] }))
@@ -307,7 +328,7 @@ describe('PythonPtcRuntime — controlled subprocess pipes', () => {
       throw Object.assign(new Error('EMFILE: too many open files'), { code: 'EMFILE' })
     })
     const ctx = await createRuntimeContext()
-    const fiber = await ctx.plugin(PythonPtcRuntime)
+    const fiber = await mountRuntime(ctx)
     const runtime = ctx.ptcRuntime as InstanceType<typeof PythonPtcRuntime>
     const result = await runtime.run(runtime.resolve({ program: 'return 1', bindings: [] }))
     expect(result.error?.kind).toBe('worker-exit')
@@ -321,7 +342,7 @@ describe('PythonPtcRuntime — controlled subprocess pipes', () => {
     // worker-exit rather than reject run() or leave it hanging.
     spawnMock.mockImplementation(() => fakeChildWithAckThenThrowingFd3())
     const ctx = await createRuntimeContext()
-    const fiber = await ctx.plugin(PythonPtcRuntime)
+    const fiber = await mountRuntime(ctx)
     const runtime = ctx.ptcRuntime as InstanceType<typeof PythonPtcRuntime>
 
     const result = await runtime.run(runtime.resolve({ program: 'return 1', bindings: [] }))
@@ -338,7 +359,7 @@ describe('PythonPtcRuntime — controlled subprocess pipes', () => {
     // worker-exit from that event.
     spawnMock.mockImplementation(() => fakeChildWithAsyncSpawnError())
     const ctx = await createRuntimeContext()
-    const fiber = await ctx.plugin(PythonPtcRuntime)
+    const fiber = await mountRuntime(ctx)
     const runtime = ctx.ptcRuntime as InstanceType<typeof PythonPtcRuntime>
 
     const result = await runtime.run(runtime.resolve({ program: 'return 1', bindings: [] }))
@@ -365,7 +386,7 @@ describe('PythonPtcRuntime — controlled subprocess pipes', () => {
       return fake.child
     })
     const ctx = await createRuntimeContext()
-    const fiber = await ctx.plugin(PythonPtcRuntime, { maxWallMs: 3000 })
+    const fiber = await mountRuntime(ctx, { maxWallMs: 3000 })
     const runtime = ctx.ptcRuntime as InstanceType<typeof PythonPtcRuntime>
 
     const result = await runtime.run(runtime.resolve({
