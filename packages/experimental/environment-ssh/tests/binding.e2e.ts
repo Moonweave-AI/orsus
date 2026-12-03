@@ -1,0 +1,87 @@
+/** Opt-in acceptance: existing SSH helper behavior through the environment binding, on a disposable POSIX SSH workspace. */
+import { readFileSync } from 'node:fs'
+import { Context } from '@moonweaveai/cordis'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
+import {
+  Config as EnvironmentConfig,
+  createEnvironmentPlugin,
+  type EnvironmentLease,
+  type RemoteHelperConnection,
+} from '@moonweaveai/dsh-experimental-environment'
+import { SshConnection, type Config as SshConfig } from '@moonweaveai/dsh-ssh'
+import { RemoteOperationError } from '@moonweaveai/dsh-ssh/protocol'
+import { describe, expect, it } from 'vitest'
+import { z } from 'zod'
+import { Config, createEnvironmentSshPlugin, sshConnectionLinks, sshImageRef } from '../src/index.ts'
+
+const configPath = process.env.DSH_SSH_TEST_CONFIG
+const enabled = configPath !== undefined && process.platform !== 'win32'
+
+function sshConnection(connection: RemoteHelperConnection) {
+  if (connection.kind !== 'remote-helper') throw new Error(`expected a remote-helper connection, got ${connection.kind}`)
+  return connection
+}
+
+async function remoteErrorCode(operation: Promise<unknown>): Promise<string | undefined> {
+  try {
+    await operation
+  } catch (error: unknown) {
+    if (error instanceof RemoteOperationError) return error.code
+    throw error
+  }
+  return undefined
+}
+
+describe.skipIf(!enabled)('POSIX SSH runtime through the environment binding', () => {
+  it('answers helper requests exactly as a direct SSH connection does and cleans up on destroy', async () => {
+    const { host, ...aliasConfig } = JSON.parse(readFileSync(configPath as string, 'utf8')) as SshConfig
+    const clock = createFakeClock(new Date())
+    const ctx = new Context()
+    await mountMemoryStorageDomain(ctx, { media: new MemoryStorageMedia() })
+    await ctx.plugin(createEnvironmentPlugin({ clock }), EnvironmentConfig({ providers: ['ssh'] }))
+    await ctx.plugin(createEnvironmentSshPlugin({ links: sshConnectionLinks }), Config({ aliases: { [host]: aliasConfig } }))
+    const direct = new Context()
+    const baseline = direct.plugin(SshConnection, { host, ...aliasConfig })
+    let lease: EnvironmentLease | undefined
+    try {
+      await baseline
+      const spec = await ctx.environments.resolve({ provider: 'ssh', image: sshImageRef(host) })
+      const record = await ctx.environments.provision(spec, { kind: 'human', id: 'e2e' }, { kind: 'system', id: 'e2e' })
+      lease = await ctx.environments.lease(record.id, { id: 'e2e-turn', kind: 'session', priority: 'work' })
+      const bound = sshConnection(lease.connection)
+      expect(bound.transport).toBe('ssh')
+
+      const request = async (method: string, params: unknown) => ({
+        bound: await bound.request(method, params),
+        direct: await direct.ssh.request(method, params, z.unknown()),
+      })
+      const resolved = await request('fs.resolve', { path: aliasConfig.workspace })
+      expect(resolved.bound).toEqual(resolved.direct)
+      const target = resolved.bound as { targetKey: string }
+      expect(target.targetKey).toBe(aliasConfig.workspace)
+
+      const stat = await request('fs.stat', { target })
+      expect(stat.bound).toEqual(stat.direct)
+      expect(stat.bound).toMatchObject({ type: 'directory' })
+      const listing = await request('fs.list', { target })
+      expect(listing.bound).toEqual(listing.direct)
+
+      const missing = await request('fs.resolve', { path: `${aliasConfig.workspace}/environment-ssh-missing`, cwd: undefined })
+      const missingTarget = missing.bound
+      const codes = await Promise.all([
+        remoteErrorCode(bound.request('fs.readText', { target: missingTarget })),
+        remoteErrorCode(direct.ssh.request('fs.readText', { target: missingTarget }, z.unknown())),
+      ])
+      expect(codes[0]).toBe('FS_NOT_FOUND')
+      expect(codes[0]).toBe(codes[1])
+
+      await ctx.environments.destroy(record.id, { kind: 'system', id: 'e2e' }, { keepVolumes: false })
+      expect(lease.active).toBe(false)
+      await expect(bound.request('fs.stat', { target })).rejects.toThrow()
+    } finally {
+      if (lease?.active === true) await lease.release()
+      await direct.fiber.dispose()
+      await ctx.fiber.dispose()
+    }
+  }, 60_000)
+})
