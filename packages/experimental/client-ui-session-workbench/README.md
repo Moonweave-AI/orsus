@@ -67,11 +67,11 @@ The Host half serves the routes from [`src/index.ts`](src/index.ts), with path c
 <a id="model-experience"></a>
 ## Model Experience
 
-None, as this package registers no model inputs or tools.
+Indirectly, through `ctx.conversation.send`, `ReviewTab` submits inline comments formatted as `<path>` or `<path>:<line>` plus the comment text as ordinary user messages, and `SideChatTab` hosts a parallel Session whose messages reach the model through normal user submission; this package registers no system prompts or tools.
 
 #### KV Cache effect
 
-None.
+None directly; submitted review comments append ordinary user turns without rewriting earlier prompt tokens, and Side Question runs in an independent Session.
 
 ## Known Limitations and Deferred Work
 

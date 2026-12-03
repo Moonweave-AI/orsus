@@ -67,11 +67,11 @@ Host 部分从 [`src/index.ts`](src/index.ts) 提供这些路由，路径限制�
 <a id="model-experience"></a>
 ## 模型体验
 
-无，因为本包没有注册模型输入或工具。
+间接通过 `ctx.conversation.send` 影响模型：`ReviewTab` 将按 `<path>` 或 `<path>:<line>` 加上评论正文格式化的内联评论作为普通用户消息提交到 Session，`SideChatTab` 承载一个并行 Session，其消息通过正常用户提交到达模型；本包不注册系统提示词或工具。
 
 #### KV Cache 影响
 
-无。
+无直接影响；提交的评审评论仅追加普通用户轮次，不会改写先前提示词 token，Side Question 则在独立的 Session 中运行。
 
 ## 已知限制与延期工作
 
