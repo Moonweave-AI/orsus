@@ -8,7 +8,7 @@ import { z } from 'zod'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import { CHAT_REF_KINDS, ChannelId, ChatMessageId, SpaceChat, type ChatDelivery, type ChatMessage, type ChatRef } from '@moonweaveai/dsh-experimental-space-chat'
 import {
-  EntityId, type ActionDefinition, type ActorRef, type CollabCoordinatorService, type CollabHumanVerdict,
+  EntityId, type ActionDefinition, type ActorRef, type CollabCoordinatorService, type CollabDispatchRequest, type CollabHumanVerdict,
   type EntityFilter, type EntityPage, type WorkspaceActor, type WorkspaceDomainService, type WorkspaceEntity,
 } from '@moonweaveai/dsh-experimental-workspace-domain'
 import { lookupCollabCoordinator, type CollabCoordinatorHandle } from './collab-coordinator.ts'
@@ -199,7 +199,7 @@ function humanNamesMap(c: CommsContext, members: readonly ({ kind: 'human'; prin
   const names: Record<string, string> = {}
   for (const member of members) {
     if (member.kind !== 'human') continue
-    const displayName = c.registry.getPrincipal(member.principal)?.displayName?.trim()
+    const displayName = c.registry.getPrincipal(member.principal)?.displayName.trim()
     names[member.principal] = displayName && displayName !== '' ? displayName : member.principal
   }
   return names
@@ -260,7 +260,7 @@ export function resolveMentionedActors(c: CommsContext, conv: string, actor: Wor
     const isAgentSelf = actor.kind === 'agent' && member.resident === actor.id
     const ref: Extract<ActorRef, { kind: 'agent' }> = { kind: 'agent', resident: member.resident }
     if (!isAgentSelf) eligibleAgents.set(member.resident, ref)
-    const displayName = c.residents.get(member.resident)?.name?.trim()
+    const displayName = c.residents.get(member.resident)?.name.trim()
     if (displayName !== undefined && displayName !== '') {
       pushCandidate(ref, displayName, true, isAgentSelf)
     }
@@ -460,10 +460,10 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
           }
           return isRetired(c, member.resident) ? [] : [{ kind: 'agent', resident: member.resident }]
         })
-        const dispatchReq = {
+        const dispatchReq: CollabDispatchRequest = {
           spaceId: actor.spaceId,
           threadId: conv,
-          threadKind: (channel.scope.kind === 'dm' ? 'dm' : 'group') as 'dm' | 'group',
+          threadKind: channel.scope.kind === 'dm' ? 'dm' : 'group',
           author: toActorRef(actor),
           text,
           mentionedActors: combinedActors,

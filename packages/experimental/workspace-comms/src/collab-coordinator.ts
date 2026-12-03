@@ -752,7 +752,7 @@ export function createCollabCoordinator(ctx: Context, c: CommsContext): CollabCo
     if (view === undefined) return undefined
     const parts = [
       view.charter.role?.title ?? '',
-      view.charter.purpose ?? '',
+      view.charter.purpose,
       ...view.charter.accountabilities,
       ...view.charter.domains.map(domain => typeof domain === 'string' ? domain : domain.id),
     ].filter(part => part.trim() !== '')
@@ -795,7 +795,7 @@ export function createCollabCoordinator(ctx: Context, c: CommsContext): CollabCo
     const map: Record<string, string> = {}
     for (const member of channel.members) {
       if (member.kind !== 'human') continue
-      const displayName = c.registry.getPrincipal(member.principal)?.displayName?.trim()
+      const displayName = c.registry.getPrincipal(member.principal)?.displayName.trim()
       map[member.principal] = displayName && displayName !== '' ? displayName : member.principal
     }
     return map
@@ -1362,11 +1362,11 @@ export function createCollabCoordinator(ctx: Context, c: CommsContext): CollabCo
           },
         }
       },
-    } satisfies ActionDefinition<z.infer<typeof respondCollabStepInput>, ReturnType<typeof plain>>),
+    } satisfies ActionDefinition<z.infer<typeof respondCollabStepInput>>),
   ]
 
   const inbox = ctx.get('humanInbox') ?? c.inbox
-  if (typeof inbox?.onChange === 'function') {
+  if (typeof inbox.onChange === 'function') {
     stops.push(inbox.onChange(onInboxChange))
   }
 

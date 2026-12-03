@@ -313,7 +313,7 @@ describe('CollabCoordinator end-to-end mixed human-agent execution', () => {
       expect(updates.length).toBeGreaterThanOrEqual(4)
       stopWatch()
     } finally {
-      await attached.dispose()
+      attached.dispose()
     }
   })
 
@@ -392,7 +392,7 @@ describe('CollabCoordinator end-to-end mixed human-agent execution', () => {
       expect(settled?.status).toBe('stopped')
       expect(settled?.steps.every(step => step.status === 'stopped')).toBe(true)
     } finally {
-      await attached.dispose()
+      attached.dispose()
     }
   })
 
@@ -421,7 +421,7 @@ describe('CollabCoordinator end-to-end mixed human-agent execution', () => {
       expect(listed.some(item => item.waveId === taskWave.waveId && item.sourceKind === 'task')).toBe(true)
       expect(host.ctx.spaceChat).toBeInstanceOf(SpaceChat)
     } finally {
-      await attached.dispose()
+      attached.dispose()
     }
   })
 
@@ -536,7 +536,7 @@ describe('CollabCoordinator end-to-end mixed human-agent execution', () => {
       expect(failedSnap?.status).toBe('failed')
       expect(failedSnap?.steps.every(step => step.status === 'failed')).toBe(true)
     } finally {
-      await attached.dispose()
+      attached.dispose()
     }
   })
 })

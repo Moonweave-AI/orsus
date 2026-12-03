@@ -278,6 +278,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   const residentSyncQueue = new Map<string, Promise<void>>()
   const titleSyncQueue = new Map<string, Promise<void>>()
   let closed = false
+  const isClosed = (): boolean => closed
 
   const enqueueResidentSync = (residentId: ResidentId, work: () => Promise<void>): void => {
     const previous = residentSyncQueue.get(residentId) ?? Promise.resolve()
@@ -369,7 +370,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     const wantedAutonomy = normalizeAutonomyMode(autonomyVectorOf(view.charter.autonomy))
     if (wantedAutonomy === undefined) return
     const targetPreset = autonomyModeToPreset(wantedAutonomy)
-    const presets = ctx.get('permissionPresets' as never) as {
+    const presets = ctx.get('permissionPresets' as string) as {
       readonly names?: readonly string[]
       current?(session: Agent['session']): string
       set?(session: Agent['session'], preset: string): void
@@ -419,7 +420,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
           if (subject !== agent) return ''
           const view = currentView()
           if (view === undefined) return ''
-          return formatBoundIdentity(view, residents?.roleTitles?.(view.id), id => residents?.get(id))
+          return formatBoundIdentity(view, residents?.roleTitles(view.id), id => residents?.get(id))
         },
       }))
     }
@@ -655,13 +656,13 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
         enqueueResidentSync(residentId, async () => {
           const view = ctx.get('residents')?.get(residentId)
           if (view?.state !== 'active') return
-          if (view.charter.capabilities?.model?.trim() === nextModel) return
+          if (view.charter.capabilities?.model.trim() === nextModel) return
           const managerActor = managerActorFor(view.charter.personaPage.spaceId)
           if (managerActor === undefined) return
           const result = await ctx.workspaceDomain.act('updateAgent', { id: residentId, patch: { model: nextModel } }, managerActor)
           if (result.ok) return
-          if (result.status === 'invalid' && result.reason?.key === 'act.unknown-action') {
-            const agentManagement = ctx.get('agentManagement' as never) as AgentManagementUpdateFace | undefined
+          if (result.status === 'invalid' && result.reason.key === 'act.unknown-action') {
+            const agentManagement = ctx.get('agentManagement' as string) as AgentManagementUpdateFace | undefined
             if (typeof agentManagement?.update === 'function') {
               await agentManagement.update(
                 { principalId: managerActor.id, spaceId: managerActor.spaceId },
@@ -728,7 +729,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
             const fresh = domain.table('session').get(rowId)
             if (fresh === undefined || fresh.title === rawTitle) continue
             await domain.table('session').put(fresh.id, { ...fresh, title: rawTitle })
-            if (closed) return
+            if (isClosed()) return
             c.workspace.announce(fresh.spaceId, [bumpPatch(c, SESSION_KIND, fresh.id)])
           }
         })

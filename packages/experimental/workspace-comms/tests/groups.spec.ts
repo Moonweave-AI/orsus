@@ -326,7 +326,7 @@ describe('group liveActivities, activeWave, and chat-reply-bridge streaming tele
       revs: new RevisionBook(stubDomain as never, () => {}),
       workspace: {
         announce: (_space: string, patches: readonly { readonly id: string }[]) => {
-          for (const p of patches) announcements.push(String(p.id))
+          for (const p of patches) announcements.push(p.id)
         },
       } as never,
       deliverAnswer: () => false,
