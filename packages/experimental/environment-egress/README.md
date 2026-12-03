@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Mounts `ctx.egress` (`EgressService`) to control all network egress and credential injection for isolated agent environments without TLS interception. A per-environment Host reverse proxy on a mounted Unix socket and optional `gateway.cantilune.internal` endpoint routes `/<service>/…` to configured HTTPS upstreams, resolving credentials per request from `ctx.credentials`, and serves `/_git/credential` for an in-image `git` credential helper. A per-environment forward proxy inspects `CONNECT` hosts, cleartext TLS ClientHello SNI, and DNS queries to enforce `balanced`, `strict`, or `disabled` postures, per-environment allow/deny lists, live approved widenings, and automatic taint-to-`strict` switching while emitting every decision to `egress/audit`.
+Lets isolated agent environments call approved HTTPS APIs, run `git` over HTTPS, and reach allowed hosts without holding credential values or a TLS-intercepting CA. A per-environment credential gateway injects secrets on the Host-to-upstream hop, and a forward proxy and DNS forwarder enforce `balanced`, `strict`, or `disabled` postures with live approved widenings and taint-to-`strict` switching. Every decision reaches `egress/audit`. Choose it for any environment that needs outbound access. Containers still need a route to the Host listeners, which this package cannot provide alone.
 
 ## Table of Contents
 
@@ -57,20 +57,22 @@ Choose this package whenever isolated agent environments (`environment-docker` o
 |---|---|---|
 | `posture` | `'balanced'` | Base egress posture filled by `resolve()` (`'balanced'`, `'strict'`, or `'disabled'`); tainted turns always enforce `'strict'`. |
 | `socketRoot`, `containerSocketPath` | `$XDG_RUNTIME_DIR` or tmpdir, `'/run/cantilune-egress/gateway.sock'` | Host directory for per-environment Unix sockets and the in-container bind-mount target. |
-| `gatewayHostname`, `gatewayTcpHost`, `gatewayTcpPort`, `gatewayAdvertiseIp` | `'gateway.cantilune.internal'`, `'127.0.0.1'`, `0`, derived | Optional loopback TCP gateway listener and `/etc/hosts` mapping exposed inside environments. |
-| `proxyBindHost`, `proxyBindPort` | `'127.0.0.1'`, `0` | Bind address and port for per-environment SNI/`CONNECT`/HTTP forward proxies. |
-| `dnsForwarderEnabled`, `dnsBindHost`, `dnsBindPort` | `true`, `'127.0.0.1'`, `0` | Enables per-environment UDP DNS forwarders that return `REFUSED` for policy-denied domains. |
-| `gitCredentialHelperPath` | `'/usr/local/bin/git-credential-cantilune'` | In-container path advertised in `GIT_CREDENTIAL_HELPER`. |
+| `gatewayHostname`, `gatewayTcpHost`, `gatewayTcpPort`, `gatewayAdvertiseIp` | `'gateway.cantilune.internal'`, `'127.0.0.1'`, `0`, derived | Optional TCP gateway listener protected by a per-attachment token, and the `/etc/hosts` mapping exposed inside environments. An empty `gatewayTcpHost` disables the listener. |
+| `proxyBindHost`, `proxyBindPort`, `proxyAdvertiseHost` | `'127.0.0.1'`, `0`, bound address | Bind address and port of each forward proxy, and the host written into `HTTP_PROXY` when containers reach it at another address. |
+| `dnsForwarderEnabled`, `dnsBindHost`, `dnsBindPort`, `dnsAdvertiseHost`, `dnsTtlSeconds` | `true`, `'127.0.0.1'`, `0`, bound address, `5` | Per-environment UDP DNS forwarders that return `REFUSED` for policy-denied domains, the advertised address, and the answer TTL. |
+| `gitCredentialHelperPath` | `'/usr/local/bin/git-credential-cantilune'` | In-container helper path advertised in `GIT_CREDENTIAL_HELPER` and installed as `credential.helper` through `GIT_CONFIG_*`. |
 | `strictAllowDomains`, `balancedAllowDomains`, `balancedWriteDomains`, `denyDomains` | package/scholarly defaults, `[]`, `[]` | Validated exact or `*.` domain lists; explicit deny rules always override allow lists. |
 | `balancedAllowGeneralHttpRead`, `allowedPorts` | `true`, `[80, 443]` | Controls plain HTTP `GET`/`HEAD` reading under untainted `balanced` posture and permitted TCP destination ports. |
 | `upstreamTimeoutMs`, `handshakeTimeoutMs`, `maxClientHelloBytes`, `maxGatewayBodyBytes`, `maxAuditEntries` | `30000`, `10000`, `16384`, `16777216`, `10000` | Validated timeouts, parser buffer limits, request body ceiling, and in-memory audit ring capacity. |
-| `services`, `gitServices` | `{}` | Configured HTTPS reverse-proxy services (`/<service>/…`) and `/_git/credential` host entries with per-agent grant lists. |
+| `gitCredentialMaxBodyBytes`, `gitCredentialMaxResponseBytes`, `gitCredentialTimeoutMs` | `16384`, `65536`, `10000` | Bounds on one git credential request, the reply the helper accepts, and the helper's deadline. |
+| `upstreamCaPems` | `[]` | Extra PEM certificates trusted for gateway upstreams, for example a private CA; system roots stay trusted. |
+| `services`, `gitServices` | `{}` | Configured HTTPS reverse-proxy services (`/<service>/…`) and `/_git/credential` host entries with per-agent grant lists. A git entry takes an optional `pathPrefix` and `allowWhenTainted`; a service takes `allowWriteWhenTainted`. |
 
-Unknown config keys, non-`https:` gateway upstreams, embedded URL credentials, malformed domain patterns, invalid `CredentialRef` names, and out-of-range numeric bounds fail at load before any service registers.
+The [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-experimental-environment-egress) lists every accepted field. Unknown config keys, non-`https:` gateway upstreams, embedded URL credentials, malformed domain patterns, duplicate git `(host, pathPrefix)` pairs, invalid certificates, invalid `CredentialRef` names, a `socketRoot` too long for a Unix socket path, and out-of-range numeric bounds fail at load before any service registers.
 
 ### Attaching an environment and applying live policy updates
 
-`ctx.egress` structurally satisfies `@moonweaveai/dsh-experimental-environment-docker`'s `EgressSeam`, so a Docker provider receives it directly without modifying the Docker package.
+`ctx.egress.attach()` has the same request and result fields as `@moonweaveai/dsh-experimental-environment-docker`'s `EgressSeam`, so a provider passes `ctx.egress` as that seam. Re-attaching an environment can only narrow its stored policy; a request from a different principal replaces the policy and drops earlier grants.
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
@@ -102,18 +104,37 @@ await attachment.release()
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
-**Per-environment isolation and identity.** Calling `attach()` binds dedicated listeners (a `0o600` Unix socket in a `0o700` per-environment directory, an optional loopback TCP gateway, a TCP SNI/`CONNECT`/HTTP forward proxy, and an optional UDP DNS forwarder) for that single `EnvironmentId`. Because identity is bound to the listener rather than an HTTP header, an environment cannot spoof another agent's grants.
+<details>
+<summary>Implementation internals — click to expand</summary>
 
-**Credential gateway without secret exposure.** Gateway routes strip hop-by-hop headers and any spoofed auth header, resolve `service.credentialRef` per request via `ctx.credentials.resolve()` so rotations apply immediately, inject the secret as a header, query parameter, or Basic auth header only on the Host-to-upstream HTTPS hop, and return sanitized errors (`CREDENTIAL_NOT_GRANTED`, `EGRESS_DENIED`, `EGRESS_UPSTREAM_ERROR`) with no credential values or Host paths. `git-credential-cantilune` queries `/_git/credential` on demand and treats `store` and `erase` as no-ops.
+**Per-environment isolation and identity.** `attach()` binds dedicated listeners for one `EnvironmentId`: a `0o600` Unix socket at `<socketRoot>/<first 16 hex of sha256(id)>/g.sock` (a fixed-length path that fits `sun_path`), an optional TCP gateway, a forward proxy, and an optional UDP DNS forwarder. Identity belongs to the listener, so an environment cannot claim another agent's grants. The TCP gateway is also reachable by other Host processes, so it requires the per-attachment token that `attach()` returns as `CANTILUNE_GATEWAY_TOKEN`. Concurrent attaches for one environment run one at a time, and `AbortSignal` cancellation releases everything started so far.
 
-**Non-intercepting SNI and DNS proxy.** The forward proxy never terminates TLS, holds no private CA, and adds no CA variables or mounts to `EgressAttachment`. On raw TLS connections it inspects only cleartext ClientHello bytes for SNI; on HTTP `CONNECT` it enforces the destination host and verifies the ClientHello SNI matches the `CONNECT` host to prevent domain fronting, then relays the unmodified ClientHello bytes directly to upstream. On `setTainted(id, true)` the effective posture switches immediately to `'strict'`, denying balanced-only domains, general HTTP reads, and credentialed writes until `setTainted(id, false)`.
+**Credential gateway.** A route is `/<service>/<path>`. Each path segment is percent-decoded and refused when it is `.` or `..` or holds a separator, backslash, or NUL byte. The gateway drops hop-by-hop headers, every caller `Authorization` header, and the injected header or query parameter (matched case-insensitively), resolves `credentialRef` per request so rotation applies at once, injects the secret only on the HTTPS hop to the upstream, and redacts raw, URL-encoded, and Base64 forms of the secret from upstream response headers. Request bodies over `maxGatewayBodyBytes` get `413` with `Connection: close`. Upstream requests are tracked and destroyed when the client leaves or the gateway closes.
 
-**Persistence, audit, and teardown.** Policies persist in the `egress_policy` storage domain (`egress_policies` table, CAS on `revision`). Every decision emits an `EgressAuditEvent` to `onAudit()` subscribers and `egress/audit` with contained listener failures. Disposing an attachment or the plugin closes all servers, destroys active sockets, unlinks the Unix socket without following symlinks, and closes the storage domain last.
+**Git credentials.** `POST /_git/credential` accepts only `protocol: "https"`, host port `443`, and a normalized repository path. A `pathPrefix` matches the prefix, its children, and the prefix with `.git`; the longest match wins. Taint refuses the credential unless the entry sets `allowWhenTainted`. `store` and `erase` do nothing. The helper script reads at most 16 KiB from `git`, caps the reply, and stops at its deadline.
+
+**Forward proxy without TLS interception.** Node's HTTP parser frames plain HTTP, so every request on a kept-alive connection is evaluated against its own method, target, and `Host` header; a mismatched `Host`, URL credentials, and relative targets get `400`. `CONNECT` is TLS-only: the first client bytes must be a ClientHello whose SNI equals the `CONNECT` host, and other protocols on port 80 are refused. The SNI parser scans every extension and refuses ECH and ESNI, repeated `server_name` extensions, and missing names. Names resolve once, the proxy refuses the connection when any answer is loopback, private, link-local, metadata, IPv4-mapped, NAT64, 6to4, or Teredo, and it dials the address it checked, so DNS rebinding cannot redirect an approved name. IP literals and numeric host spellings (`2130706433`, `0x7f.1`, `[::ffff:7f00:1]`) are refused before resolution. `setTainted` and policy changes re-evaluate every open connection and close the ones that are no longer allowed (`tunnel-revoke` audit records).
+
+**Persistence, audit, and teardown.** Policies persist in the `egress_policy` storage domain (`egress_policies` table, compare-and-swap on `revision`). Every decision emits an `EgressAuditEvent` to `onAudit()` subscribers and `egress/audit`, and listener failures stay contained. Disposing an attachment or the plugin closes every server and socket, aborts in-flight upstream requests and DNS lookups, unlinks the Unix socket, and closes the storage domain last.
+
+| Source | Role |
+|---|---|
+| [`src/service.ts`](src/service.ts) | `ctx.egress`: attach, policy store, taint, audit |
+| [`src/gateway.ts`](src/gateway.ts) | Credential gateway and git credential endpoint |
+| [`src/forward-proxy.ts`](src/forward-proxy.ts) | Plain HTTP, `CONNECT`, and raw TLS handling with pinned dials |
+| [`src/sni.ts`](src/sni.ts) | ClientHello parser |
+| [`src/dns.ts`](src/dns.ts) | UDP DNS forwarder |
+| [`src/policy.ts`](src/policy.ts) | Domain evaluation and address classification |
+| [`src/git-credential.ts`](src/git-credential.ts) | Helper client and generated script |
+
+</details>
+
+-----
 
 <a id="further-exploration"></a>
 ## Further Exploration
 
-- [Environments subsystem](../../../docs/subsystems/environments.md): environment lifecycle, Docker `EgressSeam`, and the generated `ctx.egress` Cordis API reference.
+- [Environments subsystem](../../../docs/subsystems/environments.md): environment lifecycle, the egress proxy, and the generated `ctx.egress` Cordis API reference.
 - [Credentials subsystem](../../../docs/subsystems/credentials.md): `ctx.credentials` per-request resolution, rotation, and usage reporting.
 - [Docker environment provider](../environment-docker/README.md): per-environment internal networks that consume `EgressSeam`.
 
@@ -138,10 +159,13 @@ This package appends or modifies no system prompt or prior Session messages, so 
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **Container-to-Host routing depends on the provider bridge.** The loopback TCP gateway and forward proxy addresses are reachable directly on Host-networked tests; container providers bridge internal networks to these Host listeners through `EgressAttachment` and provider-specific gateway routing.
+- **A container cannot reach the default listeners.** They bind and advertise `127.0.0.1`, which is the container's own loopback on an internal Docker network. Set `proxyBindHost`, `proxyAdvertiseHost`, `gatewayTcpHost`, `gatewayAdvertiseIp`, and the DNS equivalents to an address the network can reach before relying on `HTTP_PROXY` or the TCP gateway.
+- **`environment-docker` does not consume `ctx.egress` yet.** It receives an `EgressSeam` only through its plugin option, so mounting both plugins from `cordis.yml` leaves containers without egress; the `env-core` image also does not install `git-credential-cantilune`. A `0o600` socket can be unreadable to a rootless container user.
 - **Clients that cannot override their base URL stay Host-side.** Because no TLS-intercepting CA is installed, any SDK or CLI that requires a secret and refuses a custom base URL must run on the Host as an MCP server rather than inside an isolated environment.
-- **Taint signaling is explicit until S8-1 wires turn taint.** Callers currently invoke `ctx.egress.setTainted(environmentId, boolean)` directly; automatic propagation from the `taint` subsystem lands in S8-1.
-- **Per-request git helper hands the token to `git` over stdin/stdout.** While secrets never appear in env vars, files, or process arguments and `store`/`erase` are no-ops, a `git` subprocess using the credential helper still holds the token in memory for that single HTTPS operation; repositories that support HTTP reverse-proxy URLs avoid even in-memory git tokens by routing through `/<service>/…`.
+- **Taint signaling is explicit.** Callers invoke `ctx.egress.setTainted(environmentId, boolean)` directly; no subsystem propagates turn taint automatically yet.
+- **The git helper hands the token to `git`.** The secret never appears in environment variables, files, or arguments, and `store` and `erase` are no-ops, but the `git` process and the helper hold the token in memory for one HTTPS operation. Repositories reachable through `/<service>/…` avoid that exposure. Set `allowWhenTainted` only for repositories whose credential tolerates taint.
+- **ClientHello inspection cannot see inside GREASE ECH.** A ClientHello that carries an ECH extension is refused even when the outer SNI is allowed, so clients that always send GREASE ECH need ECH disabled.
+- **Gateway TCP port reuse.** A fixed `gatewayTcpPort` serves one attached environment; attaching a second environment on the same port fails.
 
 <a id="dev-note"></a>
 ### Dev Note

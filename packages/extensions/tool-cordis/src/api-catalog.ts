@@ -13922,7 +13922,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'EgressAuditAction',
-    declaration: 'export type EgressAuditAction = \'http-forward\' | \'tls-sni\' | \'http-connect\' | \'http-proxy\' | \'dns-resolve\' | \'git-credential\' | \'policy-update\' | \'taint-change\';',
+    declaration: 'export type EgressAuditAction = \'http-forward\' | \'tls-sni\' | \'http-connect\' | \'http-proxy\' | \'dns-resolve\' | \'git-credential\' | \'policy-update\' | \'taint-change\' | \'tunnel-revoke\';',
   },
   {
     name: 'EgressAuditComponent',
