@@ -7,7 +7,7 @@ import type { Agent } from '@moonweaveai/dsh-agent'
 import type { AgentBusService, BusEnvelope } from '@moonweaveai/dsh-experimental-agent-bus/types'
 import { dedupeMembers, deliverToAgent, memberKey } from '@moonweaveai/dsh-experimental-agent-bus'
 import { brandString } from '@moonweaveai/dsh-brand'
-import type { AdmissionDecision, DirectMessageDecision, DutyService, TriggerEventId } from '@moonweaveai/dsh-experimental-duty/types'
+import type { AdmissionDecision, DirectMessageDecision, DutyService, TriggerEventId, TriggerPrincipalId } from '@moonweaveai/dsh-experimental-duty/types'
 import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
 import { ResidentId, TopicKey, type DutySpec, type MemberRef } from '@moonweaveai/dsh-experimental-resident/types'
 import { createUserMessage, type UserMessage } from '@moonweaveai/dsh-llm'
@@ -102,6 +102,7 @@ export class SpaceChat implements SpaceChatService {
    * @param limits - group size and handoff hop caps from the validated plugin config.
    * @param linkDomain - open `chat_link` domain; link calls fail without it.
    * @param humanName - optional principal-id to display-name resolver for room blackboard labels.
+   * @param isOwnerPrincipal - verifies whether a human principal currently holds active owner standing; omitted fails closed.
    */
   constructor(
     private readonly channelDomain: ChannelDomain,
@@ -118,6 +119,7 @@ export class SpaceChat implements SpaceChatService {
     private readonly limits: SpaceChatLimits = TEST_LIMITS,
     private readonly linkDomain?: LinkDomain,
     private readonly humanName?: (principal: string) => string | undefined,
+    private readonly isOwnerPrincipal?: (principal: string, spaceId?: string) => boolean,
   ) {}
 
   /**
@@ -1249,12 +1251,51 @@ export class SpaceChat implements SpaceChatService {
     return list
   }
 
+  private triggerSpaceIds(channel: ChatChannel, targets: readonly ResidentId[]): readonly string[] {
+    if (channel.scope.kind === 'space') return [channel.scope.ref]
+    const spaces = new Set<string>()
+    for (const residentId of targets) {
+      try {
+        const spaceId = this.residents.get(residentId)?.charter.personaPage.spaceId
+        if (spaceId !== undefined) spaces.add(spaceId)
+      } catch (_error: unknown) {
+        // Missing resident records are skipped; duty admission still verifies each resident's Space.
+      }
+    }
+    return [...spaces]
+  }
+
+  private isHumanOwner(principal: string, channel: ChatChannel, targets: readonly ResidentId[]): boolean {
+    if (this.isOwnerPrincipal === undefined) return false
+    const spaces = this.triggerSpaceIds(channel, targets)
+    return spaces.length === 0
+      ? this.isOwnerPrincipal(principal, undefined)
+      : spaces.every(spaceId => this.isOwnerPrincipal?.(principal, spaceId) === true)
+  }
+
   private triggerFor(message: ChatMessage, channel: ChatChannel, targets: readonly ResidentId[]): TriggerEvent {
+    if (message.author.kind === 'agent') {
+      return {
+        id: brandString<TriggerEventId>(`chat:${message.id}`),
+        kind: 'chat',
+        origin: { source: 'space-chat', ref: channel.id },
+        trust: 'internal',
+        authorResident: message.author.resident,
+        dedupeKey: message.id,
+        occurredAt: new Date(message.createdAt),
+        payload: [{ type: 'text', text: message.content }],
+        ...(targets.length === 0 ? {} : { targets }),
+        topicHint: channel.id,
+      }
+    }
+    const principal = brandString<TriggerPrincipalId>(message.author.principal)
+    const isOwner = this.isHumanOwner(message.author.principal, channel, targets)
     return {
       id: brandString<TriggerEventId>(`chat:${message.id}`),
       kind: 'chat',
       origin: { source: 'space-chat', ref: channel.id },
-      trust: message.author.kind === 'human' ? 'verified' : 'internal',
+      trust: isOwner ? 'verified' : 'untrusted',
+      principal,
       dedupeKey: message.id,
       occurredAt: new Date(message.createdAt),
       payload: [{ type: 'text', text: message.content }],

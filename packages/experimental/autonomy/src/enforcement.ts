@@ -11,7 +11,7 @@ import type { Agent } from '@moonweaveai/dsh-agent'
 import { SessionSeq, type Session } from '@moonweaveai/dsh-session'
 import { InboxItemId } from '@moonweaveai/dsh-experimental-human-inbox'
 import { autonomyVectorOf, residentBindingForSession } from '@moonweaveai/dsh-experimental-resident'
-import { pluginPermission, type Charter, type PluginPermission, type ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import { MCP_PLUGIN_PREFIX, pluginPermission, type Charter, type PluginPermission, type ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import {
   RUN_CODE_NAME, type PostToolDecision, type PreToolDecision, type ToolDefinition, type ToolEffect, type ToolEffectLease,
   type ToolExecution,
@@ -106,19 +106,38 @@ function deny(code: AutonomyDenialCode, reason: string): PreToolDecision {
   return { kind: 'deny', reason, info: { name: AUTONOMY_DENIAL_NAME, code, reason } }
 }
 
+/** Plugin id attested on the shared `mcp-resources` tools. */
+const MCP_RESOURCES_PLUGIN_ID = '@moonweaveai/dsh-mcp-resources'
+
+/** Names of the shared `mcp-resources` tools; each takes the MCP server it reads from as the `server` argument. */
+const MCP_RESOURCE_TOOL_NAMES: ReadonlySet<string> = new Set(['list_mcp_resources', 'list_mcp_resource_templates', 'read_mcp_resource'])
+
+/** Read the target MCP server from a shared `mcp-resources` tool invocation, when present as a string. */
+function mcpResourceServerOf(exec: ToolExecution): string | undefined {
+  if (!MCP_RESOURCE_TOOL_NAMES.has(exec.name)) return undefined
+  const args = exec.arguments
+  return typeof args === 'object' && args !== null && 'server' in args && typeof args.server === 'string'
+    ? args.server
+    : undefined
+}
+
 /** Apply the resident's plugin permissions to one attested call. */
-function accessOf(toolName: string, charter: Charter, lease: ToolEffectLease): Access | Refusal {
-  const permission = lease.intrinsic ? 'read' : pluginPermission(charter.capabilities, lease.plugin)
+function accessOf(exec: ToolExecution, charter: Charter, lease: ToolEffectLease): Access | Refusal {
+  const resourceServer = lease.plugin === MCP_RESOURCES_PLUGIN_ID ? mcpResourceServerOf(exec) : undefined
+  const permission = lease.intrinsic
+    ? 'read'
+    : pluginPermission(charter.capabilities, lease.plugin)
+      ?? (resourceServer === undefined ? undefined : pluginPermission(charter.capabilities, `${MCP_PLUGIN_PREFIX}${resourceServer}`))
   if (permission === undefined) {
     return {
       code: 'AUTONOMY_PLUGIN_UNAVAILABLE',
-      reason: `Not allowed: '${toolName}' belongs to plugin '${lease.plugin}', which this agent does not have.`,
+      reason: `Not allowed: '${exec.name}' belongs to plugin '${lease.plugin}', which this agent does not have.`,
     }
   }
   if (permission === 'read' && lease.effect === 'write') {
     return {
       code: 'AUTONOMY_PLUGIN_READ_ONLY',
-      reason: `Not allowed: this call of '${toolName}' writes, and this agent's access to plugin '${lease.plugin}' is read-only.`,
+      reason: `Not allowed: this call of '${exec.name}' writes, and this agent's access to plugin '${lease.plugin}' is read-only.`,
     }
   }
   return { permission, effect: lease.effect, lease }
@@ -151,9 +170,6 @@ function isReadOnlyUnattestedTool(
   return READ_ONLY_TOOL_PATTERN.test(toolName) && !MUTATING_TOOL_PATTERN.test(toolName)
 }
 
-/** Names of the shared `mcp-resources` tools; each takes the MCP server it reads from as the `server` argument. */
-const MCP_RESOURCE_TOOL_NAMES: ReadonlySet<string> = new Set(['list_mcp_resources', 'list_mcp_resource_templates', 'read_mcp_resource'])
-
 /**
  * Check one call against the charter's MCP server allow list before any level, lease or read classification applies.
  * Covers MCP tools (by their registered server) and the `mcp-resources` tools (by their `server` argument), so a
@@ -167,11 +183,7 @@ function mcpServerRefusal(exec: ToolExecution, definition: Readonly<ToolDefiniti
   const capabilities = charter.capabilities
   if (capabilities === undefined) return undefined
   const isResource = MCP_RESOURCE_TOOL_NAMES.has(exec.name)
-  const args = exec.arguments
-  const argumentServer = isResource && typeof args === 'object' && args !== null && 'server' in args && typeof args.server === 'string'
-    ? args.server
-    : undefined
-  const server = definition?.mcpServer ?? argumentServer
+  const server = definition?.mcpServer ?? mcpResourceServerOf(exec)
   if (server === undefined) {
     return isResource
       ? {
@@ -504,7 +516,7 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
           && latestCharter.revision !== grant.revision
           && (permissionModeOf(agent, latestCharter) === 'full'
             || (() => {
-              const latest = accessOf(exec.name, latestCharter, access.lease)
+              const latest = accessOf(exec, latestCharter, access.lease)
               return !('code' in latest) && !needsHumanApproval(latest)
             })())
         // `ask` means a human decided this call's inbox item (or permissions widened while waiting);
@@ -545,7 +557,7 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     if (mcpRefusal !== undefined) return deny(mcpRefusal.code, mcpRefusal.reason)
     const admitted = definition === undefined ? undefined : admittedAccess(agent, definition)
     const lease = definition === undefined || admitted !== undefined ? undefined : ctx.tools.effectLease(definition, exec.arguments)
-    const rawAttested = admitted ?? (lease === undefined ? undefined : accessOf(exec.name, charter, lease))
+    const rawAttested = admitted ?? (lease === undefined ? undefined : accessOf(exec, charter, lease))
     let attested: Access | undefined
     let pluginEscalation: PluginEscalation | undefined
     if (rawAttested !== undefined && 'code' in rawAttested) {
@@ -726,6 +738,8 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     const charter = charterOf(agent, resident)
     if (charter === null) return UNAVAILABLE
     if (exec.name === RUN_CODE_NAME) return UNSUPPORTED
+    const mcpRefusal = mcpServerRefusal(exec, definition, charter)
+    if (mcpRefusal !== undefined) return mcpRefusal.reason
 
     // The body check repeats the permission decision, so a skipped or overridden gate cannot widen access.
     const admitted = admittedAccess(agent, definition)
@@ -755,7 +769,7 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       receipt.consumed = true
       return undefined
     }
-    const rawAccess = admitted ?? accessOf(exec.name, charter, lease)
+    const rawAccess = admitted ?? accessOf(exec, charter, lease)
     let access: Access
     if ('code' in rawAccess) {
       const prelimEval = admitted === undefined

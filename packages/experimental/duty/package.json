@@ -48,6 +48,7 @@
     "@moonweaveai/dsh-schedule": "workspace:*",
     "@moonweaveai/dsh-session": "workspace:*",
     "@moonweaveai/dsh-session-persistence": "workspace:*",
+    "@moonweaveai/dsh-space": "workspace:*",
     "@moonweaveai/dsh-storage": "workspace:*",
     "@moonweaveai/dsh-storage-domain": "workspace:*",
     "@moonweaveai/dsh-webhook": "workspace:*"
@@ -57,6 +58,9 @@
       "optional": true
     },
     "@moonweaveai/dsh-experimental-memory": {
+      "optional": true
+    },
+    "@moonweaveai/dsh-space": {
       "optional": true
     }
   },

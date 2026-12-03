@@ -60,6 +60,7 @@ export async function setup(options: {
   taskStore?: boolean
   duties?: boolean
   createId?: () => string
+  isOwnerPrincipal?: (principal: string, spaceId?: string) => boolean
 } = {}): Promise<ChatHarness> {
   const ctx = new Context()
   const clock = createFakeClock(new Date('2026-11-12T18:00:00.000Z'))
@@ -168,7 +169,13 @@ export async function setup(options: {
       isPaused: (id: ResidentId) => paused.has(id),
     } as Partial<DutyService> as DutyService)
   }
-  const plugin = createSpaceChatPlugin({ clock, createId, ...(taskStore === undefined ? {} : { taskStore }) })
+  const isOwnerPrincipal = options.isOwnerPrincipal ?? ((principal: string) => principal === human.principal)
+  const plugin = createSpaceChatPlugin({
+    clock,
+    createId,
+    ...(taskStore === undefined ? {} : { taskStore }),
+    isOwnerPrincipal,
+  })
   let fiber = ctx.plugin(plugin, Config({}))
   await fiber.await()
   return {

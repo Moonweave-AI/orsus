@@ -1,0 +1,155 @@
+import { describe, expect, it } from 'vitest'
+import { Context } from '@moonweaveai/cordis'
+import { createFakeClock, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
+import AgentRegistry, { type Agent } from '@moonweaveai/dsh-agent'
+import { Config as BusConfig, createAgentBusPlugin } from '@moonweaveai/dsh-experimental-agent-bus'
+import { Config as DutyConfig, createDutyPlugin } from '@moonweaveai/dsh-experimental-duty'
+import { InboxItemId, type HumanInboxService, type NewInboxItem } from '@moonweaveai/dsh-experimental-human-inbox'
+import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
+import { ResidentId, type MemberRef, type ResidentView } from '@moonweaveai/dsh-experimental-resident/types'
+import type { UserMessage } from '@moonweaveai/dsh-llm'
+import SessionStore, { SessionId } from '@moonweaveai/dsh-session'
+import SpaceRegistry from '@moonweaveai/dsh-space'
+import { Config as ChatConfig, createSpaceChatPlugin } from '../src/index.ts'
+import { respondDuty, view } from './harness.ts'
+
+async function bootIntegration(options: { chatClaimsAllOwners?: boolean } = {}) {
+  const ctx = new Context()
+  const clock = createFakeClock(new Date('2026-11-12T18:00:00.000Z'))
+  await mountMemoryStorageDomain(ctx)
+  await ctx.plugin(SessionStore)
+  await ctx.plugin(AgentRegistry)
+  ctx.provide('sessionPersistence', {
+    flush: () => Promise.resolve(),
+  } as Partial<Context['sessionPersistence']> as Context['sessionPersistence'])
+  ctx.provide('residentTriage', {
+    resolveModel: ({ provider = 'fixture', model }) => Promise.resolve({ provider, model }),
+    openThread: () => Promise.reject(new Error('Use explicit test triage.')),
+  })
+  await ctx.plugin(SpaceRegistry)
+  const space = await ctx.spaceRegistry.createSpace('Team Space')
+  const owner = await ctx.spaceRegistry.provisionLocalOwner(space.id, 'Owner Ada')
+  const viewerSpace = await ctx.spaceRegistry.createSpace('Other Space')
+  const member = await ctx.spaceRegistry.provisionLocalOwner(viewerSpace.id, 'Member Bob')
+  if (owner === undefined || member === undefined) throw new Error('expected provisioned owners')
+  await ctx.spaceRegistry.setMember(space.id, member.principalId, 'member')
+
+  const residentA = ResidentId('resident-a')
+  const residentB = ResidentId('resident-b')
+  const withSpace = (resident: ResidentView): ResidentView => ({
+    ...resident,
+    charter: { ...resident.charter, personaPage: { spaceId: space.id, pageId: 'persona' } },
+  })
+  const residents = new Map<ResidentId, ResidentView>([
+    [residentA, withSpace(view(residentA, 'Ada', [respondDuty('respond-chat', {})]))],
+    [residentB, withSpace(view(residentB, 'Bea', []))],
+  ])
+  const followups: UserMessage[] = []
+  ctx.provide('residents', {
+    get: (id: ResidentId) => residents.get(id),
+    list: () => [...residents.values()],
+    threads: () => [],
+    onChange: () => () => {},
+    registerThreadAdmissionPrecondition: () => () => {},
+    registerIdentityMessage: () => () => {},
+    openThread: (id: ResidentId) => Promise.resolve({
+      id: SessionId(`sess-${id}`),
+      status: 'idle',
+      inject: () => {},
+      followup: (message: UserMessage) => { followups.push(message) },
+    } as Partial<Agent> as Agent),
+  } as Partial<ResidentService> as ResidentService)
+
+  ctx.provide('humanInbox', {
+    post: (item: NewInboxItem) => Promise.resolve({
+      ...item,
+      id: InboxItemId('in-1'),
+      state: 'open' as const,
+      createdAt: clock.now().getTime(),
+      basis: item.basis ?? {},
+    }),
+  } as Partial<HumanInboxService> as HumanInboxService)
+
+  let next = 0
+  const createId = () => `${++next}`
+  await ctx.plugin(createAgentBusPlugin({ clock, createId }), BusConfig({})).await()
+  await ctx.plugin(createDutyPlugin({ clock }), DutyConfig({ triageModel: 'fixture/triage' })).await()
+  ctx.duties.setTriageHandler(candidates => Promise.resolve(candidates.map(({ event, dutyId }) => ({
+    eventId: event.id, dutyId, act: true,
+  }))))
+  await ctx.plugin(
+    createSpaceChatPlugin({
+      clock,
+      createId,
+      ...(options.chatClaimsAllOwners === true ? { isOwnerPrincipal: () => true } : {}),
+    }),
+    ChatConfig({}),
+  ).await()
+
+  const ownerRef: MemberRef = { kind: 'human', principal: owner.principalId }
+  const memberRef: MemberRef = { kind: 'human', principal: member.principalId }
+  const agentARef: MemberRef = { kind: 'agent', resident: residentA }
+  const agentBRef: MemberRef = { kind: 'agent', resident: residentB }
+  const channel = await ctx.spaceChat.createChannel({
+    scope: { kind: 'space', ref: space.id },
+    members: [ownerRef, memberRef, agentARef, agentBRef],
+  })
+  return { ctx, space, channel, ownerRef, memberRef, agentARef, agentBRef, followups }
+}
+
+describe('space-chat and DutyService admission trust integration', () => {
+  it('assigns verified to an authenticated Space owner, untrusted to a non-owner member, and internal to a peer resident', async () => {
+    const h = await bootIntegration()
+
+    const fromOwner = await h.ctx.spaceChat.postMessage(h.ownerRef, {
+      channelId: h.channel.id,
+      content: 'Owner instruction for @agent:resident-a',
+    })
+    expect(fromOwner.trigger.trust).toBe('verified')
+    expect(fromOwner.trigger.principal).toBe(h.ownerRef.principal)
+    expect(fromOwner.deliveries).toEqual([
+      expect.objectContaining({ status: 'delivered', resident: h.agentARef.resident, via: 'duty' }),
+    ])
+
+    const fromMember = await h.ctx.spaceChat.postMessage(h.memberRef, {
+      channelId: h.channel.id,
+      content: 'Non-owner request for @agent:resident-a',
+    })
+    expect(fromMember.trigger.trust).toBe('untrusted')
+    expect(fromMember.trigger.principal).toBe(h.memberRef.principal)
+    expect(fromMember.deliveries).toEqual([
+      expect.objectContaining({ status: 'delivered', resident: h.agentARef.resident, via: 'duty' }),
+    ])
+
+    const fromPeer = await h.ctx.spaceChat.postMessage(h.agentBRef, {
+      channelId: h.channel.id,
+      content: 'Peer update for @agent:resident-a',
+    })
+    expect(fromPeer.trigger.trust).toBe('internal')
+    expect(fromPeer.trigger.principal).toBeUndefined()
+    expect(fromPeer.trigger.authorResident).toBe(h.agentBRef.resident)
+    expect(fromPeer.deliveries).toEqual([
+      expect.objectContaining({ status: 'delivered', resident: h.agentARef.resident, via: 'duty' }),
+    ])
+
+    expect(h.followups.map(message => message.source.kind === 'duty-trigger' ? message.source.trust : undefined)).toEqual([
+      'verified',
+      'untrusted',
+      'internal',
+    ])
+  })
+
+  it('downgrades a non-owner chat trigger to untrusted at Duty admission even if the producer claims verified', async () => {
+    const h = await bootIntegration({ chatClaimsAllOwners: true })
+
+    const fromMember = await h.ctx.spaceChat.postMessage(h.memberRef, {
+      channelId: h.channel.id,
+      content: 'Spoofed verified claim for @agent:resident-a',
+    })
+    expect(fromMember.trigger.trust).toBe('verified')
+    expect(fromMember.deliveries).toEqual([
+      expect.objectContaining({ status: 'delivered', resident: h.agentARef.resident, via: 'duty' }),
+    ])
+    expect(h.followups[0]?.source).toMatchObject({ kind: 'duty-trigger', trust: 'untrusted' })
+  })
+})

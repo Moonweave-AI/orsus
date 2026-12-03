@@ -26,6 +26,18 @@ export function TriggerEventId(value: string): TriggerEventId {
   return value as TriggerEventId
 }
 
+/** Identifies the authenticated human principal who authored a `chat` or `owner` trigger event. */
+export type TriggerPrincipalId = Branded<'TriggerPrincipalId'>
+
+/**
+ * Brand a trigger principal id.
+ * @param value - principal id authenticated by the caller or Host.
+ * @returns the same string with its compile-time brand.
+ */
+export function TriggerPrincipalId(value: string): TriggerPrincipalId {
+  return value as TriggerPrincipalId
+}
+
 /** Origin details of a trigger event. */
 export interface TriggerEventOrigin {
   /** Machine-readable name of the producing source. */
@@ -55,8 +67,16 @@ export interface TriggerEvent {
    * can only lower it.
    */
   readonly trust: TriggerTrust
-  /** Authenticated principal of the owner who authored an item of kind `chat` or `owner`; without it that kind is `untrusted`. */
-  readonly principal?: string | undefined
+  /**
+   * Authenticated human principal who authored an item of kind `chat` or `owner`.
+   * Admission verifies active owner standing before allowing `verified`; otherwise the trigger is `untrusted`.
+   */
+  readonly principal?: TriggerPrincipalId | undefined
+  /**
+   * Authenticated peer resident who authored an internal `chat` trigger.
+   * Admission verifies that the resident exists and is not archived before allowing `internal`.
+   */
+  readonly authorResident?: ResidentId | undefined
   /** Deduplication key checked within duty cooldown windows. */
   readonly dedupeKey: string
   /** When the event occurred in the outside world or at source. */
