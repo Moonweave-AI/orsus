@@ -2753,7 +2753,7 @@ describe('ChatView', () => {
       act(() => { h.setTranscriptView(mode) })
       expect(turnProcessControl(view.container)).toBe(toggle)
       if (mode === 'detailed') {
-        expect((toggle as HTMLButtonElement).disabled).toBe(true)
+        expect(toggle.disabled).toBe(true)
         expect(processRow.getAttribute('hidden')).toBeNull()
       } else {
         expect(toggle.getAttribute('aria-expanded')).toBe('false')
@@ -3122,7 +3122,7 @@ describe('ChatView', () => {
     const toggle = turnProcessControl(view.container)!
     const processRow = view.getByText('working').closest('[data-chat-flow-kind="assistant-step"]')!
     expect(toggle.textContent).toBe('已思考 · 5秒')
-    expect((toggle as HTMLButtonElement).disabled).toBe(true)
+    expect(toggle.disabled).toBe(true)
     expect(toggle.getAttribute('aria-expanded')).toBeNull()
     expect(processRow.hasAttribute('hidden')).toBe(false)
 

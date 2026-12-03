@@ -1,4 +1,3 @@
-/* oxlint-disable @stylistic/max-len -- compact tree row markup stays readable on one line */
 /**
  * Docs sidebar navigation replacing legacy SpaceSidebar: Space section, Favorites, recursive doc/database tree,
  * row hover actions, and Trash entry.

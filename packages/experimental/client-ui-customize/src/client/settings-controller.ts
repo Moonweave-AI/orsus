@@ -120,9 +120,10 @@ export class SettingsController {
     const pending = (view: Views[number]): boolean => view.status === 'idle' || (view.status === 'loading' && view.items.length === 0)
     const failed = (view: Views[number]): boolean => view.status === 'error' && view.items.length === 0
     const needed = [credentials, allowances]
-    const activeSpace = (activeId === undefined ? undefined : spacesView?.items.find(item => item.id === activeId))
-      ?? spacesView?.items.find(item => item.status === 'active')
-      ?? spacesView?.items[0]
+    const spaceItems = (spacesView as typeof spacesView | undefined)?.items
+    const activeSpace = (activeId === undefined ? undefined : spaceItems?.find(item => item.id === activeId))
+      ?? spaceItems?.find(item => item.status === 'active')
+      ?? spaceItems?.[0]
     const personRecords = peopleView.items as readonly PersonRecord[]
     lab.syncAgentLooks(personRecords)
     const members: MemberRow[] = personRecords.map(item => ({

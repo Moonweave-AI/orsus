@@ -1,4 +1,5 @@
 /** The plugin kind: bundle and connector rows, the install and removal actions, and connector authorization. */
+/* oxlint-disable typescript/no-unsafe-assignment -- Vitest asymmetric matchers are typed as any. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { EntityId } from '@moonweaveai/dsh-experimental-workspace-domain'
 import { setup, type FakeBundle, type FakeServer, type Host } from './harness.ts'

@@ -86,9 +86,6 @@
     },
     "@moonweaveai/dsh-system-prompt": {
       "optional": true
-    },
-    "@moonweaveai/dsh-tools": {
-      "optional": true
     }
   }
 }

@@ -103,11 +103,11 @@ type InstalledSelection = ModelSelectionRef & {
 }
 
 function isResidentBoundSession(ctx: Context, sessionId: SessionId): boolean {
-  const residentBindings = ctx.get('residentBindings' as never) as {
+  const residentBindings = ctx.get('residentBindings' as string) as {
     boundResidentId?(id: SessionId): unknown
   } | undefined
   if (residentBindings?.boundResidentId?.(sessionId) !== undefined) return true
-  const workspaceComms = ctx.get('workspaceComms' as never) as {
+  const workspaceComms = ctx.get('workspaceComms' as string) as {
     boundResidentId?(id: SessionId): unknown
   } | undefined
   return workspaceComms?.boundResidentId?.(sessionId) !== undefined
@@ -462,7 +462,9 @@ export class ApiSessionAgentController {
     if (isResidentBoundSession(this.ctx, agent.id)) return true
     const preset = this.presetForSession(agent.session) ?? agent.session.header.agentPreset
     if (preset === 'swarm') return true
-    const teamState = this.ctx.sessionProjections.stateOf(agent.session, 'agentTeam' as never) as {
+    // The Team projection key is merged into SessionProjectionStateMap by an optional package.
+    const projections = this.ctx.sessionProjections as { stateOf(session: Session, key: string): unknown }
+    const teamState = projections.stateOf(agent.session, 'agentTeam') as {
       readonly members?: ReadonlyMap<unknown, unknown>
       readonly tasks?: ReadonlyMap<unknown, unknown>
       readonly waves?: readonly unknown[]

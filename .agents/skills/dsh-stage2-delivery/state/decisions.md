@@ -24,3 +24,15 @@ The owner accepted decisions D1 to D13 of the plan on 2026-12-03 ([plan section 
 - Evidence: [s0-snapshots.md](s0-snapshots.md). Every failure except two comes from fixtures recorded under provider `deepseek-official`; the shipped code knows only `cantilune-official`. The two others need CPython 3.10 or newer, which S0-1 provides through `uv`.
 - Decision needed: pick one repair. (a) Re-apply the replay registration of `deepseek-official` in each `cordis.snapshot.yml`, which you reverted on 2026-11-29; it needs no paid call and leaves recorded sessions unchanged. (b) Re-record all scenarios under `cantilune-official` inside the D1 recording sub-cap, which writes new generations. (c) Let `llm-replay` accept a declared provider alias.
 - Recommended answer: (a) now, if the revert was not meant to reject it, then (b) for the scenarios Stage 2 touches once the D1 caps exist. Until then the Lead treats the 204 failures as the known baseline and reports any new failure separately.
+
+## Lead decisions applied (veto inline)
+
+### G-S0 passes with owner-pending items recorded, so building continues
+
+- Evidence: G-S0 asks that every debt in plan section 2.2 be closed, obsolete, or accepted by the owner. Debt 1 (recorded-session snapshots, item S0-1-snapshots above) and debt 2 (the Stage 1 trial and drill, item 5 above) can only close with an owner answer or a paid call under the D1 caps.
+- Applied on 2026-12-03, following the owner's Stage 1 ruling of 2026-11-13 that checks blocked by money or real time come last and must not block building: G-S0 passes when every other criterion holds, and its gate record lists those two debts as owner-pending. S1 and later phases start. The two debts are re-checked at G-S9.
+- Veto inline to hold S1 until the owner answers.
+
+### Builders also run on Google Antigravity
+
+- On 2026-12-03 the owner asked to use Antigravity through its official CLI to speed up delivery, with Gemini 4 Neon (high, medium) for building and Gemini 4 Carbon (high) for debate and review, and to watch progress live. The Lead installed the official `agy` CLI with the installer published at antigravity.google and runs it headless with per-run permission rules (no push, no hook bypass), streaming each run's steps. Claude subagents keep running in parallel.

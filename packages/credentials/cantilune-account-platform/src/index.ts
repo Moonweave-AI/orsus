@@ -385,10 +385,11 @@ export class PlatformAccount extends CantiluneAccount {
   }
 
   override async configureOAuthProvider(input: ConfigureOAuthClientInput): Promise<AccountView> {
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- Remote arguments come from the wire, not the static type.
     if (input.provider !== 'google' && input.provider !== 'github') throw new PlatformAuthError('protocol')
     const clientId = input.clientId.trim()
     const clientSecret = input.clientSecret?.trim() ?? ''
-    await this.ctx.credentials.modifyRecord(OAUTH_CLIENTS_KEY, async (current) => {
+    await this.ctx.credentials.modifyRecord(OAUTH_CLIENTS_KEY, (current) => {
       const parsed = current?.kind === 'grant' ? storedOAuthClients.safeParse(current.payload) : undefined
       const base = parsed?.success ? { ...parsed.data } : { version: 1 as const }
       if (clientId === '') {
@@ -399,13 +400,14 @@ export class PlatformAccount extends CantiluneAccount {
           ...(clientSecret === '' ? {} : { clientSecret }),
         }
       }
-      return { kind: 'grant', payload: base }
+      return Promise.resolve({ kind: 'grant', payload: base })
     })
     this.changed()
     return this.getState()
   }
 
   override async signInWithVerifiedToken(provider: 'google' | 'github', token: string): Promise<AccountView> {
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- Remote arguments come from the wire, not the static type.
     if (provider !== 'google' && provider !== 'github') throw new PlatformAuthError('protocol')
     if (token.trim() === '') throw new PlatformAuthError('protocol')
     let identity: OAuthIdentity
@@ -421,6 +423,7 @@ export class PlatformAccount extends CantiluneAccount {
   }
 
   override async startDeviceFlow(provider: 'github', clientId?: string): Promise<AccountView> {
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- Remote arguments come from the wire, not the static type.
     if (provider !== 'github') throw new PlatformAuthError('protocol')
     if (this.removing !== undefined) await this.removing
     if (this.closed) throw new PlatformAuthError('protocol')
@@ -1439,15 +1442,7 @@ export class PlatformAccount extends CantiluneAccount {
         /* v8 ignore next */
         if (attempt.pendingUserId === undefined) throw new PlatformAuthError('protocol')
         await this.users.activate(attempt.pendingUserId)
-        const existing = await this.ctx.credentials.readRecord(KEY)
-        const parsed = existing?.kind === 'grant' ? grant.safeParse(existing.payload) : undefined
-        const keepPlatform = this.origin !== '' && parsed?.success === true && parsed.data.kind !== 'identity' && parsed.data.issuer === this.origin
-        await session.commit(keepPlatform && existing !== undefined ? existing : {
-          kind: 'grant',
-          payload: { version: 1, token: `cantilune_identity_${randomUUID()}`, issuer: IDENTITY_ISSUER, kind: 'identity' },
-        })
-        this.expired = false
-        await this.emitIdentityChanged()
+        await this.commitSessionGrant(session)
         return
       }
       if (standalone !== undefined) {
@@ -1610,6 +1605,19 @@ export class PlatformAccount extends CantiluneAccount {
     return this.getState()
   }
 
+  /** Commit the sign-in grant, keeping a still-valid platform grant, then announce the identity change. */
+  private async commitSessionGrant(session: AuthorizationSession): Promise<void> {
+    const existing = await this.ctx.credentials.readRecord(KEY)
+    const parsed = existing?.kind === 'grant' ? grant.safeParse(existing.payload) : undefined
+    const keepPlatform = this.origin !== '' && parsed?.success === true && parsed.data.kind !== 'identity' && parsed.data.issuer === this.origin
+    await session.commit(keepPlatform && existing !== undefined ? existing : {
+      kind: 'grant',
+      payload: { version: 1, token: `cantilune_identity_${randomUUID()}`, issuer: IDENTITY_ISSUER, kind: 'identity' },
+    })
+    this.expired = false
+    await this.emitIdentityChanged()
+  }
+
   private async emitIdentityChanged(): Promise<void> {
     if (this.closed) return
     try {
@@ -1659,15 +1667,7 @@ export class PlatformAccount extends CantiluneAccount {
       this.update(attempt, { phase: 'committing', provider: 'github' })
       clearTimeout(timer)
       await this.users.activate(user.id)
-      const existing = await this.ctx.credentials.readRecord(KEY)
-      const parsed = existing?.kind === 'grant' ? grant.safeParse(existing.payload) : undefined
-      const keepPlatform = this.origin !== '' && parsed?.success === true && parsed.data.kind !== 'identity' && parsed.data.issuer === this.origin
-      await session.commit(keepPlatform && existing !== undefined ? existing : {
-        kind: 'grant',
-        payload: { version: 1, token: `cantilune_identity_${randomUUID()}`, issuer: IDENTITY_ISSUER, kind: 'identity' },
-      })
-      this.expired = false
-      await this.emitIdentityChanged()
+      await this.commitSessionGrant(session)
     } finally {
       clearTimeout(timer)
     }

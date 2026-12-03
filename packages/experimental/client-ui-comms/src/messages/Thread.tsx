@@ -180,7 +180,7 @@ export function ThreadBody(props: ThreadBodyProps) {
   if (openElicitationSteps.length > 0) {
     for (const message of messages) {
       const matched: GroupWaveStepView[] = []
-      for (const ref of message.refs ?? []) {
+      for (const ref of (message.refs as MessageEntity['refs'] | undefined) ?? []) {
         if (!ref.id.startsWith('elicitation:')) continue
         const suffix = ref.id.slice('elicitation:'.length)
         const found = openElicitationSteps.find(step =>
@@ -323,10 +323,10 @@ function renderMessageContent(
   mdLabels: MarkdownLabels,
   renderMentions: (text: string) => ReactNode,
 ): ReactNode {
-  const attachments = message.attachments ?? []
+  const attachments = (message.attachments as MessageEntity['attachments'] | undefined) ?? []
   const files = attachments.length > 0
     ? attachments
-    : (message.files ?? []).map(f => ({ id: f.name, name: f.name, mediaType: f.mediaType, size: 0 }))
+    : ((message.files as MessageEntity['files'] | undefined) ?? []).map(f => ({ id: f.name, name: f.name, mediaType: f.mediaType, size: 0 }))
   return (
     <>
       {message.handoff !== undefined && (
@@ -445,7 +445,7 @@ function isMentionChipElement(node: Node | null): node is HTMLSpanElement {
 
 function cleanEmptyEditorBr(editor: HTMLElement): void {
   if (editor.querySelector('[data-mention-chip]') !== null) return
-  if ((editor.textContent ?? '').replace(/\u200B/g, '') !== '') return
+  if (editor.textContent.replace(/\u200B/g, '') !== '') return
   const children = Array.from(editor.childNodes)
   if (children.length === 1 && children[0]?.nodeName === 'BR') {
     editor.removeChild(children[0])
@@ -930,6 +930,7 @@ export function ThreadComposer({ t, dir, self, group, onSend, onInvite, onStopAl
             onCompositionEnd={() => { composingRef.current = false; syncFromDom({ resetDismiss: true }) }}
             onPaste={handlePaste}
             onKeyDown={(event) => {
+              // oxlint-disable-next-line typescript/no-deprecated -- keyCode 229 is the IME keydown signal after compositionend
               const isComposing = event.nativeEvent.isComposing || composingRef.current || event.keyCode === 229
               if (mentionOpen) {
                 if (event.key === 'ArrowDown') { event.preventDefault(); setActiveMentionIdx(i => (i + 1) % mentionable.length); return }

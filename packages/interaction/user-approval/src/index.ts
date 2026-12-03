@@ -91,6 +91,18 @@ function originFields(origin: ApprovalDecisionOrigin | undefined): { by?: string
  * commit/replay boundary, so a bare event appended between turns is
  * indistinguishable from a crash tail and silently dropped on reload.
  */
+/** Copy the optional presentation fields of a request, omitting absent keys. */
+function presentedFields(req: ApprovalRequest): Pick<ApprovalRequest, 'callId' | 'reason' | 'displayReason' | 'actorName' | 'pluginId' | 'capability'> {
+  return {
+    ...(req.callId === undefined ? {} : { callId: req.callId }),
+    ...(req.reason === undefined ? {} : { reason: req.reason }),
+    ...(req.displayReason === undefined ? {} : { displayReason: req.displayReason }),
+    ...(req.actorName === undefined ? {} : { actorName: req.actorName }),
+    ...(req.pluginId === undefined ? {} : { pluginId: req.pluginId }),
+    ...(req.capability === undefined ? {} : { capability: req.capability }),
+  }
+}
+
 function hasOpenTurn(session: Session): boolean {
   for (let seq = session.seq - 1; seq >= 0; seq -= 1) {
     // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
@@ -258,12 +270,7 @@ export class ApprovalService extends Service {
         sessionId: entry.sessionId,
         rootSessionId: entry.rootSessionId,
         toolName: entry.req.toolName,
-        ...(entry.req.callId === undefined ? {} : { callId: entry.req.callId }),
-        ...(entry.req.reason === undefined ? {} : { reason: entry.req.reason }),
-        ...(entry.req.displayReason === undefined ? {} : { displayReason: entry.req.displayReason }),
-        ...(entry.req.actorName === undefined ? {} : { actorName: entry.req.actorName }),
-        ...(entry.req.pluginId === undefined ? {} : { pluginId: entry.req.pluginId }),
-        ...(entry.req.capability === undefined ? {} : { capability: entry.req.capability }),
+        ...presentedFields(entry.req),
       })
     }
     return out
@@ -306,12 +313,7 @@ export class ApprovalService extends Service {
         sourceSessionId: entry.sessionId,
         replayed: true,
         toolName: entry.req.toolName,
-        ...(entry.req.callId === undefined ? {} : { callId: entry.req.callId }),
-        ...(entry.req.reason === undefined ? {} : { reason: entry.req.reason }),
-        ...(entry.req.displayReason === undefined ? {} : { displayReason: entry.req.displayReason }),
-        ...(entry.req.actorName === undefined ? {} : { actorName: entry.req.actorName }),
-        ...(entry.req.pluginId === undefined ? {} : { pluginId: entry.req.pluginId }),
-        ...(entry.req.capability === undefined ? {} : { capability: entry.req.capability }),
+        ...presentedFields(entry.req),
         signal: abort.signal,
       }
       this.dispatchParents.set(replayedReq, entry.req)
@@ -459,21 +461,20 @@ export class ApprovalService extends Service {
   private resolveRootSessionId(session: Session): SessionId {
     const sessions = this.ctx.get('sessions')
     const visited = new Set<SessionId>([session.id])
-    let current: Session | undefined = session
-    while (current !== undefined) {
-      const parentId: SessionId | undefined = current.header?.parentSession
+    let current: Session = session
+    for (;;) {
+      const parentId: SessionId | undefined = current.header.parentSession
       if (parentId === undefined || visited.has(parentId)) return current.id
       visited.add(parentId)
       const parent: Session | undefined = sessions?.get(parentId)
       if (parent === undefined) return parentId
       current = parent
     }
-    return session.id
   }
 
   /** Resolve the live root Agent along `header.parentSession` so child approvals render in the root conversation. */
   private resolveRootAgent(agent: Agent): Agent {
-    const parentId0 = agent.session.header?.parentSession
+    const parentId0 = agent.session.header.parentSession
     if (parentId0 === undefined) return agent
     const agents = this.ctx.get('agents')
     if (agents === undefined) return agent
@@ -482,13 +483,13 @@ export class ApprovalService extends Service {
     let currentSession: Session | undefined = agent.session
     let resolved: Agent = agent
     while (currentSession !== undefined) {
-      const parentId: SessionId | undefined = currentSession.header?.parentSession
+      const parentId: SessionId | undefined = currentSession.header.parentSession
       if (parentId === undefined || visited.has(parentId)) break
       visited.add(parentId)
       const parentAgent = agents.get(parentId)
       if (parentAgent !== undefined) {
         resolved = parentAgent
-        if (agents.roots?.().includes(parentAgent) === true) return parentAgent
+        if (agents.roots().includes(parentAgent)) return parentAgent
         currentSession = parentAgent.session
         continue
       }
@@ -504,7 +505,7 @@ export class ApprovalService extends Service {
     const visited = new Set<SessionId>([candidateId])
     let current: Session | undefined = sessions?.get(candidateId) ?? agents?.get(candidateId)?.session
     while (current !== undefined) {
-      const parentId = current.header?.parentSession
+      const parentId = current.header.parentSession
       if (parentId === undefined || visited.has(parentId)) return false
       if (parentId === ancestorId) return true
       visited.add(parentId)

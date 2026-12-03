@@ -157,6 +157,15 @@ boundResidentId(session: SessionId): ResidentId | undefined
  * @returns the previously validated header, if available.
  */
 preparedParent?(session: Session, parentId: SessionId): SessionHeader | undefined
+
+/**
+ * Register an external Session-to-Resident binding (such as a Work Session bound by `workspace-comms`).
+ * Resident thread bindings always take precedence over external bindings.
+ * @param session - product Session id.
+ * @param resident - bound Resident id.
+ * @returns disposer that removes this external binding.
+ */
+registerSessionBinding?(session: SessionId, resident: ResidentId): () => void
 ```
 
 Types: [Session](session.md) · [SessionHeader](persistence.md) · [SessionId](core.md)
@@ -401,7 +410,8 @@ Resident capabilities used by memory tools.
 
 ```ts cordis-catalog
 /**
- * Resolve the resident that owns a durable resident-thread Session, including an idle-closed Session.
+ * Resolve the resident that owns a durable resident-thread Session (including an idle-closed Session)
+ * or an externally bound Session.
  * @param session - the exact Session id.
  * @returns the resident, or undefined for an unbound Session, fork, or archived resident.
  */

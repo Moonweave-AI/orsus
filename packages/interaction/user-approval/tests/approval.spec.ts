@@ -20,6 +20,7 @@ function fakeAgent(seed: Array<{ type: string }> = [{ type: 'turn/start' }, { ty
   const events: Array<{ type: string; data?: Record<string, unknown> }> = [...seed]
   const agent = {
     session: {
+      header: {},
       get seq() { return events.length },
       eventAt: (seq: number) => events[seq],
       append: (type: string, data: Record<string, unknown>) => {
@@ -168,6 +169,7 @@ describe('ApprovalService.request', () => {
     const failure = new Error('append failed before log growth')
     const agent = {
       session: {
+        header: {},
         seq: 1,
         eventAt: () => ({ type: 'turn/start' }),
         append: () => { throw failure },

@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-本包在 `ctx.memory` 之上为 resident 的模型提供三个工具：`memory_recall` 搜索当前成立的事实，`memory_remember` 以本轮输入与所引用结果中最低的可信等级存入一条事实（不高于 internal），`memory_request_forget` 请求撤回一条错误事实。每次调用都作用于拥有调用方 Session 的 resident；不属于任何 resident 的 Session 会被拒绝。每个结果都是 Session 日志保存的规范 JSON，因此模型可见文本与界面卡片都能从日志重建。本包以实验性名称发布，不提供稳定性保证。
+本包在 `ctx.memory` 之上为 resident 的模型提供三个工具：`memory_recall` 搜索当前成立的事实，`memory_remember` 以本轮输入与所引用结果中最低的可信等级存入一条事实（不高于 internal），`memory_request_forget` 请求撤回一条错误事实。每次调用都作用于拥有调用方 Session 的 resident；其他 Session 会被拒绝。每个结果都是 Session 日志保存的规范 JSON，因此模型可见文本与界面卡片都能从日志重建。本包以实验性名称发布，不提供稳定性保证。
 
 ## 目录
 

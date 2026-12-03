@@ -20,7 +20,7 @@
 | 工具包 | 模型可见名称 | 依赖 | 写入／影响 | 随产品发布的别名 | 部署说明 |
 | --- | --- | --- | --- | --- | --- |
 | `@moonweaveai/dsh-cantilune-tools` | `canti_activity_undo`, `canti_agent_control`, `canti_agent_dispatch`, `canti_agent_observe`, `canti_artifact_submit`, `canti_content_edit`, `canti_content_find`, `canti_content_organize`, `canti_content_read`, `canti_project_apply`, `canti_project_plan`, `canti_project_query`, `canti_project_run`, `canti_review_decide`, `canti_review_request`, `canti_space_apply`, `canti_space_query`, `canti_task_apply`, `canti_task_plan`, `canti_task_query`, `canti_task_transition`, `canti_team_apply`, `canti_team_query`, `data_change_apply`, `data_change_observe`, `data_history_query`, `data_object_read`, `data_reference_resolve`, `data_snapshot_create`, `data_tree_query`, `project_checkpoint`, `project_command`, `project_execution_next`, `project_graph_changes`, `project_graph_expand`, `project_graph_inspect`, `project_graph_overview`, `project_graph_path`, `project_review_request` | `ctx.tools`, `ctx.systemPrompt`, `可信 Cantilune 应用操作`, `所属 Agent` | `tool/call`, `tool/result`, `已授权 Cantilune 聚合及原生执行引用` | - | 四组按 Agent 限定的工具暴露语义操作及原生工作流程指引。Host 提供经过认证并检查当前 ACL 的应用操作。写操作的请求标识和修订属于各自领域聚合；工具绝不接受模型传入的操作者或角色。 |
-| `@moonweaveai/dsh-feed-collector` | `canti_feed_read`, `canti_feed_search` | `ctx.tools`, `ctx.agents`, `ctx.sessionProjections`, `ctx.approval`, `所有者发起的会话` | `tool/call`, `tool/result` | - | 受保护内容需要所有者的一次性授权。采集器在返回内容前再次核验账号和会话。 |
+| `@moonweaveai/dsh-feed-collector` | `canti_feed_read`, `canti_feed_search`, `feed_list`, `feed_read`, `feed_search`, `feed_sources`, `feed_subscribe` | `ctx.tools`, `ctx.agents`, `ctx.sessionProjections`, `ctx.approval`, `所有者发起的会话` | `tool/call`, `tool/result` | - | 受保护内容需要所有者的一次性授权。采集器在返回内容前再次核验账号和会话。 |
 | `@moonweaveai/dsh-plugin-manager` | `plugin_manager` | `ctx.tools`, `ctx.pluginManager`, `ctx.sandboxPolicy` | `tool/call`, `tool/result`, `user/message` | - | - |
 | `@moonweaveai/dsh-plugin-market` | `plugin_market` | `ctx.tools`, `ctx.pluginMarket` | `tool/call`, `tool/result` | - | - |
 | `@moonweaveai/dsh-mcp-resources` | `list_mcp_resource_templates`, `list_mcp_resources`, `read_mcp_resource` | `ctx.tools`, `ctx.mcpResources` | `tool/call`, `tool/result` | - | - |
@@ -47,7 +47,7 @@
 | `@moonweaveai/dsh-tool-subagent` | `list_subagent_models`、`subagent` | `ctx.tools`、`ctx.subagents`、`ctx.systemPrompt`、`用于模型发现和所选路由校验的 ctx.llm` | `tool/call`、`tool/result`、`child session events through the chosen provider` | `subagent`、`subagent_fork` | 注册的委派工具名称取决于加载时 `toolName` 配置（默认为 `subagent`）；上述默认 schema 关闭模型选择，而发现 schema 则展示为已启用 Session 中可用的固定配套工具。Web preset 会在每个新顶层 Session 创建时读取插件页偏好，并为其子 Session 保留该决定；`subagent_fork` 始终使用固定路由。每个实例通过 `provider` 选择后端，通过 `modelSelectionSettings` 读取模型选择设置。每次委派都会立即返回子代理 id；本地子代理接受后续消息，外部后端自动汇报单次执行结果。 |
 | `@moonweaveai/dsh-tool-subagent-control` | `interrupt_agent`、`list_agents`、`send_message` | `ctx.tools`、`ctx.subagents`、`ctx.agents and ctx.sessionProjections (list_agents only)` | `tool/call`、`tool/result`、`child session events through ctx.subagents` | - | 这些是用于发现、中断托管 subagent 和向本地子代理发送消息的全局命名工具：绑定提供方的 `tool-subagent` 实例注册不同的委派工具；本包注册一次 `send_message` 和 `interrupt_agent`，另由 `list_agents` 通过单独加载的 `/list-agents` 插件提供，其目录行使用 sessionProjections 和实时 Agent 注册表。 |
 | `@moonweaveai/dsh-tool-jobs` | `job_kill`、`job_list`、`job_output` | `ctx.tools`、`ctx.jobs`、`ctx.systemPrompt` | `tool/call`、`tool/result`、`user/message via agent.inject() for background completion notices` | - | 与任务种类无关的后台任务控制器：后台 bash 命令与 PTY 发送 都通过相同的 3 个工具读取、列出和终止。加载该插件会挂接控制器，从而启用生产方的 `ctx.jobs.start()`。 |
-| `@moonweaveai/dsh-experimental-tool-agent-team` | `interrupt_agent`、`list_agents`、`send_message`、`spawn_teammate`、`team_task_create`、`team_task_get`、`team_task_list`、`team_task_update`、`wait_agent` | `ctx.tools`、`ctx.systemPrompt`、`ctx.agentTeams`、`an exact live Team member Agent` | `tool/call`、`team/member`、`team/task`、`agent/inbox/spliced`、`user/message on inbox claim`、`tool/result` | - | 这 9 个工具限定于隐式 Team Lead 与持久 teammate 作用域。随产品发布的 dsh-base bundle 默认禁用该包；文档中的 Agent Teams profile patch 会启用它，并禁用旧 continuable child 的同名控制工具。 |
+| `@moonweaveai/dsh-experimental-tool-agent-team` | `dispatch_swarm_wave`、`handoff_teammate`、`interrupt_agent`、`list_agents`、`query_team_memory`、`record_team_insight`、`send_message`、`spawn_teammate`、`team_task_create`、`team_task_get`、`team_task_list`、`team_task_update`、`wait_agent` | `ctx.tools`、`ctx.systemPrompt`、`ctx.agentTeams`、`an exact live Team member Agent` | `tool/call`、`team/member`、`team/task`、`agent/inbox/spliced`、`user/message on inbox claim`、`tool/result` | - | 这 13 个工具限定于隐式 Team Lead 与持久 teammate 作用域。随产品发布的 dsh-base bundle 默认禁用该包；文档中的 Agent Teams profile patch 会启用它，并禁用旧 continuable child 的同名控制工具。 |
 | `@moonweaveai/dsh-tool-todo` | `todo_write` | `ctx.tools`、`owning Agent session` | `tool/call`、`todo/write`、`tool/result` | - | todo_write 是会话所有的状态；UI 将最新的 todo/write 事件渲染为检查清单。`allowParallelInProgress` 是没有默认值的必填项，因此本目录明确选择 `true`，对应描述允许同时存在多个 `in_progress` 项。选择 `false` 的部署会获得同一工具，但描述会要求只能有 1 个活动任务。 |
 | `@moonweaveai/dsh-tool-working-directory` | `working_directory` | `ctx.tools`, `ctx.workingDirectory` | `tool/call`, `working-directory/change`, `user context for directory changes`, `tool/result` | - | 读取或改变调用方 Session 的目录。已有 shell 和进程保留自己的目录；原始元数据和权限根目录保持不变。 |
 | `@moonweaveai/dsh-experimental-tool-worktree` | `create_worktree` | `ctx.tools`, `ctx.worktrees`, `a calling Agent` | `tool/call`, `Git branch and checkout`, `working-directory/change`, `tool/result` | - | 仅通过显式实验组合加载。在现有写权限下从固定的本地提交创建新分支与检出目录，再改变 Session 工作目录。离开时保留分支与检出目录。 |
@@ -4517,7 +4517,7 @@ Source: [`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspac
 
 ### `canti_feed_read`
 
-按 canti_feed_search 返回的来源与引用读取一条已保留信息。结果区分正文、摘要和内容不可用。Crossref 的摘要来自出版方提交的论文存档，且并非所有条目都有摘要。
+feed_read 的别名。按 ref、id 或 url 读取一条信息，source 可选。
 
 ```json
 {
@@ -4525,17 +4525,21 @@ Source: [`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspac
   "properties": {
     "source": {
       "type": "string",
-      "description": "Exact catalog source name or ID from the search."
+      "description": "Optional exact catalog source name or ID from the search."
     },
     "ref": {
       "type": "string",
       "description": "Opaque item reference returned by search."
+    },
+    "id": {
+      "type": "string",
+      "description": "Item ID returned by search."
+    },
+    "url": {
+      "type": "string",
+      "description": "Public HTTPS URL to read."
     }
-  },
-  "required": [
-    "source",
-    "ref"
-  ]
+  }
 }
 ```
 
@@ -4543,7 +4547,7 @@ Source: [`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspac
 
 ### `canti_feed_search`
 
-按确切来源名称或 ID 搜索该来源的信息。采集后搜索使用已保留的快照；原生搜索查询所选平台支持的接口；网页搜索查询受支持的公开网站；索引搜索查询出版方提交给 Crossref 的 SSRN 记录。结果包含供 canti_feed_read 使用的条目引用。
+feed_search 的别名。在所有来源或按名称或 ID 指定的单个来源中查找信息，source 可选。
 
 ```json
 {
@@ -4551,16 +4555,26 @@ Source: [`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspac
   "properties": {
     "source": {
       "type": "string",
-      "description": "Exact catalog source name or ID."
+      "description": "Optional exact catalog source name or ID. Omit to search across all sources."
     },
     "query": {
       "type": "string",
       "description": "Search terms. Empty text lists retained items in collected mode."
     },
+    "mediaType": {
+      "type": "string",
+      "description": "Optional media category filter.",
+      "enum": [
+        "video",
+        "image",
+        "article"
+      ]
+    },
     "mode": {
       "type": "string",
-      "description": "Defaults to collected. Use web or index only for requested public results. Omit flow and send public terms only.",
+      "description": "Defaults to collected when source is given, or all when source is omitted.",
       "enum": [
+        "all",
         "collected",
         "native",
         "web",
@@ -4580,16 +4594,215 @@ Source: [`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspac
     },
     "resource": {
       "type": "string",
-      "description": "Native selector: instance URL, mailbox sender for F2/F5, lsn/ern for SSRN F2, or Confluence cloud ID for F2. For web, supply only the user-selected public HTTPS origin for an independent-site source. Omit for collected, index, and fixed-site web searches."
+      "description": "Optional native selector or public HTTPS origin."
     },
     "limit": {
       "type": "integer",
       "description": "Maximum items, from 1 to 100."
+    },
+    "live": {
+      "type": "boolean",
+      "description": "Set true to force live cross-source lookup."
     }
   },
   "required": [
-    "source",
     "query"
+  ]
+}
+```
+
+源码：[`packages/workspace/feed-collector/src/model-tools.ts`](../packages/workspace/feed-collector/src/model-tools.ts)
+
+### `feed_list`
+
+列出已订阅的信息来源，以及所有已采集信息源的最新标题。无需指定来源。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "limit": {
+      "type": "integer",
+      "description": "Maximum recent headlines to return, from 1 to 50. Defaults to 20."
+    },
+    "mediaType": {
+      "type": "string",
+      "description": "Optional media category filter.",
+      "enum": [
+        "video",
+        "image",
+        "article"
+      ]
+    }
+  }
+}
+```
+
+源码：[`packages/workspace/feed-collector/src/model-tools.ts`](../packages/workspace/feed-collector/src/model-tools.ts)
+
+### `feed_read`
+
+按 ref、id 或 url 读取一条信息的完整、干净的可读内容。内容尚未缓存时，抓取并提取可读的文章正文。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "ref": {
+      "type": "string",
+      "description": "Opaque item reference returned by feed_search or feed_list."
+    },
+    "id": {
+      "type": "string",
+      "description": "Item ID from feed_search or feed_list."
+    },
+    "url": {
+      "type": "string",
+      "description": "Public HTTPS article or item URL to read."
+    },
+    "source": {
+      "type": "string",
+      "description": "Optional catalog source name or ID."
+    }
+  }
+}
+```
+
+源码：[`packages/workspace/feed-collector/src/model-tools.ts`](../packages/workspace/feed-collector/src/model-tools.ts)
+
+### `feed_search`
+
+在全部 485 个目录来源、已订阅快照、实时适配器和公开发现渠道（Hacker News、GitHub、arXiv、网页）中自由搜索。source 参数可选：只传 query 即在所有位置搜索，传入任意来源名称或 ID 则搜索该来源的已采集结果和实时结果。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "query": {
+      "type": "string",
+      "description": "Topic, keyword, author, or phrase to search for. Empty text lists recent collected items."
+    },
+    "source": {
+      "type": "string",
+      "description": "Optional catalog source name or ID to restrict the search."
+    },
+    "mediaType": {
+      "type": "string",
+      "description": "Optional filter for videos, images, or articles.",
+      "enum": [
+        "video",
+        "image",
+        "article"
+      ]
+    },
+    "mode": {
+      "type": "string",
+      "description": "Defaults to all (collected + live search) when query is non-empty, or collected when query is empty.",
+      "enum": [
+        "all",
+        "collected",
+        "native",
+        "web",
+        "index"
+      ]
+    },
+    "flow": {
+      "type": "string",
+      "enum": [
+        "F1",
+        "F2",
+        "F3",
+        "F4",
+        "F5",
+        "F6"
+      ]
+    },
+    "resource": {
+      "type": "string",
+      "description": "Optional native selector or public HTTPS site origin."
+    },
+    "limit": {
+      "type": "integer",
+      "description": "Maximum items to return, from 1 to 100."
+    },
+    "live": {
+      "type": "boolean",
+      "description": "Set true to force live adapter and public discovery lookup even when local snapshots already match."
+    }
+  },
+  "required": [
+    "query"
+  ]
+}
+```
+
+源码：[`packages/workspace/feed-collector/src/model-tools.ts`](../packages/workspace/feed-collector/src/model-tools.ts)
+
+### `feed_sources`
+
+按可选的 query、category、subscribedOnly 和 limit 列出或搜索全部 485 个目录信息来源。返回 id、name、category、subscribed 和 flows，便于发现任意来源。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "query": {
+      "type": "string",
+      "description": "Optional case-insensitive filter matched against source id, name, category, or notes."
+    },
+    "category": {
+      "type": "string",
+      "description": "Optional category name or substring filter."
+    },
+    "subscribedOnly": {
+      "type": "boolean",
+      "description": "Set true to return only currently subscribed sources."
+    },
+    "limit": {
+      "type": "integer",
+      "description": "Maximum sources to return, from 1 to 500. Defaults to 50."
+    }
+  }
+}
+```
+
+源码：[`packages/workspace/feed-collector/src/model-tools.ts`](../packages/workspace/feed-collector/src/model-tools.ts)
+
+### `feed_subscribe`
+
+按名称或 ID 订阅或取消订阅任意目录信息来源。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "source": {
+      "type": "string",
+      "description": "Catalog source name or ID (discoverable via feed_sources)."
+    },
+    "subscribed": {
+      "type": "boolean",
+      "description": "Set true to subscribe (default) or false to unsubscribe."
+    },
+    "flow": {
+      "type": "string",
+      "description": "Optional flow to subscribe or unsubscribe.",
+      "enum": [
+        "F1",
+        "F2",
+        "F3",
+        "F4",
+        "F5",
+        "F6"
+      ]
+    },
+    "resource": {
+      "type": "string",
+      "description": "Optional resource selector for parameterized feed flows."
+    }
+  },
+  "required": [
+    "source"
   ]
 }
 ```
@@ -6829,6 +7042,190 @@ lsp 工具将提供方选择和语言服务器子进程置于 ctx.lsp 之后，�
 
 ## `@moonweaveai/dsh-experimental-tool-agent-team`
 
+### `dispatch_swarm_wave`
+
+分发一个并行 DAG 波次，其中的受限范围 worker 子任务各有独立的 worker 上下文，通过 blockedBy 自动解锁依赖，并给出综合摘要。仅限 Team Lead。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "label": {
+      "type": "string",
+      "description": "Short human-readable wave title."
+    },
+    "tasks": {
+      "type": "array",
+      "description": "Scoped subtasks forming a DAG wave.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Wave-local task identifier referenced by depends_on."
+          },
+          "role": {
+            "type": "string",
+            "description": "Worker role or teammate name."
+          },
+          "title": {
+            "type": "string",
+            "description": "Optional concise task and trace span title (<= 36 characters)."
+          },
+          "resident_id": {
+            "type": "string",
+            "description": "Optional canonical Org Resident agent id to bind this task worker to."
+          },
+          "display_name": {
+            "type": "string",
+            "description": "Optional human-facing display name for this task worker."
+          },
+          "objective": {
+            "type": "string",
+            "description": "Concrete subtask objective."
+          },
+          "depends_on": {
+            "type": "array",
+            "description": "Wave-local ids or existing task ids that must complete first.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "write_scope": {
+            "type": "array",
+            "description": "Advisory workspace-relative paths this subtask owns.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "context": {
+            "type": "string",
+            "description": "Worker context isolation mode. Defaults to fresh.",
+            "enum": [
+              "fresh",
+              "fork"
+            ]
+          },
+          "constraints": {
+            "type": "array",
+            "description": "Hard constraints for the worker ContextPacket.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "key_facts": {
+            "type": "array",
+            "description": "High-signal verified facts for the worker ContextPacket.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "artifact_paths": {
+            "type": "array",
+            "description": "Relevant files or artifact paths.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "open_questions": {
+            "type": "array",
+            "description": "Unresolved questions for the worker.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "token_budget": {
+            "type": "integer",
+            "description": "Target token budget for the worker ContextPacket."
+          },
+          "dropped_noise_summary": {
+            "type": "string",
+            "description": "Summary of raw parent transcript omitted from this handoff."
+          }
+        },
+        "required": [
+          "id",
+          "role",
+          "objective"
+        ]
+      }
+    }
+  },
+  "required": [
+    "tasks"
+  ]
+}
+```
+
+来源：[`packages/experimental/tool-agent-team/src/index.ts`](../packages/experimental/tool-agent-team/src/index.ts)
+
+### `handoff_teammate`
+
+转移所有权或委派子任务，并附带压缩后的 ContextPacket，使接收方 agent 从最少的高信号上下文开始，而不是从原始对话噪声开始。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "target": {
+      "type": "string",
+      "description": "Recipient member target returned by spawn_teammate or list_agents, including lead."
+    },
+    "objective": {
+      "type": "string",
+      "description": "Precise goal the receiving member must accomplish."
+    },
+    "constraints": {
+      "type": "array",
+      "description": "Hard constraints and invariants to preserve.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "key_facts": {
+      "type": "array",
+      "description": "Verified facts extracted from prior work.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "artifact_paths": {
+      "type": "array",
+      "description": "Files or artifacts the recipient should inspect.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "open_questions": {
+      "type": "array",
+      "description": "Open decisions or uncertainties to resolve.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "token_budget": {
+      "type": "integer",
+      "description": "Target token budget for the handoff packet."
+    },
+    "dropped_noise_summary": {
+      "type": "string",
+      "description": "Concise note of low-signal transcript omitted from this packet."
+    },
+    "task_id": {
+      "type": "string",
+      "description": "Optional shared task id associated with this handoff."
+    }
+  },
+  "required": [
+    "target",
+    "objective"
+  ]
+}
+```
+
+来源：[`packages/experimental/tool-agent-team/src/index.ts`](../packages/experimental/tool-agent-team/src/index.ts)
+
 ### `interrupt_agent`
 
 中断一名 teammate 的当前 turn，同时保留其待处理 inbox。仅 Team Lead 可用。
@@ -6858,6 +7255,101 @@ lsp 工具将提供方选择和语言服务器子进程置于 ctx.lsp 之后，�
 {
   "type": "object",
   "properties": {}
+}
+```
+
+来源：[`packages/experimental/tool-agent-team/src/index.ts`](../packages/experimental/tool-agent-team/src/index.ts)
+
+### `query_team_memory`
+
+从共享的 Team 黑板／记忆图中查询已验证的事实、决策、产物和风险。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "type": "string",
+      "description": "Optional category filter.",
+      "enum": [
+        "fact",
+        "decision",
+        "artifact",
+        "risk"
+      ]
+    },
+    "tag": {
+      "type": "string",
+      "description": "Optional exact tag filter."
+    },
+    "author": {
+      "type": "string",
+      "description": "Optional author member name filter."
+    },
+    "search": {
+      "type": "string",
+      "description": "Optional substring query across key, summary, and tags."
+    },
+    "limit": {
+      "type": "integer",
+      "description": "Maximum nodes to return (1 through 200). Defaults to 50."
+    }
+  }
+}
+```
+
+来源：[`packages/experimental/tool-agent-team/src/index.ts`](../packages/experimental/tool-agent-team/src/index.ts)
+
+### `record_team_insight`
+
+在共享的 Team 黑板／记忆图中写入或更新一个已验证的事实、架构决策、产物引用或风险节点。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "key": {
+      "type": "string",
+      "description": "Stable deduplication key for this knowledge node."
+    },
+    "kind": {
+      "type": "string",
+      "description": "Knowledge node category.",
+      "enum": [
+        "fact",
+        "decision",
+        "artifact",
+        "risk"
+      ]
+    },
+    "summary": {
+      "type": "string",
+      "description": "Concise, verified summary shared with all Team members."
+    },
+    "confidence": {
+      "type": "number",
+      "description": "Confidence score from 0 through 1. Defaults to 0.9."
+    },
+    "tags": {
+      "type": "array",
+      "description": "Searchable topic tags.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "links_to": {
+      "type": "array",
+      "description": "Keys or ids of related blackboard nodes.",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "key",
+    "kind",
+    "summary"
+  ]
 }
 ```
 
@@ -6916,6 +7408,14 @@ lsp 工具将提供方选择和语言服务器子进程置于 ctx.lsp 之后，�
         "fresh",
         "fork"
       ]
+    },
+    "resident_id": {
+      "type": "string",
+      "description": "Optional canonical Org Resident agent id to bind this teammate to."
+    },
+    "display_name": {
+      "type": "string",
+      "description": "Optional human-facing display name for this teammate."
     }
   },
   "required": [
@@ -7113,8 +7613,7 @@ lsp 工具将提供方选择和语言服务器子进程置于 ctx.lsp 之后，�
 
 来源：[`packages/experimental/tool-agent-team/src/index.ts`](../packages/experimental/tool-agent-team/src/index.ts)
 
-这 10 个工具限定于隐式 Team Lead 与持久 teammate 作用域。随产品发布的 dsh-base bundle 默认禁用该包；文档中的 Agent Teams profile patch 会启用它，并禁用旧 continuable child 的同名控制工具。
-
+这 13 个工具限定于隐式 Team Lead 与持久 teammate 作用域。随产品发布的 dsh-base bundle 默认禁用该包；文档中的 Agent Teams profile patch 会启用它，并禁用旧 continuable child 的同名控制工具。
 
 <a id="moonweaveaidsh-tool-todo"></a>
 
@@ -7269,6 +7768,17 @@ todo_write 是会话所有的状态；UI 将最新的 todo/write 事件渲染为
     "validFrom": {
       "type": "string",
       "description": "ISO 8601 date or date-time the fact became true. Omit for now."
+    },
+    "cites": {
+      "type": "array",
+      "description": "Ids of the earlier tool calls whose results this fact relies on. A fact that relies on fetched or received content is stored untrusted.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "requestVerified": {
+      "type": "boolean",
+      "description": "Ask a human to confirm the fact. It is stored as internal until a human confirms it."
     }
   },
   "required": [

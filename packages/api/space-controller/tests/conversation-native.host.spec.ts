@@ -198,7 +198,7 @@ it('rechecks read-only mode and edit confirmation even for cached successful mut
   // When ApprovalService exposes request() and approves, edit confirmation prompts and applies.
   let askedTool: string | undefined
   const approvalStub = ctx.get('approval')!
-  const prevRequest = approvalStub.request
+  const prevRequest = approvalStub.request.bind(approvalStub)
   approvalStub.request = (req) => {
     askedTool = req.toolName
     return Promise.resolve('allowed-once' as const)

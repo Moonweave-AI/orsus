@@ -118,7 +118,8 @@ describe('Goals browser plugin', () => {
       'sidebar.panellist': { kind: 'list', scope: 'root' },
     })
     const handle = await runtime.mount({ inject: [...inject], apply })
-    expect(register).toHaveBeenCalledWith(PANEL_ID, expect.objectContaining({ getSnapshot: expect.any(Function) }))
+    const anyFunction: unknown = expect.any(Function)
+    expect(register).toHaveBeenCalledWith(PANEL_ID, expect.objectContaining({ getSnapshot: anyFunction }))
     const call = register.mock.calls[0]!
     expect(call[1].getSnapshot().map(item => item.label)).toEqual([en['crumb.group'], en.panel])
     await handle.dispose()
@@ -190,9 +191,9 @@ describe('Goals browser plugin', () => {
       uiWorkspace: { openSession },
       layout: { selectPanel },
     }
-    const origGet = runtime.ctx.get.bind(runtime.ctx)
+    const origGet = (runtime.ctx as { get(name: string): unknown }).get.bind(runtime.ctx)
     vi.spyOn(runtime.ctx, 'get').mockImplementation(((key: string) => (
-      Object.hasOwn(mockServices, key) ? mockServices[key] : origGet(key as never)
+      Object.hasOwn(mockServices, key) ? mockServices[key] : origGet(key)
     )) as typeof runtime.ctx.get)
 
     const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
@@ -248,9 +249,9 @@ describe('Goals browser plugin', () => {
       sessionController: { createSession },
       layout: { selectPanel: vi.fn() },
     }
-    const origGet = runtime.ctx.get.bind(runtime.ctx)
+    const origGet = (runtime.ctx as { get(name: string): unknown }).get.bind(runtime.ctx)
     vi.spyOn(runtime.ctx, 'get').mockImplementation(((key: string) => (
-      Object.hasOwn(mockServices, key) ? mockServices[key] : origGet(key as never)
+      Object.hasOwn(mockServices, key) ? mockServices[key] : origGet(key)
     )) as typeof runtime.ctx.get)
 
     const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })

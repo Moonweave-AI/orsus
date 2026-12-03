@@ -32,11 +32,75 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
     : undefined
 }
 
-function resolveCatalogId(sourceName: string, explicitId?: FeedSourceId): FeedSourceId {
+/**
+ * GET a public JSON endpoint with the collector user agent.
+ * @param fetchImpl - Fetch implementation.
+ * @param endpoint - Absolute endpoint URL.
+ * @param signal - Cancellation signal.
+ * @returns The parsed body, or null when the response status is not 2xx.
+ */
+async function getPublicJson(
+  fetchImpl: typeof fetch,
+  endpoint: string,
+  signal: AbortSignal,
+): Promise<{ readonly body: unknown } | null> {
+  const response = await fetchImpl(endpoint, {
+    headers: { accept: 'application/json', 'user-agent': COLLECTOR_USER_AGENT },
+    signal,
+    redirect: 'follow',
+  })
+  if (!response.ok) return null
+  return { body: await response.json() }
+}
+
+/**
+ * GET a public JSON endpoint whose body is an object.
+ * @param fetchImpl - Fetch implementation.
+ * @param endpoint - Absolute endpoint URL.
+ * @param signal - Cancellation signal.
+ * @returns The top-level JSON object, undefined when the body is not an object, or null when the response status is not 2xx.
+ */
+async function fetchPublicJson(
+  fetchImpl: typeof fetch,
+  endpoint: string,
+  signal: AbortSignal,
+): Promise<Record<string, unknown> | undefined | null> {
+  const result = await getPublicJson(fetchImpl, endpoint, signal)
+  return result === null ? null : asRecord(result.body)
+}
+
+/**
+ * GET a public JSON endpoint whose body is an array.
+ * @param fetchImpl - Fetch implementation.
+ * @param endpoint - Absolute endpoint URL.
+ * @param signal - Cancellation signal.
+ * @returns The top-level JSON array, or null when the response status is not 2xx or the body is not an array.
+ */
+async function fetchPublicJsonArray(fetchImpl: typeof fetch, endpoint: string, signal: AbortSignal): Promise<unknown[] | null> {
+  const result = await getPublicJson(fetchImpl, endpoint, signal)
+  return result !== null && Array.isArray(result.body) ? result.body : null
+}
+
+/** Up to six non-blank string tags from a JSON array. */
+function topTags(values: readonly unknown[]): string[] {
+  return values.filter((value): value is string => typeof value === 'string' && value.trim().length > 0).slice(0, 6)
+}
+
+/**
+ * Resolve the catalog source id of a platform search.
+ * @param sourceName - Source display name.
+ * @param explicitId - Optional explicit catalog source identifier.
+ * @returns Branded source identifier.
+ */
+export function resolveCatalogId(sourceName: string, explicitId?: FeedSourceId): FeedSourceId {
   if (explicitId) return explicitId
   const catalogMatch = feedCatalog.find(entry => entry.name === sourceName)
   if (catalogMatch) return brandString<FeedSourceId>(catalogMatch.id)
   return brandString<FeedSourceId>(`feed-discovery-${createHash('sha256').update(sourceName).digest('hex').slice(0, 12)}`)
+}
+
+function platformRecord(sourceName: string, sourceId: FeedSourceId | undefined, items: ParsedFeedItem[]): PlatformLiveRecord | null {
+  return items.length > 0 ? { source: resolveCatalogId(sourceName, sourceId), sourceName, items } : null
 }
 
 function runsText(value: unknown): string | undefined {
@@ -153,7 +217,7 @@ export async function queryYouTube(
       sourceName,
     }, { sourceName }))
   }
-  return items.length > 0 ? { source: resolveCatalogId(sourceName, sourceId), sourceName, items } : null
+  return platformRecord(sourceName, sourceId, items)
 }
 
 /**
@@ -235,7 +299,7 @@ export async function queryJuejin(
       mediaType: 'article',
     }, { sourceName }))
   }
-  return items.length > 0 ? { source: resolveCatalogId(sourceName, sourceId), sourceName, items } : null
+  return platformRecord(sourceName, sourceId, items)
 }
 
 async function resolveWeiboVisitorSub(fetchImpl: typeof fetch, signal: AbortSignal): Promise<string | undefined> {
@@ -332,7 +396,7 @@ export async function queryWeibo(
       sourceName: '微博',
     }, { sourceName: '微博' }))
   }
-  return items.length > 0 ? { source: resolveCatalogId('微博', sourceId), sourceName: '微博', items } : null
+  return platformRecord('微博', sourceId, items)
 }
 
 /**
@@ -352,13 +416,8 @@ export async function queryCratesIo(
   sourceId?: FeedSourceId,
 ): Promise<PlatformLiveRecord | null> {
   const endpoint = `https://crates.io/api/v1/crates?q=${encodeURIComponent(query)}&per_page=${Math.max(1, Math.min(limit, 20))}`
-  const response = await fetchImpl(endpoint, {
-    headers: { accept: 'application/json', 'user-agent': COLLECTOR_USER_AGENT },
-    signal,
-    redirect: 'follow',
-  })
-  if (!response.ok) return null
-  const payload = asRecord(await response.json())
+  const payload = await fetchPublicJson(fetchImpl, endpoint, signal)
+  if (payload === null) return null
   const crates = Array.isArray(payload?.crates) ? payload.crates : []
   const items: ParsedFeedItem[] = []
   for (const raw of crates) {
@@ -381,7 +440,7 @@ export async function queryCratesIo(
       mediaType: 'article',
     }, { sourceName: 'Crates.io' }))
   }
-  return items.length > 0 ? { source: resolveCatalogId('Crates.io', sourceId), sourceName: 'Crates.io', items } : null
+  return platformRecord('Crates.io', sourceId, items)
 }
 
 function openReviewField(value: unknown): unknown {
@@ -406,13 +465,8 @@ export async function queryOpenReview(
   sourceId?: FeedSourceId,
 ): Promise<PlatformLiveRecord | null> {
   const endpoint = `https://api2.openreview.net/notes/search?query=${encodeURIComponent(query)}&limit=${Math.max(1, Math.min(limit, 20))}`
-  const response = await fetchImpl(endpoint, {
-    headers: { accept: 'application/json', 'user-agent': COLLECTOR_USER_AGENT },
-    signal,
-    redirect: 'follow',
-  })
-  if (!response.ok) return null
-  const payload = asRecord(await response.json())
+  const payload = await fetchPublicJson(fetchImpl, endpoint, signal)
+  if (payload === null) return null
   const notes = Array.isArray(payload?.notes) ? payload.notes : []
   const items: ParsedFeedItem[] = []
   for (const raw of notes) {
@@ -441,7 +495,7 @@ export async function queryOpenReview(
       mediaType: 'article',
     }, { sourceName: 'OpenReview' }))
   }
-  return items.length > 0 ? { source: resolveCatalogId('OpenReview', sourceId), sourceName: 'OpenReview', items } : null
+  return platformRecord('OpenReview', sourceId, items)
 }
 
 function reconstructOpenAlexAbstract(index: unknown): string | undefined {
@@ -479,13 +533,8 @@ export async function queryOpenAlex(
   sourceName = 'OpenAlex',
 ): Promise<PlatformLiveRecord | null> {
   const endpoint = `https://api.openalex.org/works?search=${encodeURIComponent(query)}&per-page=${Math.max(1, Math.min(limit, 20))}`
-  const response = await fetchImpl(endpoint, {
-    headers: { accept: 'application/json', 'user-agent': COLLECTOR_USER_AGENT },
-    signal,
-    redirect: 'follow',
-  })
-  if (!response.ok) return null
-  const payload = asRecord(await response.json())
+  const payload = await fetchPublicJson(fetchImpl, endpoint, signal)
+  if (payload === null) return null
   const works = Array.isArray(payload?.results) ? payload.results : []
   const items: ParsedFeedItem[] = []
   for (const raw of works) {
@@ -524,7 +573,7 @@ export async function queryOpenAlex(
       mediaType: 'article',
     }, { sourceName }))
   }
-  return items.length > 0 ? { source: resolveCatalogId(sourceName, sourceId), sourceName, items } : null
+  return platformRecord(sourceName, sourceId, items)
 }
 
 /**
@@ -544,13 +593,8 @@ export async function queryDblp(
   sourceId?: FeedSourceId,
 ): Promise<PlatformLiveRecord | null> {
   const endpoint = `https://dblp.org/search/publ/api?format=json&h=${Math.max(1, Math.min(limit, 20))}&q=${encodeURIComponent(query)}`
-  const response = await fetchImpl(endpoint, {
-    headers: { accept: 'application/json', 'user-agent': COLLECTOR_USER_AGENT },
-    signal,
-    redirect: 'follow',
-  })
-  if (!response.ok) return null
-  const payload = asRecord(await response.json())
+  const payload = await fetchPublicJson(fetchImpl, endpoint, signal)
+  if (payload === null) return null
   const hitsObj = asRecord(asRecord(payload?.result)?.hits)
   const hits = Array.isArray(hitsObj?.hit) ? hitsObj.hit : []
   const items: ParsedFeedItem[] = []
@@ -584,7 +628,7 @@ export async function queryDblp(
       mediaType: 'article',
     }, { sourceName: 'DBLP' }))
   }
-  return items.length > 0 ? { source: resolveCatalogId('DBLP', sourceId), sourceName: 'DBLP', items } : null
+  return platformRecord('DBLP', sourceId, items)
 }
 
 /**
@@ -604,13 +648,8 @@ export async function queryDockerHub(
   sourceId?: FeedSourceId,
 ): Promise<PlatformLiveRecord | null> {
   const endpoint = `https://hub.docker.com/v2/search/repositories/?query=${encodeURIComponent(query)}&page_size=${Math.max(1, Math.min(limit, 20))}`
-  const response = await fetchImpl(endpoint, {
-    headers: { accept: 'application/json', 'user-agent': COLLECTOR_USER_AGENT },
-    signal,
-    redirect: 'follow',
-  })
-  if (!response.ok) return null
-  const payload = asRecord(await response.json())
+  const payload = await fetchPublicJson(fetchImpl, endpoint, signal)
+  if (payload === null) return null
   const results = Array.isArray(payload?.results) ? payload.results : []
   const items: ParsedFeedItem[] = []
   for (const raw of results) {
@@ -632,7 +671,7 @@ export async function queryDockerHub(
       mediaType: 'article',
     }, { sourceName: 'Docker Hub' }))
   }
-  return items.length > 0 ? { source: resolveCatalogId('Docker Hub', sourceId), sourceName: 'Docker Hub', items } : null
+  return platformRecord('Docker Hub', sourceId, items)
 }
 
 /**
@@ -652,13 +691,8 @@ export async function querySteam(
   sourceId?: FeedSourceId,
 ): Promise<PlatformLiveRecord | null> {
   const endpoint = `https://store.steampowered.com/api/storesearch/?term=${encodeURIComponent(query)}&cc=us&l=english`
-  const response = await fetchImpl(endpoint, {
-    headers: { accept: 'application/json', 'user-agent': COLLECTOR_USER_AGENT },
-    signal,
-    redirect: 'follow',
-  })
-  if (!response.ok) return null
-  const payload = asRecord(await response.json())
+  const payload = await fetchPublicJson(fetchImpl, endpoint, signal)
+  if (payload === null) return null
   const rows = Array.isArray(payload?.items) ? payload.items : []
   const items: ParsedFeedItem[] = []
   for (const raw of rows.slice(0, limit)) {
@@ -681,7 +715,7 @@ export async function querySteam(
       mediaType: 'article',
     }, { sourceName: 'Steam' }))
   }
-  return items.length > 0 ? { source: resolveCatalogId('Steam', sourceId), sourceName: 'Steam', items } : null
+  return platformRecord('Steam', sourceId, items)
 }
 
 /**
@@ -701,13 +735,8 @@ export async function queryAppleMusic(
   sourceId?: FeedSourceId,
 ): Promise<PlatformLiveRecord | null> {
   const endpoint = `https://itunes.apple.com/search?media=music&limit=${Math.max(1, Math.min(limit, 20))}&term=${encodeURIComponent(query)}`
-  const response = await fetchImpl(endpoint, {
-    headers: { accept: 'application/json', 'user-agent': COLLECTOR_USER_AGENT },
-    signal,
-    redirect: 'follow',
-  })
-  if (!response.ok) return null
-  const payload = asRecord(await response.json())
+  const payload = await fetchPublicJson(fetchImpl, endpoint, signal)
+  if (payload === null) return null
   const rows = Array.isArray(payload?.results) ? payload.results : []
   const items: ParsedFeedItem[] = []
   for (const raw of rows) {
@@ -739,7 +768,7 @@ export async function queryAppleMusic(
       mediaType: 'article',
     }, { sourceName: 'Apple Music' }))
   }
-  return items.length > 0 ? { source: resolveCatalogId('Apple Music', sourceId), sourceName: 'Apple Music', items } : null
+  return platformRecord('Apple Music', sourceId, items)
 }
 
 /**
@@ -759,13 +788,8 @@ export async function queryMastodonPublic(
   sourceId?: FeedSourceId,
 ): Promise<PlatformLiveRecord | null> {
   const endpoint = `https://mastodon.social/api/v2/search?q=${encodeURIComponent(query)}&type=statuses&limit=${Math.max(1, Math.min(limit, 20))}`
-  const response = await fetchImpl(endpoint, {
-    headers: { accept: 'application/json', 'user-agent': COLLECTOR_USER_AGENT },
-    signal,
-    redirect: 'follow',
-  })
-  if (!response.ok) return null
-  const payload = asRecord(await response.json())
+  const payload = await fetchPublicJson(fetchImpl, endpoint, signal)
+  if (payload === null) return null
   const statuses = Array.isArray(payload?.statuses) ? payload.statuses : []
   const items: ParsedFeedItem[] = []
   for (const raw of statuses) {
@@ -799,7 +823,7 @@ export async function queryMastodonPublic(
       sourceName: 'Mastodon',
     }, { sourceName: 'Mastodon' }))
   }
-  return items.length > 0 ? { source: resolveCatalogId('Mastodon', sourceId), sourceName: 'Mastodon', items } : null
+  return platformRecord('Mastodon', sourceId, items)
 }
 
 /**
@@ -874,9 +898,9 @@ export async function queryWeRead(
   })
   if (!response.ok) return null
   const payload = asRecord(await response.json())
-  const directBooks = Array.isArray(payload?.books) ? payload.books : []
-  const groupedBooks = Array.isArray(payload?.results)
-    ? payload.results.flatMap((group) => {
+  const directBooks: unknown[] = Array.isArray(payload?.books) ? payload.books : []
+  const groupedBooks: unknown[] = Array.isArray(payload?.results)
+    ? payload.results.flatMap((group): unknown[] => {
       const record = asRecord(group)
       return Array.isArray(record?.books) ? record.books : []
     })
@@ -916,7 +940,7 @@ export async function queryWeRead(
       mediaType: 'article',
     }, { sourceName: '微信读书' }))
   }
-  return items.length > 0 ? { source: resolveCatalogId('微信读书', sourceId), sourceName: '微信读书', items } : null
+  return platformRecord('微信读书', sourceId, items)
 }
 
 function parseToutiaoRecords(
@@ -1054,7 +1078,7 @@ export async function queryToutiao(
       }
     }
   }
-  return items.length > 0 ? { source: resolveCatalogId('今日头条', sourceId), sourceName: '今日头条', items } : null
+  return platformRecord('今日头条', sourceId, items)
 }
 
 /**
@@ -1074,13 +1098,8 @@ export async function queryNpm(
   sourceId?: FeedSourceId,
 ): Promise<PlatformLiveRecord | null> {
   const endpoint = `https://registry.npmjs.org/-/v1/search?text=${encodeURIComponent(query)}&size=${Math.max(1, Math.min(limit, 20))}`
-  const response = await fetchImpl(endpoint, {
-    headers: { accept: 'application/json', 'user-agent': COLLECTOR_USER_AGENT },
-    signal,
-    redirect: 'follow',
-  })
-  if (!response.ok) return null
-  const payload = asRecord(await response.json())
+  const payload = await fetchPublicJson(fetchImpl, endpoint, signal)
+  if (payload === null) return null
   const objects = Array.isArray(payload?.objects) ? payload.objects : []
   const items: ParsedFeedItem[] = []
   for (const raw of objects) {
@@ -1098,7 +1117,7 @@ export async function queryNpm(
       ? publisher.username.trim() : undefined
     const publishedAt = typeof pkg?.date === 'string' ? pkg.date : undefined
     const tags = Array.isArray(pkg?.keywords)
-      ? pkg.keywords.filter((value): value is string => typeof value === 'string' && value.trim().length > 0).slice(0, 6)
+      ? topTags(pkg.keywords)
       : []
     const summary = buildExcerpt([desc, version && `v${version}`].filter(Boolean).join(' · '))
     items.push(enrichFeedItem({
@@ -1113,7 +1132,7 @@ export async function queryNpm(
       mediaType: 'article',
     }, { sourceName: 'npm' }))
   }
-  return items.length > 0 ? { source: resolveCatalogId('npm', sourceId), sourceName: 'npm', items } : null
+  return platformRecord('npm', sourceId, items)
 }
 
 /**
@@ -1133,14 +1152,8 @@ export async function queryRubyGems(
   sourceId?: FeedSourceId,
 ): Promise<PlatformLiveRecord | null> {
   const endpoint = `https://rubygems.org/api/v1/search.json?query=${encodeURIComponent(query)}`
-  const response = await fetchImpl(endpoint, {
-    headers: { accept: 'application/json', 'user-agent': COLLECTOR_USER_AGENT },
-    signal,
-    redirect: 'follow',
-  })
-  if (!response.ok) return null
-  const payload: unknown = await response.json()
-  if (!Array.isArray(payload)) return null
+  const payload = await fetchPublicJsonArray(fetchImpl, endpoint, signal)
+  if (payload === null) return null
   const items: ParsedFeedItem[] = []
   for (const raw of payload.slice(0, limit)) {
     const gem = asRecord(raw)
@@ -1165,7 +1178,7 @@ export async function queryRubyGems(
       mediaType: 'article',
     }, { sourceName: 'RubyGems' }))
   }
-  return items.length > 0 ? { source: resolveCatalogId('RubyGems', sourceId), sourceName: 'RubyGems', items } : null
+  return platformRecord('RubyGems', sourceId, items)
 }
 
 /**
@@ -1185,13 +1198,8 @@ export async function queryPackagist(
   sourceId?: FeedSourceId,
 ): Promise<PlatformLiveRecord | null> {
   const endpoint = `https://packagist.org/search.json?q=${encodeURIComponent(query)}&per_page=${Math.max(1, Math.min(limit, 20))}`
-  const response = await fetchImpl(endpoint, {
-    headers: { accept: 'application/json', 'user-agent': COLLECTOR_USER_AGENT },
-    signal,
-    redirect: 'follow',
-  })
-  if (!response.ok) return null
-  const payload = asRecord(await response.json())
+  const payload = await fetchPublicJson(fetchImpl, endpoint, signal)
+  if (payload === null) return null
   const results = Array.isArray(payload?.results) ? payload.results : []
   const items: ParsedFeedItem[] = []
   for (const raw of results.slice(0, limit)) {
@@ -1215,7 +1223,7 @@ export async function queryPackagist(
       mediaType: 'article',
     }, { sourceName: 'Packagist' }))
   }
-  return items.length > 0 ? { source: resolveCatalogId('Packagist', sourceId), sourceName: 'Packagist', items } : null
+  return platformRecord('Packagist', sourceId, items)
 }
 
 /**
@@ -1237,14 +1245,8 @@ export async function queryHuggingFace(
   sourceName = 'Hugging Face',
 ): Promise<PlatformLiveRecord | null> {
   const endpoint = `https://huggingface.co/api/models?search=${encodeURIComponent(query)}&limit=${Math.max(1, Math.min(limit, 15))}`
-  const response = await fetchImpl(endpoint, {
-    headers: { accept: 'application/json', 'user-agent': COLLECTOR_USER_AGENT },
-    signal,
-    redirect: 'follow',
-  })
-  if (!response.ok) return null
-  const payload: unknown = await response.json()
-  if (!Array.isArray(payload)) return null
+  const payload = await fetchPublicJsonArray(fetchImpl, endpoint, signal)
+  if (payload === null) return null
   const items: ParsedFeedItem[] = []
   for (const raw of payload.slice(0, limit)) {
     const model = asRecord(raw)
@@ -1262,7 +1264,7 @@ export async function queryHuggingFace(
       ? model.lastModified
       : typeof model?.createdAt === 'string' ? model.createdAt : undefined
     const tags = Array.isArray(model?.tags)
-      ? model.tags.filter((value): value is string => typeof value === 'string' && value.trim().length > 0).slice(0, 6)
+      ? topTags(model.tags)
       : []
     const summary = buildExcerpt([pipeline, likes, downloads].filter(Boolean).join(' · '))
     items.push(enrichFeedItem({
@@ -1277,7 +1279,7 @@ export async function queryHuggingFace(
       mediaType: 'article',
     }, { sourceName }))
   }
-  return items.length > 0 ? { source: resolveCatalogId(sourceName, sourceId), sourceName, items } : null
+  return platformRecord(sourceName, sourceId, items)
 }
 
 /**
@@ -1297,13 +1299,8 @@ export async function queryCrossref(
   sourceId?: FeedSourceId,
 ): Promise<PlatformLiveRecord | null> {
   const endpoint = `https://api.crossref.org/works?query=${encodeURIComponent(query)}&rows=${Math.max(1, Math.min(limit, 15))}`
-  const response = await fetchImpl(endpoint, {
-    headers: { accept: 'application/json', 'user-agent': COLLECTOR_USER_AGENT },
-    signal,
-    redirect: 'follow',
-  })
-  if (!response.ok) return null
-  const payload = asRecord(await response.json())
+  const payload = await fetchPublicJson(fetchImpl, endpoint, signal)
+  if (payload === null) return null
   const message = asRecord(payload?.message)
   const rows = Array.isArray(message?.items) ? message.items : []
   const items: ParsedFeedItem[] = []
@@ -1330,7 +1327,7 @@ export async function queryCrossref(
     const abstractText = typeof work?.abstract === 'string' ? buildExcerpt(work.abstract) : undefined
     const created = asRecord(work?.created)
     const publishedAt = typeof created?.['date-time'] === 'string' ? created['date-time'] : undefined
-    const summary = abstractText ?? [venue, doi && `DOI: ${doi}`].filter(Boolean).join(' · ') ?? undefined
+    const summary = abstractText ?? [venue, doi && `DOI: ${doi}`].filter(Boolean).join(' · ')
     items.push(enrichFeedItem({
       id: `crossref:${doi ?? url}`,
       title: firstTitle,
@@ -1342,7 +1339,7 @@ export async function queryCrossref(
       mediaType: 'article',
     }, { sourceName: 'Crossref' }))
   }
-  return items.length > 0 ? { source: resolveCatalogId('Crossref', sourceId), sourceName: 'Crossref', items } : null
+  return platformRecord('Crossref', sourceId, items)
 }
 
 /**
@@ -1364,13 +1361,8 @@ export async function queryApplePodcasts(
   sourceName = 'Apple Podcasts',
 ): Promise<PlatformLiveRecord | null> {
   const endpoint = `https://itunes.apple.com/search?media=podcast&term=${encodeURIComponent(query)}&limit=${Math.max(1, Math.min(limit, 20))}`
-  const response = await fetchImpl(endpoint, {
-    headers: { accept: 'application/json', 'user-agent': COLLECTOR_USER_AGENT },
-    signal,
-    redirect: 'follow',
-  })
-  if (!response.ok) return null
-  const payload = asRecord(await response.json())
+  const payload = await fetchPublicJson(fetchImpl, endpoint, signal)
+  if (payload === null) return null
   const rows = Array.isArray(payload?.results) ? payload.results : []
   const items: ParsedFeedItem[] = []
   for (const raw of rows.slice(0, limit)) {
@@ -1392,7 +1384,7 @@ export async function queryApplePodcasts(
     const count = typeof show?.trackCount === 'number' ? `${show.trackCount} episodes` : undefined
     const publishedAt = typeof show?.releaseDate === 'string' ? show.releaseDate : undefined
     const tags = Array.isArray(show?.genres)
-      ? show.genres.filter((value): value is string => typeof value === 'string' && value.trim().length > 0).slice(0, 6)
+      ? topTags(show.genres)
       : genre ? [genre] : []
     const summary = [genre, count].filter(Boolean).join(' · ') || undefined
     items.push(enrichFeedItem({
@@ -1408,7 +1400,7 @@ export async function queryApplePodcasts(
       mediaType: 'article',
     }, { sourceName }))
   }
-  return items.length > 0 ? { source: resolveCatalogId(sourceName, sourceId), sourceName, items } : null
+  return platformRecord(sourceName, sourceId, items)
 }
 
 /**
@@ -1428,13 +1420,8 @@ export async function queryBangumi(
   sourceId?: FeedSourceId,
 ): Promise<PlatformLiveRecord | null> {
   const endpoint = `https://api.bgm.tv/search/subject/${encodeURIComponent(query)}?responseGroup=small&max_results=${Math.max(1, Math.min(limit, 20))}`
-  const response = await fetchImpl(endpoint, {
-    headers: { accept: 'application/json', 'user-agent': COLLECTOR_USER_AGENT },
-    signal,
-    redirect: 'follow',
-  })
-  if (!response.ok) return null
-  const payload = asRecord(await response.json())
+  const payload = await fetchPublicJson(fetchImpl, endpoint, signal)
+  if (payload === null) return null
   const rows = Array.isArray(payload?.list) ? payload.list : []
   const items: ParsedFeedItem[] = []
   for (const raw of rows.slice(0, limit)) {
@@ -1469,7 +1456,7 @@ export async function queryBangumi(
       mediaType: 'article',
     }, { sourceName: 'Bangumi番组计划' }))
   }
-  return items.length > 0 ? { source: resolveCatalogId('Bangumi番组计划', sourceId), sourceName: 'Bangumi番组计划', items } : null
+  return platformRecord('Bangumi番组计划', sourceId, items)
 }
 
 /**
@@ -1489,13 +1476,8 @@ export async function queryMyAnimeList(
   sourceId?: FeedSourceId,
 ): Promise<PlatformLiveRecord | null> {
   const endpoint = `https://api.jikan.moe/v4/anime?q=${encodeURIComponent(query)}&limit=${Math.max(1, Math.min(limit, 20))}`
-  const response = await fetchImpl(endpoint, {
-    headers: { accept: 'application/json', 'user-agent': COLLECTOR_USER_AGENT },
-    signal,
-    redirect: 'follow',
-  })
-  if (!response.ok) return null
-  const payload = asRecord(await response.json())
+  const payload = await fetchPublicJson(fetchImpl, endpoint, signal)
+  if (payload === null) return null
   const rows = Array.isArray(payload?.data) ? payload.data : []
   const items: ParsedFeedItem[] = []
   for (const raw of rows.slice(0, limit)) {
@@ -1540,5 +1522,5 @@ export async function queryMyAnimeList(
       mediaType: 'article',
     }, { sourceName: 'MyAnimeList' }))
   }
-  return items.length > 0 ? { source: resolveCatalogId('MyAnimeList', sourceId), sourceName: 'MyAnimeList', items } : null
+  return platformRecord('MyAnimeList', sourceId, items)
 }

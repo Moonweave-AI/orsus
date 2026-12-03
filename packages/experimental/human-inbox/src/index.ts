@@ -172,9 +172,11 @@ async function start(ctx: Context, config: Config, options: HumanInboxPluginOpti
     yield ctx.on('session/event', (session, event) => {
       const data: unknown = event.data
       if (typeof data !== 'object' || data === null) return
-      const widened = (String(event.type) === 'sandbox/mode' && 'mode' in data && data.mode === 'danger-full-access')
-        || (String(event.type) === 'permission/preset' && 'preset' in data && data.preset === 'danger-full-access')
-        || (String(event.type) === 'approval/policy' && 'policy' in data && data.policy === 'never'
+      // Policy and mode events are merge-extensible; compare by text.
+      const type: string = event.type
+      const widened = (type === 'sandbox/mode' && 'mode' in data && data.mode === 'danger-full-access')
+        || (type === 'permission/preset' && 'preset' in data && data.preset === 'danger-full-access')
+        || (type === 'approval/policy' && 'policy' in data && data.policy === 'never'
           && (!('source' in data) || data.source !== 'delegation'))
       if (!widened) return
       void provider.approveOpenMatching(
@@ -212,9 +214,9 @@ async function start(ctx: Context, config: Config, options: HumanInboxPluginOpti
       if (provider.wasSettledByWaiter(change.item.id)) return
       const { item } = change
       // workspace-domain wakes after replaying the approved action.
-      if (item.section === 'workspace-action' && ctx.get('workspaceDomain' as never) !== undefined) return
+      if (item.section === 'workspace-action' && ctx.get('workspaceDomain' as string) !== undefined) return
       // autonomy wakes after granting the allowance/credit for resident tool approvals and drafts.
-      if (ctx.get('autonomy' as never) !== undefined
+      if (ctx.get('autonomy' as string) !== undefined
         && item.from.kind === 'agent'
         && ((item.kind === 'approval' && item.toolCall !== undefined && item.mirrored !== true) || item.kind === 'draft')) {
         return

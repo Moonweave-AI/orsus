@@ -367,6 +367,41 @@ abstract getPlatformSession(): Promise<PlatformSession | null>
 abstract getDeviceIdentity(): Promise<{ deviceId?: string; userId?: AccountUserId; osVersion: string }>
 
 /**
+ * Persist or clear a runtime OAuth client registration for Google or GitHub.
+ * @param input - provider and OAuth client credentials.
+ * @returns updated client-safe account state reflecting provider readiness.
+ */
+configureOAuthProvider(input: ConfigureOAuthClientInput): Promise<AccountView>
+
+/**
+ * Verify a Google or GitHub access token live against the provider API and sign in the verified identity.
+ * @param provider - external provider that issued the token.
+ * @param token - live access token or personal access token to verify.
+ * @returns updated account state after admitting the verified identity.
+ */
+signInWithVerifiedToken(provider: 'google' | 'github', token: string): Promise<AccountView>
+
+/**
+ * Start GitHub OAuth Device Authorization Flow and poll until approval, denial, or expiry.
+ * @param provider - external provider supporting device authorization.
+ * @param clientId - optional GitHub OAuth app client id override.
+ * @returns account state carrying the active device code prompt.
+ */
+startDeviceFlow(provider: 'github', clientId?: string): Promise<AccountView>
+
+/**
+ * Read the currently active verified account identity for Host-side isolation.
+ * @returns active verified identity, or null when signed out.
+ */
+getActiveIdentity(): Promise<ActiveAccountIdentity | null>
+
+/**
+ * Check whether at least one account has been registered on this Host.
+ * @returns true when the local account directory holds any registered account.
+ */
+hasRegisteredAccounts(): Promise<boolean>
+
+/**
  * Sessions the signed-in person may see. The default keeps every session.
  * @param ids - session ids being listed.
  * @returns the visible subset.
@@ -378,6 +413,19 @@ sessionVisibleIds(ids: readonly string[]): Promise<ReadonlySet<string>>
  * @param _id - new session id.
  */
 noteSession(_id: string): Promise<void>
+
+/**
+ * Workspaces the signed-in person may see. The default keeps every workspace.
+ * @param ids - workspace ids being listed.
+ * @returns the visible subset.
+ */
+workspaceVisibleIds(ids: readonly string[]): Promise<ReadonlySet<string>>
+
+/**
+ * Remember which account created or attached a workspace. The default records nothing.
+ * @param _id - workspace id.
+ */
+noteWorkspace(_id: string): Promise<void>
 
 /**
  * Change the Cantilune display name or picture without changing the bound provider account.
@@ -620,6 +668,22 @@ Source: [`packages/credentials/authorization/src/index.ts`](../../packages/crede
 <a id="cantilune-account-events"></a>
 
 ### `cantilune-account/*` events
+
+<a id="cantilune-accountidentity-changed--emit"></a>
+
+#### `cantilune-account/identity-changed` — emit
+
+Active verified account identity changed after sign-in, switch, profile edit, or sign-out.
+
+```ts cordis-catalog
+/** Active verified account identity changed after sign-in, switch, profile edit, or sign-out.
+ * @mode emit
+ * @param identity - active verified account identity, or null when signed out.
+ */
+'cantilune-account/identity-changed'(identity: ActiveAccountIdentity | null): void
+```
+
+Source: [`packages/credentials/cantilune-account/src/types.ts`](../../packages/credentials/cantilune-account/src/types.ts)
 
 <a id="cantilune-accountmodel-sign-in-required--emit"></a>
 

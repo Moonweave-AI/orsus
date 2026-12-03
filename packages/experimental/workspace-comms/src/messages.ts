@@ -8,7 +8,7 @@ import { z } from 'zod'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import { CHAT_REF_KINDS, ChannelId, ChatMessageId, SpaceChat, type ChatDelivery, type ChatMessage, type ChatRef } from '@moonweaveai/dsh-experimental-space-chat'
 import {
-  EntityId, type ActionDefinition, type ActorRef, type CollabCoordinatorService, type CollabHumanVerdict,
+  EntityId, type ActionDefinition, type ActorRef, type CollabCoordinatorService, type CollabDispatchRequest, type CollabHumanVerdict,
   type EntityFilter, type EntityPage, type WorkspaceActor, type WorkspaceDomainService, type WorkspaceEntity,
 } from '@moonweaveai/dsh-experimental-workspace-domain'
 import { lookupCollabCoordinator, type CollabCoordinatorHandle } from './collab-coordinator.ts'
@@ -199,7 +199,7 @@ function humanNamesMap(c: CommsContext, members: readonly ({ kind: 'human'; prin
   const names: Record<string, string> = {}
   for (const member of members) {
     if (member.kind !== 'human') continue
-    const displayName = c.registry.getPrincipal(member.principal)?.displayName?.trim()
+    const displayName = c.registry.getPrincipal(member.principal)?.displayName.trim()
     names[member.principal] = displayName && displayName !== '' ? displayName : member.principal
   }
   return names
@@ -260,7 +260,7 @@ export function resolveMentionedActors(c: CommsContext, conv: string, actor: Wor
     const isAgentSelf = actor.kind === 'agent' && member.resident === actor.id
     const ref: Extract<ActorRef, { kind: 'agent' }> = { kind: 'agent', resident: member.resident }
     if (!isAgentSelf) eligibleAgents.set(member.resident, ref)
-    const displayName = c.residents.get(member.resident)?.name?.trim()
+    const displayName = c.residents.get(member.resident)?.name.trim()
     if (displayName !== undefined && displayName !== '') {
       pushCandidate(ref, displayName, true, isAgentSelf)
     }
@@ -378,6 +378,23 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
       const channel = c.chat.channel(ChannelId(conv), actorRef)
       const humanNames = channel === undefined ? undefined : humanNamesMap(c, channel.members)
       const collab = getCollabCoordinator(c)
+      const postChat = (options: { readonly routed: boolean; readonly deferDelivery: boolean }) => guard(() => {
+        const base = {
+          channelId: ChannelId(conv),
+          content: text,
+          ...(refs.length === 0 ? {} : { refs }),
+          ...(options.routed && route !== undefined ? { route: route.map(id => ResidentId(id)) } : {}),
+          ...(attachments.length === 0 ? {} : { attachments }),
+          ...(extra.referenceUrls === undefined ? {} : { referenceUrls: extra.referenceUrls }),
+        }
+        return c.chat instanceof SpaceChat
+          ? c.chat.postMessage(actorRef, {
+            ...base,
+            ...(humanNames === undefined ? {} : { humanNames }),
+            ...(options.deferDelivery ? { deliver: false } : {}),
+          })
+          : c.chat.postMessage(actorRef, base)
+      })
 
       // 1. Auto-resume an open human gate step when that human posts a plain reply in the channel.
       if (collab !== undefined && actor.kind === 'human') {
@@ -386,23 +403,7 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
           step.status === 'input-required' && step.assignee.kind === 'human' && step.assignee.principal === actor.id)
         const startsNewMultiRequest = combined.length >= 2 || mentionedHumans.some(item => item.principal !== actor.id)
         if (activeWave !== undefined && waitingStep !== undefined && !startsNewMultiRequest && explicitRoute.length === 0) {
-          const posted = await guard(() => c.chat instanceof SpaceChat
-            ? c.chat.postMessage(actorRef, {
-              channelId: ChannelId(conv),
-              content: text,
-              ...(refs.length === 0 ? {} : { refs }),
-              ...(attachments.length === 0 ? {} : { attachments }),
-              ...(extra.referenceUrls === undefined ? {} : { referenceUrls: extra.referenceUrls }),
-              ...(humanNames === undefined ? {} : { humanNames }),
-              deliver: false,
-            })
-            : c.chat.postMessage(actorRef, {
-              channelId: ChannelId(conv),
-              content: text,
-              ...(refs.length === 0 ? {} : { refs }),
-              ...(attachments.length === 0 ? {} : { attachments }),
-              ...(extra.referenceUrls === undefined ? {} : { referenceUrls: extra.referenceUrls }),
-            }))
+          const posted = await postChat({ routed: false, deferDelivery: true })
           await guard(() => c.chat.markRead(ChannelId(conv), posted.message.id, { kind: 'human', principal: actor.id }))
           await collab.resumeHumanStep({
             waveId: activeWave.waveId,
@@ -424,25 +425,7 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
         && channel !== undefined
         && (combined.length >= 2 || mentionedHumans.length > 0)
       if (shouldDispatchCollab) {
-        const posted = await guard(() => c.chat instanceof SpaceChat
-          ? c.chat.postMessage(actorRef, {
-            channelId: ChannelId(conv),
-            content: text,
-            ...(refs.length === 0 ? {} : { refs }),
-            ...(route === undefined ? {} : { route: route.map(id => ResidentId(id)) }),
-            ...(attachments.length === 0 ? {} : { attachments }),
-            ...(extra.referenceUrls === undefined ? {} : { referenceUrls: extra.referenceUrls }),
-            ...(humanNames === undefined ? {} : { humanNames }),
-            deliver: false,
-          })
-          : c.chat.postMessage(actorRef, {
-            channelId: ChannelId(conv),
-            content: text,
-            ...(refs.length === 0 ? {} : { refs }),
-            ...(route === undefined ? {} : { route: route.map(id => ResidentId(id)) }),
-            ...(attachments.length === 0 ? {} : { attachments }),
-            ...(extra.referenceUrls === undefined ? {} : { referenceUrls: extra.referenceUrls }),
-          }))
+        const posted = await postChat({ routed: true, deferDelivery: true })
         if (actorRef.kind === 'human') {
           await guard(() => c.chat.markRead(ChannelId(conv), posted.message.id, actorRef))
         }
@@ -460,10 +443,10 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
           }
           return isRetired(c, member.resident) ? [] : [{ kind: 'agent', resident: member.resident }]
         })
-        const dispatchReq = {
+        const dispatchReq: CollabDispatchRequest = {
           spaceId: actor.spaceId,
           threadId: conv,
-          threadKind: (channel.scope.kind === 'dm' ? 'dm' : 'group') as 'dm' | 'group',
+          threadKind: channel.scope.kind === 'dm' ? 'dm' : 'group',
           author: toActorRef(actor),
           text,
           mentionedActors: combinedActors,
@@ -483,24 +466,7 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
       }
 
       // 3. Single-agent fast path (preserves direct SpaceChat behavior).
-      const posted = await guard(() => c.chat instanceof SpaceChat
-        ? c.chat.postMessage(actorRef, {
-          channelId: ChannelId(conv),
-          content: text,
-          ...(refs.length === 0 ? {} : { refs }),
-          ...(route === undefined ? {} : { route: route.map(id => ResidentId(id)) }),
-          ...(attachments.length === 0 ? {} : { attachments }),
-          ...(extra.referenceUrls === undefined ? {} : { referenceUrls: extra.referenceUrls }),
-          ...(humanNames === undefined ? {} : { humanNames }),
-        })
-        : c.chat.postMessage(actorRef, {
-          channelId: ChannelId(conv),
-          content: text,
-          ...(refs.length === 0 ? {} : { refs }),
-          ...(route === undefined ? {} : { route: route.map(id => ResidentId(id)) }),
-          ...(attachments.length === 0 ? {} : { attachments }),
-          ...(extra.referenceUrls === undefined ? {} : { referenceUrls: extra.referenceUrls }),
-        }))
+      const posted = await postChat({ routed: true, deferDelivery: false })
       if (actorRef.kind === 'human') {
         await guard(() => c.chat.markRead(ChannelId(conv), posted.message.id, actorRef))
       } else if (collab !== undefined && isCollabHandle(collab)) {

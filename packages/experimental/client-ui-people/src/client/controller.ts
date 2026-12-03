@@ -99,14 +99,8 @@ export function outcomeOf(result: StoreResult): Outcome {
   return mapped
 }
 
-/**
- * Pick the dictionary key for a refusal.
- * @param reason - Host reason.
- * @returns `reason.<key>` for a known reason, otherwise the generic key.
- */
-export function reasonKey(reason: I18nText): PeopleKey {
-  return REASONS.has(reason.key) ? `reason.${reason.key}` as PeopleKey : 'reason.generic'
-}
+/** Pick the dictionary key for a refusal: `reason.<key>` for a known Host reason, otherwise the generic key. */
+export const reasonKey: (reason: I18nText) => PeopleKey = lab.knownReasonKey<PeopleKey>(REASONS, 'reason.generic')
 
 /**
  * Resolve user-facing error copy from a failed outcome, preserving any Host message detail.
@@ -169,7 +163,7 @@ export class OrgController {
     const views: Views = [this.store.view('person'), this.store.view('team'), this.store.view('role'), this.store.view('allowance')]
     const snapshot = this.store.getSnapshot()
     const online = snapshot.link === 'live'
-    const kindsObj = 'kinds' in snapshot && snapshot.kinds !== undefined ? snapshot.kinds : undefined
+    const kindsObj = (snapshot as { readonly kinds?: typeof snapshot.kinds }).kinds
     const inboxView = kindsObj === undefined ? undefined : Object.entries(kindsObj).find(([key]) => key === 'inbox')?.[1]
     const last = this.last
     if (last !== undefined && last.online === online && last.inboxView === inboxView && last.modelOptions === this.modelOptions && last.defaultModel === this.defaultModel && last.views.every((view, index) => view === views[index])) return last.value

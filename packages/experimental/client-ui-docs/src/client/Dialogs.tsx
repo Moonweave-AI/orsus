@@ -11,7 +11,7 @@ import type { DocsController, Outcome } from './controller.ts'
 import type { DocsT } from './locales.ts'
 import { ago, personOf } from './people.ts'
 import { backlinksOf, buildTree, descendantsOf, docIcon, flatten, type TreeNode } from './tree.ts'
-import type { DbRowRisk, DbRowStatus, DocEntity, DocRevision, Person } from './types.ts'
+import type { DocEntity, DocRevision, Person } from './types.ts'
 import css from './Docs.module.css'
 
 const { AgentAvatar, Avatar, Badge, EmptyState, I, Menu, Segmented, SelectMenu } = lab
@@ -89,7 +89,7 @@ export function ShareDialog({ t, commands, doc, people, report, onClose }: Dialo
   const share = async (who: string, role: 'edit' | 'view'): Promise<void> => { report(await commands.run('shareDoc', { doc: doc.id, who, role })) }
   const copyLink = (): void => {
     const url = typeof window === 'undefined' ? doc.id : `${window.location.origin}${window.location.pathname}#/docs/${doc.id}`
-    void navigator.clipboard?.writeText(url).catch(() => undefined)
+    void (navigator as { readonly clipboard?: Clipboard }).clipboard?.writeText(url).catch(() => undefined)
     report({ ok: true, value: null }, t('share.copied'))
   }
   return (
@@ -362,7 +362,7 @@ export function HistoryDialog({ t, lang, now, commands, doc, people, report, onC
     void commands.run('listDocRevisions', { id: doc.id }).then((outcome) => {
       if (!active) return
       if (outcome.ok) {
-        const list = ((outcome.value as { readonly revisions?: readonly DocRevision[] })?.revisions) ?? []
+        const list = (outcome.value as { readonly revisions?: readonly DocRevision[] } | null)?.revisions ?? []
         setRevisions(list)
         setSelectedId(list[0]?.id ?? null)
       } else {
@@ -512,11 +512,11 @@ export function ImportExportDialog({
           const cols = line.split(',').map(c => c.trim().replace(/^"|"$/g, ''))
           return {
             title: cols[0] || t('title.untitled'),
-            status: 'todo' as DbRowStatus,
+            status: 'todo',
             owner: cols[2] ?? '',
             date: cols[3] ?? '',
             area: (cols[4] ?? '').split(';').map(s => s.trim()).filter(Boolean),
-            risk: 'low' as DbRowRisk,
+            risk: 'low',
             ...(cols[6] ? { note: cols[6] } : {}),
           }
         })

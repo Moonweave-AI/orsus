@@ -148,6 +148,7 @@ export class AccountController extends TypertRemoteService {
    */
   @Remote
   async configureOAuthProvider(input: ConfigureOAuthClientInput): Promise<AccountView> {
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- Remote arguments come from the wire, not the static type.
     if (input.provider !== 'google' && input.provider !== 'github') {
       throw new RemoteError('gateway/bad-request', 'OAuth provider must be google or github.', {})
     }
@@ -161,6 +162,7 @@ export class AccountController extends TypertRemoteService {
    */
   @Remote
   async signInWithVerifiedToken(provider: 'google' | 'github', token: string): Promise<AccountView> {
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- Remote arguments come from the wire, not the static type.
     if (provider !== 'google' && provider !== 'github') {
       throw new RemoteError('gateway/bad-request', 'Token provider must be google or github.', {})
     }
@@ -177,6 +179,7 @@ export class AccountController extends TypertRemoteService {
    */
   @Remote
   async startDeviceFlow(provider: 'github', clientId?: string): Promise<AccountView> {
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- Remote arguments come from the wire, not the static type.
     if (provider !== 'github') {
       throw new RemoteError('gateway/bad-request', 'Device flow is supported only for github.', {})
     }

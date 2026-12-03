@@ -110,9 +110,9 @@ export class MemberPreferencesController extends TypertRemoteService {
   private member(): string {
     const invocation = this.ctx.invocation
     if (invocation !== undefined) {
-      const lookup: unknown = this.ctx.get('verifiedSpaceMember' as never)
+      const lookup: unknown = this.ctx.get('verifiedSpaceMember' as string)
       if (typeof lookup === 'function') {
-        const verified: unknown = lookup(invocation.peer)
+        const verified: unknown = (lookup as (peer: unknown) => unknown)(invocation.peer)
         if (typeof verified === 'object' && verified !== null && 'principalId' in verified && typeof verified.principalId === 'string') {
           return verified.principalId
         }
@@ -196,7 +196,7 @@ interface ActiveAccountReader {
 }
 
 function activeAccountReader(ctx: Context): ActiveAccountReader | undefined {
-  const account = ctx.get('cantiluneAccount' as never) as Partial<ActiveAccountReader> | undefined
+  const account = ctx.get('cantiluneAccount' as string) as Partial<ActiveAccountReader> | undefined
   return typeof account?.getActiveIdentity === 'function' ? (account as ActiveAccountReader) : undefined
 }
 

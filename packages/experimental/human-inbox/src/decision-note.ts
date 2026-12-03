@@ -13,6 +13,7 @@ import type { HumanInboxItem, InboxItemId } from './types.ts'
 type LiveAgent = Awaited<ReturnType<ResidentService['openThread']>>
 
 function hasOpenTurn(session: LiveAgent['session'] | undefined): boolean {
+  // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
   if (session === undefined || typeof session.seq !== 'number' || typeof session.eventAt !== 'function') return false
   for (let seq = session.seq - 1; seq >= 0; seq -= 1) {
     // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
@@ -24,7 +25,7 @@ function hasOpenTurn(session: LiveAgent['session'] | undefined): boolean {
 }
 
 function liveAgentOf(ctx: Context, sessionId: SessionId): LiveAgent | undefined {
-  const raw: unknown = ctx.get('agents' as never)
+  const raw: unknown = ctx.get('agents' as string)
   if (typeof raw !== 'object' || raw === null || !('get' in raw) || typeof raw.get !== 'function') return undefined
   const found: unknown = (raw.get as (id: SessionId) => unknown)(sessionId)
   if (typeof found !== 'object' || found === null) return undefined

@@ -6,7 +6,7 @@ import {
   IconTrashOutlineRegular, IconWarningOutlineRegular, QuietArea, QuietField, lab,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { GoalCheckInEntity, GoalFields, GoalHealth, GoalKeyResultEntity, UpdateGoalPatch, UpdateKeyResultPatch } from './entity.ts'
-import { IconArrowDown, IconArrowUp, IconCircleDot } from './icons.tsx'
+import { IconCircleDot } from './icons.tsx'
 import {
   agoText, daysLeft, fmtNumber, fmtShortDate, goalFraction, goalHealth, isoDateOf, keyResultFraction,
   type GoalCardHealth, type GoalsTranslate,
@@ -206,8 +206,8 @@ function KRCard({
         <span className={`${css.ui} ${css.tnum} ${css.c1}`} style={{ width: 40, textAlign: 'right' }}>{pct(fraction)}</span>
         {!readOnly && (
           <>
-            <lab.IconButton icon={IconArrowUp} size="xs" label={t('result.moveUp')} disabled={index === 0} onClick={() => { ops.moveKr(kr.id, -1) }} />
-            <lab.IconButton icon={IconArrowDown} size="xs" label={t('result.moveDown')} disabled={index === count - 1} onClick={() => { ops.moveKr(kr.id, 1) }} />
+            <lab.IconButton icon={lab.IconArrowUp} size="xs" label={t('result.moveUp')} disabled={index === 0} onClick={() => { ops.moveKr(kr.id, -1) }} />
+            <lab.IconButton icon={lab.IconArrowDown} size="xs" label={t('result.moveDown')} disabled={index === count - 1} onClick={() => { ops.moveKr(kr.id, 1) }} />
             <lab.IconButton icon={IconTrashOutlineRegular} size="xs" label={t('result.delete', { name: kr.name })} onClick={() => { setAsking(true) }} />
           </>
         )}

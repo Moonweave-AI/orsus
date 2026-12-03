@@ -61,7 +61,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     space: ctx.spaceRegistry,
     domain,
     get residents(): KnowledgeResidentPort | undefined {
-      const raw: unknown = ctx.get('residents' as never)
+      const raw: unknown = ctx.get('residents' as string)
       if (typeof raw !== 'object' || raw === null || !('get' in raw) || typeof raw.get !== 'function') return undefined
       return raw as KnowledgeResidentPort
     },
@@ -74,6 +74,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   }
   ctx.effect(function* () {
     let disposed = false
+    const isDisposed = (): boolean => disposed
     const dbSyncChains = new Map<string, Promise<void>>()
     yield () => {
       disposed = true
@@ -94,7 +95,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       const next = prev.then(() => Promise.resolve()).then(async () => {
         if (disposed) return
         const dbPatches = await reconcileSpaceDatabasesFromLedger(ports, spaceId)
-        if (!disposed && dbPatches.length > 0) ctx.workspaceDomain.announce(spaceId, dbPatches)
+        if (!isDisposed() && dbPatches.length > 0) ctx.workspaceDomain.announce(spaceId, dbPatches)
       }).catch(() => {
         // Best-effort ledger-to-db projection; explicit db actions remain authoritative.
       })

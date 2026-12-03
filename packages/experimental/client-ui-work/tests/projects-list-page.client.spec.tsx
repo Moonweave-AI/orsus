@@ -36,7 +36,7 @@ function makeModel(): WorkModel {
     milestone: ready([milestone()]),
     view: ready([]),
     person: ready(PEOPLE),
-  } as never)
+  })
   return buildModel(state, TODAY, vi.fn(async () => okRes()) as never, t, 'en', { activity: vi.fn() as never, undo: vi.fn() as never })
 }
 
@@ -210,7 +210,7 @@ describe('ProjectsPage flows', () => {
       ]),
       person: ready(PEOPLE),
       inbox: ready([{ id: 'ap1', kind: 'approval', status: 'open', agent: '', title: 'Approve deploy', task: 'CAN-1' }]),
-    } as never)
+    })
     props.act.mockResolvedValue(okRes('new-id'))
     const onCreateRequest = (cb: (kind: 'task' | 'project') => void) => { createCb = cb; return () => { createCb = undefined } }
     render(

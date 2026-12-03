@@ -7,6 +7,10 @@ import { SessionId } from '@moonweaveai/dsh-session/types'
 import { extractAssistantText } from '../src/chat-reply-bridge.ts'
 import { setup } from './harness.ts'
 
+function textOf(row: Readonly<Record<string, unknown>>): string {
+  return typeof row['text'] === 'string' ? row['text'] : ''
+}
+
 describe('chat-reply-bridge', () => {
   it('extracts trimmed text blocks from assistant messages', () => {
     expect(extractAssistantText({ content: '  hello  ' })).toBe('hello')
@@ -84,7 +88,7 @@ describe('chat-reply-bridge', () => {
 
     expect(host.domain.get('group', conv as never, actor)?.['typingAgents']).toBeUndefined()
     const afterEnd = host.domain.query('message', { where: { conv } }, actor).items
-    expect(afterEnd.some(item => item['from'] === 'scout' && String(item['text']).includes('Missing API key for provider'))).toBe(true)
+    expect(afterEnd.some(item => item['from'] === 'scout' && textOf(item).includes('Missing API key for provider'))).toBe(true)
 
     // Also handles explicit turn/error events.
     host.ctx.emit('session/event', fakeSession as never, {
@@ -94,7 +98,7 @@ describe('chat-reply-bridge', () => {
     } as never)
     await host.settle()
     const afterTurnError = host.domain.query('message', { where: { conv } }, actor).items
-    expect(afterTurnError.some(item => item['from'] === 'scout' && String(item['text']).includes('Rate limited'))).toBe(true)
+    expect(afterTurnError.some(item => item['from'] === 'scout' && textOf(item).includes('Rate limited'))).toBe(true)
   })
 
   it('posts present/deliverable or tool summary on silent completed turn and posts notices for max-steps, aborted, and interrupted turns', async () => {
@@ -145,7 +149,7 @@ describe('chat-reply-bridge', () => {
 
     const replies = host.domain.query('message', { where: { conv } }, actor).items
       .filter(item => item['from'] === 'scout')
-      .map(item => String(item['text']))
+      .map(item => textOf(item))
     expect(replies).toContain('Presented Q4 report (q4.md)')
     expect(replies.some(text => text.includes('maximum number of steps'))).toBe(true)
     expect(replies.some(text => text.includes('cancelled before completion'))).toBe(true)
@@ -177,7 +181,7 @@ describe('chat-reply-bridge', () => {
     expect(host.domain.get('group', conv as never, actor)?.['typingAgents']).toBeUndefined()
     const replies = host.domain.query('message', { where: { conv } }, actor).items
       .filter(msg => msg['from'] === 'scout')
-      .map(msg => String(msg['text']))
+      .map(msg => textOf(msg))
     expect(replies.some(text => text.includes('Waiting for approval in Inbox'))).toBe(false)
     const inboxItem = host.domain.get('inbox', item.id as never, actor)
     expect(inboxItem?.['plugin']).toBe('@moonweaveai/dsh-tool-bash')

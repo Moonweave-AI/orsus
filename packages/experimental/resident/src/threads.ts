@@ -17,7 +17,7 @@ import { installModelSelection, type Agent, type AgentHandle, type AgentOptions,
 import type {} from '@moonweaveai/dsh-agent-default-model'
 import type {} from '@moonweaveai/dsh-agent-preset-registry'
 import { SessionId, type Session, type SessionUseAuthority } from '@moonweaveai/dsh-session'
-import { ReasoningEffortId, type LlmCallConfig } from '@moonweaveai/dsh-llm'
+import type { LlmCallConfig } from '@moonweaveai/dsh-llm'
 import type {} from '@moonweaveai/dsh-skill'
 import type {} from '@moonweaveai/dsh-tools'
 import type {} from '@moonweaveai/dsh-system-prompt'
@@ -38,7 +38,7 @@ import { threadKindOf } from './threads-schema.ts'
 import type { ResidentThreadRecord } from './threads-types.ts'
 import { SKILL_PLUGIN_ID, TopicKey } from './types.ts'
 import type { AgentCapabilityConfig, ResidentId, ResidentView } from './types.ts'
-import { primeResidentModelCache, resolveResidentCallConfig, resolveResidentModel, resolveResidentModelAsync } from './model-resolution.ts'
+import { latestSessionModelSelectionEvent, primeResidentModelCache, resolveResidentCallConfig, resolveResidentModel, resolveResidentModelAsync } from './model-resolution.ts'
 
 /** Dependencies of {@link ResidentThreads}. */
 export interface ResidentThreadsOptions {
@@ -774,33 +774,6 @@ export class ResidentThreads {
       this.schedule({ ...record, lastActivityAt: this.options.clock.now().getTime() })
     }
   }
-}
-
-/** Read the newest valid `model/selection` event and its sequence number from a Session. */
-function latestSessionModelSelectionEvent(session: Session): { readonly seq: number; readonly selection: ModelSelection } | undefined {
-  // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
-  const events = session.snapshotEvents()
-  for (let i = events.length - 1; i >= 0; i--) {
-    const event: { readonly seq?: number; readonly type?: string; readonly data?: unknown } | undefined = events[i]
-    if (event?.type !== 'model/selection' || typeof event.data !== 'object' || event.data === null) continue
-    const data = event.data as Readonly<Record<string, unknown>>
-    const provider = data['provider']
-    const model = data['model']
-    const reasoningEffort = data['reasoningEffort']
-    if (typeof provider !== 'string' || provider.length === 0) continue
-    if (typeof model !== 'string' || model.length === 0) continue
-    return {
-      seq: Number(event.seq ?? 0),
-      selection: {
-        provider,
-        model,
-        ...(typeof reasoningEffort === 'string' && reasoningEffort.length > 0
-          ? { reasoningEffort: ReasoningEffortId(reasoningEffort) }
-          : {}),
-      },
-    }
-  }
-  return undefined
 }
 
 /** Apply the skill allowlist of {@link AgentCapabilityConfig.skills}; a charter without capabilities admits every skill. */

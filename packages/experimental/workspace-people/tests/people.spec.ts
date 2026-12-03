@@ -1,4 +1,5 @@
 /** Member and agent actions of the people area. */
+/* oxlint-disable typescript/no-unsafe-assignment -- Vitest asymmetric matchers are typed as any. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { EntityId } from '@moonweaveai/dsh-experimental-workspace-domain'
 import { setup, type Host } from './harness.ts'

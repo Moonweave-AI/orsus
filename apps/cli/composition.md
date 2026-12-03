@@ -188,6 +188,8 @@ flowchart LR
   cfg --> plugin_dsh_base_tool_web
   plugin_dsh_base_mcp_resources["mcp-resources<br/>@moonweaveai/dsh-mcp-resources"]
   cfg --> plugin_dsh_base_mcp_resources
+  plugin_dsh_base_mcp_prober["mcp-prober<br/>@moonweaveai/dsh-mcp-client/prober"]
+  cfg --> plugin_dsh_base_mcp_prober
   plugin_dsh_base_tools["tools<br/>@moonweaveai/dsh-tools"]
   cfg --> plugin_dsh_base_tools
   plugin_dsh_base_system_prompt["system-prompt<br/>@moonweaveai/dsh-system-prompt"]
@@ -294,6 +296,7 @@ flowchart LR
 | `web-fetch-http` | `@moonweaveai/dsh-web-fetch-http` |
 | `tool-web` | `@moonweaveai/dsh-tool-web` |
 | `mcp-resources` | `@moonweaveai/dsh-mcp-resources` |
+| `mcp-prober` | `@moonweaveai/dsh-mcp-client/prober` |
 | `tools` | `@moonweaveai/dsh-tools` |
 | `system-prompt` | `@moonweaveai/dsh-system-prompt` |
 | `agent-loop` | `@moonweaveai/dsh-agent-loop` |

@@ -90,7 +90,7 @@ export function SwarmPage({
       readonly updatedAt: number
     }> = []
     for (const [rawId, entry] of Object.entries(sessionsSnapshot.projectionsBySession)) {
-      const team = entry?.values.agentTeam
+      const team = entry.values.agentTeam
       if (team === undefined) continue
       const hasActivity = team.members.length > 1
         || team.tasks.length > 0

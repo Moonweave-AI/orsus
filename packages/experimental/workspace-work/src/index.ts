@@ -139,8 +139,9 @@ interface WorkSessionEventBus {
   on(event: 'session/disposed', listener: (session: { readonly id: string }) => void): () => void
 }
 
+// oxlint-disable-next-line typescript/no-unnecessary-type-parameters -- Callers name the structural port read from the Host service.
 function readOptionalObject<T extends object>(ctx: Context, key: string): T | undefined {
-  const raw: unknown = ctx.get(key as never)
+  const raw: unknown = ctx.get(key)
   return typeof raw === 'object' && raw !== null ? raw as T : undefined
 }
 
@@ -172,17 +173,21 @@ function workspaceIdOf(record: WorkspaceRecordPort | undefined): string | undefi
   return undefined
 }
 
+/** The Workspace the Space mounts, with the mount id that named it; undefined when the Space mounts none the registry knows. */
+function mountedWorkspaceOf(registry: WorkspaceRegistryPort | undefined, spaces: SpaceRegistryPort | undefined, spaceId: string) {
+  const mountId = spaces?.getSpace?.(spaceId)?.mountWorkspaceId
+  if (typeof mountId !== 'string' || mountId.trim() === '') return undefined
+  const mounted = registry?.get?.(mountId) ?? registry?.list?.().find(item => workspaceIdOf(item) === mountId)
+  return mounted === undefined ? undefined : { mounted, mountId }
+}
+
 function resolveSpaceWorkspace(ctx: Context, spaceId: string): ResolvedSpaceWorkspace {
   const registry = readOptionalObject<WorkspaceRegistryPort>(ctx, 'workspaceRegistry')
   const spaces = readOptionalObject<SpaceRegistryPort>(ctx, 'spaceRegistry')
-  const mountId = spaces?.getSpace?.(spaceId)?.mountWorkspaceId
-  if (typeof mountId === 'string' && mountId.trim() !== '') {
-    const mounted = registry?.get?.(mountId)
-      ?? registry?.list?.().find(item => workspaceIdOf(item) === mountId)
-    const mountedPath = workspacePathOf(mounted)
-    if (mounted !== undefined && mountedPath !== undefined) {
-      return { cwd: mountedPath, workspaceId: workspaceIdOf(mounted) ?? mountId, workspace: mounted }
-    }
+  const mount = mountedWorkspaceOf(registry, spaces, spaceId)
+  const mountedPath = workspacePathOf(mount?.mounted)
+  if (mount !== undefined && mountedPath !== undefined) {
+    return { cwd: mountedPath, workspaceId: workspaceIdOf(mount.mounted) ?? mount.mountId, workspace: mount.mounted }
   }
   const first = registry?.list?.().find(item => workspacePathOf(item) !== undefined)
   const firstPath = workspacePathOf(first)
@@ -211,7 +216,7 @@ export function resolveSpaceWorkspaceDir(ctx: Context, spaceId: string): string 
   return resolveSpaceWorkspace(ctx, spaceId).cwd
 }
 
-function unwrapAgentHandle(handle: { readonly agent?: LiveAgentPort } | LiveAgentPort | undefined): LiveAgentPort | undefined {
+function unwrapAgentHandle(handle: { readonly agent?: LiveAgentPort | undefined } | LiveAgentPort | undefined): LiveAgentPort | undefined {
   if (handle === undefined) return undefined
   if ('agent' in handle && handle.agent !== undefined) return handle.agent
   if ('id' in handle && typeof handle.id === 'string') return handle
@@ -440,13 +445,8 @@ function readLaunchTaskSession(ctx: Context): LaunchTaskSessionPort | undefined 
 function registeredSpaceWorkspaceDir(ctx: Context, spaceId: string): string | undefined {
   const registry = readOptionalObject<WorkspaceRegistryPort>(ctx, 'workspaceRegistry')
   const spaces = readOptionalObject<SpaceRegistryPort>(ctx, 'spaceRegistry')
-  const mountId = spaces?.getSpace?.(spaceId)?.mountWorkspaceId
-  if (typeof mountId === 'string' && mountId.trim() !== '') {
-    const mounted = registry?.get?.(mountId)
-      ?? registry?.list?.().find(item => workspaceIdOf(item) === mountId)
-    const mountedPath = workspacePathOf(mounted)
-    if (mountedPath !== undefined) return mountedPath
-  }
+  const mountedPath = workspacePathOf(mountedWorkspaceOf(registry, spaces, spaceId)?.mounted)
+  if (mountedPath !== undefined) return mountedPath
   return workspacePathOf(registry?.list?.().find(item => workspacePathOf(item) !== undefined))
 }
 

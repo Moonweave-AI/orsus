@@ -38,7 +38,7 @@ interface CredentialsPort {
 }
 
 function credentialsOf(ctx: PeopleContext): CredentialsPort | undefined {
-  const service: unknown = ctx.get('credentials' as never)
+  const service: unknown = ctx.get('credentials' as string)
   if (typeof service !== 'object' || service === null) return undefined
   if (!('set' in service) || typeof service.set !== 'function') return undefined
   if (!('unset' in service) || typeof service.unset !== 'function') return undefined

@@ -172,7 +172,7 @@ export function createSessionAgentSelectionStore(store: WorkspaceStore): Session
           agent: agentId,
           ...(title === undefined ? {} : { title }),
         })
-        if (result !== undefined && !result.ok) {
+        if (!result.ok) {
           overrides = previous
           emit()
         }
@@ -191,7 +191,7 @@ export function createSessionAgentSelectionStore(store: WorkspaceStore): Session
           sessionId,
           agent: agentId,
         })
-        if (result !== undefined && !result.ok) {
+        if (!result.ok) {
           overrides = previous
           emit()
         }
@@ -545,7 +545,7 @@ export function WorkspaceAgentChip(props: WorkspaceAgentChipProps): ReactNode {
     }
     void Promise.resolve(selection.select(sessionId, agentId)).then((result) => {
       if (result !== undefined && !result.ok) {
-        const msg = 'reason' in result && typeof result.reason?.params?.['message'] === 'string' && result.reason.params['message'].trim() !== ''
+        const msg = 'reason' in result && typeof result.reason.params?.['message'] === 'string' && result.reason.params['message'].trim() !== ''
           ? result.reason.params['message']
           : t('actionFailed')
         push({ v: 'error', title: msg })
@@ -713,7 +713,7 @@ export function SessionHeaderAgent(props: SessionHeaderAgentProps): ReactNode {
     }
     void Promise.resolve(selection.select(sessionId, agentId)).then((result) => {
       if (result !== undefined && !result.ok) {
-        const msg = 'reason' in result && typeof result.reason?.params?.['message'] === 'string' && result.reason.params['message'].trim() !== ''
+        const msg = 'reason' in result && typeof result.reason.params?.['message'] === 'string' && result.reason.params['message'].trim() !== ''
           ? result.reason.params['message']
           : t('actionFailed')
         push({ v: 'error', title: msg })

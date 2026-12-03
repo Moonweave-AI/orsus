@@ -303,7 +303,7 @@ describe('Files workbench coverage', () => {
         },
       },
     }
-    b.ws.getSnapshot = () => snap as never
+    b.ws.getSnapshot = () => snap
     // Seed a stale tab referencing a file that no longer exists
     setWbState(openTab(EMPTY_WB, tabOf('file', 'stale-other-space')))
     render(<FilesProvider t={t}><Files /><FilesToasts /></FilesProvider>)

@@ -206,7 +206,7 @@ export interface ApprovalInjected {
    * @param pending - the pending approval being granted.
    * @param scope - chosen persistent scope (`'session'` or `'always'`).
    */
-  applyScopeGrant?(pending: PendingApproval, scope: Exclude<ApprovalGrantScope, 'once'>): Promise<void>
+  applyScopeGrant?: (pending: PendingApproval, scope: Exclude<ApprovalGrantScope, 'once'>) => Promise<void>
 }
 
 /** Full props of the approval composer takeover. */

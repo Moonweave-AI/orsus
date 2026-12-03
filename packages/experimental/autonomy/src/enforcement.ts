@@ -253,6 +253,7 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     const fromPolicy = ctx.get('sandboxPolicy')?.resolve({ session }).mode
     if (fromPolicy !== undefined) return fromPolicy
     for (let seq = session.seq - 1; seq >= 0; seq -= 1) {
+      // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
       const event: { readonly type?: string; readonly data?: unknown } | undefined = session.eventAt(SessionSeq(seq))
       if (event === undefined || typeof event.data !== 'object' || event.data === null) continue
       const data = event.data as Readonly<Record<string, unknown>>

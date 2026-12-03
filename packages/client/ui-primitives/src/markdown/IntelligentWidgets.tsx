@@ -398,7 +398,7 @@ function parseSpatialMap(raw: JsonRecord): SpatialMapSpec | undefined {
   const cols = Math.min(3, Math.max(1, Math.ceil(Math.sqrt(rawItems.length))))
   const rows = Math.max(1, Math.ceil(rawItems.length / cols))
   for (let i = 0; i < rawItems.length; i += 1) {
-    const entry = rawItems[i]
+    const entry: unknown = rawItems[i]
     if (!isRecord(entry)) continue
     const label = asString(entry['label']) ?? asString(entry['title']) ?? asString(entry['name'])
     if (label === undefined) continue
@@ -434,7 +434,7 @@ function parseSpatialMap(raw: JsonRecord): SpatialMapSpec | undefined {
   const zones: SpatialZoneSpec[] = []
   if (Array.isArray(raw['zones'])) {
     for (let i = 0; i < raw['zones'].length; i += 1) {
-      const z = raw['zones'][i]
+      const z: unknown = raw['zones'][i]
       if (!isRecord(z)) continue
       const x = asNumber(z['x'])
       const y = asNumber(z['y'])
@@ -609,7 +609,7 @@ function parseFlowStack(raw: JsonRecord): FlowStackSpec | undefined {
   if (rawLayers === undefined || rawLayers.length === 0) return undefined
   const layers: FlowLayerSpec[] = []
   for (let i = 0; i < rawLayers.length; i += 1) {
-    const entry = rawLayers[i]
+    const entry: unknown = rawLayers[i]
     if (!isRecord(entry)) continue
     const title = asString(entry['title']) ?? asString(entry['label']) ?? asString(entry['name'])
     if (title === undefined) continue
@@ -774,7 +774,7 @@ function parseEntityCards(raw: JsonRecord): EntityCardsSpec | undefined {
   if (rawItems === undefined || rawItems.length === 0) return undefined
   const items: EntityCardSpec[] = []
   for (let i = 0; i < rawItems.length; i += 1) {
-    const entry = rawItems[i]
+    const entry: unknown = rawItems[i]
     if (!isRecord(entry)) continue
     const parsed = parseEntityItem(entry, i)
     if (parsed !== undefined) items.push(parsed)
@@ -848,7 +848,7 @@ function EntityCardsWidget({ spec, labels }: { readonly spec: EntityCardsSpec; r
                     {item.url !== undefined && (
                       <SafeExternalAnchor
                         href={item.url}
-                        label={item.linkLabel ?? brand.name ?? labels.openSource}
+                        label={item.linkLabel ?? brand.name}
                         className={css.externalLink}
                       />
                     )}
@@ -924,7 +924,7 @@ function parseInteractiveSelector(raw: JsonRecord, rawType: string): Interactive
     const rawSliders = Array.isArray(raw['sliders']) ? raw['sliders'] : []
     const sliders: CalculatorSliderSpec[] = []
     for (let i = 0; i < rawSliders.length; i += 1) {
-      const s = rawSliders[i]
+      const s: unknown = rawSliders[i]
       if (!isRecord(s)) continue
       const label = asString(s['label']) ?? asString(s['title'])
       const min = asNumber(s['min'])
@@ -991,7 +991,7 @@ function parseInteractiveSelector(raw: JsonRecord, rawType: string): Interactive
   if (rawOptions === undefined || rawOptions.length === 0) return undefined
   const options: SelectorOptionSpec[] = []
   for (let i = 0; i < rawOptions.length; i += 1) {
-    const entry = rawOptions[i]
+    const entry: unknown = rawOptions[i]
     if (!isRecord(entry)) continue
     const label = asString(entry['label']) ?? asString(entry['title'])
     if (label === undefined) continue
@@ -1115,7 +1115,7 @@ function InteractiveSelectorWidget({ spec, labels }: { readonly spec: Interactiv
               {res.url !== undefined && (
                 <SafeExternalAnchor
                   href={res.url}
-                  label={res.linkLabel ?? brand.name ?? labels.openSource}
+                  label={res.linkLabel ?? brand.name}
                   className={css.externalLink}
                 />
               )}
@@ -1985,7 +1985,7 @@ export function sanitizeSvgMarkup(source: string): string | undefined {
     const doc = parser.parseFromString(trimmed, 'image/svg+xml')
     if (doc.querySelector('parsererror') !== null) return undefined
     const root = doc.documentElement
-    if (root === null || root.tagName.toLowerCase() !== 'svg') return undefined
+    if (root.tagName.toLowerCase() !== 'svg') return undefined
 
     const cleanElement = (el: Element): void => {
       for (const child of [...el.children]) {
@@ -2182,7 +2182,7 @@ function flattenText(nodes: readonly Md.RootContent[]): string {
   for (const node of nodes) {
     if (node.type === 'text' || node.type === 'inlineCode') out += node.value
     else if (node.type === 'break') out += '\n'
-    else if ('children' in node) out += flattenText(node.children as readonly Md.RootContent[])
+    else if ('children' in node) out += flattenText(node.children)
   }
   return out
 }

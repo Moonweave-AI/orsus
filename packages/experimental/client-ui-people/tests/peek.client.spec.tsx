@@ -240,7 +240,8 @@ describe('PersonPeek', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Crown' }))
     await waitFor(() => {
-      expect(commands.updateAgent).toHaveBeenCalledWith('scout', expect.objectContaining({ avatar: expect.stringMatching(/^crown:/) }))
+      const crownAvatar: unknown = expect.stringMatching(/^crown:/)
+      expect(commands.updateAgent).toHaveBeenCalledWith('scout', expect.objectContaining({ avatar: crownAvatar }))
     })
 
     fireEvent.click(screen.getByRole('button', { name: 'Role' }))

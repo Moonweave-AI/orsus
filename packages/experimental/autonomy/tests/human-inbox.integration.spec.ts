@@ -237,7 +237,7 @@ describe('externally bound Work Session with real resident, autonomy, and human-
     const registerTool = (name: string, plugin: string, effect: 'read' | 'write'): void => {
       const def: ToolDefinition = {
         name, description: name, parameters: {},
-        output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: String(value) }] },
+        output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value) }] },
         execute: () => { ran.push(name); return Promise.resolve(`${name}:ok`) },
       }
       ctx.tools.register(def)

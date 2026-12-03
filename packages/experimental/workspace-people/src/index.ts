@@ -71,6 +71,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   await backfillLegacyResidentPermissions(ctx)
   ctx.effect(function* () {
     let closed = false
+    const isClosed = (): boolean => closed
     const lastAnnouncedRev = new Map<string, number>()
     yield () => {
       closed = true
@@ -104,14 +105,14 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
             }
             try {
               await bump(domain, PERSON_KIND, change.resident.id)
-              if (closed) return
+              if (isClosed()) return
               const updated = personEntity(ctx, domain, change.resident.id, spaceId)
               if (updated !== undefined) {
                 lastAnnouncedRev.set(updated.id, updated.rev)
                 ctx.workspaceDomain.announce(spaceId, [putPatch(PERSON_KIND, updated)])
               }
             } catch (error: unknown) {
-              if (!closed) ctx.logger?.warn('Failed to announce resident person update', { residentId: change.resident.id, error })
+              if (!isClosed()) ctx.logger.warn('Failed to announce resident person update', { residentId: change.resident.id, error })
             }
             return
           }

@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-/* oxlint-disable @stylistic/max-len -- one-line fixtures */
 /** The Settings page and its controller: autonomy, allowances, and credential references. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'

@@ -54,15 +54,20 @@ const LIST_PARAMETERS = {
   },
 } as const
 
+/** Output properties both paged tools report. */
+const PAGE_PROPERTIES = {
+  count: { type: 'integer', required: true },
+  items: { type: 'array', required: true },
+  nextCursor: { oneOf: [{ type: 'string' }, { type: 'null' }], required: true },
+} as const
+
 const LIST_OUTPUT = {
   type: 'object',
   additionalProperties: false,
   properties: {
     spaceId: { type: 'string', required: true },
     kind: { type: 'string', required: true },
-    count: { type: 'integer', required: true },
-    items: { type: 'array', required: true },
-    nextCursor: { oneOf: [{ type: 'string' }, { type: 'null' }], required: true },
+    ...PAGE_PROPERTIES,
   },
 } as const
 
@@ -154,9 +159,7 @@ const ACTIVITY_OUTPUT = {
   additionalProperties: false,
   properties: {
     spaceId: { type: 'string', required: true },
-    count: { type: 'integer', required: true },
-    items: { type: 'array', required: true },
-    nextCursor: { oneOf: [{ type: 'string' }, { type: 'null' }], required: true },
+    ...PAGE_PROPERTIES,
   },
 } as const
 
@@ -199,19 +202,25 @@ function sanitizeActionInput(input: Readonly<Record<string, JsonValue>>): Readon
   return cleaned
 }
 
+/** The trimmed space id a `space/context` event carries; absent payloads and blank or literal-null ids yield undefined. */
+function contextEventSpaceId(data: object | null | undefined): string | undefined {
+  if (data === null || data === undefined || !('spaceId' in data) || typeof data.spaceId !== 'string') return undefined
+  return isBlankOrLiteralNull(data.spaceId) ? undefined : data.spaceId.trim()
+}
+
 function sessionSpaceId(ctx: Context, exec: ToolRunContext): string | undefined {
   const agent = exec.agent
   if (agent === undefined) return undefined
-  const workSet = ctx.spaceRegistry.getSessionWorkSet?.(String(agent.id))
+  const workSet = ctx.spaceRegistry.getSessionWorkSet(String(agent.id))
   if (workSet !== undefined) return workSet.spaceId
+  // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
   const events = agent.session.snapshotEvents()
   for (let index = events.length - 1; index >= 0; index -= 1) {
     const event = events[index]
-    if (event !== undefined && String(event.type) === 'space/context') {
-      const data: object | null | undefined = event.data
-      if (data !== null && data !== undefined && 'spaceId' in data && typeof data.spaceId === 'string' && !isBlankOrLiteralNull(data.spaceId)) {
-        return data.spaceId.trim()
-      }
+    const type: string | undefined = event?.type
+    if (event !== undefined && type === 'space/context') {
+      const spaceId = contextEventSpaceId(event.data)
+      if (spaceId !== undefined) return spaceId
     }
   }
   return undefined
@@ -235,7 +244,7 @@ function boundResidentOf(ctx: Context, exec: ToolRunContext): string | undefined
       if (direct !== undefined) return direct
     }
   }
-  const teamService: unknown = ctx.get('agentTeams' as never)
+  const teamService: unknown = ctx.get('agentTeams' as string)
   if (typeof teamService === 'object' && teamService !== null && 'tryMembership' in teamService
     && typeof teamService.tryMembership === 'function') {
     try {

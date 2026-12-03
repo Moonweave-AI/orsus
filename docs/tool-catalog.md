@@ -16,7 +16,7 @@ This table connects model-visible tool names to the plugin package and service s
 | Tool package | Model-visible names | Requires | Writes / affects | Shipped aliases | Deployment note |
 | --- | --- | --- | --- | --- | --- |
 | `@moonweaveai/dsh-cantilune-tools` | `canti_activity_undo`, `canti_agent_control`, `canti_agent_dispatch`, `canti_agent_observe`, `canti_artifact_submit`, `canti_content_edit`, `canti_content_find`, `canti_content_organize`, `canti_content_read`, `canti_project_apply`, `canti_project_plan`, `canti_project_query`, `canti_project_run`, `canti_review_decide`, `canti_review_request`, `canti_space_apply`, `canti_space_query`, `canti_task_apply`, `canti_task_plan`, `canti_task_query`, `canti_task_transition`, `canti_team_apply`, `canti_team_query`, `data_change_apply`, `data_change_observe`, `data_history_query`, `data_object_read`, `data_reference_resolve`, `data_snapshot_create`, `data_tree_query`, `project_checkpoint`, `project_command`, `project_execution_next`, `project_graph_changes`, `project_graph_expand`, `project_graph_inspect`, `project_graph_overview`, `project_graph_path`, `project_review_request` | `ctx.tools`, `ctx.systemPrompt`, `trusted Cantilune application operations`, `owning Agent` | `tool/call`, `tool/result`, `authorized Cantilune aggregates and native execution references` | - | Four Agent-scoped groups expose semantic operations and native workflow guidance. The Host supplies authenticated, live ACL-checked application operations. Mutation request identities and revisions belong to their domain aggregates; tools never accept a model-supplied actor or role. |
-| `@moonweaveai/dsh-feed-collector` | `canti_feed_read`, `canti_feed_search` | `ctx.tools`, `ctx.agents`, `ctx.sessionProjections`, `ctx.approval`, `owner-authored conversation` | `tool/call`, `tool/result` | - | Protected content requires one-time owner approval. The collector checks the account and conversation again before returning content. |
+| `@moonweaveai/dsh-feed-collector` | `canti_feed_read`, `canti_feed_search`, `feed_list`, `feed_read`, `feed_search`, `feed_sources`, `feed_subscribe` | `ctx.tools`, `ctx.agents`, `ctx.sessionProjections`, `ctx.approval`, `owner-authored conversation` | `tool/call`, `tool/result` | - | Protected content requires one-time owner approval. The collector checks the account and conversation again before returning content. |
 | `@moonweaveai/dsh-plugin-manager` | `plugin_manager` | `ctx.tools`, `ctx.pluginManager`, `ctx.sandboxPolicy` | `tool/call`, `tool/result`, `user/message` | - | - |
 | `@moonweaveai/dsh-plugin-market` | `plugin_market` | `ctx.tools`, `ctx.pluginMarket` | `tool/call`, `tool/result` | - | - |
 | `@moonweaveai/dsh-mcp-resources` | `list_mcp_resource_templates`, `list_mcp_resources`, `read_mcp_resource` | `ctx.tools`, `ctx.mcpResources` | `tool/call`, `tool/result` | - | - |
@@ -43,7 +43,7 @@ This table connects model-visible tool names to the plugin package and service s
 | `@moonweaveai/dsh-tool-subagent` | `list_subagent_models`, `subagent` | `ctx.tools`, `ctx.subagents`, `ctx.systemPrompt`, `ctx.llm for model discovery and selected-route validation` | `tool/call`, `tool/result`, `child session events through the chosen provider` | `subagent`, `subagent_fork` | The registered delegation name is the load-time `toolName` config (default `subagent`); the default schema above has model selection off, while the discovery schema is shown as the fixed companion available in an enabled Session. Web presets sample the Plugins preference for each new top-level Session and preserve that decision for its child Sessions; `subagent_fork` remains fixed-route. Each instance selects its backend through `provider` and reads model-selection settings through `modelSelectionSettings`. Every delegation returns a child id promptly; local children accept follow-ups, while external backends report their single execution automatically. |
 | `@moonweaveai/dsh-tool-subagent-control` | `interrupt_agent`, `list_agents`, `send_message` | `ctx.tools`, `ctx.subagents`, `ctx.agents and ctx.sessionProjections (list_agents only)` | `tool/call`, `tool/result`, `child session events through ctx.subagents` | - | The globally named discovery, interruption, and local-message tools over managed subagents: provider-bound `tool-subagent` instances register distinct delegation tools, while this package registers `send_message` and `interrupt_agent` once, plus `list_agents` from its separately loaded `/list-agents` plugin (whose catalog rows use the sessionProjections and live Agent registries). |
 | `@moonweaveai/dsh-tool-jobs` | `job_kill`, `job_list`, `job_output` | `ctx.tools`, `ctx.jobs`, `ctx.systemPrompt` | `tool/call`, `tool/result`, `user/message via agent.inject() for background completion notices` | - | The kind-agnostic background-job controller: background bash commands and PTY sends are read, listed, and killed through the same three tools. Loading the plugin attaches the controller that arms producers' `ctx.jobs.start()`. |
-| `@moonweaveai/dsh-experimental-tool-agent-team` | `interrupt_agent`, `list_agents`, `send_message`, `spawn_teammate`, `team_task_create`, `team_task_get`, `team_task_list`, `team_task_update`, `wait_agent` | `ctx.tools`, `ctx.systemPrompt`, `ctx.agentTeams`, `an exact live Team member Agent` | `tool/call`, `team/member`, `team/task`, `agent/inbox/spliced`, `user/message on inbox claim`, `tool/result` | - | All nine tools are scoped to implicit Team Leads and durable teammates. The shipped dsh-base bundle keeps the package disabled; the documented Agent Teams profile patch enables it while disabling the legacy continuable-child control names. |
+| `@moonweaveai/dsh-experimental-tool-agent-team` | `dispatch_swarm_wave`, `handoff_teammate`, `interrupt_agent`, `list_agents`, `query_team_memory`, `record_team_insight`, `send_message`, `spawn_teammate`, `team_task_create`, `team_task_get`, `team_task_list`, `team_task_update`, `wait_agent` | `ctx.tools`, `ctx.systemPrompt`, `ctx.agentTeams`, `an exact live Team member Agent` | `tool/call`, `team/member`, `team/task`, `agent/inbox/spliced`, `user/message on inbox claim`, `tool/result` | - | All thirteen tools are scoped to implicit Team Leads and durable teammates. The shipped dsh-base bundle keeps the package disabled; the documented Agent Teams profile patch enables it while disabling the legacy continuable-child control names. |
 | `@moonweaveai/dsh-tool-todo` | `todo_write` | `ctx.tools`, `owning Agent session` | `tool/call`, `todo/write`, `tool/result` | - | todo_write is session-owned state; UIs render the latest todo/write event as a checklist. `allowParallelInProgress` is required with no default, so the catalog states its choice: `true`, whose description invites several `in_progress` items. A deployment choosing `false` receives the same tool with a description asking for exactly one active task. |
 | `@moonweaveai/dsh-tool-working-directory` | `working_directory` | `ctx.tools`, `ctx.workingDirectory` | `tool/call`, `working-directory/change`, `user context for directory changes`, `tool/result` | - | Reads or changes the calling Session directory. Existing shells and processes retain their own directories; origin metadata and permission roots stay fixed. |
 | `@moonweaveai/dsh-experimental-tool-worktree` | `create_worktree` | `ctx.tools`, `ctx.worktrees`, `a calling Agent` | `tool/call`, `Git branch and checkout`, `working-directory/change`, `tool/result` | - | Explicit experimental composition only. Creates a new branch and checkout from a pinned local commit under existing write permissions, then changes the Session directory. Leaving retains the branch and checkout. |
@@ -4513,7 +4513,7 @@ Four Agent-scoped groups expose semantic operations and native workflow guidance
 
 ### `canti_feed_read`
 
-Read one retained feed item by the source and reference from canti_feed_search. A body, a summary, and unavailable content are distinct outcomes. A Crossref summary is a deposited abstract, when available.
+Alias for feed_read. Read one feed item by ref, id, or url, with optional source.
 
 ```json
 {
@@ -4521,17 +4521,21 @@ Read one retained feed item by the source and reference from canti_feed_search. 
   "properties": {
     "source": {
       "type": "string",
-      "description": "Exact catalog source name or ID from the search."
+      "description": "Optional exact catalog source name or ID from the search."
     },
     "ref": {
       "type": "string",
       "description": "Opaque item reference returned by search."
+    },
+    "id": {
+      "type": "string",
+      "description": "Item ID returned by search."
+    },
+    "url": {
+      "type": "string",
+      "description": "Public HTTPS URL to read."
     }
-  },
-  "required": [
-    "source",
-    "ref"
-  ]
+  }
 }
 ```
 
@@ -4539,7 +4543,7 @@ Source: [`packages/workspace/feed-collector/src/model-tools.ts`](../packages/wor
 
 ### `canti_feed_search`
 
-Find feed items from one source by exact source name or ID. Collected search uses retained snapshots. Native search queries the selected platform when supported. Web search queries a supported public website. Index search queries Crossref for SSRN records deposited by the publisher. Results include references for canti_feed_read.
+Alias for feed_search. Find feed items across all sources or from one source by name or ID. Source is optional.
 
 ```json
 {
@@ -4547,16 +4551,26 @@ Find feed items from one source by exact source name or ID. Collected search use
   "properties": {
     "source": {
       "type": "string",
-      "description": "Exact catalog source name or ID."
+      "description": "Optional exact catalog source name or ID. Omit to search across all sources."
     },
     "query": {
       "type": "string",
       "description": "Search terms. Empty text lists retained items in collected mode."
     },
+    "mediaType": {
+      "type": "string",
+      "description": "Optional media category filter.",
+      "enum": [
+        "video",
+        "image",
+        "article"
+      ]
+    },
     "mode": {
       "type": "string",
-      "description": "Defaults to collected. Use web or index only for requested public results. Omit flow and send public terms only.",
+      "description": "Defaults to collected when source is given, or all when source is omitted.",
       "enum": [
+        "all",
         "collected",
         "native",
         "web",
@@ -4576,16 +4590,215 @@ Find feed items from one source by exact source name or ID. Collected search use
     },
     "resource": {
       "type": "string",
-      "description": "Native selector: instance URL, mailbox sender for F2/F5, lsn/ern for SSRN F2, or Confluence cloud ID for F2. For web, supply only the user-selected public HTTPS origin for an independent-site source. Omit for collected, index, and fixed-site web searches."
+      "description": "Optional native selector or public HTTPS origin."
     },
     "limit": {
       "type": "integer",
       "description": "Maximum items, from 1 to 100."
+    },
+    "live": {
+      "type": "boolean",
+      "description": "Set true to force live cross-source lookup."
     }
   },
   "required": [
-    "source",
     "query"
+  ]
+}
+```
+
+Source: [`packages/workspace/feed-collector/src/model-tools.ts`](../packages/workspace/feed-collector/src/model-tools.ts)
+
+### `feed_list`
+
+List subscribed feed sources and recent headlines across all collected feeds. Works without specifying a source.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "limit": {
+      "type": "integer",
+      "description": "Maximum recent headlines to return, from 1 to 50. Defaults to 20."
+    },
+    "mediaType": {
+      "type": "string",
+      "description": "Optional media category filter.",
+      "enum": [
+        "video",
+        "image",
+        "article"
+      ]
+    }
+  }
+}
+```
+
+Source: [`packages/workspace/feed-collector/src/model-tools.ts`](../packages/workspace/feed-collector/src/model-tools.ts)
+
+### `feed_read`
+
+Read full clean readable content of a feed item by ref, id, or url. Fetches and extracts readable article text when not already cached.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "ref": {
+      "type": "string",
+      "description": "Opaque item reference returned by feed_search or feed_list."
+    },
+    "id": {
+      "type": "string",
+      "description": "Item ID from feed_search or feed_list."
+    },
+    "url": {
+      "type": "string",
+      "description": "Public HTTPS article or item URL to read."
+    },
+    "source": {
+      "type": "string",
+      "description": "Optional catalog source name or ID."
+    }
+  }
+}
+```
+
+Source: [`packages/workspace/feed-collector/src/model-tools.ts`](../packages/workspace/feed-collector/src/model-tools.ts)
+
+### `feed_search`
+
+Search feeds freely across all 485 catalog sources, subscribed snapshots, live adapters, and public discovery (Hacker News, GitHub, arXiv, web). The source parameter is optional—pass just query to search everywhere, or pass any source name/ID to search collected and live results for that source.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "query": {
+      "type": "string",
+      "description": "Topic, keyword, author, or phrase to search for. Empty text lists recent collected items."
+    },
+    "source": {
+      "type": "string",
+      "description": "Optional catalog source name or ID to restrict the search."
+    },
+    "mediaType": {
+      "type": "string",
+      "description": "Optional filter for videos, images, or articles.",
+      "enum": [
+        "video",
+        "image",
+        "article"
+      ]
+    },
+    "mode": {
+      "type": "string",
+      "description": "Defaults to all (collected + live search) when query is non-empty, or collected when query is empty.",
+      "enum": [
+        "all",
+        "collected",
+        "native",
+        "web",
+        "index"
+      ]
+    },
+    "flow": {
+      "type": "string",
+      "enum": [
+        "F1",
+        "F2",
+        "F3",
+        "F4",
+        "F5",
+        "F6"
+      ]
+    },
+    "resource": {
+      "type": "string",
+      "description": "Optional native selector or public HTTPS site origin."
+    },
+    "limit": {
+      "type": "integer",
+      "description": "Maximum items to return, from 1 to 100."
+    },
+    "live": {
+      "type": "boolean",
+      "description": "Set true to force live adapter and public discovery lookup even when local snapshots already match."
+    }
+  },
+  "required": [
+    "query"
+  ]
+}
+```
+
+Source: [`packages/workspace/feed-collector/src/model-tools.ts`](../packages/workspace/feed-collector/src/model-tools.ts)
+
+### `feed_sources`
+
+List or search all catalog feed sources (485 platforms) by optional query, category, subscribedOnly, and limit. Returns id, name, category, subscribed, and flows so you can discover any source.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "query": {
+      "type": "string",
+      "description": "Optional case-insensitive filter matched against source id, name, category, or notes."
+    },
+    "category": {
+      "type": "string",
+      "description": "Optional category name or substring filter."
+    },
+    "subscribedOnly": {
+      "type": "boolean",
+      "description": "Set true to return only currently subscribed sources."
+    },
+    "limit": {
+      "type": "integer",
+      "description": "Maximum sources to return, from 1 to 500. Defaults to 50."
+    }
+  }
+}
+```
+
+Source: [`packages/workspace/feed-collector/src/model-tools.ts`](../packages/workspace/feed-collector/src/model-tools.ts)
+
+### `feed_subscribe`
+
+Subscribe to or unsubscribe from any catalog feed source by name or ID.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "source": {
+      "type": "string",
+      "description": "Catalog source name or ID (discoverable via feed_sources)."
+    },
+    "subscribed": {
+      "type": "boolean",
+      "description": "Set true to subscribe (default) or false to unsubscribe."
+    },
+    "flow": {
+      "type": "string",
+      "description": "Optional flow to subscribe or unsubscribe.",
+      "enum": [
+        "F1",
+        "F2",
+        "F3",
+        "F4",
+        "F5",
+        "F6"
+      ]
+    },
+    "resource": {
+      "type": "string",
+      "description": "Optional resource selector for parameterized feed flows."
+    }
+  },
+  "required": [
+    "source"
   ]
 }
 ```
@@ -6823,6 +7036,190 @@ The kind-agnostic background-job controller: background bash commands and PTY se
 
 ## `@moonweaveai/dsh-experimental-tool-agent-team`
 
+### `dispatch_swarm_wave`
+
+Fan out a parallel DAG wave of scoped worker subtasks with isolated worker contexts, automatic dependency unlocking via blockedBy, and a synthesis summary. Team Lead only.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "label": {
+      "type": "string",
+      "description": "Short human-readable wave title."
+    },
+    "tasks": {
+      "type": "array",
+      "description": "Scoped subtasks forming a DAG wave.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Wave-local task identifier referenced by depends_on."
+          },
+          "role": {
+            "type": "string",
+            "description": "Worker role or teammate name."
+          },
+          "title": {
+            "type": "string",
+            "description": "Optional concise task and trace span title (<= 36 characters)."
+          },
+          "resident_id": {
+            "type": "string",
+            "description": "Optional canonical Org Resident agent id to bind this task worker to."
+          },
+          "display_name": {
+            "type": "string",
+            "description": "Optional human-facing display name for this task worker."
+          },
+          "objective": {
+            "type": "string",
+            "description": "Concrete subtask objective."
+          },
+          "depends_on": {
+            "type": "array",
+            "description": "Wave-local ids or existing task ids that must complete first.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "write_scope": {
+            "type": "array",
+            "description": "Advisory workspace-relative paths this subtask owns.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "context": {
+            "type": "string",
+            "description": "Worker context isolation mode. Defaults to fresh.",
+            "enum": [
+              "fresh",
+              "fork"
+            ]
+          },
+          "constraints": {
+            "type": "array",
+            "description": "Hard constraints for the worker ContextPacket.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "key_facts": {
+            "type": "array",
+            "description": "High-signal verified facts for the worker ContextPacket.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "artifact_paths": {
+            "type": "array",
+            "description": "Relevant files or artifact paths.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "open_questions": {
+            "type": "array",
+            "description": "Unresolved questions for the worker.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "token_budget": {
+            "type": "integer",
+            "description": "Target token budget for the worker ContextPacket."
+          },
+          "dropped_noise_summary": {
+            "type": "string",
+            "description": "Summary of raw parent transcript omitted from this handoff."
+          }
+        },
+        "required": [
+          "id",
+          "role",
+          "objective"
+        ]
+      }
+    }
+  },
+  "required": [
+    "tasks"
+  ]
+}
+```
+
+Source: [`packages/experimental/tool-agent-team/src/index.ts`](../packages/experimental/tool-agent-team/src/index.ts)
+
+### `handoff_teammate`
+
+Transfer ownership or delegate a subtask with a compressed ContextPacket so the receiving agent starts with minimal high-signal context instead of raw conversation noise.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "target": {
+      "type": "string",
+      "description": "Recipient member target returned by spawn_teammate or list_agents, including lead."
+    },
+    "objective": {
+      "type": "string",
+      "description": "Precise goal the receiving member must accomplish."
+    },
+    "constraints": {
+      "type": "array",
+      "description": "Hard constraints and invariants to preserve.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "key_facts": {
+      "type": "array",
+      "description": "Verified facts extracted from prior work.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "artifact_paths": {
+      "type": "array",
+      "description": "Files or artifacts the recipient should inspect.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "open_questions": {
+      "type": "array",
+      "description": "Open decisions or uncertainties to resolve.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "token_budget": {
+      "type": "integer",
+      "description": "Target token budget for the handoff packet."
+    },
+    "dropped_noise_summary": {
+      "type": "string",
+      "description": "Concise note of low-signal transcript omitted from this packet."
+    },
+    "task_id": {
+      "type": "string",
+      "description": "Optional shared task id associated with this handoff."
+    }
+  },
+  "required": [
+    "target",
+    "objective"
+  ]
+}
+```
+
+Source: [`packages/experimental/tool-agent-team/src/index.ts`](../packages/experimental/tool-agent-team/src/index.ts)
+
 ### `interrupt_agent`
 
 Interrupt one teammate's current turn while preserving its pending inbox. Team Lead only.
@@ -6852,6 +7249,101 @@ List the Lead and every durable teammate with an addressable target and current 
 {
   "type": "object",
   "properties": {}
+}
+```
+
+Source: [`packages/experimental/tool-agent-team/src/index.ts`](../packages/experimental/tool-agent-team/src/index.ts)
+
+### `query_team_memory`
+
+Query verified facts, decisions, artifacts, and risks from the shared Team Blackboard / Memory Graph.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "type": "string",
+      "description": "Optional category filter.",
+      "enum": [
+        "fact",
+        "decision",
+        "artifact",
+        "risk"
+      ]
+    },
+    "tag": {
+      "type": "string",
+      "description": "Optional exact tag filter."
+    },
+    "author": {
+      "type": "string",
+      "description": "Optional author member name filter."
+    },
+    "search": {
+      "type": "string",
+      "description": "Optional substring query across key, summary, and tags."
+    },
+    "limit": {
+      "type": "integer",
+      "description": "Maximum nodes to return (1 through 200). Defaults to 50."
+    }
+  }
+}
+```
+
+Source: [`packages/experimental/tool-agent-team/src/index.ts`](../packages/experimental/tool-agent-team/src/index.ts)
+
+### `record_team_insight`
+
+Write or update a verified fact, architecture decision, artifact reference, or risk node in the shared Team Blackboard / Memory Graph.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "key": {
+      "type": "string",
+      "description": "Stable deduplication key for this knowledge node."
+    },
+    "kind": {
+      "type": "string",
+      "description": "Knowledge node category.",
+      "enum": [
+        "fact",
+        "decision",
+        "artifact",
+        "risk"
+      ]
+    },
+    "summary": {
+      "type": "string",
+      "description": "Concise, verified summary shared with all Team members."
+    },
+    "confidence": {
+      "type": "number",
+      "description": "Confidence score from 0 through 1. Defaults to 0.9."
+    },
+    "tags": {
+      "type": "array",
+      "description": "Searchable topic tags.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "links_to": {
+      "type": "array",
+      "description": "Keys or ids of related blackboard nodes.",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "key",
+    "kind",
+    "summary"
+  ]
 }
 ```
 
@@ -6910,6 +7402,14 @@ Create one named, durable teammate. Only the Team Lead may call this tool.
         "fresh",
         "fork"
       ]
+    },
+    "resident_id": {
+      "type": "string",
+      "description": "Optional canonical Org Resident agent id to bind this teammate to."
+    },
+    "display_name": {
+      "type": "string",
+      "description": "Optional human-facing display name for this teammate."
     }
   },
   "required": [
@@ -7107,7 +7607,7 @@ Wait for the next teammate status, message, or shared-task change after this cal
 
 Source: [`packages/experimental/tool-agent-team/src/index.ts`](../packages/experimental/tool-agent-team/src/index.ts)
 
-All nine tools are scoped to implicit Team Leads and durable teammates. The shipped dsh-base bundle keeps the package disabled; the documented Agent Teams profile patch enables it while disabling the legacy continuable-child control names.
+All thirteen tools are scoped to implicit Team Leads and durable teammates. The shipped dsh-base bundle keeps the package disabled; the documented Agent Teams profile patch enables it while disabling the legacy continuable-child control names.
 
 <a id="moonweaveaidsh-tool-todo"></a>
 
@@ -7262,6 +7762,17 @@ Store one durable fact in your long-term memory so you can recall it in later se
     "validFrom": {
       "type": "string",
       "description": "ISO 8601 date or date-time the fact became true. Omit for now."
+    },
+    "cites": {
+      "type": "array",
+      "description": "Ids of the earlier tool calls whose results this fact relies on. A fact that relies on fetched or received content is stored untrusted.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "requestVerified": {
+      "type": "boolean",
+      "description": "Ask a human to confirm the fact. It is stored as internal until a human confirms it."
     }
   },
   "required": [

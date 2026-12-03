@@ -298,9 +298,9 @@ describe('SessionAgentSeat', () => {
 
     const chromeProps: SessionChromeProps = {
       sessionId,
-      useSession: (select => select({ blank: true } as never)) as SessionChromeProps['useSession'],
-      useSessions: (select => select({ byId: {} } as never)) as SessionChromeProps['useSessions'],
-      useProjection: (() => undefined) as SessionChromeProps['useProjection'],
+      useSession: select => select({ blank: true } as never),
+      useSessions: select => select({ byId: {} } as never),
+      useProjection: () => undefined,
       useConversation: (() => undefined) as SessionChromeProps['useConversation'],
       useWorkSessions: useEmpty,
       useCheckpoints: select => select([]),

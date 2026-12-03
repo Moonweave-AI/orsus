@@ -95,7 +95,7 @@ export function Avatar({ kind, name, src, size = 28, status, state, stateLabel, 
         : src !== undefined
           ? <img className={css.img} src={src} alt="" draggable={false} />
           : kind === 'agent'
-            ? <span className={css.artwork} aria-hidden="true"><Bot name={name} size={Math.round(size * 0.86)} state={state ?? 'idle'} live={live ?? (kind === 'agent' && size >= 18)} /></span>
+            ? <span className={css.artwork} aria-hidden="true"><Bot name={name} size={Math.round(size * 0.86)} state={state ?? 'idle'} live={live ?? size >= 18} /></span>
             : <span className={css.initials} aria-hidden="true">{initialsOf(name)}</span>}
       {status !== undefined && <span className={clsx(css.status, status === 'running' && css.pulse)} data-status={status} aria-hidden="true" />}
     </span>

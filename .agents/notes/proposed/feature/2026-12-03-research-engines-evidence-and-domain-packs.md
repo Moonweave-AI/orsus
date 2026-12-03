@@ -14,7 +14,7 @@ Agents produce numbers, citations and scientific claims without a record of wher
 
 - `ctx.memory` gains four kinds in one service (episodic, semantic facts, procedural links to learned skills, and working notes kept as a file in the agent's environment), query-conditioned recall that returns a compiled bundle with contradictions under a token budget, consolidation as a heartbeat maintain item, and trust-aware contradiction handling. Recall results carry trust labels into the turn's taint state.
 - `evidence` is a claim ledger. A claim (`fact`, `number`, `citation`, `result`, `hypothesis`) has sources, a status (`supported`, `contradicted`, `unverified`, `retracted`), a verifier and a confidence. Sources include URLs, DOIs, arXiv ids, files, Session events, datasets and experiment runs.
-- Every experiment run records a provenance tuple: code commit or patch hash, environment image digest, lockfile hash, seed, command, dataset hash and metrics artifact hash. A run with an incomplete tuple cannot back a `result` claim.
+- Every experiment run records a reproducibility tuple: code commit or patch hash, environment image digest, lockfile hash, seed, command, dataset hash and metrics artifact hash. A run with an incomplete tuple cannot back a `result` claim.
 - Exports: PROV-O JSON-LD, RO-Crate, BibTeX and CSL JSON.
 
 ### Literature funnel (`scholar`)
@@ -87,7 +87,7 @@ A benchmark runner runs suites as subpath modules in fresh ephemeral environment
 
 ## Acceptance criteria
 
-- A recorded campaign runs from literature intake to a compiled, visually checked manuscript and a release package, exercises each transition operator, and every manuscript number comes from a generated macro linked to a run with a complete provenance tuple.
+- A recorded campaign runs from literature intake to a compiled, visually checked manuscript and a release package, exercises each transition operator, and every manuscript number comes from a generated macro linked to a run with a complete reproducibility tuple.
 - Seeded defects are caught: a literal number in a results table, an undefined citation, a clipped figure, a leftover LaTeX comment in the arXiv package, a post-cutoff source in a backtest.
 - Evidence exports validate as JSON-LD and RO-Crate.
 - Each pack installs from the plugin market and passes its evaluation thresholds.

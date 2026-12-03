@@ -18,9 +18,46 @@
   "S0-4": {
    "branch": "s2/S0/S0-4",
    "merged": "2026-12-03"
+  },
+  "S0-2a": {
+   "branch": "s2/S0/S0-2a",
+   "merged": "2026-12-03"
+  },
+  "S0-2b": {
+   "branch": "s2/S0/S0-2b",
+   "merged": "2026-12-03"
+  },
+  "S0-2c": {
+   "branch": "s2/S0/S0-2c",
+   "merged": "2026-12-03"
+  },
+  "S0-2d": {
+   "branch": "s2/S0/S0-2d",
+   "merged": "2026-12-03"
   }
  },
- "inProgress": {},
+ "inProgress": {
+  "S1-1": {
+   "branch": "s2/S1/S1-1",
+   "started": "2026-12-03"
+  },
+  "G-S0-fix-1": {
+   "branch": "s2/S0/G-S0-fix-1",
+   "started": "2026-12-03"
+  },
+  "G-S0-fix-2": {
+   "branch": "s2/S0/G-S0-fix-2",
+   "started": "2026-12-03"
+  },
+  "G-S0-fix-3": {
+   "branch": "s2/S0/G-S0-fix-3",
+   "started": "2026-12-03"
+  },
+  "S0-2e": {
+   "branch": "s2/S0/S0-2e",
+   "started": "2026-12-03"
+  }
+ },
  "parked": {
   "S0-5": {
    "condition": "owner decision",
@@ -60,9 +97,47 @@
    "wp": "S0-4",
    "what": "generated docs (tool catalog memory_remember cites/requestVerified, config catalog trustedResultTools, cordis catalog) need regeneration; snapshots carrying memory tool schemas may change",
    "fix": "S0 pass"
+  },
+  {
+   "id": "D-S0-4",
+   "wp": "S0-2b",
+   "what": "3 cross-package clones between api/settings-controller member-preferences.ts and context/reply-language index.ts (identity-changed refresh, verifiedSpaceMember lookup, active account reader)",
+   "fix": "shared helper in a third package, S0 pass"
+  },
+  {
+   "id": "D-S0-5",
+   "wp": "S0-2d",
+   "what": "client catalog: client-ui-customize/src/client/types.ts re-declares the four plugins.* slots owned by client/ui-plugin-manager slot-contract.ts; PluginActivationOwnerProps and PluginConfigViewProps not exported",
+   "fix": "after S0-2e (client paths busy)"
+  },
+  {
+   "id": "D-S0-6",
+   "wp": "S0-2d",
+   "what": "hygiene publint and node-next types not confirmed (need build:artifacts)",
+   "fix": "S0 pass"
   }
  ],
- "extra": {},
+ "extra": {
+  "G-S0-fix-1": {
+   "source": "review of S0-1 (carbon-high)",
+   "scope": "ptc-runtime-python uv resolution hardening and s0-debts corrections",
+   "branch": "s2/S0/G-S0-fix-1"
+  },
+  "G-S0-fix-2": {
+   "source": "review of S0-3 (carbon-high): 7 blocking",
+   "scope": "duty trust principal and laundering, space-chat compatibility, autonomy MCP body guard and pluginPermissions, cross-package test imports; docs and upgrade guide items go to S0-2d",
+   "waitsFor": "S0-2b merge (shared paths)"
+  },
+  "G-S0-fix-3": {
+   "source": "review of S0-4 (carbon-high): 8 blocking",
+   "scope": "memory_remember binding and pre-store check, SqliteMemory confirmFact, approval wake race, internal trust, watchdog delivery and stale handles, tests and coverage, branded InboxItemId",
+   "waitsFor": "S0-2b merge (shared paths)"
+  },
+  "S0-2e": {
+   "source": "S0-2c left 57 client clones; D-S0-4 left 3 backend cross-package clones",
+   "scope": "remaining jscpd clones to zero"
+  }
+ },
  "approvedDecisions": {
   "date": "2026-12-03",
   "accepted": [
@@ -104,6 +179,26 @@
    "date": "2026-12-03",
    "event": "snapshot-baseline",
    "detail": "Keyless snapshot run on s2/integration: 204 failed, 30 passed, 2 skipped; phase passes compare against this baseline"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "s0-2-split",
+   "detail": "S0-2 split into S0-2a (feed-collector and workspace-* lint and clones), S0-2b (other backend lint and clones), S0-2c (client lint, clones, shared helper), S0-2d (hygiene, doc-sync, upgrade guides, CI uv). Gate-fix builders may run the failing check for their own paths, because a green check is the deliverable"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "delegation",
+   "detail": "Antigravity agy 1.5.23 added as a builder and reviewer runtime per the owner (gemini-4-neon-high/medium build, gemini-4-carbon-high review); S1-1 started early on agy because it overlaps no S0-2 path"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S1-1",
+   "detail": "Built on agy neon-high (three commits on s2/S1/S1-1); merge waits for S0-2 because its registrations touch scripts, tsconfig and the lockfile"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "coverage-baseline",
+   "detail": "test:coverage on the pre-S0-3 tip under heavy load: 331 failed / 54947 (149 files; 203 timeout blocks); failing files listed in the Lead scratch; rerun quietly after S0-2 merges"
   }
  ]
 }

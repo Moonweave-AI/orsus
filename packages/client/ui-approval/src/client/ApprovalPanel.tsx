@@ -57,6 +57,7 @@ function ApprovalFlow({ pending, reason, detail, t, guard, applyScopeGrant }: {
     }
     return () => { active.current = false }
   }, [])
+  const stillAnswerable = (): boolean => active.current && pending.answerable
   const answer = (outcome: 'allowed-once' | 'rejected', scope: ApprovalGrantScope = 'once'): void => {
     if (waiting.current || !pending.answerable) return
     waiting.current = true
@@ -70,11 +71,11 @@ function ApprovalFlow({ pending, reason, detail, t, guard, applyScopeGrant }: {
         setAnswered(false)
         return
       }
-      if (!active.current || !pending.answerable) return
+      if (!stillAnswerable()) return
       if (outcome === 'allowed-once' && scope !== 'once' && applyScopeGrant !== undefined) {
         await applyScopeGrant(pending, scope).catch(() => undefined)
       }
-      if (!active.current || !pending.answerable) return
+      if (!stillAnswerable()) return
       await pending.answer(outcome)
     }
     void submit().catch(() => {

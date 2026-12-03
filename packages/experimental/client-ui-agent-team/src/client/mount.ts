@@ -4,12 +4,13 @@ import type { Context as ClientContext } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-api-session-controller/client'
 import type { SessionId } from '@moonweaveai/dsh-session/types'
 import type {} from '@moonweaveai/dsh-client-ui-conversation/client'
-import type { Crumb, MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
+import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
 import type {} from '@moonweaveai/dsh-client-locale/client'
 import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
 import type {} from '@moonweaveai/dsh-client-ui-sidebar/client'
 import type {} from '@moonweaveai/dsh-client-ui-workspace/client'
 import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
+import { lab } from '@moonweaveai/dsh-client-ui-primitives'
 import {
   createOrgSnapshotStore,
   createSwarmModeRegistry,
@@ -123,26 +124,6 @@ function capSpecialistPermsForAdopt(
     out[pluginId] = CLIENT_PERM_RANK[level] <= CLIENT_PERM_RANK[ceiling] ? level : ceiling
   }
   return Object.keys(out).length > 0 ? out : { files: 'read', web: 'read' }
-}
-
-function crumbSource(read: () => readonly Crumb[]): {
-  readonly getSnapshot: () => readonly Crumb[]
-  readonly subscribe: (listener: () => void) => () => void
-  readonly refresh: () => void
-} {
-  let current = read()
-  const listeners = new Set<() => void>()
-  return {
-    getSnapshot: () => current,
-    subscribe: (listener) => {
-      listeners.add(listener)
-      return () => { listeners.delete(listener) }
-    },
-    refresh: () => {
-      current = read()
-      for (const listener of listeners) listener()
-    },
-  }
 }
 
 /** Required browser services for navigation, slots, and localized copy. */
@@ -543,7 +524,7 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
   )
 
   ctx.inject(['breadcrumbs'], (withCrumbs) => {
-    const crumbs = crumbSource(() => [
+    const crumbs = lab.crumbSource(() => [
       { id: `${SWARM_PANEL_ID}:group`, label: t('nav.group') },
       { id: SWARM_PANEL_ID, label: t('nav.swarm') },
     ])

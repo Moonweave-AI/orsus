@@ -414,7 +414,7 @@ describe('doc sharing and access', () => {
     const persona = await registry.createPage({
       spaceId: space.id, title: 'Scout Persona', kind: 'content', bodyKind: 'prose', mediaType: 'text/markdown', text: '', actorId: owner,
     })
-    const realResidents = Object(ctx)['residents'] as { get: (id: string) => unknown }
+    const realResidents: { get(id: string): unknown } = ctx.residents
     const origGet = realResidents.get.bind(realResidents)
     const scoutView = {
       id: 'res-scout',
