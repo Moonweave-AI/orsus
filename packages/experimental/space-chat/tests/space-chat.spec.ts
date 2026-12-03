@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { createFakeClock, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
 import { Config as BusConfig, createAgentBusPlugin } from '@moonweaveai/dsh-experimental-agent-bus'
@@ -234,6 +234,63 @@ describe('space-chat', () => {
     expect(posted.trigger.trust).toBe('internal')
     expect(posted.deliveries.map(item => item.resident)).toEqual([ResidentId('resident-b')])
     expect(harness.steered[0]?.source.kind).toBe('chat')
+  })
+
+  it('labels a resident author internal only while its record shows an active resident', async () => {
+    const harness = await setup()
+    const channel = await harness.chat.createChannel({
+      scope: { kind: 'project', ref: 'proj-trust' },
+      members: [harness.agentA, harness.agentB],
+    })
+    const post = async (): Promise<unknown> => {
+      await harness.chat.postMessage(harness.agentB, { channelId: channel.id, content: 'ping @agent:resident-a' })
+      return harness.followups.at(-1)?.source
+    }
+    expect(await post()).toMatchObject({ kind: 'chat', trust: 'internal' })
+    const current = harness.residents.get(harness.agentB.resident)
+    if (current === undefined) throw new Error('missing resident')
+    harness.residents.set(harness.agentB.resident, { ...current, state: 'archived' })
+    expect(await post()).toMatchObject({ trust: 'untrusted' })
+  })
+
+  it('labels a resident author untrusted when its record cannot be read at delivery', async () => {
+    const harness = await setup()
+    const channel = await harness.chat.createChannel({
+      scope: { kind: 'project', ref: 'proj-unreadable' },
+      members: [harness.agentA, harness.agentB],
+    })
+    const original = harness.ctx.residents.get.bind(harness.ctx.residents)
+    const reads = vi.spyOn(harness.ctx.residents, 'get')
+    const post = () => harness.chat.postMessage(harness.agentB, { channelId: channel.id, content: 'ping @agent:resident-a' })
+    await post()
+    const authorReads = reads.mock.calls.filter(([id]) => id === harness.agentB.resident).length
+    reads.mockClear()
+    let seen = 0
+    reads.mockImplementation((id) => {
+      if (id === harness.agentB.resident && ++seen === authorReads) throw new Error('record unreadable')
+      return original(id)
+    })
+    await post()
+    expect(harness.followups.at(-1)?.source).toMatchObject({ kind: 'chat', trust: 'untrusted' })
+  })
+
+  it('skips a target resident whose record disappears while collecting the Spaces that decide owner trust', async () => {
+    const harness = await setup()
+    const channel = await harness.chat.createChannel({
+      scope: { kind: 'project', ref: 'proj-owner' },
+      members: [harness.human, harness.agentA],
+    })
+    const original = harness.ctx.residents.get.bind(harness.ctx.residents)
+    const reads = vi.spyOn(harness.ctx.residents, 'get')
+    const post = () => harness.chat.postMessage(harness.human, { channelId: channel.id, content: 'hello @agent:resident-a' })
+    await post()
+    const targetReads = reads.mock.calls.filter(([id]) => id === harness.agentA.resident).length
+    reads.mockClear()
+    let seen = 0
+    reads.mockImplementation(id => (id === harness.agentA.resident && ++seen === targetReads - 1 ? undefined : original(id)))
+    const posted = await post()
+    // Without a resident Space the owner check falls back to the Host-wide lookup.
+    expect(posted.trigger.trust).toBe('verified')
   })
 
   it('covers a respond duty by channel id, ref, and scope, and skips archived residents', async () => {
