@@ -61,7 +61,7 @@ describe('duty webhook source', () => {
     }
   })
 
-  it('takes verified trust from Host rule configuration and drains admission before removal', async () => {
+  it('delivers webhook content untrusted and drains admission before removal', async () => {
     const ctx = new Context()
     const runtime = new WebhookRuntime(ctx)
     const started = Promise.withResolvers<TriggerEvent>()
@@ -70,11 +70,11 @@ describe('duty webhook source', () => {
       started.resolve(event)
       return release.promise
     })
-    const dispose = runtime.register(createDutyWebhookRule({ deliver }, { ...options, verified: true }))
+    const dispose = runtime.register(createDutyWebhookRule({ deliver }, options))
     try {
       runtime.dispatch(delivery)
       const event = await started.promise
-      expect(event.trust).toBe('verified')
+      expect(event.trust).toBe('untrusted')
       const done = vi.fn()
       const draining = dispose().then(done)
       await Promise.resolve()

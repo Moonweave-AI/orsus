@@ -6,7 +6,7 @@ Duty 子系统决定一个事件是否唤醒常驻 agent。`ctx.duties` 接收�
 
 ## 事件与触发源
 
-`TriggerEventId` 是字符串 [brand](core.zh.md#branded-ids)。`TriggerEvent` 带有 `kind`、产生它的 `origin`（`source` 与可选的 `ref`）、`trust` 级别（`verified`、`internal` 或 `untrusted`）、`dedupeKey`、`occurredAt` 时刻，以及内容块 `payload`。可选的 `targets` 指明要评估的常驻 agent，`topicHint` 用于生成线程主题键。服务在接收事件时校验 `trust`。
+`TriggerEventId` 是字符串 [brand](core.zh.md#branded-ids)。`TriggerEvent` 带有 `kind`、产生它的 `origin`（`source` 与可选的 `ref`）、`trust` 级别（`verified`、`internal` 或 `untrusted`，由准入按来源种类重新指定）、`dedupeKey`、`occurredAt` 时刻，以及内容块 `payload`。可选的 `targets` 指明要评估的常驻 agent，`topicHint` 用于生成线程主题键。服务在接收事件时校验 `trust`。
 
 `TriggerSource` 有 `kind`、`describe()` 文本与 `start(emit)`，后者返回停止该触发源的函数。`registerSource` 立即启动触发源，把它发出的每个事件转交给 `deliver` 且不等待决定，并返回一个释放函数。该注册同时是一个 Cordis effect，因此释放插件会停止触发源。重复注册同一个触发源对象会抛出 code 为 `DUTY_SOURCE_EXISTS` 的 `DutyError`。
 
@@ -16,7 +16,7 @@ Duty 子系统决定一个事件是否唤醒常驻 agent。`ctx.duties` 接收�
 
 | 适配器 | 入口 | 信任级别 | 产生的事件 |
 |---|---|---|---|
-| `webhook` | `createDutyWebhookRule(duties, { id, kind, source, verified, maxEventBytes })` | `untrusted`；仅当 Host 设置 `verified` 时为 `verified` | 指定适配器实例的每次已认证投递产生一个无目标事件。序列化后的事件超过 `maxEventBytes` 个 UTF-8 字节时抛出 `DutyWebhookEventTooLargeError`，不会进入准入。 |
+| `webhook` | `createDutyWebhookRule(duties, { id, kind, source, maxEventBytes })` | `untrusted` | 指定适配器实例的每次已认证投递产生一个无目标事件。序列化后的事件超过 `maxEventBytes` 个 UTF-8 字节时抛出 `DutyWebhookEventTooLargeError`，不会进入准入。 |
 | `space-event` | `createDutySpaceEventSource(host, { clock, reasons, residentFor })` | `internal` | 每个已配置的 `space/changed` reason 产生一个无目标事件（仅限导出的 `SPACE_CHANGE_REASONS` 中的值，其他值在构造时失败）；每个 `space/comment-mentioned` 产生一个以被提及常驻 agent 为目标的事件。 |
 | `schedule` | `registerDutySchedules(duties, host, { owner, entries, onError, flush })` | `internal` | duty 的 `schedule` 触发器（`cron` 加 `timeZone`，或 `everyMinutes`，另有 `jitterMinutes`）每次触发产生一个事件，目标为所属常驻 agent，`origin.ref` 为该触发器的规则键，因此路由只激活该 duty。Host 的 `ScheduleDispatchService` 持久保存计时，重启后每个触发器只投递最近一次错过的发生，按触发器与名义发生时间固定抖动，并重投未确认的发生。`dedupeKey` 为 `[resident, duty, index, scheduledAt]`。投递抛出的错误交给 `onError` 并重新抛出，提供方记录日志并保持该发生待处理。无效的触发器配置会使 `refresh()` 抛出 `DutyScheduleTriggerError`。 静默时段推迟会向 Host 返回持久的 `retryAt`，不创建 Duty 定时器；Host 跨重启保留同一名义发生。只有 activated、coalesced 和终止的 dropped 结果才确认该发生。适配器保留每次已准入的决策，直到 `flush(sessionId, eventId, signal)` 成功，因此刷盘失败后只重试持久化，不重新应用去重、冷却或每日上限。插件在准入后立即调用 `sessions.flush(session)`；false 或拒绝会保留待处理发生。注册卸载时，可以中止派发对准入、刷盘和错误报告的等待。Host 在投递前持久固定名义发生，因此即使已有更新发生到期，重启仍重投原发生。游标持久化前的崩溃可能导致重复触发。确认不等待 agent 循环记录排队消息。 |
 | `heartbeat` | `createDutyHeartbeatSource({ clock, residents, providers, ledger, minutes, jitterMinutes, random, onError })` | `internal` | 每个常驻 agent 每隔 `minutes` ± `jitterMinutes`（默认 30 与 5）一次；仅当代码侧提供方给出的议程非空时产生事件。 |
@@ -38,7 +38,7 @@ Duty 子系统决定一个事件是否唤醒常驻 agent。`ctx.duties` 接收�
 
 <a id="trigger-message"></a>
 
-Duty 准入从决策输入取得 `eventId` 和已准入的 `dutyId`，从事件 origin 复制生产方 `source` 和可选的 `ref`，并记录经过校验的 `trust`。历史消息可以缺少这些字段，仍可显示为用户消息。早期生产方复制整个 origin，其中可以包含任意字段。进行信任判断的消费方必须核实元数据来自当前的 Duty 准入逻辑，并将无法核实的消息视为不可信。
+Duty 准入从决策输入取得 `eventId` 和已准入的 `dutyId`，从事件 origin 复制生产方 `source` 和可选的 `ref`，并记录准入按来源种类指定的 `trust`：`webhook`、`feed`、`channel`、`page` 内容以及没有规则的种类为 `untrusted`，由 harness 自行构建的 `heartbeat`、`schedule`、`space-event` 事件为 `internal`，`automation` 最高为 `internal`，`chat` 与 `owner` 条目仅在 `principal` 携带所有者已认证主体时沿用生产方的级别（否则为 `untrusted`）。生产方的声明只能降低级别，不能提高。历史消息可以缺少这些字段，仍可显示为用户消息。早期生产方复制整个 origin，其中可以包含任意字段。进行信任判断的消费方必须核实元数据来自当前的 Duty 准入逻辑，并将无法核实的消息视为不可信。
 
 默认情况下，推迟的决定会设置内存定时器，在静默时段结束时再次调用 `deliver`。`deliver(event, { deferredRedelivery: 'caller' })` 将重试交给调用方；定时适配器使用此选项。定时器、去重时间与激活计数只存在于内存中，重启后清空。
 
