@@ -11,7 +11,7 @@ import type {} from '@moonweaveai/dsh-storage-domain'
 import type {} from '@moonweaveai/dsh-subprocess'
 import { MAX_CLOCK_DELAY_MS, systemClock, type Clock } from '@moonweaveai/dsh-util-time'
 import z from '@moonweaveai/schemastery'
-import { HostEnvironmentProvider } from './host-provider.ts'
+import { HostEnvironmentProvider, hydrateProviderRecords } from './host-provider.ts'
 import { openEnvironmentDomain } from './schema.ts'
 import { EnvironmentServiceImpl, parseImageRef } from './service.ts'
 import type { EgressPosture, EnvironmentService, ImageRef } from './types.ts'
@@ -226,21 +226,7 @@ async function start(ctx: Context, config: Config, options: EnvironmentPluginOpt
     ...(options.hostWorkspacePath === undefined ? {} : { workspacePath: options.hostWorkspacePath }),
   })
 
-  for (const record of service.list({ provider: 'host' })) {
-    if (record.providerInstanceId !== undefined && record.state !== 'destroyed') {
-      hostProvider.hydrate(record.providerInstanceId, record.id, {
-        provider: record.provider,
-        isolation: record.isolation,
-        image: record.image,
-        volumes: record.volumes,
-        network: record.network,
-        resources: record.resources,
-        idleSuspendMinutes: record.idleSuspendMinutes,
-        destroyAfterDays: record.destroyAfterDays,
-        guiIdleStopMinutes: record.guiIdleStopMinutes,
-      }, record.state === 'running')
-    }
-  }
+  hydrateProviderRecords(service.list({ provider: 'host' }), hostProvider)
 
   ctx.effect(function* () {
     yield service.registerProvider(hostProvider)

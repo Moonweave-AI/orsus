@@ -10,6 +10,7 @@ import { EnvironmentError } from './errors.ts'
 import type {
   EnvironmentId,
   EnvironmentProvider,
+  EnvironmentRecord,
   EnvironmentSpec,
   EnvironmentStats,
   HostEnvironmentProviders,
@@ -101,15 +102,10 @@ export class HostEnvironmentProvider implements EnvironmentProvider {
    * @returns resolution once marked running.
    */
   start(id: string, signal?: AbortSignal): Promise<void> {
-    if (signal?.aborted) return Promise.reject(abortErrorOf(signal))
-    const instance = this.instances.get(id)
-    if (instance === undefined) {
-      return Promise.reject(new EnvironmentError(`Host environment instance '${id}' does not exist.`, 'ENVIRONMENT_NOT_FOUND', {
-        provider: this.kind,
-      }))
-    }
-    instance.running = true
-    return Promise.resolve()
+    return this.withInstance(id, signal, (instance) => {
+      instance.running = true
+      return Promise.resolve()
+    })
   }
 
   /**
@@ -119,16 +115,11 @@ export class HostEnvironmentProvider implements EnvironmentProvider {
    * @returns resolution once stopped.
    */
   stop(id: string, signal?: AbortSignal): Promise<void> {
-    if (signal?.aborted) return Promise.reject(abortErrorOf(signal))
-    const instance = this.instances.get(id)
-    if (instance === undefined) {
-      return Promise.reject(new EnvironmentError(`Host environment instance '${id}' does not exist.`, 'ENVIRONMENT_NOT_FOUND', {
-        provider: this.kind,
-      }))
-    }
-    instance.running = false
-    this.closeInstanceConnections(instance)
-    return Promise.resolve()
+    return this.withInstance(id, signal, (instance) => {
+      instance.running = false
+      this.closeInstanceConnections(instance)
+      return Promise.resolve()
+    })
   }
 
   /**
@@ -166,38 +157,33 @@ export class HostEnvironmentProvider implements EnvironmentProvider {
    * @returns a `'host'` {@link RemoteHelperConnection}.
    */
   connect(id: string, signal?: AbortSignal): Promise<RemoteHelperConnection> {
-    if (signal?.aborted) return Promise.reject(abortErrorOf(signal))
-    const instance = this.instances.get(id)
-    if (instance === undefined) {
-      return Promise.reject(new EnvironmentError(`Host environment instance '${id}' does not exist.`, 'ENVIRONMENT_NOT_FOUND', {
-        provider: this.kind,
-      }))
-    }
-    if (!instance.running) {
-      return Promise.reject(new EnvironmentError(
-        `Host environment instance '${id}' is not running and cannot accept connections.`,
-        'ENVIRONMENT_INVALID_STATE',
-        { environmentId: instance.id, provider: this.kind, state: 'stopped' },
-      ))
-    }
+    return this.withInstance(id, signal, (instance) => {
+      if (!instance.running) {
+        return Promise.reject(new EnvironmentError(
+          `Host environment instance '${id}' is not running and cannot accept connections.`,
+          'ENVIRONMENT_INVALID_STATE',
+          { environmentId: instance.id, provider: this.kind, state: 'stopped' },
+        ))
+      }
 
-    let closed = false
-    const onClose = (): void => {
-      closed = true
-      instance.connections.delete(onClose)
-    }
-    instance.connections.add(onClose)
+      let closed = false
+      const onClose = (): void => {
+        closed = true
+        instance.connections.delete(onClose)
+      }
+      instance.connections.add(onClose)
 
-    const connection: RemoteHelperConnection = {
-      kind: 'host',
-      isolation: 'same-world',
-      providers: this.readProviders(),
-      close: () => {
-        if (!closed) onClose()
-        return Promise.resolve()
-      },
-    }
-    return Promise.resolve(connection)
+      const connection: RemoteHelperConnection = {
+        kind: 'host',
+        isolation: 'same-world',
+        providers: this.readProviders(),
+        close: () => {
+          if (!closed) onClose()
+          return Promise.resolve()
+        },
+      }
+      return Promise.resolve(connection)
+    })
   }
 
   /**
@@ -207,18 +193,11 @@ export class HostEnvironmentProvider implements EnvironmentProvider {
    * @returns point-in-time statistics.
    */
   stats(id: string, signal?: AbortSignal): Promise<EnvironmentStats> {
-    if (signal?.aborted) return Promise.reject(abortErrorOf(signal))
-    const instance = this.instances.get(id)
-    if (instance === undefined) {
-      return Promise.reject(new EnvironmentError(`Host environment instance '${id}' does not exist.`, 'ENVIRONMENT_NOT_FOUND', {
-        provider: this.kind,
-      }))
-    }
-    return Promise.resolve({
+    return this.withInstance(id, signal, instance => Promise.resolve({
       memoryMiB: instance.running ? instance.spec.resources.memoryMiB : 0,
       cpuSeconds: 0,
       running: instance.running,
-    })
+    }))
   }
 
   /**
@@ -239,7 +218,45 @@ export class HostEnvironmentProvider implements EnvironmentProvider {
     })
   }
 
+  private withInstance<T>(id: string, signal: AbortSignal | undefined, use: (instance: HostInstance) => Promise<T>): Promise<T> {
+    if (signal?.aborted) return Promise.reject(abortErrorOf(signal))
+    const instance = this.instances.get(id)
+    if (instance === undefined) {
+      return Promise.reject(new EnvironmentError(`Host environment instance '${id}' does not exist.`, 'ENVIRONMENT_NOT_FOUND', {
+        provider: this.kind,
+      }))
+    }
+    return use(instance)
+  }
+
   private closeInstanceConnections(instance: HostInstance): void {
     for (const close of [...instance.connections]) close()
+  }
+}
+
+/**
+ * Restore a provider's instance tracking from persisted environment records.
+ * Destroyed records and records without a provider instance id are skipped.
+ * @param records - persisted records already filtered to the provider's kind.
+ * @param provider - provider whose `hydrate` receives each live record.
+ */
+export function hydrateProviderRecords(
+  records: readonly EnvironmentRecord[],
+  provider: { hydrate(instanceId: string, id: EnvironmentId, spec: EnvironmentSpec, running: boolean): void },
+): void {
+  for (const record of records) {
+    if (record.providerInstanceId !== undefined && record.state !== 'destroyed') {
+      provider.hydrate(record.providerInstanceId, record.id, {
+        provider: record.provider,
+        isolation: record.isolation,
+        image: record.image,
+        volumes: record.volumes,
+        network: record.network,
+        resources: record.resources,
+        idleSuspendMinutes: record.idleSuspendMinutes,
+        destroyAfterDays: record.destroyAfterDays,
+        guiIdleStopMinutes: record.guiIdleStopMinutes,
+      }, record.state === 'running')
+    }
   }
 }
