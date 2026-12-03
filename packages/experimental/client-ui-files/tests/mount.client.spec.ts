@@ -91,7 +91,7 @@ describe('Files registration', () => {
     })
     expect(await runtime().hasMounts?.()).toBe(true)
     expect(snapshot).toHaveBeenCalledWith({ spaceId: 'sp1' })
-    expect(runtime().spaceId()).toBe('sp1')
+    expect(runtime().spaceId?.()).toBe('sp1')
     await known.fork.dispose()
 
     const none = await mounted(() => ({ ok: false }))

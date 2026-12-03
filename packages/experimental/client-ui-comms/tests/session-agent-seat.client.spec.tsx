@@ -378,7 +378,7 @@ describe('SessionAgentSeat', () => {
 
 describe('session agent selection store persistence', () => {
   const bound: StoreResult = { ok: true, value: 'ses', id: 'act-1' as never, patches: [] }
-  const unavailable: StoreResult = { ok: false, status: 'unavailable' }
+  const unavailable: StoreResult = { ok: false, status: 'unavailable', reason: { key: 'workspace.unavailable' }, error: { code: 'gateway/internal', message: 'workspace unavailable' } }
 
   function createStore(result: StoreResult) {
     const act = vi.fn(async (): Promise<StoreResult> => result)

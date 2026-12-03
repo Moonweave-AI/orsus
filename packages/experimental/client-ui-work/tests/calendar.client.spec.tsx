@@ -508,7 +508,7 @@ describe('calendar helpers', () => {
   })
 
   describe('Run now & open session on a new run block', () => {
-    function renderNewRunBlock(onSave: () => unknown) {
+    function renderNewRunBlock(onSave: Parameters<typeof BlockDialog>[0]['onSave']) {
       const openTaskSession = vi.fn()
       const runMock = vi.fn(async (call: { action: string }) => {
         if (call.action === 'startRun') return { ok: true as const, value: { id: 'run-new-1', session: 'ses-new-1' }, id: 'a1' as never, patches: [] }
@@ -531,7 +531,7 @@ describe('calendar helpers', () => {
     }
 
     it('saves the block first and links the started run to the id the store returned', async () => {
-      const { runMock, openTaskSession } = renderNewRunBlock(async () => ({ ok: true, value: 'blk-saved' }))
+      const { runMock, openTaskSession } = renderNewRunBlock(async () => ({ ok: true, value: 'blk-saved', id: 'a3' as never, patches: [] }))
       await waitFor(() => {
         const runningPatch: unknown = expect.objectContaining({ state: 'running', run: 'run-new-1', session: 'ses-new-1' })
         const blockPatch: unknown = expect.objectContaining({ id: 'blk-saved', patch: runningPatch })
@@ -547,7 +547,7 @@ describe('calendar helpers', () => {
     })
 
     it('reports a failed save and starts no run', async () => {
-      const { runMock, openTaskSession, onClose } = renderNewRunBlock(async () => ({ ok: false, status: 'unavailable' }))
+      const { runMock, openTaskSession, onClose } = renderNewRunBlock(async () => ({ ok: false, status: 'unavailable', reason: { key: 'workspace.unavailable' }, error: { code: 'gateway/internal', message: 'unavailable' } }))
       expect(await screen.findByText(t('err.unavailable'))).toBeTruthy()
       expect(runMock).not.toHaveBeenCalled()
       expect(openTaskSession).not.toHaveBeenCalled()

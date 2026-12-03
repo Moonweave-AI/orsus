@@ -521,7 +521,7 @@ describe('workspace-work, workspace-people, and watch integration', () => {
     stopWatch()
 
     // Capture task delegates to createTask (auto-creating Inbox project when missing) and undoes via deleteTask.
-    const capTask = applied<{ id: string; source: string }>(await h.act('capture', {
+    const capTask = applied<{ id: string; source: string; projectId: string }>(await h.act('capture', {
       title: 'Follow up',
       assignee: { kind: 'agent', id: 'scout' },
       due: new Date(NOW.getTime() + HOUR).toISOString(),

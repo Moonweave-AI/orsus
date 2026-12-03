@@ -15,7 +15,7 @@ import { AddMember, GroupSettings, LeadDialog, RemoveDialog, SearchBar } from '.
 import { NewSheet } from '../src/messages/NewSheet.tsx'
 import { ThreadBody, ThreadComposer, ThreadHeader, failureText } from '../src/messages/Thread.tsx'
 import { MessagesPage } from '../src/messages/MessagesPage.tsx'
-import type { ActOutcome, UseKindView } from '../src/messages/types.ts'
+import type { ActFn, ActOutcome, UseKindView } from '../src/messages/types.ts'
 
 // jsdom has no CSS.escape, which react-aria's Select popover calls.
 if (typeof globalThis.CSS === 'undefined') {
@@ -923,7 +923,7 @@ describe('MessagesPage keyboard shortcuts and self resolution', () => {
   const handoff = (state: 'open' | 'working' | 'done') => ({ threadId: `th-${state}`, from: 'me', to: 'a1', hops: 1, state })
 
   interface PageOptions {
-    readonly act?: ReturnType<typeof vi.fn>
+    readonly act?: ActFn
     readonly handoffs?: readonly ReturnType<typeof handoff>[]
   }
 
@@ -961,7 +961,7 @@ describe('MessagesPage keyboard shortcuts and self resolution', () => {
   })
 
   it('stops every active handoff with Ctrl+. and reports a refused stop', async () => {
-    const actFn = vi.fn(async (name: string, input: unknown): Promise<ActOutcome> => (
+    const actFn = vi.fn(async (_name: string, input: unknown): Promise<ActOutcome> => (
       (input as { threadId?: string }).threadId === 'th-working'
         ? { ok: false, status: 'refused', reason: { key: 'chat.delivery-failed', params: { detail: 'Handoff already finished' } } }
         : { ok: true, value: undefined }

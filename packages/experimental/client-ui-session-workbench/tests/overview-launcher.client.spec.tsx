@@ -155,7 +155,7 @@ describe('OverviewLauncher', () => {
   })
 
   it('lists open side-question and terminal tabs plus jobs, focusing existing tabs and closing the popover', () => {
-    const job: JobView = { id: 'job-1' as JobView['id'], kind: 'shell', label: 'build', status: 'running', startedAt: 1 }
+    const job: JobView = { id: 'job-1' as JobView['id'], kind: 'shell', label: 'build', status: 'running', startedAt: 1, output: { total: 0, earliest: 0 } }
     const { trigger, focusTab, openWorkbenchTab } = renderLauncher({
       tabs: [openTab('side-chat', 'side-1'), openTab('terminal', 'term-1')],
       jobs: { rows: { [SESSION]: [job] }, observed: {} },

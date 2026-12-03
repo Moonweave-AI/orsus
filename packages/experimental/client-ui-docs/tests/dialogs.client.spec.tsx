@@ -24,6 +24,7 @@ const people: Person[] = [
   { id: 'agent-scout', name: 'Scout', kind: 'agent', self: false },
 ]
 const NOW = 1_000_000_000
+const refused: Outcome = { ok: false, key: 'reason.generic' }
 const ok = (value: unknown = null): Outcome => ({ ok: true, value } as Outcome)
 
 function fakeCommands(run: (action: string, args: unknown) => Promise<Outcome>) {
@@ -87,7 +88,7 @@ describe('HistoryDialog', () => {
   })
 
   it('shows the empty state when the list is empty, unreadable or refused', async () => {
-    for (const outcome of [ok(null), ok({}), { ok: false, status: 'invalid' } as Outcome]) {
+    for (const outcome of [ok(null), ok({}), refused]) {
       const props = dialogProps(fakeCommands(async () => outcome))
       render(<HistoryDialog {...props} doc={doc('plan')} />)
       expect(await screen.findByText(en['history.emptyTitle'])).toBeTruthy()
@@ -96,7 +97,7 @@ describe('HistoryDialog', () => {
   })
 
   it('keeps the dialog open when a restore is refused', async () => {
-    const commands = fakeCommands(async action => action === 'listDocRevisions' ? ok({ revisions }) : { ok: false, status: 'invalid' } as Outcome)
+    const commands = fakeCommands(async action => action === 'listDocRevisions' ? ok({ revisions }) : refused)
     const props = dialogProps(commands)
     render(<HistoryDialog {...props} doc={doc('plan')} />)
     const list = await screen.findByRole('listbox', { name: en['menu.history'] })
@@ -160,8 +161,8 @@ describe('ImportExportDialog', () => {
     await waitFor(() => { expect(props.onOpen).toHaveBeenCalledWith('empty-db') })
     expect(commands.run).not.toHaveBeenCalledWith('importDbCsv', expect.anything())
     cleanup()
-    const refused = fakeCommands(async () => ({ ok: false, status: 'invalid' }) as Outcome)
-    const refusedProps = render_(refused)
+    const refusedCommands = fakeCommands(async () => refused)
+    const refusedProps = render_(refusedCommands)
     choose(new File(['Name\nx\n'], 'x.csv'))
     await waitFor(() => { expect(refusedProps.report).toHaveBeenCalled() })
     expect(refusedProps.onOpen).not.toHaveBeenCalled()
@@ -194,7 +195,7 @@ describe('DatabaseSurface CSV export', () => {
     for (const title of ['Product Roadmap', '']) {
       const db = doc('db', { kind: 'db', title, db: { views: [], schema: [], rows: [] } })
       const report = vi.fn()
-      render(<DatabaseSurface t={t} lang="en" now={NOW} commands={fakeCommands(async () => ok()) as never} doc={db} docs={[db]} people={people} report={report} />)
+      render(<DatabaseSurface t={t} lang="en" now={NOW} commands={fakeCommands(async () => ok()) as never} doc={db} docs={[db]} people={people} report={report} onOpenDoc={vi.fn()} />)
       fireEvent.click(screen.getByRole('button', { name: en['db.more'] }))
       fireEvent.click(screen.getByText(en['db.exportCsv']))
       expect(report).toHaveBeenCalledWith({ ok: true, value: null }, 'Exported 0 rows as CSV')
