@@ -789,8 +789,9 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
    * active. Other sources pass through unchanged.
    */
   private withVerifiedChatTrust(message: DirectMessage, spaceId: string): UserMessage {
-    const source = message.message.source
-    if (source.kind !== 'chat') return message.message
+    // The `chat` source is declared by the space-chat package, which this package does not import.
+    const source: { readonly kind: string; readonly author?: unknown } = message.message.source
+    if (source.kind !== 'chat' || typeof source.author !== 'string') return message.message
     const author = source.author
     let trust: 'verified' | 'internal' | 'untrusted' = 'untrusted'
     if (author.startsWith('human:')) {
@@ -799,7 +800,7 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
     } else if (author.startsWith('agent:') && this.isActiveResident(brandString<ResidentId>(author.slice('agent:'.length)))) {
       trust = 'internal'
     }
-    return { ...message.message, source: { ...source, trust } }
+    return { ...message.message, source: Object.assign({}, message.message.source, { trust }) }
   }
 
   private isActiveResident(id: ResidentId): boolean {
