@@ -50,3 +50,5 @@ The S1-7 environment images (env-core, env-gui, env-gpu) are written as recipes 
 ## Owner check for chat input in space-controller (parked 2026-12-03, blocks G-S0)
 
 The gate review found that a chat message from any human author could be treated as the owner's own input (review finding 2). G-S0-fix-10 closed this in space-chat, duty and autonomy: chat messages now carry a trust value set from the owner's verified standing, and unknown sources fail closed. One place is still open: `isLocalOwnerUserSource` in `packages/api/space-controller/src/conversation-native.ts` still accepts any `human:` chat author. The builder was refused permission to edit that file because it was outside its assigned scope, so the Lead did not apply the edit on the builder's request. Needed from you: confirm that a fix package may edit that file. Recommendation: allow it; the change is one condition that requires `trust === 'verified'` for a `human:` chat author, matching the rule already used elsewhere.
+
+Answered 2026-12-03: the owner allowed it. G-S0-fix-14 applied the condition with a test that fails under the old rule.

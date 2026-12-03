@@ -126,6 +126,10 @@
   "G-S0-fix-13": {
    "branch": "s2/S0/G-S0-fix-13",
    "merged": "2026-12-03"
+  },
+  "G-S0-fix-14": {
+   "branch": "s2/integration",
+   "merged": "2026-12-03"
   }
  },
  "inProgress": {
@@ -163,15 +167,6 @@
    "action": "Install a container runtime (D3 Apple container or Docker) and name a registry the images may be pushed to; the Lead then pins the five base digests, runs images/build.sh, regenerates images.json and records startup time and idle memory in the S1-7 README",
    "recommendation": "Use ghcr.io under the Moonweave-AI organization as the registry, and measure once D3 Apple container is installed",
    "blocks": []
-  },
-  "G-S0-fix-10-owner-source": {
-   "condition": "permission denial on a builder edit outside its scope; the Lead does not apply denied edits on a builder request",
-   "evidence": "G-S0-fix-10 fixed chat trust in space-chat, duty and autonomy, but packages/api/space-controller/src/conversation-native.ts isLocalOwnerUserSource still returns localOwner for any human: chat author whose source is not marked untrusted (review-S0-fixes finding 2). The permission classifier denied the builder edit there.",
-   "action": "Owner: confirm that a fix package may edit packages/api/space-controller/src/conversation-native.ts",
-   "recommendation": "Allow it. The change is one condition: in the chat branch require source.trust === verified and a human: author, matching inputTrustOf. G-S0 cannot pass while this finding is open.",
-   "blocks": [
-    "G-S0"
-   ]
   }
  },
  "skipped": {
@@ -290,6 +285,9 @@
   },
   "G-S0-fix-13": {
    "reason": "review findings"
+  },
+  "G-S0-fix-14": {
+   "reason": "review-S0-fixes finding 2 remainder; owner approved editing conversation-native.ts on 2026-12-03"
   }
  },
  "approvedDecisions": {
@@ -378,6 +376,11 @@
    "date": "2026-12-03",
    "event": "merged",
    "detail": "S1-1-fix-1 (environment lifecycle serialization, validation, environment-ssh cancellation), G-S0-fix-13 (trigger-source cookbook, workbench model experience)"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "owner",
+   "detail": "Owner approved a fix package editing packages/api/space-controller/src/conversation-native.ts; G-S0-fix-14 landed directly on integration"
   }
  ]
 }
