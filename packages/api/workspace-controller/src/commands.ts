@@ -279,7 +279,7 @@ interface WorkspaceAccountNote {
 }
 
 async function noteWorkspaceAccount(ctx: Context, id: string): Promise<void> {
-  const account = ctx.get('cantiluneAccount' as never) as Partial<WorkspaceAccountNote> | undefined
+  const account = ctx.get('cantiluneAccount' as string) as Partial<WorkspaceAccountNote> | undefined
   if (typeof account?.noteWorkspace === 'function') {
     await account.noteWorkspace(id)
   }

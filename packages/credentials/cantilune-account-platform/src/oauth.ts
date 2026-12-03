@@ -2,6 +2,7 @@
 import { createSign } from 'node:crypto'
 import { z } from 'zod'
 import { providerAuthorizationUrl } from './authorize-url.ts'
+import { httpsPicture, usableEmail } from './profile-fields.ts'
 
 /** Providers the sign-in form can start. */
 export type OAuthProvider = 'google' | 'github' | 'apple'
@@ -35,7 +36,6 @@ export interface GitHubDeviceCode {
   readonly interval: number
 }
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const googleToken = z.object({ access_token: z.string().min(1) })
 const googleProfile = z.object({
   sub: z.string().min(1),
@@ -56,7 +56,7 @@ const githubEmail = z.object({ email: z.string(), primary: z.boolean(), verified
 const githubDeviceCodeResponse = z.object({
   device_code: z.string().min(1),
   user_code: z.string().min(1),
-  verification_uri: z.string().url(),
+  verification_uri: z.url(),
   expires_in: z.number().positive(),
   interval: z.number().positive().optional(),
 })
@@ -306,29 +306,13 @@ function base64url(value: string | Buffer): string {
   return Buffer.from(value).toString('base64url')
 }
 
-function usableEmail(value: string | undefined): string | undefined {
-  if (value === undefined) return undefined
-  const email = value.trim().toLowerCase()
-  if (email.length > 320 || !EMAIL_PATTERN.test(email)) return undefined
-  return email
-}
-
-function httpsPicture(value: string | undefined): string | undefined {
-  if (value === undefined || value.length > 2_000) return undefined
-  try {
-    const url = new URL(value)
-    if (url.protocol !== 'https:') return undefined
-    return url.href
-  } catch {
-    return undefined
-  }
-}
-
 function abortableDelay(ms: number, signal: AbortSignal): Promise<void> {
+  // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- the caller's abort reason is propagated unchanged.
   if (signal.aborted) return Promise.reject(signal.reason)
   return new Promise((resolve, reject) => {
     const onAbort = (): void => {
       clearTimeout(timer)
+      // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- the caller's abort reason is propagated unchanged.
       reject(signal.reason)
     }
     const timer = setTimeout(() => {

@@ -329,7 +329,7 @@ interface AccountWorkspaceScope {
 
 /** Account service when mounted; absent in a workspace-only host. */
 function accountScope(ctx: Context): AccountWorkspaceScope | undefined {
-  const account = ctx.get('cantiluneAccount' as never) as Partial<AccountWorkspaceScope> | undefined
+  const account = ctx.get('cantiluneAccount' as string) as Partial<AccountWorkspaceScope> | undefined
   if (typeof account?.workspaceVisibleIds !== 'function'
     || typeof account.noteWorkspace !== 'function'
     || typeof account.sessionVisibleIds !== 'function') {

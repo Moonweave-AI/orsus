@@ -115,12 +115,12 @@ function isBlankOrLiteralNull(value: JsonValue | undefined): boolean {
  * @returns the non-empty persona Space id, or undefined when unbound.
  */
 export function residentPersonaSpaceId(ctx: Context, sessionId: string): string | undefined {
-  const bindingsRaw: unknown = ctx.get('residentBindings' as never)
+  const bindingsRaw: unknown = ctx.get('residentBindings' as string)
   if (typeof bindingsRaw !== 'object' || bindingsRaw === null || !('boundResidentId' in bindingsRaw)
     || typeof bindingsRaw.boundResidentId !== 'function') return undefined
   const residentId: unknown = (bindingsRaw as ResidentBindingsFace).boundResidentId(sessionId)
   if (typeof residentId !== 'string' || residentId.trim() === '') return undefined
-  const residentsRaw: unknown = ctx.get('residents' as never)
+  const residentsRaw: unknown = ctx.get('residents' as string)
   if (typeof residentsRaw !== 'object' || residentsRaw === null || !('get' in residentsRaw)
     || typeof residentsRaw.get !== 'function') return undefined
   const resident = (residentsRaw as ResidentsFace).get(residentId)
@@ -277,7 +277,7 @@ interface WorkspaceDomainQueryFace {
 }
 
 function workspaceDomainOf(ctx: Context): WorkspaceDomainQueryFace | undefined {
-  const raw: unknown = ctx.get('workspaceDomain' as never)
+  const raw: unknown = ctx.get('workspaceDomain' as string)
   if (typeof raw !== 'object' || raw === null || !('query' in raw) || typeof raw.query !== 'function') return undefined
   return raw as WorkspaceDomainQueryFace
 }
@@ -410,6 +410,23 @@ function isNotFoundError(error: unknown): boolean {
     return /\bdoes not exist\b|\bnot found\b|\bis unavailable\b/iu.test(error.message)
   }
   return false
+}
+
+/** Apply a task patch through the workspace domain and return the stored task projection, or undefined when the update or re-read fails. */
+async function applyV7TaskPatch(
+  domain: WorkspaceDomainQueryFace,
+  taskId: string,
+  patch: Record<string, JsonValue>,
+  actor: WorkspaceDomainActor,
+  spaceId: string,
+): Promise<JsonValue | undefined> {
+  if (domain.act === undefined) return undefined
+  const updated = await domain.act('updateTask', { id: taskId, patch }, actor)
+  if (!updated.ok) return undefined
+  const stored = lookupV7Entity(domain, 'task', taskId, actor)
+  if (stored === undefined) return undefined
+  const task = formatV7Task(stored, spaceId)
+  return json({ task, ...task })
 }
 
 async function tryV7WorkspaceOperation(
@@ -560,12 +577,7 @@ async function tryV7WorkspaceOperation(
       const current = lookupV7Entity(domain, 'task', taskId, actor)
       return current === undefined ? undefined : json({ task: formatV7Task(current, spaceId), ...formatV7Task(current, spaceId) })
     }
-    const updated = await domain.act('updateTask', { id: taskId, patch }, actor)
-    if (!updated.ok) return undefined
-    const stored = lookupV7Entity(domain, 'task', taskId, actor)
-    if (stored === undefined) return undefined
-    const task = formatV7Task(stored, spaceId)
-    return json({ task, ...task })
+    return applyV7TaskPatch(domain, taskId, patch, actor, spaceId)
   }
 
   if (operation === 'taskTransition') {
@@ -579,12 +591,7 @@ async function tryV7WorkspaceOperation(
       ...mapped.blocked === undefined ? {} : { blocked: mapped.blocked },
       ...transition === 'cancel' && typeof fields['reason'] === 'string' ? { canceledReason: fields['reason'] } : {},
     }
-    const updated = await domain.act('updateTask', { id: taskId, patch }, actor)
-    if (!updated.ok) return undefined
-    const stored = lookupV7Entity(domain, 'task', taskId, actor)
-    if (stored === undefined) return undefined
-    const task = formatV7Task(stored, spaceId)
-    return json({ task, ...task })
+    return applyV7TaskPatch(domain, taskId, patch, actor, spaceId)
   }
 
   if (operation === 'projectApply') {
@@ -732,15 +739,7 @@ function fallbackV7QueryResult(
       }
     }
     if (kind === 'person') {
-      return {
-        id,
-        kind: item['kind'] === 'agent' ? 'ai' : 'human',
-        name: item['name'] ?? id,
-        status: item['status'] ?? 'active',
-        role: item['title'] ?? item['role'] ?? null,
-        model: item['model'] ?? null,
-        source: 'workspace-domain',
-      }
+      return formatV7Person(item)
     }
     const body = typeof item['body'] === 'string' ? item['body'] : null
     const summary = body !== null ? body.slice(0, 160) : (typeof item['summary'] === 'string' ? item['summary'] : null)
@@ -1135,12 +1134,11 @@ export function ordinaryConversationExecution(ctx: Context, registry: SpaceRegis
         const needsParentNormalization = Object.hasOwn(fields, 'parentNodeId')
           && typeof fields['parentNodeId'] === 'string' && isBlankOrLiteralNull(fields['parentNodeId'])
         const normalizedArgs = (needsSpaceNormalization || needsRefsNormalization || needsParentNormalization)
-          ? Object.assign(
-            {},
-            args,
-            needsSpaceNormalization ? { spaceId } : {},
-            needsParentNormalization ? { parentNodeId: null } : {},
-            needsRefsNormalization && Array.isArray(rawRefs)
+          ? {
+            ...args,
+            ...needsSpaceNormalization ? { spaceId } : {},
+            ...needsParentNormalization ? { parentNodeId: null } : {},
+            ...needsRefsNormalization && Array.isArray(rawRefs)
               ? {
                 refs: rawRefs.map(item => (item !== null && typeof item === 'object' && !Array.isArray(item)
                   && (!Object.hasOwn(item, 'spaceId') || isBlankOrLiteralNull(item['spaceId']))
@@ -1148,7 +1146,7 @@ export function ordinaryConversationExecution(ctx: Context, registry: SpaceRegis
                   : item)),
               }
               : {},
-          )
+          }
           : args
         const normalizedFields = normalizedArgs as Record<string, JsonValue>
         const bound = await operations(spaceId, requestId)

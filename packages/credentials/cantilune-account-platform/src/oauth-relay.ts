@@ -1,7 +1,9 @@
 /** First-party OAuth relay client for one-click Google and GitHub sign-in without local client secrets. */
 import { createHash, randomBytes } from 'node:crypto'
 import { z } from 'zod'
+
 import type { OAuthIdentity } from './oauth.ts'
+import { httpsPicture, usableEmail } from './profile-fields.ts'
 
 /** OAuth providers supported through the first-party relay. */
 export type RelayOAuthProvider = 'google' | 'github'
@@ -28,8 +30,6 @@ export interface PreparedRelayOAuth {
   readonly proof: string
   readonly authorizeUrl: string
 }
-
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 const prepareResponseSchema = z.object({
   ok: z.literal(true),
@@ -247,25 +247,6 @@ async function resolveGitHubRelayIdentity(login: string, signal: AbortSignal): P
     email,
     name,
     ...(picture === undefined ? {} : { picture }),
-  }
-}
-
-function usableEmail(value: string | undefined): string | undefined {
-  if (value === undefined) return undefined
-  const email = value.trim().toLowerCase()
-  if (email.length > 320 || !EMAIL_PATTERN.test(email)) return undefined
-  return email
-}
-
-function httpsPicture(value: string | undefined): string | undefined {
-  if (value === undefined || value.length > 2_000) return undefined
-  try {
-    const url = new URL(value)
-    if (url.protocol !== 'https:') return undefined
-    return url.href
-  } catch (_error) {
-    // Non-URL avatar strings are discarded so untrusted links never reach the profile.
-    return undefined
   }
 }
 
