@@ -8,7 +8,13 @@
 
 import { Context } from '@moonweaveai/cordis'
 import type { MemberPreferencesView, MemberProfilePatch, SavedTheme, ThemeSpec } from '@moonweaveai/dsh-member-preferences/types'
-import { MemberPreferencesError } from '@moonweaveai/dsh-member-preferences'
+import {
+  activeAccountReader,
+  extractActiveUserId,
+  MemberPreferencesError,
+  observeActiveAccountUserId,
+  resolveVerifiedSpaceMemberId,
+} from '@moonweaveai/dsh-member-preferences'
 import { principalOf, Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
 
 /** Member key of the Host's local owner, whose devices share one preference record. */
@@ -33,20 +39,9 @@ export class MemberPreferencesController extends TypertRemoteService {
   /** @param ctx - Host context where the member-preferences service may be mounted. */
   constructor(ctx: Context) {
     super(ctx, 'memberPreferencesController', { namespace: 'memberPreferences' })
-    const syncIdentity = (identity: unknown): void => {
-      const userId = extractActiveUserId(identity)
+    observeActiveAccountUserId(ctx, (userId) => {
       this.activeUserId = userId
       if (userId !== null) void this.migrateOwnerToAccount(userId)
-    }
-    ctx.on('cantilune-account/identity-changed' as never, syncIdentity as never)
-    const refreshFromAccount = (): void => {
-      const account = activeAccountReader(ctx)
-      if (account === undefined) return
-      void account.getActiveIdentity().then(syncIdentity, () => undefined)
-    }
-    refreshFromAccount()
-    ctx.inject(['cantiluneAccount'] as never, () => {
-      refreshFromAccount()
     })
   }
 
@@ -110,13 +105,8 @@ export class MemberPreferencesController extends TypertRemoteService {
   private member(): string {
     const invocation = this.ctx.invocation
     if (invocation !== undefined) {
-      const lookup: unknown = this.ctx.get('verifiedSpaceMember' as string)
-      if (typeof lookup === 'function') {
-        const verified: unknown = (lookup as (peer: unknown) => unknown)(invocation.peer)
-        if (typeof verified === 'object' && verified !== null && 'principalId' in verified && typeof verified.principalId === 'string') {
-          return verified.principalId
-        }
-      }
+      const verifiedPrincipalId = resolveVerifiedSpaceMemberId(this.ctx, invocation.peer)
+      if (verifiedPrincipalId !== undefined) return verifiedPrincipalId
     }
     if (principalOf(invocation) !== undefined) {
       throw new RemoteError('member-preferences/forbidden', 'Preferences are edited from the owner session.', {})
@@ -189,20 +179,4 @@ export class MemberPreferencesController extends TypertRemoteService {
       throw error
     }
   }
-}
-
-interface ActiveAccountReader {
-  getActiveIdentity(): Promise<unknown>
-}
-
-function activeAccountReader(ctx: Context): ActiveAccountReader | undefined {
-  const account = ctx.get('cantiluneAccount' as string) as Partial<ActiveAccountReader> | undefined
-  return typeof account?.getActiveIdentity === 'function' ? (account as ActiveAccountReader) : undefined
-}
-
-function extractActiveUserId(identity: unknown): string | null {
-  if (typeof identity === 'object' && identity !== null && 'userId' in identity && typeof identity.userId === 'string' && identity.userId !== '') {
-    return identity.userId
-  }
-  return null
 }

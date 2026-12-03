@@ -8,7 +8,10 @@
 
 import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-system-prompt'
-import type {} from '@moonweaveai/dsh-member-preferences'
+import {
+  observeActiveAccountUserId,
+  resolveVerifiedSpaceMemberId,
+} from '@moonweaveai/dsh-member-preferences'
 import type { MemberPreferencesView } from '@moonweaveai/dsh-member-preferences/types'
 import z from '@moonweaveai/schemastery'
 
@@ -47,29 +50,14 @@ export function replyLanguageText(view: Pick<MemberPreferencesView, 'replyLangua
  */
 export function apply(ctx: Context, config: Config): void {
   let activeUserId: string | null = null
-  const syncIdentity = (identity: unknown): void => {
-    activeUserId = extractActiveUserId(identity)
-  }
-  ctx.on('cantilune-account/identity-changed' as never, syncIdentity as never)
-  const refreshFromAccount = (): void => {
-    const account = activeAccountReader(ctx)
-    if (account === undefined) return
-    void account.getActiveIdentity().then(syncIdentity, () => undefined)
-  }
-  refreshFromAccount()
-  ctx.inject(['cantiluneAccount'] as never, () => {
-    refreshFromAccount()
+  observeActiveAccountUserId(ctx, (userId) => {
+    activeUserId = userId
   })
   const resolveMember = (): string => {
     const invocation = ctx.get('invocation' as string) as { peer?: unknown } | undefined
     if (invocation?.peer !== undefined) {
-      const lookup: unknown = ctx.get('verifiedSpaceMember' as string)
-      if (typeof lookup === 'function') {
-        const verified: unknown = (lookup as (peer: unknown) => unknown)(invocation.peer)
-        if (typeof verified === 'object' && verified !== null && 'principalId' in verified && typeof verified.principalId === 'string') {
-          return verified.principalId
-        }
-      }
+      const verifiedPrincipalId = resolveVerifiedSpaceMemberId(ctx, invocation.peer)
+      if (verifiedPrincipalId !== undefined) return verifiedPrincipalId
     }
     if (config.member === 'owner' && activeUserId !== null) return `account-${activeUserId}`
     return config.member
@@ -81,20 +69,4 @@ export function apply(ctx: Context, config: Config): void {
     required: true,
     text: () => replyLanguageText(ctx.memberPreferences.get(resolveMember())),
   }), 'reply-language.context')
-}
-
-interface ActiveAccountReader {
-  getActiveIdentity(): Promise<unknown>
-}
-
-function activeAccountReader(ctx: Context): ActiveAccountReader | undefined {
-  const account = ctx.get('cantiluneAccount' as string) as Partial<ActiveAccountReader> | undefined
-  return typeof account?.getActiveIdentity === 'function' ? (account as ActiveAccountReader) : undefined
-}
-
-function extractActiveUserId(identity: unknown): string | null {
-  if (typeof identity === 'object' && identity !== null && 'userId' in identity && typeof identity.userId === 'string' && identity.userId !== '') {
-    return identity.userId
-  }
-  return null
 }
