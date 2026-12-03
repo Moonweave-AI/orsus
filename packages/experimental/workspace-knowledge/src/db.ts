@@ -14,7 +14,7 @@ import {
 } from '@moonweaveai/dsh-experimental-workspace-domain'
 import { guard, requireAction, spaceActorId, type KnowledgePorts } from './ports.ts'
 import {
-  DB_PROP_TYPES, DB_ROW_RISKS, DB_ROW_STATUSES, DB_VIEW_KINDS, dbCellValueSchema,
+  dbCellValueSchema, dbPropertySchema, dbRowSchema, dbViewSchema,
   type DbCellValue, type DbPropertyRecord, type DbRowRecord, type DbViewRecord, type DocDbRow, type DocMetaRow,
 } from './schema.ts'
 
@@ -91,6 +91,24 @@ function toJsonSchemaCol(col: DbPropertyRecord): JsonRecord {
   return out
 }
 
+type OptionalRowField = 'note' | 'task' | 'hue' | 'cover' | 'icon' | 'rowPageId'
+
+/** The row fields that are stored only when present, plus the custom cell values. */
+function optionalRowFields(
+  row: { readonly [K in OptionalRowField]?: DbRowRecord[K] | undefined },
+  values: DbRowRecord['values'] | undefined,
+): { [K in OptionalRowField | 'values']?: NonNullable<DbRowRecord[K]> } {
+  return {
+    ...(row.note === undefined ? {} : { note: row.note }),
+    ...(row.task === undefined ? {} : { task: row.task }),
+    ...(row.hue === undefined ? {} : { hue: row.hue }),
+    ...(row.cover === undefined ? {} : { cover: row.cover }),
+    ...(row.icon === undefined ? {} : { icon: row.icon }),
+    ...(row.rowPageId === undefined ? {} : { rowPageId: row.rowPageId }),
+    ...(values === undefined ? {} : { values }),
+  }
+}
+
 function toJsonDbRow(row: DbRowRecord): JsonRecord {
   const values = cloneDbValues(row.values)
   return {
@@ -102,13 +120,7 @@ function toJsonDbRow(row: DbRowRecord): JsonRecord {
     ...(row.endDate === undefined ? {} : { endDate: row.endDate }),
     area: [...row.area],
     risk: row.risk,
-    ...(row.note === undefined ? {} : { note: row.note }),
-    ...(row.task === undefined ? {} : { task: row.task }),
-    ...(row.hue === undefined ? {} : { hue: row.hue }),
-    ...(row.cover === undefined ? {} : { cover: row.cover }),
-    ...(row.icon === undefined ? {} : { icon: row.icon }),
-    ...(row.rowPageId === undefined ? {} : { rowPageId: row.rowPageId }),
-    ...(values === undefined ? {} : { values }),
+    ...optionalRowFields(row, values),
   }
 }
 
@@ -249,21 +261,54 @@ function ownDbDoc(ports: KnowledgePorts, id: string, actor: WorkspaceActor): Pag
   return page
 }
 
+/**
+ * The Space pages that back the rows of a database doc, with their stored doc metadata.
+ * @param ports - Host services.
+ * @param page - the database doc page.
+ * @param db - the stored database of `page`.
+ * @returns the backing pages in row order, skipping rows without a page or whose page lives in another Space.
+ */
+export function linkedRowPages(
+  ports: KnowledgePorts,
+  page: Page,
+  db: DocDbRow,
+): { readonly linked: Page; readonly meta: DocMetaRow | undefined }[] {
+  const pages: { readonly linked: Page; readonly meta: DocMetaRow | undefined }[] = []
+  for (const row of db.rows) {
+    if (row.rowPageId === undefined) continue
+    const linked = ports.space.getPage(row.rowPageId)
+    if (linked === undefined || linked.spaceId !== page.spaceId) continue
+    pages.push({ linked, meta: ports.domain.table('doc_meta').get(linked.id) })
+  }
+  return pages
+}
+
 function nextDbRev(ports: KnowledgePorts, page: Page): number {
   const base = Math.max(1, Date.parse(page.updatedAt))
   const metaRev = ports.domain.table('doc_meta').get(page.id)?.rev ?? 0
   const db = ports.domain.table('doc_db').get(page.id)
   let highest = Math.max(base, metaRev, db?.rev ?? 0)
   if (db !== undefined) {
-    for (const row of db.rows) {
-      if (row.rowPageId === undefined) continue
-      const linked = ports.space.getPage(row.rowPageId)
-      if (linked === undefined || linked.spaceId !== page.spaceId) continue
-      const linkedMeta = ports.domain.table('doc_meta').get(linked.id)
-      highest = Math.max(highest, Math.max(1, Date.parse(linked.updatedAt)), linkedMeta?.rev ?? 0)
+    for (const { linked, meta } of linkedRowPages(ports, page, db)) {
+      highest = Math.max(highest, Math.max(1, Date.parse(linked.updatedAt)), meta?.rev ?? 0)
     }
   }
   return highest + 1
+}
+
+/** One database doc rewrite and the patch that announces it. */
+interface DbUpdate {
+  readonly record: DocDbRow
+  readonly patch: EntityPatch
+}
+
+/** Stores every updated database record in one transaction; returns the patches, or none when nothing changed. */
+async function commitDbUpdates(ports: KnowledgePorts, updates: readonly DbUpdate[]): Promise<EntityPatch[]> {
+  if (updates.length === 0) return []
+  await ports.domain.transaction((tx) => {
+    for (const { record } of updates) tx.table('doc_db').put(record.pageId, record)
+  })
+  return updates.map(update => update.patch)
 }
 
 function dbPatch(id: string, rev: number): EntityPatch {
@@ -308,7 +353,7 @@ export async function syncDatabaseRowsForPages(
 ): Promise<EntityPatch[]> {
   if (pageIds.length === 0) return []
   const targetSet = new Set(pageIds)
-  const updates: { readonly record: DocDbRow; readonly patch: EntityPatch }[] = []
+  const updates: DbUpdate[] = []
 
   for (const [, stored] of ports.domain.table('doc_db').entries()) {
     if (stored.spaceId !== spaceId) continue
@@ -364,11 +409,7 @@ export async function syncDatabaseRowsForPages(
     })
   }
 
-  if (updates.length === 0) return []
-  await ports.domain.transaction((tx) => {
-    for (const { record } of updates) tx.table('doc_db').put(record.pageId, record)
-  })
-  return updates.map(u => u.patch)
+  return commitDbUpdates(ports, updates)
 }
 
 /**
@@ -423,7 +464,7 @@ export async function reconcileSpaceDatabasesFromLedger(
   if (dbPages.length === 0) return []
 
   const today = new Date(ports.now()).toISOString().slice(0, 10)
-  const updates: { readonly record: DocDbRow; readonly patch: EntityPatch }[] = []
+  const updates: DbUpdate[] = []
 
   for (const dbPage of dbPages) {
     const stored = ports.domain.table('doc_db').get(dbPage.id)
@@ -517,54 +558,20 @@ export async function reconcileSpaceDatabasesFromLedger(
     })
   }
 
-  if (updates.length === 0) return []
-  await ports.domain.transaction((tx) => {
-    for (const { record } of updates) tx.table('doc_db').put(record.pageId, record)
-  })
-  return updates.map(item => item.patch)
+  return commitDbUpdates(ports, updates)
 }
 
-const dbValuesInput = z.record(z.string().min(1), dbCellValueSchema).optional()
 const dbValuesPatchInput = z.record(z.string().min(1), dbCellValueSchema.nullable()).optional()
 
 const createDbRowInput = z.object({
   docId: z.string().min(1),
-  id: z.string().min(1).optional(),
-  title: z.string().optional(),
-  status: z.enum(DB_ROW_STATUSES).optional(),
-  owner: z.string().optional(),
-  date: z.string().optional(),
-  endDate: z.string().optional(),
-  area: z.array(z.string()).optional(),
-  risk: z.enum(DB_ROW_RISKS).optional(),
-  note: z.string().optional(),
-  task: z.string().optional(),
-  hue: z.number().int().min(0).max(360).optional(),
-  cover: z.string().optional(),
-  icon: z.string().optional(),
-  rowPageId: z.string().min(1).optional(),
-  values: dbValuesInput,
+  ...dbRowSchema.partial().shape,
 })
 
 const updateDbRowInput = z.object({
   docId: z.string().min(1),
   rowId: z.string().min(1),
-  patch: z.object({
-    title: z.string().optional(),
-    status: z.enum(DB_ROW_STATUSES).optional(),
-    owner: z.string().optional(),
-    date: z.string().optional(),
-    endDate: z.string().optional(),
-    area: z.array(z.string()).optional(),
-    risk: z.enum(DB_ROW_RISKS).optional(),
-    note: z.string().optional(),
-    task: z.string().optional(),
-    hue: z.number().int().min(0).max(360).optional(),
-    cover: z.string().optional(),
-    icon: z.string().optional(),
-    rowPageId: z.string().min(1).optional(),
-    values: dbValuesPatchInput,
-  }),
+  patch: dbRowSchema.partial().omit({ id: true, values: true }).extend({ values: dbValuesPatchInput }),
 })
 
 const openDbRowPageInput = z.object({
@@ -585,40 +592,13 @@ const duplicateDbRowInput = z.object({
 
 const saveDbViewsInput = z.object({
   docId: z.string().min(1),
-  views: z.array(z.object({
-    id: z.string().min(1),
-    name: z.string().min(1),
-    kind: z.enum(DB_VIEW_KINDS),
-  })).min(1).optional(),
-  schema: z.array(z.object({
-    id: z.string().min(1),
-    name: z.string().min(1),
-    type: z.enum(DB_PROP_TYPES),
-    show: z.boolean(),
-    locked: z.boolean().optional(),
-    options: z.array(z.string().min(1)).optional(),
-  })).min(1).optional(),
+  views: z.array(dbViewSchema).min(1).optional(),
+  schema: z.array(dbPropertySchema).min(1).optional(),
 })
 
 const importDbCsvInput = z.object({
   docId: z.string().min(1),
-  rows: z.array(z.object({
-    id: z.string().min(1).optional(),
-    title: z.string(),
-    status: z.enum(DB_ROW_STATUSES).optional(),
-    owner: z.string().optional(),
-    date: z.string().optional(),
-    endDate: z.string().optional(),
-    area: z.array(z.string()).optional(),
-    risk: z.enum(DB_ROW_RISKS).optional(),
-    note: z.string().optional(),
-    task: z.string().optional(),
-    hue: z.number().int().min(0).max(360).optional(),
-    cover: z.string().optional(),
-    icon: z.string().optional(),
-    rowPageId: z.string().min(1).optional(),
-    values: dbValuesInput,
-  })),
+  rows: z.array(dbRowSchema.partial().extend({ title: z.string() })),
 })
 
 /**
@@ -959,13 +939,7 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
             ...(row.endDate === undefined ? {} : { endDate: row.endDate }),
             area: row.area ?? [],
             risk: row.risk ?? 'low',
-            ...(row.note === undefined ? {} : { note: row.note }),
-            ...(row.task === undefined ? {} : { task: row.task }),
-            ...(row.hue === undefined ? {} : { hue: row.hue }),
-            ...(row.cover === undefined ? {} : { cover: row.cover }),
-            ...(row.icon === undefined ? {} : { icon: row.icon }),
-            ...(row.rowPageId === undefined ? {} : { rowPageId: row.rowPageId }),
-            ...(values === undefined ? {} : { values }),
+            ...optionalRowFields(row, values),
           }
         })
         return {

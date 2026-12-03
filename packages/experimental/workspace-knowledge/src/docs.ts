@@ -14,7 +14,7 @@ import {
   type WorkspaceActor, type WorkspaceDomainService, type WorkspaceEntity,
 } from '@moonweaveai/dsh-experimental-workspace-domain'
 import { canRead, guard, requireAction, spaceActorId, type KnowledgePorts } from './ports.ts'
-import { appendLinkedDbRow, readDocDbJson, syncDatabaseRowsForPages } from './db.ts'
+import { appendLinkedDbRow, linkedRowPages, readDocDbJson, syncDatabaseRowsForPages } from './db.ts'
 import { DOC_STATUSES, type DocMetaRow } from './schema.ts'
 
 /** Kind name of the doc entity. */
@@ -118,16 +118,21 @@ function normalizeDocStatus(status: NonNullable<DocMetaRow['status']>): 'todo' |
   }
 }
 
+/** The doc, resolved grantee principal, and existing grant a share or unshare action addresses; requires the `share` action. */
+function shareSubjectOf(ports: KnowledgePorts, input: { readonly doc: string; readonly who: string }, actor: WorkspaceActor) {
+  const doc = ownDoc(ports, input.doc, actor)
+  requireAction(ports, input.doc, actor, 'share')
+  const granteePrincipalId = resolveGranteePrincipalId(ports, input.who, actor.spaceId)
+  const before = ports.space.grantsFor(input.doc).find(grant => granteeOf(grant) === granteePrincipalId || granteeOf(grant) === input.who)
+  return { doc, granteePrincipalId, before }
+}
+
 function currentDocRev(ports: KnowledgePorts, page: Page): number {
   const meta = ports.domain.table('doc_meta').get(page.id)
   const db = ports.domain.table('doc_db').get(page.id)
   let rev = Math.max(docRev(page), meta?.rev ?? 0, db?.rev ?? 0)
   if (docKind(page) === 'db' && db !== undefined) {
-    for (const row of db.rows) {
-      if (row.rowPageId === undefined) continue
-      const linked = ports.space.getPage(row.rowPageId)
-      if (linked === undefined || linked.spaceId !== page.spaceId) continue
-      const linkedMeta = ports.domain.table('doc_meta').get(linked.id)
+    for (const { linked, meta: linkedMeta } of linkedRowPages(ports, page, db)) {
       rev = Math.max(rev, docRev(linked), linkedMeta?.rev ?? 0)
     }
   }
@@ -493,10 +498,7 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
       authority: 'routine',
       input: shareInput,
       plan(input, actor) {
-        const doc = ownDoc(ports, input.doc, actor)
-        requireAction(ports, input.doc, actor, 'share')
-        const granteePrincipalId = resolveGranteePrincipalId(ports, input.who, actor.spaceId)
-        const before = ports.space.grantsFor(input.doc).find(grant => granteeOf(grant) === granteePrincipalId || granteeOf(grant) === input.who)
+        const { doc, granteePrincipalId, before } = shareSubjectOf(ports, input, actor)
         const widen = before === undefined || (before.level !== 'edit' && input.role === 'edit')
         return {
           authority: widen ? 'sensitive' : 'routine',
@@ -519,10 +521,7 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
       authority: 'routine',
       input: unshareInput,
       plan(input, actor) {
-        const doc = ownDoc(ports, input.doc, actor)
-        requireAction(ports, input.doc, actor, 'share')
-        const granteePrincipalId = resolveGranteePrincipalId(ports, input.who, actor.spaceId)
-        const before = ports.space.grantsFor(input.doc).find(grant => granteeOf(grant) === granteePrincipalId || granteeOf(grant) === input.who)
+        const { doc, before } = shareSubjectOf(ports, input, actor)
         if (before === undefined) throw new WorkspaceActionInvalid({ key: 'doc.not-shared' })
         const revokeId = granteeOf(before)
         return {
