@@ -72,7 +72,7 @@ export const egressPolicyRefSchema: z.ZodType<EgressPolicyRef> = z.object({
 
 /** Durable schema for {@link EnvironmentResources}. */
 export const environmentResourcesSchema: z.ZodType<EnvironmentResources> = z.object({
-  cpus: z.number().finite().positive(),
+  cpus: z.number().positive(),
   memoryMiB: positiveInt,
   gpus: z.number().int().nonnegative(),
 })

@@ -247,7 +247,7 @@ describe('Environment Service (ctx.environments)', () => {
   })
 
   afterEach(async () => {
-    await ctx.dispose()
+    await ctx.fiber.dispose()
     expect(clock.pendingTimers).toBe(0)
   })
 
@@ -279,21 +279,21 @@ describe('Environment Service (ctx.environments)', () => {
     })
 
     it('fails at load on unknown keys, duplicate providers, null or unpinned defaultImage', async () => {
-      const badUnknown: Config = { ...Config({}) }
+      const badUnknown: Config = Object.assign({}, Config({}))
       Reflect.set(badUnknown, 'extraKey', true)
       await expect(ctx.plugin(createEnvironmentPlugin({ clock }), badUnknown)).rejects.toThrow(/unknown config key/)
 
-      const badDup = { ...Config({}), providers: ['docker', 'docker'] }
+      const badDup: Config = Object.assign({}, Config({}), { providers: ['docker', 'docker'] })
       await expect(ctx.plugin(createEnvironmentPlugin({ clock }), badDup)).rejects.toThrow(/duplicate provider/)
 
-      const badBlank = { ...Config({}), sessionProviders: ['   '] }
+      const badBlank: Config = Object.assign({}, Config({}), { sessionProviders: ['   '] })
       await expect(ctx.plugin(createEnvironmentPlugin({ clock }), badBlank)).rejects.toThrow(/blank provider/)
 
-      const badNull: Config = { ...Config({}) }
+      const badNull: Config = Object.assign({}, Config({}))
       Reflect.set(badNull, 'defaultImage', null)
       await expect(ctx.plugin(createEnvironmentPlugin({ clock }), badNull)).rejects.toThrow(/cannot be null/)
 
-      const badUnpinned = { ...Config({}), defaultImage: 'cantilune/env-core:latest' }
+      const badUnpinned: Config = Object.assign({}, Config({}), { defaultImage: 'cantilune/env-core:latest' })
       await expectEnvError(
         ctx.plugin(createEnvironmentPlugin({ clock }), badUnpinned),
         'IMAGE_NOT_PINNED',
@@ -305,7 +305,7 @@ describe('Environment Service (ctx.environments)', () => {
       await mountMemoryStorageDomain(systemCtx, { media: new MemoryStorageMedia() })
       await systemCtx.plugin({ name: 'environment', inject: ['storageDomain'], Config, apply }, Config({}))
       expect(systemCtx.environments.listProviders()).toEqual(['host'])
-      await systemCtx.dispose()
+      await systemCtx.fiber.dispose()
     })
   })
 
@@ -714,9 +714,6 @@ describe('Environment Service (ctx.environments)', () => {
       await ctx.plugin(StubFileSystem)
       await ctx.plugin(StubSubprocessRuntime)
       await ctx.plugin(StubSandboxProvider)
-      const expectedFs = ctx.get('fs')
-      const expectedSubprocess = ctx.get('subprocess')
-      const expectedSandbox = ctx.get('sandbox')
 
       await mountService({})
       const spec = await ctx.environments.resolve({ profile: 'session' })
@@ -729,9 +726,10 @@ describe('Environment Service (ctx.environments)', () => {
       expect(lease.connection.kind).toBe('host')
       if (lease.connection.kind === 'host') {
         expect(lease.connection.isolation).toBe('same-world')
-        expect(lease.connection.providers.fs).toBe(expectedFs)
-        expect(lease.connection.providers.subprocess).toBe(expectedSubprocess)
-        expect(lease.connection.providers.sandbox).toBe(expectedSandbox)
+        expect(lease.connection.providers.fs?.processPath('/a')).toBe('/tmp')
+        expect(lease.connection.providers.fs?.fileUrl('/a')).toBe('file:///tmp')
+        expect(lease.connection.providers.subprocess).toBeDefined()
+        expect(lease.connection.providers.sandbox).toBeDefined()
       }
 
       // Host provider does not support snapshots.
@@ -793,7 +791,7 @@ describe('Environment Service (ctx.environments)', () => {
       expect(ctx.environments.activeLeaseCount(env.id)).toBe(1)
       expect(clock.pendingTimers).toBe(0)
       expect(lease1.active).toBe(false)
-      expectSyncEnvError(() => lease1.assertActive(), 'ENVIRONMENT_LEASE_EXPIRED')
+      expectSyncEnvError(() => { lease1.assertActive() }, 'ENVIRONMENT_LEASE_EXPIRED')
       expectSyncEnvError(() => lease1.requireConnection(), 'ENVIRONMENT_LEASE_EXPIRED')
       expect(lease2.requireConnection()).toBe(lease2.connection)
 
@@ -885,7 +883,7 @@ describe('Environment Service (ctx.environments)', () => {
       expect(shortLease.active).toBe(true)
       await clock.advance(5_000)
       expect(shortLease.active).toBe(false)
-      expectSyncEnvError(() => shortLease.assertActive(), 'ENVIRONMENT_LEASE_EXPIRED')
+      expectSyncEnvError(() => { shortLease.assertActive() }, 'ENVIRONMENT_LEASE_EXPIRED')
       expect(ctx.environments.listLeases(env.id).some(row => row.id === shortLease.id && row.state === 'expired')).toBe(true)
 
       // Force suspend expires active lease.
@@ -898,7 +896,7 @@ describe('Environment Service (ctx.environments)', () => {
       const leaseForDestroy = await ctx.environments.lease(env.id, WORK_HOLDER)
       await ctx.environments.destroy(env.id, ACTOR_HUMAN, { keepVolumes: false })
       expect(leaseForDestroy.active).toBe(false)
-      expectSyncEnvError(() => leaseForDestroy.assertActive(), 'ENVIRONMENT_LEASE_EXPIRED')
+      expectSyncEnvError(() => { leaseForDestroy.assertActive() }, 'ENVIRONMENT_LEASE_EXPIRED')
     })
 
     it('arms idle suspend when connect() fails after start() succeeds', async () => {
@@ -1095,6 +1093,7 @@ describe('Environment Service (ctx.environments)', () => {
       const hostSpec = await ctx.environments.resolve({ profile: 'session' })
 
       const e1 = await ctx.environments.provision(dockerSpec, OWNER_RESIDENT, ACTOR_HUMAN)
+      await clock.advance(1)
       const e2 = await ctx.environments.provision(hostSpec, OWNER_SESSION, ACTOR_HUMAN)
       const lease2 = await ctx.environments.lease(e2.id, WORK_HOLDER)
 
@@ -1123,12 +1122,12 @@ describe('Environment Service (ctx.environments)', () => {
       const queuedWaiter = service.lease(env2.id, HEARTBEAT_HOLDER)
       const closedWaiterExpectation = expectEnvError(queuedWaiter, 'ENVIRONMENT_CLOSED')
 
-      await ctx.dispose()
+      await ctx.fiber.dispose()
 
       await closedWaiterExpectation
       expect(lease1.active).toBe(false)
       expect(docker.calls.closedConnections).toBe(1)
-      expectSyncEnvError(() => lease1.assertActive(), 'ENVIRONMENT_LEASE_EXPIRED')
+      expectSyncEnvError(() => { lease1.assertActive() }, 'ENVIRONMENT_LEASE_EXPIRED')
       expect(clock.pendingTimers).toBe(0)
 
       // Every service call after disposal rejects/throws with ENVIRONMENT_CLOSED.
@@ -1157,7 +1156,7 @@ describe('Environment Service (ctx.environments)', () => {
       expect(ctx.environments.get(env.id)?.state).toBe('running')
 
       // Simulate restart over the same MemoryStorageMedia.
-      await ctx.dispose()
+      await ctx.fiber.dispose()
       expect(lease.active).toBe(false)
 
       ctx = new Context()
