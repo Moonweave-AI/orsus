@@ -38,13 +38,17 @@
   "G-S0-fix-1": {
    "branch": "s2/G/G-S0-fix-1",
    "merged": "2026-12-03"
+  },
+  "S0-2f": {
+   "branch": "s2/S0/S0-2f",
+   "merged": "2026-12-03"
+  },
+  "S1-1": {
+   "branch": "s2/S1/S1-1",
+   "merged": "2026-12-03"
   }
  },
  "inProgress": {
-  "S1-1": {
-   "branch": "s2/S1/S1-1",
-   "started": "2026-12-03"
-  },
   "G-S0-fix-2": {
    "branch": "s2/S0/G-S0-fix-2",
    "started": "2026-12-03"
@@ -140,6 +144,10 @@
   "S0-2e": {
    "source": "S0-2c left 57 client clones; D-S0-4 left 3 backend cross-package clones",
    "scope": "remaining jscpd clones to zero"
+  },
+  "S0-2f": {
+   "source": "integration gate recheck after S0-2a..d",
+   "scope": "unknown casts in user-approval tests, WelcomePage lint, session-workbench ./paths export and files list (publint), stale config and persistence catalogs"
   }
  },
  "approvedDecisions": {
