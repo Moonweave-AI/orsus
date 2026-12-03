@@ -469,6 +469,10 @@ export class EgressServiceImpl implements EgressService {
       https_proxy: forwardProxy.endpoint.url,
       no_proxy: noProxy,
       GIT_CREDENTIAL_HELPER: this.spec.gitCredentialHelperPath,
+      GIT_CONFIG_COUNT: '1',
+      GIT_CONFIG_KEY_0: 'credential.helper',
+      GIT_CONFIG_VALUE_0: this.spec.gitCredentialHelperPath,
+      GIT_TERMINAL_PROMPT: '0',
     }
     if (dnsForwarder !== undefined) {
       env.CANTILUNE_DNS_SERVER = `${dnsForwarder.endpoint.host}:${dnsForwarder.endpoint.port}`

@@ -398,7 +398,7 @@ export interface EgressAttachRequest {
  * Structurally compatible with `@moonweaveai/dsh-experimental-environment-docker`'s `EgressAttachment`.
  */
 export interface EgressAttachment {
-  /** Variables added to the container environment (proxy URLs, gateway socket path; never secrets or Host paths). */
+  /** Container environment variables: proxy URLs, gateway socket path and token, git helper settings; never credential values. */
   readonly env: Readonly<Record<string, string>>
   /** `host:ip` entries added to the container hosts file (for example `gateway.cantilune.internal:127.0.0.1`). */
   readonly extraHosts: readonly string[]

@@ -20,6 +20,8 @@ export interface RenderGitCredentialHelperOptions {
   readonly tokenEnvVar?: string | undefined
   /** Default in-container Unix socket path when neither variable is set (defaults to `'/run/cantilune-egress/gateway.sock'`). */
   readonly defaultSocketPath?: string | undefined
+  /** Maximum `git` input characters the script reads before it refuses the operation. */
+  readonly maxInputBytes: number
   /** Maximum gateway response bytes the script accepts. */
   readonly maxResponseBytes: number
   /** Deadline in milliseconds for the gateway request. */
@@ -174,7 +176,6 @@ export function renderGitCredentialHelperScript(options: RenderGitCredentialHelp
   const urlEnv = options.urlEnvVar ?? 'CANTILUNE_GATEWAY_URL'
   const tokenEnv = options.tokenEnvVar ?? 'CANTILUNE_GATEWAY_TOKEN'
   const defaultSocket = options.defaultSocketPath ?? '/run/cantilune-egress/gateway.sock'
-  const maxInput = 16 * 1024
   const source = `#!/usr/bin/env node
 'use strict';
 const http = require('node:http');
@@ -184,7 +185,7 @@ if (op !== 'get') { process.stderr.write('unsupported git credential operation\\
 const fail = () => process.exit(1);
 let input = '';
 process.stdin.setEncoding('utf8');
-process.stdin.on('data', (chunk) => { input += chunk; if (input.length > ${maxInput}) fail(); });
+process.stdin.on('data', (chunk) => { input += chunk; if (input.length > ${options.maxInputBytes}) fail(); });
 process.stdin.on('end', () => {
   const attrs = Object.create(null);
   for (const line of input.split(/\\r?\\n/)) {

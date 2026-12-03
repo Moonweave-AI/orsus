@@ -132,7 +132,8 @@ describe('git credential client and helper script', () => {
     const dir = await mkdtemp(join(tmpdir(), 'dsh-eg-script-'))
     cleanups.push(() => rm(dir, { recursive: true, force: true }))
     const scriptPath = join(dir, 'helper.cjs')
-    await writeFile(scriptPath, renderGitCredentialHelperScript({ maxResponseBytes: 512, timeoutMs: 300 }), { mode: 0o700 })
+    const script = renderGitCredentialHelperScript({ maxInputBytes: 16_384, maxResponseBytes: 512, timeoutMs: 300 })
+    await writeFile(scriptPath, script, { mode: 0o700 })
     await chmod(scriptPath, 0o700)
 
     const run = async (args: string[], stdin: string, env: Record<string, string>): Promise<{ code: number | null; stdout: string }> =>

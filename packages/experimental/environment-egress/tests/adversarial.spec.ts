@@ -245,7 +245,7 @@ describe('S1-10 adversarial security cases (ADV-15 to ADV-18)', () => {
     const mountSource = attachment.mounts[0]!.source
     const mountEntries = await readdir(dirname(mountSource))
     expect(mountEntries).toEqual(['g.sock'])
-    const helperScript = renderGitCredentialHelperScript({ maxResponseBytes: 65_536, timeoutMs: 5_000 })
+    const helperScript = renderGitCredentialHelperScript({ maxInputBytes: 16_384, maxResponseBytes: 65_536, timeoutMs: 5_000 })
     expect(helperScript).not.toContain(SENTINEL)
     expect(helperScript).not.toContain(harness.tempRoot)
 

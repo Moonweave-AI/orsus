@@ -254,9 +254,7 @@ describe('ctx.egress service', () => {
     const seen: string[] = []
     harness.ctx.on('egress/audit', () => { throw new Error('sync listener failure') })
     // The Cordis event type returns void; these listeners return promises to cover the contained-rejection path.
-    // oxlint-disable-next-line typescript/no-misused-promises -- async listener whose rejection the service must contain.
     harness.ctx.on('egress/audit', async () => { throw new Error('async listener failure') })
-    // oxlint-disable-next-line typescript/no-misused-promises -- async listener whose resolution the service must tolerate.
     harness.ctx.on('egress/audit', async (event) => { seen.push(event.action) })
     harness.ctx.egress.onAudit(() => { throw new Error('subscriber failure') })
     await harness.ctx.egress.setPolicy(ENV, { agentId: 'a', posture: 'strict' })

@@ -276,7 +276,7 @@ describe('credential gateway, git credential helper, persistence, and lifecycle'
     expect(() => formatGitCredentialOutput({ username: 'a\nb', password: 'ok' })).toThrow(EgressError)
 
     // Real spawned executable script with scrubbed env (NO secret in script or env!)
-    const scriptSource = renderGitCredentialHelperScript({ maxResponseBytes: 65_536, timeoutMs: 5_000 })
+    const scriptSource = renderGitCredentialHelperScript({ maxInputBytes: 16_384, maxResponseBytes: 65_536, timeoutMs: 5_000 })
     expect(scriptSource).not.toContain('ghp_org_secret_value')
     expect(scriptSource).not.toContain(harness.tempRoot)
     const scriptPath = join(harness.tempRoot, 'git-credential-cantilune')

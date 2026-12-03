@@ -175,6 +175,13 @@ describe('credential gateway hardening', () => {
     expect(upstream.requests[2]?.headers.authorization).toBe(`Basic ${Buffer.from(`u:${SECRET}`).toString('base64')}`)
     expect(upstream.requests[2]?.url).toBe('/b')
     expect(attachment.env.CANTILUNE_GATEWAY_TOKEN).toBeDefined()
+    expect(attachment.env).toMatchObject({
+      GIT_CONFIG_COUNT: '1',
+      GIT_CONFIG_KEY_0: 'credential.helper',
+      GIT_CONFIG_VALUE_0: '/usr/local/bin/git-credential-cantilune',
+      GIT_TERMINAL_PROMPT: '0',
+    })
+    expect(JSON.stringify(attachment.env)).not.toContain(SECRET)
   })
 
   it('refuses ungranted services, disabled posture, missing credentials, and credentialed writes while tainted', async () => {
