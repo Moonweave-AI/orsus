@@ -89,6 +89,7 @@ describe('release families', () => {
       '@moonweaveai/dsh-cua',
       '@moonweaveai/dsh-experimental-duty',
       '@moonweaveai/dsh-experimental-environment-docker',
+      '@moonweaveai/dsh-experimental-environment-egress',
       '@moonweaveai/dsh-experimental-environment-images',
       '@moonweaveai/dsh-experimental-environment-ssh',
       '@moonweaveai/dsh-experimental-environment',
