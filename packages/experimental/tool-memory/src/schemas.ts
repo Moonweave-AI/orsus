@@ -80,7 +80,7 @@ export const REMEMBER_PARAMETERS = {
   },
   requestVerified: {
     type: 'boolean',
-    description: 'Ask a human to confirm the fact. It is stored as internal until a human confirms it.',
+    description: 'Ask a human to confirm the fact as verified. Until a human approves the request, it is stored at its computed trust (internal or untrusted).',
   },
 } as const
 

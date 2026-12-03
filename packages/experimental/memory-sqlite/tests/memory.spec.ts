@@ -239,6 +239,26 @@ describe('supersession', () => {
     expect(count(path, 'facts_fts')).toBe(3)
     expect(count(path, 'facts', 'invalid_at IS NOT NULL')).toBe(1)
   })
+
+  it('rejects superseding a zero-entity fact with one that names an entity', async () => {
+    const { memory } = await mount()
+    const empty = await memory.remember(write('deploy freeze is lifted', { entities: [], validFrom: day(1) }))
+    expect(await failure(() => memory.remember(write('deploy freeze is lifted', { entities: ['Deploy'], validFrom: day(2), supersedes: empty }))))
+      .toEqual(['MEMORY_SQLITE_SUPERSEDES_UNRELATED', empty])
+  })
+
+  it('confirms facts with empty and non-empty entities and clamps clock skew', async () => {
+    const { memory } = await mount()
+    const emptyId = await memory.remember(write('deploy freeze is lifted', { entities: [], validFrom: day(4), trust: 'internal' }))
+    const emptyVerified = await memory.confirmFact(alice, emptyId, day(2))
+    const namedId = await memory.remember(write('acme pays net 30', { entities: ['Acme'], validFrom: day(3), trust: 'untrusted' }))
+    const namedVerified = await memory.confirmFact(alice, namedId, day(5))
+    const current = await memory.listCurrent(alice, { limit: 10 })
+    expect(current.items.map(item => [item.id, item.trust, item.entities, item.validFrom])).toEqual([
+      [namedVerified, 'verified', ['Acme'], day(5)],
+      [emptyVerified, 'verified', [], day(4)],
+    ])
+  })
 })
 
 describe('ranking', () => {

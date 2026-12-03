@@ -1,7 +1,7 @@
 /** Definitions of the three memory tools over `ctx.memory` and `ctx.residentMemory`. */
 
 import type { Agent } from '@moonweaveai/dsh-agent'
-import type { AutonomyService, MemoryConfirmationRequest } from '@moonweaveai/dsh-experimental-autonomy'
+import type { AutonomyService, InboxItemId, MemoryConfirmationRequest } from '@moonweaveai/dsh-experimental-autonomy'
 import {
   FactId, leastTrusted, type MemoryItem, type MemoryService, type MemorySource, type ResidentId, type Trust,
 } from '@moonweaveai/dsh-experimental-memory'
@@ -46,7 +46,7 @@ export interface MemoryToolDeps {
    * The autonomy service, read at each call. Without it no turn trust exists: a remembered fact is stored at
    * `internal`, a recall marks nothing, and a confirmation request fails.
    */
-  readonly autonomy: () => Pick<AutonomyService, 'turnToken' | 'noteInput' | 'turnUntrusted' | 'requestMemoryConfirmation'> | undefined
+  readonly autonomy: () => Pick<AutonomyService, 'turnToken' | 'noteInput' | 'turnInputTrust' | 'inbox' | 'requestMemoryConfirmation'> | undefined
   /** Tools whose results may support an `internal` fact when a call cites them; every other cited result is `untrusted`. */
   readonly trustedResultTools: ReadonlySet<string>
 }
@@ -179,15 +179,15 @@ function recalledItem(item: MemoryItem) {
  */
 function storedTrust(deps: MemoryToolDeps, session: Session, cites: readonly string[]): Trust {
   const autonomy = deps.autonomy()
-  const turn: Trust = autonomy === undefined || !autonomy.turnUntrusted(session) ? 'internal' : 'untrusted'
+  const turn: Trust = autonomy === undefined ? 'internal' : autonomy.turnInputTrust(session)
   const cited = cites.map(id => deps.sources.resultTrustOf(session, ToolCallId(id), deps.trustedResultTools))
   return leastTrusted(['internal', turn, ...cited])
 }
 
 /** Post the confirmation item; a failure names the fact that was already stored. */
 async function requestConfirmation(
-  post: (request: MemoryConfirmationRequest) => Promise<string>, request: MemoryConfirmationRequest, id: FactId, trust: Trust,
-): Promise<string> {
+  post: (request: MemoryConfirmationRequest) => Promise<InboxItemId>, request: MemoryConfirmationRequest, id: FactId, trust: Trust,
+): Promise<InboxItemId> {
   try {
     return await post(request)
   } catch (cause) {
@@ -225,7 +225,8 @@ export function createMemoryTools(deps: MemoryToolDeps): [ToolDefinition, ToolDe
       exec.signal.throwIfAborted()
       const autonomy = deps.autonomy()
       const token = autonomy?.turnToken(agent.session)
-      const items = await services.memory.recall({ resident, text: query, asOf: now(), limit, recordUse: deps.recordsUse(resident) })
+      const recordUse = deps.recordsUse(resident) && (autonomy === undefined || token !== undefined)
+      const items = await services.memory.recall({ resident, text: query, asOf: now(), limit, recordUse })
       if (items.some(item => item.untrustedMarker)) {
         sources.markUntrustedResult(agent.session, exec.rootCallId)
         if (autonomy !== undefined && (token === undefined || !autonomy.noteInput(agent.session, token, 'untrusted'))) {
@@ -254,11 +255,18 @@ export function createMemoryTools(deps: MemoryToolDeps): [ToolDefinition, ToolDe
       const agent = agentOf(exec)
       const statement = checkText('statement', args.statement, limits.maxTextChars)
       const entities = checkEntities(args.entities, limits)
-      const validFrom = args.validFrom === undefined ? now() : parseValidFrom(args.validFrom)
+      const callNow = now()
+      const validFrom = args.validFrom === undefined ? callNow : parseValidFrom(args.validFrom)
+      if (args.requestVerified === true && validFrom.getTime() > callNow.getTime()) {
+        throw new MemoryToolError(
+          'requestVerified cannot be combined with a future validFrom; store a current fact or omit requestVerified.',
+          'MEMORY_TOOL_INVALID_ARGUMENT',
+        )
+      }
       const resident = await residentOf(deps, agent)
       const source = sources.sourceOf(agent.session, exec)
-      const confirm = args.requestVerified === true ? deps.autonomy()?.requestMemoryConfirmation : undefined
-      if (args.requestVerified === true && confirm === undefined) {
+      const autonomy = deps.autonomy()
+      if (args.requestVerified === true && autonomy?.inbox()?.postMemoryConfirmation === undefined) {
         throw new MemoryToolError(
           'Verified storage needs a human to confirm the fact and no confirmation inbox is available. Store the fact without requestVerified.',
           'MEMORY_TOOL_CONFIRMATION_UNAVAILABLE',
@@ -267,9 +275,14 @@ export function createMemoryTools(deps: MemoryToolDeps): [ToolDefinition, ToolDe
       const trust = storedTrust(deps, agent.session, args.cites ?? [])
       exec.signal.throwIfAborted()
       const id = await services.memory.remember({ resident, statement, entities, validFrom, source, trust })
-      const confirmation = confirm === undefined
-        ? undefined
-        : await requestConfirmation(confirm, { residentId: resident, fact: id, statement, session: agent.session.id }, id, trust)
+      const confirmation = args.requestVerified === true && autonomy !== undefined
+        ? await requestConfirmation(
+          request => autonomy.requestMemoryConfirmation(request),
+          { residentId: resident, fact: id, statement, session: agent.session.id },
+          id,
+          trust,
+        )
+        : undefined
       return {
         id,
         entities,

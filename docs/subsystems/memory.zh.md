@@ -139,7 +139,7 @@ interface RecallSpec {
 
 `correctFact(resident, fact, at, reason, actor)` 是人工纠正路径。仅当事实属于被指明的常驻 agent 且在 `at` 时仍然成立时，它才在一次更新中使该事实失效；缺失、属于其他常驻 agent 以及已失效的事实都以同一个 `MEMORY_FACT_NOT_FOUND` 错误报告。纠正一个已安排未来 `invalidAt` 的事实会覆盖先前的失效及其归属记录。被纠正的事实自 `at` 起不再出现在 `recall` 和 `listCurrent` 中。
 
-`confirmFact(resident, fact, at)` 是人类确认路径。它把被寻址 resident 的当前事实替换为自 `at` 起有效、可信等级为 `verified` 的副本，陈述、实体和来源保持不变；原事实在 `at` 作为替代而失效。它通过 `listCurrent` 找到事实，因此所有 provider 都支持；事实缺失、属于其他 resident 或已失效时报告 `MEMORY_FACT_NOT_FOUND`。`leastTrusted(levels)` 把多个来源的可信等级合并为派生事实的可信等级。
+`confirmFact(resident, fact, at)` 是人类确认路径。它把被寻址 resident 的当前事实替换为自 `max(at, fact.validFrom)`（经下限钳制，避免时钟偏差拒绝人类批准）起有效、可信等级为 `verified` 的副本，陈述、实体和来源保持不变；原事实在同一时刻作为替代而失效。它通过 `listCurrent` 找到事实，因此所有 provider 都支持；事实缺失、属于其他 resident 或已失效时报告 `MEMORY_FACT_NOT_FOUND`。`leastTrusted(levels)` 把多个来源的可信等级合并为派生事实的可信等级。
 
 ```ts type-equiv
 /** Who invalidated a fact; recorded with the invalidation. */

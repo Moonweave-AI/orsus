@@ -48,10 +48,10 @@ kind: "package-reference"
 ### 工具的行为
 
 - **`memory_recall { query, limit? }`** 按匹配程度从高到低返回调用时刻成立的事实，每条带有来源 Session 事件、可信等级、`untrusted` 标记和取整后的分数。`limit` 参数的描述写明配置中的默认值与最大值。结果写明所用的 limit。`memory_recall` 被证明为读取：除非常驻智能体对本插件的权限是 `write`，该调用要求提供方不记录此次使用，因此被召回的事实不会因此免于衰减。查询仍会发送给提供方，提供方可能把它发送给嵌入服务。当被召回的事实为 `untrusted` 时，工具通过 `ctx.autonomy.noteInput` 把本轮标记为不可信，本轮余下部分的有效自治等级上限为 L1；若无法标记本轮，调用失败且不返回任何事实。
-- **`memory_remember { statement, entities, validFrom?, cites?, requestVerified? }`** 为调用方 resident 存入一条事实。工具根据调用方 Session 及承载该调用的 `tool/call` 事件填写来源。存入的可信等级取本轮已接纳输入（`ctx.autonomy.turnUntrusted`）与 `cites` 所列每个结果中最低者，且不高于 `internal`。被引用的结果只有在其工具列于 `trustedResultTools` 且结果不含不可信的召回事实时才是 `internal`；其他被引用的结果（包括 Session 从未记录的调用）会使事实成为 `untrusted`。`requestVerified: true` 通过自治层向 resident 的人类接收人发出确认提案，并以计算出的可信等级存入事实；人类批准该条目后，事实会被替换为 `verified` 副本。没有确认收件箱时，调用在存入前失败。`entities` 可以是空数组。`validFrom` 默认为当前时刻，接受 ISO 8601 日期或日期时间。实体名称会去除首尾空白，并在不区分大小写的前提下去重。
+- **`memory_remember { statement, entities, validFrom?, cites?, requestVerified? }`** 为调用方 resident 存入一条事实。工具根据调用方 Session 及承载该调用的 `tool/call` 事件填写来源。存入的可信等级取本轮已接纳输入（`ctx.autonomy.turnInputTrust`）与 `cites` 所列每个结果中最低者，且不高于 `internal`。被引用的结果只有在其工具列于 `trustedResultTools` 且结果不含不可信的召回事实时才是 `internal`；其他被引用的结果（包括 Session 从未记录的调用）会使事实成为 `untrusted`。`requestVerified: true` 通过自治层向 resident 的人类接收人发出确认提案，并以计算出的可信等级存入事实；人类批准该条目后，事实会被替换为 `verified` 副本。没有确认收件箱，或指定了未来的 `validFrom` 时，调用在存入前失败。`entities` 可以是空数组。`validFrom` 默认为当前时刻，接受 ISO 8601 日期或日期时间。实体名称会去除首尾空白，并在不区分大小写的前提下去重。
 - **`memory_request_forget { factId, reason }`** 请 `ctx.residentMemory` 记录一条待处理请求。它从不使事实失效。对同一事实的重复请求会报告 `already-pending`。
 
-超出参数限制、没有 Agent 或来自不属于任何 resident 的 Session 的调用，会以 `MemoryToolError` 失败，其消息告诉模型应修改什么。`ctx.memory` 的失败（如 `MEMORY_FACT_NOT_FOUND`）原样传递。失败的调用不写入任何内容。
+超出参数限制、没有 Agent 或来自不属于任何 resident 的 Session 的调用，会以 `MemoryToolError` 失败，其消息告诉模型应修改什么。`ctx.memory` 的失败（如 `MEMORY_FACT_NOT_FOUND`）原样传递。失败的调用不写入任何内容，但 `MEMORY_TOOL_CONFIRMATION_FAILED` 例外：新存入的未确认事实会保留，且错误消息会写明其 id。
 
 ### 遗忘请求校验
 

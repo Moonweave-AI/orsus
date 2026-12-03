@@ -141,14 +141,15 @@ export abstract class MemoryService extends Service {
   ): Promise<void>
 
   /**
-   * Raise one currently valid fact to `verified` after a human confirmed it. The fact is replaced, at `at`, by a copy
-   * with the same statement, entities, and source whose trust is `verified`; the original keeps its history.
+   * Raise one currently valid fact to `verified` after a human confirmed it. The fact is replaced, at `at` (clamped
+   * to at least the fact's `validFrom` so clock skew cannot reject an approval), by a copy with the same statement,
+   * entities, and source whose trust is `verified`; the original keeps its history.
    * @param resident - resident that owns the fact.
    * @param fact - fact id to confirm.
-   * @param at - first instant at which the verified copy holds; not earlier than the fact's `validFrom`.
+   * @param at - requested instant at which the verified copy holds; clamped to at least the fact's `validFrom`.
    * @returns the id of the verified copy.
    * @throws {MemoryError} `MEMORY_FACT_NOT_FOUND` when the fact is missing, belongs to another resident, or is not
-   * current; `MEMORY_INVALID_INTERVAL` when `at` precedes its `validFrom`. Nothing changes.
+   * current; `MEMORY_INVALID_REQUEST` when `at` is an invalid date. Nothing changes.
    */
   async confirmFact(resident: ResidentId, fact: FactId, at: Date): Promise<FactId> {
     let after: FactId | undefined
@@ -156,13 +157,14 @@ export abstract class MemoryService extends Service {
       const page = await this.listCurrent(resident, { limit: CONFIRM_SCAN_PAGE, ...after === undefined ? {} : { after } })
       const found = page.items.find(item => item.id === fact)
       if (found !== undefined) {
+        const effectiveAt = at.getTime() < found.validFrom.getTime() ? found.validFrom : at
         return this.remember({
           resident,
           statement: found.statement,
           entities: found.entities,
           ...found.entity === undefined ? {} : { entity: found.entity },
           ...found.predicate === undefined ? {} : { predicate: found.predicate },
-          validFrom: at,
+          validFrom: effectiveAt,
           source: found.source,
           trust: 'verified',
           supersedes: fact,

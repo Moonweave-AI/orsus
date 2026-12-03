@@ -98,15 +98,15 @@ export class MemoryStore {
 
   /**
    * Store a fact, its entities, and its indexes, first invalidating the fact it supersedes, in one transaction. A
-   * superseded fact must share at least one entity with the new fact, compared by {@link entityKey}; aliases do not
-   * count.
+   * superseded fact must share at least one entity with the new fact, compared by {@link entityKey} (aliases do not
+   * count), unless neither fact names any entity.
    * @param id - the new fact's id.
    * @param write - the fact to store.
    * @param createdAt - recording time in epoch milliseconds.
    * @param vector - the statement's embedding when the vector index is on.
    * @throws {MemoryError} when `supersedes` cannot be invalidated at `validFrom`; nothing is stored.
-   * @throws {MemorySqliteError} `MEMORY_SQLITE_SUPERSEDES_UNRELATED` when `supersedes` shares no entity with the write;
-   * nothing is stored or invalidated.
+   * @throws {MemorySqliteError} `MEMORY_SQLITE_SUPERSEDES_UNRELATED` when `supersedes` shares no entity with the write
+   * and at least one of them names an entity; nothing is stored or invalidated.
    */
   insertFact(id: FactId, write: MemoryWrite, createdAt: number, vector: StoredVector | undefined): void {
     runInTransaction(this.db, () => { this.writeFact(id, write, createdAt, vector) })
@@ -172,15 +172,19 @@ export class MemoryStore {
 
   /** Runs inside the caller's transaction, whose rollback undoes an invalidation made before the throw. */
   private assertSharesEntity(superseded: FactId, entities: readonly string[]): void {
-    const shared = this.db.prepare(`SELECT 1 FROM fact_entities WHERE fact_id = ?
-      AND entity_key IN (SELECT value FROM json_each(?)) LIMIT 1`).get(superseded, JSON.stringify(entities.map(entityKey)))
-    if (shared === undefined) {
-      throw new MemorySqliteError(
-        `memory-sqlite: fact ${superseded} shares no entity with the new fact, so it is not superseded; name a common entity in both or invalidate it separately`,
-        'MEMORY_SQLITE_SUPERSEDES_UNRELATED',
-        { fact: superseded },
-      )
+    if (entities.length === 0) {
+      const hasEntity = this.db.prepare('SELECT 1 FROM fact_entities WHERE fact_id = ? LIMIT 1').get(superseded)
+      if (hasEntity === undefined) return
+    } else {
+      const shared = this.db.prepare(`SELECT 1 FROM fact_entities WHERE fact_id = ?
+        AND entity_key IN (SELECT value FROM json_each(?)) LIMIT 1`).get(superseded, JSON.stringify(entities.map(entityKey)))
+      if (shared !== undefined) return
     }
+    throw new MemorySqliteError(
+      `memory-sqlite: fact ${superseded} shares no entity with the new fact, so it is not superseded; name a common entity in both or invalidate it separately`,
+      'MEMORY_SQLITE_SUPERSEDES_UNRELATED',
+      { fact: superseded },
+    )
   }
 
   /** Runs inside the caller's transaction. `owner` restricts the fact to one resident. */

@@ -762,7 +762,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
       await ctx.plugin(CatalogResidentMemory)
       await ctx.plugin(ToolMemory)
     },
-    note: 'Explicit experimental composition only. The three tools read and write the calling resident\'s own facts: `memory_remember` stores at `internal` trust and cites the model-requested `tool/call` event of the calling Session, and `memory_request_forget` records a pending request without invalidating the fact. A Session that no resident owns is refused.',
+    note: 'Explicit experimental composition only. The three tools read and write the calling resident\'s own facts: `memory_remember` stores at the least trusted of the turn\'s admitted inputs and cited tool results (never above `internal`), cites the model-requested `tool/call` event of the calling Session, and can request human confirmation for `verified` storage; `memory_recall` marks the turn untrusted when an `untrusted` fact is returned; `memory_request_forget` records a pending request without invalidating the fact. A Session that no resident owns is refused.',
   },
   {
     pkg: '@moonweaveai/dsh-experimental-tool-resident',
