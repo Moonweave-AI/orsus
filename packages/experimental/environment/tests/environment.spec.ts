@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import FileSystem from '@moonweaveai/dsh-fs'
+import FileSystem, { FsTargetKey } from '@moonweaveai/dsh-fs'
+import type { FsTarget } from '@moonweaveai/dsh-fs'
 import SandboxProvider from '@moonweaveai/dsh-sandbox'
 import SubprocessRuntime from '@moonweaveai/dsh-subprocess'
 import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
@@ -150,7 +151,7 @@ function createFakeProvider(options: FakeProviderOptions): FakeProviderHarness {
       : {
         pause: async (id: string, signal?: AbortSignal) => {
           calls.pause.push(id)
-          if (options.pause !== undefined) {
+          if (options.pause !== undefined && options.pause !== null) {
             await options.pause(id, signal)
           }
           running.delete(id)
@@ -184,7 +185,7 @@ function createFakeProvider(options: FakeProviderOptions): FakeProviderHarness {
       : {
         snapshot: async (id: string, label: string, signal?: AbortSignal) => {
           calls.snapshot.push({ id, label })
-          if (options.snapshot !== undefined) return options.snapshot(id, label, signal)
+          if (options.snapshot !== undefined && options.snapshot !== null) return options.snapshot(id, label, signal)
           return `${options.kind}-snap-${calls.snapshot.length}`
         },
       }),
@@ -193,7 +194,7 @@ function createFakeProvider(options: FakeProviderOptions): FakeProviderHarness {
       : {
         restore: async (id: string, ref: string, signal?: AbortSignal) => {
           calls.restore.push({ id, ref })
-          if (options.restore !== undefined) await options.restore(id, ref, signal)
+          if (options.restore !== undefined && options.restore !== null) await options.restore(id, ref, signal)
         },
       }),
     stats: async (id, signal) => {
@@ -205,7 +206,9 @@ function createFakeProvider(options: FakeProviderOptions): FakeProviderHarness {
   return { provider, calls }
 }
 
-async function expectEnvError(promise: Promise<unknown>, code: EnvironmentErrorCode): Promise<EnvironmentError> {
+const TARGET_A: FsTarget = { targetKey: FsTargetKey('/a'), displayPath: '/a' }
+
+async function expectEnvError(promise: PromiseLike<unknown>, code: EnvironmentErrorCode): Promise<EnvironmentError> {
   try {
     await promise
   } catch (error: unknown) {
@@ -726,8 +729,8 @@ describe('Environment Service (ctx.environments)', () => {
       expect(lease.connection.kind).toBe('host')
       if (lease.connection.kind === 'host') {
         expect(lease.connection.isolation).toBe('same-world')
-        expect(lease.connection.providers.fs?.processPath('/a')).toBe('/tmp')
-        expect(lease.connection.providers.fs?.fileUrl('/a')).toBe('file:///tmp')
+        expect(lease.connection.providers.fs?.processPath(TARGET_A)).toBe('/tmp')
+        expect(lease.connection.providers.fs?.fileUrl(TARGET_A)).toBe('file:///tmp')
         expect(lease.connection.providers.subprocess).toBeDefined()
         expect(lease.connection.providers.sandbox).toBeDefined()
       }
