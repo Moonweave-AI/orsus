@@ -118,19 +118,27 @@
   "S1-7": {
    "branch": "s2/S1/S1-7",
    "merged": "2026-12-03"
+  },
+  "S1-1-fix-1": {
+   "branch": "s2/S1/S1-1-fix-1",
+   "merged": "2026-12-03"
+  },
+  "G-S0-fix-13": {
+   "branch": "s2/S0/G-S0-fix-13",
+   "merged": "2026-12-03"
   }
  },
  "inProgress": {
-  "S1-1-fix-1": {
-   "branch": "s2/S1/S1-1-fix-1",
-   "started": "2026-12-03"
-  },
   "S1-3-fix-1": {
    "branch": "s2/S1/S1-3-fix-1",
    "started": "2026-12-03"
   },
-  "G-S0-fix-13": {
-   "branch": "s2/S0/G-S0-fix-13",
+  "S1-4": {
+   "branch": "s2/S1/S1-4",
+   "started": "2026-12-03"
+  },
+  "S1-5": {
+   "branch": "s2/S1/S1-5",
    "started": "2026-12-03"
   }
  },
@@ -365,6 +373,11 @@
    "date": "2026-12-03",
    "event": "merged",
    "detail": "G-S0-fix-10 (chat trust, memory-recall source, memory confirmation policy; persistence ack same-version), G-S0-fix-11 (uv absolute path and root cwd, CI uv, docs, typed approval fakes), S1-7 (environment images; builds parked)"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "merged",
+   "detail": "S1-1-fix-1 (environment lifecycle serialization, validation, environment-ssh cancellation), G-S0-fix-13 (trigger-source cookbook, workbench model experience)"
   }
  ]
 }
