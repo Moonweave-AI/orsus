@@ -70,7 +70,7 @@ kind: "package-reference"
 
 ### 挂载环境与实时更新策略
 
-`ctx.egress.attach()` 的请求与结果字段与 `@moonweaveai/dsh-experimental-environment-docker` 的 `EgressSeam` 相同，提供方可将 `ctx.egress` 作为该接缝传入。对同一环境再次挂载只能收窄其已存储的策略；来自不同主体的请求会替换策略并丢弃先前的授权。
+`ctx.egress.attach()` 的请求与结果字段与 `@moonweaveai/dsh-experimental-environment-docker` 的 `EgressSeam` 相同，提供方可将 `ctx.egress` 作为该接缝传入。对同一环境再次挂载只能收窄其已存储的策略；来自不同主体的请求会替换策略并丢弃先前的授权。可选的 `listen: { host }` 会把该次挂载的正向代理、TCP 网关与 DNS 转发器绑定并通告在同一个 IP 字面量上，而不是部署配置中的地址；未指定地址（`0.0.0.0`、`::`）会被拒绝，仅当 `proxyBindHost` 为环回地址时才接受环回地址，绑定失败会释放全部监听器并以 `EGRESS_UPSTREAM_ERROR` 失败。
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
@@ -156,8 +156,7 @@ await attachment.release()
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **容器无法访问默认监听器。** 它们绑定并对外宣告 `127.0.0.1`，在 Docker 内部网络上那是容器自己的回环。依赖 `HTTP_PROXY` 或 TCP 网关之前，需把 `proxyBindHost`、`proxyAdvertiseHost`、`gatewayTcpHost`、`gatewayAdvertiseIp` 及 DNS 对应项设为网络可达的地址。
-- **`environment-docker` 尚未使用 `ctx.egress`。** 它只通过插件选项接收 `EgressSeam`，因此从 `cordis.yml` 同时挂载两个插件时容器没有出站。`0o600` 套接字可能无法被无 root 容器用户读取。
+- **容器无法访问默认监听器。** 它们绑定并对外宣告 `127.0.0.1`，在 Docker 内部网络上那是容器自己的回环。`environment-docker` 会把网络的网关地址作为 `listen` 传入；其他提供方必须同样处理，或把 `proxyBindHost`、`proxyAdvertiseHost`、`gatewayTcpHost`、`gatewayAdvertiseIp` 及 DNS 对应项设为网络可达的地址。
 - **无法自定义基础 URL 的客户端留在宿主机侧。** 由于不安装 TLS 拦截根 CA，任何需要密钥且无法修改基础 URL 的 SDK 或 CLI 必须作为宿主机侧 MCP 服务器运行，而非放入隔离环境内。
 - **污染信号需显式触发。** 调用方直接调用 `ctx.egress.setTainted(environmentId, boolean)`；目前没有子系统自动传播轮次污染。
 - **git 远端只覆盖经 TCP 网关的智能 HTTP。** git 无法连接 Unix 套接字，因此通过 `gatewayHostname` 与 `GIT_CONFIG_*` 中的令牌访问网关。哑 HTTP、Git LFS 与 `ssh://` 远端会被拒绝或不被改写，上游重定向也不会被改写，被重定向的请求会不带凭据离开网关。仅对其凭据可承受污染风险的仓库设置 `allowWhenTainted`，因为同一远端同时服务拉取与推送。

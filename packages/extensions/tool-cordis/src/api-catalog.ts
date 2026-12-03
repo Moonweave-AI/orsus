@@ -13918,7 +13918,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'EgressAttachRequest',
-    declaration: 'export interface EgressAttachRequest {\n    readonly environmentId: EnvironmentId;\n    readonly networkName: string;\n    readonly policy: EgressPolicyRef;\n    readonly agentId?: string | undefined;\n}',
+    declaration: 'export interface EgressAttachRequest {\n    readonly environmentId: EnvironmentId;\n    readonly networkName: string;\n    readonly policy: EgressPolicyRef;\n    readonly agentId?: string | undefined;\n    readonly listen?: EgressListenAddress | undefined;\n}',
   },
   {
     name: 'EgressAuditAction',
@@ -13947,6 +13947,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'EgressErrorCode',
     declaration: 'export type EgressErrorCode = \'EGRESS_DENIED\' | \'CREDENTIAL_NOT_GRANTED\' | \'EGRESS_POLICY_NOT_FOUND\' | \'EGRESS_CONFLICT\' | \'EGRESS_INPUT_INVALID\' | \'EGRESS_UPSTREAM_ERROR\' | \'EGRESS_CLOSED\';',
+  },
+  {
+    name: 'EgressListenAddress',
+    declaration: 'export interface EgressListenAddress {\n    readonly host: string;\n}',
   },
   {
     name: 'EgressPolicyApprover',

@@ -48,6 +48,36 @@ for (const [network, prefix] of [
   ['ff00::', 8],
 ] as const) NON_PUBLIC_ADDRESSES.addSubnet(network, prefix, 'ipv6')
 
+const LOOPBACK_ADDRESSES = new BlockList()
+LOOPBACK_ADDRESSES.addSubnet('127.0.0.0', 8, 'ipv4')
+LOOPBACK_ADDRESSES.addAddress('::1', 'ipv6')
+
+const UNSPECIFIED_ADDRESSES = new BlockList()
+UNSPECIFIED_ADDRESSES.addAddress('0.0.0.0', 'ipv4')
+UNSPECIFIED_ADDRESSES.addAddress('::', 'ipv6')
+
+/**
+ * Whether an IP address literal is the unspecified address (`0.0.0.0`, `::`, or its IPv4-mapped form).
+ * @param ip - IPv4 or IPv6 address literal without brackets.
+ * @returns `true` for unspecified addresses; `false` for other addresses and non-IP input.
+ */
+export function isUnspecifiedAddress(ip: string): boolean {
+  const version = isIP(ip)
+  if (version === 0) return false
+  return UNSPECIFIED_ADDRESSES.check(ip, version === 4 ? 'ipv4' : 'ipv6')
+}
+
+/**
+ * Whether an IP address literal is loopback (`127.0.0.0/8`, `::1`, or the IPv4-mapped form of a loopback address).
+ * @param ip - IPv4 or IPv6 address literal without brackets.
+ * @returns `true` for loopback addresses; `false` for other addresses and non-IP input.
+ */
+export function isLoopbackAddress(ip: string): boolean {
+  const version = isIP(ip)
+  if (version === 0) return false
+  return LOOPBACK_ADDRESSES.check(ip, version === 4 ? 'ipv4' : 'ipv6')
+}
+
 /**
  * Validate and normalize a hostname (no wildcards, no port, no brackets, lowercase, no trailing dot).
  * @param raw - candidate hostname string.

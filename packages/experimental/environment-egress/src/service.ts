@@ -7,6 +7,7 @@
 
 import { randomBytes } from 'node:crypto'
 import { lookup } from 'node:dns/promises'
+import { isIP } from 'node:net'
 import type { Context } from '@moonweaveai/cordis'
 import type { CredentialProvider, CredentialUsage } from '@moonweaveai/dsh-credentials'
 import type { EgressPosture, EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
@@ -15,7 +16,7 @@ import { startDnsForwarder, type DnsForwarderHandle } from './dns.ts'
 import { EgressError } from './errors.ts'
 import { startForwardProxy, type ForwardProxyHandle } from './forward-proxy.ts'
 import { startGatewayServer, type GatewayServerHandle } from './gateway.ts'
-import { evaluateEgressDomain, isNonPublicIpAddress, isValidServiceName, normalizeDomainList, resolvePolicyRequest } from './policy.ts'
+import { evaluateEgressDomain, isLoopbackAddress, isNonPublicIpAddress, isUnspecifiedAddress, isValidServiceName, normalizeDomainList, resolvePolicyRequest } from './policy.ts'
 import type { EgressPolicyDomain } from './schema.ts'
 import type {
   AddressConnector,
@@ -367,6 +368,7 @@ export class EgressServiceImpl implements EgressService {
     this.assertOpen()
     if (signal?.aborted) throw abortError(signal)
 
+    const listenSpec = this.resolveListenSpec(request)
     await this.reconcilePolicy(request)
 
     const previous = this.attachments.get(request.environmentId)
@@ -384,7 +386,7 @@ export class EgressServiceImpl implements EgressService {
     try {
       gateway = await startGatewayServer({
         environmentId: request.environmentId,
-        spec: this.spec,
+        spec: listenSpec,
         credentials: this.credentials,
         readPolicy: () => this.readPolicyOrDefault(request.environmentId),
         isTainted: () => this.taintedEnvironments.has(request.environmentId),
@@ -396,7 +398,7 @@ export class EgressServiceImpl implements EgressService {
 
       forwardProxy = await startForwardProxy({
         environmentId: request.environmentId,
-        spec: this.spec,
+        spec: listenSpec,
         readAgentId: () => this.readPolicyOrDefault(request.environmentId).agentId,
         evaluateDomain: (host, opts) => this.evaluateDomain(request.environmentId, host, opts),
         recordAudit: (event) => { this.recordAudit(event) },
@@ -405,11 +407,11 @@ export class EgressServiceImpl implements EgressService {
       })
       if (signal?.aborted) throw abortError(signal)
 
-      if (this.spec.dnsForwarderEnabled) {
+      if (listenSpec.dnsForwarderEnabled) {
         dnsForwarder = await startDnsForwarder({
-          bindHost: this.spec.dnsBindHost,
-          bindPort: this.spec.dnsBindPort,
-          advertiseHost: this.spec.dnsAdvertiseHost,
+          bindHost: listenSpec.dnsBindHost,
+          bindPort: listenSpec.dnsBindPort,
+          advertiseHost: listenSpec.dnsAdvertiseHost,
           ttlSeconds: this.spec.dnsTtlSeconds,
           resolve: (hostname, resolveSignal) => this.resolveDns(request.environmentId, hostname, resolveSignal),
         })
@@ -421,7 +423,12 @@ export class EgressServiceImpl implements EgressService {
         forwardProxy?.close(),
         gateway?.close(),
       ])
-      throw error
+      if (signal?.aborted || error instanceof EgressError) throw error
+      throw new EgressError(
+        `Egress listeners for environment '${request.environmentId}' could not be opened${request.listen === undefined ? '' : ` on ${request.listen.host}`}.`,
+        'EGRESS_UPSTREAM_ERROR',
+        { environmentId: request.environmentId, cause: error },
+      )
     }
 
     let releasePromise: Promise<void> | undefined
@@ -478,7 +485,7 @@ export class EgressServiceImpl implements EgressService {
 
     return {
       env: Object.freeze(env),
-      extraHosts: Object.freeze([`${this.spec.gatewayHostname}:${this.spec.gatewayAdvertiseIp}`]),
+      extraHosts: Object.freeze([`${listenSpec.gatewayHostname}:${listenSpec.gatewayAdvertiseIp}`]),
       mounts: Object.freeze([
         {
           source: gateway.endpoint.socketPath,
@@ -487,6 +494,36 @@ export class EgressServiceImpl implements EgressService {
         },
       ]),
       release: active.release,
+    }
+  }
+
+  /**
+   * Apply the request's per-attachment listen address over the deployment settings: the proxy, TCP gateway, and DNS
+   * forwarder bind to and advertise that address.
+   * @throws EgressError `EGRESS_INPUT_INVALID` when the address is not an IP literal, is unspecified, or is loopback
+   * while the deployment's `proxyBindHost` is not loopback.
+   */
+  private resolveListenSpec(request: EgressAttachRequest): EgressSpec {
+    if (request.listen === undefined) return this.spec
+    const { host } = request.listen
+    const invalid = (reason: string): EgressError => new EgressError(
+      `\`listen.host\` ${reason}.`,
+      'EGRESS_INPUT_INVALID',
+      { environmentId: request.environmentId },
+    )
+    if (isIP(host) === 0) throw invalid('must be an IPv4 or IPv6 address literal')
+    if (isUnspecifiedAddress(host)) throw invalid('must not be an unspecified address')
+    if (isLoopbackAddress(host) && !isLoopbackAddress(this.spec.proxyBindHost)) {
+      throw invalid('must not be a loopback address unless the deployment binds the proxy to loopback')
+    }
+    return {
+      ...this.spec,
+      gatewayTcpHost: this.spec.gatewayTcpHost === '' ? '' : host,
+      gatewayAdvertiseIp: host,
+      proxyBindHost: host,
+      proxyAdvertiseHost: host,
+      dnsBindHost: host,
+      dnsAdvertiseHost: host,
     }
   }
 
