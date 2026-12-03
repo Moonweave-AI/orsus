@@ -23,7 +23,7 @@ import type {} from '@moonweaveai/dsh-client-ui-layout/client'
 import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
 import type {} from '@moonweaveai/dsh-client-ui-session/client'
 import type {} from '@moonweaveai/dsh-client-ui-sidebar-documentpreview/client'
-import type {} from '@moonweaveai/dsh-client-ui-sidebar-right/client'
+import { resolveOrCreateSidebarSession } from '@moonweaveai/dsh-client-ui-sidebar-right/client'
 import type {} from '@moonweaveai/dsh-client-ui-workspace/client'
 import type { SessionId } from '@moonweaveai/dsh-session/types'
 import { en, NS, zh, type WorkbenchLocaleKey } from './locales.ts'
@@ -322,10 +322,7 @@ export function apply(ctx: Context): void {
           ctx.sidebarRight.openTab(kind)
           return
         }
-        const existing = ctx.uiSession.adapter.current.getSnapshot().key as SessionId | undefined
-          ?? ctx.sessions.list.getSnapshot().ids[0]
-        const workspaceId = ctx.workspaces.list.getSnapshot().items[0]?.workspaceId
-        const sessionId = existing ?? await ctx.sessions.create(workspaceId === undefined ? {} : { workspaceId })
+        const sessionId = await resolveOrCreateSidebarSession(ctx)
         ctx.uiWorkspace.openSession(sessionId)
         await new Promise<void>((resolve) => {
           if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => { resolve() })

@@ -139,17 +139,15 @@ export function parsePorcelainV2Status(
       continue
     }
 
-    if (entry.startsWith('1 ')) {
-      // `1 <XY> <sub> <mH> <mI> <mW> <hH> <hI> <path>`
-      const xy = entry.slice(2, 4)
-      const path = nthSpaceTail(entry, 8)
-      if (path === undefined) continue
+    const pushStatusEntry = (xy: string, path: string, oldPath?: string): void => {
       const x = xy[0] ?? '.'
       const y = xy[1] ?? '.'
+      const extraOldPath = oldPath !== undefined && oldPath.length > 0 ? { oldPath } : {}
       if (x !== '.') {
         const statEntry = stagedStats.get(path)
         staged.push({
           path,
+          ...extraOldPath,
           status: x,
           added: statEntry?.added ?? 0,
           deleted: statEntry?.deleted ?? 0,
@@ -160,12 +158,21 @@ export function parsePorcelainV2Status(
         const statEntry = unstagedStats.get(path)
         unstaged.push({
           path,
+          ...extraOldPath,
           status: y,
           added: statEntry?.added ?? 0,
           deleted: statEntry?.deleted ?? 0,
           ...(statEntry?.binary === true ? { binary: true } : {}),
         })
       }
+    }
+
+    if (entry.startsWith('1 ')) {
+      // `1 <XY> <sub> <mH> <mI> <mW> <hH> <hI> <path>`
+      const xy = entry.slice(2, 4)
+      const path = nthSpaceTail(entry, 8)
+      if (path === undefined) continue
+      pushStatusEntry(xy, path)
       continue
     }
 
@@ -176,30 +183,7 @@ export function parsePorcelainV2Status(
       const oldPath = tokens[i]
       i += 1
       if (path === undefined) continue
-      const x = xy[0] ?? '.'
-      const y = xy[1] ?? '.'
-      if (x !== '.') {
-        const statEntry = stagedStats.get(path)
-        staged.push({
-          path,
-          ...(oldPath !== undefined && oldPath.length > 0 ? { oldPath } : {}),
-          status: x,
-          added: statEntry?.added ?? 0,
-          deleted: statEntry?.deleted ?? 0,
-          ...(statEntry?.binary === true ? { binary: true } : {}),
-        })
-      }
-      if (y !== '.') {
-        const statEntry = unstagedStats.get(path)
-        unstaged.push({
-          path,
-          ...(oldPath !== undefined && oldPath.length > 0 ? { oldPath } : {}),
-          status: y,
-          added: statEntry?.added ?? 0,
-          deleted: statEntry?.deleted ?? 0,
-          ...(statEntry?.binary === true ? { binary: true } : {}),
-        })
-      }
+      pushStatusEntry(xy, path, oldPath)
       continue
     }
 
