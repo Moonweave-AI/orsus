@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for environments.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/subsystems/environments.md
+/agent-environments:
+  en: ced07892cc01bbf4
+  zh: 54e955bfb8b97255
+/agent-environments/records-and-storage-domain:
+  en: 91468445b5323664
+  zh: 73bd3aae8884839d
+/agent-environments/lifecycle-state-machine:
+  en: 97ac66e108e61da9
+  zh: 845917cccf7613fa
+/agent-environments/provider-selection-and-isolation:
+  en: a93a5c3d021b80e0
+  zh: 72d3946e350507a9
+/agent-environments/leases-idle-suspend-and-host-limits:
+  en: 77655672366cf635
+  zh: e308c3749583fc6b
+/agent-environments/error-codes:
+  en: df7ecc4e6a0eabc6
+  zh: a5bd0f8a81cabda9

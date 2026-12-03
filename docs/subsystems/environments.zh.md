@@ -1,0 +1,52 @@
+# 智能体环境
+
+[English](environments.md) | 中文
+
+环境子系统（`ctx.environments`，由 [`@moonweaveai/dsh-experimental-environment`](../../packages/experimental/environment/README.zh.md) 提供）在统一的提供方接口后为常驻智能体、工作 Session、子智能体与任务提供持久或临时执行世界。环境通过内置的 `host` 提供方（`isolation: 'same-world'`）或基于 remote-helper 协议连接的隔离运行时提供方供给文件系统、进程、沙箱、终端、LSP 与 PTC 执行能力，且不改变模型工具名称或 schema。
+
+## 记录与存储域
+
+环境状态保存在 `environment` 存储域（版本 1）的三张表中：
+
+| 表 | 键 | 用途 |
+|---|---|---|
+| `environments` | `EnvironmentId` | 持久 `EnvironmentRecord`，记录归属者（`resident \| session \| project \| human`）、提供方、隔离级别、摘要锁定的 `ImageRef`、卷、`EgressPolicyRef`、资源（`cpus`、`memoryMiB`、`gpus`）、`state`、比较并交换 `revision`、`createdAt` 与 `lastLeaseAt`。 |
+| `environment_leases` | `EnvironmentLeaseId` | 持久 `EnvironmentLeaseRecord`，记录持有者身份、优先级（`work \| heartbeat`）、获取时间、释放或过期时间，以及租约状态（`active \| released \| expired`）。 |
+| `environment_snapshots` | `EnvironmentSnapshotId` | 持久 `EnvironmentSnapshotRecord`，将快照标签与操作人绑定到所属 `EnvironmentId` 及提供方快照引用。 |
+
+对 `environments` 的每次写入都在单域原子事务中基于 `revision` 执行比较并交换。持有过期 `revision` 的并发写入会以 `ENVIRONMENT_CONFLICT` 失败，并同时携带 `expectedRevision` 与 `actualRevision`。启动时，已终止进程遗留的 `'active'` 租约行会被标记为 `'expired'`，持久化的 `'running'` 环境会回填宿主机容量调度器并启动空闲计时器。
+
+## 生命周期状态机
+
+每条环境记录处于六个封闭状态之一：
+
+| 状态 | 含义 | 允许的转换 |
+|---|---|---|
+| `provisioning` | 记录已创建，正在等待 `provider.create(spec)`。 | `stopped`（创建成功）、`failed`（创建失败）、`destroyed`（创建期间调用 `destroy()`）。 |
+| `stopped` | 已置备并分配实例，无运行中进程。 | `running`（首个租约启动）、`destroyed`。 |
+| `running` | 已启动并在宿主机限额中占用一个槽位及对应 `memoryMiB`。 | `suspended`（调用 `suspend()` 或最后租约释放后空闲超时）、`destroyed`。 |
+| `suspended` | 已暂停或停止并保留卷，不占用宿主机容量。 | `running`（下次租约经 `provider.start()` 恢复）、`destroyed`。 |
+| `failed` | 置备或启动失败，`failureReason` 记录诊断原因。 | `destroyed`。 |
+| `destroyed` | 终态；提供方实例已移除（`keepVolumes` 控制是否保留卷）。 | 无（重复调用 `destroy()` 保持幂等）。 |
+
+## 提供方选择与隔离
+
+`resolve(request, signal?)` 是从 `EnvironmentRequest` 到冻结 `EnvironmentSpec` 的显式默认补全步骤。候选提供方按优先级顺序调用 `provider.probe(signal)`：
+
+- 隔离请求（常驻智能体，默认 `profile: 'isolated'`）探测 `config.providers`（默认 `['apple-container', 'docker']`）。若均无响应，`resolve()` 抛出列出每个候选 `ProviderProbeOutcome` 的 `ENVIRONMENT_PROVIDER_UNAVAILABLE`，绝不回退到 `host`。
+- 工作 Session 请求（`profile: 'session'`）探测 `config.sessionProviders`（默认 `['host']`）。
+- 非 `host` 镜像引用必须携带小写 `sha256` 或 `sha512` 摘要；未锁定标签以 `IMAGE_NOT_PINNED` 失败。
+- 内置 `host` 提供方报告 `isolation: 'same-world'`，使用 `HOST_IMAGE_REF`，将默认出站策略设为 `'disabled'`，并返回封装本地 `ctx.fs`、`ctx.subprocess` 与 `ctx.sandbox` 的 `kind: 'host'` 连接。
+
+## 租约、空闲挂起与宿主机限制
+
+租约按环境引用计数：
+
+1. **启动与合并。** 对 `stopped` 或 `suspended` 环境的第一个租约会预留宿主机容量、调用 `provider.start()` 并将记录转为 `running`。针对同一环境的并发首批租约合并到同一次启动，不重复计入容量。对已处于 `running` 状态环境的后续租约直接复用既有容量预留。
+2. **容量队列。** 启动受 `maxRunningEnvironments`（默认 `8`）与 `maxTotalMemoryMiB`（默认 `12288`）约束。容量饱和时，等待租约进入队列，`work` 严格优先于 `heartbeat`，同优先级内按先来先服务排队。单个环境请求内存超过 `maxTotalMemoryMiB` 时立即以 `ENVIRONMENT_CAPACITY` 失败；排队超过 `leaseWaitSeconds`（默认 `120`）仍未获批的等待者以 `ENVIRONMENT_CAPACITY` 失败。
+3. **空闲挂起。** 释放 `running` 环境的最后一个活跃租约会启动 `idleSuspendMinutes`（默认 `30`）计时器；到期前获取新租约会取消计时器。计时器到期且活跃租约仍为零时，服务优先调用 `provider.pause()`（未实现时回退到 `provider.stop()`），将状态转为 `suspended`，释放宿主机容量并唤醒排队等待者。
+4. **过期与卸载。** 主动释放、`holder.ttlMs` 超时、强制挂起、销毁或服务卸载均会使活跃租约失效；此后调用 `assertActive()` 或 `requireConnection()` 会抛出 `ENVIRONMENT_LEASE_EXPIRED`。服务卸载会取消所有计时器、以 `ENVIRONMENT_CLOSED` 拒绝排队等待者、关闭连接、排空在途存储写入，并最后关闭 `environment` 存储域。
+
+## 错误码
+
+所有运行期失败均抛出 `EnvironmentError`（`HarnessError` 子类），使用以下稳定错误码：`ENVIRONMENT_PROVIDER_UNAVAILABLE`、`ENVIRONMENT_CAPACITY`、`ENVIRONMENT_NOT_FOUND`、`ENVIRONMENT_LEASE_EXPIRED`、`IMAGE_NOT_PINNED`、`ENVIRONMENT_CONFLICT`、`ENVIRONMENT_INVALID_STATE`、`ENVIRONMENT_PROVIDER_EXISTS`、`ENVIRONMENT_SNAPSHOT_NOT_FOUND`、`ENVIRONMENT_UNSUPPORTED_OPERATION`、`ENVIRONMENT_INPUT_INVALID` 与 `ENVIRONMENT_CLOSED`。
