@@ -270,7 +270,7 @@ describe('request-level dynamic configuration', () => {
       maxDelayMs: 100,
       jitterRatio: 0.2,
     })
-    expect(ctx.llm.listProviders()).toEqual([{ id: 'cantilune-official', name: 'DeepSeek' }])
+    expect(ctx.llm.listProviders()).toEqual([{ id: 'cantilune-official', name: 'Cantilune Gateway' }])
     expect(observed).toEqual([['cantilune-official']])
   })
 
