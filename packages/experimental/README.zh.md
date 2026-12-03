@@ -89,7 +89,7 @@ kind: "package-group"
 | [`environment-apple-container`](environment-apple-container/README.zh.md) | 在 Apple 芯片 macOS 26+ 上通过 vsock 或 exec-stdio 运行每容器一虚拟机的 Apple container 环境提供方 | — |
 | [`environment-ssh`](environment-ssh/README.zh.md) | 将 SSH 别名绑定为持久远端环境，复用现有 SSH 辅助程序 | — |
 | [`environment-docker`](environment-docker/README.zh.md) | 兼容 Docker Engine API 的提供方，在每个环境独立的内部网络中运行无 root、非特权容器 | — |
-| [`environment-egress`](environment-egress/README.zh.md) | 面向隔离环境的凭据反向代理网关、git 凭据助手、SNI/DNS 正向代理、出站策略与审计流 | `ctx.egress` |
+| [`environment-egress`](environment-egress/README.zh.md) | 面向隔离环境的凭据反向代理网关、经网关的带凭据 git 远程、SNI/DNS 正向代理、出站策略与审计流 | `ctx.egress` |
 | [`environment-images`](environment-images/README.zh.md) | env-core、env-gui、env-gpu 多架构镜像配方、按摘要固定的目录、SBOM 清单与共享缓存方案 | `ctx.environmentImages` |
 | [`agent-bus`](agent-bus/README.zh.md) | 常驻智能体、圈子和人之间的信封、线程、跳数与预算限制，以及投递 | `ctx.agentBus` |
 | [`space-chat`](space-chat/README.zh.md) | 聊天频道、常驻智能体聊天投递、总线投影，以及写回总线的卡片操作 | `ctx.spaceChat` |

@@ -859,7 +859,7 @@ const SERVICE_ROLES: ServiceRole[] = [
     pkg: 'environment-egress',
     title: 'Environment credential gateway and SNI/DNS egress proxy',
     mode: 'core',
-    note: 'Owns the Host-side reverse-proxy credential gateway, git credential helper, non-intercepting SNI/DNS forward proxy, egress policies, taint switching and audit stream.',
+    note: 'Owns the Host-side reverse-proxy credential gateway, credentialed git remotes through the gateway, non-intercepting SNI/DNS forward proxy, egress policies, taint switching and audit stream.',
   },
   {
     key: 'ssh',

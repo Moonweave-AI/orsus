@@ -1,6 +1,6 @@
 {
   "name": "@moonweaveai/dsh-experimental-environment-egress",
-  "description": "Credential reverse-proxy gateway, git credential helper, SNI/DNS forward proxy, egress policy, and audit stream for isolated agent environments",
+  "description": "Credential reverse-proxy gateway, credentialed git remotes through the gateway, SNI/DNS forward proxy, egress policy, and audit stream for isolated agent environments",
   "version": "0.2.1-rc.2",
   "publishConfig": {
     "access": "public"
