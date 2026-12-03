@@ -429,6 +429,7 @@
       "@moonweaveai/dsh-experimental-environment-apple-container": ["./packages/experimental/environment-apple-container/src"],
       "@moonweaveai/dsh-experimental-environment-ssh": ["./packages/experimental/environment-ssh/src"],
       "@moonweaveai/dsh-experimental-environment-docker": ["./packages/experimental/environment-docker/src"],
+      "@moonweaveai/dsh-experimental-environment-egress": ["./packages/experimental/environment-egress/src"],
       "@moonweaveai/dsh-experimental-environment-images": ["./packages/experimental/environment-images/src"],
       "@moonweaveai/dsh-experimental-watchdog": ["./packages/experimental/watchdog/src"],
       "@moonweaveai/dsh-experimental-watchdog/monitor": ["./packages/experimental/watchdog/src/monitor.ts"],

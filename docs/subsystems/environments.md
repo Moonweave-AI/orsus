@@ -60,9 +60,17 @@ The `docker` provider of [`@moonweaveai/dsh-experimental-environment-docker`](..
 - **Lifecycle.** `create()` makes the network, volumes, socket directory, and a stopped container, and removes them again when it fails. Stop and idle suspend end the container's processes and keep volumes. `remove()` deletes the container, network, socket directory, and, unless `keepVolumes`, the volumes. Every object is named from the environment id and labeled with the name prefix. `snapshot()` and `restore()` are unsupported.
 - **Connection.** `connect()` verifies the helper digest recorded in the image, opens one exec of the in-image helper per environment, and returns a `remote-helper` connection with transport `exec-stdio`; data streams use a Host directory bind-mounted at `/run/cantilune-helper`.
 
+## Credential gateway and SNI/DNS egress proxy
+
+[`@moonweaveai/dsh-experimental-environment-egress`](../../packages/experimental/environment-egress/README.md) mounts `ctx.egress` (`EgressService`), satisfying the Docker provider's `EgressSeam` directly without TLS interception or any CA installed inside environments:
+
+- **Credential gateway.** Each attached environment owns a private Host Unix socket (bind-mounted at `/run/cantilune-egress/gateway.sock`) and an optional loopback TCP listener advertised as `gateway.cantilune.internal`. Requests to `/<service>/…` verify agent grants (`CREDENTIAL_NOT_GRANTED` for unknown services or ungranted agents), resolve `CredentialRef` per request from `ctx.credentials`, inject the secret only on the Host-to-upstream HTTPS hop, and return sanitized errors with no secret values or Host paths. `POST /_git/credential` backs the in-image `git-credential-cantilune` helper, whose `store` and `erase` operations are no-ops.
+- **SNI/DNS forward proxy.** A per-environment forward proxy inspects HTTP `CONNECT` hosts, cleartext TLS ClientHello SNI (including verifying SNI matches the `CONNECT` host to block domain fronting), plain HTTP request targets, and UDP DNS queries without decrypting TLS. It enforces `balanced`, `strict`, or `disabled` postures, global and per-environment allow/deny lists, and permitted destination ports, failing refused requests with `EGRESS_DENIED`.
+- **Live widening, taint, and audit.** Policies persist in the `egress_policy` storage domain (`egress_policies` table, compare-and-swap on `revision`). Approved widenings via `widenPolicy()` apply immediately on the next request; `setTainted(id, true)` switches the environment immediately to the `strict` allow list and blocks credentialed writes until cleared. Every decision is emitted to `onAudit()` subscribers and `egress/audit` with contained listener failures.
+
 ## Error codes
 
-All operational failures raise `EnvironmentError` (subclass of `HarnessError`) with one of these stable codes: `ENVIRONMENT_PROVIDER_UNAVAILABLE`, `ENVIRONMENT_CAPACITY`, `ENVIRONMENT_NOT_FOUND`, `ENVIRONMENT_LEASE_EXPIRED`, `IMAGE_NOT_PINNED`, `ENVIRONMENT_CONFLICT`, `ENVIRONMENT_INVALID_STATE`, `ENVIRONMENT_PROVIDER_EXISTS`, `ENVIRONMENT_SNAPSHOT_NOT_FOUND`, `ENVIRONMENT_UNSUPPORTED_OPERATION`, `ENVIRONMENT_INPUT_INVALID`, and `ENVIRONMENT_CLOSED`.
+All environment lifecycle failures raise `EnvironmentError` (subclass of `HarnessError`) with `ENVIRONMENT_PROVIDER_UNAVAILABLE`, `ENVIRONMENT_CAPACITY`, `ENVIRONMENT_NOT_FOUND`, `ENVIRONMENT_LEASE_EXPIRED`, `IMAGE_NOT_PINNED`, `ENVIRONMENT_CONFLICT`, `ENVIRONMENT_INVALID_STATE`, `ENVIRONMENT_PROVIDER_EXISTS`, `ENVIRONMENT_SNAPSHOT_NOT_FOUND`, `ENVIRONMENT_UNSUPPORTED_OPERATION`, `ENVIRONMENT_INPUT_INVALID`, or `ENVIRONMENT_CLOSED`. Egress and credential gateway refusals raise `EgressError` (subclass of `HarnessError`) with `EGRESS_DENIED`, `CREDENTIAL_NOT_GRANTED`, `EGRESS_POLICY_NOT_FOUND`, `EGRESS_CONFLICT`, `EGRESS_INPUT_INVALID`, `EGRESS_UPSTREAM_ERROR`, or `EGRESS_CLOSED`.
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
@@ -71,6 +79,130 @@ All operational failures raise `EnvironmentError` (subclass of `HarnessError`) w
 ## Cordis API
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
+
+<a id="ctxegress--egressservice"></a>
+
+### `ctx.egress` — `EgressService`
+
+Service interface mounted on `ctx.egress`. Satisfies `@moonweaveai/dsh-experimental-environment-docker`'s `EgressSeam` directly.
+
+```ts cordis-catalog
+/**
+ * Resolve a caller policy request into normalized, explicit policy fields using validated plugin config.
+ * @param request - optional posture and domain overrides.
+ * @returns frozen, normalized policy fields.
+ * @throws EgressError `EGRESS_INPUT_INVALID` when any domain pattern or service name is malformed.
+ */
+resolve(request: EgressPolicyRequest): ResolvedEgressPolicy
+
+/**
+ * Attach one environment to its per-environment Host credential gateway, SNI/CONNECT forward proxy,
+ * and optional UDP DNS forwarder.
+ * @param request - environment id, network name, policy reference, and optional agent id.
+ * @param signal - cancels attachment setup before listeners bind.
+ * @returns container environment variables, hosts entries, socket mount, and quiescent `release()` handle.
+ * @throws EgressError `EGRESS_INPUT_INVALID` or `EGRESS_CLOSED`.
+ */
+attach(request: EgressAttachRequest, signal?: AbortSignal): Promise<EgressAttachment>
+
+/**
+ * Read the persisted egress policy record of one environment.
+ * @param environmentId - target environment id.
+ * @returns the stored policy record, or `undefined` when none is stored.
+ */
+getPolicy(environmentId: EnvironmentId): EgressPolicyRecord | undefined
+
+/**
+ * Create or replace an environment's persisted egress policy record.
+ * @param environmentId - target environment id.
+ * @param input - agent id, optional posture, allow/deny/write domain lists, and granted services.
+ * @returns the committed policy record with an incremented revision.
+ */
+setPolicy(environmentId: EnvironmentId, input: SetEgressPolicyInput): Promise<EgressPolicyRecord>
+
+/**
+ * Atomically apply an approved widening to an environment's persisted policy using compare-and-swap on `revision`.
+ * The widened policy takes effect immediately on the very next gateway, forward-proxy, or DNS request.
+ * @param environmentId - target environment id.
+ * @param expectedRevision - revision observed by the caller before approval.
+ * @param widening - approved domain additions, service grants, or posture update.
+ * @returns the updated policy record with `revision === expectedRevision + 1`.
+ * @throws EgressError `EGRESS_POLICY_NOT_FOUND`, `EGRESS_CONFLICT`, `EGRESS_INPUT_INVALID`, or `EGRESS_CLOSED`.
+ */
+widenPolicy( environmentId: EnvironmentId, expectedRevision: number, widening: EgressPolicyWidening, ): Promise<EgressPolicyRecord>
+
+/**
+ * Mark an environment's active turn as tainted (switching effective egress posture to `'strict'`
+ * immediately) or clear taint on the next verified human input.
+ * @param environmentId - target environment id.
+ * @param tainted - `true` to enforce `'strict'` allow list; `false` to restore the base posture.
+ * @param reason - optional short explanation recorded in the audit stream.
+ */
+setTainted(environmentId: EnvironmentId, tainted: boolean, reason?: string): void
+
+/**
+ * Report whether an environment is currently marked tainted.
+ * @param environmentId - target environment id.
+ * @returns `true` when tainted (`strict` posture forced).
+ */
+isTainted(environmentId: EnvironmentId): boolean
+
+/**
+ * Evaluate one domain against an environment's current policy and taint state without making a network call.
+ * @param environmentId - target environment id.
+ * @param host - candidate hostname.
+ * @param options - optional port, protocol, and HTTP method.
+ * @returns structured allow/deny decision with model-safe message.
+ */
+evaluateDomain(environmentId: EnvironmentId, host: string, options?: EvaluateDomainOptions): EgressDecision
+
+/**
+ * Enforce egress policy on a DNS lookup before resolving, auditing the decision.
+ * @param environmentId - target environment id.
+ * @param hostname - destination hostname to resolve.
+ * @param signal - cancels the upstream resolver call.
+ * @returns resolved IP addresses when permitted.
+ * @throws EgressError `EGRESS_DENIED` when policy refuses `hostname`.
+ */
+resolveDns(environmentId: EnvironmentId, hostname: string, signal?: AbortSignal): Promise<readonly string[]>
+
+/**
+ * Subscribe to the egress audit stream. Listener failures are contained and never fail the audited request.
+ * @param listener - invoked synchronously on every emitted {@link EgressAuditEvent}.
+ * @returns disposer that unsubscribes `listener`.
+ */
+onAudit(listener: (event: EgressAuditEvent) => void): () => void
+
+/**
+ * Read retained egress audit events in append order.
+ * @param filter - optional environment, component, and decision predicates.
+ * @returns matching audit events.
+ */
+listAudit(filter?: EgressAuditFilter): readonly EgressAuditEvent[]
+
+/**
+ * Inspect the bound Host gateway addresses for a currently attached environment.
+ * @param environmentId - attached environment id.
+ * @returns Unix socket path and optional TCP URL, or `undefined` when not attached.
+ */
+getGatewayAddress(environmentId: EnvironmentId): GatewayEndpointInfo | undefined
+
+/**
+ * Inspect the bound forward-proxy address for a currently attached environment.
+ * @param environmentId - attached environment id.
+ * @returns host, port, and proxy URL, or `undefined` when not attached.
+ */
+getForwardProxyAddress(environmentId: EnvironmentId): ForwardProxyEndpointInfo | undefined
+
+/**
+ * Inspect the bound UDP DNS forwarder address for a currently attached environment.
+ * @param environmentId - attached environment id.
+ * @returns host and UDP port, or `undefined` when not attached or disabled.
+ */
+getDnsForwarderAddress(environmentId: EnvironmentId): DnsForwarderEndpointInfo | undefined
+```
+
+Source: [`packages/experimental/environment-egress/src/types.ts`](../../packages/experimental/environment-egress/src/types.ts)
 
 <a id="ctxenvironmentimages--environmentimageservice"></a>
 
@@ -274,4 +406,26 @@ listProviders(): readonly EnvironmentProviderKind[]
 ```
 
 Source: [`packages/experimental/environment/src/host-types.ts`](../../packages/experimental/environment/src/host-types.ts)
+
+<a id="egress-events"></a>
+
+### `egress/*` events
+
+<a id="egressaudit--emit"></a>
+
+#### `egress/audit` — emit
+
+Emitted after every credential gateway, forward-proxy, DNS, git-credential, policy, or taint decision. Event payloads never carry credential values or Host filesystem paths. Listener failures are contained.
+
+```ts cordis-catalog
+/**
+ * Emitted after every credential gateway, forward-proxy, DNS, git-credential, policy, or taint decision.
+ * Event payloads never carry credential values or Host filesystem paths. Listener failures are contained.
+ * @param event - structured egress audit record.
+ * @mode emit
+ */
+'egress/audit'(event: EgressAuditEvent): void
+```
+
+Source: [`packages/experimental/environment-egress/src/types.ts`](../../packages/experimental/environment-egress/src/types.ts)
 <!-- END GENERATED cordis-surface -->

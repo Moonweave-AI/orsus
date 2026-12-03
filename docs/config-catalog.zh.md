@@ -1763,6 +1763,129 @@ export type PullPolicy = 'missing' | 'never'
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-environment-docker -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-environment-egress -->
+<a id="moonweaveaidsh-experimental-environment-egress"></a>
+
+## `@moonweaveai/dsh-experimental-environment-egress`
+
+- `inject`: `storageDomain` · `credentials`
+- `refs`: [`EgressPosture`](../packages/experimental/environment/src/index.ts)
+- `source`: [`packages/experimental/environment-egress/src/config.ts:63`](../packages/experimental/environment-egress/src/config.ts)
+
+```ts config-catalog
+/** Deployment configuration of `@moonweaveai/dsh-experimental-environment-egress`. */
+export interface Config {
+  /** Default egress posture applied by `resolve()` (`'balanced'` per D5; tainted turns switch to `'strict'`). */
+  posture: EgressPosture
+  /** Host directory holding per-environment gateway Unix sockets; empty uses `$XDG_RUNTIME_DIR` or tmpdir. */
+  socketRoot: string
+  /** In-container mount path for the per-environment credential gateway Unix socket. */
+  containerSocketPath: string
+  /** Hostname exposed in container `/etc/hosts` for HTTP gateway access. */
+  gatewayHostname: string
+  /** Bind address for optional per-environment TCP gateway listeners; empty disables TCP gateway listeners. */
+  gatewayTcpHost: string
+  /** TCP port for the gateway TCP listener (`0` allocates an ephemeral port). */
+  gatewayTcpPort: number
+  /** IP advertised for `gatewayHostname` in `extraHosts`; empty derives from `gatewayTcpHost` or `127.0.0.1`. */
+  gatewayAdvertiseIp: string
+  /** Bind address for per-environment SNI/CONNECT forward proxy listeners. */
+  proxyBindHost: string
+  /** TCP port for the forward proxy listener (`0` allocates an ephemeral port). */
+  proxyBindPort: number
+  /** Whether to bind a per-environment UDP DNS forwarder enforcing domain policy. */
+  dnsForwarderEnabled: boolean
+  /** Bind address for per-environment UDP DNS forwarder listeners. */
+  dnsBindHost: string
+  /** UDP port for the DNS forwarder listener (`0` allocates an ephemeral port). */
+  dnsBindPort: number
+  /** In-container executable path of the `git` credential helper. */
+  gitCredentialHelperPath: string
+  /** Domain patterns permitted under `'strict'` posture and during tainted turns. */
+  strictAllowDomains: string[]
+  /** Additional domain patterns permitted under untainted `'balanced'` posture. */
+  balancedAllowDomains: string[]
+  /** Domain patterns where non-GET/HEAD plain HTTP writes are permitted under `'balanced'`. */
+  balancedWriteDomains: string[]
+  /** Globally denied domain patterns (deny always takes precedence over allow). */
+  denyDomains: string[]
+  /** Whether untainted `'balanced'` posture allows plain HTTP `GET`/`HEAD` to non-denied public domains. */
+  balancedAllowGeneralHttpRead: boolean
+  /** TCP destination ports permitted by the forward proxy. */
+  allowedPorts: number[]
+  /** Deadline in milliseconds for upstream gateway and forward-proxy connections. */
+  upstreamTimeoutMs: number
+  /** Deadline in milliseconds for reading the initial TLS ClientHello or HTTP request header. */
+  handshakeTimeoutMs: number
+  /** Maximum bytes buffered while inspecting a TLS ClientHello for SNI. */
+  maxClientHelloBytes: number
+  /** Maximum request body bytes accepted by the credential gateway. */
+  maxGatewayBodyBytes: number
+  /** Maximum retained in-memory audit events per service instance. */
+  maxAuditEntries: number
+  /** Reverse-proxy credential services keyed by `/<service>` route segment. */
+  services: Record<string, GatewayServiceInput>
+  /** Git credential host entries served by `/_git/credential`, keyed by logical name. */
+  gitServices: Record<string, GitCredentialServiceInput>
+}
+
+/** One reverse-proxy service configured on the Host credential gateway (unvalidated input). */
+export interface GatewayServiceInput {
+  /** Upstream HTTPS base URL (for example `'https://api.openai.com/v1'`). */
+  upstream: string
+  /** Name of the `ctx.credentials` reference resolved per request. */
+  credentialRef: string
+  /** Rule describing how the resolved secret is attached to the upstream request. */
+  inject: CredentialInjectionRule
+  /** Agent or owner identifiers allowed to invoke this service by default. */
+  allowedAgents: string[]
+  /** Optional list of permitted HTTP methods (uppercase); omitted allows standard methods. */
+  allowedMethods?: string[]
+  /** Additional request header names stripped from container requests before forwarding. */
+  stripRequestHeaders?: string[]
+  /** Whether writes (`POST`, `PUT`, `PATCH`, `DELETE`) remain allowed during tainted turns; defaults to `false`. */
+  allowWriteWhenTainted?: boolean
+}
+
+/** One git host credential mapping configured on the Host credential gateway (unvalidated input). */
+export interface GitCredentialServiceInput {
+  /** Target git hostname (for example `'github.com'`). */
+  host: string
+  /** Optional repository path prefix matched against the git `path` attribute. */
+  pathPrefix?: string
+  /** Name of the `ctx.credentials` reference resolved per request. */
+  credentialRef: string
+  /** Git username returned alongside the resolved secret (defaults to `'x-access-token'`). */
+  username?: string
+  /** Agent or owner identifiers permitted to obtain credentials for this host. */
+  allowedAgents: string[]
+}
+
+/** How the credential gateway injects a resolved secret into an outbound upstream request. */
+export type CredentialInjectionRule =
+  | {
+    /** Inject the credential into a single HTTP request header. */
+    kind: 'header'
+    /** Lowercase or mixed-case HTTP header name (for example `'Authorization'` or `'x-api-key'`). */
+    name: string
+    /** Optional literal prefix placed before the secret (for example `'Bearer '`). */
+    prefix?: string
+  }
+  | {
+    /** Inject the credential as a URL query parameter on the upstream request. */
+    kind: 'query'
+    /** Query parameter name appended to the upstream URL. */
+    param: string
+  }
+  | {
+    /** Inject the credential as HTTP Basic authentication with a configured username. */
+    kind: 'basic'
+    /** Username paired with the secret password in the Basic header. */
+    username: string
+  }
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-environment-egress -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-environment-images -->
 <a id="moonweaveaidsh-experimental-environment-images"></a>
 
