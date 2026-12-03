@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from
 import { Pencil, Plus } from 'lucide-react'
 import {
   IconBranchOutlineRegular, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconClockOutlineRegular, IconListPenOutlineRegular, IconNetworkOutlineRegular,
-  IconPlusOutlineRegular, IconSearchOutlineRegular, IconUserOutlineRegular, IconUsersOutlineRegular, IconWarningTriangleOutlineRegular, Toast, lab,
+  IconPlusOutlineRegular, IconSearchOutlineRegular, IconUserOutlineRegular, IconUsersOutlineRegular, IconWarningTriangleOutlineRegular, lab,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/dsh-client-ui-slots'
 import { Activity } from './Activity.tsx'
@@ -12,7 +12,7 @@ import { outcomeErrorText, type OrgApproval, type OrgController, type OrgModel, 
 import { InviteDialog, NewAgentDialog, PurgeDialog, QuickDialog, RestoreDialog, RetireDialog, RoleDialog, TeamsDialog } from './Dialogs.tsx'
 import { GraphView } from './Graph.tsx'
 import type { GraphNode } from './graph-layout.ts'
-import { ROLE_PEEK_PREFIX } from './Peek.tsx'
+import { PeopleOutcomeToast, ROLE_PEEK_PREFIX } from './Peek.tsx'
 import type { PeopleT } from './locales.ts'
 import type { PersonEntity, RoleEntity, TeamEntity } from './types.ts'
 import css from './Org.module.css'
@@ -563,14 +563,7 @@ export function Org({ t, useModel, commands, openPeek, locale, openModelSettings
       {retireTarget !== null && <RetireDialog t={t} agent={retireTarget} receivers={people.filter(row => row.status === 'active' && row.id !== retireTarget.id)} commands={commands} onClose={() => { setRetireTarget(null) }} onDone={(outcome, name) => { report(outcome, t('retired.done', { name })) }} />}
       {restoreTarget !== null && <RestoreDialog t={t} agent={restoreTarget} commands={commands} onClose={() => { setRestoreTarget(null) }} onDone={(outcome, name) => { report(outcome, t('restored.done', { name })) }} />}
       {purgeTarget !== null && <PurgeDialog t={t} agent={purgeTarget} commands={commands} onClose={() => { setPurgeTarget(null) }} onDone={(outcome, name) => { report(outcome, t('forever.done', { name })) }} />}
-      {notice !== null && (
-        <Toast
-          text={notice.text}
-          {...notice.tone === 'success' ? { tone: 'success' as const } : { icon: <IconWarningTriangleOutlineRegular /> }}
-          {...notice.undo === undefined ? {} : { actions: [{ label: t('undo'), onClick: () => { void notice.undo?.().then((outcome) => { report(outcome, t('undone')) }) } }] }}
-          onDone={() => { setNotice(null) }}
-        />
-      )}
+      <PeopleOutcomeToast notice={notice} t={t} onReport={report} onDone={() => { setNotice(null) }} />
     </PageFrame>
   )
 }

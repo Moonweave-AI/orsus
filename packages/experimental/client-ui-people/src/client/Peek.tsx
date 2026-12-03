@@ -19,12 +19,7 @@ const MessageIcon: lab.LabIcon = ({ size = 16 }) => <MessageSquare size={size} s
 /** Id prefix that selects a vacant role instead of a person. */
 export const ROLE_PEEK_PREFIX = 'role:'
 
-/** Props of {@link PersonPeek}; the renderer binds `useModel` from the `hooks` compartment. */
-export interface PersonPeekProps {
-  readonly t: PeopleT
-  readonly id: string
-  readonly commands: OrgController
-  readonly useModel: SnapshotSelectorHook<OrgModel>
+interface PersonNavigationProps {
   readonly locale?: string | undefined
   /** Navigate to the Messages panel. */
   readonly openMessages?: (() => void) | undefined
@@ -32,6 +27,49 @@ export interface PersonPeekProps {
   readonly openInbox?: (() => void) | undefined
   /** Launch Swarm session or Observatory view for this Org member/agent. */
   readonly launchSwarm?: ((detail: { readonly mode: 'session' | 'observatory'; readonly teamId?: string; readonly agentIds?: readonly string[] }) => void) | undefined
+}
+
+/** Notice payload displayed by {@link PeopleOutcomeToast}. */
+export interface PeopleNotice {
+  readonly text: string
+  readonly tone: 'success' | 'danger'
+  readonly undo?: (() => Promise<Outcome>) | undefined
+}
+
+/**
+ * Render a People action outcome toast with optional undo action.
+ * @param props - Active notice, translator, report callback, and dismiss handler.
+ * @returns The toast element, or `null` when no notice is active.
+ */
+export function PeopleOutcomeToast({
+  notice,
+  t,
+  onReport,
+  onDone,
+}: {
+  readonly notice: PeopleNotice | null
+  readonly t: PeopleT
+  readonly onReport: (outcome: Outcome, done: string) => void
+  readonly onDone: () => void
+}): ReactNode {
+  if (notice === null) return null
+  const undo = notice.undo
+  return (
+    <Toast
+      text={notice.text}
+      {...notice.tone === 'success' ? { tone: 'success' as const } : { icon: <IconWarningTriangleOutlineRegular /> }}
+      {...undo === undefined ? {} : { actions: [{ label: t('undo'), onClick: () => { void undo().then((outcome) => { onReport(outcome, t('undone')) }) } }] }}
+      onDone={onDone}
+    />
+  )
+}
+
+/** Props of {@link PersonPeek}; the renderer binds `useModel` from the `hooks` compartment. */
+export interface PersonPeekProps extends PersonNavigationProps {
+  readonly t: PeopleT
+  readonly id: string
+  readonly commands: OrgController
+  readonly useModel: SnapshotSelectorHook<OrgModel>
 }
 
 type Dialog = 'profile' | 'retire' | 'restore' | 'purge'
@@ -96,14 +134,7 @@ export function PersonPeek({ t, id, commands, useModel, locale, openMessages, op
       <div className={css.peekFooter}>
         <KeyHintBar hints={[{ keys: ['Esc'], label: t('close') }]} />
       </div>
-      {notice !== null && (
-        <Toast
-          text={notice.text}
-          {...notice.tone === 'success' ? { tone: 'success' as const } : { icon: <IconWarningTriangleOutlineRegular /> }}
-          {...notice.undo === undefined ? {} : { actions: [{ label: t('undo'), onClick: () => { void notice.undo?.().then((outcome) => { report(outcome, t('undone')) }) } }] }}
-          onDone={() => { setNotice(null) }}
-        />
-      )}
+      <PeopleOutcomeToast notice={notice} t={t} onReport={report} onDone={() => { setNotice(null) }} />
     </div>
   )
 }
@@ -123,15 +154,11 @@ function agentStateLabel(t: PeopleT, agent: PersonEntity): { readonly label: str
 
 function AgentBody({
   t, agent, role, team, commands, model, locale, openMessages, openInbox, launchSwarm, onOpen, onReport,
-}: BodyProps & {
+}: BodyProps & PersonNavigationProps & {
   readonly agent: PersonEntity
   readonly role: RoleEntity | undefined
   readonly team: TeamEntity | undefined
   readonly commands: OrgController
-  readonly locale?: string | undefined
-  readonly openMessages?: (() => void) | undefined
-  readonly openInbox?: (() => void) | undefined
-  readonly launchSwarm?: ((detail: { readonly mode: 'session' | 'observatory'; readonly teamId?: string; readonly agentIds?: readonly string[] }) => void) | undefined
   readonly onOpen: (dialog: Dialog) => void
   readonly onReport: (outcome: Outcome, done: string) => void
 }): ReactNode {
