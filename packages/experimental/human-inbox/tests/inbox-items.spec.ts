@@ -529,4 +529,23 @@ it('wakes an idle originating session via followup after post-block approval and
   agent.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
 })
 
+it('does not wake an idle resident when a memory-confirmation proposal is approved', async () => {
+  const { ctx, resident } = await boot()
+  const agent = await ctx.residents.openThread(resident.id, TopicKey('main'))
+  const followup = vi.spyOn(agent, 'followup').mockImplementation(() => {})
+
+  const item = await ctx.humanInbox.post({
+    kind: 'proposal',
+    to: [approval.principal],
+    from: { kind: 'agent', resident: resident.id },
+    title: 'Confirm a remembered fact as verified',
+    body: 'Confirm: deploy freeze is lifted',
+    basis: { trigger: `session ${agent.id}` },
+    section: 'memory-confirmation',
+  })
+  await ctx.humanInbox.decide(item.id, 'approved', { kind: 'human', principal: approval.principal })
+  await Promise.resolve()
+  expect(followup).not.toHaveBeenCalled()
+})
+
 export type { Context }

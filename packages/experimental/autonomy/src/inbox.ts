@@ -60,7 +60,7 @@ export function createHumanInboxPort(
         from: { kind: 'agent', resident: request.residentId },
         title: 'Confirm a remembered fact as verified',
         body: `Resident ${request.residentId} asks you to confirm: ${request.statement}`,
-        basis: { trigger: `session ${request.session}`, facts: [request.fact] },
+        basis: { trigger: `memory-confirmation:${request.session}`, facts: [request.fact] },
         section: MEMORY_CONFIRMATION_SECTION,
       })
       return item.id

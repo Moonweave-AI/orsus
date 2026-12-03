@@ -215,6 +215,8 @@ async function start(ctx: Context, config: Config, options: HumanInboxPluginOpti
       const { item } = change
       // workspace-domain wakes after replaying the approved action.
       if (item.section === 'workspace-action' && ctx.get('workspaceDomain' as string) !== undefined) return
+      // Memory confirmations already completed in the originating turn; approving raises fact trust without waking the resident.
+      if (item.section === 'memory-confirmation') return
       // autonomy wakes after granting the allowance/credit for resident tool approvals and drafts.
       if (ctx.get('autonomy' as string) !== undefined
         && item.from.kind === 'agent'
