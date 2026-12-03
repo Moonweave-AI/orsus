@@ -284,12 +284,10 @@ describe('forward proxy policy enforcement', () => {
   })
 
   it('stops waiting for an upstream that never connects or never answers', async () => {
-    class Unconnected extends Socket {
-      override get connecting(): boolean { return true }
-    }
+    const unconnected = (): Socket => Object.defineProperty(new Socket(), 'connecting', { value: true })
     const { port } = await boot({
       dnsResolver: async () => ['93.184.216.34'],
-      connectAddress: () => new Unconnected(),
+      connectAddress: unconnected,
       config: { balancedWriteDomains: [], upstreamTimeoutMs: 100 },
     }, 'balanced')
 

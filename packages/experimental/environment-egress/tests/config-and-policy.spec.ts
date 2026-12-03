@@ -479,7 +479,7 @@ describe('load-time validation of new settings and hostile address forms', () =>
 
     const repo = { host: 'github.com', credentialRef: 'GH_TOKEN', pathPrefix: 'org/repo', allowedAgents: ['a'] }
     expect(() => specWith({ gitServices: { one: repo, two: { ...repo, pathPrefix: '/org/repo/' } } })).toThrow(/repeats the host and path prefix/)
-    const spec = specWith({ gitServices: { one: repo, two: { ...repo, pathPrefix: 'org/other' }, three: { ...repo, pathPrefix: undefined } } })
+    const spec = specWith({ gitServices: { one: repo, two: { ...repo, pathPrefix: 'org/other' }, three: { host: repo.host, credentialRef: repo.credentialRef, allowedAgents: repo.allowedAgents } } })
     expect(spec.gitServices.map(entry => entry.pathPrefix)).toEqual(['org/repo', 'org/other', undefined])
     for (const unsafe of ['org/../x', 'org//x', 'org/./x', 'org\\x', 'org/%2e%2e/x', 'org/x?y', '///']) {
       expect(() => specWith({ gitServices: { bad: { ...repo, pathPrefix: unsafe } } }), unsafe).toThrow(/pathPrefix/)

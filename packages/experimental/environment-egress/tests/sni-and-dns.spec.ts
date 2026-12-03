@@ -111,13 +111,13 @@ describe('DNS wire parser and UDP forwarder', () => {
     expect(parsed?.hostname).toBe('api.example.test')
     expect(parsed?.qtype).toBe(1)
 
-    const aResp = buildDnsAnswerResponse(queryBuf, parsed!, ['93.184.216.34', '2001:db8::1'])
+    const aResp = buildDnsAnswerResponse(queryBuf, parsed!, ['93.184.216.34', '2001:db8::1'], 5)
     expect(aResp.readUInt16BE(0)).toBe(0x1234)
     expect(aResp.readUInt16BE(6)).toBe(1) // 1 A record
 
     const aaaaQueryBuf = buildDnsQueryPacket(0x5678, 'api.example.test', 28)
     const parsedAaaa = parseDnsQueryPacket(aaaaQueryBuf)!
-    const aaaaResp = buildDnsAnswerResponse(aaaaQueryBuf, parsedAaaa, ['2001:db8::1'])
+    const aaaaResp = buildDnsAnswerResponse(aaaaQueryBuf, parsedAaaa, ['2001:db8::1'], 5)
     expect(aaaaResp.readUInt16BE(6)).toBe(1) // 1 AAAA record
 
     const errResp = buildDnsErrorResponse(queryBuf, parsed, 5)
@@ -129,6 +129,8 @@ describe('DNS wire parser and UDP forwarder', () => {
     const forwarder = await startDnsForwarder({
       bindHost: '127.0.0.1',
       bindPort: 0,
+      advertiseHost: '',
+      ttlSeconds: 5,
       resolve: async (hostname) => {
         if (hostname === 'allowed.example.test') return ['198.51.100.10']
         if (hostname === 'broken.example.test') throw new Error('upstream resolver down')
