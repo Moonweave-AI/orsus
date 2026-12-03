@@ -4704,6 +4704,77 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'remoteHelper',
+    summary: 'Connection factory and transport/connection registry for remote-helper providers.',
+    description: 'Connection factory and transport/connection registry for remote-helper providers.',
+    methods: [
+      {
+        signature: 'registerTransport<TConfig>(kind: string, factory: HelperTransportFactory<TConfig>): () => void',
+        description: 'Register a named HelperTransport factory under its transport kind.',
+        parameters: [{ name: 'kind', description: 'unique transport kind identifier (e.g. `\'ssh\'`, `\'exec-stdio\'`, `\'vsock\'`).' }, { name: 'factory', description: 'factory constructing a transport from validated transport config.' }],
+        returns: 'a disposer removing the transport registration.',
+        throws: ['when `kind` is empty or already registered.'],
+      },
+      {
+        signature: 'getTransport(kind: string): HelperTransportFactory | undefined',
+        description: 'Look up a registered transport factory by kind.',
+        parameters: [{ name: 'kind', description: 'transport kind identifier.' }],
+        returns: 'the registered factory, or `undefined` when absent.',
+      },
+      {
+        signature: 'listTransports(): string[]',
+        description: 'List currently registered transport kinds.',
+        parameters: [],
+        returns: 'sorted transport kind names.',
+      },
+      {
+        signature: 'createTransport(kind: string, config: unknown): HelperTransport',
+        description: 'Construct a HelperTransport from a registered transport kind.',
+        parameters: [{ name: 'kind', description: 'registered transport kind identifier.' }, { name: 'config', description: 'transport-specific configuration passed to the factory.' }],
+        returns: 'a fresh {@link HelperTransport}.',
+        throws: ['when `kind` is not registered.'],
+      },
+      {
+        signature: 'connect(transport: HelperTransport, config: RemoteHelperConnectionConfig): RemoteHelperConnection',
+        description: 'Open a RemoteHelperConnection over a supplied HelperTransport.',
+        parameters: [{ name: 'transport', description: 'concrete carrier implementing {@link HelperTransport}.' }, { name: 'config', description: 'validated helper launch, digest, framing, and lease settings.' }],
+        returns: 'a new {@link RemoteHelperConnection}.',
+      },
+      {
+        signature: 'registerConnection(name: string, connection: RemoteHelperConnection): () => void',
+        description: 'Register a live RemoteHelperConnection under a logical connection name.',
+        parameters: [{ name: 'name', description: 'unique logical connection name referenced by remote-helper provider configs.' }, { name: 'connection', description: 'live connection instance.' }],
+        returns: 'a disposer unregistering the connection.',
+        throws: ['when `name` is empty or already registered.'],
+      },
+      {
+        signature: 'getConnection(name: string): RemoteHelperConnection | undefined',
+        description: 'Look up a registered connection by logical name.',
+        parameters: [{ name: 'name', description: 'logical connection name.' }],
+        returns: 'the connection, or `undefined` when absent.',
+      },
+      {
+        signature: 'requireConnection(name: string): RemoteHelperConnection',
+        description: 'Look up a registered connection by logical name, failing loudly when absent.',
+        parameters: [{ name: 'name', description: 'logical connection name.' }],
+        returns: 'the registered {@link RemoteHelperConnection}.',
+        throws: ['when no connection is registered under `name`.'],
+      },
+      {
+        signature: 'listConnections(): string[]',
+        description: 'List currently registered logical connection names.',
+        parameters: [],
+        returns: 'sorted connection names.',
+      },
+      {
+        signature: 'onConnectionRegistered(name: string, listener: () => void): () => void',
+        description: 'Observe registration of a named connection.',
+        parameters: [{ name: 'name', description: 'logical connection name to watch.' }, { name: 'listener', description: 'callback invoked when that connection is registered.' }],
+        returns: 'a disposer removing the listener.',
+      },
+    ],
+  },
+  {
     key: 'residentBindings',
     summary: 'Read the exact stored resident thread binding.',
     description: 'Read the exact stored resident thread binding.',
@@ -9258,7 +9329,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     description: 'One non-reconnecting SSH session; loss invalidates all active operations.',
     methods: [
       {
-        signature: 'readonly ready: Promise<Hello>',
+        signature: 'readonly ready: Promise<HelperHello>',
         description: 'Verified remote helper coordinates; callers must await this before launch.',
         parameters: [],
       },
@@ -13976,6 +14047,26 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface HandoffTeammateResult {\n    readonly handoff: SwarmHandoffSnapshot;\n    readonly messageId: MessageId;\n}',
   },
   {
+    name: 'HelperChannel',
+    declaration: 'export interface HelperChannel {\n    readonly input: Readable;\n    readonly output: Writable;\n    openStream(endpoint: SshStreamEndpoint, signal?: AbortSignal): Promise<Socket>;\n    onClose(listener: (error: Error) => void): () => void;\n    close(): Promise<void>;\n}',
+  },
+  {
+    name: 'HelperHello',
+    declaration: 'export type HelperHello = z.infer<typeof helloSchema>;',
+  },
+  {
+    name: 'HelperLaunch',
+    declaration: 'export type HelperLaunch = {\n    kind: \'node-script\';\n    node: string;\n    bootstrapPath?: string;\n    bootstrapHash?: string;\n} | {\n    kind: \'executable\';\n};',
+  },
+  {
+    name: 'HelperTransport',
+    declaration: 'export interface HelperTransport {\n    readonly kind: string;\n    open(signal?: AbortSignal): Promise<HelperChannel>;\n    close(): Promise<void>;\n}',
+  },
+  {
+    name: 'HelperTransportFactory',
+    declaration: 'export type HelperTransportFactory<TConfig = unknown> = (config: TConfig) => HelperTransport;',
+  },
+  {
     name: 'HexColor',
     declaration: 'export type HexColor = string;',
   },
@@ -16186,6 +16277,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'RemoteEventHostInfo',
     declaration: 'export interface RemoteEventHostInfo {\n    readonly home: string;\n}',
+  },
+  {
+    name: 'RemoteHelperConnection',
+    declaration: 'export interface RemoteHelperConnection {\n    readonly ready: Promise<HelperHello>;\n    readonly ptcLaunch: RemoteHelperPtcLaunch;\n    request<T>(method: string, params: unknown, result: z.ZodType<T>, signal?: AbortSignal, wait?: boolean): Promise<T>;\n    connectStream(endpoint: SshStreamEndpoint, signal?: AbortSignal): Promise<Socket>;\n    dispose(): Promise<void>;\n}',
+  },
+  {
+    name: 'RemoteHelperConnectionConfig',
+    declaration: 'export interface RemoteHelperConnectionConfig {\n    readonly launch: HelperLaunch;\n    readonly helperHash: string;\n    readonly workspace: string;\n    readonly requestTimeoutMs: number;\n    readonly maxFrameBytes: number;\n    readonly maxPending: number;\n    readonly leaseMs: number;\n}',
+  },
+  {
+    name: 'RemoteHelperPtcLaunch',
+    declaration: 'export type RemoteHelperPtcLaunch = {\n    kind: \'embedded\';\n    executable: string;\n} | {\n    kind: \'node-script\';\n    executable: string;\n    bootstrapPath: string;\n};',
   },
   {
     name: 'RemoteInvocation',

@@ -1164,7 +1164,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-automations`
 
 - `inject`: `storageDomain` · `duties` · `humanInbox` · `spaceRegistry`
-- `source`: [`packages/experimental/automations/src/index.ts:64`](../packages/experimental/automations/src/index.ts)
+- `source`: [`packages/experimental/automations/src/index.ts:63`](../packages/experimental/automations/src/index.ts)
 
 ```ts config-catalog
 /** Deployment settings. Every field is a tunable with a validated default. */
@@ -2623,6 +2623,24 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-fs-local -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-fs-remote-helper -->
+<a id="moonweaveaidsh-fs-remote-helper"></a>
+
+## `@moonweaveai/dsh-fs-remote-helper`
+
+- `inject`: `sandboxPolicy`
+- `refs`: [`RemoteHelperProviderConfig`](../packages/ssh/remote-helper/src/index.ts)
+- `source`: [`packages/ssh/fs-remote-helper/src/index.ts:29`](../packages/ssh/fs-remote-helper/src/index.ts)
+
+```ts config-catalog
+/** Configuration selecting the remote-helper connection backing this filesystem provider. */
+export interface Config extends RemoteHelperProviderConfig {
+  /** Logical connection name registered in `ctx.remoteHelper` or provided as a Cordis service (defaults to `'ssh'`). */
+  connection?: string
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-fs-remote-helper -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-fs-sandbox -->
 <a id="moonweaveaidsh-fs-sandbox"></a>
 
@@ -3997,6 +4015,23 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-sandbox-policy -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-sandbox-remote-helper -->
+<a id="moonweaveaidsh-sandbox-remote-helper"></a>
+
+## `@moonweaveai/dsh-sandbox-remote-helper`
+
+- `refs`: [`RemoteHelperProviderConfig`](../packages/ssh/remote-helper/src/index.ts)
+- `source`: [`packages/ssh/sandbox-remote-helper/src/index.ts:17`](../packages/ssh/sandbox-remote-helper/src/index.ts)
+
+```ts config-catalog
+/** Configuration selecting the remote-helper connection backing this sandbox provider. */
+export interface Config extends RemoteHelperProviderConfig {
+  /** Logical connection name registered in `ctx.remoteHelper` or provided as a Cordis service (defaults to `'ssh'`). */
+  connection?: string
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-sandbox-remote-helper -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-schedule -->
 <a id="moonweaveaidsh-schedule"></a>
 
@@ -4489,7 +4524,8 @@ export interface Config {
 
 ## `@moonweaveai/dsh-ssh`
 
-- `source`: [`packages/ssh/ssh/src/index.ts:33`](../packages/ssh/ssh/src/index.ts)
+- `refs`: [`HelperLaunch`](subsystems/ssh.zh.md)
+- `source`: [`packages/ssh/ssh/src/index.ts:21`](../packages/ssh/ssh/src/index.ts)
 
 ```ts config-catalog
 /** Deployment-owned SSH identity and installed helper; no model argument selects these values. */
@@ -4512,21 +4548,6 @@ export interface Config {
   maxPending?: number
   /** Remote helper lease; loss of heartbeats starts remote managed cleanup. */
   leaseMs?: number
-}
-
-/** Installed helper invocation; script deployments may also install a PTC bootstrap. */
-export type HelperLaunch = {
-  /** Run the installed script with a separately installed Node executable. */
-  kind: 'node-script'
-  /** Absolute remote Node executable. */
-  node: string
-  /** Absolute remote PTC bootstrap; requires bootstrapHash. */
-  bootstrapPath?: string
-  /** Lowercase SHA-256 of bootstrapPath; requires that path. */
-  bootstrapHash?: string
-} | {
-  /** Run the helper executable with its embedded Node and PTC worker. */
-  kind: 'executable'
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-ssh -->
@@ -4835,6 +4856,23 @@ export interface Config {
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-subagent-spawn-in-process -->
+
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-subprocess-remote-helper -->
+<a id="moonweaveaidsh-subprocess-remote-helper"></a>
+
+## `@moonweaveai/dsh-subprocess-remote-helper`
+
+- `refs`: [`RemoteHelperProviderConfig`](../packages/ssh/remote-helper/src/index.ts)
+- `source`: [`packages/ssh/subprocess-remote-helper/src/index.ts:31`](../packages/ssh/subprocess-remote-helper/src/index.ts)
+
+```ts config-catalog
+/** Configuration selecting the remote-helper connection backing this subprocess provider. */
+export interface Config extends RemoteHelperProviderConfig {
+  /** Logical connection name registered in `ctx.remoteHelper` or provided as a Cordis service (defaults to `'ssh'`). */
+  connection?: string
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-subprocess-remote-helper -->
 
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-system-prompt -->
 <a id="moonweaveaidsh-system-prompt"></a>
@@ -5590,7 +5628,7 @@ export interface Config {
 
 ## `@moonweaveai/dsh-user-approval`
 
-- `source`: [`packages/interaction/user-approval/src/index.ts:145`](../packages/interaction/user-approval/src/index.ts)
+- `source`: [`packages/interaction/user-approval/src/index.ts:157`](../packages/interaction/user-approval/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config. All optional — `static Config` supplies the defaults. */
@@ -6013,7 +6051,6 @@ export interface Config {
 | `@moonweaveai/dsh-experimental-tool-worktree` | `tools` · `worktrees` | [`packages/experimental/tool-worktree/src/index.ts`](../packages/experimental/tool-worktree/src/index.ts) |
 | `@moonweaveai/dsh-experimental-workspace-work` | `storageDomain` · `workspaceDomain` | [`packages/experimental/workspace-work/src/index.ts`](../packages/experimental/workspace-work/src/index.ts) |
 | `@moonweaveai/dsh-fs-observation-policy` | — | [`packages/fs/fs-observation-policy/src/index.ts`](../packages/fs/fs-observation-policy/src/index.ts) |
-| `@moonweaveai/dsh-fs-ssh` | `ssh` · `sandboxPolicy` | [`packages/ssh/fs-ssh/src/index.ts`](../packages/ssh/fs-ssh/src/index.ts) |
 | `@moonweaveai/dsh-goal-round-driver` | `agents` · `goals` · `sessions` | [`packages/goal/goal-round-driver/src/index.ts`](../packages/goal/goal-round-driver/src/index.ts) |
 | `@moonweaveai/dsh-harness-dev-context` | `systemPrompt` · `sessionProjections` · `webApp` | [`packages/context/harness-dev-context/src/index.ts`](../packages/context/harness-dev-context/src/index.ts) |
 | `@moonweaveai/dsh-host-directory-picker-auto` | `webServer` · `connection` · `loader` | [`packages/host/directory-picker-auto/src/index.ts`](../packages/host/directory-picker-auto/src/index.ts) |
@@ -6024,7 +6061,7 @@ export interface Config {
 | `@moonweaveai/dsh-mcp-resources` | `tools` | [`packages/mcp/mcp-resources/src/index.ts`](../packages/mcp/mcp-resources/src/index.ts) |
 | `@moonweaveai/dsh-member-preferences` | `storageDomain` | [`packages/settings/member-preferences/src/index.ts`](../packages/settings/member-preferences/src/index.ts) |
 | `@moonweaveai/dsh-otel` | — | [`packages/telemetry/otel/src/index.ts`](../packages/telemetry/otel/src/index.ts) |
-| `@moonweaveai/dsh-sandbox-ssh` | `ssh` | [`packages/ssh/sandbox-ssh/src/index.ts`](../packages/ssh/sandbox-ssh/src/index.ts) |
+| `@moonweaveai/dsh-remote-helper` | — | [`packages/ssh/remote-helper/src/index.ts`](../packages/ssh/remote-helper/src/index.ts) |
 | `@moonweaveai/dsh-session` | — | [`packages/core/session/src/index.ts`](../packages/core/session/src/index.ts) |
 | `@moonweaveai/dsh-session-checkpoint-policy` | `llm` · `sessionPersistence` · `sessions` · `tools` | [`packages/session/session-checkpoint-policy/src/index.ts`](../packages/session/session-checkpoint-policy/src/index.ts) |
 | `@moonweaveai/dsh-session-projection` | — | [`packages/session/session-projection/src/index.ts`](../packages/session/session-projection/src/index.ts) |
@@ -6035,7 +6072,6 @@ export interface Config {
 | `@moonweaveai/dsh-space` | `storageDomain` | [`packages/workspace/space/src/index.ts`](../packages/workspace/space/src/index.ts) |
 | `@moonweaveai/dsh-storage` | — | [`packages/storage/storage/src/index.ts`](../packages/storage/storage/src/index.ts) |
 | `@moonweaveai/dsh-subprocess-local` | — | [`packages/subprocess/subprocess-local/src/index.ts`](../packages/subprocess/subprocess-local/src/index.ts) |
-| `@moonweaveai/dsh-subprocess-ssh` | `ssh` | [`packages/ssh/subprocess-ssh/src/index.ts`](../packages/ssh/subprocess-ssh/src/index.ts) |
 | `@moonweaveai/dsh-terminal` | — | [`packages/terminal/terminal/src/index.ts`](../packages/terminal/terminal/src/index.ts) |
 | `@moonweaveai/dsh-tool-call-timeout-policy` | `tools` | [`packages/guard/timeout-policy/src/index.ts`](../packages/guard/timeout-policy/src/index.ts) |
 | `@moonweaveai/dsh-tool-cordis` | `tools` · `cordisInspect` | [`packages/extensions/tool-cordis/src/index.ts`](../packages/extensions/tool-cordis/src/index.ts) |

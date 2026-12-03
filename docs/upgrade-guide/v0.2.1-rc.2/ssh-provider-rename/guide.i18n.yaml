@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.1-rc.2/ssh-provider-rename/guide.md
+/:
+  en: a14a7dd745fe91d6
+  zh: d747a328d326f766
+/ssh-provider-packages-renamed-to-remote-helper:
+  en: 8c7376fd6176efdb
+  zh: 5f6d207ba20b7b63
+/ssh-provider-packages-renamed-to-remote-helper/change:
+  en: 2e4edaad625b7f8b
+  zh: c6a9c8e53821b9eb
+/ssh-provider-packages-renamed-to-remote-helper/migration:
+  en: 52100e978f3be002
+  zh: 2680ef5e35808e29

@@ -461,10 +461,11 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 
 | Package | Config | Description |
 |---|---|---|
-| `@moonweaveai/dsh-fs-ssh` | no | Filesystem provider over the shared POSIX SSH helper |
-| `@moonweaveai/dsh-sandbox-ssh` | no | Remote POSIX sandbox argv provider over the shared SSH helper |
+| `@moonweaveai/dsh-fs-remote-helper` | yes | Filesystem provider over a named remote-helper connection |
+| `@moonweaveai/dsh-remote-helper` | no | Transport-agnostic remote helper protocol, stream authentication, verification, lease management and transport registry |
+| `@moonweaveai/dsh-sandbox-remote-helper` | yes | Remote POSIX sandbox argv provider over a named remote-helper connection |
 | `@moonweaveai/dsh-ssh` | yes | Shared OpenSSH connection and versioned POSIX remote helper |
-| `@moonweaveai/dsh-subprocess-ssh` | no | Subprocess and terminal provider over the shared POSIX SSH helper |
+| `@moonweaveai/dsh-subprocess-remote-helper` | yes | Subprocess and terminal provider over a named remote-helper connection |
 
 ## storage
 
