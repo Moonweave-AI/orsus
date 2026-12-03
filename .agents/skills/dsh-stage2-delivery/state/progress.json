@@ -134,13 +134,13 @@
   "S1-3-fix-1": {
    "branch": "s2/S1/S1-3-fix-1",
    "merged": "2026-12-03"
+  },
+  "S1-4": {
+   "branch": "s2/S1/S1-4",
+   "merged": "2026-12-03"
   }
  },
  "inProgress": {
-  "S1-4": {
-   "branch": "s2/S1/S1-4",
-   "started": "2026-12-03"
-  },
   "S1-5": {
    "branch": "s2/S1/S1-5",
    "started": "2026-12-03"
@@ -397,6 +397,11 @@
    "date": "2026-12-03",
    "event": "lead",
    "detail": "Builders now run focused checks on their own package (decisions.md); S1-5 merge undone pending S1-5-fix-1; S1-4 sent back for checks"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "merged",
+   "detail": "S1-4 Docker-compatible provider (Engine API over node:http, rootless defaults, internal network; e2e self-skip without runtime; 100% package coverage)"
   }
  ]
 }
