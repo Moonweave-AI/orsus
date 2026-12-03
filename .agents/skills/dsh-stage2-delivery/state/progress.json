@@ -196,7 +196,12 @@
    "merged": "2026-12-03"
   }
  },
- "inProgress": {},
+ "inProgress": {
+  "S1-10-fix-3": {
+   "branch": "s2/S1/S1-10-fix-3",
+   "started": "2026-12-03"
+  }
+ },
  "parked": {
   "S0-5": {
    "condition": "owner decision",
