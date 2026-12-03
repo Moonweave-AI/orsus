@@ -673,6 +673,21 @@ export function planCollabWave(request: CollabDispatchRequest, options: PlanColl
   }
 }
 
+/** The plan fields of a wave step, copied so the tracked state shares no arrays with the plan. */
+function stepPlanFields(step: CollabWaveStep): CollabWaveStep {
+  return {
+    stepId: step.stepId,
+    title: step.title,
+    assignee: step.assignee,
+    ...(step.assigneeName === undefined ? {} : { assigneeName: step.assigneeName }),
+    objective: step.objective,
+    dependsOn: [...step.dependsOn],
+    ...(step.writeScopes === undefined ? {} : { writeScopes: [...step.writeScopes] }),
+    ...(step.humanPrompt === undefined ? {} : { humanPrompt: step.humanPrompt }),
+    ...(step.expectedArtifact === undefined ? {} : { expectedArtifact: step.expectedArtifact }),
+  }
+}
+
 function isTerminalWaveStatus(status: WorkNodeStatus): boolean {
   return status === 'done' || status === 'stopped' || status === 'failed'
 }
@@ -702,15 +717,7 @@ function snapshotOf(wave: InternalWaveRecord): CollabWaveSnapshot {
     status: wave.status,
     synthesisMode: wave.synthesisMode,
     steps: wave.steps.map((step): CollabWaveStepState => ({
-      stepId: step.stepId,
-      title: step.title,
-      assignee: step.assignee,
-      ...(step.assigneeName === undefined ? {} : { assigneeName: step.assigneeName }),
-      objective: step.objective,
-      dependsOn: [...step.dependsOn],
-      ...(step.writeScopes === undefined ? {} : { writeScopes: [...step.writeScopes] }),
-      ...(step.humanPrompt === undefined ? {} : { humanPrompt: step.humanPrompt }),
-      ...(step.expectedArtifact === undefined ? {} : { expectedArtifact: step.expectedArtifact }),
+      ...stepPlanFields(step),
       status: step.status,
       ...(step.startedAt === undefined ? {} : { startedAt: step.startedAt }),
       ...(step.endedAt === undefined ? {} : { endedAt: step.endedAt }),
@@ -1230,15 +1237,7 @@ export function createCollabCoordinator(ctx: Context, c: CommsContext): CollabCo
   ): InternalWaveRecord => {
     const now = c.now()
     const steps: InternalStepState[] = plan.steps.map(step => ({
-      stepId: step.stepId,
-      title: step.title,
-      assignee: step.assignee,
-      ...(step.assigneeName === undefined ? {} : { assigneeName: step.assigneeName }),
-      objective: step.objective,
-      dependsOn: [...step.dependsOn],
-      ...(step.writeScopes === undefined ? {} : { writeScopes: [...step.writeScopes] }),
-      ...(step.humanPrompt === undefined ? {} : { humanPrompt: step.humanPrompt }),
-      ...(step.expectedArtifact === undefined ? {} : { expectedArtifact: step.expectedArtifact }),
+      ...stepPlanFields(step),
       status: 'todo',
     }))
     return {
