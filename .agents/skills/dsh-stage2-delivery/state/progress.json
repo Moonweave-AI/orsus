@@ -302,6 +302,16 @@
   },
   "G-S0-fix-15": {
    "reason": "G-S0 unified check: lint and doc-sync failures"
+  },
+  "S1-8b": {
+   "reason": "S1-8 follow-up: per-Agent isolate group in agent-preset-registry that mounts fs-remote-helper, subprocess-remote-helper and sandbox-remote-helper on the environment:<agentId> connection",
+   "deps": [
+    "S1-8"
+   ],
+   "paths": [
+    "packages/preset/agent-preset-registry"
+   ],
+   "status": "pending"
   }
  },
  "approvedDecisions": {
@@ -410,6 +420,11 @@
    "date": "2026-12-03",
    "event": "merged",
    "detail": "S1-4 Docker-compatible provider (Engine API over node:http, rootless defaults, internal network; e2e self-skip without runtime; 100% package coverage)"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "lead",
+   "detail": "S1-8 scope widened to package.json deps and pnpm install --offline (not hand-edited lockfile); S1-8b queued for per-Agent provider mounting"
   }
  ]
 }
