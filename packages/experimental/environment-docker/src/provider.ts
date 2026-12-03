@@ -11,6 +11,8 @@ import {
   EnvironmentError,
   EnvironmentId,
   gateHelperConnection,
+  openSingleFlight,
+  waitUnlessAborted,
   type EnvironmentProvider,
   type EnvironmentSpec,
   type EnvironmentStats,
@@ -501,15 +503,7 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
    */
   private openHelper(instance: DockerInstance, signal?: AbortSignal): Promise<HelperConnection> {
     if (instance.helper !== undefined) return Promise.resolve(instance.helper)
-    if (instance.opening === undefined) {
-      const openAbort = new AbortController()
-      instance.openAbort = openAbort
-      instance.opening = this.openOnce(instance, openAbort.signal).finally(() => {
-        instance.opening = undefined
-        instance.openAbort = undefined
-      })
-    }
-    return waitUnlessAborted(instance.opening, signal)
+    return openSingleFlight(instance, openSignal => this.openOnce(instance, openSignal), signal)
   }
 
   private async openOnce(instance: DockerInstance, signal: AbortSignal): Promise<HelperConnection> {
@@ -585,18 +579,5 @@ async function attempt(failures: unknown[], work: () => Promise<void>): Promise<
     await work()
   } catch (error: unknown) {
     failures.push(error)
-  }
-}
-
-/** Reject when `signal` aborts while `promise` is pending, without cancelling `promise`. */
-async function waitUnlessAborted<T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
-  if (signal === undefined) return await promise
-  const aborted = Promise.withResolvers<never>()
-  const onAbort = (): void => { aborted.reject(abortErrorOf(signal)) }
-  signal.addEventListener('abort', onAbort, { once: true })
-  try {
-    return await Promise.race([promise, aborted.promise])
-  } finally {
-    signal.removeEventListener('abort', onAbort)
   }
 }

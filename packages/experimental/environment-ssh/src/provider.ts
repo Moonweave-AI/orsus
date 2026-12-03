@@ -8,6 +8,7 @@ import {
   abortErrorOf,
   EnvironmentError,
   gateHelperConnection,
+  openSingleFlight,
   type EnvironmentId,
   type EnvironmentProvider,
   type EnvironmentSpec,
@@ -315,15 +316,7 @@ export class SshEnvironmentProvider implements EnvironmentProvider {
         { environmentId: instance.id, provider: this.kind },
       )
     }
-    if (instance.opening === undefined) {
-      const openAbort = new AbortController()
-      instance.openAbort = openAbort
-      instance.opening = this.openOnce(instance, config, openAbort.signal).finally(() => {
-        instance.opening = undefined
-        instance.openAbort = undefined
-      })
-    }
-    return waitUnlessAborted(instance.opening, signal)
+    return openSingleFlight(instance, openSignal => this.openOnce(instance, config, openSignal), signal)
   }
 
   private async openOnce(instance: SshInstance, config: SshAliasConfig, signal: AbortSignal): Promise<SshHelperLink> {
@@ -356,19 +349,6 @@ export class SshEnvironmentProvider implements EnvironmentProvider {
     instance.link = undefined
     await link?.dispose()
   }
-}
-
-/** Reject when `signal` aborts while `promise` is pending, without cancelling `promise`. */
-function waitUnlessAborted<T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
-  if (signal === undefined) return promise
-  const settled = Promise.withResolvers<T>()
-  const onAbort = (): void => { settled.reject(abortErrorOf(signal)) }
-  signal.addEventListener('abort', onAbort, { once: true })
-  promise.then(
-    (value) => { signal.removeEventListener('abort', onAbort); settled.resolve(value) },
-    (error: unknown) => { signal.removeEventListener('abort', onAbort); settled.reject(error) },
-  )
-  return settled.promise
 }
 
 function newInstance(
