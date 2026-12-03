@@ -219,6 +219,27 @@ describe('rich body', () => {
     expect(s.controller.ui.getSnapshot().docId).toBe('notes')
   })
 
+  it('renders page and wiki chips with the emoji, image and colored icon of the linked doc', async () => {
+    const body = [
+      '[](mention:agent-zed) [](page:emoji) [](page:pic) [](page:tint) [](page:missing) [[Emoji Doc]] [[tint|Alias]] [[gone]] [[Hidden Doc]]',
+    ].join('\n')
+    const s = setup([
+      doc('plan', { body }),
+      doc('emoji', { parent: 'plan', title: 'Emoji Doc', icon: '🚀' }),
+      doc('pic', { parent: 'plan', title: 'Pic Doc', icon: 'icon:img:https://example.test/a.png' }),
+      doc('tint', { parent: 'plan', title: 'Tint Doc', icon: 'icon:lucide:star:red' }),
+      doc('hidden', { parent: 'plan', title: 'Hidden Doc', trashed: true }),
+    ])
+    mount(s)
+    await screen.findByLabelText('plan')
+    const text = document.querySelector<HTMLElement>('[data-be-row][data-id="b0"] [data-be-text]')!.textContent
+    expect(text).toContain('agent-zed')
+    expect(text).toContain('Emoji Doc')
+    expect(text).toContain('Alias')
+    expect(text).toContain('Hidden Doc')
+    expect(document.querySelector('img[src="https://example.test/a.png"]')).not.toBeNull()
+  })
+
   it('edits status, project, owner, and goal metadata properties through setDocMeta', async () => {
     const s = setup([doc('plan', { by: 'ana', status: 'draft', project: 'Launch', goal: 'Ship v2.0', created: NOW - 86_400_000 })])
     mount(s)

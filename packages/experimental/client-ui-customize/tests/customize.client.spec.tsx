@@ -633,3 +633,68 @@ describe('Structured tools, config slots, Feeds pill, Marketplace, and deep-link
     await waitFor(() => { expect(commands.install).toHaveBeenCalledWith('https://github.com/org/ext.git', { spec: 'https://github.com/org/ext.git' }) })
   })
 })
+
+describe('Shelf cards and detail pages for uncommon item states', () => {
+  it('shows plugin errors, installs from the connector shelf, and falls back to the connector label', async () => {
+    const commands = mount(model({
+      plugins: [
+        plugin({ id: 'broken', name: 'Broken', error: 'Failed to start' }),
+        plugin({ id: 'blank', name: 'Blank error', error: '' }),
+      ],
+      connectors: [
+        plugin({ id: 'mcp:figma', kind: 'connector', name: 'Figma', installed: false, on: false, desc: '' }),
+      ],
+    }))
+    expect(screen.getByText('Failed to start')).toBeTruthy()
+    expect(screen.getAllByText(en.connector).length).toBeGreaterThan(0)
+    fireEvent.click(screen.getByRole('button', { name: en.connect }))
+    await waitFor(() => { expect(commands.install).toHaveBeenCalledWith('mcp:figma') })
+  })
+
+  it('shows source and transport on plugin pages for a community plugin and a stdio connector', () => {
+    mount(model({ connectors: [plugin({ id: 'mcp:local', kind: 'connector', name: 'Local', transport: 'stdio' })] }))
+    fireEvent.click(screen.getByRole('button', { name: 'Release helper' }))
+    expect(screen.getAllByText(en.space).length).toBeGreaterThan(0)
+    fireEvent.click(screen.getByRole('button', { name: en.backToCustomize }))
+    fireEvent.click(screen.getByRole('button', { name: 'Local' }))
+    expect(screen.getAllByText(en.connectorTransportStdio).length).toBeGreaterThan(0)
+  })
+
+  it('turns a skill on from its shelf card, opens a disabled skill page, and reports an empty skill search', async () => {
+    const commands = mount(model())
+    clickFilter(en.filterSkills)
+    fireEvent.click(screen.getByRole('switch', { name: 'Enable mine' }))
+    await waitFor(() => { expect(commands.setSkillOn).toHaveBeenCalledWith('s3', true) })
+    fireEvent.click(screen.getByRole('button', { name: 'mine' }))
+    expect(screen.getAllByText(en.disabled).length).toBeGreaterThan(0)
+    fireEvent.click(screen.getByRole('button', { name: en.backToCustomize }))
+    fireEvent.change(screen.getByLabelText(en.search), { target: { value: 'zzz' } })
+    expect(screen.getByText('No skills match “zzz”')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: en.newSkill }))
+    expect(screen.getByRole('dialog')).toBeTruthy()
+  })
+
+  it('installs a remote market entry from the marketplace card, with its package spec', async () => {
+    const market: MarketClient = {
+      search: vi.fn(async () => [
+        { id: 'remote-a', name: 'Remote A', desc: 'Remote', installed: false, official: true, spec: 'remote-a@1' },
+        { id: 'remote-b', name: 'Remote B', desc: 'Remote', installed: false, official: false },
+      ]),
+    }
+    const commands = {
+      reload: vi.fn(), setEnabled: vi.fn(async () => ok), install: vi.fn(async () => ok), remove: vi.fn(async () => ok), reauth: vi.fn(async () => ok),
+    }
+    render(<Customize t={t} useModel={select => select(model())} commands={commands as never} market={market} />)
+    switchView(en.viewMarketplace)
+    const bundle = await screen.findByRole('button', { name: 'arXiv' })
+    fireEvent.click(within(bundle.parentElement!).getByRole('button', { name: en.install }))
+    await waitFor(() => { expect(commands.install).toHaveBeenCalledWith('arxiv') })
+    const card = await screen.findByRole('button', { name: 'Remote A' })
+    fireEvent.click(within(card.parentElement!).getByRole('button', { name: en.install }))
+    await waitFor(() => { expect(commands.install).toHaveBeenCalledWith('remote-a', { spec: 'remote-a@1' }) })
+    fireEvent.click(within(screen.getByRole('button', { name: 'Remote B' }).parentElement!).getByRole('button', { name: en.install }))
+    await waitFor(() => { expect(commands.install).toHaveBeenCalledWith('remote-b') })
+    fireEvent.click(screen.getByRole('button', { name: 'Remote B' }))
+    expect(screen.getByRole('heading', { name: 'Remote B' })).toBeTruthy()
+  })
+})

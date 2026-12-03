@@ -593,3 +593,52 @@ it('preserves a failed draft when its status text is clicked, then retries after
   expect(f.edit).toHaveBeenLastCalledWith({ type: 'set', id: 'settings.open', binding: { code: 'Period', modifiers: ['shift', 'meta'] } }, f.config.getSnapshot().revision)
   expect(screen.queryByRole('group', { name: 'Open settings' })).toBeNull()
 })
+
+function embeddedFixture() {
+  const store = createShortcutsStore().create()
+  const catalog = createSnapshotStore<readonly ShortcutCatalogEntry[]>([
+    { id: 'settings.open' as ShortcutCommandId, label: 'Open settings', aliases: [],
+      binding: { code: 'Comma', modifiers: ['shift', 'meta'] }, modified: false,
+      conflicts: [], issue: null, keys: ['⇧', '⌘', ','], aria: 'Shift+Meta+,' },
+  ])
+  const config = createSnapshotStore<ShortcutConfigSnapshot>({ ...initialShortcutConfig(), status: 'ready' })
+  const edit = vi.fn<Parameters<typeof ShortcutReference>[0]['edit']>(async () => ({ status: 'saved', snapshot: config.getSnapshot() }))
+  const props = { actions: store.actions, useStore: bindSnapshotSelector(store), useCatalog: bindSnapshotSelector(catalog),
+    useConfig: bindSnapshotSelector(config),
+    useFixedCatalog: bindSnapshotSelector(createSnapshotStore<readonly ShortcutFixedCatalogEntry[]>([])),
+    runtime: 'web', platform: 'macos', edit, recording: async () => {}, describeBinding, t: makeTranslate(en), embedded: true,
+  } as Parameters<typeof ShortcutReference>[0]
+  store.actions.open()
+  render(<ShortcutReference {...props} />)
+  fireEvent.click(screen.getByRole('button', { name: en['import-action'] }))
+  return { edit, json: screen.getByLabelText(en['io-json-label']) }
+}
+
+it('imports known shortcut overrides, resets null entries and reports skipped unknown ids', async () => {
+  const { edit, json } = embeddedFixture()
+  const binding = { code: 'KeyK', modifiers: ['meta'] }
+  fireEvent.change(json, { target: { value: JSON.stringify({ 'settings.open': binding, 'missing.command': null }) } })
+  expect(screen.getByRole('status').textContent).toContain('missing.command')
+  await act(async () => { fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en['import-action'] })) })
+  expect(edit).toHaveBeenCalledExactlyOnceWith({ type: 'set', id: 'settings.open', binding }, expect.anything())
+  expect(screen.getByText('Shortcuts imported (skipped 1 unknown)')).toBeTruthy()
+})
+
+it('resets a shortcut when the imported binding is null and ignores malformed bindings', async () => {
+  const { edit, json } = embeddedFixture()
+  fireEvent.change(json, { target: { value: JSON.stringify({ 'settings.open': null }) } })
+  await act(async () => { fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en['import-action'] })) })
+  expect(edit).toHaveBeenCalledExactlyOnceWith({ type: 'reset', id: 'settings.open' }, expect.anything())
+  expect(screen.getByText(en['io-imported'])).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: en['import-action'] }))
+  fireEvent.change(screen.getByLabelText(en['io-json-label']), { target: { value: JSON.stringify({ 'settings.open': { code: 1 } }) } })
+  expect(within(screen.getByRole('dialog')).getByRole('button', { name: en['import-action'] }).hasAttribute('disabled')).toBe(true)
+})
+
+it('rejects import text that is not a JSON object', () => {
+  const { json } = embeddedFixture()
+  for (const text of ['[]', 'null', '{broken']) {
+    fireEvent.change(json, { target: { value: text } })
+    expect(screen.getByRole('alert').textContent).toBe(en['io-invalid-json'])
+  }
+})

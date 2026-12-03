@@ -179,13 +179,12 @@ export function DocPage(props: DocPageProps): ReactNode {
   const docReferenceChip = (
     kind: 'page' | 'wiki',
     label: string,
-    target: string,
     linked: DocEntity | undefined,
   ): lab.InlineChipSpec => {
     const parsedIcon = parseDocIcon(linked?.icon)
     return {
       kind,
-      label: label || linked?.title || target,
+      label,
       ...(parsedIcon?.kind === 'emoji' ? { iconEmoji: parsedIcon.value } : {}),
       ...(parsedIcon?.kind === 'image' ? { iconImage: parsedIcon.src } : {}),
       ...(parsedIcon?.kind === 'lucide' && parsedIcon.hex ? { iconColor: parsedIcon.hex } : {}),
@@ -211,12 +210,12 @@ export function DocPage(props: DocPageProps): ReactNode {
         return { kind: 'file', label: token.label, title: token.target }
       case 'page': {
         const linked = docs.find(candidate => candidate.id === token.target)
-        return docReferenceChip('page', token.label, token.target, linked)
+        return docReferenceChip('page', token.label, linked)
       }
       case 'wiki': {
         const needle = token.target.trim().toLowerCase()
         const linked = docs.find(candidate => candidate.trashed !== true && (candidate.id === token.target || candidate.title.trim().toLowerCase() === needle))
-        return docReferenceChip('wiki', token.label, token.target, linked)
+        return docReferenceChip('wiki', token.label, linked)
       }
       case 'task':
         return { kind: 'task', label: token.label }

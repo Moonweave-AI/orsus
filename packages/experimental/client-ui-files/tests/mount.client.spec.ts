@@ -6,7 +6,7 @@ import { apply as applyHost } from '../src/index.ts'
 import { apply, FILES_PANEL_ID, inject } from '../src/client/index.ts'
 import { runtime } from '../src/client/runtime.tsx'
 
-async function mounted(get: (request: unknown) => unknown) {
+async function mounted(get: (request: unknown) => unknown, provide?: (ctx: Context) => void) {
   const ctx = new Context()
   const selectPanel = vi.fn()
   const registered: string[] = []
@@ -15,6 +15,7 @@ async function mounted(get: (request: unknown) => unknown) {
   ctx.provide('workspaceStore', { view: () => ({ items: [] }) } as never)
   ctx.provide('remote', { workspace: { get: (request: unknown) => Promise.resolve(get(request)) } } as never)
   ctx.provide('remote.workspace', {} as never)
+  provide?.(ctx)
   const locale = new LocaleRuntime(ctx)
   ctx.provide('locale', locale)
   await ctx.plugin(SlotRegistry).await()
@@ -61,6 +62,54 @@ describe('Files registration', () => {
     expect(selectPanel).toHaveBeenCalledWith(FILES_PANEL_ID)
     expect(rt.locale()).toBe('en')
     await fork.dispose()
+  })
+
+  it('opens folder settings through the space navigator, the setup navigator, or nothing', async () => {
+    const navigate = vi.fn()
+    const first = await mounted(() => ({ ok: false }), (ctx) => { ctx.provide('uiSpace', { navigate } as never) })
+    runtime().openFolderSettings?.()
+    expect(navigate).toHaveBeenCalledWith('mounts')
+    await first.fork.dispose()
+
+    const navigateSetup = vi.fn()
+    const second = await mounted(() => ({ ok: false }), (ctx) => { ctx.provide('uiSpaceNavigateSetup', navigateSetup as never) })
+    runtime().openFolderSettings?.()
+    expect(navigateSetup).toHaveBeenCalledWith('settings')
+    await second.fork.dispose()
+
+    const third = await mounted(() => ({ ok: false }))
+    expect(() => { runtime().openFolderSettings?.() }).not.toThrow()
+    await third.fork.dispose()
+  })
+
+  it('reports whether the space has mounts, and nothing while it cannot tell', async () => {
+    const snapshot = vi.fn(async () => ({ ok: true as const, value: { mounts: [{}] } }))
+    const members = { getSnapshot: () => ({ spaceId: 'sp1' }) }
+    const known = await mounted(() => ({ ok: false }), (ctx) => {
+      ctx.provide('uiSpaceMembers', members as never)
+      ctx.provide('remote.space', { snapshot } as never)
+    })
+    expect(await runtime().hasMounts?.()).toBe(true)
+    expect(snapshot).toHaveBeenCalledWith({ spaceId: 'sp1' })
+    expect(runtime().spaceId()).toBe('sp1')
+    await known.fork.dispose()
+
+    const none = await mounted(() => ({ ok: false }))
+    expect(await runtime().hasMounts?.()).toBeUndefined()
+    await none.fork.dispose()
+
+    const noRemote = await mounted(() => ({ ok: false }), (ctx) => { ctx.provide('uiSpaceMembers', members as never) })
+    expect(await runtime().hasMounts?.()).toBeUndefined()
+    await noRemote.fork.dispose()
+
+    for (const reply of [{ ok: false as const }, { ok: true as const, value: {} }]) {
+      const refused = await mounted(() => ({ ok: false }), (ctx) => {
+        ctx.provide('uiSpaceMembers', members as never)
+        ctx.provide('remote.space', { snapshot: async () => reply } as never)
+      })
+      expect(await runtime().hasMounts?.()).toBeUndefined()
+      await refused.fork.dispose()
+    }
   })
 
   it('falls back to the raw class name when a CSS module has no entry', async () => {
