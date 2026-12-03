@@ -14,10 +14,16 @@ import z from '@moonweaveai/schemastery'
 import { HostEnvironmentProvider, hydrateProviderRecords } from './host-provider.ts'
 import { openEnvironmentDomain } from './schema.ts'
 import { EnvironmentServiceImpl, parseImageRef } from './service.ts'
-import type { EgressPosture, EnvironmentService, ImageRef } from './types.ts'
+import type { EnvironmentService } from './host-types.ts'
+import type { ImageRef } from './ids.ts'
+import type { EgressPosture } from './types.ts'
 
-export * from './types.ts'
+export * from './ids.ts'
+export type * from './types.ts'
+export type * from './host-types.ts'
+export * from './connection-gate.ts'
 export * from './errors.ts'
+export * from './lifecycle-gate.ts'
 export * from './schema.ts'
 export * from './capacity.ts'
 export * from './host-provider.ts'
@@ -209,31 +215,33 @@ async function start(ctx: Context, config: Config, options: EnvironmentPluginOpt
     defaultEgressPosture: config.defaultEgressPosture,
   }, options.clock)
 
+  // Everything between opening the domain and registering teardown can fail or find the fiber
+  // already disposed; the service timers and the domain reservation must not outlive that.
   try {
     await service.initialize()
+    const hostProvider = new HostEnvironmentProvider({
+      readProviders: () => ({
+        fs: ctx.get('fs'),
+        subprocess: ctx.get('subprocess'),
+        sandbox: ctx.get('sandbox'),
+      }),
+      ...(options.hostWorkspacePath === undefined ? {} : { workspacePath: options.hostWorkspacePath }),
+    })
+    hydrateProviderRecords(service.list({ provider: 'host' }), hostProvider)
+
+    // Cordis runs the yielded disposers in reverse: the service is withdrawn from dependents first,
+    // then the host provider unregisters, and only then do the service and domain close.
+    ctx.effect(function* () {
+      yield async () => {
+        await service.dispose()
+        await domain.close()
+      }
+      yield service.registerProvider(hostProvider)
+      yield ctx.provide('environments', service)
+    }, 'environment.service')
   } catch (error: unknown) {
     await service.dispose()
     await domain.close()
     throw error
   }
-
-  const hostProvider = new HostEnvironmentProvider({
-    readProviders: () => ({
-      fs: ctx.get('fs'),
-      subprocess: ctx.get('subprocess'),
-      sandbox: ctx.get('sandbox'),
-    }),
-    ...(options.hostWorkspacePath === undefined ? {} : { workspacePath: options.hostWorkspacePath }),
-  })
-
-  hydrateProviderRecords(service.list({ provider: 'host' }), hostProvider)
-
-  ctx.effect(function* () {
-    yield service.registerProvider(hostProvider)
-    yield ctx.provide('environments', service)
-    yield async () => {
-      await service.dispose()
-      await domain.close()
-    }
-  }, 'environment.service')
 }

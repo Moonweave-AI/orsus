@@ -9,14 +9,14 @@
   en: 91468445b5323664
   zh: 73bd3aae8884839d
 /agent-environments/lifecycle-state-machine:
-  en: 97ac66e108e61da9
-  zh: 845917cccf7613fa
+  en: e06b9c1ced5313fe
+  zh: ac027b56b505fa0d
 /agent-environments/provider-selection-and-isolation:
-  en: a93a5c3d021b80e0
-  zh: 72d3946e350507a9
+  en: c8264247f658373d
+  zh: 483e8542286c2c30
 /agent-environments/leases-idle-suspend-and-host-limits:
-  en: 77655672366cf635
-  zh: e308c3749583fc6b
+  en: 91cf13f00c315e91
+  zh: 489dee727096d8f6
 /agent-environments/error-codes:
   en: df7ecc4e6a0eabc6
   zh: a5bd0f8a81cabda9

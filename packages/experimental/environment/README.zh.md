@@ -61,7 +61,7 @@ kind: "package-reference"
 | `defaultGpus` | `0` | `resolve()` 补全的默认 GPU 数。 |
 | `defaultEgressPosture` | `'balanced'` | `resolve()` 为非 `host` 提供方补全的默认出站网络策略（`host` 为 `'disabled'`）。 |
 
-本插件依赖 `storageDomain`。未知配置键、重复或空白提供方名称、`null` 值、越界限额及未锁定摘要的 `defaultImage` 均在加载阶段失败。
+本插件依赖 `storageDomain`。未知配置键、重复或空白提供方名称、越界限额、值为 `null` 的 `defaultImage` 及未锁定摘要的 `defaultImage` 均在加载阶段失败。
 
 ### 使用服务
 
@@ -76,7 +76,7 @@ kind: "package-reference"
 | `restore(id, snapshot, actor, signal?)` | 通过提供方将环境恢复到已保存快照并递增 `revision`。 |
 | `suspend(id, options?)` | 挂起运行中的环境（优先调用 `pause()`，缺省时回退到 `stop()`），释放容量槽位并唤醒排队租约。存在活跃租约时默认拒绝，除非传入 `force: true`。 |
 | `destroy(id, actor, { keepVolumes }, signal?)` | 取消排队等待者、使活跃租约过期、停止并移除提供方实例，并将记录标记为 `destroyed`。 |
-| `updateRecord(id, expectedRevision, patch)` | 基于 `revision` 执行比较并交换以更新可变规格字段；遇到并发修改时抛出 `ENVIRONMENT_CONFLICT`。 |
+| `updateRecord(id, expectedRevision, patch)` | 基于 `revision` 执行比较并交换以更新可变规格字段；遇到并发修改时抛出 `ENVIRONMENT_CONFLICT`。环境运行期间修改 `image`、`volumes` 或 `resources` 会以 `ENVIRONMENT_INVALID_STATE` 失败；`resources.memoryMiB` 超过 `maxTotalMemoryMiB` 会以 `ENVIRONMENT_CAPACITY` 失败。 |
 | `get(id)` / `list(filter?)` | 按 id 读取单条记录，或按 `owner`、`ownerKind`、`provider`、`state` 筛选列表。 |
 | `getSnapshot(id)` / `listSnapshots(environmentId)` | 读取单个快照或列出指定环境的全部快照。 |
 | `listLeases(environmentId?)` / `activeLeaseCount(id)` | 列出持久租约行或读取进程内活跃租约引用计数。 |
@@ -92,6 +92,12 @@ kind: "package-reference"
 
 **租约与容量队列。** 租约按环境引用计数。并发到达的首批租约合并到同一次 `provider.start()` 调用中，不重复占用宿主机容量。最后一个租约释放后启动 `idleSuspendMinutes` 计时器；到期前再次获取租约会取消该计时器。当 `maxRunningEnvironments` 或 `maxTotalMemoryMiB` 饱和时，启动请求进入等待队列，`work` 优先于 `heartbeat`，同优先级按先来先服务排队。单个环境的 `memoryMiB` 超过 `maxTotalMemoryMiB` 时会立即以 `ENVIRONMENT_CAPACITY` 失败。插件卸载时，排队等待者收到 `ENVIRONMENT_CLOSED`，活跃租约过期并关闭连接，在途写入排空后再关闭存储域。
 
+**生命周期串行化。** 同一环境的租约启动、挂起、销毁、快照、恢复与 `updateRecord` 逐个执行。仅当环境运行中或其启动正在进行时才占用容量，因此启动失败或被取消、挂起与销毁都会释放容量。`updateRecord` 在写入前调用提供方可选的 `reconfigure()`，使调度器状态、空闲计时器与提供方规格保持一致；存在活动租约时，`restore()` 以 `ENVIRONMENT_INVALID_STATE` 失败。启动失败会使 `stopped` 或 `suspended` 环境转为 `failed`。
+
+**连接。** 租约连接为 `{ kind: 'host', providers }` 或 `{ kind: 'remote-helper', transport, connection, close() }`，其中 `connection` 是 `@moonweaveai/dsh-remote-helper` 的 `RemoteHelperConnection`（`ready`、`ptcLaunch`、`request()`、`connectStream()`、`dispose()`）。租约结束后发起的调用以 `ENVIRONMENT_LEASE_EXPIRED` 失败；请通过释放租约结束使用。
+
+**校验与恢复。** 卷名匹配 `[A-Za-z0-9][A-Za-z0-9_.-]*`；挂载路径唯一、为绝对路径且已规范化，并避开 `/`、`/opt/cantilune` 与 `/run/cantilune-helper`。镜像引用为 `name@sha256:<64 位十六进制>` 或 `name@sha512:<128 位十六进制>`。启动时，上次进程遗留的 `provisioning` 记录转为 `failed`，并带有重启原因 `failureReason`。
+
 <a id="further-exploration"></a>
 ## 延伸阅读
 
@@ -105,7 +111,7 @@ kind: "package-reference"
 
 #### 模型看到什么
 
-本服务层不直接注册提示词文本或工具 schema。下游绑定插件与模型工具通过已记录的 Session 事件和工具结果向模型呈现环境事实。
+`ctx.environments` 服务层不直接注册提示词文本或工具 schema。下游绑定插件与模型工具通过已记录的 Session 事件和工具结果向模型呈现环境事实。
 
 #### Token 影响
 
@@ -119,7 +125,7 @@ kind: "package-reference"
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **隔离运行时提供方位于独立包中。** 本包提供 `ctx.environments` 服务与内置 `host` 提供方（`isolation: 'same-world'`）；容器、虚拟机与 SSH 提供方（`environment-docker`、`environment-apple-container`、`environment-ssh`）通过 `registerProvider()` 注册。
+- **隔离运行时提供方位于独立包中。** 本包提供 `ctx.environments` 服务与内置 `host` 提供方（`isolation: 'same-world'`）；`ssh` 提供方位于 `environment-ssh`，容器与虚拟机提供方（`environment-docker`、`environment-apple-container`）为独立包；它们均通过 `registerProvider()` 注册。
 - **尚未包含自动销毁清扫任务。** 每条环境记录已校验并持久化 `destroyAfterDays` 与 `guiIdleStopMinutes`；后台销毁清扫与惰性 GUI 停止定时器归属后续生命周期控制工作包。
 - **尚未包含 preset 绑定与模型工具。** 智能体 realm 挂载（`environment-binding`）、Session 事件（`environment/bound`、`environment/changed`）与 `environment` 模型工具在后续工作包交付。
 - **`host` 提供方不支持快照。** 对 `host` 环境调用 `snapshot()` 或 `restore()` 会返回 `ENVIRONMENT_UNSUPPORTED_OPERATION`。

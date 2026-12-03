@@ -7,6 +7,7 @@
 import {
   abortErrorOf,
   EnvironmentError,
+  gateHelperConnection,
   type EnvironmentId,
   type EnvironmentProvider,
   type EnvironmentSpec,
@@ -22,11 +23,14 @@ interface SshInstance {
   readonly id: EnvironmentId
   readonly instanceId: string
   readonly alias: string
-  readonly spec: EnvironmentSpec
+  spec: EnvironmentSpec
   /** `true` between `start()` and `stop()`, and after hydrating a record persisted as running. */
   running: boolean
   link: SshHelperLink | undefined
+  /** Handshake in flight; shared by every caller and owned by the instance, never by one caller's signal. */
   opening: Promise<SshHelperLink> | undefined
+  /** Cancels `opening` when the instance is released. */
+  openAbort: AbortController | undefined
   readonly connections: Set<() => void>
 }
 
@@ -56,6 +60,7 @@ export class SshEnvironmentProvider implements EnvironmentProvider {
   private readonly aliases: ReadonlyMap<string, SshAliasConfig>
   private readonly links: SshHelperLinkFactory
   private readonly platform: NodeJS.Platform
+  private disposed = false
 
   /**
    * @param options - bound aliases, link factory, and client platform.
@@ -98,6 +103,7 @@ export class SshEnvironmentProvider implements EnvironmentProvider {
    */
   create(spec: EnvironmentSpec, id: EnvironmentId, signal?: AbortSignal): Promise<ProviderCreateResult> {
     if (signal?.aborted) return Promise.reject(abortErrorOf(signal))
+    if (this.disposed) return Promise.reject(this.closed())
     const alias = sshAliasOfImage(spec.image)
     const config = alias === undefined ? undefined : this.aliases.get(alias)
     if (alias === undefined || config === undefined) {
@@ -124,7 +130,8 @@ export class SshEnvironmentProvider implements EnvironmentProvider {
     const instance = this.require(id)
     instance.running = true
     try {
-      await this.openLink(instance, signal)
+      const link = await this.openLink(instance, signal)
+      if (instance.link !== link) throw this.releasedWhileOpening(instance)
     } catch (error: unknown) {
       instance.running = false
       throw error
@@ -161,6 +168,7 @@ export class SshEnvironmentProvider implements EnvironmentProvider {
    */
   async remove(id: string, _keepVolumes: boolean, signal?: AbortSignal): Promise<void> {
     if (signal?.aborted) throw abortErrorOf(signal)
+    if (this.disposed) throw this.closed()
     const instance = this.instances.get(id)
     if (instance === undefined) return
     try {
@@ -176,20 +184,16 @@ export class SshEnvironmentProvider implements EnvironmentProvider {
    * environment is suspended and leased again.
    * @param id - provider instance identifier.
    * @param signal - cancels connection establishment.
-   * @returns a connection forwarding `request()` to the helper link.
+   * @returns a connection whose helper connection forwards to the instance's shared helper link until closed.
    * @throws EnvironmentError `ENVIRONMENT_INVALID_STATE` when the instance is not running.
+   * @throws EnvironmentError `ENVIRONMENT_CLOSED` when the provider has been disposed.
    */
   async connect(id: string, signal?: AbortSignal): Promise<RemoteHelperConnection> {
     if (signal?.aborted) throw abortErrorOf(signal)
     const instance = this.require(id)
-    if (!instance.running) {
-      throw new EnvironmentError(
-        `SSH environment instance '${id}' is not running and cannot accept connections.`,
-        'ENVIRONMENT_INVALID_STATE',
-        { environmentId: instance.id, provider: this.kind, state: 'stopped' },
-      )
-    }
+    if (!instance.running) throw this.notRunning(instance)
     const link = await this.openLink(instance, signal)
+    if (instance.link !== link) throw this.releasedWhileOpening(instance)
     let closed = false
     const onClose = (): void => {
       closed = true
@@ -199,16 +203,12 @@ export class SshEnvironmentProvider implements EnvironmentProvider {
     return {
       kind: 'remote-helper',
       transport: 'ssh',
-      request: (method, params, requestSignal) => {
-        if (closed) {
-          return Promise.reject(new EnvironmentError(
-            `SSH connection to environment instance '${id}' is closed.`,
-            'ENVIRONMENT_INVALID_STATE',
-            { environmentId: instance.id, provider: this.kind, state: 'stopped' },
-          ))
-        }
-        return link.request(method, params, requestSignal)
-      },
+      connection: gateHelperConnection(link.connection, () => {
+        if (closed) throw this.notRunning(instance)
+      }, () => {
+        onClose()
+        return Promise.resolve()
+      }),
       close: () => {
         onClose()
         return Promise.resolve()
@@ -224,12 +224,25 @@ export class SshEnvironmentProvider implements EnvironmentProvider {
    */
   stats(id: string, signal?: AbortSignal): Promise<EnvironmentStats> {
     if (signal?.aborted) return Promise.reject(abortErrorOf(signal))
+    if (this.disposed) return Promise.reject(this.closed())
     const instance = this.instances.get(id)
     if (instance === undefined) return Promise.reject(notFound(id))
     return Promise.resolve({
       memoryMiB: instance.running ? instance.spec.resources.memoryMiB : 0,
       cpuSeconds: 0,
       running: instance.running,
+    })
+  }
+
+  /**
+   * Adopt the replaced resources of a non-running instance so `stats()` reports them.
+   * @param id - provider instance identifier.
+   * @param spec - complete specification the record holds after the update.
+   * @returns resolution once the instance holds `spec`.
+   */
+  reconfigure(id: string, spec: EnvironmentSpec): Promise<void> {
+    return Promise.resolve().then(() => {
+      this.require(id).spec = spec
     })
   }
 
@@ -248,11 +261,13 @@ export class SshEnvironmentProvider implements EnvironmentProvider {
   }
 
   /**
-   * Release every helper link and close every connection handle; records stay persisted.
-   * Instances persisted as running reconnect on their next {@link connect} after hydration.
+   * Cancel handshakes in flight, release every helper link, and close every connection handle; records stay
+   * persisted. Every later operation fails with `ENVIRONMENT_CLOSED`. Instances persisted as running reconnect
+   * on their next lease after hydration by a new provider.
    * @returns resolution once every link is released; rejects with the first release failure.
    */
   async dispose(): Promise<void> {
+    this.disposed = true
     const outcomes = await Promise.allSettled([...this.instances.values()].map(instance => this.release(instance)))
     this.instances.clear()
     const failed = outcomes.find(outcome => outcome.status === 'rejected')
@@ -260,34 +275,68 @@ export class SshEnvironmentProvider implements EnvironmentProvider {
   }
 
   private require(id: string): SshInstance {
+    if (this.disposed) throw this.closed()
     const instance = this.instances.get(id)
     if (instance === undefined) throw notFound(id)
     return instance
   }
 
-  private openLink(instance: SshInstance, signal?: AbortSignal): Promise<SshHelperLink> {
-    if (instance.link !== undefined) return Promise.resolve(instance.link)
+  private closed(): EnvironmentError {
+    return new EnvironmentError('SSH environment provider is closed.', 'ENVIRONMENT_CLOSED', { provider: this.kind })
+  }
+
+  private notRunning(instance: SshInstance): EnvironmentError {
+    return new EnvironmentError(
+      `SSH environment instance '${instance.instanceId}' is not running and cannot accept connections.`,
+      'ENVIRONMENT_INVALID_STATE',
+      { environmentId: instance.id, provider: this.kind, state: 'stopped' },
+    )
+  }
+
+  private releasedWhileOpening(instance: SshInstance): EnvironmentError {
+    return new EnvironmentError(
+      `SSH environment instance '${instance.instanceId}' was released while its helper link was opening.`,
+      'ENVIRONMENT_INVALID_STATE',
+      { environmentId: instance.id, provider: this.kind, state: 'stopped' },
+    )
+  }
+
+  /**
+   * Share one handshake among all callers. A caller's `signal` only stops that caller from waiting;
+   * the handshake itself is cancelled by {@link release}.
+   */
+  private async openLink(instance: SshInstance, signal?: AbortSignal): Promise<SshHelperLink> {
+    if (instance.link !== undefined) return instance.link
     const config = this.aliases.get(instance.alias)
     if (config === undefined) {
-      return Promise.reject(new EnvironmentError(
+      throw new EnvironmentError(
         `SSH alias '${instance.alias}' is no longer configured; restore it in the environment-ssh configuration.`,
         'ENVIRONMENT_PROVIDER_UNAVAILABLE',
         { environmentId: instance.id, provider: this.kind },
-      ))
+      )
     }
-    instance.opening ??= this.openOnce(instance, config, signal).finally(() => {
-      instance.opening = undefined
-    })
-    return instance.opening
+    if (instance.opening === undefined) {
+      const openAbort = new AbortController()
+      instance.openAbort = openAbort
+      instance.opening = this.openOnce(instance, config, openAbort.signal).finally(() => {
+        instance.opening = undefined
+        instance.openAbort = undefined
+      })
+    }
+    return waitUnlessAborted(instance.opening, signal)
   }
 
-  private async openOnce(instance: SshInstance, config: SshAliasConfig, signal?: AbortSignal): Promise<SshHelperLink> {
+  private async openOnce(instance: SshInstance, config: SshAliasConfig, signal: AbortSignal): Promise<SshHelperLink> {
     try {
       const link = await this.links.open(instance.alias, config, signal)
+      if (signal.aborted) {
+        await link.dispose()
+        throw this.releasedWhileOpening(instance)
+      }
       instance.link = link
       return link
     } catch (error: unknown) {
-      if (signal?.aborted) throw abortErrorOf(signal)
+      if (signal.aborted) throw this.releasedWhileOpening(instance)
       throw new EnvironmentError(
         `SSH alias '${instance.alias}' did not verify its helper: ${error instanceof Error ? error.message : String(error)}`,
         'ENVIRONMENT_PROVIDER_UNAVAILABLE',
@@ -299,13 +348,27 @@ export class SshEnvironmentProvider implements EnvironmentProvider {
   private async release(instance: SshInstance): Promise<void> {
     instance.running = false
     for (const close of [...instance.connections]) close()
+    instance.openAbort?.abort(new Error('SSH environment instance was released.'))
     const pending = instance.opening
-    // A failed open already reported its error to the caller that started it.
+    // A cancelled or failed open already reported its error to the callers waiting on it.
     if (pending !== undefined) await pending.catch(() => undefined)
     const link = instance.link
     instance.link = undefined
     await link?.dispose()
   }
+}
+
+/** Reject when `signal` aborts while `promise` is pending, without cancelling `promise`. */
+function waitUnlessAborted<T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  if (signal === undefined) return promise
+  const settled = Promise.withResolvers<T>()
+  const onAbort = (): void => { settled.reject(abortErrorOf(signal)) }
+  signal.addEventListener('abort', onAbort, { once: true })
+  promise.then(
+    (value) => { signal.removeEventListener('abort', onAbort); settled.resolve(value) },
+    (error: unknown) => { signal.removeEventListener('abort', onAbort); settled.reject(error) },
+  )
+  return settled.promise
 }
 
 function newInstance(
@@ -315,7 +378,7 @@ function newInstance(
   spec: EnvironmentSpec,
   running: boolean,
 ): SshInstance {
-  return { id, instanceId, alias, spec, running, link: undefined, opening: undefined, connections: new Set() }
+  return { id, instanceId, alias, spec, running, link: undefined, opening: undefined, openAbort: undefined, connections: new Set() }
 }
 
 function notFound(id: string): EnvironmentError {

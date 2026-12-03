@@ -1588,7 +1588,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-environment`
 
 - `inject`: `storageDomain`
-- `source`: [`packages/experimental/environment/src/index.ts:46`](../packages/experimental/environment/src/index.ts)
+- `source`: [`packages/experimental/environment/src/index.ts:52`](../packages/experimental/environment/src/index.ts)
 
 ```ts config-catalog
 /** Deployment configuration of `@moonweaveai/dsh-experimental-environment`. */
@@ -1670,7 +1670,7 @@ export interface CacheConfig {
 
 - `inject`: `environments`
 - `refs`: [`SshConnectionConfig`](#moonweaveaidsh-ssh)
-- `source`: [`packages/experimental/environment-ssh/src/index.ts:25`](../packages/experimental/environment-ssh/src/index.ts)
+- `source`: [`packages/experimental/environment-ssh/src/index.ts:26`](../packages/experimental/environment-ssh/src/index.ts)
 
 ```ts config-catalog
 /** Deployment configuration of `@moonweaveai/dsh-experimental-environment-ssh`. */

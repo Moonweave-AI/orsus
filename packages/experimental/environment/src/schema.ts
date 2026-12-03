@@ -13,17 +13,21 @@ import {
   EnvironmentSnapshotId,
   ImageRef,
   isDigestPinnedImageRef,
-  type EgressPolicyRef,
-  type EnvironmentActor,
-  type EnvironmentIsolation,
-  type EnvironmentLeaseHolder,
-  type EnvironmentLeaseRecord,
-  type EnvironmentOwner,
-  type EnvironmentRecord,
-  type EnvironmentResources,
-  type EnvironmentSnapshotRecord,
+  isValidVolumeName,
+  volumeMountPathProblem,
   type EnvironmentState,
-  type EnvironmentVolumeSpec,
+} from './ids.ts'
+import type {
+  EgressPolicyRef,
+  EnvironmentActor,
+  EnvironmentIsolation,
+  EnvironmentLeaseHolder,
+  EnvironmentLeaseRecord,
+  EnvironmentOwner,
+  EnvironmentRecord,
+  EnvironmentResources,
+  EnvironmentSnapshotRecord,
+  EnvironmentVolumeSpec,
 } from './types.ts'
 
 const epochMs = z.number().int().nonnegative()
@@ -57,8 +61,8 @@ export const environmentActorSchema: z.ZodType<EnvironmentActor> = z.discriminat
 
 /** Durable schema for {@link EnvironmentVolumeSpec}. */
 export const environmentVolumeSchema: z.ZodType<EnvironmentVolumeSpec> = z.object({
-  name: nonEmptyString,
-  mountPath: z.string().startsWith('/'),
+  name: nonEmptyString.refine(isValidVolumeName, 'volume name must be letters, digits, \'_\', \'.\', or \'-\' and start with a letter or digit'),
+  mountPath: z.string().refine(path => volumeMountPathProblem(path) === undefined, 'volume mountPath must be a normalized absolute path outside helper-reserved directories'),
   readOnly: z.boolean(),
 })
 

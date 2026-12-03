@@ -11,23 +11,21 @@ import {
   createEnvironmentPlugin,
   EnvironmentError,
   EnvironmentId,
+  EnvironmentLeaseId,
   EnvironmentSnapshotId,
   HOST_IMAGE_REF,
   HostEnvironmentProvider,
   ImageRef,
   isDigestPinnedImageRef,
+  openEnvironmentDomain,
   parseImageRef,
   type EnvironmentActor,
-  type EnvironmentErrorCode,
   type EnvironmentLeaseHolder,
   type EnvironmentOwner,
-  type EnvironmentProvider,
   type EnvironmentSpec,
-  type EnvironmentStats,
-  type ProbeResult,
   type ProviderCreateResult,
-  type RemoteHelperConnection,
 } from '../src/index.ts'
+import { createFakeHelperConnection, createFakeProvider, expectEnvError, expectSyncEnvError } from './support.ts'
 
 const DIGEST_CORE = `cantilune/env-core@sha256:${'a'.repeat(64)}`
 const DIGEST_GUI = `cantilune/env-gui@sha256:${'b'.repeat(64)}`
@@ -72,165 +70,7 @@ class StubSandboxProvider extends SandboxProvider {
   override confine(): never { throw new Error('unused') }
 }
 
-interface FakeProviderOptions {
-  kind: string
-  isolation?: EnvironmentProvider['isolation']
-  probe?: (signal?: AbortSignal) => Promise<ProbeResult>
-  create?: (spec: EnvironmentSpec, id: EnvironmentId, signal?: AbortSignal) => Promise<ProviderCreateResult>
-  start?: (id: string, signal?: AbortSignal) => Promise<void>
-  stop?: (id: string, signal?: AbortSignal) => Promise<void>
-  pause?: ((id: string, signal?: AbortSignal) => Promise<void>) | null
-  remove?: (id: string, keepVolumes: boolean, signal?: AbortSignal) => Promise<void>
-  connect?: (id: string, signal?: AbortSignal) => Promise<RemoteHelperConnection>
-  snapshot?: ((id: string, label: string, signal?: AbortSignal) => Promise<string>) | null
-  restore?: ((id: string, snapshotRef: string, signal?: AbortSignal) => Promise<void>) | null
-  stats?: (id: string, signal?: AbortSignal) => Promise<EnvironmentStats>
-}
-
-interface FakeProviderHarness {
-  provider: EnvironmentProvider
-  calls: {
-    probe: number
-    create: number
-    start: string[]
-    stop: string[]
-    pause: string[]
-    remove: { id: string; keepVolumes: boolean }[]
-    connect: string[]
-    snapshot: { id: string; label: string }[]
-    restore: { id: string; ref: string }[]
-    closedConnections: number
-  }
-}
-
-function createFakeProvider(options: FakeProviderOptions): FakeProviderHarness {
-  const isolation = options.isolation ?? 'container'
-  const running = new Set<string>()
-  const calls: FakeProviderHarness['calls'] = {
-    probe: 0,
-    create: 0,
-    start: [],
-    stop: [],
-    pause: [],
-    remove: [],
-    connect: [],
-    snapshot: [],
-    restore: [],
-    closedConnections: 0,
-  }
-
-  const provider: EnvironmentProvider = {
-    kind: options.kind,
-    isolation,
-    probe: async (signal) => {
-      calls.probe++
-      if (options.probe !== undefined) return options.probe(signal)
-      return { available: true, isolation, runtime: `${options.kind} 1.0` }
-    },
-    create: async (spec, id, signal) => {
-      calls.create++
-      if (options.create !== undefined) return options.create(spec, id, signal)
-      return { instanceId: `${options.kind}:${id}`, workspacePath: '/workspace' }
-    },
-    start: async (id, signal) => {
-      calls.start.push(id)
-      if (options.start !== undefined) {
-        await options.start(id, signal)
-      }
-      running.add(id)
-    },
-    stop: async (id, signal) => {
-      calls.stop.push(id)
-      if (options.stop !== undefined) {
-        await options.stop(id, signal)
-      }
-      running.delete(id)
-    },
-    ...(options.pause === null
-      ? {}
-      : {
-        pause: async (id: string, signal?: AbortSignal) => {
-          calls.pause.push(id)
-          if (options.pause !== undefined && options.pause !== null) {
-            await options.pause(id, signal)
-          }
-          running.delete(id)
-        },
-      }),
-    remove: async (id, keepVolumes, signal) => {
-      calls.remove.push({ id, keepVolumes })
-      if (options.remove !== undefined) {
-        await options.remove(id, keepVolumes, signal)
-      }
-      running.delete(id)
-    },
-    connect: async (id, signal) => {
-      calls.connect.push(id)
-      if (options.connect !== undefined) return options.connect(id, signal)
-      let closed = false
-      return {
-        kind: 'remote-helper',
-        transport: 'exec-stdio',
-        request: async (method, params) => ({ method, params }),
-        close: async () => {
-          if (!closed) {
-            closed = true
-            calls.closedConnections++
-          }
-        },
-      }
-    },
-    ...(options.snapshot === null
-      ? {}
-      : {
-        snapshot: async (id: string, label: string, signal?: AbortSignal) => {
-          calls.snapshot.push({ id, label })
-          if (options.snapshot !== undefined && options.snapshot !== null) return options.snapshot(id, label, signal)
-          return `${options.kind}-snap-${calls.snapshot.length}`
-        },
-      }),
-    ...(options.restore === null
-      ? {}
-      : {
-        restore: async (id: string, ref: string, signal?: AbortSignal) => {
-          calls.restore.push({ id, ref })
-          if (options.restore !== undefined && options.restore !== null) await options.restore(id, ref, signal)
-        },
-      }),
-    stats: async (id, signal) => {
-      if (options.stats !== undefined) return options.stats(id, signal)
-      return { memoryMiB: running.has(id) ? 512 : 0, cpuSeconds: 1.5, diskMiB: 128, gpuSeconds: 0, running: running.has(id) }
-    },
-  }
-
-  return { provider, calls }
-}
-
 const TARGET_A: FsTarget = { targetKey: FsTargetKey('/a'), displayPath: '/a' }
-
-async function expectEnvError(promise: PromiseLike<unknown>, code: EnvironmentErrorCode): Promise<EnvironmentError> {
-  try {
-    await promise
-  } catch (error: unknown) {
-    expect(error).toBeInstanceOf(EnvironmentError)
-    const envError = error as EnvironmentError
-    expect(envError.code).toBe(code)
-    return envError
-  }
-  throw new Error(`Expected EnvironmentError with code ${code}, but promise resolved`)
-}
-
-function expectSyncEnvError(fn: () => unknown, code: EnvironmentErrorCode): EnvironmentError {
-  try {
-    fn()
-  } catch (error: unknown) {
-    expect(error).toBeInstanceOf(EnvironmentError)
-    const envError = error as EnvironmentError
-    expect(envError.code).toBe(code)
-    return envError
-  }
-  throw new Error(`Expected EnvironmentError with code ${code}, but call succeeded`)
-}
 
 describe('Environment Service (ctx.environments)', () => {
   let ctx: Context
@@ -912,7 +752,7 @@ describe('Environment Service (ctx.environments)', () => {
             failOnce = false
             throw new Error('helper handshake timeout')
           }
-          return { kind: 'remote-helper', transport: 'exec-stdio', request: async () => null, close: async () => {} }
+          return { kind: 'remote-helper', transport: 'exec-stdio', connection: createFakeHelperConnection(), close: async () => {} }
         },
       })
       ctx.environments.registerProvider(docker.provider)
@@ -1151,31 +991,56 @@ describe('Environment Service (ctx.environments)', () => {
       expectSyncEnvError(() => service.registerProvider(docker.provider), 'ENVIRONMENT_CLOSED')
     })
 
-    it('reconciles persisted running environments and stale active leases on restart', async () => {
-      await mountService({ idleSuspendMinutes: 10, maxRunningEnvironments: 1 })
+    it('reconciles persisted running environments, orphaned active leases, and interrupted provisioning on restart', async () => {
+      await mountService({ idleSuspendMinutes: 10, maxRunningEnvironments: 1, leaseWaitSeconds: 3600 })
       const spec = await ctx.environments.resolve({ profile: 'session' })
       const env = await ctx.environments.provision(spec, OWNER_SESSION, ACTOR_HUMAN)
-      const lease = await ctx.environments.lease(env.id, WORK_HOLDER)
-      expect(ctx.environments.get(env.id)?.state).toBe('running')
-
-      // Simulate restart over the same MemoryStorageMedia.
       await ctx.fiber.dispose()
-      expect(lease.active).toBe(false)
+
+      // A crashed process leaves rows no orderly shutdown would: a running record, an active lease, and a provisioning record.
+      const seedCtx = new Context()
+      await mountMemoryStorageDomain(seedCtx, { media })
+      const domain = await openEnvironmentDomain(seedCtx.storageDomain)
+      const provisioningId = EnvironmentId('env_provisioning')
+      const leaseId = EnvironmentLeaseId('lease_orphan')
+      const { providerInstanceId: _instance, ...withoutInstance } = env
+      await domain.transaction((tx) => {
+        tx.table('environments').put(env.id, { ...env, state: 'running', revision: env.revision + 1 })
+        tx.table('environments').put(provisioningId, { ...withoutInstance, id: provisioningId, state: 'provisioning', revision: 1 })
+        tx.table('environment_leases').put(leaseId, {
+          id: leaseId,
+          environmentId: env.id,
+          holder: WORK_HOLDER,
+          acquiredAt: clock.now().getTime(),
+          state: 'active',
+        })
+      })
+      await domain.close()
+      await seedCtx.fiber.dispose()
 
       ctx = new Context()
       await mountMemoryStorageDomain(ctx, { media })
-      await mountService({ idleSuspendMinutes: 10, maxRunningEnvironments: 1 })
+      await mountService({ idleSuspendMinutes: 10, maxRunningEnvironments: 1, leaseWaitSeconds: 3600 })
 
-      // Persisted lease is marked expired; running host env was hydrated and its idle timer armed.
-      const storedLeases = ctx.environments.listLeases(env.id)
-      expect(storedLeases).toHaveLength(1)
-      expect(storedLeases[0]!.state).toBe('expired')
+      expect(ctx.environments.listLeases(env.id)).toEqual([
+        expect.objectContaining({ id: leaseId, state: 'expired', releasedAt: clock.now().getTime() }),
+      ])
+      expect(ctx.environments.get(provisioningId)).toMatchObject({
+        state: 'failed',
+        failureReason: 'provisioning was interrupted by a restart',
+        revision: 2,
+      })
       expect(ctx.environments.get(env.id)?.state).toBe('running')
       expect(clock.pendingTimers).toBe(1)
 
-      // Advancing 10 minutes suspends the hydrated host environment automatically.
+      // The hydrated running environment holds the only capacity slot until its idle timer suspends it.
+      const second = await ctx.environments.provision(spec, OWNER_SESSION, ACTOR_HUMAN)
+      const queued = ctx.environments.lease(second.id, WORK_HOLDER)
       await clock.advance(10 * 60_000)
       expect(ctx.environments.get(env.id)?.state).toBe('suspended')
+      const granted = await queued
+      expect(granted.record.state).toBe('running')
+      await granted.release()
     })
   })
 })

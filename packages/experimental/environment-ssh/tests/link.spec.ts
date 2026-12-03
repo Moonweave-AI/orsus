@@ -1,5 +1,6 @@
 import { Service, type Context } from '@moonweaveai/cordis'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { z } from 'zod'
 import { GPU_ALIAS, GPU_CONFIG } from './support.ts'
 
 const fake = vi.hoisted(() => ({
@@ -8,6 +9,8 @@ const fake = vi.hoisted(() => ({
   disposals: 0,
   readyError: undefined as Error | undefined,
   gate: undefined as Promise<void> | undefined,
+  connectionDisposals: 0,
+  closeConnection: undefined as (() => void) | undefined,
 }))
 
 vi.mock('@moonweaveai/dsh-ssh', async () => {
@@ -22,8 +25,19 @@ vi.mock('@moonweaveai/dsh-ssh', async () => {
     }
 
     async [Service.init](): Promise<void> {
-      if (fake.gate !== undefined) await fake.gate
+      const closed = new Promise<never>((_resolve, reject) => {
+        fake.closeConnection = () => { reject(new Error('connection disposed during startup')) }
+      })
+      // Rejects only when disposal interrupts a held startup; otherwise nobody awaits it.
+      closed.catch(() => undefined)
+      if (fake.gate !== undefined) await Promise.race([fake.gate, closed])
       if (fake.readyError !== undefined) throw fake.readyError
+    }
+
+    dispose(): Promise<void> {
+      fake.connectionDisposals++
+      fake.closeConnection?.()
+      return Promise.resolve()
     }
 
     request(method: string, params: unknown): Promise<unknown> {
@@ -43,12 +57,14 @@ describe('sshConnectionLinks', () => {
     fake.disposals = 0
     fake.readyError = undefined
     fake.gate = undefined
+    fake.connectionDisposals = 0
+    fake.closeConnection = undefined
   })
 
   it('opens one SshConnection per alias with the alias as host and forwards requests', async () => {
     const link = await sshConnectionLinks.open(GPU_ALIAS, GPU_CONFIG)
     expect(fake.configs).toEqual([{ host: GPU_ALIAS, ...GPU_CONFIG }])
-    await expect(link.request('fs.stat', { target: 1 })).resolves.toEqual({ echoed: 'fs.stat' })
+    await expect(link.connection.request('fs.stat', { target: 1 }, z.unknown())).resolves.toEqual({ echoed: 'fs.stat' })
     expect(fake.requests).toEqual([{ method: 'fs.stat', params: { target: 1 } }])
     await link.dispose()
     expect(fake.disposals).toBe(1)
@@ -66,9 +82,11 @@ describe('sshConnectionLinks', () => {
     const controller = new AbortController()
     const opening = sshConnectionLinks.open(GPU_ALIAS, GPU_CONFIG, controller.signal)
     controller.abort(new Error('cancelled'))
-    held.resolve(undefined)
+    // The handshake gate is still closed: cancellation must not wait for it.
     await expect(opening).rejects.toThrow('cancelled')
+    expect(fake.connectionDisposals).toBe(1)
     expect(fake.disposals).toBe(1)
+    held.resolve(undefined)
   })
 
   it('does not connect when already cancelled', async () => {

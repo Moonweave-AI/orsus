@@ -6,9 +6,10 @@
  * @module @moonweaveai/dsh-experimental-environment/capacity
  */
 
-import type { Clock, TimerHandle } from '@moonweaveai/dsh-util-time'
+import type { Clock } from '@moonweaveai/dsh-util-time'
 import { EnvironmentError } from './errors.ts'
-import type { EnvironmentId, LeasePriority } from './types.ts'
+import type { EnvironmentId } from './ids.ts'
+import type { LeasePriority } from './types.ts'
 
 /** Validated host-wide capacity bounds governing environment starts. */
 export interface CapacityLimits {
@@ -27,18 +28,16 @@ interface WaitEntry {
   readonly priority: LeasePriority
   readonly resolve: () => void
   readonly reject: (error: Error) => void
-  readonly timer: TimerHandle
-  readonly detachAbort: () => void
 }
 
 /**
  * Convert an aborted {@link AbortSignal} into an `Error` instance suitable for throwing or rejecting.
  * @param signal - aborted signal.
- * @returns the signal's error reason, or a synthesized `AbortError`.
+ * @returns the signal's error reason, or an `AbortError` carrying the stringified non-`Error` reason.
  */
 export function abortErrorOf(signal: AbortSignal): Error {
   if (signal.reason instanceof Error) return signal.reason
-  const error = new Error(signal.reason === undefined ? 'Operation aborted.' : String(signal.reason))
+  const error = new Error(String(signal.reason))
   error.name = 'AbortError'
   return error
 }
@@ -54,7 +53,7 @@ function priorityRank(priority: LeasePriority): number {
  */
 export class CapacityScheduler {
   private readonly running = new Map<EnvironmentId, number>()
-  private readonly waitQueue: WaitEntry[] = []
+  private waitQueue: WaitEntry[] = []
   private nextSeq = 1
   private disposed = false
 
@@ -86,14 +85,6 @@ export class CapacityScheduler {
   }
 
   /**
-   * Current number of reserved (starting or running) environments.
-   * @returns reserved environment count.
-   */
-  runningCount(): number {
-    return this.running.size
-  }
-
-  /**
    * Aggregate reserved memory across all starting and running environments.
    * @returns total reserved MiB.
    */
@@ -101,14 +92,6 @@ export class CapacityScheduler {
     let total = 0
     for (const memory of this.running.values()) total += memory
     return total
-  }
-
-  /**
-   * Number of callers currently queued for host capacity.
-   * @returns queued waiter count.
-   */
-  queuedCount(): number {
-    return this.waitQueue.length
   }
 
   /**
@@ -150,32 +133,27 @@ export class CapacityScheduler {
     }
 
     const { promise, resolve, reject } = Promise.withResolvers<void>()
-    let settled = false
 
-    const removeEntry = (): WaitEntry | undefined => {
-      const index = this.waitQueue.indexOf(entry)
-      if (index === -1) return undefined
-      const [removed] = this.waitQueue.splice(index, 1)
-      return removed
+    // Queue membership is the single owner of a pending wait: whichever path removes the entry from the
+    // queue (admission, timeout, abort, cancel, dispose) is the only one that settles it.
+    const dequeue = (): void => {
+      this.waitQueue = this.waitQueue.filter(queued => queued !== entry)
     }
 
-    const onAbort = (): void => {
-      if (settled || signal === undefined) return
-      settled = true
-      removeEntry()
-      this.clock.clearTimeout(entry.timer)
-      reject(abortErrorOf(signal))
-      this.pump()
-    }
-
-    const detachAbort = (): void => {
-      if (signal !== undefined) signal.removeEventListener('abort', onAbort)
+    let detachAbort = (): void => {}
+    if (signal !== undefined) {
+      const onAbort = (): void => {
+        dequeue()
+        this.clock.clearTimeout(timer)
+        reject(abortErrorOf(signal))
+        this.pump()
+      }
+      signal.addEventListener('abort', onAbort, { once: true })
+      detachAbort = () => { signal.removeEventListener('abort', onAbort) }
     }
 
     const timer = this.clock.setTimeout(() => {
-      if (settled) return
-      settled = true
-      removeEntry()
+      dequeue()
       detachAbort()
       reject(new EnvironmentError(
         `Timed out after ${this.limits.leaseWaitMs} ms waiting for host capacity to start environment '${id}'.`,
@@ -191,24 +169,17 @@ export class CapacityScheduler {
       memoryMiB,
       priority,
       resolve: () => {
-        if (settled) return
-        settled = true
         this.clock.clearTimeout(timer)
         detachAbort()
         resolve()
       },
       reject: (error: Error) => {
-        if (settled) return
-        settled = true
         this.clock.clearTimeout(timer)
         detachAbort()
         reject(error)
       },
-      timer,
-      detachAbort,
     }
 
-    if (signal !== undefined) signal.addEventListener('abort', onAbort, { once: true })
     this.waitQueue.push(entry)
     return promise
   }
@@ -228,16 +199,11 @@ export class CapacityScheduler {
    * @param error - structured error delivered to each cancelled waiter.
    */
   cancelEnvironment(id: EnvironmentId, error: Error): void {
-    let removed = false
-    for (let index = this.waitQueue.length - 1; index >= 0; index--) {
-      const entry = this.waitQueue[index]
-      if (entry !== undefined && entry.environmentId === id) {
-        this.waitQueue.splice(index, 1)
-        entry.reject(error)
-        removed = true
-      }
-    }
-    if (removed) this.pump()
+    const cancelled = this.waitQueue.filter(entry => entry.environmentId === id)
+    if (cancelled.length === 0) return
+    this.waitQueue = this.waitQueue.filter(entry => entry.environmentId !== id)
+    for (const entry of cancelled) entry.reject(error)
+    this.pump()
   }
 
   /**
@@ -246,7 +212,8 @@ export class CapacityScheduler {
    */
   dispose(error: Error): void {
     this.disposed = true
-    const pending = this.waitQueue.splice(0, this.waitQueue.length)
+    const pending = this.waitQueue
+    this.waitQueue = []
     for (const entry of pending) entry.reject(error)
     this.running.clear()
   }
@@ -264,36 +231,15 @@ export class CapacityScheduler {
   }
 
   private pump(): void {
-    if (this.disposed || this.waitQueue.length === 0) return
-
-    // Admit waiters coalescing onto already-reserved environments first so they never
-    // wait behind an unrelated capacity block.
-    for (let index = 0; index < this.waitQueue.length;) {
-      const entry = this.waitQueue[index]
-      if (entry !== undefined && this.running.has(entry.environmentId)) {
-        this.waitQueue.splice(index, 1)
-        entry.resolve()
-      } else {
-        index++
-      }
-    }
-
-    if (this.waitQueue.length === 0) return
-
-    // Order remaining waiters by priority ('work' before 'heartbeat') then FIFO sequence.
+    // 'work' waiters are admitted before 'heartbeat' waiters, then in arrival order; the head blocks
+    // everything behind it, and a head whose environment is already reserved coalesces without a slot.
     this.waitQueue.sort((a, b) => priorityRank(a.priority) - priorityRank(b.priority) || a.seq - b.seq)
-
-    while (this.waitQueue.length > 0) {
-      const head = this.waitQueue[0]
-      if (head === undefined) break
-      if (this.running.has(head.environmentId)) {
-        this.waitQueue.shift()
-        head.resolve()
-        continue
+    for (let head = this.waitQueue[0]; head !== undefined; head = this.waitQueue[0]) {
+      if (!this.running.has(head.environmentId)) {
+        if (!this.fits(head.memoryMiB)) break
+        this.running.set(head.environmentId, head.memoryMiB)
       }
-      if (!this.fits(head.memoryMiB)) break
       this.waitQueue.shift()
-      this.running.set(head.environmentId, head.memoryMiB)
       head.resolve()
     }
   }
