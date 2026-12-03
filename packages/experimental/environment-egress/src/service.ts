@@ -34,6 +34,7 @@ import type {
   EvaluateDomainOptions,
   ForwardProxyEndpointInfo,
   GatewayEndpointInfo,
+  GitCredentialServiceSpec,
   ResolvedEgressPolicy,
   SetEgressPolicyInput,
   UpstreamDialer,
@@ -455,8 +456,8 @@ export class EgressServiceImpl implements EgressService {
       ? `http://${this.spec.gatewayHostname}:${gatewayTcpPort}`
       : `http://${this.spec.gatewayHostname}`
 
-    // Container environment variables contain ONLY in-container paths, proxy addresses, service hostnames, and the
-    // per-environment TCP gateway token — never credential values and never Host filesystem paths.
+    // Container environment variables contain ONLY in-container paths, proxy addresses, service hostnames, git remote
+    // rewrites, and the per-environment TCP gateway token — never credential values and never Host filesystem paths.
     const noProxy = `localhost,127.0.0.1,${this.spec.gatewayHostname}`
     const env: Record<string, string> = {
       CANTILUNE_GATEWAY_SOCKET: this.spec.containerSocketPath,
@@ -468,12 +469,9 @@ export class EgressServiceImpl implements EgressService {
       http_proxy: forwardProxy.endpoint.url,
       https_proxy: forwardProxy.endpoint.url,
       no_proxy: noProxy,
-      GIT_CREDENTIAL_HELPER: this.spec.gitCredentialHelperPath,
-      GIT_CONFIG_COUNT: '1',
-      GIT_CONFIG_KEY_0: 'credential.helper',
-      GIT_CONFIG_VALUE_0: this.spec.gitCredentialHelperPath,
       GIT_TERMINAL_PROMPT: '0',
     }
+    Object.assign(env, gitConfigEnv(this.spec.gitServices, gatewayUrl, tcpToken))
     if (dnsForwarder !== undefined) {
       env.CANTILUNE_DNS_SERVER = `${dnsForwarder.endpoint.host}:${dnsForwarder.endpoint.port}`
     }
@@ -717,6 +715,36 @@ export async function defaultDnsResolver(hostname: string, signal?: AbortSignal)
   } finally {
     signal.removeEventListener('abort', onAbort)
   }
+}
+
+/**
+ * Git configuration, as `GIT_CONFIG_COUNT`/`GIT_CONFIG_KEY_n`/`GIT_CONFIG_VALUE_n` environment entries, that sends
+ * `https://<host>/<pathPrefix>` remotes through the gateway route of the matching git service and presents the
+ * per-attachment TCP gateway token to the gateway. The entries hold no credential value.
+ * @param gitServices - validated git remotes served by the gateway.
+ * @param gatewayUrl - in-container `http://` address of the gateway TCP listener, without a trailing slash.
+ * @param tcpToken - per-attachment token the TCP listener requires.
+ * @returns the entries, or an empty object when no git remote is configured.
+ */
+export function gitConfigEnv(
+  gitServices: readonly GitCredentialServiceSpec[],
+  gatewayUrl: string,
+  tcpToken: string,
+): Readonly<Record<string, string>> {
+  if (gitServices.length === 0) return {}
+  const entries: Array<readonly [key: string, value: string]> = [
+    [`http.${gatewayUrl}/.extraHeader`, `x-cantilune-gateway-token: ${tcpToken}`],
+  ]
+  for (const entry of gitServices) {
+    const path = entry.pathPrefix ?? ''
+    entries.push([`url.${gatewayUrl}/${entry.name}/${path}.insteadOf`, `https://${entry.host}/${path}`])
+  }
+  const env: Record<string, string> = { GIT_CONFIG_COUNT: String(entries.length) }
+  entries.forEach(([key, value], index) => {
+    env[`GIT_CONFIG_KEY_${index}`] = key
+    env[`GIT_CONFIG_VALUE_${index}`] = value
+  })
+  return env
 }
 
 const POSTURE_STRICTNESS: Readonly<Record<EgressPosture, number>> = { balanced: 0, strict: 1, disabled: 2 }

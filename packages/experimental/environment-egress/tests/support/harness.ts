@@ -31,9 +31,6 @@ import {
 } from '../../src/index.ts'
 import { createLoopbackTlsCertificate, type TestTlsCertificate } from './tls.ts'
 
-/** Git credential client bounds used by tests. */
-export const GIT_CLIENT_LIMITS = { maxResponseBytes: 65_536, timeoutMs: 5_000 } as const
-
 /** Parse a gateway or forward-proxy JSON error body with typed access. */
 export function parseErrorPayload(body: string): EgressErrorPayload {
   return JSON.parse(body) as EgressErrorPayload

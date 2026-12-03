@@ -70,37 +70,39 @@ export interface GatewayServiceSpec {
   readonly allowWriteWhenTainted: boolean
 }
 
-/** One git host credential mapping configured on the Host credential gateway (unvalidated input). */
+/** One git remote served through the Host credential gateway (unvalidated input). */
 export interface GitCredentialServiceInput {
   /** Target git hostname (for example `'github.com'`). */
   host: string
-  /** Optional repository path prefix matched against the git `path` attribute. */
+  /** Optional repository path prefix; the service serves only repositories at or below it. */
   pathPrefix?: string
   /** Name of the `ctx.credentials` reference resolved per request. */
   credentialRef: string
-  /** Git username returned alongside the resolved secret (defaults to `'x-access-token'`). */
+  /** HTTP Basic username the gateway pairs with the resolved secret upstream (defaults to `'x-access-token'`). */
   username?: string
-  /** Agent or owner identifiers permitted to obtain credentials for this host. */
+  /** Agent or owner identifiers permitted to use this remote. */
   allowedAgents: string[]
-  /** Whether the credential is still issued during tainted turns; defaults to `false` because git cannot tell reads from pushes. */
+  /** Whether git requests are still forwarded during tainted turns; defaults to `false` because a push and a fetch share one service. */
   allowWhenTainted?: boolean
 }
 
-/** One validated git credential mapping held by the Host credential gateway. */
+/** One validated git remote held by the Host credential gateway. */
 export interface GitCredentialServiceSpec {
-  /** Stable entry identifier from configuration. */
+  /** Stable entry identifier from configuration; also the gateway route segment (`/<name>/...`). */
   readonly name: string
   /** Normalized lowercase git hostname. */
   readonly host: string
+  /** HTTPS origin of `host`; the upstream of every request routed to this service. */
+  readonly upstream: URL
   /** Optional normalized repository path prefix (without leading slash). */
   readonly pathPrefix: string | undefined
   /** Branded credential reference resolved per request via `ctx.credentials`. */
   readonly credentialRef: CredentialRef
-  /** Git username returned to the credential helper. */
+  /** HTTP Basic username the gateway pairs with the secret on upstream requests. */
   readonly username: string
-  /** Agent identifiers permitted to request credentials for this host. */
+  /** Agent identifiers permitted to use this remote. */
   readonly allowedAgents: ReadonlySet<string>
-  /** Whether the credential is still issued during tainted turns. */
+  /** Whether git requests are still forwarded during tainted turns. */
   readonly allowWhenTainted: boolean
 }
 
@@ -144,8 +146,6 @@ export interface EgressSpec {
   readonly dnsAdvertiseHost: string
   /** TTL in seconds of DNS answers returned by the forwarder. */
   readonly dnsTtlSeconds: number
-  /** In-container path of the installed `git` credential helper executable. */
-  readonly gitCredentialHelperPath: string
   /** Domain patterns allowed under `'strict'` posture and during tainted turns. */
   readonly strictAllowDomains: readonly string[]
   /** Additional domain patterns allowed under untainted `'balanced'` posture. */
@@ -166,19 +166,13 @@ export interface EgressSpec {
   readonly maxClientHelloBytes: number
   /** Maximum request body bytes accepted by the credential gateway. */
   readonly maxGatewayBodyBytes: number
-  /** Maximum `/_git/credential` request body bytes. */
-  readonly gitCredentialMaxBodyBytes: number
-  /** Maximum `/_git/credential` response bytes accepted by the git credential client. */
-  readonly gitCredentialMaxResponseBytes: number
-  /** Deadline in milliseconds for one git credential client request to the gateway. */
-  readonly gitCredentialTimeoutMs: number
   /** Host-only CA certificates (PEM) trusted when the gateway dials configured HTTPS upstreams. */
   readonly upstreamCaPems: readonly string[]
   /** Maximum retained in-memory audit events per service instance (FIFO ring bound). */
   readonly maxAuditEntries: number
   /** Validated reverse-proxy credential services keyed by route segment. */
   readonly services: ReadonlyMap<string, GatewayServiceSpec>
-  /** Validated git credential services in deterministic configuration order. */
+  /** Validated git remotes in deterministic configuration order. */
   readonly gitServices: readonly GitCredentialServiceSpec[]
 }
 
@@ -398,7 +392,7 @@ export interface EgressAttachRequest {
  * Structurally compatible with `@moonweaveai/dsh-experimental-environment-docker`'s `EgressAttachment`.
  */
 export interface EgressAttachment {
-  /** Container environment variables: proxy URLs, gateway socket path and token, git helper settings; never credential values. */
+  /** Container environment variables: proxy URLs, gateway socket path and token, git remote rewrites; never credential values. */
   readonly env: Readonly<Record<string, string>>
   /** `host:ip` entries added to the container hosts file (for example `gateway.cantilune.internal:127.0.0.1`). */
   readonly extraHosts: readonly string[]
@@ -435,39 +429,6 @@ export interface DnsForwarderEndpointInfo {
   readonly host: string
   /** Bound UDP port. */
   readonly port: number
-}
-
-/** Parsed query attributes read from `git credential` stdin. */
-export interface GitCredentialQuery {
-  /** Transport protocol such as `'https'`. */
-  readonly protocol: string
-  /** Target host (may include `:port`). */
-  readonly host: string
-  /** Optional repository path. */
-  readonly path?: string | undefined
-  /** Optional username hint provided by git. */
-  readonly username?: string | undefined
-}
-
-/** Credential pair returned by the gateway's git credential endpoint. */
-export interface GitCredentialResponse {
-  /** Username returned to git. */
-  readonly username: string
-  /** Password or token returned to git for the current operation only. */
-  readonly password: string
-}
-
-/** Endpoint locator used by the git credential helper to reach the Host gateway. */
-export type GitCredentialEndpoint =
-  | { readonly kind: 'unix'; readonly socketPath: string }
-  | { readonly kind: 'http'; readonly baseUrl: string; readonly token?: string | undefined }
-
-/** Bounds applied by the git credential client to one gateway request. */
-export interface GitCredentialClientLimits {
-  /** Maximum response bytes accepted. */
-  readonly maxResponseBytes: number
-  /** Deadline in milliseconds for the whole request. */
-  readonly timeoutMs: number
 }
 
 /**

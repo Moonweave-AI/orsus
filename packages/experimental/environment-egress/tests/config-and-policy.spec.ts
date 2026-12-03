@@ -462,7 +462,7 @@ describe('load-time validation of new settings and hostile address forms', () =>
     expect(specWith({ services: { svc: { ...service, stripRequestHeaders: ['X-Trace'] } } }).services.get('svc')?.stripRequestHeaders.has('x-trace')).toBe(true)
   })
 
-  it('bounds socket paths, advertised hosts, TTL, git limits, duplicate git routes, and CA bundles', async () => {
+  it('bounds socket paths, advertised hosts, TTL, git routes, and CA bundles', async () => {
     const { createLoopbackTlsCertificate } = await import('./support/tls.ts')
     const { certPem } = createLoopbackTlsCertificate(['ca.test'])
 
@@ -471,9 +471,6 @@ describe('load-time validation of new settings and hostile address forms', () =>
     expect(() => specWith({ proxyAdvertiseHost: 'proxy.internal' })).toThrow(/proxyAdvertiseHost/)
     expect(() => specWith({ dnsAdvertiseHost: 'dns.internal' })).toThrow(/dnsAdvertiseHost/)
     expect(() => specWith({ dnsTtlSeconds: 99_999 })).toThrow(/dnsTtlSeconds/)
-    expect(() => specWith({ gitCredentialMaxBodyBytes: 1 })).toThrow(/gitCredentialMaxBodyBytes/)
-    expect(() => specWith({ gitCredentialMaxResponseBytes: 1 })).toThrow(/gitCredentialMaxResponseBytes/)
-    expect(() => specWith({ gitCredentialTimeoutMs: 1 })).toThrow(/gitCredentialTimeoutMs/)
     expect(() => specWith({ upstreamCaPems: ['not a certificate'] })).toThrow(/upstreamCaPems.*\[0\]/)
     expect(specWith({ upstreamCaPems: [certPem] }).upstreamCaPems).toHaveLength(1)
 
@@ -481,6 +478,11 @@ describe('load-time validation of new settings and hostile address forms', () =>
     expect(() => specWith({ gitServices: { one: repo, two: { ...repo, pathPrefix: '/org/repo/' } } })).toThrow(/repeats the host and path prefix/)
     const spec = specWith({ gitServices: { one: repo, two: { ...repo, pathPrefix: 'org/other' }, three: { host: repo.host, credentialRef: repo.credentialRef, allowedAgents: repo.allowedAgents } } })
     expect(spec.gitServices.map(entry => entry.pathPrefix)).toEqual(['org/repo', 'org/other', undefined])
+    expect(spec.gitServices[0]?.upstream.href).toBe('https://github.com/')
+    expect(() => specWith({ services: { one: { upstream: 'https://api.example.com', credentialRef: 'K', inject: { kind: 'header', name: 'x-key' }, allowedAgents: ['a'] } }, gitServices: { one: repo } }))
+      .toThrow(/gitService "one" repeats the route name/)
+    expect(() => specWith({ gatewayTcpHost: '', gitServices: { one: repo } })).toThrow(/gitServices.*gatewayTcpHost/)
+    expect(specWith({ gatewayTcpHost: '' }).gitServices).toEqual([])
     for (const unsafe of ['org/../x', 'org//x', 'org/./x', 'org\\x', 'org/%2e%2e/x', 'org/x?y', '///']) {
       expect(() => specWith({ gitServices: { bad: { ...repo, pathPrefix: unsafe } } }), unsafe).toThrow(/pathPrefix/)
     }

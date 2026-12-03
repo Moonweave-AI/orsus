@@ -93,8 +93,6 @@ export interface Config {
   dnsAdvertiseHost: string
   /** TTL in seconds of DNS answers returned by the forwarder; kept short so answers do not outlive policy changes. */
   dnsTtlSeconds: number
-  /** In-container executable path of the `git` credential helper. */
-  gitCredentialHelperPath: string
   /** Domain patterns permitted under `'strict'` posture and during tainted turns. */
   strictAllowDomains: string[]
   /** Additional domain patterns permitted under untainted `'balanced'` posture. */
@@ -115,19 +113,13 @@ export interface Config {
   maxClientHelloBytes: number
   /** Maximum request body bytes accepted by the credential gateway. */
   maxGatewayBodyBytes: number
-  /** Maximum `/_git/credential` request body bytes. */
-  gitCredentialMaxBodyBytes: number
-  /** Maximum `/_git/credential` response bytes accepted by the git credential client. */
-  gitCredentialMaxResponseBytes: number
-  /** Deadline in milliseconds for one git credential client request to the gateway. */
-  gitCredentialTimeoutMs: number
   /** Host-only CA certificates (PEM) trusted when the gateway dials configured HTTPS upstreams, for private enterprise CAs. */
   upstreamCaPems: string[]
   /** Maximum retained in-memory audit events per service instance. */
   maxAuditEntries: number
   /** Reverse-proxy credential services keyed by `/<service>` route segment. */
   services: Record<string, GatewayServiceInput>
-  /** Git credential host entries served by `/_git/credential`, keyed by logical name. */
+  /** Git remotes the gateway reverse-proxies at `/<name>/...` with the credential added Host-side, keyed by route segment. */
   gitServices: Record<string, GitCredentialServiceInput>
 }
 
@@ -186,7 +178,6 @@ export const Config: z<ConfigInput, Config> = z.object({
   dnsBindPort: z.number().step(1).default(0),
   dnsAdvertiseHost: z.string().default(''),
   dnsTtlSeconds: z.number().step(1).default(5),
-  gitCredentialHelperPath: z.string().default('/usr/local/bin/git-credential-cantilune'),
   strictAllowDomains: z.array(z.string()).default([...DEFAULT_STRICT_ALLOW_DOMAINS]),
   balancedAllowDomains: z.array(z.string()).default([...DEFAULT_BALANCED_ALLOW_DOMAINS]),
   balancedWriteDomains: z.array(z.string()).default([]),
@@ -197,9 +188,6 @@ export const Config: z<ConfigInput, Config> = z.object({
   handshakeTimeoutMs: z.number().step(1).default(10_000),
   maxClientHelloBytes: z.number().step(1).default(16_384),
   maxGatewayBodyBytes: z.number().step(1).default(16 * 1024 * 1024),
-  gitCredentialMaxBodyBytes: z.number().step(1).default(16 * 1024),
-  gitCredentialMaxResponseBytes: z.number().step(1).default(64 * 1024),
-  gitCredentialTimeoutMs: z.number().step(1).default(10_000),
   upstreamCaPems: z.array(z.string()).default([]),
   maxAuditEntries: z.number().step(1).default(10_000),
   services: z.dict(gatewayServiceSchema).default({}),
@@ -223,7 +211,6 @@ export const CONFIG_KEYS: readonly string[] = [
   'dnsBindPort',
   'dnsAdvertiseHost',
   'dnsTtlSeconds',
-  'gitCredentialHelperPath',
   'strictAllowDomains',
   'balancedAllowDomains',
   'balancedWriteDomains',
@@ -234,9 +221,6 @@ export const CONFIG_KEYS: readonly string[] = [
   'handshakeTimeoutMs',
   'maxClientHelloBytes',
   'maxGatewayBodyBytes',
-  'gitCredentialMaxBodyBytes',
-  'gitCredentialMaxResponseBytes',
-  'gitCredentialTimeoutMs',
   'upstreamCaPems',
   'maxAuditEntries',
   'services',
@@ -437,6 +421,7 @@ function validateGitService(name: string, input: GitCredentialServiceInput): Git
   return {
     name,
     host,
+    upstream: new URL(`https://${host}`),
     pathPrefix,
     credentialRef: credentialRef(input.credentialRef),
     username,
@@ -466,7 +451,6 @@ export function resolveEgressSpec(config: Config, host: EgressHostFacts): Egress
     fail(`\`socketRoot\` is too long: gateway Unix socket paths would take ${longestSocketPath} bytes, above the ${MAX_UNIX_SOCKET_PATH_BYTES}-byte limit`)
   }
   const containerSocketPath = absolutePath('containerSocketPath', config.containerSocketPath)
-  const gitCredentialHelperPath = absolutePath('gitCredentialHelperPath', config.gitCredentialHelperPath)
 
   const gatewayHostname = normalizeHostname(config.gatewayHostname)
   if (gatewayHostname === undefined || isIP(gatewayHostname) !== 0) {
@@ -506,6 +490,9 @@ export function resolveEgressSpec(config: Config, host: EgressHostFacts): Egress
   const gitServices: GitCredentialServiceSpec[] = []
   const gitRoutes = new Map<string, string>()
   for (const [entryName, entryInput] of Object.entries(config.gitServices)) {
+    if (services.has(entryName)) {
+      fail(`gitService "${entryName}" repeats the route name of service "${entryName}"`)
+    }
     const entry = validateGitService(entryName, entryInput)
     const route = `${entry.host}/${entry.pathPrefix ?? ''}`
     const duplicate = gitRoutes.get(route)
@@ -514,6 +501,10 @@ export function resolveEgressSpec(config: Config, host: EgressHostFacts): Egress
     }
     gitRoutes.set(route, entryName)
     gitServices.push(entry)
+  }
+
+  if (gitServices.length > 0 && gatewayTcpHost === '') {
+    fail('`gitServices` need the gateway TCP listener because git cannot dial a Unix socket; set `gatewayTcpHost`')
   }
 
   const upstreamCaPems = config.upstreamCaPems.map((pem, index) => {
@@ -542,7 +533,6 @@ export function resolveEgressSpec(config: Config, host: EgressHostFacts): Egress
     dnsBindPort,
     dnsAdvertiseHost,
     dnsTtlSeconds,
-    gitCredentialHelperPath,
     strictAllowDomains,
     balancedAllowDomains,
     balancedWriteDomains,
@@ -553,9 +543,6 @@ export function resolveEgressSpec(config: Config, host: EgressHostFacts): Egress
     handshakeTimeoutMs: integer('handshakeTimeoutMs', config.handshakeTimeoutMs, 100, MAX_CLOCK_DELAY_MS),
     maxClientHelloBytes: integer('maxClientHelloBytes', config.maxClientHelloBytes, 512, 262_144),
     maxGatewayBodyBytes: integer('maxGatewayBodyBytes', config.maxGatewayBodyBytes, 1024, 128 * 1024 * 1024),
-    gitCredentialMaxBodyBytes: integer('gitCredentialMaxBodyBytes', config.gitCredentialMaxBodyBytes, 256, 1024 * 1024),
-    gitCredentialMaxResponseBytes: integer('gitCredentialMaxResponseBytes', config.gitCredentialMaxResponseBytes, 256, 1024 * 1024),
-    gitCredentialTimeoutMs: integer('gitCredentialTimeoutMs', config.gitCredentialTimeoutMs, 100, MAX_CLOCK_DELAY_MS),
     upstreamCaPems: Object.freeze(upstreamCaPems),
     maxAuditEntries: integer('maxAuditEntries', config.maxAuditEntries, 1, 1_000_000),
     services,

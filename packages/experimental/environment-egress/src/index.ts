@@ -1,5 +1,5 @@
 /**
- * Host credential gateway, `git` credential helper, non-intercepting SNI/DNS forward proxy,
+ * Host credential gateway (including credentialed git remotes), non-intercepting SNI/DNS forward proxy,
  * per-environment egress policy store (`egress_policy`), taint switching, and audit stream
  * mounted on `ctx.egress`.
  * @module @moonweaveai/dsh-experimental-environment-egress

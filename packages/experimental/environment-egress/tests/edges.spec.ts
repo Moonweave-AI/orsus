@@ -1,5 +1,5 @@
-import { createServer as createHttpServer, request as httpRequest } from 'node:http'
-import { connect as netConnect, type AddressInfo } from 'node:net'
+import { request as httpRequest } from 'node:http'
+import { connect as netConnect } from 'node:net'
 import { connect as tlsConnect } from 'node:tls'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
@@ -8,11 +8,9 @@ import { credentialRef } from '@moonweaveai/dsh-credentials'
 import { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
 import { Config } from '../src/config.ts'
 import { EgressError } from '../src/errors.ts'
-import { requestGitCredential, runGitCredentialHelper } from '../src/git-credential.ts'
 import { apply, name, inject } from '../src/index.ts'
 import {
   bootEgressHarness,
-  GIT_CLIENT_LIMITS,
   createLoopbackDialer,
   MemoryCredentials,
   parseErrorPayload,
@@ -160,7 +158,7 @@ describe('environment-egress edge cases and failure containment', () => {
     expect(plainTunnel).toBe('')
   })
 
-  it('handles gateway disabled posture, git endpoint validation, body limit, upstream errors, and timeouts', async () => {
+  it('handles gateway disabled posture, git remote refusals, body limit, upstream errors, and timeouts', async () => {
     const slowUpstream = await startLoopbackHttpsUpstream(['slow.api.test'], (_req, _res) => {
       // Intentionally never respond so upstreamTimeoutMs fires.
     })
@@ -214,31 +212,21 @@ describe('environment-egress edge cases and failure containment', () => {
 
     const gw = harness.ctx.egress.getGatewayAddress(envId)!
 
-    // Disabled posture refuses both gateway and git credential requests
+    // Disabled posture refuses both gateway and git remote requests
     expect((await unixRequest(gw.socketPath, '/slow/test')).statusCode).toBe(403)
-    expect((await unixRequest(gw.socketPath, '/_git/credential', 'POST', JSON.stringify({ protocol: 'https', host: 'github.com' }))).statusCode).toBe(403)
+    const gitDisabled = await unixRequest(gw.socketPath, '/gh/org/repo.git/info/refs?service=git-upload-pack')
+    expect(gitDisabled.statusCode).toBe(403)
+    expect(parseErrorPayload(gitDisabled.body).error.code).toBe('EGRESS_DENIED')
+    expect(harness.ctx.egress.listAudit({ component: 'git-credential', decision: 'deny' })).toHaveLength(1)
 
     // Switch to balanced via setPolicy
     await harness.ctx.egress.setPolicy(envId, { agentId: 'res-1', posture: 'balanced' })
 
-    // Git credential endpoint input validation & unconfigured secret
-    expect((await unixRequest(gw.socketPath, '/_git/credential', 'GET')).statusCode).toBe(405)
-    expect((await unixRequest(gw.socketPath, '/_git/credential', 'POST', 'not-json')).statusCode).toBe(400)
-    expect((await unixRequest(gw.socketPath, '/_git/credential', 'POST', '{}')).statusCode).toBe(400)
-    expect((await unixRequest(gw.socketPath, '/_git/credential', 'POST', JSON.stringify({ host: 'bad host' }))).statusCode).toBe(400)
-
-    // HTTP endpoint mode of runGitCredentialHelper works over TCP gateway URL
-    const gitOverHttp = await runGitCredentialHelper('get', 'protocol=https\nhost=github.com\n\n', {
-      kind: 'http',
-      baseUrl: gw.tcpUrl!,
-      token: att.env.CANTILUNE_GATEWAY_TOKEN,
-    }, GIT_CLIENT_LIMITS)
-    expect(gitOverHttp).toBe('username=x-access-token\npassword=git-edge\n\n')
-    await expect(runGitCredentialHelper('invalid', '', { kind: 'unix', socketPath: gw.socketPath }, GIT_CLIENT_LIMITS))
-      .rejects.toMatchObject({ code: 'EGRESS_INPUT_INVALID' })
-
+    // An unconfigured git credential is a typed gateway refusal
     await harness.ctx.credentials.unset(credentialRef('GIT_TOK'))
-    expect((await unixRequest(gw.socketPath, '/_git/credential', 'POST', JSON.stringify({ protocol: 'https', host: 'github.com' }))).statusCode).toBe(403)
+    const gitUnconfigured = await unixRequest(gw.socketPath, '/gh/org/repo.git/info/refs?service=git-upload-pack')
+    expect(gitUnconfigured.statusCode).toBe(403)
+    expect(parseErrorPayload(gitUnconfigured.body).error.code).toBe('CREDENTIAL_NOT_GRANTED')
 
     // Oversized body -> 413 with a structured error
     const tooLarge = await unixRequest(gw.socketPath, '/slow/upload', 'POST', 'x'.repeat(2048))
@@ -261,34 +249,7 @@ describe('environment-egress edge cases and failure containment', () => {
     expect(harness.ctx.egress.listAudit({ component: 'gateway', decision: 'allow' }).every(e => e.component === 'gateway')).toBe(true)
   })
 
-  it('handles git client transport/malformed server responses and service lifecycle edge cases', async () => {
-    // Fake bad server returning 500, invalid JSON, and incomplete JSON
-    let mode: '500' | 'bad-json' | 'incomplete' = '500'
-    const badServer = createHttpServer((_req, res) => {
-      if (mode === '500') {
-        res.writeHead(500).end('err')
-      } else if (mode === 'bad-json') {
-        res.writeHead(200).end('not-json')
-      } else {
-        res.writeHead(200).end(JSON.stringify({ username: '' }))
-      }
-    })
-    await new Promise<void>((resolve) => { badServer.listen(0, '127.0.0.1', () => { resolve() }) })
-    cleanups.push(() => new Promise<void>((resolve) => { badServer.close(() => { resolve() }); badServer.closeAllConnections() }))
-    const badPort = (badServer.address() as AddressInfo).port
-    const endpoint = { kind: 'http' as const, baseUrl: `http://127.0.0.1:${badPort}` }
-
-    await expect(requestGitCredential({ protocol: 'https', host: 'github.com' }, endpoint, GIT_CLIENT_LIMITS))
-      .rejects.toMatchObject({ code: 'EGRESS_UPSTREAM_ERROR' })
-    mode = 'bad-json'
-    await expect(requestGitCredential({ protocol: 'https', host: 'github.com' }, endpoint, GIT_CLIENT_LIMITS))
-      .rejects.toMatchObject({ code: 'EGRESS_UPSTREAM_ERROR' })
-    mode = 'incomplete'
-    await expect(requestGitCredential({ protocol: 'https', host: 'github.com' }, endpoint, GIT_CLIENT_LIMITS))
-      .rejects.toMatchObject({ code: 'EGRESS_UPSTREAM_ERROR' })
-    await expect(requestGitCredential({ protocol: 'https', host: 'github.com' }, { kind: 'unix', socketPath: '/tmp/nonexistent-egress-sock-xyz' }, GIT_CLIENT_LIMITS))
-      .rejects.toMatchObject({ code: 'EGRESS_UPSTREAM_ERROR' })
-
+  it('handles service lifecycle edge cases', async () => {
     // Service edge cases: widen validation, pre-aborted signals, re-attach, async rejecting audit listener, disposal
     const harness = await bootEgressHarness({ config: { dnsForwarderEnabled: false } })
     cleanups.push(() => harness.dispose())
