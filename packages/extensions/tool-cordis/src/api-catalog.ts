@@ -2166,6 +2166,118 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'environments',
+    summary: 'Service contract mounted on `ctx.environments`.',
+    description: 'Service contract mounted on `ctx.environments`.',
+    methods: [
+      {
+        signature: 'resolve(request: EnvironmentRequest, signal?: AbortSignal): Promise<EnvironmentSpec>',
+        description: 'Resolve a caller request into a fully specified, validated EnvironmentSpec. Probes candidate providers in configured preference order and selects the first that answers; never falls back silently to `\'host\'`.',
+        parameters: [{ name: 'request', description: 'caller request with optional overrides.' }, { name: 'signal', description: 'cancels provider probing.' }],
+        returns: 'a frozen, fully specified environment spec.',
+        throws: ['EnvironmentError `ENVIRONMENT_PROVIDER_UNAVAILABLE`, `IMAGE_NOT_PINNED`, `ENVIRONMENT_INPUT_INVALID`, or `ENVIRONMENT_CLOSED`.'],
+      },
+      {
+        signature: 'provision( spec: EnvironmentSpec, owner: EnvironmentOwner, actor: EnvironmentActor, signal?: AbortSignal, ): Promise<EnvironmentRecord>',
+        description: 'Provision a new environment record and allocate its instance on the resolved provider. Transitions `\'provisioning\'` to `\'stopped\'` on success, or `\'failed\'` if creation fails.',
+        parameters: [{ name: 'spec', description: 'fully specified spec returned by {@link resolve}.' }, { name: 'owner', description: 'owning principal.' }, { name: 'actor', description: 'initiating actor.' }, { name: 'signal', description: 'cancels provider creation.' }],
+        returns: 'the persisted environment record.',
+      },
+      {
+        signature: 'lease(id: EnvironmentId, holder: EnvironmentLeaseHolder, signal?: AbortSignal): Promise<EnvironmentLease>',
+        description: 'Acquire a reference-counted lease on an environment. The first lease starts or resumes the environment subject to host capacity limits; waiting leases queue with `\'work\'` prioritized over `\'heartbeat\'` and time out after `leaseWaitSeconds`.',
+        parameters: [{ name: 'id', description: 'target environment id.' }, { name: 'holder', description: 'lease holder metadata and priority.' }, { name: 'signal', description: 'cancels waiting, starting, or connecting.' }],
+        returns: 'an active lease handle whose `release()` drops the reference count.',
+      },
+      {
+        signature: 'snapshot( id: EnvironmentId, label: string, actor: EnvironmentActor, signal?: AbortSignal, ): Promise<EnvironmentSnapshotRecord>',
+        description: 'Create a named snapshot of an environment through its provider.',
+        parameters: [{ name: 'id', description: 'target environment id.' }, { name: 'label', description: 'non-empty snapshot label.' }, { name: 'actor', description: 'initiating actor.' }, { name: 'signal', description: 'cancels provider snapshot creation.' }],
+        returns: 'the persisted snapshot record.',
+      },
+      {
+        signature: 'restore( id: EnvironmentId, snapshot: EnvironmentSnapshotId, actor: EnvironmentActor, signal?: AbortSignal, ): Promise<EnvironmentRecord>',
+        description: 'Restore an environment to a previously created snapshot.',
+        parameters: [{ name: 'id', description: 'target environment id.' }, { name: 'snapshot', description: 'snapshot id belonging to `id`.' }, { name: 'actor', description: 'initiating actor.' }, { name: 'signal', description: 'cancels provider restore.' }],
+        returns: 'the updated environment record.',
+      },
+      {
+        signature: 'suspend(id: EnvironmentId, options?: EnvironmentSuspendOptions): Promise<EnvironmentRecord>',
+        description: 'Suspend a running environment, freeing its host capacity slot and waking queued leases. Idempotent for environments already `\'suspended\'` or `\'stopped\'`.',
+        parameters: [{ name: 'id', description: 'target environment id.' }, { name: 'options', description: 'optional force flag and cancellation signal.' }],
+        returns: 'the updated environment record.',
+      },
+      {
+        signature: 'destroy( id: EnvironmentId, actor: EnvironmentActor, options: EnvironmentDestroyOptions, signal?: AbortSignal, ): Promise<EnvironmentRecord>',
+        description: 'Permanently destroy an environment, expiring any active leases and removing the provider instance. Idempotent for environments already `\'destroyed\'`.',
+        parameters: [{ name: 'id', description: 'target environment id.' }, { name: 'actor', description: 'initiating actor.' }, { name: 'options', description: 'volume retention choice.' }, { name: 'signal', description: 'cancels provider stop or removal.' }],
+        returns: 'the destroyed environment record.',
+      },
+      {
+        signature: 'updateRecord( id: EnvironmentId, expectedRevision: number, patch: EnvironmentRecordPatch, ): Promise<EnvironmentRecord>',
+        description: 'Update mutable specification fields of an environment record using compare-and-swap on `revision`.',
+        parameters: [{ name: 'id', description: 'target environment id.' }, { name: 'expectedRevision', description: 'revision the caller read before preparing `patch`.' }, { name: 'patch', description: 'validated fields to replace.' }],
+        returns: 'the updated record with `revision === expectedRevision + 1`.',
+        throws: ['EnvironmentError `ENVIRONMENT_CONFLICT` when stored `revision` differs from `expectedRevision`.'],
+      },
+      {
+        signature: 'get(id: EnvironmentId): EnvironmentRecord | undefined',
+        description: 'Read one environment record by id.',
+        parameters: [{ name: 'id', description: 'environment id.' }],
+        returns: 'the stored record, or `undefined` when absent.',
+      },
+      {
+        signature: 'list(filter?: EnvironmentFilter): readonly EnvironmentRecord[]',
+        description: 'List environment records matching an optional filter, sorted by `createdAt` ascending then `id`.',
+        parameters: [{ name: 'filter', description: 'optional owner, provider, and state predicates.' }],
+        returns: 'matching records.',
+      },
+      {
+        signature: 'getSnapshot(id: EnvironmentSnapshotId): EnvironmentSnapshotRecord | undefined',
+        description: 'Read one snapshot record by id.',
+        parameters: [{ name: 'id', description: 'snapshot id.' }],
+        returns: 'the stored snapshot record, or `undefined` when absent.',
+      },
+      {
+        signature: 'listSnapshots(environmentId: EnvironmentId): readonly EnvironmentSnapshotRecord[]',
+        description: 'List snapshots belonging to one environment, oldest first.',
+        parameters: [{ name: 'environmentId', description: 'target environment id.' }],
+        returns: 'snapshot records for `environmentId`.',
+      },
+      {
+        signature: 'listLeases(environmentId?: EnvironmentId): readonly EnvironmentLeaseRecord[]',
+        description: 'List durable lease records, optionally filtered to one environment.',
+        parameters: [{ name: 'environmentId', description: 'optional environment id filter.' }],
+        returns: 'matching lease records, oldest first.',
+      },
+      {
+        signature: 'activeLeaseCount(id: EnvironmentId): number',
+        description: 'Return the current in-process active lease reference count for an environment.',
+        parameters: [{ name: 'id', description: 'target environment id.' }],
+        returns: 'active lease count (0 when unleased or unknown).',
+      },
+      {
+        signature: 'stats(id: EnvironmentId, signal?: AbortSignal): Promise<EnvironmentStats>',
+        description: 'Read point-in-time resource statistics for an environment from its provider.',
+        parameters: [{ name: 'id', description: 'target environment id.' }, { name: 'signal', description: 'cancels stats collection.' }],
+        returns: 'resource usage snapshot.',
+      },
+      {
+        signature: 'registerProvider(provider: EnvironmentProvider): () => void',
+        description: 'Register an environment provider under its `kind`.',
+        parameters: [{ name: 'provider', description: 'provider implementation.' }],
+        returns: 'a disposer that unregisters this provider; calling it again has no effect.',
+        throws: ['EnvironmentError `ENVIRONMENT_PROVIDER_EXISTS` when `provider.kind` is already registered.', 'EnvironmentError `ENVIRONMENT_CLOSED` when the service has disposed.'],
+      },
+      {
+        signature: 'listProviders(): readonly EnvironmentProviderKind[]',
+        description: 'List registered provider kinds in registration order.',
+        parameters: [],
+        returns: 'registered provider kind identifiers.',
+      },
+    ],
+  },
+  {
     key: 'feedController',
     summary: 'Serve the catalog and coalesce bounded reads of the same public stream.',
     description: 'Serve the catalog and coalesce bounded reads of the same public stream.',
@@ -13572,6 +13684,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface EditGoalRequest {\n    readonly objective?: string;\n    readonly maxGoalRounds?: number;\n}',
   },
   {
+    name: 'EgressPolicyRef',
+    declaration: 'export interface EgressPolicyRef {\n    readonly posture: EgressPosture;\n    readonly policyId?: string | undefined;\n    readonly allow?: readonly string[] | undefined;\n    readonly deny?: readonly string[] | undefined;\n}',
+  },
+  {
+    name: 'EgressPosture',
+    declaration: 'export type EgressPosture = \'balanced\' | \'strict\' | \'disabled\';',
+  },
+  {
     name: 'EncodedFileAttachment',
     declaration: 'export interface EncodedFileAttachment {\n    data: string;\n    name?: string;\n}',
   },
@@ -13630,6 +13750,106 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'EnvelopeId',
     declaration: 'export type EnvelopeId = Branded<\'EnvelopeId\'>;',
+  },
+  {
+    name: 'EnvironmentActor',
+    declaration: 'export type EnvironmentActor = {\n    readonly kind: \'human\';\n    readonly id: string;\n} | {\n    readonly kind: \'resident\';\n    readonly id: string;\n} | {\n    readonly kind: \'system\';\n    readonly id: string;\n};',
+  },
+  {
+    name: 'EnvironmentDestroyOptions',
+    declaration: 'export interface EnvironmentDestroyOptions {\n    readonly keepVolumes: boolean;\n}',
+  },
+  {
+    name: 'EnvironmentFilter',
+    declaration: 'export interface EnvironmentFilter {\n    readonly owner?: EnvironmentOwner | undefined;\n    readonly ownerKind?: EnvironmentOwner[\'kind\'] | undefined;\n    readonly provider?: EnvironmentProviderKind | undefined;\n    readonly state?: EnvironmentState | readonly EnvironmentState[] | undefined;\n}',
+  },
+  {
+    name: 'EnvironmentId',
+    declaration: 'export type EnvironmentId = Branded<\'EnvironmentId\'>;',
+  },
+  {
+    name: 'EnvironmentIsolation',
+    declaration: 'export type EnvironmentIsolation = \'same-world\' | \'container\' | \'vm\' | \'remote\';',
+  },
+  {
+    name: 'EnvironmentLease',
+    declaration: 'export interface EnvironmentLease {\n    readonly id: EnvironmentLeaseId;\n    readonly environmentId: EnvironmentId;\n    readonly holder: EnvironmentLeaseHolder;\n    readonly acquiredAt: number;\n    readonly record: EnvironmentRecord;\n    readonly connection: RemoteHelperConnection;\n    readonly active: boolean;\n    assertActive(): void;\n    requireConnection(): RemoteHelperConnection;\n    release(): Promise<void>;\n}',
+  },
+  {
+    name: 'EnvironmentLeaseHolder',
+    declaration: 'export interface EnvironmentLeaseHolder {\n    readonly id: string;\n    readonly kind: \'session\' | \'resident\' | \'job\' | \'human\' | \'system\';\n    readonly priority: LeasePriority;\n    readonly ttlMs?: number | undefined;\n}',
+  },
+  {
+    name: 'EnvironmentLeaseId',
+    declaration: 'export type EnvironmentLeaseId = Branded<\'EnvironmentLeaseId\'>;',
+  },
+  {
+    name: 'EnvironmentLeaseRecord',
+    declaration: 'export interface EnvironmentLeaseRecord {\n    readonly id: EnvironmentLeaseId;\n    readonly environmentId: EnvironmentId;\n    readonly holder: EnvironmentLeaseHolder;\n    readonly acquiredAt: number;\n    readonly releasedAt?: number | undefined;\n    readonly state: EnvironmentLeaseState;\n}',
+  },
+  {
+    name: 'EnvironmentLeaseState',
+    declaration: 'export type EnvironmentLeaseState = \'active\' | \'released\' | \'expired\';',
+  },
+  {
+    name: 'EnvironmentOwner',
+    declaration: 'export type EnvironmentOwner = {\n    readonly kind: \'resident\';\n    readonly id: string;\n} | {\n    readonly kind: \'session\';\n    readonly id: string;\n} | {\n    readonly kind: \'project\';\n    readonly id: string;\n} | {\n    readonly kind: \'human\';\n    readonly id: string;\n};',
+  },
+  {
+    name: 'EnvironmentProvider',
+    declaration: 'export interface EnvironmentProvider {\n    readonly kind: EnvironmentProviderKind;\n    readonly isolation: EnvironmentIsolation;\n    probe(signal?: AbortSignal): Promise<ProbeResult>;\n    create(spec: EnvironmentSpec, id: EnvironmentId, signal?: AbortSignal): Promise<ProviderCreateResult>;\n    start(id: string, signal?: AbortSignal): Promise<void>;\n    stop(id: string, signal?: AbortSignal): Promise<void>;\n    pause?(id: string, signal?: AbortSignal): Promise<void>;\n    remove(id: string, keepVolumes: boolean, signal?: AbortSignal): Promise<void>;\n    connect(id: string, signal?: AbortSignal): Promise<RemoteHelperConnection>;\n    snapshot?(id: string, label: string, signal?: AbortSignal): Promise<string>;\n    restore?(id: string, snapshotRef: string, signal?: AbortSignal): Promise<void>;\n    stats(id: string, signal?: AbortSignal): Promise<EnvironmentStats>;\n}',
+  },
+  {
+    name: 'EnvironmentProviderKind',
+    declaration: 'export type EnvironmentProviderKind = string;',
+  },
+  {
+    name: 'EnvironmentRecord',
+    declaration: 'export interface EnvironmentRecord {\n    readonly id: EnvironmentId;\n    readonly owner: EnvironmentOwner;\n    readonly provider: EnvironmentProviderKind;\n    readonly providerInstanceId?: string | undefined;\n    readonly isolation: EnvironmentIsolation;\n    readonly image: ImageRef;\n    readonly volumes: readonly EnvironmentVolumeSpec[];\n    readonly network: EgressPolicyRef;\n    readonly resources: EnvironmentResources;\n    readonly state: EnvironmentState;\n    readonly revision: number;\n    readonly createdAt: number;\n    readonly lastLeaseAt?: number | undefined;\n    readonly idleSuspendMinutes: number;\n    readonly destroyAfterDays: number;\n    readonly guiIdleStopMinutes: number;\n    readonly createdBy: EnvironmentActor;\n    readonly failureReason?: string | undefined;\n    readonly destroyedAt?: number | undefined;\n    readonly destroyedBy?: EnvironmentActor | undefined;\n}',
+  },
+  {
+    name: 'EnvironmentRecordPatch',
+    declaration: 'export interface EnvironmentRecordPatch {\n    readonly image?: ImageRef | undefined;\n    readonly volumes?: readonly EnvironmentVolumeSpec[] | undefined;\n    readonly network?: EgressPolicyRef | undefined;\n    readonly resources?: EnvironmentResources | undefined;\n    readonly idleSuspendMinutes?: number | undefined;\n    readonly destroyAfterDays?: number | undefined;\n    readonly guiIdleStopMinutes?: number | undefined;\n}',
+  },
+  {
+    name: 'EnvironmentRequest',
+    declaration: 'export interface EnvironmentRequest {\n    readonly provider?: EnvironmentProviderKind | undefined;\n    readonly providers?: readonly EnvironmentProviderKind[] | undefined;\n    readonly profile?: EnvironmentRequestProfile | undefined;\n    readonly image?: string | ImageRef | undefined;\n    readonly volumes?: readonly EnvironmentVolumeSpec[] | undefined;\n    readonly network?: EgressPolicyRef | undefined;\n    readonly resources?: Partial<EnvironmentResources> | undefined;\n    readonly idleSuspendMinutes?: number | undefined;\n    readonly destroyAfterDays?: number | undefined;\n    readonly guiIdleStopMinutes?: number | undefined;\n}',
+  },
+  {
+    name: 'EnvironmentRequestProfile',
+    declaration: 'export type EnvironmentRequestProfile = \'isolated\' | \'session\';',
+  },
+  {
+    name: 'EnvironmentResources',
+    declaration: 'export interface EnvironmentResources {\n    readonly cpus: number;\n    readonly memoryMiB: number;\n    readonly gpus: number;\n}',
+  },
+  {
+    name: 'EnvironmentSnapshotId',
+    declaration: 'export type EnvironmentSnapshotId = Branded<\'EnvironmentSnapshotId\'>;',
+  },
+  {
+    name: 'EnvironmentSnapshotRecord',
+    declaration: 'export interface EnvironmentSnapshotRecord {\n    readonly id: EnvironmentSnapshotId;\n    readonly environmentId: EnvironmentId;\n    readonly label: string;\n    readonly providerSnapshotRef: string;\n    readonly createdAt: number;\n    readonly createdBy: EnvironmentActor;\n}',
+  },
+  {
+    name: 'EnvironmentSpec',
+    declaration: 'export interface EnvironmentSpec {\n    readonly provider: EnvironmentProviderKind;\n    readonly isolation: EnvironmentIsolation;\n    readonly image: ImageRef;\n    readonly volumes: readonly EnvironmentVolumeSpec[];\n    readonly network: EgressPolicyRef;\n    readonly resources: EnvironmentResources;\n    readonly idleSuspendMinutes: number;\n    readonly destroyAfterDays: number;\n    readonly guiIdleStopMinutes: number;\n}',
+  },
+  {
+    name: 'EnvironmentState',
+    declaration: 'export type EnvironmentState = (typeof ENVIRONMENT_STATES)[number];',
+  },
+  {
+    name: 'EnvironmentStats',
+    declaration: 'export interface EnvironmentStats {\n    readonly memoryMiB: number;\n    readonly cpuSeconds: number;\n    readonly diskMiB?: number | undefined;\n    readonly gpuSeconds?: number | undefined;\n    readonly running: boolean;\n}',
+  },
+  {
+    name: 'EnvironmentSuspendOptions',
+    declaration: 'export interface EnvironmentSuspendOptions {\n    readonly force?: boolean | undefined;\n    readonly signal?: AbortSignal | undefined;\n}',
+  },
+  {
+    name: 'EnvironmentVolumeSpec',
+    declaration: 'export interface EnvironmentVolumeSpec {\n    readonly name: string;\n    readonly mountPath: string;\n    readonly readOnly: boolean;\n}',
   },
   {
     name: 'EpisodeCommitment',
@@ -13810,6 +14030,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'FileReferenceCandidate',
     declaration: 'export interface FileReferenceCandidate {\n    path: string;\n    kind: \'file\' | \'directory\';\n}',
+  },
+  {
+    name: 'FileSystem',
+    declaration: 'export abstract class FileSystem extends Service {\n    constructor(ctx: Context);\n    watch(target: FsTarget, changed: (error?: Error) => void, signal: AbortSignal): Promise<() => Promise<void>>;\n    get sandboxMode(): SandboxMode | undefined;\n    abstract resolve(path: string, opts?: {\n        cwd?: string;\n        signal?: AbortSignal;\n    }): Promise<FsTarget>;\n    abstract processPath(target: FsTarget): string;\n    processPathFromHostPath(hostPath: string): string | undefined;\n    abstract fileUrl(target: FsTarget): string;\n    abstract contains(parent: FsTarget, child: FsTarget): boolean;\n    abstract stat(target: FsTarget, signal?: AbortSignal): Promise<FsInfo | undefined>;\n    abstract lstat(path: string, opts?: {\n        cwd?: string;\n    }, signal?: AbortSignal): Promise<FsPathInfo | undefined>;\n    abstract readText(target: FsTarget, signal?: AbortSignal): Promise<string>;\n    abstract streamText(target: FsTarget, signal?: AbortSignal): Promise<AsyncIterable<string>>;\n    abstract readBytes(target: FsTarget, signal: AbortSignal | undefined, maxBytes: number): Promise<Uint8Array>;\n    abstract readByteRange(target: FsTarget, range: {\n        offset: number;\n        length: number;\n    }, signal?: AbortSignal): Promise<Uint8Array>;\n    abstract listDir(target: FsTarget, signal?: AbortSignal): Promise<FsDirEntry[]>;\n    abstract writeText(target: FsTarget, content: string, expected?: FsWriteIntent, signal?: AbortSignal, sandboxPolicy?: SandboxExecutionPolicy): Promise< /* …truncated — full shape in source */',
   },
   {
     name: 'FileUploadReceiptId',
@@ -14024,6 +14248,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface HostConnectionRpc {\n    handle(channel: string, handler: ConnectionRpcHandler): () => Promise<void>;\n    intercept(channel: \'/api\', matches: ConnectionRpcEndpointMatcher, handler: ConnectionRpcHandler): () => Promise<void>;\n    scopeUnaryPeer(endpoints: readonly string[], resolve: ConnectionUnaryPeerResolver): () => Promise<void>;\n    scopeStandaloneUnaryPeer(endpoints: readonly string[], resolve: ConnectionStandaloneUnaryResolver): () => Promise<void>;\n}',
   },
   {
+    name: 'HostEnvironmentProviders',
+    declaration: 'export interface HostEnvironmentProviders {\n    readonly fs: FileSystem | undefined;\n    readonly subprocess: SubprocessRuntime | undefined;\n    readonly sandbox: SandboxProvider | undefined;\n}',
+  },
+  {
     name: 'HostSecretProtectionStatus',
     declaration: 'export type HostSecretProtectionStatus = \'enforced\' | \'absent\';',
   },
@@ -14054,6 +14282,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ImageMediaType',
     declaration: 'export type ImageMediaType = \'image/png\' | \'image/jpeg\' | \'image/webp\' | \'image/gif\';',
+  },
+  {
+    name: 'ImageRef',
+    declaration: 'export type ImageRef = Branded<\'ImageRef\'>;',
   },
   {
     name: 'ImageRequestTarget',
@@ -14486,6 +14718,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'KvUnitDescriptor',
     declaration: 'export interface KvUnitDescriptor {\n    readonly name: string;\n    readonly version: number;\n    readonly tables: readonly string[];\n    readonly hasGlobal: boolean;\n    readonly layout?: \'single\' | \'per-record\';\n    readonly compatibleVersions?: readonly number[];\n}',
+  },
+  {
+    name: 'LeasePriority',
+    declaration: 'export type LeasePriority = \'work\' | \'heartbeat\';',
   },
   {
     name: 'LeaveGroupResult',
@@ -15632,6 +15868,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ProbationVerdict {\n    readonly passRate: number;\n    readonly evaluated: number;\n    readonly safetyPassed?: boolean | undefined;\n    readonly note?: string | undefined;\n    readonly passed: boolean;\n    readonly threshold: number;\n}',
   },
   {
+    name: 'ProbeResult',
+    declaration: 'export interface ProbeResult {\n    readonly available: boolean;\n    readonly isolation: EnvironmentIsolation;\n    readonly runtime?: string | undefined;\n    readonly reason?: string | undefined;\n}',
+  },
+  {
     name: 'ProductEvent',
     declaration: 'export type ProductEvent = {\n    [K in keyof ProductEventMap]: {\n        eventName: K;\n        attributes: ProductEventMap[K];\n        timestamp: number;\n    };\n}[keyof ProductEventMap];',
   },
@@ -15898,6 +16138,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ProseBlock',
     declaration: 'export type ProseBlock = z.infer<typeof proseBlock>;',
+  },
+  {
+    name: 'ProviderCreateResult',
+    declaration: 'export interface ProviderCreateResult {\n    readonly instanceId: string;\n    readonly workspacePath?: string | undefined;\n}',
   },
   {
     name: 'ProviderRequestId',
@@ -16186,6 +16430,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'RemoteEventHostInfo',
     declaration: 'export interface RemoteEventHostInfo {\n    readonly home: string;\n}',
+  },
+  {
+    name: 'RemoteHelperConnection',
+    declaration: 'export type RemoteHelperConnection = {\n    readonly kind: \'host\';\n    readonly isolation: \'same-world\';\n    readonly providers: HostEnvironmentProviders;\n    close(): Promise<void>;\n} | {\n    readonly kind: \'remote-helper\';\n    readonly transport: string;\n    request(method: string, params: unknown, signal?: AbortSignal): Promise<unknown>;\n    close(): Promise<void>;\n};',
   },
   {
     name: 'RemoteInvocation',
@@ -16478,6 +16726,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SandboxPolicyRequest',
     declaration: 'export interface SandboxPolicyRequest {\n    session?: Session;\n    mode?: SandboxMode;\n}',
+  },
+  {
+    name: 'SandboxProvider',
+    declaration: 'export abstract class SandboxProvider extends Service {\n    constructor(ctx: Context);\n    abstract confine(argv: readonly string[], policy: SandboxPolicy, signal?: AbortSignal): Promise<ConfinedArgv>;\n    hostSecretProtectionStatus(_policy: SandboxPolicy): HostSecretProtectionStatus;\n}',
   },
   {
     name: 'SandboxReadDeny',
@@ -18162,6 +18414,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SubprocessOutputReader',
     declaration: 'export interface SubprocessOutputReader {\n    readFrom(fromByte: number): SubprocessOutputRead;\n}',
+  },
+  {
+    name: 'SubprocessRuntime',
+    declaration: 'export abstract class SubprocessRuntime extends Service {\n    constructor(ctx: Context);\n    abstract resolveExecutable(command: string, env?: Readonly<Record<string, string>>, signal?: AbortSignal): Promise<string>;\n    abstract terminalEnvironment(signal?: AbortSignal): Promise<SubprocessTerminalEnvironment>;\n    abstract spawn(spec: SubprocessSpawnSpec): SubprocessHandle;\n    abstract spawnTerminal(spec: SubprocessTerminalSpawnSpec): Promise<SubprocessTerminalHandle>;\n}',
   },
   {
     name: 'SubprocessSpawnSpec',

@@ -8097,7 +8097,7 @@ Sources: [`packages/experimental/resident/src/types.ts:69`](../packages/experime
 
 SHA-256: `b2fbb79e907439e52ecee871d6119e7c4381e24c5d2bf1f8bb561a973bdc49fe`
 
-Sources: [`packages/experimental/human-inbox/src/decision-note.ts:41`](../packages/experimental/human-inbox/src/decision-note.ts)
+Sources: [`packages/experimental/human-inbox/src/decision-note.ts:42`](../packages/experimental/human-inbox/src/decision-note.ts)
 
 | Property | Presence | Type |
 |---|---|---|

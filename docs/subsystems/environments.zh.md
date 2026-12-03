@@ -50,3 +50,170 @@
 ## 错误码
 
 所有运行期失败均抛出 `EnvironmentError`（`HarnessError` 子类），使用以下稳定错误码：`ENVIRONMENT_PROVIDER_UNAVAILABLE`、`ENVIRONMENT_CAPACITY`、`ENVIRONMENT_NOT_FOUND`、`ENVIRONMENT_LEASE_EXPIRED`、`IMAGE_NOT_PINNED`、`ENVIRONMENT_CONFLICT`、`ENVIRONMENT_INVALID_STATE`、`ENVIRONMENT_PROVIDER_EXISTS`、`ENVIRONMENT_SNAPSHOT_NOT_FOUND`、`ENVIRONMENT_UNSUPPORTED_OPERATION`、`ENVIRONMENT_INPUT_INVALID` 与 `ENVIRONMENT_CLOSED`。
+
+<!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
+
+<a id="cordis-surface"></a>
+
+## Cordis API
+
+Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.zh.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
+
+<a id="ctxenvironments--environmentservice"></a>
+
+### `ctx.environments` — `EnvironmentService`
+
+Service contract mounted on `ctx.environments`.
+
+```ts cordis-catalog
+/**
+ * Resolve a caller request into a fully specified, validated {@link EnvironmentSpec}.
+ * Probes candidate providers in configured preference order and selects the first that answers;
+ * never falls back silently to `'host'`.
+ * @param request - caller request with optional overrides.
+ * @param signal - cancels provider probing.
+ * @returns a frozen, fully specified environment spec.
+ * @throws EnvironmentError `ENVIRONMENT_PROVIDER_UNAVAILABLE`, `IMAGE_NOT_PINNED`, `ENVIRONMENT_INPUT_INVALID`, or `ENVIRONMENT_CLOSED`.
+ */
+resolve(request: EnvironmentRequest, signal?: AbortSignal): Promise<EnvironmentSpec>
+
+/**
+ * Provision a new environment record and allocate its instance on the resolved provider.
+ * Transitions `'provisioning'` to `'stopped'` on success, or `'failed'` if creation fails.
+ * @param spec - fully specified spec returned by {@link resolve}.
+ * @param owner - owning principal.
+ * @param actor - initiating actor.
+ * @param signal - cancels provider creation.
+ * @returns the persisted environment record.
+ */
+provision( spec: EnvironmentSpec, owner: EnvironmentOwner, actor: EnvironmentActor, signal?: AbortSignal, ): Promise<EnvironmentRecord>
+
+/**
+ * Acquire a reference-counted lease on an environment.
+ * The first lease starts or resumes the environment subject to host capacity limits;
+ * waiting leases queue with `'work'` prioritized over `'heartbeat'` and time out after `leaseWaitSeconds`.
+ * @param id - target environment id.
+ * @param holder - lease holder metadata and priority.
+ * @param signal - cancels waiting, starting, or connecting.
+ * @returns an active lease handle whose `release()` drops the reference count.
+ */
+lease(id: EnvironmentId, holder: EnvironmentLeaseHolder, signal?: AbortSignal): Promise<EnvironmentLease>
+
+/**
+ * Create a named snapshot of an environment through its provider.
+ * @param id - target environment id.
+ * @param label - non-empty snapshot label.
+ * @param actor - initiating actor.
+ * @param signal - cancels provider snapshot creation.
+ * @returns the persisted snapshot record.
+ */
+snapshot( id: EnvironmentId, label: string, actor: EnvironmentActor, signal?: AbortSignal, ): Promise<EnvironmentSnapshotRecord>
+
+/**
+ * Restore an environment to a previously created snapshot.
+ * @param id - target environment id.
+ * @param snapshot - snapshot id belonging to `id`.
+ * @param actor - initiating actor.
+ * @param signal - cancels provider restore.
+ * @returns the updated environment record.
+ */
+restore( id: EnvironmentId, snapshot: EnvironmentSnapshotId, actor: EnvironmentActor, signal?: AbortSignal, ): Promise<EnvironmentRecord>
+
+/**
+ * Suspend a running environment, freeing its host capacity slot and waking queued leases.
+ * Idempotent for environments already `'suspended'` or `'stopped'`.
+ * @param id - target environment id.
+ * @param options - optional force flag and cancellation signal.
+ * @returns the updated environment record.
+ */
+suspend(id: EnvironmentId, options?: EnvironmentSuspendOptions): Promise<EnvironmentRecord>
+
+/**
+ * Permanently destroy an environment, expiring any active leases and removing the provider instance.
+ * Idempotent for environments already `'destroyed'`.
+ * @param id - target environment id.
+ * @param actor - initiating actor.
+ * @param options - volume retention choice.
+ * @param signal - cancels provider stop or removal.
+ * @returns the destroyed environment record.
+ */
+destroy( id: EnvironmentId, actor: EnvironmentActor, options: EnvironmentDestroyOptions, signal?: AbortSignal, ): Promise<EnvironmentRecord>
+
+/**
+ * Update mutable specification fields of an environment record using compare-and-swap on `revision`.
+ * @param id - target environment id.
+ * @param expectedRevision - revision the caller read before preparing `patch`.
+ * @param patch - validated fields to replace.
+ * @returns the updated record with `revision === expectedRevision + 1`.
+ * @throws EnvironmentError `ENVIRONMENT_CONFLICT` when stored `revision` differs from `expectedRevision`.
+ */
+updateRecord( id: EnvironmentId, expectedRevision: number, patch: EnvironmentRecordPatch, ): Promise<EnvironmentRecord>
+
+/**
+ * Read one environment record by id.
+ * @param id - environment id.
+ * @returns the stored record, or `undefined` when absent.
+ */
+get(id: EnvironmentId): EnvironmentRecord | undefined
+
+/**
+ * List environment records matching an optional filter, sorted by `createdAt` ascending then `id`.
+ * @param filter - optional owner, provider, and state predicates.
+ * @returns matching records.
+ */
+list(filter?: EnvironmentFilter): readonly EnvironmentRecord[]
+
+/**
+ * Read one snapshot record by id.
+ * @param id - snapshot id.
+ * @returns the stored snapshot record, or `undefined` when absent.
+ */
+getSnapshot(id: EnvironmentSnapshotId): EnvironmentSnapshotRecord | undefined
+
+/**
+ * List snapshots belonging to one environment, oldest first.
+ * @param environmentId - target environment id.
+ * @returns snapshot records for `environmentId`.
+ */
+listSnapshots(environmentId: EnvironmentId): readonly EnvironmentSnapshotRecord[]
+
+/**
+ * List durable lease records, optionally filtered to one environment.
+ * @param environmentId - optional environment id filter.
+ * @returns matching lease records, oldest first.
+ */
+listLeases(environmentId?: EnvironmentId): readonly EnvironmentLeaseRecord[]
+
+/**
+ * Return the current in-process active lease reference count for an environment.
+ * @param id - target environment id.
+ * @returns active lease count (0 when unleased or unknown).
+ */
+activeLeaseCount(id: EnvironmentId): number
+
+/**
+ * Read point-in-time resource statistics for an environment from its provider.
+ * @param id - target environment id.
+ * @param signal - cancels stats collection.
+ * @returns resource usage snapshot.
+ */
+stats(id: EnvironmentId, signal?: AbortSignal): Promise<EnvironmentStats>
+
+/**
+ * Register an environment provider under its `kind`.
+ * @param provider - provider implementation.
+ * @returns a disposer that unregisters this provider; calling it again has no effect.
+ * @throws EnvironmentError `ENVIRONMENT_PROVIDER_EXISTS` when `provider.kind` is already registered.
+ * @throws EnvironmentError `ENVIRONMENT_CLOSED` when the service has disposed.
+ */
+registerProvider(provider: EnvironmentProvider): () => void
+
+/**
+ * List registered provider kinds in registration order.
+ * @returns registered provider kind identifiers.
+ */
+listProviders(): readonly EnvironmentProviderKind[]
+```
+
+Source: [`packages/experimental/environment/src/types.ts`](../../packages/experimental/environment/src/types.ts)
+<!-- END GENERATED cordis-surface -->
