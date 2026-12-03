@@ -1,8 +1,9 @@
 /** Default CPython resolution through `uv python find`, with typed failures that name the install command. */
 
 import { execFileSync } from 'node:child_process'
+import { statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { isAbsolute } from 'node:path'
+import { isAbsolute, parse } from 'node:path'
 import { assertNever } from '@moonweaveai/dsh-util-values'
 
 /** The CPython minor version the repository provisions with `uv python install`. */
@@ -70,6 +71,20 @@ function uvFindEnvironment(): NodeJS.ProcessEnv {
   )
 }
 
+function isDirectory(path: string): boolean {
+  try {
+    return statSync(path).isDirectory()
+  } catch {
+    return false
+  }
+}
+
+/** Pick a neutral working directory for `uv python find`, falling back to the filesystem root when `TMPDIR` is unusable. */
+function neutralUvCwd(): string {
+  const candidate = tmpdir()
+  return isDirectory(candidate) ? candidate : parse(process.cwd()).root
+}
+
 /** Spawns the real `uv` found on `PATH`, restricted to uv-managed installations with neutral cwd and scrubbed env. */
 export const runUvFind: UvFindRunner = (version) => {
   try {
@@ -83,7 +98,7 @@ export const runUvFind: UvFindRunner = (version) => {
       '--no-python-downloads',
       version,
     ], {
-      cwd: tmpdir(),
+      cwd: neutralUvCwd(),
       env: uvFindEnvironment(),
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],

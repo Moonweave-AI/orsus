@@ -1,7 +1,7 @@
 import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, parse } from 'node:path'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import * as rootExports from '../src/index.ts'
 import type { Config, PythonInterpreterUnavailableReason } from '../src/index.ts'
@@ -175,6 +175,33 @@ describe('runUvFind', () => {
     expect(outcome.kind).toBe('spawn-failed')
     if (outcome.kind === 'spawn-failed') {
       expect(outcome.code).toBe('ENOENT')
+    }
+  })
+
+  it('falls back to the filesystem root when TMPDIR is missing or not a directory', async () => {
+    const binDir = await makeTempDir('dsh-uv-bad-tmp-')
+    const captureFile = join(binDir, 'pwd.txt')
+    await writeExecutable(binDir, 'uv', [
+      '#!/bin/sh',
+      `pwd > ${JSON.stringify(captureFile)}`,
+      'printf "/managed/cpython-3.12/bin/python3.12\\n"',
+    ].join('\n'))
+    const filePath = join(binDir, 'not-a-dir')
+    await writeFile(filePath, '')
+    vi.stubEnv('PATH', `${binDir}:/usr/bin:/bin`)
+
+    const { readFile } = await import('node:fs/promises')
+    const expectedRoot = realpathSync(parse(process.cwd()).root)
+    for (const badTmp of [filePath, join(binDir, 'missing-dir')]) {
+      vi.stubEnv('TMPDIR', badTmp)
+      const outcome = runUvFind('3.12')
+      expect(outcome).toEqual({
+        kind: 'exited',
+        status: 0,
+        stdout: '/managed/cpython-3.12/bin/python3.12\n',
+        stderr: '',
+      })
+      expect((await readFile(captureFile, 'utf8')).trim()).toBe(expectedRoot)
     }
   })
 })

@@ -3126,7 +3126,7 @@ describeWithManagedPython(managedPython, 'PythonPtcRuntime — budgets, terminat
       program: [
         'import subprocess, sys',
         'for _ in range(2):',
-        '    subprocess.run([sys.executable, "-c", "import time\\nt=time.time()\\nwhile time.time()-t<1.2: pass"])',
+        '    subprocess.run([sys.executable, "-c", "import time\\nt=time.process_time()\\nwhile time.process_time()-t<0.65: pass"])',
         'return "escaped the cpu budget"',
       ].join('\n'),
       bindings: [],
