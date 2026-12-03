@@ -140,6 +140,13 @@
    "needed": "Choose (a) re-apply replay registration, (b) re-record within D1, or (c) replay alias",
    "recommended": "(a) now, then (b) for Stage 2 scenarios after D1 caps",
    "blocks": []
+  },
+  "S1-7-measurements": {
+   "condition": "needs an owner action: container runtime and image registry",
+   "evidence": "docker, podman and Apple container are absent on this Mac (2026-12-03); installing software is not authorized; images/build.sh pushes multi-arch images to a registry",
+   "action": "Install a container runtime (D3 Apple container or Docker) and name a registry the images may be pushed to; the Lead then pins the five base digests, runs images/build.sh, regenerates images.json and records startup time and idle memory in the S1-7 README",
+   "recommendation": "Use ghcr.io under the Moonweave-AI organization as the registry, and measure once D3 Apple container is installed",
+   "blocks": []
   }
  },
  "skipped": {

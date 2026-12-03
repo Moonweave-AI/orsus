@@ -42,3 +42,7 @@ The owner accepted decisions D1 to D13 of the plan on 2026-12-03 ([plan section 
 - Evidence: `.github/workflows/ci.yml` runs only on `pull_request`, on paid enterprise runners, and the GitHub CLI is not installed on this machine.
 - Applied on 2026-12-03: opening a draft pull request would start paid runner time, which the run may not spend. Each gate's "CI matrix green" criterion is met by the Lead's unified local run (build, typecheck, lint, hygiene, doc-sync, test:coverage) on macOS, and the gate record lists Linux and Windows CI as owner-pending.
 - Veto inline, or open a draft pull request from `s2/integration` to let CI run.
+
+## S1-7 image builds and measurements (parked 2026-12-03)
+
+The S1-7 environment images (env-core, env-gui, env-gpu) are written as recipes with a digest-pinned catalog, but no image is built yet. This Mac has no container runtime (no Docker, Podman or Apple `container`), and the build script pushes multi-architecture images to a registry. Needed from you: install a container runtime (the D3 Apple `container` install covers this) and name the registry the images may be pushed to. Recommendation: ghcr.io under the Moonweave-AI organization. After that, the Lead pins the five base image digests, builds the images, and records startup time and idle memory in the package README. Nothing else waits on this.
