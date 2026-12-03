@@ -176,6 +176,10 @@
   "G-S0-fix-21": {
    "branch": "s2/S0/G-S0-fix-21",
    "started": "2026-12-03"
+  },
+  "S1-10-fix-1": {
+   "branch": "s2/S1/S1-10-fix-1",
+   "started": "2026-12-03"
   }
  },
  "parked": {
@@ -379,6 +383,13 @@
   "G-S0-fix-21": {
    "title": "changed-line coverage gaps (group 21)",
    "lane": "B"
+  },
+  "S1-10-fix-1": {
+   "title": "resolve D12 review of S1-10 (10 blocking) and egress coverage",
+   "lane": "B",
+   "deps": [
+    "S1-10"
+   ]
   }
  },
  "approvedDecisions": {
@@ -517,6 +528,11 @@
    "date": "2026-12-03",
    "event": "Antigravity sandbox cannot run vitest coverage (vitest reads the parent repository package.json, which the sandbox denies); coverage work goes to Claude subagents",
    "detail": "fix-19 and fix-20 moved from agy to Claude subagents"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "D12 review of S1-10 rejected it: 10 blocking, 3 non-blocking findings",
+   "detail": "S1-10-fix-1 verifies and fixes; review at agy/reviews/review-S1-10.findings.md"
   }
  ]
 }
