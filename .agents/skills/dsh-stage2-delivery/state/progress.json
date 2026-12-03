@@ -106,23 +106,23 @@
   "G-S0-fix-12": {
    "branch": "s2/S0/G-S0-fix-12",
    "merged": "2026-12-03"
-  }
- },
- "inProgress": {
+  },
   "G-S0-fix-10": {
    "branch": "s2/S0/G-S0-fix-10",
-   "started": "2026-12-03"
+   "merged": "2026-12-03"
   },
   "G-S0-fix-11": {
    "branch": "s2/S0/G-S0-fix-11",
-   "started": "2026-12-03"
-  },
-  "S1-1-fix-1": {
-   "branch": "s2/S1/S1-1-fix-1",
-   "started": "2026-12-03"
+   "merged": "2026-12-03"
   },
   "S1-7": {
    "branch": "s2/S1/S1-7",
+   "merged": "2026-12-03"
+  }
+ },
+ "inProgress": {
+  "S1-1-fix-1": {
+   "branch": "s2/S1/S1-1-fix-1",
    "started": "2026-12-03"
   }
  },
@@ -147,6 +147,15 @@
    "action": "Install a container runtime (D3 Apple container or Docker) and name a registry the images may be pushed to; the Lead then pins the five base digests, runs images/build.sh, regenerates images.json and records startup time and idle memory in the S1-7 README",
    "recommendation": "Use ghcr.io under the Moonweave-AI organization as the registry, and measure once D3 Apple container is installed",
    "blocks": []
+  },
+  "G-S0-fix-10-owner-source": {
+   "condition": "permission denial on a builder edit outside its scope; the Lead does not apply denied edits on a builder request",
+   "evidence": "G-S0-fix-10 fixed chat trust in space-chat, duty and autonomy, but packages/api/space-controller/src/conversation-native.ts isLocalOwnerUserSource still returns localOwner for any human: chat author whose source is not marked untrusted (review-S0-fixes finding 2). The permission classifier denied the builder edit there.",
+   "action": "Owner: confirm that a fix package may edit packages/api/space-controller/src/conversation-native.ts",
+   "recommendation": "Allow it. The change is one condition: in the chat branch require source.trust === verified and a human: author, matching inputTrustOf. G-S0 cannot pass while this finding is open.",
+   "blocks": [
+    "G-S0"
+   ]
   }
  },
  "skipped": {
@@ -337,6 +346,11 @@
    "date": "2026-12-03",
    "event": "merged",
    "detail": "G-S0-fix-12: shared transport channel helpers (0 clones); verify-package-dependencies 344s->14s by skipping redundant diagnostics; client-ui-comms devDependency"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "merged",
+   "detail": "G-S0-fix-10 (chat trust, memory-recall source, memory confirmation policy; persistence ack same-version), G-S0-fix-11 (uv absolute path and root cwd, CI uv, docs, typed approval fakes), S1-7 (environment images; builds parked)"
   }
  ]
 }
