@@ -124,9 +124,9 @@ describe('organization system profile bundle', () => {
   })
 
   describe.each([
-    ['without overrides', {}, '$local', 'cantilune-official/deepseek-flash'],
+    ['without overrides', {}, '$local', ''],
     ['with both overrides', { DSH_ORG_OWNER_PRINCIPAL: 'alice', DSH_ORG_TRIAGE_MODEL: 'openai/gpt-mini' }, 'alice', 'openai/gpt-mini'],
-    ['with blank overrides', { DSH_ORG_OWNER_PRINCIPAL: '', DSH_ORG_TRIAGE_MODEL: '' }, '$local', 'cantilune-official/deepseek-flash'],
+    ['with blank overrides', { DSH_ORG_OWNER_PRINCIPAL: '', DSH_ORG_TRIAGE_MODEL: '' }, '$local', ''],
   ])('resolved configuration %s', (_label, env, owner, triage) => {
     /** Resolve a row's config and name the validator input type it must satisfy. */
     const resolved = <Input>(_validator: (input: Input) => unknown, id: string): Input => evaluate(row(id).config ?? {}, env) as Input
