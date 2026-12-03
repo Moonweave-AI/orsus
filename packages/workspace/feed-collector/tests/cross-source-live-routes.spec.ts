@@ -55,6 +55,18 @@ describe('cross-source live search for a selected source', () => {
     })
   })
 
+  it('retains the items of a fixed public route that answers', async () => {
+    await withFeeds(async () => Response.json({
+      hits: [{ objectID: '31', title: 'Agents from the route', url: 'https://news.example.org/route' }],
+    }), async (feeds, source) => {
+      const result = await feeds.search({ mode: 'all', source, query: 'agents', live: true })
+      expect(result.status).toBe('ok')
+      if (result.status !== 'ok') return
+      expect(result.items.map(hit => hit.item.title)).toContain('Agents from the route')
+      expect(result.partial).not.toBe(true)
+    })
+  })
+
   it('keeps the result complete when other live hits exist although the fixed route failed', async () => {
     await withFeeds(async (input) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
