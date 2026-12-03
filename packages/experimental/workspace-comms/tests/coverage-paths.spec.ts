@@ -174,13 +174,17 @@ describe('resident prompt sections', () => {
     })
     const sessionId = SessionId('prompt-session')
     await host.act(host.human(host.owner), 'bindSessionAgent', { sessionId, agent: 'role-2' })
-    const section = vi.fn(() => () => {})
-    const context = vi.fn(() => () => {})
+    type TextDefinition = { text(input: { agent: object }): string }
+    const sections: TextDefinition[] = []
+    const contexts: TextDefinition[] = []
+    const section = (definition: TextDefinition) => { sections.push(definition); return () => {} }
+    const context = (definition: TextDefinition) => { contexts.push(definition); return () => {} }
     const face = { section, context, getSectionOrder: () => 1, getContextOrder: () => 1 }
     const bound = agentWith(sessionId, face)
     host.ctx.emit('agent/created', { agent: bound as never, source: 'startup' })
-    const [sectionDefinition] = section.mock.calls[0] as unknown as [{ text(input: { agent: object }): string }]
-    const [identityDefinition] = context.mock.calls[0] as unknown as [{ text(input: { agent: object }): string }]
+    const [sectionDefinition] = sections
+    const [identityDefinition] = contexts
+    if (!sectionDefinition || !identityDefinition) throw new Error('Expected the prompt definitions to be registered')
     expect(sectionDefinition.text({ agent: bound })).toBe('')
     expect(sectionDefinition.text({ agent: {} })).toBe('')
     expect(identityDefinition.text({ agent: bound })).toMatch(/Resident name: "Role Two"[\s\S]*Escalation: \["Scout","[^"]+"\]/u)
@@ -221,9 +225,9 @@ describe('Session title synchronization', () => {
       const table = realTable(name) as { put(...args: unknown[]): Promise<unknown> }
       if (name !== 'session') return table
       return new Proxy(table, {
-        get: (target, property, receiver) => property === 'put'
+        get: (target, property, receiver): unknown => property === 'put'
           ? async (...args: unknown[]) => { await target.put(...args); await host.ctx.fiber.dispose() }
-          : Reflect.get(target, property, receiver) as unknown,
+          : Reflect.get(target, property, receiver),
       })
     })
     const announced = host.changes.length
