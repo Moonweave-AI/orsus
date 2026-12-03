@@ -214,4 +214,39 @@ describe('lab EmptyState, ErrorState and PageHeader', () => {
     const { container } = render(<lab.Spin />)
     expect(container.firstElementChild?.getAttribute('aria-hidden')).toBe('true')
   })
+
+  it('renders Slider with track percentage, custom formatter, unit, and change handler', () => {
+    const onChange = vi.fn()
+    const { rerender } = render(<lab.Slider value={14} min={12} max={18} step={1} unit="px" ariaLabel="Font size" onChange={onChange} width={200} />)
+    const input = screen.getByRole('slider', { name: 'Font size' }) as HTMLInputElement
+    expect(input.value).toBe('14')
+    expect(screen.getByText('14 px')).toBeTruthy()
+    fireEvent.change(input, { target: { value: '16' } })
+    expect(onChange).toHaveBeenCalledWith(16)
+    rerender(<lab.Slider value={50} min={0} max={100} ariaLabel="Contrast" formatValue={v => `${v}%`} onChange={onChange} />)
+    expect(screen.getByText('50%')).toBeTruthy()
+    rerender(<lab.Slider value={5} min={5} max={5} unit="" ariaLabel="Fixed" onChange={onChange} />)
+    expect(screen.getByText('5')).toBeTruthy()
+    rerender(<lab.Slider value={5} min={0} max={10} ariaLabel="Plain" onChange={onChange} />)
+    expect(document.querySelector('output')).toBeNull()
+  })
+
+  it('renders SettingSection, SettingCard, and SettingItem', () => {
+    render(
+      <lab.SettingSection title="General" description="Workspace defaults" action={<button type="button">Reset</button>}>
+        <lab.SettingCard>
+          <lab.SettingItem label="Density" description="Layout spacing" hint="Applies everywhere" control={<button type="button">Default</button>} />
+          <lab.SettingItem label="Quiet" />
+        </lab.SettingCard>
+      </lab.SettingSection>,
+    )
+    expect(screen.getByRole('heading', { name: 'General' })).toBeTruthy()
+    expect(screen.getByText('Workspace defaults')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Reset' })).toBeTruthy()
+    expect(screen.getByText('Density')).toBeTruthy()
+    expect(screen.getByText('Layout spacing')).toBeTruthy()
+    expect(screen.getByText('Applies everywhere')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Default' })).toBeTruthy()
+    expect(screen.getByText('Quiet')).toBeTruthy()
+  })
 })

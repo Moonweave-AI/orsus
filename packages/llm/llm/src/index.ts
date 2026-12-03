@@ -717,15 +717,43 @@ export class LlmRuntime extends TypertRemoteService {
   }
 
   /**
-   * Check that a registered route can list its models, as a reachability probe. Nothing is stored and no model is run.
+   * Check that a registered route can reach its live provider endpoint and list models.
+   * When the provider belongs to a settings namespace with registered model discovery, runs a live
+   * network-only probe so latency and connectivity reflect the real upstream endpoint; falls back
+   * to a minimal model call when the endpoint does not expose a model listing API.
    * @param provider - registered provider route.
    * @param signal - caller cancellation supplied by the Remote carrier.
-   * @returns the model count, or the failure the route reported.
+   * @returns the model count and measured latency, or the failure the route reported.
    */
   @Remote
   async probeProvider(provider: string, signal: AbortSignal): Promise<LlmProbeResult> {
     const started = Date.now()
     try {
+      const entry = this.directory.get(provider)
+      if (entry !== undefined && this.discoveries.has(entry.settingsNs)) {
+        try {
+          const discovered = await this.discoverModels(entry.settingsNs, { provider, networkOnly: true }, signal)
+          signal.throwIfAborted()
+          return { ok: true, modelCount: discovered.length, durationMs: Math.max(1, Date.now() - started) }
+        } catch (error) {
+          if (!(error instanceof LlmError) || error.code !== 'DISCOVERY_UNSUPPORTED') throw error
+          const listed = await this.listModels(provider)
+          signal.throwIfAborted()
+          const firstModel = listed[0]
+          if (firstModel !== undefined) {
+            const call = await this.testModelCall(provider, firstModel.id, signal)
+            if (!call.ok) {
+              return {
+                ok: false,
+                durationMs: Math.max(1, Date.now() - started),
+                error: call.error,
+                ...call.code === undefined ? {} : { code: call.code },
+              }
+            }
+          }
+          return { ok: true, modelCount: listed.length, durationMs: Math.max(1, Date.now() - started) }
+        }
+      }
       const models = await this.listModels(provider)
       signal.throwIfAborted()
       return { ok: true, modelCount: models.length, durationMs: Date.now() - started }

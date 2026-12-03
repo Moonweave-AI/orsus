@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { Button, IconCloseOutlineRegular, IconRefreshOutlineRegular, Modal, ShortcutKeys, Tooltip, Toast, focusWithoutRing, isBehindModal, rankByName } from '@moonweaveai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale } from '@moonweaveai/dsh-client-ui-slots'
 import type { ObservableSnapshot, PropsStore } from '@moonweaveai/dsh-client-store'
-import type { ShortcutCatalogEntry, ShortcutPlatform, Shortcuts } from '@moonweaveai/dsh-client-shortcuts/client'
+import type { ShortcutBinding, ShortcutCatalogEntry, ShortcutCommandId, ShortcutPlatform, Shortcuts } from '@moonweaveai/dsh-client-shortcuts/client'
 import { ShortcutEditor } from './Editor.tsx'
 import { ShortcutIcon } from './Icons.tsx'
 import { shortcutFailure, shortcutReadFailure } from './feedback.ts'
@@ -92,6 +92,8 @@ export function ShortcutReference({
   const fixedCatalog = useFixedCatalog(value => value)
   const [target, setTarget] = useState<ShortcutCatalogEntry | null>(null)
   const [resetRevision, setResetRevision] = useState<typeof config.revision | null>(null)
+  const [ioMode, setIoMode] = useState<'export' | 'import' | null>(null)
+  const [ioText, setIoText] = useState('')
   const [busy, setBusy] = useState(false)
   const [toast, setToast] = useState<{ text: string; error: boolean; seq: number } | null>(null)
   const mounted = useRef(true)
@@ -162,7 +164,50 @@ export function ShortcutReference({
     || Number(left.id > right.id) - Number(left.id < right.id))
   const ranked = rankByName(entries.flatMap(row => row.names.map(name => ({ name, label: row.label, row }))), query.trim())
   const matches = [...new Set(ranked.map(match => match.row))]
-  const modifiedCount = Object.keys(config.document.profiles[`${runtime}:${platform}`] ?? {}).length
+  const profileKey = `${runtime}:${platform}` as const
+  const profileOverrides = config.document.profiles[profileKey] ?? {}
+  const modifiedCount = Object.keys(profileOverrides).length
+  const knownIds = new Set<string>(catalog.map(row => row.id))
+  const parsedImport = (() => {
+    if (ioMode !== 'import' || ioText.trim() === '') return null
+    try {
+      const raw: object | null = JSON.parse(ioText)
+      if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return null
+      const entries = Object.entries(raw)
+      const valid: [ShortcutCommandId, ShortcutBinding | null][] = []
+      const unknown: string[] = []
+      for (const [id, value] of entries) {
+        if (!knownIds.has(id)) {
+          unknown.push(id)
+          continue
+        }
+        if (value === null || (typeof value === 'object' && 'code' in value && typeof value.code === 'string' && 'modifiers' in value && Array.isArray(value.modifiers))) {
+          valid.push([id as ShortcutCommandId, value as ShortcutBinding | null])
+        }
+      }
+      return { valid, unknown }
+    } catch (_error) {
+      // Invalid JSON is surfaced inline to the user.
+      return null
+    }
+  })()
+  const applyImport = async (): Promise<void> => {
+    if (parsedImport === null || parsedImport.valid.length === 0) return
+    let revision = config.revision
+    for (const [id, binding] of parsedImport.valid) {
+      const result = await persist(binding === null ? { type: 'reset', id } : { type: 'set', id, binding }, revision)
+      if (!mounted.current) return
+      if (result.status !== 'saved') {
+        notify(shortcutFailure(result, catalog, t, runtime), true)
+        return
+      }
+      revision = result.snapshot.revision
+    }
+    setIoMode(null)
+    notify(parsedImport.unknown.length > 0
+      ? t('io-imported-skipped', { count: parsedImport.unknown.length })
+      : t('io-imported'))
+  }
   useLayoutEffect(() => {
     const input = search.current
     if (open && resetRevision === null && modifiedCount === 0 && document.activeElement === document.body && input !== null) {
@@ -196,7 +241,17 @@ export function ShortcutReference({
         {query !== '' && <button type="button" className={css.clearSearch} aria-label={t('clear-search')}
           onClick={() => { actions.search(''); search.current?.focus() }}><IconCloseOutlineRegular size={10} /></button>}
       </div>
-      {embedded && resetButton}
+      {embedded && <>
+        <Button size="sm" variant="outline" disabled={busy || config.status !== 'ready'} onClick={() => {
+          setIoText(JSON.stringify(profileOverrides, null, 2))
+          setIoMode('export')
+        }}>{t('export-action')}</Button>
+        <Button size="sm" variant="outline" disabled={busy || config.status !== 'ready'} onClick={() => {
+          setIoText('')
+          setIoMode('import')
+        }}>{t('import-action')}</Button>
+        {resetButton}
+      </>}
     </div>
     <div className={css.list} aria-busy={config.status === 'loading'}>
       {(embedded ? embeddedGroups : dialogGroups).map((group) => {
@@ -241,6 +296,26 @@ export function ShortcutReference({
         <Button data-modal-autofocus disabled={busy} onClick={() => { setResetRevision(null) }}>{t('cancel')}</Button>
         <Button variant="primary" disabled={busy || config.status !== 'ready'} onClick={() => { void resetAll() }}>{t('reset')}</Button>
       </>} />
+    <Modal open={open && ioMode !== null} title={ioMode === 'export' ? t('export-title') : t('import-title')}
+      description={t('io-description')} closeLabel={t('close')} onClose={() => { if (!busy) setIoMode(null) }}
+      footer={<>
+        <Button disabled={busy} onClick={() => { setIoMode(null) }}>{t('close')}</Button>
+        {ioMode === 'import' && <Button variant="primary" disabled={busy || parsedImport === null || parsedImport.valid.length === 0}
+          onClick={() => { void applyImport() }}>{t('import-action')}</Button>}
+      </>}>
+      <textarea
+        aria-label={t('io-json-label')}
+        rows={6}
+        readOnly={ioMode === 'export'}
+        value={ioText}
+        onChange={(event) => { if (ioMode === 'import') setIoText(event.target.value) }}
+        style={{ width: '100%', boxSizing: 'border-box', fontFamily: 'var(--dsw-font-mono)', fontSize: '12px' }}
+      />
+      {ioMode === 'import' && ioText.trim() !== '' && parsedImport === null && <p role="alert">{t('io-invalid-json')}</p>}
+      {ioMode === 'import' && parsedImport !== null && parsedImport.unknown.length > 0 && (
+        <p role="status">{t('io-unknown', { ids: parsedImport.unknown.join(', ') })}</p>
+      )}
+    </Modal>
     {toast !== null && <Toast key={toast.seq} text={toast.text} onDone={dismissToast}
       icon={<ShortcutIcon kind={toast.error ? 'error' : 'success'} className={toast.error ? css.toastError : css.toastSuccess} />} />}
   </>

@@ -20,7 +20,7 @@ export type Status = 'backlog' | 'todo' | 'progress' | 'review' | 'done' | 'canc
 export type Prio = 0 | 1 | 2 | 3 | 4
 
 /** A member or an agent, derived from ids until the people area serves its own kind. */
-export interface Person { id: Id; kind: 'human' | 'agent'; name: Bi; status: 'active' | 'retired' | 'removed' | 'invited' }
+export interface Person { id: Id; kind: 'human' | 'agent'; name: Bi; status: 'active' | 'retired' | 'removed' | 'invited'; model?: string; autonomy?: 'ask' | 'full' | null }
 export interface Task {
   id: Id
   title: Bi
@@ -46,26 +46,28 @@ export interface Task {
   lastBy?: Id
   rev?: number
   canceledReason?: string
+  sessionId?: Id
 }
 export interface Project { id: Id; name: Bi; lead: Id | null; members: Id[]; health: 'on' | 'risk' | 'off'; due: number; hue: string; status: 'active' | 'archived' | 'trashed'; description?: string | undefined; goal?: Bi; kr?: Bi }
 export interface Label { id: Id; name: Bi; hue: string }
 export interface Milestone { id: Id; project: Id; title: Bi; at: number }
 export interface SavedView { id: Id; name: Bi; owner: Id; layout?: 'list' | 'board' | 'timeline' | 'calendar'; group?: string; filters?: Record<string, string[]>; q?: string }
-export interface Block { id: Id; title: Bi; day: number; from: number; to: number; who: Id | null; kind: 'focus' | 'run' | 'meeting'; state?: 'planned' | 'running' | 'done' | 'canceled'; repeat?: 'weekly' | 'weekdays'; task?: Id; project?: Id; by?: Id; run?: Id }
-export interface Comment { id: Id; on: { readonly kind: 'doc' | 'task' | 'goal'; readonly id: Id }; by: Id; text: string; at: number; resolved?: boolean }
+export interface Block { id: Id; title: Bi; day: number; from: number; to: number; who: Id | null; kind: 'focus' | 'run' | 'meeting'; state?: 'planned' | 'running' | 'done' | 'canceled'; repeat?: 'weekly' | 'weekdays'; task?: Id; project?: Id; by?: Id; run?: Id; session?: Id; readonly sessionTitle?: string }
+export interface Comment { id: Id; on: { readonly kind: 'doc' | 'task' | 'goal'; readonly id: Id }; by: Id; text: string; at: number; resolved?: boolean; edited?: boolean }
 export interface Attachment { id: Id; on: { readonly kind: 'doc' | 'task' | 'goal'; readonly id: Id }; name: string; size: number; by: Id; at: number }
-export interface Run { id: Id; agent: Id; title: Bi; task?: Id; project?: Id; session?: Id; status: 'planned' | 'running' | 'done' | 'stopped'; startedAt: number }
-export interface InboxApproval { id: Id; agent: Id; title: string; task?: Id }
+export interface Run { id: Id; agent: Id; title: Bi; task?: Id; project?: Id; session?: Id; readonly sessionTitle?: string; status: 'planned' | 'running' | 'done' | 'stopped'; startedAt: number }
+export interface InboxApproval { id: Id; agent: Id; title: string; task?: Id; project?: Id }
+export interface DocShare { readonly id: Id; readonly title: string; readonly shares: readonly { readonly person: Id; readonly role: 'view' | 'edit' }[] }
 
 /** A workspace action named for the host, with lab-shaped input (day offsets, text pairs). */
 export interface Call { readonly action: string; readonly input: Record<string, unknown> }
 
 /** Action builders by name; each returns a {@link Call} that {@link useDo} runs. */
-export type ActionName = 'addAttachment' | 'archiveProject' | 'archiveTask' | 'cancelTask' | 'createComment' | 'createMilestone' | 'createProject'
-  | 'createTask' | 'createView' | 'deleteAttachment' | 'deleteComment' | 'deleteMilestone' | 'deleteProject' | 'deleteTask' | 'deleteView'
-  | 'editComment' | 'label.create' | 'label.delete' | 'label.recolor' | 'label.rename' | 'mergeTasks' | 'moveTask' | 'purgeTask'
-  | 'renameProject' | 'renameView' | 'resolveComment' | 'restoreProject' | 'restoreTask' | 'startRun' | 'stopRun'
-  | 'updateMilestone' | 'updateProject' | 'updateTask' | 'updateView'
+export type ActionName = 'addAttachment' | 'addSubtask' | 'archiveProject' | 'archiveTask' | 'cancelTask' | 'createBlock' | 'createComment' | 'createMilestone' | 'createProject'
+  | 'createTask' | 'createView' | 'deleteAttachment' | 'deleteBlock' | 'deleteComment' | 'deleteMilestone' | 'deleteProject' | 'deleteTask' | 'deleteView'
+  | 'editComment' | 'label.create' | 'label.delete' | 'label.recolor' | 'label.rename' | 'mergeTasks' | 'moveBlock' | 'moveTask' | 'purgeTask'
+  | 'renameProject' | 'renameView' | 'resolveComment' | 'restoreProject' | 'restoreTask' | 'shareDoc' | 'startRun' | 'stopRun' | 'toggleSubtask'
+  | 'updateBlock' | 'updateMilestone' | 'updateProject' | 'updateRun' | 'updateTask' | 'updateView'
 export const actions: Record<ActionName, (input?: Record<string, unknown>) => Call> = new Proxy<Record<ActionName,
   (input?: Record<string, unknown>) => Call>>(
   // The Proxy answers every name in ActionName; the target only types it.
@@ -73,21 +75,28 @@ export const actions: Record<ActionName, (input?: Record<string, unknown>) => Ca
   { get: (_target, action: string) => (input: Record<string, unknown> = {}): Call => ({ action, input }) },
 )
 
-/** Agents the demo Space knows by id; every other id is shown as a member until the people kind exists. */
-const AGENT_NAMES: Readonly<Record<string, string>> = { atlas: 'Atlas', scout: 'Scout', ledger: 'Ledger' }
-
 /**
- * Derive a person from an id.
+ * Derive a fallback placeholder person from an unknown id when the `person` kind has not loaded it.
  * @param id - member or resident id.
  * @returns the person with a capitalized id as its name.
  */
 export function personFromId(id: Id): Person {
-  const agent = AGENT_NAMES[id]
-  const name = agent ?? `${id.slice(0, 1).toUpperCase()}${id.slice(1)}`
-  return { id, kind: agent === undefined ? 'human' : 'agent', name: [name, name], status: 'active' }
+  const name = `${id.slice(0, 1).toUpperCase()}${id.slice(1)}`
+  return { id, kind: 'human', name: [name, name], status: 'active' }
 }
 
 const pair = (text: string): Bi => [text, text]
+
+/** Request to open or create a Conversation Session bound to a task's agent. */
+export interface OpenTaskSessionRequest {
+  readonly agent?: Id | undefined
+  readonly task: Id
+  readonly project: Id
+  readonly title: string
+  readonly runId?: Id | undefined
+  readonly blockId?: Id | undefined
+  readonly sessionId?: Id | undefined
+}
 
 /** Everything the pages read. */
 export interface WorkModel {
@@ -103,11 +112,22 @@ export interface WorkModel {
   readonly attachments: readonly Attachment[]
   readonly runs: readonly Run[]
   readonly approvals: readonly InboxApproval[]
+  readonly docs: readonly DocShare[]
   readonly actor: Id
   /** Read one page of the activity log. */
   readonly activity: (filter: ActivityFilter) => Promise<ReadResult<ActivityPage>>
   /** Undo one applied activity entry. */
   readonly undo: (id: ActivityId) => Promise<StoreResult>
+  /** Optional Inbox item opener. */
+  readonly openInboxItem?: (id: string) => void
+  /** Optional navigation callback to the Projects panel. */
+  readonly openProjects?: () => void
+  /** Optional navigation callback to the Calendar panel. */
+  readonly openCalendar?: () => void
+  /** Optional document opener by id or title. */
+  readonly openDoc?: (ref: string) => void
+  /** Optional Session opener/creator bound to the task's agent. */
+  readonly openTaskSession?: (request: OpenTaskSessionRequest) => Promise<void> | void
   /** Run one action on the host. */
   readonly run: (call: Call, force: boolean) => Promise<StoreResult>
   readonly t: Translate
@@ -138,6 +158,59 @@ export function toHostInput(value: unknown, today: number, key = ''): JsonValue 
   return (value ?? null) as JsonValue
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const OPAQUE_SESSION_RE = /^(?:ses[-_]|session-)[0-9a-f-]+$/i
+const LEADING_UUID_PREFIX_RE = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\s*:\s*(.*)$/i
+const GENERIC_SESSION_TITLES = new Set(['新会话', 'new session'])
+
+function isOpaqueWorkId(value: string): boolean {
+  const trimmed = value.trim()
+  return trimmed !== '' && (UUID_RE.test(trimmed) || OPAQUE_SESSION_RE.test(trimmed))
+}
+
+function parseUuidPrefix(title: string): { readonly id: string; readonly rest: string } | undefined {
+  const match = LEADING_UUID_PREFIX_RE.exec(title.trim())
+  if (match === null) return undefined
+  return { id: match[1] as string, rest: (match[2] ?? '').trim() }
+}
+
+function cleanLinkedSessionTitle(value: string | undefined): string | undefined {
+  if (value === undefined) return undefined
+  const trimmed = value.trim()
+  if (trimmed === '' || isOpaqueWorkId(trimmed) || parseUuidPrefix(trimmed) !== undefined) return undefined
+  if (GENERIC_SESSION_TITLES.has(trimmed.toLowerCase())) return undefined
+  return trimmed
+}
+
+function isGenericRunTitle(title: string, whoId?: string | null, agentName?: string): boolean {
+  const trimmed = title.trim()
+  if (trimmed === '' || isOpaqueWorkId(trimmed) || parseUuidPrefix(trimmed) !== undefined) return true
+  const lower = trimmed.toLowerCase()
+  if (lower === 'run' || lower.endsWith(': run') || GENERIC_SESSION_TITLES.has(lower)) return true
+  if (whoId != null && trimmed === `${whoId}: run`) return true
+  if (agentName !== undefined && trimmed === `${agentName}: run`) return true
+  return false
+}
+
+/**
+ * Resolve the human-readable display title for a calendar block, preferring a linked Session title whenever the stored
+ * block title is missing, opaque, UUID-prefixed, or a generic run placeholder.
+ * @param block - calendar block view model.
+ * @returns clean display title string.
+ */
+export function displayBlockTitle(block: Pick<Block, 'title' | 'kind' | 'sessionTitle'>): string {
+  const raw = block.title[0].trim()
+  const sessionTitle = cleanLinkedSessionTitle(block.sessionTitle)
+  if (sessionTitle !== undefined && (block.kind === 'run' && isGenericRunTitle(raw) || raw === '' || isOpaqueWorkId(raw) || parseUuidPrefix(raw) !== undefined)) {
+    return sessionTitle
+  }
+  const prefixed = parseUuidPrefix(raw)
+  if (prefixed !== undefined && prefixed.rest !== '' && !isOpaqueWorkId(prefixed.rest)) {
+    return prefixed.rest
+  }
+  return block.title[0]
+}
+
 /**
  * Build the view model from store state.
  * @param state - store snapshot.
@@ -148,7 +221,7 @@ export function toHostInput(value: unknown, today: number, key = ''): JsonValue 
  * @param ledger - activity log reader and undo.
  * @returns the lab-shaped model.
  */
-export function buildModel(state: WorkspaceState, today: number, run: WorkModel['run'], t: Translate, locale: string, ledger: Pick<WorkModel, 'activity' | 'undo'>): WorkModel {
+export function buildModel(state: WorkspaceState, today: number, run: WorkModel['run'], t: Translate, locale: string, ledger: Pick<WorkModel, 'activity' | 'undo' | 'openInboxItem' | 'openProjects' | 'openCalendar' | 'openDoc' | 'openTaskSession'>): WorkModel {
   const rel = (day: number | null | undefined): number | null => (day === null || day === undefined ? null : day - today)
   const tasks = (state.kinds.task?.items ?? []).map(({ subs, desc, blockedBy, relates, ...x }): Task => ({
     ...x, prio: x.prio as Prio, title: pair(x.title), due: rel(x.due), start: rel(x.start), created: x.created - today, labels:
@@ -157,6 +230,7 @@ export function buildModel(state: WorkspaceState, today: number, run: WorkModel[
     ...(desc === undefined ? {} : { desc: pair(desc) }),
     ...(subs === undefined ? {} : { subs: subs.map(sub => ({ done: sub.done, title: pair(sub.title) })) }),
   }))
+  const tasksById = new Map<Id, Task>(tasks.map(task => [task.id, task]))
   const projects =
     (state.kinds.project?.items ?? []).map((x): Project => ({ ...x, name: pair(x.name), members: [...x.members], due: x.due - today }))
   const labels = (state.kinds.label?.items ?? []).map((x): Label => ({ id: x.id, name: pair(x.name), hue: x.color ?? 'var(--dsw-text-3)' }))
@@ -170,8 +244,6 @@ export function buildModel(state: WorkspaceState, today: number, run: WorkModel[
       { filters: Object.fromEntries(Object.entries(x.filters).map(([key, ids]) => [key, [...ids]])) }), ...(x.q === undefined ? {} :
       { q: x.q }),
   }))
-  const blocks = (state.kinds.block?.items ?? []).map((x): Block => ({ ...x, title: pair(x.title), day: x.day - today }))
-  const runs = (state.kinds.run?.items ?? []).map((x): Run => ({ ...x, title: pair(x.title) }))
   const attachments = (state.kinds.attachment?.items ?? []).map((x): Attachment => ({
     id: x.id, on: x.on, name: x.name, size: x.size, by: x.by, at: x.at,
   }))
@@ -180,30 +252,117 @@ export function buildModel(state: WorkspaceState, today: number, run: WorkModel[
   const peopleById = new Map<Id, Person>()
   let selfActor: Id | undefined
   for (const row of rawPeople) {
-    const { id, kind, name, status, self } = row
+    const { id, kind, name, status, self, model, autonomy } = row
     if (typeof id !== 'string' || typeof name !== 'string') continue
     const personKind: Person['kind'] = kind === 'agent' ? 'agent' : 'human'
     const personStatus: Person['status'] = status === 'retired' || status === 'removed' || status === 'invited' ? status : 'active'
-    peopleById.set(id, { id, kind: personKind, name: pair(name), status: personStatus })
+    const personAutonomy: Person['autonomy'] = autonomy === 'ask' || autonomy === 'full' ? autonomy : autonomy === null ? null : undefined
+    peopleById.set(id, {
+      id, kind: personKind, name: pair(name), status: personStatus,
+      ...(typeof model === 'string' ? { model } : {}),
+      ...(personAutonomy !== undefined ? { autonomy: personAutonomy } : {}),
+    })
     if (self === true) selfActor = id
   }
+  const sessionTitlesById = new Map<string, string>()
+  for (const row of kindsRecord['session']?.items ?? []) {
+    const clean = typeof row['title'] === 'string' ? cleanLinkedSessionTitle(row['title']) : undefined
+    if (clean === undefined) continue
+    const rowId = typeof row['id'] === 'string' ? row['id'].trim() : ''
+    const productSessionId = typeof row['sessionId'] === 'string' ? row['sessionId'].trim() : ''
+    if (rowId !== '') sessionTitlesById.set(rowId, clean)
+    if (productSessionId !== '') sessionTitlesById.set(productSessionId, clean)
+  }
+  const cleanPersonName = (id: Id | null | undefined): string | undefined => {
+    if (id == null) return undefined
+    const name = peopleById.get(id)?.name[0]?.trim()
+    return name !== undefined && name !== '' && !isOpaqueWorkId(name) ? name : undefined
+  }
+  const formatLinkedTitle = (
+    rawTitle: string,
+    sessionRef: Id | undefined,
+    whoId: Id | null | undefined,
+    taskId: Id | undefined,
+    kind: 'focus' | 'run' | 'meeting',
+    existingSessionTitle?: string,
+  ): { readonly title: string; readonly sessionTitle?: string } => {
+    const linkedSessionTitle = (sessionRef === undefined ? undefined : sessionTitlesById.get(sessionRef))
+      ?? cleanLinkedSessionTitle(existingSessionTitle)
+    const task = taskId === undefined ? undefined : tasksById.get(taskId)
+    const agentName = cleanPersonName(whoId)
+    const trimmed = rawTitle.trim()
+    const uuidPrefixed = parseUuidPrefix(trimmed)
+    let title = rawTitle
+    if (trimmed === '' || isOpaqueWorkId(trimmed) || uuidPrefixed !== undefined) {
+      const rest = uuidPrefixed?.rest ?? ''
+      const cleanRest = rest !== '' && !isOpaqueWorkId(rest) && rest.toLowerCase() !== 'run' ? rest : undefined
+      const displayAgent = (uuidPrefixed === undefined ? undefined : cleanPersonName(uuidPrefixed.id)) ?? agentName
+      title = linkedSessionTitle
+        ?? (task !== undefined ? `${task.id}: ${task.title[0]}` : undefined)
+        ?? (cleanRest !== undefined ? (displayAgent !== undefined ? `${displayAgent}: ${cleanRest}` : cleanRest) : undefined)
+        ?? (displayAgent !== undefined ? `${displayAgent}: ${t('cal.run2')}` : t('cal.agentRun'))
+    } else if (kind === 'run' && linkedSessionTitle !== undefined && isGenericRunTitle(trimmed, whoId, agentName)) {
+      title = linkedSessionTitle
+    }
+    return { title, ...(linkedSessionTitle === undefined ? {} : { sessionTitle: linkedSessionTitle }) }
+  }
+  const runs = (state.kinds.run?.items ?? []).map((x): Run => {
+    const resolved = formatLinkedTitle(x.title, x.session, x.agent, x.task, 'run', x.sessionTitle)
+    return {
+      ...x,
+      title: pair(resolved.title),
+      ...(resolved.sessionTitle === undefined ? {} : { sessionTitle: resolved.sessionTitle }),
+    }
+  })
+  const runsById = new Map<Id, Run>(runs.map(item => [item.id, item]))
+  const blocks = (state.kinds.block?.items ?? []).map((x): Block => {
+    const linkedRun = x.run === undefined ? undefined : runsById.get(x.run)
+    const sessionRef = x.session ?? linkedRun?.session
+    const taskRef = x.task ?? linkedRun?.task
+    const resolved = formatLinkedTitle(x.title, sessionRef, x.who, taskRef, x.kind, x.sessionTitle ?? linkedRun?.sessionTitle)
+    return {
+      ...x,
+      title: pair(resolved.title),
+      day: x.day - today,
+      ...(resolved.sessionTitle === undefined ? {} : { sessionTitle: resolved.sessionTitle }),
+    }
+  })
   const comments: Comment[] = []
   for (const row of kindsRecord['comment']?.items ?? []) {
-    const { id, on, by, text, at, resolved } = row
+    const { id, on, by, text, at, resolved, edited } = row
     const target = on !== null && typeof on === 'object' && !Array.isArray(on) ? on as Record<string, unknown> : undefined
     const targetKind = target?.['kind']
     const targetId = target?.['id']
     if (typeof id === 'string' && (targetKind === 'doc' || targetKind === 'task' || targetKind === 'goal')
       && typeof targetId === 'string' && typeof by === 'string' && typeof text === 'string' && typeof at === 'number') {
-      comments.push({ id, on: { kind: targetKind, id: targetId }, by, text, at, ...(resolved === true || (resolved !== null && typeof resolved === 'object') ? { resolved: true } : {}) })
+      comments.push({
+        id, on: { kind: targetKind, id: targetId }, by, text, at,
+        ...(resolved === true || (resolved !== null && typeof resolved === 'object') ? { resolved: true } : {}),
+        ...(edited === true ? { edited: true } : {}),
+      })
     }
   }
   const approvals: InboxApproval[] = []
   for (const row of kindsRecord['inbox']?.items ?? []) {
-    const { id, kind, status, agent, title, task } = row
+    const { id, kind, status, agent, title, task, project } = row
     if (typeof id === 'string' && kind === 'approval' && status === 'open' && typeof agent === 'string' && typeof title === 'string') {
-      approvals.push({ id, agent, title, ...(typeof task === 'string' ? { task } : {}) })
+      approvals.push({ id, agent, title, ...(typeof task === 'string' ? { task } : {}), ...(typeof project === 'string' ? { project } : {}) })
     }
+  }
+  const docs: DocShare[] = []
+  for (const row of kindsRecord['doc']?.items ?? []) {
+    const { id, title, shares } = row
+    if (typeof id !== 'string' || typeof title !== 'string' || !Array.isArray(shares)) continue
+    const parsed: { person: Id; role: 'view' | 'edit' }[] = []
+    for (const share of shares) {
+      if (share !== null && typeof share === 'object' && !Array.isArray(share)) {
+        const rec = share as Record<string, unknown>
+        const person = typeof rec['person'] === 'string' ? rec['person'] : typeof rec['who'] === 'string' ? rec['who'] : undefined
+        const role = rec['role'] === 'edit' ? 'edit' : rec['role'] === 'view' ? 'view' : undefined
+        if (person !== undefined && role !== undefined) parsed.push({ person, role })
+      }
+    }
+    if (parsed.length > 0) docs.push({ id, title, shares: parsed })
   }
   const ids = new Set<Id>()
   for (const task of tasks) {
@@ -215,7 +374,7 @@ export function buildModel(state: WorkspaceState, today: number, run: WorkModel[
   const people = [...peopleById.values()]
   const actor = selfActor ?? people.find(person => person.kind === 'human')?.id ?? 'you'
   return {
-    today, tasks, projects, labels, milestones, views, blocks, people, comments, attachments, runs, approvals, actor, run, t, locale,
+    today, tasks, projects, labels, milestones, views, blocks, people, comments, attachments, runs, approvals, docs, actor, run, t, locale,
     ...ledger,
   }
 }
@@ -253,7 +412,13 @@ export function usePersonOf(): (id: Id | null | undefined) => Person | undefined
 }
 
 /** Person name; a retired person carries the retired marker. */
-export const useName = () => (person: Person | undefined): string => (person === undefined ? '' : person.name[0])
+export function useName(): (person: Person | undefined) => string {
+  const t = useT()
+  return useCallback((person: Person | undefined): string => {
+    if (person === undefined) return ''
+    return person.status === 'retired' ? t('person.retired', { name: person.name[0] }) : person.name[0]
+  }, [t])
+}
 
 /** Outcome of one run, in the lab's `Result` vocabulary. */
 export type Result = StoreResult
@@ -289,6 +454,45 @@ export interface UseDo {
 }
 
 /**
+ * Extract the Host-provided error message from a failed store result, falling back to localized copy.
+ * @param result - failed store result.
+ * @param t - localized translator.
+ * @returns human-readable failure text.
+ */
+export function storeResultError(result: Exclude<StoreResult, { ok: true }>, t: Translate): string {
+  if (result.status === 'pending') return t('sentToTheInbox')
+  if (result.status === 'forbidden') return t('err.forbidden')
+  if (result.status === 'unavailable') return t('err.unavailable')
+  if ('reason' in result && result.reason !== undefined) {
+    const params = result.reason.params
+    const message = params?.['message']
+    if (typeof message === 'string' && message.trim() !== '') return message
+    const detail = typeof params?.['detail'] === 'string' && params['detail'].trim() !== ''
+      ? params['detail'].trim()
+      : typeof params?.['field'] === 'string' && params['field'].trim() !== ''
+        ? params['field'].trim()
+        : undefined
+    switch (result.reason.key) {
+      case 'act.invalid-input':
+        return detail === undefined ? t('err.invalidInput') : t('err.invalidInputDetail', { detail })
+      case 'project.not-found':
+        return t('err.projectNotFound')
+      case 'project.duplicate':
+        return t('err.projectDuplicate')
+      case 'task.exists':
+        return t('err.taskExists')
+      case 'work.changed':
+        return t('err.workChanged')
+      default:
+        if (detail !== undefined) return detail
+        if (typeof result.reason.key === 'string' && result.reason.key.trim() !== '') return result.reason.key
+    }
+  }
+  if (result.status === 'invalid') return t('err.invalidInput')
+  return t('refused')
+}
+
+/**
  * Operations over the host with toasts, Undo, and the "Stop and delete" retry when bindings exist.
  * @returns the operations and the dialog node to render.
  */
@@ -310,7 +514,7 @@ export function useDo(): UseDo {
         if (force) options.onForced?.(result)
       } else if (result.status === 'in-use') setInUse({ bindings: result.bindings, again: () => { void go(true) } })
       else if (result.status === 'pending') push({ v: 'info', title: t('sentToTheInbox') })
-      else push({ v: 'error', title: t('refused') })
+      else push({ v: 'error', title: storeResultError(result, t) })
       return result
     }
     return go(false)
@@ -322,8 +526,15 @@ export function useDo(): UseDo {
     return act(() => actions.updateTask({ id, patch: rest }))
   }, [act])
   const create = useCallback<UseDo['create']>((title, def, options = {}) => {
-    const project = def.project ?? work.projects.find(item => item.status === 'active')?.id ?? ''
-    return act(() => actions.createTask({ title, ...def, project }), { ok: options.quiet === true ? undefined : t('createdTheTask'), onOk: (result) => { if (typeof result.value === 'string') options.onId?.(result.value) } })
+    const requested = def.project?.trim()
+    const project = requested !== undefined && requested !== ''
+      ? requested
+      : work.projects.find(item => item.status === 'active')?.id
+    const { project: _ignored, ...rest } = def
+    return act(
+      () => actions.createTask({ title, ...rest, ...(project === undefined ? {} : { project }) }),
+      { ok: options.quiet === true ? undefined : t('createdTheTask'), onOk: (result) => { if (typeof result.value === 'string') options.onId?.(result.value) } },
+    )
   }, [act, work.projects, t])
   const remove = useCallback(async (ids: Id[], force = false) => {
     const forced = (result: Extract<StoreResult, { ok: true }>): void => { push({ v: 'success', title: t('deletedP1Tasks', { p1: 1 }), action: t('undo'), onAction: () => { void result.undo?.undo() } }) }

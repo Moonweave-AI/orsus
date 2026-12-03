@@ -2,7 +2,7 @@
 import { defineFeedSource, type OpenCliFeedDescriptor } from '../../feed-descriptor.ts'
 import { ebayItemDetail, ebayPublicVerification, ebaySellerListings } from './a15-ebay.ts'
 
-const productAgent = 'cantilune/0.0.1 (+https://github.com/deepseek-ai)'
+const productAgent = 'Cantilune/1.0 (+https://cantilune.app)'
 
 function record(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {}

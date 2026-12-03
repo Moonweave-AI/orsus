@@ -4,8 +4,8 @@ import type { RefObject } from 'react'
 import { observeComposition } from './keyboard-composition.ts'
 import { focusWithoutRing } from './focus.ts'
 
-/** Dialog and menu elements whose document order determines foreground shortcut ownership. */
-export const modalSelector = '[role="dialog"][aria-modal="true"], [role="menu"]'
+/** Dialog, menu, listbox, and popover elements whose document order determines foreground shortcut ownership. */
+export const modalSelector = '[role="dialog"][aria-modal="true"], [role="menu"], [role="listbox"], [data-popover-portal]'
 
 const layers = new WeakMap<Document, { element: HTMLElement; close: () => void }[]>()
 
@@ -69,8 +69,8 @@ export function useModalLayer(dialog: RefObject<HTMLElement | null>, open: boole
         if (!event.repeat) close.current()
       }
       if (event.key !== 'Tab') return
-      // Portaled menus own their traversal while they contain focus.
-      if (document.activeElement?.closest('[role="menu"]')) return
+      // Portaled menus, listboxes, and popovers own their traversal while they contain focus.
+      if (document.activeElement?.closest('[role="menu"], [role="listbox"], [data-popover-portal]')) return
       const items = [...element.querySelectorAll<HTMLElement>(focusable)]
         .filter(item => !item.closest('[inert], [hidden]'))
       const first = items[0] ?? element

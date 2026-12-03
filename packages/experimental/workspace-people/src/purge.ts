@@ -1,7 +1,6 @@
 /**
- * The `purge` action of the lab. This package owns it for `person`: a retired agent leaves the person kind for good
- * while its journal stays with the resident, because the agent journal is history by design. The other kinds the lab
- * purges belong to other areas and are refused here.
+ * The polymorphic `purge` action of the lab: handles `person` directly (retired agents and removed humans) and
+ * delegates `project`, `task`, `doc`, `file`, and `goal` to their owning purge actions via `ctx.workspaceDomain.act`.
  * @module @moonweaveai/dsh-experimental-workspace-people/purge
  */
 
@@ -11,6 +10,14 @@ import { EntityId, type ActionDefinition } from '@moonweaveai/dsh-experimental-w
 import { PERSON_KIND, bump, dropPatch, invalid, requireManager, type PeopleEnv } from './support.ts'
 
 const purgeInput = z.object({ kind: z.enum(['project', 'task', 'doc', 'file', 'goal', 'person']), id: z.string().min(1) })
+
+const DELEGATE: Readonly<Record<'project' | 'task' | 'doc' | 'file' | 'goal', string>> = {
+  project: 'purgeProject',
+  task: 'purgeTask',
+  doc: 'purgeDoc',
+  file: 'purgeFile',
+  goal: 'purgeGoal',
+}
 
 /**
  * Register `purge`.
@@ -22,23 +29,57 @@ export function registerPurge({ ctx, domain }: PeopleEnv): () => void {
     authority: 'sensitive', actionClass: 'workforce', input: purgeInput,
     plan(input, actor) {
       requireManager(ctx, actor)
-      if (input.kind !== 'person') throw invalid('purge.kind-unsupported', { kind: input.kind })
+      if (input.kind !== 'person') {
+        const delegated = DELEGATE[input.kind]
+        return {
+          target: { kind: input.kind, id: EntityId(input.id) },
+          text: { key: 'people.entity-purged', params: { kind: input.kind, id: input.id } },
+          ask: { key: 'people.entity-purge-ask', params: { kind: input.kind, id: input.id } },
+          async apply() {
+            const result = await ctx.workspaceDomain.act(delegated, { id: input.id }, actor)
+            if (!result.ok) throw invalid(result.reason.key, result.reason.params)
+            return { value: result.value, patches: result.patches }
+          },
+        }
+      }
+      if (domain.table('purged').get(input.id) !== undefined) throw invalid('person.not-found', { id: input.id })
       const agent = ctx.residents.get(ResidentId(input.id))
-      if (agent?.charter.personaPage.spaceId !== actor.spaceId || domain.table('purged').get(input.id) !== undefined) {
-        throw invalid('person.not-found', { id: input.id })
+      if (agent !== undefined && agent.charter.personaPage.spaceId === actor.spaceId) {
+        if (agent.state !== 'archived') throw invalid('purge.not-retired', { name: agent.name })
+        return {
+          target: { kind: PERSON_KIND, id: EntityId(agent.id), label: agent.name },
+          text: { key: 'people.person-purged', params: { name: agent.name } },
+          ask: { key: 'people.person-purge-ask', params: { name: agent.name } },
+          // A purge cannot be undone: `restoreAgent` brings the agent back instead.
+          async apply() {
+            await domain.transaction((tx) => { tx.table('purged').put(agent.id, { at: Date.now(), by: actor.id }) })
+            const rev = await bump(domain, PERSON_KIND, agent.id)
+            return { value: agent.id, patches: [dropPatch(PERSON_KIND, agent.id, rev + 1)] }
+          },
+        }
       }
-      if (agent.state !== 'archived') throw invalid('purge.not-retired', { name: agent.name })
-      return {
-        target: { kind: PERSON_KIND, id: EntityId(agent.id), label: agent.name },
-        text: { key: 'people.person-purged', params: { name: agent.name } },
-        ask: { key: 'people.person-purge-ask', params: { name: agent.name } },
-        // A purge cannot be undone: `restoreAgent` brings the agent back instead.
-        async apply() {
-          await domain.transaction((tx) => { tx.table('purged').put(agent.id, { at: Date.now(), by: actor.id }) })
-          const rev = await bump(domain, PERSON_KIND, agent.id)
-          return { value: agent.id, patches: [dropPatch(PERSON_KIND, agent.id, rev + 1)] }
-        },
+      const removed = domain.table('removed').get(input.id)
+      if (removed !== undefined && removed.spaceId === actor.spaceId) {
+        return {
+          target: { kind: PERSON_KIND, id: EntityId(removed.principalId), label: removed.name },
+          text: { key: 'people.person-purged', params: { name: removed.name } },
+          ask: { key: 'people.person-purge-ask', params: { name: removed.name } },
+          async apply() {
+            await domain.transaction((tx) => {
+              tx.table('removed').delete(removed.principalId)
+              tx.table('purged').put(removed.principalId, { at: Date.now(), by: actor.id })
+            })
+            const rev = await bump(domain, PERSON_KIND, removed.principalId)
+            return { value: removed.principalId, patches: [dropPatch(PERSON_KIND, removed.principalId, rev + 1)] }
+          },
+        }
       }
+      const activeHuman = ctx.spaceRegistry.listMembers(actor.spaceId).find(row => row.principalId === input.id)
+      if (activeHuman !== undefined) {
+        const display = ctx.spaceRegistry.getPrincipal(input.id)?.displayName ?? input.id
+        throw invalid('purge.not-retired', { name: display })
+      }
+      throw invalid('person.not-found', { id: input.id })
     },
   } satisfies ActionDefinition<z.infer<typeof purgeInput>>)
 }

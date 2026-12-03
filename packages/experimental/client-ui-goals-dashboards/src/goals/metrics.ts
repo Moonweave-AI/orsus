@@ -15,6 +15,7 @@ import type { VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-pe
 import { type SpaceSnapshot } from '@moonweaveai/dsh-space'
 import z from '@moonweaveai/schemastery'
 import type { WorkMetrics, WorkMetricsDue, WorkMetricsDueTask, WorkMetricsGoals } from './metrics-types.ts'
+import { LOCAL_SPACE } from '../local-space.ts'
 
 declare module '@moonweaveai/cordis' {
   interface Context {
@@ -103,7 +104,7 @@ export class WorkMetricsService extends Service {
    * @param ctx - Host context carrying the services in {@link inject}.
    * @param config - due window and the Space whose objectives are counted.
    */
-  constructor(ctx: Context, private readonly config: WorkMetricsConfig & { readonly spaceId: string }) {
+  constructor(ctx: Context, private readonly config: WorkMetricsConfig & { readonly spaceId?: string }) {
     super(ctx, 'workMetrics')
   }
 
@@ -116,12 +117,13 @@ export class WorkMetricsService extends Service {
   read(member: VerifiedSpaceMember, options: { readonly now?: number; readonly signal?: AbortSignal } = {}): WorkMetrics {
     const now = options.now ?? Date.now()
     const tasks = this.dueTasks(member, { now, ...(options.signal === undefined ? {} : { signal: options.signal }) })
+    const goalsAllowed = this.config.spaceId === undefined || this.config.spaceId === LOCAL_SPACE || member.spaceId === this.config.spaceId
     return {
       generatedAt: now,
       pendingDecisions: this.pendingDecisions(member, now, options.signal),
       due: countDue(tasks, now, this.config.workMetrics.dueWindowHours),
       runningAgents: this.runningAgents(member, options.signal),
-      goals: member.spaceId === this.config.spaceId ? goalMetrics(this.ctx.objectives.tree()) : null,
+      goals: goalsAllowed ? goalMetrics(this.ctx.objectives.tree()) : null,
     }
   }
 

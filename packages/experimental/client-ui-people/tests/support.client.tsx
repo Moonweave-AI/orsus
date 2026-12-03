@@ -32,6 +32,11 @@ export const roles: readonly RoleEntity[] = [
 
 export const model: OrgModel = {
   status: 'ready', people, teams, roles, online: true,
+  modelOptions: [
+    { id: 'p/sonnet', label: 'p/sonnet', provider: 'p' },
+    { id: 'p/opus', label: 'p/opus', provider: 'p' },
+  ],
+  defaultModel: 'p/sonnet',
   allowances: [
     { ...base, id: eid('al1'), agent: 'scout', capability: 'shell.run', scope: 'repo', status: 'active', createdAt: 1, uses: 3 },
     { ...base, id: eid('al2'), agent: 'scout', capability: 'old', scope: 'repo', status: 'revoked', createdAt: 1, uses: 0 },
@@ -48,7 +53,7 @@ export function controller(overrides: Partial<Record<keyof OrgController, unknow
   const read: ActivityRead = { ok: true, items: [], nextCursor: null }
   const fake = {
     assign: vi.fn(async () => applied), createAgent: vi.fn(async () => applied), retire: vi.fn(async () => applied), restore: vi.fn(async () => applied),
-    purge: vi.fn(async () => applied), setAutonomy: vi.fn(async () => applied), setAccess: vi.fn(async () => applied), updateAgent: vi.fn(async () => applied),
+    purge: vi.fn(async () => applied), setAutonomy: vi.fn(async () => applied), setAccess: vi.fn(async () => applied), updateAgent: vi.fn(async () => applied), renameAgent: vi.fn(async () => applied),
     revokeAllowance: vi.fn(async () => applied), createRole: vi.fn(async () => applied), createTeam: vi.fn(async () => applied), invite: vi.fn(async () => ({ ok: true, value: { id: 'x', tempPassword: 'pw-1' } })), activity: vi.fn(async () => read), reload: vi.fn(),
     ...overrides,
   }

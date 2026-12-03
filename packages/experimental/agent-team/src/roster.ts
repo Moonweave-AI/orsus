@@ -3,18 +3,32 @@
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
 import { brandString } from '@moonweaveai/dsh-brand'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import type { MessageId } from '@moonweaveai/dsh-llm'
+import type { Agent, AgentOptions } from '@moonweaveai/dsh-agent'
+import type { ContentBlock, MessageId } from '@moonweaveai/dsh-llm'
 import type { SessionId } from '@moonweaveai/dsh-session'
 import { foldSubagentDescriptor } from '@moonweaveai/dsh-subagent'
 import { errorMessage, TeamError } from './error.ts'
 import type { TeamJournal } from './journal.ts'
 import type { TeamRuntimeLifecycle } from './lifecycle.ts'
+import {
+  bindSessionOrgResident,
+  buildOrgPersonaPrefix,
+  listActiveOrgResidents,
+  matchOrgResident,
+  mergeOrgIdentity,
+  provisionSpecialistOrgResident,
+  residentSlug,
+  resolveSessionOrgResident,
+  toOrgMemberIdentity,
+  type OrgResidentQuery,
+  type ResolvedOrgResident,
+} from './org-bridge.ts'
 import { readPersistedSession } from './persisted.ts'
 import type { TeamState } from './projection.ts'
 import { messageAccepted } from './session-message.ts'
 import { TeamId } from './types.ts'
 import type {
+  OrgMemberIdentity,
   SpawnTeammateRequest,
   SpawnTeammateResult,
   TeamMemberSnapshot,
@@ -23,6 +37,75 @@ import type {
 import { requiredText } from './validation.ts'
 
 const MEMBER_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u
+
+/**
+ * Extract a concise human-readable role label (<= 24 chars) from a teammate description
+ * by splitting on `：`, `:`, `—`, or `-` while preserving single ASCII lower-kebab-case slugs.
+ * @param description - teammate responsibility or role description.
+ * @returns concise trimmed role label, or undefined when empty.
+ */
+export function extractConciseRoleLabel(description: string | undefined): string | undefined {
+  const trimmed = description?.trim() ?? ''
+  if (trimmed.length === 0) return undefined
+  const head = MEMBER_NAME.test(trimmed)
+    ? trimmed
+    : (trimmed.split(/[：:—\-]/u)[0]?.trim() || trimmed)
+  if (head.length === 0) return undefined
+  return head.length <= 24 ? head : head.slice(0, 24).trimEnd()
+}
+
+function normKey(value: string | undefined): string {
+  return value?.trim().toLowerCase() ?? ''
+}
+
+function matchFromResidents(
+  residents: readonly ResolvedOrgResident[],
+  query: OrgResidentQuery,
+): ResolvedOrgResident | undefined {
+  if (residents.length === 0) return undefined
+  const targetId = normKey(query.residentId)
+  if (targetId.length > 0) {
+    const byId = residents.find(row => row.residentId.toLowerCase() === targetId || row.slug === targetId)
+    if (byId !== undefined) return byId
+  }
+  const candidates = [normKey(query.name), normKey(query.displayName), normKey(query.role)]
+    .filter(item => item.length > 0)
+  for (const candidate of candidates) {
+    const candidateSlug = residentSlug(candidate)
+    const exact = residents.find(row =>
+      row.residentId.toLowerCase() === candidate
+      || row.slug === candidate
+      || (candidateSlug.length > 0 && row.slug === candidateSlug)
+      || row.displayName.toLowerCase() === candidate
+      || (row.roleTitle !== undefined && row.roleTitle.toLowerCase() === candidate))
+    if (exact !== undefined) return exact
+  }
+  return undefined
+}
+
+function disambiguateMemberSlug(
+  base: string,
+  existingNames: ReadonlySet<string>,
+  blockedSlugs: ReadonlySet<string>,
+): string {
+  const cleaned = residentSlug(base)
+  if (
+    cleaned.length > 0
+    && cleaned !== 'lead'
+    && !blockedSlugs.has(cleaned)
+    && !existingNames.has(cleaned)
+  ) {
+    return cleaned
+  }
+  const prefix = cleaned.length > 0 && cleaned !== 'lead' ? cleaned.slice(0, 48) : 'worker'
+  let index = 1
+  while (index < 10_000) {
+    const candidate = prefix === 'worker' ? `worker-${index}` : `${prefix}-worker-${index}`
+    if (!blockedSlugs.has(candidate) && !existingNames.has(candidate)) return candidate
+    index += 1
+  }
+  return `${prefix.slice(0, 44)}-worker-${randomUUID().slice(0, 6)}`
+}
 
 /** Caller identity inside one implicit Team. */
 export interface TeamMembership {
@@ -119,6 +202,117 @@ export class TeamRoster {
   }
 
   /**
+   * List active Org Resident agents mounted on the Host context, if any.
+   * @returns active Org residents, or an empty array when Org services are absent.
+   */
+  listOrgResidents(): ResolvedOrgResident[] {
+    return listActiveOrgResidents(this.ctx)
+  }
+
+  /**
+   * Match a teammate request against active Org Resident agents.
+   * @param query - candidate resident id, name, display name, or role.
+   * @returns matched Org resident, or undefined when none matches.
+   */
+  matchOrgResident(query: OrgResidentQuery): ResolvedOrgResident | undefined {
+    return matchOrgResident(this.ctx, query)
+  }
+
+  /**
+   * Resolve the full Org Resident bound to one Team Lead Session, if any.
+   * @param rootId - Lead Session identity.
+   * @returns resolved Org resident, or undefined when unbound.
+   */
+  resolveLeadOrgResident(rootId: SessionId): ResolvedOrgResident | undefined {
+    return resolveSessionOrgResident(this.ctx, rootId)
+  }
+
+  /**
+   * Resolve the Org identity bound to one Team Lead Session, if any.
+   * @param rootId - Lead Session identity.
+   * @returns bound Org identity and model, or undefined when unbound.
+   */
+  resolveLeadIdentity(rootId: SessionId): (OrgMemberIdentity & { readonly model?: string }) | undefined {
+    const resolved = this.resolveLeadOrgResident(rootId)
+    if (resolved === undefined) return undefined
+    return {
+      ...toOrgMemberIdentity(resolved),
+      ...resolved.model === undefined ? {} : { model: resolved.model },
+    }
+  }
+
+  /**
+   * Resolve an unclaimed Org Resident for a spawned teammate without colliding with the Lead
+   * or any active/provisioning teammate's claimed Org Resident identity.
+   * @param root - exact live Team Lead Agent.
+   * @param query - candidate resident id, name, display name, or role.
+   * @returns Lead resident, claimed resident ids, resolved unclaimed resident (if any), and whether a collision occurred.
+   */
+  resolveUnclaimedOrgResident(
+    root: Agent,
+    query: OrgResidentQuery,
+  ): {
+    readonly leadOrg: ResolvedOrgResident | undefined
+    readonly claimedResidentIds: Set<string>
+    readonly matchedOrg: ResolvedOrgResident | undefined
+    readonly collided: boolean
+  } {
+    const leadOrg = this.resolveLeadOrgResident(root.id)
+    const state = this.journal.state(root)
+    const claimedResidentIds = new Set<string>()
+    const claimedDisplayNames = new Set<string>()
+    if (leadOrg !== undefined) {
+      claimedResidentIds.add(leadOrg.residentId)
+      const leadDisplay = normKey(leadOrg.displayName)
+      if (leadDisplay.length > 0) claimedDisplayNames.add(leadDisplay)
+    }
+    for (const existing of state.members) {
+      if (existing.phase !== 'active' && existing.phase !== 'provisioning') continue
+      if (existing.residentId !== undefined) {
+        claimedResidentIds.add(existing.residentId)
+        const existingDisplay = normKey(existing.displayName)
+        if (existingDisplay.length > 0) claimedDisplayNames.add(existingDisplay)
+      }
+    }
+
+    const activeResidents = this.listOrgResidents()
+    const unclaimedResidents = activeResidents.filter(row => !claimedResidentIds.has(row.residentId))
+    const directMatch = matchFromResidents(activeResidents, query)
+
+    const reqResidentNorm = normKey(query.residentId)
+    const reqNameNorm = normKey(query.name)
+    const reqDisplayNorm = normKey(query.displayName)
+    const reqNameSlug = residentSlug(query.name ?? '')
+    const leadIdNorm = normKey(leadOrg?.residentId)
+    const leadDisplayNorm = normKey(leadOrg?.displayName)
+    const leadSlugNorm = normKey(leadOrg?.slug)
+    const leadDisplaySlug = leadOrg === undefined ? '' : residentSlug(leadOrg.displayName)
+
+    const reqResidentClaimed = reqResidentNorm.length > 0
+      && [...claimedResidentIds].some(id => normKey(id) === reqResidentNorm)
+    const directMatchClaimed = directMatch !== undefined && claimedResidentIds.has(directMatch.residentId)
+    const collidesWithLead = leadOrg !== undefined && (
+      (reqResidentNorm.length > 0 && reqResidentNorm === leadIdNorm)
+      || (reqDisplayNorm.length > 0 && reqDisplayNorm === leadDisplayNorm)
+      || (reqNameNorm.length > 0 && (
+        reqNameNorm === leadIdNorm
+        || reqNameNorm === leadDisplayNorm
+        || reqNameNorm === leadSlugNorm
+        || (leadDisplaySlug.length > 0 && reqNameNorm === leadDisplaySlug)
+        || (reqNameSlug.length > 0 && (reqNameSlug === leadSlugNorm || reqNameSlug === leadDisplaySlug))
+      ))
+    )
+    const collidesWithClaimedDisplay = reqDisplayNorm.length > 0 && claimedDisplayNames.has(reqDisplayNorm)
+    const collided = reqResidentClaimed || directMatchClaimed || collidesWithLead || collidesWithClaimedDisplay
+
+    if (!collided) {
+      return { leadOrg, claimedResidentIds, matchedOrg: directMatch, collided: false }
+    }
+    const fallbackOrg = matchFromResidents(unclaimedResidents, query) ?? unclaimedResidents[0]
+    return { leadOrg, claimedResidentIds, matchedOrg: fallbackOrg, collided: true }
+  }
+
+  /**
    * List the runtime-enriched roster visible to one Team member.
    * @param membership - exact caller membership resolved by this roster.
    * @returns Lead and teammate rows in creation order.
@@ -126,17 +320,20 @@ export class TeamRoster {
   list(membership: TeamMembership): TeamMemberView[] {
     const { root } = membership
     const state = this.journal.state(root)
+    const leadOrg = this.resolveLeadIdentity(root.id)
+    const leadModel = explicitLeadModelSelection(root) ?? root.options.model ?? leadOrg?.model
     const result: TeamMemberView[] = [{
       id: root.id,
       name: 'lead',
       role: 'lead',
       status: availability(root),
-      ...root.options.model === undefined ? {} : { model: root.options.model },
+      ...leadOrg === undefined ? {} : extractOrgIdentity(leadOrg),
+      ...leadModel === undefined ? {} : { model: leadModel },
       diagnostics: [],
     }]
     for (const member of state.members) {
       const live = this.ctx.agents.get(member.id)
-      const model = live?.options.model ?? root.options.model
+      const model = live?.options.model ?? member.model ?? root.options.model
       result.push({
         id: member.id,
         name: member.name,
@@ -149,6 +346,7 @@ export class TeamRoster {
         description: member.description,
         provider: member.provider,
         context: member.context,
+        ...extractOrgIdentity(member),
         ...model === undefined ? {} : { model },
         diagnostics: member.error === undefined ? [] : [member.error],
       })
@@ -237,43 +435,149 @@ export class TeamRoster {
     const signal = AbortSignal.any([request.signal, this.lifecycle.signal])
     signal.throwIfAborted()
     const root = membership.root
-    const name = this.memberName(request.name)
+    const requestedName = this.memberName(request.name)
     const description = requiredText(request.description, 'description', 200)
+    const provider = requiredText(request.provider, 'provider', 200)
+    const leadOverrideModel = explicitLeadModelSelection(root)
     const childId = brandString<SessionId>(randomUUID())
-    const member: TeamMemberSnapshot = {
-      id: childId,
-      name,
-      description,
-      provider: requiredText(request.provider, 'provider', 200),
-      context: request.context,
-      phase: 'provisioning',
-    }
 
-    await this.journal.transact(root.id, async () => {
+    const prepared = await this.journal.transact(root.id, async () => {
       const state = this.journal.state(root)
-      if (state.members.some(member => member.name === name)) {
+      const existingNames = new Set(state.members.map(existing => existing.name))
+      const { leadOrg, matchedOrg, collided } = this.resolveUnclaimedOrgResident(root, {
+        ...request.residentId === undefined ? {} : { residentId: request.residentId },
+        name: requestedName,
+        ...request.displayName === undefined ? {} : { displayName: request.displayName },
+        role: request.roleTitle ?? description,
+      })
+
+      const leadDisplayNorm = normKey(leadOrg?.displayName)
+      const blockedSlugs = new Set<string>()
+      if (leadOrg !== undefined) {
+        const slugA = normKey(leadOrg.slug)
+        const slugB = residentSlug(leadOrg.displayName)
+        if (slugA.length > 0) blockedSlugs.add(slugA)
+        if (slugB.length > 0) blockedSlugs.add(slugB)
+      }
+      let name = requestedName
+      let orgIdentity: OrgMemberIdentity
+
+      if (!collided) {
+        orgIdentity = mergeOrgIdentity(request, matchedOrg)
+      } else if (matchedOrg !== undefined) {
+        orgIdentity = toOrgMemberIdentity(matchedOrg)
+        const nameCollides = existingNames.has(requestedName)
+          || blockedSlugs.has(normKey(requestedName))
+          || (leadDisplayNorm.length > 0 && normKey(requestedName) === leadDisplayNorm)
+        if (nameCollides) {
+          const replacementBase = matchedOrg.slug || residentSlug(matchedOrg.displayName) || requestedName
+          name = disambiguateMemberSlug(replacementBase, existingNames, blockedSlugs)
+        }
+      } else {
+        const rawRoleLabel = extractConciseRoleLabel(description)
+        const roleLabel = rawRoleLabel !== undefined && normKey(rawRoleLabel) !== leadDisplayNorm
+          ? rawRoleLabel
+          : undefined
+        const roleSlug = roleLabel === undefined ? '' : residentSlug(roleLabel)
+        if (
+          roleSlug.length > 0
+          && roleSlug !== 'lead'
+          && !blockedSlugs.has(roleSlug)
+          && !existingNames.has(roleSlug)
+        ) {
+          name = roleSlug
+        } else {
+          name = disambiguateMemberSlug(requestedName, existingNames, blockedSlugs)
+        }
+        orgIdentity = {
+          displayName: roleLabel ?? name,
+          avatarSeed: `member:${childId}`,
+        }
+      }
+
+      if (state.members.some(existing => existing.name === name)) {
         throw new TeamError(`teammate name "${name}" was already used in this Team`, 'TEAM_MEMBER_NAME_TAKEN')
       }
       if (state.members.length >= this.maxMembers) {
         throw new TeamError(`Team member limit ${this.maxMembers} reached`, 'TEAM_MEMBER_LIMIT')
       }
+
+      let effectiveOrg: ResolvedOrgResident | undefined = matchedOrg
+      let effectiveModel = request.model ?? leadOverrideModel ?? effectiveOrg?.model
+
+      if (effectiveOrg === undefined && orgIdentity.residentId === undefined) {
+        const specialistDisplayName = orgIdentity.displayName ?? extractConciseRoleLabel(description) ?? name
+        const specialistRoleTitle = orgIdentity.roleTitle ?? extractConciseRoleLabel(description)
+        const promptBrief = request.prompt
+          .flatMap(block => (block.type === 'text' ? [block.text.trim()] : []))
+          .filter(text => text.length > 0)
+          .join('\n')
+        const specialistModel = effectiveModel ?? leadOrg?.model
+        const provisioned = await provisionSpecialistOrgResident(this.ctx, {
+          name: specialistDisplayName,
+          ...specialistRoleTitle === undefined ? {} : { roleTitle: specialistRoleTitle },
+          description,
+          ...promptBrief.length === 0 ? {} : { brief: promptBrief },
+          ...specialistModel === undefined ? {} : { model: specialistModel },
+          ...leadOrg?.residentId === undefined ? {} : { leadResidentId: leadOrg.residentId },
+          ...leadOrg?.ownerId === undefined ? {} : { leadOwnerId: leadOrg.ownerId },
+        })
+        if (provisioned !== undefined) {
+          effectiveOrg = provisioned
+          orgIdentity = mergeOrgIdentity(
+            {
+              ...orgIdentity,
+              residentId: provisioned.residentId,
+              displayName: provisioned.displayName,
+              avatarSeed: provisioned.avatarSeed,
+            },
+            provisioned,
+          )
+          effectiveModel = effectiveModel ?? provisioned.model
+        }
+      }
+
+      const personaPrefix = effectiveOrg === undefined ? undefined : buildOrgPersonaPrefix(effectiveOrg)
+      const prompt: ContentBlock[] = personaPrefix === undefined
+        ? request.prompt
+        : [{ type: 'text', text: personaPrefix }, ...request.prompt]
+      const agentOptions = parseModelAgentOptions(effectiveModel)
+
+      const member: TeamMemberSnapshot = {
+        id: childId,
+        name,
+        description,
+        provider,
+        context: request.context,
+        phase: 'provisioning',
+        ...orgIdentity,
+        ...effectiveModel === undefined ? {} : { model: effectiveModel },
+      }
       await this.journal.appendAndFlush(root, 'team/member', { version: 2, teamId: TeamId(root.id), member })
+      return { name, orgIdentity, prompt, agentOptions, member }
     })
+
+    const { name, orgIdentity, prompt, agentOptions, member } = prepared
+    const releaseResidentBinding = member.residentId === undefined
+      ? () => undefined
+      : bindSessionOrgResident(this.ctx, childId, member.residentId)
 
     try {
       const started = await this.ctx.subagents.startActivation({
         delivery: 'parent',
         childId,
         provider: request.provider,
-        label: description,
+        label: orgIdentity.displayName ?? description,
         request: {
-          prompt: request.prompt,
+          prompt,
           parent: root,
+          ...agentOptions === undefined ? {} : { agentOptions },
         },
         signal,
       })
       await this.checkpointInitialPrompt(childId, started.messageId, signal)
     } catch (error: unknown) {
+      releaseResidentBinding()
       const failed: TeamMemberSnapshot = {
         ...member,
         phase: 'failed',
@@ -304,6 +608,7 @@ export class TeamRoster {
     // the provisioning-only durable prefix.
     const settledPhase = await this.settleProvisioning(root, active)
     if (settledPhase === 'failed') {
+      releaseResidentBinding()
       const conflict = new TeamError(
         `teammate "${name}" was reconciled as failed while creation was in progress`,
         'TEAM_PROVISIONING_CONFLICT',
@@ -419,6 +724,7 @@ export class TeamRoster {
   /** Build one runtime member row after successful creation. */
   private memberView(member: TeamMemberSnapshot & { readonly phase: 'active' }): TeamMemberView {
     const live = this.ctx.agents.get(member.id)
+    const model = live?.options.model ?? member.model
     return {
       id: member.id,
       name: member.name,
@@ -427,7 +733,8 @@ export class TeamRoster {
       description: member.description,
       provider: member.provider,
       context: member.context,
-      ...live?.options.model === undefined ? {} : { model: live.options.model },
+      ...extractOrgIdentity(member),
+      ...model === undefined ? {} : { model },
       diagnostics: [],
     }
   }
@@ -474,4 +781,45 @@ export class TeamRoster {
 /** Turn availability is independent of whether the Agent is loaded. */
 function availability(agent: Agent | undefined): 'running' | 'inactive' {
   return agent?.status === 'running' ? 'running' : 'inactive'
+}
+
+/** Pick present optional Org identity fields without retaining undefined keys. */
+function extractOrgIdentity(source: OrgMemberIdentity): OrgMemberIdentity {
+  return {
+    ...source.residentId === undefined ? {} : { residentId: source.residentId },
+    ...source.displayName === undefined ? {} : { displayName: source.displayName },
+    ...source.roleTitle === undefined ? {} : { roleTitle: source.roleTitle },
+    ...source.teamId === undefined ? {} : { teamId: source.teamId },
+    ...source.teamName === undefined ? {} : { teamName: source.teamName },
+    ...source.ownerId === undefined ? {} : { ownerId: source.ownerId },
+    ...source.avatarSeed === undefined ? {} : { avatarSeed: source.avatarSeed },
+  }
+}
+
+/** Read the latest explicit `model/selection` event recorded on the Lead Session, if any. */
+function explicitLeadModelSelection(root: Agent): string | undefined {
+  // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
+  const events = root.session.snapshotEvents()
+  for (let i = events.length - 1; i >= 0; i -= 1) {
+    const event: { readonly type?: string; readonly data?: unknown } | undefined = events[i]
+    if (event?.type !== 'model/selection' || typeof event.data !== 'object' || event.data === null) continue
+    const data = event.data as Readonly<Record<string, unknown>>
+    const model = typeof data['model'] === 'string' ? data['model'].trim() : ''
+    if (model.length === 0) continue
+    const provider = typeof data['provider'] === 'string' ? data['provider'].trim() : ''
+    return provider.length > 0 ? `${provider}/${model}` : model
+  }
+  return undefined
+}
+
+/** Parse a `provider/model` or bare `model` string into child AgentOptions overrides. */
+function parseModelAgentOptions(spec: string | undefined): AgentOptions | undefined {
+  if (spec === undefined) return undefined
+  const trimmed = spec.trim()
+  if (trimmed.length === 0) return undefined
+  const slash = trimmed.indexOf('/')
+  if (slash > 0 && slash < trimmed.length - 1) {
+    return { provider: trimmed.slice(0, slash), model: trimmed.slice(slash + 1) }
+  }
+  return { model: trimmed }
 }

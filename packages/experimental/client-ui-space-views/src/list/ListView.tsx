@@ -238,7 +238,7 @@ function ListBody({ view, properties, rows, values, onOpen, members = NO_MEMBERS
                             </button>
                           )
                           : <span className={css.disclosure} aria-hidden="true" />}
-                        <button type="button" className={css.title} title={title} onClick={() => { onOpen(row.id) }}>{title}</button>
+                        <button type="button" className={css.title} onClick={() => { onOpen(row.id) }}>{title}</button>
                       </div>
                       {shown.map(column => (
                         <div key={column.id} role="gridcell" className={css.cell}>
@@ -286,9 +286,9 @@ interface ListCellProps {
 
 function ListCell({ row, column, context, label, choicesOf, busy, title, t, onChange }: ListCellProps): ReactNode {
   const { property } = column
-  if (property === null) return <span className={css.text} title={label}>{label}</span>
+  if (property === null) return <span className={css.text}>{label}</span>
   const text = cellText(row, property, context)
-  if (onChange === undefined || !isEditable(property)) return <span className={css.text} title={text}>{text}</span>
+  if (onChange === undefined || !isEditable(property)) return <span className={css.text}>{text}</span>
   return (
     <select
       className={css.select}

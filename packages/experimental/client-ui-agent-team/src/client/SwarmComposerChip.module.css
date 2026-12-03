@@ -1,0 +1,226 @@
+/* Affect-UI Swarm Mode composer toggle pill and crew popover inside conversation.input.left. */
+
+.wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: var(--dsw-radius-8, 8px);
+  background: transparent;
+  color: var(--dsx-text-2, var(--dsw-text-2));
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.chip:hover {
+  background: var(--dsx-hover, var(--dsw-state-hover));
+  color: var(--dsw-text-1);
+}
+
+.chip[aria-pressed='true'] {
+  background: color-mix(in srgb, #3b82f6 12%, transparent);
+  border-color: color-mix(in srgb, #3b82f6 30%, transparent);
+  color: #3b82f6;
+}
+
+.chip[aria-pressed='true']:hover {
+  background: color-mix(in srgb, #3b82f6 18%, transparent);
+}
+
+.chip:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, #3b82f6);
+  outline-offset: 2px;
+}
+
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: #3b82f6;
+  box-shadow: 0 0 0 3px color-mix(in srgb, #3b82f6 22%, transparent);
+  flex: none;
+}
+
+.badge {
+  font-family: var(--dsw-font-family-code, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  padding: 0 5px;
+  border-radius: var(--dsw-radius-6, 6px);
+  background: color-mix(in srgb, #3b82f6 16%, transparent);
+  color: #3b82f6;
+}
+
+.popover {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  z-index: 140;
+  width: 288px;
+  padding: 4px;
+  border-radius: var(--dsw-radius-16, 16px);
+  background: color-mix(in srgb, var(--dsx-surface, var(--dsw-bg-canvas, #ffffff)) 92%, var(--dsw-text-1, #000000) 8%);
+  box-shadow: 0 0 0 1px var(--dsw-border-default, rgba(128, 128, 144, 0.24)), 0 12px 32px rgba(0, 0, 0, 0.18);
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: var(--dsw-radius-12, 12px);
+  background: var(--dsw-bg-raised, var(--dsx-surface, #ffffff));
+  box-shadow: 0 0 0 1px var(--dsw-border-subtle, rgba(128, 128, 144, 0.16));
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--dsw-text-1);
+}
+
+.toggleBtn {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: var(--dsw-radius-6, 6px);
+  border: 1px solid var(--dsw-border-default, rgba(128, 128, 144, 0.25));
+  background: transparent;
+  color: var(--dsw-text-2);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.toggleBtnOn {
+  background: color-mix(in srgb, #3b82f6 14%, transparent);
+  border-color: color-mix(in srgb, #3b82f6 34%, transparent);
+  color: #3b82f6;
+}
+
+.sub {
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--dsw-text-3);
+}
+
+.sectionLabel {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--dsw-text-3);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.crewList {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 184px;
+  overflow-y: auto;
+}
+
+.crewOption {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: var(--dsw-radius-8, 8px);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--dsw-text-1);
+  text-align: left;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.crewOption:hover {
+  background: var(--dsw-state-hover);
+}
+
+.crewOptionActive {
+  background: color-mix(in srgb, #3b82f6 10%, transparent);
+  border-color: color-mix(in srgb, #3b82f6 28%, transparent);
+}
+
+.crewMeta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.crewName {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--dsw-text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.crewRole {
+  font-size: 11px;
+  color: var(--dsw-text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.check {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: #3b82f6;
+  flex: none;
+}
+
+.foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px 3px;
+}
+
+.footLink {
+  border: 0;
+  background: transparent;
+  color: var(--dsw-text-2);
+  font-size: 11px;
+  font-weight: 500;
+  padding: 3px 6px;
+  border-radius: var(--dsw-radius-6, 6px);
+  cursor: pointer;
+}
+
+.footLink:hover {
+  background: var(--dsw-state-hover);
+  color: var(--dsw-text-1);
+}

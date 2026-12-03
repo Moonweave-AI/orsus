@@ -30,7 +30,7 @@ const output = {
  */
 export function registerResourceTools(ctx: Context, request: RequestResource): () => void {
   const dispose = ctx.effect(function* () {
-    yield ctx.tools.register(defineTool({
+    const listResourcesTool = defineTool({
       name: 'list_mcp_resources',
       description: 'List resources available from an MCP server.',
       parameters: listParameters,
@@ -38,8 +38,11 @@ export function registerResourceTools(ctx: Context, request: RequestResource): (
       execute: (args, exec) => request(args.server, {
         method: 'resources/list', ...args.cursor === undefined ? {} : { cursor: args.cursor },
       }, exec),
-    }))
-    yield ctx.tools.register(defineTool({
+    })
+    yield ctx.tools.register(listResourcesTool)
+    yield ctx.tools.attestEffect(listResourcesTool, { plugin: '@moonweaveai/dsh-mcp-resources', effect: 'read' })
+
+    const listTemplatesTool = defineTool({
       name: 'list_mcp_resource_templates',
       description: 'List parameterized resource URI templates from an MCP server.',
       parameters: listParameters,
@@ -47,8 +50,11 @@ export function registerResourceTools(ctx: Context, request: RequestResource): (
       execute: (args, exec) => request(args.server, {
         method: 'resources/templates/list', ...args.cursor === undefined ? {} : { cursor: args.cursor },
       }, exec),
-    }))
-    yield ctx.tools.register(defineTool({
+    })
+    yield ctx.tools.register(listTemplatesTool)
+    yield ctx.tools.attestEffect(listTemplatesTool, { plugin: '@moonweaveai/dsh-mcp-resources', effect: 'read' })
+
+    const readResourceTool = defineTool({
       name: 'read_mcp_resource',
       description: 'Read an MCP resource by URI from the named server. Use a listed URI or an expanded resource template.',
       parameters: {
@@ -57,7 +63,9 @@ export function registerResourceTools(ctx: Context, request: RequestResource): (
       },
       output,
       execute: (args, exec) => request(args.server, { method: 'resources/read', uri: args.uri }, exec),
-    }))
+    })
+    yield ctx.tools.register(readResourceTool)
+    yield ctx.tools.attestEffect(readResourceTool, { plugin: '@moonweaveai/dsh-mcp-resources', effect: 'read' })
   }, 'mcpResources.resourceTools')
   // oxlint-disable-next-line typescript/no-misused-promises -- all collected tool disposers are synchronous
   return dispose

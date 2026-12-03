@@ -4,18 +4,22 @@
   gap: 4px;
   min-width: 0;
   max-width: 220px;
-  height: 28px;
-  padding: 0 4px 0 8px;
+  height: 24px;
+  padding: 0 6px;
   border: none;
   /* Rounded chip chrome, matching the sibling model trigger. */
   border-radius: var(--dsw-radius-sm);
   outline: none;
   background: transparent;
   color: var(--dsw-alias-label-secondary);
-  font-size: 13px;
-  line-height: 20px;
+  font-size: 12px;
+  line-height: 16px;
   font-weight: 500;
   cursor: pointer;
+}
+
+.trigger[data-ask-first='true'] {
+  color: var(--dsw-warn-fg);
 }
 
 .trigger:hover:not(:disabled) {

@@ -48,6 +48,8 @@ export function DecisionRecordId(value: string): DecisionRecordId {
 /** A circle: purpose, responsibility domains, optional parent, and its coordinator role. */
 export interface Circle {
   readonly id: CircleId
+  /** Space id owning this circle; absent on legacy unscoped records. */
+  readonly spaceId?: string | undefined
   readonly name: string
   readonly purpose: string
   /** Responsibility labels for the circle, such as product or operations. */
@@ -79,6 +81,8 @@ export interface CircleWriteOptions {
 
 /** Fields the caller supplies when creating a circle. The registry mints `id` and `coordinatorRole`. */
 export interface NewCircle {
+  /** Space id owning this circle; defaults to the active organization Space when omitted. */
+  readonly spaceId?: string | undefined
   readonly name: string
   readonly purpose: string
   /** Responsibility labels. Blank and repeated labels are rejected. */
@@ -99,6 +103,8 @@ export interface CirclePatch {
 export interface Role {
   readonly id: RoleId
   readonly circleId: CircleId
+  /** Space id inherited from the owning circle; absent on legacy unscoped records. */
+  readonly spaceId?: string | undefined
   readonly name: string
   readonly purpose: string
   readonly accountabilities: readonly string[]
@@ -254,18 +260,20 @@ export interface OrgService {
    * Read one circle.
    * @param id - circle to read.
    * @param includeArchived - whether to include an archived circle.
+   * @param spaceId - optional Space filter; defaults to the active organization Space when available.
    * @returns the circle, or `undefined` when none has that id.
    * @throws OrgClosed when the registry is shutting down.
    */
-  circle(id: CircleId, includeArchived?: boolean): Circle | undefined
+  circle(id: CircleId, includeArchived?: boolean, spaceId?: string): Circle | undefined
 
   /**
    * Read circles in insertion order.
    * @param includeArchived - whether to include archived circles.
+   * @param spaceId - optional Space filter; defaults to the active organization Space when available.
    * @returns the stored circles.
    * @throws OrgClosed when the registry is shutting down.
    */
-  circles(includeArchived?: boolean): readonly Circle[]
+  circles(includeArchived?: boolean, spaceId?: string): readonly Circle[]
 
   /**
    * Store a role in an existing circle.

@@ -283,6 +283,25 @@ describe('Host-secret protection of ordinary Sessions', () => {
     expect(isReadDenied(store, protection)).toBe(true)
   })
 
+  it('allows reading $DSH_HOME/workspaces while keeping secrets and state directories denied', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'dsh-home-workspaces-'))
+    const previous = process.env.DSH_HOME
+    try {
+      process.env.DSH_HOME = home
+      const ctx = await mounted()
+      const protection = ctx.sandboxPolicy.fileReadDenyOf(session('sess-home-workspaces', '/projects/other'))
+      expect(isReadDenied(join(home, 'workspaces', 'default', 'note.txt'), protection)).toBe(false)
+      expect(isReadDenied(join(home, '.credentials.yaml'), protection)).toBe(true)
+      expect(isReadDenied(join(home, 'sessions', 'abc.jsonl'), protection)).toBe(true)
+      expect(isReadDenied(join(home, 'storages', 'domain.json'), protection)).toBe(true)
+      expect(isReadDenied(join(home, 'profiles', 'desktop', 'cordis.yml'), protection)).toBe(true)
+    } finally {
+      if (previous === undefined) delete process.env.DSH_HOME
+      else process.env.DSH_HOME = previous
+      rmSync(home, { recursive: true, force: true })
+    }
+  })
+
   it('holds one read restriction at a time and restores the Host-secret protection once it is released', async () => {
     const ctx = await mounted()
     const active = session('sess-released', '/projects/released')

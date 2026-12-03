@@ -19,7 +19,7 @@
   padding-top: 4px;
 }
 
-.hero .dock:empty {
+.dock:empty {
   display: none;
 }
 
@@ -58,7 +58,7 @@
      soft elevation tier. Fill: the input surface token (elevated in dark). */
   border: 0;
   --dsw-elevation-stroke-color: var(--dsw-alias-border-l2);
-  border-radius: var(--dsw-radius-xl);
+  border-radius: var(--dsw-radius-20);
   background: var(--dsx-raised);
   box-shadow: 0 0 0 1px var(--dsx-hairline), var(--dsx-sh-sm), var(--dsx-sh-inset);
   /* The draft text follows the Settings font-size preference (the textarea,
@@ -77,15 +77,60 @@
 }
 
 .card:focus-within {
-  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
-  outline-offset: -1px;
+  outline: none;
+  border-color: var(--dsw-focus-ring-color);
+}
+
+.queueStrip {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  max-width: var(--dsh-composer-card-max-width);
+  height: 32px;
+  padding: 0 12px 8px;
+  margin-bottom: -10px;
+  border-radius: var(--dsw-radius-12) var(--dsw-radius-12) 0 0;
+  background: var(--dsx-raised);
+  box-shadow: inset 0 0 0 1px var(--dsx-border-subtle, var(--dsx-hairline));
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--dsw-text-2);
+}
+
+.queueDot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--dsx-info-dot, var(--dsw-alias-state-business-primary));
+  animation: input-pending 1s ease-in-out infinite alternate;
+}
+
+.queueText {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.queueCount {
+  flex: none;
+  font-size: 12px;
+  color: var(--dsx-text-3);
+  font-variant-numeric: tabular-nums;
 }
 
 .hero .card {
-  padding: 16px 14px 12px 20px;
-  min-height: 160px;
-  border-radius: calc(var(--dsw-radius-xl) + 4px);
-  box-shadow: 0 0 0 1px var(--dsx-hairline), var(--dsx-sh-lg), var(--dsx-sh-inset);
+  padding: 10px 12px 8px 16px;
+  min-height: 84px;
+  gap: 6px;
+  justify-content: space-between;
+  border-radius: var(--dsw-radius-20);
+  box-shadow: inset 0 0 0 1px var(--dsw-border-default), var(--dsx-hl);
 }
 
 .hero .row {
@@ -251,10 +296,9 @@
   cursor: pointer;
 }
 
-/* Hero (centered empty-state) keeps the 2-line floor (figma min-h 52 = ~2 × 24
-   line + 4pt); the docked composer collapses to the content height. */
+/* Hero (centered empty-state) keeps a compact single-line floor matching the 84px hero card. */
 .hero .input {
-  min-height: 56px;
+  min-height: 36px;
   padding-inline-start: 0;
   font-size: max(15px, var(--dsh-content-font-size, 14px));
 }
@@ -335,7 +379,7 @@
   }
 }
 
-/* Attach circle (figma + control): 28px, selector fill, primary glyph. */
+/* Ghost Paperclip attach button (Lab composer toolbar). */
 .add {
   display: grid;
   place-items: center;
@@ -343,15 +387,15 @@
   width: 28px;
   height: 28px;
   border: none;
-  border-radius: 999px;
-  corner-shape: round;
-  background: var(--dsw-specific-selector);
-  color: var(--dsw-alias-label-primary);
+  border-radius: var(--dsw-radius-sm);
+  background: transparent;
+  color: var(--dsx-text-2);
   cursor: pointer;
 }
 
 .add:hover:not(:disabled) {
-  background: var(--dsw-alias-interactive-bg-hover-solid);
+  background: var(--dsx-hover);
+  color: var(--dsx-text-1);
 }
 
 .add:disabled {
@@ -395,22 +439,19 @@
   display: grid;
   place-items: center;
   flex: none;
-  width: 34px;
-  height: 34px;
+  width: 28px;
+  height: 28px;
   border: none;
-  border-radius: calc(var(--dsw-radius-md) + 1px);
-  background: var(--dsx-accent-grad);
-  color: var(--dsx-on-accent);
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--dsx-ink);
+  color: var(--dsw-bg-canvas);
   cursor: pointer;
-  transition: background-color 100ms ease;
-  /* Opts out of the row's 2px downward shift (.row top pad): the send circle
-     keeps its original seat while the smaller chips sit lower. Transform, not
-     margin, so flex centering math is untouched. */
-  transform: translateY(-2px);
+  transition: opacity 100ms ease, background-color 100ms ease;
 }
 
 .primary:hover:not(:disabled) {
-  background: var(--dsx-accent-grad-hover);
+  opacity: 0.88;
 }
 
 .primary:disabled {

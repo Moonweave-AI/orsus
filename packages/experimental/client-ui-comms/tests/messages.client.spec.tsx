@@ -25,7 +25,7 @@ const group = (id: string, patch: Partial<GroupEntity> = {}): GroupEntity => ({
 
 const message = (id: string, patch: Partial<MessageEntity> = {}): MessageEntity => ({
   id: EntityId(id), rev: 1, conv: 'q4', from: 'atlas', text: `text ${id}`, at: 1_700_000_000_000, edited: false, deleted: false,
-  rx: {}, files: [], card: false, ...patch,
+  rx: {}, files: [], attachments: [], refs: [], card: false, ...patch,
 })
 
 function view<E extends EntityBase>(items: readonly E[], patch: Partial<KindView<E>> = {}): KindView<E> {
@@ -48,6 +48,7 @@ function mount(patch: {
   messages?: readonly MessageEntity[]
   act?: ActFn
   reload?: () => void
+  externalSources?: MessagesPageProps['externalSources']
 } = {}) {
   const act = patch.act ?? vi.fn<ActFn>(async (): Promise<ActOutcome> => ({ ok: true, value: 'created' }))
   const reload = patch.reload ?? vi.fn()
@@ -59,6 +60,7 @@ function mount(patch: {
     usePeople: bindSnapshotSelector(createSnapshotStore(view(PEOPLE))),
     act,
     reload,
+    ...(patch.externalSources === undefined ? {} : { externalSources: patch.externalSources }),
   }
   render(<MessagesPage {...props} />)
   return { act, reload }
@@ -119,20 +121,22 @@ describe('Messages page conversations', () => {
   it('sends a message through sendMessage and clears the box', async () => {
     const { act } = mount()
     const box = screen.getByRole('textbox', { name: en.message })
-    fireEvent.change(box, { target: { value: '  ship it  ' } })
+    box.textContent = '  ship it  '
+    fireEvent.input(box)
     fireEvent.click(screen.getByRole('button', { name: en.send }))
     await waitFor(() => { expect(act).toHaveBeenCalledWith('sendMessage', { conv: 'q4', text: 'ship it' }) })
-    await waitFor(() => { expect((box as HTMLTextAreaElement).value).toBe('') })
+    await waitFor(() => { expect(box.textContent).toBe('') })
   })
 
   it('keeps the text and shows the failure when sending is refused', async () => {
     const act = vi.fn<ActFn>(async (): Promise<ActOutcome> => ({ ok: false, status: 'forbidden', reason: { key: 'x' } }))
     mount({ act })
     const box = screen.getByRole('textbox', { name: en.message })
-    fireEvent.change(box, { target: { value: 'hi' } })
+    box.textContent = 'hi'
+    fireEvent.input(box)
     fireEvent.keyDown(box, { key: 'Enter' })
     await waitFor(() => { expect(screen.getAllByRole('alert').length).toBeGreaterThan(0) })
-    expect((box as HTMLTextAreaElement).value).toBe('hi')
+    expect(box.textContent).toBe('hi')
   })
 
   it('creates a direct message from the New sheet', async () => {
@@ -269,8 +273,9 @@ describe('Messages page width', () => {
     let notify: ((entries: { contentRect: { width: number } }[]) => void) | undefined
     const disconnect = vi.fn()
     vi.stubGlobal('ResizeObserver', class {
-      constructor(callback: typeof notify) { notify = callback }
-      observe() {}
+      private readonly cb: (entries: { contentRect: { width: number } }[]) => void
+      constructor(callback: (entries: { contentRect: { width: number } }[]) => void) { this.cb = callback }
+      observe(target: Element) { if (target.querySelector('[aria-label="Conversations"]') !== null) notify = this.cb }
       disconnect() { disconnect() }
     })
     try {
@@ -285,5 +290,174 @@ describe('Messages page width', () => {
       cleanup()
       expect(disconnect).toHaveBeenCalled()
     } finally { vi.unstubAllGlobals() }
+  })
+
+  it('opens the narrow-viewport rail drawer and renders external WeChat / QQ sources', () => {
+    const onConfigure = vi.fn()
+    mount({ externalSources: { connected: true, onConfigure } })
+    const rail = screen.getByLabelText(en.conversations)
+    expect(rail.getAttribute('data-open')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: en.openConversations }))
+    expect(rail.getAttribute('data-open')).toBe('true')
+    expect(screen.getByText(en.externalSources)).toBeTruthy()
+    expect(screen.getByText(en.externalConnected)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: en.configureWeChatQQ }))
+    expect(onConfigure).toHaveBeenCalledOnce()
+  })
+})
+
+describe('Messages reactive self, typing indicator, delivery diagnostics, and stopHandoff', () => {
+  it('derives effectiveSelf from people store when self prop starts empty and renders live typingAgents', async () => {
+    const actFn = vi.fn<ActFn>(async (action): Promise<ActOutcome> => {
+      if (action === 'sendMessage') {
+        return {
+          ok: true,
+          value: {
+            id: 'm99',
+            deliveries: {
+              delivered: 0,
+              skipped: 0,
+              failed: 1,
+              failures: [{ resident: 'atlas', name: 'Atlas', status: 'failed', reason: 'unavailable', detail: 'No model configured' }],
+            },
+          },
+        }
+      }
+      return { ok: true, value: 'dm-scout' }
+    })
+    const props: MessagesPageProps = {
+      t: makeTranslate(en),
+      self: '',
+      useGroups: bindSnapshotSelector(createSnapshotStore(view([
+        group('q4', {
+          name: 'Q4 close',
+          typingAgents: ['atlas'],
+          handoffs: [{ threadId: 'th-1', from: SELF, to: 'atlas', hops: 1, state: 'open' }],
+          unread: 0,
+        }),
+      ]))),
+      useMessages: bindSnapshotSelector(createSnapshotStore(view([
+        message('m1', { text: 'Handoff active' }),
+      ]))),
+      usePeople: bindSnapshotSelector(createSnapshotStore(view(PEOPLE))),
+      act: actFn,
+      reload: vi.fn(),
+    }
+    render(<MessagesPage {...props} />)
+
+    // Live typing indicator shows thinking agent name.
+    const indicator = screen.getByTestId('typing-indicator')
+    expect(indicator.textContent).toContain('Atlas')
+
+    // Stopping a handoff sends { id, threadId } (never { conv, threadId }).
+    fireEvent.click(screen.getByRole('button', { name: en.stopHandoff }))
+    await waitFor(() => {
+      expect(actFn).toHaveBeenCalledWith('stopHandoff', { id: 'q4', threadId: 'th-1' })
+    })
+
+    // Sending a message with delivery failure surfaces failure diagnostics cleanly.
+    const box = screen.getByRole('textbox', { name: en.message })
+    box.textContent = 'Hello Atlas'
+    fireEvent.input(box)
+    fireEvent.click(screen.getByRole('button', { name: en.send }))
+    await waitFor(() => {
+      expect(screen.getByRole('alert').textContent).toContain('No model configured')
+    })
+
+    // Starting a new DM with one person uses createDM even though self prop started as "".
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${en.new}`) }))
+    const dialog = screen.getByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('option', { name: /Scout/ }))
+    fireEvent.click(within(dialog).getByRole('button', { name: en.openDm }))
+    await waitFor(() => {
+      expect(actFn).toHaveBeenCalledWith('createDM', { with: 'scout' })
+    })
+  })
+
+  it('auto-marks an open unread conversation read and keeps past message avatars static', async () => {
+    const actFn = vi.fn<ActFn>(async () => ({ ok: true as const, value: 0 }))
+    const groupsStore = createSnapshotStore(view(GROUPS))
+    const messagesStore = createSnapshotStore(view(MESSAGES))
+    const peopleStore = createSnapshotStore(view(PEOPLE))
+    const { container } = render(
+      <MessagesPage
+        t={makeTranslate(en)}
+        self={SELF}
+        useGroups={bindSnapshotSelector(groupsStore)}
+        useMessages={bindSnapshotSelector(messagesStore)}
+        usePeople={bindSnapshotSelector(peopleStore)}
+        act={actFn}
+        reload={vi.fn()}
+      />,
+    )
+
+    // Opening the unread conversation automatically dispatches markGroupRead through its latest message.
+    await waitFor(() => {
+      expect(actFn).toHaveBeenCalledWith('markGroupRead', { id: 'q4', through: 'm2' })
+    })
+
+    // Historical message bubble avatars stay strictly static (no live renderer mounted).
+    const msgBubble = container.querySelector('[data-mid="m1"]')!
+    expect(msgBubble.querySelector('[data-bot-live="true"]')).toBeNull()
+    expect(msgBubble.querySelector('svg')).toBeTruthy()
+  })
+
+  it('wires MessagesPage activeWave elicitation confirmation and wave capsule swarm dispatch', async () => {
+    const swarmEvents: Array<CustomEvent<{ waveId?: string; groupId?: string }>> = []
+    const onSwarm = (event: Event): void => {
+      swarmEvents.push(event as CustomEvent<{ waveId?: string; groupId?: string }>)
+    }
+    window.addEventListener('dsh:open-swarm-wave', onSwarm)
+    try {
+      const { act: actFn } = mount({
+        groups: view([
+          group('q4', {
+            name: 'Q4 close',
+            liveActivities: [{
+              agentId: 'atlas',
+              agentName: 'Atlas',
+              phase: 'streaming',
+              partialText: 'Preparing Q4 summary…',
+              updatedAt: 1_700_000_000_500,
+            }],
+            activeWave: {
+              waveId: 'w-9',
+              mode: 'mixed-human-agent-dag',
+              summary: 'Q4 sign-off wave',
+              status: 'input-required',
+              updatedAt: 1_700_000_000_500,
+              steps: [{
+                stepId: 's-confirm',
+                title: 'Human sign-off',
+                assigneeKind: 'human',
+                assigneeId: SELF,
+                assigneeName: 'Mika',
+                objective: 'Approve numbers',
+                status: 'input-required',
+                humanPrompt: 'Confirm Q4 totals?',
+                dependsOn: [],
+              }],
+            },
+          }),
+        ]),
+      })
+
+      expect(screen.getByTestId('live-stream-bubble').textContent).toContain('Preparing Q4 summary…')
+      fireEvent.click(screen.getByRole('button', { name: en['elicitation.confirm'] }))
+      await waitFor(() => {
+        expect(actFn).toHaveBeenCalledWith('respondCollabStep', {
+          waveId: 'w-9',
+          stepId: 's-confirm',
+          verdict: 'confirm',
+        })
+      })
+
+      fireEvent.click(screen.getByRole('button', { name: en['wave.expandAria'] }))
+      fireEvent.click(screen.getByRole('button', { name: en['wave.openSwarmLane'] }))
+      expect(swarmEvents).toHaveLength(1)
+      expect(swarmEvents[0]?.detail).toEqual({ waveId: 'w-9', groupId: 'q4' })
+    } finally {
+      window.removeEventListener('dsh:open-swarm-wave', onSwarm)
+    }
   })
 })

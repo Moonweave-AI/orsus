@@ -463,3 +463,42 @@ it('lets only an ordinary run restore a trashed page that its grant still covers
   await registry.trashPage(input)
   expect(() => { registry.assertWorkSetRestorablePage(workSet.id, input) }).not.toThrow()
 })
+
+it('lets an active Space directory resident read, create, and write Space pages and databases while keeping outsiders and restricted pages forbidden', async () => {
+  const { registry, space, owner, input, setStatus } = await setup()
+  const otherSpace = await registry.createSpace('Other Space')
+  const foreignPage = (await registry.createPage({
+    spaceId: otherSpace.id, title: 'Foreign Secret', kind: 'content', bodyKind: 'prose', mediaType: 'text/markdown', text: 'secret',
+  })).page.id
+
+  // Active directory resident in this exact spaceId can read, create, and write pages & databases.
+  expect(() => { registry.assertPageAction(input, 'scout', 'read') }).not.toThrow()
+  const created = await registry.createPage({
+    spaceId: space.id, title: 'Resident Note', kind: 'content', bodyKind: 'prose', mediaType: 'text/markdown',
+    text: 'draft', actorId: 'scout',
+  })
+  expect(created.page.title).toBe('Resident Note')
+  await expect(registry.appendRevision(created.page.id, created.revision.id, { text: 'updated' }, { authorPrincipalId: 'scout' }))
+    .resolves.toMatchObject({ pageId: created.page.id })
+  const db = await registry.createPage({
+    spaceId: space.id, title: 'Resident DB', kind: 'organization', organizationRole: 'database',
+    bodyKind: 'prose', mediaType: 'text/plain', text: 'rows', actorId: 'scout',
+  })
+  expect(db.page.organizationRole).toBe('database')
+
+  // Private pages and explicit restrict ACL remain forbidden to the resident unless granted.
+  await registry.setAudience(input, 'private', owner.principalId)
+  expect(() => { registry.assertPageAction(input, 'scout', 'read') }).toThrow()
+
+  // Non-space agents, external principals, and pages in another space remain strictly forbidden.
+  expect(() => { registry.assertPageAction(foreignPage, 'scout', 'read') }).toThrow()
+  await expect(registry.createPage({
+    spaceId: otherSpace.id, title: 'Forbidden', kind: 'content', bodyKind: 'prose', mediaType: 'text/markdown',
+    text: 'nope', actorId: 'scout',
+  })).rejects.toThrow()
+  expect(() => { registry.assertPageAction(created.page.id, 'outsider-agent', 'read') }).toThrow()
+
+  // Paused/archived directory resident loses Space access immediately.
+  setStatus('paused')
+  expect(() => { registry.assertPageAction(created.page.id, 'scout', 'read') }).toThrow()
+})

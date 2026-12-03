@@ -8,18 +8,22 @@ import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
 import type {} from '@moonweaveai/dsh-storage-domain'
-import type {} from '@moonweaveai/dsh-experimental-human-inbox'
+import { InboxItemId, wakeAfterApproval } from '@moonweaveai/dsh-experimental-human-inbox'
 import type {} from '@moonweaveai/dsh-experimental-resident'
 import type {} from '@moonweaveai/dsh-experimental-autonomy'
+import type { SessionId } from '@moonweaveai/dsh-session'
 import type {} from '@moonweaveai/dsh-space'
 import { WorkspaceController } from './controller.ts'
 import type { WorkspaceDomainService } from './definition.ts'
+import { registerForbidden } from './forbidden.ts'
 import { registerLabels } from './labels.ts'
 import { workspaceDomainSpec } from './schema.ts'
 import { WorkspaceDomain, WORKSPACE_INVERSE_OPERATION } from './service.ts'
+import { registerWorkspaceTools } from './tools.ts'
 import type { WorkspaceChange } from './types.ts'
 
 export * from './types.ts'
+export * from './collab-types.ts'
 export * from './definition.ts'
 export * from './errors.ts'
 export * from './schema.ts'
@@ -27,6 +31,8 @@ export * from './controller.ts'
 export { WorkspaceDomain, FULL_AUTONOMY_LEVEL, WORKSPACE_ACTION_SECTION, WORKSPACE_INVERSE_OPERATION } from './service.ts'
 export type { WorkspaceDomainLimits, WorkspaceDomainPorts } from './service.ts'
 export { LABEL_KIND, registerLabels } from './labels.ts'
+export { NEVER_REASON, registerForbidden } from './forbidden.ts'
+export { createWorkspaceTools, registerWorkspaceTools, resolveWorkspaceActor, WORKSPACE_DOMAIN_PLUGIN } from './tools.ts'
 
 declare module '@moonweaveai/cordis' {
   interface Context {
@@ -98,14 +104,24 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     now: () => systemClock.now().getTime(),
     logger: ctx.logger,
     limits: config,
+    wakeApproved: async ({ itemId, action, sessionId }) => {
+      const item = ctx.humanInbox.get(InboxItemId(itemId))
+      if (item === undefined) return
+      await wakeAfterApproval(ctx, item, {
+        ...(sessionId === undefined ? {} : { sessionId: sessionId as SessionId }),
+        detail: `Workspace action '${action}' has been applied.`,
+      })
+    },
   })
   ctx.plugin(WorkspaceController)
+  registerWorkspaceTools(ctx, service)
   ctx.effect(function* () {
     yield () => domain.close()
     yield () => service.flush()
     yield ctx.spaceRegistry.registerUndoOperation(WORKSPACE_INVERSE_OPERATION, service.undoHandler())
     yield ctx.humanInbox.onChange((change) => { service.observeInbox(change) })
     yield registerLabels(service, domain)
+    yield registerForbidden(service)
     yield ctx.provide('workspaceDomain', service)
   }, 'workspace-domain')
 }

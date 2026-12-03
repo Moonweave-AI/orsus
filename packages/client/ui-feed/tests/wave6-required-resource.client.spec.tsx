@@ -34,7 +34,7 @@ it.each([
   }
   render(createElement(FeedPage, props))
   fireEvent.click(await screen.findByRole('button', { name: new RegExp(name) }))
-  const flowButton = screen.getByRole('button', { name: new RegExp(`^${flow} `) })
+  const flowButton = screen.getByRole('button', { name: new RegExp(`^${en[flow]}`) })
   fireEvent.click(flowButton)
   const button = await screen.findByRole('button', { name: 'Read' })
   await waitFor(() => { expect(button).toHaveProperty('disabled', true) })

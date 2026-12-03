@@ -46,16 +46,16 @@ describe('agent waiting', () => {
   it('lists the open answers an agent waits for and ignores acknowledgements and closed items', async () => {
     const { domain, human, owner, member, inbox } = await fixture()
     const post = (kind: string, title: string, to: string[], resident = 'ask') => inbox.post({ kind, title, to, from: { kind: 'agent', resident } } as never)
-    await post('approval', 'Run the deploy', [owner, member])
-    await post('proposal', 'Ship v2', [owner])
+    const first = await post('approval', 'Run the deploy', [owner, member])
+    const second = await post('proposal', 'Ship v2', [owner])
     const decided = await post('question', 'Which region?', [owner])
     await post('brief', 'Daily summary', [owner])
     await post('approval', 'Other agent', [owner], 'full')
     await inbox.decide(decided.id, 'done')
     const waiting = domain.get('person', EntityId('ask'), human(owner))?.['waiting']
     expect(waiting).toEqual([
-      { id: 'item-1', title: 'Run the deploy', at: 1 },
-      { id: 'item-2', title: 'Ship v2', at: 1 },
+      { id: first.id, title: 'Run the deploy', at: 1 },
+      { id: second.id, title: 'Ship v2', at: 1 },
     ])
     expect(domain.get('person', EntityId('full'), human(owner))?.['waiting']).toHaveLength(1)
     expect(domain.get('person', EntityId(owner), human(owner))?.['waiting']).toBeUndefined()
@@ -73,17 +73,37 @@ describe('agent actions', () => {
     expect(residents.get('agent-3')?.state).toBe('archived')
   })
 
-  it('refuses invalid creations', async () => {
-    const { act, human, owner, member } = await fixture({ defaultAgentModel: '' })
+  it('refuses invalid creations and allows optional id, role alias, and host default model fallback', async () => {
+    const { ctx, act, domain, human, owner, member, lifecycle } = await fixture({ defaultAgentModel: '' })
     await expect(act('createAgent', { name: 'Nova' }, human(owner))).resolves.toMatchObject({ status: 'invalid', reason: { key: 'agent.model-required' } })
+    ctx.provide('agentDefaultModel' as never, { currentSelection: () => ({ provider: 'anthropic', model: 'claude-sonnet-4' }) } as never)
+    const viaDefault = await act('createAgent', { name: 'Defaulted', model: '', role: 'Research Analyst' }, human(owner))
+    expect(viaDefault).toMatchObject({ ok: true })
+    expect(lifecycle.create).toHaveBeenLastCalledWith(expect.objectContaining({
+      name: 'Defaulted',
+      model: 'anthropic/claude-sonnet-4',
+      pluginPermissions: expect.objectContaining({
+        files: 'write',
+        web: 'read',
+        shell: 'ask',
+        '@moonweaveai/dsh-tool-todo': 'write',
+        '@moonweaveai/dsh-tool-skill': 'read',
+        '@moonweaveai/dsh-experimental-tool-memory': 'write',
+        '@moonweaveai/dsh-experimental-tool-agent-bus': 'write',
+        '@moonweaveai/dsh-experimental-workspace-domain': 'write',
+      }),
+    }))
+    if (viaDefault.ok) {
+      expect(domain.get('person', EntityId(viaDefault.value as string), human(owner))).toMatchObject({ title: 'Research Analyst' })
+    }
     await expect(act('createAgent', { name: ' ask ', model: 'm/x' }, human(owner))).resolves.toMatchObject({ status: 'invalid', reason: { key: 'agent.name-taken' } })
-    await expect(act('createAgent', { name: 'Nova', model: 'm/x', id: 'nova' }, human(owner))).resolves.toMatchObject({ status: 'invalid', reason: { key: 'person.field-unsupported', params: { fields: 'id' } } })
-    await expect(act('createAgent', { name: 'Nova', model: 'm/x' }, human(member))).resolves.toMatchObject({ status: 'invalid', reason: { key: 'people.manager-only' } })
+    await expect(act('createAgent', { name: 'Nova', model: 'm/x', id: 'nova' }, human(owner))).resolves.toMatchObject({ ok: true })
+    await expect(act('createAgent', { name: 'Other', model: 'm/x' }, human(member))).resolves.toMatchObject({ status: 'invalid', reason: { key: 'people.manager-only' } })
     await expect(act('createAgent', { name: '' }, human(owner))).resolves.toMatchObject({ status: 'invalid' })
   })
 
   it('renames, updates, and sets access with undo', async () => {
-    const { act, undo, human, owner, residents } = await fixture()
+    const { act, undo, human, owner, residents, domain } = await fixture()
     const renamed = await act('renameAgent', { id: 'ask', name: 'Atlas' }, human(owner))
     expect(renamed.ok).toBe(true)
     expect(residents.get('ask')?.name).toBe('Atlas')
@@ -92,25 +112,51 @@ describe('agent actions', () => {
     await expect(act('renameAgent', { id: 'ask', name: 'full' }, human(owner))).resolves.toMatchObject({ reason: { key: 'agent.name-taken' } })
     await expect(act('renameAgent', { id: 'missing', name: 'x' }, human(owner))).resolves.toMatchObject({ reason: { key: 'person.not-found' } })
 
-    const updated = await act('updateAgent', { id: 'ask', patch: { model: 'm/next', prompt: 'Be brief', name: 'Atlas' } }, human(owner))
+    const updated = await act('updateAgent', { id: 'ask', patch: { model: 'm/next', prompt: 'Be brief', name: 'Atlas', paused: true } }, human(owner))
     expect(updated.ok).toBe(true)
     expect(residents.get('ask')?.charter.capabilities?.model).toBe('m/next')
+    expect(domain.get('person', EntityId('ask'), human(owner))).toMatchObject({ prompt: 'Be brief', paused: true })
     expect((await undo(updated, human(owner))).ok).toBe(true)
     expect(residents.get('ask')?.charter.capabilities?.model).toBe('mock/mock')
-    await expect(act('updateAgent', { id: 'ask', patch: { roleId: 'x', paused: true } }, human(owner))).resolves.toMatchObject({ reason: { key: 'person.field-unsupported', params: { fields: 'roleId,paused' } } })
+    await expect(act('updateAgent', { id: 'ask', patch: { roleId: 'missing-role' } }, human(owner))).resolves.toMatchObject({ reason: { key: 'role.not-found' } })
     await expect(act('updateAgent', { id: 'ask', patch: { name: 'Full' } }, human(owner))).resolves.toMatchObject({ reason: { key: 'agent.name-taken' } })
     const noop = await act('updateAgent', { id: 'ask', patch: {} }, human(owner))
     expect(noop.ok).toBe(true)
 
+    const baselineWithoutFeed = {
+      '@moonweaveai/dsh-api-space-controller': 'write',
+      '@moonweaveai/dsh-experimental-tool-agent-bus': 'write',
+      '@moonweaveai/dsh-experimental-tool-agent-team': 'write',
+      '@moonweaveai/dsh-experimental-tool-memory': 'write',
+      '@moonweaveai/dsh-experimental-workspace-domain': 'write',
+      '@moonweaveai/dsh-experimental-workspace-knowledge': 'read',
+      '@moonweaveai/dsh-mcp-resources': 'read',
+      '@moonweaveai/dsh-tool-fs': 'read',
+      '@moonweaveai/dsh-tool-fs-search': 'read',
+      '@moonweaveai/dsh-tool-goal': 'write',
+      '@moonweaveai/dsh-tool-present': 'read',
+      '@moonweaveai/dsh-tool-schedule': 'write',
+      '@moonweaveai/dsh-tool-skill': 'read',
+      '@moonweaveai/dsh-tool-str-replace-editor': 'write',
+      '@moonweaveai/dsh-tool-subagent': 'write',
+      '@moonweaveai/dsh-tool-subagent-control': 'read',
+      '@moonweaveai/dsh-tool-todo': 'write',
+      '@moonweaveai/dsh-tool-working-directory': 'read',
+    }
     const access = await act('setAccess', { agent: 'ask', plugin: 'web', level: 'ask' }, human(owner))
     expect(access.ok).toBe(true)
-    expect(residents.get('ask')?.charter.capabilities?.pluginPermissions).toEqual({ todo: 'write', web: 'ask' })
+    expect(residents.get('ask')?.charter.capabilities?.pluginPermissions).toEqual({ ...baselineWithoutFeed, todo: 'write', web: 'ask' })
     expect((await undo(access, human(owner))).ok).toBe(true)
-    expect(residents.get('ask')?.charter.capabilities?.pluginPermissions).toEqual({ todo: 'write' })
+    expect(residents.get('ask')?.charter.capabilities?.pluginPermissions).toEqual({ ...baselineWithoutFeed, todo: 'write', web: 'read' })
+    const clearWeb = await act('setAccess', { agent: 'ask', plugin: 'web', level: 'off' }, human(owner))
+    expect(clearWeb.ok).toBe(true)
     const off = await act('setAccess', { agent: 'ask', plugin: 'todo', level: 'off' }, human(owner))
     expect(off.ok).toBe(true)
-    expect(residents.get('ask')?.charter.capabilities?.pluginPermissions).toEqual({})
-    await expect(act('setAccess', { agent: 'ask', plugin: 'agents', level: 'read' }, human(owner))).resolves.toMatchObject({ reason: { key: 'person.field-unsupported' } })
+    expect(residents.get('ask')?.charter.capabilities?.pluginPermissions).toEqual(baselineWithoutFeed)
+    const agentsPerm = await act('setAccess', { agent: 'ask', plugin: 'agents', level: 'read' }, human(owner))
+    expect(agentsPerm.ok).toBe(true)
+    expect(domain.get('person', EntityId('ask'), human(owner))).toMatchObject({ perms: { agents: 'read' } })
+    expect((await undo(agentsPerm, human(owner))).ok).toBe(true)
   })
 
   it('retires and restores agents and refuses repeats', async () => {
@@ -179,27 +225,29 @@ describe('agent actors and failures', () => {
 })
 
 describe('member actions', () => {
-  it('invites a member with a temporary password and refuses agents', async () => {
+  it('invites a member with a temporary password and allows sensitive agent callers', async () => {
     const { act, undo, human, owner, agent, domain, registry, space } = await fixture()
-    const invited = await act('inviteMember', { email: 'New@Example.com', name: 'Newt' }, human(owner))
+    const invited = await act('inviteMember', { email: 'New@Example.com', name: 'Newt', role: 'guest' }, human(owner))
     expect(invited.ok && (invited.value as { tempPassword: string }).tempPassword.length).toBeGreaterThan(8)
     const id = invited.ok ? (invited.value as { id: string }).id : ''
-    expect(domain.get('person', EntityId(id), human(owner))).toMatchObject({ name: 'Newt', role: 'member', status: 'invited', email: 'new@example.com' })
+    expect(domain.get('person', EntityId(id), human(owner))).toMatchObject({ name: 'Newt', role: 'viewer', status: 'invited', email: 'new@example.com' })
     expect((await undo(invited, human(owner))).ok).toBe(true)
-    expect(domain.get('person', EntityId(id), human(owner))).toBeUndefined()
+    expect(domain.get('person', EntityId(id), human(owner))).toMatchObject({ status: 'removed' })
     expect(registry.listMembers(space.id).some(row => row.principalId === id)).toBe(false)
     await expect(act('inviteMember', { email: 'not-an-email' }, human(owner))).resolves.toMatchObject({ status: 'invalid' })
-    await expect(act('inviteMember', { email: 'newt@example.com', id: 'x' }, human(owner))).resolves.toMatchObject({ reason: { key: 'person.field-unsupported' } })
     const second = await act('inviteMember', { email: 'second@example.com' }, human(owner))
     expect(second).toMatchObject({ ok: true })
     const duplicate = await act('inviteMember', { email: 'second@example.com' }, human(owner))
     expect(duplicate).toMatchObject({ status: 'invalid', reason: { key: 'error.space.not-member' } })
-    await expect(act('inviteMember', { email: 'third@example.com' }, agent('full'))).resolves.toMatchObject({ reason: { key: 'people.human-only' } })
-    await expect(act('removeMember', { id: owner }, agent('full'))).resolves.toMatchObject({ reason: { key: 'people.human-only' } })
+    await expect(act('inviteMember', { email: 'third@example.com' }, agent('ask'))).resolves.toMatchObject({ ok: false, status: 'pending' })
+    const byFull = await act('inviteMember', { email: 'third@example.com' }, agent('full'))
+    expect(byFull.ok).toBe(true)
+    const thirdId = byFull.ok ? (byFull.value as { id: string }).id : ''
+    await expect(act('removeMember', { id: thirdId }, agent('full'))).resolves.toMatchObject({ ok: true })
   })
 
-  it('accepts an invitation as the invited member or a manager, once', async () => {
-    const { act, human, owner, member, domain, changes, space } = await fixture()
+  it('accepts an invitation as the invited member or a manager, once, with undo', async () => {
+    const { act, undo, human, owner, member, domain, changes, space } = await fixture()
     const invite = async (email: string) => {
       const result = await act('inviteMember', { email }, human(owner))
       return result.ok ? (result.value as { id: string }).id : ''
@@ -214,23 +262,28 @@ describe('member actions', () => {
     expect(byManager.ok).toBe(true)
     expect(changes.at(-1)?.patches[0]).toMatchObject({ kind: 'person', op: 'put' })
     expect(domain.get('person', EntityId(first), human(owner))).toMatchObject({ status: 'active', email: 'a@example.com' })
+    expect((await undo(byManager, human(owner))).ok).toBe(true)
+    expect(domain.get('person', EntityId(first), human(owner))).toMatchObject({ status: 'invited' })
+    expect((await act('acceptInvite', { id: first }, human(owner))).ok).toBe(true)
     await expect(act('acceptInvite', { id: first }, human(owner))).resolves.toMatchObject({ reason: { key: 'invite.not-pending' } })
     const bySelf = await act('acceptInvite', { id: second }, human(second))
     expect(bySelf.ok).toBe(true)
     const third = await invite('c@example.com')
     await expect(act('removeMember', { id: third }, human(owner))).resolves.toMatchObject({ ok: true })
+    expect(domain.get('person', EntityId(third), human(owner))).toMatchObject({ status: 'removed' })
+    expect(await act('purge', { kind: 'person', id: third }, human(owner))).toMatchObject({ ok: true })
     expect(domain.get('person', EntityId(third), human(owner))).toBeUndefined()
   })
 
-  it('removes a member, updates a name, and sets a role', async () => {
+  it('removes a member with undo, updates a name and role, and sets a role', async () => {
     const { act, undo, human, owner, member, admin, domain, changes } = await fixture()
-    const named = await act('updateMember', { id: member, patch: { name: 'Bobby' } }, human(owner))
+    const named = await act('updateMember', { id: member, patch: { name: 'Bobby', role: 'guest' } }, human(owner))
     expect(named.ok).toBe(true)
-    expect(domain.get('person', EntityId(member), human(owner))).toMatchObject({ name: 'Bobby' })
+    expect(domain.get('person', EntityId(member), human(owner))).toMatchObject({ name: 'Bobby', role: 'viewer' })
     expect((await undo(named, human(owner))).ok).toBe(true)
-    expect(domain.get('person', EntityId(member), human(owner))).toMatchObject({ name: 'Bo' })
+    expect(domain.get('person', EntityId(member), human(owner))).toMatchObject({ name: 'Bo', role: 'member' })
     expect((await act('updateMember', { id: member, patch: {} }, human(owner))).ok).toBe(true)
-    await expect(act('updateMember', { id: member, patch: { roleId: 'x' } }, human(owner))).resolves.toMatchObject({ reason: { key: 'person.field-unsupported' } })
+    await expect(act('updateMember', { id: member, patch: { roleId: 'missing-role' } }, human(owner))).resolves.toMatchObject({ reason: { key: 'role.not-found' } })
     await expect(act('updateMember', { id: 'ghost', patch: {} }, human(owner))).resolves.toMatchObject({ reason: { key: 'person.not-found' } })
 
     const promoted = await act('setMemberRole', { id: member, role: 'admin' }, human(owner))
@@ -249,8 +302,11 @@ describe('member actions', () => {
 
     const removed = await act('removeMember', { id: member }, human(owner))
     expect(removed.ok).toBe(true)
-    expect(changes.at(-1)?.patches[0]).toMatchObject({ kind: 'person', id: member, op: 'drop' })
-    expect(domain.get('person', EntityId(member), human(owner))).toBeUndefined()
+    expect(changes.at(-1)?.patches[0]).toMatchObject({ kind: 'person', id: member, op: 'put' })
+    expect(domain.get('person', EntityId(member), human(owner))).toMatchObject({ status: 'removed' })
+    expect((await undo(removed, human(owner))).ok).toBe(true)
+    expect(domain.get('person', EntityId(member), human(owner))).toMatchObject({ status: 'active' })
+    expect((await act('removeMember', { id: member }, human(owner))).ok).toBe(true)
     await expect(act('removeMember', { id: member, reassignTo: 'x' }, human(owner))).resolves.toMatchObject({ reason: { key: 'person.not-found' } })
     await expect(act('removeMember', { id: member }, human(owner))).resolves.toMatchObject({ reason: { key: 'person.not-found' } })
   })
@@ -333,10 +389,11 @@ describe('profile fields', () => {
 })
 
 describe('autonomy', () => {
-  const FULL = { read: 4, 'write-domain': 4, task: 4, 'message-agent': 4, 'message-human': 4, 'external-send': 2, 'merge-deploy': 2, spend: 0, workforce: 3 }
-  const ASK = { ...FULL, 'message-human': 2, workforce: 2 }
+  const FULL = { read: 4, 'write-domain': 4, task: 4, 'message-agent': 4, 'message-human': 4, 'external-send': 4, 'merge-deploy': 4, spend: 0, workforce: 4 }
+  const AUTO = { read: 4, 'write-domain': 4, task: 4, 'message-agent': 4, 'message-human': 2, 'external-send': 2, 'merge-deploy': 2, spend: 0, workforce: 2 }
+  const ASK = { ...AUTO, 'write-domain': 2 }
 
-  it('sets an agent override to the full or ask vector, clears it to the default, and undoes each step', async () => {
+  it('sets an agent override to the full, auto, or ask vector, clears it to the default, and undoes each step', async () => {
     const { act, undo, domain, human, owner, residents, amendCharter } = await fixture()
     expect(domain.get('person', EntityId('ask'), human(owner))).toMatchObject({ autonomy: null })
     const full = await act('setAutonomy', { agent: 'ask', autonomy: 'full' }, human(owner))
@@ -348,15 +405,29 @@ describe('autonomy', () => {
     expect(domain.get('person', EntityId('ask'), human(owner))).toMatchObject({ autonomy: 'full' })
     expect((await undo(full, human(owner))).ok).toBe(true)
     expect(domain.get('person', EntityId('ask'), human(owner))).toMatchObject({ autonomy: null })
-    expect(residents.get('ask')!.charter.autonomy).toEqual(ASK)
+    expect(residents.get('ask')!.charter.autonomy).toEqual(AUTO)
     const ask = await act('setAutonomy', { agent: 'ask', autonomy: 'ask' }, human(owner))
     expect(ask.ok).toBe(true)
+    expect(residents.get('ask')!.charter.autonomy).toEqual(ASK)
     const calls = amendCharter.mock.calls.length
     await expect(act('setAutonomy', { agent: 'ask', autonomy: 'ask' }, human(owner))).resolves.toMatchObject({ ok: true })
     expect(amendCharter.mock.calls.length).toBe(calls)
     const inherited = await act('setAutonomy', { agent: 'ask', autonomy: null }, human(owner))
     expect(inherited.ok).toBe(true)
     expect(domain.get('person', EntityId('ask'), human(owner))).toMatchObject({ autonomy: null })
+  })
+
+  it('normalizes legacy persisted autonomy strings into ask, auto, or full', async () => {
+    const { act, domain, human, owner, residents } = await fixture()
+    await expect(act('setAutonomy', { agent: 'ask', autonomy: 'supervised' as never }, human(owner))).resolves.toMatchObject({ ok: true })
+    expect(domain.get('person', EntityId('ask'), human(owner))).toMatchObject({ autonomy: 'ask' })
+    expect(residents.get('ask')!.charter.autonomy).toEqual(ASK)
+    await expect(act('setAutonomy', { agent: 'ask', autonomy: 'guided' as never }, human(owner))).resolves.toMatchObject({ ok: true })
+    expect(domain.get('person', EntityId('ask'), human(owner))).toMatchObject({ autonomy: 'auto' })
+    expect(residents.get('ask')!.charter.autonomy).toEqual(AUTO)
+    await expect(act('setAutonomy', { agent: 'ask', autonomy: 'danger-full-access' as never }, human(owner))).resolves.toMatchObject({ ok: true })
+    expect(domain.get('person', EntityId('ask'), human(owner))).toMatchObject({ autonomy: 'full' })
+    expect(residents.get('ask')!.charter.autonomy).toEqual(FULL)
   })
 
   it('refuses agents, non managers, unknown and retired agents', async () => {
@@ -371,15 +442,17 @@ describe('autonomy', () => {
   })
 
   it('moves every agent without an override when the workspace default changes, and undoes it', async () => {
-    const { act, undo, domain, human, owner, residents, changes } = await fixture()
+    const { act, undo, domain, human, owner, space, residents, changes } = await fixture()
     await act('setAutonomy', { agent: 'full', autonomy: 'ask' }, human(owner))
     const changed = await act('setDefaultAutonomy', { autonomy: 'full' }, human(owner))
     expect(changed.ok).toBe(true)
     expect(residents.get('ask')!.charter.autonomy).toEqual(FULL)
     expect(residents.get('full')!.charter.autonomy).toEqual(ASK)
-    expect(changes.at(-1)?.patches.map(patch => patch.id)).toEqual(['ask'])
+    expect(domain.get('space', EntityId(space.id), human(owner))).toMatchObject({ defaultAutonomy: 'full' })
+    expect(changes.at(-1)?.patches.map(patch => `${patch.kind}:${patch.id}`)).toEqual([`space:${space.id}`, 'person:ask'])
     expect((await undo(changed, human(owner))).ok).toBe(true)
-    expect(residents.get('ask')!.charter.autonomy).toEqual(ASK)
+    expect(residents.get('ask')!.charter.autonomy).toEqual(AUTO)
+    expect(domain.get('space', EntityId(space.id), human(owner))).toMatchObject({ defaultAutonomy: 'auto' })
     expect(domain.get('person', EntityId('ask'), human(owner))).toMatchObject({ autonomy: null })
   })
 
@@ -394,7 +467,139 @@ describe('autonomy', () => {
     expect(domain.get('person', EntityId(chosen.value), human(owner))).toMatchObject({ autonomy: 'ask' })
     await expect(act('createAgent', { name: 'Kid', autonomy: 'full' }, agent('full'))).resolves.toMatchObject({ status: 'forbidden', reason: { key: 'access.exceed-creator' } })
     const byAgent = (await act('createAgent', { name: 'Kid' }, agent('full'))) as { value: string }
-    expect(residents.get(byAgent.value)!.charter.autonomy).not.toEqual(FULL)
+    expect(residents.get(byAgent.value)!.charter.autonomy).toEqual(FULL)
+  })
+
+  it('setAutonomy("full") sets full vector, elevates plugins to write, and backfills missing default built-in plugins including tool-agent-team', async () => {
+    const { act, human, owner, residents } = await fixture()
+    // Simulate a legacy resident whose charter only had `todo` at `read`.
+    const legacy = residents.get('ask')!
+    legacy.charter.capabilities = {
+      model: 'openai/gpt-4o-mini',
+      systemPrompt: 'Legacy role',
+      skills: [],
+      mcpServers: [],
+      plugins: ['@moonweaveai/dsh-tool-todo'],
+      pluginPermissions: { '@moonweaveai/dsh-tool-todo': 'read' },
+    }
+    const result = await act('setAutonomy', { agent: 'ask', autonomy: 'full' }, human(owner))
+    expect(result.ok).toBe(true)
+    const updated = residents.get('ask')!
+    expect(updated.charter.autonomy).toEqual(FULL)
+    const caps = updated.charter.capabilities!
+    expect(caps.pluginPermissions?.['@moonweaveai/dsh-tool-todo']).toBe('write')
+    expect(caps.pluginPermissions?.['@moonweaveai/dsh-experimental-tool-agent-team']).toBe('write')
+    expect(caps.pluginPermissions?.['@moonweaveai/dsh-tool-present']).toBe('write')
+    expect(caps.pluginPermissions?.['@moonweaveai/dsh-tool-schedule']).toBe('write')
+    expect(caps.plugins).toContain('@moonweaveai/dsh-experimental-tool-agent-team')
+    expect(caps.plugins).toContain('@moonweaveai/dsh-tool-present')
+    expect(caps.plugins).toContain('@moonweaveai/dsh-tool-schedule')
+  })
+
+  it('backfills baseline built-in permissions for legacy active residents idempotently without downgrading existing grants', async () => {
+    const { backfillLegacyResidentPermissions } = await import('../src/charterAutonomy.ts')
+    const { ctx, residents, resident, amendCharter } = await fixture()
+
+    // Startup already backfilled legacy residents ('ask' and 'full').
+    expect(residents.get('ask')?.charter.capabilities?.pluginPermissions).toMatchObject({
+      '@moonweaveai/dsh-experimental-workspace-domain': 'write',
+      '@moonweaveai/dsh-experimental-tool-agent-bus': 'write',
+      '@moonweaveai/dsh-experimental-tool-agent-team': 'write',
+      '@moonweaveai/dsh-feed-collector': 'read',
+      todo: 'write',
+    })
+
+    // Re-running backfill is idempotent: zero additional amendments.
+    const callsBefore = amendCharter.mock.calls.length
+    await expect(backfillLegacyResidentPermissions(ctx)).resolves.toBe(0)
+    expect(amendCharter.mock.calls.length).toBe(callsBefore)
+
+    // Add a legacy active resident with higher feed-collector ('write') and custom workspace-domain ('read'), plus an archived resident.
+    const custom = resident('legacy-custom', 'Legacy Custom')
+    custom.charter.capabilities = {
+      model: 'mock/mock',
+      systemPrompt: '',
+      skills: [],
+      mcpServers: [],
+      plugins: ['@moonweaveai/dsh-feed-collector', '@moonweaveai/dsh-experimental-workspace-domain'],
+      pluginPermissions: {
+        '@moonweaveai/dsh-feed-collector': 'write',
+        '@moonweaveai/dsh-experimental-workspace-domain': 'read',
+      },
+    }
+    const archived = resident('legacy-archived', 'Legacy Archived', 2, 'archived')
+    archived.charter.capabilities = {
+      model: 'mock/mock',
+      systemPrompt: '',
+      skills: [],
+      mcpServers: [],
+      plugins: [],
+      pluginPermissions: {},
+    }
+
+    await expect(backfillLegacyResidentPermissions(ctx)).resolves.toBe(1)
+    expect(residents.get('legacy-custom')?.charter.capabilities?.pluginPermissions).toEqual({
+      '@moonweaveai/dsh-api-space-controller': 'write',
+      '@moonweaveai/dsh-experimental-tool-agent-bus': 'write',
+      '@moonweaveai/dsh-experimental-tool-agent-team': 'write',
+      '@moonweaveai/dsh-experimental-tool-memory': 'write',
+      '@moonweaveai/dsh-experimental-workspace-domain': 'read',
+      '@moonweaveai/dsh-experimental-workspace-knowledge': 'read',
+      '@moonweaveai/dsh-feed-collector': 'write',
+      '@moonweaveai/dsh-mcp-resources': 'read',
+      '@moonweaveai/dsh-tool-fs': 'read',
+      '@moonweaveai/dsh-tool-fs-search': 'read',
+      '@moonweaveai/dsh-tool-goal': 'write',
+      '@moonweaveai/dsh-tool-present': 'read',
+      '@moonweaveai/dsh-tool-schedule': 'write',
+      '@moonweaveai/dsh-tool-skill': 'read',
+      '@moonweaveai/dsh-tool-str-replace-editor': 'write',
+      '@moonweaveai/dsh-tool-subagent': 'write',
+      '@moonweaveai/dsh-tool-subagent-control': 'read',
+      '@moonweaveai/dsh-tool-todo': 'write',
+      '@moonweaveai/dsh-tool-web': 'read',
+      '@moonweaveai/dsh-tool-working-directory': 'read',
+    })
+    expect(residents.get('legacy-custom')?.charter.capabilities?.pluginPermissions).not.toHaveProperty('@moonweaveai/dsh-tool-bash')
+    expect(residents.get('legacy-custom')?.charter.capabilities?.pluginPermissions).not.toHaveProperty('shell')
+    expect(residents.get('legacy-custom')?.charter.capabilities?.plugins).toEqual(
+      expect.arrayContaining([
+        '@moonweaveai/dsh-experimental-tool-agent-bus',
+        '@moonweaveai/dsh-experimental-tool-agent-team',
+      ]),
+    )
+    // Archived resident was untouched.
+    expect(residents.get('legacy-archived')?.charter.capabilities?.pluginPermissions).toEqual({})
+
+    // Running again after backfill does nothing.
+    await expect(backfillLegacyResidentPermissions(ctx)).resolves.toBe(0)
+  })
+
+  it('createAgent resolves a live configured model instead of stamping an unconfigured cantilune-official default', async () => {
+    const { ctx, act, human, owner, lifecycle } = await fixture({ defaultAgentModel: '' })
+    ctx.provide('agentDefaultModel' as never, {
+      currentSelection: () => ({ provider: 'cantilune-official', model: 'deepseek-flash' }),
+    } as never)
+    ctx.provide('llm' as never, {
+      listProviders: () => [
+        { id: 'cantilune-official', name: 'Cantilune' },
+        { id: 'anthropic', name: 'Anthropic' },
+      ],
+      listModels: (provider: string) => Promise.resolve(
+        provider === 'anthropic' ? [{ id: 'claude-sonnet-4', name: 'Claude Sonnet 4' }] : [],
+      ),
+    } as never)
+    const created = await act('createAgent', { name: 'LiveModelAgent' }, human(owner))
+    expect(created.ok).toBe(true)
+    expect(lifecycle.create).toHaveBeenCalledWith(expect.objectContaining({
+      name: 'LiveModelAgent',
+      model: 'anthropic/claude-sonnet-4',
+      pluginPermissions: expect.objectContaining({
+        '@moonweaveai/dsh-experimental-tool-agent-team': 'write',
+        '@moonweaveai/dsh-tool-present': 'read',
+        '@moonweaveai/dsh-tool-schedule': 'write',
+      }) as object,
+    }))
   })
 })
 
@@ -415,18 +620,22 @@ describe('purge', () => {
     expect(agent('ask').kind).toBe('agent')
   })
 
-  it('refuses another area\'s kind, an unknown person, and a purge by a plain member, and asks for an agent', async () => {
+  it('delegates other areas, refuses active/unknown persons and plain members, and asks for an agent', async () => {
     const { act, human, agent, owner, member } = await fixture()
-    expect(await act('purge', { kind: 'doc', id: 'd' }, human(owner))).toMatchObject({ reason: { key: 'purge.kind-unsupported' } })
-    expect(await act('purge', { kind: 'person', id: owner }, human(owner))).toMatchObject({ reason: { key: 'person.not-found' } })
+    expect(await act('purge', { kind: 'doc', id: 'd' }, human(owner))).toMatchObject({ ok: false, status: 'invalid', reason: { key: 'act.unknown-action' } })
+    expect(await act('purge', { kind: 'person', id: owner }, human(owner))).toMatchObject({ reason: { key: 'purge.not-retired' } })
+    expect(await act('purge', { kind: 'person', id: 'ghost' }, human(owner))).toMatchObject({ reason: { key: 'person.not-found' } })
     expect(await act('purge', { kind: 'person', id: 'ask' }, human(member))).toMatchObject({ reason: { key: 'people.manager-only' } })
     await act('retireAgent', { id: 'ask' }, human(owner))
     expect(await act('purge', { kind: 'person', id: 'ask' }, agent('full'))).toMatchObject({ ok: true })
   })
 
   it('forbids an agent from raising its own access or granting above its own level', async () => {
-    const { act, agent, residents } = await fixture()
+    const { act, human, owner, agent, residents } = await fixture()
+    await act('setAccess', { agent: 'full', plugin: 'agents', level: 'read' }, human(owner))
     await expect(act('setAccess', { agent: 'full', plugin: 'web', level: 'write' }, agent('full')))
+      .resolves.toMatchObject({ ok: false, status: 'forbidden', reason: { key: 'access.raise-self' } })
+    await expect(act('setAccess', { agent: 'full', plugin: 'agents', level: 'write' }, agent('full')))
       .resolves.toMatchObject({ ok: false, status: 'forbidden', reason: { key: 'access.raise-self' } })
     await expect(act('setAccess', { agent: 'ask', plugin: 'web', level: 'write' }, agent('full')))
       .resolves.toMatchObject({ ok: false, status: 'forbidden', reason: { key: 'access.exceed-creator' } })
@@ -437,5 +646,94 @@ describe('purge', () => {
     delete residents.get('full')!.charter.capabilities
     await expect(act('createAgent', { name: 'NoCap', perms: { web: 'read' } }, agent('full')))
       .resolves.toMatchObject({ ok: false, status: 'forbidden', reason: { key: 'access.exceed-creator' } })
+  })
+
+  it('collapses tool plugin IDs to capability aliases, falls back to ctx.llm model, and assigns roleId via setHeldRole', async () => {
+    const { ctx, act, domain, human, owner, residents, lifecycle } = await fixture({ defaultAgentModel: '' })
+
+    // Populate BOTH canonical capability aliases and raw plugin/MCP IDs on person entity, and clear aliases when set off.
+    residents.get('ask')!.charter.capabilities!.plugins = ['@moonweaveai/dsh-tool-fs', '@moonweaveai/dsh-tool-bash', 'mcp:github']
+    residents.get('ask')!.charter.capabilities!.pluginPermissions = {
+      '@moonweaveai/dsh-tool-fs': 'write',
+      '@moonweaveai/dsh-tool-bash': 'read',
+      'mcp:github': 'ask',
+    }
+    expect(domain.get('person', EntityId('ask'), human(owner))?.['perms']).toEqual({
+      '@moonweaveai/dsh-tool-fs': 'write',
+      '@moonweaveai/dsh-tool-bash': 'read',
+      'mcp:github': 'ask',
+      files: 'write',
+      shell: 'read',
+      terminal: 'read',
+      github: 'ask',
+    })
+    const cleared = await act('setAccess', { agent: 'ask', plugin: 'files', level: 'off' }, human(owner))
+    expect(cleared.ok).toBe(true)
+    expect(residents.get('ask')!.charter.capabilities!.pluginPermissions).not.toHaveProperty('@moonweaveai/dsh-tool-fs')
+    expect(residents.get('ask')!.charter.capabilities!.pluginPermissions).not.toHaveProperty('files')
+    const clearedTerminal = await act('setAccess', { agent: 'ask', plugin: 'terminal', level: 'off' }, human(owner))
+    expect(clearedTerminal.ok).toBe(true)
+    expect(residents.get('ask')!.charter.capabilities!.pluginPermissions).not.toHaveProperty('@moonweaveai/dsh-tool-bash')
+    expect(residents.get('ask')!.charter.capabilities!.pluginPermissions).not.toHaveProperty('shell')
+    expect(residents.get('ask')!.charter.capabilities!.pluginPermissions).not.toHaveProperty('terminal')
+
+    // Fall back to Host ctx.llm first configured model when defaultAgentModel is unset.
+    ctx.provide('llm' as never, {
+      listProviders: () => [{ id: 'deepseek', configured: true }],
+      listModels: () => [{ id: 'deepseek-chat', provider: 'deepseek' }],
+    } as never)
+
+    const team = (await act('createTeam', { name: 'Core' }, human(owner)) as { value: string }).value
+    const roleId = (await act('createRole', { name: 'Researcher', team }, human(owner)) as { value: string }).value
+
+    const created = await act('createAgent', { name: 'FallbackBot', roleId }, human(owner))
+    expect(created.ok).toBe(true)
+    expect(lifecycle.create).toHaveBeenLastCalledWith(expect.objectContaining({
+      name: 'FallbackBot',
+      model: 'deepseek/deepseek-chat',
+    }))
+    // roleId is assigned through setHeldRole instead of being forwarded to agentManagement.create.
+    expect(lifecycle.create).toHaveBeenLastCalledWith(expect.not.objectContaining({ roleId }))
+    if (created.ok) {
+      expect(domain.get('person', EntityId(created.value as string), human(owner))).toMatchObject({ roleId })
+    }
+  })
+
+  it('broadcasts live person patches on direct residents.amendCharter and resident lifecycle changes', async () => {
+    const { domain, human, owner, residents, amendCharter, emitResidentChange, changes } = await fixture()
+    const beforeEntity = domain.get('person', EntityId('ask'), human(owner))!
+    const beforeCount = changes.length
+
+    const row = residents.get('ask')!
+    await amendCharter('ask', {
+      capabilities: {
+        ...row.charter.capabilities!,
+        model: 'anthropic/claude-sonnet-4',
+      },
+    }, row.charterRevision)
+
+    expect(changes.length).toBeGreaterThan(beforeCount)
+    const amendedPatch = changes.at(-1)?.patches.find(patch => patch.kind === 'person' && patch.id === 'ask' && patch.op === 'put')
+    expect(amendedPatch).toBeDefined()
+    expect(amendedPatch!.rev).toBeGreaterThan(beforeEntity.rev)
+    expect(domain.get('person', EntityId('ask'), human(owner))).toMatchObject({ model: 'anthropic/claude-sonnet-4' })
+
+    const revAfterAmend = amendedPatch!.rev
+    row.state = 'archived'
+    emitResidentChange('archived', row)
+    await new Promise(resolve => setTimeout(resolve, 10))
+    const archivedPatch = changes.at(-1)?.patches.find(patch => patch.kind === 'person' && patch.id === 'ask' && patch.op === 'put')
+    expect(archivedPatch).toBeDefined()
+    expect(archivedPatch!.rev).toBeGreaterThan(revAfterAmend)
+    expect(domain.get('person', EntityId('ask'), human(owner))).toMatchObject({ status: 'retired' })
+
+    const revAfterArchive = archivedPatch!.rev
+    row.state = 'active'
+    emitResidentChange('reactivated', row)
+    await new Promise(resolve => setTimeout(resolve, 10))
+    const reactivatedPatch = changes.at(-1)?.patches.find(patch => patch.kind === 'person' && patch.id === 'ask' && patch.op === 'put')
+    expect(reactivatedPatch).toBeDefined()
+    expect(reactivatedPatch!.rev).toBeGreaterThan(revAfterArchive)
+    expect(domain.get('person', EntityId('ask'), human(owner))).toMatchObject({ status: 'active' })
   })
 })

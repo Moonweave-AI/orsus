@@ -29,6 +29,14 @@ function preview(t: MessagesT, group: GroupEntity, dir: Directory, self: string,
   return group.readOnly ? t('readOnlyHistory') : t('noMessagesYet')
 }
 
+/** External message bridge summary (WeChat / QQ) shown at the bottom of the rail. */
+export interface ExternalSourcesInfo {
+  /** Whether the external messages bridge service is mounted and connected. */
+  readonly connected: boolean
+  /** Opens the external message bridge configuration bundle or Customize panel. */
+  readonly onConfigure: () => void
+}
+
 /** Props of {@link Rail}. */
 export interface RailProps {
   readonly t: MessagesT
@@ -47,6 +55,12 @@ export interface RailProps {
   readonly onToggle: () => void
   /** Hide the collapse toggle, used when the page is too narrow to expand. */
   readonly hideToggle?: boolean
+  /** Whether the narrow-viewport slide-over rail drawer is open. */
+  readonly drawerOpen?: boolean
+  /** Optional WeChat / QQ external sources section state and configuration handler. */
+  readonly externalSources?: ExternalSourcesInfo | undefined
+  /** Ref for focusing the rail search input via ⌘F. */
+  readonly searchRef?: React.RefObject<HTMLInputElement>
 }
 
 /**
@@ -55,7 +69,10 @@ export interface RailProps {
  * @returns the rail.
  */
 export function Rail(props: RailProps) {
-  const { t, dir, self, groups, lastByConv, selected, onSelect, onNew, query, onQuery, collapsed, onToggle, hideToggle } = props
+  const {
+    t, dir, self, groups, lastByConv, selected, onSelect, onNew, query, onQuery,
+    collapsed, onToggle, hideToggle, drawerOpen, externalSources, searchRef,
+  } = props
   const [open, setOpen] = useState<Record<GroupSection, boolean>>({ needs: true, pinned: true, groups: true, direct: true, hidden: false })
   const list = useRef<HTMLDivElement>(null)
   const needle = query.trim().toLowerCase()
@@ -68,7 +85,7 @@ export function Rail(props: RailProps) {
     items[Math.max(0, Math.min(items.length - 1, at + (event.key === 'ArrowDown' ? 1 : -1)))]?.focus()
   }
   return (
-    <aside className={css.rail} data-collapsed={collapsed} aria-label={t('conversations')}>
+    <aside className={css.rail} data-collapsed={collapsed} data-open={drawerOpen === true ? 'true' : undefined} aria-label={t('conversations')}>
       <div className={css.railHead}>
         {hideToggle !== true && (
           <IconButton icon={IconPanelLeftOutlineRegular} label={collapsed ? t('expandConversations') : t('collapseConversations')}
@@ -77,12 +94,13 @@ export function Rail(props: RailProps) {
         <h1>{t('messages')}</h1>
         {collapsed
           ? <IconButton icon={IconNewChatOutlineRegular} label={t('new')} onClick={onNew} />
-          : <Button size="sm" icon={IconNewChatOutlineRegular} onClick={onNew}>{t('new')}</Button>}
+          : <Button size="sm" icon={IconNewChatOutlineRegular} kbd="⌘N" onClick={onNew}>{t('new')}</Button>}
       </div>
       <div className={`${css.field} ${css.search}`}>
         <IconSearchOutlineRegular size={14} />
-        <input placeholder={t('searchAgentsAndChats')} value={query} aria-label={t('search')}
+        <input ref={searchRef} placeholder={t('searchAgentsAndChats')} value={query} aria-label={t('search')}
           onChange={(event) => { onQuery(event.target.value) }} />
+        {query === '' && <span className={css.kbd} aria-hidden="true">⌘F</span>}
       </div>
       <div className={css.list} ref={list} onKeyDown={walk}>
         {SECTIONS.map((section) => {
@@ -93,7 +111,7 @@ export function Rail(props: RailProps) {
             <div key={section}>
               <button type="button" className={css.sec} aria-expanded={expanded} data-warn={section === 'needs'}
                 onClick={() => { setOpen({ ...open, [section]: !open[section] }) }}>
-                <IconChevronDownOutlineRegular size={12} />{sectionLabel(t, section)}<span className={`${css.secN}`}>{items.length}</span>
+                <IconChevronDownOutlineRegular size={12} className={css.chev} />{sectionLabel(t, section)}<span className={`${css.secN}`}>{items.length}</span>
               </button>
               {expanded && items.map(group => (
                 <RailRow key={group.id} t={t} dir={dir} self={self} group={group} last={lastByConv.get(group.id)}
@@ -104,6 +122,18 @@ export function Rail(props: RailProps) {
         })}
         {rows.length === 0 && <div className={`${css.uiReg} ${css.c3} ${css.noMatch}`}>{t('noMatchingConversations')}</div>}
       </div>
+      {externalSources !== undefined && (
+        <div className={css.extBox}>
+          <div className={css.extHead}>
+            <span className={css.extTitle}>{t('externalSources')}</span>
+            <span className={css.extStatus}>
+              <span className={css.dot} data-v={externalSources.connected ? 'success' : undefined} />
+              <span>{externalSources.connected ? t('externalConnected') : t('externalNotConfigured')}</span>
+            </span>
+          </div>
+          <Button size="xs" v="ghost" onClick={externalSources.onConfigure}>{t('configureWeChatQQ')}</Button>
+        </div>
+      )}
     </aside>
   )
 }
@@ -122,7 +152,7 @@ function RailRow({ t, dir, self, group, last, current, onClick }: RailRowProps) 
   const peer = dmPeer(group, self)
   const name = peer !== undefined ? dir.name(peer) : group.name
   return (
-    <button type="button" className={css.row52} data-row title={name} aria-label={name} aria-current={current}
+    <button type="button" className={css.row52} data-row aria-label={name} aria-current={current}
       data-unread={group.unread > 0}
       data-warn={group.needs} onClick={onClick} style={group.sec === 'hidden' ? { opacity: 0.7 } : undefined}>
       <span className={css.face}>

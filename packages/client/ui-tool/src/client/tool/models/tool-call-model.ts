@@ -88,6 +88,37 @@ const TOOL_VARIANTS: Record<string, ToolRowVariant> = {
   cordis_run: 'others',
   cordis_stop: 'others',
   cordis_undefine: 'others',
+  workspace_list: 'read',
+  workspace_get: 'read',
+  workspace_act: 'write',
+  workspace_activity: 'read',
+  resident_charter_read: 'read',
+  memory_search: 'search',
+  memory_recall: 'search',
+  memory_write: 'write',
+  memory_store: 'write',
+  memory_remember: 'write',
+  memory_request_forget: 'write',
+  bus_send: 'write',
+  bus_list: 'read',
+  bus_list_threads: 'read',
+  bus_thread_read: 'read',
+  agent_create: 'write',
+  agent_configure: 'write',
+  agent_retire: 'others',
+  agent_restore: 'others',
+  canti_feed_search: 'search',
+  canti_feed_read: 'read',
+  canti_space_query: 'search',
+  canti_project_query: 'search',
+  canti_task_query: 'search',
+  canti_task_apply: 'write',
+  canti_team_query: 'search',
+  canti_content_find: 'search',
+  canti_content_read: 'read',
+  canti_content_edit: 'write',
+  data_tree_query: 'search',
+  data_object_read: 'read',
 }
 
 /** Tool-owned titles that refine a generic row variant without replacing it. */
@@ -138,6 +169,37 @@ const TOOL_TITLE_KEYS: Record<string, ToolTitleKey> = {
   team_task_update: 'tool.title.updateTeamTask',
   team_task_list: 'tool.title.listTeamTasks',
   wait_agent: 'tool.title.waitAgent',
+  workspace_list: 'tool.title.listWorkspaces',
+  workspace_get: 'tool.title.getWorkspace',
+  workspace_act: 'tool.title.actWorkspace',
+  workspace_activity: 'tool.title.workspaceActivity',
+  resident_charter_read: 'tool.title.readCharter',
+  memory_search: 'tool.title.searchMemory',
+  memory_recall: 'tool.title.recallMemory',
+  memory_write: 'tool.title.writeMemory',
+  memory_store: 'tool.title.storeMemory',
+  memory_remember: 'tool.title.storeMemory',
+  memory_request_forget: 'tool.title.forgetMemory',
+  bus_send: 'tool.title.sendBus',
+  bus_list: 'tool.title.listBus',
+  bus_list_threads: 'tool.title.listBus',
+  bus_thread_read: 'tool.title.readBusThread',
+  agent_create: 'tool.title.createAgent',
+  agent_configure: 'tool.title.configureAgent',
+  agent_retire: 'tool.title.retireAgent',
+  agent_restore: 'tool.title.restoreAgent',
+  canti_feed_search: 'tool.title.searchFeed',
+  canti_feed_read: 'tool.title.readFeed',
+  canti_space_query: 'tool.title.querySpace',
+  canti_project_query: 'tool.title.queryProject',
+  canti_task_query: 'tool.title.queryTask',
+  canti_task_apply: 'tool.title.applyTask',
+  canti_team_query: 'tool.title.queryTeam',
+  canti_content_find: 'tool.title.findContent',
+  canti_content_read: 'tool.title.readContent',
+  canti_content_edit: 'tool.title.editContent',
+  data_tree_query: 'tool.title.queryDataTree',
+  data_object_read: 'tool.title.readDataObject',
 }
 
 /**
@@ -190,23 +252,42 @@ function deriveAutoReviewDenial(block: ToolCallBlock): AutoReviewDenial | null {
   return { reason: typeof error.reason === 'string' ? error.reason : null }
 }
 
-/**
- * Flatten a settled result's content blocks to display text: text blocks
- * verbatim, other block shapes as pretty JSON. Empty content on a failed call
- * falls back to the structured error's `name: code` line.
- * @param node - the settled result node.
- * @returns the flattened result text (may be empty).
- */
-export function resultText(node: ToolResultNode): string {
+function formatResultTextBlock(text: string): string {
+  const trimmed = text.trim()
+  if (!(trimmed.startsWith('{') && trimmed.endsWith('}')) && !(trimmed.startsWith('[') && trimmed.endsWith(']'))) {
+    return text
+  }
+  try {
+    return JSON.stringify(JSON.parse(trimmed), null, 2)
+  } catch (error) {
+    // Non-JSON text starting and ending with braces/brackets stays verbatim.
+    void error
+    return text
+  }
+}
+
+function flattenResult(node: ToolResultNode, formatText: boolean): string {
   const parts: string[] = []
   for (const block of node.content) {
-    if (block.type === 'text') parts.push(block.text)
+    if (block.type === 'text') parts.push(formatText ? formatResultTextBlock(block.text) : block.text)
     else parts.push(JSON.stringify(block, null, 2))
   }
   if (parts.length === 0 && node.error !== undefined) {
     parts.push(`${node.error.name}: ${node.error.code}`)
   }
   return parts.join('\n')
+}
+
+/**
+ * Flatten a settled result's content blocks to display text: text blocks
+ * verbatim (pretty-printing valid JSON objects and arrays), other blocks as
+ * pretty JSON. Empty content on a failed call falls back to the structured
+ * error's `name: code` line.
+ * @param node - the settled result node.
+ * @returns the flattened result text (may be empty).
+ */
+export function resultText(node: ToolResultNode): string {
+  return flattenResult(node, true)
 }
 
 function parseArgs(argsRaw: string): unknown {
@@ -310,6 +391,22 @@ export function formatToolBody(variant: ToolRowVariant, argsRaw: string): string
   return JSON.stringify(parsed, null, 2)
 }
 
+function readMetaSummary(meta: unknown): string | null {
+  if (meta === null || typeof meta !== 'object' || Array.isArray(meta)) return null
+  const value = (meta as Record<string, unknown>).summary
+  if (typeof value !== 'string') return null
+  const line = firstLine(value).trim()
+  return line === '' ? null : line
+}
+
+function isGenericSummary(base: string, fromCallId: boolean): boolean {
+  if (fromCallId) return true
+  const trimmed = base.trim()
+  return trimmed === ''
+    || (trimmed.startsWith('{') && trimmed.endsWith('}'))
+    || (trimmed.startsWith('[') && trimmed.endsWith(']'))
+}
+
 /**
  * Derive the full row model from a frozen call slice.
  * @param toolName - wire tool name (dispatch-supplied; survives windowless results).
@@ -334,15 +431,19 @@ export function toolRowModel(toolName: string, block: ToolCallBlock, cwd?: strin
     : block.error?.code === 'interrupted' ? 'stopped'
       : block.isError ? 'error' : 'ok'
   // The argument view serves every stage; the raw text is the fallback when it carries nothing useful.
-  const base = primary.summary !== '' || argsRaw === null ? primary.summary
-    : argsRaw === '' ? block.callId
+  const fromCallId = primary.summary === '' && argsRaw === ''
+  const rawBase = primary.summary !== '' || argsRaw === null ? primary.summary
+    : fromCallId ? block.callId
       : abbreviateHomePath(relativizeToCwd(deriveSummary(variant, argsRaw), cwd), home)
+  const settledSummary = done ? readMetaSummary(block.meta) : null
+  const base = settledSummary !== null && isGenericSummary(rawBase, fromCallId) ? settledSummary : rawBase
   const summary = [titleKey === 'tool.title.generic' ? toolName : '', base].filter(Boolean).join(' · ')
   // The empty string is "no text" for both derived result fields: a settled
   // call with blank content has nothing to expand, and a blank first line
   // would erase the collapsed error row's summary slot.
   const output = done ? (resultText(block) || null) : null
-  const errorSummary = state === 'error' && output !== null ? firstLine(output) : null
+  const rawErrorText = done && state === 'error' ? (flattenResult(block, false) || null) : null
+  const errorSummary = rawErrorText !== null ? firstLine(rawErrorText) : null
   const bodyRaw = argsRaw === '' ? null : argsRaw
   return {
     variant,

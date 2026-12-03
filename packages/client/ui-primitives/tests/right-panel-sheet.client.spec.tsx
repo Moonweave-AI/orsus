@@ -332,3 +332,23 @@ it('declares the in-peek sheet rules once, outside the narrow-window query', () 
   expect(sheet.match(/^\.mask::after \{/gm)).toHaveLength(1)
   expect(sheet).not.toMatch(/\[data-placement='end'\] \.mask/)
 })
+
+it('hides the dialog trail by default on headless modals and shows it only when showTrail is true', () => {
+  const trail: DialogTrail = {
+    register: vi.fn(() => () => {}),
+    rename: vi.fn(),
+    renderTrail: () => <nav data-testid="trail">Back</nav>,
+  }
+  const { rerender } = render(
+    <DialogTrailContext.Provider value={trail}>
+      <Modal open headless title="Headless" onClose={() => {}}><span>Body</span></Modal>
+    </DialogTrailContext.Provider>,
+  )
+  expect(screen.queryByTestId('trail')).toBeNull()
+  rerender(
+    <DialogTrailContext.Provider value={trail}>
+      <Modal open headless showTrail title="Headless" onClose={() => {}}><span>Body</span></Modal>
+    </DialogTrailContext.Provider>,
+  )
+  expect(screen.getByTestId('trail')).toBeTruthy()
+})

@@ -12,10 +12,14 @@ export type { TextShimmerProps } from './TextShimmer.tsx'
 export { Dialog, ConfirmDialog } from './Dialog.tsx'
 export type { DialogDirty, DialogProps, DialogSize, DialogSteps, DialogTabs, DiscardLabels } from './Dialog.tsx'
 export { CreateDialog, SettingsDialog } from './CreateDialog.tsx'
-export type { DangerItem } from './CreateDialog.tsx'
+export type { DangerItem, SettingsDialogProps } from './CreateDialog.tsx'
 export { PropertyPill } from './PropertyPill.tsx'
 export { QuietField, QuietArea } from './QuietField.tsx'
 export { SettingRow } from './SettingRow.tsx'
+export { Slider } from './lab/Slider.tsx'
+export type { SliderProps } from './lab/Slider.tsx'
+export { SettingSection, SettingCard, SettingItem } from './lab/SettingCard.tsx'
+export type { SettingSectionProps, SettingCardProps, SettingItemProps } from './lab/SettingCard.tsx'
 export { Button } from './Button.tsx'
 export type { ButtonVariant } from './Button.tsx'
 export { Pill } from './Pill.tsx'
@@ -58,6 +62,8 @@ export type { RiskConfirmationProps } from './RiskConfirmation.tsx'
 export { ConnectionIndicator } from './ConnectionIndicator.tsx'
 export type { ConnectionIndicatorState } from './ConnectionIndicator.tsx'
 export { CantiluneMark } from './CantiluneMark.tsx'
+export { BrandMark } from './lab/Bot.tsx'
+export type { BrandMarkProps } from './lab/Bot.tsx'
 export { BrandWordmark } from './BrandWordmark.tsx'
 export type { BrandWordmarkProps } from './BrandWordmark.tsx'
 export {
@@ -120,8 +126,44 @@ export type { CodeBlockProps } from './markdown/CodeBlock.tsx'
 export { JsonBlock } from './markdown/JsonBlock.tsx'
 export { MarkdownDelegateProvider } from './markdown/MarkdownDelegate.tsx'
 export type { MarkdownDelegate, MarkdownDelegateProviderProps, MarkdownExternalLinkHandler } from './markdown/MarkdownDelegate.tsx'
-export { MarkdownText } from './markdown/MarkdownText.tsx'
-export type { MarkdownCodeLabels, MarkdownFileMentions, MarkdownLabels, MarkdownPathImages } from './markdown/MarkdownText.tsx'
+export { IntelligentMarkdown, MarkdownText } from './markdown/MarkdownText.tsx'
+export type {
+  IntelligentMarkdownProps,
+  MarkdownCodeLabels,
+  MarkdownFileMentions,
+  MarkdownLabels,
+  MarkdownPathImages,
+  MarkdownTextProps,
+} from './markdown/MarkdownText.tsx'
+export {
+  InlineCitationPill,
+  IntelligentArtifactBlock,
+  IntelligentWidgetBlock,
+  ResearchListCards,
+  sanitizeSvgMarkup,
+  tryParseResearchList,
+} from './markdown/IntelligentWidgets.tsx'
+export type {
+  InlineCitationPillProps,
+  IntelligentArtifactBlockProps,
+  IntelligentWidgetBlockProps,
+  ResearchListCardsProps,
+  ResearchListItem,
+} from './markdown/IntelligentWidgets.tsx'
+export {
+  defaultIntelligentMarkdownLabels,
+  intelligentUiEn,
+  intelligentUiZh,
+  resolveDomainBrand,
+  resolveIntelligentUiLabels,
+} from './markdown/locales.ts'
+export type { DomainBrandInfo, IntelligentUiLabels } from './markdown/locales.ts'
+export {
+  INTELLIGENT_UI_FENCE_LANGS,
+  analyzeStreamingMarkdown,
+  healStreamingMarkdown,
+} from './markdown/streamdown.ts'
+export type { StreamingMarkdownAnalysis } from './markdown/streamdown.ts'
 export { extractMarkdownPlainText } from './markdown/plain-text.ts'
 export type { MarkdownPlainTextMode, MarkdownPlainTextOptions } from './markdown/plain-text.ts'
 export * from './icons/index.tsx'

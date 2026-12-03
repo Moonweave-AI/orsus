@@ -43,7 +43,7 @@ describe('Org', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Release captain' }))
     fireEvent.click(screen.getByRole('button', { name: 'Roster' }))
     fireEvent.click(screen.getByRole('button', { name: /^Ming/ }))
-    fireEvent.click(screen.getByRole('button', { name: /^Pixel/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Pixel/ }))
     expect(openPeek.mock.calls.map((call: readonly unknown[]) => call[0])).toEqual(['ming', 'role:r-release', 'ming', 'pixel'])
   })
 

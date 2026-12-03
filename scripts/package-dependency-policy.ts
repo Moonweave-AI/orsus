@@ -83,7 +83,7 @@ const PEER_REQUIRED_HOST_EXPORTS = {
   '@moonweaveai/dsh-experimental-space-peer-auth': ['LOCAL_SPACE', 'isLoopbackOnlyHost'],
   // `instanceof` checks need the translator's own class instance.
   '@moonweaveai/dsh-experimental-translator': ['TranslationError'],
-  '@moonweaveai/dsh-experimental-workspace-domain': ['EntityId', 'WorkspaceActionInvalid'],
+  '@moonweaveai/dsh-experimental-workspace-domain': ['EntityId', 'WorkspaceActionInvalid', 'WorkspaceKindUnknown'],
   '@moonweaveai/dsh-host-webserver': ['isLoopbackHost'],
   '@moonweaveai/dsh-scope': ['carrierKeyOf', 'createScope', 'scopeOf', 'scopeTarget'],
   '@moonweaveai/dsh-session': ['SESSION_FORMAT_VERSION', 'SessionId'],
@@ -91,8 +91,8 @@ const PEER_REQUIRED_HOST_EXPORTS = {
   '@moonweaveai/dsh-session-query': ['SessionQueryError'],
   // `instanceof` checks need Space's own class instance.
   '@moonweaveai/dsh-space': [
-    'NativeCommandError', 'PublicDocumentLinkError', 'SpaceStateError', 'pageMutationRevision', 'resolvePeerLogin',
-    'spacePublicDocuments',
+    'NativeCommandError', 'PublicDocumentLinkError', 'SpaceStateError', 'accountOwnerPrincipalId', 'pageMutationRevision',
+    'resolvePeerLogin', 'spacePublicDocuments',
   ],
   '@moonweaveai/dsh-space/references': ['contentReferenceLink'],
   '@moonweaveai/dsh-storage-domain': ['defineDomain', 'domainTable'],

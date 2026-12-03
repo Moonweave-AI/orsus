@@ -14,7 +14,7 @@ import { createUserMessage, type UserMessage } from '@moonweaveai/dsh-llm'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import type { Clock } from '@moonweaveai/dsh-util-time'
 import { SpaceChatError } from './errors.ts'
-import { chatSource, frameChatMessage, type ChatGroupFrame } from './frame.ts'
+import { chatSource, frameChatMessage, type ChatGroupFrame, type ChatTranscriptEntry, type ChatWaveContext, type ChatWaveLedgerEntry } from './frame.ts'
 import type { chatChannelDomainSpec, chatLinkDomainSpec, chatMessageDomainSpec, chatPreferenceDomainSpec, chatReadDomainSpec } from './schema.ts'
 import {
   ChannelId, ChatAttachmentId, ChatMessageId,
@@ -43,14 +43,40 @@ export interface SpaceChatLimits {
   readonly groupRetentionDays: number
 }
 
+/** Per-delivery wave slicing and room-blackboard options accepted by `postMessage` and `deliverStep`. */
+export interface ChatWaveDeliveryOptions {
+  /** When `false`, stores the message without delivering it to channel agents. Defaults to `true`. */
+  readonly deliver?: boolean | undefined
+  /** Exclusive slice assigned to the targeted agent, or a per-resident map keyed by resident id. */
+  readonly assignedSlice?: string | Readonly<Record<string, string>> | undefined
+  /** Active wave ledger entries describing teammates' slices and statuses. */
+  readonly waveLedger?: readonly ChatWaveLedgerEntry[] | undefined
+  /** Optional map of human principal ids to display names for blackboard transcript labels. */
+  readonly humanNames?: Readonly<Record<string, string>> | undefined
+}
+
+/** Targeted per-step delivery request used by a collaboration coordinator to deliver an isolated slice. */
+export interface DeliverStepRequest {
+  readonly channelId: ChannelId
+  readonly resident: ResidentId
+  readonly author: MemberRef
+  readonly content: string
+  readonly messageId?: ChatMessageId | undefined
+  readonly assignedSlice: string
+  readonly waveLedger?: readonly ChatWaveLedgerEntry[] | undefined
+  readonly humanNames?: Readonly<Record<string, string>> | undefined
+}
+
 const TEST_LIMITS: SpaceChatLimits = { maxGroupRecipients: 6, maxHandoffHops: 4, groupRetentionDays: 30 }
 const DAY_MS = 86_400_000
 const MAX_REACTION_EMOJI = 16
 const MAX_REACTIONS_PER_MESSAGE = 8
 const MAX_GROUP_NAME = 80
 const MAX_GROUP_OUTCOME = 280
+const ROOM_BLACKBOARD_LIMIT = 20
 
-const MENTION = /@(agent|human):(\S+)/g
+const MENTION_AT = /(?:^|(?<=[\s(（【「『,，.。!！?？:：;；]))@/gu
+const TRAILING_MENTION_PUNCT = /[,，.。!！?？:：;；)）】」』]+$/u
 
 /**
  * Stored space chat. Card actions call `ctx.agentBus` with the human actor.
@@ -74,6 +100,8 @@ export class SpaceChat implements SpaceChatService {
    * @param report - receives each contained failure (delivery, task write, backlink write) that is also in the result.
    * @param preferenceDomain - open `chat_preference` domain; preference calls fail without it.
    * @param limits - group size and handoff hop caps from the validated plugin config.
+   * @param linkDomain - open `chat_link` domain; link calls fail without it.
+   * @param humanName - optional principal-id to display-name resolver for room blackboard labels.
    */
   constructor(
     private readonly channelDomain: ChannelDomain,
@@ -89,6 +117,7 @@ export class SpaceChat implements SpaceChatService {
     private readonly preferenceDomain?: PreferenceDomain,
     private readonly limits: SpaceChatLimits = TEST_LIMITS,
     private readonly linkDomain?: LinkDomain,
+    private readonly humanName?: (principal: string) => string | undefined,
   ) {}
 
   /**
@@ -444,7 +473,7 @@ export class SpaceChat implements SpaceChatService {
     return this.allChannels().filter(channel => isReader(channel, actor))
   }
 
-  async postMessage(author: MemberRef, request: PostMessageRequest): Promise<PostedChat> {
+  async postMessage(author: MemberRef, request: PostMessageRequest & ChatWaveDeliveryOptions): Promise<PostedChat> {
     this.assertRunning()
     const channel = this.requireChannel(request.channelId)
     this.assertMember(channel, author)
@@ -469,12 +498,24 @@ export class SpaceChat implements SpaceChatService {
       const resident = this.residents.get(member.resident)
       return resident !== undefined && resident.state !== 'archived' ? [member.resident] : []
     }))
-    const mentioned = mentionedResidents(content, known)
+    const agentNames = this.channelAgentNames(channel)
+    const mentioned = mentionedResidents(content, known, agentNames)
     const covered = respondResidents(this.residents, channel)
     const notAuthor = (id: ResidentId): boolean => author.kind !== 'agent' || author.resident !== id
     const direct = directRecipient(channel, author)
-    const routed = channel.group === undefined || author.kind !== 'human' ? undefined
-      : this.groupTargets(channel.group, mentioned, request.refs, known, route)
+    let routed: { readonly residents: readonly ResidentId[] } | undefined
+    if (channel.group !== undefined) {
+      if (author.kind === 'human') {
+        routed = this.groupTargets(channel.group, mentioned, request.refs, known, route)
+      } else {
+        const delegated = uniqueResidents([...route, ...mentioned]).filter(notAuthor)
+        routed = {
+          residents: delegated.length > 0 && this.consecutiveAgentMessages(channel.id) < this.hopCap(channel)
+            ? delegated
+            : [],
+        }
+      }
+    }
     const addressed = routed !== undefined ? routed.residents
       : direct !== undefined && known.has(direct) ? [direct, ...mentioned, ...route] : [...mentioned, ...route]
     // A group's reply rules replace duty coverage: the lead, owner, or reply target answers, never every duty.
@@ -482,10 +523,21 @@ export class SpaceChat implements SpaceChatService {
     const mentionedSet = new Set<ResidentId>(addressed)
     const trigger = this.triggerFor(message, channel, targets)
     await this.messageDomain.table('message').put(message.id, message)
+    if (request.deliver === false) {
+      return { message: this.requireMessage(message.id), trigger, deliveries: [] }
+    }
+    const waveOptions: ChatWaveDeliveryOptions | undefined =
+      request.assignedSlice !== undefined || request.waveLedger !== undefined || request.humanNames !== undefined
+        ? {
+          ...(request.assignedSlice === undefined ? {} : { assignedSlice: request.assignedSlice }),
+          ...(request.waveLedger === undefined ? {} : { waveLedger: request.waveLedger }),
+          ...(request.humanNames === undefined ? {} : { humanNames: request.humanNames }),
+        }
+        : undefined
     const deliveries: ChatDelivery[] = direct === undefined || known.has(direct) ? []
       : [{ status: 'skipped', resident: direct, reason: 'unavailable' }]
     for (const resident of targets) {
-      const delivery = await this.deliverResident(message, channel, resident, mentionedSet.has(resident))
+      const delivery = await this.deliverResident(message, channel, resident, mentionedSet.has(resident), undefined, waveOptions)
       deliveries.push(delivery)
       if (delivery.status === 'delivered') {
         const { sessionId, via } = delivery
@@ -495,6 +547,46 @@ export class SpaceChat implements SpaceChatService {
       }
     }
     return { message: this.requireMessage(message.id), trigger, deliveries }
+  }
+
+  /**
+   * Deliver one isolated collaboration wave slice to a specific active agent member of a channel
+   * without duplicating a chat message in the channel timeline.
+   * @param request - target channel, resident, originating author, slice objective, and wave ledger.
+   * @returns the resident delivery outcome.
+   */
+  async deliverStep(request: DeliverStepRequest): Promise<ChatDelivery> {
+    this.assertRunning()
+    const channel = this.requireChannel(request.channelId)
+    const residentView = this.residents.get(request.resident)
+    if (residentView === undefined || residentView.state === 'archived' || !isMember(channel, { kind: 'agent', resident: request.resident })) {
+      return { status: 'skipped', resident: request.resident, reason: 'unavailable' }
+    }
+    const stored = request.messageId === undefined ? undefined : this.messageDomain.table('message').get(request.messageId)
+    const deliveryMessage: ChatMessage = stored === undefined
+      ? {
+        id: ChatMessageId(`step-${this.createId()}`),
+        channelId: channel.id,
+        author: request.author,
+        content: request.content,
+        refs: [],
+        createdAt: this.clock.now().getTime(),
+      }
+      : { ...stored, content: request.content }
+    const waveOptions: ChatWaveDeliveryOptions = {
+      assignedSlice: request.assignedSlice,
+      ...(request.waveLedger === undefined ? {} : { waveLedger: request.waveLedger }),
+      ...(request.humanNames === undefined ? {} : { humanNames: request.humanNames }),
+    }
+    const delivery = await this.deliverResident(deliveryMessage, channel, request.resident, true, undefined, waveOptions)
+    if (stored !== undefined && delivery.status === 'delivered') {
+      const { sessionId, via } = delivery
+      await this.messageDomain.table('message').update(stored.id, current =>
+        current.runs?.some(run => run.resident === request.resident && run.sessionId === sessionId)
+          ? current
+          : { ...current, runs: [...(current.runs ?? []), { resident: request.resident, sessionId, via }] })
+    }
+    return delivery
   }
 
   message(messageId: ChatMessageId, actor: MemberRef): ChatMessage | undefined {
@@ -754,8 +846,15 @@ export class SpaceChat implements SpaceChatService {
     const thread = this.bus.thread(envelope.threadId)
     if (thread === undefined) return
     await this.capHandoff(thread, envelope)
+    const targetChannelId = envelope.refs.find((ref) => {
+      const kind: string = ref.kind
+      return kind === 'channel'
+    })?.id
     for (const channel of this.allChannels()) {
-      if (channel.projectionOf === undefined) continue
+      const isProjection = channel.projectionOf !== undefined
+      const isGroup = channel.group !== undefined
+      if (!isProjection && !isGroup) continue
+      if (isGroup && !isProjection && targetChannelId !== undefined && channel.id !== targetChannelId) continue
       if (!allBelong(thread.participants, channel.members)) continue
       if (this.hasEnvelope(channel.id, envelope.id)) continue
       const message: ChatMessage = {
@@ -801,18 +900,134 @@ export class SpaceChat implements SpaceChatService {
     return author?.kind === 'agent' ? author.resident : undefined
   }
 
+  private channelAgentNames(channel: ChatChannel): ReadonlyMap<string, string> {
+    const names = new Map<string, string>()
+    for (const member of channel.members) {
+      if (member.kind !== 'agent') continue
+      const resident = this.residents.get(member.resident)
+      if (resident === undefined || resident.state === 'archived') continue
+      names.set(member.resident, resident.name.trim())
+    }
+    return names
+  }
+
+  /** Consecutive non-deleted chat messages written by agents in `channelId` since the latest human message. */
+  private consecutiveAgentMessages(channelId: ChannelId): number {
+    const ordered = [...this.messageDomain.table('message').entries()]
+      .map(([, message]) => message)
+      .filter(message => message.channelId === channelId && message.deleted === undefined && message.envelopeId === undefined)
+      .sort(compareMessages)
+    let count = 0
+    for (let index = ordered.length - 1; index >= 0; index -= 1) {
+      const item = ordered[index]
+      if (item === undefined || item.author.kind === 'human') break
+      count += 1
+    }
+    return count
+  }
+
+  /** Human member of a group who sponsors duty admission for an agent-delegated group message. */
+  private groupHumanSponsor(channel: ChatChannel): Extract<MemberRef, { kind: 'human' }> | undefined {
+    const ordered = [...this.messageDomain.table('message').entries()]
+      .map(([, message]) => message)
+      .filter(message => message.channelId === channel.id && message.deleted === undefined && message.author.kind === 'human')
+      .sort(compareMessages)
+    for (let index = ordered.length - 1; index >= 0; index -= 1) {
+      const author = ordered[index]?.author
+      if (author !== undefined && author.kind === 'human' && isMember(channel, author)) return author
+    }
+    const creator = groupCreator(channel)
+    if (creator !== undefined && creator.kind === 'human' && isMember(channel, creator)) return creator
+    return channel.members.find((member): member is Extract<MemberRef, { kind: 'human' }> => member.kind === 'human')
+  }
+
   /** How a stored group message reached `resident`, for the frame the agent reads. */
-  private addressingOf(message: ChatMessage, resident: ResidentId): ChatAddressing {
-    if (message.route?.includes(resident) || mentionedResidents(message.content, new Set([resident])).length > 0) return 'mention'
+  private addressingOf(channel: ChatChannel, message: ChatMessage, resident: ResidentId): ChatAddressing {
+    const names = this.channelAgentNames(channel)
+    const known = new Set<string>(names.keys())
+    known.add(resident)
+    if (message.route?.includes(resident) || mentionedResidents(message.content, known, names).includes(resident)) return 'mention'
     return this.replyTargetOf(message.refs) === resident ? 'reply' : 'lead'
   }
 
-  private groupFrame(channel: ChatChannel, message: ChatMessage, resident: ResidentId): ChatGroupFrame | undefined {
-    if (channel.group === undefined || message.author.kind !== 'human') return undefined
+  private safeResidentName(resident: ResidentId): string {
+    try {
+      return this.residents.get(resident)?.name ?? resident
+    } catch (error: unknown) {
+      // Test stubs may throw for unknown residents; keep the raw resident id as the label.
+      void error
+      return resident
+    }
+  }
+
+  private recentTranscriptOf(
+    channel: ChatChannel,
+    currentMessage: ChatMessage,
+    humanNames?: Readonly<Record<string, string>>,
+  ): readonly ChatTranscriptEntry[] {
+    return [...this.messageDomain.table('message').entries()]
+      .map(([, item]) => item)
+      .filter(item =>
+        item.channelId === channel.id
+        && item.deleted === undefined
+        && item.id !== currentMessage.id
+        && compareMessages(item, currentMessage) < 0)
+      .sort(compareMessages)
+      .slice(-ROOM_BLACKBOARD_LIMIT)
+      .map((item) => {
+        const authorLabel = item.author.kind === 'human'
+          ? `[Human: ${humanNames?.[item.author.principal] ?? this.humanName?.(item.author.principal) ?? item.author.principal}]`
+          : `[Agent: ${this.safeResidentName(item.author.resident)}]`
+        return { at: item.createdAt, authorLabel, content: item.content }
+      })
+  }
+
+  private resolvedSliceOf(
+    resident: ResidentId,
+    waveOptions?: ChatWaveDeliveryOptions,
+  ): string | undefined {
+    const raw = waveOptions?.assignedSlice
+    if (raw === undefined) return undefined
+    return typeof raw === 'string' ? raw : raw[resident]
+  }
+
+  private waveContextFor(
+    channel: ChatChannel,
+    message: ChatMessage,
+    resident: ResidentId,
+    waveOptions?: ChatWaveDeliveryOptions,
+  ): ChatWaveContext | undefined {
+    if (channel.group !== undefined) return undefined
+    const assignedSlice = this.resolvedSliceOf(resident, waveOptions)
+    const waveLedger = waveOptions?.waveLedger
+    if (assignedSlice === undefined && (waveLedger === undefined || waveLedger.length === 0)) return undefined
+    const recentTranscript = this.recentTranscriptOf(channel, message, waveOptions?.humanNames)
     return {
-      name: channel.group.name, outcome: channel.group.outcome, lead: channel.group.lead,
-      members: channel.members.flatMap(member => member.kind === 'agent' ? [{ resident: member.resident, name: this.residents.get(member.resident)?.name ?? member.resident }] : []),
-      addressed: this.addressingOf(message, resident),
+      ...(recentTranscript.length === 0 ? {} : { recentTranscript }),
+      ...(assignedSlice === undefined ? {} : { assignedSlice }),
+      ...(waveLedger === undefined ? {} : { waveLedger }),
+    }
+  }
+
+  private groupFrame(
+    channel: ChatChannel,
+    message: ChatMessage,
+    resident: ResidentId,
+    waveOptions?: ChatWaveDeliveryOptions,
+  ): ChatGroupFrame | undefined {
+    if (channel.group === undefined) return undefined
+    const recentTranscript = this.recentTranscriptOf(channel, message, waveOptions?.humanNames)
+    const assignedSlice = this.resolvedSliceOf(resident, waveOptions)
+    const waveLedger = waveOptions?.waveLedger
+    return {
+      name: channel.group.name,
+      outcome: channel.group.outcome,
+      lead: channel.group.lead,
+      members: channel.members.flatMap(member => member.kind === 'agent' ? [{ resident: member.resident, name: this.safeResidentName(member.resident) }] : []),
+      addressed: this.addressingOf(channel, message, resident),
+      ...(recentTranscript.length === 0 ? {} : { recentTranscript }),
+      ...(assignedSlice === undefined ? {} : { assignedSlice }),
+      ...(waveLedger === undefined || waveLedger.length === 0 ? {} : { waveLedger }),
     }
   }
 
@@ -1027,7 +1242,7 @@ export class SpaceChat implements SpaceChatService {
       if (ref.kind === 'task') {
         throw new SpaceChatError('refs-invalid', 'A task reference is written by convertToTask, not supplied by a poster.')
       }
-      if (ref.kind === 'signal') {
+      if (ref.kind === 'signal' && !ref.id.startsWith('elicitation:')) {
         throw new SpaceChatError('refs-invalid', 'A signal reference is read from stored messages only.')
       }
     }
@@ -1059,11 +1274,12 @@ export class SpaceChat implements SpaceChatService {
     resident: ResidentId,
     mentioned: boolean,
     targetDutyId?: DutySpec['id'],
+    waveOptions?: ChatWaveDeliveryOptions,
   ): Promise<ChatDelivery> {
     const duties = typeof this.duties === 'function' ? this.duties() : this.duties
     if (duties === undefined) {
       return mentioned
-        ? this.deliverDirect(message, channel, resident)
+        ? this.deliverDirect(message, channel, resident, waveOptions)
         : { status: 'skipped', resident, reason: 'duties-unavailable' }
     }
     let decision: AdmissionDecision | DirectMessageDecision
@@ -1078,7 +1294,11 @@ export class SpaceChat implements SpaceChatService {
           messageId: message.id,
           occurredAt: new Date(message.createdAt),
           content: message.content,
-          message: chatUserMessage(message, this.groupFrame(channel, message, resident)),
+          message: chatUserMessage(
+            message,
+            this.groupFrame(channel, message, resident, waveOptions),
+            this.waveContextFor(channel, message, resident, waveOptions),
+          ),
         })
       } else {
         const event = this.triggerForResident(message, channel, resident)
@@ -1102,22 +1322,33 @@ export class SpaceChat implements SpaceChatService {
 
   /**
    * The person whose message reaches this agent by the direct-message route: a post in their two-member
-   * direct message with it, or a mention of it in a channel that no `respond` duty of it covers.
-   * An agent author never gets one, so agents cannot start each other's turns through this route.
+   * direct message with it, a mention of it in a channel that no `respond` duty of it covers, or an
+   * agent-delegated group mention sponsored by the group's human member within the hop cap.
+   * Direct-message channels between two agents never receive a direct-message route.
    */
   private directSender(
     channel: ChatChannel, author: MemberRef, resident: ResidentId, mentioned: boolean,
   ): Extract<MemberRef, { kind: 'human' }> | undefined {
-    if (author.kind !== 'human') return undefined
-    if (directRecipient(channel, author) === resident) return author
-    return mentioned && !respondResidents(this.residents, channel).includes(resident) ? author : undefined
+    if (author.kind === 'human') {
+      if (directRecipient(channel, author) === resident) return author
+      return mentioned && !respondResidents(this.residents, channel).includes(resident) ? author : undefined
+    }
+    if (channel.group !== undefined && mentioned && !respondResidents(this.residents, channel).includes(resident)) {
+      return this.groupHumanSponsor(channel)
+    }
+    return undefined
   }
 
   private triggerForResident(message: ChatMessage, channel: ChatChannel, resident: ResidentId): TriggerEvent {
     return { ...this.triggerFor(message, channel, [resident]), id: brandString<TriggerEventId>(`chat:${message.id}:${resident}`) }
   }
 
-  private async deliverDirect(message: ChatMessage, channel: ChatChannel, resident: ResidentId): Promise<ChatDelivery> {
+  private async deliverDirect(
+    message: ChatMessage,
+    channel: ChatChannel,
+    resident: ResidentId,
+    waveOptions?: ChatWaveDeliveryOptions,
+  ): Promise<ChatDelivery> {
     let agent: Agent
     try {
       agent = await this.residents.openThread(resident, TopicKey(`chat:${message.channelId}`))
@@ -1126,7 +1357,11 @@ export class SpaceChat implements SpaceChatService {
     }
     let mode: ChatDeliveryMode
     try {
-      mode = deliverToAgent(agent, chatUserMessage(message, this.groupFrame(channel, message, resident)))
+      mode = deliverToAgent(agent, chatUserMessage(
+        message,
+        this.groupFrame(channel, message, resident, waveOptions),
+        this.waveContextFor(channel, message, resident, waveOptions),
+      ))
     } catch (error: unknown) {
       return this.failed(resident, 'deliver', 'unknown', error)
     }
@@ -1223,8 +1458,8 @@ function directRecipient(channel: ChatChannel, author: MemberRef): ResidentId | 
 }
 
 /** The logged user message a resident thread receives for one chat message. */
-function chatUserMessage(message: ChatMessage, group?: ChatGroupFrame): UserMessage {
-  return createUserMessage({ content: [{ type: 'text', text: frameChatMessage(message, group) }], source: chatSource(message) })
+function chatUserMessage(message: ChatMessage, group?: ChatGroupFrame, wave?: ChatWaveContext): UserMessage {
+  return createUserMessage({ content: [{ type: 'text', text: frameChatMessage(message, group, wave) }], source: chatSource(message) })
 }
 
 /** Scope ref of a new direct message, for a pair already in member-key order. */
@@ -1261,14 +1496,101 @@ function allBelong(participants: readonly MemberRef[], members: readonly MemberR
   return participants.every(participant => allowed.has(memberKey(participant)))
 }
 
-function mentionedResidents(content: string, known: ReadonlySet<string>): ResidentId[] {
-  const ids: ResidentId[] = []
-  MENTION.lastIndex = 0
-  for (const match of content.matchAll(MENTION)) {
-    const id = match[2]
-    if (match[1] === 'agent' && id !== undefined && known.has(id)) ids.push(ResidentId(id))
+function endsOnAsciiWordBoundary(token: string, nextChar: string): boolean {
+  return !(/[A-Za-z0-9._-]$/u.test(token) && /^[A-Za-z0-9._-]/u.test(nextChar))
+}
+
+/**
+ * Resolve both human and agent `@mentions` symmetrically from message text using `@(human|agent):<id>`
+ * and longest display-name or id match, preserving appearance order without duplicates.
+ * @param content - raw message text to scan.
+ * @param members - eligible channel members to match against.
+ * @param names - optional alias map keyed by `memberKey(member)` or raw id (`principal` / `resident`).
+ * @returns matched members in appearance order, deduplicated by member key.
+ */
+export function mentionedMembers(
+  content: string,
+  members: readonly MemberRef[],
+  names?: ReadonlyMap<string, string | readonly string[]>,
+): MemberRef[] {
+  if (members.length === 0) return []
+  const byTypedKey = new Map<string, MemberRef>()
+  interface MentionCandidate {
+    readonly member: MemberRef
+    readonly key: string
+    readonly alias: string
+    readonly lower: string
+    readonly isDisplay: boolean
   }
-  return ids
+  const candidates: MentionCandidate[] = []
+  const addAlias = (member: MemberRef, raw: string, isDisplay: boolean): void => {
+    const alias = raw.trim()
+    if (alias === '') return
+    candidates.push({ member, key: memberKey(member), alias, lower: alias.toLowerCase(), isDisplay })
+  }
+  for (const member of members) {
+    const key = memberKey(member)
+    const rawId = member.kind === 'agent' ? member.resident : member.principal
+    byTypedKey.set(`${member.kind}:${rawId}`, member)
+    const extra = names?.get(key) ?? names?.get(rawId)
+    if (typeof extra === 'string') {
+      addAlias(member, extra, true)
+    } else if (extra !== undefined) {
+      for (const alias of extra) addAlias(member, alias, true)
+    }
+    addAlias(member, rawId, false)
+  }
+  candidates.sort((left, right) =>
+    right.alias.length - left.alias.length || Number(right.isDisplay) - Number(left.isDisplay))
+
+  const seen = new Set<string>()
+  const matched: MemberRef[] = []
+  const record = (member: MemberRef): void => {
+    const key = memberKey(member)
+    if (seen.has(key)) return
+    seen.add(key)
+    matched.push(member)
+  }
+
+  MENTION_AT.lastIndex = 0
+  for (const match of content.matchAll(MENTION_AT)) {
+    const rest = content.slice(match.index + 1)
+    const typed = /^(agent|human):(\S+)/u.exec(rest)
+    if (typed !== null) {
+      const kind = typed[1]
+      const rawToken = typed[2]
+      if (kind !== undefined && rawToken !== undefined) {
+        const direct = byTypedKey.get(`${kind}:${rawToken}`)
+          ?? byTypedKey.get(`${kind}:${rawToken.replace(TRAILING_MENTION_PUNCT, '')}`)
+        if (direct !== undefined) {
+          record(direct)
+          continue
+        }
+      }
+      continue
+    }
+    const restLower = rest.toLowerCase()
+    for (const candidate of candidates) {
+      if (restLower.startsWith(candidate.lower) && endsOnAsciiWordBoundary(candidate.alias, rest.charAt(candidate.alias.length))) {
+        record(candidate.member)
+        break
+      }
+    }
+  }
+  return matched
+}
+
+function mentionedResidents(
+  content: string,
+  known: ReadonlySet<string>,
+  names?: ReadonlyMap<string, string>,
+): ResidentId[] {
+  const members: MemberRef[] = [...known].map(id => ({ kind: 'agent', resident: ResidentId(id) }))
+  return uniqueResidents(
+    mentionedMembers(content, members, names)
+      .filter((member): member is Extract<MemberRef, { kind: 'agent' }> => member.kind === 'agent')
+      .map(member => member.resident),
+  )
 }
 
 function respondResidents(residents: ResidentService, channel: ChatChannel): ResidentId[] {

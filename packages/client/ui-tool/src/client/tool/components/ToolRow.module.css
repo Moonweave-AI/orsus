@@ -20,7 +20,11 @@
 }
 
 .title {
-  font-weight: 400;
+  font-family: var(--dsw-font-family-code);
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-16);
+  font-weight: var(--dsw-font-weight-medium);
+  color: var(--dsw-text-1);
 }
 
 .sep {
@@ -38,8 +42,9 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--dsh-content-font-size-secondary, var(--dsw-font-size-13));
-  line-height: calc(var(--dsw-leading-24) + var(--dsh-content-font-delta, 0px));
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-16);
+  color: var(--dsw-text-3);
 }
 
 /* Trailing summary fragment kept out of .summary's ellipsis, for a count whose
@@ -117,6 +122,7 @@
 .bodyWrap {
   display: flex;
   flex-direction: column;
+  padding: 4px 10px 10px 36px;
 }
 
 /* Hover-revealed jump to the trajectory record: a small pill in real flow
@@ -181,11 +187,11 @@
 .ioCard {
   display: flex;
   flex-direction: column;
-  margin: var(--dsw-space-1) 0 var(--dsw-space-1) var(--dsw-space-1);
-  border: var(--dsw-border-width) solid var(--dsw-border-subtle);
-  border-radius: var(--dsw-radius-12);
+  margin: var(--dsw-space-1) 0;
+  border: 1px solid var(--dsw-border-subtle);
+  border-radius: var(--dsw-radius-6);
   background: var(--dsw-bg-sunken);
-  font: var(--dsw-font-size-12);
+  font: var(--dsw-type-mono);
 }
 
 .root[data-tool="web_fetch"][data-state="error"] .ioCard {
@@ -200,8 +206,8 @@
   grid-template-columns: max-content 1fr;
   column-gap: var(--dsw-space-3);
   align-items: baseline;
-  padding: var(--dsw-space-3) var(--dsw-space-4);
-  max-height: 150px;
+  padding: 8px 10px;
+  max-height: 140px;
   overflow-y: auto;
 }
 
@@ -228,6 +234,10 @@
   position: sticky;
   top: 0;
   align-self: start;
+  font-family: var(--dsw-font-family);
+  font-size: 11px;
+  line-height: 18px;
+  font-weight: 600;
   color: var(--dsw-text-3);
 }
 
@@ -246,9 +256,9 @@
   color: var(--dsw-text-2);
 }
 
-/* A failed call's OUT text shares the collapsed summary's error color. */
+/* A failed call's OUT text stays readable monospace against the danger-bordered sunken card. */
 .ioText[data-error] {
-  color: var(--dsw-danger-fg);
+  color: var(--dsw-text-2);
 }
 
 /* The block-shaped expanded bodies: the code variant's run_code program
@@ -276,7 +286,8 @@
   margin: var(--dsw-space-1) 0 var(--dsw-space-1) var(--dsw-space-1);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font: var(--dsw-font-size-13);
+  font-size: var(--dsw-font-size-13);
+  line-height: var(--dsw-leading-16);
   color: var(--dsw-text-3);
 }
 
@@ -289,7 +300,7 @@
   margin-top: var(--dsw-space-1);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font: var(--dsw-font-size-12);
+  font: var(--dsw-type-mono);
   color: var(--dsw-text-3);
 }
 
@@ -299,7 +310,8 @@
   margin-top: var(--dsw-space-1);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font: var(--dsw-font-size-13);
+  font-size: var(--dsw-font-size-13);
+  line-height: var(--dsw-leading-16);
   color: var(--dsw-text-3);
 }
 
@@ -307,11 +319,11 @@
    hairline as the IN/OUT card): the banner stays pinned and the scrollbar
    never rides over it. 224px = the 260px card cap minus the ~36px banner. */
 .terminalBody {
-  --dsl-terminal-font: var(--dsw-font-size-12);
-  --dsl-terminal-line-height: var(--dsw-leading-16);
+  --dsl-terminal-font: var(--dsw-type-mono);
+  --dsl-terminal-line-height: 18px;
   --dsl-terminal-output-max-height: 224px;
   --dsl-terminal-command-whitespace: pre-wrap;
-  border: var(--dsw-border-width) solid var(--dsw-border-subtle);
+  border: 1px solid var(--dsw-border-subtle);
 }
 
 /* Visually hidden run-state label for assistive technology: the business icon
@@ -334,21 +346,36 @@
   color: var(--dsw-warn-fg);
 }
 
-/* Card row: one bordered 44px header; the status cluster sits on the right. */
+/* Card row: compact 36px desktop header (touch height on coarse pointers); status sits on the right. */
 .root {
-  padding: 0 var(--dsw-space-3);
-  border: var(--dsw-border-width) solid var(--dsw-border-subtle);
-  border-radius: var(--dsw-radius-12);
-  background: var(--dsw-bg-surface);
+  padding: 0;
+  border: 1px solid var(--dsw-border-subtle);
+  border-radius: var(--dsw-radius-8);
+  background: var(--dsw-bg-raised);
 }
 
 .root[data-state='error'] {
   border-color: var(--dsw-danger-border);
 }
 
+.root[data-state='error'] .ioCard,
+.root[data-state='error'] .terminalBody {
+  border: 0;
+  border-left: 2px solid var(--dsw-danger-fg);
+  border-radius: 0 var(--dsw-radius-6) var(--dsw-radius-6) 0;
+  background: var(--dsw-bg-sunken);
+}
+
 .root .row {
   height: auto;
-  min-height: var(--dsw-control-h-touch);
+  min-height: 36px;
+  padding: 0 10px;
+}
+
+@media (pointer: coarse) {
+  .root .row {
+    min-height: var(--dsw-control-h-touch);
+  }
 }
 
 /* Show all lifts the section cap so long input and output read in full. */

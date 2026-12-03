@@ -1,12 +1,16 @@
 // CreateDialog and SettingsDialog: the two dialog patterns composed from Dialog.
 
-import type { ReactNode } from 'react'
-import { Button } from './Button.tsx'
-import { Dialog } from './Dialog.tsx'
+import { useCallback, useState, type KeyboardEvent, type ReactNode } from 'react'
+import clsx from 'clsx'
+import { ConfirmDialog, Dialog } from './Dialog.tsx'
 import type { DialogDirty, DialogSize, DialogTabs } from './Dialog.tsx'
+import { IconCloseOutlineRegular } from './icons/index.tsx'
+import { Button as LabButton } from './lab/Button.tsx'
+import { Switch as LabSwitch } from './lab/Switch.tsx'
+import { Modal } from './Modal.tsx'
 import { QuietArea } from './QuietField.tsx'
 import { SettingRow } from './SettingRow.tsx'
-import { Switch } from './Switch.tsx'
+import dialogCss from './Dialog.module.css'
 import css from './CreateDialog.module.css'
 
 /**
@@ -67,11 +71,11 @@ export function CreateDialog({ heading, context, title, onTitle, titlePlaceholde
       footer={(
         <>
           {onMore !== undefined && moreLabel !== undefined && (
-            <label className={css.more}><Switch size="sm" checked={more === true} onChange={onMore} label={moreLabel} /><span>{moreLabel}</span></label>
+            <label className={css.more}><LabSwitch size="sm" checked={more === true} onChange={onMore} label={moreLabel} /><span>{moreLabel}</span></label>
           )}
           <span className={css.grow} />
-          <Button variant="ghost" onClick={onClose}>{cancelLabel}</Button>
-          <Button variant="primary" kbd="⌘↵" disabled={disabled === true} onClick={onCreate}>{createLabel}</Button>
+          <LabButton v="ghost" onClick={onClose}>{cancelLabel}</LabButton>
+          <LabButton v="primary" kbd="⌘↵" disabled={disabled === true} onClick={onCreate}>{createLabel}</LabButton>
         </>
       )}
     >
@@ -101,34 +105,174 @@ export interface DangerItem {
   onClick: () => void
 }
 
+/** Props of {@link SettingsDialog}. */
+export type SettingsDialogProps = {
+  /** Dialog title or current editable name. */
+  title: string
+  /** Makes the title editable inline when supplied. */
+  onTitle?: (value: string) => void
+  /** Called when the inline title input loses focus, so callers can commit renames once instead of per keystroke. */
+  onTitleBlur?: () => void
+  /** Localized accessible name of the inline title input; required with `onTitle`. */
+  nameLabel?: string
+  /** Art left of the title or editable name (avatar, icon). */
+  leading?: ReactNode
+  /** Optional muted subtitle below the title. */
+  description?: string
+  /** Navigation tabs; when non-empty, renders a fixed-height two-column left-rail layout. */
+  tabs?: DialogTabs
+  /** Optional trailing header controls rendered beside the close button in the split layout. */
+  headerExtra?: ReactNode
+  /** Active section body rows. */
+  children: ReactNode
+  /** Danger-zone actions rendered below the body rows. */
+  danger?: DangerItem[]
+  /** Localized accessible name of the danger-zone section. */
+  dangerTitle?: string
+  /** Optional footer actions. */
+  footer?: ReactNode
+  /** Called when the dialog requests close. */
+  onClose: () => void
+  /** Localized accessible name of the close button. */
+  closeLabel: string
+  /** Width preset for single-column dialogs (default `'lg'`). */
+  size?: DialogSize
+  /** Render inline without a portal or scrim. */
+  static?: boolean
+} & DialogDirty
+
 /**
  * Settings and configure dialog. The first row is the thing's name, edited inline (`onTitle`); everything
- * else is `SettingRow`s. `danger` items form the last section, separated by space and never boxed; each
- * opens its own ConfirmDialog from the caller. Settings save in place, so there is no footer unless
- * `footer` is given (multi-field edits that apply together).
- * @param props.leading - art left of the editable name (avatar, icon).
- * @param props.tabs - underline tabs; pass the active tab's rows as children.
- * @param props.nameLabel - localized accessible name of the name field; required with `onTitle`.
- * @param props.danger - danger-zone actions.
- * @param props.dangerTitle - localized accessible name of the danger-zone section.
+ * else is `SettingRow`s. When `tabs` is supplied, renders a fixed-height left-rail + right-content split
+ * layout so tab switches produce zero height jump. `danger` items form the last section, separated by
+ * space and never boxed; each opens its own ConfirmDialog from the caller.
+ * @param props - Dialog title, optional inline rename handler, tabs, body rows, danger items, and close handler.
  * @returns the dialog.
  */
-export function SettingsDialog({ title, onTitle, nameLabel, leading, description, tabs, children, danger, dangerTitle, footer, onClose, closeLabel, size = 'lg', static: inline, ...dirtyProps }: {
-  title: string
-  onTitle?: (value: string) => void
-  nameLabel?: string
-  leading?: ReactNode
-  description?: string
-  tabs?: DialogTabs
-  children: ReactNode
-  danger?: DangerItem[]
-  dangerTitle?: string
-  footer?: ReactNode
-  onClose: () => void
-  closeLabel: string
-  size?: DialogSize
-  static?: boolean
-} & DialogDirty) {
+export function SettingsDialog(props: SettingsDialogProps) {
+  const {
+    title, onTitle, onTitleBlur, nameLabel, leading, description, tabs, headerExtra, children, danger, dangerTitle,
+    footer, onClose, closeLabel, size = 'lg', static: inline, dirty, discard,
+  } = props
+  const [asking, setAsking] = useState(false)
+  const requestClose = useCallback(() => {
+    if (dirty === true) setAsking(true)
+    else onClose()
+  }, [dirty, onClose])
+  const dirtyProps = (dirty === true && discard !== undefined ? { dirty, discard } : {}) as DialogDirty
+  const bodyContent = (
+    <>
+      <div className={css.rows}>{children}</div>
+      {danger !== undefined && danger.length > 0 && (
+        <section className={css.danger} aria-label={dangerTitle}>
+          {danger.map(item => (
+            <SettingRow
+              key={item.title}
+              label={item.title}
+              {...(item.desc === undefined ? {} : { desc: item.desc })}
+              control={<LabButton v="danger-text" size="sm" className={css.dangerButton} onClick={item.onClick}>{item.label}</LabButton>}
+            />
+          ))}
+        </section>
+      )}
+    </>
+  )
+
+  if (tabs !== undefined && tabs.items.length > 0) {
+    const activeTab = tabs.items.find(item => item.id === tabs.value) ?? tabs.items[0]
+    const onTabKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+      if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
+      const index = tabs.items.findIndex(item => item.id === tabs.value)
+      const count = tabs.items.length
+      event.preventDefault()
+      const nextIndex = event.key === 'Home'
+        ? 0
+        : event.key === 'End'
+          ? count - 1
+          : ((index < 0 ? 0 : index) + (event.key === 'ArrowDown' ? 1 : -1) + count) % count
+      const nextItem = tabs.items[nextIndex]
+      if (nextItem !== undefined) {
+        tabs.onChange(nextItem.id)
+        const buttons = event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')
+        buttons[nextIndex]?.focus()
+      }
+    }
+    const splitContent = (
+      <div className={dialogCss.splitLayout}>
+        <aside className={dialogCss.splitRail}>
+          <div className={dialogCss.splitIdentity}>
+            {leading}
+            <div className={dialogCss.splitIdentityText}>
+              {onTitle === undefined
+                ? <h2 className={dialogCss.title}>{title}</h2>
+                : (
+                  <input
+                    className={css.nameInput}
+                    aria-label={nameLabel}
+                    value={title}
+                    onChange={(event) => { onTitle(event.target.value) }}
+                    onBlur={onTitleBlur}
+                    onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }}
+                  />
+                )}
+              {description !== undefined && <p className={css.description}>{description}</p>}
+            </div>
+          </div>
+          <div role="tablist" aria-orientation="vertical" aria-label={tabs.label} className={dialogCss.splitNav} onKeyDown={onTabKeyDown}>
+            {tabs.items.map(item => (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={item.id === tabs.value}
+                className={dialogCss.splitTab}
+                onClick={() => { tabs.onChange(item.id) }}
+              >
+                <span>{item.label}</span>
+                {item.count !== undefined && <span className={dialogCss.splitTabCount}>{item.count}</span>}
+              </button>
+            ))}
+          </div>
+        </aside>
+        <div className={dialogCss.splitMain}>
+          <header className={dialogCss.splitHeader} data-dialog-part="header">
+            <h2 className={dialogCss.splitTitle}>{activeTab?.label ?? title}</h2>
+            {headerExtra !== undefined && <div className={dialogCss.splitHeaderExtra}>{headerExtra}</div>}
+            <button type="button" className={dialogCss.close} aria-label={closeLabel} onClick={requestClose}>
+              <IconCloseOutlineRegular size={14} />
+            </button>
+          </header>
+          <div className={dialogCss.splitBody} data-dialog-part="body">{bodyContent}</div>
+          {footer != null && <footer className={dialogCss.splitFooter} data-dialog-part="footer">{footer}</footer>}
+        </div>
+        {asking && discard !== undefined && (
+          <ConfirmDialog
+            title={discard.title}
+            confirmLabel={discard.confirm}
+            cancelLabel={discard.cancel}
+            closeLabel={closeLabel}
+            onClose={() => { setAsking(false) }}
+            onConfirm={() => { setAsking(false); onClose() }}
+          >
+            {discard.body}
+          </ConfirmDialog>
+        )}
+      </div>
+    )
+    if (inline === true) {
+      return (
+        <div className={clsx(dialogCss.dialog, dialogCss.splitDialog, css.settings)} role="dialog" aria-label={title} data-static>
+          {splitContent}
+        </div>
+      )
+    }
+    return (
+      <Modal open headless title={title} onClose={requestClose} className={clsx(dialogCss.dialog, dialogCss.splitDialog, css.settings)}>
+        {splitContent}
+      </Modal>
+    )
+  }
+
   return (
     <Dialog
       {...dirtyProps}
@@ -138,7 +282,6 @@ export function SettingsDialog({ title, onTitle, nameLabel, leading, description
       static={inline ?? false}
       closeLabel={closeLabel}
       onClose={onClose}
-      {...(tabs === undefined ? {} : { tabs })}
       {...(footer === undefined ? {} : { footer })}
       className={css.settings}
       {...(onTitle === undefined ? {} : {
@@ -146,26 +289,21 @@ export function SettingsDialog({ title, onTitle, nameLabel, leading, description
           <div className={css.name}>
             {leading}
             <div className={css.nameColumn}>
-              <input className={css.nameInput} aria-label={nameLabel} value={title} onChange={(event) => { onTitle(event.target.value) }} />
+              <input
+                className={css.nameInput}
+                aria-label={nameLabel}
+                value={title}
+                onChange={(event) => { onTitle(event.target.value) }}
+                onBlur={onTitleBlur}
+                onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }}
+              />
               {description !== undefined && <p className={css.description}>{description}</p>}
             </div>
           </div>
         ),
       })}
     >
-      <div className={css.rows}>{children}</div>
-      {danger !== undefined && danger.length > 0 && (
-        <section className={css.danger} aria-label={dangerTitle}>
-          {danger.map(item => (
-            <SettingRow
-              key={item.title}
-              label={item.title}
-              {...(item.desc === undefined ? {} : { desc: item.desc })}
-              control={<Button variant="danger-text" size="sm" className={css.dangerButton} onClick={item.onClick}>{item.label}</Button>}
-            />
-          ))}
-        </section>
-      )}
+      {bodyContent}
     </Dialog>
   )
 }

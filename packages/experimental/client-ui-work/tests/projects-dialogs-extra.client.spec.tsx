@@ -194,7 +194,7 @@ describe('Flows: NewTaskDialog, NewProjectDialog, taskMenuItems, DeleteTaskDialo
     // Duplicate title: first click warns, second creates
     fireEvent.change(titleBox as HTMLElement, { target: { value: 'Existing' } })
     fireEvent.change(descBox as HTMLElement, { target: { value: 'Some desc' } })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Create task' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: /^Create task/ }))
     expect(onCreate).not.toHaveBeenCalled()
     // Toggle Create more and pick agent assignee + labels
     fireEvent.click(within(dialog).getByRole('switch'))
@@ -203,7 +203,7 @@ describe('Flows: NewTaskDialog, NewProjectDialog, taskMenuItems, DeleteTaskDialo
     expect(within(dialog).getByText(/starts only after/i)).toBeTruthy()
     fireEvent.click(within(dialog).getByRole('button', { name: /Labels/ }))
     fireEvent.click(screen.getByRole('option', { name: /UI/ }))
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Create task' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: /^Create task/ }))
     expect(onCreate).toHaveBeenCalledWith('Existing', expect.objectContaining({ desc: ['Some desc', 'Some desc'], assignee: 'atlas' }), true)
     expect(onClose).not.toHaveBeenCalled()
     // Render NewTaskDialog with 0 active projects
@@ -221,7 +221,7 @@ describe('Flows: NewTaskDialog, NewProjectDialog, taskMenuItems, DeleteTaskDialo
     const [titleBox, descBox] = within(dialog).getAllByRole('textbox')
     // Duplicate name error
     fireEvent.change(titleBox as HTMLElement, { target: { value: 'Launch' } })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Create project' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: /^Create project/ }))
     expect(onCreate).not.toHaveBeenCalled()
     // Empty name error
     fireEvent.change(titleBox as HTMLElement, { target: { value: '' } })
@@ -233,7 +233,7 @@ describe('Flows: NewTaskDialog, NewProjectDialog, taskMenuItems, DeleteTaskDialo
     fireEvent.click(screen.getByRole('option', { name: /You/i }))
     fireEvent.change(titleBox as HTMLElement, { target: { value: 'Alpha' } })
     fireEvent.change(descBox as HTMLElement, { target: { value: 'Desc' } })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Create project' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: /^Create project/ }))
     expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ name: 'Alpha', description: 'Desc' }))
     expect(onClose).toHaveBeenCalled()
   })
@@ -257,7 +257,7 @@ describe('Flows: NewTaskDialog, NewProjectDialog, taskMenuItems, DeleteTaskDialo
     }
     const linkItem = entries.find(e => 'id' in e && e.id === 'link')
     if (linkItem && 'onSelect' in linkItem) linkItem.onSelect?.()
-    expect(writeText).toHaveBeenCalledWith('#/projects/CAN-1')
+    expect(writeText).toHaveBeenCalledWith('CAN-1')
     expect(patch).toHaveBeenCalled()
     const doneEntries = taskMenuItems(model.tasks[1]!, { patch, open: vi.fn(), run: vi.fn(), del: vi.fn(), dup: vi.fn(), archive }, ctx)
     expect(doneEntries.some(e => 'id' in e && e.id === 'archive')).toBe(true)
@@ -351,8 +351,12 @@ describe('ImportExport & Dialogs', () => {
     expect(onCommit).toHaveBeenCalledWith('C')
     view.rerender(<WorkProvider model={model}><CommitField value="D" label="CF" onCommit={onCommit} /><DateField days={0} label="DF" onChange={onDate} /></WorkProvider>)
     expect(screen.getByLabelText<HTMLInputElement>('CF').value).toBe('D')
-    fireEvent.change(screen.getByLabelText('DF'), { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: 'DF' }))
+    fireEvent.keyDown(document, { key: 'Escape' })
     expect(onDate).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'DF' }))
+    fireEvent.click(screen.getAllByRole('gridcell')[10] as HTMLElement)
+    expect(onDate).toHaveBeenCalledOnce()
     // SaveViewDialog duplicate error + Cmd+Enter (empty and non-empty) + non-string value
     view.rerender(<WorkProvider model={model}><SaveViewDialog draft={{ view: 'list', by: 'status', filters: {}, q: '' }} onClose={vi.fn()} onSaved={vi.fn()} /></WorkProvider>)
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Enter', metaKey: true })
@@ -418,6 +422,7 @@ describe('ImportExport & Dialogs', () => {
     fireEvent.click(screen.getByRole('option', { name: 'Bob' }))
     fireEvent.keyDown(document, { key: 'Escape' })
     fireEvent.click(screen.getByRole('button', { name: /Save/ }))
+    await waitFor(() => { expect(onCloseProj).toHaveBeenCalledTimes(3) })
     // Change lead to Bob and test invalid + refused rename
     fireEvent.click(screen.getByLabelText('Lead'))
     fireEvent.click(screen.getAllByRole('option', { name: 'Bob' }).at(-1) as HTMLElement)
@@ -427,6 +432,7 @@ describe('ImportExport & Dialogs', () => {
     expect(await screen.findByRole('alert')).toBeTruthy()
     run.mockResolvedValueOnce({ ok: false, status: 'refused' } as never)
     fireEvent.click(screen.getByRole('button', { name: /Save/ }))
+    await waitFor(() => { expect(run).toHaveBeenCalledWith(expect.objectContaining({ action: 'renameProject' }), false) })
     fireEvent.click(screen.getByText('Delete…'))
     fireEvent.keyDown(window, { key: 'Enter', metaKey: true })
     fireEvent.click(screen.getAllByRole('button', { name: 'Cancel' }).at(-1) as HTMLElement)

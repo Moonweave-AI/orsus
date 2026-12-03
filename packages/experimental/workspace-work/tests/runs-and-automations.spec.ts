@@ -1,9 +1,11 @@
 /** Host tests for the `run`, `schedule`, and `automation` kinds and actions in workspace-work. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { z } from 'zod'
 import { Context } from '@moonweaveai/cordis'
 import { mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
 import { EntityId } from '@moonweaveai/dsh-experimental-workspace-domain'
 import { ACCESS, Changes } from '../src/kernel.ts'
+import { apply as workApply, Config as workConfig, inject as workInject, resolveSpaceWorkspaceDir } from '../src/index.ts'
 import { workDomainSpec } from '../src/schema.ts'
 import { setup } from './harness.ts'
 
@@ -23,12 +25,18 @@ describe('runs, schedules, and automations', () => {
       const stopped = await h.domain.act('stopRun', { id: 'run-1' }, actor)
       expect(stopped.ok).toBe(true)
       expect(h.domain.get('run', EntityId('run-1'), actor)?.['status']).toBe('stopped')
-      expect(h.domain.query('block', {}, actor).items.some(block => block['run'] === 'run-1' && block['state'] === 'done')).toBe(true)
+      expect(h.domain.query('block', {}, actor).items.some(block => block['run'] === 'run-1' && block['state'] === 'canceled')).toBe(true)
+      if (stopped.ok) {
+        expect((await h.domain.undo(stopped.id, actor)).ok).toBe(true)
+        expect(h.domain.get('run', EntityId('run-1'), actor)?.['status']).toBe('running')
+        expect(h.domain.query('block', {}, actor).items.some(block => block['run'] === 'run-1' && block['state'] === 'running')).toBe(true)
+        expect((await h.domain.act('stopRun', { id: 'run-1' }, actor)).ok).toBe(true)
+      }
 
-      // Defaults: actor as agent, fallback title without task, and task/project/session inheritance.
+      // Defaults: actor as agent, human-readable fallback title without task, and task/project/session inheritance.
       const bare = await h.domain.act('startRun', {}, actor)
       expect(bare.ok).toBe(true)
-      if (bare.ok) expect(bare.value).toMatchObject({ agent: h.owner, title: `${h.owner}: run` })
+      if (bare.ok) expect(bare.value).toMatchObject({ agent: h.owner, title: 'Ada: run' })
 
       const proj = await h.domain.act('createProject', { name: 'Alpha' }, actor)
       expect(proj.ok).toBe(true)
@@ -39,9 +47,9 @@ describe('runs, schedules, and automations', () => {
       const linked = await h.domain.act('startRun', { task: taskId, session: 'sess-1' }, actor)
       expect(linked.ok).toBe(true)
       if (linked.ok) {
-        expect(linked.value).toMatchObject({ agent: h.owner, task: taskId, project: projId, session: 'sess-1', title: `${h.owner}: Ship build` })
+        expect(linked.value).toMatchObject({ agent: h.owner, task: taskId, project: projId, session: 'sess-1', title: `${taskId}: Ship build` })
         const linkedId = (linked.value as { id: string }).id
-        expect(h.domain.query('block', {}, actor).items.some(block => block['run'] === linkedId && block['task'] === taskId && block['project'] === projId)).toBe(true)
+        expect(h.domain.query('block', {}, actor).items.some(block => block['run'] === linkedId && block['task'] === taskId && block['project'] === projId && block['title'] === `${taskId}: Ship build`)).toBe(true)
       }
 
       // Exercise ACCESS.run.remove directly via Changes.removing on a fresh work domain.
@@ -68,10 +76,13 @@ describe('runs, schedules, and automations', () => {
       const sc = await h.domain.act('createSchedule', { id: 'sc-1', title: 'Morning brief', every: 'Daily 09:00', notify: true, project: 'proj-1', instruction: 'Summarize status' }, actor)
       expect(sc.ok).toBe(true)
       expect((await h.domain.act('updateSchedule', { id: 'sc-1', patch: { title: 'Daily brief', overlap: 'skip', project: 'proj-2', instruction: 'Updated' } }, actor)).ok).toBe(true)
-      expect((await h.domain.act('runNow', { kind: 'schedule', id: 'sc-1' }, actor)).ok).toBe(true)
+      expect((await h.domain.act('runNow', { kind: 'schedule', id: 'sc-1', durationMs: 42 }, actor)).ok).toBe(true)
       expect((await h.domain.act('setSchedulePaused', { id: 'sc-1', paused: true }, actor)).ok).toBe(true)
       const pausedRun = await h.domain.act('runNow', { kind: 'schedule', id: 'sc-1' }, actor)
-      expect(pausedRun.ok).toBe(false)
+      expect(pausedRun.ok).toBe(true)
+      const scHistory = h.domain.get('schedule', EntityId('sc-1'), actor)?.['history'] as { durationMs?: number }[]
+      expect(scHistory[0]?.durationMs).toBe(0)
+      expect(scHistory[1]?.durationMs).toBe(42)
       const scDel = await h.domain.act('deleteSchedule', { id: 'sc-1' }, actor)
       expect(scDel.ok).toBe(true)
       if (scDel.ok) expect((await h.domain.undo(scDel.id, actor)).ok).toBe(true)
@@ -81,7 +92,9 @@ describe('runs, schedules, and automations', () => {
       expect((await h.domain.act('updateAutomation', { id: 'au-1', patch: { trigger: 'On critical alert' } }, actor)).ok).toBe(true)
       expect((await h.domain.act('runNow', { kind: 'automation', id: 'au-1', fail: true }, actor)).ok).toBe(true)
       expect((await h.domain.act('setAutomationOn', { id: 'au-1', on: false }, actor)).ok).toBe(true)
-      expect((await h.domain.act('runNow', { kind: 'automation', id: 'au-1' }, actor)).ok).toBe(false)
+      expect((await h.domain.act('runNow', { kind: 'automation', id: 'au-1', durationMs: 15 }, actor)).ok).toBe(true)
+      const auHistory = h.domain.get('automation', EntityId('au-1'), actor)?.['history'] as { durationMs?: number }[]
+      expect(auHistory[0]?.durationMs).toBe(15)
       const auDel = await h.domain.act('deleteAutomation', { id: 'au-1' }, actor)
       expect(auDel.ok).toBe(true)
       if (auDel.ok) expect((await h.domain.undo(auDel.id, actor)).ok).toBe(true)
@@ -99,6 +112,881 @@ describe('runs, schedules, and automations', () => {
       expect(autoRun.ok).toBe(true)
       expect(h.domain.query('run', {}, actor).items).toHaveLength(1)
       if (autoRun.ok) expect((await h.domain.act('stopRun', { id: (autoRun.value as { id: string }).id }, actor)).ok).toBe(true)
+
+      // Standalone Calendar block accepts null task/run/repeat cleanly.
+      const standaloneBlock = await h.domain.act('createBlock', {
+        title: 'Deep work', day: 20000, from: 9, to: 11, task: null, run: null, repeat: null,
+      }, actor)
+      expect(standaloneBlock.ok).toBe(true)
+      if (standaloneBlock.ok) {
+        const stored = h.domain.get('block', EntityId(standaloneBlock.value as string), actor)
+        expect(stored).toMatchObject({ title: 'Deep work', from: 9, to: 11 })
+        expect(stored).not.toHaveProperty('task')
+        expect(stored).not.toHaveProperty('repeat')
+      }
+    } finally {
+      await h.ctx.fiber.dispose()
+    }
+  })
+
+  it('bridges schedules and automations to live ctx.automations with onRun SSE announcements and testAutomation', async () => {
+    const h = await setup()
+    try {
+      const actor = h.human(h.owner)
+      const rules = new Map<string, {
+        id: string
+        scopePage: string
+        authorizer: string
+        name: string
+        trigger: Record<string, unknown>
+        conditions: Record<string, unknown>
+        actions: Record<string, unknown>[]
+        enabled: boolean
+        revision: number
+        overlap?: string
+        createdAt: number
+        updatedAt: number
+      }>()
+      const runsList: Array<{
+        id: string
+        ruleId: string
+        ruleRevision: number
+        eventId: string
+        eventKind: string
+        startedAt: number
+        finishedAt?: number
+        outcome: string
+        manualBy?: string
+        receipts: Array<{ index: number; kind: string; status: string; detail?: string }>
+      }> = []
+      const runListeners = new Set<(change: { runId: string; ruleId: string }) => void>()
+      const createEditors: Array<{ principal: string; approveExternal?: boolean }> = []
+      const fakeAutomations = {
+        async create(
+          input: {
+            scopePage: string
+            authorizer: string
+            name: string
+            trigger: Record<string, unknown>
+            conditions?: Record<string, unknown>
+            actions: readonly Record<string, unknown>[]
+            enabled?: boolean
+            overlap?: string
+          },
+          editor: { principal: string; approveExternal?: boolean },
+        ) {
+          createEditors.push(editor)
+          const hasExternal = input.actions.some(a => a['kind'] === 'http' || a['kind'] === 'mcp-call' || a['kind'] === 'a2a-call')
+          if (editor.approveExternal === true && !hasExternal) {
+            throw new Error('approveExternal needs an external action')
+          }
+          const rule = {
+            id: `rule-${rules.size + 1}`,
+            scopePage: input.scopePage,
+            authorizer: input.authorizer,
+            name: input.name,
+            trigger: input.trigger,
+            conditions: input.conditions ?? { kind: 'all', of: [] },
+            actions: [...input.actions],
+            enabled: input.enabled ?? false,
+            revision: 1,
+            ...(input.overlap === undefined ? {} : { overlap: input.overlap }),
+            createdAt: 100,
+            updatedAt: 100,
+          }
+          rules.set(rule.id, rule)
+          return rule
+        },
+        async update(
+          id: string,
+          patch: {
+            name?: string
+            trigger?: Record<string, unknown>
+            enabled?: boolean
+            actions?: readonly Record<string, unknown>[]
+          },
+        ) {
+          const rule = rules.get(id)!
+          const next = {
+            ...rule,
+            ...(patch.name === undefined ? {} : { name: patch.name }),
+            ...(patch.trigger === undefined ? {} : { trigger: patch.trigger }),
+            ...(patch.enabled === undefined ? {} : { enabled: patch.enabled }),
+            ...(patch.actions === undefined ? {} : { actions: [...patch.actions] }),
+            revision: rule.revision + 1,
+            updatedAt: 200,
+          }
+          rules.set(id, next)
+          return next
+        },
+        async remove(id: string) { rules.delete(id) },
+        get: (id: string) => rules.get(id),
+        list: (scopePage?: string) => [...rules.values()].filter(r => scopePage === undefined || r.scopePage === scopePage),
+        previewRunNow: (id: string) => ({ revision: rules.get(id)!.revision, wouldRun: ['http'], needsApproval: false, disabled: false }),
+        async runNow(id: string, editor: { principal: string }) {
+          const rule = rules.get(id)!
+          const run = {
+            id: `run-${runsList.length + 1}`,
+            ruleId: id,
+            ruleRevision: rule.revision,
+            eventId: 'evt-1',
+            eventKind: String(rule.trigger['kind']),
+            startedAt: 500,
+            finishedAt: 542,
+            outcome: 'succeeded',
+            manualBy: editor.principal,
+            receipts: [{ index: 0, kind: 'http', status: 'done', detail: 'HTTP 200 ok' }],
+          }
+          runsList.unshift(run)
+          for (const listener of runListeners) listener({ runId: run.id, ruleId: id })
+          return run
+        },
+        test: () => ({ matched: true, conditionsPassed: true, wouldRun: ['http'], needsApproval: false }),
+        runs: (q?: { ruleId?: string }) => runsList.filter(r => q?.ruleId === undefined || r.ruleId === q.ruleId),
+        onRun: (listener: (change: { runId: string; ruleId: string }) => void) => {
+          runListeners.add(listener)
+          return () => { runListeners.delete(listener) }
+        },
+      }
+      h.ctx.provide('automations' as never, fakeAutomations as never)
+      const created = await h.domain.act('createAutomation', {
+        title: 'QQ Relay',
+        trigger: 'chat.message:qq',
+        triggerSpec: { kind: 'chat.message', channel: 'qq' },
+        actions: [{ kind: 'http', method: 'POST', url: 'https://bot.example/send', body: '{"msg":"hi"}' }],
+      }, actor)
+      expect(created.ok).toBe(true)
+      const listed = h.domain.query('automation', {}, actor).items
+      expect(listed).toHaveLength(1)
+      const ruleId = listed[0]!.id
+      const ran = await h.domain.act('runNow', { kind: 'automation', id: ruleId }, actor)
+      expect(ran.ok).toBe(true)
+      const fetched = h.domain.get('automation', ruleId, actor)
+      expect(fetched?.['history']).toEqual([
+        expect.objectContaining({
+          id: 'run-1',
+          status: 'ok',
+          receipts: [expect.objectContaining({ kind: 'http', status: 'done', detail: 'HTTP 200 ok' })],
+        }),
+      ])
+      const tested = await h.domain.act('testAutomation', { id: ruleId, eventKind: 'chat.message', data: { channel: 'qq', text: 'hello' } }, actor)
+      expect(tested).toMatchObject({ ok: true, value: { matched: true, conditionsPassed: true } })
+
+      // Strict scheduleTriggerSchema shapes (no `mode` field) & notify recipient normalization.
+      const schedDaily = await h.domain.act('createSchedule', {
+        title: 'Daily Digest',
+        every: 'Daily 09:30',
+        actions: [{ kind: 'notify', to: [], text: 'Digest ready' }],
+      }, actor)
+      expect(schedDaily.ok).toBe(true)
+      const dailyRule = [...rules.values()].find(r => r.name === 'Daily Digest')!
+      expect(dailyRule.trigger).toEqual({
+        kind: 'schedule',
+        weekly: { days: [0, 1, 2, 3, 4, 5, 6], minute: 570 },
+        utcOffsetMinutes: 0,
+      })
+      expect(dailyRule.actions).toEqual([{ kind: 'notify', to: [actor.id], text: 'Digest ready' }])
+
+      const schedInterval = await h.domain.act('createSchedule', { title: 'Heartbeat', every: 'Every 30m' }, actor)
+      expect(schedInterval.ok).toBe(true)
+      const intervalRule = [...rules.values()].find(r => r.name === 'Heartbeat')!
+      expect(intervalRule.trigger).toEqual({ kind: 'schedule', everyMinutes: 30 })
+
+      const schedCron = await h.domain.act('createSchedule', { title: 'Weekday Cron', every: '15 8 * * 1-5' }, actor)
+      expect(schedCron.ok).toBe(true)
+      const cronRule = [...rules.values()].find(r => r.name === 'Weekday Cron')!
+      expect(cronRule.trigger).toEqual({ kind: 'schedule', cron: '15 8 * * 1-5', utcOffsetMinutes: 0 })
+    } finally {
+      await h.ctx.fiber.dispose()
+    }
+  })
+
+  it('launches a real bound agent session on startRun, dispatches the task prompt, supports updateRun, and lets agents operate tasks/blocks', async () => {
+    const h = await setup()
+    try {
+      const createdSessions: { sessionId: string; cwd?: string }[] = []
+      const boundPairs: [string, string][] = []
+      const dispatchedMessages: { sessionId: string; text: string; source: Record<string, unknown> }[] = []
+
+      const liveAgents = new Map<
+        string,
+        { id: string; followup: (msg: { content: readonly { text: string }[]; source: Record<string, unknown> }) => void }
+      >()
+      h.ctx.provide('workspaceRegistry' as never, { list: () => [{ cwd: '/tmp/cantilune-test-space' }] } as never)
+      h.ctx.provide('residentBindings' as never, {
+        boundResidentId: (sid: string) => boundPairs.find(([s]) => s === sid)?.[1],
+        registerSessionBinding: (sid: string, rid: string) => {
+          boundPairs.push([sid, rid])
+          return () => {}
+        },
+      } as never)
+      h.ctx.provide('agents' as never, {
+        get: (sid: string) => liveAgents.get(sid),
+        create: async (opts: { sessionId: string; meta?: { cwd?: string } }) => {
+          createdSessions.push({ sessionId: opts.sessionId, ...(opts.meta?.cwd === undefined ? {} : { cwd: opts.meta.cwd }) })
+          const agentObj = {
+            id: opts.sessionId,
+            followup: (msg: { content: readonly { text: string }[]; source: Record<string, unknown> }) => {
+              dispatchedMessages.push({ sessionId: opts.sessionId, text: msg.content[0]?.text ?? '', source: msg.source })
+            },
+          }
+          liveAgents.set(opts.sessionId, agentObj)
+          return { agent: agentObj }
+        },
+      } as never)
+
+      const agentActor = h.agent('full')
+      const proj = await h.domain.act('createProject', { name: 'AgentOps', description: 'Autonomous shipping' }, agentActor)
+      expect(proj.ok).toBe(true)
+      const projectId = proj.ok ? (proj.value as string) : ''
+      expect((await h.domain.act('updateProject', { id: projectId, patch: { lead: 'full' } }, agentActor)).ok).toBe(true)
+      expect((await h.domain.act('createMilestone', { project: projectId, title: 'M1', at: 20010 }, agentActor)).ok).toBe(true)
+
+      const task = await h.domain.act('createTask', { title: 'Automate release', project: projectId, assignee: 'full', desc: 'Ship v7 cleanly' }, agentActor)
+      expect(task.ok).toBe(true)
+      const taskId = task.ok ? (task.value as string) : ''
+      expect((await h.domain.act('addSubtask', { id: taskId, title: 'Run smoke tests' }, agentActor)).ok).toBe(true)
+      expect((await h.domain.act('toggleSubtask', { id: taskId, index: 0, done: true }, agentActor)).ok).toBe(true)
+
+      const started = await h.domain.act('startRun', { id: 'run-live-1', task: taskId, agent: 'full' }, agentActor)
+      expect(started.ok).toBe(true)
+      const launchedSession = started.ok ? (started.value as { session?: string }).session : undefined
+      expect(typeof launchedSession).toBe('string')
+      expect(createdSessions).toEqual([{ sessionId: launchedSession!, cwd: '/tmp/cantilune-test-space' }])
+      expect(boundPairs).toContainEqual([launchedSession!, 'full'])
+      expect(h.domain.get('run', EntityId('run-live-1'), agentActor)?.['session']).toBe(launchedSession)
+      expect(h.domain.get('task', EntityId(taskId), agentActor)?.['sessionId']).toBe(launchedSession)
+      expect(h.domain.query('block', {}, agentActor).items.some(b => b['run'] === 'run-live-1' && b['session'] === launchedSession)).toBe(true)
+
+      // Allow microtask prompt dispatch to flush
+      await Promise.resolve()
+      expect(dispatchedMessages).toHaveLength(1)
+      expect(dispatchedMessages[0]!.sessionId).toBe(launchedSession)
+      expect(dispatchedMessages[0]!.text).toContain('Automate release')
+      expect(dispatchedMessages[0]!.text).toContain('Ship v7 cleanly')
+      expect(dispatchedMessages[0]!.text).toContain('Run smoke tests')
+      expect(dispatchedMessages[0]!.text).toContain('run-live-1')
+
+      // updateRun persists a rebound session on run, block, and task
+      const updated = await h.domain.act('updateRun', { id: 'run-live-1', session: 'ses-rebound-99' }, agentActor)
+      expect(updated.ok).toBe(true)
+      expect(h.domain.get('run', EntityId('run-live-1'), agentActor)?.['session']).toBe('ses-rebound-99')
+      expect(h.domain.get('task', EntityId(taskId), agentActor)?.['sessionId']).toBe('ses-rebound-99')
+      expect(h.domain.query('block', {}, agentActor).items.some(b => b['run'] === 'run-live-1' && b['session'] === 'ses-rebound-99')).toBe(true)
+
+      // Agent operating calendar blocks (createBlock with session, moveBlock, updateBlock, deleteBlock)
+      const blk = await h.domain.act('createBlock', {
+        title: 'Scheduled agent sweep', day: 20005, from: 10, to: 11, who: 'full', kind: 'run', state: 'planned', session: 'ses-blk-1',
+      }, agentActor)
+      expect(blk.ok).toBe(true)
+      const blkId = blk.ok ? (blk.value as string) : ''
+      expect(h.domain.get('block', EntityId(blkId), agentActor)?.['session']).toBe('ses-blk-1')
+      expect((await h.domain.act('moveBlock', { id: blkId, day: 20006, from: 14 }, agentActor)).ok).toBe(true)
+      expect(h.domain.get('block', EntityId(blkId), agentActor)).toMatchObject({ day: 20006, from: 14, to: 15 })
+      expect((await h.domain.act('deleteBlock', { id: blkId }, agentActor)).ok).toBe(true)
+    } finally {
+      await h.ctx.fiber.dispose()
+    }
+  })
+
+  it('resolveSpaceWorkspaceDir reads WorkspaceRecord.path and prefers space mountWorkspaceId', async () => {
+    const h = await setup()
+    try {
+      const wsDefault = { id: 'ws-default', path: '/srv/default-repo' }
+      const wsMounted = { id: 'ws-mounted', path: '/srv/mounted-repo' }
+      const byId = new Map([
+        [wsDefault.id, wsDefault],
+        [wsMounted.id, wsMounted],
+      ])
+      h.ctx.provide('workspaceRegistry' as never, {
+        get: (id: string) => byId.get(id),
+        list: () => [wsDefault, wsMounted],
+      } as never)
+
+      // Without a space mount, uses the first workspace's `.path`.
+      expect(resolveSpaceWorkspaceDir(h.ctx, h.space.id)).toBe('/srv/default-repo')
+
+      // With space mountWorkspaceId set, resolves the mounted workspace's `.path`.
+      await h.registry.setMount(h.space.id, 'ws-mounted')
+      expect(resolveSpaceWorkspaceDir(h.ctx, h.space.id)).toBe('/srv/mounted-repo')
+    } finally {
+      await h.ctx.fiber.dispose()
+    }
+  })
+
+  it('creates a visible product Session with workspace, binding, title, and prompt instead of hidden residents.openThread', async () => {
+    const h = await setup()
+    try {
+      const openThread = vi.fn(async () => ({ id: 'hidden-thread-99' }))
+      Object.assign(h.ctx.residents, { openThread })
+      const sessionCreates: Array<{ workspaceId?: string; cwd?: string }> = []
+      const sessionRenames: Array<{ sessionId: string; title: string }> = []
+      const boundActions: Array<{ sessionId: string; agent: string; title?: string }> = []
+      const dispatched: Array<{ sessionId: string; text: string }> = []
+      const liveAgents = new Map<string, {
+        id: string
+        status: string
+        followup: (msg: { content: readonly { text: string }[] }) => void
+      }>()
+
+      await h.registry.setMount(h.space.id, 'ws-prod')
+      const wsProd = { id: 'ws-prod', path: '/repo/product' }
+      h.ctx.provide('workspaceRegistry' as never, {
+        get: (id: string) => (id === 'ws-prod' ? wsProd : undefined),
+        list: () => [wsProd],
+      } as never)
+      h.ctx.provide('sessionController' as never, {
+        create: async (req: { workspaceId?: string; cwd?: string }) => {
+          sessionCreates.push(req)
+          const sid = 'ses-visible-1'
+          liveAgents.set(sid, {
+            id: sid,
+            status: 'idle',
+            followup: (msg) => { dispatched.push({ sessionId: sid, text: msg.content[0]?.text ?? '' }) },
+          })
+          return { sessionId: sid }
+        },
+        rename: async (req: { sessionId: string; title: string }) => {
+          sessionRenames.push(req)
+          return { title: req.title, seq: 1 }
+        },
+      } as never)
+      h.ctx.provide('agents' as never, {
+        get: (sid: string) => liveAgents.get(sid),
+      } as never)
+      h.domain.registerAction('bindSessionAgent', {
+        authority: 'routine',
+        input: z.object({ sessionId: z.string(), agent: z.string(), title: z.string().optional() }),
+        plan(input: { sessionId: string; agent: string; title?: string }) {
+          return {
+            target: { kind: 'session', id: EntityId(input.sessionId), label: input.title ?? input.agent },
+            text: { key: 'session.agent-bound', params: { agent: input.agent } },
+            apply: () => {
+              boundActions.push(input)
+              return { value: input.sessionId, patches: [] }
+            },
+          }
+        },
+      } as never)
+
+      const actor = h.human(h.owner)
+      const proj = await h.domain.act('createProject', { name: 'Launch' }, actor)
+      const projectId = proj.ok ? (proj.value as string) : ''
+      const task = await h.domain.act('createTask', { title: '测试', project: projectId, assignee: 'full' }, actor)
+      const taskId = task.ok ? (task.value as string) : ''
+
+      const started = await h.domain.act('startRun', { id: 'run-prod-1', task: taskId, agent: 'full' }, actor)
+      expect(started.ok).toBe(true)
+      expect(openThread).not.toHaveBeenCalled()
+      expect(sessionCreates).toEqual([{ workspaceId: 'ws-prod' }])
+      expect(boundActions).toEqual([{ sessionId: 'ses-visible-1', agent: 'full', title: `${taskId}: 测试` }])
+      expect(sessionRenames).toEqual([{ sessionId: 'ses-visible-1', title: `${taskId}: 测试` }])
+      expect(h.domain.get('run', EntityId('run-prod-1'), actor)?.['session']).toBe('ses-visible-1')
+
+      await Promise.resolve()
+      expect(dispatched).toHaveLength(1)
+      expect(dispatched[0]!.sessionId).toBe('ses-visible-1')
+      expect(dispatched[0]!.text).toContain(`Task ${taskId}: 测试`)
+    } finally {
+      await h.ctx.fiber.dispose()
+    }
+  })
+
+  it('settles RunRecord and linked calendar blocks on session/event turn/end, turn/error, and agent/disposed', async () => {
+    const h = await setup()
+    try {
+      const actor = h.human(h.owner)
+      const emit = h.ctx.emit.bind(h.ctx) as (event: string, ...args: unknown[]) => void
+
+      expect((await h.domain.act('startRun', { id: 'run-ok', agent: 'full', session: 'ses-ok', title: 'Clean turn' }, actor)).ok).toBe(true)
+      expect((await h.domain.act('startRun', { id: 'run-err', agent: 'full', session: 'ses-err', title: 'Errored turn' }, actor)).ok).toBe(true)
+      expect((await h.domain.act('startRun', { id: 'run-abort', agent: 'full', session: 'ses-abort', title: 'Aborted turn' }, actor)).ok).toBe(true)
+      expect((await h.domain.act('startRun', { id: 'run-disp', agent: 'full', session: 'ses-disp', title: 'Disposed agent' }, actor)).ok).toBe(true)
+
+      emit('session/event', { id: 'ses-ok' }, { type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } })
+      emit('session/event', { id: 'ses-err' }, { type: 'turn/error', data: { turn: 1, error: 'rate limit' } })
+      emit('session/event', { id: 'ses-abort' }, { type: 'turn/end', data: { turn: 1, reason: { kind: 'aborted' } } })
+      emit('agent/disposed', { agent: { id: 'ses-disp' } })
+
+      // Flush serialized settlement queue
+      await new Promise<void>((resolve) => { setTimeout(resolve, 20) })
+
+      expect(h.domain.get('run', EntityId('run-ok'), actor)?.['status']).toBe('done')
+      expect(h.domain.query('block', {}, actor).items.some(b => b['run'] === 'run-ok' && b['state'] === 'done')).toBe(true)
+
+      expect(h.domain.get('run', EntityId('run-err'), actor)?.['status']).toBe('stopped')
+      expect(h.domain.query('block', {}, actor).items.some(b => b['run'] === 'run-err' && b['state'] === 'canceled')).toBe(true)
+
+      expect(h.domain.get('run', EntityId('run-abort'), actor)?.['status']).toBe('stopped')
+      expect(h.domain.query('block', {}, actor).items.some(b => b['run'] === 'run-abort' && b['state'] === 'canceled')).toBe(true)
+
+      expect(h.domain.get('run', EntityId('run-disp'), actor)?.['status']).toBe('stopped')
+      expect(h.domain.query('block', {}, actor).items.some(b => b['run'] === 'run-disp' && b['state'] === 'canceled')).toBe(true)
+    } finally {
+      await h.ctx.fiber.dispose()
+    }
+  })
+
+  it('sweeps orphaned persisted running runs to stopped on startup while keeping actively running live sessions', async () => {
+    const restartCtx = new Context()
+    try {
+      await mountMemoryStorageDomain(restartCtx)
+      const spaceId = 'space-restart'
+      // Pre-seed persisted runs directly into storageDomain before workspace-work starts up.
+      const seedDomain = await restartCtx.storageDomain.open(workDomainSpec)
+      const zombieNoAgent = { id: 'run-zombie-1', spaceId, agent: 'full', title: 'Stale task', session: 'ses-dead-1', status: 'running' as const, startedAt: 10, rev: 1 }
+      const zombieIdleAgent = { id: 'run-zombie-2', spaceId, agent: 'full', title: 'Idle task', session: 'ses-idle-2', status: 'running' as const, startedAt: 20, rev: 1 }
+      const activeRun = { id: 'run-active-3', spaceId, agent: 'full', title: 'Live task', session: 'ses-live-3', status: 'running' as const, startedAt: 30, rev: 1 }
+      const zombieBlock = { id: 'b-zombie-1', spaceId, title: 'Stale task', day: 20000, from: 11, to: 12, who: 'full', kind: 'run' as const, state: 'running' as const, run: 'run-zombie-1', session: 'ses-dead-1', rev: 1 }
+      await new Changes(seedDomain)
+        .put('run', ACCESS.run, undefined, zombieNoAgent)
+        .put('run', ACCESS.run, undefined, zombieIdleAgent)
+        .put('run', ACCESS.run, undefined, activeRun)
+        .put('block', ACCESS.block, undefined, zombieBlock)
+        .apply(null)
+      await seedDomain.close()
+
+      const announcements: Array<{ spaceId: string; patches: readonly unknown[] }> = []
+      const adapters = new Map<string, { get(id: EntityId, actor: { kind: 'human'; id: string; spaceId: string }): Record<string, unknown> | undefined }>()
+      restartCtx.provide('workspaceDomain', {
+        registerKind: (kind: string, adapter: { get(id: EntityId, actor: { kind: 'human'; id: string; spaceId: string }): Record<string, unknown> | undefined }) => {
+          adapters.set(kind, adapter)
+          return () => { adapters.delete(kind) }
+        },
+        registerAction: () => () => {},
+        listActions: () => [],
+        announce: (targetSpace: string, patches: readonly unknown[]) => { announcements.push({ spaceId: targetSpace, patches }) },
+      } as never)
+      restartCtx.provide('agents' as never, {
+        get: (sid: string) => {
+          if (sid === 'ses-idle-2') return { id: sid, status: 'idle' }
+          if (sid === 'ses-live-3') return { id: sid, status: 'running' }
+          return undefined
+        },
+      } as never)
+      await restartCtx.plugin({ name: 'workspace-work-restart', inject: workInject, apply: workApply, Config: workConfig }, workConfig({})).await()
+
+      const viewer = { kind: 'human' as const, id: 'owner-1', spaceId }
+      expect(adapters.get('run')?.get(EntityId('run-zombie-1'), viewer)?.['status']).toBe('stopped')
+      expect(adapters.get('block')?.get(EntityId('b-zombie-1'), viewer)?.['state']).toBe('canceled')
+      expect(adapters.get('run')?.get(EntityId('run-zombie-2'), viewer)?.['status']).toBe('stopped')
+      expect(adapters.get('run')?.get(EntityId('run-active-3'), viewer)?.['status']).toBe('running')
+      expect(announcements.length).toBeGreaterThanOrEqual(2)
+    } finally {
+      await restartCtx.fiber.dispose()
+    }
+  })
+
+  it('resolves human-readable run and calendar block titles for UUID agents, linked sessions, and UUID-prefixed inputs', async () => {
+    const h = await setup()
+    try {
+      const residentUuid = 'a266921a-db47-44a9-b873-84c52a167502'
+      const unknownUuid = '11111111-2222-3333-4444-555555555555'
+      const prevGet = h.ctx.residents.get.bind(h.ctx.residents)
+      vi.spyOn(h.ctx.residents, 'get').mockImplementation((id: string) => {
+        if (id === residentUuid) {
+          return {
+            name: 'Scout',
+            state: 'active',
+            charter: { personaPage: { spaceId: h.space.id }, autonomy: { 'write-domain': 3, task: 3, workforce: 3 } },
+          } as never
+        }
+        return prevGet(id as never)
+      })
+      const liveSessionMap = new Map<string, { readonly id: string }>([
+        ['ses-named-1', { id: 'ses-named-1' }],
+        ['ses-generic-2', { id: 'ses-generic-2' }],
+      ])
+      h.ctx.provide('sessions' as never, { get: (sid: string) => liveSessionMap.get(sid) } as never)
+      h.ctx.provide('sessionTitle' as never, {
+        get: (session: { id: string }) => {
+          if (session.id === 'ses-named-1') return { title: '排查登录超时' }
+          if (session.id === 'ses-generic-2') return { title: '新会话' }
+          return undefined
+        },
+      } as never)
+
+      const actor = h.human(h.owner)
+      const proj = await h.domain.act('createProject', { name: 'Ops' }, actor)
+      const projectId = proj.ok ? (proj.value as string) : ''
+      const task = await h.domain.act('createTask', { title: '测试', project: projectId, assignee: residentUuid }, actor)
+      const taskId = task.ok ? (task.value as string) : ''
+
+      // 1. UUID agent + task without explicit title -> clean task title, never raw UUID.
+      const taskRun = await h.domain.act('startRun', { id: 'run-uuid-task', agent: residentUuid, task: taskId }, actor)
+      expect(taskRun.ok).toBe(true)
+      expect(h.domain.get('run', EntityId('run-uuid-task'), actor)?.['title']).toBe(`${taskId}: 测试`)
+      expect(h.domain.query('block', {}, actor).items.find(b => b['run'] === 'run-uuid-task')?.['title']).toBe(`${taskId}: 测试`)
+
+      // 2. UUID agent + linked Session with real title -> prefers linked Session title on both run & block.
+      const namedSessionRun = await h.domain.act('startRun', {
+        id: 'run-uuid-session', agent: residentUuid, task: taskId, session: 'ses-named-1',
+      }, actor)
+      expect(namedSessionRun.ok).toBe(true)
+      expect(h.domain.get('run', EntityId('run-uuid-session'), actor)?.['title']).toBe('排查登录超时')
+      expect(h.domain.query('block', {}, actor).items.find(b => b['run'] === 'run-uuid-session')?.['title']).toBe('排查登录超时')
+
+      // 3. Generic placeholder session title ('新会话') is ignored in favor of clean task title.
+      const genericSessionRun = await h.domain.act('startRun', {
+        id: 'run-generic-session', agent: residentUuid, task: taskId, session: 'ses-generic-2',
+      }, actor)
+      expect(genericSessionRun.ok).toBe(true)
+      expect(h.domain.get('run', EntityId('run-generic-session'), actor)?.['title']).toBe(`${taskId}: 测试`)
+
+      // 4. UUID agent without task -> uses Resident display name, never raw UUID; unknown UUID falls back to 'Agent: run'.
+      const residentNoTask = await h.domain.act('startRun', { id: 'run-resident-only', agent: residentUuid }, actor)
+      expect(residentNoTask.ok).toBe(true)
+      expect(h.domain.get('run', EntityId('run-resident-only'), actor)?.['title']).toBe('Scout: run')
+
+      const unknownNoTask = await h.domain.act('startRun', { id: 'run-unknown-uuid', agent: unknownUuid }, actor)
+      expect(unknownNoTask.ok).toBe(true)
+      expect(h.domain.get('run', EntityId('run-unknown-uuid'), actor)?.['title']).toBe('Agent: run')
+
+      // 5. Explicit UUID-prefixed title replaces UUID with Resident name.
+      const prefixedRun = await h.domain.act('startRun', {
+        id: 'run-prefixed', agent: residentUuid, title: `${residentUuid}: 自定义巡检`,
+      }, actor)
+      expect(prefixedRun.ok).toBe(true)
+      expect(h.domain.get('run', EntityId('run-prefixed'), actor)?.['title']).toBe('Scout: 自定义巡检')
+      expect(h.domain.query('block', {}, actor).items.find(b => b['run'] === 'run-prefixed')?.['title']).toBe('Scout: 自定义巡检')
+    } finally {
+      await h.ctx.fiber.dispose()
+    }
+  })
+
+  it('propagates session/title events to linked RunRecord and Calendar BlockRecord while ignoring opaque or generic titles', async () => {
+    const h = await setup()
+    try {
+      const actor = h.human(h.owner)
+      const emit = h.ctx.emit.bind(h.ctx) as (event: string, ...args: unknown[]) => void
+      const started = await h.domain.act('startRun', {
+        id: 'run-sync-1', agent: 'full', session: 'ses-rename-1', title: 'CAN-1: 初始标题',
+      }, actor)
+      expect(started.ok).toBe(true)
+
+      // Opaque / generic / empty title events must be ignored.
+      emit('session/event', { id: 'ses-rename-1' }, { type: 'session/title', data: { title: '新会话' } })
+      emit('session/event', { id: 'ses-rename-1' }, { type: 'session/title', data: { title: 'New session' } })
+      emit('session/event', { id: 'ses-rename-1' }, { type: 'session/title', data: { title: 'a266921a-db47-44a9-b873-84c52a167502' } })
+      emit('session/event', { id: 'ses-rename-1' }, { type: 'session/title', data: { title: 'ses-1234-abcd' } })
+      await new Promise<void>((resolve) => { setTimeout(resolve, 20) })
+      expect(h.domain.get('run', EntityId('run-sync-1'), actor)?.['title']).toBe('CAN-1: 初始标题')
+      expect(h.domain.query('block', {}, actor).items.find(b => b['run'] === 'run-sync-1')?.['title']).toBe('CAN-1: 初始标题')
+
+      // Real renamed Session title propagates to both RunRecord and Calendar BlockRecord and announces patches.
+      const beforeChanges = h.changes.length
+      emit('session/event', { id: 'ses-rename-1' }, { type: 'session/title', data: { title: '修复日历会话名称同步' } })
+      await new Promise<void>((resolve) => { setTimeout(resolve, 20) })
+      expect(h.domain.get('run', EntityId('run-sync-1'), actor)?.['title']).toBe('修复日历会话名称同步')
+      expect(h.domain.query('block', {}, actor).items.find(b => b['run'] === 'run-sync-1')?.['title']).toBe('修复日历会话名称同步')
+      expect(h.changes.length).toBeGreaterThan(beforeChanges)
+    } finally {
+      await h.ctx.fiber.dispose()
+    }
+  })
+
+  it('heals persisted UUID-prefixed and opaque run and block titles on startup', async () => {
+    const healCtx = new Context()
+    try {
+      await mountMemoryStorageDomain(healCtx)
+      const spaceId = 'space-heal'
+      const agentUuid = 'a266921a-db47-44a9-b873-84c52a167502'
+      const seedDomain = await healCtx.storageDomain.open(workDomainSpec)
+      const taskRow = {
+        id: 'CAN-7', spaceId, title: '测试', status: 'progress' as const, prio: 2, assignee: agentUuid,
+        project: 'p1', labels: [], start: null, due: null, created: 20000, rev: 1,
+      }
+      const legacyRunWithSession = {
+        id: 'run-legacy-1', spaceId, agent: agentUuid, task: 'CAN-7', session: 'ses-legacy-1',
+        title: `${agentUuid}: 测试`, status: 'done' as const, startedAt: 100, rev: 1,
+      }
+      const legacyBlockWithSession = {
+        id: 'b-legacy-1', spaceId, title: `${agentUuid}: 测试`, day: 20000, from: 11, to: 12,
+        who: agentUuid, kind: 'run' as const, state: 'done' as const, run: 'run-legacy-1', task: 'CAN-7', session: 'ses-legacy-1', rev: 1,
+      }
+      const legacyOpaqueBlock = {
+        id: 'b-legacy-2', spaceId, title: 'session-deadbeef', day: 20000, from: 13, to: 14,
+        who: agentUuid, kind: 'run' as const, state: 'done' as const, task: 'CAN-7', rev: 1,
+      }
+      const legacyUuidNoTask = {
+        id: 'run-legacy-3', spaceId, agent: agentUuid,
+        title: `${agentUuid}: 自动巡检`, status: 'done' as const, startedAt: 200, rev: 1,
+      }
+      const healthyBlock = {
+        id: 'b-healthy', spaceId, title: 'Sprint planning', day: 20000, from: 9, to: 10,
+        who: 'owner-1', kind: 'meeting' as const, rev: 1,
+      }
+      await new Changes(seedDomain)
+        .put('task', ACCESS.task, undefined, taskRow)
+        .put('run', ACCESS.run, undefined, legacyRunWithSession)
+        .put('block', ACCESS.block, undefined, legacyBlockWithSession)
+        .put('block', ACCESS.block, undefined, legacyOpaqueBlock)
+        .put('run', ACCESS.run, undefined, legacyUuidNoTask)
+        .put('block', ACCESS.block, undefined, healthyBlock)
+        .apply(null)
+      await seedDomain.close()
+
+      const announcements: Array<{ spaceId: string; patches: readonly unknown[] }> = []
+      const adapters = new Map<string, { get(id: EntityId, actor: { kind: 'human'; id: string; spaceId: string }): Record<string, unknown> | undefined }>()
+      healCtx.provide('workspaceDomain', {
+        registerKind: (kind: string, adapter: { get(id: EntityId, actor: { kind: 'human'; id: string; spaceId: string }): Record<string, unknown> | undefined }) => {
+          adapters.set(kind, adapter)
+          return () => { adapters.delete(kind) }
+        },
+        registerAction: () => () => {},
+        listActions: () => [],
+        query: (kind: string) => {
+          if (kind === 'session') {
+            return { items: [{ id: 'ses_work_1', sessionId: 'ses-legacy-1', title: '真实会话名称' }], nextCursor: null }
+          }
+          return { items: [], nextCursor: null }
+        },
+        announce: (targetSpace: string, patches: readonly unknown[]) => { announcements.push({ spaceId: targetSpace, patches }) },
+      } as never)
+      healCtx.provide('residents' as never, {
+        get: (id: string) => (id === agentUuid ? { name: '小助手' } : undefined),
+      } as never)
+
+      await healCtx.plugin({ name: 'workspace-work-heal', inject: workInject, apply: workApply, Config: workConfig }, workConfig({})).await()
+
+      const viewer = { kind: 'human' as const, id: 'owner-1', spaceId }
+      expect(adapters.get('run')?.get(EntityId('run-legacy-1'), viewer)?.['title']).toBe('真实会话名称')
+      expect(adapters.get('block')?.get(EntityId('b-legacy-1'), viewer)?.['title']).toBe('真实会话名称')
+      expect(adapters.get('block')?.get(EntityId('b-legacy-2'), viewer)?.['title']).toBe('CAN-7: 测试')
+      expect(adapters.get('run')?.get(EntityId('run-legacy-3'), viewer)?.['title']).toBe('小助手: 自动巡检')
+      expect(adapters.get('block')?.get(EntityId('b-healthy'), viewer)?.['title']).toBe('Sprint planning')
+      expect(announcements.length).toBeGreaterThanOrEqual(1)
+    } finally {
+      await healCtx.fiber.dispose()
+    }
+  })
+
+  it('sanitizes opaque and UUID-prefixed titles in createBlock, updateBlock, schedules, automations, and startup healing', async () => {
+    const h = await setup()
+    try {
+      const residentUuid = 'a266921a-db47-44a9-b873-84c52a167502'
+      const prevGet = h.ctx.residents.get.bind(h.ctx.residents)
+      vi.spyOn(h.ctx.residents, 'get').mockImplementation((id: string) => {
+        if (id === residentUuid) {
+          return {
+            name: 'Scout',
+            state: 'active',
+            charter: { personaPage: { spaceId: h.space.id }, autonomy: { 'write-domain': 3, task: 3, workforce: 3 } },
+          } as never
+        }
+        return prevGet(id as never)
+      })
+      const actor = h.human(h.owner)
+      const proj = await h.domain.act('createProject', { name: 'Ops' }, actor)
+      const projectId = proj.ok ? (proj.value as string) : ''
+      const task = await h.domain.act('createTask', { title: 'Daily check', project: projectId, assignee: residentUuid }, actor)
+      const taskId = task.ok ? (task.value as string) : ''
+
+      // createBlock / updateBlock never store raw UUID, run_xxx, or ses_xxx titles.
+      const blkRunOpaque = await h.domain.act('createBlock', {
+        title: 'run_deadbeef01', day: 20001, from: 9, to: 10, who: residentUuid, kind: 'run', task: taskId,
+      }, actor)
+      expect(blkRunOpaque.ok).toBe(true)
+      const blkId1 = blkRunOpaque.ok ? (blkRunOpaque.value as string) : ''
+      expect(h.domain.get('block', EntityId(blkId1), actor)?.['title']).toBe(`${taskId}: Daily check`)
+
+      const blkSesOpaque = await h.domain.act('createBlock', {
+        title: 'ses_abcdef99', day: 20001, from: 10, to: 11, who: residentUuid, kind: 'run',
+      }, actor)
+      expect(blkSesOpaque.ok).toBe(true)
+      const blkId2 = blkSesOpaque.ok ? (blkSesOpaque.value as string) : ''
+      expect(h.domain.get('block', EntityId(blkId2), actor)?.['title']).toBe('Scout: run')
+
+      const blkUpdated = await h.domain.act('updateBlock', {
+        id: blkId2,
+        patch: { title: `${residentUuid}: 巡检报表` },
+      }, actor)
+      expect(blkUpdated.ok).toBe(true)
+      expect(h.domain.get('block', EntityId(blkId2), actor)?.['title']).toBe('Scout: 巡检报表')
+
+      // createSchedule / updateSchedule / createAutomation / updateAutomation sanitize opaque & UUID-prefixed titles.
+      const scCreated = await h.domain.act('createSchedule', {
+        id: 'sc-clean-1', title: `${residentUuid}: 早报汇总`, owner: residentUuid, every: 'Daily 09:00',
+      }, actor)
+      expect(scCreated.ok).toBe(true)
+      expect(h.domain.get('schedule', EntityId('sc-clean-1'), actor)?.['title']).toBe('Scout: 早报汇总')
+
+      const scUpdated = await h.domain.act('updateSchedule', {
+        id: 'sc-clean-1', patch: { title: 'run_8899aabb' },
+      }, actor)
+      expect(scUpdated.ok).toBe(true)
+      expect(h.domain.get('schedule', EntityId('sc-clean-1'), actor)?.['title']).toBe('Scout: run')
+
+      const auCreated = await h.domain.act('createAutomation', {
+        id: 'au-clean-1', title: 'ses_abc12345', owner: residentUuid, trigger: 'webhook:deploy',
+      }, actor)
+      expect(auCreated.ok).toBe(true)
+      expect(h.domain.get('automation', EntityId('au-clean-1'), actor)?.['title']).toBe('Scout: run')
+
+      const auUpdated = await h.domain.act('updateAutomation', {
+        id: 'au-clean-1', patch: { title: `${residentUuid}: 告警分流` },
+      }, actor)
+      expect(auUpdated.ok).toBe(true)
+      expect(h.domain.get('automation', EntityId('au-clean-1'), actor)?.['title']).toBe('Scout: 告警分流')
+
+      // createBlock linked to an automation with an opaque title inherits the clean automation title.
+      const blkLinkedAuto = await h.domain.act('createBlock', {
+        title: 'run_opaque_auto_1', day: 20001, from: 11, to: 12, who: residentUuid, kind: 'run', run: 'au-clean-1',
+      }, actor)
+      expect(blkLinkedAuto.ok).toBe(true)
+      const blkAutoId = blkLinkedAuto.ok ? (blkLinkedAuto.value as string) : ''
+      expect(h.domain.get('block', EntityId(blkAutoId), actor)?.['title']).toBe('Scout: 告警分流')
+
+      // Startup healing also repairs automation/schedule blocks with opaque run_xxx / ses_xxx titles.
+      const healCtx = new Context()
+      try {
+        await mountMemoryStorageDomain(healCtx)
+        const spaceId = 'space-auto-heal'
+        const seedDomain = await healCtx.storageDomain.open(workDomainSpec)
+        await new Changes(seedDomain)
+          .put('schedule', ACCESS.schedule, undefined, {
+            id: 'sc-heal-1', spaceId, title: `${residentUuid}: 晚间巡检`, owner: residentUuid, every: 'Daily 20:00', paused: false, rev: 1,
+          })
+          .put('block', ACCESS.block, undefined, {
+            id: 'b-auto-1', spaceId, title: 'run_998877', day: 20002, from: 20, to: 21,
+            who: residentUuid, kind: 'run', state: 'done', run: 'sc-heal-1', rev: 1,
+          })
+          .apply(null)
+        await seedDomain.close()
+
+        const adapters = new Map<string, { get(id: EntityId, viewer: { kind: 'human'; id: string; spaceId: string }): Record<string, unknown> | undefined }>()
+        healCtx.provide('workspaceDomain', {
+          registerKind: (kind: string, adapter: { get(id: EntityId, viewer: { kind: 'human'; id: string; spaceId: string }): Record<string, unknown> | undefined }) => {
+            adapters.set(kind, adapter)
+            return () => { adapters.delete(kind) }
+          },
+          registerAction: () => () => {},
+          listActions: () => [],
+          announce: () => {},
+        } as never)
+        healCtx.provide('residents' as never, {
+          get: (id: string) => (id === residentUuid ? { name: 'Scout' } : undefined),
+        } as never)
+
+        await healCtx.plugin({ name: 'workspace-work-auto-heal', inject: workInject, apply: workApply, Config: workConfig }, workConfig({})).await()
+        const viewer = { kind: 'human' as const, id: 'owner-1', spaceId }
+        expect(adapters.get('schedule')?.get(EntityId('sc-heal-1'), viewer)?.['title']).toBe('Scout: 晚间巡检')
+        expect(adapters.get('block')?.get(EntityId('b-auto-1'), viewer)?.['title']).toBe('Scout: 晚间巡检')
+      } finally {
+        await healCtx.fiber.dispose()
+      }
+    } finally {
+      await h.ctx.fiber.dispose()
+    }
+  })
+
+  it('notifies collabCoordinator.executeWorkNode on startRun and syncs completed wave steps into task.subs without clobbering user subtasks', async () => {
+    const h = await setup()
+    try {
+      const workNodes: Array<Record<string, unknown>> = []
+      const waveListeners = new Set<(wave: {
+        readonly spaceId: string
+        readonly threadId: string
+        readonly sourceKind: 'task' | 'goal' | 'group' | 'dm' | 'session'
+        readonly sourceId: string
+        readonly steps: readonly { readonly title: string; readonly status: string }[]
+      }) => void>()
+      h.ctx.provide('collabCoordinator' as never, {
+        executeWorkNode: vi.fn(async (node: Record<string, unknown>) => {
+          workNodes.push(node)
+        }),
+        onWaveChange: (listener: (wave: {
+          readonly spaceId: string
+          readonly threadId: string
+          readonly sourceKind: 'task' | 'goal' | 'group' | 'dm' | 'session'
+          readonly sourceId: string
+          readonly steps: readonly { readonly title: string; readonly status: string }[]
+        }) => void) => {
+          waveListeners.add(listener)
+          return () => { waveListeners.delete(listener) }
+        },
+      } as never)
+
+      const actor = h.human(h.owner)
+      const proj = await h.domain.act('createProject', { name: 'SwarmOps' }, actor)
+      const projectId = proj.ok ? (proj.value as string) : ''
+      const createdTask = await h.domain.act('createTask', {
+        title: 'Launch v7',
+        desc: 'Coordinate release checks and publish notes',
+        project: projectId,
+        assignee: 'full',
+        subs: [
+          { title: 'User authored checklist', done: false },
+          { title: 'Run integration tests', done: false },
+          { title: 'Already done by human', done: true },
+        ],
+      }, actor)
+      expect(createdTask.ok).toBe(true)
+      const taskId = createdTask.ok ? (createdTask.value as string) : ''
+
+      const started = await h.domain.act('startRun', {
+        id: 'run-worknode-1', task: taskId, agent: 'full', session: 'ses-wave-1',
+      }, actor)
+      expect(started.ok).toBe(true)
+      expect(workNodes).toEqual([
+        expect.objectContaining({
+          spaceId: h.space.id,
+          sourceKind: 'task',
+          sourceId: taskId,
+          sourceLabel: `${taskId}: Launch v7`,
+          title: `${taskId}: Launch v7`,
+          objective: 'Coordinate release checks and publish notes',
+          author: { kind: 'human', principal: h.owner },
+          assignees: [{ kind: 'agent', resident: 'full' }],
+          leadAgentId: 'full',
+          threadId: 'ses-wave-1',
+          parentWorkNodeId: projectId,
+        }),
+      ])
+
+      // Emit team/task and team/wave completed step events on the linked Session.
+      const emit = h.ctx.emit.bind(h.ctx) as (event: string, ...args: unknown[]) => void
+      emit('session/event', { id: 'ses-wave-1' }, {
+        type: 'team/task',
+        data: { version: 2, teamId: 'ses-wave-1', task: { id: 't1', subject: 'Run integration tests', status: 'completed' } },
+      })
+      emit('session/event', { id: 'ses-wave-1' }, {
+        type: 'team/wave',
+        data: {
+          version: 2,
+          teamId: 'ses-wave-1',
+          wave: {
+            id: 'wave-1',
+            label: 'Verification wave',
+            status: 'completed',
+            taskIds: ['t1', 't2'],
+            completedSteps: ['Publish release notes', 'run_ignored_opaque'],
+          },
+        },
+      })
+      // Also verify collabCoordinator.onWaveChange syncs completed steps directly for task waves.
+      for (const listener of waveListeners) {
+        listener({
+          spaceId: h.space.id,
+          threadId: 'ses-wave-1',
+          sourceKind: 'task',
+          sourceId: taskId,
+          steps: [
+            { title: 'Verify staging smoke', status: 'done' },
+            { title: 'Pending follow-up', status: 'running' },
+          ],
+        })
+      }
+      await new Promise<void>((resolve) => { setTimeout(resolve, 25) })
+
+      const syncedTask = h.domain.get('task', EntityId(taskId), actor)
+      expect(syncedTask?.['subs']).toEqual([
+        { title: 'User authored checklist', done: false },
+        { title: 'Run integration tests', done: true },
+        { title: 'Already done by human', done: true },
+        { title: 'Publish release notes', done: true },
+        { title: 'Verify staging smoke', done: true },
+      ])
     } finally {
       await h.ctx.fiber.dispose()
     }

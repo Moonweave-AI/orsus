@@ -28,7 +28,7 @@ export const milestone = (patch: Partial<MilestoneEntity> = {}): MilestoneEntity
 })
 
 type Status = 'idle' | 'loading' | 'ready' | 'error'
-type KindName = 'project' | 'task' | 'milestone' | 'block' | 'label' | 'view'
+type KindName = 'project' | 'task' | 'milestone' | 'block' | 'label' | 'view' | 'person' | 'inbox' | 'run' | 'comment' | 'attachment' | 'doc'
 type Kinds = Partial<Record<KindName, { items: readonly unknown[]; status: Status }>>
 
 /** The state the store publishes for the given per-kind items and load states. */
@@ -36,7 +36,10 @@ export function stateOf(kinds: Kinds): WorkspaceState {
   const view = (kind: { items: readonly unknown[]; status: Status }) => (
     { status: kind.status, refreshing: false, items: kind.items, byId: new Map() }
   )
-  return { link: 'live', kinds: Object.fromEntries(Object.entries(kinds).map(([name, kind]) => [name, view(kind)])) } as never
+  const resolved: Kinds = Object.keys(kinds).length > 0 && kinds.person === undefined
+    ? { ...kinds, person: { items: [], status: 'ready' } }
+    : kinds
+  return { link: 'live', kinds: Object.fromEntries(Object.entries(resolved).map(([name, kind]) => [name, view(kind)])) } as never
 }
 
 /** Container props over fixed kinds; `act` is a mock the test scripts. */

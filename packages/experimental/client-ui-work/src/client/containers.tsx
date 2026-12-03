@@ -31,6 +31,18 @@ export interface ContainerProps {
   readonly now: () => number
   /** Optional external subscription to open the New Task or New Project dialog. */
   readonly onCreateRequest?: ((listener: (kind: 'task' | 'project') => void) => () => void) | undefined
+  /** Optional callback updating the active project breadcrumb segment. */
+  readonly onProjectCrumb?: ((projectName: string | null) => void) | undefined
+  /** Optional callback to open an Inbox approval item. */
+  readonly openInboxItem?: ((id: string) => void) | undefined
+  /** Optional callback to navigate to the Projects panel. */
+  readonly openProjects?: (() => void) | undefined
+  /** Optional callback to navigate to the Calendar panel. */
+  readonly openCalendar?: (() => void) | undefined
+  /** Optional callback to open a workspace document by id or title. */
+  readonly openDoc?: ((ref: string) => void) | undefined
+  /** Optional callback to create/bind and open a Conversation Session for a task run. */
+  readonly openTaskSession?: WorkModel['openTaskSession'] | undefined
 }
 
 /**
@@ -44,12 +56,13 @@ export interface ContainerProps {
 export function useKinds(
   { load }: ContainerProps,
   snapshot: WorkspaceState,
-  kinds: readonly KindName[],
+  kinds: readonly string[],
   optional: readonly string[] = [],
 ): PageState {
   const key = [...kinds, ...optional].join(',')
   useEffect(() => { for (const kind of key.split(',') as KindName[]) load(kind) }, [load, key])
-  const views = kinds.map(kind => snapshot.kinds[kind]?.status)
+  const kindsRecord = snapshot.kinds as Readonly<Record<string, { readonly status: string } | undefined>>
+  const views = kinds.map(kind => kindsRecord[kind]?.status)
   if (views.includes('error')) return 'error'
   return views.every(status => status === 'ready') ? 'ready' : 'loading'
 }
@@ -61,19 +74,33 @@ export function useKinds(
  */
 export function ProjectsContainer(props: ContainerProps) {
   const snapshot = props.useSnapshot(state => state)
-  const state = useKinds(props, snapshot, ['project', 'task', 'label', 'view', 'milestone'], ['person', 'comment', 'attachment', 'run', 'inbox'])
-  const { act, t, locale, now } = props
+  const state = useKinds(props, snapshot, ['project', 'task', 'label', 'view', 'milestone', 'person'], ['comment', 'attachment', 'run', 'inbox', 'doc'])
+  const { act, t, locale, now, openInboxItem, openProjects, openCalendar, openDoc, openTaskSession } = props
   const run =
     useCallback((call: Call, force: boolean):
     Promise<StoreResult> => act(call.action, call.input as JsonValue, force ? { force } : undefined), [act])
   const { activity, undo } = props
   const model = useMemo(
-    () => buildModel(snapshot, dayOf(now()), run, t, locale, { activity, undo }),
-    [snapshot, now, run, t, locale, activity, undo],
+    () => buildModel(snapshot, dayOf(now()), run, t, locale, {
+      activity,
+      undo,
+      ...(openInboxItem === undefined ? {} : { openInboxItem }),
+      ...(openProjects === undefined ? {} : { openProjects }),
+      ...(openCalendar === undefined ? {} : { openCalendar }),
+      ...(openDoc === undefined ? {} : { openDoc }),
+      ...(openTaskSession === undefined ? {} : { openTaskSession }),
+    }),
+    [snapshot, now, run, t, locale, activity, undo, openInboxItem, openProjects, openCalendar, openDoc, openTaskSession],
   )
   return (
     <WorkProvider model={model}>
-      <ProjectsPage state={state} onRetry={props.refetch} onCreateRequest={props.onCreateRequest} />
+      <ProjectsPage
+        state={state}
+        onRetry={props.refetch}
+        onCreateRequest={props.onCreateRequest}
+        onProjectCrumb={props.onProjectCrumb}
+        openDoc={openDoc}
+      />
     </WorkProvider>
   )
 }
@@ -85,18 +112,26 @@ export function ProjectsContainer(props: ContainerProps) {
  */
 export function CalendarContainer(props: ContainerProps) {
   const snapshot = props.useSnapshot(state => state)
-  const state = useKinds(props, snapshot, ['block', 'task', 'project', 'label', 'milestone'], ['person'])
-  const { act, t, locale, now } = props
+  const state = useKinds(props, snapshot, ['block', 'task', 'project', 'label', 'milestone', 'person'], ['inbox', 'run', 'comment', 'attachment', 'doc'])
+  const { act, t, locale, now, openInboxItem, openProjects, openCalendar, openDoc, openTaskSession } = props
   const run = useCallback((call: Call, force: boolean): Promise<StoreResult> => (
     act(call.action, call.input as JsonValue, force ? { force } : undefined)
   ), [act])
   const model = useMemo(
-    () => buildModel(snapshot, dayOf(now()), run, t, locale, { activity: props.activity, undo: props.undo }),
-    [snapshot, now, run, t, locale, props.activity, props.undo],
+    () => buildModel(snapshot, dayOf(now()), run, t, locale, {
+      activity: props.activity,
+      undo: props.undo,
+      ...(openInboxItem === undefined ? {} : { openInboxItem }),
+      ...(openProjects === undefined ? {} : { openProjects }),
+      ...(openCalendar === undefined ? {} : { openCalendar }),
+      ...(openDoc === undefined ? {} : { openDoc }),
+      ...(openTaskSession === undefined ? {} : { openTaskSession }),
+    }),
+    [snapshot, now, run, t, locale, props.activity, props.undo, openInboxItem, openProjects, openCalendar, openDoc, openTaskSession],
   )
   return (
     <WorkProvider model={model}>
-      <CalendarPage state={state} onRetry={props.refetch} />
+      <CalendarPage state={state} onRetry={props.refetch} openDoc={openDoc} />
     </WorkProvider>
   )
 }

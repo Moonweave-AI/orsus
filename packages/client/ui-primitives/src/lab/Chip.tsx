@@ -1,6 +1,7 @@
 /** Lab Chip: a toggleable or removable filter chip. */
 import type { ReactNode } from 'react'
 import { IconCloseOutlineRegular } from '../icons/index.tsx'
+import { I } from './Icon.tsx'
 import type { LabForcedState, LabIcon } from './types.ts'
 import css from './lab.module.css'
 
@@ -38,7 +39,7 @@ export function Chip({ children, on, s, icon: Icon, onX, add, onClick, onRemove,
     <span className={css.chipWrap}>
       <button type="button" className={css.chip} data-on={on} data-s={s} data-v={add === true ? 'add' : undefined}
         aria-pressed={onClick !== undefined && add !== true ? on === true : undefined} aria-label={label} onClick={onClick}>
-        {Icon !== undefined && <Icon size={14} />}
+        {Icon !== undefined && <I icon={Icon} size={14} />}
         {children}
         {onX === true && (
           <span className={css.chipRemove} role="button" aria-label={removeLabel}

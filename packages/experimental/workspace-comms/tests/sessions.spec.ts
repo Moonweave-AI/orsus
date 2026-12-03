@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { setup } from './harness.ts'
 
 describe('session and checkpoint kinds', () => {
@@ -81,5 +81,201 @@ describe('session and checkpoint kinds', () => {
     const asked = await host.act(host.agent('scout'), 'requestRevert', { checkpoint: cp })
     expect(asked).toMatchObject({ ok: false, status: 'pending' })
     expect(host.domain.get('checkpoint', cp as never, actor)?.['status']).toBe('open')
+  })
+
+  it('projects running status when linked run or product session is active, and discards newer checkpoints with a backup on revert', async () => {
+    const host = await setup()
+    const actor = host.human(host.owner)
+    const session = (await host.act(actor, 'createSession', { agent: 'scout', title: 'Live', sessionId: 'sess-live' }) as { value: string }).value
+    expect(host.domain.get('session', session as never, actor)?.['status']).toBe('idle')
+
+    host.runningSessions.add('sess-live')
+    expect(host.domain.get('session', session as never, actor)?.['status']).toBe('running')
+    host.runningSessions.delete('sess-live')
+    expect(host.domain.get('session', session as never, actor)?.['status']).toBe('idle')
+
+    const disposeRun = host.domain.registerKind('run', {
+      list: () => ({ items: [{ id: 'run-1' as never, rev: 1, session, status: 'running' }], nextCursor: null }),
+      get: () => undefined,
+    })
+    expect(host.domain.get('session', session as never, actor)?.['status']).toBe('running')
+    disposeRun()
+
+    const cp1 = (await host.act(actor, 'createCheckpoint', { session, title: 'Step 1' }) as { value: string }).value
+    await new Promise(resolve => setTimeout(resolve, 10))
+    const cp2 = (await host.act(actor, 'createCheckpoint', { session, title: 'Step 2' }) as { value: string }).value
+    const reverted = await host.act(actor, 'requestRevert', { checkpoint: cp1 })
+    expect(reverted.ok).toBe(true)
+    const rawVal = reverted.ok && typeof reverted.value === 'object' && reverted.value !== null && !Array.isArray(reverted.value) ? reverted.value : {}
+    const value = { backup: String(rawVal['backup'] ?? ''), discarded: Array.isArray(rawVal['discarded']) ? rawVal['discarded'].map(String) : [] }
+    expect(value.discarded).toEqual([cp2])
+    expect(host.domain.get('checkpoint', cp1 as never, actor)?.['status']).toBe('reverted')
+    expect(host.domain.get('checkpoint', cp2 as never, actor)?.['status']).toBe('discarded')
+    expect(host.domain.get('checkpoint', value.backup as never, actor)).toMatchObject({
+      kind: 'checkpoint', status: 'open', from: cp1, title: 'Before revert to Step 1',
+    })
+
+    await host.domain.undo((reverted as { undo: { id: string } }).undo.id, actor)
+    expect(host.domain.get('checkpoint', cp1 as never, actor)?.['status']).toBe('open')
+    expect(host.domain.get('checkpoint', cp2 as never, actor)?.['status']).toBe('open')
+    expect(host.domain.get('checkpoint', value.backup as never, actor)).toBeUndefined()
+  })
+
+  it('binds and switches a session agent, upserts session rows, attaches resident charter, and handles missing residents safely', async () => {
+    const host = await setup()
+    const actor = host.human(host.owner)
+
+    // Bind an unregistered resident id safely without crashing (e.g. demo/custom workspace agent).
+    const unregistered = await host.act(actor, 'bindSessionAgent', { sessionId: 'prod-blank', agent: 'atlas', title: 'Blank session' })
+    expect(unregistered.ok).toBe(true)
+    const rowId = (unregistered as { value: string }).value
+    expect(host.domain.get('session', rowId as never, actor)).toMatchObject({ sessionId: 'prod-blank', agent: 'atlas', title: 'Blank session' })
+
+    // Rebinding the same product session updates the existing row in place and supports undo.
+    const rebound = await host.act(actor, 'bindSessionAgent', { sessionId: 'prod-blank', agent: 'scout' })
+    expect(rebound.ok).toBe(true)
+    expect((rebound as { value: string }).value).toBe(rowId)
+    expect(host.domain.get('session', rowId as never, actor)).toMatchObject({ sessionId: 'prod-blank', agent: 'scout', title: 'Blank session' })
+
+    await host.domain.undo((rebound as { undo: { id: string } }).undo.id, actor)
+    expect(host.domain.get('session', rowId as never, actor)).toMatchObject({ sessionId: 'prod-blank', agent: 'atlas' })
+
+    // Archived resident and human principals are refused.
+    expect(await host.act(actor, 'bindSessionAgent', { sessionId: 'prod-blank', agent: 'gone' })).toMatchObject({
+      ok: false, reason: { key: 'session.needs-agent' },
+    })
+    expect(await host.act(actor, 'bindSessionAgent', { sessionId: 'prod-blank', agent: host.member })).toMatchObject({
+      ok: false, reason: { key: 'session.needs-agent' },
+    })
+
+    // Attaches resident instructions and identity when a live Agent with systemPrompt is created.
+    const sections: { name: string; text: (ctx: { agent?: unknown }) => string }[] = []
+    const contexts: { name: string; text: (ctx: { agent?: unknown }) => string }[] = []
+    const fakeAgentCtx = {
+      get: (name: string) => name === 'systemPrompt' ? {
+        getSectionOrder: () => 50,
+        getContextOrder: () => 50,
+        section: (spec: { name: string; text: (ctx: { agent?: unknown }) => string }) => { sections.push(spec); return () => {} },
+        context: (spec: { name: string; text: (ctx: { agent?: unknown }) => string }) => { contexts.push(spec); return () => {} },
+      } : undefined,
+    }
+    const fakeAgent = { id: 'prod-live', status: 'idle', ctx: fakeAgentCtx }
+    await host.act(actor, 'bindSessionAgent', { sessionId: 'prod-live', agent: 'scout' })
+    host.ctx.emit('agent/created', { agent: fakeAgent as never, source: 'startup' })
+    expect(sections.some(s => s.name === 'workspace-comms:resident-instructions')).toBe(true)
+    const identityCtx = contexts.find(c => c.name === 'workspace-comms:resident-identity')
+    expect(identityCtx).toBeDefined()
+    expect(identityCtx?.text({ agent: fakeAgent })).toContain('Resident name: "Scout"')
+    expect(identityCtx?.text({ agent: { id: 'other' } })).toBe('')
+    host.ctx.emit('agent/disposed', { agent: fakeAgent as never })
+
+    // createSession with cwd succeeds cleanly even when agents.create is unavailable.
+    const withCwd = await host.act(actor, 'createSession', { agent: 'scout', title: 'Run task', cwd: '/repo/web' })
+    expect(withCwd.ok).toBe(true)
+  })
+
+  it('exposes Work Session bindings, syncs full-autonomy permission preset, and respects explicit mid-session model switches without false [model changed] notices', async () => {
+    const { Context } = await import('@moonweaveai/cordis')
+    const { default: SystemPrompt } = await import('@moonweaveai/dsh-system-prompt')
+    const { agentEvents, installModelSelection } = await import('@moonweaveai/dsh-agent')
+    const { createUserMessage } = await import('@moonweaveai/dsh-llm')
+    const { Session, SessionId } = await import('@moonweaveai/dsh-session')
+    const { AUTONOMY_VECTORS, ResidentId } = await import('@moonweaveai/dsh-experimental-resident')
+    const host = await setup()
+    const actor = host.human(host.owner)
+    const externalBindings = new Map<string, string>()
+    host.ctx.provide('residentBindings', {
+      boundResidentId: (id: string) => externalBindings.get(id),
+      registerSessionBinding: (id: string, residentId: string) => {
+        externalBindings.set(id, residentId)
+        return () => { if (externalBindings.get(id) === residentId) externalBindings.delete(id) }
+      },
+    } as never)
+    const setPreset = vi.fn()
+    host.ctx.provide('permissionPresets' as never, {
+      names: ['read-only', 'workspace-write', 'danger-full-access'],
+      current: () => 'workspace-write',
+      set: setPreset,
+    } as never)
+    const scoutView = host.residents.get(ResidentId('scout'))
+    expect(scoutView).toBeDefined()
+    host.residents.set(ResidentId('scout'), {
+      ...scoutView!,
+      charter: {
+        ...scoutView!.charter,
+        autonomy: AUTONOMY_VECTORS.full,
+        capabilities: {
+          model: 'openai/gpt-4o-mini',
+          systemPrompt: 'Scout instructions',
+          skills: [],
+          mcpServers: [],
+          plugins: [],
+        },
+      },
+    })
+
+    const agentCtx = new Context()
+    await agentCtx.plugin(SystemPrompt)
+    const sessionId = SessionId('work-session-switch')
+    const session = Session.create(sessionId)
+    let sessionPicked: { provider: string; model: string } | undefined
+    installModelSelection(agentCtx, {
+      get current() {
+        if (sessionPicked !== undefined) return sessionPicked
+        const logged = session.requestHeader()?.config
+        if (logged !== undefined && session.snapshotEvents().some(event => event.type === 'model/selection')) {
+          return { provider: logged.provider, model: logged.model }
+        }
+        return undefined
+      },
+      get fallback() { return { provider: 'host-default', model: 'default-model' } },
+      assembled: undefined,
+    })
+    const liveAgent = { id: sessionId, status: 'idle', session, ctx: agentCtx }
+
+    await host.act(actor, 'bindSessionAgent', { sessionId, agent: 'scout' })
+    host.ctx.emit('agent/created', { agent: liveAgent as never, source: 'startup' })
+
+    expect(host.ctx.workspaceComms.boundResidentId(sessionId)).toBe('scout')
+    expect(externalBindings.get(sessionId)).toBe('scout')
+    expect(setPreset).toHaveBeenCalledWith(session, 'danger-full-access')
+
+    // Without an explicit model/selection event, defaults to the Resident's charter model.
+    const signal = new AbortController().signal
+    const seed = { provider: 'seed', model: 'seed' }
+    expect((await agentCtx.systemPrompt.assemble()).variables).toMatchObject({ provider: 'openai', model: 'gpt-4o-mini' })
+    await expect(agentEvents(agentCtx, liveAgent as never).waterfall(
+      'agent/request', { turn: 1, step: 1, signal }, () => Promise.resolve(seed),
+    )).resolves.toMatchObject({ provider: 'openai', model: 'gpt-4o-mini' })
+    session.append('request/header', { header: { config: { provider: 'openai', model: 'gpt-4o-mini' } }, reason: 'initial' })
+
+    // User switches model mid-session: selected model takes precedence, emits [model changed] ONCE, and never reverts.
+    sessionPicked = { provider: 'anthropic', model: 'claude-sonnet-4' }
+    session.append('model/selection', sessionPicked)
+    expect((await agentCtx.systemPrompt.assemble()).variables).toMatchObject({ provider: 'anthropic', model: 'claude-sonnet-4' })
+    const input = createUserMessage({ content: [{ type: 'text', text: 'next' }], source: { kind: 'user' } })
+    const preStep1 = await agentEvents(agentCtx, liveAgent as never).waterfall(
+      'agent/pre-step', { turn: 2, step: 1, messages: [input], signal }, () => Promise.resolve({ kind: 'enter' as const, messages: [input] }),
+    )
+    expect(preStep1.kind).toBe('enter')
+    if (preStep1.kind === 'enter') {
+      expect(preStep1.messages.filter(m => m.source.kind === 'model-selection')).toHaveLength(1)
+    }
+    await expect(agentEvents(agentCtx, liveAgent as never).waterfall(
+      'agent/request', { turn: 2, step: 1, signal }, () => Promise.resolve(seed),
+    )).resolves.toMatchObject({ provider: 'anthropic', model: 'claude-sonnet-4' })
+
+    // Commit header and clear pending picked selection; Step 2 stays on anthropic/claude-sonnet-4 with ZERO [model changed] notices!
+    session.append('request/header', { header: { config: { provider: 'anthropic', model: 'claude-sonnet-4' } }, reason: 'change' })
+    sessionPicked = undefined
+    expect((await agentCtx.systemPrompt.assemble()).variables).toMatchObject({ provider: 'anthropic', model: 'claude-sonnet-4' })
+    const preStep2 = await agentEvents(agentCtx, liveAgent as never).waterfall(
+      'agent/pre-step', { turn: 2, step: 2, messages: [], signal }, () => Promise.resolve({ kind: 'enter' as const, messages: [] }),
+    )
+    expect(preStep2).toEqual({ kind: 'enter', messages: [] })
+
+    host.ctx.emit('agent/disposed', { agent: liveAgent as never })
+    expect(externalBindings.get(sessionId)).toBeUndefined()
+    await agentCtx.fiber.dispose()
   })
 })

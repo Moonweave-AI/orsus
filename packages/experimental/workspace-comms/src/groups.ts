@@ -4,16 +4,17 @@
  * @module @moonweaveai/dsh-experimental-workspace-comms/groups
  */
 
+import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import type { MemberRef } from '@moonweaveai/dsh-experimental-human-inbox'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
-import { ChannelId, type ChatChannel, type ChatPreference } from '@moonweaveai/dsh-experimental-space-chat'
+import { ChannelId, ChatMessageId, type ChatChannel, type ChatPreference } from '@moonweaveai/dsh-experimental-space-chat'
 import {
   EntityId, type ActionDefinition, type EntityFilter, type EntityPage, type WorkspaceActor,
   type WorkspaceDomainService, type WorkspaceEntity,
 } from '@moonweaveai/dsh-experimental-workspace-domain'
 import {
-  entityOf, guard, idOf, isActivePerson, isRetired, nameOf, pageOf, personRef, putPatch, refOf, refuse, whereText, type CommsContext,
+  entityOf, guard, idOf, isActivePerson, isRetired, nameOf, pageOf, personRef, plain, putPatch, refOf, refuse, whereText, type CommsContext,
 } from './core.ts'
 import type { GroupSection } from './types.ts'
 
@@ -54,14 +55,29 @@ function groupEntity(c: CommsContext, channel: ChatChannel, view: View, trashed:
   const pref = view.prefs.get(channel.id)
   const section: GroupSection = attn !== undefined ? 'needs' : pref?.hidden === true ? 'hidden' : pref?.pinned === true ? 'pinned' : dm ? 'direct' : 'groups'
   const group = channel.group
+  const firstMember = channel.members[0] === undefined ? undefined : idOf(channel.members[0])
+  const live = !trashed && c.chat.channel(channel.id, view.ref) !== undefined
+  const handoffs = live && !dm
+    ? plain(c.chat.handoffs(channel.id, view.ref).map(h => ({
+      threadId: h.threadId, from: h.from, to: h.to, state: h.state, hops: h.hops,
+    })))
+    : undefined
+  const sessionLinks = live
+    ? plain(c.chat.sessionLinks(channel.id, view.ref).map(link => ({
+      sessionId: link.sessionId, linkedAt: link.linkedAt, linkedBy: idOf(link.linkedBy),
+    })))
+    : undefined
+  const typing = live ? (c.typingAgents?.(channel.id) ?? []) : []
+  const liveActivities = live ? (c.liveActivities?.(channel.id) ?? []) : []
+  const activeWave = live ? c.activeWave?.(channel.id) : undefined
   return entityOf(c, GROUP_KIND, channel.id, {
     kind: dm ? 'dm' : 'group',
-    name: group?.name ?? (peer === undefined ? channel.id : nameOf(c, idOf(peer))),
+    name: group?.name ?? channel.topic ?? (peer === undefined ? channel.id : nameOf(c, idOf(peer))),
     members: channel.members.map(idOf),
-    lead: group?.lead,
+    lead: group?.lead ?? (group?.humanLead !== undefined ? idOf(group.humanLead) : (!dm ? firstMember : undefined)),
     humanLead: group?.humanLead === undefined ? undefined : idOf(group.humanLead),
     outcome: group?.outcome,
-    by: group?.createdBy === undefined ? undefined : idOf(group.createdBy),
+    by: group?.createdBy !== undefined ? idOf(group.createdBy) : (!dm ? firstMember : undefined),
     replyMode: group?.replyMode ?? (group === undefined ? undefined : 'lead'),
     maxHops: group?.maxHops,
     left: (channel.left ?? []).map(item => idOf(item.member)),
@@ -72,6 +88,11 @@ function groupEntity(c: CommsContext, channel: ChatChannel, view: View, trashed:
     muted: pref?.muted === true,
     needs: attn !== undefined,
     attn,
+    handoffs,
+    sessionLinks,
+    typingAgents: typing.length === 0 ? undefined : [...typing],
+    liveActivities: liveActivities.length === 0 ? undefined : plain(liveActivities),
+    activeWave: activeWave === undefined ? undefined : plain(activeWave),
   })
 }
 
@@ -108,6 +129,17 @@ const inviteInput = z.object({ id: z.string().min(1), person: z.string().min(1) 
 const leaveInput = z.object({ id: z.string().min(1), person: z.string().min(1).optional() })
 const renameInput = z.object({ id: z.string().min(1), name: z.string().trim().min(1).max(80) })
 const leadInput = z.object({ id: z.string().min(1), lead: z.string().min(1), humanLead: z.string().min(1).nullable().optional() })
+const stopHandoffInput = z.object({ id: z.string().min(1), threadId: z.string().min(1) })
+const preferenceInput = z.object({
+  id: z.string().min(1),
+  pinned: z.boolean().optional(),
+  hidden: z.boolean().optional(),
+  muted: z.boolean().optional(),
+})
+const markReadInput = z.object({
+  id: z.string().min(1),
+  through: z.string().min(1).optional(),
+})
 
 /**
  * Register the `group` kind and its actions.
@@ -136,26 +168,33 @@ export function registerGroups(c: CommsContext, workspace: WorkspaceDomainServic
       authority: 'routine',
       input: createInput,
       plan(input, actor) {
-        if (actor.kind !== 'human') refuse('group.human-creator')
         for (const person of input.members) if (!isActivePerson(c, person)) refuse('group.inactive-person')
         const people = [...new Set(input.members.filter(person => person !== actor.id))]
         const agentLead = input.lead !== undefined && personRef(c, input.lead).kind === 'agent' ? input.lead : people.find(person => personRef(c, person).kind === 'agent')
-        if (agentLead === undefined) refuse('group.needs-agent')
         const humanLead = input.lead !== undefined && personRef(c, input.lead).kind === 'human' && input.lead !== actor.id ? input.lead : undefined
+        const useNativeGroup = actor.kind === 'human' && agentLead !== undefined && people.length >= 2
         return {
           target: target('new', input.name),
           text: { key: 'group.created', params: { name: input.name } },
           async apply() {
-            const channel = await guard(() => c.chat.createGroup(refOf(actor), {
-              name: input.name, outcome: input.outcome ?? input.name, lead: ResidentId(agentLead),
-              members: people.map(person => personRef(c, person)),
-            }))
-            if (humanLead !== undefined) {
-              await guard(() => c.chat.updateGroup(channel.id, { humanLead: personRef(c, humanLead) as Extract<MemberRef, { kind: 'human' }> }, refOf(actor)))
+            if (useNativeGroup) {
+              const channel = await guard(() => c.chat.createGroup(refOf(actor), {
+                name: input.name, outcome: input.outcome ?? input.name, lead: ResidentId(agentLead),
+                members: people.map(person => personRef(c, person)),
+              }))
+              if (humanLead !== undefined) {
+                await guard(() => c.chat.updateGroup(channel.id, { humanLead: personRef(c, humanLead) as Extract<MemberRef, { kind: 'human' }> }, refOf(actor)))
+              }
+              return { value: channel.id, patches: [putPatch(c, GROUP_KIND, channel.id)] }
             }
+            const channel = await guard(() => c.chat.createChannel({
+              scope: { kind: 'group', ref: `group-${randomUUID()}` },
+              topic: input.name,
+              members: [refOf(actor), ...people.map(person => personRef(c, person))],
+            }))
             return { value: channel.id, patches: [putPatch(c, GROUP_KIND, channel.id)] }
           },
-          inverse: outcome => ({ action: 'deleteGroup', input: { id: outcome.value } }),
+          ...(useNativeGroup ? { inverse: (outcome: { readonly value: string }) => ({ action: 'deleteGroup', input: { id: outcome.value } }) } : {}),
         }
       },
     } satisfies ActionDefinition<z.infer<typeof createInput>, string>),
@@ -172,9 +211,81 @@ export function registerGroups(c: CommsContext, workspace: WorkspaceDomainServic
             const channel = await guard(() => c.chat.openDirect(refOf(actor), personRef(c, input.with)))
             return { value: channel.id, patches: [putPatch(c, GROUP_KIND, channel.id)] }
           },
+          ...(actor.kind === 'human'
+            ? { inverse: (outcome: { readonly value: string }) => ({ action: 'setGroupPreference', input: { id: outcome.value, hidden: true } }) }
+            : {}),
         }
       },
     } satisfies ActionDefinition<z.infer<typeof dmInput>, string>),
+    workspace.registerAction('setGroupPreference', {
+      authority: 'routine',
+      input: preferenceInput,
+      plan(input, actor) {
+        const ref = refOf(actor)
+        if (ref.kind !== 'human') refuse('group.human-creator')
+        const found = groupOf(c, input.id, actor)
+        const prev = c.chat.preferences(ref).get(found.channel.id)
+        return {
+          target: target(found.channel.id, found.channel.group?.name ?? found.channel.topic ?? found.channel.id),
+          text: { key: 'group.preference-set', params: { id: found.channel.id } },
+          async apply() {
+            await guard(() => c.chat.setPreference(found.channel.id, {
+              ...(input.pinned === undefined ? {} : { pinned: input.pinned }),
+              ...(input.hidden === undefined ? {} : { hidden: input.hidden }),
+              ...(input.muted === undefined ? {} : { muted: input.muted }),
+            }, ref))
+            return { value: null, patches: [putPatch(c, GROUP_KIND, found.channel.id)] }
+          },
+          inverse: () => ({
+            action: 'setGroupPreference',
+            input: {
+              id: found.channel.id,
+              pinned: prev?.pinned ?? false,
+              hidden: prev?.hidden ?? false,
+              muted: prev?.muted ?? false,
+            },
+          }),
+        }
+      },
+    } satisfies ActionDefinition<z.infer<typeof preferenceInput>, null>),
+    workspace.registerAction('markGroupRead', {
+      authority: 'routine',
+      input: markReadInput,
+      plan(input, actor) {
+        const ref = refOf(actor)
+        if (ref.kind !== 'human') refuse('group.human-creator')
+        const found = groupOf(c, input.id, actor)
+        return {
+          target: target(found.channel.id, found.channel.group?.name ?? found.channel.topic ?? found.channel.id),
+          text: { key: 'group.read', params: { id: found.channel.id } },
+          async apply() {
+            const through = input.through !== undefined
+              ? ChatMessageId(input.through)
+              : c.chat.messages(found.channel.id, ref).at(-1)?.id
+            if (through === undefined) {
+              return { value: 0, patches: [putPatch(c, GROUP_KIND, found.channel.id)] }
+            }
+            const remaining = await guard(() => c.chat.markRead(found.channel.id, through, ref))
+            return { value: remaining, patches: [putPatch(c, GROUP_KIND, found.channel.id)] }
+          },
+        }
+      },
+    } satisfies ActionDefinition<z.infer<typeof markReadInput>, number>),
+    workspace.registerAction('stopHandoff', {
+      authority: 'routine',
+      input: stopHandoffInput,
+      plan(input, actor) {
+        const channel = groupsOnly(groupOf(c, input.id, actor))
+        return {
+          target: target(channel.id, channel.group.name),
+          text: { key: 'group.handoff-stopped', params: { name: channel.group.name } },
+          async apply() {
+            await guard(() => c.chat.stopHandoff(channel.id, input.threadId, refOf(actor)))
+            return { value: null, patches: [putPatch(c, GROUP_KIND, channel.id)] }
+          },
+        }
+      },
+    } satisfies ActionDefinition<z.infer<typeof stopHandoffInput>, null>),
     workspace.registerAction('inviteToGroup', {
       authority: 'routine',
       input: inviteInput,

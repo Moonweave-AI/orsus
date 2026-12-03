@@ -17,9 +17,13 @@ async function fixture() {
 const idOf = (result: { ok: boolean; value?: unknown }): string => result.value as string
 
 describe('themes', () => {
-  it('lists the built-in themes and the member custom themes', async () => {
+  it('lists the built-in themes and the member custom themes with only one active', async () => {
     const { act, domain, human, owner, member } = await fixture()
-    expect(domain.query('theme', {}, human(owner)).items.map(row => [row.id, row['builtin'], row['active']])).toEqual([['dark', true, true], ['light', true, true]])
+    const builtins = domain.query('theme', {}, human(owner)).items
+    expect(builtins.map(row => row.id)).toEqual([
+      'cantilune-dark', 'cantilune-light', 'dark', 'ink', 'light', 'nord-dark', 'nord-light', 'oled', 'paper', 'warm',
+    ])
+    expect(builtins.filter(row => row['active'] === true).map(row => row.id)).toEqual(['light'])
     const saved = await act('saveTheme', { name: 'Late focus', base: 'dark', accent: 5, density: 'compact' }, human(owner))
     expect(saved.ok).toBe(true)
     const id = idOf(saved)

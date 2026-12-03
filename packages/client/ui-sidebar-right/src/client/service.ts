@@ -85,9 +85,15 @@ interface SidebarRightSessions {
  * @param tabs - registered tab types.
  * @param pin - resource retention for an occurrence's lifetime.
  * @param host - the viewport rule and focus continuity the commands use.
+ * @param onSurfaceChange - optional observer invoked whenever the mounted session or an adopted store commits.
  * @returns the controller; store adoption and scope removal; naming the on-screen Session; and recording a seat's room rule.
  */
-export function createSidebarRightController(tabs: SidebarRightTabRegistry, pin: PinResource, host: SidebarRightHost): {
+export function createSidebarRightController(
+  tabs: SidebarRightTabRegistry,
+  pin: PinResource,
+  host: SidebarRightHost,
+  onSurfaceChange?: () => void,
+): {
   controller: SidebarRightController
   adopt: (sessionId: SessionId, store: SidebarRightSurfaceStore) => () => void
   forget: (sessionId: SessionId) => void
@@ -104,8 +110,14 @@ export function createSidebarRightController(tabs: SidebarRightTabRegistry, pin:
     forget: (sessionId) => {
       inventory.remove(sessionId)
       rooms.delete(sessionId)
+      onSurfaceChange?.()
     },
-    show: (sessionId) => { if (onScreen.getSnapshot() !== sessionId) onScreen.set(sessionId) },
+    show: (sessionId) => {
+      if (onScreen.getSnapshot() !== sessionId) {
+        onScreen.set(sessionId)
+        onSurfaceChange?.()
+      }
+    },
     measure: (sessionId, canSplitPane) => { rooms.set(sessionId, canSplitPane) },
     adopt(sessionId, store) {
       adopted.get(sessionId)?.unsubscribe()
@@ -113,6 +125,7 @@ export function createSidebarRightController(tabs: SidebarRightTabRegistry, pin:
         const surface = store.getSnapshot().bySession[sessionId]
         inventory.update(sessionId, Object.values(surface?.layout.tabs ?? {}))
         if (surface !== undefined) controller.tabDomain.sync(sessionId, surface.layout)
+        onSurfaceChange?.()
       }
       const adoption: Adoption = { store, unsubscribe: store.subscribe(sync) }
       adopted.set(sessionId, adoption)
@@ -120,6 +133,7 @@ export function createSidebarRightController(tabs: SidebarRightTabRegistry, pin:
       return () => {
         adoption.unsubscribe()
         if (adopted.get(sessionId) === adoption) adopted.delete(sessionId)
+        onSurfaceChange?.()
       }
     },
   }

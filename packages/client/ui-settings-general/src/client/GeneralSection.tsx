@@ -18,23 +18,31 @@ export function GeneralSection({ renderSlot, generalItemIds, fullPage, t }: Gene
     return <div className={css.sections}>
       <section className={css.section}>
         <h3>{t('general.work')}</h3>
-        {renderSlot('settings.general.item', { fullPage }, { only: 'week-start' })}
+        <div className={css.card}>
+          {renderSlot('settings.general.item', { fullPage }, { only: 'week-start' })}
+        </div>
       </section>
       <section className={css.section}>
         <h3>{t('general.about')}</h3>
-        {renderSlot('settings.general.item', { fullPage }, { only: 'current-version' })}
-        {renderSlot('settings.general.item', { fullPage }, { only: 'settings-file' })}
+        <div className={css.card}>
+          {renderSlot('settings.general.item', { fullPage }, { only: 'current-version' })}
+          {renderSlot('settings.general.item', { fullPage }, { only: 'settings-file' })}
+        </div>
       </section>
       {advanced.length > 0 && <details className={css.advanced}>
         <summary>{t('general.advanced')}</summary>
-        {advanced.map(id => <Fragment key={id}>{renderSlot('settings.general.item', { fullPage }, { only: id })}</Fragment>)}
+        <div className={css.card}>
+          {advanced.map(id => <Fragment key={id}>{renderSlot('settings.general.item', { fullPage }, { only: id })}</Fragment>)}
+        </div>
       </details>}
     </div>
   }
   return (
     <div className={css.section}>
-      {generalItemIds === undefined ? renderSlot('settings.general.item', fullPage ? { fullPage } : {}) : generalItemIds.map(id =>
-        <Fragment key={id}>{renderSlot('settings.general.item', fullPage ? { fullPage } : {}, { only: id })}</Fragment>)}
+      <div className={css.card}>
+        {generalItemIds === undefined ? renderSlot('settings.general.item', fullPage ? { fullPage } : {}) : generalItemIds.map(id =>
+          <Fragment key={id}>{renderSlot('settings.general.item', fullPage ? { fullPage } : {}, { only: id })}</Fragment>)}
+      </div>
     </div>
   )
 }

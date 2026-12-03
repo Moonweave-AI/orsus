@@ -318,7 +318,8 @@ describe('CommandPalette dialog', () => {
     const combo = screen.getByRole('combobox', { name: 'Search commands, pages and sessions' })
     expect(combo.hasAttribute('data-modal-autofocus')).toBe(true)
     expect(combo.getAttribute('aria-expanded')).toBe('true')
-    expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['All', 'Go to', 'Create', 'Commands', 'Search'])
+    const filters = screen.getByRole('group', { name: 'Filter by section' })
+    expect(within(filters).getAllByRole('button').map(tab => tab.textContent)).toEqual(['All', 'Go to', 'Create', 'Commands', 'Search'])
     expect(screen.getByText('New session').closest('[role=option]')?.querySelector('kbd')?.textContent).toBe('⌘')
   })
 
@@ -403,7 +404,7 @@ describe('CommandPalette dialog', () => {
     fireEvent.keyDown(input, { key: '9', metaKey: true })
     fireEvent.keyDown(input, { key: '2' })
     expect(service.getSnapshot().filter).toBe('all')
-    expect(screen.getByRole('tab', { name: 'Create' }).getAttribute('aria-keyshortcuts')).toBe('Meta+3 Control+3')
+    expect(within(screen.getByRole('group', { name: 'Filter by section' })).getByRole('button', { name: 'All' }).getAttribute('aria-pressed')).toBe('true')
   })
 
   it('leads an unfiltered list with recently run items and keeps them out of a filtered or typed list', async () => {
@@ -435,10 +436,11 @@ describe('CommandPalette dialog', () => {
     fireEvent.keyDown(input, { key: 'Tab', shiftKey: true })
     fireEvent.keyDown(input, { key: 'Tab', shiftKey: true })
     expect(service.getSnapshot().filter).toBe('search')
-    fireEvent.click(screen.getByRole('tab', { name: 'Commands' }))
+    const filters = screen.getByRole('group', { name: 'Filter by section' })
+    fireEvent.click(within(filters).getByRole('button', { name: 'Commands' }))
     expect(service.getSnapshot().filter).toBe('commands')
     expect(document.activeElement).toBe(input)
-    expect(screen.getByRole('tab', { name: 'Commands' }).getAttribute('aria-selected')).toBe('true')
+    expect(within(filters).getByRole('button', { name: 'Commands' }).getAttribute('aria-pressed')).toBe('true')
     expect(screen.queryByText('New session')).toBeNull()
   })
 
@@ -514,8 +516,9 @@ describe('CommandPalette dialog', () => {
       })
     })
     act(() => { service.open({ query: 'billing' }) })
-    fireEvent.click(screen.getByRole('tab', { name: 'Ask' }))
-    expect(screen.getByRole('tab', { name: 'Ask', selected: true })).toBeTruthy()
+    const filters = screen.getByRole('group', { name: 'Filter by section' })
+    fireEvent.click(within(filters).getByRole('button', { name: 'Ask' }))
+    expect(within(filters).getByRole('button', { name: 'Ask', pressed: true })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Mode billing' })).toBeTruthy()
     expect(screen.queryByRole('listbox')).toBeNull()
     const input = screen.getByRole('textbox', { name: 'Ask anything about this Space…' })
@@ -527,7 +530,7 @@ describe('CommandPalette dialog', () => {
     fireEvent.keyDown(input, { key: 'Escape' })
     expect(service.getSnapshot().mode?.text).toBe('')
     fireEvent.keyDown(input, { key: 'Tab' })
-    expect(screen.getByRole('tab', { name: 'All', selected: true })).toBeTruthy()
+    expect(within(filters).getByRole('button', { name: 'All', pressed: true })).toBeTruthy()
     expect(service.getSnapshot().query).toBe('')
   })
 
@@ -859,7 +862,7 @@ describe('Browser entry', () => {
   it('opens the live palette from the sidebar command row and withdraws it on disposal', async () => {
     const { runtime, handle } = await setup()
     runtime.renderSlot('sidebar.command', { wide: true })
-    fireEvent.click(screen.getByRole('button', { name: 'Search or jump to…' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Search or jump to' }))
     expect(runtime.ctx.commandPalette.isOpen()).toBe(true)
     await handle.dispose()
     expect(runtime.slots.entries('sidebar.command')).toHaveLength(0)

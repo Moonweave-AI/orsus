@@ -48,17 +48,21 @@ describe('code-card controls', () => {
   })
 
   it('shows hover tooltips for copying and wrapping and updates the wrapping action', () => {
+    vi.useFakeTimers()
     render(<CodeBlock code="source" {...labels} />)
     const copy = screen.getByRole('button', { name: 'Copy' })
     fireEvent.mouseEnter(copy)
+    act(() => { vi.advanceTimersByTime(400) })
     expect(screen.getByRole('tooltip').textContent).toBe('Copy')
     fireEvent.mouseLeave(copy)
     const wrap = screen.getByRole('button', { name: 'Wrap lines' })
     fireEvent.mouseEnter(wrap)
+    act(() => { vi.advanceTimersByTime(400) })
     expect(screen.getByRole('tooltip').textContent).toBe('Do not wrap lines')
     fireEvent.click(wrap)
     expect(screen.queryByRole('tooltip')).toBeNull()
     fireEvent.mouseEnter(wrap)
+    act(() => { vi.advanceTimersByTime(400) })
     expect(screen.getByRole('tooltip').textContent).toBe('Wrap lines')
   })
 

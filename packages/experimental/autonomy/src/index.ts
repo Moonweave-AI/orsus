@@ -7,19 +7,20 @@ import { FiberState, type Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
 import type {} from '@moonweaveai/dsh-api-session-controller/types'
-import type {} from '@moonweaveai/dsh-experimental-human-inbox'
+import { HumanInboxProvider, organizationApprovers, wakeAfterApproval } from '@moonweaveai/dsh-experimental-human-inbox'
 import type {} from '@moonweaveai/dsh-experimental-resident'
 import type {} from '@moonweaveai/dsh-session-projection'
 import type {} from '@moonweaveai/dsh-storage-domain'
 import type { PrincipalId, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import { SessionId } from '@moonweaveai/dsh-session/types'
 import type {} from '@moonweaveai/dsh-working-directory'
 import { AllowanceController } from './allowance-controller.ts'
-import { AutonomyAllowances } from './allowances.ts'
+import { AutonomyAllowances, matcherCovers } from './allowances.ts'
 import { AutonomyCaps } from './caps.ts'
 import { autonomyCapDomainMigration, autonomyCapDomainSpec } from './caps-schema.ts'
 import { DEFAULT_MERGE_DEPLOY_PATTERNS } from './classifier.ts'
 import { AutonomyConfigInvalid, AutonomyPolicySeatMissing } from './errors.ts'
-import { registerAutonomyEnforcement } from './enforcement.ts'
+import { approvalWaitKey, registerAutonomyEnforcement } from './enforcement.ts'
 import { createHumanInboxPort } from './inbox.ts'
 import { residentInputTrustProjection } from './input-trust.ts'
 import { AutonomyServiceImpl } from './service.ts'
@@ -151,6 +152,28 @@ async function startPolicy(ctx: Context, config: Config, options: AutonomyPlugin
   if (policy.state !== FiberState.ACTIVE) throw new AutonomyPolicySeatMissing()
 }
 
+function mountedWorkspacePath(ctx: Context, spaceId: string): string | undefined {
+  const space = ctx.get('spaceRegistry')?.getSpace(spaceId)
+  const workspaceId = space?.mountWorkspaceId
+  if (workspaceId == null) return undefined
+  const raw: unknown = ctx.get('workspaceRegistry' as never)
+  if (typeof raw !== 'object' || raw === null || !('get' in raw) || typeof raw.get !== 'function') return undefined
+  const ws: unknown = (raw.get as (id: string) => unknown)(workspaceId)
+  if (typeof ws !== 'object' || ws === null || !('path' in ws) || typeof ws.path !== 'string' || ws.path.length === 0) {
+    return undefined
+  }
+  return ws.path
+}
+
+function parseArgumentsJson(raw: string | undefined): unknown {
+  if (raw === undefined) return undefined
+  try {
+    return JSON.parse(raw)
+  } catch {
+    return undefined
+  }
+}
+
 async function mount(ctx: Context, config: Config, options: AutonomyPluginOptions): Promise<void> {
   const seat = ctx.residentToolPolicy
   const domain = await ctx.storageDomain.open(autonomyCapDomainSpec, autonomyCapDomainMigration)
@@ -183,6 +206,7 @@ async function mount(ctx: Context, config: Config, options: AutonomyPluginOption
       && session.header.origin !== 'subagent' && ctx.residentBindings.boundResidentId(session.id) !== undefined,
     // Without the projection registry nothing shows that the log is clean, so no prompt verifies.
     session => ctx.get('sessionProjections')?.stateOf(session, 'residentInputTrust')?.unverified !== false,
+    id => ctx.sessions.get(id),
   )
   // Waits for the Space services; hosts without them serve no Remote.
   ctx.plugin(AllowanceController)
@@ -194,13 +218,128 @@ async function mount(ctx: Context, config: Config, options: AutonomyPluginOption
       ctx.logger.warn(`autonomy: allowance sweep failed: ${String(error)}`)
     }), config.allowanceSweepSeconds * 1000)
     yield () => { options.clock.clearInterval(sweep) }
-    yield service.registerWriteScope(agent => [ctx.workingDirectory.get(agent.session)])
+    yield service.registerWriteScope((agent, charter) => {
+      const roots = new Set<string>([ctx.workingDirectory.get(agent.session)])
+      const mounted = mountedWorkspacePath(ctx, charter.personaPage.spaceId)
+      if (mounted !== undefined) roots.add(mounted)
+      return [...roots]
+    })
+    const activeWaits = new Set<string>()
     yield ctx.inject(['humanInbox', 'residents'], (inboxCtx) => {
-      const recipients = (resident: ResidentId): readonly PrincipalId[] =>
-        inboxCtx.residents.get(resident)?.charter.escalation.flatMap(member => member.kind === 'human' ? [member.principal] : []) ?? []
-      return service.registerInbox(createHumanInboxPort(inboxCtx.humanInbox, recipients, config.fallbackApprovers, config.maxArgumentChars))
+      const recipients = (resident: ResidentId): readonly PrincipalId[] => {
+        const view = inboxCtx.residents.get(resident)
+        if (view === undefined) return []
+        const humans = view.charter.escalation.flatMap(member => member.kind === 'human' ? [member.principal] : [])
+        if (humans.length > 0) return humans
+        if (config.fallbackApprovers.length > 0) return []
+        const registry = ctx.get('spaceRegistry')
+        const active = registry === undefined
+          ? []
+          : registry.listMembers(view.charter.personaPage.spaceId).filter(member => member.status === 'active')
+        const spaceOwners = active.filter(member => member.role === 'owner').map(member => member.principalId)
+        const spaceAdmins = active.filter(member => member.role === 'admin').map(member => member.principalId)
+        return [...new Set([...spaceOwners, ...spaceAdmins, ...organizationApprovers(ctx)])]
+      }
+      const disposePort = service.registerInbox(
+        createHumanInboxPort(inboxCtx.humanInbox, recipients, config.fallbackApprovers, config.maxArgumentChars),
+      )
+      // When a human approves a resident tool approval or draft asynchronously after its wait ended (or session went idle),
+      // grant the allowance/credit FIRST, then actively wake the idle originating session to continue.
+      const disposeAsyncCredits = inboxCtx.humanInbox.onChange((change) => {
+        if (change.type !== 'decided' || change.item.state !== 'approved') return
+        if (change.item.from.kind !== 'agent' || change.item.mirrored === true) return
+        if (change.item.section === 'workspace-action') return
+        const decision = change.item.decision
+        if (decision === undefined || decision.by.kind !== 'human') return
+        const residentId = change.item.from.resident
+        const provider = inboxCtx.humanInbox instanceof HumanInboxProvider ? inboxCtx.humanInbox : undefined
+
+        if (change.item.kind === 'approval' && change.item.toolCall !== undefined) {
+          const { sessionId, callId, toolName } = change.item.toolCall
+          if (callId !== undefined && activeWaits.has(approvalWaitKey(sessionId, callId))) return
+          if (provider?.wasSettledByWaiter(change.item.id) === true) return
+          const scope = decision.scope ?? 'once'
+          void allowances.grant({
+            scope,
+            residentId,
+            ...(scope === 'once' || scope === 'session' ? { sessionId } : {}),
+            toolName,
+            matcher: { kind: 'any' },
+            grantedBy: decision.by.principal,
+            approvalRef: change.item.id,
+          }).then(
+            () => wakeAfterApproval(ctx, change.item, { sessionId }),
+            (error: unknown) => {
+              ctx.logger.warn(`autonomy: storing asynchronous '${scope}' credit for '${toolName}' failed: ${String(error)}`)
+            },
+          ).catch((error: unknown) => {
+            ctx.logger.warn(`autonomy: waking idle session for '${toolName}' failed: ${String(error)}`)
+          })
+          return
+        }
+
+        if (change.item.kind === 'draft') {
+          const draftedTool = change.item.toolCall?.toolName
+            ?? (change.item.title.startsWith('Draft: ') ? change.item.title.slice('Draft: '.length).trim() : undefined)
+          const trigger = change.item.basis.trigger
+          const draftSessionId = change.item.toolCall?.sessionId
+            ?? (typeof trigger === 'string' && trigger.startsWith('session ')
+              ? SessionId(trigger.slice('session '.length).trim())
+              : undefined)
+          const scope = decision.scope ?? (draftSessionId !== undefined ? 'session' : 'once')
+          const grantWork = draftedTool !== undefined && draftedTool.length > 0
+            ? allowances.grant({
+              scope,
+              residentId,
+              ...(scope === 'once' || scope === 'session'
+                ? (draftSessionId === undefined ? {} : { sessionId: draftSessionId })
+                : {}),
+              toolName: draftedTool,
+              matcher: { kind: 'any' },
+              grantedBy: decision.by.principal,
+              approvalRef: change.item.id,
+            }).catch((error: unknown) => {
+              ctx.logger.warn(`autonomy: storing draft credit for '${draftedTool}' failed: ${String(error)}`)
+            })
+            : Promise.resolve()
+          void grantWork.then(() => wakeAfterApproval(
+            ctx,
+            change.item,
+            draftSessionId === undefined ? undefined : { sessionId: draftSessionId },
+          )).catch((error: unknown) => {
+            ctx.logger.warn(`autonomy: waking idle session for approved draft '${change.item.id}' failed: ${String(error)}`)
+          })
+        }
+      })
+      // Whenever a reusable allowance is granted, immediately unblock any open approval or draft items it now covers.
+      const disposeAllowanceUnblock = ctx.on('autonomy/allowance-changed', (change) => {
+        if (change.kind !== 'granted' || change.allowance.scope === 'once') return
+        const record = change.allowance
+        const provider = inboxCtx.humanInbox instanceof HumanInboxProvider ? inboxCtx.humanInbox : undefined
+        if (provider === undefined) return
+        void provider.approveOpenMatching((item) => {
+          if (item.id === record.approvalRef) return false
+          if (item.from.kind !== 'agent' || item.from.resident !== record.residentId) return false
+          const itemToolName = item.toolCall?.toolName
+            ?? (item.kind === 'draft' && item.title.startsWith('Draft: ') ? item.title.slice('Draft: '.length).trim() : undefined)
+          if (itemToolName !== record.toolName) return false
+          const itemSessionId = item.toolCall?.sessionId
+            ?? (typeof item.basis.trigger === 'string' && item.basis.trigger.startsWith('session ')
+              ? SessionId(item.basis.trigger.slice('session '.length).trim())
+              : undefined)
+          if (record.sessionId !== undefined && itemSessionId !== record.sessionId) return false
+          return record.matcher.kind === 'any' || matcherCovers(record.matcher, parseArgumentsJson(item.toolCall?.arguments))
+        }, `covered by granted '${record.scope}' allowance`).catch((error: unknown) => {
+          ctx.logger.warn(`autonomy: unblocking approvals for allowance '${record.id}' failed: ${String(error)}`)
+        })
+      })
+      return () => {
+        disposeAllowanceUnblock()
+        disposeAsyncCredits()
+        disposePort()
+      }
     }).dispose
-    yield registerAutonomyEnforcement(ctx, service, { maxApprovalArgumentChars: config.maxApprovalArgumentChars, allowances })
+    yield registerAutonomyEnforcement(ctx, service, { maxApprovalArgumentChars: config.maxApprovalArgumentChars, allowances, activeWaits })
     yield ctx.inject(['sessionProjections'], (projectionCtx) => {
       projectionCtx.sessionProjections.register(residentInputTrustProjection)
     }).dispose

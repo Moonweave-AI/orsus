@@ -2,6 +2,7 @@
 
 import type { Context as ClientContext } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-client-locale/client'
+import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
 import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
 import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
 import type {} from '@moonweaveai/dsh-client-ui-sidebar/client'
@@ -11,12 +12,14 @@ import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import { memberPanel } from '../client/member-panel.ts'
 import { formatLocaleSource } from '../client/format-locale.ts'
 import { registerPagePath } from '../client/paths.ts'
+import { GuidedTourOverlay } from './GuidedTourModal.tsx'
 import { Home } from './Home.tsx'
 import { HomeIcon } from './HomeIcon.tsx'
 import { OnboardingPill } from './OnboardingPill.tsx'
 import type { CaptureInput } from './entity.ts'
 import { en, NS, zh, type HomeKey } from './locales.ts'
 import { outcomeOf, viewOf, type HomeView } from './outcome.ts'
+import { shouldAutoOpenTour, type TourSpaceStatus, type TourState } from './tour.ts'
 import type { HomeCaptureResult } from './types.ts'
 
 declare module '@moonweaveai/dsh-client-ui-slots' {
@@ -41,6 +44,16 @@ export const PANEL_ID = 'home' as MainPanelId
 
 /** Main panel id of the workspace Inbox page, which Home opens. */
 const INBOX_PANEL = 'comms-inbox' as MainPanelId
+
+/** Main panel id of the Projects page, which Home task menus open. */
+const PROJECTS_PANEL = 'work-projects' as MainPanelId
+
+interface SidebarPlacesService {
+  readonly recent: Source<readonly { readonly panel: string; readonly label: string }[]>
+  readonly openPlace: (panel: MainPanelId) => void
+  readonly clearRecent: () => void
+  readonly restoreRecent?: (places: readonly { readonly panel: string; readonly label: string }[]) => void
+}
 
 /** Browser services required before Home is mounted. */
 export const inject = ['slots', 'locale', 'uiSpaceMemberAccess', 'workspaceStore', 'breadcrumbs', 'sidePeek']
@@ -68,6 +81,90 @@ function captureResult(value: JsonValue): HomeCaptureResult | undefined {
   }
 }
 
+interface SnapshotWithSpaceId {
+  readonly getSnapshot?: () => unknown
+  readonly spaceId?: unknown
+}
+
+function readSpaceIdFromService(service: unknown): string | undefined {
+  if (typeof service !== 'object' || service === null) return undefined
+  const candidate = service as SnapshotWithSpaceId
+  if (typeof candidate.getSnapshot === 'function') {
+    const snap = candidate.getSnapshot()
+    if (typeof snap === 'object' && snap !== null && 'spaceId' in snap) {
+      const id = (snap as { readonly spaceId?: unknown }).spaceId
+      if (typeof id === 'string' && id !== '') return id
+    }
+  }
+  if (typeof candidate.spaceId === 'string' && candidate.spaceId !== '') return candidate.spaceId
+  return undefined
+}
+
+function optionalService(ctx: ClientContext, key: string): unknown {
+  return (ctx as { get(name: string): unknown }).get(key)
+}
+
+function resolveSpaceId(ctx: ClientContext): string | undefined {
+  return readSpaceIdFromService(optionalService(ctx, 'uiSpace'))
+    ?? readSpaceIdFromService(optionalService(ctx, 'uiSpaceMembers'))
+    ?? readSpaceIdFromService(ctx.get('uiSpaceMemberAccess'))
+}
+
+interface ModelCatalogResponse {
+  readonly ok: boolean
+  readonly value?: {
+    readonly groups?: readonly { readonly models?: readonly unknown[] }[]
+  }
+}
+
+interface SessionCatalogRemote {
+  readonly modelCatalog?: () => Promise<ModelCatalogResponse>
+}
+
+async function fetchModelCount(ctx: ClientContext): Promise<number> {
+  const remoteContainer = optionalService(ctx, 'remote')
+  const raw = optionalService(ctx, 'remote.session')
+    ?? (typeof remoteContainer === 'object' && remoteContainer !== null && 'session' in remoteContainer
+      ? (remoteContainer as { readonly session?: unknown }).session
+      : undefined)
+  if (typeof raw !== 'object' || raw === null) return 0
+  const session = raw as SessionCatalogRemote
+  if (typeof session.modelCatalog !== 'function') return 0
+  try {
+    const response = await session.modelCatalog()
+    if (!response.ok || response.value?.groups === undefined) return 0
+    return response.value.groups.reduce((sum, group) => sum + (group.models?.length ?? 0), 0)
+  } catch (_error) {
+    // Model catalog lookup is optional enrichment for step 1 of the guided tour.
+    return 0
+  }
+}
+
+interface NarrowedKindView {
+  readonly ready: boolean
+  readonly items: readonly Record<string, unknown>[]
+}
+
+function narrowKindView(raw: unknown): NarrowedKindView {
+  if (typeof raw !== 'object' || raw === null) return { ready: false, items: [] }
+  const status = 'status' in raw ? (raw as { readonly status?: unknown }).status : undefined
+  const items = 'items' in raw ? (raw as { readonly items?: unknown }).items : undefined
+  if (!Array.isArray(items)) return { ready: status === 'ready', items: [] }
+  const records = items.filter((item): item is Record<string, unknown> => typeof item === 'object' && item !== null)
+  return { ready: status === 'ready', items: records }
+}
+
+function sameTourStatus(left: TourSpaceStatus, right: TourSpaceStatus): boolean {
+  return left.spaceId === right.spaceId
+    && left.docsReady === right.docsReady
+    && left.docsCount === right.docsCount
+    && left.agentsCount === right.agentsCount
+    && left.projectsCount === right.projectsCount
+    && left.tasksCount === right.tasksCount
+    && left.modelsConfigured === right.modelsConfigured
+    && left.modelCount === right.modelCount
+}
+
 /**
  * Register the Home page, its locale dictionaries, and its workspace store bindings.
  * @param ctx - client Cordis context.
@@ -77,24 +174,108 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'client-ui-home-inbox: home dictionaries')
   const t = ctx.locale.bind(NS)
   const store = ctx.workspaceStore
+  const rawStore = store as { load(kind: string): Promise<void>; refetch(kind: string): Promise<void> }
   registerPagePath(ctx, PANEL_ID, () => ({ group: t('crumb.group'), panel: t('panel') }))
   const view: Source<HomeView> = lab.deriveSource(store.select(state => state.kinds.home), viewOf)
   const locale = formatLocaleSource(ctx.locale)
   const run = async (action: string, input: JsonValue) => outcomeOf(await store.act(action, input))
+  const kinds = (state: { readonly kinds: Readonly<Record<string, unknown>> }, key: string): unknown => state.kinds[key]
+  const docSource = store.select(state => kinds(state, 'doc'))
+  const projectSource = store.select(state => kinds(state, 'project'))
+  const taskSource = store.select(state => kinds(state, 'task'))
+  const tourState = createSnapshotStore<TourState>({ open: false, step: 0 })
+  const tourStatus = createSnapshotStore<TourSpaceStatus>({
+    spaceId: resolveSpaceId(ctx),
+    docsReady: false,
+    docsCount: 0,
+    agentsCount: 0,
+    projectsCount: 0,
+    tasksCount: 0,
+    modelsConfigured: false,
+    modelCount: 0,
+  })
+  const autoOpenedSpaces = new Set<string>()
+  let liveModelCount = 0
+  let disposed = false
+
+  const syncTourStatus = (): void => {
+    const currentView = view.getSnapshot()
+    const currentHome = currentView.status === 'ready' ? currentView.home : undefined
+    const docView = narrowKindView(docSource.getSnapshot())
+    const projectView = narrowKindView(projectSource.getSnapshot())
+    const taskView = narrowKindView(taskSource.getSnapshot())
+    const docsCount = docView.items.filter(item => item['trashed'] !== true).length
+    const workProjectsCount = projectView.items.filter(item => item['status'] === 'active').length
+    const workTasksCount = taskView.items.filter(item => item['trashed'] !== true && item['archived'] !== true).length
+    const homeTasksCount = currentHome === undefined
+      ? 0
+      : Math.max(currentHome.openTitles.length, currentHome.today.filter(row => row.type === 'task').length + currentHome.later.length)
+    const next: TourSpaceStatus = {
+      spaceId: resolveSpaceId(ctx),
+      docsReady: docView.ready,
+      docsCount,
+      agentsCount: currentHome?.choices.agents.length ?? 0,
+      projectsCount: Math.max(currentHome?.choices.projects.length ?? 0, workProjectsCount),
+      tasksCount: Math.max(homeTasksCount, workTasksCount),
+      modelsConfigured: liveModelCount > 0 || (currentHome?.onboarding.steps.some(step => step.id === 'model' && step.done) ?? false),
+      modelCount: liveModelCount,
+    }
+    if (!sameTourStatus(tourStatus.getSnapshot(), next)) tourStatus.set(next)
+    if (next.spaceId !== undefined && !autoOpenedSpaces.has(next.spaceId) && shouldAutoOpenTour(currentHome, next)) {
+      autoOpenedSpaces.add(next.spaceId)
+      tourState.set({ open: true, step: 0 })
+    }
+  }
+
+  const refreshModels = (): void => {
+    void fetchModelCount(ctx).then((count) => {
+      if (disposed || count === liveModelCount) return
+      liveModelCount = count
+      syncTourStatus()
+    })
+  }
+
+  const openTour = (): void => {
+    refreshModels()
+    syncTourStatus()
+    tourState.set({ open: true, step: 0 })
+  }
+
+  const runTourAction = async (action: string, input: JsonValue) => {
+    const result = await run(action, input)
+    if (result.ok) {
+      void store.refetch('home')
+      if (action === 'createDoc' || action === 'writeDoc') void rawStore.refetch('doc')
+    }
+    return result
+  }
+
   ctx.effect(() => {
+    disposed = false
     void store.load('home')
+    void rawStore.load('doc')
+    refreshModels()
     const refresh = (): void => { void store.refetch('home') }
     const timer = setInterval(refresh, REFRESH_MS)
-    const kinds = (state: { readonly kinds: Readonly<Record<string, unknown>> }, key: string): unknown => state.kinds[key]
     const stopInbox = store.select(state => kinds(state, 'inbox')).subscribe(refresh)
-    const stopTasks = store.select(state => kinds(state, 'task')).subscribe(refresh)
+    const stopTasks = taskSource.subscribe(() => { refresh(); syncTourStatus() })
     const stopBlocks = store.select(state => kinds(state, 'block')).subscribe(refresh)
+    const stopDocs = docSource.subscribe(syncTourStatus)
+    const stopProjects = projectSource.subscribe(syncTourStatus)
+    const stopView = view.subscribe(syncTourStatus)
+    const stopAccess = ctx.uiSpaceMemberAccess.subscribe(() => { refreshModels(); syncTourStatus() })
     changes?.addEventListener('change', refresh)
+    syncTourStatus()
     return () => {
+      disposed = true
       clearInterval(timer)
       stopInbox()
       stopTasks()
       stopBlocks()
+      stopDocs()
+      stopProjects()
+      stopView()
+      stopAccess()
       changes?.removeEventListener('change', refresh)
     }
   }, 'client-ui-home-inbox: load home')
@@ -113,15 +294,27 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
 
   const layout = () => ctx.get('layout')
   const hasPanel = (id: string): boolean => ctx.slots.entries('main').some(entry => entry.options.key === id)
+  const openSignIn = (): void => {
+    const account = optionalService(ctx, 'uiSettingsAccount') as { readonly openSignIn?: () => void } | undefined
+    if (account?.openSignIn !== undefined) {
+      account.openSignIn()
+      return
+    }
+    const members = optionalService(ctx, 'uiSpaceMembers') as { readonly openSignIn?: () => void } | undefined
+    members?.openSignIn?.()
+  }
   const injected = () => {
     const calendarPanel = (['work-calendar', 'calendar', 'work-projects', 'projects', 'teams'] as const).find(hasPanel) as MainPanelId | undefined
     const shell = layout()
+    const places = optionalService(ctx, 'sidebarPlaces') as SidebarPlacesService | undefined
     return {
-      hooks: { view, locale },
+      hooks: { view, locale, tourStatus, ...places === undefined ? {} : { recent: places.recent } },
       run,
       reload: () => { void store.refetch('home') },
       memberAccess: ctx.uiSpaceMemberAccess,
       signInMessage: t('error.unauthenticated'),
+      onSignIn: openSignIn,
+      onOpenTour: openTour,
       openItem: (id: string) => {
         const focus = ctx.get('uiCommsOpenInboxItem') as ((itemId: string) => void) | undefined
         if (focus !== undefined) focus(id)
@@ -129,6 +322,12 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
       },
       openInbox: shell === undefined || !hasPanel(INBOX_PANEL) ? undefined : () => { shell.selectPanel(INBOX_PANEL) },
       openCalendar: shell === undefined || calendarPanel === undefined ? undefined : () => { shell.selectPanel(calendarPanel) },
+      openProjects: shell === undefined || !hasPanel(PROJECTS_PANEL) ? undefined : () => { shell.selectPanel(PROJECTS_PANEL) },
+      ...places === undefined ? {} : {
+        openRecent: (panel: string) => { places.openPlace((panel === 'spaces' ? 'docs' : panel) as MainPanelId) },
+        clearRecent: () => { places.clearRecent() },
+        restoreRecent: places.restoreRecent,
+      },
     }
   }
   ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL_ID, locale: NS, inject: injected }, MemberPanel))
@@ -144,9 +343,12 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
         if (shell !== undefined) ctx.get('navigationTrail')?.visit({ id: 'home', label: t('panel'), restore: () => { shell.selectPanel(PANEL_ID) } })
         destination()
       }
+      const settingsNavigation = optionalService(ctx, 'settingsNavigation') as { readonly openSection: (section: string) => void } | undefined
       return {
         hooks: { view }, run,
+        onOpenTour: openTour,
         open: {
+          ...settingsNavigation === undefined ? {} : { model: go(() => { settingsNavigation.openSection('models') }) },
           ...navigate === undefined ? {} : {
             invite: go(() => { navigate('members') }),
             folder: go(() => { navigate('settings') }),
@@ -157,6 +359,47 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
       }
     },
   }, OnboardingPill))
+  ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+    name: 'shell.overlay',
+    id: 'home.guided-tour',
+    locale: NS,
+    inject: () => {
+      const shell = layout()
+      const settingsNavigation = optionalService(ctx, 'settingsNavigation') as { readonly openSection: (section: string) => void } | undefined
+      const openDocsPage = optionalService(ctx, 'uiSpaceDocsOpener') as ((pageId: string) => boolean) | undefined
+      return {
+        hooks: { tour: tourState, status: tourStatus },
+        run: runTourAction,
+        onStepChange: (step: number) => {
+          const current = tourState.getSnapshot()
+          tourState.set({ ...current, step })
+        },
+        onClose: () => {
+          const current = tourState.getSnapshot()
+          if (current.open) tourState.set({ ...current, open: false })
+        },
+        onFinish: () => {
+          void run('dismissOnboarding', { dismissed: true })
+        },
+        onNavigatePanel: shell === undefined ? undefined : (panel: string) => {
+          if (hasPanel(panel)) shell.selectPanel(panel as MainPanelId)
+        },
+        onOpenModels: settingsNavigation === undefined ? undefined : () => {
+          settingsNavigation.openSection('models')
+        },
+        onOpenDoc: (docId: string) => {
+          if (openDocsPage !== undefined) {
+            openDocsPage(docId)
+          } else if (shell !== undefined && hasPanel('docs')) {
+            shell.selectPanel('docs' as MainPanelId)
+          }
+        },
+        onOpenAutomations: shell === undefined || !hasPanel('automations') ? undefined : () => {
+          shell.selectPanel('automations' as MainPanelId)
+        },
+      }
+    },
+  }, GuidedTourOverlay))
   ctx.inject(['layout', 'sessions'], (navigation) => {
     const panels = navigation.layout.panelInfo
     const sessions = (navigation.get('sessions') as { readonly list: { getSnapshot(): HomeSessionList; subscribe(listener: () => void): () => void } }).list

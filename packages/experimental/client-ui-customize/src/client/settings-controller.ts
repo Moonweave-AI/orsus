@@ -1,38 +1,97 @@
 /**
- * State and commands of the Settings page over one workspace store: credential references, per-agent autonomy, and
- * allowances. Components read {@link SettingsModel} and call the commands; nothing here touches React.
+ * State and commands of the Settings page over one workspace store: Space membership, per-agent autonomy,
+ * allowances, and credential references. Components read {@link SettingsModel} and call the commands; nothing here touches React.
  * @module @moonweaveai/dsh-experimental-client-ui-customize/settings-controller
  */
 
+import { lab } from '@moonweaveai/dsh-client-ui-primitives'
 import type { EntityOf, KindView, Source, WorkspaceStore } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
 import { outcomeOf, type AgentRef, type Outcome } from './controller.ts'
-import type { AllowanceEntity, CredentialEntity } from './types.ts'
+import type { AllowanceEntity, CredentialEntity, SpaceEntity } from './types.ts'
 
-/** An active agent with its autonomy override; `null` follows the workspace default. */
+/** An agent with its autonomy override; `null` follows the workspace default. */
 export interface AutonomyRow extends AgentRef {
-  readonly autonomy: 'ask' | 'full' | null
+  readonly autonomy: 'ask' | 'auto' | 'full' | null
+  readonly avatar?: string | undefined
+}
+
+/** One human or agent member shown in Space & members and Who decides. */
+export interface MemberRow {
+  readonly id: string
+  readonly name: string
+  readonly kind: 'human' | 'agent'
+  readonly status: 'active' | 'invited' | 'retired'
+  readonly email?: string
+  readonly avatar?: string | undefined
+  readonly role: 'admin' | 'member' | 'viewer'
+  readonly spaceRole?: string
 }
 
 /** What the Settings page reads. */
 export interface SettingsModel {
   readonly status: 'loading' | 'error' | 'ready'
+  readonly space: SpaceEntity | undefined
+  readonly defaultAutonomy: 'ask' | 'auto' | 'full'
   readonly credentials: readonly CredentialEntity[]
   readonly agents: readonly AutonomyRow[]
+  readonly retiredAgents: readonly AutonomyRow[]
+  readonly humans: readonly MemberRow[]
+  readonly members: readonly MemberRow[]
   readonly allowances: readonly AllowanceEntity[]
-  /** Plugin names by id, to list what a credential is used by. */
+  /** Plugin and person names by id, to list what a credential is used by. */
   readonly plugins: ReadonlyMap<string, string>
+  /** Person and agent names by id, for approver and owner labels. */
+  readonly people: ReadonlyMap<string, string>
   readonly online: boolean
 }
 
-type Views = readonly [KindView<EntityOf<'credential'>>, KindView<EntityOf<'allowance'>>, KindView<EntityOf<'person'>>, KindView<EntityOf<'plugin'>>]
-const KINDS = ['credential', 'allowance', 'person', 'plugin'] as const
+type Views = readonly [
+  KindView<EntityOf<'credential'>>,
+  KindView<EntityOf<'allowance'>>,
+  KindView<EntityOf<'person'>>,
+  KindView<EntityOf<'plugin'>>,
+  KindView<EntityOf<'space'>>,
+]
+const KINDS = ['credential', 'allowance', 'person', 'plugin', 'space'] as const
+
+type PersonRecord = EntityOf<'person'> & {
+  readonly autonomy?: 'ask' | 'auto' | 'full' | null
+  readonly avatar?: string
+  readonly email?: string
+  readonly spaceRole?: string
+  readonly memberRole?: 'admin' | 'member' | 'viewer'
+}
+
+function memberRoleOf(person: PersonRecord): 'admin' | 'member' | 'viewer' {
+  if (person.memberRole === 'admin' || person.memberRole === 'member' || person.memberRole === 'viewer') return person.memberRole
+  if (person.spaceRole === 'owner' || person.spaceRole === 'admin') return 'admin'
+  if (person.spaceRole === 'viewer') return 'viewer'
+  return 'member'
+}
+
+function memberStatusOf(status: string): 'active' | 'invited' | 'retired' {
+  if (status === 'invited') return 'invited'
+  if (status === 'retired') return 'retired'
+  return 'active'
+}
 
 /** Commands and state of the Settings page over one workspace store. */
 export class SettingsController {
-  private last: { readonly views: Views; readonly online: boolean; readonly value: SettingsModel } | undefined
+  private last: {
+    readonly views: Views
+    readonly online: boolean
+    readonly spaceId: string | undefined
+    readonly value: SettingsModel
+  } | undefined
 
-  /** @param store - the workspace store. */
-  constructor(private readonly store: WorkspaceStore) {}
+  /**
+   * @param store - the workspace store.
+   * @param getActiveSpaceId - optional reader for the currently selected Space id.
+   */
+  constructor(
+    private readonly store: WorkspaceStore,
+    private readonly getActiveSpaceId?: () => string | null | undefined,
+  ) {}
 
   /** The model source the page reads. */
   readonly source: Source<SettingsModel> = {
@@ -41,24 +100,67 @@ export class SettingsController {
   }
 
   private read(): SettingsModel {
-    const views: Views = [this.store.view('credential'), this.store.view('allowance'), this.store.view('person'), this.store.view('plugin')]
+    const views: Views = [
+      this.store.view('credential'),
+      this.store.view('allowance'),
+      this.store.view('person'),
+      this.store.view('plugin'),
+      this.store.view('space'),
+    ]
     const online = this.store.getSnapshot().link === 'live'
+    const activeId = this.getActiveSpaceId?.() ?? undefined
     const last = this.last
-    if (last !== undefined && last.online === online && last.views.every((view, index) => view === views[index])) return last.value
-    const [credentials, allowances, people, plugins] = views
+    if (
+      last !== undefined
+      && last.online === online
+      && last.spaceId === activeId
+      && last.views.every((view, index) => view === views[index])
+    ) return last.value
+    const [credentials, allowances, peopleView, pluginsView, spacesView] = views
     const pending = (view: Views[number]): boolean => view.status === 'idle' || (view.status === 'loading' && view.items.length === 0)
     const failed = (view: Views[number]): boolean => view.status === 'error' && view.items.length === 0
     const needed = [credentials, allowances]
+    const activeSpace = (activeId === undefined ? undefined : spacesView?.items.find(item => item.id === activeId))
+      ?? spacesView?.items.find(item => item.status === 'active')
+      ?? spacesView?.items[0]
+    const personRecords = peopleView.items as readonly PersonRecord[]
+    lab.syncAgentLooks(personRecords)
+    const members: MemberRow[] = personRecords.map(item => ({
+      id: item.id,
+      name: item.name,
+      kind: item.kind === 'agent' ? 'agent' : 'human',
+      status: memberStatusOf(item.status),
+      ...(item.email === undefined ? {} : { email: item.email }),
+      ...(item.avatar === undefined ? {} : { avatar: item.avatar }),
+      role: memberRoleOf(item),
+      ...(item.spaceRole === undefined ? {} : { spaceRole: item.spaceRole }),
+    }))
+    const peopleMap = new Map(personRecords.map(item => [item.id, item.name]))
+    const pluginAndPeopleMap = new Map<string, string>([
+      ...personRecords.map(item => [item.id, item.name] as const),
+      ...pluginsView.items.map(item => [item.id, item.name] as const),
+    ])
+    const toAgentSummary = (item: PersonRecord) => ({
+      id: item.id,
+      name: item.name,
+      autonomy: item.autonomy ?? null,
+      ...(item.avatar === undefined ? {} : { avatar: item.avatar }),
+    })
     const value: SettingsModel = {
       status: needed.some(pending) ? 'loading' : needed.some(failed) ? 'error' : 'ready',
+      space: activeSpace,
+      defaultAutonomy: activeSpace?.defaultAutonomy ?? 'ask',
       credentials: credentials.items,
       allowances: allowances.items.filter(item => item.status === 'active'),
-      agents: people.items.filter(item => item.kind === 'agent' && item.status === 'active')
-        .map(item => ({ id: item.id, name: item.name, autonomy: (item as { readonly autonomy?: 'ask' | 'full' | null }).autonomy ?? null })),
-      plugins: new Map(plugins.items.map(item => [item.id, item.name])),
+      agents: personRecords.filter(item => item.kind === 'agent' && item.status === 'active').map(toAgentSummary),
+      retiredAgents: personRecords.filter(item => item.kind === 'agent' && item.status === 'retired').map(toAgentSummary),
+      humans: members.filter(item => item.kind === 'human' && item.status !== 'retired'),
+      members,
+      plugins: pluginAndPeopleMap,
+      people: peopleMap,
       online,
     }
-    this.last = { views, online, value }
+    this.last = { views, online, spaceId: activeId, value }
     return value
   }
 
@@ -70,6 +172,89 @@ export class SettingsController {
   /** Reload the kinds after a failed read. */
   reload(): void {
     for (const kind of KINDS) void this.store.refetch(kind)
+  }
+
+  /**
+   * Rename the active Space.
+   * @param id - space id.
+   * @param name - new display name.
+   * @returns the outcome.
+   */
+  async renameSpace(id: string, name: string): Promise<Outcome> {
+    return outcomeOf(await this.store.act('renameSpace', { id, name }))
+  }
+
+  /**
+   * Delete the active Space.
+   * @param id - space id.
+   * @returns the outcome.
+   */
+  async deleteSpace(id: string): Promise<Outcome> {
+    return outcomeOf(await this.store.act('deleteSpace', { id }))
+  }
+
+  /**
+   * Invite a human member by email.
+   * @param email - member email address.
+   * @param role - Space role.
+   * @returns the outcome.
+   */
+  async inviteMember(email: string, role: 'admin' | 'member' | 'viewer'): Promise<Outcome> {
+    return outcomeOf(await this.store.act('inviteMember', { email, role }))
+  }
+
+  /**
+   * Remove a human member from the Space.
+   * @param id - member id.
+   * @returns the outcome.
+   */
+  async removeMember(id: string): Promise<Outcome> {
+    return outcomeOf(await this.store.act('removeMember', { id }))
+  }
+
+  /**
+   * Change a human member's Space role.
+   * @param id - member id.
+   * @param role - new role.
+   * @returns the outcome.
+   */
+  async setMemberRole(id: string, role: 'admin' | 'member' | 'viewer'): Promise<Outcome> {
+    return outcomeOf(await this.store.act('setMemberRole', { id, role }))
+  }
+
+  /**
+   * Create a new agent in the Space.
+   * @param name - agent display name.
+   * @param role - optional role title.
+   * @param model - optional `provider/model` selection; omitted uses the Host default model.
+   * @param avatar - optional persisted bot silhouette and color specification (`"<shape>:<color>"`).
+   * @returns the outcome.
+   */
+  async createAgent(name: string, role?: string, model?: string, avatar?: string): Promise<Outcome> {
+    return outcomeOf(await this.store.act('createAgent', {
+      name,
+      ...(role !== undefined && role !== '' ? { role } : {}),
+      ...(model !== undefined && model !== '' ? { model } : {}),
+      ...(avatar !== undefined && avatar !== '' ? { avatar } : {}),
+    }))
+  }
+
+  /**
+   * Retire an active agent.
+   * @param id - agent id.
+   * @returns the outcome.
+   */
+  async retireAgent(id: string): Promise<Outcome> {
+    return outcomeOf(await this.store.act('retireAgent', { id }))
+  }
+
+  /**
+   * Restore a retired agent.
+   * @param id - agent id.
+   * @returns the outcome.
+   */
+  async restoreAgent(id: string): Promise<Outcome> {
+    return outcomeOf(await this.store.act('restoreAgent', { id }))
   }
 
   /**
@@ -107,16 +292,16 @@ export class SettingsController {
    * @param autonomy - the override, or null to follow the workspace default.
    * @returns the outcome.
    */
-  async setAutonomy(agent: string, autonomy: 'ask' | 'full' | null): Promise<Outcome> {
+  async setAutonomy(agent: string, autonomy: 'ask' | 'auto' | 'full' | null): Promise<Outcome> {
     return outcomeOf(await this.store.act('setAutonomy', { agent, autonomy }))
   }
 
   /**
    * Set the workspace default autonomy for agents without an override.
-   * @param autonomy - `'ask'` (L2) or `'full'` (L3).
+   * @param autonomy - `'ask'`, `'auto'`, or `'full'`.
    * @returns the outcome.
    */
-  async setDefaultAutonomy(autonomy: 'ask' | 'full'): Promise<Outcome> {
+  async setDefaultAutonomy(autonomy: 'ask' | 'auto' | 'full'): Promise<Outcome> {
     return outcomeOf(await this.store.act('setDefaultAutonomy', { autonomy }))
   }
 

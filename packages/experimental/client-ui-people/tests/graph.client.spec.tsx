@@ -56,7 +56,7 @@ describe('GraphView', () => {
   beforeEach(() => {
     resizeCb = undefined
     Object.defineProperty(Element.prototype, 'setPointerCapture', { value: () => undefined, configurable: true })
-    vi.stubGlobal('ResizeObserver', class { constructor(private readonly cb: (entries: { contentRect: { width: number; height: number } }[]) => void) { resizeCb = cb } observe() { this.cb([{ contentRect: { width: 900, height: 600 } }]) } disconnect() {} })
+    vi.stubGlobal('ResizeObserver', class { constructor(private readonly cb: (entries: { contentRect: { width: number; height: number } }[]) => void) {} observe(target: Element) { if (target.getAttribute('role') === 'group') resizeCb = this.cb; this.cb([{ contentRect: { width: 900, height: 600 } }]) } disconnect() {} })
     vi.stubGlobal('requestAnimationFrame', (cb: () => void) => setTimeout(cb, 0))
     vi.stubGlobal('cancelAnimationFrame', (id: number) => { clearTimeout(id) })
   })

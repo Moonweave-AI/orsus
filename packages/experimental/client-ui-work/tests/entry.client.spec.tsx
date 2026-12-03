@@ -16,21 +16,42 @@ interface Injected {
   undo(id: string): Promise<unknown>
   refetch(): void
   onCreateRequest(listener: (kind: 'task' | 'project') => void): () => void
+  onProjectCrumb(projectName: string | null): void
+  openInboxItem(id: string): void
+  openDoc(ref: string): void
+  openTaskSession(request: {
+    readonly agent?: string
+    readonly task: string
+    readonly project: string
+    readonly title: string
+    readonly runId?: string
+    readonly blockId?: string
+    readonly sessionId?: string
+  }): Promise<void>
   locale: string
   now(): number
 }
 
 describe('work client entry', () => {
-  it('registers dictionaries, panels, and sidebar entries', async () => {
+  it('registers dictionaries, panels, breadcrumbs, and sidebar entries', async () => {
     const ctx = new Context()
     const registered: { slot: Slot; component: unknown }[] = []
     const register = vi.fn((_ns: string, _dictionary: unknown) => () => {})
+    const crumbsRegistered = new Map<string, { getSnapshot(): readonly { label: string }[] }>()
     ctx.provide('slots', {
       inject: (_name: string, callback: () => unknown) => callback(),
       register: (slot: never, component: unknown) => { registered.push({ slot, component }); return () => {} },
     })
-    ctx.provide('locale', { register, bind: () => t, getLocale: () => ({ active: 'en' }) })
-    const state = stateOf({})
+    ctx.provide('locale', { register, bind: () => t, getLocale: () => ({ active: 'en' }), subscribe: () => () => {} })
+    ctx.provide('breadcrumbs', {
+      register: (panel: string, source: { getSnapshot(): readonly { label: string }[] }) => {
+        crumbsRegistered.set(panel, source)
+        return () => { crumbsRegistered.delete(panel) }
+      },
+    })
+    const state = stateOf({
+      doc: { status: 'ready', items: [{ id: 'doc-1', title: 'November invoice list' }] },
+    } as never)
     const unsubscribe = vi.fn()
     const store = {
       getSnapshot: () => state, subscribe: vi.fn(() => unsubscribe),
@@ -38,7 +59,9 @@ describe('work client entry', () => {
       activity: vi.fn(async () => ({ ok: true, items: [] })), undo: vi.fn(async () => ({ ok: true })),
     }
     const selectPanel = vi.fn()
+    const openDocs = vi.fn(() => true)
     ctx.provide('layout', { selectPanel })
+    ctx.provide('uiSpaceDocsOpener', openDocs)
     ctx.provide('workspaceStore', store)
     await ctx.plugin({ inject, apply }).await()
     expect(register).toHaveBeenCalledWith('work', expect.anything())
@@ -59,8 +82,20 @@ describe('work client entry', () => {
     expect(store.undo).toHaveBeenCalledWith('a1')
     injected?.refetch()
     expect(store.refetch).toHaveBeenCalled()
+    injected?.openDoc('doc-1')
+    injected?.openDoc('november invoice list')
+    injected?.openDoc('unknown-ref')
+    expect(openDocs).toHaveBeenNthCalledWith(1, 'doc-1')
+    expect(openDocs).toHaveBeenNthCalledWith(2, 'doc-1')
+    expect(openDocs).toHaveBeenNthCalledWith(3, 'unknown-ref')
     expect(injected?.locale).toBe('en')
     expect(injected?.now()).toBeGreaterThan(0)
+    expect(crumbsRegistered.get(PROJECTS_PANEL)?.getSnapshot().map(c => c.label)).toEqual(['Projects & tasks'])
+    expect(crumbsRegistered.get(CALENDAR_PANEL)?.getSnapshot().map(c => c.label)).toEqual(['Calendar'])
+    injected?.onProjectCrumb('Launch')
+    expect(crumbsRegistered.get(PROJECTS_PANEL)?.getSnapshot().map(c => c.label)).toEqual(['Projects & tasks', 'Launch'])
+    injected?.onProjectCrumb(null)
+    expect(crumbsRegistered.get(PROJECTS_PANEL)?.getSnapshot().map(c => c.label)).toEqual(['Projects & tasks'])
     // Trigger before any listener subscribes -> queued as pendingCreate
     expect(ctx.uiWorkNewTask?.()).toBe(true)
     expect(selectPanel).toHaveBeenCalledWith(PROJECTS_PANEL)
@@ -81,5 +116,146 @@ describe('work client entry', () => {
     const Icon = side[0]?.component as (props: { size: number }) => React.ReactElement
     expect(render(<Icon size={16} />).container.querySelector('svg')).not.toBeNull()
     hostApply()
+  })
+
+  it('openTaskSession selects exact sessionId and creates & persists a fresh session when absent without reusing unrelated currentId', async () => {
+    const ctx = new Context()
+    const registered: { slot: Slot; component: unknown }[] = []
+    ctx.provide('slots', {
+      inject: (_name: string, callback: () => unknown) => callback(),
+      register: (slot: never, component: unknown) => { registered.push({ slot, component }); return () => {} },
+    })
+    ctx.provide('locale', { register: () => () => {}, bind: () => t, getLocale: () => ({ active: 'en' }), subscribe: () => () => {} })
+    ctx.provide('breadcrumbs', { register: () => () => {} })
+    const state = stateOf({
+      task: { status: 'ready', items: [{ id: 'CAN-9', title: 'Fix auth', desc: 'Resolve token race', project: 'p1' }] },
+      project: { status: 'ready', items: [{ id: 'p1', name: 'Core' }] },
+    } as never)
+    const store = {
+      getSnapshot: () => state, subscribe: () => () => {},
+      load: vi.fn(async () => {}), refetch: vi.fn(async () => {}), act: vi.fn(async () => ({ ok: true })),
+      activity: vi.fn(async () => ({ ok: true, items: [] })), undo: vi.fn(async () => ({ ok: true })),
+    }
+    const selectPanel = vi.fn()
+    const openSession = vi.fn()
+    const selectSession = vi.fn()
+    const setDraft = vi.fn()
+    const createSession = vi.fn(async () => ({ sessionId: 'ses-fresh-42' }))
+    ctx.provide('layout', { selectPanel })
+    ctx.provide('uiWorkspace', { openSession })
+    ctx.provide('workspaces', { getSnapshot: () => ({ items: [{ workspaceId: 'ws-1', cwd: '/repo/app', sessionIds: [] }] }) })
+    ctx.provide('sessions', {
+      currentId: { getSnapshot: () => 'ses-unrelated-999' },
+      selectSession,
+    })
+    ctx.provide('sessionController' as never, { createSession } as never)
+    ctx.provide('conversation', { input: { shell: () => ({ draftSnapshot: { text: '' }, setDraft }) } })
+    ctx.provide('workspaceStore', store)
+    await ctx.plugin({ inject, apply }).await()
+
+    const main = registered.find(entry => entry.slot.name === 'main')
+    const injected = main?.slot.inject?.()
+
+    // 1. Existing sessionId -> selects exact session and closes panel, never touching unrelated currentId
+    await injected?.openTaskSession({ agent: 'scout', task: 'CAN-9', project: 'p1', title: 'Fix auth', sessionId: 'ses-exact-7' })
+    expect(store.act).toHaveBeenCalledWith('bindSessionAgent', { sessionId: 'ses-exact-7', agent: 'scout', title: 'Fix auth' })
+    expect(selectSession).toHaveBeenCalledWith('ses-exact-7')
+    expect(openSession).toHaveBeenCalledWith('ses-exact-7')
+    expect(selectPanel).toHaveBeenCalledWith(null)
+    expect(createSession).not.toHaveBeenCalled()
+
+    // 2. Missing sessionId -> creates fresh session, binds agent, persists onto runId via updateRun, seeds draft
+    store.act.mockClear()
+    selectSession.mockClear()
+    openSession.mockClear()
+    await injected?.openTaskSession({ agent: 'scout', task: 'CAN-9', project: 'p1', title: 'Fix auth', runId: 'run-5' })
+    expect(createSession).toHaveBeenCalledWith({ cwd: '/repo/app', workspaceId: 'ws-1' })
+    expect(store.act).toHaveBeenCalledWith('bindSessionAgent', { sessionId: 'ses-fresh-42', agent: 'scout', title: 'Fix auth' })
+    expect(store.act).toHaveBeenCalledWith('updateRun', { id: 'run-5', session: 'ses-fresh-42' })
+    expect(selectSession).toHaveBeenCalledWith('ses-fresh-42')
+    expect(openSession).toHaveBeenCalledWith('ses-fresh-42')
+    expect(selectSession).not.toHaveBeenCalledWith('ses-unrelated-999')
+    expect(setDraft).toHaveBeenCalledWith(expect.stringContaining('Task CAN-9: Fix auth'))
+  })
+
+  it('openTaskSession reads workspaces.list.getSnapshot().items[].path, renames and dispatches prompt on creation, and never re-sends on existing sessions', async () => {
+    const ctx = new Context()
+    const registered: { slot: Slot; component: unknown }[] = []
+    ctx.provide('slots', {
+      inject: (_name: string, callback: () => unknown) => callback(),
+      register: (slot: never, component: unknown) => { registered.push({ slot, component }); return () => {} },
+    })
+    ctx.provide('locale', { register: () => () => {}, bind: () => t, getLocale: () => ({ active: 'en' }), subscribe: () => () => {} })
+    ctx.provide('breadcrumbs', { register: () => () => {} })
+    const state = stateOf({
+      task: { status: 'ready', items: [{ id: 'CAN-1', title: '测试', desc: 'Verify full flow', project: 'p1' }] },
+      project: { status: 'ready', items: [{ id: 'p1', name: 'Core' }] },
+    } as never)
+    const store = {
+      getSnapshot: () => state, subscribe: () => () => {},
+      load: vi.fn(async () => {}), refetch: vi.fn(async () => {}), act: vi.fn(async () => ({ ok: true })),
+      activity: vi.fn(async () => ({ ok: true, items: [] })), undo: vi.fn(async () => ({ ok: true })),
+    }
+    const selectPanel = vi.fn()
+    const openSession = vi.fn()
+    const setDraft = vi.fn()
+    const create = vi.fn(async (_opts?: { workspaceId?: string; cwd?: string }) => 'ses-prod-1')
+    const prompt = vi.fn(async () => ({ ok: true }))
+    const rename = vi.fn(async () => ({ ok: true, value: { title: 'CAN-1: 测试', seq: 1 } }))
+    const refresh = vi.fn(async () => {})
+    const byId: Record<string, { id: string; cwd?: string; blank?: boolean; running?: boolean }> = {
+      'ses-existing-live': { id: 'ses-existing-live', cwd: '/Users/dev/project', blank: false, running: false },
+    }
+    ctx.provide('layout', { selectPanel })
+    ctx.provide('uiWorkspace', { openSession })
+    ctx.provide('workspaces', {
+      list: {
+        getSnapshot: () => ({
+          items: [{ workspaceId: 'ws-main', path: '/Users/dev/project', title: 'project', sessionIds: [] }],
+        }),
+      },
+    })
+    ctx.provide('sessions', {
+      create,
+      refresh,
+      list: { getSnapshot: () => ({ phase: 'ready', byId }) },
+      binding: (id: string) => (id === 'ses-prod-1' ? { session: { prompt, rename, getSnapshot: () => ({ blank: true, running: false }) } } : undefined),
+    })
+    ctx.provide('conversation', { input: { shell: () => ({ draftSnapshot: { text: '' }, setDraft }) } })
+    ctx.provide('workspaceStore', store)
+    await ctx.plugin({ inject, apply }).await()
+
+    const main = registered.find(entry => entry.slot.name === 'main')
+    const injected = main?.slot.inject?.()
+
+    // 1. Existing live session in sessions.list -> opens directly without creating a duplicate or re-sending the prompt.
+    await injected?.openTaskSession({ agent: 'role-2', task: 'CAN-1', project: 'p1', title: '测试', sessionId: 'ses-existing-live' })
+    expect(create).not.toHaveBeenCalled()
+    expect(prompt).not.toHaveBeenCalled()
+    expect(openSession).toHaveBeenCalledWith('ses-existing-live')
+    expect(selectPanel).toHaveBeenCalledWith(null)
+
+    // 2. Starting execution without a sessionId resolves workspaceId from workspaces.list (with .path),
+    // creates the session, binds the agent, renames it, and dispatches the prompt.
+    store.act.mockClear()
+    openSession.mockClear()
+    await injected?.openTaskSession({ agent: 'role-2', task: 'CAN-1', project: 'p1', title: '测试', runId: 'run-1' })
+    expect(create).toHaveBeenCalledWith({ workspaceId: 'ws-main' })
+    expect(store.act).toHaveBeenCalledWith('bindSessionAgent', { sessionId: 'ses-prod-1', agent: 'role-2', title: '测试' })
+    expect(openSession).toHaveBeenCalledWith('ses-prod-1')
+    expect(rename).toHaveBeenCalledWith('CAN-1: 测试')
+    expect(prompt).toHaveBeenCalledWith([{ type: 'text', text: expect.stringContaining('Task CAN-1: 测试') }], 'queue')
+    expect(setDraft).not.toHaveBeenCalled()
+    expect(store.act).toHaveBeenCalledWith('updateRun', { id: 'run-1', session: 'ses-prod-1' })
+
+    // 3. Stale sessionId absent from ready sessions.list refreshes, then recreates a visible session.
+    create.mockClear()
+    prompt.mockClear()
+    refresh.mockClear()
+    await injected?.openTaskSession({ agent: 'role-2', task: 'CAN-1', project: 'p1', title: '测试', runId: 'run-stale', sessionId: 'ses-hidden-thread-gone' })
+    expect(refresh).toHaveBeenCalledTimes(1)
+    expect(create).toHaveBeenCalledWith({ workspaceId: 'ws-main' })
+    expect(prompt).toHaveBeenCalledTimes(1)
+    expect(store.act).toHaveBeenCalledWith('updateRun', { id: 'run-stale', session: 'ses-prod-1' })
   })
 })

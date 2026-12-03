@@ -11,7 +11,7 @@
 
 .title {
   font-size: var(--dsw-font-size-14);
-  line-height: var(--dsw-leading-20);
+  line-height: var(--dsw-leading-14);
   color: var(--dsw-text-1);
 }
 
@@ -19,5 +19,5 @@
   margin-top: var(--dsw-space-1);
   color: var(--dsw-text-3);
   font-size: var(--dsw-font-size-12);
-  line-height: var(--dsw-leading-16);
+  line-height: var(--dsw-leading-12);
 }

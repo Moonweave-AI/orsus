@@ -2,6 +2,6 @@ Sends these search terms to a public web index for this site.
 Results for research · Public site · https://example.org
 Some web search engines did not respond.
 Public article
-Public site · Search public web pages
+ArticlePublic site · Search public web pages
 Web index snippet
 Indexed excerpt.

@@ -27,10 +27,18 @@ it('searches public pages without forwarding a conversation and reads only exact
     expect(endpoint.origin).toBe('http://127.0.0.1:8080')
     if (endpoint.pathname === '/config') {
       expect(endpoint.search).toBe('')
-      return Response.json({ engines: [{ name: resultsMode === 'unknown-engine' ? 'foreign' : 'yahoo' }] })
+      return Response.json({
+        engines: resultsMode === 'unknown-engine'
+          ? [{ name: 'foreign' }]
+          : [{ name: 'bing' }, { name: 'duckduckgo' }, { name: 'brave' }, { name: 'google' }],
+      })
     }
     expect(endpoint.pathname).toBe('/search')
-    expect([...endpoint.searchParams]).toEqual([['q', 'site:www.wired.com/story/ public research'], ['format', 'json'], ['engines', 'yahoo']])
+    expect([...endpoint.searchParams]).toEqual([
+      ['q', 'site:www.wired.com/story/ public research'],
+      ['format', 'json'],
+      ['engines', 'bing,duckduckgo,brave,google'],
+    ])
     expect(new Headers(init?.headers).has('authorization')).toBe(false)
     const results = [
       { url: 'https://www.wired.com.evil.example/story/tracker', title: 'Foreign result' },
@@ -43,9 +51,9 @@ it('searches public pages without forwarding a conversation and reads only exact
     return Response.json({
       results: (resultsMode === 'outage' ? [] : resultsMode === 'empty'
         ? [{ url: 'https://www.wired.com/story/other-page/', title: 'Other topic' }] : results)
-        .map(row => ({ ...row, engine: resultsMode === 'wrong-engine' ? 'foreign' : 'yahoo' })),
+        .map(row => ({ ...row, engine: resultsMode === 'wrong-engine' ? 'foreign' : 'bing' })),
       answers: ['Unverified answer.'],
-      unresponsive_engines: resultsMode === 'results' || resultsMode === 'outage' ? [['yahoo', 'timeout']] : [],
+      unresponsive_engines: resultsMode === 'results' || resultsMode === 'outage' ? [['bing', 'timeout']] : [],
     })
   })
   vi.stubGlobal('fetch', searx)

@@ -28,6 +28,7 @@
 /* Language selector uses the standard control size. */
 .selector {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 12px;
   height: 36px;
@@ -38,6 +39,7 @@
   font: inherit;
   font-size: 14px;
   line-height: 22px;
+  white-space: nowrap;
   color: var(--dsw-alias-label-primary);
   cursor: pointer;
 }

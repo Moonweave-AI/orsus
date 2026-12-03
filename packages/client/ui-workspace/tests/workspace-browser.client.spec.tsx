@@ -1403,14 +1403,28 @@ describe('WorkspaceBrowser', () => {
   it('shows only the current blank session as the localized New Session, excluded from search', () => {
     const currentBlank = summary('alpha-blank', 9, { blank: true })
     const staleBlank = summary('beta-blank', 8, { blank: true })
-    const sessions = sessionState(
+    const blankOnly = sessionState(
       [currentBlank, staleBlank],
       { main: currentBlank.id },
     )
     const b = mount({
-      useSessions: hook(sessions),
+      useSessions: hook(blankOnly),
       useWorkspaces: hook(workspaceState([
         workspace('alpha', ['alpha-blank']), workspace('beta', ['beta-blank']),
+      ])),
+    })
+    expect(screen.queryByText('新会话')).toBeNull()
+    expect(screen.queryByText('alpha-blank')).toBeNull()
+
+    const existing = summary('alpha-real', 5)
+    const sessions = sessionState(
+      [currentBlank, staleBlank, existing],
+      { main: currentBlank.id },
+    )
+    rerender(b, {
+      useSessions: hook(sessions),
+      useWorkspaces: hook(workspaceState([
+        workspace('alpha', ['alpha-blank', 'alpha-real']), workspace('beta', ['beta-blank']),
       ])),
     })
     expect(screen.getByText('新会话')).toBeTruthy()

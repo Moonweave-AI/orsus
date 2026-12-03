@@ -2,6 +2,7 @@
 import type { ReactNode } from 'react'
 import { IconRefreshOutlineRegular, IconWarningTriangleOutlineRegular } from '../icons/index.tsx'
 import { Button } from './Button.tsx'
+import { I } from './Icon.tsx'
 import type { LabIcon } from './types.ts'
 import css from './lab.module.css'
 
@@ -16,7 +17,7 @@ import css from './lab.module.css'
 export function EmptyState({ icon: Icon, title, desc, action }: { icon: LabIcon; title: string; desc: string; action?: ReactNode }) {
   return (
     <div className={css.empty}>
-      <span className={css.emptyIcon}><Icon size={20} /></span>
+      <span className={css.emptyIcon}><I icon={Icon} size={20} /></span>
       <div className={css.emptyText}><div className={css.emptyTitle}>{title}</div><p>{desc}</p></div>
       {action}
     </div>

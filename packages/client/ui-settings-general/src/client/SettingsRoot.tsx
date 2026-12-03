@@ -6,11 +6,11 @@ import clsx from 'clsx'
 import {
   ConnectionIndicator, Tooltip, focusWithoutRing, isBehindModal, useModalLayer,
   IconAgentPresetOutlineMedium, IconArchiveOutlineMedium, IconCloseOutlineRegular,
-  IconPersonalizationOutlineMedium, IconSettingsOutlineMedium, IconShieldOutlineRegular, IconSparkleRegular,
-  IconUserOutlineMedium, PageFrame,
+  IconSettingsOutlineMedium, PageFrame, lab,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { ConnectionIndicatorState } from '@moonweaveai/dsh-client-ui-primitives'
 import type { SettingsRootComponentProps, SettingsSectionRow } from './shell-contract.ts'
+import type { SettingsKey } from './locales.ts'
 import css from './SettingsRoot.module.css'
 import { DesktopUpdateIndicator } from './DesktopUpdateIndicator.tsx'
 
@@ -19,12 +19,35 @@ const RECOVERY_CONFIRMATION_MS = 2_000
 /** Minimum visible time for the connecting pill; shorter attempts read as flicker. */
 const CONNECTING_MIN_VISIBLE_MS = 800
 
+function LucideGlyph({ paths }: { readonly paths: readonly string[] }) {
+  return (
+    <svg className={css.navIcon} width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {paths.map(d => <path key={d} d={d} />)}
+    </svg>
+  )
+}
+
+const SECTION_GLYPHS: Readonly<Record<string, readonly string[]>> = {
+  account: ['M18 20a6 6 0 0 0-12 0', 'M12 14a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z'],
+  appearance: ['M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z', 'M13.5 6.5h.01', 'M17.5 10.5h.01', 'M6.5 12.5h.01', 'M8.5 7.5h.01'],
+  language: ['m5 8 6 6', 'm4 14 6-6 2-3', 'M2 5h12', 'M7 2h1', 'm22 22-5-10-5 10', 'M14 18h6'],
+  notifications: ['M10.268 21a2 2 0 0 0 3.464 0', 'M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326'],
+  autonomy: ['M10.268 21a2 2 0 0 0 3.464 0', 'M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326'],
+  shortcuts: ['M10 8h.01', 'M12 12h.01', 'M14 8h.01', 'M16 12h.01', 'M18 8h.01', 'M6 8h.01', 'M7 16h10', 'M8 12h.01', 'M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z'],
+  workspace: ['M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2', 'M16 3.128a4 4 0 0 1 0 7.744', 'M22 21v-2a4 4 0 0 0-3-3.87', 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z'],
+  agents: ['M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z', 'm9 12 2 2 4-4'],
+  models: ['M12 20v2', 'M12 2v2', 'M17 20v2', 'M17 2v2', 'M2 12h2', 'M2 17h2', 'M2 7h2', 'M20 12h2', 'M20 17h2', 'M20 7h2', 'M7 20v2', 'M7 2v2', 'M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z', 'M9 9h6v6H9z'],
+  'agent-loop': ['M12 18V5', 'M15 13a4.17 4.17 0 0 1-3-4 4.17 4.17 0 0 1-3 4', 'M17.598 6.5A3 3 0 1 0 12 5a3 3 0 1 0-5.598 1.5', 'M17.997 5.125a4 4 0 0 1 2.526 5.77', 'M18 18a4 4 0 0 0 2-7.464', 'M19.967 17.483A4 4 0 1 1 12 18a4 4 0 1 1-7.967-.517', 'M6 18a4 4 0 0 1-2-7.464', 'M6.003 5.125a4 4 0 0 0-2.526 5.77'],
+  shell: ['m7 11 2-2-2-2', 'M11 13h4', 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z'],
+  'web-search': ['M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Z', 'M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20', 'M2 12h20'],
+  'session-log': ['M16 14v2.2l1.6 1', 'M7 20H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2', 'M16 10a6 6 0 1 0 0 12 6 6 0 0 0 0-12Z'],
+  privacy: ['M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2Z', 'M7 11V7a5 5 0 0 1 10 0v4'],
+}
+
 /** Nav glyph by section id; unknown ids fall back to the settings gear. */
 function navIcon(id: string) {
-  if (id === 'account') return <IconUserOutlineMedium className={css.navIcon} size={16} />
-  if (id === 'models') return <IconSparkleRegular className={css.navIcon} size={16} />
-  if (id === 'appearance') return <IconPersonalizationOutlineMedium className={css.navIcon} size={16} />
-  if (id === 'privacy' || id === 'autonomy') return <IconShieldOutlineRegular className={css.navIcon} size={16} />
+  const paths = SECTION_GLYPHS[id]
+  if (paths !== undefined) return <LucideGlyph paths={paths} />
   if (id === 'agent-presets') return <IconAgentPresetOutlineMedium className={css.navIcon} size={16} />
   if (id === 'archived-sessions') return <IconArchiveOutlineMedium className={css.navIcon} size={16} />
   return <IconSettingsOutlineMedium className={css.navIcon} size={16} />
@@ -36,32 +59,59 @@ function navIcon(id: string) {
  * @returns The portal target for the full-page settings surface.
  */
 export function SettingsPageOutlet({ attach }: { attach: (node: HTMLDivElement | null) => void }) {
-  return <div className={css.pageMount} ref={attach} data-shell-hide-trail data-shell-hide-bottom />
+  return <div className={css.pageMount} ref={attach} data-shell-hide-bottom />
 }
 
 const noPage = () => null
 const preferenceGroups = {
-  appearance: ['appearance', 'font-size', 'language'],
-  autonomy: ['permission', 'inbox-notifications'],
+  appearance: ['appearance', 'font-size'],
+  language: ['language', 'week-start'],
+  notifications: ['permission', 'inbox-notifications'],
   privacy: ['session-log-cantilune'],
 } as const
 type PreferenceGroup = keyof typeof preferenceGroups
 /** Personal sections follow the person across workspaces; every other section belongs to the workspace. */
-const personalOrder = ['account', 'appearance', 'autonomy', 'shortcuts', 'general']
-const workspaceOrder = ['models', 'agent-presets', 'agents', 'credentials', 'agent-loop', 'shell', 'web-search', 'archived-sessions', 'privacy']
+const personalOrder = ['account', 'appearance', 'language', 'notifications', 'autonomy', 'shortcuts', 'general']
+const workspaceOrder = [
+  'workspace', 'agents', 'models', 'agent-presets', 'credentials',
+  'agent-loop', 'shell', 'web-search', 'session-log', 'archived-sessions', 'privacy',
+]
 const sectionOrder = [...personalOrder, ...workspaceOrder]
 type SettingsScope = 'personal' | 'workspace'
 const scopeOf = (id: string): SettingsScope => personalOrder.includes(id) ? 'personal' : 'workspace'
+const subtitleKeys: Readonly<Record<string, SettingsKey>> = {
+  account: 'subtitle.account',
+  appearance: 'subtitle.appearance',
+  language: 'subtitle.language',
+  notifications: 'subtitle.notifications',
+  autonomy: 'subtitle.notifications',
+  shortcuts: 'subtitle.shortcuts',
+  general: 'subtitle.general',
+  workspace: 'subtitle.workspace',
+  agents: 'subtitle.agents',
+  models: 'subtitle.models',
+  'agent-presets': 'subtitle.agent-presets',
+  credentials: 'subtitle.credentials',
+  'agent-loop': 'subtitle.agent-loop',
+  shell: 'subtitle.shell',
+  'web-search': 'subtitle.web-search',
+  'session-log': 'subtitle.session-log',
+  'archived-sessions': 'subtitle.archived-sessions',
+  privacy: 'subtitle.privacy',
+}
 const emptyIds: readonly string[] = []
 const noIds = () => emptyIds
+const noName = () => null
 const idleSubscribe = () => () => {}
 
 type PanelProps = {
   target: HTMLDivElement | null
   generalIds: readonly string[]
   groupLabels: Record<PreferenceGroup, string>
-  groupDescriptions: Pick<Record<PreferenceGroup, string>, 'appearance' | 'autonomy'>
+  groupDescriptions: Pick<Record<PreferenceGroup, string>, 'appearance' | 'notifications'>
   scopeLabels: Record<SettingsScope, string>
+  sectionsLabel: string
+  subtitleOf: (id: string | undefined) => string | undefined
   rows: readonly SettingsSectionRow[]
   renderSlot: SettingsRootComponentProps['renderSlot']
   activeId: string | undefined
@@ -70,7 +120,8 @@ type PanelProps = {
 }
 
 function SettingsPanel({
-  target, rows: sections, generalIds, groupLabels, groupDescriptions, scopeLabels, renderSlot, activeId, onSelect, onClose,
+  target, rows: sections, generalIds, groupLabels, groupDescriptions, scopeLabels, sectionsLabel, subtitleOf,
+  renderSlot, activeId, onSelect, onClose,
 }: PanelProps) {
   const groups = target ? (Object.keys(preferenceGroups) as PreferenceGroup[]).map(id => ({
     id, order: 0, label: groupLabels[id], items: preferenceGroups[id].filter(item => generalIds.includes(item)),
@@ -118,12 +169,16 @@ function SettingsPanel({
   )
   const body = (
     <>
-      {(active === 'appearance' || active === 'autonomy') && <p className={css.description}>{groupDescriptions[active]}</p>}
+      {target === null && (active === 'appearance' || active === 'notifications') && <p className={css.description}>{groupDescriptions[active]}</p>}
       {active !== undefined && renderSlot('settings.section', { close: onClose, ...(target ? { fullPage: true } : {}), ...(generalItemIds ? { generalItemIds } : {}) }, { only: group ? 'general' : active })}
       {hasPrivacy && active === 'privacy' && generalIds.includes('session-log-cantilune') &&
         renderSlot('settings.section', { close: onClose, ...(target ? { fullPage: true } : {}), generalItemIds: ['session-log-cantilune'] }, { only: 'general' })}
     </>
   )
+  const mobileOptions = (['personal', 'workspace'] as const).flatMap(scope =>
+    rows.filter(row => scopeOf(row.id) === scope).map(row => ({
+      id: row.id, label: row.label, group: scopeLabels[scope],
+    })))
 
   // Portalled beside #root like the Modal primitive: a covering surface mounted
   // inside the root would precede the columns' chrome in document order, so a
@@ -133,8 +188,18 @@ function SettingsPanel({
     <div className={target ? css.pageLayout : css.overlay} role="presentation">
       {!target && <div className={css.mask} aria-hidden="true" onClick={onClose} />}
       <div ref={panel} tabIndex={-1} data-shortcut-modal={target ? undefined : 'settings'} className={target ? css.pagePanel : css.panel} role={target ? 'region' : 'dialog'} aria-modal={target ? undefined : true} aria-labelledby={titleId}>
+        {target !== null && active !== undefined && mobileOptions.length > 0 && (
+          <div className={css.mobilePicker}>
+            <lab.SelectMenu
+              ariaLabel={sectionsLabel}
+              value={active}
+              onChange={onSelect}
+              options={mobileOptions}
+            />
+          </div>
+        )}
         <nav className={css.nav} aria-labelledby={titleId}>
-          <h1 className={css.navTitle} id={titleId} tabIndex={-1}
+          <h1 className={target ? css.hiddenLabel : css.navTitle} id={titleId} tabIndex={-1}
             data-modal-autofocus={active === undefined ? '' : undefined}>{renderSlot('settings.header', {})}</h1>
           <div className={css.navList} onKeyDown={(event) => {
             if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
@@ -177,8 +242,9 @@ function SettingsPanel({
               <div className={css.pageScroll}>
                 <PageFrame
                   title={rows.find(row => row.id === active)?.label ?? ''}
+                  {...(subtitleOf(active) === undefined ? {} : { subtitle: subtitleOf(active) })}
                   width="content"
-                  actions={<div className={css.actions}>{renderSlot('settings.action', {})}{closeButton}</div>}
+                  {...(css.pageFrame === undefined ? {} : { className: css.pageFrame })}
                 >
                   {body}
                 </PageFrame>
@@ -209,10 +275,13 @@ export function SettingsRoot(props: SettingsRootComponentProps) {
     wide, reconnect, useConnectionState, useSections, useOnboardingSteps, useSessions, renderSlot, t,
     useDesktopUpdate, openDesktopUpdate, useStore, actions, useShortcuts,
   } = props
-  const { generalItems, pageHost } = props
+  const { generalItems, pageHost, spaceName } = props
   const subscribeGeneralItems = useCallback((listener: () => void) =>
     generalItems === undefined ? idleSubscribe() : generalItems.subscribe(listener), [generalItems])
   const generalIds = useSyncExternalStore(subscribeGeneralItems, () => generalItems === undefined ? noIds() : generalItems.getSnapshot())
+  const subscribeSpaceName = useCallback((listener: () => void) =>
+    spaceName === undefined ? idleSubscribe() : spaceName.subscribe(listener), [spaceName])
+  const activeSpaceName = useSyncExternalStore(subscribeSpaceName, () => spaceName === undefined ? noName() : spaceName.getSnapshot())
   const subscribePageHost = useCallback((listener: () => void) =>
     pageHost === undefined ? idleSubscribe() : pageHost.subscribe(listener), [pageHost])
   const pageTarget = useSyncExternalStore(subscribePageHost, () => pageHost === undefined ? noPage() : pageHost.getSnapshot())
@@ -351,9 +420,23 @@ export function SettingsRoot(props: SettingsRootComponentProps) {
         <SettingsPanel
           target={open ? null : pageTarget}
           generalIds={generalIds}
-          groupLabels={{ appearance: t('appearance.nav'), autonomy: t('autonomy.nav'), privacy: t('privacy.nav') }}
-          groupDescriptions={{ appearance: t('appearance.description'), autonomy: t('autonomy.description') }}
-          scopeLabels={{ personal: t('scope.personal'), workspace: t('scope.workspace') }}
+          groupLabels={{
+            appearance: t('appearance.nav'),
+            language: t('language.nav'),
+            notifications: t('notifications.nav'),
+            privacy: t('privacy.nav'),
+          }}
+          groupDescriptions={{ appearance: t('appearance.description'), notifications: t('autonomy.description') }}
+          scopeLabels={{
+            personal: t('scope.personal'),
+            workspace: activeSpaceName ? t('scope.space', { name: activeSpaceName }) : t('scope.workspace'),
+          }}
+          sectionsLabel={t('sections.label')}
+          subtitleOf={(id) => {
+            if (id === undefined) return undefined
+            const key = subtitleKeys[id] ?? 'subtitle.default'
+            return t(key)
+          }}
           rows={rows}
           renderSlot={renderSlot}
           activeId={activeId}

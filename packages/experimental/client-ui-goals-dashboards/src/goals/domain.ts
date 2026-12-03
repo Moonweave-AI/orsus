@@ -15,20 +15,20 @@ import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import type {} from '@moonweaveai/dsh-experimental-resident'
 import type {} from '@moonweaveai/dsh-space'
 import {
-  EntityId, WorkspaceActionInvalid, type ActionDefinition, type ActionPlan, type ApplyOutcome, type EntityFilter, type EntityPage,
-  type I18nText, type WorkspaceActor, type WorkspaceEntity,
+  EntityId, WorkspaceActionInvalid, WorkspaceKindUnknown, type ActionDefinition, type ActionPlan, type ApplyOutcome, type Binding,
+  type EntityFilter, type EntityPage, type I18nText, type WorkspaceActor, type WorkspaceEntity,
 } from '@moonweaveai/dsh-experimental-workspace-domain'
 import type {} from '@moonweaveai/dsh-experimental-workspace-domain'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import { z } from 'zod'
 import { canInheritSpaceAccess } from '../space-access.ts'
-import { canServeLocalSpace, type LocalPageScope } from '../local-space.ts'
+import { LOCAL_SPACE, type LocalPageScope } from '../local-space.ts'
 import { GOAL_KIND, GOAL_TITLE_MAX, type GoalCheckInEntity, type GoalFields, type GoalHealth, type GoalKeyResultEntity } from './entity.ts'
 
-/** Space binding of the goals Host. Objectives have no per-record Space identity, so one Space owns them all. */
+/** Optional legacy Space binding of the goals Host; multi-Space requests resolve from `actor.spaceId`. */
 export interface GoalsDomainConfig extends LocalPageScope {
-  /** Space whose members read and change the shared objectives. */
-  readonly spaceId: string
+  /** Legacy Space id fallback for pre-multi-Space objectives stored without a `spaceId`. */
+  readonly spaceId?: string
 }
 
 /** Host services the goal kind needs. */
@@ -54,13 +54,13 @@ const magnitude = z.number().min(-MAX_MAGNITUDE).max(MAX_MAGNITUDE)
 const people = z.array(id).max(500)
 
 const createGoalInput = z.object({
-  title, desc: z.string().max(2000).optional(), owner: id.optional(), end: isoDate.optional(), people: people.optional(),
+  title, desc: z.string().max(2000).optional(), owner: id.nullable().optional(), end: isoDate.optional(), people: people.optional(),
   projects: z.array(id).max(200).optional(),
 })
 const updateGoalInput = z.object({
   id,
   patch: z.object({
-    title: title.optional(), desc: z.string().max(2000).optional(), owner: id.optional(), end: isoDate.optional(),
+    title: title.optional(), desc: z.string().max(2000).optional(), owner: id.nullable().optional(), end: isoDate.optional(),
     people: people.optional(),
     confidence: health.optional(), done: z.boolean().optional(),
   }).refine(patch => Object.keys(patch).length > 0, 'an update names at least one field'),
@@ -83,6 +83,11 @@ const checkInInput = z.object({
   goal: id, health, text: z.string().trim().min(1).max(MAX_CHECK_IN_NOTE_CHARS), draft: z.boolean().optional(),
 })
 const checkInTargetInput = z.object({ goal: id, checkin: id })
+const discardCheckInInput = z.object({
+  goal: id,
+  checkin: id.optional(),
+  id: id.optional(),
+}).refine(value => value.checkin !== undefined || value.id !== undefined, 'checkin or id is required')
 const deleteCheckInInput = checkInTargetInput.extend({ restoreHealth: health.optional() })
 
 type Outcome<R = JsonValue> = ApplyOutcome<R>
@@ -155,15 +160,20 @@ export class GoalsDomain {
   }
 
   private register(): () => void {
-    const { config } = this
     const disposers = [
       this.ctx.objectives.registerResolver('task-rate', {
         // oxlint-disable-next-line typescript/require-await -- async turns synchronous failures into rejections
         resolve: async (binding, { signal }) => {
-          if (binding.kind !== 'task-rate' || binding.scope.kind !== 'space-shared-tasks' || binding.scope.id !== config.spaceId) {
-            return { missing: true }
+          if (binding.kind !== 'task-rate') return { missing: true }
+          if (binding.scope.kind === 'space-shared-tasks') {
+            const space = this.ctx.spaceRegistry.getSpace(binding.scope.id)
+            if (space === undefined || space.archived) return { missing: true }
+            return this.sharedTaskRate(binding.scope.id, signal)
           }
-          return this.sharedTaskRate(signal)
+          if (binding.scope.kind === 'project') {
+            return this.projectTaskRate(binding.scope.id, signal)
+          }
+          return { missing: true }
         },
       }),
       this.ctx.workspaceDomain.registerKind(GOAL_KIND, {
@@ -181,6 +191,7 @@ export class GoalsDomain {
     if (!this.serves(actor)) return { items: [], nextCursor: null }
     const wantTrashed = filter.where?.['trashed']
     const rows = this.ctx.objectives.objectives()
+      .filter(row => this.belongsToSpace(row, actor.spaceId))
       .filter(row => wantTrashed === undefined || (row.trashedAt !== undefined) === wantTrashed)
     const start = filter.cursor === undefined ? 0 : rows.findIndex(row => row.id === filter.cursor) + 1
     const page = rows.slice(start, filter.limit === undefined ? undefined : start + filter.limit)
@@ -194,11 +205,17 @@ export class GoalsDomain {
   private read(goal: string, actor: WorkspaceActor): WorkspaceEntity | undefined {
     if (!this.serves(actor)) return undefined
     const row = this.ctx.objectives.objective(ObjectiveId(goal))
-    return row === undefined ? undefined : this.entity(row)
+    return row !== undefined && this.belongsToSpace(row, actor.spaceId) ? this.entity(row) : undefined
+  }
+
+  private belongsToSpace(row: Objective, spaceId: string): boolean {
+    if (row.spaceId !== undefined) return row.spaceId === spaceId
+    return this.config.spaceId === undefined || this.config.spaceId === LOCAL_SPACE || spaceId === this.config.spaceId
   }
 
   private serves(actor: WorkspaceActor): boolean {
-    return actor.spaceId === this.config.spaceId && canServeLocalSpace(this.ctx, this.config)
+    const space = this.ctx.spaceRegistry.getSpace(actor.spaceId)
+    return space !== undefined && !space.archived
   }
 
   private entity(row: Objective): WorkspaceEntity {
@@ -207,7 +224,7 @@ export class GoalsDomain {
     const checkins = objectives.checkIns(row.id).map(checkInOf)
     const fields: GoalFields = {
       title: row.title,
-      owner: row.owner.kind === 'circle' ? null : personOf(row.owner),
+      owner: row.owner === null || row.owner.kind === 'circle' ? null : personOf(row.owner),
       people: (row.participants ?? []).map(personOf),
       startsAt: row.period.startsAt,
       endsAt: row.period.endsAt,
@@ -216,7 +233,7 @@ export class GoalsDomain {
       krs,
       checkins,
       ...(row.description === undefined ? {} : { desc: row.description }),
-      ...(row.owner.kind === 'circle' ? { ownerCircle: row.owner.circle } : {}),
+      ...(row.owner !== null && row.owner.kind === 'circle' ? { ownerCircle: row.owner.circle } : {}),
       ...(row.confidence === undefined ? {} : { confidence: HEALTH_OF[row.confidence] }),
       ...(row.archived === true ? { archived: true as const } : {}),
       ...(row.trashedAt === undefined ? {} : { trashedAt: row.trashedAt }),
@@ -227,15 +244,15 @@ export class GoalsDomain {
     return { id: EntityId(row.id), rev, ...fields }
   }
 
-  private patch(goal: string): Outcome<{ readonly id: string }> {
-    const row = this.require(goal, { trashed: true })
+  private patch(goal: string, actor: WorkspaceActor): Outcome<{ readonly id: string }> {
+    const row = this.require(goal, actor, { trashed: true })
     const { rev } = this.entity(row)
     return { value: { id: goal }, patches: [{ kind: GOAL_KIND, id: EntityId(goal), rev, op: 'put' }] }
   }
 
-  private require(goal: string, options: { readonly trashed?: boolean } = {}): Objective {
+  private require(goal: string, actor: WorkspaceActor, options: { readonly trashed?: boolean } = {}): Objective {
     const row = this.ctx.objectives.objective(ObjectiveId(goal))
-    if (row === undefined) throw invalid('goal.not-found')
+    if (row === undefined || !this.belongsToSpace(row, actor.spaceId)) throw invalid('goal.not-found')
     if (options.trashed !== true && row.trashedAt !== undefined) throw invalid('goal.trashed')
     return row
   }
@@ -262,13 +279,36 @@ export class GoalsDomain {
       : this.member(person, actor))
   }
 
-  /** Active project pages of the Space the goal may report on. */
-  private projectTitle(project: string, actor: WorkspaceActor): string {
+  private optionalKind<T>(read: () => T): T | undefined {
+    try {
+      return read()
+    } catch (error) {
+      if (error instanceof WorkspaceKindUnknown) return undefined
+      throw error
+    }
+  }
+
+  private workProject(project: string, actor: WorkspaceActor, allowTrashed = false): string | undefined {
+    const entity = this.optionalKind(() => this.ctx.workspaceDomain.get('project', EntityId(project), actor))
+    if (entity === undefined || (!allowTrashed && entity['status'] === 'trashed')) return undefined
+    return typeof entity['name'] === 'string' ? entity['name'] : project
+  }
+
+  /** Active projects of the Space the goal may report on: workspace-work projects first, then Space project pages. */
+  private projectTitle(project: string, actor: WorkspaceActor, allowTrashed = false): string {
+    const work = this.workProject(project, actor, allowTrashed)
+    if (work !== undefined) return work
     const page = this.ctx.spaceRegistry.getPage(project)
     if (page?.spaceId !== actor.spaceId || page.kind !== 'organization' || page.organizationRole !== 'project' || page.lifecycle !== 'active') {
       throw invalid('goal.project-unknown', { project })
     }
     return page.title
+  }
+
+  private linkedWorkProjects(row: Objective, actor: WorkspaceActor): readonly WorkspaceEntity[] {
+    const items = this.optionalKind(() => this.ctx.workspaceDomain.query('project', {}, actor).items) ?? []
+    const linkedIds = new Set<string>(row.projects ?? [])
+    return items.filter(project => project['status'] !== 'trashed' && (project['goalId'] === row.id || linkedIds.has(project.id)))
   }
 
   private keyResult(goal: string, kr: string): KeyResultView {
@@ -289,14 +329,44 @@ export class GoalsDomain {
     }
   }
 
-  private sharedTaskRate(signal: AbortSignal): BindingReading {
+  private workTaskRate(where: Readonly<Record<string, JsonValue>>, spaceId: string, signal: AbortSignal): BindingReading | undefined {
+    const items = this.optionalKind(() => this.ctx.workspaceDomain.query('task', { where }, { kind: 'human', id: '', spaceId }).items)
+    if (items === undefined) return undefined
+    let total = 0
+    let completed = 0
+    for (const task of items) {
+      signal.throwIfAborted()
+      if (task['trashed'] === true || task['status'] === 'canceled') continue
+      total++
+      if (task['status'] === 'done') completed++
+    }
+    return total === 0 ? undefined : { value: completed / total, sampledAt: Date.now() }
+  }
+
+  private projectTaskRate(projectId: string, signal: AbortSignal): BindingReading {
+    const pageSpace = this.ctx.spaceRegistry.getPage(projectId)?.spaceId
+    const explicitSpace = this.config.spaceId !== undefined && this.config.spaceId !== LOCAL_SPACE ? this.config.spaceId : undefined
+    const targetSpace = pageSpace ?? explicitSpace
+    if (targetSpace !== undefined) {
+      return this.workTaskRate({ project: projectId }, targetSpace, signal) ?? { denominator: 0 }
+    }
+    for (const space of this.ctx.spaceRegistry.listSpaces()) {
+      if (space.archived) continue
+      const rate = this.workTaskRate({ project: projectId }, space.id, signal)
+      if (rate !== undefined) return rate
+    }
+    return { denominator: 0 }
+  }
+
+  private sharedTaskRate(spaceId: string, signal: AbortSignal): BindingReading {
     const registry = this.ctx.spaceRegistry
-    const { spaceId } = this.config
     const members = registry.listMembers(spaceId).filter((member) => {
       const principal = registry.getPrincipal(member.principalId)
       return member.status === 'active' && (principal?.kind === 'account' || principal?.kind === 'local-user')
     })
     if (members.length === 0) return { denominator: 0 }
+    const workRate = this.workTaskRate({}, spaceId, signal)
+    if (workRate !== undefined) return workRate
     let total = 0
     let completed = 0
     for (const task of registry.listPages(spaceId)) {
@@ -330,8 +400,10 @@ export class GoalsDomain {
     return { key, params: { title: row.title, ...extra } }
   }
 
-  private draftCheckIn(input: { readonly goal: string; readonly checkin: string }): { readonly row: Objective; readonly found: ReturnType<GoalsDomain['checkIn']> } {
-    const row = this.require(input.goal)
+  private draftCheckIn(
+    input: { readonly goal: string; readonly checkin: string }, actor: WorkspaceActor,
+  ): { readonly row: Objective; readonly found: ReturnType<GoalsDomain['checkIn']> } {
+    const row = this.require(input.goal, actor)
     const found = this.checkIn(input.goal, input.checkin)
     if (found.draft !== true) throw invalid('goal.check-in-not-draft')
     return { row, found }
@@ -339,13 +411,13 @@ export class GoalsDomain {
 
   private actions(): (() => void)[] {
     const { objectives } = this.ctx
-    const mutate = async (run: () => Promise<unknown>, goal: string): Promise<Outcome<{ readonly id: string }>> => {
+    const mutate = async (run: () => Promise<unknown>, goal: string, actor: WorkspaceActor): Promise<Outcome<{ readonly id: string }>> => {
       await this.guard(run)
-      return this.patch(goal)
+      return this.patch(goal, actor)
     }
     return [
       this.define('createGoal', 'routine', createGoalInput, (input, actor) => {
-        const owner = input.owner === undefined ? refOf(actor) : this.member(input.owner, actor)
+        const owner = input.owner === undefined ? refOf(actor) : input.owner === null ? null : this.member(input.owner, actor)
         const participants = this.members(input.people ?? [], actor)
         const projects = (input.projects ?? []).map((project) => { this.projectTitle(project, actor); return LinkedProjectId(project) })
         const now = Date.now()
@@ -354,26 +426,26 @@ export class GoalsDomain {
           text: { key: 'goal.created', params: { title: input.title } },
           apply: async () => {
             const created = await this.guard(() => objectives.createObjective({
-              title: input.title, owner, participants, projects, state: 'active', createdBy: refOf(actor),
+              spaceId: actor.spaceId, title: input.title, owner, participants, projects, state: 'active', createdBy: refOf(actor),
               ...input.desc === undefined || input.desc.trim() === '' ? {} : { description: input.desc },
               period: { startsAt: now, endsAt: input.end === undefined ? now + DEFAULT_SPAN_DAYS * DAY_MS : endsAtOf(input.end) },
             }))
-            return { ...this.patch(created.id), value: { id: created.id } }
+            return { ...this.patch(created.id, actor), value: { id: created.id } }
           },
           inverse: outcome => ({ action: 'purgeGoal', input: { id: (outcome.value as { id: string }).id } }),
         }
       }),
       this.define('updateGoal', 'routine', updateGoalInput, (input, actor) => {
-        const row = this.require(input.id)
+        const row = this.require(input.id, actor)
         const { patch } = input
-        const owner = patch.owner === undefined ? undefined : this.member(patch.owner, actor)
+        const owner = patch.owner === undefined ? undefined : patch.owner === null ? null : this.member(patch.owner, actor)
         const keep = row.participants ?? []
         const participants = patch.people === undefined ? undefined : this.members(patch.people, actor, keep)
         const period = patch.end === undefined ? undefined : { startsAt: row.period.startsAt, endsAt: endsAtOf(patch.end) }
         const before: Record<string, JsonValue> = {}
         if (patch.title !== undefined) before['title'] = row.title
         if (patch.desc !== undefined) before['desc'] = row.description ?? ''
-        if (owner !== undefined) before['owner'] = personOf(row.owner as MemberRef)
+        if (patch.owner !== undefined) before['owner'] = row.owner === null || row.owner.kind === 'circle' ? null : personOf(row.owner)
         if (patch.people !== undefined) before['people'] = keep.map(personOf)
         if (patch.end !== undefined) before['end'] = new Date(row.period.endsAt).toISOString().slice(0, 10)
         if (patch.confidence !== undefined && row.confidence !== undefined) before['confidence'] = HEALTH_OF[row.confidence]
@@ -390,44 +462,59 @@ export class GoalsDomain {
             ...period === undefined ? {} : { period },
             ...patch.confidence === undefined ? {} : { confidence: CONFIDENCE_OF[patch.confidence] },
             ...patch.done === undefined ? {} : { state: patch.done ? 'achieved' as const : 'active' as const },
-          }), row.id),
+          }), row.id, actor),
           ...undoable ? { inverse: () => ({ action: 'updateGoal', input: { id: row.id, patch: before } }) } : {},
         }
       }),
-      this.define('archiveGoal', 'routine', archiveGoalInput, (input) => {
-        const row = this.require(input.id)
+      this.define('archiveGoal', 'routine', archiveGoalInput, (input, actor) => {
+        const row = this.require(input.id, actor)
         const archived = input.archived !== false
         return {
           target: this.target(row),
           text: this.text(archived ? 'goal.archived' : 'goal.unarchived', row),
-          apply: () => mutate(() => objectives.updateObjective(row.id, { archived }), row.id),
+          apply: () => mutate(() => objectives.updateObjective(row.id, { archived }), row.id, actor),
           inverse: () => ({ action: 'archiveGoal', input: { id: row.id, archived: !archived } }),
         }
       }),
       this.define('deleteGoal', 'routine', goalIdInput, (input, actor) => {
-        const row = this.require(input.id)
-        const foreign = actor.kind === 'agent' && !(row.owner.kind === 'agent' && row.owner.resident === actor.id)
+        const row = this.require(input.id, actor)
+        const foreign = actor.kind === 'agent' && !(row.owner !== null && row.owner.kind === 'agent' && row.owner.resident === actor.id)
+        const linkedProjects = this.linkedWorkProjects(row, actor)
+        const bindings: Binding[] = linkedProjects.map(project => ({
+          kind: 'project',
+          id: project.id,
+          label: typeof project['name'] === 'string' ? project['name'] : project.id,
+          why: 'project',
+        }))
         return {
           target: this.target(row),
           text: this.text('goal.deleted', row),
           ask: this.text('goal.delete-ask', row),
           ...foreign ? { authority: 'sensitive' as const } : {},
-          apply: () => mutate(() => objectives.updateObjective(row.id, { trashed: true }), row.id),
+          ...bindings.length > 0 ? { bindings } : {},
+          apply: async () => {
+            for (const project of linkedProjects) {
+              if (project['goalId'] === row.id) {
+                await this.ctx.workspaceDomain.act('updateProject', { id: project.id, patch: { goalId: null } }, actor)
+              }
+            }
+            return mutate(() => objectives.updateObjective(row.id, { trashed: true }), row.id, actor)
+          },
           inverse: () => ({ action: 'restoreGoal', input: { id: row.id } }),
         }
       }),
-      this.define('restoreGoal', 'routine', goalIdInput, (input) => {
-        const row = this.require(input.id, { trashed: true })
+      this.define('restoreGoal', 'routine', goalIdInput, (input, actor) => {
+        const row = this.require(input.id, actor, { trashed: true })
         if (row.trashedAt === undefined) throw invalid('goal.not-trashed')
         return {
           target: this.target(row),
           text: this.text('goal.restored', row),
-          apply: () => mutate(() => objectives.updateObjective(row.id, { trashed: false }), row.id),
+          apply: () => mutate(() => objectives.updateObjective(row.id, { trashed: false }), row.id, actor),
           inverse: () => ({ action: 'deleteGoal', input: { id: row.id } }),
         }
       }),
-      this.define('purgeGoal', 'sensitive', goalIdInput, (input) => {
-        const row = this.require(input.id, { trashed: true })
+      this.define('purgeGoal', 'sensitive', goalIdInput, (input, actor) => {
+        const row = this.require(input.id, actor, { trashed: true })
         return {
           target: this.target(row),
           text: this.text('goal.purged', row),
@@ -444,8 +531,8 @@ export class GoalsDomain {
         }
       }),
       this.define('linkProject', 'routine', linkProjectInput, (input, actor) => {
-        const row = this.require(input.goal)
-        const name = this.projectTitle(input.project, actor)
+        const row = this.require(input.goal, actor)
+        const name = this.projectTitle(input.project, actor, input.unlink === true)
         const linked = row.projects ?? []
         const projects = input.unlink === true
           ? linked.filter(project => project !== input.project)
@@ -453,12 +540,12 @@ export class GoalsDomain {
         return {
           target: this.target(row),
           text: this.text(input.unlink === true ? 'goal.project-unlinked' : 'goal.project-linked', row, { project: name }),
-          apply: () => mutate(() => objectives.updateObjective(row.id, { projects }), row.id),
+          apply: () => mutate(() => objectives.updateObjective(row.id, { projects }), row.id, actor),
           inverse: () => ({ action: 'linkProject', input: { goal: row.id, project: input.project, unlink: input.unlink !== true } }),
         }
       }),
       this.define('createKeyResult', 'routine', createKeyResultInput, (input, actor) => {
-        const row = this.require(input.goal)
+        const row = this.require(input.goal, actor)
         if (input.start === input.target) throw invalid('goal.start-equals-target')
         return {
           target: this.target(row),
@@ -472,13 +559,13 @@ export class GoalsDomain {
               }, refOf(actor))
               return made
             })
-            return { ...this.patch(row.id), value: { id: created.id } }
+            return { ...this.patch(row.id, actor), value: { id: created.id } }
           },
           inverse: outcome => ({ action: 'deleteKeyResult', input: { goal: row.id, kr: (outcome.value as { id: string }).id } }),
         }
       }),
       this.define('updateKeyResult', 'routine', updateKeyResultInput, (input, actor) => {
-        const row = this.require(input.goal)
+        const row = this.require(input.goal, actor)
         const result = this.keyResult(input.goal, input.kr)
         const { patch } = input
         if (patch.target !== undefined && result.target.kind !== 'number') throw invalid('goal.key-result-target')
@@ -507,13 +594,13 @@ export class GoalsDomain {
               }
               if (patch.current !== undefined) await objectives.recordValue(result.id, patch.current, refOf(actor))
             })
-            return this.patch(row.id)
+            return this.patch(row.id, actor)
           },
           inverse: () => ({ action: 'updateKeyResult', input: { goal: row.id, kr: result.id, patch: before } }),
         }
       }),
-      this.define('deleteKeyResult', 'routine', deleteKeyResultInput, (input) => {
-        const row = this.require(input.goal)
+      this.define('deleteKeyResult', 'routine', deleteKeyResultInput, (input, actor) => {
+        const row = this.require(input.goal, actor)
         const result = this.keyResult(input.goal, input.kr)
         const restorable = result.binding.kind === 'manual' && result.target.kind === 'number'
         const { target } = result
@@ -522,7 +609,7 @@ export class GoalsDomain {
           text: this.text('goal.key-result-deleted', row, { name: result.title }),
           // The service refuses an agent that deletes a result a person defined; goal actions are open to every member,
           // so the delete runs as its definer.
-          apply: () => mutate(() => objectives.removeKeyResult(result.id, result.setBy), row.id),
+          apply: () => mutate(() => objectives.removeKeyResult(result.id, result.setBy), row.id, actor),
           ...restorable && target.kind === 'number' ? {
             inverse: () => ({
               action: 'createKeyResult',
@@ -534,8 +621,8 @@ export class GoalsDomain {
           } : {},
         }
       }),
-      this.define('moveKeyResult', 'routine', moveKeyResultInput, (input) => {
-        const row = this.require(input.goal)
+      this.define('moveKeyResult', 'routine', moveKeyResultInput, (input, actor) => {
+        const row = this.require(input.goal, actor)
         const list = objectives.keyResults(row.id)
         const at = list.findIndex(result => result.id === input.kr)
         if (at < 0) throw invalid('goal.key-result-not-found')
@@ -543,12 +630,12 @@ export class GoalsDomain {
         return {
           target: this.target(row),
           text: this.text('goal.key-results-reordered', row),
-          apply: () => mutate(() => objectives.moveKeyResult(KeyResultId(input.kr), input.by < 0 ? 'up' : 'down'), row.id),
+          apply: () => mutate(() => objectives.moveKeyResult(KeyResultId(input.kr), input.by < 0 ? 'up' : 'down'), row.id, actor),
           inverse: () => ({ action: 'moveKeyResult', input: { goal: row.id, kr: input.kr, by: -input.by } }),
         }
       }),
       this.define('checkIn', 'routine', checkInInput, (input, actor) => {
-        const row = this.require(input.goal)
+        const row = this.require(input.goal, actor)
         const previous = row.confidence === undefined ? undefined : HEALTH_OF[row.confidence]
         return {
           target: this.target(row),
@@ -557,7 +644,7 @@ export class GoalsDomain {
             const posted = await this.guard(() => objectives.postCheckIn({
               objectiveId: row.id, text: input.text, confidence: CONFIDENCE_OF[input.health], draft: input.draft === true,
             }, refOf(actor)))
-            return { ...this.patch(row.id), value: { id: posted.id } }
+            return { ...this.patch(row.id, actor), value: { id: posted.id } }
           },
           inverse: outcome => ({
             action: 'deleteCheckIn',
@@ -569,24 +656,30 @@ export class GoalsDomain {
         }
       }),
       this.define('publishCheckIn', 'routine', checkInTargetInput, (input, actor) => {
-        const { row, found } = this.draftCheckIn(input)
+        const { row, found } = this.draftCheckIn(input, actor)
         return {
           target: this.target(row),
           text: this.text('goal.check-in-published', row),
           ...actor.kind === 'agent' && personOf(found.author) === actor.id ? { authority: 'never' as const } : {},
-          apply: () => mutate(() => objectives.publishCheckIn(found.id), row.id),
+          apply: () => mutate(() => objectives.publishCheckIn(found.id), row.id, actor),
         }
       }),
-      this.define('discardCheckIn', 'routine', checkInTargetInput, (input, actor) => {
-        const { row, found } = this.draftCheckIn(input)
+      this.define('discardCheckIn', 'routine', discardCheckInInput, (input, actor) => {
+        const checkin = input.checkin ?? input.id
+        if (checkin === undefined) throw invalid('goal.check-in-not-found')
+        const { row, found } = this.draftCheckIn({ goal: input.goal, checkin }, actor)
         return {
           target: this.target(row),
           text: this.text('goal.check-in-discarded', row),
-          apply: () => mutate(() => objectives.removeCheckIn(found.id, refOf(actor)), row.id),
+          apply: () => mutate(() => objectives.removeCheckIn(found.id, refOf(actor)), row.id, actor),
+          inverse: () => ({
+            action: 'checkIn',
+            input: { goal: row.id, health: HEALTH_OF[found.confidence], text: found.text, draft: true },
+          }),
         }
       }),
       this.define('deleteCheckIn', 'routine', deleteCheckInInput, (input, actor) => {
-        const row = this.require(input.goal)
+        const row = this.require(input.goal, actor)
         const found = this.checkIn(input.goal, input.checkin)
         return {
           target: this.target(row),
@@ -596,7 +689,14 @@ export class GoalsDomain {
             if (input.restoreHealth !== undefined) {
               await objectives.updateObjective(row.id, { confidence: CONFIDENCE_OF[input.restoreHealth] })
             }
-          }, row.id),
+          }, row.id, actor),
+          inverse: () => ({
+            action: 'checkIn',
+            input: {
+              goal: row.id, health: HEALTH_OF[found.confidence], text: found.text,
+              ...found.draft === true ? { draft: true } : {},
+            },
+          }),
         }
       }),
     ]

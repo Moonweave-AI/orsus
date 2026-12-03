@@ -3,7 +3,7 @@ import { Context } from '@moonweaveai/cordis'
 import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
 import { isRunningAccountTask } from '@moonweaveai/dsh-cantilune-account'
 import type {} from '@moonweaveai/dsh-agent'
-import type { AccountBonusBatch, AccountBonusOrderId, AccountClientMetadata, AccountDetails, AccountUserId } from '@moonweaveai/dsh-cantilune-account/types'
+import type { AccountBonusBatch, AccountBonusOrderId, AccountClientMetadata, AccountDetails, AccountUserId, ConfigureOAuthClientInput } from '@moonweaveai/dsh-cantilune-account/types'
 import type { AccountView, SignInAttemptId } from './types.ts'
 
 /** Account commands and reconnect-safe state stream. */
@@ -140,6 +140,47 @@ export class AccountController extends TypertRemoteService {
   @Remote
   startOAuth(client: AccountClientMetadata, callbackOrigin: string, loginSource: 'web' | 'desktop', provider: 'google' | 'github' | 'apple', intent: 'login' | 'register'): Promise<AccountView> {
     return this.ctx.cantiluneAccount.startOAuth(client, callbackOrigin, loginSource, provider, intent)
+  }
+  /**
+   * Persist or clear runtime OAuth client credentials for Google or GitHub on this Host.
+   * @param input - provider and client registration values.
+   * @returns updated account snapshot including provider readiness.
+   */
+  @Remote
+  async configureOAuthProvider(input: ConfigureOAuthClientInput): Promise<AccountView> {
+    if (input.provider !== 'google' && input.provider !== 'github') {
+      throw new RemoteError('gateway/bad-request', 'OAuth provider must be google or github.', {})
+    }
+    return this.ctx.cantiluneAccount.configureOAuthProvider(input)
+  }
+  /**
+   * Verify a live Google or GitHub token directly with the provider API and sign in the verified identity.
+   * @param provider - provider that issued the token.
+   * @param token - access token or personal access token.
+   * @returns updated account snapshot after sign-in.
+   */
+  @Remote
+  async signInWithVerifiedToken(provider: 'google' | 'github', token: string): Promise<AccountView> {
+    if (provider !== 'google' && provider !== 'github') {
+      throw new RemoteError('gateway/bad-request', 'Token provider must be google or github.', {})
+    }
+    if (token.trim().length === 0) {
+      throw new RemoteError('gateway/bad-request', 'A non-empty provider token is required.', {})
+    }
+    return this.ctx.cantiluneAccount.signInWithVerifiedToken(provider, token)
+  }
+  /**
+   * Start GitHub OAuth Device Authorization Flow and return the active device-code prompt.
+   * @param provider - provider supporting device authorization.
+   * @param clientId - optional GitHub OAuth app client id override.
+   * @returns account snapshot carrying the active device code.
+   */
+  @Remote
+  async startDeviceFlow(provider: 'github', clientId?: string): Promise<AccountView> {
+    if (provider !== 'github') {
+      throw new RemoteError('gateway/bad-request', 'Device flow is supported only for github.', {})
+    }
+    return this.ctx.cantiluneAccount.startDeviceFlow(provider, clientId)
   }
   /**
    * Cancel the named local attempt.

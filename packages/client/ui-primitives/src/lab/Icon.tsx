@@ -1,6 +1,6 @@
 /** Lab `I` icon wrapper and the lab-shaped Tooltip. */
 import type { ReactNode } from 'react'
-import { Tooltip as ProductTooltip } from '../Tooltip.tsx'
+import { Tooltip as ProductTooltip, type TooltipSide } from '../Tooltip.tsx'
 import type { LabIcon } from './types.ts'
 
 /** Lucide glyphs honor this stroke width; other icon components ignore it. */
@@ -20,12 +20,13 @@ export function I({ icon: Icon, size = 16 }: { icon: LabIcon; size?: number }) {
  * Wrap one control in a hover/focus tooltip with an optional shortcut hint.
  * @param props.label - caller-localized tooltip text.
  * @param props.kbd - shortcut hint rendered as a keycap.
+ * @param props.side - placement relative to the anchor (default 'bottom').
  * @param props.children - the single anchor control.
  * @returns the anchor wrapped in the product tooltip.
  */
-export function Tooltip({ label, kbd, children }: { label: string; kbd?: string | undefined; children: ReactNode }) {
+export function Tooltip({ label, kbd, side = 'bottom', children }: { label: string; kbd?: string | undefined; side?: TooltipSide | undefined; children: ReactNode }) {
   return (
-    <ProductTooltip label={label} {...(kbd === undefined ? {} : { shortcutKeys: [kbd] })} delayMs={500} portal>
+    <ProductTooltip label={label} side={side} {...(kbd === undefined ? {} : { shortcutKeys: [kbd] })} delayMs={500} portal>
       {children as never}
     </ProductTooltip>
   )

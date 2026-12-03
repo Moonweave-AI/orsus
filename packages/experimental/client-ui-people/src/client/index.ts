@@ -1,5 +1,6 @@
 /** Browser entry of the People pages: registers the Org & agents panel, its path, and its sidebar entry. */
 import type { Context } from '@moonweaveai/cordis'
+import type {} from '@moonweaveai/dsh-api-remotes/client'
 import type {} from '@moonweaveai/dsh-client-locale/client'
 import type { Crumb, MainPanelId, PeekId, PeekKind } from '@moonweaveai/dsh-client-ui-layout/client'
 import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
@@ -8,10 +9,10 @@ import type {} from '@moonweaveai/dsh-client-ui-space/client'
 import type {} from '@moonweaveai/dsh-experimental-client-workspace-store/client'
 import { brandString } from '@moonweaveai/dsh-brand'
 import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/dsh-client-store'
-import { OrgController } from './controller.ts'
+import { OrgController, type ModelCatalogLoader } from './controller.ts'
 import { en, NS, zh, type PeopleKey } from './locales.ts'
 import { memberPage } from './member-page.ts'
-import { Org } from './Org.tsx'
+import { Org, type InviteTrigger } from './Org.tsx'
 import { PersonPeek, ROLE_PEEK_PREFIX } from './Peek.tsx'
 import { OrgIcon } from './OrgIcon.tsx'
 import './types.ts'
@@ -31,7 +32,7 @@ export const PANEL_ID = 'org-chart' as MainPanelId
 export const PEOPLE_PEEK = brandString<PeekKind>('people-entity')
 
 /** Browser services required before the panel is mounted. */
-export const inject = ['slots', 'locale', 'layout', 'breadcrumbs', 'workspaceStore', 'uiSpaceMemberAccess', 'sidePeek']
+export const inject = ['slots', 'locale', 'layout', 'breadcrumbs', 'workspaceStore', 'uiSpaceMemberAccess', 'sidePeek', 'remote']
 
 /**
  * Register the Org & agents panel, its path, and its sidebar entry.
@@ -40,12 +41,82 @@ export const inject = ['slots', 'locale', 'layout', 'breadcrumbs', 'workspaceSto
 export function apply(ctx: Context): void {
   ctx.effect(() => ctx.locale.register(NS, { en, zh }), 'client-ui-people: dictionaries')
   const t = ctx.locale.bind(NS)
-  const commands = new OrgController(ctx.workspaceStore)
+  const loadCatalog: ModelCatalogLoader = async () => {
+    const session = typeof ctx.get === 'function' ? ctx.get('remote.session') : undefined
+    if (session === undefined) return { ok: false }
+    return await session.modelCatalog()
+  }
+  const commands = new OrgController(ctx.workspaceStore, loadCatalog)
   ctx.effect(() => { commands.start(); return () => undefined }, 'client-ui-people: load the organization')
-  const Authorized = memberPage(ctx.uiSpaceMemberAccess, Org, () => t('error.unauthenticated'))
+  const inviteListeners = new Set<() => void>()
+  let pendingInvite = false
+  const inviteTrigger: InviteTrigger & { fire(): void } = {
+    fire(): void {
+      if (inviteListeners.size === 0) {
+        pendingInvite = true
+        return
+      }
+      for (const listener of inviteListeners) listener()
+    },
+    subscribe(listener: () => void): () => void {
+      inviteListeners.add(listener)
+      if (pendingInvite) {
+        pendingInvite = false
+        listener()
+      }
+      return () => { inviteListeners.delete(listener) }
+    },
+  }
+  ctx.effect(
+    () => (typeof ctx.get === 'function'
+      ? ctx.get('uiSpaceMembers')?.adoptPage(() => {
+        ctx.layout.selectPanel(PANEL_ID)
+        inviteTrigger.fire()
+      })
+      : undefined) ?? (() => undefined),
+    'client-ui-people: adopt space members page',
+  )
+  const openSignIn = (): void => {
+    if (typeof ctx.get !== 'function') return
+    const account = ctx.get('uiSettingsAccount' as never) as { readonly openSignIn?: () => void } | undefined
+    if (account?.openSignIn !== undefined) {
+      account.openSignIn()
+      return
+    }
+    const members = ctx.get('uiSpaceMembers') as { readonly openSignIn?: () => void } | undefined
+    members?.openSignIn?.()
+  }
+  const openModelSettings = (): void => {
+    const nav = typeof ctx.get === 'function'
+      ? ctx.get('settingsNavigation' as never) as { readonly openSection?: (id: string) => void } | undefined
+      : undefined
+    if (nav?.openSection !== undefined) {
+      nav.openSection('models')
+      return
+    }
+    ctx.layout.selectPanel('settings' as MainPanelId)
+  }
+  const openMessages = (): void => { ctx.layout.selectPanel('comms-messages' as MainPanelId) }
+  const openInbox = (): void => { ctx.layout.selectPanel('comms-inbox' as MainPanelId) }
+  const launchSwarm = (detail: { readonly mode: 'session' | 'observatory'; readonly teamId?: string; readonly agentIds?: readonly string[] }): void => {
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('dsh:launch-org-swarm', { detail }))
+    }
+  }
+  const Authorized = memberPage(ctx.uiSpaceMemberAccess, Org, () => t('error.unauthenticated'), { onSignIn: openSignIn })
   const openPeek = (id: string): void => { ctx.sidePeek.open({ kind: PEOPLE_PEEK, id: brandString<PeekId>(id) }) }
-  const injected = () => ({ hooks: { model: commands.source }, commands, openPeek })
-  const MemberPeek = memberPage(ctx.uiSpaceMemberAccess, PersonPeek, () => t('error.unauthenticated'))
+  const injected = () => ({
+    hooks: { model: commands.source },
+    commands,
+    openPeek,
+    openModelSettings,
+    openMessages,
+    openInbox,
+    launchSwarm,
+    inviteTrigger,
+    locale: typeof ctx.locale.getLocale === 'function' ? ctx.locale.getLocale().active : undefined,
+  })
+  const MemberPeek = memberPage(ctx.uiSpaceMemberAccess, PersonPeek, () => t('error.unauthenticated'), { onSignIn: openSignIn })
   const headings = new Map<string, SnapshotStore<readonly Crumb[]>>()
   const nameOf = (id: string): string => {
     const store = ctx.workspaceStore

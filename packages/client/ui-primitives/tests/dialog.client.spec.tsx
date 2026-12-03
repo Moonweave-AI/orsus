@@ -53,6 +53,23 @@ describe('Dialog', () => {
     expect(onSubmit).toHaveBeenCalledTimes(1)
   })
 
+  it('ignores Cmd/Ctrl+Enter originating inside a portaled popover or listbox', () => {
+    const onSubmit = vi.fn()
+    render(
+      <Dialog title="Edit" closeLabel="Close" onClose={() => {}} onSubmit={onSubmit}>
+        <div data-popover-portal="">
+          <input aria-label="pop-input" />
+        </div>
+        <div role="listbox">
+          <button type="button" role="option" aria-selected="false">Opt</button>
+        </div>
+      </Dialog>,
+    )
+    fireEvent.keyDown(screen.getByLabelText('pop-input'), { key: 'Enter', metaKey: true })
+    fireEvent.keyDown(screen.getByRole('option', { name: 'Opt' }), { key: 'Enter', ctrlKey: true })
+    expect(onSubmit).not.toHaveBeenCalled()
+  })
+
   it('renders description, steps, tabs, footer and a pixel width', () => {
     const onChange = vi.fn()
     render((
@@ -202,9 +219,62 @@ describe('SettingsDialog', () => {
     expect(screen.getByText('Read only')).toBeTruthy()
   })
 
-  it('renders without an editable name but with a description', () => {
-    render(<SettingsDialog title="Org" onTitle={() => {}} nameLabel="n" closeLabel="Close" onClose={() => {}} static tabs={{ label: 'T', value: 'a', onChange: () => {}, items: [{ id: 'a', label: 'A' }] }}>rows</SettingsDialog>)
+  it('renders a two-column split layout when tabs are provided, supporting keyboard navigation, headerExtra, and dirty discard', () => {
+    const onChange = vi.fn()
+    const onClose = vi.fn()
+    render((
+      <SettingsDialog
+        title="Org"
+        onTitle={() => {}}
+        nameLabel="n"
+        description="Workspace"
+        leading={<span>av</span>}
+        headerExtra={<button type="button">Extra</button>}
+        footer={<button type="button">Save</button>}
+        closeLabel="Close"
+        onClose={onClose}
+        dirty
+        discard={discard}
+        tabs={{
+          label: 'Sections',
+          value: 'a',
+          onChange,
+          items: [{ id: 'a', label: 'General', count: 2 }, { id: 'b', label: 'Members' }],
+        }}
+      >rows</SettingsDialog>
+    ))
     expect(screen.getByLabelText('n')).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'General' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Extra' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Save' })).toBeTruthy()
+    const tablist = screen.getByRole('tablist', { name: 'Sections' })
+    expect(tablist.getAttribute('aria-orientation')).toBe('vertical')
+    fireEvent.click(screen.getByRole('tab', { name: 'Members' }))
+    expect(onChange).toHaveBeenCalledWith('b')
+    fireEvent.keyDown(tablist, { key: 'ArrowDown' })
+    expect(onChange).toHaveBeenLastCalledWith('b')
+    fireEvent.keyDown(tablist, { key: 'End' })
+    expect(onChange).toHaveBeenLastCalledWith('b')
+    fireEvent.keyDown(tablist, { key: 'Home' })
+    expect(onChange).toHaveBeenLastCalledWith('a')
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(onClose).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }))
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('renders static split SettingsDialog with a non-editable title', () => {
+    render((
+      <SettingsDialog
+        title="Org"
+        closeLabel="Close"
+        onClose={() => {}}
+        static
+        tabs={{ label: 'T', value: 'a', onChange: () => {}, items: [{ id: 'a', label: 'A' }] }}
+      >rows</SettingsDialog>
+    ))
+    expect(screen.getByRole('heading', { name: 'Org' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'A' })).toBeTruthy()
   })
 })
 

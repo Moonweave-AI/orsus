@@ -89,3 +89,28 @@ it('uses Chinese units, a handle without an at-sign, and an empty report', async
   late.unmount()
   await act(async () => { failing.reject(new Error('late')) })
 })
+
+it('renders the optional Space member profile card with rename and sign-out', async () => {
+  const onRename = vi.fn()
+  const onSignOut = vi.fn()
+  render(<ProfileHome
+    loadUsage={async () => ({ points: [], calls: [], messages: [] })}
+    name="Chika"
+    contact="chika@acme.dev"
+    avatar={undefined}
+    avatarFailed={() => {}}
+    spaceMember={{ name: 'Chika Komari', email: 'chika@acme.dev', verified: true, role: 'Owner', onRename, onSignOut }}
+    t={t(en)}
+  />)
+  expect(screen.getByText(en.verified)).toBeTruthy()
+  expect(screen.getByText('Owner')).toBeTruthy()
+  const input = screen.getByRole('textbox', { name: en.displayName })
+  fireEvent.change(input, { target: { value: 'Chika K.' } })
+  fireEvent.keyDown(input, { key: 'Enter' })
+  expect(onRename).toHaveBeenCalledWith('Chika K.')
+  fireEvent.change(input, { target: { value: '   ' } })
+  fireEvent.blur(input)
+  expect(onRename).toHaveBeenCalledTimes(1)
+  fireEvent.click(screen.getByRole('button', { name: en.signOut }))
+  expect(onSignOut).toHaveBeenCalledOnce()
+})

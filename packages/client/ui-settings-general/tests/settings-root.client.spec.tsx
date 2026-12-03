@@ -444,6 +444,15 @@ describe('SettingsPanel navigation', () => {
     const nav = within(pageNode)
     expect(nav.getByRole('button', { name: 'General' }).getAttribute('aria-current')).toBe('page')
     expect(nav.getByRole('button', { name: 'Models' }).getAttribute('aria-current')).toBeNull()
+    expect(nav.getByText(en['subtitle.general'])).toBeTruthy()
+    fireEvent.click(nav.getByRole('button', { name: 'Agent presets' }))
+    expect(nav.getByText(en['subtitle.agent-presets'])).toBeTruthy()
+  })
+
+  it('renders a localized subtitle for unknown sections so switching tabs keeps header height steady', () => {
+    mount({ page: true, rows: [{ id: 'custom-section', order: 0, label: 'Custom' }] })
+    const nav = within(pageNode)
+    expect(nav.getByText(en['subtitle.default'])).toBeTruthy()
   })
 
   it('omits a group header when the group has no section', () => {

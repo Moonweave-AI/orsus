@@ -55,7 +55,9 @@ export function spaceDirectory(snapshot: NavigationSnapshot | null | undefined):
   const pages = [...ordinaryNavigationPages(snapshot)].sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))
   const databases = pages.filter(page => page.organizationRole === 'database')
   const databaseIds = new Set(databases.map(page => page.id))
-  const documents = pages.filter(page => page.kind === 'content' && page.organizationRole !== 'database'
+  const documents = pages.filter(page =>
+    (page.kind === 'content' || (page.kind === 'organization' && page.organizationRole === 'folder'))
+    && page.organizationRole !== 'database'
     && (page.parentId === null || !databaseIds.has(page.parentId)))
   return { pages, documents, databases }
 }

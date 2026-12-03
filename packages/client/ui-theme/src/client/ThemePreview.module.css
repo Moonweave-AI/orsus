@@ -7,6 +7,6 @@
 .title { display: block; width: 45%; height: 5px; border-radius: var(--dsw-radius-full); background: var(--dsw-text-1); }
 .row { display: flex; align-items: center; gap: var(--dsw-space-1); padding: 2px var(--dsw-space-1); border-radius: var(--dsw-radius-4); }
 .row[data-selected] { background: var(--dsw-state-selected); }
-.row u { width: 6px; height: 6px; border-radius: var(--dsw-radius-full); background: var(--dsw-accent, var(--dsw-text-2)); }
+.row u { width: 6px; height: 6px; border-radius: var(--dsw-radius-full); background: var(--dsx-accent-fill, var(--dsw-text-2)); }
 .row em { display: block; flex: 1; height: 3px; border-radius: var(--dsw-radius-full); background: var(--dsw-text-2); opacity: 0.7; }
-.accent { margin-top: auto; align-self: flex-start; width: 28%; height: 8px; border-radius: var(--dsw-radius-4); background: var(--dsw-accent, var(--dsw-text-1)); }
+.accent { margin-top: auto; align-self: flex-start; width: 28%; height: 8px; border-radius: var(--dsw-radius-4); background: var(--dsx-accent-fill, var(--dsw-text-1)); }

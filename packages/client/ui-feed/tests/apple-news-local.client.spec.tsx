@@ -34,7 +34,7 @@ function props(status: 'disconnected' | 'connected' | 'unsupported' = 'disconnec
 
 async function selectSaved() {
   fireEvent.click(await screen.findByRole('button', { name: /Apple News/ }))
-  fireEvent.click(screen.getByRole('button', { name: /^F6 / }))
+  fireEvent.click(screen.getByRole('button', { name: /^Saved & History/ }))
 }
 
 it('requires a button action, shows denied OS permission, then enables only saved-story collection after consent', async () => {

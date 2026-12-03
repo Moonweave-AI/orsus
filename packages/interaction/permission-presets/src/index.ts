@@ -20,13 +20,13 @@ import { CommandDefinitionId } from '@moonweaveai/dsh-commands/brand'
 import z from '@moonweaveai/schemastery'
 import { z as zod } from 'zod'
 import { Remote, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
-import type { Session, SessionEvent } from '@moonweaveai/dsh-session'
+import type { Session, SessionEvent, SessionId } from '@moonweaveai/dsh-session'
 import type { SandboxMode } from '@moonweaveai/dsh-sandbox'
 import { SANDBOX_MODES, setSandboxMode } from '@moonweaveai/dsh-sandbox-policy'
 // Side-effect type import: declaration-merges `ctx.shell` (the capability fact
 // `sandboxMode` this service reads), without a value dependency on the seam.
 import type {} from '@moonweaveai/dsh-shell'
-import type { ApprovalPolicy } from '@moonweaveai/dsh-user-approval'
+import type { ApprovalPolicy, ApprovalRequestId, PendingApprovalSnapshot } from '@moonweaveai/dsh-user-approval'
 import { APPROVAL_POLICIES, setApprovalPolicy } from '@moonweaveai/dsh-user-approval'
 // Type-only: resolves the required projection service and optional settings/command children.
 import type {} from '@moonweaveai/dsh-session-projection'
@@ -296,6 +296,37 @@ export class PermissionPresetService extends TypertRemoteService {
       defaultOptions: Object.keys(this.presets).map(name => this.optionOf(name)),
       defaultPreset: this.defaultSettings().defaultPreset,
     }
+  }
+
+  /**
+   * List active in-flight approval requests for a Session (including its delegated child Sessions).
+   * @param sessionId - Session (or root Session) whose live pending approvals to query.
+   * @returns detached snapshots of live pending approvals.
+   */
+  @Remote('pendingApprovals')
+  pendingApprovals(sessionId: SessionId): PendingApprovalSnapshot[] {
+    return this.ctx.approval.listPending(sessionId)
+  }
+
+  /**
+   * Settle one in-flight approval request from a re-attached Client UI.
+   * @param requestId - identifier of the pending approval request.
+   * @param outcome - interactive decision chosen by the user.
+   * @returns true when the pending approval was still live and settled.
+   */
+  @Remote('resolvePendingApproval')
+  resolvePendingApproval(requestId: ApprovalRequestId, outcome: 'allowed-once' | 'rejected'): boolean {
+    return this.ctx.approval.resolvePending(requestId, outcome)
+  }
+
+  /**
+   * Replay all live pending approvals for a Session across the `approval/request` waterfall.
+   * @param sessionId - Session (or root Session) that just attached in the UI.
+   * @returns number of live approvals re-dispatched.
+   */
+  @Remote('replayPendingApprovals')
+  replayPendingApprovals(sessionId: SessionId): number {
+    return this.ctx.approval.replayPending(sessionId)
   }
 
   /**

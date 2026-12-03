@@ -42,6 +42,8 @@ describe('Extra components', () => {
       </FilesProvider>,
     )
     expect(screen.getByText(t('isTooLargeToEdit', { name: 'big.bin' }))).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: t('download') }))
+    expect(screen.getByText(t('downloadStarted'))).toBeTruthy()
 
     // AgentReviewBar with missing base (undo returns early)
     rerender(
@@ -123,6 +125,34 @@ describe('Extra components', () => {
     expect(onClose).toHaveBeenCalledOnce()
     fireEvent.click(dlg.parentElement!)
     expect(onClose).toHaveBeenCalledTimes(2)
+  })
+
+  it('loads unopened file bodies on mount and navigates matches with ArrowDown, ArrowUp and Enter', async () => {
+    const b = setup({
+      file: [
+        file('unopened', { name: 'secret.ts', kind: 'text', rev: 1 }),
+      ],
+    })
+    b.bodies.set('unopened', 'line one\nfind alpha here\nfind alpha again')
+    const onClose = vi.fn()
+    const onOpen = vi.fn()
+    render(<FilesProvider t={t}><SearchFiles s={getFs()} onClose={onClose} onOpen={onOpen} /></FilesProvider>)
+    await settle()
+
+    const input = screen.getByLabelText(t('searchTextInAllFiles2'))
+    fireEvent.change(input, { target: { value: 'alpha' } })
+    const options = screen.getAllByRole('option')
+    expect(options).toHaveLength(2)
+    expect(options[0]!.getAttribute('aria-selected')).toBe('true')
+
+    const dlg = screen.getByRole('dialog', { name: t('searchInFiles') })
+    fireEvent.keyDown(dlg, { key: 'ArrowDown' })
+    expect(options[1]!.getAttribute('aria-selected')).toBe('true')
+    fireEvent.keyDown(dlg, { key: 'ArrowUp' })
+    expect(options[0]!.getAttribute('aria-selected')).toBe('true')
+    fireEvent.keyDown(dlg, { key: 'ArrowDown' })
+    fireEvent.keyDown(dlg, { key: 'Enter' })
+    expect(onOpen).toHaveBeenCalledWith('unopened', 3)
   })
 
   it('uploads files handling ok, dup (replace/both/skip), big and unsupported types', async () => {
@@ -388,6 +418,10 @@ describe('FolderView', () => {
       </FilesProvider>,
     )
     fireEvent.click(screen.getByRole('button', { name: t('list') }))
+    const bulkCheckbox = screen.getAllByRole('button', { name: t('select') })[0]!
+    fireEvent.click(bulkCheckbox)
+    fireEvent.click(screen.getByRole('button', { name: t('download') }))
+    fireEvent.click(screen.getByRole('button', { name: t('clearSelection') }))
     fireEvent.click(within(document.body).getByText(t('showMoreTotal', { p1: 5, length: 205 })))
     setFsState({ role: 'viewer' })
   })

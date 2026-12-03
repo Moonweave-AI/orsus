@@ -48,6 +48,8 @@ export const tabSchema = z.object({
   spaceId: z.string().min(1),
   owner: z.string().min(1),
   fileId: z.string().min(1),
+  openedAt: z.number().int().nonnegative().optional(),
+  dirty: z.boolean().optional(),
   rev: z.number().int().positive(),
 })
 
@@ -82,17 +84,106 @@ export const doc_trashSchema = z.object({
 /** Stored value of {@link doc_trashSchema}. */
 export type DocTrashRow = z.infer<typeof doc_trashSchema>
 
-/** Lifecycle status and optional linked project of a doc page. */
+/** Lifecycle status values accepted for a doc page, including legacy values normalized on projection. */
+export const DOC_STATUSES = ['todo', 'progress', 'done', 'draft', 'active', 'archived'] as const
+
+/** Lifecycle status and optional linked metadata of a doc page. */
 export const docMetaSchema = z.object({
   pageId: z.string().min(1),
   spaceId: z.string().min(1),
-  status: z.enum(['draft', 'active', 'archived']).optional(),
+  status: z.enum(DOC_STATUSES).optional(),
   project: z.string().min(1).optional(),
+  owner: z.string().min(1).optional(),
+  goal: z.string().min(1).optional(),
+  agent: z.string().min(1).optional(),
+  cover: z.string().min(1).optional(),
   rev: z.number().int().positive(),
 })
 
 /** Stored value of {@link docMetaSchema}. */
 export type DocMetaRow = z.infer<typeof docMetaSchema>
+
+/** Supported database view layouts. */
+export const DB_VIEW_KINDS = [
+  'table', 'board', 'gallery', 'list', 'feed', 'dashboard',
+  'calendar', 'timeline', 'chart_bar', 'chart_line', 'chart_donut', 'form',
+] as const
+
+/** Supported database row statuses. */
+export const DB_ROW_STATUSES = ['todo', 'progress', 'review', 'blocked', 'done'] as const
+
+/** Supported database row risk levels. */
+export const DB_ROW_RISKS = ['low', 'medium', 'high'] as const
+
+/** Supported database property column types. */
+export const DB_PROP_TYPES = [
+  'text', 'number', 'select', 'multi', 'multi_select', 'status', 'date', 'person', 'checkbox', 'url', 'relation',
+] as const
+
+/** One saved view tab of a database doc. */
+export const dbViewSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  kind: z.enum(DB_VIEW_KINDS),
+})
+
+/** Stored value of {@link dbViewSchema}. */
+export type DbViewRecord = z.infer<typeof dbViewSchema>
+
+/** One schema property column of a database doc. */
+export const dbPropertySchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  type: z.enum(DB_PROP_TYPES),
+  show: z.boolean(),
+  locked: z.boolean().optional(),
+  options: z.array(z.string().min(1)).optional(),
+})
+
+/** Stored value of {@link dbPropertySchema}. */
+export type DbPropertyRecord = z.infer<typeof dbPropertySchema>
+
+/** Stored custom cell value inside a database row's `values` map. */
+export const dbCellValueSchema = z.union([z.string(), z.number(), z.boolean(), z.array(z.string())])
+
+/** Stored value of {@link dbCellValueSchema}. */
+export type DbCellValue = z.infer<typeof dbCellValueSchema>
+
+/** One row inside a database doc. */
+export const dbRowSchema = z.object({
+  id: z.string().min(1),
+  title: z.string(),
+  status: z.enum(DB_ROW_STATUSES),
+  owner: z.string(),
+  date: z.string(),
+  endDate: z.string().optional(),
+  area: z.array(z.string()),
+  risk: z.enum(DB_ROW_RISKS),
+  note: z.string().optional(),
+  task: z.string().optional(),
+  hue: z.number().int().min(0).max(360).optional(),
+  cover: z.string().optional(),
+  icon: z.string().optional(),
+  /** Space page id created lazily when opening this row as a full Space page. */
+  rowPageId: z.string().min(1).optional(),
+  values: z.record(z.string().min(1), dbCellValueSchema).optional(),
+})
+
+/** Stored value of {@link dbRowSchema}. */
+export type DbRowRecord = z.infer<typeof dbRowSchema>
+
+/** Persisted views, schema columns, and rows of one database doc. */
+export const docDbSchema = z.object({
+  pageId: z.string().min(1),
+  spaceId: z.string().min(1),
+  views: z.array(dbViewSchema),
+  schema: z.array(dbPropertySchema),
+  rows: z.array(dbRowSchema),
+  rev: z.number().int().positive(),
+})
+
+/** Stored value of {@link docDbSchema}. */
+export type DocDbRow = z.infer<typeof docDbSchema>
 
 /** One comment on a goal or a workspace-work task that does not live as a Space ledger page. */
 export const goalCommentSchema = z.object({
@@ -112,13 +203,15 @@ export const goalCommentSchema = z.object({
 /** Stored value of {@link goalCommentSchema}. */
 export type GoalCommentRow = z.infer<typeof goalCommentSchema>
 
-/** One attachment of a doc, task, or goal. The bytes are not stored here; the row names the attached file. */
+/** One attachment of a doc, task, or goal, with optional inline content and media type for preview. */
 export const attachmentSchema = z.object({
   id: z.string().min(1),
   spaceId: z.string().min(1),
   on: z.object({ kind: z.enum(['doc', 'task', 'goal']), id: z.string().min(1) }),
   name: z.string().min(1),
   size: z.number().int().nonnegative(),
+  content: z.string().optional(),
+  mediaType: z.string().min(1).optional(),
   by: z.string().min(1),
   at: z.number().int().nonnegative(),
   rev: z.number().int().positive(),
@@ -153,6 +246,7 @@ export const workspaceKnowledgeSpec = defineDomain({
     notice: domainTable<string, NoticeRow>(noticeSchema),
     doc_trash: domainTable<string, DocTrashRow>(doc_trashSchema),
     doc_meta: domainTable<string, DocMetaRow>(docMetaSchema),
+    doc_db: domainTable<string, DocDbRow>(docDbSchema),
     goal_comment: domainTable<string, GoalCommentRow>(goalCommentSchema),
     attachment: domainTable<string, AttachmentRow>(attachmentSchema),
     comment_anchor: domainTable<string, CommentAnchorRow>(commentAnchorSchema),

@@ -197,10 +197,10 @@ it('logs a failed note delivery without undoing the decision', async () => {
   expect(resident.id).toBeDefined()
 })
 
-it('mirrors an ordinary Session approval, settles it from the Session outcome, and refuses an inbox decision', async () => {
+it('mirrors an ordinary Session approval and resolves bi-directionally between Session and Inbox', async () => {
   const { ctx } = await boot()
   organization(ctx, { alice: 'owner', bob: 'admin' })
-  let release: (outcome: ApprovalOutcome) => void = () => {}
+  let release: ((outcome: ApprovalOutcome) => void) | undefined
   ctx.on('approval/request', () => new Promise<ApprovalOutcome>((resolve) => { release = resolve }))
   const agent = await ctx.agentLoop.create(SessionId('ordinary'), { provider: 'mock', model: 'mock' })
   agent.session.append('turn/start', { turn: 1 })
@@ -213,12 +213,50 @@ it('mirrors an ordinary Session approval, settles it from the Session outcome, a
     kind: 'approval', mirrored: true, to: ['alice'], toolCall: { sessionId: 'ordinary', callId: 'c1', toolName: 'bash' },
     basis: { trigger: 'session-approval:c1' },
   })
-  await expect(ctx.humanInbox.decide(item.id, 'approved', alice)).rejects.toBeInstanceOf(InboxDecisionInvalid)
   expect(ctx.humanInbox.list('bob', undefined, { limit: 5 }).total).toBe(0)
-  release('allowed-once')
+  // Session-side decision settles the mirrored Inbox item.
+  await vi.waitFor(() => { expect(release).toBeDefined() })
+  release!('allowed-once')
   await expect(pending).resolves.toBe('allowed-once')
   await vi.waitFor(() => { expect(ctx.humanInbox.get(item.id)?.state).toBe('approved') })
   expect(ctx.humanInbox.audit(item.id).at(-1)).toMatchObject({ action: 'approved', actor: { kind: 'system', source: 'session' } })
+
+  // Inbox-side decision resolves the waiting Session approval cleanly (no InboxDecisionInvalid) and records session allowance.
+  const posted2 = new Promise<HumanInboxItem>((resolve) => {
+    const stop = ctx.humanInbox.onChange((change) => { if (change.type === 'posted') { stop(); resolve(change.item) } })
+  })
+  const pending2 = ctx.approval.request({ agent, toolName: 'bash', callId: ToolCallId('c2'), reason: 'run lint' })
+  const item2 = await posted2
+  const decided = await ctx.humanInbox.decide(item2.id, 'approved', alice, undefined, undefined, 'session')
+  expect(decided.state).toBe('approved')
+  await expect(pending2).resolves.toBe('allowed-once')
+
+  // Subsequent bash call in the same ordinary session is auto-allowed by the recorded session allowance without re-asking.
+  const third = await ctx.approval.request({ agent, toolName: 'bash', callId: ToolCallId('c3'), reason: 'run build' })
+  expect(third).toBe('allowed-once')
+
+  // Inbox-side 'always' approval covers another ordinary session too.
+  const postedAlways = new Promise<HumanInboxItem>((resolve) => {
+    const stop = ctx.humanInbox.onChange((change) => { if (change.type === 'posted') { stop(); resolve(change.item) } })
+  })
+  const pendingAlways = ctx.approval.request({ agent, toolName: 'web_fetch', callId: ToolCallId('c3b'), reason: 'fetch docs' })
+  const itemAlways = await postedAlways
+  await ctx.humanInbox.decide(itemAlways.id, 'approved', alice, undefined, undefined, 'always')
+  await expect(pendingAlways).resolves.toBe('allowed-once')
+  const otherAgent = await ctx.agentLoop.create(SessionId('ordinary-other'), { provider: 'mock', model: 'mock' })
+  otherAgent.session.append('turn/start', { turn: 1 })
+  await expect(ctx.approval.request({ agent: otherAgent, toolName: 'web_fetch', callId: ToolCallId('c3c'), reason: 'fetch again' }))
+    .resolves.toBe('allowed-once')
+  otherAgent.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
+
+  // Inbox-side rejection resolves the waiting Session approval as rejected.
+  const posted4 = new Promise<HumanInboxItem>((resolve) => {
+    const stop = ctx.humanInbox.onChange((change) => { if (change.type === 'posted') { stop(); resolve(change.item) } })
+  })
+  const pending4 = ctx.approval.request({ agent, toolName: 'write_file', callId: ToolCallId('c4'), reason: 'overwrite config' })
+  const item4 = await posted4
+  await ctx.humanInbox.decide(item4.id, 'rejected', alice)
+  await expect(pending4).resolves.toBe('rejected')
   agent.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
 })
 
@@ -431,6 +469,62 @@ it('leaves the approvals of a resident descendant Session to the resident answer
 
 it('keeps the stored schema version while adding optional fields', () => {
   expect(inboxItemDomainSpec.version).toBe(1)
+})
+
+it('unblocks an open in-flight inbox approval when the session upgrades to danger-full-access', async () => {
+  const { ctx, resident } = await boot()
+  const agent = await ctx.residents.openThread(resident.id, TopicKey('main'))
+  agent.session.append('turn/start', { turn: 1 })
+  const posted = new Promise<HumanInboxItem>((resolve) => {
+    const stop = ctx.humanInbox.onChange((change) => {
+      if (change.type === 'posted' && change.item.kind === 'approval') { stop(); resolve(change.item) }
+    })
+  })
+  const pending = ctx.approval.request({ agent, toolName: 'write_file', reason: 'write config' })
+  const item = await posted
+  expect(ctx.humanInbox.get(item.id)?.state).toBe('open')
+
+  agent.session.append('sandbox/mode', { mode: 'danger-full-access' })
+  await expect(pending).resolves.toBe('allowed-once')
+  await vi.waitFor(() => { expect(ctx.humanInbox.get(item.id)?.state).toBe('approved') })
+  agent.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
+})
+
+it('wakes an idle originating session via followup after post-block approval and avoids double-waking active waiters', async () => {
+  const { ctx, resident } = await boot()
+  const agent = await ctx.residents.openThread(resident.id, TopicKey('main'))
+  const followup = vi.spyOn(agent, 'followup').mockImplementation(() => {})
+
+  // Post an approval item whose originating session is already idle (no active waiter, no open turn).
+  const item = await ctx.humanInbox.post({
+    kind: 'approval',
+    to: [approval.principal],
+    from: { kind: 'agent', resident: resident.id },
+    title: 'Approve deploy_release',
+    body: 'Deploy v2',
+    section: 'approvals',
+    toolCall: { sessionId: agent.id, toolName: 'deploy_release' },
+  })
+  await ctx.humanInbox.decide(item.id, 'approved', { kind: 'human', principal: approval.principal })
+  await vi.waitFor(() => { expect(followup).toHaveBeenCalledTimes(1) })
+  const msg = followup.mock.calls[0]?.[0]
+  expect(msg?.content[0]).toMatchObject({ type: 'text', text: expect.stringContaining('Approve deploy_release') })
+
+  // Active in-flight waiter does NOT trigger a duplicate wake when approved.
+  followup.mockClear()
+  agent.session.append('turn/start', { turn: 1 })
+  const posted = new Promise<HumanInboxItem>((resolve) => {
+    const stop = ctx.humanInbox.onChange((change) => {
+      if (change.type === 'posted' && change.item.kind === 'approval') { stop(); resolve(change.item) }
+    })
+  })
+  const pending = ctx.approval.request({ agent, toolName: 'write_file' })
+  const liveItem = await posted
+  await ctx.humanInbox.decide(liveItem.id, 'approved', { kind: 'human', principal: approval.principal })
+  await expect(pending).resolves.toBe('allowed-once')
+  await new Promise(resolve => setTimeout(resolve, 20))
+  expect(followup).not.toHaveBeenCalled()
+  agent.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
 })
 
 export type { Context }

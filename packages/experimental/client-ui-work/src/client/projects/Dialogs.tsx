@@ -1,11 +1,11 @@
 /** Dialogs of the page: saved views, milestones, trash, cancel, merge, and project settings. */
 
-import { useEffect, useState } from 'react'
-import { Archive, Diamond, Plus, RotateCcw, TriangleAlert } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Archive, Calendar, Diamond, Plus, RotateCcw, TriangleAlert } from 'lucide-react'
 import { ConfirmDialog, Dialog, QuietArea, QuietField, SettingsDialog, lab } from '@moonweaveai/dsh-client-ui-primitives'
 import { discardLabels } from './Flows.tsx'
 import { StatusIcon } from './parts.tsx'
-import { actions, useDo, useT, useWork, type Id, type Project, type Task } from './model.tsx'
+import { actions, storeResultError, useDo, useT, useWork, type Id, type Project, type Task } from './model.tsx'
 import { G } from './icons.tsx'
 import css from './projects.module.css'
 
@@ -40,21 +40,43 @@ export function CommitField({ value, label, onCommit }: { value: string; label: 
 }
 
 /**
- * Date field on the quiet input style.
- * @param props.days - offset from today.
- * @param props.label - accessible name.
- * @param props.onChange - receives the new offset.
- * @param props.disabled - true for a read-only field.
- * @returns the field.
+ * Date field backed by a `lab.DatePicker` popover trigger.
+ * @param props - offset from today, accessible label, change handler, and optional disabled flag.
+ * @returns the date picker trigger and popover.
  */
-export function DateField({ days, label, onChange, disabled }:
-{ days: number; label: string; onChange: (days: number) => void; disabled?: boolean }) {
-  const { today } = useWork()
+export function DateField(props: { days: number; label: string; onChange: (days: number) => void; disabled?: boolean }) {
+  const { days, label, onChange, disabled } = props
+  const { today, locale } = useWork()
+  const [open, setOpen] = useState(false)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const iso = isoOf(today, days)
   return (
-    <span style={{ width: 150, display: 'flex' }}>
-      <lab.Input size="sm" type="date" value={isoOf(today, days)} aria-label={label} disabled={disabled === true}
-        onChange={(e) => { if (e.target.value !== '') onChange(offsetOf(today, e.target.value)) }} />
-    </span>
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        className={css['pj-datebtn']}
+        aria-label={label}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        disabled={disabled === true}
+        onClick={() => { setOpen(prev => !prev) }}
+      >
+        <Calendar size={13} aria-hidden="true" />
+        <span className={css['tnum']}>{iso}</span>
+      </button>
+      <lab.Popover anchor={triggerRef} open={open} onClose={() => { setOpen(false) }} width={248} role="listbox" label={label}>
+        <lab.DatePicker
+          value={iso}
+          locale={locale}
+          today={new Date(today * DAY_MS)}
+          onPick={(pickedIso) => {
+            onChange(offsetOf(today, pickedIso))
+            setOpen(false)
+          }}
+        />
+      </lab.Popover>
+    </>
   )
 }
 
@@ -98,7 +120,7 @@ export function ManageViewsDialog({ onClose }: { onClose: () => void }) {
   const t = useT(); const d = useDo(); const { views } = useWork()
   const [err, setErr] = useState<Record<string, string>>({})
   return (
-    <Dialog title={t('manageViews')} width={560} closeLabel={t('close')} onClose={onClose} footer={<><span className={css['grow']} /><lab.Button v="primary" onClick={onClose}>{t('done')}</lab.Button></>}>
+    <Dialog title={t('manageViews')} width={560} closeLabel={t('close')} onClose={onClose}>
       {views.length === 0 && <p className={cx(css['t-ui-reg'], css['c3'])}>{t('noSavedViewsYetSet')}</p>}
       {views.map(v => (
         <div key={v.id} className={cx(css['col'], css['gap1'])}>
@@ -139,8 +161,7 @@ export function MilestonesDialog({ project: initial, onClose }: { project: Id; o
     void d.act(() => actions.createMilestone({ project: pid, title: name.trim(), at }), { ok: t('createdMilestone', { p1: name.trim() }), onOk: () => { setName(''); setErr('') } })
   }
   return (
-    <Dialog title={t('milestones')} description={t('milestonesShowOnTheTimeline')} width={560} closeLabel={t('close')} onClose={onClose}
-      footer={<><span className={css['grow']} /><lab.Button v="primary" onClick={onClose}>{t('done')}</lab.Button></>}>
+    <Dialog title={t('milestones')} description={t('milestonesShowOnTheTimeline')} width={560} closeLabel={t('close')} onClose={onClose}>
       <div className={cx(css['row'], css['pj-wrap'], css['gap2'])} role="group" aria-label={t('project')}>
         {projects.map(p => (
           <lab.Chip key={p.id} on={pid === p.id} icon={G.folder} onClick={() => { setPid(p.id); setErr('') }}>{p.name[0]}</lab.Chip>
@@ -183,7 +204,7 @@ export function TrashDialog({ onClose }: { onClose: () => void }) {
   return (
     <>
       <Dialog title={t('trash')} description={t('deletedTasksStayInThe')} width={520} closeLabel={t('close')} onClose={onClose}
-        footer={<>{trash.length > 0 && <lab.Button v="danger-text" onClick={() => { setSure(true) }}>{t('emptyTrash')}</lab.Button>}<span className={css['grow']} /><lab.Button v="primary" onClick={onClose}>{t('done')}</lab.Button></>}>
+        {...(trash.length > 0 ? { footer: <lab.Button v="danger-text" onClick={() => { setSure(true) }}>{t('emptyTrash')}</lab.Button> } : {})}>
         {trash.length === 0 && <p className={cx(css['t-ui-reg'], css['c3'])} role="status">{t('theTrashIsEmpty')}</p>}
         {trash.map(x => (
           <div key={x.id} className={css['pj-agrow']}>
@@ -283,19 +304,35 @@ export function ProjectDialog({ project: p, onClose }: { project: Project; onClo
   const n = tasks.length
   const archived = p.status === 'archived'
   const person = (x: { id: string; name: [string, string] }) => ({ id: x.id, label: x.name[0] })
+  const [busy, setBusy] = useState(false)
   const save = () => {
     const patch = {
       ...(health !== p.health ? { health } : {}), ...(due !== p.due ? { due } : {}), ...(lead !== (p.lead ?? '') ? { lead: lead === '' ? null : lead } : {}),
       ...(JSON.stringify(members) !== JSON.stringify(p.members) ? { members } : {}), ...(descr.trim() !== (p.description ?? '') ? { description: descr.trim() } : {}),
     }
-    const finish = () => {
-      if (Object.keys(patch).length > 0) void d.act(() => actions.updateProject({ id: p.id, patch }), { ok: t('projectUpdated') })
+    const finish = async (): Promise<void> => {
+      if (Object.keys(patch).length > 0) {
+        const updated = await d.act(() => actions.updateProject({ id: p.id, patch }), { ok: t('projectUpdated') })
+        if (!updated.ok) { setErr(storeResultError(updated, t)); return }
+      }
       onClose()
     }
-    if (name.trim() === p.name[0]) { finish(); return }
-    void d.act(() => actions.renameProject({ id: p.id, name: name.trim() }), { ok: t('projectUpdated') }).then((r) => {
-      if (r.ok) finish(); else if (r.status === 'invalid') setErr(t('aProjectWithThisNameExists'))
-    })
+    if (name.trim() === p.name[0] && Object.keys(patch).length === 0) {
+      onClose()
+      return
+    }
+    setErr('')
+    setBusy(true)
+    void (async () => {
+      try {
+        if (name.trim() === p.name[0]) { await finish(); return }
+        const renamed = await d.act(() => actions.renameProject({ id: p.id, name: name.trim() }), { ok: Object.keys(patch).length === 0 ? t('projectUpdated') : undefined })
+        if (renamed.ok) await finish()
+        else setErr(renamed.status === 'invalid' ? t('aProjectWithThisNameExists') : storeResultError(renamed, t))
+      } finally {
+        setBusy(false)
+      }
+    })()
   }
   const remove = () => {
     const run = () => d.act(force => actions.deleteProject({ id: p.id, force }), { ok: t('deletedProject', { p1: p.name[0] }), onOk: onClose })
@@ -312,10 +349,15 @@ export function ProjectDialog({ project: p, onClose }: { project: Project; onClo
     <>
       <SettingsDialog title={name} onTitle={(v) => { setName(v); setErr('') }} nameLabel={t('projectName')} description={t('tasksMilestones', { n, length: ms.length })} onClose={onClose} closeLabel={t('close')}
         dirty={dirty} discard={discardLabels(t)} size="md"
-        footer={<><span className={css['grow']} /><lab.Button v="ghost" onClick={onClose}>{t('cancel')}</lab.Button><lab.Button v="primary" kbd="⌘↵" onClick={save}>{t('save')}</lab.Button></>}
+        footer={<><span className={css['grow']} /><lab.Button v="ghost" onClick={onClose}>{t('cancel')}</lab.Button><lab.Button v="primary" kbd="⌘↵" disabled={busy} onClick={save}>{t('save')}</lab.Button></>}
         danger={[
           { title: archived ? t('unarchive') : t('archiveProject'), desc: archived ? t('theProjectShowsInPickers') : t('itNoLongerShowsIn'), label: archived ? t('unarchive') : t('archive'),
-            onClick: () => { void d.act(() => (archived ? actions.restoreProject({ id: p.id }) : actions.archiveProject({ id: p.id })), { ok: archived ? t('unarchived') : t('archivedItNoLongerShows') }); onClose() } },
+            onClick: () => {
+              void d.act(() => (archived ? actions.restoreProject({ id: p.id }) : actions.archiveProject({ id: p.id })), { ok: archived ? t('unarchived') : t('archivedItNoLongerShows') }).then((res) => {
+                if (res.ok) onClose()
+                else setErr(storeResultError(res, t))
+              })
+            } },
           { title: t('deleteProject'), desc: t('tasksGoToTheTrash'), label: t('delete2'), onClick: () => { setDel(true) } },
         ]}>
         {err !== '' && <Err text={err} />}

@@ -21,7 +21,7 @@
  * see instead of rebuilding the whole subtree from a partial descriptor.
  */
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { CredentialInfo, LlmNativeAuth, SettingsNamespaceView, SettingsPathOpView } from '@moonweaveai/dsh-api-remotes/client'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
@@ -32,6 +32,7 @@ import {
 import type { CantiluneModelsValidationFailure } from './CantiluneModelsEditor.tsx'
 import { apiKeyFailure } from './apiKey.ts'
 import { EditorFooter } from './EditorFooter.tsx'
+import type { EditorFooterProps } from './EditorFooter.tsx'
 import { ModelListEditor } from './ModelListEditor.tsx'
 import { validateReasoningEfforts } from './ModelReasoningEfforts.tsx'
 import type { ReasoningEffortsFailure } from './ModelReasoningEfforts.tsx'
@@ -104,6 +105,10 @@ export interface ProviderEditorProps {
   onClose: (changed: boolean) => void
   /** Called on a credential form submission before the save starts. */
   onSubmitCredential?: () => void
+  /** Report footer props to an enclosing Sheet instead of rendering inline. */
+  onFooterChange?: ((footer: EditorFooterProps | null) => void) | undefined
+  /** Omit rendering or reporting the action row (e.g. while an inactive tab stays mounted). */
+  hideFooter?: boolean | undefined
   /**
    * Called once per change with whether the apply or the model list's
    * endpoint interrogation is in flight, so the owner can hold its surface
@@ -340,11 +345,42 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
         setFailure(failure)
         return
       }
+      await operations.promoteDefaultModel?.(props.provider)
       props.onClose(true)
     } finally {
       setBusy(false)
     }
   }
+
+  const submitDisabled = disabled || layout === 'unknown'
+    || (props.credentialOnly !== true && modelFailure !== undefined)
+    || shownKeyFailure !== undefined
+    || (props.credentialRequired === true && keyValue.length === 0)
+  const submitLabelKey = props.submitLabelKey ?? 'apply'
+  const submitBusyLabelKey = props.submitBusyLabelKey ?? 'applying'
+  const { cancelLabelKey, hideFooter, onFooterChange } = props
+  const footerActionsRef = useRef({
+    onCancel: () => { props.onClose(false) },
+    onSubmit: () => { props.onSubmitCredential?.(); void apply() },
+  })
+  footerActionsRef.current = {
+    onCancel: () => { props.onClose(false) },
+    onSubmit: () => { props.onSubmitCredential?.(); void apply() },
+  }
+  useLayoutEffect(() => {
+    if (onFooterChange === undefined) return
+    if (hideFooter === true) return
+    onFooterChange({
+      t,
+      busy,
+      submitDisabled,
+      submitLabelKey,
+      submitBusyLabelKey,
+      ...cancelLabelKey === undefined ? {} : { cancelLabelKey },
+      onCancel: () => { footerActionsRef.current.onCancel() },
+      onSubmit: () => { footerActionsRef.current.onSubmit() },
+    })
+  }, [onFooterChange, hideFooter, t, busy, submitDisabled, submitLabelKey, submitBusyLabelKey, cancelLabelKey])
 
   if (node === undefined) {
     // A directory entry addressing a position its schema cannot resolve is a
@@ -570,6 +606,19 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
     )
   }
 
+  const footerNode = hideFooter === true || onFooterChange !== undefined ? null : (
+    <EditorFooter
+      t={t}
+      busy={busy}
+      submitDisabled={submitDisabled}
+      submitLabelKey={submitLabelKey}
+      submitBusyLabelKey={submitBusyLabelKey}
+      {...cancelLabelKey === undefined ? {} : { cancelLabelKey }}
+      onCancel={() => { props.onClose(false) }}
+      onSubmit={() => { props.onSubmitCredential?.(); void apply() }}
+    />
+  )
+
   return (
     <div className={props.credentialOnly === true ? styles['addBlock'] : styles['editor']}>
       {props.hideTitle === true
@@ -593,19 +642,7 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
             {`${t('model')} ${String(modelFailure.index + 1)}: ${t(modelFailure.key)}`}
           </p>
         )}
-      <EditorFooter
-        t={t}
-        busy={busy}
-        submitDisabled={disabled || layout === 'unknown'
-          || (props.credentialOnly !== true && modelFailure !== undefined)
-          || shownKeyFailure !== undefined
-          || (props.credentialRequired === true && keyValue.length === 0)}
-        submitLabelKey={props.submitLabelKey ?? 'apply'}
-        submitBusyLabelKey={props.submitBusyLabelKey ?? 'applying'}
-        {...props.cancelLabelKey === undefined ? {} : { cancelLabelKey: props.cancelLabelKey }}
-        onCancel={() => { props.onClose(false) }}
-        onSubmit={() => { props.onSubmitCredential?.(); void apply() }}
-      />
+      {footerNode}
     </div>
   )
 }

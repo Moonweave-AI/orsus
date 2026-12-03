@@ -1,7 +1,7 @@
 /* oxlint-disable @stylistic/max-len -- ported from the design lab with its one-line handlers so the port stays diffable against the lab */
 import type { BotState } from '../Bot.tsx'
 import { cx } from '../cx.ts'
-import { Bot } from '../Bot.tsx'
+import { Bot, botLook, useLabTheme } from '../Bot.tsx'
 import { useLabT, type LabCopyKey } from './copy.ts'
 import css from '../lab.module.css'
 import { useEffect, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
@@ -17,15 +17,15 @@ export interface ActivitySpec { state: BotState; mood?: 'happy' | undefined; rin
 /** Activity to open-bot-avatar state, mood and ring. `tone` is the CSS color of the presence dot and ring. */
 export const ACTIVITY: Record<Activity, ActivitySpec> = {
   idle: { state: 'idle', ring: 'none', tone: 'var(--dsw-text-disabled)', labelKey: 'kIdle' },
-  listening: { state: 'idle', ring: 'pulse', tone: 'var(--c-info-dot)', look: { x: 0, y: 0.25 }, labelKey: 'kListening' },
-  thinking: { state: 'thinking', ring: 'pulse', tone: 'var(--c-accent-dot)', labelKey: 'kThinking' },
-  reading: { state: 'working', ring: 'sweep', tone: 'var(--c-info-dot)', labelKey: 'kReading' },
-  tool: { state: 'working', ring: 'sweep', tone: 'var(--c-accent-dot)', labelKey: 'kUsingATool' },
-  writing: { state: 'working', mood: 'happy', ring: 'sweep', tone: 'var(--c-accent-dot)', labelKey: 'kWriting' },
-  approval: { state: 'waiting', ring: 'slow', tone: 'var(--c-warning-dot)', labelKey: 'kWaitingForApproval' },
-  blocked: { state: 'blocked', ring: 'shake', tone: 'var(--c-danger-dot)', labelKey: 'kBlocked' },
-  handoff: { state: 'working', ring: 'sweep', tone: 'var(--c-success-dot)', look: { x: 1, y: 0 }, labelKey: 'kHandingOff' },
-  done: { state: 'done', mood: 'happy', ring: 'flash', tone: 'var(--c-success-dot)', labelKey: 'kDone' },
+  listening: { state: 'idle', ring: 'pulse', tone: 'var(--dsx-info-dot)', look: { x: 0, y: 0.25 }, labelKey: 'kListening' },
+  thinking: { state: 'thinking', ring: 'pulse', tone: 'var(--dsx-ring-stroke)', look: { x: 0.25, y: -0.2 }, labelKey: 'kThinking' },
+  reading: { state: 'working', ring: 'sweep', tone: 'var(--dsx-info-dot)', labelKey: 'kReading' },
+  tool: { state: 'working', ring: 'sweep', tone: 'var(--dsx-ring-stroke)', labelKey: 'kUsingATool' },
+  writing: { state: 'working', mood: 'happy', ring: 'sweep', tone: 'var(--dsx-ring-stroke)', labelKey: 'kWriting' },
+  approval: { state: 'waiting', ring: 'slow', tone: 'var(--dsx-warn-dot)', labelKey: 'kWaitingForApproval' },
+  blocked: { state: 'blocked', ring: 'shake', tone: 'var(--dsx-danger-dot)', labelKey: 'kBlocked' },
+  handoff: { state: 'working', ring: 'sweep', tone: 'var(--dsx-success-dot)', look: { x: 1, y: 0 }, labelKey: 'kHandingOff' },
+  done: { state: 'done', mood: 'happy', ring: 'flash', tone: 'var(--dsx-success-dot)', labelKey: 'kDone' },
   paused: { state: 'waiting', ring: 'none', tone: 'var(--dsw-text-3)', labelKey: 'kPaused' },
   offline: { state: 'idle', ring: 'none', tone: 'var(--dsw-text-disabled)', still: true, labelKey: 'kOffline' },
 }
@@ -68,22 +68,102 @@ export function emitAgentEvent(id: string, e: AgentEvent, payload?: { kind?: 're
   }
 }
 const subscribe = (f: () => void) => { subs.add(f); return () => { subs.delete(f) } }
+const NOOP_SUBSCRIBE = () => () => {}
+const readIdle = () => IDLE
+
+const lookStore = new Map<string, string>()
+const lookSubs = new Set<() => void>()
+let lookNotifyQueued = false
+const notifyLooks = () => {
+  if (lookNotifyQueued) return
+  lookNotifyQueued = true
+  queueMicrotask(() => {
+    lookNotifyQueued = false
+    lookSubs.forEach((fn) => { fn() })
+  })
+}
+const subscribeLooks = (fn: () => void) => { lookSubs.add(fn); return () => { lookSubs.delete(fn) } }
+const readNoLook = (): string | undefined => undefined
+
+/**
+ * Store or clear a custom persisted avatar specification for one agent id so every surface reflects it immediately.
+ * @param agentId - agent identifier.
+ * @param avatar - persisted avatar spec (`"<shape>:<color>"`), or undefined/empty to revert to the name default.
+ */
+export function setAgentLook(agentId: string, avatar: string | undefined): void {
+  if (agentId === '') return
+  const clean = avatar?.trim() ?? ''
+  const prev = lookStore.get(agentId)
+  if (clean === '') {
+    if (prev !== undefined) { lookStore.delete(agentId); notifyLooks() }
+  } else if (prev !== clean) {
+    lookStore.set(agentId, clean)
+    notifyLooks()
+  }
+}
+
+/**
+ * Sync persisted avatar specifications from a workspace person list into the shared avatar registry.
+ * @param entries - entities with `id` and optional `avatar` field.
+ */
+export function syncAgentLooks(entries: Iterable<{ readonly id: string; readonly avatar?: string | undefined }>): void {
+  let changed = false
+  for (const entry of entries) {
+    if (entry.id === '') continue
+    const clean = entry.avatar?.trim() ?? ''
+    const prev = lookStore.get(entry.id)
+    if (clean === '') {
+      if (prev !== undefined) { lookStore.delete(entry.id); changed = true }
+    } else if (prev !== clean) {
+      lookStore.set(entry.id, clean)
+      changed = true
+    }
+  }
+  if (changed) notifyLooks()
+}
+
+/**
+ * Subscribe to the persisted avatar specification for one agent id.
+ * @param agentId - agent identifier.
+ * @returns persisted avatar spec if registered, else undefined.
+ */
+export function useAgentLook(agentId: string): string | undefined {
+  const active = agentId !== ''
+  return useSyncExternalStore(active ? subscribeLooks : NOOP_SUBSCRIBE, active ? () => lookStore.get(agentId) : readNoLook, readNoLook)
+}
+
 /** Current activity of one agent, its transient reaction and gaze, plus `set` and `emit` bound to the id. */
 export function useAgentActivity(agentId: string) {
-  const snap = useSyncExternalStore(subscribe, () => get(agentId))
+  const active = agentId !== ''
+  const snap = useSyncExternalStore(active ? subscribe : NOOP_SUBSCRIBE, active ? () => get(agentId) : readIdle)
   return { ...snap, spec: ACTIVITY[snap.activity], set: (a: Activity) =>{  setAgentActivity(agentId, a) }, emit: (e: AgentEvent, p?: Parameters<typeof emitAgentEvent>[2]  ) =>{  emitAgentEvent(agentId, e, p) } }
 }
 
-/** At most MAX_HEAVY animated renderers run at once; others fall back to the static frame plus CSS ring. */
-export const MAX_HEAVY = 4
+/** At most MAX_HEAVY animated renderers run at once; others fall back to the static frame plus CSS ring until a slot frees up. */
+export const MAX_HEAVY = 24
 const heavy = new Set<symbol>()
+const waiters = new Set<() => boolean>()
 function useHeavySlot(wanted: boolean) {
   const [granted, setGranted] = useState(false)
   useEffect(() => {
     if (!wanted) { setGranted(false); return }
     const id = Symbol('heavy')
-    if (heavy.size < MAX_HEAVY) { heavy.add(id); setGranted(true) }
-    return () => { heavy.delete(id) }
+    const claim = () => {
+      if (heavy.has(id) || heavy.size >= MAX_HEAVY) return false
+      heavy.add(id)
+      setGranted(true)
+      return true
+    }
+    if (!claim()) waiters.add(claim)
+    return () => {
+      waiters.delete(claim)
+      if (heavy.delete(id)) {
+        for (const wake of [...waiters]) {
+          if (heavy.size >= MAX_HEAVY) break
+          if (wake()) waiters.delete(wake)
+        }
+      }
+    }
   }, [wanted])
   return granted
 }
@@ -92,31 +172,41 @@ function useHeavySlot(wanted: boolean) {
  * Cheap presence indicator for dense rows: a status dot (or a ring around `children`) animated with CSS only.
  * Pass `agentId` to follow the shared activity, or `activity` for a fixed one. Reduced motion stops the animation.
  */
-export function AgentPresence({ agentId, activity, size = 8, variant = 'dot', children, className }: { agentId?: string | undefined; activity?: Activity | undefined; size?: number | undefined; variant?: 'dot' | 'ring' | undefined; children?: ReactNode | undefined; className?: string | undefined }) {
-  const t = useLabT(); const live = useAgentActivity(agentId ?? '')
+export function AgentPresence({ agentId, activity, size = 8, variant = 'dot', animated = true, children, className }: { agentId?: string | undefined; activity?: Activity | undefined; size?: number | undefined; variant?: 'dot' | 'ring' | undefined; animated?: boolean | undefined; children?: ReactNode | undefined; className?: string | undefined }) {
+  const t = useLabT(); const live = useAgentActivity(activity === undefined ? (agentId ?? '') : '')
   const a = activity ?? (agentId ? live.activity : 'idle'); const spec = ACTIVITY[a]
+  const ring: Ring = animated ? spec.ring : 'none'
   const st = { '--ps': `${size}px`, '--pc': spec.tone } as CSSProperties
-  if (variant === 'ring') return <span className={cx(css.prsWrap, className)} style={st}>{children}<i className={css.prsRing} data-ring={spec.ring} aria-hidden /></span>
-  return <i className={cx(css.prsDot, className)} data-ring={spec.ring} data-act={a} style={st} role="img" aria-label={t(spec.labelKey)} />
+  if (variant === 'ring') return <span className={cx(css.prsWrap, className)} style={st}>{children}<i className={css.prsRing} data-ring={ring} aria-hidden /></span>
+  return <i className={cx(css.prsDot, className)} data-ring={ring} data-act={a} style={st} role="img" aria-label={t(spec.labelKey)} />
 }
 
 /**
- * Agent avatar bound to the shared activity. `live` requests the animated open-bot-avatar renderer (granted for at most 4 avatars at once; otherwise a static frame with the same ring and reactions).
- * Without `live` the avatar is a calm static face with only the small presence dot (no ring, no animation, neutral tile). With `live` it shows the state ring (1.5px, state tone) and animation: use it for the single focused avatar (open item header, active conversation, peek, org chart card), never in dense lists.
+ * Agent avatar bound to the shared activity. `live` (default `true`) requests the animated open-bot-avatar renderer (granted for at most 24 avatars at once, waking waiting avatars as slots free up; otherwise a static frame with the same ring and reactions).
+ * With `live={false}` the avatar does not subscribe to the shared activity store and renders a calm static SVG face with zero animation or reactions. With `live={true}` it animates only while active or reacting.
  */
-export function AgentAvatar({ agentId, name, size = 32, live, activity: forced, presence = true }: { agentId: string; name?: string | undefined; size?: number | undefined; live?: boolean | undefined; activity?: Activity | undefined; presence?: boolean | undefined }) {
-  const snap = useAgentActivity(agentId)
-  const a = forced ?? snap.activity; const spec = ACTIVITY[a]
-  const granted = useHeavySlot(!!live)
+export function AgentAvatar({ agentId, name, avatar, size = 32, live = true, activity: forced, presence = true }: { agentId: string; name?: string | undefined; avatar?: string | undefined; size?: number | undefined; live?: boolean | undefined; activity?: Activity | undefined; presence?: boolean | undefined }) {
+  const snap = useAgentActivity(live ? agentId : '')
+  const storedAvatar = useAgentLook(avatar === undefined ? agentId : '')
+  const effectiveAvatar = avatar !== undefined ? (avatar.trim() === '' ? undefined : avatar) : storedAvatar
+  const theme = useLabTheme()
+  const botAccent = effectiveAvatar === undefined ? undefined : botLook(name ?? agentId, theme, effectiveAvatar).color
+  const a: Activity = live ? (forced ?? snap.activity) : (forced ?? 'idle')
+  const spec = ACTIVITY[a]
+  const granted = useHeavySlot(live)
   const reduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
-  const look = snap.look ?? spec.look ?? null
+  const isAnimating = live && !reduced && (a !== 'idle' || snap.react !== null)
+  const reactName = live && isAnimating ? snap.react : null
+  const reactKey = reactName !== null ? snap.reactAt : 0
+  const look = live && isAnimating ? (snap.look ?? spec.look ?? null) : null
+  const still = !live || spec.still === true || reduced || !isAnimating
   return (
-    <span className={css.agav} data-live={live || undefined} data-act={a} data-dim={a === 'offline' ? 'off' : a === 'paused' ? 'pause' : undefined} style={{ '--s': `${size}px`, '--pc': spec.tone } as CSSProperties}>
-      <span className={css.agavTile} key={snap.react ? snap.reactAt : 0} data-react={snap.react ?? undefined}>
-        <Bot name={name ?? agentId} size={Math.round(size * 0.86)} state={spec.state} mood={spec.mood} lookAt={look} still={spec.still || reduced || !live} live={granted} />
+    <span className={css.agav} data-live={live || undefined} data-tinted={botAccent !== undefined ? 'true' : undefined} data-act={a} data-dim={a === 'offline' ? 'off' : a === 'paused' ? 'pause' : undefined} style={{ '--s': `${size}px`, '--pc': spec.tone, ...(botAccent === undefined ? {} : { '--bot-accent': botAccent }) } as CSSProperties}>
+      <span className={css.agavTile} key={reactKey} data-react={reactName ?? undefined}>
+        <Bot name={name ?? agentId} avatar={effectiveAvatar} size={Math.round(size * 0.86)} state={live ? spec.state : 'idle'} mood={live ? spec.mood : undefined} lookAt={look} still={still} live={live ? granted : false} />
       </span>
-      {live && size >= 28 && <i className={cx(css.prsRing, css.agavRing)} data-ring={spec.ring} aria-hidden />}
-      {presence && <AgentPresence activity={a} size={Math.max(8, Math.round(size * 0.28))} className={css.agavDot} />}
+      {live && isAnimating && size >= 28 && spec.ring !== 'none' && <i className={cx(css.prsRing, css.agavRing)} data-ring={spec.ring} aria-hidden />}
+      {presence && <AgentPresence activity={a} animated={live && isAnimating} size={Math.max(8, Math.round(size * 0.28))} className={css.agavDot} />}
     </span>
   )
 }

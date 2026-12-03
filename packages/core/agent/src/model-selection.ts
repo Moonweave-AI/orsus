@@ -34,6 +34,42 @@ export interface ModelSelectionRef {
   current: ModelSelection | undefined
   /** Selection captured when the current step entered prompt assembly. */
   assembled: ModelSelection | undefined
+  /** Lower-precedence fallback selection consulted only when every installed `current` is undefined. */
+  readonly fallback?: ModelSelection | undefined
+}
+
+interface InstalledSelectionEntry {
+  readonly ref: ModelSelectionRef
+}
+
+interface InstalledSelectionState {
+  readonly entries: InstalledSelectionEntry[]
+  assembled: ModelSelection | undefined
+  readonly disposeListeners: () => void
+}
+
+const installedSelections = new WeakMap<Context, InstalledSelectionState>()
+
+function resolveSelection(entries: readonly InstalledSelectionEntry[]): ModelSelection | undefined {
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const current = entries[i]?.ref.current
+    if (current !== undefined) return current
+  }
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const fallback = entries[i]?.ref.fallback
+    if (fallback !== undefined) return fallback
+  }
+  return undefined
+}
+
+/**
+ * Read the currently resolved model selection across all refs installed on an Agent context.
+ * @param agentCtx - The Agent's scoped context.
+ * @returns the effective model selection, or undefined when none is installed or resolved.
+ */
+export function currentModelSelection(agentCtx: Context): ModelSelection | undefined {
+  const state = installedSelections.get(agentCtx)
+  return state === undefined ? undefined : resolveSelection(state.entries)
 }
 
 function sameRoute(left: ModelSelection, right: ModelSelection): boolean {
@@ -68,65 +104,96 @@ function modelSwitchNotice(previous: ModelSelection, selected: ModelSelection) {
  * surfaces. An absent selected effort clears any inherited effort, restoring
  * the selected model's provider/default behavior.
  *
- * A provider/model change appends a durable user-role notice to the next
- * admitted request. It compares the assembled selection with the latest
- * request header; effort-only changes and empty no-request decisions add no
- * notice. Failure before header persistence repeats the notice on the next
- * request.
+ * Repeated calls on the same `agentCtx` share one authoritative listener set
+ * and compose selections cleanly (newest defined `current` wins; when every
+ * `current` is undefined, newest defined `fallback` wins) without attaching
+ * duplicate `agent/pre-step` listeners.
+ *
+ * A provider/model change appends a durable user-role notice at most once to
+ * the next admitted request. It compares the effective assembled selection with
+ * the latest request header; effort-only changes and empty no-request decisions
+ * add no notice. Failure before header persistence repeats the notice on the
+ * next request.
  *
  * @param agentCtx - The selected Agent's scoped context.
  * @param selection - Mutable selection owned by the calling entry point.
- * @returns Disposer for all scoped waterfall listeners.
+ * @returns Disposer for this selection registration; disposes shared listeners when the last registration is removed.
  */
 export function installModelSelection(agentCtx: Context, selection: ModelSelectionRef): () => void {
-  const disposeAssembly = agentCtx.on('system-prompt/assemble', async (_assembly, _context, next) => {
-    const selected = selection.current
-    const assembled = await next()
-    selection.assembled = selected
-    if (selected === undefined) return assembled
-    return {
-      ...assembled,
-      variables: {
-        ...assembled.variables,
-        provider: selected.provider,
-        model: selected.model,
+  let state = installedSelections.get(agentCtx)
+  if (state === undefined) {
+    const entries: InstalledSelectionEntry[] = []
+    const nextState: InstalledSelectionState = {
+      entries,
+      assembled: undefined,
+      disposeListeners: () => {
+        disposeAssembly()
+        disposeRequest()
+        disposeNotice()
       },
     }
-  })
-  const disposeRequest = agentCtx.on(
-    'agent/request',
-    async (_payload, next): Promise<LlmCallConfig> => {
-      const resolved = await next()
-      const selected = selection.assembled
-      if (selected === undefined) return resolved
-      const { reasoningEffort: _inheritedEffort, ...withoutInheritedEffort } = resolved
+    const disposeAssembly = agentCtx.on('system-prompt/assemble', async (_assembly, _context, next) => {
+      const selected = resolveSelection(nextState.entries)
+      const assembled = await next()
+      nextState.assembled = selected
+      for (const entry of nextState.entries) entry.ref.assembled = selected
+      if (selected === undefined) return assembled
       return {
-        ...withoutInheritedEffort,
-        provider: selected.provider,
-        model: selected.model,
-        ...selected.reasoningEffort === undefined
-          ? {}
-          : { reasoningEffort: selected.reasoningEffort },
+        ...assembled,
+        variables: {
+          ...assembled.variables,
+          provider: selected.provider,
+          model: selected.model,
+        },
       }
-    },
-  )
-  const disposeNotice = agentCtx.on(
-    'agent/pre-step',
-    async ({ agent, messages, signal, step }, next): Promise<PreStepDecision> => {
-      const decision = await next()
-      if (decision.kind === 'reject' || signal.aborted) return decision
-      // The loop skips an empty first step and an emptied offered continuation.
-      if (decision.messages.length === 0 && (step === 1 || messages.length > 0)) return decision
-      const selected = selection.assembled
-      const previous = agent.session.requestHeader()?.config
-      if (selected === undefined || previous === undefined || sameRoute(selected, previous)) return decision
-      return { ...decision, messages: [...decision.messages, modelSwitchNotice(previous, selected)] }
-    },
-    { prepend: true },
-  )
+    })
+    const disposeRequest = agentCtx.on(
+      'agent/request',
+      async (_payload, next): Promise<LlmCallConfig> => {
+        const resolved = await next()
+        const selected = nextState.assembled
+        if (selected === undefined) return resolved
+        const { reasoningEffort: _inheritedEffort, ...withoutInheritedEffort } = resolved
+        return {
+          ...withoutInheritedEffort,
+          provider: selected.provider,
+          model: selected.model,
+          ...selected.reasoningEffort === undefined
+            ? {}
+            : { reasoningEffort: selected.reasoningEffort },
+        }
+      },
+    )
+    const disposeNotice = agentCtx.on(
+      'agent/pre-step',
+      async ({ agent, messages, signal, step }, next): Promise<PreStepDecision> => {
+        const decision = await next()
+        if (decision.kind === 'reject' || signal.aborted) return decision
+        // The loop skips an empty first step and an emptied offered continuation.
+        if (decision.messages.length === 0 && (step === 1 || messages.length > 0)) return decision
+        const selected = nextState.assembled
+        const previous = agent.session.requestHeader()?.config
+        if (selected === undefined || previous === undefined || sameRoute(selected, previous)) return decision
+        if (decision.messages.some(message => message.source.kind === 'model-selection')) return decision
+        return { ...decision, messages: [...decision.messages, modelSwitchNotice(previous, selected)] }
+      },
+      { prepend: true },
+    )
+    installedSelections.set(agentCtx, nextState)
+    state = nextState
+  }
+
+  const entry: InstalledSelectionEntry = { ref: selection }
+  state.entries.push(entry)
+  let disposed = false
   return () => {
-    disposeAssembly()
-    disposeRequest()
-    disposeNotice()
+    if (disposed) return
+    disposed = true
+    const index = state.entries.indexOf(entry)
+    if (index !== -1) state.entries.splice(index, 1)
+    if (state.entries.length === 0) {
+      state.disposeListeners()
+      installedSelections.delete(agentCtx)
+    }
   }
 }

@@ -58,4 +58,38 @@ describe('memberPreferences Remote', () => {
     Object.defineProperty(controller['ctx'], 'invocation', { value: { peer: { principal: { kind: 'guest' } } } })
     expect(() => controller.get()).toThrow('owner session')
   })
+
+  it('scopes preferences to the verified Space member principal when bound', async () => {
+    const controller = await boot()
+    const peerA = { principal: { kind: 'owner' } }
+    const peerB = { principal: { kind: 'owner' } }
+    controller['ctx'].provide(
+      'verifiedSpaceMember' as never,
+      ((peer: unknown) => peer === peerA ? { kind: 'space-member', spaceId: 'space-1', principalId: 'alice' } : undefined) as never,
+    )
+    Object.defineProperty(controller['ctx'], 'invocation', { value: { peer: peerA }, configurable: true })
+    await controller.update({ replyLanguage: 'zh' }, undefined)
+    expect(controller.get().replyLanguage).toBe('zh')
+    Object.defineProperty(controller['ctx'], 'invocation', { value: { peer: peerB }, configurable: true })
+    expect(controller.get().replyLanguage).toBe('match-message')
+  })
+
+  it('isolates preferences per signed-in account and migrates legacy owner preferences to the first signed-in account', async () => {
+    const controller = await boot()
+    await controller.update({ replyLanguage: 'zh' }, undefined)
+    expect(controller.get().replyLanguage).toBe('zh')
+    const emitIdentity = (payload: { userId: string } | null): void => {
+      ;(controller['ctx'] as { emit: (event: string, data: { userId: string } | null) => void }).emit('cantilune-account/identity-changed', payload)
+    }
+    emitIdentity({ userId: 'user-a' })
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(controller.get().replyLanguage).toBe('zh')
+    emitIdentity({ userId: 'user-b' })
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(controller.get().replyLanguage).toBe('match-message')
+    await controller.update({ replyLanguage: 'en' }, undefined)
+    expect(controller.get().replyLanguage).toBe('en')
+    emitIdentity({ userId: 'user-a' })
+    expect(controller.get().replyLanguage).toBe('zh')
+  })
 })

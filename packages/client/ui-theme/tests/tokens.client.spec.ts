@@ -99,6 +99,18 @@ describe('neutral ramp', () => {
     }
   })
 
+  it('keeps tooltip and inverted label aliases high-contrast in both themes', () => {
+    const platformLight = new Map([...light, ...declared(platformCss, 'body')])
+    const platformDark = new Map([...dark, ...declared(platformCss, 'body'), ...declared(platformCss, 'body[data-ds-dark-theme]')])
+    for (const [theme, tokens] of [['light', platformLight], ['dark', platformDark]] as const) {
+      expect(contrast(hex(tokens, '--dsw-alias-tooltip-fg'), hex(tokens, '--dsw-alias-tooltip-bg')), `${theme} tooltip`)
+        .toBeGreaterThanOrEqual(7)
+      expect(contrast(hex(tokens, '--dsw-alias-label-primary-inverted'), hex(tokens, '--dsw-text-1')), `${theme} inverted on text-1`)
+        .toBeGreaterThanOrEqual(7)
+      expect(tokens.get('--dsw-alias-label-dimmed'), `${theme} dimmed`).toBe('var(--dsw-text-3)')
+    }
+  })
+
   it('declares the static ramp once, with no dark-theme copy', () => {
     const darkRules = parseRules(platformCss).filter(rule => rule.selectors.includes('body[data-ds-dark-theme]'))
     expect(darkRules.flatMap(rule => rule.declarations).filter(([name]) => name.startsWith('--dsw-static-'))).toEqual([])

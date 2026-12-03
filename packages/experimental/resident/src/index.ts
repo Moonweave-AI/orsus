@@ -21,6 +21,7 @@ import { openResidentDomain } from './charter-migration.ts'
 import { installResidentReadIsolation } from './read-isolation.ts'
 import { validateResidentStore } from './integrity.ts'
 import { ResidentMemoryProvider } from './memory-link.ts'
+import { primeResidentModelCache } from './model-resolution.ts'
 import { ResidentRegistry } from './registry.ts'
 import type { ResidentAdmissionOwner } from './service.ts'
 import { ResidentThreads } from './threads.ts'
@@ -29,6 +30,15 @@ import { ResidentToolPolicySeat } from './tool-policy.ts'
 export { ResidentMaintenance, type MaintenanceRequest } from './maintenance.ts'
 export { residentBindingForSession, storedResidentOf, type ResidentBindingService } from './binding.ts'
 export { admitResidentModelCall } from './model-gate.ts'
+export {
+  latestSessionModelSelection,
+  parseModelRoute,
+  primeResidentModelCache,
+  prioritizeProviders,
+  resolveResidentCallConfig,
+  resolveResidentModel,
+  resolveResidentModelAsync,
+} from './model-resolution.ts'
 export { ResidentToolPolicySeat } from './tool-policy.ts'
 export type { ResidentAdmissionRestrictions, ResidentAdmittedDefinition, ResidentAdmittedTool, ResidentToolAdmission,
   ResidentToolGuard, ResidentToolPolicy } from './tool-policy.ts'
@@ -40,8 +50,8 @@ export { charterPatchSchema } from './schema.ts'
 export type { CharterResolver } from './charter-resolvers.ts'
 export type { ApprovalVerdict, CharterIssue, CharterIssueKind, ProtectedField, RejectedApprovalVerdict } from './charter-types.ts'
 export { AUTONOMY_CAPS, PROTECTED_FIELDS } from './charter-types.ts'
-export { AUTONOMY_VECTORS, AUTONOMY_VECTOR_NAMES, autonomyVectorOf } from './autonomy-vectors.ts'
-export type { AutonomyVectorName } from './autonomy-vectors.ts'
+export { AUTONOMY_MODES, AUTONOMY_VECTORS, AUTONOMY_VECTOR_NAMES, autonomyVectorOf, normalizeAutonomyMode } from './autonomy-vectors.ts'
+export type { AutonomyMode, AutonomyVectorName } from './autonomy-vectors.ts'
 export { agentCapabilityConfigSchema } from './schema.ts'
 export type { ResidentDisplayNameResolver, ResidentIdentityFields, ResidentIdentityMessageReader, ResidentRoleTitleSource } from './context.ts'
 export { residentIdentityFields } from './context.ts'
@@ -238,6 +248,8 @@ async function start(ctx: Context, config: Config, options: ResidentPluginOption
       ?? (await ctx.get('sessionPersistence')?.stat(id, { signal }))?.header,
   )
   ctx.on('session/prepare-agent-use', (session, signal) => bindings.prepare(session, signal))
+  void primeResidentModelCache(ctx)
+  ctx.on('llm/adapters-updated', () => { void primeResidentModelCache(ctx) })
   const readIsolationInstalled = installResidentReadIsolation(ctx, bindings)
   const requiredOwners: ResidentAdmissionOwner[] = []
   if (config.requireBudgetAdmission) requiredOwners.push('budget')
@@ -248,7 +260,7 @@ async function start(ctx: Context, config: Config, options: ResidentPluginOption
     registerIdentityMessage: reader => threads.registerIdentityMessage(reader),
     registerRoleTitles: source => threads.registerRoleTitles(source),
     roleTitles: id => threads.roleTitles(id),
-  }, requiredOwners)
+  }, requiredOwners, session => bindings.boundResidentId(session))
   if (requiredOwners.length > 0) installAdmissionOwnerGate(ctx, bindings, () => registry.missingAdmissionOwner())
   const threads: ResidentThreads = new ResidentThreads({
     ctx,
@@ -267,7 +279,7 @@ async function start(ctx: Context, config: Config, options: ResidentPluginOption
   ctx.provide('residentMaintenance', lifecycle.maintenance)
   lifecycle.threads = threads
   lifecycle.registry = registry
-  lifecycle.memory = new ResidentMemoryProvider(ctx, domain)
+  lifecycle.memory = new ResidentMemoryProvider(ctx, domain, session => bindings.boundResidentId(session))
   const controls = new ResidentControls({
     ctx,
     domain,

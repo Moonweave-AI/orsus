@@ -106,7 +106,7 @@ describe.skipIf(MODE === 'record')('web e2e: Cantilune account sign-in in a plai
     root = await mkdtemp(join(tmpdir(), 'dsh-web-account-login-'))
     const overlay = join(root, 'account-login.overlay.yml')
     const config = (await readFile(OVERLAY_TEMPLATE, 'utf8')).replaceAll('{{origin}}', platform.origin)
-    await writeFile(overlay, config.replace('    allowLoopbackHttp: true', '    allowLoopbackHttp: true\n    authBrokerOrigin: ""\n    googleClientId: ""'))
+    await writeFile(overlay, config.replace('    allowLoopbackHttp: true', '    allowLoopbackHttp: true\n    authBrokerOrigin: ""\n    oauthRelayOrigin: ""\n    googleClientId: ""'))
     scaffold = await launchWebScaffold({ extraOverlayPath: overlay })
     browser = await chromium.launch()
   })

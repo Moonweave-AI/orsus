@@ -1,6 +1,7 @@
 /** Avatar and AvatarStack. Humans are circles; agents are rounded squares with a state ring. */
 import type { CSSProperties, ReactNode } from 'react'
 import clsx from 'clsx'
+import { Bot } from '../lab/Bot.tsx'
 import css from './Avatar.module.css'
 
 /** Supported avatar sizes in px. */
@@ -29,6 +30,8 @@ export interface AvatarProps extends AvatarPerson {
   stateLabel?: string | undefined
   /** Agents only: replaces the initials and image, so an agent's own SVG can be supplied. */
   artwork?: ReactNode
+  /** Agents only: mount the animated avatar renderer when true (defaults to true for agent avatars >= 18px). */
+  live?: boolean | undefined
   className?: string | undefined
 }
 
@@ -71,7 +74,7 @@ export function hueOf(name: string): number {
  * @param props - Avatar identity, size, optional status dot, agent state and artwork, and class name.
  * @returns Avatar element.
  */
-export function Avatar({ kind, name, src, size = 28, status, state, stateLabel, artwork, className }: AvatarProps) {
+export function Avatar({ kind, name, src, size = 28, status, state, stateLabel, artwork, live, className }: AvatarProps) {
   const hue = avatarHues[hueOf(name)] ?? 'indigo'
   const style = {
     '--ds-avatar': `${size}px`,
@@ -91,7 +94,9 @@ export function Avatar({ kind, name, src, size = 28, status, state, stateLabel, 
         ? <span className={css.artwork} aria-hidden="true">{artwork}</span>
         : src !== undefined
           ? <img className={css.img} src={src} alt="" draggable={false} />
-          : <span className={css.initials} aria-hidden="true">{initialsOf(name)}</span>}
+          : kind === 'agent'
+            ? <span className={css.artwork} aria-hidden="true"><Bot name={name} size={Math.round(size * 0.86)} state={state ?? 'idle'} live={live ?? (kind === 'agent' && size >= 18)} /></span>
+            : <span className={css.initials} aria-hidden="true">{initialsOf(name)}</span>}
       {status !== undefined && <span className={clsx(css.status, status === 'running' && css.pulse)} data-status={status} aria-hidden="true" />}
     </span>
   )

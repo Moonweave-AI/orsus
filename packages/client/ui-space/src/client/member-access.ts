@@ -107,6 +107,7 @@ export function createLocalOwnerSwitch(): LocalOwnerSwitch {
     getPrincipalId: spaceId => bound?.getPrincipalId?.(spaceId),
     getIdentity: spaceId => bound?.getIdentity === undefined ? bound?.getSnapshot(spaceId) : bound.getIdentity(spaceId),
     getPresentation: spaceId => bound?.getPresentation?.(spaceId),
+    selectSpace: spaceId => bound?.selectSpace?.(spaceId) ?? Promise.resolve(),
     subscribe: (listener) => {
       listeners.add(listener)
       return () => { listeners.delete(listener) }

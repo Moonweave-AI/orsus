@@ -6,10 +6,9 @@ import { useCallback, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties, DragEvent, KeyboardEvent, ReactNode } from 'react'
 import clsx from 'clsx'
 import { IconCloseOutlineRegular } from './icons/index.tsx'
-import { Button } from './Button.tsx'
+import { Button as LabButton } from './lab/Button.tsx'
+import { Tabs as LabTabs } from './lab/Tabs.tsx'
 import { Modal } from './Modal.tsx'
-import { SegmentedTabs } from './SegmentedTabs.tsx'
-import type { SegmentedTab } from './SegmentedTabs.tsx'
 import css from './Dialog.module.css'
 
 /** Stepper under a dialog title, such as an agent creation wizard. */
@@ -89,20 +88,6 @@ function pixelWidth({ size, wide, width }: Pick<DialogProps, 'size' | 'wide' | '
   return widths[size ?? width ?? (wide === true ? 'md' : 'sm')]
 }
 
-type TabItem = SegmentedTab
-
-function tabItems(tabs: DialogTabs, id: string): [TabItem, ...TabItem[]] {
-  const [first, ...rest] = tabs.items.map((item): TabItem => ({
-    value: item.id,
-    id: `${id}-tab-${item.id}`,
-    panelId: `${id}-body`,
-    label: item.count === undefined ? item.label : `${item.label} ${item.count}`,
-  }))
-  /* v8 ignore next -- callers render tabs only when `items` is non-empty. */
-  if (first === undefined) throw new Error('Dialog tabs need at least one item')
-  return [first, ...rest]
-}
-
 const bodyField = 'input:not(:disabled), textarea:not(:disabled), select:not(:disabled)'
 
 /** Body wrapper whose layout effect marks the initial-focus control before Modal captures focus. */
@@ -163,6 +148,7 @@ export function Dialog(props: DialogProps) {
   const style = { '--dialog-width': `${pixelWidth(props)}px` } as CSSProperties
   const onKeyDownCapture = (event: KeyboardEvent<HTMLDivElement>): void => {
     if (asking || onSubmit === undefined) return
+    if ((event.target as Element | null)?.closest('[data-popover-portal], [role="listbox"], [role="menu"]') !== null) return
     if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
       event.preventDefault()
       onSubmit()
@@ -209,12 +195,11 @@ export function Dialog(props: DialogProps) {
       )}
       {tabs !== undefined && tabs.items.length > 0 && (
         <div className={css.tabs}>
-          <SegmentedTabs
-            appearance="line"
-            label={tabs.label}
+          <LabTabs
+            aria-label={tabs.label}
             value={tabs.value}
             onChange={tabs.onChange}
-            items={tabItems(tabs, id)}
+            items={tabs.items}
           />
         </div>
       )}
@@ -295,8 +280,8 @@ export function ConfirmDialog({
       className={css.confirm}
       footer={(
         <>
-          <Button variant="ghost" onClick={onClose} data-autofocus>{cancelLabel}</Button>
-          <Button variant={danger ? 'danger-solid' : 'primary'} onClick={onConfirm}>{confirmLabel}</Button>
+          <LabButton v="ghost" onClick={onClose} data-autofocus>{cancelLabel}</LabButton>
+          <LabButton v={danger ? 'danger-solid' : 'primary'} onClick={onConfirm}>{confirmLabel}</LabButton>
         </>
       )}
     >

@@ -12,7 +12,8 @@ import {
   EntityId, type ActionDefinition, type WorkspaceActor, type WorkspaceEntity,
 } from '@moonweaveai/dsh-experimental-workspace-domain'
 import type { SkillRecord } from './schema.ts'
-import { SKILL_KIND, bump, invalid, putPatch, revOf, spaceTableKind, type PeopleDomain, type PeopleEnv } from './support.ts'
+import { humanizePackageName } from './plugins.ts'
+import { SKILL_KIND, bump, invalid, pageOf, putPatch, revOf, type PeopleDomain, type PeopleEnv } from './support.ts'
 
 /** The registry provider label and source of workspace skills. */
 const PROVIDER = 'workspace-people'
@@ -193,21 +194,74 @@ function registerSkillActions(env: PeopleEnv, registrar: ReturnType<typeof creat
   ]
 }
 
+/** Snapshot of built-in and plugin-provided skills from `ctx.skills`. */
+export interface SkillCatalog {
+  /** Re-read `ctx.skills.list()` and replace the snapshot. */
+  refresh(): Promise<void>
+  /** Built-in/plugin skills (`scope: 'plugin'`), excluding workspace-people's own stored skills. */
+  rows(): readonly WorkspaceEntity[]
+}
+
+/**
+ * Load built-in and plugin skills from `ctx.skills` for synchronous merging into `query('skill')`.
+ * @param env - Host services and storage domain.
+ * @returns the skill catalog snapshot.
+ */
+export async function loadSkillCatalog({ ctx }: PeopleEnv): Promise<SkillCatalog> {
+  let pluginSkills: WorkspaceEntity[] = []
+  const catalog: SkillCatalog = {
+    async refresh() {
+      const skills = ctx.get('skills')
+      const listed = typeof skills?.list === 'function' ? await skills.list() : []
+      pluginSkills = listed
+        .filter(summary => summary.provider !== PROVIDER)
+        .map((summary): WorkspaceEntity => ({
+          id: EntityId(summary.name),
+          rev: 1,
+          name: [summary.name, summary.name],
+          desc: [summary.description, summary.description],
+          body: summary.whenToUse ?? '',
+          scope: 'plugin',
+          from: humanizePackageName(summary.provider),
+          on: true,
+          agents: [],
+          updatedAt: 0,
+          by: 'system',
+        }))
+    },
+    rows: () => pluginSkills,
+  }
+  await catalog.refresh()
+  return catalog
+}
+
 /**
  * Register the `skill` kind with `createSkill`, `updateSkill`, `assignSkill`, `deleteSkill`, and `restoreSkill`, and
  * register the stored skills with the skill registry.
  * @param env - services and revision counters.
+ * @param catalog - optional built-in/plugin skill catalog from {@link loadSkillCatalog}.
  * @returns one disposer that removes the registrations and the registry entries.
  */
-export function registerSkills(env: PeopleEnv): () => void {
+export function registerSkills(env: PeopleEnv, catalog?: SkillCatalog): () => void {
   const { ctx, domain } = env
   const registrar = createRegistrar(env)
   for (const [id] of domain.table('skill').entries()) registrar.sync(id)
   const disposers = [
-    ctx.workspaceDomain.registerKind(
-      SKILL_KIND,
-      spaceTableKind(domain.table('skill'), (actor, id) => rowOf(domain, actor, id), (id, row) => entityOf(domain, id, row)),
-    ),
+    ctx.workspaceDomain.registerKind(SKILL_KIND, {
+      list(filter, actor) {
+        const stored = [...domain.table('skill').entries()]
+          .filter(([, row]) => row.spaceId === actor.spaceId)
+          .map(([id, row]) => entityOf(domain, id, row))
+        const storedIds = new Set(stored.map(row => row.id))
+        const builtin = (catalog?.rows() ?? []).filter(row => !storedIds.has(row.id))
+        return pageOf([...stored, ...builtin], filter)
+      },
+      get(id, actor) {
+        const row = rowOf(domain, actor, id)
+        if (row !== undefined) return entityOf(domain, id, row)
+        return catalog?.rows().find(item => item.id === id)
+      },
+    }),
     ...registerSkillActions(env, registrar),
     registrar.dispose,
   ]

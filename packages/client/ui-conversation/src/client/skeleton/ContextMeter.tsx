@@ -65,8 +65,8 @@ export function ContextMeter({ useProjection, t }: ContextMeterProps) {
     open: open && available,
     anchorRef: rootRef,
     panelRef,
-    side: 'top',
-    gap: 8,
+    side: 'bottom',
+    gap: 6,
     margin: 12,
   })
   useDismissOnOutsidePointer(rootRef, open && available, setOpen, panelRef)
@@ -107,7 +107,7 @@ export function ContextMeter({ useProjection, t }: ContextMeterProps) {
 
   return (
     <span ref={rootRef} className={css.root}>
-      <Tooltip label={t('context.aria', { percent: reading })} side="top" delayMs={200} disabled={open}>
+      <Tooltip label={t('context.aria', { percent: reading })} side="bottom" delayMs={200} disabled={open}>
         <button
           type="button"
           className={css.trigger}

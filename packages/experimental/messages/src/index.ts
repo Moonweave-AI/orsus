@@ -206,6 +206,122 @@ export const name = 'experimental-messages'
 /** Services this plugin registers tools on. */
 export const inject = ['tools', 'subprocess']
 
+/** Structural view of `ctx.automations` when mounted alongside messages. */
+export interface AutomationsIngestPort {
+  /**
+   * Deliver one `chat.message` event to the automation engine.
+   * @param event - untrusted incoming message occurrence.
+   * @returns promise resolving after dispatch.
+   */
+  ingest(event: {
+    readonly id: string
+    readonly kind: 'chat.message'
+    readonly actor: string
+    readonly at: number
+    readonly trust: 'untrusted'
+    readonly data: {
+      readonly channel: string
+      readonly source: string
+      readonly sender: string
+      readonly text: string
+      readonly conversationId?: string
+    }
+  }): Promise<unknown>
+}
+
+interface MessageRecordLike {
+  readonly messageId?: unknown
+  readonly platform?: unknown
+  readonly conversationId?: unknown
+  readonly senderName?: unknown
+  readonly senderId?: unknown
+  readonly content?: unknown
+  readonly text?: unknown
+  readonly occurredAt?: unknown
+  readonly observedAt?: unknown
+  readonly historical?: unknown
+}
+
+/**
+ * Poll recent captured WeChat and QQ messages once and forward unseen live messages to `ctx.automations.ingest`.
+ * @param service - message runtime or in-memory service.
+ * @param automations - optional automation engine ingest port.
+ * @param seenIds - deduplication set of already-forwarded message ids.
+ * @param sinceMs - lower bound timestamp in epoch milliseconds; messages older than this are skipped.
+ * @returns number of newly forwarded messages.
+ */
+export async function pollMessagesToAutomations(
+  service: Pick<MessageRuntime, 'call'> | Pick<MessageService, 'call'>,
+  automations: AutomationsIngestPort,
+  seenIds: Set<string>,
+  sinceMs: number,
+): Promise<number> {
+  let raw: unknown
+  try {
+    raw = await service.call({ method: 'get_messages', role: 'query', params: { order: 'desc', limit: 25 } })
+  } catch (_error) {
+    // Message runtime may be disabled or disconnected; skip this tick silently.
+    return 0
+  }
+  const rows: readonly unknown[] = Array.isArray(raw)
+    ? raw
+    : typeof raw === 'object' && raw !== null && 'messages' in raw && Array.isArray((raw as { messages?: unknown }).messages)
+      ? (raw as { messages: unknown[] }).messages
+      : typeof raw === 'object' && raw !== null && 'items' in raw && Array.isArray((raw as { items?: unknown }).items)
+        ? (raw as { items: unknown[] }).items
+        : []
+  let forwarded = 0
+  for (const item of rows) {
+    if (typeof item !== 'object' || item === null) continue
+    const row = item as MessageRecordLike
+    if (row.historical === true) continue
+    const id = typeof row.messageId === 'string' && row.messageId !== '' ? row.messageId : undefined
+    if (id === undefined || seenIds.has(id)) continue
+    const occurred = typeof row.occurredAt === 'string' ? Date.parse(row.occurredAt)
+      : typeof row.observedAt === 'string' ? Date.parse(row.observedAt) : Date.now()
+    const at = Number.isFinite(occurred) ? occurred : Date.now()
+    if (at < sinceMs) continue
+    seenIds.add(id)
+    if (seenIds.size > 2000) {
+      const oldest = seenIds.values().next().value
+      if (oldest !== undefined) seenIds.delete(oldest)
+    }
+    const source = typeof row.platform === 'string' && row.platform !== '' ? row.platform : 'wechat'
+    const conversationId = typeof row.conversationId === 'string' ? row.conversationId : 'default'
+    const sender = typeof row.senderName === 'string' && row.senderName.trim() !== ''
+      ? row.senderName.trim()
+      : typeof row.senderId === 'string' && row.senderId !== '' ? row.senderId : 'unknown'
+    const text = typeof row.content === 'string' ? row.content : typeof row.text === 'string' ? row.text : ''
+    try {
+      await automations.ingest({
+        id: `msg:${id}`,
+        kind: 'chat.message',
+        actor: 'system',
+        at,
+        trust: 'untrusted',
+        data: {
+          channel: `${source}:${conversationId}`,
+          source,
+          conversationId,
+          sender,
+          text,
+        },
+      })
+      forwarded += 1
+    } catch (_error) {
+      // Keep polling even if one automation ingest rejects.
+    }
+  }
+  return forwarded
+}
+
+function asAutomationsIngest(value: unknown): AutomationsIngestPort | undefined {
+  if (typeof value !== 'object' || value === null || !('ingest' in value) || typeof value.ingest !== 'function') {
+    return undefined
+  }
+  return value as AutomationsIngestPort
+}
+
 function onboardingSourceDefaults(config: Pick<Config, 'wechatOnboarding'>): WechatOnboardingSourceDefaults {
   const defaults = config.wechatOnboarding
   if (defaults === undefined || defaults.checkIntervalMs > defaults.timeoutMs || defaults.maxTextBytes > defaults.batchBytes) {
@@ -269,6 +385,24 @@ export async function apply(ctx: Context, config: Volatile<Config>): Promise<voi
       ctx.inject(['attachments'], (child) => {
         attachments = child.attachments
         child.effect(() => () => { attachments = undefined })
+      })
+      ctx.inject(['automations' as never], (autoCtx) => {
+        const automations = asAutomationsIngest(autoCtx.get('automations' as never))
+        if (automations === undefined) return
+        const seenIds = new Set<string>()
+        const startedAt = Date.now()
+        const intervalMs = Math.max(1000, config.get().supervision?.checkIntervalMs ?? 5000)
+        let running = false
+        autoCtx.effect(() => {
+          const timer = setInterval(() => {
+            if (running || config.get().runtimeEnabled === false) return
+            running = true
+            void pollMessagesToAutomations(service, automations, seenIds, startedAt)
+              .finally(() => { running = false })
+          }, intervalMs)
+          timer.unref?.()
+          return () => { clearInterval(timer) }
+        }, 'messages.automations-bridge')
       })
       for (const [toolName, method, description] of QUERY_METHODS) {
         if (method === 'get_media') {

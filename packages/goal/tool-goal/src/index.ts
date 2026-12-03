@@ -192,7 +192,7 @@ export function apply(ctx: Context, config: Config): void {
     text: guidance(resolved.blockedAfterConsecutiveRounds),
   })
 
-  ctx.tools.register(defineTool({
+  const getGoalTool = defineTool({
     name: 'get_goal',
     description: GET_DESCRIPTION,
     parameters: {},
@@ -202,9 +202,11 @@ export function apply(ctx: Context, config: Config): void {
       return Promise.resolve(goalValue(ctx.goals.get(execution.agent)))
     },
     presentCall: () => present('Read current goal', 'read'),
-  }))
+  })
+  ctx.tools.register(getGoalTool)
+  ctx.tools.attestEffect(getGoalTool, { plugin: '@moonweaveai/dsh-tool-goal', effect: 'read' })
 
-  ctx.tools.register(defineTool({
+  const createGoalTool = defineTool({
     name: 'create_goal',
     description: CREATE_DESCRIPTION,
     parameters: {
@@ -229,9 +231,11 @@ export function apply(ctx: Context, config: Config): void {
       return Promise.resolve(goalValue(goal))
     },
     presentCall: args => present('Create goal', 'other', args.objective),
-  }))
+  })
+  ctx.tools.register(createGoalTool)
+  ctx.tools.attestEffect(createGoalTool, { plugin: '@moonweaveai/dsh-tool-goal', effect: 'write' })
 
-  ctx.tools.register(defineTool({
+  const updateGoalTool = defineTool({
     name: 'update_goal',
     description: 'Update the current goal.',
     parameters: {
@@ -339,5 +343,7 @@ export function apply(ctx: Context, config: Config): void {
           ? args.objective
           : hasRoundCap(args.max_goal_rounds) ? args.max_goal_rounds : args.goal_id,
     ),
-  }))
+  })
+  ctx.tools.register(updateGoalTool)
+  ctx.tools.attestEffect(updateGoalTool, { plugin: '@moonweaveai/dsh-tool-goal', effect: 'write' })
 }

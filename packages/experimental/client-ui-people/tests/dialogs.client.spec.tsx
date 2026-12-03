@@ -13,40 +13,89 @@ const relay = people.find(person => person.id === 'relay')!
 const pixel = people.find(person => person.id === 'pixel')!
 
 describe('NewAgentDialog', () => {
-  it('requires a name and a model before it asks the Host', () => {
+  const catalog = [
+    { id: 'p/sonnet', label: 'p/sonnet', provider: 'p' },
+    { id: 'p/opus', label: 'p/opus', provider: 'p' },
+  ] as const
+
+  it('requires a name before asking the Host and disables submit when no models are configured', () => {
     const commands = controller()
-    render(<NewAgentDialog t={t} roles={roles} model="" commands={commands} onClose={vi.fn()} onDone={vi.fn()} />)
+    const openModelSettings = vi.fn()
+    const onClose = vi.fn()
+    render(
+      <NewAgentDialog
+        t={t}
+        roles={roles}
+        modelOptions={[]}
+        openModelSettings={openModelSettings}
+        commands={commands}
+        onClose={onClose}
+        onDone={vi.fn()}
+      />,
+    )
+    const createBtn = screen.getByRole('button', { name: 'Create' }) as HTMLButtonElement
+    expect(createBtn.disabled).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Configure Model Provider…' }))
+    expect(onClose).toHaveBeenCalled()
+    expect(openModelSettings).toHaveBeenCalled()
+    cleanup()
+    render(<NewAgentDialog t={t} roles={roles} modelOptions={catalog} defaultModel="p/sonnet" commands={commands} onClose={vi.fn()} onDone={vi.fn()} />)
     fireEvent.click(screen.getByRole('button', { name: 'Create' }))
     expect(commands.createAgent).not.toHaveBeenCalled()
-    expect(screen.getAllByText('Required')).toHaveLength(2)
+    expect(screen.getByText('Required')).toBeTruthy()
   })
 
   it('creates an agent with its fields and closes after a success', async () => {
     const commands = controller()
     const onDone = vi.fn()
     const onClose = vi.fn()
-    render(<NewAgentDialog t={t} roles={roles} model="p/sonnet" commands={commands} onClose={onClose} onDone={onDone} />)
+    render(<NewAgentDialog t={t} roles={roles} modelOptions={catalog} defaultModel="p/sonnet" commands={commands} onClose={onClose} onDone={onDone} />)
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: '  Echo ' } })
     fireEvent.change(screen.getByLabelText('About', { exact: false }), { target: { value: 'Listens' } })
     fireEvent.click(screen.getByRole('button', { name: 'Role' }))
     fireEvent.click(await screen.findByRole('option', { name: /Release captain/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'Autonomy' }))
-    fireEvent.click(await screen.findByRole('option', { name: /Full autonomy/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Permission mode' }))
+    fireEvent.click(await screen.findByRole('option', { name: /Full access/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Create' }))
     await waitFor(() => { expect(onClose).toHaveBeenCalled() })
     expect(commands.createAgent).toHaveBeenCalledWith({ name: 'Echo', model: 'p/sonnet', about: 'Listens', duties: [], roleId: 'r-release', autonomy: 'full' })
     expect(onDone).toHaveBeenCalledWith(applied, 'Echo')
   })
 
-  it('stays open when the Host refuses', async () => {
-    const commands = controller({ createAgent: vi.fn(async () => ({ ok: false, key: 'reason.generic' })) })
+  it('stays open with an inline danger error banner when the Host refuses', async () => {
+    const commands = controller({ createAgent: vi.fn(async () => ({ ok: false, key: 'reason.error.agent-profile/invalid-agent', message: 'Unknown provider route' })) })
     const onClose = vi.fn()
     const onDone = vi.fn()
-    render(<NewAgentDialog t={t} roles={[]} model="p/x" commands={commands} onClose={onClose} onDone={onDone} />)
+    render(<NewAgentDialog t={t} roles={[]} modelOptions={catalog} defaultModel="p/sonnet" commands={commands} onClose={onClose} onDone={onDone} />)
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Echo' } })
     fireEvent.click(screen.getByRole('button', { name: 'Create' }))
     await waitFor(() => { expect(onDone).toHaveBeenCalled() })
+    expect(screen.getByRole('alert').textContent).toBe('Unknown provider route')
     expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('calls refreshModels whenever NewAgentDialog mounts', () => {
+    const refreshModels = vi.fn(async () => {})
+    const commands = controller({ refreshModels })
+    render(<NewAgentDialog t={t} roles={roles} modelOptions={catalog} defaultModel="p/sonnet" commands={commands} onClose={vi.fn()} onDone={vi.fn()} />)
+    expect(refreshModels).toHaveBeenCalledOnce()
+  })
+
+  it('passes custom bot silhouette, color, and persona instructions when chosen', async () => {
+    const commands = controller()
+    const onClose = vi.fn()
+    render(<NewAgentDialog t={t} roles={roles} modelOptions={catalog} defaultModel="p/sonnet" commands={commands} onClose={onClose} onDone={vi.fn()} />)
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Comet' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Crown' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Coral' }))
+    fireEvent.change(screen.getByLabelText('Persona', { exact: false }), { target: { value: 'Respond concisely.' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+    await waitFor(() => { expect(onClose).toHaveBeenCalled() })
+    expect(commands.createAgent).toHaveBeenCalledWith(expect.objectContaining({
+      name: 'Comet',
+      avatar: 'crown:coral',
+      prompt: 'Respond concisely.',
+    }))
   })
 })
 
@@ -84,13 +133,13 @@ describe('RestoreDialog and PurgeDialog', () => {
     const commands = controller()
     const onClose = vi.fn()
     render(<RestoreDialog t={t} agent={{ ...scout, status: 'retired' }} commands={commands} onClose={onClose} onDone={vi.fn()} />)
-    expect(screen.getByText(/Full autonomy; 1 plugin\(s\) writable, 1 read-only/)).toBeTruthy()
+    expect(screen.getByText(/Full access; 1 plugin\(s\) writable, 1 read-only/)).toBeTruthy()
     expect(screen.getByText(/1 duty\(ies\)/)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Restore' }))
     await waitFor(() => { expect(commands.restore).toHaveBeenCalledWith('scout') })
     cleanup()
     render(<RestoreDialog t={t} agent={relay} commands={commands} onClose={onClose} onDone={vi.fn()} />)
-    expect(screen.getByText(/Ask for sensitive actions; 0 plugin/)).toBeTruthy()
+    expect(screen.getByText(/Auto; 0 plugin/)).toBeTruthy()
   })
 
   it('deletes a retired agent permanently', async () => {

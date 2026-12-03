@@ -255,6 +255,12 @@ declare module '@moonweaveai/dsh-client-ui-slots' {
       scope: 'session'
       owner: ConversationHeaderCornerOwnerProps
     }
+    /** Optional agent indicator in the Session header metadata row. */
+    'conversation.session.header.agent': {
+      kind: 'single'
+      scope: 'session-maybe'
+      owner: ConversationSessionHeaderAgentOwnerProps
+    }
     /** Registered Conversation target Views, rendered one at a time. */
     'conversation.view': { kind: 'list'; scope: 'session'; owner: ConvViewOwnerProps }
     /** Selector-routed replacements for the current Session's resident composer. */
@@ -263,6 +269,8 @@ declare module '@moonweaveai/dsh-client-ui-slots' {
     'conversation.hero.workspace': { kind: 'single'; scope: 'root'; owner: EmptyWorkspaceOwnerProps }
     /** Brand mark shown before the blank-session headline. */
     'conversation.hero.brand.mark': { kind: 'single'; scope: 'root'; owner: HeroBrandMarkOwnerProps }
+    /** Optional heading and subtitle replacement for the blank-session Hero. */
+    'conversation.hero.heading': { kind: 'single'; scope: 'session-maybe'; owner: HeroHeadingOwnerProps }
     /** Agent-preset control staged for a New Session. */
     'conversation.hero.agentPreset': { kind: 'single'; scope: 'session-maybe'; owner: HeroAgentPresetOwnerProps }
     /** Compact options right-aligned in the New Session row after the workspace and preset controls; rendered only with a Session. */
@@ -310,6 +318,7 @@ declare module '@moonweaveai/dsh-client-ui-slots' {
         'conversation.composer.bar': { kind: 'single'; scope: 'session-maybe' }
         'conversation.input.dock': { kind: 'list'; scope: 'session' }
         'conversation.hero.brand.mark': { kind: 'single'; scope: 'root' }
+        'conversation.hero.heading': { kind: 'single'; scope: 'session-maybe' }
         'conversation.hero.workspace': { kind: 'single'; scope: 'root' }
         'conversation.hero.agentPreset': { kind: 'single'; scope: 'session-maybe' }
         'conversation.hero.options': { kind: 'list'; scope: 'session' }
@@ -463,6 +472,8 @@ export interface ComposerBarOwnerProps {
   placeholder?: string
   /** Optional content rendered above the composer surface. */
   accessory?: ReactNode
+  /** Whether a pending approval interaction is active for this session. */
+  pendingApproval?: boolean
 }
 
 /** Package-private operations injected into the resident composer bar. */
@@ -541,6 +552,20 @@ export interface HeroBrandMarkOwnerProps {
   size: number
   /** Host class preserving the surrounding mark geometry. */
   className?: string | undefined
+  /** Active blank Session identity, when one is open. */
+  sessionId?: SessionId | undefined
+}
+
+/** Owner share of the blank-session Hero heading seat. */
+export interface HeroHeadingOwnerProps {
+  /** Display name of the currently selected or default workspace. */
+  readonly workspace: string
+}
+
+/** Owner share of the Session header agent indicator seat. */
+export interface ConversationSessionHeaderAgentOwnerProps {
+  /** Whether the open Session has not started yet. */
+  readonly isBlank: boolean
 }
 
 /** Full props of the resident optional-Session Conversation shell. */
@@ -617,6 +642,7 @@ export type ConversationSessionHeaderSlotProps =
   & PropsRenderSlots<
     'conversation.session.header.lineage'
     | 'conversation.session.header.title'
+    | 'conversation.session.header.agent'
     | 'conversation.session.header.actions'
     | 'conversation.session.header.utilities'
     | 'conversation.session.header.corner'

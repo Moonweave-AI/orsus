@@ -46,6 +46,11 @@ export const spacePeerUnaryEndpoints = [
   'workspace/act',
   'workspace/undo',
   'workspace/activity',
+  'memberPreferences/get',
+  'memberPreferences/update',
+  'memberPreferences/reset',
+  'memberPreferences/saveTheme',
+  'memberPreferences/deleteTheme',
 ] as const
 
 /** Maximum query size measured in UTF-16 code units. */
@@ -83,6 +88,9 @@ export const spacePeerBindRoute = '/api/space-peer.bind'
 
 /** Exact route that ends a bound peer. */
 export const spacePeerUnbindRoute = '/api/space-peer.unbind'
+
+/** Exact route that switches the loopback local or account owner binding to another authorized Space. */
+export const spacePeerSelectSpaceRoute = '/api/space-peer.select-space'
 
 /** Header carrying the scoped proof outside the Remote envelope. */
 export const spacePeerProofHeader = 'x-dsh-space-peer-proof'

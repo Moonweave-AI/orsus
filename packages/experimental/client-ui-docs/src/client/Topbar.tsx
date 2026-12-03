@@ -1,6 +1,10 @@
-/** Page actions in the shell top bar while the Docs panel is selected: save state, comments, Share, and the page menu. */
+/**
+ * Page actions in the shell top bar while the Docs panel is selected:
+ * save state, outline, source mode, comments, Share, and the page menu.
+ */
 import type { ReactNode } from 'react'
-import { IconEllipsisOutlineRegular, IconMessagesOutlineRegular, IconShareOutlineRegular, lab } from '@moonweaveai/dsh-client-ui-primitives'
+import { Code2, FileText, ListTree, MessageSquare, MoreHorizontal, Share2 } from 'lucide-react'
+import { lab } from '@moonweaveai/dsh-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/dsh-client-ui-slots'
 import type { DocsController, DocsModel } from './controller.ts'
 import type { DocsT } from './locales.ts'
@@ -10,6 +14,15 @@ const { Button, IconButton, Menu, fullWidthEntry, usePageFullWidth } = lab
 
 /** Main-panel id of the Docs page. */
 export const DOCS_PANEL = 'docs'
+
+/**
+ * Whether a shell main-panel id belongs to the Docs panel.
+ * @param panelId - active main panel id, or null.
+ * @returns true only for `'docs'`.
+ */
+export function isDocsPanelId(panelId: string | null): boolean {
+  return panelId === DOCS_PANEL
+}
 
 /** Props of {@link DocsTopbar}. */
 export interface DocsTopbarProps {
@@ -24,39 +37,51 @@ export interface DocsTopbarProps {
  * @param props - translator, commands, and the model and panel sources.
  * @returns the actions, or nothing while another panel is selected.
  */
-export function DocsTopbar({ t, commands, useModel, usePanel }: DocsTopbarProps): ReactNode {
+export function DocsTopbar(props: DocsTopbarProps): ReactNode {
+  const { t, commands, useModel, usePanel } = props
   const panel = usePanel(info => info.activePanelId)
   const model = useModel(current => current)
   const node = model.docs.find(doc => doc.id === model.ui.docId && doc.trashed !== true)
   const fullWidth = usePageFullWidth(node?.id)
-  if (panel !== DOCS_PANEL || model.status !== 'ready' || node === undefined) return null
-  const { save } = model.ui
-  const isDb = node.kind !== 'page'
-  const soon = ` · ${t('reason.notAvailable')}`
+  if (!isDocsPanelId(panel) || model.status !== 'ready' || node === undefined) return null
+  const { save, outlineOpen, sourceMode } = model.ui
+  const isPage = node.kind === 'page'
+  const isDb = node.kind === 'db'
   const duplicate = (): void => {
     void commands.duplicate(node, `${node.title} ${t('menu.copySuffix')}`).then((outcome) => {
       if (outcome.ok) commands.select((outcome.value as { readonly id: string }).id)
     })
   }
+  const menuItems: lab.MenuEntry[] = [
+    fullWidthEntry(node.id, fullWidth.full, t('menu.fullWidth')),
+    { type: 'sep' },
+    ...(isDb ? [] : [{ id: 'new', label: t('menu.new'), onSelect: () => { commands.openDialog('templates', node.id) } }]),
+    { id: 'move', label: t('menu.move'), onSelect: () => { commands.openDialog('move') } },
+    { id: 'dup', label: t('menu.duplicate'), onSelect: duplicate },
+    ...(isPage ? [
+      { id: 'history', label: t('menu.history'), onSelect: () => { commands.openDialog('history') } },
+      { id: 'savetpl', label: t('menu.saveTemplate'), onSelect: () => { commands.openDialog('saveTemplate') } },
+      { id: 'tplm', label: t('menu.manageTemplates'), onSelect: () => { commands.openDialog('manageTemplates') } },
+    ] : []),
+    ...(isPage || isDb ? [{ id: 'impexp', label: t('menu.importExport'), onSelect: () => { commands.openDialog('importExport') } }] : []),
+    { id: 'trash', label: t('menu.trash'), onSelect: () => { commands.openDialog('trash') } },
+    { type: 'sep' },
+    { id: 'delete', label: t('menu.delete'), danger: true, onSelect: () => { commands.openDialog('delete') } },
+  ]
   return (
-    <>
-      {isDb ? null : <span className={css.caption} aria-live="polite">{t(save === 'saving' ? 'saving' : save === 'conflict' ? 'conflict.short' : 'saved')}</span>}
-      {isDb ? null : <IconButton icon={IconMessagesOutlineRegular} label={t('comments.title')} pressed={model.ui.commentsOpen} onClick={() => { commands.toggleComments() }} />}
-      <Button v="secondary" size="sm" icon={IconShareOutlineRegular} onClick={() => { commands.openDialog('share') }}>{t('share')}</Button>
+    <div className={css.topslot}>
+      {!isPage ? null : <span className={css.caption} aria-live="polite">{t(save === 'saving' ? 'saving' : save === 'conflict' ? 'conflict.short' : 'saved')}</span>}
+      {!isPage ? null : (
+        <Button className={css.modeToggle} v="ghost" size="sm" icon={sourceMode ? FileText : Code2} onClick={() => { commands.toggleSourceMode() }}>
+          {t(sourceMode ? 'mode.blocks' : 'mode.source')}
+        </Button>
+      )}
+      {!isPage ? null : <IconButton icon={ListTree} label={t('outline.title')} pressed={outlineOpen} onClick={() => { commands.toggleOutline() }} />}
+      {!isPage ? null : <IconButton icon={MessageSquare} label={t('comments.title')} pressed={model.ui.commentsOpen} onClick={() => { commands.toggleComments() }} />}
+      <Button v="secondary" size="sm" icon={Share2} onClick={() => { commands.openDialog('share') }}>{t('share')}</Button>
       <Menu align="end" label={t('menu.label')}
-        trigger={p => <IconButton ref={p.ref} icon={IconEllipsisOutlineRegular} label={t('menu.more')} aria-expanded={p.open} onClick={p.onClick} />}
-        items={[
-          fullWidthEntry(node.id, fullWidth.full, t('menu.fullWidth')), { type: 'sep' },
-          { id: 'new', label: t('menu.new'), onSelect: () => { commands.openDialog('templates') } },
-          { id: 'move', label: t('menu.move'), onSelect: () => { commands.openDialog('move') } },
-          { id: 'dup', label: t('menu.duplicate'), onSelect: duplicate },
-          { id: 'history', label: `${t('menu.history')}${soon}`, disabled: true },
-          { id: 'savetpl', label: `${t('menu.saveTemplate')}${soon}`, disabled: true },
-          { id: 'tplm', label: `${t('menu.manageTemplates')}${soon}`, disabled: true },
-          { id: 'impexp', label: `${t('menu.importExport')}${soon}`, disabled: true },
-          { id: 'trash', label: t('menu.trash'), onSelect: () => { commands.openDialog('trash') } }, { type: 'sep' },
-          { id: 'delete', label: t('menu.delete'), danger: true, onSelect: () => { commands.openDialog('delete') } },
-        ]} />
-    </>
+        trigger={p => <IconButton ref={p.ref} icon={MoreHorizontal} label={t('menu.more')} aria-expanded={p.open} onClick={p.onClick} />}
+        items={menuItems} />
+    </div>
   )
 }

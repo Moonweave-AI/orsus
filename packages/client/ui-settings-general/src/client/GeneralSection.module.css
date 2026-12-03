@@ -5,11 +5,31 @@
 .section {
   display: flex;
   flex-direction: column;
+  gap: var(--dsw-space-2);
   width: 100%;
 }
 
-.section > :global([data-slot='settings.general.item']) > :last-child {
+.card {
+  display: flex;
+  flex-direction: column;
+  border: var(--dsw-border-width) solid var(--dsw-border-subtle);
+  border-radius: var(--dsw-radius-12);
+  background: var(--dsw-bg-surface);
+  overflow: hidden;
+}
+
+.card:empty {
+  display: none;
+}
+
+.card > :global([data-slot='settings.general.item']) > * {
+  padding-inline: var(--dsw-space-4);
   border-bottom: none;
+}
+
+.card > :global([data-slot='settings.general.item']):not(:empty) ~ :global([data-slot='settings.general.item']):not(:empty) > :first-child,
+.card > :global([data-slot='settings.general.item']) > * + * {
+  border-top: var(--dsw-border-width) solid var(--dsw-border-subtle);
 }
 
 .sections {
@@ -21,9 +41,9 @@
 .section h3 {
   margin: 0 0 var(--dsw-space-1);
   font-size: var(--dsw-font-size-13);
-  line-height: var(--dsw-leading-20);
-  font-weight: var(--dsw-font-weight-medium);
-  color: var(--dsw-text-3);
+  line-height: var(--dsw-leading-13);
+  font-weight: var(--dsw-font-weight-semibold);
+  color: var(--dsw-text-2);
 }
 
 .preferenceRow {
@@ -37,7 +57,7 @@
   box-sizing: border-box;
   border-bottom: var(--dsw-border-width) solid var(--dsw-border-subtle);
   font-size: var(--dsw-font-size-14);
-  line-height: var(--dsw-leading-20);
+  line-height: var(--dsw-leading-14);
   color: var(--dsw-text-1);
 }
 
@@ -51,13 +71,13 @@
   margin: 0;
   color: var(--dsw-text-3);
   font-size: var(--dsw-font-size-12);
-  line-height: var(--dsw-leading-16);
+  line-height: var(--dsw-leading-12);
 }
 
 .advanced {
   color: var(--dsw-text-3);
   font-size: var(--dsw-font-size-13);
-  line-height: var(--dsw-leading-20);
+  line-height: var(--dsw-leading-13);
 }
 
 .advanced summary {
@@ -70,5 +90,5 @@
   margin: var(--dsw-space-1) 0 0;
   color: var(--dsw-text-1);
   font-size: var(--dsw-font-size-12);
-  line-height: var(--dsw-leading-16);
+  line-height: var(--dsw-leading-12);
 }

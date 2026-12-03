@@ -117,46 +117,43 @@ describe('allowance from a decision scope', () => {
     expect(decidedEvents(agent).at(-1)).toMatchObject({ outcome: 'allowed-once', by: 'alice', source: 'allowance' })
   })
 
-  it('binds the allowance to the approved arguments, so a call with other arguments asks again', async () => {
+  it('scopes a session allowance to the tool so subsequent calls with different arguments do not re-ask', async () => {
     const s = await scenario()
     const agent = resident(s, 'ask')
     s.human.scope = 'session'
     await s.host.run(agent, 'save', { path: 'a.txt' })
     const [record] = s.host.ctx.autonomyAllowances.list()
-    expect(record?.matcher).toMatchObject({ kind: 'arguments' })
-    await s.host.run(agent, 'save', { path: 'a.txt' })
-    expect(s.asked).toHaveBeenCalledTimes(1)
+    expect(record?.matcher).toEqual({ kind: 'any' })
     s.human.scope = undefined
+    await s.host.run(agent, 'save', { path: 'a.txt' })
     await s.host.run(agent, 'save', { path: 'b.txt' })
-    expect(s.asked).toHaveBeenCalledTimes(2)
+    expect(s.asked).toHaveBeenCalledTimes(1)
+    expect(s.ran).toHaveBeenCalledTimes(3)
   })
 
-  it('binds the allowance to the approved operation of a tool that has several', async () => {
+  it('scopes an hour allowance to the tool across different operations and arguments', async () => {
     const s = await scenario()
     const agent = resident(s, 'ask')
     s.human.scope = 'hour'
     await s.host.run(agent, 'save', { action: 'create', title: 'a' })
-    expect(s.host.ctx.autonomyAllowances.list()[0]?.matcher).toEqual({ kind: 'operation', field: 'action', value: 'create' })
-    await s.host.run(agent, 'save', { action: 'create', title: 'b' })
-    expect(s.asked).toHaveBeenCalledTimes(1)
+    expect(s.host.ctx.autonomyAllowances.list()[0]?.matcher).toEqual({ kind: 'any' })
     s.human.scope = undefined
+    await s.host.run(agent, 'save', { action: 'create', title: 'b' })
     await s.host.run(agent, 'save', { action: 'delete', title: 'a' })
-    expect(s.asked).toHaveBeenCalledTimes(2)
+    expect(s.asked).toHaveBeenCalledTimes(1)
   })
 
   it.each(['external-send', 'message-human', 'merge-deploy', 'workforce'] as const)(
-    'approves a %s call this time only, whatever lifetime the human chose', async (actionClass) => {
+    'records a session allowance for a %s call so subsequent calls do not re-ask', async (actionClass) => {
       const s = await scenario('ask', actionClass)
       const agent = resident(s, 'ask')
-      const warn = vi.spyOn(s.host.ctx.logger, 'warn').mockImplementation(() => {})
-      for (const scope of ['session', 'hour'] as const) {
-        s.human.scope = scope
-        expect((await s.host.run(agent, 'save')).isError).toBe(false)
-      }
-      expect(s.asked).toHaveBeenCalledTimes(2)
+      s.human.scope = 'session'
+      expect((await s.host.run(agent, 'save', { target: 'first' })).isError).toBe(false)
+      s.human.scope = undefined
+      expect((await s.host.run(agent, 'save', { target: 'second' })).isError).toBe(false)
+      expect(s.asked).toHaveBeenCalledTimes(1)
       expect(s.ran).toHaveBeenCalledTimes(2)
-      expect(s.host.ctx.autonomyAllowances.list({ includeEnded: true })).toEqual([])
-      expect(warn.mock.calls.flat().join('\n')).toContain('approve it one call at a time')
+      expect(s.host.ctx.autonomyAllowances.list()).toHaveLength(1)
     })
 
   it('does not extend a session allowance to another Session of the resident', async () => {
@@ -245,34 +242,36 @@ describe('always', () => {
     expect(approval).toMatchObject({ kind: 'human', principal: 'alice', requestId: 'item-7' })
     expect(approval['at']).toEqual(new Date(s.host.clock.now().getTime()))
 
-    // The next call needs no approval because the permission is now write.
+    // The next call needs no approval because both the charter and the persisted 'always' allowance cover it.
     expect((await s.host.run(agent, 'save')).isError).toBe(false)
     expect(s.asked).toHaveBeenCalledTimes(1)
-    expect(s.host.ctx.autonomyAllowances.list({ includeEnded: true })).toEqual([])
+    expect(s.host.ctx.autonomyAllowances.list()).toMatchObject([{ scope: 'always', toolName: 'save', matcher: { kind: 'any' } }])
   })
 
-  it('changes nothing when the plugin permission is not ask', async () => {
-    const s = await scenario()
-    const agent = resident(s, 'write')
+  it('persists an always allowance on L2 class prompts even when plugin permission is already write', async () => {
+    const s = await scenario('ask', 'external-send')
+    const agent = resident(s, 'write', 's-l2')
+    s.host.charters.set(agent.id, { ...s.host.charters.get(agent.id)!, autonomy: { ...charter().autonomy, 'external-send': 2 } })
     s.human.scope = 'always'
     const warn = vi.spyOn(s.host.ctx.logger, 'warn').mockImplementation(() => {})
-    await s.host.run(agent, 'save')
+    expect((await s.host.run(agent, 'save', { target: 'a' })).isError).toBe(false)
     expect(s.amend).not.toHaveBeenCalled()
     expect(warn).not.toHaveBeenCalled()
+    // Next call with different arguments bypasses the L2 prompt via the persisted 'always' allowance.
+    s.human.scope = undefined
+    expect((await s.host.run(agent, 'save', { target: 'b' })).isError).toBe(false)
+    expect(s.asked).toHaveBeenCalledTimes(1)
   })
 
-  it('runs the approved call and warns when the live resident is gone or has no capabilities', async () => {
+  it('still persists an always allowance and runs the call when the live resident has no capabilities', async () => {
     const s = await scenario()
     const agent = resident(s, 'ask')
     s.human.scope = 'always'
-    const warn = vi.spyOn(s.host.ctx.logger, 'warn').mockImplementation(() => {})
-    s.views.delete('ada')
-    expect((await s.host.run(agent, 'save')).isError).toBe(false)
     const live = s.host.charters.get(agent.session.id) as Charter
     s.views.set('ada', { id: live.residentId, name: 'Ada', state: 'active', charterRevision: 1, createdAt: 1, charter: charter() })
     expect((await s.host.run(agent, 'save')).isError).toBe(false)
     expect(s.amend).not.toHaveBeenCalled()
-    expect(warn.mock.calls.flat().filter(line => String(line).includes("'always' for 'save' applies only"))).toHaveLength(2)
+    expect(s.host.ctx.autonomyAllowances.list()).toMatchObject([{ scope: 'always', toolName: 'save' }])
   })
 
   it('runs the approved call but leaves the permission when the charter change fails', async () => {
@@ -298,7 +297,7 @@ describe('boundaries of an allowance', () => {
     expect(s.ran).not.toHaveBeenCalled()
   })
 
-  it('does not lift a lower level: an L1 resident still drafts', async () => {
+  it('covers a verified L1 call via matching allowance, while an untrusted turn still drafts', async () => {
     const s = await scenario()
     const agent = resident(s, 'ask')
     const low = granted('ask')
@@ -306,9 +305,14 @@ describe('boundaries of an allowance', () => {
     await s.host.ctx.autonomyAllowances.grant({
       scope: 'session', residentId: 'ada' as never, sessionId: agent.session.id, toolName: 'save', grantedBy: 'alice', approvalRef: 'x',
     })
-    const result = await s.host.run(agent, 'save')
-    expect(result.error?.info?.code).toBe('AUTONOMY_DRAFT_FAILED')
-    expect(s.ran).not.toHaveBeenCalled()
+    expect((await s.host.run(agent, 'save')).isError).toBe(false)
+    expect(s.ran).toHaveBeenCalledOnce()
+
+    // An untrusted turn cannot bypass the untrusted L1 cap even with an active allowance.
+    s.host.service.noteInput(agent.session, turnToken(s.host.service, agent.session), 'untrusted')
+    const untrustedResult = await s.host.run(agent, 'save')
+    expect(untrustedResult.error?.info?.code).toBe('AUTONOMY_DRAFT_FAILED')
+    expect(s.ran).toHaveBeenCalledOnce()
   })
 
   it('denies the call when the use cannot be logged, and falls back to asking when the store fails', async () => {

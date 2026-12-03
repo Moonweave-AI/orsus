@@ -34,6 +34,14 @@ export const zh = {
   application: '应用操作', general: '通用', navigation: '导航', session: '会话', window: '窗口与工具', input: '消息输入', menus: '菜单与弹层', approval: '审批区域', unbound: '暂无快捷键',
   empty: '没有匹配的快捷键',
   move: '移动菜单选择', select: '选择菜单项', dismiss: '关闭菜单或顶层弹窗',
+  'export-action': '导出', 'import-action': '导入',
+  'export-title': '导出快捷键', 'import-title': '导入快捷键',
+  'io-description': '只包含你改动过的快捷键。',
+  'io-json-label': 'JSON',
+  'io-invalid-json': 'JSON 格式不正确',
+  'io-unknown': '未知项：{ids}',
+  'io-imported': '已导入快捷键',
+  'io-imported-skipped': '已导入快捷键，跳过 {count} 个未知项',
 }
 /** Typed English counterpart. */
 export const en: Record<keyof typeof zh, string> = {
@@ -71,4 +79,12 @@ export const en: Record<keyof typeof zh, string> = {
   application: 'Application', general: 'General', navigation: 'Navigation', session: 'Session', window: 'Window and tools', input: 'Message input', menus: 'Menus and dialogs', approval: 'Approval area', unbound: 'No shortcut',
   empty: 'No matching shortcuts',
   move: 'Move menu selection', select: 'Select menu item', dismiss: 'Close menu or top dialog',
+  'export-action': 'Export', 'import-action': 'Import',
+  'export-title': 'Export shortcuts', 'import-title': 'Import shortcuts',
+  'io-description': 'Only the shortcuts you changed.',
+  'io-json-label': 'JSON',
+  'io-invalid-json': 'That is not valid JSON',
+  'io-unknown': 'Unknown: {ids}',
+  'io-imported': 'Shortcuts imported',
+  'io-imported-skipped': 'Shortcuts imported (skipped {count} unknown)',
 }

@@ -17,15 +17,17 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
-  DialogTrailContext, RightPanelContext, useModalLayer, type DialogTrail, type RightPanelHost,
+  DialogTrailContext, RightPanelContext, lab, useModalLayer, type DialogTrail, type RightPanelHost,
 } from '@moonweaveai/dsh-client-ui-primitives'
+import type { LocaleSnapshot } from '@moonweaveai/dsh-client-locale/client'
 import type {
-  PropsLocale, PropsRenderSlots, PropsRuntime, PropsStore,
+  PropsLocale, PropsRenderSlots, PropsRuntime, PropsStore, SnapshotSelectorHook,
 } from '@moonweaveai/dsh-client-ui-slots'
 import { CENTER_MIN, clampWidth, computeColumns, defaultRightbarWidth, MOBILE_NAVIGATION_MAX, RIGHTBAR_MAX_RATIO, RIGHTBAR_MIN, SIDEBAR_AUTO_COLLAPSE, SIDEBAR_COLLAPSED, SIDEBAR_DEFAULT } from './columns.ts'
 import { DocumentTitle } from './DocumentTitle.tsx'
 import { HostConnectionBanner, type HostConnectionBannerProps } from './HostConnectionBanner.tsx'
 import { HierarchyBar, type HierarchyBarProps } from './HierarchyBar.tsx'
+import { LabToastHost } from './LabToastHost.tsx'
 import { SidePeekHost, type SidePeekHostProps } from './SidePeekHost.tsx'
 import type { PeekTarget } from './side-peek.ts'
 import { ContextTrailBar, DialogContextTrail, type ContextTrailBarProps, type DialogContextTrailProps } from './ContextTrailBar.tsx'
@@ -46,6 +48,7 @@ export type AppFrameProps =
   & {
     readonly dialogCommands: Pick<DialogTrail, 'register' | 'rename'>
     readonly rightPanelHost: RightPanelHost
+    readonly useLocale: SnapshotSelectorHook<Pick<LocaleSnapshot, 'active'>>
   }
 
 /** Center column grid item (session-body building block). */
@@ -58,11 +61,16 @@ function CenterColumn(props: { children?: ReactNode }) {
  * Subscribes to the panel id here so the frame itself does not re-render per panel.
  */
 function TopBar({ usePanelInfo, renderSlot, children }:
-Pick<PropsRuntime<'root'>, 'usePanelInfo'> & PropsRenderSlots<'shell.topbar' | 'shell.topbar.root'> & { children: (actions: ReactNode, root: ReactNode) => ReactNode }) {
-  const panelId = usePanelInfo(info => info.activePanelId)
+Pick<PropsRuntime<'root'>, 'usePanelInfo'> & PropsRenderSlots<'shell.topbar' | 'shell.topbar.root'>
+& { children: (actions: ReactNode, root: ReactNode, hideEmpty: boolean) => ReactNode }) {
+  const isConversation = usePanelInfo(info => info.activePanelId === null)
   const entries = useMemo(() => renderSlot('shell.topbar', {}), [renderSlot])
   const root = useMemo(() => renderSlot('shell.topbar.root', {}), [renderSlot])
-  return children(panelId === null ? undefined : <div className={css.trailActions} data-shell-trail-actions>{entries}</div>, root)
+  return children(
+    isConversation ? undefined : <div className={css.trailActions} data-shell-trail-actions>{entries}</div>,
+    root,
+    isConversation,
+  )
 }
 
 /** Subscribe to the main key without subscribing the column frame to each panel id. */
@@ -72,7 +80,7 @@ function MainPanel({ usePanelInfo, renderSlot }: Pick<PropsRuntime<'root'>, 'use
   const changed = previous.current !== panelId
   useLayoutEffect(() => { previous.current = panelId }, [panelId])
   return (
-    <div key={panelId ?? 'conversation'} className={css.mainPanel} data-panel-entering={changed || undefined}>
+    <div key={panelId ?? 'conversation'} className={css.mainPanel} data-page-scroll="" data-panel-entering={changed || undefined}>
       {renderSlot('main', {}, { entryKey: panelId ?? 'conversation' })}
     </div>
   )
@@ -190,7 +198,10 @@ export function AppFrame({
   expandPeek,
   guardPeek,
   rightPanelHost,
+  useLocale,
 }: AppFrameProps) {
+  const activeLocale = useLocale(snapshot => snapshot.active)
+  const labCopy = activeLocale.startsWith('zh') ? lab.zh : lab.en
   const layoutInfo = useStore(state => state.layoutInfo)
   const frameRef = useRef<HTMLDivElement | null>(null)
   const viewport = layoutInfo.viewportWidth
@@ -388,15 +399,19 @@ export function AppFrame({
       {mobile && darwin && <div className={css.mobileChrome} aria-hidden="true" data-window-drag />}
       {drawer && <div ref={setNavigationSeat} className={css.responsiveNavigation} />}
       <CenterColumn>
-        <HostConnectionBanner useConnectionState={useConnectionState} reconnectHost={reconnectHost} trailText={trailText} />
-        {renderSlot('shell.notice', {})}
-        <TopBar usePanelInfo={usePanelInfo} renderSlot={renderSlot}>
-          {(actions, root) => hierarchical
-            ? <HierarchyBar useBreadcrumbs={useBreadcrumbs} trailText={trailText} barActions={actions} spaceRoot={root} />
-            : <ContextTrailBar useTrail={useTrail} returnTo={returnTo} trailText={trailText} useDialogTrail={useDialogTrail}
-              actions={actions} />}
-        </TopBar>
-        {main}
+        <div className={css.centerMain}>
+          <HostConnectionBanner useConnectionState={useConnectionState} reconnectHost={reconnectHost} trailText={trailText} />
+          {renderSlot('shell.notice', {})}
+          <TopBar usePanelInfo={usePanelInfo} renderSlot={renderSlot}>
+            {(actions, root, hideEmpty) => hierarchical
+              ? <HierarchyBar useBreadcrumbs={useBreadcrumbs} trailText={trailText} barActions={actions} spaceRoot={root} />
+              : <ContextTrailBar useTrail={useTrail} returnTo={returnTo} trailText={trailText} useDialogTrail={useDialogTrail}
+                actions={actions} hideEmpty={hideEmpty} />}
+          </TopBar>
+          {main}
+        </div>
+        <SidePeekHost useSidePeek={useSidePeek} backPeek={backPeek} closePeek={closePeek} expandPeek={expandPeek}
+          guardPeek={guardPeek} renderPeek={renderPeek} trailText={trailText} />
       </CenterColumn>
       <RightbarColumn>
         {renderSlot('rightbar', { width: normal.rightbar, viewportWidth: viewport, canShow: normal.rightbar > 0 })}
@@ -404,8 +419,6 @@ export function AppFrame({
       <div className={css.bottomRow} data-shell-bottom>
         {renderSlot('shell.bottom', {})}
       </div>
-      <SidePeekHost useSidePeek={useSidePeek} backPeek={backPeek} closePeek={closePeek} expandPeek={expandPeek}
-        guardPeek={guardPeek} renderPeek={renderPeek} trailText={trailText} />
       <div className={css.overlayLayer} data-shell-overlay>
         {overlays}
       </div>
@@ -422,8 +435,12 @@ export function AppFrame({
     </div>
   )
   return (
-    <RightPanelContext.Provider value={rightPanelHost}>
-      <DialogTrailContext.Provider value={dialogTrail}>{frame}</DialogTrailContext.Provider>
-    </RightPanelContext.Provider>
+    <lab.LabCopyContext.Provider value={labCopy}>
+      <LabToastHost>
+        <RightPanelContext.Provider value={rightPanelHost}>
+          <DialogTrailContext.Provider value={dialogTrail}>{frame}</DialogTrailContext.Provider>
+        </RightPanelContext.Provider>
+      </LabToastHost>
+    </lab.LabCopyContext.Provider>
   )
 }

@@ -1,0 +1,110 @@
+/* Inline channel permission approval bar rendered directly above the Messages composer. */
+
+.bar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dsw-space-2);
+  padding: 10px 14px;
+  margin: 0 16px 8px;
+  border-radius: var(--dsw-radius-12);
+  border: 1px solid var(--dsw-warn-border);
+  border-inline-start: 3px solid var(--dsw-warn-fg);
+  background: var(--dsw-bg-elevated);
+  box-shadow: var(--dsw-elevation-panel);
+}
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.avatar {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--dsw-radius-8);
+  background: var(--dsw-warn-bg);
+  color: var(--dsw-warn-fg);
+}
+
+.copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.titleRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.title {
+  font-size: var(--dsw-font-size-13);
+  line-height: var(--dsw-leading-20);
+  font-weight: var(--dsw-font-weight-semibold);
+  color: var(--dsw-text-1);
+  overflow-wrap: anywhere;
+}
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 7px;
+  border-radius: var(--dsw-radius-full);
+  corner-shape: round;
+  background: var(--dsw-state-hover);
+  font-family: var(--dsw-font-family-code);
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--dsw-text-2);
+}
+
+.more {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: var(--dsw-radius-full);
+  corner-shape: round;
+  background: var(--dsw-warn-bg);
+  color: var(--dsw-warn-fg);
+  font-size: 11px;
+  font-weight: var(--dsw-font-weight-medium);
+  white-space: nowrap;
+}
+
+.reason {
+  margin: 0;
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-16);
+  color: var(--dsw-text-2);
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.spacer {
+  flex: 1 1 auto;
+}
+
+.error {
+  margin: 0;
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-16);
+  color: var(--dsw-danger-fg);
+}

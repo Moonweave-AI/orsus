@@ -42,7 +42,7 @@ export type GuideBodyProps =
   & InjectFace<GuideInjected>
 
 /** Entry count past which the guide drops the capsules' descriptions to stay light. */
-const MAX_DESCRIBED_ENTRIES = 4
+const MAX_DESCRIBED_ENTRIES = 6
 
 /** One entry capsule: the contributing type's glyph and title, and its description while the guide is short. */
 function EntryBox({ entry, described, onPick, shortcut }: {

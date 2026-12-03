@@ -7,7 +7,8 @@ import {
 import type { AllowanceEntity, CheckpointEntity, PersonEntity, SessionEntity } from '../kinds.ts'
 import { CheckpointList, type CheckpointRequest } from './CheckpointList.tsx'
 import type { GrantChoice } from './CapabilityRequests.tsx'
-import { GrantsPopover } from './GrantsPopover.tsx'
+import type { SessionPluginItem } from './container.ts'
+import { GrantsPopover, type PluginAccessLevel, type UnifiedPermissionMode } from './GrantsPopover.tsx'
 import type { SessionTranslate } from './translate.ts'
 import css from './SessionPanel.module.css'
 
@@ -47,6 +48,18 @@ export interface SessionPanelProps {
   readonly onRevoke: (id: string) => void
   /** Grant a capability to the Session agent for a session or an hour. */
   readonly onGrant: (choice: GrantChoice) => void
+  /** Active unified permission mode (`ask` / `auto` / `full`), when available. */
+  readonly permissionMode?: UnifiedPermissionMode | undefined
+  /** Switch the unified permission mode for the Session and bound agent. */
+  readonly onSelectMode?: ((mode: UnifiedPermissionMode) => void) | undefined
+  /** Bound agent's current per-capability/plugin permissions. */
+  readonly agentPerms?: Readonly<Record<string, PluginAccessLevel>> | undefined
+  /** Installed Customize plugins and connectors available to toggle. */
+  readonly plugins?: readonly SessionPluginItem[] | undefined
+  /** Update one capability or plugin access level for the bound agent. */
+  readonly onSetAccess?: ((plugin: string, level: PluginAccessLevel) => void) | undefined
+  /** Open the bound agent's full Permissions profile. */
+  readonly onOpenAgentProfile?: (() => void) | undefined
 }
 
 const STATUS_TONE = { running: 'run', waiting: 'need', idle: 'idle', closed: 'closed' } as const
@@ -164,8 +177,22 @@ export function SessionPanel(props: SessionPanelProps): ReactNode {
         onRename={props.onRename} onClose={props.onClose} onReopen={props.onReopen}
         onGrants={() => { setGrantsOpen(!grantsOpen) }} />
       {grantsOpen && (
-        <GrantsPopover agentName={agent} allowances={active} now={now} viewer={viewer} t={t} onRevoke={props.onRevoke}
-          onGrant={props.onGrant} onClose={() => { setGrantsOpen(false) }} />
+        <GrantsPopover
+          agentName={agent}
+          allowances={active}
+          now={now}
+          viewer={viewer}
+          t={t}
+          permissionMode={props.permissionMode}
+          onSelectMode={props.onSelectMode}
+          agentPerms={props.agentPerms}
+          plugins={props.plugins}
+          onSetAccess={props.onSetAccess}
+          onOpenAgentProfile={props.onOpenAgentProfile}
+          onRevoke={props.onRevoke}
+          onGrant={props.onGrant}
+          onClose={() => { setGrantsOpen(false) }}
+        />
       )}
       <CheckpointList checkpoints={mine} nameOf={nameOf} viewer={viewer} t={t}
         onCheckpoint={props.onCheckpoint} onRevert={props.onRevert} />

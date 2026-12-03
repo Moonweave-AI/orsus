@@ -1,14 +1,14 @@
 /**
- * The `plugin` kind and the plugin and connector actions. A row is an installable bundle of the plugin manager, or an
- * MCP server of the MCP resource runtime (kind `connector`, id `mcp:<server>`). Bundle rows come from a catalog
- * snapshot that start-up and every plugin action refresh, because the plugin manager lists bundles asynchronously and a
- * kind adapter reads synchronously; a bundle changed outside these actions shows after the next refresh.
+ * The `plugin` kind and the plugin and connector actions. A row is an installable bundle of the plugin manager, an
+ * attested capability plugin, a runtime Cordis loader entry, or an MCP server (kind `connector`, id `mcp:<server>`).
+ * Catalog rows come from a snapshot that start-up and every plugin action refresh, because the plugin manager and
+ * inventory list asynchronously while a kind adapter reads synchronously.
  * @module @moonweaveai/dsh-experimental-workspace-people/plugins
  */
 
 import { z } from 'zod'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
-import type { BundleInfo, ChangeResult } from '@moonweaveai/dsh-plugin-manager'
+import type { BundleInfo, ChangeResult, PluginInfo, PluginToolInfo } from '@moonweaveai/dsh-plugin-manager'
 import type {} from '@moonweaveai/dsh-mcp-resources'
 import { resolvePluginPermissions } from '@moonweaveai/dsh-experimental-resident'
 import type { InboxItemId } from '@moonweaveai/dsh-experimental-human-inbox/types'
@@ -21,11 +21,118 @@ import {
 } from './support.ts'
 
 const CONNECTOR_PREFIX = 'mcp:'
+const MCP_CLIENT_PLUGIN = '@moonweaveai/dsh-mcp-client'
+const SERVER_NAME_PATTERN = /^[A-Za-z0-9_-]{1,32}$/
+
+const BUILTIN_PROFILE_BUNDLES: ReadonlySet<string> = new Set([
+  'dsh-base', 'dsh-web-app', 'org-system-profile',
+  'dsh-acp-app', 'dsh-headless', 'dsh-sdk-app', 'dsh-sdk-minimal',
+  '@moonweaveai/dsh-base', '@moonweaveai/dsh-web-app', '@moonweaveai/org-system-profile',
+  '@moonweaveai/dsh-experimental-org-system-profile',
+  '@moonweaveai/dsh-acp-app', '@moonweaveai/dsh-headless', '@moonweaveai/dsh-sdk-app', '@moonweaveai/dsh-sdk-minimal',
+])
+
+const isInternalLayer = (name: string): boolean =>
+  BUILTIN_PROFILE_BUNDLES.has(name) || name.endsWith('-app')
+
+/** Logical catalog grouping projected on each `plugin` entity. */
+export type PluginGroup = 'bundle' | 'capability' | 'runtime' | 'connector'
+
+/** Semantic display category for organizing capabilities and bundles in Customize. */
+export type PluginCategory = 'messaging' | 'coding' | 'multimodal' | 'search-data' | 'devtools' | 'core'
+
+/** One tool entry projected on a `plugin` entity. */
+export interface PluginTool {
+  readonly name: string
+  readonly desc: string
+  readonly perm: 'read' | 'ask' | 'write'
+}
+
+const CORE_CAPABILITIES: readonly Row[] = [
+  {
+    id: EntityId('subagents'), kind: 'plugin', group: 'capability', category: 'core', tier: 'core', installed: true, on: true, access: true,
+    name: 'Subagents', desc: 'Depth, count and model for delegated agents.',
+    tools: [
+      { name: 'spawn_agent', desc: 'Start a subagent', perm: 'read' },
+      { name: 'wait_agent', desc: 'Wait for a subagent result', perm: 'read' },
+    ],
+  },
+  {
+    id: EntityId('feeds'), kind: 'plugin', group: 'capability', category: 'messaging', slotKey: 'feed', tier: 'core', installed: true, on: true, access: true,
+    name: 'Feeds', desc: 'Browse sources and read collected updates.',
+    tools: [
+      { name: 'read_feed', desc: 'Read updates from a source', perm: 'read' },
+    ],
+  },
+  {
+    id: EntityId('web'), kind: 'plugin', group: 'capability', category: 'search-data', slotKey: 'web-search', tier: 'core', installed: true, on: true, access: true,
+    name: 'Web search', desc: 'Search and page fetching for agents.',
+    tools: [
+      { name: 'web_search', desc: 'Search the web', perm: 'read' },
+      { name: 'web_fetch', desc: 'Fetch and read a page', perm: 'ask' },
+    ],
+  },
+  {
+    id: EntityId('loop'), kind: 'plugin', group: 'capability', category: 'core', slotKey: 'agent-loop', tier: 'core', installed: true, on: true, access: true,
+    name: 'Agent loop', desc: 'How agents dispatch tool calls.',
+    tools: [],
+  },
+  {
+    id: EntityId('terminal'), kind: 'plugin', group: 'capability', category: 'coding', slotKey: 'shell', tier: 'core', installed: true, on: true, access: true,
+    name: 'Terminal', desc: 'How long a command may run and how much it may print.',
+    tools: [
+      { name: 'run_command', desc: 'Run a command in the terminal', perm: 'ask' },
+      { name: 'read_terminal', desc: 'Read output of a persistent terminal', perm: 'read' },
+    ],
+  },
+  {
+    id: EntityId('spaces'), kind: 'plugin', group: 'capability', category: 'core', tier: 'core', installed: true, on: true, access: true,
+    name: 'Spaces & projects', desc: 'Logical spaces, projects and formal project plans.',
+    tools: [],
+  },
+  {
+    id: EntityId('content'), kind: 'plugin', group: 'capability', category: 'search-data', tier: 'core', installed: true, on: true, access: true,
+    name: 'Content', desc: 'Find, read and edit Space content you authorize.',
+    tools: [
+      { name: 'read_file', desc: 'Read a file', perm: 'read' },
+      { name: 'write_file', desc: 'Write a file', perm: 'ask' },
+    ],
+  },
+  {
+    id: EntityId('work'), kind: 'plugin', group: 'capability', category: 'core', tier: 'core', installed: true, on: true, access: true,
+    name: 'Tasks & review', desc: 'Plan and assign tasks, track status, record independent review.',
+    tools: [],
+  },
+  {
+    id: EntityId('runtime'), kind: 'plugin', group: 'capability', category: 'devtools', tier: 'core', installed: true, on: true, access: true,
+    name: 'Agent runtime', desc: 'Dispatch and observe native attempts, submit candidate artifacts.',
+    tools: [],
+  },
+]
+
 const pluginInput = z.object({
   id: z.string().min(1),
-  /** Install spec for a package the plugin manager no longer lists, such as a removed workspace bundle. */
+  /** Install spec for a package the plugin manager no longer lists, such as a removed workspace bundle or external source. */
   spec: z.string().min(1).optional(),
   approvedBuilds: z.array(z.string().min(1)).optional(),
+  /** Authentication mode when adding an MCP connector (`mcp:<name>`). */
+  auth: z.enum(['oauth', 'apikey', 'local']).optional(),
+  /** Explicit MCP transport when adding an MCP connector (`mcp:<name>`). */
+  transport: z.enum(['stdio', 'streamable-http']).optional(),
+  /** Endpoint URL or launch command when adding an MCP connector (`mcp:<name>`). */
+  target: z.string().max(1000).optional(),
+  /** Explicit stdio arguments when adding a local MCP connector. */
+  args: z.array(z.string().max(500)).max(64).optional(),
+  /** Extra HTTP headers when adding a streamable-http MCP connector. */
+  headers: z.record(z.string().min(1).max(120), z.string().max(2000)).optional(),
+})
+const testConnectorInput = z.object({
+  id: z.string().min(1),
+  auth: z.enum(['oauth', 'apikey', 'local']).optional(),
+  transport: z.enum(['stdio', 'streamable-http']).optional(),
+  target: z.string().max(1000).optional(),
+  args: z.array(z.string().max(500)).max(64).optional(),
+  headers: z.record(z.string().min(1).max(120), z.string().max(2000)).optional(),
 })
 const refInput = z.object({ id: z.string().min(1) })
 const enableInput = z.object({ id: z.string().min(1), on: z.boolean() })
@@ -34,9 +141,104 @@ const expireInput = z.object({ id: z.string().min(1), note: z.string().max(400).
 /** A catalog row before the viewer's agent list and the revision are added. */
 type Row = Omit<WorkspaceEntity, 'rev' | 'id'> & { readonly id: EntityId }
 
+/** Localized string pair carried on a plugin row when the package manifest supplies translations. */
+type LocalizedRecord = { readonly en: string; readonly zh?: string }
+
+/** Structural view of an optional localized metadata object from package manifests or inventory. */
+interface RawMeta {
+  readonly title?: string | { readonly en: string; readonly [locale: string]: string }
+  readonly description?: string | { readonly en: string; readonly [locale: string]: string }
+  readonly icon?: string
+}
+
+/** Structural view of a profile entry exposed by `ctx.configEditor`. */
+interface ConfigEntryLike {
+  readonly options: {
+    readonly id: string
+    readonly name: string
+    readonly disabled?: boolean
+    readonly config?: Record<string, unknown>
+  }
+}
+
+/** Structural view of `ctx.configEditor` when mounted on the Host context. */
+interface ConfigEditorLike {
+  entries(): readonly ConfigEntryLike[]
+  addEntry(row: { readonly id: string; readonly name: string; readonly config?: Record<string, unknown> }): Promise<void>
+  removeEntry(id: string): Promise<void>
+  describe?(entry: ConfigEntryLike): { readonly profileOwned?: boolean }
+}
+
+/** Structural view of `ctx.webServer` for deriving the OAuth callback origin. */
+interface WebServerOriginLike {
+  getOrigin?(): string
+}
+
+const ACRONYMS: Readonly<Record<string, string>> = {
+  ai: 'AI',
+  api: 'API',
+  cli: 'CLI',
+  http: 'HTTP',
+  json: 'JSON',
+  lsp: 'LSP',
+  mcp: 'MCP',
+  ptc: 'PTC',
+  qq: 'QQ',
+  rss: 'RSS',
+  sdk: 'SDK',
+  ssh: 'SSH',
+  ui: 'UI',
+  url: 'URL',
+}
+
+/**
+ * Convert an internal `@moonweaveai/dsh-*` package identifier into a readable display label.
+ * @param raw - package name or module identifier.
+ * @returns humanized title for internal Cantilune packages, or `raw` unchanged.
+ */
+export function humanizePackageName(raw: string): string {
+  if (!raw.startsWith('@moonweaveai/dsh-')) return raw
+  const stripped = raw
+    .slice('@moonweaveai/dsh-'.length)
+    .replace(/^experimental-/, '')
+    .replace(/-profile$/, '')
+  const words = stripped.split('-').filter(Boolean)
+  if (words.length === 0) return raw
+  return words.map(word => ACRONYMS[word.toLowerCase()] ?? `${word.charAt(0).toUpperCase()}${word.slice(1)}`).join(' ')
+}
+
 /** Display text of a manifest field: the literal, or the English text of a translated field. */
 const textOf = (value: string | { readonly en: string } | undefined, fallback: string): string =>
   value === undefined ? fallback : typeof value === 'string' ? value : value.en
+
+/** Structured `{ en, zh? }` translation object when a manifest field carries localized copy. */
+function localizedOf(value: string | { readonly en: string; readonly [locale: string]: string } | undefined): LocalizedRecord | undefined {
+  if (value === undefined || typeof value === 'string') return undefined
+  const zh = typeof value['zh'] === 'string' ? value['zh'] : undefined
+  return zh === undefined ? { en: value.en } : { en: value.en, zh }
+}
+
+/** Meta fields projected onto a plugin entity: localized titles/descriptions and optional SVG/data-URL icon. */
+function metaFieldsOf(meta: RawMeta | undefined): Record<string, JsonValue> {
+  if (meta === undefined) return {}
+  const titleLocalized = localizedOf(meta.title)
+  const descLocalized = localizedOf(meta.description)
+  const out: Record<string, JsonValue> = {}
+  if (titleLocalized !== undefined) out['titleLocalized'] = titleLocalized
+  if (descLocalized !== undefined) out['descLocalized'] = descLocalized
+  if (typeof meta.icon === 'string' && meta.icon !== '') out['icon'] = meta.icon
+  return out
+}
+
+/** Human-readable permission summary tags from a bundle's declared permissions manifest. */
+function permsOf(permissions: BundleInfo['permissions']): string[] {
+  if (permissions === undefined) return []
+  const list: string[] = [permissions.effect]
+  if (permissions.secrets) list.push('secrets')
+  for (const domain of permissions.domains) list.push(`domain:${domain}`)
+  for (const dest of permissions.dataDestinations) list.push(`dest:${dest}`)
+  return list
+}
 
 /** The note a connector row carries: the expiry note of the lab, else what the failed connection last said. */
 function connNoteOf(
@@ -46,65 +248,401 @@ function connNoteOf(
   return state?.status === 'failed' && state.lastError !== undefined ? { connNote: state.lastError } : {}
 }
 
-function bundleRow(bundle: BundleInfo): Row {
+function toolPermOf(effect: PluginToolInfo['effect']): 'read' | 'ask' | 'write' {
+  return effect === 'read' ? 'read' : effect === 'write' ? 'write' : 'ask'
+}
+
+function toPluginTool(tool: PluginToolInfo): JsonValue {
+  return { name: tool.name, desc: tool.description, perm: toolPermOf(tool.effect) }
+}
+
+function readConfigEditor(ctx: PeopleEnv['ctx']): ConfigEditorLike | undefined {
+  const raw: unknown = ctx.get('configEditor' as never)
+  if (typeof raw !== 'object' || raw === null) return undefined
+  if (!('entries' in raw) || typeof raw.entries !== 'function') return undefined
+  if (!('addEntry' in raw) || typeof raw.addEntry !== 'function') return undefined
+  if (!('removeEntry' in raw) || typeof raw.removeEntry !== 'function') return undefined
+  return raw as ConfigEditorLike
+}
+
+function mcpEntryId(server: string): string {
+  return `mcp-${server}`
+}
+
+function findMcpEntry(editor: ConfigEditorLike, server: string): ConfigEntryLike | undefined {
+  return editor.entries().find((entry) => {
+    const cfg = entry.options.config
+    return cfg !== undefined && cfg['serverName'] === server
+  }) ?? editor.entries().find(entry => entry.options.id === mcpEntryId(server))
+}
+
+function oauthCallbackUrl(ctx: PeopleEnv['ctx']): string {
+  const web: unknown = ctx.get('webServer' as never)
+  if (typeof web === 'object' && web !== null && 'getOrigin' in web) {
+    const getOrigin = (web as WebServerOriginLike).getOrigin
+    if (typeof getOrigin === 'function') {
+      try {
+        return `${getOrigin.call(web)}/api/mcp.oauth-callback`
+      } catch (_error) {
+        // Fall back to default loopback origin before webserver binds a port.
+      }
+    }
+  }
+  return 'http://127.0.0.1:3080/api/mcp.oauth-callback'
+}
+
+function splitCommand(commandLine: string): { readonly command: string; readonly args: string[] } {
+  const parts = commandLine.trim().match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g) ?? []
+  const cleaned = parts.map(part =>
+    (part.startsWith('"') && part.endsWith('"')) || (part.startsWith("'") && part.endsWith("'"))
+      ? part.slice(1, -1)
+      : part,
+  )
+  return { command: cleaned[0] ?? '', args: cleaned.slice(1) }
+}
+
+function buildMcpClientConfig(
+  ctx: PeopleEnv['ctx'],
+  server: string,
+  options: {
+    readonly auth?: 'oauth' | 'apikey' | 'local' | undefined
+    readonly transport?: 'stdio' | 'streamable-http' | undefined
+    readonly target?: string | undefined
+    readonly args?: readonly string[] | undefined
+    readonly headers?: Readonly<Record<string, string>> | undefined
+  },
+): Record<string, JsonValue> {
+  const target = (options.target ?? '').trim()
+  const transport = options.transport ?? (options.auth === 'local' || (target !== '' && !/^https?:\/\//i.test(target)) ? 'stdio' : 'streamable-http')
+  if (transport === 'stdio') {
+    const parsed = options.args !== undefined
+      ? { command: target, args: [...options.args] }
+      : splitCommand(target)
+    return {
+      transport: 'stdio',
+      serverName: server,
+      command: parsed.command,
+      args: parsed.args,
+      failOnStartupError: false,
+    }
+  }
+  const config: Record<string, JsonValue> = {
+    transport: 'streamable-http',
+    serverName: server,
+    url: target,
+    failOnStartupError: false,
+  }
+  if (options.headers !== undefined && Object.keys(options.headers).length > 0) {
+    config['headers'] = { ...options.headers }
+  }
+  if (options.auth === 'oauth') {
+    config['oauth'] = { redirectUrl: oauthCallbackUrl(ctx) }
+  }
+  return config
+}
+
+function categoryOfBundle(name: string): PluginCategory {
+  const lower = name.toLowerCase()
+  if (/(?:messages|wechat|qq|feed|chat|slack|discord|feishu|telegram|whatsapp|mail|email)/.test(lower)) return 'messaging'
+  if (/(?:shell|terminal|code|lsp|git|ptc|sandbox|ssh|repo)/.test(lower)) return 'coding'
+  if (/(?:browser|computer|vision|image|audio|voice|video|media|ocr|tts|stt)/.test(lower)) return 'multimodal'
+  if (/(?:search|web|data|memory|rag|knowledge|wiki|docs|arxiv|fetch)/.test(lower)) return 'search-data'
+  if (/(?:inspector|debug|eval|telemetry|trace|team|dev|profiler|benchmark)/.test(lower)) return 'devtools'
+  return 'core'
+}
+
+interface ToolScan {
+  readonly schemas: readonly { readonly name: string; readonly description: string }[]
+  readonly attested: readonly PluginToolInfo[]
+}
+
+function readToolsFromRegistry(ctx: PeopleEnv['ctx']): ToolScan {
+  const registry: unknown = ctx.get('tools' as never)
+  if (typeof registry !== 'object' || registry === null || !('schemas' in registry) || typeof registry.schemas !== 'function') {
+    return { schemas: [], attested: [] }
+  }
+  const rawSchemas: unknown = registry.schemas()
+  if (!Array.isArray(rawSchemas)) return { schemas: [], attested: [] }
+  const schemas: { readonly name: string; readonly description: string }[] = []
+  const attested: PluginToolInfo[] = []
+  const getTool = 'get' in registry && typeof registry.get === 'function' ? registry.get.bind(registry) : undefined
+  const attestedEffect = 'attestedEffect' in registry && typeof registry.attestedEffect === 'function'
+    ? registry.attestedEffect.bind(registry) : undefined
+  for (const entry of rawSchemas) {
+    if (typeof entry !== 'object' || entry === null) continue
+    const name = 'name' in entry && typeof entry.name === 'string' ? entry.name : undefined
+    const description = 'description' in entry && typeof entry.description === 'string' ? entry.description : ''
+    if (name === undefined) continue
+    schemas.push({ name, description })
+    if (getTool === undefined || attestedEffect === undefined) continue
+    const def: unknown = getTool(name)
+    if (def === undefined) continue
+    const att: unknown = attestedEffect(def)
+    if (typeof att !== 'object' || att === null) continue
+    if ('intrinsic' in att && att.intrinsic === true) continue
+    const plugin = 'plugin' in att && typeof att.plugin === 'string' ? att.plugin : undefined
+    const effect = 'effect' in att && (att.effect === 'read' || att.effect === 'write' || att.effect === 'varies')
+      ? att.effect : 'unattested'
+    if (plugin !== undefined) attested.push({ plugin, name, description, effect })
+  }
+  return { schemas, attested }
+}
+
+async function readInventoryEntries(ctx: PeopleEnv['ctx']): Promise<readonly PluginInfo[]> {
+  const pm = ctx.get('pluginManager')
+  if (pm !== undefined && typeof pm.listPlugins === 'function') {
+    return await pm.listPlugins()
+  }
+  const inv: unknown = ctx.get('pluginInventory' as never)
+  if (typeof inv !== 'object' || inv === null || !('list' in inv) || typeof inv.list !== 'function') return []
+  const snap: unknown = await inv.list()
+  if (typeof snap !== 'object' || snap === null || !('entries' in snap) || !Array.isArray(snap.entries)) return []
+  const out: PluginInfo[] = []
+  for (const item of snap.entries) {
+    if (typeof item !== 'object' || item === null) continue
+    if (!('entryId' in item) || typeof item.entryId !== 'string') continue
+    if (!('moduleName' in item) || typeof item.moduleName !== 'string') continue
+    const enabled = 'enabled' in item && typeof item.enabled === 'boolean' ? item.enabled : true
+    const fiberPhase = 'fiberPhase' in item ? item.fiberPhase : null
+    const meta = 'meta' in item && typeof item.meta === 'object' && item.meta !== null ? item.meta : undefined
+    out.push({
+      entryId: item.entryId,
+      moduleName: item.moduleName,
+      enabled,
+      fiberPhase,
+      ...(meta === undefined ? {} : { meta }),
+      readOnlyReason: 'management-required',
+    } as PluginInfo)
+  }
+  return out
+}
+
+function collectBundleTools(bundle: BundleInfo, toolsByPlugin: ReadonlyMap<string, JsonValue[]>): JsonValue[] {
+  const seen = new Set<string>()
+  const collected: JsonValue[] = []
+  const addFrom = (pluginId: string): void => {
+    for (const tool of toolsByPlugin.get(pluginId) ?? []) {
+      const key = typeof tool === 'object' && tool !== null && 'name' in tool && typeof tool.name === 'string' ? tool.name : JSON.stringify(tool)
+      if (seen.has(key)) continue
+      seen.add(key)
+      collected.push(tool)
+    }
+  }
+  addFrom(bundle.name)
+  for (const row of bundle.rows) addFrom(row.moduleName)
+  return collected
+}
+
+function bundleRow(
+  bundle: BundleInfo,
+  toolsByPlugin: ReadonlyMap<string, JsonValue[]>,
+  inventoryById: ReadonlyMap<string, PluginInfo>,
+  inventoryByModule: ReadonlyMap<string, PluginInfo>,
+): Row {
   const installed = bundle.installed || bundle.availability === 'installation'
+  const market = !installed && bundle.installTarget !== undefined
+  const exp = bundle.name.includes('experimental')
+  const tools = collectBundleTools(bundle, toolsByPlugin)
+  const access = bundle.permissions !== undefined || tools.length > 0
+  const perms = permsOf(bundle.permissions)
+  const rows = bundle.rows.map((row) => {
+    const entry = inventoryById.get(row.rowId) ?? inventoryByModule.get(row.moduleName)
+    return {
+      rowId: row.rowId,
+      moduleName: row.moduleName,
+      ...(entry === undefined ? {} : {
+        entryId: entry.entryId,
+        enabled: entry.enabled,
+        ...(entry.fiberPhase === null || entry.fiberPhase === undefined ? {} : { fiberPhase: entry.fiberPhase }),
+        ...(entry.readOnlyReason === undefined ? {} : { readOnly: true }),
+      }),
+    }
+  })
+  const errText = bundle.error === undefined ? undefined : (bundle.error.diagnostic ?? bundle.error.code)
   return {
     id: EntityId(bundle.name),
     kind: 'plugin',
-    name: textOf(bundle.meta?.title, bundle.name),
+    group: 'bundle',
+    category: categoryOfBundle(bundle.name),
+    pkg: bundle.name,
+    name: textOf(bundle.meta?.title, humanizePackageName(bundle.name)),
     desc: textOf(bundle.meta?.description, bundle.description ?? ''),
-    tier: bundle.official ? 'official' : bundle.availability === 'installation' ? 'core' : 'workspace',
+    ...metaFieldsOf(bundle.meta),
+    tier: bundle.official ? 'official' : 'workspace',
     installed,
     on: installed && bundle.enabled,
-    tools: [],
+    tools,
+    ...rows.length === 0 ? {} : { rows },
+    ...perms.length === 0 ? {} : { perms },
+    ...exp ? { exp: true } : {},
+    ...access ? { access: true } : {},
+    ...market ? { market: true } : {},
     ...bundle.version === undefined ? {} : { version: bundle.version },
+    ...errText === undefined ? {} : { error: errText },
   }
 }
 
 /** Catalog snapshot of the plugin kind. */
 export interface Catalog {
-  /** Reads the plugin manager and replaces the bundle snapshot. */
+  /** Reads the plugin manager, inventory, and tool registry to replace the plugin snapshot. */
   refresh(): Promise<void>
-  /** Bundles then connectors, as of the last refresh and the live MCP runtime. */
+  /** Curated core capabilities, user-facing bundles, and MCP connectors as of the last refresh and live MCP state. */
   rows(): readonly Row[]
   /** The plugin manager's record of a bundle row, as of the last refresh. */
   bundleOf(id: string): BundleInfo | undefined
+  /** The runtime loader entry record of a plugin row, as of the last refresh. */
+  pluginEntryOf(id: string): PluginInfo | undefined
 }
 
 /**
  * Read the plugin catalog once and keep it for the kind to serve.
  * @param env - services and revision counters.
- * @returns the catalog, with the bundles listed by the plugin manager when it is loaded.
+ * @returns the catalog, merging curated core capabilities, user-facing bundles, and live/configured MCP connectors.
  */
 export async function loadCatalog({ ctx, domain }: PeopleEnv): Promise<Catalog> {
   let bundles: Row[] = []
+  let toolsMap = new Map<string, JsonValue[]>()
+  let scannedSchemas: readonly { readonly name: string; readonly description: string }[] = []
   const records = new Map<string, BundleInfo>()
-  const connectors = (): Row[] => (ctx.get('mcpResources')?.list() ?? []).map((server) => {
-    const expired = domain.table('connector').get(server.name)
-    const failed = server.state?.status === 'failed'
-    return {
-      id: EntityId(`${CONNECTOR_PREFIX}${server.name}`),
-      kind: 'connector',
-      name: server.name,
-      desc: '',
-      tier: 'workspace',
-      installed: true,
-      on: true,
-      conn: expired !== undefined ? 'signin' : failed ? 'error' : 'ok',
-      oauth: server.oauth,
-      tools: [],
-      ...connNoteOf(expired?.note, server.state),
+  const runtimeEntries = new Map<string, PluginInfo>()
+
+  const connectors = (): Row[] => {
+    const live = new Map<string, {
+      readonly name: string
+      readonly oauth: boolean
+      readonly state?: { readonly status: string; readonly lastError?: string }
+      readonly target?: string
+      readonly transport?: 'stdio' | 'streamable-http'
+      readonly enabled?: boolean
+      readonly entryId?: string
+      readonly removable?: boolean
+    }>()
+    for (const server of ctx.get('mcpResources')?.list() ?? []) {
+      live.set(server.name, { name: server.name, oauth: server.oauth, ...server.state === undefined ? {} : { state: server.state } })
     }
-  })
+    const editor = readConfigEditor(ctx)
+    for (const entry of editor?.entries() ?? []) {
+      if (entry.options.name !== MCP_CLIENT_PLUGIN) continue
+      const cfg = entry.options.config ?? {}
+      const serverName = typeof cfg['serverName'] === 'string' && cfg['serverName'] !== ''
+        ? cfg['serverName']
+        : entry.options.id.startsWith('mcp-') ? entry.options.id.slice(4) : ''
+      if (serverName === '') continue
+      const transport = cfg['transport'] === 'stdio' ? 'stdio' : 'streamable-http'
+      const target = transport === 'stdio'
+        ? [typeof cfg['command'] === 'string' ? cfg['command'] : '', ...(Array.isArray(cfg['args']) ? cfg['args'].filter((a): a is string => typeof a === 'string') : [])].filter(Boolean).join(' ')
+        : typeof cfg['url'] === 'string' ? cfg['url'] : ''
+      const oauth = typeof cfg['oauth'] === 'object' && cfg['oauth'] !== null
+      const prev = live.get(serverName)
+      const removable = editor?.describe?.(entry).profileOwned ?? entry.options.id.startsWith('mcp-')
+      live.set(serverName, {
+        name: serverName,
+        oauth: prev?.oauth ?? oauth,
+        ...(prev?.state === undefined ? {} : { state: prev.state }),
+        target,
+        transport,
+        enabled: entry.options.disabled !== true,
+        entryId: entry.options.id,
+        removable,
+      })
+    }
+    const configs = new Map(domain.table('connector_config').entries())
+    const names = [...new Set([...live.keys(), ...configs.keys()])].sort()
+    const rows: Row[] = []
+    for (const name of names) {
+      const cfg = configs.get(name)
+      if (cfg?.removed === true) continue
+      const server = live.get(name)
+      const expired = domain.table('connector').get(name)
+      const failed = server?.state?.status === 'failed'
+      const id = EntityId(`${CONNECTOR_PREFIX}${name}`)
+      const directTools = toolsMap.get(id) ?? []
+      const prefix = `mcp__${name}__`
+      const prefixTools = scannedSchemas
+        .filter(schema => schema.name.startsWith(prefix))
+        .map(schema => ({ name: schema.name.slice(prefix.length), desc: schema.description, perm: 'ask' }))
+      const mergedTools = directTools.length > 0 ? directTools : prefixTools
+      const transport = server?.transport ?? (cfg?.auth === 'local' ? 'stdio' : 'streamable-http')
+      rows.push({
+        id,
+        kind: 'connector',
+        group: 'connector',
+        category: 'devtools',
+        name: cfg?.name ?? name,
+        desc: cfg?.target ?? server?.target ?? '',
+        transport,
+        tier: 'workspace',
+        installed: true,
+        on: cfg !== undefined ? cfg.enabled : (server?.enabled ?? true),
+        access: true,
+        conn: expired !== undefined ? 'signin' : failed ? 'error' : 'ok',
+        oauth: server?.oauth ?? (cfg?.auth === 'oauth'),
+        tools: mergedTools,
+        ...(server?.entryId === undefined ? {} : { entryId: server.entryId }),
+        ...connNoteOf(expired?.note, server?.state),
+      })
+    }
+    return rows
+  }
+
   const catalog: Catalog = {
     async refresh() {
-      const listed = await ctx.get('pluginManager')?.listBundles() ?? []
-      bundles = listed.map(bundleRow)
+      const pm = ctx.get('pluginManager')
+      const listed = (await pm?.listBundles() ?? []).filter(bundle => !isInternalLayer(bundle.name))
+      const pmTools = await Promise.resolve(pm?.listPluginTools?.() ?? [])
+      const scanned = readToolsFromRegistry(ctx)
+      scannedSchemas = scanned.schemas
+      const toolsByPlugin = new Map<string, JsonValue[]>()
+      const seenTools = new Map<string, Set<string>>()
+      const addTool = (info: PluginToolInfo): void => {
+        if (info.plugin === undefined) return
+        const names = seenTools.get(info.plugin) ?? new Set<string>()
+        if (names.has(info.name)) return
+        names.add(info.name)
+        seenTools.set(info.plugin, names)
+        const bucket = toolsByPlugin.get(info.plugin) ?? []
+        bucket.push(toPluginTool(info))
+        toolsByPlugin.set(info.plugin, bucket)
+      }
+      for (const info of pmTools) addTool(info)
+      for (const info of scanned.attested) addTool(info)
+      toolsMap = toolsByPlugin
+
+      // Join runtime inventory strictly onto bundle rows (never as top-level catalog noise).
+      const inventory = await readInventoryEntries(ctx)
+      const inventoryById = new Map<string, PluginInfo>()
+      const inventoryByModule = new Map<string, PluginInfo>()
+      runtimeEntries.clear()
+      for (const entry of inventory) {
+        inventoryById.set(entry.entryId, entry)
+        if (!inventoryByModule.has(entry.moduleName)) inventoryByModule.set(entry.moduleName, entry)
+        runtimeEntries.set(entry.entryId, entry)
+      }
+
+      const nextRows: Row[] = []
       records.clear()
-      for (const bundle of listed) records.set(bundle.name, bundle)
+
+      const bundleIds = new Set(listed.map(bundle => bundle.name))
+      for (const core of CORE_CAPABILITIES) {
+        if (bundleIds.has(core.id)) continue
+        const matched = toolsByPlugin.get(core.id) ?? []
+        const fallback = scanned.schemas
+          .filter(schema => schema.name.startsWith(`${core.id}_`) || schema.name.startsWith(`${core.id}.`))
+          .map(schema => ({ name: schema.name, desc: schema.description, perm: 'ask' }))
+        if (matched.length === 0 && fallback.length === 0) nextRows.push(core)
+        else nextRows.push({ ...core, tools: [...(core['tools'] as JsonValue[]), ...matched, ...fallback] })
+      }
+
+      for (const bundle of listed) {
+        records.set(bundle.name, bundle)
+        nextRows.push(bundleRow(bundle, toolsByPlugin, inventoryById, inventoryByModule))
+      }
+
+      bundles = nextRows
     },
     rows: () => [...bundles, ...connectors()],
     bundleOf: id => records.get(id),
+    pluginEntryOf: id => runtimeEntries.get(id),
   }
   await catalog.refresh()
   return catalog
@@ -145,8 +683,8 @@ async function outcome(
 }
 
 /**
- * Switch a bundle off as part of another action's cascade. A connector, a bundle that is already off, and an id the
- * plugin manager no longer lists are left alone.
+ * Switch a bundle or runtime plugin off as part of another action's cascade. A connector, a plugin that is already off,
+ * and an id the plugin manager no longer lists are left alone.
  * @param env - services and revision counters.
  * @param actor - who acts.
  * @param catalog - the plugin catalog.
@@ -157,7 +695,11 @@ async function outcome(
 export async function disableBundle(env: PeopleEnv, actor: WorkspaceActor, catalog: Catalog, id: string): Promise<EntityPatch[]> {
   const row = catalog.rows().find(item => item.id === id)
   if (row?.['kind'] !== 'plugin' || row['on'] !== true) return []
-  settled(await translate(() => manager(env).setBundleEnabled(id, false)), id)
+  const entry = catalog.pluginEntryOf(id)
+  const result = catalog.bundleOf(id) === undefined && entry !== undefined
+    ? await translate(() => manager(env).setPluginEnabled(entry.entryId, false))
+    : await translate(() => manager(env).setBundleEnabled(id, false))
+  settled(result, id)
   return (await outcome(env, actor, catalog, id)).patches
 }
 
@@ -184,12 +726,11 @@ function approversOf({ ctx }: PeopleEnv, actor: WorkspaceActor) {
 }
 
 function registerBundleActions(env: PeopleEnv, catalog: Catalog): Array<() => void> {
-  const { ctx } = env
+  const { ctx, domain } = env
   const workspace = ctx.workspaceDomain
-  const bundleOf = (id: string): Row => {
+  const rowOf = (id: string): Row => {
     const row = catalog.rows().find(item => item.id === id)
     if (row === undefined) throw invalid('plugin.not-found', { id })
-    if (row['kind'] === 'connector') throw invalid('plugin.is-connector', { id })
     return row
   }
   const target = (row: Row) => ({ kind: PLUGIN_KIND, id: row.id, label: row['name'] as string })
@@ -198,28 +739,69 @@ function registerBundleActions(env: PeopleEnv, catalog: Catalog): Array<() => vo
       authority: 'sensitive', actionClass: 'workforce', input: pluginInput,
       async plan(input, actor) {
         requireManager(ctx, actor)
-        const listed = input.spec === undefined ? bundleOf(input.id) : catalog.rows().find(item => item.id === input.id)
-        if (listed?.['kind'] === 'connector') throw invalid('plugin.is-connector', { id: input.id })
+        if (input.id.startsWith(CONNECTOR_PREFIX)) {
+          const server = input.id.slice(CONNECTOR_PREFIX.length).trim()
+          if (server === '' || !SERVER_NAME_PATTERN.test(server)) throw invalid('plugin.not-found', { id: input.id })
+          const listed = catalog.rows().find(item => item.id === input.id)
+          if (listed?.['installed'] === true && listed?.['on'] === true) throw invalid('plugin.installed', { id: input.id })
+          const label = listed === undefined ? server : listed['name'] as string
+          const targetUrl = input.target ?? input.spec
+          return {
+            target: { kind: PLUGIN_KIND, id: EntityId(input.id), label },
+            text: { key: 'people.plugin-installed', params: { name: label } },
+            ask: { key: 'people.plugin-install-ask', params: { name: label } },
+            async apply() {
+              const editor = readConfigEditor(ctx)
+              if (editor !== undefined && targetUrl !== undefined && targetUrl.trim() !== '') {
+                const existingEntry = findMcpEntry(editor, server)
+                if (existingEntry === undefined) {
+                  const mcpConfig = buildMcpClientConfig(ctx, server, {
+                    auth: input.auth,
+                    transport: input.transport,
+                    target: targetUrl,
+                    args: input.args,
+                    headers: input.headers,
+                  })
+                  await translate(() => editor.addEntry({ id: mcpEntryId(server), name: MCP_CLIENT_PLUGIN, config: mcpConfig }))
+                }
+              }
+              await domain.transaction((tx) => {
+                tx.table('connector_config').put(server, {
+                  name: server,
+                  ...input.auth === undefined ? {} : { auth: input.auth },
+                  ...targetUrl === undefined ? {} : { target: targetUrl },
+                  enabled: true,
+                  updatedAt: Date.now(),
+                })
+              })
+              return await outcome(env, actor, catalog, input.id)
+            },
+            inverse: () => ({ action: 'removePlugin', input: { id: input.id } }),
+          }
+        }
+        const listed = input.spec === undefined ? rowOf(input.id) : catalog.rows().find(item => item.id === input.id)
         if (listed?.['installed'] === true) throw invalid('plugin.installed', { id: input.id })
         const bundle = catalog.bundleOf(input.id)
         const spec = input.spec ?? bundle?.installTarget?.spec ?? bundle?.source ?? input.id
         const label = listed === undefined ? input.id : listed['name'] as string
         const inspection = await manager(env).inspect(spec)
         if (inspection.status === 'refused') throw invalid(`plugin.${inspection.problem}`, { reason: inspection.reason })
+        const resolvedId = listed === undefined && inspection.name !== undefined ? inspection.name : input.id
         return {
-          target: { kind: PLUGIN_KIND, id: EntityId(input.id), label },
+          target: { kind: PLUGIN_KIND, id: EntityId(resolvedId), label },
           text: { key: 'people.plugin-installed', params: { name: label } },
           ask: { key: 'people.plugin-install-ask', params: { name: label } },
           async apply() {
             const options = input.approvedBuilds === undefined ? undefined : { approvedBuilds: input.approvedBuilds }
             const result = await translate(() => manager(env).installBundle(spec, options))
             if (result.pendingBuilds !== undefined && result.pendingBuilds.length > 0) {
-              throw invalid('plugin.builds-pending', { target: input.id, builds: result.pendingBuilds.join(',') })
+              throw invalid('plugin.builds-pending', { target: resolvedId, builds: result.pendingBuilds.join(',') })
             }
-            settled(result, input.id)
-            return await outcome(env, actor, catalog, input.id)
+            settled(result, resolvedId)
+            const finalId = result.bundle ?? resolvedId
+            return await outcome(env, actor, catalog, finalId)
           },
-          inverse: () => ({ action: 'removePlugin', input: { id: input.id } }),
+          inverse: () => ({ action: 'removePlugin', input: { id: resolvedId } }),
         }
       },
     } satisfies ActionDefinition<z.infer<typeof pluginInput>>),
@@ -227,11 +809,60 @@ function registerBundleActions(env: PeopleEnv, catalog: Catalog): Array<() => vo
       authority: 'sensitive', actionClass: 'workforce', input: refInput,
       plan(input, actor) {
         requireManager(ctx, actor)
-        const row = bundleOf(input.id)
+        const row = rowOf(input.id)
         if (row['installed'] !== true) throw invalid('plugin.not-installed', { id: input.id })
-        const bundle = catalog.bundleOf(row.id) as BundleInfo
-        // A bundle the installation ships or the manager protects stays; `setPluginEnabled` switches it off.
-        if (!bundle.removable || bundle.readOnlyReason !== undefined) throw invalid('plugin.protected', { id: input.id })
+        if (row['kind'] === 'connector') {
+          const server = input.id.slice(CONNECTOR_PREFIX.length)
+          const priorConfig = domain.table('connector_config').get(server)
+          const holders = holdersOf(env, actor, input.id)
+          return {
+            target: target(row),
+            text: { key: 'people.plugin-removed', params: { name: row['name'] as string } },
+            ask: { key: 'people.plugin-remove-ask', params: { name: row['name'] as string } },
+            consequence: { key: 'people.plugin-remove-consequence', params: { agents: holders.length } },
+            async apply() {
+              const stripped = await stripGrants(env, actor, input.id)
+              const editor = readConfigEditor(ctx)
+              if (editor !== undefined) {
+                const entry = findMcpEntry(editor, server)
+                const removable = entry !== undefined && (editor.describe?.(entry).profileOwned ?? true)
+                if (removable) {
+                  await translate(() => editor.removeEntry(entry.options.id))
+                }
+              }
+              const stillLive = (ctx.get('mcpResources')?.list() ?? []).some(item => item.name === server)
+                || (editor !== undefined && findMcpEntry(editor, server) !== undefined)
+              await domain.transaction((tx) => {
+                tx.table('connector').delete(server)
+                if (stillLive) {
+                  tx.table('connector_config').put(server, {
+                    name: priorConfig?.name ?? server,
+                    ...priorConfig?.auth === undefined ? {} : { auth: priorConfig.auth },
+                    ...priorConfig?.target === undefined ? {} : { target: priorConfig.target },
+                    enabled: false,
+                    removed: true,
+                    updatedAt: Date.now(),
+                  })
+                } else {
+                  tx.table('connector_config').delete(server)
+                }
+              })
+              const result = await outcome(env, actor, catalog, input.id)
+              return { ...result, patches: [...result.patches, ...stripped] }
+            },
+            inverse: () => ({
+              action: 'installPlugin',
+              input: {
+                id: input.id,
+                ...priorConfig?.auth === undefined ? {} : { auth: priorConfig.auth },
+                ...priorConfig?.target === undefined ? {} : { target: priorConfig.target },
+              },
+            }),
+          }
+        }
+        const bundle = catalog.bundleOf(row.id)
+        // A core capability, runtime entry, or protected bundle stays; `setPluginEnabled` switches it off.
+        if (bundle === undefined || !bundle.removable || bundle.readOnlyReason !== undefined) throw invalid('plugin.protected', { id: input.id })
         const holders = holdersOf(env, actor, input.id)
         return {
           target: target(row),
@@ -252,14 +883,68 @@ function registerBundleActions(env: PeopleEnv, catalog: Catalog): Array<() => vo
       authority: 'routine', actionClass: 'workforce', input: enableInput,
       plan(input, actor) {
         requireManager(ctx, actor)
-        const row = bundleOf(input.id)
+        const listed = catalog.rows().find(item => item.id === input.id)
+        if (listed === undefined) {
+          const entry = catalog.pluginEntryOf(input.id)
+          if (entry === undefined) throw invalid('plugin.not-found', { id: input.id })
+          if (entry.readOnlyReason !== undefined) throw invalid('plugin.protected', { id: input.id })
+          const priorEntry = entry.enabled
+          const entryLabel = textOf(entry.meta?.title, humanizePackageName(entry.moduleName))
+          return {
+            target: { kind: PLUGIN_KIND, id: EntityId(input.id), label: entryLabel },
+            text: { key: 'people.plugin-enabled', params: { name: entryLabel, on: input.on } },
+            async apply() {
+              const result = await translate(() => manager(env).setPluginEnabled(entry.entryId, input.on))
+              settled(result, input.id)
+              await catalog.refresh()
+              return { value: input.id, patches: [] }
+            },
+            inverse: () => ({ action: 'setPluginEnabled', input: { id: input.id, on: priorEntry } }),
+          }
+        }
+        const row = listed
         if (row['installed'] !== true) throw invalid('plugin.not-installed', { id: input.id })
         const prior = row['on'] === true
+        if (row['kind'] === 'connector') {
+          const server = input.id.slice(CONNECTOR_PREFIX.length)
+          return {
+            target: target(row),
+            text: { key: 'people.plugin-enabled', params: { name: row['name'] as string, on: input.on } },
+            async apply() {
+              const editor = readConfigEditor(ctx)
+              const pm = ctx.get('pluginManager')
+              const entry = editor === undefined ? undefined : findMcpEntry(editor, server)
+              if (entry !== undefined && pm !== undefined && typeof pm.setPluginEnabled === 'function') {
+                const res = await translate(() => pm.setPluginEnabled(entry.options.id as never, input.on))
+                settled(res, input.id)
+              }
+              const existing = domain.table('connector_config').get(server)
+              await domain.transaction((tx) => {
+                tx.table('connector_config').put(server, {
+                  name: existing?.name ?? server,
+                  ...existing?.auth === undefined ? {} : { auth: existing.auth },
+                  ...existing?.target === undefined ? {} : { target: existing.target },
+                  enabled: input.on,
+                  updatedAt: Date.now(),
+                })
+              })
+              return await outcome(env, actor, catalog, input.id)
+            },
+            inverse: () => ({ action: 'setPluginEnabled', input: { id: input.id, on: prior } }),
+          }
+        }
+        const runtime = catalog.bundleOf(input.id) === undefined ? catalog.pluginEntryOf(input.id) : undefined
+        if (runtime !== undefined && runtime.readOnlyReason !== undefined) {
+          throw invalid('plugin.protected', { id: input.id })
+        }
         return {
           target: target(row),
           text: { key: 'people.plugin-enabled', params: { name: row['name'] as string, on: input.on } },
           async apply() {
-            settled(await translate(() => manager(env).setBundleEnabled(input.id, input.on)), input.id)
+            const result = runtime !== undefined
+              ? await translate(() => manager(env).setPluginEnabled(runtime.entryId, input.on))
+              : await translate(() => manager(env).setBundleEnabled(input.id, input.on))
+            settled(result, input.id)
             return await outcome(env, actor, catalog, input.id)
           },
           inverse: () => ({ action: 'setPluginEnabled', input: { id: input.id, on: prior } }),
@@ -290,6 +975,37 @@ function registerConnectorActions(env: PeopleEnv, catalog: Catalog): Array<() =>
     await ctx.humanInbox.decide(item.id, 'done', { kind: 'human', principal: actor.id }, 'reauthorized')
   }
   return [
+    workspace.registerAction('testConnector', {
+      authority: 'routine', actionClass: 'workforce', input: testConnectorInput,
+      plan(input, actor) {
+        requireManager(ctx, actor)
+        const server = (input.id.startsWith(CONNECTOR_PREFIX) ? input.id.slice(CONNECTOR_PREFIX.length) : input.id).trim()
+        if (server === '' || !SERVER_NAME_PATTERN.test(server)) throw invalid('connector.not-connected', { id: input.id })
+        const row = catalog.rows().find(item => item.id === `${CONNECTOR_PREFIX}${server}`)
+        const stored = domain.table('connector_config').get(server)
+        const targetText = input.target ?? stored?.target ?? (typeof row?.['desc'] === 'string' ? row['desc'] : undefined)
+        const config = buildMcpClientConfig(ctx, server, {
+          auth: input.auth ?? stored?.auth,
+          transport: input.transport,
+          target: targetText,
+          args: input.args,
+          headers: input.headers,
+        })
+        return {
+          silent: true,
+          target: { kind: PLUGIN_KIND, id: EntityId(`${CONNECTOR_PREFIX}${server}`), label: server },
+          text: { key: 'people.connector-tested', params: { name: server } },
+          async apply() {
+            const runtime = ctx.get('mcpResources')
+            if (runtime === undefined || typeof runtime.test !== 'function') {
+              throw invalid('connector.runtime-absent')
+            }
+            const result = await translate(() => runtime.test(config))
+            return { value: result, patches: [] }
+          },
+        }
+      },
+    } satisfies ActionDefinition<z.infer<typeof testConnectorInput>>),
     workspace.registerAction('expireConnectorAuth', {
       authority: 'routine', actionClass: 'workforce', input: expireInput,
       plan(input, actor) {
@@ -352,6 +1068,7 @@ function registerConnectorActions(env: PeopleEnv, catalog: Catalog): Array<() =>
  */
 export function registerPlugins(env: PeopleEnv, catalog: Catalog): () => void {
   const disposers = [
+    env.ctx.on('plugin-manager/changed', () => { void catalog.refresh() }),
     env.ctx.workspaceDomain.registerKind(PLUGIN_KIND, {
       list: (filter, actor) => {
         const wanted = filter.where?.['kind']

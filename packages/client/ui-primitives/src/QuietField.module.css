@@ -21,7 +21,7 @@
 }
 
 .field[data-mono] {
-  font-family: var(--dsw-font-mono, ui-monospace, monospace);
+  font-family: var(--dsw-font-family-code, ui-monospace, monospace);
   font-size: 12px;
 }
 

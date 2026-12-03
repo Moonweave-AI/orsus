@@ -8,17 +8,23 @@ import type { Branded } from '@moonweaveai/dsh-brand'
 import type { SessionId } from '@moonweaveai/dsh-session'
 import type { ActionClass, PrincipalId, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 
-/** Lifetimes of a stored allowance: one call, the rest of one Session, or one hour. */
-export const ALLOWANCE_SCOPES = ['once', 'session', 'hour'] as const
+/** Lifetimes of a stored allowance: one call, the rest of one Session, one hour, or always. */
+export const ALLOWANCE_SCOPES = ['once', 'session', 'hour', 'always'] as const
 
-/** Lifetime of a stored allowance. `once` covers one call, `session` one Session, `hour` one hour from the grant. */
+/** Lifetime of a stored allowance. `once` covers one call, `session` one Session, `hour` one hour, `always` indefinitely until revoked. */
 export type AllowanceScope = (typeof ALLOWANCE_SCOPES)[number]
 
-/** What a human chooses when approving: the three allowance lifetimes, or `always`, a charter permission change. */
-export type ApprovalScope = AllowanceScope | 'always'
+/** What a human chooses when approving: one of the four allowance lifetimes (`always` may also update charter permission). */
+export type ApprovalScope = AllowanceScope
 
 /** Length of an `hour` allowance, in milliseconds. Part of the scope's definition, not a deployment setting. */
 export const HOUR_ALLOWANCE_MS = 3_600_000
+
+/** Lifetime of a consumable `once` allowance credit (10 minutes), in milliseconds. */
+export const ONCE_ALLOWANCE_MS = 600_000
+
+/** Lifetime of a persistent `always` allowance (100 years), in milliseconds. */
+export const ALWAYS_ALLOWANCE_MS = 100 * 365 * 86_400_000
 
 /** Id of one stored allowance. */
 export type AllowanceId = Branded<'AutonomyAllowanceId'>

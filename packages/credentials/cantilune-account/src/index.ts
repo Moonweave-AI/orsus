@@ -1,7 +1,7 @@
 /** Account Service Definition shared by platform, API, and model consumers. */
 import { Context, Service } from '@moonweaveai/cordis'
-import type { AccountBonusBatch, AccountBonusOrderId, AccountClientMetadata, AccountDetails, AccountUserId, AccountView, SignInAttemptId } from './types.ts'
-export type { AccountAuthIntent, AccountBonusBatch, AccountBonusNotification, AccountBonusOrderId, AccountClientMetadata, AccountDetails, AccountOAuthProvider, AccountProfile, AccountUserId, AccountWallet, AccountLinks, AccountView, SignInAttemptId, SignInAttemptView, SignInErrorCode } from './types.ts'
+import type { AccountBonusBatch, AccountBonusOrderId, AccountClientMetadata, AccountDetails, AccountUserId, AccountView, ActiveAccountIdentity, ConfigureOAuthClientInput, SignInAttemptId } from './types.ts'
+export type { AccountAttemptView, AccountAuthIntent, AccountBonusBatch, AccountBonusNotification, AccountBonusOrderId, AccountClientMetadata, AccountDetails, AccountOAuthProvider, AccountProfile, AccountProviderAuthMode, AccountProviderCapability, AccountUserId, AccountWallet, AccountLinks, AccountView, ActiveAccountIdentity, ConfigureOAuthClientInput, DeviceCodePrompt, SignInAttemptId, SignInAttemptView, SignInErrorCode } from './types.ts'
 export { isRunningAccountTask, installAccountTaskCancellation } from './account-tasks.ts'
 
 declare module '@moonweaveai/cordis' {
@@ -173,6 +173,54 @@ export abstract class CantiluneAccount extends Service {
    */
   abstract getDeviceIdentity(): Promise<{ deviceId?: string; userId?: AccountUserId; osVersion: string }>
   /**
+   * Persist or clear a runtime OAuth client registration for Google or GitHub.
+   * @param input - provider and OAuth client credentials.
+   * @returns updated client-safe account state reflecting provider readiness.
+   */
+  configureOAuthProvider(input: ConfigureOAuthClientInput): Promise<AccountView> {
+    void input
+    return Promise.reject(new Error('account: oauth configuration is unavailable'))
+  }
+
+  /**
+   * Verify a Google or GitHub access token live against the provider API and sign in the verified identity.
+   * @param provider - external provider that issued the token.
+   * @param token - live access token or personal access token to verify.
+   * @returns updated account state after admitting the verified identity.
+   */
+  signInWithVerifiedToken(provider: 'google' | 'github', token: string): Promise<AccountView> {
+    void provider; void token
+    return Promise.reject(new Error('account: verified token sign-in is unavailable'))
+  }
+
+  /**
+   * Start GitHub OAuth Device Authorization Flow and poll until approval, denial, or expiry.
+   * @param provider - external provider supporting device authorization.
+   * @param clientId - optional GitHub OAuth app client id override.
+   * @returns account state carrying the active device code prompt.
+   */
+  startDeviceFlow(provider: 'github', clientId?: string): Promise<AccountView> {
+    void provider; void clientId
+    return Promise.reject(new Error('account: device flow is unavailable'))
+  }
+
+  /**
+   * Read the currently active verified account identity for Host-side isolation.
+   * @returns active verified identity, or null when signed out.
+   */
+  getActiveIdentity(): Promise<ActiveAccountIdentity | null> {
+    return Promise.resolve(null)
+  }
+
+  /**
+   * Check whether at least one account has been registered on this Host.
+   * @returns true when the local account directory holds any registered account.
+   */
+  hasRegisteredAccounts(): Promise<boolean> {
+    return Promise.resolve(false)
+  }
+
+  /**
    * Sessions the signed-in person may see. The default keeps every session.
    * @param ids - session ids being listed.
    * @returns the visible subset.
@@ -186,6 +234,23 @@ export abstract class CantiluneAccount extends Service {
    * @param _id - new session id.
    */
   noteSession(_id: string): Promise<void> {
+    return Promise.resolve()
+  }
+
+  /**
+   * Workspaces the signed-in person may see. The default keeps every workspace.
+   * @param ids - workspace ids being listed.
+   * @returns the visible subset.
+   */
+  workspaceVisibleIds(ids: readonly string[]): Promise<ReadonlySet<string>> {
+    return Promise.resolve(new Set(ids))
+  }
+
+  /**
+   * Remember which account created or attached a workspace. The default records nothing.
+   * @param _id - workspace id.
+   */
+  noteWorkspace(_id: string): Promise<void> {
     return Promise.resolve()
   }
 

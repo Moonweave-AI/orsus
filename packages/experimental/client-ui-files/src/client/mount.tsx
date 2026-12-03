@@ -46,9 +46,38 @@ export function registerFiles(ctx: Context): void {
         return typeof body === 'string' ? body : undefined
       },
       openFilesPage: () => { ctx.layout.selectPanel(FILES_PANEL_ID) },
+      openFolderSettings: () => {
+        if (typeof ctx.get !== 'function') return
+        const uiSpace = ctx.get('uiSpace' as never) as { readonly navigate?: (destination: 'mounts' | 'settings') => void } | undefined
+        if (uiSpace?.navigate !== undefined) {
+          uiSpace.navigate('mounts')
+          return
+        }
+        const navigateSetup = ctx.get('uiSpaceNavigateSetup' as never) as ((destination: 'home' | 'members' | 'settings' | 'project' | 'mounts') => void) | undefined
+        navigateSetup?.('settings')
+      },
+      hasMounts: async () => {
+        if (typeof ctx.get !== 'function') return undefined
+        const spaceId = ctx.get('uiSpaceMembers')?.getSnapshot().spaceId ?? null
+        if (spaceId === null) return undefined
+        const spaceRemote = ctx.get('remote.space' as never) as {
+          readonly snapshot?: (
+            req: { readonly spaceId: string },
+          ) => Promise<
+            | { readonly ok: true; readonly value: { readonly mounts?: readonly unknown[] } }
+            | { readonly ok: false }
+          >
+        } | undefined
+        if (spaceRemote?.snapshot === undefined) return undefined
+        const result = await spaceRemote.snapshot({ spaceId })
+        if (!result.ok || !Array.isArray(result.value.mounts)) return undefined
+        return result.value.mounts.length > 0
+      },
+      spaceId: () => (typeof ctx.get === 'function' ? ctx.get('uiSpaceMembers')?.getSnapshot().spaceId ?? null : null),
       locale: () => (ctx.locale.getLocale().active.startsWith('zh') ? 'zh' : 'en'),
       t,
     })
+    if (typeof ctx.workspaceStore.load === 'function') void ctx.workspaceStore.load('tab')
     return () => { unbind(); resetFsState() }
   }, 'client-ui-files: runtime')
   const crumbs = createSnapshotStore([{ id: FILES_PANEL_ID, label: t('files') }])

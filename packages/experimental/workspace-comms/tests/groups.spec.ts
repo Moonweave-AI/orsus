@@ -1,4 +1,13 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { Context } from '@moonweaveai/cordis'
+import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import { ChannelId } from '@moonweaveai/dsh-experimental-space-chat'
+import { SessionId } from '@moonweaveai/dsh-session/types'
+import { createChatReplyBridge } from '../src/chat-reply-bridge.ts'
+import type { CommsContext } from '../src/core.ts'
+import { registerGroups } from '../src/groups.ts'
+import { RevisionBook } from '../src/revisions.ts'
+import type { GroupActiveWave, GroupLiveActivity } from '../src/types.ts'
 import { setup } from './harness.ts'
 
 async function withGroup() {
@@ -28,14 +37,22 @@ describe('group kind', () => {
     expect(first.nextCursor).toBeNull()
   })
 
-  it('refuses a group of people only and an inactive person', async () => {
+  it('allows human-only groups and agent callers while refusing inactive people', async () => {
     const host = await setup()
     const solo = await host.act(host.human(host.owner), 'createGroup', { name: 'Humans', members: [host.member, host.third] })
-    expect(solo).toMatchObject({ ok: false, status: 'invalid', reason: { key: 'group.needs-agent' } })
+    expect(solo.ok).toBe(true)
+    const soloId = (solo as { value: string }).value
+    expect(host.domain.get('group', soloId as never, host.human(host.owner))).toMatchObject({
+      kind: 'group', name: 'Humans', by: host.owner, lead: host.owner,
+    })
     const gone = await host.act(host.human(host.owner), 'createGroup', { name: 'Gone', members: [host.member, 'gone'] })
     expect(gone).toMatchObject({ ok: false, status: 'invalid', reason: { key: 'group.inactive-person' } })
     const agent = await host.act(host.agent('scout'), 'createGroup', { name: 'Mine', members: [host.member, 'maker'] })
-    expect(agent).toMatchObject({ ok: false, status: 'invalid', reason: { key: 'group.human-creator' } })
+    expect(agent.ok).toBe(true)
+    const agentGroupId = (agent as { value: string }).value
+    expect(host.domain.get('group', agentGroupId as never, host.human(host.member))).toMatchObject({
+      kind: 'group', name: 'Mine', by: 'scout', lead: 'scout',
+    })
   })
 
   it('takes a human lead named at creation and by setGroupLead, and undoes it', async () => {
@@ -134,5 +151,260 @@ describe('group kind', () => {
   it('reports an agent viewer no per-member state', async () => {
     const { host, id } = await withGroup()
     expect(host.domain.get('group', id as never, host.agent('scout'))).toMatchObject({ unread: 0, sec: 'groups' })
+  })
+
+  it('undoes createDM by hiding it, projects handoffs and sessionLinks, and supports stopHandoff', async () => {
+    const { host, id } = await withGroup()
+    const actor = host.human(host.owner)
+    const dm = await host.act(actor, 'createDM', { with: 'scout' })
+    expect(dm.ok).toBe(true)
+    const dmId = (dm as { value: string }).value
+    const undoDm = await host.domain.undo((dm as { undo: { id: string } }).undo.id, actor)
+    expect(undoDm.ok).toBe(true)
+    expect(host.domain.get('group', dmId as never, actor)?.['sec']).toBe('hidden')
+
+    const pref = await host.act(actor, 'setGroupPreference', { id, pinned: true, muted: true })
+    expect(pref.ok).toBe(true)
+    expect(host.domain.get('group', id as never, actor)).toMatchObject({ sec: 'pinned', muted: true })
+    await host.domain.undo((pref as { undo: { id: string } }).undo.id, actor)
+    expect(host.domain.get('group', id as never, actor)).toMatchObject({ sec: 'groups', muted: false })
+    expect(await host.act(host.agent('scout'), 'setGroupPreference', { id, hidden: true })).toMatchObject({ ok: false, reason: { key: 'group.human-creator' } })
+
+    await host.ctx.spaceChat.linkSession(id as never, 'sess-99', host.ref(host.owner) as never)
+    const thread = await host.ctx.agentBus.openThread({ kind: 'agent', resident: 'scout' as never }, {
+      topic: 'Check', participants: [{ kind: 'agent', resident: 'scout' as never }, host.ref(host.owner)], budgetRef: 'b1',
+    })
+    await host.ctx.agentBus.send({ kind: 'agent', resident: 'scout' as never }, {
+      threadId: thread.id, act: 'handoff', to: host.ref(host.owner), content: 'Over to you',
+    })
+    const entity = host.domain.get('group', id as never, actor)
+    expect(entity?.['sessionLinks']).toEqual([{ sessionId: 'sess-99', linkedAt: expect.any(Number) as number, linkedBy: host.owner }])
+    expect(Array.isArray(entity?.['handoffs'])).toBe(true)
+
+    const badStop = await host.act(actor, 'stopHandoff', { id, threadId: 'nonexistent-thread' })
+    expect(badStop).toMatchObject({ ok: false, status: 'invalid' })
+  })
+
+  it('clears group and DM unread counts via markGroupRead and when the human replies', async () => {
+    const { host, id } = await withGroup()
+    const actor = host.human(host.owner)
+    const sent = await host.act(host.agent('scout'), 'sendMessage', { conv: id, text: 'Status update' })
+    expect(sent.ok).toBe(true)
+    if (!sent.ok || typeof sent.value !== 'object' || sent.value === null || Array.isArray(sent.value) || typeof sent.value['id'] !== 'string') {
+      throw new Error('expected message id in sendMessage result')
+    }
+    const msgId = sent.value['id']
+    expect(host.domain.get('group', id as never, actor)?.['unread']).toBe(1)
+
+    // Marking read with explicit message id drops unread to 0.
+    const read = await host.act(actor, 'markGroupRead', { id, through: msgId })
+    expect(read).toMatchObject({ ok: true, value: 0 })
+    expect(host.domain.get('group', id as never, actor)?.['unread']).toBe(0)
+
+    // Another agent message increments unread; markGroupRead without `through` advances to latest.
+    await host.act(host.agent('scout'), 'sendMessage', { conv: id, text: 'Second update' })
+    expect(host.domain.get('group', id as never, actor)?.['unread']).toBe(1)
+    const readLatest = await host.act(actor, 'markGroupRead', { id })
+    expect(readLatest).toMatchObject({ ok: true, value: 0 })
+    expect(host.domain.get('group', id as never, actor)?.['unread']).toBe(0)
+
+    // Sending a human message also advances the read cursor past prior agent messages.
+    await host.act(host.agent('scout'), 'sendMessage', { conv: id, text: 'Third update' })
+    expect(host.domain.get('group', id as never, actor)?.['unread']).toBe(1)
+    await host.act(actor, 'sendMessage', { conv: id, text: 'Got it' })
+    expect(host.domain.get('group', id as never, actor)?.['unread']).toBe(0)
+
+    // Agents cannot mark human read cursors.
+    expect(await host.act(host.agent('scout'), 'markGroupRead', { id })).toMatchObject({ ok: false, reason: { key: 'group.human-creator' } })
+  })
+})
+
+describe('group liveActivities, activeWave, and chat-reply-bridge streaming telemetry', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('projects liveActivities and activeWave onto group entities when present and omits them when empty', async () => {
+    const { host, id } = await withGroup()
+    const actor = host.human(host.owner)
+    let activities: GroupLiveActivity[] = []
+    let wave: GroupActiveWave | undefined
+    const registered: { get?: (entityId: string, viewer: typeof actor) => Record<string, unknown> | undefined } = {}
+    const stubWorkspace = {
+      registerKind: (kind: string, handler: { get: (entityId: string, viewer: typeof actor) => Record<string, unknown> | undefined }) => {
+        if (kind === 'group') registered.get = handler.get
+        return () => {}
+      },
+      registerAction: () => () => {},
+      announce: () => {},
+    }
+    const stubDomain = {
+      table: () => ({ entries: () => [], put: () => Promise.resolve(), get: () => undefined }),
+    }
+    const commsCtx: CommsContext = {
+      chat: host.ctx.spaceChat,
+      inbox: host.inbox as never,
+      allowances: host.allowances as never,
+      residents: host.ctx.residents,
+      registry: host.registry,
+      domain: stubDomain as never,
+      revs: new RevisionBook(stubDomain as never, () => {}),
+      workspace: stubWorkspace as never,
+      deliverAnswer: () => false,
+      liveActivities: channelId => channelId === id ? activities : [],
+      activeWave: channelId => channelId === id ? wave : undefined,
+      now: () => 1_700_000_000_000,
+      limits: { historyWindow: 50, inboxWindow: 50 },
+    }
+    const dispose = registerGroups(commsCtx, stubWorkspace as never)
+    try {
+      const idle = registered.get?.(id, actor)
+      expect(idle?.['liveActivities']).toBeUndefined()
+      expect(idle?.['activeWave']).toBeUndefined()
+
+      activities = [{
+        agentId: 'scout',
+        agentName: 'Scout',
+        phase: 'tool',
+        currentToolLabel: 'web_search',
+        updatedAt: 1_700_000_000_123,
+      }]
+      wave = {
+        waveId: 'wave-1',
+        mode: 'mixed-human-agent-dag',
+        summary: 'Review release checklist',
+        status: 'input-required',
+        updatedAt: 1_700_000_000_200,
+        steps: [
+          {
+            stepId: 's1',
+            title: 'Draft summary',
+            assigneeKind: 'agent',
+            assigneeId: 'scout',
+            assigneeName: 'Scout',
+            objective: 'Summarize diffs',
+            status: 'done',
+            dependsOn: [],
+          },
+          {
+            stepId: 's2',
+            title: 'Approve rollout',
+            assigneeKind: 'human',
+            assigneeId: host.owner,
+            assigneeName: 'Ada',
+            objective: 'Confirm production launch',
+            status: 'input-required',
+            humanPrompt: 'Ready to ship v7?',
+            dependsOn: ['s1'],
+          },
+        ],
+      }
+      const active = registered.get?.(id, actor)
+      expect(active?.['liveActivities']).toEqual(activities)
+      expect(active?.['activeWave']).toEqual(wave)
+    } finally {
+      dispose()
+    }
+  })
+
+  it('tracks turn/tool/stream liveActivities with 120ms debounced announcements and cleans up timers on settle and dispose', async () => {
+    const { host, id } = await withGroup()
+    vi.useFakeTimers()
+    const announcements: string[] = []
+    let now = 1_700_000_000_000
+    const bridgeCtx = new Context()
+    const stubDomain = {
+      table: () => ({ entries: () => [], put: () => Promise.resolve(), get: () => undefined }),
+    }
+    const commsCtx: CommsContext = {
+      chat: host.ctx.spaceChat,
+      inbox: host.inbox as never,
+      allowances: host.allowances as never,
+      residents: host.ctx.residents,
+      registry: host.registry,
+      domain: stubDomain as never,
+      revs: new RevisionBook(stubDomain as never, () => {}),
+      workspace: {
+        announce: (_space: string, patches: readonly { readonly id: string }[]) => {
+          for (const p of patches) announcements.push(String(p.id))
+        },
+      } as never,
+      deliverAnswer: () => false,
+      now: () => ++now,
+      limits: { historyWindow: 50, inboxWindow: 50 },
+    }
+    const bridge = createChatReplyBridge(bridgeCtx, commsCtx)
+    try {
+      const channelId = ChannelId(id)
+      const residentId = ResidentId('scout')
+      const sessionId = SessionId('sess-stream-1')
+      bridge.trackDelivery(channelId, residentId, sessionId)
+      const fakeSession = { id: sessionId }
+      const fakeAgent = { id: sessionId }
+
+      // turn/start sets thinking immediately.
+      bridgeCtx.emit('session/event', fakeSession as never, { seq: 1, type: 'turn/start', data: { turn: 1 } } as never)
+      expect(bridge.liveActivities(id)).toEqual([
+        expect.objectContaining({ agentId: 'scout', agentName: 'Scout', phase: 'thinking' }),
+      ])
+      expect(announcements.length).toBe(1)
+
+      // tool/start and tool/call set tool phase and label; tool/result returns to thinking.
+      bridgeCtx.emit('session/event', fakeSession as never, { seq: 2, type: 'tool/start', data: { name: 'read_file' } } as never)
+      expect(bridge.liveActivities(id)[0]).toMatchObject({ phase: 'tool', currentToolLabel: 'read_file' })
+      bridgeCtx.emit('session/event', fakeSession as never, { seq: 3, type: 'tool/end', data: {} } as never)
+      expect(bridge.liveActivities(id)[0]).toMatchObject({ phase: 'thinking' })
+      expect(bridge.liveActivities(id)[0]?.currentToolLabel).toBeUndefined()
+
+      // Rapid assistant/delta + agent/assistant-stream chunks accumulate partialText (capped at 600 chars) and debounce at 120ms.
+      const beforeStreamAnnouncements = announcements.length
+      bridgeCtx.emit('session/event', fakeSession as never, { seq: 4, type: 'assistant/delta', data: { delta: 'Hello ' } } as never)
+      bridgeCtx.emit('agent/assistant-stream', {
+        agent: fakeAgent,
+        frame: { type: 'chunk', attemptId: 'a1', revision: 1, index: 0, time: now, chunk: { type: 'text-delta', index: 0, text: 'world!' } },
+      } as never)
+      expect(bridge.liveActivities(id)[0]).toMatchObject({ phase: 'streaming', partialText: 'Hello world!' })
+      expect(announcements.length).toBe(beforeStreamAnnouncements)
+      vi.advanceTimersByTime(120)
+      expect(announcements.length).toBe(beforeStreamAnnouncements + 1)
+
+      // Long streaming text is capped to the trailing 600 characters.
+      const longChunk = 'x'.repeat(650)
+      bridgeCtx.emit('session/event', fakeSession as never, { seq: 5, type: 'assistant/stream', data: { text: longChunk } } as never)
+      expect(bridge.liveActivities(id)[0]?.partialText?.length).toBe(600)
+
+      // assistant/message clears liveActivity immediately and cancels the pending debounce timer.
+      const beforeMsgAnnouncements = announcements.length
+      bridgeCtx.emit('session/event', fakeSession as never, {
+        seq: 6,
+        type: 'assistant/message',
+        data: { message: { id: 'm-final', content: [{ type: 'text', text: 'Final answer' }] } },
+      } as never)
+      expect(bridge.liveActivities(id)).toEqual([])
+      expect(announcements.length).toBe(beforeMsgAnnouncements + 1)
+      vi.advanceTimersByTime(200)
+      expect(announcements.length).toBe(beforeMsgAnnouncements + 1)
+
+      // turn/error and agent/disposed clear liveActivity immediately.
+      bridgeCtx.emit('session/event', fakeSession as never, { seq: 7, type: 'turn/start', data: { turn: 2 } } as never)
+      expect(bridge.liveActivities(id)).toHaveLength(1)
+      bridgeCtx.emit('session/event', fakeSession as never, { seq: 8, type: 'turn/error', data: { turn: 2, error: 'boom' } } as never)
+      expect(bridge.liveActivities(id)).toEqual([])
+
+      bridgeCtx.emit('session/event', fakeSession as never, { seq: 9, type: 'assistant/delta', data: { delta: 'pending' } } as never)
+      expect(bridge.liveActivities(id)).toHaveLength(1)
+      bridgeCtx.emit('agent/disposed', { agent: fakeAgent } as never)
+      expect(bridge.liveActivities(id)).toEqual([])
+
+      // dispose clears any pending debounce timer safely.
+      bridgeCtx.emit('session/event', fakeSession as never, { seq: 10, type: 'assistant/delta', data: { delta: 'orphan' } } as never)
+      const beforeDisposeAnnouncements = announcements.length
+      bridge.dispose()
+      vi.advanceTimersByTime(300)
+      expect(announcements.length).toBe(beforeDisposeAnnouncements)
+      expect(bridge.liveActivities(id)).toEqual([])
+    } finally {
+      bridge.dispose()
+    }
   })
 })

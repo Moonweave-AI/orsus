@@ -5,7 +5,7 @@
 
 import { randomUUID } from 'node:crypto'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
-import type { HumanInboxService, InboxChange, MemberRef } from '@moonweaveai/dsh-experimental-human-inbox/types'
+import type { HumanInboxService, InboxChange, InboxItemId, InboxToolCall, MemberRef } from '@moonweaveai/dsh-experimental-human-inbox/types'
 import { ResidentId, type ActionClass, type AutonomyLevel, type ResidentView } from '@moonweaveai/dsh-experimental-resident/types'
 import { NativeCommandError, SpaceStateError, type default as SpaceRegistry, type UndoHandler } from '@moonweaveai/dsh-space'
 import type { TeamActivity } from '@moonweaveai/dsh-space/types'
@@ -43,7 +43,7 @@ export interface WorkspaceDomainLimits {
 /** Services the engine reads. The plugin wires them from the Context. */
 export interface WorkspaceDomainPorts {
   readonly space: Pick<SpaceRegistry, 'recordActivity' | 'undoActivity' | 'teamActivity' | 'listMembers'>
-  readonly inbox: Pick<HumanInboxService, 'post'>
+  readonly inbox: Pick<HumanInboxService, 'post'> & Partial<Pick<HumanInboxService, 'get'>>
   readonly domain: Domain<typeof workspaceDomainSpec>
   /** Reads a resident, or undefined for an unknown id. */
   readonly resident: (id: ResidentId) => Pick<ResidentView, 'state' | 'charter'> | undefined
@@ -56,6 +56,13 @@ export interface WorkspaceDomainPorts {
   readonly now: () => number
   readonly logger: { error(message: string, error?: unknown): void }
   readonly limits: WorkspaceDomainLimits
+  /** Optional callback to wake an idle originating agent session after an approved action has been applied. */
+  readonly wakeApproved?: (info: {
+    readonly itemId: string
+    readonly action: string
+    readonly actor: WorkspaceActor
+    readonly sessionId?: string
+  }) => Promise<void>
 }
 
 interface Registered {
@@ -67,6 +74,8 @@ interface ExecuteOptions {
   /** Human who approved this run; the replay of an approval sets it. */
   readonly approvedBy?: string
   readonly itemId?: string
+  /** Originating agent Session id when invoked from an agent tool call. */
+  readonly sessionId?: string
   /** False while an undo runs an inverse: the Space ledger writes the undo row itself. */
   readonly record: boolean
 }
@@ -91,6 +100,7 @@ export class WorkspaceDomain implements WorkspaceDomainService {
   private readonly actions = new Map<string, Registered>()
   private readonly sequences = new Map<string, number>()
   private readonly replays = new Set<Promise<void>>()
+  private readonly settlements = new Map<string, Promise<ActResult | undefined>>()
   private readonly settledObservers = new Set<(settled: SettledApproval) => Promise<void>>()
   private readonly epoch = randomUUID()
 
@@ -118,7 +128,11 @@ export class WorkspaceDomain implements WorkspaceDomainService {
 
   /** @inheritDoc */
   act(name: string, input: unknown, actor: WorkspaceActor, options: ActOptions = {}): Promise<ActResult> {
-    return this.execute(name, input, actor, { force: options.force === true, record: true })
+    return this.execute(name, input, actor, {
+      force: options.force === true,
+      record: true,
+      ...(options.sessionId === undefined ? {} : { sessionId: options.sessionId }),
+    })
   }
 
   /** @inheritDoc */
@@ -150,6 +164,16 @@ export class WorkspaceDomain implements WorkspaceDomainService {
   /** @inheritDoc */
   async flush(): Promise<void> {
     while (this.replays.size > 0) await Promise.allSettled([...this.replays])
+  }
+
+  /** @inheritDoc */
+  listKinds(): readonly string[] {
+    return [...this.kinds.keys()].sort()
+  }
+
+  /** @inheritDoc */
+  listActions(): readonly string[] {
+    return [...this.actions.keys()].sort()
   }
 
   /**
@@ -223,10 +247,41 @@ export class WorkspaceDomain implements WorkspaceDomainService {
     const requestId = item.basis.trigger?.startsWith(TRIGGER_PREFIX) === true ? item.basis.trigger.slice(TRIGGER_PREFIX.length) : undefined
     if (item.section !== WORKSPACE_ACTION_SECTION || requestId === undefined) return
     if (change.type !== 'decided' && change.type !== 'expired') return
-    const replay = this.settle(requestId, item.id, item.state, item.decision?.by, item.decision?.scope).catch((error: unknown) => {
+    if (this.settlements.has(item.id)) return
+    const settled = this.startSettle(requestId, item.id, item.state, item.decision?.by, item.decision?.scope)
+    const replay = settled.then(() => undefined, (error: unknown) => {
       this.ports.logger.error(`workspace-domain: settling approval '${item.id}' failed`, error)
     }).finally(() => { this.replays.delete(replay) })
     this.replays.add(replay)
+  }
+
+  /** @inheritDoc */
+  async settlePending(itemId: string, actor: WorkspaceActor): Promise<ActResult | undefined> {
+    const existing = this.settlements.get(itemId)
+    if (existing !== undefined) return await existing
+    const item = this.ports.inbox.get?.(itemId as InboxItemId)
+    if (item === undefined || item.section !== WORKSPACE_ACTION_SECTION) return undefined
+    const requestId = item.basis.trigger?.startsWith(TRIGGER_PREFIX) === true ? item.basis.trigger.slice(TRIGGER_PREFIX.length) : undefined
+    if (requestId === undefined) return undefined
+    const state = item.state === 'open' ? 'approved' : item.state
+    const decidedBy: MemberRef | undefined = item.decision?.by ?? (
+      state === 'approved'
+        ? (actor.kind === 'human' ? { kind: 'human', principal: actor.id } : { kind: 'agent', resident: ResidentId(actor.id) })
+        : undefined
+    )
+    return await this.startSettle(requestId, item.id, state, decidedBy, item.decision?.scope)
+  }
+
+  private startSettle(
+    requestId: string, itemId: string, state: string, decidedBy: MemberRef | undefined, scope: string | undefined,
+  ): Promise<ActResult | undefined> {
+    if (this.settlements.size >= 256) {
+      const oldest = this.settlements.keys().next().value
+      if (oldest !== undefined) this.settlements.delete(oldest)
+    }
+    const promise = this.settle(requestId, itemId, state, decidedBy, scope)
+    this.settlements.set(itemId, promise)
+    return promise
   }
 
   private adapter(kind: string): KindAdapter {
@@ -353,6 +408,7 @@ export class WorkspaceDomain implements WorkspaceDomainService {
     const record: PendingAction = {
       requestId, spaceId: actor.spaceId, action: name, input: json.data, actor, ask, target: plan.target, force: options.force, at: now,
       ...plan.capability === undefined ? {} : { capability: plan.capability },
+      ...options.sessionId === undefined ? {} : { sessionId: options.sessionId },
     }
     await this.ports.domain.transaction((tx) => { tx.table('pending').put(requestId, record) })
     let itemId: ApprovalItemId
@@ -363,6 +419,17 @@ export class WorkspaceDomain implements WorkspaceDomainService {
           ...plan.consequence === undefined ? [] : [plan.consequence.key]].join('\n'),
         basis: { trigger: `${TRIGGER_PREFIX}${requestId}` }, section: WORKSPACE_ACTION_SECTION,
         expiresAt: now + this.ports.limits.approvalTtlMinutes * 60_000,
+        ...plan.consequence === undefined ? {} : {
+          risk: { level: 'medium' as const, sandboxMode: 'workspace-write' as const, note: plan.consequence.key },
+        },
+        ...plan.capability === undefined ? {} : {
+          toolCall: {
+            sessionId: requestId as InboxToolCall['sessionId'],
+            callId: requestId as NonNullable<InboxToolCall['callId']>,
+            toolName: plan.capability,
+            arguments: JSON.stringify(json.data),
+          },
+        },
       })
       itemId = ApprovalItemId(item.id)
     } catch (error) {
@@ -380,13 +447,13 @@ export class WorkspaceDomain implements WorkspaceDomainService {
   /** Close the pending record of a settled approval: replay the action when a human approved it, record the denial otherwise. */
   private async settle(
     requestId: string, itemId: string, state: string, decidedBy: MemberRef | undefined, scope: string | undefined,
-  ): Promise<void> {
+  ): Promise<ActResult | undefined> {
     const record = await this.ports.domain.transaction((tx) => {
       const stored = tx.table('pending').get(requestId)
       tx.table('pending').delete(requestId)
       return stored
     })
-    if (record === undefined) return
+    if (record === undefined) return undefined
     const plan: Pick<ActionPlan, 'target'> = {
       target: {
         kind: record.target.kind,
@@ -410,17 +477,30 @@ export class WorkspaceDomain implements WorkspaceDomainService {
     }
     if (state !== 'approved' || decidedBy === undefined) {
       await this.log(record.action, record.actor, plan, { kind: 'sensitive', result: 'denied', text: reason('act.denied', { action: record.action }), itemId }, options)
-      return
+      return undefined
     }
     if (decidedBy.kind !== 'human') {
-      await this.log(record.action, record.actor, plan, { kind: 'never', result: 'refused', text: reason('act.approve-own', { action: record.action }), itemId }, options)
-      return
+      const text = reason('act.approve-own', { action: record.action })
+      await this.log(record.action, record.actor, plan, { kind: 'never', result: 'refused', text, itemId }, options)
+      return failure('forbidden', text)
     }
     const result = await this.execute(record.action, record.input, record.actor, { ...options, approvedBy: decidedBy.principal })
     if (!result.ok) {
       const text = reason('act.replay-failed', { action: record.action, detail: result.reason.key })
       await this.log(record.action, record.actor, plan, { kind: 'sensitive', result: 'refused', text, itemId }, options)
+    } else if (record.actor.kind === 'agent' && this.ports.wakeApproved !== undefined) {
+      try {
+        await this.ports.wakeApproved({
+          itemId,
+          action: record.action,
+          actor: record.actor,
+          ...(record.sessionId === undefined ? {} : { sessionId: record.sessionId }),
+        })
+      } catch (error) {
+        this.ports.logger.error(`workspace-domain: waking idle session for approved '${itemId}' failed`, error)
+      }
     }
+    return result
   }
 
   /** Check that every entity an inverse touches still has the revision the action left it with. */

@@ -4,6 +4,7 @@ import type {} from '@moonweaveai/dsh-api-remotes/client'
 import type {} from '@moonweaveai/dsh-api-session-controller/client'
 import type { ComposerChainProps } from '@moonweaveai/dsh-client-ui-conversation/client'
 import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
+import type { ToolCallId } from '@moonweaveai/dsh-llm'
 import type { SessionId } from '@moonweaveai/dsh-session/types'
 import type { PendingInteractionPublisher } from '@moonweaveai/dsh-client-ui-session/client'
 import type { TypertClientEventListener } from '@moonweaveai/dsh-typert-protocol'
@@ -12,13 +13,14 @@ import type { ShortcutCommandId } from '@moonweaveai/dsh-client-shortcuts/client
 import { ApprovalDecisionCard, ApprovalPanel } from './ApprovalPanel.tsx'
 import { ApprovalResolvedRow } from './ApprovalResolvedRow.tsx'
 import { ResolvedApprovals } from './resolved-approvals.ts'
-import { PendingApproval } from './contract/slots.ts'
+import { PendingApproval, type ApprovalDecision } from './contract/slots.ts'
 import { en, zh } from './locales.ts'
 
 export type {
   ApprovalComposerProps,
   ApprovalDecision,
   ApprovalDetailOwnerProps,
+  ApprovalGrantScope,
   ApprovalPresentationRequest,
   PendingApproval,
 } from './contract/slots.ts'
@@ -54,6 +56,105 @@ type ClientApprovalRequest = Parameters<ApprovalListener>[0]
 type ClientApprovalNext = Parameters<ApprovalListener>[1]
 type ClientApprovalOutcome = Awaited<ReturnType<ApprovalListener>>
 
+interface PendingApprovalSnapshotWire {
+  readonly requestId: string
+  readonly sessionId: SessionId
+  readonly rootSessionId: SessionId
+  readonly toolName: string
+  readonly callId?: ToolCallId
+  readonly reason?: string
+  readonly displayReason?: { readonly en: string; readonly [locale: string]: string }
+  readonly actorName?: string
+  readonly pluginId?: string
+  readonly capability?: string
+}
+
+interface OptionalWorkspaceStoreFace {
+  all(kind: string): readonly {
+    readonly id: string
+    readonly kind?: string
+    readonly name?: string
+    readonly sessionId?: string
+    readonly agent?: string
+  }[]
+  act(name: string, input: Readonly<Record<string, unknown>>): Promise<unknown>
+}
+
+function optionalWorkspaceStoreOf(ctx: ClientContext): OptionalWorkspaceStoreFace | undefined {
+  const candidate = ctx.get('workspaceStore' as never) as Partial<OptionalWorkspaceStoreFace> | undefined
+  if (candidate === undefined || typeof candidate.all !== 'function' || typeof candidate.act !== 'function') return undefined
+  return candidate as OptionalWorkspaceStoreFace
+}
+
+async function persistApprovalScopeGrant(
+  ctx: ClientContext,
+  pending: PendingApproval,
+  scope: 'session' | 'always',
+): Promise<void> {
+  const store = optionalWorkspaceStoreOf(ctx)
+  if (store === undefined) return
+  try {
+    const workSession = store.all('session').find(
+      item => item.sessionId === pending.sessionId || item.id === pending.sessionId,
+    )
+    const namedAgent = workSession?.agent !== undefined
+      ? undefined
+      : pending.actorName === undefined
+        ? undefined
+        : store.all('person').find(item => item.kind === 'agent' && item.name === pending.actorName)
+    const agentId = workSession?.agent ?? namedAgent?.id
+    if (agentId === undefined) return
+    await store.act('grantAllowance', {
+      agent: agentId,
+      capability: pending.capability ?? pending.toolName,
+      scope,
+      ...(scope === 'session' ? { session: pending.sessionId } : {}),
+    })
+    if (scope === 'always' && pending.pluginId !== undefined && pending.pluginId !== '') {
+      await store.act('setAccess', {
+        agent: agentId,
+        plugin: pending.pluginId,
+        level: 'write',
+      })
+    }
+  } catch {
+    // Best-effort grant persistence must never block resolving the live approval prompt.
+  }
+}
+
+interface PendingApprovalRemoteFace {
+  pendingApprovals?(
+    sessionId: SessionId,
+  ): Promise<{ readonly ok: true; readonly value: readonly PendingApprovalSnapshotWire[] } | { readonly ok: false }>
+  resolvePendingApproval?(
+    requestId: string,
+    outcome: ApprovalDecision,
+  ): Promise<{ readonly ok: true; readonly value: boolean } | { readonly ok: false }>
+  replayPendingApprovals?(sessionId: SessionId): Promise<{ readonly ok: true; readonly value: number } | { readonly ok: false }>
+}
+
+function pendingApprovalRemoteOf(remote: object): PendingApprovalRemoteFace | undefined {
+  if (!('permissionPresets' in remote)) return undefined
+  const presets = remote.permissionPresets
+  if (typeof presets !== 'object' || presets === null) return undefined
+  return presets as PendingApprovalRemoteFace
+}
+
+function requestIdentity(
+  sessionId: SessionId,
+  request: { readonly requestId?: string; readonly callId?: ToolCallId; readonly toolName: string },
+): string {
+  if (request.requestId !== undefined) return `id:${request.requestId}`
+  if (request.callId !== undefined) return `call:${sessionId}:${request.callId}`
+  return `tool:${sessionId}:${request.toolName}`
+}
+
+interface ActiveCard {
+  readonly pending: PendingApproval
+  readonly remove: () => void
+  readonly source: 'waterfall' | 'recovered'
+}
+
 /* jscpd:ignore-start -- Approval and Question intentionally mirror one Remote waterfall lifecycle. */
 /** Present one request until the user answers or its lifetime ends. */
 async function answerApproval(
@@ -63,9 +164,17 @@ async function answerApproval(
   next: ClientApprovalNext,
   registerPendingInteraction: PendingInteractionPublisher<PendingApproval>,
   resolved: ResolvedApprovals,
+  activeCards: Map<string, ActiveCard>,
 ): Promise<ClientApprovalOutcome> {
   const sessionId = ctx.sessions.scopeOf(owner)
   if (sessionId === undefined) return next()
+  const identity = requestIdentity(sessionId, request)
+  const prior = activeCards.get(identity)
+  if (prior !== undefined && prior.source === 'recovered') {
+    prior.remove()
+    prior.pending.abort(new Error('superseded by live approval request'))
+    activeCards.delete(identity)
+  }
   const pending = new PendingApproval(sessionId, {
     toolName: request.toolName,
     ...(request.callId === undefined
@@ -73,6 +182,9 @@ async function answerApproval(
       : { callId: request.callId }),
     ...(request.reason === undefined ? {} : { reason: request.reason }),
     ...(request.displayReason === undefined ? {} : { displayReason: request.displayReason }),
+    ...(request.actorName === undefined ? {} : { actorName: request.actorName }),
+    ...(request.pluginId === undefined ? {} : { pluginId: request.pluginId }),
+    ...(request.capability === undefined ? {} : { capability: request.capability }),
     ...(request.signal === undefined ? {} : { signal: request.signal }),
   })
   const completed = Promise.withResolvers<void>()
@@ -80,6 +192,8 @@ async function answerApproval(
     pending.delegate()
     await completed.promise
   })
+  const card: ActiveCard = { pending, remove, source: 'waterfall' }
+  activeCards.set(identity, card)
   try {
     try {
       const outcome = await pending.result
@@ -90,11 +204,142 @@ async function answerApproval(
       throw error
     }
   } finally {
+    if (activeCards.get(identity) === card) activeCards.delete(identity)
     remove()
     completed.resolve()
   }
 }
 /* jscpd:ignore-end */
+
+/**
+ * Reconcile pending Host approvals when a user attaches or navigates back to a Session,
+ * and dismiss live cards when the Session's activity projection reports zero open approvals.
+ */
+function syncPendingApprovals(
+  ctx: ClientContext,
+  registerPendingInteraction: PendingInteractionPublisher<PendingApproval>,
+  resolved: ResolvedApprovals,
+  activeCards: Map<string, ActiveCard>,
+): () => void {
+  const sessions = ctx.sessions
+  if (sessions.list === undefined || typeof sessions.list.subscribe !== 'function') return () => {}
+  const stopProjections = new Map<SessionId, () => void>()
+  const querying = new Set<SessionId>()
+  let disposed = false
+
+  const dismissSessionCards = (sessionId: SessionId, onlyRecovered: boolean): void => {
+    for (const [identity, card] of [...activeCards.entries()]) {
+      if (card.pending.sessionId !== sessionId) continue
+      if (onlyRecovered && card.source !== 'recovered') continue
+      activeCards.delete(identity)
+      card.remove()
+      card.pending.abort(new Error('approval settled externally'))
+    }
+  }
+
+  const recoverForSession = async (sessionId: SessionId): Promise<void> => {
+    if (disposed || querying.has(sessionId)) return
+    const remote = pendingApprovalRemoteOf(ctx.remote)
+    if (remote?.pendingApprovals === undefined) return
+    querying.add(sessionId)
+    try {
+      const response = await remote.pendingApprovals(sessionId)
+      if (disposed || !response.ok) return
+      const liveIds = new Set<string>()
+      for (const item of response.value) {
+        const displaySessionId = item.rootSessionId === sessionId ? sessionId : item.sessionId
+        const identity = requestIdentity(displaySessionId, item)
+        liveIds.add(identity)
+        if (activeCards.has(identity)) continue
+        const pending = new PendingApproval(displaySessionId, {
+          toolName: item.toolName,
+          ...(item.callId === undefined ? {} : { callId: item.callId }),
+          ...(item.reason === undefined ? {} : { reason: item.reason }),
+          ...(item.displayReason === undefined ? {} : { displayReason: item.displayReason }),
+          ...(item.actorName === undefined ? {} : { actorName: item.actorName }),
+          ...(item.pluginId === undefined ? {} : { pluginId: item.pluginId }),
+          ...(item.capability === undefined ? {} : { capability: item.capability }),
+        })
+        const remove = registerPendingInteraction(pending, async () => {
+          pending.abort(new Error('pending approval unloaded'))
+          await pending.result.catch(() => undefined)
+        })
+        const card: ActiveCard = { pending, remove, source: 'recovered' }
+        activeCards.set(identity, card)
+        void pending.result.then(async (outcome) => {
+          resolved.record(displaySessionId, { key: pending.key, toolName: pending.toolName, outcome, time: Date.now() })
+          if (remote.resolvePendingApproval !== undefined) {
+            await remote.resolvePendingApproval(item.requestId, outcome)
+          }
+        }, () => undefined).finally(() => {
+          if (activeCards.get(identity) === card) activeCards.delete(identity)
+          remove()
+        })
+      }
+      for (const [identity, card] of [...activeCards.entries()]) {
+        if (card.source === 'recovered' && card.pending.sessionId === sessionId && !liveIds.has(identity)) {
+          activeCards.delete(identity)
+          card.remove()
+          card.pending.abort(new Error('approval no longer pending'))
+        }
+      }
+    } catch {
+      // Transport or projection errors are non-fatal; the next session update retries cleanly.
+    } finally {
+      querying.delete(sessionId)
+    }
+  }
+
+  const reconcile = (): void => {
+    if (disposed) return
+    const snapshot = sessions.list.getSnapshot()
+    const byId = snapshot?.byId
+    if (byId === undefined) return
+    const bound = new Map(Object.values(byId).flatMap((summary) => {
+      const binding = sessions.binding(summary.id)
+      return binding === undefined ? [] : [[summary.id, binding] as const]
+    }))
+    for (const [sessionId, stop] of [...stopProjections.entries()]) {
+      if (bound.has(sessionId)) continue
+      stop()
+      stopProjections.delete(sessionId)
+      dismissSessionCards(sessionId, true)
+    }
+    for (const [sessionId, binding] of bound) {
+      if (stopProjections.has(sessionId)) continue
+      const activityFace = binding.session.projections?.faceOf?.('sessionActivity')
+      const onActivity = (): void => {
+        const view: unknown = activityFace?.getSnapshot()
+        const openApprovals = typeof view === 'object' && view !== null && 'openApprovals' in view && typeof view.openApprovals === 'number'
+          ? view.openApprovals
+          : undefined
+        if (openApprovals === 0) {
+          dismissSessionCards(sessionId, false)
+        } else if (openApprovals !== undefined && openApprovals > 0) {
+          void recoverForSession(sessionId)
+        }
+      }
+      const stopActivity = activityFace?.subscribe?.(onActivity) ?? (() => {})
+      stopProjections.set(sessionId, stopActivity)
+      void recoverForSession(sessionId)
+    }
+  }
+
+  reconcile()
+  const stopList = sessions.list.subscribe(reconcile)
+  return () => {
+    disposed = true
+    stopList()
+    for (const stop of stopProjections.values()) stop()
+    stopProjections.clear()
+    for (const [identity, card] of [...activeCards.entries()]) {
+      if (card.source !== 'recovered') continue
+      activeCards.delete(identity)
+      card.remove()
+      card.pending.abort(new Error('ui-approval disposed'))
+    }
+  }
+}
 
 /**
  * Install approval copy and the scoped waterfall consumer.
@@ -111,7 +356,7 @@ export function apply(ctx: ClientContext): void {
       bindings: [allowBinding], group: 'approval',
     }), 'ui-approval: fixed allow reference')
     scope.effect(() => scope.shortcuts.registerFixed({
-      id: 'approval.reject' as ShortcutCommandId, label: () => t('reject'), keys: ['Esc'], bindings: [{ code: 'Escape', modifiers: [] }], group: 'approval',
+      id: 'approval.reject' as ShortcutCommandId, label: () => t('reject'), keys: ['D'], bindings: [{ code: 'KeyD', modifiers: [] }], group: 'approval',
     }), 'ui-approval: fixed reject reference')
   })
   const registerPendingInteraction = ctx.uiSession.registerPendingInteraction<PendingApproval>(
@@ -125,12 +370,14 @@ export function apply(ctx: ClientContext): void {
     locale: NS,
     inject: () => ({
       resolveReason: (reason: NonNullable<PendingApproval['displayReason']>) => ctx.locale.resolveText(reason),
+      applyScopeGrant: (pending: PendingApproval, scope: 'session' | 'always') => persistApprovalScopeGrant(ctx, pending, scope),
     }),
     children: {
       'conversation.approval.detail': { kind: 'single', scope: 'session' },
     },
   }, ApprovalPanel))
   const resolved = new ResolvedApprovals()
+  const activeCards = new Map<string, ActiveCard>()
   ctx.slots.inject('conversation.composer.dock', () => ctx.slots.register({
     name: 'conversation.composer.dock',
     id: 'approval-resolved',
@@ -141,7 +388,11 @@ export function apply(ctx: ClientContext): void {
       dismiss: (sessionId: SessionId) => { resolved.dismiss(sessionId) },
     }),
   }, ApprovalResolvedRow))
+  ctx.effect(
+    () => syncPendingApprovals(ctx, registerPendingInteraction, resolved, activeCards),
+    'ui-approval: pending approval recovery',
+  )
   ctx.remote.$on('approval/request', function (request, next) {
-    return answerApproval(ctx, this, request, next, registerPendingInteraction, resolved)
+    return answerApproval(ctx, this, request, next, registerPendingInteraction, resolved, activeCards)
   })
 }

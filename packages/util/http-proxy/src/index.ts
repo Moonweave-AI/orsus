@@ -21,3 +21,7 @@ export {
   proxyRouteFor,
   type ProxyRoute,
 } from './install.ts'
+export {
+  detectSystemProxyEnv,
+  type SystemProxyExec,
+} from './system-proxy.ts'

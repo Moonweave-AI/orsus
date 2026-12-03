@@ -118,7 +118,7 @@ export function createElectronBuilderConfig(
   const packaged = resolveDesktopBuildCommit(env)
   return {
     appId,
-    protocols: [{ name: 'Cantilune', schemes: ['dsh'] }],
+    protocols: [{ name: 'Cantilune', schemes: ['cantilune'] }],
     extraMetadata: {
       dshDesktopAppId: appId,
       dshDesktopUpdateChannel: update?.channel ?? 'nightly',

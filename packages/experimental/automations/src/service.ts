@@ -627,7 +627,9 @@ export class AutomationsEngine implements AutomationsService {
     for (let depth = 0; cursor !== null && depth <= this.options.maxScopeDepth && !seen.has(cursor); depth += 1) {
       if (cursor === rule.scopePage) return true
       seen.add(cursor)
-      cursor = this.options.space.record(cursor)?.parentId ?? null
+      const snap = this.options.space.record(cursor)
+      if (snap?.spaceId === rule.scopePage) return true
+      cursor = snap?.parentId ?? null
     }
     return false
   }

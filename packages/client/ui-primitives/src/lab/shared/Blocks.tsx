@@ -14,10 +14,21 @@ import { usePanelDock } from './Overlay.tsx'
 /**
  * Content column frame, centered in the scroll area by default (`align="start"` pins left): read 720, wide 960, full = the whole area, bleed = edge to edge with no padding, work = left-aligned at the 24px frame inset (working pages such as Projects, Calendar, Org, Files). Title position rule: reading pages (read 720, wide 960) center the title with the column, so the title x is identical for every page with the same preset; working pages put the title at the frame inset. Only these two reading presets exist.
  * With `fullWidthToggle` and a `pageId`, the page's persisted Full width setting (see `usePageFullWidth`, `fullWidthEntry`) switches the column to full. The column recenters with a transition when the sidebar, a peek or a right panel changes the available width.
+ * When `footer` is supplied (including `null` to reserve the split layout without showing a footer yet), the body scrolls independently and the footer stays pinned flush to the bottom of the container.
  */
-export function PageFrame({ width = 'wide', align = 'center', pageId, fullWidthToggle, children, className, style }: { width?: 'read' | 'wide' | 'full' | 'bleed' | 'work' | undefined; align?: 'center' | 'start' | undefined; pageId?: string | undefined; fullWidthToggle?: boolean | undefined; children: ReactNode; className?: string | undefined; style?: CSSProperties | undefined }) {
+export function PageFrame({ width = 'wide', align = 'center', pageId, fullWidthToggle, footer, children, className, style }: { width?: 'read' | 'wide' | 'full' | 'bleed' | 'work' | undefined; align?: 'center' | 'start' | undefined; pageId?: string | undefined; fullWidthToggle?: boolean | undefined; footer?: ReactNode | undefined; children: ReactNode; className?: string | undefined; style?: CSSProperties | undefined }) {
   const fw = usePageFullWidth(pageId)
   const w = fullWidthToggle && pageId && fw.full && width !== 'bleed' ? 'full' : width
+  if (footer !== undefined) {
+    return (
+      <div className={cx(css.pageFrame, className)} style={style}>
+        <div className={css.pageFrameBody} data-page-scroll="">
+          <div className={css.pframe} data-w={w} data-align={align}>{children}</div>
+        </div>
+        {footer != null && <div className={css.pageFrameFooter}>{footer}</div>}
+      </div>
+    )
+  }
   return <div className={cx(css.pframe, className)} data-w={w} data-align={align} style={style}>{children}</div>
 }
 /** 44px rail/column header: 16/600 title, optional count, actions on the right. */
@@ -26,20 +37,21 @@ export function RailHeader({ title, count, actions }: { title: string; count?: n
 }
 
 /* ---------- Peek frame ---------- */
-/** Standard peek chrome: prev/next left; open-as-page, copy link, close right. `variant="panel"` omits prev/next (details and session panels). */
-export function PeekFrame({ title, variant = 'item', onClose, onPrev, onNext, onExpand, onCopy, actions, children }: { title?: string | undefined; variant?: 'item' | 'panel' | undefined; onClose?: (() => void) | undefined; onPrev?: (() => void) | undefined; onNext?: (() => void) | undefined; onExpand?: (() => void) | undefined; onCopy?: (() => void) | undefined; actions?: ReactNode | undefined; children: ReactNode }) {
+/** Standard peek chrome: prev/next left; open-as-page, copy link, close right. `variant="panel"` omits prev/next (details and session panels). Optional `footer` renders outside the scrollable body, pinned flush to the bottom. */
+export function PeekFrame({ title, variant = 'item', onClose, onPrev, onNext, onExpand, onCopy, actions, footer, children }: { title?: string | undefined; variant?: 'item' | 'panel' | undefined; onClose?: (() => void) | undefined; onPrev?: (() => void) | undefined; onNext?: (() => void) | undefined; onExpand?: (() => void) | undefined; onCopy?: (() => void) | undefined; actions?: ReactNode | undefined; footer?: ReactNode | undefined; children: ReactNode }) {
   const t = useLabT(); const dock = usePanelDock()
   return (
     <div className={css.peek}>
       <div className={css.peekH}>
         {variant === 'item' ? <><IconButton icon={ChevronUp} label={t('previous')} kbd="K" size="xs" onClick={onPrev} /><IconButton icon={ChevronDown} label={t('next')} kbd="J" size="xs" onClick={onNext} /></> : <span className={cx(css.tUi, css.c1)}>{title}</span>}
         <span className={css.grow} />{actions}
-        {dock && <IconButton icon={dock.docked ? PanelRightClose : Pin} label={dock.docked ? t('unpinFloatOverPage') : t('pinBesidePage')} size="xs" onClick={dock.toggle} />}
-        {onExpand && <IconButton icon={Maximize2} label={t('openAsPage')} size="xs" onClick={onExpand} />}
-        {onCopy && <IconButton icon={Copy} label={t('copyLink')} size="xs" onClick={onCopy} />}
-        <IconButton icon={X} label={t('close')} kbd="Esc" size="xs" onClick={onClose} />
+        {dock && <IconButton icon={dock.docked ? PanelRightClose : Pin} label={dock.docked ? t('unpinFloatOverPage') : t('pinBesidePage')} size="xs" align="end" onClick={dock.toggle} />}
+        {onExpand && <IconButton icon={Maximize2} label={t('openAsPage')} size="xs" align="end" onClick={onExpand} />}
+        {onCopy && <IconButton icon={Copy} label={t('copyLink')} size="xs" align="end" onClick={onCopy} />}
+        <IconButton icon={X} label={t('close')} kbd="Esc" size="xs" align="end" onClick={onClose} />
       </div>
       <div className={css.peekB}>{children}</div>
+      {footer != null && <div className={css.peekF}>{footer}</div>}
     </div>
   )
 }
@@ -75,7 +87,7 @@ export function ListRow({ leading, title, subtitle, meta, badges, trailing, acti
       <div className={cx(css.grow, css.col)} style={{ minWidth: 0 }}><span className={cx(css.tUi, css.c1, css.trunc)} style={{ fontWeight: unread ? 600 : 500 }}>{title}</span>{subtitle && <span className={cx(css.tUiReg, css.c3, css.trunc)}>{subtitle}</span>}</div>
       {badges && <span className={css.lrowBadges}>{badges}</span>}
       {actions && <span className={css.acts}>{actions}</span>}
-      {meta && <span className={cx(css.tCaption, css.c3, css.tnum)} style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{meta}</span>}
+      {meta && <span className={cx(css.tCaption, css.c3, css.tnum, css.lrowMeta)}>{meta}</span>}
       {trailing}
     </div>
   )

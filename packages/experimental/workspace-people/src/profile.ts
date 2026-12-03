@@ -39,6 +39,8 @@ export function profilePatchOf(input: ProfilePatch): ProfilePatch {
   return Object.fromEntries(KEYS.flatMap(key => input[key] === undefined ? [] : [[key, input[key]]]))
 }
 
+const INTERNAL_PROFILE_KEYS: ReadonlySet<string> = new Set(['autonomy', 'agentsPerm', 'createdBy', 'paused'])
+
 /**
  * Entity fields the profile adds to a person.
  * @param domain - the people storage domain.
@@ -47,7 +49,9 @@ export function profilePatchOf(input: ProfilePatch): ProfilePatch {
  */
 export function profileFields(domain: PeopleDomain, id: string): Record<string, JsonValue> {
   const entries: [string, JsonValue | undefined][] = Object.entries(domain.table('profile').get(id) ?? {})
-  return Object.fromEntries(entries.filter((entry): entry is [string, JsonValue] => entry[1] !== undefined))
+  return Object.fromEntries(
+    entries.filter((entry): entry is [string, JsonValue] => entry[1] !== undefined && !INTERNAL_PROFILE_KEYS.has(entry[0])),
+  )
 }
 
 /**
@@ -57,10 +61,19 @@ export function profileFields(domain: PeopleDomain, id: string): Record<string, 
  * @param patch - fields to set or clear.
  * @returns after the row is written; a profile left without fields is deleted.
  */
-export function writeProfile(domain: PeopleDomain, id: string, patch: ProfilePatch): Promise<void> {
+export function writeProfile(domain: PeopleDomain, id: string, patch: ProfilePatch & {
+  readonly autonomy?: 'ask' | 'auto' | 'full' | undefined
+  readonly agentsPerm?: 'read' | 'ask' | 'write' | undefined
+  readonly createdBy?: string | undefined
+  readonly paused?: boolean | undefined
+}): Promise<void> {
   return domain.transaction((tx) => {
     const merged = { ...tx.table('profile').get(id), ...patch }
-    const kept = Object.fromEntries(Object.entries(merged).filter(([, value]) => value !== undefined && value !== '' && value.length !== 0))
+    const kept = Object.fromEntries(Object.entries(merged).filter(([, value]) => {
+      if (value === undefined || value === '') return false
+      if (Array.isArray(value) && value.length === 0) return false
+      return true
+    }))
     if (Object.keys(kept).length === 0) tx.table('profile').delete(id)
     else tx.table('profile').put(id, kept)
   })

@@ -108,18 +108,16 @@ describe('item kinds', () => {
     expect(within(card).getByText('Changes the staging database')).toBeTruthy()
     expect(within(card).getByText('pnpm migrate')).toBeTruthy()
     expect(within(card).getByText('Writes data')).toBeTruthy()
-    expect(within(card).getByText('Medium risk')).toBeTruthy()
-    expect(within(card).getAllByRole('button').map(button => button.getAttribute('aria-label') ?? button.textContent)).toEqual(
-      expect.arrayContaining(['This time', 'This session', '1 hour', 'Always (charter change)']))
+    expect(within(card).getByText(/Medium risk|中风险/)).toBeTruthy()
+    expect(within(card).getByRole('button', { name: /Allow|允许/ })).toBeTruthy()
+    expect(within(card).getByRole('button', { name: /How long|有效期/ })).toBeTruthy()
   })
 
-  it('offers only once and always for a high-risk approval', () => {
+  it('offers no scope dropdown for a non-repeatable approval and keeps all scopes for high-risk repeatable items', () => {
     setup([item('a', { repeatable: false })], {}, 'a')
     const card = screen.getByRole('group', { name: 'Item a' })
-    expect(within(card).queryByRole('button', { name: 'This session' })).toBeNull()
-    expect(within(card).queryByRole('button', { name: '1 hour' })).toBeNull()
-    expect(within(card).getByRole('button', { name: 'Always (charter change)' })).toBeTruthy()
-    expect(scopesOf(item('x', { repeatable: true, risk: { level: 'high', note: '' } }))).toEqual(['once', 'always'])
+    expect(within(card).queryByRole('button', { name: /How long|有效期/ })).toBeNull()
+    expect(scopesOf(item('x', { repeatable: true, risk: { level: 'high', note: '' } }))).toEqual(['once', 'session', 'hour', 'always'])
   })
 
   it('renders a question with options and a free-text answer', async () => {
@@ -128,10 +126,9 @@ describe('item kinds', () => {
       questions: [{ id: 'q1', question: 'Region', header: 'Deploy', options: [{ label: 'EU' }, { label: 'US' }], multiSelect: false }],
     })], {}, 'q')
     expect(screen.getByText('Pick where to deploy.')).toBeTruthy()
-    const send = screen.getByRole('button', { name: 'Send' })
-    expect(send).toHaveProperty('disabled', true)
-    fireEvent.change(screen.getByRole('textbox', { name: 'Answer' }), { target: { value: ' Both ' } })
-    fireEvent.click(send)
+    const input = screen.getByPlaceholderText('Write your answer')
+    fireEvent.change(input, { target: { value: ' Both ' } })
+    fireEvent.submit(input.closest('form') as HTMLFormElement)
     await waitFor(() => { expect(calls.onAnswer).toHaveBeenCalledWith('q', { text: 'Both' }) })
   })
 
@@ -139,17 +136,17 @@ describe('item kinds', () => {
     const calls = setup([item('q', {
       kind: 'question', title: 'Which region?', questions: [{ id: 'q1', question: 'Region', options: [{ label: 'EU' }], multiSelect: false }],
     })], {}, 'q')
-    fireEvent.click(screen.getByRole('button', { name: 'EU' }))
+    fireEvent.click(screen.getByRole('button', { name: /EU/ }))
     await waitFor(() => { expect(calls.onAnswer).toHaveBeenCalledWith('q', { choice: 'EU' }) })
   })
 
   it('answers a decision and a review with approved or rejected', async () => {
     const calls = setup([item('d', { kind: 'decision', title: 'Ship it?' }), item('r', { kind: 'review', title: 'Review the task' })], {}, 'd')
-    fireEvent.click(screen.getByRole('button', { name: 'Yes, go ahead' }))
+    fireEvent.click(screen.getByRole('button', { name: /Yes, go ahead/ }))
     await waitFor(() => { expect(calls.onAnswer).toHaveBeenCalledWith('d', { choice: 'approved' }) })
     cleanup()
     const again = setup([item('r', { kind: 'review', title: 'Review the task' })], {}, 'r')
-    fireEvent.click(screen.getByRole('button', { name: 'Request changes' }))
+    fireEvent.click(screen.getByRole('button', { name: /Request changes/ }))
     await waitFor(() => { expect(again.onAnswer).toHaveBeenCalledWith('r', { choice: 'rejected' }) })
   })
 
@@ -195,18 +192,18 @@ describe('item kinds', () => {
 
 describe('decisions', () => {
   it.each([
-    ['This time', 'once'], ['This session', 'session'], ['1 hour', 'hour'], ['Always (charter change)', 'always'],
-  ] as const)('allows with the %s scope', async (label, scope) => {
+    [0, 'once'], [1, 'session'], [2, 'hour'], [3, 'always'],
+  ] as const)('allows with the %s scope from the split menu', async (idx, scope) => {
     const calls = setup([item('a'), item('b')], {}, 'a')
-    fireEvent.click(within(screen.getByRole('group', { name: 'Item a' })).getByRole('button', { name: label }))
-    if (scope === 'always') expect(screen.getByText(/Always changes this agent/)).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: /Allow/ }))
+    fireEvent.click(within(screen.getByRole('group', { name: 'Item a' })).getByRole('button', { name: /How long|有效期/ }))
+    const menuItems = screen.getAllByRole('menuitem')
+    fireEvent.click(menuItems[idx] as HTMLElement)
     await waitFor(() => { expect(calls.onAllow).toHaveBeenCalledWith('a', scope) })
     await waitFor(() => { expect(screen.getByRole('group', { name: 'Item b' })).toBeTruthy() })
   })
 
-  it('denies from the button and from the D key, and allows from Cmd+Enter', async () => {
-    const calls = setup([item('a', { at: NOW - 1000 }), item('b', { at: NOW - 2000 }), item('c', { at: NOW - 3000 })], {}, 'a')
+  it('denies from the button and from the D key, allows this session from Cmd+Enter, and supports Always allow', async () => {
+    const calls = setup([item('a', { at: NOW - 1000 }), item('b', { at: NOW - 2000 }), item('c', { at: NOW - 3000 }), item('d', { at: NOW - 4000 })], {}, 'a')
     fireEvent.click(screen.getByRole('button', { name: /Deny/ }))
     await waitFor(() => { expect(calls.onDeny).toHaveBeenCalledWith('a') })
     await screen.findByRole('group', { name: 'Item b' })
@@ -214,7 +211,10 @@ describe('decisions', () => {
     await waitFor(() => { expect(calls.onDeny).toHaveBeenCalledWith('b') })
     await screen.findByRole('group', { name: 'Item c' })
     fireEvent.keyDown(document, { key: 'Enter', metaKey: true })
-    await waitFor(() => { expect(calls.onAllow).toHaveBeenCalledWith('c', 'once') })
+    await waitFor(() => { expect(calls.onAllow).toHaveBeenCalledWith('c', 'session') })
+    await screen.findByRole('group', { name: 'Item d' })
+    fireEvent.click(screen.getByRole('button', { name: /Always allow/ }))
+    await waitFor(() => { expect(calls.onAllow).toHaveBeenCalledWith('d', 'always') })
   })
 
   it('reports a refused decision inline and keeps the item open', async () => {
@@ -257,7 +257,7 @@ describe('read marks, Later, and keys', () => {
   it('snoozes with a preset', async () => {
     const calls = setup([item('q', { kind: 'question', title: 'Which region?' })], {}, 'q')
     fireEvent.click(screen.getByRole('button', { name: 'Snooze' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'In 1 hour' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /In 1 hour/ }))
     await waitFor(() => { expect(calls.onSnooze).toHaveBeenCalledWith('q', NOW + 3_600_000) })
   })
 
@@ -286,7 +286,7 @@ describe('read marks, Later, and keys', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Wake now' }))
     await waitFor(() => { expect(calls.onSnooze).toHaveBeenCalledWith('q', null) })
     fireEvent.click(screen.getByRole('button', { name: 'Reschedule' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'In 1 hour' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /In 1 hour/ }))
     await waitFor(() => { expect(calls.onSnooze).toHaveBeenCalledWith('q', NOW + 3_600_000) })
   })
 

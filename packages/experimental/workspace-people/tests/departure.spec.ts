@@ -89,7 +89,22 @@ describe('removeMember departure', () => {
     expect(removed.ok).toBe(true)
     expect(objectives.updateObjective).toHaveBeenCalledWith('o-1', { owner: { kind: 'human', principal: owner } })
     expect(domain.get('role', EntityId(role), human(owner))).not.toHaveProperty('holder')
-    expect(changes.at(-1)?.patches.map(patch => `${patch.kind}:${patch.op}`).toSorted()).toEqual(['person:drop', 'role:put', 'team:put'])
+    expect(changes.at(-1)?.patches.map(patch => `${patch.kind}:${patch.op}`).toSorted()).toEqual(['person:put', 'role:put', 'team:put'])
+  })
+
+  it('hands off specific holdings and undoes only the exact transferred items', async () => {
+    const host = await fixture()
+    const { act, undo, human, owner, member, admin, domain } = host
+    const teamA = (await act('createTeam', { name: 'Alpha', owner: member }, human(owner))) as { value: string }
+    const roleA = (await act('createRole', { name: 'Builder', team: teamA.value, holder: member }, human(owner))) as { value: string }
+    const roleB = (await act('createRole', { name: 'Reviewer', team: teamA.value, holder: admin }, human(owner))) as { value: string }
+    const handed = await act('handoff', { from: member, to: admin }, human(owner))
+    expect(handed.ok).toBe(true)
+    expect(domain.get('role', EntityId(roleA.value), human(owner))).toMatchObject({ holder: admin })
+    expect(domain.get('role', EntityId(roleB.value), human(owner))).toMatchObject({ holder: admin })
+    expect((await undo(handed, human(owner))).ok).toBe(true)
+    expect(domain.get('role', EntityId(roleA.value), human(owner))).toMatchObject({ holder: member })
+    expect(domain.get('role', EntityId(roleB.value), human(owner))).toMatchObject({ holder: admin })
   })
 
   it('hands objectives to a named person instead of the actor', async () => {

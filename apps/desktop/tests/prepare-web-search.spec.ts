@@ -2,8 +2,9 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import yaml from 'js-yaml'
 import { prepareSearxngRuntime } from '../scripts/prepare-searxng-runtime.ts'
-import { desktopSearxngPortOpen, migrateDesktopWebSearchSettings, migrateWebSearchDocument, migrateWebSearchPatchText, startDesktopSearxng } from '../src/searxng-service.ts'
+import { DESKTOP_SEARXNG_SETTINGS, desktopSearxngPortOpen, migrateDesktopWebSearchSettings, migrateWebSearchDocument, migrateWebSearchPatchText, startDesktopSearxng } from '../src/searxng-service.ts'
 
 const homes: string[] = []
 
@@ -108,5 +109,17 @@ describe('startDesktopSearxng', () => {
       return
     }
     await expect(startDesktopSearxng({ home: root, dataDirectory: root, primaryRuntime: root })).rejects.toThrow('bundled SearXNG runtime is missing')
+  })
+
+  it('enables reliable search engines and disables broken defaults in DESKTOP_SEARXNG_SETTINGS', () => {
+    const parsed = yaml.load(DESKTOP_SEARXNG_SETTINGS) as {
+      engines?: Array<{ name: string; disabled: boolean }>
+    }
+    const byName = new Map((parsed.engines ?? []).map(engine => [engine.name, engine.disabled]))
+    expect(byName.get('yahoo')).toBe(false)
+    expect(byName.get('360search')).toBe(false)
+    for (const disabledEngine of ['duckduckgo', 'brave', 'google cse', 'wikidata', 'ahmia', 'torch']) {
+      expect(byName.get(disabledEngine)).toBe(true)
+    }
   })
 })

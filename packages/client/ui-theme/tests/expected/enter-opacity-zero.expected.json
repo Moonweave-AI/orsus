@@ -20,17 +20,22 @@
     "seat-char-in"
   ],
   "client/ui-primitives/src/lab/lab.module.css": [
-    "dlg-in",
+    "fade-in",
     "ovp-in",
     "ovp-dock",
     "pop-in",
     "num-pop",
     "check-pop",
     "enter",
-    "enter-pop"
+    "enter-pop",
+    "rp-pane"
   ],
   "experimental/client-ui-files/src/client/files.module.css": [
+    "fade-in",
     "fl-fade",
     "fl-dlg-in"
+  ],
+  "experimental/client-ui-work/src/client/projects/projects.module.css": [
+    "enter-pop"
   ]
 }

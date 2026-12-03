@@ -12,7 +12,7 @@
 .row[data-full-page] .rowText { padding-inline-end: 0; }
 .row[data-full-page] .title { font: var(--dsx-type-ui); }
 .row[data-full-page] .desc { font: var(--dsx-type-meta); }
-.row[data-full-page] .selector { margin-inline-end: min(10%, 80px); font: var(--dsx-type-ui-regular); }
+.row[data-full-page] .selector { font: var(--dsx-type-ui-regular); }
 
 .rowText {
   flex: 1;
@@ -39,6 +39,7 @@
 
 .selector {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 12px;
   height: 36px;
@@ -49,6 +50,7 @@
   font: inherit;
   font-size: 14px;
   line-height: 22px;
+  white-space: nowrap;
   color: var(--dsw-alias-label-primary);
   cursor: pointer;
 }

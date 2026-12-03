@@ -12,7 +12,7 @@ import {
 } from '../src/client/tool/models/tool-call-model.ts'
 import { ToolRow } from '../src/client/tool/components/ToolRow.tsx'
 import { GenericToolCard, type GenericToolCardProps } from '../src/client/tool/toolviews/GenericToolCard.tsx'
-import { zh } from '@moonweaveai/dsh-client-ui-conversation/src/client/locales.ts'
+import { en, zh } from '@moonweaveai/dsh-client-ui-conversation/src/client/locales.ts'
 import { PartialArguments } from '@moonweaveai/dsh-util-values'
 
 afterEach(() => {
@@ -319,6 +319,102 @@ describe('tool-call-model', () => {
       titleKey: 'tool.title.removeCordis',
       summary: 'dyn-2',
     })
+  })
+
+  it('classifies and titles v7 workspace, memory, bus, agent, feed, canti, and data tools in zh and en', () => {
+    const cases: readonly (readonly [string, string, string, string])[] = [
+      ['workspace_list', 'read', '查看工作区', 'List workspaces'],
+      ['workspace_get', 'read', '查看工作区详情', 'Read workspace'],
+      ['workspace_act', 'write', '执行工作区操作', 'Workspace action'],
+      ['workspace_activity', 'read', '查看工作区动态', 'Workspace activity'],
+      ['resident_charter_read', 'read', '读取章程', 'Read charter'],
+      ['memory_search', 'search', '搜索记忆', 'Search memory'],
+      ['memory_recall', 'search', '回忆记忆', 'Recall memory'],
+      ['memory_write', 'write', '写入记忆', 'Write memory'],
+      ['memory_store', 'write', '保存记忆', 'Store memory'],
+      ['memory_remember', 'write', '保存记忆', 'Store memory'],
+      ['memory_request_forget', 'write', '请求遗忘记忆', 'Request forget memory'],
+      ['bus_send', 'write', '发送总线消息', 'Send bus message'],
+      ['bus_list', 'read', '查看总线会话', 'List bus threads'],
+      ['bus_list_threads', 'read', '查看总线会话', 'List bus threads'],
+      ['bus_thread_read', 'read', '读取总线会话', 'Read bus thread'],
+      ['agent_create', 'write', '创建智能体', 'Create agent'],
+      ['agent_configure', 'write', '配置智能体', 'Configure agent'],
+      ['agent_retire', 'others', '停用智能体', 'Retire agent'],
+      ['agent_restore', 'others', '恢复智能体', 'Restore agent'],
+      ['canti_feed_search', 'search', '搜索订阅内容', 'Search feeds'],
+      ['canti_feed_read', 'read', '读取订阅内容', 'Read feed item'],
+      ['canti_space_query', 'search', '查询空间', 'Query space'],
+      ['canti_project_query', 'search', '查询项目', 'Query project'],
+      ['canti_task_query', 'search', '查询任务', 'Query tasks'],
+      ['canti_task_apply', 'write', '更新任务', 'Update task'],
+      ['canti_team_query', 'search', '查询团队', 'Query team'],
+      ['canti_content_find', 'search', '查找内容', 'Find content'],
+      ['canti_content_read', 'read', '读取内容', 'Read content'],
+      ['canti_content_edit', 'write', '编辑内容', 'Edit content'],
+      ['data_tree_query', 'search', '查询数据树', 'Query data tree'],
+      ['data_object_read', 'read', '读取数据对象', 'Read data object'],
+    ]
+    for (const [name, variant, zhTitle, enTitle] of cases) {
+      const model = toolRowModel(name, running({ name, argsRaw: '{}' }))
+      expect(model.variant).toBe(variant)
+      expect(zh[model.titleKey]).toBe(zhTitle)
+      expect(en[model.titleKey]).toBe(enTitle)
+    }
+  })
+
+  it('surfaces settled meta.summary when argument summary is empty or generic, while keeping specific args', () => {
+    expect(toolRowModel('workspace_list', result({
+      call: { name: 'workspace_list', argsRaw: '{}' },
+      meta: { summary: '3 workspaces\nsecond line' },
+    })).summary).toBe('3 workspaces')
+    expect(toolRowModel('workspace_list', result({
+      call: { name: 'workspace_list', argsRaw: '{"limit":10}' },
+      meta: { summary: '  2 items  ' },
+    })).summary).toBe('2 items')
+    expect(toolRowModel('workspace_list', result({
+      call: { name: 'workspace_list', argsRaw: '[1,2]' },
+      meta: { summary: 'from array' },
+    })).summary).toBe('from array')
+    expect(toolRowModel('workspace_list', result({
+      call: null,
+      meta: { summary: 'windowless summary' },
+    })).summary).toBe('windowless summary')
+    expect(toolRowModel('custom_tool', result({
+      call: { name: 'custom_tool', argsRaw: '{}' },
+      meta: { summary: 'done 4 records' },
+    })).summary).toBe('custom_tool · done 4 records')
+    // Specific argument summaries stay intact when present.
+    expect(toolRowModel('memory_search', result({
+      call: { name: 'memory_search', argsRaw: '{"query":"deploy freeze"}' },
+      meta: { summary: '2 matches' },
+    })).summary).toBe('deploy freeze')
+    // Malformed, non-string, or blank meta.summary falls back to the raw base.
+    for (const meta of [undefined, null, [], { summary: 42 }, { summary: '   \nignored' }]) {
+      expect(toolRowModel('workspace_list', result({
+        call: { name: 'workspace_list', argsRaw: '{}' },
+        meta,
+      })).summary).toBe('{}')
+    }
+  })
+
+  it('pretty-formats valid JSON objects and arrays in resultText without mangling invalid or error summaries', () => {
+    expect(resultText(result({
+      content: [{ type: 'text', text: '{"items":[{"id":"w1"}]}' }],
+    }))).toBe('{\n  "items": [\n    {\n      "id": "w1"\n    }\n  ]\n}')
+    expect(resultText(result({
+      content: [{ type: 'text', text: ' [1,2] ' }],
+    }))).toBe('[\n  1,\n  2\n]')
+    expect(resultText(result({
+      content: [{ type: 'text', text: '{not json}' }],
+    }))).toBe('{not json}')
+    const jsonError = result({
+      content: [{ type: 'text', text: '{"code":"DENIED","message":"no access"}' }],
+      isError: true,
+    })
+    const model = toolRowModel('workspace_act', jsonError)
+    expect(model.output).toBe('{\n  "code": "DENIED",\n  "message": "no access"\n}')
+    expect(model.errorSummary).toBe('{"code":"DENIED","message":"no access"}')
   })
 })
 

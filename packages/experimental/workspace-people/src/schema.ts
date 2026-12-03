@@ -6,7 +6,21 @@
  */
 
 import { z } from 'zod'
+import { normalizeAutonomyMode, type AutonomyMode } from '@moonweaveai/dsh-experimental-resident'
 import { defineDomain, domainTable } from '@moonweaveai/dsh-storage-domain'
+
+/**
+ * Validated autonomy mode schema that normalizes canonical (`ask` | `auto` | `full`) and legacy persisted strings
+ * (`manual`, `supervised`, `l1`, `l2`, `l3`, `guided`, `autonomous`, `full-auto`, `danger-full-access`, etc.).
+ */
+export const autonomyModeSchema: z.ZodType<AutonomyMode, string> = z.string().transform((value, ctx) => {
+  const normalized = normalizeAutonomyMode(value)
+  if (normalized === undefined) {
+    ctx.addIssue({ code: 'custom', message: `Unsupported autonomy mode '${value}'.` })
+    return z.NEVER
+  }
+  return normalized
+})
 
 /** Revision counter of one entity, keyed `<kind>:<id>`. It rises by one with every action of this package. */
 export const revSchema = z.object({ rev: z.number().int().positive() })
@@ -49,14 +63,20 @@ export const profileSchema = z.object({
   email: z.email().optional(),
   duties: z.array(dutySchema).max(50).optional(),
   /** The agent's own autonomy choice; absent means it follows the workspace default. */
-  autonomy: z.enum(['ask', 'full']).optional(),
+  autonomy: autonomyModeSchema.optional(),
+  /** The agent's first-class permission level for the `agents` capability. */
+  agentsPerm: z.enum(['read', 'ask', 'write']).optional(),
+  /** Actor who created the agent. */
+  createdBy: z.string().min(1).optional(),
+  /** Fallback paused state when the duties service is absent. */
+  paused: z.boolean().optional(),
 })
 
 /** Stored value of {@link profileSchema}. */
 export type ProfileRecord = z.infer<typeof profileSchema>
 
 /** A workspace setting this package owns: the default autonomy of agents without an override of their own. */
-export const settingSchema = z.object({ autonomy: z.enum(['ask', 'full']) })
+export const settingSchema = z.object({ autonomy: autonomyModeSchema })
 
 /** Stored value of {@link settingSchema}. */
 export type SettingRecord = z.infer<typeof settingSchema>
@@ -71,6 +91,19 @@ export const connectorSchema = z.object({
 
 /** Stored value of {@link connectorSchema}. */
 export type ConnectorRecord = z.infer<typeof connectorSchema>
+
+/** Durable workspace configuration of an MCP connector when no live MCP manager owns it. */
+export const connectorConfigSchema = z.object({
+  name: z.string().min(1).max(120),
+  auth: z.enum(['oauth', 'apikey', 'local']).optional(),
+  target: z.string().max(1000).optional(),
+  enabled: z.boolean(),
+  removed: z.boolean().optional(),
+  updatedAt: z.number().int().nonnegative(),
+})
+
+/** Stored value of {@link connectorConfigSchema}. */
+export type ConnectorConfigRecord = z.infer<typeof connectorConfigSchema>
 
 /** A bilingual text as the lab stores it: Chinese first, English second. */
 const bilingual = z.tuple([z.string().max(200), z.string().max(200)])
@@ -109,11 +142,25 @@ export const credentialSchema = z.object({
 /** Stored value of {@link credentialSchema}. */
 export type CredentialRecord = z.infer<typeof credentialSchema>
 
-/** A retired agent that was purged: the person kind no longer serves it, while its journal stays with the resident. */
+/** A retired agent or removed member that was purged: the person kind no longer serves it. */
 export const purgedSchema = z.object({ at: z.number().int().nonnegative(), by: z.string().min(1) })
 
 /** Stored value of {@link purgedSchema}. */
 export type PurgedRecord = z.infer<typeof purgedSchema>
+
+/** A removed human member retained with `status: 'removed'` until restored or purged. */
+export const removedMemberSchema = z.object({
+  spaceId: z.string().min(1),
+  principalId: z.string().min(1),
+  name: z.string().min(1),
+  email: z.string().min(1).optional(),
+  role: z.enum(['owner', 'admin', 'member', 'guest']),
+  removedBy: z.string().min(1),
+  removedAt: z.number().int().nonnegative(),
+})
+
+/** Stored value of {@link removedMemberSchema}. */
+export type RemovedMemberRecord = z.infer<typeof removedMemberSchema>
 
 /** Storage domain of the people kinds. */
 export const peopleDomainSpec = defineDomain({
@@ -125,8 +172,10 @@ export const peopleDomainSpec = defineDomain({
     profile: domainTable<string, ProfileRecord>(profileSchema),
     setting: domainTable<string, SettingRecord>(settingSchema),
     connector: domainTable<string, ConnectorRecord>(connectorSchema),
+    connector_config: domainTable<string, ConnectorConfigRecord>(connectorConfigSchema),
     skill: domainTable<string, SkillRecord>(skillSchema),
     credential: domainTable<string, CredentialRecord>(credentialSchema),
     purged: domainTable<string, PurgedRecord>(purgedSchema),
+    removed: domainTable<string, RemovedMemberRecord>(removedMemberSchema),
   },
 })

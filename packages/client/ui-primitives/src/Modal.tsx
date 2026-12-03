@@ -24,6 +24,8 @@ interface ModalBaseProps {
   shortcutModal?: string
   onKeyDownCapture?: KeyboardEventHandler<HTMLDivElement>
   placement?: 'center' | 'end' | 'palette'
+  /** Whether a headless modal renders the enclosing dialog trail above its children (default false). */
+  showTrail?: boolean | undefined
 }
 
 type ModalProps = ModalBaseProps & (
@@ -60,12 +62,13 @@ type ModalProps = ModalBaseProps & (
  * dialogs block application commands unless their owner allows the "other" scope.
  * @param props.headless - render children directly in the card (no default
  * header/close/body chrome); mask, card, Escape, and aria-label remain.
+ * @param props.showTrail - render the dialog trail bar in headless mode (default false).
  * @param props.onKeyDownCapture - handle a nested dialog's keys before the document Escape listeners.
  * @returns null when closed; otherwise the overlay tree.
  */
 export function Modal({
   open, onClose, title, closeLabel, description, children, footer, className, contentClassName, style,
-  onKeyDownCapture, headless = false, shortcutModal, placement = 'center',
+  onKeyDownCapture, headless = false, shortcutModal, placement = 'center', showTrail = false,
 }: ModalProps) {
   const dialog = useRef<HTMLDivElement>(null)
   const rightPanel = useContext(RightPanelContext)
@@ -177,7 +180,7 @@ export function Modal({
       >
         <DialogScopeContext.Provider value={scope}>
           {headless
-            ? <>{placement !== 'palette' && trail?.renderTrail(id)}{children}</>
+            ? <>{showTrail === true && placement !== 'palette' && trail?.renderTrail(id)}{children}</>
             : (
               <>
                 <div className={clsx(css.content, contentClassName)}>

@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
+import { SessionId } from '@moonweaveai/dsh-session'
 import {
   CharterRevisionConflict, DutyId, ResidentArchived, ResidentId, ResidentInputInvalid, ResidentLimitReached,
-  ResidentNotFound, ResidentThreadsUnavailable, TopicKey,
+  ResidentNotFound, ResidentSessionUnbound, ResidentThreadsUnavailable, TopicKey,
 } from '../src/index.ts'
 import type { ResidentChange } from '../src/index.ts'
 import * as residentPlugin from '../src/index.ts'
@@ -386,4 +387,29 @@ it('requires tool-policy dependencies and refuses an unresolved triage route', a
   await expect(ctx.residentTriage.resolveModel({ model: 'mock' })).rejects.toThrow('Resident triage needs an LLM runtime')
   await expect(ctx.residentTriage.resolveModel({ provider: 'mock', model: 'mock' }))
     .rejects.toThrow('Resident triage needs an LLM runtime')
+})
+
+describe('external Session bindings', () => {
+  it('resolves charterForSession for an active resident bound via registerSessionBinding and refuses unbound or archived residents', async () => {
+    const { ctx } = await boot(await makeRoot())
+    const ada = await ctx.residents.provision(provisionRequest('Ada'), approval)
+    const workSession = SessionId('work-session-1')
+    const unboundSession = SessionId('unbound-session-1')
+
+    expect(() => ctx.residentCharters.charterForSession(unboundSession)).toThrow(ResidentSessionUnbound)
+    expect(() => ctx.residentCharters.charterForSession(workSession)).toThrow(ResidentSessionUnbound)
+
+    const release = ctx.residentBindings.registerSessionBinding!(workSession, ada.id)
+    expect(ctx.residentCharters.charterForSession(workSession)).toEqual(ada.charter)
+
+    await ctx.residents.archive(ada.id, { ...approval, requestId: 'archive-ada' })
+    expect(() => ctx.residentCharters.charterForSession(workSession)).toThrow(ResidentSessionUnbound)
+
+    release()
+    const ben = await ctx.residents.provision(provisionRequest('Ben'), approval)
+    const releaseBen = ctx.residentBindings.registerSessionBinding!(workSession, ben.id)
+    expect(ctx.residentCharters.charterForSession(workSession)).toEqual(ben.charter)
+    releaseBen()
+    expect(() => ctx.residentCharters.charterForSession(workSession)).toThrow(ResidentSessionUnbound)
+  })
 })

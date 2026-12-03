@@ -395,3 +395,152 @@ describe('host entry and domain edge cases', () => {
     await h.dispose()
   })
 })
+
+describe('workspace-work, workspace-people, and watch integration', () => {
+  it('queries task, project, run, session, and person kinds, defaults unknown who to human, wires capture to createTask/createProject, and announces home on upstream changes', async () => {
+    const h = await boot()
+    const actor = h.human(h.owner)
+    const todayDay = Math.floor(NOW.getTime() / 86_400_000)
+
+    const workProjects: Array<Record<string, unknown>> = [
+      { id: 'proj-1', rev: 1, name: 'Launch', status: 'active' },
+    ]
+    const workTasks: Array<Record<string, unknown>> = [
+      { id: 'CAN-1', rev: 1, title: 'Ship v7', status: 'progress', assignee: 'scout', project: 'proj-1', due: todayDay },
+      { id: 'CAN-2', rev: 1, title: 'Write docs', status: 'todo', assignee: h.owner, project: 'proj-1', due: todayDay + 3 },
+      { id: 'CAN-3', rev: 1, title: 'Old overdue', status: 'todo', assignee: 'external-human', project: 'proj-1', due: todayDay - 1 },
+      { id: 'CAN-4', rev: 1, title: 'Done item', status: 'done', assignee: null, project: 'proj-1', due: todayDay },
+      { id: 'CAN-5', rev: 1, title: 'Trashed item', status: 'todo', trashed: true, project: 'proj-1', due: todayDay },
+    ]
+    const workRuns: Array<Record<string, unknown>> = [
+      { id: 'run-live', rev: 1, title: 'Live run', task: 'CAN-1', session: 'ses-1', status: 'running', startedAt: NOW.getTime() - 1000 },
+      { id: 'run-done', rev: 1, title: 'Finished run', status: 'done', startedAt: NOW.getTime() - HOUR },
+      { id: 'run-stop', rev: 1, title: 'Stopped run', status: 'stopped', startedAt: NOW.getTime() - 2 * HOUR },
+    ]
+    const workSessions: Array<Record<string, unknown>> = [
+      { id: 'ses-1', rev: 1, title: 'Linked', status: 'running' },
+      { id: 'ses-2', rev: 1, title: 'Standalone', status: 'running' },
+    ]
+    const workPeople: Array<Record<string, unknown>> = [
+      { id: h.owner, rev: 1, kind: 'human', name: 'Ada Lovelace', status: 'active', role: 'admin' },
+      { id: h.member, rev: 1, kind: 'human', name: 'Bo', status: 'active', role: 'member' },
+      { id: 'scout', rev: 1, kind: 'agent', name: 'Scout', status: 'active' },
+    ]
+
+    h.domain.registerKind('project', { list: () => ({ items: workProjects as never, nextCursor: null }), get: () => undefined })
+    h.domain.registerKind('task', { list: () => ({ items: workTasks as never, nextCursor: null }), get: () => undefined })
+    h.domain.registerKind('run', { list: () => ({ items: workRuns as never, nextCursor: null }), get: () => undefined })
+    h.domain.registerKind('session', { list: () => ({ items: workSessions as never, nextCursor: null }), get: () => undefined })
+    h.domain.registerKind('person', { list: () => ({ items: workPeople as never, nextCursor: null }), get: () => undefined })
+
+    const createdTasks: unknown[] = []
+    const createdProjects: unknown[] = []
+    const deletedTasks: unknown[] = []
+    const purgedProjects: unknown[] = []
+    const { z } = await import('zod')
+    h.domain.registerAction('createProject', {
+      authority: 'routine',
+      input: z.object({ name: z.string() }),
+      plan: input => ({
+        target: { kind: 'project', id: 'p-new' as never, label: input.name },
+        text: { key: 'project.created' },
+        apply: async () => {
+          const id = `proj-${workProjects.length + 1}`
+          workProjects.push({ id, rev: 1, name: input.name, status: 'active' })
+          createdProjects.push(input)
+          return { value: id, patches: [{ kind: 'project', id: id as never, rev: 1, op: 'put' }] }
+        },
+      }),
+    })
+    h.domain.registerAction('purgeProject', {
+      authority: 'routine',
+      input: z.object({ id: z.string() }),
+      plan: input => ({
+        target: { kind: 'project', id: input.id as never },
+        text: { key: 'project.purged' },
+        apply: async () => {
+          purgedProjects.push(input.id)
+          return { value: null, patches: [{ kind: 'project', id: input.id as never, rev: 2, op: 'drop' }] }
+        },
+      }),
+    })
+    h.domain.registerAction('createTask', {
+      authority: 'routine',
+      input: z.object({ title: z.string(), project: z.string(), assignee: z.string().optional(), due: z.number().optional() }),
+      plan: input => ({
+        target: { kind: 'task', id: 'CAN-99' as never, label: input.title },
+        text: { key: 'task.created' },
+        apply: async () => {
+          const id = `CAN-${workTasks.length + 1}`
+          workTasks.push({ id, rev: 1, title: input.title, status: 'todo', assignee: input.assignee ?? null, project: input.project, due: input.due ?? null })
+          createdTasks.push(input)
+          return { value: id, patches: [{ kind: 'task', id: id as never, rev: 1, op: 'put' }] }
+        },
+      }),
+    })
+    h.domain.registerAction('deleteTask', {
+      authority: 'routine',
+      input: z.object({ id: z.string() }),
+      plan: input => ({
+        target: { kind: 'task', id: input.id as never },
+        text: { key: 'task.deleted' },
+        apply: async () => {
+          deletedTasks.push(input.id)
+          return { value: null, patches: [{ kind: 'task', id: input.id as never, rev: 2, op: 'put' }] }
+        },
+      }),
+    })
+
+    // Mark away seen so away summary runs against workRuns + activity.
+    applied(await h.act('markAwaySeen', { at: NOW.getTime() - 5 * HOUR }, actor))
+    const home = h.home(actor)!
+    expect(home.viewerName).toBe('Ada Lovelace')
+    expect(home.running).toBe(2) // run-live (linked to ses-1) + ses-2
+    expect(home.today.find(row => row.id === 'CAN-1')).toMatchObject({ running: true, key: 'CAN-1', who: { id: 'scout', name: 'Scout', kind: 'agent' } })
+    expect(home.today.find(row => row.id === 'CAN-3')).toMatchObject({ who: { id: 'external-human', name: 'external-human', kind: 'human' } })
+    expect(home.later.map(row => row.id)).toEqual(['CAN-2'])
+    expect(home.away).toEqual([
+      { id: 'run-done', title: 'Finished run', outcome: 'finished', endedAt: NOW.getTime() - HOUR },
+      { id: 'run-stop', title: 'Stopped run', outcome: 'failed', endedAt: NOW.getTime() - 2 * HOUR },
+    ])
+    expect(home.choices.projects).toEqual([{ id: 'proj-1', title: 'Launch' }])
+    expect(home.choices.people.map(p => p.name)).toEqual(['Ada Lovelace', 'Bo'])
+    expect(home.choices.agents).toEqual([{ id: 'scout', name: 'Scout', role: 'Analyst' }])
+    expect(home.onboarding.steps.every(step => step.id === 'folder' ? !step.done : step.done)).toBe(true)
+
+    // Watch announces 'home' when upstream kinds change.
+    const announced: string[] = []
+    const stopWatch = h.domain.watch((change) => {
+      for (const patch of change.patches) {
+        if (patch.kind === 'home') announced.push(patch.id)
+      }
+    })
+    h.domain.announce(h.space.id, [{ kind: 'task', id: 'CAN-1' as never, rev: 2, op: 'put' }])
+    expect(announced).toContain(h.owner)
+    expect(announced).toContain(h.member)
+    stopWatch()
+
+    // Capture task delegates to createTask (auto-creating Inbox project when missing) and undoes via deleteTask.
+    const capTask = applied<{ id: string; source: string }>(await h.act('capture', {
+      title: 'Follow up',
+      assignee: { kind: 'agent', id: 'scout' },
+      due: new Date(NOW.getTime() + HOUR).toISOString(),
+    }, actor))
+    expect(capTask.value.source).toBe('work')
+    expect(createdProjects).toEqual([{ name: 'Inbox' }])
+    expect(createdTasks).toHaveLength(1)
+    expect((await h.domain.undo(capTask.id, actor)).ok).toBe(true)
+    expect(deletedTasks).toEqual([capTask.value.id])
+
+    // Capture with unknown projectId in workspace-work is refused.
+    expect(await h.act('capture', { title: 'Bad proj', projectId: 'nope' }, actor)).toMatchObject({ ok: false, reason: { key: 'home.project-unknown' } })
+
+    // Capture project delegates to createProject and undoes via purgeProject.
+    const capProj = applied<{ id: string; source: string }>(await h.act('capture', { kind: 'project', title: 'Q4 Plan' }, actor))
+    expect(capProj.value.source).toBe('work')
+    expect((await h.domain.undo(capProj.id, actor)).ok).toBe(true)
+    expect(purgedProjects).toEqual([capProj.value.id])
+
+    await h.dispose()
+  })
+})

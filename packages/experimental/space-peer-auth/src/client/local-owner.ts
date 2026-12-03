@@ -36,11 +36,13 @@ export interface LocalOwnerGeneration {
  * @param lifetime - ends the binding and every pending lookup.
  * @param watch - Observe changes to Space membership or the locally bound organization.
  * @param availability - Connection lifecycle used to revoke retained presentation when the transport stops.
+ * @param requestSelectSpace - optional Host request that switches the active local or account owner Space binding.
  * @returns the binding for the Space client's member access.
  */
 export function createLocalOwnerBinding(
   generation: LocalOwnerGeneration, remote: LocalOwnerRemote, lifetime: AbortSignal, watch?: (refresh: () => void) => () => void,
   availability?: ConnectionHandle['state'],
+  requestSelectSpace?: (spaceId: string, signal: AbortSignal) => Promise<SpaceLocalOwnerResult | undefined>,
 ): SpaceLocalOwnerBinding {
   const listeners = new Set<() => void>()
   let lookup: AbortController | undefined
@@ -136,11 +138,41 @@ export function createLocalOwnerBinding(
     }, { once: true })
     resolve()
   }
+  const selectSpace = async (spaceId: string): Promise<void> => {
+    if (lifetime.aborted || generation.getSnapshot() === undefined) return
+    if (lease?.owner.spaceId === spaceId && !lease.signal.aborted) return
+    if (requestSelectSpace === undefined) {
+      resolve()
+      return
+    }
+    const own = new AbortController()
+    const combined = AbortSignal.any([own.signal, lifetime])
+    try {
+      const selected = await requestSelectSpace(spaceId, combined)
+      if (own.signal.aborted || lifetime.aborted || generation.getSnapshot() === undefined) return
+      if (selected?.owner != null) {
+        end(false)
+        const nextLease = new AbortController()
+        lookup = nextLease
+        confirmIdentity(selected.owner)
+        lease = { owner: selected.owner, signal: nextLease.signal }
+        presentation = { owner: selected.owner, token: {} }
+        notify()
+        return
+      }
+    } catch (error: unknown) {
+      if (!own.signal.aborted && !lifetime.aborted) {
+        console.error('[space-peer-auth] active Space switch failed', error)
+      }
+    }
+    resolve()
+  }
   return {
     getSnapshot: spaceId => lease?.owner.spaceId === spaceId ? lease.signal : undefined,
     getPrincipalId: spaceId => lease?.owner.spaceId === spaceId ? lease.owner.principalId : undefined,
     getIdentity: spaceId => identity?.owner.spaceId === spaceId ? identity.end.signal : undefined,
     getPresentation: spaceId => presentation?.owner.spaceId === spaceId ? presentation.token : undefined,
+    selectSpace,
     subscribe: (listener) => {
       listeners.add(listener)
       return () => { listeners.delete(listener) }

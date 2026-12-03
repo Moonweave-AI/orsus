@@ -6,14 +6,32 @@
  */
 
 import { lab } from '@moonweaveai/dsh-client-ui-primitives'
+import type { ModelCatalog } from '@moonweaveai/dsh-api-remotes/client'
 import type { EntityOf, KindView, Source, StoreResult, WorkspaceStore } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
 import { brandString } from '@moonweaveai/dsh-brand'
-import type { ActivityEntry, EntityId, I18nText } from '@moonweaveai/dsh-experimental-workspace-domain/types'
+import type { ActivityEntry, ActivityId, EntityId, I18nText } from '@moonweaveai/dsh-experimental-workspace-domain/types'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
-import type { PeopleKey } from './locales.ts'
+import type { PeopleKey, PeopleT } from './locales.ts'
 import type { AllowanceEntity, Duty, PersonEntity, RoleEntity, TeamEntity } from './types.ts'
 
 type EntityView<K extends 'person' | 'team' | 'role' | 'allowance'> = KindView<EntityOf<K>>
+
+/** One selectable model route from the Host model catalog. */
+export interface ModelOption {
+  readonly id: string
+  readonly label: string
+  readonly provider: string
+}
+
+/** Loads the Host model catalog when the session remote is connected. */
+export type ModelCatalogLoader = () => Promise<{ readonly ok: true; readonly value: ModelCatalog } | { readonly ok: false }>
+
+/** An open org-scoped approval waiting in the Inbox. */
+export interface OrgApproval {
+  readonly id: string
+  readonly agent: string
+  readonly title: string
+}
 
 /** What the organization page reads. */
 export interface OrgModel {
@@ -23,6 +41,12 @@ export interface OrgModel {
   readonly roles: readonly RoleEntity[]
   /** Allowances of every agent; empty until {@link OrgController.loadAllowances} ran. */
   readonly allowances: readonly AllowanceEntity[]
+  /** Open org-scoped approvals waiting in the Inbox. */
+  readonly approvals?: readonly OrgApproval[]
+  /** Live model routes available from the Host catalog. */
+  readonly modelOptions?: readonly ModelOption[]
+  /** Workspace default model route (`provider/model`), when available. */
+  readonly defaultModel?: string | undefined
   /** False while the change stream is down; the page shows its offline notice. */
   readonly online: boolean
 }
@@ -32,8 +56,12 @@ export interface NewAgent {
   readonly name: string
   readonly model: string
   readonly about: string
+  /** Optional persisted bot silhouette and color specification (`"<shape>:<color>"`). */
+  readonly avatar?: string
+  /** Optional initial system persona prompt. */
+  readonly prompt?: string
   readonly roleId?: string
-  readonly autonomy?: 'ask' | 'full'
+  readonly autonomy?: 'ask' | 'auto' | 'full'
   readonly duties: readonly Duty[]
 }
 
@@ -43,22 +71,32 @@ export type ActivityRead = { readonly ok: true; readonly items: readonly Activit
 /** Result of an action as the components need it. */
 export type Outcome =
   | { readonly ok: true; readonly value: JsonValue; readonly undo?: () => Promise<Outcome> }
-  | { readonly ok: false; readonly key: PeopleKey }
-  | { readonly ok: false; readonly key: 'reason.in-use'; readonly bindings: readonly string[] }
+  | { readonly ok: false; readonly key: PeopleKey; readonly message?: string | undefined }
+  | { readonly ok: false; readonly key: 'reason.in-use'; readonly bindings: readonly string[]; readonly message?: string | undefined }
 
-const REASONS = new Set<string>(['role.not-found', 'person.not-found', 'person.retired', 'people.human-only', 'team.name-taken'])
+const REASONS = new Set<string>([
+  'role.not-found', 'person.not-found', 'person.retired', 'people.human-only', 'team.name-taken',
+  'agent.model-required', 'agent.name-taken', 'error.agent-profile/invalid-agent',
+])
 
 /**
  * Convert a store result into an outcome.
  * @param result - result of `act` or `undo`.
- * @returns success with an undo callback when the action can be reversed, otherwise the dictionary key that explains it.
+ * @returns success with an undo callback when the action can be reversed, otherwise the dictionary key and optional Host message that explain it.
  */
 export function outcomeOf(result: StoreResult): Outcome {
-  return lab.mapStoreOutcome(
+  const mapped = lab.mapStoreOutcome(
     result,
     reasonKey,
-    bindings => ({ ok: false, key: 'reason.in-use', bindings: bindings.map(binding => binding.label ?? binding.id) }),
+    bindings => ({ ok: false as const, key: 'reason.in-use' as const, bindings: bindings.map(binding => binding.label ?? binding.id) }),
   )
+  if (!result.ok && !mapped.ok && result.status !== 'pending' && result.status !== 'unavailable' && result.status !== 'in-use') {
+    const rawMessage = result.reason.params?.['message']
+    if (typeof rawMessage === 'string' && rawMessage.trim() !== '') {
+      return { ...mapped, message: rawMessage }
+    }
+  }
+  return mapped
 }
 
 /**
@@ -70,44 +108,129 @@ export function reasonKey(reason: I18nText): PeopleKey {
   return REASONS.has(reason.key) ? `reason.${reason.key}` as PeopleKey : 'reason.generic'
 }
 
+/**
+ * Resolve user-facing error copy from a failed outcome, preserving any Host message detail.
+ * @param outcome - failed action outcome.
+ * @param t - localized translator.
+ * @returns human-readable failure text.
+ */
+export function outcomeErrorText(outcome: Extract<Outcome, { readonly ok: false }>, t: PeopleT): string {
+  if (outcome.message !== undefined && outcome.message !== '' && (outcome.key === 'reason.generic' || outcome.key === 'reason.error.agent-profile/invalid-agent')) {
+    return outcome.message
+  }
+  return t(outcome.key)
+}
+
 type Views = readonly [EntityView<'person'>, EntityView<'team'>, EntityView<'role'>, EntityView<'allowance'>]
 
 /** Commands and state of the organization page over one workspace store. */
 export class OrgController {
-  private last: { readonly views: Views; readonly online: boolean; readonly value: OrgModel } | undefined
+  private last: { readonly views: Views; readonly inboxView: unknown; readonly online: boolean; readonly modelOptions: readonly ModelOption[]; readonly defaultModel: string | undefined; readonly value: OrgModel } | undefined
+  private modelOptions: readonly ModelOption[] = []
+  private defaultModel: string | undefined = undefined
+  private readonly listeners = new Set<() => void>()
+  private readonly agentChains = new Map<string, Promise<unknown>>()
 
-  /** @param store - the workspace store. */
-  constructor(private readonly store: WorkspaceStore) {}
+  private serializeAgent<T>(agentId: string, run: () => Promise<T>): Promise<T> {
+    const prev = this.agentChains.get(agentId) ?? Promise.resolve()
+    const next = prev.catch(() => undefined).then(run)
+    const settled = next.then(() => undefined, () => undefined)
+    this.agentChains.set(agentId, settled)
+    void settled.then(() => {
+      if (this.agentChains.get(agentId) === settled) this.agentChains.delete(agentId)
+    })
+    return next
+  }
+
+  /**
+   * @param store - the workspace store.
+   * @param loadCatalog - optional Host model catalog loader.
+   */
+  constructor(private readonly store: WorkspaceStore, private readonly loadCatalog?: ModelCatalogLoader) {}
 
   /** The model source the page reads. */
   readonly source: Source<OrgModel> = {
     getSnapshot: () => this.read(),
-    subscribe: listener => this.store.subscribe(listener),
+    subscribe: (listener) => {
+      this.listeners.add(listener)
+      const unsubStore = this.store.subscribe(listener)
+      return () => {
+        this.listeners.delete(listener)
+        unsubStore()
+      }
+    },
+  }
+
+  private notify(): void {
+    for (const listener of this.listeners) listener()
   }
 
   private read(): OrgModel {
     const views: Views = [this.store.view('person'), this.store.view('team'), this.store.view('role'), this.store.view('allowance')]
-    const online = this.store.getSnapshot().link === 'live'
+    const snapshot = this.store.getSnapshot()
+    const online = snapshot.link === 'live'
+    const kindsObj = 'kinds' in snapshot && snapshot.kinds !== undefined ? snapshot.kinds : undefined
+    const inboxView = kindsObj === undefined ? undefined : Object.entries(kindsObj).find(([key]) => key === 'inbox')?.[1]
     const last = this.last
-    if (last !== undefined && last.online === online && last.views.every((view, index) => view === views[index])) return last.value
+    if (last !== undefined && last.online === online && last.inboxView === inboxView && last.modelOptions === this.modelOptions && last.defaultModel === this.defaultModel && last.views.every((view, index) => view === views[index])) return last.value
+    const rawInbox: readonly Record<string, unknown>[] = inboxView !== undefined && 'items' in inboxView && Array.isArray(inboxView.items)
+      ? inboxView.items as readonly Record<string, unknown>[]
+      : []
     const [people, teams, roles, allowances] = views
+    lab.syncAgentLooks(people.items)
     const required = [people, teams, roles]
     const pending = (view: Views[number]): boolean => view.status === 'idle' || (view.status === 'loading' && view.items.length === 0)
     const failed = (view: Views[number]): boolean => view.status === 'error' && view.items.length === 0
     const status = required.some(pending) ? 'loading' : required.some(failed) ? 'error' : 'ready'
-    const value: OrgModel = { status, people: people.items, teams: teams.items, roles: roles.items, allowances: allowances.items, online }
-    this.last = { views, online, value }
+    const approvals: OrgApproval[] = []
+    for (const row of rawInbox) {
+      const { id, kind, status: rowStatus, agent, title, task, project } = row
+      if (typeof id === 'string' && kind === 'approval' && rowStatus === 'open' && typeof agent === 'string' && typeof title === 'string' && task === undefined && project === undefined) {
+        approvals.push({ id, agent, title })
+      }
+    }
+    const value: OrgModel = {
+      status, people: people.items, teams: teams.items, roles: roles.items, allowances: allowances.items, approvals,
+      modelOptions: this.modelOptions, defaultModel: this.defaultModel, online,
+    }
+    this.last = { views, inboxView, online, modelOptions: this.modelOptions, defaultModel: this.defaultModel, value }
     return value
   }
 
-  /** Load the three kinds. */
-  start(): void {
-    for (const kind of ['person', 'team', 'role', 'allowance'] as const) void this.store.load(kind)
+  /** Reload live model options from the Host catalog. */
+  async refreshModels(): Promise<void> {
+    if (this.loadCatalog === undefined) return
+    try {
+      const result = await this.loadCatalog()
+      if (!result.ok) return
+      const options: ModelOption[] = []
+      const seen = new Set<string>()
+      for (const group of result.value.groups) {
+        for (const model of group.models) {
+          const id = `${group.id}/${model.id}`
+          if (seen.has(id)) continue
+          seen.add(id)
+          options.push({ id, label: id, provider: group.id })
+        }
+      }
+      const def = result.value.default
+      const candidate = def.provider !== '' && def.model !== '' ? `${def.provider}/${def.model}` : undefined
+      this.modelOptions = options
+      this.defaultModel = options.length === 0 ? undefined : (candidate ?? options[0]?.id)
+      this.notify()
+    } catch { /* retain previous model options when the catalog endpoint is temporarily unreachable */ }
   }
 
-  /** Reload the kinds after a failed read. */
+  /** Load the three kinds and the model catalog. */
+  start(): void {
+    for (const kind of ['person', 'team', 'role', 'allowance'] as const) void this.store.load(kind)
+    void this.refreshModels()
+  }
+
+  /** Reload the kinds and model catalog after a failed read. */
   reload(): void {
     for (const kind of ['person', 'team', 'role', 'allowance'] as const) void this.store.refetch(kind)
+    void this.refreshModels()
   }
 
   /**
@@ -128,6 +251,8 @@ export class OrgController {
   async createAgent(agent: NewAgent): Promise<Outcome> {
     const input = {
       name: agent.name, model: agent.model, ...agent.about === '' ? {} : { about: agent.about },
+      ...agent.avatar === undefined || agent.avatar === '' ? {} : { avatar: agent.avatar },
+      ...agent.prompt === undefined || agent.prompt === '' ? {} : { prompt: agent.prompt },
       ...agent.roleId === undefined ? {} : { roleId: agent.roleId }, ...agent.autonomy === undefined ? {} : { autonomy: agent.autonomy },
       ...agent.duties.length === 0 ? {} : { duties: agent.duties.map(duty => ({ ...duty })) },
     }
@@ -196,8 +321,8 @@ export class OrgController {
    * @param autonomy - the choice, or null to follow the workspace default.
    * @returns the outcome.
    */
-  async setAutonomy(agent: string, autonomy: 'ask' | 'full' | null): Promise<Outcome> {
-    return outcomeOf(await this.store.act('setAutonomy', { agent, autonomy }))
+  async setAutonomy(agent: string, autonomy: 'ask' | 'auto' | 'full' | null): Promise<Outcome> {
+    return await this.serializeAgent(agent, async () => outcomeOf(await this.store.act('setAutonomy', { agent, autonomy })))
   }
 
   /**
@@ -208,7 +333,7 @@ export class OrgController {
    * @returns the outcome.
    */
   async setAccess(agent: string, plugin: string, level: 'off' | 'read' | 'ask' | 'write'): Promise<Outcome> {
-    return outcomeOf(await this.store.act('setAccess', { agent, plugin, level }))
+    return await this.serializeAgent(agent, async () => outcomeOf(await this.store.act('setAccess', { agent, plugin, level })))
   }
 
   /**
@@ -217,9 +342,88 @@ export class OrgController {
    * @param patch - changed fields.
    * @returns the outcome.
    */
-  async updateAgent(id: string, patch: { readonly about?: string; readonly model?: string; readonly duties?: readonly Duty[] }): Promise<Outcome> {
+  async updateAgent(id: string, patch: {
+    readonly name?: string
+    readonly about?: string
+    readonly avatar?: string
+    readonly model?: string
+    readonly prompt?: string
+    readonly roleId?: string | null
+    readonly paused?: boolean
+    readonly duties?: readonly Duty[]
+  }): Promise<Outcome> {
     const { duties, ...rest } = patch
-    return outcomeOf(await this.store.act('updateAgent', { id, patch: { ...rest, ...duties === undefined ? {} : { duties: duties.map(duty => ({ ...duty })) } } }))
+    return await this.serializeAgent(id, async () => outcomeOf(await this.store.act('updateAgent', {
+      id,
+      patch: { ...rest, ...duties === undefined ? {} : { duties: duties.map(duty => ({ ...duty })) } },
+    })))
+  }
+
+  /**
+   * Rename an agent.
+   * @param id - agent id.
+   * @param name - new display name.
+   * @returns the outcome.
+   */
+  async renameAgent(id: string, name: string): Promise<Outcome> {
+    return await this.serializeAgent(id, async () => outcomeOf(await this.store.act('renameAgent', { id, name })))
+  }
+
+  /**
+   * Update a role's name, team, or description.
+   * @param id - role id.
+   * @param patch - changed fields.
+   * @returns the outcome.
+   */
+  async updateRole(id: string, patch: { readonly name?: string; readonly team?: string; readonly desc?: string }): Promise<Outcome> {
+    return outcomeOf(await this.store.act('updateRole', { id, patch }))
+  }
+
+  /**
+   * Delete a role.
+   * @param id - role id.
+   * @returns the outcome.
+   */
+  async deleteRole(id: string): Promise<Outcome> {
+    return outcomeOf(await this.store.act('deleteRole', { id }))
+  }
+
+  /**
+   * Rename a team.
+   * @param id - team id.
+   * @param name - new team name.
+   * @returns the outcome.
+   */
+  async renameTeam(id: string, name: string): Promise<Outcome> {
+    return outcomeOf(await this.store.act('renameTeam', { id, name }))
+  }
+
+  /**
+   * Change a team's coordinator.
+   * @param id - team id.
+   * @param owner - new coordinator id or null.
+   * @returns the outcome.
+   */
+  async setTeamOwner(id: string, owner: string | null): Promise<Outcome> {
+    return outcomeOf(await this.store.act('setTeamOwner', { id, owner }))
+  }
+
+  /**
+   * Delete a team.
+   * @param id - team id.
+   * @returns the outcome.
+   */
+  async deleteTeam(id: string): Promise<Outcome> {
+    return outcomeOf(await this.store.act('deleteTeam', { id }))
+  }
+
+  /**
+   * Undo an applied activity entry.
+   * @param id - activity entry id.
+   * @returns the outcome.
+   */
+  async undo(id: ActivityId): Promise<Outcome> {
+    return outcomeOf(await this.store.undo(id))
   }
 
   /**

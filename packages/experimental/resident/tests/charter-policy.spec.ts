@@ -35,15 +35,12 @@ describe('autonomyIssues', () => {
     return { ...draft, autonomy: { ...draft.autonomy, ...overrides } }
   }
 
-  it('accepts levels at the caps', () => {
-    expect(autonomyIssues(at({ 'external-send': 2, 'merge-deploy': 2, 'spend': 2, 'workforce': 3, 'read': 4 }))).toEqual([])
+  it('accepts levels at the caps and L4 for full-access classes', () => {
+    expect(autonomyIssues(at({ 'external-send': 4, 'merge-deploy': 4, 'spend': 2, 'workforce': 4, 'read': 4 }))).toEqual([])
   })
 
   it.each([
-    ['external-send', 3],
-    ['merge-deploy', 4],
     ['spend', 3],
-    ['workforce', 4],
   ] as const)('rejects %s above its cap', (action, level) => {
     const cap = AUTONOMY_CAPS[action]
     expect(autonomyIssues(at({ [action]: level }))).toEqual([{

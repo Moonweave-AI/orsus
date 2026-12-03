@@ -27,9 +27,16 @@ const PRESET_LABEL_KEYS = new Map<string, PermissionPresetLabelKey>([
 
 /** Default English labels, also used to recognize previously formatted catalog names. */
 export const permissionPresetDefaultLabels: Readonly<Record<PermissionPresetLabelKey, string>> = {
-  'preset.readOnly': 'Ask first',
-  'preset.workspaceWrite': 'Auto-accept edits',
+  'preset.readOnly': 'Ask every time',
+  'preset.workspaceWrite': 'Auto',
   'preset.fullAccess': 'Full access',
+}
+
+/** Earlier English labels still accepted when mapping built-in presets to localized product labels. */
+const LEGACY_PRESET_LABELS: Readonly<Record<PermissionPresetLabelKey, readonly string[]>> = {
+  'preset.readOnly': ['Ask first', 'Ask every time'],
+  'preset.workspaceWrite': ['Auto-accept edits', 'Auto'],
+  'preset.fullAccess': ['Full access'],
 }
 
 /**
@@ -55,7 +62,7 @@ export function displayPermissionPreset(
   t?: (key: PermissionPresetLabelKey) => string,
 ): string {
   const key = PRESET_LABEL_KEYS.get(value)
-  if (key !== undefined && (name === value || name === permissionPresetDefaultLabels[key])) {
+  if (key !== undefined && (name === value || LEGACY_PRESET_LABELS[key].includes(name))) {
     return t?.(key) ?? permissionPresetDefaultLabels[key]
   }
   return displayPresetName(name)

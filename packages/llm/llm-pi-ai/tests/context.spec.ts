@@ -649,4 +649,103 @@ describe('pi-ai system prompt source', () => {
     await expect(toPiContext(options, imageContext(projectionStore(read)))).rejects.toThrow(error)
     expect(read).not.toHaveBeenCalled()
   })
+
+  it('converts tool-result image blocks to explicit text notices for non-vision models', async () => {
+    const callId = ToolCallId('screenshot-call')
+    const options = request([
+      history('assistant', [{ type: 'tool-call', id: callId, name: 'screenshot', arguments: '{}' }]),
+      createToolResultMessage({
+        callId,
+        content: [
+          { type: 'text', text: 'captured page' },
+          { type: 'image', attachment: ref },
+        ],
+        isError: false,
+      }),
+    ])
+    const readImageRequest = vi.fn()
+    const nonVisionChat = { id: 'deepseek-chat', input: ['text'] as const }
+    const nonVisionReasoner = { id: 'deepseek-reasoner', input: ['text'] as const }
+
+    const withImages = await toPiContext(options, imageContext(projectionStore(readImageRequest), { model: nonVisionChat }))
+    expect(readImageRequest).not.toHaveBeenCalled()
+    expect(withImages.messages[1]).toEqual({
+      role: 'toolResult',
+      toolCallId: 'screenshot-call',
+      toolName: 'screenshot',
+      content: [
+        { type: 'text', text: 'captured page' },
+        { type: 'text', text: '[Image attachment omitted because model deepseek-chat does not support image input]' },
+      ],
+      isError: false,
+      timestamp: 0,
+    })
+
+    const textOnly = toPiContext(options, undefined, undefined, nonVisionReasoner)
+    expect(textOnly.messages[1]).toEqual({
+      role: 'toolResult',
+      toolCallId: 'screenshot-call',
+      toolName: 'screenshot',
+      content: [
+        { type: 'text', text: 'captured page' },
+        { type: 'text', text: '[Image attachment omitted because model deepseek-reasoner does not support image input]' },
+      ],
+      isError: false,
+      timestamp: 0,
+    })
+
+    const vision = await toPiContext(options, imageContext(attachments, { model: { id: 'gpt-4.1', input: ['text', 'image'] } }))
+    expect(vision.messages[1]).toMatchObject({
+      role: 'toolResult',
+      content: [
+        { type: 'text', text: 'captured page' },
+        { type: 'text', text: expect.stringContaining(`Image ${ref.attachmentId}`) as string },
+        { type: 'image', data: 'AQ==', mimeType: 'image/png' },
+      ],
+    })
+  })
+
+  it('skips foreign developer tool-change messages and strips foreign unsigned reasoning blocks across providers', () => {
+    const foreignDev = createDeveloperMessage({
+      source: { kind: 'tool-registry' },
+      content: [
+        { type: 'tool-addition', toolName: 'foreign_only_tool' },
+        { type: 'tool-removal', toolName: 'retired_tool' },
+      ],
+    })
+    const foreignAssistant = createAssistantMessage({
+      content: [
+        { type: 'reasoning', text: 'foreign unsigned chain of thought' },
+        { type: 'text', text: 'prior answer' },
+      ],
+      source: {
+        provider: 'cantilune-official',
+        model: 'deepseek-flash',
+        replayState: { response: { kind: 'cantilune-messages', version: 1, model: 'deepseek-flash' }, blocks: [{ type: 'reasoning' }, { type: 'text' }] },
+      },
+    })
+    const switchNotice = createUserMessage({
+      content: [{ type: 'text', text: '[model changed: cantilune-official/deepseek-flash; the session continues with openai/gpt-4.1]' }],
+      source: { kind: 'test' },
+    })
+    const context = toPiContext({
+      provider: 'openai',
+      model: 'gpt-4.1',
+      messages: [
+        user([{ type: 'text', text: 'start' }]),
+        foreignDev,
+        foreignAssistant,
+        switchNotice,
+        user([{ type: 'text', text: 'continue on openai' }]),
+      ],
+    })
+
+    expect(context.messages.some(message => message.role === 'system')).toBe(false)
+    const replayed = context.messages.find(message => message.role === 'assistant')
+    expect(replayed).toMatchObject({
+      role: 'assistant',
+      api: 'dsh-foreign',
+      content: [{ type: 'text', text: 'prior answer' }],
+    })
+  })
 })

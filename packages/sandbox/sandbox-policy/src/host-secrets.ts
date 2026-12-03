@@ -13,10 +13,10 @@ import type { Session } from '@moonweaveai/dsh-session'
 
 /**
  * Harness-home entries any Session may read: installed runtimes, user skills,
- * user instructions, and the attachment store with its normalized copies, whose
- * paths model requests name.
+ * user instructions, the attachment store with its normalized copies whose
+ * paths model requests name, and user workspaces.
  */
-const READABLE_HOME_ENTRIES = ['dsh-runtimes', 'skills', 'AGENTS.md', 'attachments', join('cache', 'attachments')]
+const READABLE_HOME_ENTRIES = ['dsh-runtimes', 'skills', 'AGENTS.md', 'attachments', join('cache', 'attachments'), 'workspaces']
 
 /**
  * Name the Harness secrets and state one ordinary Session is protected from:

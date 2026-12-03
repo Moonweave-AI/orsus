@@ -4,11 +4,11 @@ import { Button, IconButton, I, SkeletonRows, ErrorState, EmptyState, Segmented,
 
 import { runtime, useT, useToasts } from './runtime.tsx'
 import { useMemo, useState } from 'react'
-import { Grid2x2, LayoutList, MoreHorizontal, Plus, Search, Folder, Trash2, Upload, X } from 'lucide-react'
+import { Download, Grid2x2, LayoutList, MoreHorizontal, Plus, Search, Folder, Trash2, Upload, X } from 'lucide-react'
 
 import { fmtSize, kids, pathStr, type FNode } from './data.ts'
 import { FIcon, copyText } from './parts.tsx'
-import { createNode, deleteNode, duplicateNode, nameProblem, renameNode, restoreNode, setFsState, isDirty, type FsState } from './store.ts'
+import { agentDisplayName, createNode, deleteNode, duplicateNode, nameProblem, renameNode, restoreNode, setFsState, isDirty, type FsState } from './store.ts'
 import { useProblemText } from './Extra.tsx'
 
 const PAGE = 200
@@ -56,12 +56,12 @@ export function FolderView({ s, dir, phase, onOpenFile, onEnter, onRetry, onUplo
           : items.length === 0 ? <EmptyState icon={q ? Search : Folder} title={q ? t('noMatchingFiles') : t('thisFolderIsEmpty')} desc={q ? t('tryAnotherWordOrClear') : t('createAMarkdownFileTo')} action={q ? <Button onClick={() => setQ('')}>{t('clearFilter')}</Button> : <Button v="primary" icon={Plus} onClick={() => { void createNode('file', 'untitled.md', dir).then(setRen) }}>{t('newFile')}</Button>} />
             : view === 'list' ? (
               <div className={k('fl-list')} role="list">
-                {chk.length > 0 && !ro && <div className={k('fl-bulk')} role="toolbar" aria-label={t('bulkActions')}><span className={k('t-ui c1 tnum')}>{t('selected', { length: chk.length })}</span><span className={k('grow')} /><Button size="xs" v="danger" icon={Trash2} onClick={() => { const ids = [...chk]; setChk([]); void (async () => { for (const id of ids) await deleteNode(id, true); push({ v: 'success', title: t('movedItemsToTrash', { length: ids.length }), action: t('undo'), onAction: () => { void (async () => { for (const id of ids) await restoreNode(id) })() } }) })() }}>{t('moveToTrash')}</Button><IconButton icon={X} size="xs" label={t('clearSelection')} onClick={() => setChk([])} /></div>}
+                {chk.length > 0 && !ro && <div className={k('fl-bulk')} role="toolbar" aria-label={t('bulkActions')}><span className={k('t-ui c1 tnum')}>{t('selected', { length: chk.length })}</span><span className={k('grow')} /><Button size="xs" v="secondary" icon={Download} onClick={() => push({ v: 'success', title: t('downloadingItemsAsAZip', { length: chk.length }) })}>{t('download')}</Button><Button size="xs" v="danger" icon={Trash2} onClick={() => { const ids = [...chk]; setChk([]); void (async () => { for (const id of ids) await deleteNode(id, true); push({ v: 'success', title: t('movedItemsToTrash', { length: ids.length }), action: t('undo'), onAction: () => { void (async () => { for (const id of ids) await restoreNode(id) })() } }) })() }}>{t('moveToTrash')}</Button><IconButton icon={X} size="xs" label={t('clearSelection')} onClick={() => setChk([])} /></div>}
                 {rerr && <div className={k('fl-tr-err')} role="alert">{rerr}</div>}
                 <div className={k('fl-row fl-head t-caption c3')}><span className={k('grow')}>{t('name')}</span><span className={k('fl-c-mod')}>{t('modified')}</span><span className={k('fl-c-size')}>{t('size')}</span><span style={{ width: 28 }} /></div>
                 {page.map(f => (
                   <div key={f.id} role="listitem" className={k('fl-row')} data-sel={sel === f.id || undefined} tabIndex={0} onClick={() => setSel(f.id)} onDoubleClick={() => open(f)} onKeyDown={(e) => { if (e.key === 'Enter' && ren !== f.id) open(f) }}>
-                    <button type="button" className={k('fl-chk')} data-any={chk.length > 0} aria-label={t('select')} aria-pressed={chk.includes(f.id)} onClick={(e) => { e.stopPropagation(); setChk(chk.includes(f.id) ? chk.filter(x => x !== f.id) : [...chk, f.id]) }}><Check on={chk.includes(f.id)} /></button><span className={k('fl-ic')}><FIcon file={f} size={16} /></span>{name(f)}{f.by && <span className={k('fl-by')} title={t('lastWrittenByAnAgent')}><AgentAvatar agentId={f.by} name={f.by} size={16} presence={false} /></span>}
+                    <button type="button" className={k('fl-chk')} data-any={chk.length > 0} aria-label={t('select')} aria-pressed={chk.includes(f.id)} onClick={(e) => { e.stopPropagation(); setChk(chk.includes(f.id) ? chk.filter(x => x !== f.id) : [...chk, f.id]) }}><Check on={chk.includes(f.id)} /></button><span className={k('fl-ic')}><FIcon file={f} size={16} /></span>{name(f)}{f.by && <span className={k('fl-by')} title={t('lastWrittenByAnAgent')}><AgentAvatar agentId={f.by} name={agentDisplayName(f.by)} size={16} presence={false} /></span>}
                     <span className={k('fl-c-mod c3')}>{ago(f.mod)}</span><span className={k('fl-c-size c3 tnum')}>{size(f)}</span>
                     <span onClick={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()}><Menu align="end" label={f.name} items={menu(f)} trigger={({ ref, onClick, open: o }) => <IconButton ref={ref} icon={MoreHorizontal} size="xs" label={t('more2')} aria-expanded={o} onClick={onClick} />} /></span>
                   </div>))}

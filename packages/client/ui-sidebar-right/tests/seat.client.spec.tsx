@@ -418,20 +418,19 @@ describe('RightbarSeat presentation', () => {
     expect(input.closest<HTMLElement>('[data-dockkit-pane]')?.dataset.dockkitPane).toBe(h.layout().activePaneId)
   })
 
-  it('hides for a global main panel and retains the Session sidebar state', async () => {
+  it('retains the Session sidebar state across global main panels', async () => {
     const h = await mountSeat()
     h.open('retained.txt')
     const retained = h.layout()
     act(() => { h.runtime.panelInfo.set({ activePanelId: 'other-panel' as MainPanelId }) })
-    expect(element(h.view.container, '[data-sidebar-right-session]').hidden).toBe(true)
-    expect(h.frame.closeRightbar).toHaveBeenCalled()
+    expect(element(h.view.container, '[data-sidebar-right-session]').hidden).toBe(false)
     expect(h.layout()).toBe(retained)
     act(() => { h.runtime.panelInfo.set({ activePanelId: null }) })
     expect(h.view.container.querySelector('[data-sidebar-right-panel]')).not.toBeNull()
     expect(h.layout()).toBe(retained)
   })
 
-  it('names the on-screen Session before a Conversation opener acts in the commit that returns from a global panel', async () => {
+  it('keeps the on-screen Session mounted across global panel navigation so Conversation openers stay immediate', async () => {
     const h = await mountSeat(1440, true, 0, true)
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
     expect(h.controller.mounted.getSnapshot()).toBe(SESSION)
@@ -439,12 +438,11 @@ describe('RightbarSeat presentation', () => {
     act(() => { h.arm(true) })
     expect(h.opened).toHaveLength(1)
     expect(Object.values(h.layout().tabs).map(tab => tab.contentId)).toEqual(h.opened)
-    // A global panel takes the Conversation's place and hides the Sidebar.
+    // Switching to another panel keeps the Session mounted so the right sidebar works everywhere.
     act(() => { h.runtime.panelInfo.set({ activePanelId: 'other-panel' as MainPanelId }) })
-    expect(element(h.view.container, '[data-sidebar-right-session]').hidden).toBe(true)
-    expect(h.controller.mounted.getSnapshot()).toBeUndefined()
-    // Returning names the Session before the Conversation renders, so the
-    // opener's effect in that commit opens into the Session's store.
+    expect(element(h.view.container, '[data-sidebar-right-session]').hidden).toBe(false)
+    expect(h.controller.mounted.getSnapshot()).toBe(SESSION)
+    // Returning to Conversation lets the opener act in the same commit.
     act(() => { h.runtime.panelInfo.set({ activePanelId: null }) })
     expect(h.controller.mounted.getSnapshot()).toBe(SESSION)
     expect(h.opened).toHaveLength(2)
@@ -584,7 +582,7 @@ describe('RightbarSeat presentation', () => {
     expect(panel.style.width).toBe('420px')
     expect(element(h.view.container, '[data-tab-body]')).toBe(body)
     expect(h.frame.openRightbar).toHaveBeenLastCalledWith(true, false)
-    fireEvent.click(element(h.view.container, '[data-sidebar-right-toggle]'))
+    act(() => { h.controller.toggleExpanded() })
     expect(h.layout().expanded).toBe(false)
     expect(h.frame.closeRightbar).toHaveBeenCalled()
   })
@@ -725,7 +723,7 @@ describe('RightbarSeat fullscreen entry', () => {
     vi.spyOn(element(h.view.container, '[data-sidebar-right-panel]'), 'getAnimations').mockReturnValue([slide.animation])
     h.open()
     expect(h.frame.openRightbar).not.toHaveBeenCalled()
-    if (change === 'close') fireEvent.click(element(h.view.container, '[data-sidebar-right-toggle]'))
+    if (change === 'close') act(() => { h.controller.toggleExpanded() })
     else if (change === 'push') fireEvent.click(element(h.view.container, '[data-sidebar-right-mode]'))
     else if (change === 'session') {
       await h.runtime.sessions.add({ id: OTHER })
@@ -929,9 +927,7 @@ describe('slot-owned useTabInfo', () => {
       h.catalog.set(['page.close', 'pane.fullscreen.toggle', 'sidebar.right.toggle'].map(entry))
       h.controller.toggleExpanded()
     })
-    for (const selector of ['[data-sidebar-right-mode]', '[data-sidebar-right-toggle]']) {
-      expect(element(h.view.container, selector).getAttribute('aria-keyshortcuts')).toBe('Control+G')
-    }
+    expect(element(h.view.container, '[data-sidebar-right-mode]').getAttribute('aria-keyshortcuts')).toBe('Control+G')
   })
 
   it('explains the two-pane limit and adds a guide only to a pane without one', async () => {

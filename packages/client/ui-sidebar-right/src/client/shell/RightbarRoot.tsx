@@ -30,14 +30,12 @@ function SessionView({ view, visible, SessionProvider, renderSlot, mountView, wi
 }
 
 /**
- * Keep independent Session subtrees and hide those outside the selected Conversation.
+ * Keep independent Session subtrees mounted across all workspace panels so the
+ * right sidebar and overview workbench stay available from every page.
  * @param props - frame geometry, view targets and the authorized Session renderer.
  * @returns the foreground and retained background Sidebars.
  */
-export function RightbarRoot({ usePanelInfo, useViews, useAssistant, ...props }: RootProps) {
-  const workVisible = usePanelInfo(info => info.activePanelId === null)
-  const assistantOpen = useAssistant(value => value.open)
-  const visible = workVisible || assistantOpen
+export function RightbarRoot({ useViews, ...props }: RootProps) {
   const views = useViews(value => value)
-  return <>{views.map(view => <SessionView key={view.sessionId} {...props} view={view} visible={visible} />)}</>
+  return <>{views.map(view => <SessionView key={view.sessionId} {...props} view={view} visible />)}</>
 }

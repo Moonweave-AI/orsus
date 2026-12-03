@@ -1,6 +1,6 @@
 /** Episode extraction through resident threads, real Agent turns and SQLite memory. */
 
-import { readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -45,6 +45,18 @@ const testPath = (disk: Disk) => join(dirname(disk.sessions), 'memory.sqlite')
 const compose = (disk: Disk) => async (ctx: Context) => { await ctx.plugin(FixtureMemory, { path: testPath(disk) }) }
 const jobs = (disk: Disk) => Object.values(disk.media.records('resident', 'episode_extraction_jobs'))
 
+function sessionDir(disk: Disk, sessionId: string): string {
+  for (const bucket of readdirSync(disk.sessions)) {
+    const candidate = join(disk.sessions, bucket, sessionId)
+    if (existsSync(candidate)) return candidate
+  }
+  return join(disk.sessions, '_no-cwd', sessionId)
+}
+
+function sessionLogPath(disk: Disk, sessionId: string): string {
+  return join(sessionDir(disk, sessionId), `session.v${SESSION_FORMAT_VERSION}.jsonl`)
+}
+
 async function rewriteFixtureRow(path: string, type: string, rewrite: (row: string) => string): Promise<void> {
   const rows = (await readFile(path, 'utf8')).split('\n')
   const target = rows.findIndex(row => row.includes(`"type":"${type}"`))
@@ -73,7 +85,7 @@ describe('episode extraction', () => {
       script: [
         textResponse('Work completed.'),
         (request) => {
-          const path = join(disk.sessions, '_no-cwd', request.sessionId!, `session.v${SESSION_FORMAT_VERSION}.jsonl`)
+          const path = sessionLogPath(disk, request.sessionId!)
           const log = readFileSync(path, 'utf8')
           expect(log).toContain('"type":"request/header"')
           expect(log).toContain('"kind":"resident-extraction"')
@@ -236,7 +248,7 @@ describe('episode extraction', () => {
 
     if (event !== undefined && replacement !== undefined) {
       const session = target === 'work' ? agent.id : job.maintenance
-      const path = join(disk.sessions, '_no-cwd', session, `session.v${SESSION_FORMAT_VERSION}.jsonl`)
+      const path = sessionLogPath(disk, session)
       await rewriteFixtureRow(path, event, (row) => {
         expect(row).toContain(original)
         return row.replace(original, replacement)
@@ -530,7 +542,7 @@ describe('episode extraction', () => {
     const maintenance = threadsOf(host, id).find(thread => thread.kind === 'maintenance')!
     await host.unloadResident()
     await stopHost(host.ctx)
-    const path = join(disk.sessions, '_no-cwd', maintenance.sessionId, `session.v${SESSION_FORMAT_VERSION}.jsonl`)
+    const path = sessionLogPath(disk, maintenance.sessionId)
     await rewriteFixtureRow(path, 'user/message', () => '{broken JSON}')
     const next = await bootHost(disk, { config, setup: compose(disk) })
     await expect.poll(() => jobs(disk)).toMatchObject([{ state: 'failed', code: 'unknown-outcome' }])
@@ -549,7 +561,7 @@ describe('episode extraction', () => {
     await expect.poll(() => host.warn).toHaveBeenCalled()
     expect(jobs(disk)).toMatchObject([{ state: 'queued' }])
     await stopHost(host.ctx)
-    const directory = join(disk.sessions, '_no-cwd', work.id)
+    const directory = sessionDir(disk, work.id)
     if (condition === 'missing') await rm(directory, { recursive: true })
     else {
       const path = join(directory, `session.v${SESSION_FORMAT_VERSION}.jsonl`)

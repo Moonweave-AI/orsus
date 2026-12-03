@@ -84,7 +84,7 @@ async function listSubagentModels(
  * @param policy - Route policy captured for this Session.
  */
 export function registerListSubagentModels(ctx: Context, policy: ModelSelectionPolicy): void {
-  ctx.tools.register(defineTool({
+  const definition = defineTool({
     name: 'list_subagent_models',
     description:
       'Discover LLM routes for subagents without changing the current Agent. Call with no arguments to list '
@@ -109,5 +109,7 @@ export function registerListSubagentModels(ctx: Context, policy: ModelSelectionP
     execute(args, exec) {
       return listSubagentModels(ctx, policy, args, exec.signal)
     },
-  }))
+  })
+  ctx.tools.register(definition)
+  ctx.tools.attestEffect(definition, { plugin: '@moonweaveai/dsh-tool-subagent', effect: 'read' })
 }

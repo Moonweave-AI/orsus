@@ -660,13 +660,13 @@ describe('approval answerer', () => {
   })
 
   it('waits for a human approval and writes it to the audit', async () => {
-    const generic = vi.fn(() => Promise.resolve<ApprovalOutcome>('rejected'))
+    const generic = vi.fn(() => new Promise<ApprovalOutcome>(() => {}))
     h = await boot(new MemoryStorageMedia(), {}, (ctx) => { ctx.on('approval/request', generic) })
     const posted = nextChange(h.ctx.humanInbox, 'posted')
     const callId = brandString<NonNullable<ApprovalRequestEvent['callId']>>('call-7')
     const outcome = ask(h, 'sess-scout', { reason: 'Send the quarterly report', callId })
     const item = await posted
-    expect(generic).not.toHaveBeenCalled()
+    await vi.waitFor(() => { expect(generic).toHaveBeenCalledTimes(1) })
     expect(item).toMatchObject({
       kind: 'approval', to: ['alice'], from: scout, section: 'approvals', title: 'Approve send_email',
       body: 'Send the quarterly report', basis: { trigger: 'tool call call-7' },

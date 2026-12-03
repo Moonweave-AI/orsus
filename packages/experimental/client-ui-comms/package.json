@@ -49,8 +49,10 @@
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-api-session-controller": "workspace:*",
     "@moonweaveai/dsh-client-locale": "workspace:*",
     "@moonweaveai/dsh-client-test-runtime": "workspace:*",
+    "@moonweaveai/dsh-client-ui-chat": "workspace:*",
     "@moonweaveai/dsh-client-ui-conversation": "workspace:*",
     "@moonweaveai/dsh-client-ui-layout": "workspace:*",
     "@moonweaveai/dsh-client-ui-primitives": "workspace:*",
@@ -61,6 +63,7 @@
     "@moonweaveai/dsh-experimental-client-workspace-store": "workspace:*",
     "@moonweaveai/dsh-experimental-workspace-comms": "workspace:*",
     "@moonweaveai/dsh-experimental-workspace-domain": "workspace:*",
+    "@moonweaveai/dsh-session": "workspace:*",
     "@testing-library/react": "^16.3.3",
     "react": "^18.2.0",
     "react-dom": "^18.2.0"

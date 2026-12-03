@@ -43,23 +43,20 @@ describe('FavoritesSection', () => {
     expect(screen.queryByText('Alpha')).toBeNull()
   })
 
-  it('pins the active panel from the header action', () => {
-    const { value, togglePin } = props({ favorites: [], recent: [] }, 'b')
-    render(<FavoritesSection {...value} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Pin this page' }))
-    expect(togglePin).toHaveBeenCalledWith({ panel: 'b', label: 'Label b' })
-  })
-
-  it('renders nothing in the rail or with nothing to show', () => {
+  it('renders nothing in the rail or when no favorites are pinned', () => {
     expect(render(<FavoritesSection {...props({ favorites: [], recent: [] }, 'b', false).value} />).container.innerHTML).toBe('')
+    expect(render(<FavoritesSection {...props({ favorites: [], recent: [] }, 'b').value} />).container.innerHTML).toBe('')
     expect(render(<FavoritesSection {...props({ favorites: [], recent: [] }, null).value} />).container.innerHTML).toBe('')
   })
 })
 
 describe('RecentSection', () => {
-  it('lists registered recent places and clears them', () => {
+  it('starts collapsed, lists registered recent places when expanded, and clears them', () => {
     const { value, openPlace, clearRecent } = props({ favorites: [], recent: [{ panel: id('b'), label: 'Beta' }, { panel: id('gone'), label: 'Gone' }] }, null)
     render(<RecentSection {...value} />)
+    expect(screen.queryByText('Beta')).toBeNull()
+    expect(screen.queryByText('Gone')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Expand or collapse Recent' }))
     expect(screen.queryByText('Gone')).toBeNull()
     fireEvent.click(screen.getByText('Beta'))
     expect(openPlace).toHaveBeenCalledWith('b')

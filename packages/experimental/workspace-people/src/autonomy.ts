@@ -10,13 +10,14 @@ import type { ActionDefinition, WorkspaceActor } from '@moonweaveai/dsh-experime
 import { EntityId } from '@moonweaveai/dsh-experimental-workspace-domain'
 import { DEFAULT_AUTONOMY_KEY, alignCharter, defaultAutonomy, overrideOf, type Autonomy } from './charterAutonomy.ts'
 import { personEntity } from './people.ts'
+import { autonomyModeSchema } from './schema.ts'
+import { spaceEntity } from './spaces.ts'
 import {
-  PERSON_KIND, bump, forbidden, invalid, putPatches, requireManager, translate, type PeopleContext, type PeopleDomain,
+  PERSON_KIND, SPACE_KIND, bump, forbidden, invalid, putPatch, putPatches, requireManager, translate, type PeopleContext, type PeopleDomain,
 } from './support.ts'
 
-const choice = z.enum(['ask', 'full'])
-const setAutonomyInput = z.object({ agent: z.string().min(1), autonomy: choice.nullable() })
-const setDefaultInput = z.object({ autonomy: choice })
+const setAutonomyInput = z.object({ agent: z.string().min(1), autonomy: autonomyModeSchema.nullable() })
+const setDefaultInput = z.object({ autonomy: autonomyModeSchema })
 
 function liveAgent(ctx: PeopleContext, actor: WorkspaceActor, id: string): ResidentView {
   const agent = ctx.residents.get(ResidentId(id))
@@ -36,12 +37,16 @@ function registerAutonomyActions(ctx: PeopleContext, domain: PeopleDomain, initi
         requireManager(ctx, actor)
         const before = liveAgent(ctx, actor, input.agent)
         const prior = overrideOf(domain, before.id) ?? null
+        const currentEffective = prior ?? defaultAutonomy(domain, initial)
+        const nextEffective = input.autonomy ?? defaultAutonomy(domain, initial)
+        const raising = nextEffective === 'full' && currentEffective !== 'full'
         return {
+          ...raising ? { authority: 'sensitive' as const } : {},
           target: { kind: PERSON_KIND, id: EntityId(before.id), label: before.name },
           text: { key: 'people.autonomy-set', params: { name: before.name, autonomy: input.autonomy ?? 'default' } },
           async apply() {
             await translate(async () => {
-              await alignCharter(ctx, before, input.autonomy ?? defaultAutonomy(domain, initial), actor)
+              await alignCharter(ctx, before, nextEffective, actor)
               await domain.transaction((tx) => {
                 const row = { ...tx.table('profile').get(before.id) }
                 if (input.autonomy === null) delete row.autonomy
@@ -72,8 +77,11 @@ function registerAutonomyActions(ctx: PeopleContext, domain: PeopleDomain, initi
             await domain.transaction((tx) => { tx.table('setting').put(DEFAULT_AUTONOMY_KEY, { autonomy: input.autonomy }) })
             for (const agent of inheriting) await translate(() => alignCharter(ctx, agent, input.autonomy, actor))
             for (const agent of inheriting) await bump(domain, PERSON_KIND, agent.id)
+            await bump(domain, SPACE_KIND, actor.spaceId)
             const entities = inheriting.map(agent => personEntity(ctx, domain, agent.id, actor.spaceId))
-            return { value: input.autonomy, patches: putPatches(PERSON_KIND, entities) }
+            const space = ctx.spaceRegistry.getSpace(actor.spaceId)
+            const spacePatches = space === undefined ? [] : [putPatch(SPACE_KIND, spaceEntity(ctx, domain, initial, space))]
+            return { value: input.autonomy, patches: [...spacePatches, ...putPatches(PERSON_KIND, entities)] }
           },
           inverse: () => ({ action: 'setDefaultAutonomy', input: { autonomy: prior } }),
         }

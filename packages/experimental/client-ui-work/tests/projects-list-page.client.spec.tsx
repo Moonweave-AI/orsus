@@ -209,7 +209,7 @@ describe('ProjectsPage flows', () => {
         { id: id('v3'), rev: 1, name: 'SavedList', owner: 'alice' },
       ]),
       person: ready(PEOPLE),
-      inbox: ready([{ id: 'ap1', kind: 'approval', status: 'open', agent: '', title: 'Approve deploy' }]),
+      inbox: ready([{ id: 'ap1', kind: 'approval', status: 'open', agent: '', title: 'Approve deploy', task: 'CAN-1' }]),
     } as never)
     props.act.mockResolvedValue(okRes('new-id'))
     const onCreateRequest = (cb: (kind: 'task' | 'project') => void) => { createCb = cb; return () => { createCb = undefined } }
@@ -228,7 +228,7 @@ describe('ProjectsPage flows', () => {
     createCb?.('project')
     const projDlg = await screen.findByRole('dialog')
     fireEvent.change(within(projDlg).getAllByRole('textbox')[0] as HTMLElement, { target: { value: 'Gamma' } })
-    fireEvent.click(within(projDlg).getByRole('button', { name: 'Create project' }))
+    fireEvent.click(within(projDlg).getByRole('button', { name: /^Create project/ }))
     await waitFor(() => { expect(props.act).toHaveBeenCalledWith('createProject', expect.objectContaining({ name: 'Gamma' }), undefined) })
     // Switch back to Tasks tab
     fireEvent.click(screen.getByRole('tab', { name: /Tasks/ }))
@@ -295,7 +295,7 @@ describe('ProjectsPage flows', () => {
     const labelsSub = await screen.findByRole('menuitem', { name: 'Labels' })
     fireEvent.mouseEnter(labelsSub)
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Manage labels…' }))
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Done' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }))
     // Search blur when q !== '' (keeps search open)
     fireEvent.click(screen.getByLabelText(/Search tasks/))
     fireEvent.change(screen.getByLabelText(/Search tasks/), { target: { value: 'Alpha' } })
@@ -307,13 +307,13 @@ describe('ProjectsPage flows', () => {
     fireEvent.click(screen.getByLabelText(/Next/i))
     fireEvent.click(screen.getByText('Add labels').closest('button') as HTMLElement)
     fireEvent.click(screen.getByRole('button', { name: 'Manage labels…' }))
-    // ManageLabelsDialog onShow -> filters by label; reopen and close via Done
+    // ManageLabelsDialog onShow -> filters by label
     fireEvent.click(screen.getByRole('button', { name: '1 tasks' }))
     fireEvent.click(screen.getByLabelText('Remove Labels filter'))
     // Peek -> New milestone
     fireEvent.click(screen.getByRole('button', { name: 'none' }))
     fireEvent.click(screen.getByRole('option', { name: /New milestone/ }))
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Done' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }))
     // Close Peek via Escape
     fireEvent.keyDown(document.body, { key: 'Escape' })
     // Context menu on CAN-1 -> Start agent run
@@ -327,7 +327,7 @@ describe('ProjectsPage flows', () => {
     fireEvent.click(screen.getByRole('option', { name: 'High' }))
     fireEvent.click(within(bar).getByRole('button', { name: 'Labels' }))
     fireEvent.click(screen.getByRole('button', { name: 'Manage labels…' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }))
     fireEvent.click(within(bar).getByLabelText('More bulk actions'))
     fireEvent.click(screen.getByRole('menuitem', { name: /Cancel/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Back' }))
@@ -336,23 +336,23 @@ describe('ProjectsPage flows', () => {
     for (const label of [/Export/, /Trash/]) {
       fireEvent.click(screen.getAllByRole('button', { name: 'More' })[0] as HTMLElement)
       fireEvent.click(screen.getByRole('menuitem', { name: label }))
-      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /Cancel|Done/ }))
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }))
     }
     fireEvent.click(screen.getByRole('button', { name: /Views/ }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Manage views…' }))
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Done' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }))
     // Projects tab: card click (onOpen) and Milestones menu item (onMilestones), plus failed createProject
     fireEvent.click(screen.getByRole('tab', { name: /Projects/ }))
     fireEvent.click(screen.getByLabelText('Project actions'))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Milestones' }))
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Done' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }))
     fireEvent.click(screen.getAllByRole('button', { name: 'Launch' }).at(-1) as HTMLElement)
     // Failed createProject
     props.act.mockResolvedValueOnce({ ok: false, status: 'refused' })
     createCb?.('project')
     const failDlg = await screen.findByRole('dialog')
     fireEvent.change(within(failDlg).getAllByRole('textbox')[0] as HTMLElement, { target: { value: 'Delta' } })
-    fireEvent.click(within(failDlg).getByRole('button', { name: 'Create project' }))
+    fireEvent.click(within(failDlg).getByRole('button', { name: /^Create project/ }))
     // Empty state + More -> Milestones with 0 active projects
     cleanup()
     const emptyProps = containerProps({ project: ready([]), task: ready([]), label: ready([]), view: ready([]), milestone: ready([]) })
@@ -361,6 +361,6 @@ describe('ProjectsPage flows', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     fireEvent.click(screen.getByRole('button', { name: 'More' }))
     fireEvent.click(screen.getByRole('menuitem', { name: /Milestones/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }))
   })
 })

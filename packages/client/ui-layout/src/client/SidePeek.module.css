@@ -1,31 +1,13 @@
-.root {
-  position: fixed;
-  inset: var(--dsh-frame-chrome-top, 0px) 0 0;
-  z-index: 900;
-  display: flex;
-  justify-content: flex-end;
-  pointer-events: auto;
-}
-
-.scrim {
-  position: absolute;
-  inset: 0;
-  background: var(--dsw-alias-bg-mask-1);
-}
-
 .panel {
   position: relative;
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  inline-size: min(760px, 100%);
+  inline-size: 100%;
   block-size: 100%;
   overflow: hidden;
-  border-inline-start: 1px solid var(--dsx-hairline);
   background: var(--dsx-surface);
   color: var(--dsw-alias-label-primary);
-  box-shadow: var(--dsx-elevation-dialog);
-  animation: dsw-enter var(--dsw-dur-move) var(--dsw-ease-out) both;
 }
 
 .panel:focus {

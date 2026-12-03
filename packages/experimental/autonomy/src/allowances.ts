@@ -9,11 +9,10 @@ import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import type { Clock } from '@moonweaveai/dsh-util-time'
 import type { PrincipalId, ResidentId, ResidentView } from '@moonweaveai/dsh-experimental-resident/types'
 import {
-  AllowanceId, HOUR_ALLOWANCE_MS,
+  ALWAYS_ALLOWANCE_MS, AllowanceId, HOUR_ALLOWANCE_MS, ONCE_ALLOWANCE_MS,
   type AllowanceCall, type AllowanceChange, type AllowanceFilter, type AllowanceMatcher, type AllowanceRecord, type AllowanceStatus,
   type AutonomyAllowanceService, type GrantAllowanceRequest,
 } from './allowance-types.ts'
-import { isSensitiveCall } from './allowance-scope.ts'
 import type { autonomyCapDomainSpec } from './caps-schema.ts'
 import { AllowanceClosed, AllowanceInvalid, AllowanceNotFound } from './errors.ts'
 
@@ -103,25 +102,30 @@ export class AutonomyAllowances implements AutonomyAllowanceService {
       const { scope, residentId, sessionId } = request
       const resident = this.options.resident(residentId)
       if (resident === undefined || resident.state === 'archived') throw new AllowanceInvalid(`resident '${residentId}' is missing or archived.`)
-      if (scope === 'hour' && sessionId !== undefined) throw new AllowanceInvalid('an hour allowance covers every Session of the resident; omit the Session.')
-      if (scope !== 'hour') {
+      const crossSession = scope === 'hour' || scope === 'always'
+      if (crossSession && sessionId !== undefined) throw new AllowanceInvalid(`a ${scope} allowance covers every Session of the resident; omit the Session.`)
+      if (!crossSession) {
         if (sessionId === undefined) throw new AllowanceInvalid(`a ${scope} allowance needs the Session it covers.`)
         if (this.options.boundResident(sessionId) !== residentId) throw new AllowanceInvalid(`Session '${sessionId}' is not bound to resident '${residentId}'.`)
       }
       if (request.toolName.length === 0) throw new AllowanceInvalid('the tool name is empty.')
-      if (scope !== 'once' && request.actionClass !== undefined && isSensitiveCall(request.toolName, request.actionClass)) {
-        throw new AllowanceInvalid(`'${request.toolName}' is a sensitive ${request.actionClass} action; approve it one call at a time.`)
-      }
       const now = this.now()
+      const lifetimeMs = scope === 'always'
+        ? ALWAYS_ALLOWANCE_MS
+        : scope === 'hour'
+          ? HOUR_ALLOWANCE_MS
+          : scope === 'once'
+            ? ONCE_ALLOWANCE_MS
+            : this.options.sessionLifetimeMs
       const record: AllowanceRecord = {
         id: AllowanceId(randomUUID()),
         scope,
         residentId,
-        ...sessionId === undefined ? {} : { sessionId },
+        ...crossSession || sessionId === undefined ? {} : { sessionId },
         toolName: request.toolName,
         matcher: request.matcher ?? { kind: 'any' },
         createdAt: now,
-        expiresAt: now + (scope === 'hour' ? HOUR_ALLOWANCE_MS : this.options.sessionLifetimeMs),
+        expiresAt: now + lifetimeMs,
         ...scope === 'once' ? { usesLeft: 1 } : {},
         grantedBy: request.grantedBy,
         approvalRef: request.approvalRef,
@@ -139,7 +143,7 @@ export class AutonomyAllowances implements AutonomyAllowanceService {
       const covering = this.records()
         .filter(record => record.residentId === call.residentId && record.toolName === call.toolName
           && this.statusOf(record) === 'active'
-          && (record.scope === 'hour' || record.sessionId === call.sessionId)
+          && (record.scope === 'hour' || record.scope === 'always' || record.sessionId === call.sessionId)
           && matcherCovers(record.matcher, call.arguments))
         .sort((left, right) => left.createdAt - right.createdAt)[0]
       if (covering === undefined) return undefined

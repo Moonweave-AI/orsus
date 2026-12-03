@@ -47,7 +47,7 @@ export type GoalState = 'draft' | 'active' | 'achieved' | 'dropped'
 export type GoalFields = {
   readonly title: string
   readonly desc?: string
-  /** Person id of the owner; null when a circle owns the goal. */
+  /** Person id of the owner; null when unassigned or owned by a circle. */
   readonly owner: string | null
   /** Circle id when a circle owns the goal. */
   readonly ownerCircle?: string
@@ -79,8 +79,8 @@ export const GOAL_TITLE_MAX = 120
 export interface CreateGoalInput {
   readonly title: string
   readonly desc?: string
-  /** Person id; defaults to the acting person. */
-  readonly owner?: string
+  /** Person id, or null for no owner; defaults to the acting person. */
+  readonly owner?: string | null
   /** ISO date `YYYY-MM-DD`; the goal ends at the end of that UTC day. */
   readonly end?: string
   readonly people?: readonly string[]
@@ -92,7 +92,8 @@ export interface UpdateGoalPatch {
   readonly title?: string
   /** Empty text clears the description. */
   readonly desc?: string
-  readonly owner?: string
+  /** Person id, or null to clear the owner. */
+  readonly owner?: string | null
   readonly end?: string
   readonly people?: readonly string[]
   readonly confidence?: GoalHealth
@@ -171,10 +172,17 @@ export interface CheckInInput {
   readonly draft?: boolean
 }
 
-/** Input of `publishCheckIn`, `discardCheckIn`, and `deleteCheckIn`. */
+/** Input of `publishCheckIn` and `deleteCheckIn`. */
 export interface CheckInTargetInput {
   readonly goal: string
   readonly checkin: string
+}
+
+/** Input of `discardCheckIn`; accepts `checkin` or `id`. */
+export interface DiscardCheckInInput {
+  readonly goal: string
+  readonly checkin?: string
+  readonly id?: string
 }
 
 /** Names of the goal actions registered on the workspace domain. */

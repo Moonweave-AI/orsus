@@ -359,6 +359,7 @@ export function apply(ctx: Context, config: Config = Config({})): void {
       'conversation.composer.bar': { kind: 'single', scope: 'session-maybe' },
       'conversation.input.dock': { kind: 'list', scope: 'session' },
       'conversation.hero.brand.mark': { kind: 'single', scope: 'root' },
+      'conversation.hero.heading': { kind: 'single', scope: 'session-maybe' },
       'conversation.hero.workspace': { kind: 'single', scope: 'root' },
       'conversation.hero.agentPreset': { kind: 'single', scope: 'session-maybe' },
       'conversation.hero.options': { kind: 'list', scope: 'session' },
@@ -459,6 +460,7 @@ export function apply(ctx: Context, config: Config = Config({})): void {
     children: {
       'conversation.session.header.lineage': { kind: 'single', scope: 'session' },
       'conversation.session.header.title': { kind: 'single', scope: 'session' },
+      'conversation.session.header.agent': { kind: 'single', scope: 'session-maybe' },
       'conversation.session.header.actions': { kind: 'list', scope: 'session' },
       'conversation.session.header.utilities': { kind: 'list', scope: 'session' },
       'conversation.session.header.corner': { kind: 'single', scope: 'session' },

@@ -27,15 +27,7 @@ export function workSessionBreadcrumbs(inputs: WorkSessionBreadcrumbInputs): {
   readonly dispose: () => void
 } {
   const root = (): Crumb => ({ id: 'work-sessions', label: inputs.labels().root, select: inputs.openSessionManager })
-  const derive = (): readonly Crumb[] => {
-    const { sessionId, label } = inputs.conversation.getSnapshot()
-    const summary = sessionId === undefined ? undefined : inputs.sessions.list.getSnapshot().byId[sessionId]
-    const copy = inputs.labels()
-    const title = label ?? (sessionId === undefined || summary?.blank === true
-      ? copy.newSession
-      : summary?.displayTitle || copy.untitled)
-    return [root(), { id: `session:${sessionId ?? 'new'}`, label: title }]
-  }
+  const derive = (): readonly Crumb[] => [root()]
   const conversation = createSnapshotStore<readonly Crumb[]>(derive())
   const manager = createSnapshotStore<readonly Crumb[]>([root()])
   const signature = (path: readonly Crumb[]): string => JSON.stringify(path.map(crumb => [crumb.id, crumb.label]))

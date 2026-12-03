@@ -1,0 +1,622 @@
+/**
+ * Bridges Resident chat thread sessions (`chat:<channelId>`) back into space-chat:
+ * posts Resident `assistant/message` replies, surfaces `turn/end` errors / `turn/error`
+ * notices so threads never hang silently, and publishes live `typingAgents` state on
+ * `group` entities while a Resident is thinking.
+ * @module @moonweaveai/dsh-experimental-workspace-comms/chat-reply-bridge
+ */
+
+import type { Context } from '@moonweaveai/cordis'
+import type { Agent, AgentStatus, AssistantStreamFrame } from '@moonweaveai/dsh-agent'
+import { HumanInboxProvider, wakeAfterApproval } from '@moonweaveai/dsh-experimental-human-inbox'
+import type { InboxChange } from '@moonweaveai/dsh-experimental-human-inbox/types'
+import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import { ChannelId } from '@moonweaveai/dsh-experimental-space-chat'
+import type { Session } from '@moonweaveai/dsh-session'
+import type { SessionEvent } from '@moonweaveai/dsh-session/types'
+import { bumpPatch, nameOf, spacesOf, type CommsContext } from './core.ts'
+import { GROUP_KIND } from './groups.ts'
+import type { GroupLiveActivity, GroupLiveActivityPhase } from './types.ts'
+
+const CHAT_TOPIC_PREFIX = 'chat:'
+const MAX_POSTED_KEYS = 1000
+const MAX_SUMMARY_CHARS = 240
+const MAX_PARTIAL_TEXT_CHARS = 600
+const STREAM_DEBOUNCE_MS = 120
+
+interface ActiveTurnState {
+  postedText: boolean
+  presentedSummary: string | undefined
+  lastToolSummary: string | undefined
+  readonly toolNamesByCallId: Map<string, string>
+}
+
+/** Route mapping one live Resident session back to its Resident id and chat channel. */
+export interface ChatSessionRoute {
+  readonly resident: ResidentId
+  readonly channelId: ChannelId
+}
+
+/** Live handle of the Resident chat reply bridge. */
+export interface ChatReplyBridge {
+  /** Residents currently generating a reply in the given channel. */
+  typingAgents(channelId: string): readonly string[]
+  /** Live execution activity of Residents active in the given channel. */
+  liveActivities(channelId: string): readonly GroupLiveActivity[]
+  /** Record a delivered session route immediately so events before thread-list refresh are matched. */
+  trackDelivery(channelId: ChannelId, resident: ResidentId, sessionId: string): void
+  /** Remove every event listener and release tracked state. */
+  dispose(): void
+}
+
+/**
+ * Extract plain text from an assistant message payload.
+ * @param message - assistant message object from a `session/event` payload.
+ * @returns trimmed concatenated text blocks, or empty string when none exist.
+ */
+export function extractAssistantText(message: unknown): string {
+  if (message === null || typeof message !== 'object') return ''
+  const content = (message as { readonly content?: unknown }).content
+  if (typeof content === 'string') return content.trim()
+  if (!Array.isArray(content)) return ''
+  const parts: string[] = []
+  for (const block of content) {
+    if (block !== null && typeof block === 'object' && (block as { readonly type?: unknown }).type === 'text') {
+      const text = (block as { readonly text?: unknown }).text
+      if (typeof text === 'string' && text.trim() !== '') parts.push(text.trim())
+    }
+  }
+  return parts.join('\n').trim()
+}
+
+function formatErrorDetail(error: unknown): string {
+  if (error instanceof Error && error.message.trim() !== '') return error.message.trim()
+  if (typeof error === 'string' && error.trim() !== '') return error.trim()
+  if (error !== null && typeof error === 'object') {
+    const rec = error as { readonly message?: unknown; readonly detail?: unknown; readonly code?: unknown }
+    if (typeof rec.message === 'string' && rec.message.trim() !== '') return rec.message.trim()
+    if (typeof rec.detail === 'string' && rec.detail.trim() !== '') return rec.detail.trim()
+    if (typeof rec.code === 'string' && rec.code.trim() !== '') return rec.code.trim()
+  }
+  return 'The agent could not complete this reply.'
+}
+
+function formatTurnErrorNotice(detail: string): string {
+  return `Unable to reply: ${detail}`
+}
+
+function formatNonCompleteTurnNotice(kind: string): string | undefined {
+  switch (kind) {
+    case 'max-steps':
+      return 'Stopped after reaching the maximum number of steps before finishing the reply.'
+    case 'aborted':
+      return 'Reply was cancelled before completion.'
+    case 'interrupted':
+      return 'Reply was interrupted before completion.'
+    default:
+      return undefined
+  }
+}
+
+function truncateSummary(text: string): string {
+  const singleLine = text.replace(/\s+/gu, ' ').trim()
+  if (singleLine.length <= MAX_SUMMARY_CHARS) return singleLine
+  return `${singleLine.slice(0, MAX_SUMMARY_CHARS - 1)}…`
+}
+
+function summarizeDeliverablesEvent(data: unknown): string | undefined {
+  if (data === null || typeof data !== 'object') return undefined
+  const rec = data as {
+    readonly summary?: unknown
+    readonly files?: readonly { readonly path?: unknown; readonly title?: unknown; readonly description?: unknown }[]
+  }
+  if (typeof rec.summary === 'string' && rec.summary.trim() !== '') {
+    return truncateSummary(rec.summary)
+  }
+  if (Array.isArray(rec.files) && rec.files.length > 0) {
+    const labels = rec.files
+      .map(file => typeof file.title === 'string' && file.title.trim() !== ''
+        ? file.title.trim()
+        : typeof file.path === 'string' && file.path.trim() !== ''
+          ? file.path.trim()
+          : '')
+      .filter(label => label !== '')
+    if (labels.length > 0) return truncateSummary(`Presented deliverables: ${labels.join(', ')}`)
+  }
+  return undefined
+}
+
+function summarizeToolResult(
+  toolName: string | undefined,
+  data: { readonly message?: { readonly content?: unknown }; readonly meta?: unknown } | undefined,
+): string | undefined {
+  if (data?.meta !== null && typeof data?.meta === 'object' && 'summary' in data.meta) {
+    const summary = (data.meta as { readonly summary?: unknown }).summary
+    if (typeof summary === 'string' && summary.trim() !== '') {
+      return truncateSummary(toolName === undefined || toolName === 'present' ? summary : `${toolName}: ${summary}`)
+    }
+  }
+  const text = extractAssistantText(data?.message)
+  if (text === '') return undefined
+  const firstLine = text.split('\n').map(line => line.trim()).find(line => line !== '') ?? ''
+  if (firstLine === '') return undefined
+  return truncateSummary(toolName === undefined || toolName === 'present' ? firstLine : `Completed ${toolName}: ${firstLine}`)
+}
+
+function trimPartialText(text: string): string {
+  if (text.length <= MAX_PARTIAL_TEXT_CHARS) return text
+  return text.slice(text.length - MAX_PARTIAL_TEXT_CHARS)
+}
+
+function extractStreamDelta(data: unknown): string {
+  if (typeof data === 'string') return data
+  if (data === null || typeof data !== 'object') return ''
+  const rec = data as {
+    readonly delta?: unknown
+    readonly text?: unknown
+    readonly chunk?: { readonly type?: unknown; readonly text?: unknown }
+  }
+  if (typeof rec.delta === 'string') return rec.delta
+  if (typeof rec.text === 'string') return rec.text
+  if (rec.chunk !== null && typeof rec.chunk === 'object' && rec.chunk.type === 'text-delta' && typeof rec.chunk.text === 'string') {
+    return rec.chunk.text
+  }
+  return ''
+}
+
+function extractToolName(data: unknown): string | undefined {
+  if (data === null || typeof data !== 'object') return undefined
+  const rec = data as { readonly name?: unknown; readonly toolName?: unknown }
+  if (typeof rec.name === 'string' && rec.name.trim() !== '') return rec.name.trim()
+  if (typeof rec.toolName === 'string' && rec.toolName.trim() !== '') return rec.toolName.trim()
+  return undefined
+}
+
+/**
+ * Subscribe to Resident `chat:<channelId>` session, stream, agent status, and Human Inbox events, posting
+ * replies, deliverable/tool summaries, approval notices, and error notices back into `spaceChat`,
+ * and publishing live `typingAgents` and `liveActivities`.
+ * @param ctx - Host context emitting `session/event`, `agent/assistant-stream`, `agent/status`, and `agent/disposed`.
+ * @param c - communication context.
+ * @returns handle exposing `typingAgents`, `liveActivities`, `trackDelivery`, and `dispose`.
+ */
+export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyBridge {
+  const sessionRoutes = new Map<string, ChatSessionRoute>()
+  const typingByChannel = new Map<string, Set<string>>()
+  const activitiesByChannel = new Map<string, Map<string, GroupLiveActivity>>()
+  const debounceTimers = new Map<string, ReturnType<typeof setTimeout>>()
+  const turnStates = new Map<string, ActiveTurnState>()
+  const postedKeys = new Set<string>()
+  let disposed = false
+
+  const ensureTurnState = (sessionId: string): ActiveTurnState => {
+    let state = turnStates.get(sessionId)
+    if (state === undefined) {
+      state = { postedText: false, presentedSummary: undefined, lastToolSummary: undefined, toolNamesByCallId: new Map() }
+      turnStates.set(sessionId, state)
+    }
+    return state
+  }
+
+  const rememberKey = (key: string): boolean => {
+    if (postedKeys.has(key)) return false
+    postedKeys.add(key)
+    if (postedKeys.size > MAX_POSTED_KEYS) {
+      const oldest = postedKeys.values().next().value
+      if (oldest !== undefined) postedKeys.delete(oldest)
+    }
+    return true
+  }
+
+  const resolveRoute = (sessionId: string): ChatSessionRoute | undefined => {
+    const cached = sessionRoutes.get(sessionId)
+    if (cached !== undefined) return cached
+    if (typeof c.residents.threads !== 'function') return undefined
+    for (const resident of c.residents.list()) {
+      for (const thread of c.residents.threads(resident.id)) {
+        if (thread.sessionId !== sessionId) continue
+        if (!thread.topicKey.startsWith(CHAT_TOPIC_PREFIX)) return undefined
+        const channelId = ChannelId(thread.topicKey.slice(CHAT_TOPIC_PREFIX.length))
+        const route: ChatSessionRoute = { resident: resident.id, channelId }
+        sessionRoutes.set(sessionId, route)
+        return route
+      }
+    }
+    return undefined
+  }
+
+  const cancelDebounce = (channelId: string): void => {
+    const timer = debounceTimers.get(channelId)
+    if (timer !== undefined) {
+      clearTimeout(timer)
+      debounceTimers.delete(channelId)
+    }
+  }
+
+  const announceGroup = (channelId: ChannelId, resident: ResidentId): void => {
+    if (disposed) return
+    const channel = c.chat.channel(channelId, { kind: 'agent', resident })
+    if (channel === undefined) return
+    const patch = bumpPatch(c, GROUP_KIND, channelId)
+    for (const space of spacesOf(c, channel.members)) {
+      c.workspace.announce(space, [patch])
+    }
+  }
+
+  const announceGroupImmediate = (channelId: ChannelId, resident: ResidentId): void => {
+    cancelDebounce(channelId)
+    announceGroup(channelId, resident)
+  }
+
+  const scheduleAnnounceGroup = (channelId: ChannelId, resident: ResidentId): void => {
+    if (disposed || debounceTimers.has(channelId)) return
+    const timer = setTimeout(() => {
+      debounceTimers.delete(channelId)
+      announceGroup(channelId, resident)
+    }, STREAM_DEBOUNCE_MS)
+    debounceTimers.set(channelId, timer)
+  }
+
+  const updateTyping = (channelId: ChannelId, resident: ResidentId, active: boolean): boolean => {
+    const current = typingByChannel.get(channelId)
+    if (active) {
+      if (current?.has(resident) === true) return false
+      const next = current ?? new Set<string>()
+      next.add(resident)
+      typingByChannel.set(channelId, next)
+      return true
+    }
+    if (current === undefined || !current.has(resident)) return false
+    current.delete(resident)
+    if (current.size === 0) typingByChannel.delete(channelId)
+    return true
+  }
+
+  const setTyping = (channelId: ChannelId, resident: ResidentId, active: boolean): void => {
+    if (updateTyping(channelId, resident, active)) {
+      announceGroupImmediate(channelId, resident)
+    }
+  }
+
+  const setLiveActivity = (
+    channelId: ChannelId,
+    resident: ResidentId,
+    patch: {
+      readonly phase: GroupLiveActivityPhase
+      readonly currentToolLabel?: string
+      readonly partialText?: string
+      readonly waveId?: string
+      readonly stepTitle?: string
+    },
+    mode: 'immediate' | 'debounced',
+  ): void => {
+    const byResident = activitiesByChannel.get(channelId) ?? new Map<string, GroupLiveActivity>()
+    const next: GroupLiveActivity = {
+      agentId: resident,
+      agentName: nameOf(c, resident),
+      phase: patch.phase,
+      ...(patch.currentToolLabel === undefined ? {} : { currentToolLabel: patch.currentToolLabel }),
+      ...(patch.partialText === undefined ? {} : { partialText: patch.partialText }),
+      ...(patch.waveId === undefined ? {} : { waveId: patch.waveId }),
+      ...(patch.stepTitle === undefined ? {} : { stepTitle: patch.stepTitle }),
+      updatedAt: c.now(),
+    }
+    byResident.set(resident, next)
+    activitiesByChannel.set(channelId, byResident)
+    if (mode === 'debounced') scheduleAnnounceGroup(channelId, resident)
+    else announceGroupImmediate(channelId, resident)
+  }
+
+  const removeLiveActivity = (channelId: ChannelId, resident: ResidentId): boolean => {
+    const byResident = activitiesByChannel.get(channelId)
+    if (byResident === undefined || !byResident.has(resident)) return false
+    byResident.delete(resident)
+    if (byResident.size === 0) activitiesByChannel.delete(channelId)
+    return true
+  }
+
+  const clearResidentProgress = (channelId: ChannelId, resident: ResidentId, clearTypingFlag: boolean): void => {
+    const activityRemoved = removeLiveActivity(channelId, resident)
+    const typingChanged = clearTypingFlag && updateTyping(channelId, resident, false)
+    const hadTimer = debounceTimers.has(channelId)
+    if (activityRemoved || typingChanged || hadTimer) {
+      announceGroupImmediate(channelId, resident)
+    }
+  }
+
+  const appendPartialDelta = (channelId: ChannelId, resident: ResidentId, delta: string): void => {
+    if (delta === '') return
+    const existing = activitiesByChannel.get(channelId)?.get(resident)?.partialText ?? ''
+    const partialText = trimPartialText(`${existing}${delta}`)
+    updateTyping(channelId, resident, true)
+    setLiveActivity(channelId, resident, { phase: 'streaming', partialText }, 'debounced')
+  }
+
+  const postAgentReply = async (resident: ResidentId, channelId: ChannelId, content: string): Promise<void> => {
+    if (disposed || content.trim() === '') return
+    try {
+      await c.chat.postMessage({ kind: 'agent', resident }, { channelId, content })
+    } catch (error: unknown) {
+      ctx.logger.warn(`workspace-comms: failed to post agent reply to ${channelId}: ${String(error)}`)
+    }
+  }
+
+  const onSessionEvent = (session: Session, event: SessionEvent): void => {
+    if (disposed) return
+    const route = resolveRoute(session.id)
+    if (route === undefined) return
+    const eventType = event.type as string
+    if (eventType === 'turn/start') {
+      turnStates.set(session.id, {
+        postedText: false,
+        presentedSummary: undefined,
+        lastToolSummary: undefined,
+        toolNamesByCallId: new Map(),
+      })
+      updateTyping(route.channelId, route.resident, true)
+      setLiveActivity(route.channelId, route.resident, { phase: 'thinking' }, 'immediate')
+      return
+    }
+    if (eventType === 'assistant/delta' || eventType === 'assistant/stream' || eventType === 'assistant/chunk') {
+      appendPartialDelta(route.channelId, route.resident, extractStreamDelta(event.data))
+      return
+    }
+    if (eventType === 'assistant/message') {
+      const data = event.data as { readonly message?: { readonly id?: string; readonly content?: unknown } } | undefined
+      const text = extractAssistantText(data?.message)
+      if (text === '') return
+      ensureTurnState(session.id).postedText = true
+      clearResidentProgress(route.channelId, route.resident, false)
+      const msgId = typeof data?.message?.id === 'string' && data.message.id !== '' ? data.message.id : String(event.seq)
+      if (!rememberKey(`${session.id}:msg:${msgId}`)) return
+      void postAgentReply(route.resident, route.channelId, text)
+      return
+    }
+    if (eventType === 'tool/start' || eventType === 'tool/call') {
+      const data = event.data as { readonly callId?: unknown; readonly name?: unknown; readonly toolName?: unknown } | undefined
+      const toolName = extractToolName(data)
+      if (typeof data?.callId === 'string' && toolName !== undefined) {
+        ensureTurnState(session.id).toolNamesByCallId.set(data.callId, toolName)
+      }
+      updateTyping(route.channelId, route.resident, true)
+      setLiveActivity(
+        route.channelId,
+        route.resident,
+        { phase: 'tool', ...(toolName === undefined ? {} : { currentToolLabel: toolName }) },
+        'immediate',
+      )
+      return
+    }
+    if (eventType === 'deliverables/presented') {
+      const summary = summarizeDeliverablesEvent(event.data)
+      if (summary !== undefined) ensureTurnState(session.id).presentedSummary = summary
+      return
+    }
+    if (eventType === 'tool/result' || eventType === 'tool/end') {
+      if (eventType === 'tool/result') {
+        const data = event.data as {
+          readonly name?: unknown
+          readonly meta?: unknown
+          readonly message?: { readonly toolCallId?: unknown; readonly content?: unknown; readonly isError?: unknown }
+        } | undefined
+        if (data?.message?.isError !== true) {
+          const state = ensureTurnState(session.id)
+          const callId = typeof data?.message?.toolCallId === 'string' ? data.message.toolCallId : undefined
+          const toolName = typeof data?.name === 'string'
+            ? data.name
+            : callId === undefined ? undefined : state.toolNamesByCallId.get(callId)
+          const summary = summarizeToolResult(toolName, data)
+          if (summary !== undefined) {
+            if (toolName === 'present') state.presentedSummary = summary
+            else state.lastToolSummary = summary
+          }
+        }
+      }
+      setLiveActivity(route.channelId, route.resident, { phase: 'thinking' }, 'immediate')
+      return
+    }
+    if (eventType === 'turn/end') {
+      clearResidentProgress(route.channelId, route.resident, true)
+      const state = turnStates.get(session.id)
+      turnStates.delete(session.id)
+      const data = event.data as {
+        readonly turn?: number
+        readonly reason?: { readonly kind?: string; readonly error?: unknown }
+      } | undefined
+      const kind = data?.reason?.kind
+      if (kind === 'error') {
+        const turnKey = `${session.id}:err:${data?.turn ?? event.seq}`
+        if (rememberKey(turnKey)) {
+          void postAgentReply(route.resident, route.channelId, formatTurnErrorNotice(formatErrorDetail(data?.reason?.error)))
+        }
+        return
+      }
+      if (kind !== undefined) {
+        const nonCompleteNotice = formatNonCompleteTurnNotice(kind)
+        if (nonCompleteNotice !== undefined) {
+          const noticeKey = `${session.id}:end:${data?.turn ?? event.seq}`
+          if (rememberKey(noticeKey)) {
+            void postAgentReply(route.resident, route.channelId, nonCompleteNotice)
+          }
+          return
+        }
+      }
+      if ((kind === 'completed' || kind === 'complete') && state !== undefined && !state.postedText) {
+        const fallback = state.presentedSummary ?? state.lastToolSummary
+        if (fallback !== undefined && rememberKey(`${session.id}:summary:${data?.turn ?? event.seq}`)) {
+          void postAgentReply(route.resident, route.channelId, fallback)
+        }
+      }
+      return
+    }
+    if (eventType === 'turn/error') {
+      clearResidentProgress(route.channelId, route.resident, true)
+      turnStates.delete(session.id)
+      const data = event.data as { readonly turn?: number; readonly error?: unknown; readonly message?: unknown } | undefined
+      const turnKey = `${session.id}:err:${data?.turn ?? event.seq}`
+      if (rememberKey(turnKey)) {
+        void postAgentReply(route.resident, route.channelId, formatTurnErrorNotice(formatErrorDetail(data?.error ?? data?.message)))
+      }
+    }
+  }
+
+  const onAssistantStream = ({ agent, frame }: { readonly agent: Agent; readonly frame: AssistantStreamFrame }): void => {
+    if (disposed) return
+    const route = resolveRoute(agent.id)
+    if (route === undefined) return
+    if (frame.type === 'start') {
+      const existing = activitiesByChannel.get(route.channelId)?.get(route.resident)
+      if (existing === undefined) {
+        updateTyping(route.channelId, route.resident, true)
+        setLiveActivity(route.channelId, route.resident, { phase: 'thinking' }, 'debounced')
+      }
+      return
+    }
+    if (frame.type === 'chunk') {
+      if (frame.chunk.type === 'text-delta') {
+        appendPartialDelta(route.channelId, route.resident, frame.chunk.text)
+        return
+      }
+      if (frame.chunk.type === 'reasoning-delta') {
+        const existing = activitiesByChannel.get(route.channelId)?.get(route.resident)
+        if (existing?.phase !== 'streaming') {
+          updateTyping(route.channelId, route.resident, true)
+          setLiveActivity(route.channelId, route.resident, { phase: 'thinking' }, 'debounced')
+        }
+        return
+      }
+      if (frame.chunk.type === 'tool-call-delta' && typeof frame.chunk.name === 'string' && frame.chunk.name.trim() !== '') {
+        updateTyping(route.channelId, route.resident, true)
+        setLiveActivity(
+          route.channelId,
+          route.resident,
+          { phase: 'tool', currentToolLabel: frame.chunk.name.trim() },
+          'immediate',
+        )
+      }
+      return
+    }
+    if (frame.type === 'end' && frame.outcome.kind === 'abandoned') {
+      clearResidentProgress(route.channelId, route.resident, false)
+    }
+  }
+
+  const routesForInboxItem = (item: InboxChange['item']): ChatSessionRoute[] => {
+    const routes: ChatSessionRoute[] = []
+    const toolSessionId = item.toolCall?.sessionId
+    if (typeof toolSessionId === 'string' && toolSessionId !== '') {
+      const matched = resolveRoute(toolSessionId)
+      if (matched !== undefined) routes.push(matched)
+    }
+    if (routes.length === 0 && item.from.kind === 'agent') {
+      const resident = item.from.resident
+      for (const [channelId, typing] of typingByChannel.entries()) {
+        if (typing.has(resident)) routes.push({ resident, channelId: ChannelId(channelId) })
+      }
+      if (routes.length === 0) {
+        for (const route of sessionRoutes.values()) {
+          if (route.resident === resident && !routes.some(existing => existing.channelId === route.channelId)) {
+            routes.push(route)
+          }
+        }
+      }
+    }
+    return routes
+  }
+
+  const onInboxChange = (change: InboxChange): void => {
+    if (disposed) return
+    const { item } = change
+    if (change.type === 'posted') {
+      if ((item.kind !== 'approval' && item.kind !== 'draft' && item.kind !== 'proposal' && item.kind !== 'requisition') || item.state !== 'open') {
+        return
+      }
+      for (const route of routesForInboxItem(item)) {
+        // Clear typing indicator and publish waiting-approval telemetry so inline ChannelApprovalBar shows the pending request cleanly.
+        updateTyping(route.channelId, route.resident, false)
+        setLiveActivity(route.channelId, route.resident, { phase: 'waiting-approval' }, 'immediate')
+      }
+      return
+    }
+    if (change.type === 'decided') {
+      const routes = routesForInboxItem(item)
+      if (routes.length === 0) return
+      if (item.state === 'approved') {
+        for (const route of routes) {
+          updateTyping(route.channelId, route.resident, true)
+          setLiveActivity(route.channelId, route.resident, { phase: 'thinking' }, 'immediate')
+        }
+        const sessionId = item.toolCall?.sessionId
+        const provider = inbox instanceof HumanInboxProvider ? inbox : undefined
+        const settledByWaiter = provider?.wasSettledByWaiter(item.id) === true
+        // When no live waiter resumed the call (and autonomy/human-inbox did not already claim it), wake the chat session cleanly.
+        if (!settledByWaiter && sessionId !== undefined && ctx.get('autonomy' as never) === undefined && ctx.get('agents') !== undefined) {
+          void wakeAfterApproval(ctx, item, { sessionId }).catch((error: unknown) => {
+            ctx.logger.warn(`workspace-comms: waking chat session after approval '${item.id}' failed: ${String(error)}`)
+          })
+        }
+      } else {
+        for (const route of routes) {
+          clearResidentProgress(route.channelId, route.resident, true)
+          announceGroupImmediate(route.channelId, route.resident)
+        }
+      }
+    }
+  }
+
+  const onAgentStatus = ({ agent, status }: { readonly agent: Agent; readonly status: AgentStatus }): void => {
+    if (disposed) return
+    const route = resolveRoute(agent.id)
+    if (route === undefined) return
+    if (status === 'running') {
+      setTyping(route.channelId, route.resident, true)
+      return
+    }
+    clearResidentProgress(route.channelId, route.resident, true)
+  }
+
+  const onAgentDisposed = ({ agent }: { readonly agent: Agent }): void => {
+    const route = sessionRoutes.get(agent.id) ?? resolveRoute(agent.id)
+    if (route !== undefined) clearResidentProgress(route.channelId, route.resident, true)
+    sessionRoutes.delete(agent.id)
+    turnStates.delete(agent.id)
+  }
+
+  const inbox = ctx.get('humanInbox') ?? c.inbox
+  const stops: Array<() => void> = [
+    ctx.on('session/event', onSessionEvent),
+    ctx.on('agent/assistant-stream', onAssistantStream),
+    ctx.on('agent/status', onAgentStatus),
+    ctx.on('agent/disposed', onAgentDisposed),
+  ]
+  if (typeof inbox?.onChange === 'function') {
+    stops.push(inbox.onChange(onInboxChange))
+  }
+
+  return {
+    typingAgents(channelId: string): readonly string[] {
+      const set = typingByChannel.get(channelId)
+      return set === undefined ? [] : [...set].sort()
+    },
+    liveActivities(channelId: string): readonly GroupLiveActivity[] {
+      const byResident = activitiesByChannel.get(channelId)
+      if (byResident === undefined || byResident.size === 0) return []
+      return [...byResident.values()].sort((left, right) => left.agentId.localeCompare(right.agentId))
+    },
+    trackDelivery(channelId: ChannelId, resident: ResidentId, sessionId: string): void {
+      if (disposed) return
+      sessionRoutes.set(sessionId, { resident, channelId })
+    },
+    dispose(): void {
+      disposed = true
+      for (const timer of debounceTimers.values()) clearTimeout(timer)
+      debounceTimers.clear()
+      for (const stop of stops) stop()
+      sessionRoutes.clear()
+      typingByChannel.clear()
+      activitiesByChannel.clear()
+      turnStates.clear()
+      postedKeys.clear()
+    },
+  }
+}

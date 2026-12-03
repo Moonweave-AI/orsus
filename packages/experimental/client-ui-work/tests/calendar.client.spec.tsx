@@ -82,7 +82,9 @@ describe('Calendar page', () => {
     const empty = containerProps({ block: ready([]), task: ready([]), project: ready([]), label: ready([]), milestone: ready([]) })
     view.rerender(<CalendarContainer {...empty} />)
     expect(screen.getByText('Nothing on the calendar')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'New time block' }))
+    expect(screen.queryByRole('button', { name: 'New time block' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'New' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Time block' }))
     expect(screen.getByRole('dialog', { name: 'New time block' })).toBeTruthy()
   })
 
@@ -280,7 +282,7 @@ describe('Calendar page', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: /Task/ }))
     const dialog = screen.getByRole('dialog')
     fireEvent.change(within(dialog).getAllByRole('textbox')[0] as HTMLElement, { target: { value: 'Calendar task' } })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Create task' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: /^Create task/ }))
     const stopBtn = await screen.findByRole('button', { name: 'Stop and delete' })
     fireEvent.click(stopBtn)
     await waitFor(() => { expect(props.act).toHaveBeenCalledWith('createTask', expect.objectContaining({ title: 'Calendar task' }), { force: true }) })
@@ -373,12 +375,14 @@ describe('calendar helpers', () => {
     // Switch focus -> run -> focus to cover both k === 'run' and k !== 'run'
     fireEvent.click(screen.getByRole('button', { name: 'Agent run' }))
     fireEvent.click(screen.getByRole('button', { name: 'Focus' }))
+    const openTaskSession = vi.fn()
     view.rerender(
-      <WorkProvider model={model}>
+      <WorkProvider model={{ ...model, openTaskSession }}>
         <BlockDialog key="done" block={doneRun} isNew={false} others={[doneRun]} tasks={model.tasks} onSave={onSave} onClose={onClose} />
       </WorkProvider>,
     )
-    expect(screen.getByText('Open session')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Open session' }))
+    expect(openTaskSession).toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Focus' }))
     fireEvent.click(screen.getByLabelText('Repeat'))
     fireEvent.click(screen.getByRole('option', { name: 'Weekly' }))
@@ -465,5 +469,194 @@ describe('calendar helpers', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     // Close tray via Escape on OverlayPanel
     fireEvent.keyDown(document, { key: 'Escape' })
+  })
+
+  it('launches Run now & open session on planned agent run blocks and updates block state and session', async () => {
+    const openTaskSession = vi.fn()
+    const runMock = vi.fn(async (call: { action: string }) => {
+      if (call.action === 'startRun') return { ok: true as const, value: { id: 'run-cal-1', session: 'ses-cal-1' }, id: 'a1' as never, patches: [] }
+      return { ok: true as const, value: null, id: 'a2' as never, patches: [] }
+    })
+    const model = buildModel(stateOf({
+      person: ready([{ id: 'you', kind: 'human', name: 'You', self: true }, { id: 'scout', kind: 'agent', name: 'Scout' }]),
+    }), 20_000, runMock, t, 'en', { activity: async () => ({ ok: true, value: { items: [], nextCursor: null } }), undo: async () => ({ ok: true, value: null, id: 'u' as never, patches: [] }), openTaskSession })
+    const plannedBlock = { id: 'b-run-1', title: ['Agent sweep', 'Agent sweep'] as [string, string], day: 0, from: 11, to: 12, who: 'scout', kind: 'run' as const, state: 'planned' as const }
+    const onClose = vi.fn()
+    render(
+      <lab.LabToastContext.Provider value={() => undefined}>
+        <WorkProvider model={model}>
+          <BlockDialog block={plannedBlock} isNew={false} others={[plannedBlock]} tasks={[]} onSave={vi.fn()} onClose={onClose} />
+        </WorkProvider>
+      </lab.LabToastContext.Provider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Run now & open session' }))
+    await waitFor(() => {
+      expect(runMock).toHaveBeenCalledWith(expect.objectContaining({ action: 'startRun' }), false)
+      expect(runMock).toHaveBeenCalledWith(expect.objectContaining({
+        action: 'updateBlock',
+        input: expect.objectContaining({ id: 'b-run-1', patch: expect.objectContaining({ state: 'running', run: 'run-cal-1', session: 'ses-cal-1' }) }),
+      }), false)
+      expect(openTaskSession).toHaveBeenCalledWith(expect.objectContaining({
+        agent: 'scout',
+        blockId: 'b-run-1',
+        runId: 'run-cal-1',
+        sessionId: 'ses-cal-1',
+      }))
+    })
+  })
+
+  it('displays linked Session names in CalendarView and BlockDialog instead of raw UUIDs or session codes', () => {
+    const agentUuid = 'a266921a-db47-44a9-b873-84c52a167502'
+    const openTaskSession = vi.fn()
+    const state = stateOf({
+      project: ready([project()]),
+      task: ready([task({ id: id('CAN-1'), title: '测试', assignee: agentUuid })]),
+      run: ready([
+        {
+          id: 'run-uuid-1', agent: agentUuid, title: `${agentUuid}: 测试`, task: 'CAN-1', project: 'p1',
+          session: 'ses-product-1', status: 'done', startedAt: 100,
+        },
+      ]),
+      block: ready([
+        block({
+          id: id('b-sync-1'), title: `${agentUuid}: 测试`, day: TODAY, from: 11, to: 12,
+          who: agentUuid, kind: 'run', state: 'done', run: 'run-uuid-1', task: 'CAN-1', session: 'ses-product-1',
+        }),
+      ]),
+      session: ready([
+        { id: 'ses_work_1', sessionId: 'ses-product-1', title: 'CAN-1: 排查登录会话' },
+      ]),
+      person: ready([
+        { id: 'me', kind: 'human', name: 'Me', self: true },
+        { id: agentUuid, kind: 'agent', name: '小助手' },
+      ]),
+    } as never)
+    const model = buildModel(state, TODAY, vi.fn(async () => applied()) as never, t, 'zh', {
+      activity: vi.fn() as never,
+      undo: vi.fn() as never,
+      openTaskSession,
+    })
+    const ops = { patch: vi.fn(), patchMany: vi.fn(), remove: vi.fn(), add: vi.fn(), open: vi.fn(), askDelete: vi.fn() }
+    render(
+      <WorkProvider model={model}>
+        <CalendarView tasks={model.tasks} ops={ops} peekId={null} mode="day" setMode={vi.fn()} />
+      </WorkProvider>,
+    )
+    // Calendar block displays the human-readable Session name and never shows the raw UUID or opaque session id.
+    const calBtn = screen.getByRole('button', { name: /CAN-1: 排查登录会话/ })
+    expect(calBtn).toBeTruthy()
+    expect(document.body.textContent).not.toContain(agentUuid)
+    expect(document.body.textContent).not.toContain('ses-product-1')
+
+    // Opening BlockDialog shows the human-readable linked Session name and lets the user open it.
+    fireEvent.click(calBtn)
+    const sessionRowBtn = screen.getByRole('button', { name: 'CAN-1: 排查登录会话' })
+    expect(sessionRowBtn).toBeTruthy()
+    expect(document.body.textContent).not.toContain(agentUuid)
+    expect(document.body.textContent).not.toContain('ses-product-1')
+    fireEvent.click(sessionRowBtn)
+    expect(openTaskSession).toHaveBeenCalledWith(expect.objectContaining({
+      agent: agentUuid,
+      task: 'CAN-1',
+      runId: 'run-uuid-1',
+      sessionId: 'ses-product-1',
+    }))
+  })
+
+  it('opens BlockDialog with prominent session button for taskless run blocks and supports direct quick-jump to session', () => {
+    const openTaskSession = vi.fn()
+    const state = stateOf({
+      project: ready([project()]),
+      task: ready([]),
+      run: ready([
+        {
+          id: 'run-auto-1', agent: 'atlas', title: 'Atlas: run',
+          session: 'ses-auto-1', status: 'done', startedAt: 100,
+        },
+      ]),
+      block: ready([
+        block({
+          id: id('b-auto-session'), title: 'Atlas: run', day: TODAY, from: 10, to: 11,
+          who: 'atlas', kind: 'run', state: 'done', run: 'run-auto-1', session: 'ses-auto-1',
+        }),
+      ]),
+      session: ready([
+        { id: 'ses_auto_row', sessionId: 'ses-auto-1', title: '每日数据巡检会话' },
+      ]),
+      person: ready(PEOPLE),
+    } as never)
+    const model = buildModel(state, TODAY, vi.fn(async () => applied()) as never, t, 'en', {
+      activity: vi.fn() as never,
+      undo: vi.fn() as never,
+      openTaskSession,
+    })
+    const ops = { patch: vi.fn(), patchMany: vi.fn(), remove: vi.fn(), add: vi.fn(), open: vi.fn(), askDelete: vi.fn() }
+
+    // 1. Month view: clicking a taskless run block opens BlockDialog with the prominent 1-click Open session button displaying sessionTitle.
+    const view = render(
+      <WorkProvider model={model}>
+        <CalendarView tasks={model.tasks} ops={ops} peekId={null} mode="month" setMode={vi.fn()} />
+      </WorkProvider>,
+    )
+    fireEvent.click(screen.getByText('每日数据巡检会话'))
+    const dialog = screen.getByRole('dialog', { name: 'Agent run' })
+    const prominentOpenBtn = within(dialog).getByRole('button', { name: 'Open session · 每日数据巡检会话' })
+    fireEvent.click(prominentOpenBtn)
+    expect(openTaskSession).toHaveBeenCalledWith(expect.objectContaining({
+      agent: 'atlas',
+      task: '',
+      blockId: 'b-auto-session',
+      runId: 'run-auto-1',
+      sessionId: 'ses-auto-1',
+    }))
+
+    // 2. Day view: clicking the quick-jump Open session icon on the run block jumps directly without opening BlockDialog.
+    openTaskSession.mockClear()
+    view.rerender(
+      <WorkProvider model={model}>
+        <CalendarView key="day-jump" tasks={model.tasks} ops={ops} peekId={null} mode="day" setMode={vi.fn()} />
+      </WorkProvider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Open session' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(openTaskSession).toHaveBeenCalledWith(expect.objectContaining({
+      agent: 'atlas',
+      task: '',
+      blockId: 'b-auto-session',
+      runId: 'run-auto-1',
+      sessionId: 'ses-auto-1',
+    }))
+
+    // 3. A run block linked to a task carrying sessionId still supports 1-click session jump when block.session is omitted.
+    openTaskSession.mockClear()
+    const taskSessionState = stateOf({
+      project: ready([project()]),
+      task: ready([task({ id: id('CAN-9'), title: 'Ship patch', assignee: 'atlas', sessionId: 'ses-from-task-9' })]),
+      run: ready([]),
+      block: ready([
+        block({
+          id: id('b-task-sess'), title: 'CAN-9: Ship patch', day: TODAY, from: 13, to: 14,
+          who: 'atlas', kind: 'run', state: 'running', task: 'CAN-9',
+        }),
+      ]),
+      person: ready(PEOPLE),
+    } as never)
+    const taskSessionModel = buildModel(taskSessionState, TODAY, vi.fn(async () => applied()) as never, t, 'en', {
+      activity: vi.fn() as never,
+      undo: vi.fn() as never,
+      openTaskSession,
+    })
+    view.rerender(
+      <WorkProvider model={taskSessionModel}>
+        <CalendarView key="day-task-sess" tasks={taskSessionModel.tasks} ops={ops} peekId={null} mode="day" setMode={vi.fn()} />
+      </WorkProvider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Open session' }))
+    expect(openTaskSession).toHaveBeenCalledWith(expect.objectContaining({
+      agent: 'atlas',
+      task: 'CAN-9',
+      blockId: 'b-task-sess',
+      sessionId: 'ses-from-task-9',
+    }))
   })
 })

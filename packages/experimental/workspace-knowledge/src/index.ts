@@ -7,21 +7,23 @@
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import { systemClock } from '@moonweaveai/dsh-util-time'
-import type {} from '@moonweaveai/dsh-experimental-workspace-domain'
+import { EntityId, type EntityPatch } from '@moonweaveai/dsh-experimental-workspace-domain'
 import type {} from '@moonweaveai/dsh-space'
 import type {} from '@moonweaveai/dsh-storage-domain'
 import { WorkspaceId } from '@moonweaveai/dsh-workspace'
-import { registerComments } from './comments.ts'
-import { registerDocs } from './docs.ts'
-import { registerFiles } from './files.ts'
-import type { KnowledgeLimits, KnowledgePorts } from './ports.ts'
+import { COMMENT_KIND, commentRev, registerComments } from './comments.ts'
+import { reconcileSpaceDatabasesFromLedger, registerDb } from './db.ts'
+import { DOC_KIND, docRev, isDoc, registerDocs } from './docs.ts'
+import { mountFiles } from './files.ts'
+import type { KnowledgeLimits, KnowledgePorts, KnowledgeResidentPort } from './ports.ts'
 import { workspaceKnowledgeSpec } from './schema.ts'
 
 export * from './schema.ts'
-export { DOC_KIND, docRev, fileReferencesOf, isDoc, registerDocs } from './docs.ts'
+export { DOC_KIND, docRev, fileReferencesOf, isDoc, registerDocs, taskReferencesOf } from './docs.ts'
+export { DEFAULT_DB_SCHEMA, DEFAULT_DB_VIEWS, readDocDb, reconcileSpaceDatabasesFromLedger, registerDb, type DocDbPayload } from './db.ts'
 export { ATTACHMENT_KIND, COMMENT_KIND, commentRev, registerComments, resolveAnchors } from './comments.ts'
-export { FILE_KIND, TAB_KIND, NOTICE_KIND, kindOfName, registerFiles } from './files.ts'
-export type { KnowledgeLimits, KnowledgePorts } from './ports.ts'
+export { FILE_KIND, TAB_KIND, NOTICE_KIND, kindOfName, mountFiles, registerFiles, type FilesRegistration } from './files.ts'
+export { spaceActorId, type KnowledgeLimits, type KnowledgePorts } from './ports.ts'
 
 /** Cordis plugin name. */
 export const name = 'workspace-knowledge'
@@ -42,6 +44,8 @@ export const Config: z<ConfigInput, Config> = z.object({
   trashDirectory: z.string().default('.dsh-trash'),
 })
 
+const FILE_SYNC_REASONS = new Set(['mount-attached', 'mount-detached', 'mount-changed', 'space-created'])
+
 /**
  * Open the knowledge storage domain and register every kind and action on `ctx.workspaceDomain`.
  * @param ctx - Host context.
@@ -56,6 +60,11 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   const ports: KnowledgePorts = {
     space: ctx.spaceRegistry,
     domain,
+    get residents(): KnowledgeResidentPort | undefined {
+      const raw: unknown = ctx.get('residents' as never)
+      if (typeof raw !== 'object' || raw === null || !('get' in raw) || typeof raw.get !== 'function') return undefined
+      return raw as KnowledgeResidentPort
+    },
     now: () => systemClock.now().getTime(),
     rootOf: (spaceId) => {
       const workspaceId = ctx.spaceRegistry.getSpace(spaceId)?.mountWorkspaceId
@@ -64,9 +73,56 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     limits: config,
   }
   ctx.effect(function* () {
-    yield () => domain.close()
+    let disposed = false
+    const dbSyncChains = new Map<string, Promise<void>>()
+    yield () => {
+      disposed = true
+      return Promise.all([...dbSyncChains.values()]).then(() => domain.close())
+    }
     yield registerDocs(ctx.workspaceDomain, ports)
+    yield registerDb(ctx.workspaceDomain, ports)
     yield registerComments(ctx.workspaceDomain, ports)
-    yield registerFiles(ctx.workspaceDomain, ports)
+    const files = mountFiles(ctx.workspaceDomain, ports)
+    yield files.dispose
+    const triggerFileSync = (spaceId: string): void => {
+      void files.syncSpace(spaceId).catch(() => {
+        // Background startup or mount sync is best-effort; callers can still invoke syncFiles explicitly.
+      })
+    }
+    const scheduleDbReconcile = (spaceId: string): void => {
+      const prev = dbSyncChains.get(spaceId) ?? Promise.resolve()
+      const next = prev.then(() => Promise.resolve()).then(async () => {
+        if (disposed) return
+        const dbPatches = await reconcileSpaceDatabasesFromLedger(ports, spaceId)
+        if (!disposed && dbPatches.length > 0) ctx.workspaceDomain.announce(spaceId, dbPatches)
+      }).catch(() => {
+        // Best-effort ledger-to-db projection; explicit db actions remain authoritative.
+      })
+      dbSyncChains.set(spaceId, next)
+    }
+    yield ctx.on('space/changed', ({ spaceId, reason }) => {
+      const patches: EntityPatch[] = []
+      const pages = ports.space.listPages(spaceId)
+      for (const page of pages) {
+        if (isDoc(page)) {
+          const metaRev = ports.domain.table('doc_meta').get(page.id)?.rev ?? 0
+          const dbRev = ports.domain.table('doc_db').get(page.id)?.rev ?? 0
+          patches.push({ kind: DOC_KIND, id: EntityId(page.id), rev: Math.max(docRev(page), metaRev, dbRev), op: 'put' })
+        }
+        if (page.lifecycle !== 'purged') {
+          for (const comment of ports.space.listComments(page.id)) {
+            if (comment.deletedAt !== null) continue
+            const movedRev = ports.domain.table('comment_anchor').get(comment.id)?.rev ?? 0
+            patches.push({ kind: COMMENT_KIND, id: EntityId(comment.id), rev: Math.max(commentRev(comment), movedRev), op: 'put' })
+          }
+        }
+      }
+      if (patches.length > 0) ctx.workspaceDomain.announce(spaceId, patches)
+      scheduleDbReconcile(spaceId)
+      if (FILE_SYNC_REASONS.has(reason)) triggerFileSync(spaceId)
+    })
+    for (const space of ports.space.listSpaces()) {
+      if (!space.deleted && ports.rootOf(space.id) !== undefined) triggerFileSync(space.id)
+    }
   }, 'workspace-knowledge')
 }

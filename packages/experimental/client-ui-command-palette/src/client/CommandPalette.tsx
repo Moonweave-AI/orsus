@@ -16,7 +16,7 @@ import {
   IconSearchOutlineRegular,
   IconSlidersTwoOutlineRegular,
   IconEnhanceOutlineRegular,
-  EmptyState, Modal, MenuSurface, Toast,
+  EmptyState, Modal, MenuSurface, Toast, lab,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale } from '@moonweaveai/dsh-client-ui-slots'
 import { parseQuery } from './filter.ts'
@@ -133,6 +133,11 @@ export function CommandPalette({
 
   const active = rows[state.selectedIndex] === undefined ? undefined : optionId(state.selectedIndex)
 
+  const scopeItems = tabs.map(filter => ({
+    id: filter,
+    label: filter === 'all' || filter === 'ask' ? t(`filter.${filter}`) : t(`section.${filter}`),
+  }))
+
   const dialog = (
     <Modal headless open={state.open} placement="palette" onClose={close} title={t('title')} shortcutModal="command-palette" className={css.dialog as string}>
       <div className={css.searchBar}>
@@ -157,24 +162,15 @@ export function CommandPalette({
           onChange={(event) => { setQuery(mode === null ? event.target.value : mode.prefix + event.target.value) }}
           onKeyDown={onKeyDown}
         />
-        <button type="button" className={css.clearButton} aria-label={t('hint.close')} onClick={close}><IconCloseOutlineRegular size={14} /></button>
-      </div>
-
-      <div className={css.categoryRow} role="tablist" aria-label={t('aria.filters')}>
-        {tabs.map((filter, position) => (
-          <button
-            key={filter}
-            type="button"
-            role="tab"
-            tabIndex={-1}
-            aria-selected={activeTab === filter}
-            className={clsx(css.categoryPill, activeTab === filter && css.categoryPillActive)}
-            aria-keyshortcuts={`Meta+${String(position + 1)} Control+${String(position + 1)}`}
-            onClick={() => { changeTab(filter) }}
-          >
-            {filter === 'all' || filter === 'ask' ? t(`filter.${filter}`) : t(`section.${filter}`)}
-          </button>
-        ))}
+        <span className={css.scopeControl}>
+          <lab.Segmented
+            items={scopeItems}
+            value={activeTab}
+            onChange={changeTab}
+            aria-label={t('aria.filters')}
+          />
+        </span>
+        <lab.IconButton icon={IconCloseOutlineRegular} label={t('hint.close')} size="xs" onClick={close} />
       </div>
 
       {mode !== null ? (
@@ -202,7 +198,7 @@ export function CommandPalette({
                       title={state.searching ? t('searching') : t('empty.title')}
                       body={state.searching ? undefined : t('empty.description')}
                       action={!state.searching && (state.query !== '' || state.filter !== 'all')
-                        ? <button type="button" className={css.categoryPill} onClick={() => { setFilter('all', ''); input.current?.focus() }}>{t('aria.clear')}</button>
+                        ? <lab.Button size="xs" v="secondary" onClick={() => { setFilter('all', ''); input.current?.focus() }}>{t('aria.clear')}</lab.Button>
                         : undefined}
                     />
                   </div>

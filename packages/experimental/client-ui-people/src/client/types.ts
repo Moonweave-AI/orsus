@@ -21,12 +21,18 @@ export interface PersonEntity extends EntityBase {
   readonly email?: string
   readonly title?: string
   readonly about?: string
+  /** Optional persisted bot silhouette & color specification (`"<shape>:<color>"`). */
+  readonly avatar?: string
   readonly roleId?: string
   readonly model?: string
+  readonly prompt?: string
+  readonly by?: string
+  readonly createdBy?: string
+  readonly state?: 'working' | 'thinking' | 'waiting' | 'blocked' | 'online' | 'idle' | 'none'
   readonly paused?: boolean
   readonly admin?: boolean
-  /** The agent's own autonomy choice; null follows the workspace default. */
-  readonly autonomy?: 'ask' | 'full' | null
+  /** The agent's own permission mode; null follows the workspace default. */
+  readonly autonomy?: 'ask' | 'auto' | 'full' | null
   readonly duties?: readonly Duty[]
   /** Plugin id to access level. */
   readonly perms?: Readonly<Record<string, 'off' | 'read' | 'ask' | 'write'>>

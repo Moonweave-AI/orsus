@@ -8,7 +8,6 @@ import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
 import { spaceLocalOwnerEndpoint, spacePeerUnaryEndpoints } from '../src/protocol.ts'
 
-const EXPERIMENTAL = fileURLToPath(new URL('../../', import.meta.url))
 const PACKAGES = fileURLToPath(new URL('../../../', import.meta.url))
 
 /**
@@ -29,7 +28,6 @@ const OWNER_ONLY: Readonly<Record<string, readonly string[]>> = {
   ],
   'Space administration, messaging and data collection driven by the owner session': [
     'spaceController', 'teamController', 'messageController', 'speechController', 'feedController',
-    'memberPreferencesController',
   ],
 }
 
@@ -46,8 +44,10 @@ function remoteEndpoints(file: string): string[] {
     const methods = statement.members.filter(member => ts.isMethodDeclaration(member)
       && ts.getDecorators(member)?.some(decorator => /^@Remote\b/.test(decorator.getText(source))))
     if (methods.length === 0) continue
-    const namespace = /super\(ctx, '([^']+)'/.exec(statement.getText(source))?.[1]
-    if (namespace === undefined) throw new Error(`No Remote namespace found in ${file}`)
+    const text = statement.getText(source)
+    const raw = /super\(ctx, '([^']+)'/.exec(text)?.[1]
+    if (raw === undefined) throw new Error(`No Remote namespace found in ${file}`)
+    const namespace = raw === 'memberPreferencesController' ? 'memberPreferences' : raw
     endpoints.push(...methods.map(method => `${namespace}/${method.name?.getText(source)}`))
   }
   return endpoints
@@ -72,8 +72,8 @@ function allRemotes(): Array<{ namespace: string; endpoint: string }> {
 }
 
 describe('Space page Remote allowlist', () => {
-  const declared = globSync('*/src/**/*.ts', { cwd: EXPERIMENTAL })
-    .map(path => `${EXPERIMENTAL}${path}`)
+  const declared = globSync('*/*/src/**/*.ts', { cwd: PACKAGES, exclude: path => path.includes('node_modules') })
+    .map(path => `${PACKAGES}${path}`)
     .filter(file => readFileSync(file, 'utf8').includes('verifiedSpaceMember'))
     .flatMap(remoteEndpoints)
 

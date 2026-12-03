@@ -1,6 +1,6 @@
 import { generateKeyPairSync } from 'node:crypto'
 import { afterEach, expect, it, vi } from 'vitest'
-import { appleClientSecret, authorizationUrl, redeemOAuth, type OAuthClient } from '../src/oauth.ts'
+import { appleClientSecret, authorizationUrl, pollGitHubDeviceToken, redeemOAuth, requestGitHubDeviceCode, verifyProviderToken, type OAuthClient } from '../src/oauth.ts'
 
 const client: OAuthClient = {
   clientId: 'client', clientSecret: 'secret', teamId: 'team', keyId: 'key', privateKey: '',
@@ -79,4 +79,43 @@ it('reads the email from an Apple id token', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => json({ id_token: `header.${Buffer.from('{"sub":"apple-1"}').toString('base64url')}.sig` })))
   await expect(redeemOAuth('apple', { ...client, privateKey: pem }, 'http://127.0.0.1:9/oauth/callback', 'code', 'verifier', AbortSignal.timeout(1_000)))
     .rejects.toThrow('oauth: email')
+})
+
+it('verifies live Google and GitHub tokens including avatars and verified emails', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url === 'https://openidconnect.googleapis.com/v1/userinfo') {
+      return json({ sub: 'g-42', email: 'ada@google.test', email_verified: true, name: 'Ada', picture: 'https://lh3.googleusercontent.com/ada.png' })
+    }
+    if (url === 'https://api.github.com/user') {
+      return json({ id: 77, email: 'public@github.test', name: 'Octo', login: 'octo', avatar_url: 'https://avatars.githubusercontent.com/u/77' })
+    }
+    if (url === 'https://api.github.com/user/emails') {
+      return json([{ email: 'verified@github.test', primary: true, verified: true }])
+    }
+    return json({}, 404)
+  }))
+  await expect(verifyProviderToken('google', 'google-tok', AbortSignal.timeout(1_000))).resolves.toEqual({
+    subject: 'g-42', email: 'ada@google.test', name: 'Ada', picture: 'https://lh3.googleusercontent.com/ada.png',
+  })
+  await expect(verifyProviderToken('github', 'ghp_tok', AbortSignal.timeout(1_000))).resolves.toEqual({
+    subject: '77', email: 'verified@github.test', name: 'Octo', picture: 'https://avatars.githubusercontent.com/u/77',
+  })
+  await expect(verifyProviderToken('github', '   ', AbortSignal.timeout(1_000))).rejects.toThrow('oauth: token')
+})
+
+it('requests and polls a GitHub device code', async () => {
+  let polls = 0
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url === 'https://github.com/login/device/code') {
+      return json({ device_code: 'dev-1', user_code: 'ABCD-1234', verification_uri: 'https://github.com/login/device', expires_in: 600, interval: 0.05 })
+    }
+    polls++
+    if (polls === 1) return json({ error: 'authorization_pending' })
+    return json({ access_token: 'gho_approved' })
+  }))
+  const code = await requestGitHubDeviceCode('gh-client', AbortSignal.timeout(2_000))
+  expect(code.userCode).toBe('ABCD-1234')
+  const token = await pollGitHubDeviceToken('gh-client', code.deviceCode, 0.05, Date.now() + 5_000, AbortSignal.timeout(2_000))
+  expect(token).toBe('gho_approved')
+  expect(polls).toBe(2)
 })

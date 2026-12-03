@@ -4,24 +4,35 @@ import { Context, Service } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import type { Agent } from '@moonweaveai/dsh-agent'
 import type {} from '@moonweaveai/dsh-session-persistence'
+import { brandString } from '@moonweaveai/dsh-brand'
+import type { SessionId } from '@moonweaveai/dsh-session'
 import { createUserMessage } from '@moonweaveai/dsh-llm'
 import { steerHostSubagentPrompt } from '@moonweaveai/dsh-subagent/internal'
 import { TeamActivity } from './activity.ts'
 import { errorMessage, TeamError } from './error.ts'
 import { TeamJournal } from './journal.ts'
 import { TeamRuntimeLifecycle } from './lifecycle.ts'
-import { teamProjectionDefinition } from './projection.ts'
+import { resolveSessionSwarmModeFromWorkspace, type ResolvedOrgResident, type ResolvedSessionSwarmMode } from './org-bridge.ts'
+import { teamProjectionDefinition, teamProjectionView, withLeadOrgIdentity } from './projection.ts'
 import { resolveActiveMember, TeamRoster } from './roster.ts'
 import type { TeamMembership } from './roster.ts'
+import { TeamSwarmCoordinator } from './swarm.ts'
 import { TeamTaskBoard } from './task-board.ts'
 import { TeamId, TeamTaskId } from './types.ts'
 import type {
   Config,
   CreateTeamTaskRequest,
+  DispatchSwarmWaveRequest,
+  DispatchSwarmWaveResult,
+  HandoffTeammateRequest,
+  HandoffTeammateResult,
+  QueryTeamMemoryRequest,
+  RecordTeamInsightRequest,
   SendTeamMessageRequest,
   SendTeamMessageResult,
   SpawnTeammateRequest,
   SpawnTeammateResult,
+  SwarmInsightSnapshot,
   TeamMemberView,
   TeamTaskView,
   TeamWaitResult,
@@ -29,8 +40,17 @@ import type {
 } from './types.ts'
 
 export type * from './types.ts'
+export type { ResolvedOrgResident, ResolvedSessionSwarmMode } from './org-bridge.ts'
 export type { TeamMembership } from './roster.ts'
-export { TeamId, TeamMessageId, TeamTaskId } from './types.ts'
+export {
+  TeamHandoffId,
+  TeamId,
+  TeamInsightId,
+  TeamMessageId,
+  TeamSpanId,
+  TeamTaskId,
+  TeamWaveId,
+} from './types.ts'
 export { TeamError } from './error.ts'
 
 declare module '@moonweaveai/cordis' {
@@ -71,6 +91,7 @@ export class TeamService extends Service {
   private readonly journal: TeamJournal
   private readonly roster: TeamRoster
   private readonly tasks: TeamTaskBoard
+  private readonly swarm: TeamSwarmCoordinator
 
   constructor(ctx: Context, config: Config = {}) {
     super(ctx, 'agentTeams')
@@ -89,14 +110,39 @@ export class TeamService extends Service {
     this.journal = new TeamJournal(ctx, (root) => { this.activity.notify(TeamId(root.id)) })
     this.roster = new TeamRoster(ctx, this.journal, this.lifecycle, this.config.maxMembers)
     this.tasks = new TeamTaskBoard(this.journal, this.config.maxTasks)
+    this.swarm = new TeamSwarmCoordinator(
+      ctx,
+      this.lifecycle,
+      this.journal,
+      this.roster,
+      this.tasks,
+      (caller, request) => this.sendMessage(caller, request),
+    )
 
     ctx.on('agent/created', ({ agent }) => { this.scheduleRecovery(agent) })
     ctx.on('agent/status', ({ agent }) => {
       const membership = this.roster.tryMembership(agent)
       if (membership !== undefined) this.activity.notify(membership.id)
     })
+    ctx.on('session/event', (session, event) => {
+      this.swarm.observeSessionEvent(session, event)
+    })
+    ctx.on('session/disposed', (session) => {
+      this.swarm.observeSessionDisposed(session)
+    })
     ctx.effect(() => {
-      const disposeProjection = ctx.root.sessionProjections.register(teamProjectionDefinition)
+      const liveProjection = {
+        ...teamProjectionDefinition,
+        wire: {
+          ...teamProjectionDefinition.wire,
+          view: (state: Parameters<typeof teamProjectionView>[0]) => {
+            const base = teamProjectionView(state)
+            const leadOrg = this.roster.resolveLeadIdentity(brandString<SessionId>(state.id))
+            return withLeadOrgIdentity(base, leadOrg)
+          },
+        },
+      }
+      const disposeProjection = ctx.root.sessionProjections.register(liveProjection)
       return async () => {
         try {
           await this.disposeRuntime()
@@ -186,7 +232,60 @@ export class TeamService extends Service {
    * @returns the committed next task revision.
    */
   async updateTask(caller: Agent, request: UpdateTeamTaskRequest): Promise<TeamTaskView> {
-    return await this.tasks.update(caller, this.roster.membership(caller), request)
+    const membership = this.roster.membership(caller)
+    const updated = await this.tasks.update(caller, membership, request)
+    if (request.action === 'complete') {
+      await this.swarm.reconcileWaveCompletion(membership, updated.id)
+    }
+    return updated
+  }
+
+  /**
+   * Fan out a parallel DAG wave of scoped worker subtasks with isolated contexts.
+   * @param caller - exact live Team Lead Agent.
+   * @param request - wave label, task definitions, providers, and abort signal.
+   * @returns created wave, mapped tasks, spawned teammates, blocked task ids, and synthesis summary.
+   */
+  async dispatchWave(caller: Agent, request: DispatchSwarmWaveRequest): Promise<DispatchSwarmWaveResult> {
+    if (this.lifecycle.disposed) throw new TeamError('Agent Teams service is disposing', 'TEAM_DISPOSED')
+    return await this.lifecycle.track(this.swarm.dispatchWave(caller, {
+      ...request,
+      signal: AbortSignal.any([request.signal, this.lifecycle.signal]),
+    }))
+  }
+
+  /**
+   * Transfer ownership or delegate work using a compressed ContextPacket.
+   * @param caller - exact live sending Team member.
+   * @param request - target member, structured context packet fields, and abort signal.
+   * @returns recorded handoff snapshot and accepted inbox message id.
+   */
+  async handoffTeammate(caller: Agent, request: HandoffTeammateRequest): Promise<HandoffTeammateResult> {
+    if (this.lifecycle.disposed) throw new TeamError('Agent Teams service is disposing', 'TEAM_DISPOSED')
+    return await this.lifecycle.track(this.swarm.handoff(caller, {
+      ...request,
+      signal: AbortSignal.any([request.signal, this.lifecycle.signal]),
+    }))
+  }
+
+  /**
+   * Record or update a verified node in the Team's shared Blackboard / Memory Graph.
+   * @param caller - exact live Team member authoring the insight.
+   * @param request - key, category, summary, confidence, tags, and outgoing links.
+   * @returns committed insight node.
+   */
+  async recordInsight(caller: Agent, request: RecordTeamInsightRequest): Promise<SwarmInsightSnapshot> {
+    return await this.swarm.recordInsight(caller, request)
+  }
+
+  /**
+   * Query the Team's shared Blackboard / Memory Graph.
+   * @param caller - exact live Team member reading shared memory.
+   * @param query - optional kind, tag, author, search text, and limit filters.
+   * @returns matching shared insight nodes.
+   */
+  queryMemory(caller: Agent, query?: QueryTeamMemoryRequest): SwarmInsightSnapshot[] {
+    return this.swarm.queryMemory(caller, query)
   }
 
   /**
@@ -209,6 +308,32 @@ export class TeamService extends Service {
    */
   interrupt(caller: Agent, targetName: string): { previousStatus: 'running' | 'inactive' } {
     return this.roster.interrupt(caller, targetName)
+  }
+
+  /**
+   * List active Org Resident agents mounted on the Host context for Swarm binding and prompting.
+   * @returns active Org residents, or an empty array when Org services are absent.
+   */
+  listOrgResidents(): ResolvedOrgResident[] {
+    return this.roster.listOrgResidents()
+  }
+
+  /**
+   * Resolve the Org Resident bound to one Team Lead Session, if any.
+   * @param rootId - Lead Session identity.
+   * @returns resolved Lead Org resident, or undefined when unbound.
+   */
+  resolveLeadOrgResident(rootId: SessionId): ResolvedOrgResident | undefined {
+    return this.roster.resolveLeadOrgResident(rootId)
+  }
+
+  /**
+   * Resolve Swarm Mode orchestration preferences persisted on one Lead Session, if any.
+   * @param rootId - Lead Session identity.
+   * @returns resolved Swarm Mode preferences, or undefined when unset.
+   */
+  resolveSessionSwarmMode(rootId: SessionId): ResolvedSessionSwarmMode | undefined {
+    return resolveSessionSwarmModeFromWorkspace(this.ctx, rootId)
   }
 
   /**

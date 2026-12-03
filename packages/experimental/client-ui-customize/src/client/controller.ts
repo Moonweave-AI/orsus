@@ -11,16 +11,45 @@ import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import type { CustomizeKey } from './locales.ts'
 import type { AutomationEntity, PluginEntity, ProjectEntity, ScheduleEntity, SkillEntity } from './types.ts'
 
-/** An agent as the skill editor and the plugin peek list it. */
+/** Per-agent permission level for a plugin or MCP connector. */
+export type PluginAccessLevel = 'off' | 'read' | 'ask' | 'write'
+
+/** An agent as the skill editor and the plugin detail page list it. */
 export interface AgentRef {
   readonly id: string
   readonly name: string
+  readonly avatar?: string | undefined
+  readonly perms?: Readonly<Record<string, PluginAccessLevel>> | undefined
 }
 
 /** A project reference shown on automations. */
 export interface ProjectRef {
   readonly id: string
   readonly name: string
+}
+
+/** One action execution receipt recorded inside a run history row. */
+export interface ActionReceiptView {
+  readonly index: number
+  readonly kind: string
+  readonly status: string
+  readonly detail?: string | undefined
+  readonly inboxItem?: string | undefined
+  readonly durationMs?: number | undefined
+  readonly sessionId?: string | undefined
+  readonly createdPageId?: string | undefined
+}
+
+/** One execution log entry of a schedule or automation. */
+export interface AutomationHistoryEntry {
+  readonly id: string
+  readonly at: number
+  readonly status: 'ok' | 'failed'
+  readonly outcome?: string | undefined
+  readonly by: string
+  readonly manual?: boolean | undefined
+  readonly durationMs?: number | undefined
+  readonly receipts?: readonly ActionReceiptView[] | undefined
 }
 
 /** Unified view of a schedule or event-driven automation row. */
@@ -35,19 +64,25 @@ export interface AutomationItem {
   readonly instruction?: string | undefined
   readonly overlap: 'skip' | 'queue' | 'allow'
   readonly notify: boolean
-  readonly history: readonly { readonly id: string; readonly at: number; readonly status: 'ok' | 'failed'; readonly by: string; readonly manual?: boolean | undefined }[]
+  readonly triggerSpec?: Readonly<Record<string, JsonValue>> | undefined
+  readonly actions?: readonly Readonly<Record<string, JsonValue>>[] | undefined
+  readonly history: readonly AutomationHistoryEntry[]
 }
 
 /** Fields written by the automation editor. */
 export interface AutomationDraft {
   readonly kind: 'schedule' | 'automation'
   readonly title: string
-  readonly owner: string
+  readonly owner?: string | undefined
   readonly cadence: string
   readonly project?: string | undefined
   readonly instruction?: string | undefined
   readonly overlap: 'skip' | 'queue' | 'allow'
   readonly notify: boolean
+  readonly triggerSpec?: Readonly<Record<string, JsonValue>> | undefined
+  readonly actions?: readonly Readonly<Record<string, JsonValue>>[] | undefined
+  readonly conditions?: Readonly<Record<string, JsonValue>> | undefined
+  readonly approveExternal?: boolean | undefined
 }
 
 /** What the Customize page reads. */
@@ -72,7 +107,12 @@ export type Outcome =
   | { readonly ok: true; readonly value: JsonValue; readonly undo?: () => Promise<Outcome> }
   | { readonly ok: false; readonly key: CustomizeKey }
 
-const REASONS = new Set<string>(['plugin.not-found', 'plugin.is-connector', 'plugin.change-failed', 'plugin.manager-absent', 'skill.not-found'])
+const REASONS = new Set<string>([
+  'plugin.not-found', 'plugin.is-connector', 'plugin.change-failed', 'plugin.manager-absent',
+  'plugin.installed', 'plugin.protected', 'plugin.not-installed',
+  'skill.not-found', 'agent.model-required', 'agent.name-taken',
+  'connector.runtime-absent', 'automation.invalid', 'people.manager-only',
+])
 
 /**
  * Pick the dictionary key for a refusal.
@@ -110,20 +150,54 @@ type Views = readonly [
   KindView<ProjectEntity>,
 ]
 
-function mapSchedule(item: ScheduleEntity): AutomationItem {
+type RichScheduleEntity = ScheduleEntity & {
+  readonly triggerSpec?: Readonly<Record<string, JsonValue>>
+  readonly actions?: readonly Readonly<Record<string, JsonValue>>[]
+  readonly history?: readonly AutomationHistoryEntry[]
+}
+
+type RichAutomationEntity = AutomationEntity & {
+  readonly triggerSpec?: Readonly<Record<string, JsonValue>>
+  readonly actions?: readonly Readonly<Record<string, JsonValue>>[]
+  readonly history?: readonly AutomationHistoryEntry[]
+}
+
+function mapSchedule(item: RichScheduleEntity): AutomationItem {
   return {
     kind: 'schedule', id: item.id, title: item.title, owner: item.owner, cadence: item.every,
     project: item.project, on: !item.paused, instruction: item.instruction,
-    overlap: item.overlap ?? 'skip', notify: item.notify ?? true, history: item.history ?? [],
+    overlap: item.overlap ?? 'skip', notify: item.notify ?? true,
+    ...(item.triggerSpec === undefined ? {} : { triggerSpec: item.triggerSpec }),
+    ...(item.actions === undefined ? {} : { actions: item.actions }),
+    history: item.history ?? [],
   }
 }
 
-function mapAutomation(item: AutomationEntity): AutomationItem {
+function mapAutomation(item: RichAutomationEntity): AutomationItem {
   return {
     kind: 'automation', id: item.id, title: item.title, owner: item.owner, cadence: item.trigger,
     project: item.project, on: item.on, instruction: item.instruction,
-    overlap: item.overlap ?? 'skip', notify: item.notify ?? true, history: item.history ?? [],
+    overlap: item.overlap ?? 'skip', notify: item.notify ?? true,
+    ...(item.triggerSpec === undefined ? {} : { triggerSpec: item.triggerSpec }),
+    ...(item.actions === undefined ? {} : { actions: item.actions }),
+    history: item.history ?? [],
   }
+}
+
+/** Optional install parameters for external source specs or MCP connectors. */
+export interface InstallPluginOptions {
+  /** External package spec when installing from source or a marketplace entry. */
+  readonly spec?: string
+  /** Authentication mode when adding an MCP connector. */
+  readonly auth?: 'oauth' | 'apikey' | 'local'
+  /** Explicit MCP transport mode. */
+  readonly transport?: 'stdio' | 'streamable-http'
+  /** Endpoint URL or launch command when adding an MCP connector. */
+  readonly target?: string
+  /** Explicit stdio arguments when adding a local MCP connector. */
+  readonly args?: readonly string[]
+  /** Extra HTTP headers when adding a streamable-http MCP connector. */
+  readonly headers?: Readonly<Record<string, string>>
 }
 
 /** Commands and state of the Customize page over one workspace store. */
@@ -164,7 +238,14 @@ export class CustomizeController {
       trashed: skills.items.filter(item => item.trashed === true),
       automations: [...schedules.items.map(mapSchedule), ...automations.items.map(mapAutomation)],
       projects: projects.items.filter(item => item.status === 'active').map(item => ({ id: item.id, name: item.name })),
-      agents: people.items.filter(item => item.kind === 'agent' && item.status === 'active').map(item => ({ id: item.id, name: item.name })),
+      agents: people.items
+        .filter(item => item.kind === 'agent' && item.status === 'active')
+        .map(item => ({
+          id: item.id,
+          name: item.name,
+          ...(item.avatar === undefined ? {} : { avatar: item.avatar }),
+          ...(item.perms === undefined ? {} : { perms: item.perms }),
+        })),
       online,
     }
     this.last = { views, online, value }
@@ -192,12 +273,44 @@ export class CustomizeController {
   }
 
   /**
-   * Install a plugin or connect a connector from the catalog.
-   * @param id - plugin id.
+   * Install a plugin or connect a connector from the catalog, external source, or MCP configuration.
+   * @param id - plugin or connector id.
+   * @param options - optional external spec or MCP connector parameters.
    * @returns the outcome.
    */
-  async install(id: string): Promise<Outcome> {
-    return outcomeOf(await this.store.act('installPlugin', { id }))
+  async install(id: string, options?: InstallPluginOptions): Promise<Outcome> {
+    const payload = options === undefined
+      ? { id }
+      : {
+        id,
+        ...(options.spec === undefined ? {} : { spec: options.spec }),
+        ...(options.auth === undefined ? {} : { auth: options.auth }),
+        ...(options.transport === undefined ? {} : { transport: options.transport }),
+        ...(options.target === undefined ? {} : { target: options.target }),
+        ...(options.args === undefined ? {} : { args: [...options.args] }),
+        ...(options.headers === undefined ? {} : { headers: { ...options.headers } }),
+      }
+    return outcomeOf(await this.store.act('installPlugin', payload))
+  }
+
+  /**
+   * Test an existing or draft MCP connector through `mcpResources.test`.
+   * @param id - connector id (`mcp:<name>`).
+   * @param options - optional draft transport/target/auth parameters.
+   * @returns the outcome carrying the probe response.
+   */
+  async testConnector(id: string, options?: InstallPluginOptions): Promise<Outcome> {
+    const payload = options === undefined
+      ? { id }
+      : {
+        id,
+        ...(options.auth === undefined ? {} : { auth: options.auth }),
+        ...(options.transport === undefined ? {} : { transport: options.transport }),
+        ...(options.target === undefined ? {} : { target: options.target }),
+        ...(options.args === undefined ? {} : { args: [...options.args] }),
+        ...(options.headers === undefined ? {} : { headers: { ...options.headers } }),
+      }
+    return outcomeOf(await this.store.act('testConnector', payload))
   }
 
   /**
@@ -216,6 +329,17 @@ export class CustomizeController {
    */
   async reauth(id: string): Promise<Outcome> {
     return outcomeOf(await this.store.act('reauthConnector', { id }))
+  }
+
+  /**
+   * Set one active agent's permission level for a plugin or MCP connector.
+   * @param agent - agent id.
+   * @param plugin - plugin or connector id.
+   * @param level - target access level (`off`, `read`, `ask`, or `write`).
+   * @returns the outcome.
+   */
+  async setAccess(agent: string, plugin: string, level: PluginAccessLevel): Promise<Outcome> {
+    return outcomeOf(await this.store.act('setAccess', { agent, plugin, level }))
   }
 
   /**
@@ -291,11 +415,15 @@ export class CustomizeController {
   async saveAutomation(draft: AutomationDraft, current?: AutomationItem): Promise<Outcome> {
     const common = {
       title: draft.title,
-      owner: draft.owner,
+      ...(draft.owner === undefined || draft.owner === '' ? {} : { owner: draft.owner }),
       overlap: draft.overlap,
       notify: draft.notify,
       ...(draft.project === undefined || draft.project === '' ? {} : { project: draft.project }),
       ...(draft.instruction === undefined || draft.instruction === '' ? {} : { instruction: draft.instruction }),
+      ...(draft.triggerSpec === undefined ? {} : { triggerSpec: { ...draft.triggerSpec } }),
+      ...(draft.actions === undefined ? {} : { actions: draft.actions.map(action => ({ ...action })) }),
+      ...(draft.conditions === undefined ? {} : { conditions: { ...draft.conditions } }),
+      ...(draft.approveExternal === undefined ? {} : { approveExternal: draft.approveExternal }),
     }
     if (current === undefined) {
       if (draft.kind === 'schedule') return outcomeOf(await this.store.act('createSchedule', { ...common, every: draft.cadence }))
@@ -308,6 +436,21 @@ export class CustomizeController {
       ...(current.kind === 'schedule' ? { every: draft.cadence } : { trigger: draft.cadence }),
     }
     return outcomeOf(await this.store.act(current.kind === 'schedule' ? 'updateSchedule' : 'updateAutomation', { id: current.id, patch }))
+  }
+
+  /**
+   * Dry-run an automation rule against a sample event without side effects.
+   * @param id - rule id.
+   * @param eventKind - optional sample event kind.
+   * @param data - optional sample scalar payload.
+   * @returns the outcome.
+   */
+  async testAutomation(id: string, eventKind?: string, data?: Record<string, string | number | boolean>): Promise<Outcome> {
+    return outcomeOf(await this.store.act('testAutomation', {
+      id,
+      ...(eventKind === undefined ? {} : { eventKind }),
+      ...(data === undefined ? {} : { data }),
+    }))
   }
 
   /**

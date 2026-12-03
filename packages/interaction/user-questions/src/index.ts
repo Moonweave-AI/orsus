@@ -10,7 +10,7 @@
 import { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-agent'
 import { createUserMessage, HarnessError, type MessageId, type ToolCallId, type UserMessage } from '@moonweaveai/dsh-llm'
-import type { Session } from '@moonweaveai/dsh-session'
+import type { Session, SessionId } from '@moonweaveai/dsh-session'
 import { scopeTarget } from '@moonweaveai/dsh-scope'
 import { Remote, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
 import type { Agent } from '@moonweaveai/dsh-agent'
@@ -128,19 +128,34 @@ export class UserQuestionService extends TypertRemoteService {
     calls.delete(callId)
   }
 
-  private assertLiveRoot(agent: Agent): void {
+  private resolveLiveRoot(agent: Agent): Agent {
     const agents = this.ctx.get('agents')
     if (agents === undefined || agents.get(agent.id) !== agent) {
       throw new UserQuestionError(
         'human interaction requires the exact live calling agent when an agent is supplied',
         'CALLER_NOT_LIVE')
     }
-    if (!agents.roots().includes(agent)) {
-      throw new UserQuestionError(
-        'human interaction is unavailable while the calling agent is owned by another live agent; '
-        + "include the unresolved question or decision in the child agent's final result",
-        'DELEGATED_CALLER')
+    const roots = agents.roots()
+    if (roots.includes(agent)) return agent
+    const sessions = this.ctx.get('sessions')
+    const visited = new Set<SessionId>([agent.session.id])
+    let currentSession: Session | undefined = agent.session
+    while (currentSession !== undefined) {
+      const parentId: SessionId | undefined = currentSession.header.parentSession
+      if (parentId === undefined || visited.has(parentId)) break
+      visited.add(parentId)
+      const parentAgent = agents.get(parentId)
+      if (parentAgent !== undefined) {
+        if (roots.includes(parentAgent)) return parentAgent
+        currentSession = parentAgent.session
+        continue
+      }
+      currentSession = sessions?.get(parentId)
     }
+    throw new UserQuestionError(
+      'human interaction is unavailable while the calling agent is owned by another live agent; '
+      + "include the unresolved question or decision in the child agent's final result",
+      'DELEGATED_CALLER')
   }
 
   private continued(agent: Agent): readonly PendingUserQuestion[] {
@@ -163,13 +178,13 @@ export class UserQuestionService extends TypertRemoteService {
    */
   @Remote
   answer(agent: Agent, callId: ToolCallId, answer: AskUserQuestionAnswer): boolean {
-    this.assertLiveRoot(agent)
-    const question = this.continued(agent).find(item => item.callId === callId)
+    const rootAgent = this.resolveLiveRoot(agent)
+    const question = this.continued(rootAgent).find(item => item.callId === callId)
     if (question === undefined) return false
-    const queued = this.queuedReplies.get(agent.session)
+    const queued = this.queuedReplies.get(rootAgent.session)
     const matches = (message: UserMessage): boolean =>
       message.source.kind === 'user-question-reply' && message.source.callId === callId
-    if (queued?.has(callId) || agent.inbox.nextTurn.some(matches) || agent.inbox.nextStep.some(matches)) {
+    if (queued?.has(callId) || rootAgent.inbox.nextTurn.some(matches) || rootAgent.inbox.nextStep.some(matches)) {
       throw new UserQuestionError('a reply is already queued for this question', 'REPLY_QUEUED')
     }
     // The gateway validated the batch's shape from the type; the model-facing
@@ -195,11 +210,11 @@ export class UserQuestionService extends TypertRemoteService {
     })
     const calls = queued ?? new Map<ToolCallId, QueuedReply>()
     calls.set(callId, { messageId: message.id })
-    this.queuedReplies.set(agent.session, calls)
+    this.queuedReplies.set(rootAgent.session, calls)
     try {
-      agent.steer(message)
+      rootAgent.steer(message)
     } catch (error: unknown) {
-      this.releaseReply(agent.session, callId, message.id)
+      this.releaseReply(rootAgent.session, callId, message.id)
       throw error
     }
     return true
@@ -214,8 +229,8 @@ export class UserQuestionService extends TypertRemoteService {
    */
   @Remote({ mode: 'stream' })
   async *attachWait(agent: Agent, callId: ToolCallId, signal: AbortSignal): AsyncIterable<{ remainingMs: number }> {
-    this.assertLiveRoot(agent)
-    const wait = this.waits.get(agent)?.get(callId)
+    const rootAgent = this.resolveLiveRoot(agent)
+    const wait = this.waits.get(rootAgent)?.get(callId)
     if (wait !== undefined) yield* wait.attach(signal)
   }
 
@@ -239,16 +254,16 @@ export class UserQuestionService extends TypertRemoteService {
     if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 2_147_483_647) {
       throw new UserQuestionError('timeout must fit a positive platform timer', 'BAD_TIMEOUT')
     }
-    this.assertLiveRoot(request.agent)
-    const calls = this.waits.get(request.agent) ?? new Map<ToolCallId, TimedQuestionWait>()
+    const rootAgent = this.resolveLiveRoot(request.agent)
+    const calls = this.waits.get(rootAgent) ?? new Map<ToolCallId, TimedQuestionWait>()
     if (calls.has(callId)) throw new UserQuestionError('the question call already has a foreground wait', 'DUPLICATE_WAIT')
     const wait = new TimedQuestionWait(Date.now() + timeoutMs, request.signal,
       new UserQuestionError('ask_user_question timed out before the user answered', 'ASK_TIMED_OUT'))
     calls.set(callId, wait)
-    this.waits.set(request.agent, calls)
+    this.waits.set(rootAgent, calls)
     try {
       try {
-        return await this.ask({ ...request, signal: wait.signal, wait: { callId, timed: true } })
+        return await this.ask({ ...request, agent: rootAgent, signal: wait.signal, wait: { callId, timed: true } })
       } catch (error) {
         if (wait.signal.aborted) throw wait.signal.reason
         if (error instanceof UserQuestionError && error.code === 'NO_PROVIDER') {
@@ -264,25 +279,23 @@ export class UserQuestionService extends TypertRemoteService {
     } finally {
       wait.close(abortedQuestion())
       calls.delete(callId)
-      if (calls.size === 0) this.waits.delete(request.agent)
+      if (calls.size === 0) this.waits.delete(rootAgent)
     }
   }
 
   /**
    * Ask the scoped answerer waterfall and wait for the user's answer.
    *
-   * When a caller supplies an agent, human interaction is valid only for the
-   * exact live runtime root. Runtime ownership, not durable session lineage,
-   * decides this boundary: an owned child has no human answerer and would
-   * block forever, while a lineage-bearing session resumed as a new runtime
-   * root may ask normally.
+   * When a caller supplies a delegated child agent whose `parentSession` chain
+   * reaches a live runtime root, the prompt routes to that root so the user
+   * sees it inline inside the root Work Session.
    *
    * @param request Questions, owner agent, and abort signal.
    * @returns The answer chosen or typed by the human.
    * @throws {UserQuestionError} code `ASK_ABORTED` when the supplied signal
    *   is already or becomes aborted, `CALLER_NOT_LIVE` when a supplied agent
    *   is not the registry's exact live instance, or `DELEGATED_CALLER` when
-   *   that live agent is owned by another agent.
+   *   that live agent is owned by another agent without a live root ancestor.
    */
   async ask(request: AskUserQuestionRequest): Promise<AskUserQuestionAnswer> {
     if (request.signal?.aborted) {
@@ -291,8 +304,7 @@ export class UserQuestionService extends TypertRemoteService {
     if (request.questions.length === 0) {
       throw new UserQuestionError('ask_user_question requires at least one question', 'EMPTY_QUESTIONS')
     }
-    const agent = request.agent
-    if (agent !== undefined) this.assertLiveRoot(agent)
+    const agent = request.agent === undefined ? undefined : this.resolveLiveRoot(request.agent)
     // A presentation intent asserts two things the types cannot: that the
     // named approve label is one of this question's own options, and that a
     // plan-review carries the plan it is a review of. A UI honouring the

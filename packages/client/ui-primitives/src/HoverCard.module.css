@@ -3,16 +3,17 @@
   display: block;
 }
 
-/* Copy-feedback card: the inverted tooltip material. */
+/* Copy-feedback card: elevated card surface with crisp contrast in both themes. */
 .card {
   position: fixed;
-  z-index: 100;
+  z-index: 1100;
   box-sizing: border-box;
   width: 244px;
   padding: 12px 16px;
   border-radius: var(--dsw-radius-lg);
-  background: var(--dsw-alias-tooltip-bg);
-  color: var(--dsw-alias-label-primary-inverted);
+  background: var(--dsw-bg-elevated, var(--dsw-alias-bg-layer-3));
+  color: var(--dsw-alias-label-primary);
+  border: 0;
   box-shadow: var(--dsw-elevation-prominent);
 }
 
@@ -32,7 +33,7 @@
 }
 
 .copied {
-  color: var(--dsw-alias-label-primary-inverted);
+  color: var(--dsw-alias-label-primary);
   font: var(--dsx-type-ui);
   text-align: center;
 }

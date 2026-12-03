@@ -1,6 +1,9 @@
 /** Getting started: the sidebar pill that lists the setup steps still open, from the Host's reading of the Space. */
 import { useState, type ReactNode } from 'react'
-import { IconChevronDownOutlineRegular, IconCloseOutlineRegular, IconCheckOutlineRegular, CantiluneMark, lab } from '@moonweaveai/dsh-client-ui-primitives'
+import {
+  BrandMark, IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconCloseOutlineRegular,
+  IconEnhanceOutlineRegular, IconNewChatOutlineRegular, lab,
+} from '@moonweaveai/dsh-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/dsh-client-ui-slots'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import type { HomeStep } from './entity.ts'
@@ -17,6 +20,8 @@ export interface OnboardingPillProps {
   readonly open: Readonly<Partial<Record<HomeStep['id'], () => void>>>
   /** Whether the sidebar renders wide content. */
   readonly wide: boolean
+  /** Optional callback to open or re-open the interactive 5-step guided tour. */
+  readonly onOpenTour?: (() => void) | undefined
 }
 
 /**
@@ -24,21 +29,34 @@ export interface OnboardingPillProps {
  * @param props - copy, the view source, the action runner, and the step destinations.
  * @returns the pill, or nothing while setup is complete, dismissed, or unread.
  */
-export function OnboardingPill({ t, useView, run, open, wide }: OnboardingPillProps): ReactNode {
+export function OnboardingPill({ t, useView, run, open, wide, onOpenTour }: OnboardingPillProps): ReactNode {
   const view = useView(current => current)
   const [minimized, setMinimized] = useState(true)
+  const [skipped, setSkipped] = useState<readonly HomeStep['id'][]>([])
   if (view.status !== 'ready' || view.home.onboarding.dismissed || !wide) return null
-  const { steps } = view.home.onboarding
+  const steps = view.home.onboarding.steps.map(step => (
+    step.done || skipped.includes(step.id) ? { ...step, done: true } : step
+  ))
   const left = stepsLeft(steps)
   if (left === 0 && minimized) return null
   return (
     <section className={css.onboard} data-min={minimized || undefined} aria-label={t('onboarding.title')}>
       {minimized
-        ? <button type="button" className={css.min} onClick={() => { setMinimized(false) }}><CantiluneMark size={16} /><span className={css.grow}>{left === 1 ? t('onboarding.leftOne') : t('onboarding.left', { count: left })}</span></button>
+        ? (
+          <button type="button" className={css.min} onClick={() => { setMinimized(false); onOpenTour?.() }}>
+            <BrandMark size={16} label="" />
+            <span className={css.grow}>{left === 1 ? t('onboarding.leftOne') : t('onboarding.left', { count: left })}</span>
+          </button>
+        )
         : (
           <div>
             <div className={css.head}>
+              <BrandMark size={20} label="" />
               <span className={`${css.title} ${css.grow}`}>{t('onboarding.title')}</span>
+              {left > 0 && (
+                <lab.IconButton icon={IconNewChatOutlineRegular} label={t('onboarding.skip')} size="xs"
+                  onClick={() => { setSkipped(steps.filter(step => !step.done).map(step => step.id)) }} />
+              )}
               <lab.IconButton icon={IconChevronDownOutlineRegular} label={t('onboarding.minimize')} size="xs" onClick={() => { setMinimized(true) }} />
               <lab.IconButton icon={IconCloseOutlineRegular} label={t('onboarding.dismiss')} size="xs" onClick={() => { void run('dismissOnboarding', { dismissed: true }) }} />
             </div>
@@ -54,6 +72,13 @@ export function OnboardingPill({ t, useView, run, open, wide }: OnboardingPillPr
               ))}
             </ul>
             {left === 0 && <p className={css.doneText}>{t('onboarding.done')}</p>}
+            {onOpenTour !== undefined && (
+              <div className={css.tourAction}>
+                <lab.Button v="secondary" size="xs" icon={IconEnhanceOutlineRegular} onClick={onOpenTour}>
+                  {t('tour.startButton')}
+                </lab.Button>
+              </div>
+            )}
           </div>
         )}
     </section>

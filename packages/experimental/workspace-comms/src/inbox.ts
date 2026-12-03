@@ -14,8 +14,9 @@ import {
   EntityId, WorkspaceActionForbidden, type ActionDefinition, type EntityFilter, type EntityPage, type WorkspaceActor,
   type WorkspaceDomainService, type WorkspaceEntity,
 } from '@moonweaveai/dsh-experimental-workspace-domain'
+import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import { entityOf, guard, idOf, pageOf, plain, putPatch, refOf, refuse, whereText, type CommsContext } from './core.ts'
-import type { InboxKind, InboxStatus } from './types.ts'
+import type { InboxFields, InboxKind, InboxStatus } from './types.ts'
 
 /** Kind name. */
 export const INBOX_KIND = 'inbox'
@@ -53,13 +54,62 @@ function answerOf(item: HumanInboxItem): { text: string; choice?: string } | und
   return { text: '', choice: item.decision.verdict }
 }
 
+interface SettleableDomain {
+  settlePending(id: string, actor: WorkspaceActor): Promise<unknown>
+}
+
+function hasSettlePending(domain: WorkspaceDomainService): domain is WorkspaceDomainService & SettleableDomain {
+  return 'settlePending' in domain && typeof domain.settlePending === 'function'
+}
+
+function prefixed(trigger: string | undefined, prefix: string): string | undefined {
+  if (trigger === undefined || !trigger.startsWith(prefix)) return undefined
+  const value = trigger.slice(prefix.length)
+  return value.length > 0 ? value : undefined
+}
+
+function opOf(item: HumanInboxItem, agent: string): InboxFields['op'] {
+  if (item.toolCall === undefined) return undefined
+  let input: Record<string, JsonValue> = {}
+  if (item.toolCall.arguments !== undefined) {
+    try {
+      const parsed = JSON.parse(item.toolCall.arguments) as JsonValue
+      if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) input = parsed
+    } catch (_error: unknown) {
+      // Unparsed tool arguments leave input empty.
+    }
+  }
+  return { action: item.toolCall.toolName, input, actor: agent }
+}
+
+function channelIdOf(c: CommsContext, item: HumanInboxItem): string | undefined {
+  const trigger = item.basis.trigger
+  if (trigger !== undefined) {
+    const match = /\bchat:([^\s,)]+)/u.exec(trigger)
+    if (match?.[1] !== undefined && match[1].length > 0) return match[1]
+  }
+  const sessionId = item.toolCall?.sessionId
+  if (sessionId !== undefined && item.from.kind === 'agent' && typeof c.residents.threads === 'function') {
+    for (const thread of c.residents.threads(item.from.resident)) {
+      if (thread.sessionId === sessionId && thread.topicKey.startsWith('chat:')) {
+        const id = thread.topicKey.slice('chat:'.length)
+        if (id.length > 0) return id
+      }
+    }
+  }
+  return undefined
+}
+
 function inboxEntity(c: CommsContext, item: HumanInboxItem, principal: string): WorkspaceEntity {
   const now = c.now()
   const acknowledged = isPersonalAcknowledgement(item, principal, now)
   const decision = item.decision
+  const agent = item.from.kind === 'agent' ? item.from.resident : idOf(item.from)
+  const trigger = item.basis.trigger
+  const channelId = channelIdOf(c, item)
   return entityOf(c, INBOX_KIND, item.id, {
     kind: kindOf(item),
-    agent: item.from.kind === 'agent' ? item.from.resident : idOf(item.from),
+    agent,
     title: item.title,
     consequence: item.risk?.note,
     body: item.body,
@@ -68,7 +118,8 @@ function inboxEntity(c: CommsContext, item: HumanInboxItem, principal: string): 
     unread: item.readBy?.includes(principal) !== true,
     snoozedUntil: inboxSnoozedUntil(item, principal, now),
     later: isInboxDeferred(item, principal, now),
-    repeatable: item.kind === 'approval' && item.toolCall !== undefined && item.risk?.level !== 'high',
+    repeatable: (item.kind === 'approval' && item.toolCall !== undefined)
+      || (item.kind === 'draft' && (item.toolCall !== undefined || item.title.startsWith('Draft: '))),
     capability: item.toolCall?.toolName,
     decidedBy: decision === undefined ? undefined : idOf(decision.by),
     decidedAt: decision?.at,
@@ -83,11 +134,18 @@ function inboxEntity(c: CommsContext, item: HumanInboxItem, principal: string): 
     answer: answerOf(item),
     risk: item.risk === undefined ? undefined : { level: item.risk.level, note: item.risk.note },
     toolCall: item.toolCall === undefined ? undefined : plain({
-      toolName: item.toolCall.toolName, arguments: item.toolCall.arguments, sessionId: item.toolCall.sessionId,
+      toolName: item.toolCall.toolName,
+      arguments: item.toolCall.arguments,
+      sessionId: item.toolCall.sessionId,
+      pluginId: item.toolCall.pluginId,
     }),
+    channelId,
     draft: item.draft === undefined ? undefined : plain({ to: item.draft.to, subject: item.draft.subject, body: item.draft.body }),
-    basis: item.basis.triage ?? item.basis.trigger,
-    task: item.review?.taskId,
+    basis: item.basis.triage ?? trigger,
+    op: opOf(item, agent),
+    plugin: item.toolCall?.pluginId ?? prefixed(trigger, 'connector:'),
+    task: item.review?.taskId ?? prefixed(trigger, 'task:'),
+    project: prefixed(trigger, 'project:'),
     actions: item.actions?.length ?? 0,
   })
 }
@@ -146,12 +204,18 @@ export function registerInbox(c: CommsContext, workspace: WorkspaceDomainService
       plan(input, actor) {
         const item = openItem(c, input.id, actor)
         const scope = input.scope ?? 'once'
-        if (item.risk?.level === 'high' && (scope === 'session' || scope === 'hour')) refuse('inbox.scope-not-offered', { scope })
+        const supportsScopedAllowance = (item.kind === 'approval' && item.toolCall !== undefined)
+          || (item.kind === 'draft' && (item.toolCall !== undefined || item.title.startsWith('Draft: ')))
+        if ((scope === 'session' || scope === 'hour') && !supportsScopedAllowance) {
+          refuse('inbox.scope-not-offered')
+        }
         return {
           target: target(item),
           text: { key: 'inbox.allowed', params: { title: item.title, scope } },
           async apply() {
-            await guard(() => c.inbox.decide(item.id, 'approved', refOf(actor), input.note, undefined, scope satisfies InboxDecisionScope))
+            const appliedScope: InboxDecisionScope | undefined = supportsScopedAllowance ? scope : undefined
+            await guard(() => c.inbox.decide(item.id, 'approved', refOf(actor), input.note, undefined, appliedScope))
+            if (hasSettlePending(c.workspace)) await c.workspace.settlePending(item.id, actor)
             return { value: null, patches: [putPatch(c, INBOX_KIND, item.id)] }
           },
         }

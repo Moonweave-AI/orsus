@@ -49,9 +49,27 @@ export interface SeedStep { readonly name: string; readonly input: Record<string
 export function seedSteps(today: number): readonly SeedStep[] {
   return [
     ...DEMO_LABELS.map(({ id, name, color }) => ({ name: 'label.create', input: { id, name, color } })),
-    ...DEMO_PROJECTS.map(({ id, name, lead, due, hue }) => ({ name: 'createProject', input: { id, name, lead, due: today + due, hue } })),
-    ...DEMO_TASKS.map(({ id, title, status, prio, assignee, project, due }) => ({
-      name: 'createTask', input: { id, title, status, prio, assignee, project, labels: DEMO_TASK_LABELS[id] ?? [], due: due === null ? null : today + due, start: due === null ? null : today + due - 4 },
+    ...DEMO_PROJECTS.map(({ id, name, lead, members, health, due, hue, goal, kr }) => ({
+      name: 'createProject',
+      input: {
+        id, name, lead, members: [...members], health, due: today + due, hue,
+        ...goal === undefined ? {} : { goal },
+        ...kr === undefined ? {} : { kr },
+      },
+    })),
+    ...DEMO_TASKS.map(({ id, title, status, prio, assignee, project, due, est, blocked, blockedBy, relates, recurring, desc, subs }) => ({
+      name: 'createTask',
+      input: {
+        id, title, status, prio, assignee, project, labels: DEMO_TASK_LABELS[id] ?? [],
+        due: due === null ? null : today + due, start: due === null ? null : today + due - 4,
+        ...est === undefined ? {} : { est },
+        ...blocked === undefined ? {} : { blocked },
+        ...blockedBy === undefined ? {} : { blockedBy: [...blockedBy] },
+        ...relates === undefined ? {} : { relates: [...relates] },
+        ...recurring === undefined ? {} : { recurring },
+        ...desc === undefined ? {} : { desc },
+        ...subs === undefined ? {} : { subs: subs.map(sub => ({ ...sub })) },
+      },
     })),
     ...DEMO_MILESTONES.map(({ id, project, title, at }) => ({ name: 'createMilestone', input: { id, project, title, at: today + at } })),
     ...DEMO_BLOCKS.map(block => ({ name: 'createBlock', input: { ...block, day: today + block.day } })),

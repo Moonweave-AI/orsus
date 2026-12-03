@@ -427,6 +427,32 @@ describe('Messages request conversion', () => {
     expect(onDegrade).toHaveBeenCalledTimes(version === 1 ? 0 : 1)
     expect(JSON.stringify(message)).toBe(saved)
   })
+
+  it('omits signatureless foreign reasoning blocks and normalizes OpenAI Responses pipe tool IDs consistently', () => {
+    const rawId = 'call_abc123|fc_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
+    const foreignAssistant = createAssistantMessage({
+      content: [
+        { type: 'reasoning', text: 'unsigned openai thought' },
+        { type: 'text', text: 'Checking file.' },
+        call(rawId),
+      ],
+      source: { provider: 'openai', model: 'gpt-5' },
+    })
+    const serialized = body([user(), foreignAssistant, result(rawId), user('continue')])
+    const assistantMsg = serialized.messages[1]
+    const toolResultMsg = serialized.messages[2]
+    expect(assistantMsg?.role).toBe('assistant')
+    expect(assistantMsg?.content.some(block => block.type === 'thinking')).toBe(false)
+    const toolUse = assistantMsg?.content.find(block => block.type === 'tool_use')
+    const toolResult = toolResultMsg?.content.find(block => block.type === 'tool_result')
+    expect(toolUse).toBeDefined()
+    expect(toolResult).toBeDefined()
+    if (toolUse?.type === 'tool_use' && toolResult?.type === 'tool_result') {
+      expect(toolUse.id).toMatch(/^[a-zA-Z0-9_-]{1,64}$/)
+      expect(toolUse.id).not.toContain('|')
+      expect(toolResult.tool_use_id).toBe(toolUse.id)
+    }
+  })
 })
 
 describe('validated configuration', () => {

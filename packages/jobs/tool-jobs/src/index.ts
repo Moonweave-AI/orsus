@@ -308,7 +308,7 @@ export function apply(ctx: Context, config: Config): void {
     owner.inject(message)
   })
 
-  ctx.tools.register(defineTool({
+  const jobOutputTool = defineTool({
     name: 'job_output',
     description: 'Read a background job: output since the previous read for stream jobs, or the result of a finished final-output job.',
     // A timed-out wait returns job state rather than a TOOL_TIMEOUT error, so
@@ -347,9 +347,11 @@ export function apply(ctx: Context, config: Config): void {
       return readBody(jobs.read(id, exec.agent?.id))
     },
     presentCall: args => presentJobCall(`Read output from background job ${args.job_id}`, 'read', args.job_id),
-  }))
+  })
+  ctx.tools.register(jobOutputTool)
+  ctx.tools.attestEffect(jobOutputTool, { plugin: '@moonweaveai/dsh-tool-jobs', effect: 'read' })
 
-  ctx.tools.register(defineTool({
+  const jobListTool = defineTool({
     name: 'job_list',
     description: 'List your background jobs (running and finished) with their ids, kinds, and statuses.',
     parameters: {},
@@ -367,9 +369,11 @@ export function apply(ctx: Context, config: Config): void {
       return Promise.resolve(jobs.map(publicJob))
     },
     presentCall: () => presentJobCall('List background jobs', 'read'),
-  }))
+  })
+  ctx.tools.register(jobListTool)
+  ctx.tools.attestEffect(jobListTool, { plugin: '@moonweaveai/dsh-tool-jobs', effect: 'read' })
 
-  ctx.tools.register(defineTool({
+  const jobKillTool = defineTool({
     name: 'job_kill',
     description: 'Request cancellation of a running background job.',
     parameters: {
@@ -412,5 +416,7 @@ export function apply(ctx: Context, config: Config): void {
       })
     },
     presentCall: args => presentJobCall(`Kill background job ${args.job_id}`, 'execute', args.job_id),
-  }))
+  })
+  ctx.tools.register(jobKillTool)
+  ctx.tools.attestEffect(jobKillTool, { plugin: '@moonweaveai/dsh-tool-jobs', effect: 'write' })
 }

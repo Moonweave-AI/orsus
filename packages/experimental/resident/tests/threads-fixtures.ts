@@ -34,6 +34,7 @@ const roots: string[] = []
 
 afterEach(async () => {
   for (const ctx of [...hosts].reverse()) await stopHost(ctx)
+  vi.unstubAllEnvs()
   for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true })
 })
 
@@ -52,6 +53,7 @@ export interface Disk {
 export async function makeDisk(): Promise<Disk> {
   const root = await mkdtemp(join(tmpdir(), 'dsh-resident-threads-'))
   roots.push(root)
+  vi.stubEnv('DSH_HOME', root)
   return { media: new MemoryStorageMedia(), sessions: join(root, 'sessions') }
 }
 

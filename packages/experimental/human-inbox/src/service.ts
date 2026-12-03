@@ -103,6 +103,8 @@ export class HumanInboxProvider implements HumanInboxService {
   private readonly listeners = new Set<InboxChangeListener>()
   private readonly routers = new Set<InboxRecipientRouter>()
   private readonly waiters = new Set<{ readonly id: InboxItemId; readonly resolve: (outcome: ApprovalOutcome) => void }>()
+  /** Recently settled items that already had an active in-flight waiter (used to guard against double-waking). */
+  private readonly settledWithWaiter = new Set<InboxItemId>()
   private readonly urgencyMatchers: readonly { readonly original: string; readonly normalized: string }[]
   private readonly sweepTimer: TimerHandle
   /** Calls that a tool policy described and is waiting on, keyed by Session and call id. */
@@ -324,12 +326,15 @@ export class HumanInboxProvider implements HumanInboxService {
         if (item.expiresAt !== undefined && item.expiresAt <= now) {
           return this.store(tx, { ...item, state: 'expired' }, { kind: 'system' }, now, 'expired before it was decided')
         }
-        const grantsScope = decision === 'approved' && item.kind === 'approval'
+        const isToolDraft = item.kind === 'draft' && (item.toolCall !== undefined || item.title.startsWith('Draft: '))
+        const grantsScope = decision === 'approved' && (item.kind === 'approval' || isToolDraft)
         if (DECISION_KINDS.includes(item.kind) === (decision === 'done') || item.kind === 'question'
-          || item.mirrored === true || (scope !== undefined && !grantsScope)) {
+          || (item.mirrored === true && item.kind !== 'approval') || (scope !== undefined && !grantsScope)) {
           throw new InboxDecisionInvalid(id, decision)
         }
-        const reach = grantsScope ? scope ?? 'once' : undefined
+        const reach = decision === 'approved'
+          ? (item.kind === 'approval' ? scope ?? 'once' : isToolDraft ? scope : undefined)
+          : undefined
         const record = { verdict: decision, ...reach === undefined ? {} : { scope: reach }, by: decider, at: now }
         return this.store(tx, { ...item, state: decision, decision: record }, decider, now, note, undefined, undefined, reach)
       })
@@ -447,6 +452,136 @@ export class HumanInboxProvider implements HumanInboxService {
   registerApproverPolicy(policy: InboxApproverPolicy): () => void {
     this.approverPolicies.add(policy)
     return () => { this.approverPolicies.delete(policy) }
+  }
+
+  /**
+   * Settle an open tool approval item once the Session's inline UI decided it.
+   * No-op when the item is already settled or is not an `approval` item.
+   * @param id - the open approval item.
+   * @param outcome - decision produced by the inline Session UI.
+   * @param decidedBy - human principal who decided in the Session UI, when known.
+   * @param note - optional audit note.
+   * @returns after the settlement and audit entry are stored.
+   */
+  settleToolApproval(
+    id: InboxItemId,
+    outcome: ApprovalOutcome,
+    decidedBy?: PrincipalId,
+    note?: string,
+  ): Promise<void> {
+    const state: InboxItemState = outcome === 'allowed-once' ? 'approved' : outcome === 'rejected' ? 'rejected' : 'expired'
+    return this.serial(async () => {
+      const settled = await this.domain.transaction((tx) => {
+        const item = tx.table('items').get(id)
+        if (item?.state !== 'open' || item.kind !== 'approval') return undefined
+        const now = this.options.clock.now().getTime()
+        const isDecision = state === 'approved' || state === 'rejected'
+        const actor: InboxAuditActor = isDecision && decidedBy !== undefined
+          ? { kind: 'human', principal: decidedBy }
+          : { kind: 'system', source: 'session' }
+        const decision = isDecision && decidedBy !== undefined
+          ? {
+            verdict: state,
+            ...(state === 'approved' ? { scope: 'once' as const } : {}),
+            by: { kind: 'human' as const, principal: decidedBy },
+            at: now,
+          }
+          : item.decision
+        const next: HumanInboxItem = {
+          ...item,
+          state,
+          ...(decision === undefined ? {} : { decision }),
+        }
+        return this.store(
+          tx,
+          next,
+          actor,
+          now,
+          note ?? `the Session answered ${outcome}`,
+          state,
+          undefined,
+          state === 'approved' ? 'once' : undefined,
+        )
+      })
+      if (settled !== undefined) this.publishSettlement(settled)
+    })
+  }
+
+  /**
+   * List detached copies of all currently open items matching a predicate, for internal Host unblocking.
+   * @param predicate - filter over open items.
+   * @returns matching open items.
+   */
+  listOpen(predicate: (item: HumanInboxItem) => boolean): readonly HumanInboxItem[] {
+    const matches: HumanInboxItem[] = []
+    for (const [, item] of this.domain.table('items').entries()) {
+      if (item.state === 'open' && predicate(item)) matches.push(structuredClone(item))
+    }
+    return matches
+  }
+
+  /**
+   * Whether an active in-flight waiter is currently parked on `id`.
+   * @param id - inbox item id.
+   * @returns true while at least one `awaitOutcome` waiter is active for `id`.
+   */
+  hasActiveWaiter(id: InboxItemId): boolean {
+    for (const waiter of this.waiters) {
+      if (waiter.id === id) return true
+    }
+    return false
+  }
+
+  /**
+   * Whether `id` was settled while an active in-flight waiter was already parked on it.
+   * @param id - inbox item id.
+   * @returns true if settlement already unblocked a live waiter.
+   */
+  wasSettledByWaiter(id: InboxItemId): boolean {
+    return this.settledWithWaiter.has(id)
+  }
+
+  /**
+   * Record that an external live waiter (such as a mirrored Session request) already received the settlement of `id`.
+   * @param id - inbox item id handled by a live waiter.
+   */
+  markSettledByWaiter(id: InboxItemId): void {
+    if (this.settledWithWaiter.size >= 512) {
+      const oldest = this.settledWithWaiter.values().next().value
+      if (oldest !== undefined) this.settledWithWaiter.delete(oldest)
+    }
+    this.settledWithWaiter.add(id)
+  }
+
+  /**
+   * Approve every open `approval` item matching `predicate` when permissions widen, unblocking any parked waiters.
+   * @param predicate - selects open approval items now covered by widened permissions.
+   * @param note - audit note explaining why the approval was settled automatically.
+   * @returns number of open approval items settled.
+   */
+  async approveOpenMatching(predicate: (item: HumanInboxItem) => boolean, note: string): Promise<number> {
+    if (this.closed) return 0
+    const open = this.listOpen(item => item.kind === 'approval' && predicate(item))
+    let settledCount = 0
+    for (const item of open) {
+      const approver = item.to.find(principal =>
+        [...this.approverPolicies].every(policy => policy(structuredClone(item), principal)),
+      ) ?? item.to[0]
+      if (approver === undefined) continue
+      try {
+        await this.decide(item.id, 'approved', { kind: 'human', principal: approver }, note)
+        settledCount += 1
+      } catch (error) {
+        if (error instanceof InboxItemNotOpen || error instanceof InboxClosed) continue
+        if (error instanceof InboxDecisionForbidden) {
+          await this.settleToolApproval(item.id, 'allowed-once', approver, note)
+          settledCount += 1
+          continue
+        }
+        this.ctx.logger.warn(`human-inbox: live-unblocking '${item.id}' failed: ${String(error)}`)
+      }
+    }
+    return settledCount
   }
 
   /**
@@ -754,8 +889,19 @@ export class HumanInboxProvider implements HumanInboxService {
   }
 
   private publishSettlement(item: HumanInboxItem): void {
+    let wokeWaiter = false
     for (const waiter of [...this.waiters]) {
-      if (waiter.id === item.id) waiter.resolve(OUTCOME_OF_STATE[item.state])
+      if (waiter.id === item.id) {
+        wokeWaiter = true
+        waiter.resolve(OUTCOME_OF_STATE[item.state])
+      }
+    }
+    if (wokeWaiter) {
+      if (this.settledWithWaiter.size >= 512) {
+        const oldest = this.settledWithWaiter.values().next().value
+        if (oldest !== undefined) this.settledWithWaiter.delete(oldest)
+      }
+      this.settledWithWaiter.add(item.id)
     }
     this.notify({ type: item.state === 'expired' ? 'expired' : 'decided', item })
   }

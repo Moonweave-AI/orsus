@@ -933,3 +933,58 @@ it.each([new Error('catalog disconnected'), 'catalog disconnected'])('reports ca
       .rejects.toMatchObject({ code: 'session/model-unavailable', message: 'catalog disconnected' })
   } finally { read.mockRestore(); await ctx.fiber.dispose() }
 })
+
+it('does not overwrite the global Host default when selectModel runs on a Resident-bound session, and defers mid-turn switches until turn/end', async () => {
+  const { ctx, agent, sessionId } = await harness({
+    provider: 'cantilune-official',
+    model: 'deepseek-chat',
+  })
+  ctx.provide('residentBindings' as never, {
+    boundResidentId: (id: SessionId) => id === sessionId ? 'resident-1' : undefined,
+  } as never)
+  const saveDefault = vi.fn(() => Promise.resolve())
+  const remote = createSessionTestRemote(ctx, {
+    defaultModelSelection: () => ({ provider: 'cantilune-official', model: 'deepseek-chat' }),
+    saveDefaultModelSelection: saveDefault,
+    cwd: '/tmp',
+  })
+  // Simulate an active running turn (turn/start open + agent.status === 'running').
+  agent.session.append('turn/start', { turn: 1 })
+  const seed: LlmCallConfig = { provider: 'seed', model: 'seed' }
+  const signal = new AbortController().signal
+
+  // Switching mid-turn records model/selection without mutating the global Host default,
+  // and keeps the active turn's Step 2 on deepseek-chat until turn/end settles.
+  expectValue(await remote.selectModel(request({
+    sessionId,
+    provider: 'cantilune-official',
+    model: 'deepseek-reasoner',
+    reasoningEffort: 'max',
+  })))
+  expect(saveDefault).not.toHaveBeenCalled()
+  expect((await ctx.systemPrompt.assemble()).variables).toMatchObject({
+    provider: 'cantilune-official',
+    model: 'deepseek-chat',
+  })
+  await expect(agentEvents(ctx, agent).waterfall(
+    'agent/request', { turn: 1, step: 2, signal }, () => Promise.resolve(seed),
+  )).resolves.toMatchObject({
+    provider: 'cantilune-official',
+    model: 'deepseek-chat',
+  })
+
+  // Once the active turn ends, the deferred selection activates cleanly for Turn 2.
+  agent.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
+  expect((await ctx.systemPrompt.assemble()).variables).toMatchObject({
+    provider: 'cantilune-official',
+    model: 'deepseek-reasoner',
+  })
+  await expect(agentEvents(ctx, agent).waterfall(
+    'agent/request', { turn: 2, step: 1, signal }, () => Promise.resolve(seed),
+  )).resolves.toMatchObject({
+    provider: 'cantilune-official',
+    model: 'deepseek-reasoner',
+    reasoningEffort: 'max',
+  })
+  await ctx.fiber.dispose()
+})

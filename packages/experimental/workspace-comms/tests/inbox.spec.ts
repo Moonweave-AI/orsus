@@ -46,15 +46,17 @@ describe('inbox kind', () => {
     const id = await post(host, { kind: 'approval', toolCall: { sessionId: 'sess-1' as never, toolName: 'bash', arguments: 'ls' }, risk: { level: 'medium', sandboxMode: 'read-only', note: 'Reads files' } as never })
     expect(host.domain.get('inbox', id as never, actor)).toMatchObject({ repeatable: true, capability: 'bash', risk: { level: 'medium', note: 'Reads files' }, toolCall: { toolName: 'bash', arguments: 'ls', sessionId: 'sess-1' }, consequence: 'Reads files' })
     const high = await post(host, { kind: 'approval', toolCall: { sessionId: 'sess-1' as never, toolName: 'rm' }, risk: { level: 'high', sandboxMode: 'danger-full-access', note: 'Deletes' } as never })
-    expect(host.domain.get('inbox', high as never, actor)?.['repeatable']).toBe(false)
-    expect(await host.act(actor, 'allowRequest', { id: high, scope: 'hour' })).toMatchObject({ ok: false, reason: { key: 'inbox.scope-not-offered' } })
+    expect(host.domain.get('inbox', high as never, actor)?.['repeatable']).toBe(true)
+    const plain = await post(host, { kind: 'approval' })
+    expect(host.domain.get('inbox', plain as never, actor)?.['repeatable']).toBe(false)
+    expect(await host.act(actor, 'allowRequest', { id: plain, scope: 'hour' })).toMatchObject({ ok: false, reason: { key: 'inbox.scope-not-offered' } })
     expect(await host.act(host.agent('scout'), 'allowRequest', { id })).toMatchObject({ ok: false, status: 'forbidden', reason: { key: 'inbox.agent-decides' } })
     const allowed = await host.act(actor, 'allowRequest', { id, scope: 'session' })
     expect(allowed.ok).toBe(true)
     expect((allowed as { undo?: unknown }).undo).toBeUndefined()
     expect(host.domain.get('inbox', id as never, actor)).toMatchObject({ status: 'allowed', decidedBy: host.owner, scope: 'session' })
     expect(await host.act(actor, 'allowRequest', { id })).toMatchObject({ ok: false, reason: { key: 'inbox.not-open' } })
-    expect((await host.act(actor, 'allowRequest', { id: high, scope: 'always' })).ok).toBe(true)
+    expect((await host.act(actor, 'allowRequest', { id: high, scope: 'session' })).ok).toBe(true)
   })
 
   it('denies a request, and maps an approver refusal to an invalid result', async () => {
@@ -142,5 +144,45 @@ describe('inbox kind', () => {
     const id = await post(host, { kind: 'alert', actions: [{ kind: 'retry' } as never] })
     host.inbox.patch(id, { state: 'expired' })
     expect(host.domain.get('inbox', id as never, host.human(host.owner))).toMatchObject({ status: 'withdrawn', actions: 1 })
+  })
+
+  it('projects plugin, task, project, and op fields and awaits settlePending on allowRequest', async () => {
+    const host = await setup()
+    const actor = host.human(host.owner)
+    const connId = await post(host, { kind: 'alert', basis: { trigger: 'connector:github' } })
+    const taskId = await post(host, { kind: 'brief', basis: { trigger: 'task:CAN-7' } })
+    const projId = await post(host, { kind: 'brief', basis: { trigger: 'project:alpha' } })
+    const emptyPrefix = await post(host, { kind: 'brief', basis: { trigger: 'connector:' } })
+    const opId = await post(host, {
+      kind: 'approval',
+      toolCall: { sessionId: 'sess-1' as never, toolName: 'write_file', arguments: JSON.stringify({ path: 'a.ts' }) },
+      risk: { level: 'medium', sandboxMode: 'workspace-write', note: 'Writes a file' } as never,
+    })
+    expect(host.domain.get('inbox', connId as never, actor)).toMatchObject({ plugin: 'github' })
+    expect(host.domain.get('inbox', taskId as never, actor)).toMatchObject({ task: 'CAN-7' })
+    expect(host.domain.get('inbox', projId as never, actor)).toMatchObject({ project: 'alpha' })
+    expect(host.domain.get('inbox', emptyPrefix as never, actor)?.['plugin']).toBeUndefined()
+    expect(host.domain.get('inbox', opId as never, actor)).toMatchObject({
+      op: { action: 'write_file', input: { path: 'a.ts' }, actor: 'scout' },
+      consequence: 'Writes a file',
+      repeatable: true,
+      capability: 'write_file',
+    })
+
+    const settled: string[] = []
+    Object.assign(host.domain, {
+      settlePending: async (id: string) => {
+        settled.push(id)
+        if (id === 'fail') throw new Error('replay boom')
+      },
+    })
+    expect((await host.act(actor, 'allowRequest', { id: opId })).ok).toBe(true)
+    expect(settled).toEqual([opId])
+
+    const failId = await post(host, { kind: 'approval' })
+    Object.assign(host.domain, {
+      settlePending: async () => { throw new Error('replay boom') },
+    })
+    await expect(host.act(actor, 'allowRequest', { id: failId })).rejects.toThrow('replay boom')
   })
 })

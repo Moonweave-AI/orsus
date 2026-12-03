@@ -137,32 +137,34 @@ body {
   --dsx-ink: var(--dsw-text-1);
   --dsw-field: color-mix(in srgb, var(--dsw-text-1) 6%, transparent);
   --dsw-field-hover: color-mix(in srgb, var(--dsw-text-1) 9%, transparent);
-  --dsx-ink-rgb: 23 27 39;
+  --dsx-ink-rgb: 9 9 11;
   --dsx-shadow-rgb: var(--dsw-shadow-rgb);
   --dsx-hover: var(--dsw-state-hover);
   --dsx-selected: var(--dsw-state-selected);
   --dsx-pressed: var(--dsw-state-pressed);
   --dsx-hairline: var(--dsw-border-subtle);
   --dsx-strong: var(--dsw-border-default);
-  --dsx-control-outline: rgb(23 27 39 / 52%);
+  --dsx-control-outline: rgb(9 9 11 / 52%);
   --dsx-text-1: var(--dsw-text-1);
   --dsx-text-2: var(--dsw-text-2);
   --dsx-text-3: var(--dsw-text-3);
   --dsx-disabled: var(--dsw-text-disabled);
-  --dsx-ring: rgb(145 87 212 / 70%);
-  --dsx-ring-stroke: #9157d4;
-  --dsx-ring-halo: rgb(145 87 212 / 25%);
+  --dsx-ring: color-mix(in srgb, var(--dsw-accent) 70%, transparent);
+  --dsx-ring-stroke: var(--dsw-accent);
+  --dsx-ring-halo: color-mix(in srgb, var(--dsw-accent) 25%, transparent);
   --dsx-focus: 0 0 0 1px var(--dsx-ring-stroke), 0 0 0 4px var(--dsx-ring-halo);
 
-  /* Indigo accent (default); presets below rebind these. */
-  --dsx-accent-text: #7a3fbb;
-  --dsx-accent-fill: #9157d4;
-  --dsx-accent-fill-hover: #8147c3;
-  --dsx-accent-soft: #f9edff;
+  /* Accent roles bound to --dsw-accent so theme switches propagate across all controls. */
+  --dsx-accent-text: var(--dsw-accent-text);
+  --dsx-accent-fill: var(--dsw-accent);
+  --dsx-on-accent: var(--dsw-accent-fg);
+  --dsx-accent-fill-hover: color-mix(in srgb, var(--dsw-accent) 88%, black);
+  --dsx-accent-soft: color-mix(in srgb, var(--dsw-accent) 12%, transparent);
   --dsx-accent-grad: linear-gradient(180deg, color-mix(in srgb, var(--dsx-accent-fill) 88%, white) 0%, var(--dsx-accent-fill) 100%);
   --dsx-accent-grad-hover: linear-gradient(180deg, var(--dsx-accent-fill) 0%, var(--dsx-accent-fill-hover) 100%);
   --dsx-accent-gradient: linear-gradient(135deg, #7a3fbb 0%, #9157d4 55%, #af74f3 100%);
-  --dsx-hl: inset 0 1px 0 rgb(255 255 255 / 18%);
+  --dsx-brand-gradient: linear-gradient(135deg, #B06FFB 0%, #ABCDFC 52%, #1CCECF 90%, #FDCC78 100%);
+  --dsx-hl: inset 0 1px 0 rgb(255 255 255 / 8%);
 
   --dsx-agent: #6d28d9;
   --dsx-agent-soft: #f5f3ff;
@@ -187,10 +189,10 @@ body {
   --dsx-neutral-soft: var(--dsw-bg-sunken);
   --dsx-neutral-ring: var(--dsw-border-default);
   --dsx-idle: var(--dsw-gray-500);
-  --dsx-scrim: rgb(18 17 15 / 16%);
+  --dsx-scrim: rgb(9 9 11 / 18%);
   --dsx-toast-bg: var(--dsw-gray-925);
-  --dsx-toast-fg: var(--dsw-gray-50);
-  --dsx-toast-fg-2: var(--dsw-gray-300);
+  --dsx-toast-fg: var(--dsw-gray-0);
+  --dsx-toast-fg-2: var(--dsw-gray-200);
 
   /* LEGACY ALIAS shadows. New code uses --dsw-shadow-{menu,popover,dialog,toast} on
    * floating layers only and a 1px border elsewhere. */
@@ -205,12 +207,12 @@ body {
   --dsx-shadow-4: var(--dsx-sh-xl);
 
   /* Chart tokens. */
-  --dsx-chart-grid: rgb(23 27 39 / 6%);
+  --dsx-chart-grid: rgb(9 9 11 / 6%);
   --dsx-chart-axis: var(--dsx-text-3);
   --dsx-chart-tooltip-bg: var(--dsx-raised);
   --dsx-chart-tooltip-shadow: 0 0 0 1px var(--dsx-hairline), var(--dsx-sh-lg);
   --dsx-chart-area-top: 0.24;
-  --dsx-chart-cursor: rgb(23 27 39 / 18%);
+  --dsx-chart-cursor: rgb(9 9 11 / 18%);
 
   --dsw-focus-ring-color: var(--dsx-ring-stroke);
 
@@ -219,24 +221,24 @@ body {
   --dsw-alias-bg-document-selection: color-mix(in srgb, var(--dsx-accent-fill) 30%, transparent);
   --dsw-alias-label-document-preview: var(--dsx-text-2);
   --dsw-alias-bg-layer-1: var(--dsx-surface);
-  --dsw-alias-bg-layer-2: var(--dsx-surface);
+  --dsw-alias-bg-layer-2: var(--dsx-raised);
   --dsw-alias-bg-layer-3: var(--dsx-elevated);
   --dsw-alias-bg-mask-1: var(--dsx-scrim);
-  --dsw-alias-bg-mask-2: rgb(18 17 15 / 12%);
-  --dsw-alias-bg-mask-3: rgb(18 17 15 / 48%);
+  --dsw-alias-bg-mask-2: rgb(9 9 11 / 12%);
+  --dsw-alias-bg-mask-3: rgb(9 9 11 / 48%);
   --dsw-alias-bg-mask-photo: rgb(0 0 0 / 88%);
-  --dsw-alias-bg-mask-drop: rgb(248 247 244 / 72%);
-  --dsw-alias-bg-module-platform: var(--dsx-sunken);
+  --dsw-alias-bg-mask-drop: rgb(244 244 246 / 72%);
+  --dsw-alias-bg-module-platform: var(--dsx-raised);
   --dsw-alias-bg-sunken: var(--dsx-sunken);
   --dsw-alias-bg-multi-select: var(--dsx-sunken);
   --dsw-alias-bg-overlay: var(--dsx-sunken);
-  --dsw-alias-bg-skeleton: rgb(23 27 39 / 5%);
+  --dsw-alias-bg-skeleton: rgb(9 9 11 / 5%);
   --dsw-alias-border-inverted2: transparent;
   --dsw-alias-border-inverted: transparent;
-  --dsw-alias-border-l1: rgb(23 27 39 / 4%);
+  --dsw-alias-border-l1: rgb(9 9 11 / 5%);
   --dsw-alias-border-l2-darkmode-thin: var(--dsx-hairline);
   --dsw-alias-border-l2: var(--dsx-hairline);
-  --dsw-alias-border-l3: rgb(23 27 39 / 10%);
+  --dsw-alias-border-l3: rgb(9 9 11 / 11%);
   --dsw-alias-border-l4: var(--dsx-strong);
   --dsw-alias-brand-primary-invert: var(--dsx-ink);
   --dsw-alias-brand-accent: var(--dsx-accent-fill);
@@ -252,11 +254,11 @@ body {
   --dsw-alias-button-info-fill: var(--dsx-accent-fill);
   --dsw-alias-button-info-hover: var(--dsx-accent-fill-hover);
   --dsw-alias-button-primary-dimmed: var(--dsx-sunken);
-  --dsw-alias-button-primary-fill: var(--dsx-ink);
-  --dsw-alias-button-primary-hover: var(--dsw-gray-800);
-  --dsw-alias-button-tool-bar-fill-invisible: rgb(31 31 31 / 36%);
-  --dsw-alias-button-tool-bar-fill: rgb(60 58 54 / 62%);
-  --dsw-alias-button-tool-bar-hover: rgb(60 58 54 / 74%);
+  --dsw-alias-button-primary-fill: var(--dsx-accent-fill);
+  --dsw-alias-button-primary-hover: var(--dsx-accent-fill-hover);
+  --dsw-alias-button-tool-bar-fill-invisible: rgb(24 24 27 / 36%);
+  --dsw-alias-button-tool-bar-fill: rgb(24 24 27 / 72%);
+  --dsw-alias-button-tool-bar-hover: rgb(24 24 27 / 84%);
   --dsw-alias-interactive-bg-active: var(--dsx-pressed);
   --dsw-alias-interactive-bg-hover-accent: var(--dsx-selected);
   --dsw-alias-interactive-bg-hover-danger: rgb(244 63 94 / 8%);
@@ -266,14 +268,14 @@ body {
   --dsw-alias-label-caption: var(--dsx-text-3);
   --dsw-alias-label-deep-diving: var(--dsx-agent);
   --dsw-alias-label-deep-diving-shimmer: #4f2c9c;
-  --dsw-alias-label-dimmed: var(--dsw-gray-400);
+  --dsw-alias-label-dimmed: var(--dsw-text-3);
   --dsw-alias-label-primary-bluish: var(--dsx-text-1);
   --dsw-alias-label-primary-dimmed: var(--dsx-text-1);
-  --dsw-alias-label-primary-foreground: #ffffff;
+  --dsw-alias-label-primary-foreground: var(--dsw-accent-fg);
   --dsw-alias-label-primary-inverted: #ffffff;
   --dsw-alias-label-primary: var(--dsx-text-1);
   --dsw-alias-label-secondary: var(--dsx-text-2);
-  --dsw-alias-label-shimmer: rgb(23 27 39 / 30%);
+  --dsw-alias-label-shimmer: rgb(9 9 11 / 30%);
   --dsw-alias-label-tertiary: var(--dsx-text-3);
   --dsw-alias-menu-icon: var(--dsx-text-2);
   --dsw-alias-link: var(--dsx-accent-text);
@@ -285,10 +287,10 @@ body {
   --dsw-alias-markdown-inline-code: var(--dsx-sunken);
   --dsw-alias-markdown-placeholder: var(--dsx-sunken);
   --dsw-alias-markdown-tag: var(--dsx-sunken);
-  --dsw-alias-scrollbar-bg-l1: rgb(23 27 39 / 16%);
-  --dsw-alias-scrollbar-bg-l2: rgb(23 27 39 / 16%);
-  --dsw-alias-scrollbar-hover-l1: rgb(23 27 39 / 30%);
-  --dsw-alias-scrollbar-hover-l2: rgb(23 27 39 / 30%);
+  --dsw-alias-scrollbar-bg-l1: rgb(9 9 11 / 16%);
+  --dsw-alias-scrollbar-bg-l2: rgb(9 9 11 / 16%);
+  --dsw-alias-scrollbar-hover-l1: rgb(9 9 11 / 30%);
+  --dsw-alias-scrollbar-hover-l2: rgb(9 9 11 / 30%);
   --dsw-alias-state-business-primary: var(--dsx-accent-text);
   --dsw-alias-state-business-tertiary: var(--dsx-accent-soft);
   --dsw-alias-code-diff-added: rgb(16 185 129 / 10%);
@@ -313,16 +315,18 @@ body {
   --dsw-alias-switch-thumb: #ffffff;
   --dsw-alias-toast-bg: var(--dsx-toast-bg);
   --dsw-alias-toast-label: var(--dsx-toast-fg);
-  --dsw-alias-tooltip-bg: var(--dsx-ink);
-  --dsw-alias-tooltip-key-bg: color-mix(in srgb, var(--dsw-alias-tooltip-bg), white 22%);
+  --dsw-alias-tooltip-bg: #16161a;
+  --dsw-alias-tooltip-fg: #ffffff;
+  --dsw-alias-tooltip-border: rgb(255 255 255 / 12%);
+  --dsw-alias-tooltip-key-bg: rgb(255 255 255 / 16%);
   --dsw-alias-turn-trigger-bg: var(--dsx-sunken);
   --dsw-alias-turn-trigger-bg-hover: var(--dsx-selected);
   --dsw-specific-bubble-highlight: var(--dsx-accent-soft);
-  --dsw-specific-bubble: rgb(23 27 39 / 5%);
+  --dsw-specific-bubble: rgb(9 9 11 / 5%);
   --dsw-specific-input-major: var(--dsx-surface);
   --dsw-specific-login-input: var(--dsx-sunken);
-  --dsw-menu-surface-fill: rgba(250, 250, 255, 0.58);
-  --dsw-alias-menu-group-header-fill: rgba(250, 250, 255, 0.94);
+  --dsw-menu-surface-fill: rgba(255, 255, 255, 0.78);
+  --dsw-alias-menu-group-header-fill: rgba(255, 255, 255, 0.94);
   --dsw-specific-menu: var(--dsw-menu-surface-fill);
   --dsw-specific-selector: var(--dsx-sunken);
   --dsw-specific-sidebar-fill: var(--dsx-canvas);
@@ -348,19 +352,20 @@ body {
 }
 
 body[data-ds-dark-theme] {
-  --dsx-ink-rgb: 238 240 255;
-  --dsx-control-outline: rgb(238 240 255 / 40%);
-  --dsx-ring: rgb(198 149 255 / 70%);
-  --dsx-ring-stroke: #c695ff;
-  --dsx-ring-halo: rgb(198 149 255 / 32%);
+  --dsx-ink-rgb: 255 255 255;
+  --dsx-control-outline: rgb(255 255 255 / 42%);
+  --dsx-ring: color-mix(in srgb, var(--dsw-accent-text) 70%, transparent);
+  --dsx-ring-stroke: var(--dsw-accent-text);
+  --dsx-ring-halo: color-mix(in srgb, var(--dsw-accent-text) 32%, transparent);
 
-  --dsx-accent-text: #dab9ff;
-  --dsx-accent-fill: #9157d4;
-  --dsx-accent-fill-hover: #a167e5;
-  --dsx-accent-soft: rgb(145 87 212 / 20%);
+  --dsx-accent-text: var(--dsw-accent-text);
+  --dsx-accent-fill: var(--dsw-accent);
+  --dsx-on-accent: var(--dsw-accent-fg);
+  --dsx-accent-fill-hover: color-mix(in srgb, var(--dsw-accent) 86%, white);
+  --dsx-accent-soft: color-mix(in srgb, var(--dsw-accent) 20%, transparent);
   --dsx-accent-grad: linear-gradient(180deg, color-mix(in srgb, var(--dsx-accent-fill) 86%, white) 0%, var(--dsx-accent-fill) 100%);
   --dsx-accent-gradient: linear-gradient(135deg, #7a3fbb 0%, #9157d4 55%, #af74f3 100%);
-  --dsx-hl: inset 0 1px 0 rgb(255 255 255 / 20%);
+  --dsx-hl: inset 0 1px 0 rgb(255 255 255 / 4%);
 
   --dsx-agent: #c4b5fd;
   --dsx-agent-soft: rgb(167 139 250 / 16%);
@@ -378,10 +383,10 @@ body[data-ds-dark-theme] {
   --dsx-info: #7dd3fc;
   --dsx-info-soft: rgb(14 165 233 / 16%);
   --dsx-info-ring: rgb(14 165 233 / 30%);
-  --dsx-neutral-soft: rgb(238 240 255 / 6%);
-  --dsx-toast-bg: var(--dsw-gray-850);
-  --dsx-toast-fg: var(--dsw-gray-100);
-  --dsx-toast-fg-2: var(--dsw-gray-400);
+  --dsx-neutral-soft: rgb(255 255 255 / 6%);
+  --dsx-toast-bg: var(--dsw-bg-elevated);
+  --dsx-toast-fg: var(--dsw-text-1);
+  --dsx-toast-fg-2: var(--dsw-text-2);
 
   --dsx-sh-xs: 0 1px 2px rgb(0 0 0 / 40%);
   --dsx-sh-sm: 0 1px 2px rgb(0 0 0 / 40%), 0 1px 3px rgb(0 0 0 / 30%);
@@ -396,24 +401,24 @@ body[data-ds-dark-theme] {
   --dsw-alias-bg-layer-2: var(--dsx-raised);
   --dsw-alias-bg-mask-2: rgb(0 0 0 / 24%);
   --dsw-alias-bg-mask-3: rgb(0 0 0 / 64%);
-  --dsw-alias-bg-mask-drop: rgb(18 17 15 / 72%);
+  --dsw-alias-bg-mask-drop: rgb(9 9 11 / 72%);
   --dsw-alias-bg-skeleton: rgb(255 255 255 / 7%);
   --dsw-alias-border-inverted2: rgb(255 255 255 / 8%);
   --dsw-alias-border-inverted: rgb(255 255 255 / 6%);
   --dsw-alias-border-l1: rgb(255 255 255 / 5%);
   --dsw-alias-border-l3: rgb(255 255 255 / 12%);
-  --dsw-alias-button-floating-hover: var(--dsw-gray-850);
-  --dsw-alias-button-primary-hover: #ffffff;
-  --dsw-alias-button-tool-bar-fill: rgb(60 60 62 / 70%);
-  --dsw-alias-button-tool-bar-hover: rgb(78 78 80 / 80%);
+  --dsw-alias-button-floating-hover: var(--dsw-bg-elevated);
+  --dsw-alias-button-primary-hover: var(--dsx-accent-fill-hover);
+  --dsw-alias-button-tool-bar-fill: rgb(39 39 42 / 78%);
+  --dsw-alias-button-tool-bar-hover: rgb(63 63 70 / 88%);
   --dsw-alias-interactive-bg-hover-danger: rgb(255 123 112 / 12%);
-  --dsw-alias-interactive-bg-hover-solid: var(--dsw-gray-850);
+  --dsw-alias-interactive-bg-hover-solid: var(--dsw-bg-elevated);
   --dsw-alias-label-deep-diving-shimmer: #e3d3ff;
-  --dsw-alias-label-dimmed: var(--dsw-gray-700);
-  --dsw-alias-label-primary-foreground: var(--dsw-gray-950);
-  --dsw-alias-label-primary-inverted: var(--dsw-gray-950);
+  --dsw-alias-label-dimmed: var(--dsw-text-3);
+  --dsw-alias-label-primary-foreground: var(--dsw-accent-fg);
+  --dsw-alias-label-primary-inverted: var(--dsw-bg-canvas);
   --dsw-alias-label-shimmer: rgb(255 255 255 / 45%);
-  --dsw-alias-markdown-code-block-banner: var(--dsw-gray-900);
+  --dsw-alias-markdown-code-block-banner: var(--dsw-bg-subtle);
   --dsw-alias-scrollbar-bg-l1: rgb(255 255 255 / 16%);
   --dsw-alias-scrollbar-bg-l2: rgb(255 255 255 / 16%);
   --dsw-alias-scrollbar-hover-l1: rgb(255 255 255 / 30%);
@@ -431,12 +436,15 @@ body[data-ds-dark-theme] {
   --dsw-alias-state-warn-secondary: #f2b24c;
   --dsw-alias-state-info-secondary: #6ab6ff;
   --dsw-alias-switch-thumb: #ffffff;
-  --dsw-alias-tooltip-key-bg: color-mix(in srgb, var(--dsw-alias-tooltip-bg), black 12%);
+  --dsw-alias-tooltip-bg: #1e1e24;
+  --dsw-alias-tooltip-fg: #ffffff;
+  --dsw-alias-tooltip-border: rgb(255 255 255 / 12%);
+  --dsw-alias-tooltip-key-bg: rgb(255 255 255 / 14%);
   --dsw-specific-bubble: rgb(255 255 255 / 6%);
   --dsw-specific-input-major: var(--dsx-raised);
   --dsw-specific-tip: var(--dsx-raised);
-  --dsw-menu-surface-fill: rgba(67, 66, 62, 0.45);
-  --dsw-alias-menu-group-header-fill: rgba(46, 45, 42, 0.94);
+  --dsw-menu-surface-fill: rgba(24, 24, 28, 0.78);
+  --dsw-alias-menu-group-header-fill: rgba(24, 24, 28, 0.94);
   --dsw-specific-menu: var(--dsw-menu-surface-fill);
 }
 
@@ -544,11 +552,11 @@ body[data-accent='rose'][data-ds-dark-theme] {
 /* Overlays without MenuSurface's opaque backing cannot blur page content over
  * native vibrancy reliably, so their fill stays nearly opaque on macOS. */
 html[data-platform='darwin'] body {
-  --dsw-specific-menu: rgba(250, 250, 255, 0.94);
+  --dsw-specific-menu: rgba(255, 255, 255, 0.94);
 }
 
 html[data-platform='darwin'] body[data-ds-dark-theme] {
-  --dsw-specific-menu: rgba(46, 45, 42, 0.94);
+  --dsw-specific-menu: rgba(24, 24, 28, 0.94);
 }
 
 /* Categorical palette (projects, Spaces, chart series, tags) and avatar gradients. */

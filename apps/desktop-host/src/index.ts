@@ -2,8 +2,8 @@
 
 import { delimiter, join } from 'node:path'
 import { inspect } from 'node:util'
-import { loadLayeredEnv, loadProfileDirectory, reportSkippedBundles } from '@moonweaveai/dsh-app-boot'
-import { runProfile } from '@moonweaveai/dsh/profile-boot'
+import { loadProfileDirectory, reportSkippedBundles } from '@moonweaveai/dsh-app-boot'
+import { loadProfileEnvironment, runProfile } from '@moonweaveai/dsh/profile-boot'
 import type {} from '@moonweaveai/dsh-client-connection'
 import type {} from '@moonweaveai/dsh-host-webserver'
 import type {} from '@moonweaveai/dsh-cantilune-account'
@@ -26,8 +26,9 @@ async function main(): Promise<void> {
   const installAnchor = join(runtimeDir, 'node_modules', '@moonweaveai', 'dsh', 'package.json')
   const profile = loadProfileDirectory('dsh', projectDir, installAnchor)
   reportSkippedBundles('dsh', profile)
+  const environment = await loadProfileEnvironment('dsh')
   const application = runProfile({
-    environment: loadLayeredEnv('dsh'),
+    environment,
     profile: 'desktop',
     resolvedProfile: { profile, installAnchor },
     patchFiles: [],

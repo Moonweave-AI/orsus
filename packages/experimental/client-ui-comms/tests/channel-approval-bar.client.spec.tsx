@@ -1,0 +1,143 @@
+// @vitest-environment jsdom
+/** Inline ChannelApprovalBar: filters open channel approvals and runs 1-click once/session/always/reject actions. */
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { EntityId } from '@moonweaveai/dsh-experimental-workspace-domain/types'
+import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
+import type { InboxEntity } from '../src/kinds.ts'
+import { ChannelApprovalBar } from '../src/messages/ChannelApprovalBar.tsx'
+import { en } from '../src/messages/locales.ts'
+import { isRuntimePermissionItem } from '../src/inbox/model.ts'
+import { SessionApprovalBar } from '../src/session/SessionApprovalBar.tsx'
+import { en as sessionEn } from '../src/session/locales.ts'
+import { createSessionAgentSelectionStore } from '../src/session/SessionAgentSeat.tsx'
+import { SessionId } from '@moonweaveai/dsh-session/types'
+
+afterEach(cleanup)
+
+const t = makeTranslate(en)
+
+function approvalItem(patch: Partial<InboxEntity> = {}): InboxEntity {
+  return {
+    id: EntityId('in-1'),
+    rev: 1,
+    kind: 'approval',
+    agent: 'scout',
+    title: 'Run shell command',
+    body: 'Scout wants to run bash',
+    status: 'open',
+    at: 1000,
+    unread: true,
+    later: false,
+    repeatable: true,
+    dismissed: false,
+    questions: [],
+    actions: 0,
+    toolCall: { toolName: 'bash', sessionId: 'sess-1', pluginId: '@moonweaveai/dsh-tool-bash' },
+    plugin: '@moonweaveai/dsh-tool-bash',
+    channelId: 'ch-1',
+    ...patch,
+  }
+}
+
+describe('ChannelApprovalBar', () => {
+  it('renders nothing when no open approvals match the active channel', () => {
+    const act = vi.fn(async () => ({ ok: true as const, value: null }))
+    const { container } = render(
+      <ChannelApprovalBar
+        channelId="ch-1"
+        memberIds={['chika', 'scout']}
+        agentNames={new Map([['scout', 'Scout']])}
+        inboxItems={[
+          approvalItem({ id: EntityId('other-ch'), channelId: 'ch-2' }),
+          approvalItem({ id: EntityId('done-item'), status: 'allowed' }),
+        ]}
+        act={act}
+        t={t}
+      />,
+    )
+    expect(container.firstChild).toBeNull()
+  })
+
+  it('approves once, for session, always (with setAccess), and rejects directly inline', async () => {
+    const act = vi.fn(async () => ({ ok: true as const, value: null }))
+    const names = new Map([['scout', 'Scout']])
+
+    const view = render(
+      <ChannelApprovalBar
+        channelId="ch-1"
+        memberIds={['chika', 'scout']}
+        agentNames={names}
+        inboxItems={[approvalItem()]}
+        act={act}
+        t={t}
+      />,
+    )
+    expect(screen.getByText(/Scout needs permission: Run shell command/)).toBeTruthy()
+    expect(screen.getByText('bash')).toBeTruthy()
+    expect(screen.getByText('@moonweaveai/dsh-tool-bash')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Allow once' }))
+    await waitFor(() => { expect(act).toHaveBeenCalledWith('allowRequest', { id: 'in-1', scope: 'once' }) })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Allow for session' }))
+    await waitFor(() => { expect(act).toHaveBeenCalledWith('allowRequest', { id: 'in-1', scope: 'session' }) })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Always allow' }))
+    await waitFor(() => {
+      expect(act).toHaveBeenCalledWith('allowRequest', { id: 'in-1', scope: 'always' })
+      expect(act).toHaveBeenCalledWith('setAccess', { agent: 'scout', plugin: '@moonweaveai/dsh-tool-bash', level: 'write' })
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reject' }))
+    await waitFor(() => { expect(act).toHaveBeenCalledWith('denyRequest', { id: 'in-1' }) })
+    view.unmount()
+  })
+
+  it('classifies runtime permission items out of Inbox and renders SessionApprovalBar inline for Work Session drafts and background Main Agent approvals', async () => {
+    const infoItem: InboxEntity = {
+      id: EntityId('info-1'), rev: 1, kind: 'info', agent: 'scout', title: 'Daily brief', body: 'All green',
+      status: 'open', at: 1000, unread: true, later: false, repeatable: false, dismissed: false, questions: [], actions: 0,
+    }
+    const draftMain: InboxEntity = {
+      id: EntityId('draft-main'), rev: 1, kind: 'decision', agent: 'scout', title: 'Draft: canti_space_query',
+      body: 'canti_space_query', status: 'open', at: 1000, unread: true, later: false, repeatable: true, dismissed: false,
+      questions: [], actions: 0, toolCall: { toolName: 'canti_space_query', sessionId: 'sess-main' },
+    }
+    const livePanel: InboxEntity = {
+      id: EntityId('live-panel'), rev: 1, kind: 'approval', agent: 'scout', title: 'Approve bash', body: 'Run bash',
+      status: 'open', at: 1000, unread: true, later: false, repeatable: true, dismissed: false, questions: [], actions: 0,
+      toolCall: { toolName: 'bash', sessionId: 'sess-main' },
+    }
+    expect(isRuntimePermissionItem(approvalItem({ kind: 'approval' }))).toBe(true)
+    expect(isRuntimePermissionItem(draftMain)).toBe(true)
+    expect(isRuntimePermissionItem(infoItem)).toBe(false)
+
+    const act = vi.fn(async () => ({ ok: true as const, value: null, id: 'act-1' as never, patches: [] }))
+    const selection = createSessionAgentSelectionStore({} as never)
+    const sessionT = makeTranslate(sessionEn)
+    const items: InboxEntity[] = [
+      // Channel approval belongs to Messages, not Work Session.
+      approvalItem({ id: EntityId('ch-only'), channelId: 'ch-1' }),
+      // Live approval on the current Work Session is rendered by ui-approval's ApprovalPanel.
+      livePanel,
+      // Tool draft on the current Work Session renders inline in SessionApprovalBar.
+      draftMain,
+    ]
+    const view = render(
+      <SessionApprovalBar
+        sessionId={SessionId('sess-main')}
+        useWorkSessions={select => select({ status: 'ready', refreshing: false, byId: new Map(), items: [{ id: EntityId('ws-1'), rev: 1, sessionId: 'sess-main', agent: 'scout', title: 'Main', status: 'idle' } as never] })}
+        usePeople={select => select([{ id: EntityId('scout'), rev: 1, kind: 'agent', name: 'Scout', status: 'active' } as never])}
+        useItems={select => select(items)}
+        selection={selection}
+        act={act}
+        t={sessionT}
+      />,
+    )
+    expect(screen.getByText(/Scout needs permission: Draft: canti_space_query/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Allow once' }))
+    await waitFor(() => { expect(act).toHaveBeenCalledWith('allowRequest', { id: 'draft-main', scope: 'once' }) })
+    view.unmount()
+  })
+})

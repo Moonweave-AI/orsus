@@ -1,6 +1,7 @@
 /** Lab avatars: hue-derived human initials, agent faces, presence dots and stacks. */
 import type { CSSProperties } from 'react'
 import { Bot } from './Bot.tsx'
+import { useAgentLook } from './shared/Agent.tsx'
 import { cx } from './cx.ts'
 import css from './lab.module.css'
 
@@ -32,6 +33,10 @@ export function initials(name: string): string {
 /** Props of {@link Avatar}. */
 export interface AvatarProps {
   kind?: 'human' | 'agent' | undefined
+  /** Optional agent identifier for looking up persisted custom avatar looks. */
+  agentId?: string | undefined
+  /** Optional persisted avatar specification (`"<shape>:<color>"`) for agents. */
+  avatar?: string | undefined
   /** Display name; also the hue seed. */
   name: string
   /** Edge in px. */
@@ -51,7 +56,9 @@ export interface AvatarProps {
  * @param props - kind, name, size, presence state and live mode.
  * @returns the avatar element with an image role and accessible name.
  */
-export function Avatar({ kind = 'human', name, size = 24, state = 'none', ring, live, stateLabel }: AvatarProps) {
+export function Avatar({ kind = 'human', agentId, avatar, name, size = 24, state = 'none', ring, live, stateLabel }: AvatarProps) {
+  const storedAvatar = useAgentLook(kind === 'agent' && avatar === undefined ? (agentId ?? '') : '')
+  const effectiveAvatar = avatar !== undefined ? (avatar.trim() === '' ? undefined : avatar) : storedAvatar
   const hue = hueOf(name)
   const style = {
     '--s': `${size}px`,
@@ -63,7 +70,7 @@ export function Avatar({ kind = 'human', name, size = 24, state = 'none', ring, 
     <span className={css.av} data-k={kind} data-st={state} style={style} role="img" aria-label={state !== 'none' && stateLabel !== undefined ? `${name} (${stateLabel})` : name}>
       <span className={css.avBody}>
         {kind === 'agent'
-          ? <Bot name={name} size={Math.round(size * 0.86)} state={state === 'online' || state === 'none' ? 'idle' : state} {...(live === undefined ? {} : { live })} />
+          ? <Bot name={name} avatar={effectiveAvatar} size={Math.round(size * 0.86)} state={state === 'online' || state === 'none' ? 'idle' : state} {...(live === undefined ? {} : { live })} />
           : initials(name)}
       </span>
       {kind === 'agent' && state === 'working' && size >= 28 && <span className={css.avRing} aria-hidden="true" />}

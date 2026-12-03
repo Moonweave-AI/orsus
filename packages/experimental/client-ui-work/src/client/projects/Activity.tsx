@@ -6,10 +6,56 @@ import { Dialog, lab } from '@moonweaveai/dsh-client-ui-primitives'
 import type { ActivityEntry } from '@moonweaveai/dsh-experimental-workspace-domain/types'
 import type { Translate } from '../locales.ts'
 import { Who } from './parts.tsx'
-import { usePersonOf, useT, useWork } from './model.tsx'
+import { useName, usePersonOf, useT, useWork, type Id } from './model.tsx'
 import css from './projects.module.css'
 
 const { cx } = lab
+
+/**
+ * Name with an agent mark when the actor is an agent, used in "Created by" lines.
+ * @param props.id - actor id.
+ * @returns the inline actor chip.
+ */
+export function ActorName({ id }: { id: Id }) {
+  const t = useT(); const name = useName(); const person = usePersonOf()(id)
+  return (
+    <span className={cx(css['row'], css['gap1'])} style={{ display: 'inline-flex' }}>
+      <Who id={id} size={14} />
+      <b className={css['c1']} style={{ fontWeight: 500 }}>{name(person)}</b>
+      {person?.kind === 'agent' && <span className={cx(css['t-caption'], css['c3'])}>{t('agent')}</span>}
+    </span>
+  )
+}
+
+/**
+ * Slim inline approval indicator for open work-scoped approvals (tasks or projects) in the page header.
+ * @returns the inline approval indicator or null when none are open.
+ */
+export function ApprovalBanners() {
+  const t = useT(); const work = useWork(); const name = useName(); const personOf = usePersonOf()
+  const items = work.approvals.filter(i => Boolean(i.task) || Boolean(i.project))
+  const first = items[0]
+  if (first === undefined) return null
+  const actorName = name(personOf(first.agent)) || first.agent
+  const text = items.length > 1 ? `${first.title}${t('moreWaiting', { p1: items.length - 1 })}` : first.title
+  return (
+    <div
+      className={css['pj-apvbar']}
+      onClick={(e) => {
+        if (work.openInboxItem !== undefined) {
+          e.preventDefault()
+          work.openInboxItem(first.id)
+        }
+      }}
+    >
+      <lab.ApprovalBanner
+        actor={{ name: actorName, avatar: <Who id={first.agent} size={20} /> }}
+        text={text}
+        itemId={first.id}
+      />
+    </div>
+  )
+}
 
 /** Entity kinds this page's activity covers. */
 const MINE_KINDS = new Set(['task', 'label', 'project', 'milestone', 'block', 'view'])

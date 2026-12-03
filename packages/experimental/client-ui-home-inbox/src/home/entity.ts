@@ -79,7 +79,7 @@ export type HomeAwayRow = {
 
 /** One step of the Getting started checklist. */
 export type HomeStep = {
-  readonly id: 'agent' | 'task' | 'invite' | 'project' | 'folder'
+  readonly id: 'model' | 'agent' | 'task' | 'invite' | 'project' | 'folder'
   readonly done: boolean
 }
 

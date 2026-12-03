@@ -2,11 +2,13 @@
 import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-client-ui-space/client'
 import { useCallback, useEffect, createElement, useSyncExternalStore, type ReactElement, type ComponentType } from 'react'
-import { Button, EmptyState } from '@moonweaveai/dsh-client-ui-primitives'
+import { Button, EmptyState, lab } from '@moonweaveai/dsh-client-ui-primitives'
 
 interface MemberPanelAccess {
   readonly memberAccess: Context['uiSpaceMemberAccess']
   readonly signInMessage: string
+  /** Optional sign-in opener, preferred over `missingSpace.spaces.openSignIn`. */
+  readonly onSignIn?: (() => void) | undefined
   /** Replaces the sign-in message while no Space exists or is chosen. */
   readonly missingSpace?: MissingSpace | undefined
 }
@@ -57,7 +59,11 @@ export function memberPanel<Props extends MemberScopedPanel>(
           primary: createElement(Button, { variant: 'accent', onClick: missingSpace.setup }, missingSpace.action),
         })
       }
-      return createElement('p', { role: 'status' }, signInMessage)
+      const signIn = props.onSignIn ?? (spaces?.openSignIn === undefined ? undefined : () => { spaces.openSignIn() })
+      return createElement(lab.MemberSignInGate, {
+        message: signInMessage,
+        ...(signIn === undefined ? {} : { onSignIn: signIn }),
+      }) as ReactElement
     }
     return createElement(Panel, { ...props, accessSignal: active ? access.signal : WITHDRAWN_ACCESS,
       key: presentation === undefined ? access.revision : `local-owner:${presentation}` })

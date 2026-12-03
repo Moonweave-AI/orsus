@@ -117,8 +117,8 @@ it('rejects provider sign-in that cannot reach a callback or a token endpoint', 
     method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'code=a&code=b&state=one',
   })
   expect(duplicated.status).toBe(400)
-  const failed = await fetch(`${f.callbackOrigin}/oauth/callback?code=x&state=${state}`)
-  expect(failed.status).toBe(204)
+  const failed = await fetch(`${f.callbackOrigin}/api/auth/oauth/callback?code=x&state=${state}`)
+  expect(failed.status).toBe(200)
   await f.wait('failed')
 })
 
@@ -215,46 +215,61 @@ it('trades a code delivered to the isolated mailbox for a new password', async (
   expect((await f.account.signInWithPassword(client(), f.callbackOrigin, 'desktop', email, replacement)).status).toBe('credential-stored')
 })
 
-it('signs in from the loopback page when a provider client is not configured', async () => {
-  const f = await fixture({ githubClientId: 'github-client' })
-  await f.account.startOAuth(client(), f.callbackOrigin, 'desktop', 'github', 'login')
-  const page = await f.untilAuthorize('/oauth/local')
-  const authorize = new URL(page.attempt?.authorizeUrl ?? '')
-  expect((await fetch(`${f.callbackOrigin}/oauth/local`)).status).toBe(400)
-  const form = await fetch(authorize)
-  expect(form.status).toBe(200)
-  expect(await form.text()).toContain('GitHub')
-  const rejected = await fetch(`${f.callbackOrigin}/oauth/local`, {
-    method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ email: 'not-an-email', password: 'correct-horse', state: authorize.searchParams.get('state') ?? '', provider: 'github' }),
+it('rejects unconfigured OAuth providers cleanly instead of serving a fake /oauth/local form', async () => {
+  const f = await fixture()
+  const state = await f.account.getState()
+  expect(state.providers).toEqual({
+    google: { mode: 'unconfigured', configured: false },
+    github: { mode: 'unconfigured', configured: false, supportsDeviceFlow: true },
+    apple: { mode: 'unconfigured', configured: false },
   })
-  expect(rejected.status).toBe(400)
-  const created = await fetch(`${f.callbackOrigin}/oauth/local`, {
-    method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ email: 'ada@example.com', password: 'correct-horse', state: authorize.searchParams.get('state') ?? '', provider: 'github' }),
-  })
-  expect(created.status).toBe(200)
-  await f.wait('succeeded')
-  expect(await f.account.getProfile(client())).toMatchObject({ status: 'ready', value: { contact: 'ada@example.com', name: 'ada' } })
-  expect(await f.account.resolveToken('https://api.deepseek.com')).toBeUndefined()
-  await f.account.signOut(client())
-  await f.account.startOAuth(client(), f.callbackOrigin, 'desktop', 'github', 'login')
-  const again = new URL((await f.untilAuthorize('/oauth/local')).attempt?.authorizeUrl ?? '')
-  const wrong = await fetch(`${f.callbackOrigin}/oauth/local`, {
-    method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ email: 'ada@example.com', password: 'wrong-password', state: again.searchParams.get('state') ?? '', provider: 'github' }),
-  })
-  expect(wrong.status).toBe(400)
-  expect((await fetch(again, { method: 'HEAD' })).status).toBe(400)
-  const returned = await fetch(`${f.callbackOrigin}/oauth/local`, {
-    method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ email: 'ada@example.com', password: 'correct-horse', state: again.searchParams.get('state') ?? '', provider: 'github' }),
-  })
-  expect(returned.status).toBe(200)
-  await f.wait('succeeded')
+  await expect(f.account.startOAuth(client(), f.callbackOrigin, 'desktop', 'google', 'login')).rejects.toThrow('account: oauth-not-configured')
+  await expect(f.account.startOAuth(client(), f.callbackOrigin, 'desktop', 'github', 'login')).rejects.toThrow('account: oauth-not-configured')
+  expect((await fetch(`${f.callbackOrigin}/oauth/local`)).status).toBe(404)
 })
 
-it('keeps a platform grant when an email account signs in afterwards', async () => {
+it('configures runtime OAuth credentials, signs in with a live-verified token, and runs GitHub Device Flow', async () => {
+  const f = await fixture()
+  const configured = await f.account.configureOAuthProvider({ provider: 'google', clientId: 'runtime-google-id' })
+  expect(configured.providers?.google).toEqual({ mode: 'oauth-pkce', configured: true })
+  const realFetch = globalThis.fetch
+  let polls = 0
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = requestUrl(input)
+    if (url === 'https://api.github.com/user') {
+      return Response.json({ id: 55, email: 'octo@example.com', name: 'Octo', login: 'octo', avatar_url: 'https://avatars.githubusercontent.com/u/55' })
+    }
+    if (url === 'https://api.github.com/user/emails') {
+      return Response.json([{ email: 'octo@example.com', primary: true, verified: true }])
+    }
+    if (url === 'https://github.com/login/device/code') {
+      return Response.json({ device_code: 'dev-code', user_code: 'WXYZ-9876', verification_uri: 'https://github.com/login/device', expires_in: 600, interval: 0.05 })
+    }
+    if (url === 'https://github.com/login/oauth/access_token') {
+      polls++
+      return Response.json(polls === 1 ? { error: 'authorization_pending' } : { access_token: 'gho_live_device' })
+    }
+    return realFetch(input, init)
+  }))
+  const tokenSignedIn = await f.account.signInWithVerifiedToken('github', 'ghp_valid_token')
+  expect(tokenSignedIn.status).toBe('credential-stored')
+  const identity = await f.account.getActiveIdentity()
+  expect(identity).toMatchObject({
+    email: 'octo@example.com',
+    name: 'Octo',
+    avatarUrl: 'https://avatars.githubusercontent.com/u/55',
+    providers: ['github'],
+    verified: true,
+  })
+  await f.account.signOut(client())
+  expect(await f.account.getActiveIdentity()).toBeNull()
+  const deviceStarted = await f.account.startDeviceFlow('github', 'gh-device-client')
+  expect(deviceStarted.attempt?.deviceCode?.userCode).toBe('WXYZ-9876')
+  await f.wait('succeeded')
+  expect((await f.account.getActiveIdentity())?.email).toBe('octo@example.com')
+})
+
+it('keeps a platform grant when an email account or verified token signs in afterwards', async () => {
   const f = await fixture()
   await f.account.startSignIn(client(), f.callbackOrigin, 'desktop')
   await f.wait('waiting-browser')
@@ -263,89 +278,16 @@ it('keeps a platform grant when an email account signs in afterwards', async () 
   await f.account.register(client(), f.callbackOrigin, 'desktop', 'person@example.com', 'correct-horse')
   expect(await f.account.getBalance(client())).toMatchObject({ status: 'ready', value: [{ balance: '1.00' }] })
   expect(await f.account.getProfile(client())).toMatchObject({ status: 'ready', value: { contact: 'person@example.com' } })
-  await f.account.startOAuth(client(), f.callbackOrigin, 'desktop', 'github', 'login')
-  const local = new URL((await f.untilAuthorize('/oauth/local')).attempt?.authorizeUrl ?? '')
-  expect((await fetch(`${f.callbackOrigin}/oauth/local`, {
-    method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ email: 'person@example.com', password: 'correct-horse', state: local.searchParams.get('state') ?? '', provider: 'github' }),
-  })).status).toBe(200)
-  await f.wait('succeeded')
+  const realFetch = globalThis.fetch
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = requestUrl(input)
+    if (url === 'https://api.github.com/user') return Response.json({ id: 9, email: 'person@example.com', name: 'Person', login: 'person' })
+    if (url === 'https://api.github.com/user/emails') return Response.json([{ email: 'person@example.com', primary: true, verified: true }])
+    return realFetch(input, init)
+  }))
+  await f.account.signInWithVerifiedToken('github', 'ghp_keep_platform')
   expect(await f.account.getBalance(client())).toMatchObject({ status: 'ready', value: [{ balance: '1.00' }] })
 })
-
-it('explains a refused local sign-in in the page language', async () => {
-  const zh = (): AccountClientMetadata => ({ version: '1.2.3', locale: 'zh', timezoneOffsetSeconds: 0 })
-  const google = await fixture()
-  await google.account.startOAuth(zh(), google.callbackOrigin, 'web', 'google', 'login')
-  const g = new URL((await google.untilAuthorize('/oauth/local')).attempt?.authorizeUrl ?? '')
-  expect(await (await fetch(g)).text()).toContain('使用 Google 继续')
-  const zhState = g.searchParams.get('state') ?? ''
-  const zhRejected = await fetch(`${google.callbackOrigin}/oauth/local`, {
-    method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ state: zhState, provider: 'google' }),
-  })
-  expect(await zhRejected.text()).toContain('请填写有效的邮箱')
-  vi.spyOn(AccountDirectory.prototype, 'admitPassword').mockRejectedValueOnce(new DirectoryError('conflict'))
-  expect(await (await fetch(`${google.callbackOrigin}/oauth/local`, {
-    method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ email: 'ada@example.com', password: 'correct-horse', state: zhState, provider: 'google' }),
-  })).text()).toContain('已经绑定')
-  vi.spyOn(AccountDirectory.prototype, 'admitPassword').mockRejectedValueOnce(new Error('disk'))
-  expect(await (await fetch(`${google.callbackOrigin}/oauth/local`, {
-    method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ email: 'ada@example.com', password: 'correct-horse', state: zhState, provider: 'google' }),
-  })).text()).toContain('暂时无法保存')
-  expect(await (await fetch(`${google.callbackOrigin}/oauth/local`, {
-    method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ email: 'ada@example.com', password: 'correct-horse', state: zhState, provider: 'google' }),
-  })).text()).toContain('登录完成')
-  await google.account.signOut(zh())
-  await google.account.startOAuth(zh(), google.callbackOrigin, 'web', 'google', 'login')
-  const again = new URL((await google.untilAuthorize('/oauth/local')).attempt?.authorizeUrl ?? '')
-  expect(await (await fetch(`${google.callbackOrigin}/oauth/local`, {
-    method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ email: 'ada@example.com', password: 'wrong-password', state: again.searchParams.get('state') ?? '', provider: 'google' }),
-  })).text()).toContain('邮箱或密码不正确')
-  const apple = await fixture({ appleClientId: 'apple-client' })
-  await apple.account.startOAuth(client(), apple.callbackOrigin, 'web', 'apple', 'login')
-  const applePage = await apple.untilAuthorize('/oauth/local')
-  const a = new URL(applePage.attempt?.authorizeUrl ?? '')
-  const applePageResponse = await fetch(a)
-  const applePageHtml = await applePageResponse.text()
-  expect(applePageHtml).toContain('Continue with Apple')
-  const styleNonce = /<style nonce="([^"]+)"/.exec(applePageHtml)![1]
-  expect(applePageResponse.headers.get('content-security-policy'))
-    .toBe(`default-src 'none'; style-src 'nonce-${styleNonce}'; form-action 'self'; frame-ancestors 'none'`)
-  expect(applePageHtml).toContain('prefers-color-scheme: dark')
-  vi.spyOn(AccountDirectory.prototype, 'admitPassword').mockRejectedValueOnce(new DirectoryError('conflict'))
-  const conflict = await fetch(`${apple.callbackOrigin}/oauth/local`, {
-    method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ email: 'ada@example.com', password: 'correct-horse', state: a.searchParams.get('state') ?? '', provider: 'apple' }),
-  })
-  expect(await conflict.text()).toContain('already linked')
-  vi.spyOn(AccountDirectory.prototype, 'admitPassword').mockRejectedValueOnce(new Error('disk'))
-  expect(await (await fetch(`${apple.callbackOrigin}/oauth/local`, {
-    method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ email: 'ada@example.com', password: 'correct-horse', state: a.searchParams.get('state') ?? '', provider: 'apple' }),
-  })).text()).toContain('Could not save')
-  const { LocalPasswordLimit } = await import('../src/password-throttle.ts')
-  vi.spyOn(AccountDirectory.prototype, 'admitPassword').mockRejectedValueOnce(new LocalPasswordLimit(12))
-  const limitedRes = await fetch(`${apple.callbackOrigin}/oauth/local`, {
-    method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ email: 'ada@example.com', password: 'correct-horse', state: a.searchParams.get('state') ?? '', provider: 'apple' }),
-  })
-  expect(limitedRes.status).toBe(429)
-  expect(limitedRes.headers.get('retry-after')).toBe('12')
-  expect((await fetch(`${apple.callbackOrigin}/oauth/local`, {
-    method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ email: 'ada@example.com', password: 'correct-horse', state: 'nope', provider: 'apple' }),
-  })).status).toBe(400)
-  expect((await fetch(`${apple.callbackOrigin}/oauth/local`, {
-    method: 'POST', body: 'x'.repeat(9_000),
-  })).status).toBe(400)
-  await apple.account.cancelSignIn(applePage.attempt!.id)
-  expect((await apple.account.getState()).attempt?.phase).not.toBe('waiting-browser')
-}, 20_000)
 
 it('rejects an unknown password before asking the platform to authorize', async () => {
   const f = await fixture()
@@ -378,8 +320,10 @@ it('proves Google and signs that person in', async () => {
   const providerPage = await f.untilAuthorize('accounts.google.com')
   const authorize = new URL(providerPage.attempt?.authorizeUrl ?? '')
   expect(authorize.origin).toBe('https://accounts.google.com')
-  const providerCallback = await fetch(`${f.callbackOrigin}/oauth/callback?code=provider-code&state=${authorize.searchParams.get('state')}`)
-  expect(providerCallback.status).toBe(204)
+  expect(authorize.searchParams.get('redirect_uri')).toBe(`${f.callbackOrigin}/api/auth/oauth/callback`)
+  const providerCallback = await fetch(`${f.callbackOrigin}/api/auth/oauth/callback?code=provider-code&state=${authorize.searchParams.get('state')}`)
+  expect(providerCallback.status).toBe(200)
+  expect(await providerCallback.text()).toContain('Sign-in is complete')
   await f.wait('succeeded')
   expect(f.init()).toEqual({})
   expect(await f.account.getProfile(client())).toMatchObject({ status: 'ready', value: { name: 'Ada', contact: 'ada@example.com' } })
@@ -392,15 +336,18 @@ it('signs in a new provider account from the login action', async () => {
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = requestUrl(input)
     if (url.startsWith('https://oauth2.googleapis.com/')) return Response.json({ access_token: 'token' })
-    if (url.startsWith('https://openidconnect.googleapis.com/')) return Response.json({ sub: 'google-1', email: 'ada@example.com', email_verified: true, name: 'Ada' })
+    if (url.startsWith('https://openidconnect.googleapis.com/')) return Response.json({ sub: 'google-1', email: 'ada@example.com', email_verified: true, name: 'Ada', picture: 'https://lh3.googleusercontent.com/ada.png' })
     return realFetch(input, init)
   }))
   await f.account.startOAuth(client(), f.callbackOrigin, 'web', 'google', 'login')
   const page = await f.untilAuthorize('accounts.google.com')
   const state = new URL(page.attempt?.authorizeUrl ?? '').searchParams.get('state')
-  expect((await fetch(`${f.callbackOrigin}/oauth/callback?code=provider-code&state=${state}`)).status).toBe(204)
+  expect((await fetch(`${f.callbackOrigin}/oauth/callback?code=provider-code&state=${state}`)).status).toBe(200)
   await f.wait('succeeded')
-  expect(await f.account.getProfile(client())).toMatchObject({ status: 'ready', value: { contact: 'ada@example.com' } })
+  expect(await f.account.getProfile(client())).toMatchObject({
+    status: 'ready',
+    value: { contact: 'ada@example.com', avatarUrl: 'https://lh3.googleusercontent.com/ada.png' },
+  })
 })
 
 it('accepts an Apple form callback and signs that person in', async () => {
@@ -415,14 +362,14 @@ it('accepts an Apple form callback and signs that person in', async () => {
     return realFetch(input, init)
   }))
   await f.account.startOAuth(client(), f.callbackOrigin, 'desktop', 'apple', 'register')
-  expect((await f.account.startOAuth(client(), f.callbackOrigin, 'desktop', 'github', 'login')).attempt?.authorizeUrl).toContain('appleid.apple.com')
+  expect((await f.account.startOAuth(client(), f.callbackOrigin, 'desktop', 'apple', 'login')).attempt?.authorizeUrl).toContain('appleid.apple.com')
   const providerPage = await f.untilAuthorize('appleid.apple.com')
   const authorize = new URL(providerPage.attempt?.authorizeUrl ?? '')
-  const posted = await fetch(`${f.callbackOrigin}/oauth/callback`, {
+  const posted = await fetch(`${f.callbackOrigin}/api/auth/oauth/callback`, {
     method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ code: 'apple-code', state: authorize.searchParams.get('state') ?? '' }),
   })
-  expect(posted.status).toBe(204)
+  expect(posted.status).toBe(200)
   await f.wait('succeeded')
   expect(f.init()).toEqual({})
   expect(await f.account.getProfile(client())).toMatchObject({ status: 'ready', value: { contact: 'relay@privaterelay.appleid.com' } })
@@ -498,7 +445,7 @@ it('signs Google in through the auth broker', async () => {
   expect(await f.account.getProfile(client())).toMatchObject({ status: 'ready', value: { name: 'Ada', contact: 'ada@example.com' } })
 })
 
-it('rejects a broker ticket for a different provider and keeps Apple on the loopback page', async () => {
+it('rejects a broker ticket for a different provider and rejects unconfigured Apple sign-in', async () => {
   const f = await fixture({ authBrokerOrigin: 'https://auth.example' })
   let state = ''
   let rejectTicket = false
@@ -521,6 +468,5 @@ it('rejects a broker ticket for a different provider and keeps Apple on the loop
   state = again.searchParams.get('state') ?? ''
   expect((await fetch(`${f.callbackOrigin}/oauth/callback?code=ticket-1&state=${state}`)).status).toBe(200)
   expect((await f.wait('failed')).attempt?.errorCode).toBe('protocol')
-  await f.account.startOAuth(client(), f.callbackOrigin, 'desktop', 'apple', 'login')
-  expect((await f.untilAuthorize('/oauth/local')).attempt?.authorizeUrl).toContain('/oauth/local')
+  await expect(f.account.startOAuth(client(), f.callbackOrigin, 'desktop', 'apple', 'login')).rejects.toThrow('account: oauth-not-configured')
 })

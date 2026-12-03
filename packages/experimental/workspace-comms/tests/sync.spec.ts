@@ -46,6 +46,32 @@ describe('change announcements', () => {
     await host.settle()
     expect(host.changes.length).toBe(before)
   })
+
+  it('announces group patches for DMs when a resident is archived or reactivated', async () => {
+    const host = await setup()
+    const actor = host.human(host.owner)
+    const dm = await host.act(actor, 'createDM', { with: 'scout' })
+    const dmId = (dm as { value: string }).value
+    await host.settle()
+    const before = host.changes.length
+    const archived = host.resident('scout', 'Scout', 'archived')
+    host.emitResidentChange('provisioned', archived)
+    expect(host.changes.length).toBe(before)
+    host.emitResidentChange('archived', archived)
+    await host.settle()
+    expect(host.changes.slice(before).flatMap(change => change.patches)).toContainEqual(
+      expect.objectContaining({ kind: 'group', id: dmId }),
+    )
+    expect(host.domain.get('group', dmId as never, actor)?.['readOnly']).toBe(true)
+    const afterArchive = host.changes.length
+    const restored = host.resident('scout', 'Scout', 'active')
+    host.emitResidentChange('reactivated', restored)
+    await host.settle()
+    expect(host.changes.slice(afterArchive).flatMap(change => change.patches)).toContainEqual(
+      expect.objectContaining({ kind: 'group', id: dmId }),
+    )
+    expect(host.domain.get('group', dmId as never, actor)?.['readOnly']).toBe(false)
+  })
 })
 
 describe('revisions', () => {

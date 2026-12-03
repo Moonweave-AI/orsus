@@ -52,6 +52,7 @@ function PanelRow({ id, label, badge, wide, usePanelInfo, selectPanel, renderSlo
       <button
         type="button"
         className={clsx(css.panelRow, active && css.panelActive)}
+        data-selected={active || undefined}
         aria-label={label}
         aria-describedby={badge ? count : undefined}
         aria-current={active ? 'page' : undefined}
@@ -65,7 +66,7 @@ function PanelRow({ id, label, badge, wide, usePanelInfo, selectPanel, renderSlo
             {label}
           </span>
         )}
-        {badge && <span id={count} className={css.panelBadge} data-attention={id === 'inbox' || undefined}>
+        {badge && <span id={count} className={css.panelBadge} data-attention={id === 'comms-inbox' || id === 'inbox' || undefined}>
           {renderSlot('sidebar.panel.badge', { wide }, { only: id })}
         </span>}
       </button>
@@ -212,6 +213,7 @@ export function SidebarRoot({
           traffic lights and keeps the toggle at the sidebar's top-right. */}
       {darwinDesktop && <div className={css.topStrip} data-window-drag>{toggle}</div>}
       <div className={css.logoRow} data-window-drag>
+        {!darwinDesktop && toggle}
         {/* Expanded, the brand doubles as a New Session shortcut — except on
             macOS, where it stays part of the logo row's window-drag surface
             (a button would subtract itself through the global no-drag rule);
@@ -250,7 +252,6 @@ export function SidebarRoot({
               </button>
             )
         })() })}
-        {!darwinDesktop && toggle}
       </div>
 
       <div className={css.quickRow}>
@@ -268,27 +269,27 @@ export function SidebarRoot({
         </Tooltip>
       </div>
 
-      <div className={css.body} data-sidebar-body data-sidebar-scroll>
-        {panels.length > 0 && (
-          <nav className={css.panelList} aria-label={t('panels.label')} data-sidebar-nav>
-            <div className={css.group}>
-              {navigation.map(panel => (
-                <PanelRow
-                  key={panel.id}
-                  id={panel.id}
-                  label={panel.label}
-                  badge={panel.badge === true}
-                  wide={wide}
-                  usePanelInfo={usePanelInfo}
-                  selectPanel={openPanel}
-                  renderSlot={renderSlot}
-                />
-              ))}
-            </div>
-            {renderSlot('sidebar.actions', { wide })}
-          </nav>
-        )}
+      {panels.length > 0 && (
+        <nav className={css.panelList} aria-label={t('panels.label')} data-sidebar-nav>
+          <div className={css.group}>
+            {navigation.map(panel => (
+              <PanelRow
+                key={panel.id}
+                id={panel.id}
+                label={panel.label}
+                badge={panel.badge === true}
+                wide={wide}
+                usePanelInfo={usePanelInfo}
+                selectPanel={openPanel}
+                renderSlot={renderSlot}
+              />
+            ))}
+          </div>
+          {renderSlot('sidebar.actions', { wide })}
+        </nav>
+      )}
 
+      <div className={css.body} data-sidebar-body data-sidebar-scroll>
         <div className={clsx(css.regionArea, panels.length > 0 && css.regionAfterNav)}>
           <div className={css.section} data-sidebar-section="navigation">
             {renderSlot('sidebar.navigation', {

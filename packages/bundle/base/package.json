@@ -64,6 +64,7 @@
     "@moonweaveai/dsh-llm-cantilune-account": "workspace:*",
     "@moonweaveai/dsh-llm-pi-ai": "workspace:*",
     "@moonweaveai/dsh-llm-retry": "workspace:*",
+    "@moonweaveai/dsh-mcp-client": "workspace:*",
     "@moonweaveai/dsh-mcp-resources": "workspace:*",
     "@moonweaveai/dsh-permission-presets": "workspace:*",
     "@moonweaveai/dsh-plan-mode": "workspace:*",

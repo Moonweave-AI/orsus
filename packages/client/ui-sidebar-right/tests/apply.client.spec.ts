@@ -25,7 +25,7 @@ import * as sidebarStores from '../src/client/stores.ts'
 import { RightbarSeat } from '../src/client/shell/SidebarRight.tsx'
 import { RightbarRoot } from '../src/client/shell/RightbarRoot.tsx'
 import type { RightbarRootInjected } from '../src/client/shell/RightbarRoot.tsx'
-import { ExpandButton } from '../src/client/shell/ExpandButton.tsx'
+import { SidebarRightChrome } from '../src/client/shell/SidebarRightChrome.tsx'
 import { GuideBody } from '../src/client/tabs/guide/GuideBody.tsx'
 import { GuideTitle } from '../src/client/tabs/guide/GuideTitle.tsx'
 import { GUIDE_ID } from '../src/client/tabs/guide/definition.ts'
@@ -261,30 +261,29 @@ describe('ui-sidebar-right apply', () => {
     expect(registered.map(entry => [entry.name, entry.key, entry.locale, entry.component])).toEqual([
       ['rightbar', undefined, undefined, RightbarRoot],
       ['rightbar.session', undefined, 'sidebarRight', RightbarSeat],
-      ['conversation.session.header.corner', undefined, 'sidebarRight', ExpandButton],
+      ['shell.overlay', undefined, 'sidebarRight', SidebarRightChrome],
       ['sidebar.right.pane.tab', GUIDE_ID, undefined, GuideBody],
       ['sidebar.right.pane.tab', '@moonweaveai/dsh-client-ui-sidebar-right/assistant', 'sidebarRight', AssistantConversation],
       ['sidebar.right.pane.tab.title', '@moonweaveai/dsh-client-ui-sidebar-right/assistant', undefined, AssistantTitle],
       ['shell.topbar', undefined, 'sidebarRight', AssistantLauncher],
       ['sidebar.right.pane.tab.title', GUIDE_ID, undefined, GuideTitle],
     ])
-    // The panel declares the extension seats; the guide declares its chain child.
+    // The panel declares the extension seats; the chrome declares its leading slot; the guide declares its chain child.
     expect(Object.keys(seat('rightbar.session').children as object)).toEqual([
       'sidebar.right.pane.tab', 'sidebar.right.pane.tab.title', 'sidebar.right.tab.menu.item',
     ])
+    expect(seat('shell.overlay').children).toMatchObject({ 'sidebar.right.chrome.leading': { kind: 'list', scope: 'root' } })
     expect(seat('sidebar.right.pane.tab').children).toMatchObject({ 'sidebar.right.tab.guide': { kind: 'chain', scope: 'session' } })
-    // Both seats read one store: the button only needs to know whether the panel is expanded.
     expect(seat('rightbar.session').store).toBeDefined()
-    expect(seat('conversation.session.header.corner').store).toBe(seat('rightbar.session').store)
   })
 
-  it('names the selected Session as on screen while the Conversation fills the main column', async () => {
+  it('keeps the selected Session mounted across workspace panels so the right sidebar works on every page', async () => {
     const { ctx, layout, current } = await boot()
     expect(ctx.sidebarRight.mounted.getSnapshot()).toBeUndefined()
     current.set({ key: SESSION })
     expect(ctx.sidebarRight.mounted.getSnapshot()).toBe(SESSION)
     layout.panelInfo.set({ activePanelId: 'plugins' })
-    expect(ctx.sidebarRight.mounted.getSnapshot()).toBeUndefined()
+    expect(ctx.sidebarRight.mounted.getSnapshot()).toBe(SESSION)
     layout.panelInfo.set({ activePanelId: null })
     expect(ctx.sidebarRight.mounted.getSnapshot()).toBe(SESSION)
     current.set({ key: undefined })
@@ -319,7 +318,8 @@ describe('ui-sidebar-right apply', () => {
     vi.stubGlobal('document', { activeElement: null, querySelectorAll: () => [] })
     onTestFinished(() => { vi.unstubAllGlobals() })
     injected.toggleFullscreen()
-    expect(injectedOf(seat('conversation.session.header.corner'))).toHaveProperty('hooks.shortcuts')
+    expect(injectedOf(seat('shell.overlay'))).toHaveProperty('hooks.shortcuts')
+    expect(injectedOf(seat('shell.overlay'))).toHaveProperty('hooks.expanded')
     const launcher = injectedOf(seat('shell.topbar')) as AssistantLauncherInjected
     expect(launcher).toHaveProperty('hooks.shortcuts')
     const opening = vi.spyOn(ctx.sidebarRight, 'openAssistant').mockResolvedValue()
@@ -349,8 +349,10 @@ describe('ui-sidebar-right apply', () => {
     injected.toggleFullscreen()
     expect(layoutOf()?.expanded).toBe(false)
     expect(layoutOf()?.mode).toBe('push')
-    // A global panel takes the Conversation's place: no Session is on screen.
+    // Switching to another panel keeps the Session surface mounted; clearing selection unmounts it.
     layout.panelInfo.set({ activePanelId: 'plugins' })
+    expect(ctx.sidebarRight.mounted.getSnapshot()).toBe(SESSION)
+    current.set({ key: undefined })
     expect(() => { ctx.sidebarRight.toggleExpanded() }).toThrow('no session surface is mounted')
   })
 
@@ -383,8 +385,6 @@ describe('ui-sidebar-right apply', () => {
   it('adopts each session\'s store instance as the runtime mints it, so a tab\'s own actions land with no seat bound', async () => {
     const { ctx, resources, seat } = await boot()
     const handle = seat('rightbar.session').store as ReturnType<typeof createSidebarRightStore>
-    // Both seats declare the same wrapped handle, so either minting adopts.
-    expect(seat('conversation.session.header.corner').store).toBe(handle)
     const instance = handle.create(SESSION)
     instance.actions.open(SESSION)
     // The first expansion seeds the guide; a second tab beside it makes it closable.

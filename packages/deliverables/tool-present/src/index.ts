@@ -36,7 +36,7 @@ export function apply(ctx: Context, config: Config): void {
     throw new Error('present requires a positive integer maxFiles')
   }
   const pending = new WeakMap<ToolExecution, { session: Session; turn: number; files: PresentedFile[] }>()
-  ctx.tools.register(defineTool({
+  const presentTool = defineTool({
     name: 'present',
     description: 'Declare existing files as final deliverables for the user. '
       + 'Use it when the user needs a separate file, especially Office documents, spreadsheets, and slide decks; '
@@ -96,7 +96,9 @@ export function apply(ctx: Context, config: Config): void {
       pending.set(exec, { session: exec.agent.session, turn: boundary.lastTurn, files })
       return { turn: boundary.lastTurn, files }
     },
-  }))
+  })
+  ctx.tools.register(presentTool)
+  ctx.tools.attestEffect(presentTool, { plugin: '@moonweaveai/dsh-tool-present', effect: 'read', intrinsic: true })
   ctx.on('tools/result', (exec, result) => {
     const delivery = pending.get(exec)
     pending.delete(exec)

@@ -6,7 +6,7 @@ import { FilesDialogs, FilesExplorer } from '../src/client/Explorer.tsx'
 import { Files } from '../src/client/Files.tsx'
 import { FilesToasts } from '../src/client/FilesToasts.tsx'
 import { FilesProvider } from '../src/client/runtime.tsx'
-import { EMPTY_WB, getFs, openRight, openTab, resetFsState, setDraft, setFsState, tabOf, useWb, type WB } from '../src/client/store.ts'
+import { EMPTY_WB, getFs, openRight, openTab, resetFsState, setDraft, setFsState, tabOf, useOpenDirs, useWb, type WB } from '../src/client/store.ts'
 import { applied, bench, failure, file, makeDataTransfer, stubBox, stubDomGlobals, t } from './harness.client.ts'
 
 let unbind: (() => void) | undefined
@@ -46,6 +46,7 @@ describe('EditorGroup', () => {
       reveal: vi.fn(),
       copyPath: vi.fn(),
       drop: vi.fn(),
+      reorder: vi.fn(),
       setCursor: vi.fn(),
       compare: vi.fn(),
       review: vi.fn(),
@@ -126,7 +127,9 @@ describe('EditorGroup', () => {
     fireEvent.contextMenu(tabs[0]!)
     fireEvent.click(screen.getByRole('menuitem', { name: t('closeSaved') }))
     fireEvent.contextMenu(tabs[0]!)
-    fireEvent.click(screen.getByRole('menuitem', { name: t('pin') }))
+    fireEvent.click(screen.getByRole('menuitem', { name: t('closeAll') }))
+    fireEvent.contextMenu(tabs[0]!)
+    fireEvent.click(screen.getByRole('menuitem', { name: t('keepOpen') }))
     fireEvent.contextMenu(tabs[0]!)
     fireEvent.click(screen.getByRole('menuitem', { name: new RegExp(t('splitRight')) }))
     fireEvent.contextMenu(tabs[0]!)
@@ -135,6 +138,16 @@ describe('EditorGroup', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: t('copyPath') }))
     fireEvent.contextMenu(tabs[0]!)
     fireEvent.click(screen.getAllByRole('menuitem', { name: new RegExp(`^${t('close')}`) })[0]!)
+
+    // Intra-group tab drag-and-drop reorder & cross-group drop onto a tab
+    const reorderDt = makeDataTransfer({ 'application/x-fl-tab': JSON.stringify({ g: 'g1', key: 'f:login' }) })
+    fireEvent.dragOver(tabs[0]!, { dataTransfer: reorderDt })
+    fireEvent.drop(tabs[0]!, { dataTransfer: reorderDt })
+    fireEvent.dragLeave(tabs[0]!)
+    expect(spies.reorder).toHaveBeenCalledWith('g1', 'f:login', 'f:readme')
+    const crossDt = makeDataTransfer({ 'application/x-fl-tab': JSON.stringify({ g: 'g2', key: 'f:pic' }) })
+    fireEvent.drop(tabs[0]!, { dataTransfer: crossDt })
+    expect(spies.drop).toHaveBeenCalledWith('g1', 'here', { tab: { g: 'g2', key: 'f:pic' } })
 
     // Breadcrumb sibling picker
     const bcBtn = screen.getByRole('button', { name: 'README.md' })
@@ -145,12 +158,14 @@ describe('EditorGroup', () => {
     fireEvent.click(screen.getByRole('option', { name: 'login.ts' }))
     expect(spies.openFile).toHaveBeenCalledWith('login', false, 'g1')
 
-    // Notes in Body: disk conflict (with diskBy) + offline + CodeEditor change back to original body
+    // Notes in Body: disk conflict (with diskBy) + offline + CodeEditor change pins preview tab
     fireEvent.click(screen.getByRole('button', { name: t('compare2') }))
     fireEvent.click(screen.getByRole('button', { name: t('keepMine') }))
     fireEvent.click(screen.getByRole('button', { name: t('reload') }))
+    spies.pin.mockClear()
     const ta = screen.getByLabelText(t('edit') + 'README.md')
     fireEvent.change(ta, { target: { value: 'new text' } })
+    expect(spies.pin).toHaveBeenCalledWith('g1', 'f:readme')
     fireEvent.change(ta, { target: { value: 'body of readme' } })
 
     // Drag & drop onto EditorGroup (here & split)
@@ -210,6 +225,22 @@ describe('EditorGroup', () => {
     rerender(<FilesProvider t={t}><EditorGroup g={{ ...gPv, active: 'f:big' }} b={b} focused isNew={false} /></FilesProvider>)
     rerender(<FilesProvider t={t}><EditorGroup g={{ ...gPv, active: 'f:gone' }} b={b} focused isNew={false} /></FilesProvider>)
     rerender(<FilesProvider t={t}><EditorGroup g={{ ...gPv, active: null }} b={b} focused isNew={false} /></FilesProvider>)
+  })
+
+  it('renders breadcrumbs for root-level files', () => {
+    const rootFile = file('rootmd', { name: 'NOTES.md', kind: 'md', parent: null })
+    setup({ file: [rootFile, ...baseFiles] })
+    const baseState = getFs()
+    const loadedState = {
+      ...baseState,
+      fs: baseState.fs.map(f => (f.id === 'rootmd' ? { ...f, body: '# Root' } : f)),
+      loaded: new Set(['rootmd']),
+    }
+    const wb = openTab(EMPTY_WB, tabOf('file', 'rootmd'))
+    const { b } = makeBench(wb, { s: loadedState })
+    render(<FilesProvider t={t}><EditorGroup g={wb.groups[0]!} b={b} focused isNew={false} /></FilesProvider>)
+    const nav = screen.getByRole('navigation', { name: t('breadcrumb') })
+    expect(within(nav).getByRole('button', { name: 'NOTES.md' })).toBeTruthy()
   })
 })
 
@@ -312,14 +343,19 @@ describe('FilesExplorer and FilesDialogs', () => {
     fireEvent.blur(renInput)
     await settle()
 
-    // Drag & drop edge cases: dragOver on file (ignored), failed drop on folder, failed drop on root, child drop on root
+    // Drag & drop edge cases: file drop ignored, same-parent folder drop ignored, failed folder/root drops, child drop on root
     const dt = makeDataTransfer({ 'application/x-fl-file': 'login' })
     fireEvent.dragOver(loginRow, { dataTransfer: dt })
     fireEvent.drop(loginRow, { dataTransfer: dt })
-    b.ws.act.mockResolvedValueOnce(failure('refused'))
+    const moveCountBefore = b.calls.filter(c => c.name === 'moveFile').length
     fireEvent.dragOver(srcRow, { dataTransfer: dt })
     fireEvent.drop(srcRow, { dataTransfer: dt })
     fireEvent.dragLeave(srcRow)
+    await settle()
+    expect(b.calls.filter(c => c.name === 'moveFile').length).toBe(moveCountBefore)
+    b.ws.act.mockResolvedValueOnce(failure('refused'))
+    fireEvent.dragOver(subRow, { dataTransfer: dt })
+    fireEvent.drop(subRow, { dataTransfer: dt })
     await settle()
     b.ws.act.mockResolvedValueOnce(failure('refused'))
     fireEvent.dragOver(tree, { dataTransfer: dt })
@@ -427,6 +463,84 @@ describe('FilesExplorer and FilesDialogs', () => {
     act(() => { setFsState({ dlg: { kind: 'trash', id: '' } }) })
     expect(screen.getByRole('dialog', { name: t('recentlyDeleted') })).toBeTruthy()
   })
+
+  it('handles roving tabIndex, inert skipping, ArrowRight/Left/Space, F2 focus restore, double-click pin and Open to the Side', async () => {
+    const treeFiles = [
+      file('src', { name: 'src', kind: 'folder' }),
+      file('login', { name: 'login.ts', kind: 'text', parent: 'src' }),
+      file('readme', { name: 'README.md', kind: 'md' }),
+    ]
+    setup({ file: treeFiles })
+    const dirsHook = renderHook(() => useOpenDirs())
+    act(() => { dirsHook.result.current[1]([]) })
+    dirsHook.unmount()
+    const wbHolder = { current: EMPTY_WB }
+    function WbProbe() {
+      const [wb] = useWb()
+      wbHolder.current = wb
+      return null
+    }
+    render(<FilesProvider t={t}><FilesExplorer /><WbProbe /></FilesProvider>)
+    await settle()
+
+    const srcRow = screen.getByText('src').closest<HTMLElement>('[role=treeitem]')!
+    const readmeRow = screen.getByText('README.md').closest<HTMLElement>('[role=treeitem]')!
+    const loginRow = screen.getByText('login.ts').closest<HTMLElement>('[role=treeitem]')!
+
+    // Roving tabIndex starts at first visible row ('src')
+    expect(srcRow.tabIndex).toBe(0)
+    expect(readmeRow.tabIndex).toBe(-1)
+
+    // src is collapsed so login.ts is inside [inert]; ArrowDown from src skips login.ts and focuses README.md
+    srcRow.focus()
+    fireEvent.keyDown(srcRow, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(readmeRow)
+    expect(readmeRow.tabIndex).toBe(0)
+    expect(srcRow.tabIndex).toBe(-1)
+
+    // ArrowUp returns to src
+    fireEvent.keyDown(readmeRow, { key: 'ArrowUp' })
+    expect(document.activeElement).toBe(srcRow)
+
+    // ArrowRight expands closed src, then second ArrowRight moves into first child (login.ts)
+    fireEvent.keyDown(srcRow, { key: 'ArrowRight' })
+    expect(srcRow.getAttribute('aria-expanded')).toBe('true')
+    fireEvent.keyDown(srcRow, { key: 'ArrowRight' })
+    expect(document.activeElement).toBe(loginRow)
+
+    // ArrowLeft on child moves focus up to parent folder (src), then second ArrowLeft collapses src
+    fireEvent.keyDown(loginRow, { key: 'ArrowLeft' })
+    expect(document.activeElement).toBe(srcRow)
+    fireEvent.keyDown(srcRow, { key: 'ArrowLeft' })
+    expect(srcRow.getAttribute('aria-expanded')).toBe('false')
+
+    // Space on file opens preview tab; double-click pins it
+    fireEvent.keyDown(readmeRow, { key: ' ' })
+    expect(wbHolder.current.groups[0]!.tabs[0]).toMatchObject({ key: 'f:readme', tmp: true })
+    fireEvent.doubleClick(readmeRow)
+    expect(wbHolder.current.groups[0]!.tabs[0]).toMatchObject({ key: 'f:readme', tmp: false })
+
+    // Open to the Side from Explorer file context menu splits into group 2
+    fireEvent.keyDown(srcRow, { key: 'ArrowRight' })
+    fireEvent.contextMenu(loginRow)
+    fireEvent.click(screen.getByRole('menuitem', { name: t('openToTheSide') }))
+    expect(wbHolder.current.groups).toHaveLength(2)
+    expect(wbHolder.current.groups[1]!.tabs[0]).toMatchObject({ key: 'f:login', tmp: false })
+
+    // F2 rename restores DOM focus onto the renamed tree row on cancel (Escape) and commit (Enter)
+    readmeRow.focus()
+    fireEvent.keyDown(readmeRow, { key: 'F2' })
+    const escInput = screen.getByLabelText(t('name'))
+    fireEvent.keyDown(escInput, { key: 'Escape' })
+    expect(document.activeElement).toBe(readmeRow)
+
+    fireEvent.keyDown(readmeRow, { key: 'F2' })
+    const okInput = screen.getByLabelText(t('name'))
+    fireEvent.change(okInput, { target: { value: 'ABOUT.md' } })
+    fireEvent.keyDown(okInput, { key: 'Enter' })
+    await settle()
+    expect(document.activeElement).toBe(readmeRow)
+  })
 })
 
 describe('Files workbench', () => {
@@ -437,8 +551,9 @@ describe('Files workbench', () => {
     render(<FilesProvider t={t}><Files /><FilesToasts /></FilesProvider>)
     await settle()
 
-    // Viewer bar
-    fireEvent.click(screen.getByRole('button', { name: t('requestEditAccess') }))
+    // Viewer bar shows read-only notice without a fake request-access button
+    expect(screen.getByText(t('youAreAViewerIn'))).toBeTruthy()
+    expect(screen.queryByRole('button', { name: t('requestEditAccess') })).toBeNull()
     act(() => { setFsState({ role: 'owner' }) })
 
     // Watermark actions + drag & drop

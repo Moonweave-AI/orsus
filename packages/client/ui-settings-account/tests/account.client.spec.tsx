@@ -232,14 +232,10 @@ it.each([en, zh].flatMap(copy => ([false, true, 'unknown'] as const).map(running
     useTheme={selector => selector(operations.hooks.theme.getSnapshot())} wide openOnboarding={() => {}} openSettings={openSettings}
     t={key => key in copy ? copy[key as AccountKey] : key} />)
   fireEvent.click(screen.getByRole('button', { name: copy.menu }))
-  expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual([copy.settings, copy.contactUs, copy.signOut])
+  expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual([copy.settings, copy.switchAccount, copy.signOut])
   await expect(`${screen.getByRole('menu').textContent}\n`).toMatchFileSnapshot(`./expected/menu-${copy === en ? 'en' : 'zh'}.txt`)
   fireEvent.click(screen.getByRole('menuitem', { name: copy.settings }))
   expect(openSettings).toHaveBeenCalledOnce()
-  fireEvent.click(screen.getByRole('button', { name: copy.menu }))
-  fireEvent.click(screen.getByRole('menuitem', { name: copy.contactUs }))
-  expect(operations.contactUs).toHaveBeenCalledOnce()
-  expect(screen.queryByRole('menu')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: copy.menu }))
   await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: copy.signOut })) })
   expect(signOut).not.toHaveBeenCalled()
@@ -249,25 +245,16 @@ it.each([en, zh].flatMap(copy => ([false, true, 'unknown'] as const).map(running
   expect(screen.queryByRole('menu')).toBeNull()
 })
 
-it.each([en, zh])('adds a Customize item after Settings only when the Customize page can open', async (copy) => {
+it.each([en, zh])('does not render a redundant Customize item in the account menu', async (copy) => {
   const operations = mount({ status: 'signed-out', attempt: null }, copy)
   cleanup()
   const { AccountMenu } = await import('../src/client/AccountMenu.tsx')
-  const openCustomize = vi.fn()
-  const view = (extra: Partial<AccountMenuProps>) => render(<AccountMenu {...({} as GlobalStandardProps)} {...operations}
+  render(<AccountMenu {...({} as GlobalStandardProps)} {...operations}
     wide settingsOpen={false} useAccount={selector => selector(operations.hooks.account.getSnapshot())}
     useTheme={selector => selector(operations.hooks.theme.getSnapshot())} openOnboarding={() => {}} openSettings={() => {}}
-    t={key => key in copy ? copy[key as AccountKey] : key} {...extra} />)
-  view({})
+    t={key => key in copy ? copy[key as AccountKey] : key} />)
   fireEvent.click(screen.getByRole('button', { name: copy.menu }))
-  expect(screen.queryByRole('menuitem', { name: copy.customize })).toBeNull()
-  cleanup()
-  view({ openCustomize })
-  fireEvent.click(screen.getByRole('button', { name: copy.menu }))
-  expect(screen.getAllByRole('menuitem').map(item => item.textContent).slice(0, 2)).toEqual([copy.settings, copy.customize])
-  fireEvent.click(screen.getByRole('menuitem', { name: copy.customize }))
-  expect(openCustomize).toHaveBeenCalledOnce()
-  expect(screen.queryByRole('menu')).toBeNull()
+  expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual([copy.settings, copy.signIn])
 })
 
 it.each([en, zh])('updates the Settings menu keycaps and accessible combination from its owner', async (copy) => {
@@ -299,7 +286,7 @@ it.each([en, zh])('updates the Settings menu keycaps and accessible combination 
   expect(props.openSettings).toHaveBeenCalledOnce()
 })
 
-it('shows the verified Space member without changing the cloud account actions', async () => {
+it('shows the verified Space member identity header while still keeping Sign in available when not signed in', async () => {
   const operations = operationsOf({ status: 'signed-out', attempt: null })
   const { AccountMenu } = await import('../src/client/AccountMenu.tsx')
   const spaceName = createSnapshotStore<string | null>('Local Member')
@@ -311,13 +298,33 @@ it('shows the verified Space member without changing the cloud account actions',
   const launcher = screen.getByRole('button', { name: en.menu })
   expect(within(launcher).getByRole('img', { name: 'Local Member' })).toBeTruthy()
   fireEvent.click(launcher)
-  expect(screen.getByRole('menuitem', { name: en.signIn })).toBeTruthy()
+  const menu = screen.getByRole('menu')
+  expect(within(menu).getByText('Local Member')).toBeTruthy()
   expect(screen.queryByRole('menuitem', { name: en.signOut })).toBeNull()
+  expect(screen.getByRole('menuitem', { name: en.signIn })).toBeTruthy()
   act(() => { spaceName.set(null) })
   expect(within(launcher).getByText(en.more)).toBeTruthy()
+  expect(screen.getByRole('menuitem', { name: en.signIn })).toBeTruthy()
 })
 
-it.each([en, zh])('offers settings, contact and sign-in from the signed-out account menu', async (copy) => {
+it('shows the signed-in profile header with name, contact metadata, Switch account, and Sign out', async () => {
+  const operations = operationsOf({ status: 'credential-stored', attempt: null }, {
+    profile: { status: 'ready', value: { id: null, name: 'Chika Komari', contact: 'chika@acme.dev' } },
+  })
+  const { AccountMenu } = await import('../src/client/AccountMenu.tsx')
+  render(<AccountMenu {...({} as GlobalStandardProps)} {...operations} wide settingsOpen={false}
+    useAccount={select => select(operations.hooks.account.getSnapshot())}
+    useTheme={select => select(operations.hooks.theme.getSnapshot())}
+    openSettings={vi.fn()} openOnboarding={vi.fn()}
+    t={key => key in en ? en[key as AccountKey] : key} />)
+  fireEvent.click(screen.getByRole('button', { name: en.menu }))
+  const menu = screen.getByRole('menu')
+  expect(within(menu).getByText('Chika Komari')).toBeTruthy()
+  expect(within(menu).getByText('chika@acme.dev')).toBeTruthy()
+  expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual([en.settings, en.switchAccount, en.signOut])
+})
+
+it.each([en, zh])('offers settings and sign-in from the signed-out account menu', async (copy) => {
   const openSettings = vi.fn()
   const operations = operationsOf({ status: 'signed-out', attempt: null })
   const { AccountMenu } = await import('../src/client/AccountMenu.tsx')
@@ -329,13 +336,10 @@ it.each([en, zh])('offers settings, contact and sign-in from the signed-out acco
   expect(trigger.textContent).toBe(copy.more)
   expect(trigger.querySelector('svg')).not.toBeNull()
   fireEvent.click(trigger)
-  expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual([copy.settings, copy.contactUs, copy.signIn])
+  expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual([copy.settings, copy.signIn])
   await expect(`${screen.getByRole('menu').textContent}\n`).toMatchFileSnapshot(`./expected/menu-signed-out-${copy === en ? 'en' : 'zh'}.txt`)
   fireEvent.click(screen.getByRole('menuitem', { name: copy.settings }))
   expect(openSettings).toHaveBeenCalledOnce()
-  fireEvent.click(screen.getByRole('button', { name: copy.menu }))
-  fireEvent.click(screen.getByRole('menuitem', { name: copy.contactUs }))
-  expect(operations.contactUs).toHaveBeenCalledOnce()
 })
 
 it('reports a failed start in the login dialog, not as a sidebar alert', async () => {

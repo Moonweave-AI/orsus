@@ -34,6 +34,7 @@ import type { ModelsSettingsStore, ProviderRow } from './store.ts'
 import type { ModelsOperations, ProbeOutcome, RemovalImpactOutcome } from './operations.ts'
 import type { SettingsSchemaOperations } from './schema-operations.ts'
 import { ProviderEditor, type ProviderEditorProps } from './ProviderEditor.tsx'
+import { EditorFooter, type EditorFooterProps } from './EditorFooter.tsx'
 import type { en } from './locales.ts'
 import styles from './ModelsSection.module.css'
 
@@ -116,11 +117,30 @@ interface CatalogDraft {
 /** Values that vary around the shared provider-editor rendering. */
 interface ProviderEditorRenderProps extends Pick<
   ProviderEditorProps,
-  'namespace' | 'schema' | 'operations' | 't' | 'readOnly' | 'onClose' | 'hideTitle' | 'testConnection' | 'onBusyChange'
+  'namespace' | 'schema' | 'operations' | 't' | 'readOnly' | 'onClose' | 'hideTitle' | 'testConnection'
+  | 'onBusyChange' | 'onFooterChange' | 'hideFooter'
 > {
   target: EditorTarget
   row: ProviderRow
 }
+
+/** Major public providers placed first in the add-provider catalog dropdown. */
+const FEATURED_ADDABLE_PROVIDERS: readonly string[] = [
+  'openai',
+  'deepseek',
+  'anthropic',
+  'google',
+  'openrouter',
+  'xai',
+]
+
+function featuredAddableRank(provider: string): number {
+  const index = FEATURED_ADDABLE_PROVIDERS.indexOf(provider)
+  return index === -1 ? FEATURED_ADDABLE_PROVIDERS.length : index
+}
+
+/** Separator joining provider id and model id in the default-model Select option key. */
+const MODEL_KEY_SEPARATOR = '\u0000'
 
 /** Render an editor for either the setup posture or an expanded provider row. */
 function renderProviderEditor({ target, row, ...props }: ProviderEditorRenderProps): ReactNode {
@@ -331,6 +351,10 @@ function Loaded({ injected, renderSlot, fullPage }: {
   const [probes, setProbes] = useState<ReadonlyMap<string, ProbeOutcome | 'checking'>>(() => new Map())
   const [savedTarget, setSavedTarget] = useState<ProviderIdentity | undefined>(undefined)
   const [dismissedSetup, setDismissedSetup] = useState<ReadonlySet<string>>(() => new Set())
+  const [editFooter, setEditFooter] = useState<EditorFooterProps | null>(null)
+  const [addFooter, setAddFooter] = useState<EditorFooterProps | null>(null)
+  const [defaultSaving, setDefaultSaving] = useState(false)
+  const [defaultNotice, setDefaultNotice] = useState<{ kind: 'saved' } | { kind: 'error'; message: string } | undefined>(undefined)
 
   const announceSaved = (target: ProviderIdentity): void => {
     // Announced only once the refreshed directory is in the snapshot the
@@ -422,9 +446,20 @@ function Loaded({ injected, renderSlot, fullPage }: {
   }
   if (!hasReadySnapshot && state.status !== 'ready') {
     return (
-      <div className={styles['section']}>
+      <div className={styles['section']} data-full-page={fullPage || undefined} aria-busy="true">
         {!fullPage && <h2 className={styles['title']}>{t('title')}</h2>}
         <p className={styles['intro']}>{t('intro')}</p>
+        <div className={styles['skeletonList']} data-testid="models-loading-skeleton" aria-hidden="true">
+          {[0, 1, 2].map(index => (
+            <div key={index} className={styles['skeletonRow']}>
+              <span className={styles['skeletonMark']} />
+              <span className={styles['skeletonLines']}>
+                <span className={styles['skeletonLine']} />
+                <span className={styles['skeletonLineShort']} />
+              </span>
+            </div>
+          ))}
+        </div>
       </div>
     )
   }
@@ -448,7 +483,7 @@ function Loaded({ injected, renderSlot, fullPage }: {
   const addable: AddableRow[] = state.rows.flatMap((row) => {
     const namespace = state.namespaces.get(row.entry.settingsNs)
     return namespace === undefined || providerAdded(row) || row.entry.provider === 'cantilune-account' ? [] : [{ row, namespace }]
-  })
+  }).toSorted((left, right) => featuredAddableRank(left.row.entry.provider) - featuredAddableRank(right.row.entry.provider))
   // Hand-declared routes live in the pi-ai namespace, which is also the only
   // one whose schema names the protocols one may speak; without it mounted
   // there is nothing to declare and the mode is not offered.
@@ -505,12 +540,85 @@ function Loaded({ injected, renderSlot, fullPage }: {
     </Button>
   ) : null
 
+  const defaultModelNs = state.namespaces.get('agent-default-model')
+  const defaultModelOptions = (state.modelGroups ?? []).flatMap(group =>
+    group.models.map(model => ({
+      id: `${group.id}${MODEL_KEY_SEPARATOR}${model.id}`,
+      label: `${group.name} · ${model.name.length > 0 ? model.name : model.id}`,
+    })),
+  )
+  const storedDefault = defaultModelNs?.value as { provider?: unknown; model?: unknown } | undefined
+  const activeDefaultProvider = typeof storedDefault?.provider === 'string' && storedDefault.provider.length > 0
+    ? storedDefault.provider
+    : state.defaultModel?.provider
+  const activeDefaultModel = typeof storedDefault?.model === 'string' && storedDefault.model.length > 0
+    ? storedDefault.model
+    : state.defaultModel?.model
+  const currentDefaultKey = activeDefaultProvider !== undefined && activeDefaultModel !== undefined
+    ? `${activeDefaultProvider}${MODEL_KEY_SEPARATOR}${activeDefaultModel}`
+    : null
+  const selectedDefaultKey = currentDefaultKey !== null && defaultModelOptions.some(opt => opt.id === currentDefaultKey)
+    ? currentDefaultKey
+    : null
+  const saveDefaultModel = (encoded: string): void => {
+    const separator = encoded.indexOf(MODEL_KEY_SEPARATOR)
+    if (separator <= 0) return
+    const provider = encoded.slice(0, separator)
+    const model = encoded.slice(separator + 1)
+    setDefaultSaving(true)
+    setDefaultNotice(undefined)
+    void operations.writeSettings(
+      'agent-default-model',
+      [
+        { op: 'set', path: ['provider'], value: provider },
+        { op: 'set', path: ['model'], value: model },
+        { op: 'unset', path: ['reasoningEffort'] },
+      ],
+      defaultModelNs?.revision,
+    ).then((outcome) => {
+      if (outcome.kind === 'written') {
+        setDefaultNotice({ kind: 'saved' })
+        void controller.load()
+      } else {
+        setDefaultNotice({ kind: 'error', message: outcome.message })
+      }
+    }).finally(() => { setDefaultSaving(false) })
+  }
+
   return (
     <div className={styles['section']} data-full-page={fullPage || undefined}>
       {!fullPage && <h2 className={styles['title']}>{t('title')}</h2>}
+      {fullPage ? (
+        <section className={styles['defaultModelCard']} aria-label={t('defaultModel')}>
+          <div className={styles['defaultModelHeader']}>
+            <div className={styles['defaultModelCopy']}>
+              <h3>{t('defaultModel')}</h3>
+              <p className={styles['intro']}>{t('defaultModelHint')}</p>
+            </div>
+            {defaultModelOptions.length > 0 ? (
+              <Select
+                className={styles['defaultModelSelect']}
+                ariaLabel={t('defaultModel')}
+                placeholder={t('defaultModelPlaceholder')}
+                value={selectedDefaultKey}
+                disabled={!state.writable || defaultSaving || state.status !== 'ready'}
+                options={defaultModelOptions}
+                onChange={saveDefaultModel}
+              />
+            ) : null}
+          </div>
+          {defaultModelOptions.length === 0 ? <p className={styles['defaultModelEmpty']}>{t('defaultModelEmpty')}</p> : null}
+          {defaultNotice?.kind === 'saved' ? <p className={styles['savedNotice']} role="status">{t('defaultModelSaved')}</p> : null}
+          {defaultNotice?.kind === 'error' ? (
+            <p className={styles['error']} role="alert">
+              {t('defaultModelSaveFailed').replace('{error}', () => defaultNotice.message)}
+            </p>
+          ) : null}
+        </section>
+      ) : null}
       {fullPage ? <div className={styles['providerHeader']}>
         <div><h3>{t('providers')}</h3><p className={styles['intro']}>{t('intro')}</p></div>
-        {configured.length > 0 && addButton}
+        {addButton}
       </div> : <p className={styles['intro']}>{t('intro')}</p>}
       {!state.writable && state.status === 'ready' ? <p className={styles['notice']}>{t('readOnly')}</p> : null}
       {savedIdentity === undefined
@@ -520,8 +628,8 @@ function Loaded({ injected, renderSlot, fullPage }: {
             {providerCopy(t('savedProvider'), savedIdentity)}
           </p>
         )}
-      {fullPage && configured.length === 0 && addButton !== null && !addOpen ? (
-        <EmptyState icon={<IconSparkleRegular size={20} />} title={t('emptyProviders')} action={addButton} />
+      {fullPage && configured.length === 0 && addButton !== null ? (
+        <EmptyState compact {...(styles['emptyCard'] === undefined ? {} : { className: styles['emptyCard'] })} icon={<IconSparkleRegular size={20} />} title={t('emptyProviders')} />
       ) : null}
       <ul className={styles['rows']}>
         {configured.map((row) => {
@@ -570,6 +678,7 @@ function Loaded({ injected, renderSlot, fullPage }: {
           const editor = open ? renderProviderEditor({
             target, row, namespace, schema, operations, t, readOnly: !state.writable,
             hideTitle: fullPage, testConnection: fullPage, onBusyChange: setEditBusy,
+            onFooterChange: fullPage ? setEditFooter : undefined,
             onClose: (changed) => { closeEditor(changed, target) },
           }) : null
           return (
@@ -705,8 +814,17 @@ function Loaded({ injected, renderSlot, fullPage }: {
                 { provider: row.entry, configured: row.configured, keyConfigured: keyConfiguredOf(row) },
                 { entryKey: row.entry.settingsNs },
               )}
-              {fullPage && open ? <Sheet open title={providerCopy(t('editProvider'), target)} closeLabel={t('close')}
-                onClose={() => { if (!editBusy) closeEditor(false, target) }}>{editor}</Sheet> : editor}
+              {fullPage && open ? (
+                <Sheet
+                  open
+                  title={providerCopy(t('editProvider'), target)}
+                  closeLabel={t('close')}
+                  footer={editFooter === null ? undefined : <EditorFooter {...editFooter} />}
+                  onClose={() => { if (!editBusy) closeEditor(false, target) }}
+                >
+                  <div className={styles['sheetBody']}>{editor}</div>
+                </Sheet>
+              ) : editor}
             </li>
           )
         })}
@@ -798,6 +916,8 @@ function Loaded({ injected, renderSlot, fullPage }: {
                       {...addRow?.credentialChecks === undefined ? {} : { credentialChecks: addRow.credentialChecks }}
                       t={t}
                       readOnly={!state.writable}
+                      onFooterChange={fullPage ? setAddFooter : undefined}
+                      hideFooter={fullPage && mode !== 'catalog'}
                       onClose={(changed) => { closeEditor(changed, draft.target) }}
                       onBusyChange={setCatalogBusy}
                     />
@@ -828,6 +948,8 @@ function Loaded({ injected, renderSlot, fullPage }: {
                       testConnection={fullPage}
                       t={t}
                       readOnly={!state.writable}
+                      onFooterChange={fullPage ? setAddFooter : undefined}
+                      hideFooter={fullPage && mode !== 'custom'}
                       onClose={(changed) => {
                         closeAdd()
                         if (changed) void controller.load()
@@ -839,8 +961,17 @@ function Loaded({ injected, renderSlot, fullPage }: {
                 : null}
             </div>
           )
-          return fullPage ? <Sheet open title={t('add')} closeLabel={t('close')}
-            onClose={() => { if (!switchLocked) closeAdd() }}>{addEditor}</Sheet> : addEditor
+          return fullPage ? (
+            <Sheet
+              open
+              title={t('add')}
+              closeLabel={t('close')}
+              footer={addFooter === null ? undefined : <EditorFooter {...addFooter} />}
+              onClose={() => { if (!switchLocked) closeAdd() }}
+            >
+              <div className={styles['sheetBody']}>{addEditor}</div>
+            </Sheet>
+          ) : addEditor
         })() : !fullPage && addButton !== null ? <div className={styles['addActions']}>{addButton}</div> : null}
       </div>
       {renderSlot('settings.models.footer', {})}

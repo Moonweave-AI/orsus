@@ -22,7 +22,7 @@ import {
 import { apiKeyFailure } from '../src/client/apiKey.ts'
 import { SettingsDescribeMirror } from '@moonweaveai/dsh-client-ui-settings/src/client/settings-mirror.ts'
 import { deriveKeyRef, ModelsSettingsStore } from '../src/client/store.ts'
-import { createModelsOperations } from '../src/client/operations.ts'
+import { createModelsOperations, recommendedModelForProvider } from '../src/client/operations.ts'
 import type { ModelsOperations } from '../src/client/operations.ts'
 import type { ProviderRow } from '../src/client/store.ts'
 import { en } from '../src/client/locales.ts'
@@ -250,7 +250,7 @@ function ctxWith(face: object): PageContext {
   const existing = contexts.get(face)
   if (existing !== undefined) return existing
   const ctx = Object.assign(new Context(), { remote: { ...face,
-    session: { initializeDefaultModel: async () => ({ ok: true, value: undefined }) },
+    session: { initializeDefaultModel: async () => ({ ok: true, value: undefined }), ...(face as { session?: object }).session },
   } })
   contexts.set(face, ctx)
   return ctx
@@ -410,6 +410,7 @@ describe('ModelsSection', () => {
     }
     await screen.findByRole('button', { name: en.add })
     fireEvent.click(screen.getByRole('button', { name: en.add }))
+    chooseOption(en.provider, 'Cantilune')
     await screen.findByLabelText(en.keyInput)
     fireEvent.click(screen.getByText(en.customized))
     const url = screen.getByLabelText<HTMLInputElement>(en.baseUrl)
@@ -425,6 +426,7 @@ describe('ModelsSection', () => {
   it('waits for the current snapshot before remounting setup after a failed page load', async () => {
     const { controller, face, mirror, mutate } = await mountFirstRun()
     fireEvent.click(screen.getByRole('button', { name: en.add }))
+    chooseOption(en.provider, 'Cantilune')
     const oldKey = screen.getByLabelText<HTMLInputElement>(en.keyInput)
     fireEvent.change(oldKey, { target: { value: 'sk-discarded-on-error' } })
     face.llm.listProviders.mockResolvedValueOnce(remoteFail('directory unavailable', 'gateway/internal'))
@@ -685,6 +687,7 @@ describe('ModelsSection', () => {
   it('dispatches the provider-card seat for an unkeyed provider inside the add list', async () => {
     const { renderSlot } = await mountFirstRun()
     fireEvent.click(screen.getByRole('button', { name: en.add }))
+    chooseOption(en.provider, 'Cantilune')
     expect(cardSeatCalls(renderSlot)).toContainEqual(['cantilune-official', true, false, 'llm-cantilune'])
   })
 
@@ -887,6 +890,7 @@ describe('ModelsSection', () => {
   it('stores a typed key write-only from the setup card without touching settings', async () => {
     const { set, mutate, face } = await mountFirstRun()
     fireEvent.click(screen.getByRole('button', { name: en.add }))
+    chooseOption(en.provider, 'Cantilune')
     const key = screen.getByLabelText<HTMLInputElement>(en.keyInput)
     fireEvent.change(key, { target: { value: '  sk-live  ' } })
     fireEvent.click(screen.getByText(en.apply))
@@ -970,7 +974,7 @@ describe('ModelsSection', () => {
     const baseURL = screen.getByLabelText<HTMLInputElement>(en.baseUrl)
     // The cantilune placeholder is pinned to the public endpoint, not the
     // effective value (which may reflect a launch-environment override).
-    expect(baseURL.placeholder).toBe('https://api.deepseek.com/anthropic (Default to use CANTILUNE_BASE_URL)')
+    expect(baseURL.placeholder).toBe('https://api.example.com/v1 (Default to use CANTILUNE_BASE_URL)')
     fireEvent.change(baseURL, { target: { value: 'https://next2' } })
     fireEvent.click(screen.getByText(en.apply))
     await waitFor(() => { expect(mutate).toHaveBeenCalledTimes(1) })
@@ -1042,7 +1046,7 @@ describe('ModelsSection', () => {
     />)
     fireEvent.click(screen.getByText(en.customized))
     expect(screen.getByLabelText<HTMLInputElement>(en.baseUrl).placeholder)
-      .toBe('https://api.deepseek.com/anthropic (Default to use CANTILUNE_BASE_URL)')
+      .toBe('https://api.example.com/v1 (Default to use CANTILUNE_BASE_URL)')
     expect(screen.queryByLabelText(en.customApi)).toBeNull()
     expect(screen.getByText(en.cantiluneEndpointHint)).toBeTruthy()
     fireEvent.change(screen.getByLabelText(en.keyInput), { target: { value: 'sk-messages-test' } })
@@ -1454,7 +1458,7 @@ describe('ModelsSection', () => {
     />)
     fireEvent.click(screen.getByText(en.customized))
     const baseURL = screen.getByLabelText<HTMLInputElement>(en.baseUrl)
-    expect(baseURL.placeholder).toBe('https://api.deepseek.com/anthropic (Default to use CANTILUNE_BASE_URL)')
+    expect(baseURL.placeholder).toBe('https://api.example.com/v1 (Default to use CANTILUNE_BASE_URL)')
     fireEvent.change(baseURL, { target: { value: 'https://x' } })
     expect(baseURL.value).toBe('https://x')
     fireEvent.change(baseURL, { target: { value: '' } })
@@ -1649,6 +1653,7 @@ describe('ModelsSection', () => {
       renderSlot={() => null}
     />)
     fireEvent.click(screen.getByRole('button', { name: en.add }))
+    chooseOption(en.provider, 'Cantilune')
     const key = await screen.findByLabelText<HTMLInputElement>(en.keyInput)
     expect(key.placeholder).toBe(en.keyPlaceholderFallback.replace('{hint}', 'CANTILUNE_API_KEY'))
   })
@@ -2610,5 +2615,161 @@ describe('connection checks and removal impact', () => {
     await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe(en.keyTestFailed.replace('{error}', 'bad key')) })
     fireEvent.click(test)
     await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe(en.keyTestFailed.replace('{error}', 'offline')) })
+  })
+})
+
+describe('fullPage default model picker, loading skeleton, sheet footer, and auto-promotion', () => {
+  it('renders skeleton rows while loading and keeps empty state behind the add Sheet with pinned footer', async () => {
+    const scripted = scriptedFace()
+    const pending = Promise.withResolvers<RemoteResult<Record<string, CredentialInfo>>>()
+    scripted.face.credentials.describe.mockReturnValueOnce(pending.promise)
+    const controller = new ModelsSettingsStore(ctxWith(scripted.face), settingsSchema, new SettingsDescribeMirror(ctxWith(scripted.face)))
+    const loading = controller.load()
+    render(<ModelsSection
+      controller={controller}
+      useSnapshot={bindSnapshotSelector(controller.store)}
+      operations={operationsWith(scripted.face)}
+      schema={settingsSchema}
+      t={t}
+      fullPage
+      renderSlot={() => null}
+    />)
+    expect(screen.getByTestId('models-loading-skeleton')).toBeTruthy()
+    await act(async () => {
+      pending.resolve(remoteOk({
+        CANTILUNE_API_KEY: { configured: false, writable: true },
+        OPENAI_API_KEY: { configured: false, writable: true },
+      }))
+      await loading
+    })
+    expect(screen.queryByTestId('models-loading-skeleton')).toBeNull()
+    cleanup()
+
+    // Empty state stays visible when Add Sheet opens, and EditorFooter is rendered inside Sheet's footer.
+    const emptyScripted = scriptedFace()
+    emptyScripted.face.llm.listConfigurableProviders.mockResolvedValue(remoteOk([
+      { provider: 'cantilune-official', displayName: 'Cantilune Gateway', settingsNs: 'llm-cantilune', settingsPath: [] },
+      { provider: 'deepseek', displayName: 'DeepSeek', settingsNs: 'llm-pi-ai', settingsPath: ['providers', 'deepseek'] },
+      { provider: 'openai', displayName: 'OpenAI', settingsNs: 'llm-pi-ai', settingsPath: ['providers', 'openai'] },
+    ]))
+    emptyScripted.face.settings.describe.mockResolvedValue(remoteOk({
+      writable: true,
+      hasDocument: true,
+      namespaces: wireNamespaces().map(ns => ns.ns === 'llm-pi-ai' ? { ...ns, value: { providers: {} }, user: {} } : ns),
+    }))
+    emptyScripted.face.credentials.describe.mockResolvedValue(remoteOk({
+      CANTILUNE_API_KEY: { configured: false, writable: true },
+    }))
+    const emptyController = new ModelsSettingsStore(
+      ctxWith(emptyScripted.face),
+      settingsSchema,
+      new SettingsDescribeMirror(ctxWith(emptyScripted.face)),
+    )
+    await emptyController.load()
+    render(<ModelsSection
+      controller={emptyController}
+      useSnapshot={bindSnapshotSelector(emptyController.store)}
+      operations={operationsWith(emptyScripted.face)}
+      schema={settingsSchema}
+      t={t}
+      fullPage
+      renderSlot={() => null}
+    />)
+    expect(screen.getByText(en.emptyProviders)).toBeTruthy()
+    expect(screen.getByRole('button', { name: en.add })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: en.add }))
+    // Empty state remains mounted behind Sheet.
+    expect(screen.getByText(en.emptyProviders)).toBeTruthy()
+    // OpenAI and DeepSeek sort ahead of Cantilune Gateway in addable.
+    expect(optionNames(en.provider).slice(0, 3)).toEqual(['OpenAI', 'DeepSeek', 'Cantilune Gateway'])
+    const dialog = screen.getByRole('dialog', { name: en.add })
+    expect(within(dialog).getByRole('button', { name: en.apply })).toBeTruthy()
+    expect(within(dialog).getByRole('button', { name: en.cancel })).toBeTruthy()
+  })
+
+  it('lists models in the Default Model selector and saves agent-default-model', async () => {
+    const scripted = scriptedFace()
+    const faceWithSession = {
+      ...scripted.face,
+      session: {
+        modelCatalog: vi.fn().mockResolvedValue(remoteOk({
+          default: { provider: 'openai', model: 'gpt-4o-mini' },
+          routableProviders: ['openai', 'deepseek'],
+          groups: [
+            { id: 'openai', name: 'OpenAI', models: [{ id: 'gpt-4o-mini', name: 'GPT-4o mini' }] },
+            { id: 'deepseek', name: 'DeepSeek', models: [{ id: 'deepseek-chat', name: 'DeepSeek Chat' }] },
+          ],
+          failures: [],
+        })),
+      },
+    }
+    const controller = new ModelsSettingsStore(
+      ctxWith(faceWithSession), settingsSchema, new SettingsDescribeMirror(ctxWith(faceWithSession)),
+    )
+    await controller.load()
+    render(<ModelsSection
+      controller={controller}
+      useSnapshot={bindSnapshotSelector(controller.store)}
+      operations={operationsWith(faceWithSession)}
+      schema={settingsSchema}
+      t={t}
+      fullPage
+      renderSlot={() => null}
+    />)
+    expect(selectValue(en.defaultModel)).toBe('OpenAI · GPT-4o mini')
+    chooseOption(en.defaultModel, 'DeepSeek · DeepSeek Chat')
+    await waitFor(() => {
+      expect(scripted.mutate).toHaveBeenCalledWith(
+        'agent-default-model',
+        [
+          { op: 'set', path: ['provider'], value: 'deepseek' },
+          { op: 'set', path: ['model'], value: 'deepseek-chat' },
+          { op: 'unset', path: ['reasoningEffort'] },
+        ],
+        undefined,
+      )
+    })
+  })
+
+  it('auto-promotes a saved provider when agent-default-model points to an unconfigured provider', async () => {
+    expect(recommendedModelForProvider('openai', [{ id: 'gpt-4.1-mini' }, { id: 'gpt-4o-mini' }])).toBe('gpt-4o-mini')
+    expect(recommendedModelForProvider('openai', [{ id: 'gpt-4.1-mini' }, { id: 'o3' }])).toBe('gpt-4.1-mini')
+    expect(recommendedModelForProvider('deepseek', [{ id: 'deepseek-reasoner' }, { id: 'deepseek-chat' }])).toBe('deepseek-chat')
+    expect(recommendedModelForProvider('custom', [{ id: 'first-model' }])).toBe('first-model')
+    expect(recommendedModelForProvider('custom', [])).toBeUndefined()
+
+    const mutate = vi.fn().mockResolvedValue(remoteOk({ ns: 'agent-default-model', revision: 1, value: {}, user: {}, schema: {}, secrets: [], autoGenerate: false, applies: 'live' }))
+    const modelCatalog = vi.fn()
+      .mockResolvedValueOnce(remoteOk({
+        default: { provider: 'cantilune-official', model: 'deepseek-flash' },
+        routableProviders: ['openai'],
+        groups: [{ id: 'openai', name: 'OpenAI', models: [{ id: 'gpt-4.1-mini', name: 'GPT-4.1 mini' }, { id: 'gpt-4o-mini', name: 'GPT-4o mini' }] }],
+        failures: [],
+      }))
+      .mockResolvedValueOnce(remoteOk({
+        default: { provider: 'openai', model: 'gpt-4o-mini' },
+        routableProviders: ['openai', 'deepseek'],
+        groups: [
+          { id: 'openai', name: 'OpenAI', models: [{ id: 'gpt-4o-mini', name: 'GPT-4o mini' }] },
+          { id: 'deepseek', name: 'DeepSeek', models: [{ id: 'deepseek-chat', name: 'DeepSeek Chat' }] },
+        ],
+        failures: [],
+      }))
+    const ops = createModelsOperations({ remote: { session: { modelCatalog }, settings: { mutate }, llm: {}, credentials: {} } } as never)
+
+    await ops.promoteDefaultModel?.('openai')
+    expect(mutate).toHaveBeenCalledWith(
+      'agent-default-model',
+      [
+        { op: 'set', path: ['provider'], value: 'openai' },
+        { op: 'set', path: ['model'], value: 'gpt-4o-mini' },
+        { op: 'unset', path: ['reasoningEffort'] },
+      ],
+      undefined,
+    )
+
+    mutate.mockClear()
+    await ops.promoteDefaultModel?.('deepseek')
+    expect(mutate).not.toHaveBeenCalled()
   })
 })

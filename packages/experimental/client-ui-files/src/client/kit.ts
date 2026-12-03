@@ -4,7 +4,7 @@
 import { lab } from '@moonweaveai/dsh-client-ui-primitives'
 
 /** Design lab primitives re-exported for Files views. */
-export const { Button, IconButton, I, Skeleton, SkeletonRows, ErrorState, EmptyState, Segmented, Chip, Check, Menu, ContextMenu, Picker, SelectMenu, PageFrame, ApprovalBanner, AgentAvatar, Collapse, Tooltip } = lab
+export const { Button, IconButton, I, Skeleton, SkeletonRows, ErrorState, EmptyState, Segmented, Chip, Check, Menu, ContextMenu, Picker, SelectMenu, PageFrame, ApprovalBanner, AgentAvatar, BrandMark, Collapse, Tooltip } = lab
 /** Menu entry type re-exported from the design lab kit. */
 export type MenuEntry = lab.MenuEntry
 /** Option item type re-exported from the design lab kit. */

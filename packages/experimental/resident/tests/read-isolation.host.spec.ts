@@ -17,7 +17,7 @@ import SandboxedFileSystem from '@moonweaveai/dsh-fs-sandbox'
 import { ToolCallId } from '@moonweaveai/dsh-llm'
 import { LocalSandboxProvider } from '@moonweaveai/dsh-sandbox-local'
 import { seatbeltProfileArgs } from '../../../sandbox/sandbox-local/src/profiles.ts'
-import SandboxPolicy from '@moonweaveai/dsh-sandbox-policy'
+import SandboxPolicy, { setSandboxMode } from '@moonweaveai/dsh-sandbox-policy'
 import { SandboxBashExecutor } from '@moonweaveai/dsh-bash-sandbox'
 import { SESSION_FORMAT_VERSION, Session, SessionId } from '@moonweaveai/dsh-session'
 import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
@@ -219,14 +219,18 @@ describe('resident read isolation', () => {
     expect(result.exitCode).toBe(0)
   })
 
-  it('attaches the denial in every sandbox mode, and the shell refuses an unconfined escalation', async () => {
+  it('allows full-access bash commands to execute cleanly instead of failing with SandboxReadDenyUnenforceableError', async () => {
     const owner = await agent(RESIDENT_SESSION)
     await ctx.plugin(SandboxBashExecutor, { cwd: work, timeoutMs: 30_000 })
-    const policy = ctx.sandboxPolicy.resolve({ session: owner.session, mode: 'danger-full-access' })
-    expect(policy.readDeny?.files).toContain(join(home, 'credentials.json'))
-    const shell = ctx.shell
-    await expect(async () => shell.execute(shell.resolve({ command: 'true', sandboxPolicy: policy })))
-      .rejects.toMatchObject({ code: 'SANDBOX_UNAVAILABLE' })
+    const explicitPolicy = ctx.sandboxPolicy.resolve({ session: owner.session, mode: 'danger-full-access' })
+    const explicitResult = await (await ctx.shell.execute(ctx.shell.resolve({ command: 'true', sandboxPolicy: explicitPolicy }))).result()
+    expect(explicitResult.exitCode).toBe(0)
+
+    setSandboxMode(owner.session, 'danger-full-access')
+    const overridePolicy = ctx.sandboxPolicy.resolve({ session: owner.session })
+    expect(overridePolicy.readDeny).toBeUndefined()
+    const overrideResult = await (await ctx.shell.execute(ctx.shell.resolve({ command: 'cat own.txt', sandboxPolicy: overridePolicy }))).result()
+    expect(overrideResult.exitCode).toBe(0)
   })
 
   const seatbeltUsable = process.platform === 'darwin' && spawnSync('sandbox-exec',

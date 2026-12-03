@@ -99,7 +99,7 @@ export function isWebBindingAllowed(binding: NormalizedBinding, platform: Shortc
     if (binding.modifiers.length >= 3) return true
     const primary = platform === 'macos' ? 'meta' : 'control'
     if (binding.modifiers.length === 1
-      && ((['Comma', 'Backslash'].includes(binding.code) && binding.modifiers[0] === primary)
+      && ((['Comma', 'Backslash', 'KeyJ', 'KeyK'].includes(binding.code) && binding.modifiers[0] === primary)
         || (binding.code === 'Backquote' && binding.modifiers[0] === 'control'))) return true
     if (binding.modifiers.length === 2 && binding.modifiers.includes(primary)
       && (binding.modifiers.includes('alt') || binding.modifiers.includes('shift'))) return true

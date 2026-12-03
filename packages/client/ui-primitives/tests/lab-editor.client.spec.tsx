@@ -505,4 +505,55 @@ describe('lab BlockEditor', () => {
     unmount()
     expect(highlights.has('dx-comment')).toBe(false)
   })
+
+  it('guards pos() errors, multi-text-node place(), missing text element in selection handler, and code-fence split()', () => {
+    const onRange = vi.fn()
+    const onChange = vi.fn()
+    function Host() {
+      const [blocks, setBlocks] = useState<lab.Block[]>([
+        { id: 'c1', type: 'code', text: '```' },
+        { id: 'p1', type: 'p', text: 'ab' },
+        { id: 'p2', type: 'p', text: '' },
+      ])
+      return (
+        <lab.BlockEditor
+          value={blocks}
+          onChange={(next) => { onChange(next); setBlocks(next) }}
+          onRange={onRange}
+        />
+      )
+    }
+    render(<Host />)
+    const editor = screen.getByRole('textbox', { name: lab.en.document })
+
+    // 1. split() returns early for a code block whose text before caret is ```
+    setCaret('c1', 3)
+    fireBeforeInput(editor, { inputType: 'insertParagraph' })
+    expect(onChange).not.toHaveBeenCalled()
+
+    // 2. pos() catches Range.setEnd errors and falls back to offset 0
+    setCaret('p1', 1)
+    vi.spyOn(Range.prototype, 'setEnd').mockImplementationOnce(() => { throw new Error('bad end') })
+    act(() => { document.dispatchEvent(new Event('selectionchange')) })
+    vi.restoreAllMocks()
+
+    // 3. place() walks multiple text nodes when merging an empty block keeps p1's two text nodes intact
+    const p1Text = document.querySelector<HTMLElement>('[data-id="p1"] [data-be-text]') as HTMLElement
+    p1Text.textContent = ''
+    p1Text.appendChild(document.createTextNode('a'))
+    p1Text.appendChild(document.createTextNode('b'))
+    setCaret('p2', 0)
+    fireBeforeInput(editor, { inputType: 'deleteContentBackward' })
+
+    // 4. selection handler null guard when row lacks matching data-id for querySelector
+    const p1Row = document.querySelector<HTMLElement>('[data-id="p1"]') as HTMLElement
+    p1Row.removeAttribute('data-id')
+    const nr = document.createRange()
+    nr.setStart(p1Text.firstChild!, 0)
+    nr.setEnd(p1Text.firstChild!, 1)
+    getSelection()?.removeAllRanges()
+    getSelection()?.addRange(nr)
+    act(() => { document.dispatchEvent(new Event('selectionchange')) })
+    expect(onRange).toHaveBeenLastCalledWith(null)
+  })
 })

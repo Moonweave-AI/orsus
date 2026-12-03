@@ -94,7 +94,7 @@ describe('itch.io project developer logs', () => {
       <description>Fixes and changes</description></item></channel></rss>`
     const get = vi.fn(async () => rss)
     await expect(adapter.read(url, get)).resolves.toEqual([
-      { id: link, title: '3.3.12', url: link, summary: 'Fixes and changes' },
+      { id: link, title: '3.3.12', url: link, summary: 'Fixes and changes', mediaType: 'article', sourceName: 'Slice & Dice' },
     ])
     expect(get).toHaveBeenCalledWith(url)
     await expect(adapter.read(url, async () => rss.replaceAll('/slice-dice/devlog/', '/different-game/devlog/')))
@@ -134,7 +134,9 @@ describe('Brunchstory writer RSS', () => {
     const rss = `<rss version="2.0"><channel><title>Writer</title><link>${profile}</link><description>Writer RSS</description>
       <item><title>Article</title><link>${article}</link></item></channel></rss>`
     const fetcher = vi.fn<typeof globalThis.fetch>(async input => new Response(requestUrl(input) === profile ? html : rss))
-    await expect(reader.readFixed(url, fetcher)).resolves.toEqual([{ id: article, title: 'Article', url: article }])
+    await expect(reader.readFixed(url, fetcher)).resolves.toEqual([
+      { id: article, title: 'Article', url: article, mediaType: 'article', sourceName: 'Writer' },
+    ])
     expect(fetcher.mock.calls.map(([target]) => requestUrl(target))).toEqual([profile, feed])
     await expect(reader.readFixed(url, async input => new Response(requestUrl(input) === profile ? html : rss.replace('@@7HEL', '@@ecZ8'))))
       .rejects.toThrow('Invalid Brunchstory article identity')
@@ -158,7 +160,7 @@ describe('Steam game announcements', () => {
       </item></channel></rss>`
     const fetcher = vi.fn(async () => new Response(rss))
     await expect(adapter.readFixed(url, fetcher)).resolves.toEqual([
-      { id: link, title: 'Counter-Strike 2 Update', url: link, summary: 'Update notes' },
+      { id: link, title: 'Counter-Strike 2 Update', url: link, summary: 'Update notes', excerpt: 'Update notes', mediaType: 'article', sourceName: '730 RSS Feed' },
     ])
     expect(fetcher).toHaveBeenCalledWith(url)
     await expect(adapter.readFixed(url, async () => new Response(rss.replaceAll('/app/730/view', '/app/570/view'))))
@@ -171,7 +173,7 @@ describe('Mobile01 publisher RSS', () => {
     const hot = wave4D12Routes.find(route => route.sourceName === 'Mobile01')
     expect(hot?.url).toBe('https://www.mobile01.com/rss/hottopics.xml')
     expect(hot?.parse?.(mobileRss('37'))).toEqual([
-      { id: '7304979', title: '標題', url: 'https://www.mobile01.com/topicdetail.php?f=37&t=7304979' },
+      { id: '7304979', title: '標題', url: 'https://www.mobile01.com/topicdetail.php?f=37&t=7304979', mediaType: 'article', sourceName: 'Mobile01' },
     ])
     expect(() => hot?.parse?.(mobileRss('37').replaceAll('www.mobile01.com', 'evil.test'))).toThrow()
   })

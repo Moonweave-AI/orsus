@@ -38,4 +38,19 @@ describe('reply-language context', () => {
     await ctx.memberPreferences.update('owner', { replyLanguage: 'match-message' })
     expect(await contextText(ctx)).toBe('')
   })
+
+  it('scopes reply language to the active signed-in account identity', async () => {
+    const ctx = await boot()
+    await ctx.memberPreferences.update('account-alice', { replyLanguage: 'zh' })
+    await ctx.memberPreferences.update('account-bob', { replyLanguage: 'en' })
+    const emitIdentity = (payload: { userId: string } | null): void => {
+      ;(ctx as { emit: (event: string, data: { userId: string } | null) => void }).emit('cantilune-account/identity-changed', payload)
+    }
+    emitIdentity({ userId: 'alice' })
+    expect(await contextText(ctx)).toContain('Simplified Chinese')
+    emitIdentity({ userId: 'bob' })
+    expect(await contextText(ctx)).toContain('Reply in English')
+    emitIdentity(null)
+    expect(await contextText(ctx)).toBe('')
+  })
 })

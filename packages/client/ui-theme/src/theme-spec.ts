@@ -216,13 +216,13 @@ interface Surfaces {
 function surfacesOf(baseL: number, hue: number, chroma: number, dark: boolean): Surfaces {
   const at = (dl: number, dc = 1): HexColor => toHex(lchToRgb([clamp(baseL + dl, 0, 1), chroma * dc, hue]))
   return dark
-    ? { canvas: at(0), surface: at(0.02), raised: at(0.045), sunken: at(-0.025), elevated: at(0.07), sidebar: at(-0.015) }
+    ? { canvas: at(0), surface: at(0.025), raised: at(0.05), sunken: at(-0.02), elevated: at(0.075), sidebar: at(-0.015) }
     : {
       canvas: at(0),
-      surface: at(Math.min(0.03, 1 - baseL), 0.6),
-      raised: at(Math.min(0.03, 1 - baseL), 0.6),
-      sunken: at(-0.035),
-      elevated: at(Math.min(0.03, 1 - baseL), 0.5),
+      surface: at(Math.min(0.03, 1 - baseL), 0.55),
+      raised: at(Math.min(0.035, 1 - baseL), 0.5),
+      sunken: at(-0.03),
+      elevated: at(Math.min(0.04, 1 - baseL), 0.45),
       sidebar: at(-0.02),
     }
 }
@@ -256,13 +256,13 @@ export function generateTheme(spec: ThemeSpec): GeneratedTheme {
   let baseL = bl
   if (baseL > DEAD_ZONE[0] && baseL < DEAD_ZONE[1]) baseL = baseL < (DEAD_ZONE[0] + DEAD_ZONE[1]) / 2 ? DEAD_ZONE[0] : DEAD_ZONE[1]
   const dark = baseL < (DEAD_ZONE[0] + DEAD_ZONE[1]) / 2
-  const surf = surfacesOf(baseL, bh, Math.min(bc, 0.05) * sat, dark)
+  const surf = surfacesOf(baseL, bh, Math.min(bc, 0.035) * sat, dark)
   const all = [surf.canvas, surf.surface, surf.raised, surf.sunken, surf.elevated, surf.sidebar] as const
   const dir = dark ? 1 : -1
-  const neutralC = Math.min(bc, 0.02) * sat
-  const text1 = spec.overrides?.text ?? fitLightness(bh, neutralC, baseL, dir, lerp(9, 17, contrast), all)
-  const text2 = fitLightness(bh, neutralC, baseL, dir, lerp(6, 10.5, contrast), all)
-  const text3 = fitLightness(bh, neutralC, baseL, dir, lerp(4.6, 6.8, contrast), all)
+  const neutralC = Math.min(bc, 0.012) * sat
+  const text1 = spec.overrides?.text ?? fitLightness(bh, neutralC, baseL, dir, lerp(11, 18.5, contrast), all)
+  const text2 = fitLightness(bh, neutralC, baseL, dir, lerp(7, 11.5, contrast), all)
+  const text3 = fitLightness(bh, neutralC, baseL, dir, lerp(4.8, 7.2, contrast), all)
   const disabled = fitLightness(bh, neutralC, baseL, dir, 3, all)
   const [, ac, ah] = rgbToLch(hexToRgb(spec.accent))
   const accentC = ac * sat
@@ -290,9 +290,10 @@ export function generateTheme(spec: ThemeSpec): GeneratedTheme {
     '--dsw-bg-surface': surf.surface,
     '--dsw-bg-raised': surf.raised,
     '--dsw-bg-sunken': surf.sunken,
+    '--dsw-bg-subtle': surf.sunken,
     '--dsw-bg-elevated': surf.elevated,
-    '--dsw-field': surf.sunken,
-    '--dsw-field-hover': surf.canvas,
+    '--dsw-field': withAlpha(ink, a(0.055)),
+    '--dsw-field-hover': withAlpha(ink, a(0.085)),
     '--dsw-text-1': text1,
     '--dsw-text-2': text2,
     '--dsw-text-3': text3,
@@ -314,20 +315,26 @@ export function generateTheme(spec: ThemeSpec): GeneratedTheme {
     '--dsw-state-hover': withAlpha(ink, a(0.05)),
     '--dsw-state-selected': withAlpha(ink, a(0.08)),
     '--dsw-state-pressed': withAlpha(ink, a(0.11)),
-    '--dsw-border-subtle': withAlpha(ink, a(0.07)),
-    '--dsw-border-default': withAlpha(ink, a(0.12)),
-    '--dsw-border-strong': withAlpha(ink, a(0.2)),
-    '--dsw-shadow-rgb': dark ? '0 0 0' : '29 28 26',
+    '--dsw-border-subtle': withAlpha(ink, a(0.08)),
+    '--dsw-border-default': withAlpha(ink, a(0.14)),
+    '--dsw-border-strong': withAlpha(ink, a(0.22)),
+    '--dsw-shadow-rgb': dark ? '0 0 0' : '17 20 28',
     '--dsw-specific-sidebar-fill': sidebar,
     '--dsw-alias-bg-base': surf.canvas,
     '--dsw-alias-bg-layer-1': surf.surface,
     '--dsw-alias-bg-layer-2': surf.sunken,
     '--dsw-alias-bg-overlay': surf.elevated,
-    '--dsw-alias-border-l1': withAlpha(ink, a(0.07)),
-    '--dsw-alias-border-l2': withAlpha(ink, a(0.12)),
+    '--dsw-alias-border-l1': withAlpha(ink, a(0.08)),
+    '--dsw-alias-border-l2': withAlpha(ink, a(0.14)),
     '--dsw-alias-brand-primary': accent,
+    '--dsw-alias-label-dimmed': text3,
     '--dsw-alias-label-primary': text1,
+    '--dsw-alias-label-primary-inverted': surf.canvas,
     '--dsw-alias-label-secondary': text2,
+    '--dsw-alias-tooltip-bg': dark ? surf.elevated : '#171a21',
+    '--dsw-alias-tooltip-fg': dark ? text1 : '#f8f9fc',
+    '--dsw-alias-tooltip-border': dark ? withAlpha(ink, a(0.14)) : 'rgb(255 255 255 / 12%)',
+    '--dsw-alias-tooltip-key-bg': dark ? withAlpha(ink, a(0.14)) : 'rgb(255 255 255 / 16%)',
     '--dsw-alias-state-error-primary': danger.fg,
     '--dsw-alias-state-idle-primary': text3,
     '--dsw-alias-state-success-primary': success.fg,
@@ -484,15 +491,15 @@ const preset = (id: string, name: string, colorScheme: 'light' | 'dark', base: H
 export const THEME_PRESETS: readonly ThemePreset[] = Object.freeze([
   { id: 'light', name: 'Cantilune light', colorScheme: 'light' },
   { id: 'dark', name: 'Cantilune dark', colorScheme: 'dark' },
-  preset('paper', 'Paper', 'light', '#fbfaf7', '#4f46e5', 45, 80),
-  preset('graphite', 'Graphite', 'dark', '#26272b', '#8b9cff', 55, 70),
-  preset('midnight', 'Midnight', 'dark', '#12162b', '#7aa2ff', 55),
-  preset('onyx', 'Onyx', 'dark', '#000000', '#a78bfa', 60, 90),
-  preset('dusk', 'Dusk', 'dark', '#2a2036', '#f0a0c8', 50),
-  preset('forest', 'Forest', 'dark', '#14221a', '#5fd29b', 50),
+  preset('paper', 'Paper', 'light', '#fbfaf7', '#4f46e5', 55, 80),
+  preset('graphite', 'Graphite', 'dark', '#1e2026', '#8b9cff', 60, 65),
+  preset('midnight', 'Midnight', 'dark', '#101424', '#7aa2ff', 60),
+  preset('onyx', 'Onyx', 'dark', '#000000', '#a78bfa', 65, 90),
+  preset('dusk', 'Dusk', 'dark', '#251d30', '#f0a0c8', 55),
+  preset('forest', 'Forest', 'dark', '#121f18', '#5fd29b', 55),
   preset('tide', 'Tide', 'light', '#eef6f8', '#0e7490', 55),
-  preset('ember', 'Ember', 'dark', '#241814', '#ff8a4c', 55),
-  preset('sepia', 'Sepia', 'light', '#f4ecd8', '#9a5b13', 50, 85),
+  preset('ember', 'Ember', 'dark', '#201613', '#ff8a4c', 55),
+  preset('sepia', 'Sepia', 'light', '#f4ecd8', '#9a5b13', 55, 85),
   preset('contrast-light', 'High contrast light', 'light', '#ffffff', '#0b3dd6', 100),
   preset('contrast-dark', 'High contrast dark', 'dark', '#000000', '#7fb0ff', 100),
 ])

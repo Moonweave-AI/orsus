@@ -32,6 +32,15 @@ import { HoverCard } from '../HoverCard.tsx'
 import { ImageLightbox } from '../ImageLightbox.tsx'
 import { ImagePreview } from '../ImagePreview.tsx'
 import type { PositionedBlock } from './incremental.ts'
+import {
+  InlineCitationPill,
+  IntelligentArtifactBlock,
+  IntelligentWidgetBlock,
+  ResearchListCards,
+  tryParseResearchList,
+} from './IntelligentWidgets.tsx'
+import { resolveIntelligentUiLabels, type IntelligentUiLabels } from './locales.ts'
+import { INTELLIGENT_UI_FENCE_LANGS } from './streamdown.ts'
 import css from './MarkdownText.module.css'
 
 /** Copy-button labels forwarded to fence CodeBlocks (this package is cordis-free, so copy arrives via props). */
@@ -48,6 +57,8 @@ export interface MarkdownCodeLabels {
 export interface MarkdownLabels {
   code: MarkdownCodeLabels
   footnotes: string
+  /** Optional localized copy for Intelligent UI widgets, artifacts, and citations. */
+  intelligent?: Partial<IntelligentUiLabels> | undefined
 }
 
 function sanitizeUrl(url: string): string {
@@ -202,6 +213,12 @@ export interface MarkdownRenderContext {
   readonly footnoteOrder: string[]
   /** References rendered per identifier; drives the section's back-reference count. */
   readonly footnoteCounts: Map<string, number>
+  /** Opt-in Intelligent UI rendering (generative widgets, artifact previews, research auto-cards, citation pills). */
+  readonly intelligentUi?: boolean | undefined
+  /** Render key of a trailing unclosed UI widget fence while streaming. */
+  readonly unclosedUiBlockKey?: Key | undefined
+  /** Optional inline text segment renderer (e.g. `@mention` avatar chips) applied outside links and code. */
+  readonly renderInlineText?: ((text: string) => ReactNode) | undefined
 }
 
 /**
@@ -264,16 +281,111 @@ function renderBlockEntries(
   return entries
 }
 
+function plainLinkLabel(children: readonly Md.PhrasingContent[]): string | undefined {
+  let out = ''
+  for (const child of children) {
+    if (child.type === 'text' || child.type === 'inlineCode') out += child.value
+    else if (child.type === 'strong' || child.type === 'emphasis') {
+      const inner = plainLinkLabel(child.children)
+      if (inner === undefined) return undefined
+      out += inner
+    } else {
+      return undefined
+    }
+  }
+  const trimmed = out.trim()
+  return trimmed === '' ? undefined : trimmed
+}
+
+function isSafeHttpDestination(url: string): string | undefined {
+  const safe = sanitizeUrl(normalizeUri(url))
+  if (safe === '' || safe.startsWith('#') || safe.startsWith('mailto:')) return undefined
+  return safe
+}
+
+function isCompactCitationLink(node: Md.Link): { href: string; label: string } | undefined {
+  const href = isSafeHttpDestination(node.url)
+  if (href === undefined) return undefined
+  const label = plainLinkLabel(node.children)
+  if (label === undefined || label.length > 48) return undefined
+  if (/^\[?\d{1,3}\]?$/.test(label)) {
+    return { href, label: label.replace(/^\[|\]$/g, '') }
+  }
+  if (/^(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(label)) {
+    return { href, label: label.replace(/^www\./i, '') }
+  }
+  return undefined
+}
+
+function isWrappedCitationCandidate(node: Md.RootContent): { href: string; label: string } | undefined {
+  if (node.type !== 'link') return undefined
+  const href = isSafeHttpDestination(node.url)
+  if (href === undefined) return undefined
+  const label = plainLinkLabel(node.children)
+  if (label === undefined || label.length > 40) return undefined
+  return { href, label }
+}
+
 function renderChildren(
   nodes: readonly Md.RootContent[],
   context: MarkdownRenderContext,
 ): ReactNode[] {
-  return nodes.map((node, index) => renderNode(node, index, context))
+  if (context.intelligentUi !== true || context.inLink === true) {
+    return nodes.map((node, index) => renderNode(node, index, context))
+  }
+  const intelligentLabels = resolveIntelligentUiLabels(context.labels.intelligent, context.labels.code.copyLabel)
+  const out: ReactNode[] = []
+  let i = 0
+  while (i < nodes.length) {
+    const prev = nodes[i - 1]
+    const cur = nodes[i]
+    if (cur === undefined) break
+    const next = nodes[i + 1]
+    const wrapped = isWrappedCitationCandidate(cur)
+    if (
+      wrapped !== undefined
+      && prev !== undefined && prev.type === 'text'
+      && next !== undefined && next.type === 'text'
+      && ((prev.value.endsWith('(') && next.value.startsWith(')'))
+        || (prev.value.endsWith('（') && next.value.startsWith('）'))
+        || (prev.value.endsWith('[') && next.value.startsWith(']')))
+    ) {
+      // Replace the previously pushed trailing opener text node with its trimmed text.
+      const prevTrimmed = prev.value.slice(0, -1)
+      out[out.length - 1] = prevTrimmed === ''
+        ? null
+        : context.renderInlineText !== undefined ? context.renderInlineText(prevTrimmed) : prevTrimmed
+      out.push(
+        <InlineCitationPill
+          key={`cite-${i}`}
+          href={wrapped.href}
+          label={wrapped.label}
+          ariaPrefix={intelligentLabels.citationAria}
+        />,
+      )
+      const nextTrimmed = next.value.slice(1)
+      if (nextTrimmed !== '') {
+        out.push(
+          <Fragment key={`after-cite-${i + 1}`}>
+            {context.renderInlineText !== undefined ? context.renderInlineText(nextTrimmed) : nextTrimmed}
+          </Fragment>,
+        )
+      }
+      i += 2
+      continue
+    }
+    out.push(renderNode(cur, i, context))
+    i += 1
+  }
+  return out
 }
 
 function renderNode(node: Md.RootContent, key: Key, context: MarkdownRenderContext): ReactNode {
   switch (node.type) {
     case 'text':
+      if (context.renderInlineText !== undefined && context.inLink !== true) {
+        return <Fragment key={key}>{context.renderInlineText(node.value)}</Fragment>
+      }
       return node.value
     case 'paragraph':
       return <p key={key}>{renderChildren(node.children, context)}</p>
@@ -347,11 +459,26 @@ function renderNode(node: Md.RootContent, key: Key, context: MarkdownRenderConte
       return renderListItem(node, listItemLoose(node), key, context)
     case 'table':
       return renderTable(node, key, context)
-    case 'link':
+    case 'link': {
+      if (context.intelligentUi === true) {
+        const citation = isCompactCitationLink(node)
+        if (citation !== undefined) {
+          const intelligentLabels = resolveIntelligentUiLabels(context.labels.intelligent, context.labels.code.copyLabel)
+          return (
+            <InlineCitationPill
+              key={key}
+              href={citation.href}
+              label={citation.label}
+              ariaPrefix={intelligentLabels.citationAria}
+            />
+          )
+        }
+      }
       return renderAnchor(
         node.url, renderChildren(node.children, { ...context, inLink: true }), key,
         !anchorWrapsOnlyImages(node.children), context.streaming,
       )
+    }
     case 'linkReference':
       return renderLinkReference(node, key, context)
     case 'image':
@@ -375,6 +502,44 @@ function renderNode(node: Md.RootContent, key: Key, context: MarkdownRenderConte
 
 function renderCode(node: Md.Code, key: Key, context: MarkdownRenderContext): ReactNode {
   const language = node.lang ?? undefined
+  // The replaced pipeline recovered the grammar id from the hast class with
+  // /language-([\w-]+)/, which truncates at the first non-word character.
+  const lang = language === undefined ? undefined : /^[\w-]+/.exec(language)?.[0]
+  if (context.intelligentUi === true && lang !== undefined) {
+    const normalizedLang = lang.toLowerCase()
+    const intelligentLabels = resolveIntelligentUiLabels(context.labels.intelligent, context.labels.code.copyLabel)
+    if (INTELLIGENT_UI_FENCE_LANGS.has(normalizedLang)) {
+      return (
+        <IntelligentWidgetBlock
+          key={key}
+          code={node.value}
+          streaming={context.streaming}
+          unclosed={context.streaming && context.unclosedUiBlockKey === key}
+          labels={intelligentLabels}
+          copyLabel={context.labels.code.copyLabel}
+          copiedLabel={context.labels.code.copiedLabel}
+          toolbarLabels={context.labels.code.toolbarLabels}
+        />
+      )
+    }
+    if (
+      node.value !== ''
+      && (normalizedLang === 'mermaid' || normalizedLang === 'svg' || normalizedLang === 'html')
+    ) {
+      return (
+        <IntelligentArtifactBlock
+          key={key}
+          kind={normalizedLang}
+          code={node.value}
+          streaming={context.streaming}
+          labels={intelligentLabels}
+          copyLabel={context.labels.code.copyLabel}
+          copiedLabel={context.labels.code.copiedLabel}
+          toolbarLabels={context.labels.code.toolbarLabels}
+        />
+      )
+    }
+  }
   if (node.value === '') {
     // Parity: the replaced pipeline kept the stock <pre> for an empty fence.
     return (
@@ -383,9 +548,6 @@ function renderCode(node: Md.Code, key: Key, context: MarkdownRenderContext): Re
       </pre>
     )
   }
-  // The replaced pipeline recovered the grammar id from the hast class with
-  // /language-([\w-]+)/, which truncates at the first non-word character.
-  const lang = language === undefined ? undefined : /^[\w-]+/.exec(language)?.[0]
   if (!context.streaming && lang === 'math') {
     // ```math fences render as display TeX once settled (rehype-katex parity);
     // its text extraction saw the code block's trailing newline.
@@ -422,6 +584,13 @@ function listItemLoose(item: Md.ListItem): boolean {
 }
 
 function renderList(node: Md.List, key: Key, context: MarkdownRenderContext): ReactNode {
+  if (context.intelligentUi === true) {
+    const researchItems = tryParseResearchList(node)
+    if (researchItems !== undefined) {
+      const intelligentLabels = resolveIntelligentUiLabels(context.labels.intelligent, context.labels.code.copyLabel)
+      return <ResearchListCards key={key} items={researchItems} labels={intelligentLabels} />
+    }
+  }
   const loose = listLoose(node)
   const properties: { start?: number; className?: string } = {}
   if (typeof node.start === 'number' && node.start !== 1) properties.start = node.start

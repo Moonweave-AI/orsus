@@ -104,6 +104,7 @@ async function start(ctx: Context, config: Config, options: OrgPluginOptions): P
     ids: options.ids ?? randomUUID,
     inbox: ctx.humanInbox,
     get ownerPrincipal() { return organizationOwner(ctx, config.ownerPrincipal) },
+    activeSpaceId: () => ctx.get('localOrganizationSpace')?.readOwner()?.spaceId,
   })
   ctx.effect(function* () {
     yield async () => {

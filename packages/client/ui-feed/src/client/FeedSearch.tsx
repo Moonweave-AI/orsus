@@ -1,7 +1,7 @@
 /** Explicit searches of saved items and the selected provider. */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Input } from '@moonweaveai/dsh-client-ui-primitives'
-import type { DesktopFeedBridge } from '@moonweaveai/dsh-feed-collector/desktop-types'
+import type { DesktopFeedBridge, DesktopFeedConnection } from '@moonweaveai/dsh-feed-collector/desktop-types'
 import type { FeedFlow, FeedSearchHit, FeedSearchRequest, FeedSearchResult, FeedSource, FeedSourceId } from '@moonweaveai/dsh-feed-collector/types'
 import type { PropsLocale } from '@moonweaveai/dsh-client-ui-slots'
 import { FeedItem, type ReadFeedItem } from './FeedItems.tsx'
@@ -20,6 +20,10 @@ type SearchProps = PropsLocale<'feed'> & {
   flow?: FeedFlow | undefined
   resource?: string | undefined
   selectWebSite?: boolean | undefined
+  canSignInDesktop?: boolean | undefined
+  desktopStatus?: DesktopFeedConnection | undefined
+  desktopPending?: boolean | undefined
+  onDesktopSignIn?: (() => void) | undefined
 }
 
 type SearchState = { status: 'loading' } | Exclude<FeedSearchResult, { status: 'ok' }> | {
@@ -35,7 +39,10 @@ const resultLimit = 50
  * @param props - search scope, host queries, and localized labels.
  * @returns search and results.
  */
-export function FeedSearch({ search, desktop, readItem, sources, mode, selected, flow, resource, selectWebSite, t }: SearchProps) {
+export function FeedSearch({
+  search, desktop, readItem, sources, mode, selected, flow, resource, selectWebSite,
+  canSignInDesktop, desktopStatus, desktopPending, onDesktopSignIn, t,
+}: SearchProps) {
   const [query, setQuery] = useState('')
   const [site, setSite] = useState('')
   const [filter, setFilter] = useState(false)
@@ -43,36 +50,50 @@ export function FeedSearch({ search, desktop, readItem, sources, mode, selected,
   const desktopReadItem = useMemo(() => desktop?.readItem?.bind(desktop), [desktop])
   const generation = useRef(0)
   useEffect(() => () => { generation.current++ }, [search, desktop])
+  const unified = mode === 'all'
   const native = mode === 'native'
   const web = mode === 'web'
   const indexed = mode === 'index'
   const collected = mode === 'collected'
-  const label = t(web ? 'webSearch' : indexed ? 'crossrefSearch' : native ? 'nativeSearch' : 'collectedSearch')
+  const label = t(unified ? 'freeSourceSearch' : web ? 'webSearch' : indexed ? 'crossrefSearch' : native ? 'nativeSearch' : 'collectedSearch')
   const source = !collected || filter ? selected : undefined
-  const scopedFlow = native || filter && source ? flow : undefined
-  const selector = native ? resource : web && selectWebSite ? site : undefined
+  const scopedFlow = unified || native || (filter && source) ? flow : undefined
+  const selector = unified
+    ? (selectWebSite ? site : resource)
+    : native
+      ? resource
+      : web && selectWebSite
+        ? site
+        : undefined
   const instance = selector?.trim() || undefined
-  const needsResource = selector !== undefined && !instance
-  const matrixRoom = native && sources.some(item => item.id === source && item.name === 'Matrix公开房间公告')
+  const needsResource = !unified && selector !== undefined && !instance
+  const matrixRoom = (native || unified) && sources.some(item => item.id === source && item.name === 'Matrix公开房间公告')
 
   function submit() {
     const value = query.trim()
-    if (!value || (!collected && !source) || needsResource) return
+    if (!value || (!collected && !unified && !source) || needsResource) return
     const current = ++generation.current
     const request: FeedSearchRequest = {
-      query: value, mode, limit: resultLimit, ...(source && { source }), ...(scopedFlow && { flow: scopedFlow }),
+      query: value,
+      mode,
+      limit: resultLimit,
+      ...(unified && { live: true }),
+      ...(source && { source }),
+      ...(scopedFlow && { flow: scopedFlow }),
       ...(instance && { resource: instance }),
     }
     const pending: { via: 'host' | 'desktop'; reply: Promise<FeedSearchResult> }[] = []
     if (search) pending.push({ via: 'host', reply: search(request) })
-    if (desktop?.search && (collected || (native && !search))) pending.push({ via: 'desktop', reply: desktop.search(request) })
+    if (desktop?.search && (unified || collected || (native && !search))) {
+      pending.push({ via: 'desktop', reply: desktop.search(unified ? { ...request, mode: 'all' } : request) })
+    }
     setResult({ request, state: { status: 'loading' } })
     void Promise.all(pending.map(({ via, reply }) => reply.then(
       result => ({ via, result }),
       () => ({ via, result: { status: 'failed' as const } }),
     ))).then((replies) => {
       if (generation.current !== current) return
-      const rows = replies.flatMap(({ via, result }) => result.status === 'ok' ? result.items.map(hit => ({ hit, via })) : [])
+      const combined = replies.flatMap(({ via, result }) => result.status === 'ok' ? result.items.map(hit => ({ hit, via })) : [])
       const succeeded = replies.filter(({ result }) => result.status === 'ok').length
       if (!succeeded) {
         const outcomes = replies.map(({ result }) => result)
@@ -82,13 +103,23 @@ export function FeedSearch({ search, desktop, readItem, sources, mode, selected,
         return
       }
       if (replies.length > 1) {
-        rows.sort(({ hit: left }, { hit: right }) =>
+        combined.sort(({ hit: left }, { hit: right }) =>
           (right.item.publishedAt ?? right.fetchedAt).localeCompare(left.item.publishedAt ?? left.fetchedAt))
       }
+      const seen = new Set<string>()
+      const rows: { hit: FeedSearchHit; via: 'host' | 'desktop' }[] = []
+      for (const row of combined) {
+        const key = row.hit.item.url ?? row.hit.ref
+        if (seen.has(key)) continue
+        seen.add(key)
+        rows.push(row)
+      }
+      const hasFailedReply = replies.some(({ result }) => result.status === 'failed')
+      const hasPartialMiss = unified ? hasFailedReply : succeeded < replies.length
       setResult({ request, state: {
         status: 'ok', rows: rows.slice(0, resultLimit),
         truncated: rows.length > resultLimit || replies.some(({ result }) => result.status === 'ok' && result.truncated),
-        partial: succeeded < replies.length || replies.some(({ result }) => result.status === 'ok' && result.partial === true),
+        partial: hasPartialMiss || replies.some(({ result }) => result.status === 'ok' && result.partial === true),
       } })
     })
   }
@@ -97,9 +128,10 @@ export function FeedSearch({ search, desktop, readItem, sources, mode, selected,
     ? result : undefined
   const state = currentResult?.state
   const requested = currentResult?.request
+  const showDesktopSignIn = Boolean(unified && canSignInDesktop && onDesktopSignIn && desktopStatus !== 'saved-session')
   return <section className={css.search} aria-label={label}>
     <form className={css.form} onSubmit={(event) => { event.preventDefault(); submit() }}>
-      {web && selectWebSite && <label className={css.field}>
+      {(web || unified) && selectWebSite && <label className={css.field}>
         {t('webSite')}
         <Input type="url" maxLength={2048} value={site} onChange={(event) => { setSite(event.currentTarget.value) }} />
       </label>}
@@ -115,6 +147,7 @@ export function FeedSearch({ search, desktop, readItem, sources, mode, selected,
     </form>
     {matrixRoom && <p className={css.metadata}>{t('matrixSearchHint')}</p>}
     {needsResource && <p>{t(web ? 'webSiteRequired' : 'nativeResourceRequired')}</p>}
+    {unified && <p className={css.metadata}>{t('freeSourceSearchHint')}</p>}
     {web && <p className={css.metadata}>{t('webSearchHint')}</p>}
     {indexed && <p className={css.metadata}>{t('crossrefSearchHint')}</p>}
     {state?.status === 'loading' && <p role="status">{t('searching')}</p>}
@@ -124,10 +157,14 @@ export function FeedSearch({ search, desktop, readItem, sources, mode, selected,
     {state?.status === 'ok' && requested && <>
       <p>{t('matchesFor')} {requested.query}{requested.source && ` · ${sources.find(item => item.id === requested.source)?.name ?? requested.source}`}{requested.flow && ` · ${t(requested.flow)}`}{requested.resource && ` · ${requested.resource}`}</p>
       {state.partial && <p role="alert">{t(web ? 'webSearchPartial' : 'partialSearch')}</p>}
+      {showDesktopSignIn && <div className={css.actions}>
+        <p className={css.metadata}>{t(state.rows.length === 0 ? 'desktopSearchSignInEmptyHint' : 'desktopSearchSignInHint')}</p>
+        <Button type="button" variant="outline" size="sm" disabled={desktopPending} onClick={onDesktopSignIn}>{t('desktopLogin')}</Button>
+      </div>}
       {state.rows.length === 0 ? <p>{t('noMatches')}</p> : <ul className={css.items}>
         {state.rows.map(({ hit, via }) => <li key={`${via}:${hit.ref}`}><FeedItem item={hit.item} itemRef={hit.ref}
           readItem={via === 'desktop' ? desktopReadItem : readItem}
-          origin={`${sources.find(source => source.id === hit.source)?.name ?? hit.source} · ${t(hit.origin === 'crossref' ? 'crossrefIndex' : hit.flow ?? 'webSearch')}`} t={t} /></li>)}
+          origin={`${sources.find(source => source.id === hit.source)?.name ?? hit.source} · ${t(hit.origin === 'crossref' ? 'crossrefIndex' : hit.origin === 'discovery' || hit.origin === 'live' ? 'liveDiscoveryBadge' : hit.flow ?? 'webSearch')}`} t={t} /></li>)}
       </ul>}
       {state.truncated && <p>{t('searchTruncated')}</p>}
     </>}

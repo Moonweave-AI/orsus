@@ -95,6 +95,42 @@ export interface ModelsOperations {
    * @returns the agents and settings that use it and the route calls fall back to.
    */
   removalImpact(provider: string): Promise<RemovalImpactOutcome>
+  /**
+   * When `agent-default-model` currently points to an unconfigured provider,
+   * automatically promote a newly saved provider's recommended model as default.
+   * @param provider - provider route id that was just configured.
+   * @returns resolution after any best-effort default-model update completes.
+   */
+  promoteDefaultModel?(provider: string): Promise<void>
+}
+
+/** Recommended first-choice model ids per well-known provider, checked in order. */
+const RECOMMENDED_DEFAULT_MODELS: Readonly<Record<string, readonly string[]>> = {
+  openai: ['gpt-4o-mini', 'gpt-4.1-mini', 'gpt-4o'],
+  deepseek: ['deepseek-chat', 'deepseek-reasoner'],
+  anthropic: ['claude-sonnet-4-5', 'claude-sonnet-4-20250514', 'claude-3-7-sonnet-latest'],
+  google: ['gemini-2.5-flash', 'gemini-2.5-pro'],
+}
+
+/**
+ * Pick the recommended default model id for a provider from its available models.
+ * @param provider - provider route id.
+ * @param models - available models reported for that provider.
+ * @returns the preferred model id when present, else the first available model id, or undefined if empty.
+ */
+export function recommendedModelForProvider(
+  provider: string,
+  models: readonly { readonly id: string }[],
+): string | undefined {
+  if (models.length === 0) return undefined
+  const preferred = RECOMMENDED_DEFAULT_MODELS[provider]
+  if (preferred !== undefined) {
+    const ids = new Set(models.map(model => model.id))
+    for (const candidate of preferred) {
+      if (ids.has(candidate)) return candidate
+    }
+  }
+  return models[0]?.id
 }
 
 /**
@@ -136,6 +172,29 @@ export function createModelsOperations(ctx: ClientContext): ModelsOperations {
     removalImpact: async (provider) => {
       const response = await ctx.remote.llm.removalImpact(provider)
       return response.ok ? { kind: 'previewed', impact: response.value } : { kind: 'refused', message: response.error.message }
+    },
+    promoteDefaultModel: async (provider) => {
+      const catalog = await ctx.remote.session?.modelCatalog?.()
+      if (catalog === undefined || !catalog.ok) return
+      const { default: currentDefault, routableProviders, groups } = catalog.value
+      const currentProvider = currentDefault?.provider
+      const currentUsable = currentProvider !== undefined
+        && routableProviders.includes(currentProvider)
+        && groups.some(group => group.id === currentProvider && group.models.length > 0)
+      if (currentUsable) return
+      const savedGroup = groups.find(group => group.id === provider && group.models.length > 0)
+      if (savedGroup === undefined) return
+      const modelId = recommendedModelForProvider(provider, savedGroup.models)
+      if (modelId === undefined) return
+      await ctx.remote.settings.mutate(
+        'agent-default-model',
+        [
+          { op: 'set', path: ['provider'], value: provider },
+          { op: 'set', path: ['model'], value: modelId },
+          { op: 'unset', path: ['reasoningEffort'] },
+        ],
+        undefined,
+      )
     },
   }
 }

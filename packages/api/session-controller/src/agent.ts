@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir } from 'node:fs/promises'
 import type { Context } from '@moonweaveai/cordis'
-import { installModelSelection } from '@moonweaveai/dsh-agent'
+import { currentModelSelection, installModelSelection } from '@moonweaveai/dsh-agent'
 import type {
   Agent, AgentHandle, AgentOptions, AgentSetup, ModelSelection as AgentModelSelection, ModelSelectionRef,
 } from '@moonweaveai/dsh-agent'
@@ -97,7 +97,25 @@ export type ApiSessionAgentResult =
 
 type InstalledSelection = ModelSelectionRef & {
   current: AgentModelSelection
+  select(next: AgentModelSelection, defer: boolean): void
+  activateDeferred(): void
   consume(provider: string, model: string, reasoningEffort: string | undefined): boolean
+}
+
+function isResidentBoundSession(ctx: Context, sessionId: SessionId): boolean {
+  const residentBindings = ctx.get('residentBindings' as never) as {
+    boundResidentId?(id: SessionId): unknown
+  } | undefined
+  if (residentBindings?.boundResidentId?.(sessionId) !== undefined) return true
+  const workspaceComms = ctx.get('workspaceComms' as never) as {
+    boundResidentId?(id: SessionId): unknown
+  } | undefined
+  return workspaceComms?.boundResidentId?.(sessionId) !== undefined
+}
+
+function hasExplicitModelSelectionEvent(session: Session): boolean {
+  // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
+  return session.snapshotEvents().some(event => event.type === 'model/selection')
 }
 
 /**
@@ -328,26 +346,69 @@ export class ApiSessionAgentController {
     let picked = projectionState.pending === null
       ? undefined
       : agentModelSelection(projectionState.pending)
+    let deferred: AgentModelSelection | undefined
     const defaultModel = this.ctx.agentDefaultModel
+    const loggedSelection = (): AgentModelSelection | undefined => {
+      const loggedHeader = agent.session.requestHeader()
+      if (loggedHeader === undefined) return undefined
+      const logged = loggedHeader.config
+      return {
+        provider: logged.provider,
+        model: logged.model,
+        // An effort the adapter defaulted is not a conversation choice: restoring
+        // it as one would make an unchanged default read as a request change.
+        ...(logged.reasoningEffort === undefined
+          || loggedHeader.adapterDefaults?.reasoningEffort === true
+          ? {}
+          : { reasoningEffort: logged.reasoningEffort }),
+      }
+    }
+    const ref: ModelSelectionRef = {
+      get current(): AgentModelSelection | undefined {
+        if (picked !== undefined) return picked
+        const logged = loggedSelection()
+        if (logged !== undefined) {
+          if (isResidentBoundSession(ctx, agent.id) && !hasExplicitModelSelectionEvent(agent.session)) {
+            return undefined
+          }
+          return logged
+        }
+        return undefined
+      },
+      get fallback(): AgentModelSelection {
+        return loggedSelection() ?? defaultModel.currentSelection()
+      },
+      assembled: undefined,
+    }
+    const ctx = this.ctx
     const selection: InstalledSelection = {
       get current(): AgentModelSelection {
+        if (deferred !== undefined) return deferred
         if (picked !== undefined) return picked
-        const loggedHeader = agent.session.requestHeader()
-        if (loggedHeader === undefined) return defaultModel.currentSelection()
-        const logged = loggedHeader.config
-        return {
-          provider: logged.provider,
-          model: logged.model,
-          // An effort the adapter defaulted is not a conversation choice: restoring
-          // it as one would make an unchanged default read as a request change.
-          ...(logged.reasoningEffort === undefined
-            || loggedHeader.adapterDefaults?.reasoningEffort === true
-            ? {}
-            : { reasoningEffort: logged.reasoningEffort }),
+        const logged = loggedSelection()
+        if (logged !== undefined) return logged
+        if (isResidentBoundSession(ctx, agent.id)) {
+          const bound = currentModelSelection(agent.ctx)
+          if (bound !== undefined) return bound
         }
+        return defaultModel.currentSelection()
       },
       set current(next: AgentModelSelection) {
         picked = next
+        deferred = undefined
+      },
+      select(next: AgentModelSelection, defer: boolean): void {
+        if (defer) {
+          deferred = next
+        } else {
+          picked = next
+          deferred = undefined
+        }
+      },
+      activateDeferred(): void {
+        if (deferred === undefined) return
+        picked = deferred
+        deferred = undefined
       },
       consume(provider: string, model: string, reasoningEffort: string | undefined): boolean {
         if (picked?.provider !== provider
@@ -356,21 +417,73 @@ export class ApiSessionAgentController {
         picked = undefined
         return true
       },
-      assembled: undefined,
+      get assembled(): AgentModelSelection | undefined {
+        return ref.assembled
+      },
+      set assembled(value: AgentModelSelection | undefined) {
+        ref.assembled = value
+      },
     }
-    installModelSelection(agent.ctx, selection)
+    installModelSelection(agent.ctx, ref)
     this.selections.set(agent, selection)
     return selection
   }
 
   /**
    * Commit and cache one validated selection for the next prompt assembly.
+   * When a turn is actively running, the durable event is recorded immediately
+   * while activation waits until the active turn settles so in-flight tool steps
+   * stay on one provider/model route.
    * @param agent - live Agent that owns the selection.
    * @param selection - validated selection to record and apply.
    */
   selectForNextRequest(agent: Agent, selection: AgentModelSelection): void {
+    const installed = this.selectionFor(agent)
+    const defer = agent.status === 'running' && this.hasOpenTurn(agent.session)
     agent.session.append('model/selection', selection)
-    this.selectionFor(agent).current = selection
+    installed.select(selection, defer)
+  }
+
+  /**
+   * Promote any mid-turn deferred selection once the current turn ends or the Agent becomes idle.
+   * @param agent - live Agent whose turn has settled.
+   */
+  activateDeferredSelection(agent: Agent): void {
+    this.selections.get(agent)?.activateDeferred()
+  }
+
+  /**
+   * Whether a Session is bound to a Resident or belongs to a Swarm, so model switches stay Session-scoped
+   * instead of overwriting the global Host default model.
+   * @param agent - live Agent whose scope is tested.
+   * @returns true when the Session is Resident-bound or a Swarm Session.
+   */
+  isScopedSession(agent: Agent): boolean {
+    if (isResidentBoundSession(this.ctx, agent.id)) return true
+    const preset = this.presetForSession(agent.session) ?? agent.session.header.agentPreset
+    if (preset === 'swarm') return true
+    const teamState = this.ctx.sessionProjections.stateOf(agent.session, 'agentTeam' as never) as {
+      readonly members?: ReadonlyMap<unknown, unknown>
+      readonly tasks?: ReadonlyMap<unknown, unknown>
+      readonly waves?: readonly unknown[]
+    } | undefined
+    return teamState !== undefined
+      && ((teamState.members?.size ?? 0) > 0
+        || (teamState.tasks?.size ?? 0) > 0
+        || (teamState.waves?.length ?? 0) > 0)
+  }
+
+  private hasOpenTurn(session: Session): boolean {
+    const boundary = this.ctx.sessionProjections.stateOf(session, 'turnBoundary')
+    if (boundary !== undefined) return boundary.openTurnStartSeq !== null
+    // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
+    const events = session.snapshotEvents()
+    for (let i = events.length - 1; i >= 0; i--) {
+      const type = events[i]?.type
+      if (type === 'turn/end') return false
+      if (type === 'turn/start') return true
+    }
+    return false
   }
 
   /**

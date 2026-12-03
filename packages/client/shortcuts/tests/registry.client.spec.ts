@@ -6,7 +6,7 @@ import { isWebBindingAllowed } from '../src/binding.ts'
 
 it.each(['macos', 'windows'] as const)('admits the existing single-modifier Web keys on %s', (platform) => {
   const primary = platform === 'macos' ? 'meta' : 'control'
-  for (const code of ['Comma', 'Backslash']) {
+  for (const code of ['Comma', 'Backslash', 'KeyJ', 'KeyK']) {
     expect(isWebBindingAllowed({ code, modifiers: [primary] }, platform)).toBe(true)
     expect(isWebBindingAllowed({ code, modifiers: ['alt'] }, platform)).toBe(false)
   }

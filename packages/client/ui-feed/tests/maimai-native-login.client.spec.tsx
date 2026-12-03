@@ -47,7 +47,7 @@ it('completes phone, image and OTP verification through Feed and only then enabl
   finishMaimaiNative={m.finish} disconnectMaimaiNative={m.disconnect} cancelMaimaiNative={m.cancel}
   completeMaimaiNativeWidget={m.completeWidget} />)
   fireEvent.click(await screen.findByRole('button', { name: /脉脉/ }))
-  fireEvent.click(screen.getByRole('button', { name: /^F1 / }))
+  fireEvent.click(screen.getByRole('button', { name: /^For You/ }))
   expect(m.begin).not.toHaveBeenCalled()
   expect(screen.getByRole('main').textContent).toMatchSnapshot('native phone sign-in')
   expect(screen.queryByRole('button', { name: 'Read' })).toBeNull()

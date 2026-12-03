@@ -1,5 +1,6 @@
 /** Strictly hierarchical breadcrumbs for the selected panel. */
 import { useState, type ReactNode } from 'react'
+import { IconChevronRightOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
 import type { PropsLocale, SnapshotSelectorHook } from '@moonweaveai/dsh-client-ui-slots'
 import type { Crumb } from './breadcrumbs.ts'
 import css from './AppFrame.module.css'
@@ -42,7 +43,7 @@ export function HierarchyBar({ useBreadcrumbs, trailText, barActions, spaceRoot 
         {spaceRoot != null && spaceRoot !== false && (
           <li className={css.trailSegment} data-shell-space-root>
             {spaceRoot}
-            <span className={css.trailArrow} aria-hidden="true" />
+            <IconChevronRightOutlineRegular size={12} className={css.trailArrow} aria-hidden="true" />
           </li>
         )}
         {crumbs.map((crumb, index) => {
@@ -50,12 +51,12 @@ export function HierarchyBar({ useBreadcrumbs, trailText, barActions, spaceRoot 
           const select = last ? undefined : crumb.select
           return (
             <li key={crumb.id} className={last ? css.trailCurrent : css.trailSegment}
-              aria-current={last ? 'page' : undefined} title={last ? crumb.label : undefined}>
+              aria-current={last ? 'page' : undefined}>
               {select === undefined
-                ? last ? crumb.label : <span className={css.crumbText} title={crumb.label}>{crumb.label}</span>
-                : <button type="button" className={css.trailLink} title={crumb.label} disabled={pending}
+                ? last ? crumb.label : <span className={css.crumbText}>{crumb.label}</span>
+                : <button type="button" className={css.trailLink} disabled={pending}
                   onClick={() => { void open(select) }}>{crumb.label}</button>}
-              {!last && <span className={css.trailArrow} aria-hidden="true" />}
+              {!last && <IconChevronRightOutlineRegular size={12} className={css.trailArrow} aria-hidden="true" />}
             </li>
           )
         })}

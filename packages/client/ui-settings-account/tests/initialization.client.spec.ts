@@ -76,10 +76,8 @@ it.each(['accepted', 'refused', 'disconnected', 'pending', 'identity-only', 'unk
     apply(ctx as never)
     await done.promise
     expect(initializeDefaultModel).toHaveBeenCalledTimes(eligible ? 1 : 0)
-    // The Customize page opens from the account menu only once its panel is registered and a layout exists.
-    expect(launcher?.openCustomize === undefined).toBe(outcome !== 'accepted')
-    launcher?.openCustomize?.()
-    expect(selectPanel.mock.calls).toEqual(outcome === 'accepted' ? [['customize']] : [])
+    expect(launcher).toBeDefined()
+    expect(selectPanel).not.toHaveBeenCalled()
     expect(refreshSessions).toHaveBeenCalledTimes(2)
     expect(observed).toEqual([
       { status: 'credential-stored', failed: false },

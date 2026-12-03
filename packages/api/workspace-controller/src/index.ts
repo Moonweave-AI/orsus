@@ -85,6 +85,9 @@ export class WorkspaceController extends TypertRemoteService {
     this.commands = new WorkspaceCommands(ctx)
     this.feed = new WorkspaceFeed(ctx)
     this.gitStatuses = new WorkspaceGitStatus(ctx, this.config.gitStatusTimeoutMs)
+    ctx.on('cantilune-account/identity-changed' as never, (() => {
+      this.feed.publishRefresh()
+    }) as never)
     // This package is the Loader entry for both Remote owners it hosts: the
     // directory-picking seam is abstract and never an entry itself. The child
     // stays pending until a picking backend is composed, so a host without one
@@ -98,8 +101,10 @@ export class WorkspaceController extends TypertRemoteService {
    * @returns the Workspace and whether this call created it.
    */
   @Remote('create')
-  create(request: WorkspaceCreateRequest): Promise<WorkspaceCreateValue> {
-    return this.commands.create(request)
+  async create(request: WorkspaceCreateRequest): Promise<WorkspaceCreateValue> {
+    const result = await this.commands.create(request)
+    if (accountScope(this.ctx) !== undefined) this.feed.publishRefresh()
+    return result
   }
 
   /**
@@ -118,7 +123,13 @@ export class WorkspaceController extends TypertRemoteService {
         this.config.documentsDirectory, AbortSignal.any([signal, timeout]),
       )
     })
-    return workspace === undefined ? undefined : { workspace: workspaceView(workspace) }
+    if (workspace === undefined) return undefined
+    const account = accountScope(this.ctx)
+    if (account !== undefined) {
+      await account.noteWorkspace(String(workspace.id))
+      this.feed.publishRefresh()
+    }
+    return { workspace: workspaceView(workspace) }
   }
 
   /**
@@ -237,52 +248,70 @@ export class WorkspaceController extends TypertRemoteService {
   @Remote({ mode: 'stream' })
   async *follow(signal: AbortSignal): AsyncIterable<WorkspaceFollowFrame> {
     const access = this.ctx.remoteAccess
-    const visible = (workspaceId: WorkspaceId): boolean => access.allows({ kind: 'workspace', id: workspaceId })
-    const sessions = (sessionIds: readonly SessionId[]): SessionId[] =>
-      sessionIds.filter(sessionId => access.allows({ kind: 'session', id: sessionId }))
+    const visibleWorkspaces = async (workspaceIds: readonly WorkspaceId[]): Promise<ReadonlySet<string>> => {
+      const allowed = workspaceIds.filter(workspaceId => access.allows({ kind: 'workspace', id: workspaceId }))
+      const account = accountScope(this.ctx)
+      if (account === undefined) return new Set(allowed.map(String))
+      return account.workspaceVisibleIds(allowed.map(String))
+    }
+    const visibleSessions = async (sessionIds: readonly SessionId[]): Promise<SessionId[]> => {
+      const allowed = sessionIds.filter(sessionId => access.allows({ kind: 'session', id: sessionId }))
+      const account = accountScope(this.ctx)
+      if (account === undefined || allowed.length === 0) return allowed
+      const visible = await account.sessionVisibleIds(allowed.map(String))
+      return allowed.filter(sessionId => visible.has(String(sessionId)))
+    }
     /** Workspaces this generation has delivered and not yet removed. */
     const delivered = new Set<WorkspaceId>()
     /** The admitted part of `value`; it becomes the delivered set. */
-    const filtered = (value: WorkspaceBaseline): WorkspaceBaseline => {
-      const items = value.items.filter(item => visible(item.workspaceId))
+    const filtered = async (value: WorkspaceBaseline): Promise<WorkspaceBaseline> => {
+      const visible = await visibleWorkspaces(value.items.map(item => item.workspaceId))
+      const items = value.items.filter(item => visible.has(String(item.workspaceId)))
       delivered.clear()
       for (const item of items) delivered.add(item.workspaceId)
-      return {
-        items: items.map(item => ({ ...item, sessionIds: sessions(item.sessionIds) })),
-        archivedSessionIds: sessions(value.archivedSessionIds),
-        pinnedSessionIds: sessions(value.pinnedSessionIds),
-      }
+      const [filteredItems, archivedSessionIds, pinnedSessionIds] = await Promise.all([
+        Promise.all(items.map(async item => ({ ...item, sessionIds: await visibleSessions(item.sessionIds) }))),
+        visibleSessions(value.archivedSessionIds),
+        visibleSessions(value.pinnedSessionIds),
+      ])
+      return { items: filteredItems, archivedSessionIds, pinnedSessionIds }
     }
     for await (const frame of this.feed.follow(signal)) {
       switch (frame.type) {
         case 'baseline':
-          yield { type: 'baseline', value: filtered(frame.value) }
+          yield { type: 'baseline', value: await filtered(frame.value) }
+          break
+        case 'replace':
+          yield { type: 'replace', value: await filtered(frame.value) }
           break
         case 'upsert': {
           const workspaceId = frame.workspace.workspaceId
-          if (visible(workspaceId)) {
+          const visible = await visibleWorkspaces([workspaceId])
+          if (visible.has(String(workspaceId))) {
             delivered.add(workspaceId)
-            yield { type: 'upsert', workspace: { ...frame.workspace, sessionIds: sessions(frame.workspace.sessionIds) } }
+            yield { type: 'upsert', workspace: { ...frame.workspace, sessionIds: await visibleSessions(frame.workspace.sessionIds) } }
           } else if (delivered.has(workspaceId)) {
-            yield { type: 'replace', value: filtered(this.feed.baseline()) }
+            yield { type: 'replace', value: await filtered(this.feed.baseline()) }
           }
           break
         }
         case 'remove':
           if (delivered.delete(frame.workspaceId)) yield frame
           break
-        case 'order':
-          if (frame.workspaceIds.some(workspaceId => delivered.has(workspaceId) && !visible(workspaceId))) {
-            yield { type: 'replace', value: filtered(this.feed.baseline()) }
+        case 'order': {
+          const visible = await visibleWorkspaces(frame.workspaceIds)
+          if (frame.workspaceIds.some(workspaceId => delivered.has(workspaceId) && !visible.has(String(workspaceId)))) {
+            yield { type: 'replace', value: await filtered(this.feed.baseline()) }
           } else {
-            yield { type: 'order', workspaceIds: frame.workspaceIds.filter(visible) }
+            yield { type: 'order', workspaceIds: frame.workspaceIds.filter(workspaceId => visible.has(String(workspaceId))) }
           }
           break
+        }
         case 'archived':
-          yield { type: 'archived', archivedSessionIds: sessions(frame.archivedSessionIds) }
+          yield { type: 'archived', archivedSessionIds: await visibleSessions(frame.archivedSessionIds) }
           break
         case 'pinned':
-          yield { type: 'pinned', pinnedSessionIds: sessions(frame.pinnedSessionIds) }
+          yield { type: 'pinned', pinnedSessionIds: await visibleSessions(frame.pinnedSessionIds) }
           break
         /* v8 ignore next -- closed follow-frame union. */
         default:
@@ -290,6 +319,23 @@ export class WorkspaceController extends TypertRemoteService {
       }
     }
   }
+}
+
+interface AccountWorkspaceScope {
+  workspaceVisibleIds(ids: readonly string[]): Promise<ReadonlySet<string>>
+  noteWorkspace(id: string): Promise<void>
+  sessionVisibleIds(ids: readonly string[]): Promise<ReadonlySet<string>>
+}
+
+/** Account service when mounted; absent in a workspace-only host. */
+function accountScope(ctx: Context): AccountWorkspaceScope | undefined {
+  const account = ctx.get('cantiluneAccount' as never) as Partial<AccountWorkspaceScope> | undefined
+  if (typeof account?.workspaceVisibleIds !== 'function'
+    || typeof account.noteWorkspace !== 'function'
+    || typeof account.sessionVisibleIds !== 'function') {
+    return undefined
+  }
+  return account as AccountWorkspaceScope
 }
 
 /* v8 ignore next 3 -- closed-union backstop. */

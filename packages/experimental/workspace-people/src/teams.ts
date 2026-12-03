@@ -12,8 +12,8 @@ import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import { personEntity } from './people.ts'
 import { openHolder, personId, revisionOf, roleEntity, rolePatches, teamEntity } from './orgEntities.ts'
 import {
-  PERSON_KIND, ROLE_KIND, TEAM_KIND, bump, dropPatch, invalid, memberRef, pageOf, putPatch, putPatches, requireManager, revOf, translate,
-  type PeopleContext, type PeopleEnv,
+  PERSON_KIND, ROLE_KIND, TEAM_KIND, bump, dropPatch, invalid, memberRef, orderedPageOf, putPatch, putPatches,
+  requireManager, revOf, translate, type PeopleContext, type PeopleEnv,
 } from './support.ts'
 
 /** Name and purpose of the role a team's owner holds, minted the first time a team gets an owner. */
@@ -38,21 +38,30 @@ const updateRoleInput = z.object({
 })
 const assignRoleInput = z.object({ role: z.string().min(1), holder: z.string().min(1).nullable() })
 
-function activeCircle(ctx: PeopleContext, id: string): Circle {
+type SpaceScopedCircle = Circle & { readonly spaceId?: string | undefined }
+
+function inSpace(circle: Circle | undefined, spaceId: string): circle is Circle {
+  if (circle === undefined) return false
+  const scoped = (circle as SpaceScopedCircle).spaceId
+  return scoped === undefined || scoped === spaceId
+}
+
+function activeCircle(ctx: PeopleContext, id: string, spaceId: string): Circle {
   const circle = ctx.org.circle(CircleId(id))
-  if (circle === undefined) throw invalid('team.not-found', { id })
+  if (!inSpace(circle, spaceId)) throw invalid('team.not-found', { id })
   return circle
 }
 
-function requireRole(ctx: PeopleContext, id: string): Role {
+function requireRole(ctx: PeopleContext, id: string, spaceId: string): Role {
   const role = ctx.org.role(RoleId(id))
-  if (role === undefined || ctx.org.circle(role.circleId)?.coordinatorRole === role.id) throw invalid('role.not-found', { id })
+  const circle = role === undefined ? undefined : ctx.org.circle(role.circleId)
+  if (role === undefined || !inSpace(circle, spaceId) || circle.coordinatorRole === role.id) throw invalid('role.not-found', { id })
   return role
 }
 
-function nameTaken(ctx: PeopleContext, candidate: string, except?: string): boolean {
+function nameTaken(ctx: PeopleContext, candidate: string, spaceId: string, except?: string): boolean {
   const wanted = candidate.trim().toLowerCase()
-  return ctx.org.circles().some(circle => circle.id !== except && circle.name.trim().toLowerCase() === wanted)
+  return ctx.org.circles().some(circle => inSpace(circle, spaceId) && circle.id !== except && circle.name.trim().toLowerCase() === wanted)
 }
 
 /** Make `holder` the one holder of the role: end the open assignment, hand it off, or open a new one. */
@@ -114,7 +123,7 @@ function registerTeamActions(env: PeopleEnv): Array<() => void> {
       authority: 'routine', actionClass: 'workforce', input: createTeamInput,
       plan(input, actor) {
         requireManager(ctx, actor)
-        if (nameTaken(ctx, input.name)) throw invalid('team.name-taken', { name: input.name })
+        if (nameTaken(ctx, input.name, actor.spaceId)) throw invalid('team.name-taken', { name: input.name })
         const owner = input.owner === undefined ? undefined : memberRef(ctx, actor, input.owner)
         const minted = { id: input.name }
         return {
@@ -141,8 +150,8 @@ function registerTeamActions(env: PeopleEnv): Array<() => void> {
       authority: 'routine', actionClass: 'workforce', input: renameTeamInput,
       plan(input, actor) {
         requireManager(ctx, actor)
-        const before = activeCircle(ctx, input.id)
-        if (nameTaken(ctx, input.name, before.id)) throw invalid('team.name-taken', { name: input.name })
+        const before = activeCircle(ctx, input.id, actor.spaceId)
+        if (nameTaken(ctx, input.name, actor.spaceId, before.id)) throw invalid('team.name-taken', { name: input.name })
         return {
           target: { ...target(before), label: input.name },
           text: { key: 'people.team-renamed', params: { from: before.name, to: input.name } },
@@ -160,9 +169,9 @@ function registerTeamActions(env: PeopleEnv): Array<() => void> {
       authority: 'routine', actionClass: 'workforce', input: deleteTeamInput,
       plan(input, actor) {
         requireManager(ctx, actor)
-        const before = activeCircle(ctx, input.id)
+        const before = activeCircle(ctx, input.id, actor.spaceId)
         const roles = ctx.org.roles(before.id).filter(role => role.id !== before.coordinatorRole)
-        const into = input.mergeInto === undefined ? undefined : activeCircle(ctx, input.mergeInto)
+        const into = input.mergeInto === undefined ? undefined : activeCircle(ctx, input.mergeInto, actor.spaceId)
         if (into?.id === before.id) throw invalid('team.merge-self')
         if (into === undefined && roles.length > 0) throw invalid('team.has-roles', { count: roles.length })
         const owner = personId(openHolder(ctx, before.coordinatorRole))
@@ -190,9 +199,9 @@ function registerTeamActions(env: PeopleEnv): Array<() => void> {
       plan(input, actor) {
         requireManager(ctx, actor)
         const before = ctx.org.circle(CircleId(input.id), true)
-        if (before?.archivedAt === undefined) throw invalid('team.not-deleted', { id: input.id })
+        if (!inSpace(before, actor.spaceId) || before.archivedAt === undefined) throw invalid('team.not-deleted', { id: input.id })
         const owner = input.owner === undefined ? undefined : memberRef(ctx, actor, input.owner)
-        const back = (input.roles ?? []).map(id => requireRole(ctx, id).id)
+        const back = (input.roles ?? []).map(id => requireRole(ctx, id, actor.spaceId).id)
         const mergedInto = back[0] === undefined ? undefined : ctx.org.role(back[0])?.circleId
         return {
           target: target(before),
@@ -214,7 +223,7 @@ function registerTeamActions(env: PeopleEnv): Array<() => void> {
       authority: 'routine', actionClass: 'workforce', input: setTeamOwnerInput,
       plan(input, actor) {
         requireManager(ctx, actor)
-        const before = activeCircle(ctx, input.id)
+        const before = activeCircle(ctx, input.id, actor.spaceId)
         const next = input.owner === null ? undefined : memberRef(ctx, actor, input.owner)
         const prior = personId(openHolder(ctx, before.coordinatorRole))
         return {
@@ -243,7 +252,7 @@ function registerRoleActions(env: PeopleEnv): Array<() => void> {
       authority: 'routine', actionClass: 'workforce', input: createRoleInput,
       plan(input, actor) {
         requireManager(ctx, actor)
-        const team = activeCircle(ctx, input.team)
+        const team = activeCircle(ctx, input.team, actor.spaceId)
         const holder = input.holder === undefined ? undefined : memberRef(ctx, actor, input.holder)
         const minted = { id: input.name }
         return {
@@ -267,9 +276,9 @@ function registerRoleActions(env: PeopleEnv): Array<() => void> {
       authority: 'routine', actionClass: 'workforce', input: updateRoleInput,
       plan(input, actor) {
         requireManager(ctx, actor)
-        const before = requireRole(ctx, input.id)
+        const before = requireRole(ctx, input.id, actor.spaceId)
         const wanted = input.patch.team
-        const into = wanted === undefined || wanted === before.circleId ? undefined : activeCircle(ctx, wanted)
+        const into = wanted === undefined || wanted === before.circleId ? undefined : activeCircle(ctx, wanted, actor.spaceId)
         const next = input.patch.name ?? before.name
         const desc = input.patch.desc === undefined ? before.purpose : input.patch.desc === '' ? next : input.patch.desc
         return {
@@ -292,7 +301,7 @@ function registerRoleActions(env: PeopleEnv): Array<() => void> {
       authority: 'routine', actionClass: 'workforce', input: z.object({ id: z.string().min(1) }),
       plan(input, actor) {
         requireManager(ctx, actor)
-        const before = requireRole(ctx, input.id)
+        const before = requireRole(ctx, input.id, actor.spaceId)
         const holder = personId(openHolder(ctx, before.id))
         return {
           target: target(before),
@@ -313,7 +322,8 @@ function registerRoleActions(env: PeopleEnv): Array<() => void> {
       plan(input, actor) {
         requireManager(ctx, actor)
         const before = ctx.org.role(RoleId(input.id), true)
-        if (before?.deletedAt === undefined) throw invalid('role.not-deleted', { id: input.id })
+        const circle = before === undefined ? undefined : ctx.org.circle(before.circleId, true)
+        if (before?.deletedAt === undefined || !inSpace(circle, actor.spaceId)) throw invalid('role.not-deleted', { id: input.id })
         const holder = input.holder === undefined ? undefined : memberRef(ctx, actor, input.holder)
         return {
           target: target(before),
@@ -333,7 +343,7 @@ function registerRoleActions(env: PeopleEnv): Array<() => void> {
       authority: 'routine', actionClass: 'workforce', input: assignRoleInput,
       plan(input, actor) {
         requireManager(ctx, actor)
-        const role = requireRole(ctx, input.role)
+        const role = requireRole(ctx, input.role, actor.spaceId)
         const next = input.holder === null ? undefined : memberRef(ctx, actor, input.holder)
         const prior = personId(openHolder(ctx, role.id))
         return {
@@ -359,26 +369,31 @@ export function registerTeams(env: PeopleEnv): () => void {
   const { ctx } = env
   const disposers = [
     ctx.workspaceDomain.registerKind(TEAM_KIND, {
-      list(filter) {
-        const ordered = ctx.org.circles().map(circle => teamEntity(env, circle))
-        const start = filter.cursor === undefined ? 0 : ordered.findIndex(row => row.id === filter.cursor) + 1
-        const rest = start <= 0 ? ordered : ordered.slice(start)
-        const items = rest.slice(0, filter.limit ?? rest.length)
-        const last = items.at(-1)
-        return { items, nextCursor: last !== undefined && items.length < rest.length ? last.id : null }
-      },
-      get: (id) => {
+      list: (filter, actor) => orderedPageOf(
+        ctx.org.circles().filter(circle => inSpace(circle, actor.spaceId)).map(circle => teamEntity(env, circle)),
+        filter,
+      ),
+      get: (id, actor) => {
         const circle = ctx.org.circle(CircleId(id))
-        return circle === undefined ? undefined : teamEntity(env, circle)
+        return !inSpace(circle, actor.spaceId) ? undefined : teamEntity(env, circle)
       },
     }),
     ctx.workspaceDomain.registerKind(ROLE_KIND, {
-      list: filter => pageOf(ctx.org.circles().flatMap(circle => ctx.org.roles(circle.id)
-        .filter(role => role.id !== circle.coordinatorRole).map(role => roleEntity(env, role))), filter),
-      get: (id) => {
+      list: (filter, actor) => orderedPageOf(
+        ctx.org.circles()
+          .filter(circle => inSpace(circle, actor.spaceId))
+          .flatMap(circle => ctx.org.roles(circle.id)
+            .filter(role => role.id !== circle.coordinatorRole)
+            .map(role => roleEntity(env, role))),
+        filter,
+      ),
+      get: (id, actor) => {
         const role = ctx.org.role(RoleId(id))
         const circle = role === undefined ? undefined : ctx.org.circle(role.circleId)
-        return role === undefined || circle === undefined || circle.coordinatorRole === role.id ? undefined : roleEntity(env, role)
+        if (role === undefined || !inSpace(circle, actor.spaceId) || circle.coordinatorRole === role.id) {
+          return undefined
+        }
+        return roleEntity(env, role)
       },
     }),
     ...registerTeamActions(env),

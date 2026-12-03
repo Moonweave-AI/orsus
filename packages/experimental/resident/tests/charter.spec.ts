@@ -65,14 +65,13 @@ describe('provision', () => {
       domains: [{ kind: 'space-page', id: 'ghost-page' }, { kind: 'project-object', id: 'ghost-object' }],
       scopes: [{ scope: { kind: 'space-page', id: 'ghost-grant' }, access: 'read' }],
       escalation: [{ kind: 'human', principal: 'ghost-human' }, { kind: 'agent', resident: ResidentId('ghost-resident') }],
-      autonomy: { ...charterDraft().autonomy, 'spend': 3, 'workforce': 4 },
+      autonomy: { ...charterDraft().autonomy, 'read': 4, 'spend': 3 },
     })
     const refusal = await failure(residents.provision({ name: 'Ada', charter: draft }, approval))
     expect(refusal).toBeInstanceOf(CharterInvalid)
     expect(refusal).toMatchObject({ code: 'charter-invalid' })
     expect((refusal as CharterInvalid).issues.map(issue => [issue.kind, issue.path])).toEqual([
       ['autonomy-cap', 'autonomy.spend'],
-      ['autonomy-cap', 'autonomy.workforce'],
       ['unknown-preset', 'presetId'],
       ['unknown-skill', 'duties.0.procedure.skill'],
       ['unknown-scope', 'domains.0.id'],
@@ -81,7 +80,7 @@ describe('provision', () => {
       ['unknown-member', 'escalation.0'],
       ['unknown-member', 'escalation.1'],
     ])
-    expect((refusal as CharterInvalid).message).toContain('The charter is invalid (9 issues): autonomy.spend: level 3 exceeds the cap L2')
+    expect((refusal as CharterInvalid).message).toContain('The charter is invalid (8 issues): autonomy.spend: level 3 exceeds the cap L2')
     expect(residents.list()).toEqual([])
   })
 
@@ -283,8 +282,8 @@ describe('amendCharter references and caps', () => {
   it('rejects a level above a cap and a duty above the lowered charter level', async () => {
     const { residents } = await bootCharter()
     const resident = await residents.provision(provisionRequest('Ada'), approval)
-    const capped = await failure(residents.amendCharter(resident.id, { autonomy: { ...resident.charter.autonomy, 'merge-deploy': 3 } }, 1, approval))
-    expect((capped as CharterInvalid).issues.map(issue => issue.path)).toEqual(['autonomy.merge-deploy'])
+    const capped = await failure(residents.amendCharter(resident.id, { autonomy: { ...resident.charter.autonomy, 'spend': 3 } }, 1, approval))
+    expect((capped as CharterInvalid).issues.map(issue => issue.path)).toEqual(['autonomy.spend'])
     const all0 = { ...resident.charter.autonomy, 'read': 0, 'write-domain': 0, 'task': 0, 'message-agent': 0, 'message-human': 0, 'external-send': 0 } as const
     const lowered = await failure(residents.amendCharter(resident.id, { autonomy: all0 }, 1, approval))
     expect((lowered as CharterInvalid).issues).toMatchObject([{ kind: 'duty-autonomy', path: 'duties.0.autonomy' }])

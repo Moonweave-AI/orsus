@@ -20,7 +20,7 @@ declare module '@moonweaveai/dsh-client-ui-slots' {
 }
 
 /** Services used by the browser companion. */
-export const inject = ['slots', 'locale', 'configForms', 'remote.session']
+export const inject = ['slots', 'locale', 'configForms', 'remote', 'remote.session']
 
 /**
  * Adapt the Session Remote namespace to the storage row's port.
@@ -56,6 +56,7 @@ export function apply(ctx: Context): void {
   const locale = 'settings.sessionLog'
   const namespace = 'session-log-cantilune'
   ctx.effect(() => ctx.locale.register(locale, { en, zh }))
+  const t = ctx.locale.bind(locale)
   const form = ctx.configForms.get<UploadSettings>(namespace)
   const preference = new UploadPreference(form)
   const face = (): UploadInjected => ({
@@ -71,4 +72,6 @@ export function apply(ctx: Context): void {
   const storage = (): StorageInjected => ({ port: storagePort(ctx.remote.session) })
   ctx.effect(() => ctx.slots.inject('settings.general.item', () =>
     ctx.slots.register({ name: 'settings.general.item', id: 'session-storage', order: 91, locale, inject: storage }, StorageRow)))
+  ctx.effect(() => ctx.slots.inject('settings.section', () =>
+    ctx.slots.register({ name: 'settings.section', id: 'session-log', order: 75, label: () => t('nav'), locale, inject: storage }, StorageRow)))
 }

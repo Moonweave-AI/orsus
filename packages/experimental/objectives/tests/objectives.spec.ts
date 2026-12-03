@@ -103,6 +103,21 @@ describe('objectives', () => {
     expect(h.objectives.objectives().map(o => o.title)).toEqual(['A', 'B'])
   })
 
+  it('supports null owner and optional spaceId on create and update', async () => {
+    const h = await boot()
+    const created = await h.objectives.createObjective({
+      title: 'Unassigned', owner: null, spaceId: 'space-1', period: PERIOD, participants: [ada],
+    })
+    expect(created.owner).toBeNull()
+    expect(created.spaceId).toBe('space-1')
+    expect(created.participants).toEqual([ada])
+    const assigned = await h.objectives.updateObjective(created.id, { owner: ada })
+    expect(assigned.owner).toEqual(ada)
+    expect(assigned).not.toHaveProperty('participants')
+    const cleared = await h.objectives.updateObjective(created.id, { owner: null })
+    expect(cleared.owner).toBeNull()
+  })
+
   it('hides and restores a leaf with its confidence, and retains visible child objectives', async () => {
     const h = await boot()
     const parent = await objective(h, 'Group')

@@ -23,7 +23,11 @@ export type ActFailureStatus = 'pending' | 'in-use' | 'refused' | 'invalid' | 'f
 /** Outcome of one action: the applied value with an optional undo handle, or the failure status. */
 export type ActOutcome =
   | { readonly ok: true; readonly value: unknown; readonly undo?: { undo(): Promise<unknown> } | undefined }
-  | { readonly ok: false; readonly status: ActFailureStatus; readonly reason: { readonly key: string } }
+  | {
+    readonly ok: false
+    readonly status: ActFailureStatus
+    readonly reason: { readonly key: string; readonly params?: Readonly<Record<string, unknown>> }
+  }
 
 /** Runs a workspace action by name. */
 export type ActFn = (name: string, input: ActInput) => Promise<ActOutcome>

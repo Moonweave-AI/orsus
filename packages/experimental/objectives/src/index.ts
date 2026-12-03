@@ -9,9 +9,10 @@ import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import { MAX_CLOCK_DELAY_MS, systemClock, type Clock } from '@moonweaveai/dsh-util-time'
 import type {} from '@moonweaveai/dsh-storage-domain'
+import { ObjectivesClosed, ObjectivesNoResolver } from './errors.ts'
 import { objectiveDomainSpec } from './schema.ts'
 import { ObjectivesEngine } from './service.ts'
-import type { ObjectivesService } from './types.ts'
+import type { Objective, ObjectiveId, ObjectivesService } from './types.ts'
 
 export * from './types.ts'
 export * from './errors.ts'
@@ -117,6 +118,41 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
 }
 /* jscpd:ignore-end */
 
+interface WorkspaceChangedPatch {
+  readonly kind?: string
+  readonly id?: string
+  readonly rev?: number
+  readonly op?: 'put' | 'drop'
+}
+
+interface WorkspaceChangedPayload {
+  readonly spaceId?: string
+  readonly patches?: readonly WorkspaceChangedPatch[]
+}
+
+interface OptionalWorkspaceDomainPort {
+  announce?(
+    spaceId: string,
+    patches: readonly { readonly kind: string; readonly id: string; readonly rev: number; readonly op: 'put' | 'drop' }[],
+  ): void
+}
+
+interface WorkspaceChangedEventBus {
+  on(event: 'workspace/changed', listener: (change: WorkspaceChangedPayload) => void): () => void
+}
+
+function goalPatchRev(engine: ObjectivesEngine, objective: Objective): number {
+  const krs = engine.keyResults(objective.id)
+  const checkIns = engine.checkIns(objective.id)
+  return Math.max(
+    1,
+    objective.updatedAt,
+    objective.trashedAt ?? 0,
+    ...krs.map(kr => kr.updatedAt),
+    ...checkIns.map(checkIn => checkIn.at),
+  )
+}
+
 async function start(ctx: Context, config: Config, options: ObjectivesPluginOptions): Promise<void> {
   const domain = await ctx.storageDomain.open(objectiveDomainSpec)
   try {
@@ -140,12 +176,59 @@ async function start(ctx: Context, config: Config, options: ObjectivesPluginOpti
     ids: options.ids ?? randomUUID,
     report: (error) => { ctx.logger.error(error) },
   })
+  let disposed = false
+  const announcedRev = new Map<ObjectiveId, number>()
+  const bus = ctx as Context & WorkspaceChangedEventBus
   ctx.effect(function* () {
     yield async () => {
+      disposed = true
       await engine.close()
       await domain.close()
     }
     engine.arm()
+    yield bus.on('workspace/changed', (change) => {
+      if (disposed) return
+      if (!Array.isArray(change?.patches) || !change.patches.some(patch => patch.kind === 'task')) return
+      const spaceId = typeof change.spaceId === 'string' && change.spaceId.trim() !== '' ? change.spaceId.trim() : undefined
+      void engine.refreshTaskRates(spaceId).then((outcomes) => {
+        if (disposed) return
+        const changedObjectives = new Set<ObjectiveId>()
+        for (const outcome of outcomes) {
+          if (outcome.error !== undefined && !(outcome.error instanceof ObjectivesNoResolver)) {
+            ctx.logger.error(outcome.error)
+          }
+          if (outcome.status === 'changed') {
+            const kr = engine.keyResult(outcome.id)
+            if (kr !== undefined) changedObjectives.add(kr.objectiveId)
+          }
+        }
+        if (changedObjectives.size === 0) return
+        const rawDomain: unknown = ctx.get('workspaceDomain' as never)
+        const workspaceDomain = typeof rawDomain === 'object' && rawDomain !== null
+          ? rawDomain as OptionalWorkspaceDomainPort
+          : undefined
+        if (typeof workspaceDomain?.announce !== 'function') return
+        const bySpace = new Map<string, { readonly kind: string; readonly id: string; readonly rev: number; readonly op: 'put' }[]>()
+        for (const objectiveId of changedObjectives) {
+          const objective = engine.objective(objectiveId)
+          if (objective === undefined) continue
+          const targetSpaceId = objective.spaceId ?? spaceId
+          if (targetSpaceId === undefined) continue
+          const baseRev = goalPatchRev(engine, objective)
+          const prevRev = announcedRev.get(objective.id) ?? 0
+          const nextRev = Math.max(baseRev === objective.updatedAt ? baseRev + 1 : baseRev, prevRev + 1)
+          announcedRev.set(objective.id, nextRev)
+          const list = bySpace.get(targetSpaceId) ?? []
+          list.push({ kind: 'goal', id: objective.id, rev: nextRev, op: 'put' })
+          bySpace.set(targetSpaceId, list)
+        }
+        for (const [targetSpaceId, patches] of bySpace) {
+          workspaceDomain.announce(targetSpaceId, patches)
+        }
+      }).catch((error: unknown) => {
+        if (!(error instanceof ObjectivesClosed)) ctx.logger.error(error)
+      })
+    })
     yield ctx.provide('objectives', engine)
   }, 'objectives.service')
 }

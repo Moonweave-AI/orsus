@@ -5,6 +5,7 @@
  */
 
 import type { Context } from '@moonweaveai/cordis'
+import type {} from '@moonweaveai/dsh-space'
 import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
 import type { VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
 import { WorkspaceKindUnknown } from './errors.ts'
@@ -136,22 +137,26 @@ export class WorkspaceController extends TypertRemoteService {
       queue.push(change)
       wake?.()
     })
+    const stopSpace = this.ctx.on('space/changed', ({ reason }) => {
+      if (reason === 'local-organization-bound') wake?.()
+    })
     signal.addEventListener('abort', onAbort, { once: true })
     try {
       while (!signal.aborted) {
+        const current = this.ctx.verifiedSpaceMember(peer)
+        if (current?.spaceId !== member.spaceId || current.principalId !== member.principalId) return
         const next = queue.shift()
         if (next === undefined) {
           await new Promise<void>((resolve) => { wake = resolve })
           wake = undefined
           continue
         }
-        const current = this.ctx.verifiedSpaceMember(peer)
-        if (current?.spaceId !== member.spaceId || current.principalId !== member.principalId) return
         const patches = this.hydrate(next.patches, { kind: 'human', id: member.principalId, spaceId: member.spaceId })
         if (patches.length > 0) yield { ...next, patches }
       }
     } finally {
       signal.removeEventListener('abort', onAbort)
+      stopSpace()
       stop()
     }
   }

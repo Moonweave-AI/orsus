@@ -47,6 +47,23 @@ search:
   formats:
     - html
     - json
+engines:
+  - name: yahoo
+    disabled: false
+  - name: 360search
+    disabled: false
+  - name: duckduckgo
+    disabled: true
+  - name: brave
+    disabled: true
+  - name: google cse
+    disabled: true
+  - name: wikidata
+    disabled: true
+  - name: ahmia
+    disabled: true
+  - name: torch
+    disabled: true
 `
 
 /**

@@ -1,7 +1,6 @@
-/** Searchable source catalog with connection evidence kept separate from public access. */
+/** Searchable source catalog with connection evidence kept separate from public access, aligned with Customize. */
 import { useEffect, useId, useRef, useState } from 'react'
-import { Button, Input, LinkIconMedium, IconSearchOutlineRegular,
-  IconChevronRightOutlineRegular, IconSparkleRegular } from '@moonweaveai/dsh-client-ui-primitives'
+import { Button, Input, LinkIconMedium, IconSearchOutlineRegular, IconChevronRightOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
 import type { FeedSource, FeedSourceId } from '@moonweaveai/dsh-feed-collector/types'
 import type { PropsLocale } from '@moonweaveai/dsh-client-ui-slots'
 import type { FeedKey } from './locales.ts'
@@ -49,6 +48,8 @@ type CatalogProps = PropsLocale<'feed'> & {
   sources: readonly FeedSource[]
   connections: Readonly<Record<string, CatalogConnection>>
   connectionScopes?: Readonly<Record<string, string>>
+  externalQuery?: string | undefined
+  onResetExternalQuery?: (() => void) | undefined
   active: boolean
   onSelect: (source: FeedSourceId) => void
 }
@@ -60,20 +61,23 @@ const connectionLabels: Record<CatalogConnection, FeedKey> = {
 
 /**
  * Browse sources by their registry category, name and actual saved-account evidence.
- * @param props - Current catalog, connection evidence, navigation callback and locale.
- * @returns Filterable source cards; selecting a card opens its existing reader.
+ * @param props - Current catalog, connection evidence, optional synced query, navigation callback and locale.
+ * @returns Filterable source cards; selecting a card opens its reader.
  */
-export function FeedSourceCatalog({ sources, connections, connectionScopes, active, onSelect, t }: CatalogProps) {
+export function FeedSourceCatalog({
+  sources, connections, connectionScopes, externalQuery, onResetExternalQuery, active, onSelect, t,
+}: CatalogProps) {
   const catalogId = useId()
   const [query, setQuery] = useState('')
   const [group, setGroup] = useState<Group | 'all'>('all')
   const [status, setStatus] = useState<'all' | 'connected' | 'disconnected'>('all')
   const returnTarget = useRef<HTMLButtonElement | null>(null)
   useEffect(() => { if (active) returnTarget.current?.focus() }, [active])
+  const effectiveQuery = externalQuery !== undefined ? externalQuery.trim() : query.trim()
   const matching = sources.filter(source => (group === 'all' || groupOf(source) === group)
     && (status === 'all' || connections[source.id] === status || status === 'connected' && connections[source.id] === 'saved-session')
-    && `${source.name} ${source.category}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
-  const featured = status === 'all' && group === 'all' && !query.trim()
+    && `${source.name} ${source.category}`.toLocaleLowerCase().includes(effectiveQuery.toLocaleLowerCase()))
+  const featured = status === 'all' && group === 'all' && !effectiveQuery
     ? featuredNames.flatMap(name => matching.filter(source => source.name === name)).slice(0, 3) : []
   const remaining = matching.filter(source => !featured.includes(source))
   const groups = groupKeys.filter(key => sources.some(source => groupOf(source) === key))
@@ -104,19 +108,15 @@ export function FeedSourceCatalog({ sources, connections, connectionScopes, acti
     </Button>
   }
   return <section aria-label={t('catalogAll')} className={css.catalog}>
-    <header className={css.catalogHead}>
-      <div className={css.hero}>
-        <span className={css.heroMark}><IconSparkleRegular size={28} /></span>
-        <div><h1>{t('catalogTitle')}</h1><p>{t('catalogIntro')}</p></div>
+    <div className={css.catalogToolbar}>
+      <div className={css.statusTabs} role="group" aria-label={t('catalogConnectionFilter')}>
+        {statuses.map(([value, key]) => <Button key={value} aria-pressed={status === value}
+          onClick={() => { setStatus(value) }}>{t(key)} <span className={css.count}>{totals[value]}</span></Button>)}
       </div>
-      <label className={css.catalogSearch}><span className={css.srOnly}>{t('search')}</span>
+      {externalQuery === undefined && <label className={css.catalogSearch}><span className={css.srOnly}>{t('search')}</span>
         <Input className={css.catalogSearchInput ?? ''} type="search" value={query} placeholder={t('search')} icon={<IconSearchOutlineRegular size={16} />}
           onChange={(event) => { setQuery(event.currentTarget.value) }} />
-      </label>
-    </header>
-    <div className={css.statusTabs} role="group" aria-label={t('catalogConnectionFilter')}>
-      {statuses.map(([value, key]) => <Button key={value} aria-pressed={status === value}
-        onClick={() => { setStatus(value) }}>{t(key)} <span className={css.count}>{totals[value]}</span></Button>)}
+      </label>}
     </div>
     <div className={css.categoryChips} role="group" aria-label={t('catalogCategoryFilter')}>
       <Button variant="outline" aria-pressed={group === 'all'} onClick={() => { setGroup('all') }}>{t('catalogAllCategories')}</Button>
@@ -132,7 +132,7 @@ export function FeedSourceCatalog({ sources, connections, connectionScopes, acti
     </section>}
     {matching.length === 0 && <div className={css.catalogEmpty} role="status">
       <IconSearchOutlineRegular size={28} /><h2>{t('catalogNoMatches')}</h2><p>{t('catalogFilterHint')}</p>
-      <Button variant="outline" onClick={() => { setQuery(''); setGroup('all'); setStatus('all') }}>{t('catalogReset')}</Button>
+      <Button variant="outline" onClick={() => { setQuery(''); setGroup('all'); setStatus('all'); onResetExternalQuery?.() }}>{t('catalogReset')}</Button>
     </div>}
   </section>
 }

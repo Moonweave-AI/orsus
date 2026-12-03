@@ -1,10 +1,11 @@
 // The composer remains in ConversationRoot so switching out of the blank-draft
 // phase does not remount its textarea.
 
-import { useMemo, type RefObject } from 'react'
+import type { RefObject } from 'react'
 import {
-  CantiluneMark, IconChevronDownOutlineRegular, IconFolderCloseRegular, IconFolderOpenRegular, relativeTime, StateDot,
+  IconChevronDownOutlineRegular, IconFolderCloseRegular, lab,
 } from '@moonweaveai/dsh-client-ui-primitives'
+import type { SessionId } from '@moonweaveai/dsh-session/types'
 import { workspaceTitleOf } from '@moonweaveai/dsh-util-workspace-path'
 import type { ConversationContentProps } from '../contract/slots.ts'
 import type { EmptyHeroCopy } from '../contract/empty-hero.ts'
@@ -12,6 +13,56 @@ import css from './HeroShell.module.css'
 
 /** The owner's locale seat type, passed to hero chrome as a plain prop. */
 type HeroTranslate = ConversationContentProps['t']
+
+function FolderGitIcon({ className }: { className?: string | undefined }) {
+  return (
+    <svg className={className} width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="12" cy="13" r="2" />
+      <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
+      <path d="M14 13h3" />
+      <path d="M7 13h3" />
+    </svg>
+  )
+}
+
+function BugIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="m8 2 1.88 1.88" />
+      <path d="M14.12 3.88 16 2" />
+      <path d="M9 7.13v-1a3.003 3.003 0 1 1 6 0v1" />
+      <path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6" />
+      <path d="M12 20v-9" />
+      <path d="M6.53 9C4.6 8.8 3 7.1 3 5" />
+      <path d="M6 13H2" />
+      <path d="M3 21c0-2.1 1.7-3.9 3.8-4" />
+      <path d="M20.97 5c0 2.1-1.6 3.8-3.5 4" />
+      <path d="M22 13h-4" />
+      <path d="M17.2 17c2.1.1 3.8 1.9 3.8 4" />
+    </svg>
+  )
+}
+
+function TestTubeIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M21 7 6.82 21.18a2.83 2.83 0 0 1-3.99-.01a2.83 2.83 0 0 1 0-4L17 3" />
+      <path d="m16 2 6 6" />
+      <path d="M12 16H4" />
+    </svg>
+  )
+}
+
+function FileSearchIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M14 2v4a2 2 0 0 0 2 2h4" />
+      <path d="M4.268 21a2 2 0 0 0 1.727 1H18a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v3" />
+      <path d="m9 18-1.5-1.5" />
+      <circle cx="5" cy="14" r="3" />
+    </svg>
+  )
+}
 
 /**
  * Basename label for the workspace chip (the shared derivation);
@@ -53,8 +104,8 @@ export function WorkspaceChip({ buttonRef, label, menuOpen = false, onClick, t }
       onClick={onClick}
     >
       {label === undefined
-        ? <IconFolderCloseRegular className={css.folder} size={16} />
-        : <IconFolderOpenRegular className={css.folder} size={16} />}
+        ? <IconFolderCloseRegular className={css.folder} size={14} />
+        : <FolderGitIcon className={css.folder} />}
       <span className={css.workspaceLabel}>{label ?? t('hero.chooseWorkspace')}</span>
       <IconChevronDownOutlineRegular className={css.chevron} size={12} />
     </button>
@@ -64,32 +115,58 @@ export function WorkspaceChip({ buttonRef, label, menuOpen = false, onClick, t }
 /** Blank Conversation heading and its brand-mark seat. */
 export type HeroShellProps = Pick<ConversationContentProps, 't' | 'renderSlot'> & {
   task?: EmptyHeroCopy
+  agentName?: string | undefined
+  workspace?: string | undefined
+  sessionId?: SessionId | undefined
 }
 
 /**
  * Render the new Session heading above setup controls and composer.
- * @param props - Locale and brand-mark renderer.
+ * @param props - Locale, optional task copy, workspace label, and slot renderer.
  * @returns The centered hero heading.
  */
-export function HeroShell({ t, renderSlot, task }: HeroShellProps) {
+export function HeroShell({ t, renderSlot, task, agentName, workspace, sessionId }: HeroShellProps) {
+  const workspaceText = workspace ?? t('workspace.defaultName')
+  const defaultHeading = agentName !== undefined
+    ? (
+      <>
+        <h1>{t('hero.headline', { agent: agentName })}</h1>
+        <p>{t('hero.description', { agent: agentName, workspace: workspaceText })}</p>
+      </>
+    )
+    : (
+      <>
+        <h1>{t('hero.defaultHeadline')}</h1>
+        <p>{t('hero.defaultDescription', { workspace: workspaceText })}</p>
+      </>
+    )
   return (
     <div className={css.brand}>
       <span className={css.markHitbox}>
-        {renderSlot('conversation.hero.brand.mark', { size: 36, className: css.mark }, {
-          fallback: <CantiluneMark size={36} className={css.mark} />,
-        })}
+        {renderSlot(
+          'conversation.hero.brand.mark',
+          { size: 48, className: css.mark, ...(sessionId === undefined ? {} : { sessionId }) },
+          { fallback: <lab.BrandMark size={48} className={css.mark} /> },
+        )}
       </span>
-      <h1>{task?.title ?? t('hero.headline')}</h1>
-      <p>{task?.description ?? t('hero.description')}</p>
+      {task !== undefined
+        ? (
+          <>
+            <h1>{task.title}</h1>
+            <p>{task.description}</p>
+          </>
+        )
+        : agentName !== undefined
+          ? defaultHeading
+          : renderSlot('conversation.hero.heading', { workspace: workspaceText }, { fallback: defaultHeading })}
     </div>
   )
 }
 
 const IDEAS = [
-  ['hero.idea1', 'hero.idea1Detail'],
-  ['hero.idea2', 'hero.idea2Detail'],
-  ['hero.idea3', 'hero.idea3Detail'],
-  ['hero.idea4', 'hero.idea4Detail'],
+  ['hero.idea1', BugIcon],
+  ['hero.idea2', TestTubeIcon],
+  ['hero.idea3', FileSearchIcon],
 ] as const
 
 /**
@@ -127,61 +204,20 @@ type HeroActionsProps = Pick<ConversationContentProps, 't' | 'useSessions' | 'us
  * @param props - Action callbacks and catalog selectors.
  * @returns Suggestions and any recent non-archived workspace Sessions.
  */
-export function HeroActions({ t, useSessions, useSessionStatus, useWorkspaces, setDraft, openRecent }: HeroActionsProps) {
-  const workspace = useWorkspaces(value => value)
-  const catalog = useSessions(value => value)
-  const statuses = useSessionStatus(value => value)
-  const recent = useMemo(() => {
-    if (workspace.phase !== 'ready') return []
-    const archived = new Set(workspace.archivedSessionIds)
-    const members = new Set(workspace.items.flatMap(item => item.sessionIds))
-    return catalog.ids
-      .flatMap((id) => {
-        const session = catalog.byId[id]
-        if (session === undefined || session.blank || session.origin === 'subagent'
-          || !members.has(id) || archived.has(id)) return []
-        return [session]
-      })
-      .sort((left, right) => right.updatedAt - left.updatedAt)
-      .slice(0, 3)
-  }, [catalog, workspace])
+export function HeroActions({ t, setDraft }: HeroActionsProps) {
   return (
     <div className={css.actions}>
       <ul className={css.ideas} aria-label={t('hero.suggestions')}>
-        {IDEAS.map(([label, detail]) => (
+        {IDEAS.map(([label, Icon]) => (
           <li key={label}>
             <button type="button" className={css.idea} disabled={setDraft === undefined}
               onClick={() => { setDraft?.(t(label)) }}>
-              <strong>{t(label)}</strong>
-              <span>{t(detail)}</span>
+              <Icon />
+              <span>{t(label)}</span>
             </button>
           </li>
         ))}
       </ul>
-      {recent.length > 0 && (
-        <section className={css.recent} aria-label={t('hero.recent')}>
-          <h2>{t('hero.recent')}</h2>
-          {recent.map((session) => {
-            const status = statuses.get(session.id)
-            const running = status?.running ?? session.running
-            const needsAttention = status?.pendingInteraction !== undefined
-            const age = relativeTime(session.updatedAt, Date.now())
-            return (
-              <button key={session.id} type="button" className={css.recentRow}
-                onClick={() => { openRecent(session.id) }}>
-                <span>{session.displayTitle}</span>
-                {(running || needsAttention) && (
-                  <small data-attention={needsAttention || undefined}>
-                    <StateDot state={needsAttention ? 'warning' : 'ongoing'} size={6} />
-                    {t(needsAttention ? 'session.needsYou' : 'hero.running')}
-                  </small>
-                )}
-                <time dateTime={new Date(session.updatedAt).toISOString()}>{t(`hero.age.${age.unit}`, { n: age.n })}</time>
-              </button>
-            )
-          })}
-        </section>
-      )}
     </div>
   )
 }

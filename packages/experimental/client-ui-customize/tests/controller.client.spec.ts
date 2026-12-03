@@ -40,7 +40,7 @@ describe('CustomizeController', () => {
   const ready = () => ({
     plugin: view('ready', [{ id: 'p', kind: 'plugin', rev: 1 }, { id: 'mcp:c', kind: 'connector', rev: 1 }]),
     skill: view('ready', [skill(), skill({ id: 's2', trashed: true })]),
-    person: view('ready', [{ id: 'a1', kind: 'agent', status: 'active', name: 'Atlas' }, { id: 'a2', kind: 'agent', status: 'retired', name: 'Gone' }, { id: 'h', kind: 'human', status: 'active', name: 'Me' }]),
+    person: view('ready', [{ id: 'a1', kind: 'agent', status: 'active', name: 'Atlas', avatar: 'crown:coral', perms: { p: 'write' } }, { id: 'a2', kind: 'agent', status: 'retired', name: 'Gone' }, { id: 'h', kind: 'human', status: 'active', name: 'Me' }]),
     schedule: view('ready', [{ id: 'sc-1', rev: 1, title: 'Daily brief', owner: 'a1', every: 'Daily 09:00', paused: false }]),
     automation: view('ready', [{ id: 'au-1', rev: 1, title: 'Triage alerts', owner: 'a1', trigger: 'On alert', on: true }]),
     project: view('ready', [{ id: 'proj-1', rev: 1, name: 'Launch', status: 'active' }]),
@@ -48,7 +48,7 @@ describe('CustomizeController', () => {
   it('splits plugins from connectors, live from trashed skills, and names active agents', () => {
     const { store } = fakeStore(ready())
     const model = new CustomizeController(store as never).source.getSnapshot()
-    expect(model).toMatchObject({ status: 'ready', online: true, agents: [{ id: 'a1', name: 'Atlas' }] })
+    expect(model).toMatchObject({ status: 'ready', online: true, agents: [{ id: 'a1', name: 'Atlas', avatar: 'crown:coral', perms: { p: 'write' } }] })
     expect(model.plugins.map(item => item.id)).toEqual(['p'])
     expect(model.connectors.map(item => item.id)).toEqual(['mcp:c'])
     expect(model.skills.map(item => item.id)).toEqual(['s1'])
@@ -86,6 +86,7 @@ describe('CustomizeController', () => {
     await controller.install('p')
     await controller.remove('p')
     await controller.reauth('mcp:c')
+    await controller.setAccess('a1', 'mcp:c', 'write')
     await controller.setSkillOn('s1', false)
     await controller.deleteSkill('s1')
     await controller.restoreSkill('s1')
@@ -95,7 +96,7 @@ describe('CustomizeController', () => {
     await controller.deleteAutomationItem('schedule', 'sc-1')
     await controller.deleteAutomationItem('automation', 'au-1')
     expect(act.mock.calls.map(call => call[0])).toEqual([
-      'setPluginEnabled', 'installPlugin', 'removePlugin', 'reauthConnector', 'updateSkill', 'deleteSkill', 'restoreSkill',
+      'setPluginEnabled', 'installPlugin', 'removePlugin', 'reauthConnector', 'setAccess', 'updateSkill', 'deleteSkill', 'restoreSkill',
       'setSchedulePaused', 'setAutomationOn', 'runNow', 'deleteSchedule', 'deleteAutomation',
     ])
   })

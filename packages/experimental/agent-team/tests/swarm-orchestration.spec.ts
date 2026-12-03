@@ -1,0 +1,843 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { Context } from '@moonweaveai/cordis'
+import AgentLoop from '@moonweaveai/dsh-agent-loop'
+import { mountAgentLoopTestDependencies } from '@moonweaveai/dsh-agent-loop-testkit'
+import { SessionId } from '@moonweaveai/dsh-session'
+import * as JsonlSessionPersistence from '@moonweaveai/dsh-session-persistence-jsonl'
+import SubagentService from '@moonweaveai/dsh-subagent'
+import * as SubagentFork from '@moonweaveai/dsh-subagent-fork-in-process'
+import * as SubagentSpawn from '@moonweaveai/dsh-subagent-spawn-in-process'
+import { MockAdapter, textResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
+import { mountWorkingDirectoryFixture } from '../../../subagent/subagent/tests/working-directory-fixture.ts'
+import TeamService from '../src/index.ts'
+import { teamProjectionDefinition } from '../src/projection.ts'
+import { TestSessionQuery } from './test-session-query.ts'
+
+const SIGNAL = new AbortController().signal
+const roots: string[] = []
+const contexts: Context[] = []
+
+afterEach(async () => {
+  for (const ctx of contexts.splice(0).reverse()) await ctx.fiber.dispose()
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
+})
+
+async function setup(script: ConstructorParameters<typeof MockAdapter>[0]) {
+  const ctx = new Context()
+  contexts.push(ctx)
+  await mountAgentLoopTestDependencies(ctx)
+  await mountWorkingDirectoryFixture(ctx)
+  const storageRoot = mkdtempSync(join(tmpdir(), 'dsh-swarm-'))
+  roots.push(storageRoot)
+  await ctx.plugin(JsonlSessionPersistence, { root: storageRoot })
+  await ctx.plugin(TestSessionQuery)
+  await ctx.plugin(AgentLoop, { agents: [] })
+  await ctx.plugin(SubagentService)
+  await ctx.plugin(SubagentSpawn, { providerName: 'spawn' })
+  await ctx.plugin(SubagentFork, { providerName: 'fork' })
+  await ctx.plugin(TeamService)
+  const adapter = new MockAdapter(script)
+  ctx.llm.registerAdapter(['mock'], adapter)
+  const lead = await ctx.agentLoop.create(SessionId('swarm-lead'), { provider: 'mock', model: 'mock' })
+  return { ctx, lead, adapter }
+}
+
+describe('Agent Teams swarm orchestration and context engineering', () => {
+  it('fans out a parallel DAG wave, unlocks blocked downstream tasks, and settles the wave on completion', async () => {
+    const { ctx, lead } = await setup([textResponse('api done'), textResponse('ui done')])
+    const dispatched = await ctx.agentTeams.dispatchWave(lead, {
+      label: 'Wave 1 Refactor',
+      freshProvider: 'spawn',
+      forkProvider: 'fork',
+      signal: SIGNAL,
+      tasks: [
+        {
+          id: 'api',
+          role: 'api-worker',
+          objective: 'Refactor gateway token checks',
+          writeScope: ['packages/api/auth'],
+          contextPacket: {
+            constraints: ['Preserve wire compatibility'],
+            keyFacts: ['14 existing rejection tests'],
+            artifactPaths: ['packages/api/auth/src/index.ts'],
+            tokenBudget: 3500,
+            droppedNoiseSummary: 'Omitted 12 UI styling messages',
+          },
+        },
+        {
+          id: 'ui',
+          role: 'ui-worker',
+          objective: 'Build swarm observatory views',
+          writeScope: ['packages/client/swarm'],
+        },
+        {
+          id: 'verify',
+          role: 'qa-worker',
+          objective: 'Run end-to-end contract tests',
+          dependsOn: ['api', 'ui'],
+          writeScope: ['packages/tests/e2e'],
+        },
+      ],
+    })
+
+    expect(dispatched.wave.status).toBe('running')
+    expect(dispatched.wave.memberNames.sort()).toEqual(['api-worker', 'ui-worker'])
+    expect(dispatched.spawnedMembers.map(member => member.name).sort()).toEqual(['api-worker', 'ui-worker'])
+    expect(dispatched.blockedTaskIds).toEqual([dispatched.taskIdMap['verify']])
+    expect(dispatched.synthesisSummary).toContain('Wave 1 Refactor')
+
+    const apiTaskId = dispatched.taskIdMap['api']!
+    const uiTaskId = dispatched.taskIdMap['ui']!
+    const verifyTaskId = dispatched.taskIdMap['verify']!
+
+    // Blocked downstream task starts not ready and unlocks automatically once both blockers complete.
+    expect(ctx.agentTeams.getTask(lead, verifyTaskId)).toMatchObject({
+      status: 'pending',
+      ready: false,
+      blockedBy: [apiTaskId, uiTaskId],
+    })
+
+    const apiCurrent = ctx.agentTeams.getTask(lead, apiTaskId)
+    await ctx.agentTeams.updateTask(lead, {
+      taskId: apiTaskId,
+      expectedRevision: apiCurrent.revision,
+      action: 'complete',
+    })
+    expect(ctx.agentTeams.getTask(lead, verifyTaskId).ready).toBe(false)
+
+    const uiCurrent = ctx.agentTeams.getTask(lead, uiTaskId)
+    await ctx.agentTeams.updateTask(lead, {
+      taskId: uiTaskId,
+      expectedRevision: uiCurrent.revision,
+      action: 'complete',
+    })
+    expect(ctx.agentTeams.getTask(lead, verifyTaskId).ready).toBe(true)
+
+    const verifyClaimed = await ctx.agentTeams.updateTask(lead, {
+      taskId: verifyTaskId,
+      expectedRevision: ctx.agentTeams.getTask(lead, verifyTaskId).revision,
+      action: 'claim',
+    })
+    await ctx.agentTeams.updateTask(lead, {
+      taskId: verifyTaskId,
+      expectedRevision: verifyClaimed.revision,
+      action: 'complete',
+    })
+
+    const projection = ctx.sessionProjections.snapshot(lead.session).values.agentTeam!
+    expect(teamProjectionDefinition.wire.viewSchema.parse(projection)).toEqual(projection)
+    expect(projection.waves?.find(wave => wave.id === dispatched.wave.id)?.status).toBe('completed')
+    expect(projection.handoffs).toHaveLength(2)
+    expect(projection.spans?.some(span => span.kind === 'synthesis')).toBe(true)
+    expect(projection.stateTransitions?.length).toBeGreaterThanOrEqual(4)
+
+    for (const member of dispatched.spawnedMembers) {
+      await vi.waitFor(() => { expect(ctx.agents.get(member.id)).toBeUndefined() }, { timeout: 5_000 })
+    }
+  })
+
+  it('rejects cyclic and missing wave dependencies before mutating the board', async () => {
+    const { ctx, lead } = await setup([])
+    await expect(ctx.agentTeams.dispatchWave(lead, {
+      freshProvider: 'spawn',
+      forkProvider: 'fork',
+      signal: SIGNAL,
+      tasks: [
+        { id: 'a', role: 'worker-a', objective: 'step a', dependsOn: ['b'] },
+        { id: 'b', role: 'worker-b', objective: 'step b', dependsOn: ['a'] },
+      ],
+    })).rejects.toThrow(/cycle/u)
+
+    await expect(ctx.agentTeams.dispatchWave(lead, {
+      freshProvider: 'spawn',
+      forkProvider: 'fork',
+      signal: SIGNAL,
+      tasks: [
+        { id: 'a', role: 'worker-a', objective: 'step a', dependsOn: ['missing-task'] },
+      ],
+    })).rejects.toThrow(/not found/u)
+
+    expect(ctx.agentTeams.listTasks(lead)).toEqual([])
+  })
+
+  it('records structured ContextPacket handoffs with compression metadata and delivers isolated prompts', async () => {
+    const { ctx, lead, adapter } = await setup([
+      textResponse('initial ok'),
+      textResponse('lead settled'),
+      textResponse('handoff ok'),
+      textResponse('lead settled 2'),
+    ])
+    const spawned = await ctx.agentTeams.spawnTeammate(lead, {
+      name: 'reviewer',
+      description: 'Code reviewer',
+      prompt: [{ type: 'text', text: 'Stand by for review.' }],
+      context: 'fresh',
+      provider: 'spawn',
+      signal: SIGNAL,
+    })
+    await vi.waitFor(() => { expect(ctx.agents.get(spawned.member.id)).toBeUndefined() }, { timeout: 5_000 })
+    await lead.whenIdle()
+
+    const handoff = await ctx.agentTeams.handoffTeammate(lead, {
+      target: 'reviewer',
+      objective: 'Verify auth error mapping without breaking wire compatibility',
+      constraints: ['No new external packages', 'Keep strict TypeScript'],
+      keyFacts: ['verify.ts has 14 rejection tests'],
+      artifactPaths: ['packages/api/auth/src/verify.ts'],
+      openQuestions: ['Should expired tokens emit 401 or 403?'],
+      tokenBudget: 3000,
+      droppedNoiseSummary: 'Dropped 22 raw debug logs',
+      signal: SIGNAL,
+    })
+
+    expect(handoff.handoff.fromAgent).toBe('lead')
+    expect(handoff.handoff.toAgent).toBe('reviewer')
+    expect(handoff.handoff.packet.compressionRatio).toBeGreaterThan(0)
+    expect(handoff.handoff.packet.compressionRatio).toBeLessThanOrEqual(1)
+    expect(handoff.handoff.packet.droppedNoiseSummary).toBe('Dropped 22 raw debug logs')
+
+    const reviewerRequests = () => adapter.requests.filter(req => req.sessionId === spawned.member.id)
+    await vi.waitFor(() => { expect(reviewerRequests().length).toBeGreaterThanOrEqual(2) }, { timeout: 5_000 })
+    const secondPrompt = JSON.stringify(reviewerRequests().at(-1)?.messages ?? [])
+    expect(secondPrompt).toContain('Verify auth error mapping')
+    expect(secondPrompt).toContain('No new external packages')
+    await vi.waitFor(() => { expect(ctx.agents.get(spawned.member.id)).toBeUndefined() }, { timeout: 5_000 })
+
+    const projection = ctx.sessionProjections.snapshot(lead.session).values.agentTeam!
+    expect(projection.handoffs).toContainEqual(expect.objectContaining({
+      id: handoff.handoff.id,
+      fromAgent: 'lead',
+      toAgent: 'reviewer',
+    }))
+
+    await expect(ctx.agentTeams.handoffTeammate(lead, {
+      target: 'lead',
+      objective: 'self handoff forbidden',
+      signal: SIGNAL,
+    })).rejects.toThrow(/cannot hand off to itself/u)
+  })
+
+  it('persists, deduplicates, links, and queries shared Blackboard / Memory Graph insights', async () => {
+    const { ctx, lead } = await setup([])
+    const decision = await ctx.agentTeams.recordInsight(lead, {
+      key: 'arch.stateless-hmac',
+      kind: 'decision',
+      summary: 'Use stateless HMAC token checks to eliminate shared lock contention.',
+      confidence: 0.95,
+      tags: ['auth', 'perf'],
+      linksTo: ['risk.shared-schema'],
+    })
+    expect(decision.revision).toBe(1)
+
+    const updated = await ctx.agentTeams.recordInsight(lead, {
+      key: 'arch.stateless-hmac',
+      kind: 'decision',
+      summary: 'Use stateless HMAC-SHA256 token checks with constant-time compare.',
+      confidence: 0.98,
+      tags: ['auth', 'perf', 'security'],
+      linksTo: ['risk.shared-schema'],
+    })
+    expect(updated.id).toBe(decision.id)
+    expect(updated.revision).toBe(2)
+
+    await ctx.agentTeams.recordInsight(lead, {
+      key: 'risk.shared-schema',
+      kind: 'risk',
+      summary: 'packages/shared/schema.ts is touched by both API and E2E branches.',
+      tags: ['dag', 'scope'],
+      linksTo: ['arch.stateless-hmac'],
+    })
+
+    expect(ctx.agentTeams.queryMemory(lead, { kind: 'decision' })).toHaveLength(1)
+    expect(ctx.agentTeams.queryMemory(lead, { tag: 'security' })[0]?.key).toBe('arch.stateless-hmac')
+    expect(ctx.agentTeams.queryMemory(lead, { search: 'schema.ts' })[0]?.key).toBe('risk.shared-schema')
+
+    const projection = ctx.sessionProjections.snapshot(lead.session).values.agentTeam!
+    expect(projection.insights).toHaveLength(2)
+    expect(teamProjectionDefinition.wire.viewSchema.parse(projection)).toEqual(projection)
+  })
+
+  it('binds Lead and spawned Swarm teammates to canonical Org Residents when Org services are mounted', async () => {
+    const { ctx, lead } = await setup([textResponse('nova done'), textResponse('architect done')])
+    const fakeResidents = [
+      {
+        id: 'nova',
+        name: 'Nova',
+        state: 'active',
+        charter: {
+          role: { title: 'Workspace Lead' },
+          purpose: 'Coordinate product engineering waves',
+          capabilities: { model: 'mock/nova-lead', systemPrompt: 'Keep outputs structured and concise.' },
+        },
+      },
+      {
+        id: 'fe-arch',
+        name: '前端架构师',
+        state: 'active',
+        charter: {
+          role: { title: 'Frontend Architect' },
+          purpose: 'Design Affect-UI surfaces',
+          capabilities: { model: 'mock/fe-model', systemPrompt: 'Preserve visual token fidelity.' },
+        },
+      },
+    ]
+    ctx.provide('residents' as never, {
+      get: (id: string) => fakeResidents.find(item => item.id === id),
+      list: () => fakeResidents,
+    } as never)
+    ctx.provide('residentBindings' as never, {
+      boundResidentId: (sessionId: SessionId) => (sessionId === lead.id ? 'nova' : undefined),
+    } as never)
+    ctx.provide('org' as never, {
+      circles: () => [{ id: 'team-product', name: 'Product Core', coordinatorRole: 'role-coord' }],
+      roles: () => [
+        { id: 'role-coord', circleId: 'team-product', name: 'Coordinator' },
+        { id: 'role-lead', circleId: 'team-product', name: 'Tech Lead' },
+        { id: 'role-fe', circleId: 'team-product', name: 'Frontend Architect' },
+      ],
+      assignments: (roleId: string) => {
+        if (roleId === 'role-coord') return [{ roleId, member: { kind: 'human', principal: 'owner-demo' } }]
+        if (roleId === 'role-lead') return [{ roleId, member: { kind: 'agent', resident: 'nova' } }]
+        if (roleId === 'role-fe') return [{ roleId, member: { kind: 'agent', resident: 'fe-arch' } }]
+        return []
+      },
+    } as never)
+
+    const initialMembers = ctx.agentTeams.listMembers(lead)
+    expect(initialMembers[0]).toMatchObject({
+      name: 'lead',
+      role: 'lead',
+      residentId: 'nova',
+      displayName: 'Nova',
+      roleTitle: 'Tech Lead',
+      teamId: 'team-product',
+      teamName: 'Product Core',
+      ownerId: 'owner-demo',
+      avatarSeed: 'nova',
+    })
+
+    const dispatched = await ctx.agentTeams.dispatchWave(lead, {
+      label: 'Org Unified Wave',
+      freshProvider: 'spawn',
+      forkProvider: 'fork',
+      signal: SIGNAL,
+      tasks: [
+        {
+          id: 't1',
+          role: 'Frontend Architect',
+          residentId: 'fe-arch',
+          objective: 'Build unified Affect-UI cards',
+        },
+      ],
+    })
+    expect(dispatched.spawnedMembers[0]).toMatchObject({
+      name: 'fe-arch',
+      residentId: 'fe-arch',
+      displayName: '前端架构师',
+      roleTitle: 'Frontend Architect',
+      teamId: 'team-product',
+      teamName: 'Product Core',
+      ownerId: 'owner-demo',
+      avatarSeed: 'fe-arch',
+    })
+
+    const projection = ctx.sessionProjections.snapshot(lead.session).values.agentTeam!
+    expect(projection.members[0]).toMatchObject({
+      name: 'lead',
+      residentId: 'nova',
+      displayName: 'Nova',
+      teamName: 'Product Core',
+    })
+    expect(projection.members[1]).toMatchObject({
+      name: 'fe-arch',
+      residentId: 'fe-arch',
+      displayName: '前端架构师',
+      roleTitle: 'Frontend Architect',
+      teamName: 'Product Core',
+    })
+    expect(teamProjectionDefinition.wire.viewSchema.parse(projection)).toEqual(projection)
+
+    const feAgentId = dispatched.spawnedMembers[0]!.id
+    await vi.waitFor(() => { expect(ctx.agents.get(feAgentId)).toBeUndefined() }, { timeout: 5_000 })
+  })
+
+  it('falls back to workspaceDomain for Lead identity, uses human-readable slugs for UUID residents, inherits Lead model/selection, and settles worker spans with real tokens', async () => {
+    const { ctx, lead } = await setup([
+      [
+        { type: 'block-start', index: 0, blockType: 'text' },
+        { type: 'text-delta', index: 0, text: 'worker complete' },
+        { type: 'block-end', index: 0, block: { type: 'text', text: 'worker complete' } },
+        { type: 'usage', usage: { inputTokens: 320, outputTokens: 145 } },
+        { type: 'finish', reason: { kind: 'stop' } },
+      ],
+      textResponse('lead settled'),
+    ])
+    const uuidResident = {
+      id: '765a6ed3-5a9d-4c6f-a312-9f4e2a8c1234',
+      name: 'test role',
+      state: 'active',
+      charter: {
+        role: { title: 'QA Specialist' },
+        capabilities: { model: 'mock/deepseek-flash' },
+      },
+    }
+    const leadResident = {
+      id: '11111111-2222-3333-4444-555555555555',
+      name: '公子智',
+      state: 'active',
+      charter: {
+        role: { title: 'Lead Architect' },
+        capabilities: { model: 'mock/deepseek-flash' },
+      },
+    }
+    ctx.provide('residents' as never, {
+      get: (id: string) => [leadResident, uuidResident].find(item => item.id === id),
+      list: () => [leadResident, uuidResident],
+    } as never)
+    ctx.provide('spaceRegistry' as never, {
+      listSpaces: () => [{ id: 'space-1' }],
+    } as never)
+    ctx.provide('workspaceDomain' as never, {
+      query: (kind: string) => (kind === 'session'
+        ? { items: [{ id: 'ses_1', sessionId: lead.id, agent: leadResident.id, status: 'idle' }] }
+        : { items: [] }),
+    } as never)
+
+    // User switches the Lead session model explicitly to gpt-4o-mini.
+    lead.session.append('model/selection', { provider: 'mock', model: 'gpt-4o-mini' } as never)
+
+    const members = ctx.agentTeams.listMembers(lead)
+    expect(members[0]).toMatchObject({
+      name: 'lead',
+      residentId: leadResident.id,
+      displayName: '公子智',
+      model: 'mock/gpt-4o-mini',
+    })
+
+    const dispatched = await ctx.agentTeams.dispatchWave(lead, {
+      label: 'Model Inheritance Wave',
+      freshProvider: 'spawn',
+      forkProvider: 'fork',
+      signal: SIGNAL,
+      tasks: [
+        {
+          id: 't1',
+          role: 'QA Specialist',
+          title: 'Verify live tokens',
+          residentId: uuidResident.id,
+          objective: 'A very long objective prompt that should stay in description instead of polluting span labels with hundreds of characters of prose.',
+        },
+      ],
+    })
+
+    expect(dispatched.spawnedMembers[0]).toMatchObject({
+      name: 'test-role',
+      residentId: uuidResident.id,
+      displayName: 'test role',
+      model: 'mock/gpt-4o-mini',
+    })
+    expect(dispatched.tasks[0]?.subject).toBe('Verify live tokens')
+
+    const workerId = dispatched.spawnedMembers[0]!.id
+    await vi.waitFor(() => { expect(ctx.agents.get(workerId)).toBeUndefined() }, { timeout: 5_000 })
+
+    await vi.waitFor(() => {
+      const projection = ctx.sessionProjections.snapshot(lead.session).values.agentTeam!
+      const waveSpan = projection.spans?.find(span => span.kind === 'orchestrator')
+      const workerSpan = projection.spans?.find(span => span.kind === 'worker')
+      expect(waveSpan?.status).toBe('ok')
+      expect(workerSpan).toMatchObject({
+        agentName: 'test role',
+        label: 'Verify live tokens',
+        status: 'ok',
+        tokenIn: 320,
+        tokenOut: 145,
+      })
+      expect(workerSpan?.durationMs).toBeGreaterThanOrEqual(1)
+      expect(projection.stateTransitions?.some(tr => tr.agentName === 'test-role' && tr.to === 'done')).toBe(true)
+    }, { timeout: 5_000 })
+  })
+
+  it('never assigns the Lead residentId to a child teammate, picks unclaimed Org residents first, then disambiguates from description and projects description', async () => {
+    const { ctx, lead } = await setup([
+      textResponse('reassigned resident done'),
+      textResponse('specialized worker done'),
+      textResponse('direct spawn done'),
+    ])
+    const leadResident = {
+      id: 'res-lead-only',
+      name: 'test role',
+      state: 'active',
+      charter: {
+        role: { title: 'Lead Coordinator' },
+        capabilities: { model: 'mock/lead-model' },
+      },
+    }
+    const helperResident = {
+      id: 'res-helper-2',
+      name: 'Nova Helper',
+      state: 'active',
+      charter: {
+        role: { title: 'Research Partner' },
+        capabilities: { model: 'mock/helper-model' },
+      },
+    }
+    ctx.provide('residents' as never, {
+      get: (id: string) => [leadResident, helperResident].find(item => item.id === id),
+      list: () => [leadResident, helperResident],
+    } as never)
+    ctx.provide('residentBindings' as never, {
+      boundResidentId: (sessionId: SessionId) => (sessionId === lead.id ? leadResident.id : undefined),
+    } as never)
+
+    // Wave with 2 tasks that both collide with the Lead's residentId:
+    // Task 1 should pick the unclaimed active Org Resident (Nova Helper);
+    // Task 2 has no unclaimed Org Residents left, so it clears orgIdentity and uses concise description label.
+    const dispatched = await ctx.agentTeams.dispatchWave(lead, {
+      label: 'Non-Overlapping Wave',
+      freshProvider: 'spawn',
+      forkProvider: 'fork',
+      signal: SIGNAL,
+      tasks: [
+        {
+          id: 't1',
+          role: '调研助手：收集公开资料',
+          residentId: leadResident.id,
+          displayName: leadResident.name,
+          objective: 'Collect public release schedule',
+        },
+        {
+          id: 't2',
+          role: '夏季新番研究员：调查并整理2026年夏季新番清单',
+          residentId: leadResident.id,
+          displayName: leadResident.name,
+          objective: 'Compile 2026 summer anime catalog',
+        },
+      ],
+    })
+
+    expect(dispatched.spawnedMembers).toHaveLength(2)
+    const first = dispatched.spawnedMembers[0]!
+    const second = dispatched.spawnedMembers[1]!
+
+    expect(first.residentId).toBe(helperResident.id)
+    expect(first.residentId).not.toBe(leadResident.id)
+    expect(first.displayName).toBe('Nova Helper')
+
+    expect(second.residentId).toBeUndefined()
+    expect(second.displayName).toBe('夏季新番研究员')
+    expect(second.name).not.toBe('lead')
+    expect(second.name).not.toBe('test-role')
+
+    // Direct spawnTeammate colliding with Lead when no unclaimed Org residents remain
+    const direct = await ctx.agentTeams.spawnTeammate(lead, {
+      name: 'test-role',
+      description: '口碑数据汇总员：对比评分与讨论热度',
+      prompt: [{ type: 'text', text: 'Summarize review scores' }],
+      context: 'fresh',
+      provider: 'spawn',
+      residentId: leadResident.id,
+      displayName: leadResident.name,
+      signal: SIGNAL,
+    })
+    expect(direct.member.residentId).toBeUndefined()
+    expect(direct.member.name).toBe('test-role-worker-1')
+    expect(direct.member.displayName).toBe('口碑数据汇总员')
+
+    const projection = ctx.sessionProjections.snapshot(lead.session).values.agentTeam!
+    expect(teamProjectionDefinition.wire.viewSchema.parse(projection)).toEqual(projection)
+    expect(projection.members[0]?.residentId).toBe(leadResident.id)
+    expect(projection.members.slice(1).every(m => m.residentId !== leadResident.id)).toBe(true)
+    expect(projection.members.find(m => m.id === second.id)?.description).toBe('夏季新番研究员：调查并整理2026年夏季新番清单')
+    expect(projection.members.find(m => m.id === direct.member.id)?.description).toBe('口碑数据汇总员：对比评分与讨论热度')
+    expect(projection.handoffs?.every(ho => ho.fromAgent !== ho.toAgent)).toBe(true)
+
+    for (const member of [...dispatched.spawnedMembers, direct.member]) {
+      await vi.waitFor(() => { expect(ctx.agents.get(member.id)).toBeUndefined() }, { timeout: 5_000 })
+    }
+  })
+
+  it('settles all worker spans and closes the wave automatically once all dispatched workers complete without manual task completion', async () => {
+    const { ctx, lead } = await setup([
+      textResponse('summer anime done'),
+      textResponse('autumn anime done'),
+      textResponse('lead settled 1'),
+      textResponse('lead settled 2'),
+    ])
+    const dispatched = await ctx.agentTeams.dispatchWave(lead, {
+      label: 'Auto-Settle Parallel Wave',
+      freshProvider: 'spawn',
+      forkProvider: 'fork',
+      signal: SIGNAL,
+      tasks: [
+        { id: 'summer', role: 'summer-researcher', title: '2026 夏番', objective: 'Research summer season' },
+        { id: 'autumn', role: 'autumn-researcher', title: '2026 秋番', objective: 'Research autumn season' },
+      ],
+    })
+
+    for (const member of dispatched.spawnedMembers) {
+      await vi.waitFor(() => { expect(ctx.agents.get(member.id)).toBeUndefined() }, { timeout: 5_000 })
+    }
+
+    await vi.waitFor(() => {
+      const projection = ctx.sessionProjections.snapshot(lead.session).values.agentTeam!
+      expect(teamProjectionDefinition.wire.viewSchema.parse(projection)).toEqual(projection)
+      expect(projection.spans?.every(span => span.status !== 'running')).toBe(true)
+      expect(projection.spans?.every(span => span.endMs !== undefined && (span.durationMs ?? 0) >= 1)).toBe(true)
+      const wave = projection.waves?.find(candidate => candidate.id === dispatched.wave.id)
+      expect(wave?.status).toBe('completed')
+      expect(wave?.endedAt).toBeGreaterThanOrEqual(wave?.startedAt ?? 0)
+      expect(projection.stateTransitions?.some(tr => tr.agentName === 'lead' && tr.to === 'done')).toBe(true)
+    }, { timeout: 5_000 })
+  })
+
+  it('settles failed worker spans with error status and marks the wave failed when a child run errors', async () => {
+    const { ctx, lead } = await setup([
+      () => { throw new Error('worker crashed') },
+      textResponse('lead acknowledged failure'),
+    ])
+    const dispatched = await ctx.agentTeams.dispatchWave(lead, {
+      label: 'Failing Worker Wave',
+      freshProvider: 'spawn',
+      forkProvider: 'fork',
+      signal: SIGNAL,
+      tasks: [
+        { id: 'fail-task', role: 'failing-worker', title: 'Failing task', objective: 'Trigger worker error' },
+      ],
+    })
+
+    for (const member of dispatched.spawnedMembers) {
+      await vi.waitFor(() => { expect(ctx.agents.get(member.id)).toBeUndefined() }, { timeout: 5_000 })
+    }
+
+    await vi.waitFor(() => {
+      const projection = ctx.sessionProjections.snapshot(lead.session).values.agentTeam!
+      expect(teamProjectionDefinition.wire.viewSchema.parse(projection)).toEqual(projection)
+      const workerSpan = projection.spans?.find(span => span.kind === 'worker')
+      expect(workerSpan?.status).toBe('error')
+      expect(workerSpan?.endMs).toBeGreaterThanOrEqual(workerSpan?.startMs ?? 0)
+      const wave = projection.waves?.find(candidate => candidate.id === dispatched.wave.id)
+      expect(wave?.status).toBe('failed')
+      expect(wave?.endedAt).toBeGreaterThanOrEqual(wave?.startedAt ?? 0)
+    }, { timeout: 5_000 })
+  })
+
+  it('auto-provisions a durable Org Resident with Lead-capped least-privilege permissions and registers residentBindings when spawning an unmatched specialist', async () => {
+    const { ctx, lead } = await setup([textResponse('specialist done'), textResponse('lead settled')])
+    const createdResidents: Array<{
+      readonly id: string
+      readonly name: string
+      readonly state: string
+      readonly tags?: readonly string[]
+      readonly charter?: {
+        readonly role?: { readonly title?: string }
+        readonly purpose?: string
+        readonly personaPage?: { readonly spaceId?: string; readonly pageId?: string }
+        readonly capabilities?: {
+          readonly model?: string
+          readonly systemPrompt?: string
+          readonly pluginPermissions?: Readonly<Record<string, 'read' | 'ask' | 'write'>>
+        }
+      }
+    }> = [
+      {
+        id: 'res-lead-nova',
+        name: 'Nova Lead',
+        state: 'active',
+        charter: {
+          role: { title: 'Workspace Lead' },
+          purpose: 'Coordinate engineering waves',
+          personaPage: { spaceId: 'space-main', pageId: 'page-nova' },
+          capabilities: {
+            model: 'mock/lead-pro',
+            systemPrompt: 'Lead prompt',
+            pluginPermissions: {
+              files: 'write',
+              web: 'read',
+              shell: 'write',
+              agents: 'write',
+              '@moonweaveai/dsh-experimental-tool-agent-team': 'write',
+              '@moonweaveai/dsh-tool-present': 'read',
+            },
+          },
+        },
+      },
+    ]
+
+    const createSpy = vi.fn((payload: {
+      readonly name: string
+      readonly tags: readonly string[]
+      readonly spaceId?: string
+      readonly charter: {
+        readonly role?: { readonly title: string }
+        readonly purpose: string
+        readonly capabilities: {
+          readonly model?: string
+          readonly systemPrompt: string
+          readonly pluginPermissions: Readonly<Record<string, 'read' | 'ask' | 'write'>>
+        }
+      }
+    }) => {
+      const resident = {
+        id: `res-spec-${createdResidents.length}`,
+        name: payload.name,
+        state: 'active',
+        tags: payload.tags,
+        charter: {
+          ...payload.charter.role === undefined ? {} : { role: payload.charter.role },
+          purpose: payload.charter.purpose,
+          personaPage: { spaceId: payload.spaceId ?? 'space-main', pageId: `page-${createdResidents.length}` },
+          capabilities: {
+            ...payload.charter.capabilities.model === undefined ? {} : { model: payload.charter.capabilities.model },
+            systemPrompt: payload.charter.capabilities.systemPrompt,
+            pluginPermissions: payload.charter.capabilities.pluginPermissions,
+          },
+        },
+      }
+      createdResidents.push(resident)
+      return resident
+    })
+
+    const boundSessions = new Map<SessionId, string>()
+    const registerSessionBinding = vi.fn((sessionId: SessionId, residentId: string) => {
+      boundSessions.set(sessionId, residentId)
+      return () => {
+        if (boundSessions.get(sessionId) === residentId) boundSessions.delete(sessionId)
+      }
+    })
+
+    ctx.provide('residents' as never, {
+      get: (id: string) => createdResidents.find(item => item.id === id),
+      list: () => createdResidents,
+      create: createSpy,
+    } as never)
+    ctx.provide('residentBindings' as never, {
+      boundResidentId: (sessionId: SessionId) => (
+        sessionId === lead.id ? 'res-lead-nova' : boundSessions.get(sessionId)
+      ),
+      registerSessionBinding,
+    } as never)
+
+    const spawned = await ctx.agentTeams.spawnTeammate(lead, {
+      name: 'summer-anime-researcher',
+      description: '夏季新番研究员：调查并整理 2026 夏季新番清单',
+      prompt: [{ type: 'text', text: 'Collect 2026 summer anime release schedule and studios.' }],
+      context: 'fresh',
+      provider: 'spawn',
+      signal: SIGNAL,
+    })
+
+    expect(createSpy).toHaveBeenCalledOnce()
+    const createdInput = createSpy.mock.calls[0]![0]
+    expect(createdInput.name).toBe('夏季新番研究员')
+    expect(createdInput.tags).toContain('team-specialist')
+    expect(createdInput.spaceId).toBe('space-main')
+    expect(createdInput.charter.capabilities.model).toBe('mock/lead-pro')
+    // Least-privilege permissions strictly capped by Lead (never exceeding Lead and never granting `agents`).
+    expect(createdInput.charter.capabilities.pluginPermissions).toEqual({
+      files: 'read',
+      web: 'read',
+      shell: 'ask',
+      '@moonweaveai/dsh-experimental-tool-agent-team': 'write',
+      '@moonweaveai/dsh-tool-present': 'read',
+    })
+    expect(createdInput.charter.capabilities.pluginPermissions['agents']).toBeUndefined()
+
+    expect(spawned.member.residentId).toBe('res-spec-1')
+    expect(spawned.member.displayName).toBe('夏季新番研究员')
+    expect(registerSessionBinding).toHaveBeenCalledWith(spawned.member.id, 'res-spec-1')
+
+    const projection = ctx.sessionProjections.snapshot(lead.session).values.agentTeam!
+    expect(projection.members.find(m => m.id === spawned.member.id)).toMatchObject({
+      residentId: 'res-spec-1',
+      displayName: '夏季新番研究员',
+    })
+
+    await vi.waitFor(() => { expect(ctx.agents.get(spawned.member.id)).toBeUndefined() }, { timeout: 5_000 })
+  })
+
+  it('auto-provisions specialists through workspaceDomain createAgent when residents.create is absent', async () => {
+    const { ctx, lead } = await setup([textResponse('domain specialist done')])
+    const residentsList: Array<{
+      readonly id: string
+      readonly name: string
+      readonly state: string
+      readonly charter: {
+        readonly personaPage: { readonly spaceId: string; readonly pageId: string }
+        readonly capabilities: {
+          readonly model: string
+          readonly pluginPermissions: Readonly<Record<string, 'read' | 'ask' | 'write'>>
+        }
+      }
+    }> = [
+      {
+        id: 'res-lead-1',
+        name: 'Nova',
+        state: 'active',
+        charter: {
+          personaPage: { spaceId: 'space-org', pageId: 'page-lead' },
+          capabilities: {
+            model: 'mock/lead-model',
+            pluginPermissions: { web: 'read', files: 'ask' },
+          },
+        },
+      },
+    ]
+    const actSpy = vi.fn(async (action: string, input: Record<string, unknown>) => {
+      if (action !== 'createAgent') return { ok: false }
+      const id = 'res-domain-spec'
+      residentsList.push({
+        id,
+        name: String(input['name']),
+        state: 'active',
+        charter: {
+          personaPage: { spaceId: 'space-org', pageId: 'page-spec' },
+          capabilities: {
+            model: typeof input['model'] === 'string' ? input['model'] : 'mock/lead-model',
+            pluginPermissions: (input['perms'] as Record<string, 'read' | 'ask' | 'write'>) ?? {},
+          },
+        },
+      })
+      return { ok: true, value: id }
+    })
+
+    ctx.provide('residents' as never, {
+      get: (id: string) => residentsList.find(item => item.id === id),
+      list: () => residentsList,
+    } as never)
+    ctx.provide('residentBindings' as never, {
+      boundResidentId: (sessionId: SessionId) => (sessionId === lead.id ? 'res-lead-1' : undefined),
+    } as never)
+    ctx.provide('spaceRegistry' as never, {
+      listSpaces: () => [{ id: 'space-org' }],
+      listMembers: () => [{ principalId: 'owner-1', role: 'owner', status: 'active' }],
+    } as never)
+    ctx.provide('workspaceDomain' as never, {
+      query: () => ({ items: [] }),
+      act: actSpy,
+    } as never)
+
+    const spawned = await ctx.agentTeams.spawnTeammate(lead, {
+      name: 'market-analyst',
+      description: '市场情报分析师：整理竞品动态',
+      prompt: [{ type: 'text', text: 'Summarize competitor launches.' }],
+      context: 'fresh',
+      provider: 'spawn',
+      signal: SIGNAL,
+    })
+
+    expect(actSpy).toHaveBeenCalledWith(
+      'createAgent',
+      expect.objectContaining({
+        name: '市场情报分析师',
+        perms: { web: 'read', files: 'read' },
+      }),
+      { kind: 'human', id: 'owner-1', spaceId: 'space-org' },
+    )
+    expect(spawned.member.residentId).toBe('res-domain-spec')
+    await vi.waitFor(() => { expect(ctx.agents.get(spawned.member.id)).toBeUndefined() }, { timeout: 5_000 })
+  })
+})

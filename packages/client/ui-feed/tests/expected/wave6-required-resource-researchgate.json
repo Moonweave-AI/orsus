@@ -2,7 +2,7 @@
   "source": "ResearchGate",
   "flow": "F2",
   "before": {
-    "flowLabel": "F2 Following or subscriptions · Resource required",
+    "flowLabel": "Following · Resource required",
     "resourceLabel": "Followed profile, question, or journal URL",
     "readDisabled": true
   },

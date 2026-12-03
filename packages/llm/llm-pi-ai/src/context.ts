@@ -64,6 +64,40 @@ function assertSupportedHistory(messages: readonly RequestMessage[]): void {
   }
 }
 
+/** Minimal target-model descriptor consulted when guarding non-vision tool-result images. */
+export interface PiTargetModel {
+  /** Model identifier included in omitted-image placeholder text. */
+  readonly id: string
+  /** Input modalities accepted by the target model (for example `['text']` or `['text', 'image']`). */
+  readonly input: readonly string[]
+}
+
+/** True when a target model is known to reject image input. */
+function modelOmitsImage(model: PiTargetModel | undefined): model is PiTargetModel {
+  return model !== undefined && !model.input.includes('image')
+}
+
+/** Convert tool-result blocks for a non-vision model, replacing every image block with an explicit text notice. */
+function nonVisionToolContent(blocks: readonly ContentBlock[], modelId: string): TextContent[] {
+  const content: TextContent[] = []
+  for (const block of blocks) {
+    switch (block.type) {
+      case 'text':
+        if (block.text.length > 0) content.push({ type: 'text', text: block.text })
+        break
+      case 'image':
+        content.push({
+          type: 'text',
+          text: `[Image attachment omitted because model ${modelId} does not support image input]`,
+        })
+        break
+      default:
+        break
+    }
+  }
+  return content.length === 0 ? [{ type: 'text', text: '(no output)' }] : content
+}
+
 function userContent(
   blocks: readonly ContentBlock[],
   requestImages: ReadonlyMap<AttachmentId, RequestImageAttachment>,
@@ -167,8 +201,44 @@ function piContext(systemPrompt: string | undefined, options: GenerateOptions, m
   }
 }
 
+function isModelSwitchNotice(message: RequestMessage): boolean {
+  if (message.role !== 'user' || !('source' in message)) return false
+  const kind: string = message.source.kind
+  return kind === 'model-selection'
+}
+
+/** Whether a developer tool-change message belongs to a foreign-provider turn segment. */
+function isForeignDeveloperToolUpdate(
+  history: readonly RequestMessage[],
+  index: number,
+  targetProvider: string,
+  message: Extract<Message, { role: 'developer' }>,
+): boolean {
+  if (!message.content.some(block => block.type === 'tool-addition' || block.type === 'tool-removal')) return false
+  for (let i = index + 1; i < history.length; i++) {
+    const candidate = history[i]
+    if (candidate === undefined) continue
+    if (isModelSwitchNotice(candidate)) break
+    if (candidate.role === 'assistant') return candidate.source.provider !== targetProvider
+  }
+  for (let i = index - 1; i >= 0; i--) {
+    const candidate = history[i]
+    if (candidate === undefined) continue
+    if (isModelSwitchNotice(candidate)) return false
+    if (candidate.role === 'assistant') return candidate.source.provider !== targetProvider
+  }
+  return false
+}
+
 /** Keep one developer event in one system update, resolving its projected tool declarations. */
-function appendDeveloper(message: Extract<Message, { role: 'developer' }>, options: GenerateOptions, messages: PiMessage[]): void {
+function appendDeveloper(
+  message: Extract<Message, { role: 'developer' }>,
+  options: GenerateOptions,
+  messages: PiMessage[],
+  history: readonly RequestMessage[],
+  index: number,
+): void {
+  if (isForeignDeveloperToolUpdate(history, index, options.provider, message)) return
   const content: TextContent[] = []
   const toolsAdded: PiTool[] = []
   const toolsRemoved: NonNullable<SystemMessage['toolsRemoved']> = []
@@ -202,11 +272,12 @@ function appendDeveloper(message: Extract<Message, { role: 'developer' }>, optio
 
 function appendAssistant(
   message: Extract<Message, { role: 'assistant' }>,
+  options: GenerateOptions,
   messages: PiMessage[],
   toolNames: Map<ToolCallId, string>,
   onReplayDegrade?: (reason: string) => void,
 ): void {
-  const assistant = toPiAssistant(message, onReplayDegrade)
+  const assistant = toPiAssistant(message, onReplayDegrade, options.provider)
   for (const block of assistant.content) {
     if (block.type === 'toolCall') toolNames.set(brandString<ToolCallId>(block.id), block.name)
   }
@@ -219,10 +290,12 @@ function appendSharedHistory(
   options: GenerateOptions,
   messages: PiMessage[],
   toolNames: Map<ToolCallId, string>,
+  history: readonly RequestMessage[],
+  index: number,
   onReplayDegrade?: (reason: string) => void,
 ): boolean {
   if (message.role === 'developer') {
-    appendDeveloper(message, options, messages)
+    appendDeveloper(message, options, messages, history, index)
     return true
   }
   if (message.role === 'system') {
@@ -231,22 +304,30 @@ function appendSharedHistory(
     return true
   }
   if (message.role === 'assistant') {
-    appendAssistant(message, messages, toolNames, onReplayDegrade)
+    appendAssistant(message, options, messages, toolNames, onReplayDegrade)
     return true
   }
   return false
 }
 
-function textOnlyContext(options: GenerateOptions, onReplayDegrade?: (reason: string) => void): PiContext {
+function textOnlyContext(
+  options: GenerateOptions,
+  onReplayDegrade?: (reason: string) => void,
+  model?: PiTargetModel,
+): PiContext {
   assertSupportedHistory(options.messages)
   const split = splitSystemPrompt(options)
   const toolNames = new Map<ToolCallId, string>()
   const messages: PiMessage[] = []
-  for (const message of split.messages) {
+  for (const [index, message] of split.messages.entries()) {
     if (contentHasImage(message.content)) {
+      if (message.role === 'tool' && modelOmitsImage(model)) {
+        messages.push(toolResultOf(message, toolNames, nonVisionToolContent(message.content, model.id)))
+        continue
+      }
       throw new LlmError('pi-ai image conversion requires the durable attachment service', 'UNSUPPORTED_CONTENT')
     }
-    if (appendSharedHistory(message, options, messages, toolNames, onReplayDegrade)) continue
+    if (appendSharedHistory(message, options, messages, toolNames, split.messages, index, onReplayDegrade)) continue
     if (message.role === 'tool') {
       messages.push(toolResultOf(message, toolNames, flattenText(message)))
       continue
@@ -266,6 +347,8 @@ export interface PiImageRequestContext {
   maxRequestImageBytes?: number
   /** Route pixel and raw encoded-byte budgets. */
   requestImagePolicy?: PiImageRequestBudget
+  /** Optional target model descriptor; when its `input` omits `'image'`, tool-result images degrade to text notices. */
+  model?: PiTargetModel
 }
 
 /** Per-route budgets from which each request image's target is derived. */
@@ -292,13 +375,16 @@ export function requestImageTarget(ref: ImageAttachmentRef, budget: PiImageReque
  * @param options - projected request; one-shot system text precedes the leading history prompt.
  * @param images - absent; selects the synchronous conversion.
  * @param onReplayDegrade - forwarded to {@link toPiAssistant} for each assistant message.
+ * @param model - optional target model descriptor; tool-result images degrade to text when `input` omits `'image'`.
  * @returns the pi-ai context; `tools` is omitted when the request declares none.
- * @throws {LlmError} `UNSUPPORTED_CONTENT` for images in any history role, including a leading system message.
+ * @throws {LlmError} `UNSUPPORTED_CONTENT` for images in any history role, including a leading system message,
+ *   except tool-result images guarded for a non-vision `model`.
  */
 export function toPiContext(
   options: GenerateOptions,
   images?: undefined,
   onReplayDegrade?: (reason: string) => void,
+  model?: PiTargetModel,
 ): PiContext
 /**
  * Convert harness history to a pi-ai Context while resolving durable images.
@@ -310,39 +396,49 @@ export function toPiContext(
  * @param options - projected request; one-shot system text precedes the leading history prompt.
  * @param images - attachment provider, current path resolver, and request limits.
  * @param onReplayDegrade - forwarded to {@link toPiAssistant} for each assistant message.
+ * @param model - optional target model descriptor overriding `images.model`; tool-result images
+ * degrade to text when `input` omits `'image'`.
  * @returns the asynchronously resolved pi-ai context.
  */
 export function toPiContext(
   options: GenerateOptions,
   images: PiImageRequestContext,
   onReplayDegrade?: (reason: string) => void,
+  model?: PiTargetModel,
 ): Promise<PiContext>
 export function toPiContext(
   options: GenerateOptions,
   images?: PiImageRequestContext,
   onReplayDegrade?: (reason: string) => void,
+  model?: PiTargetModel,
 ): PiContext | Promise<PiContext> {
   return images === undefined
-    ? textOnlyContext(options, onReplayDegrade)
-    : toPiContextWithImages(options, images, onReplayDegrade)
+    ? textOnlyContext(options, onReplayDegrade, model)
+    : toPiContextWithImages(options, images, onReplayDegrade, model)
 }
 
 async function toPiContextWithImages(
   options: GenerateOptions,
   images: PiImageRequestContext,
   onReplayDegrade?: (reason: string) => void,
+  model?: PiTargetModel,
 ): Promise<PiContext> {
   const { attachments, resolveImageAccess, maxRequestImageBytes } = images
+  const targetModel = model ?? images.model
+  const omitToolImages = modelOmitsImage(targetModel)
   const requestImagePolicy = images.requestImagePolicy ?? {
     maxPixels: DEFAULT_REQUEST_IMAGE_PIXEL_BUDGET,
     maxBytes: DEFAULT_REQUEST_IMAGE_MAX_BYTES,
   }
   assertSupportedHistory(options.messages)
   const split = splitSystemPrompt(options)
-  const requestImages = await prepareRequestImages(split.messages, attachments, requestImagePolicy, options.signal)
+  const imageMessages = omitToolImages
+    ? split.messages.filter(message => message.role !== 'tool')
+    : split.messages
+  const requestImages = await prepareRequestImages(imageMessages, attachments, requestImagePolicy, options.signal)
   if (maxRequestImageBytes !== undefined) {
     const offloadImages = requiredImageOffload(
-      split.messages,
+      imageMessages,
       { representation: 'base64', maxBytes: maxRequestImageBytes },
       block => (requestImages.get(block.attachment.attachmentId) as RequestImageAttachment).bytes,
     )
@@ -361,10 +457,13 @@ async function toPiContextWithImages(
   const toolNames = new Map<ToolCallId, string>()
   const messages: PiMessage[] = []
 
-  for (const message of exactMessages) {
-    if (appendSharedHistory(message, options, messages, toolNames, onReplayDegrade)) continue
+  for (const [index, message] of exactMessages.entries()) {
+    if (appendSharedHistory(message, options, messages, toolNames, exactMessages, index, onReplayDegrade)) continue
     if (message.role === 'tool') {
-      messages.push(toolResultOf(message, toolNames, userContent(message.content, requestImages, resolveImageAccess)))
+      const content = omitToolImages && contentHasImage(message.content)
+        ? nonVisionToolContent(message.content, targetModel.id)
+        : userContent(message.content, requestImages, resolveImageAccess)
+      messages.push(toolResultOf(message, toolNames, content))
       continue
     }
     const content = userContent(message.content, requestImages, resolveImageAccess)

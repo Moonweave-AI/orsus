@@ -129,6 +129,7 @@
     { "path": "./packages/experimental/client-ui-docs" },
     { "path": "./packages/experimental/client-ui-work" },
     { "path": "./packages/experimental/client-ui-knowledge/tsconfig.client.json" },
+    { "path": "./packages/experimental/client-ui-session-workbench/tsconfig.client.json" },
     { "path": "./packages/client/ui-dockkit" },
     { "path": "./packages/client/ui-sidebar-right" },
     { "path": "./packages/client/ui-sidebar-documentpreview/tsconfig.client.json" },

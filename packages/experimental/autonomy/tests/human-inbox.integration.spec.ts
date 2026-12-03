@@ -1,12 +1,22 @@
-import { describe, expect, it, vi } from 'vitest'
-import type { Context } from '@moonweaveai/cordis'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
+import { Context } from '@moonweaveai/cordis'
+import { createUserMessage, ToolCallId } from '@moonweaveai/dsh-llm'
+import SessionStore from '@moonweaveai/dsh-session'
+import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
+import SpaceRegistry from '@moonweaveai/dsh-space'
+import SystemPrompt from '@moonweaveai/dsh-system-prompt'
+import ToolRuntime, { type ToolDefinition } from '@moonweaveai/dsh-tools'
 import ApprovalService from '@moonweaveai/dsh-user-approval'
-import type { ToolDefinition } from '@moonweaveai/dsh-tools'
+import type { ApprovalOutcome } from '@moonweaveai/dsh-user-approval/types'
+import type WorkingDirectoryService from '@moonweaveai/dsh-working-directory'
 import type { Charter } from '@moonweaveai/dsh-experimental-resident/types'
-import { createFakeClock, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
 import { createHumanInboxPlugin, Config as InboxConfig } from '@moonweaveai/dsh-experimental-human-inbox'
-import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
-import { ResidentId, agentOf, boot, charter, textOf, turnToken, type Host } from './harness.ts'
+import {
+  createResidentPlugin, Config as ResidentConfig, type ResidentService,
+} from '@moonweaveai/dsh-experimental-resident'
+import * as Autonomy from '../src/index.ts'
+import { ResidentId, WORKTREE, agentOf, boot, charter, textOf, turnToken, type Host } from './harness.ts'
 
 /** Mount the real human inbox below autonomy; `escalation` names the humans the fake resident registry reports. */
 async function bootWithInbox(humans: readonly string[], approvals = false): Promise<Host & { readonly inbox: Context['humanInbox'] }> {
@@ -97,6 +107,30 @@ describe('autonomy over the real human inbox', () => {
     expect(textOf(second)).toContain(items[0]!.id)
     expect(items[0]!.body.length).toBeLessThan(2400)
   })
+
+  it('executes an L1 tool immediately after the human approves its inbox draft instead of re-drafting', async () => {
+    const host = await bootWithInbox(['alice'], true)
+    const agent = residentIn(host, { 'external-send': 1 })
+    const alice = { kind: 'human' as const, principal: 'alice' }
+
+    // Turn 1: untrusted L1 call creates one inbox draft carrying toolCall metadata.
+    host.service.noteInput(agent.session, turnToken(host.service, agent.session), 'untrusted')
+    const first = await host.run(agent, 'mcp_send', { to: 'x' })
+    expect(first.error?.info?.code).toBe('AUTONOMY_DRAFTED')
+    const drafts = host.inbox.list('alice', 'drafts', { limit: 10 }).items
+    expect(drafts).toHaveLength(1)
+    expect(drafts[0]?.toolCall).toMatchObject({ sessionId: agent.id, toolName: 'mcp_send' })
+
+    // Approving the draft grants a session allowance; the next call runs immediately without creating another draft.
+    await host.inbox.decide(drafts[0]!.id, 'approved', alice)
+    await vi.waitFor(() => {
+      expect(host.ctx.autonomyAllowances.list().some(entry => entry.toolName === 'mcp_send' && entry.scope === 'session')).toBe(true)
+    })
+    const second = await host.run(agent, 'mcp_send', { to: 'x' })
+    expect(second.isError).toBe(false)
+    expect(host.calls).toEqual(['mcp_send'])
+    expect(host.inbox.list('alice', 'drafts', { limit: 10 }).items).toHaveLength(1)
+  })
 })
 
 describe('a decision scope chosen in the real inbox', () => {
@@ -163,5 +197,126 @@ describe('a decision scope chosen in the real inbox', () => {
       expect((await call).isError).toBe(false)
     }
     expect(host.ctx.autonomyAllowances.list()).toEqual([])
+  })
+})
+
+describe('externally bound Work Session with real resident, autonomy, and human-inbox', () => {
+  it('runs granted read tools, triggers instant inline approval for ungranted/ask tools, and falls back to Space owners', async () => {
+    const ctx = new Context()
+    onTestFinished(() => ctx.fiber.dispose())
+    const clock = createFakeClock(new Date('2026-12-01T10:00:00.000Z'))
+    const media = new MemoryStorageMedia()
+    await mountMemoryStorageDomain(ctx, { media })
+    await ctx.plugin(SessionStore)
+    await ctx.plugin(SessionProjectionRegistry)
+    await ctx.plugin(SpaceRegistry)
+    await ctx.plugin(SystemPrompt)
+    await ctx.plugin(ToolRuntime, { mode: 'native' })
+    const wd: Pick<WorkingDirectoryService, 'get'> = { get: () => WORKTREE }
+    ctx.provide('workingDirectory', wd as WorkingDirectoryService)
+    await ctx.plugin(ApprovalService, { policy: 'ask' })
+    await ctx.plugin(createResidentPlugin({ clock }), ResidentConfig({ requireToolPolicy: true }))
+    ctx.residents.registerCharterResolver({
+      hasPreset: () => true,
+      hasSkill: () => true,
+      hasScope: () => true,
+      hasHuman: () => true,
+      verifyApproval: () => 'accepted',
+    })
+    await ctx.plugin(createHumanInboxPlugin({ clock }), InboxConfig({ fallbackApprovers: [] }))
+    await ctx.plugin(Autonomy.createAutonomyPlugin({ clock }), Autonomy.Config({
+      fallbackApprovers: [],
+      verifyHumanPrompts: true,
+    }))
+
+    const space = await ctx.spaceRegistry.createSpace('Engineering')
+    const owner = (await ctx.spaceRegistry.inviteMember(space.id, 'owner', 'Alice', 'member', 'password')).principalId
+    await ctx.spaceRegistry.setMember(space.id, owner, 'owner')
+
+    const ran: string[] = []
+    const registerTool = (name: string, plugin: string, effect: 'read' | 'write'): void => {
+      const def: ToolDefinition = {
+        name, description: name, parameters: {},
+        output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: String(value) }] },
+        execute: () => { ran.push(name); return Promise.resolve(`${name}:ok`) },
+      }
+      ctx.tools.register(def)
+      ctx.tools.attestEffect(def, { plugin, effect })
+    }
+    registerTool('canti_task_query', '@test/work', 'read')
+    registerTool('canti_task_update', '@test/work', 'write')
+    ctx.autonomy.declare('canti_task_update', 'write-domain')
+    registerTool('canti_project_query', '@test/project', 'read')
+
+    const provisionApproval = { kind: 'human' as const, principal: owner, at: clock.now(), requestId: 'prov-1' }
+    const lead = await ctx.residents.provision({
+      name: 'Lead',
+      charter: {
+        role: { title: 'Lead' }, purpose: 'lead', domains: [], accountabilities: [], duties: [],
+        autonomy: { 'read': 4, 'write-domain': 4, 'task': 4, 'message-agent': 4, 'message-human': 4, 'external-send': 2, 'merge-deploy': 2, 'spend': 2, 'workforce': 1 },
+        budget: {}, scopes: [], escalation: [{ kind: 'human', principal: owner }], quietHours: [],
+        presetId: 'default', personaPage: { spaceId: space.id, pageId: 'lead-persona' }, kpis: [],
+      },
+    }, provisionApproval)
+
+    // Specialist resident with NO human in escalation and empty fallbackApprovers; granted `@test/work` as `ask`, NOT `@test/project`.
+    const specialist = await ctx.residents.provision({
+      name: 'test role 2',
+      charter: {
+        role: { title: 'Specialist' }, purpose: 'deliver tasks', domains: [], accountabilities: [], duties: [],
+        autonomy: { 'read': 4, 'write-domain': 3, 'task': 4, 'message-agent': 4, 'message-human': 3, 'external-send': 1, 'merge-deploy': 2, 'spend': 2, 'workforce': 1 },
+        budget: {}, scopes: [], escalation: [{ kind: 'agent', resident: lead.id }], quietHours: [],
+        presetId: 'default', personaPage: { spaceId: space.id, pageId: 'specialist-persona' }, kpis: [],
+        capabilities: {
+          model: 'm', systemPrompt: '', skills: [], mcpServers: [],
+          plugins: ['@test/work'],
+          pluginPermissions: { '@test/work': 'ask' },
+        },
+      },
+    }, { ...provisionApproval, requestId: 'prov-2' })
+
+    const inlineApproval = vi.fn(() => Promise.resolve<ApprovalOutcome>('allowed-once'))
+    ctx.on('approval/request', inlineApproval)
+
+    // Bind a Work Session via external binding (exact path used by workspace-comms / workspace-work / agent-team).
+    const workAgent = agentOf('work-session-can-1', ctx)
+    const release = ctx.residentBindings.registerSessionBinding!(workAgent.id, specialist.id)
+    try {
+      workAgent.session.append('turn/start', { turn: 1 })
+      workAgent.session.append('user/message', createUserMessage({
+        source: { kind: 'work', runId: 'run-1', taskId: 'CAN-1' } as never,
+        content: [{ type: 'text', text: 'Inspect and update the task.' }],
+      }), { surfaceOp: 'append' })
+
+      let callNum = 0
+      const invoke = (name: string) => ctx.tools.execute({
+        name, arguments: {}, callId: ToolCallId(`call-${++callNum}`), agent: workAgent,
+        signal: new AbortController().signal,
+      })
+
+      // 1. Granted read tool runs immediately with no authority error and no approval prompt.
+      const readRes = await invoke('canti_task_query')
+      expect(readRes.isError).toBe(false)
+      expect(textOf(readRes)).toBe('canti_task_query:ok')
+      expect(inlineApproval).not.toHaveBeenCalled()
+
+      // 2. Ungranted plugin tool triggers instant inline approval and runs immediately once approved.
+      const ungrantedRes = await invoke('canti_project_query')
+      expect(ungrantedRes.isError).toBe(false)
+      expect(textOf(ungrantedRes)).toBe('canti_project_query:ok')
+      expect(inlineApproval).toHaveBeenCalledTimes(1)
+
+      // 3. `ask`-gated write tool triggers instant inline approval and runs immediately once approved.
+      const writeRes = await invoke('canti_task_update')
+      expect(writeRes.isError).toBe(false)
+      expect(textOf(writeRes)).toBe('canti_task_update:ok')
+      expect(inlineApproval).toHaveBeenCalledTimes(2)
+      expect(ran).toEqual(['canti_task_query', 'canti_project_query', 'canti_task_update'])
+
+      // 4. L3 report and L1 draft also fall back to the persona Space owner when escalation has no human.
+      expect(ctx.humanInbox.list(owner, 'reports', { limit: 10 }).total).toBe(1)
+    } finally {
+      release()
+    }
   })
 })

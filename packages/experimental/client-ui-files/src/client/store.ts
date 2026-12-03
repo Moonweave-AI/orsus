@@ -6,7 +6,20 @@ import { lab } from '@moonweaveai/dsh-client-ui-primitives'
 import type { StoreResult, WorkspaceState } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
 import type { Binding } from '@moonweaveai/dsh-experimental-workspace-domain/types'
 import { copyName, type FNode } from './data.ts'
-import { pushToast, reasonText, runtime } from './runtime.tsx'
+import { currentSpaceId, pushToast, reasonText, runtime } from './runtime.tsx'
+
+/**
+ * Resolve a human-readable display name for an agent id from the loaded `person` view, falling back to a capitalized name.
+ * @param id - agent identifier such as `'scout'` or `'atlas'`.
+ * @returns display name such as `'Scout'` or `'Atlas'`.
+ */
+export function agentDisplayName(id: string): string {
+  const kinds = runtime().ws.getSnapshot().kinds as Readonly<Record<string, { readonly items: readonly { readonly id: string; readonly name?: string }[] } | undefined>>
+  const person = kinds['person']?.items.find(item => item.id === id)
+  if (person?.name !== undefined && person.name !== '') return person.name
+  const stripped = id.startsWith('agent-') ? id.slice('agent-'.length) : id
+  return stripped.length > 0 ? stripped[0]!.toUpperCase() + stripped.slice(1) : id
+}
 
 /** Inline edit in the explorer: rename a node, or create a new file or folder under `parent`. */
 export type TreeEdit = { kind: 'rename'; id: string } | { kind: 'new'; type: 'file' | 'folder'; parent: string | null } | null
@@ -20,12 +33,16 @@ export interface FsLocal {
   agent: { file: string; name: string; id: string } | null
   dlg: { kind: 'delete' | 'move' | 'trash'; id: string } | null
   edit: TreeEdit
+  /** Currently focused or selected node id in the explorer tree. */
+  selected: string | null
   /** `viewer` can read but not change files. */
   role: 'owner' | 'viewer'
   /** Body of the file before an agent started writing it, for Undo in the review bar. */
   base: Record<string, string>
   /** Last finished agent write per file, shown as a review bar. */
   review: { file: string; name: string; id: string; lines: number } | null
+  /** True when the Host reported `file.no-directory` for the active Space. */
+  noDirectory: boolean
 }
 /** Local editor state plus the live files and the conflict view derived from them. */
 export interface FsState extends FsLocal {
@@ -40,7 +57,7 @@ export interface FsState extends FsLocal {
   loaded: ReadonlySet<string>
 }
 
-const INITIAL: FsLocal = { drafts: {}, bases: {}, agent: null, dlg: null, edit: null, role: 'owner', base: {}, review: null }
+const INITIAL: FsLocal = { drafts: {}, bases: {}, agent: null, dlg: null, edit: null, selected: null, role: 'owner', base: {}, review: null, noDirectory: false }
 let st: FsLocal = INITIAL
 const subs = new Set<() => void>()
 const subscribe = (listener: () => void): (() => void) => { subs.add(listener); return () => { subs.delete(listener) } }
@@ -98,7 +115,7 @@ const view = (local: FsLocal, list: readonly FNode[], link: WorkspaceState['link
       if (f.by) diskBy[f.id] = { id: f.by, name: f.by }
     }
   })
-  return { ...local, fs, disk, diskBy, offline: link !== 'live', loaded: new Set(fs.filter(f => bodies.has(f.id)).map(f => f.id)) }
+  return { ...local, noDirectory: fs.length === 0 && local.noDirectory, fs, disk, diskBy, offline: link !== 'live', loaded: new Set(fs.filter(f => bodies.has(f.id)).map(f => f.id)) }
 }
 
 /**
@@ -149,7 +166,10 @@ function report<T extends Result>(r: T): T {
   const t = runtime().t
   if (r.status === 'pending') pushToast({ v: 'info', title: t('sentToTheInboxFor') })
   else if (r.status === 'unavailable') pushToast({ v: 'error', title: t('theFileServiceDidNot') })
-  else if (r.status !== 'in-use') pushToast({ v: 'warning', title: reasonText(r.reason) })
+  else if (r.status !== 'in-use') {
+    if (r.reason.key === 'file.no-directory') setFsState({ noDirectory: true })
+    pushToast({ v: 'warning', title: reasonText(r.reason) })
+  }
   return r
 }
 
@@ -340,8 +360,17 @@ const withGroup = (wb: WB, g: Group): WB => ({ ...wb, groups: wb.groups.map(x =>
 const touch = (recent: string[], tab: Tab) => (tab.kind === 'file' ? [tab.ref, ...recent.filter(r => r !== tab.ref)].slice(0, 12) : recent)
 const newGroup = (wb: WB): [Group, number] => [{ id: `g${wb.n}`, tabs: [], active: null, w: 1 }, wb.n + 1]
 
+const isTabDirty = (tab: Tab): boolean => {
+  if (tab.kind !== 'file') return false
+  const draft = st.drafts[tab.ref]
+  if (draft === undefined) return false
+  const cached = bodies.get(tab.ref)?.text
+  if (cached !== undefined) return draft !== cached
+  return st.bases[tab.ref] === undefined || draft !== st.bases[tab.ref]
+}
+
 /**
- * Opens a tab in a group (default: the focused group). A tmp tab replaces the group's current tmp tab; opening a non-tmp tab pins an existing one.
+ * Opens a tab in a group (default: the focused group). A tmp tab replaces the group's clean tmp tab, pinning any dirty tmp tab instead of overwriting unsaved edits; opening a non-tmp tab pins an existing one.
  * @param wb - current workbench state.
  * @param tab - tab to open.
  * @param gid - optional target group id.
@@ -352,9 +381,17 @@ export function openTab(wb: WB, tab: Tab, gid?: string): WB {
   if (!g) { const [ng, n] = newGroup(w); w = { ...w, groups: [ng], focus: ng.id, n }; g = ng }
   const ex = g.tabs.find(x => x.key === tab.key)
   let tabs: Tab[]
-  if (ex) tabs = g.tabs.map(x => (x.key === tab.key ? { ...x, tmp: x.tmp && tab.tmp } : x))
-  else if (tab.tmp && g.tabs.some(x => x.tmp)) tabs = g.tabs.map(x => (x.tmp ? tab : x))
-  else { const i = g.tabs.findIndex(x => x.key === g.active); tabs = [...g.tabs.slice(0, i + 1), tab, ...g.tabs.slice(i + 1)] }
+  if (ex) {
+    tabs = g.tabs.map(x => (x.key === tab.key ? { ...x, tmp: x.tmp && tab.tmp } : x))
+  } else if (tab.tmp) {
+    const cleanIdx = g.tabs.findIndex(x => x.tmp && !isTabDirty(x))
+    const base = g.tabs.map(x => (x.tmp && isTabDirty(x) ? { ...x, tmp: false } : x))
+    if (cleanIdx >= 0) tabs = base.map((x, idx) => (idx === cleanIdx ? tab : x))
+    else { const i = base.findIndex(x => x.key === g.active); tabs = [...base.slice(0, i + 1), tab, ...base.slice(i + 1)] }
+  } else {
+    const i = g.tabs.findIndex(x => x.key === g.active)
+    tabs = [...g.tabs.slice(0, i + 1), tab, ...g.tabs.slice(i + 1)]
+  }
   const next = withGroup(w, { ...g, tabs, active: tab.key })
   return { ...next, focus: g.id, recent: touch(next.recent, tab) }
 }
@@ -453,6 +490,26 @@ export function moveTab(wb: WB, from: string, key: string, to: string, split?: b
   return closeTabs(openTab(wb, moved, to), from, [key])
 }
 /**
+ * Reorder a tab within the same editor group so `fromKey` moves to the slot of `toKey`.
+ * @param wb - current workbench state.
+ * @param gid - group id containing both tabs.
+ * @param fromKey - dragged tab key.
+ * @param toKey - target tab key.
+ * @returns updated workbench state.
+ */
+export function reorderTab(wb: WB, gid: string, fromKey: string, toKey: string): WB {
+  if (fromKey === toKey) return wb
+  const g = gOf(wb, gid)
+  if (!g) return wb
+  const fromIdx = g.tabs.findIndex(t => t.key === fromKey)
+  const toIdx = g.tabs.findIndex(t => t.key === toKey)
+  if (fromIdx < 0 || toIdx < 0) return wb
+  const tabs = [...g.tabs]
+  const [moved] = tabs.splice(fromIdx, 1)
+  tabs.splice(toIdx, 0, moved!)
+  return withGroup(wb, { ...g, tabs })
+}
+/**
  * Moves the sash between group `i` and `i + 1` by `dw` of the total weight.
  * @param wb - current workbench state.
  * @param i - left group index.
@@ -488,19 +545,19 @@ export function prune(wb: WB, fs: FNode[]): WB {
 export const openFileOp = (wb: WB, id: string, pin?: boolean, gid?: string): WB => openTab(wb, { ...tabOf('file', id), tmp: !pin }, gid)
 
 /**
- * Open tabs and editor groups of the page, remembered in this browser.
+ * Open tabs and editor groups of the page, remembered in this browser per Space.
  * @returns the workbench and its setter.
  */
 export function useWb(): [WB, (value: WB | ((previous: WB) => WB)) => void] {
-  return lab.useRemembered<WB>('files.wb', EMPTY_WB)
+  return lab.useRemembered<WB>(`files.wb.${currentSpaceId()}`, EMPTY_WB)
 }
 const NO_DIRS: string[] = []
 /**
- * Open folders of the sidebar tree, remembered in this browser.
+ * Open folders of the sidebar tree, remembered in this browser per Space.
  * @returns the folder ids and their setter.
  */
 export function useOpenDirs(): [string[], (value: string[] | ((previous: string[]) => string[])) => void] {
-  return lab.useRemembered<string[]>('files.tree', NO_DIRS)
+  return lab.useRemembered<string[]>(`files.tree.${currentSpaceId()}`, NO_DIRS)
 }
 
 /** Trashed rows of the Space directory. */

@@ -17,8 +17,112 @@ describe('parseFeed', () => {
   it('accepts publisher RSS descriptions with an HTML doctype in CDATA', () => {
     const description = '<!DOCTYPE html><p>Release details</p>'
     expect(parseFeed(`<rss><channel><item><guid>one</guid><title>Release</title><description><![CDATA[${description}]]></description></item></channel></rss>`, 'https://example.org/feed')).toEqual([
-      { id: 'one', title: 'Release', summary: description },
+      { id: 'one', title: 'Release', summary: description, excerpt: 'Release details', mediaType: 'article' },
     ])
+  })
+
+  it('extracts rich video, image gallery, and article metadata across RSS, Atom, and JSON Feed', () => {
+    const videoRss = `<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:media="http://search.yahoo.com/mrss/" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
+      <channel>
+        <title>Dev Talks</title>
+        <item>
+          <guid>vid-1</guid>
+          <title>Building Fast Agents</title>
+          <link>https://www.youtube.com/watch?v=dQw4w9WgXcQ</link>
+          <dc:creator>Ada Lovelace</dc:creator>
+          <itunes:duration>12:45</itunes:duration>
+          <description><![CDATA[<p>Deep dive into deterministic agent loops and low-latency tooling.</p>]]></description>
+          <media:thumbnail url="https://cdn.example.org/thumb.jpg" />
+          <category>AI</category>
+        </item>
+      </channel>
+    </rss>`
+    const [video] = parseFeed(videoRss, 'https://example.org/rss.xml')
+    expect(video).toMatchObject({
+      id: 'vid-1',
+      title: 'Building Fast Agents',
+      mediaType: 'video',
+      author: 'Ada Lovelace',
+      sourceName: 'Dev Talks',
+      coverUrl: 'https://cdn.example.org/thumb.jpg',
+      videoUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+      durationSeconds: 765,
+      durationText: '12:45',
+      excerpt: 'Deep dive into deterministic agent loops and low-latency tooling.',
+      tags: ['AI'],
+    })
+
+    const youtubeAtom = `<feed xmlns="http://www.w3.org/2005/Atom" xmlns:yt="http://www.youtube.com/xml/schemas/2015">
+      <title>YouTube Channel</title>
+      <entry>
+        <id>yt:video:abcdefghijk</id>
+        <yt:videoId>abcdefghijk</yt:videoId>
+        <title>Live Demo</title>
+        <author><name>Channel Host</name></author>
+        <link rel="alternate" href="https://www.youtube.com/watch?v=abcdefghijk" />
+        <published>2026-12-01T10:00:00Z</published>
+      </entry>
+    </feed>`
+    const [ytItem] = parseFeed(youtubeAtom, 'https://www.youtube.com/feeds/videos.xml')
+    expect(ytItem).toMatchObject({
+      mediaType: 'video',
+      author: 'Channel Host',
+      sourceName: 'YouTube Channel',
+      coverUrl: 'https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg',
+      videoUrl: 'https://www.youtube.com/watch?v=abcdefghijk',
+    })
+
+    const galleryJson = JSON.stringify({
+      version: 'https://jsonfeed.org/version/1.1',
+      title: 'Design Shots',
+      items: [{
+        id: 'shot-1',
+        title: 'Obsidian Workspace Concept',
+        url: 'https://shots.example.org/1',
+        summary: 'Minimal visual refresh.',
+        authors: [{ name: 'Mina' }],
+        image: 'https://cdn.example.org/shot-1.png',
+        attachments: [
+          { url: 'https://cdn.example.org/shot-2.png', mime_type: 'image/png' },
+          { url: 'https://cdn.example.org/shot-3.png', mime_type: 'image/png' },
+        ],
+      }],
+    })
+    const [gallery] = parseFeed(galleryJson, 'https://shots.example.org/feed.json')
+    expect(gallery).toMatchObject({
+      mediaType: 'image',
+      author: 'Mina',
+      sourceName: 'Design Shots',
+      coverUrl: 'https://cdn.example.org/shot-1.png',
+      images: [
+        'https://cdn.example.org/shot-1.png',
+        'https://cdn.example.org/shot-2.png',
+        'https://cdn.example.org/shot-3.png',
+      ],
+    })
+
+    const articleRss = `<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/">
+      <channel>
+        <title>Engineering Notes</title>
+        <item>
+          <guid>art-1</guid>
+          <title>Modern Feed Indexing</title>
+          <link>https://eng.example.org/indexing</link>
+          <dc:creator>Grace Hopper</dc:creator>
+          <description><![CDATA[<p>Clean <b>HTML</b> summary &amp; overview.</p><img src="https://eng.example.org/cover.webp" />]]></description>
+          <content:encoded><![CDATA[<p>Full article paragraph one.</p><p>Full article paragraph two.</p>]]></content:encoded>
+        </item>
+      </channel>
+    </rss>`
+    const [article] = parseFeed(articleRss, 'https://eng.example.org/feed.xml')
+    expect(article).toMatchObject({
+      mediaType: 'article',
+      author: 'Grace Hopper',
+      sourceName: 'Engineering Notes',
+      coverUrl: 'https://eng.example.org/cover.webp',
+      excerpt: 'Clean HTML summary & overview.',
+      bodyText: 'Full article paragraph one.\n\nFull article paragraph two.',
+    })
   })
 
   it('parses RDF items in the declared channel sequence', () => {

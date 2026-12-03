@@ -1,6 +1,6 @@
 /** Operations available to the isolated native welcome renderer. */
 
-import type { AccountAuthIntent, AccountOAuthProvider, AccountView, SignInAttemptId } from '@moonweaveai/dsh-cantilune-account/types'
+import type { AccountAuthIntent, AccountOAuthProvider, AccountView, ConfigureOAuthClientInput, SignInAttemptId } from '@moonweaveai/dsh-cantilune-account/types'
 import type { ProductEventMap } from '@moonweaveai/dsh-client-product-analytics/types'
 import type { DesktopLocale } from './locale.ts'
 
@@ -10,6 +10,9 @@ export const WELCOME_IPC = {
   register: 'dsh-welcome:register',
   password: 'dsh-welcome:password',
   oauth: 'dsh-welcome:oauth',
+  configureOAuth: 'dsh-welcome:configure-oauth',
+  verifyToken: 'dsh-welcome:verify-token',
+  startDeviceFlow: 'dsh-welcome:start-device-flow',
   requestReset: 'dsh-welcome:request-password-reset',
   resetPassword: 'dsh-welcome:reset-password',
   providers: 'dsh-welcome:providers',
@@ -75,6 +78,20 @@ export interface WelcomeOperations {
   resetPassword(token: string, newPassword: string): Promise<void>
   /** @param provider - external account provider. @param intent - create an account or enter one. */
   startOAuth(provider: AccountOAuthProvider, intent: AccountAuthIntent): Promise<AccountView>
+  /** @param input - runtime OAuth client credentials to persist on this Host. @returns updated account state. */
+  configureOAuthProvider?(input: ConfigureOAuthClientInput): Promise<AccountView>
+  /**
+   * @param provider - external provider that issued the token.
+   * @param token - live access token to verify.
+   * @returns updated account state.
+   */
+  signInWithVerifiedToken?(provider: 'google' | 'github', token: string): Promise<AccountView>
+  /**
+   * @param provider - external provider supporting device flow.
+   * @param clientId - optional GitHub OAuth client id.
+   * @returns updated account state.
+   */
+  startDeviceFlow?(provider: 'github', clientId?: string): Promise<AccountView>
   /** @param id - attempt to cancel. @returns the settled state. */
   cancelSignIn(id: SignInAttemptId): Promise<AccountView>
   /** @param id - current waiting attempt whose authorization URL is copied to the system clipboard. */

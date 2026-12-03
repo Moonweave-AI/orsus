@@ -436,7 +436,7 @@ it.each([
   expect(page.querySelector('h1')?.textContent).toBe(title)
   expect(page.querySelector('main p')?.textContent).toBe(values.body)
   expect(page.querySelector('[onclick], [src], form')).toBeNull()
-  expect(page.querySelector('a')?.getAttribute('href')).toBe('dsh://open')
+  expect(page.querySelector('a')?.getAttribute('href')).toBe('cantilune://open')
   const inline = [...page.querySelectorAll('style, script')]
   expect(inline.map(node => node.getAttribute('nonce'))).toEqual([values.nonce, values.nonce])
   const script = page.querySelector('script')?.textContent ?? ''

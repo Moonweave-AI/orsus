@@ -60,6 +60,14 @@ function errorCode(error: unknown): string | undefined {
   return error instanceof Error && 'code' in error && typeof error.code === 'string' ? error.code : undefined
 }
 
+/** Registration handle returned by {@link mountFiles}. */
+export interface FilesRegistration {
+  /** Remove every file, tab, and notice kind/action registration and halt background syncs. */
+  readonly dispose: () => void
+  /** Reconcile a Space's mounted directory on disk (or drop stale rows when detached) and announce any patches. */
+  readonly syncSpace: (spaceId: string) => Promise<void>
+}
+
 /**
  * Register the `file`, `tab`, and `notice` kinds and their actions: `createFile`, `renameFile`, `moveFile`, `writeFile`,
  * `deleteFile`, `restoreFile`, `purgeFile`, `uncreateFile`, `syncFiles`, `openTab`, `closeTab`, and `dismissNotice`.
@@ -68,7 +76,18 @@ function errorCode(error: unknown): string | undefined {
  * @returns one disposer that removes every registration.
  */
 export function registerFiles(workspace: WorkspaceDomainService, ports: KnowledgePorts): () => void {
+  return mountFiles(workspace, ports).dispose
+}
+
+/**
+ * Register the file kinds and actions and return a handle that also triggers serialized background disk reconciliation.
+ * @param workspace - the domain to register with.
+ * @param ports - Host services.
+ * @returns disposer and background `syncSpace` helper.
+ */
+export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePorts): FilesRegistration {
   const queue = new Queue()
+  let disposed = false
   const files = () => ports.domain.table('file')
   const rowsOf = (spaceId: string): FileRecord[] => [...files().entries()].map(([, row]) => row).filter(row => row.spaceId === spaceId)
   const byId = (id: string, actor: WorkspaceActor): FileRecord => {
@@ -121,6 +140,7 @@ export function registerFiles(workspace: WorkspaceDomainService, ports: Knowledg
     const row = live(parent, actor)
     if (row.kind !== 'folder' || row.spaceId !== spaceId) throw invalid('file.not-a-folder')
   }
+  const bodyBytes = (body: string): number => Buffer.byteLength(body, 'utf8')
   const entity = (row: FileRecord, root: string | undefined, withBody: boolean): WorkspaceEntity => {
     let body: string | undefined
     if (withBody && root !== undefined && row.trashed === undefined && TEXT_KINDS.has(row.kind) && row.size <= ports.limits.maxInlineBytes) {
@@ -132,7 +152,7 @@ export function registerFiles(workspace: WorkspaceDomainService, ports: Knowledg
       name: row.name,
       kind: row.kind,
       parent: row.parentId,
-      size: row.size,
+      size: body === undefined ? row.size : bodyBytes(body),
       mod: row.mod,
       ...row.by === undefined ? {} : { by: row.by },
       ...row.trashed === undefined ? {} : { trashed: true, trashedWith: row.trashed.with, trashedAt: row.trashed.at, trashedBy: row.trashed.by },
@@ -157,12 +177,27 @@ export function registerFiles(workspace: WorkspaceDomainService, ports: Knowledg
     },
   }
 
+  let lastTabOpenedAt = 0
+  const nextTabOpenedAt = (): number => {
+    const existingMax = [...ports.domain.table('tab').entries()].reduce((max, [, tab]) => Math.max(max, tab.openedAt ?? 0), lastTabOpenedAt)
+    lastTabOpenedAt = Math.max(ports.now(), existingMax + 1)
+    return lastTabOpenedAt
+  }
   const tabTitle = (tab: TabRecord): string => files().get(tab.fileId)?.name ?? tab.fileId
-  const tabEntity = (tab: TabRecord): WorkspaceEntity => ({ id: EntityId(tab.id), rev: tab.rev, fileId: tab.fileId, owner: tab.owner, title: tabTitle(tab) })
+  const tabEntity = (tab: TabRecord): WorkspaceEntity => ({
+    id: EntityId(tab.id),
+    rev: tab.rev,
+    fileId: tab.fileId,
+    owner: tab.owner,
+    title: tabTitle(tab),
+    ...tab.openedAt === undefined ? {} : { openedAt: tab.openedAt },
+    ...tab.dirty === undefined ? {} : { dirty: tab.dirty },
+  })
   const tabAdapter: KindAdapter = {
     list(filter: EntityFilter, actor: WorkspaceActor): EntityPage {
       const items = [...ports.domain.table('tab').entries()].map(([, tab]) => tab)
-        .filter(tab => tab.spaceId === actor.spaceId && tab.owner === actor.id).toSorted((a, b) => a.id.localeCompare(b.id))
+        .filter(tab => tab.spaceId === actor.spaceId && tab.owner === actor.id)
+        .toSorted((a, b) => ((a.openedAt ?? 0) - (b.openedAt ?? 0)) || a.id.localeCompare(b.id))
       return { items: items.slice(0, filter.limit ?? items.length).map(tabEntity), nextCursor: null }
     },
     get(id: EntityId, actor: WorkspaceActor): WorkspaceEntity | undefined {
@@ -228,21 +263,21 @@ export function registerFiles(workspace: WorkspaceDomainService, ports: Knowledg
     }
   }
 
-  const reconcile = async (actor: WorkspaceActor): Promise<EntityPatch[]> => {
-    const directory = rootOf(actor)
-    const spaceId = actor.spaceId
+  const reconcileDirectory = async (spaceId: string, directory: string): Promise<EntityPatch[]> => {
     const skip = new Set(['.git', 'node_modules', ports.limits.trashDirectory])
     const rows = rowsOf(spaceId)
     const seen = new Set<string>()
     const upserts: FileRecord[] = []
     let scanned = 0
     const walk = async (parentId: string | null, dir: string): Promise<void> => {
+      if (disposed) return
       let entries
       try { entries = await readdir(dir, { withFileTypes: true }) } catch (error) {
         if (errorCode(error) === 'ENOENT') return
         throw error
       }
       for (const entry of entries) {
+        if (disposed) return
         if (skip.has(entry.name) || entry.isSymbolicLink() || (!entry.isFile() && !entry.isDirectory()) || ILLEGAL_NAME.test(entry.name)) continue
         if (scanned >= ports.limits.fileScanLimit) return
         scanned += 1
@@ -261,6 +296,7 @@ export function registerFiles(workspace: WorkspaceDomainService, ports: Knowledg
       }
     }
     await walk(null, directory)
+    if (disposed) return []
     const gone = scanned >= ports.limits.fileScanLimit ? [] : rows.filter(row => row.trashed === undefined && !seen.has(row.id))
     const goneTabs = [...ports.domain.table('tab').entries()].map(([, tab]) => tab).filter(tab => gone.some(row => row.id === tab.fileId))
     await ports.domain.transaction((tx) => {
@@ -274,6 +310,31 @@ export function registerFiles(workspace: WorkspaceDomainService, ports: Knowledg
       ...goneTabs.map((tab): EntityPatch => ({ kind: TAB_KIND, id: EntityId(tab.id), rev: tab.rev + 1, op: 'drop' })),
     ]
   }
+
+  const reconcile = async (actor: WorkspaceActor): Promise<EntityPatch[]> =>
+    reconcileDirectory(actor.spaceId, rootOf(actor))
+
+  const clearDetached = async (spaceId: string): Promise<EntityPatch[]> => {
+    const rows = rowsOf(spaceId)
+    if (rows.length === 0) return []
+    const ids = new Set(rows.map(row => row.id))
+    const tabs = [...ports.domain.table('tab').entries()].map(([, tab]) => tab).filter(tab => tab.spaceId === spaceId && ids.has(tab.fileId))
+    await ports.domain.transaction((tx) => {
+      for (const row of rows) tx.table('file').delete(row.id)
+      for (const tab of tabs) tx.table('tab').delete(tab.id)
+    })
+    return [
+      ...rows.map((row): EntityPatch => ({ kind: FILE_KIND, id: EntityId(row.id), rev: row.rev + 1, op: 'drop' })),
+      ...tabs.map((tab): EntityPatch => ({ kind: TAB_KIND, id: EntityId(tab.id), rev: tab.rev + 1, op: 'drop' })),
+    ]
+  }
+
+  const syncSpace = (spaceId: string): Promise<void> => queue.run(async () => {
+    if (disposed) return
+    const directory = ports.rootOf(spaceId)
+    const patches = directory === undefined ? await clearDetached(spaceId) : await reconcileDirectory(spaceId, directory)
+    if (!disposed && patches.length > 0) workspace.announce(spaceId, patches)
+  })
 
   const bindingsOf = (spaceId: string, rootId: string): Binding[] => {
     const ids = new Set(subtree(spaceId, rootId).map(row => row.id))
@@ -298,7 +359,6 @@ export function registerFiles(workspace: WorkspaceDomainService, ports: Knowledg
       throw error
     }
   }
-  const bodyBytes = (body: string): number => Buffer.byteLength(body)
   /** A rename replaces an existing file silently, so a destination that exists on disk but is not tracked is refused. */
   const assertFree = async (path: string): Promise<void> => {
     try { await lstat(path) } catch (error) {
@@ -353,7 +413,7 @@ export function registerFiles(workspace: WorkspaceDomainService, ports: Knowledg
               mod: ports.now(), rev: 1, ...actor.kind === 'agent' && input.folder !== true ? { by: actor.id } : {},
             }
             const tab: TabRecord | undefined = input.open === true && input.folder !== true
-              ? { id: `${actor.id}:${row.id}`, spaceId: actor.spaceId, owner: actor.id, fileId: row.id, rev: 1 } : undefined
+              ? { id: `${actor.id}:${row.id}`, spaceId: actor.spaceId, owner: actor.id, fileId: row.id, openedAt: nextTabOpenedAt(), rev: 1 } : undefined
             await ports.domain.transaction((tx) => {
               tx.table('file').put(row.id, row)
               if (tab !== undefined) tx.table('tab').put(tab.id, tab)
@@ -566,7 +626,7 @@ export function registerFiles(workspace: WorkspaceDomainService, ports: Knowledg
             const id = `${actor.id}:${file.id}`
             const existing = ports.domain.table('tab').get(id)
             if (existing !== undefined) return { value: null, patches: [] }
-            const tab: TabRecord = { id, spaceId: actor.spaceId, owner: actor.id, fileId: file.id, rev: 1 }
+            const tab: TabRecord = { id, spaceId: actor.spaceId, owner: actor.id, fileId: file.id, openedAt: nextTabOpenedAt(), rev: 1 }
             await ports.domain.transaction((tx) => { tx.table('tab').put(id, tab) })
             return { value: null, patches: [{ kind: TAB_KIND, id: EntityId(id), rev: 1, op: 'put' }] }
           },
@@ -609,5 +669,11 @@ export function registerFiles(workspace: WorkspaceDomainService, ports: Knowledg
       },
     } satisfies ActionDefinition<z.infer<typeof idInput>, null>),
   ]
-  return () => { for (const dispose of disposers) dispose() }
+  return {
+    dispose: () => {
+      disposed = true
+      for (const dispose of disposers) dispose()
+    },
+    syncSpace,
+  }
 }

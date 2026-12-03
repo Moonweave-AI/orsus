@@ -40,7 +40,7 @@ export function holdingsOf(ctx: PeopleContext, member: MemberRef): Holdings {
   const teams = circles.filter(circle => held.some(role => role.id === circle.coordinatorRole))
   const roles = held.filter(role => !teams.some(circle => circle.coordinatorRole === role.id))
   const objectives = (ctx.get('objectives')?.objectives() ?? [])
-    .filter(objective => objective.archived !== true && sameMember(objective.owner.kind === 'circle' ? undefined : objective.owner, member))
+    .filter(objective => objective.archived !== true && objective.owner !== null && sameMember(objective.owner.kind === 'circle' ? undefined : objective.owner, member))
     .map(objective => objective.id)
   const store = ctx.get('autonomyAllowances')
   const allowances = member.kind === 'agent' && store !== undefined
@@ -103,5 +103,37 @@ export async function handOver(env: PeopleEnv, held: Holdings, recipient: Member
   for (const circle of held.teams) await ctx.org.endAssignment(circle.coordinatorRole)
   const roles = await rolePatches(env, held.roles.map(role => role.id))
   const owned = await Promise.all(held.teams.map(circle => teamPatch(env, circle.id)))
+  return [...roles, ...owned]
+}
+
+/**
+ * Transfer a specific subset of roles, team coordinator roles, and objectives to `recipient`.
+ * @param env - services and revision counters.
+ * @param items - exact roles, teams, and objectives to transfer.
+ * @param recipient - member receiving the transferred work.
+ * @returns patches of the roles and teams whose holder changed.
+ */
+export async function transferHoldings(
+  env: PeopleEnv,
+  items: Pick<Holdings, 'roles' | 'teams' | 'objectives'>,
+  recipient: MemberRef,
+): Promise<EntityPatch[]> {
+  const { ctx } = env
+  const objectives = ctx.get('objectives')
+  if (objectives !== undefined) {
+    for (const id of items.objectives) await objectives.updateObjective(id, { owner: recipient })
+  }
+  for (const role of items.roles) {
+    const current = ctx.org.assignments(role.id).find(row => row.until === undefined)
+    if (current !== undefined) await ctx.org.handoffAssignment(current, recipient)
+    else await ctx.org.assign(role.id, recipient)
+  }
+  for (const circle of items.teams) {
+    const current = ctx.org.assignments(circle.coordinatorRole).find(row => row.until === undefined)
+    if (current !== undefined) await ctx.org.handoffAssignment(current, recipient)
+    else await ctx.org.assign(circle.coordinatorRole, recipient)
+  }
+  const roles = await rolePatches(env, items.roles.map(role => role.id))
+  const owned = await Promise.all(items.teams.map(circle => teamPatch(env, circle.id)))
   return [...roles, ...owned]
 }

@@ -17,9 +17,36 @@ it('projects only safe account fields and refuses non-browser authorization sche
   expect(() => accountView({ ...state, attempt: { ...state.attempt, errorCode: 'raw-server-message' } })).toThrow()
 })
 
+it('accepts empty standalone links and loopback authorize URLs', () => {
+  const state = {
+    status: 'signed-out',
+    attempt: {
+      id: 'standalone-test',
+      phase: 'waiting-browser',
+      authorizeUrl: 'http://127.0.0.1:4321/auth/authorize?state=s1&code_challenge=c1',
+    },
+    links: { usageUrl: '', topUpUrl: '' },
+  }
+  expect(accountView(state)).toEqual(state)
+})
+
 it('accepts a no-response login failure without discarding the account projection', () => {
   const state = { status: 'signed-out', attempt: { id: 'test', phase: 'failed', errorCode: 'no-response' },
     links: { usageUrl: 'https://platform.deepseek.com/usage', topUpUrl: 'https://platform.deepseek.com/top_up' } }
+  expect(accountView(state)).toEqual(state)
+})
+
+it('preserves google, github, and optional apple provider capabilities', () => {
+  const state = {
+    status: 'signed-out' as const,
+    attempt: null,
+    links: { usageUrl: 'https://platform.deepseek.com/usage', topUpUrl: 'https://platform.deepseek.com/top_up' },
+    providers: {
+      google: { mode: 'unconfigured' as const, configured: false },
+      github: { mode: 'device-flow' as const, configured: true, supportsDeviceFlow: true },
+      apple: { mode: 'unconfigured' as const, configured: false },
+    },
+  }
   expect(accountView(state)).toEqual(state)
 })
 

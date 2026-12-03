@@ -38,6 +38,7 @@ function allowanceEntity(c: CommsContext, record: AllowanceRecord): WorkspaceEnt
   return entityOf(c, ALLOWANCE_KIND, record.id, {
     agent: record.residentId,
     capability: capabilityOf(record),
+    label: c.domain.table('allowance_label').get(record.id),
     scope: record.scope,
     by: record.grantedBy,
     createdAt: record.createdAt,
@@ -54,17 +55,24 @@ function visible(c: CommsContext, record: AllowanceRecord, viewer: WorkspaceActo
   return c.residents.get(record.residentId)?.charter.personaPage.spaceId === viewer.spaceId
 }
 
+/** Deterministic product Session id of a work session: its linked product Session id, else its own record id. */
+function workSessionId(record: { readonly id: string; readonly sessionId?: string | undefined }): string {
+  return record.sessionId ?? record.id
+}
+
 /** Product Session id of a work session record id, or the id itself when no record has it. */
 function productSession(c: CommsContext, id: string): string {
-  return c.domain.table('session').get(id)?.sessionId ?? id
+  const record = c.domain.table('session').get(id)
+  return record === undefined ? id : workSessionId(record)
 }
 
 /** Product Session an agent's call runs in: the named work session, else the agent's newest open one. */
 function openSessionOf(c: CommsContext, agent: string, hint: string | undefined): string | undefined {
   if (hint !== undefined) return productSession(c, hint)
-  return [...c.domain.table('session').entries()].map(([, row]) => row)
-    .filter(record => record.agent === agent && record.closedAt === undefined && record.sessionId !== undefined)
-    .sort((a, b) => b.created - a.created)[0]?.sessionId
+  const newest = [...c.domain.table('session').entries()].map(([, row]) => row)
+    .filter(record => record.agent === agent && record.closedAt === undefined)
+    .sort((a, b) => b.created - a.created)[0]
+  return newest === undefined ? undefined : workSessionId(newest)
 }
 
 /**
@@ -76,8 +84,8 @@ function openSessionOf(c: CommsContext, agent: string, hint: string | undefined)
  */
 export async function grantSettled(c: CommsContext, settled: SettledApproval): Promise<AllowanceRecord | undefined> {
   const scope = settled.scope
-  if (!settled.approved || settled.capability === undefined || settled.decidedBy === undefined || (scope !== 'session' && scope !== 'hour')) return undefined
-  const sessionId = openSessionOf(c, settled.actor.id, undefined)
+  if (!settled.approved || settled.capability === undefined || settled.decidedBy === undefined || (scope !== 'session' && scope !== 'hour' && scope !== 'always')) return undefined
+  const sessionId = scope === 'session' ? openSessionOf(c, settled.actor.id, undefined) : undefined
   if (scope === 'session' && sessionId === undefined) return undefined
   return c.allowances.grant({
     scope, residentId: ResidentId(settled.actor.id), toolName: settled.capability, grantedBy: settled.decidedBy,
@@ -88,11 +96,12 @@ export async function grantSettled(c: CommsContext, settled: SettledApproval): P
 const grantInput = z.object({
   agent: z.string().min(1),
   capability: z.string().min(1),
-  scope: z.enum(['session', 'hour']),
+  label: z.string().trim().min(1).max(200).optional(),
+  scope: z.enum(['session', 'hour', 'always']),
   session: z.string().min(1).optional(),
 })
 const revokeInput = z.object({ id: z.string().min(1) })
-const useInput = z.object({ capability: z.enum(CAPABILITIES), label: z.string().min(1).max(200), session: z.string().min(1).optional() })
+const useInput = z.object({ capability: z.string().min(1), label: z.string().min(1).max(200), session: z.string().min(1).optional() })
 
 /**
  * Register the `allowance` kind and its actions.
@@ -123,13 +132,13 @@ export function registerAllowances(c: CommsContext, workspace: WorkspaceDomainSe
       authority: 'routine',
       input: grantInput,
       plan(input, actor) {
-        const label = input.capability
+        const label = input.label ?? input.capability
         if (actor.kind === 'agent') {
           throw new WorkspaceActionForbidden({ key: 'allowance.grant-by-agent' }, target('new', label), { key: 'allowance.grant-by-agent' })
         }
         const resident = c.residents.get(ResidentId(input.agent))
         if (resident === undefined || resident.charter.personaPage.spaceId !== actor.spaceId) refuse('allowance.needs-agent')
-        const sessionId = input.scope === 'hour' ? undefined : sessionOfAgent(input.agent, input.session)
+        const sessionId = input.scope === 'hour' || input.scope === 'always' ? undefined : sessionOfAgent(input.agent, input.session)
         if (input.scope === 'session' && sessionId === undefined) refuse('allowance.needs-session')
         return {
           target: target('new', label),
@@ -140,6 +149,7 @@ export function registerAllowances(c: CommsContext, workspace: WorkspaceDomainSe
               approvalRef: `workspace-grant:${actor.id}:${c.now()}`,
               ...(sessionId === undefined ? {} : { sessionId: sessionIdOf(sessionId) }),
             }))
+            if (input.label !== undefined) await c.domain.table('allowance_label').put(record.id, input.label)
             return { value: record.id, patches: [putPatch(c, ALLOWANCE_KIND, record.id)] }
           },
           inverse: outcome => ({ action: 'revokeAllowance', input: { id: outcome.value } }),
@@ -153,13 +163,24 @@ export function registerAllowances(c: CommsContext, workspace: WorkspaceDomainSe
         const record = c.allowances.get(AllowanceId(input.id))
         if (record === undefined || !visible(c, record, actor)) refuse('allowance.not-found')
         if (c.allowances.statusOf(record) !== 'active') refuse('allowance.not-active')
+        const label = c.domain.table('allowance_label').get(record.id)
         return {
-          target: target(record.id, record.toolName),
+          target: target(record.id, label ?? record.toolName),
           text: { key: 'allowance.revoked', params: { agent: nameOf(c, record.residentId), capability: record.toolName } },
           async apply() {
             await guard(() => c.allowances.revoke(record.id, actor.id))
             return { value: null, patches: [putPatch(c, ALLOWANCE_KIND, record.id)] }
           },
+          inverse: () => record.scope === 'once' ? undefined : ({
+            action: 'grantAllowance',
+            input: {
+              agent: record.residentId,
+              capability: record.toolName,
+              scope: record.scope,
+              ...(label === undefined ? {} : { label }),
+              ...(record.scope === 'session' && record.sessionId !== undefined ? { session: record.sessionId } : {}),
+            },
+          }),
         }
       },
     } satisfies ActionDefinition<z.infer<typeof revokeInput>, null>),
@@ -168,9 +189,11 @@ export function registerAllowances(c: CommsContext, workspace: WorkspaceDomainSe
       input: useInput,
       async preapproval(input, actor) {
         const sessionId = sessionOfAgent(actor.id, input.session)
-        if (sessionId === undefined) return undefined
         const used = await c.allowances.use({
-          residentId: ResidentId(actor.id), sessionId: sessionIdOf(sessionId), toolName: input.capability, arguments: {},
+          residentId: ResidentId(actor.id),
+          sessionId: sessionIdOf(sessionId ?? `workspace:${actor.id}`),
+          toolName: input.capability,
+          arguments: {},
         })
         return used?.grantedBy
       },

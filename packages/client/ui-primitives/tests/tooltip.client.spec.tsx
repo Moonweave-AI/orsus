@@ -54,7 +54,7 @@ describe('Tooltip', () => {
   it('fits from observed sizes without synchronously measuring the bubble', () => {
     automaticResize = false
     const measured = vi.spyOn(Element.prototype, 'getBoundingClientRect')
-    const view = render(<Tooltip label="Observed" side="bottom"><button>anchor</button></Tooltip>)
+    const view = render(<Tooltip label="Observed" side="bottom" delayMs={0}><button>anchor</button></Tooltip>)
     const anchor = screen.getByText('anchor')
     fireEvent.mouseEnter(anchor)
     const bubble = view.container.querySelector<HTMLElement>('[role="tooltip"]')!
@@ -71,6 +71,20 @@ describe('Tooltip', () => {
     const disconnect = vi.spyOn(observers[0]!, 'disconnect')
     view.unmount()
     expect(disconnect).toHaveBeenCalledOnce()
+  })
+
+  it('delays pointer hover by 400ms by default', () => {
+    vi.useFakeTimers()
+    try {
+      render(<Tooltip label="Default delay"><button type="button">anchor</button></Tooltip>)
+      fireEvent.mouseEnter(screen.getByText('anchor'))
+      act(() => { vi.advanceTimersByTime(399) })
+      expect(screen.queryByRole('tooltip')).toBeNull()
+      act(() => { vi.advanceTimersByTime(1) })
+      expect(screen.getByRole('tooltip').textContent).toBe('Default delay')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('resolves lazy labels only after the bubble becomes visible', () => {
@@ -201,7 +215,7 @@ describe('Tooltip', () => {
 
   it('shows the bubble to the right on hover and hides it on leave', () => {
     render(
-      <Tooltip label="Open sidebar">
+      <Tooltip label="Open sidebar" delayMs={0}>
         <button type="button">anchor</button>
       </Tooltip>,
     )
@@ -218,7 +232,7 @@ describe('Tooltip', () => {
 
   it('supports bottom placement and the focus/blur channel', () => {
     render(
-      <Tooltip label="Below" side="bottom">
+      <Tooltip label="Below" side="bottom" delayMs={0}>
         <button type="button">anchor</button>
       </Tooltip>,
     )
@@ -242,7 +256,7 @@ describe('Tooltip', () => {
     const spy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(rect(100, 200))
     try {
       render(
-        <Tooltip label="End aligned" side="bottom" align="end">
+        <Tooltip label="End aligned" side="bottom" align="end" delayMs={0}>
           <button type="button">anchor</button>
         </Tooltip>,
       )
@@ -257,7 +271,7 @@ describe('Tooltip', () => {
 
   it('caps the bubble width where the label would otherwise slab across the surface', () => {
     render(
-      <Tooltip label="A description long enough to need a cap" side="bottom" maxWidth={360}>
+      <Tooltip label="A description long enough to need a cap" side="bottom" maxWidth={360} delayMs={0}>
         <button type="button">anchor</button>
       </Tooltip>,
     )
@@ -272,7 +286,7 @@ describe('Tooltip', () => {
     const spy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(rect(900, 1100))
     try {
       render(
-        <Tooltip label="Wide" side="bottom">
+        <Tooltip label="Wide" side="bottom" delayMs={0}>
           <button type="button">anchor</button>
         </Tooltip>,
       )
@@ -292,7 +306,7 @@ describe('Tooltip', () => {
     const spy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(rect(900, 1000))
     try {
       const view = render(
-        <Tooltip label="Wide" side="bottom">
+        <Tooltip label="Wide" side="bottom" delayMs={0}>
           <button type="button">anchor</button>
         </Tooltip>,
       )
@@ -300,7 +314,7 @@ describe('Tooltip', () => {
       expect(screen.getByRole('tooltip').style.left).toBe('912px')
 
       view.rerender(
-        <Tooltip label="Short" side="bottom">
+        <Tooltip label="Short" side="bottom" delayMs={0}>
           <button type="button">anchor</button>
         </Tooltip>,
       )
@@ -324,7 +338,7 @@ describe('Tooltip', () => {
     const spy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(rect(-20, 80))
     try {
       render(
-        <Tooltip label="Wide" side="bottom">
+        <Tooltip label="Wide" side="bottom" delayMs={0}>
           <button type="button">anchor</button>
         </Tooltip>,
       )
@@ -348,7 +362,7 @@ describe('Tooltip', () => {
     const spy = placed(700, 720, 20)
     try {
       render(
-        <Tooltip label="Above" side="top">
+        <Tooltip label="Above" side="top" delayMs={0}>
           <button type="button">anchor</button>
         </Tooltip>,
       )
@@ -370,7 +384,7 @@ describe('Tooltip', () => {
     const spy = placed(600, 700, 300)
     try {
       render(
-        <Tooltip label="Tall" side="bottom">
+        <Tooltip label="Tall" side="bottom" delayMs={0}>
           <button type="button">anchor</button>
         </Tooltip>,
       )
@@ -387,7 +401,7 @@ describe('Tooltip', () => {
     const spy = placed(10, 40, 100)
     try {
       render(
-        <Tooltip label="Tall" side="top">
+        <Tooltip label="Tall" side="top" delayMs={0}>
           <button type="button">anchor</button>
         </Tooltip>,
       )
@@ -400,16 +414,133 @@ describe('Tooltip', () => {
     }
   })
 
+  it('flips a right bubble to left, bottom, or top so it never covers a right-edge anchor', () => {
+    bubbleSize = { inlineSize: 120, blockSize: 24 }
+    const spy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+      left: 960, right: 992, top: 8, bottom: 36, width: 32, height: 28, x: 960, y: 8, toJSON: () => ({}),
+    })
+    try {
+      render(<Tooltip label="Pin" side="right" delayMs={0}><button type="button">anchor</button></Tooltip>)
+      fireEvent.mouseEnter(screen.getByText('anchor'))
+      const bubble = screen.getByRole('tooltip')
+      expect(bubble.getAttribute('data-side')).toBe('left')
+      expect(bubble.style.left).toBe('950px')
+      expect(bubble.style.top).toBe('24px')
+    } finally {
+      spy.mockRestore()
+    }
+
+    // When neither right nor left fits, fall back to bottom (or top when near the bottom).
+    bubbleSize = { inlineSize: 500, blockSize: 24 }
+    const narrow = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+      left: 400, right: 600, top: 100, bottom: 130, width: 200, height: 30, x: 400, y: 100, toJSON: () => ({}),
+    })
+    try {
+      cleanup()
+      render(<Tooltip label="Wide" side="right" delayMs={0}><button type="button">anchor</button></Tooltip>)
+      fireEvent.mouseEnter(screen.getByText('anchor'))
+      expect(screen.getByRole('tooltip').getAttribute('data-side')).toBe('bottom')
+    } finally {
+      narrow.mockRestore()
+    }
+
+    const bottomNarrow = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+      left: 400, right: 600, top: 730, bottom: 760, width: 200, height: 30, x: 400, y: 730, toJSON: () => ({}),
+    })
+    try {
+      cleanup()
+      render(<Tooltip label="Wide" side="right" delayMs={0}><button type="button">anchor</button></Tooltip>)
+      fireEvent.mouseEnter(screen.getByText('anchor'))
+      expect(screen.getByRole('tooltip').getAttribute('data-side')).toBe('top')
+    } finally {
+      bottomNarrow.mockRestore()
+    }
+
+    // When none of the four sides fit, keep the requested side without oscillating.
+    bubbleSize = { inlineSize: 900, blockSize: 900 }
+    const huge = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+      left: 400, right: 600, top: 300, bottom: 400, width: 200, height: 100, x: 400, y: 300, toJSON: () => ({}),
+    })
+    try {
+      for (const req of ['right', 'left'] as const) {
+        cleanup()
+        render(<Tooltip label="Huge" side={req} delayMs={0}><button type="button">anchor</button></Tooltip>)
+        fireEvent.mouseEnter(screen.getByText('anchor'))
+        expect(screen.getByRole('tooltip').getAttribute('data-side')).toBe(req)
+      }
+    } finally {
+      huge.mockRestore()
+    }
+  })
+
+  it('flips a left bubble to right, bottom, or top when near the left viewport edge', () => {
+    bubbleSize = { inlineSize: 120, blockSize: 24 }
+    const leftEdge = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+      left: 16, right: 48, top: 8, bottom: 36, width: 32, height: 28, x: 16, y: 8, toJSON: () => ({}),
+    })
+    try {
+      render(<Tooltip label="Back" side="left" delayMs={0}><button type="button">anchor</button></Tooltip>)
+      fireEvent.mouseEnter(screen.getByText('anchor'))
+      const bubble = screen.getByRole('tooltip')
+      expect(bubble.getAttribute('data-side')).toBe('right')
+      expect(bubble.style.left).toBe('58px')
+      expect(bubble.style.top).toBe('24px')
+    } finally {
+      leftEdge.mockRestore()
+    }
+
+    bubbleSize = { inlineSize: 500, blockSize: 24 }
+    const wideBelow = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+      left: 400, right: 600, top: 100, bottom: 130, width: 200, height: 30, x: 400, y: 100, toJSON: () => ({}),
+    })
+    try {
+      cleanup()
+      render(<Tooltip label="Wide" side="left" delayMs={0}><button type="button">anchor</button></Tooltip>)
+      fireEvent.mouseEnter(screen.getByText('anchor'))
+      expect(screen.getByRole('tooltip').getAttribute('data-side')).toBe('bottom')
+    } finally {
+      wideBelow.mockRestore()
+    }
+
+    const wideAbove = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+      left: 400, right: 600, top: 730, bottom: 760, width: 200, height: 30, x: 400, y: 730, toJSON: () => ({}),
+    })
+    try {
+      cleanup()
+      render(<Tooltip label="Wide" side="left" delayMs={0}><button type="button">anchor</button></Tooltip>)
+      fireEvent.mouseEnter(screen.getByText('anchor'))
+      expect(screen.getByRole('tooltip').getAttribute('data-side')).toBe('top')
+    } finally {
+      wideAbove.mockRestore()
+    }
+
+    // Zero-height left bubble keeps anchor midpoint without vertical clamping.
+    bubbleSize = { inlineSize: 100, blockSize: 0 }
+    const zeroHeight = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+      left: 200, right: 240, top: 0, bottom: 0, width: 40, height: 0, x: 200, y: 0, toJSON: () => ({}),
+    })
+    try {
+      cleanup()
+      render(<Tooltip label="Left" side="left" delayMs={0}><button type="button">anchor</button></Tooltip>)
+      fireEvent.mouseEnter(screen.getByText('anchor'))
+      const bubble = screen.getByRole('tooltip')
+      expect(bubble.getAttribute('data-side')).toBe('left')
+      expect(bubble.style.top).toBe('0px')
+    } finally {
+      zeroHeight.mockRestore()
+    }
+  })
+
   it.each(['bottom', 'top'] as const)('uses a custom gap to position and flip a %s tooltip', (side) => {
     const anchorBottom = side === 'bottom' ? window.innerHeight - 36 : 56
     const spy = placed(anchorBottom - 20, anchorBottom, 20)
     try {
-      const view = render(<Tooltip label="Gap" side={side} gap={4}><button type="button">anchor</button></Tooltip>)
+      const view = render(<Tooltip label="Gap" side={side} gap={4} delayMs={0}><button type="button">anchor</button></Tooltip>)
       fireEvent.mouseEnter(screen.getByText('anchor'))
       const bubble = screen.getByRole('tooltip')
       expect(bubble.getAttribute('data-side')).toBe(side)
       expect(bubble.style.top).toBe(`${side === 'bottom' ? anchorBottom + 4 : anchorBottom - 24}px`)
-      view.rerender(<Tooltip label="Gap" side={side} gap={12}><button type="button">anchor</button></Tooltip>)
+      view.rerender(<Tooltip label="Gap" side={side} gap={12} delayMs={0}><button type="button">anchor</button></Tooltip>)
       expect(bubble.getAttribute('data-side')).toBe(side === 'bottom' ? 'top' : 'bottom')
       expect(bubble.style.top).toBe(`${side === 'bottom' ? anchorBottom - 32 : anchorBottom + 12}px`)
     } finally {
@@ -423,7 +554,7 @@ describe('Tooltip', () => {
     const spy = placed(300, 400, 900)
     try {
       render(
-        <Tooltip label="Huge" side="bottom">
+        <Tooltip label="Huge" side="bottom" delayMs={0}>
           <button type="button">anchor</button>
         </Tooltip>,
       )
@@ -438,7 +569,7 @@ describe('Tooltip', () => {
     const clicked = vi.fn()
     render(<>
       <p id="existing-description">Existing description</p>
-      <Tooltip label="Plugin information" openOnClick portal>
+      <Tooltip label="Plugin information" openOnClick portal delayMs={0}>
         <button aria-describedby="existing-description" onClick={clicked}>anchor</button>
       </Tooltip>
     </>)
@@ -468,7 +599,7 @@ describe('Tooltip', () => {
   it('shows informational tooltips on hover and focus, and consumes Escape only while open', () => {
     const onKeyDown = vi.fn()
     render(<div onKeyDown={onKeyDown}>
-      <Tooltip label="Plugin information" openOnClick><button>anchor</button></Tooltip>
+      <Tooltip label="Plugin information" openOnClick delayMs={0}><button>anchor</button></Tooltip>
     </div>)
     const anchor = screen.getByText('anchor')
     fireEvent.mouseEnter(anchor)
@@ -512,20 +643,20 @@ describe('Tooltip', () => {
   })
 
   it('drops a click pin when disabled or when click opening is removed', () => {
-    const view = render(<Tooltip label="Plugin information" openOnClick><button>anchor</button></Tooltip>)
+    const view = render(<Tooltip label="Plugin information" openOnClick delayMs={0}><button>anchor</button></Tooltip>)
     const anchor = screen.getByText('anchor')
     fireEvent.click(anchor)
-    view.rerender(<Tooltip label="Plugin information" openOnClick disabled><button>anchor</button></Tooltip>)
+    view.rerender(<Tooltip label="Plugin information" openOnClick disabled delayMs={0}><button>anchor</button></Tooltip>)
     expect(screen.queryByRole('tooltip')).toBeNull()
     fireEvent.click(anchor)
     expect(screen.queryByRole('tooltip')).toBeNull()
-    view.rerender(<Tooltip label="Plugin information" openOnClick><button>anchor</button></Tooltip>)
+    view.rerender(<Tooltip label="Plugin information" openOnClick delayMs={0}><button>anchor</button></Tooltip>)
     fireEvent.click(anchor)
     expect(screen.getByRole('tooltip')).toBeTruthy()
-    view.rerender(<Tooltip label="Plugin information"><button>anchor</button></Tooltip>)
+    view.rerender(<Tooltip label="Plugin information" delayMs={0}><button>anchor</button></Tooltip>)
     fireEvent.mouseLeave(anchor)
     expect(screen.queryByRole('tooltip')).toBeNull()
-    view.rerender(<Tooltip label="Plugin information" openOnClick><button>anchor</button></Tooltip>)
+    view.rerender(<Tooltip label="Plugin information" openOnClick delayMs={0}><button>anchor</button></Tooltip>)
     fireEvent.click(anchor)
     view.unmount()
     expect(fireEvent.keyDown(document.body, { key: 'Escape' })).toBe(true)
@@ -533,7 +664,7 @@ describe('Tooltip', () => {
 
   it('a click on the anchor dismisses the bubble even while the anchor stays focused', () => {
     render(
-      <Tooltip label="Pin session">
+      <Tooltip label="Pin session" delayMs={0}>
         <button type="button">anchor</button>
       </Tooltip>,
     )
@@ -554,7 +685,7 @@ describe('Tooltip', () => {
 
   it('focus arriving after a pointer interaction does not raise the bubble', () => {
     render(
-      <Tooltip label="View options">
+      <Tooltip label="View options" delayMs={0}>
         <button type="button">anchor</button>
       </Tooltip>,
     )
@@ -578,7 +709,7 @@ describe('Tooltip', () => {
     const onFocus = vi.fn()
     const onBlur = vi.fn()
     render(
-      <Tooltip label="Chained">
+      <Tooltip label="Chained" delayMs={0}>
         <button type="button" onMouseEnter={onMouseEnter} onMouseLeave={onMouseLeave} onClick={onClick} onFocus={onFocus} onBlur={onBlur}>anchor</button>
       </Tooltip>,
     )
@@ -597,7 +728,7 @@ describe('Tooltip', () => {
 
   it('suppresses the bubble while disabled without remounting the anchor', () => {
     const { rerender } = render(
-      <Tooltip label="Rail" disabled>
+      <Tooltip label="Rail" disabled delayMs={0}>
         <button type="button">anchor</button>
       </Tooltip>,
     )
@@ -605,7 +736,7 @@ describe('Tooltip', () => {
     fireEvent.mouseEnter(anchor)
     expect(screen.queryByRole('tooltip')).toBeNull()
     rerender(
-      <Tooltip label="Rail">
+      <Tooltip label="Rail" delayMs={0}>
         <button type="button">anchor</button>
       </Tooltip>,
     )
@@ -617,7 +748,7 @@ describe('Tooltip', () => {
 
   it('mouse leave hides the bubble immediately, even while the anchor stays focused', () => {
     render(
-      <Tooltip label="Sticky">
+      <Tooltip label="Sticky" delayMs={0}>
         <button type="button">anchor</button>
       </Tooltip>,
     )
@@ -639,7 +770,7 @@ describe('Tooltip', () => {
     const objectRef = { current: null as HTMLButtonElement | null }
     const callbackRef = vi.fn()
     const { rerender } = render(
-      <Tooltip label="Add">
+      <Tooltip label="Add" delayMs={0}>
         <button type="button" ref={objectRef}>anchor</button>
       </Tooltip>,
     )
@@ -648,7 +779,7 @@ describe('Tooltip', () => {
     fireEvent.mouseEnter(screen.getByText('anchor'))
     expect(screen.getByRole('tooltip')).toBeTruthy()
     rerender(
-      <Tooltip label="Add">
+      <Tooltip label="Add" delayMs={0}>
         <button type="button" ref={callbackRef}>anchor</button>
       </Tooltip>,
     )
@@ -657,7 +788,7 @@ describe('Tooltip', () => {
 
   it('drops an already-visible bubble when disabled flips mid-hover', () => {
     const { rerender } = render(
-      <Tooltip label="Rail">
+      <Tooltip label="Rail" delayMs={0}>
         <button type="button">anchor</button>
       </Tooltip>,
     )
@@ -665,7 +796,7 @@ describe('Tooltip', () => {
     expect(screen.getByRole('tooltip')).toBeTruthy()
     // e.g. clicking a rail control expands the sidebar: no mouseleave fires.
     rerender(
-      <Tooltip label="Rail" disabled>
+      <Tooltip label="Rail" disabled delayMs={0}>
         <button type="button">anchor</button>
       </Tooltip>,
     )
@@ -674,10 +805,10 @@ describe('Tooltip', () => {
 
   it('withdraws the enclosing bubble while a nested tooltip shows its own', () => {
     render(
-      <Tooltip label="Open sidebar">
+      <Tooltip label="Open sidebar" delayMs={0}>
         <button type="button">
           anchor
-          <Tooltip label="Update — V1.2.3">
+          <Tooltip label="Update — V1.2.3" delayMs={0}>
             <span data-testid="badge" />
           </Tooltip>
         </button>
@@ -704,10 +835,10 @@ describe('Tooltip', () => {
 
   it('releases the enclosing bubble when a shown nested tooltip unmounts', () => {
     const view = render(
-      <Tooltip label="Open sidebar">
+      <Tooltip label="Open sidebar" delayMs={0}>
         <button type="button">
           anchor
-          <Tooltip label="Update"><span data-testid="badge" /></Tooltip>
+          <Tooltip label="Update" delayMs={0}><span data-testid="badge" /></Tooltip>
         </button>
       </Tooltip>,
     )
@@ -716,7 +847,7 @@ describe('Tooltip', () => {
     expect(screen.getAllByRole('tooltip').map(bubble => bubble.textContent)).toEqual(['Update'])
 
     view.rerender(
-      <Tooltip label="Open sidebar">
+      <Tooltip label="Open sidebar" delayMs={0}>
         <button type="button">anchor</button>
       </Tooltip>,
     )
@@ -727,7 +858,7 @@ describe('Tooltip', () => {
 
 it('keeps the anchor in its clipping container and portals only the tooltip', () => {
   const view = render(<div style={{ overflow: 'hidden', contain: 'layout' }}>
-    <Tooltip portal label="Open in Music" side="bottom"><button type="button">File action</button></Tooltip>
+    <Tooltip portal label="Open in Music" side="bottom" delayMs={0}><button type="button">File action</button></Tooltip>
   </div>)
   const anchor = screen.getByRole('button', { name: 'File action' })
   fireEvent.mouseEnter(anchor)

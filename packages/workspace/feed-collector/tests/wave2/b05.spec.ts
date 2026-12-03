@@ -88,7 +88,9 @@ describe('b05 input resolvers', () => {
     const link = 'https://ameblo.jp/staff/entry-12983099026.html'
     const rss = `<rss version="2.0"><channel><title>Staff blog</title><link>https://ameblo.jp/staff/</link>
       <description>Ameba updates</description><item><title>New update</title><link>${link}</link></item></channel></rss>`
-    await expect(adapter.readFixed(url, async () => new Response(rss))).resolves.toEqual([{ id: link, title: 'New update', url: link }])
+    await expect(adapter.readFixed(url, async () => new Response(rss))).resolves.toEqual([
+      { id: link, title: 'New update', url: link, mediaType: 'article', sourceName: 'Staff blog' },
+    ])
     await expect(adapter.readFixed(url, async () => new Response(rss.replace('/staff/entry-', '/another/entry-'))))
       .rejects.toThrow('Invalid Ameba article identity')
   })

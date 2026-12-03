@@ -1,13 +1,13 @@
 /** Task and project flows: the create dialogs, the delete confirmation, and the task context menu. */
 
 import { useState, type ReactNode } from 'react'
-import { CalendarDays, FolderKanban, Plus, TriangleAlert } from 'lucide-react'
+import { CalendarDays, Plus, TriangleAlert } from 'lucide-react'
 import { ConfirmDialog, CreateDialog, PropertyPill, type DiscardLabels } from '@moonweaveai/dsh-client-ui-primitives'
 import { lab } from '@moonweaveai/dsh-client-ui-primitives'
 import type { Translate } from '../locales.ts'
 import { FieldPop, fieldSpec, prioLabel, statusLabel, type FieldKind } from './cells.tsx'
 import { LabelPicker } from './Labels.tsx'
-import { PrioIcon, StatusIcon, Who } from './parts.tsx'
+import { PrioIcon, projectIcon, StatusIcon, Who } from './parts.tsx'
 import { useFmtDate, useName, usePersonOf, useT, useWork, type Person, type Task, type TaskDef } from './model.tsx'
 import { G } from './icons.tsx'
 import css from './projects.module.css'
@@ -47,7 +47,8 @@ NewTaskDialog({ onCreate, onClose, showError, preset }:
   const submit = () => {
     if (title.trim() === '') { setErr(true); return }
     if (dupe && !dupOk) { setDupOk(true); return }
-    onCreate(title.trim(), { project: d.project, status: d.status, prio: d.prio, assignee: d.assignee, labels: d.labels, due: d.due, ...(desc === '' ? {} : { desc: [desc, desc] as [string, string] }) }, more)
+    const activeProject = d.project.trim()
+    onCreate(title.trim(), { ...(activeProject === '' ? {} : { project: activeProject }), status: d.status, prio: d.prio, assignee: d.assignee, labels: d.labels, due: d.due, ...(desc === '' ? {} : { desc: [desc, desc] as [string, string] }) }, more)
     if (more) { setTitle(''); setDesc(''); setErr(false) } else onClose()
   }
   const person = personOf(d.assignee)
@@ -60,7 +61,7 @@ NewTaskDialog({ onCreate, onClose, showError, preset }:
   const names = d.labels.map(k => work.labels.find(y => y.id === k)?.name[0]).filter(Boolean).join(', ')
   return (
     <CreateDialog heading={t('newTask')} dirty={title !== '' || desc !== ''} discard={discardLabels(t)} cancelLabel={t('cancel')} closeLabel={t('close')} onClose={onClose}
-      context={<FieldPop kind="project" task={d} onPatch={patch} render={({ ref, toggle, open }) => <PropertyPill ref={ref} icon={<FolderKanban size={14} />} label={t('project')} chevron aria-expanded={open} onClick={toggle}>{project?.name[0] ?? ''}</PropertyPill>} />}
+      context={<FieldPop kind="project" task={d} onPatch={patch} render={({ ref, toggle, open }) => <PropertyPill ref={ref} icon={<lab.I icon={projectIcon(d.project)} size={14} />} label={t('project')} placeholder={t('inboxProject')} chevron aria-expanded={open} onClick={toggle}>{project?.name[0] ?? ''}</PropertyPill>} />}
       title={title} onTitle={(v) => { setTitle(v); setErr(false); setDupOk(false) }} titlePlaceholder={t('taskTitle')} {...(err ? { titleError: t('giveTheTaskATitle') } : {})}
       desc={desc} onDesc={setDesc} descPlaceholder={t('addADescriptionAnAgent')}
       more={more} onMore={setMore} moreLabel={t('createMore')} createLabel={t('createTask')} onCreate={submit}
@@ -74,12 +75,13 @@ NewTaskDialog({ onCreate, onClose, showError, preset }:
       </>}>
       {dupe && <div className={css['banner']} data-v="warning" role="status"><TriangleAlert size={16} />{dupOk ? t('confirmOnceThisProjectAlready') : t('thisProjectAlreadyHasA')}</div>}
       {person?.kind === 'agent' && <p className={cx(css['t-caption'], css['c3'])} style={{ margin: 0 }}>{t('p1StartsOnlyAfterYou', { p1: name(person) })}</p>}
+      <span className={css['pj-dialogScale']} hidden />
     </CreateDialog>
   )
 }
 
 /** Fields of a new project. */
-export interface NewProject { name: string; lead: string; members: string[]; description?: string }
+export interface NewProject { name: string; lead: string | null; members: string[]; description?: string }
 
 /**
  * New project form: unique name, lead and team members.
@@ -91,7 +93,7 @@ export function NewProjectDialog({ onCreate, onClose }: { onCreate: (p: NewProje
   const t = useT(); const name = useName(); const work = useWork(); const personOf = usePersonOf()
   const me = work.actor
   const [title, setTitle] = useState('')
-  const [lead, setLead] = useState<string>(me)
+  const [lead, setLead] = useState<string | null>(me)
   const [team, setTeam] = useState<string[]>([me])
   const [touched, setTouched] = useState(false)
   const [desc, setDesc] = useState('')
@@ -100,7 +102,9 @@ export function NewProjectDialog({ onCreate, onClose }: { onCreate: (p: NewProje
   const submit = () => {
     setTouched(true)
     if (title.trim() === '' || dupe) return
-    onCreate({ name: title.trim(), lead, members: [...new Set([lead, ...team])], ...(desc.trim() === '' ? {} : { description: desc.trim() }) })
+    const validTeam = team.filter((id): id is string => typeof id === 'string' && id.trim() !== '')
+    const members = [...new Set([...(lead === null ? [] : [lead]), ...validTeam])]
+    onCreate({ name: title.trim(), lead, members, ...(desc.trim() === '' ? {} : { description: desc.trim() }) })
     onClose()
   }
   const people = work.people.some(x => x.id === me) ? work.people :
@@ -111,12 +115,14 @@ export function NewProjectDialog({ onCreate, onClose }: { onCreate: (p: NewProje
       {...(bad ? { titleError: title.trim() === '' ? t('aProjectNeedsAName') : t('aProjectWithThisNameExists') } : {})}
       desc={desc} onDesc={setDesc} descPlaceholder={t('addADescriptionWhatThe')} createLabel={t('createProject')} onCreate={submit} disabled={title.trim() === ''}
       pills={<>
-        <lab.Picker value={[lead]} onChange={(v) => { setLead(v[0] as string) }} ariaLabel={t('lead')} searchable
-          options={people.filter(x => x.kind === 'human').map(x => ({ id: x.id, label: name(x), art: <Who id={x.id} size={16} /> }))}
-          trigger={({ ref, onClick, open }) => <PropertyPill ref={ref} icon={<Who id={lead} size={16} />} label={t('lead')} aria-expanded={open} onClick={onClick}>{name(personOf(lead))}</PropertyPill>} />
-        <lab.Picker value={team} onChange={setTeam} multiple ariaLabel={t('team')} searchable options={people.map(x => ({ id: x.id, label: name(x), art: <Who id={x.id} size={16} /> }))}
+        <lab.Picker value={lead === null ? [] : [lead]} onChange={(v) => { setLead(v[0] ?? null) }} ariaLabel={t('lead')} searchable
+          options={people.map(x => ({ id: x.id, label: name(x), ...(x.kind === 'agent' ? { sub: t('agent2') } : {}), art: <Who id={x.id} size={16} /> }))}
+          trigger={({ ref, onClick, open }) => <PropertyPill ref={ref} icon={<Who id={lead} size={16} />} label={t('lead')} placeholder={t('unassigned')} aria-expanded={open} onClick={onClick}>{lead === null ? '' : name(personOf(lead))}</PropertyPill>} />
+        <lab.Picker value={team} onChange={setTeam} multiple ariaLabel={t('team')} searchable options={people.map(x => ({ id: x.id, label: name(x), ...(x.kind === 'agent' ? { sub: t('agent2') } : {}), art: <Who id={x.id} size={16} /> }))}
           trigger={({ ref, onClick, open }) => <PropertyPill ref={ref} icon={<Plus size={14} />} label={t('team')} placeholder={t('team')} aria-expanded={open} onClick={onClick}>{team.length > 0 ? t('p1Members', { p1: team.length }) : ''}</PropertyPill>} />
-      </>} />
+      </>}>
+      <span className={css['pj-dialogScale']} hidden />
+    </CreateDialog>
   )
 }
 
@@ -164,7 +170,7 @@ taskMenuItems(task: Task, ops: TaskMenuOps, ctx: Parameters<typeof fieldSpec>[3]
       ],
     },
     { type: 'sep' },
-    { id: 'link', label: t('copyLink'), icon: G.link, shortcut: '⌘L', onSelect: () => { void navigator.clipboard.writeText(`#/projects/${task.id}`) } },
+    { id: 'link', label: t('copyLink'), icon: G.link, shortcut: '⌘L', onSelect: () => { void navigator.clipboard.writeText(task.id) } },
     { id: 'dup', label: t('duplicate2'), icon: G.copy, onSelect: ops.dup },
     ...(task.status !== 'canceled' && task.status !== 'done' && ops.cancel !== undefined ? [{ id: 'cancel', label: t('cancelTask'), icon: G.ban, onSelect: ops.cancel }] : []),
     ...(task.status === 'done' && ops.archive !== undefined ? [{ id: 'archive', label: t('archive'), icon: G.archive, onSelect: ops.archive }] : []),

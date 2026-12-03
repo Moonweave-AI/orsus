@@ -63,7 +63,9 @@ describe('resident binding and body authority', () => {
     const agent = resident(host)
     expect((await host.run(undefined, 'mcp_send')).isError).toBe(false)
     expect((await host.run(agentOf('ordinary'), 'mcp_send')).isError).toBe(false)
-    expect((await host.run(agent, 'mcp_send')).error?.info?.code).toBe('AUTONOMY_UNSUPPORTED')
+    const denied = await host.run(agent, 'mcp_send')
+    expect(denied.isError).toBe(true)
+    expect(textOf(denied)).toContain('requires approval')
     expect(host.calls).toEqual(['mcp_send', 'mcp_send'])
   })
 
@@ -142,11 +144,9 @@ describe('resident binding and body authority', () => {
     expect(host.calls).toEqual([])
   })
 
-  it('uses the exact resolved read definition instead of a declared name or its scoped replacement', async () => {
+  it('uses the exact resolved read definition instead of a scoped replacement', async () => {
     const host = await boot()
     const agent = resident(host)
-    host.service.declare('mcp_send', 'read')
-    expect((await host.run(agent, 'mcp_send')).error?.info?.code).toBe('AUTONOMY_UNSUPPORTED')
     const local = registerRead(host.ctx)
     expect((await host.run(agent, local.definition.name)).isError).toBe(false)
     const substitute = vi.fn(() => Promise.resolve('substituted'))
@@ -218,19 +218,19 @@ describe('drafts, scopes, and trust', () => {
     expect(host.calls).toEqual([])
   })
 
-  it('stores an unsupported L4 action as a human draft without running it', async () => {
+  it('stores an L1 action as a human draft without running it', async () => {
     const host = await boot()
     const inbox = inboxPort()
     host.service.registerInbox(inbox.port)
-    const agent = resident(host, { 'external-send': 4 })
-    host.service.bindTurn(agent.session, turnToken(host.service, agent.session), { duty: { id: DutyId('d1'), autonomy: 4 } })
+    const agent = resident(host, { 'external-send': 1 })
+    host.service.bindTurn(agent.session, turnToken(host.service, agent.session), { duty: { id: DutyId('d1'), autonomy: 1 } })
     host.service.noteInput(agent.session, turnToken(host.service, agent.session), 'verified')
     const result = await host.run(agent, 'mcp_send', { to: 'x' })
     expect(result.error?.info?.code).toBe('AUTONOMY_DRAFTED')
     expect(textOf(result)).toContain('inbox draft draft-1')
     expect(inbox.drafts).toEqual([{
       residentId: 'ada', session: agent.id, dutyId: 'd1', toolName: 'mcp_send', actionClass: 'external-send',
-      level: 4, arguments: { to: 'x' }, untrusted: false,
+      level: 1, arguments: { to: 'x' }, untrusted: false,
     }])
     expect(host.calls).toEqual([])
   })
@@ -417,7 +417,19 @@ describe('approval', () => {
     const execute = (name = local.definition.name) => ctx.tools.execute({
       signal: caller.signal, callId: ToolCallId('c'), name, arguments: {}, agent: agent as Agent,
     })
-    return { ctx, ...local, execute, ask, revise: () => { target = { ...target, revision: target.revision + 1 } } }
+    return {
+      ctx,
+      ...local,
+      execute,
+      ask,
+      revise: (levels?: Parameters<typeof charter>[0]) => {
+        target = {
+          ...target,
+          ...(levels === undefined ? {} : { autonomy: { ...target.autonomy, ...levels } }),
+          revision: target.revision + 1,
+        }
+      },
+    }
   }
 
   it('runs supported L2 only on a fresh approval, even with a draft inbox mounted', async () => {
@@ -445,13 +457,13 @@ describe('approval', () => {
     expect(local.ran).not.toHaveBeenCalled()
   })
 
-  it('never asks for an inline approval for an unsupported tool', async () => {
+  it('asks for approval for an unattested mutating tool and rejects an unregistered tool as unsupported', async () => {
     const approved = await approvalHost('allowed-once')
     const effect = vi.fn(() => Promise.resolve('effect'))
     approved.ctx.tools.register({ ...approved.definition, name: 'effect', execute: effect })
-    expect((await approved.execute('effect')).error?.info?.code).toBe('AUTONOMY_UNSUPPORTED')
-    expect(approved.ask).not.toHaveBeenCalled()
-    expect(effect).not.toHaveBeenCalled()
+    expect((await approved.execute('effect')).isError).toBe(false)
+    expect(approved.ask).toHaveBeenCalledOnce()
+    expect(effect).toHaveBeenCalledOnce()
     expect((await approved.execute('missing')).error?.info?.code).toBe('AUTONOMY_UNSUPPORTED')
   })
 
@@ -496,15 +508,24 @@ describe('approval', () => {
     expect(approved.ran).not.toHaveBeenCalled()
   })
 
-  it('invalidates the grant if the charter changes while a wrapper waits', async () => {
-    const approved = await approvalHost('allowed-once')
-    approved.ctx.on('tools/execute', async (_exec, next) => {
+  it('invalidates the grant if the charter narrows while a wrapper waits, and allows non-narrowing revisions', async () => {
+    const narrowed = await approvalHost('allowed-once')
+    narrowed.ctx.on('tools/execute', async (_exec, next) => {
       await Promise.resolve()
-      approved.revise()
+      narrowed.revise({ read: 0 })
       return next()
     })
-    expect(textOf(await approved.execute())).toContain('needs a current approval')
-    expect(approved.ran).not.toHaveBeenCalled()
+    expect(textOf(await narrowed.execute())).toContain('needs a current approval')
+    expect(narrowed.ran).not.toHaveBeenCalled()
+
+    const widened = await approvalHost('allowed-once')
+    widened.ctx.on('tools/execute', async (_exec, next) => {
+      await Promise.resolve()
+      widened.revise({ read: 4 })
+      return next()
+    })
+    expect((await widened.execute()).isError).toBe(false)
+    expect(widened.ran).toHaveBeenCalledOnce()
   })
 
   it('invalidates the grant after an exact tool lease remount', async () => {
@@ -634,16 +655,17 @@ describe('approval', () => {
       expect(error).toHaveBeenCalledWith(expect.stringContaining('disk full'))
     })
 
-    it('reaches L3 execution only through a live effect lease', async () => {
+    it('reports attested L3 reads and gates unattested mutating tools behind approval', async () => {
       const host = await boot()
       const inbox = inboxPort()
       host.service.registerInbox(inbox.port)
       const local = registerRead(host.ctx)
       const agent = resident(host, { read: 3, 'write-domain': 3, 'external-send': 3 })
       expect((await host.run(agent, local.definition.name)).isError).toBe(false)
-      local.revoke()
-      for (const [tool, args] of [[local.definition.name, {}], ['read', {}], ['write', { file_path: `${WORKTREE}/a` }], ['mcp_send', {}]] as const) {
-        expect((await host.run(agent, tool, args)).error?.info?.code, tool).toMatch(/AUTONOMY_(DRAFTED|UNSUPPORTED)/)
+      for (const [tool, args] of [['write', { file_path: `${WORKTREE}/a` }], ['mcp_send', {}]] as const) {
+        const res = await host.run(agent, tool, args)
+        expect(res.isError, tool).toBe(true)
+        expect(textOf(res), tool).toContain('requires approval')
       }
       expect(host.calls).toEqual([])
       expect(local.ran).toHaveBeenCalledOnce()

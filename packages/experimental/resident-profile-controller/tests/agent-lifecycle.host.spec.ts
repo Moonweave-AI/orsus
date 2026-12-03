@@ -11,6 +11,7 @@ import { CircleId } from '@moonweaveai/dsh-experimental-org'
 import { ResidentId, TopicKey, pluginPermission, type ApprovalRef } from '@moonweaveai/dsh-experimental-resident'
 import { makeDisk, stopHost } from '../../resident/tests/threads-fixtures.ts'
 import type ResidentProfileController from '../src/index.ts'
+import { capabilityOfPlugin, expandCapabilityPermissions, KNOWN_AGENT_CAPABILITY_PLUGINS } from '../src/index.ts'
 import { SessionId } from '@moonweaveai/dsh-session'
 import { agentJournalDomainSpec } from '../src/agent-journal.ts'
 import type { AgentRoster, CreateAgentResult, PluginCatalog, ResidentProfileView } from '../src/types.ts'
@@ -521,5 +522,59 @@ describe('agents as task executors', () => {
     await host.must('setPaused', { residentId, paused: true })
     expect(listed()).toMatchObject({ status: 'paused', runnable: false })
     await expect(runs.openSession(residentId, 'run-3')).rejects.toThrow()
+  })
+})
+
+describe('capability-to-plugin mapping', () => {
+  it('expands capability aliases to attested @moonweaveai/dsh-tool-* plugin IDs and maps them back', () => {
+    const catalog: PluginCatalog = {
+      presetId: 'resident',
+      plugins: [
+        { id: '@moonweaveai/dsh-tool-fs', kind: 'preset', label: 'Files', readTools: [], writeTools: [], risky: false, dataDestinations: [], permissions: ['read', 'ask', 'write'] },
+        { id: '@moonweaveai/dsh-tool-fs-search', kind: 'preset', label: 'Search', readTools: [], writeTools: [], risky: false, dataDestinations: [], permissions: ['read', 'ask', 'write'] },
+        { id: '@moonweaveai/dsh-tool-bash', kind: 'preset', label: 'Shell', readTools: [], writeTools: [], risky: false, dataDestinations: [], permissions: ['read', 'ask', 'write'] },
+        { id: '@moonweaveai/dsh-tool-web', kind: 'preset', label: 'Web', readTools: [], writeTools: [], risky: false, dataDestinations: [], permissions: ['read', 'ask', 'write'] },
+      ],
+      unavailable: [],
+      presets: [],
+    }
+    expect(expandCapabilityPermissions({ files: 'write', shell: 'ask', web: 'read' }, catalog)).toEqual({
+      '@moonweaveai/dsh-tool-fs': 'write',
+      '@moonweaveai/dsh-tool-fs-search': 'write',
+      '@moonweaveai/dsh-tool-bash': 'ask',
+      '@moonweaveai/dsh-tool-web': 'read',
+    })
+    expect(capabilityOfPlugin('@moonweaveai/dsh-tool-fs')).toBe('files')
+    expect(capabilityOfPlugin('@moonweaveai/dsh-tool-bash')).toBe('shell')
+    expect(capabilityOfPlugin('@moonweaveai/dsh-tool-web')).toBe('web')
+    expect(capabilityOfPlugin('@moonweaveai/dsh-experimental-workspace-domain')).toBe('content')
+    expect(capabilityOfPlugin('unknown-plugin')).toBeUndefined()
+    for (const pluginId of [
+      '@moonweaveai/dsh-feed-collector',
+      '@moonweaveai/dsh-tool-schedule',
+      '@moonweaveai/dsh-tool-subagent',
+      '@moonweaveai/dsh-tool-subagent-control',
+      '@moonweaveai/dsh-tool-jobs',
+      '@moonweaveai/dsh-tool-goal',
+      '@moonweaveai/dsh-tool-present',
+      '@moonweaveai/dsh-tool-working-directory',
+      '@moonweaveai/dsh-mcp-resources',
+      '@moonweaveai/dsh-experimental-workspace-domain',
+    ]) {
+      expect(KNOWN_AGENT_CAPABILITY_PLUGINS.has(pluginId)).toBe(true)
+    }
+  })
+
+  it('allows granting a configured mcp:<serverName> connector even when not yet connected in the tool catalog', async () => {
+    const host = await boot(await makeDisk())
+    vi.spyOn(host.ctx.loader, 'entries').mockImplementation(function* () {
+      yield { disabled: false, options: { name: '@moonweaveai/dsh-mcp-client', config: { serverName: 'linear' } } } as never
+    })
+    const created = await host.must<CreateAgentResult>('createAgent', host.creation({
+      pluginPermissions: { [TODO]: 'write', 'mcp:linear': 'read' },
+    }))
+    const resident = host.ctx.residents.get(ResidentId(created.residentId))
+    expect(resident?.charter.capabilities?.pluginPermissions).toMatchObject({ [TODO]: 'write', 'mcp:linear': 'read' })
+    expect(resident?.charter.capabilities?.mcpServers).toEqual(['linear'])
   })
 })

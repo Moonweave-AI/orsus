@@ -43,6 +43,7 @@ export interface TaskEntity extends EntityBase {
   readonly archived?: boolean
   readonly by?: string
   readonly canceledReason?: string
+  readonly sessionId?: string
 }
 
 /** One saved view of the task list. */
@@ -77,6 +78,8 @@ export interface BlockEntity extends EntityBase {
   readonly project?: string
   readonly by?: string
   readonly run?: string
+  readonly session?: string
+  readonly sessionTitle?: string
 }
 
 /** One execution log entry of a schedule or automation. */
@@ -95,6 +98,7 @@ export interface RunEntity extends EntityBase {
   readonly task?: string
   readonly project?: string
   readonly session?: string
+  readonly sessionTitle?: string
   readonly status: 'planned' | 'running' | 'done' | 'stopped'
   readonly startedAt: number
 }

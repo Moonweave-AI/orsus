@@ -13,12 +13,12 @@
    pinned; 224px = the 260px card cap minus the ~36px banner); the margin
    replaces the primitive's standalone vertical margin with the flow's. */
 .terminal {
-  --dsl-terminal-font: var(--dsw-font-size-12);
-  --dsl-terminal-line-height: var(--dsw-leading-16);
+  --dsl-terminal-font: var(--dsw-type-mono);
+  --dsl-terminal-line-height: 18px;
   --dsl-terminal-output-max-height: 224px;
   --dsl-terminal-command-whitespace: pre-wrap;
-  margin: var(--dsw-space-1) 0 var(--dsw-space-1) var(--dsw-space-1);
-  border: var(--dsw-border-width) solid var(--dsw-border-subtle);
+  margin: var(--dsw-space-1) 0;
+  border: 1px solid var(--dsw-border-subtle);
 }
 
 /* A bash execution error can settle without terminal-card material (for
@@ -27,11 +27,11 @@
 .ioCard {
   display: flex;
   flex-direction: column;
-  margin: var(--dsw-space-1) 0 var(--dsw-space-1) var(--dsw-space-1);
-  border: var(--dsw-border-width) solid var(--dsw-border-subtle);
-  border-radius: var(--dsw-radius-12);
+  margin: var(--dsw-space-1) 0;
+  border: 1px solid var(--dsw-border-subtle);
+  border-radius: var(--dsw-radius-6);
   background: var(--dsw-bg-sunken);
-  font: var(--dsw-font-size-12);
+  font: var(--dsw-type-mono);
 }
 
 .ioSection {
@@ -39,8 +39,8 @@
   grid-template-columns: max-content 1fr;
   column-gap: var(--dsw-space-3);
   align-items: baseline;
-  padding: var(--dsw-space-3) var(--dsw-space-4);
-  max-height: 150px;
+  padding: 8px 10px;
+  max-height: 140px;
   overflow-y: auto;
 }
 
@@ -58,6 +58,10 @@
   position: sticky;
   top: 0;
   align-self: start;
+  font-family: var(--dsw-font-family);
+  font-size: 11px;
+  line-height: 18px;
+  font-weight: 600;
   color: var(--dsw-text-3);
 }
 
@@ -75,7 +79,7 @@
 }
 
 .ioText[data-error] {
-  color: var(--dsw-danger-fg);
+  color: var(--dsw-text-2);
 }
 
 .commandInput {
@@ -162,8 +166,11 @@
 
 .title {
   flex: none;
-  font-size: var(--dsh-content-font-size-secondary, var(--dsw-font-size-13));
-  line-height: calc(var(--dsw-leading-24) + var(--dsh-content-font-delta, 0px));
+  font-family: var(--dsw-font-family-code);
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-16);
+  font-weight: var(--dsw-font-weight-medium);
+  color: var(--dsw-text-1);
 }
 
 .sep {
@@ -181,8 +188,9 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--dsh-content-font-size-secondary, var(--dsw-font-size-13));
-  line-height: calc(var(--dsw-leading-24) + var(--dsh-content-font-delta, 0px));
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-16);
+  color: var(--dsw-text-3);
 }
 
 /* Error row's collapsed summary: the failure's first line in the error color. */
@@ -201,6 +209,7 @@
 .bodyWrap {
   display: flex;
   flex-direction: column;
+  padding: 4px 10px 10px 36px;
 }
 
 .inspectButton {
@@ -253,19 +262,34 @@
   color: var(--dsw-warn-fg);
 }
 
-/* Card row matching ToolRow: bordered 44px header with the status on the right. */
+/* Card row matching ToolRow: compact 36px desktop header with status on the right. */
 .card {
-  padding: 0 var(--dsw-space-3);
-  border: var(--dsw-border-width) solid var(--dsw-border-subtle);
-  border-radius: var(--dsw-radius-12);
-  background: var(--dsw-bg-surface);
+  padding: 0;
+  border: 1px solid var(--dsw-border-subtle);
+  border-radius: var(--dsw-radius-8);
+  background: var(--dsw-bg-raised);
 }
 
 .card:has([data-state='error']) {
   border-color: var(--dsw-danger-border);
 }
 
+.card:has([data-state='error']) .ioCard,
+.card:has([data-state='error']) .terminal {
+  border: 0;
+  border-left: 2px solid var(--dsw-danger-fg);
+  border-radius: 0 var(--dsw-radius-6) var(--dsw-radius-6) 0;
+  background: var(--dsw-bg-sunken);
+}
+
 .card .root {
   height: auto;
-  min-height: var(--dsw-control-h-touch);
+  min-height: 36px;
+  padding: 0 10px;
+}
+
+@media (pointer: coarse) {
+  .card .root {
+    min-height: var(--dsw-control-h-touch);
+  }
 }

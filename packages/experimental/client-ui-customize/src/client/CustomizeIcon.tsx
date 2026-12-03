@@ -1,14 +1,26 @@
-/** Sidebar glyph of the Customize page. */
+/** Sidebar icons for the Customize and Automations entries. */
+import type { ReactNode } from 'react'
+import { CalendarClock, Puzzle } from 'lucide-react'
 
-import { IconPluginPinwheelOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
-import type { PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
-import type {} from '@moonweaveai/dsh-client-ui-sidebar/client'
+/** Props forwarded by the sidebar panel list slot. */
+export interface SidebarGlyphProps {
+  readonly size: number
+}
 
 /**
- * Render the plugin glyph at the size the sidebar asks for; the sidebar owns its accessible navigation label.
- * @param props - the sidebar's icon share: the requested edge.
- * @returns decorative icon.
+ * Sidebar icon for the Customize entry.
+ * @param props - icon size supplied by the sidebar panel list.
+ * @returns the rendered glyph.
  */
-export function CustomizeIcon({ size }: Pick<PropsRuntime<'sidebar.panellist'>, 'size'>) {
-  return <IconPluginPinwheelOutlineRegular size={size} />
+export function CustomizeIcon({ size }: SidebarGlyphProps): ReactNode {
+  return <Puzzle size={size} strokeWidth={1.6} aria-hidden="true" />
+}
+
+/**
+ * Sidebar icon for the Automations entry.
+ * @param props - icon size supplied by the sidebar panel list.
+ * @returns the rendered glyph.
+ */
+export function AutomationsIcon({ size }: SidebarGlyphProps): ReactNode {
+  return <CalendarClock size={size} strokeWidth={1.6} aria-hidden="true" />
 }

@@ -40,6 +40,8 @@ vi.mock('@modelcontextprotocol/client/stdio', () => ({
 
 import { resolveReconnectPolicy, startConnection } from '@moonweaveai/dsh-mcp-client/src/connection.ts'
 import { testMcpServer } from '@moonweaveai/dsh-mcp-client/src/probe.ts'
+import * as mcpProber from '../src/prober.ts'
+import McpResourceRuntime from '@moonweaveai/dsh-mcp-resources'
 
 function stdio(reconnect?: Config['reconnect']): Config {
   return { transport: 'stdio', serverName: 'srv', command: 'echo', args: [], env: {}, cwd: '', toolCallTimeoutMs: 60_000,
@@ -210,5 +212,40 @@ describe('testMcpServer', () => {
     expect(mockClose).not.toHaveBeenCalled()
     mockClose.mockRejectedValueOnce(new Error('already gone'))
     expect(await testMcpServer(stdio())).toMatchObject({ ok: true })
+  })
+})
+
+describe('mcp-prober', () => {
+  it('answers mcpResources.test when mounted with zero active MCP servers', async () => {
+    const ctx = new Context()
+    try {
+      await ctx.plugin(SystemPrompt)
+      await ctx.plugin(ToolRuntime)
+      await ctx.plugin(McpResourceRuntime)
+      const fiber = await ctx.plugin(mcpProber)
+      expect(ctx.mcpResources.list()).toEqual([])
+      const result = await ctx.mcpResources.test({
+        transport: 'stdio',
+        serverName: 'draft-server',
+        command: 'echo',
+      })
+      expect(result).toMatchObject({
+        ok: true,
+        protocolEra: 'legacy',
+        tools: [
+          { name: 'a', description: 'a tool' },
+          { name: 'b', description: 'b tool' },
+        ],
+      })
+      expect(ctx.tools.get('mcp__draft-server__a')).toBeUndefined()
+      await fiber.dispose()
+      await expect(ctx.mcpResources.test({
+        transport: 'stdio',
+        serverName: 'draft-server',
+        command: 'echo',
+      })).rejects.toThrow('No MCP client is loaded to test a connection')
+    } finally {
+      await ctx.fiber.dispose()
+    }
   })
 })

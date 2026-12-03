@@ -5,7 +5,10 @@
  * and syncs through the member's preferences.
  */
 import { useId, useState, useSyncExternalStore, type JSX } from 'react'
-import { Button, ConfirmDialog, Switch, SegmentedControl } from '@moonweaveai/dsh-client-ui-primitives'
+import {
+  Button, ConfirmDialog, Switch, SegmentedControl, lab,
+  IconCopyOutlineRegular, IconDownloadOutlineRegular, IconEditOutlineRegular, IconShareOutlineRegular, IconTrashOutlineRegular,
+} from '@moonweaveai/dsh-client-ui-primitives'
 import type { TranslateNS } from '@moonweaveai/dsh-client-ui-slots'
 import {
   APPEARANCE_DENSITIES, APPEARANCE_MODES, BASE_SIZE_MAX, BASE_SIZE_MIN, LINE_SPACINGS, MESSAGE_DISPLAYS, MOTIONS, SHAPES, UI_FONTS,
@@ -42,8 +45,8 @@ export interface AppearanceSectionProps {
 
 /** Stylesheet palettes have no spec; their previews use these approximations. */
 const PALETTE_PREVIEW: Record<string, ThemeSpec> = {
-  light: { v: 1, base: '#eaedfe', accent: '#9157d4', contrast: 50, saturation: 100 },
-  dark: { v: 1, base: '#0a0e19', accent: '#c695ff', contrast: 50, saturation: 100 },
+  light: { v: 1, base: '#f8f7f4', accent: '#4f46e5', contrast: 50, saturation: 100 },
+  dark: { v: 1, base: '#121110', accent: '#8b9cff', contrast: 50, saturation: 100 },
 }
 
 /** One gallery entry: a built-in preset or a member theme. */
@@ -62,6 +65,9 @@ interface Entry {
  */
 export function AppearanceSection({ t, service, effects }: AppearanceSectionProps) {
   const state = useSyncExternalStore(service.subscribe, service.getSnapshot)
+  const [defaultFullWidth, setDefaultFullWidth] = lab.useDefaultFullWidth()
+  const labT = lab.useLabT()
+  const docScheme = lab.useLabTheme()
   const id = useId()
   const [builder, setBuilder] = useState<{ id?: string; name: string; spec: ThemeSpec } | undefined>()
   const [importing, setImporting] = useState(false)
@@ -80,6 +86,18 @@ export function AppearanceSection({ t, service, effects }: AppearanceSectionProp
       id: theme.id, name: theme.name, scheme: generateTheme(theme.spec).colorScheme, spec: theme.spec, custom: theme,
     })),
   ]
+  const lightEntries = entries.filter(entry => entry.scheme === 'light')
+  const darkEntries = entries.filter(entry => entry.scheme === 'dark')
+  const activeScheme = a.mode === 'system' ? docScheme : a.mode
+  const galleries = activeScheme === 'dark'
+    ? [
+      { scheme: 'dark' as const, label: t('member.gallery.dark'), items: darkEntries },
+      { scheme: 'light' as const, label: t('member.gallery.light'), items: lightEntries },
+    ]
+    : [
+      { scheme: 'light' as const, label: t('member.gallery.light'), items: lightEntries },
+      { scheme: 'dark' as const, label: t('member.gallery.dark'), items: darkEntries },
+    ]
   const takenNames = (except?: string): string[] => themes.filter(theme => theme.id !== except).map(theme => theme.name.toLowerCase())
   const change = (patch: Parameters<MemberAppearanceService['update']>[0]): void => { void service.update(patch) }
   const choose = (entry: Entry): void => {
@@ -97,13 +115,15 @@ export function AppearanceSection({ t, service, effects }: AppearanceSectionProp
     setNotice((await effects.copyText(encodeThemeString(theme.spec, theme.name))) ? t('member.theme.copied') : undefined)
   }
   const slot = (scheme: 'light' | 'dark'): JSX.Element => (
-    <label className={css.slot}>
+    <div className={css.slot}>
       <span>{t(`member.slot.${scheme}`)}</span>
-      <select value={scheme === 'dark' ? a.darkThemeId : a.lightThemeId}
-        onChange={(event) => { change(scheme === 'dark' ? { darkThemeId: event.target.value } : { lightThemeId: event.target.value }) }}>
-        {entries.filter(entry => entry.scheme === scheme).map(entry => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
-      </select>
-    </label>
+      <lab.SelectMenu
+        ariaLabel={t(`member.slot.${scheme}`)}
+        value={scheme === 'dark' ? a.darkThemeId : a.lightThemeId}
+        options={entries.filter(entry => entry.scheme === scheme).map(entry => ({ id: entry.id, label: entry.name }))}
+        onChange={(next) => { change(scheme === 'dark' ? { darkThemeId: next } : { lightThemeId: next }) }}
+      />
+    </div>
   )
   const choice = <V extends string>(
     key: string, value: V, options: readonly V[], label: (v: V) => string, onChange: (v: V) => void,
@@ -135,55 +155,86 @@ export function AppearanceSection({ t, service, effects }: AppearanceSectionProp
           </span>
         </div>
         {notice !== undefined && <p role="status" className={css.notice}>{notice}</p>}
-        <ul className={css.grid}>
-          {entries.map(entry => (
-            <li key={entry.id} className={css.card} data-active={isActive(entry) || undefined}>
-              <button type="button" className={css.pick} aria-pressed={isActive(entry)} aria-label={entry.name} onClick={() => { choose(entry) }}>
-                <ThemePreview tokens={generateTheme(entry.spec).tokens} />
-                <span className={css.name}>{entry.name}{isActive(entry) && <em>{t('member.theme.active')}</em>}</span>
-              </button>
-              <span className={css.cardActions}>
-                <Button size="sm" aria-label={`${t('member.theme.duplicate')} ${entry.name}`} onClick={() => {
-                  setBuilder({ name: t('member.theme.copyName', { name: entry.name }), spec: entry.spec })
-                }}>{t('member.theme.duplicate')}</Button>
-                <Button size="sm" aria-label={`${t('member.theme.copy')} ${entry.name}`} onClick={() => { void copy(entry) }}>{t('member.theme.copy')}</Button>
-                {entry.custom !== undefined && <>
-                  <Button size="sm" aria-label={`${t('member.theme.edit')} ${entry.name}`} onClick={() => { setBuilder({ id: entry.id, name: entry.name, spec: entry.spec }) }}>{t('member.theme.edit')}</Button>
-                  <Button size="sm" aria-label={`${t('member.theme.export')} ${entry.name}`} onClick={() => {
-                    effects.downloadText(`${entry.name}.theme.json`, JSON.stringify({ name: entry.name, spec: entry.spec }, null, 2))
-                  }}>{t('member.theme.export')}</Button>
-                  <Button size="sm" aria-label={`${t('member.theme.delete')} ${entry.name}`} onClick={() => { setRemoving(entry.custom) }}>{t('member.theme.delete')}</Button>
-                </>}
-              </span>
-            </li>))}
-        </ul>
+        {galleries.map(gallery => (
+          <div key={gallery.scheme} className={css.subGallery}>
+            <h4 className={css.subHeading}>{gallery.label}</h4>
+            <ul className={css.grid}>
+              {gallery.items.map(entry => (
+                <li key={entry.id} className={css.card} data-active={isActive(entry) || undefined}>
+                  <button type="button" className={css.pick} aria-pressed={isActive(entry)} aria-label={entry.name} onClick={() => { choose(entry) }}>
+                    <ThemePreview tokens={generateTheme(entry.spec).tokens} />
+                    <span className={css.name}>{entry.name}{isActive(entry) && <em>{t('member.theme.active')}</em>}</span>
+                  </button>
+                  <span className={css.cardActions}>
+                    <Button size="sm" variant="ghost" aria-label={`${t('member.theme.duplicate')} ${entry.name}`} title={t('member.theme.duplicate')} onClick={() => {
+                      setBuilder({ name: t('member.theme.copyName', { name: entry.name }), spec: entry.spec })
+                    }}><IconCopyOutlineRegular size={14} /></Button>
+                    <Button size="sm" variant="ghost" aria-label={`${t('member.theme.copy')} ${entry.name}`} title={t('member.theme.copy')} onClick={() => { void copy(entry) }}>
+                      <IconShareOutlineRegular size={14} />
+                    </Button>
+                    {entry.custom !== undefined && <>
+                      <Button size="sm" variant="ghost" aria-label={`${t('member.theme.edit')} ${entry.name}`} title={t('member.theme.edit')} onClick={() => { setBuilder({ id: entry.id, name: entry.name, spec: entry.spec }) }}>
+                        <IconEditOutlineRegular size={14} />
+                      </Button>
+                      <Button size="sm" variant="ghost" aria-label={`${t('member.theme.export')} ${entry.name}`} title={t('member.theme.export')} onClick={() => {
+                        effects.downloadText(`${entry.name}.theme.json`, JSON.stringify({ name: entry.name, spec: entry.spec }, null, 2))
+                      }}><IconDownloadOutlineRegular size={14} /></Button>
+                      <Button size="sm" variant="ghost" aria-label={`${t('member.theme.delete')} ${entry.name}`} title={t('member.theme.delete')} onClick={() => { setRemoving(entry.custom) }}>
+                        <IconTrashOutlineRegular size={14} />
+                      </Button>
+                    </>}
+                  </span>
+                </li>))}
+            </ul>
+          </div>
+        ))}
       </section>
       <section className={css.group} aria-label={t('member.typography')}>
         <h3>{t('member.typography')}</h3>
         <div className={css.row}><span>{t('member.typography.uiFont')}</span>
           {choice('typography.uiFont', a.typography.uiFont, UI_FONTS, f => t(`member.typography.uiFont.${f}`), (uiFont) => { change({ typography: { uiFont } }) })}</div>
-        <label className={css.row}><span>{t('member.typography.codeFont')}</span>
-          <input className={css.text} type="text" defaultValue={a.typography.codeFont} key={a.typography.codeFont} spellCheck={false}
-            placeholder={t('member.typography.codeFont.placeholder')} aria-label={t('member.typography.codeFont')}
-            onBlur={(event) => {
-              if (event.target.value !== a.typography.codeFont) change({ typography: { codeFont: event.target.value } })
-            }} /></label>
-        <label className={css.row}><span>{t('member.typography.baseSize')}</span>
-          <span className={css.range}>
-            <input type="range" min={BASE_SIZE_MIN} max={BASE_SIZE_MAX} step={1} value={a.typography.baseSize} aria-label={t('member.typography.baseSize')}
-              onChange={(event) => { change({ typography: { baseSize: Number(event.target.value) } }) }} />
-            <output>{a.typography.baseSize} {t('member.typography.pxUnit')}</output>
-          </span></label>
+        <div className={css.row}><span>{t('member.typography.codeFont')}</span>
+          <div className={css.textField}>
+            <lab.Input
+              type="text"
+              defaultValue={a.typography.codeFont}
+              key={a.typography.codeFont}
+              spellCheck={false}
+              placeholder={t('member.typography.codeFont.placeholder')}
+              aria-label={t('member.typography.codeFont')}
+              onBlur={(event) => {
+                if (event.target.value !== a.typography.codeFont) change({ typography: { codeFont: event.target.value } })
+              }}
+            />
+          </div>
+        </div>
+        <div className={css.row}><span>{t('member.typography.baseSize')}</span>
+          <lab.Slider
+            min={BASE_SIZE_MIN}
+            max={BASE_SIZE_MAX}
+            step={1}
+            value={a.typography.baseSize}
+            ariaLabel={t('member.typography.baseSize')}
+            unit={t('member.typography.pxUnit')}
+            onChange={(baseSize) => { change({ typography: { baseSize } }) }}
+          />
+        </div>
         <div className={css.row}><span>{t('member.typography.lineSpacing')}</span>
           {choice('typography.lineSpacing', a.typography.lineSpacing, LINE_SPACINGS, l => t(`member.typography.line.${l}`), (lineSpacing) => { change({ typography: { lineSpacing } }) })}</div>
       </section>
-      <section className={css.group}>
+      <section className={css.group} aria-label={t('member.density')}>
+        <h3>{t('member.density')}</h3>
         <div className={css.row}><span>{t('member.density')}</span>
           {choice('density', a.density, APPEARANCE_DENSITIES, d => t(`member.density.${d}`), (density) => { change({ density }) })}</div>
         <div className={css.row}><span>{t('member.message')}</span>
           {choice('message', a.messageDisplay, MESSAGE_DISPLAYS, m => t(`member.message.${m}`), (messageDisplay) => { change({ messageDisplay }) })}</div>
+        <div className={css.row}>
+          <span>{labT('fullWidth')}</span>
+          <Switch checked={defaultFullWidth} label={labT('fullWidth')} onChange={setDefaultFullWidth} />
+        </div>
       </section>
-      <section className={css.group}>
+      <section className={css.group} aria-label={t('member.shape')}>
+        <h3>{t('member.shape')}</h3>
         <div className={css.row}><span>{t('member.shape')}</span>
           {choice('shape', a.shape, SHAPES, s => t(`member.shape.${s}`), (shape) => { change({ shape }) })}</div>
         <div className={css.row}><span>{t('member.motion')}</span>

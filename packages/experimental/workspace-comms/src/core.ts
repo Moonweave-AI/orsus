@@ -9,7 +9,7 @@ import { AutonomyError } from '@moonweaveai/dsh-experimental-autonomy'
 import { HumanInboxError, type HumanInboxService, type MemberRef } from '@moonweaveai/dsh-experimental-human-inbox'
 import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
-import { SpaceChatError, type SpaceChatService } from '@moonweaveai/dsh-experimental-space-chat'
+import { ChannelId, SpaceChatError, type BusEnvelope, type EnvelopeId, type SpaceChatService } from '@moonweaveai/dsh-experimental-space-chat'
 import type { ToolCallId } from '@moonweaveai/dsh-llm/brand'
 import type { SessionId } from '@moonweaveai/dsh-session/types'
 import type { AskUserQuestionAnswer } from '@moonweaveai/dsh-user-questions/types'
@@ -22,6 +22,7 @@ import {
 } from '@moonweaveai/dsh-experimental-workspace-domain'
 import type { RevisionBook } from './revisions.ts'
 import type { workspaceCommsSpec } from './schema.ts'
+import type { GroupActiveWave, GroupLiveActivity } from './types.ts'
 
 /** Deployment settings the kinds read. */
 export interface CommsLimits {
@@ -36,13 +37,33 @@ export interface CommsContext {
   readonly chat: SpaceChatService
   readonly inbox: HumanInboxService
   readonly allowances: AutonomyAllowanceService
-  readonly residents: Pick<ResidentService, 'get' | 'list'>
+  readonly residents: Pick<ResidentService, 'get' | 'list'> & Partial<Pick<ResidentService, 'onChange' | 'threads'>>
   readonly registry: Pick<SpaceRegistry, 'listMembers' | 'listSpaces' | 'getPrincipal'>
   readonly domain: Domain<typeof workspaceCommsSpec>
   readonly revs: RevisionBook
   readonly workspace: WorkspaceDomainService
   /** Delivers an answer to the Session that asked a question; false when no continued question matches. */
   readonly deliverAnswer: (call: { readonly sessionId: SessionId; readonly callId: ToolCallId }, answer: AskUserQuestionAnswer) => boolean
+  /** Looks up the bus envelope a projected message mirrors, when the agent bus is mounted. */
+  readonly envelope?: (envelopeId: EnvelopeId, author: MemberRef) => BusEnvelope | undefined
+  /** Residents currently generating a reply in a conversation. */
+  readonly typingAgents?: (channelId: string) => readonly string[]
+  /** Live execution activity of Residents active in a conversation. */
+  readonly liveActivities?: (channelId: string) => readonly GroupLiveActivity[]
+  /** Active collaboration wave running in a conversation, when any. */
+  readonly activeWave?: (channelId: string) => GroupActiveWave | undefined
+  /** Notifies the reply bridge when a message is delivered to a Resident chat session. */
+  readonly onDelivered?: (channelId: ChannelId, resident: ResidentId, sessionId: string) => void
+  /** Whether a product Session currently has an active agent handle. */
+  readonly isSessionActive?: (sessionId: string) => boolean
+  /** Bind a product Session to a Resident charter on the live Host Agent when available. */
+  readonly bindSessionResident?: (sessionId: SessionId, residentId: ResidentId) => Promise<void> | void
+  /** Create or resolve a product Session id when a work session specifies a workspace cwd. */
+  readonly ensureProductSession?: (request: {
+    readonly sessionId?: string
+    readonly agent: ResidentId
+    readonly cwd?: string
+  }) => Promise<string | undefined>
   readonly now: () => number
   readonly limits: CommsLimits
 }
@@ -104,7 +125,7 @@ export function isRetired(c: CommsContext, id: string): boolean {
 export function isActivePerson(c: CommsContext, id: string): boolean {
   const resident = c.residents.get(ResidentId(id))
   if (resident !== undefined) return resident.state === 'active'
-  return c.registry.listSpaces().some(space => !space.deleted && c.registry.listMembers(space.id).some(member => member.principalId === id))
+  return c.registry.listSpaces().some(space => !space.deleted && c.registry.listMembers(space.id).some(member => member.principalId === id && member.status === 'active'))
 }
 
 /**

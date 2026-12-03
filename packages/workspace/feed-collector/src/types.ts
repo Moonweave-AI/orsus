@@ -97,6 +97,9 @@ export type FeedReadResult =
   | { status: 'unavailable' }
   | { status: 'failed' }
 
+/** Feed item media presentation category. */
+export type FeedMediaType = 'video' | 'image' | 'article'
+
 /** Feed item fields consumed by the collector. */
 export interface ParsedFeedItem {
   id: string
@@ -104,6 +107,32 @@ export interface ParsedFeedItem {
   url?: string
   publishedAt?: string
   summary?: string
+  /** Auto-detected or provider-supplied media category. */
+  mediaType?: FeedMediaType
+  /** Author, creator, or channel display name. */
+  author?: string
+  /** Display name of the originating source or publication. */
+  sourceName?: string
+  /** Optional icon URL for the originating source. */
+  sourceIcon?: string
+  /** Primary preview thumbnail or cover image URL. */
+  coverUrl?: string
+  /** Extracted image URLs for image or gallery posts. */
+  images?: string[]
+  /** Video enclosure, watch, or embed URL. */
+  videoUrl?: string
+  /** Media duration in seconds when provided by the feed. */
+  durationSeconds?: number
+  /** Formatted media duration label such as `12:45`. */
+  durationText?: string
+  /** Clean plain-text 2-4 sentence summary stripped of HTML markup. */
+  excerpt?: string
+  /** Clean full readable plain text for the reader drawer. */
+  bodyText?: string
+  /** Optional markdown representation of the readable body. */
+  bodyMarkdown?: string
+  /** Topic or category tags supplied by the provider. */
+  tags?: string[]
   /** Set by the collector when the item can be read from a retained snapshot. */
   ref?: FeedItemRef
   /** Provider-supplied item body, when the response includes it. */
@@ -117,25 +146,40 @@ export interface FeedItemBody {
   truncated?: true
 }
 
-/** Filter retained snapshots, or explicitly search a platform, public website, or source index. */
+/** Filter retained snapshots, search across all sources, or explicitly query a platform, public website, or source index. */
 export interface FeedSearchRequest {
   query: string
-  mode: 'collected' | 'native' | 'web' | 'index'
+  mode: 'all' | 'collected' | 'native' | 'web' | 'index'
   source?: FeedSourceId
   flow?: FeedFlow
+  /** Optional media category filter applied to search results. */
+  mediaType?: FeedMediaType
   /** Native selector, or an HTTPS site origin for a web search requiring one. Omit for collected and index searches. */
   resource?: string
   limit?: number
+  /** Force live cross-source adapter and discovery lookups even when local snapshots already match. */
+  live?: boolean
+}
+
+/** Options for free cross-source search across collected snapshots, live adapters, and public discovery. */
+export interface FeedCrossSourceSearchRequest {
+  query: string
+  mediaType?: FeedMediaType
+  sourceId?: FeedSourceId
+  flow?: FeedFlow
+  resource?: string
+  limit?: number
+  live?: boolean
 }
 
 /** Metadata and stable read reference of a search hit. */
 export interface FeedSearchHit {
   ref: FeedItemRef
   source: FeedSourceId
-  /** Collection or native search flow. Public web and external index hits have no flow. */
+  /** Collection or native search flow. Public web, discovery, and external index hits have no flow. */
   flow?: FeedFlow
-  /** External index that returned the hit. */
-  origin?: 'web' | FeedIndexProvider
+  /** External index or live discovery channel that returned the hit. */
+  origin?: 'web' | 'live' | 'discovery' | FeedIndexProvider
   item: Omit<ParsedFeedItem, 'content'>
   fetchedAt: string
 }

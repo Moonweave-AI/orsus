@@ -7,8 +7,8 @@ import {
 import type { InboxEntity, PersonEntity } from '../kinds.ts'
 import { Reading, personName, type InboxActionHandlers } from './Reading.tsx'
 import {
-  INBOX_KINDS, RISK_TONE, agoLabel, isAck, isBulkDeny, isSnoozed, kindLabel, riskLabel, riskOf, tabOf,
-  type InboxItemKind, type InboxLoadState, type InboxSort, type InboxTab,
+  INBOX_KINDS, RISK_TONE, agoLabel, isAck, isBulkDeny, isSnoozed, kindLabel, riskLabel, riskOf, snoozePresets, tabOf,
+  type InboxItemKind, type InboxLoadState, type InboxOutcome, type InboxSort, type InboxTab,
   type InboxTranslate,
 } from './model.ts'
 import css from './Inbox.module.css'
@@ -85,7 +85,7 @@ export function InboxPage(props: InboxPageProps) {
     })
   }, [items, tabs, tab, kind, needle, byId, unreadOnly, sort])
   const count = (target: InboxTab): number => items.filter(item => tabs.get(item.id) === target && (target !== 'updates' || item.unread)).length
-  const kinds = INBOX_KINDS.filter(candidate => items.some(item => item.kind === candidate))
+  const kinds = INBOX_KINDS
   const current = status === 'ready' && selectedId !== undefined ? items.find(item => item.id === selectedId) : undefined
   const index = current === undefined ? -1 : list.findIndex(item => item.id === current.id)
 
@@ -106,16 +106,28 @@ export function InboxPage(props: InboxPageProps) {
     const next = list[Math.min(list.length - 1, Math.max(0, index + direction))]
     if (next !== undefined) onSelect(next.id)
   }, [list, index, onSelect])
-  const live = useRef({ current, step, advance })
-  live.current = { current, step, advance }
+  const live = useRef({ current, step, advance, now, t })
+  live.current = { current, step, advance, now, t }
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
       if (isTyping(event.target) || event.metaKey || event.ctrlKey || event.altKey) return
       const open = live.current.current
       const key = event.key.toLowerCase()
       if (event.key === '/') { event.preventDefault(); searchRef.current?.focus() }
-      else if (key === 'j') live.current.step(1)
-      else if (key === 'k') live.current.step(-1)
+      else if (key === 'j' || event.key === 'ArrowDown') { event.preventDefault(); live.current.step(1) }
+      else if (key === 'k' || event.key === 'ArrowUp') { event.preventDefault(); live.current.step(-1) }
+      else if (open !== undefined && key === 'x') {
+        event.preventDefault()
+        setChecked(prev => prev.includes(open.id) ? prev.filter(other => other !== open.id) : [...prev, open.id])
+      }
+      else if (open !== undefined && key === 'h' && open.status === 'open' && open.kind !== 'approval' && !isSnoozed(open, live.current.now)) {
+        event.preventDefault()
+        const firstPreset = snoozePresets(live.current.now, live.current.t)[0]
+        if (firstPreset !== undefined) {
+          void props.onSnooze(open.id, firstPreset.until)
+          live.current.advance(open.id)
+        }
+      }
       else if (open !== undefined && key === 'u') void props.onRead(open.id, open.unread)
       else if (open !== undefined && key === 'e' && isAck(open.kind) && !open.dismissed) {
         void props.onDismiss(open.id)
@@ -124,30 +136,48 @@ export function InboxPage(props: InboxPageProps) {
     }
     window.addEventListener('keydown', onKey)
     return () => { window.removeEventListener('keydown', onKey) }
-  }, [props.onRead, props.onDismiss])
+  }, [props.onRead, props.onDismiss, props.onSnooze])
 
   const toggle = (id: string): void => { setChecked(now => now.includes(id) ? now.filter(other => other !== id) : [...now, id]) }
   const selected = checked.map(id => items.find(item => item.id === id)).filter((item): item is InboxEntity => item !== undefined)
   const denyTargets = selected.filter(item => isBulkDeny(item.kind) && item.status === 'open')
   const markDone = (): void => {
     const ready = selected.filter(item => isAck(item.kind) && !item.dismissed)
-    for (const item of ready) void props.onDismiss(item.id)
-    setNotice(selected.length > ready.length
-      ? t('markedNDoneNeedYou', { done: ready.length, rest: selected.length - ready.length })
-      : t('markedNDone', { done: ready.length }))
-    setChecked([])
+    const remaining = selected.length - ready.length
+    if (ready.length === 0) {
+      setNotice(remaining > 0 ? t('markedNDoneNeedYou', { done: 0, rest: remaining }) : t('markedNDone', { done: 0 }))
+      setChecked([])
+      return
+    }
+    void Promise.all(ready.map(item => Promise.resolve(props.onDismiss(item.id)))).then((outcomes) => {
+      const succeeded = outcomes.filter(res => res === undefined || res.ok).length
+      const failed = outcomes.find((res): res is Extract<InboxOutcome, { readonly ok: false }> => res !== undefined && !res.ok)
+      if (failed !== undefined) {
+        setNotice(failed.reason || t('couldNotCompleteThisAction'))
+        return
+      }
+      setNotice(remaining > 0
+        ? t('markedNDoneNeedYou', { done: succeeded, rest: remaining })
+        : t('markedNDone', { done: succeeded }))
+      setChecked([])
+    })
   }
   const denySelected = (): void => {
-    for (const item of denyTargets) void props.onDeny(item.id)
     setConfirmDeny(false)
-    setChecked([])
+    void Promise.all(denyTargets.map(item => Promise.resolve(props.onDeny(item.id)))).then((outcomes) => {
+      const failed = outcomes.find((res): res is Extract<InboxOutcome, { readonly ok: false }> => res !== undefined && !res.ok)
+      if (failed !== undefined) {
+        setNotice(failed.reason || t('couldNotCompleteThisAction'))
+        return
+      }
+      setChecked([])
+    })
   }
   const waiting = count('needs')
   const filterItems: lab.MenuEntry[] = [
     { type: 'label', label: t('filterByType') },
     { id: 'kind-all', label: t('all'), checked: kind === 'all', onSelect: () => { setKind('all') } },
     ...kinds.map((candidate): lab.MenuEntry => ({ id: `kind-${candidate}`, label: kindLabel(candidate, t), checked: kind === candidate, onSelect: () => { setKind(candidate) } })),
-    { type: 'sep' },
     { type: 'sep' },
     { type: 'label', label: t('sort') },
     ...(['newest', 'oldest', 'risk'] as const).map((candidate): lab.MenuEntry => ({
@@ -188,12 +218,12 @@ export function InboxPage(props: InboxPageProps) {
     return n > 0 ? { id, label, count: n } : { id, label }
   }
   const tabItems = [
-    tabItem('needs', t('needsYou')), tabItem('updates', t('updates')), tabItem('later', t('later')), tabItem('done', t('done')),
+    tabItem('needs', t('needsYou')), tabItem('updates', t('updates')), tabItem('later', t('later')), { id: 'done', label: t('done') },
   ]
 
   return (
     <div className={css.root} data-state={status}>
-      <div className={css.main}><lab.PageFrame width="read">
+      <div className={css.main}><lab.PageFrame width="read" style={{ height: '100%', boxSizing: 'border-box' }}>
         <section className={css.list} aria-label={t('inboxList')}>
           <div className={css.head}>
             <div className={css.headRow}>
@@ -202,7 +232,15 @@ export function InboxPage(props: InboxPageProps) {
                 trigger={menu => <lab.IconButton ref={menu.ref} icon={IconFilterOutlineRegular} label={t('filterAndSort')}
                   pressed={kind !== 'all' || sort !== 'newest' || unreadOnly} onClick={menu.onClick} />} />
               <lab.IconButton icon={IconCheckCheckOutlineRegular} label={t('markAllRead')}
-                onClick={() => { for (const item of items) if (item.unread) void onRead(item.id, true) }} />
+                onClick={() => {
+                  const unread = items.filter(item => item.unread)
+                  void Promise.all(unread.map(item => Promise.resolve(onRead(item.id, true)))).then((outcomes) => {
+                    const failed = outcomes.find(
+                      (res): res is Extract<InboxOutcome, { readonly ok: false }> => res !== undefined && !res.ok,
+                    )
+                    if (failed !== undefined) setNotice(failed.reason || t('couldNotCompleteThisAction'))
+                  })
+                }} />
               {moreItems.length > 0 && (
                 <lab.Menu width={232} align="end" label={t('more')} items={moreItems}
                   trigger={menu => <lab.IconButton ref={menu.ref} icon={IconEllipsisOutlineRegular} label={t('more')} onClick={menu.onClick} />} />
@@ -217,12 +255,16 @@ export function InboxPage(props: InboxPageProps) {
               onChange={(event) => { setQuery(event.target.value) }}
               onKeyDown={(event) => {
                 if (event.key === 'Escape') { event.preventDefault(); if (query === '') searchRef.current?.blur(); else setQuery('') }
+                else if (event.key === 'ArrowDown') { event.preventDefault(); step(1) }
+                else if (event.key === 'ArrowUp') { event.preventDefault(); step(-1) }
                 else if (event.key === 'Enter') { event.preventDefault(); searchRef.current?.blur(); if (list[0] !== undefined) onSelect(list[0].id) }
               }} />
-            {query !== '' && (
-              <lab.IconButton icon={IconCloseOutlineRegular} label={t('clearSearch')} size="xs"
-                onClick={() => { setQuery(''); searchRef.current?.focus() }} />
-            )}
+            {query !== ''
+              ? (
+                <lab.IconButton icon={IconCloseOutlineRegular} label={t('clearSearch')} size="xs"
+                  onClick={() => { setQuery(''); searchRef.current?.focus() }} />
+              )
+              : <span className={css.kbd} aria-hidden="true">/</span>}
           </div>
           {needle !== '' && status === 'ready' && list.length > 0 && (
             <div className={css.count} aria-live="polite">{t('results', { length: list.length })}</div>
@@ -230,7 +272,13 @@ export function InboxPage(props: InboxPageProps) {
           {checked.length > 0 && (
             <div className={css.bulk} role="toolbar" aria-label={t('bulkActions')}>
               <span className={css.bulkCount}>{t('nSelected', { n: checked.length })}</span><span className={css.grow} />
-              <lab.Button size="xs" v="secondary" onClick={() => { for (const item of selected) void onRead(item.id, true); setChecked([]) }}>{t('markRead')}</lab.Button>
+              <lab.Button size="xs" v="secondary" onClick={() => {
+                void Promise.all(selected.map(item => Promise.resolve(onRead(item.id, true)))).then((outcomes) => {
+                  const failed = outcomes.find((res): res is Extract<InboxOutcome, { readonly ok: false }> => res !== undefined && !res.ok)
+                  if (failed !== undefined) { setNotice(failed.reason || t('couldNotCompleteThisAction')); return }
+                  setChecked([])
+                })
+              }}>{t('markRead')}</lab.Button>
               {tab !== 'done' && tab !== 'later' && (
                 <>
                   <lab.Button size="xs" v="secondary" onClick={markDone}>{t('markDone')}</lab.Button>
@@ -238,12 +286,20 @@ export function InboxPage(props: InboxPageProps) {
                 </>
               )}
               {tab === 'later' && (
-                <lab.Button size="xs" v="secondary" onClick={() => { for (const item of selected) void props.onSnooze(item.id, null); setChecked([]) }}>{t('wakeNow')}</lab.Button>
+                <lab.Button size="xs" v="secondary" onClick={() => {
+                  void Promise.all(selected.map(item => Promise.resolve(props.onSnooze(item.id, null)))).then((outcomes) => {
+                    const failed = outcomes.find(
+                      (res): res is Extract<InboxOutcome, { readonly ok: false }> => res !== undefined && !res.ok,
+                    )
+                    if (failed !== undefined) { setNotice(failed.reason || t('couldNotCompleteThisAction')); return }
+                    setChecked([])
+                  })
+                }}>{t('wakeNow')}</lab.Button>
               )}
               <lab.Button size="xs" v="ghost" onClick={() => { setChecked([]) }}>{t('clear')}</lab.Button>
             </div>
           )}
-          {notice !== undefined && <div className={css.count} role="status">{notice}</div>}
+          {notice !== undefined && <div className={css.banner} data-v="warning" role="status">{notice}</div>}
           <div className={css.toolrow}>
             {kind !== 'all' && <lab.Chip on onClick={() => { setKind('all') }}>{kindLabel(kind, t)}</lab.Chip>}
             {unreadOnly && <lab.Chip on onClick={() => { setUnreadOnly(false) }}>{t('unread')}</lab.Chip>}
@@ -298,6 +354,13 @@ export function InboxPage(props: InboxPageProps) {
           {status === 'ready' && current === undefined && list.length > 0 && (
             <p className={css.hint}>{t('selectAnItemToRead')}</p>
           )}
+          <div className={css.listFoot}>
+            <lab.KeyHintBar hints={[
+              { keys: ['J', 'K'], label: t('hintMove') },
+              { keys: ['E'], label: t('hintMarkDone') },
+              { keys: ['/'], label: t('hintSearch') },
+            ]} />
+          </div>
         </section>
       </lab.PageFrame></div>
       {confirmDeny && (
@@ -309,13 +372,29 @@ export function InboxPage(props: InboxPageProps) {
       )}
       <lab.OverlayPanel open={current !== undefined} onClose={() => { onSelect(undefined) }} dockKey="inbox" width={560} label={t('readingPane')}>
         {current !== undefined && (
-          <div className={css.pane}>
-            <Reading key={current.id} item={current} people={byId} now={now} t={t}
-              position={index >= 0 ? [index + 1, list.length] : undefined}
-              onAllow={props.onAllow} onDeny={props.onDeny} onAnswer={props.onAnswer} onRead={onRead} onSnooze={props.onSnooze}
-              onDismiss={props.onDismiss} onRestore={props.onRestore} onOpenSession={props.onOpenSession}
-              onDone={() => { advance(current.id) }} onClose={() => { onSelect(undefined) }} onStep={step} />
-          </div>
+          <lab.PeekFrame
+            onClose={() => { onSelect(undefined) }}
+            onPrev={index > 0 ? () => { step(-1) } : undefined}
+            onNext={index >= 0 && index < list.length - 1 ? () => { step(1) } : undefined}
+          >
+            <div className={css.peekShell}>
+              <div className={css.pane}>
+                <Reading key={current.id} item={current} people={byId} now={now} t={t}
+                  position={index >= 0 ? [index + 1, list.length] : undefined}
+                  onAllow={props.onAllow} onDeny={props.onDeny} onAnswer={props.onAnswer} onRead={onRead} onSnooze={props.onSnooze}
+                  onDismiss={props.onDismiss} onRestore={props.onRestore} onOpenSession={props.onOpenSession}
+                  onDone={() => { advance(current.id) }} onClose={() => { onSelect(undefined) }} onStep={step} />
+              </div>
+              <div className={css.peekFoot}>
+                <lab.KeyHintBar hints={[
+                  ...(current.status === 'open' && current.kind === 'approval'
+                    ? [{ keys: ['⌘↵'], label: t('allow') }, { keys: ['D'], label: t('deny'), destructive: true }]
+                    : []),
+                  { keys: ['J', 'K'], label: t('nextItem') },
+                ]} />
+              </div>
+            </div>
+          </lab.PeekFrame>
         )}
       </lab.OverlayPanel>
     </div>

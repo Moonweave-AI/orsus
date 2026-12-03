@@ -1,7 +1,9 @@
 /** Sidebar account launcher and locally authoritative sign-out action. */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import {
-  Avatar, Toast, Menu, IconEllipsisOutlineMedium, IconPaperPlaneOutlineMedium, IconSlidersTwoOutlineMedium, IconSettingsOutlineMedium,
+  Avatar, Toast, Menu, MenuItemButton,
+  IconChevronDownOutlineRegular, IconEllipsisOutlineMedium,
+  IconSettingsOutlineMedium,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
 import type { AccountSectionInjected } from './AccountSection.tsx'
@@ -13,7 +15,9 @@ import css from './AccountMenu.module.css'
 
 /** Account launcher composed by the settings shell. */
 export type AccountMenuProps = PropsRuntime<'settings.launcher'> & PropsLocale<'settings.account'>
-  & InjectFace<AccountSectionInjected> & { readonly spaceName?: HostObservable<string | null> }
+  & InjectFace<AccountSectionInjected> & {
+    readonly spaceName?: HostObservable<string | null>
+  }
 
 const EMPTY_NAME = { getSnapshot: () => null, subscribe: () => () => {} }
 
@@ -21,12 +25,14 @@ const EMPTY_NAME = { getSnapshot: () => null, subscribe: () => () => {} }
  * @param props - sidebar geometry, settings navigation and account operations.
  * @returns account menu launcher.
  */
-export function AccountMenu({
-  subscribeModelSignInRequired, wide, settingsShortcut, openSettings, openOnboarding, settingsOpen,
-  useAccount, useTheme, signOut, hasRunningAccountTasks, refreshAccount, bonusNoticeShown, bonusNoticeDismissed,
-  contactUs, openCustomize, showLogin, clearLoginFailure, cancel, registerAccount, signInWithPassword, startOAuth, recovery, avatarFailed,
-  spaceName = EMPTY_NAME, t,
-}: AccountMenuProps) {
+export function AccountMenu(props: AccountMenuProps) {
+  const {
+    subscribeModelSignInRequired, wide, settingsShortcut, openSettings, openOnboarding, settingsOpen,
+    useAccount, useTheme, signOut, hasRunningAccountTasks, refreshAccount, bonusNoticeShown, bonusNoticeDismissed,
+    showLogin, clearLoginFailure, start, cancel, registerAccount, signInWithPassword, startOAuth,
+    configureOAuthProvider, configureAndStartOAuth, signInWithVerifiedToken, startDeviceFlow, recovery, avatarFailed,
+    spaceName = EMPTY_NAME, t,
+  } = props
   const anchor = useRef<HTMLDivElement>(null)
   // The launcher outlives the panel, so a false-to-true edge is one Settings entry:
   // re-renders, section switches and tab switches inside one open must not read again.
@@ -45,8 +51,11 @@ export function AccountMenu({
   const profile = account.details?.profile
   const label = profile === undefined ? null : profile.status === 'ready'
     ? profile.value.name ?? profile.value.contact ?? t('signedIn') : t('signedIn')
+  const contact = profile?.status === 'ready' ? profile.value.contact : undefined
   const identity = signedIn ? label : memberName
+  const secondary = contact != null && contact !== identity ? contact : null
   const [open, setOpen] = useState(false)
+  const [switchingAccount, setSwitchingAccount] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
   const [busy, setBusy] = useState(false)
   const [signOutImpact, setSignOutImpact] = useState<boolean | 'unknown'>()
@@ -57,14 +66,14 @@ export function AccountMenu({
     finally { setBusy(false) }
   }
   // The plugin's start publishes `loginFailed` before it rejects, so the dialog owns the report.
-  const beginSignIn = (): void => { setOpen(false); showLogin(true) }
+  const beginSignIn = (): void => { setOpen(false); setSwitchingAccount(signedIn); showLogin(true) }
   return <div ref={anchor} className={css.root}>
     {signInNotice > 0 && <Toast key={signInNotice} text={t('modelSignInRequired')} onDone={() => { setSignInNotice(0) }} />}
     {signedIn && !settingsOpen && !account.desktopOnboardingVisible && !account.onboarding && account.notices && <AccountNoticeStack
       notices={account.notices}
       anchor={anchor} title={t('bonusNoticeTitle')} closeLabel={t('close')}
       onShown={bonusNoticeShown} onDismiss={bonusNoticeDismissed} />}
-    <Menu open={open} side="top" portal autoFocus className={css.anchor}
+    <Menu open={open} side="top" portal autoFocus className={css.anchor} listClassName={css.menuList}
       anchor={<button ref={trigger} type="button" className={css.trigger} data-collapsed={!wide} aria-label={t('menu')}
         title={!wide ? identity ?? t('menu') : undefined}
         aria-haspopup="menu" aria-expanded={open} onClick={() => { setOpen(value => !value) }}>
@@ -75,30 +84,60 @@ export function AccountMenu({
           : identity !== null ? <Avatar kind="human" name={identity} size={24} />
             : <span className={css.moreIcon}><IconEllipsisOutlineMedium size={16} /></span>}
         {wide && <span className={css.label}>{identity ?? (signedIn ? null : t('more'))}</span>}
+        {wide && <IconChevronDownOutlineRegular size={14} className={css.chevron} />}
       </button>}
-      items={[
-        { id: 'settings', label: t('settings'), icon: <IconSettingsOutlineMedium size={14} />,
-          ...(settingsShortcut === undefined ? {} : { shortcut: settingsShortcut }) },
-        ...openCustomize === undefined ? [] : [{ id: 'customize', label: t('customize'), icon: <IconSlidersTwoOutlineMedium size={14} /> }],
-        { id: 'contact', label: t('contactUs'), icon: <IconPaperPlaneOutlineMedium size={14} /> },
-        { type: 'separator', id: 'account-actions' },
-        signedIn ? { id: 'signout', label: t('signOut'), danger: true, disabled: busy }
-          : { id: 'signin', label: t('signIn') },
-      ]}
       onClose={() => { setOpen(false) }}
-      onSelect={(id) => {
-        if (id === 'settings') { setOpen(false); trigger.current?.focus(); openSettings() }
-        else if (id === 'customize') { setOpen(false); openCustomize?.() }
-        else if (id === 'contact') { setOpen(false); contactUs() }
-        else if (id === 'signin') beginSignIn()
-        else void requestSignOut()
-      }} />
+    >
+      {identity !== null && (
+        <>
+          <div className={css.identityHeader}>
+            {signedIn && account.avatar?.status === 'ready'
+              ? <span className={css.headerAvatar}><AccountAvatar avatar={account.avatar} avatarFailed={avatarFailed} /></span>
+              : <Avatar kind="human" name={identity} size={32} />}
+            <div className={css.identityText}>
+              <span className={css.identityName}>{identity}</span>
+              {secondary !== null && <span className={css.identityMeta}>{secondary}</span>}
+            </div>
+          </div>
+          <div className={css.menuSep} role="separator" />
+        </>
+      )}
+      <MenuItemButton
+        icon={<IconSettingsOutlineMedium size={14} />}
+        {...(settingsShortcut === undefined ? {} : { shortcut: settingsShortcut })}
+        onSelect={() => { setOpen(false); trigger.current?.focus(); openSettings() }}
+      >
+        {t('settings')}
+      </MenuItemButton>
+      {signedIn
+        ? (
+          <>
+            <MenuItemButton separatorBefore onSelect={beginSignIn}>
+              {t('switchAccount')}
+            </MenuItemButton>
+            <MenuItemButton danger disabled={busy} onSelect={() => { void requestSignOut() }}>
+              {t('signOut')}
+            </MenuItemButton>
+          </>
+        )
+        : (
+          <MenuItemButton separatorBefore onSelect={beginSignIn}>
+            {t('signIn')}
+          </MenuItemButton>
+        )}
+    </Menu>
     {account.loginVisible && !account.onboarding && <SignInDialog account={account} colorScheme={colorScheme}
-      cancel={cancel} clearLoginFailure={clearLoginFailure} registerAccount={registerAccount}
+      start={start} cancel={cancel} clearLoginFailure={clearLoginFailure} registerAccount={registerAccount}
       reauthenticating={account.view?.expired === true}
-      signInWithPassword={signInWithPassword} startOAuth={startOAuth} recovery={recovery} t={t}
-      close={() => { showLogin(false) }}
-      useApiKey={() => { showLogin(false); openOnboarding('cantilune-official') }} />}
+      switchingAccount={switchingAccount}
+      signInWithPassword={signInWithPassword} startOAuth={startOAuth}
+      {...(configureOAuthProvider === undefined ? {} : { configureOAuthProvider })}
+      {...(configureAndStartOAuth === undefined ? {} : { configureAndStartOAuth })}
+      {...(signInWithVerifiedToken === undefined ? {} : { signInWithVerifiedToken })}
+      {...(startDeviceFlow === undefined ? {} : { startDeviceFlow })}
+      recovery={recovery} t={t}
+      close={() => { setSwitchingAccount(false); showLogin(false) }}
+      useApiKey={() => { setSwitchingAccount(false); showLogin(false); openOnboarding('cantilune-official') }} />}
     {signedIn && signOutImpact !== undefined && <SignOutDialog running={signOutImpact} signOut={signOut}
       close={() => { setSignOutImpact(undefined) }} t={t} />}
   </div>

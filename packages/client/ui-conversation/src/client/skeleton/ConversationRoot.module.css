@@ -10,11 +10,21 @@
 .header {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
   flex: none;
   box-sizing: border-box;
-  min-height: 56px;
-  padding: 0 14px 0 20px;
+  min-height: 44px;
+  padding: 0 calc(12px + var(--dsh-frame-trailing-clearance, 0px)) 0 20px;
+  border-bottom: 1px solid var(--dsw-border-subtle);
   background: var(--dsx-surface);
+}
+
+:global([data-platform='darwin']) .header {
+  min-height: 36px;
+}
+
+:global([data-platform='darwin']) :global([data-drawer]) .header {
+  min-height: 44px;
 }
 
 /* Blank Sessions retain navigation controls without conversation title or tabs. */
@@ -74,6 +84,81 @@
   align-items: center;
   gap: 10px;
   min-width: 0;
+}
+
+.titleDeck {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+}
+
+.deckTop {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.deckMeta {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--dsx-text-3);
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.metaWs {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@container (max-width: 640px) {
+  .metaWs,
+  .metaSep:has(+ .metaWs) {
+    display: none;
+  }
+}
+
+.metaSep {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--dsx-text-4, var(--dsw-text-3));
+  flex: none;
+}
+
+.metaAgent {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--dsx-text-2);
+  flex: none;
+}
+
+.metaAgent:not(:has(button, span span, svg, canvas)) {
+  display: none;
+}
+
+.metaSep:has(+ .metaAgent:not(:has(button, span span, svg, canvas))) {
+  display: none;
 }
 
 /* The auto grid column collapses with an empty or CSS-hidden occupant.
@@ -154,15 +239,24 @@ button.crumb:hover {
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
+  height: 20px;
+  padding: 0 8px 0 7px;
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsx-hover);
   color: var(--dsx-text-2);
-  font: var(--dsx-type-meta);
+  font-size: 12px;
+  font-weight: 500;
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.runningState {
+  background: var(--dsx-info-soft, var(--dsx-hover));
+  color: var(--dsx-info, var(--dsw-alias-state-business-primary));
 }
 
 .needsAttention {
-  padding: 2px 6px;
-  border-radius: calc(var(--dsw-radius-sm) - 3px);
   background: var(--dsx-warn-soft);
   color: var(--dsx-warn);
 }
@@ -366,6 +460,16 @@ button.sessionState {
   --dsh-composer-text-max-height: 336px;
 }
 
+/* Keep the composer visible below inline approval cards instead of hiding the fallback. */
+.composerSeat:has([data-approval-key]) :global([data-chain-overlay-fallback='conversation.composer']) {
+  display: block !important;
+  order: 2;
+}
+
+.composerSeat:has([data-approval-key]) :global([data-approval-key]) {
+  order: 1;
+}
+
 /* Active phase: header is ordinary column chrome above the scrollport (not
    sticky). The scroll body holds the transcript and the sticky composer seat
    so wheel over the footer moves the flow. */
@@ -494,11 +598,11 @@ button.sessionState {
 
 .composerHero {
   align-self: center;
-  gap: 18px;
+  gap: 20px;
   margin-inline: auto;
-  padding-block: 30px calc(48px + var(--dsh-hero-trail-inset, 0px));
-  width: min(100%, calc(720px + 2 * var(--dsh-composer-side-clearance)));
-  --dsh-composer-card-max-width: 720px;
+  padding-block: 24px;
+  width: min(100%, calc(640px + 2 * var(--dsh-composer-side-clearance)));
+  --dsh-composer-card-max-width: 640px;
 }
 
 .heroWorkspaceRow {
@@ -547,14 +651,15 @@ button.sessionState {
   visibility: hidden;
 }
 
-/* Workspace of the Session, quiet beside the title. */
+/* Workspace of the Session, mono path in Deck 2. */
 .workspaceLabel {
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--dsw-text-3);
+  font-family: var(--dsw-font-family-code);
+  color: var(--dsx-text-2);
   font-size: var(--dsw-font-size-12);
   line-height: var(--dsw-leading-16);
 }

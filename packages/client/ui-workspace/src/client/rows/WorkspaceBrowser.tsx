@@ -588,8 +588,8 @@ function SessionTree({
       >
         <ProjectRowItem
           newShortcut={shortcuts.find(row => row.id === 'session.new')}
-          group={group}
-          containsCurrentDescendant={currentAncestors.has(group.key)}
+          group={panelActive ? { ...group, containsCurrent: false } : group}
+          containsCurrentDescendant={!panelActive && currentAncestors.has(group.key)}
           home={home}
           t={t}
           onToggle={() => {
@@ -1327,6 +1327,16 @@ export function WorkspaceBrowser({
       setDeleting(false)
       setDeleteError(reason instanceof Error ? reason.message : String(reason))
     })
+  }
+
+  const onlyBlankSessions = list.ids.length > 0 && list.ids.every(id => list.byId[id]?.blank === true)
+  if (
+    wide && onlyBlankSessions && !searchExpanded && normalizedQuery === ''
+    && !wsPickerOpen && renameTarget === null && deleteTarget === null
+    && !hierarchy.pending && hierarchy.error === null
+    && archivedFilter === 'default' && !busyOnly
+  ) {
+    return null
   }
 
   return (

@@ -100,6 +100,47 @@ export function resolveLocalOwner(registry: SpaceRegistry, config: LocalOwnerCon
   })
 }
 
+/**
+ * Find an active Space membership for a verified account principal.
+ * @param registry - Space ledger read at call time.
+ * @param principalId - canonical account principal id (`account-${userId}`).
+ * @param spaceId - explicit Space to authorize; absent selects the account's active Space.
+ * @param allowMultiple - when true, selects the first owned or accessible Space when several exist.
+ * @returns the verified member identity, or undefined when the account has no active membership in that Space.
+ */
+export function resolveAccountSpaceOwner(
+  registry: SpaceRegistry,
+  principalId: string,
+  spaceId?: string,
+  allowMultiple = false,
+): VerifiedSpaceMember | undefined {
+  if (!isHumanPrincipal(registry, principalId)) return undefined
+  const activeSpaces = registry.listSpaces().filter(space => !space.deleted && space.lifecycle === 'active' && !space.archived)
+  if (spaceId !== undefined) {
+    const target = activeSpaces.find(space => space.id === spaceId)
+    if (target === undefined) return undefined
+    const member = registry.listMembers(target.id).find(row => row.principalId === principalId && row.status === 'active')
+    if (member === undefined) return undefined
+    return Object.freeze<VerifiedSpaceMember>({
+      kind: 'space-member',
+      spaceId: brandString<VerifiedSpaceMember['spaceId']>(target.id),
+      principalId: brandString<VerifiedSpaceMember['principalId']>(principalId),
+    })
+  }
+  const accessible = activeSpaces.filter(space => registry.listMembers(space.id)
+    .some(row => row.principalId === principalId && row.status === 'active'))
+  if (accessible.length === 0) return undefined
+  if (!allowMultiple && accessible.length > 1) return undefined
+  const preferred = accessible.find(space => registry.listMembers(space.id)
+    .some(row => row.principalId === principalId && row.role === 'owner' && row.status === 'active')) ?? accessible[0]
+  if (preferred === undefined) return undefined
+  return Object.freeze<VerifiedSpaceMember>({
+    kind: 'space-member',
+    spaceId: brandString<VerifiedSpaceMember['spaceId']>(preferred.id),
+    principalId: brandString<VerifiedSpaceMember['principalId']>(principalId),
+  })
+}
+
 function isHumanPrincipal(registry: SpaceRegistry, principalId: string): boolean {
   return ['local-user', 'account'].includes(registry.getPrincipal(principalId)?.kind ?? '')
 }

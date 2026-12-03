@@ -1,15 +1,65 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
-  ConfirmDialog, Menu,
-  IconCloseOutlineRegular, IconEditOutlineRegular, IconEllipsisOutlineRegular, IconLikeOutlineRegular,
-  IconMessagesOutlineRegular, IconPinOutlineRegular, IconRefreshOutlineRegular, IconTrashOutlineRegular,
+  ConfirmDialog, IntelligentMarkdown, Menu, type MarkdownLabels,
+  IconChevronDownOutlineRegular, IconCloseOutlineRegular, IconEditOutlineRegular, IconEllipsisOutlineRegular,
+  IconLikeOutlineRegular, IconMessagesOutlineRegular, IconPinOutlineRegular, IconRefreshOutlineRegular,
+  IconTrashOutlineRegular,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import { Button, IconButton } from './ui.ts'
-import type { MessagesT } from './types.ts'
-import type { MessageEntity } from './entities.ts'
+import type { ActOutcome, MessagesT } from './types.ts'
+import type { MessageEntity, PersonEntity } from './entities.ts'
+import type { GroupActiveWave, GroupLiveActivity, GroupWaveStatus, GroupWaveStepView } from '../kinds.ts'
 import { EMOJI, hhmm, reactionsOf, type Directory } from './model.ts'
 import { PersonAvatar } from './Faces.tsx'
 import css from './Messages.module.css'
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+/**
+ * Render message text with inline `@mention` avatar chips for recognized people in `dir`.
+ * Matches longer names before shorter prefixes and enforces a trailing word-character boundary
+ * so `@test role 2` matches cleanly without being split by `@test role`.
+ * @param text - raw message text or single line.
+ * @param dir - person directory used to resolve names and avatars.
+ * @returns plain text when no mention matches, or mixed text and inline avatar chip nodes.
+ */
+export function renderTextWithMentions(text: string, dir: Directory): ReactNode {
+  if (text === '' || !text.includes('@')) return text
+  const sorted = dir.all
+    .filter(person => person.name.trim() !== '')
+    .toSorted((a, b) => b.name.length - a.name.length)
+  if (sorted.length === 0) return text
+  const byName = new Map<string, PersonEntity>()
+  for (const person of sorted) {
+    if (!byName.has(person.name)) byName.set(person.name, person)
+  }
+  const names = [...byName.keys()].map(escapeRegExp).join('|')
+  const re = new RegExp(`@(${names})(?![A-Za-z0-9_])`, 'g')
+  const nodes: ReactNode[] = []
+  let lastIndex = 0
+  let matched = false
+  for (let match = re.exec(text); match !== null; match = re.exec(text)) {
+    const start = match.index
+    if (start > 0 && /[A-Za-z0-9_]/.test(text.charAt(start - 1))) continue
+    const matchedName = match[1]
+    const person = matchedName === undefined ? undefined : byName.get(matchedName)
+    if (person === undefined) continue
+    matched = true
+    if (start > lastIndex) nodes.push(text.slice(lastIndex, start))
+    nodes.push(
+      <span key={`mention-${start}-${person.id}`} className={css.mentionChip}>
+        <PersonAvatar dir={dir} id={person.id} size={16} live={false} />
+        <span>{person.name}</span>
+      </span>,
+    )
+    lastIndex = start + match[0].length
+  }
+  if (!matched) return text
+  if (lastIndex < text.length) nodes.push(text.slice(lastIndex))
+  return nodes
+}
 
 /** Props of {@link Reactions}. */
 export interface ReactionsProps {
@@ -260,6 +310,11 @@ export interface ThreadPanelProps {
  */
 export function ThreadPanel({ t, dir, parent, replies, onReply, onClose }: ThreadPanelProps) {
   const [value, setValue] = useState('')
+  const mdLabels = useMemo<MarkdownLabels>(() => ({
+    code: { copyLabel: t('md.copy'), copiedLabel: t('md.copied') },
+    footnotes: t('md.footnotes'),
+  }), [t])
+  const renderMentions = useMemo(() => (text: string) => renderTextWithMentions(text, dir), [dir])
   const send = (): void => { if (value.trim() !== '') { onReply(value.trim()); setValue('') } }
   return (
     <aside className={css.threadp} aria-label={t('thread')}>
@@ -274,7 +329,9 @@ export function ThreadPanel({ t, dir, parent, replies, onReply, onClose }: Threa
               <>
                 <span className={`${css.ui} ${css.c1}`}>{dir.name(parent.from)}</span>{' '}
                 <span className={`${css.caption} ${css.c3}`}>{hhmm(parent.at)}</span>
-                <p className={css.uiReg} style={{ margin: '4px 0 0' }}>{parent.text}</p>
+                <div className={css.threadProse}>
+                  <IntelligentMarkdown text={parent.text} labels={mdLabels} variant="compact" renderInlineText={renderMentions} />
+                </div>
               </>
             )
             : <span className={`${css.uiReg} ${css.c3}`}>{t('messageDeleted')}</span>}
@@ -290,7 +347,13 @@ export function ThreadPanel({ t, dir, parent, replies, onReply, onClose }: Threa
                 <span className={`${css.ui} ${css.c1}`}>{dir.name(reply.from)}</span>
                 <span className={`${css.caption} ${css.c3} ${css.tnum}`}>{hhmm(reply.at)}</span>
               </span>
-              <span className={`${css.uiReg} ${css.c1}`}>{reply.deleted ? t('messageDeleted') : reply.text}</span>
+              {reply.deleted
+                ? <span className={`${css.uiReg} ${css.c1}`}>{t('messageDeleted')}</span>
+                : (
+                  <div className={css.threadProse}>
+                    <IntelligentMarkdown text={reply.text} labels={mdLabels} variant="compact" renderInlineText={renderMentions} />
+                  </div>
+                )}
             </span>
           </div>
         ))}
@@ -303,5 +366,325 @@ export function ThreadPanel({ t, dir, parent, replies, onReply, onClose }: Threa
         </div>
       </div>
     </aside>
+  )
+}
+
+function BoltIcon({ size = 14 }: { readonly size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M13 2 3 14h8l-1 8 11-12h-8l0-8Z" />
+    </svg>
+  )
+}
+
+function waveStatusText(t: MessagesT, status: GroupWaveStatus): string {
+  switch (status) {
+    case 'todo': return t('wave.status.todo')
+    case 'running': return t('wave.status.running')
+    case 'input-required': return t('wave.status.inputRequired')
+    case 'verifying': return t('wave.status.verifying')
+    case 'done': return t('wave.status.done')
+    case 'stopped': return t('wave.status.stopped')
+    case 'failed': return t('wave.status.failed')
+  }
+}
+
+function activityPhaseShort(t: MessagesT, activity: GroupLiveActivity): string {
+  switch (activity.phase) {
+    case 'streaming': return t('stream.streaming')
+    case 'tool': return activity.currentToolLabel !== undefined && activity.currentToolLabel !== ''
+      ? t('stream.callingTool', { tool: activity.currentToolLabel })
+      : t('stream.callingToolGeneric')
+    case 'planning': return t('stream.planning')
+    case 'waiting-approval': return t('stream.waitingApproval')
+    case 'thinking': return t('stream.thinking')
+  }
+}
+
+function activityHeadline(t: MessagesT, dir: Directory, activity: GroupLiveActivity): string {
+  const agent = activity.agentName ?? dir.name(activity.agentId)
+  switch (activity.phase) {
+    case 'streaming': return t('wave.activityStreaming', { agent })
+    case 'tool': return activity.currentToolLabel !== undefined && activity.currentToolLabel !== ''
+      ? t('wave.activityTool', { agent, tool: activity.currentToolLabel })
+      : t('wave.activityToolGeneric', { agent })
+    case 'planning': return t('wave.activityPlanning', { agent })
+    case 'waiting-approval': return t('wave.activityWaitingApproval', { agent })
+    case 'thinking': return t('wave.activityThinking', { agent })
+  }
+}
+
+/**
+ * Determine whether a collaboration wave is currently active.
+ * @param wave - optional collaboration wave projected on a conversation.
+ * @returns true while the wave has not reached a terminal status.
+ */
+export function isWaveActive(wave: GroupActiveWave | undefined): wave is GroupActiveWave {
+  return wave !== undefined && wave.status !== 'done' && wave.status !== 'stopped' && wave.status !== 'failed'
+}
+
+/** Props of {@link WaveActivityCapsule}. */
+export interface WaveActivityCapsuleProps {
+  readonly t: MessagesT
+  readonly dir: Directory
+  readonly groupId: string
+  readonly activeWave?: GroupActiveWave | undefined
+  readonly liveActivities?: readonly GroupLiveActivity[] | undefined
+}
+
+/**
+ * Collapsible Linear-style wave and live activity capsule rendered above the composer.
+ * Clicking toggles the step list and exposes a one-click jump to the Swarm lane view.
+ * @param props - translator, directory, conversation id, active wave, and live agent activities.
+ * @returns the collapsible capsule, or null when no wave or live activity is active.
+ */
+export function WaveActivityCapsule({ t, dir, groupId, activeWave, liveActivities }: WaveActivityCapsuleProps) {
+  const [expanded, setExpanded] = useState(false)
+  const waveActive = isWaveActive(activeWave)
+  const activities = liveActivities ?? []
+  if (!waveActive && activities.length === 0) return null
+
+  const primary = activities[0]
+  const capsuleParts: string[] = []
+  if (waveActive) {
+    capsuleParts.push(t('wave.capsuleTitle'))
+    const total = activeWave.steps.length
+    if (total > 0) {
+      const activeCount = activeWave.steps.filter(step => step.status === 'running' || step.status === 'verifying').length
+      const doneCount = activeWave.steps.filter(step => step.status === 'done').length
+      if (activeWave.mode === 'parallel-split' || activeWave.mode === 'mixed-human-agent-dag') {
+        capsuleParts.push(t('wave.capsuleParallel', { active: activeCount > 0 ? activeCount : doneCount, total }))
+      } else {
+        capsuleParts.push(t('wave.capsuleSteps', { done: doneCount, total }))
+      }
+    }
+    if (primary !== undefined) {
+      capsuleParts.push(activityHeadline(t, dir, primary))
+    }
+  } else if (primary !== undefined) {
+    capsuleParts.push(activityHeadline(t, dir, primary))
+  } else {
+    capsuleParts.push(t('wave.capsuleThinking'))
+  }
+
+  const openSwarmLane = (): void => {
+    window.dispatchEvent(new CustomEvent('dsh:open-swarm-wave', {
+      detail: { waveId: activeWave?.waveId, groupId },
+    }))
+  }
+
+  return (
+    <div className={css.waveCapsuleBox} data-testid="wave-activity-capsule">
+      <button
+        type="button"
+        className={css.waveCapsuleBtn}
+        aria-expanded={expanded}
+        aria-label={t('wave.expandAria')}
+        onClick={() => { setExpanded(open => !open) }}
+      >
+        <span className={css.waveBolt}><BoltIcon size={14} /></span>
+        <span className={`${css.grow} ${css.trunc}`}>{capsuleParts.join(' · ')}</span>
+        <IconChevronDownOutlineRegular size={12} className={css.chev} />
+      </button>
+      {expanded && (
+        <div className={css.wavePanel} data-testid="wave-activity-panel">
+          {waveActive && activeWave.summary.trim() !== '' && (
+            <div className={css.waveSummary}>{activeWave.summary}</div>
+          )}
+          <div className={css.waveStepList}>
+            {waveActive
+              ? activeWave.steps.map(step => (
+                <div key={step.stepId} className={css.waveStepRow} data-wave-step={step.stepId}>
+                  <PersonAvatar
+                    dir={dir}
+                    id={step.assigneeId}
+                    size={20}
+                    state={step.status === 'running' ? 'working' : step.status === 'input-required' ? 'waiting' : undefined}
+                    live={step.status === 'running'}
+                  />
+                  <div className={css.waveStepBody}>
+                    <div className={css.waveStepTitle}>
+                      <span className={css.trunc}>{step.assigneeName ?? dir.name(step.assigneeId)}</span>
+                      <span className={css.c3}>·</span>
+                      <span className={css.trunc}>{step.title}</span>
+                    </div>
+                    {step.objective.trim() !== '' && <div className={css.waveStepObj}>{step.objective}</div>}
+                  </div>
+                  <span className={css.waveBadge} data-status={step.status}>{waveStatusText(t, step.status)}</span>
+                </div>
+              ))
+              : activities.map(activity => (
+                <div key={activity.agentId} className={css.waveStepRow} data-wave-activity={activity.agentId}>
+                  <PersonAvatar
+                    dir={dir}
+                    id={activity.agentId}
+                    size={20}
+                    state={activity.phase === 'tool' ? 'working' : activity.phase === 'waiting-approval' ? 'waiting' : 'thinking'}
+                    live
+                  />
+                  <div className={css.waveStepBody}>
+                    <div className={css.waveStepTitle}>
+                      <span className={css.trunc}>{activity.agentName ?? dir.name(activity.agentId)}</span>
+                      {activity.stepTitle !== undefined && activity.stepTitle !== '' && (
+                        <>
+                          <span className={css.c3}>·</span>
+                          <span className={css.trunc}>{activity.stepTitle}</span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                  <span className={css.waveBadge} data-status="running">{activityPhaseShort(t, activity)}</span>
+                </div>
+              ))}
+          </div>
+          <div className={css.waveFoot}>
+            <Button size="xs" v="secondary" onClick={openSwarmLane}>{t('wave.openSwarmLane')}</Button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Props of {@link LiveStreamBubble}. */
+export interface LiveStreamBubbleProps {
+  readonly t: MessagesT
+  readonly dir: Directory
+  readonly activity: GroupLiveActivity
+  readonly mdLabels: MarkdownLabels
+  readonly renderMentions: (text: string) => ReactNode
+}
+
+/**
+ * Real-time streaming agent message row rendered at the bottom of the thread while a Resident is active.
+ * @param props - translator, directory, live activity telemetry, markdown labels, and mention renderer.
+ * @returns the live streaming bubble.
+ */
+export function LiveStreamBubble({ t, dir, activity, mdLabels, renderMentions }: LiveStreamBubbleProps) {
+  const displayName = activity.agentName ?? dir.name(activity.agentId)
+  const avatarState = activity.phase === 'tool'
+    ? 'working'
+    : activity.phase === 'waiting-approval'
+      ? 'waiting'
+      : 'thinking'
+  const dotTone = activity.phase === 'waiting-approval' ? 'warning' : 'info'
+  return (
+    <div
+      className={`${css.msg} ${css.streamMsg}`}
+      role="status"
+      aria-live="polite"
+      data-stream-agent={activity.agentId}
+      data-testid="live-stream-bubble"
+    >
+      <PersonAvatar dir={dir} id={activity.agentId} size={28} state={avatarState} live />
+      <div className={css.msgBody}>
+        <div className={css.msgMeta}>
+          <span className={`${css.ui} ${css.c1}`}>{displayName}</span>
+          <span className={css.streamStatusPill}>
+            <span className={css.dot} data-v={dotTone} />
+            <span>{activityPhaseShort(t, activity)}</span>
+          </span>
+        </div>
+        {activity.partialText !== undefined && activity.partialText !== '' && (
+          <div className={css.prose}>
+            <IntelligentMarkdown text={activity.partialText} streaming labels={mdLabels} renderInlineText={renderMentions} />
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** Payload sent when a human responds to an inline elicitation step. */
+export interface CollabStepResponseInput {
+  readonly waveId: string
+  readonly stepId: string
+  readonly verdict: 'confirm' | 'revise' | 'abort'
+  readonly note?: string
+}
+
+/** Props of {@link ElicitationGateCard}. */
+export interface ElicitationGateCardProps {
+  readonly t: MessagesT
+  readonly dir: Directory
+  readonly waveId: string
+  readonly step: GroupWaveStepView
+  readonly onRespond?: ((input: CollabStepResponseInput) => Promise<ActOutcome> | void) | undefined
+}
+
+/**
+ * High-clarity interactive confirmation card rendered inline in a thread when a collaboration wave step
+ * requires human input or approval.
+ * @param props - translator, directory, wave id, step view, and response handler.
+ * @returns the elicitation gate card.
+ */
+export function ElicitationGateCard({ t, dir, waveId, step, onRespond }: ElicitationGateCardProps) {
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const humanName = step.assigneeName ?? dir.name(step.assigneeId)
+  const promptBody = step.humanPrompt !== undefined && step.humanPrompt.trim() !== ''
+    ? step.humanPrompt
+    : step.objective
+
+  const submit = async (verdict: 'confirm' | 'revise' | 'abort'): Promise<void> => {
+    if (busy || onRespond === undefined) return
+    setBusy(true)
+    setFailed(false)
+    try {
+      const trimmed = note.trim()
+      const outcome = await onRespond({
+        waveId,
+        stepId: step.stepId,
+        verdict,
+        ...(trimmed === '' ? {} : { note: trimmed }),
+      })
+      if (outcome !== undefined && !outcome.ok) setFailed(true)
+    } catch {
+      setFailed(true)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section
+      className={css.elicitCard}
+      role="region"
+      aria-label={t('elicitation.cardAria', { title: step.title })}
+      data-elicitation-step={step.stepId}
+      data-wave-id={waveId}
+    >
+      <div className={css.elicitHead}>
+        <PersonAvatar dir={dir} id={step.assigneeId} size={22} state="waiting" live={false} />
+        <span className={`${css.ui} ${css.c1} ${css.grow} ${css.trunc}`}>
+          {t('elicitation.targetHuman', { name: humanName })}
+        </span>
+        <span className={css.waveBadge} data-status="input-required">{t('wave.status.inputRequired')}</span>
+      </div>
+      <div className={css.elicitTitle}>{step.title}</div>
+      {promptBody.trim() !== '' && <p className={css.elicitPrompt}>{promptBody}</p>}
+      <input
+        type="text"
+        className={css.elicitInput}
+        value={note}
+        disabled={busy}
+        aria-label={t('elicitation.noteLabel')}
+        placeholder={t('elicitation.notePlaceholder')}
+        onChange={(event) => { setNote(event.target.value) }}
+      />
+      <div className={css.elicitActions}>
+        <Button size="xs" v="primary" disabled={busy || onRespond === undefined} onClick={() => { void submit('confirm') }}>
+          {t('elicitation.confirm')}
+        </Button>
+        <Button size="xs" v="secondary" disabled={busy || onRespond === undefined} onClick={() => { void submit('revise') }}>
+          {t('elicitation.revise')}
+        </Button>
+        <Button size="xs" v="ghost" disabled={busy || onRespond === undefined} onClick={() => { void submit('abort') }}>
+          {t('elicitation.abort')}
+        </Button>
+      </div>
+      {failed && <p className={css.elicitError} role="alert">{t('elicitation.failed')}</p>}
+    </section>
   )
 }

@@ -8,13 +8,16 @@
 import { isResidentAdmissionFrozen } from './controls.ts'
 import { residentBindingForSession, type ResidentBindingService } from './binding.ts'
 import { randomUUID } from 'node:crypto'
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
-import { installModelSelection, type Agent, type AgentHandle, type AgentOptions, type AgentSetup, type ModelSelection } from '@moonweaveai/dsh-agent'
+import { resolveDshHome } from '@moonweaveai/dsh-home-paths'
+import { installModelSelection, type Agent, type AgentHandle, type AgentOptions, type AgentSetup, type ModelSelection, type ModelSelectionRef } from '@moonweaveai/dsh-agent'
 // Type-only: `ctx.get('agentDefaultModel')` and `ctx.get('agentPresets')` resolve when composed.
 import type {} from '@moonweaveai/dsh-agent-default-model'
 import type {} from '@moonweaveai/dsh-agent-preset-registry'
 import { SessionId, type Session, type SessionUseAuthority } from '@moonweaveai/dsh-session'
-import type { LlmCallConfig } from '@moonweaveai/dsh-llm'
+import { ReasoningEffortId, type LlmCallConfig } from '@moonweaveai/dsh-llm'
 import type {} from '@moonweaveai/dsh-skill'
 import type {} from '@moonweaveai/dsh-tools'
 import type {} from '@moonweaveai/dsh-system-prompt'
@@ -35,6 +38,7 @@ import { threadKindOf } from './threads-schema.ts'
 import type { ResidentThreadRecord } from './threads-types.ts'
 import { SKILL_PLUGIN_ID, TopicKey } from './types.ts'
 import type { AgentCapabilityConfig, ResidentId, ResidentView } from './types.ts'
+import { primeResidentModelCache, resolveResidentCallConfig, resolveResidentModel, resolveResidentModelAsync } from './model-resolution.ts'
 
 /** Dependencies of {@link ResidentThreads}. */
 export interface ResidentThreadsOptions {
@@ -144,7 +148,7 @@ export class ResidentThreads {
       if (thread !== undefined && thread.kind !== 'triage' && !this.extractionAgents.has(agent)) {
         this.ensureIdentity(agent, thread.residentId)
         if (!this.ownedAgents.has(agent) && (thread.kind === 'main' || thread.kind === 'work')) {
-          const binding = await this.bindCharter(agent.ctx, thread.residentId, false)
+          const binding = await this.bindCharter(agent.ctx, thread.residentId, false, agent.session)
           // oxlint-disable-next-line typescript/no-unnecessary-condition -- close() can run during the await.
           if (this.disposed) binding.dispose()
           else this.resumedCharters.set(agent, binding.dispose)
@@ -270,13 +274,7 @@ export class ResidentThreads {
    * @returns the LLM runtime's concrete call configuration.
    */
   async resolveTriageModel(route: { readonly provider?: string; readonly model: string }): Promise<LlmCallConfig> {
-    const { ctx } = this.options
-    const provider = route.provider ?? ctx.get('agentDefaultModel')?.currentSelection().provider
-    const llm = ctx.get('llm')
-    if (provider === undefined || llm === undefined) {
-      throw new Error('Resident triage needs an LLM runtime and a configured model provider.')
-    }
-    return await llm.resolveCallConfig({ provider, model: route.model })
+    return await resolveResidentCallConfig(this.options.ctx, route)
   }
 
   /**
@@ -333,10 +331,10 @@ export class ResidentThreads {
       const resident = this.activeResident(residentId)
       const presetId = resident.charter.presetId
       const setup = managed?.setup ?? this.mountPreset(residentId)
-      const residentModel = charterModel(resident.charter.capabilities?.model) ?? agentOptions(services)
+      const residentModel = managed?.model ?? await resolveResidentModelAsync(this.options.ctx, resident.charter.capabilities?.model)
       const model = managed?.kind === 'triage'
         ? { ...agentOptions(services), ...managed.model }
-        : managed?.model ?? residentModel
+        : residentModel
       const now = this.options.clock.now().getTime()
       const stored = this.findThread(residentId, topicKey)
       if (stored !== undefined) this.assertNotFrozen(stored.sessionId)
@@ -360,9 +358,10 @@ export class ResidentThreads {
       const signal = managed === undefined ? controller.signal : AbortSignal.any([managed.signal, controller.signal])
       this.pendingOpens.set(controller, residentId)
       try {
+        const spaceId = resident.charter.personaPage.spaceId
         const opening = stored === undefined
-          ? this.create(services, sessionId, managed === undefined ? presetId : undefined, model, setup, signal)
-          : this.resume(services, sessionId, managed === undefined ? presetId : undefined, model, setup, signal)
+          ? this.create(services, sessionId, spaceId, managed === undefined ? presetId : undefined, model, setup, signal)
+          : this.resume(services, sessionId, spaceId, managed === undefined ? presetId : undefined, model, setup, signal)
         const handle = managed === undefined
           ? await opening.catch((error: unknown) => {
             controller.signal.throwIfAborted()
@@ -550,7 +549,7 @@ export class ResidentThreads {
 
   /** Resume the Agent on a stored Session; a Session that was never stored is created under its id. */
   private async resume(
-    services: ThreadServices, sessionId: SessionId, presetId: string | undefined,
+    services: ThreadServices, sessionId: SessionId, spaceId: string, presetId: string | undefined,
     model: AgentOptions, setup: AgentSetup, signal: AbortSignal,
   ): Promise<AgentHandle> {
     let handle: AgentHandle
@@ -564,21 +563,25 @@ export class ResidentThreads {
     } catch (error: unknown) {
       // An Agent that never wrote an event has no stored Session; every other failure stays loud.
       if (!(error instanceof SessionPersistenceNotFoundError)) throw error
-      return await this.create(services, sessionId, presetId, model, setup, signal)
+      return await this.create(services, sessionId, spaceId, presetId, model, setup, signal)
     }
     this.handles.set(sessionId, handle)
     return handle
   }
 
   private async create(
-    services: ThreadServices, sessionId: SessionId, presetId: string | undefined,
+    services: ThreadServices, sessionId: SessionId, spaceId: string, presetId: string | undefined,
     model: AgentOptions, setup: AgentSetup, signal: AbortSignal,
   ): Promise<AgentHandle> {
+    const cwd = resolveResidentWorkspaceDir(spaceId)
     const handle = await services.agents.create({
       sessionId,
       signal,
       agentOptions: model,
-      ...(presetId === undefined ? {} : { meta: { agentPreset: presetId } }),
+      meta: {
+        cwd,
+        ...(presetId === undefined ? {} : { agentPreset: presetId }),
+      },
       setup,
     })
     this.handles.set(sessionId, handle)
@@ -587,7 +590,7 @@ export class ResidentThreads {
 
   private mountPreset(residentId: ResidentId): AgentSetup {
     return async (agentCtx, agent) => {
-      await this.bindCharter(agentCtx, residentId, true)
+      await this.bindCharter(agentCtx, residentId, true, agent.session)
       return { commit: () => {
         this.activeResident(residentId)
         this.ownedAgents.add(agent)
@@ -595,7 +598,10 @@ export class ResidentThreads {
     }
   }
 
-  private async bindCharter(ctx: Context, residentId: ResidentId, mountDefault: boolean): Promise<{ dispose: () => void }> {
+  private async bindCharter(
+    ctx: Context, residentId: ResidentId, mountDefault: boolean, session: Session,
+  ): Promise<{ dispose: () => void }> {
+    const hostCtx = this.options.ctx
     let attached = true
     const charter = (): ResidentView['charter'] => this.activeResident(residentId).charter
     const selection = (): string => {
@@ -619,11 +625,61 @@ export class ResidentThreads {
       return result
     }
     await refresh()
-    const removeModel = installModelSelection(ctx, {
-      get current() { return attached ? charterModel(charter().capabilities?.model) : undefined }, assembled: undefined,
+    let observedCharterModel = this.options.resident(residentId)?.charter.capabilities?.model
+    let charterModelOverrodeSeq = -1
+    const syncCharterModelEpoch = (): string | undefined => {
+      const currentResident = this.options.resident(residentId)
+      if (currentResident === undefined || currentResident.state === 'archived') return undefined
+      const currentModel = currentResident.charter.capabilities?.model
+      if (currentModel !== observedCharterModel) {
+        observedCharterModel = currentModel
+        charterModelOverrodeSeq = Number(session.seq)
+      }
+      return currentModel
+    }
+    const activeSessionModelSelection = (): ModelSelection | undefined => {
+      syncCharterModelEpoch()
+      const latest = latestSessionModelSelectionEvent(session)
+      if (latest === undefined || latest.seq <= charterModelOverrodeSeq) return undefined
+      return latest.selection
+    }
+    const isDisposed = (): boolean => this.disposed
+    const modelRef: ModelSelectionRef = {
+      get current() {
+        if (!attached || isDisposed()) return undefined
+        const charterModel = syncCharterModelEpoch()
+        if (activeSessionModelSelection() !== undefined) return undefined
+        return resolveResidentModel(hostCtx, charterModel)
+      },
+      get fallback() {
+        if (!attached || isDisposed()) return undefined
+        return activeSessionModelSelection()
+      },
+      assembled: undefined,
+    }
+    let removeModel = installModelSelection(ctx, modelRef)
+    const removeCharterModelWatch = hostCtx.on('domain/changed', (change) => {
+      if (!attached || this.disposed) return
+      if (change.domain !== 'resident' || change.table !== 'residents' || change.key !== residentId) return
+      const currentResident = this.options.resident(residentId)
+      if (currentResident === undefined || currentResident.state === 'archived') return
+      const currentModel = currentResident.charter.capabilities?.model
+      if (currentModel !== observedCharterModel) {
+        observedCharterModel = currentModel
+        charterModelOverrodeSeq = Number(session.seq)
+        // Re-install at the top of agentCtx's model selection stack so the amended charter model takes precedence
+        // over any earlier session-level model selection ref.
+        removeModel()
+        removeModel = installModelSelection(ctx, modelRef)
+      }
     })
     const removeAssembly = ctx.on('system-prompt/assemble', async (_assembly, _request, next) => {
       await refresh()
+      const charterModel = syncCharterModelEpoch()
+      if (charterModel !== undefined && activeSessionModelSelection() === undefined
+        && resolveResidentModel(hostCtx, charterModel) === undefined) {
+        await primeResidentModelCache(hostCtx)
+      }
       return next()
     }, { prepend: true })
     const skills = ctx.get('skills')
@@ -649,6 +705,7 @@ export class ResidentThreads {
       removeGuard()
       removeSkills?.()
       removeAssembly()
+      removeCharterModelWatch()
       removeModel()
     } }
   }
@@ -719,6 +776,33 @@ export class ResidentThreads {
   }
 }
 
+/** Read the newest valid `model/selection` event and its sequence number from a Session. */
+function latestSessionModelSelectionEvent(session: Session): { readonly seq: number; readonly selection: ModelSelection } | undefined {
+  // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
+  const events = session.snapshotEvents()
+  for (let i = events.length - 1; i >= 0; i--) {
+    const event: { readonly seq?: number; readonly type?: string; readonly data?: unknown } | undefined = events[i]
+    if (event?.type !== 'model/selection' || typeof event.data !== 'object' || event.data === null) continue
+    const data = event.data as Readonly<Record<string, unknown>>
+    const provider = data['provider']
+    const model = data['model']
+    const reasoningEffort = data['reasoningEffort']
+    if (typeof provider !== 'string' || provider.length === 0) continue
+    if (typeof model !== 'string' || model.length === 0) continue
+    return {
+      seq: Number(event.seq ?? 0),
+      selection: {
+        provider,
+        model,
+        ...(typeof reasoningEffort === 'string' && reasoningEffort.length > 0
+          ? { reasoningEffort: ReasoningEffortId(reasoningEffort) }
+          : {}),
+      },
+    }
+  }
+  return undefined
+}
+
 /** Apply the skill allowlist of {@link AgentCapabilityConfig.skills}; a charter without capabilities admits every skill. */
 function admitsSkill(capabilities: AgentCapabilityConfig | undefined, name: string): boolean {
   if (capabilities === undefined) return true
@@ -726,14 +810,20 @@ function admitsSkill(capabilities: AgentCapabilityConfig | undefined, name: stri
   return capabilities.skills.includes(name)
 }
 
-function charterModel(selected?: string): ModelSelection | undefined {
-  if (!selected) return undefined
-  const split = selected.indexOf('/')
-  if (split <= 0 || split === selected.length - 1) throw new Error('Resident model must name a provider and model.')
-  return { provider: selected.slice(0, split), model: selected.slice(split + 1) }
-}
-
 /** The deployment default model route for a thread Agent. */
 function agentOptions(services: ThreadServices): AgentOptions {
   return services.defaultModel.currentSelection()
+}
+
+/** Sanitize a Space id into a safe single directory segment under `$DSH_HOME/workspaces`. */
+function sanitizeSpaceDir(spaceId: string): string {
+  const cleaned = spaceId.replace(/[^a-zA-Z0-9._-]+/gu, '_').replace(/^\.+|\.+$/gu, '')
+  return cleaned.length > 0 ? cleaned : 'default'
+}
+
+/** Provision and return a readable per-Space workspace directory for a resident Session. */
+function resolveResidentWorkspaceDir(spaceId: string): string {
+  const dir = join(resolveDshHome(), 'workspaces', sanitizeSpaceDir(spaceId))
+  mkdirSync(dir, { recursive: true })
+  return dir
 }

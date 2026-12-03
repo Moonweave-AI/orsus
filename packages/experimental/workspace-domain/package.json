@@ -57,24 +57,37 @@
     "@moonweaveai/dsh-experimental-space-peer-auth": "workspace:*",
     "@moonweaveai/dsh-space": "workspace:*",
     "@moonweaveai/dsh-storage-domain": "workspace:*",
+    "@moonweaveai/dsh-system-prompt": "workspace:*",
+    "@moonweaveai/dsh-tools": "workspace:*",
     "@moonweaveai/dsh-typert-protocol": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-agent": "workspace:*",
     "@moonweaveai/dsh-agent-loop-testkit": "workspace:*",
     "@moonweaveai/dsh-experimental-autonomy": "workspace:*",
     "@moonweaveai/dsh-experimental-human-inbox": "workspace:*",
     "@moonweaveai/dsh-experimental-resident": "workspace:*",
     "@moonweaveai/dsh-experimental-space-peer-auth": "workspace:*",
+    "@moonweaveai/dsh-llm": "workspace:*",
+    "@moonweaveai/dsh-session": "workspace:*",
     "@moonweaveai/dsh-space": "workspace:*",
     "@moonweaveai/dsh-storage": "workspace:*",
     "@moonweaveai/dsh-storage-domain": "workspace:*",
+    "@moonweaveai/dsh-system-prompt": "workspace:*",
+    "@moonweaveai/dsh-tools": "workspace:*",
     "@moonweaveai/dsh-typert-protocol": "workspace:*",
     "tsdown": "^0.15.0",
     "typescript": "^5.8.2"
   },
   "peerDependenciesMeta": {
     "@moonweaveai/dsh-experimental-autonomy": {
+      "optional": true
+    },
+    "@moonweaveai/dsh-system-prompt": {
+      "optional": true
+    },
+    "@moonweaveai/dsh-tools": {
       "optional": true
     }
   }

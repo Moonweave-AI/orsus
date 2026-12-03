@@ -1,0 +1,620 @@
+/**
+ * Specialized database views used by {@link DatabaseSurface}: List, Feed, Dashboard, Timeline (Gantt),
+ * pure-SVG interactive Charts (Bar, Line, Donut), and live Form submission view.
+ * @module @moonweaveai/dsh-experimental-client-ui-docs/DatabaseViews
+ */
+
+import { useMemo, useState, type ReactNode } from 'react'
+import { CheckCircle2, ChevronRight, FileText, Plus, Send } from 'lucide-react'
+import { lab } from '@moonweaveai/dsh-client-ui-primitives'
+import type { DocsT } from './locales.ts'
+import { personOf } from './people.ts'
+import { docIcon } from './tree.ts'
+import type {
+  DbCellValue, DbPropertyEntity, DbRowEntity, DbRowRisk, DbRowStatus, Person,
+} from './types.ts'
+import css from './Docs.module.css'
+
+const { AgentAvatar, Avatar, Badge, Button } = lab
+
+const CHART_PALETTE = ['#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#ef4444', '#06b6d4', '#84cc16'] as const
+const STATUS_ORDER: readonly DbRowStatus[] = ['todo', 'progress', 'review', 'blocked', 'done']
+const RISK_ORDER: readonly DbRowRisk[] = ['low', 'medium', 'high']
+const ISO_RE = /^(\d{4})-(\d{2})-(\d{2})$/
+
+function parseIsoDay(iso: string): Date | null {
+  const m = ISO_RE.exec(iso.trim())
+  if (m === null) return null
+  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
+}
+
+function formatDayShort(iso: string, lang: string): string {
+  const d = parseIsoDay(iso)
+  if (d === null) return iso
+  return new Intl.DateTimeFormat(lang.startsWith('zh') ? 'zh-CN' : 'en-US', { month: 'short', day: 'numeric' }).format(d)
+}
+
+function renderAvatar(person: Person, size: number): ReactNode {
+  return person.kind === 'agent'
+    ? <AgentAvatar agentId={person.id} name={person.name} size={size} presence={false} />
+    : <Avatar kind="human" name={person.name} size={size} />
+}
+
+/** Shared props for specialized database views. */
+export interface DbViewSharedProps {
+  readonly t: DocsT
+  readonly lang: string
+  readonly now: number
+  readonly rows: readonly DbRowEntity[]
+  readonly schema: readonly DbPropertyEntity[]
+  readonly people: readonly Person[]
+  readonly renderStatusBadge: (status: DbRowStatus) => ReactNode
+  readonly onSelectRow: (id: string) => void
+  readonly onOpenRowPage: (row: DbRowEntity) => void
+  readonly onAddRow: (init?: Partial<DbRowEntity>) => void
+}
+
+/**
+ * Compact Notion single-line List view with page icon, title, muted property pills, and hover open action.
+ * @param props - view data and row handlers.
+ * @returns the list view element.
+ */
+export function ListDbView(props: DbViewSharedProps): ReactNode {
+  const { t, lang, rows, people, renderStatusBadge, onSelectRow, onOpenRowPage, onAddRow } = props
+  return (
+    <div className={css.dbList} role="list">
+      {rows.map((row) => {
+        const owner = row.owner ? personOf(people, row.owner) : null
+        return (
+          <div key={row.id} role="listitem" className={css.dbListRow} onClick={() => { onSelectRow(row.id) }}>
+            <span className={css.dbListIcon}>{row.icon ? docIcon({ kind: 'page', icon: row.icon }, 15) : <FileText size={14} />}</span>
+            <span className={`${css.name} ${css.grow} ${css.trunc}`}>{row.title}</span>
+            <div className={css.dbListMeta}>
+              {row.area.slice(0, 2).map(tag => <Badge key={tag}>{tag}</Badge>)}
+              {renderStatusBadge(row.status)}
+              {row.date && <span className={css.dbDate}>{formatDayShort(row.date, lang)}</span>}
+              {owner && renderAvatar(owner, 18)}
+              <button
+                type="button"
+                className={css.dbOpenPill}
+                onClick={(e) => { e.stopPropagation(); onOpenRowPage(row) }}
+              >
+                {t('db.open')}<ChevronRight size={12} />
+              </button>
+            </div>
+          </div>
+        )
+      })}
+      <button type="button" className={css.dbAddRow} onClick={() => { onAddRow() }}>
+        <Plus size={14} />{t('db.newRow')}
+      </button>
+    </div>
+  )
+}
+
+/**
+ * Editorial Feed / Activity view showing author avatar, date, title, property tags, and content snippet.
+ * @param props - view data and row handlers.
+ * @returns the feed view element.
+ */
+export function FeedDbView(props: DbViewSharedProps): ReactNode {
+  const { t, lang, rows, people, renderStatusBadge, onSelectRow, onOpenRowPage } = props
+  return (
+    <div className={css.dbFeed}>
+      {rows.map((row) => {
+        const owner = personOf(people, row.owner)
+        return (
+          <article key={row.id} className={css.dbFeedCard} onClick={() => { onSelectRow(row.id) }}>
+            <div className={css.dbFeedHead}>
+              {renderAvatar(owner, 24)}
+              <div className={css.dbFeedAuthor}>
+                <span className={css.name}>{owner.name}</span>
+                <span className={css.caption}>{row.date ? formatDayShort(row.date, lang) : t('prop.empty')}</span>
+              </div>
+              <span className={css.grow} />
+              {renderStatusBadge(row.status)}
+              <Button v="ghost" size="xs" onClick={(e) => { e.stopPropagation(); onOpenRowPage(row) }}>{t('db.open')}</Button>
+            </div>
+            <h3 className={css.dbFeedTitle}>{row.title}</h3>
+            {row.note && <p className={css.dbFeedNote}>{row.note}</p>}
+            <div className={css.dbFeedTags}>
+              <Badge>{t(`db.risk.${row.risk}`)}</Badge>
+              {row.area.map(tag => <Badge key={tag}>{tag}</Badge>)}
+            </div>
+          </article>
+        )
+      })}
+    </div>
+  )
+}
+
+/**
+ * Live KPI Dashboard view computing total items, completion %, numeric sum/avg, and group breakdown mini-bars.
+ * @param props - view data and row handlers.
+ * @returns the dashboard view element.
+ */
+export function DashboardDbView(props: DbViewSharedProps): ReactNode {
+  const { t, rows, schema } = props
+  const total = rows.length
+  const doneCount = rows.filter(r => r.status === 'done').length
+  const completionPct = total > 0 ? Math.round((doneCount / total) * 100) : 0
+  const inProgressCount = rows.filter(r => r.status === 'progress').length
+  const blockedCount = rows.filter(r => r.status === 'blocked').length
+
+  const numCol = schema.find(c => c.type === 'number')
+  const numValues = numCol
+    ? rows.map(r => r.values?.[numCol.id]).filter((v): v is number => typeof v === 'number' && !Number.isNaN(v))
+    : []
+  const numSum = numValues.reduce((acc, n) => acc + n, 0)
+  const numAvg = numValues.length > 0 ? Math.round((numSum / numValues.length) * 10) / 10 : 0
+
+  const statusBreakdown = STATUS_ORDER.map((status, idx) => {
+    const count = rows.filter(r => r.status === status).length
+    const pct = total > 0 ? Math.round((count / total) * 100) : 0
+    return { id: status, label: t(`db.status.${status}`), count, pct, color: CHART_PALETTE[idx % CHART_PALETTE.length] ?? '#3b82f6' }
+  })
+
+  return (
+    <div className={css.dbDash}>
+      <div className={css.dbDashKpis}>
+        <div className={css.dbKpiCard}>
+          <span className={css.caption}>{t('db.dash.total')}</span>
+          <strong className={css.dbKpiVal}>{total}</strong>
+        </div>
+        <div className={css.dbKpiCard}>
+          <span className={css.caption}>{t('db.dash.completion')}</span>
+          <strong className={css.dbKpiVal}>{`${completionPct}%`}</strong>
+          <div className={css.dbKpiBar}><span style={{ width: `${completionPct}%` }} /></div>
+        </div>
+        <div className={css.dbKpiCard}>
+          <span className={css.caption}>{numCol ? `${numCol.name} · ${t('db.calc.sum')}` : t('db.dash.active')}</span>
+          <strong className={css.dbKpiVal}>{numCol ? numSum.toLocaleString() : inProgressCount}</strong>
+        </div>
+        <div className={css.dbKpiCard}>
+          <span className={css.caption}>{numCol ? `${numCol.name} · ${t('db.calc.avg')}` : t('db.dash.blocked')}</span>
+          <strong className={css.dbKpiVal}>{numCol ? numAvg.toLocaleString() : blockedCount}</strong>
+        </div>
+      </div>
+
+      <div className={css.dbDashPanel}>
+        <div className={css.name}>{t('db.dash.breakdown')}</div>
+        <div className={css.dbDashBars}>
+          {statusBreakdown.map(item => (
+            <div key={item.id} className={css.dbDashBarRow}>
+              <span className={css.dbDashBarLabel}>{item.label}</span>
+              <div className={css.dbDashBarTrack}>
+                <div className={css.dbDashBarFill} style={{ width: `${item.pct}%`, background: item.color }} />
+              </div>
+              <span className={css.dbDashBarNum}>{`${item.count} (${item.pct}%)`}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Interactive horizontal Gantt / Timeline view with Week / Month / Quarter zoom and clickable row bars.
+ * @param props - view data and row handlers.
+ * @returns the timeline view element.
+ */
+export function TimelineDbView(props: DbViewSharedProps): ReactNode {
+  const { t, lang, now, rows, onSelectRow } = props
+  const [zoom, setZoom] = useState<'week' | 'month' | 'quarter'>('month')
+  const spanDays = zoom === 'week' ? 14 : zoom === 'month' ? 35 : 90
+  const todayDate = new Date(now)
+  const originMs = new Date(todayDate.getFullYear(), todayDate.getMonth(), todayDate.getDate() - Math.floor(spanDays * 0.25)).getTime()
+  const dayMs = 86_400_000
+  const totalMs = spanDays * dayMs
+
+  const ticks = useMemo(() => {
+    const count = zoom === 'week' ? 7 : zoom === 'month' ? 5 : 6
+    const step = Math.floor(spanDays / count)
+    return Array.from({ length: count }, (_, idx) => {
+      const d = new Date(originMs + idx * step * dayMs)
+      return new Intl.DateTimeFormat(lang.startsWith('zh') ? 'zh-CN' : 'en-US', { month: 'short', day: 'numeric' }).format(d)
+    })
+  }, [zoom, spanDays, originMs, lang])
+
+  const todayPct = Math.max(0, Math.min(100, ((todayDate.getTime() - originMs) / totalMs) * 100))
+
+  return (
+    <div className={css.dbTimeline}>
+      <div className={css.dbTimelineBar}>
+        <span className={css.caption}>{t('db.timeline')}</span>
+        <span className={css.grow} />
+        <div className={css.dbZoomGroup} role="group" aria-label={t('db.timeline.zoom')}>
+          {(['week', 'month', 'quarter'] as const).map(z => (
+            <button
+              key={z}
+              type="button"
+              className={css.dbZoomBtn}
+              data-active={zoom === z || undefined}
+              onClick={() => { setZoom(z) }}
+            >
+              {t(`db.timeline.${z}`)}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className={css.dbTimelineAxis}>
+        <span className={css.dbTimelineNameHead}>{t('db.col.name')}</span>
+        <div className={css.dbTimelineTicks}>
+          {ticks.map((lbl, idx) => <span key={idx} className={css.caption}>{lbl}</span>)}
+        </div>
+      </div>
+
+      <div className={css.dbTimelineRows}>
+        {rows.map((row, idx) => {
+          const start = parseIsoDay(row.date)?.getTime() ?? todayDate.getTime()
+          const end = (row.endDate ? parseIsoDay(row.endDate)?.getTime() : undefined) ?? (start + 5 * dayMs)
+          const clampedStart = Math.max(0, Math.min(92, ((start - originMs) / totalMs) * 100))
+          const rawWidth = Math.max(8, ((Math.max(end, start + dayMs) - start) / totalMs) * 100)
+          const clampedWidth = Math.min(100 - clampedStart, rawWidth)
+          const barColor = CHART_PALETTE[idx % CHART_PALETTE.length] ?? '#3b82f6'
+          return (
+            <div key={row.id} className={css.dbTimelineRow}>
+              <button type="button" className={`${css.dbTimelineName} ${css.trunc}`} onClick={() => { onSelectRow(row.id) }}>
+                {row.title}
+              </button>
+              <div className={css.dbTimelineTrack}>
+                <span className={css.dbTimelineToday} style={{ left: `${todayPct}%` }} aria-hidden="true" />
+                <button
+                  type="button"
+                  className={css.dbTimelinePill}
+                  style={{ left: `${clampedStart}%`, width: `${clampedWidth}%`, background: barColor }}
+                  title={`${row.title} (${row.date || t('prop.empty')})`}
+                  onClick={() => { onSelectRow(row.id) }}
+                >
+                  <span className={css.trunc}>{row.title}</span>
+                </button>
+              </div>
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+/** Props of {@link ChartDbView}. */
+export interface ChartDbViewProps extends DbViewSharedProps {
+  readonly kind: 'chart_bar' | 'chart_line' | 'chart_donut'
+}
+
+/**
+ * Pure-SVG interactive chart view supporting Horizontal Bar (`chart_bar`), Line (`chart_line`),
+ * and Donut (`chart_donut`) charts grouped by any property with hover tooltips and legend.
+ * @param props - chart kind, rows, schema, people, and translator.
+ * @returns responsive SVG chart card.
+ */
+export function ChartDbView(props: ChartDbViewProps): ReactNode {
+  const { t, kind, rows, schema, people } = props
+  const groupableCols = useMemo(() => [
+    { id: 'status', label: t('db.col.status') },
+    { id: 'risk', label: t('db.col.risk') },
+    { id: 'owner', label: t('db.col.owner') },
+    ...schema.filter(c => (c.type === 'select' || c.type === 'status') && c.id !== 'status' && c.id !== 'risk').map(c => ({ id: c.id, label: c.name })),
+  ], [schema, t])
+
+  const [groupBy, setGroupBy] = useState<string>('status')
+  const [hovered, setHovered] = useState<string | null>(null)
+
+  const series = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const row of rows) {
+      let key: string
+      if (groupBy === 'status') key = t(`db.status.${row.status}`)
+      else if (groupBy === 'risk') key = t(`db.risk.${row.risk}`)
+      else if (groupBy === 'owner') key = row.owner ? personOf(people, row.owner).name : t('prop.empty')
+      else {
+        const raw = row.values?.[groupBy]
+        key = typeof raw === 'string' && raw.trim() !== '' ? raw : t('prop.empty')
+      }
+      counts.set(key, (counts.get(key) ?? 0) + 1)
+    }
+    return [...counts.entries()].map(([label, value], idx) => ({
+      label,
+      value,
+      color: CHART_PALETTE[idx % CHART_PALETTE.length] ?? '#3b82f6',
+    }))
+  }, [rows, groupBy, people, t])
+
+  const maxVal = Math.max(1, ...series.map(s => s.value))
+  const totalVal = series.reduce((acc, s) => acc + s.value, 0)
+  const hoveredItem = hovered === null ? null : series.find(s => s.label === hovered) ?? null
+
+  return (
+    <div className={css.dbChartWrap}>
+      <div className={css.dbChartHead}>
+        <span className={css.caption}>{t('db.chart.groupBy')}</span>
+        <select
+          className={css.dbChartSelect}
+          aria-label={t('db.chart.groupBy')}
+          value={groupBy}
+          onChange={(e) => { setGroupBy(e.target.value) }}
+        >
+          {groupableCols.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
+        </select>
+        <span className={css.grow} />
+        {hoveredItem !== null && (
+          <span className={css.dbChartTip} role="status">
+            {`${hoveredItem.label}: ${hoveredItem.value} (${totalVal > 0 ? Math.round((hoveredItem.value / totalVal) * 100) : 0}%)`}
+          </span>
+        )}
+      </div>
+
+      {kind === 'chart_bar' && (
+        <svg viewBox={`0 0 560 ${Math.max(120, series.length * 40 + 24)}`} className={css.dbChartSvg} role="img" aria-label={t('db.chart_bar')}>
+          {series.map((item, idx) => {
+            const y = 14 + idx * 40
+            const barW = Math.max(8, (item.value / maxVal) * 360)
+            const active = hovered === item.label
+            return (
+              <g key={item.label} onMouseEnter={() => { setHovered(item.label) }} onMouseLeave={() => { setHovered(null) }}>
+                <text x={118} y={y + 18} textAnchor="end" fill="var(--dsw-text-2)" fontSize="12">{item.label.slice(0, 14)}</text>
+                <rect x={130} y={y + 3} width={360} height={22} rx={6} fill="var(--dsw-bg-raised)" />
+                <rect x={130} y={y + 3} width={barW} height={22} rx={6} fill={item.color} opacity={hovered && !active ? 0.45 : 0.92} />
+                <text x={138 + barW} y={y + 18} fill="var(--dsw-text-1)" fontSize="12" fontWeight="600">{item.value}</text>
+              </g>
+            )
+          })}
+        </svg>
+      )}
+
+      {kind === 'chart_line' && (() => {
+        const w = 560
+        const h = 210
+        const padL = 44
+        const padR = 24
+        const padT = 20
+        const padB = 34
+        const plotW = w - padL - padR
+        const plotH = h - padT - padB
+        const pts = series.map((item, idx) => ({
+          ...item,
+          x: padL + (series.length <= 1 ? plotW / 2 : (idx / (series.length - 1)) * plotW),
+          y: padT + plotH - (item.value / maxVal) * plotH,
+        }))
+        const linePath = pts.map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ')
+        const firstPt = pts[0]
+        const lastPt = pts[pts.length - 1]
+        const areaPath = firstPt !== undefined && lastPt !== undefined
+          ? `${linePath} L ${lastPt.x} ${padT + plotH} L ${firstPt.x} ${padT + plotH} Z`
+          : ''
+        return (
+          <svg viewBox={`0 0 ${w} ${h}`} className={css.dbChartSvg} role="img" aria-label={t('db.chart_line')}>
+            {[0, 0.5, 1].map((f, idx) => {
+              const y = padT + plotH * (1 - f)
+              return (
+                <g key={idx}>
+                  <line x1={padL} y1={y} x2={w - padR} y2={y} stroke="var(--dsw-border-subtle)" strokeDasharray="3 3" />
+                  <text x={padL - 8} y={y + 4} textAnchor="end" fill="var(--dsw-text-3)" fontSize="11">{Math.round(maxVal * f)}</text>
+                </g>
+              )
+            })}
+            {areaPath && <path d={areaPath} fill="var(--dsx-accent-fill, #3b82f6)" opacity="0.14" />}
+            {linePath && <path d={linePath} fill="none" stroke="var(--dsx-accent-fill, #3b82f6)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />}
+            {pts.map(p => (
+              <g key={p.label} onMouseEnter={() => { setHovered(p.label) }} onMouseLeave={() => { setHovered(null) }}>
+                <circle cx={p.x} cy={p.y} r={hovered === p.label ? 6 : 4.5} fill={p.color} stroke="var(--dsw-bg-canvas)" strokeWidth="2" />
+                <text x={p.x} y={p.y - 10} textAnchor="middle" fill="var(--dsw-text-1)" fontSize="11" fontWeight="600">{p.value}</text>
+                <text x={p.x} y={h - 10} textAnchor="middle" fill="var(--dsw-text-2)" fontSize="11">{p.label.slice(0, 10)}</text>
+              </g>
+            ))}
+          </svg>
+        )
+      })()}
+
+      {kind === 'chart_donut' && (() => {
+        const radius = 64
+        const circ = 2 * Math.PI * radius
+        let acc = 0
+        return (
+          <div className={css.dbDonutLayout}>
+            <svg viewBox="0 0 180 180" className={css.dbDonutSvg} role="img" aria-label={t('db.chart_donut')}>
+              <circle cx="90" cy="90" r={radius} fill="none" stroke="var(--dsw-bg-raised)" strokeWidth="22" />
+              {series.map((item) => {
+                const frac = totalVal > 0 ? item.value / totalVal : 0
+                const dash = frac * circ
+                const offset = -acc * circ
+                acc += frac
+                const active = hovered === item.label
+                return (
+                  <circle
+                    key={item.label}
+                    cx="90"
+                    cy="90"
+                    r={radius}
+                    fill="none"
+                    stroke={item.color}
+                    strokeWidth={active ? 26 : 22}
+                    strokeDasharray={`${dash} ${circ - dash}`}
+                    strokeDashoffset={offset}
+                    transform="rotate(-90 90 90)"
+                    opacity={hovered && !active ? 0.45 : 1}
+                    onMouseEnter={() => { setHovered(item.label) }}
+                    onMouseLeave={() => { setHovered(null) }}
+                  />
+                )
+              })}
+              <text x="90" y="87" textAnchor="middle" fill="var(--dsw-text-1)" fontSize="22" fontWeight="700">{totalVal}</text>
+              <text x="90" y="105" textAnchor="middle" fill="var(--dsw-text-3)" fontSize="11">{t('db.dash.total')}</text>
+            </svg>
+            <div className={css.dbChartLegend}>
+              {series.map(item => (
+                <div
+                  key={item.label}
+                  className={css.dbLegendRow}
+                  onMouseEnter={() => { setHovered(item.label) }}
+                  onMouseLeave={() => { setHovered(null) }}
+                >
+                  <span className={css.dbLegendDot} style={{ background: item.color }} />
+                  <span className={css.grow}>{item.label}</span>
+                  <span className={css.caption}>{`${item.value} (${totalVal > 0 ? Math.round((item.value / totalVal) * 100) : 0}%)`}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )
+      })()}
+    </div>
+  )
+}
+
+/** Props of {@link FormDbView}. */
+export interface FormDbViewProps {
+  readonly t: DocsT
+  readonly title: string
+  readonly schema: readonly DbPropertyEntity[]
+  readonly people: readonly Person[]
+  readonly onSubmitRow: (payload: {
+    readonly title: string
+    readonly status: DbRowStatus
+    readonly owner: string
+    readonly date: string
+    readonly risk: DbRowRisk
+    readonly note?: string
+    readonly values?: Readonly<Record<string, DbCellValue>>
+  }) => Promise<boolean>
+}
+
+/**
+ * Live Notion-style Form view auto-generated from the database schema; submitting appends a real row.
+ * @param props - database title, schema, people, and submit handler.
+ * @returns form view element.
+ */
+export function FormDbView(props: FormDbViewProps): ReactNode {
+  const { t, title, schema, people, onSubmitRow } = props
+  const [rowTitle, setRowTitle] = useState('')
+  const [status, setStatus] = useState<DbRowStatus>('todo')
+  const [owner, setOwner] = useState<string>(people[0]?.id ?? '')
+  const [date, setDate] = useState('')
+  const [risk, setRisk] = useState<DbRowRisk>('low')
+  const [note, setNote] = useState('')
+  const [customValues, setCustomValues] = useState<Record<string, DbCellValue>>({})
+  const [submitted, setSubmitted] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+
+  const customCols = schema.filter(c => !['name', 'status', 'owner', 'date', 'area', 'risk'].includes(c.id))
+
+  const handleSubmit = async (e: React.FormEvent): Promise<void> => {
+    e.preventDefault()
+    const cleanTitle = rowTitle.trim()
+    if (cleanTitle === '' || submitting) return
+    setSubmitting(true)
+    const ok = await onSubmitRow({
+      title: cleanTitle,
+      status,
+      owner,
+      date,
+      risk,
+      ...(note.trim() === '' ? {} : { note: note.trim() }),
+      ...(Object.keys(customValues).length === 0 ? {} : { values: customValues }),
+    })
+    setSubmitting(false)
+    if (ok) {
+      setRowTitle('')
+      setNote('')
+      setCustomValues({})
+      setSubmitted(true)
+    }
+  }
+
+  return (
+    <form className={css.dbForm} onSubmit={(e) => { void handleSubmit(e) }}>
+      <div className={css.dbFormHead}>
+        <h3 className={css.dbFormTitle}>{title}</h3>
+        <span className={css.caption}>{t('db.form.subtitle')}</span>
+      </div>
+      {submitted && (
+        <div className={css.dbFormSuccess} role="status">
+          <CheckCircle2 size={15} />
+          <span>{t('db.form.submitted')}</span>
+        </div>
+      )}
+      <label className={css.dbFormField}>
+        <span className={css.dbFormLabel}>{t('db.col.name')} *</span>
+        <input
+          type="text"
+          required
+          className={css.dbFormInput}
+          value={rowTitle}
+          onChange={(e) => { setRowTitle(e.target.value); setSubmitted(false) }}
+          placeholder={t('db.form.titlePh')}
+        />
+      </label>
+      <div className={css.dbFormGrid}>
+        <label className={css.dbFormField}>
+          <span className={css.dbFormLabel}>{t('db.col.status')}</span>
+          <select className={css.dbFormInput} value={status} onChange={(e) => { setStatus(e.target.value as DbRowStatus) }}>
+            {STATUS_ORDER.map(s => <option key={s} value={s}>{t(`db.status.${s}`)}</option>)}
+          </select>
+        </label>
+        <label className={css.dbFormField}>
+          <span className={css.dbFormLabel}>{t('db.col.risk')}</span>
+          <select className={css.dbFormInput} value={risk} onChange={(e) => { setRisk(e.target.value as DbRowRisk) }}>
+            {RISK_ORDER.map(r => <option key={r} value={r}>{t(`db.risk.${r}`)}</option>)}
+          </select>
+        </label>
+        <label className={css.dbFormField}>
+          <span className={css.dbFormLabel}>{t('db.col.owner')}</span>
+          <select className={css.dbFormInput} value={owner} onChange={(e) => { setOwner(e.target.value) }}>
+            <option value="">{t('prop.empty')}</option>
+            {people.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+        </label>
+        <label className={css.dbFormField}>
+          <span className={css.dbFormLabel}>{t('db.col.date')}</span>
+          <input type="date" className={css.dbFormInput} value={date} onChange={(e) => { setDate(e.target.value) }} />
+        </label>
+      </div>
+      {customCols.map(col => (
+        <label key={col.id} className={css.dbFormField}>
+          <span className={css.dbFormLabel}>{col.name}</span>
+          {col.type === 'checkbox' ? (
+            <input
+              type="checkbox"
+              checked={customValues[col.id] === true}
+              onChange={(e) => { setCustomValues(prev => ({ ...prev, [col.id]: e.target.checked })) }}
+            />
+          ) : col.type === 'number' ? (
+            <input
+              type="number"
+              className={css.dbFormInput}
+              value={typeof customValues[col.id] === 'number' ? String(customValues[col.id]) : ''}
+              onChange={(e) => {
+                const n = Number(e.target.value)
+                setCustomValues(prev => ({ ...prev, [col.id]: Number.isNaN(n) ? 0 : n }))
+              }}
+            />
+          ) : (
+            <input
+              type="text"
+              className={css.dbFormInput}
+              value={typeof customValues[col.id] === 'string' ? customValues[col.id] as string : ''}
+              onChange={(e) => { setCustomValues(prev => ({ ...prev, [col.id]: e.target.value })) }}
+            />
+          )}
+        </label>
+      ))}
+      <label className={css.dbFormField}>
+        <span className={css.dbFormLabel}>{t('db.rowNote')}</span>
+        <textarea
+          className={css.dbFormInput}
+          rows={3}
+          value={note}
+          onChange={(e) => { setNote(e.target.value) }}
+          placeholder={t('db.rowNotePh')}
+        />
+      </label>
+      <div className={css.dbFormFoot}>
+        <Button v="primary" size="sm" icon={Send} type="submit" disabled={rowTitle.trim() === '' || submitting}>
+          {t('db.form.submit')}
+        </Button>
+      </div>
+    </form>
+  )
+}

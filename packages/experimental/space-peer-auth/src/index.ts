@@ -8,7 +8,7 @@ import type { Context } from '@moonweaveai/cordis'
 import type { Branded } from '@moonweaveai/dsh-brand'
 import { brandString } from '@moonweaveai/dsh-brand'
 import type { PeerScope } from '@moonweaveai/dsh-client-connection'
-import { resolvePeerLogin } from '@moonweaveai/dsh-space'
+import { accountOwnerPrincipalId, resolvePeerLogin, type AccountSpaceOwnerIdentity } from '@moonweaveai/dsh-space'
 import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
 import { MAX_CLOCK_DELAY_MS, systemClock, type TimerHandle } from '@moonweaveai/dsh-util-time'
 import {
@@ -17,6 +17,7 @@ import {
   desktopUserName,
   isLocalOwnerPeer,
   isLoopbackOnlyHost,
+  resolveAccountSpaceOwner,
   resolveConfig,
   resolveLocalOwner,
 } from './local-owner.ts'
@@ -27,6 +28,7 @@ import {
   spacePeerBindRoute,
   spacePeerProofHeader,
   spacePeerProofPattern,
+  spacePeerSelectSpaceRoute,
   spacePeerUnbindRoute,
 } from './protocol.ts'
 
@@ -34,7 +36,7 @@ import type { SpaceLocalOwnerResult, SpaceMemberSearchPageId, SpaceMemberSearchR
 
 export { LOCAL_SPACE, mountLocalOrganizationSpace, organizationOwner, organizationSpace } from './organization.ts'
 export { residentProfileEndpoints } from './protocol.ts'
-export { Config, isLoopbackOnlyHost, resolveConfig, resolveLocalOwner } from './local-owner.ts'
+export { Config, isLoopbackOnlyHost, resolveAccountSpaceOwner, resolveConfig, resolveLocalOwner } from './local-owner.ts'
 export type { ConfigInput, LocalOwnerConfig } from './local-owner.ts'
 
 /** Verified human Space identity associated with a Host Peer. */
@@ -187,6 +189,25 @@ function unauthorized(): Response {
   return new Response('unauthorized', { status: 401, headers: { 'cache-control': 'no-store' } })
 }
 
+/** Optional Host account service surface observed for account-bound Space isolation. */
+interface CantiluneAccountHost {
+  getActiveIdentity(): Promise<AccountSpaceOwnerIdentity | null>
+  hasRegisteredAccounts(): Promise<boolean>
+}
+
+type AccountBindingState =
+  | { readonly mode: 'unrestricted' }
+  | { readonly mode: 'signed-out' }
+  | { readonly mode: 'account'; readonly identity: AccountSpaceOwnerIdentity; readonly principalId: string }
+
+function readCantiluneAccount(ctx: Context): CantiluneAccountHost | undefined {
+  const service = (ctx as Context & { get(key: 'cantiluneAccount'): CantiluneAccountHost | undefined }).get('cantiluneAccount')
+  if (service === undefined || typeof service.getActiveIdentity !== 'function' || typeof service.hasRegisteredAccounts !== 'function') {
+    return undefined
+  }
+  return service
+}
+
 /**
  * Install the Space peer exchange and its exact profile and search routes.
  * @param ctx - the opt-in Host plugin context.
@@ -197,15 +218,63 @@ export async function apply(ctx: Context, input?: ConfigInput): Promise<void> {
   const { localOwner: owner, saml } = resolveConfig(input)
   await mountSpaceSaml(ctx, saml)
   let provisioning: Promise<void> = Promise.resolve()
+  let accountState: AccountBindingState = { mode: 'unrestricted' }
   const ownerFor = (spaceId?: string): VerifiedSpaceMember | undefined => {
     if (!owner.enabled || !isLoopbackOnlyHost(ctx) || (spaceId && owner.spaceId && spaceId !== owner.spaceId)) return undefined
+    if (accountState.mode === 'signed-out') return undefined
+    if (accountState.mode === 'account') {
+      return resolveAccountSpaceOwner(
+        ctx.spaceRegistry,
+        accountState.principalId,
+        spaceId ?? owner.spaceId,
+        owner.bindOrganization === true,
+      )
+    }
     return resolveLocalOwner(ctx.spaceRegistry, spaceId === undefined ? owner : { ...owner, spaceId })
   }
   ctx.effect(() => ctx.provide('resolveLocalSpaceOwner', ownerFor))
+  ctx.effect(() => () => { ctx.spaceRegistry.setAccountScope({ mode: 'unrestricted' }) }, 'space-peer-auth: account scope reset')
+  const syncAccountIdentity = async (identity: AccountSpaceOwnerIdentity | null, hasRegistered?: boolean): Promise<void> => {
+    const account = readCantiluneAccount(ctx)
+    const registered = hasRegistered ?? (identity !== null ? true : (await account?.hasRegisteredAccounts()) === true)
+    if (identity !== null) {
+      const principalId = accountOwnerPrincipalId(identity.userId)
+      accountState = { mode: 'account', identity, principalId }
+      ctx.spaceRegistry.setAccountScope({ mode: 'account', principalId })
+      if (owner.enabled && isLoopbackOnlyHost(ctx)) {
+        const { space } = await ctx.spaceRegistry.ensureAccountOwnerSpace(identity)
+        const currentBound = ctx.get('localOrganizationSpace')?.readOwner()
+        if (owner.bindOrganization && ctx.get('localOrganizationSpace')?.setActiveSpace !== undefined) {
+          if (currentBound?.principalId !== principalId) {
+            await ctx.get('localOrganizationSpace')?.setActiveSpace?.(space.id)
+          } else {
+            ctx.emit('space/changed', { spaceId: currentBound.spaceId, reason: 'local-organization-bound' })
+          }
+        } else {
+          ctx.emit('space/changed', { spaceId: space.id, reason: 'local-organization-bound' })
+        }
+      }
+      return
+    }
+    if (registered) {
+      accountState = { mode: 'signed-out' }
+      ctx.spaceRegistry.setAccountScope({ mode: 'signed-out' })
+      if (ctx.get('localOrganizationSpace')?.clearActiveSpace !== undefined) {
+        ctx.get('localOrganizationSpace')?.clearActiveSpace?.()
+      } else {
+        ctx.emit('space/changed', { spaceId: '', reason: 'local-organization-bound' })
+      }
+      return
+    }
+    accountState = { mode: 'unrestricted' }
+    ctx.spaceRegistry.setAccountScope({ mode: 'unrestricted' })
+  }
   const read: LocalOwnerReader = (peer) => {
     if (!owner.enabled || !isLocalOwnerPeer(peer, peer.ctx.root === ctx.root) || !isLoopbackOnlyHost(ctx)) return
-    const identity = owner.bindOrganization ? ctx.get('localOrganizationSpace')?.readOwner() : resolveLocalOwner(ctx.spaceRegistry, owner)
-    if (owner.waitForOrganizationPages && ctx.get('organizationPagesSpace') !== identity?.spaceId) return
+    if (accountState.mode === 'signed-out') return
+    const identity = owner.bindOrganization ? ctx.get('localOrganizationSpace')?.readOwner() : ownerFor()
+    if (identity === undefined) return
+    if (owner.waitForOrganizationPages && ctx.get('organizationPagesSpace') !== identity.spaceId) return
     return identity
   }
   if (owner.enabled) {
@@ -213,16 +282,51 @@ export async function apply(ctx: Context, input?: ConfigInput): Promise<void> {
       localOwnerReaders.add(read)
       return () => { localOwnerReaders.delete(read) }
     }, 'space-peer-auth: local owner binding')
+    const stopIdentity = (ctx as Context & {
+      on(event: 'cantilune-account/identity-changed', listener: (identity: AccountSpaceOwnerIdentity | null) => void): () => void
+    }).on('cantilune-account/identity-changed', (identity) => {
+      provisioning = provisioning.then(() => syncAccountIdentity(identity)).catch((error: unknown) => {
+        ctx.logger.error('Could not synchronize Space isolation with the active account.', error)
+      })
+    })
+    ctx.effect(() => stopIdentity, 'space-peer-auth: account identity listener')
     if (owner.bootstrap && isLoopbackOnlyHost(ctx)) {
-      ctx.on('space/changed', ({ reason }) => {
+      ctx.on('space/changed', ({ spaceId, reason }) => {
         if ((!owner.bindOrganization && owner.spaceId === undefined) || reason !== 'space-created' || !isLoopbackOnlyHost(ctx)) return
+        if (accountState.mode === 'signed-out') return
         provisioning = provisioning.then(async () => {
-          if (isLoopbackOnlyHost(ctx)) await bootstrapLocalOwner(ctx.spaceRegistry, owner, desktopUserName())
+          if (!isLoopbackOnlyHost(ctx) || accountState.mode === 'signed-out') return
+          if (accountState.mode === 'account') {
+            await ctx.spaceRegistry.provisionAccountOwner(spaceId, accountState.identity)
+            return
+          }
+          if (owner.bindOrganization && owner.spaceId === undefined) {
+            await ctx.spaceRegistry.provisionLocalOwner(spaceId, desktopUserName())
+            return
+          }
+          await bootstrapLocalOwner(ctx.spaceRegistry, owner, desktopUserName())
         }).catch((error: unknown) => {
           ctx.logger.error('The new Space could not provision its local owner.', error)
         })
       })
-      provisioning = bootstrapLocalOwner(ctx.spaceRegistry, owner, desktopUserName()).then(() => undefined, (error: unknown) => {
+      provisioning = (async () => {
+        const account = readCantiluneAccount(ctx)
+        if (account !== undefined) {
+          const [activeIdentity, hasRegistered] = await Promise.all([account.getActiveIdentity(), account.hasRegisteredAccounts()])
+          if (activeIdentity !== null || hasRegistered) {
+            await syncAccountIdentity(activeIdentity, hasRegistered)
+            return
+          }
+        }
+        if (owner.bindOrganization && owner.spaceId === undefined && owner.principalId === undefined) {
+          const activeSpaces = ctx.spaceRegistry.listSpaces().filter(space => !space.deleted && !space.archived && space.lifecycle === 'active')
+          if (activeSpaces.length === 0) {
+            await ctx.spaceRegistry.ensureCleanPersonalSpace(desktopUserName())
+            return
+          }
+        }
+        await bootstrapLocalOwner(ctx.spaceRegistry, owner, desktopUserName())
+      })().catch((error: unknown) => {
         ctx.logger.error('The local owner member could not be provisioned; sign in as a Space member instead.', error)
       })
       ctx.effect(() => () => provisioning, 'space-peer-auth: local owner bootstrap')
@@ -298,6 +402,44 @@ export async function apply(ctx: Context, input?: ConfigInput): Promise<void> {
       const key = proofHash(request.headers)
       if (key !== undefined) await remove(key)
       return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } })
+    },
+  })
+  ctx.connection.fetch.register({
+    path: spacePeerSelectSpaceRoute,
+    methods: ['POST'],
+    requestBody: 'buffered',
+    async fetch(request) {
+      if (!owner.enabled || !isLoopbackOnlyHost(ctx) || accountState.mode === 'signed-out') return unauthorized()
+      let spaceId: string | undefined
+      try {
+        const body: unknown = await request.json()
+        if (typeof body === 'object' && body !== null && 'spaceId' in body && typeof body.spaceId === 'string') {
+          const trimmed = body.spaceId.trim()
+          if (trimmed.length > 0 && !/\s/.test(trimmed)) spaceId = trimmed
+        }
+      } catch {
+        // Malformed JSON request body is rejected below.
+      }
+      if (spaceId === undefined) {
+        return new Response('bad-request', { status: 400, headers: { 'cache-control': 'no-store' } })
+      }
+      if (owner.spaceId !== undefined && owner.spaceId !== spaceId) {
+        return new Response('forbidden', { status: 403, headers: { 'cache-control': 'no-store' } })
+      }
+      await provisioning
+      if (accountState.mode === 'unrestricted' && owner.bootstrap && owner.bindOrganization) {
+        await ctx.spaceRegistry.provisionLocalOwner(spaceId, desktopUserName())
+      }
+      const selected = owner.bindOrganization && ctx.get('localOrganizationSpace')?.setActiveSpace !== undefined
+        ? await ctx.get('localOrganizationSpace')?.setActiveSpace?.(spaceId)
+        : ownerFor(spaceId)
+      if (selected === undefined) {
+        return new Response('forbidden', { status: 403, headers: { 'cache-control': 'no-store' } })
+      }
+      return Response.json(
+        { owner: { spaceId: selected.spaceId, principalId: selected.principalId } },
+        { headers: { 'cache-control': 'no-store' } },
+      )
     },
   })
   ctx.connection.rpc.scopeUnaryPeer(spacePeerUnaryEndpoints, (headers, transportPeer) => {

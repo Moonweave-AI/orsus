@@ -2529,6 +2529,23 @@ it.each([['light', false], ['dark', true]] as const)('opens Platform authorizati
   expect(harness.openExternal).toHaveBeenCalledExactlyOnceWith(`https://platform.deepseek.com/dsh/authorize?state=state-1&theme=${theme}`)
 })
 
+it.each([['light', false], ['dark', true]] as const)('opens standalone loopback authorization in the effective %s palette', async (theme, shouldUseDarkColors) => {
+  await import('../src/main.ts')
+  await harness.preparing.promise
+  harness.prepared.resolve()
+  await harness.hostStarted.promise
+  harness.hosts[0]!.ready.resolve()
+  await Promise.resolve(invoke(DESKTOP_IPC.boot))
+  harness.nativeTheme.shouldUseDarkColors = shouldUseDarkColors
+  const state: AccountView = {
+    status: 'signed-out', links: { usageUrl: '', topUpUrl: '' },
+    attempt: { id: 'test-standalone-theme' as NonNullable<AccountView['attempt']>['id'], phase: 'waiting-browser',
+      authorizeUrl: 'http://127.0.0.1:4567/auth/authorize?state=state-2' },
+  }
+  harness.publishAccount(state)
+  expect(harness.openExternal).toHaveBeenCalledExactlyOnceWith(`http://127.0.0.1:4567/auth/authorize?state=state-2&theme=${theme}`)
+})
+
 it('disables native product events for a disabled Desktop launch', async () => {
   harness.analyticsEnabled = false
   await import('../src/main.ts')

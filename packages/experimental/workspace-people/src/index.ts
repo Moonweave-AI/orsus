@@ -20,15 +20,15 @@ import type {} from '@moonweaveai/dsh-plugin-manager'
 import type {} from '@moonweaveai/dsh-mcp-resources'
 import type {} from '@moonweaveai/dsh-skill'
 import { registerAutonomy } from './autonomy.ts'
-import type { Autonomy } from './charterAutonomy.ts'
-import { registerPeople } from './people.ts'
+import { backfillLegacyResidentPermissions, type Autonomy } from './charterAutonomy.ts'
+import { personEntity, registerPeople } from './people.ts'
 import { registerPurge } from './purge.ts'
 import { registerCredentials } from './credentials.ts'
 import { loadCatalog, registerPlugins } from './plugins.ts'
 import { peopleDomainSpec } from './schema.ts'
-import { registerSkills } from './skills.ts'
+import { loadSkillCatalog, registerSkills } from './skills.ts'
 import { registerSpaces } from './spaces.ts'
-import { PERSON_KIND, ROLE_KIND, SPACE_KIND, TEAM_KIND, THEME_KIND, PLUGIN_KIND, SKILL_KIND, CREDENTIAL_KIND } from './support.ts'
+import { bump, PERSON_KIND, putPatch, ROLE_KIND, SPACE_KIND, TEAM_KIND, THEME_KIND, PLUGIN_KIND, SKILL_KIND, CREDENTIAL_KIND } from './support.ts'
 import { registerTeams } from './teams.ts'
 import { registerThemes } from './themes.ts'
 
@@ -45,7 +45,7 @@ export const inject = ['workspaceDomain', 'storageDomain', 'spaceRegistry', 'org
 export interface Config {
   /** Model route (`provider/model`) of an agent created without one. Empty requires every creation to name a model. */
   readonly defaultAgentModel: string
-  /** Autonomy of agents without an override until `setDefaultAutonomy` stores another: `ask` or `full`. */
+  /** Autonomy of agents without an override until `setDefaultAutonomy` stores another: `ask`, `auto`, or `full`. */
   readonly defaultAutonomy: Autonomy
 }
 
@@ -55,7 +55,7 @@ export type ConfigInput = Partial<Config>
 /** Loader config validator. */
 export const Config: z<ConfigInput, Config> = z.object({
   defaultAgentModel: z.string().default(''),
-  defaultAutonomy: z.union([z.const('ask'), z.const('full')]).default('ask'),
+  defaultAutonomy: z.union([z.const('ask'), z.const('auto'), z.const('full')]).default('auto'),
 })
 
 /**
@@ -67,16 +67,60 @@ export const Config: z<ConfigInput, Config> = z.object({
 export async function apply(ctx: Context, config: Config): Promise<void> {
   const domain = await ctx.storageDomain.open(peopleDomainSpec)
   const plugins = await loadCatalog({ ctx, domain })
+  const skills = await loadSkillCatalog({ ctx, domain })
+  await backfillLegacyResidentPermissions(ctx)
   ctx.effect(function* () {
-    yield () => domain.close()
+    let closed = false
+    const lastAnnouncedRev = new Map<string, number>()
+    yield () => {
+      closed = true
+      return domain.close()
+    }
     yield registerPeople(ctx, domain, config)
     yield registerAutonomy(ctx, domain, config.defaultAutonomy)
     yield registerTeams({ ctx, domain })
-    yield registerSpaces({ ctx, domain })
+    yield registerSpaces({ ctx, domain }, config.defaultAutonomy)
     yield registerThemes({ ctx, domain })
     yield registerPlugins({ ctx, domain }, plugins)
-    yield registerSkills({ ctx, domain })
+    yield registerSkills({ ctx, domain }, skills)
     yield registerPurge({ ctx, domain })
     yield registerCredentials({ ctx, domain }, plugins)
+    if (typeof ctx.residents.onChange === 'function') {
+      const stopResidents = ctx.residents.onChange(async (change) => {
+        if (closed) return
+        switch (change.kind) {
+          case 'provisioned':
+          case 'activated':
+          case 'charter-amended':
+          case 'archived':
+          case 'reactivated': {
+            const spaceId = change.resident.charter.personaPage.spaceId
+            const current = personEntity(ctx, domain, change.resident.id, spaceId)
+            if (current === undefined) return
+            if (change.kind === 'charter-amended' && (lastAnnouncedRev.get(current.id) ?? -1) < current.rev) {
+              lastAnnouncedRev.set(current.id, current.rev)
+              ctx.workspaceDomain.announce(spaceId, [putPatch(PERSON_KIND, current)])
+              return
+            }
+            try {
+              await bump(domain, PERSON_KIND, change.resident.id)
+              if (closed) return
+              const updated = personEntity(ctx, domain, change.resident.id, spaceId)
+              if (updated !== undefined) {
+                lastAnnouncedRev.set(updated.id, updated.rev)
+                ctx.workspaceDomain.announce(spaceId, [putPatch(PERSON_KIND, updated)])
+              }
+            } catch (error: unknown) {
+              if (!closed) ctx.logger?.warn('Failed to announce resident person update', { residentId: change.resident.id, error })
+            }
+            return
+          }
+        }
+      })
+      yield () => {
+        closed = true
+        stopResidents()
+      }
+    }
   }, 'workspace-people')
 }

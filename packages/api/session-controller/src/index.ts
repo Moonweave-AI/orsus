@@ -239,12 +239,17 @@ export class SessionController extends TypertRemoteService {
     ctx.on('agent/created', publishAgentAvailability)
     ctx.on('agent/disposed', publishAgentAvailability)
     ctx.on('agent/status', ({ agent, status }) => {
+      if (status === 'idle') this.agents.activateDeferredSelection(agent)
       if (!this.sideChats.owns(agent.id)) ctx.emit('api-session/status', agent.id, status === 'running')
     })
     ctx.on('agent/error', ({ agent, error }) => {
       if (!this.sideChats.owns(agent.id)) ctx.emit('api-session/error', agent.id, errorChain(error))
     })
     ctx.on('session/event', (session, event) => {
+      if (event.type === 'turn/end') {
+        const agent = ctx.agents.get(session.id)
+        if (agent?.session === session) this.agents.activateDeferredSelection(agent)
+      }
       if (event.type === 'request/header') {
         const agent = ctx.agents.get(session.id)
         if (agent?.session === session) this.agents.consumeSelection(
@@ -625,6 +630,7 @@ export class SessionController extends TypertRemoteService {
   @Remote('prompt')
   async prompt(request: SessionPromptRequest, signal: AbortSignal): Promise<SessionPromptValue> {
     signal.throwIfAborted()
+    await this.assertSessionVisible(request.sessionId)
     if (!hasPromptContent(request.content)) {
       throw new RemoteError('gateway/bad-request', 'prompt content must include non-whitespace text or an attachment', {})
     }
@@ -703,7 +709,8 @@ export class SessionController extends TypertRemoteService {
    * @returns one chronological page.
    */
   @Remote({ name: 'page', resources: { session: addressedSession } })
-  page(request: SessionPageRequest, signal: AbortSignal): Promise<SessionPage> {
+  async page(request: SessionPageRequest, signal: AbortSignal): Promise<SessionPage> {
+    await this.assertSessionVisible(addressedSession(request))
     return this.history.page(request, signal)
   }
 
@@ -715,8 +722,9 @@ export class SessionController extends TypertRemoteService {
    *   frames and optional cursorless assistant-stream frames.
    */
   @Remote({ mode: 'stream', resources: { session: addressedSession } })
-  follow(request: SessionFollowRequest, signal: AbortSignal): AsyncIterable<SessionFollowFrame> {
-    return this.history.follow(request, signal)
+  async *follow(request: SessionFollowRequest, signal: AbortSignal): AsyncIterable<SessionFollowFrame> {
+    await this.assertSessionVisible(addressedSession(request))
+    yield* this.history.follow(request, signal)
   }
 
   /**
@@ -731,6 +739,8 @@ export class SessionController extends TypertRemoteService {
     if (sessionId.length === 0) {
       throw new RemoteError('gateway/bad-request', 'sessionId must not be empty', {})
     }
+    const visible = await visibleSessionIds(this.ctx, [sessionId])
+    if (!visible.has(sessionId)) return null
     try {
       signal.throwIfAborted()
       const live = this.liveProjections(sessionId)
@@ -781,14 +791,18 @@ export class SessionController extends TypertRemoteService {
     for await (const frame of this.controlState.control(signal)) {
       switch (frame.type) {
         case 'baseline': {
+          const ids = Object.keys(frame.value.projections)
+          const visible = await visibleSessionIds(this.ctx, ids)
           const projections = Object.fromEntries(Object.entries(frame.value.projections)
-            .filter(([sessionId]) => this.ctx.remoteAccess.allows({ kind: 'session', id: sessionId as SessionId })))
+            .filter(([sessionId]) => visible.has(sessionId) && this.ctx.remoteAccess.allows({ kind: 'session', id: sessionId as SessionId })))
           yield { type: 'baseline', value: { ...frame.value, projections } }
           break
         }
-        case 'projection':
-          if (this.ctx.remoteAccess.allows({ kind: 'session', id: frame.sessionId })) yield frame
+        case 'projection': {
+          const visible = await visibleSessionIds(this.ctx, [frame.sessionId])
+          if (visible.has(frame.sessionId) && this.ctx.remoteAccess.allows({ kind: 'session', id: frame.sessionId })) yield frame
           break
+        }
         /* v8 ignore next -- closed control-frame union. */
         default:
           assertNever(frame)
@@ -796,6 +810,12 @@ export class SessionController extends TypertRemoteService {
     }
   }
 
+  private async assertSessionVisible(sessionId: SessionId): Promise<void> {
+    const visible = await visibleSessionIds(this.ctx, [sessionId])
+    if (!visible.has(sessionId)) {
+      throw new RemoteError('session/not-found', `Session "${sessionId}" not found`, { sessionId })
+    }
+  }
 
 }
 

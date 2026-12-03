@@ -6,17 +6,17 @@
 import type { SidebarPanelMetadata } from './contract/slots.ts'
 
 /**
- * Main navigation order: Home, Inbox, Messages, Projects & tasks, Calendar, Goals, Org & agents. Only registered
- * panels appear.
+ * Main navigation order: Home, Inbox, Messages, Projects & tasks, Calendar, Goals, Org & agents, Automations,
+ * Customize. Only registered panels appear.
  */
 export const NAVIGATION_ORDER: readonly string[] = [
-  'home', 'inbox', 'space-chat', 'work-projects', 'work-calendar', 'goals', 'org-chart',
+  'home', 'comms-inbox', 'comms-messages', 'work-projects', 'work-calendar', 'goals', 'org-chart', 'automations', 'customize', 'inbox', 'space-chat',
 ]
 
-/**
- * The Customize destination. It stays in the panel catalog (jump keys, favorites, Recent) but has no row in the
- * main navigation: the account menu opens it.
- */
+/** Panel id of the Automations destination in the primary navigation. */
+export const AUTOMATIONS_PANEL_ID = 'automations'
+
+/** Panel id of the Customize destination in the primary navigation. */
 export const CUSTOMIZE_PANEL_ID = 'customize'
 
 /** Panels that have no navigation row (the work pages replace `teams`, `calendar`); reachable from the palette and jump keys. */
@@ -25,10 +25,11 @@ export const UNLISTED_PANEL_IDS: ReadonlySet<string> = new Set(['planner', 'team
 /**
  * Whether a panel has a row in the navigation list.
  * @param id - registered panel id.
- * @returns false for the Customize destination, which the account menu opens.
+ * @returns true for all panels except unlisted legacy panel ids, including `automations` and `customize`.
  */
 export function hasNavigationRow(id: string): boolean {
-  return id !== CUSTOMIZE_PANEL_ID
+  if (id === AUTOMATIONS_PANEL_ID || id === CUSTOMIZE_PANEL_ID) return true
+  return !UNLISTED_PANEL_IDS.has(id)
 }
 
 /**
@@ -40,9 +41,8 @@ export function hasNavigationRow(id: string): boolean {
  */
 export function arrangeNavigation(panels: readonly SidebarPanelMetadata[]): readonly SidebarPanelMetadata[] {
   const byId = new Map<string, SidebarPanelMetadata>(panels.map(panel => [panel.id, panel]))
-  const placed = new Set<string>([...NAVIGATION_ORDER, CUSTOMIZE_PANEL_ID, ...UNLISTED_PANEL_IDS])
-  const listed = [...NAVIGATION_ORDER, CUSTOMIZE_PANEL_ID]
-  const rows = listed.flatMap((id) => {
+  const placed = new Set<string>([...NAVIGATION_ORDER, ...UNLISTED_PANEL_IDS])
+  const rows = NAVIGATION_ORDER.flatMap((id) => {
     const panel = byId.get(id)
     return panel === undefined ? [] : [panel]
   })

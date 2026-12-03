@@ -29,6 +29,12 @@ export interface FilesRuntime {
   readonly readBody: ReadFile
   /** Open the Doc or Session context of a file reference; absent when the frame offers none. */
   readonly openFilesPage: () => void
+  /** Open Space folder/mount settings so the member can link a local folder. */
+  readonly openFolderSettings?: (() => void) | undefined
+  /** Check whether the active Space currently has at least one mounted local folder. */
+  readonly hasMounts?: (() => Promise<boolean | undefined>) | undefined
+  /** Active space id used to scope remembered browser state. */
+  readonly spaceId?: () => string | null
   /** Active locale code of the page, `zh` or `en`. */
   locale: () => 'zh' | 'en'
   /** Latest translator; refreshed by {@link FilesProvider} on every render. */
@@ -52,6 +58,15 @@ export function bindRuntime(runtime: FilesRuntime): () => void {
     toasts = []
     toastListeners.forEach((listener) => { listener() })
   }
+}
+
+/**
+ * Read the active space id for browser persistence scoping.
+ * @returns the current space id, or `'default'` when none is active.
+ */
+export function currentSpaceId(): string {
+  const id = bound?.spaceId?.()
+  return id === undefined || id === null || id === '' ? 'default' : id
 }
 
 /**

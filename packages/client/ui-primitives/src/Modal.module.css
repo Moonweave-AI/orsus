@@ -14,6 +14,7 @@
 .mask {
   position: absolute;
   inset: var(--dsh-frame-chrome-top, 0px) 0 0;
+  background: var(--dsw-alias-bg-mask-1);
 }
 
 .root[data-placement='end'] {
@@ -120,7 +121,7 @@
   content: '';
   position: absolute;
   inset: 0;
-  background: var(--dsw-alias-bg-mask-1);
+  background: var(--dsx-scrim);
   animation: maskIn var(--dsw-dur-move-fast, 150ms) var(--dsw-ease-standard, ease);
 }
 
@@ -137,7 +138,7 @@
   overflow: hidden;
   border: 0;
   border-radius: var(--dsw-radius-xl);
-  background: var(--dsx-raised);
+  background: var(--dsw-bg-elevated);
   color: var(--dsw-alias-label-primary);
   box-shadow: var(--dsx-elevation-dialog), var(--dsx-sh-inset);
   animation: dialogIn var(--dsw-dur-move-fast, 150ms) var(--dsw-ease-out, ease-out);

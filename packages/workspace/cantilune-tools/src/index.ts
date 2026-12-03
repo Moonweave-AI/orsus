@@ -219,11 +219,98 @@ export function installCantiluneTools(ctx: Context, agent: Agent, execution: Can
   return ctx.effect(() => dispose, 'cantilune.sessionTools')
 }
 
+const SPACE_CONTROLLER_PLUGIN_ID = '@moonweaveai/dsh-api-space-controller'
+
+type CantiluneAutonomyActionClass = 'read' | 'task' | 'write-domain' | 'message-agent' | 'workforce'
+
+interface OptionalAutonomyFace {
+  declare?(toolName: string, actionClass: CantiluneAutonomyActionClass): () => void
+}
+
+const CANTILUNE_READ_TOOLS: ReadonlySet<string> = new Set([
+  'project_graph_overview',
+  'project_graph_expand',
+  'project_graph_path',
+  'project_graph_inspect',
+  'project_graph_changes',
+  'project_execution_next',
+  'canti_space_query',
+  'canti_team_query',
+  'canti_project_query',
+  'data_tree_query',
+  'data_object_read',
+  'data_reference_resolve',
+  'data_history_query',
+  'data_change_observe',
+  'canti_content_find',
+  'canti_content_read',
+  'canti_task_query',
+  'canti_agent_observe',
+])
+
+const CANTILUNE_ACTION_CLASSES: Readonly<Record<string, CantiluneAutonomyActionClass>> = {
+  project_graph_overview: 'read',
+  project_graph_expand: 'read',
+  project_graph_path: 'read',
+  project_graph_inspect: 'read',
+  project_graph_changes: 'read',
+  project_execution_next: 'read',
+  canti_space_query: 'read',
+  canti_team_query: 'read',
+  canti_project_query: 'read',
+  data_tree_query: 'read',
+  data_object_read: 'read',
+  data_reference_resolve: 'read',
+  data_history_query: 'read',
+  data_change_observe: 'read',
+  canti_content_find: 'read',
+  canti_content_read: 'read',
+  canti_task_query: 'read',
+  canti_agent_observe: 'read',
+  canti_task_apply: 'task',
+  canti_task_plan: 'task',
+  canti_task_transition: 'task',
+  canti_review_request: 'task',
+  canti_review_decide: 'task',
+  project_review_request: 'task',
+  canti_artifact_submit: 'task',
+  project_command: 'write-domain',
+  canti_project_run: 'write-domain',
+  canti_space_apply: 'write-domain',
+  canti_activity_undo: 'write-domain',
+  canti_project_apply: 'write-domain',
+  canti_project_plan: 'write-domain',
+  data_change_apply: 'write-domain',
+  data_snapshot_create: 'write-domain',
+  canti_content_edit: 'write-domain',
+  canti_content_organize: 'write-domain',
+  project_checkpoint: 'write-domain',
+  canti_agent_dispatch: 'message-agent',
+  canti_agent_control: 'message-agent',
+  canti_team_apply: 'workforce',
+}
+
+function cantiluneEffectOf(toolName: string): 'read' | 'write' | ((args: unknown) => 'read' | 'write') {
+  if (CANTILUNE_READ_TOOLS.has(toolName)) return 'read'
+  if (toolName === 'canti_project_run') {
+    return (args: unknown) => (typeof args === 'object' && args !== null && (args as { readonly action?: unknown }).action === 'observe' ? 'read' : 'write')
+  }
+  if (toolName === 'project_checkpoint') {
+    return (args: unknown) => {
+      if (typeof args !== 'object' || args === null) return 'write'
+      const record = args as { readonly checkpointId?: unknown; readonly requestId?: unknown }
+      return typeof record.checkpointId === 'string' && record.checkpointId.trim() !== '' && record.requestId === undefined ? 'read' : 'write'
+    }
+  }
+  return 'write'
+}
+
 function registerDefinitions(agent: Agent, execution: CantiluneExecution, groups: readonly CantiluneToolGroup[],
   audit: CantiluneOperationAudit | undefined): () => void {
   const scoped = agent.ctx.extend({})
   const tools = scoped.get('tools')
   if (tools === undefined) throw new Error('native capabilities require the tool registry')
+  const autonomy = scoped.get('autonomy' as never) as OptionalAutonomyFace | undefined
   const all = definitions(agent, execution, audit)
   const selected = [...new Set(groups)].flatMap(group => all[group])
   const undo: (() => void)[] = []
@@ -235,7 +322,14 @@ function registerDefinitions(agent: Agent, execution: CantiluneExecution, groups
         name: 'tool:cantilune-native-workflow', order: prompt.getSectionOrder('TOOL_WORKFLOW'), text: nativeWorkflow,
       }))
     }
-    for (const definition of selected) undo.push(tools.register(definition))
+    for (const definition of selected) {
+      undo.push(tools.register(definition))
+      undo.push(tools.attestEffect(definition, { plugin: SPACE_CONTROLLER_PLUGIN_ID, effect: cantiluneEffectOf(definition.name) }))
+      const actionClass = CANTILUNE_ACTION_CLASSES[definition.name]
+      if (actionClass !== undefined && typeof autonomy?.declare === 'function') {
+        undo.push(autonomy.declare(definition.name, actionClass))
+      }
+    }
     undo.push(scoped.on('tools/pre-execute', (exec, next) => refuseNever(agent, selected.map(definition => definition.name), audit, exec, next)))
   } catch (error) {
     for (const dispose of undo.reverse()) dispose()

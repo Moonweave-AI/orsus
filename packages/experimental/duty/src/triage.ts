@@ -7,7 +7,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import type { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/dsh-agent'
-import { createUserMessage } from '@moonweaveai/dsh-llm'
+import { createUserMessage, LlmError } from '@moonweaveai/dsh-llm'
 import type { LlmCallConfig, UserMessage } from '@moonweaveai/dsh-llm'
 import type { SessionEvent } from '@moonweaveai/dsh-session'
 import type {} from '@moonweaveai/dsh-session-persistence'
@@ -60,17 +60,21 @@ interface TriageTurn {
 
 interface IsolatedAgent {
   readonly agent: Agent
+  readonly model: LlmCallConfig
   turn?: TriageTurn
   needsSeries: boolean
   refusal?: string
+  requestError?: unknown
 }
 
 /** Configuration resolved by the Duty plugin before starting the worker. */
 export interface TriageSessionOptions {
   /** Clock used to assign UTC triage days. */
   readonly clock: Clock
-  /** Concrete configured triage model, validated before Duty intake. */
-  readonly model: LlmCallConfig
+  /** Concrete configured triage model, when already resolved at startup. */
+  readonly model?: LlmCallConfig
+  /** Dynamic triage model resolver used when no provider was configured at startup. */
+  readonly resolveModel?: () => Promise<LlmCallConfig>
   /** Maximum candidates per model turn. */
   readonly batchSize: number
   /** Maximum outstanding candidates, including the active batch. */
@@ -87,6 +91,69 @@ function denied(candidate: TriageCandidate, reason: string, triageRef?: string):
 
 function denyBatch(batch: readonly QueuedCandidate[], reason: string, triageRef?: string): SettledCandidate[] {
   return batch.map(item => ({ item, decision: denied(item.candidate, reason, triageRef) }))
+}
+
+function failOpenBatch(batch: readonly QueuedCandidate[], reason: string, triageRef?: string): SettledCandidate[] {
+  return batch.map(item => ({
+    item,
+    decision: {
+      eventId: item.candidate.event.id,
+      dutyId: item.candidate.dutyId,
+      act: true,
+      priority: 'normal',
+      reason,
+      ...(triageRef === undefined ? {} : { triageRef }),
+    },
+  }))
+}
+
+const FAIL_OPEN_LLM_CODES = new Set([
+  'MISSING_CREDENTIAL',
+  'INVALID_CREDENTIAL',
+  'AUTH_ERROR',
+  'NO_ADAPTER',
+  'NETWORK',
+  'NETWORK_ERROR',
+  'CONNECTION_ERROR',
+  'TIMEOUT',
+  'PROVIDER_UNAVAILABLE',
+  'FETCH_FAILED',
+])
+
+const FAIL_OPEN_ERRNO_CODES = new Set([
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'ENOTFOUND',
+  'ETIMEDOUT',
+  'EAI_AGAIN',
+  'EHOSTUNREACH',
+  'ENETUNREACH',
+])
+
+const FAIL_OPEN_NETWORK_MESSAGE = new RegExp(
+  '\\b(?:ECONNREFUSED|ECONNRESET|ENOTFOUND|ETIMEDOUT|EAI_AGAIN|EHOSTUNREACH|ENETUNREACH|'
+  + 'fetch failed|network error|socket hang up)\\b',
+  'i',
+)
+
+function isTriageFailOpenError(error: unknown): boolean {
+  let cursor: unknown = error
+  const seen = new Set<unknown>()
+  while (cursor !== undefined && cursor !== null && !seen.has(cursor)) {
+    seen.add(cursor)
+    if (cursor instanceof LlmError && FAIL_OPEN_LLM_CODES.has(cursor.code)) return true
+    if (cursor instanceof TypeError && /\bfetch\b|network/i.test(cursor.message)) return true
+    if (typeof cursor === 'object') {
+      if ('code' in cursor && typeof cursor.code === 'string') {
+        if (FAIL_OPEN_LLM_CODES.has(cursor.code) || FAIL_OPEN_ERRNO_CODES.has(cursor.code)) return true
+      }
+      if ('message' in cursor && typeof cursor.message === 'string' && FAIL_OPEN_NETWORK_MESSAGE.test(cursor.message)) {
+        return true
+      }
+    }
+    cursor = typeof cursor === 'object' && 'cause' in cursor ? cursor.cause : undefined
+  }
+  return false
 }
 
 function matches(messages: readonly UserMessage[], turn: TriageTurn): boolean {
@@ -203,12 +270,19 @@ export class DutyTriage {
         const turn = isolated.turn
         if (this.closed || !turn?.admitted) throw new Error('No admitted Duty triage turn.')
         await next()
-        turn.route = this.options.model
+        turn.route = isolated.model
         return turn.route
       }, { prepend: true }),
-      ctx.on('agent/request-error', ({ agent }, next) => this.active?.agent === agent
-        ? Promise.resolve(undefined)
-        : next(), { prepend: true }),
+      ctx.on('agent/request-error', ({ agent, failure }, next) => {
+        if (this.active?.agent !== agent) return next()
+        this.active.requestError = failure
+        return Promise.resolve(undefined)
+      }, { prepend: true }),
+      ctx.on('agent/error', ({ agent, error }) => {
+        if (this.active?.agent === agent && this.active.requestError === undefined) {
+          this.active.requestError = error
+        }
+      }),
       ctx.on('llm/stream', (request, next) => {
         const isolated = this.active
         if (isolated === undefined || request.sessionId !== isolated.agent.id) return next()
@@ -310,11 +384,26 @@ export class DutyTriage {
     if (summaries.some(summary => summary.duty === undefined)) {
       return denyBatch(batch, 'Duty triage candidate no longer names a current duty.')
     }
+    let model: LlmCallConfig
+    try {
+      const resolved = this.options.model ?? (await this.options.resolveModel?.())
+      if (resolved === undefined) {
+        const reason = 'Duty triage model unavailable; failing open so the resident receives the event.'
+        this.ctx.logger.warn(reason)
+        return failOpenBatch(batch, reason)
+      }
+      model = resolved
+    } catch (error: unknown) {
+      const detail = error instanceof Error ? error.message : String(error)
+      const reason = `Duty triage model resolution failed (${detail}); failing open.`
+      this.ctx.logger.warn(reason, error)
+      return failOpenBatch(batch, reason)
+    }
     const handle = await this.triage.openThread(residentId, first.day, {
-      model: this.options.model,
+      model,
       signal: this.abort.signal,
       setup: (_ctx, agent) => {
-        this.active = { agent, needsSeries: true }
+        this.active = { agent, model, needsSeries: true }
       },
     })
     try {
@@ -349,6 +438,11 @@ export class DutyTriage {
       const reply = await this.runTurn(isolated, residentId, day, text)
       triageRef = reply?.ref ?? triageRef
       if (reply?.text === undefined) {
+        if (isolated.refusal === undefined && isTriageFailOpenError(isolated.requestError)) {
+          const reason = 'Duty triage LLM call failed due to missing credentials or network error; failing open.'
+          this.ctx.logger.warn(reason, isolated.requestError)
+          return failOpenBatch(batch, reason, triageRef)
+        }
         return denyBatch(batch, isolated.refusal ?? 'Duty triage did not complete with a text response.', triageRef)
       }
       const parsed = parseOutput(reply.text, batch, reply.ref)
@@ -368,6 +462,7 @@ export class DutyTriage {
     })
     const turn: TriageTurn = { message, text, admitted: false }
     delete isolated.refusal
+    delete isolated.requestError
     isolated.turn = turn
     try {
       agent.followup(message)

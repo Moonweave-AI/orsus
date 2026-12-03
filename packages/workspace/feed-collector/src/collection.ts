@@ -1,6 +1,7 @@
 /** Shared bounded search and read projections for retained feed snapshots. */
 import { createHash } from 'node:crypto'
 import { brandString } from '@moonweaveai/dsh-brand'
+import { detectMediaType } from './media-extract.ts'
 import type {
   FeedFlow, FeedIndexProvider, FeedItemRef, FeedItemResult, FeedReadResult, FeedSearchHit, FeedSearchRequest,
   FeedSearchResult, FeedSourceId, ParsedFeedItem,
@@ -38,8 +39,26 @@ function projection({ source, flow, resource, accountKey, nativeQuery, indexProv
 }
 
 function matches(item: ParsedFeedItem, terms: readonly string[]): boolean {
-  const text = [item.title, item.summary, item.content?.text].join('\n').normalize('NFKC').toLowerCase()
+  if (terms.length === 0) return true
+  const text = [
+    item.title, item.summary, item.excerpt, item.bodyText, item.author, item.sourceName,
+    ...(item.tags ?? []), item.content?.text,
+  ].filter(Boolean).join('\n').normalize('NFKC').toLowerCase()
   return terms.every(term => text.includes(term))
+}
+
+function relevanceScore(item: ParsedFeedItem, terms: readonly string[]): number {
+  if (terms.length === 0) return 0
+  const title = item.title.normalize('NFKC').toLowerCase()
+  const meta = [item.author, item.sourceName, ...(item.tags ?? [])].filter(Boolean).join(' ').normalize('NFKC').toLowerCase()
+  const preview = [item.excerpt, item.summary].filter(Boolean).join(' ').normalize('NFKC').toLowerCase()
+  let score = 0
+  for (const term of terms) {
+    if (title.includes(term)) score += 10
+    if (meta.includes(term)) score += 5
+    if (preview.includes(term)) score += 3
+  }
+  return score
 }
 
 function timestamp(hit: FeedSearchHit): number {
@@ -132,24 +151,41 @@ export class FeedCollection {
     const limit = request.limit ?? 20
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100 || request.query.length > 512) return { status: 'failed' }
     const terms = request.query.trim().normalize('NFKC').toLowerCase().split(/\s+/u).filter(Boolean)
-    if (request.mode !== 'collected' && (request.source === undefined || terms.length === 0)) return { status: 'failed' }
-    const latest = request.mode === 'collected' ? [...durable, ...this.snapshots().filter(entry => entry.accountKey === undefined)] : durable
-    const hits = new Map<FeedItemRef, FeedSearchHit>()
+    const localMode = request.mode === 'collected' || request.mode === 'all'
+    if (!localMode && (request.source === undefined || terms.length === 0)) return { status: 'failed' }
+    const latest = localMode ? [...durable, ...this.snapshots().filter(entry => entry.accountKey === undefined)] : durable
+    const hits = new Map<FeedItemRef, { hit: FeedSearchHit; score: number }>()
     for (const entry of latest) {
       if ((request.source !== undefined && entry.source !== request.source) || (request.flow !== undefined
         && entry.flow !== request.flow)) continue
       for (const item of entry.snapshot.items) {
-        if (request.mode === 'collected' && !matches(item, terms)) continue
+        if (localMode && !matches(item, terms)) continue
+        if (request.mediaType !== undefined) {
+          const itemType = detectMediaType({
+            explicit: item.mediaType,
+            url: item.url,
+            videoUrl: item.videoUrl,
+            coverUrl: item.coverUrl,
+            images: item.images,
+            textLength: (item.bodyText ?? item.excerpt ?? item.summary ?? '').length,
+            sourceName: item.sourceName,
+          })
+          if (itemType !== request.mediaType) continue
+        }
         const hit = projection(entry, item)
+        const score = localMode ? relevanceScore(item, terms) : 0
         const previous = hits.get(hit.ref)
-        if (previous === undefined || previous.fetchedAt < hit.fetchedAt) hits.set(hit.ref, hit)
+        if (previous === undefined || previous.hit.fetchedAt < hit.fetchedAt) hits.set(hit.ref, { hit, score })
       }
     }
     const candidates = [...hits.values()]
-    if (request.mode === 'collected') candidates.sort((left, right) => timestamp(right) - timestamp(left) || left.ref.localeCompare(right.ref))
+    if (localMode) {
+      candidates.sort((left, right) =>
+        right.score - left.score || timestamp(right.hit) - timestamp(left.hit) || left.hit.ref.localeCompare(right.hit.ref))
+    }
     const result: Extract<FeedSearchResult, { status: 'ok' }> = { status: 'ok', mode: request.mode, items: [], truncated: true }
     let bytes = Buffer.byteLength(JSON.stringify(result))
-    for (const hit of candidates.slice(0, limit)) {
+    for (const { hit } of candidates.slice(0, limit)) {
       bytes += Buffer.byteLength(JSON.stringify(hit)) + (result.items.length === 0 ? 0 : 1)
       if (bytes + 1 > this.maxBytes) break
       result.items.push(hit)

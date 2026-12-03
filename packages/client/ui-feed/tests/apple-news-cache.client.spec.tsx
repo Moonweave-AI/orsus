@@ -28,7 +28,7 @@ it('keeps cached-channel access separate from saved consent and uses the selecte
   }
   render(<FeedPage {...props} />)
   fireEvent.click(await screen.findByRole('button', { name: /Apple News/ }))
-  fireEvent.click(screen.getByRole('button', { name: /^F5 / }))
+  fireEvent.click(screen.getByRole('button', { name: /^Creators/ }))
   const consent = await screen.findByRole('button', { name: en.appleNewsCacheConnect })
   await waitFor(() => { expect(consent.hasAttribute('disabled')).toBe(false) })
   expect(screen.queryByRole('button', { name: 'Read' })).toBeNull()
@@ -42,7 +42,7 @@ it('keeps cached-channel access separate from saved consent and uses the selecte
   fireEvent.click(screen.getByRole('button', { name: 'Read' }))
   await screen.findByText('Cached channel headline')
   expect(readInput).toHaveBeenCalledExactlyOnceWith(id, 'F5', 'https://apple.news/Tabcdefghijklmnopqrstuv')
-  fireEvent.click(screen.getByRole('button', { name: /^F6 / }))
+  fireEvent.click(screen.getByRole('button', { name: /^Saved & History/ }))
   await screen.findByText(en.appleNewsConnected)
   expect(screen.queryByText(en.appleNewsCacheConnected)).toBeNull()
 })

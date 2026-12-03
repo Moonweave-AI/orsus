@@ -31,6 +31,7 @@ export interface PopoverProps {
  */
 export function Popover({ anchor, open, onClose, align = 'start', width, matchWidth, children, role = 'menu', label, numberKeys }: PopoverProps) {
   const ref = useRef<HTMLDivElement>(null)
+  const scrimRef = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState<{ top: number; left: number; w: number | undefined; origin: string } | null>(null)
   useLayoutEffect(() => {
     if (!open || anchor.current === null || ref.current === null) return
@@ -43,7 +44,8 @@ export function Popover({ anchor, open, onClose, align = 'start', width, matchWi
       const left = Math.max(8, Math.min(align === 'end' ? a.right - popWidth : a.left, innerWidth - popWidth - 8))
       const below = a.bottom + 4
       const flip = below + p.height > innerHeight - 8 && a.top - 4 - p.height > 8
-      setPos({ top: flip ? a.top - 4 - p.height : below, left, w, origin: `${flip ? 'bottom' : 'top'} ${align === 'end' ? 'right' : 'left'}` })
+      const top = Math.max(8, flip ? a.top - 4 - p.height : below)
+      setPos({ top, left, w, origin: `${flip ? 'bottom' : 'top'} ${align === 'end' ? 'right' : 'left'}` })
     }
     place()
     addEventListener('resize', place)
@@ -63,6 +65,7 @@ export function Popover({ anchor, open, onClose, align = 'start', width, matchWi
     })
     const down = (event: PointerEvent) => {
       const target = event.target as Node
+      if (scrimRef.current?.contains(target) === true) return
       if (ref.current?.contains(target) !== true && trigger?.contains(target) !== true) onClose()
     }
     const key = (event: KeyboardEvent) => {
@@ -93,12 +96,29 @@ export function Popover({ anchor, open, onClose, align = 'start', width, matchWi
     else if (event.key === 'Tab') onClose()
   }
   return createPortal(
-    <div
-      ref={ref} className={cx(css.pop, css.popoverPortal)} data-nk={numberKeys === true ? true : undefined} role={role}
-      aria-label={label} onKeyDown={onKeyDown}
-      style={{ position: 'fixed', zIndex: 90, top: pos?.top ?? -9999, left: pos?.left ?? -9999, width: pos?.w, transformOrigin: pos?.origin, visibility: pos === null ? 'hidden' : 'visible' }}>
-      {children}
-    </div>,
+    <>
+      <div
+        ref={scrimRef}
+        aria-hidden="true"
+        data-popover-scrim=""
+        style={{ position: 'fixed', inset: 0, zIndex: 1099, background: 'transparent' }}
+        onPointerDown={(event) => {
+          event.stopPropagation()
+          event.preventDefault()
+          onClose()
+        }}
+        onClick={(event) => {
+          event.stopPropagation()
+          onClose()
+        }}
+      />
+      <div
+        ref={ref} className={cx(css.pop, css.popoverPortal)} data-popover-portal="" data-nk={numberKeys === true ? true : undefined} role={role}
+        aria-label={label} onKeyDown={onKeyDown}
+        style={{ position: 'fixed', zIndex: 1100, top: pos?.top ?? -9999, left: pos?.left ?? -9999, width: pos?.w, transformOrigin: pos?.origin, visibility: pos === null ? 'hidden' : 'visible' }}>
+        {children}
+      </div>
+    </>,
     document.body,
   )
 }

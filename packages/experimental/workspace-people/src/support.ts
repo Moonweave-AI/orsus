@@ -8,7 +8,7 @@ import type { Context } from '@moonweaveai/cordis'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import { MemberPreferencesError } from '@moonweaveai/dsh-member-preferences'
 import { OrgError, type MemberRef } from '@moonweaveai/dsh-experimental-org'
-import { ResidentId } from '@moonweaveai/dsh-experimental-resident'
+import { ResidentId, type AutonomyMode } from '@moonweaveai/dsh-experimental-resident'
 import { DocsStateError, SpaceStateError } from '@moonweaveai/dsh-space'
 import {
   EntityId, WorkspaceActionForbidden, WorkspaceActionInvalid,
@@ -28,7 +28,7 @@ export interface PeopleSettings {
   /** Model route of an agent created without one; empty requires the caller to name it. */
   readonly defaultAgentModel: string
   /** Autonomy of agents without an override until `setDefaultAutonomy` stores another. */
-  readonly defaultAutonomy: 'ask' | 'full'
+  readonly defaultAutonomy: AutonomyMode
 }
 
 /** What every registration of this package needs: the services and the revision counters. */
@@ -218,6 +218,20 @@ export function pageOf(rows: readonly WorkspaceEntity[], filter: EntityFilter): 
   const sorted = rows.toSorted((a, b) => a.id.localeCompare(b.id))
   const after = filter.cursor
   const rest = after === undefined ? sorted : sorted.filter(row => row.id > after)
+  const items = rest.slice(0, filter.limit ?? rest.length)
+  const last = items.at(-1)
+  return { items, nextCursor: last !== undefined && items.length < rest.length ? last.id : null }
+}
+
+/**
+ * Cut one page after the filter's cursor while preserving the caller's insertion order.
+ * @param rows - entities in insertion order.
+ * @param filter - cursor and limit of the page.
+ * @returns the page and the cursor of the next one, or null on the last page.
+ */
+export function orderedPageOf(rows: readonly WorkspaceEntity[], filter: EntityFilter): EntityPage {
+  const start = filter.cursor === undefined ? 0 : rows.findIndex(row => row.id === filter.cursor) + 1
+  const rest = start <= 0 ? rows : rows.slice(start)
   const items = rest.slice(0, filter.limit ?? rest.length)
   const last = items.at(-1)
   return { items, nextCursor: last !== undefined && items.length < rest.length ? last.id : null }

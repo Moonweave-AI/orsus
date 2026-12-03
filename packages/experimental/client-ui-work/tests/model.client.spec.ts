@@ -1,7 +1,10 @@
 /** Day arithmetic, grouping, and recurrence of the work pages. */
 import { describe, expect, it } from 'vitest'
 import { dayOf, dueOn, formatDay, liveTasks, monthGrid, occursOn, shiftMonth, weekStartOf } from '../src/client/model.ts'
-import { block, milestone, task, TODAY } from './support.client.ts'
+import { buildModel, displayBlockTitle, storeResultError } from '../src/client/projects/model.tsx'
+import { block, milestone, stateOf, t, task, TODAY } from './support.client.ts'
+
+const ready = <T>(items: readonly T[]) => ({ status: 'ready' as const, items })
 
 // 20_800 is 2026-12-14, a Monday.
 describe('work model', () => {
@@ -57,5 +60,69 @@ describe('work model', () => {
     const trashed = task({ id: 'trash' as never, trashed: true })
     const archived = task({ id: 'arch' as never, archived: true })
     expect(liveTasks([kept, trashed, archived]).map(item => item.id)).toEqual(['keep'])
+  })
+
+  it('maps raw store error codes to localized human-readable messages', () => {
+    expect(storeResultError({ ok: false, status: 'invalid', reason: { key: 'act.invalid-input' } }, t)).not.toContain('act.invalid-input')
+    expect(storeResultError({ ok: false, status: 'invalid', reason: { key: 'act.invalid-input', params: { detail: 'title is required' } } }, t))
+      .toContain('title is required')
+    expect(storeResultError({ ok: false, status: 'invalid', reason: { key: 'project.not-found' } }, t)).not.toBe('project.not-found')
+    expect(storeResultError({ ok: false, status: 'invalid', reason: { key: 'project.duplicate' } }, t)).not.toBe('project.duplicate')
+    expect(storeResultError({ ok: false, status: 'forbidden', reason: { key: 'x' } }, t)).not.toBe('x')
+    expect(storeResultError({ ok: false, status: 'unavailable', reason: { key: 'x' }, error: { code: 'unavailable', message: 'offline' } }, t)).not.toBe('x')
+  })
+
+  it('resolves clean Session titles in buildModel and strips raw UUIDs, opaque session ids, and generic run titles', () => {
+    const agentUuid = 'a266921a-db47-44a9-b873-84c52a167502'
+    const state = stateOf({
+      task: ready([
+        task({ id: 'CAN-1' as never, title: '测试', assignee: agentUuid }),
+        task({ id: 'CAN-2' as never, title: '修复超时', assignee: agentUuid }),
+      ]),
+      person: ready([
+        { id: 'me', kind: 'human', name: 'Me', self: true },
+        { id: agentUuid, kind: 'agent', name: '小助手' },
+      ]),
+      session: ready([
+        { id: 'ses_work_1', sessionId: 'ses-prod-1', title: 'CAN-1: 真实会话标题' },
+        { id: 'ses_work_2', sessionId: 'ses-prod-2', title: '新会话' },
+        { id: 'ses_work_3', sessionId: 'ses-prod-3', title: 'New session' },
+        { id: 'ses_work_4', sessionId: 'ses-prod-4', title: 'ses-deadbeef' },
+      ]),
+      run: ready([
+        { id: 'r1', agent: agentUuid, title: `${agentUuid}: 测试`, task: 'CAN-1', session: 'ses-prod-1', status: 'running', startedAt: 100 },
+        { id: 'r2', agent: agentUuid, title: 'ses-deadbeef', task: 'CAN-2', session: 'ses-prod-2', status: 'done', startedAt: 90 },
+        { id: 'r3', agent: agentUuid, title: `${agentUuid}: 自动巡检`, status: 'done', startedAt: 80 },
+      ]),
+      block: ready([
+        block({ id: 'b1' as never, title: `${agentUuid}: run`, day: TODAY, from: 11, to: 12, who: agentUuid, kind: 'run', state: 'running', run: 'r1', task: 'CAN-1', session: 'ses-prod-1' }),
+        block({ id: 'b2' as never, title: '小助手: run', day: TODAY, from: 12, to: 13, who: agentUuid, kind: 'run', state: 'done', session: 'ses_work_1' }),
+        block({ id: 'b3' as never, title: 'session-deadbeef', day: TODAY, from: 13, to: 14, who: agentUuid, kind: 'run', state: 'done', task: 'CAN-2', session: 'ses-prod-3' }),
+        block({ id: 'b4' as never, title: `${agentUuid}: 巡检任务`, day: TODAY, from: 14, to: 15, who: agentUuid, kind: 'run', state: 'done', session: 'ses-prod-4' }),
+      ]),
+    } as never)
+    const model = buildModel(state, TODAY, async () => ({ ok: true, value: null, id: 'a1' as never, patches: [] }), t, 'zh', {
+      activity: async () => ({ ok: true, value: { items: [], nextCursor: null } }),
+      undo: async () => ({ ok: true, value: null, id: 'u1' as never, patches: [] }),
+    })
+
+    // Runs resolve linked session titles and strip UUID prefixes / opaque ids.
+    expect(model.runs.find(r => r.id === 'r1')?.title[0]).toBe('CAN-1: 真实会话标题')
+    expect(model.runs.find(r => r.id === 'r1')?.sessionTitle).toBe('CAN-1: 真实会话标题')
+    expect(model.runs.find(r => r.id === 'r2')?.title[0]).toBe('CAN-2: 修复超时')
+    expect(model.runs.find(r => r.id === 'r2')?.sessionTitle).toBeUndefined()
+    expect(model.runs.find(r => r.id === 'r3')?.title[0]).toBe('小助手: 自动巡检')
+
+    // Blocks prefer linked session title (by product sessionId or work session id), fall back to task or agentName.
+    expect(model.blocks.find(b => b.id === 'b1')?.title[0]).toBe('CAN-1: 真实会话标题')
+    expect(model.blocks.find(b => b.id === 'b1')?.sessionTitle).toBe('CAN-1: 真实会话标题')
+    expect(model.blocks.find(b => b.id === 'b2')?.title[0]).toBe('CAN-1: 真实会话标题')
+    expect(model.blocks.find(b => b.id === 'b2')?.sessionTitle).toBe('CAN-1: 真实会话标题')
+    expect(model.blocks.find(b => b.id === 'b3')?.title[0]).toBe('CAN-2: 修复超时')
+    expect(model.blocks.find(b => b.id === 'b4')?.title[0]).toBe('小助手: 巡检任务')
+
+    // displayBlockTitle falls back cleanly even for raw Block objects.
+    expect(displayBlockTitle({ title: [`${agentUuid}: 测试`, `${agentUuid}: 测试`], kind: 'run', sessionTitle: '真实会话' })).toBe('真实会话')
+    expect(displayBlockTitle({ title: [`${agentUuid}: 测试`, `${agentUuid}: 测试`], kind: 'run' })).toBe('测试')
   })
 })

@@ -42,12 +42,15 @@ export interface OrgRegistryOptions {
   readonly inbox: OrgInbox
   /** Human principal who receives an escalated decision. */
   readonly ownerPrincipal: string
+  /** Optional active Space id reader used to isolate circles and roles per Space. */
+  readonly activeSpaceId?: () => string | undefined
 }
 
 /** Stores circles, roles, assignments, and decisions, and escalates through the inbox. */
 export class OrgRegistry implements OrgService {
   private tail: Promise<unknown> = Promise.resolve()
   private closed = false
+  private legacySpaceId: string | undefined
 
   /**
    * @param domains - open circle, role, assignment, and decision domains.
@@ -72,12 +75,19 @@ export class OrgRegistry implements OrgService {
       const domains = labels(input.domains, 'domains')
       const coordinatorRole = this.mint(RoleId)
       const parent = input.parent
+      const spaceId = input.spaceId ?? this.currentSpaceScope()
       const stored = await this.domains.circle.transaction((tx) => {
         authorize?.()
-        if (parent !== undefined) this.requireActiveCircle(parent)
+        if (parent !== undefined) {
+          const parentCircle = this.requireActiveCircle(parent)
+          if (spaceId !== undefined && !this.matchesSpaceScope(parentCircle.spaceId, spaceId)) {
+            throw new OrgInvalid('parent circle belongs to a different space')
+          }
+        }
         const id = this.mint(CircleId)
         const circle = {
-          id, name, purpose, domains, coordinatorRole, revision: 1, ...parent === undefined ? {} : { parent },
+          id, ...spaceId === undefined ? {} : { spaceId }, name, purpose, domains, coordinatorRole, revision: 1,
+          ...parent === undefined ? {} : { parent },
         } satisfies Circle
         tx.table('records').put(id, circle)
         this.recordCircle(tx, 'created', circle, options?.actorId)
@@ -138,23 +148,27 @@ export class OrgRegistry implements OrgService {
   }
 
   /** @inheritDoc */
-  circle(id: CircleId, includeArchived = false): Circle | undefined {
+  circle(id: CircleId, includeArchived = false, spaceId?: string): Circle | undefined {
     this.assertOpen()
     const found = this.domains.circle.table('records').get(id)
-    return found === undefined || (!includeArchived && found.archivedAt !== undefined) ? undefined : structuredClone(found)
+    if (found === undefined || (!includeArchived && found.archivedAt !== undefined)) return undefined
+    if (!this.matchesSpaceScope(found.spaceId, this.currentSpaceScope(spaceId))) return undefined
+    return structuredClone(found)
   }
 
   /** @inheritDoc */
-  circles(includeArchived = false): readonly Circle[] {
+  circles(includeArchived = false, spaceId?: string): readonly Circle[] {
     this.assertOpen()
+    const scope = this.currentSpaceScope(spaceId)
     return [...this.domains.circle.table('records').entries()]
-      .flatMap(([, row]) => includeArchived || row.archivedAt === undefined ? [structuredClone(row)] : [])
+      .flatMap(([, row]) => (includeArchived || row.archivedAt === undefined) && this.matchesSpaceScope(row.spaceId, scope)
+        ? [structuredClone(row)] : [])
   }
 
   /** @inheritDoc */
   createRole(input: NewRole, authorize?: () => void): Promise<Role> {
     return this.serial(async () => {
-      this.requireActiveCircle(input.circleId)
+      const parentCircle = this.requireActiveCircle(input.circleId)
       const name = requiredText(input.name, 'name')
       const purpose = requiredText(input.purpose, 'purpose')
       const accountabilities = labels(input.accountabilities, 'accountabilities')
@@ -168,6 +182,7 @@ export class OrgRegistry implements OrgService {
         const role: Role = {
           id,
           circleId: input.circleId,
+          ...parentCircle.spaceId === undefined ? {} : { spaceId: parentCircle.spaceId },
           name,
           purpose,
           accountabilities,
@@ -222,8 +237,13 @@ export class OrgRegistry implements OrgService {
   moveRole(id: RoleId, circleId: CircleId, authorize?: () => void): Promise<Role> {
     return this.changeRole(id, authorize, (role) => {
       if (this.circle(role.circleId, true)?.coordinatorRole === id) throw new OrgInvalid('the coordinator role cannot move')
-      this.requireActiveCircle(circleId)
-      return { ...role, circleId }
+      const destination = this.requireActiveCircle(circleId)
+      const sourceSpaceId = role.spaceId ?? this.domains.circle.table('records').get(role.circleId)?.spaceId
+      if (sourceSpaceId !== undefined && destination.spaceId !== undefined && sourceSpaceId !== destination.spaceId) {
+        throw new OrgInvalid('role cannot move across spaces')
+      }
+      const { spaceId: _previousSpaceId, ...rest } = role
+      return { ...rest, circleId, ...destination.spaceId === undefined ? {} : { spaceId: destination.spaceId } }
     })
   }
 
@@ -231,13 +251,17 @@ export class OrgRegistry implements OrgService {
   role(id: RoleId, includeDeleted = false): Role | undefined {
     this.assertOpen()
     const found = this.domains.role.table('records').get(id)
-    return found === undefined || (!includeDeleted && found.deletedAt !== undefined) ? undefined : structuredClone(found)
+    if (found === undefined || (!includeDeleted && found.deletedAt !== undefined)) return undefined
+    const roleSpaceId = found.spaceId ?? this.domains.circle.table('records').get(found.circleId)?.spaceId
+    if (!this.matchesSpaceScope(roleSpaceId, this.currentSpaceScope())) return undefined
+    return structuredClone(found)
   }
 
   /** @inheritDoc */
   roles(circleId: CircleId, includeDeleted = false): readonly Role[] {
     this.assertOpen()
-    if (this.domains.circle.table('records').get(circleId) === undefined) throw new OrgCircleNotFound(circleId)
+    const circle = this.domains.circle.table('records').get(circleId)
+    if (circle === undefined || !this.matchesSpaceScope(circle.spaceId, this.currentSpaceScope())) throw new OrgCircleNotFound(circleId)
     return [...this.domains.role.table('records').entries()]
       .filter(([, row]) => row.circleId === circleId && (includeDeleted || row.deletedAt === undefined))
       .map(([, row]) => structuredClone(row))
@@ -568,6 +592,18 @@ export class OrgRegistry implements OrgService {
     const value = this.options.ids()
     if (value.trim().length === 0) throw new OrgInvalid('the id source returned a blank id')
     return brand(value)
+  }
+
+  private currentSpaceScope(explicit?: string): string | undefined {
+    const active = this.options.activeSpaceId?.()
+    if (active !== undefined && this.legacySpaceId === undefined) this.legacySpaceId = active
+    return explicit ?? active
+  }
+
+  private matchesSpaceScope(recordSpaceId: string | undefined, scope: string | undefined): boolean {
+    if (scope === undefined) return true
+    if (recordSpaceId !== undefined) return recordSpaceId === scope
+    return this.legacySpaceId !== undefined && scope === this.legacySpaceId
   }
 
   private assertOpen(): void {

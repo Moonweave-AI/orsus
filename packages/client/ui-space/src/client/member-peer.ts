@@ -54,6 +54,12 @@ export interface SpaceLocalOwnerBinding {
    */
   getPresentation?(spaceId: string): object | undefined
   /**
+   * Request the Host to switch the local or account owner lease to the selected Space.
+   * @param spaceId - active Space id chosen or created by the user.
+   * @returns resolves after the Host updates the binding and the client refreshes its lease.
+   */
+  selectSpace?(spaceId: string): Promise<void>
+  /**
    * Observe changes of the lease.
    * @param listener - notified after the lease changes.
    * @returns a disposer for the observer.

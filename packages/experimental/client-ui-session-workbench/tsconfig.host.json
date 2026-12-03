@@ -1,0 +1,25 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "lib/types",
+    "tsBuildInfoFile": "lib/tsconfig.host.tsbuildinfo"
+  },
+  "files": [
+    "src/index.ts",
+    "src/paths.ts",
+    "src/types.ts",
+    "src/cwd.ts",
+    "src/files.ts",
+    "src/git.ts",
+    "src/proxy.ts"
+  ],
+  "references": [
+    { "path": "../../../vendor/cordis" },
+    { "path": "../../client/connection/tsconfig.host.json" },
+    { "path": "../../core/session" },
+    { "path": "../../sandbox/sandbox-policy" },
+    { "path": "../../session/session-persistence" },
+    { "path": "../../subprocess/subprocess" }
+  ]
+}

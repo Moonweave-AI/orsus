@@ -45,9 +45,12 @@ async function start(): Promise<void> {
 function stop(): void { fireEvent.click(screen.getByRole('button', { name: zh.stop })) }
 
 it('clicks to record, shows measured audio, and stops to insert without sending or a popup', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   const b = fixture()
   fireEvent.mouseEnter(screen.getByRole('button', { name: zh.start }).parentElement!)
+  act(() => { vi.advanceTimersByTime(400) })
   expect(screen.getByRole('tooltip').textContent).toBe('听写')
+  vi.useRealTimers()
   fireEvent.mouseDown(screen.getByRole('button', { name: zh.start }))
   await start()
   expect(b.props.onActiveChange).toHaveBeenLastCalledWith(true)

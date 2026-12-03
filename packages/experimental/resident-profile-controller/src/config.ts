@@ -45,8 +45,8 @@ export interface Config {
 }
 
 const DEFAULT_AUTONOMY: Readonly<Record<ActionClass, AutonomyLevel>> = {
-  'read': 4, 'write-domain': 4, 'task': 4, 'message-agent': 2, 'message-human': 2,
-  'external-send': 2, 'merge-deploy': 2, 'spend': 0, 'workforce': 0,
+  'read': 4, 'write-domain': 4, 'task': 4, 'message-agent': 4, 'message-human': 2,
+  'external-send': 2, 'merge-deploy': 2, 'spend': 0, 'workforce': 2,
 }
 
 const level = (action: ActionClass): z<AutonomyLevel> => z.union(

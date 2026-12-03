@@ -27,6 +27,8 @@ export const pendingActionSchema = z.object({
   at: z.number().int().nonnegative(),
   /** Repeatable-capability key of the plan; absent for a one-off action. */
   capability: z.string().min(1).optional(),
+  /** Originating agent Session id, used to wake an idle Session after human approval applies. */
+  sessionId: z.string().min(1).optional(),
 })
 
 /** Stored value of {@link pendingActionSchema}. */
@@ -62,6 +64,7 @@ export const labelSchema = z.object({
   spaceId: z.string().min(1),
   name: z.string().trim().min(1).max(60),
   color: z.string().min(1).max(32).optional(),
+  hue: z.union([z.number(), z.string().min(1).max(32)]).optional(),
   rev: z.number().int().positive(),
 })
 

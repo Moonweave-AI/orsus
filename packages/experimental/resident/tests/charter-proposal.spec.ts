@@ -161,7 +161,7 @@ describe('resident charter proposals', () => {
     await expect(charters.proposeCharter(unrelated, request)).rejects.toMatchObject({ code: 'session-unbound' })
     await expect(charters.proposeCharter(session, { ...request, reason: ' ' })).rejects.toMatchObject({ code: 'input-invalid' })
     await expect(charters.proposeCharter(session, {
-      ...request, patch: { autonomy: { ...resident.charter.autonomy, 'external-send': 4 } },
+      ...request, patch: { autonomy: { ...resident.charter.autonomy, 'spend': 4 } },
     })).rejects.toMatchObject({ code: 'charter-invalid' })
     expect(Object.keys(host.disk.media.records('resident', 'charter_revisions'))).toEqual([charterRevisionKey(resident.id, 1)])
     await residents.archive(resident.id, approval)

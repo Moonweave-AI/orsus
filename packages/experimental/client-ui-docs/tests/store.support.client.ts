@@ -27,7 +27,7 @@ export function fakeStore(docs: readonly DocEntity[], comments: readonly Comment
     find: (kind: 'doc' | 'comment', id: string) => state[kind].byId.get(id),
     load: vi.fn(async () => undefined),
     refetch: vi.fn(async () => undefined),
-    act: vi.fn(async (): Promise<Result> => ({ ok: true, value: null, id: 'a1', patches: [] })),
+    act: vi.fn(async (_action?: string, _args?: unknown): Promise<Result> => ({ ok: true, value: null, id: 'a1', patches: [] })),
     read: vi.fn(async (_kind: string, id: string) => ({ ok: true as const, value: state.doc.byId.get(id) ?? null })),
   }
   return {

@@ -67,9 +67,47 @@ describe('comments', () => {
     ok(await domain.act('resolveComment', { id, resolved: true }, human(owner)))
     ok(await domain.act('resolveComment', { id, resolved: false }, human(owner)))
     const deleted = ok(await domain.act('deleteComment', { id }, human(owner)))
-    expect(deleted.undo).toBeUndefined()
+    expect(deleted.undo).toBeDefined()
     expect(deleted.patches[0]).toMatchObject({ op: 'drop' })
     expect(await domain.act('editComment', { id, text: 'x' }, human(owner))).toMatchObject({ status: 'invalid', reason: { key: 'comment.not-found' } })
+    ok(await domain.undo(deleted.undo!.id, human(owner)))
+    expect(domain.query('comment', {}, human(owner)).items.some(item => item['text'] === 'One')).toBe(true)
+  })
+
+  it('undoes deleteComment for anchored doc comments, replies, task comments, and goal comments', async () => {
+    const { domain, owner, human, doc, registry, space } = await fixture()
+    const actor = human(owner)
+    await registry.editBlocks(doc, registry.getPage(doc)!.headRevisionId, [{ id: 'b1', type: 'quote', text: 'Some text here' }], owner)
+    const anchored = ok<{ id: string }>(await domain.act('createComment', {
+      on: { kind: 'doc', id: doc }, text: 'Anchored', anchor: { block: 'b1', from: 5, to: 9, quote: 'text' },
+    }, actor)).value.id
+    const reply = ok<{ id: string }>(await domain.act('createComment', { on: { kind: 'doc', id: doc }, text: 'Child', parent: anchored }, actor)).value.id
+    const delReply = ok(await domain.act('deleteComment', { id: reply }, actor))
+    ok(await domain.undo(delReply.undo!.id, actor))
+    expect(domain.query('comment', {}, actor).items.some(item => item['text'] === 'Child' && item['parent'] === anchored)).toBe(true)
+
+    const delAnchored = ok(await domain.act('deleteComment', { id: anchored }, actor))
+    ok(await domain.undo(delAnchored.undo!.id, actor))
+    expect(domain.query('comment', {}, actor).items.some(item => item['text'] === 'Anchored')).toBe(true)
+
+    // Ledger task comment delete + undo
+    const task = await registry.createPage({ spaceId: space.id, title: 'Task', kind: 'task', bodyKind: 'prose', mediaType: 'text/markdown', text: '', actorId: owner })
+    const taskComment = ok<{ id: string }>(await domain.act('createComment', { on: { kind: 'task', id: task.page.id }, text: 'On ledger task' }, actor)).value.id
+    const delTask = ok(await domain.act('deleteComment', { id: taskComment }, actor))
+    ok(await domain.undo(delTask.undo!.id, actor))
+    expect(domain.query('comment', {}, actor).items.some(item => item['text'] === 'On ledger task')).toBe(true)
+
+    // Goal comment + reply delete + undo (restores under original id) and rejects duplicate id
+    const goalRoot = ok<{ id: string }>(await domain.act('createComment', { on: { kind: 'goal', id: 'g-1' }, text: 'Goal root' }, actor)).value.id
+    const goalReply = ok<{ id: string }>(await domain.act('createComment', { on: { kind: 'goal', id: 'g-1' }, text: 'Goal reply', parent: goalRoot }, actor)).value.id
+    expect(await domain.act('createComment', { id: goalRoot, on: { kind: 'goal', id: 'g-1' }, text: 'dup' }, actor)).toMatchObject({ status: 'invalid', reason: { key: 'comment.exists' } })
+    const delGoalReply = ok(await domain.act('deleteComment', { id: goalReply }, actor))
+    expect(domain.get('comment', EntityId(goalReply), actor)).toBeUndefined()
+    ok(await domain.undo(delGoalReply.undo!.id, actor))
+    expect(domain.get('comment', EntityId(goalReply), actor)).toMatchObject({ text: 'Goal reply', parent: goalRoot })
+    const delGoalRoot = ok(await domain.act('deleteComment', { id: goalRoot }, actor))
+    ok(await domain.undo(delGoalRoot.undo!.id, actor))
+    expect(domain.get('comment', EntityId(goalRoot), actor)).toMatchObject({ text: 'Goal root' })
   })
 
   it('hides comments on pages the viewer may not read and refuses a stale edit as changed', async () => {
@@ -91,9 +129,17 @@ describe('comments', () => {
     ok(await domain.act('deleteComment', { id: created.value.id }, human(owner)))
     expect(domain.get('comment', EntityId(created.value.id), human(owner))).toBeUndefined()
 
-    const att = ok<{ id: string }>(await domain.act('addAttachment', { on: { kind: 'task', id: 'CAN-1' }, name: 'spec.pdf', size: 120 }, human(owner)))
-    expect(domain.get('attachment', EntityId(att.value.id), human(owner))).toMatchObject({ on: { kind: 'task', id: 'CAN-1' }, name: 'spec.pdf' })
-    ok(await domain.act('deleteAttachment', { id: att.value.id }, human(owner)))
+    const att = ok<{ id: string }>(await domain.act('addAttachment', {
+      on: { kind: 'task', id: 'CAN-1' }, name: 'spec.md', content: '你好 world', mediaType: 'text/markdown',
+    }, human(owner)))
+    expect(domain.get('attachment', EntityId(att.value.id), human(owner))).toMatchObject({
+      on: { kind: 'task', id: 'CAN-1' }, name: 'spec.md', size: Buffer.byteLength('你好 world', 'utf8'), content: '你好 world', mediaType: 'text/markdown',
+    })
+    const removedAtt = ok(await domain.act('deleteAttachment', { id: att.value.id }, human(owner)))
     expect(domain.get('attachment', EntityId(att.value.id), human(owner))).toBeUndefined()
+    ok(await domain.undo(removedAtt.undo!.id, human(owner)))
+    expect(domain.get('attachment', EntityId(att.value.id), human(owner))).toMatchObject({
+      name: 'spec.md', content: '你好 world', mediaType: 'text/markdown',
+    })
   })
 })

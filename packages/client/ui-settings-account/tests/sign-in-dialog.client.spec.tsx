@@ -22,7 +22,7 @@ function dialogProps(attempt: AccountView['attempt'], copy: typeof en | typeof z
   }
   return { cancel, close, useApiKey, clearLoginFailure, registerAccount, signInWithPassword, startOAuth, colorScheme, recovery,
     t: (key: keyof typeof en) => copy[key],
-    account: { view: { status: 'signed-out' as const, attempt, links: { usageUrl: 'https://platform.deepseek.com/usage', topUpUrl: 'https://platform.deepseek.com/top_up' } }, details: undefined, avatar: undefined, failed: false } }
+    account: { view: { status: 'signed-out' as const, attempt, links: { usageUrl: 'https://platform.deepseek.com/usage', topUpUrl: 'https://platform.deepseek.com/top_up' } } as AccountView, details: undefined, avatar: undefined, failed: false } }
 }
 function mount(attempt: AccountView['attempt'], copy: typeof en | typeof zh = en, colorScheme: 'light' | 'dark' = 'dark') {
   const props = dialogProps(attempt, copy, colorScheme)
@@ -296,4 +296,108 @@ it('counts the resend cooldown down each second and re-enables resending when it
   } finally {
     vi.useRealTimers()
   }
+})
+
+it('shows OAuth setup and verified token panel when a provider is unconfigured and displays device code', async () => {
+  const configureOAuthProvider = vi.fn(async () => {})
+  const configureAndStartOAuth = vi.fn(async () => {})
+  const signInWithVerifiedToken = vi.fn(async () => {})
+  const startDeviceFlow = vi.fn(async () => {})
+  const props = dialogProps(null, en, 'dark')
+  props.account = {
+    ...props.account,
+    view: {
+      ...props.account.view,
+      providers: {
+        google: { mode: 'unconfigured', configured: false },
+        github: { mode: 'unconfigured', configured: false, supportsDeviceFlow: true },
+        apple: { mode: 'unconfigured', configured: false },
+      },
+    },
+  }
+  const view = render(<SignInDialog {...props} configureOAuthProvider={configureOAuthProvider}
+    configureAndStartOAuth={configureAndStartOAuth}
+    signInWithVerifiedToken={signInWithVerifiedToken} startDeviceFlow={startDeviceFlow} />)
+  expect(screen.queryByRole('button', { name: en.apple })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: en.github }))
+  expect(props.startOAuth).not.toHaveBeenCalled()
+  expect(screen.getByText(en.oauthSetupTitle.replace('{provider}', 'GitHub'))).toBeTruthy()
+  fireEvent.change(screen.getByLabelText(en.oauthClientIdLabel), { target: { value: 'gh-client-123' } })
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: en.oauthSaveAndSignIn.replace('{provider}', 'GitHub') })) })
+  expect(configureAndStartOAuth).toHaveBeenCalledExactlyOnceWith({ provider: 'github', clientId: 'gh-client-123' }, 'login')
+
+  fireEvent.click(screen.getByRole('button', { name: en.customOAuthOrToken }))
+  fireEvent.change(screen.getByLabelText(en.oauthTokenLabel), { target: { value: 'ghp_live_token' } })
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: en.oauthVerifyTokenAction })) })
+  expect(signInWithVerifiedToken).toHaveBeenCalledExactlyOnceWith('github', 'ghp_live_token')
+
+  // Device code UI renders the user code and verification link cleanly.
+  view.rerender(<SignInDialog {...props} account={{
+    ...props.account,
+    view: {
+      ...props.account.view,
+      attempt: {
+        id,
+        phase: 'waiting-browser',
+        provider: 'github',
+        authorizeUrl: 'https://github.com/login/device',
+        deviceCode: { userCode: 'ABCD-1234', verificationUri: 'https://github.com/login/device', expiresAt: Date.now() + 600_000 },
+      },
+    },
+  }} />)
+  expect(screen.getByText('ABCD-1234')).toBeTruthy()
+  expect(screen.getByRole('link', { name: en.deviceFlowOpenPage }).getAttribute('href')).toBe('https://github.com/login/device')
+})
+
+it('opens OAuth setup instead of hijacking into browser start when an unconfigured provider is clicked', async () => {
+  const start = vi.fn(async () => {})
+  const configureOAuthProvider = vi.fn(async () => {})
+  const props = dialogProps(null, en, 'dark')
+  props.account = {
+    ...props.account,
+    view: {
+      ...props.account.view,
+      providers: {
+        google: { mode: 'unconfigured', configured: false },
+        github: { mode: 'oauth-pkce', configured: true, supportsDeviceFlow: true },
+        apple: { mode: 'oauth-pkce', configured: true },
+      },
+    },
+  }
+  const view = render(<SignInDialog {...props} start={start} configureOAuthProvider={configureOAuthProvider} />)
+  expect(screen.getByRole('button', { name: en.apple })).toBeTruthy()
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: en.continueInBrowser })) })
+  expect(start).toHaveBeenCalledTimes(1)
+  // Clicking configured GitHub starts real OAuth directly
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: en.github })) })
+  expect(props.startOAuth).toHaveBeenCalledExactlyOnceWith('github', 'login')
+  expect(start).toHaveBeenCalledTimes(1)
+  // Clicking unconfigured Google NEVER hijacks into start(); opens inline OAuth setup panel instead
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: en.google })) })
+  expect(start).toHaveBeenCalledTimes(1)
+  expect(screen.getByText(en.oauthSetupTitle.replace('{provider}', 'Google'))).toBeTruthy()
+  view.rerender(<SignInDialog {...props} start={start} configureOAuthProvider={configureOAuthProvider} account={{
+    ...props.account,
+    view: {
+      ...props.account.view,
+      attempt: { id, phase: 'waiting-browser', authorizeUrl: 'https://platform.deepseek.com/dsh/authorize?authorize_id=abc' },
+    },
+  }} />)
+  expect(screen.getByRole('link', { name: en.open }).getAttribute('href')).toBe('https://platform.deepseek.com/dsh/authorize?authorize_id=abc&theme=dark')
+})
+
+it('does not append theme query parameter to external Google or GitHub OAuth URLs', async () => {
+  const { authorizeUrlWithTheme } = await import('../src/client/authorize-url.ts')
+  expect(authorizeUrlWithTheme('https://accounts.google.com/o/oauth2/v2/auth?client_id=abc', 'dark', 'https://platform.deepseek.com/usage'))
+    .toBe('https://accounts.google.com/o/oauth2/v2/auth?client_id=abc')
+  expect(authorizeUrlWithTheme('https://github.com/login/oauth/authorize?client_id=abc', 'light', 'https://platform.deepseek.com/usage'))
+    .toBe('https://github.com/login/oauth/authorize?client_id=abc')
+  expect(authorizeUrlWithTheme('https://platform.deepseek.com/dsh/authorize?state=1', 'dark', 'https://platform.deepseek.com/usage'))
+    .toBe('https://platform.deepseek.com/dsh/authorize?state=1&theme=dark')
+  expect(authorizeUrlWithTheme('http://127.0.0.1:4321/auth/authorize?state=1&code_challenge=abc', 'dark', ''))
+    .toBe('http://127.0.0.1:4321/auth/authorize?state=1&code_challenge=abc&theme=dark')
+  expect(authorizeUrlWithTheme('http://localhost:4321/auth/authorize?state=1', 'light'))
+    .toBe('http://localhost:4321/auth/authorize?state=1&theme=light')
+  expect(authorizeUrlWithTheme('http://127.0.0.1:4321/other?state=1', 'dark', ''))
+    .toBe('http://127.0.0.1:4321/other?state=1')
 })

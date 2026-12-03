@@ -234,3 +234,39 @@ describe('live provider selection', () => {
     } finally { await ctx.fiber.dispose() }
   })
 })
+
+describe('WebRuntime searxng fallback resilience', () => {
+  it('falls back to another available search provider when default searxng throws WEB_PROVIDER_ERROR', async () => {
+    const { web } = await mountWeb({ searchProvider: 'searxng' })
+    web.registerSearchProvider(makeSearchProvider('searxng', available, () => Promise.reject(
+      new WebError('searxng unreachable', 'WEB_PROVIDER_ERROR'),
+    )))
+    web.registerSearchProvider(makeSearchProvider('perplexity', unavailable, () => Promise.resolve(searchResult('perplexity'))))
+    web.registerSearchProvider(makeSearchProvider('exa', available, () => Promise.resolve(searchResult('exa', {
+      sources: [{ url: 'https://1' }, { url: 'https://2' }],
+    }))))
+
+    const result = await web.search({ query: 'q', maxResults: 1 })
+    expect(result).toEqual({
+      content: 'exa',
+      sources: [{ url: 'https://1' }],
+      truncated: true,
+    })
+  })
+
+  it('rethrows when no other provider is available, on WEB_ABORTED, or for non-searxng configured providers', async () => {
+    const { web } = await mountWeb({ searchProvider: 'searxng' })
+    web.registerSearchProvider(makeSearchProvider('searxng', available, () => Promise.reject(
+      new WebError('aborted', 'WEB_ABORTED'),
+    )))
+    web.registerSearchProvider(makeSearchProvider('exa', available, () => Promise.resolve(searchResult('exa'))))
+    await expect(web.search({ query: 'q' })).rejects.toMatchObject({ code: 'WEB_ABORTED' })
+
+    const explicit = await mountWeb({ searchProvider: 'exa' })
+    explicit.web.registerSearchProvider(makeSearchProvider('exa', available, () => Promise.reject(
+      new WebError('exa down', 'WEB_PROVIDER_ERROR'),
+    )))
+    explicit.web.registerSearchProvider(makeSearchProvider('perplexity', available, () => Promise.resolve(searchResult('perplexity'))))
+    await expect(explicit.web.search({ query: 'q' })).rejects.toMatchObject({ code: 'WEB_PROVIDER_ERROR', message: 'exa down' })
+  })
+})

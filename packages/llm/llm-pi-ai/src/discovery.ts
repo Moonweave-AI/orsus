@@ -348,7 +348,13 @@ export async function discoverModels(
     if (request.signal?.aborted) {
       throw new LlmError('model discovery aborted by caller', 'ABORTED', { cause: error })
     }
-    throw new LlmError(`could not reach ${url}`, 'DISCOVERY_FAILED', { cause: error })
+    const cause = error instanceof Error ? (error as Error & { cause?: unknown }).cause : undefined
+    const detail = cause instanceof Error && cause.message.length > 0
+      ? cause.message
+      : error instanceof Error && error.message.length > 0 && error.message !== 'fetch failed'
+        ? error.message
+        : undefined
+    throw new LlmError(detail === undefined ? `could not reach ${url}` : `could not reach ${url} (${detail})`, 'DISCOVERY_FAILED', { cause: error })
   }
   if (!response.ok) {
     throw new LlmError(

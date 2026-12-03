@@ -2,7 +2,7 @@
 /** The capture row: validation, the duplicate warning, and the pickers' choices. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { Capture } from '../src/home/Capture.tsx'
+import { Capture, parseCaptureAssignee, resolveCaptureProject } from '../src/home/Capture.tsx'
 import { CAPTURE_TITLE_MAX } from '../src/home/entity.ts'
 import { en } from '../src/home/locales.ts'
 import { NOW, home, t } from './home.support.client.ts'
@@ -109,5 +109,66 @@ describe('Capture', () => {
     const { input } = mount()
     fireEvent.change(input, { target: { value: 'x'.repeat(CAPTURE_TITLE_MAX - 10) } })
     expect(screen.getByText(`${CAPTURE_TITLE_MAX - 10}/${CAPTURE_TITLE_MAX}`)).toBeTruthy()
+  })
+
+  it('offers to create a project inline when searching for a new project name', async () => {
+    const onCreateProject = vi.fn(() => Promise.resolve('p-new'))
+    const onCapture = vi.fn(() => Promise.resolve(true))
+    const fields = home()
+    render(
+      <Capture t={t} viewer="me" choices={fields.choices} openTitles={fields.openTitles} now={NOW}
+        onCapture={onCapture as never} onCreateProject={onCreateProject} />,
+    )
+    const input = screen.getByLabelText(en['capture.label'])
+    fireEvent.change(input, { target: { value: 'Kickoff' } })
+    fireEvent.click(screen.getByRole('button', { name: en['capture.project'] }))
+    const search = await screen.findByPlaceholderText(en['capture.projectSearch'])
+    fireEvent.change(search, { target: { value: 'Alpha' } })
+    fireEvent.click(await screen.findByRole('option', { name: t('capture.createProject', { name: 'Alpha' }) }))
+    await waitFor(() => { expect(onCreateProject).toHaveBeenCalledWith('Alpha') })
+    submit()
+    await waitFor(() => { expect(onCapture).toHaveBeenCalledWith(expect.objectContaining({ title: 'Kickoff', projectId: 'p-new' })) })
+  })
+
+  it('handles clearing or deselecting a project without throwing and preserves colons in assignee ids', async () => {
+    expect(resolveCaptureProject([])).toEqual({ kind: 'select', id: '' })
+    expect(resolveCaptureProject([''])).toEqual({ kind: 'select', id: '' })
+    expect(resolveCaptureProject(['__new:   '])).toEqual({ kind: 'select', id: '' })
+    expect(resolveCaptureProject(['__new:Roadmap'])).toEqual({ kind: 'create', name: 'Roadmap' })
+    expect(resolveCaptureProject(['proj:ns:1'])).toEqual({ kind: 'select', id: 'proj:ns:1' })
+
+    expect(parseCaptureAssignee('-')).toBeUndefined()
+    expect(parseCaptureAssignee('malformed')).toBeUndefined()
+    expect(parseCaptureAssignee('unknown:1')).toBeUndefined()
+    expect(parseCaptureAssignee('person:')).toBeUndefined()
+    expect(parseCaptureAssignee('person:principal:local:42')).toEqual({ kind: 'person', id: 'principal:local:42' })
+    expect(parseCaptureAssignee('agent:resident:org:alpha:9')).toEqual({ kind: 'agent', id: 'resident:org:alpha:9' })
+
+    const onCapture = vi.fn(() => Promise.resolve(true))
+    const fields = home({
+      choices: {
+        projects: [{ id: 'proj:ns:1', title: 'Colon Project' }],
+        people: [{ id: 'principal:local:42', name: 'Noor' }],
+        agents: [{ id: 'resident:org:alpha:9', name: 'Ada' }],
+      },
+    })
+    render(<Capture t={t} viewer="me" choices={fields.choices} openTitles={[]} now={NOW} onCapture={onCapture as never} />)
+    const input = screen.getByLabelText(en['capture.label'])
+    fireEvent.change(input, { target: { value: 'Colon check' } })
+    fireEvent.click(screen.getByRole('button', { name: en['capture.project'] }))
+    fireEvent.click(await screen.findByRole('option', { name: /Colon Project/ }))
+    fireEvent.click(screen.getByRole('button', { name: en['capture.project'] }))
+    fireEvent.click(await screen.findByRole('option', { name: en['capture.projectNone'] }))
+    fireEvent.click(screen.getByRole('button', { name: en['capture.assignee'] }))
+    fireEvent.click(await screen.findByRole('option', { name: /Ada/ }))
+    fireEvent.click(screen.getByRole('button', { name: en['capture.due'] }))
+    fireEvent.click(await screen.findByRole('option', { name: en['due.none'] }))
+    submit()
+    await waitFor(() => {
+      expect(onCapture).toHaveBeenCalledWith({
+        title: 'Colon check',
+        assignee: { kind: 'agent', id: 'resident:org:alpha:9' },
+      })
+    })
   })
 })

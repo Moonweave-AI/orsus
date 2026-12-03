@@ -47,13 +47,16 @@ import { resolveMaimaiNativeClient } from './maimai-native-protocol.ts'
 import type { WechatFeedOnboarding, WechatSetupCandidateId, WechatSetupState } from './wechat-onboarding-types.ts'
 import type { MaimaiNativeAuthorization, MaimaiNativeAuthorizationState, MaimaiNativeCompletion,
   MaimaiNativeConnection } from './maimai-native-types.ts'
-import { installFeedTools, type FeedModelAccess, type FeedModelAuthorization } from './model-tools.ts'
+import { installFeedTools, type FeedListOverview, type FeedModelAccess, type FeedModelAuthorization, type FeedSourcesListing, type FeedSubscribeResult } from './model-tools.ts'
+import { buildExcerpt, enrichFeedItem, safeMediaUrl, stripHtmlToText } from './media-extract.ts'
+import { mergeAndRankCrossSourceHits, searchPublicDiscovery } from './cross-source-search.ts'
+import { searchSourceLive } from './source-live-search.ts'
 import { parseFeed } from './parse.ts'
 import { PlatformAccounts } from './platform-account.ts'
 import { hasPublicArticleReader, publicArticleUrl, readPublicArticle } from './public-article-reader.ts'
 import { PublicWebSearch } from './public-web-search.ts'
 import { publicWebScope } from './public-web-sites.ts'
-import { indexedFeedDetailRoutes, indexedFeedSearchRoutes, nativeFeedDetailRoutes, nativeFeedSearchRoutes, type NativeFeedSearchRoute } from './public-api.ts'
+import { indexedFeedDetailRoutes, indexedFeedSearchRoutes, nativeFeedDetailRoutes, nativeFeedSearchRoutes, type InstanceFeedSearchRoute, type NativeFeedSearchRoute } from './public-api.ts'
 import { PublisherFeeds, publisherSource } from './publisher-feeds.ts'
 import { mailboxProfile, mailboxSelection, type MailboxSelection } from './routes/mailbox-inputs.ts'
 import { routes, type FeedRoute } from './routes.ts'
@@ -61,8 +64,21 @@ import { openFeedSubscriptions, type FeedSubscriptionHandle } from './subscripti
 import { readWechatMessageArticle, wechatMessageFlow, wechatMessageSelection, type WechatMessageFeedProvider,
   type WechatMessageSelection } from './wechat-message-provider.ts'
 
-import type { FeedAccountResult, FeedFlow, FeedInputKind, FeedItemRef, FeedItemResult, FeedReadResult, FeedSearchRequest, FeedSearchResult, FeedSource, FeedSourceId, FeedSubscription, FeedSubscriptionList, FeedSubscriptionRequest, FeedUnavailableReason, IssuerAuthorization, IssuerCompletionResult, IssuerConnection, IssuerProviderId, MailboxConnection, MastodonAttemptId, MastodonAuthorization, MastodonConnection, ParsedFeedItem, PlatformAccountConnection } from './types.ts'
-export type { FeedFlow, FeedReadResult, FeedSource, FeedSourceId, PlatformAccountConnection } from './types.ts'
+import type { FeedAccountResult, FeedCrossSourceSearchRequest, FeedFlow, FeedInputKind, FeedItemRef, FeedItemResult, FeedMediaType, FeedReadResult, FeedSearchHit, FeedSearchRequest, FeedSearchResult, FeedSource, FeedSourceId, FeedSubscription, FeedSubscriptionList, FeedSubscriptionRequest, FeedUnavailableReason, IssuerAuthorization, IssuerCompletionResult, IssuerConnection, IssuerProviderId, MailboxConnection, MastodonAttemptId, MastodonAuthorization, MastodonConnection, ParsedFeedItem, PlatformAccountConnection } from './types.ts'
+export type { FeedCrossSourceSearchRequest, FeedFlow, FeedMediaType, FeedReadResult, FeedSource, FeedSourceId, PlatformAccountConnection } from './types.ts'
+export {
+  auditCatalogSearchCoverage, resolveCatalogSearchSpec, resolveCatalogSearchSpecByName,
+  type CatalogSearchCoverageAudit, type CatalogSearchStrategy, type CatalogSourceSearchSpec,
+} from './catalog-search-registry.ts'
+export {
+  decodeHexAndUnicodeEscapes, isBlockedSearchResult, matchesQueryRelevance, query360Search,
+  queryBingRss, queryDuckDuckGoLite, querySo360Web, queryYahooWeb, resolveSourceDomain,
+  searchSiteLive, searchSourceLive, type LiveSourceRecord,
+} from './source-live-search.ts'
+export {
+  queryApplePodcasts, queryBangumi, queryCrossref, queryHuggingFace, queryMyAnimeList,
+  queryNpm, queryPackagist, queryRubyGems, queryToutiao, queryWeRead,
+} from './platform-live-search.ts'
 
 function beRealNativeFlow(name: string | undefined, flow: FeedFlow): boolean {
   return name === 'BeReal' && (flow === 'F2' || flow === 'F5')
@@ -80,6 +96,14 @@ function mastodonFlow(name: string | undefined, flow: FeedFlow): 'F2' | 'F6' | u
 
 function mastodonSearchFlow(name: string, flows: readonly FeedFlow[]): 'F3' | undefined {
   if (flows.includes('F3') && (name === 'Mastodon' || name === 'ActivityPub实例')) return 'F3'
+}
+
+const FLAGSHIP_PUBLIC_INSTANCES: Readonly<Record<string, string>> = {
+  Lemmy: 'https://lemmy.world',
+  Misskey: 'https://misskey.io',
+  Pixelfed: 'https://pixelfed.social',
+  'Pleroma Akkoma': 'https://pleroma.soykaf.com',
+  'WordPress.com': 'https://public-api.wordpress.com',
 }
 
 function isHttpsFeedUrl(url: URL): boolean {
@@ -163,8 +187,10 @@ export interface Config {
   mastodonAuthorizationTimeoutMs: number
   /** Authorization broker that exchanges issuer application codes. */
   authorizationBroker: string
-  /** SearXNG engines used for explicit public site searches. Defaults to Yahoo. */
+  /** SearXNG engines used for explicit public site searches. Defaults to Bing, DuckDuckGo, Brave, and Google. */
   publicWebEngines?: readonly string[]
+  /** Allow agent sessions (Work Sessions, Space Chat, Duty, Subagents) to invoke feed tools. Defaults to true. */
+  allowAgentFeedTools?: boolean
 }
 
 declare module '@moonweaveai/cordis' {
@@ -196,7 +222,8 @@ export default class FeedController extends TypertRemoteService {
     maxInputRedirects: z.number().min(0).max(10).step(1).default(3),
     mastodonAuthorizationTimeoutMs: z.number().min(1000).max(900000).step(1).default(300000),
     authorizationBroker: z.string().default('https://auth.moonweaveai.org'),
-    publicWebEngines: z.array(z.string().pattern(/^[a-z0-9][a-z0-9 _-]{0,39}$/)).min(1).max(8).default(['yahoo']),
+    publicWebEngines: z.array(z.string().pattern(/^[a-z0-9][a-z0-9 _-]{0,39}$/)).min(1).max(8).default(['bing', 'duckduckgo', 'brave', 'google']),
+    allowAgentFeedTools: z.boolean().default(true),
   })
 
   private subscriptions: FeedSubscriptionHandle | undefined
@@ -313,10 +340,16 @@ export default class FeedController extends TypertRemoteService {
       if (!appleNewsEditorialCacheProvider) this.appleNewsEditorialCache?.dispose()
     })
     installFeedTools(ctx, {
+      enabled: config.allowAgentFeedTools !== false,
       access: (source, mode, flow, resource, ref) => this.modelAccess(brandString<FeedSourceId>(source.id), source.name,
         mode, flow, resource, ref),
       search: (request, signal, authorization) => this.searchVisible(request, signal, authorization),
+      searchAcrossSources: (request, signal, authorization) => this.searchAcrossSources(request, signal, authorization),
+      listOverview: (limit, mediaType) => this.listFeedOverview(limit, mediaType),
+      listCatalog: filter => this.listCatalogForTool(filter),
+      setSubscription: request => this.setSubscriptionForTool(request),
       read: (source, ref, signal, authorization) => this.readRetained(ref, signal, brandString<FeedSourceId>(source.id), authorization),
+      readByTarget: (target, signal, authorization) => this.readByTarget(target, signal, authorization),
     })
   }
 
@@ -1069,9 +1102,613 @@ export default class FeedController extends TypertRemoteService {
     return this.searchVisible(request, this.invocationSignal())
   }
 
+  /**
+   * Search across all subscribed/collected snapshots and, when local matches are sparse or live mode is requested,
+   * concurrently query enabled public live adapters and free public discovery with graceful degradation.
+   * @param request - Free-text query, optional mediaType/source filter, limit, and live flag.
+   * @param signal - Optional caller cancellation signal.
+   * @param authorization - Optional model tool authorization context.
+   * @returns Deduplicated, ranked cross-source search hits with rich media metadata.
+   */
+  async searchAcrossSources(
+    request: FeedCrossSourceSearchRequest,
+    signal: AbortSignal = this.invocationSignal(),
+    authorization?: FeedModelAuthorization,
+  ): Promise<FeedSearchResult> {
+    const query = request.query.trim()
+    const limit = request.limit ?? 30
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100 || request.query.length > 512) return { status: 'failed' }
+    if (request.sourceId !== undefined && !feedCatalog.some(row => row.id === request.sourceId)) return { status: 'unavailable' }
+    try {
+      const spotifyId = feedCatalog.find(row => row.name === 'Spotify')?.id
+      const snapshots = (await this.visibleSnapshots(request.sourceId, undefined, authorization?.access))
+        .filter(entry => authorization === undefined || entry.source !== spotifyId)
+      signal.throwIfAborted()
+      const localResult = this.collection.search({
+        mode: 'collected',
+        query,
+        limit,
+        ...(request.sourceId && { source: request.sourceId }),
+        ...(request.mediaType && { mediaType: request.mediaType }),
+      }, snapshots)
+      const sourceNameOf = (id: FeedSourceId): string | undefined => feedCatalog.find(row => row.id === id)?.name
+      const collectedHits: FeedSearchHit[] = localResult.status === 'ok'
+        ? localResult.items.map(hit => ({
+          ...hit,
+          item: enrichFeedItem(hit.item, { sourceName: hit.item.sourceName ?? sourceNameOf(hit.source) }),
+        }))
+        : []
+
+      let partial = false
+      const liveHits: FeedSearchHit[] = []
+      const shouldQueryLive = query.length > 0 && (request.live === true || collectedHits.length < Math.min(limit, 8))
+      if (shouldQueryLive) {
+        const cancellation = AbortSignal.any([signal, this.lifetime.signal])
+        const subscribedIds = new Set((this.subscriptions?.list() ?? []).filter(entry => entry.enabled).map(entry => entry.source))
+        const liveTargets = request.sourceId !== undefined
+          ? feedCatalog.filter(row => row.id === request.sourceId && row.name !== 'Spotify')
+          : feedCatalog.filter(row => subscribedIds.has(brandString<FeedSourceId>(row.id)) && row.name !== 'Spotify')
+        const publicLiveRoutes = liveTargets
+          .map(entry => ({
+            entry,
+            route: nativeFeedSearchRoutes.find(route => route.sourceName === entry.name && route.instance !== true),
+          }))
+          .filter((pair): pair is { entry: typeof feedCatalog[number]; route: NativeFeedSearchRoute } => pair.route !== undefined)
+          .slice(0, 3)
+
+        const selectedEntry = request.sourceId !== undefined
+          ? feedCatalog.find(row => row.id === request.sourceId && row.name !== 'Spotify')
+          : undefined
+        const retainLiveHits = (
+          sourceId: FeedSourceId,
+          sourceName: string,
+          flow: FeedFlow,
+          items: readonly ParsedFeedItem[],
+          fetchedAt: string,
+          origin: FeedSearchHit['origin'],
+          options?: { resource?: string | undefined; accountKey?: string | undefined; indexProvider?: 'crossref' | undefined },
+        ): FeedSearchHit[] => {
+          if (items.length === 0) return []
+          const enrichedItems = items.map(item => enrichFeedItem(item, { sourceName }))
+          const snapshot = { status: 'ok' as const, items: enrichedItems, fetchedAt }
+          this.nativeResults.retain(sourceId, flow, options?.resource, snapshot, options?.accountKey, query, options?.indexProvider)
+          const projected = this.nativeResults.project({
+            source: sourceId,
+            flow,
+            snapshot,
+            ...(options?.resource !== undefined && { resource: options.resource }),
+            ...(options?.accountKey !== undefined && { accountKey: options.accountKey }),
+            ...(options?.indexProvider !== undefined && { indexProvider: options.indexProvider }),
+            nativeQuery: query,
+          })
+          return projected.items.flatMap((item): FeedSearchHit[] => item.ref ? [{
+            ref: item.ref,
+            source: sourceId,
+            ...(origin !== 'crossref' && { flow }),
+            ...(origin !== undefined ? { origin } : {}),
+            item,
+            fetchedAt,
+          }] : [])
+        }
+
+        const searchSelectedDesktop = async (): Promise<FeedSearchHit[]> => {
+          const sourceId = request.sourceId
+          if (!selectedEntry || !sourceId) return []
+          const desktop = this.desktopNative(sourceId)
+          const provider = this.ctx.get('desktopFeedProvider')
+          const desktopFlow = desktop?.nativeSearchFlow
+          if (!desktopFlow || !provider) return []
+          try {
+            const desktopSignal = AbortSignal.any([cancellation, AbortSignal.timeout(Math.min(this.config.timeoutMs, 18_000))])
+            const key = await this.desktopNativeKey(sourceId, desktopFlow, 'search', desktopSignal)
+            if (key === null) return []
+            const res = key === undefined
+              ? await provider.search(sourceId, query, desktopSignal)
+              : await provider.search(sourceId, query, desktopSignal, key)
+            if (res.status !== 'ok' || res.items.length === 0) return []
+            return retainLiveHits(sourceId, selectedEntry.name, desktopFlow, res.items, res.fetchedAt, 'live', { accountKey: key })
+          } catch (error) {
+            void error
+            return []
+          }
+        }
+
+        const searchSelectedInstanceRoute = async (): Promise<FeedSearchHit[]> => {
+          const sourceId = request.sourceId
+          if (!selectedEntry || !sourceId) return []
+          const instanceRoute = nativeFeedSearchRoutes.find(
+            (route): route is InstanceFeedSearchRoute => route.sourceName === selectedEntry.name && route.instance === true,
+          )
+          if (!instanceRoute) return []
+          const instanceUrl = selectedInstance(request.resource ?? FLAGSHIP_PUBLIC_INSTANCES[selectedEntry.name])
+          if (!instanceUrl) return []
+          try {
+            const routeSignal = AbortSignal.any([cancellation, AbortSignal.timeout(Math.min(this.config.timeoutMs, 6500))])
+            const url = instanceRoute.resolve(query, new URL(instanceUrl))
+            if (!url) return []
+            const fetcher = this.instanceRead(instanceUrl.origin, instanceRoute.maxRequests, routeSignal, instanceRoute.accept)
+            const items = instanceRoute.read
+              ? await instanceRoute.read(url, fetcher, query)
+              : instanceRoute.parse(await fetcher(url), query)
+            return retainLiveHits(sourceId, selectedEntry.name, instanceRoute.flow, items, new Date().toISOString(), 'live', {
+              resource: instanceUrl.href,
+            })
+          } catch (error) {
+            void error
+            return []
+          }
+        }
+
+        const searchSelectedInputNative = async (): Promise<FeedSearchHit[]> => {
+          const sourceId = request.sourceId
+          if (!selectedEntry || !sourceId) return []
+          const adapter = inputSources.get(selectedEntry.name)
+          const nativeFlow = request.flow && adapter?.nativeSearch?.includes(request.flow)
+            ? request.flow
+            : adapter?.nativeSearch?.[0]
+          if (!nativeFlow) return []
+          try {
+            const routeSignal = AbortSignal.any([cancellation, AbortSignal.timeout(Math.min(this.config.timeoutMs, 6500))])
+            const res = await this.readSelected(sourceId, nativeFlow, query, routeSignal, false, true)
+            if (res.status !== 'ok') return []
+            return retainLiveHits(sourceId, selectedEntry.name, nativeFlow, res.items, res.fetchedAt, 'live')
+          } catch (error) {
+            void error
+            return []
+          }
+        }
+
+        const searchSelectedIndexedRoute = async (): Promise<FeedSearchHit[]> => {
+          const sourceId = request.sourceId
+          if (!selectedEntry || !sourceId) return []
+          const indexedRoute = indexedFeedSearchRoutes.find(route => route.sourceName === selectedEntry.name)
+          if (!indexedRoute) return []
+          try {
+            const routeSignal = AbortSignal.any([cancellation, AbortSignal.timeout(Math.min(this.config.timeoutMs, 6500))])
+            const res = await this.searchFixedPublic(indexedRoute, query, routeSignal)
+            if (res.status !== 'ok') return []
+            return retainLiveHits(sourceId, selectedEntry.name, indexedRoute.flow, res.items, res.fetchedAt, indexedRoute.indexProvider, {
+              indexProvider: indexedRoute.indexProvider,
+            })
+          } catch (error) {
+            void error
+            return []
+          }
+        }
+
+        const searchSelectedConnectedAccounts = async (): Promise<FeedSearchHit[]> => {
+          const sourceId = request.sourceId
+          if (!selectedEntry || !sourceId || authorization !== undefined) return []
+          const hits: FeedSearchHit[] = []
+          const routeSignal = AbortSignal.any([cancellation, AbortSignal.timeout(Math.min(this.config.timeoutMs, 6500))])
+          const fetchedAt = new Date().toISOString()
+
+          const mastoFlow = mastodonSearchFlow(selectedEntry.name, selectedEntry.flows)
+          if (mastoFlow && this.mastodon) {
+            try {
+              const connection = await this.mastodon.connection()
+              const key = await this.mastodon.accountKey()
+              if (connection && key) {
+                const items = await this.mastodon.search(query, connection.origin, key, routeSignal)
+                if (items && key === await this.mastodon.accountKey()) {
+                  hits.push(...retainLiveHits(sourceId, selectedEntry.name, mastoFlow, items, fetchedAt, 'live', {
+                    resource: connection.origin,
+                    accountKey: key,
+                  }))
+                }
+              }
+            } catch (error) { void error }
+          }
+
+          const issuer = issuerProviderForSource(selectedEntry.name)
+          const issuerNative = issuer && issuerNativeSource(issuer, selectedEntry.name)
+          if (issuer && issuerNative?.searchFlow && this.issuers) {
+            try {
+              const key = await this.issuers.accountKey(issuer.id)
+              const resource = issuerSearchResource(issuerNative, request.resource)
+              if (key && resource !== null) {
+                const items = await this.issuers.search(issuer.id, selectedEntry.name, query, routeSignal, key, resource)
+                if (items && key === await this.issuers.accountKey(issuer.id)) {
+                  hits.push(...retainLiveHits(sourceId, selectedEntry.name, issuerNative.searchFlow, items, fetchedAt, 'live', {
+                    resource,
+                    accountKey: key,
+                  }))
+                }
+              }
+            } catch (error) { void error }
+          }
+
+          const mailbox = mailboxProfile(selectedEntry.name)
+          if (mailbox) {
+            const client = this.mailboxes.get(mailbox.provider)
+            if (client) {
+              try {
+                const key = await client.accountKey()
+                if (key) {
+                  const candidateFlows = request.flow ? [request.flow] : mailbox.flows
+                  for (const candidateFlow of candidateFlows) {
+                    const selection = mailboxSelection(mailbox, candidateFlow, request.resource)
+                    if (!selection) continue
+                    const items = await client.read(
+                      candidateFlow,
+                      selection.sender,
+                      routeSignal,
+                      selection.body === 'text'
+                        ? { maxBodyBytes: this.maxItemBodyBytes(), ...(selection.subject && { subject: selection.subject }) }
+                        : undefined,
+                      { query, accountKey: key },
+                    )
+                    if (items && key === await client.accountKey()) {
+                      hits.push(...retainLiveHits(sourceId, selectedEntry.name, candidateFlow, items, fetchedAt, 'live', {
+                        resource: request.resource?.trim(),
+                        accountKey: key,
+                      }))
+                    }
+                    break
+                  }
+                }
+              } catch (error) { void error }
+            }
+          }
+
+          return hits
+        }
+
+        const siteDomainOverride = selectedEntry && publicWebScope(selectedEntry.name) === 'site'
+          ? selectedInstance(request.resource)?.hostname.replace(/^www\./i, '')
+          : undefined
+
+        let fixedAdapterFailed = false
+        const [adapterResults, instanceHits, inputNativeHits, indexedHits, accountHits, desktopHits, discovery] = await Promise.all([
+          Promise.all(publicLiveRoutes.map(async ({ entry, route }) => {
+            try {
+              const routeSignal = AbortSignal.any([cancellation, AbortSignal.timeout(Math.min(this.config.timeoutMs, 6500))])
+              const readResult = await this.searchFixedPublic(route, query, routeSignal)
+              if (readResult.status !== 'ok') { fixedAdapterFailed = true; return [] as FeedSearchHit[] }
+              const sourceId = brandString<FeedSourceId>(entry.id)
+              return retainLiveHits(sourceId, entry.name, route.flow, readResult.items, readResult.fetchedAt, 'live')
+            } catch (error) {
+              // Individual live adapter timeouts degrade gracefully so other sources still return hits.
+              void error
+              fixedAdapterFailed = true
+              return [] as FeedSearchHit[]
+            }
+          })),
+          searchSelectedInstanceRoute(),
+          searchSelectedInputNative(),
+          searchSelectedIndexedRoute(),
+          searchSelectedConnectedAccounts(),
+          searchSelectedDesktop(),
+          request.sourceId === undefined
+            ? searchPublicDiscovery({
+              query,
+              limit,
+              signal: cancellation,
+              timeoutMs: this.config.timeoutMs,
+              web: this.ctx.get('web'),
+            })
+            : selectedEntry
+              ? searchSourceLive({
+                sourceId: request.sourceId,
+                sourceName: selectedEntry.name,
+                query,
+                limit,
+                signal: cancellation,
+                timeoutMs: this.config.timeoutMs,
+                ...(siteDomainOverride && { domainOverride: siteDomainOverride }),
+                web: this.ctx.get('web'),
+              }).then(res => ({ records: res.record ? [res.record] : [], partial: res.partial }))
+              : Promise.resolve({ records: [], partial: false }),
+        ])
+
+        for (const group of adapterResults) liveHits.push(...group)
+        liveHits.push(...instanceHits, ...inputNativeHits, ...indexedHits, ...accountHits, ...desktopHits)
+        const fetchedAt = new Date().toISOString()
+        for (const record of discovery.records) {
+          const snapshot = { status: 'ok' as const, items: record.items, fetchedAt }
+          this.nativeResults.retain(record.source, 'F1', undefined, snapshot, undefined, `discovery:${query}`)
+          const projected = this.nativeResults.project({
+            source: record.source, flow: 'F1', snapshot, nativeQuery: `discovery:${query}`,
+          })
+          for (const item of projected.items) {
+            if (!item.ref) continue
+            liveHits.push({
+              ref: item.ref,
+              source: record.source,
+              origin: 'discovery',
+              item,
+              fetchedAt,
+            })
+          }
+        }
+        if (request.sourceId === undefined) {
+          if (fixedAdapterFailed || discovery.partial) partial = true
+        } else if ((fixedAdapterFailed || discovery.partial) && liveHits.length === 0) {
+          partial = true
+        }
+      }
+
+      const merged = mergeAndRankCrossSourceHits([...collectedHits, ...liveHits], query, request.mediaType, limit)
+      return {
+        status: 'ok',
+        mode: 'all',
+        items: merged.items,
+        truncated: merged.truncated,
+        ...(partial && { partial: true as const }),
+      }
+    } catch (error) {
+      void error
+      return { status: 'failed' }
+    }
+  }
+
+  private async listFeedOverview(limit = 20, mediaType?: FeedMediaType): Promise<FeedListOverview> {
+    const spotifyId = feedCatalog.find(row => row.name === 'Spotify')?.id
+    const subscriptions = (this.subscriptions?.list() ?? []).filter(entry => entry.source !== spotifyId)
+    const snapshots = (await this.visibleSnapshots()).filter(entry => entry.source !== spotifyId)
+    const searched = this.collection.search({
+      mode: 'collected',
+      query: '',
+      limit: Math.max(1, Math.min(limit, 50)),
+      ...(mediaType && { mediaType }),
+    }, snapshots)
+    const sourceNameOf = (id: FeedSourceId) => feedCatalog.find(row => row.id === id)?.name ?? id
+    const headlines = searched.status === 'ok'
+      ? searched.items.map((hit) => {
+        const enriched = enrichFeedItem(hit.item, { sourceName: hit.item.sourceName ?? sourceNameOf(hit.source) })
+        return {
+          ref: hit.ref,
+          id: enriched.id,
+          title: enriched.title,
+          mediaType: enriched.mediaType ?? 'article',
+          source: enriched.sourceName ?? sourceNameOf(hit.source),
+          sourceId: hit.source,
+          ...(enriched.author && { author: enriched.author }),
+          ...(enriched.publishedAt && { publishedAt: enriched.publishedAt }),
+          ...(enriched.url && { url: enriched.url }),
+          ...(enriched.excerpt && { excerpt: enriched.excerpt }),
+          ...(enriched.coverUrl && { coverUrl: enriched.coverUrl }),
+          ...(enriched.videoUrl && { videoUrl: enriched.videoUrl }),
+          ...(enriched.durationText && { durationText: enriched.durationText }),
+        }
+      })
+      : []
+    return {
+      status: 'ok',
+      subscriptions: subscriptions.map(entry => ({
+        sourceId: entry.source,
+        source: sourceNameOf(entry.source),
+        flow: entry.flow,
+        enabled: entry.enabled,
+        ...(entry.resource && { resource: entry.resource }),
+        itemCount: entry.snapshot?.items.length ?? 0,
+        ...(entry.snapshot?.fetchedAt && { fetchedAt: entry.snapshot.fetchedAt }),
+      })),
+      headlines,
+    }
+  }
+
+  private async listCatalogForTool(filter?: {
+    readonly query?: string | undefined
+    readonly category?: string | undefined
+    readonly subscribedOnly?: boolean | undefined
+    readonly limit?: number | undefined
+  }): Promise<FeedSourcesListing> {
+    const subscribedIds = new Set(
+      (this.subscriptions?.list() ?? []).filter(entry => entry.enabled).map(entry => entry.source),
+    )
+    const allowed = feedCatalog.filter(row => row.name !== 'Spotify')
+    const needle = filter?.query?.trim().toLowerCase() ?? ''
+    const catNeedle = filter?.category?.trim().toLowerCase() ?? ''
+    const limit = filter?.limit !== undefined && Number.isFinite(filter.limit)
+      ? Math.max(1, Math.min(Math.trunc(filter.limit), 500))
+      : 50
+    const matched = allowed.filter((row) => {
+      const id = brandString<FeedSourceId>(row.id)
+      if (filter?.subscribedOnly === true && !subscribedIds.has(id)) return false
+      if (catNeedle !== '' && !row.category.toLowerCase().includes(catNeedle)) return false
+      if (needle !== '') {
+        const hay = `${row.id} ${row.name} ${row.category} ${row.notes}`.toLowerCase()
+        if (!hay.includes(needle)) return false
+      }
+      return true
+    })
+    return {
+      status: 'ok',
+      total: matched.length,
+      catalogTotal: allowed.length,
+      sources: matched.slice(0, limit).map((row) => {
+        const id = brandString<FeedSourceId>(row.id)
+        return {
+          id,
+          name: row.name,
+          category: row.category,
+          subscribed: subscribedIds.has(id),
+          flows: [...row.flows],
+        }
+      }),
+    }
+  }
+
+  private async setSubscriptionForTool(request: {
+    readonly source: typeof feedCatalog[number]
+    readonly subscribed: boolean
+    readonly flow?: FeedFlow | undefined
+    readonly resource?: string | undefined
+  }): Promise<FeedSubscribeResult> {
+    const sourceId = brandString<FeedSourceId>(request.source.id)
+    if (!this.subscriptions) {
+      return { status: 'unavailable', sourceId, source: request.source.name, subscribed: false }
+    }
+    const pickFlow = (): FeedFlow | undefined => {
+      if (request.flow !== undefined && request.source.flows.includes(request.flow)) return request.flow
+      const supported = request.source.flows.find(candidate => this.supportsSubscription({
+        source: sourceId,
+        flow: candidate,
+        enabled: true,
+        ...(request.resource !== undefined && { resource: request.resource }),
+      }))
+      return supported ?? request.source.flows[0]
+    }
+    const flow = pickFlow()
+    if (flow === undefined) {
+      return { status: 'unavailable', sourceId, source: request.source.name, subscribed: false }
+    }
+    const resource = this.collectionResource(sourceId, flow, request.resource)
+    if (request.subscribed) {
+      await this.subscriptions.upsert({
+        source: sourceId,
+        flow,
+        enabled: true,
+        ...(resource !== undefined && { resource }),
+      })
+      return { status: 'ok', sourceId, source: request.source.name, subscribed: true, flow }
+    }
+    if (request.flow === undefined && request.resource === undefined) {
+      const existing = this.subscriptions.list().filter(entry => entry.source === sourceId)
+      for (const entry of existing) {
+        await this.subscriptions.remove({
+          source: entry.source,
+          flow: entry.flow,
+          enabled: entry.enabled,
+          ...(entry.resource !== undefined && { resource: entry.resource }),
+        })
+      }
+      return { status: 'ok', sourceId, source: request.source.name, subscribed: false, flow }
+    }
+    await this.subscriptions.remove({
+      source: sourceId,
+      flow,
+      enabled: false,
+      ...(resource !== undefined && { resource }),
+    })
+    return { status: 'ok', sourceId, source: request.source.name, subscribed: false, flow }
+  }
+
+  private async readByTarget(
+    target: { ref?: FeedItemRef | undefined; id?: string | undefined; url?: string | undefined; source?: FeedSourceId | undefined },
+    signal: AbortSignal,
+    authorization?: FeedModelAuthorization,
+  ): Promise<FeedItemResult> {
+    if (target.ref) {
+      const retained = await this.readRetained(target.ref, signal, target.source, authorization)
+      if (retained.status === 'ok' && retained.content.kind === 'full') return retained
+      if (retained.status === 'ok' && retained.hit.item.url && (retained.content.kind === 'unavailable' || retained.content.kind === 'summary')) {
+        const fetched = await this.fetchReadableUrl(retained.hit.item.url, signal)
+        if (fetched) return { ...retained, content: { kind: 'full', origin: 'native', ...boundContent(fetched, this.maxItemBodyBytes()) } }
+        return retained
+      }
+      if (retained.status === 'ok') return retained
+    }
+
+    const matchKey = target.id ?? target.url
+    if (matchKey) {
+      const snapshots = await this.visibleSnapshots(target.source, undefined, authorization?.access)
+      const allSnapshots = [...this.nativeResults.snapshots().filter(entry => entry.accountKey === undefined), ...snapshots]
+      for (const entry of allSnapshots) {
+        if (target.source !== undefined && entry.source !== target.source) continue
+        const found = entry.snapshot.items.find(item => item.id === matchKey || item.url === matchKey)
+        if (!found) continue
+        const projected = this.collection.project(entry).items.find(item => item.id === found.id)
+        if (projected?.ref) {
+          const retained = await this.readRetained(projected.ref, signal, entry.source, authorization)
+          if (retained.status === 'ok') {
+            if (retained.content.kind !== 'full' && retained.hit.item.url) {
+              const fetched = await this.fetchReadableUrl(retained.hit.item.url, signal)
+              if (fetched) return { ...retained, content: { kind: 'full', origin: 'native', ...boundContent(fetched, this.maxItemBodyBytes()) } }
+            }
+            return retained
+          }
+        }
+        const sourceName = feedCatalog.find(row => row.id === entry.source)?.name
+        const enriched = enrichFeedItem(found, { sourceName })
+        const ref = projected?.ref ?? brandString<FeedItemRef>('0'.repeat(64))
+        const hit: FeedSearchHit = { ref, source: entry.source, flow: entry.flow, fetchedAt: entry.snapshot.fetchedAt, item: enriched }
+        if (found.content) return { status: 'ok', hit, content: { kind: 'full', ...boundContent(found.content, this.maxItemBodyBytes()) } }
+        if (enriched.bodyText) return { status: 'ok', hit, content: { kind: 'full', text: enriched.bodyText, format: 'text' } }
+        if (enriched.url) {
+          const fetched = await this.fetchReadableUrl(enriched.url, signal)
+          if (fetched) return { status: 'ok', hit, content: { kind: 'full', origin: 'native', ...boundContent(fetched, this.maxItemBodyBytes()) } }
+        }
+        const summaryText = enriched.excerpt ?? enriched.summary
+        if (summaryText) {
+          return { status: 'ok', hit, content: { kind: 'summary', text: summaryText, format: 'text' } }
+        }
+        return { status: 'ok', hit, content: { kind: 'unavailable' } }
+      }
+    }
+
+    const directUrl = safeMediaUrl(target.url ?? target.id)
+    if (directUrl) {
+      const fetched = await this.fetchReadableUrl(directUrl, signal)
+      if (fetched) {
+        const source = target.source ?? brandString<FeedSourceId>('feed-web-direct')
+        const host = URL.parse(directUrl)?.hostname.replace(/^www\./, '')
+        const ref = brandString<FeedItemRef>('0'.repeat(64))
+        const excerpt = buildExcerpt(fetched.text)
+        const item = enrichFeedItem({
+          id: directUrl,
+          title: host ?? directUrl,
+          url: directUrl,
+          ...(excerpt && { excerpt }),
+          bodyText: fetched.text,
+          ...(host && { sourceName: host }),
+        })
+        return {
+          status: 'ok',
+          hit: { ref, source, origin: 'web', fetchedAt: new Date().toISOString(), item },
+          content: { kind: 'full', origin: 'native', ...boundContent(fetched, this.maxItemBodyBytes()) },
+        }
+      }
+    }
+    return { status: 'unavailable' }
+  }
+
+  private async fetchReadableUrl(url: string, signal: AbortSignal): Promise<ParsedFeedItem['content'] | undefined> {
+    const safe = safeMediaUrl(url)
+    if (!safe || !safe.startsWith('https://') || this.activeInputReads >= this.config.maxInputReads) return undefined
+    this.activeInputReads++
+    try {
+      const cancellation = AbortSignal.any([signal, this.lifetime.signal, AbortSignal.timeout(this.config.timeoutMs)])
+      const response = await this.inputFetcher.fetch({ url: safe }, cancellation)
+      if (response.statusCode < 200 || response.statusCode >= 300) return undefined
+      if (response.body.kind === 'text' && typeof response.body.content === 'string') {
+        const text = response.body.content.trim()
+        return text ? { format: 'text', text } : undefined
+      }
+      if (response.body.kind !== 'html' || typeof response.body.content !== 'string') return undefined
+      const [{ JSDOM }, { Readability }] = await Promise.all([import('jsdom'), import('@mozilla/readability')])
+      const { window } = new JSDOM(response.body.content, { url: response.url || safe })
+      try {
+        const parsed = new Readability(window.document, { maxElemsToParse: 20_000 }).parse()
+        const readable = parsed?.textContent?.trim().replace(/\n[\t ]*\n(?:[\t ]*\n)+/g, '\n\n')
+        const text = readable && readable.length > 0 ? readable : stripHtmlToText(response.body.content)
+        return text ? { format: 'text', text } : undefined
+      } finally {
+        window.close()
+      }
+    } catch (error) {
+      void error
+      return undefined
+    } finally {
+      this.activeInputReads--
+    }
+  }
+
   private async searchVisible(request: FeedSearchRequest, signal: AbortSignal,
     authorization?: FeedModelAuthorization): Promise<FeedSearchResult> {
     try {
+      if (request.mode === 'all') {
+        return await this.searchAcrossSources({
+          query: request.query,
+          ...(request.mediaType && { mediaType: request.mediaType }),
+          ...(request.source && { sourceId: request.source }),
+          ...(request.flow && { flow: request.flow }),
+          ...(request.resource !== undefined && { resource: request.resource }),
+          ...(request.limit !== undefined && { limit: request.limit }),
+          ...(request.live !== undefined && { live: request.live }),
+        }, signal, authorization)
+      }
       if (request.mode === 'native') return await this.searchNative(request, signal, authorization)
       if (request.mode === 'index') return await this.searchIndex(request, signal, authorization)
       if (request.mode === 'web') {
@@ -2272,6 +2909,19 @@ export default class FeedController extends TypertRemoteService {
       ...(item.url && item.url.length <= 2048 ? { url: item.url } : {}),
       ...(item.publishedAt ? { publishedAt: item.publishedAt.slice(0, 64) } : {}),
       ...(item.summary ? { summary: item.summary.slice(0, 1024) } : {}),
+      ...(item.mediaType ? { mediaType: item.mediaType } : {}),
+      ...(item.author ? { author: item.author.slice(0, 200) } : {}),
+      ...(item.sourceName ? { sourceName: item.sourceName.slice(0, 200) } : {}),
+      ...(item.sourceIcon && item.sourceIcon.length <= 2048 ? { sourceIcon: item.sourceIcon } : {}),
+      ...(item.coverUrl && item.coverUrl.length <= 2048 ? { coverUrl: item.coverUrl } : {}),
+      ...(item.images && item.images.length > 0 ? { images: item.images.filter(img => img.length <= 2048).slice(0, 8) } : {}),
+      ...(item.videoUrl && item.videoUrl.length <= 2048 ? { videoUrl: item.videoUrl } : {}),
+      ...(item.durationSeconds !== undefined ? { durationSeconds: item.durationSeconds } : {}),
+      ...(item.durationText ? { durationText: item.durationText.slice(0, 32) } : {}),
+      ...(item.excerpt ? { excerpt: item.excerpt.slice(0, 512) } : {}),
+      ...(item.bodyText ? { bodyText: item.bodyText.slice(0, Math.min(32768, maxBodyBytes)) } : {}),
+      ...(item.bodyMarkdown ? { bodyMarkdown: item.bodyMarkdown.slice(0, Math.min(32768, maxBodyBytes)) } : {}),
+      ...(item.tags && item.tags.length > 0 ? { tags: item.tags.map(tag => tag.slice(0, 64)).slice(0, 12) } : {}),
       ...(item.content && { content: boundContent(item.content, maxBodyBytes) }),
     }))
     return { status: 'ok', items, fetchedAt: new Date().toISOString() }

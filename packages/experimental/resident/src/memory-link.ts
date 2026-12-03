@@ -8,6 +8,7 @@ import { FactId, MemoryError } from '@moonweaveai/dsh-experimental-memory'
 import type { MemorySource } from '@moonweaveai/dsh-experimental-memory'
 import { SessionId } from '@moonweaveai/dsh-session'
 import type { Domain, DomainTransaction } from '@moonweaveai/dsh-storage-domain'
+import type { ResidentBindingService } from './binding.ts'
 import type { residentDomainSpec, ResidentRecord } from './schema.ts'
 import { ResidentId } from './types.ts'
 
@@ -68,7 +69,8 @@ export abstract class ResidentMemoryLink extends Service {
   }
 
   /**
-   * Resolve the resident that owns a durable resident-thread Session, including an idle-closed Session.
+   * Resolve the resident that owns a durable resident-thread Session (including an idle-closed Session)
+   * or an externally bound Session.
    * @param session - the exact Session id.
    * @returns the resident, or undefined for an unbound Session, fork, or archived resident.
    */
@@ -97,8 +99,13 @@ export class ResidentMemoryProvider extends ResidentMemoryLink {
   /**
    * @param ctx - context that owns the registration and resolves the memory service.
    * @param domain - the resident storage domain, owned by the caller.
+   * @param boundResidentId - optional fallback lookup of externally bound Sessions.
    */
-  constructor(ctx: Context, private readonly domain: ResidentDomain) {
+  constructor(
+    ctx: Context,
+    private readonly domain: ResidentDomain,
+    private readonly boundResidentId?: ResidentBindingService['boundResidentId'],
+  ) {
     super(ctx)
   }
 
@@ -106,7 +113,7 @@ export class ResidentMemoryProvider extends ResidentMemoryLink {
   // oxlint-disable-next-line typescript/require-await -- async returns failures from the domain as rejections
   async residentOf(session: SessionId): Promise<ResidentId | undefined> {
     this.assertOpen()
-    return residentBoundTo(this.domain, session)?.id
+    return residentBoundTo(this.domain, session, this.boundResidentId)?.id
   }
 
   /** @inheritDoc */
@@ -136,14 +143,14 @@ export class ResidentMemoryProvider extends ResidentMemoryLink {
   }
 
   private async record(request: PendingForgetRequest): Promise<ForgetReceipt> {
-    verifyOwner(this.domain, request)
+    verifyOwner(this.domain, request, this.boundResidentId)
     const memory = this.ctx.get('memory')
     if (memory === undefined) throw new MemoryError('Load a memory provider before requesting withdrawal.', 'MEMORY_INVALID_REQUEST')
     if (!await memory.hasCurrentFact(request.resident, request.fact)) {
       throw new MemoryError('No current fact matches this request.', 'MEMORY_FACT_NOT_FOUND', { fact: request.fact })
     }
     return await this.domain.transaction((tx): ForgetReceipt => {
-      verifyOwner(tx, request)
+      verifyOwner(tx, request, this.boundResidentId)
       const requests = tx.table('pending_forget_requests')
       const key = JSON.stringify([request.resident, request.fact])
       const pending = requests.get(key)
@@ -155,20 +162,30 @@ export class ResidentMemoryProvider extends ResidentMemoryLink {
 }
 
 /**
- * Resolve a live resident through the exact stored Session binding.
+ * Resolve a live resident through the exact stored Session binding, falling back to an external Session binding.
  * @param store - resident domain or an active transaction.
  * @param session - the exact Session id.
+ * @param boundResidentId - optional fallback lookup of externally bound Sessions.
  * @returns the bound resident, or undefined if unbound or archived.
  */
-export function residentBoundTo(store: ResidentReads, session: SessionId): ResidentRecord | undefined {
+export function residentBoundTo(
+  store: ResidentReads,
+  session: SessionId,
+  boundResidentId?: ResidentBindingService['boundResidentId'],
+): ResidentRecord | undefined {
   const thread = store.table('resident_thread').get(session)
-  if (thread === undefined) return undefined
-  const resident = store.table('residents').get(thread.residentId)
+  const residentId = thread === undefined ? boundResidentId?.(session) : thread.residentId
+  if (residentId === undefined) return undefined
+  const resident = store.table('residents').get(residentId)
   return resident === undefined || resident.state === 'archived' ? undefined : resident
 }
 
-function verifyOwner(store: ResidentReads, request: ForgetRequest): void {
-  if (residentBoundTo(store, request.source.session)?.id !== request.resident) {
+function verifyOwner(
+  store: ResidentReads,
+  request: ForgetRequest,
+  boundResidentId?: ResidentBindingService['boundResidentId'],
+): void {
+  if (residentBoundTo(store, request.source.session, boundResidentId)?.id !== request.resident) {
     throw new MemoryError('This Session cannot request withdrawal for that resident.', 'MEMORY_FORBIDDEN')
   }
 }

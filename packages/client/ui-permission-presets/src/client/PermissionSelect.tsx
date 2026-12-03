@@ -47,7 +47,10 @@ function permissionLabel(
 }
 
 function optionBadge(value: string, t: PermissionSelectProps['t']): string | undefined {
-  return value === AUTO_REVIEW ? t('auto.badge') : undefined
+  if (value === AUTO_REVIEW) return t('auto.badge')
+  if (value === 'read-only') return t('badge.recommended')
+  if (value === FULL_ACCESS) return t('badge.highRisk')
+  return undefined
 }
 
 /** Resolve locale-owned copy for the shipped Auto option; preserve host copy for other presets. */
@@ -175,6 +178,7 @@ export function PermissionSelect({
           <button
             type="button"
             className={css.trigger}
+            data-ask-first={currentValue === 'read-only' ? 'true' : undefined}
             aria-label={t('mode', { name: currentLabel })}
             title={current === undefined ? undefined : optionDescription(current, t)}
             disabled={locked || busy}

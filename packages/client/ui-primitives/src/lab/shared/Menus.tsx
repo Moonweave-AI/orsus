@@ -115,7 +115,7 @@ export function Picker<T extends string>({ value, onChange, options, multiple, s
   return <>
     {node}
     <Popover anchor={ref} open={open} onClose={close} role="listbox" matchWidth={matchWidth && !trigger} width={width ?? 260}>
-      {(searchable || loadOptions) && <div className={css.selSearch}><Search size={14} /><input autoFocus value={q} onChange={(e) => { setQ(e.target.value); onQuery?.(e.target.value) }} placeholder={searchPlaceholder ?? t('search')} aria-label={searchPlaceholder ?? t('search')} />{busy && <Loader2 size={14} className={css.spin} />}</div>}
+      {(searchable || loadOptions) && <div data-sel-search="" className={css.selSearch}><Search size={14} /><input autoFocus value={q} onChange={(e) => { setQ(e.target.value); onQuery?.(e.target.value) }} placeholder={searchPlaceholder ?? t('search')} aria-label={searchPlaceholder ?? t('search')} />{busy && <Loader2 size={14} className={css.spin} />}</div>}
       <div className={css.selList} aria-multiselectable={multiple || undefined}>
         {!busy && list.length === 0 && <div className={cx(css.selEmpty, css.tUiReg, css.c3)}>{emptyLabel ?? (loadOptions && !q ? t('typeToSearch') : t('noMatches'))}</div>}
         {list.map((o) => {

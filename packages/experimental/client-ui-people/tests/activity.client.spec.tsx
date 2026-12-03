@@ -15,8 +15,9 @@ const row = (id: string, over: Partial<ActivityEntry> = {}): ActivityEntry => ({
 } as ActivityEntry)
 
 describe('activityText and ago', () => {
-  it('renders a known key and falls back to the action name for an unknown one', () => {
+  it('renders a known key, localizes known Space/Doc op names, and falls back to the action name for unknown ones', () => {
     expect(activityText(t, row('a'))).toBe('Created agent Scout')
+    expect(activityText(t, row('w', { op: 'writeDoc', text: { key: 'space.doc-written' } }))).toBe('Edited a document')
     expect(activityText(t, row('b', { text: { key: 'other.thing' } }))).toBe('createAgent')
   })
   it('describes minutes, hours, and days', () => {

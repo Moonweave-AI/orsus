@@ -13,9 +13,182 @@ import type {} from '@moonweaveai/dsh-tools'
 import { agentUnavailable } from './errors.ts'
 import { permissionPresets } from './permission-presets.ts'
 import type { LocalizedText } from '@moonweaveai/dsh-package-manifest'
-import type { AgentPluginView, PluginCatalog, UngrantablePlugin } from './types.ts'
+import type { AgentPluginPermission, AgentPluginView, PluginCatalog, UngrantablePlugin } from './types.ts'
 
 const MCP_CLIENT_MODULE = '@moonweaveai/dsh-mcp-client'
+
+/** Built-in and attested tool plugin ids recognized as grantable agent capability packages. */
+export const KNOWN_AGENT_CAPABILITY_PLUGINS: ReadonlySet<string> = new Set([
+  '@moonweaveai/dsh-tool-fs',
+  '@moonweaveai/dsh-tool-fs-search',
+  '@moonweaveai/dsh-tool-str-replace-editor',
+  '@moonweaveai/dsh-tool-working-directory',
+  '@moonweaveai/dsh-tool-bash',
+  '@moonweaveai/dsh-tool-bash-persistent',
+  '@moonweaveai/dsh-tool-pwsh',
+  '@moonweaveai/dsh-tool-pwsh-persistent',
+  '@moonweaveai/dsh-tool-terminal',
+  '@moonweaveai/dsh-tool-web',
+  '@moonweaveai/dsh-tool-todo',
+  '@moonweaveai/dsh-tool-skill',
+  '@moonweaveai/dsh-tool-workflow',
+  '@moonweaveai/dsh-tool-lsp',
+  '@moonweaveai/dsh-tool-schedule',
+  '@moonweaveai/dsh-tool-subagent',
+  '@moonweaveai/dsh-tool-subagent-control',
+  '@moonweaveai/dsh-tool-jobs',
+  '@moonweaveai/dsh-tool-goal',
+  '@moonweaveai/dsh-tool-present',
+  '@moonweaveai/dsh-feed-collector',
+  '@moonweaveai/dsh-mcp-resources',
+  '@moonweaveai/dsh-experimental-workspace-domain',
+  '@moonweaveai/dsh-experimental-tool-memory',
+  '@moonweaveai/dsh-experimental-tool-agent-bus',
+  '@moonweaveai/dsh-experimental-tool-agent-team',
+  '@moonweaveai/dsh-experimental-tool-worktree',
+  '@moonweaveai/dsh-experimental-workspace-knowledge',
+  '@moonweaveai/dsh-api-space-controller',
+  '@moonweaveai/dsh-browser-use',
+  '@moonweaveai/dsh-experimental-browser-use-playwright-mcp',
+  '@moonweaveai/dsh-experimental-browser-use-chrome-devtools-mcp',
+  '@moonweaveai/dsh-experimental-browser-use-stagehand-native',
+])
+
+const SHELL_PLUGINS: readonly string[] = [
+  '@moonweaveai/dsh-tool-bash',
+  '@moonweaveai/dsh-tool-bash-persistent',
+  '@moonweaveai/dsh-tool-pwsh',
+  '@moonweaveai/dsh-tool-pwsh-persistent',
+  '@moonweaveai/dsh-tool-terminal',
+  '@moonweaveai/dsh-tool-jobs',
+]
+
+const SPACES_WORK_PLUGINS: readonly string[] = [
+  '@moonweaveai/dsh-experimental-workspace-domain',
+  '@moonweaveai/dsh-tool-todo',
+  '@moonweaveai/dsh-tool-goal',
+]
+
+/** Canonical mapping from UI workspace capability aliases to their underlying tool plugin ids. */
+export const CAPABILITY_PLUGIN_MAP: Readonly<Record<string, readonly string[]>> = {
+  files: [
+    '@moonweaveai/dsh-tool-fs',
+    '@moonweaveai/dsh-tool-fs-search',
+    '@moonweaveai/dsh-tool-str-replace-editor',
+    '@moonweaveai/dsh-tool-working-directory',
+  ],
+  content: [
+    '@moonweaveai/dsh-experimental-workspace-domain',
+    '@moonweaveai/dsh-api-space-controller',
+    '@moonweaveai/dsh-experimental-workspace-knowledge',
+  ],
+  shell: SHELL_PLUGINS,
+  terminal: SHELL_PLUGINS,
+  feeds: [
+    '@moonweaveai/dsh-feed-collector',
+  ],
+  web: [
+    '@moonweaveai/dsh-tool-web',
+    '@moonweaveai/dsh-feed-collector',
+  ],
+  subagents: [
+    '@moonweaveai/dsh-tool-subagent',
+    '@moonweaveai/dsh-tool-subagent-control',
+    '@moonweaveai/dsh-experimental-tool-agent-team',
+  ],
+  spaces: SPACES_WORK_PLUGINS,
+  work: SPACES_WORK_PLUGINS,
+  skills: [
+    '@moonweaveai/dsh-tool-skill',
+  ],
+  mcp: [
+    '@moonweaveai/dsh-mcp-resources',
+  ],
+  browser: [
+    '@moonweaveai/dsh-experimental-browser-use-playwright-mcp',
+    '@moonweaveai/dsh-experimental-browser-use-chrome-devtools-mcp',
+    '@moonweaveai/dsh-experimental-browser-use-stagehand-native',
+    '@moonweaveai/dsh-browser-use',
+  ],
+  calendar: [
+    '@moonweaveai/dsh-tool-schedule',
+  ],
+  github: [
+    'mcp:github',
+  ],
+}
+
+const PLUGIN_TO_CAPABILITY: ReadonlyMap<string, string> = (() => {
+  const map = new Map<string, string>()
+  for (const [capability, plugins] of Object.entries(CAPABILITY_PLUGIN_MAP)) {
+    for (const plugin of plugins) {
+      if (!map.has(plugin)) map.set(plugin, capability)
+    }
+  }
+  return map
+})()
+
+const PERMISSION_ORDER: readonly AgentPluginPermission[] = ['read', 'ask', 'write']
+
+/**
+ * Resolve the UI workspace capability alias that owns a tool plugin id, if any.
+ * @param pluginId - raw plugin id (such as `@moonweaveai/dsh-tool-fs`).
+ * @returns capability alias (such as `files`), or `undefined` when unmapped.
+ */
+export function capabilityOfPlugin(pluginId: string): string | undefined {
+  return PLUGIN_TO_CAPABILITY.get(pluginId)
+}
+
+/**
+ * Expand UI capability aliases (`files`, `shell`, `web`, etc.) into live catalog plugin ids while preserving
+ * explicit plugin ids verbatim.
+ * @param requested - permission map keyed by plugin id or capability alias.
+ * @param catalog - live Host plugin catalog.
+ * @returns resolved permission map keyed by plugin ids offered on this Host.
+ */
+export function expandCapabilityPermissions(
+  requested: Readonly<Record<string, AgentPluginPermission>>,
+  catalog: PluginCatalog,
+): Record<string, AgentPluginPermission> {
+  const offered = new Map(catalog.plugins.map(plugin => [plugin.id, plugin.permissions]))
+  const resolved: Record<string, AgentPluginPermission> = {}
+  const rankOf = (permission: AgentPluginPermission): number => PERMISSION_ORDER.indexOf(permission)
+  const assign = (pluginId: string, permission: AgentPluginPermission): void => {
+    const existing = resolved[pluginId]
+    if (existing === undefined || rankOf(permission) > rankOf(existing)) {
+      resolved[pluginId] = permission
+    }
+  }
+  for (const [key, permission] of Object.entries(requested)) {
+    if (offered.has(key)) {
+      assign(key, permission)
+      continue
+    }
+    const mapped = Object.hasOwn(CAPABILITY_PLUGIN_MAP, key) ? CAPABILITY_PLUGIN_MAP[key] : undefined
+    if (mapped === undefined) {
+      assign(key, permission)
+      continue
+    }
+    const liveTargets = mapped.filter(pluginId => offered.has(pluginId))
+    if (liveTargets.length === 0) {
+      assign(key, permission)
+      continue
+    }
+    const maxRank = rankOf(permission)
+    let matchedAny = false
+    for (const pluginId of liveTargets) {
+      const available = offered.get(pluginId) ?? []
+      const fitting = available.filter(level => rankOf(level) <= maxRank)
+      const chosen = fitting.sort((left, right) => rankOf(right) - rankOf(left))[0]
+      if (chosen !== undefined) {
+        assign(pluginId, chosen)
+        matchedAny = true
+      }
+    }
+    if (!matchedAny) assign(key, permission)
+  }
+  return resolved
+}
 
 /** Mutable tool lists of one plugin while the registry is read. */
 interface PluginTools {

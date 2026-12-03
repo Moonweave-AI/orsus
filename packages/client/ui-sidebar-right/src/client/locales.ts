@@ -34,6 +34,8 @@ export const zh = {
   'chrome.expandAria': '打开右侧边栏',
   'chrome.collapse': '收起侧边栏',
   'chrome.collapseAria': '收起右侧边栏',
+  'chrome.leftExpand': '打开左侧边栏',
+  'chrome.leftCollapse': '收起左侧边栏',
   'chrome.toFullscreen': '全屏',
   'chrome.exitFullscreen': '退出全屏',
   'dock.emptyPane': '空面板',
@@ -59,7 +61,7 @@ export type SidebarRightKey = keyof typeof zh
 /** English dictionary, checked against the Chinese key set. */
 export const en = {
   'assistant.open': 'AI assistant',
-  'assistant.ask': 'Ask',
+  'assistant.ask': 'Assistant',
   'assistant.failed': 'Could not open the conversation. Try again.',
   'assistant.choose': 'Choose an existing conversation',
   'assistant.search': 'Search conversations',
@@ -84,6 +86,8 @@ export const en = {
   'chrome.expandAria': 'Open right sidebar',
   'chrome.collapse': 'Collapse sidebar',
   'chrome.collapseAria': 'Collapse right sidebar',
+  'chrome.leftExpand': 'Open left sidebar',
+  'chrome.leftCollapse': 'Collapse left sidebar',
   'chrome.toFullscreen': 'Fullscreen',
   'chrome.exitFullscreen': 'Exit fullscreen',
   'dock.emptyPane': 'Empty pane',

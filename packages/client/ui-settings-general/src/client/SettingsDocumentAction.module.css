@@ -10,7 +10,7 @@
   overflow: hidden;
   color: var(--dsw-alias-state-error-primary);
   font-size: var(--dsw-font-size-12);
-  line-height: var(--dsw-leading-16);
+  line-height: var(--dsw-leading-12);
   text-overflow: ellipsis;
   white-space: nowrap;
 }

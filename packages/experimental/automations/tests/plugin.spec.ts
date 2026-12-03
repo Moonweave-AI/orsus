@@ -67,14 +67,15 @@ describe('plugin wiring', () => {
       maxArgsChars: 8000, maxRunsRetained: 5000, maxScopeDepth: 16, loopWindowSeconds: 60, maxFiresPerRecordInWindow: 5,
       scheduleTickSeconds: 60, dueScanMinutes: 15, maxDueRecordsPerScan: 500, externalTimeoutSeconds: 30, approvalExpiryHours: 72,
       failureAlertWindowMinutes: 1440,
-      httpAllowedHosts: [], httpTimeoutSeconds: 30, httpMaxBodyBytes: 1_000_000, httpCredentialRef: '',
+      httpAllowedHosts: [], httpTimeoutSeconds: 30, httpMaxBodyBytes: 1_000_000, httpCredentialRef: '', webhookSecret: '',
     })
+    expect(Config({ httpAllowedHosts: ['*'] }).httpAllowedHosts).toEqual(['*'])
     for (const bad of [
       { maxRules: 0 }, { maxRules: 100_001 }, { maxRulesPerScope: 0 }, { maxActionsPerRule: 101 }, { maxConditionNodes: 0 },
       { maxConditionDepth: 17 }, { maxTextChars: 0 }, { maxArgsChars: 0 }, { maxRunsRetained: 0 }, { maxScopeDepth: 65 },
       { loopWindowSeconds: 0 }, { maxFiresPerRecordInWindow: 0 }, { scheduleTickSeconds: 3601 }, { dueScanMinutes: 1441 },
       { maxDueRecordsPerScan: 0 }, { externalTimeoutSeconds: 0 }, { approvalExpiryHours: 8761 }, { dueScanMinutes: 1.5 },
-      { httpTimeoutSeconds: 0 }, { httpMaxBodyBytes: 0 }, { httpAllowedHosts: ['*'] }, { httpAllowedHosts: ['https://evil.test'] },
+      { httpTimeoutSeconds: 0 }, { httpMaxBodyBytes: 0 }, { httpAllowedHosts: ['*.example.com'] }, { httpAllowedHosts: ['https://evil.test'] },
       { httpCredentialRef: 'not a ref' },
     ]) {
       expect(() => Config(bad as never), JSON.stringify(bad)).toThrow()
@@ -477,5 +478,100 @@ describe('schedule reminders', () => {
     t.inbox.failPost = new Error('inbox closed')
     t.ctx.emit('schedule/reminder-delivered', delivery)
     await vi.waitFor(() => { expect(t.reported).toHaveLength(1) })
+  })
+})
+
+describe('webhook and OneBot v11 HTTP routes', () => {
+  it('registers /api/automations/webhooks/:hook and /api/automations/onebot on ctx.webServer and ingests events', async () => {
+    const routes = new Map<string, (req: unknown, res: unknown) => Promise<void>>()
+    const t = await boot({ config: { webhookSecret: 'top-secret' } })
+    t.ctx.provide('webServer' as never, {
+      register(route: { path: string; handler: (req: unknown, res: unknown) => Promise<void> }) {
+        routes.set(route.path, route.handler)
+        return () => { routes.delete(route.path) }
+      },
+    } as never)
+    await vi.waitFor(() => { expect(routes.has('/api/automations/webhooks')).toBe(true) })
+    expect(routes.has('/api/automations/onebot')).toBe(true)
+
+    await t.automations.create({
+      scopePage: t.database, authorizer: 'owner', name: 'Deploy hook', trigger: { kind: 'webhook', hook: 'deploy' },
+      actions: [{ kind: 'notify', to: ['bob'], text: 'deployed' }], enabled: true,
+    }, { principal: 'owner' })
+    await t.automations.create({
+      scopePage: t.database, authorizer: 'owner', name: 'QQ alert', trigger: { kind: 'chat.message', channel: 'qq:group:9988' },
+      actions: [{ kind: 'notify', to: ['bob'], text: 'qq msg' }], enabled: true,
+    }, { principal: 'owner' })
+
+    const invoke = async (path: string, url: string, body: string, headers: Record<string, string> = {}) => {
+      let status = 0
+      let text = ''
+      const req = {
+        method: 'POST',
+        url,
+        headers,
+        async *[Symbol.asyncIterator]() { yield Buffer.from(body, 'utf8') },
+      }
+      const res = {
+        writeHead(code: number) { status = code },
+        end(chunk?: string) { text = chunk ?? '' },
+      }
+      await routes.get(path)!(req, res)
+      return { status, body: JSON.parse(text) as Record<string, unknown> }
+    }
+
+    // Wrong secret returns 401.
+    expect((await invoke('/api/automations/webhooks', '/api/automations/webhooks/deploy', '{}', { 'x-cantilune-webhook-secret': 'nope' })).status).toBe(401)
+    // Valid webhook ingests and fires rule.
+    const hookRes = await invoke('/api/automations/webhooks', '/api/automations/webhooks/deploy', JSON.stringify({ scopePage: t.database, text: 'v1.2' }), { authorization: 'Bearer top-secret' })
+    expect(hookRes).toMatchObject({ status: 200, body: { ok: true, hook: 'deploy', runs: 1 } })
+    // OneBot v11 message event ingests into chat.message rule.
+    const obRes = await invoke('/api/automations/onebot', '/api/automations/onebot', JSON.stringify({
+      post_type: 'message', message_type: 'group', group_id: 9988, user_id: 12345, message_id: 77,
+      raw_message: 'hello bot', sender: { nickname: 'Alice' }, scopePage: t.database,
+    }), { 'x-cantilune-webhook-secret': 'top-secret' })
+    expect(obRes).toMatchObject({ status: 200, body: { ok: true, runs: 1 } })
+    // OneBot heartbeat is ignored cleanly.
+    const hbRes = await invoke('/api/automations/onebot', '/api/automations/onebot', JSON.stringify({ post_type: 'meta_event' }), { 'x-cantilune-webhook-secret': 'top-secret' })
+    expect(hbRes).toMatchObject({ status: 200, body: { ok: true, ignored: true } })
+  })
+
+  it('supports Space-wide automation rules scoped to spaceId and rejects non-members', async () => {
+    const t = await boot({ prefix: 'space-wide' })
+    const rule = await t.automations.create({
+      scopePage: t.spaceId,
+      authorizer: 'owner',
+      name: 'Space digest',
+      trigger: { kind: 'schedule', weekly: { days: [0, 1, 2, 3, 4, 5, 6], minute: 540 }, utcOffsetMinutes: 0 },
+      actions: [{ kind: 'notify', to: ['owner'], text: 'Space digest ready' }],
+      enabled: true,
+    }, { principal: 'owner' })
+    const run = await t.automations.runNow(rule.id, { principal: 'owner' }, rule.revision)
+    expect(run.outcome).toBe('succeeded')
+    expect(run.receipts[0]).toMatchObject({ kind: 'notify', status: 'done' })
+
+    // Space-wide rule also matches page events inside that Space.
+    const pageRule = await t.automations.create({
+      scopePage: t.spaceId,
+      authorizer: 'owner',
+      name: 'Watch any page',
+      trigger: { kind: 'record.created' },
+      actions: [{ kind: 'notify', to: ['owner'], text: 'New page in Space' }],
+      enabled: true,
+    }, { principal: 'owner' })
+    const testRes = t.automations.test(pageRule.id, {
+      id: 'evt-1', kind: 'record.created', actor: 'owner', at: START.getTime(), trust: 'internal', pageId: t.row, data: {},
+    })
+    expect(testRes.matched).toBe(true)
+
+    // Non-member cannot create a Space-wide rule.
+    await expect(t.automations.create({
+      scopePage: t.spaceId,
+      authorizer: 'stranger',
+      name: 'Unauthorized',
+      trigger: { kind: 'schedule', everyMinutes: 15 },
+      actions: [{ kind: 'notify', to: ['stranger'], text: 'nope' }],
+      enabled: true,
+    }, { principal: 'stranger' })).rejects.toThrow(/no write access/i)
   })
 })

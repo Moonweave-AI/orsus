@@ -26,7 +26,13 @@ function undoOf(undo: StoreUndo): () => Promise<GoalOutcome> {
  * @returns success with an undo callback when the action can be reversed, otherwise the dictionary key that explains the failure.
  */
 export function outcomeOf(result: StoreResult<unknown>): GoalOutcome {
-  if (result.ok) return result.undo === undefined ? { ok: true } : { ok: true, undo: undoOf(result.undo) }
+  if (result.ok) {
+    return {
+      ok: true,
+      ...result.value === null || result.value === undefined ? {} : { value: result.value },
+      ...result.undo === undefined ? {} : { undo: undoOf(result.undo) },
+    }
+  }
   if (result.status === 'pending') return { ok: false, key: 'reason.pending' }
   return { ok: false, key: reasonKey(result.status === 'unavailable' ? undefined : result.reason) }
 }

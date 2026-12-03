@@ -372,6 +372,21 @@ describe('desktop host process', () => {
     expect(await response.json()).toEqual({ runtime, profile, cwd: realpathSync(profile), nodePath: '/custom', registry: 'https://registry.example.test/', nodeOptions: '--no-warnings', runAsNode: '1', internals: true })
   })
 
+  it('spawns the Host in $DSH_HOME/workspaces/default when the profile lives under profiles/', async () => {
+    const runtime = projectWithHost()
+    const dshHome = mkdtempSync(join(tmpdir(), 'desktop-dsh-home-'))
+    roots.push(dshHome)
+    const profile = join(dshHome, 'profiles', 'desktop')
+    mkdirSync(profile, { recursive: true })
+    const host = hostProcess(runtime, profile)
+    const { url } = await host.start()
+    const payload = await (await fetch(url)).json() as { profile: string; cwd: string }
+    const expectedWorkspace = join(dshHome, 'workspaces', 'default')
+    expect(existsSync(expectedWorkspace)).toBe(true)
+    expect(payload.profile).toBe(profile)
+    expect(payload.cwd).toBe(realpathSync(expectedWorkspace))
+  })
+
   it.each([
     ["process.send({ type: 'fatal', message: 'startup failed' }); process.disconnect()", 'startup failed'],
     ["process.send({ type: 'ready', url: 4 })", 'invalid IPC event'],

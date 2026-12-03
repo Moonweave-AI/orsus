@@ -22,12 +22,13 @@ import * as domainPlugin from '@moonweaveai/dsh-experimental-workspace-domain'
 import * as knowledge from '@moonweaveai/dsh-experimental-workspace-knowledge'
 import type { WorkspaceActor } from '@moonweaveai/dsh-experimental-workspace-domain'
 
-/** One doc of the demo tree; `body` may name files as `{file:<path>}`, replaced by a `dsh-file:` link. */
+/** One doc of the demo tree; `body` may name files as `{file:<path>}`, docs as `{doc:<key>}`, or owner as `{owner}`. */
 export interface DemoDoc {
   readonly key: string
   readonly title: string
   readonly kind: 'page' | 'db' | 'folder'
   readonly parent: string | null
+  readonly icon?: string
   readonly fav?: boolean
   readonly body?: string
 }
@@ -44,7 +45,7 @@ export interface DemoFile {
 const Q4_PLAN = [
   'v2.0 ships on December 20. This plan sets scope, cadence and who owns what: [Atlas](mention:atlas) runs engineering and [Scout](mention:scout) handles notes and feedback. The beta pass rate of 90% is the only hard gate for the launch.',
   '',
-  'Checklist: [launch-checklist.md]({file:docs/launch-checklist.md}), the [runbook]({file:docs/runbook.md}) and the [weekly sync]({doc:sync}). Tasks CAN-142 and CAN-139.',
+  'Checklist: [launch-checklist.md]({file:docs/launch-checklist.md}), the [runbook]({file:docs/runbook.md}) and the [weekly sync]({doc:sync}). Tasks [CAN-142](task:CAN-142) and [CAN-139](task:CAN-139).',
   '',
   '## Goals',
   '',
@@ -59,10 +60,10 @@ const Q4_PLAN = [
   '',
   '| Milestone | Date | Owner | Basis |',
   '| --- | --- | --- | --- |',
-  '| Beta freeze | Dec 9 | Chika Komari | 90% per user |',
-  '| Release candidate | Dec 14 | Atlas | Installer smoke passes |',
-  '| Public launch | Dec 18 | Chika Komari | No blocking bugs |',
-  '| Retrospective | Dec 25 | Scout | Beta and launch data |',
+  '| Beta freeze | Dec 9 | [Chika Komari](mention:{owner}) | 90% per user |',
+  '| Release candidate | Dec 14 | [Atlas](mention:atlas) | Installer smoke passes |',
+  '| Public launch | Dec 18 | [Chika Komari](mention:{owner}) | No blocking bugs |',
+  '| Retrospective | Dec 25 | [Scout](mention:scout) | Beta and launch data |',
   '',
   '## Rollback',
   '',
@@ -78,45 +79,49 @@ const Q4_PLAN = [
 /** Lab doc tree. */
 export const DEMO_DOCS: readonly DemoDoc[] = [
   { key: 'product', title: 'Product', kind: 'folder', parent: null },
-  { key: 'roadmap', title: 'Product roadmap', kind: 'page', parent: 'product', body: '# Product roadmap\n\nSee the [README]({file:README.md}).\n' },
-  { key: 'plan', title: 'Q4 launch plan', kind: 'page', parent: 'roadmap', fav: true, body: Q4_PLAN },
-  { key: 'checklist', title: 'Launch checklist', kind: 'page', parent: 'roadmap', body: '# Launch checklist\n\nSee [the file]({file:docs/launch-checklist.md}) and the [plan]({doc:plan}).\n' },
-  { key: 'tracker', title: 'Release tracker', kind: 'db', parent: 'product', fav: true },
-  { key: 'notes', title: 'Meeting notes', kind: 'page', parent: 'product' },
-  { key: 'sync', title: 'Weekly sync · Nov 30', kind: 'page', parent: 'notes', body: '# Weekly sync\n\nFollow-up on [the plan]({doc:plan}).\n' },
+  { key: 'roadmap', title: 'Product roadmap', kind: 'page', parent: 'product', icon: 'map', body: '# Product roadmap\n\nSee the [README]({file:README.md}).\n' },
+  { key: 'plan', title: 'Q4 launch plan', kind: 'page', parent: 'roadmap', icon: 'rocket', fav: true, body: Q4_PLAN },
+  { key: 'checklist', title: 'Launch checklist', kind: 'page', parent: 'roadmap', icon: 'shield-check', body: '# Launch checklist\n\nSee [the file]({file:docs/launch-checklist.md}) and the [plan]({doc:plan}).\n' },
+  { key: 'tracker', title: 'Release tracker', kind: 'db', parent: 'product', icon: 'table-2', fav: true },
+  { key: 'notes', title: 'Meeting notes', kind: 'page', parent: 'product', icon: 'notebook-pen' },
+  { key: 'sync', title: 'Weekly sync · Nov 30', kind: 'page', parent: 'notes', icon: 'scroll-text', body: '# Weekly sync\n\nFollow-up on [the plan]({doc:plan}).\n' },
   { key: 'eng', title: 'Engineering', kind: 'folder', parent: null },
-  { key: 'auth', title: 'Auth architecture notes', kind: 'page', parent: 'eng' },
-  { key: 'postmortem', title: 'Session timeout postmortem', kind: 'page', parent: 'eng' },
-  { key: 'runbook', title: 'Incident triage runbook', kind: 'page', parent: 'eng', body: '# Incident triage runbook\n\nRollback steps: [runbook.md]({file:docs/runbook.md}).\n' },
+  { key: 'auth', title: 'Auth architecture notes', kind: 'page', parent: 'eng', icon: 'layers' },
+  { key: 'postmortem', title: 'Session timeout postmortem', kind: 'page', parent: 'eng', icon: 'bug' },
+  { key: 'runbook', title: 'Incident triage runbook', kind: 'page', parent: 'eng', icon: 'wrench', body: '# Incident triage runbook\n\nRollback steps: [runbook.md]({file:docs/runbook.md}).\n' },
   { key: 'fin', title: 'Finance', kind: 'folder', parent: null },
-  { key: 'invoices', title: 'November invoice list', kind: 'db', parent: 'fin' },
-  { key: 'close', title: 'Month-end close', kind: 'page', parent: 'fin' },
-  { key: 'kb', title: 'Knowledge base', kind: 'page', parent: null },
+  { key: 'invoices', title: 'November invoice list', kind: 'db', parent: 'fin', icon: 'landmark' },
+  { key: 'close', title: 'Month-end close', kind: 'page', parent: 'fin', icon: 'timer' },
+  { key: 'kb', title: 'Knowledge base', kind: 'page', parent: null, icon: 'book-open' },
 ]
 
-const CHECKLIST = '# Launch checklist\n\nEverything the **v2.0 launch** needs before Dec 20.\n\n## Before beta ends\n\n- Fix the export crash (CAN-142)\n- Run the migration dry run\n- Confirm the status page copy\n'
+const README_BODY = '# Launch checklist\n\nEverything the **v2.0 launch** needs before Dec 20.\n\n## Before beta ends\n\n- Fix the export crash (CAN-142)\n- Run the migration dry run\n- Confirm the status page copy\n\n## Notes\n\nUse `pnpm run build` before tagging. The release notes live in [Docs](#/docs).\n'
+
+const LANDING_BODY = '<!doctype html>\n<html><body style="font-family: system-ui; padding: 24px">\n<h1>Cantilune v2.0</h1>\n<p>A calm workspace for people and agents.</p>\n<button>Join the beta</button>\n</body></html>\n'
 
 /** Lab file tree. Binary files hold placeholder bytes. */
 export const DEMO_FILES: readonly DemoFile[] = [
-  { path: 'README.md', body: CHECKLIST, ageDays: 2 },
-  { path: 'landing.html', body: '<!doctype html>\n<html><body><h1>Cantilune v2.0</h1><p>A calm workspace for people and agents.</p></body></html>\n', ageDays: 0 },
+  { path: 'README.md', body: README_BODY, ageDays: 2 },
+  { path: 'landing.html', body: LANDING_BODY, ageDays: 0 },
   { path: 'q4-report.csv', body: 'month,revenue,cost\nOct,120,80\nNov,138,84\n', ageDays: 6 },
   { path: 'meeting-notes.txt', body: 'Weekly sync\n- Atlas finished the export fix\n- Yuki to review the onboarding flow\n', ageDays: 12, by: 'scout' },
-  { path: 'docs/launch-checklist.md', body: CHECKLIST, ageDays: 3 },
+  { path: 'docs/launch-checklist.md', body: README_BODY, ageDays: 3 },
   { path: 'docs/runbook.md', body: '# Runbook\n\n## Rollback\n\n1. Pause the rollout\n2. Restore the last snapshot\n', ageDays: 8, by: 'atlas' },
   { path: 'design/onboarding-mock.png', body: 'PNG placeholder', ageDays: 1 },
   { path: 'design/logo.png', body: 'PNG placeholder', ageDays: 20 },
   { path: 'src/index.ts', body: "export const version = '2.0.0'\n", ageDays: 9 },
   { path: 'src/auth/login.ts', body: "import { session } from '../session'\n\n/** Signs the user in and returns the session token. */\nexport async function login(email: string, password: string) {\n  const res = await session.create({ email, password })\n  return res.token\n}\n", ageDays: 4 },
-  { path: 'archive/.keep', body: '', ageDays: 40 },
-  { path: 'logs/.keep', body: '', ageDays: 1 },
+  { path: 'archive/q3-report.csv', body: 'month,revenue,cost\nJul,96,70\nAug,101,72\nSep,112,78\n', ageDays: 60 },
 ]
 
 /** Agent ids that write the files above; each is treated as a Full-autonomy resident. */
 const AGENTS = ['scout', 'atlas'] as const
 
-function applyLinks(body: string, files: ReadonlyMap<string, string>, docs: ReadonlyMap<string, string>): string {
-  return body.replace(/\{file:([^}]+)\}/g, (_, path: string) => `dsh-file:${files.get(path)!}`).replace(/\{doc:([^}]+)\}/g, (_, key: string) => `page:${docs.get(key)!}`)
+function applyLinks(body: string, files: ReadonlyMap<string, string>, docs: ReadonlyMap<string, string>, owner: string): string {
+  return body
+    .replace(/\{file:([^}]+)\}/g, (_, path: string) => `dsh-file:${files.get(path)!}`)
+    .replace(/\{doc:([^}]+)\}/g, (_, key: string) => `page:${docs.get(key)!}`)
+    .replace(/\{owner\}/g, owner)
 }
 
 async function main(): Promise<void> {
@@ -147,6 +152,7 @@ async function main(): Promise<void> {
   const human: WorkspaceActor = { kind: 'human', id: owner, spaceId: space.id }
   for (const id of AGENTS) residents.set(id, { state: 'active', charter: { personaPage: { spaceId: space.id }, autonomy: { 'write-domain': 3 } } })
 
+  await mkdir(join(root, 'logs'), { recursive: true })
   for (const file of DEMO_FILES) {
     const path = join(root, file.path)
     await mkdir(join(path, '..'), { recursive: true })
@@ -172,7 +178,7 @@ async function main(): Promise<void> {
   }
   byPath(null, '')
   for (const file of DEMO_FILES) if (file.by !== undefined) await act('writeFile', { id: files.get(file.path)!, body: file.body }, { kind: 'agent', id: file.by, spaceId: space.id })
-  await act('deleteFile', { id: files.get('archive/.keep')! })
+  await act('deleteFile', { id: files.get('archive/q3-report.csv')! })
   for (const path of ['README.md', 'src/auth/login.ts']) await act('openTab', { fileId: files.get(path)! })
 
   const docs = new Map<string, string>()
@@ -183,7 +189,8 @@ async function main(): Promise<void> {
   }
   for (const doc of DEMO_DOCS) {
     const id = docs.get(doc.key)!
-    if (doc.body !== undefined) await act('writeDoc', { id, text: applyLinks(doc.body, files, docs) })
+    if (doc.icon !== undefined) await act('setDocIcon', { id, icon: doc.icon })
+    if (doc.body !== undefined) await act('writeDoc', { id, text: applyLinks(doc.body, files, docs, owner) })
     if (doc.fav === true) await registry.updatePage(id, { favorite: true })
   }
   await act('shareDoc', { doc: docs.get('plan')!, who: owner, role: 'edit' })

@@ -1,5 +1,6 @@
 /** Pure helpers of the Messages page: people lookup, conversation naming, grouping of messages and reactions. */
 
+import { lab } from '@moonweaveai/dsh-client-ui-primitives'
 import type { GroupEntity, GroupSection, MessageEntity, PersonEntity } from './entities.ts'
 
 /** Largest number of members a group can hold. */
@@ -31,6 +32,7 @@ export interface Directory {
  * @returns the lookup.
  */
 export function createDirectory(people: readonly PersonEntity[]): Directory {
+  lab.syncAgentLooks(people as readonly (PersonEntity & { readonly avatar?: string })[])
   const byId = new Map<string, PersonEntity>(people.map(person => [person.id, person]))
   return {
     person: id => byId.get(id),

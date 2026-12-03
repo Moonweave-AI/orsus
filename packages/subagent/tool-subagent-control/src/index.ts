@@ -25,7 +25,7 @@ export const inject = ['tools', 'subagents']
  * @param ctx - context carrying the tool registry and subagent service.
  */
 export function apply(ctx: Context): void {
-  ctx.tools.register(markAdjacentAgentSendMessageTool(defineTool({
+  const sendMessageTool = markAdjacentAgentSendMessageTool(defineTool({
     name: 'send_message',
     description:
       'Send a message to an agent. A working agent receives it at its next step; an idle agent starts a new turn with it. '
@@ -69,9 +69,11 @@ export function apply(ctx: Context): void {
       )
       return { messageId }
     },
-  })))
+  }))
+  ctx.tools.register(sendMessageTool)
+  ctx.tools.attestEffect(sendMessageTool, { plugin: '@moonweaveai/dsh-tool-subagent-control', effect: 'write' })
 
-  ctx.tools.register(defineTool({
+  const interruptAgentTool = defineTool({
     name: 'interrupt_agent',
     description:
       'Ask a subagent to stop its current work. This call returns without waiting for it to stop. '
@@ -108,5 +110,7 @@ export function apply(ctx: Context): void {
       ctx.subagents.interrupt(brandString<SessionId>(args.agent_id), { kind: 'ancestor', agent: caller })
       return Promise.resolve({ accepted: true })
     },
-  }))
+  })
+  ctx.tools.register(interruptAgentTool)
+  ctx.tools.attestEffect(interruptAgentTool, { plugin: '@moonweaveai/dsh-tool-subagent-control', effect: 'write' })
 }

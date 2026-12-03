@@ -19,8 +19,12 @@ const child = (overrides: Record<string, unknown> = {}) => ({
   pluginPermissions: { [TODO]: 'ask' as const, [MEMORY]: 'read' as const }, ...overrides,
 })
 
-async function creator(autonomy: 'full' | 'ask-for-sensitive' | 'default' = 'full') {
-  const host = await boot(await makeDisk(), { controller: autonomy === 'default' ? {} : { agentDefaults: { autonomy } } })
+async function creator(autonomy: 'full' | 'ask-for-sensitive' | 'no-workforce' = 'full') {
+  const host = await boot(await makeDisk(), {
+    controller: autonomy === 'no-workforce'
+      ? { agentDefaults: { autonomy: { read: 4, 'write-domain': 4, task: 4, 'message-agent': 4, 'message-human': 2, 'external-send': 2, 'merge-deploy': 2, spend: 0, workforce: 0 } } }
+      : { agentDefaults: { autonomy } },
+  })
   const parent = await host.must<CreateAgentResult>('createAgent', host.creation({ requestId: 'parent' }))
   return { host, parent: ResidentId(parent.residentId), lifecycle: host.ctx.agentLifecycle }
 }
@@ -31,7 +35,7 @@ describe('agent origin', () => {
     const created = await lifecycle.create(parent, child())
     const resident = host.ctx.residents.get(ResidentId(created.residentId))
     expect(pluginPermission(resident?.charter.capabilities, TODO)).toBe('ask')
-    expect(resident?.charter.autonomy.workforce).toBe(3)
+    expect(resident?.charter.autonomy.workforce).toBe(4)
     const owner = host.identity.owner.principalId
     const { items } = host.ctx.humanInbox.list(owner, 'resident-lifecycle', { limit: 20 })
     const brief = items.find(item => item.basis.trigger === `resident:create:${created.residentId}`)
@@ -51,7 +55,7 @@ describe('agent origin', () => {
   })
 
   it('refuses a creator without workforce autonomy, an archived creator, and a frozen creator', async () => {
-    const none = await creator('default')
+    const none = await creator('no-workforce')
     await expect(none.lifecycle.create(none.parent, child())).rejects.toMatchObject({ code: 'resident-profile/forbidden' })
     const { host, parent, lifecycle } = await creator('ask-for-sensitive')
     await expect(lifecycle.create(parent, child())).resolves.toMatchObject({ revision: 1 })

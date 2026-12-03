@@ -27,9 +27,27 @@ declare module '@moonweaveai/cordis' {
  * so the page re-reads instead of treating the write as invalid.
  */
 export class MemberPreferencesController extends TypertRemoteService {
+  private activeUserId: string | null = null
+  private migratedOwner = false
+
   /** @param ctx - Host context where the member-preferences service may be mounted. */
   constructor(ctx: Context) {
     super(ctx, 'memberPreferencesController', { namespace: 'memberPreferences' })
+    const syncIdentity = (identity: unknown): void => {
+      const userId = extractActiveUserId(identity)
+      this.activeUserId = userId
+      if (userId !== null) void this.migrateOwnerToAccount(userId)
+    }
+    ctx.on('cantilune-account/identity-changed' as never, syncIdentity as never)
+    const refreshFromAccount = (): void => {
+      const account = activeAccountReader(ctx)
+      if (account === undefined) return
+      void account.getActiveIdentity().then(syncIdentity, () => undefined)
+    }
+    refreshFromAccount()
+    ctx.inject(['cantiluneAccount'] as never, () => {
+      refreshFromAccount()
+    })
   }
 
   /**
@@ -51,7 +69,7 @@ export class MemberPreferencesController extends TypertRemoteService {
    */
   @Remote
   update(patch: MemberProfilePatch, expectedRevision: number | undefined): Promise<MemberPreferencesView> {
-    return this.run(() => this.service().update(this.member(), patch, expectedRevision))
+    return this.run(async () => this.service().update(await this.resolveMember(), patch, expectedRevision))
   }
 
   /**
@@ -62,7 +80,7 @@ export class MemberPreferencesController extends TypertRemoteService {
    */
   @Remote
   reset(expectedRevision: number | undefined): Promise<MemberPreferencesView> {
-    return this.run(() => this.service().reset(this.member(), expectedRevision))
+    return this.run(async () => this.service().reset(await this.resolveMember(), expectedRevision))
   }
 
   /**
@@ -74,7 +92,7 @@ export class MemberPreferencesController extends TypertRemoteService {
    */
   @Remote
   saveTheme(theme: { id?: string; name: string; spec: ThemeSpec }, expectedRevision: number | undefined): Promise<SavedTheme> {
-    return this.run(() => this.service().saveTheme(this.member(), theme, expectedRevision))
+    return this.run(async () => this.service().saveTheme(await this.resolveMember(), theme, expectedRevision))
   }
 
   /**
@@ -86,14 +104,70 @@ export class MemberPreferencesController extends TypertRemoteService {
    */
   @Remote
   deleteTheme(id: string, expectedRevision: number | undefined): Promise<MemberPreferencesView> {
-    return this.run(() => this.service().deleteTheme(this.member(), id, expectedRevision))
+    return this.run(async () => this.service().deleteTheme(await this.resolveMember(), id, expectedRevision))
   }
 
   private member(): string {
-    if (principalOf(this.ctx.invocation) !== undefined) {
+    const invocation = this.ctx.invocation
+    if (invocation !== undefined) {
+      const lookup: unknown = this.ctx.get('verifiedSpaceMember' as never)
+      if (typeof lookup === 'function') {
+        const verified: unknown = lookup(invocation.peer)
+        if (typeof verified === 'object' && verified !== null && 'principalId' in verified && typeof verified.principalId === 'string') {
+          return verified.principalId
+        }
+      }
+    }
+    if (principalOf(invocation) !== undefined) {
       throw new RemoteError('member-preferences/forbidden', 'Preferences are edited from the owner session.', {})
     }
-    return OWNER_MEMBER
+    return this.activeUserId !== null ? `account-${this.activeUserId}` : OWNER_MEMBER
+  }
+
+  private async resolveMember(): Promise<string> {
+    const account = activeAccountReader(this.ctx)
+    if (account !== undefined) {
+      try {
+        const identity = await account.getActiveIdentity()
+        const userId = extractActiveUserId(identity)
+        this.activeUserId = userId
+        if (userId !== null) await this.migrateOwnerToAccount(userId)
+      } catch {
+        // Keep the last known active identity when the account reader is temporarily unavailable.
+      }
+    }
+    return this.member()
+  }
+
+  private async migrateOwnerToAccount(userId: string): Promise<void> {
+    if (this.migratedOwner) return
+    const service = this.ctx.get('memberPreferences')
+    if (service === undefined) return
+    const target = `account-${userId}`
+    const existing = service.get(target)
+    if (existing.revision > 0 || existing.themes.length > 0) {
+      this.migratedOwner = true
+      return
+    }
+    const legacy = service.get(OWNER_MEMBER)
+    if (legacy.revision === 0 && legacy.themes.length === 0) return
+    this.migratedOwner = true
+    try {
+      for (const theme of legacy.themes) {
+        await service.saveTheme(target, { id: theme.id, name: theme.name, spec: theme.spec })
+      }
+      const { timeZone, ...regionRest } = legacy.region
+      await service.update(target, {
+        appearance: legacy.appearance,
+        replyLanguage: legacy.replyLanguage,
+        quietHours: legacy.quietHours,
+        region: { ...regionRest, timeZone: timeZone ?? null },
+        home: legacy.home.lastVisitAt === undefined ? {} : { lastVisitAt: legacy.home.lastVisitAt },
+        places: legacy.places,
+      })
+    } catch {
+      // Migration failure leaves the target bucket readable with defaults.
+    }
   }
 
   private service(): NonNullable<Context['memberPreferences']> {
@@ -115,4 +189,20 @@ export class MemberPreferencesController extends TypertRemoteService {
       throw error
     }
   }
+}
+
+interface ActiveAccountReader {
+  getActiveIdentity(): Promise<unknown>
+}
+
+function activeAccountReader(ctx: Context): ActiveAccountReader | undefined {
+  const account = ctx.get('cantiluneAccount' as never) as Partial<ActiveAccountReader> | undefined
+  return typeof account?.getActiveIdentity === 'function' ? (account as ActiveAccountReader) : undefined
+}
+
+function extractActiveUserId(identity: unknown): string | null {
+  if (typeof identity === 'object' && identity !== null && 'userId' in identity && typeof identity.userId === 'string' && identity.userId !== '') {
+    return identity.userId
+  }
+  return null
 }

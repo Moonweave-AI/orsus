@@ -68,11 +68,11 @@ describe('Waiting on you and Today', () => {
     await waitFor(() => { expect(props.run).toHaveBeenCalledWith('remindLater', { id: 'n2' }) })
   })
 
-  it('links to the full inbox when more than four wait', () => {
+  it('links to the full inbox when more than four wait, using listed count', () => {
     const needs = Array.from({ length: 6 }, (_, index) => ({
       id: `m${index}`, title: `Request ${index}`, kind: 'unknown-kind', from: { id: 'a1', name: 'Ada', kind: 'agent' as const }, at: NOW, snoozable: false,
     }))
-    const { props } = mount(ready({ needs, needsCount: 6 }))
+    const { props } = mount(ready({ needs, needsCount: 8 }))
     expect(screen.queryByText('Request 5')).toBeNull()
     fireEvent.click(screen.getByText(text('needs.more', { count: 2 })))
     expect(props.openInbox).toHaveBeenCalledOnce()
@@ -183,7 +183,7 @@ describe('Customize Home', () => {
     expect(dialog).toBeTruthy()
     fireEvent.click(screen.getAllByRole('button', { name: en['customize.down'] })[0]!)
     await waitFor(() => { expect(props.run).toHaveBeenCalledWith('setHomeLayout', { order: ['today', 'needs', 'away'], hidden: [] }) })
-    fireEvent.click(screen.getAllByRole('switch')[0]!)
+    fireEvent.click(screen.getAllByRole('button', { name: en['customize.hide'] })[0]!)
     await waitFor(() => { expect(props.run).toHaveBeenCalledWith('setHomeLayout', { order: ['needs', 'today', 'away'], hidden: ['needs'] }) })
     fireEvent.click(screen.getByRole('button', { name: en['customize.reset'] }))
     await waitFor(() => { expect(props.run).toHaveBeenLastCalledWith('setHomeLayout', { order: ['needs', 'today', 'away'], hidden: [] }) })
@@ -198,7 +198,7 @@ describe('Customize Home', () => {
     fireEvent.click(screen.getAllByRole('button', { name: en['customize.up'] })[0]!)
     fireEvent.click(screen.getAllByRole('button', { name: en['customize.down'] })[2]!)
     expect(props.run).not.toHaveBeenCalled()
-    fireEvent.click(screen.getAllByRole('switch')[1]!)
+    fireEvent.click(screen.getByRole('button', { name: en['customize.show'] }))
     await waitFor(() => { expect(props.run).toHaveBeenCalledWith('setHomeLayout', { order: ['needs', 'today', 'away'], hidden: [] }) })
   })
 
@@ -221,5 +221,38 @@ describe('Customize Home', () => {
     expect(screen.queryByRole('button', { name: 'Review PR' })).toBeNull()
     rerender(<AgendaItem t={t} row={row} now={NOW} menu={[{ id: 'done', label: 'Mark done', onSelect: vi.fn() }]} />)
     expect(screen.getByRole('button', { name: 'Review PR' })).toBeTruthy()
+  })
+
+  it('toggles task completion via checkbox and runs task menu actions', async () => {
+    const openProjects = vi.fn()
+    const { props } = mount(ready(), { openProjects })
+    const checkbox = screen.getByRole('checkbox', { name: en['task.reopen'] })
+    fireEvent.click(checkbox)
+    await waitFor(() => {
+      expect(props.run).toHaveBeenCalledWith('updateTask', { id: 't2', patch: { status: 'todo' } })
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Old chore' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: en['task.openProjects'] }))
+    expect(openProjects).toHaveBeenCalledOnce()
+    fireEvent.click(screen.getByRole('button', { name: 'Old chore' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: en['task.delete'] }))
+    await waitFor(() => {
+      expect(props.run).toHaveBeenCalledWith('deleteTask', { id: 't2' })
+    })
+  })
+
+  it('renders Recently opened when places are provided and supports Clear with Undo', async () => {
+    const places = [{ panel: 'goals', label: 'Goals' }, { panel: 'work-projects', label: 'Projects' }]
+    const openRecent = vi.fn()
+    const clearRecent = vi.fn()
+    const restoreRecent = vi.fn()
+    const useRecent = (<S,>(select: (value: typeof places) => S): S => select(places)) as never
+    mount(ready(), { useRecent, openRecent, clearRecent, restoreRecent })
+    fireEvent.click(screen.getByRole('button', { name: 'Goals' }))
+    expect(openRecent).toHaveBeenCalledWith('goals')
+    fireEvent.click(screen.getByRole('button', { name: en['recent.clear'] }))
+    expect(clearRecent).toHaveBeenCalledOnce()
+    fireEvent.click(await screen.findByRole('button', { name: en.undo }))
+    expect(restoreRecent).toHaveBeenCalledWith(places)
   })
 })

@@ -48,8 +48,11 @@ describe('agenda text', () => {
   })
 
   it('maps inbox kinds and counts open steps', () => {
-    expect(['approval', 'draft', 'requisition', 'proposal', 'question', 'alert', 'brief'].map(kindKey)).toEqual([
-      'kind.approval', 'kind.draft', 'kind.requisition', 'kind.proposal', 'kind.question', 'kind.alert', 'kind.other',
+    expect([
+      'approval', 'decision', 'review', 'failure', 'mention', 'info', 'draft', 'requisition', 'proposal', 'question', 'alert', 'brief',
+    ].map(kindKey)).toEqual([
+      'kind.approval', 'kind.decision', 'kind.review', 'kind.failure', 'kind.mention', 'kind.other',
+      'kind.draft', 'kind.requisition', 'kind.proposal', 'kind.question', 'kind.alert', 'kind.other',
     ])
     expect(stepsLeft(home().onboarding.steps)).toBe(4)
   })

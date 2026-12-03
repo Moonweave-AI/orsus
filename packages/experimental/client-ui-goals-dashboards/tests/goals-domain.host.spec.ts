@@ -37,10 +37,22 @@ describe('goal kind reads', () => {
     expect(h.goal('missing')).toBeUndefined()
   })
 
-  it('serves nothing and refuses actions when the Space is not the bound one', async () => {
-    const h = await fixture({ bind: false })
-    expect(h.domain.query('goal', {}, h.human(h.owner)).items).toEqual([])
-    expect(await h.act('createGoal', { title: 'x' }, h.human(h.owner))).toMatchObject({ status: 'invalid', reason: { key: 'goal.space-unbound' } })
+  it('serves nothing and refuses actions for an unknown or archived Space, and isolates multi-Space goals', async () => {
+    const h = await fixture()
+    const unknown = h.human(h.owner, 'missing-space')
+    expect(h.domain.query('goal', {}, unknown).items).toEqual([])
+    expect(h.goal('any', unknown)).toBeUndefined()
+    expect(await h.act('createGoal', { title: 'x' }, unknown)).toMatchObject({ status: 'invalid', reason: { key: 'goal.space-unbound' } })
+    const legacy = await h.ctx.objectives.createObjective({
+      title: 'Legacy', owner: { kind: 'human', principal: h.owner }, period: { startsAt: 1, endsAt: 2 }, state: 'active',
+    })
+    const otherActor = h.human(h.stranger, h.other.id)
+    const otherGoal = applied<{ id: string }>(await h.act('createGoal', { title: 'Other space goal' }, otherActor)).value.id
+    expect(h.domain.query('goal', {}, h.human(h.owner)).items.map(item => item['title'])).toEqual(['Legacy'])
+    expect(h.domain.query('goal', {}, otherActor).items.map(item => item['title'])).toEqual(['Other space goal'])
+    expect(h.goal(legacy.id, otherActor)).toBeUndefined()
+    expect(h.goal(otherGoal, h.human(h.owner))).toBeUndefined()
+    expect(await h.act('updateGoal', { id: otherGoal, patch: { title: 'Nope' } }, h.human(h.owner))).toMatchObject({ reason: { key: 'goal.not-found' } })
   })
 
   it('numbers revisions by content and keeps them above stored timestamps', async () => {
@@ -65,6 +77,16 @@ describe('goal actions', () => {
     expect(entity.endsAt).toBe(Date.parse('2027-01-31T23:59:59.999Z'))
     const blank = await newGoal(h, { desc: '  ' })
     expect(h.goal(blank)).not.toHaveProperty('desc')
+    const unassigned = await newGoal(h, { title: 'No owner', owner: null })
+    expect(h.goal(unassigned)).toMatchObject({ title: 'No owner', owner: null })
+    const assigned = applied(await h.act('updateGoal', { id: unassigned, patch: { owner: h.owner } }, h.human(h.owner)))
+    expect(h.goal(unassigned)).toMatchObject({ owner: h.owner })
+    expect((await h.domain.undo(assigned.undo!.id, h.human(h.owner))).ok).toBe(true)
+    expect(h.goal(unassigned)).toMatchObject({ owner: null })
+    const cleared = applied(await h.act('updateGoal', { id: plain, patch: { owner: null } }, h.human(h.owner)))
+    expect(h.goal(plain)).toMatchObject({ owner: null })
+    expect((await h.domain.undo(cleared.undo!.id, h.human(h.owner))).ok).toBe(true)
+    expect(h.goal(plain)).toMatchObject({ owner: h.owner })
   })
 
   it('refuses invalid goal input as an invalid result', async () => {
@@ -299,14 +321,25 @@ describe('check-ins', () => {
     expect(await h.act('discardCheckIn', { goal: id, checkin: draft }, h.human(h.owner))).toMatchObject({ reason: { key: 'goal.check-in-not-draft' } })
   })
 
-  it('discards a draft and deletes a published check-in, and refuses an agent deleting a person check-in only through the author rule', async () => {
+  it('discards a draft (by checkin or id) and deletes a published check-in, each with undo, and enforces the author rule', async () => {
     const h = await fixture()
     const id = await newGoal(h)
     const draft = applied<{ id: string }>(await h.act('checkIn', { goal: id, health: 'on', text: 'd', draft: true }, h.human(h.owner))).value.id
-    applied(await h.act('discardCheckIn', { goal: id, checkin: draft }, h.human(h.owner)))
-    const posted = applied<{ id: string }>(await h.act('checkIn', { goal: id, health: 'on', text: 'p' }, h.human(h.owner))).value.id
-    applied(await h.act('deleteCheckIn', { goal: id, checkin: posted }, h.human(h.owner)))
+    const discarded = applied(await h.act('discardCheckIn', { goal: id, id: draft }, h.human(h.owner)))
     expect(h.goal(id)!.checkins).toEqual([])
+    expect((await h.domain.undo(discarded.undo!.id, h.human(h.owner))).ok).toBe(true)
+    expect(h.goal(id)!.checkins).toMatchObject([{ text: 'd', health: 'on', draft: true }])
+    const restoredDraftId = h.goal(id)!.checkins[0]!.id
+    applied(await h.act('discardCheckIn', { goal: id, checkin: restoredDraftId }, h.human(h.owner)))
+    const posted = applied<{ id: string }>(await h.act('checkIn', { goal: id, health: 'on', text: 'p' }, h.human(h.owner))).value.id
+    const deleted = applied(await h.act('deleteCheckIn', { goal: id, checkin: posted }, h.human(h.owner)))
+    expect(h.goal(id)!.checkins).toEqual([])
+    expect((await h.domain.undo(deleted.undo!.id, h.human(h.owner))).ok).toBe(true)
+    expect(h.goal(id)!.checkins).toMatchObject([{ text: 'p', health: 'on' }])
+    const draftToDel = applied<{ id: string }>(await h.act('checkIn', { goal: id, health: 'risk', text: 'dr', draft: true }, h.human(h.owner))).value.id
+    const deletedDraft = applied(await h.act('deleteCheckIn', { goal: id, checkin: draftToDel }, h.human(h.owner)))
+    expect((await h.domain.undo(deletedDraft.undo!.id, h.human(h.owner))).ok).toBe(true)
+    expect(h.goal(id)!.checkins.some(ci => ci.text === 'dr' && ci.draft === true)).toBe(true)
     const other = applied<{ id: string }>(await h.act('checkIn', { goal: id, health: 'on', text: 'q' }, h.human(h.owner))).value.id
     expect(await h.act('deleteCheckIn', { goal: id, checkin: other }, h.agent('scout'))).toMatchObject({ reason: { key: 'goal.human-set' } })
     expect(await h.act('deleteCheckIn', { goal: 'missing', checkin: other }, h.human(h.owner))).toMatchObject({ reason: { key: 'goal.not-found' } })
@@ -343,5 +376,101 @@ describe('shared task rate', () => {
     expect(await resolver(scope)).toEqual({ denominator: 0 })
     vi.spyOn(h.registry, 'listMembers').mockReturnValue([])
     expect(await resolver(scope)).toEqual({ denominator: 0 })
+    expect(await resolver({ kind: 'task-rate', scope: { kind: 'other', id: 'x' } })).toEqual({ missing: true })
+  })
+
+  it('links workspace-work projects, resolves workspace-work task rates, and checks project bindings on deleteGoal', async () => {
+    const h = await fixture()
+    const projects = new Map<string, { id: string; name: string; status: string; goalId?: string | null; rev: number }>()
+    projects.set('launch', { id: 'launch', name: 'Launch', status: 'active', goalId: null, rev: 1 })
+    const tasks = [
+      { id: 'CAN-1', project: 'launch', status: 'done', rev: 1 },
+      { id: 'CAN-2', project: 'launch', status: 'todo', rev: 1 },
+      { id: 'CAN-3', project: 'launch', status: 'canceled', rev: 1 },
+      { id: 'CAN-4', project: 'launch', status: 'todo', trashed: true, rev: 1 },
+    ]
+    const disposeProj = h.domain.registerKind('project', {
+      list: () => ({ items: [...projects.values()].map(p => ({ ...p, id: EntityId(p.id) })), nextCursor: null }),
+      get: (id) => {
+        const p = projects.get(id)
+        return p === undefined ? undefined : { ...p, id: EntityId(p.id) }
+      },
+    })
+    const disposeTask = h.domain.registerKind('task', {
+      list: (filter) => {
+        const proj = filter.where?.['project']
+        const items = tasks.filter(t => proj === undefined || t.project === proj).map(t => ({ ...t, id: EntityId(t.id) }))
+        return { items, nextCursor: null }
+      },
+      get: () => undefined,
+    })
+    const disposeUpdateProj = h.domain.registerAction('updateProject', {
+      authority: 'routine',
+      input: { safeParse: (v: unknown) => ({ success: true as const, data: v as { id: string; patch: { goalId?: string | null } } }) },
+      plan: input => ({
+        target: { kind: 'project', id: EntityId(input.id) },
+        text: { key: 'project.updated' },
+        apply: async () => {
+          const p = projects.get(input.id)!
+          p.goalId = input.patch.goalId ?? null
+          p.rev += 1
+          return { value: null, patches: [] }
+        },
+      }),
+    })
+    try {
+      const id = await newGoal(h, { title: 'Ship v7', projects: ['launch'] })
+      expect(h.goal(id)!.projects).toEqual(['launch'])
+      projects.get('launch')!.goalId = id
+
+      const resolver = (binding: unknown) => (h.ctx.objectives as never as { resolvers: Map<string, { resolve(b: unknown, c: { signal: AbortSignal }): Promise<unknown> }> }).resolvers.get('task-rate')!.resolve(binding, { signal: new AbortController().signal })
+      expect(await resolver({ kind: 'task-rate', scope: { kind: 'space-shared-tasks', id: h.space.id } })).toMatchObject({ value: 0.5 })
+      expect(await resolver({ kind: 'task-rate', scope: { kind: 'project', id: 'launch' } })).toMatchObject({ value: 0.5 })
+      expect(await resolver({ kind: 'task-rate', scope: { kind: 'project', id: 'empty' } })).toEqual({ denominator: 0 })
+
+      const blocked = await h.act('deleteGoal', { id }, h.human(h.owner))
+      expect(blocked).toMatchObject({ ok: false, status: 'in-use', bindings: [{ kind: 'project', id: 'launch', label: 'Launch', why: 'project' }] })
+      applied(await h.act('deleteGoal', { id }, h.human(h.owner), true))
+      expect(projects.get('launch')!.goalId).toBeNull()
+      expect(h.goal(id)!.trashedAt).toBeDefined()
+      disposeProj()
+      const disposeBroken = h.domain.registerKind('project', {
+        list: () => { throw new Error('boom') },
+        get: () => { throw new Error('boom') },
+      })
+      try {
+        await expect(h.act('createGoal', { title: 'Err', projects: ['launch'] }, h.human(h.owner))).rejects.toThrow('boom')
+      } finally {
+        disposeBroken()
+      }
+    } finally {
+      disposeUpdateProj()
+      disposeTask()
+      disposeProj()
+    }
+  })
+
+  it('lets an Org Agent create, update, add/update KRs, and post check-ins on goals via workspaceDomain', async () => {
+    const h = await fixture()
+    const scout = h.agent('scout')
+    const created = applied<{ id: string }>(await h.act('createGoal', {
+      title: 'Agent-driven reliability',
+      desc: 'Improve test pass rate',
+      owner: 'scout',
+      people: [h.owner],
+    }, scout))
+    const goalId = created.value.id
+    expect(h.domain.query('goal', {}, scout).items.some(item => item.id === goalId)).toBe(true)
+
+    const kr = applied<{ id: string }>(await h.act('createKeyResult', {
+      goal: goalId, name: 'Green CI rate', start: 80, target: 100, unit: '%',
+    }, scout))
+    applied(await h.act('updateKeyResult', { goal: goalId, kr: kr.value.id, patch: { current: 95 } }, scout))
+    applied(await h.act('checkIn', { goal: goalId, health: 'on', text: 'CI reached 95%' }, scout))
+
+    const stored = h.goal(goalId)!
+    expect(stored.owner).toBe('scout')
+    expect(stored.krs[0]).toMatchObject({ name: 'Green CI rate', current: 95, target: 100 })
+    expect(stored.checkins[0]).toMatchObject({ who: 'scout', health: 'on', text: 'CI reached 95%' })
   })
 })

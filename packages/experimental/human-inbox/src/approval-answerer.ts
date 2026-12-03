@@ -7,7 +7,10 @@ import type { Context } from '@moonweaveai/cordis'
 import { residentBindingForSession, type ResidentBindingService, type ResidentService } from '@moonweaveai/dsh-experimental-resident'
 import type { PrincipalId, ResidentId, ResidentView } from '@moonweaveai/dsh-experimental-resident/types'
 import type { SessionId } from '@moonweaveai/dsh-session'
+import type {} from '@moonweaveai/dsh-space'
+import type { ApprovalOutcome } from '@moonweaveai/dsh-user-approval/types'
 import type { Clock } from '@moonweaveai/dsh-util-time'
+import { organizationApprovers, sessionOwner } from './decision-routing.ts'
 import { InboxUrgencyRejected } from './errors.ts'
 import type { HumanInboxProvider } from './service.ts'
 
@@ -20,11 +23,24 @@ export interface ApprovalAnswererOptions {
   readonly fallbackApprovers: readonly PrincipalId[]
 }
 
+/** Resolve active owner/admin members of the persona Space and the organization Space as fallback approvers. */
+function spaceApprovers(ctx: Context, spaceId: string): PrincipalId[] {
+  const registry = ctx.get('spaceRegistry')
+  const active = registry === undefined
+    ? []
+    : registry.listMembers(spaceId).filter(member => member.status === 'active')
+  const spaceOwners = active.filter(member => member.role === 'owner').map(member => member.principalId)
+  const spaceAdmins = active.filter(member => member.role === 'admin').map(member => member.principalId)
+  return [...new Set([...spaceOwners, ...spaceAdmins, ...organizationApprovers(ctx)])]
+}
+
 /**
  * Answer `approval/request` for resident Agents and their descendant Sessions by posting an `approval` item to the humans in the resident's
- * charter escalation (or the configured fallback) and waiting for a human decision, expiry, or cancellation.
+ * charter escalation (or the configured fallback, or active owners/admins of the persona Space and organization Space) AND racing the
+ * inline Conversation UI (`next()`) against the inbox decision, expiry, or cancellation. Whichever surface resolves first settles the other
+ * cleanly.
  * Recipient routing also adds the persona Space's current owners, who hold the authority to decide.
- * This answerer runs before ordinary approval listeners. It delegates unbound Agents with `next()`.
+ * This answerer runs before ordinary approval listeners. It delegates unbound Agents and replayed requests with `next()`.
  * A missing or archived resident, missing human recipient, or storage failure returns `unavailable`.
  * A human approval grants access only if the same Session still resolves to the same current, non-archived resident.
  * An urgency-pressured request returns `rejected`. A resident request already cancelled at admission creates no item.
@@ -44,7 +60,8 @@ export function registerApprovalAnswerer(
 ): () => void {
   const getSession = (id: SessionId) => ctx.get('sessions')?.get(id)
   return ctx.on('approval/request', async (req, next) => {
-    const session = req.agent.session
+    if (req.replayed === true) return next()
+    const session = (req.sourceSessionId === undefined ? undefined : getSession(req.sourceSessionId)) ?? req.agent.session
     const owningSession = (): ResidentId | undefined => residentBindingForSession(bindings, session, getSession)?.residentId
     let resident: ResidentId | undefined
     try {
@@ -62,7 +79,8 @@ export function registerApprovalAnswerer(
     const owner = currentOwner()
     if (owner === undefined) return 'unavailable'
     const humans = owner.charter.escalation.flatMap(member => member.kind === 'human' ? [member.principal] : [])
-    const to = humans.length > 0 ? humans : [...options.fallbackApprovers]
+    const configured = humans.length > 0 ? humans : [...options.fallbackApprovers]
+    const to = configured.length > 0 ? configured : spaceApprovers(ctx, owner.charter.personaPage.spaceId)
     if (to.length === 0) {
       ctx.logger.warn(`human-inbox: resident '${resident}' has no human to approve '${req.toolName}'; answering unavailable.`)
       return 'unavailable'
@@ -79,11 +97,71 @@ export function registerApprovalAnswerer(
         section: 'approvals',
         expiresAt: options.clock.now().getTime() + options.approvalTtlMinutes * 60_000,
       }, { sessionId: session.id, toolName: req.toolName, callId: req.callId })
-      const outcome = await inbox.awaitOutcome(item.id, req.signal)
-      if (outcome === 'allowed-once' && (owningSession() !== resident || currentOwner() === undefined)) {
+
+      if (req.signal?.aborted) {
+        return await inbox.awaitOutcome(item.id, req.signal)
+      }
+
+      const inboxPromise = inbox.awaitOutcome(item.id, req.signal).then(
+        outcome => ({ winner: 'inbox' as const, outcome }),
+      )
+      let rawUi: Promise<ApprovalOutcome>
+      try {
+        rawUi = Promise.resolve(next())
+      } catch (error) {
+        rawUi = Promise.reject(error instanceof Error ? error : new Error(String(error)))
+      }
+      const uiPromise = rawUi.then(
+        outcome => ({ winner: 'ui' as const, outcome }),
+        (error: unknown) => ({ winner: 'ui-error' as const, error }),
+      )
+
+      const first = await Promise.race([uiPromise, inboxPromise])
+      if (first.winner === 'inbox') {
+        void uiPromise.catch(() => undefined)
+        const decided = inbox.get(item.id)?.decision
+        if (decided !== undefined && decided.by.kind === 'human') {
+          ctx.get('approval')?.noteDecision(req, { by: decided.by.principal, source: 'inbox' })
+        }
+        if (first.outcome === 'allowed-once' && (owningSession() !== resident || currentOwner() === undefined)) {
+          return 'unavailable'
+        }
+        return first.outcome
+      }
+
+      if (first.winner === 'ui-error') {
+        ctx.logger.warn(`human-inbox: inline approval UI for '${req.toolName}' failed: ${String(first.error)}`)
+        const fallback = await inboxPromise
+        if (fallback.outcome === 'allowed-once' && (owningSession() !== resident || currentOwner() === undefined)) {
+          return 'unavailable'
+        }
+        return fallback.outcome
+      }
+
+      if (first.outcome === 'unavailable') {
+        // No inline Conversation UI answered: stay parked on the Inbox decision (or abort cleanup).
+        const fallback = await inboxPromise
+        const decided = inbox.get(item.id)?.decision
+        if (decided !== undefined && decided.by.kind === 'human') {
+          ctx.get('approval')?.noteDecision(req, { by: decided.by.principal, source: 'inbox' })
+        }
+        if (fallback.outcome === 'allowed-once' && (owningSession() !== resident || currentOwner() === undefined)) {
+          return 'unavailable'
+        }
+        return fallback.outcome
+      }
+
+      if (first.outcome === 'allowed-once' && (owningSession() !== resident || currentOwner() === undefined)) {
+        await inbox.settleToolApproval(item.id, 'cancelled', undefined, 'resident no longer active')
         return 'unavailable'
       }
-      return outcome
+
+      const decidedBy = sessionOwner(ctx) ?? to[0]
+      await inbox.settleToolApproval(item.id, first.outcome, decidedBy)
+      if ((first.outcome === 'allowed-once' || first.outcome === 'rejected') && decidedBy !== undefined) {
+        ctx.get('approval')?.noteDecision(req, { by: decidedBy, source: 'inbox' })
+      }
+      return first.outcome
     } catch (error) {
       ctx.logger.warn(`human-inbox: approval for '${req.toolName}' by '${resident}' failed: ${String(error)}`)
       return error instanceof InboxUrgencyRejected ? 'rejected' : 'unavailable'

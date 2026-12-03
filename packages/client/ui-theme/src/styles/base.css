@@ -132,7 +132,7 @@ body {
   --dsw-type-heading: var(--dsw-font-weight-semibold) var(--dsw-font-size-16)/var(--dsw-leading-16) var(--dsw-font-family);
   --dsw-type-title: var(--dsw-font-weight-semibold) var(--dsw-font-size-20)/var(--dsw-leading-20) var(--dsw-font-family);
   --dsw-type-display: var(--dsw-font-weight-semibold) var(--dsw-font-size-32)/var(--dsw-leading-32) var(--dsw-font-family);
-  --dsw-type-mono: var(--dsw-font-weight-regular) var(--dsw-font-size-12)/18px var(--dsw-font-family-mono, var(--ds-font-family-code));
+  --dsw-type-mono: var(--dsw-font-weight-regular) var(--dsw-font-size-12)/18px var(--dsw-font-family-code);
 
   /* LEGACY ALIAS type roles. title/kpi sizes outside the scale stay until consumers migrate. */
   --dsx-type-display: var(--dsw-type-display);
@@ -176,6 +176,34 @@ body:lang(zh) {
 [data-tabular] {
   font-variant-numeric: tabular-nums;
   font-feature-settings: var(--dsx-features-num);
+}
+
+/* Lab typography utilities. */
+.t-doc-title {
+  font-size: 28px;
+  line-height: 36px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.t-prose {
+  font-size: 15px;
+  line-height: 26px;
+  font-weight: 400;
+}
+
+.t-overline {
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+:lang(zh) .t-overline {
+  letter-spacing: 0.02em;
+  text-transform: none;
+  font-size: 12px;
 }
 
 /* Product icons ship a 1px stroke attribute; v4/v5 draws every outline icon at 1.5px. */

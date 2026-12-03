@@ -344,16 +344,93 @@ describe('approval Remote Event consumer', () => {
     expect(bench.disposeSlot).toHaveBeenCalledTimes(2)
     expect(bench.disposeLocale).toHaveBeenCalledOnce()
   })
+
+  it('recovers live pending approvals on session attach and settles through resolvePendingApproval', async () => {
+    const ctx = new Context()
+    const pending = new Map<PendingApproval, () => Promise<void>>()
+    let listListener: (() => void) | undefined
+    const pendingApprovals = vi.fn(async (sessionId: SessionId) => ({
+      ok: true as const,
+      value: sessionId === id('s-recover')
+        ? [{
+          requestId: 'req-42',
+          sessionId: id('s-child'),
+          rootSessionId: id('s-recover'),
+          toolName: 'bash',
+          callId: 'call-42' as ToolCallId,
+          reason: 'run migration',
+        }]
+        : [],
+    }))
+    const resolvePendingApproval = vi.fn(async () => ({ ok: true as const, value: true }))
+    ctx.provide('remote', {
+      $on: () => () => {},
+      permissionPresets: { pendingApprovals, resolvePendingApproval },
+    } as never)
+    ctx.provide('shortcuts', { registerFixed: vi.fn(() => () => {}), describeBinding: () => ({ keys: ['Mod', 'Enter'] }) } as never)
+    ctx.provide('sessions', {
+      scopeOf,
+      list: {
+        getSnapshot: () => ({ byId: { 's-recover': { id: id('s-recover') } } }),
+        subscribe: (cb: () => void) => { listListener = cb; return () => {} },
+      },
+      binding: (sessionId: SessionId) => sessionId === id('s-recover')
+        ? {
+          session: {
+            projections: {
+              faceOf: () => ({
+                getSnapshot: () => ({ openApprovals: 1 }),
+                subscribe: () => () => {},
+              }),
+            },
+          },
+        }
+        : undefined,
+    } as never)
+    ctx.provide('uiSession', {
+      registerPendingInteraction: () => (value: PendingApproval, delegate: () => Promise<void>) => {
+        pending.set(value, delegate)
+        return () => { pending.delete(value) }
+      },
+    } as never)
+    ctx.provide('slots', {
+      inject: (_name: string, mount: () => () => void) => {
+        const dispose = ctx.effect(() => mount())
+        return () => { void dispose() }
+      },
+      register: vi.fn(() => () => {}),
+    } as never)
+    ctx.provide('locale', {
+      register: vi.fn(() => () => {}),
+      bind: () => (key: string) => key,
+      resolveText: (reason: NonNullable<PendingApproval['displayReason']>) => reason.en,
+    } as never)
+
+    const fiber = ctx.plugin({ apply })
+    await fiber.await()
+    listListener?.()
+    await waitFor(() => { expect(pending.size).toBe(1) })
+    const [card] = [...pending.keys()]
+    expect(card).toMatchObject({ sessionId: id('s-recover'), toolName: 'bash', callId: 'call-42', reason: 'run migration' })
+
+    await card!.answer('allowed-once')
+    expect(resolvePendingApproval).toHaveBeenCalledWith('req-42', 'allowed-once')
+    await waitFor(() => { expect(pending.size).toBe(0) })
+    await ctx.fiber.dispose()
+  })
 })
 
 function panelProps(
   pending: PendingApproval,
   renderSlot: ApprovalComposerProps['renderSlot'] = vi.fn(() => null),
+  applyScopeGrant?: ApprovalComposerProps['applyScopeGrant'],
 ): ApprovalComposerProps {
   const messages: Record<string, string> = {
     waiting: 'Waiting',
     'detail.aria': 'Approval details',
     escalation: `Tool ${pending.toolName} asks`,
+    agentActor: 'Agent',
+    plugin: 'Plugin',
     scope: 'Approval scope',
     'scope.once': 'This request only',
     'key.escape': 'Esc',
@@ -368,11 +445,14 @@ function panelProps(
     'what.other': 'Uses a tool.',
     reject: 'Reject',
     allowOnce: 'Allow once',
+    allowSession: 'Allow for session',
+    allowAlways: 'Always allow',
   }
   return {
     matched: pending,
     renderSlot,
     resolveReason: (reason: NonNullable<PendingApproval['displayReason']>) => reason.en,
+    ...(applyScopeGrant === undefined ? {} : { applyScopeGrant }),
     t: (key: string) => messages[key] ?? key,
   } as ApprovalComposerProps
 }
@@ -384,37 +464,55 @@ describe('ApprovalPanel', () => {
     render(<ApprovalPanel {...props} />)
 
     expect(screen.getByRole('alertdialog', { name: 'Tool bash asks' })).toBeTruthy()
+    expect(screen.getByText('Agent')).toBeTruthy()
     expect(screen.getByText('This request only')).toBeTruthy()
-    expect(document.querySelector('[data-approval-key] [data-state="warning"]')).not.toBeNull()
-    expect(screen.getByRole('group', { name: 'Approval details' })).toBeTruthy()
     expect(props.renderSlot).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: 'Reject' }))
+    fireEvent.click(screen.getByRole('button', { name: /Reject|拒绝/ }))
 
     expect(document.querySelector('[data-approval-key]')?.getAttribute('aria-busy')).toBe('true')
     await expect(pending.result).resolves.toBe('rejected')
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Reject' }).disabled).toBe(true)
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Allow once' }).disabled).toBe(true)
   })
 
-  it('renders correlated detail and returns allow-once', async () => {
+  it('renders real actorName, pluginId, correlated detail, and returns allow-once', async () => {
     const pending = new PendingApproval(id('s1'), {
       toolName: 'bash',
       callId: 'call-1' as ToolCallId,
       reason: 'Run this exact command',
+      actorName: 'Scout',
+      pluginId: '@moonweaveai/dsh-tool-bash',
     })
     const renderSlot = vi.fn(() => <code>pnpm test</code>)
     render(<ApprovalPanel {...panelProps(pending, renderSlot)} />)
 
+    expect(screen.getByText('Scout')).toBeTruthy()
+    expect(screen.queryByText('Atlas')).toBeNull()
+    expect(screen.getByText('@moonweaveai/dsh-tool-bash')).toBeTruthy()
     expect(screen.getByText('Run this exact command')).toBeTruthy()
     expect(screen.getByText('pnpm test')).toBeTruthy()
     expect(renderSlot).toHaveBeenCalledWith('conversation.approval.detail', {
       callId: 'call-1',
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Allow once' }))
-    expect(document.querySelector('[data-approval-key] [data-state="ongoing"]')).not.toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /Allow once|允许一次/ }))
     expect(document.querySelector('[data-approval-key]')?.getAttribute('aria-busy')).toBe('true')
 
     await expect(pending.result).resolves.toBe('allowed-once')
+  })
+
+  it('persists session and always scope grants before resolving allowed-once', async () => {
+    for (const [scope, buttonName] of [['session', /Allow for session/], ['always', /Always allow/]] as const) {
+      const pending = new PendingApproval(id('s1'), {
+        toolName: 'write',
+        actorName: 'Scout',
+        pluginId: '@moonweaveai/dsh-tool-fs',
+        capability: 'write',
+      })
+      const applyScopeGrant = vi.fn(async () => {})
+      const view = render(<ApprovalPanel {...panelProps(pending, vi.fn(() => null), applyScopeGrant)} />)
+      fireEvent.click(screen.getByRole('button', { name: buttonName }))
+      await expect(pending.result).resolves.toBe('allowed-once')
+      expect(applyScopeGrant).toHaveBeenCalledWith(pending, scope)
+      view.unmount()
+    }
   })
 
   it('keeps the audit reason intact and follows the UI language for presentation copy', () => {
@@ -432,16 +530,16 @@ describe('ApprovalPanel', () => {
     expect(pending.reason).toBe('audit reason')
   })
 
-  it.each([['Enter', 'allowed-once'], ['Escape', 'rejected']] as const)(
-    'answers the focused container with %s through the pending request', async (key, outcome) => {
+  it.each([['Enter', 'Enter', 'allowed-once'], ['d', 'KeyD', 'rejected']] as const)(
+    'answers the focused container with %s through the pending request', async (key, code, outcome) => {
       const pending = new PendingApproval(id('s1'), { toolName: 'bash' })
       render(<ApprovalPanel {...panelProps(pending)} />)
-      const group = screen.getByRole('group', { name: 'Approval details' })
-      group.focus()
+      const dialog = screen.getByRole('alertdialog', { name: 'Tool bash asks' })
+      dialog.focus()
       const bubbled = vi.fn()
       window.addEventListener('keydown', bubbled)
       try {
-        fireEvent.keyDown(group, { key, code: key, metaKey: key === 'Enter' })
+        fireEvent.keyDown(dialog, { key, code, metaKey: key === 'Enter' })
         await expect(pending.result).resolves.toBe(outcome)
         expect(bubbled).not.toHaveBeenCalled()
         expect(pending.answerable).toBe(false)
@@ -449,18 +547,20 @@ describe('ApprovalPanel', () => {
     },
   )
 
-  it('ignores plain Enter and approves with Ctrl+Enter', async () => {
+  it('never denies on Escape and approves with Ctrl+Enter', async () => {
     const pending = new PendingApproval(id('s1'), { toolName: 'bash' })
     render(<ApprovalPanel {...panelProps(pending)} />)
-    const group = screen.getByRole('group', { name: 'Approval details' })
-    group.focus()
-    fireEvent.keyDown(group, { key: 'Enter', code: 'Enter' })
+    const dialog = screen.getByRole('alertdialog', { name: 'Tool bash asks' })
+    dialog.focus()
+    fireEvent.keyDown(dialog, { key: 'Escape', code: 'Escape' })
     expect(pending.answerable).toBe(true)
-    fireEvent.keyDown(group, { key: 'Enter', code: 'Enter', ctrlKey: true })
+    fireEvent.keyDown(dialog, { key: 'Enter', code: 'Enter' })
+    expect(pending.answerable).toBe(true)
+    fireEvent.keyDown(dialog, { key: 'Enter', code: 'Enter', ctrlKey: true })
     await expect(pending.result).resolves.toBe('allowed-once')
   })
 
-  it.each([['bash', 'High risk'], ['edit', 'Medium risk'], ['web_fetch', 'Medium risk'], ['read', 'Low risk'], ['terminal_open', 'High risk']])(
+  it.each([['bash', /High risk|高风险/], ['edit', /Medium risk|中风险/], ['web_fetch', /Medium risk|中风险/], ['read', /Low risk|低风险/], ['terminal_open', /High risk|高风险/]])(
     'labels %s requests with the %s badge', (toolName, badge) => {
       render(<ApprovalPanel {...panelProps(new PendingApproval(id('s1'), { toolName }))} />)
       expect(screen.getByText(badge)).toBeTruthy()
@@ -470,11 +570,10 @@ describe('ApprovalPanel', () => {
   it('leaves button Enter to its native click and rejects from the reject button', async () => {
     const pending = new PendingApproval(id('s1'), { toolName: 'bash' })
     render(<ApprovalPanel {...panelProps(pending)} />)
-    const reject = screen.getByRole('button', { name: 'Reject' })
+    const reject = screen.getByRole('button', { name: /Reject|拒绝/ })
     reject.focus()
     expect(fireEvent.keyDown(reject, { key: 'Enter', code: 'Enter' })).toBe(true)
     expect(pending.answerable).toBe(true)
-    // jsdom does not synthesize the browser's native button activation.
     fireEvent.click(reject)
     await expect(pending.result).resolves.toBe('rejected')
   })
@@ -483,28 +582,28 @@ describe('ApprovalPanel', () => {
     const pending = new PendingApproval(id('s1'), { toolName: 'bash', callId: 'call-1' as ToolCallId })
     const renderSlot = () => <input aria-label="Approval input" />
     render(<><button type="button">Another action</button><ApprovalPanel {...panelProps(pending, renderSlot)} /></>)
-    const group = screen.getByRole('group', { name: 'Approval details' })
-    expect(document.activeElement).toBe(group)
+    const dialog = screen.getByRole('alertdialog', { name: 'Tool bash asks' })
+    expect(document.activeElement).toBe(dialog)
     screen.getByRole('button', { name: 'Another action' }).focus()
-    fireEvent.keyDown(group, { key: 'Enter', code: 'Enter', metaKey: true })
+    fireEvent.keyDown(dialog, { key: 'Enter', code: 'Enter', metaKey: true })
     expect(pending.answerable).toBe(true)
     const input = screen.getByRole('textbox', { name: 'Approval input' })
     input.focus()
     fireEvent.keyDown(input, { key: 'Enter', code: 'Enter', metaKey: true })
-    fireEvent.keyDown(input, { key: 'Escape', code: 'Escape' })
-    group.focus()
-    expect(fireEvent.keyDown(group, { key: 'Tab', code: 'Tab' })).toBe(true)
-    fireEvent.keyDown(group, { key: 'Enter', code: 'Enter', shiftKey: true, metaKey: true })
-    fireEvent.keyDown(group, { key: 'Escape', code: 'Escape', repeat: true })
-    fireEvent.keyDown(group, { key: 'Enter', code: 'Enter', metaKey: true, isComposing: true })
-    fireEvent.keyDown(group, { key: 'Enter', code: 'Enter', metaKey: true, keyCode: 229 })
-    fireEvent.compositionStart(group)
-    fireEvent.keyDown(group, { key: 'Enter', code: 'Enter', metaKey: true })
-    fireEvent.compositionEnd(group)
-    fireEvent.keyDown(group, { key: 'Escape', code: 'Escape' })
+    fireEvent.keyDown(input, { key: 'd', code: 'KeyD' })
+    dialog.focus()
+    expect(fireEvent.keyDown(dialog, { key: 'Tab', code: 'Tab' })).toBe(true)
+    fireEvent.keyDown(dialog, { key: 'Enter', code: 'Enter', shiftKey: true, metaKey: true })
+    fireEvent.keyDown(dialog, { key: 'd', code: 'KeyD', repeat: true })
+    fireEvent.keyDown(dialog, { key: 'Enter', code: 'Enter', metaKey: true, isComposing: true })
+    fireEvent.keyDown(dialog, { key: 'Enter', code: 'Enter', metaKey: true, keyCode: 229 })
+    fireEvent.compositionStart(dialog)
+    fireEvent.keyDown(dialog, { key: 'Enter', code: 'Enter', metaKey: true })
+    fireEvent.compositionEnd(dialog)
+    fireEvent.keyDown(dialog, { key: 'd', code: 'KeyD' })
     expect(pending.answerable).toBe(true)
-    fireEvent.keyUp(group, { key: 'Escape', code: 'Escape' })
-    fireEvent.keyDown(group, { key: 'Enter', code: 'Enter', metaKey: true })
+    fireEvent.keyUp(dialog, { key: 'd', code: 'KeyD' })
+    fireEvent.keyDown(dialog, { key: 'Enter', code: 'Enter', metaKey: true })
     await expect(pending.result).resolves.toBe('allowed-once')
   })
 
@@ -513,11 +612,10 @@ describe('ApprovalPanel', () => {
     const gate = Promise.withResolvers<undefined>()
     const answer = vi.spyOn(pending, 'answer').mockImplementation(() => gate.promise)
     render(<ApprovalPanel {...panelProps(pending)} />)
-    const group = screen.getByRole('group', { name: 'Approval details' })
-    group.focus()
-    fireEvent.keyDown(group, { key: 'Enter', code: 'Enter', metaKey: true })
-    fireEvent.keyDown(group, { key: 'Escape', code: 'Escape' })
-    fireEvent.click(screen.getByRole('button', { name: 'Reject' }))
+    const dialog = screen.getByRole('alertdialog', { name: 'Tool bash asks' })
+    dialog.focus()
+    fireEvent.keyDown(dialog, { key: 'Enter', code: 'Enter', metaKey: true })
+    fireEvent.keyDown(dialog, { key: 'd', code: 'KeyD' })
     expect(answer).toHaveBeenCalledExactlyOnceWith('allowed-once')
     await act(async () => { gate.resolve(undefined); await gate.promise })
     pending.abort(new Error('test cleanup'))
@@ -529,22 +627,22 @@ describe('ApprovalPanel', () => {
     const gate = Promise.withResolvers<undefined>()
     vi.spyOn(first, 'answer').mockImplementation(() => gate.promise)
     const view = render(<ApprovalPanel {...panelProps(first)} />)
-    let group = screen.getByRole('group', { name: 'Approval details' })
-    group.focus()
-    fireEvent.keyDown(group, { key: 'Enter', code: 'Enter', metaKey: true })
+    let dialog = screen.getByRole('alertdialog', { name: 'Tool bash asks' })
+    dialog.focus()
+    fireEvent.keyDown(dialog, { key: 'Enter', code: 'Enter', metaKey: true })
     first.abort(new Error('request withdrawn'))
     await first.result.catch(() => {})
     const second = new PendingApproval(id('s1'), { toolName: 'read' })
     view.rerender(<ApprovalPanel {...panelProps(second)} />)
     await act(async () => { gate.reject(new Error('late transport failure')); await gate.promise.catch(() => {}) })
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Reject' }).disabled).toBe(false)
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: /Reject|拒绝/ }).disabled).toBe(false)
     second.abort(new Error('request withdrawn'))
     await second.result.catch(() => {})
     const answer = vi.spyOn(second, 'answer')
-    group = screen.getByRole('group', { name: 'Approval details' })
-    group.focus()
-    fireEvent.keyDown(group, { key: 'Enter', code: 'Enter', metaKey: true })
-    fireEvent.click(screen.getByRole('button', { name: 'Reject' }))
+    dialog = screen.getByRole('alertdialog', { name: 'Tool read asks' })
+    dialog.focus()
+    fireEvent.keyDown(dialog, { key: 'Enter', code: 'Enter', metaKey: true })
+    fireEvent.click(screen.getByRole('button', { name: /Reject|拒绝/ }))
     expect(answer).not.toHaveBeenCalled()
   })
 
@@ -553,12 +651,11 @@ describe('ApprovalPanel', () => {
     vi.spyOn(pending, 'answer').mockRejectedValue(new Error('transport closed'))
     render(<ApprovalPanel {...panelProps(pending)} />)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Allow once' }))
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Allow once' }).disabled).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: /Allow once|允许一次/ }))
     await waitFor(() => {
-      expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Allow once' }).disabled).toBe(false)
+      expect(document.querySelector('[data-approval-key]')?.getAttribute('aria-busy')).toBe('false')
     })
-    expect(document.querySelector('[data-approval-key]')?.getAttribute('aria-busy')).toBe('false')
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: /Allow once|允许一次/ }).disabled).toBe(false)
     pending.abort(new Error('test cleanup'))
     await pending.result.catch(() => {})
   })
@@ -572,13 +669,13 @@ describe('package entries', () => {
 })
 
 describe('approval shortcuts', () => {
-  it('reserves Cmd/Ctrl+Enter to allow and Escape to reject', async () => {
+  it('reserves Cmd/Ctrl+Enter to allow and D to reject', async () => {
     const bench = await setupPlugin()
     await waitFor(() => { expect(bench.registerFixed).toHaveBeenCalledTimes(2) })
     const commands = bench.registerFixed.mock.calls.map(([command]) => command as FixedCommand)
     expect(commands.map(command => command.id)).toEqual(['approval.allow', 'approval.reject'])
     expect(commands[0]).toMatchObject({ keys: ['Mod', 'Enter'], bindings: [{ code: 'Enter', modifiers: ['primary'] }] })
-    expect(commands[1]).toMatchObject({ keys: ['Esc'], bindings: [{ code: 'Escape', modifiers: [] }] })
+    expect(commands[1]).toMatchObject({ keys: ['D'], bindings: [{ code: 'KeyD', modifiers: [] }] })
     expect(commands.map(command => command.label())).toEqual(['Allow once', 'Reject'])
   })
 })

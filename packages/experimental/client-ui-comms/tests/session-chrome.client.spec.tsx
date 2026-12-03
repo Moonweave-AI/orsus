@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
-/** Session header seat: the work session follows a product Session by id and its panel opens from the button. */
+/** Session header seat: Plan/Output floats, Grants popover, and Branches/Checkpoints popover. */
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { EntityId } from '@moonweaveai/dsh-experimental-workspace-domain/types'
 import type { KindView } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
+import type { SessionSummary } from '@moonweaveai/dsh-api-session-controller/client'
+import type { SessionId } from '@moonweaveai/dsh-session/types'
 import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
 import type { AllowanceEntity, CheckpointEntity, PersonEntity, SessionEntity } from '../src/kinds.ts'
 import { SessionChrome, workSessionOf, type SessionChromeProps } from '../src/session/SessionChrome.tsx'
@@ -11,27 +13,59 @@ import { en } from '../src/session/locales.ts'
 
 afterEach(cleanup)
 
+const sid = (value: string): SessionId => value as SessionId
+
 const session = (patch: Partial<SessionEntity> = {}): SessionEntity =>
   ({ id: EntityId('w1'), rev: 1, title: 'Fix login timeout', agent: 'atlas', status: 'running', created: 1, sessionId: 'product-1', ...patch })
 const view = (items: readonly SessionEntity[], status: KindView<SessionEntity>['status'] = 'ready'): KindView<SessionEntity> =>
   ({ status, refreshing: false, items, byId: new Map(items.map(item => [item.id, item])) })
 
-function setup(
-  items: readonly SessionEntity[],
-  status: KindView<SessionEntity>['status'] = 'ready',
-  checkpoints: readonly CheckpointEntity[] = [],
-  allowances: readonly AllowanceEntity[] = [],
-) {
+interface SetupOptions {
+  items?: readonly SessionEntity[]
+  status?: KindView<SessionEntity>['status']
+  checkpoints?: readonly CheckpointEntity[]
+  allowances?: readonly AllowanceEntity[]
+  blank?: boolean
+  sessionsById?: Readonly<Record<SessionId, SessionSummary>>
+  projections?: Readonly<Record<string, unknown>>
+  chatLegacy?: { readonly nodes: readonly unknown[]; readonly runningCalls: readonly unknown[] }
+}
+
+function setup(options: SetupOptions = {}) {
   const act = vi.fn(() => Promise.resolve({ ok: true }))
+  const openSession = vi.fn()
+  const forkSession = vi.fn(() => Promise.resolve())
+  const byId = options.sessionsById ?? {
+    [sid('product-1')]: {
+      id: sid('product-1'),
+      displayTitle: 'Fix login timeout',
+      running: false,
+      retainedBy: {},
+      blank: options.blank ?? false,
+      updatedAt: 1000,
+    },
+  }
   const props = {
-    sessionId: 'product-1' as never, act: act as never, t: makeTranslate(en),
-    useWorkSessions: <T,>(select: (v: KindView<SessionEntity>) => T) => select(view(items, status)),
-    useCheckpoints: <T,>(select: (v: readonly CheckpointEntity[]) => T) => select(checkpoints),
-    useAllowances: <T,>(select: (v: readonly AllowanceEntity[]) => T) => select(allowances),
+    sessionId: sid('product-1'),
+    act: act as never,
+    openSession,
+    forkSession,
+    t: makeTranslate(en),
+    useSession: <T,>(select: (s: { readonly blank: boolean }) => T) => select({ blank: options.blank ?? false }),
+    useSessions: <T,>(select: (s: { readonly byId: Readonly<Record<SessionId, SessionSummary>> }) => T) => select({ byId }),
+    useProjection: (key: string) => options.projections?.[key],
+    useConversation: <T,>(select: (s: { readonly views: { readonly get: (target: string) => unknown } }) => T) => select({
+      views: {
+        get: (target: string) => target === 'chat' && options.chatLegacy !== undefined ? { legacy: options.chatLegacy } : undefined,
+      },
+    }),
+    useWorkSessions: <T,>(select: (v: KindView<SessionEntity>) => T) => select(view(options.items ?? [], options.status ?? 'ready')),
+    useCheckpoints: <T,>(select: (v: readonly CheckpointEntity[]) => T) => select(options.checkpoints ?? []),
+    useAllowances: <T,>(select: (v: readonly AllowanceEntity[]) => T) => select(options.allowances ?? []),
     usePeople: <T,>(select: (v: readonly PersonEntity[]) => T) => select([{ id: EntityId('atlas'), rev: 1, kind: 'agent', name: 'Atlas', status: 'active', self: false }]),
-  } as SessionChromeProps
+  } as never as SessionChromeProps
   render(<SessionChrome {...props} />)
-  return act
+  return { act, openSession, forkSession }
 }
 
 describe('SessionChrome', () => {
@@ -40,56 +74,146 @@ describe('SessionChrome', () => {
     expect(workSessionOf([session({ sessionId: 'other' })], 'product-1')).toBeUndefined()
   })
 
-  it('renders nothing while no work session follows the Session', () => {
-    setup([session({ sessionId: 'other' })])
-    expect(screen.queryByRole('button')).toBeNull()
+  it('hides Plan/Output buttons on blank sessions while keeping Grants and Branches interactive', () => {
+    setup({ blank: true })
+    expect(screen.queryByRole('button', { name: 'Plan (floating)' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Output (floating)' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Grants and access' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Branches' })).toBeTruthy()
   })
 
-  it('opens the panel and runs the Session actions through the store', () => {
-    const act = setup([session()])
-    fireEvent.click(screen.getByRole('button', { name: 'Session' }))
-    expect(screen.getByText('Fix login timeout')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'End session' }))
-    expect(act).toHaveBeenCalledWith('closeSession', { id: 'w1' })
-    fireEvent.click(screen.getByRole('button', { name: 'Session' }))
-    expect(screen.queryByText('Fix login timeout')).toBeNull()
+  it('shows Plan and Output floats on every non-blank session and renders real todos and tool output', () => {
+    setup({
+      blank: false,
+      projections: {
+        todos: [
+          { content: 'Reproduce timeout', status: 'completed' },
+          { content: 'Update retry policy', status: 'in_progress' },
+          { content: 'Run tests', status: 'pending' },
+        ],
+      },
+      chatLegacy: {
+        runningCalls: [],
+        nodes: [{
+          kind: 'tool-result',
+          seq: 5,
+          time: 1000,
+          callId: 'c1',
+          name: 'bash',
+          args: { string: (k: string) => (k === 'command' ? 'pnpm test --filter auth' : undefined) },
+          call: { name: 'bash', argsRaw: '{"command":"pnpm test --filter auth"}' },
+          callTime: 900,
+          content: [{ type: 'text', text: 'line 1\nline 2' }],
+          isError: false,
+          subCalls: [],
+        }],
+      },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Plan (floating)' }))
+    expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('33')
+    expect(screen.getByText('Reproduce timeout')).toBeTruthy()
+    expect(screen.getByText('Update retry policy')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Output (floating)' }))
+    expect(screen.getByText('Done')).toBeTruthy()
+    expect(screen.getByText('pnpm test --filter auth')).toBeTruthy()
+    expect(screen.getByText(/line 1/)).toBeTruthy()
   })
 
-  it('shows the loading and error states of the kind', () => {
-    setup([session()], 'loading')
-    fireEvent.click(screen.getByRole('button', { name: 'Session' }))
-    expect(screen.queryByText('Fix login timeout')).toBeNull()
-    cleanup()
-    setup([session()], 'error')
-    fireEvent.click(screen.getByRole('button', { name: 'Session' }))
-    expect(screen.getByText(/Could not load/)).toBeTruthy()
+  it('opens a dedicated Grants popover with permission preset, revoke, and grant', () => {
+    const allowances: AllowanceEntity[] = [
+      { id: EntityId('al1'), rev: 1, agent: 'atlas', capability: 'run-code', scope: 'session', by: 'chika', createdAt: 1000, status: 'active', uses: 1 },
+    ]
+    const { act } = setup({
+      items: [],
+      allowances,
+      projections: { permissions: { currentValue: 'workspace-write' } },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Grants and access' }))
+    expect(screen.getByText('Workspace write')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Revoke Run code in the sandbox' }))
+    expect(act).toHaveBeenCalledWith('revokeAllowance', { id: 'al1' })
+    fireEvent.click(screen.getByRole('button', { name: 'Allow Type into the terminal for 1 hour' }))
+    expect(act).toHaveBeenCalledWith('grantAllowance', { agent: 'atlas', session: 'product-1', capability: 'terminal-input', scope: 'hour' })
   })
 
-  it('wires rename, reopen, checkpoint, revert, revoke and grant', () => {
+  it('opens a dedicated Branches popover with lineage count, switch, fork, and checkpoints', () => {
     const checkpoints: CheckpointEntity[] = [
       { id: EntityId('cp1'), rev: 1, session: 'w1', title: 'Initial', at: 1000, kind: 'checkpoint', status: 'open', by: 'atlas' },
       { id: EntityId('cp2'), rev: 1, session: 'w1', title: 'Latest', at: 2000, kind: 'checkpoint', status: 'open', by: 'atlas' },
     ]
-    const allowances: AllowanceEntity[] = [
-      { id: EntityId('al1'), rev: 1, agent: 'atlas', capability: 'run-code', scope: 'session', by: 'chika', createdAt: 1000, status: 'active', uses: 1 },
-    ]
-    const act = setup([session({ status: 'closed' })], 'ready', checkpoints, allowances)
-    fireEvent.click(screen.getByRole('button', { name: 'Session' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Reopen' }))
-    expect(act).toHaveBeenCalledWith('reopenSession', { id: 'w1' })
-    fireEvent.click(screen.getByRole('button', { name: 'Rename session' }))
-    const input = screen.getByRole('textbox', { name: 'Rename session' })
-    fireEvent.change(input, { target: { value: 'Renamed' } })
-    fireEvent.keyDown(input, { key: 'Enter' })
-    expect(act).toHaveBeenCalledWith('renameSession', { id: 'w1', title: 'Renamed' })
+    const { act, openSession, forkSession } = setup({
+      items: [session()],
+      checkpoints,
+      sessionsById: {
+        [sid('product-1')]: { id: sid('product-1'), displayTitle: 'Main thread', running: false, retainedBy: {}, blank: false, updatedAt: 1000 },
+        [sid('product-2')]: { id: sid('product-2'), parentId: sid('product-1'), displayTitle: 'Alt approach', running: false, retainedBy: {}, blank: false, updatedAt: 2000 },
+      },
+    })
+    const branchBtn = screen.getByRole('button', { name: 'Branches' })
+    expect(branchBtn.textContent).toContain('2')
+    fireEvent.click(branchBtn)
+    expect(screen.getByText('Main thread')).toBeTruthy()
+    expect(screen.getByText('Alt approach')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Switch' }))
+    expect(openSession).toHaveBeenCalledWith('product-2')
+
+    fireEvent.click(branchBtn)
+    fireEvent.click(screen.getByRole('button', { name: 'Branch from latest' }))
+    expect(forkSession).toHaveBeenCalledWith('product-1')
+
+    fireEvent.click(branchBtn)
     fireEvent.click(screen.getByRole('button', { name: 'Create checkpoint' }))
     expect(act).toHaveBeenCalledWith('createCheckpoint', { session: 'w1' })
     fireEvent.click(screen.getByRole('button', { name: 'Revert to “Initial”' }))
     expect(act).toHaveBeenCalledWith('requestRevert', { checkpoint: 'cp1' })
-    fireEvent.click(screen.getByRole('button', { name: /Allowances/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'Revoke Run code in the sandbox' }))
-    expect(act).toHaveBeenCalledWith('revokeAllowance', { id: 'al1' })
-    fireEvent.click(screen.getByRole('button', { name: 'Allow Type into the terminal for 1 hour' }))
-    expect(act).toHaveBeenCalledWith('grantAllowance', { agent: 'atlas', session: 'w1', capability: 'terminal-input', scope: 'hour' })
+  })
+
+  it('switches unified permission mode and toggles capability access via setAutonomy and setAccess', () => {
+    const act = vi.fn(() => Promise.resolve({ ok: true }))
+    const setSessionPermissionPreset = vi.fn()
+    const openAgentPermissions = vi.fn()
+    const props = {
+      sessionId: sid('product-1'),
+      act: act as never,
+      setSessionPermissionPreset,
+      openAgentPermissions,
+      t: makeTranslate(en),
+      useSession: <T,>(select: (s: { readonly blank: boolean }) => T) => select({ blank: false }),
+      useSessions: <T,>(select: (s: { readonly byId: Readonly<Record<SessionId, SessionSummary>> }) => T) => select({
+        byId: { [sid('product-1')]: { id: sid('product-1'), displayTitle: 'Main', running: false, retainedBy: {}, blank: false, updatedAt: 1000 } },
+      }),
+      useProjection: (key: string) => key === 'permissions' ? { currentValue: 'workspace-write' } : undefined,
+      useConversation: <T,>(select: (s: { readonly views: { readonly get: (target: string) => unknown } }) => T) =>
+        select({ views: { get: () => undefined } }),
+      useWorkSessions: <T,>(select: (v: KindView<SessionEntity>) => T) => select(view([session()])),
+      useCheckpoints: <T,>(select: (v: readonly CheckpointEntity[]) => T) => select([]),
+      useAllowances: <T,>(select: (v: readonly AllowanceEntity[]) => T) => select([]),
+      usePeople: <T,>(select: (v: readonly PersonEntity[]) => T) => select([
+        { id: EntityId('atlas'), rev: 1, kind: 'agent', name: 'Atlas', status: 'active', self: false, autonomy: 'auto', perms: { files: 'write', web: 'read' } } as PersonEntity,
+      ]),
+      usePlugins: <T,>(
+        select: (v: readonly { readonly id: string; readonly name: string; readonly installed: boolean; readonly on: boolean }[]) => T,
+      ) => select([
+        { id: 'mcp:github', name: 'GitHub', installed: true, on: true },
+      ]),
+    } as never as SessionChromeProps
+    render(<SessionChrome {...props} />)
+
+    const permBtn = screen.getByRole('button', { name: 'Grants and access' })
+    expect(permBtn.textContent).toContain('Auto')
+    fireEvent.click(permBtn)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Full' }))
+    expect(setSessionPermissionPreset).toHaveBeenCalledWith('product-1', 'danger-full-access')
+    expect(act).toHaveBeenCalledWith('setAutonomy', { agent: 'atlas', autonomy: 'full' })
+
+    const githubRow = document.querySelector('[data-capability="mcp:github"]') as HTMLElement
+    expect(githubRow).toBeTruthy()
+    fireEvent.click(githubRow.querySelector('button[data-level="write"]')!)
+    expect(act).toHaveBeenCalledWith('setAccess', { agent: 'atlas', plugin: 'mcp:github', level: 'write' })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open Atlas permissions…' }))
+    expect(openAgentPermissions).toHaveBeenCalledWith('atlas')
   })
 })

@@ -41,24 +41,26 @@
 }
 
 .md {
-  height: var(--dsx-h-md);
+  height: var(--dsw-control-h-md, 32px);
 }
 
 .lg {
-  height: var(--dsx-h-lg);
+  height: var(--dsw-control-h-lg, 36px);
   padding-inline: 16px;
   gap: 8px;
   font-size: 14px;
 }
 
 .accent {
-  --ds-sh: var(--dsx-hl), 0 0 0 1px color-mix(in srgb, var(--dsx-accent-fill) 80%, black), var(--dsx-sh-xs);
+  box-shadow: none;
   color: var(--dsx-on-accent);
-  background: var(--dsx-accent-grad);
+  background: var(--dsx-accent-fill);
+  background: oklch(from var(--dsx-accent-fill) calc(l + 0.02) calc(c * 1.28) h);
 }
 
 .accent:hover:not(:disabled) {
-  background: var(--dsx-accent-grad-hover);
+  background: var(--dsx-accent-fill-hover);
+  background: oklch(from var(--dsx-accent-fill-hover) calc(l + 0.02) calc(c * 1.28) h);
 }
 
 .accent:active:not(:disabled) {
@@ -87,59 +89,61 @@
 }
 
 .sm {
-  height: var(--dsx-h-sm);
+  height: var(--dsw-control-h-sm, 28px);
   padding: 0 10px;
-  gap: 4px;
-  font: var(--dsx-type-meta-strong);
-  font-weight: 500;
-  border-radius: var(--dsw-radius-sm);
+  gap: 6px;
+  font-size: var(--dsw-font-size-13, 13px);
+  line-height: var(--dsw-leading-13, 20px);
+  font-weight: var(--dsw-font-weight-medium, 500);
+  border-radius: var(--dsw-radius-6);
 }
 
-/* Primary (ink). */
+/* Primary (v7 accent). */
 .primary {
-  --ds-sh: var(--dsx-hl), var(--dsx-sh-xs);
-  background: var(--dsw-alias-button-primary-fill);
-  color: var(--dsw-alias-label-primary-foreground);
+  box-shadow: none;
+  background: var(--dsx-accent-fill);
+  background: oklch(from var(--dsx-accent-fill) calc(l + 0.02) calc(c * 1.28) h);
+  color: var(--dsx-on-accent);
 }
 
 .primary:hover:not(:disabled) {
-  background: var(--dsw-alias-button-primary-hover);
+  background: var(--dsx-accent-fill-hover);
+  background: oklch(from var(--dsx-accent-fill-hover) calc(l + 0.02) calc(c * 1.28) h);
 }
 
 .primary:active:not(:disabled) {
-  background: color-mix(in srgb, var(--dsw-alias-button-primary-hover) 88%, black);
+  background: var(--dsx-accent-fill-hover);
   transform: scale(var(--dsw-press-scale, 0.97));
 }
 
-body[data-ds-dark-theme] .primary {
-  --ds-sh: inset 0 -1px 0 rgb(0 0 0 / 10%), var(--dsx-sh-xs);
-}
-
-body[data-ds-dark-theme] .primary:active:not(:disabled) {
-  background: #d4d4d8;
-}
-
-/* Secondary (v5): ghost with a subtle fill; no ring, no shadow. */
+/* Secondary (v7 raised surface + crisp 1px inset border). */
 .outline {
-  --ds-sh: 0 0 0 0 transparent; /* a list-valid no-op: `none` would invalidate the focus box-shadow list */
-  background: color-mix(in srgb, var(--dsx-ink) 5%, transparent);
+  --ds-sh: inset 0 0 0 1px var(--dsw-border-default);
+  background: var(--dsw-bg-raised);
+  color: var(--dsw-text-1);
 }
 
 .outline:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--dsx-ink) 9%, transparent);
+  --ds-sh: inset 0 0 0 1px var(--dsw-border-strong);
+  background: var(--dsw-state-hover);
 }
 
 .outline:active:not(:disabled) {
-  background: color-mix(in srgb, var(--dsx-ink) 13%, transparent);
+  background: var(--dsw-state-selected);
   transform: scale(var(--dsw-press-scale, 0.97));
 }
 
+.ghost {
+  color: var(--dsw-text-2);
+}
+
 .ghost:hover:not(:disabled) {
-  background: var(--dsw-alias-interactive-bg-hover);
+  background: var(--dsw-state-hover);
+  color: var(--dsw-text-1);
 }
 
 .ghost:active:not(:disabled) {
-  background: var(--dsw-alias-interactive-bg-active);
+  background: var(--dsw-state-selected);
   transform: scale(var(--dsw-press-scale, 0.97));
 }
 
@@ -153,14 +157,30 @@ body[data-ds-dark-theme] .primary:active:not(:disabled) {
 }
 
 .kbd {
-  margin-inline-start: 2px;
-  font: var(--dsx-type-meta);
-  opacity: 0.6;
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: var(--dsw-radius-4, 4px);
+  font-size: 11px;
+  font-weight: var(--dsw-font-weight-medium, 500);
+  line-height: 1;
+  color: var(--dsw-text-3);
+  background: var(--dsw-state-hover);
+  box-shadow: inset 0 0 0 1px var(--dsw-border-subtle);
+}
+
+.primary .kbd,
+.accent .kbd {
+  background: color-mix(in srgb, var(--dsx-on-accent) 18%, transparent);
+  color: var(--dsx-on-accent);
+  box-shadow: none;
 }
 
 /* Solid danger confirm: only ConfirmDialog places it. Danger text is the quiet danger-zone action. */
 .danger-solid {
-  --ds-sh: var(--dsx-hl), var(--dsx-sh-xs);
+  --ds-sh: var(--dsx-sh-xs);
   background: var(--dsw-alias-state-error-secondary);
   color: #ffffff;
 }

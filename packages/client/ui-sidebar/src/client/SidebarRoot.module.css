@@ -30,9 +30,9 @@
   background: transparent;
 }
 
-/* Rail controls use the 40px track inside the sidebar insets. */
+/* Rail controls use the 40px track inside the sidebar insets; top inset keeps the toggle at y=14px matching expanded. */
 .root.collapsed {
-  padding: 12px 8px 8px;
+  padding: 14px 8px 8px;
 }
 
 /* The brand stays in the sidebar; fixed caption controls survive zero-width collapse. */
@@ -42,12 +42,15 @@
   padding: 0;
 }
 
-:global([data-windows-titlebar]) .root:not([data-drawer]) .toggle {
-  position: fixed;
-  top: calc((var(--dsh-windows-titlebar-height) - 28px) / 2);
-  left: 12px;
-  z-index: 30;
-  -webkit-app-region: no-drag;
+/* The left-sidebar toggle lives in the unified top-right layout chrome bar
+   ([◧] [▤] [◫]) so it stays right-aligned and position-invariant across all
+   platforms; keep the top-left macOS/Windows chrome areas clean. */
+.root:not([data-drawer]) .toggle {
+  display: none;
+}
+
+:global(html[data-windows-titlebar]) {
+  --dsh-windows-menu-start: 12px;
 }
 
 :global([data-windows-titlebar]) .root.collapsed .logoRow {
@@ -84,36 +87,14 @@
   display: none;
 }
 
-:global(html[data-windows-titlebar]:has([data-sidebar-collapsed='true'])) {
-  --dsh-windows-menu-start: 84px;
-}
-
-:global([data-windows-titlebar]) .collapsed .quickRow > :not(.newSession) { display: none; }
-
+:global([data-windows-titlebar]) .collapsed .quickRow > :not(.newSession),
 :global([data-windows-titlebar]) .collapsed .newSession {
-  position: fixed;
-  top: calc((var(--dsh-windows-titlebar-height) - 28px) / 2);
-  left: 48px;
-  margin: 0;
-  padding: 0;
-  border: none;
-  z-index: 30;
-  -webkit-app-region: no-drag;
+  display: none;
 }
 
 :global([data-windows-titlebar]) .railIn .iconButton,
 :global([data-windows-titlebar]) .railIn .newSession {
   animation: none;
-}
-
-:global([data-windows-titlebar]) .collapsed .toggle,
-:global([data-windows-titlebar]) .collapsed .quickRow > :not(.newSession) { display: none; }
-
-:global([data-windows-titlebar]) .collapsed .newSession {
-  width: 28px;
-  height: 28px;
-  border-radius: var(--dsw-radius-sm);
-  color: var(--dsw-alias-label-secondary);
 }
 
 /* Scrollbars in the column are a pointer affordance: the shell adds this
@@ -164,26 +145,26 @@
 .topStrip {
   flex: none;
   display: flex;
-  align-items: center;
-  justify-content: flex-end;
+  align-items: flex-start;
+  justify-content: flex-start;
   height: 52px;
   box-sizing: border-box;
   margin: -6px calc(-1 * var(--dsh-sidebar-inline-padding)) 0;
-  /* The 2px foot centres the 28px toggle at y 25, level with the collapsed
-     seat (ui-layout .leadingSeat, top 11) and the conversation title row, so
-     collapse/expand never shifts it vertically. */
-  padding: 0 12px 2px;
+  /* Keeps the 28px toggle at exact (left: 80px, top: 10px) — center y=24px
+     aligned with macOS traffic lights (y=18..30, center y=24px) and identical
+     to ui-layout .leadingSeat when collapsed so toggling never moves the button. */
+  padding: 10px 12px 0 80px;
 }
 
 /* Window fullscreen hides the traffic lights (html[data-fullscreen], desktop
-   preload): the toggle takes their spot at the strip's left edge. */
+   preload): the toggle takes their spot at the strip's left edge (left: 12px). */
 :global([data-fullscreen]) .topStrip {
   justify-content: flex-start;
+  padding: 10px 12px 0 12px;
 }
 
-/* The strip's full 52px foot leaves the wordmark too low; the content column
-   tucks 12px back under it, still clear of the toggle (28px control centered
-   in the strip ends at y 40). */
+/* Tucks the wordmark cleanly under the 52px strip, still clear of the 28px
+   toggle (which ends at y=38px). */
 .topStrip + .logoRow {
   height: 40px;
   margin-top: -12px;
@@ -204,19 +185,19 @@
   flex: none;
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: flex-start;
   gap: 6px;
-  height: 46px;
-  padding: 0;
-  margin-bottom: 10px;
+  height: 36px;
+  padding: 0 4px 0 6px;
+  margin-bottom: 6px;
   box-sizing: border-box;
   overflow: hidden;
 }
 
 /* The mounted slot has a display: contents wrapper. Its control and the
-   unwrapped fallback both occupy the available space before the toggle. */
-.root:not(.collapsed) .logoRow > :first-child,
-.root:not(.collapsed) .logoRow > :first-child > :first-child {
+   unwrapped fallback both occupy the available space beside the leading toggle. */
+.root:not(.collapsed) .logoRow > :not(.toggle),
+.root:not(.collapsed) .logoRow > :not(.toggle) > :first-child {
   flex: 1;
   min-width: 0;
 }
@@ -366,8 +347,8 @@
   flex: none;
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-bottom: 10px;
+  gap: 8px;
+  margin-bottom: 8px;
 }
 
 .collapsed .quickRow {
@@ -379,7 +360,7 @@
   width: 32px;
   height: 32px;
   border-radius: var(--dsw-radius-md);
-  background: color-mix(in srgb, var(--dsx-ink) 5%, transparent);
+  background: transparent;
 }
 
 .collapsed .newSession {
@@ -388,7 +369,10 @@
 }
 
 @media (hover: hover) {
-  .newSession:hover { background: color-mix(in srgb, var(--dsx-ink) 9%, transparent); }
+  .newSession:hover {
+    background: var(--dsx-bg-hover);
+    color: var(--dsx-text-1);
+  }
 }
 
 /* Settings and the top controls stay fixed as the navigation scrolls. */
@@ -404,12 +388,12 @@
 }
 
 .panelList {
-  position: sticky;
-  top: 0;
-  z-index: 1;
   display: flex;
   flex-direction: column;
-  background: var(--dsw-specific-sidebar-fill);
+  margin: 0 0 4px;
+  padding: 0;
+  gap: 1px;
+  flex-shrink: 0;
 }
 
 /* Scroll affordance: while more rows lie below, the last visible row fades out; the fade ends at the scroll end.
@@ -470,6 +454,17 @@
   font-weight: var(--dsw-font-weight-medium);
 }
 
+.panelRow[data-selected='true']::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 7px;
+  bottom: 7px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--dsx-accent);
+}
+
 .panelActive .panelGlyph { color: var(--dsw-text-1); }
 
 .panelRow:focus-visible {
@@ -506,13 +501,18 @@
 }
 .panelActive .panelBadge span { color: var(--dsx-text-2); }
 .panelBadge[data-attention] span {
+  box-sizing: border-box;
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
   height: 18px;
-  padding-inline: 5px;
+  padding-inline: 4px;
   border-radius: var(--dsx-radius-pill);
   corner-shape: round;
   background: var(--dsx-accent-fill);
   color: var(--dsx-on-accent);
-  font-weight: 600;
+  font: 600 11px/1 var(--ds-font-family-ui);
+  font-variant-numeric: tabular-nums;
   text-align: center;
 }
 .collapsed .panelBadge span {
@@ -574,7 +574,9 @@
   flex: none;
   display: flex;
   flex-direction: column;
-  padding-top: 4px;
+  padding-top: 0;
+  margin-top: 0;
+  border-top: 1px solid var(--dsx-border-subtle);
 }
 
 .settingsArea,
@@ -604,7 +606,7 @@
   align-items: center;
   gap: 8px;
   height: 44px;
-  padding-inline: 12px;
+  padding-inline: 12px 84px;
   color: var(--dsx-text-2);
   font-size: 13px;
   font-weight: 500;

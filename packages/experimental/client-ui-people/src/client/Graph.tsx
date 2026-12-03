@@ -1,6 +1,7 @@
 /* oxlint-disable @stylistic/max-len -- one-line handlers keep the port diffable against the design lab page */
 /** Relationship graph: workspace, teams, roles, and people as draggable nodes over a force layout. */
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
+import { ChevronDown, ChevronRight, Maximize, Minus } from 'lucide-react'
 import { IconNetworkOutlineRegular, IconPlusOutlineRegular, lab } from '@moonweaveai/dsh-client-ui-primitives'
 import { buildGraph, settle, step, type GraphEdge, type GraphNode } from './graph-layout.ts'
 import { ROLE_PEEK_PREFIX } from './Peek.tsx'
@@ -8,7 +9,9 @@ import type { PeopleT } from './locales.ts'
 import type { PersonEntity, RoleEntity, TeamEntity } from './types.ts'
 import css from './Org.module.css'
 
-const { Avatar, IconButton } = lab
+const { AgentAvatar, Avatar, IconButton } = lab
+const MinusIcon: lab.LabIcon = ({ size = 16 }) => <Minus size={size} strokeWidth={1.5} aria-hidden="true" />
+const MaximizeIcon: lab.LabIcon = ({ size = 16 }) => <Maximize size={size} strokeWidth={1.5} aria-hidden="true" />
 
 /** Props of {@link GraphView}. */
 export interface GraphViewProps {
@@ -39,6 +42,7 @@ export function GraphView({ t, workspace, people, roles, teams, selected, onOpen
   const [view, setView] = useState({ x: 0, y: 0, k: 1 })
   const [size, setSize] = useState({ w: 0, h: 0 })
   const [hover, setHover] = useState<string | null>(null)
+  const [legendOpen, setLegendOpen] = useState(true)
   const touched = useRef(false)
   const raf = useRef(0)
   const alpha = useRef(0)
@@ -152,19 +156,27 @@ export function GraphView({ t, workspace, people, roles, teams, selected, onOpen
               {node.kind === 'root' && <span className={css.gmark}><IconNetworkOutlineRegular size={20} /></span>}
               {node.kind === 'team' && <><span className={css.gteam}>{node.label}</span><span className={`${css.caption} ${css.tnum}`}>{t('graph.roles', { count: roles.filter(role => role.team === node.team).length })}</span></>}
               {node.kind === 'role' && <span className={css.grole}>{node.vacant === true && <i className={css.gwarn} />}{node.label}</span>}
-              {member && <><Avatar kind={node.kind === 'agent' ? 'agent' : 'human'} name={node.label} size={36} /><span className={css.glabel}>{node.label}</span></>}
+              {member && <>{node.kind === 'agent' ? <AgentAvatar agentId={node.open} name={node.label} size={36} /> : <Avatar kind="human" name={node.label} size={36} />}<span className={css.glabel}>{node.label}</span></>}
             </button>
           )
         })}
       </div>
       <div className={css.gtools}>
-        <IconButton icon={() => <span aria-hidden>−</span>} label={t('graph.zoom.out')} onClick={() => { zoom(0.8) }} />
+        <IconButton icon={MinusIcon} label={t('graph.zoom.out')} onClick={() => { zoom(0.8) }} />
         <IconButton icon={IconPlusOutlineRegular} label={t('graph.zoom.in')} onClick={() => { zoom(1.25) }} />
-        <IconButton icon={() => <span aria-hidden>⤢</span>} label={t('graph.fit')} onClick={() => { touched.current = false; fit(size.w, size.h) }} />
+        <IconButton icon={MaximizeIcon} label={t('graph.fit')} onClick={() => { touched.current = false; fit(size.w, size.h) }} />
       </div>
       <div className={css.glegend}>
-        <span><i className={css.lgTeam} />{t('team')}</span><span><i className={css.lgRole} />{t('role')}</span><span><i className={css.lgHuman} />{t('member')}</span>
-        <span><i className={css.lgAgent} />{t('agent')}</span><span><i className={css.lgVac} />{t('vacant')}</span><span><i className={css.lgUn} />{t('unassigned')}</span>
+        <button type="button" className={css.glegendBtn} aria-expanded={legendOpen} onClick={() => { setLegendOpen(open => !open) }}>
+          {legendOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+          {t('graph.legend')}
+        </button>
+        {legendOpen && (
+          <>
+            <span><i className={css.lgTeam} />{t('team')}</span><span><i className={css.lgRole} />{t('role')}</span><span><i className={css.lgHuman} />{t('member')}</span>
+            <span><i className={css.lgAgent} />{t('agent')}</span><span><i className={css.lgVac} />{t('vacant')}</span><span><i className={css.lgUn} />{t('unassigned')}</span>
+          </>
+        )}
       </div>
     </div>
   )

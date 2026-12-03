@@ -220,7 +220,7 @@ describe('Bluesky native search', () => {
   it('preserves post identity and body in AppView result order', () => {
     const route = wave4D08Search.find(candidate => candidate.sourceName === 'Bluesky')!
     const url = route.resolve('Bluesky & feeds')
-    expect(url.origin + url.pathname).toBe('https://api.bsky.app/xrpc/app.bsky.feed.searchPosts')
+    expect(url.origin + url.pathname).toBe('https://public.api.bsky.app/xrpc/app.bsky.feed.searchPosts')
     expect(url.searchParams.get('q')).toBe('Bluesky & feeds')
     const actor = 'did:plc:b5ly66nko7iijwy2lktt3ctq'
     const id = `at://${actor}/app.bsky.feed.post/3mzlal2hpds2u`

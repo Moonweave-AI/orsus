@@ -1,10 +1,10 @@
 /** Space selection and the current Space's compact navigation tree. */
 import { useState, type ReactNode } from 'react'
 import {
-  IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular,
-  IconDatabaseOutlineRegular, IconDeliverDocRegular, IconFolderOpenOutlineRegular, IconPlusOutlineRegular,
-  IconSettingsOutlineRegular, IconTrashOutlineRegular, Menu, Tooltip, TreeRow, useTreeKeys,
-  type MenuEntry,
+  BrandMark, IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular,
+  IconDatabaseOutlineRegular, IconDeliverDocRegular, IconEditOutlineRegular, IconFolderCloseRegular,
+  IconFolderOpenOutlineRegular, IconPlusOutlineRegular, IconSettingsOutlineRegular, IconTrashOutlineRegular,
+  IconUsersOutlineRegular, Menu, MenuItemButton, Tooltip, TreeRow, useTreeKeys,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
 import type { SpaceInjected } from './index.ts'
@@ -27,7 +27,7 @@ export function SpaceRootCrumb({ useSpace }: Pick<SpaceInjected, 'useSpace'>): R
 }
 
 /**
- * Select active Spaces and open the Space directory, creation wizard or settings.
+ * Select active Spaces and open the Space directory, creation wizard, members, or settings.
  * @param props - sidebar width, current Space snapshot and navigation actions.
  * @returns the sidebar Space switcher.
  */
@@ -37,50 +37,117 @@ export function SpaceSwitcher({ wide, useSpace, actions, t, navigate }: Switcher
   const spaces = screen.spaces.filter(space => !space.archived)
   const current = spaces.find(space => space.id === screen.spaceId)
   const name = current?.title ?? t('create.title')
-  const items: MenuEntry[] = [
-    { type: 'label', id: 'label', text: t('space.label') },
-    ...spaces.map(space => ({ id: `space:${space.id}`, label: space.title, icon: <span className={css.menuCheck}>
-      {space.id === current?.id && <IconCheckOutlineRegular size={14} />}
-    </span> })),
-    { type: 'separator', id: 'directory' },
-    { id: 'all', label: t('space.all') },
-    { id: 'create', label: t('create.title'), icon: <IconPlusOutlineRegular size={14} /> },
-    ...(current === undefined ? [] : [{ id: 'settings', label: t('settings.heading'), icon: <IconSettingsOutlineRegular size={14} /> }]),
-  ]
-  return <Menu open={open} onClose={() => { setOpen(false) }} items={items} portal align="start"
-    onSelect={(id) => {
-      setOpen(false)
-      if (id === 'all' || id === 'settings' || id === 'create') navigate(id)
-      else if (id.startsWith('space:')) void actions.selectSpace(id.slice(6))
-    }}
+  const loadedSnapshot = screen.snapshot
+  const factsFor = (spaceId: string): string | null => {
+    if (loadedSnapshot?.space.id !== spaceId) return null
+    const pages = loadedSnapshot.pages.filter(page =>
+      page.lifecycle === 'active' && page.kind !== 'task' && page.organizationRole !== 'folder').length
+    const members = loadedSnapshot.members.filter(member => member.status === 'active').length
+    return t('space.cardFacts', { pages, members })
+  }
+  const choose = (destination: 'create' | 'members' | 'settings' | 'all'): void => {
+    setOpen(false)
+    navigate(destination)
+  }
+  return <Menu open={open} onClose={() => { setOpen(false) }} portal align="start" listClassName={css.switcherMenu}
     anchor={<button type="button" className={css.switcher} data-compact={!wide || undefined}
       aria-label={t('space.switcher')} aria-haspopup="menu" aria-expanded={open}
       title={wide ? undefined : name} onClick={() => { setOpen(value => !value) }}>
-      <SpaceIdentityTile icon={current?.settings.icon} accent={current?.settings.accent} size={16} />
-      {wide && <><span className={css.switcherText}><strong>{name}</strong></span><IconChevronDownOutlineRegular size={14} /></>}
-    </button>} />
+      {current?.settings.icon == null
+        ? <BrandMark size={20} />
+        : <SpaceIdentityTile icon={current.settings.icon} accent={current.settings.accent} size={16} />}
+      {wide && <>
+        <span className={css.switcherText}><strong>{name}</strong></span>
+        <IconChevronDownOutlineRegular size={14} className={css.switcherChevron} />
+      </>}
+    </button>}
+  >
+    <div className={css.menuLabel}>{t('space.spacesLabel')}</div>
+    {spaces.map((space) => {
+      const active = space.id === current?.id
+      const facts = factsFor(space.id)
+      return (
+        <button
+          key={space.id}
+          type="button"
+          role="menuitem"
+          className={css.spaceCard}
+          data-active={active || undefined}
+          onClick={() => {
+            setOpen(false)
+            void actions.selectSpace(space.id)
+          }}
+        >
+          {space.settings.icon == null
+            ? <BrandMark size={28} />
+            : <SpaceIdentityTile icon={space.settings.icon} accent={space.settings.accent} size={20} />}
+          <span className={css.spaceCardBody}>
+            <span className={css.spaceCardName}>{space.title}</span>
+            {facts !== null && <span className={css.spaceCardMeta}>{facts}</span>}
+          </span>
+          {active && <span className={css.menuCheck}><IconCheckOutlineRegular size={14} /></span>}
+        </button>
+      )
+    })}
+    <div className={css.menuSep} role="separator" />
+    <MenuItemButton icon={<IconPlusOutlineRegular size={14} />} onSelect={() => { choose('create') }}>
+      {t('create.title')}
+    </MenuItemButton>
+    <MenuItemButton icon={<IconUsersOutlineRegular size={14} />} onSelect={() => { choose('members') }}>
+      {t('space.inviteMembers')}
+    </MenuItemButton>
+    {current !== undefined && (
+      <MenuItemButton icon={<IconSettingsOutlineRegular size={14} />} onSelect={() => { choose('settings') }}>
+        {t('settings.heading')}
+      </MenuItemButton>
+    )}
+    <MenuItemButton icon={<IconEditOutlineRegular size={14} />} onSelect={() => { choose('all') }}>
+      {t('space.manageSpaces')}
+    </MenuItemButton>
+  </Menu>
 }
 
 /**
- * Render the current Space's documents and databases as one tree.
+ * Render the current Space's folders, documents, and databases as one recursive tree.
  * @param props - sidebar width, authorized Space data, persisted folding and navigation callbacks.
  * @returns the Space section of expanded navigation.
  */
-export function SpaceSidebar({ wide, useSpace, useSpaceTree, actions, t, navigate, openPage, setSpaceTreeOpen, setSpaceBranchOpen }:
+export function SpaceSidebar({
+  wide, usePanelInfo, useSpace, useSpaceTree, actions, t, navigate, openPage, setSpaceTreeOpen, setSpaceBranchOpen,
+}:
 Pick<PropsRuntime<'sidebar.navigation'>, 'wide'>
+& Partial<Pick<PropsRuntime<'sidebar.navigation'>, 'usePanelInfo'>>
 & Pick<SpaceInjected, 'useSpace' | 'useSpaceTree' | 'actions' | 't' | 'navigate' | 'openPage' | 'setSpaceTreeOpen' | 'setSpaceBranchOpen'>): ReactNode {
+  const spaceActive = usePanelInfo === undefined ? true : usePanelInfo(info => info.activePanelId === 'spaces')
   const screen = useSpace(value => value)
   const treeKeys = useTreeKeys()
   const open = useSpaceTree(value => value.open)
+  const openBranches = useSpaceTree(value => value.openBranches)
   const closedBranches = useSpaceTree(value => value.closedBranches)
   const current = screen.spaces.find(space => space.id === screen.spaceId && !space.archived)
   if (!wide || current === undefined) return null
   const snapshot = screen.snapshot?.space.id === current.id ? screen.snapshot : null
   const { documents, databases } = spaceDirectory(snapshot)
-  const documentIds = new Set(documents.map(page => page.id))
-  const roots = documents.filter(page => page.parentId === null || !documentIds.has(page.parentId))
+  const treePages = [...documents, ...databases]
+  const pageById = new Map(treePages.map(page => [page.id, page]))
+  const childrenByParent = new Map<string | null, SpaceDirectoryPage[]>()
+  for (const page of treePages) {
+    const parentKey = page.parentId !== null && pageById.has(page.parentId) ? page.parentId : null
+    const siblings = childrenByParent.get(parentKey)
+    if (siblings === undefined) childrenByParent.set(parentKey, [page])
+    else siblings.push(page)
+  }
+  const roots = childrenByParent.get(null) ?? []
   const trashed = snapshot?.pages.filter(page => page.lifecycle === 'trashed').length ?? 0
-  const reading = (screen.surface ?? 'page') === 'page'
+  const reading = spaceActive && (screen.surface ?? 'page') === 'page'
+  const activeAncestors = new Set<string>()
+  if (reading && screen.pageId !== null) {
+    let cursor = pageById.get(screen.pageId)?.parentId ?? null
+    while (cursor !== null && !activeAncestors.has(cursor)) {
+      activeAncestors.add(cursor)
+      cursor = pageById.get(cursor)?.parentId ?? null
+    }
+  }
   const create = (parentId: string | null): void => {
     void actions.createPage('content', '', parentId).then((created) => {
       if (!created) return
@@ -88,12 +155,19 @@ Pick<PropsRuntime<'sidebar.navigation'>, 'wide'>
       navigate('page')
     })
   }
-  const row = (page: SpaceDirectoryPage, child = false, branch: { readonly expanded: boolean } | null = null): ReactNode => {
+  const row = (page: SpaceDirectoryPage, depth: number, branch: { readonly expanded: boolean } | null = null): ReactNode => {
     const title = displayPageTitle(page.title, t('page.new'))
-    return <TreeRow name={title} depth={child ? 1 : 0} kind={branch === null ? 'leaf' : 'branch'} expanded={branch?.expanded ?? false}
+    const isFolder = page.kind === 'organization' && page.organizationRole === 'folder'
+    const icon = page.icon !== null
+      ? <SpaceIconValue value={page.icon} size={14} />
+      : page.organizationRole === 'database'
+        ? <IconDatabaseOutlineRegular size={14} />
+        : isFolder
+          ? (branch?.expanded === true ? <IconFolderOpenOutlineRegular size={14} /> : <IconFolderCloseRegular size={14} />)
+          : <IconDeliverDocRegular size={14} />
+    return <TreeRow name={title} depth={depth} kind={branch === null ? 'leaf' : 'branch'} expanded={branch?.expanded ?? false}
       selected={reading && screen.pageId === page.id} toggleLabel={t(branch?.expanded === true ? 'nav.collapse' : 'nav.expand', { title })}
-      icon={page.icon !== null ? <SpaceIconValue value={page.icon} size={14} /> : page.organizationRole === 'database'
-        ? <IconDatabaseOutlineRegular size={14} /> : <IconDeliverDocRegular size={14} />}
+      icon={icon}
       onOpen={() => { openPage(page.id) }}
       {...(branch === null ? {} : { onToggle: () => { setSpaceBranchOpen(page.id, !branch.expanded) } })} />
   }
@@ -102,35 +176,42 @@ Pick<PropsRuntime<'sidebar.navigation'>, 'wide'>
       title={t('space.treeAddChild', { title: displayPageTitle(page.title, t('page.new')) })} onClick={() => { create(page.id) }}>
       <IconPlusOutlineRegular size={13} />
     </button>
+  const renderNode = (page: SpaceDirectoryPage, depth: number, seen: ReadonlySet<string>): ReactNode => {
+    if (seen.has(page.id)) return null
+    const children = childrenByParent.get(page.id) ?? []
+    const isFolder = page.kind === 'organization' && page.organizationRole === 'folder'
+    const isBranch = isFolder || children.length > 0
+    const expanded = openBranches.includes(page.id)
+      ? true
+      : closedBranches.includes(page.id)
+        ? false
+        : activeAncestors.has(page.id)
+    const nextSeen = new Set(seen)
+    nextSeen.add(page.id)
+    return <li key={page.id}>
+      <div className={css.item}>
+        {row(page, depth, isBranch ? { expanded } : null)}
+        {add(page)}
+      </div>
+      {isBranch && expanded && children.length > 0 && (
+        <ul className={css.rows}>{children.map(child => renderNode(child, depth + 1, nextSeen))}</ul>
+      )}
+    </li>
+  }
   return <nav className={css.sections} aria-label={t('nav.label')}>
-    <section aria-label={current.title}>
+    <section className={css.section} aria-label={current.title}>
       <div className={css.head}>
         <button type="button" className={css.treeToggle} aria-expanded={open} onClick={() => { setSpaceTreeOpen(!open) }}>
           {open ? <IconChevronDownOutlineRegular size={14} /> : <IconChevronRightOutlineRegular size={14} />}
           <span>{t('space.treeTitle', { name: current.title })}</span>
         </button>
-        <Tooltip label={t('space.overview')} portal><button type="button" className={css.iconButton}
-          aria-label={t('space.overview')} onClick={() => { navigate('home') }}><IconFolderOpenOutlineRegular size={14} /></button></Tooltip>
         {snapshot?.canCreateRoot === true && <Tooltip label={t('page.new')} portal><button type="button" className={css.iconButton}
           aria-label={t('page.new')} onClick={() => { create(null) }}><IconPlusOutlineRegular size={14} /></button></Tooltip>}
       </div>
       {open && <ul className={css.rows} onKeyDown={treeKeys}>
-        {roots.map((page) => {
-          const children = documents.filter(child => child.parentId === page.id)
-          const expanded = !closedBranches.includes(page.id)
-          return <li key={page.id}>
-            <div className={css.item}>
-              {row(page, false, children.length > 0 ? { expanded } : null)}
-              {add(page)}
-            </div>
-            {expanded && children.length > 0 && <ul className={css.rows}>{children.map(child => <li key={child.id}>
-              <div className={css.item}>{row(child, true)}</div>
-            </li>)}</ul>}
-          </li>
-        })}
-        {databases.map(database => <li key={database.id}><div className={css.item}>{row(database)}</div></li>)}
+        {roots.map(page => renderNode(page, 0, new Set()))}
         {trashed > 0 && <li><div className={css.item}>
-          <button type="button" className={css.entry} aria-current={screen.surface === 'trash' ? 'page' : undefined}
+          <button type="button" className={css.entry} aria-current={spaceActive && screen.surface === 'trash' ? 'page' : undefined}
             onClick={() => { navigate('trash') }}>
             <IconTrashOutlineRegular size={13} /><span>{t('space.pageTrash')}</span><span className={css.count}>{trashed}</span>
           </button>

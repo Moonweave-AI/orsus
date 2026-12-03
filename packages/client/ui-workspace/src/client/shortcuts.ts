@@ -99,7 +99,7 @@ export function installWorkspaceShortcuts(
   register('session.new', () => t('session.new'), ['new session', 'new chat'], 'KeyN', ['primary'], ['primary', 'alt'],
     () => ({ status: 'handled', run: () => { navigation.startSession() } }))
   const paletteModal = 'command-palette'
-  register('session.search', () => t('search.sessions.aria'), ['search sessions'], 'KeyK', ['primary'], ['primary', 'alt'],
+  register('session.search', () => t('search.sessions.aria'), ['search sessions'], 'KeyK', ['primary'], ['primary'],
     ({ modal }) => {
       const launch = controls.searchLauncher()
       if (launch === undefined) {

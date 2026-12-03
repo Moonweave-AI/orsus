@@ -203,6 +203,7 @@ function mount(
       seatOwners.push({ key, owner })
     }
     if (key === 'conversation.hero.workspace') { pickerOwner = owner; return null }
+    if (key === 'conversation.hero.heading' || key === 'conversation.session.header.agent') return opts?.fallback ?? null
     if (key === 'conversation.session.header.title') return opts?.fallback ?? null
     if (key === 'conversation.session.header.lineage') {
       lineageOwners.push(owner as ConversationHeaderLineageOwnerProps)
@@ -421,17 +422,18 @@ describe('Hero chrome', () => {
   })
 
   it('renders the English title and task description through the hero locale seat', () => {
-    const renderSlot = vi.fn<HeroShellProps['renderSlot']>(() => null)
+    const renderSlot = vi.fn<HeroShellProps['renderSlot']>((_name, _owner, opts) => opts?.fallback ?? null)
     const view = render(<HeroShell t={makeTranslate(en, commonEn)} renderSlot={renderSlot} />)
     expect(view.getByRole('heading', { name: 'What should we work on?' })).toBeTruthy()
-    expect(view.getByText(en['hero.description'])).toBeTruthy()
-    expect(renderSlot).toHaveBeenCalledOnce()
+    expect(view.getByText(/Reads code, edits files and runs commands/)).toBeTruthy()
+    expect(renderSlot).toHaveBeenCalledTimes(2)
     expect(renderSlot.mock.calls[0]?.[0]).toBe('conversation.hero.brand.mark')
+    expect(renderSlot.mock.calls[1]?.[0]).toBe('conversation.hero.heading')
     const brandMarkOwner = renderSlot.mock.calls[0]?.[1]
     if (brandMarkOwner === undefined || !('size' in brandMarkOwner) || !('className' in brandMarkOwner)) {
       throw new Error('hero brand-mark owner must provide size and className')
     }
-    expect(brandMarkOwner.size).toBe(36)
+    expect(brandMarkOwner.size).toBe(48)
     expect(brandMarkOwner.className).toBeTypeOf('string')
     expect(renderSlot.mock.calls[0]?.[2]?.fallback).toBeTruthy()
   })
@@ -573,25 +575,29 @@ describe('ConversationRoot resident composer', () => {
     expect(seat?.contains(fallback)).toBe(true)
   })
 
-  it('hero phase: keeps sidebar controls accessible while hiding conversation chrome', () => {
+  it('hero phase: keeps the 2-deck session header and sidebar controls accessible while hiding chat view', () => {
     const b = mount(
       sessionSnapshotOf({ blank: true }),
       [
         { ...workspace('one'), sessionIds: [SID] },
         { ...workspace('second'), title: 'Selected Folder' },
       ],
+      undefined,
+      { summaryBlank: true },
     )
-    // Hero chrome is present and the selected View slot remains absent.
+    // Hero chrome and the 2-deck session header are present while the selected View slot remains absent.
     const host = b.view.container.querySelector('[data-conversation-scroll]')
     const header = b.view.container.querySelector('header')
     expect(host).not.toBeNull()
     expect(header?.getAttribute('aria-hidden')).not.toBe('true')
     expect(b.view.getByTestId('view-conversation.session.header.corner')).toBeTruthy()
-    expect(b.view.queryByRole('tablist')).toBeNull()
-    expect(b.slotCalls).not.toContain('conversation.session.header.utilities')
-    expect(b.slotCalls).not.toContain('conversation.session.header.actions')
-    expect(b.view.getByText('今天要做什么？')).toBeTruthy()
-    expect(b.view.getByText(zh['hero.description'])).toBeTruthy()
+    expect(b.view.getByText('新会话')).toBeTruthy()
+    expect(b.view.getByText('未开始')).toBeTruthy()
+    expect(b.slotCalls).toContain('conversation.session.header.utilities')
+    expect(b.slotCalls).toContain('conversation.session.header.actions')
+    expect(b.slotCalls).toContain('conversation.session.header.agent')
+    expect(b.view.getByText('想做什么？')).toBeTruthy()
+    expect(b.view.getByText(/会在 .* 里读代码、改文件、跑命令/)).toBeTruthy()
     expect(b.view.queryByTestId('view-chat')).toBeNull()
     // The same machine-backed textarea is live in the hero, and the
     // persistence mirror stays bound (ConversationSession mounts chrome-hidden
@@ -658,7 +664,7 @@ describe('ConversationRoot resident composer', () => {
     // blank the column for the history round-trip.
     const root = b.view.container.querySelector('[data-phase]')
     expect(root?.getAttribute('data-phase')).toBe('hero')
-    expect(b.view.getByText('今天要做什么？')).toBeTruthy()
+    expect(b.view.getByText('想做什么？')).toBeTruthy()
     expect(b.view.getByRole('textbox')).toBeTruthy()
   })
 
@@ -717,7 +723,7 @@ describe('ConversationRoot resident composer', () => {
     await act(async () => { owner.onPick(wid('second')); await Promise.resolve() })
     expect(selectWorkspace).toHaveBeenCalledWith(wid('second'), undefined)
     expect(b.view.queryByText('Selected Folder')).toBeNull()
-    expect(b.view.getByText('one')).toBeTruthy()
+    expect(within(b.view.getByRole('button', { name: '选择工作区' })).getByText('one')).toBeTruthy()
   })
 
   it('blank session keeps the interactive picker chip (workspace switchable until the first message)', () => {

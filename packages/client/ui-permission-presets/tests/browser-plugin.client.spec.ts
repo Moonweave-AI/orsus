@@ -205,7 +205,7 @@ describe('ui-permission browser plugin', () => {
     expect(again.find(option => option.id === 'auto')?.detail)
       .toBe('Run without a sandbox after an experimental same-model review of every native tool call and PTC inner call.')
     // English built-ins use product labels; other kebab-case names title-case.
-    expect(again.map(option => option.label)).toEqual(['Ask first', 'Auto-accept edits', 'Full access', 'Auto review'])
+    expect(again.map(option => option.label)).toEqual(['Ask every time', 'Auto', 'Full access', 'Auto review'])
     expect(again.find(option => option.id === 'danger-full-access')?.confirmation).toEqual({
       title: 'Enable Full access?',
       description: accessEn['confirm.description'],
@@ -225,13 +225,13 @@ describe('ui-permission browser plugin', () => {
     })
     b.locale.setLocale('zh')
     const localized = await b.popup().options(proj, new AbortController().signal)
-    expect(localized.map(option => option.label)).toEqual(['先询问', '自动接受编辑', '完全访问', '自动审查'])
+    expect(localized.map(option => option.label)).toEqual(['每次询问', '自动判断', '完整权限', '自动审查'])
     expect(localized.find(option => option.id === 'danger-full-access')?.confirmation).toEqual({
-      title: '确认启用完全访问？',
+      title: '确认启用完整权限？',
       description: accessZh['confirm.description'],
       acknowledgeLabel: '我已了解风险，并愿意继续',
       cancelLabel: '取消',
-      confirmLabel: '启用完全访问',
+      confirmLabel: '启用完整权限',
     })
     b.setCatalog({ ...CATALOG, options: [
       { value: 'workspace-write', name: 'Project Files' },
@@ -325,6 +325,29 @@ describe('ui-permission browser plugin', () => {
     // An unmaterialized session throws before any submit.
     await expect(b.popup().onSelect({ id: 'read-only', label: 'read-only' }, { sessionId: sid('ghost') }))
       .rejects.toThrow(/not materialized/)
+  })
+
+  it('syncs bound Org Agent autonomy when picking read-only, workspace-write, auto, or danger-full-access', async () => {
+    const b = await bench()
+    const act = vi.fn(() => Promise.resolve({ ok: true }))
+    b.ctx.provide('workspaceStore' as never, {
+      all: (kind: string) => kind === 'session'
+        ? [{ id: 'work-1', sessionId: 's1', agent: 'agent-scout' }]
+        : [],
+      act,
+    } as never)
+    const proj = { sessionId: sid('s1') }
+    b.values.set(sid('s1'), { currentValue: 'workspace-write' })
+
+    await b.popup().onSelect({ id: 'read-only', label: 'read-only' }, proj)
+    await b.popup().onSelect({ id: 'workspace-write', label: 'workspace-write' }, proj)
+    await b.popup().onSelect({ id: 'auto', label: 'Auto review' }, proj)
+    await b.popup().onSelect({ id: 'danger-full-access', label: 'danger-full-access' }, proj)
+
+    expect(act).toHaveBeenCalledWith('setAutonomy', { agent: 'agent-scout', autonomy: 'ask' })
+    expect(act).toHaveBeenCalledWith('setAutonomy', { agent: 'agent-scout', autonomy: 'auto' })
+    expect(act).toHaveBeenCalledWith('setAutonomy', { agent: 'agent-scout', autonomy: 'full' })
+    expect(act).toHaveBeenCalledTimes(4)
   })
 
   it('disposal removes the decoration (HMR safety)', async () => {

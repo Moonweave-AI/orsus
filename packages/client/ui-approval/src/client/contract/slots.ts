@@ -58,12 +58,21 @@ export interface ApprovalPresentationRequest {
   readonly reason?: string
   /** Localized presentation copy; the audit reason remains unchanged. */
   readonly displayReason?: { readonly en: string; readonly [locale: string]: string }
+  /** Display name of the requesting Agent or Resident, when supplied. */
+  readonly actorName?: string
+  /** Plugin id governing the requested tool call, when supplied. */
+  readonly pluginId?: string
+  /** Capability or tool identifier requested, when supplied. */
+  readonly capability?: string
   /** Cancellation projected from the Host waterfall. */
   readonly signal?: AbortSignal
 }
 
 /** Decisions this interactive Client presentation can return. */
 export type ApprovalDecision = 'allowed-once' | 'rejected'
+
+/** Optional scope remembered when the user approves a pending request. */
+export type ApprovalGrantScope = 'once' | 'session' | 'always'
 
 let nextApprovalKey = 0
 
@@ -84,6 +93,12 @@ export class PendingApproval {
   readonly reason: string | undefined
   /** Localized presentation copy, when supplied by the asker. */
   readonly displayReason: ApprovalPresentationRequest['displayReason']
+  /** Display name of the requesting Agent or Resident, when supplied. */
+  readonly actorName: string | undefined
+  /** Plugin id governing the requested tool call, when supplied. */
+  readonly pluginId: string | undefined
+  /** Capability or tool identifier requested, when supplied. */
+  readonly capability: string | undefined
   /** Result returned by the Remote Event listener to the Host waterfall. */
   readonly result: Promise<ApprovalDecision>
 
@@ -106,6 +121,9 @@ export class PendingApproval {
     this.callId = request.callId
     this.reason = request.reason
     this.displayReason = request.displayReason
+    this.actorName = request.actorName
+    this.pluginId = request.pluginId
+    this.capability = request.capability
     const completion = Promise.withResolvers<ApprovalDecision>()
     this.result = completion.promise
     this.#resolve = completion.resolve
@@ -175,7 +193,7 @@ export class PendingApproval {
   }
 }
 
-/** Locale lookup supplied by the approval registration. */
+/** Locale lookup and optional scope-grant persistence supplied by the approval registration. */
 export interface ApprovalInjected {
   /**
    * Resolve requester-owned copy in the current UI language.
@@ -183,6 +201,12 @@ export interface ApprovalInjected {
    * @returns text for the active UI language.
    */
   resolveReason(reason: NonNullable<ApprovalPresentationRequest['displayReason']>): string
+  /**
+   * Optional callback that persists a session or permanent allowance / plugin grant before resolving `'allowed-once'`.
+   * @param pending - the pending approval being granted.
+   * @param scope - chosen persistent scope (`'session'` or `'always'`).
+   */
+  applyScopeGrant?(pending: PendingApproval, scope: Exclude<ApprovalGrantScope, 'once'>): Promise<void>
 }
 
 /** Full props of the approval composer takeover. */

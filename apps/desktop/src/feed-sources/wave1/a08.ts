@@ -1,7 +1,7 @@
 /** Desktop session feeds for wave 1 group a08. */
 import { defineFeedSource, type OpenCliFeedDescriptor } from '../../feed-descriptor.ts'
 
-const feedUserAgent = 'cantilune/0.0.1 (+https://github.com/deepseek-ai)'
+const feedUserAgent = 'Cantilune/1.0 (+https://cantilune.app)'
 
 function fields(value: unknown): Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {}

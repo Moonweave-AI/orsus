@@ -399,6 +399,25 @@ function assertValidHeaders(provider: string, headers: Readonly<Record<string, s
   }
 }
 
+/** Curated human-facing names for well-known public catalog providers. */
+const CURATED_DISPLAY_NAMES: Readonly<Record<string, string>> = {
+  openai: 'OpenAI',
+  deepseek: 'DeepSeek',
+  anthropic: 'Anthropic',
+  google: 'Google Gemini',
+  openrouter: 'OpenRouter',
+  xai: 'xAI',
+}
+
+/**
+ * Default display name for a provider route when no custom displayName is configured.
+ * @param provider - provider route id.
+ * @returns curated display name when known, otherwise the route id.
+ */
+export function defaultProviderDisplayName(provider: string): string {
+  return CURATED_DISPLAY_NAMES[provider] ?? provider
+}
+
 /**
  * Resolve scalar defaults and materialize each route's serviceable models.
  * Deferred catalog validation retains diagnostics without deleting configured
@@ -455,10 +474,9 @@ export function resolveProfiles(
     if (defaultInput.length === 0) {
       throw new Error(`llm-pi-ai: provider "${provider}" defaultInput must name at least one modality`)
     }
-    // The route key, not the installed provider's own name: the directory has
-    // always shown route keys, and a catalog route must not silently rename
-    // itself on every configuration surface just because it gained a profile.
-    const displayName = source.displayName ?? provider
+    // Curated display name when known, else route key, matching the directory
+    // so a catalog route keeps a stable name before and after gaining a profile.
+    const displayName = source.displayName ?? defaultProviderDisplayName(provider)
     let catalog: RouteCatalog | undefined
     let piProvider: Provider | undefined
     let catalogError: string | undefined

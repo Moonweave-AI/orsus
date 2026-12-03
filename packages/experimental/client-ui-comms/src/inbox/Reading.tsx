@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   lab, IconBranchOutlineRegular, IconChecklistOutlineRegular, IconInfoOutlineRegular, IconMessagesOutlineRegular,
   IconQuestionOutlineRegular, IconShieldOutlineRegular, IconWarningTriangleOutlineRegular, IconCloseOutlineRegular,
@@ -79,8 +79,8 @@ export function Reading({
   item, people, now, position, t, onAllow, onDeny, onAnswer, onRead, onSnooze, onDismiss, onRestore, onOpenSession, onDone, onClose, onStep,
 }: ReadingProps) {
   const [busy, setBusy] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   const [error, setError] = useState<string>()
-  const [reply, setReply] = useState('')
   const agent = people.get(item.agent)
   const open = item.status === 'open'
   const ack = isAck(item.kind)
@@ -92,9 +92,30 @@ export function Reading({
     setError(undefined)
     const outcome = await action
     setBusy(false)
-    if (!outcome.ok) setError(outcome.reason)
+    if (!outcome.ok) {
+      setError(outcome.reason)
+      setAttempt(n => n + 1)
+    }
     else if (leaves) onDone()
   }
+  const approvalLive = useRef({ open, kind: item.kind, id: item.id, repeatable: item.repeatable, busy, onAllow, onDeny, run })
+  approvalLive.current = { open, kind: item.kind, id: item.id, repeatable: item.repeatable, busy, onAllow, onDeny, run }
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent): void => {
+      const cur = approvalLive.current
+      if (!cur.open || cur.kind !== 'approval' || cur.busy) return
+      if (event.target instanceof Element && event.target.closest('input, textarea, [contenteditable="true"]') !== null) return
+      if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+        event.preventDefault()
+        void cur.run(cur.onAllow(cur.id, cur.repeatable ? 'session' : 'once'), true)
+      } else if (!event.metaKey && !event.ctrlKey && !event.altKey && (event.key === 'd' || event.key === 'D')) {
+        event.preventDefault()
+        void cur.run(cur.onDeny(cur.id), true)
+      }
+    }
+    document.addEventListener('keydown', onKey)
+    return () => { document.removeEventListener('keydown', onKey) }
+  }, [])
   const answerRow = (children: ReactNode): ReactNode => <div className={css.actions}>{children}</div>
   const decider = item.decidedBy === undefined ? undefined : personName(people, item.decidedBy, t)
   const first = position !== undefined && position[0] <= 1
@@ -105,7 +126,7 @@ export function Reading({
         <Icon size={14} /><span className={css.metaKind}>{kindLabel(item.kind, t)}</span>
         {risk !== undefined && open && <span className={css.st} data-v={RISK_TONE[risk]}>{riskLabel(risk, t)}</span>}
         {agent !== undefined && (
-          <span className={css.actor}><lab.Avatar kind="agent" name={agent.name} size={20} /><b>{personName(people, item.agent, t)}</b></span>
+          <span className={css.actor}><lab.Avatar kind="agent" name={agent.name} size={16} /><b>{personName(people, item.agent, t)}</b></span>
         )}
         <span className={css.caption}>{agoLabel(item.at, now, t)}</span>
         <span className={css.grow} />
@@ -117,7 +138,7 @@ export function Reading({
         <lab.IconButton icon={IconCloseOutlineRegular} label={t('closeReadingPane')} size="xs" onClick={onClose} />
       </div>
       <div className={css.metaRow}>
-        <lab.Button size="xs" v="ghost" onClick={() => { void run(onRead(item.id, !item.unread), false) }}>
+        <lab.Button size="xs" v="ghost" onClick={() => { void run(onRead(item.id, item.unread), false) }}>
           {item.unread ? t('markRead') : t('markUnread')}
         </lab.Button>
         {open && item.kind !== 'approval' && !snoozed && (
@@ -153,48 +174,77 @@ export function Reading({
 
       {open && item.kind === 'approval' && (
         <div className={css.dp}>
-          <ApprovalCard item={item} agent={agent} t={t} busy={busy}
-            onAllow={(scope) => { void run(onAllow(item.id, scope), true) }} onDeny={() => { void run(onDeny(item.id), true) }} />
+          <ApprovalCard
+            key={attempt}
+            item={item}
+            agent={agent}
+            t={t}
+            busy={busy}
+            globalKeys={false}
+            onAllow={(scope) => {
+              if (!busy) void run(onAllow(item.id, scope), true)
+            }}
+            onDeny={() => {
+              if (!busy) void run(onDeny(item.id), true)
+            }}
+          />
         </div>
       )}
-      {open && (item.kind === 'decision' || item.kind === 'review') && answerRow(
-        <>
-          <lab.Button v="primary" icon={IconCheckOutlineRegular} {...(busy ? { s: 'disabled' as const } : {})}
-            onClick={() => { void run(onAnswer(item.id, { choice: 'approved' }), true) }}>
-            {item.kind === 'review' ? t('accept') : t('yesGoAhead')}
-          </lab.Button>
-          <lab.Button {...(busy ? { s: 'disabled' as const } : {})} onClick={() => { void run(onAnswer(item.id, { choice: 'rejected' }), true) }}>
-            {item.kind === 'review' ? t('requestChanges') : t('noHoldOff')}
-          </lab.Button>
-        </>,
+      {open && (item.kind === 'decision' || item.kind === 'review') && (
+        <div className={css.dp}>
+          <lab.DecisionPanel
+            header={false}
+            kindLabel={kindLabel(item.kind, t)}
+            answerStyle="buttons"
+            options={[
+              { id: 'approved', label: item.kind === 'review' ? t('accept') : t('yesGoAhead'), recommended: true },
+              { id: 'rejected', label: item.kind === 'review' ? t('requestChanges') : t('noHoldOff'), decline: true },
+            ]}
+            onChoose={(option) => {
+              if (!busy) void run(onAnswer(item.id, { choice: option.id }), true)
+            }}
+          />
+        </div>
       )}
       {open && item.kind === 'question' && (
         <div className={css.questions}>
-          {item.questions.map(question => (
-            <div key={question.id} className={css.question}>
-              {question.header !== undefined && <span className={css.caption}>{question.header}</span>}
-              <div className={css.strong}>{question.question}</div>
-              {question.detail !== undefined && <p className={css.caption}>{question.detail}</p>}
-              <div className={css.options}>
-                {question.options.map(option => (
-                  <lab.Button key={option.label} size="sm" {...(busy ? { s: 'disabled' as const } : {})}
-                    onClick={() => { void run(onAnswer(item.id, { choice: option.label }), true) }}>{option.label}</lab.Button>
-                ))}
+          {item.questions.length === 0
+            ? (
+              <lab.DecisionPanel
+                header={false}
+                kindLabel={kindLabel(item.kind, t)}
+                answerStyle="list"
+                options={[]}
+                freeText={{ placeholder: t('writeYourAnswer') }}
+                onChoose={(_option, extra) => {
+                  if (!busy && extra?.text !== undefined) void run(onAnswer(item.id, { text: extra.text }), true)
+                }}
+              />
+            )
+            : item.questions.map(question => (
+              <div key={question.id} className={css.question}>
+                {question.header !== undefined && <span className={css.caption}>{question.header}</span>}
+                <div className={css.strong}>{question.question}</div>
+                {question.detail !== undefined && <p className={css.caption}>{question.detail}</p>}
+                <lab.DecisionPanel
+                  header={false}
+                  kindLabel={kindLabel(item.kind, t)}
+                  answerStyle="list"
+                  options={question.options.map((option, idx) => ({
+                    id: option.label,
+                    label: option.label,
+                    desc: option.description,
+                    recommended: idx === 0,
+                  }))}
+                  freeText={{ placeholder: t('writeYourAnswer') }}
+                  onChoose={(option, extra) => {
+                    if (busy) return
+                    if (extra?.text !== undefined) void run(onAnswer(item.id, { text: extra.text }), true)
+                    else void run(onAnswer(item.id, { choice: option.label }), true)
+                  }}
+                />
               </div>
-            </div>
-          ))}
-          <form className={css.reply} onSubmit={(event) => {
-            event.preventDefault()
-            if (reply.trim() !== '') void run(onAnswer(item.id, { text: reply.trim() }), true)
-          }}>
-            <div className={css.grow}>
-              <lab.Field label={t('answer')}>
-                <input className={css.input} value={reply} placeholder={t('writeYourAnswer')}
-                  onChange={(event) => { setReply(event.target.value) }} />
-              </lab.Field>
-            </div>
-            <lab.Button v="primary" type="submit" {...(reply.trim() === '' || busy ? { s: 'disabled' as const } : {})}>{t('send')}</lab.Button>
-          </form>
+            ))}
         </div>
       )}
       {open && item.kind === 'failure' && answerRow(

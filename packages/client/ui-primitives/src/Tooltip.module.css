@@ -1,4 +1,4 @@
-/* v3 Tooltip: inverted ink bubble r6, 12/16, no shadow; 160ms fade. Placement transforms come from data-side. */
+/* Tooltip bubble: high-contrast dark surface with hairline border and crisp shadow. Placement transforms come from data-side. */
 .bubble {
   display: inline-flex;
   align-items: center;
@@ -9,10 +9,11 @@
   width: max-content;
   max-width: min(320px, 50vw);
   padding: 5px 9px;
-  border-radius: var(--dsw-radius-sm);
+  border: 1px solid var(--dsw-alias-tooltip-border, rgb(255 255 255 / 12%));
+  border-radius: var(--dsw-radius-6);
   box-shadow: var(--dsx-sh-md);
   background: var(--dsw-alias-tooltip-bg);
-  color: var(--dsw-alias-label-primary-inverted);
+  color: var(--dsw-alias-tooltip-fg, var(--dsw-alias-label-primary-inverted));
   font: var(--dsx-type-meta-strong);
   font-weight: 500;
   white-space: pre-line;
@@ -30,6 +31,10 @@
 
 .bubble[data-side='right'] {
   transform: translateY(-50%);
+}
+
+.bubble[data-side='left'] {
+  transform: translate(-100%, -50%);
 }
 
 .bubble[data-side='bottom'] {

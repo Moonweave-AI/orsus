@@ -37,8 +37,8 @@ import type { SessionId } from '@moonweaveai/dsh-session/types'
 import type {} from './contract/slots.ts'
 import { GuideBody, type GuideInjected } from './tabs/guide/GuideBody.tsx'
 import { GuideTitle } from './tabs/guide/GuideTitle.tsx'
-import { ExpandButton } from './shell/ExpandButton.tsx'
 import { RightbarSeat, type SidebarRightInjected } from './shell/SidebarRight.tsx'
+import { SidebarRightChrome, type SidebarRightChromeInjected } from './shell/SidebarRightChrome.tsx'
 import { closeWithPaneFocus, openWithPaneFocus } from './shell/close-focus.ts'
 import { RightbarRoot, type RightbarRootInjected } from './shell/RightbarRoot.tsx'
 import { SidebarSessionViews } from './session-views.ts'
@@ -54,6 +54,7 @@ import { defaultSeed } from './contract/seed.ts'
 
 export type { SidebarRightTarget } from './focus.ts'
 export type { RightbarSeatProps, SidebarRightInjected, SidebarRightPresentation } from './shell/SidebarRight.tsx'
+export type { SidebarRightChromeInjected, SidebarRightChromeProps } from './shell/SidebarRightChrome.tsx'
 export type { GuideBodyProps, GuideInjected } from './tabs/guide/GuideBody.tsx'
 export type { ExpandButtonProps } from './shell/ExpandButton.tsx'
 export type { SidebarRightState, SurfaceState } from './stores.ts'
@@ -151,6 +152,7 @@ export function apply(ctx: ClientContext): void {
   // The automatic fullscreen rule as the seats last rendered it: the frame
   // hands them its width as owner props, and every seat reports the same rule.
   let autoFullscreen = false
+  const expandedState = createSnapshotStore<boolean>(false)
   const { controller, adopt, forget, show, measure } = createSidebarRightController(
     tabs,
     (address, signal) => { ctx.resources.pin(address, signal) },
@@ -159,15 +161,17 @@ export function apply(ctx: ClientContext): void {
       openWithFocus: (sessionId, open) => { openWithPaneFocus(document, sessionId, open) },
       closeWithFocus: (sessionId, paneId, close) => { closeWithPaneFocus(document, sessionId, paneId, close) },
     },
+    () => {
+      const next = controller.isExpanded()
+      if (expandedState.getSnapshot() !== next) expandedState.set(next)
+    },
   )
-  // The Session on screen: the selected one while the Conversation fills the
-  // main column. Both sources notify before React renders their change, so the
-  // service names the arriving Session before any component of that commit
-  // reads it, and its seat mints the Session's store in the same render.
+  // Keep the selected Session mounted across every workspace panel so the
+  // persistent right-sidebar chrome and overview workbench remain operable on all pages.
   ctx.effect(() => {
     const sync = (): void => {
       const selected = views.source.getSnapshot().find(view => view.selected)
-      show(layout.panelInfo.getSnapshot().activePanelId === null || assistant.getSnapshot().open ? selected?.sessionId : undefined)
+      show(selected?.sessionId)
     }
     const unsubscribeViews = views.source.subscribe(sync)
     const unsubscribePanel = layout.panelInfo.subscribe(sync)
@@ -204,8 +208,13 @@ export function apply(ctx: ClientContext): void {
     // use the latest adoption for that Session.
     const adoptions = new Map<SessionId, () => void>()
     const adoptedActions = new Map<SessionId, ReturnType<typeof handle.create>['actions']>()
+    let pendingExpandSession: SessionId | undefined
     let pendingAssistantOpen: SessionId | undefined
     const commitAssistantOpen = (sessionId: SessionId): void => {
+      if (pendingExpandSession === sessionId) {
+        pendingExpandSession = undefined
+        adoptedActions.get(sessionId)?.setExpanded(sessionId, true)
+      }
       if (pendingAssistantOpen !== sessionId) return
       pendingAssistantOpen = undefined
       const current = assistant.getSnapshot()
@@ -284,16 +293,46 @@ export function apply(ctx: ClientContext): void {
         }),
       }, RightbarSeat)
     })
-    // The expand button shares the panel's store: it only needs to know whether
-    // the panel is expanded, and to ask for it to be. The header's corner seat
-    // is its own place, past the utilities, so showing and hiding it moves
-    // nothing else in the row.
-    const disposeExpand = ctx.slots.inject('conversation.session.header.corner', () => ctx.slots.register({
-      name: 'conversation.session.header.corner',
+    // Persistent top-right chrome cluster in shell.overlay keeps the right-sidebar
+    // toggle and its leading workbench triggers at invariant viewport coordinates.
+    const toggleFromChrome = async (): Promise<void> => {
+      const mountedId = controller.mounted.getSnapshot()
+      if (mountedId !== undefined && adoptedActions.has(mountedId)) {
+        controller.toggleExpanded()
+        return
+      }
+      const existing = ctx.uiSession.adapter.current.getSnapshot().key as SessionId | undefined
+        ?? ctx.sessions.list.getSnapshot().ids[0]
+      const workspaceId = ctx.workspaces.list.getSnapshot().items[0]?.workspaceId
+      const sessionId = existing ?? await ctx.sessions.create(workspaceId === undefined ? {} : { workspaceId })
+      pendingExpandSession = sessionId
+      views.select(sessionId)
+      if (adoptedActions.has(sessionId)) {
+        pendingExpandSession = undefined
+        adoptedActions.get(sessionId)?.setExpanded(sessionId, true)
+      }
+    }
+    const leftCollapsedState = {
+      getSnapshot: () => ctx.layout.panelInfo.getSnapshot().sidebarCollapsed === true,
+      subscribe: (listener: () => void) => ctx.layout.panelInfo.subscribe(listener),
+    }
+    const disposeChrome = ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+      name: 'shell.overlay',
+      id: 'sidebar.right.chrome',
       locale: NS,
-      store,
-      inject: () => ({ hooks: { shortcuts: ctx.shortcuts.catalog } }),
-    }, ExpandButton))
+      children: {
+        'sidebar.right.chrome.leading': { kind: 'list', scope: 'root' },
+      },
+      inject: (): SidebarRightChromeInjected => ({
+        toggleLeftSidebar: () => { ctx.layout.toggleSidebar() },
+        toggleSidebar: toggleFromChrome,
+        hooks: {
+          leftCollapsed: leftCollapsedState,
+          expanded: expandedState,
+          shortcuts: ctx.shortcuts.catalog,
+        },
+      }),
+    }, SidebarRightChrome))
     // Stage two for the guide: it declares the chain child it hosts and reads
     // the registry's entry boxes, which an ordinary type has no reason to do.
     const guideInjected: GuideInjected = {
@@ -374,7 +413,7 @@ export function apply(ctx: ClientContext): void {
     const disposeAssistantOpener = controller.registerAssistantOpener(openAssistant)
     const disposeLauncher = ctx.slots.inject('shell.topbar', () => ctx.slots.register({
       name: 'shell.topbar', id: 'sidebar.assistant', locale: NS,
-      inject: () => ({ openAssistant: () => controller.openAssistant(), hooks: { shortcuts: ctx.shortcuts.catalog } }),
+      inject: () => ({ openAssistant: () => controller.openAssistant(), hooks: { shortcuts: ctx.shortcuts.catalog, assistant } }),
     }, AssistantLauncher))
     const disposeGuideTitle = ctx.slots.inject('sidebar.right.pane.tab.title', () => ctx.slots.register(
       { name: 'sidebar.right.pane.tab.title', key: GUIDE_ID },
@@ -389,7 +428,7 @@ export function apply(ctx: ClientContext): void {
       disposeAssistant()
       disposeGuideTitle()
       disposeGuide()
-      disposeExpand()
+      disposeChrome()
       disposeSeat()
       for (const dispose of disposeTypes.reverse()) dispose()
       for (const release of adoptions.values()) release()

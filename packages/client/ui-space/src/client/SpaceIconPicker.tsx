@@ -118,6 +118,8 @@ export function SpaceIconValue({ value, size = 20 }: { readonly value: string | 
   }
   if (value.startsWith('data:image/') || /^https?:\/\//.test(value))
     return <img className={css.image} src={value} alt="" width={size} height={size} />
+  if (/^[a-z][a-z0-9-]*$/.test(value))
+    return <IconDeliverDocRegular size={size} />
   return <span className={css.emoji} style={{ fontSize: size }}>{value}</span>
 }
 

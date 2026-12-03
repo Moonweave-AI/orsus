@@ -39,7 +39,12 @@ describe('http executor', () => {
       resolveCredential: () => Promise.resolve('secret-token'),
     })
     await authed.built.run(call, context())
-    expect(authed.seen[0]?.headers).toMatchObject({ authorization: 'Bearer secret-token' })
+    expect(authed.seen[0]?.headers).toMatchObject({ authorization: 'Bearer secret-token', 'content-type': 'text/plain; charset=utf-8' })
+    const jsonCall = executor({ allowedHosts: ['*'], maxBodyBytes: 200 })
+    await expect(jsonCall.built.run({
+      kind: 'http', method: 'POST', url: 'https://any-api.example.org/send', body: JSON.stringify({ msgtype: 'text', text: { content: 'hi' } }),
+    }, context())).resolves.toBe('HTTP 200 pong')
+    expect(jsonCall.seen[0]?.headers).toMatchObject({ 'content-type': 'application/json; charset=utf-8' })
     await expect(executor({ allowedHosts: ['example.com'], fetch: ((_url, _init) => Promise.resolve(new Response('no', { status: 503 }))) }).built.run({ kind: 'http', method: 'GET', url: 'http://example.com/x' }, context())).rejects.toThrow(/HTTP 503/)
   })
 

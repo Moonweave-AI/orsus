@@ -1,7 +1,7 @@
 /** Account settings renders safe Host state and explicit login actions. */
 import { useState } from 'react'
 import { Button, Modal } from '@moonweaveai/dsh-client-ui-primitives'
-import type { AccountDetails, AccountOAuthProvider, AccountView, SignInAttemptId } from '@moonweaveai/dsh-cantilune-account/types'
+import type { AccountDetails, AccountOAuthProvider, AccountView, ConfigureOAuthClientInput, SignInAttemptId } from '@moonweaveai/dsh-cantilune-account/types'
 import type { PropsRuntime, PropsLocale, InjectFace, HostObservable } from '@moonweaveai/dsh-client-ui-slots'
 import type { ThemeSnapshot } from '@moonweaveai/dsh-client-ui-theme/client'
 import type { PlatformPages } from './platform-pages.ts'
@@ -12,7 +12,7 @@ import type { AccountAvatarSnapshot } from './account-avatar.ts'
 import { authorizeUrlWithTheme } from './authorize-url.ts'
 import { formatBalance } from './formatBalance.ts'
 import type { BonusNotice } from './bonus-notices.ts'
-import { ProfileHome } from './ProfileHome.tsx'
+import { ProfileHome, SpaceMemberProfileCard } from './ProfileHome.tsx'
 import { SignOutDialog } from './SignOutDialog.tsx'
 import { UsageBoard } from './UsageBoard.tsx'
 import type { UsageReport } from './usage-view.ts'
@@ -41,6 +41,13 @@ export interface AccountSnapshot {
    * True on Desktop until shell.overlay reports visibility, false in browsers; Desktop layouts must render that slot.
    */
   desktopOnboardingVisible?: boolean
+  /** Verified Space member profile when signed in to a local Space. */
+  spaceProfile?: {
+    readonly name: string
+    readonly email: string
+    readonly verified?: boolean
+    readonly role: 'owner' | 'admin' | 'member'
+  } | null
 }
 
 /** Host operations injected into the Cordis-free account component. */
@@ -69,8 +76,6 @@ export interface AccountSectionInjected {
   refreshAccount: () => Promise<void>
   /** Open the external support questionnaire with the account, build and environment sampled by this click. */
   contactUs: () => void
-  /** Open the Customize page; absent while no Customize panel is registered. */
-  openCustomize?: () => void
   /** Open or dismiss the login dialog. */
   showLogin: (visible: boolean) => void
   /** Show the email form again after a failed explicit sign-in. */
@@ -91,6 +96,14 @@ export interface AccountSectionInjected {
   recovery: PasswordRecoveryActions
   /** @param provider - external account provider. @param intent - create an account or enter one. */
   startOAuth: (provider: AccountOAuthProvider, intent: 'login' | 'register') => Promise<void>
+  /** Persist runtime OAuth client credentials on this Host. */
+  configureOAuthProvider?: (input: ConfigureOAuthClientInput) => Promise<void>
+  /** Save OAuth credentials and immediately start the provider flow inside the same browser click gesture. */
+  configureAndStartOAuth?: (input: ConfigureOAuthClientInput, intent: 'login' | 'register') => Promise<void>
+  /** Verify a live Google or GitHub token directly against the provider API and sign in. */
+  signInWithVerifiedToken?: (provider: 'google' | 'github', token: string) => Promise<void>
+  /** Start GitHub Device Authorization Flow. */
+  startDeviceFlow?: (provider: 'github', clientId?: string) => Promise<void>
   /** @param id - attempt to cancel. @returns after cancellation or an already-admitted commit. */
   cancel: (id: SignInAttemptId) => Promise<void>
   /** @returns whether a running task currently uses the account token. */
@@ -113,7 +126,9 @@ export function AccountSection({
   t, useAccount, useTheme, showLogin, cancel, avatarFailed, loadUsage, updateProfile,
   fullPage, signOut, hasRunningAccountTasks, openPlatformPage, refreshAccount, bonusNoticeShown, bonusNoticeDismissed,
 }: AccountSectionProps) {
-  const { view: state, details, avatar, failed: streamFailed, notices, onboarding, desktopOnboardingVisible } = useAccount(value => value)
+  const {
+    view: state, details, avatar, failed: streamFailed, notices, onboarding, desktopOnboardingVisible, spaceProfile,
+  } = useAccount(value => value)
   const colorScheme = useTheme(snapshot => snapshot.active.colorScheme)
   const [failed, setFailed] = useState(false)
   const [signOutImpact, setSignOutImpact] = useState<boolean | 'unknown'>()
@@ -133,8 +148,19 @@ export function AccountSection({
     : attempt?.phase === 'expired' ? t('expired')
       : active ? t(attempt.phase === 'initializing' ? 'initializing' : attempt.phase === 'waiting-browser' ? 'waiting' : 'completing')
         : signedIn ? profile?.contact ?? t(details?.profile === undefined ? 'loading' : 'profileUnavailable') : t('signInDescription')
-  if (!signedIn && !active) return (
-    <section className={css.signedOut} aria-label={t('nav')}>
+  if (!signedIn && !active) {
+    const memberCard = spaceProfile == null ? null : (
+      <SpaceMemberProfileCard
+        member={{
+          name: spaceProfile.name,
+          email: spaceProfile.email,
+          ...(spaceProfile.verified === undefined ? {} : { verified: spaceProfile.verified }),
+          role: spaceProfile.role === 'owner' ? t('roleOwner') : spaceProfile.role === 'admin' ? t('roleAdmin') : t('roleMember'),
+        }}
+        t={t}
+      />
+    )
+    const signInCard = (
       <div className={css.signedOutContent}>
         <div className={css.signedOutCopy}>
           <span className={css.signedOutTitle}>{t('settingsSignedOutTitle')}</span>
@@ -145,8 +171,21 @@ export function AccountSection({
         <Button variant="primary" className={css.signInButton} disabled={busy || state === undefined}
           onClick={() => { showLogin(true) }}>{t('signIn')}</Button>
       </div>
-    </section>
-  )
+    )
+    if (memberCard !== null) {
+      return (
+        <section className={css.section} aria-label={t('nav')}>
+          {memberCard}
+          <div className={css.signedOut}>{signInCard}</div>
+        </section>
+      )
+    }
+    return (
+      <section className={css.signedOut} aria-label={t('nav')}>
+        {signInCard}
+      </section>
+    )
+  }
   const showProfile = signedIn && !active
   const bonus = !onboarding && !desktopOnboardingVisible ? notices?.[0] : undefined
   const balance = details?.balance
@@ -168,10 +207,16 @@ export function AccountSection({
         </div>
       </div>}
       {active && <div className={css.actions}>
-        {attempt.authorizeUrl && <a className={css.linkButton} href={authorizeUrlWithTheme(attempt.authorizeUrl, colorScheme)}
-          target="_blank" rel="noreferrer">
-          {t('open')}
-        </a>}
+        {attempt.authorizeUrl && (
+          <a
+            className={css.linkButton}
+            href={authorizeUrlWithTheme(attempt.authorizeUrl, colorScheme, state?.links.usageUrl)}
+            target="_blank"
+            rel="noreferrer"
+          >
+            {t('open')}
+          </a>
+        )}
         <Button variant="outline" disabled={busy || attempt.phase === 'committing'}
           onClick={() => { void run(() => cancel(attempt.id)) }}>{t('cancel')}</Button>
       </div>}
@@ -215,9 +260,14 @@ export function AccountSection({
             <span className={css.rowTitle}>{t('sessionRowTitle')}</span>
             <span className={css.rowDescription}>{t('signOutRowDescription')}</span>
           </div>
-          <Button variant="outline" size="sm" disabled={busy} onClick={() => {
-            void run(async () => { setSignOutImpact(await hasRunningAccountTasks().catch(() => 'unknown' as const)) })
-          }}>{t('signOut')}</Button>
+          <div className={css.actions}>
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => { showLogin(true) }}>
+              {t('switchAccount')}
+            </Button>
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => {
+              void run(async () => { setSignOutImpact(await hasRunningAccountTasks().catch(() => 'unknown' as const)) })
+            }}>{t('signOut')}</Button>
+          </div>
         </div>}
         {signOutImpact !== undefined && <SignOutDialog running={signOutImpact} signOut={signOut}
           close={() => { setSignOutImpact(undefined) }} t={t} />}

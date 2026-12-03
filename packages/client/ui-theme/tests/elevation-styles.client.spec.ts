@@ -64,11 +64,11 @@ describe('elevation tokens', () => {
       .filter(rule => rule.selectors.includes(selector))
       .flatMap(rule => rule.declarations)
       .findLast(([property]) => property === token)?.[1]
-    expect(value('body')).toBe('rgba(250, 250, 255, 0.58)')
-    expect(value('body[data-ds-dark-theme]')).toBe('rgba(67, 66, 62, 0.45)')
+    expect(value('body')).toBe('rgba(255, 255, 255, 0.78)')
+    expect(value('body[data-ds-dark-theme]')).toBe('rgba(24, 24, 28, 0.78)')
     expect(value('body', '--dsw-specific-menu')).toBe('var(--dsw-menu-surface-fill)')
-    expect(value("html[data-platform='darwin'] body", '--dsw-specific-menu')).toBe('rgba(250, 250, 255, 0.94)')
-    expect(value("html[data-platform='darwin'] body[data-ds-dark-theme]", '--dsw-specific-menu')).toBe('rgba(46, 45, 42, 0.94)')
+    expect(value("html[data-platform='darwin'] body", '--dsw-specific-menu')).toBe('rgba(255, 255, 255, 0.94)')
+    expect(value("html[data-platform='darwin'] body[data-ds-dark-theme]", '--dsw-specific-menu')).toBe('rgba(24, 24, 28, 0.94)')
   })
 })
 

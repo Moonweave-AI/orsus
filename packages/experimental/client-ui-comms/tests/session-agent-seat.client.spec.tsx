@@ -1,0 +1,377 @@
+// @vitest-environment jsdom
+/** Tests for SessionAgentSeat: reactive workspace agent picker, hero heading/brand mark, header agent, and bindSessionAgent persistence. */
+
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act as reactAct, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { lab } from '@moonweaveai/dsh-client-ui-primitives'
+import { EntityId } from '@moonweaveai/dsh-experimental-workspace-domain/types'
+import type { KindView, WorkspaceStore } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
+import type { SessionSummary } from '@moonweaveai/dsh-api-session-controller/client'
+import type { SessionId } from '@moonweaveai/dsh-session/types'
+import type { PersonEntity, SessionEntity } from '../src/kinds.ts'
+import { en } from '../src/session/locales.ts'
+import {
+  BUILTIN_SESSION_AGENT_ID, createSessionAgentSelectionStore, resolveSessionAgent,
+  SessionAssistantIdentity, SessionHeaderAgent, SessionHeroBrandMark, SessionHeroHeading, WorkspaceAgentChip,
+} from '../src/session/SessionAgentSeat.tsx'
+import { SessionChrome, type SessionChromeProps } from '../src/session/SessionChrome.tsx'
+import type { SessionTranslate } from '../src/session/translate.ts'
+
+afterEach(cleanup)
+
+const t: SessionTranslate = ((key: keyof typeof en, params?: Record<string, string | number>) => {
+  let out: string = en[key]
+  if (params !== undefined) {
+    for (const [k, v] of Object.entries(params)) out = out.replaceAll(`{${k}}`, String(v))
+  }
+  return out
+}) as SessionTranslate
+
+const people: readonly PersonEntity[] = [
+  { id: EntityId('me'), rev: 1, kind: 'human', name: 'Chika', status: 'active', self: true },
+  { id: EntityId('atlas'), rev: 1, kind: 'agent', name: 'Atlas', status: 'active', self: false },
+  { id: EntityId('scout'), rev: 1, kind: 'agent', name: 'Scout', status: 'active', self: false },
+  { id: EntityId('gone'), rev: 1, kind: 'agent', name: 'Gone', status: 'retired', self: false },
+]
+
+describe('SessionAgentSeat', () => {
+  it('switches workspace agents reactively across hero chip, heading, brand mark, and header and persists bindSessionAgent', () => {
+    const act = vi.fn(async () => ({ ok: true as const, value: 'ses_1' }))
+    const storeStub = { act } as never as WorkspaceStore
+    const selection = createSessionAgentSelectionStore(storeStub)
+    const workSessionsView: KindView<SessionEntity> = { status: 'ready', refreshing: false, items: [], byId: new Map() }
+    const useWorkSessions = <T,>(select: (view: KindView<SessionEntity>) => T): T => select(workSessionsView)
+    const usePeople = <T,>(select: (items: readonly PersonEntity[]) => T): T => select(people)
+    const sessionId = 'prod-1' as SessionId
+
+    render(
+      <div>
+        <SessionHeroBrandMark size={48} sessionId={sessionId} useWorkSessions={useWorkSessions}
+          usePeople={usePeople} selection={selection} t={t} />
+        <SessionHeroHeading sessionId={sessionId} workspace="acme/web" useWorkSessions={useWorkSessions}
+          usePeople={usePeople} selection={selection} t={t} />
+        <WorkspaceAgentChip sessionId={sessionId} useWorkSessions={useWorkSessions} usePeople={usePeople}
+          selection={selection} t={t} />
+        <SessionHeaderAgent sessionId={sessionId} isBlank useWorkSessions={useWorkSessions}
+          usePeople={usePeople} selection={selection} t={t} />
+      </div>,
+    )
+
+    expect(screen.getByRole('heading', { name: 'What should Atlas work on?' })).toBeTruthy()
+    expect(screen.getByText(/Atlas reads code, edits files and runs commands in acme\/web/)).toBeTruthy()
+
+    const triggers = screen.getAllByRole('button', { name: 'Choose agent' })
+    fireEvent.click(triggers[0] as HTMLElement)
+    expect(screen.queryByRole('menuitemradio', { name: /Gone/ })).toBeNull()
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /Scout/ }))
+
+    expect(act).toHaveBeenCalledWith('bindSessionAgent', { sessionId: 'prod-1', agent: 'scout' })
+    expect(screen.getByRole('heading', { name: 'What should Scout work on?' })).toBeTruthy()
+    expect(screen.getByText(/Scout reads code, edits files and runs commands in acme\/web/)).toBeTruthy()
+  })
+
+  it('does not misleadingly display an unbound default agent in SessionHeaderAgent for non-blank sessions', () => {
+    const act = vi.fn(async () => ({ ok: true as const, value: 'ses_2' }))
+    const storeStub = { act } as never as WorkspaceStore
+    const selection = createSessionAgentSelectionStore(storeStub)
+    const emptySessions: KindView<SessionEntity> = { status: 'ready', refreshing: false, items: [], byId: new Map() }
+    const useEmpty = <T,>(select: (view: KindView<SessionEntity>) => T): T => select(emptySessions)
+    const usePeople = <T,>(select: (items: readonly PersonEntity[]) => T): T => select(people)
+    const sessionId = 'ordinary-session' as SessionId
+
+    expect(resolveSessionAgent(new Map(), sessionId, [], people, { fallbackToFirst: false })).toBeUndefined()
+
+    const { container } = render(
+      <SessionHeaderAgent sessionId={sessionId} isBlank={false} useWorkSessions={useEmpty}
+        usePeople={usePeople} selection={selection} t={t} />,
+    )
+    expect(container.textContent).toBe('')
+
+    cleanup()
+    const boundSessions: KindView<SessionEntity> = {
+      status: 'ready',
+      refreshing: false,
+      items: [{ id: EntityId('w1'), rev: 1, title: 'Bound work', agent: 'scout', status: 'running', created: 1, sessionId }],
+      byId: new Map(),
+    }
+    const useBound = <T,>(select: (view: KindView<SessionEntity>) => T): T => select(boundSessions)
+    render(
+      <SessionHeaderAgent sessionId={sessionId} isBlank={false} useWorkSessions={useBound}
+        usePeople={usePeople} selection={selection} t={t} />,
+    )
+    expect(screen.getByText('Scout')).toBeTruthy()
+  })
+
+  it('falls back to live animated Atlas in a 0-agent Space, offers Create workspace agent, and avoids binding the builtin id', () => {
+    const act = vi.fn(async () => ({ ok: true as const, value: 'ses_3' }))
+    const onOpenPeople = vi.fn()
+    const storeStub = { act } as never as WorkspaceStore
+    const selection = createSessionAgentSelectionStore(storeStub)
+    const emptySessions: KindView<SessionEntity> = { status: 'ready', refreshing: false, items: [], byId: new Map() }
+    const useEmpty = <T,>(select: (view: KindView<SessionEntity>) => T): T => select(emptySessions)
+    const useOnlyHuman = <T,>(select: (items: readonly PersonEntity[]) => T): T => select([people[0] as PersonEntity])
+    const sessionId = 'fresh-session' as SessionId
+
+    const { container } = render(
+      <div>
+        <SessionHeroBrandMark size={48} sessionId={sessionId} useWorkSessions={useEmpty}
+          usePeople={useOnlyHuman} selection={selection} onOpenPeople={onOpenPeople} t={t} />
+        <SessionHeroHeading sessionId={sessionId} workspace="Default workspace" useWorkSessions={useEmpty}
+          usePeople={useOnlyHuman} selection={selection} t={t} />
+        <WorkspaceAgentChip sessionId={sessionId} useWorkSessions={useEmpty} usePeople={useOnlyHuman}
+          selection={selection} onOpenPeople={onOpenPeople} t={t} />
+        <SessionHeaderAgent sessionId={sessionId} isBlank useWorkSessions={useEmpty} usePeople={useOnlyHuman}
+          selection={selection} onOpenPeople={onOpenPeople} t={t} />
+      </div>,
+    )
+
+    expect(container.querySelector('[data-hero-agent="__builtin_atlas__"] [data-bot-live="true"]')).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'What should Atlas work on?' })).toBeTruthy()
+    const triggers = screen.getAllByRole('button', { name: 'Choose agent' })
+    expect(triggers.length).toBe(2)
+
+    fireEvent.click(triggers[0] as HTMLElement)
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /Atlas/ }))
+    expect(act).not.toHaveBeenCalled()
+
+    fireEvent.click(triggers[1] as HTMLElement)
+    fireEvent.click(screen.getByRole('menuitem', { name: /Create workspace agent/ }))
+    expect(onOpenPeople).toHaveBeenCalledOnce()
+  })
+
+  it('renders SessionAssistantIdentity once per assistant run and reflects live tool/thinking activity from SessionChrome', () => {
+    const act = vi.fn(async () => ({ ok: true as const, value: 'ses_4' }))
+    const storeStub = { act } as never as WorkspaceStore
+    const selection = createSessionAgentSelectionStore(storeStub)
+    const sessionId = 'active-session' as SessionId
+    const emptySessions: KindView<SessionEntity> = { status: 'ready', refreshing: false, items: [], byId: new Map() }
+    const useEmpty = <T,>(select: (view: KindView<SessionEntity>) => T): T => select(emptySessions)
+    const usePeople = <T,>(select: (items: readonly PersonEntity[]) => T): T => select(people)
+
+    lab.setAgentActivity('atlas', 'idle')
+    const makeChromeProps = (
+      running: boolean,
+      runningCalls: readonly { readonly callId: string; readonly name: string }[],
+    ): SessionChromeProps => ({
+      sessionId,
+      act: act as never,
+      selection,
+      t,
+      useSession: <T,>(select: (s: { readonly blank: boolean }) => T) => select({ blank: false }),
+      useSessions: <T,>(select: (s: { readonly byId: Readonly<Record<SessionId, SessionSummary>> }) => T) => select({
+        byId: {
+          [sessionId]: { id: sessionId, displayTitle: 'Active', running, retainedBy: {}, blank: false, updatedAt: 1000 },
+        },
+      }),
+      useProjection: () => undefined,
+      useConversation: <T,>(select: (s: { readonly views: { readonly get: (target: string) => unknown } }) => T) => select({
+        views: { get: (target: string) => (target === 'chat' ? { legacy: { nodes: [], runningCalls } } : undefined) },
+      }),
+      useWorkSessions: useEmpty,
+      useCheckpoints: <T,>(select: (items: readonly never[]) => T) => select([]),
+      useAllowances: <T,>(select: (items: readonly never[]) => T) => select([]),
+      usePeople,
+    } as never as SessionChromeProps)
+
+    const { rerender } = render(
+      <div>
+        <SessionChrome {...makeChromeProps(true, [{ callId: 'c1', name: 'bash' }])} />
+        <SessionAssistantIdentity sessionId={sessionId} seq={1} useWorkSessions={useEmpty}
+          usePeople={usePeople} selection={selection} t={t} />
+        <SessionAssistantIdentity sessionId={sessionId} seq={2} previousSeq={1} useWorkSessions={useEmpty}
+          usePeople={usePeople} selection={selection} t={t} />
+      </div>,
+    )
+
+    expect(screen.getAllByText('Atlas')).toHaveLength(1)
+    expect(screen.getByText('Using a tool')).toBeTruthy()
+
+    rerender(
+      <div>
+        <SessionChrome {...makeChromeProps(true, [{ callId: 'c2', name: 'read_file' }])} />
+        <SessionAssistantIdentity sessionId={sessionId} seq={1} useWorkSessions={useEmpty}
+          usePeople={usePeople} selection={selection} t={t} />
+      </div>,
+    )
+    expect(screen.getByText('Reading')).toBeTruthy()
+
+    rerender(
+      <div>
+        <SessionChrome {...makeChromeProps(false, [])} />
+        <SessionAssistantIdentity sessionId={sessionId} seq={1} useWorkSessions={useEmpty}
+          usePeople={usePeople} selection={selection} t={t} />
+      </div>,
+    )
+    expect(screen.queryByText('Reading')).toBeNull()
+    reactAct(() => { lab.setAgentActivity(BUILTIN_SESSION_AGENT_ID, 'idle') })
+  })
+
+  it('renders 2-column headers on every distinct turn while isolating historical turns as static SVGs', () => {
+    const act = vi.fn(async () => ({ ok: true as const, value: 'ses_5' }))
+    const storeStub = { act } as never as WorkspaceStore
+    const selection = createSessionAgentSelectionStore(storeStub)
+    const sessionId = 'multi-turn-session' as SessionId
+    const emptySessions: KindView<SessionEntity> = { status: 'ready', refreshing: false, items: [], byId: new Map() }
+    const useEmpty = <T,>(select: (view: KindView<SessionEntity>) => T): T => select(emptySessions)
+    const usePeople = <T,>(select: (items: readonly PersonEntity[]) => T): T => select(people)
+
+    reactAct(() => { lab.setAgentActivity('atlas', 'thinking') })
+    const { container } = render(
+      <div>
+        <div data-testid="turn-1">
+          <SessionAssistantIdentity
+            sessionId={sessionId}
+            seq={1}
+            turn={1}
+            turnPreviousSeq={undefined}
+            time={new Date(2026, 0, 1, 10, 24).getTime()}
+            isCurrentActiveTurn={false}
+            model="claude-sonnet-4"
+            useWorkSessions={useEmpty}
+            usePeople={usePeople}
+            selection={selection}
+            t={t}
+          />
+        </div>
+        <div data-testid="turn-2">
+          <SessionAssistantIdentity
+            sessionId={sessionId}
+            seq={5}
+            previousSeq={1}
+            turn={2}
+            turnPreviousSeq={undefined}
+            time={new Date(2026, 0, 1, 10, 25).getTime()}
+            isCurrentActiveTurn
+            model="claude-sonnet-4"
+            useWorkSessions={useEmpty}
+            usePeople={usePeople}
+            selection={selection}
+            t={t}
+          />
+        </div>
+      </div>,
+    )
+
+    const turn1 = screen.getByTestId('turn-1')
+    const turn2 = screen.getByTestId('turn-2')
+
+    // Both Turn 1 and Turn 2 render their own 2-column agent headers.
+    expect(within(turn1).getByText('Atlas')).toBeTruthy()
+    expect(within(turn1).getByText('10:24')).toBeTruthy()
+    expect(within(turn1).getByText('claude-sonnet-4')).toBeTruthy()
+    expect(within(turn2).getByText('Atlas')).toBeTruthy()
+    expect(within(turn2).getByText('10:25')).toBeTruthy()
+    expect(within(turn2).getByText('claude-sonnet-4')).toBeTruthy()
+
+    // Historical Turn 1 is strictly static (SVG, no data-bot-live, no active status badge).
+    expect(turn1.querySelector('[data-active-turn="false"]')).toBeTruthy()
+    expect(turn1.querySelector('[data-bot-live="true"]')).toBeNull()
+    expect(turn1.querySelector('svg')).toBeTruthy()
+    expect(within(turn1).queryByText('Thinking')).toBeNull()
+
+    // Active Turn 2 animates live and reflects global agent events.
+    expect(turn2.querySelector('[data-active-turn="true"]')).toBeTruthy()
+    expect(turn2.querySelector('[data-bot-live="true"]')).toBeTruthy()
+    expect(within(turn2).getByText('Thinking')).toBeTruthy()
+
+    reactAct(() => { lab.emitAgentEvent('atlas', 'tool-start', { kind: 'run' }) })
+    expect(within(turn1).queryByText('Using a tool')).toBeNull()
+    expect(turn1.querySelector('[data-react]')).toBeNull()
+    expect(within(turn2).getByText('Using a tool')).toBeTruthy()
+
+    expect(container.querySelectorAll('[data-session-assistant-identity="atlas"]')).toHaveLength(2)
+    reactAct(() => { lab.setAgentActivity('atlas', 'idle') })
+  })
+
+  it('eagerly binds the default Resident on blank session mount and attributes live streaming turns to session modelSelection', () => {
+    const act = vi.fn(async () => ({ ok: true as const, value: 'ses_eager' }))
+    const storeStub = { act } as never as WorkspaceStore
+    const selection = createSessionAgentSelectionStore(storeStub)
+    const sessionId = 'blank-eager-1' as SessionId
+    const emptySessions: KindView<SessionEntity> = { status: 'ready', refreshing: false, items: [], byId: new Map() }
+    const useEmpty = <T,>(select: (view: KindView<SessionEntity>) => T): T => select(emptySessions)
+    const peopleWithModel: readonly PersonEntity[] = [
+      people[0] as PersonEntity,
+      { ...(people[1] as PersonEntity), model: 'deepseek-flash' } as PersonEntity,
+    ]
+    const usePeople = <T,>(select: (items: readonly PersonEntity[]) => T): T => select(peopleWithModel)
+
+    const chromeProps: SessionChromeProps = {
+      sessionId,
+      useSession: (select => select({ blank: true } as never)) as SessionChromeProps['useSession'],
+      useSessions: (select => select({ byId: {} } as never)) as SessionChromeProps['useSessions'],
+      useProjection: (() => undefined) as SessionChromeProps['useProjection'],
+      useConversation: (() => undefined) as SessionChromeProps['useConversation'],
+      useWorkSessions: useEmpty,
+      useCheckpoints: select => select([]),
+      useAllowances: select => select([]),
+      usePeople,
+      act: vi.fn(async () => ({ ok: true as const, value: null, id: 'act-1' as never, patches: [] })),
+      selection,
+      t,
+    }
+    const useProjection = ((key: string) => (key === 'modelSelection'
+      ? { next: { provider: 'openai', model: 'gpt-4o-mini' }, lastUsed: null }
+      : undefined)) as NonNullable<Parameters<typeof SessionAssistantIdentity>[0]['useProjection']>
+
+    render(
+      <div>
+        <SessionChrome {...chromeProps} />
+        <SessionAssistantIdentity
+          sessionId={sessionId}
+          seq={1}
+          turn={1}
+          isCurrentActiveTurn
+          useProjection={useProjection}
+          useWorkSessions={useEmpty}
+          usePeople={usePeople}
+          selection={selection}
+          t={t}
+        />
+      </div>,
+    )
+
+    expect(act).toHaveBeenCalledWith('bindSessionAgent', { sessionId: 'blank-eager-1', agent: 'atlas' })
+    expect(screen.getByText('gpt-4o-mini')).toBeTruthy()
+    expect(screen.queryByText('deepseek-flash')).toBeNull()
+  })
+
+  it('hides builtin Atlas from picker menus and overrides stale builtin selection whenever real Org agents exist', () => {
+    const act = vi.fn(async () => ({ ok: true as const, value: 'ses_real' }))
+    const storeStub = { act } as never as WorkspaceStore
+    const selection = createSessionAgentSelectionStore(storeStub)
+    const sessionId = 'real-org-session' as SessionId
+    const emptySessions: KindView<SessionEntity> = { status: 'ready', refreshing: false, items: [], byId: new Map() }
+    const useEmpty = <T,>(select: (view: KindView<SessionEntity>) => T): T => select(emptySessions)
+    const customPeople: readonly PersonEntity[] = [
+      { id: EntityId('me'), rev: 1, kind: 'human', name: 'Chika', status: 'active', self: true },
+      { id: EntityId('zizhi'), rev: 1, kind: 'agent', name: '子智', status: 'active', self: false },
+      { id: EntityId('xingyu'), rev: 1, kind: 'agent', name: '星语', status: 'active', self: false },
+    ]
+    const usePeople = <T,>(select: (items: readonly PersonEntity[]) => T): T => select(customPeople)
+
+    // Even if a stale builtin Atlas id is present in local overrides, resolve to the first real Org agent.
+    const staleMap = new Map<string, string>([
+      [sessionId, BUILTIN_SESSION_AGENT_ID],
+      ['__default__', BUILTIN_SESSION_AGENT_ID],
+    ])
+    expect(resolveSessionAgent(staleMap, sessionId, [], customPeople)?.name).toBe('子智')
+    expect(
+      resolveSessionAgent(new Map(), sessionId, [], customPeople, { fallbackToFirst: false, includeBuiltinFallback: true })?.name,
+    ).toBe('子智')
+
+    render(
+      <WorkspaceAgentChip
+        sessionId={sessionId}
+        useWorkSessions={useEmpty}
+        usePeople={usePeople}
+        selection={selection}
+        t={t}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Choose agent' }))
+    expect(screen.getByRole('menuitemradio', { name: /子智/u })).toBeTruthy()
+    expect(screen.getByRole('menuitemradio', { name: /星语/u })).toBeTruthy()
+    expect(screen.queryByRole('menuitemradio', { name: /Atlas/u })).toBeNull()
+  })
+})

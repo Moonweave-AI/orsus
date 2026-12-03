@@ -7,6 +7,13 @@
 import { z } from 'zod'
 import { defineDomain, domainTable } from '@moonweaveai/dsh-storage-domain'
 
+/** Optional per-session Swarm Mode hint persisted alongside a work session. */
+export const sessionSwarmModeSchema = z.object({
+  enabled: z.boolean(),
+  selectedAgentIds: z.array(z.string().min(1)).optional(),
+  teamId: z.string().min(1).optional(),
+})
+
 /** One work session. `status` is `closed` once a member ended it; every other status is derived when it is read. */
 export const sessionRecordSchema = z.object({
   id: z.string().min(1),
@@ -21,6 +28,8 @@ export const sessionRecordSchema = z.object({
   /** Epoch milliseconds. */
   created: z.number().int().nonnegative(),
   closedAt: z.number().int().nonnegative().optional(),
+  /** Optional Swarm Mode orchestration preferences injected into the Host system prompt. */
+  swarmMode: sessionSwarmModeSchema.optional(),
 })
 
 /** Stored value of {@link sessionRecordSchema}. */
@@ -34,7 +43,7 @@ export const checkpointRecordSchema = z.object({
   title: z.string().trim().max(200),
   at: z.number().int().nonnegative(),
   kind: z.enum(['checkpoint', 'branch', 'revert-request']),
-  status: z.enum(['open', 'reverted']),
+  status: z.enum(['open', 'reverted', 'discarded']),
   from: z.string().min(1).optional(),
   /** Person id of the creator. */
   by: z.string().min(1),
@@ -51,5 +60,6 @@ export const workspaceCommsSpec = defineDomain({
     rev: domainTable<string, number>(z.number().int().positive()),
     session: domainTable<string, SessionRecord>(sessionRecordSchema),
     checkpoint: domainTable<string, CheckpointRecord>(checkpointRecordSchema),
+    allowance_label: domainTable<string, string>(z.string()),
   },
 })

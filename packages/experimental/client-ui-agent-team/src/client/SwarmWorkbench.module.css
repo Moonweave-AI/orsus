@@ -1,0 +1,1936 @@
+/* Authentic Affect-UI (affectui.com) Tray-Card design system for the 15-view Swarm Observatory & Session Split-Pane. */
+
+@keyframes auiPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.84); }
+}
+
+@keyframes auiDash {
+  to { stroke-dashoffset: -24; }
+}
+
+.auiRoot {
+  --aui-tray: color-mix(in srgb, var(--dsx-surface, var(--dsw-bg-canvas, #ffffff)) 94%, var(--dsw-text-1, #000000) 6%);
+  --aui-surface: var(--dsw-bg-raised, var(--dsx-surface, #ffffff));
+  --aui-surface-2: color-mix(in srgb, var(--aui-surface) 96%, var(--dsw-text-1, #000000) 4%);
+  --aui-border: var(--dsw-border-subtle, var(--dsw-alias-border-l2, rgba(128, 128, 144, 0.18)));
+  --aui-border-strong: var(--dsw-border-default, var(--dsw-alias-border-l1, rgba(128, 128, 144, 0.3)));
+  --aui-slate: #64748b;
+  --aui-violet: #8b5cf6;
+  --aui-teal: #14b8a6;
+  --aui-blue: #3b82f6;
+  --aui-green: #10b981;
+  --aui-amber: #f59e0b;
+  --aui-red: #ef4444;
+  --aui-mono: var(--dsw-font-family-code, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+}
+
+/* ── Signature Affect-UI Tray-Card material ── */
+
+.auiTray {
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  border-radius: var(--dsw-radius-16, 16px);
+  background: var(--aui-tray);
+  min-width: 0;
+}
+
+.auiCard {
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--dsw-radius-12, 12px);
+  background: var(--aui-surface);
+  box-shadow: 0 0 0 1px var(--aui-border), 0 1px 2px rgba(0, 0, 0, 0.06);
+  min-width: 0;
+  overflow: hidden;
+}
+
+.auiFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px 3px;
+  font-size: 11px;
+  line-height: 15px;
+  color: var(--dsw-text-3, var(--dsw-alias-label-caption));
+  min-width: 0;
+}
+
+.auiFoot > :first-child {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.auiFoot .mono {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* ── Semantic status dots & restrained soft pills ── */
+
+.statusDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  corner-shape: round;
+  flex: none;
+  background: var(--aui-slate);
+}
+
+.statusDotRunning {
+  background: var(--aui-blue);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--aui-blue) 22%, transparent);
+  animation: auiPulse 1.6s ease-in-out infinite;
+}
+
+.statusDotDone { background: var(--aui-green); }
+.statusDotWaiting {
+  background: var(--aui-amber);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--aui-amber) 22%, transparent);
+}
+.statusDotError { background: var(--aui-red); }
+.statusDotViolet { background: var(--aui-violet); }
+.statusDotTeal { background: var(--aui-teal); }
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--dsw-radius-6, 6px);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: color-mix(in srgb, var(--aui-slate) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--aui-slate) 22%, transparent);
+  color: var(--dsw-text-2);
+}
+
+.pillWrap {
+  height: auto;
+  min-height: 22px;
+  padding: 3px 8px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  max-width: 100%;
+  line-height: 1.4;
+  text-align: left;
+  overflow: visible;
+}
+
+.pillBlue {
+  background: color-mix(in srgb, var(--aui-blue) 12%, transparent);
+  border-color: color-mix(in srgb, var(--aui-blue) 28%, transparent);
+  color: var(--aui-blue);
+}
+
+.pillGreen {
+  background: color-mix(in srgb, var(--aui-green) 12%, transparent);
+  border-color: color-mix(in srgb, var(--aui-green) 28%, transparent);
+  color: var(--aui-green);
+}
+
+.pillAmber {
+  background: color-mix(in srgb, var(--aui-amber) 12%, transparent);
+  border-color: color-mix(in srgb, var(--aui-amber) 30%, transparent);
+  color: var(--aui-amber);
+}
+
+.pillRed {
+  background: color-mix(in srgb, var(--aui-red) 12%, transparent);
+  border-color: color-mix(in srgb, var(--aui-red) 30%, transparent);
+  color: var(--aui-red);
+}
+
+.pillViolet {
+  background: color-mix(in srgb, var(--aui-violet) 12%, transparent);
+  border-color: color-mix(in srgb, var(--aui-violet) 28%, transparent);
+  color: var(--aui-violet);
+}
+
+.pillTeal {
+  background: color-mix(in srgb, var(--aui-teal) 12%, transparent);
+  border-color: color-mix(in srgb, var(--aui-teal) 28%, transparent);
+  color: var(--aui-teal);
+}
+
+.mono {
+  font-family: var(--aui-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.muted {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--dsw-text-3, var(--dsw-alias-label-caption));
+}
+
+.trunc {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+/* ── Full-screen Observatory Page ── */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  height: 100%;
+  min-height: 0;
+  padding: 20px 28px 24px;
+  box-sizing: border-box;
+  overflow-y: auto;
+  overflow-x: hidden;
+  color: var(--dsw-text-1, var(--dsw-alias-label-primary));
+}
+
+.pageHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  row-gap: 10px;
+}
+
+.pageHeading {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pageTitleRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pageTitle {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 24px;
+}
+
+.pageSummary {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-text-3, var(--dsw-alias-label-caption));
+  font-variant-numeric: tabular-nums;
+}
+
+.headerActions {
+  display: flex;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: var(--dsw-radius-8, 8px);
+  border: 1px solid var(--aui-border-strong);
+  background: var(--aui-surface);
+  color: var(--dsw-text-1);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.btn:hover:not(:disabled) {
+  background: var(--dsw-state-hover);
+  border-color: var(--dsw-border-strong, var(--aui-border-strong));
+}
+
+.btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.btnPrimary {
+  background: var(--dsx-accent-fill, var(--dsw-alias-state-business-primary, #3b82f6));
+  border-color: transparent;
+  color: #ffffff;
+}
+
+.btnPrimary:hover:not(:disabled) {
+  filter: brightness(1.06);
+  background: var(--dsx-accent-fill, var(--dsw-alias-state-business-primary, #3b82f6));
+}
+
+.btnQuiet {
+  height: 26px;
+  padding: 0 9px;
+  border-radius: var(--dsw-radius-6, 6px);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--dsw-text-2);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.btnQuiet:hover {
+  background: var(--dsw-state-hover);
+  color: var(--dsw-text-1);
+}
+
+/* Scope switcher bar */
+.scopeBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.scopePills {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: var(--dsw-radius-12, 12px);
+  background: var(--aui-tray);
+}
+
+.scopeTab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--dsw-radius-8, 8px);
+  background: transparent;
+  color: var(--dsw-text-2);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease, box-shadow 120ms ease;
+}
+
+.scopeTab:hover {
+  color: var(--dsw-text-1);
+}
+
+.scopeTabActive {
+  background: var(--aui-surface);
+  color: var(--dsw-text-1);
+  box-shadow: 0 0 0 1px var(--aui-border), 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+
+/* ── Session Header trigger pill ── */
+
+.headerTrigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--dsw-radius-8, 8px);
+  border: 1px solid var(--aui-border);
+  background: var(--aui-surface);
+  color: var(--dsw-text-2);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.headerTrigger:hover {
+  background: var(--dsw-state-hover);
+  color: var(--dsw-text-1);
+  border-color: var(--aui-border-strong);
+}
+
+.headerTriggerActive {
+  background: color-mix(in srgb, var(--aui-blue) 12%, transparent);
+  border-color: color-mix(in srgb, var(--aui-blue) 30%, transparent);
+  color: var(--aui-blue);
+}
+
+.headerCount {
+  font-family: var(--aui-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  padding: 0 5px;
+  border-radius: var(--dsw-radius-6, 6px);
+  background: color-mix(in srgb, var(--aui-slate) 12%, transparent);
+  color: inherit;
+}
+
+/* ── Workbench Shell: Single-Tray Segmented Nav + Inline Metrics ── */
+
+.workbench {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  overflow-x: hidden;
+  container-type: inline-size;
+  container-name: swarm-wb;
+  color: var(--dsw-text-1);
+}
+
+.workbenchCompact {
+  gap: 10px;
+}
+
+.previewBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 12px;
+  border-radius: var(--dsw-radius-12, 12px);
+  background: color-mix(in srgb, var(--aui-amber) 11%, transparent);
+  border: 1px solid color-mix(in srgb, var(--aui-amber) 28%, transparent);
+  color: var(--dsw-text-1);
+  font-size: 12px;
+}
+
+.navTray {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--dsw-radius-16, 16px);
+  background: var(--aui-tray);
+}
+
+.navTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: var(--dsw-radius-12, 12px);
+  background: var(--aui-surface);
+  box-shadow: 0 0 0 1px var(--aui-border), 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+.groupRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--dsw-radius-8, 8px);
+  background: var(--aui-tray);
+}
+
+.groupTab {
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--dsw-radius-6, 6px);
+  background: transparent;
+  color: var(--dsw-text-2);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.groupTab:hover {
+  color: var(--dsw-text-1);
+}
+
+.groupTabActive {
+  background: var(--aui-surface);
+  color: var(--dsw-text-1);
+  box-shadow: 0 0 0 1px var(--aui-border), 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+
+.metricsStrip {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding-right: 4px;
+  font-size: 11px;
+  color: var(--dsw-text-3);
+}
+
+.metricItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--aui-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.metricDanger {
+  color: var(--aui-red);
+  font-weight: 600;
+}
+
+.viewPillRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px 3px;
+}
+
+.viewPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: var(--dsw-radius-8, 8px);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--dsw-text-2);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.viewPill:hover {
+  background: color-mix(in srgb, var(--aui-surface) 70%, transparent);
+  color: var(--dsw-text-1);
+}
+
+.viewPillActive {
+  background: var(--aui-surface);
+  border-color: var(--aui-border-strong);
+  color: var(--dsw-text-1);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+
+.canvasShell {
+  min-width: 0;
+}
+
+.emptyNotice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 140px;
+  padding: 24px;
+  text-align: center;
+  color: var(--dsw-text-3);
+  font-size: 13px;
+}
+
+/* ── View 1: Agent Lanes ── */
+
+.lanesWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lanesGrid {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 14px;
+  gap: 8px;
+}
+
+.lanesRuler {
+  display: grid;
+  grid-template-columns: 184px 1fr;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--aui-border);
+}
+
+.lanesRulerRight {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.clockBadgeRow {
+  display: flex;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+.clockBadge {
+  display: inline-flex;
+  align-items: center;
+  height: 19px;
+  padding: 0 7px;
+  border-radius: 999px;
+  corner-shape: round;
+  font-family: var(--aui-mono);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  background: color-mix(in srgb, var(--aui-slate) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--aui-slate) 22%, transparent);
+  color: var(--dsw-text-2);
+}
+
+.rulerTicks {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-family: var(--aui-mono);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  color: var(--dsw-text-3);
+}
+
+.rulerNow {
+  color: var(--aui-blue);
+  font-weight: 600;
+}
+
+.laneRow {
+  display: grid;
+  grid-template-columns: 184px 1fr;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+}
+
+.laneAgent {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.laneAgentMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.laneAgentNameRow {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.laneAgentName {
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--dsw-text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.laneAgentSub {
+  font-family: var(--aui-mono);
+  font-size: 10px;
+  color: var(--dsw-text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.laneAgentActions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+  min-width: 0;
+}
+
+.ephemeralBadge {
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 999px;
+  corner-shape: round;
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 14px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  background: color-mix(in srgb, var(--aui-amber) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--aui-amber) 34%, transparent);
+  color: var(--aui-amber);
+}
+
+.govBtn {
+  display: inline-flex;
+  align-items: center;
+  height: 19px;
+  padding: 0 6px;
+  border-radius: var(--dsw-radius-4, 4px);
+  border: 1px solid var(--aui-border-strong);
+  background: var(--aui-surface);
+  color: var(--dsw-text-2);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 14px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.govBtn:hover:not(:disabled) {
+  background: var(--dsw-state-hover);
+  color: var(--dsw-text-1);
+  border-color: var(--aui-blue);
+}
+
+.govBtn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.govBtnAdopt {
+  border-color: color-mix(in srgb, var(--aui-violet) 40%, transparent);
+  background: color-mix(in srgb, var(--aui-violet) 11%, transparent);
+  color: var(--aui-violet);
+}
+
+.govBtnAdopt:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--aui-violet) 18%, transparent);
+  border-color: var(--aui-violet);
+  color: var(--aui-violet);
+}
+
+.laneTrack {
+  position: relative;
+  min-height: 56px;
+  border-radius: var(--dsw-radius-8, 8px);
+  background: var(--aui-tray);
+  overflow: hidden;
+}
+
+.laneNowLine {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 2px;
+  width: 1.5px;
+  background: color-mix(in srgb, var(--aui-blue) 55%, transparent);
+  pointer-events: none;
+}
+
+.laneBlock {
+  position: absolute;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  box-sizing: border-box;
+  border-radius: var(--dsw-radius-6, 6px);
+  border: 1px solid color-mix(in srgb, var(--lane-c, var(--aui-blue)) 32%, transparent);
+  background: color-mix(in srgb, var(--lane-c, var(--aui-blue)) 13%, var(--aui-surface));
+  color: var(--dsw-text-1);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: filter 120ms ease, box-shadow 120ms ease;
+}
+
+.laneBlock:hover {
+  filter: brightness(1.04);
+}
+
+.laneBlockSelected {
+  box-shadow: 0 0 0 1.5px var(--lane-c, var(--aui-blue));
+}
+
+.laneWaitBlock {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  margin: 6px;
+  padding: 0 10px;
+  background: color-mix(in srgb, var(--aui-amber) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--aui-amber) 34%, transparent);
+  border-radius: var(--dsw-radius-8, 8px);
+  font-size: 11px;
+}
+
+.inlineActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.miniBtn {
+  height: 20px;
+  padding: 0 7px;
+  border-radius: var(--dsw-radius-4, 4px);
+  border: 1px solid var(--aui-border-strong);
+  background: var(--aui-surface);
+  color: var(--dsw-text-1);
+  font-size: 10px;
+  font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.miniBtnApprove {
+  border-color: color-mix(in srgb, var(--aui-green) 40%, transparent);
+  background: color-mix(in srgb, var(--aui-green) 14%, transparent);
+  color: var(--aui-green);
+}
+
+.handoffConnectorRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 10px;
+  border-top: 1px solid var(--aui-border);
+}
+
+/* ── View 2: Trace Waterfall ── */
+
+.waterfallWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.waterfallRow {
+  display: grid;
+  grid-template-columns: minmax(120px, 1.1fr) minmax(90px, 1.3fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--aui-border);
+  background: transparent;
+  color: inherit;
+  width: 100%;
+  box-sizing: border-box;
+  text-align: left;
+  cursor: pointer;
+}
+
+.waterfallRow:last-child {
+  border-bottom: 0;
+}
+
+.waterfallRow:hover {
+  background: var(--dsw-state-hover);
+}
+
+.waterfallRowSelected {
+  background: color-mix(in srgb, var(--aui-blue) 8%, transparent);
+}
+
+.waterfallTreeCell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.waterfallTrack {
+  position: relative;
+  height: 18px;
+  border-radius: var(--dsw-radius-4, 4px);
+  background: var(--aui-tray);
+}
+
+.waterfallBar {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  border-radius: var(--dsw-radius-4, 4px);
+  background: color-mix(in srgb, var(--bar-c, var(--aui-violet)) 24%, transparent);
+  border: 1px solid color-mix(in srgb, var(--bar-c, var(--aui-violet)) 50%, transparent);
+}
+
+.waterfallMetrics {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  font-family: var(--aui-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.inspectorTray {
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* ── View 3: Agent Crew (Top-down live card tree) ── */
+
+.crewStage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+  padding: 16px 14px;
+}
+
+.crewLeadWrap {
+  width: min(360px, 100%);
+}
+
+.crewPipesSvg {
+  width: 100%;
+  height: 44px;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.crewGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(236px, 1fr));
+  gap: 12px;
+  width: 100%;
+}
+
+.crewCardBody {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.crewHead {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.crewIdentity {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.crewName {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--dsw-text-1);
+}
+
+.meterTrack {
+  height: 5px;
+  border-radius: 999px;
+  corner-shape: round;
+  background: var(--aui-tray);
+  overflow: hidden;
+}
+
+.meterFill {
+  height: 100%;
+  border-radius: 999px;
+  corner-shape: round;
+  background: var(--aui-blue);
+}
+
+.toolTileRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.toolTile {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--dsw-radius-4, 4px);
+  background: color-mix(in srgb, var(--aui-teal) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--aui-teal) 26%, transparent);
+  color: var(--aui-teal);
+  font-family: var(--aui-mono);
+  font-size: 10px;
+}
+
+/* ── View 4: Agent Flame Graph ── */
+
+.flameHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--aui-border);
+}
+
+.breadcrumbRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  flex: 1 1 auto;
+}
+
+.breadcrumbBtn {
+  border: 0;
+  background: transparent;
+  color: var(--dsw-text-2);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 2px 6px;
+  border-radius: var(--dsw-radius-6, 6px);
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.breadcrumbZoomItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 360px;
+  flex-shrink: 1;
+}
+
+.breadcrumbZoomBtn {
+  min-width: 0;
+  max-width: 360px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex-shrink: 1;
+}
+
+.breadcrumbBtn:hover {
+  background: var(--dsw-state-hover);
+  color: var(--dsw-text-1);
+}
+
+.searchInput {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--dsw-radius-8, 8px);
+  border: 1px solid var(--aui-border-strong);
+  background: var(--aui-surface);
+  color: var(--dsw-text-1);
+  font-size: 12px;
+  min-width: 180px;
+}
+
+.flameRows {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+}
+
+.flameRow {
+  display: flex;
+  gap: 3px;
+  width: 100%;
+  min-height: 30px;
+}
+
+.flameBar {
+  height: 30px;
+  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  border-radius: var(--dsw-radius-6, 6px);
+  border: 1px solid color-mix(in srgb, var(--bar-c, var(--aui-slate)) 34%, transparent);
+  background: color-mix(in srgb, var(--bar-c, var(--aui-slate)) 14%, var(--aui-surface));
+  color: var(--dsw-text-1);
+  font-family: var(--aui-mono);
+  font-size: 11px;
+  cursor: pointer;
+  overflow: hidden;
+  min-width: 0;
+}
+
+.flameBar:hover {
+  border-color: var(--bar-c, var(--aui-blue));
+}
+
+.flameBarDim {
+  opacity: 0.32;
+}
+
+/* ── View 5: Agent Fleet ── */
+
+.fleetSplit {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(240px, 0.9fr);
+  gap: 12px;
+  align-items: start;
+}
+
+.fleetCards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.fleetCardBtn {
+  text-align: left;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  width: 100%;
+}
+
+.fleetSelected {
+  box-shadow: 0 0 0 1.5px var(--aui-blue), 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+/* ── View 6: Agent Graph (Radial dot-grid + HTML orbits + SVG curves) ── */
+
+.dotStage {
+  position: relative;
+  min-height: 360px;
+  padding: 20px 16px;
+  border-radius: var(--dsw-radius-12, 12px);
+  background-color: var(--aui-surface);
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--dsw-text-3, #64748b) 24%, transparent) 1px, transparent 1.2px);
+  background-size: 18px 18px;
+  overflow: hidden;
+}
+
+.graphOrbits {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 26px;
+}
+
+.orbitRow {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+
+.graphPillNode {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border-radius: var(--dsw-radius-12, 12px);
+  background: var(--aui-surface);
+  border: 1px solid var(--aui-border-strong);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+  color: var(--dsw-text-1);
+  font-size: 12px;
+  font-weight: 500;
+  max-width: 100%;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.overlapAgentDim {
+  opacity: 0.55;
+}
+
+.graphPillWaiting {
+  border-color: color-mix(in srgb, var(--aui-amber) 60%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--aui-amber) 18%, transparent);
+}
+
+.graphBgSvg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.animatedPipe {
+  stroke-dasharray: 5 7;
+  animation: auiDash 1.4s linear infinite;
+}
+
+/* ── View 7: Agent Handoff (3-column relay) ── */
+
+.handoffStack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.handoffRelay {
+  display: grid;
+  grid-template-columns: minmax(136px, 0.72fr) minmax(0, 1.6fr) minmax(136px, 0.72fr);
+  grid-template-areas: 'from packet to';
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.handoffFrom {
+  grid-area: from;
+  min-width: 0;
+}
+
+.handoffPacket {
+  grid-area: packet;
+  min-width: 0;
+}
+
+.handoffTo {
+  grid-area: to;
+  min-width: 0;
+}
+
+.handoffArrow {
+  display: none;
+}
+
+.handoffAgentBox {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 10px;
+  text-align: center;
+  min-width: 0;
+}
+
+.handoffAgentMeta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.handoffObjectiveHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.handoffObjectiveWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.handoffObjectiveBtn {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.45;
+  text-align: left;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  cursor: pointer;
+}
+
+.handoffObjectiveClamped {
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.handoffObjectiveToggle {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--aui-blue);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.handoffObjectiveToggle:hover {
+  text-decoration: underline;
+}
+
+.handoffChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+}
+
+.droppedItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: var(--dsw-radius-6, 6px);
+  background: var(--aui-tray);
+  color: var(--dsw-text-3);
+  font-size: 11px;
+  text-decoration: line-through;
+  overflow-wrap: anywhere;
+  opacity: 0.76;
+}
+
+/* ── View 8: Agent Loop (Horizontal stages + SVG loop-back arcs) ── */
+
+.loopStageGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.loopArcSvg {
+  width: 100%;
+  height: 54px;
+  overflow: visible;
+}
+
+/* ── View 9: Agent Metro Map ── */
+
+.metroStage {
+  position: relative;
+  padding: 18px 16px;
+  border-radius: var(--dsw-radius-12, 12px);
+  background-color: var(--aui-surface);
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--dsw-text-3, #64748b) 22%, transparent) 1px, transparent 1.2px);
+  background-size: 18px 18px;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.metroBoard {
+  position: relative;
+  min-width: 580px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.metroStationRow {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+}
+
+.metroStationLabel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 2px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--dsw-text-1);
+}
+
+/* ── View 10: Agent Org Chart ── */
+
+.orgWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 14px;
+}
+
+.orgRowCenter {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+
+.orgTeamsGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 12px;
+}
+
+.escalationBanner {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: var(--dsw-radius-6, 6px);
+  background: color-mix(in srgb, var(--aui-amber) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--aui-amber) 34%, transparent);
+  color: var(--aui-amber);
+  font-size: 11px;
+}
+
+/* ── View 11: Agent Overlap Map (3-column + cubic-bezier connectors) ── */
+
+.overlapThreeCol {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(140px, 0.8fr) minmax(220px, 1.3fr) minmax(140px, 0.8fr);
+  gap: 16px;
+  align-items: center;
+  padding: 16px;
+}
+
+.overlapCol {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  z-index: 2;
+}
+
+/* ── View 12: Agent Queue (Sparkline + 3 tray columns) ── */
+
+.queueSparkWrap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+}
+
+.queueColumns {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.queueList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+}
+
+.queueTaskCard {
+  padding: 9px 10px;
+  border-radius: var(--dsw-radius-8, 8px);
+  background: var(--aui-surface-2);
+  border: 1px solid var(--aui-border);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+/* ── View 13: Agent State Machine (2D UML grid + curved arrows) ── */
+
+.stateTopBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--aui-border);
+}
+
+.stateGridWrap {
+  position: relative;
+  padding: 18px 14px;
+}
+
+.stateBgSvg {
+  display: block;
+}
+
+.stateGrid {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(150px, 1fr));
+  gap: 24px 16px;
+}
+
+.umlStateCard {
+  padding: 12px;
+  border-radius: var(--dsw-radius-12, 12px);
+  background: var(--aui-surface);
+  border: 1px solid var(--aui-border-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.umlStateActive {
+  border-color: var(--aui-blue);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--aui-blue) 16%, transparent);
+}
+
+/* ── View 14: Agent Tree ── */
+
+.treeWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+}
+
+.treeBranch {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-left: 18px;
+  margin-left: 12px;
+  border-left: 1.25px solid var(--aui-border-strong);
+}
+
+.treeRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  min-width: 0;
+}
+
+/* ── View 15: Memory Graph (3-column spokes: Memories ← Center Agent → Tools) ── */
+
+.memoryStage {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(190px, 1.1fr) minmax(170px, 0.85fr) minmax(190px, 1.1fr);
+  gap: 16px;
+  align-items: center;
+  padding: 16px;
+}
+
+.memoryCol {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  z-index: 2;
+}
+
+.memoryCard {
+  padding: 10px 11px;
+  border-radius: var(--dsw-radius-10, 10px);
+  background: var(--aui-surface);
+  border: 1px solid var(--aui-border-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.memoryCenter {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 16px 12px;
+  text-align: center;
+  z-index: 2;
+}
+
+/* ── Cross-Surface Wave Selector, Source Badges & HumanActor Elicitation Gates ── */
+
+.waveSelectorRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 2px;
+}
+
+.waveSelectorItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 2px 4px 2px 6px;
+  border-radius: 999px;
+  corner-shape: round;
+  border: 1px solid var(--aui-border);
+  background: color-mix(in srgb, var(--aui-surface) 75%, transparent);
+  transition: background 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.waveSelectorItemActive {
+  background: var(--aui-surface);
+  border-color: var(--aui-border-strong);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+.waveSelectBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--dsw-text-2);
+  font-size: 12px;
+  font-weight: 500;
+  max-width: 220px;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.waveSelectorItemActive .waveSelectBtn {
+  color: var(--dsw-text-1);
+  font-weight: 600;
+}
+
+.sourceBadgeBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 18px;
+  padding: 0 7px;
+  border-radius: 999px;
+  corner-shape: round;
+  border: 1px solid color-mix(in srgb, var(--aui-slate) 28%, transparent);
+  background: color-mix(in srgb, var(--aui-slate) 10%, transparent);
+  color: var(--dsw-text-2);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 14px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: filter 120ms ease, border-color 120ms ease;
+}
+
+.sourceBadgeBtn:hover {
+  filter: brightness(1.06);
+}
+
+.sourceBadgeGroup {
+  background: color-mix(in srgb, var(--aui-teal) 13%, transparent);
+  border-color: color-mix(in srgb, var(--aui-teal) 34%, transparent);
+  color: var(--aui-teal);
+}
+
+.sourceBadgeSession {
+  background: color-mix(in srgb, var(--aui-blue) 13%, transparent);
+  border-color: color-mix(in srgb, var(--aui-blue) 32%, transparent);
+  color: var(--aui-blue);
+}
+
+.sourceBadgeTask {
+  background: color-mix(in srgb, var(--aui-violet) 13%, transparent);
+  border-color: color-mix(in srgb, var(--aui-violet) 32%, transparent);
+  color: var(--aui-violet);
+}
+
+.sourceBadgeGoal {
+  background: color-mix(in srgb, var(--aui-green) 13%, transparent);
+  border-color: color-mix(in srgb, var(--aui-green) 32%, transparent);
+  color: var(--aui-green);
+}
+
+.lanesRulerLeft {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.humanBadge {
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  padding: 0 6px;
+  border-radius: 999px;
+  corner-shape: round;
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 14px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  background: color-mix(in srgb, var(--aui-teal) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--aui-teal) 36%, transparent);
+  color: var(--aui-teal);
+}
+
+.laneGateBlock {
+  position: absolute;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  box-sizing: border-box;
+  border-radius: var(--dsw-radius-8, 8px);
+  border: 1px solid color-mix(in srgb, var(--aui-amber) 48%, transparent);
+  background: color-mix(in srgb, var(--aui-amber) 14%, var(--aui-surface));
+  color: var(--dsw-text-1);
+  font-size: 11px;
+  font-weight: 500;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--aui-amber) 12%, transparent);
+  overflow: hidden;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.laneGateBlockSelected {
+  box-shadow: 0 0 0 2px var(--aui-amber);
+}
+
+.gateStatusPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 18px;
+  padding: 0 7px;
+  border-radius: 999px;
+  corner-shape: round;
+  background: color-mix(in srgb, var(--aui-amber) 18%, transparent);
+  border: 1px solid color-mix(in srgb, var(--aui-amber) 42%, transparent);
+  color: var(--aui-amber);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 14px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.gateConfirmBtn {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  corner-shape: round;
+  border: 1px solid color-mix(in srgb, var(--aui-green) 48%, transparent);
+  background: color-mix(in srgb, var(--aui-green) 16%, var(--aui-surface));
+  color: var(--aui-green);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 14px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: filter 120ms ease, background 120ms ease;
+}
+
+.gateConfirmBtn:hover:not(:disabled) {
+  filter: brightness(1.06);
+  background: color-mix(in srgb, var(--aui-green) 24%, var(--aui-surface));
+}
+
+.gateConfirmBtn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.humanGateBanner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: var(--dsw-radius-8, 8px);
+  background: color-mix(in srgb, var(--aui-amber) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--aui-amber) 36%, transparent);
+  font-size: 11px;
+  min-width: 0;
+}
+
+.humanGateMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+
+/* ── Container-query responsive layouts for Split-Pane drawers and narrow panels ── */
+
+@container swarm-wb (max-width: 720px) {
+  .fleetSplit,
+  .overlapThreeCol,
+  .queueColumns,
+  .memoryStage {
+    grid-template-columns: 1fr;
+  }
+
+  .overlapThreeCol,
+  .memoryStage {
+    padding: 12px;
+    gap: 10px;
+  }
+
+  .handoffRelay {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    grid-template-areas:
+      'from arrow to'
+      'packet packet packet';
+    align-items: center;
+    gap: 8px;
+  }
+
+  .handoffArrow {
+    display: inline-flex;
+    grid-area: arrow;
+    align-items: center;
+    justify-content: center;
+    color: var(--dsw-text-3);
+    font-size: 13px;
+    font-weight: 600;
+    flex-shrink: 0;
+  }
+
+  .handoffAgentBox {
+    flex-direction: row;
+    text-align: left;
+    padding: 8px 10px;
+    gap: 8px;
+  }
+
+  .handoffAgentMeta {
+    align-items: flex-start;
+    flex: 1;
+  }
+
+  .loopStageGrid,
+  .stateGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .stateBgSvg,
+  .loopArcSvg {
+    display: none;
+  }
+
+  .stateGrid {
+    gap: 12px;
+  }
+
+  .lanesRuler,
+  .laneRow {
+    grid-template-columns: 128px minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .waterfallRow {
+    grid-template-columns: minmax(90px, 1fr) minmax(60px, 0.85fr) auto;
+    gap: 8px;
+    padding: 7px 10px;
+  }
+
+  .flameHeader {
+    padding: 8px 10px;
+    gap: 6px;
+  }
+
+  .searchInput {
+    min-width: 0;
+    flex: 1 1 140px;
+  }
+
+  .breadcrumbZoomItem,
+  .breadcrumbZoomBtn {
+    max-width: 180px;
+  }
+
+  .treeRow {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 10px;
+  }
+
+  .queueSparkWrap {
+    flex-wrap: wrap;
+  }
+}
+
+@container swarm-wb (max-width: 540px) {
+  .loopStageGrid,
+  .stateGrid,
+  .crewGrid,
+  .fleetCards,
+  .orgTeamsGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .lanesRuler {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+
+  .laneRow {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+
+  .waterfallRow {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 8px;
+  }
+
+  .waterfallTrack {
+    grid-column: 1 / -1;
+  }
+
+  .searchInput {
+    width: 100%;
+  }
+}

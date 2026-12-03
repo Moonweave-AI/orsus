@@ -339,9 +339,14 @@ export async function apply(ctx: Context, config: Config, session?: Session): Pr
       })
       const disposeTool = runtimeCtx.effect(() => {
         const unregister = runtimeCtx.tools.register(definition)
+        const revokeEffect = runtimeCtx.tools.attestEffect(definition, {
+          plugin: '@moonweaveai/dsh-tool-subagent',
+          effect: 'write',
+        })
         delegationTools.add(definition)
         return () => {
           delegationTools.delete(definition)
+          revokeEffect()
           unregister()
         }
       })

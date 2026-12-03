@@ -1,15 +1,61 @@
-import { useState, type ReactNode } from 'react'
+import { Fragment, useCallback, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import {
-  IconChevronDownOutlineRegular, IconPaperPlaneOutlineRegular, IconPinOutlineRegular, IconSettingsOutlineRegular, IconSearchOutlineRegular,
-  IconSlidersTwoOutlineRegular, IconWarningTriangleOutlineRegular, IconRefreshOutlineRegular, Menu, IconUserOutlineRegular,
+  IconChevronDownOutlineRegular, IconCloseOutlineRegular, IconPanelLeftOutlineRegular, IconPaperclipOutlineRegular,
+  IconPinOutlineRegular, IconSearchOutlineRegular, IconSlidersTwoOutlineRegular, IconStopFillRegular,
+  IconWarningTriangleOutlineRegular, IconRefreshOutlineRegular, IntelligentMarkdown, fileSizeText, lab,
+  type MarkdownLabels,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import { Badge, Button, IconButton } from './ui.ts'
 import type { ActOutcome, MessagesT } from './types.ts'
-import type { GroupEntity, MessageEntity } from './entities.ts'
+import type { GroupEntity, MessageEntity, PersonEntity } from './entities.ts'
+import type { GroupWaveStepView } from '../kinds.ts'
 import { dmPeer, hhmm, leadOf, repliesOf, type Directory } from './model.ts'
 import { ConvFace, PersonAvatar } from './Faces.tsx'
-import { EditBox, MsgActions, MsgMarks, Reactions, Tomb } from './Msgx.tsx'
+import {
+  EditBox, ElicitationGateCard, LiveStreamBubble, MsgActions, MsgMarks, Reactions, renderTextWithMentions, Tomb,
+  WaveActivityCapsule, isWaveActive, type CollabStepResponseInput,
+} from './Msgx.tsx'
 import css from './Messages.module.css'
+
+export { renderTextWithMentions }
+
+function PanelRightIcon({ size = 16 }: { readonly size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect width="18" height="18" x="3" y="3" rx="2" />
+      <path d="M15 3v18" />
+    </svg>
+  )
+}
+
+function SquareTerminalIcon({ size = 16 }: { readonly size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="m7 11 2-2-2-2" />
+      <path d="M11 13h4" />
+      <rect width="18" height="18" x="3" y="3" rx="2" ry="2" />
+    </svg>
+  )
+}
+
+function AtSignIcon({ size = 16 }: { readonly size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="4" />
+      <path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8" />
+    </svg>
+  )
+}
+
+function ArrowUpIcon({ size = 16 }: { readonly size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="m5 12 7-7 7 7" />
+      <path d="M12 19V5" />
+    </svg>
+  )
+}
 
 /** Props of {@link ThreadHeader}. */
 export interface ThreadHeaderProps {
@@ -24,19 +70,29 @@ export interface ThreadHeaderProps {
   readonly onPins: () => void
   readonly onSearch: () => void
   readonly onSettings: () => void
+  readonly onEscalate?: () => void
+  /** Opens the slide-over conversation rail on narrow viewports. */
+  readonly onOpenRail?: () => void
 }
 
 /**
- * Thread header: face, name, subtitle, pinned count, settings and details toggle.
+ * Thread header: face, name, subtitle, pinned count, escalate, settings and details toggle.
  * @param props - conversation, viewer and callbacks.
  * @returns the header.
  */
-export function ThreadHeader({ t, dir, self, group, detailsOpen, onDetails, pinned, onPins, onSearch, onSettings }: ThreadHeaderProps) {
+export function ThreadHeader({
+  t, dir, self, group, detailsOpen, onDetails, pinned, onPins, onSearch, onSettings, onEscalate, onOpenRail,
+}: ThreadHeaderProps) {
   const peer = dmPeer(group, self)
   const name = peer !== undefined ? dir.name(peer) : group.name
   const peerKind = peer === undefined ? undefined : dir.person(peer)?.kind
   return (
     <header className={css.th}>
+      {onOpenRail !== undefined && (
+        <span className={css.railToggle}>
+          <IconButton icon={IconPanelLeftOutlineRegular} label={t('openConversations')} onClick={onOpenRail} />
+        </span>
+      )}
       <ConvFace group={group} dir={dir} self={self} large />
       <div className={`${css.grow} ${css.col}`} style={{ gap: 1 }}>
         <div className={css.ttl}>
@@ -54,8 +110,9 @@ export function ThreadHeader({ t, dir, self, group, detailsOpen, onDetails, pinn
         </button>
       )}
       <IconButton icon={IconSearchOutlineRegular} label={t('searchThisConversation')} onClick={onSearch} />
-      {group.kind === 'group' && <IconButton icon={IconSettingsOutlineRegular} label={t('settings')} onClick={onSettings} />}
-      <IconButton icon={IconSlidersTwoOutlineRegular} label={t('details')} pressed={detailsOpen} onClick={onDetails} />
+      {onEscalate !== undefined && <IconButton icon={SquareTerminalIcon} label={t('openAsWorkSession')} onClick={onEscalate} />}
+      <IconButton icon={IconSlidersTwoOutlineRegular} label={t('settings')} onClick={onSettings} />
+      <IconButton icon={PanelRightIcon} label={t('details')} pressed={detailsOpen} onClick={onDetails} />
     </header>
   )
 }
@@ -83,6 +140,9 @@ export interface ThreadBodyProps {
   readonly onDelete: (id: string) => void
   readonly onRestore: (id: string) => void
   readonly onThread: (id: string) => void
+  readonly onStopHandoff?: (threadId: string) => void
+  /** Submit a human response to an open `input-required` collaboration wave step. */
+  readonly onRespondCollabStep?: ((input: CollabStepResponseInput) => Promise<ActOutcome> | void) | undefined
 }
 
 /**
@@ -91,27 +151,135 @@ export interface ThreadBodyProps {
  * @returns the strip and the message list.
  */
 export function ThreadBody(props: ThreadBodyProps) {
-  const { t, dir, self, group, messages, all, needsDm, onOpenConv } = props
+  const { t, dir, self, group, messages, all, needsDm, onOpenConv, onStopHandoff, onRespondCollabStep } = props
+  const mdLabels = useMemo<MarkdownLabels>(() => ({
+    code: { copyLabel: t('md.copy'), copiedLabel: t('md.copied') },
+    footnotes: t('md.footnotes'),
+  }), [t])
+  const renderMentions = useMemo(() => (text: string) => renderTextWithMentions(text, dir), [dir])
   const attn = group.needs ? group.attn : undefined
+  const activeHandoffs = (group.handoffs ?? []).filter(h => h.state === 'open' || h.state === 'working')
+  const typingAgents = (group.typingAgents ?? []).filter(id => id !== self)
+  const visibleActivities = (group.liveActivities ?? []).filter(activity =>
+    activity.agentId !== self
+    && (
+      (activity.partialText !== undefined && activity.partialText !== '')
+      || activity.phase === 'streaming'
+      || activity.phase === 'tool'
+      || activity.phase === 'thinking'
+      || activity.phase === 'planning'
+    ))
+  const streamedAgentIds = new Set(visibleActivities.map(activity => activity.agentId))
+  const remainingTyping = typingAgents.filter(id => !streamedAgentIds.has(id))
+  const activeWave = isWaveActive(group.activeWave) ? group.activeWave : undefined
+  const openElicitationSteps = activeWave === undefined
+    ? []
+    : activeWave.steps.filter(step => step.status === 'input-required')
+  const matchedStepIds = new Set<string>()
+  const elicitationByMessage = new Map<string, readonly GroupWaveStepView[]>()
+  if (openElicitationSteps.length > 0) {
+    for (const message of messages) {
+      const matched: GroupWaveStepView[] = []
+      for (const ref of message.refs ?? []) {
+        if (!ref.id.startsWith('elicitation:')) continue
+        const suffix = ref.id.slice('elicitation:'.length)
+        const found = openElicitationSteps.find(step =>
+          !matchedStepIds.has(step.stepId)
+          && (step.stepId === suffix || suffix.endsWith(`:${step.stepId}`)))
+        if (found !== undefined) {
+          matchedStepIds.add(found.stepId)
+          matched.push(found)
+        }
+      }
+      if (matched.length > 0) elicitationByMessage.set(message.id, matched)
+    }
+  }
+  const trailingElicitationSteps = openElicitationSteps.filter(step => !matchedStepIds.has(step.stepId))
   return (
     <>
-      {attn !== undefined && (
+      {(attn !== undefined || activeHandoffs.length > 0) && (
         <div className={css.strip} role="status" aria-live="polite">
-          <button type="button" className={css.quiet} onClick={() => { if (needsDm !== undefined) onOpenConv(needsDm) }}
-            aria-label={t('needsYouOpenDm', { p1: dir.name(attn) })}>
-            <span className={css.dot} data-v="warning" />{t('needsYou2', { p1: dir.name(attn) })}
-            <span className={css.c3}> · {t('openDm')}</span>
-          </button>
+          {activeHandoffs.map(handoff => (
+            <span key={handoff.threadId} className={css.handoffRow}>
+              <PersonAvatar dir={dir} id={handoff.from} size={18} live={false} />
+              <span>→</span>
+              <PersonAvatar dir={dir} id={handoff.to} size={18} state={handoff.state === 'working' ? 'working' : undefined} live={handoff.state === 'working'} />
+              <span>{t('handoffHops', { n: handoff.hops })}</span>
+              {onStopHandoff !== undefined && (
+                <IconButton icon={IconStopFillRegular} size="xs" label={t('stopHandoff')}
+                  onClick={() => { onStopHandoff(handoff.threadId) }} />
+              )}
+            </span>
+          ))}
+          {attn !== undefined && (
+            <button type="button" className={css.quiet} onClick={() => { if (needsDm !== undefined) onOpenConv(needsDm) }}
+              aria-label={t('needsYouOpenDm', { p1: dir.name(attn) })}>
+              <span className={css.dot} data-v="warning" />{t('needsYou2', { p1: dir.name(attn) })}
+              <span className={css.c3}> · {t('openDm')}</span>
+            </button>
+          )}
         </div>
       )}
       <div className={css.scroll} data-thread-scroll>
         <div className={css.chat}>
           {group.readOnly && <div className={css.tomb}>{t('readOnlyHistoryAMember')}</div>}
-          <div className={css.day}>{t('today')}</div>
-          {messages.map(message => (
-            <Bubble key={message.id} {...props} message={message} replies={repliesOf(all, message.id)} mine={message.from === self} />
+          {(group.sessionLinks ?? []).map(link => (
+            <div key={link.sessionId} className={css.handoffRow}>
+              <SquareTerminalIcon size={14} />
+              <span className={css.grow}>{t('linkedSession')}: {link.sessionId}</span>
+            </div>
           ))}
-          {messages.length === 0 && <p className={`${css.uiReg} ${css.c3}`} style={{ textAlign: 'center' }}>{t('noMessagesYetSendThe')}</p>}
+          <div className={css.day}>{t('today')}</div>
+          {messages.map((message) => {
+            const attachedSteps = elicitationByMessage.get(message.id)
+            return (
+              <Fragment key={message.id}>
+                <Bubble {...props} message={message} replies={repliesOf(all, message.id)} mine={message.from === self} />
+                {activeWave !== undefined && attachedSteps !== undefined && attachedSteps.map(step => (
+                  <ElicitationGateCard
+                    key={`${activeWave.waveId}:${step.stepId}`}
+                    t={t}
+                    dir={dir}
+                    waveId={activeWave.waveId}
+                    step={step}
+                    onRespond={onRespondCollabStep}
+                  />
+                ))}
+              </Fragment>
+            )
+          })}
+          {activeWave !== undefined && trailingElicitationSteps.map(step => (
+            <ElicitationGateCard
+              key={`${activeWave.waveId}:${step.stepId}`}
+              t={t}
+              dir={dir}
+              waveId={activeWave.waveId}
+              step={step}
+              onRespond={onRespondCollabStep}
+            />
+          ))}
+          {visibleActivities.map(activity => (
+            <LiveStreamBubble
+              key={activity.agentId}
+              t={t}
+              dir={dir}
+              activity={activity}
+              mdLabels={mdLabels}
+              renderMentions={renderMentions}
+            />
+          ))}
+          {remainingTyping.length > 0 && (
+            <div className={css.runRow} role="status" aria-live="polite" data-testid="typing-indicator">
+              {remainingTyping.slice(0, 2).map(id => (
+                <PersonAvatar key={id} dir={dir} id={id} size={22} state="thinking" live />
+              ))}
+              <span className={css.dot} data-v="info" />
+              <span>{t('agentsThinking', { names: remainingTyping.map(id => dir.name(id)).join(t('copy')) })}</span>
+            </div>
+          )}
+          {messages.length === 0 && remainingTyping.length === 0 && visibleActivities.length === 0 && openElicitationSteps.length === 0 && (
+            <p className={`${css.uiReg} ${css.c3}`} style={{ textAlign: 'center' }}>{t('noMessagesYetSendThe')}</p>
+          )}
         </div>
       </div>
     </>
@@ -124,46 +292,76 @@ interface BubbleProps extends ThreadBodyProps {
   readonly mine: boolean
 }
 
-function renderRichMessage(text: string): ReactNode {
-  const lines = text.split('\n')
+function MessageSteps({ t, dir, runs }: { readonly t: MessagesT; readonly dir: Directory; readonly runs: NonNullable<MessageEntity['runs']> }) {
+  const [open, setOpen] = useState(false)
+  if (runs.length === 0) return null
   return (
-    <div className={css.prose}>
-      {lines.map((line, index) => {
-        const step = /^\[step:([^\]]+)\]$/u.exec(line.trim())
-        if (step !== null) {
-          return <div key={index} className={css.tomb} style={{ textAlign: 'left', margin: '4px 0' }}>{step[1]}</div>
-        }
-        const handoff = /^\[handoff:([^:\]]+):([^\]]+)\]$/u.exec(line.trim())
-        if (handoff !== null) {
-          return (
-            <div key={index} className={css.strip} style={{ margin: '4px 0' }}>
-              <Badge v="outline">{handoff[1]}</Badge>
-              <span>{handoff[2]}</span>
+    <div className={css.stepsBox}>
+      <button type="button" className={css.stepsToggle} aria-expanded={open} onClick={() => { setOpen(!open) }}>
+        <IconChevronDownOutlineRegular size={12} className={css.chev} />
+        <span>{t('stepsCount', { n: runs.length })}</span>
+      </button>
+      {open && (
+        <div className={css.stepsList}>
+          {runs.map(run => (
+            <div key={`${run.resident}:${run.sessionId}`} className={`${css.row} ${css.gap1}`}>
+              <PersonAvatar dir={dir} id={run.resident} size={16} />
+              <span>{dir.name(run.resident)}</span>
+              <span className={css.c3}>· {run.sessionId}</span>
             </div>
-          )
-        }
-        const run = /^\[run:([^:\]]+):([^\]]+)\]$/u.exec(line.trim())
-        if (run !== null) {
-          return (
-            <div key={index} className={css.strip} style={{ margin: '4px 0' }}>
-              <Badge v="accent">{run[1]}</Badge>
-              <span>{run[2]}</span>
-            </div>
-          )
-        }
-        const file = /^\[file:([^\]]+)\]$/u.exec(line.trim())
-        if (file !== null) {
-          return <div key={index} style={{ margin: '4px 0' }}><Badge v="outline">{file[1]}</Badge></div>
-        }
-        return <p key={index}>{line}</p>
-      })}
+          ))}
+        </div>
+      )}
     </div>
+  )
+}
+
+function renderMessageContent(
+  t: MessagesT,
+  dir: Directory,
+  message: MessageEntity,
+  mdLabels: MarkdownLabels,
+  renderMentions: (text: string) => ReactNode,
+): ReactNode {
+  const attachments = message.attachments ?? []
+  const files = attachments.length > 0
+    ? attachments
+    : (message.files ?? []).map(f => ({ id: f.name, name: f.name, mediaType: f.mediaType, size: 0 }))
+  return (
+    <>
+      {message.handoff !== undefined && (
+        <div className={css.handoffRow}>
+          {message.handoff.from !== undefined && <PersonAvatar dir={dir} id={message.handoff.from} size={18} />}
+          {message.handoff.from !== undefined && message.handoff.to !== undefined && <span>→</span>}
+          {message.handoff.to !== undefined && <PersonAvatar dir={dir} id={message.handoff.to} size={18} />}
+          {message.handoff.act !== undefined && <Badge v="outline">{message.handoff.act}</Badge>}
+        </div>
+      )}
+      {message.runs !== undefined && message.runs.length > 0 && <MessageSteps t={t} dir={dir} runs={message.runs} />}
+      <div className={css.prose}>
+        <IntelligentMarkdown text={message.text} labels={mdLabels} renderInlineText={renderMentions} />
+      </div>
+      {files.length > 0 && (
+        <div className={css.fileRow}>
+          {files.map(file => (
+            <lab.Chip key={file.id}>
+              {file.name}{file.size > 0 ? ` · ${fileSizeText(file.size)}` : ''}
+            </lab.Chip>
+          ))}
+        </div>
+      )}
+    </>
   )
 }
 
 function Bubble(props: BubbleProps) {
   const { t, dir, self, message, replies, mine, editing, onReact, onPin, onEdit, onSaveEdit } = props
   const { onCancelEdit, onDelete, onRestore, onThread } = props
+  const mdLabels = useMemo<MarkdownLabels>(() => ({
+    code: { copyLabel: t('md.copy'), copiedLabel: t('md.copied') },
+    footnotes: t('md.footnotes'),
+  }), [t])
+  const renderMentions = useMemo(() => (text: string) => renderTextWithMentions(text, dir), [dir])
   if (message.deleted) return <Tomb t={t} onRestore={() => { onRestore(message.id) }} />
   const actions = (author?: string) => (
     <MsgActions t={t} message={message} mine={mine} {...(author === undefined ? {} : { author })}
@@ -181,21 +379,25 @@ function Bubble(props: BubbleProps) {
       <div className={`${css.msg} ${css.msgUser}`} data-mid={message.id}>
         {editingThis
           ? <EditBox t={t} initial={message.text} onSave={(text) => { onSaveEdit(message.id, text) }} onCancel={onCancelEdit} />
-          : <div className={css.bubble}>{message.text}</div>}
+          : (
+            <div className={css.bubble}>
+              <IntelligentMarkdown text={message.text} labels={mdLabels} renderInlineText={renderMentions} />
+            </div>
+          )}
         {!editingThis && <div className={css.uacts}><MsgMarks t={t} dir={dir} message={message} />{reactions}{actions()}</div>}
       </div>
     )
   }
   return (
     <div className={css.msg} data-mid={message.id}>
-      <PersonAvatar dir={dir} id={message.from} size={28} />
+      <PersonAvatar dir={dir} id={message.from} size={28} live={false} />
       <div className={css.msgBody}>
         <div className={css.msgMeta}>
           <span className={`${css.ui} ${css.c1}`}>{dir.name(message.from)}</span>
           <span className={`${css.caption} ${css.c3} ${css.tnum}`}>{hhmm(message.at)}</span>
           <MsgMarks t={t} dir={dir} message={message} />
         </div>
-        {renderRichMessage(message.text)}
+        {renderMessageContent(t, dir, message, mdLabels, renderMentions)}
         {reactions}
         {actions(dir.human(message.from) ? undefined : dir.name(message.from))}
       </div>
@@ -209,78 +411,618 @@ export interface ThreadComposerProps {
   readonly dir: Directory
   readonly self: string
   readonly group: GroupEntity
-  /** Send a message; `route` is the agent chosen to answer, absent for automatic routing. */
-  readonly onSend: (conv: string, text: string, route?: string) => Promise<ActOutcome>
+  /** Send a message; `route` is the agent list chosen to answer, absent for automatic routing. */
+  readonly onSend: (conv: string, text: string, route?: readonly string[]) => Promise<ActOutcome>
+  readonly onInvite?: (person: string) => Promise<ActOutcome> | void
+  readonly onStopAll?: () => void
+}
+
+interface MountedMentionChip {
+  readonly key: string
+  readonly id: string
+  readonly name: string
+  readonly host: HTMLSpanElement
+}
+
+interface MentionMatch {
+  readonly node: Text
+  readonly atOffset: number
+  readonly endOffset: number
+  readonly query: string
+}
+
+interface SerializedComposer {
+  readonly text: string
+  readonly mentionedIds: readonly string[]
+  readonly hasChips: boolean
+}
+
+const COMPOSER_MENTION = /(?:^|[\s(（【「『,，.。!！?？:：;；])@([^@\n]*)$/u
+
+function isMentionChipElement(node: Node | null): node is HTMLSpanElement {
+  return node !== null && node.nodeType === Node.ELEMENT_NODE && (node as HTMLElement).dataset['mentionChip'] !== undefined
+}
+
+function cleanEmptyEditorBr(editor: HTMLElement): void {
+  if (editor.querySelector('[data-mention-chip]') !== null) return
+  if ((editor.textContent ?? '').replace(/\u200B/g, '') !== '') return
+  const children = Array.from(editor.childNodes)
+  if (children.length === 1 && children[0]?.nodeName === 'BR') {
+    editor.removeChild(children[0])
+  }
+}
+
+function serializeEditor(root: HTMLElement): SerializedComposer {
+  const parts: string[] = []
+  const mentionedIds: string[] = []
+  const seenIds = new Set<string>()
+  let hasChips = false
+  let prevWasChip = false
+
+  const walk = (node: Node): void => {
+    if (node.nodeType === Node.TEXT_NODE) {
+      const raw = (node.textContent ?? '').replace(/\u00A0/g, ' ').replace(/\u200B/g, '')
+      if (raw !== '') {
+        if (prevWasChip && !/^[\s,，.。!！?？:：;；)）】」』]/u.test(raw)) parts.push(' ')
+        parts.push(raw)
+        prevWasChip = false
+      }
+      return
+    }
+    if (node.nodeType !== Node.ELEMENT_NODE) return
+    const el = node as HTMLElement
+    const chipId = el.dataset['mentionChip']
+    if (chipId !== undefined) {
+      hasChips = true
+      const chipName = el.dataset['mentionName'] ?? chipId
+      const prev = parts[parts.length - 1] ?? ''
+      if (prev !== '' && !/[\s(（【「『,，.。!！?？:：;；]$/u.test(prev)) parts.push(' ')
+      parts.push(`@${chipName}`)
+      if (!seenIds.has(chipId)) {
+        seenIds.add(chipId)
+        mentionedIds.push(chipId)
+      }
+      prevWasChip = true
+      return
+    }
+    if (el.tagName === 'BR') {
+      parts.push('\n')
+      prevWasChip = false
+      return
+    }
+    const isBlock = el.tagName === 'DIV' || el.tagName === 'P'
+    const lastPart = parts[parts.length - 1]
+    if (isBlock && lastPart !== undefined && !lastPart.endsWith('\n')) {
+      parts.push('\n')
+      prevWasChip = false
+    }
+    for (const child of Array.from(el.childNodes)) walk(child)
+  }
+
+  for (const child of Array.from(root.childNodes)) walk(child)
+  return { text: parts.join(''), mentionedIds, hasChips }
+}
+
+function matchMentionInTextNode(node: Text, endOffset: number): MentionMatch | null {
+  const prefix = node.data.slice(0, endOffset)
+  const matched = COMPOSER_MENTION.exec(prefix)
+  if (matched === null) return null
+  const atOffset = matched.index + matched[0].lastIndexOf('@')
+  return { node, atOffset, endOffset, query: matched[1] ?? '' }
+}
+
+function findMentionMatch(editor: HTMLElement): MentionMatch | null {
+  const selection = window.getSelection()
+  if (
+    selection !== null
+    && selection.rangeCount > 0
+    && selection.isCollapsed
+    && selection.anchorNode !== null
+    && editor.contains(selection.anchorNode)
+  ) {
+    if (selection.anchorNode.nodeType === Node.TEXT_NODE) {
+      return matchMentionInTextNode(selection.anchorNode as Text, selection.anchorOffset)
+    }
+    if (selection.anchorNode.nodeType === Node.ELEMENT_NODE && selection.anchorOffset > 0) {
+      const prev = selection.anchorNode.childNodes[selection.anchorOffset - 1]
+      if (prev !== undefined && prev.nodeType === Node.TEXT_NODE) {
+        return matchMentionInTextNode(prev as Text, (prev as Text).data.length)
+      }
+    }
+    return null
+  }
+  const last = editor.lastChild
+  if (last !== null && last.nodeType === Node.TEXT_NODE) {
+    return matchMentionInTextNode(last as Text, (last as Text).data.length)
+  }
+  return null
+}
+
+function placeCaret(editor: HTMLElement, node: Node, offset: number): void {
+  editor.focus()
+  const selection = window.getSelection()
+  if (selection === null) return
+  const range = document.createRange()
+  range.setStart(node, offset)
+  range.collapse(true)
+  selection.removeAllRanges()
+  selection.addRange(range)
+}
+
+function isSingleSpaceTextNode(node: Node | null): node is Text {
+  return node !== null && node.nodeType === Node.TEXT_NODE && ((node as Text).data === ' ' || (node as Text).data === '\u00A0')
 }
 
 /**
- * Composer: text box, mention list, reply routing of a group, and the send button.
+ * Composer: inline-flow rich text box, mention list, attachments, reply routing of a group, and the send button.
  * @param props - conversation, viewer and send callback.
  * @returns the composer.
  */
-export function ThreadComposer({ t, dir, self, group, onSend }: ThreadComposerProps) {
-  const [value, setValue] = useState('')
-  const [route, setRoute] = useState('auto')
-  const [menu, setMenu] = useState(false)
+export function ThreadComposer({ t, dir, self, group, onSend, onInvite, onStopAll }: ThreadComposerProps) {
+  const [serialized, setSerialized] = useState<SerializedComposer>({ text: '', mentionedIds: [], hasChips: false })
+  const [mountedChips, setMountedChips] = useState<readonly MountedMentionChip[]>([])
+  const [mentionMatch, setMentionMatch] = useState<MentionMatch | null>(null)
+  const [mentionDismissed, setMentionDismissed] = useState(false)
+  const [activeMentionIdx, setActiveMentionIdx] = useState(0)
   const [error, setError] = useState('')
+  const [files, setFiles] = useState<readonly File[]>([])
+  const fileInput = useRef<HTMLInputElement>(null)
+  const editorRef = useRef<HTMLDivElement>(null)
+  const chipSeqRef = useRef(0)
+  const composingRef = useRef(false)
   const isGroup = group.kind === 'group'
   const peer = dmPeer(group, self)
-  const target = isGroup ? (route === 'auto' ? leadOf(group) : route) : peer ?? self
-  const mention = /(?:^|\s)@([\w一-龥]*)$/.exec(value)
-  const mentionable = mention === null ? [] : dir.all.filter(person => person.status === 'active' && person.id !== self
-    && person.name.toLowerCase().startsWith(mention[0].replace(/^\s*@/, '').toLowerCase()))
+  const activeAgentMembers = group.members.filter(id => !dir.human(id) && (dir.person(id)?.status ?? 'active') === 'active')
+  const quickMentionMembers = useMemo(
+    () => group.members
+      .filter(id => id !== self && (dir.person(id)?.status ?? 'active') === 'active')
+      .map(id => dir.person(id))
+      .filter((person): person is PersonEntity => person !== undefined),
+    [dir, group.members, self],
+  )
+  const mentionQuery = mentionMatch === null ? '' : mentionMatch.query.toLowerCase()
+  const mentionable = useMemo(() => {
+    if (mentionMatch === null) return []
+    const memberSet = new Set(group.members)
+    const candidates = dir.all.filter(person =>
+      person.status === 'active'
+      && person.id !== self
+      && (mentionQuery === '' || person.name.toLowerCase().includes(mentionQuery)))
+    return [...candidates].sort((left, right) => {
+      const leftInGroup = isGroup && memberSet.has(left.id) ? 0 : 1
+      const rightInGroup = isGroup && memberSet.has(right.id) ? 0 : 1
+      if (leftInGroup !== rightInGroup) return leftInGroup - rightInGroup
+      const leftPrefix = left.name.toLowerCase().startsWith(mentionQuery) ? 0 : 1
+      const rightPrefix = right.name.toLowerCase().startsWith(mentionQuery) ? 0 : 1
+      return leftPrefix - rightPrefix
+    })
+  }, [dir.all, group.members, isGroup, mentionMatch, mentionQuery, self])
+  const mentionOpen = mentionMatch !== null && !mentionDismissed && mentionable.length > 0
+  const clampedMentionIdx = mentionable.length === 0 ? 0 : Math.min(activeMentionIdx, mentionable.length - 1)
+  const composedText = serialized.text
+  const hasText = composedText.trim() !== ''
+  const isEmpty = !serialized.hasChips && serialized.text === ''
+  const outsider = isGroup
+    ? dir.all.find(person => person.status === 'active' && !group.members.includes(person.id)
+      && (serialized.mentionedIds.includes(person.id) || composedText.includes(`@${person.name}`)))
+    : undefined
+  const activeHandoffs = (group.handoffs ?? []).filter(h => h.state === 'open' || h.state === 'working')
   const locked = group.readOnly
+  const placeholder = locked
+    ? t('readOnlyHistoryNoNew')
+    : isGroup ? t('describeTheNextStepOr') : t('message2', { p1: dir.name(peer ?? self) })
+
+  const syncFromDom = useCallback((options?: { readonly resetDismiss?: boolean }): void => {
+    const editor = editorRef.current
+    if (editor === null) return
+    cleanEmptyEditorBr(editor)
+    setMountedChips((current) => {
+      const next = current.filter(chip => chip.host.isConnected && editor.contains(chip.host))
+      return next.length === current.length ? current : next
+    })
+    setSerialized(serializeEditor(editor))
+    setMentionMatch(findMentionMatch(editor))
+    if (options?.resetDismiss === true) {
+      setMentionDismissed(false)
+      setActiveMentionIdx(0)
+    }
+  }, [])
+
+  const removeChipElement = useCallback((chipEl: HTMLSpanElement, trimTrailingSpace = true): void => {
+    const editor = editorRef.current
+    if (editor === null || !chipEl.isConnected) return
+    const parent = chipEl.parentNode
+    if (parent === null) return
+    const prev = chipEl.previousSibling
+    const next = chipEl.nextSibling
+    parent.removeChild(chipEl)
+    if (trimTrailingSpace && next !== null && next.nodeType === Node.TEXT_NODE) {
+      const nextText = next as Text
+      if (nextText.data.startsWith(' ') || nextText.data.startsWith('\u00A0')) {
+        const prevEndsSpace = prev === null || (prev.nodeType === Node.TEXT_NODE && /\s$/u.test((prev as Text).data))
+        if (prevEndsSpace) {
+          nextText.data = nextText.data.slice(1)
+          if (nextText.data === '') parent.removeChild(nextText)
+        }
+      }
+    }
+    const chipKey = chipEl.dataset['mentionKey']
+    setMountedChips(current => current.filter(chip => chip.host !== chipEl && chip.key !== chipKey && chip.host.isConnected))
+    if (prev !== null && prev.nodeType === Node.TEXT_NODE && prev.isConnected) {
+      placeCaret(editor, prev, (prev as Text).data.length)
+    } else if (next !== null && next.nodeType === Node.TEXT_NODE && next.isConnected) {
+      placeCaret(editor, next, 0)
+    } else {
+      const index = prev !== null && prev.isConnected ? Array.prototype.indexOf.call(parent.childNodes, prev) + 1 : 0
+      placeCaret(editor, parent, index)
+    }
+    syncFromDom({ resetDismiss: true })
+  }, [syncFromDom])
+
+  const removeChipByKey = useCallback((key: string): void => {
+    const chip = mountedChips.find(item => item.key === key)
+    if (chip !== undefined) removeChipElement(chip.host, true)
+  }, [mountedChips, removeChipElement])
+
+  const pickMention = (person: PersonEntity): void => {
+    const editor = editorRef.current
+    if (editor === null || locked) return
+    const activeMatch = findMentionMatch(editor) ?? mentionMatch
+    const alreadyPresent = mountedChips.some(chip => chip.id === person.id && chip.host.isConnected && editor.contains(chip.host))
+    if (alreadyPresent) {
+      if (activeMatch !== null && activeMatch.node.isConnected) {
+        const before = activeMatch.node.data.slice(0, activeMatch.atOffset)
+        let after = activeMatch.node.data.slice(activeMatch.endOffset)
+        if (before.endsWith(' ') && after.startsWith(' ')) after = after.slice(1)
+        activeMatch.node.data = `${before}${after}`
+        placeCaret(editor, activeMatch.node, before.length)
+      } else {
+        editor.focus()
+      }
+      syncFromDom()
+      setMentionMatch(null)
+      setActiveMentionIdx(0)
+      setMentionDismissed(false)
+      return
+    }
+
+    chipSeqRef.current += 1
+    const key = `${person.id}-${chipSeqRef.current}`
+    const host = document.createElement('span')
+    host.contentEditable = 'false'
+    host.className = css.composerMentionChip ?? ''
+    host.dataset['mentionChip'] = person.id
+    host.dataset['mentionName'] = person.name
+    host.dataset['mentionKey'] = key
+
+    if (activeMatch !== null && activeMatch.node.isConnected) {
+      const parent = activeMatch.node.parentNode ?? editor
+      const before = activeMatch.node.data.slice(0, activeMatch.atOffset)
+      const after = activeMatch.node.data.slice(activeMatch.endOffset)
+      const trailing = after.startsWith(' ') ? after : ` ${after}`
+      const afterNode = document.createTextNode(trailing)
+      if (before !== '') {
+        activeMatch.node.data = before
+        parent.insertBefore(host, activeMatch.node.nextSibling)
+        parent.insertBefore(afterNode, host.nextSibling)
+      } else {
+        parent.insertBefore(host, activeMatch.node)
+        parent.insertBefore(afterNode, activeMatch.node)
+        parent.removeChild(activeMatch.node)
+      }
+      placeCaret(editor, afterNode, 1)
+    } else {
+      editor.appendChild(host)
+      const afterNode = document.createTextNode(' ')
+      editor.appendChild(afterNode)
+      placeCaret(editor, afterNode, 1)
+    }
+
+    setMountedChips(current => [
+      ...current.filter(chip => chip.host.isConnected && editor.contains(chip.host)),
+      { key, id: person.id, name: person.name, host },
+    ])
+    syncFromDom()
+    setMentionMatch(null)
+    setActiveMentionIdx(0)
+    setMentionDismissed(false)
+  }
+
+  const clearEditor = (): void => {
+    const editor = editorRef.current
+    if (editor !== null) editor.innerHTML = ''
+    setMountedChips([])
+    setSerialized({ text: '', mentionedIds: [], hasChips: false })
+    setMentionMatch(null)
+    setFiles([])
+    setMentionDismissed(false)
+    setActiveMentionIdx(0)
+  }
+
   const send = (): void => {
-    const text = value.trim()
+    const editor = editorRef.current
+    const current = editor === null ? serialized : serializeEditor(editor)
+    const text = current.text.trim()
     if (text === '' || locked) return
-    void onSend(group.id, text, isGroup && route !== 'auto' ? route : undefined).then((outcome) => {
-      if (outcome.ok) { setError(''); setValue('') } else setError(failureText(t, outcome))
+    let sendRoute: readonly string[] | undefined
+    if (isGroup) {
+      const chipTargets = current.mentionedIds.filter(id => activeAgentMembers.includes(id))
+      if (chipTargets.length > 0) sendRoute = chipTargets
+    }
+    void onSend(group.id, text, sendRoute).then((outcome) => {
+      if (outcome.ok) {
+        setError('')
+        clearEditor()
+      } else setError(failureText(t, outcome))
     })
   }
+
+  const insertAtTrigger = (): void => {
+    const editor = editorRef.current
+    if (editor === null || locked) return
+    editor.focus()
+    const currentText = serializeEditor(editor).text
+    const token = currentText === '' || /\s$/u.test(currentText) ? '@' : ' @'
+    const last = editor.lastChild
+    if (last !== null && last.nodeType === Node.TEXT_NODE) {
+      const textNode = last as Text
+      textNode.data = `${textNode.data}${token}`
+      placeCaret(editor, textNode, textNode.data.length)
+    } else {
+      const textNode = document.createTextNode(token)
+      editor.appendChild(textNode)
+      placeCaret(editor, textNode, textNode.data.length)
+    }
+    syncFromDom({ resetDismiss: true })
+  }
+
+  const handleBackspace = (event: KeyboardEvent<HTMLDivElement>): boolean => {
+    const editor = editorRef.current
+    if (editor === null) return false
+    const selection = window.getSelection()
+    if (
+      selection !== null
+      && selection.rangeCount > 0
+      && selection.isCollapsed
+      && selection.anchorNode !== null
+      && editor.contains(selection.anchorNode)
+    ) {
+      if (selection.anchorNode.nodeType === Node.TEXT_NODE) {
+        const textNode = selection.anchorNode as Text
+        if (selection.anchorOffset === 0 && isMentionChipElement(textNode.previousSibling)) {
+          event.preventDefault()
+          removeChipElement(textNode.previousSibling, false)
+          return true
+        }
+        if (selection.anchorOffset === 1 && isSingleSpaceTextNode(textNode) && isMentionChipElement(textNode.previousSibling)) {
+          event.preventDefault()
+          const chipEl = textNode.previousSibling
+          textNode.parentNode?.removeChild(textNode)
+          removeChipElement(chipEl, false)
+          return true
+        }
+        return false
+      }
+      if (selection.anchorNode.nodeType === Node.ELEMENT_NODE && selection.anchorOffset > 0) {
+        const prev = selection.anchorNode.childNodes[selection.anchorOffset - 1] ?? null
+        if (isMentionChipElement(prev)) {
+          event.preventDefault()
+          removeChipElement(prev, false)
+          return true
+        }
+        if (isSingleSpaceTextNode(prev) && isMentionChipElement(prev.previousSibling)) {
+          event.preventDefault()
+          const chipEl = prev.previousSibling
+          prev.parentNode?.removeChild(prev)
+          removeChipElement(chipEl, false)
+          return true
+        }
+      }
+      return false
+    }
+    const last = editor.lastChild
+    if (isMentionChipElement(last)) {
+      event.preventDefault()
+      removeChipElement(last, false)
+      return true
+    }
+    if (isSingleSpaceTextNode(last) && isMentionChipElement(last.previousSibling)) {
+      event.preventDefault()
+      const chipEl = last.previousSibling
+      last.parentNode?.removeChild(last)
+      removeChipElement(chipEl, false)
+      return true
+    }
+    return false
+  }
+
+  const handlePaste = (event: ClipboardEvent<HTMLDivElement>): void => {
+    if (locked) return
+    event.preventDefault()
+    const plain = event.clipboardData.getData('text/plain')
+    if (plain === '') return
+    const editor = editorRef.current
+    if (editor === null) return
+    const selection = window.getSelection()
+    if (selection !== null && selection.rangeCount > 0 && selection.anchorNode !== null && editor.contains(selection.anchorNode)) {
+      const range = selection.getRangeAt(0)
+      range.deleteContents()
+      const textNode = document.createTextNode(plain)
+      range.insertNode(textNode)
+      placeCaret(editor, textNode, textNode.data.length)
+    } else {
+      const textNode = document.createTextNode(plain)
+      editor.appendChild(textNode)
+      placeCaret(editor, textNode, textNode.data.length)
+    }
+    syncFromDom({ resetDismiss: true })
+  }
+
   return (
     <div className={css.foot}>
       <div className={css.footIn}>
+        {activeHandoffs.length > 0 && (
+          <div className={css.runRow}>
+            <span className={css.dot} data-v="info" />
+            <span className={css.grow}>{t('workingSummary', { n: activeHandoffs.length })}</span>
+            {onStopAll !== undefined && <Button size="xs" v="ghost" onClick={onStopAll}>{t('stopAll')}</Button>}
+          </div>
+        )}
+        <WaveActivityCapsule
+          t={t}
+          dir={dir}
+          groupId={group.id}
+          activeWave={group.activeWave}
+          liveActivities={group.liveActivities}
+        />
+        {outsider !== undefined && onInvite !== undefined && (
+          <div className={css.outsiderBar}>
+            <span className={css.grow}>{t('outsiderNotice', { name: outsider.name })}</span>
+            <Button size="xs" v="primary" onClick={() => {
+              void Promise.resolve(onInvite(outsider.id)).then((outcome) => {
+                if (outcome === undefined || outcome.ok) send()
+                else setError(failureText(t, outcome))
+              })
+            }}>{t('inviteAndSend')}</Button>
+          </div>
+        )}
         <div className={css.composer} data-s={locked ? 'disabled' : undefined}>
-          {mention !== null && mentionable.length > 0 && (
+          {files.length > 0 && (
+            <div className={css.attachRow}>
+              {files.map((file, index) => (
+                <lab.Chip key={`${file.name}:${index}`} onX onRemove={() => { setFiles(current => current.filter((_, i) => i !== index)) }}>
+                  {file.name}
+                </lab.Chip>
+              ))}
+            </div>
+          )}
+          {mentionOpen && (
             <div className={`${css.pop} ${css.mentionList}`} role="listbox" aria-label={t('mention')}>
-              {mentionable.map(person => (
-                <button key={person.id} type="button" className={css.popItem} role="option" aria-selected={false}
-                  onClick={() => { setValue(value.replace(/@[\w一-龥]*$/, `@${person.name} `)) }}>
+              {mentionable.map((person, index) => (
+                <button key={person.id} type="button" className={css.popItem} role="option"
+                  aria-selected={index === clampedMentionIdx}
+                  data-active={index === clampedMentionIdx || undefined}
+                  onMouseEnter={() => { setActiveMentionIdx(index) }}
+                  onMouseDown={(event) => { event.preventDefault() }}
+                  onClick={() => { pickMention(person) }}>
                   <PersonAvatar dir={dir} id={person.id} size={24} />
                   <span className={css.grow}>{person.name}</span>
+                  <Badge v="outline">{person.kind === 'human' ? t('member') : t('agent')}</Badge>
                   {isGroup && !group.members.includes(person.id) && <Badge v="warning">{t('notInGroup')}</Badge>}
                 </button>
               ))}
             </div>
           )}
-          <textarea rows={1} value={value} disabled={locked} aria-label={t('message')}
-            placeholder={locked
-              ? t('readOnlyHistoryNoNew')
-              : isGroup ? t('describeTheNextStepOr') : t('message2', { p1: dir.name(target) })}
-            onChange={(event) => { setValue(event.target.value) }}
+          <div
+            ref={editorRef}
+            className={css.composerEditor}
+            role="textbox"
+            aria-multiline="true"
+            aria-label={t('message')}
+            aria-disabled={locked || undefined}
+            contentEditable={!locked}
+            suppressContentEditableWarning
+            data-placeholder={placeholder}
+            data-empty={isEmpty ? 'true' : undefined}
+            tabIndex={locked ? -1 : 0}
+            onInput={() => { syncFromDom({ resetDismiss: true }) }}
+            onCompositionStart={() => { composingRef.current = true }}
+            onCompositionEnd={() => { composingRef.current = false; syncFromDom({ resetDismiss: true }) }}
+            onPaste={handlePaste}
             onKeyDown={(event) => {
-              if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); send() }
-            }} />
+              const isComposing = event.nativeEvent.isComposing || composingRef.current || event.keyCode === 229
+              if (mentionOpen) {
+                if (event.key === 'ArrowDown') { event.preventDefault(); setActiveMentionIdx(i => (i + 1) % mentionable.length); return }
+                if (event.key === 'ArrowUp') { event.preventDefault(); setActiveMentionIdx(i => (i - 1 + mentionable.length) % mentionable.length); return }
+                if ((event.key === 'Enter' && !event.shiftKey && !isComposing) || event.key === 'Tab') {
+                  event.preventDefault()
+                  const picked = mentionable[clampedMentionIdx]
+                  if (picked !== undefined) pickMention(picked)
+                  return
+                }
+                if (event.key === 'Escape') { event.preventDefault(); setMentionDismissed(true); return }
+              }
+              if (event.key === 'Backspace' && !isComposing && handleBackspace(event)) {
+                return
+              }
+              if (event.key === 'Enter' && !event.shiftKey && !isComposing) {
+                event.preventDefault()
+                send()
+              }
+            }}
+          />
+          {mountedChips.map(chip => createPortal(
+            <>
+              <PersonAvatar dir={dir} id={chip.id} size={16} live={false} />
+              <span>{chip.name}</span>
+              <button
+                type="button"
+                className={css.composerMentionRemove}
+                aria-label={t('remove2', { p1: chip.name })}
+                disabled={locked}
+                onMouseDown={(event) => { event.preventDefault() }}
+                onClick={(event) => { event.stopPropagation(); removeChipByKey(chip.key) }}
+              >
+                <IconCloseOutlineRegular size={10} />
+              </button>
+            </>,
+            chip.host,
+            chip.key,
+          ))}
           {error !== '' && <div className={`${css.caption}`} style={{ color: 'var(--dsw-danger-fg)' }} role="alert">{error}</div>}
           <div className={`${css.row} ${css.gap1}`}>
+            <input ref={fileInput} type="file" multiple hidden
+              onChange={(event) => {
+                const picked = event.target.files === null ? [] : Array.from(event.target.files)
+                event.target.value = ''
+                if (picked.length > 0) setFiles(current => [...current, ...picked])
+              }} />
+            <IconButton icon={IconPaperclipOutlineRegular} label={t('attach')} disabled={locked}
+              onClick={() => { fileInput.current?.click() }} />
+            <IconButton icon={AtSignIcon} label={t('mention')} disabled={locked}
+              onClick={insertAtTrigger} />
             {isGroup && (
-              <Menu open={menu} onClose={() => { setMenu(false) }} side="top" items={[
-                { type: 'label', id: 'label', text: t('whoReplies') },
-                { id: 'auto', label: t('autoTheLeadDecides') },
-                ...group.members.filter(id => !dir.human(id)).map(id => ({ id, label: dir.name(id) })),
-              ]} selectedId={route} onSelect={(id) => { setRoute(id); setMenu(false) }}
-              anchor={(
-                <button type="button" className={css.rchip} aria-haspopup="menu" aria-expanded={menu} onClick={() => { setMenu(!menu) }}>
-                  <IconUserOutlineRegular size={14} /><span className={css.c3}>{t('reply')}</span>
-                  {route === 'auto' ? t('lead', { p1: dir.name(target) }) : dir.name(target)}
-                  <IconChevronDownOutlineRegular size={12} />
-                </button>
-              )} />
+              <div className={css.quickBar} role="group" aria-label={t('quickMentionBarAria')}>
+                {quickMentionMembers.length > 0 && (
+                  <div className={css.quickPills}>
+                    {quickMentionMembers.slice(0, 5).map(member => (
+                      <button
+                        key={member.id}
+                        type="button"
+                        className={css.quickPill}
+                        disabled={locked}
+                        data-quick-mention={member.id}
+                        aria-label={t('quickMentionMember', { name: member.name })}
+                        onMouseDown={(event) => { event.preventDefault() }}
+                        onClick={() => { pickMention(member) }}
+                      >
+                        <PersonAvatar dir={dir} id={member.id} size={16} live={false} />
+                        <span>{member.name}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <span className={css.autoHint}>{t('autoCoordinateHint')}</span>
+              </div>
             )}
-            <span className={css.grow} />
-            <button type="button" className={css.send} disabled={value.trim() === '' || locked} onClick={send} aria-label={t('send')}>
-              <IconPaperPlaneOutlineRegular size={16} />
-            </button>
+            {!isGroup && peer !== undefined && !dir.human(peer) && (
+              <span className={css.rchip}>
+                <PersonAvatar dir={dir} id={peer} size={18} />
+                <span>{dir.name(peer)}</span>
+              </span>
+            )}
+            {!isGroup && <span className={css.grow} />}
+            {activeHandoffs.length > 0 && !hasText && onStopAll !== undefined
+              ? (
+                <button type="button" className={css.send} onClick={onStopAll} aria-label={t('stopAll')}>
+                  <IconStopFillRegular size={12} />
+                </button>
+              )
+              : (
+                <button type="button" className={css.send} disabled={!hasText || locked} onClick={send} aria-label={t('send')}>
+                  <ArrowUpIcon size={16} />
+                </button>
+              )}
           </div>
         </div>
       </div>
@@ -295,6 +1037,23 @@ export function ThreadComposer({ t, dir, self, group, onSend }: ThreadComposerPr
  * @returns the message to show.
  */
 export function failureText(t: MessagesT, outcome: Extract<ActOutcome, { ok: false }>): string {
+  const reason = outcome.reason
+  const detail = typeof reason.params?.['detail'] === 'string' && reason.params['detail'].trim() !== ''
+    ? reason.params['detail'].trim()
+    : typeof reason.params?.['message'] === 'string' && reason.params['message'].trim() !== ''
+      ? reason.params['message'].trim()
+      : undefined
+  switch (reason.key) {
+    case 'group.dm-self': return t('err.dmSelf')
+    case 'group.not-a-group': return t('err.notAGroup')
+    case 'group.inactive-person': return t('err.inactivePerson')
+    case 'group.already-member': return t('err.alreadyMember')
+    case 'chat.members-invalid': return detail ?? t('err.membersInvalid')
+    case 'chat.delivery-failed': return detail === undefined ? t('err.deliveryFailed') : t('err.deliveryFailedDetail', { detail })
+    case 'act.invalid-input': return detail === undefined ? t('theInputIsNotValid') : t('err.invalidInputDetail', { detail })
+    default:
+      if (detail !== undefined) return detail
+  }
   switch (outcome.status) {
     case 'pending': return t('sentToTheInboxFor')
     case 'in-use': return t('itIsStillInUse')

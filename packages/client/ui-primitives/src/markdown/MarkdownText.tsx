@@ -15,12 +15,14 @@ import { memo, useMemo, useRef } from 'react'
 import type { ReactNode } from 'react'
 import clsx from 'clsx'
 import { IncrementalMarkdownParser } from './incremental.ts'
+import { defaultIntelligentMarkdownLabels } from './locales.ts'
 import { parseGfm, parseGfmWithMath } from './parse.ts'
 import {
   collectReferenceTargets, createReferenceTargets, renderBlocks, renderFootnoteSection,
   wrapBlockChildren,
 } from './render.tsx'
 import type { MarkdownFileMentions, MarkdownLabels, MarkdownPathImages, MarkdownRenderContext, ReferenceTargets } from './render.tsx'
+import { analyzeStreamingMarkdown } from './streamdown.ts'
 import 'katex/dist/katex.min.css'
 import css from './MarkdownText.module.css'
 
@@ -32,6 +34,8 @@ function renderSettled(
   labels: MarkdownLabels,
   fileMentions: MarkdownFileMentions | undefined,
   pathImages: MarkdownPathImages | undefined,
+  intelligentUi?: boolean,
+  renderInlineText?: ((text: string) => ReactNode) | undefined,
 ): ReactNode[] {
   const root = parseGfmWithMath(text)
   const targets = createReferenceTargets()
@@ -44,6 +48,8 @@ function renderSettled(
     targets,
     footnoteOrder: [],
     footnoteCounts: new Map(),
+    ...(intelligentUi === true ? { intelligentUi: true } : {}),
+    ...(renderInlineText !== undefined ? { renderInlineText } : {}),
   }
   const blocks = wrapBlockChildren(
     renderBlocks(root.children.map((node, index) => ({
@@ -53,6 +59,41 @@ function renderSettled(
     })), context),
     false,
   )
+  const section = renderFootnoteSection(context)
+  return section === null ? blocks : [...blocks, '\n', section]
+}
+
+/** Streaming Intelligent UI render: heals incomplete Markdown before parsing. */
+function renderIntelligentStreaming(
+  text: string,
+  labels: MarkdownLabels,
+  renderInlineText: ((text: string) => ReactNode) | undefined,
+): ReactNode[] {
+  const { healed, hasUnclosedUiFence } = analyzeStreamingMarkdown(text)
+  const root = parseGfmWithMath(healed)
+  const targets = createReferenceTargets()
+  collectReferenceTargets(root.children, targets)
+  const positioned = root.children.map((node, index) => ({
+    node,
+    key: node.position?.start.offset ?? -(index + 1),
+  }))
+  const lastBlock = positioned[positioned.length - 1]
+  const unclosedUiBlockKey = hasUnclosedUiFence && lastBlock?.node.type === 'code'
+    ? lastBlock.key
+    : undefined
+  const context: MarkdownRenderContext = {
+    streaming: true,
+    labels,
+    fileMentions: undefined,
+    pathImages: undefined,
+    targets,
+    footnoteOrder: [],
+    footnoteCounts: new Map(),
+    intelligentUi: true,
+    ...(unclosedUiBlockKey !== undefined ? { unclosedUiBlockKey } : {}),
+    ...(renderInlineText !== undefined ? { renderInlineText } : {}),
+  }
+  const blocks = wrapBlockChildren(renderBlocks(positioned, context), false)
   const section = renderFootnoteSection(context)
   return section === null ? blocks : [...blocks, '\n', section]
 }
@@ -171,29 +212,67 @@ class StreamingRenderer {
  * unsafe protocols are disabled. Local links without an opener remain text;
  * absolute HTTP(S) images render directly.
  */
+/** Props of {@link MarkdownText}. */
+export interface MarkdownTextProps {
+  /** Markdown source text. */
+  readonly text: string
+  /** Parse incrementally while streaming. */
+  readonly streaming?: boolean | undefined
+  /** Localized Markdown chrome labels. */
+  readonly labels: MarkdownLabels
+  /** Optional resolved inline-code file mentions. */
+  readonly fileMentions?: MarkdownFileMentions | undefined
+  /** Optional local-path image URL resolver. */
+  readonly pathImages?: MarkdownPathImages | undefined
+  /** Typography scale variant (`body` or `compact`). */
+  readonly variant?: 'body' | 'compact' | undefined
+  /** Opt-in Intelligent UI rendering (Streamdown healer, widgets, artifacts, auto-cards, citation pills). */
+  readonly intelligentUi?: boolean | undefined
+  /** Optional inline text segment renderer (such as `@mention` avatar chips) applied outside links and code. */
+  readonly renderInlineText?: ((text: string) => ReactNode) | undefined
+}
+
 export const MarkdownText = memo(function MarkdownText({
-  text, streaming = false, labels, fileMentions, pathImages, variant = 'body',
-}: {
-  text: string
-  streaming?: boolean
-  labels: MarkdownLabels
-  fileMentions?: MarkdownFileMentions | undefined
-  pathImages?: MarkdownPathImages | undefined
-  variant?: 'body' | 'compact'
-}) {
+  text, streaming = false, labels, fileMentions, pathImages, variant = 'body', intelligentUi = false, renderInlineText,
+}: MarkdownTextProps) {
   const streamRef = useRef<StreamingRenderer | null>(null)
   const streamLabelsRef = useRef<MarkdownLabels>(labels)
   const children = useMemo(() => {
     if (!streaming) {
       streamRef.current = null
-      return renderSettled(text, labels, fileMentions, pathImages)
+      return renderSettled(text, labels, fileMentions, pathImages, intelligentUi, renderInlineText)
+    }
+    if (intelligentUi) {
+      streamRef.current = null
+      return renderIntelligentStreaming(text, labels, renderInlineText)
     }
     if (streamRef.current === null || streamLabelsRef.current !== labels) {
       streamRef.current = new StreamingRenderer(labels)
       streamLabelsRef.current = labels
     }
     return streamRef.current.render(text)
-  }, [text, streaming, labels, fileMentions, pathImages])
+  }, [text, streaming, labels, fileMentions, pathImages, intelligentUi, renderInlineText])
   return <div className={clsx(css.markdown, variant === 'compact' && css.compact)}
     data-markdown-variant={variant === 'compact' ? variant : undefined}>{children}</div>
+})
+
+/** Props of {@link IntelligentMarkdown}. */
+export interface IntelligentMarkdownProps extends Omit<MarkdownTextProps, 'intelligentUi' | 'labels'> {
+  /** Optional localized Markdown and Intelligent UI chrome labels; defaults to English chrome when omitted. */
+  readonly labels?: MarkdownLabels | undefined
+}
+
+/**
+ * Convenience wrapper rendering {@link MarkdownText} with Intelligent UI
+ * enabled (Streamdown streaming healer, interactive generative-UI widgets,
+ * Mermaid/SVG/HTML artifact previews, research list auto-cards, and compact
+ * inline citation pills).
+ * @param props - Markdown source, optional streaming flag, optional mention/text renderer, and localized labels.
+ * @returns Rendered Intelligent Markdown document.
+ */
+export const IntelligentMarkdown = memo(function IntelligentMarkdown({
+  labels = defaultIntelligentMarkdownLabels,
+  ...rest
+}: IntelligentMarkdownProps) {
+  return <MarkdownText {...rest} labels={labels} intelligentUi />
 })

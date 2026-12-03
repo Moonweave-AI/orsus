@@ -3,7 +3,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useRef, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { lab } from '../src/index.ts'
+import { BrandMark, lab } from '../src/index.ts'
 
 afterEach(() => { cleanup(); vi.useRealTimers(); localStorage.clear() })
 
@@ -298,5 +298,131 @@ describe('lab motion hooks', () => {
     render(<Probe />)
     act(() => undefined)
     expect(screen.getByText('ok')).toBeTruthy()
+  })
+})
+
+describe('useLabTheme, BrandMark, Tabs/Segmented indicators, search focus and SwipeToast', () => {
+  it('observes body[data-ds-dark-theme] and documentElement[data-theme] and uses Lab dark body palette', async () => {
+    expect(lab.botLook('Scout', 'dark').color).toBe('#646b78')
+    expect(lab.botLook('Sage', 'dark').color).toBe('#6fc79a')
+    expect(lab.botLook('Relay', 'light').color).toBe('#3d6da3')
+    expect(lab.botLook('Pixel', 'light').color).toBe('#716392')
+    function Probe() { return <span data-testid="theme">{lab.useLabTheme()}</span> }
+    render(<Probe />)
+    expect(screen.getByTestId('theme').textContent).toBe('light')
+    await act(async () => {
+      document.body.setAttribute('data-ds-dark-theme', '')
+      await Promise.resolve()
+    })
+    expect(screen.getByTestId('theme').textContent).toBe('dark')
+    await act(async () => {
+      document.body.removeAttribute('data-ds-dark-theme')
+      document.documentElement.setAttribute('data-theme', 'dark')
+      await Promise.resolve()
+    })
+    expect(screen.getByTestId('theme').textContent).toBe('dark')
+    await act(async () => {
+      document.documentElement.removeAttribute('data-theme')
+      await Promise.resolve()
+    })
+    expect(screen.getByTestId('theme').textContent).toBe('light')
+  })
+
+  it('renders BrandMark from both root and lab exports as an offline inline SVG', () => {
+    const { container } = render(<><BrandMark /><lab.BrandMark size={32} className="custom-mark" label="Custom" /></>)
+    const svgs = container.querySelectorAll('svg')
+    expect(svgs).toHaveLength(2)
+    expect(svgs[0]?.getAttribute('width')).toBe('20')
+    expect(svgs[0]?.getAttribute('aria-hidden')).toBe('true')
+    expect(svgs[0]?.getAttribute('aria-label')).toBeNull()
+    expect(svgs[0]?.style.borderRadius).toBe('5px')
+    expect(svgs[1]?.getAttribute('width')).toBe('32')
+    expect(svgs[1]?.getAttribute('aria-label')).toBe('Custom')
+    expect(svgs[1]?.style.borderRadius).toBe('8px')
+    expect(svgs[1]?.querySelector('rect')?.getAttribute('fill')).toBe('#000416')
+  })
+
+  it('exposes data-sel-search on SelectMenu and Picker search wrappers so Popover focuses the input', () => {
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => { cb(0); return 1 })
+    const options = [{ id: 'a', label: 'Alpha' }, { id: 'b', label: 'Beta' }]
+    const { unmount } = render(<lab.SelectMenu value="a" options={options} onChange={() => undefined} searchable ariaLabel="PickOne" />)
+    fireEvent.click(screen.getByRole('button', { name: 'PickOne' }))
+    const selSearchInput = document.querySelector<HTMLInputElement>('[data-sel-search] input')
+    expect(selSearchInput).not.toBeNull()
+    expect(document.activeElement).toBe(selSearchInput)
+    unmount()
+
+    render(<lab.Picker value={[]} onChange={() => undefined} options={options} searchable ariaLabel="PickMulti" />)
+    fireEvent.click(screen.getByRole('button', { name: 'PickMulti' }))
+    const pickerSearchInput = document.querySelector<HTMLInputElement>('[data-sel-search] input')
+    expect(pickerSearchInput).not.toBeNull()
+    expect(document.activeElement).toBe(pickerSearchInput)
+    vi.restoreAllMocks()
+  })
+
+  it('attaches sliding indicator state on Tabs and Segmented', () => {
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => { cb(0); return 1 })
+    render(
+      <>
+        <lab.Tabs value="a" items={[{ id: 'a', label: 'First', count: 3 }, { id: 'b', label: 'Second' }]} aria-label="Sections" />
+        <lab.Segmented value="x" items={[{ id: 'x', label: 'One' }, { id: 'y', label: 'Two' }]} aria-label="View" />
+      </>,
+    )
+    expect(screen.getByRole('tablist', { name: 'Sections' }).dataset['ind']).toBe('ready')
+    expect(screen.getByRole('group', { name: 'View' }).dataset['ind']).toBe('ready')
+    vi.restoreAllMocks()
+  })
+
+  it('SwipeToast drags right to dismiss past 80px, springs back under 80px, ignores buttons and scales behind front', () => {
+    vi.useFakeTimers()
+    const onDismiss = vi.fn()
+    const { rerender } = render(
+      <lab.SwipeToast front={false} depth={2} onDismiss={onDismiss}>
+        <div><span>Stacked</span><button type="button">Action</button></div>
+      </lab.SwipeToast>,
+    )
+    const stacked = screen.getByText('Stacked').closest('[style]') as HTMLElement
+    expect(stacked.style.pointerEvents).toBe('none')
+    expect(stacked.style.transform).toBe('scale(0.94)')
+
+    rerender(
+      <lab.SwipeToast front depth={0} onDismiss={onDismiss}>
+        <div><span>Front</span><button type="button">Action</button></div>
+      </lab.SwipeToast>,
+    )
+    const wrapper = screen.getByText('Front').closest('[style]') as HTMLElement
+    expect(wrapper.style.pointerEvents).toBe('auto')
+
+    // PointerMove before drag is ignored; pointerDown on button does not start drag
+    fireEvent.pointerMove(wrapper, { clientX: 50 })
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Action' }), { clientX: 10, pointerId: 1 })
+    expect(wrapper.hasAttribute('data-drag')).toBe(false)
+
+    // Drag under 80px springs back (without setPointerCapture)
+    fireEvent.pointerDown(wrapper, { clientX: 10, pointerId: 1 })
+    expect(wrapper.hasAttribute('data-drag')).toBe(true)
+    fireEvent.pointerMove(wrapper, { clientX: 50 })
+    expect(wrapper.style.transform).toBe('translateX(40px)')
+    fireEvent.pointerUp(wrapper)
+    expect(onDismiss).not.toHaveBeenCalled()
+    expect(wrapper.hasAttribute('data-gone')).toBe(false)
+
+    // Pointer cancel resets drag
+    fireEvent.pointerDown(wrapper, { clientX: 10, pointerId: 1 })
+    fireEvent.pointerMove(wrapper, { clientX: 40 })
+    fireEvent.pointerCancel(wrapper)
+    expect(wrapper.hasAttribute('data-drag')).toBe(false)
+
+    // Drag past 80px dismisses after 200ms (with setPointerCapture)
+    const capture = vi.fn()
+    wrapper.setPointerCapture = capture
+    fireEvent.pointerDown(wrapper, { clientX: 0, pointerId: 2 })
+    expect(capture).toHaveBeenCalledWith(2)
+    fireEvent.pointerMove(wrapper, { clientX: 100 })
+    fireEvent.pointerUp(wrapper)
+    expect(wrapper.hasAttribute('data-gone')).toBe(true)
+    expect(wrapper.style.transform).toBe('translateX(120%)')
+    act(() => { vi.advanceTimersByTime(200) })
+    expect(onDismiss).toHaveBeenCalledOnce()
   })
 })

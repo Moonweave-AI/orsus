@@ -279,4 +279,87 @@ describe('Files workbench coverage', () => {
     fireEvent.keyDown(window, { key: 's', metaKey: true })
     await settle()
   })
+
+  it('hydrates from store tabs when stale wb is pruned empty and renders ApprovalBanner for file approvals', async () => {
+    const b = setup({
+      file: files,
+      tab: [{ id: 't1', rev: 1, fileId: 'readme', owner: 'me', title: 'README.md' }],
+    })
+    const snap = {
+      ...b.ws.getSnapshot(),
+      kinds: {
+        ...b.ws.getSnapshot().kinds,
+        inbox: {
+          status: 'ready',
+          refreshing: false,
+          items: [{ id: 'apv1', rev: 1, kind: 'approval', status: 'open', agent: 'atlas', title: 'Atlas wants to delete archive', file: 'src' }],
+          byId: new Map(),
+        },
+        person: {
+          status: 'ready',
+          refreshing: false,
+          items: [{ id: 'atlas', rev: 1, name: 'Atlas' }],
+          byId: new Map(),
+        },
+      },
+    }
+    b.ws.getSnapshot = () => snap as never
+    // Seed a stale tab referencing a file that no longer exists
+    setWbState(openTab(EMPTY_WB, tabOf('file', 'stale-other-space')))
+    render(<FilesProvider t={t}><Files /><FilesToasts /></FilesProvider>)
+    await settle()
+    // Should hydrate from storeTabs instead of calling closeTab on 'readme'
+    expect(b.calls.some(c => c.name === 'closeTab' && c.input['fileId'] === 'readme')).toBe(false)
+    expect(document.querySelector('[role=tab][data-key="f:readme"]')).toBeTruthy()
+    expect(screen.getByText('Atlas wants to delete archive')).toBeTruthy()
+  })
+
+  it('keeps status bar always visible, splits on Cmd/Ctrl+\\, previews in QuickOpen and jumps to matched line from SearchFiles', async () => {
+    const b = setup({ file: files })
+    b.bodies.set('login', 'first\nsecond\nconst targetNeedle = 42\nfourth')
+    render(<FilesProvider t={t}><Files /><FilesToasts /></FilesProvider>)
+    await settle()
+
+    // Status bar is visible even on empty watermark state
+    const statusBar = screen.getByRole('status', { name: t('statusBar') })
+    expect(within(statusBar).getByText(t('spacesIndent', { count: 2 }))).toBeTruthy()
+    expect(within(statusBar).getByText(t('encodingUtf8'))).toBeTruthy()
+
+    // QuickOpen single Enter opens as preview tab (data-tmp="true")
+    fireEvent.keyDown(window, { key: 'p', metaKey: true })
+    const qoInput = screen.getByLabelText(t('openAFileByName2'))
+    fireEvent.change(qoInput, { target: { value: 'README' } })
+    fireEvent.keyDown(screen.getByRole('dialog', { name: t('quickOpen') }), { key: 'Enter' })
+    await settle()
+    const previewTab = document.querySelector<HTMLElement>('[role=tab][data-key="f:readme"]')!
+    expect(previewTab.getAttribute('data-tmp')).toBe('true')
+
+    // Editing the preview tab pins it automatically
+    const readmeTa = screen.getByLabelText(t('edit') + 'README.md')
+    fireEvent.change(readmeTa, { target: { value: 'edited readme' } })
+    await settle()
+    expect(document.querySelector<HTMLElement>('[role=tab][data-key="f:readme"]')!.hasAttribute('data-tmp')).toBe(false)
+
+    // Cmd+\ and Ctrl+\ split editor right
+    fireEvent.keyDown(window, { code: 'Backslash', metaKey: true })
+    await settle()
+    expect(screen.getAllByRole('tablist')).toHaveLength(2)
+    fireEvent.keyDown(window, { key: '\\', ctrlKey: true })
+    await settle()
+    expect(screen.getAllByRole('tablist')).toHaveLength(3)
+
+    // SearchFiles loads unopened login.ts body and jumps CodeEditor to line 3
+    fireEvent.keyDown(window, { key: 'f', metaKey: true, shiftKey: true })
+    await settle()
+    const searchInput = screen.getByLabelText(t('searchTextInAllFiles2'))
+    fireEvent.change(searchInput, { target: { value: 'targetNeedle' } })
+    const searchDlg = screen.getByRole('dialog', { name: t('searchInFiles') })
+    fireEvent.keyDown(searchDlg, { key: 'Enter' })
+    await settle()
+
+    const loginTa = screen.getByLabelText<HTMLTextAreaElement>(t('edit') + 'login.ts')
+    expect(loginTa.selectionStart).toBe('first\nsecond\n'.length)
+    expect(within(statusBar).getByText(t('lnCol', { ln: 3, col: 1 }))).toBeTruthy()
+    expect(within(statusBar).getByText(t('langTypescript'))).toBeTruthy()
+  })
 })

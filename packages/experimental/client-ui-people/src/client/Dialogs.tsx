@@ -1,13 +1,13 @@
 /** Dialogs of the organization page: New agent, Retire, Restore, and Delete permanently. */
-import { useState, type KeyboardEvent, type ReactNode } from 'react'
-import { ConfirmDialog, Dialog, lab } from '@moonweaveai/dsh-client-ui-primitives'
-import type { OrgController, Outcome } from './controller.ts'
+import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { ConfirmDialog, Dialog, IconTrashOutlineRegular, lab } from '@moonweaveai/dsh-client-ui-primitives'
+import { outcomeErrorText, type ModelOption, type OrgController, type Outcome } from './controller.ts'
 import type { PeopleT } from './locales.ts'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import type { PersonEntity, RoleEntity, TeamEntity } from './types.ts'
 import css from './Org.module.css'
 
-const { Avatar, Button, SelectMenu, SettingRow, TextField } = lab
+const { AgentAvatarPicker, Avatar, Button, IconButton, InlineText, SelectMenu, SettingRow, TextField } = lab
 
 const NAME_MAX = 40
 
@@ -15,8 +15,14 @@ const NAME_MAX = 40
 export interface NewAgentDialogProps {
   readonly t: PeopleT
   readonly roles: readonly RoleEntity[]
-  /** Model route the model field starts with. */
-  readonly model: string
+  /** Optional teams used to disambiguate role labels (`role · team`). */
+  readonly teams?: readonly TeamEntity[]
+  /** Live model routes from the Host catalog. */
+  readonly modelOptions: readonly ModelOption[]
+  /** Workspace default model route (`provider/model`), when available. */
+  readonly defaultModel?: string | undefined
+  /** Opens Settings -> Models when no model provider is configured. */
+  readonly openModelSettings?: (() => void) | undefined
   readonly commands: OrgController
   readonly onClose: () => void
   /** Called with the outcome; the dialog closes only after a success. */
@@ -24,40 +30,92 @@ export interface NewAgentDialogProps {
 }
 
 /**
- * Create an agent: name, about, model, an optional vacant role, and its autonomy.
- * @param props - copy, the vacant roles, the default model, and the callbacks.
+ * Create an agent: avatar & color, name, about, optional persona instructions, model, an optional vacant role, and its autonomy.
+ * @param props - copy, the vacant roles, optional teams, the live model catalog, and the callbacks.
  * @returns the dialog.
  */
-export function NewAgentDialog({ t, roles, model, commands, onClose, onDone }: NewAgentDialogProps): ReactNode {
+export function NewAgentDialog({
+  t, roles, teams = [], modelOptions, defaultModel, openModelSettings, commands, onClose, onDone,
+}: NewAgentDialogProps): ReactNode {
   const [name, setName] = useState('')
+  const [avatar, setAvatar] = useState('')
   const [about, setAbout] = useState('')
-  const [route, setRoute] = useState(model)
+  const [prompt, setPrompt] = useState('')
+  const [route, setRoute] = useState<string>(defaultModel !== undefined && defaultModel !== '' ? '' : (modelOptions[0]?.id ?? ''))
   const [roleId, setRoleId] = useState('')
-  const [autonomy, setAutonomy] = useState<'' | 'ask' | 'full'>('')
+  const [autonomy, setAutonomy] = useState<'' | 'ask' | 'auto' | 'full'>('')
   const [missing, setMissing] = useState(false)
+  const [submitError, setSubmitError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    if (typeof commands.refreshModels === 'function') void commands.refreshModels()
+  }, [commands])
+  const noModels = modelOptions.length === 0
+  const effectiveRoute = route === '' && (defaultModel === undefined || defaultModel === '') ? (modelOptions[0]?.id ?? '') : route
+  const resolvedModel = effectiveRoute === '' ? (defaultModel ?? modelOptions[0]?.id ?? '') : effectiveRoute
+  const selectOptions = [
+    ...defaultModel !== undefined && defaultModel !== '' ? [{ id: '', label: t('newagent.model.default', { model: defaultModel }) }] : [],
+    ...modelOptions.map(option => ({ id: option.id, label: option.label })),
+  ]
+  const teamNameOf = (teamId: string): string | undefined => teams.find(team => team.id === teamId)?.name
   const submit = (): void => {
-    if (name.trim() === '' || route.trim() === '') { setMissing(true); return }
+    if (noModels) return
+    if (name.trim() === '' || resolvedModel.trim() === '') { setMissing(true); return }
+    setSubmitError(null)
     setBusy(true)
-    void commands.createAgent({ name: name.trim(), model: route.trim(), about: about.trim(), duties: [], ...roleId === '' ? {} : { roleId }, ...autonomy === '' ? {} : { autonomy } }).then((outcome) => {
+    const trimmedPrompt = prompt.trim()
+    const trimmedAvatar = avatar.trim()
+    void commands.createAgent({
+      name: name.trim(),
+      model: resolvedModel.trim(),
+      about: about.trim(),
+      duties: [],
+      ...trimmedAvatar === '' ? {} : { avatar: trimmedAvatar },
+      ...trimmedPrompt === '' ? {} : { prompt: trimmedPrompt },
+      ...roleId === '' ? {} : { roleId },
+      ...autonomy === '' ? {} : { autonomy },
+    }).then((outcome) => {
       setBusy(false)
       onDone(outcome, name.trim())
       if (outcome.ok) onClose()
+      else setSubmitError(outcomeErrorText(outcome, t))
     })
   }
   const required = missing ? t('newagent.required') : undefined
   return (
     <Dialog title={t('newagent.title')} description={t('newagent.desc')} size="md" closeLabel={t('close')} onClose={onClose} onSubmit={submit}
-      footer={<><Button v="ghost" onClick={onClose}>{t('cancel')}</Button><Button v="primary" disabled={busy} onClick={submit}>{t('newagent.create')}</Button></>}>
+      footer={<><Button v="ghost" onClick={onClose}>{t('cancel')}</Button><Button v="primary" kbd="⌘↵" aria-label={t('newagent.create')} disabled={busy || noModels} onClick={submit}>{t('newagent.create')}</Button></>}>
       <div className={css.form}>
+        {submitError !== null && <div className={css.errBanner} role="alert">{submitError}</div>}
+        <AgentAvatarPicker name={name} value={avatar} onChange={setAvatar} />
         <TextField label={t('newagent.name')} value={name} onChange={setName} maxLength={NAME_MAX} autoFocus error={name.trim() === '' ? required : undefined} />
         <TextField label={t('newagent.about')} value={about} onChange={setAbout} multiline rows={2} optional />
-        <TextField label={t('newagent.model')} value={route} onChange={setRoute} mono error={route.trim() === '' ? required : undefined} />
+        <TextField label={t('profile.persona')} placeholder={t('profile.persona.ph')} value={prompt} onChange={setPrompt} multiline rows={2} optional />
+        {noModels ? (
+          <div className={css.warnBanner} role="status">
+            <span>{t('newagent.model.empty')}</span>
+            {openModelSettings !== undefined && (
+              <Button size="sm" v="secondary" onClick={() => { onClose(); openModelSettings() }}>{t('newagent.model.configure')}</Button>
+            )}
+          </div>
+        ) : (
+          <SettingRow layout="stacked" label={t('newagent.model')} control={
+            <SelectMenu<string> value={effectiveRoute} ariaLabel={t('newagent.model')} options={selectOptions} onChange={setRoute} />} />
+        )}
         <SettingRow layout="stacked" label={t('newagent.role')} control={
-          <SelectMenu<string> value={roleId} ariaLabel={t('newagent.role')} options={[{ id: '', label: t('newagent.role.none') }, ...roles.map(role => ({ id: role.id, label: role.name }))]} onChange={setRoleId} />} />
+          <SelectMenu<string> value={roleId} ariaLabel={t('newagent.role')} options={[
+            { id: '', label: t('newagent.role.none') },
+            ...roles.map((role) => {
+              const teamName = teamNameOf(role.team)
+              return { id: role.id, label: teamName === undefined ? role.name : `${role.name} · ${teamName}` }
+            }),
+          ]} onChange={setRoleId} />} />
         <SettingRow layout="stacked" label={t('newagent.autonomy')} control={
-          <SelectMenu<'' | 'ask' | 'full'> value={autonomy} ariaLabel={t('newagent.autonomy')} options={[
-            { id: '', label: t('newagent.autonomy.default') }, { id: 'ask', label: t('autonomy.ask'), sub: t('autonomy.hint.ask') }, { id: 'full', label: t('autonomy.full'), sub: t('autonomy.hint.full') },
+          <SelectMenu<'' | 'ask' | 'auto' | 'full'> value={autonomy} ariaLabel={t('newagent.autonomy')} options={[
+            { id: '', label: t('newagent.autonomy.default') },
+            { id: 'ask', label: t('autonomy.ask'), sub: t('autonomy.hint.ask') },
+            { id: 'auto', label: t('autonomy.auto'), sub: t('autonomy.hint.auto') },
+            { id: 'full', label: t('autonomy.full'), sub: t('autonomy.hint.full') },
           ]} onChange={setAutonomy} />} />
       </div>
     </Dialog>
@@ -98,7 +156,7 @@ export function RetireDialog({ t, agent, receivers, commands, onClose, onDone }:
           <p>{t('retire.body')}</p>
           <SettingRow label={t('retire.hand')} control={
             <SelectMenu<string> quiet value={to} searchable ariaLabel={t('retire.hand')} options={[{ id: '', label: t('retire.hand.none') }, ...receivers.map(person => ({ id: person.id, label: person.name, art: <Avatar kind={person.kind} name={person.name} size={20} /> }))]} onChange={setTo} />} />
-          <p className={css.caption}>{t('retire.later')}</p>
+          <p className={css.note}>{t('retire.later')}</p>
         </>
       ) : (
         <>
@@ -134,7 +192,7 @@ export function RestoreDialog({ t, agent, commands, onClose, onDone }: RestoreDi
       onConfirm={() => { void commands.restore(agent.id).then((outcome) => { onDone(outcome, agent.name); onClose() }) }}>
       <p>{t('restore.lead')}</p>
       <ul className={css.conseq}>
-        <li>{t('restore.line1', { autonomy: agent.autonomy === 'full' ? t('autonomy.full') : t('autonomy.ask'), write, read })}</li>
+        <li>{t('restore.line1', { autonomy: agent.autonomy === 'full' ? t('autonomy.full') : agent.autonomy === 'ask' ? t('autonomy.ask') : t('autonomy.auto'), write, read })}</li>
         <li>{t('restore.line2', { duties })}</li>
         <li>{t('restore.line3')}</li>
       </ul>
@@ -268,6 +326,7 @@ const passwordOf = (value: JsonValue): string => (typeof value === 'object' && v
 export function InviteDialog({ t, known, commands, onClose, onDone }: InviteDialogProps): ReactNode {
   const [text, setText] = useState('')
   const [shown, setShown] = useState(false)
+  const [submitError, setSubmitError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [issued, setIssued] = useState<readonly { readonly email: string; readonly password: string }[] | undefined>()
   const emails = text.split(/[\s,]+/).filter(Boolean)
@@ -276,12 +335,17 @@ export function InviteDialog({ t, known, commands, onClose, onDone }: InviteDial
   const problem = emails.length === 0 ? t('quick.required') : bad !== undefined ? t('quick.invite.bad', { email: bad }) : dup !== undefined ? t('quick.invite.dup', { email: dup }) : undefined
   const submit = (): void => {
     if (problem !== undefined) { setShown(true); return }
+    setSubmitError(null)
     setBusy(true)
     void (async () => {
       const rows: { email: string; password: string }[] = []
       for (const email of emails) {
         const outcome = await commands.invite(email)
-        if (!outcome.ok) { onDone(outcome, email); break }
+        if (!outcome.ok) {
+          setSubmitError(outcomeErrorText(outcome, t))
+          onDone(outcome, email)
+          break
+        }
         rows.push({ email, password: passwordOf(outcome.value) })
       }
       setBusy(false)
@@ -301,8 +365,105 @@ export function InviteDialog({ t, known, commands, onClose, onDone }: InviteDial
     <Dialog title={t('quick.invite.title')} size="md" closeLabel={t('close')} onClose={onClose} onSubmit={submit}
       footer={<><Button v="ghost" onClick={onClose}>{t('cancel')}</Button><Button v="primary" kbd="⌘↵" disabled={busy} onClick={submit}>{t('quick.invite.create')}</Button></>}>
       <div className={css.form}>
+        {submitError !== null && <div className={css.errBanner} role="alert">{submitError}</div>}
         <BigField label={t('quick.invite.email')} placeholder={t('quick.invite.ph')} value={text} onChange={setText} error={shown ? problem : undefined} onEnter={submit} />
         <p className={css.note}>{t('quick.invite.note')}</p>
+      </div>
+    </Dialog>
+  )
+}
+
+/** Props of {@link RoleDialog}. */
+export interface RoleDialogProps {
+  readonly t: PeopleT
+  readonly role: RoleEntity
+  readonly teams: readonly TeamEntity[]
+  readonly roles: readonly RoleEntity[]
+  readonly commands: OrgController
+  readonly onClose: () => void
+  readonly onDone: (outcome: Outcome, text: string) => void
+}
+
+/**
+ * Edit or delete an existing role.
+ * @param props - copy, the role, the teams and roles for validation, commands, and callbacks.
+ * @returns the dialog.
+ */
+export function RoleDialog({ t, role, teams, roles, commands, onClose, onDone }: RoleDialogProps): ReactNode {
+  const [name, setName] = useState(role.name)
+  const [desc, setDesc] = useState(role.desc)
+  const [team, setTeam] = useState(role.team)
+  const [shown, setShown] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const lower = name.trim().toLowerCase()
+  const taken = roles.some(item => item.id !== role.id && item.team === team && item.name.toLowerCase() === lower)
+  const problem = lower === '' ? t('quick.required') : taken ? t('quick.role.dup') : undefined
+  const submit = (): void => {
+    if (problem !== undefined) { setShown(true); return }
+    setBusy(true)
+    void commands.updateRole(role.id, { name: name.trim(), desc: desc.trim(), team }).then((outcome) => {
+      setBusy(false)
+      onDone(outcome, t('role.updated', { name: name.trim() }))
+      if (outcome.ok) onClose()
+    })
+  }
+  const remove = (): void => {
+    setBusy(true)
+    void commands.deleteRole(role.id).then((outcome) => {
+      setBusy(false)
+      onDone(outcome, t('role.deleted', { name: role.name }))
+      if (outcome.ok) onClose()
+    })
+  }
+  return (
+    <Dialog title={t('role.edit')} size="md" closeLabel={t('close')} onClose={onClose} onSubmit={submit}
+      footer={<><Button v="ghost" onClick={remove} disabled={busy}>{t('role.delete')}</Button><span className={css.grow} /><Button v="ghost" onClick={onClose}>{t('cancel')}</Button><Button v="primary" kbd="⌘↵" aria-label={t('role.save')} disabled={busy} onClick={submit}>{t('role.save')}</Button></>}>
+      <div className={css.form}>
+        <TextField label={t('quick.role.name')} value={name} onChange={setName} maxLength={NAME_MAX} autoFocus error={shown ? problem : undefined} />
+        <TextField label={t('quick.role.desc')} placeholder={t('quick.role.desc.ph')} value={desc} onChange={setDesc} multiline rows={2} optional />
+        <SettingRow layout="stacked" label={t('quick.team')} control={
+          <SelectMenu<string> value={team} ariaLabel={t('quick.team')} options={teams.map(item => ({ id: item.id, label: item.name }))} onChange={setTeam} />} />
+      </div>
+    </Dialog>
+  )
+}
+
+/** Props of {@link TeamsDialog}. */
+export interface TeamsDialogProps {
+  readonly t: PeopleT
+  readonly teams: readonly TeamEntity[]
+  readonly people: readonly PersonEntity[]
+  readonly commands: OrgController
+  readonly onClose: () => void
+  readonly onDone: (outcome: Outcome, text: string) => void
+}
+
+/**
+ * Manage teams: rename inline, change coordinator, or delete a team.
+ * @param props - copy, teams, active people, commands, and callbacks.
+ * @returns the dialog.
+ */
+export function TeamsDialog({ t, teams, people, commands, onClose, onDone }: TeamsDialogProps): ReactNode {
+  return (
+    <Dialog title={t('manage.teams.title')} size="md" closeLabel={t('close')} onClose={onClose}
+      footer={<Button v="primary" onClick={onClose}>{t('quick.invite.close')}</Button>}>
+      <div className={css.form}>
+        {teams.length === 0 && <p className={css.note}>{t('manage.teams.empty')}</p>}
+        {teams.map((team, index) => (
+          <div key={team.id} className={css.duty}>
+            <span className={css.tdot} data-cat={index % 6} />
+            <InlineText className={`${css.name} ${css.grow}`} value={team.name} ariaLabel={t('quick.team.name')}
+              onCommit={(next) => {
+                const clean = next.trim()
+                if (clean !== '' && clean !== team.name) void commands.renameTeam(team.id, clean).then((outcome) => { onDone(outcome, t('team.updated', { name: clean })) })
+              }} />
+            <SelectMenu<string> quiet value={team.owner ?? ''} searchable ariaLabel={t('quick.team.coordinator')}
+              options={[{ id: '', label: t('none') }, ...people.map(person => ({ id: person.id, label: person.name, art: <Avatar kind={person.kind} name={person.name} size={16} /> }))]}
+              onChange={(owner) => { void commands.setTeamOwner(team.id, owner === '' ? null : owner).then((outcome) => { onDone(outcome, t('team.updated', { name: team.name })) }) }} />
+            <IconButton icon={IconTrashOutlineRegular} size="xs" label={t('manage.teams.delete')}
+              onClick={() => { void commands.deleteTeam(team.id).then((outcome) => { onDone(outcome, t('team.deleted', { name: team.name })) }) }} />
+          </div>
+        ))}
       </div>
     </Dialog>
   )

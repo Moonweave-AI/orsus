@@ -3,8 +3,9 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import type { ChatChannel } from '../src/index.ts'
-import { assertSpaceChatConfig, chatChannelMigration, chatChannelSchema } from '../src/index.ts'
+import { assertSpaceChatConfig, chatChannelMigration, chatChannelSchema, SpaceChat } from '../src/index.ts'
 import { frameChatMessage } from '../src/frame.ts'
+import { mentionedMembers } from '../src/service.ts'
 import { setup, view, type ChatHarness } from './harness.ts'
 
 const hosts: ChatHarness[] = []
@@ -95,6 +96,76 @@ describe('reply routing', () => {
     expect(h.directMessages).toHaveLength(1)
     expect(JSON.stringify(h.directMessages[0]!.message.content)).toMatch(/addressed\\":\\"lead/)
     expect(JSON.stringify(h.directMessages[0]!.message.content)).toContain('group_rules')
+    expect(JSON.stringify(h.directMessages[0]!.message.content)).toContain('Coordinate this group request')
+    expect(JSON.stringify(h.directMessages[0]!.message.content)).not.toContain('do NOT call send_message')
+  })
+
+  it('resolves multi-word @<ResidentName> mentions longest-first and frames mention guidance without refusal text', async () => {
+    const h = await boot()
+    const role1 = ResidentId('resident-a')
+    const role2 = ResidentId('resident-b')
+    const role3 = ResidentId('resident-c')
+    h.residents.set(role1, view(role1, 'test role', []))
+    h.residents.set(role2, view(role2, 'test role 2', []))
+    h.residents.set(role3, view(role3, 'test role 3', []))
+    const channel = await h.chat.createGroup(h.human, {
+      name: 'Roles', outcome: 'Coordinate tasks', lead: role1,
+      members: [h.agentA, h.agentB, { kind: 'agent', resident: role3 }],
+    })
+    const posted = await h.chat.postMessage(h.human, {
+      channelId: channel.id,
+      content: '（@test role 2），@test role 3 please compare notes',
+    })
+    expect(posted.deliveries.map(delivery => delivery.resident)).toEqual([role2, role3])
+    const deliveredText = JSON.stringify(h.directMessages.at(-1)!.message.content)
+    expect(deliveredText).toMatch(/addressed\\":\\"mention/)
+    expect(deliveredText).toContain('You were directly addressed in this group message')
+    expect(deliveredText).not.toContain('do NOT call send_message')
+  })
+
+  it('dispatches agent-to-agent group mentions with groupFrame up to hopCap and projects bus_send envelopes into the group', async () => {
+    const h = await boot()
+    h.residents.set(lead, view(lead, 'Ada', []))
+    h.residents.set(h.agentB.resident, view(h.agentB.resident, 'Bea', []))
+    const channel = await group(h)
+    await h.chat.updateGroup(channel.id, { maxHops: 2 }, h.human)
+
+    // Human starts the conversation.
+    await h.chat.postMessage(h.human, { channelId: channel.id, content: 'coordinate this' })
+    h.directMessages.length = 0
+
+    // Hop 1: Agent A mentions Agent B by display name -> delivered with full groupFrame (addressed: 'mention').
+    const hop1 = await h.chat.postMessage(h.agentA, { channelId: channel.id, content: '@Bea please review the diff' })
+    expect(hop1.deliveries.map(delivery => delivery.resident)).toEqual([h.agentB.resident])
+    const frameText = JSON.stringify(h.directMessages.at(-1)!.message.content)
+    expect(frameText).toContain('group_json')
+    expect(frameText).toMatch(/addressed\\":\\"mention/)
+    expect(frameText).toContain('Ada')
+    expect(frameText).toContain('Bea')
+
+    // Hop 2: Agent B mentions Agent A -> still within maxHops (2).
+    await h.clock.advance(1000)
+    const hop2 = await h.chat.postMessage(h.agentB, { channelId: channel.id, content: '@Ada looks good, please check edge case' })
+    expect(hop2.deliveries.map(delivery => delivery.resident)).toEqual([lead])
+
+    // Hop 3: exceeds maxHops (2) -> loop guard blocks delivery.
+    await h.clock.advance(1000)
+    const hop3 = await h.chat.postMessage(h.agentA, { channelId: channel.id, content: '@Bea one more ping' })
+    expect(hop3.deliveries).toEqual([])
+
+    // Human message resets consecutive agent message counter.
+    await h.clock.advance(1000)
+    await h.chat.postMessage(h.human, { channelId: channel.id, content: 'continue' })
+    await h.clock.advance(1000)
+    const afterHuman = await h.chat.postMessage(h.agentA, { channelId: channel.id, content: '@Bea back to you' })
+    expect(afterHuman.deliveries.map(delivery => delivery.resident)).toEqual([h.agentB.resident])
+
+    // Bus envelope sent between group members is projected into the matching group channel.
+    const thread = await h.bus.openThread(h.agentA, { topic: 'delegate', participants: [h.agentA, h.agentB], budgetRef: 'b' })
+    const sent = await h.bus.send(h.agentA, { to: h.agentB, act: 'request', content: 'Run check', threadId: thread.id })
+    await new Promise(resolve => setTimeout(resolve, 10))
+    const messages = h.chat.messages(channel.id, h.human)
+    expect(messages.some(item => item.envelopeId === sent.envelope.id && item.content === 'Run check')).toBe(true)
   })
 
   it('gives a named agent ownership and a reply to its author', async () => {
@@ -119,6 +190,84 @@ describe('reply routing', () => {
     const posted = await h.chat.postMessage(h.human, { channelId: channel.id, content: 'hello' })
     expect(posted.deliveries).toEqual([])
     expect(frameChatMessage({ author: h.human, channelId: channel.id, refs: [], content: 'x' })).not.toContain('group_json')
+  })
+
+  it('resolves mixed human and agent mentions symmetrically via mentionedMembers', () => {
+    const members = [
+      { kind: 'human' as const, principal: 'u-chika' },
+      { kind: 'human' as const, principal: 'u-bo' },
+      { kind: 'agent' as const, resident: ResidentId('r1') },
+      { kind: 'agent' as const, resident: ResidentId('r2') },
+    ]
+    const names = new Map<string, string | readonly string[]>([
+      ['u-chika', ['Chika Komari', 'chikakomari']],
+      ['u-bo', 'Bo'],
+      ['r1', 'test role'],
+      ['r2', 'test role 2'],
+    ])
+    const found = mentionedMembers(
+      '@Chika Komari @test role 2 please check with @human:u-bo and @agent:r1 and @chikakomari',
+      members,
+      names,
+    )
+    expect(found).toEqual([
+      { kind: 'human', principal: 'u-chika' },
+      { kind: 'agent', resident: ResidentId('r2') },
+      { kind: 'human', principal: 'u-bo' },
+      { kind: 'agent', resident: ResidentId('r1') },
+    ])
+  })
+
+  it('populates <room_blackboard> with the last 20 non-deleted messages and renders <wave_assignment> via deliverStep', async () => {
+    const h = await boot()
+    h.residents.set(lead, view(lead, 'Ada', []))
+    h.residents.set(h.agentB.resident, view(h.agentB.resident, 'Bea', []))
+    const channel = await group(h)
+
+    // Post 22 public messages and delete #2 so only the newest 20 non-deleted prior messages appear.
+    for (let index = 1; index <= 22; index += 1) {
+      await h.clock.advance(10)
+      const author = index % 2 === 0 ? h.agentA : h.human
+      const body = index === 22 ? `Long message ${'x'.repeat(260)}` : `msg-${index}`
+      const res = await h.chat.postMessage(author, { channelId: channel.id, content: body })
+      if (index === 2) await h.chat.deleteMessage(res.message.id, h.human)
+    }
+
+    h.directMessages.length = 0
+    await h.clock.advance(10)
+    expect(h.chat).toBeInstanceOf(SpaceChat)
+    const spaceChat = h.chat as SpaceChat
+    const delivery = await spaceChat.deliverStep({
+      channelId: channel.id,
+      resident: h.agentB.resident,
+      author: h.human,
+      content: 'Research 3D reconstruction',
+      assignedSlice: 'Research 3D reconstruction only',
+      waveLedger: [
+        { assigneeName: 'Ada', slice: 'Research NLP and CV', status: 'running' },
+        { assigneeName: 'Bea', slice: 'Research 3D reconstruction only', status: 'running' },
+      ],
+      humanNames: { [h.human.principal]: 'Chika' },
+    })
+    expect(delivery.status).toBe('delivered')
+    const deliveredBlock = h.directMessages.at(-1)!.message.content
+    const text = Array.isArray(deliveredBlock)
+      ? deliveredBlock.map(part => ('text' in part ? part.text : '')).join('\n')
+      : String(deliveredBlock)
+
+    expect(text).toContain('<room_blackboard>')
+    expect(text).toContain('</room_blackboard>')
+    expect(text).not.toContain('msg-1\n')
+    expect(text).not.toContain('msg-2\n')
+    expect(text).toContain('[Human: Chika] msg-3')
+    expect(text).toContain('[Agent: Ada] msg-4')
+    expect(text).toContain('Long message ')
+    expect(text).toContain('…')
+    expect(text).toContain('<wave_assignment>')
+    expect(text).toContain('Assigned exclusive slice: Research 3D reconstruction only')
+    expect(text).toContain('<wave_ledger>')
+    expect(text).toContain('- Ada [running]: Research NLP and CV')
+    expect(text).toContain('- Bea [running]: Research 3D reconstruction only')
   })
 })
 

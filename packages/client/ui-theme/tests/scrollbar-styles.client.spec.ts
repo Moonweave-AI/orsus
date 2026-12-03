@@ -194,6 +194,8 @@ const NON_SCROLLING_DECORATIONS = [
     geometry: [['display', 'inline-grid'], ['width', '28px'], ['height', '28px'], ['overflow', 'hidden']] },
   { file: '/client/ui-space/src/client/SpacePage.module.css', selector: '.cover',
     geometry: [['height', '140px'], ['border-radius', '0']] },
+  { file: '/client/ui-deliverables/src/client/ChangedFiles.module.css', selector: '.fileIcon',
+    geometry: [['display', 'grid'], ['width', '18px'], ['height', '18px']] },
 ] as const
 
 /** Keep the exact decoration geometry and reject a scrolling rule on it, its states or descendants. */

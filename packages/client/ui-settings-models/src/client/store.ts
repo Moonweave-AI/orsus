@@ -9,7 +9,8 @@
 
 import type { Context as ClientContext } from '@moonweaveai/cordis'
 import type {
-  CredentialInfo, LlmConfigurableProvider, LlmNativeAuth, LlmProviderInfo, SettingsNamespaceView,
+  CredentialInfo, LlmConfigurableProvider, LlmNativeAuth, LlmProviderInfo, ModelProviderGroup,
+  ModelSelection, SettingsNamespaceView,
 } from '@moonweaveai/dsh-api-remotes/client'
 import type { SnapshotStore } from '@moonweaveai/dsh-client-store'
 import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
@@ -112,6 +113,10 @@ export interface ModelsSettingsState {
   rows: readonly ProviderRow[]
   /** Namespace views by ns, for the editor's schema/layers/secrets. */
   namespaces: ReadonlyMap<string, SettingsNamespaceView>
+  /** Available model groups returned by the Host model catalog. */
+  modelGroups?: readonly ModelProviderGroup[]
+  /** Current default model selection reported by the Host model catalog. */
+  defaultModel?: ModelSelection
 }
 
 /**
@@ -263,12 +268,13 @@ export class ModelsSettingsStore {
         credential: undefined,
       }
     })
-    if (rows.some(row => row.entry.provider === 'cantilune-account')) {
-      const catalog = await this.ctx.remote.session.modelCatalog()
-      for (const row of rows) {
-        if (row.entry.provider === 'cantilune-account') row.accountAvailable = catalog.ok
-          && catalog.value.groups.some(group => group.id === 'cantilune-account' && group.models.length > 0)
-      }
+    const catalog = await this.ctx.remote.session?.modelCatalog?.()
+    if (generation !== this.generation) return
+    const modelGroups = catalog?.ok ? catalog.value.groups : []
+    const defaultModel = catalog?.ok ? catalog.value.default : undefined
+    for (const row of rows) {
+      if (row.entry.provider === 'cantilune-account') row.accountAvailable = catalog?.ok === true
+        && modelGroups.some(group => group.id === 'cantilune-account' && group.models.length > 0)
     }
     const refs = [...new Set(rows.filter(row => row.entry.provider !== 'cantilune-account').flatMap(row =>
       row.apiKeyEnv === undefined ? [deriveKeyRef(row.entry.provider), ...row.entry.nativeAuth?.env ?? []] : [row.apiKeyEnv]))]
@@ -307,6 +313,9 @@ export class ModelsSettingsStore {
         }
       })
       s.namespaces = namespaces
+      s.modelGroups = modelGroups
+      if (defaultModel !== undefined) s.defaultModel = defaultModel
+      else delete s.defaultModel
     })
   }
 

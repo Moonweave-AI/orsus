@@ -170,7 +170,7 @@ describe('undo toast', () => {
     render(<InboxHost t={t} useInbox={source({ status: 'ready' }) as never} useItems={source([item('a')])} usePeople={source([])} act={act as never}
       refetch={() => Promise.resolve()} clock={() => NOW} />)
     fireEvent.click(screen.getByText('Item a'))
-    fireEvent.click(screen.getByRole('button', { name: /^Allow/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Allow/ }))
     await screen.findByText('Allowed')
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
     expect(undo).toHaveBeenCalled()
@@ -326,7 +326,7 @@ describe('inbox model, reading, page, and host edge branches', () => {
 
     fireEvent.click(screen.getByText('Item f1'))
     fireEvent.click(screen.getByRole('button', { name: 'Open session' }))
-    expect(onOpenSession).toHaveBeenCalledWith('')
+    expect(onOpenSession).toHaveBeenCalledWith('sess-1')
 
     fireEvent.click(screen.getByRole('tab', { name: /Done/ }))
     fireEvent.click(screen.getByText('Item c1'))
@@ -371,17 +371,17 @@ describe('inbox model, reading, page, and host edge branches', () => {
 
       act(() => { vi.advanceTimersByTime(30_000) })
       act(() => { focusListener?.('a1') })
-      fireEvent.click(screen.getByRole('button', { name: /^Deny/ }))
+      fireEvent.click(screen.getByRole('button', { name: /Deny/ }))
       await act(async () => { await Promise.resolve() })
       expect(actFn).toHaveBeenCalledWith('denyRequest', { id: 'a1' })
 
       fireEvent.click(screen.getByRole('button', { name: 'Mark unread' }))
       await act(async () => { await Promise.resolve() })
-      expect(actFn).toHaveBeenCalledWith('markInboxRead', { id: 'a1', read: true })
+      expect(actFn).toHaveBeenCalledWith('markInboxRead', { id: 'a1', read: false })
 
       // Answer with choice
       act(() => { focusListener?.('d1') })
-      fireEvent.click(screen.getByRole('button', { name: 'Yes, go ahead' }))
+      fireEvent.click(screen.getByRole('button', { name: /Yes, go ahead/ }))
       await act(async () => { await Promise.resolve() })
       expect(actFn).toHaveBeenCalledWith('answerInbox', { id: 'd1', choice: 'approved' })
 

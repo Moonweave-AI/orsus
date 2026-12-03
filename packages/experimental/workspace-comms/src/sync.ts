@@ -46,6 +46,15 @@ export function watchChanges(ctx: Context, c: CommsContext): () => void {
     ctx.on('autonomy/allowance-changed', (change) => {
       announce(c, spacesOf(c, [{ kind: 'agent', resident: change.allowance.residentId }]), [bumpPatch(c, ALLOWANCE_KIND, change.allowance.id)])
     }),
+    ...(c.residents.onChange === undefined ? [] : [
+      c.residents.onChange((change) => {
+        if (change.kind !== 'archived' && change.kind !== 'reactivated') return
+        const directs = c.chat.directs({ kind: 'agent', resident: change.resident.id })
+        for (const direct of directs) {
+          announce(c, spacesOf(c, direct.channel.members), [bumpPatch(c, GROUP_KIND, direct.channel.id)])
+        }
+      }),
+    ]),
   ]
   return () => { for (const stop of stops) stop() }
 }

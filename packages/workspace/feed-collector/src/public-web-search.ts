@@ -15,14 +15,43 @@ interface RetainedWebHit {
   bytes: number
 }
 
+const TRACKING_QUERY_RE = /^(?:utm_|fbclid$|gclid$|ref$|spm$|from$|feature$|si$)/i
+const ALLOWED_CONTENT_PARAMS = new Set(['v', 'id', 'p', 'bvid', 'aid', 'cid', 'item', 'post', 'story', 'article', 'abstract_id'])
+
 function acceptedPage(site: PublicWebSite, value: string, title: string | undefined): URL | undefined {
   if (value.length > 2048) return undefined
   const url = URL.parse(value)
-  if (url?.origin !== site.url.origin || url.username || url.password || url.search
-    || url.pathname === '/' || !url.pathname.startsWith(site.url.pathname)
+  if (url?.origin !== site.url.origin || url.username || url.password
+    || !url.pathname.startsWith(site.url.pathname)
     || (site.path && !site.path.test(url.pathname)) || (site.title && !site.title.test(title?.trim() ?? ''))) return undefined
+  for (const key of [...url.searchParams.keys()]) {
+    if (TRACKING_QUERY_RE.test(key)) {
+      url.searchParams.delete(key)
+    } else if (!ALLOWED_CONTENT_PARAMS.has(key.toLowerCase())) {
+      // Reject credential-bearing or arbitrary query strings outside known public content identifiers.
+      return undefined
+    }
+  }
+  if (url.pathname === '/' && !url.search) return undefined
   url.hash = ''
   return url
+}
+
+function matchesSearchWords(words: readonly string[], indexedText: string): boolean {
+  if (words.length <= 2) {
+    return words.every((word) => {
+      if (indexedText.includes(word)) return true
+      // For multi-character CJK phrases, accept matching 2-character bigrams.
+      if (/[\u4e00-\u9fff]{3,}/.test(word)) {
+        for (let i = 0; i < word.length - 1; i++) {
+          if (indexedText.includes(word.slice(i, i + 2))) return true
+        }
+      }
+      return false
+    })
+  }
+  const matched = words.filter(word => indexedText.includes(word)).length
+  return matched >= Math.ceil(words.length * 0.6)
 }
 
 const missingProviderCodes = new Set(['WEB_PROVIDER_CONFIGURED_MISSING', 'WEB_PROVIDER_CONFIGURED_UNAVAILABLE', 'WEB_PROVIDER_UNAVAILABLE'])
@@ -92,8 +121,8 @@ export class PublicWebSearch {
         const page = acceptedPage(site, row.url, row.title)
         if (!page || seen.has(page.href)) continue
         // Some indexes return nearby site pages when none matches the query.
-        const indexedText = [row.title, row.snippet, page.pathname].join(' ').normalize('NFKC').toLowerCase()
-        if (!words.every(word => indexedText.includes(word))) continue
+        const indexedText = [row.title, row.snippet, page.pathname, page.search].join(' ').normalize('NFKC').toLowerCase()
+        if (!matchesSearchWords(words, indexedText)) continue
         seen.add(page.href)
         const item = {
           id: page.href,

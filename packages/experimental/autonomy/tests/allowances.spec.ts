@@ -51,14 +51,29 @@ describe('grant', () => {
     expect(once.usesLeft).toBe(1)
   })
 
+  it('stores an always allowance for the whole resident across sessions and allows bash/sensitive classes', async () => {
+    const { host, session } = await setup()
+    const always = await host.ctx.autonomyAllowances.grant(request(session, {
+      scope: 'always', sessionId: undefined, toolName: 'bash', actionClass: 'merge-deploy',
+    }))
+    expect(always.scope).toBe('always')
+    expect(always.sessionId).toBeUndefined()
+    expect(await host.ctx.autonomyAllowances.use(call(SessionId('other-session'), { command: 'ls' }, 'bash'))).toBeDefined()
+
+    const sensitive = await host.ctx.autonomyAllowances.grant(request(session, {
+      scope: 'session', toolName: 'mail', actionClass: 'external-send',
+    }))
+    expect(sensitive.scope).toBe('session')
+    expect(await host.ctx.autonomyAllowances.use(call(session, { to: 'a@b.c' }, 'mail'))).toBeDefined()
+  })
+
   it.each([
     ['an hour allowance with a Session', (session: SessionId) => request(session, { scope: 'hour' }), /covers every Session/u],
+    ['an always allowance with a Session', (session: SessionId) => request(session, { scope: 'always' }), /covers every Session/u],
     ['a session allowance without a Session', () => request(SessionId('x'), { sessionId: undefined }), /needs the Session/u],
     ['a Session of another resident', () => request(SessionId('other')), /not bound/u],
     ['an unknown resident', (session: SessionId) => request(session, { residentId: ResidentId('nobody') }), /missing or archived/u],
     ['an empty tool name', (session: SessionId) => request(session, { toolName: '' }), /tool name is empty/u],
-    ['a session allowance for a sensitive call', (session: SessionId) => request(session, { toolName: 'mail', actionClass: 'external-send' }), /one call at a time/u],
-    ['an hour allowance for a command tool', (session: SessionId) => request(session, { scope: 'hour', sessionId: undefined, actionClass: 'write-domain' }), /one call at a time/u],
   ])('refuses %s', async (_name, build, message) => {
     const { host, session } = await setup()
     const failure = await host.ctx.autonomyAllowances.grant(build(session)).catch((error: unknown) => error)

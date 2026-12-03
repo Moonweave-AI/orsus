@@ -9,6 +9,7 @@ import type {
   ConversationSessionHeaderSlotProps, ConversationSessionSlotProps,
 } from '../contract/slots.ts'
 import { resolveActiveView } from '../view-selection.ts'
+import { ContextMeter } from './ContextMeter.tsx'
 import { DefaultConversationViews } from './DefaultConversationViews.tsx'
 import css from './ConversationRoot.module.css'
 
@@ -44,6 +45,17 @@ function deriveAncestry(list: SessionListState, id: SessionId): readonly Breadcr
   return chain
 }
 
+function FolderGitSmallIcon() {
+  return (
+    <svg width="13" height="13" style={{ flexShrink: 0 }} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="12" cy="13" r="2" />
+      <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
+      <path d="M14 13h3" />
+      <path d="M7 13h3" />
+    </svg>
+  )
+}
+
 /** Last path segment of a workspace root, or the whole path for a root directory. */
 function workspaceName(cwd: string): string {
   const segments = cwd.split(/[\\/]/u).filter(segment => segment !== '')
@@ -64,7 +76,7 @@ function equalBreadcrumbs(left: readonly Breadcrumb[], right: readonly Breadcrum
  * @returns Session navigation controls, with title and tabs after conversation starts.
  */
 export function ConversationSessionHeader({
-  sessionId, hideChrome, useSessions, useSessionStatus, useConversationViews, useStore,
+  sessionId, hideChrome, useSessions, useSessionStatus, useConversationViews, useStore, useProjection,
   renderSlot, open, selectView, t,
 }: ConversationSessionHeaderProps) {
   const tabs = useConversationViews(value => value)
@@ -72,93 +84,115 @@ export function ConversationSessionHeader({
   const active = resolveActiveView(tabs, selectedId)
   const ancestry = useSessions(s => deriveAncestry(s, sessionId), equalBreadcrumbs)
   const status = useSessionStatus(snapshot => snapshot.get(sessionId))
-  const cwd = useSessions(list => list.byId[sessionId]?.cwd)
+  const summary = useSessions(list => list.byId[sessionId])
+  const cwd = summary?.cwd
+  const isBlank = summary?.blank === true
   const chatTab = useRef<HTMLButtonElement>(null)
   const showTabs = !hideChrome && tabs.length > 1
+  const headerAgent = renderSlot('conversation.session.header.agent', { isBlank }, { fallback: null })
   return (
     <>
       <div className={css.titleRow}>
         {!hideChrome && (
           <>
             <div className={css.titleCluster}>
-              <nav className={css.crumbs} aria-label={t('session.hierarchy')}>
-                {ancestry.map((summary, index) => {
-                  const last = index === ancestry.length - 1
-                  // The current crumb has no navigation, so it is plain text
-                  // rather than a disabled button: on darwin desktop a button
-                  // would subtract itself from the header's drag row (ui-web
-                  // base.css) and leave the title inert for dragging too.
-                  const title = last
-                    ? (
-                      <span className={clsx(css.crumb, summary.subagent && css.crumbSubagent, css.crumbCurrent)}>
-                        {summary.displayTitle}
-                      </span>
-                    )
-                    : (
-                      <button
-                        type="button"
-                        className={clsx(css.crumb, summary.subagent && css.crumbSubagent)}
-                        onClick={() => { open(summary.id) }}
-                      >
-                        {summary.displayTitle}
-                      </button>
-                    )
-                  const lineage = last || summary.subagent
-                  const lineageOwner = {
-                    lineageSessionId: summary.id,
-                    displayTitle: summary.displayTitle,
-                    ...last ? {} : { openTitle: () => { open(summary.id) } },
-                  }
-                  return (
-                    <span key={summary.id} className={css.crumbSeg}>
-                      {index > 0 && <span className={css.crumbSep}>/</span>}
-                      {lineage
-                        ? summary.subagent
-                          ? renderSlot(
-                            'conversation.session.header.lineage',
-                            lineageOwner,
-                            { fallback: title },
-                          )
-                          : (
-                            <>
-                              {renderSlot('conversation.session.header.title', {
-                                displayTitle: summary.displayTitle,
-                              }, { fallback: title })}
-                              {renderSlot(
+              <div className={css.titleDeck}>
+                <div className={css.deckTop}>
+                  <nav className={css.crumbs} aria-label={t('session.hierarchy')}>
+                    {ancestry.map((item, index) => {
+                      const last = index === ancestry.length - 1
+                      const label = last && (isBlank || item.displayTitle === '') ? t('session.newSession') : item.displayTitle
+                      const title = last
+                        ? (
+                          <span className={clsx(css.crumb, item.subagent && css.crumbSubagent, css.crumbCurrent)}>
+                            {label}
+                          </span>
+                        )
+                        : (
+                          <button
+                            type="button"
+                            className={clsx(css.crumb, item.subagent && css.crumbSubagent)}
+                            onClick={() => { open(item.id) }}
+                          >
+                            {label}
+                          </button>
+                        )
+                      const lineage = last || item.subagent
+                      const lineageOwner = {
+                        lineageSessionId: item.id,
+                        displayTitle: label,
+                        ...last ? {} : { openTitle: () => { open(item.id) } },
+                      }
+                      return (
+                        <span key={item.id} className={css.crumbSeg}>
+                          {index > 0 && <span className={css.crumbSep}>/</span>}
+                          {lineage
+                            ? item.subagent
+                              ? renderSlot(
                                 'conversation.session.header.lineage',
                                 lineageOwner,
-                                { fallback: null },
-                              )}
-                            </>
-                          )
-                        : title}
-                    </span>
-                  )
-                })}
-                {ancestry.length === 0 && <span className={css.crumbCurrent}>{sessionId}</span>}
-              </nav>
-              {cwd !== undefined && cwd !== '' && (
-                <span className={css.workspaceLabel} title={cwd} data-session-workspace="">{workspaceName(cwd)}</span>
-              )}
-              {active?.id === 'trajectory' && tabs.some(tab => tab.id === 'chat')
-                && status?.pendingInteraction !== undefined ? (
-                  <button type="button" className={clsx(css.sessionState, css.needsAttention)}
-                    aria-label={t('session.reviewPending')}
-                    onClick={() => {
-                      selectView('chat')
-                      chatTab.current?.focus()
-                    }}>
-                    <StateDot state="warning" size={6} />{t('session.needsYou')}
-                  </button>
-                ) : status?.pendingInteraction !== undefined ? (
-                  <span className={clsx(css.sessionState, css.needsAttention)}>
-                    <StateDot state="warning" size={6} />{t('session.needsYou')}
-                  </span>
-                ) : status?.running === true ? (
-                  <span className={css.sessionState}><StateDot state="ongoing" size={6} />{t('hero.running')}</span>
-                ) : null}
-              <div className={css.headerActions}>
-                {renderSlot('conversation.session.header.actions', {})}
+                                { fallback: title },
+                              )
+                              : (
+                                <>
+                                  {renderSlot('conversation.session.header.title', {
+                                    displayTitle: label,
+                                  }, { fallback: title })}
+                                  {renderSlot(
+                                    'conversation.session.header.lineage',
+                                    lineageOwner,
+                                    { fallback: null },
+                                  )}
+                                </>
+                              )
+                            : title}
+                        </span>
+                      )
+                    })}
+                    {ancestry.length === 0 && <span className={css.crumbCurrent}>{isBlank ? t('session.newSession') : sessionId}</span>}
+                  </nav>
+                  {active?.id === 'trajectory' && tabs.some(tab => tab.id === 'chat')
+                    && status?.pendingInteraction !== undefined ? (
+                      <button type="button" className={clsx(css.sessionState, css.needsAttention)}
+                        aria-label={t('session.reviewPending')}
+                        onClick={() => {
+                          selectView('chat')
+                          chatTab.current?.focus()
+                        }}>
+                        <StateDot state="warning" size={6} />{t('session.needsYou')}
+                      </button>
+                    ) : status?.pendingInteraction !== undefined ? (
+                      <span className={clsx(css.sessionState, css.needsAttention)}>
+                        <StateDot state="warning" size={6} />{t('session.needsYou')}
+                      </span>
+                    ) : status?.running === true ? (
+                      <span className={clsx(css.sessionState, css.runningState)}><StateDot state="ongoing" size={6} />{t('hero.running')}</span>
+                    ) : isBlank ? (
+                      <span className={css.sessionState}><StateDot state="idle" size={6} />{t('session.notStarted')}</span>
+                    ) : null}
+                  <div className={css.headerActions}>
+                    {renderSlot('conversation.session.header.actions', {})}
+                  </div>
+                </div>
+                {((cwd !== undefined && cwd !== '') || headerAgent !== null) && (
+                  <div className={css.deckMeta}>
+                    {cwd !== undefined && cwd !== '' && (
+                      <>
+                        <span className={css.metaSep} aria-hidden="true" />
+                        <span className={css.metaWs} data-session-workspace="">
+                          <FolderGitSmallIcon />
+                          <span className={css.workspaceLabel} title={cwd}>{workspaceName(cwd)}</span>
+                        </span>
+                      </>
+                    )}
+                    {headerAgent !== null && (
+                      <>
+                        <span className={css.metaSep} aria-hidden="true" />
+                        <span className={css.metaAgent}>{headerAgent}</span>
+                      </>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
             {showTabs && (
@@ -178,6 +212,7 @@ export function ConversationSessionHeader({
                 ))}
               </div>
             )}
+            {!isBlank && <ContextMeter useProjection={useProjection} t={t} />}
             <div className={css.headerUtilities}>
               {renderSlot('conversation.session.header.utilities', {})}
             </div>

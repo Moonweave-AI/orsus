@@ -22,6 +22,7 @@ import { BreadcrumbRegistry, type IBreadcrumbs } from './breadcrumbs.ts'
 import { RightPanelCoordinator, type IRightPanel } from './right-panel.ts'
 import { SidePeekController, type ISidePeek, type PeekId } from './side-peek.ts'
 import type { RightPanelHost } from '@moonweaveai/dsh-client-ui-primitives'
+import { SIDEBAR_AUTO_COLLAPSE } from './columns.ts'
 import { createLayoutStore } from './stores.ts'
 import { LayoutController } from './service.ts'
 import { NavigationTrail, type DialogTrailTarget } from './navigation-trail.ts'
@@ -231,8 +232,24 @@ export function apply(ctx: ClientContext): void {
       if (active !== null && !keys.includes(active)) trail.clear()
       instance.actions.retainMainPanels(keys)
     }
+    let lastPanelInfo: PanelInfo | undefined
     const panelInfo: HostObservable<PanelInfo> = {
-      getSnapshot: () => instance.getSnapshot().panelInfo,
+      getSnapshot: () => {
+        const snap = instance.getSnapshot()
+        const activePanelId = snap.panelInfo.activePanelId
+        const sidebarCollapsed = snap.layoutInfo.viewportWidth < SIDEBAR_AUTO_COLLAPSE
+          ? !snap.layoutInfo.narrowExpanded
+          : snap.layoutInfo.sidebar === 0
+        if (
+          lastPanelInfo !== undefined
+          && lastPanelInfo.activePanelId === activePanelId
+          && lastPanelInfo.sidebarCollapsed === sidebarCollapsed
+        ) {
+          return lastPanelInfo
+        }
+        lastPanelInfo = { activePanelId, sidebarCollapsed }
+        return lastPanelInfo
+      },
       subscribe: listener => instance.subscribe(listener),
     }
     const rightPanel = new RightPanelCoordinator()
@@ -261,11 +278,14 @@ export function apply(ctx: ClientContext): void {
       rename: trail.renameDialog.bind(trail),
     }
     const returnFromDialog = (target: DialogTrailTarget): Promise<void> => trail.returnFromDialog(target)
-    // The optional sidebar occupant declares this leaf slot. The frame can
-    // inspect its winning rows without requiring the occupant to load.
+    // The optional sidebar occupant declares these leaf slots. The frame can
+    // inspect their winning rows without requiring the occupant to load.
     const panelListSlot = 'sidebar.panellist' as Parameters<typeof ctx.slots.entriesOfSlot>[0]
     const getPanelTrailLabel = (id: MainPanelId): string | undefined =>
-      resolveSlotLabel(ctx.slots.entriesOfSlot(panelListSlot).find(entry => entry.options.id === id)?.options.label)
+      resolveSlotLabel(
+        ctx.slots.entriesOfSlot(panelListSlot).find(entry => entry.options.id === id)?.options.label,
+      )
+      ?? breadcrumbs.current.getSnapshot().at(-1)?.label
     const disposePanelInfo = ctx.slots.provideRoot({ hooks: { panelInfo: layout.panelInfo } })
     const disposeService = ctx.reflect.provide('layout', layout)
     const disposeRegistration = ctx.slots.register({
@@ -287,7 +307,7 @@ export function apply(ctx: ClientContext): void {
       inject: () => ({
         hooks: {
           trail, dialogTrail: trail.dialogTrail, connectionState: connection.state,
-          breadcrumbs: breadcrumbs.current, sidePeek: sidePeek.view,
+          breadcrumbs: breadcrumbs.current, sidePeek: sidePeek.view, locale: ctx.locale,
         },
         rightPanelHost,
         ...peekCommands,

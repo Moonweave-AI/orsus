@@ -108,6 +108,11 @@ export function sourceText(t: HomeTranslate, row: HomeAgendaRow): string {
 export function kindKey(kind: HomeNeed['kind']): HomeKey {
   switch (kind) {
     case 'approval': return 'kind.approval'
+    case 'decision': return 'kind.decision'
+    case 'review': return 'kind.review'
+    case 'failure': return 'kind.failure'
+    case 'mention': return 'kind.mention'
+    case 'info': return 'kind.other'
     case 'draft': return 'kind.draft'
     case 'requisition': return 'kind.requisition'
     case 'proposal': return 'kind.proposal'

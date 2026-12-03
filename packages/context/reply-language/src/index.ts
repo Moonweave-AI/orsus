@@ -46,11 +46,55 @@ export function replyLanguageText(view: Pick<MemberPreferencesView, 'replyLangua
  * @param config - validated plugin config.
  */
 export function apply(ctx: Context, config: Config): void {
+  let activeUserId: string | null = null
+  const syncIdentity = (identity: unknown): void => {
+    activeUserId = extractActiveUserId(identity)
+  }
+  ctx.on('cantilune-account/identity-changed' as never, syncIdentity as never)
+  const refreshFromAccount = (): void => {
+    const account = activeAccountReader(ctx)
+    if (account === undefined) return
+    void account.getActiveIdentity().then(syncIdentity, () => undefined)
+  }
+  refreshFromAccount()
+  ctx.inject(['cantiluneAccount'] as never, () => {
+    refreshFromAccount()
+  })
+  const resolveMember = (): string => {
+    const invocation = ctx.get('invocation' as never) as { peer?: unknown } | undefined
+    if (invocation?.peer !== undefined) {
+      const lookup: unknown = ctx.get('verifiedSpaceMember' as never)
+      if (typeof lookup === 'function') {
+        const verified: unknown = lookup(invocation.peer)
+        if (typeof verified === 'object' && verified !== null && 'principalId' in verified && typeof verified.principalId === 'string') {
+          return verified.principalId
+        }
+      }
+    }
+    if (config.member === 'owner' && activeUserId !== null) return `account-${activeUserId}`
+    return config.member
+  }
   ctx.effect(() => ctx.systemPrompt.context({
     name: 'reply-language',
     order: ctx.systemPrompt.getContextOrder('REPLY_LANGUAGE'),
     interpolate: false,
     required: true,
-    text: () => replyLanguageText(ctx.memberPreferences.get(config.member)),
+    text: () => replyLanguageText(ctx.memberPreferences.get(resolveMember())),
   }), 'reply-language.context')
+}
+
+interface ActiveAccountReader {
+  getActiveIdentity(): Promise<unknown>
+}
+
+function activeAccountReader(ctx: Context): ActiveAccountReader | undefined {
+  const account = ctx.get('cantiluneAccount' as never) as Partial<ActiveAccountReader> | undefined
+  return typeof account?.getActiveIdentity === 'function' ? (account as ActiveAccountReader) : undefined
+}
+
+function extractActiveUserId(identity: unknown): string | null {
+  if (typeof identity === 'object' && identity !== null && 'userId' in identity && typeof identity.userId === 'string' && identity.userId !== '') {
+    return identity.userId
+  }
+  return null
 }

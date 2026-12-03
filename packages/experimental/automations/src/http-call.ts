@@ -7,8 +7,8 @@ import type { ExternalAction, ExternalContext, ExternalExecutor } from './types.
 
 /** Deployment settings for outbound HTTP actions. */
 export interface HttpCallOptions {
-  /** Exact hostnames that may be called. An empty list denies every host. */
-  readonly allowedHosts: readonly string[]
+  /** Exact hostnames (or `'*'` when explicitly enabled by user config) that may be called. An empty list denies every host. */
+  readonly allowedHosts: readonly string[] | (() => readonly string[])
   /** Seconds before the request is aborted. */
   readonly timeoutSeconds: number
   /** Largest request or response body, in bytes. */
@@ -28,6 +28,18 @@ export interface HttpCallOptions {
    * @returns the secret, or undefined.
    */
   readonly resolveCredential: (ref: string) => Promise<string | undefined>
+}
+
+function isJsonBody(body: string): boolean {
+  const trimmed = body.trim()
+  if (trimmed === '' || (trimmed[0] !== '{' && trimmed[0] !== '[')) return false
+  try {
+    JSON.parse(trimmed)
+    return true
+  } catch (error: unknown) {
+    void error
+    return false
+  }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -86,15 +98,16 @@ async function executeHttpCall(
   action: ExternalAction,
   context: ExternalContext,
   options: HttpCallOptions,
-  hosts: ReadonlySet<string>,
 ): Promise<string> {
   if (action.kind !== 'http') throw new Error(`expected an http action, received '${action.kind}'`)
   if (context.signal.aborted) throw aborted()
   const url = parseHttpUrl(action.url)
-  if (!hosts.has(url.hostname.toLowerCase())) throw new Error(`host '${url.hostname}' is not on the HTTP allowlist`)
+  const rawHosts = typeof options.allowedHosts === 'function' ? options.allowedHosts() : options.allowedHosts
+  const hosts = new Set(rawHosts.map(host => host.trim().toLowerCase()).filter(host => host !== ''))
+  if (!hosts.has('*') && !hosts.has(url.hostname.toLowerCase())) throw new Error(`host '${url.hostname}' is not on the HTTP allowlist`)
   const headers: Record<string, string> = { accept: 'application/json, text/plain;q=0.9' }
   if (action.body !== undefined) {
-    headers['content-type'] = 'text/plain; charset=utf-8'
+    headers['content-type'] = isJsonBody(action.body) ? 'application/json; charset=utf-8' : 'text/plain; charset=utf-8'
     if (Buffer.byteLength(action.body) > options.maxBodyBytes) throw new Error('the request body exceeds the configured limit')
   }
   if (options.credentialRef !== '') {
@@ -130,10 +143,9 @@ async function executeHttpCall(
  * @returns the executor.
  */
 export function createHttpExecutor(options: HttpCallOptions): ExternalExecutor {
-  const hosts = new Set(options.allowedHosts.map(host => host.toLowerCase()))
   return {
     run(action, context) {
-      return executeHttpCall(action, context, options, hosts)
+      return executeHttpCall(action, context, options)
     },
   }
 }

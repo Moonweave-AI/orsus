@@ -21,6 +21,9 @@ function fixture() {
     getUnnotifiedBonuses: vi.fn<CantiluneAccount['getUnnotifiedBonuses']>().mockResolvedValue(null),
     ackBonusNotified: vi.fn<CantiluneAccount['ackBonusNotified']>().mockResolvedValue(false),
     startSignIn: vi.fn<CantiluneAccount['startSignIn']>().mockResolvedValue(state),
+    configureOAuthProvider: vi.fn<CantiluneAccount['configureOAuthProvider']>().mockResolvedValue(state),
+    signInWithVerifiedToken: vi.fn<CantiluneAccount['signInWithVerifiedToken']>().mockResolvedValue(state),
+    startDeviceFlow: vi.fn<CantiluneAccount['startDeviceFlow']>().mockResolvedValue(state),
     cancelSignIn: vi.fn<CantiluneAccount['cancelSignIn']>().mockResolvedValue(state),
     signOut: vi.fn<CantiluneAccount['signOut']>().mockResolvedValue(state),
     watch: vi.fn<CantiluneAccount['watch']>(),
@@ -90,4 +93,16 @@ it('delivers expiry only to current subscribers and stops on disconnect', async 
   const reopened = controller.watchExpiry(reconnect.signal)[Symbol.asyncIterator]().next()
   reconnect.abort()
   expect(await reopened).toEqual({ done: true, value: undefined })
+})
+
+it('delegates OAuth setup, verified token sign-in, and GitHub Device Flow', async () => {
+  const { provider, controller } = fixture()
+  const input = { provider: 'google' as const, clientId: 'google-client-id' }
+  expect(await controller.configureOAuthProvider(input)).toBe(state)
+  expect(provider.configureOAuthProvider).toHaveBeenCalledExactlyOnceWith(input)
+  expect(await controller.signInWithVerifiedToken('github', 'ghp_token')).toBe(state)
+  expect(provider.signInWithVerifiedToken).toHaveBeenCalledExactlyOnceWith('github', 'ghp_token')
+  expect(await controller.startDeviceFlow('github', 'gh-id')).toBe(state)
+  expect(provider.startDeviceFlow).toHaveBeenCalledExactlyOnceWith('github', 'gh-id')
+  await expect(controller.signInWithVerifiedToken('github', '   ')).rejects.toMatchObject({ code: 'gateway/bad-request' })
 })

@@ -31,12 +31,12 @@ describe('PersonPeek', () => {
     expect(screen.getByText('Not active')).toBeTruthy()
   })
 
-  it('shows an agent with its profile, duties, and autonomy source', async () => {
+  it('shows an agent with its profile, duties, and permission mode source', async () => {
     peek('scout')
     expect(screen.getByText('p/sonnet')).toBeTruthy()
     expect(screen.getByText('Checks prices')).toBeTruthy()
     expect(screen.getByText('Weekly brief')).toBeTruthy()
-    expect(screen.getByText('Full autonomy')).toBeTruthy()
+    expect(screen.getByText('Full access')).toBeTruthy()
     cleanup()
     peek('relay')
     expect(screen.getByText('workspace default', { exact: false })).toBeTruthy()
@@ -98,21 +98,22 @@ describe('PersonPeek', () => {
     const commands = controller()
     peek('scout', commands)
     fireEvent.click(screen.getByRole('button', { name: 'Configure' }))
+    const dlg = await screen.findByRole('dialog')
     const about = await screen.findByLabelText('About', { exact: false })
     fireEvent.change(about, { target: { value: 'New about' } })
     fireEvent.blur(about)
     await waitFor(() => { expect(commands.updateAgent).toHaveBeenCalledWith('scout', { about: 'New about' }) })
-    fireEvent.change(screen.getByLabelText('Model (provider/model)'), { target: { value: 'p/opus' } })
-    fireEvent.blur(screen.getByLabelText('Model (provider/model)'))
+    fireEvent.click(screen.getByRole('button', { name: 'Model' }))
+    fireEvent.click(await screen.findByRole('option', { name: 'p/opus' }))
     await waitFor(() => { expect(commands.updateAgent).toHaveBeenCalledWith('scout', { model: 'p/opus' }) })
     fireEvent.blur(about)
-    fireEvent.click(screen.getByRole('tab', { name: 'Access' }))
-    fireEvent.click(screen.getByRole('button', { name: 'shell' }))
-    fireEvent.click(await screen.findByRole('option', { name: 'Read' }))
-    await waitFor(() => { expect(commands.setAccess).toHaveBeenCalledWith('scout', 'shell', 'read') })
-    fireEvent.click(screen.getByRole('tab', { name: 'Autonomy' }))
-    fireEvent.click(screen.getByText('Ask for sensitive actions'))
+    // Per-agent plugin matrix tab is removed in favor of the unified 3-mode Permission mode selector.
+    expect(screen.queryByRole('tab', { name: 'Access' })).toBeNull()
+    fireEvent.click(screen.getByRole('tab', { name: 'Permission mode' }))
+    fireEvent.click(screen.getByText('Ask every time'))
     await waitFor(() => { expect(commands.setAutonomy).toHaveBeenCalledWith('scout', 'ask') })
+    fireEvent.click(screen.getByText('Auto'))
+    await waitFor(() => { expect(commands.setAutonomy).toHaveBeenCalledWith('scout', 'auto') })
     fireEvent.click(screen.getByText('Workspace default'))
     await waitFor(() => { expect(commands.setAutonomy).toHaveBeenLastCalledWith('scout', null) })
     fireEvent.click(screen.getByRole('tab', { name: 'Allowances' }))
@@ -120,29 +121,35 @@ describe('PersonPeek', () => {
     await waitFor(() => { expect(commands.revokeAllowance).toHaveBeenCalledWith('al1') })
     fireEvent.click(screen.getByRole('tab', { name: 'Activity' }))
     await waitFor(() => { expect(commands.activity).toHaveBeenCalledWith('scout', undefined) })
+    expect(dlg).toBeTruthy()
   })
 
-  it('edits duties, and shows empty access and allowances', async () => {
+  it('edits duties, and shows permission mode options and empty allowances', async () => {
     const commands = controller()
     peek('scout', commands)
     fireEvent.click(screen.getByRole('button', { name: 'Configure' }))
+    const dlg = await screen.findByRole('dialog')
     fireEvent.click(await screen.findByRole('tab', { name: 'Duties' }))
-    fireEvent.click(screen.getByRole('switch', { name: 'On' }))
+    fireEvent.click(screen.getAllByRole('switch', { name: 'On' }).at(-1)!)
     await waitFor(() => { expect(commands.updateAgent).toHaveBeenCalledWith('scout', { duties: [{ id: 'd1', text: 'Weekly brief', cadence: 'weekly', on: false }] }) })
-    fireEvent.change(screen.getByPlaceholderText('What this duty does'), { target: { value: 'Daily scan' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Duties' }))
+    fireEvent.change(screen.getAllByPlaceholderText('What this duty does').at(-1)!, { target: { value: 'Daily scan' } })
+    fireEvent.click(screen.getAllByRole('button', { name: 'Duties' }).at(-1)!)
     fireEvent.click(await screen.findByRole('option', { name: 'Monthly' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Add duty' }))
+    fireEvent.click(screen.getAllByRole('button', { name: 'Add duty' }).at(-1)!)
     await waitFor(() => { expect(commands.updateAgent).toHaveBeenCalledTimes(2) })
-    fireEvent.click(screen.getByRole('button', { name: 'Remove duty' }))
+    fireEvent.click(screen.getAllByRole('button', { name: 'Remove duty' }).at(-1)!)
     await waitFor(() => { expect(commands.updateAgent).toHaveBeenLastCalledWith('scout', { duties: [] }) })
+    expect(dlg).toBeTruthy()
     cleanup()
     peek('relay', commands)
     fireEvent.click(screen.getByRole('button', { name: 'Configure' }))
     fireEvent.click(await screen.findByRole('tab', { name: 'Duties' }))
     expect(screen.getAllByText('No duties yet.')).toHaveLength(2)
-    fireEvent.click(screen.getByRole('tab', { name: 'Access' }))
-    expect(screen.getByText('This agent holds no plugin access yet.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('tab', { name: 'Permission mode' }))
+    expect(screen.getAllByText('Ask every time').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Auto').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Full access').length).toBeGreaterThan(0)
+    expect(screen.getByText(/Customize/)).toBeTruthy()
     fireEvent.click(screen.getByRole('tab', { name: 'Allowances' }))
     expect(screen.getByText(/No active allowances/)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Close' }))
@@ -174,23 +181,72 @@ describe('PersonPeek', () => {
     expect(screen.getByText('Orphan ·')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Configure' }))
     const about = await screen.findByLabelText('About', { exact: false })
-    const modelField = screen.getByLabelText('Model (provider/model)')
     fireEvent.blur(about)
-    fireEvent.blur(modelField)
     expect(commands.updateAgent).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('tab', { name: 'Access' }))
-    expect(screen.getByRole('button', { name: 'web' })).toBeTruthy()
-    fireEvent.click(screen.getByRole('tab', { name: 'Autonomy' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Permission mode' }))
     expect(screen.getByText('Workspace default')).toBeTruthy()
     fireEvent.click(screen.getByRole('tab', { name: 'Duties' }))
     vi.useFakeTimers()
     try {
-      fireEvent.click(screen.getAllByRole('switch', { name: 'On' })[0]!)
+      fireEvent.click(screen.getAllByRole('switch', { name: 'On' }).at(-2)!)
       await act(async () => { await Promise.resolve() })
       expect(commands.updateAgent).toHaveBeenCalled()
       act(() => { vi.advanceTimersByTime(10_000) })
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('never renders raw @moonweaveai/dsh-* strings and supports humanized off/read/ask/write toggles in Profile', async () => {
+    const commands = controller()
+    const rawPermsModel = {
+      ...model,
+      people: model.people.map(person => person.id === 'scout'
+        ? {
+          ...person,
+          perms: {
+            '@moonweaveai/dsh-tool-fs': 'write' as const,
+            '@moonweaveai/dsh-tool-bash': 'ask' as const,
+            '@moonweaveai/dsh-tool-custom-analytics': 'read' as const,
+          },
+        }
+        : person),
+    }
+    peek('scout', commands, rawPermsModel)
+    fireEvent.click(screen.getByRole('button', { name: 'Configure' }))
+    fireEvent.click(await screen.findByRole('tab', { name: 'Permission mode' }))
+    const dialog = screen.getByRole('dialog')
+    expect(dialog.textContent).not.toContain('@moonweaveai/dsh-')
+    expect(screen.queryByRole('tab', { name: 'Access' })).toBeNull()
+    expect(screen.getAllByText('Ask every time').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Auto').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Full access').length).toBeGreaterThan(0)
+    // Humanized plugin rows allow 1-click off/read/ask/write toggles without leaking raw package IDs.
+    const bashGroup = screen.getByRole('group', { name: 'Bash' })
+    fireEvent.click(bashGroup.querySelector('button[aria-pressed="false"]')!)
+    await waitFor(() => { expect(commands.setAccess).toHaveBeenCalledWith('scout', '@moonweaveai/dsh-tool-bash', 'off') })
+  })
+
+  it('commits rename on blur (never per keystroke) and edits avatar and role in AgentProfile', async () => {
+    const commands = controller()
+    peek('scout', commands)
+    fireEvent.click(screen.getByRole('button', { name: 'Configure' }))
+    const titleInput = await screen.findByLabelText('Rename agent')
+    fireEvent.change(titleInput, { target: { value: 'Scout X' } })
+    expect(commands.renameAgent).not.toHaveBeenCalled()
+    fireEvent.blur(titleInput)
+    await waitFor(() => { expect(commands.renameAgent).toHaveBeenCalledTimes(1) })
+    expect(commands.renameAgent).toHaveBeenCalledWith('scout', 'Scout X')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Crown' }))
+    await waitFor(() => {
+      expect(commands.updateAgent).toHaveBeenCalledWith('scout', expect.objectContaining({ avatar: expect.stringMatching(/^crown:/) }))
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Role' }))
+    fireEvent.click(await screen.findByRole('option', { name: /Release captain/ }))
+    await waitFor(() => {
+      expect(commands.updateAgent).toHaveBeenCalledWith('scout', { roleId: 'r-release' })
+    })
   })
 })

@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { lab } from '@moonweaveai/dsh-client-ui-primitives'
+import { NewProjectDialog } from '../src/client/projects/Flows.tsx'
 import { Peek } from '../src/client/projects/Peek.tsx'
 import { RelationsEditor, Subtasks, TaskAttachments, TaskComments, TaskRunCard } from '../src/client/projects/PeekParts.tsx'
 import { TimelineView } from '../src/client/projects/TimelineView.tsx'
@@ -217,60 +218,133 @@ describe('Peek & PeekParts', () => {
   it('covers TaskRunCard, TaskComments, and TaskAttachments', async () => {
     const run = vi.fn(async () => okRes())
     const { model } = makeModel({
-      run: ready([{ id: 'r1', agent: 'atlas', title: 'Running job', task: 'CAN-2', status: 'running', startedAt: 100 }]),
+      run: ready([{ id: 'r1', agent: 'atlas', title: 'Running job', task: 'CAN-2', status: 'running', startedAt: Date.now() - 15_000 }]),
       comment: ready([
-        { id: 'c1', on: { kind: 'task', id: 'CAN-1' }, by: 'alice', text: 'First', at: 100, resolved: false },
-        { id: 'c2', on: { kind: 'task', id: 'CAN-1' }, by: 'alice', text: 'Done', at: 101, resolved: true },
+        { id: 'c1', on: { kind: 'task', id: 'CAN-1' }, by: 'alice', text: 'First', at: Date.now() - 120_000, resolved: false },
+        { id: 'c2', on: { kind: 'task', id: 'CAN-1' }, by: 'atlas', text: 'Done', at: Date.now() - 60_000, resolved: true },
       ]),
-      attachment: ready([{ id: 'a1', on: { kind: 'task', id: 'CAN-1' }, name: 'doc.pdf', size: 10, by: 'alice', at: 100 }]),
+      attachment: ready([{ id: 'a1', on: { kind: 'task', id: 'CAN-1' }, name: 'doc.pdf', size: 1024, by: 'alice', at: 100 }]),
+      doc: ready([
+        { id: 'doc-read', title: 'November invoice list', shares: [{ person: 'atlas', role: 'view' }] },
+        { id: 'doc-edit', title: 'Month-end close', shares: [{ person: 'atlas', role: 'edit' }] },
+      ]),
     }, run)
+    const openDoc = vi.fn()
+    const activeAgentTask = { ...model.tasks[0]!, status: 'todo' as const }
     const view = render(
-      <WorkProvider model={model}>
-        <TaskRunCard task={model.tasks[2]!} />
-        <TaskRunCard task={model.tasks[0]!} />
-        <TaskRunCard task={model.tasks[1]!} />
-        <TaskComments task={model.tasks[0]!} />
-        <TaskAttachments task={model.tasks[0]!} />
-      </WorkProvider>,
+      <lab.LabToastContext.Provider value={() => undefined}>
+        <WorkProvider model={model}>
+          <TaskRunCard task={model.tasks[2]!} openDoc={openDoc} />
+          <TaskRunCard task={activeAgentTask} openDoc={openDoc} />
+          <TaskRunCard task={model.tasks[1]!} openDoc={openDoc} />
+          <TaskComments task={model.tasks[0]!} />
+          <TaskAttachments task={model.tasks[0]!} />
+        </WorkProvider>
+      </lab.LabToastContext.Provider>,
     )
+    // Clickable readable and editable doc rows open the document
+    fireEvent.click(screen.getByRole('button', { name: /November invoice list/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Month-end close/ }))
+    expect(openDoc).toHaveBeenNthCalledWith(1, 'doc-read')
+    expect(openDoc).toHaveBeenNthCalledWith(2, 'doc-edit')
     // Start run & Stop run
-    fireEvent.click(screen.getByRole('button', { name: 'Start run' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Stop run' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Start run/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }))
     await waitFor(() => {
-      expect(run).toHaveBeenCalledWith(expect.objectContaining({ action: 'startRun' }), false)
+      expect(run).toHaveBeenCalledWith(expect.objectContaining({
+        action: 'startRun',
+        input: expect.objectContaining({ task: 'CAN-1', title: 'CAN-1: Task One' }),
+      }), false)
       expect(run).toHaveBeenCalledWith(expect.objectContaining({ action: 'stopRun' }), false)
     })
-    // Comments: resolve, reopen, delete, empty Cmd+Enter, real Cmd+Enter
-    fireEvent.click(screen.getByLabelText('Resolve'))
-    fireEvent.click(screen.getByLabelText('Reopen'))
-    fireEvent.click(screen.getAllByLabelText('Delete')[0] as HTMLElement)
-    const commentInput = screen.getByRole('textbox')
+    // Comments: menu delete, empty Cmd+Enter, real Cmd+Enter
+    fireEvent.click(screen.getAllByLabelText('Comment actions')[0] as HTMLElement)
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete comment' }))
+    const commentInput = screen.getByLabelText('Comment')
     fireEvent.keyDown(commentInput, { key: 'a' })
     fireEvent.keyDown(commentInput, { key: 'Enter', metaKey: true })
     fireEvent.change(commentInput, { target: { value: 'Nice!' } })
     fireEvent.keyDown(commentInput, { key: 'Enter', ctrlKey: true })
     await waitFor(() => { expect(run).toHaveBeenCalledWith(expect.objectContaining({ action: 'createComment' }), false) })
-    // Attachments: delete, add Escape, add empty Enter, add non-Enter key + real Enter
-    fireEvent.click(screen.getAllByLabelText('Delete').at(-1) as HTMLElement)
+    // Attachments: remove, add link Escape, add valid link
+    fireEvent.click(screen.getByLabelText('Remove attachment doc.pdf'))
     fireEvent.click(screen.getByLabelText('Add attachment'))
-    fireEvent.keyDown(screen.getAllByRole('textbox').at(-1) as HTMLElement, { key: 'a' })
-    fireEvent.keyDown(screen.getAllByRole('textbox').at(-1) as HTMLElement, { key: 'Escape' })
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Add link…' }))
+    const linkInput = screen.getByLabelText('Link')
+    fireEvent.keyDown(linkInput, { key: 'Escape' })
     fireEvent.click(screen.getByLabelText('Add attachment'))
-    fireEvent.keyDown(screen.getAllByRole('textbox').at(-1) as HTMLElement, { key: 'Enter' })
-    fireEvent.click(screen.getByLabelText('Add attachment'))
-    const attInput = screen.getAllByRole('textbox').at(-1) as HTMLElement
-    fireEvent.change(attInput, { target: { value: 'plan.md' } })
-    fireEvent.keyDown(attInput, { key: 'Enter' })
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Add link…' }))
+    const linkInput2 = screen.getByLabelText('Link')
+    fireEvent.change(linkInput2, { target: { value: 'https://example.com/plan.md' } })
+    fireEvent.keyDown(linkInput2, { key: 'Enter' })
     await waitFor(() => { expect(run).toHaveBeenCalledWith(expect.objectContaining({ action: 'addAttachment' }), false) })
     // Empty comments & attachments states
     view.rerender(
-      <WorkProvider model={model}>
-        <TaskComments task={model.tasks[2]!} />
-        <TaskAttachments task={model.tasks[2]!} />
-      </WorkProvider>,
+      <lab.LabToastContext.Provider value={() => undefined}>
+        <WorkProvider model={model}>
+          <TaskComments task={model.tasks[2]!} />
+          <TaskAttachments task={model.tasks[2]!} />
+        </WorkProvider>
+      </lab.LabToastContext.Provider>,
     )
     expect(screen.getByText(/No comments yet/i)).toBeTruthy()
-    expect(screen.getByText(/No attachments yet/i)).toBeTruthy()
+    expect(screen.getByText(/Drop files here/i)).toBeTruthy()
+  })
+
+  it('renders working Open session button on TaskRunCard across running, review, stopped, and done runs, and allows agents as Project Lead', async () => {
+    const openTaskSession = vi.fn()
+    const { model } = makeModel()
+    const baseModel = {
+      ...model,
+      openTaskSession,
+      runs: [
+        { id: 'r-run', agent: 'scout', title: ['Running', 'Running'] as [string, string], task: 'CAN-1', project: 'p1', session: 'ses-run', sessionTitle: 'CAN-1: Active session', status: 'running' as const, startedAt: 200 },
+        { id: 'r-rev', agent: 'scout', title: ['Review', 'Review'] as [string, string], task: 'CAN-2', project: 'p1', session: 'ses-rev', sessionTitle: 'CAN-2: Review session', status: 'done' as const, startedAt: 150 },
+        { id: 'r-stop', agent: 'scout', title: ['Stopped', 'Stopped'] as [string, string], task: 'CAN-3', project: 'p1', session: 'ses-stop', sessionTitle: 'CAN-3: Stopped session', status: 'stopped' as const, startedAt: 120 },
+        { id: 'r-done', agent: 'scout', title: ['Done', 'Done'] as [string, string], task: 'CAN-4', project: 'p1', session: 'ses-done', sessionTitle: 'CAN-4: Done session', status: 'done' as const, startedAt: 100 },
+      ],
+    }
+    const baseTask = model.tasks[0]!
+    const tasks = [
+      { ...baseTask, id: 'CAN-1', status: 'progress' as const, assignee: 'scout' },
+      { ...baseTask, id: 'CAN-2', status: 'review' as const, assignee: 'scout' },
+      { ...baseTask, id: 'CAN-3', status: 'todo' as const, assignee: 'scout' },
+      { ...baseTask, id: 'CAN-4', status: 'done' as const, assignee: 'scout' },
+    ]
+    const view = render(
+      <lab.LabToastContext.Provider value={() => undefined}>
+        <WorkProvider model={baseModel}>
+          {tasks.map(task => <TaskRunCard key={task.id} task={task} />)}
+        </WorkProvider>
+      </lab.LabToastContext.Provider>,
+    )
+    expect(screen.getByText('CAN-1: Active session')).toBeTruthy()
+    expect(screen.getByText(/CAN-2: Review session/)).toBeTruthy()
+    expect(screen.getByText('CAN-3: Stopped session')).toBeTruthy()
+    expect(screen.getByText('CAN-4: Done session')).toBeTruthy()
+    const buttons = screen.getAllByRole('button', { name: 'Open session' })
+    expect(buttons).toHaveLength(4)
+    for (const button of buttons) fireEvent.click(button)
+    expect(openTaskSession).toHaveBeenNthCalledWith(1, expect.objectContaining({ task: 'CAN-1', sessionId: 'ses-run' }))
+    expect(openTaskSession).toHaveBeenNthCalledWith(2, expect.objectContaining({ task: 'CAN-2', sessionId: 'ses-rev' }))
+    expect(openTaskSession).toHaveBeenNthCalledWith(3, expect.objectContaining({ task: 'CAN-3', sessionId: 'ses-stop' }))
+    expect(openTaskSession).toHaveBeenNthCalledWith(4, expect.objectContaining({ task: 'CAN-4', sessionId: 'ses-done' }))
+
+    // NewProjectDialog allows selecting an Org Agent as Project Lead
+    const onCreate = vi.fn()
+    view.rerender(
+      <lab.LabToastContext.Provider value={() => undefined}>
+        <WorkProvider model={baseModel}>
+          <NewProjectDialog onCreate={onCreate} onClose={vi.fn()} />
+        </WorkProvider>
+      </lab.LabToastContext.Provider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: /^Lead/ }))
+    const atlasOpt = await screen.findByRole('option', { name: /Atlas/ })
+    fireEvent.click(atlasOpt)
+    fireEvent.change(screen.getAllByRole('textbox')[0] as HTMLElement, { target: { value: 'Agent Led Project' } })
+    fireEvent.click(screen.getByRole('button', { name: /^Create project/ }))
+    expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ name: 'Agent Led Project', lead: 'atlas' }))
   })
 })
 

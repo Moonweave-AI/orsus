@@ -6,6 +6,78 @@
 
 import type { EntityBase, KindView, StoreResult } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
 
+/** Supported database view layouts. */
+export type DbViewKind =
+  | 'table' | 'board' | 'gallery' | 'list' | 'feed' | 'dashboard'
+  | 'calendar' | 'timeline' | 'chart_bar' | 'chart_line' | 'chart_donut' | 'form'
+
+/** Supported database row statuses. */
+export type DbRowStatus = 'todo' | 'progress' | 'review' | 'blocked' | 'done'
+
+/** Supported database row risk levels. */
+export type DbRowRisk = 'low' | 'medium' | 'high'
+
+/** Supported database column property types. */
+export type DbPropertyType =
+  | 'text' | 'number' | 'select' | 'multi' | 'multi_select' | 'status'
+  | 'date' | 'person' | 'checkbox' | 'url' | 'relation'
+
+/** One saved view tab of a database doc. */
+export interface DbViewEntity {
+  readonly id: string
+  readonly name: string
+  readonly kind: DbViewKind
+}
+
+/** One column definition of a database doc. */
+export interface DbPropertyEntity {
+  readonly id: string
+  readonly name: string
+  readonly type: DbPropertyType
+  readonly show: boolean
+  readonly locked?: boolean
+  readonly options?: readonly string[]
+}
+
+/** Value stored for one custom property cell inside a database row. */
+export type DbCellValue = string | number | boolean | readonly string[]
+
+/** One row inside a database doc. */
+export interface DbRowEntity {
+  readonly id: string
+  readonly title: string
+  readonly status: DbRowStatus
+  readonly owner: string
+  readonly date: string
+  readonly endDate?: string
+  readonly area: readonly string[]
+  readonly risk: DbRowRisk
+  readonly note?: string
+  readonly task?: string
+  readonly hue?: number
+  readonly cover?: string
+  readonly icon?: string
+  readonly rowPageId?: string
+  readonly values?: Readonly<Record<string, DbCellValue>>
+}
+
+/** Database payload projected on a database doc. */
+export interface DocDbEntity {
+  readonly views: readonly DbViewEntity[]
+  readonly schema: readonly DbPropertyEntity[]
+  readonly rows: readonly DbRowEntity[]
+}
+
+/** One historical revision returned by `listDocRevisions`. */
+export interface DocRevision {
+  readonly id: string
+  readonly sequence: number
+  readonly text: string
+  readonly authorId: string
+  readonly createdAt: number
+  readonly current: boolean
+}
+
 /** A doc: a page, a database, or a folder of the Space ledger. */
 export interface DocEntity extends EntityBase {
   readonly title: string
@@ -15,13 +87,18 @@ export interface DocEntity extends EntityBase {
   readonly fav?: boolean
   readonly agent?: string
   readonly icon?: string
+  readonly cover?: string
   readonly by?: string
-  readonly status?: 'draft' | 'active' | 'archived'
+  readonly owner?: string
+  readonly status?: 'todo' | 'progress' | 'done' | 'draft' | 'active' | 'archived'
   readonly project?: string
+  readonly goal?: string
+  readonly created?: number
   readonly updated: number
   readonly mentions: { readonly tasks: readonly string[]; readonly files: readonly string[]; readonly docs: readonly string[] }
   readonly shares: readonly { readonly who: string; readonly role: 'view' | 'edit' }[]
   readonly headRevisionId: string | null
+  readonly db?: DocDbEntity
   readonly trashed?: boolean
   readonly trashedAt?: number
   readonly trashedWith?: string
@@ -69,13 +146,29 @@ export interface Person {
   readonly self: boolean
 }
 
+/** Minimal workspace task reference offered by the inline `@` / `/task` object picker. */
+export interface DocRefTask {
+  readonly id: string
+  readonly title: string
+  readonly status?: string
+  readonly trashed?: boolean
+}
+
+/** Minimal workspace file reference offered by the inline `@` / `/file` object picker. */
+export interface DocRefFile {
+  readonly id: string
+  readonly name: string
+  readonly kind?: string
+  readonly trashed?: boolean
+}
+
 /** Loaded docs. */
 export type DocsView = KindView<DocEntity>
 /** Loaded comments. */
 export type CommentsView = KindView<CommentEntity>
 
 /** Dialog the page shows over the document, or none. */
-export type DocsDialog = 'share' | 'templates' | 'trash' | 'move' | 'delete' | null
+export type DocsDialog = 'share' | 'templates' | 'trash' | 'move' | 'delete' | 'history' | 'saveTemplate' | 'manageTemplates' | 'importExport' | null
 
 /** State shared by the page, its top-bar actions, and the comments column. */
 export interface DocsUi {

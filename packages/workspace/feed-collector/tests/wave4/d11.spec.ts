@@ -184,6 +184,9 @@ describe('d11 publisher feeds', () => {
       id: 'https://news.booking.com/release/',
       title: 'Press release',
       url: 'https://news.booking.com/release/',
+      mediaType: 'article',
+      sourceName: 'Press',
+      excerpt: 'Body of the press release.',
       content: { text: '<p>Body of the press release.</p>', format: 'html' },
     }])
     expect(() => parse?.('<html>Sign in</html>')).toThrow()

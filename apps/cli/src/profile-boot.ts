@@ -21,6 +21,7 @@ import {
   createRuntimeResolution,
   initProfile,
   installFailLoud,
+  loadLayeredEnv,
   loadOverlayPatches,
   loadProfile,
   reportSkippedBundles,
@@ -259,6 +260,16 @@ export interface RunProfileOptions {
   args: readonly string[]
   /** Application-owned package runtime, scoped to plugin package operations. */
   packageManager?: ProfileContext['packageManager']
+}
+
+/**
+ * Load the layered application environment with OS system-proxy fallback when no explicit proxy is configured.
+ * @param binName - diagnostic prefix for environment warnings.
+ * @returns frozen launch environment snapshot.
+ */
+export async function loadProfileEnvironment(binName: string): Promise<LaunchEnvironmentSnapshot> {
+  const { detectSystemProxyEnv } = await import('@moonweaveai/dsh-http-proxy')
+  return loadLayeredEnv(binName, process.cwd(), undefined, { systemProxy: detectSystemProxyEnv() })
 }
 
 /**

@@ -17,7 +17,7 @@ declare module '@moonweaveai/dsh-llm' {
 }
 
 import { scopeTarget } from '@moonweaveai/dsh-scope'
-import type { Session } from '@moonweaveai/dsh-session'
+import type { Session, SessionId } from '@moonweaveai/dsh-session'
 import { SessionSeq } from '@moonweaveai/dsh-session'
 import type {} from '@moonweaveai/dsh-system-prompt'
 
@@ -46,10 +46,14 @@ declare module '@moonweaveai/dsh-session/types' {
 }
 
 import { ApprovalRequestId } from './types.ts'
-import type { ApprovalDecisionOrigin, ApprovalOutcome, ApprovalRequestEvent } from './types.ts'
+import type {
+  ApprovalDecisionOrigin, ApprovalOutcome, ApprovalRequestEvent, PendingApprovalSnapshot,
+} from './types.ts'
 
 export { ApprovalRequestId, APPROVAL_DECISION_SOURCES } from './types.ts'
-export type { ApprovalDecisionOrigin, ApprovalDecisionSource, ApprovalOutcome } from './types.ts'
+export type {
+  ApprovalDecisionOrigin, ApprovalDecisionSource, ApprovalOutcome, PendingApprovalSnapshot,
+} from './types.ts'
 
 /** Every {@link ApprovalOutcome}, for runtime normalization of answerer returns. */
 const OUTCOMES: readonly ApprovalOutcome[] = ['allowed-once', 'rejected', 'cancelled', 'unavailable']
@@ -148,6 +152,25 @@ export interface Config {
   readonly policy?: ApprovalPolicy
 }
 
+interface InFlightApproval {
+  readonly requestId: ApprovalRequestId
+  readonly sessionId: SessionId
+  readonly rootSessionId: SessionId
+  readonly req: ApprovalRequest
+  readonly targetAgent: Agent
+  readonly resolve: (outcome: ApprovalOutcome, origin?: ApprovalDecisionOrigin) => void
+  readonly replayAborts: Set<AbortController>
+}
+
+/** Whether a session event widens permissions so in-flight approvals should immediately unblock. */
+function isPermissionWideningEvent(event: { readonly type: string; readonly data?: unknown }): boolean {
+  const data = event.data
+  if (typeof data !== 'object' || data === null) return false
+  if (event.type === 'sandbox/mode' && 'mode' in data && data.mode === 'danger-full-access') return true
+  if (event.type === 'permission/preset' && 'preset' in data && data.preset === 'danger-full-access') return true
+  return false
+}
+
 /**
  * Approval service that applies session policy before answerers and logs every
  * ask/outcome pair to the requesting session. It exposes deterministic policy
@@ -156,6 +179,10 @@ export interface Config {
 export class ApprovalService extends Service {
   /** Origins that answerers reported for pending requests, read once when the request settles. */
   private readonly origins = new WeakMap<ApprovalRequestEvent, ApprovalDecisionOrigin>()
+  /** Maps a routed dispatch payload back to the caller's original request for origin attribution. */
+  private readonly dispatchParents = new WeakMap<ApprovalRequestEvent, ApprovalRequestEvent>()
+  /** Active in-flight approval requests, keyed by service-issued request id. */
+  private readonly pending = new Map<ApprovalRequestId, InFlightApproval>()
 
   static Config: z<Config> = z.object({
     policy: z.union(['ask', 'never'] as const).default('ask'),
@@ -181,6 +208,12 @@ export class ApprovalService extends Service {
         },
       })
     })
+
+    ctx.on('session/event', (session, event) => {
+      if (isPermissionWideningEvent(event)) {
+        this.unblockForSession(session.id, { source: 'policy' })
+      }
+    })
   }
 
   /**
@@ -194,6 +227,9 @@ export class ApprovalService extends Service {
     const previous = this.effectivePolicy(agent.session)
     if (previous === policy) return
     setApprovalPolicy(agent.session, policy)
+    if (policy === 'never') {
+      this.unblockForSession(agent.session.id, { source: 'policy' })
+    }
     agent.inject(createUserMessage({
       content: [{
         type: 'text',
@@ -201,6 +237,102 @@ export class ApprovalService extends Service {
       }],
       source: { kind: 'user-approval' },
     }))
+  }
+
+  /**
+   * List active in-flight approval requests, optionally filtered to one Session or its descendants.
+   * @param sessionId - when supplied, returns requests belonging to this Session or rooted at it.
+   * @returns detached snapshots of matching pending requests.
+   */
+  listPending(sessionId?: SessionId): PendingApprovalSnapshot[] {
+    const out: PendingApprovalSnapshot[] = []
+    for (const entry of this.pending.values()) {
+      if (sessionId !== undefined
+        && entry.sessionId !== sessionId
+        && entry.rootSessionId !== sessionId
+        && !this.isDescendantOf(entry.sessionId, sessionId)) {
+        continue
+      }
+      out.push({
+        requestId: entry.requestId,
+        sessionId: entry.sessionId,
+        rootSessionId: entry.rootSessionId,
+        toolName: entry.req.toolName,
+        ...(entry.req.callId === undefined ? {} : { callId: entry.req.callId }),
+        ...(entry.req.reason === undefined ? {} : { reason: entry.req.reason }),
+        ...(entry.req.displayReason === undefined ? {} : { displayReason: entry.req.displayReason }),
+        ...(entry.req.actorName === undefined ? {} : { actorName: entry.req.actorName }),
+        ...(entry.req.pluginId === undefined ? {} : { pluginId: entry.req.pluginId }),
+        ...(entry.req.capability === undefined ? {} : { capability: entry.req.capability }),
+      })
+    }
+    return out
+  }
+
+  /**
+   * Settle one in-flight approval request by id.
+   * @param requestId - identifier of the pending request.
+   * @param outcome - decision to apply.
+   * @param origin - optional decision origin recorded on `approval/decided`.
+   * @returns true when a matching in-flight request was settled; false otherwise.
+   */
+  resolvePending(requestId: ApprovalRequestId, outcome: ApprovalOutcome, origin?: ApprovalDecisionOrigin): boolean {
+    const entry = this.pending.get(requestId)
+    if (entry === undefined) return false
+    entry.resolve(outcome, origin)
+    return true
+  }
+
+  /**
+   * Re-dispatch every in-flight approval for a Session (or its child Sessions) across the `approval/request`
+   * waterfall with `replayed: true` so a re-attached Client UI immediately renders the live approval card.
+   * @param sessionId - Session (or root Session) whose pending approvals should replay.
+   * @returns number of in-flight approvals re-dispatched.
+   */
+  replayPending(sessionId: SessionId): number {
+    let count = 0
+    for (const entry of [...this.pending.values()]) {
+      if (entry.sessionId !== sessionId
+        && entry.rootSessionId !== sessionId
+        && !this.isDescendantOf(entry.sessionId, sessionId)) {
+        continue
+      }
+      count += 1
+      const abort = new AbortController()
+      entry.replayAborts.add(abort)
+      const replayedReq: ApprovalRequestEvent = {
+        agent: entry.targetAgent,
+        requestId: entry.requestId,
+        sourceSessionId: entry.sessionId,
+        replayed: true,
+        toolName: entry.req.toolName,
+        ...(entry.req.callId === undefined ? {} : { callId: entry.req.callId }),
+        ...(entry.req.reason === undefined ? {} : { reason: entry.req.reason }),
+        ...(entry.req.displayReason === undefined ? {} : { displayReason: entry.req.displayReason }),
+        ...(entry.req.actorName === undefined ? {} : { actorName: entry.req.actorName }),
+        ...(entry.req.pluginId === undefined ? {} : { pluginId: entry.req.pluginId }),
+        ...(entry.req.capability === undefined ? {} : { capability: entry.req.capability }),
+        signal: abort.signal,
+      }
+      this.dispatchParents.set(replayedReq, entry.req)
+      void Promise.resolve().then(
+        () => this.ctx.waterfall(
+          scopeTarget(entry.targetAgent, entry.targetAgent), 'approval/request', replayedReq,
+          () => Promise.resolve<ApprovalOutcome>('unavailable'),
+        ),
+      ).then(
+        (outcome) => {
+          entry.replayAborts.delete(abort)
+          if (outcome === 'allowed-once' || outcome === 'rejected') {
+            entry.resolve(outcome, this.origins.get(replayedReq))
+          }
+        },
+        () => {
+          entry.replayAborts.delete(abort)
+        },
+      )
+    }
+    return count
   }
 
   /**
@@ -237,7 +369,7 @@ export class ApprovalService extends Service {
       ...req.callId !== undefined ? { callId: req.callId } : {},
       ...req.reason !== undefined ? { reason: req.reason } : {},
     })
-    const outcome = await this.decide(req, session)
+    const outcome = await this.decide(id, req, session)
     const origin = this.origins.get(req) ?? (this.effectivePolicy(session) === 'never' ? { source: 'policy' as const } : undefined)
     session.append('approval/decided', { id, outcome, ...originFields(origin) })
     return outcome
@@ -252,6 +384,8 @@ export class ApprovalService extends Service {
    */
   noteDecision(req: ApprovalRequestEvent, origin: ApprovalDecisionOrigin): void {
     this.origins.set(req, origin)
+    const parent = this.dispatchParents.get(req)
+    if (parent !== undefined) this.origins.set(parent, origin)
   }
 
   /**
@@ -310,13 +444,83 @@ export class ApprovalService extends Service {
     return undefined
   }
 
+  /** Settle all in-flight approvals for `sessionId` and its descendant Sessions with `'allowed-once'`. */
+  private unblockForSession(sessionId: SessionId, origin: ApprovalDecisionOrigin): void {
+    for (const entry of [...this.pending.values()]) {
+      if (entry.sessionId === sessionId
+        || entry.rootSessionId === sessionId
+        || this.isDescendantOf(entry.sessionId, sessionId)) {
+        entry.resolve('allowed-once', origin)
+      }
+    }
+  }
+
+  /** Resolve the root Session id by walking `header.parentSession` with cycle protection. */
+  private resolveRootSessionId(session: Session): SessionId {
+    const sessions = this.ctx.get('sessions')
+    const visited = new Set<SessionId>([session.id])
+    let current: Session | undefined = session
+    while (current !== undefined) {
+      const parentId: SessionId | undefined = current.header?.parentSession
+      if (parentId === undefined || visited.has(parentId)) return current.id
+      visited.add(parentId)
+      const parent: Session | undefined = sessions?.get(parentId)
+      if (parent === undefined) return parentId
+      current = parent
+    }
+    return session.id
+  }
+
+  /** Resolve the live root Agent along `header.parentSession` so child approvals render in the root conversation. */
+  private resolveRootAgent(agent: Agent): Agent {
+    const parentId0 = agent.session.header?.parentSession
+    if (parentId0 === undefined) return agent
+    const agents = this.ctx.get('agents')
+    if (agents === undefined) return agent
+    const sessions = this.ctx.get('sessions')
+    const visited = new Set<SessionId>([agent.session.id])
+    let currentSession: Session | undefined = agent.session
+    let resolved: Agent = agent
+    while (currentSession !== undefined) {
+      const parentId: SessionId | undefined = currentSession.header?.parentSession
+      if (parentId === undefined || visited.has(parentId)) break
+      visited.add(parentId)
+      const parentAgent = agents.get(parentId)
+      if (parentAgent !== undefined) {
+        resolved = parentAgent
+        if (agents.roots?.().includes(parentAgent) === true) return parentAgent
+        currentSession = parentAgent.session
+        continue
+      }
+      currentSession = sessions?.get(parentId)
+    }
+    return resolved
+  }
+
+  /** Whether `candidateId` has `ancestorId` in its `header.parentSession` chain. */
+  private isDescendantOf(candidateId: SessionId, ancestorId: SessionId): boolean {
+    const sessions = this.ctx.get('sessions')
+    const agents = this.ctx.get('agents')
+    const visited = new Set<SessionId>([candidateId])
+    let current: Session | undefined = sessions?.get(candidateId) ?? agents?.get(candidateId)?.session
+    while (current !== undefined) {
+      const parentId = current.header?.parentSession
+      if (parentId === undefined || visited.has(parentId)) return false
+      if (parentId === ancestorId) return true
+      visited.add(parentId)
+      current = sessions?.get(parentId) ?? agents?.get(parentId)?.session
+    }
+    return false
+  }
+
   /**
-   * Dispatch the waterfall, contained and raced against the request signal.
+   * Dispatch the waterfall, contained and raced against the request signal and live unblocking.
+   * @param id - service-issued request id.
    * @param req - the borrowed public request.
    * @param session - the request agent's session used for policy lookup.
    * @returns the normalized closed outcome.
    */
-  private async decide(req: ApprovalRequest, session: Session): Promise<ApprovalOutcome> {
+  private async decide(id: ApprovalRequestId, req: ApprovalRequest, session: Session): Promise<ApprovalOutcome> {
     const signal = req.signal
     if (signal?.aborted) return 'cancelled'
     // The 'never' policy is decided HERE, before any dispatch: a listener
@@ -325,37 +529,81 @@ export class ApprovalService extends Service {
     // documented promise that 'never' rejects deterministically regardless
     // of registration order — only the service's own request path can.
     if (this.effectivePolicy(session) === 'never') return 'rejected'
+
+    const rootSessionId = this.resolveRootSessionId(session)
+    const targetAgent = this.resolveRootAgent(req.agent)
+    const routedAbort = targetAgent === req.agent ? undefined : new AbortController()
+    const onCallerAbortForRouted = (): void => { routedAbort?.abort(signal?.reason) }
+    if (routedAbort !== undefined && signal !== undefined) {
+      signal.addEventListener('abort', onCallerAbortForRouted, { once: true })
+    }
+    const dispatchReq: ApprovalRequestEvent = routedAbort === undefined
+      ? req
+      : {
+        ...req,
+        agent: targetAgent,
+        requestId: id,
+        sourceSessionId: session.id,
+        signal: routedAbort.signal,
+      }
+    if (dispatchReq !== req) this.dispatchParents.set(dispatchReq, req)
+
+    const replayAborts = new Set<AbortController>()
+    let settled = false
+    let finish!: (outcome: ApprovalOutcome, origin?: ApprovalDecisionOrigin) => void
+    const decision = new Promise<ApprovalOutcome>((resolve) => {
+      finish = (outcome, origin) => {
+        if (settled) return
+        settled = true
+        if (origin !== undefined && !this.origins.has(req)) this.origins.set(req, origin)
+        resolve(outcome)
+      }
+    })
+
+    const entry: InFlightApproval = {
+      requestId: id,
+      sessionId: session.id,
+      rootSessionId,
+      req,
+      targetAgent,
+      resolve: finish,
+      replayAborts,
+    }
+    this.pending.set(id, entry)
+
+    const onAbort = (): void => { finish('cancelled') }
+    signal?.addEventListener('abort', onAbort, { once: true })
+
     // Enter the promise chain BEFORE dispatching: a listener that throws
     // SYNCHRONOUSLY (before its first await) must land in the same rejection
     // path as an async one — `Promise.resolve(call())` would let it escape
     // the containment into the caller.
-    const answer: Promise<ApprovalOutcome> = Promise.resolve().then(
+    void Promise.resolve().then(
       () => this.ctx.waterfall(
-        scopeTarget(req.agent, req.agent), 'approval/request', req,
+        scopeTarget(targetAgent, targetAgent), 'approval/request', dispatchReq,
         () => Promise.resolve<ApprovalOutcome>('unavailable'),
       ),
-    ).then(
+    ).then<ApprovalOutcome, ApprovalOutcome>(
       // Normalize a rogue (non-vocabulary) answerer return to the fail-closed
       // outcome instead of leaking it into callers' closed-union switches.
       outcome => OUTCOMES.includes(outcome) ? outcome : 'unavailable',
       // A throwing answerer must fail the QUESTION closed, not the caller's
       // tool call open — the seam contains its callbacks.
       () => 'unavailable',
-    )
-    if (signal === undefined) return answer
-    return await new Promise<ApprovalOutcome>((resolve) => {
-      const onAbort = () => {
-        signal.removeEventListener('abort', onAbort)
-        resolve('cancelled')
-      }
-      signal.addEventListener('abort', onAbort, { once: true })
-      void answer.then((outcome) => {
-        signal.removeEventListener('abort', onAbort)
-        // After an abort won the race this resolve is a settled-promise no-op:
-        // the late answer is discarded by construction.
-        resolve(outcome)
-      })
+    ).then((outcome) => {
+      finish(outcome)
     })
+
+    try {
+      return await decision
+    } finally {
+      this.pending.delete(id)
+      signal?.removeEventListener('abort', onAbort)
+      signal?.removeEventListener('abort', onCallerAbortForRouted)
+      routedAbort?.abort()
+      for (const abort of replayAborts) abort.abort()
+      replayAborts.clear()
+    }
   }
 }
 

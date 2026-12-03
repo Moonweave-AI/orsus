@@ -6,8 +6,8 @@ import { lab } from '@moonweaveai/dsh-client-ui-primitives'
 import {
   activate, closeTabs, closeStoreTab, createNode, deleteNode, discardDraft, dismissNotice, duplicateNode, EMPTY_WB, focusGroup,
   freeCopyName, getFs, isDirty, keepMine, moveNode, moveTab, nameProblem, openFileOp, openRight, openStoreTab, openTab, pinTab, previewSide,
-  prune, purgeNode, reloadFromDisk, renameNode, resizeGroups, restoreNode, saveFile, setDraft, splitRight, tabOf, textOf, undoDelete, useFs,
-  useSidebarOpen, useTrash, writeNode, type WB,
+  prune, purgeNode, reloadFromDisk, renameNode, reorderTab, resizeGroups, restoreNode, saveFile, setDraft, setFsState, splitRight, tabOf,
+  textOf, undoDelete, useFs, useSidebarOpen, useTrash, writeNode, type WB,
 } from '../src/client/store.ts'
 import { resetFsState } from '../src/client/store.ts'
 import type { FNode } from '../src/client/data.ts'
@@ -176,6 +176,24 @@ describe('workbench reducers', () => {
     expect(pruned.groups.map(g => g.tabs.map(t => t.key))).toEqual([['f:a'], ['d:root']])
     expect(prune(openTab(one(), tabOf('dir', 'gone')), [file('a')] as never as FNode[]).groups[0]!.tabs.map(t => t.ref)).toEqual(['a'])
     expect(openFileOp(EMPTY_WB, 'a').groups[0]!.tabs[0]!.tmp).toBe(true)
+  })
+
+  it('guards dirty preview tabs from overwrite and reorders tabs within a group', () => {
+    let w = openTab(EMPTY_WB, { ...f('a'), tmp: true })
+    setFsState({ drafts: { a: 'unsaved' } })
+    w = openTab(w, { ...f('b'), tmp: true })
+    expect(w.groups[0]!.tabs.map(x => [x.ref, !!x.tmp])).toEqual([['a', false], ['b', true]])
+    // Clean preview tab b is still replaced by c while pinned dirty a stays intact
+    w = openTab(w, { ...f('c'), tmp: true })
+    expect(w.groups[0]!.tabs.map(x => [x.ref, !!x.tmp])).toEqual([['a', false], ['c', true]])
+    // Reorder tabs within the same group
+    w = openTab(w, f('d'))
+    expect(w.groups[0]!.tabs.map(x => x.key)).toEqual(['f:a', 'f:c', 'f:d'])
+    const reordered = reorderTab(w, 'g1', 'f:d', 'f:a')
+    expect(reordered.groups[0]!.tabs.map(x => x.key)).toEqual(['f:d', 'f:a', 'f:c'])
+    expect(reorderTab(w, 'g1', 'f:a', 'f:a')).toBe(w)
+    expect(reorderTab(EMPTY_WB, 'g1', 'f:a', 'f:b')).toBe(EMPTY_WB)
+    expect(reorderTab(w, 'g1', 'f:missing', 'f:a')).toBe(w)
   })
 })
 

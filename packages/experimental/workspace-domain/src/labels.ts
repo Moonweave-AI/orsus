@@ -17,10 +17,13 @@ export const LABEL_KIND = 'label'
 
 type LabelDomain = Domain<typeof workspaceDomainSpec>
 
+const hueSchema = z.union([z.number(), z.string().min(1).max(32)])
+
 const createInput = z.object({
   id: z.string().min(1).optional(),
   name: z.string().trim().min(1).max(60),
   color: z.string().min(1).max(32).optional(),
+  hue: hueSchema.optional(),
   /** Revision of a restored label; the inverse of a delete sets it past the removal, so a later undo cannot mistake it for the original. */
   rev: z.number().int().positive().optional(),
 })
@@ -28,12 +31,29 @@ const renameInput = z.object({ id: z.string().min(1), name: z.string().trim().mi
 const recolorInput = z.object({
   id: z.string().min(1),
   /** `null` clears the color. */
-  color: z.string().min(1).max(32).nullable() })
+  color: z.string().min(1).max(32).nullable().optional(),
+  /** `null` clears the hue. */
+  hue: hueSchema.nullable().optional(),
+}).refine(value => value.color !== undefined || value.hue !== undefined, { message: 'color or hue is required' })
 const deleteInput = z.object({ id: z.string().min(1) })
 const mergeInput = z.object({ from: z.string().min(1), into: z.string().min(1) })
 
 function entityOf(label: LabelRecord): WorkspaceEntity {
-  return { id: EntityId(label.id), rev: label.rev, name: label.name, ...label.color === undefined ? {} : { color: label.color } }
+  const hue = label.hue ?? label.color
+  const color = label.color ?? (label.hue === undefined ? undefined : String(label.hue))
+  return {
+    id: EntityId(label.id),
+    rev: label.rev,
+    name: label.name,
+    ...color === undefined ? {} : { color },
+    ...hue === undefined ? {} : { hue },
+  }
+}
+
+function nameTaken(domain: LabelDomain, spaceId: string, candidate: string, except?: string): boolean {
+  const wanted = candidate.trim().toLowerCase()
+  return [...domain.table('label').entries()]
+    .some(([, label]) => label.spaceId === spaceId && label.id !== except && label.name.trim().toLowerCase() === wanted)
 }
 
 function ownLabel(domain: LabelDomain, id: string, actor: WorkspaceActor): LabelRecord {
@@ -73,12 +93,16 @@ export function registerLabels(workspace: WorkspaceDomainService, domain: LabelD
     plan(input, actor) {
       const id = input.id ?? randomUUID()
       if (domain.table('label').get(id) !== undefined) throw new WorkspaceActionInvalid({ key: 'label.exists' })
+      if (nameTaken(domain, actor.spaceId, input.name)) throw new WorkspaceActionInvalid({ key: 'label.name-taken', params: { name: input.name } })
+      const hue = input.hue ?? input.color
+      const color = input.color ?? (input.hue === undefined ? undefined : String(input.hue))
       const label: LabelRecord = {
         id,
         spaceId: actor.spaceId,
         name: input.name,
         rev: input.rev ?? 1,
-        ...input.color === undefined ? {} : { color: input.color },
+        ...color === undefined ? {} : { color },
+        ...hue === undefined ? {} : { hue },
       }
       return {
         target: { kind: LABEL_KIND, id: EntityId(id), label: input.name },
@@ -93,6 +117,7 @@ export function registerLabels(workspace: WorkspaceDomainService, domain: LabelD
     input: renameInput,
     plan(input, actor) {
       const before = ownLabel(domain, input.id, actor)
+      if (nameTaken(domain, actor.spaceId, input.name, before.id)) throw new WorkspaceActionInvalid({ key: 'label.name-taken', params: { name: input.name } })
       return {
         target: { kind: LABEL_KIND, id: EntityId(before.id), label: input.name },
         text: { key: 'label.renamed', params: { from: before.name, to: input.name } },
@@ -106,14 +131,29 @@ export function registerLabels(workspace: WorkspaceDomainService, domain: LabelD
     input: recolorInput,
     plan(input, actor) {
       const before = ownLabel(domain, input.id, actor)
+      const clearing = input.color === null || input.hue === null
+      const nextHue = clearing ? undefined : (input.hue ?? input.color ?? undefined)
+      const nextColor = clearing ? undefined : (input.color ?? (input.hue === undefined ? undefined : String(input.hue)))
       return {
         target: { kind: LABEL_KIND, id: EntityId(before.id), label: before.name },
         text: { key: 'label.recolored', params: { name: before.name } },
         apply: () => {
-          const { color: _color, ...bare } = before
-          return store(domain, before, { ...bare, ...input.color === null ? {} : { color: input.color }, rev: before.rev + 1 })
+          const { color: _color, hue: _hue, ...bare } = before
+          return store(domain, before, {
+            ...bare,
+            ...nextColor === undefined ? {} : { color: nextColor },
+            ...nextHue === undefined ? {} : { hue: nextHue },
+            rev: before.rev + 1,
+          })
         },
-        inverse: () => ({ action: 'label.recolor', input: { id: before.id, color: before.color ?? null } }),
+        inverse: () => ({
+          action: 'label.recolor',
+          input: {
+            id: before.id,
+            color: before.color ?? null,
+            ...before.hue === undefined ? {} : { hue: before.hue },
+          },
+        }),
       }
     },
   }
@@ -126,7 +166,14 @@ export function registerLabels(workspace: WorkspaceDomainService, domain: LabelD
         target: { kind: LABEL_KIND, id: EntityId(before.id), label: before.name },
         text: { key: 'label.deleted', params: { name: before.name } },
         apply: () => remove(domain, before),
-        inverse: () => ({ action: 'label.create', input: { id: before.id, name: before.name, rev: before.rev + 2, ...before.color === undefined ? {} : { color: before.color } } }),
+        inverse: () => ({
+          action: 'label.create',
+          input: {
+            id: before.id, name: before.name, rev: before.rev + 2,
+            ...before.color === undefined ? {} : { color: before.color },
+            ...before.hue === undefined ? {} : { hue: before.hue },
+          },
+        }),
       }
     },
   }
@@ -146,7 +193,11 @@ export function registerLabels(workspace: WorkspaceDomainService, domain: LabelD
         },
         inverse: () => ({
           action: 'label.create',
-          input: { id: source.id, name: source.name, rev: source.rev + 2, ...source.color === undefined ? {} : { color: source.color } },
+          input: {
+            id: source.id, name: source.name, rev: source.rev + 2,
+            ...source.color === undefined ? {} : { color: source.color },
+            ...source.hue === undefined ? {} : { hue: source.hue },
+          },
         }),
       }
     },

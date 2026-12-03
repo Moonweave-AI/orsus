@@ -4,7 +4,7 @@ import { Context } from '@moonweaveai/cordis'
 import { mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
 import SpaceRegistry, { SpaceStateError } from '@moonweaveai/dsh-space'
 import { EntityId } from '@moonweaveai/dsh-experimental-workspace-domain'
-import { isDoc } from '../src/docs.ts'
+import { fileReferencesOf, isDoc } from '../src/docs.ts'
 import * as plugin from '../src/index.ts'
 import { guard } from '../src/ports.ts'
 import { ok, setup, type Host } from './harness.ts'
@@ -117,6 +117,7 @@ describe('doc, comment, and guard edge branches', () => {
     const listSpy = vi.spyOn(registry, 'listPages').mockReturnValue([{ ...pageA, orderKey: 'same' }, { ...pageB, orderKey: 'same' }])
     const revSpy = vi.spyOn(registry, 'listRevisions').mockReturnValue([])
     expect(domain.query('doc', {}, human(owner)).items.map(item => item.id)).toEqual([a, b].sort())
+    expect(fileReferencesOf({ space: registry } as never, pageA)).toEqual([])
     revSpy.mockRestore()
 
     // get() falls back to order 0 when listPages omits the page.
@@ -145,11 +146,14 @@ describe('doc, comment, and guard edge branches', () => {
     ok(await domain.act('reanchorComments', { doc: a, blocks: [{ id: 'b1', text: 'xx foo yy foo' }] }, human(owner)))
     expect(domain.get('comment', EntityId(anchored), human(owner))).toMatchObject({ anchor: { block: 'b1', from: 3, to: 6, quote: 'foo' } })
 
-    // Legacy goal_comment row without `kind` defaults to 'goal'.
+    // Legacy goal_comment row without `kind` defaults to 'goal' on read and delete+undo.
     await knowledge().transaction((tx) => {
       tx.table('goal_comment').put('gc-legacy', { id: 'gc-legacy', spaceId: space.id, goalId: 'g-1', by: owner, text: 'old', at: 1, rev: 1 })
     })
     expect(domain.get('comment', EntityId('gc-legacy'), human(owner))).toMatchObject({ on: { kind: 'goal', id: 'g-1' } })
+    const delLegacy = ok(await domain.act('deleteComment', { id: 'gc-legacy' }, human(owner)))
+    ok(await domain.undo(delLegacy.undo!.id, human(owner)))
+    expect(domain.get('comment', EntityId('gc-legacy'), human(owner))).toMatchObject({ on: { kind: 'goal', id: 'g-1' }, text: 'old' })
 
     // Resolved comment with resolvedBy === null renders empty string.
     const realList = registry.listComments.bind(registry)

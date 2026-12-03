@@ -61,20 +61,21 @@ function article(source: string, id: string | undefined, title: string | undefin
 const huxiuSearch: NativeFeedSearchRoute = {
   sourceName: huxiu, flow: 'F5', accept: json, userAgent: DEFAULT_USER_AGENT,
   resolve(query) {
-    if (Array.from(query).length > 10) throw new Error('Huxiu searches accept up to ten characters')
+    const trimmed = Array.from(query).slice(0, 10).join('')
     // The publisher's anonymous web search client signs its timestamp and nonce with a public application constant.
     // https://github.com/DIYgod/RSSHub/blob/master/lib/routes/huxiu/util.ts
     const nonce = randomBytes(8).toString('hex')
     const timestamp = String(Math.round(Date.now() / 1000))
     const signature = createHash('sha1').update(['hUzaABtNfDE-6UiyaYhfsmjW-8dnoyVc', timestamp, nonce].sort().join('')).digest('hex')
     return withQuery('https://search-api.huxiu.com/api/article',
-      { platform: 'www', s: query, sort: '', page: '1', pagesize: '10', appid: 'hx_search_202303', nonce, timestamp, signature })
+      { platform: 'www', s: trimmed, sort: '', page: '1', pagesize: '10', appid: 'hx_search_202303', nonce, timestamp, signature })
   },
   postJson: () => '{}',
   parse(body, query) {
     const envelope = record(JSON.parse(body))
     const data = record(envelope?.data)
-    if (envelope?.success !== true || !query || data?.s !== query || !Array.isArray(data.datalist)) {
+    const expectedQuery = query ? Array.from(query).slice(0, 10).join('') : undefined
+    if (envelope?.success !== true || !expectedQuery || data?.s !== expectedQuery || !Array.isArray(data.datalist)) {
       throw new Error('Invalid Huxiu article search response')
     }
     return data.datalist.flatMap((value) => {

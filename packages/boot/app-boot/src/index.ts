@@ -224,6 +224,14 @@ function readEnvLayer(
   return { path, values }
 }
 
+/** Optional environment loading behaviors applied during process startup. */
+export interface LoadLayeredEnvOptions {
+  /** Lowest-priority OS system-proxy entries applied only when no explicit proxy env variable is set. */
+  readonly systemProxy?: Readonly<Record<string, string>>
+}
+
+const EXPLICIT_PROXY_ENV_NAMES = ['HTTP_PROXY', 'http_proxy', 'HTTPS_PROXY', 'https_proxy', 'ALL_PROXY', 'all_proxy'] as const
+
 /**
  * Load the product CLI's inherited > invoking-directory `.env` > Harness-home
  * `.env` snapshot. The Harness home resolves before either file; both files
@@ -232,18 +240,35 @@ function readEnvLayer(
  * @param binName - the diagnostic prefix on the diagnostics.
  * @param cwd - the invoking directory whose `.env` is the project layer.
  * @param warn - sink for the one-line misconfiguration diagnostics.
+ * @param options - optional startup-only fallbacks such as OS system proxy settings.
  * @returns this run's frozen environment snapshot.
  * @throws when either file declares a bootstrap-only variable, except {@link HOME_LAYER_PROXY_NAMES} in the Harness-home file.
  */
 export function loadLayeredEnv(
   binName: string, cwd: string = process.cwd(),
   warn: (line: string) => void = line => void process.stderr.write(line),
+  options?: LoadLayeredEnvOptions,
 ): LaunchEnvironmentSnapshot {
   const home = resolveDshHome()
   const inherited = { ...process.env } as Record<string, string>
   // Parse both layers first: a rejection must not leave one file applied.
   const project = readEnvLayer(binName, cwd, warn, home)
   const user = home === resolve(cwd) ? undefined : readEnvLayer(binName, home, warn, home)
+  const hasExplicitProxy = EXPLICIT_PROXY_ENV_NAMES.some(
+    name => inherited[name] !== undefined || project?.values[name] !== undefined || user?.values[name] !== undefined,
+  )
+  const systemProxy = !hasExplicitProxy
+    && inherited['DSH_DISABLE_SYSTEM_PROXY'] !== '1'
+    && options?.systemProxy !== undefined
+    && Object.keys(options.systemProxy).length > 0
+    ? options.systemProxy
+    : undefined
+  if (systemProxy !== undefined) {
+    for (const [name, value] of Object.entries(systemProxy)) {
+      if (inherited[name] === undefined) inherited[name] = value
+      if (process.env[name] === undefined) process.env[name] = value
+    }
+  }
   // Apply the checked values without replacing a higher-ranked name.
   for (const layer of [project, user]) {
     if (layer === undefined) continue

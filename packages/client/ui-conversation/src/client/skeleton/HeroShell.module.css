@@ -2,34 +2,31 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 6px;
+  gap: 6px;
   text-align: center;
 }
 
 .brand h1 {
   margin: 0;
   color: var(--dsx-text-1);
-  font: var(--dsx-type-display);
-  letter-spacing: var(--dsx-track-display);
+  font-size: var(--dsw-font-size-20, 20px);
+  line-height: var(--dsw-leading-20, 28px);
+  font-weight: var(--dsw-font-weight-semibold, 600);
+  letter-spacing: -0.014em;
 }
 
 .brand p {
   margin: 0;
-  max-width: 460px;
-  color: var(--dsx-text-2);
-  font: var(--dsx-type-body);
+  max-width: 640px;
+  color: var(--dsw-text-3);
+  font-size: var(--dsw-font-size-13, 13px);
+  line-height: var(--dsw-leading-13, 20px);
 }
 
 .markHitbox {
-  display: grid;
+  display: inline-grid;
   place-items: center;
-  width: 64px;
-  height: 64px;
-  margin-bottom: 6px;
-  border-radius: calc(var(--dsw-radius-xl) + 4px);
-  background: var(--dsx-raised);
-  box-shadow: 0 0 0 1px var(--dsx-hairline), var(--dsx-sh-md), var(--dsx-sh-inset);
+  margin-bottom: 10px;
 }
 
 .mark {
@@ -39,18 +36,26 @@
 
 .actions {
   display: grid;
-  gap: 24px;
-  padding: 6px var(--dsh-composer-side-clearance) 0;
+  gap: 8px;
+  width: 100%;
+  max-width: calc(640px + 2 * var(--dsh-composer-side-clearance));
+  margin-inline: auto;
+  padding: 0 var(--dsh-composer-side-clearance);
+  box-sizing: border-box;
 }
 
 .taskActions {
-  padding: 6px var(--dsh-composer-side-clearance) 0;
+  width: 100%;
+  max-width: calc(640px + 2 * var(--dsh-composer-side-clearance));
+  margin-inline: auto;
+  padding: 0 var(--dsh-composer-side-clearance);
+  box-sizing: border-box;
 }
 
 .ideas {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -63,26 +68,35 @@
   min-width: 0;
   border: 0;
   background: transparent;
-  color: var(--dsx-text-1);
+  color: var(--dsx-text-2);
   font: var(--dsx-type-ui);
   text-align: start;
   cursor: pointer;
 }
 
 .idea {
-  flex-direction: column;
-  justify-content: center;
-  align-items: flex-start;
-  gap: 2px;
-  min-height: 64px;
-  padding: 12px 14px;
-  border-radius: calc(var(--dsw-radius-xl) - 2px);
-  overflow-wrap: anywhere;
+  align-items: center;
+  gap: 10px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: var(--dsw-radius-8);
+  box-shadow: none;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.idea svg {
+  flex: none;
+  color: var(--dsx-text-3);
 }
 
 .idea span {
-  color: var(--dsx-text-3);
-  font: var(--dsx-type-meta);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: inherit;
+  font-size: 13px;
+  line-height: 20px;
 }
 
 .idea:disabled {
@@ -90,9 +104,14 @@
   cursor: default;
 }
 
-.idea:not(:disabled):hover,
+.idea:not(:disabled):hover {
+  background: var(--dsx-hover);
+  color: var(--dsx-text-1);
+}
+
 .recentRow:hover {
   background: var(--dsx-hover);
+  color: var(--dsx-text-1);
 }
 
 .recent h2 {
@@ -137,15 +156,6 @@
   color: var(--dsx-warn);
 }
 
-@media (min-width: 768px) and (min-height: 760px) {
-  .actions {
-    box-sizing: border-box;
-    align-content: start;
-    /* Two suggestion rows and room for three recent Sessions. */
-    min-block-size: calc(6px + 2 * 64px + 10px + 24px + 24px + 3 * 44px);
-  }
-}
-
 @media (max-width: 480px) {
   .ideas { grid-template-columns: minmax(0, 1fr); }
 }
@@ -153,23 +163,26 @@
 .workspace {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
   max-width: min(100%, 360px);
-  min-height: 28px;
+  height: 28px;
   padding: 0 8px;
   border: none;
   border-radius: var(--dsw-radius-sm);
-  background: var(--dsx-sunken);
-  color: var(--dsx-text-1);
-  font-size: 13px;
-  line-height: 20px;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--dsw-border-default);
+  color: var(--dsx-text-2);
+  font-size: 12px;
+  line-height: 16px;
   font-weight: 500;
   cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
 }
 
 .workspace:not(:disabled):hover,
 .workspace[aria-expanded='true'] {
-  background: var(--dsw-alias-interactive-bg-hover);
+  background: var(--dsx-hover);
+  color: var(--dsx-text-1);
 }
 
 /* Locked form (bound guidance state): a static echo — no hover feedback, no
@@ -180,7 +193,7 @@
 
 .folder {
   flex: none;
-  color: var(--dsw-alias-label-primary);
+  color: var(--dsx-text-3);
 }
 
 .workspaceLabel {
@@ -188,6 +201,8 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-family: var(--dsw-font-family-code);
+  font-size: 12px;
 }
 
 .chevron {

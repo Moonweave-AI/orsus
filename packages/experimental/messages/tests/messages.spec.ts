@@ -10,7 +10,7 @@ import { encodeFrame, FrameDecoder, runFrames } from '../src/framing.ts'
 import { pullAndAck } from '../src/inbox.ts'
 import { isServiceEntrypoint, main } from '../src/cli.ts'
 import { MessageRuntime } from '../src/runtime.ts'
-import { executeQuery, openService, apply, Config as validateConfig } from '../src/index.ts'
+import { executeQuery, openService, apply, Config as validateConfig, pollMessagesToAutomations } from '../src/index.ts'
 import { MessageService } from '../src/service.ts'
 import { MessageStore } from '../src/store.ts'
 import { messageId, type Observation } from '../src/types.ts'
@@ -416,5 +416,34 @@ describe('plugin tools', () => {
     const memory = openService({ home, accountIds: ['account-1'], conversationIds: [] })
     memory.close()
     for (const dispose of cleanup.reverse()) await dispose()
+  })
+  it('bridges synced WeChat/QQ messages into automations.ingest with deduplication', async () => {
+    const svc = service(['account-1'])
+    svc.call({
+      method: 'ingest_observations',
+      role: 'control',
+      params: { observations: [observation({ platform: 'wechat', conversationId: 'chat-wx-1', senderId: 'alice', content: '周报提醒' })] },
+    })
+    const ingested: Array<Record<string, unknown>> = []
+    const seen = new Set<string>()
+    const automations = {
+      async ingest(event: Record<string, unknown>) { ingested.push(event) },
+    }
+    const first = await pollMessagesToAutomations(svc, automations as never, seen, 0)
+    const second = await pollMessagesToAutomations(svc, automations as never, seen, 0)
+    expect(first).toBe(1)
+    expect(second).toBe(0)
+    expect(ingested).toHaveLength(1)
+    expect(ingested[0]).toMatchObject({
+      kind: 'chat.message',
+      actor: 'system',
+      trust: 'untrusted',
+      data: {
+        channel: 'wechat:chat-wx-1',
+        source: 'wechat',
+        sender: 'alice',
+        text: '周报提醒',
+      },
+    })
   })
 })

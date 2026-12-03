@@ -287,6 +287,15 @@ describe('Avatar agent state', () => {
     expect(human.container.querySelector('svg')).toBeNull()
   })
 
+  it('renders geometric Bot face for agents when no artwork or src is provided', () => {
+    const { container, rerender } = render(<Avatar kind="agent" name="Ops" state="idle" />)
+    expect(container.querySelector('[data-bot-live="true"]')).not.toBeNull()
+    expect(container.textContent).not.toBe('OP')
+    rerender(<Avatar kind="agent" name="Ops" state="idle" live={false} />)
+    expect(container.querySelector('svg')).not.toBeNull()
+    expect(container.textContent).not.toBe('OP')
+  })
+
   it('renders supplied artwork in place of initials for agents', () => {
     const { container } = render(<Avatar kind="agent" name="Ops" state="idle" artwork={<svg data-testid="art" />} />)
     expect(screen.getByTestId('art')).toBeTruthy()

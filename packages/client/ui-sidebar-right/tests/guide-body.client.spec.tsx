@@ -133,18 +133,25 @@ describe('GuideBody', () => {
     cleanup()
   })
 
-  it('shows an entry\'s description while at most four entries are listed, and drops every description past that', () => {
-    const four = [box('a', 10, Glyph, 'a desc'), box('b', 20), box('c', 30, undefined, 'c desc'), box('d', 40)]
-    const { view, guideEntries } = mountGuide(four)
+  it('shows an entry\'s description while at most six entries are listed, and drops every description past that', () => {
+    const six = [
+      box('a', 10, Glyph, 'a desc'),
+      box('b', 20),
+      box('c', 30, undefined, 'c desc'),
+      box('d', 40),
+      box('e', 50),
+      box('f', 60),
+    ]
+    const { view, guideEntries } = mountGuide(six)
     const capsule = (kind: string) => view.container.querySelector(`[data-sidebar-right-guide-entry="${kind}"]`)
-    // At four: a capsule with a description carries it under the title at the larger glyph; one without stays title-only.
+    // At six: a capsule with a description carries it under the title at the larger glyph; one without stays title-only.
     expect(capsule('a')?.textContent).toBe('a titlea desc')
     expect(capsule('a')?.querySelector('[data-guide-glyph]')?.getAttribute('data-guide-glyph')).toBe('26')
     expect(capsule('b')?.textContent).toBe('b title')
     // The placeholder follows the described size exactly as a registered glyph does.
     expect(capsule('c')?.querySelector('svg')?.getAttribute('width')).toBe('26')
-    // A fifth entry tips the whole guide back to titles alone, at the title-only glyph size.
-    act(() => { guideEntries.set([...four, box('e', 50)]) })
+    // A seventh entry tips the whole guide back to titles alone, at the title-only glyph size.
+    act(() => { guideEntries.set([...six, box('g', 70)]) })
     expect(capsule('a')?.textContent).toBe('a title')
     expect(capsule('a')?.querySelector('[data-guide-glyph]')?.getAttribute('data-guide-glyph')).toBe('22')
     expect(capsule('c')?.textContent).toBe('c title')

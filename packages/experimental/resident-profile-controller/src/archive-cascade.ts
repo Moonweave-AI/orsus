@@ -34,7 +34,7 @@ async function reassignObjectives(ctx: Context, residentId: ResidentId, actor: C
   const objectives = ctx.get('objectives')
   if (objectives === undefined) return unavailable('objectives', 'objectives is not mounted')
   const owned = objectives.objectives().filter(objective =>
-    objective.archived !== true && objective.owner.kind === 'agent' && objective.owner.resident === residentId)
+    objective.archived !== true && objective.owner !== null && objective.owner.kind === 'agent' && objective.owner.resident === residentId)
   for (const objective of owned) {
     await objectives.updateObjective(objective.id, { owner: { kind: 'human', principal: actor.principal } })
   }

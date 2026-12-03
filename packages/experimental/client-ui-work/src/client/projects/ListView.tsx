@@ -1,11 +1,11 @@
 /** Grouped dense task list: status groups, rows with inline editors, keyboard navigation, selection and bulk actions. */
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
-import { Bot, ChevronDown, ChevronRight, CopyPlus, Plus, Repeat, ShieldAlert, Tag, FolderKanban } from 'lucide-react'
+import { Bot, ChevronDown, ChevronRight, CopyPlus, Plus, Repeat, ShieldAlert, Tag } from 'lucide-react'
 import { lab } from '@moonweaveai/dsh-client-ui-primitives'
 import { FieldPop, dueTone, prioLabel, statusLabel, useDueText, type FieldKind } from './cells.tsx'
 import { LabelPicker } from './Labels.tsx'
-import { Kbd, LabelDot, PrioIcon, STATUSES, StatusIcon, Who } from './parts.tsx'
+import { Kbd, LabelDot, PrioIcon, projectIcon, STATUSES, StatusIcon, Who } from './parts.tsx'
 import { useName, usePersonOf, useT, useWork, type Prio, type Task, type TaskDef } from './model.tsx'
 import { G } from './icons.tsx'
 import css from './projects.module.css'
@@ -41,7 +41,7 @@ export function useGroups(tasks: readonly Task[], by: GroupBy): Group[] {
     if (by === 'assignee') {
       return [...work.people.map(p => p.id), 'none'].map(id => ({ key: id, label: id === 'none' ? t('unassigned') : name(work.people.find(p => p.id === id)), lead: <Who id={id === 'none' ? null : id} size={18} />, tasks: tasks.filter(x => (x.assignee ?? 'none') === id), def: { assignee: id === 'none' ? null : id } }))
     }
-    if (by === 'project') return work.projects.filter(p => p.status === 'active').map(p => ({ key: p.id, label: p.name[0], lead: <FolderKanban size={16} />, tasks: tasks.filter(x => x.project === p.id), def: { project: p.id } }))
+    if (by === 'project') return work.projects.filter(p => p.status === 'active').map(p => ({ key: p.id, label: p.name[0], lead: <lab.I icon={projectIcon(p.id)} size={16} />, tasks: tasks.filter(x => x.project === p.id), def: { project: p.id } }))
     return ([1, 2, 3, 4, 0] as Prio[]).map(p => ({ key: `${p}`, label: prioLabel(t, p), lead: <PrioIcon prio={p} />, tasks: tasks.filter(x => x.prio === p), def: { prio: p } }))
   }, [tasks, by, t, name, work.people, work.projects])
 }
@@ -198,7 +198,7 @@ function NewRow({ lead, onAdd, onClose }: { lead: ReactNode; onAdd: (title: stri
   const t = useT()
   const [value, setValue] = useState('')
   return (
-    <div className={css['pj-row']} data-focus="true">
+    <div className={cx(css['pj-row'], css['pj-new'])} data-focus="true">
       <span className={css['pj-chk']} />
       <span className={css['pj-cell']} style={{ pointerEvents: 'none' }}><PrioIcon prio={0} /></span>
       <span className={css['pj-id']} />

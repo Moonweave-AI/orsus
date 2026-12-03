@@ -3,6 +3,7 @@ import { IconButton } from '../Button.tsx'
 import { I } from '../Icon.tsx'
 import { cx } from '../cx.ts'
 import { useIndicator } from '../motion.ts'
+import type { LabIcon } from '../types.ts'
 import { useLabT, type LabCopyKey } from './copy.ts'
 import css from '../lab.module.css'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
@@ -125,7 +126,7 @@ const SNAP = 72
  * Floating panel inside the nearest `FloatLayer`. Drag the header to move; releasing within 72px of a corner docks it there (Alt+Shift+Right cycles corners from the keyboard); the minimize button or a header double-click collapses it to its header; state persists per `id`.
  * Plan and Output use this instead of right-panel tabs so they stay visible beside any tool.
  */
-export function FloatingPanel({ id, title, icon = FileText, defaultCorner = 'br', width = 320, height = 280, defaultCollapsed = true, onClose, children, actions }: { id: string; title: string; icon?: LucideIcon | undefined; defaultCorner?: Corner | undefined; width?: number | undefined; height?: number | undefined; defaultCollapsed?: boolean | undefined; onClose?: (() => void) | undefined; children: ReactNode; actions?: ReactNode | undefined }) {
+export function FloatingPanel({ id, title, icon = FileText, defaultCorner = 'br', width = 320, height = 280, defaultCollapsed = true, onClose, children, actions }: { id: string; title: string; icon?: LabIcon | undefined; defaultCorner?: Corner | undefined; width?: number | undefined; height?: number | undefined; defaultCollapsed?: boolean | undefined; onClose?: (() => void) | undefined; children: ReactNode; actions?: ReactNode | undefined }) {
   const t = useLabT()
   const key = `fp.${id}`
   const [st, setSt] = useState<FloatState>(() => { try { const r = localStorage.getItem(key); if (r) return JSON.parse(r) as FloatState } catch (error) { void error } return { corner: defaultCorner, x: 0, y: 0, collapsed: defaultCollapsed } })

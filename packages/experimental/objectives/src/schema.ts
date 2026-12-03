@@ -23,7 +23,8 @@ const magnitude = z.number().min(-MAX_MAGNITUDE).max(MAX_MAGNITUDE)
 const bindingText = z.string().min(1).max(MAX_BINDING_TEXT_CHARS)
 const title = z.string().min(1).max(MAX_TITLE_CHARS)
 
-const owner = z.union([
+/** Schema of an objective owner (person, resident, or circle). */
+export const objectiveOwnerSchema = z.union([
   memberRefSchema,
   z.object({ kind: z.literal('circle'), circle: z.string().min(1).transform(value => CircleId(value)) }),
 ])
@@ -80,10 +81,11 @@ const historyPoint = z.object({
 /** Schema of a stored {@link Objective}. */
 export const objectiveSchema: z.ZodType<Objective> = z.object({
   id: z.string().min(1).transform(value => ObjectiveId(value)),
+  spaceId: z.string().optional(),
   parent: z.string().min(1).transform(value => ObjectiveId(value)).optional(),
   title,
   description: z.string().min(1).max(MAX_DESCRIPTION_CHARS).optional(),
-  owner,
+  owner: objectiveOwnerSchema.nullable(),
   participants: z.array(memberRefSchema).optional(),
   projects: z.array(z.string().min(1).transform(value => LinkedProjectId(value))).optional(),
   period: z.object({ startsAt: epochMs, endsAt: epochMs }),

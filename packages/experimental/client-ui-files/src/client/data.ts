@@ -12,12 +12,52 @@ export type FNode = EntityOf<'file'>
 export const MAX_EDIT = 5 * 1048576
 /** Dictionary key of the language label per file kind. */
 export const LANG = { folder: 'langFolder', md: 'langMarkdown', html: 'langHtml', text: 'langText', image: 'langImage', csv: 'langCsv' } as const satisfies Record<FKind, string>
+/** Extended language dictionary keys inferred from file extensions. */
+export type LangKey =
+  | (typeof LANG)[FKind]
+  | 'langTypescript'
+  | 'langTsx'
+  | 'langJavascript'
+  | 'langJsx'
+  | 'langJson'
+  | 'langCss'
+  | 'langPython'
+  | 'langShell'
+  | 'langYaml'
+const EXT_LANG: Readonly<Record<string, LangKey>> = {
+  ts: 'langTypescript',
+  mts: 'langTypescript',
+  cts: 'langTypescript',
+  tsx: 'langTsx',
+  js: 'langJavascript',
+  mjs: 'langJavascript',
+  cjs: 'langJavascript',
+  jsx: 'langJsx',
+  json: 'langJson',
+  css: 'langCss',
+  py: 'langPython',
+  sh: 'langShell',
+  bash: 'langShell',
+  zsh: 'langShell',
+  yml: 'langYaml',
+  yaml: 'langYaml',
+  md: 'langMarkdown',
+  markdown: 'langMarkdown',
+  html: 'langHtml',
+  htm: 'langHtml',
+  csv: 'langCsv',
+}
 /**
- * Dictionary key of the language label of a file: TypeScript for .ts, otherwise by kind.
+ * Dictionary key of the language label of a file inferred from its extension, falling back to its kind.
  * @param f - file node.
  * @returns locale key for the language label.
  */
-export const langOf = (f: FNode): (typeof LANG)[FKind] | 'langTypescript' => (f.name.endsWith('.ts') ? 'langTypescript' : LANG[f.kind])
+export const langOf = (f: FNode): LangKey => {
+  if (f.kind === 'folder' || f.kind === 'image') return LANG[f.kind]
+  const dot = f.name.lastIndexOf('.')
+  const ext = dot > 0 ? f.name.slice(dot + 1).toLowerCase() : ''
+  return EXT_LANG[ext] ?? LANG[f.kind]
+}
 /**
  * Slash path of a node relative to the Files root, e.g. `src/auth/login.ts`.
  * @param fs - flat list of file nodes.

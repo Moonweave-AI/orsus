@@ -73,7 +73,8 @@ it('preserves news result order and excludes other kinds and external articles',
   ])
   const huxiu = chinesePublisherSearch.find(route => route.sourceName === '虎嗅')!
   expect(huxiu.resolve(query).searchParams.get('s')).toBe(query)
-  expect(() => huxiu.resolve('长于十个字符的精确关键词')).toThrow('up to ten characters')
+  expect(huxiu.resolve('长于十个字符的精确关键词').searchParams.get('s')).toBe('长于十个字符的精确关')
+  expect(huxiu.parse(JSON.stringify({ success: true, data: { s: '长于十个字符的精确关', datalist: [] } }), '长于十个字符的精确关键词')).toEqual([])
   expect(() => huxiu.parse(JSON.stringify({ success: true, data: { s: '火车', datalist: [] } }), query)).toThrow('Invalid Huxiu')
 })
 

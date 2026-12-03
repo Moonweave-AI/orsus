@@ -26,6 +26,16 @@ describe('file tree helpers', () => {
     expect(kindOf('a.ts')).toBe('text')
     expect(langOf(tree[2]!)).toBe('langTypescript')
     expect(langOf(tree[3]!)).toBe('langMarkdown')
+    expect(langOf(file('a.tsx') as never as FNode)).toBe('langTsx')
+    expect(langOf(file('a.js') as never as FNode)).toBe('langJavascript')
+    expect(langOf(file('a.jsx') as never as FNode)).toBe('langJsx')
+    expect(langOf(file('a.json') as never as FNode)).toBe('langJson')
+    expect(langOf(file('a.css') as never as FNode)).toBe('langCss')
+    expect(langOf(file('a.py') as never as FNode)).toBe('langPython')
+    expect(langOf(file('a.sh') as never as FNode)).toBe('langShell')
+    expect(langOf(file('a.yml') as never as FNode)).toBe('langYaml')
+    expect(langOf(file('a.yaml') as never as FNode)).toBe('langYaml')
+    expect(langOf(file('dir', { kind: 'folder' }) as never as FNode)).toBe('langFolder')
   })
 
   it('scores fuzzy matches and formats sizes', () => {

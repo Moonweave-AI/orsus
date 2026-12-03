@@ -23,11 +23,13 @@ export interface Opt<T extends string> {
   /** Why the option is disabled; shown as its sub-line in warning-free text-3 and in the tooltip. */
   disabledReason?: string | undefined
 }
+const TRIGGER_WIDTHS: Readonly<Record<'sm' | 'md' | 'lg', number>> = { sm: 96, md: 168, lg: 280 }
+
 /**
  * Single-choice select with a portal listbox, keyboard operable (Enter or ArrowDown opens, arrows move, Enter picks, Esc closes).
  * `searchable` adds a filter field that takes focus on open (ArrowDown moves into the list); groups, sub-lines, leading art and disabled-with-reason options are described on `Opt`.
  */
-export function SelectMenu<T extends string>({ value, options, onChange, placeholder, size, ariaLabel, matchWidth = true, width, error, searchable, searchPlaceholder, emptyLabel, numberKeys, creatable, quiet }: { /** Ghost trigger for settings rows: value plus chevron, no fill until hover. */ quiet?: boolean | undefined; /** Adds a "Create 'x'" row (needs `searchable`) when the typed text matches no option exactly; `onCreate` receives the typed name and the menu closes. `label` builds the row text. */ creatable?: { label?: (q: string) => string; onCreate: (q: string) => void } | undefined; numberKeys?: boolean | undefined; value?: T | undefined; options: Opt<T>[]; onChange: (v: T) => void; placeholder?: string | undefined; size?: 'sm' | undefined; ariaLabel?: string | undefined; matchWidth?: boolean | undefined; width?: number | undefined; error?: boolean | undefined; searchable?: boolean | undefined; searchPlaceholder?: string | undefined; emptyLabel?: string | undefined }) {
+export function SelectMenu<T extends string>({ value, options, onChange, placeholder, size, ariaLabel, matchWidth = true, width, triggerWidth, error, searchable, searchPlaceholder, emptyLabel, numberKeys, creatable, quiet }: { /** Ghost trigger for settings rows: value plus chevron, no fill until hover. */ quiet?: boolean | undefined; /** Adds a "Create 'x'" row (needs `searchable`) when the typed text matches no option exactly; `onCreate` receives the typed name and the menu closes. `label` builds the row text. */ creatable?: { label?: (q: string) => string; onCreate: (q: string) => void } | undefined; numberKeys?: boolean | undefined; value?: T | undefined; options: Opt<T>[]; onChange: (v: T) => void; placeholder?: string | undefined; size?: 'sm' | undefined; ariaLabel?: string | undefined; matchWidth?: boolean | undefined; width?: number | undefined; /** Optional fixed or preset width for the trigger button in inline toolbars. */ triggerWidth?: 'sm' | 'md' | 'lg' | 'full' | number | undefined; error?: boolean | undefined; searchable?: boolean | undefined; searchPlaceholder?: string | undefined; emptyLabel?: string | undefined }) {
   const t = useLabT()
   const ref = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
@@ -37,15 +39,20 @@ export function SelectMenu<T extends string>({ value, options, onChange, placeho
   const needle = q.trim().toLowerCase()
   const shown = needle ? options.filter(o => `${o.label} ${o.sub ?? ''} ${o.group ?? ''}`.toLowerCase().includes(needle)) : options
   const hasSub = options.some(o => o.sub || o.disabledReason)
+  const triggerStyle = triggerWidth === undefined
+    ? undefined
+    : triggerWidth === 'full'
+      ? { width: '100%' }
+      : { width: typeof triggerWidth === 'number' ? triggerWidth : TRIGGER_WIDTHS[triggerWidth], maxWidth: '100%', flex: 'none' }
   let lastGroup: string | undefined
   return <>
-    <button ref={ref} type="button" className={cx(css.input, css.selectTrigger)} data-quiet={quiet || undefined} data-size={size} data-s={open ? 'focus' : error ? 'error' : undefined} aria-haspopup="listbox" aria-expanded={open} aria-label={ariaLabel}
+    <button ref={ref} type="button" className={cx(css.input, css.selectTrigger)} style={triggerStyle} data-quiet={quiet || undefined} data-size={size} data-s={open ? 'focus' : error ? 'error' : undefined} aria-haspopup="listbox" aria-expanded={open} aria-label={ariaLabel}
       onClick={() =>{ open ? close() : setOpen(true) }} onKeyDown={(e) => { if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true) } }}>
       {cur?.art ?? (cur?.icon && <I icon={cur.icon} size={14} />)}
       <span className={cx(css.grow, css.trunc, css.tUiReg, cur?.mono === true && css.mono)} style={{ textAlign: 'left', color: cur ? 'var(--dsw-text-1)' : 'var(--dsw-text-3)' }}>{cur?.label ?? placeholder}</span><I icon={ChevronDown} size={14} />
     </button>
     <Popover anchor={ref} open={open} onClose={close} role="listbox" matchWidth={matchWidth && !quiet} width={width ?? 220} numberKeys={numberKeys && !searchable}>
-      {searchable && <div className={css.selSearch}><Search size={14} /><input autoFocus value={q} onChange={(e) =>{  setQ(e.target.value) }} placeholder={searchPlaceholder ?? t('search')} aria-label={searchPlaceholder ?? t('search')} /></div>}
+      {searchable && <div data-sel-search="" className={css.selSearch}><Search size={14} /><input autoFocus value={q} onChange={(e) =>{  setQ(e.target.value) }} placeholder={searchPlaceholder ?? t('search')} aria-label={searchPlaceholder ?? t('search')} /></div>}
       <div className={css.selList}>
         {shown.length === 0 && !(creatable && needle) && <div className={cx(css.selEmpty, css.tUiReg, css.c3)}>{emptyLabel ?? t('noMatches')}</div>}
         {shown.map((o) => {

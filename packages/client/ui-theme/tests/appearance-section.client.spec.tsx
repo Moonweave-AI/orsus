@@ -2,7 +2,7 @@
 /** Appearance page: mode and slot pickers, preset gallery, theme actions, typography, density, shape, motion, and reset. */
 import type { TranslateNS } from '@moonweaveai/dsh-client-ui-slots'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { AppearanceSection, type AppearanceEffects } from '../src/client/AppearanceSection.tsx'
 import { MemberAppearanceService, mergeAppearance, type MemberPort, type MemberView, type Outcome, type StoredTheme } from '../src/client/member-service.ts'
 import { DEFAULT_APPEARANCE } from '../src/member-appearance.ts'
@@ -68,29 +68,39 @@ describe('AppearanceSection', () => {
   it('switches the color mode and shows the theme slots only while following the system', async () => {
     const { port, load } = setup()
     await load()
-    expect(screen.getByRole('combobox', { name: 'member.slot.light' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'member.slot.light' })).toBeTruthy()
     fireEvent.click(tab('member.mode.dark'))
     await waitFor(() => { expect(port.update).toHaveBeenCalledWith({ appearance: { mode: 'dark' } }, 1) })
-    await waitFor(() => { expect(screen.queryByRole('combobox', { name: 'member.slot.light' })).toBeNull() })
+    await waitFor(() => { expect(screen.queryByRole('button', { name: 'member.slot.light' })).toBeNull() })
   })
 
   it('sets each system slot from its own picker', async () => {
     const { port, load } = setup(view({ themes: [lightTheme, darkTheme] }))
     await load()
-    fireEvent.change(screen.getByRole('combobox', { name: 'member.slot.light' }), { target: { value: 'paper' } })
+    fireEvent.click(screen.getByRole('button', { name: 'member.slot.light' }))
+    fireEvent.click(screen.getByRole('option', { name: 'member.preset.paper' }))
     await waitFor(() => { expect(port.update).toHaveBeenCalledWith({ appearance: { lightThemeId: 'paper' } }, 1) })
-    fireEvent.change(screen.getByRole('combobox', { name: 'member.slot.dark' }), { target: { value: 'custom:night' } })
+    fireEvent.click(screen.getByRole('button', { name: 'member.slot.dark' }))
+    const night = screen.getByRole('option', { name: 'Night' })
+    expect(night).toBeTruthy()
+    fireEvent.click(night)
     await waitFor(() => { expect(port.update).toHaveBeenCalledWith({ appearance: { darkThemeId: 'custom:night' } }, 2) })
-    expect(within(screen.getByRole('combobox', { name: 'member.slot.dark' })).getByRole('option', { name: 'Night' })).toBeTruthy()
   })
 
-  it('lists every preset and member theme and marks the active one', async () => {
+  it('lists every preset and member theme in separate light and dark sub-galleries ordered by active scheme', async () => {
     const { load } = setup(view({ themes: [lightTheme] }))
     await load()
     expect(screen.getByText('member.gallery.count {"n":"14"}')).toBeTruthy()
     expect(card('member.preset.light').getAttribute('data-active')).toBe('true')
     expect(card('member.preset.paper').getAttribute('data-active')).toBeNull()
     expect(card('Day')).toBeTruthy()
+    const headings = screen.getAllByRole('heading', { level: 4 }).map(node => node.textContent)
+    expect(headings).toEqual(['member.gallery.light', 'member.gallery.dark'])
+    fireEvent.click(tab('member.mode.dark'))
+    await waitFor(() => {
+      expect(screen.getAllByRole('heading', { level: 4 }).map(node => node.textContent))
+        .toEqual(['member.gallery.dark', 'member.gallery.light'])
+    })
   })
 
   it('picking a theme of the other scheme moves the mode with it', async () => {
@@ -262,7 +272,7 @@ describe('AppearanceSection', () => {
     cleanup()
     const plain = setup(view(), { translucentSidebar: false })
     await plain.load()
-    expect(screen.queryByRole('switch')).toBeNull()
+    expect(screen.queryByRole('switch', { name: 'member.translucent' })).toBeNull()
   })
 
   it('resets only after confirmation', async () => {

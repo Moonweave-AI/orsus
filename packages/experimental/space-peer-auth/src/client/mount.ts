@@ -12,8 +12,10 @@ import {
   spacePeerBindRoute,
   spacePeerProofHeader,
   spacePeerProofPattern,
+  spacePeerSelectSpaceRoute,
   spacePeerUnbindRoute,
 } from '../protocol.ts'
+import type { SpaceLocalOwnerResult } from '../protocol.ts'
 
 /** Client Connection and Remote loader used by the member peer provider. */
 export const inject = ['connection', 'remote']
@@ -51,8 +53,23 @@ export async function mountSpacePeerAuth(ctx: Context, contribution: TypertRemot
     const unprovideMember = searchCtx.provide('spaceMemberPeerBinding', memberPeer)
     const unprovideOwner = searchCtx.provide('spaceLocalOwnerBinding', createLocalOwnerBinding(connection.generation, search, owner.signal,
       refresh => searchCtx.remote.$on('space/changed', ({ reason }) => {
-        if (['space-created', 'member', 'space-archived', 'space-deleted', 'space-restored', 'org-pages-bound'].includes(reason)) refresh()
-      }), connection.state))
+        if (['space-created', 'member', 'space-archived', 'space-deleted', 'space-restored', 'org-pages-bound', 'local-organization-bound'].includes(reason)) refresh()
+      }), connection.state, async (spaceId, signal) => {
+        const http = connection.http
+        if (http === undefined) return undefined
+        const response = await http.fetch(spacePeerSelectSpaceRoute.slice(1), {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ spaceId }),
+          cache: 'no-store',
+          redirect: 'error',
+          signal,
+        })
+        if (!response.ok) return undefined
+        const parsed: unknown = await response.json()
+        if (typeof parsed !== 'object' || parsed === null || !('owner' in parsed)) return undefined
+        return parsed as SpaceLocalOwnerResult
+      }))
     return () => { unprovideOwner(); unprovideMember() }
   })
   await memberBinding.await()

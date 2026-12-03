@@ -217,13 +217,23 @@ export async function setup(options: { historyWindow?: number; beforeComms?: (ct
   resident('abroad', 'Abroad', 'active', 2, other.id)
   resident('boss', 'Boss', 'active', 3)
   const delivered: unknown[] = []
+  const residentListeners = new Set<(change: { readonly kind: string; readonly resident: ResidentView }) => void>()
   ctx.provide('residents', {
     get: (id: string) => residents.get(id),
     list: () => [...residents.values()],
-    onChange: () => () => {},
+    onChange: (listener: (change: { readonly kind: string; readonly resident: ResidentView }) => void) => {
+      residentListeners.add(listener)
+      return () => { residentListeners.delete(listener) }
+    },
     threads: () => [],
     openThread: () => Promise.resolve({ id: 'sess', status: 'idle', cancel: () => {}, steer: (message: unknown) => { delivered.push(message) }, followup: (message: unknown) => { delivered.push(message) } }),
   } as never)
+  const emitResidentChange = (
+    kind: 'archived' | 'reactivated' | 'provisioned' | 'charter-amended' | 'activated',
+    view: ResidentView,
+  ) => {
+    for (const listener of residentListeners) listener({ kind, resident: view })
+  }
   const inbox = new CommsInbox()
   const allowances = new FakeAllowances()
   ctx.provide('humanInbox', inbox as never)
@@ -232,7 +242,10 @@ export async function setup(options: { historyWindow?: number; beforeComms?: (ct
   ctx.provide('verifiedSpaceMember', (peer: { member?: unknown }) => peer.member as never)
   const answers: { call: unknown; answer: unknown }[] = []
   const questionsOpen = { value: true }
-  ctx.provide('agents', { get: (id: string) => questionsOpen.value ? { id } : undefined } as never)
+  const runningSessions = new Set<string>()
+  ctx.provide('agents', {
+    get: (id: string) => questionsOpen.value ? { id, status: runningSessions.has(id) ? 'running' : 'idle' } : undefined,
+  } as never)
   ctx.provide('userQuestions', { answer: (_agent: unknown, callId: string, answer: unknown) => { answers.push({ call: callId, answer }); return true } } as never)
   let next = 0
   const createId = () => `${++next}`
@@ -254,7 +267,7 @@ export async function setup(options: { historyWindow?: number; beforeComms?: (ct
   const ref = (principal: string): MemberRef => ({ kind: 'human', principal })
   return {
     ctx, registry, space, owner, member, third, other, stranger, resident, residents, inbox, allowances, domain, changes,
-    human, agent, act, settle, ref, clock, delivered, answers, questionsOpen,
+    human, agent, act, settle, ref, clock, delivered, answers, questionsOpen, runningSessions, emitResidentChange,
   }
 }
 

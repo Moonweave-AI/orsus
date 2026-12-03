@@ -71,6 +71,7 @@ export * from './errors.ts'
 export * from './config.ts'
 export type { AgentLifecycleService, AgentManagementService, AgentManager, OwnerCreateAgentRequest } from './agent-lifecycle-service.ts'
 export { PERMISSION_PRESET_IDS, permissionPresets } from './permission-presets.ts'
+export { CAPABILITY_PLUGIN_MAP, KNOWN_AGENT_CAPABILITY_PLUGINS, capabilityOfPlugin, expandCapabilityPermissions } from './plugin-catalog.ts'
 export { AGENT_APPROVAL_SECTION, agentApprovalTrigger, type AgentOperation } from './charter-access.ts'
 
 declare module '@moonweaveai/cordis' {

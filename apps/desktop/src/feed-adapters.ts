@@ -1,7 +1,7 @@
 /** Selected read-only OpenCLI adapters for desktop feed collection. */
 import type { IPage } from '@jackwener/opencli/types'
 import type { CliCommand } from '@jackwener/opencli/registry'
-import type { FeedFlow, FeedItemBody, ParsedFeedItem } from '@moonweaveai/dsh-feed-collector/types'
+import type { FeedFlow, FeedItemBody, FeedMediaType, ParsedFeedItem } from '@moonweaveai/dsh-feed-collector/types'
 import { openCliFeedDescriptors } from './feed-sources/index.ts'
 import { FeedAuthRequiredError, feedPageActorIdentity } from './feed-descriptor.ts'
 import { prepareFeedActorStartup } from './feed-actor-startup.ts'
@@ -21,6 +21,168 @@ function textField(row: Record<string, unknown>, key: string): string | undefine
   if (value == null) return undefined
   if (typeof value !== 'string' && typeof value !== 'number') throw new Error(`Invalid feed field: ${key}`)
   return String(value).trim() || undefined
+}
+
+function optionalString(row: Record<string, unknown>, keys: readonly string[]): string | undefined {
+  for (const key of keys) {
+    const value = row[key]
+    if (typeof value === 'string') {
+      const trimmed = value.trim()
+      if (trimmed) return trimmed
+    } else if (typeof value === 'number' && Number.isFinite(value)) {
+      return String(value)
+    } else if (value && typeof value === 'object' && !Array.isArray(value)) {
+      const record = value as Record<string, unknown>
+      for (const nested of ['name', 'nickname', 'title', 'username', 'handle', 'screen_name', 'url', 'src']) {
+        const candidate = record[nested]
+        if (typeof candidate === 'string' && candidate.trim()) return candidate.trim()
+      }
+    }
+  }
+  return undefined
+}
+
+const HTTPS_UPGRADE_MEDIA_HOSTS = [
+  'hdslb.com', 'sinaimg.cn', 'xhscdn.com', 'zhimg.com', 'doubanio.com', 'ytimg.com', 'bilibili.com',
+] as const
+const PLACEHOLDER_EXCERPT_RE = /^(?:[-—–_·•.…\s]+|null|undefined|n\/a|none|暂无简介|无简介|暂无描述|暂无内容)$/iu
+
+function shouldUpgradeMediaHttps(hostname: string): boolean {
+  const lower = hostname.toLowerCase()
+  return HTTPS_UPGRADE_MEDIA_HOSTS.some(domain => lower === domain || lower.endsWith(`.${domain}`))
+}
+
+function safeHttpUrl(raw: string | undefined): string | undefined {
+  if (!raw) return undefined
+  const trimmed = raw.trim()
+  if (!trimmed || trimmed.startsWith('data:') || trimmed.startsWith('javascript:')) return undefined
+  const candidate = trimmed.startsWith('//') ? `https:${trimmed}` : trimmed
+  try {
+    const parsed = new URL(candidate)
+    if ((parsed.protocol !== 'https:' && parsed.protocol !== 'http:') || parsed.username || parsed.password) return undefined
+    if (parsed.protocol === 'http:' && shouldUpgradeMediaHttps(parsed.hostname)) parsed.protocol = 'https:'
+    return parsed.href.length <= 2048 ? parsed.href : undefined
+  } catch (error) {
+    // Malformed media links from untrusted adapter rows are skipped.
+    void error
+    return undefined
+  }
+}
+
+function optionalUrlList(row: Record<string, unknown>, keys: readonly string[]): string[] {
+  const urls: string[] = []
+  const seen = new Set<string>()
+  const push = (raw: unknown) => {
+    if (typeof raw === 'string') {
+      const safe = safeHttpUrl(raw)
+      if (safe && !seen.has(safe)) {
+        seen.add(safe)
+        urls.push(safe)
+      }
+    } else if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+      const record = raw as Record<string, unknown>
+      for (const nested of ['url', 'src', 'info_url', 'origin_url', 'large', 'original']) {
+        if (typeof record[nested] === 'string') {
+          const safe = safeHttpUrl(record[nested])
+          if (safe && !seen.has(safe)) {
+            seen.add(safe)
+            urls.push(safe)
+            break
+          }
+        }
+      }
+    }
+  }
+  for (const key of keys) {
+    const value = row[key]
+    if (Array.isArray(value)) {
+      for (const entry of value) {
+        if (urls.length >= 8) break
+        push(entry)
+      }
+    } else if (typeof value === 'string') {
+      push(value)
+    }
+  }
+  return urls
+}
+
+function optionalTags(row: Record<string, unknown>): string[] {
+  const tags: string[] = []
+  const seen = new Set<string>()
+  for (const key of ['tags', 'categories', 'topics']) {
+    const value = row[key]
+    if (!Array.isArray(value)) continue
+    for (const entry of value) {
+      if (tags.length >= 12) break
+      const rawName = entry && typeof entry === 'object' ? (entry as Record<string, unknown>).name : undefined
+      const label = typeof entry === 'string'
+        ? entry.trim()
+        : typeof rawName === 'string'
+          ? rawName.trim()
+          : undefined
+      if (label && !seen.has(label)) {
+        seen.add(label)
+        tags.push(label.slice(0, 64))
+      }
+    }
+  }
+  return tags
+}
+
+function parseAdapterDuration(raw: unknown): { seconds?: number; text?: string } {
+  let seconds: number | undefined
+  if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) {
+    seconds = Math.round(raw)
+  } else if (typeof raw === 'string') {
+    const trimmed = raw.trim()
+    if (/^\d+(?:\.\d+)?$/.test(trimmed)) {
+      seconds = Math.round(Number(trimmed))
+    } else if (/^\d{1,2}:\d{2}(?::\d{2})?$/.test(trimmed)) {
+      const parts = trimmed.split(':').map(Number)
+      if (parts.length === 2 && parts[0] !== undefined && parts[1] !== undefined) seconds = parts[0] * 60 + parts[1]
+      else if (parts.length === 3 && parts[0] !== undefined && parts[1] !== undefined && parts[2] !== undefined) {
+        seconds = parts[0] * 3600 + parts[1] * 60 + parts[2]
+      }
+    }
+  }
+  if (!seconds || seconds <= 0) return {}
+  const h = Math.floor(seconds / 3600)
+  const m = Math.floor((seconds % 3600) / 60)
+  const s = seconds % 60
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return { seconds, text: h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}` }
+}
+
+const ADAPTER_VIDEO_RE = new RegExp(
+  '(?:youtube\\.com/(?:watch\\b|shorts/|embed/)|youtu\\.be/|bilibili\\.com/video/|b23\\.tv/'
+  + '|vimeo\\.com/\\d+|douyin\\.com/video/|\\.(?:mp4|webm|m3u8|mov)(?:[?#]|$))',
+  'i',
+)
+
+function youtubeThumb(url: string | undefined): string | undefined {
+  if (!url) return undefined
+  const parsed = URL.parse(url)
+  if (!parsed) return undefined
+  const host = parsed.hostname.toLowerCase()
+  const id = host === 'youtu.be'
+    ? parsed.pathname.slice(1).split('/')[0]
+    : (host === 'youtube.com' || host.endsWith('.youtube.com'))
+      ? parsed.searchParams.get('v') ?? /^\/(?:embed|shorts|live)\/([A-Za-z0-9_-]{11})/.exec(parsed.pathname)?.[1]
+      : undefined
+  return id && /^[A-Za-z0-9_-]{11}$/.test(id) ? `https://i.ytimg.com/vi/${id}/hqdefault.jpg` : undefined
+}
+
+function cleanAdapterExcerpt(raw: string | undefined): string | undefined {
+  if (!raw) return undefined
+  const plain = raw
+    .replace(/<(script|style|noscript)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (!plain || PLACEHOLDER_EXCERPT_RE.test(plain)) return undefined
+  return plain.length <= 320 ? plain : `${plain.slice(0, 319).trimEnd()}…`
 }
 
 /** Normalize and bound rows returned by an adapter.
@@ -52,7 +214,8 @@ export function normalizeOpenCliRows(
       if (!['https:', 'http:'].includes(parsed.protocol) || parsed.username || parsed.password) throw new Error('Invalid feed item URL')
     }
     const publishedAt = fields.publishedAt ? textField(row, fields.publishedAt) : textField(row, 'publishedAt') ?? textField(row, 'time')
-    const summary = textField(row, fields.summary ?? 'summary')
+    const rawSummary = textField(row, fields.summary ?? 'summary')
+    const summary = rawSummary && !PLACEHOLDER_EXCERPT_RE.test(rawSummary) ? rawSummary : undefined
     const body = row[fields.content ?? 'content']
     const format = fields.contentFormat ?? 'text'
     const content: FeedItemBody | undefined = typeof body === 'string' ? { text: body.trim(), format }
@@ -64,12 +227,47 @@ export function normalizeOpenCliRows(
     const title = fields.title === fields.content && fields.title !== undefined && content
       ? content.text
       : fields.title ? textField(row, fields.title) : textField(row, 'title') ?? textField(row, 'text')
+
+    const author = optionalString(row, ['author', 'creator', 'owner', 'channel', 'up', 'user', 'authorName', 'by'])?.slice(0, 200)
+    const sourceName = optionalString(row, ['sourceName', 'source', 'siteName', 'channelName'])?.slice(0, 200)
+    const explicitCover = safeHttpUrl(optionalString(row, ['coverUrl', 'cover', 'thumbnail', 'thumbnailUrl', 'pic', 'image', 'poster', 'banner']))
+    const gallery = optionalUrlList(row, ['images', 'pics', 'photos', 'gallery', 'imageUrls'])
+    const explicitVideo = safeHttpUrl(optionalString(row, ['videoUrl', 'video', 'embedUrl', 'playUrl']))
+    const videoUrl = explicitVideo ?? (url && ADAPTER_VIDEO_RE.test(url) ? url : undefined)
+    const coverUrl = explicitCover ?? gallery[0] ?? youtubeThumb(videoUrl ?? url)
+    const images = [...new Set([...(coverUrl ? [coverUrl] : []), ...gallery])].slice(0, 8)
+    const duration = parseAdapterDuration(row.durationSeconds ?? row.duration ?? row.durationText ?? row.length)
+    const explicitExcerpt = optionalString(row, ['excerpt', 'description', 'desc'])
+    const excerpt = explicitExcerpt ? cleanAdapterExcerpt(explicitExcerpt) : undefined
+    const tags = optionalTags(row)
+    const rawMediaType = typeof row.mediaType === 'string' ? row.mediaType : undefined
+    const explicitMediaType: FeedMediaType | undefined = rawMediaType === 'video' || rawMediaType === 'image' || rawMediaType === 'article'
+      ? rawMediaType : undefined
+    const hasRichMeta = Boolean(
+      explicitMediaType || author || sourceName || coverUrl || images.length > 0 || videoUrl
+      || duration.text || excerpt || tags.length > 0,
+    )
+    const mediaType: FeedMediaType | undefined = hasRichMeta
+      ? explicitMediaType
+        ?? (videoUrl ? 'video' : images.length >= 2 || (images.length === 1 && !(content?.text && content.text.length >= 180) && !(summary && summary.length >= 180)) ? 'image' : 'article')
+      : undefined
+
     const item: ParsedFeedItem = {
       id: id.slice(0, 2048),
       title: (title ?? id).slice(0, 512),
       ...(url && url.length <= 2048 && { url }),
       ...(publishedAt && { publishedAt: publishedAt.slice(0, 64) }),
       ...(summary && { summary: summary.slice(0, 4096) }),
+      ...(mediaType && { mediaType }),
+      ...(author && { author }),
+      ...(sourceName && { sourceName }),
+      ...(coverUrl && { coverUrl }),
+      ...(images.length > 0 && { images }),
+      ...(videoUrl && { videoUrl }),
+      ...(duration.seconds !== undefined && { durationSeconds: duration.seconds }),
+      ...(duration.text && { durationText: duration.text }),
+      ...(excerpt && { excerpt: excerpt.slice(0, 512) }),
+      ...(tags.length > 0 && { tags }),
       ...(content?.text && { content }),
     }
     const itemBytes = Buffer.byteLength(JSON.stringify(item), 'utf8') + Number(items.length > 0)

@@ -5,18 +5,33 @@ import type { ChatNodeStore } from '../contract/snapshot.ts'
 interface Entry {
   readonly key: string
   readonly seq: number
+  readonly turn: number
 }
 
 function entryOf(node: ChatConversationViewNode): Entry | undefined {
-  return node.kind === 'assistant-step' && node.visibility === 'visible'
-    ? { key: node.key, seq: node.anchorSeq }
+  const assistant = node as ChatNode
+  return assistant.kind === 'assistant-step' && assistant.visibility === 'visible'
+    ? { key: assistant.key, seq: assistant.anchorSeq, turn: assistant.data.turn }
     : undefined
 }
 
-function withPrevious(node: ChatConversationViewNode, previous: number | undefined): ChatConversationViewNode {
+function withPrevious(
+  node: ChatConversationViewNode,
+  previous: number | undefined,
+  turnPrevious: number | undefined,
+): ChatConversationViewNode {
   const assistant = node as ChatNode
-  if (assistant.kind !== 'assistant-step' || assistant.data.previousAssistantSeq === previous) return node
-  return { ...assistant, data: { ...assistant.data, previousAssistantSeq: previous } }
+  if (assistant.kind !== 'assistant-step') return node
+  if (assistant.data.previousAssistantSeq === previous
+    && assistant.data.turnPreviousAssistantSeq === turnPrevious) return node
+  return {
+    ...assistant,
+    data: {
+      ...assistant.data,
+      previousAssistantSeq: previous,
+      turnPreviousAssistantSeq: turnPrevious,
+    },
+  }
 }
 
 /** Maintains predecessor sequences without rescanning Chat history on streaming frames. */
@@ -52,7 +67,7 @@ export class AssistantSequenceProjector {
     for (const node of upserts) {
       const before = this.entries.get(node.key)
       const after = entryOf(node)
-      if (before?.seq === after?.seq) continue
+      if (before?.seq === after?.seq && before?.turn === after?.turn) continue
       if (before !== undefined) {
         const index = this.lowerBound(before.seq)
         const successor = this.ordered[index + 1]
@@ -77,8 +92,10 @@ export class AssistantSequenceProjector {
 
   private project(node: ChatConversationViewNode): ChatConversationViewNode {
     const entry = this.entries.get(node.key)
-    const previous = entry === undefined ? undefined : this.ordered[this.lowerBound(entry.seq) - 1]?.seq
-    return withPrevious(node, previous)
+    const predecessor = entry === undefined ? undefined : this.ordered[this.lowerBound(entry.seq) - 1]
+    const previous = predecessor?.seq
+    const turnPrevious = entry !== undefined && predecessor?.turn === entry.turn ? predecessor.seq : undefined
+    return withPrevious(node, previous, turnPrevious)
   }
 
   private lowerBound(seq: number): number {

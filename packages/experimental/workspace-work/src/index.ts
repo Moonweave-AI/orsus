@@ -4,25 +4,37 @@
  * @module @moonweaveai/dsh-experimental-workspace-work
  */
 
+import { randomUUID } from 'node:crypto'
+import { mkdirSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import { systemClock } from '@moonweaveai/dsh-util-time'
-import type {} from '@moonweaveai/dsh-experimental-workspace-domain'
+import type { CollabCoordinatorService, ExecuteWorkNodeRequest } from '@moonweaveai/dsh-experimental-workspace-domain'
 import type {} from '@moonweaveai/dsh-storage-domain'
-import { registerAutomations } from './automations.ts'
+import { registerAutomations, type AutomationsServicePort } from './automations.ts'
 import { registerBlocks, registerMilestones, registerViews } from './planning.ts'
 import { registerProjects } from './projects.ts'
-import { registerRuns } from './runs.ts'
+import {
+  buildTaskRunPrompt, cleanHumanTitle, healOpaqueRunAndBlockTitles, isOpaqueId, parseUuidPrefixedTitle,
+  registerRuns, settleRunsBySession, sweepZombieRuns, syncRunAndBlockTitlesBySession,
+  type LaunchTaskSessionPort, type OnRunStartedPort, type ResolveRunTitlePort, type TaskSessionLaunchRequest,
+} from './runs.ts'
 import { workDomainSpec } from './schema.ts'
-import { registerTasks } from './tasks.ts'
+import { registerTasks, syncTaskSubtasksFromWave } from './tasks.ts'
 import { dayOf } from './ids.ts'
 
 export * from './schema.ts'
 export { PROJECT_KIND, registerProjects } from './projects.ts'
-export { TASK_KIND, registerTasks } from './tasks.ts'
+export { TASK_KIND, mergeWaveCompletedSteps, registerTasks, syncTaskSubtasksFromWave, type TaskSubtask } from './tasks.ts'
 export { MILESTONE_KIND, VIEW_KIND, BLOCK_ENTITY_KIND, registerMilestones, registerViews, registerBlocks } from './planning.ts'
-export { RUN_KIND, registerRuns } from './runs.ts'
-export { SCHEDULE_KIND, AUTOMATION_KIND, registerAutomations } from './automations.ts'
+export {
+  RUN_KIND, buildTaskRunPrompt, cleanHumanTitle, healOpaqueRunAndBlockTitles, isOpaqueId, parseUuidPrefixedTitle,
+  registerRuns, settleRunsBySession, sweepZombieRuns, syncRunAndBlockTitlesBySession,
+  type LaunchTaskSessionPort, type OnRunStartedPort, type ResolveRunTitlePort, type TaskSessionLaunchRequest, type TaskSessionLaunchResult,
+} from './runs.ts'
+export { SCHEDULE_KIND, AUTOMATION_KIND, registerAutomations, type AutomationsServicePort } from './automations.ts'
 export { ACCESS, Changes, adapterOf, applyPatch, entityOf, ownRow, spaceRows, undoPatch, type Access, type ListedAccess, type WorkDomain } from './kernel.ts'
 export { DAY_MS, dayOf, freshId, opaqueId, slug } from './ids.ts'
 
@@ -38,6 +50,493 @@ export interface Config {}
 /** Loader config validator. */
 export const Config: z<Config> = z.object({})
 
+interface LiveAgentPort {
+  readonly id: string
+  readonly status?: string
+  followup?(message: {
+    readonly id: string
+    readonly role: 'user'
+    readonly content: readonly { readonly type: 'text'; readonly text: string }[]
+    readonly source: Readonly<Record<string, unknown>>
+  }): void
+}
+
+interface AgentsServicePort {
+  get?(sessionId: string): LiveAgentPort | undefined
+  create?(options: {
+    readonly sessionId: string
+    readonly meta?: { readonly cwd?: string }
+  }): Promise<{ readonly agent?: LiveAgentPort } | LiveAgentPort | undefined>
+  resume?(options: { readonly resumeSessionId: string }): Promise<{ readonly agent?: LiveAgentPort } | LiveAgentPort | undefined>
+}
+
+interface SessionControllerPort {
+  create?(request: { readonly workspaceId?: string; readonly cwd?: string }): Promise<{ readonly sessionId?: string } | undefined>
+  rename?(request: { readonly sessionId: string; readonly title: string }): Promise<unknown>
+  resolveAgent?(sessionId: string): Promise<{ readonly agent?: LiveAgentPort | undefined } | { readonly error?: unknown }>
+}
+
+interface SessionTitlePort {
+  get?(session: unknown): { readonly title?: string } | undefined
+  rename?(session: unknown, title: string): unknown
+}
+
+interface SessionProjectionsPort {
+  stateOf?(session: unknown, key: 'title'): string | null | undefined
+  stateOf?(session: unknown, key: 'agentTeam'): {
+    readonly tasks?: readonly {
+      readonly id?: string
+      readonly subject?: string
+      readonly status?: string
+    }[]
+  } | null | undefined
+}
+
+interface SessionsStorePort {
+  get?(sessionId: string): unknown
+}
+
+interface ResidentsPort {
+  get?(id: string): { readonly name?: string } | undefined
+}
+
+interface ResidentBindingsPort {
+  boundResidentId?(sessionId: string): string | undefined
+  registerSessionBinding?(sessionId: string, residentId: string): () => void
+}
+
+interface WorkspaceCommsPort {
+  boundResidentId?(sessionId: string): string | undefined
+}
+
+interface WorkspaceRecordPort {
+  readonly id?: string
+  readonly workspaceId?: string
+  readonly path?: string
+  readonly cwd?: string
+  attachSession?(sessionId: string): Promise<void>
+}
+
+interface WorkspaceRegistryPort {
+  get?(id: string): WorkspaceRecordPort | undefined
+  list?(): readonly WorkspaceRecordPort[]
+}
+
+interface SpaceRegistryPort {
+  getSpace?(spaceId: string): { readonly mountWorkspaceId?: string | null } | undefined
+  getPrincipal?(id: string): { readonly displayName?: string } | undefined
+}
+
+interface ResolvedSpaceWorkspace {
+  readonly cwd: string
+  readonly workspaceId?: string
+  readonly workspace?: WorkspaceRecordPort
+}
+
+interface WorkSessionEventBus {
+  on(event: 'session/event', listener: (session: { readonly id: string }, event: { readonly type: string; readonly data?: unknown }) => void): () => void
+  on(event: 'agent/disposed', listener: (payload: { readonly agent: { readonly id: string } }) => void): () => void
+  on(event: 'session/disposed', listener: (session: { readonly id: string }) => void): () => void
+}
+
+function readOptionalObject<T extends object>(ctx: Context, key: string): T | undefined {
+  const raw: unknown = ctx.get(key as never)
+  return typeof raw === 'object' && raw !== null ? raw as T : undefined
+}
+
+function readAutomationsService(ctx: Context): AutomationsServicePort | undefined {
+  const raw = readOptionalObject<Partial<AutomationsServicePort>>(ctx, 'automations')
+  if (raw === undefined) return undefined
+  if (typeof raw.list !== 'function' || typeof raw.create !== 'function' || typeof raw.onRun !== 'function') {
+    return undefined
+  }
+  return raw as AutomationsServicePort
+}
+
+function sanitizeSpaceSegment(spaceId: string): string {
+  const cleaned = spaceId.replace(/[^a-zA-Z0-9._-]+/gu, '_').replace(/^\.+|\.+$/gu, '')
+  return cleaned.length > 0 ? cleaned : 'default'
+}
+
+function workspacePathOf(record: WorkspaceRecordPort | undefined): string | undefined {
+  if (record === undefined) return undefined
+  if (typeof record.path === 'string' && record.path.trim() !== '') return record.path.trim()
+  if (typeof record.cwd === 'string' && record.cwd.trim() !== '') return record.cwd.trim()
+  return undefined
+}
+
+function workspaceIdOf(record: WorkspaceRecordPort | undefined): string | undefined {
+  if (record === undefined) return undefined
+  if (typeof record.id === 'string' && record.id.trim() !== '') return record.id.trim()
+  if (typeof record.workspaceId === 'string' && record.workspaceId.trim() !== '') return record.workspaceId.trim()
+  return undefined
+}
+
+function resolveSpaceWorkspace(ctx: Context, spaceId: string): ResolvedSpaceWorkspace {
+  const registry = readOptionalObject<WorkspaceRegistryPort>(ctx, 'workspaceRegistry')
+  const spaces = readOptionalObject<SpaceRegistryPort>(ctx, 'spaceRegistry')
+  const mountId = spaces?.getSpace?.(spaceId)?.mountWorkspaceId
+  if (typeof mountId === 'string' && mountId.trim() !== '') {
+    const mounted = registry?.get?.(mountId)
+      ?? registry?.list?.().find(item => workspaceIdOf(item) === mountId)
+    const mountedPath = workspacePathOf(mounted)
+    if (mounted !== undefined && mountedPath !== undefined) {
+      return { cwd: mountedPath, workspaceId: workspaceIdOf(mounted) ?? mountId, workspace: mounted }
+    }
+  }
+  const first = registry?.list?.().find(item => workspacePathOf(item) !== undefined)
+  const firstPath = workspacePathOf(first)
+  if (first !== undefined && firstPath !== undefined) {
+    const firstId = workspaceIdOf(first)
+    return {
+      cwd: firstPath,
+      ...(firstId === undefined ? {} : { workspaceId: firstId }),
+      workspace: first,
+    }
+  }
+  const dshHome = process.env['DSH_HOME']?.trim() || join(homedir(), '.dsh')
+  const dir = join(dshHome, 'workspaces', sanitizeSpaceSegment(spaceId))
+  mkdirSync(dir, { recursive: true })
+  return { cwd: dir }
+}
+
+/**
+ * Resolve the host directory path for a Space's mounted or default Workspace, creating a fallback directory under
+ * `DSH_HOME/workspaces` only when no Workspace is registered.
+ * @param ctx - Host context.
+ * @param spaceId - Space identity.
+ * @returns absolute directory path for the Space.
+ */
+export function resolveSpaceWorkspaceDir(ctx: Context, spaceId: string): string {
+  return resolveSpaceWorkspace(ctx, spaceId).cwd
+}
+
+function unwrapAgentHandle(handle: { readonly agent?: LiveAgentPort } | LiveAgentPort | undefined): LiveAgentPort | undefined {
+  if (handle === undefined) return undefined
+  if ('agent' in handle && handle.agent !== undefined) return handle.agent
+  if ('id' in handle && typeof handle.id === 'string') return handle
+  return undefined
+}
+
+function isSessionActivelyRunning(ctx: Context, sessionId: string | undefined): boolean {
+  if (sessionId === undefined || sessionId.trim() === '') return false
+  const agents = readOptionalObject<AgentsServicePort>(ctx, 'agents')
+  const live = agents?.get?.(sessionId)
+  return live !== undefined && live.status === 'running'
+}
+
+function resolveDisplayName(ctx: Context, id: string): string | undefined {
+  const trimmed = id.trim()
+  if (trimmed === '') return undefined
+  const residents = readOptionalObject<ResidentsPort>(ctx, 'residents')
+  const residentName = residents?.get?.(trimmed)?.name?.trim()
+  if (residentName !== undefined && residentName !== '' && !isOpaqueId(residentName)) {
+    return residentName
+  }
+  const spaces = readOptionalObject<SpaceRegistryPort>(ctx, 'spaceRegistry')
+  const principalName = spaces?.getPrincipal?.(trimmed)?.displayName?.trim()
+  if (principalName !== undefined && principalName !== '' && !isOpaqueId(principalName)) {
+    return principalName
+  }
+  return undefined
+}
+
+function resolveSessionTitle(ctx: Context, spaceId: string, sessionId: string | undefined): string | undefined {
+  const trimmedId = sessionId?.trim()
+  if (trimmedId === undefined || trimmedId === '') return undefined
+  const sessions = readOptionalObject<SessionsStorePort>(ctx, 'sessions')
+  const liveSession = sessions?.get?.(trimmedId)
+  if (liveSession !== undefined) {
+    const sessionTitle = readOptionalObject<SessionTitlePort>(ctx, 'sessionTitle')
+    const fromTitleService = cleanHumanTitle(sessionTitle?.get?.(liveSession)?.title)
+    if (fromTitleService !== undefined) return fromTitleService
+    const projections = readOptionalObject<SessionProjectionsPort>(ctx, 'sessionProjections')
+    const projected = projections?.stateOf?.(liveSession, 'title')
+    const fromProjection = cleanHumanTitle(typeof projected === 'string' ? projected : undefined)
+    if (fromProjection !== undefined) return fromProjection
+  }
+  if (typeof ctx.workspaceDomain.query === 'function') {
+    try {
+      const viewer = { kind: 'agent' as const, id: 'system', spaceId }
+      const page = ctx.workspaceDomain.query('session', {}, viewer)
+      const match = page.items.find(item => item['id'] === trimmedId || item['sessionId'] === trimmedId)
+      const rawTitle = match !== undefined && typeof match['title'] === 'string' ? match['title'] : undefined
+      const fromDomain = cleanHumanTitle(rawTitle)
+      if (fromDomain !== undefined) return fromDomain
+    } catch (_error: unknown) {
+      // The `session` kind may not be mounted in isolated Host configurations.
+    }
+  }
+  return undefined
+}
+
+function createRunTitleResolver(ctx: Context): ResolveRunTitlePort {
+  return (spaceId, agentId, task, sessionId, explicitTitle) => {
+    const agentName = resolveDisplayName(ctx, agentId)
+    const sessionTitle = resolveSessionTitle(ctx, spaceId, sessionId)
+    if (explicitTitle !== undefined) {
+      const trimmed = explicitTitle.trim()
+      const prefixed = parseUuidPrefixedTitle(trimmed)
+      if (prefixed !== undefined) {
+        if (sessionTitle !== undefined) return sessionTitle
+        const prefixName = resolveDisplayName(ctx, prefixed.id) ?? agentName
+        const rest = prefixed.rest
+        if (rest !== '' && !isOpaqueId(rest) && rest.toLowerCase() !== 'run') {
+          if (prefixName !== undefined) return `${prefixName}: ${rest}`
+          if (task !== undefined) return `${task.id}: ${task.title}`
+          return rest
+        }
+        if (task !== undefined) return `${task.id}: ${task.title}`
+        return `${prefixName ?? 'Agent'}: run`
+      }
+      if (trimmed !== '' && !isOpaqueId(trimmed)) return trimmed
+    }
+    if (sessionTitle !== undefined) return sessionTitle
+    if (task !== undefined) return `${task.id}: ${task.title}`
+    const displayAgent = agentName ?? (isOpaqueId(agentId) || agentId.trim() === '' ? 'Agent' : agentId.trim())
+    return `${displayAgent}: run`
+  }
+}
+
+function readLaunchTaskSession(ctx: Context): LaunchTaskSessionPort | undefined {
+  const sessionController = readOptionalObject<SessionControllerPort>(ctx, 'sessionController')
+  const agents = readOptionalObject<AgentsServicePort>(ctx, 'agents')
+  const sessions = readOptionalObject<SessionsStorePort>(ctx, 'sessions')
+  if (sessionController === undefined && agents === undefined && sessions === undefined) return undefined
+
+  return async (request: TaskSessionLaunchRequest) => {
+    const bindings = readOptionalObject<ResidentBindingsPort>(ctx, 'residentBindings')
+    const comms = readOptionalObject<WorkspaceCommsPort>(ctx, 'workspaceComms')
+    const sessionTitleText = request.task !== undefined ? `${request.task.id}: ${request.task.title}` : request.title
+    let sessionId = request.sessionId
+    let liveAgent: LiveAgentPort | undefined
+
+    if (sessionId !== undefined) {
+      liveAgent = agents?.get?.(sessionId)
+      if (liveAgent === undefined && typeof sessionController?.resolveAgent === 'function') {
+        try {
+          const resolved = await sessionController.resolveAgent(sessionId)
+          if ('agent' in resolved && resolved.agent !== undefined) liveAgent = resolved.agent
+        } catch (error: unknown) {
+          ctx.logger.warn(`workspace-work: failed to resolve task session ${sessionId}: ${String(error)}`)
+        }
+      } else if (liveAgent === undefined && typeof agents?.resume === 'function') {
+        try {
+          liveAgent = unwrapAgentHandle(await agents.resume({ resumeSessionId: sessionId }))
+        } catch (error: unknown) {
+          ctx.logger.warn(`workspace-work: failed to resume task session ${sessionId}: ${String(error)}`)
+        }
+      }
+    } else {
+      const target = resolveSpaceWorkspace(ctx, request.spaceId)
+      if (typeof sessionController?.create === 'function') {
+        try {
+          const createRequest = target.workspaceId !== undefined
+            ? { workspaceId: target.workspaceId }
+            : { cwd: target.cwd }
+          const created = await sessionController.create(createRequest)
+          if (typeof created?.sessionId === 'string' && created.sessionId.trim() !== '') {
+            sessionId = created.sessionId.trim()
+            liveAgent = agents?.get?.(sessionId)
+          }
+        } catch (error: unknown) {
+          ctx.logger.warn(`workspace-work: sessionController.create failed: ${String(error)}`)
+        }
+      }
+      if (sessionId === undefined && typeof agents?.create === 'function') {
+        const createdId = `ses-${randomUUID()}`
+        try {
+          const created = await agents.create({ sessionId: createdId, meta: { cwd: target.cwd } })
+          liveAgent = unwrapAgentHandle(created) ?? agents.get?.(createdId)
+          sessionId = liveAgent?.id ?? createdId
+          if (target.workspace !== undefined && typeof target.workspace.attachSession === 'function') {
+            try {
+              await target.workspace.attachSession(sessionId)
+            } catch (error: unknown) {
+              ctx.logger.warn(`workspace-work: attachSession failed for session ${sessionId}: ${String(error)}`)
+            }
+          }
+        } catch (error: unknown) {
+          ctx.logger.warn(`workspace-work: failed to create task session ${createdId}: ${String(error)}`)
+          return undefined
+        }
+      }
+    }
+
+    if (sessionId === undefined) return undefined
+
+    const bindActor = request.actor ?? { kind: 'human' as const, id: request.agentId, spaceId: request.spaceId }
+    if (comms?.boundResidentId?.(sessionId) === undefined && ctx.workspaceDomain.listActions().includes('bindSessionAgent')) {
+      try {
+        await ctx.workspaceDomain.act(
+          'bindSessionAgent',
+          { sessionId, agent: request.agentId, title: sessionTitleText },
+          bindActor,
+        )
+      } catch (error: unknown) {
+        ctx.logger.warn(`workspace-work: bindSessionAgent failed for session ${sessionId}: ${String(error)}`)
+      }
+    }
+    if (bindings?.boundResidentId?.(sessionId) === undefined) {
+      bindings?.registerSessionBinding?.(sessionId, request.agentId)
+    }
+
+    if (request.sessionId === undefined && sessionTitleText.trim() !== '') {
+      if (typeof sessionController?.rename === 'function') {
+        try {
+          await sessionController.rename({ sessionId, title: sessionTitleText })
+        } catch (error: unknown) {
+          ctx.logger.warn(`workspace-work: failed to rename task session ${sessionId}: ${String(error)}`)
+        }
+      } else {
+        const sessionTitle = readOptionalObject<SessionTitlePort>(ctx, 'sessionTitle')
+        const liveSession = sessions?.get?.(sessionId)
+        if (liveSession !== undefined && typeof sessionTitle?.rename === 'function') {
+          try {
+            sessionTitle.rename(liveSession, sessionTitleText)
+          } catch (error: unknown) {
+            ctx.logger.warn(`workspace-work: failed to rename task session ${sessionId}: ${String(error)}`)
+          }
+        }
+      }
+    }
+
+    const promptText = buildTaskRunPrompt(request)
+    const dispatchAgent = liveAgent ?? agents?.get?.(sessionId)
+    const shouldDispatch = dispatchAgent !== undefined
+      && typeof dispatchAgent.followup === 'function'
+      && !(request.sessionId !== undefined && dispatchAgent.status === 'running')
+    const dispatch = shouldDispatch
+      ? () => {
+        const message = Object.freeze({
+          id: randomUUID(),
+          role: 'user' as const,
+          content: Object.freeze([Object.freeze({ type: 'text' as const, text: promptText })]),
+          source: Object.freeze({
+            kind: 'work',
+            runId: request.runId,
+            ...(request.task === undefined ? {} : { taskId: request.task.id }),
+          }),
+        })
+        try {
+          dispatchAgent.followup?.(message)
+        } catch (error: unknown) {
+          ctx.logger.warn(`workspace-work: task prompt dispatch failed for session ${sessionId}: ${String(error)}`)
+        }
+      }
+      : undefined
+
+    const launchedTitle = resolveSessionTitle(ctx, request.spaceId, sessionId)
+      ?? (request.sessionId === undefined ? cleanHumanTitle(sessionTitleText) : undefined)
+
+    return {
+      sessionId,
+      ...(launchedTitle === undefined ? {} : { title: launchedTitle }),
+      ...(dispatch === undefined ? {} : { dispatch }),
+    }
+  }
+}
+
+function registeredSpaceWorkspaceDir(ctx: Context, spaceId: string): string | undefined {
+  const registry = readOptionalObject<WorkspaceRegistryPort>(ctx, 'workspaceRegistry')
+  const spaces = readOptionalObject<SpaceRegistryPort>(ctx, 'spaceRegistry')
+  const mountId = spaces?.getSpace?.(spaceId)?.mountWorkspaceId
+  if (typeof mountId === 'string' && mountId.trim() !== '') {
+    const mounted = registry?.get?.(mountId)
+      ?? registry?.list?.().find(item => workspaceIdOf(item) === mountId)
+    const mountedPath = workspacePathOf(mounted)
+    if (mountedPath !== undefined) return mountedPath
+  }
+  return workspacePathOf(registry?.list?.().find(item => workspacePathOf(item) !== undefined))
+}
+
+function createCollabWorkNodeNotifier(ctx: Context): OnRunStartedPort {
+  return async (run, task, actor) => {
+    const coordinator = readOptionalObject<Partial<CollabCoordinatorService>>(ctx, 'collabCoordinator')
+    if (typeof coordinator?.executeWorkNode !== 'function') return
+    const workspaceDir = registeredSpaceWorkspaceDir(ctx, run.spaceId)
+    const request: ExecuteWorkNodeRequest = {
+      spaceId: run.spaceId,
+      sourceKind: 'task',
+      sourceId: run.task ?? run.id,
+      sourceLabel: run.title,
+      title: run.title,
+      objective: task?.desc?.trim() || run.title,
+      author: actor.kind === 'agent'
+        ? { kind: 'agent', resident: actor.id }
+        : { kind: 'human', principal: actor.id },
+      assignees: [{ kind: 'agent', resident: run.agent }],
+      leadAgentId: run.agent,
+      ...(run.session === undefined ? {} : { threadId: run.session }),
+      ...(run.project === undefined ? {} : { parentWorkNodeId: run.project }),
+      ...(workspaceDir === undefined ? {} : { workspaceDir }),
+    }
+    try {
+      await coordinator.executeWorkNode(request)
+    } catch (error: unknown) {
+      ctx.logger.warn(`workspace-work: collabCoordinator.executeWorkNode failed for run ${run.id}: ${String(error)}`)
+    }
+  }
+}
+
+function extractCompletedWaveSteps(
+  ctx: Context,
+  session: { readonly id: string },
+  event: { readonly type: string; readonly data?: unknown },
+): string[] {
+  if (event.data === null || typeof event.data !== 'object') return []
+  const data = event.data as Record<string, unknown>
+  if (event.type === 'team/task') {
+    const task = data['task']
+    if (task === null || typeof task !== 'object') return []
+    const rec = task as Record<string, unknown>
+    if (rec['status'] !== 'completed' && rec['status'] !== 'done') return []
+    const label = typeof rec['subject'] === 'string'
+      ? rec['subject']
+      : typeof rec['title'] === 'string'
+        ? rec['title']
+        : undefined
+    return label === undefined ? [] : [label]
+  }
+  if (event.type === 'team/wave') {
+    const wave = data['wave']
+    if (wave === null || typeof wave !== 'object') return []
+    const rec = wave as Record<string, unknown>
+    const out: string[] = []
+    if (Array.isArray(rec['completedSteps'])) {
+      for (const item of rec['completedSteps']) {
+        if (typeof item === 'string') out.push(item)
+      }
+    }
+    if (Array.isArray(rec['steps'])) {
+      for (const step of rec['steps']) {
+        if (step === null || typeof step !== 'object') continue
+        const s = step as Record<string, unknown>
+        if (s['done'] === true || s['status'] === 'completed' || s['status'] === 'done') {
+          const title = typeof s['title'] === 'string' ? s['title'] : typeof s['subject'] === 'string' ? s['subject'] : undefined
+          if (title !== undefined) out.push(title)
+        }
+      }
+    }
+    if (rec['status'] === 'completed' && Array.isArray(rec['taskIds'])) {
+      const ids = new Set(rec['taskIds'].filter((item): item is string => typeof item === 'string'))
+      if (ids.size > 0) {
+        const projections = readOptionalObject<SessionProjectionsPort>(ctx, 'sessionProjections')
+        const sessions = readOptionalObject<SessionsStorePort>(ctx, 'sessions')
+        const liveSession = sessions?.get?.(session.id) ?? session
+        const teamState = projections?.stateOf?.(liveSession, 'agentTeam')
+        for (const task of teamState?.tasks ?? []) {
+          if (task.id !== undefined && ids.has(task.id) && task.status === 'completed' && typeof task.subject === 'string') {
+            out.push(task.subject)
+          }
+        }
+      }
+    }
+    return out
+  }
+  return []
+}
+
 /**
  * Open the work storage domain and register the work kinds and actions with the workspace domain.
  * @param ctx - Host context.
@@ -46,14 +545,99 @@ export const Config: z<Config> = z.object({})
 export async function apply(ctx: Context): Promise<void> {
   const domain = await ctx.storageDomain.open(workDomainSpec)
   const now = (): number => systemClock.now().getTime()
+  const resolveRunTitle = createRunTitleResolver(ctx)
+  const notifyWorkNode = createCollabWorkNodeNotifier(ctx)
+  await sweepZombieRuns(ctx.workspaceDomain, domain, sessionId => isSessionActivelyRunning(ctx, sessionId))
+  await healOpaqueRunAndBlockTitles(ctx.workspaceDomain, domain, resolveRunTitle)
+  let closed = false
+  let settleQueue: Promise<void> = Promise.resolve()
+  const enqueueSettle = (sessionId: string, nextStatus: 'done' | 'stopped'): void => {
+    if (closed) return
+    settleQueue = settleQueue.then(async () => {
+      if (closed) return
+      await settleRunsBySession(ctx.workspaceDomain, domain, sessionId, nextStatus)
+    }).catch((error: unknown) => {
+      ctx.logger.warn(`workspace-work: run settlement failed for session ${sessionId}: ${String(error)}`)
+    })
+  }
+  const enqueueTitleSync = (sessionId: string, nextTitle: string): void => {
+    if (closed) return
+    settleQueue = settleQueue.then(async () => {
+      if (closed) return
+      await syncRunAndBlockTitlesBySession(ctx.workspaceDomain, domain, sessionId, nextTitle)
+    }).catch((error: unknown) => {
+      ctx.logger.warn(`workspace-work: session title sync failed for session ${sessionId}: ${String(error)}`)
+    })
+  }
+  const enqueueWaveSubtaskSync = (sessionId: string, completedSteps: readonly string[], taskId?: string): void => {
+    if (closed || completedSteps.length === 0) return
+    settleQueue = settleQueue.then(async () => {
+      if (closed) return
+      await syncTaskSubtasksFromWave(ctx.workspaceDomain, domain, sessionId, completedSteps, taskId)
+    }).catch((error: unknown) => {
+      ctx.logger.warn(`workspace-work: wave subtask sync failed for session ${sessionId}: ${String(error)}`)
+    })
+  }
+  const bus = ctx as Context & WorkSessionEventBus
   ctx.effect(function* () {
-    yield () => domain.close()
+    yield () => {
+      closed = true
+      return settleQueue.then(() => domain.close())
+    }
     yield registerProjects(ctx.workspaceDomain, domain, () => dayOf(now()))
     yield registerTasks(ctx.workspaceDomain, domain, now)
     yield registerMilestones(ctx.workspaceDomain, domain)
     yield registerViews(ctx.workspaceDomain, domain)
-    yield registerBlocks(ctx.workspaceDomain, domain)
-    yield registerRuns(ctx.workspaceDomain, domain, now)
-    yield registerAutomations(ctx.workspaceDomain, domain, now)
+    yield registerBlocks(ctx.workspaceDomain, domain, resolveRunTitle)
+    yield registerRuns(ctx.workspaceDomain, domain, now, () => readLaunchTaskSession(ctx), resolveRunTitle, notifyWorkNode)
+    yield registerAutomations(ctx.workspaceDomain, domain, now, () => readAutomationsService(ctx), resolveRunTitle)
+    yield bus.on('session/event', (session, event) => {
+      if (event.type === 'session/title') {
+        const data = event.data as { readonly title?: unknown } | undefined
+        if (typeof data?.title === 'string') {
+          enqueueTitleSync(session.id, data.title)
+        }
+        return
+      }
+      if (event.type === 'team/task' || event.type === 'team/wave') {
+        const steps = extractCompletedWaveSteps(ctx, session, event)
+        if (steps.length > 0) enqueueWaveSubtaskSync(session.id, steps)
+        return
+      }
+      if (event.type === 'turn/end') {
+        const data = event.data as { readonly reason?: { readonly kind?: string } } | undefined
+        const reasonKind = data?.reason?.kind
+        const stopped = reasonKind === 'error'
+          || reasonKind === 'aborted'
+          || reasonKind === 'interrupted'
+          || reasonKind === 'canceled'
+          || reasonKind === 'cancelled'
+        enqueueSettle(session.id, stopped ? 'stopped' : 'done')
+        return
+      }
+      if (event.type === 'turn/error' || event.type === 'turn/abort' || event.type === 'session/stopped') {
+        enqueueSettle(session.id, 'stopped')
+      }
+    })
+    yield bus.on('agent/disposed', ({ agent }) => {
+      enqueueSettle(agent.id, 'stopped')
+    })
+    yield bus.on('session/disposed', (session) => {
+      enqueueSettle(session.id, 'stopped')
+    })
   }, 'workspace-work')
+  ctx.inject(['collabCoordinator'], (scope) => {
+    const coordinator = readOptionalObject<Partial<CollabCoordinatorService>>(scope, 'collabCoordinator')
+    if (coordinator === undefined || typeof coordinator.onWaveChange !== 'function') return
+    const onWaveChange = coordinator.onWaveChange
+    scope.effect(() => onWaveChange.call(coordinator, (wave) => {
+      if (closed) return
+      const completedSteps = wave.steps
+        .filter(step => step.status === 'done')
+        .map(step => step.title)
+      if (completedSteps.length === 0) return
+      const targetTaskId = wave.sourceKind === 'task' ? wave.sourceId : undefined
+      enqueueWaveSubtaskSync(wave.threadId, completedSteps, targetTaskId)
+    }), 'workspace-work: collab-wave-subs')
+  })
 }

@@ -17,7 +17,7 @@ import type { ToolRestriction } from '@moonweaveai/dsh-tools'
 // opportunistically (the documented `ctx.get` pattern), never as a hard dep —
 // and merge the inherited permission session-event payloads.
 import type {} from '@moonweaveai/dsh-sandbox-policy'
-import type {} from '@moonweaveai/dsh-user-approval'
+import type { ApprovalPolicy } from '@moonweaveai/dsh-user-approval'
 import type {} from '@moonweaveai/dsh-permission-presets'
 // Type-only: make `ctx.get('agentPresets')` resolve to the preset roster when
 // composed — a child inherits its parent's composition opportunistically (the
@@ -221,17 +221,17 @@ function applyChildOverrides(childCtx: Context, composition: ChildComposition): 
 export interface DelegatedPolicyOverrides {
   /**
    * The parent's current preset identity when it runs in Auto or Full access;
-   * the child keeps it under the pinned `never` approval policy.
+   * the child keeps it together with the parent's effective approval policy.
    */
   readonly permissionPreset: 'auto' | 'danger-full-access' | undefined
   /** The parent session's explicit sandbox-mode override, or `undefined` without one. */
   readonly sandboxMode: SandboxMode | undefined
   /**
-   * `'never'` whenever the approval capability is composed, `undefined`
-   * otherwise: a delegated child acts only within the sandbox scope fixed at
-   * delegation, so its asks are rejected deterministically.
+   * Inherited from the parent's effective approval policy whenever the approval
+   * capability is composed (`'never'` only when explicitly requested or when the
+   * parent itself runs under `'never'`), `undefined` otherwise.
    */
-  readonly approvalPolicy: 'never' | undefined
+  readonly approvalPolicy: ApprovalPolicy | undefined
 }
 
 /**
@@ -241,16 +241,24 @@ export interface DelegatedPolicyOverrides {
  * inherited only through the in-process DSH path so either can replace a stale
  * same-bundle fork value. Only the parent session's explicit sandbox override
  * is captured — never deployment defaults or one-shot grants — and the approval
- * policy is pinned to `'never'` regardless of the parent's own policy.
+ * policy inherits the parent's effective policy unless explicitly pinned to `'never'`.
  * @param parent - the delegating parent agent.
- * @returns the sandbox override (or `undefined` without one) and the approval pin.
+ * @param requestedApprovalPolicy - optional explicit child approval policy override.
+ * @returns the sandbox override (or `undefined` without one) and inherited approval policy.
  */
-export function captureDelegatedPolicyOverrides(parent: Agent): DelegatedPolicyOverrides {
+export function captureDelegatedPolicyOverrides(
+  parent: Agent,
+  requestedApprovalPolicy?: ApprovalPolicy,
+): DelegatedPolicyOverrides {
   const preset = parent.ctx.get('permissionPresets')?.current(parent.session)
+  const approval = parent.ctx.get('approval')
+  const approvalPolicy: ApprovalPolicy | undefined = requestedApprovalPolicy === 'never'
+    ? 'never'
+    : approval?.effectivePolicy(parent.session)
   return {
     permissionPreset: preset === 'auto' || preset === 'danger-full-access' ? preset : undefined,
     sandboxMode: parent.ctx.get('sandboxPolicy')?.overrideOf(parent.session),
-    approvalPolicy: parent.ctx.get('approval') === undefined ? undefined : 'never',
+    approvalPolicy,
   }
 }
 

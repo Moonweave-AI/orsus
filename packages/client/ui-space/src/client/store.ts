@@ -96,6 +96,8 @@ interface MemberPeerOptions {
   bindingFailureMessage(): string
   /** Localized notice when a child is created under a page that is no longer loaded. */
   parentUnavailableMessage?(): string
+  /** Notify the local-owner binding when the user switches to or creates a Space. */
+  onSelectSpace?(spaceId: string): Promise<void>
 }
 
 /** Reread a signal after an await or callback, where an earlier check does not hold. */
@@ -258,7 +260,8 @@ export class SpaceScreenStore {
         await this.refresh()
         return
       }
-      const spaceId = this.screen.spaceId ?? listed.value.spaces.find(space => !space.archived)?.id ?? null
+      const currentStillListed = this.screen.spaceId !== null && listed.value.spaces.some(space => space.id === this.screen.spaceId)
+      const spaceId = (currentStillListed ? this.screen.spaceId : null) ?? listed.value.spaces.find(space => !space.archived)?.id ?? null
       if (spaceId === null) {
         this.replace({ ...EMPTY, actorId: this.screen.actorId, memberName: this.screen.memberName, status: 'ready',
           spaces: listed.value.spaces, bindings: this.screen.bindings, bindingsReady: this.screen.bindingsReady,
@@ -370,6 +373,7 @@ export class SpaceScreenStore {
     }
     this.clearMemberSignIn()
     this.replace({ ...this.screen, spaceId: created.value.space.id, pageId: null })
+    await this.memberPeer?.onSelectSpace?.(created.value.space.id)
     await this.refresh()
     return created.value.space
   }
@@ -403,6 +407,7 @@ export class SpaceScreenStore {
   private async loadReferenceSelectSpace(spaceId: string): Promise<void> {
     if (spaceId !== this.screen.spaceId) this.clearMemberSignIn()
     this.replace({ ...this.screen, spaceId, pageId: null, hits: null, resources: {} })
+    await this.memberPeer?.onSelectSpace?.(spaceId)
     await this.refresh()
   }
 

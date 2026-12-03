@@ -149,13 +149,15 @@ function readReplayState(value: unknown): PiAiReplayState {
 }
 
 /** Convert provider-neutral blocks without trusting them as same-model replay. */
-function foreignAssistant(message: HarnessAssistantMessage): AssistantMessage {
+function foreignAssistant(message: HarnessAssistantMessage, omitUnsignedReasoning = false): AssistantMessage {
   const source = message.source
   const content: AssistantMessage['content'] = []
   for (const block of message.content) {
     switch (block.type) {
       case 'text': content.push({ type: 'text', text: block.text }); break
-      case 'reasoning': content.push({ type: 'thinking', thinking: block.text }); break
+      case 'reasoning':
+        if (!omitUnsignedReasoning) content.push({ type: 'thinking', thinking: block.text })
+        break
       case 'tool-call': content.push({
         type: 'toolCall',
         id: block.id,
@@ -238,22 +240,36 @@ function replayedAssistant(message: HarnessAssistantMessage, source: ModelMessag
  * native fidelity (ids, signatures). A replay state this build cannot use —
  * another adapter's kind, another version, a malformed value, or metadata that
  * no longer matches the content — therefore degrades the one message to
- * provider-neutral history instead of failing the request.
+ * provider-neutral history instead of failing the request. When `targetProvider`
+ * differs from the assistant message's source provider, foreign replay metadata
+ * and unsigned reasoning blocks are stripped so cross-provider replay stays clean.
  * @param message - model-produced assistant content with provider, model, and optional adapter-owned replay metadata.
  * @param onDegrade - called with the diagnostic reason when an unusable replay
  *   state falls back to provider-neutral conversion.
+ * @param targetProvider - optional destination provider route; when supplied and different
+ *   from `message.source.provider`, foreign unsigned reasoning blocks are omitted.
  * @returns a native pi-ai assistant message reconstructed from durable content.
  */
-export function toPiAssistant(message: HarnessAssistantMessage, onDegrade?: (reason: string) => void): AssistantMessage {
+export function toPiAssistant(
+  message: HarnessAssistantMessage,
+  onDegrade?: (reason: string) => void,
+  targetProvider?: string,
+): AssistantMessage {
   const source = message.source
-  if (source.replayState === undefined) return foreignAssistant(message)
+  const isForeignProvider = targetProvider !== undefined && source.provider !== targetProvider
+  if (source.replayState === undefined) return foreignAssistant(message, isForeignProvider)
   try {
-    return replayedAssistant(message, source, source.replayState)
+    const replayed = replayedAssistant(message, source, source.replayState)
+    if (!isForeignProvider) return replayed
+    const sanitized = replayed.content.filter(
+      block => block.type !== 'thinking' || block.thinkingSignature !== undefined,
+    )
+    return sanitized.length === replayed.content.length ? replayed : { ...replayed, content: sanitized }
   } catch (error: unknown) {
     /* v8 ignore next -- replayedAssistant throws only INVALID_REPLAY_STATE LlmErrors; the
        guard keeps a future non-replay failure loud instead of silently degrading it */
     if (!(error instanceof LlmError) || error.code !== 'INVALID_REPLAY_STATE') throw error
     onDegrade?.(error.message)
-    return foreignAssistant(message)
+    return foreignAssistant(message, isForeignProvider)
   }
 }

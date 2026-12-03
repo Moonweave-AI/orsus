@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { Modal } from '../src/Modal.tsx'
 import { closeTopModal, isBehindModal } from '../src/useModalLayer.ts'
 import { Menu } from '../src/Menu.tsx'
+import { Popover } from '../src/lab/shared/Popover.tsx'
 
 afterEach(cleanup)
 function Nested({ withSearch = true }: { withSearch?: boolean }) {
@@ -179,4 +180,54 @@ it('gives a new modal Escape ahead of an older menu', () => {
   escape()
   expect(menuClosed).toBe(false)
   expect(childClosed).toBe(true)
+})
+
+it('layers lab Popover above Modal at zIndex 1100, leaves listbox Tab free, and dismisses only the popover on scrim click', () => {
+  const modalClosed = vi.fn()
+  const popoverClosed = vi.fn()
+  function ModalWithPopover() {
+    const [open, setOpen] = useState(false)
+    const anchor = useRef<HTMLButtonElement>(null)
+    return (
+      <Modal open title="Host" closeLabel="Close host" onClose={modalClosed}>
+        <button ref={anchor} type="button" onClick={() => { setOpen(o => !o) }}>Open list</button>
+        <Popover
+          anchor={anchor}
+          open={open}
+          role="listbox"
+          label="Choices"
+          onClose={() => { setOpen(false); popoverClosed() }}
+        >
+          <button type="button" role="option" aria-selected="false">Alpha</button>
+        </Popover>
+      </Modal>
+    )
+  }
+  render(<ModalWithPopover />)
+  fireEvent.click(screen.getByRole('button', { name: 'Open list' }))
+  const listbox = screen.getByRole('listbox', { name: 'Choices' })
+  expect(listbox.style.zIndex).toBe('1100')
+  expect(listbox.hasAttribute('data-popover-portal')).toBe(true)
+
+  // closeTopModal yields while a listbox/popover portal is in the foreground.
+  closeTopModal(document)
+  expect(modalClosed).not.toHaveBeenCalled()
+
+  // Tab inside a portaled listbox is not stolen by Modal's focus trap.
+  const option = screen.getByRole('option', { name: 'Alpha' })
+  option.focus()
+  const tabEvent = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })
+  option.dispatchEvent(tabEvent)
+  expect(tabEvent.defaultPrevented).toBe(false)
+
+  // Reopen via trigger and click the transparent popover scrim: closes ONLY the popover, never the modal.
+  fireEvent.click(screen.getByRole('button', { name: 'Open list' }))
+  const scrim = document.querySelector<HTMLElement>('[data-popover-scrim]')
+  expect(scrim).not.toBeNull()
+  expect(scrim?.style.zIndex).toBe('1099')
+  fireEvent.pointerDown(scrim!)
+  expect(popoverClosed).toHaveBeenCalledTimes(2)
+  expect(modalClosed).not.toHaveBeenCalled()
+  expect(screen.queryByRole('listbox')).toBeNull()
+  expect(screen.getByRole('dialog', { name: 'Host' })).toBeTruthy()
 })

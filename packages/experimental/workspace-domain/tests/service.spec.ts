@@ -498,4 +498,28 @@ describe('activity that cannot be recorded', () => {
     await domain.flush()
     expect(logged).toHaveBeenCalledWith(expect.stringContaining("settling approval 'item-1' failed"), expect.any(Error))
   })
+
+  it('applies an approved workspace action first and then wakes the idle originating session via followup', async () => {
+    const { domain, owner, human, agent, inbox, notes, ctx } = await fixture()
+    const order: string[] = []
+    const followup = vi.fn(() => {
+      // Verify the domain mutation was already applied before the wake prompt fires.
+      expect(notes.notes.has('a')).toBe(false)
+      order.push('wake')
+    })
+    ctx.provide('agents', {
+      get: (id: string) => id === 'sess-origin'
+        ? { id, status: 'idle', session: { seq: 0, eventAt: () => undefined }, followup }
+        : undefined,
+    } as never)
+
+    ok(await domain.act('note.write', { id: 'a', text: 'hi' }, human(owner)))
+    const pending = await domain.act('note.drop', { id: 'a' }, agent('ask'), { sessionId: 'sess-origin' })
+    expect(pending).toMatchObject({ ok: false, status: 'pending' })
+    inbox.settle(0, 'approved', { kind: 'human', principal: owner })
+    await domain.flush()
+    expect(notes.notes.has('a')).toBe(false)
+    expect(followup).toHaveBeenCalledTimes(1)
+    expect(order).toEqual(['wake'])
+  })
 })

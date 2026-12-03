@@ -38,6 +38,8 @@ export type ChatNode<Kind extends ChatNodeKind = ChatNodeKind> = {
 export interface AssistantChatData {
   /** Previous visible assistant row in the loaded history; tools and turn boundaries do not reset it. */
   readonly previousAssistantSeq?: number | undefined
+  /** Previous visible assistant row within the same turn; resets across turn boundaries. */
+  readonly turnPreviousAssistantSeq?: number | undefined
   readonly status: 'running' | 'settled' | 'interrupted'
   readonly turn: number
   readonly step: number

@@ -10,7 +10,7 @@ import type { HumanInboxItem, InboxChangeListener, NewInboxItem } from '@moonwea
 import * as domainPlugin from '@moonweaveai/dsh-experimental-workspace-domain'
 import type { ActResult, WorkspaceActor, WorkspaceChange } from '@moonweaveai/dsh-experimental-workspace-domain'
 import type { AllowanceRecord } from '@moonweaveai/dsh-experimental-autonomy'
-import type { BundleInfo } from '@moonweaveai/dsh-plugin-manager'
+import type { BundleInfo, PluginInfo } from '@moonweaveai/dsh-plugin-manager'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import * as plugin from '../src/index.ts'
 
@@ -91,6 +91,7 @@ const fullBundle = (row: FakeBundle): BundleInfo => ({
 export async function setup(options: {
   defaultAgentModel?: string
   bundles?: FakeBundle[]
+  runtimePlugins?: PluginInfo[]
   servers?: FakeServer[]
   skills?: boolean
   /** Writes rows into the people domain before the plugin starts. */
@@ -129,15 +130,31 @@ export async function setup(options: {
   ctx.provide('humanInbox', inbox as never)
   // Stored residents are immutable snapshots, so readers get copies.
   const snapshot = (row: FakeResident | undefined) => row === undefined ? undefined : structuredClone(row)
-  const amendCharter = vi.fn((id: string, patch: { autonomy?: FakeResident['charter']['autonomy'] }, expectedRevision: number) => {
+  const residentListeners = new Set<(change: { readonly kind: string; readonly resident: FakeResident }) => void | Promise<void>>()
+  const emitResidentChange = (
+    kind: 'provisioned' | 'activated' | 'charter-amended' | 'archived' | 'reactivated',
+    row: FakeResident,
+  ) => {
+    const view = snapshot(row)!
+    for (const listener of residentListeners) void listener({ kind, resident: view })
+  }
+  const amendCharter = vi.fn((id: string, patch: { autonomy?: FakeResident['charter']['autonomy']; capabilities?: Capabilities }, expectedRevision: number) => {
     const row = residents.get(id)!
     if (row.charterRevision !== expectedRevision) return Promise.reject(new Error('revision conflict'))
     if (patch.autonomy !== undefined) row.charter.autonomy = patch.autonomy
+    if (patch.capabilities !== undefined) row.charter.capabilities = patch.capabilities
     row.charterRevision += 1
+    emitResidentChange('charter-amended', row)
     return Promise.resolve(snapshot(row))
   })
   ctx.provide('residents', {
-    get: (id: string) => snapshot(residents.get(id)), list: () => [...residents.values()].map(row => snapshot(row)), amendCharter,
+    get: (id: string) => snapshot(residents.get(id)),
+    list: () => [...residents.values()].map(row => snapshot(row)),
+    amendCharter,
+    onChange: (listener: (change: { readonly kind: string; readonly resident: FakeResident }) => void | Promise<void>) => {
+      residentListeners.add(listener)
+      return () => { residentListeners.delete(listener) }
+    },
   } as never)
   ctx.provide('autonomyCaps', { capOf: () => undefined } as never)
   ctx.provide('residentControls', { isResidentFrozen: (id: string) => id === 'ask' && frozen.value } as never)
@@ -168,11 +185,23 @@ export async function setup(options: {
       row.charter.capabilities = caps(request.model, request.pluginPermissions)
       return Promise.resolve({ residentId: id, personaPageId: row.charter.personaPage.pageId, revision: 1 })
     }),
-    update: vi.fn((request: { residentId: string; name?: string; model?: string; pluginPermissions?: Record<string, string> }) => {
+    update: vi.fn((request: {
+      residentId: string
+      name?: string
+      model?: string
+      systemPrompt?: string
+      pluginPermissions?: Record<string, string>
+    }) => {
       const row = residents.get(request.residentId)!
       if (request.name !== undefined) row.name = request.name
-      if (request.model !== undefined) row.charter.capabilities = caps(request.model, { ...row.charter.capabilities?.pluginPermissions })
-      if (request.pluginPermissions !== undefined) row.charter.capabilities = caps(row.charter.capabilities?.model ?? 'mock/mock', request.pluginPermissions)
+      if (request.model !== undefined || request.systemPrompt !== undefined || request.pluginPermissions !== undefined) {
+        const nextCaps = caps(
+          request.model ?? row.charter.capabilities?.model ?? 'mock/mock',
+          request.pluginPermissions ?? { ...row.charter.capabilities?.pluginPermissions },
+        )
+        nextCaps.systemPrompt = request.systemPrompt ?? row.charter.capabilities?.systemPrompt ?? ''
+        row.charter.capabilities = nextCaps
+      }
       row.charterRevision += 1
       return Promise.resolve({ residentId: row.id, revision: row.charterRevision })
     }),
@@ -192,9 +221,11 @@ export async function setup(options: {
     restore: (_: unknown, id: string) => lifecycle.restore(id),
   } as never)
   const bundles = options.bundles ?? []
+  const runtimePlugins = options.runtimePlugins ?? []
   const change = (result: object = {}) => Promise.resolve({ changed: true, application: 'applied', stage: 'enable', target: '', ...result })
   const manager = {
     listBundles: vi.fn(() => Promise.resolve(bundles.map(fullBundle))),
+    listPlugins: vi.fn(() => Promise.resolve(runtimePlugins.map(entry => ({ ...entry })))),
     inspect: vi.fn((): Promise<object> => Promise.resolve({ status: 'accepted', kind: 'registry', bundle: true, registry: 'npm' })),
     installBundle: vi.fn((spec: string, _options?: object) => {
       const row = bundles.find(item => item.name === spec)
@@ -210,8 +241,12 @@ export async function setup(options: {
       Object.assign(bundles.find(item => item.name === name) ?? {}, { enabled })
       return change()
     }),
+    setPluginEnabled: vi.fn((entryId: string, enabled: boolean) => {
+      Object.assign(runtimePlugins.find(item => item.entryId === entryId) ?? {}, { enabled })
+      return change()
+    }),
   }
-  if (options.bundles !== undefined) ctx.provide('pluginManager', manager as never)
+  if (options.bundles !== undefined || options.runtimePlugins !== undefined) ctx.provide('pluginManager', manager as never)
   const servers = options.servers ?? []
   const oauthOf = vi.fn((name: string) => ({ begin: () => Promise.resolve(servers.find(item => item.name === name)?.begin ?? { status: 'authorized' }) }))
   const reconnect = vi.fn(() => Promise.resolve())
@@ -252,8 +287,8 @@ export async function setup(options: {
     return ctx.workspaceDomain.undo(result.undo.id, actor)
   }
   return {
-    ctx, registry, space, owner, allowances, admin, member, guest, residents, resident, lifecycle, amendCharter, frozen, changes,
-    human, agent, act, undo, clock,
+    ctx, registry, space, owner, allowances, admin, member, guest, residents, resident, lifecycle, amendCharter,
+    emitResidentChange, frozen, changes, human, agent, act, undo, clock,
     domain: ctx.workspaceDomain, manager, bundles, servers, reconnect, oauthOf, inbox, registered,
   }
 }

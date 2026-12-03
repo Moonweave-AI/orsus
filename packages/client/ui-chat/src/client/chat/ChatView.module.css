@@ -89,6 +89,29 @@
   min-width: 0;
 }
 
+/* Design-Lab 2-column agent turn alignment: when an assistant turn identity header
+   is mounted (32px avatar + 12px gap = 44px), align the turn's process pill, tool
+   groups, markdown reply, and footer actions directly beneath the agent name column. */
+.column:has([data-chat-turn-header]:not(:empty)) {
+  --dsh-agent-indent: 44px;
+}
+
+.flowItem[data-chat-flow-kind="assistant-step"],
+.flowItem[data-chat-flow-kind="tool-call"],
+.flowItem[data-chat-flow-kind="turn-tail"],
+.flowItem[data-chat-flow-kind="turn-error"],
+.flowItem[data-chat-flow-kind="turn-max-tokens"],
+.flowItem[data-chat-flow-kind="model-retry"],
+:is(.column, :global([data-slot="conversation.chat.flow"])) > [data-step-process] {
+  box-sizing: border-box;
+  padding-left: var(--dsh-agent-indent, 0px);
+}
+
+/* Nested members inside an already-indented step-process group do not double-indent. */
+[data-step-process] .flowItem {
+  padding-left: 0;
+}
+
 /* Bottom room: sized by the viewport owner while rows above the reader close,
    given back only as later content grows into it. */
 .turnSpacer {

@@ -4,10 +4,12 @@
  * @module @moonweaveai/dsh-experimental-automations
  */
 
-import { randomUUID } from 'node:crypto'
+import { randomUUID, timingSafeEqual } from 'node:crypto'
+import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
+import type { PrincipalId } from '@moonweaveai/dsh-experimental-resident/types'
 import type {} from '@moonweaveai/dsh-storage-domain'
 import type {} from '@moonweaveai/dsh-experimental-duty'
 import type {} from '@moonweaveai/dsh-experimental-human-inbox'
@@ -26,7 +28,7 @@ import { AutomationsEngine } from './service.ts'
 import { fromMention, fromRecordEvent } from './space-events.ts'
 import { scheduleReminderItem } from './schedule-reminders.ts'
 import { createSpacePort } from './space-port.ts'
-import type { AutomationsService } from './types.ts'
+import type { AutomationEvent, AutomationsService, EventData } from './types.ts'
 
 export * from './types.ts'
 export * from './errors.ts'
@@ -94,7 +96,7 @@ export interface Config {
   approvalExpiryHours: number
   /** Minutes in which failed runs of one rule revision with one cause share one open Inbox alert. */
   failureAlertWindowMinutes: number
-  /** Hostnames an `http` action may call. Empty denies every host. */
+  /** Hostnames an `http` action may call (`*` allows all http/https hosts when explicitly enabled). Empty denies every host. */
   httpAllowedHosts: string[]
   /** Seconds before an `http` action is aborted. */
   httpTimeoutSeconds: number
@@ -102,6 +104,8 @@ export interface Config {
   httpMaxBodyBytes: number
   /** Credential reference sent as a bearer token. Empty sends no credential. */
   httpCredentialRef: string
+  /** Optional shared secret checked on incoming webhook/OneBot requests via `X-Cantilune-Webhook-Secret` or `Authorization: Bearer`. */
+  webhookSecret: string
 }
 
 /** Config input as written in cordis.yml. Every field has a default. */
@@ -126,10 +130,11 @@ export const Config: z<ConfigInput, Config> = z.object({
   externalTimeoutSeconds: z.number().step(1).min(1).max(3600).default(30),
   approvalExpiryHours: z.number().step(1).min(1).max(8760).default(72),
   failureAlertWindowMinutes: z.number().step(1).min(1).max(525_600).default(1440),
-  httpAllowedHosts: z.array(z.string().pattern(/^[A-Za-z0-9.-]+$/).min(1).max(253)).max(100).default([]),
+  httpAllowedHosts: z.array(z.string().pattern(/^(?:\*|[A-Za-z0-9.-]+)$/).min(1).max(253)).max(100).default([]),
   httpTimeoutSeconds: z.number().step(1).min(1).max(3600).default(30),
   httpMaxBodyBytes: z.number().step(1).min(1).max(10_000_000).default(1_000_000),
   httpCredentialRef: z.string().pattern(/^$|^[A-Za-z_][A-Za-z0-9_]*$/).default(''),
+  webhookSecret: z.string().max(256).default(''),
 })
 
 /** Same-process dependencies for creating an automations plugin with a custom clock or id source. */
@@ -175,12 +180,130 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
 }
 /* jscpd:ignore-end */
 
+interface WebRouteLike {
+  readonly kind: 'exact' | 'prefix'
+  readonly path: string
+  readonly handler: (req: IncomingMessage, res: ServerResponse) => void | Promise<void>
+}
+
+interface WebServerLike {
+  register(route: WebRouteLike): () => void
+}
+
+function asWebServer(value: unknown): WebServerLike | undefined {
+  if (typeof value !== 'object' || value === null || !('register' in value) || typeof value.register !== 'function') {
+    return undefined
+  }
+  return value as WebServerLike
+}
+
+function sendJson(res: ServerResponse, status: number, body: Record<string, unknown>): void {
+  const payload = JSON.stringify(body)
+  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8' })
+  res.end(payload)
+}
+
+function secretsMatch(expected: string, actual: string | undefined): boolean {
+  if (expected === '') return true
+  if (actual === undefined || actual === '') return false
+  const a = Buffer.from(expected, 'utf8')
+  const b = Buffer.from(actual, 'utf8')
+  return a.length === b.length && timingSafeEqual(a, b)
+}
+
+function readWebhookSecret(req: IncomingMessage): string | undefined {
+  const explicit = req.headers['x-cantilune-webhook-secret']
+  if (typeof explicit === 'string' && explicit !== '') return explicit
+  const auth = req.headers['authorization']
+  if (typeof auth === 'string' && auth.toLowerCase().startsWith('bearer ')) return auth.slice(7).trim()
+  return undefined
+}
+
+async function readRequestBody(req: IncomingMessage, maxBytes: number): Promise<string> {
+  const chunks: Buffer[] = []
+  let total = 0
+  for await (const chunk of req) {
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk), 'utf8')
+    total += buf.byteLength
+    if (total > maxBytes) throw new Error('body-too-large')
+    chunks.push(buf)
+  }
+  return Buffer.concat(chunks).toString('utf8')
+}
+
+function scalarEventData(record: Record<string, unknown>, base: Record<string, string | number | boolean | undefined>): EventData {
+  const out: Record<string, string | number | boolean | undefined> = { ...base }
+  for (const [key, value] of Object.entries(record)) {
+    if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+      out[key] = value
+    }
+  }
+  return out
+}
+
+/**
+ * Parse a OneBot v11 HTTP event payload into a `chat.message` automation event.
+ * @param payload - parsed JSON object posted to `/api/automations/onebot`.
+ * @param fallbackId - event id minted when `message_id` is absent.
+ * @param at - receipt timestamp in epoch milliseconds.
+ * @returns the normalized `chat.message` event, or undefined for non-message OneBot events (e.g. heartbeats).
+ */
+export function parseOneBotMessageEvent(
+  payload: Record<string, unknown>,
+  fallbackId: string,
+  at: number,
+): AutomationEvent | undefined {
+  if (payload['post_type'] !== 'message') return undefined
+  const messageType = payload['message_type'] === 'group' ? 'group' : 'private'
+  const userId = payload['user_id'] !== undefined ? String(payload['user_id']) : ''
+  const groupId = payload['group_id'] !== undefined ? String(payload['group_id']) : undefined
+  const senderObj = typeof payload['sender'] === 'object' && payload['sender'] !== null ? payload['sender'] as Record<string, unknown> : undefined
+  const senderName = (typeof senderObj?.['card'] === 'string' && senderObj['card'].trim() !== '' ? senderObj['card'].trim() : undefined)
+    ?? (typeof senderObj?.['nickname'] === 'string' && senderObj['nickname'].trim() !== '' ? senderObj['nickname'].trim() : undefined)
+    ?? (userId !== '' ? userId : 'qq-user')
+  const rawMessage = typeof payload['raw_message'] === 'string'
+    ? payload['raw_message']
+    : typeof payload['message'] === 'string'
+      ? payload['message']
+      : Array.isArray(payload['message'])
+        ? payload['message'].map((seg) => {
+          if (typeof seg === 'object' && seg !== null && 'type' in seg && seg.type === 'text' && 'data' in seg && typeof seg.data === 'object' && seg.data !== null && 'text' in seg.data) {
+            return String((seg.data as { text?: unknown }).text ?? '')
+          }
+          return ''
+        }).join('')
+        : ''
+  const channel = messageType === 'group' && groupId !== undefined ? `qq:group:${groupId}` : `qq:private:${userId || 'unknown'}`
+  const messageId = payload['message_id'] !== undefined ? `onebot:${String(payload['message_id'])}` : fallbackId
+  const scopePage = typeof payload['scopePage'] === 'string' && payload['scopePage'].trim() !== '' ? payload['scopePage'].trim() : undefined
+  return {
+    id: messageId,
+    kind: 'chat.message',
+    ...(scopePage === undefined ? {} : { scopePage }),
+    actor: 'system' as PrincipalId,
+    at,
+    trust: 'untrusted',
+    data: {
+      channel,
+      source: 'qq',
+      messageType,
+      sender: senderName,
+      text: rawMessage,
+      ...(userId === '' ? {} : { userId }),
+      ...(groupId === undefined ? {} : { groupId }),
+    },
+  }
+}
+
 function optionalService(ctx: Context, key: 'autonomy' | 'residents' | 'tools' | 'credentials'): unknown {
   if (key === 'autonomy') return ctx.get('autonomy')
   if (key === 'residents') return ctx.get('residents')
   if (key === 'tools') return ctx.get('tools')
   return ctx.get('credentials')
 }
+
+const WEBHOOK_PREFIX = '/api/automations/webhooks'
+const ONEBOT_PATH = '/api/automations/onebot'
 
 async function start(ctx: Context, config: Config, options: AutomationsPluginOptions): Promise<void> {
   const ruleDomain = await ctx.storageDomain.open(ruleDomainSpec, ruleDomainMigration)
@@ -242,6 +365,97 @@ async function start(ctx: Context, config: Config, options: AutomationsPluginOpt
   const forward = (event: Parameters<AutomationsService['ingest']>[0]): void => {
     void engine.ingest(event).catch((error: unknown) => { ctx.logger.error(error) })
   }
+  const handleWebhook = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    if (req.method !== 'POST') {
+      sendJson(res, 405, { ok: false, error: 'method-not-allowed' })
+      return
+    }
+    if (!secretsMatch(config.webhookSecret, readWebhookSecret(req))) {
+      sendJson(res, 401, { ok: false, error: 'unauthorized' })
+      return
+    }
+    const pathname = new URL(req.url ?? '/', 'http://127.0.0.1').pathname
+    const rawHook = pathname.startsWith(`${WEBHOOK_PREFIX}/`) ? pathname.slice(WEBHOOK_PREFIX.length + 1) : ''
+    const hook = decodeURIComponent(rawHook).replace(/\/+$/u, '').trim()
+    if (hook === '' || hook.includes('/')) {
+      sendJson(res, 400, { ok: false, error: 'invalid-hook' })
+      return
+    }
+    let rawBody: string
+    try {
+      rawBody = await readRequestBody(req, config.httpMaxBodyBytes)
+    } catch (error: unknown) {
+      sendJson(res, error instanceof Error && error.message === 'body-too-large' ? 413 : 400, { ok: false, error: 'invalid-body' })
+      return
+    }
+    let parsed: Record<string, unknown> = {}
+    if (rawBody.trim() !== '') {
+      try {
+        const value: unknown = JSON.parse(rawBody)
+        parsed = typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : { text: rawBody }
+      } catch (_error) {
+        // Accept plain-text webhook bodies by forwarding them as `data.text`.
+        parsed = { text: rawBody }
+      }
+    }
+    const scopePage = typeof parsed['scopePage'] === 'string' && parsed['scopePage'].trim() !== '' ? parsed['scopePage'].trim() : undefined
+    const event: AutomationEvent = {
+      id: ids(),
+      kind: 'webhook',
+      ...(scopePage === undefined ? {} : { scopePage }),
+      actor: 'system' as PrincipalId,
+      at: options.clock.now().getTime(),
+      trust: 'untrusted',
+      data: scalarEventData(parsed, { hook }),
+    }
+    const triggered = await engine.ingest(event)
+    sendJson(res, 200, { ok: true, hook, runs: triggered.length, runIds: triggered.map(run => run.id) })
+  }
+  const handleOneBot = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    if (req.method !== 'POST') {
+      sendJson(res, 405, { ok: false, error: 'method-not-allowed' })
+      return
+    }
+    if (!secretsMatch(config.webhookSecret, readWebhookSecret(req))) {
+      sendJson(res, 401, { ok: false, error: 'unauthorized' })
+      return
+    }
+    let rawBody: string
+    try {
+      rawBody = await readRequestBody(req, config.httpMaxBodyBytes)
+    } catch (error: unknown) {
+      sendJson(res, error instanceof Error && error.message === 'body-too-large' ? 413 : 400, { ok: false, error: 'invalid-body' })
+      return
+    }
+    let parsed: Record<string, unknown>
+    try {
+      const value: unknown = JSON.parse(rawBody || '{}')
+      if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+        sendJson(res, 400, { ok: false, error: 'invalid-json' })
+        return
+      }
+      parsed = value as Record<string, unknown>
+    } catch (_error) {
+      // Malformed OneBot JSON is rejected with HTTP 400.
+      sendJson(res, 400, { ok: false, error: 'invalid-json' })
+      return
+    }
+    const event = parseOneBotMessageEvent(parsed, ids(), options.clock.now().getTime())
+    if (event === undefined) {
+      sendJson(res, 200, { ok: true, ignored: true })
+      return
+    }
+    const triggered = await engine.ingest(event)
+    sendJson(res, 200, { ok: true, runs: triggered.length, runIds: triggered.map(run => run.id) })
+  }
+  ctx.inject(['webServer' as never], (webCtx) => {
+    const server = asWebServer(webCtx.get('webServer' as never))
+    if (server === undefined) return
+    webCtx.effect(function* () {
+      yield server.register({ kind: 'prefix', path: WEBHOOK_PREFIX, handler: handleWebhook })
+      yield server.register({ kind: 'exact', path: ONEBOT_PATH, handler: handleOneBot })
+    }, 'automations.http-routes')
+  })
   ctx.effect(function* () {
     yield async () => {
       await engine.close()

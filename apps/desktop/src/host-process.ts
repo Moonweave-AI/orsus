@@ -1,7 +1,8 @@
 /** Electron Node-mode child lifecycle for the shared Web application. */
 
 import { spawn, type ChildProcess } from 'node:child_process'
-import { join } from 'node:path'
+import { mkdirSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
 import type { PlatformSession } from '@moonweaveai/dsh-cantilune-account'
 import {
   DESKTOP_FEED_IPC_ARGUMENT, parseDesktopFeedRequest,
@@ -110,6 +111,21 @@ export interface DesktopHostFeedHandlers {
 export const QUIT_INSPECTION_DEADLINE_MS = 2_000
 
 const MAX_HOST_DIAGNOSTIC_CHARS = 64 * 1024
+
+/**
+ * Derive the default working directory for the spawned Desktop Host.
+ * When `projectDir` lives under `$DSH_HOME/profiles/<name>`, create and use
+ * `$DSH_HOME/workspaces/default` so the Host's working directory stays outside
+ * the denied `profiles/` subtree while the profile path still boots the app.
+ * @param projectDir - Desktop profile directory passed to the Host.
+ * @returns Absolute working directory for the child process.
+ */
+function defaultDesktopWorkspaceDir(projectDir: string): string {
+  if (basename(dirname(projectDir)) !== 'profiles') return projectDir
+  const workspaceDir = join(dirname(dirname(projectDir)), 'workspaces', 'default')
+  mkdirSync(workspaceDir, { recursive: true })
+  return workspaceDir
+}
 
 function isDesktopHostEvent(message: unknown): message is DesktopHostEvent {
   if (typeof message !== 'object' || message === null || !('type' in message)) return false
@@ -252,6 +268,7 @@ export class DesktopHostProcess {
   async start(): Promise<DesktopHostReady> {
     if (this.child !== undefined) return this.readyPromise
     const entry = join(this.runtimeDir, 'node_modules', '@moonweaveai', 'dsh-desktop-host', 'lib', 'index.js')
+    const cwd = defaultDesktopWorkspaceDir(this.projectDir)
     const child = spawn(this.node, [
       '--expose-internals',
       ...(this.inspectPort === undefined ? [] : [`--inspect=127.0.0.1:${String(this.inspectPort)}`]),
@@ -262,7 +279,7 @@ export class DesktopHostProcess {
       ...this.packageManager === undefined ? [] : [this.packageManager.pnpm, this.packageManager.nodeBin],
       ...this.feedHandlers === undefined ? [] : [DESKTOP_FEED_IPC_ARGUMENT],
     ], {
-      cwd: this.projectDir,
+      cwd,
       env: desktopNodeEnvironment(this.node, undefined, this.environment),
       stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
     })

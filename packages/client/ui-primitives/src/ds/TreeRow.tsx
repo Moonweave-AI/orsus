@@ -56,7 +56,7 @@ export function TreeRow({
       style={{ '--tree-depth': depth } as CSSProperties}
       aria-expanded={branch ? expanded : undefined}
       aria-current={selected ? 'true' : undefined}
-      title={title ?? name}
+      title={title}
       data-tree-row
       data-tree-name={name}
       data-tree-kind={kind}

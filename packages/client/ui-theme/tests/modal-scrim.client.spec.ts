@@ -8,13 +8,12 @@ const read = (path: string): string => readFileSync(fileURLToPath(new URL(`../..
 describe('modal scrims', () => {
   it('defines one light scrim and points the dialog mask token at it', () => {
     const tokens = read('ui-theme/src/styles/design-platform.css')
-    expect(tokens.match(/--dsx-scrim: [^;]+;/g)).toEqual(['--dsx-scrim: rgb(18 17 15 / 16%);'])
+    expect(tokens.match(/--dsx-scrim: [^;]+;/g)).toEqual(['--dsx-scrim: rgb(9 9 11 / 18%);'])
     expect(tokens).toContain('--dsw-alias-bg-mask-1: var(--dsx-scrim);')
   })
 
   it.each([
     ['ui-primitives/src/Modal.module.css', 'var(--dsw-alias-bg-mask-1)'],
-    ['ui-layout/src/client/SidePeek.module.css', 'var(--dsw-alias-bg-mask-1)'],
     ['ui-layout/src/client/AppFrame.module.css', 'var(--dsx-scrim)'],
     ['ui-settings-general/src/client/SettingsRoot.module.css', 'var(--dsw-alias-bg-mask-1)'],
   ])('paints %s with the shared token and leaves the page unblurred', (path, token) => {

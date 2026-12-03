@@ -22,17 +22,42 @@ export type AccountAuthIntent = 'login' | 'register'
  * Safe failure codes rendered through the caller's locale dictionary.
  * `no-response`: fetch returned no Response; `network`: HTTP or account-detail retrieval failure.
  * `protocol`: invalid response or authorization data; `expired`: authorization expired;
- * `storage`: local credential access or commit failed.
+ * `storage`: local credential access or commit failed;
+ * `oauth-not-configured`: OAuth provider client credentials are not configured on this Host.
  */
-export type SignInErrorCode = 'no-response' | 'network' | 'protocol' | 'expired' | 'storage'
+export type SignInErrorCode = 'no-response' | 'network' | 'protocol' | 'expired' | 'storage' | 'oauth-not-configured'
+/** Effective sign-in path available for one OAuth provider on this Host. */
+export type AccountProviderAuthMode = 'broker' | 'oauth-pkce' | 'device-flow' | 'unconfigured'
+/** Client-safe capability summary for one OAuth provider; secrets never cross this projection. */
+export interface AccountProviderCapability {
+  readonly mode: AccountProviderAuthMode
+  readonly configured: boolean
+  readonly supportsDeviceFlow?: boolean
+}
+/** Runtime OAuth client registration persisted by the Host credential store. */
+export interface ConfigureOAuthClientInput {
+  readonly provider: 'google' | 'github'
+  readonly clientId: string
+  readonly clientSecret?: string | null
+}
+/** Active device-code authorization instructions for polling-based sign-in. */
+export interface DeviceCodePrompt {
+  readonly userCode: string
+  readonly verificationUri: string
+  readonly expiresAt: number
+}
 /** Latest login attempt, including terminal outcomes until the next attempt. */
 export interface SignInAttemptView {
   readonly id: SignInAttemptId
   readonly phase: 'initializing' | 'waiting-browser' | 'exchanging' | 'committing' | 'succeeded' | 'cancelled' | 'expired' | 'failed'
+  readonly provider?: AccountOAuthProvider
   readonly authorizeUrl?: string
   readonly expiresAt?: number
   readonly errorCode?: SignInErrorCode
+  readonly deviceCode?: DeviceCodePrompt
 }
+/** Alias for the latest login attempt projection. */
+export type AccountAttemptView = SignInAttemptView
 /** Browser destinations derived from the Host's platform configuration; never carry tokens. */
 export interface AccountLinks {
   readonly usageUrl: string
@@ -47,12 +72,27 @@ export interface AccountView {
   readonly hasPlatformGrant?: boolean
   /** Retry delay returned only when password sign-in is temporarily limited. */
   readonly passwordRetryAfterSeconds?: number
+  /** Client-safe OAuth provider readiness for Google, GitHub, and optional Apple. */
+  readonly providers?: {
+    readonly google: AccountProviderCapability
+    readonly github: AccountProviderCapability
+    readonly apple?: AccountProviderCapability
+  }
   readonly links: AccountLinks
   readonly attempt: SignInAttemptView | null
 }
 
 /** Platform account identifier supplied by the current-user endpoint. */
 export type AccountUserId = Branded<'AccountUserId'>
+/** Active verified account identity shared with Host controllers and events. */
+export interface ActiveAccountIdentity {
+  readonly userId: AccountUserId
+  readonly email: string
+  readonly name: string
+  readonly avatarUrl: string | null
+  readonly providers: readonly AccountOAuthProvider[]
+  readonly verified: true
+}
 /** Display identity; contacts retain Platform masking. */
 export interface AccountProfile {
   readonly id: AccountUserId | null
@@ -105,5 +145,10 @@ declare module '@moonweaveai/cordis' {
      * @mode emit
      */
     'cantilune-account/model-sign-in-required'(): void
+    /** Active verified account identity changed after sign-in, switch, profile edit, or sign-out.
+     * @mode emit
+     * @param identity - active verified account identity, or null when signed out.
+     */
+    'cantilune-account/identity-changed'(identity: ActiveAccountIdentity | null): void
   }
 }

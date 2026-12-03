@@ -95,6 +95,71 @@ describe('plugin wiring', () => {
     expect(h.reported).toEqual([])
     expect(h.objectives.objective(o.id)?.createdAt).toBe(START.getTime())
   })
+
+  it('refreshes bound task-rate key results with coalescing and announces updated goals when workspace/changed emits task patches', async () => {
+    const h = await boot()
+    const announcements: Array<{ spaceId: string; patches: readonly { kind: string; id: string; rev: number; op: string }[] }> = []
+    h.ctx.provide('workspaceDomain' as never, {
+      announce: (spaceId: string, patches: readonly { kind: string; id: string; rev: number; op: string }[]) => {
+        announcements.push({ spaceId, patches })
+      },
+    } as never)
+
+    const obj = await h.objectives.createObjective({
+      spaceId: 'space-1',
+      title: 'Ship Q4',
+      owner: ada,
+      period: PERIOD,
+      state: 'active',
+    })
+    const kr = await keyResult(h, obj.id, {
+      title: 'Project completion',
+      target: { kind: 'task-rate' },
+      binding: { kind: 'task-rate', scope: { kind: 'project', id: 'proj-1' } },
+    })
+
+    let rate = 0.25
+    let resolveFirst!: (reading: { value: number; sampledAt: number }) => void
+    let calls = 0
+    h.objectives.registerResolver('task-rate', {
+      resolve: () => {
+        calls += 1
+        if (calls === 1) {
+          return new Promise((resolve) => { resolveFirst = resolve })
+        }
+        return Promise.resolve({ value: rate, sampledAt: h.clock.now().getTime() })
+      },
+    })
+
+    const emit = h.ctx.emit.bind(h.ctx) as (event: string, ...args: unknown[]) => void
+
+    // Non-task workspace/changed patches do not trigger task-rate refresh.
+    emit('workspace/changed', { spaceId: 'space-1', patches: [{ kind: 'doc', id: 'd1', rev: 1, op: 'put' }] })
+    await Promise.resolve()
+    expect(calls).toBe(0)
+
+    // Rapid consecutive task mutations coalesce into at most one in-flight + one queued follow-up.
+    emit('workspace/changed', { spaceId: 'space-1', patches: [{ kind: 'task', id: 'CAN-1', rev: 2, op: 'put' }] })
+    rate = 0.75
+    emit('workspace/changed', { spaceId: 'space-1', patches: [{ kind: 'task', id: 'CAN-2', rev: 2, op: 'put' }] })
+    emit('workspace/changed', { spaceId: 'space-1', patches: [{ kind: 'task', id: 'CAN-3', rev: 2, op: 'put' }] })
+
+    await vi.waitFor(() => { expect(calls).toBe(1) })
+    const firstSampledAt = h.clock.now().getTime()
+    await h.clock.advance(1000)
+    resolveFirst({ value: 0.25, sampledAt: firstSampledAt })
+
+    await vi.waitFor(() => {
+      expect(h.objectives.keyResult(kr.id)?.current).toBe(0.75)
+    })
+    expect(calls).toBe(2)
+    expect(h.objectives.progress(obj.id)).toBe(0.75)
+    const goalPatches = announcements
+      .filter(item => item.spaceId === 'space-1')
+      .flatMap(item => item.patches.filter(p => p.kind === 'goal' && p.id === obj.id && p.op === 'put'))
+    expect(goalPatches.length).toBeGreaterThanOrEqual(2)
+    expect(goalPatches[1]!.rev).toBeGreaterThan(goalPatches[0]!.rev)
+  })
 })
 
 describe('stored schemas', () => {

@@ -181,7 +181,7 @@ it('gates native Friends reads in the Feed page until the verified account is co
   beRealNativeConnection={connection} beginBeRealNative={m.begin} completeBeRealNativeChallenge={m.completeWidget}
   finishBeRealNative={m.finish} disconnectBeRealNative={m.disconnect} cancelBeRealNative={m.cancel} />)
   fireEvent.click(await screen.findByRole('button', { name: /BeReal/ }))
-  fireEvent.click(screen.getByRole('button', { name: /^F2 / }))
+  fireEvent.click(screen.getByRole('button', { name: /^Following/ }))
   expect(screen.getByRole('main').textContent).toMatchSnapshot('native Friends login in Feed')
   expect(screen.queryByRole('button', { name: 'Read' })).toBeNull()
   enterPhone()
@@ -195,7 +195,7 @@ it('gates native Friends reads in the Feed page until the verified account is co
   fireEvent.click(screen.getByRole('button', { name: 'Read' }))
   await screen.findByText('Current friend post')
   expect(read).toHaveBeenCalledExactlyOnceWith(id, 'F2')
-  fireEvent.click(screen.getByRole('button', { name: /^F5 / }))
+  fireEvent.click(screen.getByRole('button', { name: /^Creators/ }))
   const selected = screen.getByLabelText('Friend username')
   expect(screen.getByRole('button', { name: 'Read' }).hasAttribute('disabled')).toBe(true)
   fireEvent.change(selected, { target: { value: '@nativefriend' } })

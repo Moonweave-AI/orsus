@@ -86,7 +86,9 @@ function mountPeek(options: { locked?: boolean; expand?: PeekDefinition['expand'
   }
   const useSidePeek = bindSnapshotSelector(peek.view)
   render(<RightPanelContext.Provider value={host}>
-    <button type="button" onClick={() => { peek.open(target('a')) }}>Opener</button>
+    <div data-page-scroll="">
+      <button type="button" onClick={() => { peek.open(target('a')) }}>Opener</button>
+    </div>
     <SidePeekHost useSidePeek={useSidePeek} backPeek={() => peek.back()} closePeek={() => peek.close()}
       expandPeek={() => peek.expand()} guardPeek={requestClose => peek.guard(requestClose)} trailText={key => key}
       renderPeek={(shownTarget: PeekTarget) => <>
@@ -105,7 +107,7 @@ const escape = () => { fireEvent.keyDown(document.activeElement ?? document, { k
 it('shows the stack with inert crumbs, offers Back above one entry, and restores focus on close', () => {
   const { peek, opener } = mountPeek()
   const dialog = screen.getByRole('dialog', { name: 'Task a' })
-  expect(dialog.parentElement?.parentElement).toBe(document.body)
+  expect(dialog.closest('[role="complementary"]')?.getAttribute('data-docked')).toBe('false')
   const crumbs = within(dialog).getByRole('list', { name: 'breadcrumbs.label' })
   expect(within(crumbs).queryByRole('button')).toBeNull()
   expect(crumbs.querySelector('[aria-current="page"]')?.textContent).toBe('Task a')
@@ -121,10 +123,15 @@ it('shows the stack with inert crumbs, offers Back above one entry, and restores
   expect(document.activeElement).toBe(opener)
 })
 
-it('closes from the scrim', () => {
+it('toggles Pin/Unpin dock mode and closes unpinned overlay on empty page click', () => {
   mountPeek()
-  const dialog = screen.getByRole('dialog')
-  fireEvent.click(dialog.previousElementSibling!)
+  const pin = screen.getByRole('button', { name: 'Pin beside page' })
+  fireEvent.click(pin)
+  const unpin = screen.getByRole('button', { name: 'Unpin (float over page)' })
+  expect(unpin.getAttribute('aria-pressed')).toBe('true')
+  fireEvent.click(unpin)
+  const scrollArea = document.querySelector('[data-page-scroll]')!
+  fireEvent.pointerDown(scrollArea)
   expect(screen.queryByRole('dialog')).toBeNull()
 })
 

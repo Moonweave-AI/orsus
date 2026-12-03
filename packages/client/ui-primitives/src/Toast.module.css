@@ -1,24 +1,22 @@
-/* v4 Toast: raised ink pill-card (light) / elevated (dark) at top centre with sh-lg. One value (--dsh-toast-hold)
+/* Lab-aligned Toast: bottom-right 360px elevated card with hairline border + shadow. One value (--dsh-toast-hold)
  * drives the unmount timer and fade delay; the fade must stay 1000ms to agree with FADE_MS in Toast.tsx. */
 .toast {
   position: fixed;
-  top: 24px;
-  left: 50%;
+  right: 16px;
+  bottom: 16px;
   z-index: 1100;
   pointer-events: none;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 10px;
   box-sizing: border-box;
-  width: max-content;
-  max-width: min(560px, calc(100vw - 32px));
-  padding: 10px 16px 10px 12px;
-  border-radius: var(--dsx-radius-2xl);
-  background: var(--dsw-alias-toast-bg);
-  color: var(--dsw-alias-toast-label);
+  width: min(360px, calc(100vw - 32px));
+  padding: 12px 12px 12px 14px;
+  border-radius: var(--dsw-radius-12);
+  background: var(--dsw-bg-elevated);
+  color: var(--dsw-text-1);
   font: var(--dsx-type-ui);
-  box-shadow: 0 0 0 1px rgb(255 255 255 / 8%), var(--dsx-sh-lg), var(--dsx-hl);
-  transform: translateX(-50%);
+  box-shadow: inset 0 0 0 1px var(--dsw-border-subtle), var(--dsx-sh-lg);
   animation:
     dsh-toast-in var(--dsx-dur-calm) var(--dsx-ease-pop),
     dsh-toast-fade 1000ms ease var(--dsh-toast-hold, 3000ms) forwards;
@@ -32,13 +30,13 @@
   height: 22px;
   border-radius: 50%;
   corner-shape: round;
-  background: rgb(245 158 11 / 22%);
-  color: #fcd34d;
+  background: var(--dsw-warn-bg);
+  color: var(--dsw-warn-fg);
 }
 
 .icon.success {
-  background: rgb(16 185 129 / 24%);
-  color: #6ee7b7;
+  background: var(--dsw-success-bg);
+  color: var(--dsw-success-fg);
 }
 
 .text {
@@ -50,7 +48,7 @@
   padding: 0;
   border: 0;
   background: none;
-  color: #a5b4fc;
+  color: var(--dsx-accent-text, var(--dsw-alias-state-business-primary));
   font: inherit;
   font-weight: 600;
   cursor: pointer;
@@ -70,8 +68,8 @@
 }
 
 @keyframes dsh-toast-in {
-  from { opacity: var(--dsw-enter-opacity-from, 0.7); transform: translate(-50%, -14px) scale(0.96); }
-  to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  from { opacity: var(--dsw-enter-opacity-from, 0.7); transform: translateY(10px) scale(0.98); }
+  to { opacity: 1; transform: none; }
 }
 
 @keyframes dsh-toast-fade {

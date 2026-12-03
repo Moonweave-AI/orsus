@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** Browser registration of the Goals main panel and its sidebar entry. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
 import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
 import { SlotTestRuntime } from '@moonweaveai/dsh-client-test-runtime'
 import { IconGoalOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
@@ -10,6 +10,12 @@ import { PANEL_ID, inject, personName, registerGoals as apply } from '../src/goa
 import { en } from '../src/goals/locales.ts'
 
 const runtimes: SlotTestRuntime[] = []
+if (typeof window.matchMedia !== 'function') {
+  Object.defineProperty(window, 'matchMedia', {
+    writable: true,
+    value: () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }),
+  })
+}
 
 afterEach(async () => {
   cleanup()
@@ -70,21 +76,52 @@ describe('Goals browser plugin', () => {
     expect(runtime.slots.entries('sidebar.panellist')).toHaveLength(0)
   })
 
-  it('renders loading, then the goals the store publishes, and runs actions through the store', async () => {
+  it('renders loading, then the goals the store publishes, resolves person names, and runs actions through the store', async () => {
     const { runtime, fake } = await setup()
     const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
-    await slot.view.findByLabelText(en.loading)
+    await slot.view.findAllByLabelText(en.loading)
     const goal = {
-      id: 'g1', rev: 1, title: 'Grow', owner: null, people: [], startsAt: 0, endsAt: Date.now() + 86_400_000, state: 'active', projects: [], krs: [], checkins: [],
+      id: 'g1', rev: 1, title: 'Grow', owner: 'p1', people: [], startsAt: 0, endsAt: Date.now() + 86_400_000, state: 'active', projects: [], krs: [], checkins: [],
     }
-    fake.publish({ link: 'live', kinds: { goal: { status: 'ready', refreshing: false, items: [goal], byId: new Map() } } } as never)
+    fake.publish({
+      link: 'live',
+      kinds: {
+        goal: { status: 'ready', refreshing: false, items: [goal], byId: new Map() },
+        person: { status: 'ready', refreshing: false, items: [{ id: 'p1', name: 'Yuki Lin', kind: 'human' }], byId: new Map() },
+      },
+    } as never)
     await slot.view.findByText('Grow')
+    expect(slot.view.getByText(/Yuki Lin/)).toBeTruthy()
     slot.view.getByText('Grow').click()
-    ;(await slot.view.findByText(en.archive)).click()
+    ;(await slot.view.findByRole('button', { name: en.moreActions })).click()
+    ;(await screen.findByRole('menuitem', { name: en.archive })).click()
     await vi.waitFor(() => { expect(fake.store.act).toHaveBeenCalledWith('archiveGoal', { id: 'g1' }) })
     fake.publish({ link: 'live', kinds: { goal: { status: 'error', refreshing: false, items: [], byId: new Map(), error: { code: 'x', message: 'm' } } } } as never)
     ;(await slot.view.findByText(en.retry)).click()
     expect(fake.store.refetch).toHaveBeenCalledWith('goal')
+  })
+
+  it('registers the goals breadcrumb when breadcrumbs service is mounted', async () => {
+    const runtime = await SlotTestRuntime.create()
+    runtimes.push(runtime)
+    const fake = fakeStore({ link: 'live', kinds: {} })
+    const register = vi.fn((_id: string, _source: { getSnapshot: () => readonly { label: string }[] }) => vi.fn())
+    runtime.ctx.provide('uiSpaceMemberAccess', { getSnapshot: () => ({ signal: new AbortController().signal, revision: 0 }), subscribe: () => () => {} })
+    runtime.ctx.provide('workspaceStore', fake.store as never)
+    runtime.ctx.provide('breadcrumbs', { register } as never)
+    const locale = new LocaleRuntime(runtime.ctx)
+    runtime.ctx.provide('locale', locale)
+    runtime.slots.installLocale(locale)
+    locale.setLocale('en')
+    await runtime.declare({
+      'main': { kind: 'keyed', scope: 'root' },
+      'sidebar.panellist': { kind: 'list', scope: 'root' },
+    })
+    const handle = await runtime.mount({ inject: [...inject], apply })
+    expect(register).toHaveBeenCalledWith(PANEL_ID, expect.objectContaining({ getSnapshot: expect.any(Function) }))
+    const call = register.mock.calls[0]!
+    expect(call[1].getSnapshot().map(item => item.label)).toEqual([en['crumb.group'], en.panel])
+    await handle.dispose()
   })
 
   it('keeps the panel closed until a Space member signs in', async () => {
@@ -94,12 +131,134 @@ describe('Goals browser plugin', () => {
     expect(slot.view.queryByRole('heading', { level: 1 })).toBeNull()
   })
 
-  it('shows a person by id until the people area names them', () => {
+  it('resolves a person name from the people map and falls back to id', () => {
     expect(personName('ana')).toBe('ana')
+    expect(personName('ana', new Map([['ana', { id: 'ana', name: 'Ana Chen', kind: 'human' }]]))).toBe('Ana Chen')
   })
 
   it('draws the sidebar glyph at the size the sidebar asks for', () => {
     const { container } = render(<IconGoalOutlineRegular size={16} />)
     expect(container.querySelector('svg')?.getAttribute('width')).toBe('16')
+  })
+
+  it('openGoalSession resolves mounted workspace .path/id, sets semantic title, binds agent, dispatches prompt once, and avoids duplication on reopen', async () => {
+    const goal = {
+      id: 'g-exec', rev: 1, title: 'Lift activation to 40%', desc: 'Focus on onboarding funnel', owner: 'agent-1', people: [],
+      startsAt: 0, endsAt: Date.now() + 86_400_000, state: 'active', projects: ['proj-1'],
+      krs: [{ id: 'kr-1', name: 'Activation rate', start: 20, current: 25, target: 40, unit: '%', updatedAt: Date.now() }],
+      checkins: [],
+    }
+    const { runtime, fake } = await setup(true, {
+      link: 'live',
+      kinds: {
+        goal: { status: 'ready', refreshing: false, items: [goal], byId: new Map() },
+        person: { status: 'ready', refreshing: false, items: [{ id: 'agent-1', name: 'Scout', kind: 'agent' }], byId: new Map() },
+        project: { status: 'ready', refreshing: false, items: [{ id: 'proj-1', name: 'Growth', status: 'active' }], byId: new Map() },
+      },
+    } as never)
+
+    const createCalls: Array<{ workspaceId?: string; cwd?: string } | undefined> = []
+    const selectSession = vi.fn()
+    const openSession = vi.fn()
+    const selectPanel = vi.fn()
+    const rename = vi.fn(async () => ({ ok: true }))
+    const sentPrompts: Array<readonly { readonly text: string }[]> = []
+    const prompt = vi.fn(async (blocks: readonly { readonly text: string }[]) => {
+      sentPrompts.push(blocks)
+      return { ok: true }
+    })
+    const sessionCatalog: Record<string, { id: string; blank?: boolean; running?: boolean }> = {}
+
+    const mockServices: Record<string, unknown> = {
+      workspaces: {
+        list: {
+          getSnapshot: () => ({
+            items: [{ id: 'ws-mounted-1', path: '/srv/space-workspace' }],
+          }),
+        },
+      },
+      sessions: {
+        create: vi.fn(async (options?: { workspaceId?: string; cwd?: string }) => {
+          createCalls.push(options)
+          sessionCatalog['ses-goal-1'] = { id: 'ses-goal-1', blank: true, running: false }
+          return 'ses-goal-1'
+        }),
+        selectSession,
+        binding: (id: string) => (id === 'ses-goal-1' ? { session: { rename, prompt, getSnapshot: () => ({ blank: true, running: false }) } } : undefined),
+        list: { getSnapshot: () => ({ phase: 'ready', byId: sessionCatalog }) },
+      },
+      uiWorkspace: { openSession },
+      layout: { selectPanel },
+    }
+    const origGet = runtime.ctx.get.bind(runtime.ctx)
+    vi.spyOn(runtime.ctx, 'get').mockImplementation(((key: string) => (
+      Object.hasOwn(mockServices, key) ? mockServices[key] : origGet(key as never)
+    )) as typeof runtime.ctx.get)
+
+    const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
+    ;(await slot.view.findByText('Lift activation to 40%')).click()
+    const advanceBtn = await slot.view.findByRole('button', { name: en['agentSession.advance'] })
+    advanceBtn.click()
+
+    await vi.waitFor(() => { expect(prompt).toHaveBeenCalledTimes(1) })
+    expect(createCalls).toEqual([{ workspaceId: 'ws-mounted-1' }])
+    expect(fake.store.act).toHaveBeenCalledWith('bindSessionAgent', {
+      sessionId: 'ses-goal-1',
+      agent: 'agent-1',
+      title: `${en.panel}: Lift activation to 40%`,
+    })
+    expect(rename).toHaveBeenCalledWith(`${en.panel}: Lift activation to 40%`)
+    expect(selectSession).toHaveBeenCalledWith('ses-goal-1')
+    expect(openSession).toHaveBeenCalledWith('ses-goal-1')
+    expect(selectPanel).toHaveBeenCalledWith(null)
+    const sentBlocks = sentPrompts[0]
+    expect(sentBlocks?.[0]?.text).toContain('Goal (g-exec): Lift activation to 40%')
+    expect(sentBlocks?.[0]?.text).toContain('Activation rate: 25 / 40%')
+    expect(sentBlocks?.[0]?.text).toContain('Linked Projects: Growth')
+
+    // Reopening the active session navigates without duplicating the prompt or creating another session.
+    sessionCatalog['ses-goal-1'] = { id: 'ses-goal-1', blank: false, running: true }
+    const reopenBtn = await slot.view.findByRole('button', { name: en['agentSession.open'] })
+    reopenBtn.click()
+    await vi.waitFor(() => { expect(selectSession).toHaveBeenCalledTimes(2) })
+    expect(createCalls).toHaveLength(1)
+    expect(prompt).toHaveBeenCalledTimes(1)
+  })
+
+  it('openGoalSession falls back to workspaces.initializeDefault when workspaces.list is empty so sessions still bind to a mounted workspace', async () => {
+    const goal = {
+      id: 'g-init', rev: 1, title: 'Ship mobile beta', owner: 'agent-1', people: [],
+      startsAt: 0, endsAt: Date.now() + 86_400_000, state: 'active', projects: [], krs: [], checkins: [],
+    }
+    const { runtime } = await setup(true, {
+      link: 'live',
+      kinds: {
+        goal: { status: 'ready', refreshing: false, items: [goal], byId: new Map() },
+        person: { status: 'ready', refreshing: false, items: [{ id: 'agent-1', name: 'Scout', kind: 'agent' }], byId: new Map() },
+      },
+    } as never)
+
+    const createSession = vi.fn(async () => ({ sessionId: 'ses-init-1' }))
+    const initializeDefault = vi.fn(async () => ({ workspaceId: 'ws-default', path: '/srv/default-ws' }))
+    const mockServices: Record<string, unknown> = {
+      workspaces: {
+        list: { getSnapshot: () => ({ items: [] }) },
+        initializeDefault,
+      },
+      sessionController: { createSession },
+      layout: { selectPanel: vi.fn() },
+    }
+    const origGet = runtime.ctx.get.bind(runtime.ctx)
+    vi.spyOn(runtime.ctx, 'get').mockImplementation(((key: string) => (
+      Object.hasOwn(mockServices, key) ? mockServices[key] : origGet(key as never)
+    )) as typeof runtime.ctx.get)
+
+    const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
+    ;(await slot.view.findByText('Ship mobile beta')).click()
+    ;(await slot.view.findByRole('button', { name: en['agentSession.advance'] })).click()
+
+    await vi.waitFor(() => { expect(createSession).toHaveBeenCalledTimes(1) })
+    expect(initializeDefault).toHaveBeenCalledTimes(1)
+    expect(createSession).toHaveBeenCalledWith({ cwd: '/srv/default-ws', workspaceId: 'ws-default' })
   })
 })

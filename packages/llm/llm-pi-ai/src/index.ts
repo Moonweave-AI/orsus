@@ -67,7 +67,7 @@ import { deepEqualJson } from '@moonweaveai/dsh-util-values'
 import { PiAiAdapter } from './adapter.ts'
 import { authContextFrom, credentialStoreFrom } from './auth.ts'
 import { catalogProvider, catalogProviderIds } from './catalog.ts'
-import { assertServiceable, Config, resolveProfiles } from './config.ts'
+import { assertServiceable, Config, defaultProviderDisplayName, resolveProfiles } from './config.ts'
 import type { ResolvedPiAiProviderProfile } from './config.ts'
 import { discoverModels } from './discovery.ts'
 import type { StoredModelDiscoveryProfile } from './discovery.ts'
@@ -125,6 +125,21 @@ function registrationFacts(profiles: ReadonlyMap<string, ResolvedPiAiProviderPro
  * @param profiles - the currently resolved provider profiles.
  * @returns the directory entries in catalog order, declared routes last.
  */
+/** Major public catalog providers placed first in directory listings. */
+const FEATURED_PROVIDERS: readonly string[] = [
+  'openai',
+  'deepseek',
+  'anthropic',
+  'google',
+  'openrouter',
+  'xai',
+]
+
+function featuredRank(provider: string): number {
+  const index = FEATURED_PROVIDERS.indexOf(provider)
+  return index === -1 ? FEATURED_PROVIDERS.length : index
+}
+
 function directoryEntries(
   profiles: ReadonlyMap<string, ResolvedPiAiProviderProfile>,
   settingsNs: string,
@@ -146,7 +161,8 @@ function directoryEntries(
       ...error === undefined ? {} : { error },
     })
   }
-  for (const provider of catalogProviderIds()) declare(provider, provider)
+  const orderedCatalog = [...catalogProviderIds()].sort((left, right) => featuredRank(left) - featuredRank(right))
+  for (const provider of orderedCatalog) declare(provider, defaultProviderDisplayName(provider))
   for (const [provider, profile] of profiles) declare(provider, profile.displayName, profile.catalogError, profile.apiKeyEnv)
   return [...entries.values()]
 }

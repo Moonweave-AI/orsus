@@ -591,3 +591,80 @@ describe('approval decision origin', () => {
     expect(idle.appended).toHaveLength(0)
   })
 })
+
+describe('in-flight approval tracking, live unblocking, and child-to-root routing', () => {
+  it('routes child approvals to the live root agent, exposes pending snapshots, and unblocks on policy/sandbox widening', async () => {
+    const ctx = new Context()
+    await ctx.plugin(SessionStore)
+    await ctx.plugin(ApprovalService)
+
+    const rootSession = ctx.sessions.create(SessionId('root-session'))
+    rootSession.append('turn/start', { turn: 1 })
+    const childSession = ctx.sessions.create(SessionId('child-session'), {
+      meta: { parentSession: rootSession.id, origin: 'subagent' },
+    })
+    childSession.append('turn/start', { turn: 1 })
+
+    const rootAgent = { id: rootSession.id, session: rootSession, inject: vi.fn() } as never as Agent
+    const childAgent = { id: childSession.id, session: childSession, inject: vi.fn() } as never as Agent
+    const liveAgents = new Map<SessionId, Agent>([[rootSession.id, rootAgent], [childSession.id, childAgent]])
+    ctx.provide('agents', { get: (id: SessionId) => liveAgents.get(id), roots: () => [rootAgent] } as never)
+
+    const seen: Array<{
+      agentId: SessionId
+      sourceSessionId?: SessionId | undefined
+      replayed?: boolean | undefined
+      requestId?: string | undefined
+    }> = []
+    ctx.on('approval/request', (req) => {
+      seen.push({
+        agentId: req.agent.id,
+        sourceSessionId: req.sourceSessionId,
+        replayed: req.replayed,
+        requestId: req.requestId,
+      })
+      return new Promise<ApprovalOutcome>(() => {})
+    })
+
+    // 1. Child approval routes to root agent, appears in root's pending list, and unblocks on root danger-full-access.
+    const childPending = ctx.approval.request({ agent: childAgent, toolName: 'write_file', reason: 'update spec' })
+    const pendingList = ctx.approval.listPending(rootSession.id)
+    expect(pendingList).toHaveLength(1)
+    expect(pendingList[0]).toMatchObject({
+      sessionId: childSession.id,
+      rootSessionId: rootSession.id,
+      toolName: 'write_file',
+      reason: 'update spec',
+    })
+    await Promise.resolve()
+    expect(seen[0]).toMatchObject({ agentId: rootSession.id, sourceSessionId: childSession.id })
+
+    // Replaying pending approvals re-dispatches to listeners with replayed: true.
+    expect(ctx.approval.replayPending(rootSession.id)).toBe(1)
+    await Promise.resolve()
+    expect(seen[1]).toMatchObject({
+      agentId: rootSession.id,
+      sourceSessionId: childSession.id,
+      replayed: true,
+      requestId: pendingList[0]?.requestId,
+    })
+
+    rootSession.append('sandbox/mode', { mode: 'danger-full-access' })
+    await expect(childPending).resolves.toBe('allowed-once')
+    expect(ctx.approval.listPending(rootSession.id)).toEqual([])
+
+    // 2. Explicit resolvePending settles an in-flight approval by requestId.
+    const manualPending = ctx.approval.request({ agent: rootAgent, toolName: 'bash' })
+    const manualId = ctx.approval.listPending(rootSession.id)[0]?.requestId
+    expect(manualId).toBeDefined()
+    expect(ctx.approval.resolvePending(manualId!, 'rejected')).toBe(true)
+    await expect(manualPending).resolves.toBe('rejected')
+
+    // 3. setPolicy(rootAgent, 'never') immediately unblocks any in-flight approval with 'allowed-once'.
+    const policyPending = ctx.approval.request({ agent: rootAgent, toolName: 'bash' })
+    expect(ctx.approval.listPending(rootSession.id)).toHaveLength(1)
+    ctx.approval.setPolicy(rootAgent, 'never')
+    await expect(policyPending).resolves.toBe('allowed-once')
+    expect(ctx.approval.listPending(rootSession.id)).toEqual([])
+  })
+})

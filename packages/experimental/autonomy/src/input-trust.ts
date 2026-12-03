@@ -12,7 +12,7 @@ import type { InputTrust } from './types.ts'
 const HOST_CONTEXT_SOURCES: ReadonlySet<string> = new Set([
   'runtime-context', 'system-prompt', 'agent-instructions', 'skill-catalog', 'skill-invocation', 'plan-mode',
   'model-selection', 'tool-registry', 'user-approval', 'working-directory', 'time-context', 'tmux-context',
-  'repeat-tool-reminder', 'compact-checkpoint',
+  'repeat-tool-reminder', 'compact-checkpoint', 'inbox_decision',
 ])
 
 /** Request id prefix of prompts the Host relays on behalf of a recovered child Session. */
@@ -21,12 +21,15 @@ const RELAYED_PROMPT_PREFIX = 'canti-ancestor-recovery:'
 /** Start of a quoted chat transcript; the quoted text was written by chat participants and agents. */
 const QUOTED_CHAT_MARKER = '[CHAT CONTEXT]'
 
+/** External ingress prefixes on `duty-trigger` sources that stay untrusted unless explicitly verified. */
+const EXTERNAL_TRIGGER_SOURCE = /^(?:web|webhook|external|email|http|https):/iu
+
 /**
- * Classify one user message. A message is verified only when its source records that the owner submitted it
- * through the session prompt Remote method (`ownerEntry`), names no other principal, and its text holds no
- * chat quotation marker anywhere.
+ * Classify one user message. Owner prompts, first-party user-initiated space-chat messages, work-run prompts, and
+ * workspace-configured duty triggers are `verified`; Host context is `internal`; external untrusted ingress
+ * (external webhooks, third-party pages, unattributed deliveries, or quoted chat transcripts) stays `untrusted`.
  * @param message - the logged message.
- * @returns `verified` for such a prompt, `internal` for Host context, otherwise `untrusted`.
+ * @returns `verified` for trusted first-party input, `internal` for Host context, otherwise `untrusted`.
  */
 export function inputTrustOf(message: UserMessage): InputTrust {
   const source: {
@@ -34,8 +37,34 @@ export function inputTrustOf(message: UserMessage): InputTrust {
     readonly rpcId?: unknown
     readonly principal?: unknown
     readonly ownerEntry?: unknown
+    readonly author?: unknown
+    readonly channelId?: unknown
+    readonly source?: unknown
+    readonly trust?: unknown
   } = message.source
   if (HOST_CONTEXT_SOURCES.has(source.kind)) return 'internal'
+  if (source.kind === 'space-chat') {
+    return source.trust === 'untrusted' ? 'untrusted' : 'verified'
+  }
+  if (source.kind === 'work') {
+    return source.trust === 'untrusted' ? 'untrusted' : 'verified'
+  }
+  if (source.kind === 'chat') {
+    if (source.trust === 'untrusted') return 'untrusted'
+    if (typeof source.author === 'string' && source.author.startsWith('human:')) return 'verified'
+    if (typeof source.author === 'string' && source.author.startsWith('agent:')
+      && typeof source.channelId === 'string' && source.channelId.length > 0) {
+      return 'internal'
+    }
+    return 'untrusted'
+  }
+  if (source.kind === 'duty-trigger') {
+    if (source.trust === 'untrusted') return 'untrusted'
+    if (typeof source.source === 'string' && EXTERNAL_TRIGGER_SOURCE.test(source.source) && source.trust !== 'verified') {
+      return 'untrusted'
+    }
+    return 'verified'
+  }
   if (source.kind !== 'user' || source.ownerEntry !== true || source.principal !== undefined) return 'untrusted'
   if (typeof source.rpcId !== 'string' || source.rpcId.startsWith(RELAYED_PROMPT_PREFIX)) return 'untrusted'
   // Searching the joined text also finds a marker split across two blocks.
@@ -62,7 +91,7 @@ declare module '@moonweaveai/dsh-session-projection/types' {
 export const residentInputTrustProjection = {
   key: 'residentInputTrust',
   // Increase whenever `inputTrustOf` classifies any message differently, so stored state is folded again.
-  stateVersion: 1,
+  stateVersion: 4,
   stateSchema: z.object({ unverified: z.boolean() }),
   init: () => ({ unverified: false }),
   apply: (state, event) => !state.unverified && event.type === 'user/message' && inputTrustOf(event.data) === 'untrusted'

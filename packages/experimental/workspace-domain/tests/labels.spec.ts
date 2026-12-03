@@ -1,5 +1,7 @@
 /** Lab label action names and mergeLabel behavior. */
+import { z } from 'zod'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { NEVER_REASON } from '../src/forbidden.ts'
 import { EntityId } from '../src/types.ts'
 import { setup } from './harness.ts'
 
@@ -64,6 +66,83 @@ describe('lab label actions', () => {
       const merged = await h.domain.act('mergeLabel', { from: coloredId, into: bareId }, actor)
       expect(merged.ok).toBe(true)
       expect((await h.domain.undo((merged as { undo: { id: string } }).undo.id, actor)).ok).toBe(true)
+    } finally {
+      await h.ctx.fiber.dispose()
+    }
+  })
+
+  it('accepts hue or color, emits both, and rejects case-insensitive duplicate names', async () => {
+    const h = await setup()
+    try {
+      const actor = h.human(h.owner)
+      const created = await h.domain.act('createLabel', { id: 'l-hue', name: 'Urgent', hue: 210 }, actor)
+      expect(created.ok).toBe(true)
+      expect(h.domain.get('label', EntityId('l-hue'), actor)).toMatchObject({ hue: 210, color: '210' })
+      expect(await h.domain.act('createLabel', { name: 'urgent', hue: 'var(--cat-1)' }, actor))
+        .toMatchObject({ ok: false, status: 'invalid', reason: { key: 'label.name-taken' } })
+      const recolored = await h.domain.act('recolorLabel', { id: 'l-hue', hue: 'var(--cat-2)' }, actor)
+      expect(recolored.ok).toBe(true)
+      expect(h.domain.get('label', EntityId('l-hue'), actor)).toMatchObject({ hue: 'var(--cat-2)', color: 'var(--cat-2)' })
+      expect(await h.domain.act('recolorLabel', { id: 'l-hue' }, actor)).toMatchObject({ ok: false, status: 'invalid' })
+    } finally {
+      await h.ctx.fiber.dispose()
+    }
+  })
+
+  it('registers attemptForbidden with localized NEVER_REASON for all 10 security invariants', async () => {
+    const h = await setup()
+    try {
+      const actor = h.human(h.owner)
+      for (const [op, [zh, en]] of Object.entries(NEVER_REASON)) {
+        expect(await h.domain.act('attemptForbidden', { op }, actor)).toMatchObject({
+          ok: false,
+          status: 'forbidden',
+          reason: { key: op, params: { zh, en } },
+        })
+      }
+      expect(await h.domain.act('attemptForbidden', { op: 'custom.never' }, actor)).toMatchObject({
+        ok: false,
+        status: 'forbidden',
+        reason: { key: 'custom.never' },
+      })
+    } finally {
+      await h.ctx.fiber.dispose()
+    }
+  })
+
+  it('posts risk/toolCall on pended approvals and settles pending replays idempotently via settlePending', async () => {
+    const h = await setup()
+    try {
+      let runs = 0
+      h.domain.registerAction('test.sensitive', {
+        authority: 'sensitive',
+        input: z.object({ label: z.string() }),
+        plan(input) {
+          return {
+            target: { kind: 'label', id: EntityId('x'), label: input.label },
+            text: { key: 'test.done' },
+            consequence: { key: 'test.consequence' },
+            capability: 'run-code',
+            apply() {
+              runs += 1
+              return Promise.resolve({ value: input.label, patches: [] })
+            },
+          }
+        },
+      })
+      const pended = await h.domain.act('test.sensitive', { label: 'go' }, h.agent('ask'))
+      expect(pended).toMatchObject({ ok: false, status: 'pending' })
+      if (pended.ok || pended.status !== 'pending') throw new Error('expected pending')
+      const item = h.inbox.get(pended.itemId)
+      expect(item?.risk).toMatchObject({ level: 'medium', note: 'test.consequence' })
+      expect(item?.toolCall).toMatchObject({ toolName: 'run-code' })
+      h.inbox.settle(0, 'approved', { kind: 'human', principal: h.owner })
+      const settled = await h.domain.settlePending(pended.itemId, h.human(h.owner))
+      expect(settled).toMatchObject({ ok: true, value: 'go' })
+      const again = await h.domain.settlePending(pended.itemId, h.human(h.owner))
+      expect(again).toMatchObject({ ok: true, value: 'go' })
+      expect(runs).toBe(1)
+      expect(await h.domain.settlePending('nonexistent-item', h.human(h.owner))).toBeUndefined()
     } finally {
       await h.ctx.fiber.dispose()
     }

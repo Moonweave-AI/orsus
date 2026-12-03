@@ -7,9 +7,9 @@ import type {} from '@moonweaveai/dsh-client-ui-settings/client'
 import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
 import type {} from '@moonweaveai/dsh-client-ui-theme/client'
 import type {} from '@moonweaveai/dsh-client-ui-chat/client'
-import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
 import type {} from '@moonweaveai/dsh-api-remotes/client'
-import type { AccountView, AccountDetails, SignInAttemptId } from '@moonweaveai/dsh-cantilune-account/types'
+import type { AccountView, AccountDetails, ConfigureOAuthClientInput, SignInAttemptId } from '@moonweaveai/dsh-cantilune-account/types'
+import type { RemoteResult } from '@moonweaveai/dsh-api-remotes/client'
 import type {} from '@moonweaveai/dsh-api-session-controller/client'
 import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
 import type { HostObservable } from '@moonweaveai/dsh-client-ui-slots'
@@ -65,10 +65,19 @@ export function apply(ctx: Context): void {
     view: undefined, details: undefined, avatar: undefined, failed: false, loginVisible: false, desktopOnboardingVisible: desktop,
   }
   // Desktop main opens the authorization page natively; a plain browser opens it in a tab it owns.
-  const browser = new BrowserLogin(url => authorizeUrlWithTheme(url, ctx.theme.getTheme().active.colorScheme))
+  const browser = new BrowserLogin(
+    url => authorizeUrlWithTheme(url, ctx.theme.getTheme().active.colorScheme, snapshot.view?.links.usageUrl),
+  )
   ctx.effect(() => () => { browser.dispose() }, 'account: pending browser window')
   const listeners = new Set<() => void>()
   const publish = (value: AccountSnapshot) => { snapshot = value; for (const listener of listeners) listener() }
+  ctx.inject(['uiSpaceAccountProfile'], (scope) => {
+    const source = scope.get('uiSpaceAccountProfile') as HostObservable<NonNullable<AccountSnapshot['spaceProfile']> | null>
+    const sync = () => { publish({ ...snapshot, spaceProfile: source.getSnapshot() }) }
+    const stop = source.subscribe(sync)
+    sync()
+    return () => { stop(); publish({ ...snapshot, spaceProfile: null }) }
+  })
   ctx.inject(['conversation'], (scope) => {
     let release: (() => void) | undefined
     const sync = () => {
@@ -318,6 +327,53 @@ export function apply(ctx: Context): void {
         return result.value
       })
     },
+    async configureOAuthProvider(input) {
+      const accountRemote = ctx.remote.account as typeof ctx.remote.account & {
+        configureOAuthProvider?: (value: ConfigureOAuthClientInput) => Promise<RemoteResult<AccountView>>
+      }
+      if (accountRemote.configureOAuthProvider === undefined) throw new Error('account oauth configuration unavailable')
+      const result = await accountRemote.configureOAuthProvider(input)
+      if (!result.ok) throw new Error('account oauth configuration failed')
+    },
+    async configureAndStartOAuth(input, intent) {
+      const accountRemote = ctx.remote.account as typeof ctx.remote.account & {
+        configureOAuthProvider?: (value: ConfigureOAuthClientInput) => Promise<RemoteResult<AccountView>>
+        startDeviceFlow?: (target: 'github', id?: string) => Promise<RemoteResult<AccountView>>
+      }
+      const { configureOAuthProvider, startDeviceFlow } = accountRemote
+      if (configureOAuthProvider === undefined) throw new Error('account oauth configuration unavailable')
+      await begin(true, async (origin, source) => {
+        const saved = await configureOAuthProvider.call(accountRemote, input)
+        if (!saved.ok) throw new Error('account oauth configuration failed')
+        const started = input.provider === 'github'
+          && (input.clientSecret ?? '').trim() === ''
+          && startDeviceFlow !== undefined
+          ? await startDeviceFlow.call(accountRemote, 'github', input.clientId)
+          : await ctx.remote.account.startOAuth(client(), origin, source, input.provider, intent)
+        if (!started.ok) throw new Error('account provider sign-in failed')
+        return started.value
+      })
+    },
+    async signInWithVerifiedToken(provider, token) {
+      const accountRemote = ctx.remote.account as typeof ctx.remote.account & {
+        signInWithVerifiedToken?: (target: 'google' | 'github', value: string) => Promise<RemoteResult<AccountView>>
+      }
+      if (accountRemote.signInWithVerifiedToken === undefined) throw new Error('account verified token sign-in unavailable')
+      const result = await accountRemote.signInWithVerifiedToken(provider, token)
+      if (!result.ok) throw new Error('account verified token sign-in failed')
+    },
+    async startDeviceFlow(provider, clientId) {
+      const accountRemote = ctx.remote.account as typeof ctx.remote.account & {
+        startDeviceFlow?: (target: 'github', id?: string) => Promise<RemoteResult<AccountView>>
+      }
+      const { startDeviceFlow } = accountRemote
+      if (startDeviceFlow === undefined) throw new Error('account device flow unavailable')
+      await begin(true, async () => {
+        const result = await startDeviceFlow.call(accountRemote, provider, clientId)
+        if (!result.ok) throw new Error('account device flow failed')
+        return result.value
+      })
+    },
     async cancel(id) { const result = await ctx.remote.account.cancelSignIn(id); if (!result.ok) throw new Error('account cancel failed') },
     async hasRunningAccountTasks() {
       const result = await ctx.remote.account.hasRunningAccountTasks()
@@ -397,14 +453,8 @@ export function apply(ctx: Context): void {
       }),
     }, AccountPlatformHost))
   }
-  // The Customize page has no navigation row; the account menu opens it while its panel is registered.
-  const customize = (): Pick<AccountSectionInjected, 'openCustomize'> => {
-    const layout = ctx.get('layout')
-    return layout === undefined || !ctx.slots.entries('main').some(entry => entry.options.key === 'customize')
-      ? {} : { openCustomize: () => { layout.selectPanel('customize' as MainPanelId) } }
-  }
   ctx.slots.inject('settings.launcher', () => ctx.slots.register({
-    name: 'settings.launcher', locale: 'settings.account', inject: () => ({ ...operations, ...customize(), spaceName }),
+    name: 'settings.launcher', locale: 'settings.account', inject: () => ({ ...operations, spaceName }),
   }, AccountMenu))
   ctx.slots.inject('shell.notice', () => ctx.slots.register({
     name: 'shell.notice', id: 'account.expiry', locale: 'settings.account', inject: () => operations,

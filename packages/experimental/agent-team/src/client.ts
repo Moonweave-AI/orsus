@@ -1,11 +1,27 @@
-/** Client-safe Agent Teams roster and task views plus the `agentTeam` projection vocabulary. */
+/** Client-safe Agent Teams roster, task, and swarm telemetry views plus the `agentTeam` projection vocabulary. */
 
 export type {
+  OrgMemberIdentity,
+  SwarmAgentState,
+  SwarmContextPacket,
+  SwarmHandoffSnapshot,
+  SwarmInsightKind,
+  SwarmInsightSnapshot,
+  SwarmSpanKind,
+  SwarmSpanSnapshot,
+  SwarmSpanStatus,
+  SwarmStateTransitionSnapshot,
+  SwarmWaveSnapshot,
+  SwarmWaveStatus,
+  TeamHandoffId,
+  TeamInsightId,
   TeamMemberPhase,
   TeamMemberProjection,
   TeamMemberView,
   TeamProjection,
+  TeamSpanId,
   TeamTaskId,
   TeamTaskStatus,
   TeamTaskView,
+  TeamWaveId,
 } from './types.ts'

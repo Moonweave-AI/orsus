@@ -5,7 +5,7 @@ import { allowAllAccess, bindSnapshotSelector } from '@moonweaveai/dsh-client-te
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, within } from '@testing-library/react'
 import { StrictMode, useState, type ReactNode } from 'react'
-import { Sheet } from '@moonweaveai/dsh-client-ui-primitives'
+import { Sheet, lab } from '@moonweaveai/dsh-client-ui-primitives'
 import { AppFrame } from '../src/client/AppFrame.tsx'
 import type { AppFrameProps } from '../src/client/AppFrame.tsx'
 import type { MainPanelId, RightbarOwnerProps, SidebarOwnerProps } from '../src/client/index.ts'
@@ -116,6 +116,8 @@ function mountFrame(windowWidth = frameWidth, trail = new NavigationTrail(), mai
   const sidePeek = new SidePeekController(rightPanel, () => true)
   const useBreadcrumbs = bindSnapshotSelector(breadcrumbs.current)
   const useSidePeek = bindSnapshotSelector(sidePeek.view)
+  const localeStore = createSnapshotStore({ active: 'en' as 'en' | 'zh' })
+  const useLocale = bindSnapshotSelector(localeStore)
   const rightPanelHost = {
     occupied: () => rightPanel.holder() !== undefined,
     claim: (requestClose: () => boolean) => rightPanel.claim('sheet', requestClose),
@@ -141,6 +143,7 @@ function mountFrame(windowWidth = frameWidth, trail = new NavigationTrail(), mai
       getPanelTrailLabel={() => undefined}
       useBreadcrumbs={useBreadcrumbs}
       useSidePeek={useSidePeek}
+      useLocale={useLocale}
       backPeek={() => sidePeek.back()}
       closePeek={() => sidePeek.close()}
       expandPeek={() => sidePeek.expand()}
@@ -154,7 +157,7 @@ function mountFrame(windowWidth = frameWidth, trail = new NavigationTrail(), mai
   const utils = render(element())
   const frame = utils.container.firstElementChild as HTMLElement
   return {
-    ...utils, instance, frame, slotCalls, reconnectHost, breadcrumbs, rightPanel, sidePeek,
+    ...utils, instance, frame, slotCalls, reconnectHost, breadcrumbs, rightPanel, sidePeek, localeStore,
     rerenderFrame: () => { utils.rerender(element()) },
     rightOwner: () => slotCalls.findLast(c => c.key === 'rightbar')!.props as RightbarOwnerProps,
     sidebarOwner: () => slotCalls.findLast(c => c.key === 'sidebar')!.props as SidebarOwnerProps,
@@ -215,7 +218,8 @@ it('orders simultaneously committed native Sheets by nesting and cleans up their
   expect(mounted.queryByRole('dialog', { name: 'Child sheet' })).toBeNull()
   const parent = within(mounted.getByRole('dialog', { name: 'Parent sheet' }))
   expect(parent.queryByRole('button', { name: 'Child sheet' })).toBeNull()
-  expect(parent.getByRole('navigation').querySelector('[aria-current="page"]')?.textContent).toBe('Parent sheet')
+  expect(parent.queryByRole('navigation')).toBeNull()
+  expect(parent.getByRole('heading', { name: 'Parent sheet' })).toBeDefined()
   fireEvent.click(parent.getByRole('button', { name: 'Open child' }))
   fireEvent.click(within(mounted.getByRole('dialog', { name: 'Child sheet' })).getByRole('button', { name: 'Close child' }))
   fireEvent.click(parent.getByRole('button', { name: 'Close parent' }))
@@ -371,8 +375,8 @@ describe('AppFrame', () => {
 
   it('renders owner props for the default sidebar and prospective right panel', () => {
     const { frame, rightOwner, sidebarOwner, slotCalls } = mountFrame()
-    expect(tracks(frame)).toEqual([256, 0])
-    expect(sidebarOwner()).toEqual({ collapsed: false, width: 256 })
+    expect(tracks(frame)).toEqual([248, 0])
+    expect(sidebarOwner()).toEqual({ collapsed: false, width: 248 })
     expect(rightOwner()).toEqual({ width: 520, viewportWidth: 1920, canShow: true })
     expect(slotCalls.find(c => c.key === 'main')).toEqual({ key: 'main', props: {}, options: { entryKey: 'conversation' } })
   })
@@ -384,7 +388,7 @@ describe('AppFrame', () => {
     expect(getByTestId('sidebar-content')).toBeTruthy()
     expect(getByTestId('rightbar-content')).toBeTruthy()
     expect(getByTestId('shell.bottom-content').parentElement?.hasAttribute('data-shell-bottom')).toBe(true)
-    expect(tracks(frame)).toEqual([256, 0])
+    expect(tracks(frame)).toEqual([248, 0])
   })
 
   it('renders both occupants before workspace baselines settle', () => {
@@ -450,7 +454,7 @@ describe('AppFrame', () => {
       expect(getByTestId('main-content').getAttribute('data-entry-key')).toBe(panelId ?? 'conversation')
       expect(instance.getSnapshot().panelInfo).toEqual({ activePanelId: panelId })
       expect(instance.getSnapshot().layoutInfo).toBe(layoutInfo)
-      expect(tracks(frame)).toEqual([256, 0])
+      expect(tracks(frame)).toEqual([248, 0])
       expect(selectedSession).toBe(sessionId)
       expect(document.title).toBe(panelId === null ? 'Session title — Cantilune' : 'Cantilune')
     }
@@ -462,9 +466,9 @@ describe('AppFrame normal width concessions', () => {
     frameWidth = 1440
     const { frame, instance, rightOwner } = mountFrame(1920)
     expect(instance.getSnapshot().layoutInfo.viewportWidth).toBe(1440)
-    expect(rightOwner()).toEqual({ width: 426, viewportWidth: 1440, canShow: true })
+    expect(rightOwner()).toEqual({ width: 429, viewportWidth: 1440, canShow: true })
     act(() => { instance.actions.openRightbar(true, false) })
-    expect(tracks(frame)).toEqual([256, 426])
+    expect(tracks(frame)).toEqual([248, 429])
     expect(instance.getSnapshot().layoutInfo.rightbar).toBeNull()
     resize(1000)
     expect(rightOwner().width).toBe(360)
@@ -584,9 +588,9 @@ describe('AppFrame right panel presentation', () => {
   it('releases the fullscreen track with the instant marker while clearing fullscreen', () => {
     const { frame, instance } = mountFrame()
     act(() => { instance.actions.openRightbar(true, true) })
-    expect(tracks(frame)).toEqual([256, 520])
+    expect(tracks(frame)).toEqual([248, 520])
     act(() => { instance.actions.closeRightbar() })
-    expect(tracks(frame)).toEqual([256, 0])
+    expect(tracks(frame)).toEqual([248, 0])
     expect(frame.dataset.rightbarFullscreen).toBeUndefined()
     expect(frame.dataset.rightbarInstant).toBe('true')
     expect(frame.querySelector('[data-side="rightbar"]')).toBeNull()
@@ -598,11 +602,11 @@ describe('AppFrame right panel presentation', () => {
     const { frame, instance } = mountFrame()
     act(() => { instance.actions.openRightbar(true, true) })
     act(() => { instance.actions.openRightbar(true, false) })
-    expect(tracks(frame)).toEqual([256, 520])
+    expect(tracks(frame)).toEqual([248, 520])
     expect(frame.dataset.rightbarFullscreen).toBeUndefined()
     expect(frame.dataset.rightbarInstant).toBe('true')
     act(() => { instance.actions.closeRightbar() })
-    expect(tracks(frame)).toEqual([256, 0])
+    expect(tracks(frame)).toEqual([248, 0])
     expect(frame.dataset.rightbarFullscreen).toBeUndefined()
     expect(frame.dataset.rightbarInstant).toBeUndefined()
   })
@@ -678,33 +682,33 @@ describe('AppFrame right panel presentation', () => {
   it('preserves normal tracks through fullscreen and hides the outer resize handle', () => {
     const { frame, instance, rightOwner } = mountFrame()
     act(() => { instance.actions.openRightbar(true, false) })
-    expect(tracks(frame)).toEqual([256, 520])
+    expect(tracks(frame)).toEqual([248, 520])
     expect(handleFor(frame, 'rightbar').style.left).toBe('1400px')
     act(() => { instance.actions.openRightbar(true, true) })
-    expect(tracks(frame)).toEqual([256, 520])
+    expect(tracks(frame)).toEqual([248, 520])
     expect(rightOwner().width).toBe(520)
     expect(frame.dataset.rightbarFullscreen).toBe('true')
     expect(frame.querySelector('[data-side="rightbar"]')).toBeNull()
     act(() => { instance.actions.openRightbar(true, false) })
-    expect(tracks(frame)).toEqual([256, 520])
+    expect(tracks(frame)).toEqual([248, 520])
     expect(handleFor(frame, 'rightbar').style.left).toBe('1400px')
     expect(frame.dataset.rightbarFullscreen).toBeUndefined()
     act(() => { instance.actions.closeRightbar() })
-    expect(tracks(frame)).toEqual([256, 0])
+    expect(tracks(frame)).toEqual([248, 0])
     expect(frame.querySelector('[data-side="rightbar"]')).toBeNull()
     expect(frame.dataset.rightbarFullscreen).toBeUndefined()
   })
 
   it('inserts a fullscreen track and its transition-suppression marker in the same render', () => {
     const { frame, instance } = mountFrame()
-    expect(tracks(frame)).toEqual([256, 0])
+    expect(tracks(frame)).toEqual([248, 0])
     expect(frame.dataset.rightbarFullscreen).toBeUndefined()
     act(() => { instance.actions.openRightbar(true, true) })
-    expect(tracks(frame)).toEqual([256, 520])
+    expect(tracks(frame)).toEqual([248, 520])
     expect(frame.dataset.rightbarFullscreen).toBe('true')
     expect(frame.querySelector('[data-side="rightbar"]')).toBeNull()
     act(() => { instance.actions.openRightbar(true, false) })
-    expect(tracks(frame)).toEqual([256, 520])
+    expect(tracks(frame)).toEqual([248, 520])
     expect(frame.dataset.rightbarFullscreen).toBeUndefined()
   })
 
@@ -722,11 +726,11 @@ describe('AppFrame right panel presentation', () => {
     const { frame, instance, rightOwner } = mountFrame()
     act(() => { instance.actions.setRightbar(864); instance.actions.openRightbar(false, false) })
     resize(1100)
-    expect(tracks(frame)).toEqual([256, 0])
-    expect(rightOwner().width).toBe(444)
-    drag(handleFor(frame, 'rightbar'), 656, 666)
-    expect(instance.getSnapshot().layoutInfo.rightbar).toBe(434)
-    expect(rightOwner().width).toBe(434)
+    expect(tracks(frame)).toEqual([248, 0])
+    expect(rightOwner().width).toBe(452)
+    drag(handleFor(frame, 'rightbar'), 648, 658)
+    expect(instance.getSnapshot().layoutInfo.rightbar).toBe(442)
+    expect(rightOwner().width).toBe(442)
     expect(tracks(frame)[1]).toBe(0)
   })
 })
@@ -735,7 +739,7 @@ describe('AppFrame pointer resizing', () => {
   it('updates columns during the gesture and freezes the drag-start width', () => {
     const { frame, instance } = mountFrame()
     const handle = handleFor(frame, 'sidebar')
-    pointer(handle, 'pointerdown', 256)
+    pointer(handle, 'pointerdown', 248)
     expect(frame.dataset.dragging).toBe('true')
     pointer(handle, 'pointermove', 320)
     pointer(handle, 'pointermove', 340)
@@ -756,14 +760,14 @@ describe('AppFrame pointer resizing', () => {
     act(() => { instance.actions.setRightbar(864); instance.actions.openRightbar(true, false) })
     resize(1100)
     const handle = handleFor(frame, 'rightbar')
-    expect(rightOwner().width).toBe(444)
+    expect(rightOwner().width).toBe(452)
     expect(tracks(frame)[1]).toBe(770)
-    expect(handle.style.left).toBe('656px')
-    drag(handle, 656, 666)
-    expect(instance.getSnapshot().layoutInfo.rightbar).toBe(434)
-    expect(rightOwner().width).toBe(434)
-    expect(tracks(frame)[1]).toBe(434)
-    expect(handle.style.left).toBe('666px')
+    expect(handle.style.left).toBe('648px')
+    drag(handle, 648, 658)
+    expect(instance.getSnapshot().layoutInfo.rightbar).toBe(442)
+    expect(rightOwner().width).toBe(442)
+    expect(tracks(frame)[1]).toBe(442)
+    expect(handle.style.left).toBe('658px')
   })
 
   it('widens to the 70% limit and shrinks to 300px through pointer input', () => {
@@ -781,7 +785,7 @@ describe('AppFrame pointer resizing', () => {
   it('commits the pointerup coordinate and cancels its pending animation frame', () => {
     const { frame, instance } = mountFrame()
     const handle = handleFor(frame, 'sidebar')
-    pointer(handle, 'pointerdown', 256)
+    pointer(handle, 'pointerdown', 248)
     pointer(handle, 'pointermove', 320)
     pointer(handle, 'pointerup', 360)
     expect(instance.getSnapshot().layoutInfo.sidebar).toBe(360)
@@ -798,12 +802,12 @@ describe('AppFrame pointer resizing', () => {
     pointer(handle, 'pointercancel', 500, 9)
     pointer(handle, 'pointerdown', 500, 9, 2)
     expect(frame.dataset.dragging).toBeUndefined()
-    pointer(handle, 'pointerdown', 256)
+    pointer(handle, 'pointerdown', 248)
     pointer(handle, 'pointerdown', 500, 9)
     pointer(handle, 'pointermove', 500, 9)
     pointer(handle, 'pointerup', 500, 9)
     expect(animationFrames.size).toBe(0)
-    expect(instance.getSnapshot().layoutInfo.sidebar).toBe(256)
+    expect(instance.getSnapshot().layoutInfo.sidebar).toBe(248)
     pointer(handle, 'pointerup', 300)
     expect(instance.getSnapshot().layoutInfo.sidebar).toBe(300)
   })
@@ -811,12 +815,12 @@ describe('AppFrame pointer resizing', () => {
   it.each(['pointercancel', 'lostpointercapture'])('ends %s without committing queued motion', (event) => {
     const { frame, instance } = mountFrame()
     const handle = handleFor(frame, 'sidebar')
-    pointer(handle, 'pointerdown', 256)
+    pointer(handle, 'pointerdown', 248)
     pointer(handle, 'pointermove', 340)
     if (event === 'lostpointercapture') handle.releasePointerCapture(1)
     pointer(handle, event, 340)
     act(flushFrames)
-    expect(instance.getSnapshot().layoutInfo.sidebar).toBe(256)
+    expect(instance.getSnapshot().layoutInfo.sidebar).toBe(248)
     expect(animationFrames.size).toBe(0)
     expect(frame.dataset.dragging).toBeUndefined()
     expect(handle.hasPointerCapture(1)).toBe(false)
@@ -885,7 +889,7 @@ describe('AppFrame frame measurement lifecycle', () => {
 
 it('seats the top-bar actions in the breadcrumb row, and in an empty top bar for a page without a path', () => {
   const mounted = mountFrame()
-  // The Conversation has its own header, so no top-bar actions.
+  // Conversation owns its own Row-1 header so no empty top bar renders above it.
   expect(mounted.container.querySelector('[data-shell-trail-actions]')).toBeNull()
   act(() => { mounted.instance.actions.selectPanel('work' as MainPanelId) })
   const empty = mounted.container.querySelector('[data-shell-trail-actions]')
@@ -904,4 +908,61 @@ it('keeps the top-bar actions beside a history trail', () => {
   const mounted = mountFrame(frameWidth, trail)
   act(() => { mounted.instance.actions.selectPanel('work' as MainPanelId) })
   expect(mounted.getByRole('navigation', { name: 'trail.label' }).querySelector('[data-shell-trail-actions]')).toBeTruthy()
+})
+
+it('syncs LabCopyContext to the active locale and hosts the shared Lab toast stack', () => {
+  vi.useFakeTimers()
+  try {
+    const onUndo = vi.fn()
+    function LabConsumer() {
+      const copy = lab.useLabCopy()
+      const push = lab.useLabToast()
+      return (
+        <div>
+          <span data-testid="lab-close-copy">{copy.close}</span>
+          <button type="button" onClick={() => { push({ v: 'success', title: 'Saved item', desc: 'Details', action: 'Undo', onAction: onUndo }) }}>Push success</button>
+          <button type="button" onClick={() => { push({ v: 'error', title: 'Failed item' }) }}>Push error</button>
+          <button type="button" onClick={() => { push({ v: 'warning', title: 'Warn item' }) }}>Push warning</button>
+          <button type="button" onClick={() => { push({ v: 'info', title: 'Info item' }) }}>Push info</button>
+          <button type="button" onClick={() => { push({ v: 'loading', title: 'Loading item' }) }}>Push loading</button>
+        </div>
+      )
+    }
+    const mounted = mountFrame(frameWidth, undefined, <LabConsumer />)
+    expect(mounted.getByTestId('lab-close-copy').textContent).toBe(lab.en.close)
+    act(() => { mounted.localeStore.set({ active: 'zh' }) })
+    expect(mounted.getByTestId('lab-close-copy').textContent).toBe(lab.zh.close)
+    act(() => { mounted.localeStore.set({ active: 'en' }) })
+
+    fireEvent.click(mounted.getByRole('button', { name: 'Push success' }))
+    expect(mounted.getByRole('status').textContent).toContain('Saved item')
+    expect(mounted.getByRole('status').textContent).toContain('Details')
+    fireEvent.click(mounted.getByRole('button', { name: 'Undo' }))
+    expect(onUndo).toHaveBeenCalledOnce()
+    expect(mounted.queryByRole('status')).toBeNull()
+
+    fireEvent.click(mounted.getByRole('button', { name: 'Push warning' }))
+    expect(mounted.getByRole('status').textContent).toContain('Warn item')
+    act(() => { vi.advanceTimersByTime(4000) })
+    expect(mounted.queryByRole('status')).toBeNull()
+
+    fireEvent.click(mounted.getByRole('button', { name: 'Push info' }))
+    fireEvent.click(mounted.getByRole('button', { name: 'Push loading' }))
+    fireEvent.click(mounted.getByRole('button', { name: 'Push error' }))
+    expect(mounted.getByRole('alert').textContent).toContain('Failed item')
+    const closeButtons = mounted.getAllByRole('button', { name: lab.en.close })
+    fireEvent.click(closeButtons.at(-1)!)
+    expect(mounted.queryByRole('alert')).toBeNull()
+
+    const swipeWrapper = mounted.getAllByRole('status').at(-1)!.parentElement!
+    fireEvent.pointerDown(swipeWrapper, { pointerId: 1, clientX: 0 })
+    fireEvent.pointerMove(swipeWrapper, { pointerId: 1, clientX: 120 })
+    fireEvent.pointerUp(swipeWrapper, { pointerId: 1, clientX: 120 })
+    act(() => { vi.advanceTimersByTime(200) })
+    expect(mounted.getAllByRole('status')).toHaveLength(1)
+
+    mounted.unmount()
+  } finally {
+    vi.useRealTimers()
+  }
 })

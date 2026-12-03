@@ -63,15 +63,15 @@ describe('Work breadcrumbs', () => {
     const select = vi.fn<(changes: Partial<TeamWorkbenchSelection>) => void>()
     const path = workBreadcrumbs({ screen: source, t, subscribeLocale: () => () => {}, select })
     const labels = () => path.source.getSnapshot().map(crumb => crumb.label)
-    expect(labels()).toEqual(['Team features', 'Projects & tasks', 'Projects', 'Main', 'Check totals'])
+    expect(labels()).toEqual(['Projects & tasks', 'Projects', 'Main', 'Check totals'])
     for (const crumb of path.source.getSnapshot()) void crumb.select?.()
     expect(select.mock.calls.map(([changes]) => changes)).toEqual([
       { projectId: null, taskId: null, trash: false }, { mode: 'projects', projectId: null, taskId: null }, { taskId: null },
     ])
     source.set(screenOf({}, { mode: 'tasks', trash: true, taskId: null }))
-    expect(labels()).toEqual(['Team features', 'Projects & tasks', 'Trash'])
+    expect(labels()).toEqual(['Projects & tasks', 'Trash'])
     source.set(screenOf({ accessStale: true }, { mode: 'projects', projectId: 'main', taskId: 'task' }))
-    expect(labels()).toEqual(['Team features', 'Projects & tasks', 'Projects'])
+    expect(labels()).toEqual(['Projects & tasks', 'Projects'])
     source.set(screenOf({ spaceId: null }))
     expect(labels()).toEqual([])
     path.dispose()

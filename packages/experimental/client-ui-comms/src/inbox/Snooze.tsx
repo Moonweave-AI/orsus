@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { lab, IconAlarmClockOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
+import { Dialog, lab, IconAlarmClockOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
 import { snoozePresets, type InboxTranslate } from './model.ts'
 import css from './Inbox.module.css'
 
@@ -21,17 +21,15 @@ function localInputValue(at: number): string {
 }
 
 /**
- * Snooze picker: preset times plus a date and time field that rejects times that are not in the future.
+ * Snooze picker: Lab menu with presets plus a modal dialog for custom date and time.
  * @param props - clock, trigger label, translate, and the snooze callback.
- * @returns the trigger with its popup.
+ * @returns the trigger with its menu and custom-time dialog.
  */
 export function SnoozeMenu({ now, label, t, onSnooze }: SnoozeMenuProps) {
-  const [open, setOpen] = useState(false)
   const [custom, setCustom] = useState(false)
   const [value, setValue] = useState('')
   const [error, setError] = useState<string>()
   const choose = (until: number): void => {
-    setOpen(false)
     setCustom(false)
     onSnooze(until)
   }
@@ -41,31 +39,48 @@ export function SnoozeMenu({ now, label, t, onSnooze }: SnoozeMenuProps) {
     if (at <= now) { setError(t('pickATimeInThe')); return }
     choose(at)
   }
+  const presets = snoozePresets(now, t)
+  const items: lab.MenuEntry[] = [
+    { type: 'label', label: t('remindMe') },
+    ...presets.map((preset, idx): lab.MenuEntry => ({
+      id: preset.id,
+      label: preset.label,
+      ...(idx === 0 ? { shortcut: 'H' } : {}),
+      onSelect: () => { choose(preset.until) },
+    })),
+    { type: 'sep' },
+    {
+      id: 'custom',
+      label: t('pickDateAndTime'),
+      onSelect: () => {
+        setValue(localInputValue(now + 86_400_000))
+        setError(undefined)
+        setCustom(true)
+      },
+    },
+  ]
   return (
     <span className={css.snooze}>
-      <lab.IconButton icon={IconAlarmClockOutlineRegular} label={label} size="xs" aria-expanded={open}
-        onClick={() => { setOpen(!open); setCustom(false) }} />
-      {open && (
-        <div className={css.snoozePop} role="menu" aria-label={label}>
-          <div className={css.snoozeHead}>{t('remindMe')}</div>
-          {snoozePresets(now, t).map(preset => (
-            <button key={preset.id} type="button" role="menuitem" className={css.menuItem}
-              onClick={() => { choose(preset.until) }}>{preset.label}</button>
-          ))}
-          <button type="button" role="menuitem" className={css.menuItem}
-            onClick={() => { setValue(localInputValue(now + 86_400_000)); setError(undefined); setCustom(true) }}>
-            {t('pickDateAndTime')}
-          </button>
-          {custom && (
-            <form className={css.snoozeCustom} onSubmit={(event) => { event.preventDefault(); apply() }}>
-              <lab.Field label={t('remindMeAt')} {...(error === undefined ? {} : { error })}>
-                <input className={css.dateInput} type="datetime-local" value={value}
-                  onChange={(event) => { setValue(event.target.value); setError(undefined) }} />
-              </lab.Field>
-              <lab.Button size="sm" v="primary" type="submit">{t('snooze')}</lab.Button>
-            </form>
-          )}
-        </div>
+      <lab.Menu align="end" width={224} label={label} items={items}
+        trigger={menu => (
+          <lab.IconButton ref={menu.ref} icon={IconAlarmClockOutlineRegular} label={label} size="xs"
+            aria-expanded={menu['aria-expanded']} onClick={menu.onClick} />
+        )} />
+      {custom && (
+        <Dialog size="sm" title={t('pickDateAndTime')} closeLabel={t('close')} onClose={() => { setCustom(false) }}
+          footer={(
+            <>
+              <lab.Button size="sm" v="ghost" onClick={() => { setCustom(false) }}>{t('cancel')}</lab.Button>
+              <lab.Button size="sm" v="primary" onClick={apply}>{t('snooze')}</lab.Button>
+            </>
+          )}>
+          <form className={css.snoozeCustom} onSubmit={(event) => { event.preventDefault(); apply() }}>
+            <lab.Field label={t('remindMeAt')} {...(error === undefined ? {} : { error })}>
+              <input className={css.dateInput} type="datetime-local" value={value}
+                onChange={(event) => { setValue(event.target.value); setError(undefined) }} />
+            </lab.Field>
+          </form>
+        </Dialog>
       )}
     </span>
   )

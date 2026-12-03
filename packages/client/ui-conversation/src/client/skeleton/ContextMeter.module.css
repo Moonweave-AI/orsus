@@ -1,7 +1,8 @@
-/* Context-occupancy control below the composer plus its click-open breakdown
+/* Context-occupancy control in the session header plus its click-open breakdown
    panel (menu surface: elevation-prominent). */
 
 .root {
+  position: relative;
   display: inline-flex;
   flex: none;
 }
@@ -11,15 +12,17 @@
   align-items: center;
   gap: 6px;
   flex: none;
-  padding: 1px 8px;
+  height: 28px;
+  padding: 0 8px;
   border: none;
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--dsw-radius-6);
   background: transparent;
   color: var(--dsw-alias-label-tertiary);
   font-family: inherit;
-  font-size: var(--dsh-content-font-size-secondary, 13px);
+  font-size: var(--dsw-font-size-12);
+  font-weight: var(--dsw-font-weight-medium);
   font-variant-numeric: tabular-nums;
-  line-height: calc(20px + var(--dsh-content-font-delta-secondary, 0px));
+  line-height: var(--dsw-leading-16);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -45,6 +48,10 @@
 
 .panel {
   position: fixed;
+  top: calc(100% + 6px);
+  bottom: auto;
+  right: 0;
+  left: auto;
   z-index: 1100;
   box-sizing: border-box;
   width: min(264px, calc(100vw - 24px));

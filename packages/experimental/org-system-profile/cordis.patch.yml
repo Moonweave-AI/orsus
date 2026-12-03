@@ -91,6 +91,16 @@
             config:
               allowParallelInProgress: false
 
+    # ── durable SQLite storage & plugin market ──────────────────────────────
+    - id: storage-sqlite
+      name: '@moonweaveai/dsh-storage-sqlite'
+      config:
+        path: !!js dshHomePath('storages', 'cantilune.sqlite')
+
+    - id: plugin-market
+      name: '@moonweaveai/dsh-plugin-market'
+      disabled: !!js "!ctx.get('profileContext')"
+
     # ── organization services ───────────────────────────────────────────────
     - id: org
       name: '@moonweaveai/dsh-experimental-org'
@@ -118,7 +128,7 @@
     - id: duty
       name: '@moonweaveai/dsh-experimental-duty'
       config:
-        triageModel: !!js process.env.DSH_ORG_TRIAGE_MODEL || 'cantilune-official/deepseek-flash'
+        triageModel: !!js process.env.DSH_ORG_TRIAGE_MODEL || ''
         heartbeatMinutes: 60
         heartbeatJitterMinutes: 5
         globalDailyActivationCap: 100
@@ -216,8 +226,56 @@
 
     - id: client-ui-files
       name: '@moonweaveai/dsh-experimental-client-ui-files'
+
+    - id: client-ui-session-workbench
+      name: '@moonweaveai/dsh-experimental-client-ui-session-workbench'
+
     # Goals needs the Space it works in.
     - id: client-ui-goals-dashboards
       name: '@moonweaveai/dsh-experimental-client-ui-goals-dashboards'
       config:
         spaceId: !!js "process.env.DSH_ORG_SPACE_ID || '$local'"
+
+    # ── multi-agent swarm orchestration & workbench ─────────────────────────
+    - id: agent-team
+      name: '@moonweaveai/dsh-experimental-agent-team'
+      config:
+        maxMembers: 16
+        maxTasks: 256
+        maxMessageBytes: 65536
+        disposalTimeoutMs: 5000
+
+    - id: tool-agent-team
+      name: '@moonweaveai/dsh-experimental-tool-agent-team'
+      config:
+        freshProvider: spawn
+        forkProvider: fork
+
+    - id: ui-agent-team
+      name: '@moonweaveai/dsh-experimental-client-ui-agent-team'
+
+- id: storage-domain
+  config:
+    backend: sqlite
+- id: ui-sidebar-browser
+  disabled: false
+- id: ui-agent-preset
+  disabled: true
+- id: ui-trajectory
+  disabled: true
+- id: ui-open-in-app
+  disabled: true
+- id: ui-schedule
+  disabled: true
+- id: ui-plan
+  disabled: true
+- id: session-log-download
+  disabled: true
+- id: tool-subagent-control
+  disabled: true
+- id: tool-subagent-list-agents
+  disabled: true
+- id: tool-subagent
+  disabled: true
+- id: tool-subagent-fork
+  disabled: true

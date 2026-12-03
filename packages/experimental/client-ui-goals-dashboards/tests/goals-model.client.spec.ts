@@ -1,6 +1,11 @@
 /** Pure view model of the Goals page. */
 import { describe, expect, it } from 'vitest'
-import { daysLeft, goalFraction, goalHealth, isLive, keyResultFraction, reasonKey } from '../src/goals/model.ts'
+import {
+  agoText, daysLeft, fmtNumber, fmtShortDate, goalFraction, goalHealth, isLive, isoDateOf, keyResultFraction,
+  reasonKey,
+} from '../src/goals/model.ts'
+import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
+import { en } from '../src/goals/locales.ts'
 
 const kr = (start: number, current: number, target: number) => ({ start, current, target })
 
@@ -22,10 +27,28 @@ describe('goal progress', () => {
 })
 
 describe('goal health and time', () => {
-  it('derives done from the state and otherwise uses the assessment', () => {
+  it('derives done from the state, otherwise uses confidence or latest non-draft check-in', () => {
     expect(goalHealth({ state: 'achieved', confidence: 'off' })).toBe('done')
     expect(goalHealth({ state: 'active', confidence: 'risk' })).toBe('risk')
+    expect(goalHealth({
+      state: 'active',
+      checkins: [{ draft: true, health: 'off' }, { health: 'risk' }],
+    })).toBe('risk')
+    expect(goalHealth({ state: 'active', checkins: [{ draft: true, health: 'off' }] })).toBe('on')
     expect(goalHealth({ state: 'active' })).toBe('on')
+  })
+
+  it('formats numbers, dates, and relative ages', () => {
+    const t = makeTranslate(en)
+    const now = Date.UTC(2026, 11, 15, 12, 0)
+    expect(fmtNumber(10)).toBe('10')
+    expect(fmtNumber(34.56)).toBe('34.6')
+    expect(isoDateOf(Date.UTC(2026, 11, 31))).toBe('2026-12-31')
+    expect(fmtShortDate(Date.UTC(2026, 11, 31), 'en-US')).toContain('31')
+    expect(agoText(t, now - 10_000, now)).toBe(en['ago.now'])
+    expect(agoText(t, now - 5 * 60_000, now)).toBe('5 min ago')
+    expect(agoText(t, now - 3 * 3_600_000, now)).toBe('3 h ago')
+    expect(agoText(t, now - 50 * 3_600_000, now)).toBe('2 d ago')
   })
 
   it('counts days up and goes negative after the end', () => {

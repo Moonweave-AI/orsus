@@ -262,8 +262,9 @@ export interface HumanInboxItem {
   /** Actions a human can run from an `alert` item. */
   readonly actions?: readonly InboxAction[] | undefined
   /**
-   * Set on an `approval` or `question` item that mirrors a request answered in an ordinary Session.
-   * The Session's own answerer decides it; {@link HumanInboxService.decide} refuses it.
+   * Set on an `approval` or `question` item that mirrors a request in an ordinary Session.
+   * A mirrored approval may be decided either in the Session or from the Inbox, keeping both in sync;
+   * a mirrored question is answered through {@link HumanInboxService.answerQuestion} or in the Session.
    */
   readonly mirrored?: boolean | undefined
 }

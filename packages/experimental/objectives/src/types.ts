@@ -133,12 +133,14 @@ export interface ObjectivePeriod {
 /** One node of the objective tree. */
 export interface Objective {
   readonly id: ObjectiveId
+  /** Space that owns this objective; absent on legacy records created before per-Space scoping. */
+  readonly spaceId?: string | undefined
   /** Parent objective. Absent for a top-level objective. */
   readonly parent?: ObjectiveId | undefined
   readonly title: string
   /** Free-text explanation of the aim. Absent when none was written. */
   readonly description?: string | undefined
-  readonly owner: ObjectiveOwner
+  readonly owner: ObjectiveOwner | null
   /** Members who contribute besides the owner, each listed once. Absent when there are none. */
   readonly participants?: readonly MemberRef[] | undefined
   /** Space projects this objective is linked to, each listed once. Absent when there are none. */
@@ -162,11 +164,13 @@ export interface Objective {
 
 /** Fields a caller supplies to create an objective. */
 export interface NewObjective {
+  /** Space that owns this objective. */
+  readonly spaceId?: string | undefined
   readonly parent?: ObjectiveId | undefined
   readonly title: string
   /** Free-text explanation of the aim. A blank description is not stored. */
   readonly description?: string | undefined
-  readonly owner: ObjectiveOwner
+  readonly owner: ObjectiveOwner | null
   /** Contributing members. The service drops repeats and the owner. */
   readonly participants?: readonly MemberRef[] | undefined
   /** Linked Space projects. The service drops repeats. */
@@ -185,7 +189,7 @@ export interface ObjectivePatch {
   readonly title?: string
   /** Supply null or blank text to clear the description. */
   readonly description?: string | null
-  readonly owner?: ObjectiveOwner
+  readonly owner?: ObjectiveOwner | null
   /** Replaces the whole list; an empty list clears it. The service drops repeats and the owner. */
   readonly participants?: readonly MemberRef[]
   /** Replaces the whole list of linked projects; an empty list clears it. The service drops repeats. */

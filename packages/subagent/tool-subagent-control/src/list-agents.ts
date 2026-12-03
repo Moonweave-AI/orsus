@@ -83,7 +83,7 @@ function project(
  * @param ctx - context carrying the tool registry, subagent service, and live Agent registry.
  */
 export function apply(ctx: Context): void {
-  ctx.tools.register(defineTool({
+  const listAgentsTool = defineTool({
     name: 'list_agents',
     description:
       'List subagents you started, with their ids, labels, and status. '
@@ -174,5 +174,7 @@ export function apply(ctx: Context): void {
           return assertNever(request.scope, 'list_agents scope')
       }
     },
-  }))
+  })
+  ctx.tools.register(listAgentsTool)
+  ctx.tools.attestEffect(listAgentsTool, { plugin: '@moonweaveai/dsh-tool-subagent-control', effect: 'read' })
 }

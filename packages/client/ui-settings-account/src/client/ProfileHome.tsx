@@ -1,6 +1,6 @@
 /** Centered account identity, lifetime totals, and the token activity heatmap. */
 import { useEffect, useRef, useState, type ChangeEvent, type PointerEvent as ReactPointerEvent } from 'react'
-import { Button, Modal } from '@moonweaveai/dsh-client-ui-primitives'
+import { Avatar, Button, Modal, lab } from '@moonweaveai/dsh-client-ui-primitives'
 import type { AccountKey } from './locales.ts'
 import type { AccountAvatarSnapshot } from './account-avatar.ts'
 import { AccountAvatar } from './AccountAvatar.tsx'
@@ -21,8 +21,101 @@ const FRAME = 240
 type Heat = 'day' | 'week' | 'total'
 interface Tip { label: string; tokens: string }
 
-/** @param props - profile, picture, and the usage report loader. @returns the account home. */
-export function ProfileHome({ loadUsage, name, contact, avatar, avatarFailed, updateProfile, t }: {
+/** Optional Space member identity displayed in Account settings. */
+export interface SpaceMemberProfile {
+  /** Member display name. */
+  readonly name: string
+  /** Member email address. */
+  readonly email: string
+  /** Whether the email address is verified. */
+  readonly verified?: boolean
+  /** Localized Space role label (for example Owner, Admin, Member). */
+  readonly role: string
+  /** Update the member's display name. */
+  readonly onRename?: (name: string) => void
+  /** Sign out of the current device. */
+  readonly onSignOut?: () => void
+}
+
+/**
+ * Space member profile card showing avatar, editable display name, verified email, role badge, and sign-out action.
+ * @param props - Space member identity and localized copy.
+ * @returns Space member profile card.
+ */
+export function SpaceMemberProfileCard({ member, t }: {
+  readonly member: SpaceMemberProfile
+  readonly t: (key: AccountKey) => string
+}) {
+  const [draft, setDraft] = useState(member.name)
+  useEffect(() => { setDraft(member.name) }, [member.name])
+  const commit = () => {
+    const next = draft.trim()
+    if (member.onRename === undefined || next === '' || next === member.name) return
+    member.onRename(next)
+  }
+  return <div className={css.spaceCard}>
+    <div className={css.spaceHeader}>
+      <Avatar kind="human" name={member.name} size={40} />
+      <div className={css.spaceMeta}>
+        <span className={css.spaceName}>{member.name}</span>
+        <span className={css.spaceEmail}>{member.email}</span>
+      </div>
+    </div>
+    <div className={css.spaceGroup}>
+      <h3 className={css.spaceGroupTitle}>{t('profileGroup')}</h3>
+      <div className={css.spaceRows}>
+        <div className={css.spaceRow}>
+          <div className={css.spaceRowCopy}>
+            <span className={css.spaceRowLabel}>{t('displayName')}</span>
+            <span className={css.spaceRowDesc}>{t('displayNameDesc')}</span>
+          </div>
+          <input
+            type="text"
+            className={css.spaceInput}
+            aria-label={t('displayName')}
+            maxLength={40}
+            value={draft}
+            onChange={(event) => { setDraft(event.target.value) }}
+            onBlur={commit}
+            onKeyDown={(event) => { if (event.key === 'Enter') commit() }}
+          />
+        </div>
+        <div className={css.spaceRow}>
+          <div className={css.spaceRowCopy}>
+            <span className={css.spaceRowLabel}>{t('email')}</span>
+            <span className={css.spaceRowDesc}>{t('emailDesc')}</span>
+          </div>
+          <div className={css.spaceRowControl}>
+            <span className={css.spaceValue}>{member.email}</span>
+            {member.verified !== false && <lab.Badge v="success">{t('verified')}</lab.Badge>}
+          </div>
+        </div>
+        <div className={css.spaceRow}>
+          <div className={css.spaceRowCopy}>
+            <span className={css.spaceRowLabel}>{t('spaceRole')}</span>
+            <span className={css.spaceRowDesc}>{t('spaceRoleDesc')}</span>
+          </div>
+          <lab.Badge>{member.role}</lab.Badge>
+        </div>
+      </div>
+    </div>
+    {member.onSignOut !== undefined && <div className={css.spaceGroup}>
+      <h3 className={css.spaceGroupTitle}>{t('signInGroup')}</h3>
+      <div className={css.spaceRows}>
+        <div className={css.spaceRow}>
+          <div className={css.spaceRowCopy}>
+            <span className={css.spaceRowLabel}>{t('signOut')}</span>
+            <span className={css.spaceRowDesc}>{t('signOutRowDescription')}</span>
+          </div>
+          <Button variant="outline" size="sm" onClick={member.onSignOut}>{t('signOut')}</Button>
+        </div>
+      </div>
+    </div>}
+  </div>
+}
+
+/** @param props - profile, picture, optional Space member card, and the usage report loader. @returns the account home. */
+export function ProfileHome({ loadUsage, name, contact, avatar, avatarFailed, updateProfile, spaceMember, t }: {
   loadUsage: () => Promise<UsageReport>
   name: string | null
   contact: string | null
@@ -30,6 +123,8 @@ export function ProfileHome({ loadUsage, name, contact, avatar, avatarFailed, up
   avatarFailed: (snapshot: AccountAvatarSnapshot) => void
   /** Local Cantilune name and picture. Undefined leaves that field unchanged. */
   updateProfile?: (change: { name?: string | null; avatar?: string | null }) => Promise<void>
+  /** Optional Space member identity card rendered above usage stats. */
+  spaceMember?: SpaceMemberProfile
   t: (key: AccountKey) => string
 }) {
   const [report, setReport] = useState<UsageReport | null>(null)
@@ -67,6 +162,7 @@ export function ProfileHome({ loadUsage, name, contact, avatar, avatarFailed, up
     reader.readAsDataURL(file)
   }
   return <div className={css.home}>
+    {spaceMember !== undefined && <SpaceMemberProfileCard member={spaceMember} t={t} />}
     <div className={css.identity}>
       <label className={css.avatarButton}>
         <span className={css.avatar} data-avatar-status={avatar?.status}>

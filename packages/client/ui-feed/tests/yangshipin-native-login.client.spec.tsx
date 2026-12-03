@@ -69,7 +69,7 @@ it('gates the normal Feed page Yangshipin Following read until native phone veri
   beginYangshipinNative={m.begin} answerYangshipinNativeChallenge={m.answer} finishYangshipinNative={m.finish}
   cancelYangshipinNative={m.cancel} disconnectYangshipinNative={m.disconnect} />)
   fireEvent.click(await screen.findByRole('button', { name: /央视频/ }))
-  fireEvent.click(screen.getByRole('button', { name: /^F2 / }))
+  fireEvent.click(screen.getByRole('button', { name: /^Following/ }))
   expect(screen.queryByRole('button', { name: 'Read' })).toBeNull()
   expect(m.begin).not.toHaveBeenCalled()
   send()

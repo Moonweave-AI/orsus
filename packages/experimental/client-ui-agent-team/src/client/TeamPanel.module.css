@@ -13,46 +13,70 @@
   display: flex;
   flex-direction: column;
   position: fixed;
-  inset-block-start: var(--dsw-space-12);
-  inset-inline-end: var(--dsw-space-4);
+  inset-block: 0;
+  inset-inline-end: 0;
   z-index: 100;
   box-sizing: border-box;
-  width: min(500px, 100vw - 32px);
-  max-height: min(680px, calc(100vh - 32px));
-  /* Horizontal insets live on the toolbar and scroll body, not the panel, so
-     member-card hover shadows stay inside the body's clip box; the thumb hugs
-     the panel edge (2px) while the body's stable gutter and trailing padding
-     rebuild the 16px content inset. */
-  padding: 8px 2px 0;
+  width: min(560px, 48vw);
+  height: 100%;
+  padding: 0;
   overflow: hidden;
   border: 0;
-  border-radius: 12px;
-  --dsw-elevation-stroke-color: var(--dsw-alias-border-l1);
-  box-shadow: var(--dsw-elevation-prominent);
+  border-left: 1px solid var(--dsw-border-default, var(--dsw-alias-border-l1));
+  background: var(--dsx-surface, var(--dsw-bg-canvas, #ffffff));
+  box-shadow: -8px 0 28px rgba(0, 0, 0, 0.14);
 }
 
-/* The menu skin lives on a pseudo-element: backdrop-filter on the panel
-   itself would turn it into the containing block for fixed descendants, so
-   the member Tooltip bubbles would be re-anchored into the panel and clipped
-   by its hidden overflow. */
-.panel::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  inset: 0;
-  border-radius: 12px;
-  background: var(--dsw-specific-menu);
-  backdrop-filter: var(--dsw-menu-backdrop-filter);
-}
-
-/* A lone member with no shared tasks fits one card; the full panel width
-   would sit mostly empty, so the roster drops to one column. */
 .panelCompact {
-  width: min(320px, 100vw - 32px);
+  width: min(440px, 44vw);
 }
 
 .panelCompact .roster {
   grid-template-columns: minmax(0, 1fr);
+}
+
+.drawerHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--dsw-border-subtle, var(--dsw-alias-border-l2));
+  background: var(--dsw-bg-raised, var(--dsx-surface, #ffffff));
+  flex: none;
+}
+
+.drawerSeg {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--dsw-radius-10, 10px);
+  background: color-mix(in srgb, var(--dsx-surface, var(--dsw-bg-canvas, #ffffff)) 94%, var(--dsw-text-1, #000000) 6%);
+}
+
+.drawerSegBtn {
+  height: 24px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: var(--dsw-radius-6, 6px);
+  background: transparent;
+  color: var(--dsw-text-2);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.drawerSegBtnActive {
+  background: var(--dsw-bg-raised, var(--dsx-surface, #ffffff));
+  color: var(--dsw-text-1);
+  box-shadow: 0 0 0 1px var(--dsw-border-subtle, rgba(128, 128, 144, 0.18));
+}
+
+.drawerActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .body {
@@ -62,6 +86,7 @@
   min-height: 0;
   padding: 0 9px 16px 14px;
   overflow-y: auto;
+  overflow-x: hidden;
   scrollbar-gutter: stable;
 }
 

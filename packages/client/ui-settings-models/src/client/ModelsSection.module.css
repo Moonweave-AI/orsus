@@ -189,12 +189,12 @@
 }
 
 .primaryButton {
-  background: var(--dsw-alias-button-primary-fill);
-  color: var(--dsw-alias-label-primary-foreground);
+  background: var(--dsx-accent-fill);
+  color: var(--dsw-accent-fg);
 }
 
 .primaryButton:hover:not(:disabled) {
-  background: var(--dsw-alias-button-primary-hover);
+  background: var(--dsx-accent-fill-hover);
 }
 
 .secondaryButton,
@@ -686,13 +686,18 @@
   width: 100%;
   height: 32px;
   padding: 0 10px;
-  border: 0.5px solid var(--dsw-alias-border-l4);
+  border: var(--dsw-border-width) solid var(--dsw-border-subtle);
   border-radius: var(--dsw-radius-md);
   font: inherit;
   font-size: 14px;
   line-height: 22px;
-  background: var(--dsw-alias-bg-layer-1);
+  background: var(--dsw-field);
   color: var(--dsw-alias-label-primary);
+  transition: background var(--dsw-dur-color) var(--dsw-ease-standard), border-color var(--dsw-dur-color) var(--dsw-ease-standard);
+}
+
+.input:hover:not(:disabled) {
+  background: var(--dsw-field-hover);
 }
 
 /* Enum pickers hold a handful of short options; a field-width dropdown reads
@@ -704,11 +709,11 @@ select.input {
 
 .input:focus {
   outline: none;
-  border-color: var(--dsw-alias-state-business-primary);
+  border-color: var(--dsx-accent-fill);
 }
 
 .input::placeholder {
-  color: var(--dsw-alias-label-dimmed);
+  color: var(--dsw-text-3);
 }
 
 .input:disabled {
@@ -903,4 +908,111 @@ select.input {
 
 .providerRow {
   min-width: 0;
+}
+
+/* Inside a Sheet the panel itself carries the surface and footer chrome; drop the nested module card. */
+.sheetBody .addCard,
+.sheetBody .editor {
+  background: transparent;
+  padding: 0;
+  border-radius: 0;
+}
+
+.emptyCard {
+  background: var(--dsw-bg-raised);
+  border: var(--dsw-border-width) solid var(--dsw-border-subtle);
+  border-radius: var(--dsw-radius-12);
+}
+
+.defaultModelCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dsw-space-2);
+  padding: var(--dsw-space-4);
+  border: var(--dsw-border-width) solid var(--dsw-border-subtle);
+  border-radius: var(--dsw-radius-12);
+  background: var(--dsw-bg-raised);
+}
+
+.defaultModelHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--dsw-space-3);
+}
+
+.defaultModelCopy {
+  min-width: 0;
+  flex: 1 1 220px;
+}
+
+.defaultModelCopy h3 {
+  margin: 0;
+  font-size: var(--dsw-font-size-14);
+  line-height: var(--dsw-leading-20);
+  font-weight: var(--dsw-font-weight-medium);
+  color: var(--dsw-text-1);
+}
+
+.defaultModelCopy .intro {
+  margin-top: var(--dsw-space-1);
+}
+
+.defaultModelSelect {
+  flex: 0 1 260px;
+  min-width: 200px;
+}
+
+.defaultModelEmpty {
+  margin: 0;
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-16);
+  color: var(--dsw-text-3);
+}
+
+.skeletonList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dsw-space-2);
+}
+
+.skeletonRow {
+  display: flex;
+  align-items: center;
+  gap: var(--dsw-space-3);
+  padding: var(--dsw-space-3) 0;
+  border-bottom: var(--dsw-border-width) solid var(--dsw-border-subtle);
+}
+
+.skeletonMark {
+  flex: none;
+  width: var(--dsw-control-h-lg);
+  height: var(--dsw-control-h-lg);
+  border-radius: var(--dsw-radius-8);
+  background: var(--dsw-alias-bg-skeleton);
+}
+
+.skeletonLines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dsw-space-2);
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.skeletonLine {
+  display: block;
+  width: 36%;
+  height: 14px;
+  border-radius: var(--dsw-radius-4);
+  background: var(--dsw-alias-bg-skeleton);
+}
+
+.skeletonLineShort {
+  display: block;
+  width: 22%;
+  height: 12px;
+  border-radius: var(--dsw-radius-4);
+  background: var(--dsw-alias-bg-skeleton);
 }

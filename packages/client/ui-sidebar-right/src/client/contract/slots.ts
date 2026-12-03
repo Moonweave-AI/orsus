@@ -101,6 +101,11 @@ declare module '@moonweaveai/dsh-client-ui-slots' {
      * registrant the menu shows only the kit's own layout actions.
      */
     'sidebar.right.tab.menu.item': { kind: 'list'; scope: 'session'; owner: SidebarRightTabMenuOwnerProps }
+    /**
+     * Invariant top-right chrome controls placed immediately to the left of the
+     * persistent right-sidebar toggle (e.g. the Overview Panel popover trigger).
+     */
+    'sidebar.right.chrome.leading': { kind: 'list'; scope: 'root' }
   }
 }
 

@@ -3,7 +3,7 @@ import { IconFlatListOutlineRegular } from '@moonweaveai/dsh-client-ui-primitive
 import type { SidebarRootComponentProps } from './contract/slots.ts'
 import css from './SidebarRoot.module.css'
 
-const TAB_IDS = ['home', 'inbox', 'teams', 'space-chat']
+const TAB_IDS = ['home', 'comms-inbox', 'work-projects', 'comms-messages']
 
 type NavigationSeat = NonNullable<SidebarRootComponentProps['responsiveNavigation']>
 type Props = Pick<NavigationSeat, 'mobile' | 'open' | 'openDrawer'>

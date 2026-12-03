@@ -7,6 +7,22 @@
   background: var(--dsw-alias-bg-base);
 }
 
+.frame[data-rightbar-collapsed]:not([data-drawer]),
+.frame[data-rightbar-fullscreen]:not([data-drawer]) {
+  --dsh-frame-trailing-clearance: 112px;
+}
+
+.frame[data-drawer] {
+  --dsh-frame-trailing-clearance: 76px;
+}
+
+/* Windows Desktop places the top-right workbench/sidebar chrome inside the
+   40px caption strip (left of the native minimize/maximize/close overlay),
+   leaving full width for the content headers below. */
+:global(html[data-windows-titlebar]:not([data-fullscreen])) .frame {
+  --dsh-frame-trailing-clearance: 0px;
+}
+
 /* Only a discrete collapse/expand toggle eases the tracks (the TSX holds
    data-animating across the toggle on the deepsuite sider curve). Steady-state
    tracks move only with the viewport, and those updates must land instantly:
@@ -59,14 +75,25 @@
    chrome, the content is a rounded surface with a hairline ring. */
 .centerCol {
   --dsh-trail-row-size: 44px;
+  --ovp-top: var(--dsh-trail-row-size);
+  position: relative;
   min-width: 0;
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   overflow: hidden;
   margin: 8px 8px 8px 0;
   border-radius: var(--dsw-radius-12);
   box-shadow: 0 0 0 1px var(--dsw-border-subtle);
   background: var(--dsx-surface);
+}
+
+.centerMain {
+  --ovp-top: 0px;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
 }
 
 .responsiveNavigation { grid-column: 1 / -1; }
@@ -76,8 +103,8 @@
 }
 
 .frame[data-mobile] {
-  --dsh-frame-navigation-inset: 56px;
-  grid-template-rows: var(--dsh-mobile-chrome, 0px) minmax(0, 1fr) auto var(--dsh-frame-navigation-inset);
+  --dsh-frame-navigation-inset: calc(56px + env(safe-area-inset-bottom, 0px));
+  grid-template-rows: var(--dsh-mobile-chrome, env(safe-area-inset-top, 0px)) minmax(0, 1fr) auto var(--dsh-frame-navigation-inset);
 }
 
 .mobileChrome {
@@ -147,13 +174,14 @@
   flex-direction: column;
   min-block-size: 0;
   min-inline-size: 0;
+  container: panel / inline-size;
 }
 
 .mainPanel[data-panel-entering] {
   animation: dsw-enter var(--dsw-dur-move) var(--dsw-ease-out) both;
 }
 
-.centerCol:has([data-shell-hide-trail]) > .trailBar,
+.centerMain:has([data-shell-hide-trail]) > .trailBar,
 .frame:has(.mainPanel [data-shell-hide-bottom]) > .bottomRow {
   display: none;
 }
@@ -165,10 +193,14 @@
   align-items: center;
   gap: 12px;
   min-block-size: var(--dsh-trail-row-size, 44px);
-  padding-inline: 16px 12px;
-  border-block-end: var(--dsw-border-width) solid transparent;
+  padding: 0 14px 0 16px;
+  border-block-end: 1px solid var(--dsw-border-subtle);
   color: var(--dsw-text-3);
   font-size: var(--dsw-font-size-13);
+}
+
+.trailBar:not([data-dialog-trail]) {
+  padding-inline-end: calc(14px + var(--dsh-frame-trailing-clearance, 0px));
 }
 
 /*
@@ -236,28 +268,20 @@
   align-items: center;
   gap: 4px;
   flex: 0 1 auto;
-  min-inline-size: 2rem;
+  min-inline-size: 0;
 }
 
 .crumbText {
   min-inline-size: 0;
-  padding-inline: 6px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .trailArrow {
-  flex: none;
-  inline-size: 6px;
-  block-size: 6px;
-  border-block-start: 1px solid var(--dsw-text-3);
-  border-inline-end: 1px solid var(--dsw-text-3);
-  opacity: 0.7;
-  transform: rotate(45deg);
+  color: var(--dsw-text-4, var(--dsw-text-disabled));
+  flex-shrink: 0;
 }
-
-.trailArrow[data-back] { transform: rotate(225deg); }
 
 .trailCurrent {
   flex: 1 0 4rem;
@@ -342,7 +366,7 @@
 }
 
 :global([data-platform='darwin']) .trailBar:not([data-dialog-trail]) {
-  margin-block-start: var(--dsh-frame-top-clearance);
+  padding-inline-start: max(16px, var(--dsh-frame-leading-clearance, 0px));
 }
 
 :global([data-platform='darwin']) .trailBar + .mainPanel {
@@ -358,8 +382,13 @@
   .mainPanel[data-panel-entering] { animation: none; }
 }
 
-/* The native frame retains the window's backdrop around the inset panel. */
+/* Match the sidebar fill behind the inset center panel; enable vibrancy transparency only when requested. */
 :global([data-platform='darwin']) .frame {
+  background: var(--dsw-specific-sidebar-fill);
+}
+
+:global(html[data-platform='darwin'] body[data-translucent-sidebar='true']) .frame,
+:global(html[data-platform='darwin'] body[data-translucent-sidebar='true']) .sidebarCol {
   background: transparent;
 }
 
@@ -407,55 +436,39 @@
   background: var(--dsw-alias-bg-base);
 }
 
-/* A zero-width native sidebar leaves no column edge to separate. */
+/* A zero-width native sidebar leaves the center panel needing symmetric leading inset. */
 :global([data-platform='darwin']) .frame[data-sidebar-collapsed]:not([data-drawer]) .centerCol,
 :global([data-windows-titlebar]) .frame[data-sidebar-collapsed]:not([data-drawer]) .centerCol {
-  border-inline-start: 0;
+  margin-inline-start: 8px;
 }
 
-/* Published while the shell.leading seat is mounted (same condition as the
-   TSX mount: darwin with the sidebar collapsed — the collapse that hides the
-   column entirely): the inline band the window chrome occupies, measured from
-   the frame's left edge — traffic lights to x 68, controls at x 88
-   (28 + 8 + 28), then 8px of air. Main panels whose content reaches the
-   top-left corner pad by this. */
+/* Align the macOS inset card's top header row (y = 6..42px, center y = 24px)
+   with the native traffic lights (y = 18..30px, center y = 24px) and the
+   28px sidebar toggle (y = 10..38px, center y = 24px). */
+:global([data-platform='darwin']) .frame:not([data-drawer]) .centerCol {
+  --dsh-trail-row-size: 36px;
+  margin-top: 6px;
+}
+
+/* Published while the macOS sidebar is collapsed: reserves only the native
+   traffic-light band (x 16..68 + 12px air = 80px) because the left-sidebar
+   toggle now lives in the unified right-aligned top-right layout bar. */
 :global([data-platform='darwin']) .frame[data-sidebar-collapsed]:not([data-drawer]) {
-  --dsh-frame-leading-clearance: 160px;
+  --dsh-frame-leading-clearance: 80px;
 }
 
-/* Fullscreen hides the traffic lights (preload mirrors the window state onto
-   html[data-fullscreen]): the seat takes their band and the clearance keeps
-   only the controls (12 + 28 + 8 + 28 + 8). The 12px start matches the
-   expanded sidebar strip's inline padding (ui-sidebar .topStrip), so
-   collapsing never shifts the toggle. */
 :global([data-platform='darwin'][data-fullscreen]) .frame[data-sidebar-collapsed]:not([data-drawer]) {
-  --dsh-frame-leading-clearance: 84px;
+  --dsh-frame-leading-clearance: 0px;
 }
 
 :global([data-platform='darwin'][data-fullscreen]) .leadingSeat {
   left: 12px;
 }
 
-/* The frame declares no window drag of its own: every chrome row owns the drag
-   over its own box (ui-web base.css holds the one rule; the ui-theme app-region
-   gate lists the rows). The ordering rule that replaces the old "band first"
-   invariant: a surface that covers the window and must stay clickable portals
-   beside #root, which puts it after every drag row in document order. The Windows
-   caption row above is the other platform's chrome and stays. */
-
-/* The seat itself: the two 28px controls centered on the conversation title
-   row (10px header inset + 30px row → centre y 25) and level with the traffic
-   lights (centre y ≈ 24). Sits above column content, below frame overlays
-   (20) and the fullscreen right panel (40). The box subtracts itself from any
-   window drag row beneath (Electron app-regions are geometry, not stacking). */
+/* Left-sidebar toggle moved to the unified right-aligned top-right chrome bar,
+   leaving the macOS traffic-light area clean in both expanded and collapsed states. */
 .leadingSeat {
-  position: absolute;
-  top: 11px;
-  left: 88px;
-  z-index: 15;
-  display: flex;
-  align-items: center;
-  -webkit-app-region: no-drag;
+  display: none;
 }
 
 /* Drag handles are frame children (columns clip overflow): an 8px hit strip
@@ -525,10 +538,69 @@
 .overlayLayer {
   position: absolute;
   inset: 0;
-  z-index: 20;
+  z-index: 42;
   pointer-events: none;
 }
 
 .overlayLayer > * {
   pointer-events: auto;
+}
+
+.toastStack {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 1100;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.toastCard {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  box-sizing: border-box;
+  width: min(360px, calc(100vw - 32px));
+  padding: 12px 12px 12px 14px;
+  border-radius: var(--dsw-radius-12);
+  background: var(--dsw-bg-elevated);
+  color: var(--dsw-text-1);
+  box-shadow: var(--dsw-shadow-toast);
+}
+
+.toastIcon {
+  display: grid;
+  flex: none;
+  margin-top: 2px;
+  color: var(--dsw-text-2);
+}
+
+.toastCard[data-variant='success'] .toastIcon { color: var(--dsw-success-fg); }
+.toastCard[data-variant='error'] .toastIcon { color: var(--dsw-danger-fg); }
+.toastCard[data-variant='warning'] .toastIcon { color: var(--dsw-warn-fg); }
+.toastCard[data-variant='info'] .toastIcon { color: var(--dsw-info-fg, var(--dsx-accent-text)); }
+
+.toastBody {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.toastTitle {
+  font-size: var(--dsw-font-size-13);
+  font-weight: var(--dsw-font-weight-medium);
+  color: var(--dsw-text-1);
+}
+
+.toastDesc {
+  font-size: var(--dsw-font-size-12);
+  color: var(--dsw-text-2);
+}
+
+.toastAction {
+  margin-top: 6px;
 }

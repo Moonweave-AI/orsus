@@ -2,7 +2,7 @@
   "source": "Product Hunt",
   "flow": "F2",
   "before": {
-    "flowLabel": "F2 Following or subscriptions · Resource required",
+    "flowLabel": "Following · Resource required",
     "resourceLabel": "Followed maker or topic URL",
     "readDisabled": true
   },

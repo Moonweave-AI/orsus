@@ -1,6 +1,8 @@
 /** Lab Button and IconButton: the design lab's control markup, data attributes and class names. */
 import { forwardRef, type ButtonHTMLAttributes } from 'react'
-import { Tooltip } from '../Tooltip.tsx'
+import { Tooltip, type TooltipSide } from '../Tooltip.tsx'
+import { cx } from './cx.ts'
+import { I } from './Icon.tsx'
 import { Spin } from './Spin.tsx'
 import type { LabForcedState, LabIcon } from './types.ts'
 import css from './lab.module.css'
@@ -26,12 +28,12 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
  * @returns the button element.
  */
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button({
-  v = 'secondary', size = 'md', icon: Icon, s, kbd, children, ...rest
+  v = 'secondary', size = 'md', icon: Icon, s, kbd, className, children, ...rest
 }, ref) {
   return (
-    <button ref={ref} type="button" className={css.btn} data-v={v} data-size={size} data-s={s}
+    <button ref={ref} type="button" className={cx(css.btn, className)} data-v={v} data-size={size} data-s={s}
       disabled={s === 'disabled' || rest.disabled} {...rest}>
-      {s === 'loading' ? <Spin /> : Icon === undefined ? null : <Icon size={size === 'xs' ? 14 : 16} />}
+      {s === 'loading' ? <Spin /> : Icon === undefined ? null : <I icon={Icon} size={size === 'xs' ? 14 : 16} />}
       {children}
       {kbd !== undefined && <span className={css.kbd}>{kbd}</span>}
     </button>
@@ -58,6 +60,10 @@ export interface IconButtonProps {
   disabled?: boolean | undefined
   /** Disclosure state of a menu this button opens. */
   'aria-expanded'?: boolean | undefined
+  /** Preferred tooltip placement relative to the button (default 'bottom'). */
+  side?: TooltipSide | undefined
+  /** Tooltip edge alignment for top/bottom placements (default 'center'). */
+  align?: 'center' | 'end' | undefined
 }
 
 /**
@@ -67,13 +73,17 @@ export interface IconButtonProps {
  * @returns the icon button wrapped in its tooltip.
  */
 export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconButton({
-  icon: Icon, label, size, s, pressed, onClick, kbd, disabled, ...rest
+  icon: Icon, label, size, s, pressed, onClick, kbd, disabled, side = 'bottom', align, ...rest
 }, ref) {
   return (
-    <Tooltip label={label} {...(kbd === undefined ? {} : { shortcutKeys: [kbd] })} delayMs={500} portal>
+    <Tooltip
+      label={label} side={side} delayMs={500} portal
+      {...(align === undefined ? {} : { align })}
+      {...(kbd === undefined ? {} : { shortcutKeys: [kbd] })}
+    >
       <button ref={ref} type="button" className={css.ibtn} data-size={size} data-s={s} aria-label={label}
         aria-pressed={pressed} disabled={disabled} onClick={onClick} {...rest}>
-        <Icon size={16} />
+        <I icon={Icon} size={16} />
       </button>
     </Tooltip>
   )

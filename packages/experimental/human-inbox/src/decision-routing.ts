@@ -59,6 +59,7 @@ export function registerDecisionRouting(
     return (addressed.length > 0 ? addressed : spacesOf(item.from.principal)).flatMap(owners)
   }
   const approvers = (item: HumanInboxItem): Set<PrincipalId> => {
+    if (item.mirrored === true) return new Set<PrincipalId>(item.to)
     const set = new Set<PrincipalId>([...fallbackApprovers, ...organizationApprovers(ctx)])
     if (item.from.kind !== 'agent') return set
     const resident = residents.get(item.from.resident)

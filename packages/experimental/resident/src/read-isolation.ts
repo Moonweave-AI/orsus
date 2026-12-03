@@ -13,8 +13,8 @@ import type {} from '@moonweaveai/dsh-sandbox-policy'
 import type { Session } from '@moonweaveai/dsh-session'
 import { residentBindingForSession, type ResidentBindingService } from './binding.ts'
 
-/** Harness-home entries a resident may read: installed runtimes, user skills, and user instructions. */
-const READABLE_HOME_ENTRIES = ['dsh-runtimes', 'skills', 'AGENTS.md']
+/** Harness-home entries a resident may read: installed runtimes, user skills, user instructions, and Space workspaces. */
+const READABLE_HOME_ENTRIES = ['dsh-runtimes', 'skills', 'AGENTS.md', 'workspaces']
 
 /**
  * Name what one resident Session must not read. The whole Harness home is
@@ -52,6 +52,8 @@ export function installResidentReadIsolation(ctx: Context, bindings: ResidentBin
   let installed = false
   ctx.inject(['sandboxPolicy'], (scope: Context) => {
     scope.sandboxPolicy.restrictReads((session) => {
+      const effectiveMode = scope.sandboxPolicy.overrideOf(session) ?? scope.sandboxPolicy.defaultMode
+      if (effectiveMode === 'danger-full-access') return undefined
       let unrestricted = false
       try {
         unrestricted = residentBindingForSession(bindings, session, id => scope.get('sessions')?.get(id)) === undefined

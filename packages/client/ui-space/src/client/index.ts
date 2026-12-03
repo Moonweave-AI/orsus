@@ -36,7 +36,6 @@ import { SpaceCardPeek } from './SpaceCardPeek.tsx'
 import type { SpaceDocsPort } from './SpaceDocsAccess.tsx'
 import { readSpaceTaskPeekId, SPACE_TASK_PEEK, spaceTask, spaceTaskCrumbs, spaceTaskPeekId, type SpaceTaskPeekTab } from './task-peek.ts'
 import { SpaceTaskPeekBody } from './SpaceTaskPeekBody.tsx'
-import { workBreadcrumbs } from './work-breadcrumbs.ts'
 import { createProjectLinkReader, goalTreeOf, type ProjectLinkReader } from './project-links.ts'
 import { createSpaceTreeStore, type SpaceTreeState } from './tree-state.ts'
 import { SpaceAgentConversation, SpaceAgentSession } from './SpaceAgentConversation.tsx'
@@ -122,6 +121,13 @@ declare module '@moonweaveai/cordis' {
     uiSpaceMemberAccess: UiSpaceMemberAccess
     /** Display name of the verified member of the current Space, when known. */
     uiSpaceAccountName: HostObservable<string | null>
+    /** Profile identity of the verified member of the current Space, when known. */
+    uiSpaceAccountProfile: HostObservable<{
+      readonly name: string
+      readonly email: string
+      readonly verified?: boolean
+      readonly role: 'owner' | 'admin' | 'member'
+    } | null>
     /** Optional connection exchange for Space sign-in. */
     spaceMemberPeerBinding: SpaceMemberPeerBinding
     /** Optional lease of the owner member that the Host binds to this Connection without a sign-in. */
@@ -172,10 +178,12 @@ export function apply(ctx: ClientContext): void {
   ctx.effect(() => bindFormatLocale(ctx.locale), 'ui-space: formatting locale')
   const t = withSingular(ctx.locale.bind(NS), singularKeys(en))
   const permissionLabel = ctx.locale.bind('permission.access')
+  const localOwner = createLocalOwnerSwitch()
   const store = new SpaceScreenStore(ctx.remote.space, {
     binding: () => ctx.get('spaceMemberPeerBinding'),
     bindingFailureMessage: () => t('member.peerBindingFailed'),
     parentUnavailableMessage: () => t('page.parentUnavailable'),
+    onSelectSpace: spaceId => localOwner.selectSpace?.(spaceId) ?? Promise.resolve(),
   })
   const signInLifetime = new AbortController()
   ctx.effect(() => () => { signInLifetime.abort(); store.clearMemberSignIn() }, 'ui-space: Space sign-in')
@@ -221,32 +229,58 @@ export function apply(ctx: ClientContext): void {
       stop()
     }
   }
-  const localOwner = createLocalOwnerSwitch()
   ctx.inject(['spaceLocalOwnerBinding'], binding => localOwner.attach(binding.spaceLocalOwnerBinding))
   ctx.effect(() => {
     const access = createSpaceMemberAccess(store, localOwner)
     const unprovide = ctx.provide('uiSpaceMemberAccess', access)
     const accountName = createSnapshotStore<string | null>(null)
+    const accountProfile = createSnapshotStore<{
+      readonly name: string
+      readonly email: string
+      readonly verified?: boolean
+      readonly role: 'owner' | 'admin' | 'member'
+    } | null>(null)
     const syncAccountName = (): void => {
       const { signal } = access.getSnapshot()
       const { actorId, spaceId, snapshot, status } = store.getSnapshot()
       if (signal === undefined || signal.aborted || status !== 'ready' || spaceId === null || snapshot?.space.id !== spaceId) {
         accountName.set(null)
+        accountProfile.set(null)
         return
       }
       const recordedMember = store.memberPeerSignal()
       const principalId = recordedMember === undefined || recordedMember.aborted
         ? localOwner.getPrincipalId?.(spaceId) : actorId
-      accountName.set(snapshot.principals.find(principal => principal.id === principalId)?.displayName ?? null)
+      const principal = snapshot.principals.find(item => item.id === principalId)
+      const displayName = principal?.displayName ?? null
+      accountName.set(displayName)
+      if (displayName === null) {
+        accountProfile.set(null)
+        return
+      }
+      const credential = snapshot.credentials.find(item => item.principalId === principalId)
+      const member = snapshot.members.find(item => item.principalId === principalId)
+      const email = credential?.email?.trim() ?? ''
+      if (email.length === 0) {
+        accountProfile.set(null)
+        return
+      }
+      const role: 'owner' | 'admin' | 'member' = member?.role === 'admin' ? 'admin' : member?.role === 'member' ? 'member' : 'owner'
+      const prev = accountProfile.getSnapshot()
+      if (prev?.name === displayName && prev.email === email && prev.role === role) return
+      accountProfile.set({ name: displayName, email, role })
     }
     const stopNameAccess = access.subscribe(syncAccountName)
     const stopNameSpace = store.subscribe(syncAccountName)
     syncAccountName()
     const unprovideName = ctx.provide('uiSpaceAccountName', accountName)
+    const unprovideProfile = ctx.provide('uiSpaceAccountProfile', accountProfile)
     return () => {
       stopNameAccess()
       stopNameSpace()
       accountName.set(null)
+      accountProfile.set(null)
+      unprovideProfile()
       unprovideName()
       access.dispose()
       unprovide()
@@ -326,16 +360,6 @@ export function apply(ctx: ClientContext): void {
       }),
     })
   }, 'ui-space: card side peek')
-  ctx.effect(() => {
-    const crumbs = workBreadcrumbs({
-      screen: { getSnapshot: () => store.getSnapshot(), subscribe: (listener: () => void) => store.subscribe(listener) },
-      t,
-      subscribeLocale: listener => ctx.locale.subscribe(listener),
-      select: (changes) => { store.setTeamSelection(changes) },
-    })
-    const unregister = ctx.breadcrumbs.register(workPanelId, crumbs.source)
-    return () => { unregister(); crumbs.dispose() }
-  }, 'ui-space: Work breadcrumbs')
   const shownTaskPeeks = createSnapshotStore(0)
   ctx.effect(() => {
     const screen = { getSnapshot: () => store.getSnapshot(), subscribe: (listener: () => void) => store.subscribe(listener) }
@@ -362,6 +386,8 @@ export function apply(ctx: ClientContext): void {
       id: 'create:space-page', title: t('page.new'), section: 'create', keywords: ['page', 'doc', 'document', '页面', '文档'],
       onSelect: async () => {
         if (!await store.createPage('content', '')) return
+        const createdId = store.getSnapshot().pageId
+        if (createdId !== null && ctx.get('uiSpaceDocsOpener')?.(createdId) === true) return
         store.navigate('page')
         ctx.layout.selectPanel(PANEL_ID)
       },
@@ -534,6 +560,7 @@ export function apply(ctx: ClientContext): void {
     else {
       await store.navigateReference(resolved, navigation)
       if (store.isReferenceNavigationCurrent(navigation)) {
+        if (resolved.kind === 'page' && ctx.get('uiSpaceDocsOpener')?.(resolved.page.id) === true) return
         const files = store.getSnapshot().contentNavigation?.destination === 'mounts'
         const hasFilesPanel = ctx.slots.entries('main').some(entry => entry.options.key === FILES_PANEL_ID)
         ctx.layout.selectPanel(files && hasFilesPanel ? FILES_PANEL_ID : PANEL_ID)
@@ -557,6 +584,7 @@ export function apply(ctx: ClientContext): void {
       if (!store.isReferenceNavigationCurrent(token) || current.status !== 'ready' || current.spaceId !== spaceId || !opened) {
         throw new Error(t('reference.openFailed'))
       }
+      if (ctx.get('uiSpaceDocsOpener')?.(pageId) === true) return
       ctx.layout.selectPanel(PANEL_ID)
     } finally {
       signal?.removeEventListener('abort', cancel)
@@ -798,6 +826,7 @@ export function apply(ctx: ClientContext): void {
       await store.refresh()
     },
     navigate: (destination: Parameters<SpaceScreenStore['navigate']>[0]) => {
+      if ((destination === 'members' || destination === 'members-invite') && store.openAdoptedMemberPage()) return
       store.navigate(destination)
       ctx.layout.selectPanel(destination === 'mounts' ? FILES_PANEL_ID : PANEL_ID)
     },

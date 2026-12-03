@@ -9,6 +9,7 @@ import type { Branded } from '@moonweaveai/dsh-brand'
 import type { Scoped } from '@moonweaveai/dsh-scope'
 import type { Agent } from '@moonweaveai/dsh-agent/types'
 import type { ToolCallId } from '@moonweaveai/dsh-llm/brand'
+import type { SessionId } from '@moonweaveai/dsh-session/types'
 
 /**
  * Pairs one `approval/asked` audit event with its `approval/decided`.
@@ -81,10 +82,40 @@ declare module '@moonweaveai/dsh-session/types' {
   }
 }
 
+/** Wire-safe snapshot of one in-flight approval request for replay or client recovery. */
+export interface PendingApprovalSnapshot {
+  /** Service-issued identifier for this pending approval. */
+  readonly requestId: ApprovalRequestId
+  /** Originating Session whose tool call is waiting. */
+  readonly sessionId: SessionId
+  /** Live root Session that owns the interactive conversation surface. */
+  readonly rootSessionId: SessionId
+  /** Tool whose operation requires a decision. */
+  readonly toolName: string
+  /** Exact tool call being decided, when available. */
+  readonly callId?: ToolCallId
+  /** Human-readable reason supplied by the asker. */
+  readonly reason?: string
+  /** Localized presentation copy, when supplied by the asker. */
+  readonly displayReason?: { readonly en: string; readonly [locale: string]: string }
+  /** Display name of the requesting Agent or Resident, when supplied by the asker. */
+  readonly actorName?: string
+  /** Plugin id governing the tool call, when supplied by the asker. */
+  readonly pluginId?: string
+  /** Capability or tool identifier requested, when supplied by the asker. */
+  readonly capability?: string
+}
+
 /** Client-safe payload declared for the approval answerer waterfall. */
 export interface ApprovalRequestEvent {
   /** Agent identity projected to the corresponding Client Context in transit. */
   readonly agent: Agent
+  /** Service-issued request identifier when dispatched by {@link ApprovalService}. */
+  readonly requestId?: ApprovalRequestId
+  /** Originating child Session id when routed up the `parentSession` chain to a root Agent. */
+  readonly sourceSessionId?: SessionId
+  /** True when re-dispatched for a re-attached client; inbox listeners delegate without re-posting. */
+  readonly replayed?: boolean
   /** Tool whose operation requires a decision. */
   readonly toolName: string
   /** Exact tool call being decided, when available. */
@@ -93,6 +124,12 @@ export interface ApprovalRequestEvent {
   readonly reason?: string
   /** Localized presentation only; never persisted in approval audit events. */
   readonly displayReason?: { readonly en: string; readonly [locale: string]: string }
+  /** Display name of the requesting Agent or Resident; wire-ephemeral and never persisted in audit events. */
+  readonly actorName?: string
+  /** Plugin id governing the tool call; wire-ephemeral and never persisted in audit events. */
+  readonly pluginId?: string
+  /** Capability or tool identifier requested; wire-ephemeral and never persisted in audit events. */
+  readonly capability?: string
   /** Cancellation lifetime of the pending request. */
   readonly signal?: AbortSignal
 }

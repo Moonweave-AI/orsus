@@ -44,8 +44,10 @@ async function openSpaceTree(web: BoundFunctions<typeof queries>): Promise<HTMLE
 
 type Queries = BoundFunctions<typeof queries>
 
-async function openLanding(sidebar: Queries, web: Queries): Promise<Queries> {
-  fireEvent.click(sidebar.getByRole('button', { name: en['space.overview'] }))
+async function openLanding(_sidebar: Queries, web: Queries): Promise<Queries> {
+  fireEvent.click(web.getByRole('button', { name: en['space.switcher'] }))
+  fireEvent.click(await within(document.body).findByRole('menuitem', { name: en['settings.heading'] }, { timeout: 5000 }))
+  fireEvent.click(await web.findByRole('button', { name: en['space.label'] }, { timeout: 5000 }))
   const quick = await web.findByRole('region', { name: en['space.homeQuick'] }, { timeout: 5000 })
   if (quick.parentElement === null) throw new Error('The Space landing did not mount')
   return within(quick.parentElement)

@@ -6,8 +6,67 @@
  * @module @moonweaveai/dsh-experimental-workspace-comms/types
  */
 
+import type { JsonValue } from '@moonweaveai/dsh-util-values'
+
 /** Section of the Messages rail a group sits in for the viewing member. */
 export type GroupSection = 'needs' | 'pinned' | 'groups' | 'direct' | 'hidden'
+
+/** One visible agent-to-agent handoff in a group. */
+export interface GroupHandoff {
+  readonly threadId: string
+  readonly from: string
+  readonly to: string
+  readonly state: string
+  readonly hops: number
+}
+
+/** One work Session linked to a group or direct message. */
+export interface GroupSessionLink {
+  readonly sessionId: string
+  readonly linkedAt: number
+  readonly linkedBy: string
+}
+
+/** Execution phase of a Resident currently active in a conversation. */
+export type GroupLiveActivityPhase = 'planning' | 'thinking' | 'tool' | 'waiting-approval' | 'streaming'
+
+/** One Resident's live execution telemetry projected onto a `group` entity. */
+export interface GroupLiveActivity {
+  readonly agentId: string
+  readonly agentName?: string
+  readonly phase: GroupLiveActivityPhase
+  readonly currentToolLabel?: string
+  readonly partialText?: string
+  readonly waveId?: string
+  readonly stepTitle?: string
+  readonly updatedAt: number
+}
+
+/** Status of a collaboration wave or one of its steps. */
+export type GroupWaveStatus = 'todo' | 'running' | 'input-required' | 'verifying' | 'done' | 'stopped' | 'failed'
+
+/** One step inside an active collaboration wave projected onto a `group` entity. */
+export interface GroupWaveStepView {
+  readonly stepId: string
+  readonly title: string
+  readonly assigneeKind: 'human' | 'agent'
+  readonly assigneeId: string
+  readonly assigneeName?: string
+  readonly objective: string
+  readonly status: GroupWaveStatus
+  readonly humanPrompt?: string
+  readonly dependsOn: readonly string[]
+}
+
+/** Active collaboration wave projected onto a `group` entity. */
+export interface GroupActiveWave {
+  readonly waveId: string
+  readonly mode: 'direct-single' | 'parallel-split' | 'mixed-human-agent-dag'
+  readonly summary: string
+  readonly status: GroupWaveStatus
+  readonly steps: readonly GroupWaveStepView[]
+  readonly updatedAt: number
+}
 
 /** Fields of the `group` kind: a direct message or a group, as the viewing member sees it. */
 export interface GroupFields {
@@ -43,12 +102,52 @@ export interface GroupFields {
   readonly needs: boolean
   /** Person id of the agent that needs the viewer. */
   readonly attn?: string
+  /** Active or recent agent-to-agent handoffs in the group. */
+  readonly handoffs?: readonly GroupHandoff[]
+  /** Work sessions linked to the conversation. */
+  readonly sessionLinks?: readonly GroupSessionLink[]
+  /** Resident ids currently generating a reply in this conversation. */
+  readonly typingAgents?: readonly string[]
+  /** Live execution telemetry of Residents active in this conversation. */
+  readonly liveActivities?: readonly GroupLiveActivity[]
+  /** Active collaboration wave running in this conversation, when any. */
+  readonly activeWave?: GroupActiveWave
 }
 
 /** One file attached to a message, without its bytes. */
 export interface MessageFile {
   readonly name: string
   readonly mediaType: string
+}
+
+/** One file attachment on a message with its id and decoded byte size. */
+export interface MessageAttachment {
+  readonly id: string
+  readonly name: string
+  readonly mediaType: string
+  readonly size: number
+}
+
+/** One successful agent delivery run triggered by a message. */
+export interface MessageRun {
+  readonly resident: string
+  readonly sessionId: string
+  readonly via: 'direct' | 'duty'
+}
+
+/** One structured reference carried by a message. */
+export interface MessageRef {
+  readonly kind: string
+  readonly id: string
+}
+
+/** Bus envelope metadata projected onto a handoff card message. */
+export interface MessageHandoff {
+  readonly envelopeId: string
+  readonly threadId?: string
+  readonly act?: string
+  readonly from?: string
+  readonly to?: string
 }
 
 /** Fields of the `message` kind. */
@@ -71,6 +170,16 @@ export interface MessageFields {
   readonly replyTo?: string
   /** Files stored with the message. */
   readonly files: readonly MessageFile[]
+  /** Stored file attachments with ids and byte sizes. */
+  readonly attachments: readonly MessageAttachment[]
+  /** Agent runs triggered by this message. */
+  readonly runs?: readonly MessageRun[]
+  /** Bus envelope metadata when the message projects an agent-bus handoff. */
+  readonly handoff?: MessageHandoff
+  /** Structured references carried by the message. */
+  readonly refs: readonly MessageRef[]
+  /** Canonical reference URLs verified for the author. */
+  readonly referenceUrls?: readonly string[]
   /** True for a card projected from the agent bus; it cannot be edited or deleted. */
   readonly card: boolean
 }
@@ -148,13 +257,19 @@ export interface InboxFields {
   /** Sandbox risk of an approval. */
   readonly risk?: { readonly level: 'low' | 'medium' | 'high'; readonly note: string }
   /** The tool call an approval decides. */
-  readonly toolCall?: { readonly toolName: string; readonly arguments?: string; readonly sessionId: string }
+  readonly toolCall?: { readonly toolName: string; readonly arguments?: string; readonly sessionId: string; readonly pluginId?: string }
+  /** Chat channel id associated with this approval when triggered from a `chat:<channelId>` thread. */
+  readonly channelId?: string
   /** Drafted message of a draft item. */
   readonly draft?: { readonly to: readonly string[]; readonly subject?: string; readonly body: string }
   /** Evidence line of the item. */
   readonly basis?: string
-  /** Task a review item concerns. */
+  /** Task a review item or task-triggered item concerns. */
   readonly task?: string
+  /** Project a project-triggered item concerns. */
+  readonly project?: string
+  /** Replay operation metadata for an approval item. */
+  readonly op?: { readonly action: string; readonly input: Readonly<Record<string, JsonValue>>; readonly actor: string }
   /** Connector an alert asks to re-authorize. */
   readonly plugin?: string
   /** An alert offers actions such as retry. */
@@ -170,7 +285,9 @@ export interface AllowanceFields {
   readonly agent: string
   /** Tool name the allowance covers. */
   readonly capability: string
-  readonly scope: 'session' | 'hour' | 'once'
+  /** Human-readable label supplied when granting the allowance. */
+  readonly label?: string
+  readonly scope: 'session' | 'hour' | 'once' | 'always'
   /** Person id of the member who granted it. */
   readonly by: string
   readonly createdAt: number
@@ -192,7 +309,7 @@ export interface CheckpointFields {
   readonly title: string
   readonly at: number
   readonly kind: CheckpointKind
-  readonly status: 'open' | 'reverted'
+  readonly status: 'open' | 'reverted' | 'discarded'
   readonly from?: string
   readonly by: string
 }

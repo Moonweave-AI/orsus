@@ -41,6 +41,7 @@ const round = z.discriminatedUnion('kind', [
 /** Schema of a stored {@link Circle}. */
 export const circleSchema: z.ZodType<Circle> = z.object({
   id: circleId,
+  spaceId: z.string().min(1).optional(),
   name: z.string().min(1),
   purpose: z.string().min(1),
   domains: z.array(z.string().min(1)),
@@ -63,6 +64,7 @@ const circleHistorySchema: z.ZodType<CircleHistoryEntry> = z.object({
 export const roleSchema: z.ZodType<Role> = z.object({
   id: roleId,
   circleId,
+  spaceId: z.string().min(1).optional(),
   name: z.string().min(1),
   purpose: z.string().min(1),
   accountabilities: z.array(z.string().min(1)),

@@ -37,7 +37,7 @@ const POLICIES: Readonly<Record<TranscriptViewMode, Omit<ChatPresentationPolicy,
   },
   detailed: {
     mode: 'detailed',
-    foldCompletedTurns: true,
+    foldCompletedTurns: false,
     stepGrouping: 'history',
     liveProcessDetail: true,
     settledReasoningPreview: true,

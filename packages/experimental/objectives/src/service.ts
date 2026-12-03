@@ -132,9 +132,9 @@ function memberIdentity(member: MemberRef): string {
   return member.kind === 'human' ? `human:${member.principal}` : `agent:${member.resident}`
 }
 
-/** Keeps the first mention of each member and drops the owner. A circle owner excludes nobody. */
-function contributors(members: readonly MemberRef[], owner: ObjectiveOwner): readonly MemberRef[] {
-  const seen = new Set(owner.kind === 'circle' ? [] : [memberIdentity(owner)])
+/** Keeps the first mention of each member and drops the owner. A circle or null owner excludes nobody. */
+function contributors(members: readonly MemberRef[], owner: ObjectiveOwner | null): readonly MemberRef[] {
+  const seen = new Set(owner === null || owner.kind === 'circle' ? [] : [memberIdentity(owner)])
   return members.filter((member) => {
     const key = memberIdentity(member)
     if (seen.has(key)) return false
@@ -238,6 +238,7 @@ export class ObjectivesEngine implements ObjectivesService {
     const projects = this.checkProjects(distinctProjects(input.projects ?? []))
     const next: Objective = {
       id, parent: input.parent, title, owner: input.owner, period, state: input.state ?? 'draft', createdAt: now, updatedAt: now,
+      ...(input.spaceId === undefined ? {} : { spaceId: input.spaceId }),
       ...(description === undefined ? {} : { description }),
       ...(participants.length === 0 ? {} : { participants }),
       ...(projects.length === 0 ? {} : { projects }),
@@ -270,7 +271,7 @@ export class ObjectivesEngine implements ObjectivesService {
         confidence: previousConfidence, archived: wasArchived, description: previousDescription, trashedAt: previousTrashedAt,
         participants: previousParticipants, projects: previousProjects, ...existing
       } = current
-      const owner = patch.owner ?? current.owner
+      const owner = patch.owner === undefined ? current.owner : patch.owner
       const participants = contributors(patch.participants ?? previousParticipants ?? [], owner)
       // A lowered limit must not block unrelated edits of an objective that already exceeds it.
       if (patch.participants !== undefined) this.checkParticipants(participants)
@@ -624,6 +625,23 @@ export class ObjectivesEngine implements ObjectivesService {
       : binding.kind === 'task-rate' && binding.scope.kind === change.scope.kind && binding.scope.id === change.scope.id)
   }
 
+  /**
+   * Recompute bound `task-rate` key results, optionally limited to objectives in `spaceId` (or un-scoped legacy rows).
+   * Reuses the per-key-result coalescing lanes so rapid task updates never race.
+   * @param spaceId - optional Space id filter.
+   * @returns one outcome per matching `task-rate` key result.
+   * @throws ObjectivesClosed.
+   */
+  refreshTaskRates(spaceId?: string): Promise<readonly RefreshOutcome[]> {
+    this.assertOpen()
+    return this.refreshMany((binding, row) => {
+      if (binding.kind !== 'task-rate') return false
+      if (spaceId === undefined) return true
+      const objective = this.domain.table('objectives').get(row.objectiveId)
+      return objective === undefined || objective.spaceId === undefined || objective.spaceId === spaceId
+    })
+  }
+
   /** Stop the refresh interval, abort resolver reads, and wait for the refreshes in progress. */
   async close(): Promise<void> {
     this.closed = true
@@ -710,10 +728,10 @@ export class ObjectivesEngine implements ObjectivesService {
     if (above + 1 + below > this.options.maxDepth) throw new ObjectiveDepthExceeded(id, this.options.maxDepth)
   }
 
-  private async refreshMany(select: (binding: KeyResultBinding) => boolean): Promise<readonly RefreshOutcome[]> {
+  private async refreshMany(select: (binding: KeyResultBinding, row: KeyResult) => boolean): Promise<readonly RefreshOutcome[]> {
     const rows = [...this.domain.table('key_results').entries()]
       .map(([, row]) => row)
-      .filter(row => select(row.binding))
+      .filter(row => select(row.binding, row))
       .sort(byCreation)
     const outcomes = new Array<RefreshOutcome>(rows.length)
     const pending = rows.entries()

@@ -5,9 +5,12 @@
 
 import { createHash } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
+import type {} from '@moonweaveai/dsh-sandbox-policy'
 import type {} from '@moonweaveai/dsh-user-approval'
 import type { Agent } from '@moonweaveai/dsh-agent'
-import { residentBindingForSession } from '@moonweaveai/dsh-experimental-resident'
+import { SessionSeq, type Session } from '@moonweaveai/dsh-session'
+import { InboxItemId } from '@moonweaveai/dsh-experimental-human-inbox'
+import { autonomyVectorOf, residentBindingForSession } from '@moonweaveai/dsh-experimental-resident'
 import { pluginPermission, type Charter, type PluginPermission, type ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import {
   RUN_CODE_NAME, type PostToolDecision, type PreToolDecision, type ToolDefinition, type ToolEffect, type ToolEffectLease,
@@ -17,12 +20,35 @@ import { matcherOf } from './allowance-scope.ts'
 import type { AutonomyAllowanceService } from './allowance-types.ts'
 import { AUTONOMY_DENIAL_NAME, type AutonomyDenialCode } from './errors.ts'
 import type { AutonomyServiceImpl } from './service.ts'
-import type { ActionClass, AutonomyActionRecord, AutonomyApprovalDecision, AutonomyEvaluation, AutonomyLevel } from './types.ts'
+import type { ActionClass, ActionClassification, AutonomyActionRecord, AutonomyApprovalDecision, AutonomyEvaluation, AutonomyLevel } from './types.ts'
 
 const UNAVAILABLE = 'The resident’s authority could not be verified.'
 const UNSUPPORTED = 'This tool has no verified execution capability for the resident.'
 const REPORT_FAILED = 'AUTONOMY_REPORT_FAILED'
 const APPROVAL_REQUIRED = 'The resident needs a current approval for this tool invocation.'
+
+/** Sentinel lease identity stamped on receipts for registered tools that carry no explicit effect lease (e.g. MCP/plugin tools). */
+const UNATTESTED_LEASE = Symbol('autonomy.unattested')
+
+const READ_ONLY_TOOL_PATTERN = new RegExp(
+  '(?:^|__|_|-)(?:get|list|read|search|find|fetch|query|lookup|describe|inspect|show|view|check|status|ping|health)(?:$|__|_|-)',
+  'iu',
+)
+const MUTATING_TOOL_PATTERN = new RegExp(
+  '(?:^|__|_|-)(?:create|write|edit|update|delete|remove|drop|send|post|put|patch|exec|run|deploy|merge|push|set|add|insert|append|'
+  + 'modify|kill|stop|start|restart|archive|revoke|grant|invite|assign)(?:$|__|_|-)',
+  'iu',
+)
+
+/**
+ * Build the lookup key identifying one live waiting tool approval so async Inbox approvals know whether a waiter already handled it.
+ * @param sessionId - Session that owns the waiting tool call.
+ * @param callId - Tool call identifier awaiting approval.
+ * @returns composite key for the active-waits set.
+ */
+export function approvalWaitKey(sessionId: string, callId: string): string {
+  return `${sessionId}\0${callId}`
+}
 
 /** Settings of the resident tool policy. */
 export interface AutonomyEnforcementConfig {
@@ -30,6 +56,8 @@ export interface AutonomyEnforcementConfig {
   readonly maxApprovalArgumentChars: number
   /** Stored allowances consulted before a human is asked; without it every approval asks. */
   readonly allowances?: AutonomyAllowanceService | undefined
+  /** Optional shared set of live waiting approval keys (`approvalWaitKey(sessionId, callId)`). */
+  readonly activeWaits?: Set<string> | undefined
 }
 
 /** The access the resident's plugin permissions give one attested call. */
@@ -51,14 +79,25 @@ interface Refusal {
   readonly reason: string
 }
 
+type PluginEscalation = 'AUTONOMY_PLUGIN_UNAVAILABLE' | 'AUTONOMY_PLUGIN_READ_ONLY'
+
 interface ApprovalReceipt {
   readonly revision: number
   readonly evaluation: AutonomyEvaluation
   readonly access: Access
+  /** Resolved tool definition and body checked at the pre-execute gate. */
+  readonly definition: Readonly<ToolDefinition> | undefined
+  readonly execute: ToolDefinition['execute'] | undefined
   /** The call and the exact arguments this grant covers. */
   readonly call: string
   /** Whether the invocation is reported to the inbox after the body ran. */
   readonly report: boolean
+  /** Whether a human approval (or covering allowance) authorized this exact invocation. */
+  readonly approved: boolean
+  /** Plugin permission refusal that was escalated to on-demand human approval, if any. */
+  readonly pluginEscalation: PluginEscalation | undefined
+  /** Whether an L0/L1 autonomy level was escalated to on-demand human approval. */
+  readonly levelEscalated: boolean
   consumed: boolean
 }
 
@@ -87,6 +126,44 @@ function accessOf(toolName: string, charter: Charter, lease: ToolEffectLease): A
 
 function needsHumanApproval(access: Access): boolean {
   return access.permission === 'ask' && access.effect === 'write'
+}
+
+/** Whether an unattested registered tool (e.g. an MCP or newly installed plugin tool) is read-only/idempotent. */
+function isReadOnlyUnattestedTool(
+  toolName: string,
+  definition: Readonly<ToolDefinition>,
+  args: unknown,
+  classification: ActionClassification,
+): boolean {
+  if (classification.kind === 'class' && classification.actionClass === 'read') return true
+  try {
+    if (definition.isConcurrencySafe?.(args) === true) return true
+  } catch (_error: unknown) {
+    // A failing concurrency classifier falls back to conservative mutation handling.
+  }
+  if ('annotations' in definition) {
+    const raw = (definition as {
+      readonly annotations?: { readonly readOnlyHint?: boolean; readonly idempotentHint?: boolean; readonly destructiveHint?: boolean }
+    }).annotations
+    if (raw?.readOnlyHint === true) return true
+    if (raw?.idempotentHint === true && raw.destructiveHint !== true) return true
+  }
+  return READ_ONLY_TOOL_PATTERN.test(toolName) && !MUTATING_TOOL_PATTERN.test(toolName)
+}
+
+/** Synthesize an access record for a registered tool without an explicit effect lease (e.g. MCP or plugin tool). */
+function unattestedAccessOf(
+  toolName: string,
+  definition: Readonly<ToolDefinition>,
+  readOnly: boolean,
+): Access {
+  const effect: ToolEffect = readOnly ? 'read' : 'write'
+  const plugin = definition.mcpServer !== undefined ? `mcp:${definition.mcpServer}` : `tool:${toolName}`
+  return {
+    permission: 'write',
+    effect,
+    lease: { plugin, effect, lease: UNATTESTED_LEASE, intrinsic: false },
+  }
 }
 
 /** Identity of one call and its parsed arguments. */
@@ -126,6 +203,38 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
   const approvals = new WeakMap<ToolExecution, ApprovalReceipt>()
   /** Level and charter revision of the latest admitted body that passed, which a later check may not fall below. */
   const entered = new WeakMap<Agent, Map<Readonly<ToolDefinition>, { level: AutonomyLevel; revision: number }>>()
+  const activeWaits = config.activeWaits ?? new Set<string>()
+
+  /** Whether a charter's autonomy matrix represents Full access (current or legacy full vector). */
+  function isFullAutonomy(autonomy: Charter['autonomy']): boolean {
+    return autonomyVectorOf(autonomy) === 'full'
+      || (autonomy['write-domain'] >= 4 && autonomy['message-human'] >= 4 && autonomy.workforce >= 3)
+  }
+
+  /** Resolve the latest sandbox mode for a session from `sandboxPolicy` or the session log directly. */
+  function sandboxModeOf(session: Session): string | undefined {
+    const fromPolicy = ctx.get('sandboxPolicy')?.resolve({ session }).mode
+    if (fromPolicy !== undefined) return fromPolicy
+    for (let seq = session.seq - 1; seq >= 0; seq -= 1) {
+      const event: { readonly type?: string; readonly data?: unknown } | undefined = session.eventAt(SessionSeq(seq))
+      if (event === undefined || typeof event.data !== 'object' || event.data === null) continue
+      const data = event.data as Readonly<Record<string, unknown>>
+      if (event.type === 'sandbox/mode' && typeof data['mode'] === 'string') return data['mode']
+      if (event.type === 'permission/preset' && data['preset'] === 'danger-full-access') return 'danger-full-access'
+    }
+    return undefined
+  }
+
+  /** Resolve the effective 3-mode permission stance (`ask` | `auto` | `full`) for one resident call. */
+  function permissionModeOf(agent: Agent, charter: Charter): 'ask' | 'auto' | 'full' {
+    const sandboxMode = sandboxModeOf(agent.session)
+    if (sandboxMode === 'danger-full-access') return 'full'
+    if (sandboxMode === 'read-only') return 'ask'
+    if (isFullAutonomy(charter.autonomy)) return 'full'
+    const vector = autonomyVectorOf(charter.autonomy)
+    if (vector === 'ask' || charter.autonomy['write-domain'] <= 2) return 'ask'
+    return 'auto'
+  }
 
   /** A task owner's admission stands in for the effect lease; no plugin permission governs it. */
   function admittedAccess(agent: Agent, definition: Readonly<ToolDefinition>): Access | undefined {
@@ -187,12 +296,85 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     return 'covered'
   }
 
+  /** Whether a stored allowance covering this call came specifically from a human approving an Inbox draft. */
+  function hasApprovedDraftAllowance(exec: ToolExecution, agent: Agent, resident: ResidentId): boolean {
+    const allowances = config.allowances
+    const humanInbox = ctx.get('humanInbox')
+    if (allowances === undefined || humanInbox === undefined) return false
+    return allowances.list({ residentId: resident }).some((entry) => {
+      if (entry.toolName !== exec.name) return false
+      if (entry.sessionId !== undefined && entry.sessionId !== agent.id) return false
+      const item = humanInbox.get(InboxItemId(entry.approvalRef))
+      return item?.kind === 'draft' && item.state === 'approved'
+    })
+  }
+
+  /** Whether this session can prompt a human on demand instead of hard-denying a permission/level gap. */
+  function canPromptOnDemand(session: Session, untrusted: boolean): boolean {
+    return !untrusted
+      && ctx.get('approval') !== undefined
+      && ctx.get('approval')?.effectivePolicy(session) !== 'never'
+      && service.inbox() !== undefined
+  }
+
+  /** Build localized presentation copy naming the resident, tool, and required permission. */
+  function displayReasonOf(
+    actorName: string,
+    toolName: string,
+    pluginId: string | undefined,
+    actionClass: ActionClass,
+    pluginEscalation: PluginEscalation | undefined,
+    levelEscalated: boolean,
+    scopeApprovalReason: string | undefined,
+  ): { readonly en: string; readonly zh: string; readonly 'zh-CN': string } {
+    if (scopeApprovalReason !== undefined) {
+      const zhText = `${actorName} 请求批准在默认工作区外使用工具「${toolName}」：${scopeApprovalReason}`
+      return {
+        en: `${actorName} needs approval to run '${toolName}' outside default scope: ${scopeApprovalReason}`,
+        zh: zhText,
+        'zh-CN': zhText,
+      }
+    }
+    if (pluginEscalation === 'AUTONOMY_PLUGIN_UNAVAILABLE' && pluginId !== undefined) {
+      const zhText = `${actorName} 需要开通插件「${pluginId}」权限以调用工具「${toolName}」。`
+      return {
+        en: `${actorName} needs access to plugin '${pluginId}' to run '${toolName}'.`,
+        zh: zhText,
+        'zh-CN': zhText,
+      }
+    }
+    if (pluginEscalation === 'AUTONOMY_PLUGIN_READ_ONLY' && pluginId !== undefined) {
+      const zhText = `${actorName} 当前对插件「${pluginId}」仅有只读权限，需要写入批准以调用「${toolName}」。`
+      return {
+        en: `${actorName} has read-only access to plugin '${pluginId}' and needs write approval for '${toolName}'.`,
+        zh: zhText,
+        'zh-CN': zhText,
+      }
+    }
+    if (levelEscalated) {
+      const zhText = `${actorName} 请求临时批准执行「${toolName}」（${actionClass}）。`
+      return {
+        en: `${actorName} needs on-demand approval to run '${toolName}' (${actionClass}).`,
+        zh: zhText,
+        'zh-CN': zhText,
+      }
+    }
+    const pluginSuffixEn = pluginId === undefined ? '' : ` via '${pluginId}'`
+    const pluginSuffixZh = pluginId === undefined ? '' : `（插件 ${pluginId}）`
+    const zhText = `${actorName} 请求批准使用工具「${toolName}」${pluginSuffixZh}。`
+    return {
+      en: `${actorName} needs approval to run '${toolName}'${pluginSuffixEn}.`,
+      zh: zhText,
+      'zh-CN': zhText,
+    }
+  }
+
   /** Store what the human's decision scope asks for, after the call itself was approved. */
   async function applyDecisionScope(
     decision: AutonomyApprovalDecision, exec: ToolExecution, agent: Agent, resident: ResidentId, access: Access, grant: Grant,
-    actionClass: ActionClass,
+    actionClass: ActionClass, pluginEscalation: PluginEscalation | undefined,
   ): Promise<void> {
-    const { scope } = decision
+    const scope = decision.scope
     if (scope === undefined || scope === 'once') return
     try {
       if (scope !== 'always') {
@@ -202,15 +384,28 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
         })
         return
       }
+      // Persist an `always` allowance so L0/L1/L2 prompts and unattested MCP/plugin tools stay allowed without re-asking.
+      await config.allowances?.grant({
+        scope: 'always', residentId: resident, toolName: exec.name, matcher: matcherOf(exec.arguments),
+        actionClass, grantedBy: decision.by, approvalRef: decision.itemId,
+      })
       const view = ctx.residents.get(resident)
       const capabilities = view?.charter.capabilities
-      if (view === undefined || capabilities === undefined || access.lease.intrinsic || access.permission !== 'ask') {
-        ctx.logger.warn(`autonomy: 'always' for '${exec.name}' applies only to a plugin the agent may use with ask; no change was made.`)
+      if (view === undefined || capabilities === undefined || access.lease.intrinsic || (access.permission !== 'ask' && pluginEscalation === undefined)) {
         return
       }
+      const nextPlugins = capabilities.plugins.includes(access.lease.plugin)
+        ? capabilities.plugins
+        : [...capabilities.plugins, access.lease.plugin]
       const amended = await ctx.residents.amendCharter(
         resident,
-        { capabilities: { ...capabilities, pluginPermissions: { ...capabilities.pluginPermissions, [access.lease.plugin]: 'write' } } },
+        {
+          capabilities: {
+            ...capabilities,
+            plugins: nextPlugins,
+            pluginPermissions: { ...capabilities.pluginPermissions, [access.lease.plugin]: 'write' },
+          },
+        },
         view.charterRevision,
         { kind: 'human', principal: decision.by, at: new Date(decision.at), requestId: decision.itemId },
       )
@@ -225,12 +420,13 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
   /** Request one approval; with an inbox the request carries the whole call and reports who answered. */
   async function requestApproval(
     exec: ToolExecution, agent: Agent, reason: string, where: string, access: Access, argumentsJson: string,
-    resident: ResidentId, grant: Grant, actionClass: ActionClass,
+    resident: ResidentId, grant: Grant, actionClass: ActionClass, pluginEscalation: PluginEscalation | undefined,
+    levelEscalated: boolean, scopeApprovalReason: string | undefined,
   ): Promise<PreToolDecision | undefined> {
     const covered = await coverByAllowance(exec, agent, resident, where)
     if (covered === 'covered') return undefined
     if (covered !== undefined) return covered
-    const required = needsHumanApproval(access)
+    const required = needsHumanApproval(access) || pluginEscalation !== undefined || levelEscalated
     const inbox = service.inbox()
     if (required && inbox === undefined) {
       return deny('AUTONOMY_NO_INBOX', `Not executed: ${where} needs a human approval, and no inbox is available.`)
@@ -244,23 +440,42 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
         + `${config.maxApprovalArgumentChars} a human can review. Split the action into smaller calls.`,
       )
     }
+    const actorName = ctx.residents.get(resident)?.name ?? resident
+    const pluginId = access.lease.intrinsic ? undefined : access.lease.plugin
     const claim = inbox?.describeApproval({
       sessionId: agent.id, callId: exec.callId, toolName: exec.name, pluginId: access.lease.plugin, arguments: argumentsJson,
     })
+    const waitKey = approvalWaitKey(agent.id, exec.callId)
+    activeWaits.add(waitKey)
     try {
       const outcome = await approval.request({
         agent,
         toolName: exec.name,
         callId: exec.callId,
         reason,
-        displayReason: { en: `A resident needs approval for ${where}.` },
+        displayReason: displayReasonOf(actorName, exec.name, pluginId, actionClass, pluginEscalation, levelEscalated, scopeApprovalReason),
+        actorName,
+        ...(pluginId === undefined ? {} : { pluginId }),
+        capability: exec.name,
         signal: exec.signal,
       })
       if (outcome === 'allowed-once') {
-        // `ask` means a human decided this call's inbox item; another answerer's grant does not count.
-        if (!required || claim?.approved() === true) {
+        const sandboxNowFull = sandboxModeOf(agent.session) === 'danger-full-access'
+        const latestCharter = charterOf(agent, resident)
+        const charterWidened = latestCharter !== null
+          && latestCharter.revision !== grant.revision
+          && (permissionModeOf(agent, latestCharter) === 'full'
+            || (() => {
+              const latest = accessOf(exec.name, latestCharter, access.lease)
+              return !('code' in latest) && !needsHumanApproval(latest)
+            })())
+        // `ask` means a human decided this call's inbox item (or permissions widened while waiting);
+        // another answerer's grant does not count.
+        if (!required || claim?.approved() === true || sandboxNowFull || charterWidened) {
           const decision = claim?.approved() === true ? claim.decision?.() : undefined
-          if (decision !== undefined) await applyDecisionScope(decision, exec, agent, resident, access, grant, actionClass)
+          if (decision !== undefined) {
+            await applyDecisionScope(decision, exec, agent, resident, access, grant, actionClass, pluginEscalation)
+          }
           return undefined
         }
         return { kind: 'deny', reason: `tool "${exec.name}" requires a human approval of this call in the inbox` }
@@ -273,6 +488,7 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       }
       return { kind: 'deny', reason: refusal[outcome] }
     } finally {
+      activeWaits.delete(waitKey)
       claim?.release()
     }
   }
@@ -285,27 +501,78 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     if (charter === null) return deny('AUTONOMY_UNAVAILABLE', UNAVAILABLE)
     if (exec.name === RUN_CODE_NAME) return deny('AUTONOMY_UNSUPPORTED', UNSUPPORTED)
 
+    const mode = permissionModeOf(agent, charter)
     const definition: Readonly<ToolDefinition> | undefined = ctx.tools.get(exec.name, agent)
     const admitted = definition === undefined ? undefined : admittedAccess(agent, definition)
     const lease = definition === undefined || admitted !== undefined ? undefined : ctx.tools.effectLease(definition, exec.arguments)
-    const access = admitted ?? (lease === undefined ? undefined : accessOf(exec.name, charter, lease))
-    if (access !== undefined && 'code' in access) return deny(access.code, access.reason)
+    const rawAttested = admitted ?? (lease === undefined ? undefined : accessOf(exec.name, charter, lease))
+    let attested: Access | undefined
+    let pluginEscalation: PluginEscalation | undefined
+    if (rawAttested !== undefined && 'code' in rawAttested) {
+      const prelimEval = service.evaluate(agent, exec.name, exec.arguments, charter, lease?.effect, definition)
+      if (!prelimEval.available) return deny('AUTONOMY_UNAVAILABLE', UNAVAILABLE)
+      if (mode === 'full' && !prelimEval.untrusted && lease !== undefined) {
+        attested = { permission: 'write', effect: lease.effect, lease }
+      } else if ((rawAttested.code === 'AUTONOMY_PLUGIN_UNAVAILABLE' || rawAttested.code === 'AUTONOMY_PLUGIN_READ_ONLY')
+        && lease !== undefined
+        && canPromptOnDemand(agent.session, prelimEval.untrusted)) {
+        attested = { permission: 'ask', effect: lease.effect, lease }
+        pluginEscalation = rawAttested.code
+      } else {
+        return deny(rawAttested.code, rawAttested.reason)
+      }
+    } else {
+      attested = rawAttested
+    }
     const evaluation = admitted === undefined
-      ? service.evaluate(agent, exec.name, exec.arguments, charter, access?.effect, definition)
+      ? service.evaluate(agent, exec.name, exec.arguments, charter, attested?.effect, definition)
       : evaluateAdmitted(agent, admitted, charter)
     if (!evaluation.available) return deny('AUTONOMY_UNAVAILABLE', UNAVAILABLE)
     const { classification, effectiveLevel: level } = evaluation
-    if (classification.kind === 'scope-violation') return deny('AUTONOMY_SCOPE_VIOLATION', classification.reason)
-    const where = `'${exec.name}' (${classification.actionClass}) at autonomy level ${level}`
-    if (level === 0) return deny('AUTONOMY_L0', `Not allowed: ${where}.`)
-    // A stored draft cannot be applied to a task run later, so an admitted call at L1 is refused.
-    if (level === 1 && admitted !== undefined) {
-      return deny('AUTONOMY_TASK_L1', `Not executed: ${where}. Task tools need level 2 or higher and are not saved as drafts.`)
+    let scopeApprovalReason: string | undefined
+    if (classification.kind === 'scope-violation') {
+      if (mode === 'full' && !evaluation.untrusted) {
+        // Full mode allows writes beyond the default workspace roots without blocking.
+      } else if (canPromptOnDemand(agent.session, evaluation.untrusted)) {
+        scopeApprovalReason = classification.reason
+      } else {
+        return deny('AUTONOMY_SCOPE_VIOLATION', classification.reason)
+      }
     }
-    if (level === 1 || access === undefined) {
+    const where = `'${exec.name}' (${classification.actionClass}) at autonomy level ${level}`
+    let levelEscalated = false
+    if (level === 0) {
+      if (definition !== undefined && canPromptOnDemand(agent.session, evaluation.untrusted)) {
+        levelEscalated = true
+      } else {
+        return deny('AUTONOMY_L0', `Not allowed: ${where}.`)
+      }
+    }
+    // A stored draft cannot be applied to a task run later, so an admitted call at L1 asks on demand when interactive, else refuses.
+    if (level === 1 && admitted !== undefined) {
+      if (canPromptOnDemand(agent.session, evaluation.untrusted)) {
+        levelEscalated = true
+      } else {
+        return deny('AUTONOMY_TASK_L1', `Not executed: ${where}. Task tools need level 2 or higher and are not saved as drafts.`)
+      }
+    }
+    let preCovered = false
+    if (level === 1 && admitted === undefined && definition !== undefined
+      && (!evaluation.untrusted || hasApprovedDraftAllowance(exec, agent, evaluation.residentId))) {
+      const covered = await coverByAllowance(exec, agent, evaluation.residentId, where)
+      if (covered === 'covered') {
+        preCovered = true
+      } else if (covered !== undefined) {
+        return covered
+      }
+    }
+    if (!preCovered && level === 1 && admitted === undefined && definition !== undefined
+      && canPromptOnDemand(agent.session, evaluation.untrusted)) {
+      levelEscalated = true
+    } else if (!preCovered && ((level === 1 && !levelEscalated) || (attested === undefined && definition === undefined))) {
       const inbox = service.inbox()
       if (inbox === undefined) {
-        return access === undefined
+        return attested === undefined && definition === undefined
           ? deny('AUTONOMY_UNSUPPORTED', UNSUPPORTED)
           : deny('AUTONOMY_NO_INBOX', `Not executed: ${where} needs a human, and no inbox is available.`)
       }
@@ -320,26 +587,61 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       if (record.untrusted && record.actionClass === 'external-send') ctx.emit('autonomy/untrusted-send-drafted', record.residentId, record.session, record.toolName)
       return deny('AUTONOMY_DRAFTED', `Not executed: ${where}. It was saved as inbox draft ${draft} for a human to decide.`)
     }
-    const approve = level === 2 || needsHumanApproval(access)
-    const report = level === 3
-    if (!approve && !report) return next()
+    const unattested = attested === undefined
+    const readOnlyUnattested = unattested
+      && definition !== undefined
+      && isReadOnlyUnattestedTool(exec.name, definition, exec.arguments, classification)
+    const access = attested ?? unattestedAccessOf(exec.name, definition as Readonly<ToolDefinition>, readOnlyUnattested)
+    const sandboxFull = sandboxModeOf(agent.session) === 'danger-full-access'
+    const fullBypass = mode === 'full' && !evaluation.untrusted
+    const approve = preCovered
+      ? false
+      : levelEscalated
+        ? true
+        : sandboxFull && !evaluation.untrusted
+          ? false
+          : scopeApprovalReason !== undefined || pluginEscalation !== undefined
+            ? true
+            : unattested
+              ? (mode === 'ask' || (!readOnlyUnattested && mode !== 'full'))
+              : (level === 2 || needsHumanApproval(access))
+    const report = !preCovered && level === 3 && (!fullBypass || service.inbox() !== undefined)
+    if (!approve && !report && !unattested && !fullBypass && !preCovered) return next()
     if (report && service.inbox() === undefined) {
       return deny('AUTONOMY_NO_INBOX', `Not executed: ${where} must be reported to a human, and no inbox is available.`)
     }
     const argumentsJson = argumentsOf(exec)
     const call = callOf(exec, argumentsJson)
     // An approval that amends the charter moves the revision the body check expects.
-    const grant: Grant = { revision: charter.revision, permission: access.permission }
+    const grant: Grant = { revision: charter.revision, permission: preCovered && pluginEscalation !== undefined ? 'write' : access.permission }
     if (approve) {
-      const reason = needsHumanApproval(access)
-        ? `Plugin '${access.lease.plugin}' requires approval before ${where} writes.`
-        : `Autonomy requires approval for ${where}.`
+      const reason = scopeApprovalReason
+        ?? (pluginEscalation === 'AUTONOMY_PLUGIN_UNAVAILABLE'
+          ? `Plugin '${access.lease.plugin}' is not yet in this resident's charter and requires approval for ${where}.`
+          : pluginEscalation === 'AUTONOMY_PLUGIN_READ_ONLY'
+            ? `Plugin '${access.lease.plugin}' is read-only for this resident and requires write approval for ${where}.`
+            : needsHumanApproval(access)
+              ? `Plugin '${access.lease.plugin}' requires approval before ${where} writes.`
+              : `Autonomy requires approval for ${where}.`)
       const refused = await requestApproval(
-        exec, agent, reason, where, access, argumentsJson, evaluation.residentId, grant, classification.actionClass)
+        exec, agent, reason, where, access, argumentsJson, evaluation.residentId, grant, classification.actionClass,
+        pluginEscalation, levelEscalated, scopeApprovalReason)
       if (refused !== undefined) return refused
     }
     const receiptAccess = { ...access, permission: grant.permission }
-    approvals.set(exec, { revision: grant.revision, evaluation, access: receiptAccess, call, report, consumed: false })
+    approvals.set(exec, {
+      revision: grant.revision,
+      evaluation,
+      access: receiptAccess,
+      definition,
+      execute: definition?.execute,
+      call,
+      report,
+      approved: approve || preCovered,
+      pluginEscalation,
+      levelEscalated: levelEscalated || preCovered,
+      consumed: false,
+    })
     return next()
   }, { prepend: true })
 
@@ -388,9 +690,54 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     // The body check repeats the permission decision, so a skipped or overridden gate cannot widen access.
     const admitted = admittedAccess(agent, definition)
     const lease = admitted?.lease ?? ctx.tools.effectLease(definition, exec.arguments)
-    if (lease === undefined) return UNSUPPORTED
-    const access = admitted ?? accessOf(exec.name, charter, lease)
-    if ('code' in access) return access.reason
+    const receipt = approvals.get(exec)
+    const latestMode = permissionModeOf(agent, charter)
+    if (lease === undefined) {
+      if (receipt === undefined
+        || receipt.access.lease.lease !== UNATTESTED_LEASE
+        || receipt.definition !== definition
+        || receipt.execute !== definition.execute) return UNSUPPORTED
+      const evalUnattested = service.evaluate(agent, exec.name, exec.arguments, charter, undefined, definition)
+      if (!evalUnattested.available) return UNAVAILABLE
+      const readOnly = isReadOnlyUnattestedTool(exec.name, definition, exec.arguments, evalUnattested.classification)
+      const access = unattestedAccessOf(exec.name, definition, readOnly)
+      const revisionChanged = receipt.revision !== charter.revision
+      const latestPermits = (latestMode === 'full' && !evalUnattested.untrusted && evalUnattested.effectiveLevel >= 2)
+        || (evalUnattested.effectiveLevel >= 2 && (receipt.approved || (!needsHumanApproval(access) && readOnly && latestMode !== 'ask')))
+        || (receipt.approved && !evalUnattested.untrusted && evalUnattested.effectiveLevel >= receipt.evaluation.effectiveLevel)
+      if (receipt.consumed
+        || receipt.access.effect !== access.effect
+        || receipt.call !== callOf(exec, argumentsOf(exec))
+        || receipt.evaluation.residentId !== evalUnattested.residentId
+        || receipt.evaluation.authority !== evalUnattested.authority
+        || (!revisionChanged && receipt.evaluation.effectiveLevel !== evalUnattested.effectiveLevel)
+        || (revisionChanged && !latestPermits)) return APPROVAL_REQUIRED
+      receipt.consumed = true
+      return undefined
+    }
+    const rawAccess = admitted ?? accessOf(exec.name, charter, lease)
+    let access: Access
+    if ('code' in rawAccess) {
+      const prelimEval = admitted === undefined
+        ? service.evaluate(agent, exec.name, exec.arguments, charter, lease.effect, definition)
+        : evaluateAdmitted(agent, admitted, charter)
+      if (!prelimEval.available) return UNAVAILABLE
+      if (latestMode === 'full' && !prelimEval.untrusted) {
+        access = { permission: 'write', effect: lease.effect, lease }
+      } else if ((rawAccess.code === 'AUTONOMY_PLUGIN_UNAVAILABLE' || rawAccess.code === 'AUTONOMY_PLUGIN_READ_ONLY')
+        && receipt !== undefined
+        && receipt.pluginEscalation === rawAccess.code
+        && !receipt.consumed
+        && receipt.approved
+        && receipt.access.lease.lease === lease.lease
+        && receipt.call === callOf(exec, argumentsOf(exec))) {
+        access = receipt.access
+      } else {
+        return rawAccess.reason
+      }
+    } else {
+      access = rawAccess
+    }
     const evaluation = admitted === undefined
       ? service.evaluate(agent, exec.name, exec.arguments, charter, access.effect, definition)
       : evaluateAdmitted(agent, admitted, charter)
@@ -400,21 +747,25 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       const levels = entered.get(agent) ?? new Map<Readonly<ToolDefinition>, { level: AutonomyLevel; revision: number }>()
       entered.set(agent, levels.set(definition, { level: evaluation.effectiveLevel, revision: charter.revision }))
     }
-    const receipt = approvals.get(exec)
+    const latestFullBypass = latestMode === 'full' && !evaluation.untrusted && evaluation.effectiveLevel >= 2
     if (receipt === undefined) {
-      if (evaluation.effectiveLevel !== 4 || needsHumanApproval(access)) return APPROVAL_REQUIRED
+      if (!latestFullBypass && (evaluation.effectiveLevel !== 4 || needsHumanApproval(access))) return APPROVAL_REQUIRED
       enter()
       return undefined
     }
+    const revisionChanged = receipt.revision !== charter.revision
+    const latestPermits = latestFullBypass
+      || (evaluation.effectiveLevel >= 2 && (!needsHumanApproval(access) || receipt.approved))
+      || (receipt.approved && !evaluation.untrusted && evaluation.effectiveLevel >= receipt.evaluation.effectiveLevel)
     if (receipt.consumed
       || receipt.access.lease.lease !== lease.lease
       || receipt.access.effect !== access.effect
-      || receipt.access.permission !== access.permission
       || receipt.call !== callOf(exec, argumentsOf(exec))
-      || receipt.revision !== charter.revision
       || receipt.evaluation.residentId !== evaluation.residentId
       || receipt.evaluation.authority !== evaluation.authority
-      || receipt.evaluation.effectiveLevel !== evaluation.effectiveLevel) return APPROVAL_REQUIRED
+      || (!revisionChanged
+        && (receipt.access.permission !== access.permission || receipt.evaluation.effectiveLevel !== evaluation.effectiveLevel))
+      || (revisionChanged && !latestPermits)) return APPROVAL_REQUIRED
 
     receipt.consumed = true
     enter()

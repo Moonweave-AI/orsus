@@ -270,3 +270,20 @@
 .activityTotals small, .activityScope { color: var(--dsw-text-2); font-size: var(--dsw-font-size-12); line-height: var(--dsw-leading-12); }
 .activityTotals strong { flex: none; font-weight: var(--dsw-font-weight-medium); }
 .totalFill { position: absolute; inset: 0 auto 0 0; z-index: -1; border-radius: var(--dsw-radius-6); background: var(--dsw-state-selected); }
+
+.spaceCard { display: flex; flex-direction: column; gap: 20px; }
+.spaceHeader { display: flex; align-items: center; gap: 12px; padding: 0 0 16px; border-bottom: var(--dsw-border-width) solid var(--dsw-border-subtle); }
+.spaceMeta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.spaceName { color: var(--dsw-text-1); font-size: var(--dsw-font-size-15); font-weight: var(--dsw-font-weight-medium); }
+.spaceEmail { color: var(--dsw-text-3); font-size: var(--dsw-font-size-13); }
+.spaceGroup { display: flex; flex-direction: column; gap: 6px; }
+.spaceGroupTitle { margin: 0; color: var(--dsw-text-3); font-size: var(--dsw-font-size-12); font-weight: var(--dsw-font-weight-medium); }
+.spaceRows { display: flex; flex-direction: column; }
+.spaceRow { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: var(--dsw-border-width) solid var(--dsw-border-subtle); }
+.spaceRow:last-child { border-bottom: 0; }
+.spaceRowCopy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.spaceRowLabel { color: var(--dsw-text-1); font-size: var(--dsw-font-size-14); font-weight: var(--dsw-font-weight-medium); }
+.spaceRowDesc { color: var(--dsw-text-3); font-size: var(--dsw-font-size-12); }
+.spaceRowControl { display: flex; align-items: center; gap: 8px; flex: none; }
+.spaceValue { color: var(--dsw-text-2); font-size: var(--dsw-font-size-13); }
+.spaceInput { width: 200px; max-width: 100%; padding: 6px 10px; border: var(--dsw-border-width) solid var(--dsw-border-default); border-radius: var(--dsw-radius-6); background: var(--dsw-bg-layer-1); color: var(--dsw-text-1); font: inherit; font-size: var(--dsw-font-size-13); }

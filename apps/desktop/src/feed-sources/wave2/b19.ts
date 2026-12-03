@@ -11,7 +11,7 @@ interface FeedRow {
 }
 
 const rowFields = { id: 'id', title: 'title', url: 'url', publishedAt: 'publishedAt' } as const
-const feedUserAgent = 'cantilune/0.0.1 (+https://github.com/deepseek-ai)'
+const feedUserAgent = 'Cantilune/1.0 (+https://cantilune.app)'
 const lihkgOrigin = 'https://lihkg.com'
 const maimaiIndex = 'https://maimai.cn/seo/index/sitemap.xml'
 

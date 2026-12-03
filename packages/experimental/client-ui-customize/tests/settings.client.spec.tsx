@@ -7,7 +7,7 @@ import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
 import type { WorkspaceStore } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
 import type { Outcome } from '../src/client/controller.ts'
 import { en } from '../src/client/locales.ts'
-import { AgentsSettings, CredentialsSettings } from '../src/client/Settings.tsx'
+import { AgentsSettings, CredentialsSettings, WorkspaceSettings } from '../src/client/Settings.tsx'
 import { SettingsController, type SettingsModel } from '../src/client/settings-controller.ts'
 import { EntityId } from '@moonweaveai/dsh-experimental-workspace-domain/types'
 import type { AllowanceEntity, CredentialEntity } from '../src/client/types.ts'
@@ -19,12 +19,34 @@ type Patch<T> = Partial<Omit<T, 'id'>> & { readonly id?: string }
 const credential = ({ id = 'c1', ...patch }: Patch<CredentialEntity> = {}): CredentialEntity => ({ id: EntityId(id), rev: 1, name: 'cred:github-pat', provider: 'GitHub', usedBy: ['web'], rotatedAt: Date.UTC(2026, 10, 3), by: 'u', ...patch })
 const allowance = ({ id = 'g1', ...patch }: Patch<AllowanceEntity> = {}): AllowanceEntity => ({ id: EntityId(id), rev: 1, agent: 'a1', capability: 'run-code', scope: 'hour', by: 'u', createdAt: 1, expiresAt: Date.now() + 600000, status: 'active', uses: 0, ...patch })
 const model = (patch: Partial<SettingsModel> = {}): SettingsModel => ({
-  status: 'ready', online: true, credentials: [credential(), credential({ id: 'c2', name: 'cred:unused', usedBy: [] })], allowances: [allowance(), allowance({ id: 'g2', scope: 'session', expiresAt: undefined })],
-  agents: [{ id: 'a1', name: 'Atlas', autonomy: null }, { id: 'a2', name: 'Quill', autonomy: 'full' }], plugins: new Map([['web', 'Web search']]), ...patch,
+  status: 'ready', online: true,
+  space: { id: EntityId('sp1'), rev: 1, name: 'Acme', status: 'active', members: 3, defaultAutonomy: 'ask' },
+  defaultAutonomy: 'ask',
+  credentials: [credential(), credential({ id: 'c2', name: 'cred:unused', usedBy: [] })],
+  allowances: [allowance(), allowance({ id: 'g2', scope: 'session', expiresAt: undefined })],
+  agents: [{ id: 'a1', name: 'Atlas', autonomy: null }, { id: 'a2', name: 'Quill', autonomy: 'full' }],
+  retiredAgents: [],
+  humans: [{ id: 'u', name: 'Chika', kind: 'human', status: 'active', role: 'admin', email: 'chika@acme.dev' }],
+  members: [
+    { id: 'u', name: 'Chika', kind: 'human', status: 'active', role: 'admin', email: 'chika@acme.dev' },
+    { id: 'a1', name: 'Atlas', kind: 'agent', status: 'active', role: 'member' },
+  ],
+  plugins: new Map([['web', 'Web search']]),
+  people: new Map([['u', 'Chika'], ['a1', 'Atlas'], ['a2', 'Quill']]),
+  ...patch,
 })
 const ok: Outcome = { ok: true, value: 'x' }
 function mount(value: SettingsModel, overrides: Record<string, unknown> = {}, section: 'agents' | 'credentials' = 'agents') {
-  const commands = { reload: vi.fn(), addCredential: vi.fn(async () => ok), rotateCredential: vi.fn(async () => ok), deleteCredential: vi.fn(async () => ok), setAutonomy: vi.fn(async () => ok), setDefaultAutonomy: vi.fn(async () => ok), revokeAllowance: vi.fn(async () => ok), ...overrides }
+  const commands = {
+    reload: vi.fn(), addCredential: vi.fn(async () => ok), rotateCredential: vi.fn(async () => ok),
+    deleteCredential: vi.fn(async () => ok), setAutonomy: vi.fn(async () => ok),
+    setDefaultAutonomy: vi.fn(async () => ok), revokeAllowance: vi.fn(async () => ok),
+    restoreAgent: vi.fn(async () => ok), retireAgent: vi.fn(async () => ok),
+    renameSpace: vi.fn(async () => ok), deleteSpace: vi.fn(async () => ok),
+    inviteMember: vi.fn(async () => ok), removeMember: vi.fn(async () => ok),
+    setMemberRole: vi.fn(async () => ok), createAgent: vi.fn(async () => ok),
+    ...overrides,
+  }
   render(section === 'agents' ? <AgentsSettings t={t} useModel={select => select(value)} commands={commands as never} /> : <CredentialsSettings t={t} useModel={select => select(value)} commands={commands as never} />)
   return commands
 }
@@ -45,9 +67,11 @@ describe('Settings page', () => {
     }))
     fireEvent.click(within(screen.getByRole('group', { name: en.workspaceDefault })).getByText(en.fullAutonomy))
     await waitFor(() => { expect(commands.setDefaultAutonomy).toHaveBeenCalledWith('full') })
-    fireEvent.click(within(screen.getByRole('group', { name: 'Autonomy for Atlas' })).getByText(en.fullAutonomy))
+    fireEvent.click(screen.getByRole('button', { name: 'Autonomy for Atlas' }))
+    fireEvent.click(screen.getByRole('option', { name: en.fullShort }))
     await waitFor(() => { expect(commands.setAutonomy).toHaveBeenCalledWith('a1', 'full') })
-    fireEvent.click(within(screen.getByRole('group', { name: 'Autonomy for Quill' })).getByText(en.default))
+    fireEvent.click(screen.getByRole('button', { name: 'Autonomy for Quill' }))
+    fireEvent.click(screen.getByRole('option', { name: en.defaultAsk }))
     await waitFor(() => { expect(commands.setAutonomy).toHaveBeenCalledWith('a2', null) })
     fireEvent.click(screen.getAllByRole('button', { name: en.revoke })[0]!)
     await waitFor(() => { expect(commands.revokeAllowance).toHaveBeenCalledWith('g1') })
@@ -92,7 +116,9 @@ describe('Settings page', () => {
     fireEvent.change(name, { target: { value: 'cred:github-pat' } })
     expect(within(reopened).getByText(en.thisReferenceAlreadyExists)).toBeTruthy()
     fireEvent.change(name, { target: { value: 'cred:sentry' } })
-    fireEvent.change(within(reopened).getByLabelText(en.provider), { target: { value: ' Sentry ' } })
+    fireEvent.click(within(reopened).getByRole('button', { name: en.provider }))
+    fireEvent.click(screen.getByRole('option', { name: en.providerCustom }))
+    fireEvent.change(within(reopened).getByLabelText(en.providerCustom), { target: { value: ' Sentry ' } })
     fireEvent.click(within(reopened).getByRole('button', { name: en.add }))
     await waitFor(() => { expect(commands.addCredential).toHaveBeenCalledWith('cred:sentry', 'Sentry') })
   })
@@ -100,7 +126,8 @@ describe('Settings page', () => {
     vi.useFakeTimers()
     try {
       mount(model(), { setAutonomy: vi.fn(async () => ({ ok: false, key: 'reason.pending' })) })
-      fireEvent.click(within(screen.getByRole('group', { name: 'Autonomy for Atlas' })).getByText(en.fullAutonomy))
+      fireEvent.click(screen.getByRole('button', { name: 'Autonomy for Atlas' }))
+      fireEvent.click(screen.getByRole('option', { name: en.fullShort }))
       await act(async () => { await Promise.resolve() })
       expect(screen.getByText(en['reason.pending'])).toBeTruthy()
       await act(async () => { vi.advanceTimersByTime(6000) })
@@ -112,13 +139,53 @@ describe('Settings page', () => {
   it('offers Undo for a reversible change', async () => {
     const undo = vi.fn(async () => ok)
     mount(model(), { setAutonomy: vi.fn(async () => ({ ok: true, value: 'x', undo })) })
-    fireEvent.click(within(screen.getByRole('group', { name: 'Autonomy for Atlas' })).getByText(en.fullAutonomy))
+    fireEvent.click(screen.getByRole('button', { name: 'Autonomy for Atlas' }))
+    fireEvent.click(screen.getByRole('option', { name: en.fullShort }))
     fireEvent.click(await screen.findByText(en.undo))
     await waitFor(() => { expect(undo).toHaveBeenCalled() })
   })
-  it('shows an empty credentials list', () => {
+  it('shows an empty credentials list and no dummy secret input in the add dialog', () => {
     mount(model({ credentials: [] }), {}, 'credentials')
     expect(screen.getByText(en.noCredentialsYetTheyAre)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: en.addCredential }))
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).getByText(en.credentialsManagedInModels)).toBeTruthy()
+    expect(within(dialog).queryByLabelText(en.secret)).toBeNull()
+  })
+  it('selects a model when adding an agent and keeps the dialog open on error', async () => {
+    const createAgent = vi.fn(async () => ({ ok: false as const, key: 'reason.agent.model-required' as const }))
+    const commands = {
+      reload: vi.fn(), addCredential: vi.fn(async () => ok), rotateCredential: vi.fn(async () => ok),
+      deleteCredential: vi.fn(async () => ok), setAutonomy: vi.fn(async () => ok),
+      setDefaultAutonomy: vi.fn(async () => ok), revokeAllowance: vi.fn(async () => ok),
+      restoreAgent: vi.fn(async () => ok), retireAgent: vi.fn(async () => ok),
+      renameSpace: vi.fn(async () => ok), deleteSpace: vi.fn(async () => ok),
+      inviteMember: vi.fn(async () => ok), removeMember: vi.fn(async () => ok),
+      setMemberRole: vi.fn(async () => ok), createAgent,
+    }
+    const loadModels = vi.fn(async () => [
+      { id: 'openai/gpt-5', label: 'GPT-5', provider: 'openai', isDefault: true },
+      { id: 'anthropic/claude-sonnet-4', label: 'Claude Sonnet 4', provider: 'anthropic' },
+    ])
+    render(<WorkspaceSettings t={t} useModel={select => select(model())} commands={commands as never} loadModels={loadModels} />)
+    fireEvent.click(screen.getByRole('button', { name: en.addAgent }))
+    await waitFor(() => { expect(loadModels).toHaveBeenCalled() })
+    const dialog = screen.getByRole('dialog')
+    fireEvent.change(within(dialog).getByLabelText(en.agentName), { target: { value: 'Nova' } })
+    fireEvent.change(within(dialog).getByLabelText(en.agentRole), { target: { value: 'Ops' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: en.modelSelectLabel }))
+    fireEvent.click(screen.getByRole('option', { name: 'GPT-5' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: en.create }))
+    await waitFor(() => { expect(createAgent).toHaveBeenCalledWith('Nova', 'Ops', 'openai/gpt-5') })
+    expect(within(screen.getByRole('dialog')).getByText(en['reason.agent.model-required'])).toBeTruthy()
+  })
+  it('supports auto autonomy mode on both workspace default and per-agent rows', async () => {
+    const setAutonomy = vi.fn(async () => ok)
+    const setDefaultAutonomy = vi.fn(async () => ok)
+    mount(model({ defaultAutonomy: 'auto', agents: [{ id: 'a1', name: 'Atlas', autonomy: 'auto' }] }), { setAutonomy, setDefaultAutonomy })
+    fireEvent.click(screen.getByRole('button', { name: 'Autonomy for Atlas' }))
+    fireEvent.click(screen.getByRole('option', { name: en.autoShort }))
+    await waitFor(() => { expect(setAutonomy).toHaveBeenCalledWith('a1', 'auto') })
   })
 })
 
@@ -154,8 +221,8 @@ describe('SettingsController', () => {
     stop()
     controller.start()
     controller.reload()
-    expect(store2.load).toHaveBeenCalledTimes(4)
-    expect(store2.refetch).toHaveBeenCalledTimes(4)
+    expect(store2.load).toHaveBeenCalledTimes(5)
+    expect(store2.refetch).toHaveBeenCalledTimes(5)
   })
   it('sends each command as its workspace action', async () => {
     const { store, act } = fake(ready())
@@ -170,5 +237,18 @@ describe('SettingsController', () => {
       ['createCredential', { name: 'cred:a', provider: 'A' }], ['rotateCredential', { id: 'c1' }], ['deleteCredential', { id: 'c1' }, { force: true }],
       ['setAutonomy', { agent: 'a1', autonomy: null }], ['setDefaultAutonomy', { autonomy: 'full' }], ['revokeAllowance', { id: 'g1' }],
     ])
+  })
+  it('resolves the active space via getActiveSpaceId instead of always picking items[0]', () => {
+    const views = {
+      ...ready(),
+      space: view('ready', [
+        { id: EntityId('sp1'), rev: 1, name: 'First', status: 'active', members: 1, defaultAutonomy: 'ask' },
+        { id: EntityId('sp2'), rev: 1, name: 'Active', status: 'active', members: 2, defaultAutonomy: 'full' },
+      ]),
+    }
+    const { store } = fake(views)
+    const controller = new SettingsController(store, () => 'sp2')
+    expect(controller.source.getSnapshot().space?.id).toBe('sp2')
+    expect(controller.source.getSnapshot().space?.name).toBe('Active')
   })
 })

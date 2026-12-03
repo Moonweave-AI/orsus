@@ -58,14 +58,14 @@ describe('task tool admission', () => {
     const ran = vi.fn(() => Promise.resolve('saved'))
     const definition = pageTool('space_write', ran)
     host.ctx.tools.register(definition)
-    expect((await host.run(run, 'space_write')).error?.info?.code).toBe('AUTONOMY_UNSUPPORTED')
+    expect((await host.run(run, 'space_write')).error?.info?.code).toBe('AUTONOMY_NO_INBOX')
 
     let open = true
     const withdraw = host.ctx.residentToolPolicy.admit(admission(run, definition, 'write', () => open))
     // The task prompt is not a verified owner prompt, and the admission alone bounds what the call reaches.
     expect(textOf(await host.run(run, 'space_write'))).toBe('saved')
-    expect((await host.run(chat, 'space_write')).error?.info?.code).toBe('AUTONOMY_UNSUPPORTED')
-    expect((await host.run(run, 'mcp_send')).error?.info?.code).toBe('AUTONOMY_UNSUPPORTED')
+    expect((await host.run(chat, 'space_write')).error?.info?.code).toBe('AUTONOMY_NO_INBOX')
+    expect((await host.run(run, 'mcp_send')).error?.info?.code).toBe('AUTONOMY_NO_INBOX')
 
     open = false
     const closed = await host.run(run, 'space_write')
@@ -73,7 +73,7 @@ describe('task tool admission', () => {
     expect(textOf(closed)).toContain('no longer grants it')
     open = true
     withdraw()
-    expect((await host.run(run, 'space_write')).error?.info?.code).toBe('AUTONOMY_UNSUPPORTED')
+    expect((await host.run(run, 'space_write')).error?.info?.code).toBe('AUTONOMY_NO_INBOX')
     expect(ran).toHaveBeenCalledTimes(1)
   })
 
@@ -84,7 +84,7 @@ describe('task tool admission', () => {
     const ran = vi.fn(() => Promise.resolve('other'))
     host.ctx.residentToolPolicy.admit(admission(run, admitted, 'write'))
     const unregister = host.ctx.tools.register(pageTool('space_write', ran))
-    expect((await host.run(run, 'space_write')).error?.info?.code).toBe('AUTONOMY_UNSUPPORTED')
+    expect((await host.run(run, 'space_write')).error?.info?.code).toBe('AUTONOMY_NO_INBOX')
     unregister()
     host.ctx.tools.register(admitted)
     expect((await host.run(run, 'space_write')).isError).toBe(false)

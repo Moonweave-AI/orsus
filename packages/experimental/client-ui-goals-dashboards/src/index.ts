@@ -5,7 +5,7 @@ import z from '@moonweaveai/schemastery'
 import { goalsDomainInject, GoalsDomain, type GoalsDomainConfig } from './goals/domain.ts'
 import { Config as metricsConfig, WorkMetricsService, inject as metricsInject } from './goals/metrics.ts'
 import type { WorkMetricsConfig } from './goals/metrics.ts'
-import { bindLocalSpace, LOCAL_SPACE } from './local-space.ts'
+import { LOCAL_SPACE } from './local-space.ts'
 
 export type * from './types.ts'
 export { WorkMetricsService, goalMetrics } from './goals/metrics.ts'
@@ -36,9 +36,9 @@ export function schemaField<V>(
   return field
 }
 
-/** Loader config validator. `spaceId` is required; other fields default. */
+/** Loader config validator. `spaceId` defaults to multi-Space local mode; other fields default. */
 export const Config = z.object({
-  spaceId: z.string().pattern(/^\S+$/).required(),
+  spaceId: z.string().pattern(/^\S+$/).default(LOCAL_SPACE),
   workMetrics: schemaField(metricsConfig.dict, 'workMetrics'),
 })
 
@@ -46,24 +46,13 @@ export const Config = z.object({
 export const inject = [...new Set([...goalsDomainInject, ...metricsInject])]
 
 /**
- * Mount the Goals domain and work metrics service.
+ * Mount the multi-Space Goals domain and work metrics service.
  * @param ctx - Host context.
  * @param config - validated plugin configuration.
- * @returns once the controllers are mounted, or the local profile awaits its first Space.
+ * @returns once both controllers are mounted.
  */
 export async function apply(ctx: Context, config: PluginConfig): Promise<void> {
-  if (config.spaceId === LOCAL_SPACE) {
-    await bindLocalSpace(ctx, (scope, spaceId) => mountSpacePages(scope, { ...config, spaceId }, true))
-    return
-  }
-  await mountSpacePages(ctx, config, false)
-}
-
-async function mountSpacePages(ctx: Context, config: PluginConfig, local: boolean): Promise<void> {
-  const scoped = local ? { ...config, localSpaceOnly: true as const } : config
-  const goals = ctx.plugin(GoalsDomain, scoped)
-  const metrics = ctx.plugin(WorkMetricsService, scoped)
-  if (!local) return
+  const goals = ctx.plugin(GoalsDomain, config)
+  const metrics = ctx.plugin(WorkMetricsService, config)
   await Promise.all([goals.await(), metrics.await()])
-  ctx.effect(() => ctx.provide('organizationPagesSpace', config.spaceId), 'organization pages: binding readiness')
 }

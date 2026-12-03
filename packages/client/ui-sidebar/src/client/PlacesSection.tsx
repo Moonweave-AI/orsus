@@ -1,7 +1,7 @@
 /** Favorites and Recent sections of the sidebar navigation: pinned and recently opened global panels. */
 import { useState, type ReactNode } from 'react'
 import {
-  IconChevronRightOutlineRegular, IconCloseOutlineRegular, IconPlusOutlineRegular, Tooltip,
+  IconChevronRightOutlineRegular, IconClockOutlineRegular, IconCloseOutlineRegular, IconPinOutlineRegular, Tooltip,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
 import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
@@ -17,13 +17,14 @@ export type PlacesSectionProps =
 export type RecentSectionProps =
   PropsRuntime<'sidebar.recent'> & InjectFace<SidebarPlacesInjected> & PropsLocale<'sidebar'>
 
-function Section({ label, action, children, collapsedLabel }: {
+function Section({ label, action, children, collapsedLabel, defaultOpen = true }: {
   label: string
-  action: ReactNode
+  action?: ReactNode
   children: ReactNode
   collapsedLabel: string
+  defaultOpen?: boolean
 }) {
-  const [open, setOpen] = useState(true)
+  const [open, setOpen] = useState(defaultOpen)
   return (
     <section className={css.section} aria-label={label}>
       <div className={css.head}>
@@ -44,14 +45,16 @@ function Section({ label, action, children, collapsedLabel }: {
   )
 }
 
-function Row({ place, open, remove }: {
+function Row({ place, icon, open, remove }: {
   place: Place
+  icon: ReactNode
   open: (panel: MainPanelId) => void
   remove?: { label: string; run: () => void }
 }) {
   return (
     <div className={css.row}>
       <button type="button" className={css.go} onClick={() => { open(place.panel) }}>
+        <span className={css.icon} aria-hidden="true">{icon}</span>
         <span className={css.label}>{place.label}</span>
       </button>
       {remove !== undefined && (
@@ -66,38 +69,27 @@ function Row({ place, open, remove }: {
 }
 
 /**
- * Favorites: pinned panels with a header action that pins the current panel.
+ * Favorites: pinned panels, hidden when none are pinned.
  * @param props - sidebar geometry, the place lists and locale.
- * @returns the section, or null in the rail.
+ * @returns the section, or null in the rail or when empty.
  */
 export function FavoritesSection({
-  wide, usePlaces, usePanels, usePanelInfo, openPlace, togglePin, unpin, activePlace, t,
+  wide, usePlaces, usePanels, openPlace, unpin, t,
 }: PlacesSectionProps) {
   const stored = usePlaces(value => value.favorites)
   const registered = usePanels(panels => new Set(panels.map(panel => panel.id)))
-  const active = usePanelInfo(info => info.activePanelId)
   const favorites = stored.filter(place => registered.has(place.panel))
-  const current = activePlace(active)
-  if (!wide || (favorites.length === 0 && current === undefined)) return null
-  const pinned = current !== undefined && favorites.some(place => place.panel === current.panel)
+  if (!wide || favorites.length === 0) return null
   return (
     <Section
       label={t('favorites.label')}
       collapsedLabel={t('favorites.toggle')}
-      action={current === undefined || pinned
-        ? null
-        : (
-          <Tooltip label={t('favorites.pin')} delayMs={500} portal>
-            <button type="button" className={css.action} aria-label={t('favorites.pin')} onClick={() => { togglePin(current) }}>
-              <IconPlusOutlineRegular size={14} />
-            </button>
-          </Tooltip>
-        )}
     >
       {favorites.map(place => (
         <Row
           key={place.panel}
           place={place}
+          icon={<IconPinOutlineRegular size={13} />}
           open={openPlace}
           remove={{ label: t('favorites.unpin'), run: () => { unpin(place.panel) } }}
         />
@@ -107,7 +99,7 @@ export function FavoritesSection({
 }
 
 /**
- * Recent: the last opened panels, newest first, with a header action that clears them.
+ * Recent: the last opened panels, newest first, collapsed by default with a header action that clears them.
  * @param props - sidebar geometry, the place lists and locale.
  * @returns the section, or null in the rail or when nothing was opened yet.
  */
@@ -120,6 +112,7 @@ export function RecentSection({ wide, usePlaces, usePanels, openPlace, clearRece
     <Section
       label={t('recent.label')}
       collapsedLabel={t('recent.toggle')}
+      defaultOpen={false}
       action={(
         <Tooltip label={t('recent.clear')} delayMs={500} portal>
           <button type="button" className={css.action} aria-label={t('recent.clear')} onClick={clearRecent}>
@@ -128,7 +121,9 @@ export function RecentSection({ wide, usePlaces, usePanels, openPlace, clearRece
         </Tooltip>
       )}
     >
-      {recent.map(place => <Row key={place.panel} place={place} open={openPlace} />)}
+      {recent.map(place => (
+        <Row key={place.panel} place={place} icon={<IconClockOutlineRegular size={13} />} open={openPlace} />
+      ))}
     </Section>
   )
 }

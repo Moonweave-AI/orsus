@@ -19,6 +19,8 @@ export type MainPanelId = Branded<'MainPanelId'>
 export interface PanelInfo {
   /** Selected global panel; null displays the current Conversation. */
   readonly activePanelId: MainPanelId | null
+  /** Whether the left sidebar column is currently collapsed. */
+  readonly sidebarCollapsed?: boolean
 }
 
 /** The layout store's bound action set (framework-baked, draft params peeled). */

@@ -1,0 +1,101 @@
+/* Frame-anchored top-right chrome cluster: stays at invariant coordinates across panel states and routes. */
+
+.chrome {
+  position: absolute;
+  top: calc(var(--dsh-frame-chrome-top, 0px) + 15px);
+  right: 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  z-index: 2;
+  pointer-events: auto;
+  -webkit-app-region: no-drag;
+}
+
+/* macOS desktop aligns the 30px top-right chrome to y=9..39px (center y=24px),
+   sharing one horizontal axis with the traffic lights and the left sidebar toggle. */
+:global(html[data-platform='darwin']:not([data-fullscreen])) .chrome {
+  top: 9px;
+}
+
+:global([data-drawer]:not([data-mobile])) .chrome {
+  top: calc(var(--dsh-frame-chrome-top, 0px) + 7px);
+  right: 12px;
+}
+
+:global([data-mobile]) .chrome {
+  top: calc(var(--dsh-mobile-chrome, 0px) + env(safe-area-inset-top, 0px) + 7px);
+  right: calc(env(safe-area-inset-right, 0px) + 12px);
+}
+
+/* Windows desktop hosts the top-right chrome inside the 40px caption strip
+   (center y=20px, aligned with the left sidebar toggle and app menu) and
+   immediately left of the native minimize/maximize/close overlay. */
+:global(html[data-windows-titlebar]:not([data-fullscreen])) .chrome {
+  position: fixed;
+  top: calc((var(--dsh-windows-titlebar-height, 40px) - 30px) / 2);
+  right: calc(max(140px, 100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw)) + 8px);
+  z-index: 45;
+}
+
+.leading {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.leading:empty {
+  display: none;
+}
+
+/* Tablet and phone viewports open the left sidebar via their drawer/bottom navigation controls. */
+:global([data-drawer]) .leftToggleButton {
+  display: none;
+}
+
+.toggleButton {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--dsw-radius-full);
+  background: transparent;
+  color: var(--dsw-text-2);
+  cursor: pointer;
+  transition: background var(--dsw-dur-color) var(--dsw-ease-standard), color var(--dsw-dur-color) var(--dsw-ease-standard);
+}
+
+.toggleButton[data-active='true'] {
+  background: var(--dsw-state-selected);
+  color: var(--dsw-text-1);
+}
+
+.toggleButton:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.toggleButton:focus-visible {
+  box-shadow: 0 0 0 2px var(--dsw-focus-ring-color);
+}
+
+@media (hover: hover) {
+  .toggleButton:hover {
+    background: var(--dsw-state-hover);
+    color: var(--dsw-text-1);
+  }
+
+  .toggleButton[data-active='true']:hover {
+    background: var(--dsw-state-selected);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toggleButton {
+    transition: none;
+  }
+}

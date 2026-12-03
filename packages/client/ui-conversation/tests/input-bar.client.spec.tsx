@@ -80,6 +80,7 @@ interface BenchOptions {
   }
   draft?: string
   running?: boolean
+  pendingApproval?: boolean
   subagent?: Exclude<SessionSnapshot['subagent'], null>
   disabled?: boolean
   inert?: boolean
@@ -226,6 +227,7 @@ function bench(over?: BenchOptions) {
     ...(over?.onRequestWorkspace !== undefined ? { onRequestWorkspace: over.onRequestWorkspace } : {}),
     ...(over?.placeholder !== undefined ? { placeholder: over.placeholder } : {}),
     ...(over?.accessory !== undefined ? { accessory: over.accessory } : {}),
+    ...(over?.pendingApproval !== undefined ? { pendingApproval: over.pendingApproval } : {}),
   }
   const view = render(<InputBar {...props} />)
   const textarea = view.container.querySelector<HTMLDivElement>('[data-composer-input]')!
@@ -733,9 +735,9 @@ describe('Enter semantics', () => {
   })
 
   it('keeps the owning placeholder or ordinary guidance when whole-queue steering is unavailable', () => {
-    expect(bench({ running: true }).placeholder).toBe('发消息或创建任务, / 调用指令, @ 文件或对话')
+    expect(bench({ running: true }).placeholder).toBe('转向智能体，或排队下一步…')
     expect(bench({ queue: [row('q-1')] }).placeholder).toBe('发消息或创建任务, / 调用指令, @ 文件或对话')
-    expect(bench({ running: true, queue: [row('q-1')], draft: '消息' }).placeholder).toBe('发消息或创建任务, / 调用指令, @ 文件或对话')
+    expect(bench({ running: true, queue: [row('q-1')], draft: '消息' }).placeholder).toBe('转向智能体，或排队下一步…')
     expect(bench({
       running: true,
       queue: [row('q-1')],
@@ -747,7 +749,7 @@ describe('Enter semantics', () => {
       running: true,
       queue: [row('q-1')],
       commandMenuOpen: true,
-    }).placeholder).toBe('发消息或创建任务, / 调用指令, @ 文件或对话')
+    }).placeholder).toBe('转向智能体，或排队下一步…')
     // The steer hint intentionally outranks the plan placeholder: while it
     // shows, the whole-queue gesture is genuinely available in plan mode.
     expect(bench({
@@ -1810,8 +1812,8 @@ describe('command launcher chrome and control seats', () => {
     // seat set is the contract).
     expect([...new Set(slotCalls.map(c => c.key))]).toEqual([
       'conversation.input.overlay', 'conversation.input.attachments',
-      'conversation.input.plan', 'conversation.input.permission', 'conversation.input.left',
-      'conversation.input.right', 'conversation.input.model', 'conversation.input.activity',
+      'conversation.input.model', 'conversation.input.permission', 'conversation.input.plan', 'conversation.input.left',
+      'conversation.input.right', 'conversation.input.activity',
       'conversation.composer.dock',
     ])
     expect(view.queryByLabelText('Plan mode')).toBeNull()
@@ -1892,24 +1894,19 @@ it('lets a toolbar activity replace accessories without replacing the draft edit
   expect(view.getByRole('button', { name: 'model choice' })).toBeTruthy()
 })
 
-it('places context usage below the composer and hides it until the activity closes', () => {
-  const { view } = bench({ draft: 'draft', contextPressure: { pressureTokens: 32_000, contextWindow: 128_000 },
-    activityEntry: owner => <>
-      <button onClick={() => { owner.onActiveChange(true) }}>microphone</button>
-      <button onClick={() => { owner.onActiveChange(false) }}>close activity</button>
-    </>,
+it('omits the context meter and keyboard shortcut bar from the composer dock', () => {
+  const { view } = bench({
+    draft: 'draft',
+    contextPressure: { pressureTokens: 32_000, contextWindow: 128_000 },
   })
-  const meter = view.getByRole('button', { name: '上下文已用 25%' })
-  const microphone = view.getByRole('button', { name: 'microphone' })
-  expect(microphone.compareDocumentPosition(meter) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  fireEvent.click(meter)
-  expect(view.getByRole('dialog', { name: '上下文已用' })).toBeTruthy()
-  fireEvent.click(microphone)
-  expect(view.queryByRole('dialog', { name: '上下文已用' })).toBeNull()
   expect(view.queryByRole('button', { name: '上下文已用 25%' })).toBeNull()
-  expect(view.getByRole('button', { name: '发送消息' })).toBeTruthy()
-  fireEvent.click(view.getByRole('button', { name: 'close activity' }))
-  fireEvent.click(view.getByRole('button', { name: '上下文已用 25%' }))
-  expect(view.getByRole('dialog', { name: '上下文已用' })).toBeTruthy()
-  expect(view.getByRole('button', { name: '发送消息' })).toBeTruthy()
+  expect(view.container.querySelector('kbd')).toBeNull()
+})
+
+it('omits the working status strip above the composer when running or pending approval', () => {
+  const runningView = bench({ running: true })
+  expect(runningView.view.container.querySelector('[data-composer-queue-strip]')).toBeNull()
+  cleanup()
+  const approvalView = bench({ running: false, pendingApproval: true })
+  expect(approvalView.view.container.querySelector('[data-composer-queue-strip]')).toBeNull()
 })

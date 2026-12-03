@@ -245,6 +245,7 @@ function sessionVisible(
   pinned?: ReadonlySet<SessionId>,
 ): boolean {
   if (session.origin === 'subagent') return false
+  if (session.id.startsWith('resident-')) return false
   if (session.blank && session.id !== current) return false
   switch (archivedFilter) {
     case 'default':

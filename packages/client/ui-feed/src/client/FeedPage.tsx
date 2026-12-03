@@ -1,7 +1,7 @@
 /** Catalog and reader for feed sources. */
 import { useEffect, useId, useRef, useState } from 'react'
 import { Button, Input, SegmentedTabs, IconChevronLeftOutlineRegular, IconCheckCircleOutlineRegular,
-  IconSearchOutlineRegular, IconLinkOutlineRegular, IconPlayOutlineRegular, IconArchiveOutlineRegular,
+  IconLinkOutlineRegular, IconPlayOutlineRegular, IconArchiveOutlineRegular,
   IconSparkleRegular, IconUserOutlineRegular, IconUsersOutlineRegular, IconRightUpOutlineRegular, IconBrowseOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
 import type { BeRealNativeAuthorization, BeRealNativeAuthorizationState, BeRealNativeCompletion, BeRealNativeConnection,
   YangshipinNativeAuthorization, YangshipinNativeAuthorizationState, YangshipinNativeChallengeAnswer,
@@ -26,7 +26,8 @@ import { LizhiNativeLogin } from './LizhiNativeLogin.tsx'
 import { DoubanNativeLogin } from './DoubanNativeLogin.tsx'
 import { YangshipinNativeLogin } from './YangshipinNativeLogin.tsx'
 import { AppleNewsLocalConnect } from './AppleNewsLocalConnect.tsx'
-import { FeedItem, webLink, type ReadFeedItem } from './FeedItems.tsx'
+import { FeedItem, formatFeedTime, webLink, type ReadFeedItem } from './FeedItems.tsx'
+import { FeedDiscoveryBar } from './FeedDiscoveryBar.tsx'
 import { FeedSearch, type SearchFeed } from './FeedSearch.tsx'
 import { desktopInstanceOrigin, feedRoute, hostFeedAccess } from './feed-route.ts'
 import { FeedSourceCatalog, FeedSourceMark, type CatalogConnection } from './FeedSourceCatalog.tsx'
@@ -426,6 +427,8 @@ export function FeedPage({
     return () => { active = false; if (timer) clearTimeout(timer) }
   }, [listSubscriptions, subscriptionReload])
   const [input, setInput] = useState('')
+  const [syncedQuery, setSyncedQuery] = useState('')
+  const [catalogResetCount, setCatalogResetCount] = useState(0)
   const [savedSelection, setSavedSelection] = useState<Pick<FeedSubscriptionRequest, 'resource'>>()
   const [sources, setSources] = useState<FeedSource[]>([])
   const [catalogState, setCatalogState] = useState<'loading' | 'ready' | 'error'>('loading')
@@ -743,7 +746,6 @@ export function FeedPage({
   const nativeFlows = source?.nativeSearchFlows
   const nativeFlow = flow && nativeFlows?.includes(flow) ? flow : nativeFlows?.find(item => !source?.nativeSearchInputByFlow?.[item])
   const nativeHostSearch = source?.capabilities?.nativeSearch && (!nativeFlows || nativeFlow) ? searchItems : undefined
-  const nativeDesktopSearch = desktopSource?.nativeSearch && desktop?.search ? desktop : undefined
   const nativeSearchFlow = nativeHostSearch ? nativeFlow : desktopSource?.nativeSearchFlow
   const nativeInput = nativeHostSearch && nativeFlow ? source?.nativeSearchInputByFlow?.[nativeFlow] : undefined
   const nextdoorAuthorInput = source?.name === 'Nextdoor' && flow === 'F5' && source.available.includes(flow) ? hostInput : undefined
@@ -857,11 +859,27 @@ export function FeedPage({
     {catalogState === 'ready' && sources.length === 0 && <p>{t('empty')}</p>}
     <div className={css.columns}>
       <div hidden={Boolean(source)} className={css.catalogContainer}>
+        {catalogState === 'ready' && !source && (
+          <FeedDiscoveryBar
+            sources={sources}
+            subscriptions={subscriptions}
+            searchItems={searchItems}
+            desktop={desktop}
+            readItem={readItem}
+            read={read}
+            readInput={readInput}
+            upsertSubscription={upsertSubscription}
+            resetSignal={catalogResetCount}
+            onQueryChange={setSyncedQuery}
+            onSubscriptionsChanged={() => { setSubscriptionReload(value => value + 1) }}
+            t={t}
+          />
+        )}
         {catalogState === 'ready' && <FeedSourceCatalog sources={sources} connections={catalogConnections} connectionScopes={Object.fromEntries(sources.map(item => [item.id,
           [...new Set(desktopEvidence.filter(entry => entry.source === item.id && entry.status === 'saved-session')
-            .flatMap(entry => entry.flow ? [entry.flow] : []))].join(', ')]))}
-        active={!source} onSelect={chooseSource} t={t} />}
-        {(searchItems || desktop?.search) && <Button className={css.savedSearchLink} onClick={() => { savedSearchRef.current?.scrollIntoView() }}>{t('sourceSavedSearch')}</Button>}
+            .flatMap(entry => entry.flow ? [t(entry.flow)] : []))].join(', ')]))}
+        externalQuery={syncedQuery} onResetExternalQuery={() => { setSyncedQuery(''); setCatalogResetCount(value => value + 1) }} active={!source} onSelect={chooseSource} t={t} />}
+        {!searchItems && desktop?.search && <Button className={css.savedSearchLink} onClick={() => { savedSearchRef.current?.scrollIntoView() }}>{t('sourceSavedSearch')}</Button>}
       </div>
       {subscriptions.length > 0 && <div className={css.actions}>{subscriptions.map((item) => {
         const name = sources.find(value => value.id === item.source)?.name ?? item.source
@@ -1165,20 +1183,6 @@ export function FeedPage({
               {t('accountLoadError')} <Button disabled={authPending} onClick={() => { setAccountReload(value => value + 1) }}>{t('retry')}</Button>
             </p>}
           </div>
-          <nav className={css.actionCards} aria-label={t('sourceSections')}>
-            <Button variant="outline" aria-pressed={detailSection === 'read'} onClick={() => { setDetailSection('read') }}>
-              <span className={css.actionIcon}><IconPlayOutlineRegular size={22} /></span>
-              <span className={css.actionText}><strong>{t('sourceReadAction')}</strong><span>{t('sourceReadHint')}</span></span>
-            </Button>
-            <Button variant="outline" aria-pressed={detailSection === 'search'} onClick={() => { setDetailSection('search') }}>
-              <span className={css.actionIcon}><IconSearchOutlineRegular size={22} /></span>
-              <span className={css.actionText}><strong>{t('sourceSearchAction')}</strong><span>{t('sourceSearchHint')}</span></span>
-            </Button>
-            <Button variant="outline" aria-pressed={detailSection === 'collect'} onClick={() => { setDetailSection('collect') }}>
-              <span className={css.actionIcon}><IconArchiveOutlineRegular size={22} /></span>
-              <span className={css.actionText}><strong>{t('sourceCollectAction')}</strong><span>{t('sourceCollectHint')}</span></span>
-            </Button>
-          </nav>
           <h2 className={css.sectionTitle}>{t('sourceCapabilities')}</h2>
           <div className={css.flows} role="group" aria-label={t('flow')}>
             {allFlows.map((item) => {
@@ -1261,16 +1265,30 @@ export function FeedPage({
           </section>
           <section id={`${detailId}-search`} role="tabpanel" aria-labelledby={`${detailId}-search-tab`} hidden={detailSection !== 'search'} className={css.operationPanel}>
             <h2>{t('sourceSearchSection')}</h2>
-            {nativeHostSearch || nativeDesktopSearch
-              ? <FeedSearch key={`${source.id}:${nativeSearchFlow ?? ''}:${collectionGeneration}`} mode="native" search={nativeHostSearch}
-                desktop={nativeDesktopSearch} readItem={readItem} sources={sources} selected={source.id}
-                flow={nativeSearchFlow} resource={nativeInput ? input : undefined} t={t} />
-              : <p className={css.metadata}>{t(source.capabilities?.nativeSearch ? 'nativeChooseFlow' : 'nativeUnsupported')}</p>}
-            {source.webSearch && searchItems && <FeedSearch key={source.id} mode="web" search={searchItems} readItem={readItem}
-              sources={sources} selected={source.id} selectWebSite={source.webSearch === 'site'} t={t} />}
-            {source.indexSearch && searchItems && <FeedSearch key={source.indexSearch} mode="index" search={searchItems} readItem={readItem}
-              sources={sources} selected={source.id} t={t} />}
-            {(searchItems || desktop?.search) && <Button onClick={() => { savedSearchRef.current?.scrollIntoView() }}>{t('sourceSavedSearch')}</Button>}
+            {searchItems || desktop?.search ? (
+              <FeedSearch
+                key={`all:${source.id}:${collectionGeneration}`}
+                mode="all"
+                search={searchItems}
+                desktop={desktop}
+                readItem={readItem}
+                sources={sources}
+                selected={source.id}
+                flow={flow ?? nativeSearchFlow}
+                resource={nativeInput ? input : undefined}
+                selectWebSite={source.webSearch === 'site'}
+                canSignInDesktop={canConnectDesktop && Boolean(desktop?.open)}
+                desktopStatus={desktopStatus}
+                desktopPending={desktopPending === source.id}
+                onDesktopSignIn={canConnectDesktop && desktop ? () => {
+                  desktopAction(source.id, () => flow ? desktop.open(source.id, desktopConnectionResource, undefined, flow)
+                    : desktopConnectionResource ? desktop.open(source.id, desktopConnectionResource) : desktop.open(source.id))
+                } : undefined}
+                t={t}
+              />
+            ) : (
+              <p className={css.metadata}>{t('nativeUnsupported')}</p>
+            )}
           </section>
           <section id={`${detailId}-about`} role="tabpanel" aria-labelledby={`${detailId}-about-tab`} hidden={detailSection !== 'about'} className={css.operationPanel}>
             <h2>{t('sourceAboutTab')}</h2><p className={css.metadata}>{t('sourceAboutScope')}</p>
@@ -1297,11 +1315,11 @@ export function FeedPage({
               () => { if (subscriptionGeneration.current === generation) setSubscriptionError(true) },
             ).finally(() => { if (subscriptionGeneration.current === generation) setSubscriptionPending(false) })
           }}>{t(subscription ? 'stopCollecting' : 'autoCollect')}</Button></div>}
-          {subscription?.lastAttempt && <p>
-            {t('lastAttempt')} {subscription.lastAttempt} · {t(subscription.lastStatus === 'ok' ? 'collectionOk' : 'collectionFailed')}
+          {subscription?.lastAttempt && <p className={css.metadata}>
+            {t('lastAttempt')} <time dateTime={subscription.lastAttempt}>{formatFeedTime(subscription.lastAttempt, t('localeCode') === 'zh' ? 'zh' : 'en')}</time> · {t(subscription.lastStatus === 'ok' ? 'collectionOk' : 'collectionFailed')}
           </p>}
           {subscription?.snapshot && <>
-            <p>{t('savedSnapshot')} {subscription.snapshot.fetchedAt}</p>
+            <p className={css.metadata}>{t('savedSnapshot')} <time dateTime={subscription.snapshot.fetchedAt}>{formatFeedTime(subscription.snapshot.fetchedAt, t('localeCode') === 'zh' ? 'zh' : 'en')}</time></p>
             <ul className={css.items}>{subscription.snapshot.items.map(item =>
               <li key={item.id}><FeedItem item={item} readItem={readItem} t={t} /></li>)}</ul>
           </>}
@@ -1309,7 +1327,7 @@ export function FeedPage({
 
       </section>
     </div>
-    {(searchItems || desktop?.search) && <section ref={savedSearchRef} className={css.collectedPanel}>
+    {!selected && !searchItems && desktop?.search && <section ref={savedSearchRef} className={css.collectedPanel}>
       <h2>{t('sourceSavedSearch')}</h2><p className={css.metadata}>{t('sourceSavedSearchHint')}</p>
       <FeedSearch key={collectionGeneration} mode="collected" search={searchItems} desktop={desktop} readItem={readItem}
         sources={sources} selected={selected} flow={flow} t={t} />

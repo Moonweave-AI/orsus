@@ -6,12 +6,13 @@
 
 import { z } from 'zod'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
-import { ChannelId, ChatMessageId, type ChatDelivery, type ChatMessage } from '@moonweaveai/dsh-experimental-space-chat'
+import { CHAT_REF_KINDS, ChannelId, ChatMessageId, SpaceChat, type ChatDelivery, type ChatMessage, type ChatRef } from '@moonweaveai/dsh-experimental-space-chat'
 import {
-  EntityId, type ActionDefinition, type EntityFilter, type EntityPage, type WorkspaceActor,
-  type WorkspaceDomainService, type WorkspaceEntity,
+  EntityId, type ActionDefinition, type ActorRef, type CollabCoordinatorService, type CollabHumanVerdict,
+  type EntityFilter, type EntityPage, type WorkspaceActor, type WorkspaceDomainService, type WorkspaceEntity,
 } from '@moonweaveai/dsh-experimental-workspace-domain'
-import { entityOf, guard, idOf, pageOf, putPatch, refOf, refuse, whereText, type CommsContext } from './core.ts'
+import { lookupCollabCoordinator, type CollabCoordinatorHandle } from './collab-coordinator.ts'
+import { entityOf, guard, idOf, isRetired, nameOf, pageOf, plain, putPatch, refOf, refuse, whereText, type CommsContext } from './core.ts'
 import { GROUP_KIND } from './groups.ts'
 
 /** Kind name. */
@@ -20,22 +21,67 @@ export const MESSAGE_KIND = 'message'
 const target = (id: string, label: string) => ({ kind: MESSAGE_KIND, id: EntityId(id), label })
 const excerpt = (text: string): string => text.length > 40 ? `${text.slice(0, 40)}...` : text
 
+/** Structured diagnostic for one failed or skipped agent delivery. */
+export interface DeliveryFailureDetail {
+  readonly resident: string
+  readonly name: string
+  readonly status: 'failed' | 'skipped'
+  readonly reason: string
+  readonly detail?: string
+}
+
 /** Delivery results of one sent message, counted by outcome. */
 export interface DeliveryCounts {
   readonly delivered: number
   readonly skipped: number
   readonly failed: number
+  readonly failures?: readonly DeliveryFailureDetail[]
 }
 
-function countDeliveries(deliveries: readonly ChatDelivery[]): DeliveryCounts {
+function countDeliveries(c: CommsContext, deliveries: readonly ChatDelivery[]): DeliveryCounts {
   const count = (status: ChatDelivery['status']) => deliveries.filter(delivery => delivery.status === status).length
-  return { delivered: count('delivered'), skipped: count('skipped'), failed: count('failed') }
+  const failures: DeliveryFailureDetail[] = []
+  for (const delivery of deliveries) {
+    if (delivery.status === 'failed') {
+      failures.push({
+        resident: delivery.resident,
+        name: nameOf(c, delivery.resident),
+        status: 'failed',
+        reason: delivery.phase,
+        ...(delivery.message.trim() === '' ? {} : { detail: delivery.message.trim() }),
+      })
+    } else if (delivery.status === 'skipped' && delivery.reason !== 'duties-unavailable') {
+      failures.push({
+        resident: delivery.resident,
+        name: nameOf(c, delivery.resident),
+        status: 'skipped',
+        reason: delivery.reason,
+        ...(delivery.detail !== undefined && delivery.detail.trim() !== '' ? { detail: delivery.detail.trim() } : {}),
+      })
+    }
+  }
+  return {
+    delivered: count('delivered'),
+    skipped: count('skipped'),
+    failed: count('failed'),
+    ...(failures.length === 0 ? {} : { failures }),
+  }
 }
 
 function messageEntity(c: CommsContext, message: ChatMessage): WorkspaceEntity {
   const rx: Record<string, string[]> = {}
   for (const reaction of message.reactions ?? []) (rx[reaction.emoji] ??= []).push(idOf(reaction.by))
   const replyTo = message.refs.find(ref => ref.kind === 'message')?.id
+  const envelope = message.envelopeId === undefined ? undefined : c.envelope?.(message.envelopeId, message.author)
+  const handoff = message.envelopeId === undefined ? undefined : plain({
+    envelopeId: message.envelopeId,
+    ...(envelope === undefined ? {} : {
+      threadId: envelope.threadId,
+      act: envelope.act,
+      from: idOf(envelope.from),
+      to: envelope.to.kind === 'circle' ? envelope.to.id : idOf(envelope.to),
+    }),
+  })
   return entityOf(c, MESSAGE_KIND, message.id, {
     conv: message.channelId,
     from: idOf(message.author),
@@ -47,6 +93,20 @@ function messageEntity(c: CommsContext, message: ChatMessage): WorkspaceEntity {
     pinnedBy: message.pinned === undefined ? undefined : idOf(message.pinned.by),
     replyTo,
     files: (message.attachments ?? []).map(file => ({ name: file.fileName, mediaType: file.mediaType })),
+    attachments: plain((message.attachments ?? []).map(file => ({
+      id: file.id,
+      name: file.fileName,
+      mediaType: file.mediaType,
+      size: Buffer.from(file.data, 'base64').byteLength,
+    }))),
+    runs: message.runs === undefined ? undefined : plain(message.runs.map(run => ({
+      resident: run.resident,
+      sessionId: run.sessionId,
+      via: run.via,
+    }))),
+    handoff,
+    refs: plain(message.refs.map(ref => ({ kind: ref.kind, id: ref.id }))),
+    referenceUrls: message.referenceUrls === undefined ? undefined : plain([...message.referenceUrls]),
     card: message.envelopeId !== undefined,
   })
 }
@@ -57,15 +117,224 @@ function messageOf(c: CommsContext, id: string, actor: WorkspaceActor): ChatMess
   return message
 }
 
+function resolveAgentId(c: CommsContext, token: string, spaceId: string): string {
+  if (c.residents.get(ResidentId(token)) !== undefined) return token
+  const needle = token.toLowerCase()
+  const matched = c.residents.list().find(resident =>
+    resident.state === 'active'
+    && resident.charter.personaPage.spaceId === spaceId
+    && resident.name.toLowerCase() === needle)
+  return matched === undefined ? token : matched.id
+}
+
+const MENTION_AT = /(?:^|(?<=[\s(（【「『,，.。!！?？:：;；]))@/gu
+const TRAILING_MENTION_PUNCT = /[,，.。!！?？:：;；)）】」』]+$/u
+const ABORT_REPLY_PATTERN = /^\/?(?:abort|cancel|stop|取消|中止|终止|停止)(?:[\s:：,，.。!！].*)?$/iu
+const REVISE_REPLY_PATTERN = /(?:修改|调整|重做|补充|改为|换成|revise|change|adjust|redo|instead)/iu
+
+interface CommsContextWithCollab extends CommsContext {
+  readonly collabCoordinator?: CollabCoordinatorService | CollabCoordinatorHandle | undefined
+}
+
+function getCollabCoordinator(c: CommsContext): CollabCoordinatorService | CollabCoordinatorHandle | undefined {
+  return (c as CommsContextWithCollab).collabCoordinator ?? lookupCollabCoordinator(c.workspace)
+}
+
+function isCollabHandle(service: CollabCoordinatorService | CollabCoordinatorHandle): service is CollabCoordinatorHandle {
+  return 'deliveriesForWave' in service && typeof service.deliveriesForWave === 'function'
+}
+
+function endsOnAsciiWordBoundary(token: string, nextChar: string): boolean {
+  return !(/[A-Za-z0-9._-]$/u.test(token) && /^[A-Za-z0-9._-]/u.test(nextChar))
+}
+
+function actorRefKey(ref: ActorRef): string {
+  return ref.kind === 'human' ? `human:${ref.principal}` : `agent:${ref.resident}`
+}
+
+function toActorRef(actor: WorkspaceActor): ActorRef {
+  return actor.kind === 'human'
+    ? { kind: 'human', principal: actor.id }
+    : { kind: 'agent', resident: actor.id }
+}
+
+function addEmailAliases(value: string | null | undefined, out: string[]): void {
+  if (typeof value !== 'string') return
+  const trimmed = value.trim()
+  if (trimmed === '') return
+  out.push(trimmed)
+  const atIndex = trimmed.indexOf('@')
+  if (atIndex > 0) {
+    const localPart = trimmed.slice(0, atIndex).trim()
+    if (localPart !== '') out.push(localPart)
+  }
+}
+
+function humanAliasesOf(c: CommsContext, principalId: string): string[] {
+  const aliases: string[] = []
+  const principal = c.registry.getPrincipal(principalId)
+  if (principal !== undefined) {
+    addEmailAliases(principal.displayName, aliases)
+    addEmailAliases(principal.accountId, aliases)
+    if ('email' in principal && typeof principal.email === 'string') {
+      addEmailAliases(principal.email, aliases)
+    }
+  }
+  return aliases
+}
+
+function isHumanMemberActive(c: CommsContext, spaceId: string, principalId: string): boolean {
+  try {
+    const members = c.registry.listMembers(spaceId)
+    const row = members.find(member => member.principalId === principalId)
+    return row === undefined || row.status === 'active'
+  } catch (error: unknown) {
+    // When the space id is not present in the registry, rely on channel membership.
+    void error
+    return true
+  }
+}
+
+function humanNamesMap(c: CommsContext, members: readonly ({ kind: 'human'; principal: string } | { kind: 'agent'; resident: string })[]): Record<string, string> {
+  const names: Record<string, string> = {}
+  for (const member of members) {
+    if (member.kind !== 'human') continue
+    const displayName = c.registry.getPrincipal(member.principal)?.displayName?.trim()
+    names[member.principal] = displayName && displayName !== '' ? displayName : member.principal
+  }
+  return names
+}
+
+function classifyHumanReplyVerdict(text: string): CollabHumanVerdict {
+  const trimmed = text.trim()
+  if (ABORT_REPLY_PATTERN.test(trimmed)) return 'abort'
+  if (REVISE_REPLY_PATTERN.test(trimmed)) return 'revise'
+  return 'confirm'
+}
+
+/**
+ * Resolve every active human and non-retired agent `@mention` in `text` for a channel, matching
+ * `@agent:<id>`, `@human:<id>`, and longest display name / email local-part / id first while
+ * preserving appearance order and removing duplicates. Human authors keep explicit self-mentions
+ * so they can add themselves as a confirmation gate; agent authors exclude self-mentions.
+ * @param c - communication context.
+ * @param conv - channel id.
+ * @param actor - authoring human or agent.
+ * @param text - message content to scan.
+ * @returns deduplicated mentioned actors in appearance order.
+ */
+export function resolveMentionedActors(c: CommsContext, conv: string, actor: WorkspaceActor, text: string): ActorRef[] {
+  const channel = c.chat.channel(ChannelId(conv), refOf(actor))
+  if (channel === undefined) return []
+
+  interface MentionCandidate {
+    readonly actor: ActorRef
+    readonly alias: string
+    readonly lower: string
+    readonly isDisplay: boolean
+    readonly excluded: boolean
+  }
+
+  const eligibleHumans = new Map<string, Extract<ActorRef, { kind: 'human' }>>()
+  const eligibleAgents = new Map<string, Extract<ActorRef, { kind: 'agent' }>>()
+  const candidates: MentionCandidate[] = []
+
+  const pushCandidate = (ref: ActorRef, rawAlias: string, isDisplay: boolean, excluded: boolean): void => {
+    const alias = rawAlias.trim()
+    if (alias === '') return
+    candidates.push({ actor: ref, alias, lower: alias.toLowerCase(), isDisplay, excluded })
+  }
+
+  for (const member of channel.members) {
+    if (member.kind === 'human') {
+      if (!isHumanMemberActive(c, actor.spaceId, member.principal)) continue
+      const ref: Extract<ActorRef, { kind: 'human' }> = { kind: 'human', principal: member.principal }
+      eligibleHumans.set(member.principal, ref)
+      for (const alias of humanAliasesOf(c, member.principal)) {
+        pushCandidate(ref, alias, true, false)
+      }
+      pushCandidate(ref, member.principal, false, false)
+      continue
+    }
+    if (isRetired(c, member.resident)) continue
+    const isAgentSelf = actor.kind === 'agent' && member.resident === actor.id
+    const ref: Extract<ActorRef, { kind: 'agent' }> = { kind: 'agent', resident: member.resident }
+    if (!isAgentSelf) eligibleAgents.set(member.resident, ref)
+    const displayName = c.residents.get(member.resident)?.name?.trim()
+    if (displayName !== undefined && displayName !== '') {
+      pushCandidate(ref, displayName, true, isAgentSelf)
+    }
+    pushCandidate(ref, member.resident, false, isAgentSelf)
+  }
+
+  if (eligibleHumans.size === 0 && eligibleAgents.size === 0) return []
+
+  candidates.sort((left, right) =>
+    right.alias.length - left.alias.length || Number(right.isDisplay) - Number(left.isDisplay))
+
+  const seen = new Set<string>()
+  const resolved: ActorRef[] = []
+  const record = (ref: ActorRef): void => {
+    const key = actorRefKey(ref)
+    if (seen.has(key)) return
+    seen.add(key)
+    resolved.push(ref)
+  }
+
+  for (const match of text.matchAll(MENTION_AT)) {
+    const start = match.index + 1
+    const rest = text.slice(start)
+    const typedMatch = /^(agent|human):(\S+)/u.exec(rest)
+    if (typedMatch !== null) {
+      const typedKind = typedMatch[1]
+      const rawToken = typedMatch[2]
+      if (typedKind !== undefined && rawToken !== undefined) {
+        const cleanToken = rawToken.replace(TRAILING_MENTION_PUNCT, '')
+        const found = typedKind === 'agent'
+          ? (eligibleAgents.get(rawToken) ?? eligibleAgents.get(cleanToken))
+          : (eligibleHumans.get(rawToken) ?? eligibleHumans.get(cleanToken))
+        if (found !== undefined) {
+          record(found)
+          continue
+        }
+      }
+      continue
+    }
+    const restLower = rest.toLowerCase()
+    for (const candidate of candidates) {
+      if (restLower.startsWith(candidate.lower) && endsOnAsciiWordBoundary(candidate.alias, rest.charAt(candidate.alias.length))) {
+        if (!candidate.excluded) record(candidate.actor)
+        break
+      }
+    }
+  }
+
+  return resolved
+}
+
 const fileInput = z.object({ name: z.string().min(1), mediaType: z.string().min(1), data: z.string().min(1) })
+const attachmentInput = z.object({
+  name: z.string().min(1).optional(),
+  fileName: z.string().min(1).optional(),
+  mediaType: z.string().min(1),
+  data: z.string().min(1),
+}).refine(value => (value.fileName ?? value.name) !== undefined, 'fileName or name is required')
+const refInput = z.object({ kind: z.enum(CHAT_REF_KINDS), id: z.string().min(1) })
 const sendInput = z.object({
   conv: z.string().min(1),
   text: z.string().trim().min(1),
   replyTo: z.string().min(1).optional(),
-  route: z.array(z.string().min(1)).optional(),
+  route: z.union([z.string().min(1), z.array(z.string().min(1))]).optional(),
   files: z.array(fileInput).optional(),
+  attachments: z.array(attachmentInput).optional(),
+  refs: z.array(refInput).optional(),
+  referenceUrls: z.array(z.string().min(1)).optional(),
 })
-const replyInput = z.object({ id: z.string().min(1), text: z.string().trim().min(1) })
+const replyInput = z.object({
+  id: z.string().min(1).optional(),
+  to: z.string().min(1).optional(),
+  text: z.string().trim().min(1),
+}).refine(value => (value.to ?? value.id) !== undefined, 'id or to is required')
 const editInput = z.object({ id: z.string().min(1), text: z.string().trim().min(1) })
 const idInput = z.object({ id: z.string().min(1) })
 const reactInput = z.object({ id: z.string().min(1), emoji: z.string().min(1).max(16) })
@@ -82,18 +351,169 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
     target: target('new', excerpt(text)),
     text: { key: 'message.sent', params: { excerpt: excerpt(text) } },
     async apply() {
-      const posted = await guard(() => c.chat.postMessage(refOf(actor), {
-        channelId: ChannelId(conv),
-        content: text,
-        ...(extra.replyTo === undefined ? {} : { refs: [{ kind: 'message' as const, id: extra.replyTo }] }),
-        ...(extra.route === undefined ? {} : { route: extra.route.map(id => ResidentId(id)) }),
-        ...(extra.files === undefined ? {} : {
-          attachments: extra.files.map(file => ({ fileName: file.name, mediaType: file.mediaType, data: file.data })),
-        }),
-      }))
+      const explicitRoute = extra.route === undefined
+        ? []
+        : (typeof extra.route === 'string' ? [extra.route] : extra.route).map(token => resolveAgentId(c, token, actor.spaceId))
+      const mentionedActors = resolveMentionedActors(c, conv, actor, text)
+      const mentionedAgents = mentionedActors
+        .filter((item): item is Extract<ActorRef, { kind: 'agent' }> => item.kind === 'agent')
+        .map(item => item.resident)
+      const mentionedHumans = mentionedActors
+        .filter((item): item is Extract<ActorRef, { kind: 'human' }> => item.kind === 'human')
+      const combined = [...new Set([...mentionedAgents, ...explicitRoute])]
+      const route = combined.length > 0 ? combined : undefined
+      const refs: ChatRef[] = [...(extra.refs ?? [])]
+      if (extra.replyTo !== undefined && !refs.some(ref => ref.kind === 'message' && ref.id === extra.replyTo)) {
+        refs.push({ kind: 'message', id: extra.replyTo })
+      }
+      const attachments = [
+        ...(extra.files ?? []).map(file => ({ fileName: file.name, mediaType: file.mediaType, data: file.data })),
+        ...(extra.attachments ?? []).map(file => ({
+          fileName: (file.fileName ?? file.name) as string,
+          mediaType: file.mediaType,
+          data: file.data,
+        })),
+      ]
+      const actorRef = refOf(actor)
+      const channel = c.chat.channel(ChannelId(conv), actorRef)
+      const humanNames = channel === undefined ? undefined : humanNamesMap(c, channel.members)
+      const collab = getCollabCoordinator(c)
+
+      // 1. Auto-resume an open human gate step when that human posts a plain reply in the channel.
+      if (collab !== undefined && actor.kind === 'human') {
+        const activeWave = collab.activeWaveForThread(conv)
+        const waitingStep = activeWave?.steps.find(step =>
+          step.status === 'input-required' && step.assignee.kind === 'human' && step.assignee.principal === actor.id)
+        const startsNewMultiRequest = combined.length >= 2 || mentionedHumans.some(item => item.principal !== actor.id)
+        if (activeWave !== undefined && waitingStep !== undefined && !startsNewMultiRequest && explicitRoute.length === 0) {
+          const posted = await guard(() => c.chat instanceof SpaceChat
+            ? c.chat.postMessage(actorRef, {
+              channelId: ChannelId(conv),
+              content: text,
+              ...(refs.length === 0 ? {} : { refs }),
+              ...(attachments.length === 0 ? {} : { attachments }),
+              ...(extra.referenceUrls === undefined ? {} : { referenceUrls: extra.referenceUrls }),
+              ...(humanNames === undefined ? {} : { humanNames }),
+              deliver: false,
+            })
+            : c.chat.postMessage(actorRef, {
+              channelId: ChannelId(conv),
+              content: text,
+              ...(refs.length === 0 ? {} : { refs }),
+              ...(attachments.length === 0 ? {} : { attachments }),
+              ...(extra.referenceUrls === undefined ? {} : { referenceUrls: extra.referenceUrls }),
+            }))
+          await guard(() => c.chat.markRead(ChannelId(conv), posted.message.id, { kind: 'human', principal: actor.id }))
+          await collab.resumeHumanStep({
+            waveId: activeWave.waveId,
+            stepId: waitingStep.stepId,
+            actor: { kind: 'human', id: actor.id, spaceId: actor.spaceId },
+            verdict: classifyHumanReplyVerdict(text),
+            note: text,
+          })
+          const id = posted.message.id
+          return {
+            value: { id, deliveries: countDeliveries(c, posted.deliveries) },
+            patches: [putPatch(c, MESSAGE_KIND, id), putPatch(c, GROUP_KIND, conv)],
+          }
+        }
+      }
+
+      // 2. Route multi-agent or mixed human-agent mentions through CollabCoordinator.
+      const shouldDispatchCollab = collab !== undefined
+        && channel !== undefined
+        && (combined.length >= 2 || mentionedHumans.length > 0)
+      if (shouldDispatchCollab) {
+        const posted = await guard(() => c.chat instanceof SpaceChat
+          ? c.chat.postMessage(actorRef, {
+            channelId: ChannelId(conv),
+            content: text,
+            ...(refs.length === 0 ? {} : { refs }),
+            ...(route === undefined ? {} : { route: route.map(id => ResidentId(id)) }),
+            ...(attachments.length === 0 ? {} : { attachments }),
+            ...(extra.referenceUrls === undefined ? {} : { referenceUrls: extra.referenceUrls }),
+            ...(humanNames === undefined ? {} : { humanNames }),
+            deliver: false,
+          })
+          : c.chat.postMessage(actorRef, {
+            channelId: ChannelId(conv),
+            content: text,
+            ...(refs.length === 0 ? {} : { refs }),
+            ...(route === undefined ? {} : { route: route.map(id => ResidentId(id)) }),
+            ...(attachments.length === 0 ? {} : { attachments }),
+            ...(extra.referenceUrls === undefined ? {} : { referenceUrls: extra.referenceUrls }),
+          }))
+        if (actorRef.kind === 'human') {
+          await guard(() => c.chat.markRead(ChannelId(conv), posted.message.id, actorRef))
+        }
+        const combinedActors: ActorRef[] = [...mentionedActors]
+        for (const resident of explicitRoute) {
+          if (!combinedActors.some(item => item.kind === 'agent' && item.resident === resident)) {
+            combinedActors.push({ kind: 'agent', resident })
+          }
+        }
+        const roomRoster: ActorRef[] = channel.members.flatMap((member): ActorRef[] => {
+          if (member.kind === 'human') {
+            return isHumanMemberActive(c, actor.spaceId, member.principal)
+              ? [{ kind: 'human', principal: member.principal }]
+              : []
+          }
+          return isRetired(c, member.resident) ? [] : [{ kind: 'agent', resident: member.resident }]
+        })
+        const dispatchReq = {
+          spaceId: actor.spaceId,
+          threadId: conv,
+          threadKind: (channel.scope.kind === 'dm' ? 'dm' : 'group') as 'dm' | 'group',
+          author: toActorRef(actor),
+          text,
+          mentionedActors: combinedActors,
+          roomRoster,
+          ...(channel.group?.lead === undefined ? {} : { leadAgentId: channel.group.lead }),
+          sourceLabel: channel.group?.name ?? conv,
+        }
+        const wave = isCollabHandle(collab)
+          ? await collab.dispatch(dispatchReq, { sourceMessageId: posted.message.id })
+          : await collab.dispatch(dispatchReq)
+        const deliveries = isCollabHandle(collab) ? collab.deliveriesForWave(wave.waveId) : posted.deliveries
+        const id = posted.message.id
+        return {
+          value: { id, deliveries: countDeliveries(c, deliveries) },
+          patches: [putPatch(c, MESSAGE_KIND, id), putPatch(c, GROUP_KIND, conv)],
+        }
+      }
+
+      // 3. Single-agent fast path (preserves direct SpaceChat behavior).
+      const posted = await guard(() => c.chat instanceof SpaceChat
+        ? c.chat.postMessage(actorRef, {
+          channelId: ChannelId(conv),
+          content: text,
+          ...(refs.length === 0 ? {} : { refs }),
+          ...(route === undefined ? {} : { route: route.map(id => ResidentId(id)) }),
+          ...(attachments.length === 0 ? {} : { attachments }),
+          ...(extra.referenceUrls === undefined ? {} : { referenceUrls: extra.referenceUrls }),
+          ...(humanNames === undefined ? {} : { humanNames }),
+        })
+        : c.chat.postMessage(actorRef, {
+          channelId: ChannelId(conv),
+          content: text,
+          ...(refs.length === 0 ? {} : { refs }),
+          ...(route === undefined ? {} : { route: route.map(id => ResidentId(id)) }),
+          ...(attachments.length === 0 ? {} : { attachments }),
+          ...(extra.referenceUrls === undefined ? {} : { referenceUrls: extra.referenceUrls }),
+        }))
+      if (actorRef.kind === 'human') {
+        await guard(() => c.chat.markRead(ChannelId(conv), posted.message.id, actorRef))
+      } else if (collab !== undefined && isCollabHandle(collab)) {
+        collab.observeAgentMessage(conv, actor.id, text)
+      }
+      for (const delivery of posted.deliveries) {
+        if (delivery.status === 'delivered') {
+          c.onDelivered?.(ChannelId(conv), delivery.resident, delivery.sessionId)
+        }
+      }
       const id = posted.message.id
       return {
-        value: { id, deliveries: countDeliveries(posted.deliveries) },
+        value: { id, deliveries: countDeliveries(c, posted.deliveries) },
         patches: [putPatch(c, MESSAGE_KIND, id), putPatch(c, GROUP_KIND, conv)],
       }
     },
@@ -124,7 +544,8 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
       authority: 'routine',
       input: replyInput,
       plan(input, actor) {
-        const parent = messageOf(c, input.id, actor)
+        const targetId = (input.to ?? input.id) as string
+        const parent = messageOf(c, targetId, actor)
         return send(actor, parent.channelId, input.text, { replyTo: parent.id })
       },
     } satisfies ActionDefinition<z.infer<typeof replyInput>, { id: string; deliveries: DeliveryCounts }>),

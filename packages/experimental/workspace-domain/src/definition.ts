@@ -141,6 +141,8 @@ export interface SettledApproval {
 export interface ActOptions {
   /** Run although bindings exist ("Stop and delete"). */
   readonly force?: boolean
+  /** Originating agent Session id, stored when a sensitive action pends approval so approval can wake it. */
+  readonly sessionId?: string
 }
 
 /** The workspace domain service. */
@@ -241,4 +243,24 @@ export interface WorkspaceDomainService {
    * @returns a promise that never rejects.
    */
   flush(): Promise<void>
+
+  /**
+   * Run or await the pending replay of a settled approval item idempotently.
+   * @param itemId - inbox item id of the approval.
+   * @param actor - member settling the approval.
+   * @returns the replayed action result, or undefined when the item is not a pending workspace action or was denied.
+   */
+  settlePending(itemId: string, actor: WorkspaceActor): Promise<ActResult | undefined>
+
+  /**
+   * Names of all currently registered entity kinds, sorted alphabetically.
+   * @returns registered kind names.
+   */
+  listKinds(): readonly string[]
+
+  /**
+   * Names of all currently registered actions, sorted alphabetically.
+   * @returns registered action names.
+   */
+  listActions(): readonly string[]
 }

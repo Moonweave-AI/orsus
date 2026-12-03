@@ -6,7 +6,7 @@ import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
 import { SlotTestRuntime } from '@moonweaveai/dsh-client-test-runtime'
 import * as hostEntry from '../src/index.ts'
 import * as clientEntry from '../src/client/index.ts'
-import { CustomizeIcon } from '../src/client/CustomizeIcon.tsx'
+import { AutomationsIcon, CustomizeIcon } from '../src/client/CustomizeIcon.tsx'
 import { en } from '../src/client/locales.ts'
 import { memberPage } from '../src/client/member-page.ts'
 
@@ -34,50 +34,60 @@ async function setup(verified = true) {
   runtime.ctx.provide('locale', locale)
   runtime.slots.installLocale(locale)
   locale.setLocale('en')
-  await runtime.declare({ 'main': { kind: 'keyed', scope: 'root' }, 'sidebar.panellist': { kind: 'list', scope: 'root' }, 'settings.section': { kind: 'list', scope: 'root' } })
+  await runtime.declare({
+    'main': { kind: 'keyed', scope: 'root' },
+    'sidebar.panellist': { kind: 'list', scope: 'root' },
+    'settings.section': { kind: 'list', scope: 'root' },
+    'settings.models.footer': { kind: 'list', scope: 'root' },
+  })
   const handle = await runtime.mount(clientEntry)
   return { runtime, handle, registered, locale, selectPanel }
 }
 
 describe('Customize browser plugin', () => {
-  it('registers the panel, sidebar entry, settings sections, loads the kinds, and removes them on dispose', async () => {
+  it('registers Customize and Automations panels, sidebar entries, config slots, settings sections, loads kinds, and removes them on dispose', async () => {
     const { runtime, handle, registered, locale } = await setup()
     expect(clientEntry.inject).toContain('workspaceStore')
-    expect(runtime.slots.entries('main').map(entry => entry.options['key'])).toEqual([clientEntry.PANEL_ID])
+    expect(runtime.slots.entries('main').map(entry => entry.options['key'])).toEqual([clientEntry.PANEL_ID, clientEntry.AUTOMATIONS_PANEL_ID])
     const items = runtime.slots.entries('sidebar.panellist')
-    expect(items.map(entry => entry.component)).toEqual([CustomizeIcon])
-    expect(registered).toEqual([clientEntry.PANEL_ID])
+    expect(items.map(entry => entry.component)).toEqual([AutomationsIcon, CustomizeIcon])
+    expect(registered).toEqual([clientEntry.PANEL_ID, clientEntry.AUTOMATIONS_PANEL_ID])
     const sections = runtime.slots.entries('settings.section').map((entry) => { const options = entry.options; return [options['id'], 'label' in options && typeof options.label === 'function' ? options.label() : undefined] })
-    expect(sections).toEqual([['agents', en.agents], ['credentials', en.credentials]])
+    expect(sections).toEqual([['workspace', en.spaceAndMembers], ['agents', en.agents]])
+    expect(runtime.slots.entries('settings.models.footer').map(entry => entry.options['id'])).toEqual(['credentials'])
     expect(store.load).toHaveBeenCalledWith('plugin')
     expect(store.load).toHaveBeenCalledWith('credential')
     const labels = items.map((entry) => { const options = entry.options; return 'label' in options && typeof options.label === 'function' ? options.label() : undefined })
-    expect(labels).toEqual([en.customize])
+    expect(labels).toEqual([en.automations, en.customize])
     const page = runtime.renderSlot('main', {}, { entryKey: clientEntry.PANEL_ID })
     await page.view.findByRole('region', { name: en.customize })
-    for (const id of ['agents', 'credentials']) {
-      const section = runtime.renderSlot('settings.section', { close: () => undefined }, { entryKey: id })
-      await section.view.findByText(id === 'agents' ? en.perAgent : en.credentialReferences)
-    }
+    const autoPage = runtime.renderSlot('main', {}, { entryKey: clientEntry.AUTOMATIONS_PANEL_ID })
+    await autoPage.view.findByRole('region', { name: en.automations })
+    const agentsSection = runtime.renderSlot('settings.section', { close: () => undefined }, { entryKey: 'agents' })
+    await agentsSection.view.findByText(en.perAgent)
+    const credsFooter = runtime.renderSlot('settings.models.footer', {}, { entryKey: 'credentials' })
+    await credsFooter.view.findByText(en.credentialReferences)
     locale.setLocale('zh')
     await handle.dispose()
     expect(runtime.slots.entries('main')).toHaveLength(0)
   })
 
-  it('renders the sidebar glyph', () => {
-    render(<CustomizeIcon size={16} />)
-    expect(document.querySelectorAll('svg')).toHaveLength(1)
+  it('renders the sidebar glyphs', () => {
+    render(<><CustomizeIcon size={16} /><AutomationsIcon size={16} /></>)
+    expect(document.querySelectorAll('svg')).toHaveLength(2)
   })
 
-  it('routes pluginNavigation to the Customize panel and gates unauthenticated views', async () => {
+  it('routes pluginNavigation to Customize and Automations panels and gates unauthenticated views', async () => {
     expect(() => { hostEntry.apply() }).not.toThrow()
     const { runtime, selectPanel } = await setup(false)
     const nav = runtime.ctx.get('pluginNavigation') as { openBundle: (pkg: string) => void; openTab: (tab: string) => void }
     nav.openBundle('@moonweaveai/dsh-web')
     nav.openTab('skills')
-    expect(selectPanel).toHaveBeenCalledTimes(2)
+    nav.openTab('automations')
+    expect(selectPanel).toHaveBeenCalledTimes(3)
     expect(selectPanel).toHaveBeenNthCalledWith(1, clientEntry.PANEL_ID)
     expect(selectPanel).toHaveBeenNthCalledWith(2, clientEntry.PANEL_ID)
+    expect(selectPanel).toHaveBeenNthCalledWith(3, clientEntry.AUTOMATIONS_PANEL_ID)
     const main = runtime.renderSlot('main', {}, { entryKey: clientEntry.PANEL_ID })
     expect(await main.view.findByRole('status')).toHaveProperty('textContent', en['error.unauthenticated'])
     const section = runtime.renderSlot('settings.section', { close: () => undefined })

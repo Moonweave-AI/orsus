@@ -466,6 +466,30 @@ describe('lab Agent activity, presence and avatars', () => {
     })
     expect(screen.getByTestId('act').textContent).toBe('idle')
   })
+
+  it('defaults AgentAvatar live to true, allows 24 concurrent heavy renderers, and wakes waiters when slots release', () => {
+    expect(lab.MAX_HEAVY).toBe(24)
+    const { container, rerender } = render(
+      <>
+        {Array.from({ length: lab.MAX_HEAVY + 2 }, (_, i) => (
+          <lab.AgentAvatar key={i} agentId={`slot-${i}`} />
+        ))}
+        <lab.AgentAvatar agentId="static-ag" live={false} />
+      </>,
+    )
+    expect(container.querySelectorAll('[data-bot-live="true"]')).toHaveLength(lab.MAX_HEAVY)
+    expect(container.querySelectorAll('svg')).toHaveLength(3)
+    // Unmounting two active avatars releases their slots and wakes both queued waiters.
+    rerender(
+      <>
+        {Array.from({ length: lab.MAX_HEAVY }, (_, i) => (
+          <lab.AgentAvatar key={i + 2} agentId={`slot-${i + 2}`} />
+        ))}
+      </>,
+    )
+    expect(container.querySelectorAll('[data-bot-live="true"]')).toHaveLength(lab.MAX_HEAVY)
+    expect(container.querySelectorAll('svg')).toHaveLength(0)
+  })
 })
 
 describe('lab DecisionPanel and previews', () => {

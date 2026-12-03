@@ -1,6 +1,10 @@
 /** Shared React and store helpers for lab pages: member-scoped mounting, derived sources, and outcome mapping. */
 
+import { KeyRound } from 'lucide-react'
 import { createElement, useCallback, useSyncExternalStore, type ComponentType, type ReactNode } from 'react'
+import { Button } from './Button.tsx'
+import { useLabT } from './shared/copy.ts'
+import css from './lab.module.css'
 
 /** Minimal subscribable snapshot source. */
 export interface LabSource<T> {
@@ -37,20 +41,76 @@ export interface MemberAccessSnapshot {
   readonly signal: AbortSignal | undefined
 }
 
+/** Props of {@link MemberSignInGate}. */
+export interface MemberSignInGateProps {
+  /** Localized heading shown inside the status region. */
+  readonly message: string
+  /** Optional localized explanation below the heading; defaults to the lab dictionary copy. */
+  readonly desc?: string | undefined
+  /** Optional click handler that opens the Space sign-in dialog. */
+  readonly onSignIn?: (() => void) | undefined
+}
+
+/**
+ * Render a centered Space sign-in empty state with an icon tile, status message, explanation, and optional sign-in button.
+ * @param props - localized message, optional description, and optional sign-in callback.
+ * @returns centered sign-in gate surface.
+ */
+export function MemberSignInGate(props: MemberSignInGateProps): ReactNode {
+  const { message, desc, onSignIn } = props
+  const labT = useLabT()
+  return createElement(
+    'div',
+    { className: css.authGate },
+    createElement(
+      'span',
+      { className: css.emptyIcon, 'aria-hidden': true },
+      createElement(KeyRound, { size: 20, strokeWidth: 1.6 }),
+    ),
+    createElement(
+      'div',
+      { className: css.emptyText },
+      createElement('div', { className: css.emptyTitle, role: 'status' }, message),
+      createElement('p', null, desc ?? labT('signInRequiredDesc')),
+    ),
+    onSignIn !== undefined
+      ? createElement(Button, { size: 'sm', v: 'primary', onClick: onSignIn }, labT('signInAction'))
+      : null,
+  )
+}
+
+/** Options for {@link memberPage}. */
+export interface MemberPageOptions {
+  /** Optional handler invoked when the user clicks the sign-in CTA. */
+  readonly onSignIn?: (() => void) | undefined
+  /** Optional localized description shown beneath the sign-in status heading. */
+  readonly desc?: (() => string) | undefined
+}
+
 /**
  * Bind a panel to the shared Space member access generation.
  * @param access - verified member state source.
  * @param Page - protected panel.
  * @param signIn - locale-bound sign-in notice.
+ * @param options - optional sign-in CTA callback and description provider.
  * @returns a component that mounts each member's panel in a separate React instance.
  */
 export function memberPage<Props extends object>(
-  access: LabSource<MemberAccessSnapshot>, Page: ComponentType<Props>, signIn: () => string,
+  access: LabSource<MemberAccessSnapshot>,
+  Page: ComponentType<Props>,
+  signIn: () => string,
+  options?: MemberPageOptions,
 ): (props: Props) => ReactNode {
   return function MemberPage(props: Props): ReactNode {
     const subscribe = useCallback((listener: () => void) => access.subscribe(listener), [])
     const { revision, signal } = useSyncExternalStore(subscribe, () => access.getSnapshot())
-    if (signal === undefined || signal.aborted) return createElement('p', { role: 'status' }, signIn())
+    if (signal === undefined || signal.aborted) {
+      return createElement(MemberSignInGate, {
+        message: signIn(),
+        ...(options?.desc === undefined ? {} : { desc: options.desc() }),
+        ...(options?.onSignIn === undefined ? {} : { onSignIn: options.onSignIn }),
+      })
+    }
     return createElement(Page, { ...props, key: revision })
   }
 }

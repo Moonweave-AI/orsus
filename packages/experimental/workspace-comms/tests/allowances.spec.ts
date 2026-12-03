@@ -124,4 +124,41 @@ describe('allowance kind', () => {
     })
     expect(res).toMatchObject({ ok: false, status: 'invalid', reason: { key: 'allowance.needs-agent' } })
   })
+
+  it('stores label, supports undo on revokeAllowance, matches hour without a session, and derives deterministic sessionId from workSession.id', async () => {
+    const host = await setup()
+    const actor = host.human(host.owner)
+    const granted = await host.act(actor, 'grantAllowance', { agent: 'scout', capability: 'run-code', label: 'Run scripts', scope: 'hour' })
+    expect(granted.ok).toBe(true)
+    const id = (granted as { value: string }).value
+    expect(host.domain.get('allowance', id as never, actor)).toMatchObject({ label: 'Run scripts', scope: 'hour' })
+
+    // Hour allowance matches useCapability even when the agent has no work session.
+    expect((await host.act(host.agent('scout'), 'useCapability', { capability: 'run-code', label: 'Run a script' })).ok).toBe(true)
+
+    // Revoking an hour allowance offers an undo that re-grants it with its label.
+    const revoked = await host.act(actor, 'revokeAllowance', { id })
+    expect(revoked.ok).toBe(true)
+    const undone = await host.domain.undo((revoked as { undo: { id: string } }).undo.id, actor)
+    expect(undone.ok).toBe(true)
+    const active = host.domain.query('allowance', { where: { agent: 'scout', status: 'active' } }, actor).items
+    expect(active).toHaveLength(1)
+    expect(active[0]).toMatchObject({ label: 'Run scripts', scope: 'hour' })
+
+    // Work session without a product sessionId derives deterministic SessionId from workSession.id.
+    const workSession = await host.act(actor, 'createSession', { agent: 'maker', title: 'No product id' })
+    const wsId = (workSession as { value: string }).value
+    const sessGrant = await host.act(actor, 'grantAllowance', { agent: 'maker', capability: 'plugin-write', scope: 'session' })
+    expect(sessGrant.ok).toBe(true)
+    const sessAlId = (sessGrant as { value: string }).value
+    expect(host.domain.get('allowance', sessAlId as never, actor)).toMatchObject({ session: wsId })
+    expect((await host.act(host.agent('maker'), 'useCapability', { capability: 'plugin-write', label: 'Write' })).ok).toBe(true)
+    const revSess = await host.act(actor, 'revokeAllowance', { id: sessAlId })
+    expect((await host.domain.undo((revSess as { undo: { id: string } }).undo.id, actor)).ok).toBe(true)
+
+    // Once-scoped allowance revoke has no inverse.
+    const onceRec = await host.allowances.grant({ scope: 'once', residentId: 'maker' as never, toolName: 'bash', grantedBy: host.owner, approvalRef: 'once-1' })
+    const revOnce = await host.act(actor, 'revokeAllowance', { id: onceRec.id })
+    expect(revOnce.ok && (revOnce as { undo?: unknown }).undo === undefined).toBe(true)
+  })
 })

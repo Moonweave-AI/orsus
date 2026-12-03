@@ -61,6 +61,33 @@ describe('probes', () => {
     expect(await ctx.llm.probeProvider('p', controller.signal)).toMatchObject({ ok: false })
   })
 
+  it('probes configurable providers via live network-only discovery and falls back on DISCOVERY_UNSUPPORTED', async () => {
+    const ctx = await setup(
+      new ScriptAdapter([{ type: 'finish', reason: { kind: 'stop' } }], [{ provider: 'anthropic', id: 'm1', name: 'm1' }]),
+      ['openai', 'anthropic'],
+    )
+    ctx.llm.registerConfigurableProviders([
+      { provider: 'openai', displayName: 'OpenAI', settingsNs: 'pi-ai', settingsPath: ['providers', 'openai'] },
+      { provider: 'anthropic', displayName: 'Anthropic', settingsNs: 'pi-ai', settingsPath: ['providers', 'anthropic'] },
+    ])
+    const discover = vi.fn((request: { readonly provider?: string }) => {
+      if (request.provider === 'anthropic') {
+        return Promise.reject(new LlmError('no model list endpoint', 'DISCOVERY_UNSUPPORTED'))
+      }
+      return Promise.resolve([{ id: 'gpt-4o-mini' }, { id: 'gpt-4.1' }])
+    })
+    ctx.llm.registerModelDiscovery('pi-ai', discover)
+
+    const openaiProbe = await ctx.llm.probeProvider('openai', signal())
+    expect(openaiProbe).toMatchObject({ ok: true, modelCount: 2 })
+    expect(openaiProbe.durationMs).toBeGreaterThanOrEqual(1)
+    expect(discover).toHaveBeenCalledWith({ provider: 'openai', networkOnly: true }, expect.anything())
+
+    const anthropicProbe = await ctx.llm.probeProvider('anthropic', signal())
+    expect(anthropicProbe).toMatchObject({ ok: true, modelCount: 1 })
+    expect(anthropicProbe.durationMs).toBeGreaterThanOrEqual(1)
+  })
+
   it('tests a key through the namespace discovery, requiring a live answer and keeping nothing', async () => {
     const ctx = await setup(new ScriptAdapter([]))
     const discover = vi.fn(() => Promise.resolve([{ id: 'one' }, { id: 'two' }]))

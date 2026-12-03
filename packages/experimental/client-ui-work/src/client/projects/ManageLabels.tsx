@@ -66,8 +66,7 @@ export function ManageLabelsDialog({ onClose, onShow }: { onClose: () => void; o
       .then((r) => { if (!r.ok && r.status === 'invalid') setErr(t('invalidName')) })
   }
   return (
-    <Dialog title={t('manageLabels2')} description={t('labelsBelongToTheWorkspace')} width={680} closeLabel={t('close')} onClose={onClose}
-      footer={<><span className={cx(css['grow'], css['t-caption'], css['c3'])}>{t('labelsCount', { p1: labels.length })}</span><lab.Button v="primary" onClick={onClose}>{t('done')}</lab.Button></>}>
+    <Dialog title={t('manageLabels2')} description={`${t('labelsBelongToTheWorkspace')} · ${t('labelsCount', { p1: labels.length })}`} width={680} closeLabel={t('close')} onClose={onClose}>
       <div className={css['pj-lbnew']}>
         <span style={{ flex: 1, display: 'flex' }} onKeyDown={(e) => { if (e.key === 'Enter') add() }}>
           <QuietField value={name} maxLength={LABEL_MAX + 20} onChange={(v) => { setName(v); setErr('') }} invalid={err !== ''} label={t('newLabelName')} placeholder={t('newLabelNameEnterTo')} size="sm" />

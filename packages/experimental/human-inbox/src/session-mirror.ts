@@ -14,10 +14,16 @@ import type {} from '@moonweaveai/dsh-user-questions/types'
 import { organizationApprovers, sessionOwner } from './decision-routing.ts'
 import { InboxUrgencyRejected } from './errors.ts'
 import type { HumanInboxProvider } from './service.ts'
-import type { InboxItemId, MemberRef } from './types.ts'
+import type { InboxDecisionScope, InboxItemId, MemberRef } from './types.ts'
 
 /** Author recorded on a mirrored item: the Session answerer, which has no resident identity. */
 const MIRROR_AUTHOR: MemberRef = { kind: 'agent', resident: ResidentId('session') }
+
+/** Lifetime of a one-hour mirrored allowance, in milliseconds. */
+const MIRROR_HOUR_MS = 3_600_000
+
+/** Lifetime of a consumable credit created when a mirrored `once` approval is decided asynchronously. */
+const MIRROR_ONCE_CREDIT_MS = 10 * 60_000
 
 /** Prefix of `basis.trigger` on a mirrored approval. */
 export const SESSION_APPROVAL_TRIGGER = 'session-approval:'
@@ -76,11 +82,112 @@ export function registerSessionMirrors(
     work.catch((error: unknown) => { ctx.logger.warn(`human-inbox: settling the mirrored ${what} failed: ${String(error)}`) })
   }
 
+  /** Bi-directional waiters for live mirrored approval requests, keyed by inbox item id. */
+  const activeMirrors = new Map<InboxItemId, {
+    readonly sessionId: SessionId
+    readonly toolName: string
+    readonly principal: PrincipalId
+    readonly resolve: (
+      decision: { readonly outcome: ApprovalOutcome; readonly by: PrincipalId; readonly scope: InboxDecisionScope },
+    ) => void
+  }>()
+  /** Session-scoped allowances granted from Inbox for ordinary Sessions, cleared on session disposal. */
+  const sessionAllowances = new Map<SessionId, Map<string, { readonly by: PrincipalId }>>()
+  /** One-hour allowances granted from Inbox for ordinary Sessions, keyed by principal + toolName. */
+  const hourAllowances = new Map<string, { readonly by: PrincipalId; readonly expiresAt: number }>()
+  /** Persistent always-allow grants for ordinary Sessions, keyed by principal + toolName. */
+  const alwaysAllowances = new Map<string, { readonly by: PrincipalId }>()
+  /** Short-lived consumable credits for mirrored `once` approvals decided asynchronously after a wait ended. */
+  const onceCredits = new Map<string, { readonly by: PrincipalId; readonly expiresAt: number }>()
+
+  const toolKey = (prefix: string, toolName: string): string => `${prefix}\0${toolName}`
+
+  const recordAllowance = (
+    principal: PrincipalId, sessionId: SessionId, toolName: string, by: PrincipalId, scope: InboxDecisionScope, at: number,
+    isAsyncOnce: boolean,
+  ): void => {
+    if (scope === 'always') {
+      alwaysAllowances.set(toolKey(principal, toolName), { by })
+      return
+    }
+    if (scope === 'hour') {
+      hourAllowances.set(toolKey(principal, toolName), { by, expiresAt: at + MIRROR_HOUR_MS })
+      return
+    }
+    if (scope === 'session') {
+      const map = sessionAllowances.get(sessionId) ?? new Map<string, { readonly by: PrincipalId }>()
+      map.set(toolName, { by })
+      sessionAllowances.set(sessionId, map)
+      return
+    }
+    if (isAsyncOnce) {
+      onceCredits.set(toolKey(sessionId, toolName), { by, expiresAt: at + MIRROR_ONCE_CREDIT_MS })
+    }
+  }
+
+  const consumeAllowance = (principal: PrincipalId, sessionId: SessionId, toolName: string, now: number): PrincipalId | undefined => {
+    const permanent = alwaysAllowances.get(toolKey(principal, toolName))
+    if (permanent !== undefined) return permanent.by
+    const hourlyKey = toolKey(principal, toolName)
+    const hourly = hourAllowances.get(hourlyKey)
+    if (hourly !== undefined) {
+      if (hourly.expiresAt > now) return hourly.by
+      hourAllowances.delete(hourlyKey)
+    }
+    const perSession = sessionAllowances.get(sessionId)?.get(toolName)
+    if (perSession !== undefined) return perSession.by
+    const creditKey = toolKey(sessionId, toolName)
+    const credit = onceCredits.get(creditKey)
+    if (credit !== undefined) {
+      onceCredits.delete(creditKey)
+      if (credit.expiresAt > now) return credit.by
+    }
+    return undefined
+  }
+
   ctx.effect(function* () {
+    yield ctx.on('session/disposed', (session) => {
+      sessionAllowances.delete(session.id)
+    })
+
+    yield inbox.onChange((change) => {
+      if (change.type !== 'decided' || change.item.mirrored !== true || change.item.kind !== 'approval') return
+      const decision = change.item.decision
+      if (decision === undefined || decision.by.kind !== 'human') return
+      const by = decision.by.principal
+      const scope = decision.scope ?? 'once'
+      const outcome: ApprovalOutcome = decision.verdict === 'approved' ? 'allowed-once' : 'rejected'
+      const active = activeMirrors.get(change.item.id)
+      if (active !== undefined) {
+        activeMirrors.delete(change.item.id)
+        inbox.markSettledByWaiter(change.item.id)
+        if (decision.verdict === 'approved') {
+          recordAllowance(active.principal, active.sessionId, active.toolName, by, scope, decision.at, false)
+        }
+        active.resolve({ outcome, by, scope })
+        return
+      }
+      if (decision.verdict === 'approved' && change.item.toolCall !== undefined) {
+        const principal = change.item.to[0]
+        if (principal !== undefined) {
+          recordAllowance(principal, change.item.toolCall.sessionId, change.item.toolCall.toolName, by, scope, decision.at, true)
+        }
+      }
+    })
+
     yield ctx.on('approval/request', async (req, next) => {
-      const session = req.agent.session
+      if (req.replayed === true) return next()
+      const session = (req.sourceSessionId === undefined ? undefined : getSession(req.sourceSessionId)) ?? req.agent.session
       const to = owner(session) === undefined ? recipients(undefined) : []
       if (to.length === 0) return next()
+      const principal = to[0]
+      if (principal !== undefined && ctx.get('approval')?.effectivePolicy(session) !== 'never') {
+        const grantedBy = consumeAllowance(principal, session.id, req.toolName, Date.now())
+        if (grantedBy !== undefined) {
+          ctx.get('approval')?.noteDecision(req, { by: grantedBy, source: 'allowance' })
+          return 'allowed-once'
+        }
+      }
       let itemId: InboxItemId
       try {
         const item = await inbox.postToolApproval({
@@ -98,19 +205,86 @@ export function registerSessionMirrors(
         if (!(error instanceof InboxUrgencyRejected)) ctx.logger.warn(`human-inbox: mirroring '${req.toolName}' failed: ${String(error)}`)
         return next()
       }
-      const onAbort = (): void => { settle('approval', inbox.settleMirroredApproval(itemId, 'cancelled')) }
+      let resolveInbox!: (
+        decision: { readonly outcome: ApprovalOutcome; readonly by: PrincipalId; readonly scope: InboxDecisionScope },
+      ) => void
+      const inboxPromise = new Promise<{
+        readonly winner: 'inbox'
+        readonly outcome: ApprovalOutcome
+        readonly by: PrincipalId
+        readonly scope: InboxDecisionScope
+      }>((resolve) => {
+        resolveInbox = decision => resolve({ winner: 'inbox', ...decision })
+      })
+      if (principal !== undefined) {
+        activeMirrors.set(itemId, { sessionId: session.id, toolName: req.toolName, principal, resolve: resolveInbox })
+      }
+      // If a human decided the item synchronously inside the `posted` notification before we reached this point, honor it immediately.
+      const existing = inbox.get(itemId)
+      if (existing !== undefined && existing.state !== 'open') {
+        activeMirrors.delete(itemId)
+        if (existing.state === 'approved') {
+          const decision = existing.decision
+          if (decision !== undefined && decision.by.kind === 'human') {
+            if (principal !== undefined) {
+              recordAllowance(principal, session.id, req.toolName, decision.by.principal, decision.scope ?? 'once', decision.at, false)
+            }
+            ctx.get('approval')?.noteDecision(req, { by: decision.by.principal, source: 'inbox' })
+          }
+          return 'allowed-once'
+        }
+        if (existing.state === 'rejected') {
+          const decision = existing.decision
+          if (decision !== undefined && decision.by.kind === 'human') {
+            ctx.get('approval')?.noteDecision(req, { by: decision.by.principal, source: 'inbox' })
+          }
+          return 'rejected'
+        }
+        return 'cancelled'
+      }
+      const onAbort = (): void => {
+        activeMirrors.delete(itemId)
+        settle('approval', inbox.settleMirroredApproval(itemId, 'cancelled'))
+      }
       req.signal?.addEventListener('abort', onAbort, { once: true })
-      let outcome: ApprovalOutcome
+      let rawSession: Promise<ApprovalOutcome>
       try {
-        outcome = await next()
+        rawSession = Promise.resolve(next())
       } catch (error) {
-        settle('approval', inbox.settleMirroredApproval(itemId, 'unavailable'))
-        throw error
+        rawSession = Promise.reject(error instanceof Error ? error : new Error(String(error)))
+      }
+      const sessionPromise = rawSession.then(
+        outcome => ({ winner: 'session' as const, outcome }),
+        (error: unknown) => ({ winner: 'session-error' as const, error }),
+      )
+      try {
+        const first = await Promise.race([sessionPromise, inboxPromise])
+        if (first.winner === 'inbox') {
+          void sessionPromise.catch(() => undefined)
+          ctx.get('approval')?.noteDecision(req, { by: first.by, source: 'inbox' })
+          return first.outcome
+        }
+        if (first.winner === 'session-error') {
+          activeMirrors.delete(itemId)
+          settle('approval', inbox.settleMirroredApproval(itemId, 'unavailable'))
+          throw first.error
+        }
+        if (first.outcome === 'unavailable' && req.signal?.aborted !== true) {
+          // No Session UI answered: keep waiting on the Inbox decision so the user can approve from Inbox.
+          const outcome = await inbox.awaitOutcome(itemId, req.signal)
+          const decided = inbox.get(itemId)?.decision
+          if (decided !== undefined && decided.by.kind === 'human') {
+            ctx.get('approval')?.noteDecision(req, { by: decided.by.principal, source: 'inbox' })
+          }
+          return outcome
+        }
+        activeMirrors.delete(itemId)
+        settle('approval', inbox.settleMirroredApproval(itemId, first.outcome))
+        return first.outcome
       } finally {
+        activeMirrors.delete(itemId)
         req.signal?.removeEventListener('abort', onAbort)
       }
-      settle('approval', inbox.settleMirroredApproval(itemId, outcome))
-      return outcome
     }, { prepend: true })
 
     yield ctx.on('user-questions/request', async (request, next) => {

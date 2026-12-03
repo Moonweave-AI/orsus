@@ -2,7 +2,7 @@
 import { defineFeedSource, type OpenCliFeedDescriptor } from '../../feed-descriptor.ts'
 
 const fields = { id: 'id', title: 'title', url: 'url', publishedAt: 'publishedAt' } as const
-const PRODUCT_AGENT = 'cantilune/0.0.1 (+https://github.com/deepseek-ai)'
+const PRODUCT_AGENT = 'Cantilune/1.0 (+https://cantilune.app)'
 const QIDIAN_FREE = 'https://m.qidian.com/free'
 const QIDIAN_RANK = 'https://m.qidian.com/rank/yuepiao'
 const JINGJI_HOME = 'https://www.21jingji.com/'

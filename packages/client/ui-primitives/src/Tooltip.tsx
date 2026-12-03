@@ -11,7 +11,7 @@ import css from './Tooltip.module.css'
 import { pointerModality } from './input-modality.ts'
 
 /** Bubble placement relative to the anchor. */
-export type TooltipSide = 'right' | 'bottom' | 'top'
+export type TooltipSide = 'right' | 'left' | 'bottom' | 'top'
 
 /**
  * Suppression channel for nested tooltips: a visible descendant tooltip
@@ -39,14 +39,14 @@ type TooltipLabel = string | (() => string)
  * @param props.side - placement relative to the anchor (default 'right').
  * @param props.align - horizontal anchor-edge alignment for 'bottom'/'top' bubbles: 'end' pins
  * the bubble's right edge to the anchor's (for anchors beside other hover surfaces the centered
- * bubble would overlap); default 'center'. Ignored for side 'right'.
+ * bubble would overlap); default 'center'. Ignored for sides 'right' and 'left'.
  * @param props.portal - render the bubble under document.body, so an ancestor's clipping or its
  * stacking context (which confines the bubble's z-index to that context) cannot hide it.
- * @param props.delayMs - hover delay in milliseconds (default 0).
+ * @param props.delayMs - hover delay in milliseconds (default 400).
  * @param props.focusDelayMs - keyboard focus delay in milliseconds (default 0); blur, click,
  * mouse leave, disabling, and unmount cancel a pending show.
  * @param props.gap - anchor-to-bubble distance in pixels for 'bottom'/'top' bubbles (default 8);
- * ignored for side 'right'.
+ * ignored for sides 'right' and 'left'.
  * @param props.disabled - suppress the bubble while true; the anchor renders identically so
  * toggling never remounts it (which would cut its CSS transitions).
  * @param props.maxWidth - bubble width cap in pixels, for labels long enough that the default
@@ -59,7 +59,7 @@ type TooltipLabel = string | (() => string)
  * anchor dismisses the bubble unless openOnClick is enabled, and focus arriving after a pointer
  * interaction (a closing menu refocusing its trigger) never raises it.
  */
-export function Tooltip({ label, shortcutKeys, side = 'right', align = 'center', delayMs = 0, focusDelayMs = 0, gap = 8, disabled = false, portal = false, maxWidth, openOnClick = false, children }: { label: TooltipLabel; shortcutKeys?: readonly string[] | undefined; side?: TooltipSide; align?: 'center' | 'end'; delayMs?: number; focusDelayMs?: number; gap?: number; disabled?: boolean; portal?: boolean; maxWidth?: number; openOnClick?: boolean; children: ReactElement<AnchorProps> }) {
+export function Tooltip({ label, shortcutKeys, side = 'right', align = 'center', delayMs = 400, focusDelayMs = 0, gap = 8, disabled = false, portal = false, maxWidth, openOnClick = false, children }: { label: TooltipLabel; shortcutKeys?: readonly string[] | undefined; side?: TooltipSide; align?: 'center' | 'end'; delayMs?: number; focusDelayMs?: number; gap?: number; disabled?: boolean; portal?: boolean; maxWidth?: number; openOnClick?: boolean; children: ReactElement<AnchorProps> }) {
   const id = useId()
   const [pinned, setPinned] = useState(false)
   const anchor = useRef<HTMLElement | null>(null)
@@ -71,16 +71,23 @@ export function Tooltip({ label, shortcutKeys, side = 'right', align = 'center',
     if (typeof childRef === 'function') childRef(el)
     else if (childRef != null) (childRef as MutableRefObject<HTMLElement | null>).current = el
   }, [childRef])
-  // The anchor's edges rather than final coordinates: a vertical flip has to
-  // re-derive the bubble's own top from the opposite edge.
-  const [pos, setPos] = useState<{ x: number; top: number; bottom: number } | null>(null)
+  // The anchor's full edges rather than final coordinates: horizontal and
+  // vertical flips re-derive the bubble's coordinates from the opposite edge.
+  const [pos, setPos] = useState<{ left: number; right: number; top: number; bottom: number } | null>(null)
   const bubble = useRef<HTMLSpanElement | null>(null)
   const resolvedLabel = pos === null
     ? null
     : typeof label === 'function' ? label() : label
-  const y = pos === null
+  const x = pos === null
     ? 0
     : side === 'right'
+      ? pos.right + 10
+      : side === 'left'
+        ? pos.left - 10
+        : align === 'end' ? pos.right : (pos.left + pos.right) / 2
+  const y = pos === null
+    ? 0
+    : side === 'right' || side === 'left'
       ? pos.top + (pos.bottom - pos.top) / 2
       : side === 'top' ? pos.top - gap : pos.bottom + gap
   const showTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -103,20 +110,52 @@ export function Tooltip({ label, shortcutKeys, side = 'right', align = 'center',
     const el = bubble.current
     if (pos === null || !visible || suppressed || el === null) return
     const edgeMargin = 12
+    const sideGap = 10
     let size: ResizeObserverSize | undefined
-    let placement = side
     const fit = () => {
       if (size === undefined) return
       const { inlineSize: width, blockSize: height } = size
-      const offset = side === 'right' ? 0 : align === 'end' ? width : width / 2
-      const left = Math.max(edgeMargin, Math.min(pos.x - offset, window.innerWidth - edgeMargin - width))
+      let placement: TooltipSide = side
+      const fitsRight = pos.right + sideGap + width <= window.innerWidth - edgeMargin
+      const fitsLeft = pos.left - sideGap - width >= edgeMargin
       const fitsBelow = pos.bottom + gap + height <= window.innerHeight - edgeMargin
       const fitsAbove = pos.top - gap - height >= edgeMargin
-      if (placement === 'bottom' && !fitsBelow && fitsAbove) placement = 'top'
-      else if (placement === 'top' && !fitsAbove && fitsBelow) placement = 'bottom'
-      el.style.left = `${left + offset}px`
-      el.style.top = `${placement === 'right' ? (pos.top + pos.bottom) / 2
-        : placement === 'top' ? pos.top - gap : pos.bottom + gap}px`
+      if (placement === 'right' && !fitsRight) {
+        if (fitsLeft) placement = 'left'
+        else if (fitsBelow) placement = 'bottom'
+        else if (fitsAbove) placement = 'top'
+      } else if (placement === 'left' && !fitsLeft) {
+        if (fitsRight) placement = 'right'
+        else if (fitsBelow) placement = 'bottom'
+        else if (fitsAbove) placement = 'top'
+      } else if (placement === 'bottom' && !fitsBelow && fitsAbove) {
+        placement = 'top'
+      } else if (placement === 'top' && !fitsAbove && fitsBelow) {
+        placement = 'bottom'
+      }
+      if (placement === 'right') {
+        const left = Math.max(edgeMargin, Math.min(pos.right + sideGap, window.innerWidth - edgeMargin - width))
+        const midY = (pos.top + pos.bottom) / 2
+        const top = height > 0
+          ? Math.max(edgeMargin + height / 2, Math.min(midY, window.innerHeight - edgeMargin - height / 2))
+          : midY
+        el.style.left = `${left}px`
+        el.style.top = `${top}px`
+      } else if (placement === 'left') {
+        const right = Math.max(edgeMargin + width, Math.min(pos.left - sideGap, window.innerWidth - edgeMargin))
+        const midY = (pos.top + pos.bottom) / 2
+        const top = height > 0
+          ? Math.max(edgeMargin + height / 2, Math.min(midY, window.innerHeight - edgeMargin - height / 2))
+          : midY
+        el.style.left = `${right}px`
+        el.style.top = `${top}px`
+      } else {
+        const anchorX = align === 'end' ? pos.right : (pos.left + pos.right) / 2
+        const offset = align === 'end' ? width : width / 2
+        const left = Math.max(edgeMargin, Math.min(anchorX - offset, window.innerWidth - edgeMargin - width))
+        el.style.left = `${left + offset}px`
+        el.style.top = `${placement === 'top' ? pos.top - gap : pos.bottom + gap}px`
+      }
       el.dataset.side = placement
       el.style.visibility = 'visible'
     }
@@ -159,11 +198,7 @@ export function Tooltip({ label, shortcutKeys, side = 'right', align = 'center',
     /* v8 ignore next -- the ref is attached by event time: events fire on the cloned anchor. */
     if (el === null) return
     const r = el.getBoundingClientRect()
-    setPos({
-      x: side === 'right' ? r.right + 10 : align === 'end' ? r.right : r.left + r.width / 2,
-      top: r.top,
-      bottom: r.bottom,
-    })
+    setPos({ left: r.left, right: r.right, top: r.top, bottom: r.bottom })
     announce(true)
   }
   const showAfterDelay = (delay: number) => {
@@ -213,7 +248,7 @@ export function Tooltip({ label, shortcutKeys, side = 'right', align = 'center',
       data-pinned={pinned || undefined}
       data-align={align}
       data-has-shortcut={shortcutKeys?.length ? true : undefined}
-      style={{ left: pos.x, top: y, visibility: 'hidden', ...maxWidth === undefined ? {} : { maxWidth } }}
+      style={{ left: x, top: y, visibility: 'hidden', ...maxWidth === undefined ? {} : { maxWidth } }}
       role="tooltip"
       aria-label={shortcutKeys?.length ? [resolvedLabel, shortcutKeys.join(' ')].filter(Boolean).join(' ') : undefined}
     >

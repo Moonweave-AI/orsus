@@ -16,17 +16,52 @@ export interface CaptureProps {
   readonly now: number
   /** File the task; resolves true once it was filed. */
   readonly onCapture: (input: CaptureInput) => Promise<boolean>
+  /** Create a project inline from the project picker; resolves to the created project id. */
+  readonly onCreateProject?: ((name: string) => Promise<string | undefined>) | undefined
 }
 
 const ME = '-'
 const INBOX = ''
+const NEW_PROJECT = '__new:'
+
+/**
+ * Parse a `kind:id` assignee option id without truncating colons inside the entity id.
+ * @param value - encoded assignee value from the capture picker.
+ * @returns parsed assignee reference, or undefined for unassigned or malformed values.
+ */
+export function parseCaptureAssignee(value: string): { readonly kind: 'person' | 'agent'; readonly id: string } | undefined {
+  if (value === ME) return undefined
+  const sep = value.indexOf(':')
+  if (sep <= 0) return undefined
+  const kind = value.slice(0, sep)
+  const id = value.slice(sep + 1)
+  if ((kind !== 'person' && kind !== 'agent') || id === '') return undefined
+  return { kind, id }
+}
+
+/**
+ * Resolve a project picker selection update, handling cleared or empty selections safely.
+ * @param next - selected option ids emitted by the project picker.
+ * @returns either a selected project id (or inbox `''`) or an inline project creation request.
+ */
+export function resolveCaptureProject(
+  next: readonly string[],
+): { readonly kind: 'select'; readonly id: string } | { readonly kind: 'create'; readonly name: string } {
+  const picked = next[0]
+  if (picked === undefined || picked === '') return { kind: 'select', id: INBOX }
+  if (picked.startsWith(NEW_PROJECT)) {
+    const name = picked.slice(NEW_PROJECT.length).trim()
+    return name === '' ? { kind: 'select', id: INBOX } : { kind: 'create', name }
+  }
+  return { kind: 'select', id: picked }
+}
 
 /**
  * Render the capture row.
  * @param props - copy, member, pickers' choices, and the filing callback.
  * @returns the capture form.
  */
-export function Capture({ t, viewer, choices, openTitles, now, onCapture }: CaptureProps): ReactNode {
+export function Capture({ t, viewer, choices, openTitles, now, onCapture, onCreateProject }: CaptureProps): ReactNode {
   const [text, setText] = useState('')
   const [project, setProject] = useState(INBOX)
   const [who, setWho] = useState(ME)
@@ -45,12 +80,12 @@ export function Capture({ t, viewer, choices, openTitles, now, onCapture }: Capt
     if (title === '') { setProblem('empty'); return }
     if (title.length > CAPTURE_TITLE_MAX) { setProblem('long'); return }
     if (duplicate !== undefined && !acknowledged) { setAcknowledged(true); return }
-    const [kind, id] = who === ME ? [undefined, undefined] : who.split(':') as ['person' | 'agent', string]
+    const assignee = parseCaptureAssignee(who)
     const dueAt = dueInstant(due, now)
     void onCapture({
       title,
       ...project === INBOX ? {} : { projectId: project },
-      ...kind === undefined ? {} : { assignee: { kind, id } },
+      ...assignee === undefined ? {} : { assignee },
       ...dueAt === undefined ? {} : { due: dueAt },
     }).then((filed) => {
       if (!filed) return
@@ -60,6 +95,23 @@ export function Capture({ t, viewer, choices, openTitles, now, onCapture }: Capt
     })
   }
   const projects: lab.Opt<string>[] = [{ id: INBOX, label: t('capture.projectNone') }, ...choices.projects.map(row => ({ id: row.id, label: row.title }))]
+  const loadProjects = (query: string): Promise<lab.Opt<string>[]> => {
+    const trimmed = query.trim()
+    const needle = trimmed.toLowerCase()
+    const hit = projects.filter(option => needle === '' || option.label.toLowerCase().includes(needle))
+    if (onCreateProject === undefined || trimmed === '' || projects.some(option => option.label.toLowerCase() === needle)) {
+      return Promise.resolve(hit)
+    }
+    return Promise.resolve([...hit, { id: `${NEW_PROJECT}${trimmed}`, label: t('capture.createProject', { name: trimmed }), icon: IconPlusOutlineRegular }])
+  }
+  const onProjectChange = (next: string[]): void => {
+    const resolved = resolveCaptureProject(next)
+    if (resolved.kind === 'select') { setProject(resolved.id); return }
+    if (onCreateProject === undefined) return
+    void onCreateProject(resolved.name).then((created) => {
+      if (created !== undefined) setProject(created)
+    })
+  }
   const people: lab.Opt<string>[] = [
     { id: ME, label: t('capture.unassigned'), sub: t('capture.unassignedHint') },
     ...choices.people.map(row => ({ id: `person:${row.id}`, label: row.id === viewer ? t('capture.me') : row.name })),
@@ -86,8 +138,9 @@ export function Capture({ t, viewer, choices, openTitles, now, onCapture }: Capt
       {duplicate !== undefined && <p className={`${css.caption} ${css.dup}`} role="status">{t(acknowledged ? 'capture.duplicateAck' : 'capture.duplicate', { title: duplicate.title })}</p>}
       <div className={css.pick} data-hidden={!(focus || text.trim() !== '')}>
         <lab.Picker<string> ariaLabel={t('capture.project')} size="sm" matchWidth={false} width={220} searchable searchPlaceholder={t('capture.projectSearch')}
-          emptyLabel={t('capture.noMatches')} value={[project]} onChange={(next) => { setProject(next[0] as string) }} options={projects}
-          summary={selected => (selected[0] as { label: string }).label} />
+          emptyLabel={t('capture.noMatches')} value={[project]} onChange={onProjectChange} options={projects}
+          {...onCreateProject === undefined ? {} : { loadOptions: loadProjects }}
+          summary={selected => (selected[0] as { label: string } | undefined)?.label ?? t('capture.projectNone')} />
         <lab.SelectMenu ariaLabel={t('capture.assignee')} size="sm" matchWidth={false} width={200} numberKeys value={who} onChange={setWho} options={people} />
         <lab.SelectMenu ariaLabel={t('capture.due')} size="sm" matchWidth={false} width={180} numberKeys value={due}
           onChange={(next) => { setDue(next) }} options={DUE_CHOICES.map(choice => ({ id: choice, label: dueLabel[choice] }))} />

@@ -1,7 +1,7 @@
 /** Desktop session feeds for wave 2 group b18. */
 import { defineFeedSource, type LocalFeedReader, type OpenCliFeedDescriptor } from '../../feed-descriptor.ts'
 
-const USER_AGENT = 'cantilune/0.0.1 (+https://github.com/deepseek-ai)'
+const USER_AGENT = 'Cantilune/1.0 (+https://cantilune.app)'
 const BOARD_MENU = 'https://www.2chan.net/bbsmenu.html'
 const HOT_CATALOG = 'https://may.2chan.net/b/futaba.php?mode=cat&sort=6'
 const NEW_CATALOG = 'https://may.2chan.net/b/futaba.php?mode=cat&sort=1'

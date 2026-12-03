@@ -5,8 +5,28 @@ import type { Context } from '@moonweaveai/cordis'
 import type { SessionEventMap, SessionId } from '@moonweaveai/dsh-session'
 import type { TeamEventType, TeamState } from './projection.ts'
 
-type AppendTeamEvent = <T extends TeamEventType>(type: T, data: SessionEventMap[T]) => void
-type MutableTeamEventType = 'team/member' | 'team/task'
+type AppendTeamEvent = <T extends TeamEventType>(
+  type: T,
+  data: SessionEventMap[T],
+  options?: { readonly ignorable?: true },
+) => void
+type MutableTeamEventType =
+  | 'team/member'
+  | 'team/task'
+  | 'team/wave'
+  | 'team/span'
+  | 'team/handoff'
+  | 'team/insight'
+  | 'team/state'
+
+/** Swarm telemetry events safe for older harnesses to retain and skip if unrecognized. */
+const IGNORABLE_TEAM_EVENTS: ReadonlySet<MutableTeamEventType> = new Set([
+  'team/wave',
+  'team/span',
+  'team/handoff',
+  'team/insight',
+  'team/state',
+])
 
 /** Owns per-Lead transaction order and committed Team event publication. */
 export class TeamJournal {
@@ -66,7 +86,8 @@ export class TeamJournal {
     // capability removes Session.append's conditional surface argument while
     // preserving the event-key/payload correlation.
     const append: AppendTeamEvent = root.session.append.bind(root.session)
-    append(type, data)
+    if (IGNORABLE_TEAM_EVENTS.has(type)) append(type, data, { ignorable: true })
+    else append(type, data)
     await this.ctx.sessions.flush(root.session)
     this.onCommit(root)
   }

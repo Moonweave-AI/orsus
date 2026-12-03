@@ -186,6 +186,37 @@ describe('commands', () => {
     expect(await controller.duplicate(doc('a'), 'a copy')).toMatchObject({ ok: false })
     store.act.mockResolvedValueOnce({ ok: true, value: { id: 'm' }, id: 'c', patches: [] })
     expect(await controller.duplicate(doc('d', { kind: 'db' }), 'd copy')).toMatchObject({ ok: true })
+    const fullDb = doc('db-full', {
+      kind: 'db',
+      db: {
+        views: [{ id: 'v1', name: 'Main', kind: 'table' }],
+        schema: [
+          { id: 'name', name: 'Name', type: 'text', show: true, locked: true },
+          { id: 'p-tier', name: 'Tier', type: 'select', show: true, options: ['Pro', 'Enterprise'] },
+        ],
+        rows: [
+          { id: 'r1', title: 'Acme', status: 'progress', owner: 'ana', date: '2026-12-01', area: ['Core'], risk: 'low', values: { 'p-tier': 'Pro' } },
+        ],
+      },
+    })
+    store.act.mockResolvedValueOnce({ ok: true, value: { id: 'db-copy' }, id: 'c', patches: [] })
+    store.act.mockResolvedValueOnce({ ok: true, value: null, id: 's', patches: [] })
+    store.act.mockResolvedValueOnce({ ok: true, value: { count: 1, ids: ['r-new'] }, id: 'i', patches: [] })
+    expect(await controller.duplicate(fullDb, 'db-full copy')).toMatchObject({ ok: true, value: { id: 'db-copy' } })
+    expect(store.act).toHaveBeenCalledWith('saveDbViews', {
+      docId: 'db-copy',
+      views: [{ id: 'v1', name: 'Main', kind: 'table' }],
+      schema: [
+        { id: 'name', name: 'Name', type: 'text', show: true, locked: true },
+        { id: 'p-tier', name: 'Tier', type: 'select', show: true, options: ['Pro', 'Enterprise'] },
+      ],
+    }, {})
+    expect(store.act).toHaveBeenCalledWith('importDbCsv', {
+      docId: 'db-copy',
+      rows: [
+        { title: 'Acme', status: 'progress', owner: 'ana', date: '2026-12-01', area: ['Core'], risk: 'low', values: { 'p-tier': 'Pro' } },
+      ],
+    }, {})
     store.act.mockResolvedValueOnce({ ok: false, status: 'invalid', reason: { key: 'x' } })
     expect(await controller.duplicate(doc('a'), 'x')).toMatchObject({ ok: false })
     void comment
@@ -199,5 +230,30 @@ describe('body without text', () => {
     store.read.mockResolvedValueOnce({ ok: true, value: bare })
     controller.select('a')
     await vi.waitFor(() => { expect(controller.ui.getSnapshot().body).toMatchObject({ status: 'ready', text: '' }) })
+  })
+
+  it('does not reload or bump epoch when SSE sync arrives while writeDoc is in flight', async () => {
+    const { controller, store } = make(doc('a'))
+    controller.select('a')
+    await vi.waitFor(() => { expect(controller.ui.getSnapshot().body?.status).toBe('ready') })
+    const epochBefore = controller.ui.getSnapshot().body!.epoch
+    const readsBefore = store.read.mock.calls.length
+
+    let resolveWrite!: (value: { ok: true; id: string; patches: never[]; value: { headRevisionId: string } }) => void
+    store.act.mockImplementationOnce(() => new Promise((resolve) => { resolveWrite = resolve }))
+    controller.edit('a', [{ id: 'b0', type: 'p', text: 'Typing @' }])
+    const flushing = controller.flush()
+
+    // Host broadcasts SSE rev bump before writeDoc RPC resolves.
+    controller.sync('a', 2)
+    expect(store.read.mock.calls.length).toBe(readsBefore)
+    expect(controller.ui.getSnapshot().body!.epoch).toBe(epochBefore)
+
+    // Typing continues while writeDoc is still in flight; older response must not clobber newer text.
+    controller.edit('a', [{ id: 'b0', type: 'p', text: 'Typing @Nova' }])
+    resolveWrite({ ok: true, id: 'a1', patches: [], value: { headRevisionId: 'rev-2' } })
+    await flushing
+    expect(controller.ui.getSnapshot().body!.epoch).toBe(epochBefore)
+    expect(controller.ui.getSnapshot().body!.text).toBe('Typing @Nova\n')
   })
 })

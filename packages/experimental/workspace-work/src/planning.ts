@@ -7,7 +7,8 @@ import { z } from 'zod'
 import { EntityId, WorkspaceActionInvalid, type ActionDefinition, type WorkspaceActor, type WorkspaceDomainService } from '@moonweaveai/dsh-experimental-workspace-domain'
 import { ACCESS, Changes, adapterOf, applyPatch, ownRow, spaceRows, toJson, undoPatch, type WorkDomain } from './kernel.ts'
 import { freshId, opaqueId, slug } from './ids.ts'
-import { BLOCK_KIND, BLOCK_REPEAT, VIEW_LAYOUT, type BlockRecord, type MilestoneRecord, type ViewRecord } from './schema.ts'
+import { cleanHumanTitle, isOpaqueId, parseUuidPrefixedTitle, type ResolveRunTitlePort } from './runs.ts'
+import { BLOCK_KIND, BLOCK_REPEAT, BLOCK_STATE, VIEW_LAYOUT, type BlockRecord, type MilestoneRecord, type TaskRecord, type ViewRecord } from './schema.ts'
 
 /** Kind name of a milestone. */
 export const MILESTONE_KIND = 'milestone'
@@ -46,8 +47,11 @@ const blockCreate = z.object({
   to: z.number().min(0).max(24),
   who: id.nullable().optional(),
   kind: z.enum(BLOCK_KIND).optional(),
-  task: id.optional(),
-  repeat: z.enum(BLOCK_REPEAT).optional(),
+  state: z.enum(BLOCK_STATE).optional(),
+  task: id.nullish(),
+  run: id.nullish(),
+  session: id.nullish(),
+  repeat: z.enum(BLOCK_REPEAT).nullish(),
   id: id.optional(),
   rev,
 })
@@ -55,8 +59,15 @@ const blockUpdate = z.object({
   id,
   patch: z.object({
     title: z.string().trim().min(1).max(200), day: z.number().int(), from: z.number().min(0).max(24), to: z.number().min(0).max(24),
-    who: id.nullable(), task: id.nullable(), kind: z.enum(BLOCK_KIND), repeat: z.enum(BLOCK_REPEAT).nullable(),
+    who: id.nullable(), task: id.nullable(), kind: z.enum(BLOCK_KIND), state: z.enum(BLOCK_STATE).nullable(),
+    run: id.nullable(), session: id.nullable(), repeat: z.enum(BLOCK_REPEAT).nullable(),
   }).partial(),
+})
+const blockMove = z.object({
+  id,
+  day: z.number().int(),
+  from: z.number().min(0).max(24).optional(),
+  to: z.number().min(0).max(24).optional(),
 })
 
 /**
@@ -247,17 +258,72 @@ export function registerViews(workspace: WorkspaceDomainService, domain: WorkDom
   return () => { for (const dispose of disposers) dispose() }
 }
 
+function sanitizeBlockTitle(
+  spaceId: string,
+  rawTitle: string,
+  kind: BlockRecord['kind'],
+  who: string | null | undefined,
+  task: TaskRecord | undefined,
+  sessionId: string | undefined,
+  resolveRunTitle?: ResolveRunTitlePort,
+  linkedFallbackTitle?: string,
+): string {
+  const clean = cleanHumanTitle(rawTitle)
+  if (clean !== undefined) return clean
+  const agentId = who ?? ''
+  const resolved = resolveRunTitle?.(spaceId, agentId, task, sessionId, rawTitle)
+  const cleanLinked = cleanHumanTitle(linkedFallbackTitle)
+  if (resolved !== undefined && resolved.trim() !== '' && !isOpaqueId(resolved) && parseUuidPrefixedTitle(resolved) === undefined) {
+    const trimmed = resolved.trim()
+    const isGeneric = trimmed.toLowerCase() === 'run' || trimmed.toLowerCase().endsWith(': run')
+    if (!isGeneric || cleanLinked === undefined) return trimmed
+  }
+  if (cleanLinked !== undefined) return cleanLinked
+  const prefixed = parseUuidPrefixedTitle(rawTitle)
+  if (prefixed !== undefined && prefixed.rest !== '' && !isOpaqueId(prefixed.rest) && prefixed.rest.toLowerCase() !== 'run') {
+    return task !== undefined ? `${task.id}: ${task.title}` : prefixed.rest
+  }
+  if (task !== undefined) return `${task.id}: ${task.title}`
+  const displayWho = agentId.trim() !== '' && !isOpaqueId(agentId) ? agentId.trim() : undefined
+  if (kind === 'run') return `${displayWho ?? 'Agent'}: run`
+  return displayWho === undefined ? 'Time block' : `${displayWho}: block`
+}
+
+function linkedRunMeta(domain: WorkDomain, runId: string | undefined): {
+  readonly title?: string | undefined
+  readonly session?: string | undefined
+  readonly task?: TaskRecord | undefined
+  readonly owner?: string | undefined
+} {
+  if (runId === undefined) return {}
+  const linkedRun = ACCESS.run.get(domain, runId)
+  if (linkedRun !== undefined) {
+    const task = linkedRun.task === undefined ? undefined : ACCESS.task.get(domain, linkedRun.task)
+    return { title: linkedRun.title, session: linkedRun.session, task, owner: linkedRun.agent }
+  }
+  const linkedRule = ACCESS.schedule.get(domain, runId) ?? ACCESS.automation.get(domain, runId)
+  if (linkedRule !== undefined) {
+    return { title: linkedRule.title, owner: linkedRule.owner }
+  }
+  return {}
+}
+
 /**
  * Register the `block` kind and its actions.
  * @param workspace - the domain to register with.
  * @param domain - the open work domain.
+ * @param resolveRunTitle - optional host port resolving human-readable titles for opaque or UUID-prefixed inputs.
  * @returns one disposer.
  */
-export function registerBlocks(workspace: WorkspaceDomainService, domain: WorkDomain): () => void {
+export function registerBlocks(
+  workspace: WorkspaceDomainService,
+  domain: WorkDomain,
+  resolveRunTitle?: ResolveRunTitlePort,
+): () => void {
   const own = (blockId: string, actor: WorkspaceActor): BlockRecord => ownRow(domain, ACCESS.block, blockId, actor, 'block.not-found')
   const target = (block: BlockRecord) => ({ kind: BLOCK_ENTITY_KIND, id: EntityId(block.id), label: block.title })
-  const projectOf = (taskId: string | undefined, actor: WorkspaceActor): string | undefined =>
-    taskId === undefined ? undefined : ownRow(domain, ACCESS.task, taskId, actor, 'task.not-found').project
+  const taskOf = (taskId: string | undefined, actor: WorkspaceActor): TaskRecord | undefined =>
+    taskId === undefined ? undefined : ownRow(domain, ACCESS.task, taskId, actor, 'task.not-found')
   const disposers = [
     workspace.registerKind(BLOCK_ENTITY_KIND, adapterOf(domain, ACCESS.block)),
     workspace.registerAction('createBlock', {
@@ -267,17 +333,40 @@ export function registerBlocks(workspace: WorkspaceDomainService, domain: WorkDo
         if (input.to <= input.from) throw new WorkspaceActionInvalid({ key: 'block.range' })
         const blockId = input.id ?? opaqueId('b')
         if (domain.table('block').get(blockId) !== undefined) throw new WorkspaceActionInvalid({ key: 'block.exists' })
-        const project = projectOf(input.task, actor)
+        const task = input.task ?? undefined
+        const run = input.run ?? undefined
+        const session = input.session ?? undefined
+        const repeat = input.repeat ?? undefined
+        const taskRow = taskOf(task, actor)
+        const linked = linkedRunMeta(domain, run)
+        const effectiveTask = taskRow ?? linked.task
+        const effectiveSession = session ?? linked.session
+        const project = effectiveTask?.project
+        const who = input.who === undefined ? actor.id : input.who
+        const kind = input.kind ?? 'focus'
+        const blockTitle = sanitizeBlockTitle(
+          actor.spaceId,
+          input.title,
+          kind,
+          who ?? linked.owner,
+          effectiveTask,
+          effectiveSession,
+          resolveRunTitle,
+          linked.title,
+        )
         const block: BlockRecord = {
-          id: blockId, spaceId: actor.spaceId, title: input.title, day: input.day, from: input.from, to: input.to,
-          who: input.who === undefined ? actor.id : input.who, kind: input.kind ?? 'focus', by: actor.id, rev: input.rev ?? 1,
-          ...input.task === undefined ? {} : { task: input.task },
+          id: blockId, spaceId: actor.spaceId, title: blockTitle, day: input.day, from: input.from, to: input.to,
+          who, kind, by: actor.id, rev: input.rev ?? 1,
+          ...input.state === undefined ? {} : { state: input.state },
+          ...task === undefined ? {} : { task },
           ...project === undefined ? {} : { project },
-          ...input.repeat === undefined ? {} : { repeat: input.repeat },
+          ...run === undefined ? {} : { run },
+          ...session === undefined ? {} : { session },
+          ...repeat === undefined ? {} : { repeat },
         }
         return {
           target: target(block),
-          text: { key: 'block.created', params: { title: input.title } },
+          text: { key: 'block.created', params: { title: blockTitle } },
           apply: () => new Changes(domain).put(BLOCK_ENTITY_KIND, ACCESS.block, undefined, block).apply(blockId),
           inverse: () => ({ action: 'deleteBlock', input: { id: blockId } }),
         }
@@ -288,19 +377,61 @@ export function registerBlocks(workspace: WorkspaceDomainService, domain: WorkDo
       input: blockUpdate,
       plan(input, actor) {
         const before = own(input.id, actor)
-        const after = { ...applyPatch(before, input.patch, ['who']), rev: before.rev + 1 }
+        const nextTaskId = input.patch.task === undefined ? before.task : input.patch.task ?? undefined
+        const taskRow = input.patch.task === undefined
+          ? (before.task === undefined ? undefined : ACCESS.task.get(domain, before.task))
+          : taskOf(nextTaskId, actor)
+        const nextWho = input.patch.who === undefined ? before.who : input.patch.who
+        const nextKind = input.patch.kind ?? before.kind
+        const nextRun = input.patch.run === undefined ? before.run : input.patch.run ?? undefined
+        const linked = linkedRunMeta(domain, nextRun)
+        const nextSession = (input.patch.session === undefined ? before.session : input.patch.session ?? undefined) ?? linked.session
+        const patch = input.patch.title === undefined
+          ? input.patch
+          : {
+            ...input.patch,
+            title: sanitizeBlockTitle(
+              actor.spaceId,
+              input.patch.title,
+              nextKind,
+              nextWho ?? linked.owner,
+              taskRow ?? linked.task,
+              nextSession,
+              resolveRunTitle,
+              linked.title,
+            ),
+          }
+        const after = { ...applyPatch(before, patch, ['who']), rev: before.rev + 1 }
         if (after.to <= after.from) throw new WorkspaceActionInvalid({ key: 'block.range' })
-        const project = input.patch.task === undefined ? after.project : projectOf(input.patch.task ?? undefined, actor)
+        const project = input.patch.task === undefined ? after.project : taskRow?.project
         const { project: _project, ...bare } = after
         const next: BlockRecord = project === undefined ? bare : { ...bare, project }
         return {
           target: target(before),
-          text: { key: 'block.updated', params: { title: before.title } },
+          text: { key: 'block.updated', params: { title: next.title } },
           apply: () => new Changes(domain).put(BLOCK_ENTITY_KIND, ACCESS.block, before, next).apply(null),
-          inverse: () => ({ action: 'updateBlock', input: { id: before.id, patch: undoPatch(before, input.patch) } }),
+          inverse: () => ({ action: 'updateBlock', input: { id: before.id, patch: undoPatch(before, patch) } }),
         }
       },
     } satisfies ActionDefinition<z.infer<typeof blockUpdate>, null>),
+    workspace.registerAction('moveBlock', {
+      authority: 'routine',
+      input: blockMove,
+      plan(input, actor) {
+        const before = own(input.id, actor)
+        const duration = before.to - before.from
+        const nextFrom = input.from ?? before.from
+        const nextTo = input.to ?? (input.from === undefined ? before.to : Math.min(24, nextFrom + duration))
+        if (nextTo <= nextFrom) throw new WorkspaceActionInvalid({ key: 'block.range' })
+        const next: BlockRecord = { ...before, day: input.day, from: nextFrom, to: nextTo, rev: before.rev + 1 }
+        return {
+          target: target(before),
+          text: { key: 'block.updated', params: { title: before.title } },
+          apply: () => new Changes(domain).put(BLOCK_ENTITY_KIND, ACCESS.block, before, next).apply(null),
+          inverse: () => ({ action: 'moveBlock', input: { id: before.id, day: before.day, from: before.from, to: before.to } }),
+        }
+      },
+    } satisfies ActionDefinition<z.infer<typeof blockMove>, null>),
     workspace.registerAction('deleteBlock', {
       authority: 'routine',
       input: idInput,
@@ -315,7 +446,10 @@ export function registerBlocks(workspace: WorkspaceDomainService, domain: WorkDo
             input: {
               id: before.id, title: before.title, day: before.day, from: before.from, to: before.to, who: before.who,
               kind: before.kind, rev: before.rev + 2,
+              ...before.state === undefined ? {} : { state: before.state },
               ...before.task === undefined ? {} : { task: before.task },
+              ...before.run === undefined ? {} : { run: before.run },
+              ...before.session === undefined ? {} : { session: before.session },
               ...before.repeat === undefined ? {} : { repeat: before.repeat },
             },
           }),

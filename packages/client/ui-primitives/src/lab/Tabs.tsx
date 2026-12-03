@@ -1,5 +1,7 @@
 /** Lab Tabs and Segmented: the underline tab strip and the pill segmented control. */
 import { Count } from './Badge.tsx'
+import { I } from './Icon.tsx'
+import { useIndicator } from './motion.ts'
 import type { LabIcon } from './types.ts'
 import css from './lab.module.css'
 
@@ -21,14 +23,15 @@ export interface LabTab {
  * @param props.onChange - called with the id the user selected.
  * @returns the tab list.
  */
-export function Tabs({ items, value, onChange }: { items: readonly LabTab[]; value: string; onChange?: (id: string) => void }) {
+export function Tabs({ items, value, onChange, 'aria-label': ariaLabel }: { items: readonly LabTab[]; value: string; onChange?: (id: string) => void; 'aria-label'?: string | undefined }) {
+  const ref = useIndicator<HTMLDivElement>('[aria-selected="true"]', value)
   return (
-    <div className={css.tabs} role="tablist">
+    <div ref={ref} className={css.tabs} role="tablist" aria-label={ariaLabel}>
       {items.map(tab => (
         <button key={tab.id} type="button" className={css.tab} role="tab" aria-selected={value === tab.id} data-s={tab.s}
           onClick={() => { onChange?.(tab.id) }}>
           {tab.label}
-          {tab.count !== undefined && <Count n={tab.count} quiet />}
+          {tab.count !== undefined && <> <Count n={tab.count} quiet /></>}
         </button>
       ))}
     </div>
@@ -66,12 +69,15 @@ export interface SegmentedProps<T extends string> {
  * @returns the button group.
  */
 export function Segmented<T extends string>({ items, value, onChange, collapse, variant, 'aria-label': ariaLabel }: SegmentedProps<T>) {
+  const ref = useIndicator<HTMLDivElement>('[aria-pressed="true"]', value)
   return (
-    <div className={css.seg} role="group" aria-label={ariaLabel} data-collapse={collapse} data-v={variant}>
+    <div ref={ref} className={css.seg} role="group" aria-label={ariaLabel} data-collapse={collapse} data-v={variant}>
       {items.map(item => (
-        <button key={item.id} type="button" aria-pressed={value === item.id} title={item.label} aria-label={item.label}
+        <button key={item.id} type="button" aria-pressed={value === item.id}
+          title={collapse && item.icon !== undefined ? item.label : undefined}
+          aria-label={item.label}
           onClick={() => { onChange?.(item.id) }}>
-          {item.icon !== undefined && <item.icon size={14} />}
+          {item.icon !== undefined && <I icon={item.icon} size={14} />}
           <span className={css.segLabel} data-keep={item.icon === undefined || undefined}>{item.label}</span>
         </button>
       ))}

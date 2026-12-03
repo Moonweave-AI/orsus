@@ -121,6 +121,12 @@
       name: '@moonweaveai/dsh-cantilune-account-platform'
       config:
         desktopPlatform: !!js "ctx.get('profileContext')?.name === 'desktop' && ['darwin', 'win32'].includes(process.platform) ? process.platform : null"
+        oauthRelayOrigin: !!js "process.env.CANTILUNE_OAUTH_RELAY_ORIGIN ?? 'https://auth.moonweaveai.org'"
+        authBrokerOrigin: !!js "process.env.CANTILUNE_AUTH_BROKER_ORIGIN || ''"
+        googleClientId: !!js "process.env.CANTILUNE_GOOGLE_CLIENT_ID || process.env.GOOGLE_CLIENT_ID || ''"
+        googleClientSecret: !!js "process.env.CANTILUNE_GOOGLE_CLIENT_SECRET || process.env.GOOGLE_CLIENT_SECRET || ''"
+        githubClientId: !!js "process.env.CANTILUNE_GITHUB_CLIENT_ID || process.env.GITHUB_CLIENT_ID || ''"
+        githubClientSecret: !!js "process.env.CANTILUNE_GITHUB_CLIENT_SECRET || process.env.GITHUB_CLIENT_SECRET || ''"
 
     - id: credentials
       name: '@moonweaveai/dsh-credentials-local'
@@ -485,6 +491,9 @@
 
     - id: mcp-resources
       name: '@moonweaveai/dsh-mcp-resources'
+
+    - id: mcp-prober
+      name: '@moonweaveai/dsh-mcp-client/prober'
 
     # ── rows every mode mounts, whose values each overlay may state ──────────────
 

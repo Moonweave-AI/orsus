@@ -486,7 +486,7 @@ export function apply(ctx: Context, config: Config = {}): void {
  * @param reviewOnly - Require user approval and expose only creation.
  */
 function registerScheduleTools(ctx: Context, reviewOnly: boolean): void {
-  ctx.tools.register(defineTool({
+  const createTool = defineTool({
     name: 'schedule_create',
     description: reviewOnly ? PROPOSE_DESCRIPTION : CREATE_DESCRIPTION,
     parameters: {
@@ -531,11 +531,13 @@ function registerScheduleTools(ctx: Context, reviewOnly: boolean): void {
       }
     },
     presentCall: args => present('Create reminder', 'other', args.prompt),
-  }))
+  })
+  ctx.tools.register(createTool)
+  ctx.tools.attestEffect(createTool, { plugin: '@moonweaveai/dsh-tool-schedule', effect: 'write' })
 
   if (reviewOnly) return
 
-  ctx.tools.register(defineTool({
+  const listTool = defineTool({
     name: 'schedule_list',
     description: LIST_DESCRIPTION,
     parameters: {},
@@ -554,9 +556,11 @@ function registerScheduleTools(ctx: Context, reviewOnly: boolean): void {
       }
     },
     presentCall: () => present('List reminders', 'read'),
-  }))
+  })
+  ctx.tools.register(listTool)
+  ctx.tools.attestEffect(listTool, { plugin: '@moonweaveai/dsh-tool-schedule', effect: 'read' })
 
-  ctx.tools.register(defineTool({
+  const deleteTool = defineTool({
     name: 'schedule_delete',
     description: DELETE_DESCRIPTION,
     parameters: {
@@ -580,9 +584,11 @@ function registerScheduleTools(ctx: Context, reviewOnly: boolean): void {
       }
     },
     presentCall: args => present('Delete reminder', 'other', args.id),
-  }))
+  })
+  ctx.tools.register(deleteTool)
+  ctx.tools.attestEffect(deleteTool, { plugin: '@moonweaveai/dsh-tool-schedule', effect: 'write' })
 
-  ctx.tools.register(defineTool({
+  const updateTool = defineTool({
     name: 'schedule_update',
     description: UPDATE_DESCRIPTION,
     parameters: {
@@ -631,5 +637,7 @@ function registerScheduleTools(ctx: Context, reviewOnly: boolean): void {
       }
     },
     presentCall: args => present('Update reminder', 'other', args.id),
-  }))
+  })
+  ctx.tools.register(updateTool)
+  ctx.tools.attestEffect(updateTool, { plugin: '@moonweaveai/dsh-tool-schedule', effect: 'write' })
 }

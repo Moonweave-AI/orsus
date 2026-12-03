@@ -885,3 +885,18 @@ it('leaves unnamed history titles empty for locale-owned row labels', () => {
   const sessions = list(item)
   expect(deriveFlat(sessions, [item.id], noRows, noAttention)[0]?.title).toBe('')
 })
+
+it('excludes internal resident-* background threads from workspace groups, flat lists, and search', () => {
+  const regular = summary('regular-session', 2)
+  const residentThread = summary('resident-abc-duty', 3)
+  residentThread.title = residentThread.displayTitle = 'Duty thread'
+  const sessions = list(regular, residentThread)
+
+  expect(visibleSessionIds(sessions, noArchive, 'default')).toEqual([regular.id])
+  const groups = deriveGroups(sessions, [], noRows, noAttention, view([UNGROUPED_KEY]))
+  expect(groups.flatMap(group => group.sessions.map(node => node.id))).toEqual([regular.id])
+  const searched = deriveSearchResults(
+    sessions, [], 'duty', noArchive, 'default', noAttention, { items: [], hasMore: false }, 10,
+  )
+  expect(searched.items).toEqual([])
+})

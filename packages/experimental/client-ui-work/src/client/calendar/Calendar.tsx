@@ -2,12 +2,15 @@
 /** Calendar page: due dates, time blocks, agent runs and milestones with layer, project and person filters. */
 
 import { useMemo, useRef, useState } from 'react'
-import { CalendarClock, CalendarRange, ChevronDown, Diamond, ListChecks, ListFilter, MoreHorizontal, Plus, RefreshCw, TriangleAlert } from 'lucide-react'
+import { CalendarClock, CalendarRange, ChevronDown, Diamond, History, ListChecks, ListFilter, MoreHorizontal, Plus, RefreshCw, TriangleAlert } from 'lucide-react'
 import { lab } from '@moonweaveai/dsh-client-ui-primitives'
+import { ActivityDialog, ApprovalBanners } from '../projects/Activity.tsx'
 import { CalendarView, type CalMode } from '../projects/CalendarView.tsx'
+import { MilestonesDialog } from '../projects/Dialogs.tsx'
 import { NewTaskDialog } from '../projects/Flows.tsx'
-import { G } from '../projects/icons.tsx'
-import { Who } from '../projects/parts.tsx'
+import { ManageLabelsDialog } from '../projects/ManageLabels.tsx'
+import { Peek } from '../projects/Peek.tsx'
+import { projectIcon, Who } from '../projects/parts.tsx'
 import { useDo, useL, useName, useT, useWork, type Id, type Task } from '../projects/model.tsx'
 import css from '../projects/projects.module.css'
 import { IcsDialog } from './Ics.tsx'
@@ -22,7 +25,7 @@ const LAYERS: readonly Layer[] = ['due', 'milestone', 'own', 'run']
  * @param props.onRetry - reloads the kinds.
  * @returns the page element.
  */
-export function CalendarPage({ state, onRetry }: { state: 'loading' | 'error' | 'ready'; onRetry: () => void }) {
+export function CalendarPage({ state, onRetry, openDoc }: { state: 'loading' | 'error' | 'ready'; onRetry: () => void; openDoc?: ((ref: string) => void) | undefined }) {
   const t = useT(); const l = useL(); const d = useDo(); const nm = useName(); const work = useWork()
   const tasks = useMemo(() => work.tasks.filter(x => x.archived !== true && x.trashed !== true), [work.tasks])
   const projects = work.projects.filter(p => p.status === 'active')
@@ -31,11 +34,13 @@ export function CalendarPage({ state, onRetry }: { state: 'loading' | 'error' | 
   const [proj, setProj] = useState<Set<Id>>(() => new Set())
   const [who, setWho] = useState<Set<Id>>(() => new Set())
   const [peekId, setPeekId] = useState<string | null>(null)
-  const [more, setMore] = useState<null | 'ics' | 'task'>(null)
+  const [more, setMore] = useState<null | 'ics' | 'task' | 'milestones' | 'activity' | 'labels'>(null)
+  const [msProject, setMsProject] = useState<Id>('')
   const [newBlock, setNewBlock] = useState(0)
   const [filterOpen, setFilterOpen] = useState(false)
   const filterRef = useRef<HTMLButtonElement>(null)
   const visible = useMemo(() => tasks.filter(x => (proj.size === 0 || proj.has(x.project)) && (who.size === 0 || (x.assignee !== null && who.has(x.assignee)))), [tasks, proj, who])
+  const peeked = tasks.find(x => x.id === peekId)
   const ops = useMemo(() => ({
     patch: (id: Id, p: Partial<Task>) => { void d.patch(id, p) },
     open: (id: Id) => { setPeekId(id) },
@@ -55,12 +60,13 @@ export function CalendarPage({ state, onRetry }: { state: 'loading' | 'error' | 
         <div className={css['pj-main']}>
           <div className={css['pj-head']} style={{ minHeight: 48, alignItems: 'center' }}>
             <h1 className={css['pj-sr']}>{t('cal.calendar')}</h1>
+            <ApprovalBanners />
             <span className={css['grow']} />
             <button ref={filterRef} type="button" data-testid="cal-filter" className={css['pj-plain']} aria-expanded={filterOpen} aria-label={t('cal.filterPeopleProjectAndLayers')} onClick={() => { setFilterOpen(o => !o) }}><ListFilter size={14} />{t('cal.filter')}{n > 0 && <span className={cx(css['c3'], css['tnum'])}>· {n}</span>}</button>
             <Popover anchor={filterRef} open={filterOpen} onClose={() => { setFilterOpen(false) }} role="listbox" width={280} align="end" label={t('cal.filter')}>
               <div className={css['pj-fpanel']}>
                 <span className={cx(css['t-caption-m'], css['c3'])}>{t('cal.project')}</span>
-                {projects.map(p => <label key={p.id} className={css['pj-fcheck']}><input type="checkbox" checked={proj.has(p.id)} onChange={() => { toggle(proj, setProj, p.id) }} /><G.folder size={14} />{l(p.name)}</label>)}
+                {projects.map(p => <label key={p.id} className={css['pj-fcheck']}><input type="checkbox" checked={proj.has(p.id)} onChange={() => { toggle(proj, setProj, p.id) }} /><lab.I icon={projectIcon(p.id)} size={14} />{l(p.name)}</label>)}
                 <span className={cx(css['t-caption-m'], css['c3'])} style={{ paddingTop: 6 }}>{t('cal.people')}</span>
                 {work.people.map(p => <label key={p.id} className={css['pj-fcheck']}><input type="checkbox" checked={who.has(p.id)} onChange={() => { toggle(who, setWho, p.id) }} /><Who id={p.id} size={16} />{nm(p)}</label>)}
                 <span className={cx(css['t-caption-m'], css['c3'])} style={{ paddingTop: 6 }}>{t('cal.layers')}</span>
@@ -69,14 +75,17 @@ export function CalendarPage({ state, onRetry }: { state: 'loading' | 'error' | 
               </div>
             </Popover>
             <Menu align="end" label={t('cal.more2')} trigger={({ ref, onClick }) => <IconButton ref={ref} icon={MoreHorizontal} size="md" label={t('cal.more2')} onClick={onClick} />}
-              items={[{ id: 'ics', label: t('cal.importAndExport'), icon: CalendarRange, onSelect: () => { setMore('ics') } }]} />
-            <a className={css['pj-plain']} href="#/projects" style={{ textDecoration: 'none' }}>{t('cal.openInProjects')}</a>
+              items={[
+                { id: 'ics', label: t('cal.importAndExport'), icon: CalendarRange, onSelect: () => { setMore('ics') } },
+                { id: 'activity', label: t('activityMenu'), icon: History, onSelect: () => { setMore('activity') } },
+              ]} />
+            <button type="button" className={css['pj-plain']} onClick={() => { work.openProjects?.() }}>{t('cal.openInProjects')}</button>
             <Menu align="end" width={240} trigger={({ ref, onClick }) => <Button ref={ref} v="secondary" size="sm" icon={Plus} onClick={onClick}>{t('cal.new')}<ChevronDown size={12} /></Button>}
               items={[
                 { id: 'block', label: t('cal.timeBlock'), icon: CalendarClock, onSelect: () => { newDialog(false) } },
                 { id: 'run', label: t('cal.scheduleAnAgentRun'), icon: CalendarClock, onSelect: () => { newDialog(true) } },
                 { id: 'task', label: t('cal.task2'), icon: ListChecks, onSelect: () => { setMore('task') } },
-                { id: 'ms', label: t('cal.milestone'), icon: Diamond, onSelect: () => { /* milestone dialog lands with the projects dialogs */ } },
+                { id: 'ms', label: t('cal.milestone'), icon: Diamond, onSelect: () => { setMsProject(projects[0]?.id ?? ''); setMore('milestones') } },
               ]} />
           </div>
           <div className={css['pj-body']}>
@@ -87,17 +96,31 @@ export function CalendarPage({ state, onRetry }: { state: 'loading' | 'error' | 
             ) : state === 'error' ? (
               <div className={css['pj-pad']}><div className={css['banner']} data-v="danger" role="alert"><TriangleAlert size={16} />{t('cal.theCalendarDidNotLoad')}<span className={css['grow']} /><Button size="xs" v="ghost" icon={RefreshCw} onClick={onRetry}>{t('cal.retry')}</Button></div></div>
             ) : emptyAll && newBlock === 0 ? (
-              <EmptyState icon={CalendarClock} title={t('cal.nothingOnTheCalendar')} desc={t('cal.tasksWithDueDatesAnd')} action={<Button v="primary" icon={Plus} onClick={() => { newDialog(false) }}>{t('cal.newTimeBlock3')}</Button>} />
+              <EmptyState icon={CalendarClock} title={t('cal.nothingOnTheCalendar')} desc={t('cal.tasksWithDueDatesAnd')} />
             ) : (
               <CalendarView key={`${newBlock}`} tasks={visible} ops={ops} peekId={peekId} mode={mode} setMode={setMode} showTray={peekId === null}
                 {...(newBlock === 0 ? {} : { initialDialog: newBlock > 0 ? 'new' as const : 'run' as const })}
+                onMilestone={(m) => { setMsProject(m.project); setMore('milestones') }}
                 milestones={layers.has('milestone')} dueLayer={layers.has('due')}
                 blockFilter={b => (b.kind === 'run' ? layers.has('run') : layers.has('own')) && (who.size === 0 || (b.who !== null && who.has(b.who)) || (b.by !== undefined && who.has(b.by)))}
                 projectFilter={p => proj.size === 0 || proj.has(p)} />
             )}
           </div>
         </div>
+        <lab.OverlayPanel open={peeked !== undefined} onClose={() => { setPeekId(null) }} dockKey="peek.calendar" label={t('taskDetails')}>
+          {peeked !== undefined && (
+            <Peek key={peeked.id} task={peeked} all={tasks}
+              onPatch={(p) => { ops.patch(peeked.id, p) }} onClose={() => { setPeekId(null) }}
+              onNav={() => {}} onOpen={setPeekId}
+              onManageLabels={() => { setMore('labels') }}
+              onMilestones={() => { setMsProject(peeked.project); setMore('milestones') }}
+              openDoc={openDoc} />
+          )}
+        </lab.OverlayPanel>
         {more === 'ics' && <IcsDialog onClose={() => { setMore(null) }} />}
+        {more === 'milestones' && <MilestonesDialog project={msProject} onClose={() => { setMore(null) }} />}
+        {more === 'activity' && <ActivityDialog onClose={() => { setMore(null) }} onOpenTask={(id) => { setPeekId(id) }} />}
+        {more === 'labels' && <ManageLabelsDialog onClose={() => { setMore(null) }} onShow={() => { work.openProjects?.() }} />}
         {more === 'task' && <NewTaskDialog preset={{ due: 1 }} onClose={() => { setMore(null) }} onCreate={(title, def) => { void d.create(title, def, { onId: setPeekId }) }} />}
         {d.node}
       </div>

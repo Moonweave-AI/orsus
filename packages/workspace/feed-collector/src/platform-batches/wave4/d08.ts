@@ -245,7 +245,7 @@ export const wave4D08Search: readonly NativeFeedSearchRoute[] = [bitchuteNativeS
     sourceName: 'Bluesky',
     flow: 'F5',
     resolve(query) {
-      const url = new URL('https://api.bsky.app/xrpc/app.bsky.feed.searchPosts')
+      const url = new URL('https://public.api.bsky.app/xrpc/app.bsky.feed.searchPosts')
       url.searchParams.set('q', query)
       url.searchParams.set('limit', '20')
       return url

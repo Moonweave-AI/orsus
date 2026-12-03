@@ -25,7 +25,7 @@ export function TreeRow({ node, depth, open, selected, onToggle, onSelect, onAdd
   return (
     <div role="treeitem" aria-level={depth + 1} aria-expanded={folder ? !!open : undefined} aria-selected={selected} tabIndex={-1} className={css.treeRow} data-selected={selected} style={{ paddingLeft: 6 + depth * 14 }} onClick={() => { onSelect?.() }} onKeyDown={onKey}>
       <button type="button" className={css.treeChev} tabIndex={-1} aria-label={t('toggleTree')} style={{ visibility: folder ? 'visible' : 'hidden' }} onClick={(e) => { e.stopPropagation(); onToggle?.() }}><ChevronRight size={12} className={css.treeChevIc} data-open={!!open} /></button>
-      {node.dot ? <span className={css.dot} data-v={node.dot} style={{ margin: '0 3px', animation: node.dot === 'info' ? 'pulse 1s infinite' : undefined }} /> : <I icon={Ic} size={14} />}
+      {node.dot ? <span className={css.dot} data-v={node.dot} data-pulse={node.dot === 'info' || undefined} style={{ margin: '0 3px' }} /> : <I icon={Ic} size={14} />}
       <span className={cx(css.grow, css.trunc)}>{node.label}</span>
       {onAdd && <span className={css.acts}><IconButton icon={Plus} label={t('addTree')} size="xs" onClick={onAdd} /></span>}
     </div>

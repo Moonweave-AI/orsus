@@ -2,7 +2,7 @@
 
 import { CalendarDays, Diamond, Pencil, Target, Users } from 'lucide-react'
 import { lab } from '@moonweaveai/dsh-client-ui-primitives'
-import { Who } from './parts.tsx'
+import { projectIcon, Who } from './parts.tsx'
 import { useFmtDate, useName, usePersonOf, useT, useWork, type Project, type Task } from './model.tsx'
 import { G } from './icons.tsx'
 import css from './projects.module.css'
@@ -42,7 +42,7 @@ ProjectCards({ tasks, onOpen, onEdit, onMilestones, ro }:
           <div key={p.id} className={css['pj-pwrap']} data-archived={archived || undefined}>
             <button type="button" className={css['pj-pcard']} onClick={() => { onOpen(p) }} aria-label={p.name[0]}>
               <span className={cx(css['row'], css['gap3'])} style={{ width: '100%' }}>
-                <span className={css['pj-picon']}><lab.I icon={Target} size={16} /></span>
+                <span className={css['pj-picon']}><lab.I icon={projectIcon(p.id)} size={16} /></span>
                 <span className={cx(css['t-ui'], css['c1'], css['grow'], css['trunc'])} style={{ textAlign: 'left', fontSize: 14 }}>{p.name[0]}</span>
                 <span style={{ marginRight: 28 }}><lab.Badge v={tone} dot={tone}>{t(health)}</lab.Badge></span>
               </span>

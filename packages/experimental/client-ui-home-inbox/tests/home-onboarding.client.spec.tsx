@@ -65,4 +65,23 @@ describe('Getting started pill', () => {
     rerender(<OnboardingPill t={t} useView={useViewOf(view(['agent', 'task', 'invite', 'project', 'folder']))} run={runner()} open={{}} wide />)
     expect(screen.getByText(en['onboarding.done'])).toBeTruthy()
   })
+
+  it('skips remaining steps and supports the model step', () => {
+    const model = vi.fn()
+    mount(ready({ onboarding: { dismissed: false, steps: [{ id: 'model', done: false }, { id: 'agent', done: true }] } }), { model })
+    fireEvent.click(screen.getByRole('button', { name: en['onboarding.leftOne'] }))
+    fireEvent.click(screen.getByRole('button', { name: en['step.model'] }))
+    expect(model).toHaveBeenCalledOnce()
+    fireEvent.click(screen.getByRole('button', { name: en['onboarding.skip'] }))
+    expect(screen.getByText(en['onboarding.done'])).toBeTruthy()
+  })
+
+  it('opens the guided tour when clicking the pill and from the expanded card button', () => {
+    const onOpenTour = vi.fn()
+    render(<OnboardingPill t={t} useView={useViewOf(ready())} run={runner()} open={{}} wide onOpenTour={onOpenTour} />)
+    fireEvent.click(screen.getByRole('button', { name: t('onboarding.left', { count: 4 }) }))
+    expect(onOpenTour).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByRole('button', { name: en['tour.startButton'] }))
+    expect(onOpenTour).toHaveBeenCalledTimes(2)
+  })
 })

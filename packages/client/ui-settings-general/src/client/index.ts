@@ -15,7 +15,8 @@ import type { ConnectionHandle } from '@moonweaveai/dsh-client-connection/client
 // Type-only: pulls the ctx.modules merge.
 import type {} from '@moonweaveai/dsh-client-modules/client'
 import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
-import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
+import type { Crumb, MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
+import type { HostObservable } from '@moonweaveai/dsh-client-ui-slots'
 import { resolveSlotLabel } from '@moonweaveai/dsh-client-ui-slots'
 import { closeTopModal } from '@moonweaveai/dsh-client-ui-primitives'
 // Type-only: the settings slot declarations plus the ctx.configForms Context
@@ -158,6 +159,21 @@ export function apply(ctx: ClientContext): void {
   let onboardingSteps: readonly SettingsOnboardingStep[] = []
   const settingsPanel = 'settings' as MainPanelId
   const pageHost = createSnapshotStore<HTMLDivElement | null>(null)
+  const spaceName = createSnapshotStore<string | null>(null)
+  ctx.inject(['uiSpaceName'], (scope) => {
+    const source = scope.get('uiSpaceName') as HostObservable<string | null>
+    const sync = () => { spaceName.set(source.getSnapshot()) }
+    const stop = source.subscribe(sync)
+    sync()
+    return () => { stop(); spaceName.set(null) }
+  })
+  ctx.inject(['breadcrumbs'], (scope) => {
+    const crumbs = createSnapshotStore<readonly Crumb[]>([{ id: 'settings', label: t('title') }])
+    const sync = () => { crumbs.set([{ id: 'settings', label: t('title') }]) }
+    const offLocale = scope.locale.subscribe(sync)
+    const unregister = scope.breadcrumbs.register(settingsPanel, crumbs)
+    return () => { offLocale(); unregister() }
+  })
   let returnPanel: MainPanelId | null = null
   const closePage = (): void => {
     if (ctx.layout.panelInfo.getSnapshot().activePanelId !== settingsPanel) return
@@ -179,7 +195,7 @@ export function apply(ctx: ClientContext): void {
     return ctx.slots.subscribe('settings.general.item', refresh)
   })
   const shellInjected = (): SettingsRootInjected => ({
-    pageHost, generalItems,
+    pageHost, generalItems, spaceName,
     closePage,
     openDesktopUpdate: () => { desktopUpdate.open() },
     reconnect: () => { connection.reconnect() },

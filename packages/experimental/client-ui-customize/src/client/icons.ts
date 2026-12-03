@@ -1,0 +1,136 @@
+/** Semantic icons, tones, and curated connector brand resolution for Customize shelves and detail headers. */
+import {
+  Bot, CalendarClock, Cloud, Database, FileText, GitBranch, GitFork, Globe, HardDrive, Languages, Layers,
+  Link2, ListChecks, MessageSquare, Mic, Monitor, Package, Play, Plug, Repeat, Rss, Search, ShieldAlert,
+  ShieldCheck, Sparkles, SquareTerminal, Store, Terminal, Users,
+  type LucideIcon,
+} from 'lucide-react'
+import { matchConnectorBrand, type ConnectorBrand } from './mcp-templates.ts'
+import type { PluginCategory, PluginEntity } from './types.ts'
+
+/** Semantic color tint token for the unified squircle icon badge. */
+export type IconTone =
+  | 'brand'
+  | 'messaging'
+  | 'coding'
+  | 'multimodal'
+  | 'search'
+  | 'devtools'
+  | 'core'
+  | 'skill'
+  | 'feed'
+  | 'connector'
+  | ConnectorBrand
+
+const BY_ID: Readonly<Record<string, LucideIcon>> = {
+  subagents: GitFork,
+  feeds: Rss,
+  web: Globe,
+  loop: Repeat,
+  terminal: SquareTerminal,
+  spaces: Layers,
+  content: FileText,
+  work: ListChecks,
+  runtime: Play,
+}
+
+const BY_CONNECTOR_BRAND: Readonly<Record<ConnectorBrand, LucideIcon>> = {
+  github: GitBranch,
+  linear: ListChecks,
+  notion: FileText,
+  slack: MessageSquare,
+  figma: Layers,
+  postgres: Database,
+  sentry: ShieldAlert,
+  playwright: Monitor,
+  cloudflare: Cloud,
+  'google-drive': HardDrive,
+}
+
+const BY_SUBSTRING: readonly (readonly [string, LucideIcon])[] = [
+  ['message', MessageSquare],
+  ['wechat', MessageSquare],
+  ['qq', MessageSquare],
+  ['market', Store],
+  ['schedule', CalendarClock],
+  ['subagent', GitFork],
+  ['feed', Rss],
+  ['rss', Rss],
+  ['web', Globe],
+  ['search', Search],
+  ['loop', Repeat],
+  ['terminal', SquareTerminal],
+  ['shell', Terminal],
+  ['space', Layers],
+  ['content', FileText],
+  ['doc', FileText],
+  ['work', ListChecks],
+  ['review', ShieldCheck],
+  ['runtime', Play],
+  ['team', Users],
+  ['voice', Mic],
+  ['browser', Monitor],
+  ['computer', Monitor],
+  ['claude', Bot],
+  ['codex', Bot],
+  ['git', GitBranch],
+  ['translate', Languages],
+  ['ralph', Sparkles],
+  ['mcp', Plug],
+]
+
+/**
+ * Resolve a curated brand slug for a connector or plugin entity when recognizable.
+ * @param item - plugin or connector identity fields.
+ * @returns curated brand slug, or undefined.
+ */
+export function connectorBrandOf(item: { readonly id: string; readonly name?: string | undefined; readonly kind: PluginEntity['kind'] }): ConnectorBrand | undefined {
+  if (item.kind !== 'connector') return undefined
+  return matchConnectorBrand(item.id) ?? (item.name === undefined ? undefined : matchConnectorBrand(item.name))
+}
+
+/**
+ * Resolve a semantic Lucide icon for a plugin or connector.
+ * @param item - plugin or connector entity.
+ * @returns matching Lucide icon component.
+ */
+export function pluginIcon(item: { readonly id: string; readonly name?: string | undefined; readonly kind: PluginEntity['kind']; readonly pkg?: string | undefined }): LucideIcon {
+  const brand = connectorBrandOf(item)
+  if (brand !== undefined) return BY_CONNECTOR_BRAND[brand]
+  if (item.kind === 'connector') return Link2
+  const exact = BY_ID[item.id]
+  if (exact !== undefined) return exact
+  const haystack = `${item.id} ${item.pkg ?? ''}`.toLowerCase()
+  for (const [needle, icon] of BY_SUBSTRING) {
+    if (haystack.includes(needle)) return icon
+  }
+  return Package
+}
+
+const CATEGORY_TONES: Readonly<Record<PluginCategory, IconTone>> = {
+  messaging: 'messaging',
+  coding: 'coding',
+  multimodal: 'multimodal',
+  'search-data': 'search',
+  devtools: 'devtools',
+  core: 'core',
+}
+
+/**
+ * Resolve the semantic squircle surface tint for a plugin or connector.
+ * @param item - plugin or connector identity fields.
+ * @returns tone identifier applied via `data-tone`.
+ */
+export function iconToneOf(item: {
+  readonly id: string
+  readonly name?: string | undefined
+  readonly kind: PluginEntity['kind']
+  readonly category?: PluginCategory | undefined
+}): IconTone {
+  const brand = connectorBrandOf(item)
+  if (brand !== undefined) return brand
+  if (item.kind === 'connector') return 'connector'
+  if (item.id === 'feeds') return 'feed'
+  if (item.category !== undefined) return CATEGORY_TONES[item.category]
+  return 'brand'
+}

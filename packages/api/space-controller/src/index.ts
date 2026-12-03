@@ -63,7 +63,7 @@ import { createNativeAgencyExecution, createNativeTeamExecution } from '@moonwea
 import type { CantiluneExecution, CantiluneOperation, NativeAgencyContext, ProjectRunRecord } from '@moonweaveai/dsh-cantilune-tools'
 import { nativeSessionCapabilities } from './native.ts'
 import { createOperationAudit } from './operation-audit.ts'
-import { forwardedExecution, ordinaryConversationExecution, registerConversationAuthorization } from './conversation-native.ts'
+import { forwardedExecution, ordinaryConversationExecution, registerConversationAuthorization, residentPersonaSpaceId } from './conversation-native.ts'
 import { installNativeConversationContext, recordNativeDispatch, selectNativeConversationContext } from './native-conversation-context.ts'
 import { createNativeArtifactFile } from './native-artifact-file.ts'
 import NativeReviewController from './native-review.ts'
@@ -433,12 +433,30 @@ export class SpaceController extends TypertRemoteService {
       if (parentId !== undefined && this.registry.getSessionWorkSet(String(agent.id)) === undefined
         && this.registry.getSessionRun(String(agent.id)) === undefined) {
         const parentRun = this.registry.getSessionRun(String(parentId))
-        const parentSet = parentRun === undefined
+        let parentSet = parentRun === undefined
           ? this.registry.getSessionWorkSet(String(parentId))
           : this.registry.getRunWorkSet(parentRun.id)
         const parent = ctx.get('agents')?.get(parentId)
         const authorization = parent === undefined ? undefined
           : ctx.get('sessionProjections')?.stateOf(parent.session, 'nativeConversationAuthorization')
+        if (parentRun === undefined && parentSet === undefined && parent !== undefined
+          && parent.session.header.origin !== 'subagent' && authorization?.localOwner === true) {
+          const permissions = ctx.get('permissionPresets')
+          const candidateSpaceId = authorization.spaceId ?? residentPersonaSpaceId(ctx, String(parent.id))
+          const candidateSpace = candidateSpaceId === undefined ? undefined : this.registry.getSpace(candidateSpaceId)
+          if (permissions !== undefined && candidateSpace !== undefined && candidateSpace.lifecycle === 'active' && !candidateSpace.archived) {
+            parentSet = await this.registry.bindWorkSet({
+              spaceId: candidateSpace.id, authorizedBy: 'owner', aiMemberId: null, runId: null,
+              sessionId: String(parent.id), purpose: 'conversation', spaceReadable: true, spaceWritable: true,
+              readablePageIds: [], writablePageIds: [], searchRootIds: [], includeChildren: false, followReferences: false,
+              toolPreset: permissions.current(parent.session), maxTokens: null, instruction: null,
+            })
+            this.appendContext(String(parent.id), {
+              spaceId: parentSet.spaceId, taskPageId: null, runId: null, workSetRevision: parentSet.revision,
+              readablePageIds: [], toolPreset: parentSet.toolPreset,
+            })
+          }
+        }
         // A directory run's pages belong to its one dedicated Session, so its helpers inherit nothing.
         if (parentRun?.assigneeSource !== 'directory' && parentSet !== undefined && parentSet.authorizedBy !== null
           && (parentSet.aiMemberId !== null || authorization?.localOwner === true

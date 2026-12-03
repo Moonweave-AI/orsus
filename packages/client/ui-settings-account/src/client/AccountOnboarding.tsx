@@ -7,8 +7,9 @@ import { SignInDialog } from './SignInDialog.tsx'
 
 /** @param props - onboarding completion, account state and actions. @returns account dialog while signed out. */
 export function AccountOnboarding({
-  complete, useApiKey, useAccount, useTheme, setOnboarding, showLogin, clearLoginFailure, cancel,
-  registerAccount, signInWithPassword, startOAuth, recovery, t,
+  complete, useApiKey, useAccount, useTheme, setOnboarding, showLogin, clearLoginFailure, start, cancel,
+  registerAccount, signInWithPassword, startOAuth, configureOAuthProvider, configureAndStartOAuth,
+  signInWithVerifiedToken, startDeviceFlow, recovery, t,
 }:
   PropsRuntime<'settings.models.sign-in'> & PropsLocale<'settings.account'> & InjectFace<AccountSectionInjected>) {
   const account = useAccount(value => value)
@@ -16,7 +17,12 @@ export function AccountOnboarding({
   useEffect(() => { setOnboarding(true); return () => { setOnboarding(false) } }, [setOnboarding])
   useEffect(() => { if (account.view?.status === 'credential-stored') complete() }, [account.view?.status, complete])
   if (!account.view || account.view.status === 'credential-stored') return null
-  return <SignInDialog account={account} colorScheme={colorScheme} cancel={cancel} clearLoginFailure={clearLoginFailure} t={t}
-    registerAccount={registerAccount} signInWithPassword={signInWithPassword} startOAuth={startOAuth} recovery={recovery}
+  return <SignInDialog account={account} colorScheme={colorScheme} start={start} cancel={cancel} clearLoginFailure={clearLoginFailure} t={t}
+    registerAccount={registerAccount} signInWithPassword={signInWithPassword} startOAuth={startOAuth}
+    {...(configureOAuthProvider === undefined ? {} : { configureOAuthProvider })}
+    {...(configureAndStartOAuth === undefined ? {} : { configureAndStartOAuth })}
+    {...(signInWithVerifiedToken === undefined ? {} : { signInWithVerifiedToken })}
+    {...(startDeviceFlow === undefined ? {} : { startDeviceFlow })}
+    recovery={recovery}
     close={() => { showLogin(false); complete() }} useApiKey={() => { showLogin(false); useApiKey() }} />
 }

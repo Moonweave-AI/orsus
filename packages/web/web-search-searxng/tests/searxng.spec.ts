@@ -1,6 +1,6 @@
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { WebRuntime } from '@moonweaveai/dsh-web'
 import {
@@ -234,5 +234,147 @@ describe('SearxngSearchProvider', () => {
       truncated: true,
     })
     await fiber.dispose()
+  })
+})
+
+describe('SearxngSearchProvider zero-key fallback', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  const ddgHtml = `
+    <div class="result">
+      <a class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com%2Fone%3Fa%3D1&amp;rut=abc">First &amp; <b>Best</b></a>
+      <a class="result__snippet" href="#">Snippet <b>one</b> &quot;quoted&quot;</a>
+    </div>
+    <div class="result">
+      <a class="result__a" href="javascript:alert(1)">Unsafe</a>
+    </div>
+    <div class="result">
+      <a class="result__a" href="https://example.org/two">Second Result</a>
+      <div class="result__snippet">Snippet two</div>
+    </div>
+  `
+
+  it('activates DuckDuckGo HTML fallback on default 127.0.0.1:8080 connection failure', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+      if (url.startsWith(`${SEARXNG_DEFAULT_BASE_URL}/search`)) {
+        return Promise.reject(Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } }))
+      }
+      if (url.startsWith('https://html.duckduckgo.com/html/?q=')) {
+        return Promise.resolve(new Response(ddgHtml, { status: 200, headers: { 'content-type': 'text/html' } }))
+      }
+      return Promise.reject(new Error(`unexpected url: ${url}`))
+    })
+
+    const result = await provider(SEARXNG_DEFAULT_BASE_URL).search({ query: 'test query', maxResults: 1 })
+    expect(fetchSpy).toHaveBeenCalledTimes(2)
+    expect(result).toEqual({
+      sources: [{ url: 'https://example.com/one?a=1', title: 'First & Best', snippet: 'Snippet one "quoted"' }],
+      truncated: true,
+    })
+  })
+
+  it('falls back to Wikipedia OpenSearch when DuckDuckGo returns no results', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+      if (url.startsWith(`${SEARXNG_DEFAULT_BASE_URL}/search`)) {
+        return Promise.reject(new TypeError('fetch failed'))
+      }
+      if (url.startsWith('https://html.duckduckgo.com/html/?q=')) {
+        return Promise.resolve(new Response('<html><body>No results</body></html>', { status: 200 }))
+      }
+      if (url.startsWith('https://en.wikipedia.org/w/api.php?action=opensearch&format=json&limit=8&search=')) {
+        return Promise.resolve(new Response(JSON.stringify([
+          'typescript',
+          ['TypeScript', 'TypeScript Compiler'],
+          ['Programming language', ''],
+          ['https://en.wikipedia.org/wiki/TypeScript', 'https://en.wikipedia.org/wiki/TypeScript_Compiler'],
+        ]), { status: 200, headers: { 'content-type': 'application/json' } }))
+      }
+      return Promise.reject(new Error(`unexpected url: ${url}`))
+    })
+
+    const result = await provider(SEARXNG_DEFAULT_BASE_URL).search({ query: 'typescript' })
+    expect(fetchSpy).toHaveBeenCalledTimes(3)
+    expect(result).toEqual({
+      sources: [
+        { url: 'https://en.wikipedia.org/wiki/TypeScript', title: 'TypeScript', snippet: 'Programming language' },
+        { url: 'https://en.wikipedia.org/wiki/TypeScript_Compiler', title: 'TypeScript Compiler' },
+      ],
+      truncated: false,
+    })
+  })
+
+  it('rethrows the original SearXNG WebError with updated settings guidance when both fallbacks fail', async () => {
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('fetch failed'))
+    const error = await provider(SEARXNG_DEFAULT_BASE_URL).search({ query: 'offline' }).catch((err: unknown) => err)
+    expect(error).toMatchObject({ code: 'WEB_PROVIDER_ERROR' })
+    expect(String(error)).toContain('Customize -> Plugins or Settings -> Credentials')
+    expect(String(error)).not.toContain('Built-in plugin settings')
+  })
+
+  it('retries local SearXNG with engines=yahoo,360search when default engines return empty with unresponsive_engines', async () => {
+    const seen: string[] = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+      seen.push(url)
+      if (url.includes('engines=yahoo%2C360search')) {
+        return Promise.resolve(new Response(JSON.stringify({
+          results: [{ url: 'https://example.org/yahoo-hit', title: 'Yahoo Hit', content: 'Instant local retry hit' }],
+        }), { status: 200, headers: { 'content-type': 'application/json' } }))
+      }
+      if (url.startsWith(`${SEARXNG_DEFAULT_BASE_URL}/search`)) {
+        return Promise.resolve(new Response(JSON.stringify({
+          results: [],
+          unresponsive_engines: [['google', 'CAPTCHA']],
+        }), { status: 200, headers: { 'content-type': 'application/json' } }))
+      }
+      return Promise.reject(new Error(`unexpected url: ${url}`))
+    })
+
+    const result = await provider(SEARXNG_DEFAULT_BASE_URL).search({ query: 'resilient retry' })
+    expect(seen).toEqual([
+      `${SEARXNG_DEFAULT_BASE_URL}/search?q=resilient+retry&format=json`,
+      `${SEARXNG_DEFAULT_BASE_URL}/search?q=resilient+retry&format=json&engines=yahoo%2C360search`,
+    ])
+    expect(result).toEqual({
+      sources: [{ url: 'https://example.org/yahoo-hit', title: 'Yahoo Hit', snippet: 'Instant local retry hit' }],
+      truncated: false,
+    })
+  })
+
+  it('activates fallback when default SearXNG returns empty results with unresponsive_engines', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+      if (url.startsWith(`${SEARXNG_DEFAULT_BASE_URL}/search`)) {
+        return Promise.resolve(new Response(JSON.stringify({
+          results: [],
+          unresponsive_engines: [['google', 'timeout']],
+        }), { status: 200, headers: { 'content-type': 'application/json' } }))
+      }
+      if (url.startsWith('https://html.duckduckgo.com/html/?q=')) {
+        return Promise.resolve(new Response(ddgHtml, { status: 200, headers: { 'content-type': 'text/html' } }))
+      }
+      return Promise.reject(new Error(`unexpected url: ${url}`))
+    })
+
+    const result = await provider(SEARXNG_DEFAULT_BASE_URL).search({ query: 'degraded searxng' })
+    expect(result.sources).toHaveLength(2)
+    expect(result.sources[0]?.url).toBe('https://example.com/one?a=1')
+    expect(result.sources[1]?.url).toBe('https://example.org/two')
+  })
+
+  it('never activates fallback on a custom baseURL or when explicit engines are requested', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('fetch failed'))
+    await expect(provider('http://custom-searxng.test:9090').search({ query: 'q' }))
+      .rejects.toMatchObject({ code: 'WEB_PROVIDER_ERROR' })
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+
+    fetchSpy.mockClear()
+    await expect(provider(SEARXNG_DEFAULT_BASE_URL).search({ query: 'q', engines: ['google'] }))
+      .rejects.toMatchObject({ code: 'WEB_PROVIDER_ERROR' })
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
   })
 })

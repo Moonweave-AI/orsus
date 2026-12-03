@@ -1,16 +1,33 @@
 /** Small shared pieces of the task views: status and priority glyphs, the assignee avatar, and label dots. */
 
 import type { CSSProperties } from 'react'
+import { BookOpen, FolderKanban, Receipt, Rocket, UserPlus, type LucideIcon } from 'lucide-react'
 import { lab } from '@moonweaveai/dsh-client-ui-primitives'
 import type { Prio, Status } from './model.tsx'
 import { usePersonOf } from './model.tsx'
 import css from './projects.module.css'
 
+const PROJECT_ICONS: Readonly<Record<string, LucideIcon>> = {
+  launch: Rocket,
+  onboard: UserPlus,
+  finance: Receipt,
+  kb: BookOpen,
+}
+
+/**
+ * Icon component for a project id, falling back to `FolderKanban`.
+ * @param id - project id.
+ * @returns a Lucide icon component.
+ */
+export function projectIcon(id: string): LucideIcon {
+  return PROJECT_ICONS[id] ?? FolderKanban
+}
+
 /** Status ids in list order. */
 export const STATUSES: Status[] = ['backlog', 'todo', 'progress', 'review', 'done', 'canceled']
 
 const STATUS_COLOR: Record<Status, string> = {
-  backlog: 'var(--dsw-text-3)', todo: 'var(--dsw-text-2)', progress: 'var(--dsx-accent-fill)', review: 'var(--dsx-accent-fill)', done: 'var(--dsw-success-fg)', canceled: 'var(--dsw-danger-fg)',
+  backlog: 'var(--dsw-text-3)', todo: 'var(--dsw-text-2)', progress: 'var(--dsx-accent-text)', review: 'var(--dsx-accent-text)', done: 'var(--dsw-success-fg)', canceled: 'var(--dsw-danger-fg)',
 }
 
 /**
@@ -54,12 +71,13 @@ export function PrioIcon({ prio, size = 16 }: { prio: Prio; size?: number }) {
  * @param props.id - person id or null.
  * @param props.size - edge in px.
  * @param props.unassigned - accessible name of the empty ring.
+ * @param props.live - whether to request the animated agent avatar renderer.
  * @returns the avatar.
  */
-export function Who({ id, size = 20, unassigned = '' }: { id: string | null; size?: number; unassigned?: string }) {
+export function Who({ id, size = 20, unassigned = '', live }: { id: string | null; size?: number; unassigned?: string; live?: boolean }) {
   const person = usePersonOf()(id)
   if (person === undefined) return <span className={css['pj-unassigned']} style={{ width: size, height: size }} aria-label={unassigned} />
-  if (person.kind === 'agent') return <lab.AgentAvatar agentId={person.id} name={person.name[1]} size={size} />
+  if (person.kind === 'agent') return <lab.AgentAvatar agentId={person.id} name={person.name[1]} size={size} {...(live === undefined ? {} : { live })} />
   return <lab.Avatar kind={person.kind} name={person.name[1]} size={size} state="none" />
 }
 

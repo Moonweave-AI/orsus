@@ -194,6 +194,25 @@ it('rechecks read-only mode and edit confirmation even for cached successful mut
   expect(denied.isError).toBe(true)
   expect(JSON.stringify(denied)).toContain('APPROVAL_REQUIRED')
   expect(ctx.spaceRegistry.listProjects(space.id, 'owner')).toHaveLength(1)
+
+  // When ApprovalService exposes request() and approves, edit confirmation prompts and applies.
+  let askedTool: string | undefined
+  const approvalStub = ctx.get('approval')!
+  const prevRequest = approvalStub.request
+  approvalStub.request = (req) => {
+    askedTool = req.toolName
+    return Promise.resolve('allowed-once' as const)
+  }
+  try {
+    agent.session.append('turn/start', { turn: 99 })
+    const allowed = await run('canti_project_apply', { ...input, project: { title: 'Confirmed project' }, requestId: 'confirmed-project' })
+    agent.session.append('turn/end', { turn: 99, reason: { kind: 'completed' } })
+    expect(askedTool).toBe('canti:projectApply')
+    expect(allowed.isError).toBeFalsy()
+    expect(ctx.spaceRegistry.listProjects(space.id, 'owner')).toHaveLength(2)
+  } finally {
+    approvalStub.request = prevRequest
+  }
 })
 
 it('observes and controls a retained project only with current ordinary owner authority', async () => {
@@ -982,4 +1001,236 @@ it('delegates the captured application scope to native helpers and revokes it wi
     expect(() => { assertHelperScope(ctx, ctx.spaceRegistry, session, delegated) }).toThrow('local-owner authorization')
     expect((await read()).isError).toBe(true)
   } finally { detach() }
+})
+
+it('authorizes local user prompts without rpcId and explicit owner principals while still blocking remote guests', async () => {
+  const { ctx, session, run } = await fixture()
+  await ctx.spaceRegistry.createSpace('Side chat space')
+  session.append('user/message', createUserMessage({
+    content: [{ type: 'text', text: 'List my spaces from side chat.' }],
+    source: { kind: 'user' },
+  }), { surfaceOp: 'append' })
+  expect(ctx.sessionProjections.stateOf(session, 'nativeConversationAuthorization')).toMatchObject({ localOwner: true })
+  expect((await run('canti_space_query', { view: 'list' })).isError).toBeFalsy()
+
+  session.append('user/message', createUserMessage({
+    content: [{ type: 'text', text: 'Owner principal prompt.' }],
+    source: { kind: 'user', rpcId: brandString<SessionRequestId>('owner-explicit'), principal: { kind: 'owner' } },
+  }), { surfaceOp: 'append' })
+  expect(ctx.sessionProjections.stateOf(session, 'nativeConversationAuthorization')).toMatchObject({ localOwner: true })
+  expect((await run('canti_space_query', { view: 'list' })).isError).toBeFalsy()
+
+  session.append('user/message', createUserMessage({
+    content: [{ type: 'text', text: 'Remote guest prompt.' }],
+    source: { kind: 'user', rpcId: brandString<SessionRequestId>('guest-blocked'), principal: { kind: 'native-conversation-test-guest' } },
+  }), { surfaceOp: 'append' })
+  expect(ctx.sessionProjections.stateOf(session, 'nativeConversationAuthorization')).toMatchObject({ localOwner: false })
+  expect((await run('canti_space_query', { view: 'list' })).isError).toBe(true)
+})
+
+it('falls back to v7 workspaceDomain entities when legacy canti query tools return zero items', async () => {
+  const { ctx, prompt, run } = await fixture()
+  const space = await ctx.spaceRegistry.createSpace('Unified v7 Space')
+  prompt()
+  const store: Record<string, readonly Record<string, unknown>[]> = {
+    task: [{ id: 't1', rev: 1, title: 'Ship v7 workspace tools', status: 'in-progress', priority: 'high', who: 'atlas' }],
+    project: [{ id: 'p1', rev: 1, name: 'Cantilune v7', summary: 'Unified workspace', status: 'active', lead: 'owner' }],
+    person: [{ id: 'atlas', rev: 1, kind: 'agent', name: 'Atlas', status: 'active', title: 'Engineering lead', model: 'openai/gpt-5' }],
+    doc: [{ id: 'd1', rev: 1, title: 'Architecture spec', body: 'Workspace domain unifies v7 kinds.' }],
+  }
+  ctx.provide('workspaceDomain' as never, {
+    query: (kind: string) => ({ items: store[kind] ?? [], nextCursor: null }),
+  } as never)
+
+  const parse = (res: Awaited<ReturnType<typeof run>>) => {
+    expect(res.isError).toBeFalsy()
+    const first = res.content[0]
+    return JSON.parse(first?.type === 'text' ? first.text : '{}') as { items: Record<string, unknown>[]; total: number }
+  }
+
+  expect(parse(await run('canti_task_query', { spaceId: space.id, view: 'list' }))).toMatchObject({
+    total: 1,
+    items: [expect.objectContaining({ taskId: 't1', title: 'Ship v7 workspace tools', source: 'workspace-domain' })],
+  })
+  expect(parse(await run('canti_project_query', { spaceId: space.id, view: 'list' }))).toMatchObject({
+    total: 1,
+    items: [expect.objectContaining({ projectId: 'p1', title: 'Cantilune v7', source: 'workspace-domain' })],
+  })
+  expect(parse(await run('canti_team_query', { spaceId: space.id, view: 'list' }))).toMatchObject({
+    total: 1,
+    items: [expect.objectContaining({ id: 'atlas', kind: 'ai', name: 'Atlas', source: 'workspace-domain' })],
+  })
+  expect(parse(await run('canti_content_find', { spaceId: space.id, operation: 'search', query: 'architecture' }))).toMatchObject({
+    total: 1,
+    items: [expect.objectContaining({ nodeId: 'd1', title: 'Architecture spec', source: 'workspace-domain' })],
+  })
+})
+
+it('normalizes literal null/blank spaceId arguments to the Resident persona Space or sole active Space without breaking strict unbound checks', async () => {
+  const { ctx, agent, prompt, run } = await fixture()
+  const personal = await ctx.spaceRegistry.createSpace('Personal')
+  prompt()
+  ctx.provide('workspaceDomain' as never, {
+    query: (kind: string) => ({
+      items: kind === 'project'
+        ? [{ id: 'p1', rev: 1, name: 'Personal roadmap', status: 'active' }]
+        : kind === 'task'
+          ? [{ id: 'CAN-1', rev: 1, title: 'Verify fallback', status: 'todo' }]
+          : [],
+      nextCursor: null,
+    }),
+  } as never)
+
+  // Strict unbound check still fails when spaceId is omitted entirely and no space or resident is bound.
+  const strictUnbound = await run('canti_space_query', { view: 'current' })
+  expect(strictUnbound.isError).toBe(true)
+  expect(JSON.stringify(strictUnbound)).toContain('select a logical space explicitly or list spaces first')
+
+  // Literal "null" / "" / "undefined" spaceId falls back to the sole active Space and normalizes spaceId downstream.
+  const listNull = await run('canti_project_query', { view: 'list', spaceId: 'null' })
+  expect(listNull.isError).toBeFalsy()
+  expect(JSON.parse(listNull.content[0]?.type === 'text' ? listNull.content[0].text : '{}')).toMatchObject({
+    total: 1,
+    items: [expect.objectContaining({ projectId: 'p1', title: 'Personal roadmap', source: 'workspace-domain' })],
+  })
+
+  // Non-native taskId like "CAN-1" with spaceId: "null" bridges seamlessly to workspace-domain instead of throwing page not found.
+  const getNonNative = await run('canti_task_query', { view: 'get', spaceId: 'null', taskId: 'CAN-1' })
+  expect(getNonNative.isError).toBeFalsy()
+  expect(JSON.parse(getNonNative.content[0]?.type === 'text' ? getNonNative.content[0].text : '{}')).toMatchObject({
+    taskId: 'CAN-1',
+    title: 'Verify fallback',
+    source: 'workspace-domain',
+  })
+
+  // With two active Spaces and a fresh session bound to an Org Resident, spaceId: "null" resolves to the Resident's persona Space.
+  const second = await fixture()
+  const spaceA = await second.ctx.spaceRegistry.createSpace('Space A')
+  const spaceB = await second.ctx.spaceRegistry.createSpace('Space B')
+  second.prompt()
+  second.ctx.provide('residentBindings' as never, {
+    boundResidentId: (sid: string) => (sid === String(second.agent.id) ? 'res-1' : undefined),
+  } as never)
+  second.ctx.provide('residents' as never, {
+    get: (id: string) => (id === 'res-1' ? { charter: { personaPage: { spaceId: spaceB.id } } } : undefined),
+  } as never)
+
+  const residentList = await second.run('canti_project_query', { view: 'list', spaceId: ' undefined ' })
+  expect(residentList.isError).toBeFalsy()
+  expect(second.ctx.spaceRegistry.getSessionWorkSet(String(second.agent.id))?.spaceId).toBe(spaceB.id)
+  expect(spaceA.id).not.toBe(spaceB.id)
+  expect(agent.id).toBeDefined()
+  expect(personal.id).toBeDefined()
+})
+
+it('preserves local-owner Space access across inbox_decision wakeups and intra-team agent-message relays while blocking recall and guests', async () => {
+  const { ctx, session, prompt, run } = await fixture()
+  const space = await ctx.spaceRegistry.createSpace('Continuity Space')
+  const doc = await ctx.spaceRegistry.createPage({
+    spaceId: space.id, title: 'Research Root', kind: 'content', bodyKind: 'prose', mediaType: 'text/markdown', text: '# Findings\n',
+  })
+  prompt()
+
+  // Simulate an Inbox approval wakeup (`source.kind === 'inbox_decision'`).
+  session.append('user/message', createUserMessage({
+    content: [{ type: 'text', text: '收到执行请求' }],
+    source: { kind: 'inbox_decision', itemId: 'item-1', verdict: 'approved' } as never,
+  }), { surfaceOp: 'append' })
+  expect(ctx.sessionProjections.stateOf(session, 'nativeConversationAuthorization')).toMatchObject({ localOwner: true })
+  const readAfterInbox = await run('canti_content_read', {
+    refs: [{ spaceId: space.id, nodeId: doc.page.id }], view: 'content',
+  })
+  expect(readAfterInbox.isError).toBeFalsy()
+  expect(JSON.stringify(readAfterInbox.content)).toContain('# Findings')
+
+  // Simulate a Swarm teammate relay (`agent-message`, `form: 'relay'`).
+  const relayMsg = createUserMessage({
+    content: [{ type: 'text', text: 'Team message from analyst: complete' }],
+    source: { kind: 'agent-message', form: 'relay', senderSessionId: SessionId('swarm-worker-1') },
+  })
+  session.append('agent/inbox/spliced', { target: 'next-step', start: 0, inserted: [relayMsg] })
+  session.append('user/message', relayMsg, { surfaceOp: 'append' })
+  expect(ctx.sessionProjections.stateOf(session, 'nativeConversationAuthorization')).toMatchObject({ localOwner: true })
+  expect((await run('canti_content_read', { refs: [{ spaceId: space.id, nodeId: doc.page.id }], view: 'content' })).isError).toBeFalsy()
+
+  // Spliced `recall` still clears local-owner authorization.
+  session.append('agent/inbox/spliced', {
+    target: 'next-step', start: 0, inserted: [createUserMessage({
+      content: [{ type: 'text', text: 'Recall injection' }],
+      source: { kind: 'agent-message', form: 'recall', senderSessionId: SessionId('external-recall') } as never,
+    })],
+  })
+  expect(ctx.sessionProjections.stateOf(session, 'nativeConversationAuthorization')).toMatchObject({ localOwner: false })
+  expect((await run('canti_content_read', { refs: [{ spaceId: space.id, nodeId: doc.page.id }], view: 'content' })).isError).toBe(true)
+})
+
+it('authorizes first-party space-chat, work, schedule, and internal duty-trigger prompts while blocking untrusted external triggers', async () => {
+  const { ctx, session, run } = await fixture()
+  const space = await ctx.spaceRegistry.createSpace('Workspace Entrypoints')
+  const doc = await ctx.spaceRegistry.createPage({
+    spaceId: space.id, title: 'Shared Brief', kind: 'content', bodyKind: 'prose', mediaType: 'text/markdown', text: 'Brief body',
+  })
+
+  for (const source of [
+    { kind: 'space-chat' },
+    { kind: 'work', runId: 'run-1', taskId: 'CAN-1' },
+    { kind: 'schedule' },
+    { kind: 'duty-trigger', source: 'workspace:daily-check' },
+    { kind: 'chat', author: 'human:owner' },
+  ] as const) {
+    session.append('user/message', createUserMessage({
+      content: [{ type: 'text', text: `Trigger from ${source.kind}` }],
+      source: source as never,
+    }), { surfaceOp: 'append' })
+    expect(ctx.sessionProjections.stateOf(session, 'nativeConversationAuthorization')).toMatchObject({ localOwner: true })
+    const res = await run('canti_content_read', { refs: [{ spaceId: space.id, nodeId: doc.page.id }], view: 'content' })
+    expect(res.isError).toBeFalsy()
+  }
+
+  // Unverified external webhook duty-trigger stays blocked.
+  session.append('user/message', createUserMessage({
+    content: [{ type: 'text', text: 'External webhook payload' }],
+    source: { kind: 'duty-trigger', source: 'webhook:github' } as never,
+  }), { surfaceOp: 'append' })
+  expect(ctx.sessionProjections.stateOf(session, 'nativeConversationAuthorization')).toMatchObject({ localOwner: false })
+  expect((await run('canti_content_read', { refs: [{ spaceId: space.id, nodeId: doc.page.id }], view: 'content' })).isError).toBe(true)
+})
+
+it('lazily inherits Space scope for Swarm subagents spawned before the Lead bound a WorkSet and revokes on guest prompt', async () => {
+  const { ctx, agent, prompt } = await fixture()
+  const space = await ctx.spaceRegistry.createSpace('Swarm Space')
+  const doc = await ctx.spaceRegistry.createPage({
+    spaceId: space.id, title: 'Swarm Target', kind: 'content', bodyKind: 'prose', mediaType: 'text/markdown', text: 'Initial swarm note',
+  })
+  // Lead receives an owner prompt, then immediately spawns a subagent BEFORE calling any canti_* tool itself.
+  prompt()
+  expect(ctx.spaceRegistry.getSessionWorkSet(String(agent.id))).toBeUndefined()
+
+  const childId = SessionId('lazy-swarm-worker')
+  const childSession = Session.create(childId, undefined, {
+    ...agent.session.header, id: childId, origin: 'subagent', parentSession: agent.id, delegationDepth: 1,
+  })
+  const child: Agent = {
+    ...agent, id: childId, session: childSession,
+    inject: (message) => { childSession.append('agent/inbox/spliced', { target: 'next-step', start: 0, inserted: [message] }) },
+  }
+  Object.assign(child, { ctx: createScope(ctx, child).ctx })
+  const detach = ctx.agents.enter(child, agent)
+  try {
+    await ctx.agents.announce(child, 'startup')
+    const readWithNullSpace = () => ctx.tools.execute({
+      agent: child, callId: ToolCallId(`lazy-helper-${childSession.seq}`), name: 'canti_content_read',
+      arguments: { refs: [{ spaceId: 'null', nodeId: doc.page.id }], view: 'content' }, signal: new AbortController().signal,
+    })
+    const okRead = await readWithNullSpace()
+    expect(okRead.isError).toBeFalsy()
+    expect(JSON.stringify(okRead.content)).toContain('Initial swarm note')
+    expect(ctx.spaceRegistry.getSessionWorkSet(childId)).toMatchObject({ spaceId: space.id, purpose: null, authorizedBy: 'owner' })
+
+    // Remote guest prompt on the Lead immediately revokes helper Space access.
+    prompt(true)
+    expect((await readWithNullSpace()).isError).toBe(true)
+  } finally {
+    detach()
+  }
 })

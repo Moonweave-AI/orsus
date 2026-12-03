@@ -38,8 +38,32 @@ function inertJson(value: unknown): string {
   return frameJson(value).replace(/"(?:[^"\\]|\\.)*"/g, literal => literal.replace(/[/@:#<]/g, unicodeEscape))
 }
 
+const MAX_BLACKBOARD_MESSAGES = 20
+const MAX_BLACKBOARD_LINE_CHARS = 220
+
+/** One recent public message rendered in the shared room blackboard. */
+export interface ChatTranscriptEntry {
+  readonly at: number
+  readonly authorLabel: string
+  readonly content: string
+}
+
+/** One teammate assignment shown in the active wave ledger. */
+export interface ChatWaveLedgerEntry {
+  readonly assigneeName: string
+  readonly slice: string
+  readonly status: string
+}
+
+/** Optional shared room blackboard and exclusive wave-slice context delivered with a chat frame. */
+export interface ChatWaveContext {
+  readonly recentTranscript?: readonly ChatTranscriptEntry[] | undefined
+  readonly waveLedger?: readonly ChatWaveLedgerEntry[] | undefined
+  readonly assignedSlice?: string | undefined
+}
+
 /** Group context an agent reads with a group message. */
-export interface ChatGroupFrame {
+export interface ChatGroupFrame extends ChatWaveContext {
   readonly name: string
   readonly outcome: string
   readonly lead: string
@@ -48,19 +72,99 @@ export interface ChatGroupFrame {
   readonly addressed: 'mention' | 'reply' | 'lead'
 }
 
+/** Extended delivery frame alias carrying group rules, room blackboard, and wave assignment. */
+export type ChatFrame = ChatGroupFrame
+
+function sanitizeBlackboardText(text: string, maxChars: number): string {
+  const collapsed = text
+    .replace(/[\r\n\u2028\u2029]+/gu, ' ')
+    .replace(/\s+/gu, ' ')
+    .replace(/<\/?(?:room_blackboard|wave_assignment|wave_ledger)>/giu, '')
+    .trim()
+  if (collapsed.length <= maxChars) return collapsed
+  return `${collapsed.slice(0, Math.max(1, maxChars - 1)).trimEnd()}…`
+}
+
+function formatBlackboard(entries: readonly ChatTranscriptEntry[]): string[] {
+  const recent = entries.slice(-MAX_BLACKBOARD_MESSAGES)
+  if (recent.length === 0) return []
+  const lines = recent.map((entry) => {
+    const label = sanitizeBlackboardText(entry.authorLabel, 80)
+    const body = sanitizeBlackboardText(entry.content, MAX_BLACKBOARD_LINE_CHARS)
+    return `${label} ${body}`
+  })
+  return ['<room_blackboard>', ...lines, '</room_blackboard>']
+}
+
+function formatWaveAssignment(
+  assignedSlice: string | undefined,
+  waveLedger: readonly ChatWaveLedgerEntry[] | undefined,
+): string[] {
+  const slice = assignedSlice === undefined ? '' : sanitizeBlackboardText(assignedSlice, 400)
+  const ledger = waveLedger ?? []
+  if (slice === '' && ledger.length === 0) return []
+  const lines: string[] = ['<wave_assignment>']
+  if (slice !== '') {
+    lines.push(`Assigned exclusive slice: ${slice}`)
+  }
+  lines.push('Focus strictly on your assigned slice and do not duplicate work assigned to teammates.')
+  lines.push('Write your answer directly in your assistant reply (it is posted to this group automatically). Every step in <wave_ledger> is already orchestrated by the platform — do not call send_message, bus_send, or workspace_act("sendMessage") to reach teammates already listed in <wave_ledger>, and never claim you cannot message teammates.')
+  if (ledger.length > 0) {
+    lines.push('<wave_ledger>')
+    for (const item of ledger) {
+      const who = sanitizeBlackboardText(item.assigneeName, 80)
+      const status = sanitizeBlackboardText(item.status, 32)
+      const itemSlice = sanitizeBlackboardText(item.slice, MAX_BLACKBOARD_LINE_CHARS)
+      lines.push(`- ${who} [${status}]: ${itemSlice}`)
+    }
+    lines.push('</wave_ledger>')
+  }
+  lines.push('</wave_assignment>')
+  return lines
+}
+
+function groupRulesFor(addressed: ChatGroupFrame['addressed'], hasWaveAssignment = false): string {
+  const base = 'Reply in this group only with content every member may read. Approvals, secrets, and drafts belong in your direct message with the person, so ask there.'
+  if (hasWaveAssignment) {
+    return `${base} The platform is already orchestrating every teammate slice and human confirmation step listed in <wave_assignment>. Contribute your assigned slice directly in your normal assistant reply (which is automatically posted to this group). Do NOT call send_message, bus_send, or workspace_act("sendMessage") to reach teammates in <wave_ledger>, and never claim you are unable to message teammates.`
+  }
+  if (addressed === 'lead') {
+    return `${base} Coordinate this group request. If teammates were also @mentioned in the same message, the platform is already delivering to them in parallel — contribute your part and synthesize; if a teammate was not yet mentioned or you need to delegate a specific subtask to a member listed in group_json.members, proactively dispatch them by @<Name> in your group reply or by calling workspace_act("sendMessage", ...) / bus_send. Never claim you cannot reach or message team members.`
+  }
+  return `${base} You were directly addressed in this group message. Answer the portion directed to you directly right now with concrete facts and references. If you need another teammate's input, you may @<Name> them in your group reply or message them via bus_send / workspace_act("sendMessage", ...). Never claim you cannot communicate with teammates.`
+}
+
 /**
  * Render the fixed frame. The labels name the author, channel, and references.
  * @param message - message being delivered.
  * @param group - group context, present for a message in a group.
+ * @param wave - optional blackboard and wave-slice context overriding or supplementing `group`.
  * @returns the model-facing text block.
  */
-export function frameChatMessage(message: Pick<ChatMessage, 'author' | 'channelId' | 'refs' | 'content'>, group?: ChatGroupFrame): string {
+export function frameChatMessage(
+  message: Pick<ChatMessage, 'author' | 'channelId' | 'refs' | 'content'>,
+  group?: ChatGroupFrame,
+  wave?: ChatWaveContext,
+): string {
+  const recentTranscript = wave?.recentTranscript ?? group?.recentTranscript
+  const waveLedger = wave?.waveLedger ?? group?.waveLedger
+  const assignedSlice = wave?.assignedSlice ?? group?.assignedSlice
+  const groupSummary = group === undefined ? undefined : {
+    name: group.name,
+    outcome: group.outcome,
+    lead: group.lead,
+    members: group.members,
+    addressed: group.addressed,
+  }
+  const hasWaveAssignment = (assignedSlice !== undefined && assignedSlice.trim() !== '') || (waveLedger !== undefined && waveLedger.length > 0)
   return [
     '[CHAT MESSAGE]',
-    ...(group === undefined ? [] : [
-      `group_json: ${frameJson(group)}`,
-      'group_rules: Reply in this group only with content every member may read. Approvals, secrets, and drafts belong in your direct message with the person, so ask there. Hand work to another member only through the agent bus; each hand-off is visible and limited.',
+    ...(groupSummary === undefined || group === undefined ? [] : [
+      `group_json: ${frameJson(groupSummary)}`,
+      `group_rules: ${groupRulesFor(group.addressed, hasWaveAssignment)}`,
     ]),
+    ...(recentTranscript === undefined ? [] : formatBlackboard(recentTranscript)),
+    ...formatWaveAssignment(assignedSlice, waveLedger),
     `author_json: ${frameJson(publicMember(message.author))}`,
     `channel: ${message.channelId}`,
     `references_json: ${frameJson(message.refs)}`,

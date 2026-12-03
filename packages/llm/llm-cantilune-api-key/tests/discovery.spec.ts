@@ -25,8 +25,9 @@ it('lists its credential reference as a dependent of the stored key', async () =
   try {
     await ctx.plugin(LlmRuntime)
     await ctx.plugin(ApiKey, { apiKeyEnv: 'DEEPSEEK_KEY' })
-    expect(ctx.llm.listConfigurableProviders().find(entry => entry.provider === 'cantilune-official')?.credentialRefs)
-      .toEqual(['DEEPSEEK_KEY'])
+    const entry = ctx.llm.listConfigurableProviders().find(item => item.provider === 'cantilune-official')
+    expect(entry?.displayName).toBe('Cantilune Gateway')
+    expect(entry?.credentialRefs).toEqual(['DEEPSEEK_KEY'])
   } finally {
     await ctx.fiber.dispose()
   }

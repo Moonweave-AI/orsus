@@ -1,39 +1,78 @@
-/** Sidebar section of the Files page: a header with a new-file button and the file tree. */
+/** Sidebar section of the Files page: a header with explorer toolbar actions and the file tree. */
 
-import { ChevronRight, FilePlus2 } from 'lucide-react'
-import { useEffect } from 'react'
+import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
+import type { GlobalStandardProps } from '@moonweaveai/dsh-client-ui-slots'
+import { ChevronRight, ChevronsDownUp, FilePlus2, FolderPlus, RefreshCw } from 'lucide-react'
+import { useEffect, useRef } from 'react'
 import { k } from './cx.ts'
-import { FilesExplorer } from './Explorer.tsx'
+import { FilesExplorer, useActiveFile } from './Explorer.tsx'
 import { Collapse, IconButton, I } from './kit.ts'
-import { FilesProvider, runtime, type Translate } from './runtime.tsx'
-import { setFsState, useOpenDirs, useSidebarOpen } from './store.ts'
+import { currentSpaceId, FilesProvider, runtime, type Translate } from './runtime.tsx'
+import { setFsState, useFs, useOpenDirs, useSidebarOpen } from './store.ts'
+
+const FILES_PANEL_ID = 'space-files' as MainPanelId
+const defaultUsePanelInfo: GlobalStandardProps['usePanelInfo'] = selector => selector({ activePanelId: FILES_PANEL_ID })
 
 /**
  * Render the Files section with its tree and the inline dialogs.
  * @param props.t - translator of the `files` namespace.
  * @param props.wide - false in the collapsed rail, which shows nothing.
+ * @param props.usePanelInfo - framework hook reporting the active main panel; defaults to active for standalone renders.
  * @returns the section.
  */
-export function FilesSidebar({ t, wide = true }: { t: Translate; wide?: boolean }) {
-  return <FilesProvider t={t}><Section wide={wide} /></FilesProvider>
+export function FilesSidebar({ t, wide = true, usePanelInfo = defaultUsePanelInfo }: {
+  t: Translate
+  wide?: boolean
+  usePanelInfo?: GlobalStandardProps['usePanelInfo']
+}) {
+  const filesPanelActive = usePanelInfo(info => info.activePanelId === FILES_PANEL_ID)
+  return <FilesProvider t={t}><Section wide={wide} panelActive={filesPanelActive} /></FilesProvider>
 }
 
-function Section({ wide }: { wide: boolean }) {
-  const { t } = runtime()
+function Section({ wide, panelActive }: { wide: boolean; panelActive: boolean }) {
+  const { t, ws } = runtime()
   const [open, setOpen] = useSidebarOpen()
   const [, setDirs] = useOpenDirs()
-  const { ws } = runtime()
-  useEffect(() => { void ws.load('file') }, [ws])
+  const s = useFs()
+  const active = useActiveFile()
+  const space = currentSpaceId()
+  const synced = useRef<{ ws: typeof ws; space: string } | null>(null)
+  useEffect(() => {
+    void ws.load('file')
+    void ws.load('tab')
+    if (synced.current?.ws !== ws || synced.current.space !== space) {
+      synced.current = { ws, space }
+      void ws.act('syncFiles', {})
+    }
+  }, [ws, space])
   if (!wide) return null
+  const ro = s.role === 'viewer'
+  const targetParent = (): string | null => {
+    const sel = s.selected ? s.fs.find(f => f.id === s.selected) : undefined
+    if (sel) return sel.kind === 'folder' ? sel.id : sel.parent
+    const act = active ? s.fs.find(f => f.id === active) : undefined
+    return act ? act.parent : null
+  }
+  const startNew = (type: 'file' | 'folder') => {
+    const parent = targetParent()
+    setOpen(true)
+    if (parent) setDirs(d => (d.includes(parent) ? d : [...d, parent]))
+    setFsState({ edit: { kind: 'new', type, parent } })
+  }
   return (
-    <section className={k('sec')} aria-label={t('files')}>
+    <section className={k('sidebarSection sec')} aria-label={t('files')}>
       <div className={k('sec-h')}>
         <button type="button" className={k('sec-t')} aria-expanded={open} onClick={() => { setOpen(!open) }}>
           <span className={k('sec-chev')} data-open={open}><I icon={ChevronRight} size={12} /></span>{t('files')}
         </button>
-        <IconButton icon={FilePlus2} size="xs" label={t('newFile')} onClick={() => { setOpen(true); setDirs(d => d); setFsState({ edit: { kind: 'new', type: 'file', parent: null } }) }} />
+        <span className={k('sidebarPlus')}>
+          <IconButton icon={FilePlus2} size="xs" label={t('newFile')} disabled={ro} onClick={() => { startNew('file') }} />
+          <IconButton icon={FolderPlus} size="xs" label={t('newFolder')} disabled={ro} onClick={() => { startNew('folder') }} />
+          <IconButton icon={RefreshCw} size="xs" label={t('refreshFiles')} onClick={() => { void ws.act('syncFiles', {}) }} />
+          <IconButton icon={ChevronsDownUp} size="xs" label={t('collapseAll')} onClick={() => { setDirs([]) }} />
+        </span>
       </div>
-      <Collapse open={open}><div className={k('sec-b')}><FilesExplorer /></div></Collapse>
+      <Collapse open={open}><div className={k('sec-b')}><FilesExplorer panelActive={panelActive} /></div></Collapse>
     </section>
   )
 }

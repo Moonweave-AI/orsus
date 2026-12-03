@@ -37,7 +37,6 @@ export function workBreadcrumbs(inputs: WorkBreadcrumbInputs): {
     const task = selection?.taskId == null ? undefined
       : snapshot?.pages.find(item => item.id === selection.taskId && item.kind === 'task' && item.lifecycle === 'active')
     const path: Crumb[] = [
-      { id: 'work:team', label: t('work.crumb.team') },
       { id: 'work', label: t('teams.panel'), select: () => { select({ projectId: null, taskId: null, trash: false }) } },
     ]
     if (selection?.trash === true) return [...path, { id: 'work:trash', label: t('work.page.trash') }]

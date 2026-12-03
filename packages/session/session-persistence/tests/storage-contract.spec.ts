@@ -147,6 +147,18 @@ describe('validateStoredEvents', () => {
     expect(events[0]).toMatchObject({ type: 'foreign/telemetry', ignorable: true })
   })
 
+  it('accepts stored team/* swarm telemetry events including non-ignorable team/state', () => {
+    const m = meta('swarm-telemetry')
+    const events = JSON.parse(JSON.stringify([
+      { type: 'team/wave', seq: 0, time: 1, data: { wave: { id: 'w1', label: 'Wave 1', status: 'running', taskIds: [], memberNames: [], startedAt: 1 } } },
+      { type: 'team/span', seq: 1, time: 2, data: { span: { id: 'sp1', agentId: 's1', agentName: 'lead', kind: 'orchestrator', label: 'Plan', startMs: 1, tokenIn: 0, tokenOut: 0, status: 'ok', depth: 0 } } },
+      { type: 'team/handoff', seq: 2, time: 3, data: { handoff: { id: 'h1', fromAgent: 'lead', toAgent: 'a1', timestamp: 3, packet: { objective: 'x', constraints: [], keyFacts: [], artifactPaths: [], tokenBudget: 1000, compressionRatio: 0.5, droppedNoiseSummary: '' } } } },
+      { type: 'team/insight', seq: 3, time: 4, data: { insight: { id: 'i1', key: 'k', kind: 'fact', summary: 's', authorAgent: 'lead', confidence: 0.9, tags: [], linksTo: [], timestamp: 4, revision: 1 } } },
+      { type: 'team/state', seq: 4, time: 5, data: { transition: { agentName: 'lead', from: 'idle', to: 'planning', timestamp: 5, reason: 'start' } } },
+    ])) as SessionEvent[]
+    expect(validateStoredEvents(m, events)).toBe(events)
+  })
+
   it('refuses the retired request/header "fallback" reason while accepting current headers', () => {
     const m = meta('retired-reason')
     const retired = [

@@ -1,13 +1,14 @@
 /** Task detail peek: title, properties, description, sub-tasks, and relations, with the task actions menu. */
 
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { ShieldAlert } from 'lucide-react'
 import { lab } from '@moonweaveai/dsh-client-ui-primitives'
+import { ActorName } from './Activity.tsx'
 import { dueTone, fieldSpec, prioLabel, statusLabel, useDueText, type FieldKind } from './cells.tsx'
 import { LabelChip } from './ManageLabels.tsx'
 import { LabelPicker } from './Labels.tsx'
-import { PrioIcon, StatusIcon, Who } from './parts.tsx'
-import { RelationsEditor, Subtasks, TaskAttachments, TaskComments, TaskRunCard } from './PeekParts.tsx'
+import { PrioIcon, projectIcon, StatusIcon, Who } from './parts.tsx'
+import { ChangeNotice, RelationsEditor, Subtasks, TaskAttachments, TaskComments, TaskRunCard } from './PeekParts.tsx'
 import { isoOf, offsetOf } from './Dialogs.tsx'
 import { useFmtDate, useName, usePersonOf, useT, useWork, type Task } from './model.tsx'
 import { G } from './icons.tsx'
@@ -28,6 +29,8 @@ export interface PeekProps {
   menu?: lab.MenuEntry[] | undefined
   onManageLabels?: (() => void) | undefined
   onMilestones?: (() => void) | undefined
+  /** Opens a workspace document by id or title. */
+  openDoc?: ((ref: string) => void) | undefined
 }
 
 /**
@@ -35,10 +38,12 @@ export interface PeekProps {
  * @param props - see {@link PeekProps}.
  * @returns the peek.
  */
-export function Peek({ task: x, all, onPatch, onClose, onNav, onOpen, menu, onManageLabels, onMilestones }: PeekProps) {
+export function Peek({ task: x, all, onPatch, onClose, onNav, onOpen, menu, onManageLabels, onMilestones, openDoc }: PeekProps) {
   const t = useT(); const work = useWork(); const fmt = useFmtDate()
   const dueText = useDueText(); const name = useName(); const personOf = usePersonOf()
   const push = lab.useLabToast()
+  const [seen, setSeen] = useState(x.rev ?? 0)
+  useEffect(() => { setSeen(x.rev ?? 0) }, [x.id])
   const projects = work.projects.filter(p => p.status === 'active')
   const p = personOf(x.assignee)
   const project = work.projects.find(q => q.id === x.project)
@@ -52,15 +57,17 @@ export function Peek({ task: x, all, onPatch, onClose, onNav, onOpen, menu, onMa
   return (
     <lab.PeekFrame onPrev={() => { onNav(-1) }} onNext={() => { onNav(1) }} onCopy={() => { void navigator.clipboard.writeText(`#/projects/${x.id}`); push({ v: 'success', title: t('linkCopied') }) }}
       onClose={onClose}
-      actions={menu === undefined ? undefined : <lab.Menu align="end" label={t('moreMenu')} trigger={({ ref, onClick }) => <lab.IconButton ref={ref} icon={G.more} size="xs" label={t('moreMenu')} onClick={onClick} />} items={menu} />}>
+      actions={menu === undefined ? undefined : <lab.Menu align="end" label={t('moreMenu')} trigger={({ ref, onClick }) => <lab.IconButton ref={ref} icon={G.more} size="xs" label={t('moreMenu')} onClick={onClick} />} items={menu} />}
+      footer={<lab.KeyHintBar hints={[{ keys: ['J', 'K'], label: t('move') }, { keys: ['Esc'], label: t('close') }]} />}>
       <div className={css['pj-peekbody']}>
+        <ChangeNotice task={x} seen={seen} onSeen={() => { setSeen(x.rev ?? 0) }} />
         <div className={cx(css['col'])} style={{ gap: 0 }}>
           <div className={cx(css['row'], css['gap2'])}>
             <span className={cx(css['mono'], css['c3'], css['tnum'])}>{x.id}</span>
             {x.blocked === true && <lab.Badge v="danger"><ShieldAlert size={11} strokeWidth={1.75} />{t('blocked')}</lab.Badge>}
             {x.status === 'canceled' && <lab.Badge>{t('canceled')}</lab.Badge>}
             <span className={css['grow']} />
-            {x.by !== undefined && <span className={cx(css['t-caption'], css['c3'], css['row'], css['gap1'])}>{t('createdBy2')} {name(personOf(x.by))}</span>}
+            {x.by !== undefined && <span className={cx(css['t-caption'], css['c3'], css['row'], css['gap1'])}>{t('createdBy2')} <ActorName id={x.by} /></span>}
           </div>
           {x.canceledReason !== undefined && x.canceledReason !== '' && <p className={cx(css['t-caption'], css['c3'])} style={{ margin: 0 }}>{t('canceledBecause')}{x.canceledReason}</p>}
           <lab.InlineText as="h2" className={cx(css['t-title'], css['pj-ptitle'])} value={x.title[0]} placeholder={t('taskTitle')} ariaLabel={t('taskTitle')}
@@ -70,11 +77,11 @@ export function Peek({ task: x, all, onPatch, onClose, onNav, onOpen, menu, onMa
             {sel('prio', t('priority'), <span className={cx(css['row'], css['gap2'])}><PrioIcon prio={x.prio} /><span>{prioLabel(t, x.prio)}</span></span>)}
             <lab.InlineProperty kind="person" label={t('assignee')} value={[x.assignee ?? 'none']} options={spec('assignee').options}
               onChange={(v) => { spec('assignee').set(v[0] as string) }}
-              display={<span className={cx(css['row'], css['gap2'])}><Who id={x.assignee} size={20} /><span>{p === undefined ? t('unassigned') : name(p)}</span>{p?.kind === 'agent' && <lab.Badge>{t('agent2')}</lab.Badge>}</span>} />
+              display={<span className={cx(css['row'], css['gap2'])}><Who id={x.assignee} size={20} live /><span>{p === undefined ? t('unassigned') : name(p)}</span>{p?.kind === 'agent' && <lab.Badge>{t('agent2')}</lab.Badge>}</span>} />
             <lab.InlineProperty kind="date" label={t('dueDate')} value={x.due === null ? null : isoOf(work.today, x.due)} locale={work.locale}
               onChange={(v) => { onPatch({ due: v === null ? null : offsetOf(work.today, v) }) }}
               display={x.due === null ? <span className={css['c3']}>{t('setDate')}</span> : <span className={cx(css['pj-due'], css['tnum'])} data-tone={dueTone(x.due, x.status)} style={{ padding: 0 }}>{dueText(x.due)}</span>} />
-            {sel('project', t('project'), <span className={cx(css['row'], css['gap2'])}>{G.folder({ size: 16 })}<span>{project === undefined ? x.project : project.name[0]}</span></span>)}
+            {sel('project', t('project'), <span className={cx(css['row'], css['gap2'])}><lab.I icon={projectIcon(x.project)} size={16} /><span>{project === undefined ? x.project : project.name[0]}</span></span>)}
             <lab.PropertyRow label={t('labels')}>
               <LabelPicker value={x.labels} onChange={(v) => { onPatch({ labels: v }) }} onManage={onManageLabels}
                 trigger={({ ref, onClick, open }) => (
@@ -89,11 +96,11 @@ export function Peek({ task: x, all, onPatch, onClose, onNav, onOpen, menu, onMa
               display={ms === undefined ? <span className={css['c3']}>{t('none')}</span> : <span className={cx(css['row'], css['gap2'])}><span className={css['pj-diamond']} />{ms.title[0]}</span>} />
             <lab.InlineProperty kind="number" label={t('estimate')} value={x.est ?? null} unit={t('pts')} onChange={(v) => { onPatch({ est: v }) }} placeholder={t('setEstimate')} />
           </lab.PropertyGrid>
+          <TaskRunCard task={x} onPatch={onPatch} openDoc={openDoc} />
           <h3 className={cx(css['pj-sh'], css['t-ui'], css['c1'])}>{t('description')}</h3>
           <lab.InlineText multiline className={cx(css['t-body'], css['c2'], css['pj-desc'])} value={x.desc === undefined ? '' : x.desc[0]} placeholder={t('addADescription')} ariaLabel={t('description')}
             onCommit={(v) => { if (v !== (x.desc?.[0] ?? '')) onPatch({ desc: [v, v] }) }} />
           <Subtasks task={x} />
-          <TaskRunCard task={x} />
           <RelationsEditor task={x} all={all} onPatch={onPatch} onOpen={onOpen} />
           <TaskAttachments task={x} />
           <TaskComments task={x} />

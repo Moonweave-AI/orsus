@@ -1,4 +1,4 @@
-.dialog { width: min(420px, 100%); max-height: 100%; overflow-y: auto; user-select: none; box-sizing: border-box; border-radius: var(--dsw-radius-12); }
+.dialog { width: min(420px, 100%); max-height: calc(100vh - 48px); overflow-y: auto; user-select: none; box-sizing: border-box; border-radius: var(--dsw-radius-12); }
 .content { display: flex; flex-direction: column; width: 100%; }
 .header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 16px 16px 8px 20px; }
 .title { margin: 0; padding-top: 2px; font-size: 15px; line-height: 24px; font-weight: 600; letter-spacing: -0.005em; color: var(--dsx-text-1); }
@@ -80,3 +80,162 @@
 
 .reauthSheet { overflow-y: auto; }
 .reauthSheet .actions { margin-top: auto; padding-block: 16px; }
+
+.setupPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: var(--dsw-radius-8);
+  background: var(--dsw-field);
+  border: 1px solid var(--dsx-hairline);
+}
+.setupHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.setupTitle {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--dsx-text-1);
+}
+.callbackRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.callbackCode {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 6px 8px;
+  border-radius: var(--dsw-radius-6);
+  background: var(--dsx-surface);
+  color: var(--dsx-text-1);
+  font-family: var(--dsw-font-mono, ui-monospace, monospace);
+  font-size: 12px;
+}
+.setupDivider {
+  border-top: 1px solid var(--dsx-hairline);
+  padding-top: 10px;
+  margin-top: 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.deviceBox {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 20px;
+}
+.deviceCodeRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: var(--dsw-radius-8);
+  background: var(--dsw-field);
+}
+.deviceCodeText {
+  font-family: var(--dsw-font-mono, ui-monospace, monospace);
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--dsx-text-1);
+  user-select: text;
+}
+.deviceLink {
+  color: var(--dsx-accent-text);
+  font-size: 13px;
+  line-height: 20px;
+  text-decoration: underline;
+}
+.browserPrimaryButton {
+  width: 100%;
+  height: 36px;
+  justify-content: center;
+  gap: 8px;
+  border-radius: var(--dsw-radius-8);
+  background: var(--dsx-accent-fill);
+  color: #fff;
+  box-shadow: var(--dsx-hl);
+  font-size: 13px;
+  font-weight: 500;
+}
+.browserPrimaryButton:hover:not(:disabled) {
+  background: var(--dsx-accent-fill-hover);
+}
+.methodDivider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 2px 0;
+  color: var(--dsx-text-3);
+  font-size: 12px;
+  line-height: 16px;
+}
+.methodDivider::before,
+.methodDivider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--dsx-hairline);
+}
+.customSetupLink {
+  align-self: center;
+  border: 0;
+  margin: 0;
+  padding: 2px 0;
+  background: transparent;
+  color: var(--dsx-text-3);
+  font: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  cursor: pointer;
+}
+.customSetupLink:hover:not(:disabled) {
+  color: var(--dsx-accent-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.setupProviderSwitch {
+  display: flex;
+  gap: 8px;
+}
+.waitingBox {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.openBrowserLink {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 4px 20px 0;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: var(--dsw-radius-8);
+  background: var(--dsx-accent-fill);
+  color: #fff;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+  text-decoration: none;
+  box-shadow: var(--dsx-hl);
+}
+.openBrowserLink:hover {
+  background: var(--dsx-accent-fill-hover);
+}
+.openBrowserLink:focus-visible {
+  outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+}

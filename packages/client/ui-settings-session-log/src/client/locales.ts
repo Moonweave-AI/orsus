@@ -1,5 +1,6 @@
 /** Copy for the API Session-log upload preference. */
 export const en = {
+  nav: 'Session log',
   title: 'Upload Session Log when using the official model API',
   description: 'Help improve Cantilune models and products.',
   saved: 'Preference saved',
@@ -30,6 +31,7 @@ export const en = {
 
 /** Chinese preference copy. */
 export const zh: Record<keyof typeof en, string> = {
+  nav: '会话日志',
   title: '在使用官方模型 API 时上传 Session Log',
   description: '帮助改进 Cantilune 模型与产品',
   saved: '设置已保存',

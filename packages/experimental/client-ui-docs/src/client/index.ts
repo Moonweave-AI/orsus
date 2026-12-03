@@ -2,13 +2,15 @@
 import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-client-locale/client'
 import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
+import type {} from '@moonweaveai/dsh-client-ui-sidebar/client'
 import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
 import type {} from '@moonweaveai/dsh-client-ui-space/client'
 import type { Crumb } from '@moonweaveai/dsh-client-ui-layout/client'
 import { createDerivedStore } from '@moonweaveai/dsh-client-store'
-import type { Source } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
+import type { EntityBase, KindView, Source } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
 import { DocsController } from './controller.ts'
 import { Docs } from './Docs.tsx'
+import { DocsSidebar } from './DocsSidebar.tsx'
 import { en, NS, zh, type DocsKey } from './locales.ts'
 import { memberPage } from './member-page.ts'
 import { DOCS_PANEL, DocsTopbar } from './Topbar.tsx'
@@ -30,8 +32,39 @@ declare module '@moonweaveai/dsh-client-ui-slots' {
 const personOfMember = (member: ReturnType<Context['uiSpaceMembers']['getSnapshot']>['members'][number]): Person =>
   ({ id: member.principalId, name: member.name, kind: member.human ? 'human' : 'agent', self: member.self })
 
+/** Minimal person fields read from the `person` workspace kind when loaded. */
+interface StorePerson extends EntityBase {
+  readonly name?: string
+  readonly kind?: 'human' | 'agent'
+}
+
+const NO_STORE_PEOPLE: readonly StorePerson[] = []
+
+function storePeopleOf(store: Context['workspaceStore']): readonly StorePerson[] {
+  const view = (store as { view(kind: string): KindView<StorePerson> | undefined }).view('person')
+  return view?.items ?? NO_STORE_PEOPLE
+}
+
+function mergePeople(
+  members: ReturnType<Context['uiSpaceMembers']['getSnapshot']>['members'],
+  storePeople: readonly StorePerson[],
+): readonly Person[] {
+  const byId = new Map<string, Person>()
+  for (const member of members) byId.set(member.principalId, personOfMember(member))
+  for (const item of storePeople) {
+    if (!byId.has(item.id)) byId.set(item.id, { id: item.id, name: item.name ?? item.id, kind: item.kind ?? 'agent', self: false })
+  }
+  return [...byId.values()]
+}
+
 /** Browser services required before the Docs panel is mounted. */
 export const inject = ['slots', 'locale', 'layout', 'breadcrumbs', 'workspaceStore', 'uiSpaceMemberAccess', 'uiSpaceMembers']
+
+/** Main-panel id owned by the Docs page (`'docs'`, decoupled from `'spaces'`). */
+export const PANEL_ID = DOCS_PANEL as MainPanelId
+
+const FILES_PANEL_ID = 'space-files' as MainPanelId
+const PROJECTS_PANEL_ID = 'work-projects' as MainPanelId
 
 /**
  * Register the Docs panel, its top-bar actions, its path, and the opener of the Space tree.
@@ -42,26 +75,59 @@ export function apply(ctx: Context): void {
   const t = ctx.locale.bind(NS)
   const members = ctx.uiSpaceMembers
   let directory = members.getSnapshot()
-  let people: readonly Person[] = directory.members.map(personOfMember)
+  let storePeople = storePeopleOf(ctx.workspaceStore)
+  let people: readonly Person[] = mergePeople(directory.members, storePeople)
   const peopleSource: Source<readonly Person[]> = {
     getSnapshot: () => {
-      const next = members.getSnapshot()
-      if (next !== directory) {
-        directory = next
-        people = next.members.map(personOfMember)
+      const nextDirectory = members.getSnapshot()
+      const nextStorePeople = storePeopleOf(ctx.workspaceStore)
+      if (nextDirectory !== directory || nextStorePeople !== storePeople) {
+        directory = nextDirectory
+        storePeople = nextStorePeople
+        people = mergePeople(nextDirectory.members, nextStorePeople)
       }
       return people
     },
-    subscribe: listener => members.subscribe(listener),
+    subscribe: (listener) => {
+      const stopMembers = members.subscribe(listener)
+      const stopStore = ctx.workspaceStore.subscribe(listener)
+      return () => { stopMembers(); stopStore() }
+    },
   }
   const commands = new DocsController(ctx.workspaceStore, peopleSource)
   ctx.effect(() => () => { commands.dispose() }, 'client-ui-docs: controller')
-  ctx.effect(() => { commands.start(); return () => undefined }, 'client-ui-docs: load docs and comments')
+  ctx.effect(() => {
+    commands.start()
+    const store = ctx.workspaceStore as { load(kind: string): Promise<void> }
+    void store.load('person')
+    void store.load('task')
+    void store.load('file')
+    return () => undefined
+  }, 'client-ui-docs: load docs and comments')
   const lang = (): string => ctx.locale.getLocale().active
-  const injected = () => ({ hooks: { model: commands.source }, commands, lang, now: () => Date.now() })
-  const Authorized = memberPage(ctx.uiSpaceMemberAccess, Docs, () => t('error.unauthenticated'))
-  const panel = DOCS_PANEL as MainPanelId
-  ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: panel, locale: NS, inject: injected }, Authorized))
+  const onOpenFile = (): void => { ctx.layout.selectPanel(FILES_PANEL_ID) }
+  const onOpenTask = (): void => { ctx.layout.selectPanel(PROJECTS_PANEL_ID) }
+  const injected = () => ({ hooks: { model: commands.source }, commands, lang, now: () => Date.now(), onOpenFile, onOpenTask })
+  const Authorized = memberPage(ctx.uiSpaceMemberAccess, Docs, () => t('error.unauthenticated'), {
+    onSignIn: () => { ctx.uiSpaceMembers.openSignIn() },
+  })
+  ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL_ID, locale: NS, inject: injected }, Authorized))
+  ctx.slots.inject('sidebar.navigation', () => ctx.slots.register({
+    name: 'sidebar.navigation',
+    id: 'spaces',
+    order: 10,
+    priority: -1,
+    locale: NS,
+    inject: () => ({
+      commands,
+      hooks: { model: commands.source, panel: ctx.layout.panelInfo },
+      spaceName: () => {
+        const snapshot = ctx.uiSpaceMembers.getSnapshot() as { readonly spaceTitle?: string }
+        return snapshot.spaceTitle ?? t('crumb.space')
+      },
+      onSelectPanel: () => { ctx.layout.selectPanel(PANEL_ID) },
+    }),
+  }, DocsSidebar))
   ctx.slots.inject('shell.topbar', () => ctx.slots.register({
     name: 'shell.topbar', id: 'docs.actions', locale: NS, order: -10,
     inject: () => ({ commands, hooks: { model: commands.source, panel: ctx.layout.panelInfo } }),
@@ -72,26 +138,16 @@ export function apply(ctx: Context): void {
       const rows = flatten(buildTree(model.docs))
       const row = rows.find(item => item.node.doc.id === model.ui.docId)
       if (row === undefined) return []
-      return [{ id: 'docs:space', label: t('crumb.space') }, ...[...row.parents, row.node].map(node => ({ id: `docs:${node.doc.id}`, label: node.doc.title, select: () => { commands.select(node.doc.id) } }))]
+      return [...row.parents, row.node].map(node => ({ id: `docs:${node.doc.id}`, label: node.doc.title, select: () => { commands.select(node.doc.id) } }))
     }, crumbs => JSON.stringify(crumbs.map(crumb => [crumb.id, crumb.label])), [
       listener => commands.source.subscribe(listener), listener => ctx.locale.subscribe(listener),
     ])
-    const unregister = ctx.breadcrumbs.register(panel, path.source)
+    const unregister = ctx.breadcrumbs.register(PANEL_ID, path.source)
     return () => { unregister(); path.dispose() }
   }, 'client-ui-docs: breadcrumbs')
-  ctx.effect(() => {
-    let shown: string | null = null
-    return commands.source.subscribe(() => {
-      const { docId } = commands.source.getSnapshot().ui
-      if (docId === null || docId === shown) return
-      shown = docId
-      ctx.get('uiSpaceShowPage')?.(docId)
-    })
-  }, 'client-ui-docs: sidebar highlight')
   ctx.effect(() => ctx.provide('uiSpaceDocsOpener', (pageId: string) => {
-    if (!commands.opens(pageId)) return false
-    commands.select(pageId)
-    ctx.layout.selectPanel(panel)
+    commands.openOrQueue(pageId)
+    ctx.layout.selectPanel(PANEL_ID)
     return true
   }), 'client-ui-docs: page opener')
 }

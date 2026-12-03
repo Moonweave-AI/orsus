@@ -16,24 +16,79 @@ describe('seed-v7-demo', () => {
     await expect(seedV7Demo(join(homedir(), '.dsh'), 'demo-password-only')).rejects.toThrow(/refusing to seed/)
   })
 
-  it('seeds unified v7 demo entities and Desktop/Web profiles into an isolated home', async () => {
+  it('seeds unified v7 demo entities, durable JSONL sessions, and Desktop/Web profiles into an isolated home', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'dsh-seed-v7-'))
     dirs.push(dir)
-    const summary = await seedV7Demo(dir, 'demo-password-only', 'Yuki Lin', Date.UTC(2026, 10, 30))
-    expect(summary.people).toBeGreaterThanOrEqual(10)
+    const summary = await seedV7Demo(dir, 'demo-password-only', undefined, Date.UTC(2026, 10, 30))
+    expect(summary.people).toBeGreaterThanOrEqual(14)
     expect(summary.teams).toBe(3)
     expect(summary.roles).toBe(8)
     expect(summary.workActions).toBeGreaterThan(20)
     expect(summary.docs).toBeGreaterThan(10)
-    expect(summary.files).toBeGreaterThan(10)
+    expect(summary.files).toBeGreaterThanOrEqual(11)
     expect(summary.conversations).toBeGreaterThan(8)
-    expect(summary.goals).toBe(2)
+    expect(summary.goals).toBe(5)
+    expect(summary.sessions).toBe(2)
+    expect(summary.inboxItems).toBe(11)
 
     const desktopManifest = JSON.parse(readFileSync(join(dir, 'profiles', 'desktop', 'package.json'), 'utf8')) as {
       dsh: { profile: { bundles: string[] } }
     }
     expect(desktopManifest.dsh.profile.bundles).toContain('@moonweaveai/dsh-experimental-org-system-profile')
-    expect(existsSync(join(dir, 'profiles', 'desktop', 'cordis.patch.yml'))).toBe(true)
     expect(existsSync(join(dir, 'profiles', 'web', 'package.json'))).toBe(true)
+
+    const patch = readFileSync(join(dir, 'profiles', 'desktop', 'cordis.patch.yml'), 'utf8')
+    expect(patch).toContain('welcomeNoticeVersion: "2026-09-28.1"')
+    expect(patch).toContain('credentialOnboarding: false')
+
+    // Work storage: rewritten human principals, 5th design label, rich CAN-142/CAN-130/CAN-151, views, schedules, automations
+    const workRaw = readFileSync(join(dir, 'storages', 'workspace_work.json'), 'utf8')
+    const workJson = JSON.parse(workRaw) as {
+      tables: {
+        project: Record<string, { lead: string; members: string[]; health: string; hue: string }>
+        task: Record<string, { assignee: string | null; blocked?: boolean; recurring?: boolean; subs?: unknown[]; blockedBy?: string[] }>
+        block: Record<string, { who: string | null; task?: string; state?: string }>
+      }
+    }
+    expect(workRaw).toContain('v-bugs')
+    expect(workRaw).toContain('sc1')
+    expect(workRaw).toContain('au2')
+    expect(workRaw).toContain('run-b2')
+    expect(workJson.tables.project['launch']?.lead).not.toBe('chika')
+    expect(workJson.tables.project['launch']?.members).not.toContain('chika')
+    expect(workJson.tables.project['launch']?.health).toBe('risk')
+    expect(workJson.tables.task['CAN-150']?.assignee).not.toBe('yuki')
+    expect(workJson.tables.task['CAN-130']?.blocked).toBe(true)
+    expect(workJson.tables.task['CAN-151']?.recurring).toBe(true)
+    expect(workJson.tables.task['CAN-142']?.subs).toHaveLength(5)
+    expect(workJson.tables.task['CAN-145']?.blockedBy).toEqual(['CAN-142'])
+    expect(workJson.tables.block['b1']?.who).not.toBe('chika')
+    expect(workJson.tables.block['b2']?.task).toBe('CAN-142')
+    expect(workJson.tables.block['b2']?.state).toBe('running')
+
+    // People storage: credentials, profiles, autonomy, retired agents
+    const peopleRaw = readFileSync(join(dir, 'storages', 'workspace_people.json'), 'utf8')
+    const peopleJson = JSON.parse(peopleRaw) as { tables: { profile: Record<string, { autonomy?: string }> } }
+    expect(peopleRaw).toContain('ANTHROPIC_API_KEY')
+    expect(peopleRaw).toContain('GITHUB_TOKEN')
+    expect(peopleRaw).toContain('SLACK_BOT_TOKEN')
+    expect(peopleRaw).toContain('chika@acme.co')
+    expect(peopleRaw).toContain('jo@acme.co')
+    expect(peopleJson.tables.profile['scout']?.autonomy).toBe('full')
+
+    // Knowledge storage: doc_meta, comments, attachment, tabs, empty logs dir without .keep dotfiles
+    const knowledgeRaw = readFileSync(join(dir, 'storages', 'workspace_knowledge.json'), 'utf8')
+    expect(knowledgeRaw).toContain('trace.har')
+    expect(knowledgeRaw).toContain('Ship v2.0 by Dec 20')
+    expect(existsSync(join(dir, 'demo-workspace', 'logs'))).toBe(true)
+    expect(existsSync(join(dir, 'demo-workspace', 'logs', '.keep'))).toBe(false)
+    expect(existsSync(join(dir, 'demo-workspace', 'archive', '.keep'))).toBe(false)
+
+    // Real durable JSONL sessions exist on disk
+    expect(existsSync(join(dir, 'sessions'))).toBe(true)
+    const commsRaw = readFileSync(join(dir, 'storages', 'workspace_comms.json'), 'utf8')
+    expect(commsRaw).toContain('product-s1')
+    expect(commsRaw).toContain('product-s2')
+    expect(commsRaw).toContain('Read repository status and diffs')
   }, 30_000)
 })

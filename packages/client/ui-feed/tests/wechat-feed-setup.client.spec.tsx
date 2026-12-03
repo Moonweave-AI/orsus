@@ -54,7 +54,7 @@ it('uses Plugins enablement without installing packages and reads only after the
   await runtime.mount({ inject, apply })
   const { view } = runtime.renderSlot('main', {}, { entryKey: brandString<MainPanelId>('feed') })
   fireEvent.click(await view.findByRole('button', { name: /微信公众号订阅/ }))
-  fireEvent.click(view.getByRole('button', { name: /^F2 / }))
+  fireEvent.click(view.getByRole('button', { name: /^Following/ }))
   expect(discover).not.toHaveBeenCalled()
   expect(connect).not.toHaveBeenCalled()
   fireEvent.click(view.getByRole('button', { name: 'Find WeChat accounts' }))

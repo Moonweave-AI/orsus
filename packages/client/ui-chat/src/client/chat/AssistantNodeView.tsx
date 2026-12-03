@@ -4,7 +4,7 @@ import type { ChatNodeViewProps, PresentationInjected, TurnTailOwnerProps } from
 import { AssistantMarkdown } from './AssistantMarkdown.tsx'
 
 type AssistantNodeViewProps = ChatNodeViewProps<'assistant-step'> & InjectFace<PresentationInjected>
-  & PropsRenderSlots<'conversation.chat.reasoning.body' | 'conversation.chat.message.images' | 'conversation.chat.assistant.identity'>
+  & PropsRenderSlots<'conversation.chat.reasoning.body' | 'conversation.chat.message.images'>
 
 /** Streaming, settled, and interrupted Assistant states share one keyed renderer instance. */
 export const AssistantNodeView = memo(function AssistantNodeView({
@@ -32,25 +32,20 @@ export const AssistantNodeView = memo(function AssistantNodeView({
     && !turnProcess.open
   const revealProcess = useCallback(() => { turnProcess?.setOpen(true) }, [turnProcess])
   return (
-    <>
-      {groupPart !== 'reasoning' && renderSlot('conversation.chat.assistant.identity', {
-        seq: node.anchorSeq, previousSeq: data.previousAssistantSeq,
-      })}
-      <AssistantMarkdown
-        blocks={data.blocks}
-        groupPart={groupPart}
-        useDisclosure={useDisclosure}
-        streaming={data.status === 'running'}
-        interrupted={data.status === 'interrupted'}
-        loadImage={loadImage}
-        reasoningHidden={reasoningHidden}
-        useGroupAction={useGroupAction}
-        usePresentation={usePresentation}
-        renderSlot={renderSlot}
-        revealProcess={revealProcess}
-        mentions={mentions}
-        t={t}
-      />
-    </>
+    <AssistantMarkdown
+      blocks={data.blocks}
+      groupPart={groupPart}
+      useDisclosure={useDisclosure}
+      streaming={data.status === 'running'}
+      interrupted={data.status === 'interrupted'}
+      loadImage={loadImage}
+      reasoningHidden={reasoningHidden}
+      useGroupAction={useGroupAction}
+      usePresentation={usePresentation}
+      renderSlot={renderSlot}
+      revealProcess={revealProcess}
+      mentions={mentions}
+      t={t}
+    />
   )
 })

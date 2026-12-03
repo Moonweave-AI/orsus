@@ -1,6 +1,6 @@
 /** Custom theme builder: three core inputs, optional overrides, contrast warnings, and a live preview. */
 import { useMemo, useState, type JSX } from 'react'
-import { Button, Dialog, Input } from '@moonweaveai/dsh-client-ui-primitives'
+import { Button, Dialog, Input, lab } from '@moonweaveai/dsh-client-ui-primitives'
 import type { TranslateNS } from '@moonweaveai/dsh-client-ui-slots'
 import { OVERRIDE_KEYS, contrastWarnings, generateTheme, type HexColor, type ThemeOverrides, type ThemeSpec } from '../theme-spec.ts'
 import { ColorField } from './ColorField.tsx'
@@ -62,12 +62,19 @@ export function ThemeBuilder({ t, editing, initialName, initialSpec, takenNames,
     else setFailure(message)
   }
   const slider = (key: 'contrast' | 'saturation'): JSX.Element => (
-    <label className={css.field}>
+    <div className={css.field}>
       <span>{t(`member.builder.${key}`)}</span>
-      <input type="range" min={0} max={100} step={1} value={spec[key]} aria-label={t(`member.builder.${key}`)}
-        onChange={(event) => { setSpec({ ...spec, [key]: Number(event.target.value) }) }} />
-      <output>{spec[key]}</output>
-    </label>
+      <lab.Slider
+        className={css.slider}
+        min={0}
+        max={100}
+        step={1}
+        value={spec[key]}
+        ariaLabel={t(`member.builder.${key}`)}
+        formatValue={String}
+        onChange={(value) => { setSpec({ ...spec, [key]: value }) }}
+      />
+    </div>
   )
   return (
     <Dialog onClose={onClose} size="lg" closeLabel={t('member.builder.cancel')}

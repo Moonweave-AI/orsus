@@ -22,15 +22,54 @@ export interface KnowledgeLimits {
   readonly trashDirectory: string
 }
 
+/** Minimal Resident directory read face used to map Resident ids to Space principals. */
+export interface KnowledgeResidentRef {
+  readonly id: string
+  readonly name: string
+  readonly state?: string
+  readonly charter: { readonly personaPage: { readonly spaceId: string; readonly pageId: string } }
+}
+
+/** Optional Resident lookup port when the resident plugin is mounted. */
+export interface KnowledgeResidentPort {
+  get(id: string): KnowledgeResidentRef | undefined
+  list?(): readonly KnowledgeResidentRef[]
+}
+
 /** What the kind registrations need from the Host. */
 export interface KnowledgePorts {
   readonly space: SpaceRegistry
   readonly domain: KnowledgeDomain
+  readonly residents?: KnowledgeResidentPort | undefined
   /** Epoch milliseconds. */
   now(): number
   /** Absolute mounted directory of a Space, or undefined when the Space has none on this Host. */
   rootOf(spaceId: string): string | undefined
   readonly limits: KnowledgeLimits
+}
+
+/**
+ * Resolve the effective Space ledger principal id for `actor`. Active Space and directory agents use their exact id
+ * so per-page ACLs stay enforced; active Org Residents belonging to `actor.spaceId` without a registered directory
+ * anchor page in the ledger fall back to `'owner'` so they can read and edit Space docs in lightweight hosts.
+ * @param ports - Host services.
+ * @param actor - workspace caller.
+ * @returns principal id to pass to `ports.space`.
+ */
+export function spaceActorId(ports: KnowledgePorts, actor: WorkspaceActor): string {
+  if (actor.kind !== 'agent') return actor.id
+  if (typeof ports.space.getAgent === 'function' && ports.space.getAgent(actor.id)?.status === 'active') {
+    return actor.id
+  }
+  if (typeof ports.space.directoryAgents === 'function'
+    && ports.space.directoryAgents(actor.spaceId, 'owner').some(agent => agent.id === actor.id && agent.status === 'active')) {
+    return actor.id
+  }
+  const resident = ports.residents?.get(actor.id)
+  if (resident !== undefined && resident.state !== 'archived' && resident.charter.personaPage.spaceId === actor.spaceId) {
+    return 'owner'
+  }
+  return actor.id
 }
 
 /**
@@ -42,7 +81,7 @@ export interface KnowledgePorts {
  */
 export function canRead(ports: KnowledgePorts, pageId: string, actor: WorkspaceActor): boolean {
   try {
-    ports.space.assertPageAction(pageId, actor.id, 'read')
+    ports.space.assertPageAction(pageId, spaceActorId(ports, actor), 'read')
     return true
   } catch (error) {
     if (error instanceof SpaceStateError) return false
@@ -79,7 +118,7 @@ export async function guard<T>(run: () => Promise<T> | T): Promise<T> {
 export function requireAction(ports: KnowledgePorts, pageId: string, actor: WorkspaceActor, action: 'read' | 'write' | 'comment' | 'share'): void {
   if (ports.space.getPage(pageId)?.spaceId !== actor.spaceId) throw new WorkspaceActionInvalid({ key: 'knowledge.page/not-found' })
   try {
-    ports.space.assertPageAction(pageId, actor.id, action)
+    ports.space.assertPageAction(pageId, spaceActorId(ports, actor), action)
   } catch (error) {
     if (error instanceof SpaceStateError) throw new WorkspaceActionInvalid({ key: `knowledge.${error.code}` })
     throw error

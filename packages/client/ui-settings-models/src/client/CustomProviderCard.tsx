@@ -25,13 +25,14 @@
  * offers each model those levels.
  */
 
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Select } from '@moonweaveai/dsh-client-ui-primitives'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import { apiKeyFailure } from './apiKey.ts'
 import { ApiKeyInput } from './ApiKeyInput.tsx'
 import { EditorFooter } from './EditorFooter.tsx'
+import type { EditorFooterProps } from './EditorFooter.tsx'
 import { validateCantiluneModels } from './CantiluneModelsEditor.tsx'
 import { ModelListEditor } from './ModelListEditor.tsx'
 import type { ModelDraft } from './ModelListEditor.tsx'
@@ -88,6 +89,10 @@ export interface CustomProviderCardProps {
   testConnection?: boolean | undefined
   /** Close the card; `changed` reports whether a provider was created. */
   onClose: (changed: boolean) => void
+  /** Report footer props to an enclosing Sheet instead of rendering inline. */
+  onFooterChange?: ((footer: EditorFooterProps | null) => void) | undefined
+  /** Omit rendering or reporting the action row while another tab is active. */
+  hideFooter?: boolean | undefined
   /**
    * Called once per change with whether the create or the list's endpoint
    * interrogation is in flight, so the owner can hold its surface still.
@@ -210,11 +215,36 @@ export function CustomProviderCard(props: CustomProviderCardProps): ReactNode {
         setFailure(outcome)
         return
       }
+      await operations.promoteDefaultModel?.(route)
       props.onClose(true)
     } finally {
       setBusy(false)
     }
   }
+
+  const submitDisabled = disabled || !ready
+  const { hideFooter, onFooterChange } = props
+  const footerActionsRef = useRef({
+    onCancel: () => { props.onClose(committed) },
+    onSubmit: () => { void create() },
+  })
+  footerActionsRef.current = {
+    onCancel: () => { props.onClose(committed) },
+    onSubmit: () => { void create() },
+  }
+  useLayoutEffect(() => {
+    if (onFooterChange === undefined) return
+    if (hideFooter === true) return
+    onFooterChange({
+      t,
+      busy,
+      submitDisabled,
+      submitLabelKey: 'create',
+      submitBusyLabelKey: 'creating',
+      onCancel: () => { footerActionsRef.current.onCancel() },
+      onSubmit: () => { footerActionsRef.current.onSubmit() },
+    })
+  }, [onFooterChange, hideFooter, t, busy, submitDisabled])
 
   return (
     <div className={styles['editor']}>
@@ -315,15 +345,19 @@ export function CustomProviderCard(props: CustomProviderCardProps): ReactNode {
       {/* Only the gates with something to say render; the route-id gate has its
           own field-level hint, so its blocked state would print an empty line. */}
       {hint === undefined ? null : <p className={styles['advancedHint']}>{hint}</p>}
-      <EditorFooter
-        t={t}
-        busy={busy}
-        submitDisabled={disabled || !ready}
-        submitLabelKey="create"
-        submitBusyLabelKey="creating"
-        onCancel={() => { props.onClose(committed) }}
-        onSubmit={() => { void create() }}
-      />
+      {hideFooter === true || onFooterChange !== undefined
+        ? null
+        : (
+          <EditorFooter
+            t={t}
+            busy={busy}
+            submitDisabled={submitDisabled}
+            submitLabelKey="create"
+            submitBusyLabelKey="creating"
+            onCancel={() => { props.onClose(committed) }}
+            onSubmit={() => { void create() }}
+          />
+        )}
     </div>
   )
 }

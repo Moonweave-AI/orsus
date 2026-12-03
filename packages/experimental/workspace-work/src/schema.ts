@@ -6,6 +6,14 @@
 
 import { z } from 'zod'
 import { defineDomain, domainTable } from '@moonweaveai/dsh-storage-domain'
+import type { JsonValue } from '@moonweaveai/dsh-util-values'
+
+const jsonValueSchema: z.ZodType<JsonValue> = z.lazy(() =>
+  z.union([z.string(), z.number(), z.boolean(), z.null(), z.array(jsonValueSchema), z.record(z.string(), jsonValueSchema)]),
+)
+
+/** Plain JSON object schema used by structured automation triggers, conditions, and actions. */
+export const jsonRecordSchema = z.record(z.string(), jsonValueSchema)
 
 /** Health of a project. */
 export const PROJECT_HEALTH = ['on', 'risk', 'off'] as const
@@ -58,6 +66,10 @@ export const projectSchema = z.object({
   description: z.string().max(4000).optional(),
   /** Goal the project reports to; the goals area owns the other side of the link. */
   goalId: id.nullable().optional(),
+  /** Display label of the goal this project serves. */
+  goal: z.string().max(200).optional(),
+  /** Display label of the key result this project serves. */
+  kr: z.string().max(200).optional(),
   by: id.optional(),
   rev: z.number().int().positive(),
 })
@@ -98,6 +110,8 @@ export const taskSchema = z.object({
   by: id.optional(),
   lastBy: id.optional(),
   canceledReason: z.string().max(500).optional(),
+  /** Latest agent run Session associated with this task. */
+  sessionId: id.optional(),
   rev: z.number().int().positive(),
 })
 
@@ -154,6 +168,8 @@ export const blockSchema = z.object({
   by: id.optional(),
   repeat: z.enum(BLOCK_REPEAT).optional(),
   run: id.optional(),
+  /** Associated Conversation Session for scheduled or active agent runs. */
+  session: id.optional(),
   /** Project whose deletion canceled this block; restoring the project plans it again. */
   canceledWith: id.optional(),
   rev: z.number().int().positive(),
@@ -162,13 +178,28 @@ export const blockSchema = z.object({
 /** Stored value of {@link blockSchema}. */
 export type BlockRecord = z.infer<typeof blockSchema>
 
+/** One action step receipt stored inside a run log entry. */
+export const actionReceiptSchema = z.object({
+  index: z.number().int().nonnegative(),
+  kind: z.string().min(1),
+  status: z.string().min(1),
+  detail: z.string().optional(),
+  inboxItem: z.string().optional(),
+  durationMs: z.number().int().nonnegative().optional(),
+  sessionId: z.string().optional(),
+  createdPageId: z.string().optional(),
+})
+
 /** One execution entry in a schedule or automation history. */
 export const runLogSchema = z.object({
   id,
   at: z.number().int().nonnegative(),
   status: z.enum(['ok', 'failed']),
+  outcome: z.string().optional(),
   by: id,
   manual: z.boolean().optional(),
+  durationMs: z.number().int().nonnegative().optional(),
+  receipts: z.array(actionReceiptSchema).optional(),
 })
 
 /** Stored value of {@link runLogSchema}. */
@@ -201,6 +232,8 @@ const automationCommonSchema = {
   instruction: z.string().max(4000).optional(),
   overlap: z.enum(OVERLAP_POLICY).optional(),
   notify: z.boolean().optional(),
+  triggerSpec: jsonRecordSchema.optional(),
+  actions: z.array(jsonRecordSchema).optional(),
   history: z.array(runLogSchema).optional(),
   rev: z.number().int().positive(),
 }

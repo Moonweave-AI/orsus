@@ -47,6 +47,16 @@ export interface InboxAnswer {
 export const INBOX_KINDS: readonly InboxItemKind[] = ['approval', 'decision', 'review', 'question', 'failure', 'mention', 'info']
 
 /**
+ * Whether an Inbox entity represents a runtime tool/permission approval or tool-call draft.
+ * Runtime permission prompts belong in the originating conversation or Main Agent window rather than Inbox.
+ * @param item - Inbox entity to classify.
+ * @returns true when the item is a runtime tool or permission request.
+ */
+export function isRuntimePermissionItem(item: InboxEntity): boolean {
+  return item.kind === 'approval' || item.toolCall !== undefined || (item.kind === 'decision' && item.title.startsWith('Draft: '))
+}
+
+/**
  * Whether a bulk Deny may act on an item kind.
  * @param kind - item kind.
  * @returns true for approvals, the only kind that can be denied without an answer.
@@ -99,13 +109,13 @@ export function tabOf(item: InboxEntity, now: number): InboxTab {
 }
 
 /**
- * Allow scopes an approval offers. A repeatable, non-high-risk approval offers once, session, one hour, and always; any other
- * approval offers once and always.
+ * Allow scopes an approval offers. Repeatable tool approvals offer once, session, one hour, and always;
+ * one-off approvals offer once and always.
  * @param item - approval item.
  * @returns the scopes in display order.
  */
 export function scopesOf(item: InboxEntity): readonly AllowScope[] {
-  return item.repeatable && riskOf(item) !== 'high' ? ['once', 'session', 'hour', 'always'] : ['once', 'always']
+  return item.repeatable ? ['once', 'session', 'hour', 'always'] : ['once', 'always']
 }
 
 /**

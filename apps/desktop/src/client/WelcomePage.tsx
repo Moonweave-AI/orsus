@@ -43,9 +43,15 @@ export function Welcome({ api }: { api: WelcomeApi }) {
   const [waitSeconds, setWaitSeconds] = useState(0)
   const [reopenFailed, setReopenFailed] = useState(false)
   const [attempt, setAttempt] = useState<AccountView['attempt']>(null)
+  const [accountState, setAccountState] = useState<AccountView | null>(null)
   const attemptRef = useRef<AccountView['attempt']>(null)
   const [starting, setStarting] = useState(false)
   const [cancelling, setCancelling] = useState(false)
+  const [setupProvider, setSetupProvider] = useState<'google' | 'github' | null>(null)
+  const [oauthClientId, setOauthClientId] = useState('')
+  const [oauthClientSecret, setOauthClientSecret] = useState('')
+  const [verifiedToken, setVerifiedToken] = useState('')
+  const [copiedDeviceCode, setCopiedDeviceCode] = useState(false)
   const [copyFeedback, setCopyFeedback] = useState<{ status: 'idle' | 'busy' | 'copied' | 'failed' }>({ status: 'idle' })
   const copyState = copyFeedback.status
   const [providers, setProviders] = useState<readonly WelcomeProvider[]>([])
@@ -87,6 +93,7 @@ export function Welcome({ api }: { api: WelcomeApi }) {
     setPage(next)
   }
   function showAccount(state: AccountView) {
+    setAccountState(state)
     if (pageRef.current === 'profile') return
     if (registration.current && pageRef.current === 'account' && state.status === 'credential-stored'
       && (state.attempt === null || state.attempt.phase === 'succeeded')) {
@@ -245,7 +252,72 @@ export function Welcome({ api }: { api: WelcomeApi }) {
   function openAccount(next: Intent) {
     setIntent(next)
     setAccountError('')
+    setSetupProvider(null)
     navigate('credentials')
+  }
+  function openCustomOAuthSetup(provider: 'google' | 'github') {
+    setSetupProvider(provider)
+    setOauthClientId('')
+    setOauthClientSecret('')
+    setVerifiedToken('')
+    setAccountError('')
+  }
+  function startProvider(provider: 'google' | 'github' | 'apple') {
+    if (provider === 'google' || provider === 'github') {
+      const capability = accountState?.providers?.[provider]
+      const { startDeviceFlow } = api
+      if (provider === 'github' && capability?.mode === 'device-flow' && startDeviceFlow !== undefined) {
+        void begin(() => startDeviceFlow('github'), intent === 'register')
+        return
+      }
+      if (capability?.mode === 'unconfigured') {
+        if (api.configureOAuthProvider !== undefined || api.signInWithVerifiedToken !== undefined) {
+          openCustomOAuthSetup(provider)
+          return
+        }
+      }
+    }
+    void begin(() => api.startOAuth(provider, intent), intent === 'register')
+  }
+  async function saveOAuthSetup() {
+    if (setupProvider === null || api.configureOAuthProvider === undefined) return
+    const clientId = oauthClientId.trim()
+    const clientSecret = oauthClientSecret.trim()
+    if (clientId === '') { setAccountError(recoveryCopy.oauthConfigSaveFailed); return }
+    setAccountError('')
+    try {
+      const next = await api.configureOAuthProvider({
+        provider: setupProvider,
+        clientId,
+        ...(clientSecret === '' ? {} : { clientSecret }),
+      })
+      setAccountState(next)
+      const chosen = setupProvider
+      setSetupProvider(null)
+      const { startDeviceFlow } = api
+      if (chosen === 'github' && clientSecret === '' && startDeviceFlow !== undefined) {
+        await begin(() => startDeviceFlow('github', clientId), intent === 'register')
+      } else {
+        await begin(() => api.startOAuth(chosen, intent), intent === 'register')
+      }
+    } catch {
+      if (mounted.current) setAccountError(recoveryCopy.oauthConfigSaveFailed)
+    }
+  }
+  async function verifyProviderTokenSubmit() {
+    if (setupProvider === null || api.signInWithVerifiedToken === undefined) return
+    const token = verifiedToken.trim()
+    if (token === '') { setAccountError(recoveryCopy.oauthTokenVerifyFailed); return }
+    setAccountError('')
+    try {
+      const state = await api.signInWithVerifiedToken(setupProvider, token)
+      if (!mounted.current) return
+      setVerifiedToken('')
+      setSetupProvider(null)
+      showAccount(state)
+    } catch {
+      if (mounted.current) setAccountError(recoveryCopy.oauthTokenVerifyFailed)
+    }
   }
   async function submitAccount(event: FormEvent) {
     event.preventDefault()
@@ -428,11 +500,60 @@ export function Welcome({ api }: { api: WelcomeApi }) {
             <button type="button" aria-pressed={intent === 'login'} onClick={() => { if (intent !== 'login') openAccount('login') }}>{m.welcomeSignIn}</button>
             <button type="button" aria-pressed={intent === 'register'} onClick={() => { if (intent !== 'register') openAccount('register') }}>{m.welcomeRegister}</button>
           </div>
+          <button id="account-browser" className="primary" type="button" onClick={() => { void begin(() => api.startSignIn(), intent === 'register') }}>
+            <IconLinkOutlineRegular size={16} />{recoveryCopy.continueInBrowser}
+          </button>
           <div className="providers">
-            <button id="account-google" className="provider" aria-label={m.welcomeGoogle} type="button" onClick={() => { void begin(() => api.startOAuth('google', intent), intent === 'register') }}><ProviderMark provider="google" /><span>Google</span></button>
-            <button id="account-github" className="provider" aria-label={m.welcomeGitHub} type="button" onClick={() => { void begin(() => api.startOAuth('github', intent), intent === 'register') }}><ProviderMark provider="github" /><span>GitHub</span></button>
-            <button id="account-apple" className="provider" aria-label={m.welcomeApple} type="button" onClick={() => { void begin(() => api.startOAuth('apple', intent), intent === 'register') }}><ProviderMark provider="apple" /><span>Apple</span></button>
+            <button id="account-google" className="provider" aria-label={m.welcomeGoogle} type="button" onClick={() => { startProvider('google') }}><ProviderMark provider="google" /><span>{recoveryCopy.providerNameGoogle}</span></button>
+            <button id="account-github" className="provider" aria-label={m.welcomeGitHub} type="button" onClick={() => { startProvider('github') }}><ProviderMark provider="github" /><span>{recoveryCopy.providerNameGitHub}</span></button>
+            {accountState?.providers?.apple?.configured === true && (
+              <button id="account-apple" className="provider" aria-label={m.welcomeApple} type="button" onClick={() => { startProvider('apple') }}><ProviderMark provider="apple" /><span>Apple</span></button>
+            )}
           </div>
+          {(api.configureOAuthProvider !== undefined || api.signInWithVerifiedToken !== undefined) && setupProvider === null && (
+            <button type="button" className="copy-link" onClick={() => { openCustomOAuthSetup('github') }}>
+              {recoveryCopy.customOAuthOrToken}
+            </button>
+          )}
+          {setupProvider !== null && <div className="key-fields">
+            <div className="account-mode" role="group" aria-label={recoveryCopy.customOAuthOrToken}>
+              <button type="button" aria-pressed={setupProvider === 'google'} onClick={() => { openCustomOAuthSetup('google') }}>{recoveryCopy.providerNameGoogle}</button>
+              <button type="button" aria-pressed={setupProvider === 'github'} onClick={() => { openCustomOAuthSetup('github') }}>{recoveryCopy.providerNameGitHub}</button>
+            </div>
+            <button type="button" className="copy-link" onClick={() => { setSetupProvider(null); setAccountError('') }}>
+              {recoveryCopy.oauthBackToOptions}
+            </button>
+            <div className="key-field">
+              <strong>{recoveryCopy.oauthSetupTitle.replace('{provider}', setupProvider === 'google' ? recoveryCopy.providerNameGoogle : recoveryCopy.providerNameGitHub)}</strong>
+              <p>{recoveryCopy.oauthSetupDescription.replace('{provider}', setupProvider === 'google' ? recoveryCopy.providerNameGoogle : recoveryCopy.providerNameGitHub)}</p>
+            </div>
+            {api.configureOAuthProvider !== undefined && <>
+              <div className="key-field">
+                <label htmlFor="welcome-oauth-client-id">{recoveryCopy.oauthClientIdLabel}</label>
+                <input id="welcome-oauth-client-id" type="text" placeholder={recoveryCopy.oauthClientIdPlaceholder}
+                  value={oauthClientId} onChange={(event) => { setOauthClientId(event.target.value); setAccountError('') }} />
+              </div>
+              <div className="key-field">
+                <label htmlFor="welcome-oauth-client-secret">{recoveryCopy.oauthClientSecretLabel}</label>
+                <input id="welcome-oauth-client-secret" type="password" placeholder={recoveryCopy.oauthClientSecretPlaceholder}
+                  value={oauthClientSecret} onChange={(event) => { setOauthClientSecret(event.target.value); setAccountError('') }} />
+              </div>
+              <button type="button" className="secondary" onClick={() => { void saveOAuthSetup() }}>
+                {recoveryCopy.oauthSaveAndSignIn.replace('{provider}', setupProvider === 'google' ? recoveryCopy.providerNameGoogle : recoveryCopy.providerNameGitHub)}
+              </button>
+            </>}
+            {api.signInWithVerifiedToken !== undefined && <>
+              <div className="key-field">
+                <label htmlFor="welcome-verified-token">{recoveryCopy.oauthTokenLabel}</label>
+                <input id="welcome-verified-token" type="password"
+                  placeholder={setupProvider === 'google' ? recoveryCopy.oauthTokenPlaceholderGoogle : recoveryCopy.oauthTokenPlaceholderGitHub}
+                  value={verifiedToken} onChange={(event) => { setVerifiedToken(event.target.value); setAccountError('') }} />
+              </div>
+              <button type="button" className="primary" onClick={() => { void verifyProviderTokenSubmit() }}>
+                {recoveryCopy.oauthVerifyTokenAction}
+              </button>
+            </>}
+          </div>}
           <div className="account-divider">{m.welcomeEmailDivider}</div>
           <div className="key-fields">
             <div className="key-field">
@@ -468,6 +589,15 @@ export function Welcome({ api }: { api: WelcomeApi }) {
             <h1 id="auth-status">{title}</h1>
             {phase === 'expired' && <p id="auth-description">{m.welcomeAuthExpiredDescription}</p>}
           </div>
+          {waiting && attempt?.deviceCode !== undefined && <div className="key-field">
+            <p>{recoveryCopy.deviceFlowPrompt}</p>
+            <code>{attempt.deviceCode.userCode}</code>
+            <button type="button" className="secondary" onClick={() => {
+              const code = attempt.deviceCode?.userCode
+              if (code === undefined) return
+              void navigator.clipboard.writeText(code).then(() => { setCopiedDeviceCode(true) }, () => { setCopiedDeviceCode(false) })
+            }}>{copiedDeviceCode ? recoveryCopy.deviceFlowCopiedCode : recoveryCopy.deviceFlowCopyCode}</button>
+          </div>}
           {waiting && <p className="auth-wait-time"><StateDot state="ongoing" size={14} />{m.welcomeAuthWaitTime.replace('{seconds}', String(waitSeconds))}</p>}
           <div className="auth-browser-actions" hidden={!waiting}>
             {waiting && <button className="secondary" type="button" onClick={() => { void reopenBrowser() }}>

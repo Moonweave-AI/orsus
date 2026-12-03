@@ -184,6 +184,7 @@ function FullConversationContent(props: ConversationContentProps) {
   const blocked = !inert && composerBlock !== undefined
   const inputBar = renderSlot('conversation.composer.bar', {
     variant: hero ? 'hero' : 'composer',
+    ...(pendingInteraction !== undefined ? { pendingApproval: true } : {}),
     ...(inert
       ? {
         disabled: true,
@@ -201,7 +202,10 @@ function FullConversationContent(props: ConversationContentProps) {
 
   const composerBar = (
     <div className={clsx(css.composerStack, hero && css.composerHero)}>
-      {hero && <HeroShell t={t} renderSlot={renderSlot} {...(task === undefined ? {} : { task })} />}
+      {hero && (
+        <HeroShell t={t} renderSlot={renderSlot} workspace={chipTitle} sessionId={sessionId}
+          {...(task === undefined ? {} : { task })} />
+      )}
       {hero && (task === undefined || chipTitle === undefined) && heroWorkspaceRow}
       {zone !== undefined && renderSlot('conversation.input.dock', zone)}
       {inputBar}

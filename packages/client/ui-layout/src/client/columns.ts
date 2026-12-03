@@ -14,7 +14,7 @@ export const SIDEBAR_MIN = 248
 /** Sidebar drag clamp ceiling. */
 export const SIDEBAR_MAX = 420
 /** Sidebar width before any user drag. */
-export const SIDEBAR_DEFAULT = 256
+export const SIDEBAR_DEFAULT = 248
 /** Closed-sidebar rail: 40px controls between 8px horizontal paddings. */
 export const SIDEBAR_COLLAPSED = 56
 /** Viewport width below which the sidebar auto-collapses to the rail (deepsuite

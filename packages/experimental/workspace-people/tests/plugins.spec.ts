@@ -40,7 +40,7 @@ describe('plugin kind', () => {
     grant(resident('holder', 'Holder'), 'pkg-mine', 'read')
     const page = domain.query('plugin', {}, human(owner))
     const byId = Object.fromEntries(page.items.map(item => [item.id, item]))
-    expect(byId['pkg-core']).toMatchObject({ kind: 'plugin', tier: 'core', installed: true, on: true, version: '1.0.0', name: 'pkg-core', desc: '' })
+    expect(byId['pkg-core']).toMatchObject({ kind: 'plugin', tier: 'workspace', installed: true, on: true, version: '1.0.0', name: 'pkg-core', desc: '' })
     expect(byId['pkg-official']).toMatchObject({ tier: 'official', installed: false, on: false, name: 'Official', desc: 'About it' })
     expect(byId['pkg-mine']).toMatchObject({ tier: 'workspace', name: 'Mine', desc: 'Plain', agents: ['holder'] })
     expect(byId['mcp:crm']).toMatchObject({ kind: 'connector', conn: 'ok', oauth: true, installed: true })
@@ -52,15 +52,151 @@ describe('plugin kind', () => {
     expect(domain.get('plugin', EntityId('nope'), human(owner))).toBeUndefined()
   })
 
-  it('serves an empty kind when neither the plugin manager nor the MCP runtime is loaded', async () => {
+  it('synthesizes the 9 core capabilities when neither the plugin manager nor the MCP runtime is loaded', async () => {
     const { domain, human, owner, act } = await fixture()
-    expect(domain.query('plugin', {}, human(owner)).items).toEqual([])
+    expect(domain.query('plugin', {}, human(owner)).items.map(row => row.id)).toEqual([
+      'content', 'feeds', 'loop', 'runtime', 'spaces', 'subagents', 'terminal', 'web', 'work',
+    ])
     expect(await act('setPluginEnabled', { id: 'x', on: true }, human(owner))).toMatchObject({ ok: false, status: 'invalid' })
   })
 
-  it('refuses a plugin action without the plugin manager', async () => {
-    const { act, human, owner } = await fixture(undefined, servers())
-    expect(await act('setPluginEnabled', { id: 'mcp:crm', on: true }, human(owner))).toMatchObject({ reason: { key: 'plugin.is-connector' } })
+  it('restores feature *-profile bundles (WeChat/QQ messages, agent-team, inspector) while excluding internal layers and *-app', async () => {
+    const { domain, human, owner } = await fixture([
+      { name: '@moonweaveai/dsh-experimental-messages-profile', official: true, availability: 'installation', enabled: false, rows: [{ rowId: 'messages', moduleName: '@moonweaveai/dsh-experimental-messages' }], meta: { title: { en: 'Messages', zh: '消息来源' }, description: { en: 'WeChat & QQ', zh: '微信与 QQ' }, icon: 'data:image/svg+xml;base64,abc' } },
+      { name: '@moonweaveai/dsh-experimental-agent-team-profile', official: true, availability: 'installation', enabled: false },
+      { name: '@moonweaveai/dsh-experimental-inspector-profile', official: true, availability: 'installation', enabled: false },
+      { name: '@moonweaveai/dsh-experimental-org-system-profile', availability: 'installation', enabled: true },
+      { name: '@moonweaveai/dsh-web-app', availability: 'installation', enabled: true },
+      { name: 'custom-desktop-app', availability: 'installation', enabled: true },
+    ])
+    const items = domain.query('plugin', {}, human(owner)).items
+    const byId = Object.fromEntries(items.map(item => [item.id, item]))
+    expect(byId['@moonweaveai/dsh-experimental-messages-profile']).toMatchObject({
+      group: 'bundle',
+      name: 'Messages',
+      titleLocalized: { en: 'Messages', zh: '消息来源' },
+      descLocalized: { en: 'WeChat & QQ', zh: '微信与 QQ' },
+      icon: 'data:image/svg+xml;base64,abc',
+      rows: [{ rowId: 'messages', moduleName: '@moonweaveai/dsh-experimental-messages' }],
+    })
+    expect(byId['@moonweaveai/dsh-experimental-agent-team-profile']).toMatchObject({ name: 'Agent Team' })
+    expect(byId['@moonweaveai/dsh-experimental-inspector-profile']).toMatchObject({ name: 'Inspector' })
+    expect(byId['@moonweaveai/dsh-experimental-org-system-profile']).toBeUndefined()
+    expect(byId['@moonweaveai/dsh-web-app']).toBeUndefined()
+    expect(byId['custom-desktop-app']).toBeUndefined()
+  })
+
+  it('does not emit raw runtime Cordis plumbing at top level and joins inventory onto bundle rows', async () => {
+    const host = await setup({
+      bundles: [
+        {
+          name: '@moonweaveai/dsh-experimental-messages-profile',
+          official: true,
+          availability: 'installation',
+          enabled: true,
+          rows: [
+            { rowId: 'e-web', moduleName: '@moonweaveai/dsh-web' },
+            { rowId: 'e-core', moduleName: '@moonweaveai/dsh-tools' },
+          ],
+        },
+      ],
+      runtimePlugins: [
+        { entryId: 'e-web' as never, moduleName: '@moonweaveai/dsh-web', enabled: true, fiberPhase: 'active', patchId: 'web', meta: { title: { en: 'Web tools', zh: '网页工具' } } },
+        { entryId: 'e-core' as never, moduleName: '@moonweaveai/dsh-tools', enabled: true, fiberPhase: 'active', readOnlyReason: 'management-required' },
+        { entryId: 'e-orphan' as never, moduleName: '@moonweaveai/dsh-working-directory', enabled: true, fiberPhase: 'active', readOnlyReason: 'management-required' },
+      ],
+    })
+    hosts.push(host)
+    const { domain, human, owner, act, manager } = host
+    const admin = human(owner)
+    // Raw internal Cordis plumbing never appears as top-level plugin items.
+    expect(domain.get('plugin', EntityId('@moonweaveai/dsh-working-directory'), admin)).toBeUndefined()
+    expect(domain.get('plugin', EntityId('@moonweaveai/dsh-web'), admin)).toBeUndefined()
+    // Bundle carries semantic category and joined per-row inventory health/enabled flags.
+    expect(domain.get('plugin', EntityId('@moonweaveai/dsh-experimental-messages-profile'), admin)).toMatchObject({
+      group: 'bundle',
+      category: 'messaging',
+      rows: [
+        { rowId: 'e-web', moduleName: '@moonweaveai/dsh-web', entryId: 'e-web', enabled: true, fiberPhase: 'active' },
+        { rowId: 'e-core', moduleName: '@moonweaveai/dsh-tools', entryId: 'e-core', enabled: true, fiberPhase: 'active', readOnly: true },
+      ],
+    })
+    expect(await act('setPluginEnabled', { id: 'e-web', on: false }, admin)).toMatchObject({ ok: true })
+    expect(manager.setPluginEnabled).toHaveBeenCalledWith('e-web', false)
+    expect(await act('setPluginEnabled', { id: 'e-core', on: false }, admin)).toMatchObject({ ok: false, reason: { key: 'plugin.protected' } })
+  })
+
+  it('manages real MCP connectors via configEditor when mounted and supports testConnector', async () => {
+    const host = await fixture(undefined, servers())
+    const { ctx, act, human, owner, domain } = host
+    const entries: Array<{ options: { id: string; name: string; disabled?: boolean; config?: Record<string, unknown> } }> = []
+    const addEntry = vi.fn(async (row: { id: string; name: string; config?: Record<string, unknown> }) => {
+      entries.push({ options: { id: row.id, name: row.name, ...(row.config === undefined ? {} : { config: row.config }) } })
+    })
+    const removeEntry = vi.fn(async (id: string) => {
+      const idx = entries.findIndex(e => e.options.id === id)
+      if (idx >= 0) entries.splice(idx, 1)
+    })
+    ctx.provide('configEditor' as never, {
+      entries: () => entries,
+      addEntry,
+      removeEntry,
+      describe: () => ({ profileOwned: true }),
+    } as never)
+    const testFn = vi.fn(async () => ({ ok: true, tools: [{ name: 'search' }], protocolEra: '2025', durationMs: 12 }))
+    Object.assign(ctx.get('mcpResources')!, { test: testFn })
+    const admin = human(owner)
+
+    const stdioAdded = await act('installPlugin', { id: 'mcp:fs_local', auth: 'local', target: 'npx -y @mcp/fs /tmp' }, admin)
+    expect(stdioAdded).toMatchObject({ ok: true, value: 'mcp:fs_local' })
+    expect(addEntry).toHaveBeenCalledWith({
+      id: 'mcp-fs_local',
+      name: '@moonweaveai/dsh-mcp-client',
+      config: { transport: 'stdio', serverName: 'fs_local', command: 'npx', args: ['-y', '@mcp/fs', '/tmp'], failOnStartupError: false },
+    })
+
+    const httpAdded = await act('installPlugin', { id: 'mcp:linear', auth: 'oauth', target: 'https://mcp.linear.app/sse', headers: { 'X-Team': 'eng' } }, admin)
+    expect(httpAdded).toMatchObject({ ok: true, value: 'mcp:linear' })
+    expect(addEntry).toHaveBeenLastCalledWith({
+      id: 'mcp-linear',
+      name: '@moonweaveai/dsh-mcp-client',
+      config: expect.objectContaining({
+        transport: 'streamable-http',
+        serverName: 'linear',
+        url: 'https://mcp.linear.app/sse',
+        headers: { 'X-Team': 'eng' },
+        oauth: { redirectUrl: expect.stringContaining('/api/mcp.oauth-callback') },
+      }),
+    })
+
+    const probed = await act('testConnector', { id: 'mcp:linear' }, admin)
+    expect(probed).toMatchObject({ ok: true, value: { ok: true, tools: [{ name: 'search' }] } })
+    expect(testFn).toHaveBeenCalled()
+
+    const removed = await act('removePlugin', { id: 'mcp:linear' }, admin)
+    expect(removed).toMatchObject({ ok: true })
+    expect(removeEntry).toHaveBeenCalledWith('mcp-linear')
+    expect(domain.get('plugin', EntityId('mcp:linear'), admin)).toBeUndefined()
+  })
+
+  it('supports adding, toggling, and removing MCP connectors via durable config fallback', async () => {
+    const { act, human, owner, domain, undo } = await fixture(undefined, servers())
+    const admin = human(owner)
+    const added = await act('installPlugin', { id: 'mcp:linear', auth: 'oauth', target: 'https://mcp.linear.app' }, admin)
+    expect(added).toMatchObject({ ok: true, value: 'mcp:linear' })
+    expect(domain.get('plugin', EntityId('mcp:linear'), admin)).toMatchObject({
+      kind: 'connector', group: 'connector', installed: true, on: true, oauth: true, desc: 'https://mcp.linear.app',
+    })
+    const off = await act('setPluginEnabled', { id: 'mcp:crm', on: false }, admin)
+    expect(off).toMatchObject({ ok: true })
+    expect(domain.get('plugin', EntityId('mcp:crm'), admin)).toMatchObject({ on: false })
+    expect(await undo(off, admin)).toMatchObject({ ok: true })
+    expect(domain.get('plugin', EntityId('mcp:crm'), admin)).toMatchObject({ on: true })
+    const removed = await act('removePlugin', { id: 'mcp:linear' }, admin)
+    expect(removed).toMatchObject({ ok: true })
+    expect(domain.get('plugin', EntityId('mcp:linear'), admin)).toBeUndefined()
+    expect(await undo(removed, admin)).toMatchObject({ ok: true })
+    expect(domain.get('plugin', EntityId('mcp:linear'), admin)).toMatchObject({ kind: 'connector', on: true })
   })
 })
 
@@ -92,13 +228,24 @@ describe('installPlugin', () => {
     expect(manager.installBundle).toHaveBeenLastCalledWith('pkg-bare', undefined)
   })
 
-  it('refuses an unknown, installed, connector, or inspected-away package, and a failed or build-blocked installation', async () => {
+  it('installs from an external source spec directly via installPlugin({ id: spec, spec })', async () => {
+    const host = await fixture([])
+    const { act, human, owner, manager } = host
+    manager.inspect.mockResolvedValueOnce({ status: 'accepted', kind: 'git', bundle: true, name: 'ext-pkg' })
+    manager.installBundle.mockResolvedValueOnce({ changed: true, application: 'applied', stage: 'install', target: 'ext-pkg' })
+    const res = await act('installPlugin', { id: 'https://github.com/org/ext-pkg.git', spec: 'https://github.com/org/ext-pkg.git' }, human(owner))
+    expect(res).toMatchObject({ ok: true, value: 'ext-pkg' })
+    expect(manager.inspect).toHaveBeenCalledWith('https://github.com/org/ext-pkg.git')
+    expect(manager.installBundle).toHaveBeenCalledWith('https://github.com/org/ext-pkg.git', undefined)
+  })
+
+  it('refuses an unknown, installed, or inspected-away package, and a failed or build-blocked installation', async () => {
     const { act, human, owner, manager } = await fixture([...catalog(), { name: 'pkg-new' }], servers())
     const admin = human(owner)
     expect(await act('installPlugin', { id: 'zzz' }, admin)).toMatchObject({ ok: false, status: 'invalid', reason: { key: 'plugin.not-found' } })
-    expect(await act('installPlugin', { id: 'mcp:crm', spec: 'x' }, admin)).toMatchObject({ reason: { key: 'plugin.is-connector' } })
+    expect(await act('installPlugin', { id: 'mcp:crm', spec: 'x' }, admin)).toMatchObject({ reason: { key: 'plugin.installed' } })
     expect(await act('installPlugin', { id: 'pkg-mine', spec: 'x' }, admin)).toMatchObject({ reason: { key: 'plugin.installed' } })
-    expect(await act('installPlugin', { id: 'mcp:crm' }, admin)).toMatchObject({ reason: { key: 'plugin.is-connector' } })
+    expect(await act('installPlugin', { id: 'mcp:crm' }, admin)).toMatchObject({ reason: { key: 'plugin.installed' } })
     expect(await act('installPlugin', { id: 'pkg-mine' }, admin)).toMatchObject({ reason: { key: 'plugin.installed' } })
     manager.inspect.mockResolvedValueOnce({ status: 'refused', problem: 'not-bundle', reason: 'no patch' })
     expect(await act('installPlugin', { id: 'pkg-new' }, admin)).toMatchObject({ reason: { key: 'plugin.not-bundle', params: { reason: 'no patch' } } })
@@ -153,13 +300,14 @@ describe('removePlugin and setPluginEnabled', () => {
     expect(await act('setPluginEnabled', { id: 'pkg-mine', on: false }, human(owner))).toMatchObject({ reason: { key: 'plugin.manager-absent' } })
   })
 
-  it('refuses to remove a shipped, protected, uninstalled, or connector row', async () => {
-    const { act, human, owner } = await fixture(catalog(), servers())
+  it('refuses to remove a shipped, protected, or uninstalled bundle, and removes a live connector cleanly', async () => {
+    const { act, human, owner, domain } = await fixture(catalog(), servers())
     const admin = human(owner)
     expect(await act('removePlugin', { id: 'pkg-core' }, admin)).toMatchObject({ reason: { key: 'plugin.protected' } })
     expect(await act('removePlugin', { id: 'pkg-official' }, admin)).toMatchObject({ reason: { key: 'plugin.not-installed' } })
     expect(await act('removePlugin', { id: 'pkg-guarded' }, admin)).toMatchObject({ reason: { key: 'plugin.protected' } })
-    expect(await act('removePlugin', { id: 'mcp:crm' }, admin)).toMatchObject({ reason: { key: 'plugin.is-connector' } })
+    expect(await act('removePlugin', { id: 'mcp:crm' }, admin)).toMatchObject({ ok: true })
+    expect(domain.get('plugin', EntityId('mcp:crm'), admin)).toBeUndefined()
   })
 
   it('switches a plugin on and off, and undo restores the prior state', async () => {
@@ -179,14 +327,16 @@ describe('connector authorization', () => {
     const host = await fixture(undefined, servers())
     const { act, human, owner, admin, domain, inbox, reconnect } = host
     const expired = await act('expireConnectorAuth', { id: 'mcp:crm', note: 'token revoked' }, human(owner))
-    expect(expired).toMatchObject({ ok: true, value: 'alert-1' })
-    expect(inbox.items[0]).toMatchObject({ source: 'workspace-people', to: [owner, admin] })
+    expect(expired).toMatchObject({ ok: true, value: expect.stringMatching(/^alert-/) as string })
+    const alertId = (expired as { ok: true; value: string }).value
+    const alert = inbox.items.find(item => item.id === alertId)
+    expect(alert).toMatchObject({ source: 'workspace-people', to: [owner, admin] })
     expect(domain.get('plugin', EntityId('mcp:crm'), human(owner))).toMatchObject({ conn: 'signin', connNote: 'token revoked' })
     expect(await act('expireConnectorAuth', { id: 'mcp:crm' }, human(owner))).toMatchObject({ reason: { key: 'connector.already-expired' } })
     const renewed = await act('reauthConnector', { id: 'mcp:crm' }, human(admin))
     expect(renewed).toMatchObject({ ok: true, value: { status: 'authorized' } })
     expect(domain.get('plugin', EntityId('mcp:crm'), human(owner))).toMatchObject({ conn: 'ok' })
-    expect((inbox.items[0] as { state: string }).state).toBe('done')
+    expect((alert as { state: string }).state).toBe('done')
     expect(reconnect).not.toHaveBeenCalled()
   })
 

@@ -7,9 +7,12 @@
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
+import { autonomyVectorOf } from '@moonweaveai/dsh-experimental-resident'
+import { pluginPermission } from '@moonweaveai/dsh-experimental-resident/types'
+import type { Session, SessionId } from '@moonweaveai/dsh-session'
 import type {} from '@moonweaveai/dsh-sandbox-policy'
 import type {} from '@moonweaveai/dsh-storage-domain'
-import { deliverDecisionNote } from './decision-note.ts'
+import { deliverDecisionNote, originatingSessionIdOf, wakeAfterApproval } from './decision-note.ts'
 import { registerApprovalAnswerer } from './approval-answerer.ts'
 import { registerDecisionRouting } from './decision-routing.ts'
 import { sandboxRisk } from './risk.ts'
@@ -147,6 +150,83 @@ async function start(ctx: Context, config: Config, options: HumanInboxPluginOpti
   })
 
   registerSessionMirrors(ctx, provider, ctx.residents, ctx.residentBindings, { fallbackApprovers: config.fallbackApprovers })
+
+  // Live in-flight Inbox unblocking when session permissions or resident charters widen.
+  const isSessionOrDescendant = (candidateId: SessionId, ancestorId: SessionId): boolean => {
+    if (candidateId === ancestorId) return true
+    const sessions = ctx.get('sessions')
+    if (sessions === undefined) return false
+    const visited = new Set<SessionId>([candidateId])
+    let current: Session | undefined = sessions.get(candidateId)
+    while (current !== undefined) {
+      const parentId = current.header.parentSession
+      if (parentId === undefined || visited.has(parentId)) return false
+      if (parentId === ancestorId) return true
+      visited.add(parentId)
+      current = sessions.get(parentId)
+    }
+    return false
+  }
+
+  ctx.effect(function* () {
+    yield ctx.on('session/event', (session, event) => {
+      const data: unknown = event.data
+      if (typeof data !== 'object' || data === null) return
+      const widened = (String(event.type) === 'sandbox/mode' && 'mode' in data && data.mode === 'danger-full-access')
+        || (String(event.type) === 'permission/preset' && 'preset' in data && data.preset === 'danger-full-access')
+        || (String(event.type) === 'approval/policy' && 'policy' in data && data.policy === 'never'
+          && (!('source' in data) || data.source !== 'delegation'))
+      if (!widened) return
+      void provider.approveOpenMatching(
+        item => item.toolCall !== undefined && isSessionOrDescendant(item.toolCall.sessionId, session.id),
+        'session permissions widened to full access',
+      ).catch((error: unknown) => {
+        ctx.logger.warn(`human-inbox: unblocking approvals after session permission change failed: ${String(error)}`)
+      })
+    })
+
+    if (typeof ctx.residents.onChange === 'function') {
+      yield ctx.residents.onChange((change) => {
+        if (change.kind !== 'charter-amended') return
+        const { resident } = change
+        const { autonomy } = resident.charter
+        const isFull = autonomyVectorOf(autonomy) === 'full'
+          || (autonomy['write-domain'] >= 4 && autonomy['message-human'] >= 4 && autonomy.workforce >= 3)
+        void provider.approveOpenMatching((item) => {
+          if (item.from.kind !== 'agent' || item.from.resident !== resident.id) return false
+          if (isFull) return true
+          const pluginId = item.toolCall?.pluginId
+          if (pluginId === undefined) return false
+          return pluginPermission(resident.charter.capabilities, pluginId) === 'write'
+            && resident.charter.autonomy['write-domain'] >= 3
+        }, 'resident charter permissions widened').catch((error: unknown) => {
+          ctx.logger.warn(`human-inbox: unblocking approvals after resident charter amendment failed: ${String(error)}`)
+        })
+      })
+    }
+
+    // Wake idle originating Sessions for approved inbox items not already handled by workspace-domain or autonomy.
+    yield provider.onChange((change) => {
+      if (change.type !== 'decided' || change.item.state !== 'approved') return
+      if (change.item.decision?.by.kind !== 'human') return
+      if (provider.wasSettledByWaiter(change.item.id)) return
+      const { item } = change
+      // workspace-domain wakes after replaying the approved action.
+      if (item.section === 'workspace-action' && ctx.get('workspaceDomain' as never) !== undefined) return
+      // autonomy wakes after granting the allowance/credit for resident tool approvals and drafts.
+      if (ctx.get('autonomy' as never) !== undefined
+        && item.from.kind === 'agent'
+        && ((item.kind === 'approval' && item.toolCall !== undefined && item.mirrored !== true) || item.kind === 'draft')) {
+        return
+      }
+      const isOrgChange = item.section === 'org-change' || item.basis.trigger?.startsWith('org-decision:') === true
+      const hasOriginSession = originatingSessionIdOf(item) !== undefined
+      if (!isOrgChange && !hasOriginSession && item.kind !== 'draft' && item.kind !== 'approval') return
+      void wakeAfterApproval(ctx, item).catch((error: unknown) => {
+        ctx.logger.warn(`human-inbox: waking idle session for approved item '${item.id}' failed: ${String(error)}`)
+      })
+    })
+  }, 'human-inbox.live-unblock-and-wake')
 
   ctx.inject(['spaceRegistry'], (spaceCtx) => {
     registerDecisionRouting(spaceCtx, provider, ctx.residents, config.fallbackApprovers)

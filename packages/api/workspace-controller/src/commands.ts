@@ -49,9 +49,11 @@ export class WorkspaceCommands {
       try {
         const existing = await this.ctx.workspaceRegistry.resolveByPath(request.path)
         if (existing !== undefined) {
+          await noteWorkspaceAccount(this.ctx, String(existing.id))
           return { workspace: workspaceView(existing), created: false }
         }
         const workspace = await this.ctx.workspaceRegistry.create(request.path)
+        await noteWorkspaceAccount(this.ctx, String(workspace.id))
         return { workspace: workspaceView(workspace), created: true }
       } catch (error) {
         if (remoteErrorOf(error) !== undefined) throw error
@@ -270,4 +272,15 @@ export function workspaceNotFound(workspaceId: WorkspaceId): RemoteError<'worksp
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
+}
+
+interface WorkspaceAccountNote {
+  noteWorkspace(id: string): Promise<void>
+}
+
+async function noteWorkspaceAccount(ctx: Context, id: string): Promise<void> {
+  const account = ctx.get('cantiluneAccount' as never) as Partial<WorkspaceAccountNote> | undefined
+  if (typeof account?.noteWorkspace === 'function') {
+    await account.noteWorkspace(id)
+  }
 }

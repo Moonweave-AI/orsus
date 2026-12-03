@@ -488,8 +488,8 @@ describe('sidebar keyboard commands', () => {
   })
 
   it.each([
-    { platform: 'macos', keys: ['Shift+Meta+B', 'Alt+Meta+J', 'Shift+Meta+\\', 'Alt+Meta+Enter', 'Alt+Meta+W', undefined] },
-    { platform: 'windows', keys: ['Control+Shift+B', 'Control+Alt+J', 'Control+Shift+\\', 'Control+Alt+Enter', 'Control+Alt+W', 'Control+Alt+R'] },
+    { platform: 'macos', keys: ['Shift+Meta+B', 'Meta+J', 'Shift+Meta+\\', 'Alt+Meta+Enter', 'Alt+Meta+W', undefined] },
+    { platform: 'windows', keys: ['Control+Shift+B', 'Control+J', 'Control+Shift+\\', 'Control+Alt+Enter', 'Control+Alt+W', 'Control+Alt+R'] },
     { platform: 'linux', keys: [undefined, undefined, undefined, undefined, undefined, undefined] },
   ] as const)('publishes the Web defaults and unbound commands on $platform', ({ platform, keys }) => {
     const h = harness()

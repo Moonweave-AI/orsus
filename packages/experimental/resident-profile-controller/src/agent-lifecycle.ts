@@ -33,7 +33,7 @@ import {
   agentLimit, agentUnavailable, approvalRequired, creatorLimit, forbidden, invalidAgent, lifecycleConflict, requestConflict,
   revisionConflict, roleUnavailable,
 } from './errors.ts'
-import { readPluginCatalog } from './plugin-catalog.ts'
+import { configuredMcpServers, expandCapabilityPermissions, readPluginCatalog } from './plugin-catalog.ts'
 import type {
   AgentCapabilityName, AgentPluginPermission, AgentStatus, ArchiveAgentResult, CreateAgentRequest, CreateAgentResult,
   RegrantItem, RestoreAgentResult, RevokedItem, UpdateAgentRequest, UpdateAgentResult,
@@ -166,11 +166,12 @@ export class AgentLifecycle {
         if (request.roleId !== undefined) this.requireVacancy(actor, request.roleId, id, existing !== undefined)
         let draft: Omit<CharterDraft, 'personaPage'> | undefined
         if (existing === undefined) {
-          await this.requireGrantable(request.pluginPermissions, undefined)
-          this.requireWithinCeiling(actor, request.pluginPermissions)
+          const resolvedPermissions = await this.requireGrantable(request.pluginPermissions, undefined)
+          const resolvedRequest: CreateAgentRequest = { ...request, pluginPermissions: resolvedPermissions }
+          this.requireWithinCeiling(actor, resolvedPermissions)
           this.requireCreatorCapacity(actor, request.requestId)
           this.requireModel(request.model)
-          draft = this.newCharter(actor, request)
+          draft = this.newCharter(actor, resolvedRequest)
           await this.translate(id, () => this.ctx.residents.validateCharter(draft as Omit<CharterDraft, 'personaPage'>))
           actor.recheck()
         }
@@ -217,12 +218,14 @@ export class AgentLifecycle {
       }
       const current = resident.charter.capabilities
       this.requireTargetWithinCeiling(actor, resident)
+      let resolvedRequest = request
       if (request.pluginPermissions !== undefined) {
-        await this.requireGrantable(request.pluginPermissions, current)
-        this.requireWithinCeiling(actor, request.pluginPermissions)
+        const resolvedPermissions = await this.requireGrantable(request.pluginPermissions, current)
+        this.requireWithinCeiling(actor, resolvedPermissions)
+        resolvedRequest = { ...request, pluginPermissions: resolvedPermissions }
       }
       if (request.model !== undefined && request.model !== current?.model) this.requireModel(request.model)
-      const capabilities = this.nextCapabilities(current, request)
+      const capabilities = this.nextCapabilities(current, resolvedRequest)
       actor.recheck()
       const approval = await this.approve(actor,
         agentApprovalTrigger('update', residentId, request.expectedRevision), resident.name)
@@ -582,22 +585,26 @@ export class AgentLifecycle {
   /**
    * A permission is accepted when the catalog offers it for that plugin, or when the agent already holds the plugin
    * at that level or higher, so saving other fields keeps a disconnected plugin without raising it.
+   * Capability aliases (`files`, `shell`, `web`, etc.) expand to their matching catalog plugins.
    */
   private async requireGrantable(
     requested: Readonly<Record<string, AgentPluginPermission>>, current: AgentCapabilityConfig | undefined,
-  ): Promise<void> {
-    const entries = Object.entries(requested)
-    if (entries.length === 0) return
+  ): Promise<Record<string, AgentPluginPermission>> {
+    if (Object.keys(requested).length === 0) return {}
     const catalog = await readPluginCatalog(this.ctx, this.defaults.presetId, this.defaults.supportPlugins)
+    const expanded = expandCapabilityPermissions(requested, catalog)
     const offered = new Map(catalog.plugins.map(plugin => [plugin.id, plugin.permissions]))
+    const configuredMcp = configuredMcpServers(this.ctx)
     const held = current === undefined ? {} : resolvePluginPermissions(current)
     const level = (permission: AgentPluginPermission): number => PLUGIN_PERMISSIONS.indexOf(permission)
-    for (const [id, permission] of entries) {
+    for (const [id, permission] of Object.entries(expanded)) {
       if (offered.get(id)?.includes(permission) === true) continue
+      if (id.startsWith(MCP_PLUGIN_PREFIX) && configuredMcp.has(id.slice(MCP_PLUGIN_PREFIX.length))) continue
       const kept = Object.hasOwn(held, id) ? held[id] : undefined
       if (kept !== undefined && level(permission) <= level(kept)) continue
       throw invalidAgent('pluginPermissions', `'${id}' cannot be granted '${permission}' on this Host`, id)
     }
+    return expanded
   }
 
   private requireModel(model: string): void {

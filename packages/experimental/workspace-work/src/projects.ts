@@ -4,7 +4,7 @@
  */
 
 import { z } from 'zod'
-import { EntityId, WorkspaceActionInvalid, type ActionDefinition, type Binding, type WorkspaceActor, type WorkspaceDomainService } from '@moonweaveai/dsh-experimental-workspace-domain'
+import { EntityId, WorkspaceActionInvalid, WorkspaceKindUnknown, type ActionDefinition, type Binding, type WorkspaceActor, type WorkspaceDomainService } from '@moonweaveai/dsh-experimental-workspace-domain'
 import { ACCESS, Changes, adapterOf, applyPatch, ownRow, spaceRows, undoPatch, type WorkDomain } from './kernel.ts'
 import { freshId, slug } from './ids.ts'
 import { PROJECT_HEALTH, type ProjectRecord } from './schema.ts'
@@ -20,6 +20,10 @@ const createInput = z.object({
   id: id.optional(),
   lead: id.nullable().optional(),
   members: z.array(id).optional(),
+  health: z.enum(PROJECT_HEALTH).optional(),
+  goalId: id.nullable().optional(),
+  goal: z.string().max(200).optional(),
+  kr: z.string().max(200).optional(),
   hue: z.string().min(1).max(64).optional(),
   description: z.string().max(4000).optional(),
   /** Revision of a project an undo brings back; it lies past the removal so a later undo cannot mistake it for the original. */
@@ -37,6 +41,8 @@ const updateInput = z.object({
     hue: z.string().min(1).max(64),
     description: z.string().max(4000).nullable(),
     goalId: id.nullable(),
+    goal: z.string().max(200).nullable(),
+    kr: z.string().max(200).nullable(),
   }).partial(),
 })
 const idInput = z.object({ id })
@@ -59,6 +65,28 @@ export function liveBlocks(
 
 function ownProject(domain: WorkDomain, projectId: string, actor: WorkspaceActor): ProjectRecord {
   return ownRow(domain, ACCESS.project, projectId, actor, 'project.not-found')
+}
+
+function queryGoals(
+  workspace: WorkspaceDomainService, filter: { readonly where?: Record<string, boolean>; readonly limit?: number }, actor: WorkspaceActor,
+): readonly { readonly id: EntityId; readonly [field: string]: unknown }[] | undefined {
+  try {
+    return workspace.query('goal', filter, actor).items
+  } catch (error) {
+    if (error instanceof WorkspaceKindUnknown) return undefined
+    throw error
+  }
+}
+
+function linkedGoalsOf(
+  workspace: WorkspaceDomainService,
+  projectId: string,
+  actor: WorkspaceActor,
+): { readonly id: EntityId; readonly label: string }[] {
+  const items = queryGoals(workspace, { where: { trashed: false } }, actor) ?? []
+  return items
+    .filter(goal => Array.isArray(goal['projects']) && goal['projects'].includes(projectId))
+    .map(goal => ({ id: goal.id, label: typeof goal['title'] === 'string' ? goal['title'] : goal.id }))
 }
 
 /**
@@ -85,8 +113,11 @@ export function registerProjects(workspace: WorkspaceDomainService, domain: Work
         if (domain.table('project').get(projectId) !== undefined) throw new WorkspaceActionInvalid({ key: 'project.exists' })
         const project: ProjectRecord = {
           id: projectId, spaceId: actor.spaceId, name: input.name, lead: input.lead === undefined ? actor.id : input.lead,
-          members: input.members ?? [actor.id], health: 'on', due: input.due ?? today() + DEFAULT_DUE_DAYS, hue: input.hue ?? DEFAULT_HUE,
+          members: input.members ?? [actor.id], health: input.health ?? 'on', due: input.due ?? today() + DEFAULT_DUE_DAYS, hue: input.hue ?? DEFAULT_HUE,
           status: 'active', by: actor.id, rev: input.rev ?? 1,
+          ...input.goalId === undefined ? {} : { goalId: input.goalId },
+          ...input.goal === undefined ? {} : { goal: input.goal },
+          ...input.kr === undefined ? {} : { kr: input.kr },
           ...input.description?.trim() ? { description: input.description.trim() } : {},
         }
         return {
@@ -116,12 +147,28 @@ export function registerProjects(workspace: WorkspaceDomainService, domain: Work
       input: updateInput,
       plan(input, actor) {
         const before = ownProject(domain, input.id, actor)
+        const hasGoals = input.patch.goalId !== undefined && queryGoals(workspace, { limit: 0 }, actor) !== undefined
+        if (hasGoals && typeof input.patch.goalId === 'string' && workspace.get('goal', EntityId(input.patch.goalId), actor) === undefined) {
+          throw new WorkspaceActionInvalid({ key: 'goal.not-found' })
+        }
         const after = { ...applyPatch(before, input.patch, ['lead', 'goalId']), rev: before.rev + 1 }
         const fields = Object.keys(input.patch)
         return {
           target: target(before),
           text: { key: 'project.updated', params: { name: before.name, fields: fields.join(', ') } },
-          apply: () => patchOf(before, after).apply(null),
+          apply: async () => {
+            const outcome = await patchOf(before, after).apply(null)
+            const nextGoalId = input.patch.goalId
+            if (hasGoals && nextGoalId !== undefined && nextGoalId !== (before.goalId ?? null)) {
+              if (typeof before.goalId === 'string') {
+                await workspace.act('linkProject', { goal: before.goalId, project: before.id, unlink: true }, actor)
+              }
+              if (typeof nextGoalId === 'string') {
+                await workspace.act('linkProject', { goal: nextGoalId, project: before.id }, actor)
+              }
+            }
+            return outcome
+          },
           inverse: () => ({ action: 'updateProject', input: { id: before.id, patch: undoPatch(before, input.patch) } }),
         }
       },
@@ -148,14 +195,23 @@ export function registerProjects(workspace: WorkspaceDomainService, domain: Work
         const before = ownProject(domain, input.id, actor)
         if (before.status === 'trashed') throw new WorkspaceActionInvalid({ key: 'project.trashed' })
         const tasks = spaceRows(domain, ACCESS.task, actor).filter(task => task.project === before.id && task.trashed !== true)
-        const bindings = liveBlocks(domain, actor, block => block.project === before.id)
+        const schedules = spaceRows(domain, ACCESS.schedule, actor).filter(schedule => schedule.project === before.id && !schedule.paused)
+        const automations = spaceRows(domain, ACCESS.automation, actor)
+          .filter(automation => automation.project === before.id && automation.on)
+        const goals = linkedGoalsOf(workspace, before.id, actor)
+        const bindings: Binding[] = [
+          ...liveBlocks(domain, actor, block => block.project === before.id),
+          ...schedules.map(schedule => ({ kind: 'schedule', id: EntityId(schedule.id), label: schedule.title, why: 'schedule' })),
+          ...automations.map(automation => ({ kind: 'automation', id: EntityId(automation.id), label: automation.title, why: 'automation' })),
+          ...goals.map(goal => ({ kind: 'goal', id: goal.id, label: goal.label, why: 'goal' })),
+        ]
         return {
           target: target(before),
           text: { key: 'project.deleted', params: { name: before.name } },
           ask: { key: 'project.delete-ask', params: { name: before.name } },
           consequence: { key: 'project.delete-consequence', params: { tasks: tasks.length, bindings: bindings.length } },
           bindings,
-          apply: () => {
+          apply: async () => {
             const changes = new Changes(domain).put(PROJECT_KIND, ACCESS.project, before, { ...before, status: 'trashed', rev: before.rev + 1 })
             const now = Date.now()
             for (const task of tasks) {
@@ -171,7 +227,17 @@ export function registerProjects(workspace: WorkspaceDomainService, domain: Work
                 changes.put('milestone', ACCESS.milestone, milestone, { ...milestone, trashed: true, rev: milestone.rev + 1 })
               }
             }
-            return changes.apply(null)
+            for (const schedule of schedules) {
+              changes.put('schedule', ACCESS.schedule, schedule, { ...schedule, paused: true, pausedBy: 'project', rev: schedule.rev + 1 })
+            }
+            for (const automation of automations) {
+              changes.put('automation', ACCESS.automation, automation, { ...automation, on: false, pausedBy: 'project', rev: automation.rev + 1 })
+            }
+            const outcome = await changes.apply(null)
+            for (const goal of goals) {
+              await workspace.act('linkProject', { goal: goal.id, project: before.id, unlink: true }, actor)
+            }
+            return outcome
           },
           inverse: () => ({ action: 'restoreProject', input: { id: before.id } }),
         }

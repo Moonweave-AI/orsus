@@ -71,7 +71,7 @@ describe('Appinn public topics', () => {
       <item><title>New topic</title><link>${origin}/t/topic/95307</link></item>
       </channel></rss>`
     expect(feed.parse(rss('https://meta.appinn.net'))).toEqual([
-      { id: '95307', title: 'New topic', url: 'https://meta.appinn.net/t/topic/95307' },
+      { id: '95307', title: 'New topic', url: 'https://meta.appinn.net/t/topic/95307', mediaType: 'article', sourceName: '最新話題' },
     ])
     expect(() => feed.parse?.(rss('https://www.appinn.com'))).toThrow('Invalid Appinn topic feed')
   })

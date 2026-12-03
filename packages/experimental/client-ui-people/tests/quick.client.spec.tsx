@@ -139,7 +139,7 @@ describe('Org waiting state and New menu', () => {
     const row = screen.getByText('Scout → Yuki Lin: Deploy the site').closest('button')!
     expect(within(row).getByText('5 min ago')).toBeTruthy()
     expect(screen.getByText('3 h ago')).toBeTruthy()
-    expect(screen.getByText('Relay: Which inbox?')).toBeTruthy()
+    expect(screen.getByText(/Relay.*Which inbox\?/)).toBeTruthy()
     expect(screen.getByText('2 d ago')).toBeTruthy()
     fireEvent.click(row)
     expect(openPeek).toHaveBeenCalledWith('scout')

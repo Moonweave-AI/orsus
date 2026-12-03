@@ -1,6 +1,6 @@
 /** Breadcrumbs for restorable selections in the main panel and its tools. */
 import { useMemo, useState, type ReactNode } from 'react'
-import { Tooltip } from '@moonweaveai/dsh-client-ui-primitives'
+import { IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, Tooltip } from '@moonweaveai/dsh-client-ui-primitives'
 import type { PropsLocale, PropsRuntime, SnapshotSelectorHook } from '@moonweaveai/dsh-client-ui-slots'
 import type { DialogTrailSnapshot, DialogTrailTarget, NavigationDestination } from './navigation-trail.ts'
 import type { MainPanelId } from './service.ts'
@@ -46,6 +46,7 @@ export function DialogContextTrail({
   }, [pages, dialogs.entries, panelLabel])
   const active = dialogs.entries.at(-1)
   if (active === undefined || (dialogId !== undefined && active.id !== dialogId)) return heading
+  if (dialogs.entries.length <= 1 && pages.length === 0 && !dialogs.blocked) return heading
   return <TrailBar trail={trail} trailText={trailText} dialog heading={heading} blocked={dialogs.blocked}
     returnTo={id => returnFromDialog(id === 'page'
       ? { kind: 'page' }
@@ -57,15 +58,16 @@ export function DialogContextTrail({
  * @param props - History source, restoration command and localized labels.
  * @returns A navigation landmark when an ancestor exists.
  */
-export function ContextTrailBar({ useTrail, returnTo, trailText, useDialogTrail, actions }:
-  ContextTrailBarProps & Pick<DialogContextTrailProps, 'useDialogTrail'> & { readonly actions?: ReactNode }) {
+export function ContextTrailBar({ useTrail, returnTo, trailText, useDialogTrail, actions, hideEmpty = false }:
+  ContextTrailBarProps & Pick<DialogContextTrailProps, 'useDialogTrail'> & { readonly actions?: ReactNode; readonly hideEmpty?: boolean }) {
   const trail = useTrail(entries => entries)
   const blocked = useDialogTrail(state => state.blocked && state.entries.length === 0)
-  return <TrailBar trail={trail} returnTo={returnTo} trailText={trailText} blocked={blocked} actions={actions} />
+  return <TrailBar trail={trail} returnTo={returnTo} trailText={trailText} blocked={blocked} actions={actions} hideEmpty={hideEmpty} />
 }
 
-function TrailBar({ trail, returnTo, trailText: t, dialog = false, heading, blocked, actions }: Pick<ContextTrailBarProps, 'returnTo' | 'trailText'> & {
+function TrailBar({ trail, returnTo, trailText: t, dialog = false, heading, blocked, actions, hideEmpty = false }: Pick<ContextTrailBarProps, 'returnTo' | 'trailText'> & {
   readonly actions?: ReactNode
+  readonly hideEmpty?: boolean
   readonly trail: readonly Pick<NavigationDestination, 'id' | 'label'>[]
   readonly dialog?: boolean
   readonly heading?: ReactNode
@@ -78,6 +80,7 @@ function TrailBar({ trail, returnTo, trailText: t, dialog = false, heading, bloc
   const previous = trail.at(-2)
   if (previous === undefined || current === undefined) {
     if (blocked) return <p className={css.standaloneTrailFailure} role="alert">{t('trail.unavailable')}</p>
+    if (hideEmpty) return null
     // A page without a path keeps the top bar so the actions never overlay its header.
     return actions === undefined ? null : <div className={css.trailBar}>{actions}</div>
   }
@@ -97,23 +100,23 @@ function TrailBar({ trail, returnTo, trailText: t, dialog = false, heading, bloc
   const back = (
     <button type="button" className={css.trailBack} aria-label={inline ? t('trail.back') : undefined}
       disabled={returning} onClick={() => { void restore(previous.id) }}>
-      <span className={css.trailArrow} data-back aria-hidden="true" />
+      <IconChevronLeftOutlineRegular size={12} className={css.trailArrow} aria-hidden="true" />
       {!inline && t('trail.back')}
     </button>
   )
   return (
     <nav className={css.trailBar} data-dialog-trail={inline ? 'heading' : dialog || undefined}
       aria-label={t('trail.label')} aria-busy={returning}>
-      {inline ? <Tooltip label={t('trail.back')} portal>{back}</Tooltip> : back}
+      {inline ? <Tooltip label={t('trail.back')} side="bottom" portal>{back}</Tooltip> : back}
       <ol className={css.trailCrumbs}>
         {trail.slice(0, -1).map(entry => (
           <li key={entry.id} className={css.trailSegment}>
-            <button type="button" className={css.trailLink} title={entry.label} disabled={returning}
+            <button type="button" className={css.trailLink} disabled={returning}
               onClick={() => { void restore(entry.id) }}>{entry.label}</button>
-            <span className={css.trailArrow} aria-hidden="true" />
+            <IconChevronRightOutlineRegular size={12} className={css.trailArrow} aria-hidden="true" />
           </li>
         ))}
-        {!inline && <li className={css.trailCurrent} aria-current="page" title={current.label}>{current.label}</li>}
+        {!inline && <li className={css.trailCurrent} aria-current="page">{current.label}</li>}
       </ol>
       {inline && <div className={css.dialogTrailHeading} aria-current="page">{heading}</div>}
       {(failure === trail || blocked) && <span className={css.trailFailure} role="alert">{t('trail.unavailable')}</span>}

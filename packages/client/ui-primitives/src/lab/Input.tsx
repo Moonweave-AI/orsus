@@ -1,6 +1,7 @@
 /** Lab text input and select trigger. */
 import type { InputHTMLAttributes, ReactNode } from 'react'
 import { Glyph } from './glyphs.tsx'
+import { I } from './Icon.tsx'
 import { cx } from './cx.ts'
 import type { LabForcedState, LabIcon } from './types.ts'
 import css from './lab.module.css'
@@ -24,7 +25,7 @@ export interface InputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 
 export function Input({ icon: Icon, s, kbd, size, ...rest }: InputProps) {
   return (
     <div className={css.input} data-s={s} data-size={size}>
-      {Icon !== undefined && <Icon size={16} />}
+      {Icon !== undefined && <I icon={Icon} size={16} />}
       <input disabled={s === 'disabled' || rest.disabled} {...rest} />
       {kbd !== undefined && <span className={css.kbd}>{kbd}</span>}
     </div>

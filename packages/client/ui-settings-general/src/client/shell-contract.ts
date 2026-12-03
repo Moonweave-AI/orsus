@@ -41,6 +41,8 @@ export interface SettingsOnboardingStep {
 export type SettingsRootInjected = {
   /** Registered preference IDs in display order. */
   generalItems?: HostObservable<readonly string[]>
+  /** Active Space display name when Settings is scoped to a Space. */
+  spaceName?: HostObservable<string | null>
   /** Page surface supplied by the main layout while Settings is selected. */
   pageHost?: HostObservable<HTMLDivElement | null>
   /** Return to the previously active main panel. */

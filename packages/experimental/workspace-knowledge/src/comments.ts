@@ -13,7 +13,7 @@ import {
   EntityId, WorkspaceActionInvalid,
   type ActionDefinition, type EntityFilter, type EntityPage, type KindAdapter, type WorkspaceActor, type WorkspaceDomainService, type WorkspaceEntity,
 } from '@moonweaveai/dsh-experimental-workspace-domain'
-import { canRead, guard, requireAction, type KnowledgePorts } from './ports.ts'
+import { canRead, guard, requireAction, spaceActorId, type KnowledgePorts } from './ports.ts'
 import type { AttachmentRow, CommentAnchorRow, GoalCommentRow } from './schema.ts'
 
 /** Kind name of the comment entity. */
@@ -106,7 +106,17 @@ function goalEntity(row: GoalCommentRow): WorkspaceEntity {
 }
 
 function attachmentEntity(row: AttachmentRow): WorkspaceEntity {
-  return { id: EntityId(row.id), rev: row.rev, on: row.on, name: row.name, size: row.size, by: row.by, at: row.at }
+  return {
+    id: EntityId(row.id),
+    rev: row.rev,
+    on: row.on,
+    name: row.name,
+    size: row.size,
+    by: row.by,
+    at: row.at,
+    ...row.content === undefined ? {} : { content: row.content },
+    ...row.mediaType === undefined ? {} : { mediaType: row.mediaType },
+  }
 }
 
 /** Undeleted comments of a page the actor may read. */
@@ -163,6 +173,8 @@ const createInput = z.object({
   text: z.string().max(20_000),
   anchor: anchorInput.optional(),
   parent: z.string().min(1).optional(),
+  /** Set by the undo of `deleteComment` to restore a stored comment under its old id. */
+  id: z.string().min(1).optional(),
 })
 const editInput = z.object({ id: z.string().min(1), text: z.string().max(20_000) })
 const resolveInput = z.object({ id: z.string().min(1), resolved: z.boolean().optional() })
@@ -172,6 +184,8 @@ const attachInput = z.object({
   on: z.object({ kind: z.enum(['doc', 'task', 'goal']), id: z.string().min(1) }),
   name: z.string().max(300),
   size: z.number().int().nonnegative().optional(),
+  content: z.string().max(2_000_000).optional(),
+  mediaType: z.string().min(1).max(200).optional(),
   /** Set by the undo of `deleteAttachment` to bring the row back under its old id. */
   id: z.string().min(1).optional(),
 })
@@ -216,6 +230,9 @@ export function registerComments(workspace: WorkspaceDomainService, ports: Knowl
       plan(input, actor) {
         if (input.text.trim() === '') throw new WorkspaceActionInvalid({ key: 'comment.empty' })
         const on = requireOn(ports, input.on, actor, 'comment')
+        if (!on.ledger && input.id !== undefined && ports.domain.table('goal_comment').get(input.id) !== undefined) {
+          throw new WorkspaceActionInvalid({ key: 'comment.exists' })
+        }
         const label = on.label
         return {
           target: { kind: COMMENT_KIND, id: EntityId(on.id), label },
@@ -223,14 +240,14 @@ export function registerComments(workspace: WorkspaceDomainService, ports: Knowl
           async apply() {
             if (!on.ledger) {
               const row: GoalCommentRow = {
-                id: `gc-${randomUUID()}`, spaceId: actor.spaceId, kind: input.on.kind === 'task' ? 'task' : 'goal', goalId: input.on.id, by: actor.id, text: input.text, at: ports.now(), rev: 1,
+                id: input.id ?? `gc-${randomUUID()}`, spaceId: actor.spaceId, kind: input.on.kind === 'task' ? 'task' : 'goal', goalId: input.on.id, by: actor.id, text: input.text, at: ports.now(), rev: input.id === undefined ? 1 : ports.now(),
                 ...input.parent === undefined ? {} : { parent: input.parent },
               }
               await putGoal(row)
               return { value: { id: row.id }, patches: [patch(row.id, row.rev)] }
             }
             const { comment } = await guard(() => ports.space.addComment({
-              pageId: input.on.id, revisionId: ports.space.getPage(input.on.id)!.headRevisionId, authorId: actor.id, body: input.text, parentId: input.parent ?? null,
+              pageId: input.on.id, revisionId: ports.space.getPage(input.on.id)!.headRevisionId, authorId: spaceActorId(ports, actor), body: input.text, parentId: input.parent ?? null,
               anchor: input.anchor === undefined ? '' : `${input.anchor.block}:${input.anchor.from}-${input.anchor.to}`,
               anchorUnit: input.anchor === undefined ? 'none' : 'char',
               selection: input.anchor === undefined ? null : { quote: input.anchor.quote, ranges: [{ blockId: input.anchor.block, start: input.anchor.from, end: input.anchor.to }] },
@@ -284,7 +301,7 @@ export function registerComments(workspace: WorkspaceDomainService, ports: Knowl
               await putGoal(next)
               return { value: null, patches: [patch(next.id, next.rev)] }
             }
-            const next = await guard(() => ports.space.editComment(input.id, input.text, actor.id, before.comment.body))
+            const next = await guard(() => ports.space.editComment(input.id, input.text, spaceActorId(ports, actor), before.comment.body))
             return { value: null, patches: [patch(input.id, commentRev(next))] }
           },
           inverse: () => ({ action: 'editComment', input: { id: input.id, text: previous } }),
@@ -307,7 +324,7 @@ export function registerComments(workspace: WorkspaceDomainService, ports: Knowl
               await putGoal(next)
               return { value: null, patches: [patch(next.id, next.rev)] }
             }
-            const next = await guard(() => ports.space.resolveComment(input.id, resolved, actor.id))
+            const next = await guard(() => ports.space.resolveComment(input.id, resolved, spaceActorId(ports, actor)))
             return { value: null, patches: [patch(next.id, commentRev(next))] }
           },
           inverse: () => ({ action: 'resolveComment', input: { id: input.id, resolved: !resolved } }),
@@ -327,8 +344,32 @@ export function registerComments(workspace: WorkspaceDomainService, ports: Knowl
               await ports.domain.transaction((tx) => { tx.table('goal_comment').delete(input.id) })
               return { value: null, patches: [patch(input.id, before.row.rev + 1, 'drop')] }
             }
-            const next = await guard(() => ports.space.deleteComment(input.id, actor.id))
+            const next = await guard(() => ports.space.deleteComment(input.id, spaceActorId(ports, actor)))
             return { value: null, patches: [patch(input.id, commentRev(next), 'drop')] }
+          },
+          inverse: () => {
+            if (before.source === 'goal') {
+              return {
+                action: 'createComment',
+                input: {
+                  id: before.row.id,
+                  on: { kind: before.row.kind ?? 'goal', id: before.row.goalId },
+                  text: before.row.text,
+                  ...before.row.parent === undefined ? {} : { parent: before.row.parent },
+                },
+              }
+            }
+            const onKind: 'doc' | 'task' = ports.space.getPage(before.comment.pageId)?.kind === 'task' ? 'task' : 'doc'
+            const shown = anchorOf(before.comment, ports.domain.table('comment_anchor').get(before.comment.id))
+            return {
+              action: 'createComment',
+              input: {
+                on: { kind: onKind, id: before.comment.pageId },
+                text: before.comment.body,
+                ...shown === undefined ? {} : { anchor: shown.anchor },
+                ...before.comment.parentId === null ? {} : { parent: before.comment.parentId },
+              },
+            }
           },
         }
       },
@@ -344,8 +385,12 @@ export function registerComments(workspace: WorkspaceDomainService, ports: Knowl
           target: { kind: ATTACHMENT_KIND, id: EntityId(on.id), label: on.label },
           text: { key: 'attachment.added', params: { name: input.name, title: on.label } },
           async apply() {
+            const size = input.size ?? (input.content === undefined ? 0 : Buffer.byteLength(input.content, 'utf8'))
             const row: AttachmentRow = {
-              id: input.id ?? `at-${randomUUID()}`, spaceId: actor.spaceId, on: input.on, name: input.name, size: input.size ?? 0, by: actor.id, at: ports.now(), rev: input.id === undefined ? 1 : ports.now(),
+              id: input.id ?? `at-${randomUUID()}`, spaceId: actor.spaceId, on: input.on, name: input.name, size,
+              ...input.content === undefined ? {} : { content: input.content },
+              ...input.mediaType === undefined ? {} : { mediaType: input.mediaType },
+              by: actor.id, at: ports.now(), rev: input.id === undefined ? 1 : ports.now(),
             }
             await ports.domain.transaction((tx) => { tx.table('attachment').put(row.id, row) })
             return { value: { id: row.id }, patches: [attachPatch(row.id, row.rev, 'put')] }
@@ -368,7 +413,14 @@ export function registerComments(workspace: WorkspaceDomainService, ports: Knowl
             await ports.domain.transaction((tx) => { tx.table('attachment').delete(row.id) })
             return { value: null, patches: [attachPatch(row.id, row.rev + 1, 'drop')] }
           },
-          inverse: () => ({ action: 'addAttachment', input: { id: row.id, on: row.on, name: row.name, size: row.size } }),
+          inverse: () => ({
+            action: 'addAttachment',
+            input: {
+              id: row.id, on: row.on, name: row.name, size: row.size,
+              ...row.content === undefined ? {} : { content: row.content },
+              ...row.mediaType === undefined ? {} : { mediaType: row.mediaType },
+            },
+          }),
         }
       },
     } satisfies ActionDefinition<z.infer<typeof idInput>, null>),

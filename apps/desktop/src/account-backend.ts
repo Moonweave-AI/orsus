@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto'
 import WebSocket from 'ws'
 import { parseRemoteStreamServerMessage, REMOTE_STREAM_MUX_PATH } from '@moonweaveai/dsh-api-gateway/stream-protocol'
-import type { AccountAuthIntent, AccountClientMetadata, AccountOAuthProvider, AccountView, SignInAttemptId } from '@moonweaveai/dsh-cantilune-account/types'
+import type { AccountAuthIntent, AccountClientMetadata, AccountOAuthProvider, AccountProviderCapability, AccountView, ConfigureOAuthClientInput, DeviceCodePrompt, SignInAttemptId } from '@moonweaveai/dsh-cantilune-account/types'
 
 /** Authenticated unary caller shared with native onboarding. */
 export type AccountInvoke = (request: { namespace: string; method: string; args: Record<string, unknown> }) => Promise<unknown>
@@ -18,19 +18,22 @@ export function accountView(value: unknown): AccountView {
     || !('topUpUrl' in value.links) || typeof value.links.topUpUrl !== 'string') {
     throw new Error('desktop account: invalid platform links')
   }
-  validateBrowserDestination(value.links.usageUrl)
-  validateBrowserDestination(value.links.topUpUrl)
+  if (value.links.usageUrl !== '') validateBrowserDestination(value.links.usageUrl)
+  if (value.links.topUpUrl !== '') validateBrowserDestination(value.links.topUpUrl)
   const attempt = value.attempt
   if (attempt !== null && (typeof attempt !== 'object' || !('id' in attempt) || typeof attempt.id !== 'string'
     || !('phase' in attempt) || !['initializing', 'waiting-browser', 'exchanging', 'committing', 'succeeded', 'cancelled', 'expired', 'failed'].includes(String(attempt.phase))
+    || ('provider' in attempt && !['google', 'github', 'apple'].includes(String(attempt.provider)))
     || ('authorizeUrl' in attempt && typeof attempt.authorizeUrl !== 'string')
     || ('expiresAt' in attempt && (typeof attempt.expiresAt !== 'number' || !Number.isFinite(attempt.expiresAt)))
-    || ('errorCode' in attempt && !['no-response', 'network', 'protocol', 'expired', 'storage'].includes(String(attempt.errorCode))))) {
+    || ('errorCode' in attempt && !['no-response', 'network', 'protocol', 'expired', 'storage', 'oauth-not-configured'].includes(String(attempt.errorCode))))) {
     throw new Error('desktop account: invalid attempt')
   }
   if (attempt !== null && 'authorizeUrl' in attempt) {
     validateBrowserDestination(String(attempt.authorizeUrl))
   }
+  const deviceCode = attempt !== null && 'deviceCode' in attempt ? parseDeviceCode(attempt.deviceCode) : undefined
+  const providers = 'providers' in value ? parseProviders(value.providers) : undefined
   const retry = 'passwordRetryAfterSeconds' in value ? value.passwordRetryAfterSeconds : undefined
   if (retry !== undefined && (typeof retry !== 'number' || !Number.isSafeInteger(retry) || retry < 1 || retry > 3600)) {
     throw new Error('desktop account: invalid password retry delay')
@@ -43,13 +46,57 @@ export function accountView(value: unknown): AccountView {
     status: parsed.status,
     ...(parsed.expired === true ? { expired: true } : {}),
     ...(retry === undefined ? {} : { passwordRetryAfterSeconds: retry }),
+    ...(providers === undefined ? {} : { providers }),
     links: { usageUrl: parsed.links.usageUrl, topUpUrl: parsed.links.topUpUrl },
     attempt: parsed.attempt === null ? null : {
       id: parsed.attempt.id, phase: parsed.attempt.phase,
+      ...parsed.attempt.provider === undefined ? {} : { provider: parsed.attempt.provider },
       ...parsed.attempt.authorizeUrl === undefined ? {} : { authorizeUrl: parsed.attempt.authorizeUrl },
       ...parsed.attempt.expiresAt === undefined ? {} : { expiresAt: parsed.attempt.expiresAt },
       ...parsed.attempt.errorCode === undefined ? {} : { errorCode: parsed.attempt.errorCode },
+      ...deviceCode === undefined ? {} : { deviceCode },
     },
+  }
+}
+
+function parseDeviceCode(value: unknown): DeviceCodePrompt | undefined {
+  if (value === undefined) return undefined
+  if (typeof value !== 'object' || value === null
+    || !('userCode' in value) || typeof value.userCode !== 'string' || value.userCode.length === 0
+    || !('verificationUri' in value) || typeof value.verificationUri !== 'string'
+    || !('expiresAt' in value) || typeof value.expiresAt !== 'number' || !Number.isFinite(value.expiresAt)) {
+    throw new Error('desktop account: invalid device code')
+  }
+  validateBrowserDestination(value.verificationUri)
+  return { userCode: value.userCode, verificationUri: value.verificationUri, expiresAt: value.expiresAt }
+}
+
+function parseProviders(value: unknown): AccountView['providers'] {
+  if (value === undefined) return undefined
+  if (typeof value !== 'object' || value === null || !('google' in value) || !('github' in value)) {
+    throw new Error('desktop account: invalid provider capabilities')
+  }
+  const apple = 'apple' in value && value.apple !== undefined ? parseProviderCapability(value.apple) : undefined
+  return {
+    google: parseProviderCapability(value.google),
+    github: parseProviderCapability(value.github),
+    ...(apple === undefined ? {} : { apple }),
+  }
+}
+
+function parseProviderCapability(value: unknown): AccountProviderCapability {
+  if (typeof value !== 'object' || value === null
+    || !('mode' in value) || !['broker', 'oauth-pkce', 'device-flow', 'unconfigured'].includes(String(value.mode))
+    || !('configured' in value) || typeof value.configured !== 'boolean') {
+    throw new Error('desktop account: invalid provider capability')
+  }
+  const supportsDeviceFlow = 'supportsDeviceFlow' in value && typeof value.supportsDeviceFlow === 'boolean'
+    ? value.supportsDeviceFlow
+    : undefined
+  return {
+    mode: value.mode as AccountProviderCapability['mode'],
+    configured: value.configured,
+    ...(supportsDeviceFlow === undefined ? {} : { supportsDeviceFlow }),
   }
 }
 
@@ -90,6 +137,16 @@ export interface DesktopAccountBackend {
    * @param intent - create an account or enter one.
    */
   startOAuth(client: AccountClientMetadata, provider: AccountOAuthProvider, intent: AccountAuthIntent): Promise<AccountView>
+  /** @param input - runtime OAuth client credentials to persist on this Host. @returns updated account view. */
+  configureOAuthProvider(input: ConfigureOAuthClientInput): Promise<AccountView>
+  /** @param provider - token issuer. @param token - live access token to verify. @returns updated account view. */
+  signInWithVerifiedToken(provider: 'google' | 'github', token: string): Promise<AccountView>
+  /**
+   * @param provider - provider supporting device authorization.
+   * @param clientId - optional GitHub client id.
+   * @returns updated account view.
+   */
+  startDeviceFlow(provider: 'github', clientId?: string): Promise<AccountView>
   /** @param client - the welcome window identity. @returns the current local display name. */
   profileName(client: AccountClientMetadata): Promise<string>
   /** @param change - display name and optional avatar to save. */
@@ -140,6 +197,9 @@ export function desktopAccountBackend(origin: string, invoke: AccountInvoke, coo
       }
     },
     startOAuth: (client, provider, intent) => call('startOAuth', { client, callbackOrigin: new URL(origin).origin, loginSource: 'desktop', provider, intent }),
+    configureOAuthProvider: input => call('configureOAuthProvider', { input }),
+    signInWithVerifiedToken: (provider, token) => call('signInWithVerifiedToken', { provider, token }),
+    startDeviceFlow: (provider, clientId) => call('startDeviceFlow', { provider, ...(clientId === undefined ? {} : { clientId }) }),
     async profileName(client) {
       const result = await invoke({ namespace: 'account', method: 'getProfile', args: { client } })
       if (typeof result !== 'object' || result === null || !('status' in result) || result.status !== 'ready'

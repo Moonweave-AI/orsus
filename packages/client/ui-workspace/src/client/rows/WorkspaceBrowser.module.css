@@ -4,6 +4,9 @@
   --dsh-session-list-scrollbar-offset: 2px;
   flex: none;
   min-height: 0;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
@@ -59,11 +62,13 @@
   flex: none;
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: 4px;
+  justify-content: flex-start;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
   height: 26px;
   font-size: 12px;
-  padding-left: 4px;
+  padding: 0 4px 0 8px;
   margin-bottom: 4px;
   box-sizing: border-box;
   border-radius: var(--dsw-radius-md);
@@ -73,7 +78,6 @@
 
 .root:not(.rail) .sectionHeader {
   margin-top: 2px;
-  margin-right: -4px;
 }
 
 .sectionLabel {
@@ -84,11 +88,13 @@
   color: inherit;
   font: inherit;
   cursor: pointer;
-  flex: none;
-  max-width: 45%;
+  flex: 0 1 auto;
+  max-width: none;
   min-width: 0;
   overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
+  text-align: left;
   line-height: 20px;
   opacity: 1;
   visibility: visible;
@@ -105,7 +111,7 @@
 
 .sectionLabelHidden {
   max-width: 0;
-  margin-right: -4px;
+  margin-right: -6px;
   opacity: 0;
   transform: translateX(-4px);
   visibility: hidden;
@@ -113,7 +119,7 @@
 }
 
 .searchSlot {
-  flex: 1;
+  flex: 1 0 28px;
   max-width: 28px;
   min-width: 0;
   display: flex;
@@ -127,12 +133,15 @@
 }
 
 .searchSlotExpanded {
+  flex: 1 1 0%;
   max-width: 100%;
+  margin-left: 0;
   padding-left: 0;
 }
 
 .headerActions {
   flex: none;
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -142,6 +151,7 @@
   visibility: visible;
   transition:
     max-width 180ms var(--ds-ease-in-out),
+    margin-left 180ms var(--ds-ease-in-out),
     opacity 120ms var(--ds-ease-in-out),
     transform 180ms var(--ds-ease-in-out),
     visibility 0s linear;
@@ -149,11 +159,12 @@
 
 .headerActionsHidden {
   max-width: 0;
+  margin-left: -6px;
   opacity: 0;
   transform: translateX(4px);
   visibility: hidden;
   pointer-events: none;
-  transition-delay: 0s, 0s, 0s, 180ms;
+  transition-delay: 0s, 0s, 0s, 0s, 180ms;
 }
 
 /* Inline search always fills the room between the title and trailing actions;
@@ -270,7 +281,7 @@
    left anchor so the outer shell can translate the whole region uniformly. */
 .rail .sectionHeader {
   gap: 0;
-  padding-left: 0;
+  padding: 0;
   margin-bottom: 12px;
   justify-content: flex-start;
 }
@@ -315,11 +326,14 @@
 .listArea {
   flex: none;
   min-height: 0;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  margin-left: -4px;
+  margin-left: 0;
   margin-right: 0;
-  padding-left: 4px;
+  padding-left: 0;
   /* Keep the first-boundary drop marker visible beside the section header. */
   overflow: visible;
 }
@@ -334,6 +348,9 @@
 .treeBody {
   flex: none;
   min-height: 0;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   position: relative;
@@ -352,9 +369,12 @@
 .list {
   flex: none;
   min-height: 0;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   overflow: visible;
-  margin-left: -4px;
-  padding-left: 4px;
+  margin-left: 0;
+  padding-left: 0;
   padding-bottom: 12px;
 }
 
@@ -427,6 +447,9 @@
 /* One workspace section: header row + a compact expanded session run. */
 .groupSection {
   position: relative;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .groupSection + .groupSection {
@@ -483,12 +506,18 @@
 
 .sessionOverflowButton {
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   height: 28px;
   border: none;
   border-radius: var(--dsw-radius-sm);
   padding: 0 12px 0 calc(28px + var(--dsh-workspace-indent, 0px));
   background: transparent;
   cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   text-align: left;
   font-size: 12px;
   color: var(--dsw-alias-label-tertiary);

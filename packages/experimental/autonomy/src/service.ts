@@ -4,7 +4,7 @@
  */
 
 import type { Agent } from '@moonweaveai/dsh-agent'
-import type { Session, SessionEvent, SessionSeq } from '@moonweaveai/dsh-session'
+import type { Session, SessionEvent, SessionId, SessionSeq } from '@moonweaveai/dsh-session'
 import type { ToolDefinition, ToolEffect } from '@moonweaveai/dsh-tools'
 import type { UserMessage } from '@moonweaveai/dsh-llm'
 import type { Charter, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
@@ -89,6 +89,7 @@ export class AutonomyServiceImpl implements AutonomyService {
    * defaults to never, so only {@link noteInput} lifts it.
    * @param historyUnverified - whether the Session log holds any unverified input, or cannot show that it
    * holds none; such a Session is never verified by a prompt again.
+   * @param getSession - optional live Session reader used to walk `header.parentSession` for inherited trust.
    */
   constructor(
     mergeDeployPatterns: readonly string[],
@@ -96,6 +97,7 @@ export class AutonomyServiceImpl implements AutonomyService {
     private readonly capOf: (resident: ResidentId) => AutonomyCapRecord | undefined = () => undefined,
     private readonly verifies: (session: Session) => boolean = () => false,
     private readonly historyUnverified: (session: Session) => boolean = () => true,
+    private readonly getSession: (id: SessionId) => Session | undefined = () => undefined,
   ) {
     this.classifier = new ActionClassifier(mergeDeployPatterns)
   }
@@ -166,10 +168,11 @@ export class AutonomyServiceImpl implements AutonomyService {
   observeSessionEvent(session: Session, event: SessionEvent): void {
     if (event.type === 'turn/start') {
       const pending = this.pendingLimits.get(session)
+      const inheritedVerified = session.header.parentSession !== undefined && this.hasVerifiedAncestor(session)
       this.sessions.set(session, {
         token: Symbol() as AutonomyTurnToken,
         observedSeq: event.seq,
-        verified: false,
+        verified: inheritedVerified,
         byPrompt: false,
         tainted: false,
         authority: Symbol(),
@@ -203,6 +206,13 @@ export class AutonomyServiceImpl implements AutonomyService {
    */
   private observeInput(session: Session, state: SessionAutonomy, message: UserMessage): void {
     if (!this.verifies(session)) return
+    const source: { readonly kind: string; readonly verdict?: unknown } = message.source
+    if (source.kind === 'inbox_decision' && source.verdict === 'approved') {
+      if (!state.tainted && !state.verified && !this.historyUnverified(session)) {
+        this.sessions.set(session, { ...state, verified: true, byPrompt: true, authority: Symbol() })
+      }
+      return
+    }
     const trust = inputTrustOf(message)
     if (trust === 'internal') return
     if (trust === 'untrusted') {
@@ -213,6 +223,26 @@ export class AutonomyServiceImpl implements AutonomyService {
     } else if (!state.tainted && !state.verified && !this.historyUnverified(session)) {
       this.sessions.set(session, { ...state, verified: true, byPrompt: true, authority: Symbol() })
     }
+  }
+
+  /** Whether any live ancestor along `header.parentSession` currently holds verified turn trust. */
+  private hasVerifiedAncestor(session: Session): boolean {
+    const visited = new Set<SessionId>([session.id])
+    let current: Session | undefined = session
+    while (current !== undefined) {
+      const parentId = current.header.parentSession
+      if (parentId === undefined || visited.has(parentId)) return false
+      visited.add(parentId)
+      const parent = this.getSession(parentId)
+      if (parent === undefined || !this.isLive(parent)) return false
+      const parentState = this.sessions.get(parent)
+      if (parentState?.tainted === true) return false
+      if (parentState?.verified === true && !(parentState.byPrompt && this.historyUnverified(parent))) {
+        return true
+      }
+      current = parent
+    }
+    return false
   }
 
   /** Whether the trigger budget of the Session is used up. Exhausted budgets allow no further action. */
@@ -340,7 +370,10 @@ export class AutonomyServiceImpl implements AutonomyService {
   ): AutonomyEvaluation {
     const state = this.current(agent.session)
     const turn = state?.limits
-    const untrusted = state?.verified !== true || (state.byPrompt && this.historyUnverified(agent.session))
+    const ownVerified = state?.verified === true && !(state.byPrompt && this.historyUnverified(agent.session))
+    const inheritedVerified = !ownVerified && state !== null && state?.tainted !== true
+      && agent.session.header.parentSession !== undefined && this.hasVerifiedAncestor(agent.session)
+    const untrusted = !ownVerified && !inheritedVerified
     const charterLevel = charter.autonomy[actionClass]
     const capLevel = this.capOf(charter.residentId)?.level
     return {

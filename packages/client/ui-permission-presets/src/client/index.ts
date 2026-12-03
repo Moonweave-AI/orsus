@@ -105,6 +105,32 @@ function optionsOf(
     }))
 }
 
+interface OptionalWorkspaceStoreSync {
+  all(kind: string): readonly { readonly id: string; readonly sessionId?: string; readonly agent?: string }[]
+  act(name: string, input: Readonly<Record<string, unknown>>): Promise<unknown>
+}
+
+function presetToAutonomyMode(preset: string): 'ask' | 'auto' | 'full' | undefined {
+  switch (preset) {
+    case 'read-only': return 'ask'
+    case 'workspace-write':
+    case 'auto-review':
+    case 'auto': return 'auto'
+    case 'danger-full-access': return 'full'
+    default: return undefined
+  }
+}
+
+function syncBoundAgentAutonomy(ctx: ClientContext, sessionId: SessionId, preset: string): void {
+  const mode = presetToAutonomyMode(preset)
+  if (mode === undefined) return
+  const store = ctx.get('workspaceStore' as never) as Partial<OptionalWorkspaceStoreSync> | undefined
+  if (store === undefined || typeof store.all !== 'function' || typeof store.act !== 'function') return
+  const workSession = store.all('session').find(item => item.sessionId === sessionId || item.id === sessionId)
+  if (workSession?.agent === undefined) return
+  void store.act('setAutonomy', { agent: workSession.agent, autonomy: mode }).catch(() => undefined)
+}
+
 /**
  * Client plugin body: register the /permission popup picker over the
  * permissions projection.
@@ -128,6 +154,7 @@ export function apply(ctx: ClientContext): void {
       throw new Error(`permission switch failed: ${result.error.code}: ${result.error.message}`)
     }
     if (!result.value.matched) throw new Error('the host offers no /permission command')
+    syncBoundAgentAutonomy(ctx, sessionId, preset)
     return true
   }
 

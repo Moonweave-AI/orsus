@@ -1,0 +1,1038 @@
+/* oxlint-disable typescript/no-non-null-assertion -- Each assertion follows a lookup already validated. */
+/* oxlint-disable @stylistic/max-len -- Action definitions stay compact for readability. */
+/**
+ * Database doc rows, views, and schema actions on the `doc` kind: `createDbRow`, `updateDbRow`, `deleteDbRows`,
+ * `duplicateDbRow`, `saveDbViews`, and `importDbCsv`.
+ * @module @moonweaveai/dsh-experimental-workspace-knowledge/db
+ */
+
+import { randomUUID } from 'node:crypto'
+import { z } from 'zod'
+import {
+  EntityId, WorkspaceActionInvalid,
+  type ActionDefinition, type EntityPatch, type WorkspaceActor, type WorkspaceDomainService,
+} from '@moonweaveai/dsh-experimental-workspace-domain'
+import { guard, requireAction, spaceActorId, type KnowledgePorts } from './ports.ts'
+import {
+  DB_PROP_TYPES, DB_ROW_RISKS, DB_ROW_STATUSES, DB_VIEW_KINDS, dbCellValueSchema,
+  type DbCellValue, type DbPropertyRecord, type DbRowRecord, type DbViewRecord, type DocDbRow, type DocMetaRow,
+} from './schema.ts'
+
+const DOC_KIND = 'doc'
+
+type Page = NonNullable<ReturnType<KnowledgePorts['space']['getPage']>>
+
+/** Default views created for a database doc that has not saved custom views yet. */
+export const DEFAULT_DB_VIEWS: readonly DbViewRecord[] = [
+  { id: 'v-table', name: 'Table', kind: 'table' },
+  { id: 'v-board', name: 'Board', kind: 'board' },
+  { id: 'v-gallery', name: 'Gallery', kind: 'gallery' },
+  { id: 'v-calendar', name: 'Calendar', kind: 'calendar' },
+]
+
+/** Default schema columns created for a database doc. */
+export const DEFAULT_DB_SCHEMA: readonly DbPropertyRecord[] = [
+  { id: 'name', name: 'Name', type: 'text', show: true, locked: true },
+  { id: 'status', name: 'Status', type: 'select', show: true },
+  { id: 'owner', name: 'Owner', type: 'person', show: true },
+  { id: 'date', name: 'Target', type: 'date', show: true },
+  { id: 'area', name: 'Area', type: 'multi', show: true },
+  { id: 'risk', name: 'Risk', type: 'select', show: true },
+]
+
+/** Projected database payload embedded on `DocEntity.db`. */
+export interface DocDbPayload {
+  readonly views: readonly DbViewRecord[]
+  readonly schema: readonly DbPropertyRecord[]
+  readonly rows: readonly DbRowRecord[]
+}
+
+type JsonVal = string | number | boolean | null | JsonVal[] | { [key: string]: JsonVal }
+type JsonRecord = { [key: string]: JsonVal }
+
+function cloneDbValues(values: DbRowRecord['values']): Record<string, DbCellValue> | undefined {
+  if (values === undefined) return undefined
+  const out: Record<string, DbCellValue> = {}
+  for (const [key, val] of Object.entries(values)) {
+    out[key] = Array.isArray(val) ? [...val] : val
+  }
+  return Object.keys(out).length === 0 ? undefined : out
+}
+
+function mergeDbValues(
+  existing: DbRowRecord['values'],
+  patch: Readonly<Record<string, DbCellValue | null>> | undefined,
+): Record<string, DbCellValue> | undefined {
+  if (patch === undefined) return cloneDbValues(existing)
+  const next: Record<string, DbCellValue> = { ...(cloneDbValues(existing) ?? {}) }
+  for (const [key, val] of Object.entries(patch)) {
+    if (val === null) Reflect.deleteProperty(next, key)
+    else next[key] = Array.isArray(val) ? [...val] : val
+  }
+  return Object.keys(next).length === 0 ? undefined : next
+}
+
+function cleanSchemaCol(col: DbPropertyRecord): DbPropertyRecord {
+  return {
+    id: col.id,
+    name: col.name,
+    type: col.type,
+    show: col.show,
+    ...(col.locked === undefined ? {} : { locked: col.locked }),
+    ...(col.options === undefined ? {} : { options: [...col.options] }),
+  }
+}
+
+function toJsonSchemaCol(col: DbPropertyRecord): JsonRecord {
+  const cleaned = cleanSchemaCol(col)
+  const out: JsonRecord = { id: cleaned.id, name: cleaned.name, type: cleaned.type, show: cleaned.show }
+  if (cleaned.locked !== undefined) out['locked'] = cleaned.locked
+  if (cleaned.options !== undefined) out['options'] = cleaned.options
+  return out
+}
+
+function toJsonDbRow(row: DbRowRecord): JsonRecord {
+  const values = cloneDbValues(row.values)
+  return {
+    id: row.id,
+    title: row.title,
+    status: row.status,
+    owner: row.owner,
+    date: row.date,
+    ...(row.endDate === undefined ? {} : { endDate: row.endDate }),
+    area: [...row.area],
+    risk: row.risk,
+    ...(row.note === undefined ? {} : { note: row.note }),
+    ...(row.task === undefined ? {} : { task: row.task }),
+    ...(row.hue === undefined ? {} : { hue: row.hue }),
+    ...(row.cover === undefined ? {} : { cover: row.cover }),
+    ...(row.icon === undefined ? {} : { icon: row.icon }),
+    ...(row.rowPageId === undefined ? {} : { rowPageId: row.rowPageId }),
+    ...(values === undefined ? {} : { values }),
+  }
+}
+
+function normalizeDocStatusToDb(status: NonNullable<DocMetaRow['status']>): DbRowRecord['status'] {
+  switch (status) {
+    case 'draft':
+    case 'todo':
+      return 'todo'
+    case 'active':
+    case 'progress':
+      return 'progress'
+    case 'archived':
+    case 'done':
+      return 'done'
+  }
+}
+
+function isDocStatus(status: DbRowRecord['status']): status is 'todo' | 'progress' | 'done' {
+  return status === 'todo' || status === 'progress' || status === 'done'
+}
+
+/** Mode describing how database rows referencing one or more Space pages should be synchronized. */
+export type DbRowSyncAction =
+  | {
+    readonly kind: 'patch'
+    readonly title?: string
+    readonly icon?: string | null
+    readonly status?: DocMetaRow['status'] | null
+    readonly owner?: string | null
+    readonly cover?: string | null
+  }
+  | { readonly kind: 'touch' }
+  | { readonly kind: 'remove' }
+
+/**
+ * Serialize a live-projected database payload as a plain JSON object without `undefined` fields for `WorkspaceEntity` projection.
+ * @param ports - Host services.
+ * @param pageId - Database doc id.
+ * @returns JSON-safe `{ views, schema, rows }`.
+ */
+export function readDocDbJson(ports: KnowledgePorts, pageId: string): JsonRecord {
+  const payload = readDocDb(ports, pageId)
+  return {
+    views: payload.views.map(view => ({ id: view.id, name: view.name, kind: view.kind })),
+    schema: payload.schema.map(toJsonSchemaCol),
+    rows: payload.rows.map(toJsonDbRow),
+  }
+}
+
+/**
+ * Read the raw persisted database payload of a database doc without live linked-page projection,
+ * falling back to default views and schema.
+ * @param ports - Host services.
+ * @param pageId - Database doc id.
+ * @returns stored views, schema, and rows including rows whose linked page is currently trashed.
+ */
+export function readStoredDocDb(ports: KnowledgePorts, pageId: string): DocDbPayload {
+  const stored = ports.domain.table('doc_db').get(pageId)
+  if (stored !== undefined) return { views: stored.views, schema: stored.schema, rows: stored.rows }
+  return { views: [...DEFAULT_DB_VIEWS], schema: [...DEFAULT_DB_SCHEMA], rows: [] }
+}
+
+function projectRowWithLinkedPage(ports: KnowledgePorts, row: DbRowRecord, linked: Page): DbRowRecord {
+  const meta = ports.domain.table('doc_meta').get(linked.id)
+  const nextIcon = linked.icon ?? row.icon
+  const nextCover = meta?.cover ?? row.cover
+  const nextOwner = meta?.owner ?? row.owner
+  const nextStatus = meta?.status !== undefined && row.status !== 'review' && row.status !== 'blocked'
+    ? normalizeDocStatusToDb(meta.status)
+    : row.status
+  const { icon: _prevIcon, cover: _prevCover, ...restRow } = row
+  return {
+    ...restRow,
+    title: linked.title,
+    status: nextStatus,
+    owner: nextOwner,
+    rowPageId: linked.id,
+    ...(nextIcon === undefined ? {} : { icon: nextIcon }),
+    ...(nextCover === undefined ? {} : { cover: nextCover }),
+  }
+}
+
+function unclaimedActiveChildren(ports: KnowledgePorts, dbPage: Page | undefined, rows: readonly DbRowRecord[]): Page[] {
+  if (dbPage === undefined) return []
+  const claimed = new Set<string>()
+  for (const row of rows) {
+    if (row.rowPageId !== undefined) claimed.add(row.rowPageId)
+  }
+  return ports.space.listPages(dbPage.spaceId)
+    .filter(page => page.parentId === dbPage.id && page.lifecycle === 'active' && !claimed.has(page.id))
+    .sort((left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt) || left.id.localeCompare(right.id))
+}
+
+function takeMatchingChild(children: Page[], title: string): Page | undefined {
+  if (children.length === 0) return undefined
+  const trimmed = title.trim()
+  const exactIdx = trimmed === '' ? -1 : children.findIndex(child => child.title.trim() === trimmed)
+  const index = exactIdx >= 0 ? exactIdx : 0
+  return children.splice(index, 1)[0]
+}
+
+/**
+ * Read the live-projected database payload of a database doc, omitting rows whose linked page is trashed
+ * or purged and overlaying live page title, icon, and compatible metadata. Rows without a persisted
+ * `rowPageId` match unclaimed active child pages of the database so legacy rows stay synchronized.
+ * @param ports - Host services.
+ * @param pageId - Database doc id.
+ * @returns views, schema, and live-projected rows.
+ */
+export function readDocDb(ports: KnowledgePorts, pageId: string): DocDbPayload {
+  const stored = readStoredDocDb(ports, pageId)
+  const dbPage = ports.space.getPage(pageId)
+  const orphanChildren = unclaimedActiveChildren(ports, dbPage, stored.rows)
+  const rows: DbRowRecord[] = []
+  for (const row of stored.rows) {
+    if (row.rowPageId === undefined) {
+      const matched = takeMatchingChild(orphanChildren, row.title)
+      rows.push(matched === undefined ? row : projectRowWithLinkedPage(ports, row, matched))
+      continue
+    }
+    const linked = ports.space.getPage(row.rowPageId)
+    if (linked === undefined || (dbPage !== undefined && linked.spaceId !== dbPage.spaceId)) {
+      rows.push(row)
+      continue
+    }
+    if (linked.lifecycle !== 'active') continue
+    rows.push(projectRowWithLinkedPage(ports, row, linked))
+  }
+  return { views: stored.views, schema: stored.schema, rows }
+}
+
+function ownDbDoc(ports: KnowledgePorts, id: string, actor: WorkspaceActor): Page {
+  const page = ports.space.getPage(id)
+  if (page === undefined || page.spaceId !== actor.spaceId || page.lifecycle === 'purged' || page.organizationRole !== 'database') {
+    throw new WorkspaceActionInvalid({ key: 'doc.not-found' })
+  }
+  requireAction(ports, id, actor, 'write')
+  return page
+}
+
+function nextDbRev(ports: KnowledgePorts, page: Page): number {
+  const base = Math.max(1, Date.parse(page.updatedAt))
+  const metaRev = ports.domain.table('doc_meta').get(page.id)?.rev ?? 0
+  const db = ports.domain.table('doc_db').get(page.id)
+  let highest = Math.max(base, metaRev, db?.rev ?? 0)
+  if (db !== undefined) {
+    for (const row of db.rows) {
+      if (row.rowPageId === undefined) continue
+      const linked = ports.space.getPage(row.rowPageId)
+      if (linked === undefined || linked.spaceId !== page.spaceId) continue
+      const linkedMeta = ports.domain.table('doc_meta').get(linked.id)
+      highest = Math.max(highest, Math.max(1, Date.parse(linked.updatedAt)), linkedMeta?.rev ?? 0)
+    }
+  }
+  return highest + 1
+}
+
+function dbPatch(id: string, rev: number): EntityPatch {
+  return { kind: DOC_KIND, id: EntityId(id), rev, op: 'put' }
+}
+
+async function saveDocDb(
+  ports: KnowledgePorts,
+  page: Page,
+  actor: WorkspaceActor,
+  next: { readonly views: readonly DbViewRecord[]; readonly schema: readonly DbPropertyRecord[]; readonly rows: readonly DbRowRecord[] },
+): Promise<number> {
+  const rev = nextDbRev(ports, page)
+  await ports.domain.transaction((tx) => {
+    const record: DocDbRow = {
+      pageId: page.id,
+      spaceId: actor.spaceId,
+      views: [...next.views],
+      schema: [...next.schema],
+      rows: [...next.rows],
+      rev,
+    }
+    tx.table('doc_db').put(page.id, record)
+  })
+  return rev
+}
+
+/**
+ * Synchronize database rows across a Space whenever one or more linked Space pages are renamed, re-iconed,
+ * have metadata changed, are trashed/restored, or are purged.
+ * @param ports - Host services.
+ * @param spaceId - Space containing the databases and linked pages.
+ * @param pageIds - Linked page ids that changed.
+ * @param action - Row synchronization action (`patch`, `touch`, or `remove`).
+ * @returns entity patches for every affected database doc.
+ */
+export async function syncDatabaseRowsForPages(
+  ports: KnowledgePorts,
+  spaceId: string,
+  pageIds: readonly string[],
+  action: DbRowSyncAction,
+): Promise<EntityPatch[]> {
+  if (pageIds.length === 0) return []
+  const targetSet = new Set(pageIds)
+  const updates: { readonly record: DocDbRow; readonly patch: EntityPatch }[] = []
+
+  for (const [, stored] of ports.domain.table('doc_db').entries()) {
+    if (stored.spaceId !== spaceId) continue
+    const dbPage = ports.space.getPage(stored.pageId)
+    if (dbPage === undefined || dbPage.spaceId !== spaceId || dbPage.lifecycle === 'purged') continue
+
+    // Resolve any legacy orphan rows whose backing child page lives under this database.
+    const orphanChildren = unclaimedActiveChildren(ports, dbPage, stored.rows)
+    const orphanTargets = pageIds
+      .map(id => ports.space.getPage(id))
+      .filter((candidate): candidate is Page => candidate !== undefined && candidate.spaceId === spaceId && candidate.parentId === stored.pageId)
+    const resolvedRows = stored.rows.map((row) => {
+      if (row.rowPageId !== undefined) return row
+      const matched = takeMatchingChild(orphanChildren, row.title)
+        ?? orphanTargets.find(candidate => !stored.rows.some(other => other.rowPageId === candidate.id))
+      return matched !== undefined && targetSet.has(matched.id) ? { ...row, rowPageId: matched.id } : row
+    })
+
+    if (!resolvedRows.some(row => row.rowPageId !== undefined && targetSet.has(row.rowPageId))) continue
+
+    let nextRows: DbRowRecord[]
+    if (action.kind === 'remove') {
+      nextRows = resolvedRows.filter(row => row.rowPageId === undefined || !targetSet.has(row.rowPageId))
+    } else if (action.kind === 'touch') {
+      nextRows = [...resolvedRows]
+    } else {
+      nextRows = resolvedRows.map((row) => {
+        if (row.rowPageId === undefined || !targetSet.has(row.rowPageId)) return row
+        const next: DbRowRecord = { ...row }
+        if (action.title !== undefined) next.title = action.title
+        if (action.icon !== undefined) {
+          if (action.icon === null) delete next.icon
+          else next.icon = action.icon
+        }
+        if (action.status !== undefined && action.status !== null) {
+          next.status = normalizeDocStatusToDb(action.status)
+        }
+        if (action.owner !== undefined) {
+          next.owner = action.owner ?? ''
+        }
+        if (action.cover !== undefined) {
+          if (action.cover === null) delete next.cover
+          else next.cover = action.cover
+        }
+        return next
+      })
+    }
+
+    const rev = nextDbRev(ports, dbPage)
+    updates.push({
+      record: { ...stored, rows: nextRows, rev },
+      patch: dbPatch(dbPage.id, rev),
+    })
+  }
+
+  if (updates.length === 0) return []
+  await ports.domain.transaction((tx) => {
+    for (const { record } of updates) tx.table('doc_db').put(record.pageId, record)
+  })
+  return updates.map(u => u.patch)
+}
+
+/**
+ * Append a linked database row for a newly created child page whose parent is a database doc.
+ * @param ports - Host services.
+ * @param dbPage - Parent database page.
+ * @param childPage - Newly created child page.
+ * @param actor - Acting principal.
+ * @returns entity patch for the updated database doc.
+ */
+export async function appendLinkedDbRow(
+  ports: KnowledgePorts,
+  dbPage: Page,
+  childPage: Page,
+  actor: WorkspaceActor,
+): Promise<EntityPatch> {
+  const current = readStoredDocDb(ports, dbPage.id)
+  if (current.rows.some(row => row.rowPageId === childPage.id)) {
+    const existingRev = ports.domain.table('doc_db').get(dbPage.id)?.rev ?? Math.max(1, Date.parse(dbPage.updatedAt))
+    return dbPatch(dbPage.id, existingRev)
+  }
+  const today = new Date(ports.now()).toISOString().slice(0, 10)
+  const row: DbRowRecord = {
+    id: `r-${randomUUID().slice(0, 8)}`,
+    title: childPage.title,
+    status: 'todo',
+    owner: actor.id,
+    date: today,
+    area: [],
+    risk: 'low',
+    ...(childPage.icon === null ? {} : { icon: childPage.icon }),
+    rowPageId: childPage.id,
+  }
+  const rev = await saveDocDb(ports, dbPage, actor, { ...current, rows: [...current.rows, row] })
+  return dbPatch(dbPage.id, rev)
+}
+
+/**
+ * Reconcile persisted `doc_db` rows for every active database in `spaceId` against direct `SpaceRegistry`
+ * page mutations (for example pages created, renamed, re-iconed, or purged through `canti_content_*` tools).
+ * Performs no writes when every row is already synchronized.
+ * @param ports - Host services.
+ * @param spaceId - Space whose databases should be checked.
+ * @returns entity patches for every database doc whose stored rows changed.
+ */
+export async function reconcileSpaceDatabasesFromLedger(
+  ports: KnowledgePorts,
+  spaceId: string,
+): Promise<EntityPatch[]> {
+  const pages = ports.space.listPages(spaceId)
+  const dbPages = pages.filter(page => page.lifecycle === 'active' && page.organizationRole === 'database')
+  if (dbPages.length === 0) return []
+
+  const today = new Date(ports.now()).toISOString().slice(0, 10)
+  const updates: { readonly record: DocDbRow; readonly patch: EntityPatch }[] = []
+
+  for (const dbPage of dbPages) {
+    const stored = ports.domain.table('doc_db').get(dbPage.id)
+    const base = stored !== undefined
+      ? { views: stored.views, schema: stored.schema, rows: stored.rows }
+      : { views: [...DEFAULT_DB_VIEWS], schema: [...DEFAULT_DB_SCHEMA], rows: [] as DbRowRecord[] }
+
+    let changed = false
+    const nextRows: DbRowRecord[] = []
+    for (const row of base.rows) {
+      if (row.rowPageId === undefined) {
+        nextRows.push(row)
+        continue
+      }
+      const linked = ports.space.getPage(row.rowPageId)
+      if (linked === undefined || linked.spaceId !== spaceId || linked.lifecycle === 'purged') {
+        changed = true
+        continue
+      }
+      if (linked.lifecycle === 'active') {
+        const expectedIcon = linked.icon ?? row.icon
+        if (row.title !== linked.title || row.icon !== expectedIcon) {
+          const { icon: _prevIcon, ...restRow } = row
+          nextRows.push({
+            ...restRow,
+            title: linked.title,
+            ...(expectedIcon === undefined ? {} : { icon: expectedIcon }),
+          })
+          changed = true
+          continue
+        }
+      }
+      nextRows.push(row)
+    }
+
+    const claimed = new Set<string>()
+    for (const row of nextRows) {
+      if (row.rowPageId !== undefined) claimed.add(row.rowPageId)
+    }
+    const unclaimed = pages
+      .filter(page => page.parentId === dbPage.id && page.lifecycle === 'active' && page.kind === 'content' && !claimed.has(page.id))
+      .sort((left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt) || left.id.localeCompare(right.id))
+
+    if (unclaimed.length > 0) {
+      for (let index = 0; index < nextRows.length && unclaimed.length > 0; index += 1) {
+        const row = nextRows[index]!
+        if (row.rowPageId !== undefined) continue
+        const matched = takeMatchingChild(unclaimed, row.title)
+        if (matched === undefined) continue
+        const expectedIcon = matched.icon ?? row.icon
+        const { icon: _prevIcon, ...restRow } = row
+        nextRows[index] = {
+          ...restRow,
+          title: matched.title,
+          rowPageId: matched.id,
+          ...(expectedIcon === undefined ? {} : { icon: expectedIcon }),
+        }
+        claimed.add(matched.id)
+        changed = true
+      }
+      for (const child of unclaimed) {
+        if (claimed.has(child.id)) continue
+        nextRows.push({
+          id: `r-${randomUUID().slice(0, 8)}`,
+          title: child.title,
+          status: 'todo',
+          owner: child.createdBy ?? '',
+          date: today,
+          area: [],
+          risk: 'low',
+          ...(child.icon === null ? {} : { icon: child.icon }),
+          rowPageId: child.id,
+        })
+        claimed.add(child.id)
+        changed = true
+      }
+    }
+
+    if (!changed) continue
+    const rev = nextDbRev(ports, dbPage)
+    updates.push({
+      record: {
+        pageId: dbPage.id,
+        spaceId,
+        views: [...base.views],
+        schema: [...base.schema],
+        rows: nextRows,
+        rev,
+      },
+      patch: dbPatch(dbPage.id, rev),
+    })
+  }
+
+  if (updates.length === 0) return []
+  await ports.domain.transaction((tx) => {
+    for (const { record } of updates) tx.table('doc_db').put(record.pageId, record)
+  })
+  return updates.map(item => item.patch)
+}
+
+const dbValuesInput = z.record(z.string().min(1), dbCellValueSchema).optional()
+const dbValuesPatchInput = z.record(z.string().min(1), dbCellValueSchema.nullable()).optional()
+
+const createDbRowInput = z.object({
+  docId: z.string().min(1),
+  id: z.string().min(1).optional(),
+  title: z.string().optional(),
+  status: z.enum(DB_ROW_STATUSES).optional(),
+  owner: z.string().optional(),
+  date: z.string().optional(),
+  endDate: z.string().optional(),
+  area: z.array(z.string()).optional(),
+  risk: z.enum(DB_ROW_RISKS).optional(),
+  note: z.string().optional(),
+  task: z.string().optional(),
+  hue: z.number().int().min(0).max(360).optional(),
+  cover: z.string().optional(),
+  icon: z.string().optional(),
+  rowPageId: z.string().min(1).optional(),
+  values: dbValuesInput,
+})
+
+const updateDbRowInput = z.object({
+  docId: z.string().min(1),
+  rowId: z.string().min(1),
+  patch: z.object({
+    title: z.string().optional(),
+    status: z.enum(DB_ROW_STATUSES).optional(),
+    owner: z.string().optional(),
+    date: z.string().optional(),
+    endDate: z.string().optional(),
+    area: z.array(z.string()).optional(),
+    risk: z.enum(DB_ROW_RISKS).optional(),
+    note: z.string().optional(),
+    task: z.string().optional(),
+    hue: z.number().int().min(0).max(360).optional(),
+    cover: z.string().optional(),
+    icon: z.string().optional(),
+    rowPageId: z.string().min(1).optional(),
+    values: dbValuesPatchInput,
+  }),
+})
+
+const openDbRowPageInput = z.object({
+  docId: z.string().min(1),
+  rowId: z.string().min(1),
+})
+
+const deleteDbRowsInput = z.object({
+  docId: z.string().min(1),
+  rowIds: z.array(z.string().min(1)).min(1),
+})
+
+const duplicateDbRowInput = z.object({
+  docId: z.string().min(1),
+  rowId: z.string().min(1),
+  suffix: z.string().optional(),
+})
+
+const saveDbViewsInput = z.object({
+  docId: z.string().min(1),
+  views: z.array(z.object({
+    id: z.string().min(1),
+    name: z.string().min(1),
+    kind: z.enum(DB_VIEW_KINDS),
+  })).min(1).optional(),
+  schema: z.array(z.object({
+    id: z.string().min(1),
+    name: z.string().min(1),
+    type: z.enum(DB_PROP_TYPES),
+    show: z.boolean(),
+    locked: z.boolean().optional(),
+    options: z.array(z.string().min(1)).optional(),
+  })).min(1).optional(),
+})
+
+const importDbCsvInput = z.object({
+  docId: z.string().min(1),
+  rows: z.array(z.object({
+    id: z.string().min(1).optional(),
+    title: z.string(),
+    status: z.enum(DB_ROW_STATUSES).optional(),
+    owner: z.string().optional(),
+    date: z.string().optional(),
+    endDate: z.string().optional(),
+    area: z.array(z.string()).optional(),
+    risk: z.enum(DB_ROW_RISKS).optional(),
+    note: z.string().optional(),
+    task: z.string().optional(),
+    hue: z.number().int().min(0).max(360).optional(),
+    cover: z.string().optional(),
+    icon: z.string().optional(),
+    rowPageId: z.string().min(1).optional(),
+    values: dbValuesInput,
+  })),
+})
+
+/**
+ * Register database row and view actions on `workspace`.
+ * @param workspace - Workspace domain service.
+ * @param ports - Host services.
+ * @returns one disposer that removes every database action registration.
+ */
+export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePorts): () => void {
+  const target = (page: Page) => ({ kind: DOC_KIND, id: EntityId(page.id), label: page.title })
+  const disposers = [
+    workspace.registerAction('createDbRow', {
+      authority: 'routine',
+      input: createDbRowInput,
+      plan(input, actor) {
+        const page = ownDbDoc(ports, input.docId, actor)
+        const rowId = input.id ?? `r-${randomUUID().slice(0, 8)}`
+        return {
+          target: target(page),
+          text: { key: 'doc.db-row-created', params: { title: input.title ?? 'Untitled' } },
+          async apply() {
+            const current = readStoredDocDb(ports, page.id)
+            const today = new Date(ports.now()).toISOString().slice(0, 10)
+            const values = cloneDbValues(input.values)
+            const row: DbRowRecord = {
+              id: rowId,
+              title: input.title ?? 'Untitled',
+              status: input.status ?? 'todo',
+              owner: input.owner ?? actor.id,
+              date: input.date ?? today,
+              ...(input.endDate === undefined ? {} : { endDate: input.endDate }),
+              area: input.area ?? [],
+              risk: input.risk ?? 'low',
+              ...(input.note === undefined ? {} : { note: input.note }),
+              ...(input.task === undefined ? {} : { task: input.task }),
+              ...(input.hue === undefined ? {} : { hue: input.hue }),
+              ...(input.cover === undefined ? {} : { cover: input.cover }),
+              ...(input.icon === undefined ? {} : { icon: input.icon }),
+              ...(input.rowPageId === undefined ? {} : { rowPageId: input.rowPageId }),
+              ...(values === undefined ? {} : { values }),
+            }
+            const rev = await saveDocDb(ports, page, actor, { ...current, rows: [...current.rows, row] })
+            return { value: { id: rowId }, patches: [dbPatch(page.id, rev)] }
+          },
+          inverse: outcome => ({ action: 'deleteDbRows', input: { docId: page.id, rowIds: [outcome.value.id] } }),
+        }
+      },
+    } satisfies ActionDefinition<z.infer<typeof createDbRowInput>, { id: string }>),
+
+    workspace.registerAction('updateDbRow', {
+      authority: 'routine',
+      input: updateDbRowInput,
+      plan(input, actor) {
+        const page = ownDbDoc(ports, input.docId, actor)
+        const current = readStoredDocDb(ports, page.id)
+        const prior = current.rows.find(row => row.id === input.rowId)
+        if (prior === undefined) throw new WorkspaceActionInvalid({ key: 'doc.not-found' })
+        const inverseValues: Record<string, DbCellValue | null> | undefined = input.patch.values === undefined
+          ? undefined
+          : Object.fromEntries(
+            Object.keys(input.patch.values).map((key) => {
+              const prev = prior.values?.[key]
+              return [key, prev === undefined ? null : Array.isArray(prev) ? [...prev] : prev]
+            }),
+          )
+        return {
+          target: target(page),
+          text: { key: 'doc.db-row-updated', params: { title: input.patch.title ?? prior.title } },
+          async apply() {
+            const latest = readStoredDocDb(ports, page.id)
+            const p = input.patch
+            const orphanChildren = unclaimedActiveChildren(ports, page, latest.rows)
+            let updatedRow: DbRowRecord | undefined
+            let createdLinkedPageId: string | undefined
+            const rows = await Promise.all(latest.rows.map(async (row) => {
+              if (row.id !== input.rowId) return row
+              const nextValues = mergeDbValues(row.values, p.values)
+              const { values: _prevValues, ...restRow } = row
+              let resolvedRowPageId = p.rowPageId ?? row.rowPageId
+              if (resolvedRowPageId === undefined) {
+                const matchedChild = takeMatchingChild(orphanChildren, row.title)
+                if (matchedChild !== undefined) {
+                  resolvedRowPageId = matchedChild.id
+                } else if (p.title !== undefined && p.title.trim() !== '') {
+                  const created = await guard(() => ports.space.createPage({
+                    spaceId: actor.spaceId,
+                    title: p.title!.trim(),
+                    parentId: page.id,
+                    actorId: spaceActorId(ports, actor),
+                    requestId: randomUUID(),
+                    kind: 'content',
+                    bodyKind: 'prose',
+                    mediaType: 'text/markdown',
+                    text: (p.note ?? row.note) ? `${p.note ?? row.note}\n` : '',
+                  }))
+                  resolvedRowPageId = created.page.id
+                  createdLinkedPageId = created.page.id
+                }
+              }
+              const nextRow: DbRowRecord = {
+                ...restRow,
+                ...(p.title === undefined ? {} : { title: p.title }),
+                ...(p.status === undefined ? {} : { status: p.status }),
+                ...(p.owner === undefined ? {} : { owner: p.owner }),
+                ...(p.date === undefined ? {} : { date: p.date }),
+                ...(p.endDate === undefined ? {} : { endDate: p.endDate }),
+                ...(p.area === undefined ? {} : { area: [...p.area] }),
+                ...(p.risk === undefined ? {} : { risk: p.risk }),
+                ...(p.note === undefined ? {} : { note: p.note }),
+                ...(p.task === undefined ? {} : { task: p.task }),
+                ...(p.hue === undefined ? {} : { hue: p.hue }),
+                ...(p.cover === undefined ? {} : { cover: p.cover }),
+                ...(p.icon === undefined ? {} : { icon: p.icon }),
+                ...(resolvedRowPageId === undefined ? {} : { rowPageId: resolvedRowPageId }),
+                ...(nextValues === undefined ? {} : { values: nextValues }),
+              }
+              updatedRow = nextRow
+              return nextRow
+            }))
+            const rev = await saveDocDb(ports, page, actor, { ...latest, rows })
+            const patches: EntityPatch[] = [dbPatch(page.id, rev)]
+            if (updatedRow?.rowPageId !== undefined) {
+              const linked = ports.space.getPage(updatedRow.rowPageId)
+              if (linked !== undefined && linked.spaceId === actor.spaceId && linked.lifecycle !== 'purged') {
+                let linkedChanged = createdLinkedPageId === linked.id
+                if ((p.title !== undefined && createdLinkedPageId !== linked.id) || p.icon !== undefined) {
+                  const titlePatch = p.title === undefined || createdLinkedPageId === linked.id ? {} : { title: p.title.trim() || 'Untitled' }
+                  const iconPatch = p.icon === undefined ? {} : { icon: p.icon === '' ? null : p.icon }
+                  if (Object.keys(titlePatch).length > 0 || Object.keys(iconPatch).length > 0) {
+                    await guard(() => ports.space.updatePage(linked.id, { ...titlePatch, ...iconPatch }))
+                    linkedChanged = true
+                  }
+                }
+                if (p.owner !== undefined || p.status !== undefined || p.cover !== undefined) {
+                  const priorMeta = ports.domain.table('doc_meta').get(linked.id)
+                  const nextOwner = p.owner !== undefined ? (p.owner.trim() === '' ? undefined : p.owner) : priorMeta?.owner
+                  const nextCover = p.cover !== undefined ? (p.cover.trim() === '' ? undefined : p.cover) : priorMeta?.cover
+                  const nextStatus = p.status !== undefined && isDocStatus(p.status) ? p.status : priorMeta?.status
+                  const metaRev = nextDbRev(ports, ports.space.getPage(linked.id)!)
+                  await ports.domain.transaction((tx) => {
+                    tx.table('doc_meta').put(linked.id, {
+                      pageId: linked.id,
+                      spaceId: actor.spaceId,
+                      rev: metaRev,
+                      ...(nextStatus === undefined ? {} : { status: nextStatus }),
+                      ...(priorMeta?.project === undefined ? {} : { project: priorMeta.project }),
+                      ...(nextOwner === undefined ? {} : { owner: nextOwner }),
+                      ...(priorMeta?.goal === undefined ? {} : { goal: priorMeta.goal }),
+                      ...(priorMeta?.agent === undefined ? {} : { agent: priorMeta.agent }),
+                      ...(nextCover === undefined ? {} : { cover: nextCover }),
+                    })
+                  })
+                  linkedChanged = true
+                }
+                if (linkedChanged) {
+                  patches.push(dbPatch(linked.id, nextDbRev(ports, ports.space.getPage(linked.id)!)))
+                }
+              }
+            }
+            return { value: null, patches }
+          },
+          inverse: () => ({
+            action: 'updateDbRow',
+            input: {
+              docId: page.id,
+              rowId: input.rowId,
+              patch: {
+                title: prior.title,
+                status: prior.status,
+                owner: prior.owner,
+                date: prior.date,
+                ...(prior.endDate === undefined ? {} : { endDate: prior.endDate }),
+                area: [...prior.area],
+                risk: prior.risk,
+                ...(prior.note === undefined ? {} : { note: prior.note }),
+                ...(prior.task === undefined ? {} : { task: prior.task }),
+                ...(prior.hue === undefined ? {} : { hue: prior.hue }),
+                ...(prior.cover === undefined ? {} : { cover: prior.cover }),
+                ...(prior.icon === undefined ? {} : { icon: prior.icon }),
+                ...(prior.rowPageId === undefined ? {} : { rowPageId: prior.rowPageId }),
+                ...(inverseValues === undefined ? {} : { values: inverseValues }),
+              },
+            },
+          }),
+        }
+      },
+    } satisfies ActionDefinition<z.infer<typeof updateDbRowInput>, null>),
+
+    workspace.registerAction('deleteDbRows', {
+      authority: 'routine',
+      input: deleteDbRowsInput,
+      plan(input, actor) {
+        const page = ownDbDoc(ports, input.docId, actor)
+        const removeSet = new Set(input.rowIds)
+        const current = readStoredDocDb(ports, page.id)
+        const removed = current.rows.filter(row => removeSet.has(row.id))
+        if (removed.length === 0) throw new WorkspaceActionInvalid({ key: 'doc.not-found' })
+        return {
+          target: target(page),
+          text: { key: 'doc.db-rows-deleted', params: { count: removed.length } },
+          async apply() {
+            const latest = readStoredDocDb(ports, page.id)
+            const deletedRows = latest.rows.filter(row => removeSet.has(row.id))
+            const rows = latest.rows.filter(row => !removeSet.has(row.id))
+            const rev = await saveDocDb(ports, page, actor, { ...latest, rows })
+            const patches: EntityPatch[] = [dbPatch(page.id, rev)]
+            const trashedIds: string[] = []
+            for (const row of deletedRows) {
+              if (row.rowPageId === undefined) continue
+              const linked = ports.space.getPage(row.rowPageId)
+              if (linked === undefined || linked.spaceId !== actor.spaceId || linked.lifecycle !== 'active') continue
+              await guard(() => ports.space.trashPage(linked.id))
+              trashedIds.push(linked.id)
+            }
+            if (trashedIds.length > 0) {
+              await ports.domain.transaction((tx) => {
+                for (const id of trashedIds) {
+                  tx.table('doc_trash').put(id, { pageId: id, spaceId: actor.spaceId, with: id, by: actor.id })
+                }
+              })
+              for (const id of trashedIds) {
+                const trashedPage = ports.space.getPage(id)
+                if (trashedPage !== undefined) patches.push(dbPatch(id, nextDbRev(ports, trashedPage)))
+              }
+            }
+            return { value: { count: removed.length }, patches }
+          },
+          inverse: () => ({
+            action: 'importDbCsv',
+            input: {
+              docId: page.id,
+              rows: removed.map((r) => {
+                const values = cloneDbValues(r.values)
+                return {
+                  id: r.id,
+                  title: r.title,
+                  status: r.status,
+                  owner: r.owner,
+                  date: r.date,
+                  ...(r.endDate === undefined ? {} : { endDate: r.endDate }),
+                  area: [...r.area],
+                  risk: r.risk,
+                  ...(r.note === undefined ? {} : { note: r.note }),
+                  ...(r.task === undefined ? {} : { task: r.task }),
+                  ...(r.hue === undefined ? {} : { hue: r.hue }),
+                  ...(r.cover === undefined ? {} : { cover: r.cover }),
+                  ...(r.icon === undefined ? {} : { icon: r.icon }),
+                  ...(r.rowPageId === undefined ? {} : { rowPageId: r.rowPageId }),
+                  ...(values === undefined ? {} : { values }),
+                }
+              }),
+            },
+          }),
+        }
+      },
+    } satisfies ActionDefinition<z.infer<typeof deleteDbRowsInput>, { count: number }>),
+
+    workspace.registerAction('duplicateDbRow', {
+      authority: 'routine',
+      input: duplicateDbRowInput,
+      plan(input, actor) {
+        const page = ownDbDoc(ports, input.docId, actor)
+        const current = readStoredDocDb(ports, page.id)
+        const source = current.rows.find(row => row.id === input.rowId)
+        if (source === undefined) throw new WorkspaceActionInvalid({ key: 'doc.not-found' })
+        const copyId = `r-${randomUUID().slice(0, 8)}`
+        const suffix = input.suffix ?? ' (copy)'
+        return {
+          target: target(page),
+          text: { key: 'doc.db-row-duplicated', params: { title: source.title } },
+          async apply() {
+            const latest = readStoredDocDb(ports, page.id)
+            const index = latest.rows.findIndex(row => row.id === input.rowId)
+            const values = cloneDbValues(source.values)
+            const { values: _srcValues, rowPageId: _srcPage, ...restSource } = source
+            const copy: DbRowRecord = {
+              ...restSource,
+              id: copyId,
+              title: `${source.title}${suffix}`,
+              area: [...source.area],
+              ...(values === undefined ? {} : { values }),
+            }
+            const rows = index < 0
+              ? [...latest.rows, copy]
+              : [...latest.rows.slice(0, index + 1), copy, ...latest.rows.slice(index + 1)]
+            const rev = await saveDocDb(ports, page, actor, { ...latest, rows })
+            return { value: { id: copyId }, patches: [dbPatch(page.id, rev)] }
+          },
+          inverse: outcome => ({ action: 'deleteDbRows', input: { docId: page.id, rowIds: [outcome.value.id] } }),
+        }
+      },
+    } satisfies ActionDefinition<z.infer<typeof duplicateDbRowInput>, { id: string }>),
+
+    workspace.registerAction('saveDbViews', {
+      authority: 'routine',
+      input: saveDbViewsInput,
+      plan(input, actor) {
+        const page = ownDbDoc(ports, input.docId, actor)
+        const prior = readStoredDocDb(ports, page.id)
+        return {
+          target: target(page),
+          text: { key: 'doc.db-views-saved', params: { title: page.title } },
+          async apply() {
+            const latest = readStoredDocDb(ports, page.id)
+            const rev = await saveDocDb(ports, page, actor, {
+              views: input.views ?? latest.views,
+              schema: input.schema === undefined ? latest.schema : input.schema.map(cleanSchemaCol),
+              rows: latest.rows,
+            })
+            return { value: null, patches: [dbPatch(page.id, rev)] }
+          },
+          inverse: () => ({
+            action: 'saveDbViews',
+            input: {
+              docId: page.id,
+              views: prior.views.map(view => ({ id: view.id, name: view.name, kind: view.kind })),
+              schema: prior.schema.map(toJsonSchemaCol),
+            },
+          }),
+        }
+      },
+    } satisfies ActionDefinition<z.infer<typeof saveDbViewsInput>, null>),
+
+    workspace.registerAction('importDbCsv', {
+      authority: 'routine',
+      input: importDbCsvInput,
+      plan(input, actor) {
+        const page = ownDbDoc(ports, input.docId, actor)
+        const today = new Date(ports.now()).toISOString().slice(0, 10)
+        const added: DbRowRecord[] = input.rows.map((row) => {
+          const values = cloneDbValues(row.values)
+          return {
+            id: row.id ?? `r-${randomUUID().slice(0, 8)}`,
+            title: row.title,
+            status: row.status ?? 'todo',
+            owner: row.owner ?? actor.id,
+            date: row.date ?? today,
+            ...(row.endDate === undefined ? {} : { endDate: row.endDate }),
+            area: row.area ?? [],
+            risk: row.risk ?? 'low',
+            ...(row.note === undefined ? {} : { note: row.note }),
+            ...(row.task === undefined ? {} : { task: row.task }),
+            ...(row.hue === undefined ? {} : { hue: row.hue }),
+            ...(row.cover === undefined ? {} : { cover: row.cover }),
+            ...(row.icon === undefined ? {} : { icon: row.icon }),
+            ...(row.rowPageId === undefined ? {} : { rowPageId: row.rowPageId }),
+            ...(values === undefined ? {} : { values }),
+          }
+        })
+        return {
+          target: target(page),
+          text: { key: 'doc.db-csv-imported', params: { count: added.length } },
+          async apply() {
+            const latest = readStoredDocDb(ports, page.id)
+            const rev = await saveDocDb(ports, page, actor, { ...latest, rows: [...latest.rows, ...added] })
+            return { value: { count: added.length, ids: added.map(row => row.id) }, patches: [dbPatch(page.id, rev)] }
+          },
+          inverse: outcome => outcome.value.ids.length === 0 ? undefined : ({
+            action: 'deleteDbRows',
+            input: { docId: page.id, rowIds: outcome.value.ids },
+          }),
+        }
+      },
+    } satisfies ActionDefinition<z.infer<typeof importDbCsvInput>, { count: number; ids: string[] }>),
+
+    workspace.registerAction('openDbRowPage', {
+      authority: 'routine',
+      input: openDbRowPageInput,
+      plan(input, actor) {
+        const page = ownDbDoc(ports, input.docId, actor)
+        const current = readStoredDocDb(ports, page.id)
+        const targetRow = current.rows.find(row => row.id === input.rowId)
+        if (targetRow === undefined) throw new WorkspaceActionInvalid({ key: 'doc.not-found' })
+        return {
+          target: target(page),
+          text: { key: 'doc.db-row-opened', params: { title: targetRow.title || 'Untitled' } },
+          async apply() {
+            const latest = readStoredDocDb(ports, page.id)
+            const row = latest.rows.find(item => item.id === input.rowId)
+            if (row === undefined) throw new WorkspaceActionInvalid({ key: 'doc.not-found' })
+            if (row.rowPageId !== undefined) {
+              const existing = ports.space.getPage(row.rowPageId)
+              if (existing !== undefined && existing.spaceId === actor.spaceId && existing.lifecycle === 'active') {
+                return { value: { pageId: existing.id }, patches: [] }
+              }
+            }
+            const matchedChild = takeMatchingChild(unclaimedActiveChildren(ports, page, latest.rows), row.title)
+            if (matchedChild !== undefined) {
+              const rows = latest.rows.map(item => item.id === row.id ? { ...item, rowPageId: matchedChild.id, title: matchedChild.title } : item)
+              const rev = await saveDocDb(ports, page, actor, { ...latest, rows })
+              return { value: { pageId: matchedChild.id }, patches: [dbPatch(page.id, rev)] }
+            }
+            const created = await guard(() => ports.space.createPage({
+              spaceId: actor.spaceId,
+              title: row.title.trim() || 'Untitled',
+              parentId: page.id,
+              actorId: spaceActorId(ports, actor),
+              requestId: randomUUID(),
+              kind: 'content',
+              bodyKind: 'prose',
+              mediaType: 'text/markdown',
+              text: row.note ? `${row.note}\n` : '',
+            }))
+            const rows = latest.rows.map(item => item.id === row.id ? { ...item, rowPageId: created.page.id } : item)
+            const rev = await saveDocDb(ports, page, actor, { ...latest, rows })
+            const pageRev = Math.max(1, Date.parse(created.page.updatedAt))
+            return {
+              value: { pageId: created.page.id },
+              patches: [dbPatch(page.id, rev), dbPatch(created.page.id, pageRev)],
+            }
+          },
+        }
+      },
+    } satisfies ActionDefinition<z.infer<typeof openDbRowPageInput>, { pageId: string }>),
+  ]
+  return () => { for (const dispose of disposers) dispose() }
+}

@@ -9,7 +9,7 @@ import { promises as streamPromises } from 'node:stream'
 import { Context, Service } from '@moonweaveai/cordis'
 import Schema from '@moonweaveai/schemastery'
 import { z } from 'zod'
-import { CantiluneAccount, installAccountTaskCancellation, mergePlatformCookies, platformClientHeaders, platformWireLocale, type AccountAuthIntent, type AccountBonusBatch, type AccountBonusOrderId, type AccountClientMetadata, type AccountDetails, type AccountOAuthProvider, type AccountUserId, type AccountView, type PlatformSession, type SignInAttemptId, type SignInAttemptView } from '@moonweaveai/dsh-cantilune-account'
+import { CantiluneAccount, installAccountTaskCancellation, mergePlatformCookies, platformClientHeaders, platformWireLocale, type AccountAuthIntent, type AccountBonusBatch, type AccountBonusOrderId, type AccountClientMetadata, type AccountDetails, type AccountOAuthProvider, type AccountProviderCapability, type AccountUserId, type AccountView, type ActiveAccountIdentity, type ConfigureOAuthClientInput, type PlatformSession, type SignInAttemptId, type SignInAttemptView } from '@moonweaveai/dsh-cantilune-account'
 import { credentialKey } from '@moonweaveai/dsh-credentials'
 import type { AuthorizationSession } from '@moonweaveai/dsh-authorization'
 import { profile, readAccountDetail, readUnnotifiedBonuses, sendBonusNotified } from './details.ts'
@@ -17,11 +17,30 @@ import { revokeAccount, type LogoutRetryPolicy } from './logout.ts'
 import { PasswordThrottle, LocalPasswordLimit } from './password-throttle.ts'
 import { AccountDirectory, DirectoryError } from './directory.ts'
 import { brokerEmailAccount, redeemBrokerTicket, type BrokerIdentity } from './auth-broker.ts'
-import { authorizationUrl, redeemOAuth, type OAuthClient, type OAuthProvider } from './oauth.ts'
+import { authorizationUrl, pollGitHubDeviceToken, redeemOAuth, requestGitHubDeviceCode, verifyProviderToken, type GitHubDeviceCode, type OAuthClient, type OAuthIdentity, type OAuthProvider } from './oauth.ts'
+import { pollRelayOAuth, prepareRelayOAuth, RelayOAuthError, type PreparedRelayOAuth } from './oauth-relay.ts'
 import { AccountUnauthorizedError, PlatformAuthError, platformHeaders, platformOrigin, browserUrl, requestPlatform, initialization, exchange, loginOrigin } from './protocol.ts'
+import {
+  StandalonePkceFlow,
+  parseStandaloneLocale,
+  parseStandaloneMode,
+  parseStandaloneOAuthProvider,
+  parseStandaloneTheme,
+  renderStandaloneAuthorizePage,
+} from './standalone-auth.ts'
 
 const KEY = credentialKey('cantilune-account-platform', 'default')
 const DEVICE = credentialKey('cantilune-account-platform', 'device')
+const OAUTH_CLIENTS_KEY = credentialKey('cantilune-account-platform', 'oauth-clients')
+const storedOAuthClient = z.object({
+  clientId: z.string().min(1),
+  clientSecret: z.string().optional(),
+})
+const storedOAuthClients = z.object({
+  version: z.literal(1),
+  google: storedOAuthClient.optional(),
+  github: storedOAuthClient.optional(),
+})
 const grant = z.object({
   version: z.literal(1), token: z.string().min(1), issuer: z.url(),
   kind: z.enum(['platform', 'identity']).optional(),
@@ -65,6 +84,8 @@ export interface Config {
   passwordTrackedAddresses?: number
   /** HTTPS origin that holds Google and GitHub client secrets. Empty keeps provider proof on this Host. */
   authBrokerOrigin?: string
+  /** First-party HTTPS OAuth relay origin for one-click Google and GitHub sign-in. Empty disables the relay. */
+  oauthRelayOrigin?: string
   /** Google OAuth client id. Empty disables that provider when no broker is configured. */
   googleClientId?: string
   /** Optional Google client secret for a confidential client. */
@@ -84,10 +105,10 @@ export interface Config {
 }
 /** Validated deployment choices. */
 export const Config = Schema.object({
-  platformOrigin: Schema.string().default('https://platform.deepseek.com'),
+  platformOrigin: Schema.string().default(''),
   desktopPlatform: Schema.union([Schema.const('darwin'), Schema.const('win32'), Schema.const(null)]).default(null),
   embeddedPageDist: Schema.string().default(''),
-  inferenceOrigin: Schema.string().default('https://api.deepseek.com'),
+  inferenceOrigin: Schema.string().default(''),
   allowLoopbackHttp: Schema.boolean().default(false),
   rewriteBrowserOrigin: Schema.boolean().default(false),
   requestHeaders: Schema.dict(Schema.string().role('secret')).default({}),
@@ -101,6 +122,7 @@ export const Config = Schema.object({
   passwordWindowMs: Schema.number().min(1_000).max(3_600_000).step(1).default(30_000),
   passwordTrackedAddresses: Schema.number().min(1).max(10_000).step(1).default(256),
   authBrokerOrigin: Schema.string().default(''),
+  oauthRelayOrigin: Schema.string().default(''),
   googleClientId: Schema.string().default(''),
   googleClientSecret: Schema.string().role('secret').default(''),
   githubClientId: Schema.string().default(''),
@@ -132,6 +154,8 @@ interface Attempt {
   completionUrl?: string
   /** Provider proof that runs before the platform grant, when this attempt started from OAuth. */
   oauth?: { provider: OAuthProvider; intent: 'login' | 'register' }
+  /** Active GitHub device-code authorization polling state. */
+  deviceFlow?: { provider: 'github'; clientId: string; code: GitHubDeviceCode; expiresAt: number }
   /** Directory user to activate once the platform grant commits. */
   pendingUserId?: string
 }
@@ -151,6 +175,7 @@ export class PlatformAccount extends CantiluneAccount {
   private readonly balanceTimeout: number
   private readonly attemptTimeout: number
   private readonly authBrokerOrigin: string
+  private readonly oauthRelayOrigin: string
   private readonly logoutPolicy: LogoutRetryPolicy
   private readonly logoutLifetime = new AbortController()
   private readonly revocations = new Set<Promise<void>>()
@@ -166,6 +191,7 @@ export class PlatformAccount extends CantiluneAccount {
   private removing: Promise<AccountView> | undefined
   private expired = false
   private oauthRequest: Attempt['oauth'] | undefined
+  private deviceFlowRequest: Attempt['deviceFlow'] | undefined
   private readonly users: AccountDirectory
   private readonly passwordThrottle: PasswordThrottle
   private readonly oauthClients: Record<OAuthProvider, OAuthClient>
@@ -186,13 +212,17 @@ export class PlatformAccount extends CantiluneAccount {
       },
     }
     this.embeddedPageDist = resolved.embeddedPageDist
-    this.origin = platformOrigin(resolved.platformOrigin, resolved.allowLoopbackHttp)
-    const inference = new URL(resolved.inferenceOrigin)
-    if (!['http:', 'https:'].includes(inference.protocol) || inference.username || inference.password
-      || inference.pathname !== '/' || inference.search || inference.hash) {
-      throw new Error('account: inferenceOrigin must be an HTTP(S) origin without credentials, path, query or fragment')
+    this.origin = resolved.platformOrigin === '' ? '' : platformOrigin(resolved.platformOrigin, resolved.allowLoopbackHttp)
+    if (resolved.inferenceOrigin === '') {
+      this.inferenceOrigin = ''
+    } else {
+      const inference = new URL(resolved.inferenceOrigin)
+      if (!['http:', 'https:'].includes(inference.protocol) || inference.username || inference.password
+        || inference.pathname !== '/' || inference.search || inference.hash) {
+        throw new Error('account: inferenceOrigin must be an HTTP(S) origin without credentials, path, query or fragment')
+      }
+      this.inferenceOrigin = inference.origin
     }
-    this.inferenceOrigin = inference.origin
     this.rewriteBrowserOrigin = resolved.rewriteBrowserOrigin
     this.platform = resolved.desktopPlatform
     this.requestHeaders = platformHeaders(resolved.requestHeaders)
@@ -204,7 +234,8 @@ export class PlatformAccount extends CantiluneAccount {
     this.requestTimeout = resolved.requestTimeoutMs
     this.balanceTimeout = resolved.balanceTimeoutMs
     this.attemptTimeout = resolved.attemptTimeoutMs
-    this.authBrokerOrigin = httpsOrigin(resolved.authBrokerOrigin)
+    this.authBrokerOrigin = httpsOrigin(resolved.authBrokerOrigin, 'authBrokerOrigin')
+    this.oauthRelayOrigin = httpsOrigin(resolved.oauthRelayOrigin, 'oauthRelayOrigin')
     this.logoutPolicy = {
       maxRetries: resolved.logoutMaxRetries, delayMs: resolved.logoutRetryDelayMs, requestTimeoutMs: this.requestTimeout,
     }
@@ -243,7 +274,7 @@ export class PlatformAccount extends CantiluneAccount {
     if (record.kind !== 'grant') throw new PlatformAuthError('storage')
     const parsed = grant.safeParse(record.payload)
     if (!parsed.success) throw new PlatformAuthError('storage')
-    if (parsed.data.kind === 'identity' || parsed.data.issuer === this.origin) return
+    if (parsed.data.kind === 'identity' || (this.origin !== '' && parsed.data.issuer === this.origin)) return
     await this.ctx.credentials.deleteRecord(KEY)
   }
 
@@ -253,14 +284,22 @@ export class PlatformAccount extends CantiluneAccount {
     if (record !== undefined && (record.kind !== 'grant' || !parsed?.success)) {
       throw new PlatformAuthError('storage')
     }
+    const [google, github, apple] = await Promise.all([
+      this.providerCapability('google'),
+      this.providerCapability('github'),
+      this.providerCapability('apple'),
+    ])
     const attempt = this.attempt?.view ?? null
     return {
       status: record === undefined ? 'signed-out' : 'credential-stored',
       ...(record === undefined && this.expired ? { expired: true } : {}),
       ...(parsed?.success && this.inferenceToken(parsed.data) !== undefined ? { hasPlatformGrant: true } : {}),
+      providers: { google, github, apple },
       // Credential removal can notify watchers before sign-out finishes clearing the attempt.
       attempt: record === undefined && attempt?.phase === 'succeeded' ? null : attempt,
-      links: { usageUrl: new URL('/usage', this.origin).href, topUpUrl: new URL('/top_up', this.origin).href },
+      links: this.origin === ''
+        ? { usageUrl: '', topUpUrl: '' }
+        : { usageUrl: new URL('/usage', this.origin).href, topUpUrl: new URL('/top_up', this.origin).href },
     }
   }
 
@@ -280,10 +319,14 @@ export class PlatformAccount extends CantiluneAccount {
       if (stored !== null) this.cacheProfile(stored.token, value)
       return value
     }
-    if (stored === null || lifetime.signal.aborted) return null
+    if (stored === null || lifetime.signal.aborted || this.origin === '') return null
     const result = await this.getDetail('profile', this.detailHeaders(client), { lifetime, stored })
     if (this.detailsLifetime !== lifetime) return null
+    const hadProfile = this.lastProfile?.token === stored.token
     if (result !== null) this.cacheProfile(stored.token, result)
+    if (!hadProfile && result?.status === 'ready' && result.value.id !== null) {
+      await this.emitIdentityChanged()
+    }
     if (result?.status !== 'failed') return result
     // Only this same grant's last ready read may stand in for a failed refresh.
     const cached = this.lastProfile?.token === stored.token ? this.lastProfile.profile : undefined
@@ -298,11 +341,117 @@ export class PlatformAccount extends CantiluneAccount {
     return this.users.noteSession(id)
   }
 
+  override workspaceVisibleIds(ids: readonly string[]): Promise<ReadonlySet<string>> {
+    return this.users.visibleWorkspaces(ids)
+  }
+
+  override noteWorkspace(id: string): Promise<void> {
+    return this.users.noteWorkspace(id)
+  }
+
+  override async getActiveIdentity(): Promise<ActiveAccountIdentity | null> {
+    const person = await this.users.active()
+    if (person !== undefined) {
+      return {
+        userId: person.id as AccountUserId,
+        email: person.email,
+        name: person.displayName || person.name,
+        avatarUrl: person.displayAvatar || person.picture || null,
+        providers: person.providers,
+        verified: true,
+      }
+    }
+    const lifetime = this.detailsLifetime
+    const stored = await this.readCurrentGrant(lifetime)
+    if (stored === null || lifetime.signal.aborted || this.origin === '') return null
+    const prof = this.lastProfile?.token === stored.token
+      ? this.lastProfile.profile
+      : this.attempt?.initialProfile?.token === stored.token
+        ? this.attempt.initialProfile.value
+        : undefined
+    if (prof?.status !== 'ready' || prof.value.id === null) return null
+    return {
+      userId: prof.value.id,
+      email: prof.value.contact ?? `${prof.value.id}@cantilune.account`,
+      name: prof.value.name ?? prof.value.contact ?? 'Cantilune User',
+      avatarUrl: prof.value.avatarUrl ?? null,
+      providers: [],
+      verified: true,
+    }
+  }
+
+  override hasRegisteredAccounts(): Promise<boolean> {
+    return this.users.hasUsers()
+  }
+
+  override async configureOAuthProvider(input: ConfigureOAuthClientInput): Promise<AccountView> {
+    if (input.provider !== 'google' && input.provider !== 'github') throw new PlatformAuthError('protocol')
+    const clientId = input.clientId.trim()
+    const clientSecret = input.clientSecret?.trim() ?? ''
+    await this.ctx.credentials.modifyRecord(OAUTH_CLIENTS_KEY, async (current) => {
+      const parsed = current?.kind === 'grant' ? storedOAuthClients.safeParse(current.payload) : undefined
+      const base = parsed?.success ? { ...parsed.data } : { version: 1 as const }
+      if (clientId === '') {
+        Reflect.deleteProperty(base, input.provider)
+      } else {
+        base[input.provider] = {
+          clientId,
+          ...(clientSecret === '' ? {} : { clientSecret }),
+        }
+      }
+      return { kind: 'grant', payload: base }
+    })
+    this.changed()
+    return this.getState()
+  }
+
+  override async signInWithVerifiedToken(provider: 'google' | 'github', token: string): Promise<AccountView> {
+    if (provider !== 'google' && provider !== 'github') throw new PlatformAuthError('protocol')
+    if (token.trim() === '') throw new PlatformAuthError('protocol')
+    let identity: OAuthIdentity
+    try {
+      identity = await verifyProviderToken(provider, token, AbortSignal.timeout(this.requestTimeout))
+    } catch {
+      throw new PlatformAuthError('protocol')
+    }
+    const user = await this.directoryUser(() =>
+      this.users.admitProvider(provider, identity.subject, identity.email, identity.name, identity.picture ?? ''),
+    )
+    return this.commitIdentity(user.id)
+  }
+
+  override async startDeviceFlow(provider: 'github', clientId?: string): Promise<AccountView> {
+    if (provider !== 'github') throw new PlatformAuthError('protocol')
+    if (this.removing !== undefined) await this.removing
+    if (this.closed) throw new PlatformAuthError('protocol')
+    const effectiveClientId = clientId?.trim() || (await this.resolveOAuthClient('github')).clientId
+    if (effectiveClientId === '') throw new PlatformAuthError('oauth-not-configured')
+    let code: GitHubDeviceCode
+    try {
+      code = await requestGitHubDeviceCode(effectiveClientId, AbortSignal.timeout(this.requestTimeout))
+    } catch {
+      throw new PlatformAuthError('network')
+    }
+    const expiresAt = Math.min(Date.now() + this.attemptTimeout, Date.now() + code.expiresIn * 1000)
+    this.deviceFlowRequest = { provider: 'github', clientId: effectiveClientId, code, expiresAt }
+    try {
+      return await this.startSignIn(
+        { version: '0.0.0', locale: 'en', timezoneOffsetSeconds: 0 },
+        'http://127.0.0.1:1',
+        'web',
+      )
+    } catch (error) {
+      this.deviceFlowRequest = undefined
+      throw error
+    }
+  }
+
   override async updateLocalProfile(name: string | null | undefined, avatar: string | null | undefined): Promise<AccountDetails['profile'] | null> {
     const person = await this.users.active()
     if (person === undefined) return null
     const updated = await this.users.updateLocalProfile(person.id, name, avatar)
     this.invalidateDetails()
+    await this.emitIdentityChanged()
     this.changed()
     return {
       status: 'ready', value: {
@@ -320,6 +469,7 @@ export class PlatformAccount extends CantiluneAccount {
     if (lifetime.signal.aborted) return null
     if (stored?.kind === 'identity') return { status: 'not-provided' }
     if (stored === null) return await this.users.active() === undefined ? null : { status: 'failed' }
+    if (this.origin === '') return { status: 'not-provided' }
     return this.getDetail('balance', this.detailHeaders(client), { lifetime, stored })
   }
 
@@ -327,7 +477,7 @@ export class PlatformAccount extends CantiluneAccount {
     const lifetime = this.detailsLifetime
     const headers = this.detailHeaders(client)
     const stored = await this.readCurrentGrant(lifetime)
-    if (stored === null) return null
+    if (stored === null || this.origin === '') return null
     const accountId = await this.currentAccountId(lifetime, stored, headers)
     if (accountId === null) return null
     try {
@@ -347,7 +497,7 @@ export class PlatformAccount extends CantiluneAccount {
     const lifetime = this.detailsLifetime
     const headers = this.detailHeaders(client)
     const stored = await this.readCurrentGrant(lifetime)
-    if (stored === null) return false
+    if (stored === null || this.origin === '') return false
     const current = await this.currentAccountId(lifetime, stored, headers)
     if (current === null || current !== accountId) return false
     try {
@@ -457,6 +607,7 @@ export class PlatformAccount extends CantiluneAccount {
       this.ctx.emit('cantilune-account/session-expired')
       this.attempt = undefined
       this.ctx.emit('cantilune-account/signed-out')
+      await this.emitIdentityChanged()
       this.changed()
       return this.getState()
     })().finally(() => { this.removing = undefined })
@@ -479,7 +630,7 @@ export class PlatformAccount extends CantiluneAccount {
   override async getPlatformSession(): Promise<PlatformSession | null> {
     const lifetime = this.detailsLifetime
     const stored = await this.readCurrentGrant(lifetime)
-    if (stored === null || lifetime.signal.aborted) return null
+    if (stored === null || lifetime.signal.aborted || this.origin === '') return null
     // Deployment headers only; the consuming client adds the identity of its own UI.
     const requestHeaders = { ...this.accountRequestHeaders }
     // Identity comes from the profile read for this same grant; an unknown ID requires disposable
@@ -503,12 +654,12 @@ export class PlatformAccount extends CantiluneAccount {
     const parsed = grant.safeParse(record.payload)
     if (!parsed.success) throw new PlatformAuthError('storage')
     // A private origin override must never forward a grant issued by another environment.
-    if (parsed.data.kind !== 'identity' && parsed.data.issuer !== this.origin) throw new PlatformAuthError('protocol')
+    if (parsed.data.kind !== 'identity' && (this.origin === '' || parsed.data.issuer !== this.origin)) throw new PlatformAuthError('protocol')
     return parsed.data
   }
 
   override async resolveToken(url: string): Promise<string | undefined> {
-    if (this.closed || this.removing !== undefined) return undefined
+    if (this.closed || this.removing !== undefined || this.inferenceOrigin === '') return undefined
     const destination = new URL(url)
     if (destination.origin !== this.inferenceOrigin || destination.username || destination.password) return undefined
     const record = await this.ctx.credentials.readRecord(KEY)
@@ -520,7 +671,8 @@ export class PlatformAccount extends CantiluneAccount {
   }
 
   private inferenceToken(credential: z.infer<typeof grant>): string | undefined {
-    if (this.closed || this.removing !== undefined || credential.kind === 'identity' || credential.token.startsWith('dsh_identity_')) return undefined
+    if (this.closed || this.removing !== undefined || this.inferenceOrigin === '' || credential.kind === 'identity'
+      || credential.token.startsWith('cantilune_identity_') || credential.token.startsWith('dsh_identity_')) return undefined
     // Development grants cannot authenticate production model or file requests.
     const issuer = new URL(credential.issuer)
     if (credential.token.startsWith('dsh_mock_')) return undefined
@@ -578,6 +730,13 @@ export class PlatformAccount extends CantiluneAccount {
   }
 
   override async startOAuth(client: AccountClientMetadata, callbackOrigin: string, loginSource: 'web' | 'desktop', provider: AccountOAuthProvider, intent: AccountAuthIntent): Promise<AccountView> {
+    loginOrigin(callbackOrigin)
+    if (!this.brokerProvider(provider) && !this.relayProvider(provider) && !(await this.oauthConfigured(provider))) {
+      if (provider === 'github' && (await this.resolveOAuthClient('github')).clientId !== '') {
+        return this.startDeviceFlow('github')
+      }
+      throw new PlatformAuthError('oauth-not-configured')
+    }
     this.oauthRequest = { provider, intent }
     try { return await this.startSignIn(client, callbackOrigin, loginSource) }
     catch (error) {
@@ -589,6 +748,8 @@ export class PlatformAccount extends CantiluneAccount {
   override async startSignIn(client: AccountClientMetadata, callbackOrigin: string, loginSource: 'web' | 'desktop'): Promise<AccountView> {
     const oauth = this.oauthRequest
     this.oauthRequest = undefined
+    const deviceFlow = this.deviceFlowRequest
+    this.deviceFlowRequest = undefined
     if (this.removing !== undefined) await this.removing
     const origin = loginOrigin(callbackOrigin)
     if (this.closed) throw new PlatformAuthError('protocol')
@@ -603,12 +764,31 @@ export class PlatformAccount extends CantiluneAccount {
       if (this.closed) throw new PlatformAuthError('protocol')
       if (this.attempt !== previous) return this.getState()
     }
+    const initialView: SignInAttemptView = deviceFlow !== undefined
+      ? {
+        id: randomUUID() as SignInAttemptId,
+        phase: 'waiting-browser',
+        provider: deviceFlow.provider,
+        authorizeUrl: deviceFlow.code.verificationUri,
+        expiresAt: deviceFlow.expiresAt,
+        deviceCode: {
+          userCode: deviceFlow.code.userCode,
+          verificationUri: deviceFlow.code.verificationUri,
+          expiresAt: deviceFlow.expiresAt,
+        },
+      }
+      : {
+        id: randomUUID() as SignInAttemptId,
+        phase: 'initializing',
+        ...(oauth === undefined ? {} : { provider: oauth.provider }),
+      }
     const attempt: Attempt = {
       origin, loginSource,
       ...oauth === undefined ? {} : { oauth },
+      ...deviceFlow === undefined ? {} : { deviceFlow },
       locale: platformWireLocale(client.locale),
       clientHeaders: platformClientHeaders(this.platform, client),
-      view: { id: randomUUID() as SignInAttemptId, phase: 'initializing' },
+      view: initialView,
       controller: new AbortController(), done: Promise.resolve(), running: Promise.resolve(),
     }
     this.attempt = attempt
@@ -664,7 +844,7 @@ export class PlatformAccount extends CantiluneAccount {
         if (record.kind !== 'grant') throw new PlatformAuthError('storage')
         const parsed = grant.safeParse(record.payload)
         if (!parsed.success) throw new PlatformAuthError('storage')
-        const local = parsed.data.kind === 'identity'
+        const local = parsed.data.kind === 'identity' || this.origin === ''
         if (!local && parsed.data.issuer !== this.origin) throw new PlatformAuthError('protocol')
         await this.ctx.credentials.deleteRecord(KEY)
         if (!local) this.revoke(parsed.data.token, platformClientHeaders(this.platform, client))
@@ -672,6 +852,7 @@ export class PlatformAccount extends CantiluneAccount {
       this.attempt = undefined
       this.expired = false
       this.ctx.emit('cantilune-account/signed-out')
+      await this.emitIdentityChanged()
       this.changed()
       return this.getState()
     })().finally(() => { this.removing = undefined })
@@ -712,12 +893,16 @@ export class PlatformAccount extends CantiluneAccount {
   private changed(identityOnly = false): void { for (const listener of this.listeners) listener(identityOnly) }
 
   private update(attempt: Attempt, value: Partial<SignInAttemptView>): void {
-    const { authorizeUrl: _url, ...rest } = attempt.view
+    const { authorizeUrl: _url, deviceCode: _code, ...rest } = attempt.view
     attempt.view = { ...rest, ...value }
     this.changed()
   }
 
   private async run(session: AuthorizationSession, attempt: Attempt): Promise<void> {
+    if (attempt.deviceFlow !== undefined) {
+      await this.runDeviceFlow(session, attempt, attempt.deviceFlow)
+      return
+    }
     const webServer = this.ctx.get('webServer')
     if (webServer === undefined) throw new PlatformAuthError('protocol')
     const verifier = randomBytes(32).toString('base64url')
@@ -738,13 +923,39 @@ export class PlatformAccount extends CantiluneAccount {
     signal.addEventListener('abort', abort, { once: true })
     let claimed = false
     let browserDenied = false
+    let pendingStandaloneOAuth:
+      | {
+        readonly kind: 'direct'
+        readonly provider: 'google' | 'github'
+        readonly client: OAuthClient
+        readonly redirectUri: string
+        readonly verifier: string
+        readonly state: string
+      }
+      | {
+        readonly kind: 'broker'
+        readonly provider: 'google' | 'github'
+        readonly state: string
+      }
+      | {
+        readonly kind: 'relay'
+        readonly provider: 'google' | 'github'
+        readonly state: string
+      }
+      | undefined
+    let standaloneRelayPoll: AbortController | undefined
+    let matchedCallback: 'standalone' | 'oauth' | undefined
     const acceptCallback = (fields: URLSearchParams, res: ServerResponse): void => {
       const receivedState = fields.get('state') ?? ''
       const code = fields.get('code')
       const error = fields.get('error')
       const denied = error === 'access_denied' && fields.getAll('error').length === 1 && code === null
       const accepted = code !== null && code !== '' && fields.getAll('code').length === 1 && error === null
-      if (fields.getAll('state').length !== 1 || !sameState(receivedState, gate.state) || (!accepted && !denied)) {
+      const isStandaloneOAuth = pendingStandaloneOAuth !== undefined
+        && pendingStandaloneOAuth.kind !== 'relay'
+        && sameState(receivedState, pendingStandaloneOAuth.state)
+      const isPrimaryState = sameState(receivedState, gate.state)
+      if (fields.getAll('state').length !== 1 || (!isPrimaryState && !isStandaloneOAuth) || (!accepted && !denied)) {
         res.writeHead(400, { 'cache-control': 'no-store' }).end(); return
       }
       if (signal.aborted || attempt.view.phase !== 'waiting-browser' || claimed || attempt.callback !== undefined) {
@@ -757,51 +968,549 @@ export class PlatformAccount extends CantiluneAccount {
         gate.code.reject(new BrowserProofDenied())
         return
       }
+      matchedCallback = isStandaloneOAuth ? 'oauth' : 'standalone'
       if (gate.hold) attempt.callback = res
       else res.writeHead(204, { 'cache-control': 'no-store' }).end()
       gate.code.resolve(code)
     }
-    try {
-      attempt.disposeCallback = this.ctx.effect(() => webServer.register({
-        kind: 'exact', path: '/oauth/callback', handler: (req, res) => {
-          let url: URL
-          try { url = new URL(req.url ?? '/', 'http://127.0.0.1') }
-          catch { res.writeHead(400, { 'cache-control': 'no-store' }).end(); return }
-          if (url.pathname !== '/oauth/callback') { res.writeHead(400, { 'cache-control': 'no-store' }).end(); return }
-          if (req.method === 'GET') {
-            acceptCallback(url.searchParams, res)
+    const handleCallbackRequest = (req: IncomingMessage, res: ServerResponse): void => {
+      let url: URL
+      try { url = new URL(req.url ?? '/', 'http://127.0.0.1') }
+      catch { res.writeHead(400, { 'cache-control': 'no-store' }).end(); return }
+      if (url.pathname !== '/api/auth/oauth/callback' && url.pathname !== '/oauth/callback') {
+        res.writeHead(400, { 'cache-control': 'no-store' }).end(); return
+      }
+      if (req.method === 'GET') {
+        acceptCallback(url.searchParams, res)
+        return
+      }
+      if (req.method !== 'POST') { res.writeHead(400, { 'cache-control': 'no-store' }).end(); return }
+      void readForm(req).then((form) => {
+        acceptCallback(form, res)
+      }).catch(() => {
+        // The form reader fails before any response bytes are written.
+        res.writeHead(400, { 'cache-control': 'no-store' }).end()
+      })
+    }
+    const redirectUri = `${attempt.origin}/oauth/callback`
+    const standalone = this.origin === '' && attempt.oauth === undefined
+      ? new StandalonePkceFlow({
+        state,
+        codeChallenge: challenge,
+        redirectUri,
+        nonce: randomBytes(24).toString('base64url'),
+        expiresAt,
+      })
+      : undefined
+    const oauthCallbackUrl = `${attempt.origin}/api/auth/oauth/callback`
+    const buildAuthorizeLangUrl = (
+      lang: 'en' | 'zh',
+      opts: { theme?: 'light' | 'dark'; mode?: 'login' | 'register'; oauthSetupProvider?: 'google' | 'github' },
+    ): string => {
+      if (standalone === undefined) return '/auth/authorize'
+      const params = new URLSearchParams({
+        state: standalone.params.state,
+        code_challenge: standalone.params.codeChallenge,
+        code_challenge_method: 'S256',
+        redirect_uri: standalone.params.redirectUri,
+        nonce: standalone.params.nonce,
+        lang,
+      })
+      if (opts.theme !== undefined) params.set('theme', opts.theme)
+      if (opts.mode === 'register') params.set('mode', 'register')
+      if (opts.oauthSetupProvider !== undefined) params.set('oauth_setup', opts.oauthSetupProvider)
+      return `/auth/authorize?${params.toString()}`
+    }
+    const sendStandaloneAuthorizePage = async (
+      res: ServerResponse,
+      status: number,
+      options: {
+        locale?: 'en_US' | 'zh_CN'
+        theme?: 'light' | 'dark'
+        mode?: 'login' | 'register'
+        oauthSetupProvider?: 'google' | 'github'
+        oauthClientId?: string
+        email?: string
+        name?: string
+        error?: string
+        oauthNotice?: string
+        extraHeaders?: Record<string, string>
+      } = {},
+    ): Promise<void> => {
+      if (standalone === undefined) { res.writeHead(404, { 'cache-control': 'no-store' }).end(); return }
+      const [googleCap, githubCap, googleClient, githubClient] = await Promise.all([
+        this.providerCapability('google'),
+        this.providerCapability('github'),
+        this.resolveOAuthClient('google'),
+        this.resolveOAuthClient('github'),
+      ])
+      const cspNonce = randomBytes(16).toString('base64url')
+      const resolvedLocale = options.locale ?? attempt.locale
+      const page = renderStandaloneAuthorizePage({
+        locale: resolvedLocale,
+        state: standalone.params.state,
+        nonce: standalone.params.nonce,
+        cspNonce,
+        callbackUrl: oauthCallbackUrl,
+        providers: {
+          google: {
+            redirectReady: googleCap.mode === 'oauth-pkce' || googleCap.mode === 'broker',
+            mode: googleCap.mode,
+            ...(googleClient.clientId === '' ? {} : { clientId: googleClient.clientId }),
+          },
+          github: {
+            redirectReady: githubCap.mode === 'oauth-pkce' || githubCap.mode === 'broker',
+            mode: githubCap.mode,
+            ...(githubClient.clientId === '' ? {} : { clientId: githubClient.clientId }),
+          },
+        },
+        languageUrls: {
+          en: buildAuthorizeLangUrl('en', options),
+          zh: buildAuthorizeLangUrl('zh', options),
+        },
+        ...(options.theme === undefined ? {} : { theme: options.theme }),
+        ...(options.mode === undefined ? {} : { mode: options.mode }),
+        ...(options.oauthSetupProvider === undefined ? {} : { oauthSetupProvider: options.oauthSetupProvider }),
+        ...(options.oauthClientId === undefined ? {} : { oauthClientId: options.oauthClientId }),
+        ...(options.email === undefined ? {} : { email: options.email }),
+        ...(options.name === undefined ? {} : { name: options.name }),
+        ...(options.error === undefined ? {} : { error: options.error }),
+        ...(options.oauthNotice === undefined ? {} : { oauthNotice: options.oauthNotice }),
+      })
+      res.writeHead(status, {
+        ...localPageHeaders(),
+        ...options.extraHeaders,
+        'content-security-policy': `default-src 'none'; script-src 'nonce-${cspNonce}'; style-src 'nonce-${cspNonce}'; frame-ancestors 'none'`,
+      }).end(page)
+    }
+    const startStandaloneOAuthRedirect = async (provider: 'google' | 'github', res: ServerResponse): Promise<boolean> => {
+      if (await this.oauthConfigured(provider)) {
+        const client = await this.resolveOAuthClient(provider)
+        const oauthVerifier = randomBytes(32).toString('base64url')
+        const oauthChallenge = createHash('sha256').update(oauthVerifier).digest('base64url')
+        const oauthState = randomBytes(32).toString('base64url')
+        pendingStandaloneOAuth = {
+          kind: 'direct',
+          provider,
+          client,
+          redirectUri: oauthCallbackUrl,
+          verifier: oauthVerifier,
+          state: oauthState,
+        }
+        const location = authorizationUrl(provider, client, oauthCallbackUrl, oauthState, oauthChallenge)
+        res.writeHead(302, { location, 'cache-control': 'no-store' }).end()
+        return true
+      }
+      if (this.brokerProvider(provider)) {
+        const brokerState = randomBytes(32).toString('base64url')
+        pendingStandaloneOAuth = { kind: 'broker', provider, state: brokerState }
+        const location = new URL('/oauth/start', this.authBrokerOrigin)
+        location.searchParams.set('provider', provider)
+        location.searchParams.set('state', brokerState)
+        location.searchParams.set('return_origin', attempt.origin)
+        res.writeHead(302, { location: location.href, 'cache-control': 'no-store' }).end()
+        return true
+      }
+      if (this.relayProvider(provider)) {
+        let prepared: PreparedRelayOAuth
+        try {
+          prepared = await prepareRelayOAuth(
+            this.oauthRelayOrigin,
+            provider,
+            AbortSignal.any([signal, AbortSignal.timeout(this.requestTimeout)]),
+          )
+        } catch {
+          return false
+        }
+        pendingStandaloneOAuth = { kind: 'relay', provider, state: prepared.state }
+        standaloneRelayPoll?.abort()
+        const relayPoll = new AbortController()
+        standaloneRelayPoll = relayPoll
+        const pollSignal = AbortSignal.any([signal, relayPoll.signal])
+        void pollRelayOAuth(this.oauthRelayOrigin, provider, prepared.state, prepared.proof, pollSignal)
+          .then(async (identity) => {
+            if (pollSignal.aborted || claimed || standalone === undefined) return
+            const user = await this.directoryUser(() =>
+              this.users.admitProvider(provider, identity.subject, identity.email, identity.name, identity.picture ?? ''),
+            )
+            // oxlint-disable-next-line typescript/no-unnecessary-condition -- abort or callback claim can arrive during admission.
+            if (pollSignal.aborted || claimed) return
+            claimed = true
+            matchedCallback = 'standalone'
+            gate.code.resolve(standalone.issueCode(user.id))
+          })
+          .catch((error: unknown) => {
+            if (pollSignal.aborted || claimed) return
+            if (error instanceof RelayOAuthError && error.code === 'denied') {
+              claimed = true
+              browserDenied = true
+              gate.code.reject(new BrowserProofDenied())
+            }
+          })
+        res.writeHead(302, { location: prepared.authorizeUrl, 'cache-control': 'no-store' }).end()
+        return true
+      }
+      return false
+    }
+    const handleStandaloneAuthorize = (req: IncomingMessage, res: ServerResponse): void => {
+      if (standalone === undefined) { res.writeHead(404, { 'cache-control': 'no-store' }).end(); return }
+      if (req.method !== 'GET') { res.writeHead(405, { 'cache-control': 'no-store' }).end(); return }
+      let url: URL
+      try { url = new URL(req.url ?? '/', 'http://127.0.0.1') }
+      catch { res.writeHead(400, { 'cache-control': 'no-store' }).end(); return }
+      if (url.pathname !== '/auth/authorize' || !standalone.matchesAuthorizeQuery(url.searchParams)) {
+        res.writeHead(400, { 'cache-control': 'no-store' }).end(); return
+      }
+      if (signal.aborted || attempt.view.phase !== 'waiting-browser') {
+        res.writeHead(410, { 'cache-control': 'no-store' }).end(); return
+      }
+      const theme = parseStandaloneTheme(url.searchParams.get('theme'))
+      const locale = parseStandaloneLocale(url.searchParams.get('lang'), attempt.locale)
+      const mode = parseStandaloneMode(url.searchParams.get('mode'))
+      const oauthSetupProvider = parseStandaloneOAuthProvider(url.searchParams.get('oauth_setup'))
+      void sendStandaloneAuthorizePage(res, 200, {
+        locale,
+        mode,
+        ...(theme === undefined ? {} : { theme }),
+        ...(oauthSetupProvider === undefined ? {} : { oauthSetupProvider }),
+      }).catch(() => {
+        if (!res.headersSent) res.writeHead(500, { 'cache-control': 'no-store' }).end()
+      })
+    }
+    const handleStandaloneComplete = (req: IncomingMessage, res: ServerResponse): void => {
+      if (standalone === undefined) { res.writeHead(404, { 'cache-control': 'no-store' }).end(); return }
+      if (req.method !== 'POST') { res.writeHead(405, { 'cache-control': 'no-store' }).end(); return }
+      void readForm(req).then(async (form) => {
+        if (!standalone.matchesCompleteForm(form)) {
+          res.writeHead(400, { 'cache-control': 'no-store' }).end(); return
+        }
+        if (signal.aborted || attempt.view.phase !== 'waiting-browser') {
+          res.writeHead(410, { 'cache-control': 'no-store' }).end(); return
+        }
+        const action = form.get('action') ?? ''
+        const theme = parseStandaloneTheme(form.get('theme'))
+        const locale = parseStandaloneLocale(form.get('lang'), attempt.locale)
+        const zh = locale === 'zh_CN'
+        const baseRender = { locale, ...(theme === undefined ? {} : { theme }) }
+        if (action === 'cancel') {
+          const callback = new URL(redirectUri)
+          callback.searchParams.set('error', 'access_denied')
+          callback.searchParams.set('state', standalone.params.state)
+          res.writeHead(302, { location: callback.href, 'cache-control': 'no-store' }).end()
+          return
+        }
+        if (action === 'oauth') {
+          const provider = parseStandaloneOAuthProvider(form.get('provider'))
+          if (provider === undefined) {
+            await sendStandaloneAuthorizePage(res, 400, {
+              ...baseRender,
+              error: zh ? '不支持的 OAuth 提供方。' : 'Unsupported OAuth provider.',
+            })
             return
           }
-          if (req.method !== 'POST') { res.writeHead(400, { 'cache-control': 'no-store' }).end(); return }
-          void readForm(req).then((form) => {
-            acceptCallback(form, res)
-          }).catch(() => {
-            // The form reader fails before any response bytes are written.
-            res.writeHead(400, { 'cache-control': 'no-store' }).end()
+          if (await startStandaloneOAuthRedirect(provider, res)) return
+          const googleNotice = zh
+            ? '此本地实例尚未配置 Google OAuth Client ID。请填写下方信息并保存后发起真实 Google 授权。'
+            : 'Google OAuth Client ID is not configured on this local instance yet. Save your Client ID below to redirect to Google.'
+          const githubNotice = zh
+            ? '此本地实例尚未配置 GitHub OAuth 应用凭证。请填写 Client ID 与 Client Secret 并保存后发起真实 GitHub 授权。'
+            : 'GitHub OAuth credentials are not configured on this local instance yet. Save your Client ID and Client Secret below to redirect to GitHub.'
+          await sendStandaloneAuthorizePage(res, 400, {
+            ...baseRender,
+            oauthSetupProvider: provider,
+            oauthNotice: provider === 'google' ? googleNotice : githubNotice,
           })
-        },
-      }), 'account: browser callback')
+          return
+        }
+        if (action === 'configure-oauth') {
+          const provider = parseStandaloneOAuthProvider(form.get('provider'))
+          const clientId = form.get('client_id')?.trim() ?? ''
+          const clientSecret = form.get('client_secret')?.trim() ?? ''
+          if (provider === undefined || clientId === '') {
+            await sendStandaloneAuthorizePage(res, 400, {
+              ...baseRender,
+              ...(provider === undefined ? {} : { oauthSetupProvider: provider }),
+              error: zh ? '请填写有效的 OAuth Client ID。' : 'Enter a valid OAuth Client ID.',
+            })
+            return
+          }
+          if (provider === 'github' && clientSecret === '') {
+            await sendStandaloneAuthorizePage(res, 400, {
+              ...baseRender,
+              oauthSetupProvider: 'github',
+              oauthClientId: clientId,
+              error: zh
+                ? 'GitHub 浏览器 OAuth 回调需要同时填写 Client ID 与 Client Secret。'
+                : 'GitHub browser OAuth redirect requires both Client ID and Client Secret.',
+            })
+            return
+          }
+          await this.configureOAuthProvider({
+            provider,
+            clientId,
+            ...(clientSecret === '' ? {} : { clientSecret }),
+          })
+          if (await startStandaloneOAuthRedirect(provider, res)) return
+          await sendStandaloneAuthorizePage(res, 400, {
+            ...baseRender,
+            oauthSetupProvider: provider,
+            oauthClientId: clientId,
+            error: zh ? 'OAuth 配置尚未生效，请重试。' : 'OAuth configuration is incomplete. Check your credentials and try again.',
+          })
+          return
+        }
+        let userId: string
+        if (action === 'register') {
+          const email = form.get('email') ?? ''
+          const trimmedEmail = email.trim()
+          const password = form.get('password') ?? ''
+          const confirmPassword = form.get('confirm_password') ?? ''
+          const displayName = form.get('name') ?? form.get('display_name') ?? ''
+          if (trimmedEmail.length > 320 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(trimmedEmail)) {
+            await sendStandaloneAuthorizePage(res, 400, {
+              ...baseRender,
+              mode: 'register',
+              email,
+              name: displayName,
+              error: zh ? '请输入有效的邮箱地址。' : 'Enter a valid email address.',
+            })
+            return
+          }
+          if (password.length < 8 || password.length > 128) {
+            await sendStandaloneAuthorizePage(res, 400, {
+              ...baseRender,
+              mode: 'register',
+              email,
+              name: displayName,
+              error: zh ? '密码长度需为 8 至 128 个字符。' : 'Password must be between 8 and 128 characters.',
+            })
+            return
+          }
+          if (confirmPassword !== password) {
+            await sendStandaloneAuthorizePage(res, 400, {
+              ...baseRender,
+              mode: 'register',
+              email,
+              name: displayName,
+              error: zh ? '两次输入的密码不一致。' : 'Passwords do not match.',
+            })
+            return
+          }
+          try {
+            const user = this.authBrokerOrigin !== ''
+              ? await this.remoteAccount('register', trimmedEmail, password)
+              : await this.users.register(trimmedEmail, password, displayName)
+            userId = user.id
+          } catch (error) {
+            if (error instanceof DirectoryError && error.code === 'conflict') {
+              await sendStandaloneAuthorizePage(res, 409, {
+                ...baseRender,
+                mode: 'register',
+                email,
+                name: displayName,
+                error: zh ? '该邮箱已注册，请直接登录。' : 'An account with this email already exists. Sign in instead.',
+              })
+              return
+            }
+            const status = error instanceof DirectoryError && error.code === 'invalid' ? 400 : 500
+            await sendStandaloneAuthorizePage(res, status, {
+              ...baseRender,
+              mode: 'register',
+              email,
+              name: displayName,
+              error: zh ? '无法创建账号，请稍后重试。' : 'Could not create your account. Try again.',
+            })
+            return
+          }
+        } else if (action === 'login') {
+          const email = form.get('email') ?? ''
+          const trimmedEmail = email.trim()
+          const password = form.get('password') ?? ''
+          if (trimmedEmail.length > 320 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(trimmedEmail)) {
+            await sendStandaloneAuthorizePage(res, 400, {
+              ...baseRender,
+              mode: 'login',
+              email,
+              error: zh ? '请输入有效的邮箱地址。' : 'Enter a valid email address.',
+            })
+            return
+          }
+          if (password === '') {
+            await sendStandaloneAuthorizePage(res, 400, {
+              ...baseRender,
+              mode: 'login',
+              email,
+              error: zh ? '请输入密码。' : 'Enter your password.',
+            })
+            return
+          }
+          try {
+            const user = this.authBrokerOrigin !== ''
+              ? await this.remoteAccount('login', trimmedEmail, password)
+              : await this.localPassword(trimmedEmail, () => this.users.login(trimmedEmail, password))
+            userId = user.id
+          } catch (error) {
+            if (error instanceof LocalPasswordLimit) {
+              await sendStandaloneAuthorizePage(res, 429, {
+                ...baseRender,
+                mode: 'login',
+                email,
+                extraHeaders: { 'retry-after': String(error.retryAfterSeconds) },
+                error: zh
+                  ? `尝试次数过多，请在 ${error.retryAfterSeconds} 秒后重试。`
+                  : `Too many sign-in attempts. Try again in ${error.retryAfterSeconds} seconds.`,
+              })
+              return
+            }
+            if ((error instanceof DirectoryError && (error.code === 'rejected' || error.code === 'invalid'))
+              || error instanceof PlatformAuthError) {
+              await sendStandaloneAuthorizePage(res, 401, {
+                ...baseRender,
+                mode: 'login',
+                email,
+                error: zh ? '邮箱或密码错误。' : 'Invalid email or password.',
+              })
+              return
+            }
+            await sendStandaloneAuthorizePage(res, 500, {
+              ...baseRender,
+              mode: 'login',
+              email,
+              error: zh ? '登录失败，请稍后重试。' : 'Could not sign in right now. Try again.',
+            })
+            return
+          }
+        } else if (action === 'token') {
+          const provider = parseStandaloneOAuthProvider(form.get('provider'))
+          const token = form.get('token')?.trim() ?? ''
+          if (provider === undefined || token === '') {
+            await sendStandaloneAuthorizePage(res, 400, {
+              ...baseRender,
+              oauthSetupProvider: provider ?? 'google',
+              error: zh ? '请选择提供方并输入有效的访问令牌。' : 'Choose a provider and enter a valid access token.',
+            })
+            return
+          }
+          try {
+            const identity = await verifyProviderToken(provider, token, AbortSignal.any([signal, AbortSignal.timeout(this.requestTimeout)]))
+            const user = await this.users.admitProvider(provider, identity.subject, identity.email, identity.name, identity.picture ?? '')
+            userId = user.id
+          } catch {
+            await sendStandaloneAuthorizePage(res, 401, {
+              ...baseRender,
+              oauthSetupProvider: provider,
+              error: zh ? '令牌验证失败，请检查后重试。' : 'Could not verify that token. Check the token and try again.',
+            })
+            return
+          }
+        } else {
+          await sendStandaloneAuthorizePage(res, 400, {
+            ...baseRender,
+            error: zh ? '无效的登录操作，请使用邮箱密码或 OAuth 授权。' : 'Unsupported sign-in action. Use email and password or OAuth.',
+          })
+          return
+        }
+        const issuedCode = standalone.issueCode(userId)
+        const callback = new URL(redirectUri)
+        callback.searchParams.set('code', issuedCode)
+        callback.searchParams.set('state', standalone.params.state)
+        res.writeHead(302, { location: callback.href, 'cache-control': 'no-store' }).end()
+      }).catch(() => {
+        if (!res.headersSent) res.writeHead(400, { 'cache-control': 'no-store' }).end()
+      })
+    }
+    try {
+      attempt.disposeCallback = this.ctx.effect(() => {
+        const removeApi = webServer.register({ kind: 'exact', path: '/api/auth/oauth/callback', handler: handleCallbackRequest })
+        const removeAlias = webServer.register({ kind: 'exact', path: '/oauth/callback', handler: handleCallbackRequest })
+        if (standalone === undefined) return () => { removeApi(); removeAlias() }
+        const removeAuthorize = webServer.register({ kind: 'exact', path: '/auth/authorize', handler: handleStandaloneAuthorize })
+        const removeComplete = webServer.register({ kind: 'exact', path: '/auth/complete', handler: handleStandaloneComplete })
+        return () => { removeAuthorize(); removeComplete(); removeApi(); removeAlias() }
+      }, 'account: browser callback')
       signal.throwIfAborted()
       if (attempt.oauth !== undefined) {
         const oauth = attempt.oauth
-        if (this.brokerProvider(oauth.provider)) await this.proveBroker(attempt, oauth, gate, signal)
-        else if (this.oauthConfigured(oauth.provider)) await this.proveProvider(attempt, oauth, gate, signal, observe)
-        else await this.proveLocal(attempt, oauth, gate.state, signal)
-        // Both proofs assign the directory user before they return.
+        if (await this.oauthConfigured(oauth.provider)) await this.proveProvider(attempt, oauth, gate, signal)
+        else if (this.brokerProvider(oauth.provider)) await this.proveBroker(attempt, oauth, gate, signal)
+        else if (this.relayProvider(oauth.provider)) await this.proveRelay(attempt, oauth, signal)
+        else throw new PlatformAuthError('oauth-not-configured')
+        // All proof paths assign the directory user before they return.
         /* v8 ignore next */
         if (attempt.pendingUserId === undefined) throw new PlatformAuthError('protocol')
         await this.users.activate(attempt.pendingUserId)
         const existing = await this.ctx.credentials.readRecord(KEY)
         const parsed = existing?.kind === 'grant' ? grant.safeParse(existing.payload) : undefined
-        const keepPlatform = parsed?.success === true && parsed.data.kind !== 'identity' && parsed.data.issuer === this.origin
+        const keepPlatform = this.origin !== '' && parsed?.success === true && parsed.data.kind !== 'identity' && parsed.data.issuer === this.origin
         await session.commit(keepPlatform && existing !== undefined ? existing : {
           kind: 'grant',
-          payload: { version: 1, token: `dsh_identity_${randomUUID()}`, issuer: IDENTITY_ISSUER, kind: 'identity' },
+          payload: { version: 1, token: `cantilune_identity_${randomUUID()}`, issuer: IDENTITY_ISSUER, kind: 'identity' },
         })
         this.expired = false
+        await this.emitIdentityChanged()
         return
       }
-      const redirectUri = `${attempt.origin}/oauth/callback`
+      if (standalone !== undefined) {
+        const authorize = new URL('/auth/authorize', attempt.origin)
+        authorize.searchParams.set('state', standalone.params.state)
+        authorize.searchParams.set('code_challenge', standalone.params.codeChallenge)
+        authorize.searchParams.set('code_challenge_method', 'S256')
+        authorize.searchParams.set('redirect_uri', redirectUri)
+        authorize.searchParams.set('nonce', standalone.params.nonce)
+        this.update(attempt, { phase: 'waiting-browser', authorizeUrl: authorize.href, expiresAt })
+        const receivedCode = await gate.code.promise
+        signal.throwIfAborted()
+        this.update(attempt, { phase: 'exchanging' })
+        let userId: string
+        if (matchedCallback === 'oauth' && pendingStandaloneOAuth !== undefined) {
+          const oauthFlow = pendingStandaloneOAuth
+          if (oauthFlow.kind === 'direct') {
+            let identity: OAuthIdentity
+            try {
+              identity = await redeemOAuth(
+                oauthFlow.provider, oauthFlow.client, oauthFlow.redirectUri, receivedCode, oauthFlow.verifier, signal,
+              )
+            } catch {
+              throw new PlatformAuthError('protocol')
+            }
+            const user = await this.directoryUser(() =>
+              this.users.admitProvider(oauthFlow.provider, identity.subject, identity.email, identity.name, identity.picture ?? ''),
+            )
+            userId = user.id
+          } else if (oauthFlow.kind === 'broker') {
+            let identity: BrokerIdentity
+            try { identity = await redeemBrokerTicket(this.authBrokerOrigin, receivedCode, oauthFlow.state, signal) }
+            catch { throw new PlatformAuthError('protocol') }
+            if (identity.provider !== oauthFlow.provider) throw new PlatformAuthError('protocol')
+            const user = await this.directoryUser(() =>
+              this.users.admitProvider(oauthFlow.provider, identity.subject, identity.email, identity.name, identity.picture ?? ''),
+            )
+            userId = user.id
+          } else {
+            throw new PlatformAuthError('protocol')
+          }
+        } else {
+          const redeemed = standalone.redeemCode(receivedCode, verifier)
+          if (!redeemed.ok) {
+            throw new PlatformAuthError(redeemed.reason === 'expired' ? 'expired' : 'protocol')
+          }
+          userId = redeemed.userId
+        }
+        this.update(attempt, { phase: 'committing' })
+        clearTimeout(timer)
+        await this.users.activate(userId)
+        try {
+          await session.commit({
+            kind: 'grant',
+            payload: { version: 1, token: `cantilune_identity_${randomUUID()}`, issuer: IDENTITY_ISSUER, kind: 'identity' },
+          })
+        } catch {
+          throw new PlatformAuthError('storage')
+        }
+        this.expired = false
+        await this.emitIdentityChanged()
+        return
+      }
       const init = initialization.safeParse(await this.request('auth_init', {
         code_challenge: challenge, code_challenge_method: 'S256', state, redirect_uri: redirectUri, locale: attempt.locale,
         login_source: attempt.loginSource,
@@ -835,7 +1544,9 @@ export class PlatformAccount extends CantiluneAccount {
       if (Date.now() >= expiresAt) deadline.abort()
       signal.throwIfAborted()
       if (result.data.user != null) {
-        try { attempt.initialProfile = { token: result.data.token, value: { status: 'ready', value: profile(result.data.user) } } }
+        try {
+          attempt.initialProfile = { token: result.data.token, value: { status: 'ready', value: profile(result.data.user) } }
+        }
         catch {
           // Invalid optional user data falls back to current without discarding a valid authorization.
         }
@@ -845,10 +1556,16 @@ export class PlatformAccount extends CantiluneAccount {
       try { await session.commit({ kind: 'grant', payload: { version: 1, token: result.data.token, issuer: this.origin } }) }
       catch { throw new PlatformAuthError('storage') }
       this.expired = false
+      if (attempt.initialProfile?.value.status === 'ready') {
+        this.cacheProfile(result.data.token, attempt.initialProfile.value)
+      }
+      await this.users.clearActive()
+      await this.emitIdentityChanged()
     } catch (error) {
       if (deadline.signal.aborted) throw new PlatformAuthError('expired')
       throw error
     } finally {
+      standaloneRelayPoll?.abort()
       // oxlint-disable-next-line typescript/no-unnecessary-condition -- abort and browser denial arrive while sign-in is awaited.
       if ((signal.aborted || browserDenied) && authorizeId !== undefined) this.cancelRequest(authorizeId, verifier, attempt.clientHeaders)
       clearTimeout(timer)
@@ -879,17 +1596,81 @@ export class PlatformAccount extends CantiluneAccount {
     await this.users.activate(userId)
     const existing = await this.ctx.credentials.readRecord(KEY)
     const parsed = existing?.kind === 'grant' ? grant.safeParse(existing.payload) : undefined
-    const keepPlatform = parsed?.success === true && parsed.data.kind !== 'identity' && parsed.data.issuer === this.origin
+    const keepPlatform = this.origin !== '' && parsed?.success === true && parsed.data.kind !== 'identity' && parsed.data.issuer === this.origin
     if (!keepPlatform) {
       await this.ctx.credentials.modifyRecord(KEY, () => Promise.resolve({
         kind: 'grant',
-        payload: { version: 1, token: `dsh_identity_${randomUUID()}`, issuer: IDENTITY_ISSUER, kind: 'identity' },
+        payload: { version: 1, token: `cantilune_identity_${randomUUID()}`, issuer: IDENTITY_ISSUER, kind: 'identity' },
       }))
     }
     this.expired = false
     this.invalidateDetails()
+    await this.emitIdentityChanged()
     this.changed()
     return this.getState()
+  }
+
+  private async emitIdentityChanged(): Promise<void> {
+    if (this.closed) return
+    try {
+      this.ctx.emit('cantilune-account/identity-changed', await this.getActiveIdentity())
+    } catch {
+      // Directory read failure during shutdown does not interrupt state cleanup.
+    }
+  }
+
+  private async runDeviceFlow(
+    session: AuthorizationSession,
+    attempt: Attempt,
+    deviceFlow: NonNullable<Attempt['deviceFlow']>,
+  ): Promise<void> {
+    const deadline = new AbortController()
+    const remaining = Math.max(1, deviceFlow.expiresAt - Date.now())
+    const timer = setTimeout(() => { deadline.abort() }, remaining)
+    const signal = AbortSignal.any([session.signal, deadline.signal])
+    try {
+      let accessToken: string
+      try {
+        accessToken = await pollGitHubDeviceToken(
+          deviceFlow.clientId,
+          deviceFlow.code.deviceCode,
+          deviceFlow.code.interval,
+          deviceFlow.expiresAt,
+          signal,
+        )
+      } catch (error) {
+        if (deadline.signal.aborted || (error instanceof Error && error.message === 'oauth: expired')) {
+          throw new PlatformAuthError('expired')
+        }
+        if (error instanceof Error && error.message === 'oauth: access_denied') {
+          throw new BrowserProofDenied()
+        }
+        if (session.signal.aborted) throw error
+        throw new PlatformAuthError('protocol')
+      }
+      signal.throwIfAborted()
+      this.update(attempt, { phase: 'exchanging', provider: 'github' })
+      let identity: OAuthIdentity
+      try { identity = await verifyProviderToken('github', accessToken, signal) }
+      catch { throw new PlatformAuthError('protocol') }
+      const user = await this.directoryUser(() =>
+        this.users.admitProvider('github', identity.subject, identity.email, identity.name, identity.picture ?? ''),
+      )
+      this.update(attempt, { phase: 'committing', provider: 'github' })
+      clearTimeout(timer)
+      await this.users.activate(user.id)
+      const existing = await this.ctx.credentials.readRecord(KEY)
+      const parsed = existing?.kind === 'grant' ? grant.safeParse(existing.payload) : undefined
+      const keepPlatform = this.origin !== '' && parsed?.success === true && parsed.data.kind !== 'identity' && parsed.data.issuer === this.origin
+      await session.commit(keepPlatform && existing !== undefined ? existing : {
+        kind: 'grant',
+        payload: { version: 1, token: `cantilune_identity_${randomUUID()}`, issuer: IDENTITY_ISSUER, kind: 'identity' },
+      })
+      this.expired = false
+      await this.emitIdentityChanged()
+    } finally {
+      clearTimeout(timer)
+    }
   }
 
   private async remoteAccount(action: 'register' | 'login', email: string, password: string): Promise<{ id: string }> {
@@ -903,6 +1684,58 @@ export class PlatformAccount extends CantiluneAccount {
     return this.authBrokerOrigin !== '' && provider !== 'apple'
   }
 
+  private relayProvider(provider: AccountOAuthProvider): boolean {
+    return this.oauthRelayOrigin !== '' && (provider === 'google' || provider === 'github')
+  }
+
+  private async readRuntimeOAuthClients(): Promise<z.infer<typeof storedOAuthClients> | undefined> {
+    try {
+      const record = await this.ctx.credentials.readRecord(OAUTH_CLIENTS_KEY)
+      if (record?.kind !== 'grant') return undefined
+      const parsed = storedOAuthClients.safeParse(record.payload)
+      return parsed.success ? parsed.data : undefined
+    } catch {
+      return undefined
+    }
+  }
+
+  private async resolveOAuthClient(provider: AccountOAuthProvider): Promise<OAuthClient> {
+    const fallback = this.oauthClients[provider]
+    if (provider !== 'google' && provider !== 'github') return fallback
+    const stored = await this.readRuntimeOAuthClients()
+    const override = stored?.[provider]
+    if (override === undefined || override.clientId === '') return fallback
+    return {
+      clientId: override.clientId,
+      clientSecret: override.clientSecret ?? '',
+      teamId: '',
+      keyId: '',
+      privateKey: '',
+    }
+  }
+
+  private async providerCapability(provider: 'google' | 'github' | 'apple'): Promise<AccountProviderCapability> {
+    if (provider === 'apple') {
+      return (await this.oauthConfigured('apple'))
+        ? { mode: 'oauth-pkce', configured: true }
+        : { mode: 'unconfigured', configured: false }
+    }
+    const client = await this.resolveOAuthClient(provider)
+    if (provider === 'google') {
+      if (client.clientId !== '') return { mode: 'oauth-pkce', configured: true }
+      if (this.brokerProvider(provider) || this.relayProvider(provider)) return { mode: 'broker', configured: true }
+      return { mode: 'unconfigured', configured: false }
+    }
+    if (client.clientId !== '' && client.clientSecret !== '') {
+      return { mode: 'oauth-pkce', configured: true, supportsDeviceFlow: true }
+    }
+    if (this.brokerProvider(provider) || this.relayProvider(provider)) return { mode: 'broker', configured: true, supportsDeviceFlow: true }
+    if (client.clientId !== '') {
+      return { mode: 'device-flow', configured: true, supportsDeviceFlow: true }
+    }
+    return { mode: 'unconfigured', configured: false, supportsDeviceFlow: true }
+  }
+
   private async proveBroker(attempt: Attempt, oauth: NonNullable<Attempt['oauth']>,
     gate: { state: string; code: ReturnType<typeof Promise.withResolvers<string>>; hold: boolean },
     signal: AbortSignal): Promise<void> {
@@ -910,7 +1743,7 @@ export class PlatformAccount extends CantiluneAccount {
     url.searchParams.set('provider', oauth.provider)
     url.searchParams.set('state', gate.state)
     url.searchParams.set('return_origin', attempt.origin)
-    this.update(attempt, { phase: 'waiting-browser', authorizeUrl: url.href })
+    this.update(attempt, { phase: 'waiting-browser', provider: oauth.provider, authorizeUrl: url.href })
     const ticket = await gate.code.promise
     signal.throwIfAborted()
     let identity: BrokerIdentity
@@ -921,114 +1754,74 @@ export class PlatformAccount extends CantiluneAccount {
     attempt.pendingUserId = user.id
   }
 
-  private oauthConfigured(provider: AccountOAuthProvider): boolean {
-    const client = this.oauthClients[provider]
+  private async proveRelay(attempt: Attempt, oauth: NonNullable<Attempt['oauth']>, signal: AbortSignal): Promise<void> {
+    if (oauth.provider !== 'google' && oauth.provider !== 'github') throw new PlatformAuthError('oauth-not-configured')
+    const provider = oauth.provider
+    let prepared: PreparedRelayOAuth
+    try {
+      prepared = await prepareRelayOAuth(
+        this.oauthRelayOrigin,
+        provider,
+        AbortSignal.any([signal, AbortSignal.timeout(this.requestTimeout)]),
+      )
+    } catch (error) {
+      if (signal.aborted) throw error
+      throw new PlatformAuthError('protocol')
+    }
+    signal.throwIfAborted()
+    this.update(attempt, { phase: 'waiting-browser', provider, authorizeUrl: prepared.authorizeUrl })
+    let identity: OAuthIdentity
+    try {
+      identity = await pollRelayOAuth(this.oauthRelayOrigin, provider, prepared.state, prepared.proof, signal)
+    } catch (error) {
+      if (error instanceof RelayOAuthError) {
+        if (error.code === 'denied') throw new BrowserProofDenied()
+        if (error.code === 'expired') throw new PlatformAuthError('expired')
+        throw new PlatformAuthError('protocol')
+      }
+      if (signal.aborted) throw error
+      throw new PlatformAuthError('protocol')
+    }
+    signal.throwIfAborted()
+    this.update(attempt, { phase: 'exchanging', provider })
+    const user = await this.directoryUser(() =>
+      this.users.admitProvider(provider, identity.subject, identity.email, identity.name, identity.picture ?? ''),
+    )
+    attempt.pendingUserId = user.id
+  }
+
+  private async oauthConfigured(provider: AccountOAuthProvider): Promise<boolean> {
+    const client = await this.resolveOAuthClient(provider)
     if (client.clientId === '') return false
     if (provider === 'github' && client.clientSecret === '') return false
     if (provider === 'apple' && (client.teamId === '' || client.keyId === '' || client.privateKey === '')) return false
     return true
   }
 
-  private async proveLocal(attempt: Attempt, oauth: NonNullable<Attempt['oauth']>, state: string, signal: AbortSignal): Promise<void> {
-    const url = new URL('/oauth/local', attempt.origin)
-    url.searchParams.set('provider', oauth.provider)
-    url.searchParams.set('state', state)
-    const posted = Promise.withResolvers<string>()
-    const abort = (): void => { posted.reject(new PlatformAuthError('expired')) }
-    /* v8 ignore next -- proveLocal is only entered while the attempt is still running */
-    if (signal.aborted) abort()
-    else signal.addEventListener('abort', abort, { once: true })
-    let processing = false
-    const remove = this.ctx.get('webServer')?.register({
-      kind: 'exact', path: '/oauth/local', handler: (req, res) => {
-        if (req.method === 'POST' && (processing || attempt.callback !== undefined || signal.aborted)) {
-          res.writeHead(409, { 'cache-control': 'no-store' }).end()
-          return
-        }
-        if (req.method === 'POST') processing = true
-        void this.handleLocalSignIn(req, res, attempt, oauth.provider, state, posted, signal).catch(() => {
-          // A form read that fails before a response still needs a status line.
-          /* v8 ignore next -- a handler that already wrote its status cannot write another */
-          if (!res.headersSent) res.writeHead(400, { 'cache-control': 'no-store' }).end()
-        }).finally(() => { if (req.method === 'POST') processing = false })
-      },
-    })
-    const previous = attempt.disposeCallback
-    attempt.disposeCallback = async () => {
-      signal.removeEventListener('abort', abort)
-      /* v8 ignore next -- the loopback route exists whenever this attempt started */
-      remove?.()
-      await previous?.()
-    }
-    this.update(attempt, { phase: 'waiting-browser', authorizeUrl: url.href })
-    attempt.pendingUserId = await posted.promise
-  }
-
-  private async handleLocalSignIn(req: IncomingMessage, res: ServerResponse, attempt: Attempt, provider: OAuthProvider,
-    state: string, posted: ReturnType<typeof Promise.withResolvers<string>>, signal: AbortSignal): Promise<void> {
-    /* v8 ignore next -- the web server supplies the request URL */
-    const url = new URL(req.url === undefined ? '/' : req.url, 'http://127.0.0.1')
-    const locale = attempt.locale
-    if (req.method === 'GET') {
-      if (url.searchParams.get('provider') !== provider || !sameState(url.searchParams.get('state'), state)) {
-        res.writeHead(400, { 'cache-control': 'no-store' }).end(); return
-      }
-      const nonce = randomBytes(16).toString('base64url')
-      res.writeHead(200, localFormHeaders(nonce)).end(localSignInPage(provider, state, locale, nonce))
-      return
-    }
-    if (req.method !== 'POST') { res.writeHead(400, { 'cache-control': 'no-store' }).end(); return }
-    const form = await readForm(req)
-    if (!sameState(form.get('state'), state) || form.get('provider') !== provider) {
-      res.writeHead(400, { 'cache-control': 'no-store' }).end(); return
-    }
-    try {
-      const email = form.get('email')
-      const password = form.get('password')
-      const address = email ?? ''
-      const user = await this.localPassword(address, () => this.users.admitPassword(provider, address, password ?? ''))
-      if (signal.aborted) { endWithResult(res, locale, 'expired'); return }
-      attempt.callback = res
-      posted.resolve(user.id)
-    } catch (error) {
-      if (error instanceof LocalPasswordLimit) {
-        const nonce = randomBytes(16).toString('base64url')
-        res.writeHead(429, localFormHeaders(nonce, { 'retry-after': String(error.retryAfterSeconds) }))
-          .end(localSignInPage(provider, state, locale, nonce, 'limited'))
-        return
-      }
-      const code = error instanceof DirectoryError ? error.code : 'storage'
-      const nonce = randomBytes(16).toString('base64url')
-      res.writeHead(400, localFormHeaders(nonce)).end(localSignInPage(provider, state, locale, nonce, code))
-    }
-  }
-
-  private oauthClient(provider: AccountOAuthProvider): OAuthClient {
-    return this.oauthClients[provider]
-  }
-
   private async proveProvider(attempt: Attempt, oauth: NonNullable<Attempt['oauth']>,
     gate: { state: string; code: ReturnType<typeof Promise.withResolvers<string>>; hold: boolean },
-    signal: AbortSignal, observe: (promised: Promise<string>) => void): Promise<void> {
-    const client = this.oauthClient(oauth.provider)
+    signal: AbortSignal): Promise<void> {
+    const client = await this.resolveOAuthClient(oauth.provider)
     const verifier = randomBytes(32).toString('base64url')
     const challenge = createHash('sha256').update(verifier).digest('base64url')
-    const platformState = gate.state
     gate.state = randomBytes(32).toString('base64url')
-    gate.hold = false
-    const redirectUri = `${attempt.origin}/oauth/callback`
-    this.update(attempt, { phase: 'waiting-browser', authorizeUrl: authorizationUrl(oauth.provider, client, redirectUri, gate.state, challenge) })
+    gate.hold = true
+    const redirectUri = `${attempt.origin}/api/auth/oauth/callback`
+    this.update(attempt, {
+      phase: 'waiting-browser',
+      provider: oauth.provider,
+      authorizeUrl: authorizationUrl(oauth.provider, client, redirectUri, gate.state, challenge),
+    })
     const providerCode = await gate.code.promise
     signal.throwIfAborted()
-    let identity: { subject: string; email: string; name: string }
+    this.update(attempt, { phase: 'exchanging', provider: oauth.provider })
+    let identity: OAuthIdentity
     try { identity = await redeemOAuth(oauth.provider, client, redirectUri, providerCode, verifier, signal) }
     catch { throw new PlatformAuthError('protocol') }
-    const user = await this.directoryUser(() => this.users.admitProvider(oauth.provider, identity.subject, identity.email, identity.name))
+    const user = await this.directoryUser(() =>
+      this.users.admitProvider(oauth.provider, identity.subject, identity.email, identity.name, identity.picture ?? ''),
+    )
     attempt.pendingUserId = user.id
-    gate.state = platformState
-    gate.hold = true
-    gate.code = Promise.withResolvers<string>()
-    observe(gate.code.promise)
   }
 
   private rejectPayload(stage: string, error: z.ZodError): never {
@@ -1068,12 +1861,12 @@ export class PlatformAccount extends CantiluneAccount {
 }
 export default PlatformAccount
 
-function httpsOrigin(value: string): string {
+function httpsOrigin(value: string, field = 'authBrokerOrigin'): string {
   if (value === '') return ''
   let url: URL
-  try { url = new URL(value) } catch { throw new Error('account: authBrokerOrigin must be an HTTPS origin') }
+  try { url = new URL(value) } catch { throw new Error(`account: ${field} must be an HTTPS origin`) }
   if (url.protocol !== 'https:' || url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
-    throw new Error('account: authBrokerOrigin must be an HTTPS origin')
+    throw new Error(`account: ${field} must be an HTTPS origin`)
   }
   return url.origin
 }
@@ -1135,33 +1928,6 @@ const LOCAL_PAGE_STYLE = `
 
 /** Brand row shared by the loopback pages. */
 const LOCAL_PAGE_BRAND = '<div class="brand"><span class="mark" aria-hidden="true">C</span>Cantilune</div>'
-
-function localSignInPage(provider: OAuthProvider, state: string, locale: 'en_US' | 'zh_CN', nonce: string, error?: DirectoryError['code'] | 'limited'): string {
-  escapeHtml('&<>"')
-  const zh = locale === 'zh_CN'
-  const title = zh ? `使用 ${providerName(provider)} 继续` : `Continue with ${providerName(provider)}`
-  const problem = error === 'limited' ? (zh ? '尝试次数过多，请稍后重试。' : 'Too many attempts. Try again later.')
-    : error === 'rejected' ? (zh ? '邮箱或密码不正确。' : 'That email or password is incorrect.')
-      : error === 'invalid' ? (zh ? '请填写有效的邮箱，密码至少 8 位。' : 'Enter a valid email and a password of at least 8 characters.')
-        : error === 'conflict' ? (zh ? '这个邮箱已经绑定了另一个账号。' : 'That email is already linked to another account.')
-          : error === undefined ? '' : (zh ? '暂时无法保存，请重试。' : 'Could not save the account. Try again.')
-  return `<!doctype html><html lang="${zh ? 'zh-CN' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>${escapeHtml(title)}</title><style nonce="${nonce}">${LOCAL_PAGE_STYLE}</style></head>`
-    + `<body><main>${LOCAL_PAGE_BRAND}<h1>${escapeHtml(title)}</h1>${problem === '' ? '' : `<p class="problem" role="alert">${escapeHtml(problem)}</p>`}`
-    + `<form method="post"><label>${zh ? '邮箱' : 'Email'} <input name="email" type="email" autocomplete="username" required></label>`
-    + `<label>${zh ? '密码' : 'Password'} <input name="password" type="password" autocomplete="current-password" required minlength="8"></label>`
-    + `<input type="hidden" name="state" value="${escapeHtml(state)}">`
-    + `<input type="hidden" name="provider" value="${escapeHtml(provider)}">`
-    + `<button type="submit">${zh ? '继续' : 'Continue'}</button></form></main></body></html>`
-}
-
-/** Headers for a sign-in form page: no scripts, one nonce-bound style, and posts only back to the loopback origin. */
-function localFormHeaders(nonce: string, extra: Record<string, string> = {}): Record<string, string> {
-  return {
-    ...localPageHeaders(),
-    ...extra,
-    'content-security-policy': `default-src 'none'; style-src 'nonce-${nonce}'; form-action 'self'; frame-ancestors 'none'`,
-  }
-}
 
 /** Outcome shown by the loopback result page; both outcomes tell the user the tab is finished. */
 type LocalResult = 'done' | 'failed' | 'web-failed' | 'expired' | 'denied' | 'timeout'
@@ -1226,12 +1992,6 @@ function endWithResult(res: ServerResponse | undefined, locale: 'en_US' | 'zh_CN
   if (res === undefined) return
   const { headers, page } = localResponse(locale, result)
   res.writeHead(200, headers).end(page)
-}
-
-function providerName(provider: OAuthProvider): string {
-  if (provider === 'github') return 'GitHub'
-  if (provider === 'apple') return 'Apple'
-  return 'Google'
 }
 
 /** Read one small form body from an OAuth provider that posts the callback. */

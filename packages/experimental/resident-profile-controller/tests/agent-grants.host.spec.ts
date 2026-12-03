@@ -36,7 +36,7 @@ describe('what a creating agent hands out', () => {
     hold(view => ({ ...view, charter: { ...view.charter, autonomy: { ...view.charter.autonomy, task: 1, 'external-send': 0 } } }))
     const created = await lifecycle.create(parent, child('low'))
     const { autonomy } = host.ctx.residents.get(ResidentId(created.residentId))?.charter ?? {}
-    expect(autonomy).toMatchObject({ task: 1, 'external-send': 0, read: 4, workforce: 3 })
+    expect(autonomy).toMatchObject({ task: 1, 'external-send': 0, read: 4, workforce: 4 })
   })
 
   it('leaves the deployment autonomy as it is where the creator holds more', async () => {

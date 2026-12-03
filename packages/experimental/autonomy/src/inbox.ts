@@ -6,6 +6,7 @@
 import { createHash } from 'node:crypto'
 import type { HumanInboxService, InboxItemId } from '@moonweaveai/dsh-experimental-human-inbox'
 import type { PrincipalId, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import { SessionId } from '@moonweaveai/dsh-session/types'
 import { AutonomyNoRecipient } from './errors.ts'
 import { AutonomyDraftId, type AutonomyActionRecord, type AutonomyInboxPort } from './types.ts'
 
@@ -57,6 +58,8 @@ export function createHumanInboxPort(
       const existing = openDrafts.get(key)
       if (existing !== undefined) return AutonomyDraftId(existing)
       const { title, body } = describe(record, maxArgumentChars)
+      const rawArguments = JSON.stringify(record.arguments)
+      const argumentsPreview = rawArguments.length > maxArgumentChars ? rawArguments.slice(0, maxArgumentChars) : rawArguments
       const item = await inbox.post({
         kind: 'draft',
         to: to(record),
@@ -65,6 +68,11 @@ export function createHumanInboxPort(
         body,
         basis: { trigger: `session ${record.session}` },
         section: 'drafts',
+        toolCall: {
+          sessionId: SessionId(record.session),
+          toolName: record.toolName,
+          arguments: argumentsPreview,
+        },
       })
       openDrafts.set(key, item.id)
       return AutonomyDraftId(item.id)

@@ -12,6 +12,7 @@ import {
   CharterProposalNotFound, CharterRevisionConflict, ResidentArchived, ResidentInputInvalid, ResidentLimitReached, ResidentNotFound,
   ResidentChartersClosed, ResidentSessionUnbound, ResidentStoreInvalid, ResidentReactivationFailed,
 } from './errors.ts'
+import type { ResidentBindingService } from './binding.ts'
 import type { CharterResolver } from './charter-resolvers.ts'
 import { CharterResolvers } from './charter-resolvers.ts'
 import { CharterProposalId, charterProposalKey } from './charter-proposal.ts'
@@ -109,7 +110,9 @@ export class ResidentRegistry implements ResidentService, ResidentCharterService
    * @param domain - the opened `resident` domain, closed by the caller.
    * @param maxResidents - limit on non-archived residents.
    * @param logger - receives listener failures.
-   * @param threads - serves {@link ResidentRegistry.openThread}.
+   * @param threadOps - serves {@link ResidentRegistry.openThread}.
+   * @param requiredOwners - admission owners that must register before admission is permitted.
+   * @param boundResidentId - optional fallback lookup of externally bound Sessions.
    */
   constructor(
     private readonly domain: Domain<typeof residentDomainSpec>,
@@ -117,6 +120,7 @@ export class ResidentRegistry implements ResidentService, ResidentCharterService
     private readonly logger: ResidentLogger,
     private readonly threadOps: Pick<ResidentService, 'openThread' | 'threads' | 'registerIdentityMessage' | 'registerRoleTitles' | 'roleTitles'>,
     requiredOwners: readonly ResidentAdmissionOwner[] = [],
+    private readonly boundResidentId?: ResidentBindingService['boundResidentId'],
   ) {
     this.admission = new ResidentAdmissionChecks(requiredOwners)
   }
@@ -334,9 +338,17 @@ export class ResidentRegistry implements ResidentService, ResidentCharterService
   }
 
   private residentForSession(session: SessionId): ResidentRecord {
-    const resident = residentBoundTo(this.domain, session)
+    const resident = residentBoundTo(this.domain, session) ?? this.externalResidentOf(session)
     if (resident === undefined) throw new ResidentSessionUnbound(session)
     return resident
+  }
+
+  private externalResidentOf(session: SessionId): ResidentRecord | undefined {
+    if (this.domain.table('resident_thread').get(session) !== undefined) return undefined
+    const extId = this.boundResidentId?.(session)
+    if (extId === undefined) return undefined
+    const record = this.domain.table('residents').get(extId)
+    return record === undefined || record.state === 'archived' ? undefined : record
   }
 
   openThread(id: ResidentId, topic: TopicKey): Promise<Agent> {

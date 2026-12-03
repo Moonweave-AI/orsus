@@ -64,38 +64,76 @@ describe('parts', () => {
     expect(container.querySelector('p')?.textContent).toBe('Plain paragraph')
   })
 
-  it('highlights md, html, csv and plain text across multiple lines', () => {
+  it('highlights md, html, csv, plain text and code/config formats across multiple lines', () => {
     const { container } = render(
       <>
-        <div>{highlight('md', '# Title\n- item\n1. num\n**b** `c` plain')}</div>
+        <div>{highlight('md', '# Title\n```ts\n- item\n1. num\n**b** `c` plain')}</div>
         <div>{highlight('html', '<div>hello</div>\n<span>world</span>')}</div>
         <div>{highlight('csv', 'col1,col2\nval1,val2')}</div>
         <div>{highlight('text', 'line1\nline2')}</div>
+        <div>{highlight('text', 'const x = 42 // comment\nexport const s = "hi"', 'app.ts')}</div>
+        <div>{highlight('text', '{"key": true, "num": 3, "str": "v"}', 'pkg.json')}</div>
+        <div>{highlight('text', '/* c */ .a { color: #fff; margin: 4px; }', 'style.css')}</div>
+        <div>{highlight('text', '# py\ndef run():\n  return 1', 'main.py')}</div>
+        <div>{highlight('text', '# sh\necho "$HOME"', 'run.sh')}</div>
+        <div>{highlight('text', '# cfg\nname: "app"\nenabled: true', 'cfg.yaml')}</div>
       </>,
     )
     expect(container.textContent).toContain('# Title')
     expect(container.textContent).toContain('<div>hello</div>')
     expect(container.textContent).toContain('col1,col2')
     expect(container.textContent).toContain('line1')
+    expect(container.textContent).toContain('const x = 42 // comment')
+    expect(container.textContent).toContain('{"key": true, "num": 3, "str": "v"}')
+    expect(container.textContent).toContain('def run():')
+    expect(container.textContent).toContain('echo "$HOME"')
+    expect(container.textContent).toContain('name: "app"')
   })
 })
 
 describe('Editor', () => {
-  it('handles multiline editing, cursor reporting, scrolling and readOnly', () => {
+  it('handles multiline editing, Tab/Shift+Tab indentation, line jump, cursor reporting, scrolling and readOnly', () => {
     setup()
     const onChange = vi.fn()
     const onCursor = vi.fn()
-    const f = file('a', { name: 'a.md', kind: 'md' }) as never as FNode
-    render(
+    const f = file('a', { name: 'a.ts', kind: 'text' }) as never as FNode
+    const { rerender } = render(
       <FilesProvider t={t}>
-        <CodeEditor file={f} text={'line1\nline2\nline3'} onChange={onChange} onCursor={onCursor} label="Edit a.md" />
+        <CodeEditor file={f} text={'line1\n  line2\nline3'} onChange={onChange} onCursor={onCursor} label="Edit a.ts" />
       </FilesProvider>,
     )
-    const ta = screen.getByLabelText('Edit a.md')
+    const ta = screen.getByLabelText<HTMLTextAreaElement>('Edit a.ts')
     fireEvent.change(ta, { target: { value: 'line1\nchanged', selectionStart: 13 } })
     fireEvent.scroll(ta, { target: { scrollTop: 20, scrollLeft: 10 } })
     expect(onChange).toHaveBeenCalledWith('line1\nchanged')
     expect(onCursor).toHaveBeenCalled()
+
+    // Tab inserts 2 spaces without losing focus
+    ta.focus()
+    ta.setSelectionRange(0, 0)
+    fireEvent.keyDown(ta, { key: 'Tab' })
+    expect(onChange).toHaveBeenLastCalledWith('  line1\n  line2\nline3')
+    expect(document.activeElement).toBe(ta)
+
+    // Multi-line Tab indents selected lines
+    ta.setSelectionRange(0, 12)
+    fireEvent.keyDown(ta, { key: 'Tab' })
+    expect(onChange).toHaveBeenLastCalledWith('  line1\n    line2\nline3')
+
+    // Shift+Tab outdents leading 2 spaces
+    ta.setSelectionRange(6, 12)
+    fireEvent.keyDown(ta, { key: 'Tab', shiftKey: true })
+    expect(onChange).toHaveBeenLastCalledWith('line1\nline2\nline3')
+
+    // jumpLine moves cursor and reports the matched line
+    onCursor.mockClear()
+    rerender(
+      <FilesProvider t={t}>
+        <CodeEditor file={f} text={'line1\n  line2\nline3'} jumpLine={{ line: 3, seq: 1 }} onChange={onChange} onCursor={onCursor} label="Edit a.ts" />
+      </FilesProvider>,
+    )
+    expect(onCursor).toHaveBeenCalledWith({ ln: 3, col: 1 })
+    expect(ta.selectionStart).toBe('line1\n  line2\n'.length)
   })
 
   it('renders LivePreview for html and md, ImageView and EditorSkeleton', () => {

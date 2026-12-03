@@ -2255,3 +2255,30 @@ it('opens YouTube search and saved playlist videos by the exact retained video I
     await feeds.dispose()
   }
 })
+
+it('accepts unified mode: "all" in DesktopFeedBrowser.search and merges native and retained desktop hits', async () => {
+  const feeds = browser()
+  const doc = owner()
+  try {
+    const source = openCliFeedDescriptors.find(item => item.sourceName === 'YouTube')
+    if (!source?.search) throw new Error('Missing YouTube descriptor')
+    const id = 'dQw4w9WgXcQ'
+    const url = `https://www.youtube.com/watch?v=${id}`
+    state.runWorker.mockImplementation(async () => [{ id, url, title: 'Unified YouTube video', summary: 'Live match' }])
+    retainedCollection(feeds).retain(source.id, source.search.flow, undefined, {
+      status: 'ok',
+      fetchedAt: '2026-12-01T10:00:00Z',
+      items: [{ id: 'saved-1', title: 'Saved YouTube video', url: 'https://www.youtube.com/watch?v=saved000001' }],
+    })
+    const result = await feeds.search(doc, { mode: 'all', live: true, source: source.id, query: 'YouTube' })
+    expect(result.status).toBe('ok')
+    if (result.status !== 'ok') return
+    expect(result.mode).toBe('all')
+    expect(result.items.map(hit => hit.item.title)).toEqual(expect.arrayContaining([
+      'Unified YouTube video',
+      'Saved YouTube video',
+    ]))
+  } finally {
+    await feeds.dispose()
+  }
+})

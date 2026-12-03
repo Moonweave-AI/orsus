@@ -21,7 +21,7 @@
       - group:
         - text: 自定义设置 API 地址
         - textbox "API 地址":
-          - /placeholder: https://api.deepseek.com/anthropic（默认使用环境 CANTILUNE_BASE_URL）
+          - /placeholder: https://api.example.com/v1（默认使用环境 CANTILUNE_BASE_URL）
         - text: 请填写兼容 Anthropic Messages 协议的 API 地址。
         - region "模型目录":
           - text: 模型目录 已自定义模型目录

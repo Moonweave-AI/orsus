@@ -38,7 +38,7 @@ import { registerDesktopFeedIpc } from './feed-ipc.ts'
 import { DESKTOP_IPC, SCHEME, assertDesktopSender, type DesktopUpdateState } from './ipc.ts'
 import { readDeviceInfo } from './device-info.ts'
 import { desktopUpdateReadyConfirmation, formatDesktopMessage, resolveDesktopLocale, resolveDesktopStartupLocale } from './locale.ts'
-import { claimDesktopSingleInstance } from './single-instance.ts'
+import { claimDesktopSingleInstance, extractDeepLinkUrl } from './single-instance.ts'
 import { desktopUpdateChannel } from './update-channel.ts'
 import { DesktopUpdateCoordinator } from './update-coordinator.ts'
 import { DesktopCommandManager } from './command-management.ts'
@@ -72,6 +72,8 @@ import { DesktopBackgroundNotice } from './background-notice.ts'
 import { startDesktopSearxng, type DesktopSearxngProcess } from './searxng-service.ts'
 
 let focusPrimaryWindow = (): void => {}
+let handleDeepLink = (_url: string): void => {}
+let queuedDeepLink: string | undefined
 let stopForRecovery = async (): Promise<void> => {}
 let shuttingDown = false
 /**
@@ -219,15 +221,29 @@ function chromeFallbackFill(): string {
 }
 
 /**
- * Add the effective Desktop palette to a Platform authorization URL so the
- * login page opens in the application's theme. `system` resolves through
- * `nativeTheme.shouldUseDarkColors`, which follows the theme source the
- * application preload publishes.
- * @param authorizeUrl - validated Platform authorization URL.
- * @returns the authorization URL carrying `theme=light` or `theme=dark`.
+ * Add the effective Desktop palette to a first-party or Platform authorization URL so the
+ * login page opens in the application's theme without mutating external OAuth
+ * provider URLs such as Google or GitHub.
+ * @param authorizeUrl - validated authorization URL.
+ * @param platformOrigin - Platform origin (or Platform page URL) eligible for `theme`.
+ * @returns the authorization URL carrying `theme=light` or `theme=dark` for
+ * loopback `/auth/authorize` or when its origin matches `platformOrigin`.
  */
-function platformLoginUrl(authorizeUrl: string): string {
+function platformLoginUrl(authorizeUrl: string, platformOrigin?: string): string {
   const url = new URL(authorizeUrl)
+  const isLocalAuth = url.protocol === 'http:'
+    && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
+    && url.pathname === '/auth/authorize'
+  if (isLocalAuth) {
+    url.searchParams.set('theme', nativeTheme.shouldUseDarkColors ? 'dark' : 'light')
+    return url.href
+  }
+  if (platformOrigin === undefined || platformOrigin === '') return url.href
+  try {
+    if (url.origin !== new URL(platformOrigin).origin) return url.href
+  } catch {
+    return url.href
+  }
   url.searchParams.set('theme', nativeTheme.shouldUseDarkColors ? 'dark' : 'light')
   return url.href
 }
@@ -504,6 +520,11 @@ async function main(): Promise<void> {
         const ready = await host.start()
         hostCookie = await authenticateWebHost(ready.url)
         hostUrl = ready.url
+        if (queuedDeepLink !== undefined) {
+          const pending = queuedDeepLink
+          queuedDeepLink = undefined
+          handleDeepLink(pending)
+        }
         if (ready.injections === undefined) throw new Error('Desktop Host did not provide boot injections')
         injections = ready.injections
         welcomeBackend = await connectDesktopWelcome(ready.url, (input, init) => net.fetch(input, init), async () => (await session.defaultSession.cookies.get({ url: ready.url })).map(cookie => `${cookie.name}=${cookie.value}`).join('; '))
@@ -511,22 +532,44 @@ async function main(): Promise<void> {
         if (!reportedLaunch) { reportedLaunch = true; void track('desktop_app_launch', {}) }
         stopAccount?.()
         const accountBackend = welcomeBackend.account
+        let previousAccountStatus: AccountView['status'] | undefined
+        let hadActiveSignInAttempt = false
+        const bringAppWindowToFront = (): void => {
+          const win = welcomeWindow ?? mainWindow
+          if (win && !win.isDestroyed()) {
+            if (win.isMinimized()) win.restore()
+            win.show()
+            win.focus()
+          }
+          if (process.platform === 'darwin') app.focus({ steal: true })
+        }
         stopAccount = accountBackend.watch((state) => {
           if (isQuitting()) return
           if (welcomeWindow !== undefined && !welcomeWindow.isDestroyed()) welcomeWindow.webContents.send(WELCOME_IPC.state, state)
           const attempt = state.attempt
+          const attemptActive = attempt !== null && ['initializing', 'waiting-browser', 'exchanging', 'committing'].includes(attempt.phase)
           const authorizeUrl = attempt?.phase === 'waiting-browser' ? attempt.authorizeUrl : undefined
           const authorization = attempt !== null && authorizeUrl !== undefined ? `${attempt.id}\n${authorizeUrl}` : undefined
           if (authorization !== undefined && authorizeUrl !== undefined && openedAuthorization !== authorization) {
             openedAuthorization = authorization
-            void shell.openExternal(platformLoginUrl(authorizeUrl)).catch(() => undefined)
+            void shell.openExternal(platformLoginUrl(authorizeUrl, state.links.usageUrl)).catch(() => undefined)
           }
-          if ((attempt?.phase === 'failed' || attempt?.phase === 'expired' || attempt?.phase === 'succeeded') && returnedAttempt !== attempt.id) {
+          const attemptFinished = (attempt?.phase === 'failed' || attempt?.phase === 'expired' || attempt?.phase === 'succeeded') && returnedAttempt !== attempt.id
+          const signInCompleted = state.status === 'credential-stored'
+            && (previousAccountStatus === 'signed-out'
+              || (hadActiveSignInAttempt && (attempt === null || attempt.phase === 'succeeded'))
+              || (attempt?.phase === 'succeeded' && returnedAttempt !== attempt.id))
+          if (attemptFinished) {
             returnedAttempt = attempt.id
             focusPrimaryWindow()
+            if (process.platform === 'darwin') app.focus({ steal: true })
           }
           if (!welcomeRegistrationPending && state.status === 'credential-stored' && welcomeWindow !== undefined && (attempt === null || attempt.phase === 'succeeded')) {
-            void enterWorkspace({ activate: false }).catch(() => undefined)
+            void enterWorkspace({ activate: signInCompleted }).then(() => {
+              if (signInCompleted) bringAppWindowToFront()
+            }).catch(() => undefined)
+          } else if (signInCompleted) {
+            bringAppWindowToFront()
           }
           if (wasSignedInOrExpired && state.status === 'signed-out' && state.expired !== true) {
             void readWelcomeState().then(async (value) => {
@@ -539,6 +582,8 @@ async function main(): Promise<void> {
               return undefined
             }).catch(() => undefined)
           }
+          previousAccountStatus = state.status
+          hadActiveSignInAttempt = attemptActive
           wasSignedInOrExpired = state.status === 'credential-stored' || state.expired === true
         }, () => {
           // The stream reconnects; a transport failure does not change account state.
@@ -1303,7 +1348,7 @@ async function main(): Promise<void> {
       if (state?.attempt?.id !== id || state.attempt.phase !== 'waiting-browser' || state.attempt.authorizeUrl === undefined) {
         throw new Error('desktop welcome: login link is unavailable')
       }
-      return platformLoginUrl(state.attempt.authorizeUrl)
+      return platformLoginUrl(state.attempt.authorizeUrl, state.links.usageUrl)
     }
     const register = async (operation: () => Promise<AccountView>): Promise<AccountView> => {
       welcomeRegistrationPending = true
@@ -1348,6 +1393,20 @@ async function main(): Promise<void> {
           if (intent === 'register') return register(start)
           welcomeRegistrationPending = false
           return start()
+        },
+        configureOAuthProvider: async (input) => {
+          if (welcomeBackend === undefined) throw new Error('desktop welcome: backend unavailable')
+          return welcomeBackend.account.configureOAuthProvider(input)
+        },
+        signInWithVerifiedToken: async (provider, token) => {
+          if (welcomeBackend === undefined) throw new Error('desktop welcome: backend unavailable')
+          welcomeRegistrationPending = false
+          return welcomeBackend.account.signInWithVerifiedToken(provider, token)
+        },
+        startDeviceFlow: async (provider, clientId) => {
+          if (welcomeBackend === undefined) throw new Error('desktop welcome: backend unavailable')
+          welcomeRegistrationPending = false
+          return welcomeBackend.account.startDeviceFlow(provider, clientId)
         },
         cancelSignIn: async (id) => {
           if (welcomeBackend === undefined) throw new Error('desktop welcome: backend unavailable')
@@ -1430,10 +1489,33 @@ async function main(): Promise<void> {
     window.focus()
   }
 
-  if (app.isPackaged || process.env.DSH_DESKTOP_DEV_APP === '1') app.setAsDefaultProtocolClient('dsh')
+  handleDeepLink = (rawUrl: string): void => {
+    let parsed: URL
+    try { parsed = new URL(rawUrl) }
+    catch { return }
+    if (parsed.protocol !== 'cantilune:' && parsed.protocol !== 'dsh:') return
+    if (parsed.hostname === 'open' && (parsed.pathname === '' || parsed.pathname === '/')) {
+      focusPrimaryWindow()
+      return
+    }
+    if (parsed.hostname === 'auth' && (parsed.pathname === '/callback' || parsed.pathname === '/callback/')) {
+      if (hostUrl === undefined) {
+        queuedDeepLink = rawUrl
+        focusPrimaryWindow()
+        return
+      }
+      const target = new URL(`/api/auth/oauth/callback${parsed.search}`, hostUrl)
+      void net.fetch(target.href, { method: 'GET', redirect: 'manual' }).catch(() => undefined)
+      focusPrimaryWindow()
+    }
+  }
+  const initialDeepLink = extractDeepLinkUrl(process.argv)
+  if (initialDeepLink !== undefined) queuedDeepLink = initialDeepLink
+
+  if (app.isPackaged || process.env.DSH_DESKTOP_DEV_APP === '1') app.setAsDefaultProtocolClient('cantilune')
   app.on('open-url', (event, url) => {
     event.preventDefault()
-    if (url === 'dsh://open' || url === 'dsh://open/') focusPrimaryWindow()
+    handleDeepLink(url)
   })
 
   app.on('activate', (_event, hasVisibleWindows) => {
@@ -1546,7 +1628,11 @@ async function main(): Promise<void> {
   publishUpdate(updateState)
 }
 
-const ownsDesktopInstance = claimDesktopSingleInstance(app, () => { focusPrimaryWindow() })
+const ownsDesktopInstance = claimDesktopSingleInstance(app, (argv) => {
+  const deepLink = extractDeepLinkUrl(argv)
+  if (deepLink !== undefined) handleDeepLink(deepLink)
+  else focusPrimaryWindow()
+})
 
 if (ownsDesktopInstance) void app.whenReady().then(main).catch(async (error: unknown) => {
   const message = error instanceof Error ? error.message : String(error)

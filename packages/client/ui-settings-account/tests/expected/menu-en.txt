@@ -1,1 +1,1 @@
-SettingsFeedbackSign out
+SettingsSwitch accountSign out

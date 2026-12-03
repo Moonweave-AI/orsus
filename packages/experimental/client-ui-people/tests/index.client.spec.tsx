@@ -19,8 +19,25 @@ function fakeContext(signal: AbortSignal | undefined | null = new AbortControlle
   const access = { subscribe: () => () => undefined, getSnapshot: () => snapshot }
   const store = { load: vi.fn(async () => undefined), view: (kind: string) => views[kind], getSnapshot: () => ({ link: 'live' }), subscribe: () => () => undefined }
   const labels: string[] = []
+  const selectPanel = vi.fn()
+  const adopted: Array<() => void> = []
+  const modelCatalog = vi.fn(async () => ({
+    ok: true as const,
+    value: {
+      default: { provider: 'anthropic', model: 'claude-sonnet' },
+      routableProviders: ['anthropic'],
+      groups: [{ id: 'anthropic', name: 'Anthropic', models: [{ id: 'claude-sonnet', name: 'Claude Sonnet' }] }],
+      failures: [],
+    },
+  }))
   const ctx = {
     effect: (fn: () => unknown) => { const result = fn(); effects.push(result); return result },
+    get: (service: string) => {
+      if (service === 'remote.session') return { modelCatalog }
+      if (service === 'uiSpaceMembers') return { adoptPage: (open: () => void) => { adopted.push(open); return () => undefined }, openSignIn: vi.fn() }
+      return undefined
+    },
+    layout: { selectPanel },
     locale: { register: vi.fn(() => () => undefined), bind: () => (key: string) => key, subscribe: (fn: () => void) => { labels.push('s'); fn(); return () => undefined } },
     workspaceStore: store,
     uiSpaceMemberAccess: access,
@@ -31,7 +48,7 @@ function fakeContext(signal: AbortSignal | undefined | null = new AbortControlle
       register: (meta: { name: string; key?: unknown; id?: unknown; label?: () => string; inject?: () => unknown }, component: unknown) => { registered.push({ slot: meta.name, key: meta.key, id: meta.id, label: meta.label, component, inject: meta.inject }); return () => undefined },
     },
   }
-  return { ctx, registered, peeks, store, access, effects }
+  return { ctx, registered, peeks, store, access, effects, selectPanel, adopted, modelCatalog }
 }
 
 describe('client entry', () => {
@@ -40,13 +57,23 @@ describe('client entry', () => {
   })
 
   it('registers the panel, the peek, the sidebar entry, and loads the kinds', () => {
-    const { ctx, registered, peeks, store, effects } = fakeContext()
+    const { ctx, registered, peeks, store, effects, selectPanel, adopted, modelCatalog } = fakeContext()
     apply(ctx as never)
     expect(store.load).toHaveBeenCalledWith('person')
     expect(registered.map(row => [row.slot, row.key ?? row.id])).toEqual([['shell.peek', PEOPLE_PEEK], ['main', PANEL_ID], ['sidebar.panellist', PANEL_ID]])
     expect(registered[2]!.label!()).toBe('title')
-    const injected = registered[1]!.inject!() as { hooks: { model: unknown }; openPeek: (id: string) => void }
+    const injected = registered[1]!.inject!() as { hooks: { model: unknown }; openPeek: (id: string) => void; openMessages: () => void; openInbox: () => void; inviteTrigger: { subscribe: (fn: () => void) => () => void } }
     injected.openPeek('p1')
+    injected.openMessages()
+    injected.openInbox()
+    const onInvite = vi.fn()
+    injected.inviteTrigger.subscribe(onInvite)
+    adopted[0]!()
+    expect(selectPanel).toHaveBeenCalledWith('comms-messages')
+    expect(selectPanel).toHaveBeenCalledWith('comms-inbox')
+    expect(selectPanel).toHaveBeenCalledWith(PANEL_ID)
+    expect(onInvite).toHaveBeenCalledTimes(1)
+    expect(modelCatalog).toHaveBeenCalled()
     expect((ctx.sidePeek.open as ReturnType<typeof vi.fn>).mock.calls[0]![0]).toMatchObject({ kind: PEOPLE_PEEK, id: 'p1' })
     const peek = peeks.get(String(PEOPLE_PEEK))!
     const first = peek.crumbs('p1')

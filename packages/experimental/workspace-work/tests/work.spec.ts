@@ -268,6 +268,34 @@ describe('tasks', () => {
     ok(await act('purgeTask', { id: 'CAN-2' }, host.agent('full')))
     expect(get('task', 'CAN-2')).toBeUndefined()
   })
+
+  it('auto-provisions or reuses an active project when createTask omits project or passes an empty string', async () => {
+    const { act, get, list } = await fixture()
+    // Fresh Space with 0 projects: omitted project auto-provisions an active Inbox project in the same transaction.
+    const first = ok(await act('createTask', { title: 'Fresh omitted' })).value as string
+    expect(first).toBe('CAN-1')
+    const inboxId = get('task', first)?.['project'] as string
+    expect(inboxId).toBe('inbox')
+    expect(get('project', inboxId)).toMatchObject({ name: 'Inbox', status: 'active' })
+
+    // Empty project string reuses the existing active project rather than duplicating Inbox.
+    const second = ok(await act('createTask', { title: 'Empty string', project: '' })).value as string
+    expect(get('task', second)).toMatchObject({ project: inboxId })
+    expect(list('project')).toHaveLength(1)
+
+    // When Inbox is archived and no active project exists, creating a task without a project unarchives Inbox cleanly.
+    ok(await act('archiveProject', { id: inboxId }))
+    expect(get('project', inboxId)).toMatchObject({ status: 'archived' })
+    const third = ok(await act('createTask', { title: 'After archive' })).value as string
+    expect(get('task', third)).toMatchObject({ project: inboxId })
+    expect(get('project', inboxId)).toMatchObject({ status: 'active' })
+
+    // When another active project exists, omitting project picks an active project cleanly.
+    ok(await act('archiveProject', { id: inboxId }))
+    const alpha = ok(await act('createProject', { name: 'Alpha' })).value as string
+    const fourth = ok(await act('createTask', { title: 'Picks active' })).value as string
+    expect(get('task', fourth)).toMatchObject({ project: alpha })
+  })
 })
 
 describe('milestones, views, and blocks', () => {
@@ -368,6 +396,114 @@ describe('stream and isolation', () => {
     const results = [a, b]
     expect(results.filter(result => result.ok)).toHaveLength(1)
     expect(failed(results.find(result => !result.ok)!).reason.key).toBe('work.changed')
+  })
+
+  it('persists full task fields on create and undoes mergeTasks cleanly', async () => {
+    const { act, get, project, host, actor } = await withProject()
+    ok(await act('createTask', {
+      title: 'Rich', project, est: 5, blocked: true, blockedBy: ['CAN-9'], relates: ['CAN-8'], recurring: true,
+      subs: [{ title: 'Sub 1', done: false }], desc: 'Details', milestone: 'm-1',
+    }))
+    expect(get('task', 'CAN-1')).toMatchObject({
+      est: 5, blocked: true, blockedBy: ['CAN-9'], relates: ['CAN-8'], recurring: true,
+      subs: [{ title: 'Sub 1', done: false }], desc: 'Details', milestone: 'm-1',
+    })
+    ok(await act('createTask', { title: 'Target', project }))
+    ok(await act('createTask', { title: 'Watcher', project, blockedBy: ['CAN-1'], relates: ['CAN-1'] }))
+    const blockId = ok(await act('createBlock', { title: 'Work', day: 1, from: 9, to: 10, task: 'CAN-1', state: 'planned', run: 'r-1' })).value as string
+    expect(get('block', blockId)).toMatchObject({ state: 'planned', run: 'r-1' })
+    ok(await act('updateBlock', { id: blockId, patch: { state: 'running', run: 'r-2' } }))
+    expect(get('block', blockId)).toMatchObject({ state: 'running', run: 'r-2' })
+    const delBlock = ok(await act('deleteBlock', { id: blockId }))
+    ok(await host.domain.undo(delBlock.id, actor))
+    expect(get('block', blockId)).toMatchObject({ state: 'running', run: 'r-2' })
+    const merged = ok(await act('mergeTasks', { from: 'CAN-1', into: 'CAN-2' }))
+    expect(get('task', 'CAN-1')).toMatchObject({ trashed: true })
+    expect(get('task', 'CAN-2')).toMatchObject({ subs: [{ title: 'Sub 1', done: false }] })
+    expect(get('task', 'CAN-3')).toMatchObject({ blockedBy: ['CAN-2'], relates: ['CAN-2'] })
+    expect(get('block', blockId)).toMatchObject({ task: 'CAN-2' })
+    ok(await host.domain.undo(merged.id, actor))
+    expect(get('task', 'CAN-1')).not.toHaveProperty('trashed')
+    expect(get('task', 'CAN-2')).not.toHaveProperty('subs')
+    expect(get('task', 'CAN-3')).toMatchObject({ blockedBy: ['CAN-1'], relates: ['CAN-1'] })
+    expect(get('block', blockId)).toMatchObject({ task: 'CAN-1' })
+  })
+
+  it('creates projects with health/goal/kr/goalId, syncs goals on updateProject, and checks schedule/automation/goal bindings on deleteProject', async () => {
+    const { act, get, host, actor } = await fixture()
+    const goalState = new Map<string, { id: string; title: string; projects: string[]; rev: number }>()
+    goalState.set('g1', { id: 'g1', title: 'Goal One', projects: [], rev: 1 })
+    goalState.set('g2', { id: 'g2', title: 'Goal Two', projects: [], rev: 1 })
+    const disposeGoalKind = host.domain.registerKind('goal', {
+      list: () => ({
+        items: [...goalState.values()].map(g => ({ id: g.id as never, rev: g.rev, title: g.title, projects: g.projects })),
+        nextCursor: null,
+      }),
+      get: (id) => {
+        const g = goalState.get(id)
+        return g === undefined ? undefined : { id: g.id as never, rev: g.rev, title: g.title, projects: g.projects }
+      },
+    })
+    const disposeLinkAction = host.domain.registerAction('linkProject', {
+      authority: 'routine',
+      input: {
+        safeParse: (value: unknown) => ({
+          success: true as const,
+          data: value as { goal: string; project: string; unlink?: boolean },
+        }),
+      },
+      plan: input => ({
+        target: { kind: 'goal', id: input.goal as never },
+        text: { key: 'goal.linked' },
+        apply: async () => {
+          const g = goalState.get(input.goal)!
+          g.projects = input.unlink === true ? g.projects.filter(p => p !== input.project) : [...new Set([...g.projects, input.project])]
+          g.rev += 1
+          return { value: null, patches: [] }
+        },
+      }),
+    })
+    try {
+      const projId = ok(await act('createProject', {
+        name: 'Launch', health: 'risk', goalId: 'g1', goal: 'Ship v7', kr: '100% pass', description: 'Main launch',
+      })).value as string
+      expect(get('project', projId)).toMatchObject({ health: 'risk', goalId: 'g1', goal: 'Ship v7', kr: '100% pass', description: 'Main launch' })
+      expect(failed(await act('updateProject', { id: projId, patch: { goalId: 'missing' } })).reason.key).toBe('goal.not-found')
+      ok(await act('updateProject', { id: projId, patch: { goalId: 'g2' } }))
+      expect(goalState.get('g2')?.projects).toEqual([projId])
+      ok(await act('updateProject', { id: projId, patch: { goalId: null } }))
+      expect(goalState.get('g2')?.projects).toEqual([])
+      ok(await act('updateProject', { id: projId, patch: { goalId: 'g1' } }))
+      expect(goalState.get('g1')?.projects).toEqual([projId])
+
+      const scId = (ok(await act('createSchedule', { title: 'Nightly', every: 'Daily', project: projId })).value as { id: string }).id
+      const auId = (ok(await act('createAutomation', { title: 'Auto', trigger: 'On PR', project: projId })).value as { id: string }).id
+      ok(await act('createMilestone', { project: projId, title: 'M1', at: 10 }))
+
+      const blocked = await act('deleteProject', { id: projId })
+      expect(blocked).toMatchObject({ ok: false, status: 'in-use' })
+      if (!blocked.ok && blocked.status === 'in-use') {
+        expect(blocked.bindings.map(b => b.kind).sort()).toEqual(['automation', 'goal', 'schedule'])
+      }
+      ok(await act('deleteProject', { id: projId }, actor, true))
+      expect(get('schedule', scId)).toMatchObject({ paused: true, pausedBy: 'project' })
+      expect(get('automation', auId)).toMatchObject({ on: false, pausedBy: 'project' })
+      expect(goalState.get('g1')?.projects).toEqual([])
+      const secondId = ok(await act('createProject', { name: 'CrashCheck' })).value as string
+      disposeGoalKind()
+      const disposeBroken = host.domain.registerKind('goal', {
+        list: () => { throw new Error('boom') },
+        get: () => undefined,
+      })
+      try {
+        await expect(act('updateProject', { id: secondId, patch: { goalId: 'g1' } })).rejects.toThrow('boom')
+      } finally {
+        disposeBroken()
+      }
+    } finally {
+      disposeLinkAction()
+      disposeGoalKind()
+    }
   })
 
   it('hides every kind of another Space', async () => {

@@ -22,6 +22,10 @@ export class FakeInbox {
     return Promise.resolve(stored)
   }
 
+  get(id: string): HumanInboxItem | undefined {
+    return this.items.find(item => item.id === id)
+  }
+
   onChange(listener: InboxChangeListener): () => void {
     this.listeners.add(listener)
     return () => { this.listeners.delete(listener) }

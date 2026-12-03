@@ -41,7 +41,9 @@ export interface AgendaItemProps {
   readonly t: HomeTranslate
   readonly row: HomeAgendaRow
   readonly now: number
-  /** Optional context menu entries for a task row (mark done, open in Projects, delete). */
+  /** Toggle completion for a task row; when present on a non-running task, renders the interactive checkbox. */
+  readonly onToggle?: (() => void) | undefined
+  /** Optional context menu entries for a task row (mark done, reschedule, reassign, open in Projects, delete). */
   readonly menu?: lab.MenuEntry[] | undefined
 }
 
@@ -50,8 +52,9 @@ export interface AgendaItemProps {
  * @param props - the row, copy, and the reading time.
  * @returns the timeline row.
  */
-export function AgendaItem({ t, row, now, menu }: AgendaItemProps): ReactNode {
+export function AgendaItem({ t, row, now, onToggle, menu }: AgendaItemProps): ReactNode {
   const status = row.running ? 'running' : row.done ? 'done' : undefined
+  const showCheckbox = row.type === 'task' && !row.running && onToggle !== undefined
   return (
     <div className={css.today} role="listitem" data-status={status}>
       <span className={`${css.time} ${css.uiReg} ${css.tnum}`}>{timeText(t, row, now)}</span>
@@ -61,10 +64,18 @@ export function AgendaItem({ t, row, now, menu }: AgendaItemProps): ReactNode {
         <span className={`${css.caption} ${css.c3} ${css.trunc}`}>{sourceText(t, row)}</span>
       </span>
       {row.running && <span className={css.st} data-v="info">{t('today.running')}</span>}
-      {row.done && !row.running && <IconCheckOutlineRegular size={14} />}
+      {showCheckbox && (
+        <button type="button" className={css.chk} role="checkbox" aria-checked={row.done}
+          aria-label={row.done ? t('task.reopen') : t('task.markDone')} onClick={onToggle}>
+          {row.done && <IconCheckOutlineRegular size={12} />}
+        </button>
+      )}
+      {!showCheckbox && row.done && !row.running && <IconCheckOutlineRegular size={14} />}
       {menu !== undefined && menu.length > 0 && (
-        <lab.Menu align="end" label={row.title} items={menu}
-          trigger={({ ref, onClick }) => <lab.IconButton ref={ref} icon={IconEllipsisOutlineRegular} size="xs" label={row.title} onClick={onClick} />} />
+        <span className={css.todayMenu}>
+          <lab.Menu width={220} align="end" label={row.title} items={menu}
+            trigger={({ ref, onClick }) => <lab.IconButton ref={ref} icon={IconEllipsisOutlineRegular} size="xs" label={row.title} onClick={onClick} />} />
+        </span>
       )}
     </div>
   )

@@ -15,8 +15,8 @@ import type {
   WorkspaceView,
 } from './types.ts'
 
-/** The frames the feed produces: every follow frame except `replace`, which only access filtering sends. */
-type WorkspaceFeedFrame = Exclude<WorkspaceFollowFrame, { readonly type: 'replace' }>
+/** The frames the feed produces, including refresh replacements triggered by account identity changes. */
+type WorkspaceFeedFrame = WorkspaceFollowFrame
 
 /**
  * Project one authoritative Workspace entity into its Remote value.
@@ -139,6 +139,13 @@ export class WorkspaceFeed {
       type: 'upsert',
       workspace: changedWorkspaceView(change.key, change.value),
     })
+  }
+
+  /**
+   * Push a fresh baseline replacement to all active followers (for example after an account switch).
+   */
+  publishRefresh(): void {
+    this.publish({ type: 'replace', value: this.baseline() })
   }
 
   private publish(frame: Exclude<WorkspaceFeedFrame, { readonly type: 'baseline' }>): void {

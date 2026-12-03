@@ -174,6 +174,31 @@ export type { PageWritePreconditions, SpaceWritePreconditions } from './mutation
 /** Largest avatar payload accepted into the blob table, in base64 characters. */
 const MAX_BLOB_CHARS = 1_500_000
 
+/** Verified account identity that can own isolated Spaces in this ledger. */
+export interface AccountSpaceOwnerIdentity {
+  /** Account identifier; Space ownership uses `account-${userId}`. */
+  readonly userId: string
+  /** Display name shown on the Space owner principal. */
+  readonly name: string
+  /** Optional account email used as display fallback when name is blank. */
+  readonly email?: string | undefined
+}
+
+/** Account visibility scope controlling which Spaces host-scoped listings expose. */
+export type SpaceAccountScope =
+  | { readonly mode: 'unrestricted' }
+  | { readonly mode: 'account'; readonly principalId: string }
+  | { readonly mode: 'signed-out' }
+
+/**
+ * Derive the canonical Space principal id for a verified account.
+ * @param userId - account user identifier.
+ * @returns principal id prefixed with `account-`.
+ */
+export function accountOwnerPrincipalId(userId: string): string {
+  return `account-${userId}`
+}
+
 /** Task agreement fields a caller may replace. */
 export type TaskAgreementPatch = Partial<Pick<TaskMetaRecord,
   'objective' | 'acceptanceCriteria' | 'expectedOutputs' | 'acceptanceRuleId' | 'ownerPrincipalId' | 'collaboratorIds' |
@@ -599,6 +624,7 @@ export default class SpaceRegistry extends Service {
   private readonly dirtyIndexes = new Set<string>()
   private readonly indexRuns = new Map<string, Promise<void>>()
   private stopping = false
+  private accountScope: SpaceAccountScope = { mode: 'unrestricted' }
   private readonly replyOwner = { hostId: hostname(), pid: process.pid, instanceId: randomUUID() }
 
   /** @param ctx - Host context with the domain store. */
@@ -834,20 +860,31 @@ export default class SpaceRegistry extends Service {
       if (mountWorkspaceId !== null && this.mountTaken(mountWorkspaceId, null)) {
         throw new SpaceStateError('mount/workspace-taken', `workspace '${mountWorkspaceId}' is already mounted`)
       }
-      if (titleSource === 'manual' && this.listSpaces().some(space => !space.deleted
+      const scopedSpaces = this.accountScope.mode === 'account'
+        ? this.visibleSpaces(this.accountScope.principalId, true)
+        : this.listSpaces()
+      if (titleSource === 'manual' && scopedSpaces.some(space => !space.deleted
         && normalizeSpaceName(space.title) === normalizeSpaceName(title))) {
         throw new DocsStateError('space/duplicate-name', `A Space named '${title.trim()}' already exists. Choose another name.`)
       }
       const id = randomUUID()
       const now = new Date().toISOString()
+      const ownerPrincipal = createdBy ?? (this.accountScope.mode === 'account' ? this.accountScope.principalId : null)
       const record: SpaceRecord = {
         revision: 1,
         homeNodeId: null,
         title, titleSource, mountWorkspaceId, archived: false, lifecycle: 'active', archivedAt: null, archivedBy: null,
-        createdBy, settings: defaultSettings(), createdAt: now, updatedAt: now,
+        createdBy: ownerPrincipal, settings: defaultSettings(), createdAt: now, updatedAt: now,
       }
       await this.requireSpaces().put(id, record)
       if (mountWorkspaceId !== null) await this.putMount(id, mountWorkspaceId, null, null, '')
+      if (this.accountScope.mode === 'account' && createdBy === null) {
+        const principalId = this.accountScope.principalId
+        if (this.requirePrincipals().get(principalId) === undefined) {
+          await this.ensurePrincipal(principalId, 'account', 'Owner', null)
+        }
+        await this.setMember(id, principalId, 'owner')
+      }
       this.changed(id, 'space-created')
       return { id, ...record }
     })
@@ -2837,7 +2874,7 @@ export default class SpaceRegistry extends Service {
    */
   agentMayReadPage(agentId: string, pageId: string): boolean {
     this.requireAgent(agentId)
-    return this.resolveReadableRevision(pageId, agentId) !== undefined
+    return this.resolveReadableRevisionWithOptions(pageId, agentId, undefined, false) !== undefined
   }
 
   /**
@@ -2935,6 +2972,113 @@ export default class SpaceRegistry extends Service {
       await this.recordTeamActivity(spaceId, 'local-owner-bootstrap', 'local-owner-bootstrap', null, displayName)
       return member
     })
+  }
+
+  /**
+   * Provision a verified account as an active owner of a Space.
+   * @param spaceId - active space id.
+   * @param identity - verified account identity.
+   * @returns the active owner membership, or undefined when the space is absent or inactive.
+   */
+  async provisionAccountOwner(spaceId: string, identity: AccountSpaceOwnerIdentity): Promise<MemberRecord | undefined> {
+    return this.exclusive(`account-owner:${spaceId}`, async () => {
+      const space = this.getSpace(spaceId)
+      if (space === undefined || space.deleted || space.archived || space.lifecycle !== 'active') return undefined
+      const principalId = accountOwnerPrincipalId(identity.userId)
+      const displayName = identity.name.trim() || identity.email?.trim() || 'Owner'
+      await this.upsertAccountPrincipal(principalId, displayName, identity.userId)
+      const existing = this.listMembers(spaceId).find(member => member.principalId === principalId && member.role === 'owner')
+      if (existing !== undefined) return existing
+      return await this.setMember(spaceId, principalId, 'owner')
+    })
+  }
+
+  /**
+   * Ensure a verified account owns at least one active Space. Migrates an unclaimed local-only Space
+   * when no account owns it yet; otherwise creates a dedicated clean personal Space for the account.
+   * @param identity - verified account identity.
+   * @returns the resolved or created Space and its canonical account principal id.
+   */
+  async ensureAccountOwnerSpace(
+    identity: AccountSpaceOwnerIdentity,
+  ): Promise<{ readonly space: Stored<SpaceRecord>; readonly principalId: string }> {
+    return this.exclusive('account-space', async () => {
+      const principalId = accountOwnerPrincipalId(identity.userId)
+      const displayName = identity.name.trim() || identity.email?.trim() || 'Owner'
+      await this.upsertAccountPrincipal(principalId, displayName, identity.userId)
+      const activeSpaces = this.listSpaces().filter(space => !space.deleted && !space.archived && space.lifecycle === 'active')
+      const owned = activeSpaces.find(space => this.listMembers(space.id)
+        .some(member => member.principalId === principalId && member.role === 'owner'))
+        ?? activeSpaces.find(space => this.listMembers(space.id)
+          .some(member => member.principalId === principalId))
+      if (owned !== undefined) return { space: owned, principalId }
+      const unclaimed = activeSpaces.find(space => !this.listMembers(space.id)
+        .some(member => this.getPrincipal(member.principalId)?.kind === 'account'))
+      if (unclaimed !== undefined) {
+        await this.setMember(unclaimed.id, principalId, 'owner')
+        const syntheticLocalId = `local-owner-${unclaimed.id}`
+        const syntheticKey = `${unclaimed.id}\0${syntheticLocalId}`
+        if (this.requireMembers().get(syntheticKey) !== undefined) {
+          await this.requireMembers().delete(syntheticKey)
+          this.changed(unclaimed.id, 'member')
+        }
+        return { space: unclaimed, principalId }
+      }
+      const title = identity.name.trim() ? `${identity.name.trim()} Personal` : 'Personal'
+      const created = await this.createSpace(title, null, principalId, 'automatic')
+      await this.setMember(created.id, principalId, 'owner')
+      return { space: created, principalId }
+    })
+  }
+
+  /**
+   * Ensure at least one clean active Space exists on first boot and has a local owner.
+   * Creates no sample content or demo entities.
+   * @param displayName - display name for the local owner principal.
+   * @param title - title of the newly created Space when none exists.
+   * @returns the existing or newly created Space and its active human owner principal id.
+   */
+  async ensureCleanPersonalSpace(
+    displayName: string,
+    title: string = 'Personal',
+  ): Promise<{ readonly space: Stored<SpaceRecord>; readonly principalId: string }> {
+    return this.exclusive('clean-personal-space', async () => {
+      const activeSpaces = this.listSpaces().filter(space => !space.deleted && !space.archived && space.lifecycle === 'active')
+      const existing = activeSpaces[0]
+      const target = existing ?? await this.createSpace(title, null, null, 'automatic')
+      const existingOwner = this.listMembers(target.id).find(member => member.role === 'owner'
+        && ['local-user', 'account'].includes(this.getPrincipal(member.principalId)?.kind ?? ''))
+      if (existingOwner !== undefined) return { space: target, principalId: existingOwner.principalId }
+      const provisioned = await this.provisionLocalOwner(target.id, displayName)
+      return { space: target, principalId: provisioned?.principalId ?? `local-owner-${target.id}` }
+    })
+  }
+
+  /**
+   * Set the host account visibility scope for host-level Space listings and Space creation.
+   * @param scope - unrestricted anonymous local mode, signed-in account scope, or signed-out isolation.
+   */
+  setAccountScope(scope: SpaceAccountScope): void {
+    this.accountScope = scope
+  }
+
+  /**
+   * Read the current host account visibility scope.
+   * @returns active scope controlling host-level Space listings.
+   */
+  getAccountScope(): SpaceAccountScope {
+    return this.accountScope
+  }
+
+  private async upsertAccountPrincipal(principalId: string, displayName: string, accountId: string): Promise<void> {
+    const existing = this.requirePrincipals().get(principalId)
+    if (existing === undefined) {
+      await this.ensurePrincipal(principalId, 'account', displayName, accountId)
+      return
+    }
+    if (existing.displayName !== displayName || existing.accountId !== accountId || existing.kind !== 'account') {
+      await this.requirePrincipals().put(principalId, { ...existing, kind: 'account', displayName, accountId })
+    }
   }
 
   /**
@@ -7629,12 +7773,19 @@ export default class SpaceRegistry extends Service {
     return id
   }
 
+  private isActiveSpaceAgent(spaceId: string, actorId: string): boolean {
+    const member = this.requireMembers().get(`${spaceId}\0${actorId}`)
+    if (member?.status === 'removed') return false
+    return this.spaceDirectoryAgents(spaceId).some(agent => agent.id === actorId && agent.status === 'active')
+  }
+
   private roleOf(spaceId: string, actorId: string | null): CredentialRecord['role'] {
     if (actorId === null || actorId === 'owner') return 'owner'
     const member = this.requireMembers().get(`${spaceId}\0${actorId}`)
-    if (member === undefined || member.status !== 'active') throw new SpaceStateError('space/not-member',
+    if (member !== undefined && member.status === 'active') return member.role
+    if (this.isActiveSpaceAgent(spaceId, actorId)) return 'member'
+    throw new SpaceStateError('space/not-member',
       `principal '${actorId}' is not a member`)
-    return member.role
   }
 
   private async exclusive<T>(key: string, operation: () => Promise<T>): Promise<T> {
@@ -7731,7 +7882,15 @@ export default class SpaceRegistry extends Service {
     return this.listSpaces().filter((space) => {
       if (space.deleted) return false
       if (!includeArchived && (space.archived || space.lifecycle === 'archived')) return false
-      if (actorId === null || actorId === 'owner') return true
+      if (actorId === null || actorId === 'owner') {
+        if (this.accountScope.mode === 'signed-out') return false
+        if (this.accountScope.mode === 'account') {
+          const scopedPrincipal = this.accountScope.principalId
+          return [...this.requireMembers().entries()].some(([, member]) => member.spaceId === space.id
+            && member.principalId === scopedPrincipal && member.status === 'active')
+        }
+        return true
+      }
       return [...this.requireMembers().entries()].some(([, member]) => member.spaceId === space.id
         && member.principalId === actorId && member.status === 'active')
     })
@@ -9919,6 +10078,7 @@ export default class SpaceRegistry extends Service {
       this.assertPageAction(parentId, actorId, 'write')
       return
     }
+    if (this.isActiveSpaceAgent(spaceId, actorId)) return
     const role = this.roleOf(spaceId, actorId)
     if (role === 'guest' || (role === 'member' && !this.requireSpace(spaceId).settings.memberCanWriteOwn)) {
       throw new SpaceStateError('page/forbidden', 'the destination does not allow page creation')
@@ -9945,7 +10105,13 @@ export default class SpaceRegistry extends Service {
       'the page grant does not allow that')
   }
 
-  private principalCan(pageId: string, actorId: string, action: GrantAction, revisionId?: string): boolean {
+  private principalCan(
+    pageId: string,
+    actorId: string,
+    action: GrantAction,
+    revisionId?: string,
+    allowSpaceAgent = true,
+  ): boolean {
     const original = this.requirePage(pageId)
     if (actorId === 'owner') return true
     const member = this.requireMembers().get(`${original.spaceId}\0${actorId}`)
@@ -9954,22 +10120,32 @@ export default class SpaceRegistry extends Service {
     const requestedRevision = revisionId ?? original.headRevisionId
     let cursor: string | null = pageId
     const seen = new Set<string>()
+    let hasNegativeGrant = false
     while (cursor !== null && !seen.has(cursor)) {
       seen.add(cursor)
       const page = this.requirePages().get(cursor)
       if (page === undefined || page.spaceId !== original.spaceId) return false
       const grant = this.requireGrants().get(`${cursor}\0${actorId}`)
-      if (grant !== undefined && this.grantOpen(grant)) {
-        const pinAllows = grant.pinRevisionId === null || (cursor === pageId && action === 'read'
-          && grant.pinRevisionId === requestedRevision)
-        if (pinAllows && (grant.actions.includes(action) || grant.actions.includes('admin'))) return true
+      if (grant !== undefined) {
+        if (this.grantOpen(grant)) {
+          const pinAllows = grant.pinRevisionId === null || (cursor === pageId && action === 'read'
+            && grant.pinRevisionId === requestedRevision)
+          if (pinAllows && (grant.actions.includes(action) || grant.actions.includes('admin'))) return true
+          if (cursor === pageId && !pinAllows) hasNegativeGrant = true
+        } else {
+          hasNegativeGrant = true
+        }
       }
       const audience = this.requirePageMeta().get(cursor)?.audience ?? 'space'
       if (audience === 'private' && page.createdBy !== actorId) return false
       if (page.aclMode === 'restrict') return false
       cursor = page.parentId
     }
-    if (cursor !== null || member?.status !== 'active' || member.role === 'guest') return false
+    if (cursor !== null) return false
+    if (allowSpaceAgent && !hasNegativeGrant && this.isActiveSpaceAgent(original.spaceId, actorId)) {
+      return action === 'read' || action === 'comment' || action === 'write'
+    }
+    if (member?.status !== 'active' || member.role === 'guest') return false
     const principal = this.requirePrincipals().get(actorId)
     if (principal?.kind === 'agent' || principal?.kind === 'automation') return false
     const settings = this.requireSpace(original.spaceId).settings
@@ -9987,17 +10163,26 @@ export default class SpaceRegistry extends Service {
    * @returns the authorized revision, or undefined.
    */
   resolveReadableRevision(pageId: string, actorId: string | null, preferredRevisionId?: string): Stored<RevisionRecord> | undefined {
+    return this.resolveReadableRevisionWithOptions(pageId, actorId, preferredRevisionId, true)
+  }
+
+  private resolveReadableRevisionWithOptions(
+    pageId: string,
+    actorId: string | null,
+    preferredRevisionId: string | undefined,
+    allowSpaceAgent: boolean,
+  ): Stored<RevisionRecord> | undefined {
     const page = this.requirePages().get(pageId)
     if (page === undefined) return undefined
     const actor = actorId ?? 'owner'
     let revisionId = preferredRevisionId ?? page.headRevisionId
-    if (preferredRevisionId === undefined && !this.principalCan(pageId, actor, 'read', revisionId)) {
+    if (preferredRevisionId === undefined && !this.principalCan(pageId, actor, 'read', revisionId, allowSpaceAgent)) {
       const grant = this.requireGrants().get(`${pageId}\0${actor}`)
       if (grant === undefined || !this.grantOpen(grant) || grant.pinRevisionId === null) return undefined
       revisionId = grant.pinRevisionId
     }
     const revision = this.requireRevisions().get(revisionId)
-    if (revision === undefined || revision.pageId !== pageId || !this.principalCan(pageId, actor, 'read', revisionId)) return undefined
+    if (revision === undefined || revision.pageId !== pageId || !this.principalCan(pageId, actor, 'read', revisionId, allowSpaceAgent)) return undefined
     return { id: revisionId, ...revision }
   }
 

@@ -32,6 +32,8 @@ export interface Bench {
   reveal(id: string): void
   copyPath(id: string): void
   drop(gid: string, zone: 'here' | 'split', data: { tab?: { g: string; key: string }; file?: string }): void
+  reorder?(gid: string, fromKey: string, toKey: string): void
+  jump?: { file: string; line: number; seq: number } | null
   setCursor(file: string, c: { ln: number; col: number }): void
   compare(id: string): void
   review(id: string): void
@@ -65,9 +67,10 @@ function TabStrip({ g, b, focused }: { g: Group; b: Bench; focused: boolean }) {
       { id: 'others', label: t('closeOthers'), disabled: g.tabs.length < 2, onSelect: () => b.close(g.id, g.tabs.filter(x => x.key !== tab.key).map(x => x.key)) },
       { id: 'right', label: t('closeToTheRight'), disabled: i === g.tabs.length - 1, onSelect: () => b.close(g.id, g.tabs.slice(i + 1).map(x => x.key)) },
       { id: 'saved', label: t('closeSaved'), onSelect: () => b.close(g.id, g.tabs.filter(x => x.kind !== 'file' || !isDirty(s, x.ref)).map(x => x.key)) },
+      { id: 'all', label: t('closeAll'), onSelect: () => b.close(g.id, g.tabs.map(x => x.key)) },
       { type: 'sep' },
-      { id: 'pin', label: t('pin'), disabled: !tab.tmp, onSelect: () => b.pin(g.id, tab.key) },
-      { id: 'split', label: t('splitRight'), shortcut: '⌘⌥\\', disabled: !canSplit, onSelect: () => b.split(g.id, tab.key) },
+      { id: 'keepOpen', label: t('keepOpen'), disabled: !tab.tmp, onSelect: () => b.pin(g.id, tab.key) },
+      { id: 'split', label: t('splitRight'), shortcut: '⌘\\', disabled: !canSplit, onSelect: () => b.split(g.id, tab.key) },
       { type: 'sep' },
       { id: 'reveal', label: t('revealInSidebar'), onSelect: () => b.reveal(tab.ref) },
       { id: 'copy', label: t('copyPath'), onSelect: () => b.copyPath(tab.ref) },
@@ -83,6 +86,9 @@ function TabStrip({ g, b, focused }: { g: Group; b: Bench; focused: boolean }) {
             return (
               <div key={tab.key} role="tab" tabIndex={g.active === tab.key ? 0 : -1} aria-selected={g.active === tab.key} data-key={tab.key} data-tmp={tab.tmp || undefined} data-dirty={dirty || undefined} data-new={!seen.current.has(tab.key) || undefined} data-leaving={b.leaving.has(lk) || undefined}
                 className={k('fl-tab')} draggable onDragStart={(e) => { e.dataTransfer.setData('application/x-fl-tab', JSON.stringify({ g: g.id, key: tab.key })); e.dataTransfer.effectAllowed = 'move' }}
+                onDragOver={(e) => { if (e.dataTransfer.types.includes('application/x-fl-tab')) { e.preventDefault(); e.stopPropagation(); e.currentTarget.dataset.over = 'true' } }}
+                onDragLeave={(e) => { delete e.currentTarget.dataset.over }}
+                onDrop={(e) => { delete e.currentTarget.dataset.over; const raw = e.dataTransfer.getData('application/x-fl-tab'); if (!raw) return; e.preventDefault(); e.stopPropagation(); const src = JSON.parse(raw) as { g: string; key: string }; if (src.g === g.id) b.reorder?.(g.id, src.key, tab.key); else b.drop(g.id, 'here', { tab: src }) }}
                 onClick={() => b.activate(g.id, tab.key)} onDoubleClick={() => b.pin(g.id, tab.key)} onMouseDown={(e) => { if (e.button === 1) e.preventDefault() }} onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); b.close(g.id, [tab.key]) } }}
                 onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); b.activate(g.id, tab.key) } else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { const nx = g.tabs[g.tabs.indexOf(tab) + (e.key === 'ArrowRight' ? 1 : -1)]; if (nx) { e.preventDefault(); b.activate(g.id, nx.key); requestAnimationFrame(() => ref.current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(nx.key)}"]`)?.focus()) } } }}
                 onAnimationEnd={(e) => { if (b.leaving.has(lk) && e.target === e.currentTarget) b.commit(g.id, tab.key) }}>
@@ -98,7 +104,7 @@ function TabStrip({ g, b, focused }: { g: Group; b: Bench; focused: boolean }) {
       </ContextMenu>
       <div className={k('fl-strip-act')}>
         {activeFile && isRich(activeFile) && <IconButton size="xs" icon={Eye} label={t('openPreviewToTheSide')} kbd="⌘⌥P" onClick={() => b.previewSide(g.id, activeFile.id)} />}
-        <IconButton size="xs" icon={Columns2} label={t('splitRight')} kbd="⌘⌥\" disabled={!activeTab || !canSplit} onClick={() => activeTab && b.split(g.id, activeTab.key)} />
+        <IconButton size="xs" icon={Columns2} label={t('splitRight')} kbd="⌘\" disabled={!activeTab || !canSplit} onClick={() => activeTab && b.split(g.id, activeTab.key)} />
       </div>
     </div>
   )
@@ -117,7 +123,7 @@ function Crumbs({ g, tab, b }: { g: Group; tab: Tab; b: Bench }) {
     )
   }
   const pick = (id: string) => { const f = s.fs.find(x => x.id === id)!; if (f.kind === 'folder') b.openDir(f.id, g.id); else b.openFile(f.id, false, g.id) }
-  if (chain.length < 2) return null
+  if (chain.length === 0) return null
   return (
     <nav className={k('fl-bc')} aria-label={t('breadcrumb')}>
       {chain.map((c, i) => {
@@ -154,7 +160,7 @@ function Body({ g, tab, b }: { g: Group; tab: Tab; b: Bench }) {
       {ro && <Note><span className={k('grow trunc')}>{t('youCanViewThisFile')}</span><Button size="xs" v="ghost" onClick={() => b.copyPath(f.id)}>{t('copyPath')}</Button></Note>}
       {s.offline && !ro && <Note tone="warning"><span className={k('grow trunc')}>{t('offlineChangesStayAsDrafts2')}</span></Note>}
       <AgentReviewBar s={s} file={f.id} onReview={() => b.review(f.id)} />
-      <CodeEditor key={f.id} file={f} text={text} readOnly={ro} onChange={(v) => { if (v === f.body) discardDraft(f.id); else setDraft(f.id, v) }} onCursor={p => b.setCursor(f.id, p)} label={t('edit') + f.name} />
+      <CodeEditor key={f.id} file={f} text={text} readOnly={ro} jumpLine={b.jump && b.jump.file === f.id ? b.jump : undefined} onChange={(v) => { if (tab.tmp) b.pin(g.id, tab.key); if (v === f.body) discardDraft(f.id); else setDraft(f.id, v) }} onCursor={p => b.setCursor(f.id, p)} label={t('edit') + f.name} />
     </>
   )
 }

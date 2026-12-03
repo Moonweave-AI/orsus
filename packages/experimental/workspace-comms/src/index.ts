@@ -4,36 +4,76 @@
  * @module @moonweaveai/dsh-experimental-workspace-comms
  */
 
+import { randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import { systemClock } from '@moonweaveai/dsh-util-time'
-import type {} from '@moonweaveai/dsh-agent'
+import type {} from '@moonweaveai/dsh-session'
+import { SessionId } from '@moonweaveai/dsh-session/types'
+import { installModelSelection, type Agent } from '@moonweaveai/dsh-agent'
+import type {} from '@moonweaveai/dsh-experimental-agent-bus'
 import type {} from '@moonweaveai/dsh-experimental-autonomy'
 import type {} from '@moonweaveai/dsh-experimental-human-inbox'
-import type {} from '@moonweaveai/dsh-experimental-resident'
+import {
+  autonomyVectorOf,
+  latestSessionModelSelection,
+  normalizeAutonomyMode,
+  primeResidentModelCache,
+  residentIdentityFields,
+  resolveResidentModel,
+  resolveResidentModelAsync,
+  type AutonomyMode,
+  type ResidentId,
+  type ResidentView,
+} from '@moonweaveai/dsh-experimental-resident'
 import type {} from '@moonweaveai/dsh-experimental-space-chat'
-import type {} from '@moonweaveai/dsh-experimental-workspace-domain'
+import type { CollabWaveSnapshot, WorkspaceActor } from '@moonweaveai/dsh-experimental-workspace-domain'
 import type {} from '@moonweaveai/dsh-space'
 import type {} from '@moonweaveai/dsh-storage-domain'
 import type {} from '@moonweaveai/dsh-user-questions'
 import { grantSettled, registerAllowances } from './allowances.ts'
-import type { CommsContext } from './core.ts'
-import { registerGroups } from './groups.ts'
+import { createChatReplyBridge, type ChatReplyBridge } from './chat-reply-bridge.ts'
+import { createCollabCoordinator, type CollabCoordinatorHandle } from './collab-coordinator.ts'
+import { bumpPatch, spacesOf, type CommsContext } from './core.ts'
+import { GROUP_KIND, registerGroups } from './groups.ts'
 import { registerInbox } from './inbox.ts'
 import { registerMessages } from './messages.ts'
 import { registerScheduleReminderPolicy } from './reminder-policy.ts'
 import { RevisionBook } from './revisions.ts'
 import { workspaceCommsSpec } from './schema.ts'
-import { registerSessions } from './sessions.ts'
+import { registerSessions, SESSION_KIND } from './sessions.ts'
 import { watchChanges } from './sync.ts'
+import type { GroupActiveWave } from './types.ts'
 
 export * from './types.ts'
 export { workspaceCommsSpec } from './schema.ts'
 export { GROUP_KIND } from './groups.ts'
-export { MESSAGE_KIND } from './messages.ts'
+export { MESSAGE_KIND, resolveMentionedActors } from './messages.ts'
 export { SESSION_KIND, CHECKPOINT_KIND } from './sessions.ts'
 export { INBOX_KIND } from './inbox.ts'
 export { ALLOWANCE_KIND, CAPABILITIES } from './allowances.ts'
+export { createChatReplyBridge, extractAssistantText, type ChatReplyBridge, type ChatSessionRoute } from './chat-reply-bridge.ts'
+export {
+  createCollabCoordinator, lookupCollabCoordinator, planCollabWave, splitRequestIntoSlices, validateWaveDag,
+  type CollabCoordinatorHandle, type CollabDispatchOptions, type PlanCollabWaveOptions, type SplitRequestResult,
+} from './collab-coordinator.ts'
+
+/** Host lookup of Work Session to Resident bindings owned by `workspace-comms`. */
+export interface WorkspaceCommsService {
+  /**
+   * Read the Resident bound to a product Work Session, if any.
+   * @param sessionId - product Session id.
+   * @returns the bound Resident id, or undefined when the Session has no Work Session binding.
+   */
+  boundResidentId(sessionId: SessionId): ResidentId | undefined
+}
+
+declare module '@moonweaveai/cordis' {
+  interface Context {
+    /** Work Session to Resident lookup provided by `workspace-comms`. */
+    workspaceComms: WorkspaceCommsService
+  }
+}
 
 /** Cordis plugin name. */
 export const name = 'workspace-comms'
@@ -58,6 +98,169 @@ export const Config: z<ConfigInput, Config> = z.object({
   inboxWindow: z.number().step(1).min(1).default(500),
 })
 
+/** Structural view of the Agent-scoped system-prompt registry. */
+interface SystemPromptFace {
+  getSectionOrder(name: string): number
+  getContextOrder(name: string): number
+  section(spec: {
+    readonly name: string
+    readonly order: number
+    readonly interpolate: boolean
+    readonly text: (context: { readonly agent?: Agent }) => string
+  }): () => void
+  context(spec: {
+    readonly name: string
+    readonly order: number
+    readonly required: boolean
+    readonly interpolate: boolean
+    readonly text: (context: { readonly agent?: Agent }) => string
+  }): () => void
+}
+
+/** Optional Host Session Controller face used to persist Session-scoped model selections and titles. */
+interface SessionControllerModelFace {
+  selectModel?(request: {
+    readonly sessionId: SessionId
+    readonly provider: string
+    readonly model: string
+    readonly reasoningEffort?: string
+  }): Promise<unknown>
+  rename?(request: {
+    readonly sessionId: SessionId
+    readonly title: string
+  }): Promise<unknown>
+}
+
+interface AgentManagementUpdateFace {
+  update?(
+    manager: { readonly principalId: string; readonly spaceId: string },
+    request: { readonly residentId: ResidentId; readonly expectedRevision: number; readonly model: string },
+  ): Promise<unknown>
+}
+
+interface SessionProjectionsTurnFace {
+  stateOf?(session: Agent['session'], key: 'turnBoundary'): {
+    readonly openTurnStartSeq: number | null
+    readonly lastTurn: number
+  } | undefined
+}
+
+interface SessionModelData {
+  readonly provider: string
+  readonly model: string
+  readonly reasoningEffort?: string
+}
+
+interface SessionAppendModelFace {
+  append(type: 'model/selection', data: SessionModelData): void
+}
+
+function hasSessionTurns(ctx: Context, session: Agent['session']): boolean {
+  if (typeof session.requestHeader === 'function' && session.requestHeader() !== undefined) return true
+  const projections = (ctx as Context & {
+    get(key: 'sessionProjections'): SessionProjectionsTurnFace | undefined
+  }).get('sessionProjections')
+  const boundary = projections?.stateOf?.(session, 'turnBoundary')
+  return boundary !== undefined && (boundary.openTurnStartSeq !== null || boundary.lastTurn > 0)
+}
+
+function sameModelSelection(
+  left: SessionModelData | undefined,
+  right: SessionModelData | undefined,
+): boolean {
+  if (left === undefined || right === undefined) return false
+  if (left.provider !== right.provider || left.model !== right.model) return false
+  return right.reasoningEffort === undefined || left.reasoningEffort === right.reasoningEffort
+}
+
+function presetToAutonomyMode(value: string | undefined): AutonomyMode | undefined {
+  switch (value) {
+    case 'read-only': return 'ask'
+    case 'workspace-write':
+    case 'auto-review':
+    case 'auto': return 'auto'
+    case 'danger-full-access': return 'full'
+    default: return undefined
+  }
+}
+
+function autonomyModeToPreset(mode: AutonomyMode): string {
+  switch (mode) {
+    case 'ask': return 'read-only'
+    case 'auto': return 'workspace-write'
+    case 'full': return 'danger-full-access'
+  }
+}
+
+function readStringField(value: unknown, key: string): string | undefined {
+  if (typeof value !== 'object' || value === null || !(key in value)) return undefined
+  const field = (value as Record<string, unknown>)[key]
+  return typeof field === 'string' ? field : undefined
+}
+
+function normalizeTitleKey(title: string): string {
+  return title.trim().replace(/\s+/gu, ' ')
+}
+
+function enterGuard(guards: Map<string, number>, key: string): () => void {
+  guards.set(key, (guards.get(key) ?? 0) + 1)
+  let released = false
+  return () => {
+    if (released) return
+    released = true
+    queueMicrotask(() => {
+      const count = (guards.get(key) ?? 0) - 1
+      if (count <= 0) guards.delete(key)
+      else guards.set(key, count)
+    })
+  }
+}
+
+function readLatestSessionModelSelection(session: Agent['session']): SessionModelData | undefined {
+  if (!('snapshotEvents' in session)) return undefined
+  return latestSessionModelSelection(session)
+}
+
+function appendSessionModelSelection(session: Agent['session'], selection: SessionModelData): void {
+  const target: Partial<SessionAppendModelFace> = session
+  target.append?.('model/selection', selection)
+}
+
+/** Concise presentation guidance registered when `ctx.systemPrompt` is mounted. */
+const INTELLIGENT_UI_SYSTEM_PROMPT = [
+  '## Intelligent UI & Rich Markdown Presentation',
+  'Both Work Sessions and Messages render Intelligent Markdown. When structured visual layout or interactivity helps the user decide faster, emit a compact valid JSON block inside a ```ui fence:',
+  '- `spatial-map`: `{ "type": "spatial-map", "title": "...", "legend": [{ "label": "...", "tone": "accent"|"neutral" }], "items": [{ "label": "...", "sublabel": "...", "icon": "monitor"|"tablet"|"keyboard"|"mouse"|"trackpad"|"controller"|"box"|"node", "x": 10, "y": 15, "width": 26, "height": 34, "highlight": "accent"|"neutral", "detail": "..." }] }` for desk/hardware/topology layouts.',
+  '- `flow-stack`: `{ "type": "flow-stack", "title": "...", "direction": "vertical"|"horizontal", "layers": [{ "title": "...", "subtitle": "...", "badge": "...", "items": [{ "title": "...", "icon": "windows"|"macos"|"linux"|"web"|"api"|"db"|"agent" }] }], "caption": "..." }` for architecture and pipeline flows.',
+  '- `entity-cards`: `{ "type": "entity-cards", "title": "...", "items": [{ "title": "...", "subtitle": "...", "price": "...", "bullets": ["..."], "url": "https://...", "linkLabel": "...", "sources": [{ "label": "...", "url": "https://..." }] }] }` for product/paper/tool recommendations and comparisons.',
+  '- `interactive-selector`: `{ "type": "interactive-selector", "title": "...", "variant": "radio"|"segmented", "options": [{ "id": "...", "label": "...", "result": { "title": "...", "price": "...", "summary": "...", "bullets": ["..."], "url": "https://..." } }] }` for budget filters, tradeoffs, or tabbed choices (or `calculator` with `sliders` and `outputs`).',
+  '- `stat-grid`: `{ "type": "stat-grid", "title": "...", "stats": [{ "label": "...", "value": "...", "delta": "+12%", "trend": "up" }], "chart": { "kind": "bar"|"horizontal-bar"|"line", "series": [{ "label": "...", "value": 42 }] } }` for metrics and comparisons.',
+  'You may also emit ```mermaid, ```svg, or self-contained ```html blocks when a diagram or live preview clarifies the answer. For paper/video/product roundups, use Markdown lists starting with `**[Title](https://...)**` followed by `Published:`, `Author:`, `Summary:`, and `Tags:` lines, and cite sources inline as `([Source](https://...))` — they automatically upgrade into cards and citation pills. Use plain prose when no visual block is needed, and ensure every ```ui fence contains strictly valid JSON.',
+].join('\n')
+
+function formatBoundIdentity(
+  view: ResidentView,
+  roleTitles: readonly string[] | undefined,
+  lookupResident: (id: ResidentId) => ResidentView | undefined,
+): string {
+  const fields = residentIdentityFields(view, roleTitles)
+  const rolesLine = fields.roleTitles !== undefined
+    ? `Roles: ${JSON.stringify(fields.roleTitles)}`
+    : fields.roleTitle === undefined ? 'Roles: []' : `Role: ${JSON.stringify(fields.roleTitle)}`
+  const escalation = fields.escalation.map(member => member.kind === 'agent'
+    ? lookupResident(member.resident)?.name ?? member.resident
+    : member.principal)
+  return [
+    `Resident name: ${JSON.stringify(fields.name)}`,
+    rolesLine,
+    `Purpose: ${JSON.stringify(fields.purpose)}`,
+    `Accountabilities: ${JSON.stringify(fields.accountabilities)}`,
+    `Duties: ${JSON.stringify(fields.duties)}`,
+    `Autonomy: ${fields.autonomy}`,
+    `Escalation: ${JSON.stringify(escalation)}`,
+  ].join('\n')
+}
+
 /**
  * Register the communication kinds and actions on the workspace domain and announce changes of the owner services.
  * @param ctx - Host context.
@@ -66,6 +269,272 @@ export const Config: z<ConfigInput, Config> = z.object({
  */
 export async function apply(ctx: Context, config: Config): Promise<void> {
   const domain = await ctx.storageDomain.open(workspaceCommsSpec)
+  const boundResidents = new Map<string, ResidentId>()
+  const boundDisposers = new Map<string, () => void>()
+  const bindingDisposers = new Map<string, () => void>()
+  const programmaticModelSyncs = new Map<string, number>()
+  const programmaticPresetSyncs = new Map<string, number>()
+  const programmaticTitleSyncs = new Map<string, number>()
+  const residentSyncQueue = new Map<string, Promise<void>>()
+  const titleSyncQueue = new Map<string, Promise<void>>()
+  let closed = false
+
+  const enqueueResidentSync = (residentId: ResidentId, work: () => Promise<void>): void => {
+    const previous = residentSyncQueue.get(residentId) ?? Promise.resolve()
+    const next = previous
+      .catch(() => undefined)
+      .then(async () => {
+        if (closed) return
+        await work()
+      })
+      .catch((error: unknown) => {
+        if (!closed) ctx.logger.warn(`workspace-comms: resident sync failed for "${residentId}": ${String(error)}`)
+      })
+      .finally(() => {
+        if (residentSyncQueue.get(residentId) === next) residentSyncQueue.delete(residentId)
+      })
+    residentSyncQueue.set(residentId, next)
+  }
+
+  const enqueueTitleSync = (sessionId: string, work: () => Promise<void>): void => {
+    const previous = titleSyncQueue.get(sessionId) ?? Promise.resolve()
+    const next = previous
+      .catch(() => undefined)
+      .then(async () => {
+        if (closed) return
+        await work()
+      })
+      .catch((error: unknown) => {
+        if (!closed) ctx.logger.warn(`workspace-comms: session title sync failed for "${sessionId}": ${String(error)}`)
+      })
+      .finally(() => {
+        if (titleSyncQueue.get(sessionId) === next) titleSyncQueue.delete(sessionId)
+      })
+    titleSyncQueue.set(sessionId, next)
+  }
+
+  const managerActorFor = (spaceId: string): WorkspaceActor | undefined => {
+    const members = ctx.spaceRegistry.listMembers(spaceId).filter(member => member.status === 'active')
+    const manager = members.find(member => member.role === 'owner')
+      ?? members.find(member => member.role === 'admin')
+    if (manager === undefined) return undefined
+    return { kind: 'human', id: manager.principalId, spaceId }
+  }
+
+  const detachExternalBinding = (sessionId: string): void => {
+    bindingDisposers.get(sessionId)?.()
+    bindingDisposers.delete(sessionId)
+  }
+
+  const syncExternalBinding = (sessionId: SessionId, residentId: ResidentId): void => {
+    detachExternalBinding(sessionId)
+    const bindings = ctx.get('residentBindings')
+    if (bindings?.boundResidentId(sessionId) !== undefined) return
+    const dispose = bindings?.registerSessionBinding?.(sessionId, residentId)
+    if (dispose !== undefined) bindingDisposers.set(sessionId, dispose)
+  }
+
+  const detachAgent = (sessionId: string): void => {
+    boundDisposers.get(sessionId)?.()
+    boundDisposers.delete(sessionId)
+  }
+
+  const resolveResidentForSession = (sessionId: string): ResidentId | undefined => {
+    const direct = boundResidents.get(sessionId)
+    if (direct !== undefined) return direct
+    if (closed) return undefined
+    for (const [, row] of domain.table('session').entries()) {
+      if (row.sessionId === sessionId && row.closedAt === undefined) return row.agent as ResidentId
+    }
+    return undefined
+  }
+
+  const openBoundSessionsForResident = (residentId: ResidentId): SessionId[] => {
+    const found = new Set<SessionId>()
+    for (const [sid, rid] of boundResidents.entries()) {
+      if (rid === residentId) found.add(SessionId(sid))
+    }
+    if (!closed) {
+      for (const [, row] of domain.table('session').entries()) {
+        if (row.closedAt === undefined && row.sessionId !== undefined && row.agent === residentId) {
+          const sid = SessionId(row.sessionId)
+          if (resolveResidentForSession(sid) === residentId) found.add(sid)
+        }
+      }
+    }
+    return [...found]
+  }
+
+  const syncWorkSessionPermission = (agent: Agent, view: ResidentView): void => {
+    const wantedAutonomy = normalizeAutonomyMode(autonomyVectorOf(view.charter.autonomy))
+    if (wantedAutonomy === undefined) return
+    const targetPreset = autonomyModeToPreset(wantedAutonomy)
+    const presets = ctx.get('permissionPresets' as never) as {
+      readonly names?: readonly string[]
+      current?(session: Agent['session']): string
+      set?(session: Agent['session'], preset: string): void
+    } | undefined
+    if (presets?.set === undefined || presets.names?.includes(targetPreset) !== true) return
+    const currentPreset = presets.current?.(agent.session)
+    if (currentPreset === targetPreset) return
+    if (wantedAutonomy === 'auto' && (currentPreset === 'auto-review' || currentPreset === 'auto')) return
+    const release = enterGuard(programmaticPresetSyncs, `${agent.id}\0${wantedAutonomy}`)
+    try {
+      presets.set(agent.session, targetPreset)
+    } finally {
+      release()
+    }
+  }
+
+  const attachResidentCharter = (agent: Agent, residentId: ResidentId): void => {
+    detachAgent(agent.id)
+    detachExternalBinding(agent.id)
+    if (ctx.get('residentBindings')?.boundResidentId(agent.id) !== undefined) return
+    const residents = ctx.get('residents')
+    const currentView = (): ResidentView | undefined => {
+      const view = residents?.get(residentId)
+      return view?.state === 'active' ? view : undefined
+    }
+    const initial = currentView()
+    if (initial === undefined) return
+    syncExternalBinding(agent.id, residentId)
+    syncWorkSessionPermission(agent, initial)
+    const agentCtx = 'ctx' in agent ? (agent as { readonly ctx?: Context }).ctx : undefined
+    if (agentCtx === undefined || typeof agentCtx.get !== 'function') return
+    const cleanups: (() => void)[] = []
+    const systemPrompt = agentCtx.get('systemPrompt') as SystemPromptFace | undefined
+    if (systemPrompt !== undefined) {
+      cleanups.push(systemPrompt.section({
+        name: 'workspace-comms:resident-instructions',
+        order: systemPrompt.getSectionOrder('DEPLOYMENT_PERSONA_SUFFIX'),
+        interpolate: false,
+        text: ({ agent: subject }) => subject === agent ? currentView()?.charter.capabilities?.systemPrompt ?? '' : '',
+      }))
+      cleanups.push(systemPrompt.context({
+        name: 'workspace-comms:resident-identity',
+        order: systemPrompt.getContextOrder('RESIDENT_IDENTITY'),
+        required: true,
+        interpolate: false,
+        text: ({ agent: subject }) => {
+          if (subject !== agent) return ''
+          const view = currentView()
+          if (view === undefined) return ''
+          return formatBoundIdentity(view, residents?.roleTitles?.(view.id), id => residents?.get(id))
+        },
+      }))
+    }
+    if (typeof agentCtx.on === 'function') {
+      const resolveCharterModel = () => {
+        if (latestSessionModelSelection(agent.session) !== undefined) return undefined
+        return resolveResidentModel(ctx, currentView()?.charter.capabilities?.model)
+      }
+      cleanups.push(installModelSelection(agentCtx, {
+        get current() { return resolveCharterModel() },
+        get fallback() { return latestSessionModelSelection(agent.session) },
+        assembled: undefined,
+      }))
+    }
+    if (cleanups.length > 0) {
+      boundDisposers.set(agent.id, () => {
+        for (const dispose of cleanups) dispose()
+      })
+    }
+  }
+
+  const syncResidentSessionModel = async (
+    sessionId: SessionId,
+    residentId: ResidentId,
+    explicitSwitch: boolean,
+    liveAgent?: Agent,
+  ): Promise<void> => {
+    const view = ctx.get('residents')?.get(residentId)
+    if (view === undefined || view.state !== 'active') return
+    const rawModel = typeof view.charter.capabilities?.model === 'string'
+      ? view.charter.capabilities.model.trim()
+      : ''
+    const charterModel = rawModel.length > 0 ? rawModel : undefined
+    if (!explicitSwitch && charterModel === undefined) return
+    const currentAgent = liveAgent ?? ctx.get('agents')?.get(sessionId)
+    const initialSession = (currentAgent !== undefined && 'session' in currentAgent ? currentAgent.session : undefined)
+      ?? ctx.get('sessions')?.get(sessionId)
+    if (!explicitSwitch) {
+      if (initialSession === undefined) return
+      if (hasSessionTurns(ctx, initialSession) || readLatestSessionModelSelection(initialSession) !== undefined) return
+    }
+    const controller = (ctx as Context & {
+      get(key: 'sessionController'): SessionControllerModelFace | undefined
+    }).get('sessionController')
+    if (initialSession === undefined && controller?.selectModel === undefined) return
+    const resolved = (await resolveResidentModelAsync(ctx, charterModel).catch(() => undefined))
+      ?? resolveResidentModel(ctx, charterModel)
+    if (resolved === undefined) return
+    if (resolveResidentForSession(sessionId) !== residentId) return
+    const freshAgent = liveAgent ?? ctx.get('agents')?.get(sessionId)
+    const session = (freshAgent !== undefined && 'session' in freshAgent ? freshAgent.session : undefined)
+      ?? ctx.get('sessions')?.get(sessionId)
+    const existingSelection = session === undefined ? undefined : readLatestSessionModelSelection(session)
+    if (!explicitSwitch) {
+      if (session === undefined) return
+      if (hasSessionTurns(ctx, session) || existingSelection !== undefined) return
+    }
+    const selectionData: SessionModelData = {
+      provider: resolved.provider,
+      model: resolved.model,
+      ...(resolved.reasoningEffort === undefined ? {} : { reasoningEffort: resolved.reasoningEffort }),
+    }
+    if (sameModelSelection(existingSelection, selectionData)) return
+    const release = enterGuard(programmaticModelSyncs, `${sessionId}\0${selectionData.provider}/${selectionData.model}`)
+    try {
+      if (controller?.selectModel !== undefined) {
+        await controller.selectModel({ sessionId, ...selectionData })
+        return
+      }
+      if (session !== undefined) {
+        appendSessionModelSelection(session, selectionData)
+      }
+    } catch (error: unknown) {
+      ctx.logger.warn(`workspace-comms: session model sync failed for "${sessionId}": ${String(error)}`)
+    } finally {
+      release()
+    }
+  }
+
+  const onRenameSession = async (sessionId: SessionId, title: string): Promise<void> => {
+    const controller = (ctx as Context & {
+      get(key: 'sessionController'): SessionControllerModelFace | undefined
+    }).get('sessionController')
+    if (controller?.rename === undefined) return
+    const release = enterGuard(programmaticTitleSyncs, `${sessionId}\0${normalizeTitleKey(title)}`)
+    try {
+      await controller.rename({ sessionId, title })
+    } catch (error: unknown) {
+      ctx.logger.warn(`workspace-comms: session title sync failed for "${sessionId}": ${String(error)}`)
+    } finally {
+      release()
+    }
+  }
+
+  const toGroupActiveWave = (wave: CollabWaveSnapshot): GroupActiveWave => ({
+    waveId: wave.waveId,
+    mode: wave.mode,
+    summary: wave.summary,
+    status: wave.status,
+    updatedAt: wave.updatedAt,
+    steps: wave.steps.map(step => ({
+      stepId: step.stepId,
+      title: step.title,
+      assigneeKind: step.assignee.kind,
+      assigneeId: step.assignee.kind === 'human' ? step.assignee.principal : step.assignee.resident,
+      ...(step.assigneeName === undefined ? {} : { assigneeName: step.assigneeName }),
+      objective: step.objective,
+      status: step.status,
+      ...(step.humanPrompt === undefined ? {} : { humanPrompt: step.humanPrompt }),
+      dependsOn: step.dependsOn,
+    })),
+  })
+
+  let replyBridge: ChatReplyBridge | undefined
+  let collabCoordinator: CollabCoordinatorHandle | undefined
   const c: CommsContext = {
     chat: ctx.spaceChat,
     inbox: ctx.humanInbox,
@@ -79,18 +548,267 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       const agent = ctx.agents.get(call.sessionId)
       return agent !== undefined && ctx.get('userQuestions')?.answer(agent, call.callId, answer) === true
     },
+    envelope: (envelopeId, author) => {
+      const bus = ctx.get('agentBus')
+      if (bus === undefined) return undefined
+      for (const thread of bus.threads(author)) {
+        const found = bus.read(thread.id, author).envelopes.find(entry => entry.id === envelopeId)
+        if (found !== undefined) return found
+      }
+      return undefined
+    },
+    typingAgents: channelId => replyBridge?.typingAgents(channelId) ?? [],
+    liveActivities: channelId => replyBridge?.liveActivities(channelId) ?? [],
+    activeWave: (channelId) => {
+      const wave = collabCoordinator?.activeWaveForThread(channelId)
+      return wave === undefined ? undefined : toGroupActiveWave(wave)
+    },
+    onDelivered: (channelId, resident, sessionId) => { replyBridge?.trackDelivery(channelId, resident, sessionId) },
+    isSessionActive: (sessionId) => {
+      const agent = ctx.get('agents')?.get(sessionId as SessionId)
+      return agent !== undefined && 'status' in agent && agent.status === 'running'
+    },
+    bindSessionResident: async (sessionId, residentId) => {
+      const previousResident = boundResidents.get(sessionId)
+      const explicitSwitch = previousResident !== undefined && previousResident !== residentId
+      boundResidents.set(sessionId, residentId)
+      syncExternalBinding(sessionId, residentId)
+      const agent = ctx.get('agents')?.get(sessionId)
+      if (agent !== undefined) attachResidentCharter(agent, residentId)
+      await syncResidentSessionModel(sessionId, residentId, explicitSwitch, agent)
+    },
+    ensureProductSession: async ({ sessionId, agent, cwd }) => {
+      if (sessionId !== undefined) return sessionId
+      if (cwd === undefined) return undefined
+      const agents = ctx.get('agents')
+      if (agents === undefined || typeof agents.create !== 'function') return undefined
+      const createdId = SessionId(`ses-${randomUUID()}`)
+      boundResidents.set(createdId, agent)
+      try {
+        const charterModel = ctx.get('residents')?.get(agent)?.charter.capabilities?.model
+        const agentOptions = await resolveResidentModelAsync(ctx, charterModel).catch(() => undefined)
+        await agents.create({
+          sessionId: createdId,
+          meta: { cwd },
+          ...(agentOptions === undefined ? {} : { agentOptions }),
+        })
+        return createdId
+      } catch (error: unknown) {
+        boundResidents.delete(createdId)
+        ctx.logger.warn(`workspace-comms: product session creation failed: ${String(error)}`)
+        return undefined
+      }
+    },
     now: () => systemClock.now().getTime(),
     limits: config,
   }
+  void primeResidentModelCache(ctx)
   ctx.effect(function* () {
-    yield () => domain.close()
+    yield async () => {
+      closed = true
+      for (const dispose of boundDisposers.values()) dispose()
+      boundDisposers.clear()
+      for (const dispose of bindingDisposers.values()) dispose()
+      bindingDisposers.clear()
+      boundResidents.clear()
+      programmaticModelSyncs.clear()
+      programmaticPresetSyncs.clear()
+      programmaticTitleSyncs.clear()
+      await c.revs.flush()
+      await domain.close()
+    }
+    for (const [, row] of domain.table('session').entries()) {
+      if (row.sessionId !== undefined && row.closedAt === undefined) {
+        const sid = SessionId(row.sessionId)
+        boundResidents.set(sid, row.agent as ResidentId)
+        syncExternalBinding(sid, row.agent as ResidentId)
+      }
+    }
+    yield ctx.provide('workspaceComms', {
+      boundResidentId: (sessionId: SessionId) => resolveResidentForSession(sessionId),
+    })
+    yield (ctx as Context & { on(event: 'llm/adapters-updated', listener: () => void): () => void })
+      .on('llm/adapters-updated', () => { void primeResidentModelCache(ctx) })
+    yield ctx.on('agent/created', ({ agent }) => {
+      const residentId = resolveResidentForSession(agent.id)
+      if (residentId !== undefined) {
+        attachResidentCharter(agent, residentId)
+        void syncResidentSessionModel(agent.id, residentId, false, agent)
+      }
+    })
+    yield ctx.on('agent/disposed', ({ agent }) => {
+      detachAgent(agent.id)
+      detachExternalBinding(agent.id)
+    })
+    yield ctx.on('session/event', (session, event) => {
+      if (closed) return
+      const eventType: string = event.type
+      if (eventType === 'model/selection') {
+        const provider = readStringField(event.data, 'provider')?.trim() ?? ''
+        const model = readStringField(event.data, 'model')?.trim() ?? ''
+        if (provider === '' || model === '') return
+        const residentId = resolveResidentForSession(session.id) ?? ctx.get('residentBindings')?.boundResidentId(session.id)
+        if (residentId === undefined) return
+        const nextModel = `${provider}/${model}`
+        const guardKey = `${session.id}\0${nextModel}`
+        if (programmaticModelSyncs.has(guardKey)) return
+        enqueueResidentSync(residentId, async () => {
+          const view = ctx.get('residents')?.get(residentId)
+          if (view?.state !== 'active') return
+          if (view.charter.capabilities?.model?.trim() === nextModel) return
+          const managerActor = managerActorFor(view.charter.personaPage.spaceId)
+          if (managerActor === undefined) return
+          const result = await ctx.workspaceDomain.act('updateAgent', { id: residentId, patch: { model: nextModel } }, managerActor)
+          if (result.ok) return
+          if (result.status === 'invalid' && result.reason?.key === 'act.unknown-action') {
+            const agentManagement = ctx.get('agentManagement' as never) as AgentManagementUpdateFace | undefined
+            if (typeof agentManagement?.update === 'function') {
+              await agentManagement.update(
+                { principalId: managerActor.id, spaceId: managerActor.spaceId },
+                { residentId: view.id, expectedRevision: view.charterRevision, model: nextModel },
+              )
+              return
+            }
+            const residentsService = ctx.get('residents')
+            if (typeof residentsService?.amendCharter === 'function' && view.charter.capabilities !== undefined) {
+              const human = { kind: 'human' as const, principal: managerActor.id }
+              const trigger = `resident:update:${view.id}:${view.charterRevision}`
+              const item = await ctx.humanInbox.post({
+                kind: 'draft', from: human, to: [managerActor.id], title: view.name, body: trigger, section: 'resident-lifecycle', basis: { trigger },
+              })
+              await ctx.humanInbox.decide(item.id, 'approved', human)
+              const auditEntries = typeof ctx.humanInbox.audit === 'function'
+                ? ctx.humanInbox.audit(item.id).filter(entry => entry.action === 'approved').map(entry => entry.at)
+                : []
+              const decided = auditEntries.length > 0 ? Math.max(...auditEntries) : c.now()
+              await residentsService.amendCharter(
+                view.id,
+                { capabilities: { ...view.charter.capabilities, model: nextModel } },
+                view.charterRevision,
+                { ...human, at: new Date(decided), requestId: item.id },
+              )
+            }
+          }
+        })
+        return
+      }
+      if (eventType === 'permission/preset' || eventType === 'sandbox/mode') {
+        const rawValue = eventType === 'permission/preset'
+          ? readStringField(event.data, 'preset')
+          : readStringField(event.data, 'mode')
+        const wantedAutonomy = presetToAutonomyMode(rawValue)
+        if (wantedAutonomy === undefined) return
+        const residentId = resolveResidentForSession(session.id) ?? ctx.get('residentBindings')?.boundResidentId(session.id)
+        if (residentId === undefined) return
+        const guardKey = `${session.id}\0${wantedAutonomy}`
+        if (programmaticPresetSyncs.has(guardKey)) return
+        enqueueResidentSync(residentId, async () => {
+          const view = ctx.get('residents')?.get(residentId)
+          if (view?.state !== 'active') return
+          if (normalizeAutonomyMode(autonomyVectorOf(view.charter.autonomy)) === wantedAutonomy) return
+          const managerActor = managerActorFor(view.charter.personaPage.spaceId)
+          if (managerActor === undefined) return
+          await ctx.workspaceDomain.act('setAutonomy', { agent: residentId, autonomy: wantedAutonomy }, managerActor)
+        })
+        return
+      }
+      if (eventType === 'session/title') {
+        const rawTitle = readStringField(event.data, 'title')?.trim() ?? ''
+        if (rawTitle === '') return
+        const guardKey = `${session.id}\0${normalizeTitleKey(rawTitle)}`
+        if (programmaticTitleSyncs.has(guardKey)) return
+        const matchingIds: string[] = []
+        for (const [, row] of domain.table('session').entries()) {
+          if (row.sessionId === session.id && row.title !== rawTitle) matchingIds.push(row.id)
+        }
+        if (matchingIds.length === 0) return
+        enqueueTitleSync(session.id, async () => {
+          for (const rowId of matchingIds) {
+            if (closed) return
+            const fresh = domain.table('session').get(rowId)
+            if (fresh === undefined || fresh.title === rawTitle) continue
+            await domain.table('session').put(fresh.id, { ...fresh, title: rawTitle })
+            if (closed) return
+            c.workspace.announce(fresh.spaceId, [bumpPatch(c, SESSION_KIND, fresh.id)])
+          }
+        })
+      }
+    })
+    if (typeof ctx.residents.onChange === 'function') {
+      yield ctx.residents.onChange((change) => {
+        if (closed || change.kind !== 'charter-amended' || change.resident.state !== 'active') return
+        const sessionIds = openBoundSessionsForResident(change.resident.id)
+        const rawModel = typeof change.resident.charter.capabilities?.model === 'string'
+          ? change.resident.charter.capabilities.model.trim()
+          : ''
+        for (const sessionId of sessionIds) {
+          if (rawModel !== '') {
+            void syncResidentSessionModel(sessionId, change.resident.id, true)
+          }
+          const liveAgent = ctx.get('agents')?.get(sessionId)
+          if (liveAgent !== undefined) {
+            syncWorkSessionPermission(liveAgent, change.resident)
+          }
+        }
+        // Announce bound session and channel rows so renamed/updated agents reflect live everywhere.
+        for (const [, row] of domain.table('session').entries()) {
+          if (row.agent === change.resident.id && row.closedAt === undefined) {
+            c.workspace.announce(row.spaceId, [bumpPatch(c, SESSION_KIND, row.id)])
+          }
+        }
+        const channels = c.chat.channels({ kind: 'agent', resident: change.resident.id })
+        for (const channel of channels) {
+          const patch = bumpPatch(c, GROUP_KIND, channel.id)
+          for (const space of spacesOf(c, channel.members)) {
+            c.workspace.announce(space, [patch])
+          }
+        }
+      })
+    }
     yield registerGroups(c, c.workspace)
     yield registerMessages(c, c.workspace)
-    yield registerSessions(c, c.workspace)
+    yield registerSessions(c, c.workspace, { onRenameSession })
     yield registerInbox(c, c.workspace)
     yield registerAllowances(c, c.workspace)
+    collabCoordinator = createCollabCoordinator(ctx, c)
+    yield ctx.provide('collabCoordinator', collabCoordinator)
+    yield collabCoordinator.onWaveChange((wave) => {
+      if (closed) return
+      if (wave.sourceKind === 'group' || wave.sourceKind === 'dm') {
+        c.workspace.announce(wave.spaceId, [bumpPatch(c, GROUP_KIND, wave.sourceId)])
+      }
+    })
+    yield () => {
+      collabCoordinator?.dispose()
+      collabCoordinator = undefined
+    }
+    replyBridge = createChatReplyBridge(ctx, c)
+    yield () => {
+      replyBridge?.dispose()
+      replyBridge = undefined
+    }
+    // Record ownerEntry on every interactive root workspace Session prompt from Turn 1 so
+    // binding a Resident to a blank Session never marks the owner's own first prompt unverified.
+    type OwnerPromptEventsContext = Context & {
+      on(name: 'api-session/records-owner-prompt', listener: (sessionId: SessionId, next: () => boolean) => boolean): () => void
+    }
+    yield (ctx as OwnerPromptEventsContext).on('api-session/records-owner-prompt', (sessionId: SessionId, next: () => boolean) => {
+      const session = ctx.get('sessions')?.get(sessionId)
+      if (session !== undefined && session.header.origin !== 'subagent') return true
+      return next()
+    })
     yield watchChanges(ctx, c)
     yield c.workspace.onSettled(async (settled) => { await grantSettled(c, settled) })
   }, 'workspace-comms')
   registerScheduleReminderPolicy(ctx)
+  ctx.inject(['systemPrompt'], (scope) => {
+    const systemPrompt = scope.get('systemPrompt') as SystemPromptFace | undefined
+    if (systemPrompt === undefined) return
+    scope.effect(() => systemPrompt.section({
+      name: 'workspace-comms:intelligent-ui',
+      order: systemPrompt.getSectionOrder('WEB_SURFACE'),
+      interpolate: false,
+      text: () => INTELLIGENT_UI_SYSTEM_PROMPT,
+    }), 'workspace-comms:intelligent-ui')
+  })
 }

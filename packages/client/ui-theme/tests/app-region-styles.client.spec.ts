@@ -83,7 +83,7 @@ const CHROME_ROWS: readonly ChromeRow[] = [
     file: SIDEBAR,
     selector: '.logoRow',
     markup: 'client/ui-sidebar/src/client/SidebarRoot.tsx',
-    height: ['height', '46px'],
+    height: ['height', '36px'],
     platformHeights: [
       ['.topStrip + .logoRow', '40px'],
       [':global([data-windows-titlebar]) .root .logoRow', '40px'],
@@ -105,7 +105,7 @@ const CHROME_ROWS: readonly ChromeRow[] = [
     file: CONVERSATION,
     selector: '.header',
     markup: 'client/ui-conversation/src/client/skeleton/ConversationHeader.tsx',
-    height: ['min-height', '56px'],
+    height: ['min-height', '44px'],
   },
   {
     file: DOCKKIT,

@@ -116,7 +116,7 @@ export function LeadDialog({ t, dir, group, initial, onApply, onClose }: LeadDia
       <div className={css.dlgRows}>
         <SettingRow label={t('leadAgent')} desc={t('current', { p1: dir.name(current) })}
           control={<Select value={pick} onChange={setPick} ariaLabel={t('leadAgent')} placeholder={t('choose')}
-            options={agents.map(id => ({ id, label: dir.name(id) }))} />} />
+            options={agents.map(id => ({ id, label: dir.name(id), icon: <PersonAvatar dir={dir} id={id} size={16} /> }))} />} />
       </div>
     </Dialog>
   )
@@ -224,7 +224,7 @@ export function GroupSettings({ t, dir, self, group, takenNames, onSave, onLeave
         : undefined}>
       <SettingRow label={t('leadAgent')} desc={t('withNoTheLeadDecides')}
         control={<Select value={lead} onChange={setLead} ariaLabel={t('leadAgent')} placeholder={t('choose')}
-          options={agents.map(id => ({ id, label: dir.name(id) }))} />} />
+          options={agents.map(id => ({ id, label: dir.name(id), icon: <PersonAvatar dir={dir} id={id} size={16} /> }))} />} />
     </SettingsDialog>
   )
 }
@@ -235,6 +235,8 @@ export interface SearchBarProps {
   readonly dir: Directory
   /** Top-level messages of the open conversation. */
   readonly messages: readonly MessageEntity[]
+  /** Scrolls or jumps to the selected message before closing the bar. */
+  readonly onJump?: ((messageId: string) => void) | undefined
   readonly onClose: () => void
 }
 
@@ -243,7 +245,7 @@ export interface SearchBarProps {
  * @param props - messages and close callback.
  * @returns the search bar with its results.
  */
-export function SearchBar({ t, dir, messages, onClose }: SearchBarProps) {
+export function SearchBar({ t, dir, messages, onJump, onClose }: SearchBarProps) {
   const [query, setQuery] = useState('')
   const ref = useRef<HTMLInputElement>(null)
   useEffect(() => { ref.current?.focus() }, [])
@@ -259,7 +261,7 @@ export function SearchBar({ t, dir, messages, onClose }: SearchBarProps) {
       </div>
       <div className={`${css.pop} ${css.searchPop}`}>
         {results.map(message => (
-          <button key={message.id} type="button" className={css.popItem} style={{ height: 48 }} onClick={onClose}>
+          <button key={message.id} type="button" className={css.popItem} style={{ height: 48 }} onClick={() => { onJump?.(message.id); onClose() }}>
             <PersonAvatar dir={dir} id={message.from} size={24} />
             <span className={`${css.grow} ${css.col}`}>
               <span className={`${css.caption} ${css.c3}`}>{dir.name(message.from)} · {hhmm(message.at)}</span>

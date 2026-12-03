@@ -188,4 +188,61 @@ describe('installModelSelection()', () => {
     })
     await ctx.fiber.dispose()
   })
+
+  it('deduplicates repeated installModelSelection calls on one agentCtx and emits [model changed] at most once per switch', async () => {
+    const ctx = new Context()
+    await ctx.plugin(SystemPrompt)
+    const agent = createAgent()
+    const seed: LlmCallConfig = { provider: 'seed', model: 'seed' }
+    let explicit: ModelSelection | undefined
+    const sessionRef: ModelSelectionRef = {
+      get current() { return explicit },
+      set current(next) { explicit = next },
+      get fallback() { return { provider: 'host-default', model: 'fallback-1' } },
+      assembled: undefined,
+    }
+    const charterRef: ModelSelectionRef = {
+      get current() { return explicit === undefined ? { provider: 'charter-provider', model: 'charter-1' } : undefined },
+      assembled: undefined,
+    }
+    const disposeSession = installModelSelection(ctx, sessionRef)
+    const disposeCharter = installModelSelection(ctx, charterRef)
+
+    // Without explicit selection, charterRef wins over sessionRef.fallback.
+    expect((await ctx.systemPrompt.assemble()).variables).toMatchObject({ provider: 'charter-provider', model: 'charter-1' })
+    await expect(agentEvents(ctx, agent).waterfall(
+      'agent/request', { turn: 1, step: 1, signal: SIGNAL }, () => Promise.resolve(seed),
+    )).resolves.toMatchObject({ provider: 'charter-provider', model: 'charter-1' })
+    agent.session.append('request/header', {
+      header: { config: { provider: 'charter-provider', model: 'charter-1' } },
+      reason: 'initial',
+    })
+
+    // User switches model mid-session: explicit selection wins and emits [model changed] ONCE.
+    explicit = { provider: 'openai', model: 'gpt-5' }
+    expect((await ctx.systemPrompt.assemble()).variables).toMatchObject({ provider: 'openai', model: 'gpt-5' })
+    const step1 = await preStep(ctx, agent, { step: 1 })
+    expect(step1.kind).toBe('enter')
+    if (step1.kind === 'enter') {
+      const notices = step1.messages.filter(message => message.source.kind === 'model-selection')
+      expect(notices).toHaveLength(1)
+      expect(notices[0]).toMatchObject(expectedNotice('charter-provider/charter-1', 'openai/gpt-5'))
+    }
+    await expect(agentEvents(ctx, agent).waterfall(
+      'agent/request', { turn: 2, step: 1, signal: SIGNAL }, () => Promise.resolve(seed),
+    )).resolves.toMatchObject({ provider: 'openai', model: 'gpt-5' })
+
+    // Once request/header commits openai/gpt-5, Step 2 tool continuation emits ZERO [model changed] notices.
+    agent.session.append('request/header', {
+      header: { config: { provider: 'openai', model: 'gpt-5' } },
+      reason: 'change',
+    })
+    await ctx.systemPrompt.assemble()
+    const step2 = await preStep(ctx, agent, { messages: [], offered: [], step: 2 })
+    expect(step2).toEqual({ kind: 'enter', messages: [] })
+
+    disposeCharter()
+    disposeSession()
+    await ctx.fiber.dispose()
+  })
 })

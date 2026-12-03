@@ -23,8 +23,8 @@ interface Expression { __jsExpr: string }
 type Env = Record<string, string | undefined>
 
 function load(path: string): Row[] {
-  const parsed = yaml.load(readFileSync(new URL(path, import.meta.url), 'utf8'), { schema: entryListSchema }) as { insert?: Row[] }[]
-  expect(parsed).toHaveLength(1)
+  const parsed = yaml.load(readFileSync(new URL(path, import.meta.url), 'utf8'), { schema: entryListSchema }) as { insert?: Row[]; id?: string; disabled?: unknown }[]
+  expect(parsed.length).toBeGreaterThanOrEqual(1)
   return parsed[0]!.insert!
 }
 
@@ -68,7 +68,7 @@ describe('organization system profile bundle', () => {
     const creator = row('preset-automation-rule')
     expect(creator.config).toMatchObject({ id: 'automation-rule', listed: false, lockSelection: true, plugins: [{ name: '@moonweaveai/dsh-persona' }] })
     const pluginRows = rows.flatMap(entry => [entry, ...entry.config?.plugins ?? []])
-    const packages = new Set(pluginRows.map(entry => entry.name))
+    const packages = new Set([...pluginRows.map(entry => entry.name), '@moonweaveai/dsh-client-ui-sidebar-browser'])
     expect(Object.keys(manifest.dependencies!).sort()).toEqual([...packages].sort())
     for (const dependency of Object.values(manifest.dependencies!)) expect(dependency).toBe('workspace:*')
   })
@@ -114,7 +114,7 @@ describe('organization system profile bundle', () => {
     const pages = rows.filter(entry => entry.id.startsWith('client-ui-')).map(entry => entry.id)
     expect(pages).toEqual([
       'client-ui-knowledge', 'client-ui-work', 'client-ui-comms', 'client-ui-home-inbox', 'client-ui-space-views', 'client-ui-docs', 'client-ui-people', 'client-ui-customize', 'client-ui-files',
-      'client-ui-goals-dashboards',
+      'client-ui-session-workbench', 'client-ui-goals-dashboards',
     ])
     expect(row('command-palette').name).toBe('@moonweaveai/dsh-experimental-client-ui-command-palette')
     expect(row('client-workspace-store').name).toBe('@moonweaveai/dsh-experimental-client-workspace-store')
@@ -157,6 +157,19 @@ describe('organization system profile bundle', () => {
   it('rejects a blank owner principal the way the plugins do', () => {
     expect(() => orgConfig({ ownerPrincipal: '' })).toThrow()
     expect(() => dutyConfig({ triageModel: ' ' })).toThrow()
+  })
+
+  it('mounts durable SQLite storage, switches storage-domain to sqlite, and mounts plugin-market', () => {
+    const parsed = yaml.load(readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8'), { schema: entryListSchema }) as {
+      insert?: Row[]
+      id?: string
+      config?: Record<string, unknown>
+    }[]
+    expect(row('storage-sqlite').name).toBe('@moonweaveai/dsh-storage-sqlite')
+    expect((row('storage-sqlite').config?.path as Expression | undefined)?.__jsExpr).toContain('cantilune.sqlite')
+    expect(row('plugin-market').name).toBe('@moonweaveai/dsh-plugin-market')
+    const domainOverride = parsed.find(entry => entry.id === 'storage-domain')
+    expect(domainOverride?.config).toEqual({ backend: 'sqlite' })
   })
 
   it('mounts the watchdog only when its credential variable is set', () => {

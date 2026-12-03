@@ -17,7 +17,7 @@ export const inject = ['tools', 'workingDirectory']
  * @param ctx - context providing the tool registry and directory owner.
  */
 export function apply(ctx: Context): void {
-  ctx.tools.register(defineTool({
+  const workingDirectoryTool = defineTool({
     name: 'working_directory',
     description: 'Read the current working directory, or change it with cd. Relative paths use the current directory. Existing shells and running processes keep their own directories.',
     parameters: {
@@ -38,5 +38,15 @@ export function apply(ctx: Context): void {
         : await ctx.workingDirectory.set(exec.agent, args.cd, exec.signal)
       return { cwd }
     },
-  }))
+  })
+  ctx.tools.register(workingDirectoryTool)
+  ctx.tools.attestEffect(workingDirectoryTool, {
+    plugin: '@moonweaveai/dsh-tool-working-directory',
+    effect: (args: unknown) => (
+      typeof args === 'object' && args !== null && !Array.isArray(args)
+      && (args as { cd?: unknown }).cd === undefined
+        ? 'read'
+        : 'write'
+    ),
+  })
 }

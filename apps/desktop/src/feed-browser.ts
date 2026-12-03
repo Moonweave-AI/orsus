@@ -181,8 +181,10 @@ function supersededMailbox(id: unknown, flow: FeedFlow, resource?: unknown): boo
 
 function queryOf(value: unknown): FeedSearchRequest | undefined {
   if (!value || typeof value !== 'object' || !('query' in value) || typeof value.query !== 'string' || value.query.length > 512
-    || !('mode' in value) || (value.mode !== 'collected' && value.mode !== 'native')) return
-  if ('resource' in value && value.resource !== undefined) return
+    || !('mode' in value) || (value.mode !== 'collected' && value.mode !== 'native' && value.mode !== 'all')) return
+  if (value.mode !== 'all' && 'resource' in value && value.resource !== undefined) return
+  if ('resource' in value && value.resource !== undefined && (typeof value.resource !== 'string' || value.resource.length > 2048)) return
+  if ('live' in value && value.live !== undefined && typeof value.live !== 'boolean') return
   const flow = 'flow' in value ? flowOf(value.flow) : undefined
   if ('flow' in value && value.flow !== undefined && !flow) return
   const source = 'source' in value ? feedCatalog.find(item => item.id === value.source) : undefined
@@ -190,7 +192,8 @@ function queryOf(value: unknown): FeedSearchRequest | undefined {
   const limit = 'limit' in value ? value.limit : undefined
   if (limit !== undefined && (typeof limit !== 'number' || !Number.isSafeInteger(limit) || limit < 1 || limit > 100)) return
   return { query: value.query, mode: value.mode, ...(flow && { flow }),
-    ...(source && { source: source.id as DesktopFeedSource['id'] }), ...(limit && { limit }) }
+    ...(source && { source: source.id as DesktopFeedSource['id'] }), ...(limit && { limit }),
+    ...('live' in value && value.live === true && { live: true }) }
 }
 
 function itemOf(value: unknown): ParsedFeedItem | undefined {
@@ -533,6 +536,52 @@ export class DesktopFeedBrowser {
     const selected = queryOf(request)
     if (!selected) return { status: 'failed' }
     if (selected.mode === 'collected') return this.collection.search(selected, await this.visiblePrivateSnapshots(selected.source))
+    if (selected.mode === 'all') {
+      const limit = selected.limit ?? 50
+      const collected = this.collection.search({ ...selected, mode: 'collected' }, await this.visiblePrivateSnapshots(selected.source))
+      const collectedHits = collected.status === 'ok' ? collected.items : []
+      let nativeHits: typeof collectedHits = []
+      let truncated = collected.status === 'ok' && collected.truncated
+      if (selected.source && selected.query.trim()) {
+        const source = openCliFeedDescriptors.find(item => item.id === selected.source)
+        if (source?.search && (!selected.flow || source.search.flow === selected.flow)) {
+          try {
+            const partition = this.partition(source)
+            this.assertOwner(partition, owner)
+            const generation = partition.generation
+            const key = await this.retentionKey(source, 'search')
+            if (anonymous(source.search.command) || key) {
+              const result = await this.execute(source, 'search', selected.query.trim(), owner, undefined, undefined, key)
+              if (result.status === 'ok' && key === await this.retentionKey(source, 'search')
+                && partition.generation === generation && !owner.isDestroyed() && !stopped()) {
+                const entry: FeedCollectionSnapshot = { source: source.id, flow: source.search.flow, nativeQuery: selected.query.trim(),
+                  accountKey: key ?? undefined, snapshot: result }
+                const retained = this.collection.retain(
+                  entry.source, entry.flow, entry.resource, entry.snapshot, entry.accountKey, entry.nativeQuery,
+                )
+                const searched = this.collection.search({ ...selected, mode: 'native' }, retained.items.every(item => item.ref) ? [entry] : [])
+                if (searched.status === 'ok') {
+                  nativeHits = searched.items
+                  truncated = truncated || searched.truncated
+                }
+              }
+            }
+          } catch (error) {
+            // Unavailable or unauthorized desktop native search degrades cleanly to collected desktop hits.
+            void error
+          }
+        }
+      }
+      const seen = new Set<string>()
+      const merged: typeof collectedHits = []
+      for (const hit of [...nativeHits, ...collectedHits]) {
+        const key = hit.item.url ?? hit.ref
+        if (seen.has(key)) continue
+        seen.add(key)
+        merged.push(hit)
+      }
+      return { status: 'ok', mode: 'all', items: merged.slice(0, limit), truncated: truncated || merged.length > limit }
+    }
     if (!selected.source || !selected.query.trim()) return { status: 'failed' }
     const source = openCliFeedDescriptors.find(item => item.id === selected.source)
     if (!source?.search || selected.flow && source.search.flow !== selected.flow) return { status: 'unavailable' }

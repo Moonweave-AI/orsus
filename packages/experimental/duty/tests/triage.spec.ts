@@ -144,18 +144,35 @@ describe('daily Duty triage', () => {
   })
 
   it('validates the route and defaults to five candidates per turn', () => {
-    for (const triageModel of ['', '/', 'route/', '/model', 'route//model', 'model with space']) {
+    for (const triageModel of ['/', 'route/', '/model', 'route//model', 'model with space']) {
       expect(() => Config({ triageModel })).toThrow()
     }
+    expect(Config({ triageModel: '' })).toMatchObject({ triageModel: '', triageBatchSize: 5, triagePendingLimit: 100 })
     expect(Config({ triageModel: 'local' })).toMatchObject({ triageBatchSize: 5, triagePendingLimit: 100 })
   })
 
-  it('fails to load Duty when the configured provider is unavailable', async () => {
+  it('falls back cleanly from an unconfigured triage provider to configured providers and rejects when none exist', async () => {
     const host = await bootHost(await makeDisk())
-    await expect(host.ctx.plugin(createDutyPlugin({ clock: host.clock }), Config({
-      triageModel: 'unavailable-provider/classifier',
-    }))).rejects.toThrow('unavailable-provider')
-    expect(host.ctx.get('duties')).toBeUndefined()
+    await host.ctx.plugin(createDutyPlugin({ clock: host.clock }), Config({
+      triageModel: 'cantilune-official/deepseek-flash',
+    }))
+    expect(host.ctx.get('duties')).toBeDefined()
+
+    const openaiAdapter = new MockAdapter([])
+    vi.spyOn(openaiAdapter, 'listModels').mockResolvedValue([
+      { provider: 'openai', id: 'gpt-4o-mini', name: 'GPT-4o mini' },
+    ])
+    host.ctx.llm.registerAdapter(['openai'], openaiAdapter)
+    const fallbackConfig = await host.ctx.residentTriage.resolveModel({
+      provider: 'cantilune-official', model: 'deepseek-flash',
+    })
+    expect(fallbackConfig.provider).toBe('mock')
+
+    const emptyHost = await bootHost(await makeDisk())
+    vi.spyOn(emptyHost.ctx.llm, 'listProviders').mockReturnValue([])
+    await expect(emptyHost.ctx.residentTriage.resolveModel({
+      provider: 'cantilune-official', model: 'deepseek-flash',
+    })).rejects.toThrow('Settings -> Models')
   })
 
   it('batches concurrent delivery, correlates reordered decisions, and records one daily Session', async () => {
@@ -629,5 +646,40 @@ describe('daily Duty triage', () => {
       expect.objectContaining({ eventId: 'a', decision: expect.objectContaining({ reason: 'triage-noop' }) as object }),
       expect.objectContaining({ eventId: 'b', decision: expect.objectContaining({ reason: 'triage-noop' }) as object }),
     ]))
+  })
+
+  it('fails open when triage model resolution fails or triage LLM call hits MISSING_CREDENTIAL / network error', async () => {
+    const { host, resident } = await setup([])
+    const candidate = { residentId: resident, dutyId: DutyId(dutyId), event: event('msg-1', resident) }
+
+    // 1. Model resolution throws -> fail-open (act: true).
+    const unavailableWorker = new DutyTriage(host.ctx, host.ctx.residents, host.ctx.residentTriage, {
+      clock: host.clock,
+      resolveModel: () => Promise.reject(new Error('No configured model provider is available.')),
+      batchSize: 5,
+      pendingLimit: 10,
+    })
+    try {
+      const [decision] = await unavailableWorker.handle([candidate])
+      expect(decision).toMatchObject({ eventId: 'msg-1', dutyId, act: true, priority: 'normal' })
+    } finally {
+      await unavailableWorker.close()
+      unavailableWorker.disposeListeners()
+    }
+
+    // 2. Triage LLM call throws MISSING_CREDENTIAL -> fail-open (act: true).
+    const missingCred = await setup([() => { throw new LlmError('missing key', 'MISSING_CREDENTIAL') }], {
+      workScript: [textResponse('Handled after fail-open.')],
+    })
+    const credDecision = await missingCred.duties.deliver(event('msg-cred', missingCred.resident))
+    expect(credDecision).toMatchObject({ decision: 'activated' })
+
+    // 3. Triage LLM call throws network error -> fail-open (act: true).
+    const netErr = Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' })
+    const networkFail = await setup([() => { throw netErr }], {
+      workScript: [textResponse('Handled after network fail-open.')],
+    })
+    const netDecision = await networkFail.duties.deliver(event('msg-net', networkFail.resident))
+    expect(netDecision).toMatchObject({ decision: 'activated' })
   })
 })

@@ -34,7 +34,7 @@ async function workspace() {
   return { host, store, parentId, childId }
 }
 
-it('lists documents with one child level, saves folding, and creates a child from its row', async () => {
+it('lists documents with recursive children, saves folding, and creates a child from its row', async () => {
   const { store, parentId, childId } = await workspace()
   const tree = createSpaceTreeStore()
   const opened: string[] = []
@@ -48,10 +48,10 @@ it('lists documents with one child level, saves folding, and creates a child fro
   }
   render(<Sidebar />)
   const nav = screen.getByRole('navigation', { name: zh['nav.label'] })
+  // Calibration is the active page, so its ancestor Methods expands automatically.
   fireEvent.click(within(nav).getByRole('button', { name: 'Calibration' }))
-  fireEvent.click(within(nav).getByRole('button', { name: zh['space.overview'] }))
   expect(opened).toEqual([childId])
-  expect(visited).toEqual(['home'])
+  expect(within(nav).queryByRole('button', { name: zh['space.overview'] })).toBeNull()
   expect(within(nav).queryByRole('button', { name: new RegExp(zh['space.pageTrash']) })).toBeNull()
 
   const methods = nav.querySelector<HTMLElement>('[data-tree-name="Methods"]')!
@@ -63,14 +63,13 @@ it('lists documents with one child level, saves folding, and creates a child fro
   await waitFor(() => {
     expect(store.getSnapshot().snapshot!.pages.some(page => page.title === '' && page.parentId === parentId)).toBe(true)
   })
-  await waitFor(() => { expect(visited).toEqual(['home', 'page']) })
+  await waitFor(() => { expect(visited).toEqual(['page']) })
   expect(tree.source.getSnapshot().closedBranches).toEqual([])
+  expect(tree.source.getSnapshot().openBranches).toEqual([parentId])
   expect(within(nav).getByRole('button', { name: 'Calibration' })).toBeTruthy()
-  // The tree has one child level, so a child row offers no further child.
-  expect(within(nav).queryByRole('button', { name: t('space.treeAddChild', { title: 'Calibration' }) })).toBeNull()
 
   fireEvent.click(within(nav).getAllByRole('button', { name: zh['page.new'] })[0]!)
-  await waitFor(() => { expect(visited).toEqual(['home', 'page', 'page']) })
+  await waitFor(() => { expect(visited).toEqual(['page', 'page']) })
   expect(store.getSnapshot().snapshot!.pages.filter(page => page.title === '')
     .map(page => page.parentId).sort()).toEqual([parentId, null].sort())
 
@@ -86,10 +85,10 @@ it('lists documents with one child level, saves folding, and creates a child fro
   expect(createSpaceTreeStore().source.getSnapshot().open).toBe(false)
 })
 
-it('reads a stored tree value of another shape as expanded', () => {
-  for (const stored of ['null', '{"open":"yes","closedBranches":[]}', '{"open":true}']) {
+it('reads a stored tree value of another shape as default collapsed branches', () => {
+  for (const stored of ['null', '{"open":"yes","openBranches":[],"closedBranches":[]}', '{"open":true}']) {
     localStorage.setItem('dsh.ui-space.tree.v1', stored)
-    expect(createSpaceTreeStore().source.getSnapshot()).toEqual({ open: true, closedBranches: [] })
+    expect(createSpaceTreeStore().source.getSnapshot()).toEqual({ open: true, openBranches: [], closedBranches: [] })
   }
 })
 
@@ -224,7 +223,8 @@ it('stays on the current screen when a page cannot be created from the tree', as
   const navigate = vi.fn()
   const state = store.getSnapshot()
   render(<SpaceSidebar wide t={t} actions={{ ...createSpaceActions(store), createPage }} useSpace={selector => selector(state)}
-    useSpaceTree={selector => selector({ open: true, closedBranches: [] })} setSpaceTreeOpen={() => {}} setSpaceBranchOpen={() => {}}
+    useSpaceTree={selector => selector({ open: true, openBranches: [], closedBranches: [] })}
+    setSpaceTreeOpen={() => {}} setSpaceBranchOpen={() => {}}
     navigate={navigate} openPage={() => {}} />)
   fireEvent.click(screen.getByRole('button', { name: zh['page.new'] }))
   await waitFor(() => { expect(createPage).toHaveBeenCalledTimes(1) })

@@ -5,6 +5,19 @@ import { fileExtension, FileTypeIcon, fileSizeText, JsonBlock } from '@moonweave
 import css from './MessageItem.module.css'
 
 const EMPTY_LABELS: readonly string[] = []
+const LEGACY_SWARM_DIRECTIVE_PREFIX = /^\[Swarm Mode · Crew:[^\n]*\]\r?\nCoordinate this request as a multi-agent swarm[^\n]*\r?\n\r?\n/u
+
+/**
+ * Remove legacy client-injected Swarm Mode wrapper prefixes from historical user messages
+ * so chat bubbles display only the text the human authored.
+ * @param rawText - raw user message text.
+ * @returns sanitized display text.
+ */
+export function stripLegacySwarmDirectivePrefix(rawText: string): string {
+  return LEGACY_SWARM_DIRECTIVE_PREFIX.test(rawText)
+    ? rawText.replace(LEGACY_SWARM_DIRECTIVE_PREFIX, '')
+    : rawText
+}
 
 /**
  * Render prepared text, ordered attachments, and references without message chrome.
@@ -14,7 +27,8 @@ const EMPTY_LABELS: readonly string[] = []
  */
 export function UserContent({ content, loadImage, facts, interactive = false, ellipsis = false, renderSlot, renderFactorySlot, t }:
 FactoryComponentPropsOf<'conversation.chat.user.content'>) {
-  const { text, attachments, extraBlocks, referenceLabels = EMPTY_LABELS } = content
+  const { text: rawText, attachments, extraBlocks, referenceLabels = EMPTY_LABELS } = content
+  const text = stripLegacySwarmDirectivePrefix(rawText)
   const compactImages = attachments.length > 1
   const truncated = (total: number): string => t('json.truncated', { total })
   const showBubble = text !== '' || extraBlocks.length > 0

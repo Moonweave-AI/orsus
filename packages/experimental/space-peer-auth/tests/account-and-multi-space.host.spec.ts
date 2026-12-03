@@ -1,0 +1,141 @@
+/** Clean first-boot default Space, multi-Space switching, and account-bound Space isolation. */
+
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { Context } from '@moonweaveai/cordis'
+import * as Connection from '@moonweaveai/dsh-client-connection'
+import Space, { accountOwnerPrincipalId, type AccountSpaceOwnerIdentity } from '@moonweaveai/dsh-space'
+import Storage from '@moonweaveai/dsh-storage'
+import { DomainFacility } from '@moonweaveai/dsh-storage-domain'
+import { provideBrowserCredentials } from '../../../client/connection/tests/browser-credentials.ts'
+import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
+import * as SpacePeerAuth from '../src/index.ts'
+import { spacePeerSelectSpaceRoute } from '../src/protocol.ts'
+
+const roots: Context[] = []
+
+afterEach(async () => {
+  vi.restoreAllMocks()
+  await Promise.all(roots.splice(0).map(ctx => ctx.fiber.dispose()))
+})
+
+interface MockAccountController {
+  identity: AccountSpaceOwnerIdentity | null
+  registered: boolean
+  emitChange: (next: AccountSpaceOwnerIdentity | null, registered?: boolean) => void
+}
+
+async function bootOrgHost(options: { initialAccount?: AccountSpaceOwnerIdentity | null; registered?: boolean } = {}) {
+  const ctx = new Context()
+  roots.push(ctx)
+  await ctx.plugin(Storage)
+  ctx.storage.backend.register('memory', new MemoryStorageBackend(new MemoryMediaPool()))
+  const facility = new DomainFacility(ctx, { backend: 'memory', routes: {} })
+  ctx.storage.mount('domain', facility)
+  ctx.provide('storageDomain', facility)
+  await ctx.plugin(Space)
+  provideBrowserCredentials(ctx)
+  await ctx.plugin(Connection, { trustedHosts: [] })
+
+  const account: MockAccountController = {
+    identity: options.initialAccount ?? null,
+    registered: options.registered ?? (options.initialAccount != null),
+    emitChange(next, registered) {
+      account.identity = next
+      if (registered !== undefined) account.registered = registered
+      else if (next !== null) account.registered = true
+      ;(ctx as Context & { emit(event: 'cantilune-account/identity-changed', identity: AccountSpaceOwnerIdentity | null): void })
+        .emit('cantilune-account/identity-changed', next)
+    },
+  }
+  ctx.provide('cantiluneAccount' as never, {
+    getActiveIdentity: async () => account.identity,
+    hasRegisteredAccounts: async () => account.registered,
+  } as never)
+
+  const plugin = ctx.plugin(SpacePeerAuth, {
+    localOwner: { bindOrganization: true, waitForOrganizationPages: true },
+  })
+  await plugin.await()
+  const peer = () => ctx.connection.createPeer({ principal: { kind: 'owner' } })
+  return { ctx, plugin, registry: ctx.spaceRegistry, peer, account }
+}
+
+describe('clean first boot, multi-Space switching, and account isolation', () => {
+  it('creates one clean Personal Space on first boot with zero demo data and switches cleanly to Space #2', async () => {
+    const { ctx, registry, peer } = await bootOrgHost()
+    const spaces = registry.listSpaces()
+    expect(spaces).toHaveLength(1)
+    const space1 = spaces[0]!
+    expect(space1.title).toBe('Personal')
+    expect(registry.listPages(space1.id)).toEqual([])
+    expect(registry.listAgents(space1.id)).toEqual([])
+
+    expect(SpacePeerAuth.verifiedSpaceMember(peer())).toMatchObject({ spaceId: space1.id })
+    expect(ctx.get('organizationPagesSpace')).toBe(space1.id)
+
+    // Create Space #2 and switch to it through the select-space HTTP route.
+    const space2 = await registry.createSpace('Research Lab')
+    const shared = ctx.connection.createSharedFetchHandler('/api')
+    const selectRes = await shared.fetch(new Request(`http://local.test/api${spacePeerSelectSpaceRoute.replace(/^\/api/, '')}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ spaceId: space2.id }),
+    }), peer())
+    expect(selectRes.status).toBe(200)
+    const selectBody = await selectRes.json() as { owner: { spaceId: string; principalId: string } }
+    expect(selectBody.owner.spaceId).toBe(space2.id)
+    expect(SpacePeerAuth.verifiedSpaceMember(peer())).toMatchObject({ spaceId: space2.id })
+    expect(ctx.get('organizationPagesSpace')).toBe(space2.id)
+
+    // Switch back to Space #1 cleanly.
+    const backOwner = await ctx.get('localOrganizationSpace')?.setActiveSpace?.(space1.id)
+    expect(backOwner?.spaceId).toBe(space1.id)
+    expect(SpacePeerAuth.verifiedSpaceMember(peer())).toMatchObject({ spaceId: space1.id })
+  })
+
+  it('isolates Spaces per account on sign-in and revokes local owner leases on sign-out', async () => {
+    const alice: AccountSpaceOwnerIdentity = { userId: 'alice-1', name: 'Alice', email: 'alice@example.com' }
+    const bob: AccountSpaceOwnerIdentity = { userId: 'bob-2', name: 'Bob', email: 'bob@example.com' }
+
+    const { ctx, registry, peer, account } = await bootOrgHost({ initialAccount: alice, registered: true })
+    const alicePrincipal = accountOwnerPrincipalId(alice.userId)
+    const aliceSpaces = registry.visibleSpaces(null)
+    expect(aliceSpaces).toHaveLength(1)
+    const aliceSpace = aliceSpaces[0]!
+    expect(SpacePeerAuth.verifiedSpaceMember(peer())).toMatchObject({
+      spaceId: aliceSpace.id,
+      principalId: alicePrincipal,
+    })
+
+    // Alice signs out while registered accounts exist -> lease revoked and no Spaces leaked.
+    account.emitChange(null, true)
+    await vi.waitFor(() => {
+      expect(SpacePeerAuth.verifiedSpaceMember(peer())).toBeUndefined()
+    })
+    expect(registry.visibleSpaces(null)).toEqual([])
+
+    // Bob signs in -> gets his own dedicated Space isolated from Alice's Space.
+    account.emitChange(bob, true)
+    const bobPrincipal = accountOwnerPrincipalId(bob.userId)
+    await vi.waitFor(() => {
+      expect(SpacePeerAuth.verifiedSpaceMember(peer())?.principalId).toBe(bobPrincipal)
+    })
+    const bobSpaces = registry.visibleSpaces(null)
+    expect(bobSpaces).toHaveLength(1)
+    const bobSpace = bobSpaces[0]!
+    expect(bobSpace.id).not.toBe(aliceSpace.id)
+
+    // Bob cannot switch to Alice's Space.
+    const shared = ctx.connection.createSharedFetchHandler('/api')
+    const denied = await shared.fetch(new Request(`http://local.test/api${spacePeerSelectSpaceRoute.replace(/^\/api/, '')}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ spaceId: aliceSpace.id }),
+    }), peer())
+    expect(denied.status).toBe(403)
+    expect(SpacePeerAuth.verifiedSpaceMember(peer())).toMatchObject({
+      spaceId: bobSpace.id,
+      principalId: bobPrincipal,
+    })
+  })
+})

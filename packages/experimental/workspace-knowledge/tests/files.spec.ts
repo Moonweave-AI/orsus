@@ -293,4 +293,92 @@ describe('tabs and read access', () => {
     expect(domain.query('notice', { limit: 1 }, human(owner)).items).toEqual([])
     expect(domain.get('notice', EntityId('missing'), human(owner))).toBeUndefined()
   })
+
+  it('preserves monotonic tab open order and projects dirty flag and UTF-8 byte size', async () => {
+    const host = await fixture()
+    const { domain, owner, human, knowledge, space, directory } = host
+    const actor = human(owner)
+    const readme = ok<{ id: string }>(await domain.act('createFile', { name: 'README.md', body: '你好', open: true }, actor)).value.id
+    const login = ok<{ id: string }>(await domain.act('createFile', { name: 'login.ts', body: 'export {}' }, actor)).value.id
+    const utils = ok<{ id: string }>(await domain.act('createFile', { name: 'utils.ts', body: 'x' }, actor)).value.id
+    // Check UTF-8 byte length on get() even after disk change
+    expect(domain.get('file', EntityId(readme), actor)).toMatchObject({ size: 6, body: '你好' })
+    await writeDisk(join(directory, 'README.md'), '你好世界')
+    expect(domain.get('file', EntityId(readme), actor)).toMatchObject({ size: 12, body: '你好世界' })
+
+    // Open remaining tabs in the same millisecond; order must strictly follow open sequence
+    ok(await domain.act('openTab', { fileId: login }, actor))
+    ok(await domain.act('openTab', { fileId: utils }, actor))
+    const tabs = domain.query('tab', {}, actor).items
+    expect(tabs.map(t => t['title'])).toEqual(['README.md', 'login.ts', 'utils.ts'])
+    expect(Number(tabs[0]!['openedAt'])).toBeLessThan(Number(tabs[1]!['openedAt']))
+    expect(Number(tabs[1]!['openedAt'])).toBeLessThan(Number(tabs[2]!['openedAt']))
+
+    // Legacy tabs without openedAt fall back to id order and project optional dirty flag
+    await knowledge().transaction((tx) => {
+      tx.table('tab').put(`${owner}:legacy-b`, { id: `${owner}:legacy-b`, spaceId: space.id, owner, fileId: 'legacy-b', dirty: true, rev: 1 })
+      tx.table('tab').put(`${owner}:legacy-a`, { id: `${owner}:legacy-a`, spaceId: space.id, owner, fileId: 'legacy-a', rev: 1 })
+    })
+    const extra = ok<{ id: string }>(await domain.act('createFile', { name: 'extra.ts', body: 'y', open: true }, actor)).value.id
+    const withLegacy = domain.query('tab', {}, actor).items
+    expect(withLegacy.slice(0, 2).map(t => t['fileId'])).toEqual(['legacy-a', 'legacy-b'])
+    expect(withLegacy.find(t => t['fileId'] === 'legacy-b')).toMatchObject({ dirty: true })
+    expect(withLegacy.at(-1)).toMatchObject({ fileId: extra })
+  })
+
+  it('auto-syncs real disk files on startup and on mount-attached / mount-detached space changes', async () => {
+    const { mkdtemp } = await import('node:fs/promises')
+    const { tmpdir } = await import('node:os')
+    const { Context } = await import('@moonweaveai/cordis')
+    const { mountMemoryStorageDomain } = await import('@moonweaveai/dsh-agent-loop-testkit')
+    const SpaceRegistry = (await import('@moonweaveai/dsh-space')).default
+    const domainPlugin = await import('@moonweaveai/dsh-experimental-workspace-domain')
+    const knowledgePlugin = await import('../src/index.ts')
+
+    const bootDir = await mkdtemp(join(tmpdir(), 'dsh-boot-sync-'))
+    const attachDir = await mkdtemp(join(tmpdir(), 'dsh-attach-sync-'))
+    const ctx = new Context()
+    try {
+      await writeDisk(join(bootDir, 'README.md'), '# Hello')
+      await writeDisk(join(attachDir, 'guide.md'), '# Guide')
+      await mountMemoryStorageDomain(ctx)
+      await ctx.plugin(SpaceRegistry)
+      const registry = ctx.spaceRegistry
+      const mounted = await registry.createSpace('Mounted', 'ws-boot')
+      const bare = await registry.createSpace('Bare')
+      const owner = (await registry.inviteMember(mounted.id, null, 'Ada', 'owner', 'password-ada')).principalId
+      const bareOwner = (await registry.inviteMember(bare.id, null, 'Bea', 'owner', 'password-bea')).principalId
+      ctx.provide('humanInbox', { post: async () => ({}), onChange: () => () => undefined } as never)
+      ctx.provide('residents', { get: () => undefined } as never)
+      ctx.provide('workspaceRegistry', {
+        get: (id: string) => id === 'ws-boot' ? { path: bootDir } : id === 'ws-attach' ? { path: attachDir } : undefined,
+      } as never)
+      await ctx.plugin(domainPlugin, domainPlugin.Config({ approvalTtlMinutes: 60, activityPageSize: 50, activityScanLimit: 200 }))
+      await ctx.plugin(knowledgePlugin, knowledgePlugin.Config({ maxInlineBytes: 64, fileScanLimit: 50, trashDirectory: '.dsh-trash' }))
+
+      // Startup background sync discovers pre-existing files without any manual syncFiles call
+      await vi.waitFor(() => {
+        const items = ctx.workspaceDomain.query('file', {}, { kind: 'human', id: owner, spaceId: mounted.id }).items
+        expect(items.map(item => item['name'])).toEqual(['README.md'])
+      })
+
+      // Attaching a mount triggers space/changed ('mount-attached') and syncs disk files automatically
+      const mount = await registry.attachMount(bare.id, 'ws-attach', 'Docs', null)
+      await vi.waitFor(() => {
+        const items = ctx.workspaceDomain.query('file', {}, { kind: 'human', id: bareOwner, spaceId: bare.id }).items
+        expect(items.map(item => item['name'])).toEqual(['guide.md'])
+      })
+
+      // Detaching the mount triggers space/changed ('mount-detached') and clears tracked rows
+      await registry.detachMount(mount.id)
+      await vi.waitFor(() => {
+        const items = ctx.workspaceDomain.query('file', {}, { kind: 'human', id: bareOwner, spaceId: bare.id }).items
+        expect(items).toEqual([])
+      })
+    } finally {
+      await ctx.fiber.dispose()
+      await rm(bootDir, { recursive: true, force: true })
+      await rm(attachDir, { recursive: true, force: true })
+    }
+  })
 })

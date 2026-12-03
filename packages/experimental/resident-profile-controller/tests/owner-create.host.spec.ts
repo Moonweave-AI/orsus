@@ -109,8 +109,12 @@ describe('owner creation', () => {
   })
 
   describe('as a resident Session', () => {
-    const bootWithCreator = async (autonomy: 'full' | 'default') => {
-      const host = await boot(await makeDisk(), { controller: autonomy === 'default' ? {} : { agentDefaults: { autonomy } } })
+    const bootWithCreator = async (autonomy: 'full' | 'no-workforce') => {
+      const host = await boot(await makeDisk(), {
+        controller: autonomy === 'no-workforce'
+          ? { agentDefaults: { autonomy: { read: 4, 'write-domain': 4, task: 4, 'message-agent': 4, 'message-human': 2, 'external-send': 2, 'merge-deploy': 2, spend: 0, workforce: 0 } } }
+          : { agentDefaults: { autonomy } },
+      })
       const parent = await host.must<CreateAgentResult>('createAgent', host.creation({ requestId: 'parent' }))
       return { host, parent: parent.residentId }
     }
@@ -154,7 +158,7 @@ describe('owner creation', () => {
       await expect(inResidentSession(full.host, full.parent, () =>
         full.host.ctx.agentLifecycle.createForOwner(other.id, request({ requestId: 'owner-9' }))))
         .rejects.toMatchObject({ code: 'resident-profile/forbidden', message: expect.stringContaining('another Space') as string })
-      const none = await bootWithCreator('default')
+      const none = await bootWithCreator('no-workforce')
       await expect(inResidentSession(none.host, none.parent, () =>
         none.host.ctx.agentLifecycle.createForOwner(none.host.identity.spaceId, request())))
         .rejects.toMatchObject({ code: 'resident-profile/forbidden' })

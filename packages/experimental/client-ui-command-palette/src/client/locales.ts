@@ -58,7 +58,7 @@ export const zh = {
 /** English dictionary with the same keys. */
 export const en: Record<keyof typeof zh, string> = {
   title: 'Command palette',
-  'sidebar.search': 'Search or jump to…',
+  'sidebar.search': 'Search or jump to',
   placeholder: 'Search screens, tasks, people, or type a command…',
   'ask.placeholder': 'Ask anything about this Space…',
   'aria.search': 'Search commands, pages and sessions',

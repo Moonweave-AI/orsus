@@ -52,8 +52,29 @@ declare module '@moonweaveai/cordis' {
 
 const DAY_MS = 86_400_000
 const PAGE_SIZE = 100
+const WORKSPACE_SCAN_LIMIT = 1000
+const WATCHED_KINDS: ReadonlySet<string> = new Set(['task', 'project', 'block', 'run', 'inbox', 'person'])
 const COMMAND_TOOLS: ReadonlySet<string> = new Set(['bash', 'pwsh', 'exec_command', 'write_stdin', 'run_code'])
 const MEDIUM_TOOLS: ReadonlySet<string> = new Set(['write', 'edit', 'apply_patch', 'web_fetch', 'web_search'])
+
+interface ParsedPerson {
+  readonly id: string
+  readonly name: string
+  readonly kind: 'human' | 'agent'
+  readonly status: string
+  readonly role?: string
+}
+
+function asPersonMap(rows: readonly WorkspaceEntity[] | undefined): ReadonlyMap<string, ParsedPerson> | undefined {
+  if (rows === undefined) return undefined
+  const map = new Map<string, ParsedPerson>()
+  for (const row of rows) {
+    const { id: personId, name, kind, status, role } = row
+    if (typeof personId !== 'string' || typeof name !== 'string' || (kind !== 'human' && kind !== 'agent') || typeof status !== 'string') continue
+    map.set(personId, { id: personId, name, kind, status, ...(typeof role === 'string' ? { role } : {}) })
+  }
+  return map
+}
 
 /** Projected `inbox` workspace entity fields read by Home. */
 export interface HomeInboxEntity {
@@ -101,6 +122,7 @@ function approvalRisk(item: HomeInboxEntity): HomeRisk {
 const id = z.string().trim().min(1).max(256)
 const section = z.enum(HOME_SECTION_IDS)
 const captureInput = z.object({
+  kind: z.enum(['task', 'project']).optional(),
   title: z.string().trim().min(1).max(CAPTURE_TITLE_MAX),
   projectId: id.optional(),
   assignee: z.object({ kind: z.enum(['person', 'agent']), id }).optional(),
@@ -176,6 +198,16 @@ export class HomeDomain {
         get: (home, actor) => this.read(home, actor),
       }),
       ...this.actions(),
+      this.ctx.workspaceDomain.watch((change) => {
+        if (!change.patches.some(patch => WATCHED_KINDS.has(patch.kind))) return
+        const members = this.ctx.spaceRegistry.listMembers(change.spaceId).filter(row => row.status === 'active')
+        const patches = members.map((row) => {
+          const actor: WorkspaceActor = { kind: 'human', id: row.principalId, spaceId: change.spaceId }
+          const { rev } = this.entity(actor)
+          return { kind: HOME_KIND, id: EntityId(row.principalId), rev, op: 'put' as const }
+        })
+        if (patches.length > 0) this.ctx.workspaceDomain.announce(change.spaceId, patches)
+      }),
       this.ctx.provide('homeDomain', this),
     ]
     return () => { for (const dispose of disposers.toReversed()) dispose() }
@@ -197,28 +229,72 @@ export class HomeDomain {
   private entity(actor: WorkspaceActor): WorkspaceEntity {
     const registry = this.ctx.spaceRegistry
     const now = Date.now()
-    const snapshot = registry.snapshot(actor.spaceId, actor.id)
     const items = this.openItems(actor)
+    const workTasks = this.queryAll('task', actor)
+    const workProjects = this.queryAll('project', actor)
+    const workRuns = this.queryAll('run', actor)
+    const workSessions = this.queryAll('session', actor)
+    const people = asPersonMap(this.queryAll('person', actor))
+    const snapshot = registry.snapshot(actor.spaceId, actor.id)
     const { counted, listed } = waitingItems(items, now)
     const preferences = this.ctx.get('memberPreferences')?.get(actor.id).home
-    const agenda = this.agenda(snapshot, actor, now)
-    const away = preferences?.lastVisitAt === undefined ? undefined : this.away(snapshot, preferences.lastVisitAt)
+    const agenda = this.agenda(snapshot, actor, now, workTasks, workRuns, people)
+    const away = preferences?.lastVisitAt === undefined ? undefined : this.away(snapshot, actor, preferences.lastVisitAt, workRuns)
+    const running = this.runningCount(snapshot, workRuns, workSessions)
     const fields: HomeFields = {
-      viewerName: registry.getPrincipal(actor.id)?.displayName ?? actor.id,
+      viewerName: people?.get(actor.id)?.name ?? registry.getPrincipal(actor.id)?.displayName ?? actor.id,
       now: 0,
       needsCount: counted.length,
-      running: snapshot.pages.filter(page => page.kind === 'task' && page.lifecycle === 'active' && page.status === 'running').length,
-      needs: listed.slice(0, this.config.awaitingLimit).map(item => this.need(item)),
+      running,
+      needs: listed.slice(0, this.config.awaitingLimit).map(item => this.need(item, people)),
       today: agenda.today,
       later: agenda.later,
       ...away === undefined ? {} : { away },
       openTitles: agenda.titles,
       layout: layoutOf(preferences),
-      onboarding: { dismissed: this.config.checklists.table('home_checklists').get(checklistKey(actor)) === true, steps: this.steps(snapshot, actor) },
-      choices: this.choices(snapshot, actor),
+      onboarding: {
+        dismissed: this.config.checklists.table('home_checklists').get(checklistKey(actor)) === true,
+        steps: this.steps(snapshot, actor, workTasks, workProjects, people),
+      },
+      choices: this.choices(snapshot, actor, workProjects, people),
     }
     const rev = this.revisions.stamp(actor.id, JSON.stringify(fields))
     return { id: EntityId(actor.id), rev, ...fields, now }
+  }
+
+  private queryAll(kind: string, actor: WorkspaceActor): WorkspaceEntity[] | undefined {
+    const kept: WorkspaceEntity[] = []
+    let cursor: string | undefined
+    while (kept.length < WORKSPACE_SCAN_LIMIT) {
+      let page: EntityPage
+      try {
+        page = this.ctx.workspaceDomain.query(kind, {
+          limit: Math.min(PAGE_SIZE, WORKSPACE_SCAN_LIMIT - kept.length),
+          ...(cursor === undefined ? {} : { cursor }),
+        }, actor)
+      } catch (_error: unknown) {
+        // The kind may not be mounted in isolated Host configurations.
+        return undefined
+      }
+      kept.push(...page.items)
+      if (page.nextCursor === null || page.items.length === 0) break
+      cursor = page.nextCursor
+    }
+    return kept
+  }
+
+  private runningCount(
+    snapshot: SpaceSnapshot,
+    workRuns: readonly WorkspaceEntity[] | undefined,
+    workSessions: readonly WorkspaceEntity[] | undefined,
+  ): number {
+    if (workRuns !== undefined || workSessions !== undefined) {
+      const runningRuns = (workRuns ?? []).filter(run => run['status'] === 'running')
+      const runSessions = new Set(runningRuns.map(run => run['session']).filter((id): id is string => typeof id === 'string'))
+      const extraSessions = (workSessions ?? []).filter(session => session['status'] === 'running' && !runSessions.has(session.id))
+      return runningRuns.length + extraSessions.length
+    }
+    return snapshot.pages.filter(page => page.kind === 'task' && page.lifecycle === 'active' && page.status === 'running').length
   }
 
   private openItems(actor: WorkspaceActor): HomeInboxEntity[] {
@@ -245,24 +321,33 @@ export class HomeDomain {
     return kept
   }
 
-  private who(id: string): HomeWho {
+  private who(id: string, people?: ReadonlyMap<string, ParsedPerson>): HomeWho {
+    const person = people?.get(id)
+    if (person !== undefined) return { id, name: person.name, kind: person.kind }
     const resident = this.ctx.residents.get(ResidentId(id))
     if (resident !== undefined) return { id, name: resident.name, kind: 'agent' }
     const principal = this.ctx.spaceRegistry.getPrincipal(id)
     if (principal !== undefined) return { id, name: principal.displayName, kind: 'human' }
-    return { id, name: id, kind: 'agent' }
+    return { id, name: id, kind: 'human' }
   }
 
-  private need(item: HomeInboxEntity): HomeNeed {
+  private need(item: HomeInboxEntity, people?: ReadonlyMap<string, ParsedPerson>): HomeNeed {
     const risk = item.kind === 'approval' ? approvalRisk(item) : undefined
     return {
-      id: item.id, title: item.title, kind: item.kind, from: this.who(item.agent), at: item.at,
+      id: item.id, title: item.title, kind: item.kind, from: this.who(item.agent, people), at: item.at,
       ...risk === undefined ? {} : { risk },
       snoozable: item.kind !== 'approval',
     }
   }
 
-  private agenda(snapshot: SpaceSnapshot, actor: WorkspaceActor, now: number): {
+  private agenda(
+    snapshot: SpaceSnapshot,
+    actor: WorkspaceActor,
+    now: number,
+    workTasks?: readonly WorkspaceEntity[],
+    workRuns?: readonly WorkspaceEntity[],
+    people?: ReadonlyMap<string, ParsedPerson>,
+  ): {
     readonly today: HomeAgendaRow[]
     readonly later: HomeAgendaRow[]
     readonly titles: { id: string; title: string }[]
@@ -270,9 +355,6 @@ export class HomeDomain {
     const dayStart = new Date(now)
     dayStart.setHours(0, 0, 0, 0)
     const dayEnd = dayStart.getTime() + DAY_MS
-    const names = new Map(snapshot.principals.map(person => [person.id, person.displayName]))
-    const agentNames = new Map([...snapshot.agents, ...snapshot.directoryAgents ?? []].map(agent => [agent.id, agent.name]))
-    const verification = new Set(snapshot.taskMeta.filter(task => task.verificationFor != null).map(task => task.pageId))
     const blocks: (HomeAgendaRow & { readonly startsAt: number })[] = []
     const todayDay = Math.floor(now / DAY_MS)
     try {
@@ -285,7 +367,7 @@ export class HomeDomain {
         const endsAt = dayStart.getTime() + Math.round(to * 3_600_000)
         const ownerId = typeof who === 'string' ? who : actor.id
         blocks.push({
-          id: blockId, type: 'block', title, startsAt, endsAt, who: this.who(ownerId),
+          id: blockId, type: 'block', title, startsAt, endsAt, who: this.who(ownerId, people),
           running: state === 'running' || (startsAt <= now && now < endsAt), done: state === 'done' || endsAt <= now,
         })
       }
@@ -295,26 +377,56 @@ export class HomeDomain {
     const today: HomeAgendaRow[] = []
     const later: (HomeAgendaRow & { readonly dueAt: number })[] = []
     const titles: { id: string; title: string }[] = []
-    for (const page of snapshot.pages) {
-      if (page.kind !== 'task' || page.lifecycle !== 'active' || page.status === null || page.status === 'cancelled' || verification.has(page.id)) continue
-      const open = page.status !== 'done'
-      if (open) titles.push({ id: page.id, title: page.title })
-      const meta = snapshot.taskMeta.find(item => item.pageId === page.id)
-      const dueAt = page.dueAt === null ? undefined : Date.parse(page.dueAt)
-      const running = page.status === 'running'
-      const owner = page.assigneeAgentId !== null
-        ? { id: page.assigneeAgentId, name: agentNames.get(page.assigneeAgentId) ?? page.assigneeAgentId, kind: 'agent' as const }
-        : meta?.ownerPrincipalId == null ? undefined : { id: meta.ownerPrincipalId, name: names.get(meta.ownerPrincipalId) ?? meta.ownerPrincipalId, kind: 'human' as const }
-      const row: HomeAgendaRow = {
-        id: page.id, type: 'task', title: page.title, running, done: !open,
-        /* v8 ignore next -- the registry backfills task keys at start, so a listed task always has one */
-        ...page.taskKey === undefined ? {} : { key: page.taskKey },
-        ...dueAt === undefined || Number.isNaN(dueAt) ? {} : { dueAt },
-        ...owner === undefined ? {} : { who: owner },
+    if (workTasks !== undefined) {
+      const activeRunTasks = new Set(
+        (workRuns ?? [])
+          .filter(run => run['status'] === 'running')
+          .map(run => run['task'])
+          .filter((taskId): taskId is string => typeof taskId === 'string'),
+      )
+      for (const task of workTasks) {
+        const title = task['title']
+        const status = task['status']
+        if (typeof title !== 'string' || typeof status !== 'string' || task['trashed'] === true || task['archived'] === true || status === 'canceled') continue
+        const open = status !== 'done'
+        if (open) titles.push({ id: task.id, title })
+        const dueDay = typeof task['due'] === 'number' ? task['due'] : undefined
+        const dueAt = dueDay === undefined ? undefined : dueDay * DAY_MS
+        const running = status === 'progress' || activeRunTasks.has(task.id)
+        const owner = typeof task['assignee'] === 'string' ? this.who(task['assignee'], people) : undefined
+        const row: HomeAgendaRow = {
+          id: task.id, type: 'task', title, key: task.id, running, done: !open,
+          ...(dueAt === undefined ? {} : { dueAt }),
+          ...(owner === undefined ? {} : { who: owner }),
+        }
+        const dueToday = dueDay !== undefined && (dueDay === todayDay || (dueDay < todayDay && open))
+        if (dueToday || running) today.push(row)
+        else if (open && dueDay !== undefined && dueDay > todayDay) later.push({ ...row, dueAt: dueDay * DAY_MS })
       }
-      const dueToday = dueAt !== undefined && dueAt < dayEnd && (dueAt >= dayStart.getTime() || open)
-      if (dueToday || running) today.push(row)
-      else if (open && dueAt !== undefined && dueAt >= dayEnd) later.push({ ...row, dueAt })
+    } else {
+      const names = new Map(snapshot.principals.map(person => [person.id, person.displayName]))
+      const agentNames = new Map([...snapshot.agents, ...snapshot.directoryAgents ?? []].map(agent => [agent.id, agent.name]))
+      const verification = new Set(snapshot.taskMeta.filter(task => task.verificationFor != null).map(task => task.pageId))
+      for (const page of snapshot.pages) {
+        if (page.kind !== 'task' || page.lifecycle !== 'active' || page.status === null || page.status === 'cancelled' || verification.has(page.id)) continue
+        const open = page.status !== 'done'
+        if (open) titles.push({ id: page.id, title: page.title })
+        const meta = snapshot.taskMeta.find(item => item.pageId === page.id)
+        const dueAt = page.dueAt === null ? undefined : Date.parse(page.dueAt)
+        const running = page.status === 'running'
+        const owner = page.assigneeAgentId !== null
+          ? { id: page.assigneeAgentId, name: agentNames.get(page.assigneeAgentId) ?? page.assigneeAgentId, kind: 'agent' as const }
+          : meta?.ownerPrincipalId == null ? undefined : { id: meta.ownerPrincipalId, name: names.get(meta.ownerPrincipalId) ?? meta.ownerPrincipalId, kind: 'human' as const }
+        const row: HomeAgendaRow = {
+          id: page.id, type: 'task', title: page.title, running, done: !open,
+          ...page.taskKey === undefined ? {} : { key: page.taskKey },
+          ...dueAt === undefined || Number.isNaN(dueAt) ? {} : { dueAt },
+          ...owner === undefined ? {} : { who: owner },
+        }
+        const dueToday = dueAt !== undefined && dueAt < dayEnd && (dueAt >= dayStart.getTime() || open)
+        if (dueToday || running) today.push(row)
+        else if (open && dueAt !== undefined && dueAt >= dayEnd) later.push({ ...row, dueAt })
+      }
     }
     later.sort((left, right) => left.dueAt - right.dueAt)
     today.sort((left, right) => (left.startsAt ?? left.dueAt ?? 0) - (right.startsAt ?? right.dueAt ?? 0))
@@ -322,7 +434,33 @@ export class HomeDomain {
     return { today: [...timed, ...today], later: later.slice(0, this.config.dueTaskLimit), titles }
   }
 
-  private away(snapshot: SpaceSnapshot, since: number): HomeAwayRow[] {
+  private away(
+    snapshot: SpaceSnapshot,
+    actor: WorkspaceActor,
+    since: number,
+    workRuns?: readonly WorkspaceEntity[],
+  ): HomeAwayRow[] {
+    if (workRuns !== undefined) {
+      const activityAt = new Map<string, number>()
+      try {
+        for (const entry of this.ctx.workspaceDomain.activity({ entityKind: 'run', limit: 50 }, actor).items) {
+          if (!activityAt.has(entry.target.id)) activityAt.set(entry.target.id, entry.at)
+        }
+      } catch (_error: unknown) {
+        // Activity ledger may be unavailable in isolated Host configurations.
+      }
+      const ended: HomeAwayRow[] = []
+      for (const run of workRuns) {
+        const title = run['title']
+        const status = run['status']
+        const startedAt = run['startedAt']
+        if (typeof title !== 'string' || (status !== 'done' && status !== 'stopped') || typeof startedAt !== 'number') continue
+        const endedAt = activityAt.get(run.id) ?? startedAt
+        if (!(endedAt > since)) continue
+        ended.push({ id: run.id, title, outcome: status === 'stopped' ? 'failed' : 'finished', endedAt })
+      }
+      return ended.toSorted((left, right) => right.endedAt - left.endedAt).slice(0, this.config.awayRunLimit)
+    }
     const titles = new Map(snapshot.pages.filter(page => page.kind === 'task' && page.lifecycle === 'active').map(page => [page.id, page.title]))
     const ended: HomeAwayRow[] = []
     for (const run of snapshot.runs) {
@@ -334,22 +472,63 @@ export class HomeDomain {
     return ended.toSorted((left, right) => right.endedAt - left.endedAt).slice(0, this.config.awayRunLimit)
   }
 
-  private steps(snapshot: SpaceSnapshot, actor: WorkspaceActor): HomeStep[] {
+  private steps(
+    snapshot: SpaceSnapshot,
+    actor: WorkspaceActor,
+    workTasks?: readonly WorkspaceEntity[],
+    workProjects?: readonly WorkspaceEntity[],
+    people?: ReadonlyMap<string, ParsedPerson>,
+  ): HomeStep[] {
     const humans = new Set(snapshot.principals.filter(principal => principal.kind === 'account' || principal.kind === 'local-user').map(principal => principal.id))
     const verification = new Set(snapshot.taskMeta.filter(task => task.verificationFor != null).map(task => task.pageId))
+    const hasAgent = people !== undefined
+      ? [...people.values()].some(person => person.kind === 'agent' && person.status === 'active')
+      : this.ctx.residents.list().length > 0
+    const hasTask = workTasks !== undefined
+      ? workTasks.some(task => task['trashed'] !== true)
+      : snapshot.pages.some(page => page.kind === 'task' && page.lifecycle === 'active' && !verification.has(page.id))
+    const hasInvite = people !== undefined
+      ? [...people.values()].some(person => person.kind === 'human' && person.status === 'active' && person.id !== actor.id)
+      : snapshot.members.some(other => other.status === 'active' && other.principalId !== actor.id && humans.has(other.principalId))
+    const hasProject = workProjects !== undefined
+      ? workProjects.some(project => project['status'] === 'active')
+      : snapshot.projects.some(project => project.status === 'active')
     return [
-      { id: 'agent', done: this.ctx.residents.list().length > 0 },
-      { id: 'task', done: snapshot.pages.some(page => page.kind === 'task' && page.lifecycle === 'active' && !verification.has(page.id)) },
-      { id: 'invite', done: snapshot.members.some(other => other.status === 'active' && other.principalId !== actor.id && humans.has(other.principalId)) },
-      { id: 'project', done: snapshot.projects.some(project => project.status === 'active') },
+      { id: 'agent', done: hasAgent },
+      { id: 'task', done: hasTask },
+      { id: 'invite', done: hasInvite },
+      { id: 'project', done: hasProject },
       { id: 'folder', done: snapshot.mounts.some(mount => mount.status === 'active') },
     ]
   }
 
-  private choices(snapshot: SpaceSnapshot, actor: WorkspaceActor): HomeChoices {
-    const names = new Map(snapshot.principals.map(person => [person.id, person]))
+  private choices(
+    snapshot: SpaceSnapshot,
+    actor: WorkspaceActor,
+    workProjects?: readonly WorkspaceEntity[],
+    people?: ReadonlyMap<string, ParsedPerson>,
+  ): HomeChoices {
     const roles = new Map(this.ctx.residents.list().map(resident => [String(resident.id), resident.charter.role?.title]))
-    const people = snapshot.members.flatMap((row) => {
+    const projects = workProjects !== undefined
+      ? workProjects
+        .filter(project => project['status'] === 'active' && typeof project['name'] === 'string')
+        .map(project => ({ id: project.id, title: project['name'] as string }))
+      : snapshot.projects.filter(project => project.status === 'active').map(project => ({ id: project.projectId, title: project.title }))
+    if (people !== undefined) {
+      const humans = [...people.values()]
+        .filter(person => person.kind === 'human' && person.status === 'active' && person.role !== 'viewer')
+        .map(person => ({ id: person.id, name: person.name }))
+        .toSorted((left, right) => Number(right.id === actor.id) - Number(left.id === actor.id))
+      const agents = [...people.values()]
+        .filter(person => person.kind === 'agent' && person.status === 'active')
+        .map((person) => {
+          const role = roles.get(person.id)
+          return { id: person.id, name: person.name, ...(role === undefined || role === '' ? {} : { role }) }
+        })
+      return { projects, people: humans, agents }
+    }
+    const names = new Map(snapshot.principals.map(person => [person.id, person]))
+    const humans = snapshot.members.flatMap((row) => {
       const person = names.get(row.principalId)
       const human = person?.kind === 'account' || person?.kind === 'local-user'
       return row.status === 'active' && row.role !== 'guest' && human ? [{ id: row.principalId, name: person.displayName }] : []
@@ -359,8 +538,8 @@ export class HomeDomain {
       return { id: row.id, name: row.name, ...role === undefined || role === '' ? {} : { role } }
     }
     return {
-      projects: snapshot.projects.filter(project => project.status === 'active').map(project => ({ id: project.projectId, title: project.title })),
-      people: people.toSorted((left, right) => Number(right.id === actor.id) - Number(left.id === actor.id)),
+      projects,
+      people: humans.toSorted((left, right) => Number(right.id === actor.id) - Number(left.id === actor.id)),
       agents: [
         ...(snapshot.directoryAgents ?? []).filter(row => row.status === 'active').map(agent),
         ...snapshot.agents.filter(row => row.mayOwnTasks && row.status === 'active').map(agent),
@@ -396,9 +575,44 @@ export class HomeDomain {
     return [
       this.define('capture', captureInput, (input, actor) => {
         const requestId = `home-capture:${randomUUID()}`
-        if (input.projectId !== undefined && registry.getPage(input.projectId)?.spaceId !== actor.spaceId) throw invalid('home.project-unknown')
+        if (input.kind === 'project') {
+          return {
+            target: { kind: 'project', id: EntityId('new'), label: input.title },
+            text: { key: 'home.captured', params: { title: input.title } },
+            apply: async () => {
+              const created = await this.ctx.workspaceDomain.act('createProject', { name: input.title }, actor)
+              if (created.ok) {
+                const projectId = String(created.value)
+                return { ...this.patch(actor), value: { id: projectId, projectId, spaceId: actor.spaceId, source: 'work', kind: 'project' } }
+              }
+              if (created.status === 'invalid' && created.reason.key === 'act.unknown-action') {
+                const project = await registry.applyProject({
+                  spaceId: actor.spaceId, actorId: actor.id, action: 'create', requestId, project: { title: input.title },
+                })
+                return { ...this.patch(actor), value: { id: project.projectId, projectId: project.projectId, spaceId: actor.spaceId } }
+              }
+              throw invalid(created.reason.key)
+            },
+            inverse: (outcome) => {
+              const value = outcome.value as { id: string; source?: string }
+              return value.source === 'work' ? { action: 'purgeProject', input: { id: value.id } } : undefined
+            },
+          }
+        }
+        const workProjects = this.queryAll('project', actor)
+        if (workProjects !== undefined) {
+          if (input.projectId !== undefined && !workProjects.some(project => project.id === input.projectId && project['status'] === 'active')) {
+            throw invalid('home.project-unknown')
+          }
+        } else if (input.projectId !== undefined && registry.getPage(input.projectId)?.spaceId !== actor.spaceId) {
+          throw invalid('home.project-unknown')
+        }
         const { assignee } = input
-        if (assignee?.kind === 'agent' && registry.getAgent(assignee.id)?.spaceId !== actor.spaceId) throw invalid('home.assignee-unknown')
+        if (assignee?.kind === 'agent') {
+          const hasResident = this.ctx.residents.get(ResidentId(assignee.id))?.charter.personaPage.spaceId === actor.spaceId
+          const hasSpaceAgent = registry.getAgent(assignee.id)?.spaceId === actor.spaceId
+          if (!hasResident && !hasSpaceAgent) throw invalid('home.assignee-unknown')
+        }
         if (assignee?.kind === 'person' && !registry.listMembers(actor.spaceId).some(row => row.principalId === assignee.id && row.status === 'active')) {
           throw invalid('home.assignee-unknown')
         }
@@ -406,13 +620,18 @@ export class HomeDomain {
           target: { kind: 'task', id: EntityId('new'), label: input.title },
           text: { key: 'home.captured', params: { title: input.title } },
           apply: async () => {
+            if (workProjects !== undefined) {
+              const workResult = await this.fileWorkTask(actor, input, workProjects)
+              if (workResult !== undefined) return { ...this.patch(actor), value: workResult }
+            }
             const result = await this.file(actor, requestId, input)
             const page = registry.getPage(result.id)
             const revision = page === undefined ? undefined : pageMutationRevision(page)
             return { ...this.patch(actor), value: { ...result, ...revision === undefined ? {} : { revision } } }
           },
           inverse: (outcome) => {
-            const value = outcome.value as { id: string; revision?: string }
+            const value = outcome.value as { id: string; revision?: string; source?: string }
+            if (value.source === 'work') return { action: 'deleteTask', input: { id: value.id } }
             return value.revision === undefined ? undefined : { action: 'trashCapture', input: { id: value.id, revision: value.revision } }
           },
         }
@@ -519,6 +738,39 @@ export class HomeDomain {
     const found = this.ctx.humanInbox.get(InboxItemId(item))
     if (found === undefined || !found.to.includes(actor.id)) throw invalid('home.inbox-not-found')
     return found
+  }
+
+  /** File a task through `workspace-work` actions when mounted; returns undefined if `createTask` is not registered. */
+  private async fileWorkTask(
+    actor: WorkspaceActor,
+    input: z.infer<typeof captureInput>,
+    workProjects: readonly WorkspaceEntity[],
+  ): Promise<{ readonly id: string; readonly projectId: string; readonly spaceId: string; readonly source: 'work' } | undefined> {
+    let targetProjectId = input.projectId
+    if (targetProjectId === undefined) {
+      const existing = workProjects.find(project => project['status'] === 'active' && project['name'] === this.config.inboxProjectTitle)
+      if (existing !== undefined) {
+        targetProjectId = existing.id
+      } else {
+        const createdProject = await this.ctx.workspaceDomain.act('createProject', { name: this.config.inboxProjectTitle }, actor)
+        if (!createdProject.ok) {
+          if (createdProject.status === 'invalid' && createdProject.reason.key === 'act.unknown-action') return undefined
+          throw invalid(createdProject.reason.key)
+        }
+        targetProjectId = String(createdProject.value)
+      }
+    }
+    const created = await this.ctx.workspaceDomain.act('createTask', {
+      title: input.title,
+      project: targetProjectId,
+      ...(input.assignee === undefined ? {} : { assignee: input.assignee.id }),
+      ...(input.due === undefined ? {} : { due: Math.floor(Date.parse(input.due) / DAY_MS) }),
+    }, actor)
+    if (!created.ok) {
+      if (created.status === 'invalid' && created.reason.key === 'act.unknown-action') return undefined
+      throw invalid(created.reason.key)
+    }
+    return { id: String(created.value), projectId: targetProjectId, spaceId: actor.spaceId, source: 'work' }
   }
 
   /** File a task in the member's Space, in a chosen project when one is named, and for a chosen owner. */

@@ -1,5 +1,6 @@
 /** Map system snapshots, tool changes, and conversation turns to Messages using the configured route capability. */
 
+import { createHash } from 'node:crypto'
 import { LlmError, requestImageHandleText } from '@moonweaveai/dsh-llm'
 import type { ContentBlock, GenerateOptions, ImageAttachmentAccessResolver, Message, RequestMessage } from '@moonweaveai/dsh-llm'
 import type { ImageAttachmentRef, RequestImageAttachment } from '@moonweaveai/dsh-attachment'
@@ -23,16 +24,55 @@ function toolInput(raw: string): Record<string, unknown> {
     : {}
 }
 
-function assistant(message: Message, model: string, onReplayDegrade?: (reason: string) => void): WireBlock[] {
-  const replay = readReplay(message, model, onReplayDegrade)
+const VALID_TOOL_USE_ID = /^[a-zA-Z0-9_-]{1,64}$/
+
+function normalizeForeignToolId(raw: string, map: Map<string, string>, used: Set<string>): string {
+  const existing = map.get(raw)
+  if (existing !== undefined) return existing
+  if (VALID_TOOL_USE_ID.test(raw) && !used.has(raw)) {
+    map.set(raw, raw)
+    used.add(raw)
+    return raw
+  }
+  const hash = createHash('sha256').update(raw).digest('hex').slice(0, 12)
+  const prefix = raw.replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 48)
+  const base = prefix.length > 0 ? `${prefix}_${hash}` : `tool_${hash}`
+  let candidate = base.slice(0, 64)
+  let suffixIndex = 1
+  while (used.has(candidate)) {
+    const suffix = `_${suffixIndex++}`
+    candidate = `${base.slice(0, 64 - suffix.length)}${suffix}`
+  }
+  map.set(raw, candidate)
+  used.add(candidate)
+  return candidate
+}
+
+function assistant(
+  message: Message,
+  provider: string,
+  model: string,
+  toolIdMap: Map<string, string>,
+  usedToolIds: Set<string>,
+  onReplayDegrade?: (reason: string) => void,
+): WireBlock[] {
+  const isForeign = message.source.kind === 'model' && message.source.provider !== provider
+  const replay = isForeign ? undefined : readReplay(message, model, onReplayDegrade)
   return message.content.flatMap((block, index): WireBlock | WireBlock[] => {
     switch (block.type) {
       case 'text': return block.text.length === 0 ? [] : { type: 'text', text: block.text }
-      case 'reasoning': return {
-        type: 'thinking', thinking: block.text,
-        ...replay?.[index]?.signature === undefined ? {} : { signature: replay[index].signature },
+      case 'reasoning': {
+        const signature = replay?.[index]?.signature
+        if (isForeign && signature === undefined) return []
+        return {
+          type: 'thinking', thinking: block.text,
+          ...signature === undefined ? {} : { signature },
+        }
       }
-      case 'tool-call': return { type: 'tool_use', id: block.id, name: block.name, input: toolInput(block.arguments) }
+      case 'tool-call': {
+        const id = isForeign ? normalizeForeignToolId(block.id, toolIdMap, usedToolIds) : block.id
+        return { type: 'tool_use', id, name: block.name, input: toolInput(block.arguments) }
+      }
       default: return unsupported(`assistant content ${block.type}`)
     }
   })
@@ -78,6 +118,8 @@ export function serialize(
     ]
   })
   const messages: WireMessage[] = []
+  const toolIdMap = new Map<string, string>()
+  const usedToolIds = new Set<string>()
   let historySystem: string | undefined
   const systemUpdates: WireMessage[] = []
   // Harness admits system updates before user input. Messages places the same
@@ -116,9 +158,14 @@ export function serialize(
       continue
     }
     const content: WireBlock[] = message.role === 'assistant'
-      ? assistant(message, options.model, onReplayDegrade)
+      ? assistant(message, options.provider, options.model, toolIdMap, usedToolIds, onReplayDegrade)
       : message.role === 'tool'
-        ? [{ type: 'tool_result', tool_use_id: message.toolCallId, content: input(message.content), ...message.isError === undefined ? {} : { is_error: message.isError } }]
+        ? [{
+          type: 'tool_result',
+          tool_use_id: toolIdMap.get(message.toolCallId) ?? message.toolCallId,
+          content: input(message.content),
+          ...message.isError === undefined ? {} : { is_error: message.isError },
+        }]
         : message.content.flatMap((block): WireBlock[] => input([block]))
     if ((message.role === 'user' || message.role === 'assistant') && content.length === 0) continue
     if (message.role === 'assistant') flushSystemUpdates()

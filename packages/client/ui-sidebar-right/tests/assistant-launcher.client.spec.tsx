@@ -15,23 +15,32 @@ const noShortcuts: Props['useShortcuts'] = select => select([])
 const jShortcut = { id: 'assistant.open', keys: ['⌘', 'J'], aria: 'Meta+J' }
 const withJ: Props['useShortcuts'] = select => select([jShortcut] as never)
 /** Standard props the launcher never reads. */
-const rest = {} as Omit<Props, 'usePanelInfo' | 'useShortcuts' | 'openAssistant' | 't'>
+const rest = {} as Omit<Props, 'usePanelInfo' | 'useShortcuts' | 'useAssistant' | 'openAssistant' | 't'>
 const usePanelInfo = (activePanelId: string | null): Props['usePanelInfo'] =>
   select => select({ activePanelId } as never)
+const useAssistant = (open = false): Props['useAssistant'] =>
+  select => select({ open })
 
-it('renders nothing on the Conversation, settings and sessions pages', () => {
-  for (const id of [null, 'settings', 'sessions']) {
+it('renders nothing on the Conversation and sessions pages, and stays visible on settings', () => {
+  for (const id of [null, 'sessions']) {
     const { container } = render(
-      <AssistantLauncher useShortcuts={noShortcuts} usePanelInfo={usePanelInfo(id)} openAssistant={vi.fn()} t={t} {...rest} />,
+      <AssistantLauncher
+        useShortcuts={noShortcuts} useAssistant={useAssistant()} usePanelInfo={usePanelInfo(id)}
+        openAssistant={vi.fn()} t={t} {...rest}
+      />,
     )
     expect(container.textContent).toBe('')
     cleanup()
   }
+  render(
+    <AssistantLauncher useShortcuts={withJ} useAssistant={useAssistant()} usePanelInfo={usePanelInfo('settings')} openAssistant={vi.fn()} t={t} {...rest} />,
+  )
+  expect(screen.getByRole('button', { name: en['assistant.open'] })).toBeTruthy()
 })
 
 it('opens the assistant from any other page and reports a failed open', async () => {
   const openAssistant = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('no provider'))
-  render(<AssistantLauncher useShortcuts={noShortcuts} usePanelInfo={usePanelInfo('home')} openAssistant={openAssistant} t={t} {...rest} />)
+  render(<AssistantLauncher useShortcuts={noShortcuts} useAssistant={useAssistant()} usePanelInfo={usePanelInfo('home')} openAssistant={openAssistant} t={t} {...rest} />)
   const button = screen.getByRole('button', { name: en['assistant.open'] })
   fireEvent.click(button)
   await waitFor(() => { expect(openAssistant).toHaveBeenCalledOnce() })
@@ -40,9 +49,18 @@ it('opens the assistant from any other page and reports a failed open', async ()
   expect((await screen.findByRole('alert')).textContent).toBe(en['assistant.failed'])
 })
 
-it('shows the assistant shortcut on the button when the command is bound', () => {
-  render(<AssistantLauncher useShortcuts={withJ} usePanelInfo={usePanelInfo('home')} openAssistant={vi.fn()} t={t} {...rest} />)
+it('shows the assistant shortcut while closed and marks the button active without the keycap when open', () => {
+  const { rerender } = render(
+    <AssistantLauncher useShortcuts={withJ} useAssistant={useAssistant(false)} usePanelInfo={usePanelInfo('home')} openAssistant={vi.fn()} t={t} {...rest} />,
+  )
   const button = screen.getByRole('button', { name: en['assistant.open'] })
   expect(button.getAttribute('aria-keyshortcuts')).toBe('Meta+J')
+  expect(button.hasAttribute('data-active')).toBe(false)
   expect(button.querySelector('kbd')?.textContent).toBe('⌘J')
+
+  rerender(
+    <AssistantLauncher useShortcuts={withJ} useAssistant={useAssistant(true)} usePanelInfo={usePanelInfo('home')} openAssistant={vi.fn()} t={t} {...rest} />,
+  )
+  expect(button.getAttribute('data-active')).toBe('true')
+  expect(button.querySelector('kbd')).toBeNull()
 })

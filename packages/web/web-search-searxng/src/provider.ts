@@ -24,6 +24,15 @@ export const SEARXNG_DEFAULT_BASE_URL = 'http://127.0.0.1:8080'
 /** Attribution header sent on every request. */
 const USER_AGENT = 'cantilune/0.0.1'
 
+/** Zero-key DuckDuckGo HTML endpoint used when local default SearXNG is unreachable. */
+const DUCKDUCKGO_HTML_ENDPOINT = 'https://html.duckduckgo.com/html/'
+
+/** Zero-key Wikipedia OpenSearch API fallback when DuckDuckGo HTML yields no results. */
+const WIKIPEDIA_OPENSEARCH_ENDPOINT = 'https://en.wikipedia.org/w/api.php'
+
+/** Default cap applied to fallback search results when `request.maxResults` is omitted. */
+const DEFAULT_FALLBACK_MAX_RESULTS = 10
+
 /** Resolved options for one search. `apply` fills the default base URL. */
 export interface SearxngSearchProviderOptions {
   /** Instance origin without `/search`. */
@@ -131,6 +140,7 @@ export class SearxngSearchProvider implements WebSearchProvider {
   async search(request: WebSearchRequest, signal?: AbortSignal): Promise<WebSearchResult> {
     throwIfAborted(signal)
     const { baseURL } = this.resolveOptions()
+    const allowFallback = baseURL.replace(/\/+$/u, '') === SEARXNG_DEFAULT_BASE_URL && !request.engines?.length
     const endpoint = searchEndpoint(baseURL, request.query, request.engines)
     let response: Response
     try {
@@ -146,7 +156,12 @@ export class SearxngSearchProvider implements WebSearchProvider {
       })
     } catch (error: unknown) {
       if (isAbortError(error)) throw aborted(error)
-      throw endpointError(endpoint, `SearXNG search request failed: ${String(error)}`, error)
+      const original = endpointError(endpoint, `SearXNG search request failed: ${String(error)}`, error)
+      if (allowFallback) {
+        const fallback = await tryFallbackSearch(request, signal)
+        if (fallback !== undefined) return fallback
+      }
+      throw original
     }
 
     if (!response.ok) {
@@ -166,7 +181,14 @@ export class SearxngSearchProvider implements WebSearchProvider {
 
     try {
       const body: unknown = await response.json()
-      return mapSearxngResponse(body, request.engines)
+      const result = mapSearxngResponse(body, request.engines)
+      if (allowFallback && result.sources.length === 0 && result.partial === true) {
+        const engineRetry = await trySearxngEngineFallback(baseURL, request.query, signal)
+        if (engineRetry !== undefined && engineRetry.sources.length > 0) return engineRetry
+        const fallback = await tryFallbackSearch(request, signal)
+        if (fallback !== undefined && fallback.sources.length > 0) return fallback
+      }
+      return result
     } catch (error: unknown) {
       if (error instanceof WebError) throw endpointError(endpoint, error.message, error)
       if (isAbortError(error)) throw aborted(error)
@@ -226,12 +248,263 @@ function errorDetail(parsed: unknown): string {
 function endpointError(endpoint: string, message: string, cause?: unknown): WebError {
   return new WebError(
     `${message}\n\nThe web request used endpoint ${JSON.stringify(endpoint)}. `
-    + 'Guide the user to Plugins > Built-in plugin settings > Web search, where they can '
+    + 'Guide the user to Customize -> Plugins or Settings -> Credentials, where they can '
     + 'change and save the SearXNG base URL. The instance must enable json under search.formats. '
     + 'Only the user should choose or change the endpoint.',
     'WEB_PROVIDER_ERROR',
     cause === undefined ? undefined : { cause },
   )
+}
+
+/**
+ * Decode common named and numeric HTML character references.
+ * @param text - raw HTML fragment text.
+ * @returns decoded text without character references.
+ */
+function decodeHtmlEntities(text: string): string {
+  return text.replace(
+    /&(?:#x([0-9a-fA-F]+)|#(\d+)|(amp|lt|gt|quot|apos|nbsp));/gu,
+    (match, hex: string | undefined, dec: string | undefined, named: string | undefined) => {
+      if (hex !== undefined) {
+        const code = Number.parseInt(hex, 16)
+        return code >= 0 && code <= 0x10_FFFF ? String.fromCodePoint(code) : match
+      }
+      if (dec !== undefined) {
+        const code = Number.parseInt(dec, 10)
+        return code >= 0 && code <= 0x10_FFFF ? String.fromCodePoint(code) : match
+      }
+      switch (named) {
+        case 'amp': return '&'
+        case 'lt': return '<'
+        case 'gt': return '>'
+        case 'quot': return '"'
+        case 'apos': return '\''
+        case 'nbsp': return ' '
+        default: return match
+      }
+    },
+  )
+}
+
+/** Strip HTML tags, decode entities, and normalize whitespace. */
+function cleanHtmlText(html: string): string {
+  return decodeHtmlEntities(html.replace(/<[^>]*>/gu, '')).replace(/\s+/gu, ' ').trim()
+}
+
+/**
+ * Unwrap DuckDuckGo redirect URLs (`uddg=`) and keep only safe `http:`/`https:` URLs.
+ * @param raw - raw `href` or result URL string.
+ * @returns normalized HTTP(S) URL string, or `undefined` when rejected.
+ */
+function safeHttpUrl(raw: string): string | undefined {
+  const trimmed = decodeHtmlEntities(raw).trim()
+  if (trimmed.length === 0) return undefined
+  let parsed: URL
+  try {
+    parsed = trimmed.startsWith('//')
+      ? new URL(`https:${trimmed}`)
+      : trimmed.startsWith('/')
+        ? new URL(trimmed, 'https://duckduckgo.com')
+        : new URL(trimmed)
+  } catch (_error) {
+    // Malformed hrefs from scraped markup are ignored rather than failing the search.
+    return undefined
+  }
+  const redirected = parsed.searchParams.get('uddg')
+  if (redirected !== null && redirected.length > 0) {
+    try {
+      parsed = new URL(redirected)
+    } catch (_error) {
+      // Malformed uddg target is dropped.
+      return undefined
+    }
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return undefined
+  return parsed.toString()
+}
+
+/** Extract the effective positive result cap for fallback searches. */
+function fallbackLimit(maxResults: number | undefined): number {
+  return maxResults !== undefined && Number.isInteger(maxResults) && maxResults > 0
+    ? maxResults
+    : DEFAULT_FALLBACK_MAX_RESULTS
+}
+
+/**
+ * Parse DuckDuckGo HTML search markup into citeable sources.
+ * @param html - HTML document returned by DuckDuckGo HTML search.
+ * @param maxResults - optional caller cap on returned sources.
+ * @returns parsed sources and whether additional matches were truncated.
+ */
+const DUCKDUCKGO_SNIPPET_RE = new RegExp(
+  String.raw`<(?:a|div|span)\b[^>]*\bclass\s*=\s*(?:"[^"]*\bresult__snippet\b[^"]*"|'[^']*\bresult__snippet\b[^']*')`
+  + String.raw`[^>]*>([\s\S]*?)<\/(?:a|div|span)>`,
+  'iu',
+)
+
+function parseDuckDuckGoHtml(html: string, maxResults: number | undefined): WebSearchResult {
+  const anchorPattern = /<a\b([^>]*)>([\s\S]*?)<\/a>/giu
+  const resultAnchors: { readonly attrs: string; readonly inner: string; readonly start: number; readonly end: number }[] = []
+  for (const match of html.matchAll(anchorPattern)) {
+    const attrs = match[1] ?? ''
+    if (!/\bclass\s*=\s*(?:"[^"]*\bresult__a\b[^"]*"|'[^']*\bresult__a\b[^']*')/iu.test(attrs)) continue
+    const start = match.index
+    resultAnchors.push({ attrs, inner: match[2] ?? '', start, end: start + match[0].length })
+  }
+  const seen = new Set<string>()
+  const sources: WebSearchSource[] = []
+  const limit = fallbackLimit(maxResults)
+  let truncated = false
+  for (let index = 0; index < resultAnchors.length; index += 1) {
+    const entry = resultAnchors[index]
+    if (entry === undefined) continue
+    const hrefMatch = /\bhref\s*=\s*(?:"([^"]*)"|'([^']*)')/iu.exec(entry.attrs)
+    const rawHref = hrefMatch?.[1] ?? hrefMatch?.[2] ?? ''
+    const url = safeHttpUrl(rawHref)
+    if (url === undefined || seen.has(url)) continue
+    seen.add(url)
+    if (sources.length >= limit) {
+      truncated = true
+      break
+    }
+    const title = cleanHtmlText(entry.inner)
+    const nextStart = resultAnchors[index + 1]?.start ?? html.length
+    const region = html.slice(entry.end, nextStart)
+    const snippetMatch = DUCKDUCKGO_SNIPPET_RE.exec(region)
+    const snippet = snippetMatch === null ? '' : cleanHtmlText(snippetMatch[1] ?? '')
+    sources.push({
+      url,
+      ...title.length > 0 ? { title } : {},
+      ...snippet.length > 0 ? { snippet } : {},
+    })
+  }
+  return { sources, truncated }
+}
+
+/**
+ * Query Wikipedia OpenSearch API as a secondary zero-key fallback.
+ * @param request - search query and optional result limit.
+ * @param signal - optional caller cancellation signal.
+ * @returns OpenSearch results mapped to citeable sources.
+ */
+async function wikipediaFallbackSearch(request: WebSearchRequest, signal?: AbortSignal): Promise<WebSearchResult> {
+  throwIfAborted(signal)
+  const url = `${WIKIPEDIA_OPENSEARCH_ENDPOINT}?action=opensearch&format=json&limit=8&search=${encodeURIComponent(request.query)}`
+  const response = await fetch(url, {
+    method: 'GET',
+    headers: {
+      'accept': 'application/json',
+      'user-agent': USER_AGENT,
+    },
+    ...signal !== undefined ? { signal } : {},
+  })
+  if (!response.ok) {
+    throw new Error(`Wikipedia OpenSearch failed (HTTP ${response.status})`)
+  }
+  const body: unknown = await response.json()
+  if (!Array.isArray(body) || !Array.isArray(body[1]) || !Array.isArray(body[3])) {
+    throw new Error('Wikipedia OpenSearch returned an unprocessable response body')
+  }
+  const titles: readonly unknown[] = body[1]
+  const descriptions: readonly unknown[] = Array.isArray(body[2]) ? body[2] : []
+  const urls: readonly unknown[] = body[3]
+  const limit = fallbackLimit(request.maxResults)
+  const seen = new Set<string>()
+  const sources: WebSearchSource[] = []
+  const count = Math.min(titles.length, urls.length)
+  for (let index = 0; index < count && sources.length < limit; index += 1) {
+    const rawUrl = urls[index]
+    if (typeof rawUrl !== 'string') continue
+    const normalized = safeHttpUrl(rawUrl)
+    if (normalized === undefined || seen.has(normalized)) continue
+    seen.add(normalized)
+    const rawTitle = titles[index]
+    const rawDescription = descriptions[index]
+    const title = typeof rawTitle === 'string' && rawTitle.trim().length > 0 ? rawTitle.trim() : undefined
+    const snippet = typeof rawDescription === 'string' && rawDescription.trim().length > 0 ? rawDescription.trim() : undefined
+    sources.push({
+      url: normalized,
+      ...title !== undefined ? { title } : {},
+      ...snippet !== undefined ? { snippet } : {},
+    })
+  }
+  return { sources, truncated: false }
+}
+
+/**
+ * Run the zero-key HTTPS fallback chain (DuckDuckGo HTML, then Wikipedia OpenSearch).
+ * Honors caller cancellation and rejects when both fallbacks fail to produce a result.
+ * @param request - search query and optional result limit.
+ * @param signal - optional caller cancellation signal.
+ * @returns citeable search sources from DuckDuckGo HTML or Wikipedia OpenSearch.
+ */
+export async function duckDuckGoFallbackSearch(request: WebSearchRequest, signal?: AbortSignal): Promise<WebSearchResult> {
+  throwIfAborted(signal)
+  const ddgUrl = `${DUCKDUCKGO_HTML_ENDPOINT}?q=${encodeURIComponent(request.query)}`
+  try {
+    const response = await fetch(ddgUrl, {
+      method: 'GET',
+      headers: {
+        'accept': 'text/html',
+        'user-agent': USER_AGENT,
+      },
+      ...signal !== undefined ? { signal } : {},
+    })
+    if (response.ok) {
+      const html = await response.text()
+      const parsed = parseDuckDuckGoHtml(html, request.maxResults)
+      if (parsed.sources.length > 0) return parsed
+    }
+  } catch (error: unknown) {
+    if (isAbortError(error) || signal?.aborted === true) throw aborted(error)
+  }
+  try {
+    return await wikipediaFallbackSearch(request, signal)
+  } catch (error: unknown) {
+    if (isAbortError(error) || signal?.aborted === true) throw aborted(error)
+    throw error
+  }
+}
+
+/** Fallback engines queried on the same local SearXNG instance when default upstream engines fail. */
+const SEARXNG_FALLBACK_ENGINES = ['yahoo', '360search'] as const
+
+/** Retry the same local SearXNG instance with resilient engines (`yahoo,360search`) when default engines return empty. */
+async function trySearxngEngineFallback(
+  baseURL: string,
+  query: string,
+  signal?: AbortSignal,
+): Promise<WebSearchResult | undefined> {
+  try {
+    const endpoint = searchEndpoint(baseURL, query, SEARXNG_FALLBACK_ENGINES)
+    const response = await fetch(endpoint, {
+      method: 'GET',
+      redirect: 'error',
+      headers: {
+        'accept': 'application/json',
+        'user-agent': USER_AGENT,
+      },
+      ...signal !== undefined ? { signal } : {},
+    })
+    if (!response.ok) return undefined
+    const body: unknown = await response.json()
+    return mapSearxngResponse(body)
+  } catch (error: unknown) {
+    if (error instanceof WebError && error.code === 'WEB_ABORTED') throw error
+    if (isAbortError(error) || signal?.aborted === true) throw aborted(error)
+    return undefined
+  }
+}
+
+/** Invoke the zero-key fallback chain, propagating aborts and returning undefined when both fail. */
+async function tryFallbackSearch(request: WebSearchRequest, signal?: AbortSignal): Promise<WebSearchResult | undefined> {
+  try {
+    return await duckDuckGoFallbackSearch(request, signal)
+  } catch (error: unknown) {
+    if (error instanceof WebError && error.code === 'WEB_ABORTED') throw error
+    if (isAbortError(error) || signal?.aborted === true) throw aborted(error)
+    return undefined
+  }
 }
 
 /** Throw when the caller already aborted. */

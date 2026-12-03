@@ -6,7 +6,6 @@ import type { SpaceActions, SpaceScreen } from './store.ts'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import { SpaceIconValue } from './SpaceIconPicker.tsx'
 import { SpaceIdentityInputs, type SpaceAccent } from './SpaceIdentityInputs.tsx'
-import landingCss from './SpaceLanding.module.css'
 import css from './SpacePage.module.css'
 import settingsCss from './SpaceSettings.module.css'
 
@@ -61,7 +60,7 @@ export function SpaceSettings({ space, actions, t, canManage, folders, folderCou
   const [outcome, setOutcome] = useState<Outcome>()
   const [lifecycleFailed, setLifecycleFailed] = useState(false)
   // Sign-in stays reachable while no authorized Space data is loaded.
-  const members = <section className={landingCss.settingsLifecycle} aria-label={t('space.membersEntry')}>
+  const members = <section className={settingsCss.lifecycle} aria-label={t('space.membersEntry')}>
     <div><h2>{t('space.membersEntry')}</h2><p>{t('space.membersEntryHelp')}</p></div>
     <Button size="sm" variant="outline" onClick={onOpenMembers}>{t('space.membersEntryAction')}</Button>
   </section>
@@ -139,14 +138,14 @@ export function SpaceSettings({ space, actions, t, canManage, folders, folderCou
   const disabled = busy || !canManage
   const nameMismatch = intent === 'delete' && typed !== '' && typed !== space.title
   return <>
-    <div className={landingCss.settingsTabs}><SegmentedTabs label={t('settings.heading')} appearance="line" items={[tabItem('general'), tabItem('folders'), tabItem('danger')]}
+    <div className={settingsCss.tabs}><SegmentedTabs label={t('settings.heading')} appearance="line" items={[tabItem('general'), tabItem('folders'), tabItem('danger')]}
       value={tab} onChange={setTab} /></div>
-    {!canManage && <p className={css.note}>{t('space.readOnly')}</p>}
+    {!canManage && <p className={settingsCss.readOnly}>{t('space.readOnly')}</p>}
     <div role="tabpanel" id={`${id}-${tab}-panel`} aria-labelledby={`${id}-${tab}`}>
-      {tab === 'general' && <>
-        <section className={landingCss.identityForm} aria-label={t('space.identity')}>
+      {tab === 'general' && <div className={settingsCss.stack}>
+        <section className={settingsCss.card} aria-label={t('space.identity')}>
           <h2>{t('space.identity')}</h2>
-          <form className={landingCss.settingsForm} onSubmit={(event) => {
+          <form className={settingsCss.form} onSubmit={(event) => {
             event.preventDefault()
             if (!disabled && name.trim() !== '' && (nameChanged || appearanceChanged)) void save()
           }}>
@@ -155,9 +154,9 @@ export function SpaceSettings({ space, actions, t, canManage, folders, folderCou
               onChange={(event) => { setNameDraft(event.target.value) }} />
             <SpaceIdentityInputs icon={icon} accent={accent} setIcon={setIconDraft} setAccent={setAccentDraft} disabled={disabled} t={t} />
             <label htmlFor={`${id}-purpose`}>{t('space.purpose')}</label>
-            <textarea id={`${id}-purpose`} className={css.spacePurpose} value={purpose} maxLength={200} rows={3} disabled={disabled}
+            <textarea id={`${id}-purpose`} className={settingsCss.purpose} value={purpose} maxLength={200} rows={3} disabled={disabled}
               onChange={(event) => { setPurposeDraft(event.target.value) }} />
-            <div className={css.spaceSettingActions}>
+            <div className={settingsCss.actions}>
               <Button type="submit" size="sm" variant="primary"
                 disabled={disabled || name.trim() === '' || !(nameChanged || appearanceChanged)}>{t('space.save')}</Button>
               {(nameChanged || appearanceChanged) && <Button size="sm" disabled={disabled} onClick={clearDraft}>{t('space.discard')}</Button>}
@@ -165,39 +164,39 @@ export function SpaceSettings({ space, actions, t, canManage, folders, folderCou
           </form>
         </section>
         {members}
-        <section className={landingCss.settingsLifecycle} aria-label={t('space.archiveHeading')}>
+        <section className={settingsCss.lifecycle} aria-label={t('space.archiveHeading')}>
           <div><h2>{t('space.archiveHeading')}</h2><p>{t('space.archiveBody')}</p></div>
           <Button size="sm" variant="outline" disabled={disabled} onClick={() => {
             if (space.archived) void changeLifecycle('archive')
             else setIntent('archive')
           }}>{t(space.archived ? 'space.restoreAction' : 'space.archiveAction')}</Button>
         </section>
-        <details className={landingCss.settingsPolicies}>
+        <details className={settingsCss.policies}>
           <summary>{t('space.policies')}</summary>
           {([
             ['memberCanReadInherited', 'settings.read'], ['memberCanWriteOwn', 'settings.own'],
             ['agentMayStartRuns', 'settings.agentRuns'], ['auditEnabled', 'settings.audit'],
-          ] as const).map(([key, label]) => <div className={css.trashRow} key={key}>
+          ] as const).map(([key, label]) => <div className={settingsCss.policyRow} key={key}>
             <span>{t(label)}</span>
             <Switch label={t(label)} checked={settings[key]} disabled={disabled}
               onChange={(checked) => { void savePolicy({ [key]: checked }) }} />
           </div>)}
-          <div className={css.trashRow}><span>{t('settings.org')}</span>
+          <div className={settingsCss.policyRow}><span>{t('settings.org')}</span>
             <Switch label={t('settings.org')} checked={settings.orgStructureMinRole === 'owner'} disabled={disabled}
               onChange={(checked) => { void savePolicy({ orgStructureMinRole: checked ? 'owner' : 'admin' }) }} />
           </div>
           {([['purge', 'settings.purge'], ['share', 'settings.share'], ['crossSpace', 'settings.cross']] as const).map(([key, label]) =>
-            <div className={css.trashRow} key={key}><span>{t(label)}</span>
+            <div className={settingsCss.policyRow} key={key}><span>{t(label)}</span>
               <Switch label={t(label)} checked={settings.confirm[key] === 'confirm'} disabled={disabled}
                 onChange={(checked) => { void savePolicy({ confirm: { ...settings.confirm, [key]: checked ? 'confirm' : 'auto' } }) }} />
             </div>)}
         </details>
-      </>}
-      {tab === 'folders' && <section className={landingCss.identityForm} aria-label={t('space.linkedFolders')}>
-        <h2>{t('space.linkedFolders')}</h2><p className={landingCss.muted}>{t('space.linkedFoldersHelp')}</p>{folders}
+      </div>}
+      {tab === 'folders' && <div className={settingsCss.stack}><section className={settingsCss.card} aria-label={t('space.linkedFolders')}>
+        <h2>{t('space.linkedFolders')}</h2><p className={settingsCss.cardDesc}>{t('space.linkedFoldersHelp')}</p>{folders}
         {(folderCount ?? 0) === 0 ? null
           : <Button size="sm" variant="ghost" icon={<IconFolderOpenOutlineRegular size={15} />} onClick={onBrowseFiles}>{t('space.browseFiles')}</Button>}
-      </section>}
+      </section></div>}
       {tab === 'danger' && <section className={settingsCss.dangerZone} aria-label={t('space.deleteHeading')}>
         <h2>{t('space.deleteHeading')}</h2>
         <div className={settingsCss.dangerRow}><p>{t('space.deleteBody')}</p>

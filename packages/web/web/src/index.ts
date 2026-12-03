@@ -146,8 +146,24 @@ export class WebRuntime extends Service {
       providers: this.searchProviders,
       ...configuredId !== undefined ? { configuredId } : {},
     })
-    const result = await provider.search(request, signal)
-    return capSources(result, request.maxResults)
+    try {
+      const result = await provider.search(request, signal)
+      return capSources(result, request.maxResults)
+    } catch (error: unknown) {
+      if (selection?.provider === undefined && configuredId === 'searxng'
+        && error instanceof WebError && error.code === 'WEB_PROVIDER_ERROR') {
+        for (const candidate of this.searchProviders.values()) {
+          if (candidate.id === configuredId || !candidate.available()) continue
+          try {
+            const fallbackResult = await candidate.search(request, signal)
+            return capSources(fallbackResult, request.maxResults)
+          } catch (fallbackError: unknown) {
+            if (fallbackError instanceof WebError && fallbackError.code === 'WEB_ABORTED') throw fallbackError
+          }
+        }
+      }
+      throw error
+    }
   }
 
   /**

@@ -20,6 +20,14 @@ export interface ResidentBindingService {
    * @returns the previously validated header, if available.
    */
   preparedParent?(session: Session, parentId: SessionId): SessionHeader | undefined
+  /**
+   * Register an external Session-to-Resident binding (such as a Work Session bound by `workspace-comms`).
+   * Resident thread bindings always take precedence over external bindings.
+   * @param session - product Session id.
+   * @param resident - bound Resident id.
+   * @returns disposer that removes this external binding.
+   */
+  registerSessionBinding?(session: SessionId, resident: ResidentId): () => void
 }
 
 declare module '@moonweaveai/cordis' {
@@ -100,15 +108,31 @@ function verifyParent(id: SessionId, parent: SessionHeader | undefined): Session
 /** Resident's exact binding lookup and read-only per-lifecycle parent evidence. */
 export class ResidentSessionAncestry implements ResidentBindingService {
   private readonly parents = new WeakMap<Session, ReadonlyMap<SessionId, SessionHeader>>()
+  private readonly externalBindings = new Map<SessionId, ResidentId>()
 
   /**
-   * @param boundResidentId - live lookup of exact durable resident bindings.
+   * @param threadResidentId - live lookup of exact durable resident thread bindings.
    * @param readParent - live or stored immutable Session header lookup.
    */
   constructor(
-    readonly boundResidentId: ResidentBindingService['boundResidentId'],
+    private readonly threadResidentId: ResidentBindingService['boundResidentId'],
     private readonly readParent: (id: SessionId, signal: AbortSignal) => Promise<SessionHeader | undefined>,
   ) {}
+
+  /** @inheritdoc */
+  readonly boundResidentId = (session: SessionId): ResidentId | undefined => (
+    this.threadResidentId(session) ?? this.externalBindings.get(session)
+  )
+
+  /** @inheritdoc */
+  registerSessionBinding(session: SessionId, resident: ResidentId): () => void {
+    this.externalBindings.set(session, resident)
+    return () => {
+      if (this.externalBindings.get(session) === resident) {
+        this.externalBindings.delete(session)
+      }
+    }
+  }
 
   /**
    * Read an Agent's cold ancestry before its synchronous Session access checks.

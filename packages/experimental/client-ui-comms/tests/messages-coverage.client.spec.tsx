@@ -351,18 +351,23 @@ describe('Thread components and MessagesPage interactions', () => {
     fireEvent.click(screen.getByRole('button', { name: /Atlas needs you/ }))
     expect(onOpenConv).not.toHaveBeenCalled()
 
+    const richWithStruct = {
+      ...rich,
+      runs: [{ resident: 'a1', sessionId: 'sess-1', via: 'direct' as const }],
+      handoff: { envelopeId: 'env-1', from: 'a1', to: 'a2', act: 'delegate' },
+      attachments: [{ id: 'att-1', name: 'README.md', mediaType: 'text/markdown', size: 120 }],
+    }
     rerender(
       <ThreadBody t={t} dir={dir} self="me" group={group('g1', { needs: true, attn: 'a1' })}
-        messages={[rich]} all={[rich]} editing={undefined} needsDm="dm1"
+        messages={[richWithStruct]} all={[richWithStruct]} editing={undefined} needsDm="dm1"
         onOpenConv={onOpenConv} onReact={onReact} onPin={vi.fn()} onEdit={vi.fn()} onSaveEdit={vi.fn()}
         onCancelEdit={vi.fn()} onDelete={vi.fn()} onRestore={vi.fn()} onThread={vi.fn()} />,
     )
     fireEvent.click(screen.getByRole('button', { name: /Atlas needs you/ }))
     expect(onOpenConv).toHaveBeenCalledWith('dm1')
-    expect(screen.getByText('Preparing')).toBeTruthy()
-    expect(screen.getByText('Check diff')).toBeTruthy()
-    expect(screen.getByText('Tests')).toBeTruthy()
-    expect(screen.getByText('README.md')).toBeTruthy()
+    expect(screen.getByText('Steps (1)')).toBeTruthy()
+    expect(screen.getByText('delegate')).toBeTruthy()
+    expect(screen.getAllByText(/README\.md/).length).toBeGreaterThan(0)
     fireEvent.click(screen.getAllByRole('button', { name: /👍/ })[0] as HTMLElement)
     expect(onReact).toHaveBeenCalledWith('m1', '👍')
     fireEvent.click(screen.getByRole('button', { name: 'Add reaction' }))
@@ -377,21 +382,220 @@ describe('Thread components and MessagesPage interactions', () => {
 
     rerender(<ThreadComposer t={t} dir={dir} self="me" group={group('g1', { members: ['me', 'a1', 'a2'] })} onSend={onSend} />)
     const box = screen.getByRole('textbox', { name: 'Message' })
+    const setEditorText = (el: HTMLElement, text: string): void => {
+      el.textContent = text
+      const child = el.firstChild
+      if (child !== null && child.nodeType === Node.TEXT_NODE) {
+        const range = document.createRange()
+        range.setStart(child, (child as Text).data.length)
+        range.collapse(true)
+        const sel = window.getSelection()
+        sel?.removeAllRanges()
+        sel?.addRange(range)
+      }
+      fireEvent.input(el)
+    }
+    expect(box.getAttribute('data-empty')).toBe('true')
     fireEvent.keyDown(box, { key: 'Enter', shiftKey: true })
-    fireEvent.change(box, { target: { value: 'Hey @No' } })
+    setEditorText(box, 'Hey @No')
     fireEvent.click(screen.getByRole('option', { name: /Nova/ }))
-    fireEvent.change(box, { target: { value: 'Hey @Ec' } })
+    // Popup closes immediately and Nova chip is rendered inline; removing it restores lead text
+    expect(screen.queryByRole('listbox', { name: 'Mention' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Remove Nova' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Nova' }))
+    setEditorText(box, 'Hey @Ec')
     expect(screen.getByText('Not in group')).toBeTruthy()
     fireEvent.click(screen.getByRole('option', { name: /Echo/ }))
 
-    // Route menu open, Escape close, open and pick Nova, then send
-    const routeBtn = screen.getByRole('button', { name: /Reply/ })
-    fireEvent.click(routeBtn)
-    fireEvent.keyDown(document.body, { key: 'Escape' })
-    fireEvent.click(routeBtn)
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Nova' }))
+    // Quick @ member bar inserts Nova inline chip (deduplicated) and passes explicit agent route without manual dropdown
+    const novaQuickBtn = screen.getByRole('button', { name: 'Quick mention Nova' })
+    fireEvent.click(novaQuickBtn)
+    fireEvent.click(novaQuickBtn)
+    expect(screen.getAllByRole('button', { name: 'Remove Nova' })).toHaveLength(1)
     fireEvent.keyDown(box, { key: 'Enter' })
-    await waitFor(() => { expect(onSend).toHaveBeenCalledWith('g1', 'Hey @Echo', 'a2') })
+    await waitFor(() => { expect(onSend).toHaveBeenCalledWith('g1', 'Hey @Echo @Nova', ['a2']) })
+  })
+
+  it('renders inline @mention avatar chips in bubbles, replies, and inline-flow composer with dedup, multi-line, backspace, and IME guard', async () => {
+    const prefixPeople: readonly PersonEntity[] = [
+      person('me', 'Chika', 'human', true),
+      person('r1', 'test role', 'agent'),
+      person('r2', 'test role 2', 'agent'),
+      person('r3', 'test role 3', 'agent'),
+    ]
+    const prefixDir = createDirectory(prefixPeople)
+    const userMsg = msg('u1', 'g1', { from: 'me', text: 'Hi @test role 2 and @test role please check' })
+    const agentMsg = msg('a1', 'g1', { from: 'r1', text: 'Ack @test role 2, looping in @Chika' })
+    const replyMsg = msg('rp1', 'g1', { from: 'r2', replyTo: 'u1', text: 'On it @test role' })
+
+    const { container } = render(
+      <>
+        <ThreadBody t={t} dir={prefixDir} self="me" group={group('g1', { members: ['me', 'r1', 'r2', 'r3'], lead: 'r1' })}
+          messages={[userMsg, agentMsg]} all={[userMsg, agentMsg, replyMsg]} editing={undefined} needsDm={undefined}
+          onOpenConv={vi.fn()} onReact={vi.fn()} onPin={vi.fn()} onEdit={vi.fn()} onSaveEdit={vi.fn()}
+          onCancelEdit={vi.fn()} onDelete={vi.fn()} onRestore={vi.fn()} onThread={vi.fn()} />
+        <ThreadPanel t={t} dir={prefixDir} parent={userMsg} replies={[replyMsg]} onReply={vi.fn()} onClose={vi.fn()} />
+      </>,
+    )
+
+    // Both user and agent bubbles + ThreadPanel render inline mention chips without splitting "@test role 2"
+    const chips = container.querySelectorAll('[class*="mentionChip"]')
+    expect(chips.length).toBe(7)
+    expect(chips[0]?.querySelector('svg')).toBeTruthy()
+    expect(chips[0]?.lastElementChild?.textContent).toBe('test role 2')
+    expect(chips[1]?.lastElementChild?.textContent).toBe('test role')
+    expect(chips[2]?.lastElementChild?.textContent).toBe('test role 2')
+    expect(chips[3]?.lastElementChild?.textContent).toBe('Chika')
+
+    cleanup()
+    const onSend = vi.fn((): Promise<ActOutcome> => Promise.resolve({ ok: true, value: undefined }))
+    const rendered = render(
+      <ThreadComposer t={t} dir={prefixDir} self="me" group={group('g1', { members: ['me', 'r1', 'r2', 'r3'], lead: 'r1' })} onSend={onSend} />,
+    )
+    const box = screen.getByRole('textbox', { name: 'Message' }) as HTMLDivElement
+    expect(box.getAttribute('aria-multiline')).toBe('true')
+    expect(box.getAttribute('data-empty')).toBe('true')
+
+    const appendText = (text: string): void => {
+      const last = box.lastChild
+      if (last !== null && last.nodeType === Node.TEXT_NODE) {
+        ;(last as Text).data += text
+        const range = document.createRange()
+        range.setStart(last, (last as Text).data.length)
+        range.collapse(true)
+        const sel = window.getSelection()
+        sel?.removeAllRanges()
+        sel?.addRange(range)
+      } else {
+        const node = document.createTextNode(text)
+        box.appendChild(node)
+        const range = document.createRange()
+        range.setStart(node, node.data.length)
+        range.collapse(true)
+        const sel = window.getSelection()
+        sel?.removeAllRanges()
+        sel?.addRange(range)
+      }
+      fireEvent.input(box)
+    }
+
+    // Picking @test role 2 via ArrowDown + Enter inserts a non-editable inline chip and dismisses popup
+    appendText('Ping @test role')
+    expect(box.getAttribute('data-empty')).toBeNull()
+    expect(screen.getByRole('listbox', { name: 'Mention' })).toBeTruthy()
+    fireEvent.keyDown(box, { key: 'ArrowDown' })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect(screen.queryByRole('listbox', { name: 'Mention' })).toBeNull()
+    const r2Chip = rendered.container.querySelector('[data-mention-chip="r2"]') as HTMLSpanElement
+    expect(r2Chip).toBeTruthy()
+    expect(r2Chip.contentEditable).toBe('false')
+
+    // Picking the same resident (@test role 2) a second time deduplicates and strips stray @query
+    appendText('@test role 2')
+    expect(screen.getByRole('listbox', { name: 'Mention' })).toBeTruthy()
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect(rendered.container.querySelectorAll('[data-mention-chip="r2"]').length).toBe(1)
+    expect(box.textContent).not.toContain('@test role 2')
+
+    // Add a second distinct chip (@test role 3), then pop it cleanly with Backspace immediately after chip
+    appendText('and @test role 3')
+    fireEvent.keyDown(box, { key: 'Tab' })
+    expect(rendered.container.querySelector('[data-mention-chip="r3"]')).toBeTruthy()
+    fireEvent.keyDown(box, { key: 'Backspace' })
+    expect(rendered.container.querySelector('[data-mention-chip="r3"]')).toBeNull()
+
+    // Re-add @test role 3 via the @ toolbar button + click so both chips are present
+    fireEvent.click(screen.getByRole('button', { name: 'Mention' }))
+    expect(screen.getByRole('listbox', { name: 'Mention' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('option', { name: /test role 3/ }))
+    expect(rendered.container.querySelector('[data-mention-chip="r3"]')).toBeTruthy()
+
+    // Escape dismisses popup without creating a chip
+    appendText('@test')
+    expect(screen.getByRole('listbox', { name: 'Mention' })).toBeTruthy()
+    fireEvent.keyDown(box, { key: 'Escape' })
+    expect(screen.queryByRole('listbox', { name: 'Mention' })).toBeNull()
+    // Remove the unpicked '@test' token and paste multi-line plain text
+    const trailing = box.lastChild as Text
+    trailing.data = trailing.data.replace(/@test$/, '')
+    const pasteRange = document.createRange()
+    pasteRange.setStart(trailing, trailing.data.length)
+    pasteRange.collapse(true)
+    const pasteSel = window.getSelection()
+    pasteSel?.removeAllRanges()
+    pasteSel?.addRange(pasteRange)
+    fireEvent.input(box)
+    fireEvent.paste(box, { clipboardData: { getData: () => 'review PR' } })
+    box.appendChild(document.createElement('br'))
+    appendText('line two')
+
+    // CJK IME composition guard: Enter while composing must NOT send
+    fireEvent.compositionStart(box)
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect(onSend).not.toHaveBeenCalled()
+    fireEvent.compositionEnd(box)
+
+    // Plain Enter sends serialized multi-line text with both explicit mentioned route targets
+    fireEvent.keyDown(box, { key: 'Enter' })
+    await waitFor(() => {
+      expect(onSend).toHaveBeenCalledWith('g1', 'Ping @test role 2 and @test role 3 review PR\nline two', ['r2', 'r3'])
+    })
+    expect(rendered.container.querySelector('[data-mention-chip]')).toBeNull()
+    expect(box.getAttribute('data-empty')).toBe('true')
+  })
+
+  it('renders Intelligent Markdown widgets and research cards alongside inline @mention chips in Messages', () => {
+    const richAgentMsg = msg('iui-1', 'g1', {
+      from: 'a1',
+      text: [
+        'Hi @Chika, please check this budget comparison:',
+        '',
+        '```ui',
+        JSON.stringify({
+          type: 'interactive-selector',
+          title: 'Plan Picker',
+          options: [
+            { id: 'basic', label: 'Basic Plan', result: { title: 'Starter', price: '$10', summary: 'Good for small teams.' } },
+            { id: 'pro', label: 'Pro Plan', result: { title: 'Growth', price: '$49', summary: 'Full automation suite.' } },
+          ],
+        }),
+        '```',
+      ].join('\n'),
+    })
+
+    const { container } = render(
+      <ThreadBody
+        t={t}
+        dir={dir}
+        self="me"
+        group={group('g1', { members: ['me', 'a1'], lead: 'a1' })}
+        messages={[richAgentMsg]}
+        all={[richAgentMsg]}
+        editing={undefined}
+        needsDm={undefined}
+        onOpenConv={vi.fn()}
+        onReact={vi.fn()}
+        onPin={vi.fn()}
+        onEdit={vi.fn()}
+        onSaveEdit={vi.fn()}
+        onCancelEdit={vi.fn()}
+        onDelete={vi.fn()}
+        onRestore={vi.fn()}
+        onThread={vi.fn()}
+      />,
+    )
+
+    // Inline @mention chip preserved inside Markdown paragraph.
+    const chips = container.querySelectorAll('[class*="mentionChip"]')
+    expect(chips.length).toBe(1)
+    expect(chips[0]?.lastElementChild?.textContent).toBe('Chika')
+
+    // Interactive widget rendered and updates live on click.
+    expect(container.querySelector('[data-intelligent-widget="interactive-selector"]')).toBeTruthy()
+    expect(screen.getByText('Starter')).toBeTruthy()
+    fireEvent.click(screen.getByRole('radio', { name: /Pro Plan/ }))
+    expect(screen.getByText('Growth')).toBeTruthy()
+    expect(screen.getByText('$49')).toBeTruthy()
   })
 
   it('covers MessagesPage resize drag/keys, rail toggle, search bar, edit failure, settings changes, and delete fallback', async () => {
@@ -497,13 +701,14 @@ describe('Thread components and MessagesPage interactions', () => {
       failNext = false
       fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
 
-      // Send with explicit route in MessagesPage
+      // Send with explicit @mention via Quick @ member bar in MessagesPage
       const box = screen.getByRole('textbox', { name: 'Message' })
-      fireEvent.click(screen.getByRole('button', { name: /Reply/ }))
-      fireEvent.click(screen.getByRole('menuitem', { name: 'Nova' }))
-      fireEvent.change(box, { target: { value: 'Routed msg' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Quick mention Nova' }))
+      const msgNode = document.createTextNode('Routed msg')
+      box.appendChild(msgNode)
+      fireEvent.input(box)
       fireEvent.keyDown(box, { key: 'Enter' })
-      await waitFor(() => { expect(actFn).toHaveBeenCalledWith('sendMessage', { conv: 'g1', text: 'Routed msg', route: 'a2' }) })
+      await waitFor(() => { expect(actFn).toHaveBeenCalledWith('sendMessage', { conv: 'g1', text: '@Nova Routed msg', route: ['a2'] }) })
 
       // Create human-only group (agent === undefined branch in MessagesPage:167)
       const twoHumans = [person('me', 'Chika', 'human', true), person('h2', 'Alex', 'human'), person('h3', 'Sam', 'human')]
@@ -520,6 +725,187 @@ describe('Thread components and MessagesPage interactions', () => {
       expect(actFn).toHaveBeenCalledWith('createGroup', { name: 'Alex, Sam', members: ['h2', 'h3'], outcome: 'Plan' })
     } finally {
       vi.unstubAllGlobals()
+    }
+  }, 15_000)
+
+  it('supports Quick @ bar with humans + agents, WaveActivityCapsule, LiveStreamBubble, and ElicitationGateCard', async () => {
+    const onSend = vi.fn((): Promise<ActOutcome> => Promise.resolve({ ok: true, value: undefined }))
+    const onRespondCollabStep = vi.fn((): Promise<ActOutcome> => Promise.resolve({ ok: true, value: null }))
+    const swarmEvents: Array<CustomEvent<{ waveId?: string; groupId?: string }>> = []
+    const onSwarmEvent = (event: Event): void => {
+      swarmEvents.push(event as CustomEvent<{ waveId?: string; groupId?: string }>)
+    }
+    window.addEventListener('dsh:open-swarm-wave', onSwarmEvent)
+    try {
+      const waveGroup = group('g-wave', {
+        members: ['me', 'h2', 'a1', 'a2'],
+        lead: 'a1',
+        liveActivities: [
+          {
+            agentId: 'a1',
+            agentName: 'Atlas',
+            phase: 'streaming',
+            partialText: 'Drafting **live** response for @Alex',
+            updatedAt: NOW,
+          },
+          {
+            agentId: 'a2',
+            agentName: 'Nova',
+            phase: 'tool',
+            currentToolLabel: 'web_search',
+            updatedAt: NOW,
+          },
+        ],
+        activeWave: {
+          waveId: 'wave-42',
+          mode: 'mixed-human-agent-dag',
+          summary: 'Parallel design & human sign-off',
+          status: 'input-required',
+          updatedAt: NOW,
+          steps: [
+            {
+              stepId: 'step-1',
+              title: 'Research pricing',
+              assigneeKind: 'agent',
+              assigneeId: 'a1',
+              assigneeName: 'Atlas',
+              objective: 'Compare tiers',
+              status: 'done',
+              dependsOn: [],
+            },
+            {
+              stepId: 'step-2',
+              title: 'Search references',
+              assigneeKind: 'agent',
+              assigneeId: 'a2',
+              assigneeName: 'Nova',
+              objective: 'Gather citations',
+              status: 'running',
+              dependsOn: [],
+            },
+            {
+              stepId: 'step-3',
+              title: 'Approve final budget',
+              assigneeKind: 'human',
+              assigneeId: 'h2',
+              assigneeName: 'Alex',
+              objective: 'Confirm cap before dispatch',
+              status: 'input-required',
+              humanPrompt: 'Should we lock the Q4 budget at $12k?',
+              dependsOn: ['step-1'],
+            },
+          ],
+        },
+      })
+      const elicitMsg = msg('m-elicit', 'g-wave', {
+        from: 'a1',
+        text: 'Need Alex to sign off on the budget.',
+        refs: [{ kind: 'task', id: 'elicitation:step-3' }],
+      })
+
+      render(
+        <>
+          <ThreadBody
+            t={t}
+            dir={dir}
+            self="me"
+            group={waveGroup}
+            messages={[elicitMsg]}
+            all={[elicitMsg]}
+            editing={undefined}
+            needsDm={undefined}
+            onOpenConv={vi.fn()}
+            onReact={vi.fn()}
+            onPin={vi.fn()}
+            onEdit={vi.fn()}
+            onSaveEdit={vi.fn()}
+            onCancelEdit={vi.fn()}
+            onDelete={vi.fn()}
+            onRestore={vi.fn()}
+            onThread={vi.fn()}
+            onRespondCollabStep={onRespondCollabStep}
+          />
+          <ThreadComposer t={t} dir={dir} self="me" group={waveGroup} onSend={onSend} />
+        </>,
+      )
+
+      // Live streaming agent bubbles render partial markdown and tool status pills.
+      const bubbles = screen.getAllByTestId('live-stream-bubble')
+      expect(bubbles).toHaveLength(2)
+      expect(bubbles[0]?.textContent).toContain('Atlas')
+      expect(bubbles[0]?.textContent).toContain('Drafting live response')
+      expect(bubbles[1]?.textContent).toContain('Nova')
+      expect(bubbles[1]?.textContent).toContain('Calling web_search')
+
+      // Inline elicitation gate card renders target human, prompt, note input, and 3 verdict buttons.
+      const card = screen.getByRole('region', { name: /Approve final budget/ })
+      expect(card.textContent).toContain('For Alex')
+      expect(card.textContent).toContain('Should we lock the Q4 budget at $12k?')
+      const noteInput = screen.getByRole('textbox', { name: en['elicitation.noteLabel'] })
+      fireEvent.change(noteInput, { target: { value: 'Approved with 10% buffer' } })
+      fireEvent.click(screen.getByRole('button', { name: en['elicitation.revise'] }))
+      await waitFor(() => {
+        expect(onRespondCollabStep).toHaveBeenCalledWith({
+          waveId: 'wave-42',
+          stepId: 'step-3',
+          verdict: 'revise',
+          note: 'Approved with 10% buffer',
+        })
+      })
+      fireEvent.change(noteInput, { target: { value: '' } })
+      fireEvent.click(screen.getByRole('button', { name: en['elicitation.confirm'] }))
+      await waitFor(() => {
+        expect(onRespondCollabStep).toHaveBeenCalledWith({
+          waveId: 'wave-42',
+          stepId: 'step-3',
+          verdict: 'confirm',
+        })
+      })
+      fireEvent.click(screen.getByRole('button', { name: en['elicitation.abort'] }))
+      await waitFor(() => {
+        expect(onRespondCollabStep).toHaveBeenCalledWith({
+          waveId: 'wave-42',
+          stepId: 'step-3',
+          verdict: 'abort',
+        })
+      })
+
+      // Collapsible wave capsule expands step rows and dispatches dsh:open-swarm-wave.
+      const capsuleBtn = screen.getByRole('button', { name: en['wave.expandAria'] })
+      expect(capsuleBtn.getAttribute('aria-expanded')).toBe('false')
+      expect(capsuleBtn.textContent).toContain(en['wave.capsuleTitle'])
+      fireEvent.click(capsuleBtn)
+      expect(capsuleBtn.getAttribute('aria-expanded')).toBe('true')
+      const panel = screen.getByTestId('wave-activity-panel')
+      expect(panel.textContent).toContain('Research pricing')
+      expect(panel.textContent).toContain('Approve final budget')
+      fireEvent.click(screen.getByRole('button', { name: en['wave.openSwarmLane'] }))
+      expect(swarmEvents).toHaveLength(1)
+      expect(swarmEvents[0]?.detail).toEqual({ waveId: 'wave-42', groupId: 'g-wave' })
+
+      // Quick @ bar shows both human (Alex) and agent (Atlas) pills and auto-coordinate hint; no manual Reply dropdown.
+      expect(screen.queryByRole('button', { name: /Atlas \(lead\)/ })).toBeNull()
+      expect(screen.getByText(en.autoCoordinateHint)).toBeTruthy()
+      expect(screen.getByRole('button', { name: 'Quick mention Alex' })).toBeTruthy()
+      expect(screen.getByRole('button', { name: 'Quick mention Atlas' })).toBeTruthy()
+
+      // Typing @ shows both Human (Member badge) and Agent (Agent badge) options in autocomplete.
+      const box = screen.getByRole('textbox', { name: 'Message' })
+      fireEvent.click(screen.getByRole('button', { name: 'Mention' }))
+      const listbox = screen.getByRole('listbox', { name: 'Mention' })
+      expect(listbox.textContent).toContain('Alex')
+      expect(listbox.textContent).toContain(en.member)
+      expect(listbox.textContent).toContain('Atlas')
+      expect(listbox.textContent).toContain(en.agent)
+
+      // Clicking Quick @ Alex inserts human chip; sending plain text without agent mention passes no route override.
+      fireEvent.click(screen.getByRole('button', { name: 'Quick mention Alex' }))
+      fireEvent.keyDown(box, { key: 'Enter' })
+      await waitFor(() => {
+        expect(onSend).toHaveBeenCalledWith('g-wave', '@Alex', undefined)
+      })
+    } finally {
+      window.removeEventListener('dsh:open-swarm-wave', onSwarmEvent)
     }
   })
 })

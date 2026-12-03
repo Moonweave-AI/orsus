@@ -62,7 +62,7 @@ export interface Config {
   heartbeatMinutes: number
   /** Jitter in minutes applied to heartbeat trigger intervals. */
   heartbeatJitterMinutes: number
-  /** Low-cost model route for stage 4 triage; required. */
+  /** Low-cost model route for stage 4 triage; empty resolves dynamically via configured models. */
   triageModel: string
   /** Maximum candidates in one triage turn. */
   triageBatchSize: number
@@ -83,15 +83,13 @@ export interface Config {
 }
 
 /** Config input as written in cordis.yml. */
-export type ConfigInput = Partial<Omit<Config, 'triageModel'>> & {
-  triageModel: string
-}
+export type ConfigInput = Partial<Config>
 
 /** Loader config validator. */
 export const Config: z<ConfigInput, Config> = z.object({
   heartbeatMinutes: z.number().step(1).min(1).default(30),
   heartbeatJitterMinutes: z.number().step(1).min(0).default(5),
-  triageModel: z.string().pattern(/^[^/\s]+(?:\/[^/\s]+)*$/).required(),
+  triageModel: z.string().pattern(/^(?:|[^/\s]+(?:\/[^/\s]+)*)$/).default(''),
   triageBatchSize: z.number().step(1).min(1).default(5),
   triagePendingLimit: z.number().step(1).min(1).default(100),
   globalDailyActivationCap: z.number().step(1).min(1).default(400),
@@ -165,10 +163,27 @@ async function start(ctx: Context, config: Config, options: DutyPluginOptions): 
       return pauses(id) ? 'Resident admission is paused.' : undefined
     },
   }), 'duty.threadAdmission')
-  const slash = config.triageModel.indexOf('/')
-  const model = await ctx.residentTriage.resolveModel(slash === -1 ? { model: config.triageModel } : {
-    provider: config.triageModel.slice(0, slash), model: config.triageModel.slice(slash + 1),
-  })
+  const trimmedTriageModel = config.triageModel.trim()
+  const slash = trimmedTriageModel.indexOf('/')
+  const triageRoute = trimmedTriageModel === ''
+    ? { model: '' }
+    : slash === -1
+      ? { model: trimmedTriageModel }
+      : { provider: trimmedTriageModel.slice(0, slash), model: trimmedTriageModel.slice(slash + 1) }
+  const resolveTriage = () => ctx.residentTriage.resolveModel(triageRoute)
+  let model: Awaited<ReturnType<typeof resolveTriage>> | undefined
+  if (trimmedTriageModel !== '') {
+    try {
+      model = await resolveTriage()
+    } catch (error: unknown) {
+      const llm = ctx.get('llm')
+      if (llm !== undefined && llm.listProviders().length === 0) {
+        ctx.logger.warn('Duty triage model deferred until a model provider is configured in Settings -> Models.', error)
+      } else {
+        throw error
+      }
+    }
+  }
   const domain = await openDutyDomain(ctx.storageDomain)
   let schedulesReady = Promise.resolve()
   ctx.effect(function* () {
@@ -177,7 +192,7 @@ async function start(ctx: Context, config: Config, options: DutyPluginOptions): 
     const memory = ctx.get('memory')
     const triage = new DutyTriage(ctx, residents, ctx.residentTriage, {
       clock: options.clock,
-      model,
+      ...(model === undefined ? { resolveModel: resolveTriage } : { model, resolveModel: resolveTriage }),
       batchSize: config.triageBatchSize,
       pendingLimit: config.triagePendingLimit,
     })

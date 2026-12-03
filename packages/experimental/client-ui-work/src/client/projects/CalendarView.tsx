@@ -2,12 +2,12 @@
 /** Calendar layout: month grid and day or week time grid with due tasks, milestones, focus blocks, events and agent runs. */
 
 import { useState, type CSSProperties, type ReactNode } from 'react'
-import { Bot, ChevronLeft, ChevronRight, ListTodo, Repeat } from 'lucide-react'
+import { Bot, ChevronLeft, ChevronRight, ExternalLink, ListTodo, Repeat } from 'lucide-react'
 import { lab } from '@moonweaveai/dsh-client-ui-primitives'
 import { BlockDialog } from './BlockDialog.tsx'
 import type { Ops } from './ListView.tsx'
 import { StatusIcon, Who } from './parts.tsx'
-import { useDo, useFmtDate, useL, useName, usePersonOf, useT, useWork, type Block, type Id, type Milestone, type Task } from './model.tsx'
+import { displayBlockTitle, useDo, useFmtDate, useL, useName, usePersonOf, useT, useWork, type Block, type Id, type Milestone, type Task } from './model.tsx'
 import { G } from './icons.tsx'
 import css from './projects.module.css'
 
@@ -18,7 +18,7 @@ export type CalMode = 'month' | 'week' | 'day'
 
 /** First and last hour of the time grid and the height of one hour in px. */
 const H0 = 8, H1 = 20, HH = 52
-const KIND_COLOR = { run: 'var(--dsx-cat-violet)', focus: 'var(--dsx-cat-sky)', meeting: 'var(--dsx-cat-teal)' } as const
+const KIND_COLOR = { run: 'var(--dsx-info)', focus: 'var(--dsx-accent-text)', meeting: 'var(--dsx-cat-teal, #00bebf)' } as const
 const DAY_MS = 86_400_000
 
 /**
@@ -156,7 +156,8 @@ export function CalendarView({ tasks, ops, peekId, mode, setMode, blockFilter, p
   const closeTray = (): void => { setTrayOpen(false) }
   const panel = showTray && (
     <lab.OverlayPanel open={trayOpen} onClose={closeTray} dockKey="calendar.tray" width={300} label={t('cal.toSchedule')}>
-      <lab.PeekFrame variant="panel" title={t('cal.toSchedule')} onClose={closeTray}>
+      <lab.PeekFrame variant="panel" title={t('cal.toSchedule')} onClose={closeTray}
+        footer={<lab.KeyHintBar hints={[{ keys: ['Esc'], label: t('close') }]} />}>
         <div className={css['pj-tray']}>
           {mode !== 'month' && (
             <>
@@ -176,9 +177,18 @@ export function CalendarView({ tasks, ops, peekId, mode, setMode, blockFilter, p
   const dlgEl = dlg !== null && (
     <BlockDialog block={dlg} isNew={!exists(dlg.id)} others={blocks} tasks={tasks} onClose={() => { setDlg(null) }}
       onSave={(nb) => {
-        const fields = { title: nb.title[0], day: nb.day, from: nb.from, to: nb.to, who: nb.who, task: nb.task ?? null, kind: nb.kind, repeat: nb.repeat ?? null }
-        if (exists(nb.id)) void dx.act(() => ({ action: 'updateBlock', input: { id: nb.id, patch: fields } }), { ok: t('cal.timeBlockSaved') })
-        else void dx.act(() => ({ action: 'createBlock', input: { ...fields, ...(nb.task === undefined ? {} : { task: nb.task }), ...(nb.repeat === undefined ? {} : { repeat: nb.repeat }) } }), { ok: nb.kind === 'run' ? t('cal.runScheduledFor2', { p1: nm(personOf(nb.who)) }) : t('cal.timeBlockCreated') })
+        if (exists(nb.id)) {
+          const patch = { title: nb.title[0], day: nb.day, from: nb.from, to: nb.to, who: nb.who, task: nb.task ?? null, kind: nb.kind, repeat: nb.repeat ?? null }
+          return dx.act(() => ({ action: 'updateBlock', input: { id: nb.id, patch } }), { ok: t('cal.timeBlockSaved') })
+        }
+        const createInput = {
+          title: nb.title[0], day: nb.day, from: nb.from, to: nb.to, who: nb.who, kind: nb.kind,
+          ...(nb.state === undefined ? {} : { state: nb.state }),
+          ...(nb.task === undefined ? {} : { task: nb.task }),
+          ...(nb.session === undefined ? {} : { session: nb.session }),
+          ...(nb.repeat === undefined ? {} : { repeat: nb.repeat }),
+        }
+        return dx.act(() => ({ action: 'createBlock', input: createInput }), { ok: nb.kind === 'run' ? t('cal.runScheduledFor2', { p1: nm(personOf(nb.who)) }) : t('cal.timeBlockCreated') })
       }}
       {...(exists(dlg.id) ? { onDelete: () => { const gone = dlg; void dx.act(force => ({ action: 'deleteBlock', input: { id: gone.id, force } }), { ok: gone.repeat === undefined ? t('cal.timeBlockDeleted') : t('cal.seriesDeleted') }) } } : {})}
       onDuplicate={(b) => { void dx.act(() => ({ action: 'createBlock', input: { title: b.title[0], day: b.day + 1, from: b.from, to: b.to, who: b.who, kind: b.kind, ...(b.task === undefined ? {} : { task: b.task }) } }), { ok: t('cal.duplicatedToTheNextDay') }) }}
@@ -220,11 +230,14 @@ export function CalendarView({ tasks, ops, peekId, mode, setMode, blockFilter, p
                 const off = startOff + i; const out = dateOf(off).getUTCMonth() !== curDate.getUTCMonth()
                 const items: { key: string; node: ReactNode }[] = []
                 for (const m of msOn(off)) items.push({ key: m.id, node: msButton(m, true) })
-                for (const b of blocksOn(off)) items.push({ key: b.id, node: <button type="button" className={cx(css['ev'], css['trunc'])} style={{ '--ev': KIND_COLOR[b.kind] } as CSSProperties} onClick={() => { if (b.task !== undefined) ops.open(b.task) }}><span className={cx(css['tnum'], css['c3'])}>{fmtHour(b.from)}</span><span className={css['trunc']}>{l(b.title)}</span></button> })
+                for (const b of blocksOn(off)) {
+                  const blockLabel = displayBlockTitle(b)
+                  items.push({ key: b.id, node: <button type="button" className={cx(css['ev'], css['trunc'])} style={{ '--ev': KIND_COLOR[b.kind] } as CSSProperties} onClick={(e) => { e.stopPropagation(); if (b.task !== undefined) ops.open(b.task); else setDlg(b) }}><span className={cx(css['tnum'], css['c3'])}>{fmtHour(b.from)}</span><span className={css['trunc']}>{blockLabel}</span></button> })
+                }
                 for (const x of dueOn(off)) items.push({ key: x.id, node: <button type="button" className={cx(css['ev'], css['trunc'], css['drag-lift'])} data-flip-key={x.id} draggable data-done={x.status === 'done'} data-peek={peekId === x.id} style={{ '--ev': hue(x) } as CSSProperties} onDragStart={(e) => { e.dataTransfer.setData('text/plain', x.id) }} onClick={() => { ops.open(x.id) }}><span className={css['trunc']}>{l(x.title)}</span></button> })
                 const moveBlock = (id: string): boolean => {
                   if (!exists(id)) return false
-                  void dx.act(() => ({ action: 'updateBlock', input: { id, patch: { day: today + off } } }), { ok: t('cal.blockMovedToThisDay') })
+                  void dx.act(() => ({ action: 'updateBlock', input: { id, patch: { day: off } } }), { ok: t('cal.blockMovedToThisDay') })
                   return true
                 }
                 return (
@@ -263,16 +276,16 @@ export function CalendarView({ tasks, ops, peekId, mode, setMode, blockFilter, p
         {header}
         <div className={css['pj-calwrap']}>
           <div className={css['pj-tg']} data-mode={mode}>
-            <div className={css['pj-tg-head']} style={{ gridTemplateColumns: grid }}>
-              <span />
-              {cols.map(off => (
-                <div key={off} className={css['pj-tg-dh']} data-today={off === 0}>
-                  <span className={cx(css['t-caption'], css['c3'])}>{fmt(off, { weekday: 'short' })}</span><span className={css['cal-d']}>{dateOf(off).getUTCDate()}</span>
-                  <span className={css['pj-allday']}>{msOn(off).map(m => msButton(m, false))}{dueOn(off).slice(0, mode === 'day' ? 6 : 2).map(x => <button key={x.id} type="button" className={cx(css['ev'], css['trunc'])} style={{ '--ev': hue(x) } as CSSProperties} data-done={x.status === 'done'} onClick={() => { ops.open(x.id) }}>{l(x.title)}</button>)}</span>
-                </div>
-              ))}
-            </div>
             <div className={css['pj-tg-scroll']}>
+              <div className={css['pj-tg-head']} style={{ gridTemplateColumns: grid }}>
+                <span />
+                {cols.map(off => (
+                  <div key={off} className={css['pj-tg-dh']} data-today={off === 0}>
+                    <span className={cx(css['t-caption'], css['c3'])}>{fmt(off, { weekday: 'short' })}</span><span className={css['cal-d']}>{dateOf(off).getUTCDate()}</span>
+                    <span className={css['pj-allday']}>{msOn(off).map(m => msButton(m, false))}{dueOn(off).slice(0, mode === 'day' ? 6 : 2).map(x => <button key={x.id} type="button" className={cx(css['ev'], css['trunc'])} style={{ '--ev': hue(x) } as CSSProperties} data-done={x.status === 'done'} onClick={() => { ops.open(x.id) }}>{l(x.title)}</button>)}</span>
+                  </div>
+                ))}
+              </div>
               <div className={css['pj-tg-body']} style={{ gridTemplateColumns: grid, height: (H1 - H0) * HH }}>
                 <div className={css['pj-tg-hours']}>{hours.map(h => <span key={h} className={cx(css['t-caption'], css['c3'], css['tnum'])} style={{ top: (h - H0) * HH - 8 }}>{h === H0 ? '' : fmtHour(h)}</span>)}</div>
                 {cols.map((off) => {
@@ -284,7 +297,7 @@ export function CalendarView({ tasks, ops, peekId, mode, setMode, blockFilter, p
                           onDragOver={(e) => { e.preventDefault(); setDropSlot(`${off}-${h}`) }} onDragLeave={() => { setDropSlot(x => (x === `${off}-${h}` ? null : x)) }}
                           onDrop={(e) => {
                             const bid = e.dataTransfer.getData('text/block'); const moved = blocks.find(x => x.id === bid)
-                            if (moved !== undefined) { void dx.act(() => ({ action: 'updateBlock', input: { id: bid, patch: { day: today + off, from: h, to: h + (moved.to - moved.from) } } }), { ok: t('cal.movedTo', { p1: fmtHour(h) }) }); setDropSlot(null); return }
+                            if (moved !== undefined) { void dx.act(() => ({ action: 'updateBlock', input: { id: bid, patch: { day: off, from: h, to: h + (moved.to - moved.from) } } }), { ok: t('cal.movedTo', { p1: fmtHour(h) }) }); setDropSlot(null); return }
                             const task = tasks.find(x => x.id === e.dataTransfer.getData('text/plain'))
                             if (task !== undefined) addBlock(off, h, task)
                             setDropSlot(null)
@@ -292,16 +305,42 @@ export function CalendarView({ tasks, ops, peekId, mode, setMode, blockFilter, p
                       ))}
                       {blocksOn(off).map((b) => {
                         const p = personOf(b.who); const ln = lanes.get(b.id) as { lane: number; n: number }; const own = isOwn(b)
+                        const blockLabel = displayBlockTitle(b)
                         const added = b.by !== undefined && b.by !== me ? ` · ${t('cal.addedBy')}${nm(personOf(b.by))}` : ''
-                        return (
-                          <button key={b.id} type="button" draggable={own && b.repeat === undefined} data-dragging={dragId === b.id} onDragStart={(e) => { setDragId(b.id); e.dataTransfer.setData('text/block', b.id) }} onDragEnd={() => { setDragId(null) }}
+                        const linkedTask = b.task === undefined ? undefined : tasks.find(x => x.id === b.task)
+                        const matchedRun = b.run === undefined ? undefined : work.runs.find(r => r.id === b.run)
+                        const blockSessionId = b.session ?? matchedRun?.session ?? linkedTask?.sessionId
+                        const canJumpSession = b.kind === 'run' && blockSessionId !== undefined && work.openTaskSession !== undefined
+                        const boxStyle: CSSProperties = { top: (b.from - H0) * HH + 1, height: (b.to - b.from) * HH - 3, left: `calc(${(ln.lane / ln.n) * 100}% + 3px)`, width: `calc(${100 / ln.n}% - 9px)` }
+                        const blockBtn = (
+                          <button key={canJumpSession ? undefined : b.id} type="button" draggable={own && b.repeat === undefined} data-dragging={dragId === b.id} onDragStart={(e) => { setDragId(b.id); e.dataTransfer.setData('text/block', b.id) }} onDragEnd={() => { setDragId(null) }}
                             className={cx(css['pj-blk'], own && css['drag-lift'])} data-derived={!own || undefined} data-kind={b.kind} data-short={b.to - b.from <= 1} data-narrow={(cols.length > 3 && ln.n > 1) || undefined}
-                            title={`${l(b.title)} · ${fmtHour(b.from)}–${fmtHour(b.to)}${added}${own ? '' : ` · ${t('cal.runRecord')}`}`}
-                            style={{ top: (b.from - H0) * HH + 1, height: (b.to - b.from) * HH - 3, left: `calc(${(ln.lane / ln.n) * 100}% + 3px)`, width: `calc(${100 / ln.n}% - 9px)`, '--ev': KIND_COLOR[b.kind] } as CSSProperties} onClick={() => { setDlg(b) }}>
-                            <span className={cx(css['row'], css['gap1'])} style={{ minWidth: 0 }}>{b.kind === 'run' && cols.length <= 3 && ln.n === 1 ? <Bot size={12} strokeWidth={1.75} /> : null}{b.repeat !== undefined && <Repeat size={11} />}<span className={cx(css['t-caption-m'], css['c1'], css['trunc'])}>{l(b.title)}</span></span>
+                            title={`${blockLabel} · ${fmtHour(b.from)}–${fmtHour(b.to)}${added}${own ? '' : ` · ${t('cal.runRecord')}`}`}
+                            style={{ ...(canJumpSession ? { inset: 0, width: '100%', height: '100%', paddingRight: 26 } : boxStyle), '--ev': KIND_COLOR[b.kind] } as CSSProperties} onClick={() => { setDlg(b) }}>
+                            <span className={cx(css['row'], css['gap1'])} style={{ minWidth: 0 }}>{b.kind === 'run' && cols.length <= 3 && ln.n === 1 ? <Bot size={12} strokeWidth={1.75} /> : null}{b.repeat !== undefined && <Repeat size={11} />}<span className={cx(css['t-caption-m'], css['c1'], css['trunc'])}>{blockLabel}</span></span>
                             <span className={cx(css['t-caption'], css['c3'], css['tnum'], css['row'], css['gap1'])} style={{ minWidth: 0 }}>{fmtHour(b.from)}–{fmtHour(b.to)}{p !== undefined && b.kind === 'run' && <><span>·</span><span className={css['trunc']}>{nm(p)}</span></>}</span>
                             {b.to - b.from > 1.2 && cols.length <= 3 && ln.n === 1 && <span style={{ marginTop: 'auto' }}><Who id={b.who} size={16} /></span>}
                           </button>
+                        )
+                        if (!canJumpSession) return blockBtn
+                        const linkedTaskProject = linkedTask?.project ?? ''
+                        return (
+                          <div key={b.id} style={{ position: 'absolute', ...boxStyle }}>
+                            {blockBtn}
+                            <span style={{ position: 'absolute', top: 4, right: 4, zIndex: 3 }}>
+                              <IconButton icon={ExternalLink} size="xs" label={t('cal.openSession')} onClick={() => {
+                                void work.openTaskSession?.({
+                                  ...(b.who === null ? {} : { agent: b.who }),
+                                  task: b.task ?? '',
+                                  project: b.project ?? linkedTaskProject,
+                                  title: blockLabel,
+                                  blockId: b.id,
+                                  ...(b.run === undefined ? {} : { runId: b.run }),
+                                  sessionId: blockSessionId,
+                                })
+                              }} />
+                            </span>
+                          </div>
                         )
                       })}
                       {off === 0 && <span className={css['pj-now']} style={{ top: (nowH - H0) * HH }}><i /></span>}

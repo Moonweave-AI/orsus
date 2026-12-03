@@ -57,11 +57,16 @@ describe('spaces', () => {
     expect((await undo(deleted, human(owner))).ok).toBe(true)
     expect(domain.get('space', EntityId(id), human(owner))).toMatchObject({ status: 'active' })
     await expect(act('restoreSpace', { id }, human(owner))).resolves.toMatchObject({ reason: { key: 'space.not-deleted' } })
-    await expect(act('deleteSpace', { id: space.id }, human(owner))).resolves.toMatchObject({ reason: { key: 'space.current' } })
     const trashed = await act('deleteSpace', { id }, human(owner))
     expect(trashed.ok).toBe(true)
+    // Deleting the current Space is refused only when no other active Space exists.
+    await expect(act('deleteSpace', { id: space.id }, human(owner))).resolves.toMatchObject({ reason: { key: 'space.current' } })
     const restored = await act('restoreSpace', { id }, human(owner))
     expect(restored.ok).toBe(true)
+    // Deleting the current Space succeeds when another active Space exists.
+    const currentDeleted = await act('deleteSpace', { id: space.id }, human(owner))
+    expect(currentDeleted.ok).toBe(true)
+    expect((await undo(currentDeleted, human(owner))).ok).toBe(true)
     expect((await undo(restored, human(owner))).ok).toBe(true)
     await registry.setMember(id, 'ask', 'member')
     await act('restoreSpace', { id }, human(owner))

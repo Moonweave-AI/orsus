@@ -29,10 +29,12 @@ const directoryRecord = z.object({
   version: z.literal(1),
   activeUserId: z.uuid().nullable(),
   users: z.array(userRecord),
-  /** Account that owns sessions created before ownership was recorded. */
+  /** Account that owns sessions and workspaces created before ownership was recorded. */
   legacyOwnerId: z.uuid().optional(),
   /** Session id to the account that created it. */
   owners: z.record(z.string(), z.string()).optional(),
+  /** Workspace id to the accounts that created or attached it. */
+  workspaceOwners: z.record(z.string(), z.array(z.string())).optional(),
 })
 
 /** One stored person. Password material is never copied out of the directory. */
@@ -46,6 +48,8 @@ export interface DirectoryUser {
   readonly displayName: string | null
   /** Cantilune-only picture, null when the provider picture is shown. */
   readonly displayAvatar: string | null
+  /** External providers linked to this account. */
+  readonly providers: readonly DirectoryProvider[]
 }
 
 /** Why a directory change was refused. */
@@ -87,16 +91,18 @@ export class AccountDirectory {
    * Create an email account.
    * @param email - address the person typed.
    * @param password - secret they chose.
+   * @param displayName - optional display name chosen during registration.
    * @returns the new person, not yet the active session.
    */
-  async register(email: string, password: string): Promise<DirectoryUser> {
+  async register(email: string, password: string, displayName?: string): Promise<DirectoryUser> {
     const normalized = normalizeEmail(email)
     assertPassword(password)
+    const display = displayName === undefined ? '' : displayName.trim().slice(0, 200)
     const passwordRecord = await passwordMaterial(password)
     return this.update((directory) => {
       if (directory.users.some(user => user.email === normalized)) throw new DirectoryError('conflict')
       const user: StoredUser = {
-        id: randomUUID(), email: normalized, name: nameFromEmail(normalized), password: passwordRecord, providers: {},
+        id: randomUUID(), email: normalized, name: display || nameFromEmail(normalized), password: passwordRecord, providers: {},
       }
       directory.users.push(user)
       return publicUser(user)
@@ -211,54 +217,6 @@ export class AccountDirectory {
   }
 
   /**
-   * Sign in with a provider subject, linking it when the verified email already has an account.
-   * @param provider - which provider proved the subject.
-   * @param subject - stable provider account id.
-   * @param email - verified address from that provider.
-   * @param name - provider display name; an existing account keeps the name it already stored.
-   * @returns the existing person.
-   */
-  /**
-   * Create an account or accept the existing password, and link the provider.
-   * @param provider - which button the person used.
-   * @param email - address they typed.
-   * @param password - secret they typed or chose.
-   * @returns the person who may now be signed in.
-   */
-  async admitPassword(provider: DirectoryProvider, email: string, password: string): Promise<DirectoryUser> {
-    const normalized = normalizeEmail(email)
-    assertPassword(password)
-    const directory = await this.read()
-    const existing = directory.users.find(user => user.email === normalized)
-    if (existing === undefined) {
-      const passwordRecord = await passwordMaterial(password)
-      return this.update((current) => {
-        if (current.users.some(user => user.email === normalized)) throw new DirectoryError('conflict')
-        const user: StoredUser = {
-          id: randomUUID(), email: normalized, name: nameFromEmail(normalized),
-          password: passwordRecord, providers: { [provider]: normalized },
-        }
-        current.users.push(user)
-        return publicUser(user)
-      })
-    }
-    const salt = existing.password === undefined ? DUMMY_SALT : Buffer.from(existing.password.salt, 'base64url')
-    const actual = await hashPassword(password, salt)
-    const expected = existing.password === undefined ? undefined : Buffer.from(existing.password.hash, 'base64url')
-    if (expected === undefined || expected.byteLength !== actual.byteLength || !timingSafeEqual(expected, actual)) {
-      throw new DirectoryError('rejected')
-    }
-    return this.update((current) => {
-      const user = current.users.find(item => item.email === normalized)
-      if (user === undefined) throw new DirectoryError('rejected')
-      const linked = user.providers[provider]
-      if (linked !== undefined && linked !== normalized) throw new DirectoryError('conflict')
-      user.providers[provider] = normalized
-      return publicUser(user)
-    })
-  }
-
-  /**
    * Create or reuse the person a provider just proved.
    * @param provider - which provider proved the subject.
    * @param subject - stable provider account id.
@@ -286,7 +244,13 @@ export class AccountDirectory {
         directory.users.push(created)
         return publicUser(created)
       }
-      if (user.providers[provider] !== undefined && user.providers[provider] !== providerSubject) throw new DirectoryError('conflict')
+      if (
+        user.providers[provider] !== undefined
+        && user.providers[provider] !== providerSubject
+        && user.providers[provider] !== user.email
+      ) {
+        throw new DirectoryError('conflict')
+      }
       user.providers[provider] = providerSubject
       if (syncedName !== '') user.name = syncedName
       if (syncedPicture !== '') user.picture = syncedPicture
@@ -348,6 +312,67 @@ export class AccountDirectory {
       current.owners = { ...current.owners, [id]: current.activeUserId }
       return undefined
     })
+  }
+
+  /**
+   * Workspaces the active person may see. The first signed-in person adopts workspaces created before ownership was recorded.
+   * @param ids - workspace ids being listed.
+   * @returns the ids that belong to the active person. An unused directory shows every id. After any person exists, signing out shows none.
+   */
+  async visibleWorkspaces(ids: readonly string[]): Promise<ReadonlySet<string>> {
+    return this.update((directory) => {
+      const active = directory.activeUserId
+      if (active === null) return directory.users.length === 0 ? new Set(ids) : new Set<string>()
+      if (directory.legacyOwnerId === undefined) directory.legacyOwnerId = active
+      const workspaceOwners = { ...directory.workspaceOwners }
+      const visible = new Set<string>()
+      let adopted = false
+      for (const id of ids) {
+        const owners = workspaceOwners[id]
+        if (owners !== undefined && owners.length > 0) {
+          if (owners.includes(active)) visible.add(id)
+        } else if (directory.legacyOwnerId === active) {
+          workspaceOwners[id] = [active]
+          adopted = true
+          visible.add(id)
+        }
+      }
+      if (adopted) directory.workspaceOwners = workspaceOwners
+      return visible
+    })
+  }
+
+  /**
+   * Remember that the active person created or attached a workspace.
+   * @param id - workspace id.
+   */
+  async noteWorkspace(id: string): Promise<void> {
+    const directory = await this.read()
+    if (directory.activeUserId === null) return
+    await this.update((current) => {
+      const active = current.activeUserId
+      if (active === null) return undefined
+      const existing = current.workspaceOwners?.[id] ?? []
+      if (existing.includes(active)) return undefined
+      current.workspaceOwners = { ...current.workspaceOwners, [id]: [...existing, active] }
+      return undefined
+    })
+  }
+
+  /**
+   * Check whether any account exists in the directory.
+   * @returns true when at least one person is registered.
+   */
+  async hasUsers(): Promise<boolean> {
+    return (await this.read()).users.length > 0
+  }
+
+  /**
+   * List all accounts registered in the local directory.
+   * @returns public directory records without password material.
+   */
+  async listUsers(): Promise<readonly DirectoryUser[]> {
+    return (await this.read()).users.map(publicUser)
   }
 
   /**
@@ -443,9 +468,14 @@ function parseStored(record: CredentialRecord): StoredDirectory {
 }
 
 function publicUser(user: StoredUser): DirectoryUser {
+  const providers: DirectoryProvider[] = []
+  if (user.providers.google !== undefined) providers.push('google')
+  if (user.providers.github !== undefined) providers.push('github')
+  if (user.providers.apple !== undefined) providers.push('apple')
   return {
     id: user.id, email: user.email, name: user.name,
     picture: user.picture ?? null, displayName: user.displayName ?? null, displayAvatar: user.displayAvatar ?? null,
+    providers,
   }
 }
 

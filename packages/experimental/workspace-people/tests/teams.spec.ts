@@ -92,6 +92,22 @@ describe('teams', () => {
     residents.get('full')!.charter.personaPage.spaceId = 'elsewhere'
     await expect(act('setTeamOwner', { id, owner: 'full' }, human(owner))).resolves.toMatchObject({ reason: { key: 'person.not-found' } })
   })
+
+  it('scopes teams and roles to actor.spaceId when org circle records carry spaceId', async () => {
+    const { ctx, act, domain, human, owner } = await fixture()
+    const mine = idOf(await act('createTeam', { name: 'Local Team' }, human(owner)))
+    const other = idOf(await act('createTeam', { name: 'Foreign Team' }, human(owner)))
+    const origCircles = ctx.org.circles.bind(ctx.org)
+    const origCircle = ctx.org.circle.bind(ctx.org)
+    vi.spyOn(ctx.org, 'circles').mockImplementation(() => origCircles().map(c => c.id === other ? { ...c, spaceId: 'other-space' } as never : c))
+    vi.spyOn(ctx.org, 'circle').mockImplementation((id, includeArchived) => {
+      const c = origCircle(id, includeArchived)
+      return c !== undefined && c.id === other ? { ...c, spaceId: 'other-space' } as never : c
+    })
+    expect(domain.query('team', {}, human(owner)).items.map(t => t.id)).toEqual([mine])
+    expect(domain.get('team', EntityId(other), human(owner))).toBeUndefined()
+    await expect(act('renameTeam', { id: other, name: 'Hijack' }, human(owner))).resolves.toMatchObject({ reason: { key: 'team.not-found' } })
+  })
 })
 
 describe('roles', () => {

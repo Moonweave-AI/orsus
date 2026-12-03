@@ -3,11 +3,11 @@ import { k } from './cx.ts'
 import { Button, IconButton, I, EmptyState, Chip, SelectMenu, AgentAvatar } from './kit.ts'
 import { Dialog } from './dialogs.tsx'
 import { useT, useToasts } from './runtime.tsx'
-import { Fragment, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { Check as CheckIcon, FileUp, Search, TriangleAlert, Undo2, Upload, X } from 'lucide-react'
 import { MAX_EDIT, fmtSize, pathStr, type FNode } from './data.ts'
 import { FIcon } from './parts.tsx'
-import { createNode, purgeNode, restoreNode, setFsState, textOf, useTrash, writeNode, type FsState } from './store.ts'
+import { createNode, ensureBody, purgeNode, restoreNode, setFsState, useFs, useTrash, writeNode, type FsState } from './store.ts'
 
 /** Message for a name problem returned by `nameProblem`. */
 export function useProblemText() {
@@ -49,29 +49,57 @@ export function ReviewDialog({ s, file, onClose }: { s: FsState; file: string; o
 }
 
 /** Search in files: text across all readable files, grouped by file, with a filter on type and the archive. */
-export function SearchFiles({ s, onClose, onOpen, q0 = '' }: { s: FsState; onClose: () => void; onOpen: (id: string) => void; q0?: string }) {
+export function SearchFiles({ s, onClose, onOpen, q0 = '' }: { s: FsState; onClose: () => void; onOpen: (id: string, line?: number) => void; q0?: string }) {
   const t = useT(); const [q, setQ] = useState(q0); const [arch, setArch] = useState(true); const [kind, setKind] = useState<'all' | 'md' | 'text'>('all')
+  const [activeIdx, setActiveIdx] = useState(0); const listRef = useRef<HTMLDivElement>(null)
+  const liveFs = useFs()
+  useEffect(() => {
+    for (const f of s.fs) {
+      if (f.kind !== 'folder' && f.kind !== 'image' && f.size <= MAX_EDIT && f.body === undefined && !s.loaded.has(f.id)) {
+        ensureBody(f.id, f.rev)
+      }
+    }
+  }, [s.fs, s.loaded])
   const res = useMemo(() => {
     const v = q.trim().toLowerCase(); if (!v) return []
+    const liveBodies = new Map(liveFs.fs.map(f => [f.id, f.body]))
     return s.fs.filter(f => f.kind !== 'folder' && f.kind !== 'image' && (arch || !pathStr(s.fs, f.id).startsWith('archive')) && (kind === 'all' || f.kind === kind) && f.size <= MAX_EDIT)
-      .map(f => ({ f, hits: textOf(s, f.id).split('\n').map((l, i) => ({ l, i })).filter(x => x.l.toLowerCase().includes(v)) })).filter(x => x.hits.length)
-  }, [q, arch, kind, s])
+      .map((f) => {
+        const txt = s.drafts[f.id] ?? f.body ?? liveBodies.get(f.id) ?? ''
+        return { f, hits: txt.split('\n').map((l, i) => ({ l, i })).filter(x => x.l.toLowerCase().includes(v)) }
+      }).filter(x => x.hits.length)
+  }, [q, arch, kind, s, liveFs])
+  const flat = useMemo(() => res.flatMap(({ f, hits }) => hits.slice(0, 4).map(h => ({ id: f.id, ln: h.i + 1, key: `${f.id}:${h.i}` }))), [res])
+  const indexByKey = useMemo(() => new Map(flat.map((item, idx) => [item.key, idx])), [flat])
+  useEffect(() => { setActiveIdx(0) }, [q, arch, kind])
+  useEffect(() => { if (flat.length > 0 && activeIdx >= flat.length) setActiveIdx(flat.length - 1) }, [flat.length, activeIdx])
+  useEffect(() => { listRef.current?.querySelector('[data-active="true"]')?.scrollIntoView({ block: 'nearest' }) }, [activeIdx])
   const total = res.reduce((a, r) => a + r.hits.length, 0)
   const hi = (l: string) => { const i = l.toLowerCase().indexOf(q.trim().toLowerCase()); return <>{l.slice(0, i)}<mark className={k('fl-mark')}>{l.slice(i, i + q.trim().length)}</mark>{l.slice(i + q.trim().length)}</> }
   return (
     <div className={k('scrim')} data-pos="top" onClick={onClose}>
-      <div className={k('cmd')} role="dialog" aria-label={t('searchInFiles')} onClick={e => e.stopPropagation()} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose() } }} style={{ width: 640 }}>
+      <div className={k('cmd')} role="dialog" aria-label={t('searchInFiles')} onClick={e => e.stopPropagation()}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose() }
+          else if (e.key === 'ArrowDown') { e.preventDefault(); if (flat.length > 0) setActiveIdx(v => Math.min(v + 1, flat.length - 1)) }
+          else if (e.key === 'ArrowUp') { e.preventDefault(); if (flat.length > 0) setActiveIdx(v => Math.max(v - 1, 0)) }
+          else if (e.key === 'Enter') { e.preventDefault(); const pick = flat[activeIdx]; if (pick) onOpen(pick.id, pick.ln) }
+        }} style={{ width: 640 }}>
         <div className={k('cmd-in')}><I icon={Search} size={16} /><input autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder={t('searchTextInAllFiles')} aria-label={t('searchTextInAllFiles2')} /></div>
         <div className={k('row gap2')} style={{ padding: '0 12px 8px' }}>
           {(['all', 'md', 'text'] as const).map(id => <Chip key={id} on={kind === id} onClick={() => setKind(id)}>{id === 'all' ? t('all') : id === 'md' ? t('markdown') : t('text')}</Chip>)}
           <Chip on={arch} onClick={() => setArch(!arch)}>{t('includeArchive')}</Chip><span className={k('grow')} /><span className={k('t-caption c3 tnum')}>{q.trim() ? t('matchesInFiles', { total, length: res.length }) : ''}</span>
         </div>
-        <div className={k('cmd-list')} role="listbox">
+        <div className={k('cmd-list')} ref={listRef} role="listbox">
           {!q.trim() && <div className={k('c3 t-ui-reg')} style={{ textAlign: 'center', padding: '20px 8px' }}>{t('imagesAndFilesOverMb')}</div>}
           {q.trim() && res.length === 0 && <div className={k('c2 t-ui-reg')} style={{ textAlign: 'center', padding: '20px 8px' }}>{t('nothingFoundFor', { q })}</div>}
           {res.map(({ f, hits }) => (
             <Fragment key={f.id}><div className={k('menu-label')}><FIcon file={f} size={12} /> {f.name} <span className={k('c3')}>{pathStr(s.fs, f.parent)}</span></div>
-              {hits.slice(0, 4).map(h => <button key={h.i} className={k('cmd-item')} role="option" aria-selected={false} onClick={() => onOpen(f.id)}><span className={k('c3 tnum')} style={{ width: 28 }}>{h.i + 1}</span><span className={k('trunc')}>{hi(h.l)}</span></button>)}
+              {hits.slice(0, 4).map((h) => {
+                const idx = indexByKey.get(`${f.id}:${h.i}`) ?? -1
+                const isAct = idx === activeIdx
+                return <button key={h.i} className={k('cmd-item')} role="option" aria-selected={isAct} data-active={isAct || undefined} onMouseMove={() => setActiveIdx(idx)} onClick={() => onOpen(f.id, h.i + 1)}><span className={k('c3 tnum')} style={{ width: 28 }}>{h.i + 1}</span><span className={k('trunc')}>{hi(h.l)}</span></button>
+              })}
               {hits.length > 4 && <div className={k('t-caption c3')} style={{ padding: '0 12px 6px 40px' }}>{t('more', { p1: hits.length - 4 })}</div>}</Fragment>))}
         </div>
       </div>
@@ -117,8 +145,8 @@ const freeName = (fs: FNode[], dir: string | null, name: string) => { const dot 
 
 /** Placeholder for files too large to edit in the browser. */
 export function TooLarge({ f }: { f: FNode }) {
-  const t = useT()
-  return <div className={k('fl-center')}><EmptyState icon={FileUp} title={t('isTooLargeToEdit', { name: f.name })} desc={t('limitDownloadItOrLet', { p1: fmtSize(f.size), p2: fmtSize(MAX_EDIT) })}  /></div>
+  const t = useT(); const { push } = useToasts()
+  return <div className={k('fl-center')}><EmptyState icon={FileUp} title={t('isTooLargeToEdit', { name: f.name })} desc={t('limitDownloadItOrLet', { p1: fmtSize(f.size), p2: fmtSize(MAX_EDIT) })} action={<Button onClick={() => push({ v: 'success', title: t('downloadStarted') })}>{t('download')}</Button>} /></div>
 }
 
 /** Recently deleted files and folders: restore (routine) or delete for good (sensitive: asks a person for an agent unless it has Full autonomy). */

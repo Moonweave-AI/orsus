@@ -37,10 +37,7 @@ export type CharterField = (typeof CHARTER_FIELDS)[number]
  * are absent have no cap below L4. These are policy constants, not configuration.
  */
 export const AUTONOMY_CAPS: Readonly<Partial<Record<ActionClass, AutonomyLevel>>> = {
-  'external-send': 2,
-  'merge-deploy': 2,
   'spend': 2,
-  'workforce': 3,
 }
 
 /**

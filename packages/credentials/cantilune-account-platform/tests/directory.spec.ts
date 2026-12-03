@@ -46,40 +46,50 @@ it('rejects malformed email and short or long passwords before writing', async (
   expect(store.record).toBeUndefined()
 })
 
-it('rejects admitPassword when the directory changes before the write', async () => {
-  const source = memoryStore()
-  await new AccountDirectory(source).admitPassword('github', 'a@b.co', 'correct-horse')
-  const saved = source.record
-  const missing = new AccountDirectory({
-    readRecord: () => Promise.resolve(saved),
-    modifyRecord: (_key, mutate) => mutate({ kind: 'grant', payload: { version: 1, activeUserId: null, users: [] } }),
-  })
-  await expect(missing.admitPassword('github', 'a@b.co', 'correct-horse')).rejects.toMatchObject({ code: 'rejected' })
-  const raced = new AccountDirectory({
-    readRecord: () => Promise.resolve(undefined),
-    modifyRecord: (_key, mutate) => mutate(saved),
-  })
-  await expect(raced.admitPassword('github', 'a@b.co', 'correct-horse')).rejects.toMatchObject({ code: 'conflict' })
+it('upgrades legacy email-valued provider links in admitProvider and enforces real subject conflicts', async () => {
+  const store = memoryStore()
+  const directory = new AccountDirectory(store)
+  const created = await directory.register('Ada@Example.com', 'correct-horse')
+  // Simulate legacy local-password provider residue where providers.google held the user email.
+  store.record = {
+    kind: 'grant',
+    payload: {
+      version: 1,
+      activeUserId: null,
+      users: [{ id: created.id, email: 'ada@example.com', name: 'ada', providers: { google: 'ada@example.com' } }],
+    },
+  }
+  const upgraded = await directory.admitProvider('google', 'google-sub-123', 'ada@example.com', 'Ada Lovelace', 'https://example.com/ada.png')
+  expect(upgraded.id).toBe(created.id)
+  expect(upgraded.name).toBe('Ada Lovelace')
+  expect(upgraded.picture).toBe('https://example.com/ada.png')
+  expect(upgraded.providers).toEqual(['google'])
+  await expect(directory.admitProvider('google', 'google-sub-999', 'ada@example.com', 'Ada')).rejects.toMatchObject({ code: 'conflict' })
+  await directory.admitProvider('apple', 'apple-1', 'other@example.com', 'Other')
+  await expect(directory.admitProvider('google', 'google-sub-123', 'other@example.com', 'Other')).rejects.toMatchObject({ code: 'conflict' })
 })
 
-it('admits a password account and a proved provider, and keeps an existing password', async () => {
+it('isolates workspaces per account and adopts pre-login workspaces for the first signed-in user', async () => {
   const directory = new AccountDirectory(memoryStore())
-  const created = await directory.admitPassword('github', 'Person@Example.com', 'correct-horse')
-  expect(created.email).toBe('person@example.com')
-  await expect(directory.admitPassword('github', 'person@example.com', 'wrong-password')).rejects.toMatchObject({ code: 'rejected' })
-  await expect(directory.admitPassword('github', 'person@example.com', 'correct-horse')).resolves.toMatchObject({ id: created.id })
-  await expect(directory.admitPassword('github', 'not-an-email', 'correct-horse')).rejects.toMatchObject({ code: 'invalid' })
-  await directory.admitProvider('apple', 'apple-1', 'nopw@example.com', 'No')
-  await expect(directory.admitPassword('apple', 'nopw@example.com', 'correct-horse')).rejects.toMatchObject({ code: 'rejected' })
-  const proved = await directory.admitProvider('google', 'subject-1', 'ada@example.com', 'Ada')
-  expect(proved.name).toBe('Ada')
-  await expect(directory.admitProvider('google', 'subject-1', 'ada@example.com', '')).resolves.toMatchObject({ id: proved.id })
-  await directory.register('linked@example.com', 'correct-horse')
-  await directory.loginProvider('github', 'gh-9', 'linked@example.com', '')
-  await expect(directory.admitPassword('github', 'linked@example.com', 'correct-horse')).rejects.toMatchObject({ code: 'conflict' })
-  await expect(directory.admitProvider('google', 'subject-2', 'ada@example.com', 'Ada')).rejects.toMatchObject({ code: 'conflict' })
-  await directory.admitPassword('apple', 'other@example.com', 'correct-horse')
-  await expect(directory.admitProvider('google', 'subject-1', 'other@example.com', 'Other')).rejects.toMatchObject({ code: 'conflict' })
+  expect(await directory.hasUsers()).toBe(false)
+  expect([...(await directory.visibleWorkspaces(['ws-legacy']))]).toEqual(['ws-legacy'])
+  const alice = await directory.admitProvider('google', 'g-1', 'alice@example.com', 'Alice')
+  expect(await directory.hasUsers()).toBe(true)
+  expect([...(await directory.visibleWorkspaces(['ws-legacy']))]).toEqual([])
+  await directory.activate(alice.id)
+  expect([...(await directory.visibleWorkspaces(['ws-legacy']))]).toEqual(['ws-legacy'])
+  await directory.noteWorkspace('ws-alice')
+  expect(await directory.visibleWorkspaces(['ws-legacy', 'ws-alice'])).toEqual(new Set(['ws-legacy', 'ws-alice']))
+  const bob = await directory.admitProvider('github', 'gh-2', 'bob@example.com', 'Bob')
+  await directory.activate(bob.id)
+  expect(await directory.visibleWorkspaces(['ws-legacy', 'ws-alice'])).toEqual(new Set())
+  await directory.noteWorkspace('ws-bob')
+  expect(await directory.visibleWorkspaces(['ws-legacy', 'ws-alice', 'ws-bob'])).toEqual(new Set(['ws-bob']))
+  // Bob explicitly attaching a shared directory does not revoke Alice's legacy ownership.
+  await directory.noteWorkspace('ws-legacy')
+  expect(await directory.visibleWorkspaces(['ws-legacy', 'ws-bob'])).toEqual(new Set(['ws-legacy', 'ws-bob']))
+  await directory.activate(alice.id)
+  expect(await directory.visibleWorkspaces(['ws-legacy', 'ws-alice', 'ws-bob'])).toEqual(new Set(['ws-legacy', 'ws-alice']))
 })
 
 it('keeps a local name and picture apart from the provider, and scopes sessions to the active person', async () => {

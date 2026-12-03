@@ -35,11 +35,13 @@ export async function apply(ctx: ClientContext): Promise<() => Promise<void>> {
     const store = createWorkspaceStore(scope.remote, randomRequestId)
     const access = scope.uiSpaceMemberAccess
     let lease: AbortSignal | undefined
+    let revision = -1
     const follow = (): void => {
-      const { signal } = access.getSnapshot()
-      const live = signal === undefined || signal.aborted ? undefined : signal
-      if (live === lease) return
+      const snapshot = access.getSnapshot()
+      const live = snapshot.signal === undefined || snapshot.signal.aborted ? undefined : snapshot.signal
+      if (live === lease && snapshot.revision === revision) return
       lease = live
+      revision = snapshot.revision
       void store.attach(live)
     }
     scope.effect(() => {

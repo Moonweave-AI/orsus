@@ -218,6 +218,35 @@ describe('UserQuestionService', () => {
     expect(p.ask).not.toHaveBeenCalled()
   })
 
+  it('routes a delegated child question to the live root agent when parentSession links to it', async () => {
+    const ctx = new Context()
+    await ctx.plugin(AgentRegistry)
+    await ctx.plugin(UserQuestionService)
+    const seenAgents: Array<Agent | undefined> = []
+    ctx.on('user-questions/request', (req) => {
+      seenAgents.push(req.agent)
+      return Promise.resolve({ answers: [{ id: 'confirm', selected: ['Yes'] }] })
+    })
+    const root = liveAgent('root-q')
+    const childSession = Session.create(SessionId('child-q'), [], {
+      ...root.session.header,
+      id: SessionId('child-q'),
+      parentSession: root.id,
+      origin: 'subagent',
+    })
+    const child = Object.assign(stubAgent('child-q', 1), { session: childSession })
+    ctx.agents.enter(root, undefined)
+    ctx.agents.enter(child, root)
+
+    const result = await ctx.userQuestions.ask({
+      questions: [{ id: 'confirm', question: 'Proceed?', options: [{ label: 'Yes' }] }],
+      agent: child,
+    })
+
+    expect(result).toEqual({ answers: [{ id: 'confirm', selected: ['Yes'] }] })
+    expect(seenAgents).toEqual([root])
+  })
+
   it('reaches the provider for a lineage-bearing session resumed as a runtime root', async () => {
     const ctx = new Context()
     await ctx.plugin(AgentRegistry)

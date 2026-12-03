@@ -1,8 +1,10 @@
 /** Peek sections: sub-tasks and relations. Comments and attachments belong to the areas that own those kinds. */
 
-import { useCallback, useEffect, useState } from 'react'
-import { ArrowDown, ArrowUp, ArrowUpFromLine, Check, Link2, Paperclip, Play, Plus, ShieldAlert, Square, Trash2, TriangleAlert } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { ArrowDown, ArrowUp, ArrowUpFromLine, ArrowUpRight, AtSign, Check, FileText, Image as ImageIcon, Link2, Paperclip, Pencil, Play, Plus, RotateCcw, Send, ShieldAlert, Square, Trash2, TriangleAlert, Undo2 } from 'lucide-react'
 import { QuietField, lab } from '@moonweaveai/dsh-client-ui-primitives'
+import type { ActivityEntry, EntityId } from '@moonweaveai/dsh-experimental-workspace-domain/types'
+import { entryText, useAgo } from './Activity.tsx'
 import { statusLabel } from './cells.tsx'
 import { StatusIcon, Who } from './parts.tsx'
 import { actions, useDo, useName, usePersonOf, useT, useWork, type Task } from './model.tsx'
@@ -10,6 +12,11 @@ import { G } from './icons.tsx'
 import css from './projects.module.css'
 
 const { cx } = lab
+const MAX_ATTACH = 25 * 1024 * 1024
+const isLink = (name: string): boolean => /^https?:\/\//i.test(name)
+const kb = (n: number): string => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`)
+
+interface RunPageEntry { readonly docId?: string; readonly title: string; readonly access: 'read' | 'edit' }
 
 /**
  * Sub-tasks: add (Enter keeps adding), rename inline, tick, reorder, delete with Undo, and promote to a task.
@@ -160,39 +167,233 @@ export function RelationsEditor({ task, all, onPatch, onOpen }: {
 }
 
 /**
- * Agent run card for a task assigned to an agent: shows running state or starts a run.
+ * Agent run card for a task assigned to an agent: scoped page access, autonomy notice, run lifecycle, and review outcome.
  * @param props.task - the task.
+ * @param props.onPatch - updates task fields (e.g. moving status to `progress`, `done`, or `review`).
+ * @param props.openDoc - opens a referenced document by id or title.
  * @returns the run card or null when unassigned to an agent and no runs exist.
  */
-export function TaskRunCard({ task }: { task: Task }) {
+export function TaskRunCard({ task, onPatch, openDoc }: {
+  task: Task
+  onPatch?: (p: Partial<Task>) => void
+  openDoc?: ((ref: string) => void) | undefined
+}) {
   const t = useT(); const work = useWork(); const d = useDo(); const personOf = usePersonOf(); const name = useName()
+  const push = lab.useLabToast()
+  const openDocHandler = openDoc ?? work.openDoc
   const assignee = personOf(task.assignee)
   const taskRuns = work.runs.filter(run => run.task === task.id)
   const active = taskRuns.find(run => run.status === 'running')
-  if (assignee?.kind !== 'agent' && taskRuns.length === 0) return null
-  const agent = active === undefined ? assignee : personOf(active.agent)
+  const latestRun = taskRuns.toSorted((a, b) => b.startedAt - a.startedAt)[0]
+  const resolvedSessionId = active?.session ?? latestRun?.session ?? task.sessionId
+  const [narrowed, setNarrowed] = useState(false)
+  const [elapsed, setElapsed] = useState(0)
+  useEffect(() => { setNarrowed(false) }, [task.id])
+  useEffect(() => {
+    if (active === undefined) { setElapsed(0); return }
+    const update = (): void => { setElapsed(Math.max(0, Math.floor((Date.now() - active.startedAt) / 1000))) }
+    update()
+    const timer = window.setInterval(update, 1000)
+    return () => { window.clearInterval(timer) }
+  }, [active])
+  const hasAgent = assignee?.kind === 'agent' || active !== undefined || latestRun !== undefined
+  if (!hasAgent && resolvedSessionId === undefined) return null
+  if (active === undefined && task.status === 'canceled' && latestRun === undefined && resolvedSessionId === undefined) return null
+  const agentId = active?.agent ?? latestRun?.agent ?? task.assignee
+  const agent = personOf(agentId)
+  const agentName = name(agent)
+  const mmss = `${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, '0')}`
+  const docPages: RunPageEntry[] = agentId === null ? [] : work.docs.flatMap((doc) => {
+    const share = doc.shares.find(s => s.person === agentId)
+    if (share === undefined) return []
+    return [{ docId: doc.id, title: doc.title, access: share.role === 'edit' ? 'edit' : 'read' }]
+  })
+  const pages: RunPageEntry[] = narrowed ? docPages.map(page => ({ ...page, access: 'read' })) : docPages
+  const readable = pages.filter(page => page.access === 'read')
+  const editable = pages.filter(page => page.access === 'edit')
+  const openSession = (overrides?: { readonly runId?: string | undefined; readonly sessionId?: string | undefined }): void => {
+    const sessionId = overrides?.sessionId ?? resolvedSessionId
+    const runId = overrides?.runId ?? active?.id ?? latestRun?.id
+    void work.openTaskSession?.({
+      agent: agent?.id ?? agentId ?? undefined,
+      task: task.id,
+      project: task.project,
+      title: task.title[0],
+      ...(runId === undefined ? {} : { runId }),
+      ...(sessionId === undefined ? {} : { sessionId }),
+    })
+  }
+  const canOpenSession = resolvedSessionId !== undefined || agentId !== null
+  const start = (): void => {
+    const runTitle = `${task.id}: ${task.title[0]}`
+    const runInput = { agent: agent?.id ?? agentId ?? undefined, task: task.id, project: task.project, title: runTitle }
+    void d.act(() => actions.startRun(runInput), {
+      ok: t('runStarted'),
+      onOk: (result) => {
+        const value = result.value
+        const sessionId = value !== null && typeof value === 'object' && 'session' in value && typeof (value as { session?: unknown }).session === 'string'
+          ? (value as { session: string }).session
+          : undefined
+        const runId = value !== null && typeof value === 'object' && 'id' in value && typeof (value as { id?: unknown }).id === 'string'
+          ? (value as { id: string }).id
+          : undefined
+        openSession({ ...(runId === undefined ? {} : { runId }), ...(sessionId === undefined ? {} : { sessionId }) })
+      },
+    })
+    if (task.status === 'todo' || task.status === 'backlog') onPatch?.({ status: 'progress' })
+  }
+  const narrow = (): void => {
+    const editableDocs = docPages.filter((page): page is RunPageEntry & { readonly docId: string } => page.access === 'edit' && page.docId !== undefined)
+    if (agentId === null || editableDocs.length === 0) return
+    void Promise.all(
+      editableDocs.map(page => d.act(() => actions.shareDoc({ doc: page.docId, who: agentId, role: 'view' }))),
+    ).then((results) => {
+      if (results.every(res => res.ok)) {
+        setNarrowed(true)
+        push({ v: 'success', title: t('accessNarrowed') })
+      }
+    })
+  }
+  if (active === undefined && task.status === 'review' && hasAgent) {
+    return (
+      <section className={css['pj-run']} data-state="review" aria-label={t('runOutcome')}>
+        <div className={css['pj-run-h']}>
+          <Who id={agentId} size={28} live />
+          <div className={cx(css['col'], css['grow'])} style={{ minWidth: 0 }}>
+            <span className={cx(css['t-ui'], css['c1'], css['trunc'])}>{t('runOutcome')}</span>
+            <span className={cx(css['t-caption'], css['c3'], css['trunc'])}>
+              {latestRun?.sessionTitle !== undefined ? `${agentName} · ${latestRun.sessionTitle}` : agentName}
+            </span>
+          </div>
+          {agent?.model !== undefined && <lab.Badge v="outline">{agent.model}</lab.Badge>}
+        </div>
+        <div className={css['pj-run-f']}>
+          <lab.Button size="sm" v="primary" icon={Check} onClick={() => { onPatch?.({ status: 'done' }); push({ v: 'success', title: t('acceptedTask', { p1: task.id }) }) }}>{t('accept')}</lab.Button>
+          <lab.Button size="sm" v="secondary" icon={RotateCcw} onClick={() => { onPatch?.({ status: 'progress' }); start() }}>{t('requestRework')}</lab.Button>
+          <lab.Button size="sm" v="ghost" onClick={() => { onPatch?.({ status: 'review' }) }}>{t('reopenReview')}</lab.Button>
+          {canOpenSession && (
+            <lab.Button size="sm" v="ghost" icon={ArrowUpRight} onClick={() => { openSession() }}>{t('openSession')}</lab.Button>
+          )}
+        </div>
+      </section>
+    )
+  }
+  if (active === undefined && (task.status === 'done' || task.status === 'canceled')) {
+    return (
+      <section className={css['pj-run']} data-state={task.status} aria-label={t('agentRun')}>
+        <div className={css['pj-run-h']}>
+          <Who id={agentId} size={28} live />
+          <div className={cx(css['col'], css['grow'])} style={{ minWidth: 0 }}>
+            <span className={cx(css['t-ui'], css['c1'], css['trunc'])}>{t('agentRun')}</span>
+            <span className={cx(css['t-caption'], css['c3'], css['trunc'])}>{latestRun?.sessionTitle ?? latestRun?.title[0] ?? agentName}</span>
+          </div>
+          {agent?.model !== undefined && <lab.Badge v="outline">{agent.model}</lab.Badge>}
+        </div>
+        {canOpenSession && (
+          <div className={css['pj-run-f']} style={{ paddingTop: 8 }}>
+            <lab.Button size="sm" v="ghost" icon={ArrowUpRight} onClick={() => { openSession() }}>{t('openSession')}</lab.Button>
+          </div>
+        )}
+      </section>
+    )
+  }
   return (
-    <div style={{ marginTop: 12, padding: '10px 12px', borderRadius: 'var(--dsw-radius-8)', background: 'var(--dsw-bg-sunken)', boxShadow: 'inset 0 0 0 1px var(--dsw-border-subtle)', display: 'flex', alignItems: 'center', gap: 10 }}>
-      <Who id={active === undefined ? task.assignee : active.agent} size={22} />
-      <div className={cx(css['col'], css['grow'])} style={{ minWidth: 0 }}>
-        <span className={cx(css['t-ui'], css['c1'], css['trunc'])}>{active === undefined ? t('startARunWithP1', { p1: name(agent) }) : active.title[0]}</span>
-        <span className={cx(css['t-caption'], css['c3'])}>{active === undefined ? t('p1StartsOnlyAfterYou', { p1: name(agent) }) : t('runRunning')}</span>
+    <section className={css['pj-run']} data-state={active === undefined ? (latestRun?.status === 'stopped' ? 'stopped' : 'idle') : 'running'} aria-label={t('agentRun')}>
+      <div className={css['pj-run-h']}>
+        <Who id={agentId} size={28} live />
+        <div className={cx(css['col'], css['grow'])} style={{ minWidth: 0 }}>
+          <span className={cx(css['t-ui'], css['c1'], css['trunc'])}>
+            {active === undefined ? t('runThisTaskWith', { p1: agentName }) : t('runIsWorkingTime', { p1: agentName, p2: mmss })}
+          </span>
+          <span className={cx(css['t-caption'], css['c3'], css['trunc'])}>
+            {active === undefined
+              ? (latestRun?.sessionTitle ?? (pages.length > 0 ? t('runStartsPages') : t('runStartsSession')))
+              : (active.sessionTitle ?? active.title[0])}
+          </span>
+        </div>
+        {agent?.model !== undefined && <lab.Badge v="outline">{agent.model}</lab.Badge>}
       </div>
-      {active === undefined
-        ? <lab.Button size="xs" v="primary" icon={Play} onClick={() => { void d.act(() => actions.startRun({ agent: agent?.id, task: task.id, project: task.project }), { ok: t('runStarted') }) }}>{t('startRun')}</lab.Button>
-        : <lab.Button size="xs" v="danger" icon={Square} onClick={() => { void d.act(() => actions.stopRun({ id: active.id }), { ok: t('runStoppedToast') }) }}>{t('stopRun')}</lab.Button>}
+      {active === undefined ? (
+        <>
+          {readable.length > 0 && (
+            <>
+              <div className={css['pj-run-g']}><span className={cx(css['t-caption-m'], css['c3'])}>{t('canRead')}</span><span className={cx(css['t-caption'], css['c3'], css['tnum'])}>{readable.length}</span></div>
+              {readable.map(page => <button key={`r-${page.docId ?? page.title}`} type="button" className={css['pj-run-row']} onClick={() => { openDocHandler?.(page.docId ?? page.title) }}><FileText size={14} /><span className={cx(css['t-ui-reg'], css['c1'], css['trunc'], css['grow'])}>{page.title}</span><lab.Badge>{t('readOnlyBadge')}</lab.Badge></button>)}
+            </>
+          )}
+          {editable.length > 0 && (
+            <>
+              <div className={css['pj-run-g']}><span className={cx(css['t-caption-m'], css['c3'])}>{t('canEdit')}</span><span className={cx(css['t-caption'], css['c3'], css['tnum'])}>{editable.length}</span></div>
+              {editable.map(page => <button key={`e-${page.docId ?? page.title}`} type="button" className={css['pj-run-row']} onClick={() => { openDocHandler?.(page.docId ?? page.title) }}><FileText size={14} /><span className={cx(css['t-ui-reg'], css['c1'], css['trunc'], css['grow'])}>{page.title}</span><lab.Badge v="accent"><Pencil size={11} strokeWidth={1.75} />{t('canEdit')}</lab.Badge></button>)}
+            </>
+          )}
+          {agent?.autonomy !== 'full' && (
+            <div className={cx(css['pj-run-note'], css['t-caption'])}><ShieldAlert size={12} strokeWidth={1.75} />{t('sensitiveActionsAskYou')}</div>
+          )}
+          <div className={css['pj-run-f']}>
+            <lab.Button size="sm" v="secondary" icon={Play} kbd="⌘↵" onClick={start}>{t('startRun')}</lab.Button>
+            {canOpenSession && (
+              <lab.Button size="sm" v="ghost" icon={ArrowUpRight} onClick={() => { openSession() }}>{t('openSession')}</lab.Button>
+            )}
+            {editable.length > 0 && <lab.Button size="sm" v="ghost" onClick={narrow}>{t('narrowAccess')}</lab.Button>}
+          </div>
+        </>
+      ) : (
+        <div className={css['pj-run-f']} style={{ paddingTop: 8 }}>
+          <lab.Button size="sm" v="secondary" icon={Square} onClick={() => { void d.act(() => actions.stopRun({ id: active.id }), { ok: t('runStoppedToast') }) }}>{t('stop')}</lab.Button>
+          {canOpenSession && (
+            <lab.Button size="sm" v="ghost" icon={ArrowUpRight} onClick={() => { openSession() }}>{t('openSession')}</lab.Button>
+          )}
+        </div>
+      )}
+    </section>
+  )
+}
+
+/**
+ * Notice shown when another actor (such as an agent) modified this task while the peek is open.
+ * @param props.task - the task.
+ * @param props.seen - revision the viewer has already acknowledged.
+ * @param props.onSeen - acknowledges the current revision.
+ * @returns the notice banner or null.
+ */
+export function ChangeNotice({ task, seen, onSeen }: { task: Task; seen: number; onSeen: () => void }) {
+  const t = useT(); const work = useWork(); const name = useName(); const personOf = usePersonOf()
+  const [entry, setEntry] = useState<ActivityEntry | null>(null)
+  const rev = task.rev ?? 0
+  useEffect(() => {
+    if (rev <= seen) { setEntry(null); return }
+    let live = true
+    void work.activity({ entityId: task.id as EntityId, limit: 10 }).then((res) => {
+      if (!live || !res.ok) return
+      const match = res.value.items.find(item => item.actor.id !== work.actor && item.result === 'applied')
+      setEntry(match ?? null)
+    })
+    return () => { live = false }
+  }, [rev, seen, task.id, work])
+  if (entry === null || rev <= seen) return null
+  const who = name(personOf(entry.actor.id)) || entry.actor.id
+  return (
+    <div className={css['pj-notice']} role="status">
+      <Who id={entry.actor.id} size={16} />
+      <span>{t('changeNoticeText', { who, what: entryText(t, entry) })}</span>
+      <span className={css['grow']} />
+      {entry.undoable && <lab.Button size="xs" v="ghost" icon={Undo2} onClick={() => { void work.undo(entry.id); onSeen() }}>{t('undoChange')}</lab.Button>}
+      <lab.Button size="xs" v="ghost" onClick={onSeen}>{t('dismiss')}</lab.Button>
     </div>
   )
 }
 
 /**
- * Task comments section backed by the workspace `comment` kind.
+ * Task comments and activity section backed by the workspace `comment` kind.
  * @param props.task - the task.
- * @returns the comments section.
+ * @returns the activity and comments section.
  */
 export function TaskComments({ task }: { task: Task }) {
-  const t = useT(); const work = useWork(); const d = useDo(); const personOf = usePersonOf(); const name = useName()
+  const t = useT(); const work = useWork(); const d = useDo(); const personOf = usePersonOf(); const name = useName(); const ago = useAgo()
   const [draft, setDraft] = useState('')
+  const [editing, setEditing] = useState<string | null>(null)
+  const [now] = useState(() => Date.now())
   const items = work.comments.filter(comment => comment.on.kind === 'task' && comment.on.id === task.id)
   const submit = (): void => {
     const text = draft.trim()
@@ -202,32 +403,70 @@ export function TaskComments({ task }: { task: Task }) {
   }
   return (
     <>
-      <div className={cx(css['pj-sh'], css['row'], css['gap2'])}>
-        <h3 className={cx(css['t-ui'], css['c1'], css['grow'])}>{t('comments')}{items.length > 0 && <span className={cx(css['c3'], css['tnum'])} style={{ marginLeft: 8, fontWeight: 400 }}>{items.length}</span>}</h3>
-      </div>
-      {items.length === 0 && <p className={cx(css['t-ui-reg'], css['c3'])}>{t('noCommentsYet')}</p>}
-      {items.map(comment => (
-        <div key={comment.id} className={css['pj-rel']} style={{ alignItems: 'flex-start', padding: '6px 0' }}>
-          <Who id={comment.by} size={20} />
-          <div className={cx(css['col'], css['grow'])} style={{ minWidth: 0, gap: 2 }}>
-            <div className={cx(css['row'], css['gap2'])}>
-              <span className={cx(css['t-caption'], css['c2'])}>{name(personOf(comment.by))}</span>
-              {comment.resolved === true && <lab.Badge>{t('resolved')}</lab.Badge>}
-            </div>
-            <span className={cx(css['t-ui-reg'], css['c1'])}>{comment.text}</span>
-          </div>
-          <lab.IconButton icon={Check} size="xs" label={comment.resolved === true ? t('reopen') : t('resolve')}
-            onClick={() => { void d.act(() => actions.resolveComment({ id: comment.id, resolved: comment.resolved !== true })) }} />
-          <lab.IconButton icon={Trash2} size="xs" label={t('delete')}
-            onClick={() => { void d.act(() => actions.deleteComment({ id: comment.id })) }} />
-        </div>
-      ))}
-      <div className={cx(css['row'], css['gap2'])} style={{ marginTop: 8 }}>
+      <h3 className={cx(css['pj-sh'], css['t-ui'], css['c1'])}>
+        {t('activity')}
+        {items.length > 0 && <span className={cx(css['c3'], css['tnum'])} style={{ marginLeft: 8, fontWeight: 400 }}>{t('commentCount', { length: items.length })}</span>}
+      </h3>
+      <ol className={css['pj-act']}>
+        {[...items].reverse().map((comment) => {
+          const author = personOf(comment.by)
+          const authorName = name(author)
+          const mine = comment.by === work.actor
+          const mins = Math.max(0, Math.round((now - comment.at) / 60_000))
+          return (
+            <li key={comment.id} data-comment="true">
+              <Who id={comment.by} size={20} />
+              <div className={cx(css['col'], css['grow'])} style={{ minWidth: 0 }}>
+                <span className={cx(css['t-ui-reg'], css['c2'])}>
+                  <b className={css['c1']} style={{ fontWeight: 500 }}>{authorName}</b>
+                  {author?.kind === 'agent' && <> <lab.Badge>{t('agent2')}</lab.Badge></>}
+                  <span className={cx(css['c3'], css['tnum'])}> · {ago(mins)}{comment.edited === true ? ` · ${t('edited')}` : ''}</span>
+                  {comment.resolved === true && <> <lab.Badge>{t('resolved')}</lab.Badge></>}
+                </span>
+                <lab.InlineText
+                  as="p"
+                  multiline
+                  className={cx(css['pj-cmt'], css['t-ui-reg'], css['c1'])}
+                  value={comment.text}
+                  readOnly={!mine}
+                  autoFocus={editing === comment.id}
+                  ariaLabel={t('commentBy', { p1: authorName })}
+                  onCommit={(value) => {
+                    setEditing(null)
+                    const clean = value.trim()
+                    if (clean !== '' && clean !== comment.text) void d.act(() => actions.editComment({ id: comment.id, text: clean }))
+                  }}
+                />
+              </div>
+              <lab.Menu align="end" label={t('commentActions')}
+                trigger={({ ref, onClick }) => <lab.IconButton ref={ref} icon={G.more} size="xs" label={t('commentActions')} onClick={onClick} />}
+                items={[
+                  ...(mine ? [{ id: 'edit', label: t('edit2'), icon: Pencil, onSelect: () => { setEditing(comment.id) } }] : []),
+                  { id: 'del', label: t('deleteComment'), icon: Trash2, danger: true, onSelect: () => { void d.act(() => actions.deleteComment({ id: comment.id }), { ok: t('commentDeleted') }) } },
+                ]} />
+            </li>
+          )
+        })}
+        {items.length === 0 && <li className={cx(css['t-ui-reg'], css['c3'])}>{t('noCommentsYet')}</li>}
+      </ol>
+      <form className={css['pj-compose']} onSubmit={(e) => { e.preventDefault(); submit() }}>
         <span style={{ flex: 1, display: 'flex' }} onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); submit() } }}>
-          <QuietField size="sm" value={draft} label={t('addComment')} placeholder={t('commentPlaceholder')} onChange={setDraft} />
+          <QuietField size="sm" value={draft} label={t('addComment')} placeholder={t('leaveACommentToMention')} onChange={setDraft} />
         </span>
-        <lab.Button size="xs" disabled={draft.trim() === ''} onClick={submit}>{t('addComment')}</lab.Button>
-      </div>
+        <lab.Picker<string>
+          value={[]}
+          onChange={(v) => {
+            const picked = v[0]
+            const person = picked === undefined ? undefined : personOf(picked)
+            if (person !== undefined) setDraft(prev => `${prev}${prev !== '' && !prev.endsWith(' ') ? ' ' : ''}@${person.name[1]} `)
+          }}
+          width={220}
+          ariaLabel={t('mention')}
+          options={work.people.map(person => ({ id: person.id, label: name(person), sub: person.kind === 'agent' ? t('agent2') : t('member'), art: <Who id={person.id} size={16} /> }))}
+          trigger={({ ref, onClick }) => <lab.IconButton ref={ref} icon={AtSign} size="xs" label={t('mentionPersonOrAgent')} onClick={onClick} />}
+        />
+        <lab.IconButton icon={Send} size="xs" label={t('sendComment')} disabled={draft.trim() === ''} onClick={submit} />
+      </form>
     </>
   )
 }
@@ -238,38 +477,69 @@ export function TaskComments({ task }: { task: Task }) {
  * @returns the attachments section.
  */
 export function TaskAttachments({ task }: { task: Task }) {
-  const t = useT(); const work = useWork(); const d = useDo()
-  const [adding, setAdding] = useState(false)
-  const [fileName, setFileName] = useState('')
+  const t = useT(); const work = useWork(); const d = useDo(); const personOf = usePersonOf(); const name = useName()
+  const fileInput = useRef<HTMLInputElement>(null)
+  const [linkDraft, setLinkDraft] = useState<string | null>(null)
+  const [err, setErr] = useState('')
+  const [over, setOver] = useState(false)
   const items = work.attachments.filter(att => att.on.kind === 'task' && att.on.id === task.id)
-  const submit = (): void => {
-    const clean = fileName.trim()
-    if (clean === '') { setAdding(false); return }
-    setFileName(''); setAdding(false)
+  const ingest = (files: FileList | File[]): void => {
+    for (const file of Array.from(files)) {
+      if (file.size > MAX_ATTACH) { setErr(`${file.name}: ${t('fileTooLarge')}`); return }
+      void d.act(() => actions.addAttachment({ on: { kind: 'task', id: task.id }, name: file.name, size: file.size }))
+    }
+    setErr('')
+  }
+  const addLink = (): void => {
+    const clean = (linkDraft ?? '').trim()
+    if (clean === '') { setLinkDraft(null); return }
+    if (!/^https?:\/\/[^\s]+\.[^\s]+/i.test(clean)) { setErr(t('invalidLink')); return }
+    setLinkDraft(null); setErr('')
     void d.act(() => actions.addAttachment({ on: { kind: 'task', id: task.id }, name: clean, size: 0 }))
   }
   return (
-    <>
+    <div
+      className={css['pj-att']}
+      data-over={over || undefined}
+      onDragOver={(e) => { e.preventDefault(); setOver(true) }}
+      onDragLeave={() => { setOver(false) }}
+      onDrop={(e) => { e.preventDefault(); setOver(false); ingest(e.dataTransfer.files) }}
+    >
       <div className={cx(css['pj-sh'], css['row'], css['gap2'])}>
         <h3 className={cx(css['t-ui'], css['c1'], css['grow'])}>{t('attachments')}{items.length > 0 && <span className={cx(css['c3'], css['tnum'])} style={{ marginLeft: 8, fontWeight: 400 }}>{items.length}</span>}</h3>
-        <lab.IconButton icon={G.plus} size="xs" label={t('addAttachment')} onClick={() => { setAdding(true) }} />
+        <lab.Menu align="end" label={t('addAttachment')}
+          trigger={({ ref, onClick }) => <button ref={ref} type="button" className={css['pj-plain']} aria-label={t('addAttachment')} onClick={onClick}><Plus size={12} />{t('add')}</button>}
+          items={[
+            { id: 'file', label: t('uploadFile'), icon: Paperclip, onSelect: () => { fileInput.current?.click() } },
+            { id: 'link', label: t('addLink'), icon: Link2, onSelect: () => { setLinkDraft('') } },
+          ]} />
+        <input ref={fileInput} type="file" multiple hidden onChange={(e) => { if (e.target.files !== null) ingest(e.target.files); e.target.value = '' }} />
       </div>
-      {items.map(att => (
-        <div key={att.id} className={css['pj-rel']}>
-          <Paperclip size={14} />
-          <span className={cx(css['t-ui-reg'], css['c1'], css['trunc'], css['grow'])}>{att.name}</span>
-          <lab.IconButton icon={Trash2} size="xs" label={t('delete')} onClick={() => { void d.act(() => actions.deleteAttachment({ id: att.id })) }} />
-        </div>
-      ))}
-      {adding && (
-        <div className={cx(css['row'], css['gap2'])} style={{ marginTop: 6 }}>
-          <span style={{ flex: 1, display: 'flex' }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); submit() } else if (e.key === 'Escape') { setAdding(false); setFileName('') } }}>
-            <QuietField autoFocus size="sm" value={fileName} label={t('addAttachment')} placeholder={t('attachmentNamePlaceholder')} onChange={setFileName} />
+      {linkDraft !== null && (
+        <div className={css['pj-subrow']}>
+          <Link2 size={14} />
+          <span style={{ flex: 1, display: 'flex' }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addLink() } else if (e.key === 'Escape') { e.stopPropagation(); setLinkDraft(null); setErr('') } }}>
+            <QuietField autoFocus size="sm" value={linkDraft} label={t('link')} placeholder={t('linkPlaceholder')} onChange={(v) => { setLinkDraft(v); setErr('') }} />
           </span>
-          <lab.Button size="xs" disabled={fileName.trim() === ''} onClick={submit}>{t('add')}</lab.Button>
+          <lab.Button size="xs" v="secondary" onClick={addLink}>{t('add')}</lab.Button>
         </div>
       )}
-      {items.length === 0 && !adding && <p className={cx(css['t-ui-reg'], css['c3'])}>{t('noAttachmentsYet')}</p>}
-    </>
+      {err !== '' && <p className={cx(css['t-caption'], css['pj-perr'])} role="alert"><TriangleAlert size={12} />{err}</p>}
+      {items.map((att) => {
+        const link = isLink(att.name)
+        const Icon = link ? Link2 : /\.(png|jpe?g|gif|webp|svg)$/i.test(att.name) ? ImageIcon : FileText
+        const uploader = name(personOf(att.by))
+        return (
+          <div key={att.id} className={css['pj-subrow']}>
+            <Icon size={14} />
+            <span className={cx(css['t-ui-reg'], css['c1'], css['trunc'], css['grow'])} title={att.name}>{link ? att.name.replace(/^https?:\/\//i, '') : att.name}</span>
+            <span className={cx(css['t-caption'], css['c3'], css['tnum'])}>{link ? t('link') : kb(att.size)}</span>
+            <span className={cx(css['t-caption'], css['c3'], css['row'], css['gap1'])} title={uploader}><Who id={att.by} size={14} /></span>
+            <lab.IconButton icon={G.x} size="xs" label={`${t('removeAttachment')} ${att.name}`} onClick={() => { void d.act(() => actions.deleteAttachment({ id: att.id }), { ok: t('removedAttachment', { p1: att.name }) }) }} />
+          </div>
+        )
+      })}
+      {items.length === 0 && linkDraft === null && <p className={cx(css['t-ui-reg'], css['c3'])}>{over ? t('dropToUpload') : t('dropOrAddFiles')}</p>}
+    </div>
   )
 }

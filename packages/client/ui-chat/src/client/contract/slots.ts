@@ -59,6 +59,16 @@ export interface AssistantIdentityOwnerProps {
   readonly seq: number
   /** Previous visible assistant sequence in the loaded history, independent of grouping and virtualization. */
   readonly previousSeq?: number | undefined
+  /** Previous visible assistant sequence within the same turn; undefined for the first assistant row of each turn. */
+  readonly turnPreviousSeq?: number | undefined
+  /** Turn number this assistant header belongs to. */
+  readonly turn?: number | undefined
+  /** Epoch millisecond timestamp for the turn header clock. */
+  readonly time?: number | undefined
+  /** True only when this row belongs to the currently executing turn. */
+  readonly isCurrentActiveTurn?: boolean | undefined
+  /** Optional model display label for the turn header badge. */
+  readonly model?: string | undefined
 }
 
 /** Owner currency of the completed-Turn extension chain. */

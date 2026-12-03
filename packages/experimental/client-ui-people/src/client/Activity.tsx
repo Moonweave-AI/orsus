@@ -14,6 +14,10 @@ export interface ActivityProps {
   readonly t: PeopleT
   readonly commands: OrgController
   readonly people: readonly PersonEntity[]
+  /** Active BCP 47 locale for relative timestamps. */
+  readonly locale?: string | undefined
+  /** Open the Inbox panel to decide a pending approval. */
+  readonly openInbox?: (() => void) | undefined
   /** Limit the log to one entity; absent reads the organization's whole log. */
   readonly entityId?: string
   /** Rows only, without the empty and error surfaces, as the agent profile shows them. */
@@ -30,21 +34,24 @@ export function activityText(t: PeopleT, entry: ActivityEntry): string {
   const key = `act.${entry.text.key.replace(/^people\./, '')}` as PeopleKey
   const params = Object.fromEntries(Object.entries(entry.text.params ?? {}).map(([name, value]) => [name, String(value)]))
   const text = t(key, params)
-  return text === key ? entry.op : text
+  if (text !== key) return text
+  const opKey = `act.op.${entry.op}` as PeopleKey
+  const opText = t(opKey, params)
+  return opText === opKey ? entry.op : opText
 }
-
-const AGO = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' })
 
 /**
  * Describe a time relative to now.
  * @param at - epoch milliseconds.
+ * @param locale - optional BCP 47 locale.
  * @returns for example "2 hours ago".
  */
-export function ago(at: number): string {
+export function ago(at: number, locale?: string): string {
+  const formatter = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' })
   const minutes = Math.round((at - Date.now()) / 60_000)
-  if (Math.abs(minutes) < 60) return AGO.format(minutes, 'minute')
-  if (Math.abs(minutes) < 1440) return AGO.format(Math.round(minutes / 60), 'hour')
-  return AGO.format(Math.round(minutes / 1440), 'day')
+  if (Math.abs(minutes) < 60) return formatter.format(minutes, 'minute')
+  if (Math.abs(minutes) < 1440) return formatter.format(Math.round(minutes / 60), 'hour')
+  return formatter.format(Math.round(minutes / 1440), 'day')
 }
 
 /**
@@ -52,7 +59,7 @@ export function ago(at: number): string {
  * @param props - copy, commands, the people for actor names, and the optional entity.
  * @returns the log.
  */
-export function Activity({ t, commands, people, entityId, compact = false }: ActivityProps): ReactNode {
+export function Activity({ t, commands, people, locale, openInbox, entityId, compact = false }: ActivityProps): ReactNode {
   const [rows, setRows] = useState<readonly ActivityEntry[]>([])
   const [more, setMore] = useState<string | null>(null)
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading')
@@ -67,9 +74,9 @@ export function Activity({ t, commands, people, entityId, compact = false }: Act
   useEffect(() => { setState('loading'); load() }, [load])
   const [filter, setFilter] = useState<'all' | 'pending' | 'agents'>('all')
   const shown = rows.filter(entry => filter === 'all' || (filter === 'pending' ? entry.result === 'pending' : entry.actor.kind === 'agent'))
-  const actor = (entry: ActivityEntry): { readonly name: string; readonly kind: 'human' | 'agent' } => {
+  const actor = (entry: ActivityEntry): { readonly id: string; readonly name: string; readonly kind: 'human' | 'agent' } => {
     const person = people.find(item => item.id === entry.actor.id)
-    return { name: person?.name ?? (entry.actor.kind === 'system' ? t('act.system') : entry.actor.id), kind: entry.actor.kind === 'agent' ? 'agent' : 'human' }
+    return { id: entry.actor.id, name: person?.name ?? (entry.actor.kind === 'system' ? t('act.system') : entry.actor.id), kind: entry.actor.kind === 'agent' ? 'agent' : 'human' }
   }
   if (state === 'loading') return <div className={css.list} aria-busy="true" aria-label={t('loading.activity')}>{[0, 1, 2, 3].map(row => <Skeleton key={row} h={40} r={8} />)}</div>
   if (state === 'error') return compact ? <p className={css.caption}>{t('activity.error')}</p> : <ErrorState title={t('activity.error')} desc={t('error.desc')} retryLabel={t('retry')} onRetry={() => { setState('loading'); load() }} />
@@ -85,10 +92,17 @@ export function Activity({ t, commands, people, entityId, compact = false }: Act
         const who = actor(entry)
         return (
           <div key={entry.id} className={css.arow}>
-            <Avatar kind={who.kind} name={who.name} size={20} />
+            {who.kind === 'agent' ? <lab.AgentAvatar agentId={who.id} name={who.name} size={20} /> : <Avatar kind="human" name={who.name} size={20} />}
             <span className={`${css.sub} ${css.grow} ${css.trunc}`}><span className={css.name}>{who.name}</span> {activityText(t, entry)}</span>
+            {entry.actor.kind === 'agent' && <Badge>{t('activity.agentChange')}</Badge>}
             {entry.result !== 'applied' && <Badge v={entry.result === 'pending' ? 'warning' : 'outline'}>{t(`activity.${entry.result}`)}</Badge>}
-            <span className={css.caption}>{ago(entry.at)}</span>
+            {entry.result === 'pending' && openInbox !== undefined && (
+              <button type="button" className={`${css.linkBtn} ${css.caption}`} onClick={openInbox}>{t('activity.decideInInbox')}</button>
+            )}
+            {entry.undoable && entry.result === 'applied' && (
+              <Button size="xs" v="ghost" onClick={() => { void commands.undo(entry.id).then((outcome) => { if (outcome.ok) load() }) }}>{t('undo')}</Button>
+            )}
+            <span className={css.caption}>{ago(entry.at, locale)}</span>
           </div>
         )
       })}

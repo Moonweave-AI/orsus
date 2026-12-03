@@ -294,7 +294,9 @@ function HarnessChatFlow({ standard, owner, hookContext, renderSlot }: {
   return <ChatFlow {...shared} {...owner} {...hooks} renderSlot={renderSlot} />
 }
 
-function HarnessChatNode({ standard, owner, hookContext, usePerformanceUsage, toolOwners, fallback, renderAssistantSlot }: {
+function HarnessChatNode({
+  standard, owner, hookContext, usePerformanceUsage, toolOwners, fallback, renderAssistantSlot, renderTurnProcessSlot,
+}: {
   readonly standard: HarnessStandardProps
   readonly owner: RoutedChatNodeOwner
   readonly hookContext: ChatNodeHookContext
@@ -302,6 +304,7 @@ function HarnessChatNode({ standard, owner, hookContext, usePerformanceUsage, to
   readonly toolOwners: ToolOwner[]
   readonly fallback: React.ReactNode
   readonly renderAssistantSlot: React.ComponentProps<typeof AssistantNodeView>['renderSlot']
+  readonly renderTurnProcessSlot: React.ComponentProps<typeof TurnProcessNodeView>['renderSlot']
 }) {
   const hooks = useMemo(() => ({
     useTurnData: CHAT_NODE_INJECT.hooks.turnData(standard, hookContext),
@@ -332,7 +335,7 @@ function HarnessChatNode({ standard, owner, hookContext, usePerformanceUsage, to
     case 'turn-max-tokens':
       return <TurnMaxTokensNodeView {...nodeProps} node={owner.node} />
     case 'turn-process':
-      return <TurnProcessNodeView {...nodeProps} node={owner.node} />
+      return <TurnProcessNodeView {...nodeProps} node={owner.node} renderSlot={renderTurnProcessSlot} />
     case 'system-prompt':
       return <SystemPromptNodeView {...nodeProps} node={owner.node} />
     case 'turn-tail':
@@ -431,13 +434,15 @@ function makeHarness(
     return imageSlotOverride?.(owner) ?? options?.fallback ?? null
   }
   const renderAssistantSlot: React.ComponentProps<typeof AssistantNodeView>['renderSlot'] = (name, owner, options) =>
-    name === 'conversation.chat.message.images' ? renderImages(name, owner, options)
-      : name === 'conversation.chat.assistant.identity' ? options?.fallback ?? null : renderReasoningSlot(name, owner, options)
+    name === 'conversation.chat.message.images' ? renderImages(name, owner, options) : renderReasoningSlot(name, owner, options)
+  const renderTurnProcessSlot: React.ComponentProps<typeof TurnProcessNodeView>['renderSlot'] = (_name, _owner, options) =>
+    options?.fallback ?? null
   const renderNodeSlot: NodeRenderer = (key, owner, opts) => {
     if (nodeSlotOverride !== undefined) return nodeSlotOverride(key, owner, opts)
     return <HarnessChatNode standard={props} owner={owner}
       hookContext={opts.hookContext} usePerformanceUsage={usePerformanceUsage}
-      toolOwners={toolOwners} fallback={opts.fallback} renderAssistantSlot={renderAssistantSlot} />
+      toolOwners={toolOwners} fallback={opts.fallback} renderAssistantSlot={renderAssistantSlot}
+      renderTurnProcessSlot={renderTurnProcessSlot} />
   }
   const renderFlowSlot: ChatFlowSlotProps['renderSlot'] = (key: string, owner: object, opts?: {
     fallback?: React.ReactNode
@@ -604,8 +609,8 @@ function turnProcessControl(container: HTMLElement): HTMLButtonElement | null {
   return container.querySelector<HTMLButtonElement>('[data-turn-process]')
 }
 
-function runningContent(container: HTMLElement): HTMLElement | null {
-  return container.querySelector<HTMLElement>('[data-chat-running] > :last-child')
+function runningTurnPill(container: HTMLElement): HTMLButtonElement | null {
+  return container.querySelector<HTMLButtonElement>('[data-turn-process-running]')
 }
 
 function withClock(time: number, run: () => void): () => void {
@@ -853,8 +858,7 @@ describe('ChatView', () => {
 
     act(() => { h.set({ chat: project(true), running: false }) })
     const control = view.container.querySelector<HTMLButtonElement>('[data-turn-process="2"]')!
-    expect(control.getAttribute('aria-expanded')).toBe('false')
-    fireEvent.click(control)
+    expect(control.disabled).toBe(true)
     expect(roots[2]!.closest('[hidden]')).toBeNull()
     expect(headers[2]!.closest('[hidden]')).toBeNull()
     expect(bodies[2]!.hasAttribute('hidden')).toBe(true)
@@ -866,7 +870,7 @@ describe('ChatView', () => {
     expect(headers.every(header => header.closest('[hidden]') !== null)).toBe(true)
     expect(bodies.every(body => !body.hasAttribute('hidden'))).toBe(true)
     expect(control.disabled).toBe(true)
-    expect(control.textContent).toContain(h.props.t('message.turnProcess.took') + formatRunDuration(3_000, h.props.t))
+    expect(control.textContent).toContain(`${h.props.t('message.turnProcess.thought')}${h.props.t('message.turnProcess.separator')}${formatRunDuration(3_000, h.props.t)}`)
     fireEvent.click(control)
     expect(bodies.every(body => !body.hasAttribute('hidden'))).toBe(true)
     expect([...view.container.querySelectorAll<HTMLElement>('[data-chat-group-key]')]).toEqual(roots)
@@ -880,13 +884,14 @@ describe('ChatView', () => {
       expect(roots).toHaveLength(2)
       expect(view.container.querySelector('[data-chat-motion]')).toBeNull()
       act(() => { h.complete() })
+      const folds = mode === 'compact' || mode === 'standard'
       expect([...view.container.querySelectorAll('[data-chat-group-key]')]).toEqual(roots)
-      expect(roots.map(root => root.hasAttribute('hidden'))).toEqual([mode !== 'verbose', mode !== 'verbose'])
+      expect(roots.map(root => root.hasAttribute('hidden'))).toEqual([folds, folds])
       expect(roots.map(root => root.querySelector('[data-step-process-body]')?.hasAttribute('hidden')))
         .toEqual([mode !== 'verbose', mode !== 'verbose'])
       const control = view.container.querySelector<HTMLButtonElement>('[data-turn-process="2"]')!
-      expect(control.disabled).toBe(mode === 'verbose')
-      if (mode !== 'verbose') expect(control.getAttribute('aria-expanded')).toBe('false')
+      expect(control.disabled).toBe(!folds)
+      if (folds) expect(control.getAttribute('aria-expanded')).toBe('false')
       expect(view.getByText('current answer').closest('[hidden]')).toBeNull()
       expect(view.container.querySelector('[data-chat-motion]')).toBeNull()
     },
@@ -900,15 +905,16 @@ describe('ChatView', () => {
       expect(roots).toHaveLength(2)
       expect(view.container.querySelector('[data-chat-flow][data-chat-motion]')).not.toBeNull()
       act(() => { h.complete() })
+      const folds = mode === 'compact' || mode === 'standard'
       expect([...view.container.querySelectorAll('[data-chat-group-key]')]).toEqual(roots)
-      expect(roots[0]!.hasAttribute('hidden')).toBe(mode !== 'verbose')
+      expect(roots[0]!.hasAttribute('hidden')).toBe(folds)
       expect(roots[1]!.closest('[hidden]')).toBeNull()
       const grouped = mode === 'compact' || mode === 'standard'
       expect(roots[1]!.querySelector('[data-step-process-body]')?.hasAttribute('hidden')).toBe(grouped)
       expect(roots[1]!.querySelector('[data-process-activity]')?.closest('[hidden]') !== null).toBe(!grouped)
       const control = view.container.querySelector<HTMLButtonElement>('[data-turn-process="2"]')!
-      expect(control.disabled).toBe(mode === 'verbose')
-      if (mode !== 'verbose') expect(control.getAttribute('aria-expanded')).toBe('true')
+      expect(control.disabled).toBe(!folds)
+      if (folds) expect(control.getAttribute('aria-expanded')).toBe('true')
       expect(view.getByText('current answer').closest('[hidden]')).toBeNull()
     },
   )
@@ -918,24 +924,25 @@ describe('ChatView', () => {
       const h = makeCompletionHarness(mode, 'next-input')
       const view = render(<h.ChatView {...h.props} />)
       act(() => { h.complete() })
+      const folds = mode === 'compact' || mode === 'standard'
       const previous = view.container.querySelector<HTMLElement>('[data-chat-group-key][data-chat-turn="2"]')!
       const control = view.container.querySelector<HTMLButtonElement>('[data-turn-process="2"]')!
       expect(previous.closest('[hidden]')).toBeNull()
       act(() => { h.sendNext() })
       expect(view.getByText('next question').closest('[data-submission-echo]')).not.toBeNull()
-      expect(previous.hasAttribute('hidden')).toBe(mode !== 'verbose')
-      if (mode !== 'verbose') expect(control.getAttribute('aria-expanded')).toBe('false')
+      expect(previous.hasAttribute('hidden')).toBe(folds)
+      if (folds) expect(control.getAttribute('aria-expanded')).toBe('false')
       act(() => { h.startNext() })
       expect(view.getAllByText('next question')).toHaveLength(1)
       expect(view.container.querySelector('[data-submission-echo]')).toBeNull()
       expect(view.container.querySelector('[data-chat-group-key][data-chat-turn="2"]')).toBe(previous)
-      expect(previous.hasAttribute('hidden')).toBe(mode !== 'verbose')
+      expect(previous.hasAttribute('hidden')).toBe(folds)
       expect(previous.querySelector('[data-step-process-body]')?.hasAttribute('hidden')).toBe(mode !== 'verbose')
       expect(view.getByText('current answer').closest('[hidden]')).toBeNull()
     },
   )
 
-  it.each(['compact', 'standard', 'detailed'] as const)(
+  it.each(['compact', 'standard'] as const)(
     'retains manual open and closed choices when the latest %s Turn becomes history', (mode) => {
       const h = makeCompletionHarness(mode, 'next-input')
       const view = render(<h.ChatView {...h.props} />)
@@ -966,15 +973,16 @@ describe('ChatView', () => {
       const h = makeCompletionHarness(mode, 'next-input')
       const view = render(<h.ChatView {...h.props} />)
       act(() => { h.complete() })
+      const folds = mode === 'compact' || mode === 'standard'
       const root = view.container.querySelector<HTMLElement>('[data-chat-group-key][data-chat-turn="2"]')!
       const control = view.container.querySelector<HTMLButtonElement>('[data-turn-process="2"]')!
       expect(root.closest('[hidden]')).toBeNull()
       act(() => { h.setCollapseTiming('completion') })
       expect(view.container.querySelector('[data-chat-motion]')).toBeNull()
       expect(view.container.querySelector('[data-chat-group-key][data-chat-turn="2"]')).toBe(root)
-      expect(root.hasAttribute('hidden')).toBe(mode !== 'verbose')
+      expect(root.hasAttribute('hidden')).toBe(folds)
       expect(root.querySelector('[data-step-process-body]')?.hasAttribute('hidden')).toBe(mode !== 'verbose')
-      if (mode !== 'verbose') expect(control.getAttribute('aria-expanded')).toBe('false')
+      if (folds) expect(control.getAttribute('aria-expanded')).toBe('false')
       expect(view.getByText('current answer').closest('[hidden]')).toBeNull()
     },
   )
@@ -1643,7 +1651,11 @@ describe('ChatView', () => {
     const scroller = view.container.querySelector('[data-chat-flow]')!.parentElement!
     const column = scroller.querySelector<HTMLElement>('[data-chat-flow]')!
     const answer = view.container.querySelector<HTMLElement>('[data-chat-node-key="fixture:assistant:6"]')!
-    const first = hasSteering ? view.container.querySelector<HTMLElement>('[data-chat-node-key="fixture:steering:5"]')! : answer
+    const first = hasSteering
+      ? view.container.querySelector<HTMLElement>('[data-chat-node-key="fixture:steering:5"]')!
+      : mode === 'detailed' && hasProcess
+        ? view.container.querySelector<HTMLElement>('[data-chat-group-key]')!
+        : answer
     const control = view.container.querySelector<HTMLElement>('[data-chat-node-key="fixture:turn-process:1"]')!
     // jsdom has no layout; positions follow the actual committed row order and hidden state.
     const visibleRows = () => [...column.children].filter((element): element is HTMLElement =>
@@ -1660,7 +1672,7 @@ describe('ChatView', () => {
       return new DOMRect(0, 40 + index * 40 - scroller.scrollTop, 500, index < 0 ? 0 : 40)
     })
     const top = first.getBoundingClientRect().top
-    if (hasSteering) expect(visibleRows().indexOf(first)).toBeLessThan(visibleRows().indexOf(control))
+    if (hasSteering && hasProcess) expect(visibleRows().indexOf(first)).toBeLessThan(visibleRows().indexOf(control))
     expect(control.hasAttribute('data-chat-paging-anchor')).toBe(false)
     fireEvent.click(view.getByText('加载更早'))
 
@@ -1677,7 +1689,7 @@ describe('ChatView', () => {
     expect(rows.indexOf(control)).toBeLessThan(rows.indexOf(steer))
     expect(rows.indexOf(steer)).toBeLessThan(rows.indexOf(answer))
     expect(first.getBoundingClientRect().top).toBe(top)
-    expect(scroller.scrollTop).toBe(hasSteering ? 160 : 120)
+    expect(scroller.scrollTop).toBe(hasSteering ? 160 : hasProcess ? (mode === 'detailed' ? 80 : 120) : 160)
     expect([...column.querySelectorAll('[data-chat-group-key]')].every(group => !group.hasAttribute('hidden'))).toBe(true)
     expect(h.chatScroll.read()?.anchorKey).toBe(first.dataset.chatAnchorKey)
     expect(first.isConnected).toBe(true)
@@ -1834,10 +1846,8 @@ describe('ChatView', () => {
     fireEvent.click(within(pendingBubble as HTMLElement).getByRole('button', { name: '复制' }))
     expect(writeText).toHaveBeenCalledWith('interrupt now')
     expect(within(pendingBubble as HTMLElement).queryByRole('button', { name: '在新对话中分支' })).toBeNull()
-    expect(turnProcessControl(view.container)).toBeNull()
-    expect(runningContent(view.container)?.textContent).toMatch(/^思绪漫游中，用时 \d+秒 ···$/)
-    expect(view.getByRole('status').compareDocumentPosition(view.getByText('interrupt now'))
-      & Node.DOCUMENT_POSITION_PRECEDING).not.toBe(0)
+    expect(runningTurnPill(view.container)?.textContent).toMatch(/^思考中 · \d+秒$/)
+    expect(view.container.querySelector('[data-chat-running]')).toBeNull()
 
     act(() => {
       h.setSession({ testInbox: { 'next-turn': [queued], 'next-step': [] } })
@@ -2374,7 +2384,7 @@ describe('ChatView', () => {
       '本轮运行失败plugin exploded',
       '本轮运行失败当前请求的额度已用尽QUOTA',
       '本轮运行失败当前请求的额度已用尽ACCOUNT_QUOTA',
-      '任务已停止DSH 进程在本轮完成前退出（例如被强制结束、崩溃或关闭超时），重新启动后本轮已中止。未完成的工具调用结果未知。',
+      '任务已停止Cantilune 进程在本轮完成前退出（例如被强制结束、崩溃或关闭超时），重新启动后本轮已中止。未完成的工具调用结果未知。',
     ])
     // The transient notice is the frame-wide host's job; the failure row keeps
     // neither a recharge affordance nor a toast of its own.
@@ -2451,7 +2461,7 @@ describe('ChatView', () => {
       turnEnds: new Map([[1, 6]]),
     })
     const view = render(<h.ChatView {...h.props} />)
-    const toggle = view.getByRole('button', { name: '已完成，用时 4秒' })
+    const toggle = view.getByRole('button', { name: '使用了 2 个工具 · 4秒' })
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
     expect(toggle.getAttribute('data-turn-process-tool-calls')).toBe('1')
     expect(toggle.getAttribute('data-turn-process-messages')).toBe('1')
@@ -2477,12 +2487,12 @@ describe('ChatView', () => {
     expect(members.map(member => member.getAttribute('hidden'))).toEqual([null, null, null])
 
     act(() => { h.set({ nodes: [user(1, 'question'), first] }) })
-    expect(view.getByRole('button', { name: '已完成，用时 4秒' }).getAttribute('aria-expanded')).toBe('false')
+    expect(view.getByRole('button', { name: '已思考 · 4秒' }).getAttribute('aria-expanded')).toBe('false')
     expect(members[0]?.getAttribute('hidden')).toBeNull()
     act(() => { h.set({
       nodes: [user(1, 'question'), first, toolResult(3, 'a'), toolResult(4, 'b', 'subagent'), second],
     }) })
-    const renewedToggle = view.getByRole('button', { name: '已完成，用时 4秒' })
+    const renewedToggle = view.getByRole('button', { name: '使用了 2 个工具 · 4秒' })
     expect(renewedToggle.getAttribute('aria-expanded')).toBe('true')
     expect(members[0]?.getAttribute('hidden')).toBeNull()
   })
@@ -2523,8 +2533,8 @@ describe('ChatView', () => {
     const h = makeHarness({ chat: initial }, { running: true })
     const view = render(<h.ChatView {...h.props} />)
     expect(renderedFlowKinds(view.container)).toEqual(['user', 'turn-process'])
-    expect(turnProcessControl(view.container)).toBeNull()
-    expect(runningContent(view.container)?.textContent).toMatch(/^思绪漫游中，用时 \d+秒 ···$/)
+    expect(runningTurnPill(view.container)?.textContent).toMatch(/^思考中 · \d+秒$/)
+    expect(view.container.querySelector('[data-chat-running]')).toBeNull()
     expect(view.container.querySelector('[data-chat-flow-kind="system-prompt"]')).toBeNull()
 
     act(() => {
@@ -2578,25 +2588,18 @@ describe('ChatView', () => {
     expect(members.map(member => member.getAttribute('hidden'))).toEqual([null])
   }))
 
-  it('keeps the fallback title without a disclosure when only Context precedes the answer', () => {
+  it('hides the process pill when a completed Turn has no tools and no reasoning', () => {
     const h = makeHarness({
       nodes: [user(1, 'question'), context(2, 'runtime policy', 1), assistant(3, 'final answer', 1, 1)],
       turnEnds: new Map([[1, 4]]),
     })
     const view = render(<h.ChatView {...h.props} />)
-    const toggle = view.getByRole('button', { name: '已完成' }) as HTMLButtonElement
     const contextRow = view.container.querySelector<HTMLElement>('[data-chat-flow-kind="context"]')
 
-    expect(toggle.disabled).toBe(true)
-    expect(toggle.getAttribute('aria-expanded')).toBeNull()
-    expect(toggle.getAttribute('data-turn-process-tool-calls')).toBe('0')
-    expect(toggle.getAttribute('data-turn-process-messages')).toBe('0')
-    expect(toggle.getAttribute('data-turn-process-subagents')).toBe('0')
+    expect(turnProcessControl(view.container)).toBeNull()
     expect(contextRow).toBeNull()
     expect(view.container.querySelector('[data-turn-process-member]')).toBeNull()
     expect(view.queryByText('runtime policy')).toBeNull()
-    fireEvent.click(toggle)
-    expect(view.container.querySelector('[data-chat-flow-kind="context"]')).toBeNull()
     expect(view.getByText('final answer').closest('[hidden]')).toBeNull()
   })
 
@@ -2706,8 +2709,8 @@ describe('ChatView', () => {
       turnTimings: new Map([[1, { startTime: 0 }]]),
     })
     const view = render(<h.ChatView {...h.props} />)
-    expect(turnProcessControl(view.container)).toBeNull()
-    expect(runningContent(view.container)?.textContent).toMatch(/^思绪漫游中，用时 \d+秒 ···$/)
+    expect(runningTurnPill(view.container)?.textContent).toMatch(/^思考中 · \d+秒$/)
+    expect(view.container.querySelector('[data-chat-running]')).toBeNull()
     const processRow = view.getByText('inspect').closest('[data-chat-flow-kind="assistant-step"]') as HTMLElement
     expect(processRow.getAttribute('hidden')).toBeNull()
 
@@ -2720,15 +2723,15 @@ describe('ChatView', () => {
       })
     })
     const toggle = turnProcessControl(view.container)!
-    expect(runningContent(view.container)).toBeNull()
-    expect(toggle.textContent).toBe('已完成，用时 5秒')
+    expect(runningTurnPill(view.container)).toBeNull()
+    expect(toggle.textContent).toBe('已思考 · 5秒')
     expect(toggle.disabled).toBe(false)
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
     expect(processRow.getAttribute('hidden')).toBe('until-found')
     fireEvent.click(toggle)
     act(() => { vi.advanceTimersByTime(1_000) })
     expect(toggle.getAttribute('aria-expanded')).toBe('true')
-    expect(toggle.textContent).toBe('已完成，用时 5秒')
+    expect(toggle.textContent).toBe('已思考 · 5秒')
     expect(processRow.getAttribute('hidden')).toBeNull()
   }))
 
@@ -2749,14 +2752,19 @@ describe('ChatView', () => {
     for (const mode of ['standard', 'detailed', 'compact'] as const) {
       act(() => { h.setTranscriptView(mode) })
       expect(turnProcessControl(view.container)).toBe(toggle)
-      expect(toggle.getAttribute('aria-expanded')).toBe('false')
-      expect(processRow.getAttribute('hidden')).toBe('until-found')
+      if (mode === 'detailed') {
+        expect((toggle as HTMLButtonElement).disabled).toBe(true)
+        expect(processRow.getAttribute('hidden')).toBeNull()
+      } else {
+        expect(toggle.getAttribute('aria-expanded')).toBe('false')
+        expect(processRow.getAttribute('hidden')).toBe('until-found')
+      }
     }
     fireEvent.click(toggle)
     for (const mode of ['standard', 'detailed', 'compact'] as const) {
       act(() => { h.setTranscriptView(mode) })
       expect(turnProcessControl(view.container)).toBe(toggle)
-      expect(toggle.getAttribute('aria-expanded')).toBe('true')
+      if (mode !== 'detailed') expect(toggle.getAttribute('aria-expanded')).toBe('true')
       expect(processRow.getAttribute('hidden')).toBeNull()
     }
   })
@@ -2795,7 +2803,7 @@ describe('ChatView', () => {
       turnEnds: new Map([[1, 4]]),
     })
     const view = render(<h.ChatView {...h.props} />)
-    const toggle = view.getByRole('button', { name: '已完成' })
+    const toggle = view.getByRole('button', { name: '已思考' })
     const reasoning = view.container.querySelector<HTMLElement>('[data-turn-process-inline]')
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
     expect(reasoning?.getAttribute('hidden')).toBe('until-found')
@@ -2840,7 +2848,7 @@ describe('ChatView', () => {
       running: true,
     })
     const view = render(<h.ChatView {...h.props} />)
-    expect(turnProcessControl(view.container)).toBeNull()
+    expect(runningTurnPill(view.container)).not.toBeNull()
     const scroller = view.container.querySelector('[data-chat-flow]')!.parentElement as HTMLDivElement
     Object.defineProperty(scroller, 'scrollHeight', { value: 1_000, writable: true })
     Object.defineProperty(scroller, 'clientHeight', { value: 300, writable: true })
@@ -2859,7 +2867,7 @@ describe('ChatView', () => {
     }) })
     const toggle = turnProcessControl(view.container)!
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
-    expect(toggle.textContent).toBe('已完成')
+    expect(toggle.textContent).toBe('已思考')
     expect(view.container.querySelector('[data-chat-node-key="fixture:assistant:2"]')).toBe(processRow)
     expect(processRow.getAttribute('hidden')).toBe('until-found')
     expect(view.getByLabelText('回到底部')).toBeTruthy()
@@ -2912,7 +2920,7 @@ describe('ChatView', () => {
     const row = view.container.querySelector<HTMLElement>('[data-chat-node-key="fixture:assistant:3"]')!
     const toggle = turnProcessControl(view.container)!
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
-    expect(toggle.textContent).toBe(h.props.t('message.turnProcess.worked'))
+    expect(toggle.textContent).toBe(h.props.t('message.turnProcess.thought'))
     expect(row.getAttribute('hidden')).toBe('until-found')
     expect(view.getByText('final answer')).toBeTruthy()
 
@@ -2927,7 +2935,7 @@ describe('ChatView', () => {
     }) })
     expect(turnProcessControl(view.container)).toBe(toggle)
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
-    expect(toggle.textContent).toBe(h.props.t('message.turnProcess.took') + formatRunDuration(5_000, h.props.t))
+    expect(toggle.textContent).toBe(`${h.props.t('message.turnProcess.thought')}${h.props.t('message.turnProcess.separator')}${formatRunDuration(5_000, h.props.t)}`)
     expect(row.getAttribute('hidden')).toBe('until-found')
   })
 
@@ -2962,10 +2970,15 @@ describe('ChatView', () => {
     const h = makeHarness({ chat: snapshot, hasMore: true })
     if (grouped) h.setGrouped(groups)
     const view = render(<h.ChatView {...h.props} />)
-    const toggle = view.getByRole('button', { name: h.props.t('message.turnProcess.worked') })
+    const toggle = view.getByRole('button', { name: h.props.t('message.turnProcess.usedTools.one', { count: 1 }) })
     let row = view.container.querySelector<HTMLElement>('[data-chat-node-key="fixture:tool:partial"]')!
     let group = view.container.querySelector<HTMLElement>('[data-chat-group-key]')
-    for (const mode of ['compact', 'standard', 'detailed'] as const) {
+    act(() => { h.setTranscriptView('detailed') })
+    expect((toggle as HTMLButtonElement).disabled).toBe(true)
+    expect(row.getAttribute('hidden')).toBeNull()
+    if (grouped) expect(group?.getAttribute('hidden')).toBeNull()
+    expect(view.getByText('loaded final answer')).toBeTruthy()
+    for (const mode of ['compact', 'standard'] as const) {
       act(() => { h.setTranscriptView(mode) })
       expect(toggle.getAttribute('aria-expanded')).toBe('false')
       expect(row.getAttribute('hidden')).toBe('until-found')
@@ -3038,7 +3051,7 @@ describe('ChatView', () => {
       expect(view.container.querySelector('[data-chat-group-key]')).toBe(group)
       expect(group?.hasAttribute('hidden')).toBe(!manualOpen)
     }
-    expect(toggle.textContent).toBe(h.props.t('message.turnProcess.took') + formatRunDuration(4_000, h.props.t))
+    expect(toggle.textContent).toBe(`${h.props.t('message.turnProcess.usedTools.one', { count: 1 })}${h.props.t('message.turnProcess.separator')}${formatRunDuration(4_000, h.props.t)}`)
     act(() => { h.set({ hasMore: false }) })
     expect(toggle.getAttribute('aria-expanded')).toBe(String(manualOpen))
   })
@@ -3108,8 +3121,8 @@ describe('ChatView', () => {
     const view = render(<h.ChatView {...h.props} />)
     const toggle = turnProcessControl(view.container)!
     const processRow = view.getByText('working').closest('[data-chat-flow-kind="assistant-step"]')!
-    expect(toggle.textContent).toBe('已完成，用时 5秒')
-    expect(toggle.disabled).toBe(true)
+    expect(toggle.textContent).toBe('已思考 · 5秒')
+    expect((toggle as HTMLButtonElement).disabled).toBe(true)
     expect(toggle.getAttribute('aria-expanded')).toBeNull()
     expect(processRow.hasAttribute('hidden')).toBe(false)
 
@@ -3260,7 +3273,7 @@ describe('ChatView', () => {
     expect(view.queryByRole('dialog')).toBeNull()
     const footer = view.container.querySelector<HTMLElement>('[data-turn-tail="1"]')!
     expect(within(footer).queryByRole('button', { name: /用时/ })).toBeNull()
-    expect(turnProcessControl(view.container)?.textContent).toBe('已完成，用时 19秒')
+    expect(turnProcessControl(view.container)?.textContent).toBe('已思考 · 19秒')
     act(() => { h.setPerformanceUsage('compact') })
     expect(view.queryByRole('button', { name: /用量/ })).toBeNull()
     act(() => { h.setPerformanceUsage('detailed') })
@@ -3298,7 +3311,7 @@ describe('ChatView', () => {
     const view = render(<h.ChatView {...h.props} />)
     const footer = view.container.querySelector<HTMLElement>('[data-turn-tail="1"]')!
     expect(within(footer).queryByRole('button', { name: /用时/ })).toBeNull()
-    expect(turnProcessControl(view.container)?.textContent).toBe('已完成，用时 19秒')
+    expect(turnProcessControl(view.container)).toBeNull()
     expect(view.queryByRole('button', { name: /用量/ })).toBeNull()
   })
 
@@ -3503,9 +3516,9 @@ describe('ChatView', () => {
     const view = render(<h.ChatView {...h.props} />)
     expect(view.getByTestId('tool-seat-r1')).toBeTruthy()
     expect(h.toolOwners[0]?.block).toMatchObject({ callId: 'r1', argsRaw: '{"command":"cmd-r1"}' })
-    expect(view.getByRole('status').textContent).toBe('思绪漫游中')
-    expect(turnProcessControl(view.container)).toBeNull()
-    expect(runningContent(view.container)?.textContent).toMatch(/^思绪漫游中，用时 \d+秒 ···$/)
+    expect(view.getByRole('status').textContent).toBe('正在调用 bash')
+    expect(runningTurnPill(view.container)?.textContent).toMatch(/^正在调用 bash · \d+秒$/)
+    expect(view.container.querySelector('[data-chat-running]')).toBeNull()
   }))
 
   it('keeps the Tool renderer mounted when a running call settles into log order', () => {
@@ -3564,10 +3577,10 @@ describe('ChatView', () => {
     )
     const view = render(<h.ChatView {...h.props} />)
     const status = view.getByRole('status')
-    const content = runningContent(view.container)!
-    expect(content.textContent).toMatch(/^思绪漫游中，用时 \d+分\d+秒 ···$/)
-    expect(turnProcessControl(view.container)).toBeNull()
-    expect(status.textContent).toBe('思绪漫游中')
+    const content = runningTurnPill(view.container)!
+    expect(content.textContent).toMatch(/^思考中 · \d+分\d+秒$/)
+    expect(view.container.querySelector('[data-chat-running]')).toBeNull()
+    expect(status.textContent).toBe('思考中')
     expect(status.getAttribute('aria-live')).toBe('polite')
     expect(status.getAttribute('aria-atomic')).toBe('true')
     expect(content.closest('[aria-live]')).toBeNull()
@@ -3580,23 +3593,23 @@ describe('ChatView', () => {
         role: 'user', source: { kind: 'user' },
       }] } })
     })
-    expect(content.textContent).toMatch(/^思绪漫游中，用时 \d+分\d+秒 ···$/)
+    expect(content.textContent).toMatch(/^思考中 · \d+分\d+秒$/)
     const beforeTick = content.textContent
     act(() => { vi.advanceTimersByTime(2_000) })
-    expect(content.textContent).toMatch(/^思绪漫游中，用时 \d+分\d+秒 ···$/)
+    expect(content.textContent).toMatch(/^思考中 · \d+分\d+秒$/)
     expect(content.textContent).not.toBe(beforeTick)
     expect(view.getByRole('status')).toBe(status)
-    expect(status.textContent).toBe('思绪漫游中')
+    expect(status.textContent).toBe('思考中')
     act(() => {
       h.setSession({ testInbox: { 'next-turn': [], 'next-step': [] } })
       h.setChat({ nodes: [trigger, { ...steering(2, 'also', 1), time: 128_000 }] })
     })
-    expect(runningContent(view.container)).toBe(content)
-    expect(content.textContent).toMatch(/^思绪漫游中，用时 \d+分\d+秒 ···$/)
+    expect(runningTurnPill(view.container)).toBe(content)
+    expect(content.textContent).toMatch(/^思考中 · \d+分\d+秒$/)
     expect(view.getByText('also').closest('[data-pending-steering]')).toBeNull()
     act(() => { vi.advanceTimersByTime(1_000) })
-    expect(content.textContent).toMatch(/^思绪漫游中，用时 \d+分\d+秒 ···$/)
-    expect(status.textContent).toBe('思绪漫游中')
+    expect(content.textContent).toMatch(/^思考中 · \d+分\d+秒$/)
+    expect(status.textContent).toBe('思考中')
     view.unmount()
     expect(vi.getTimerCount()).toBe(0)
   }))
@@ -3609,15 +3622,15 @@ describe('ChatView', () => {
       { running: true },
     )
     const view = render(<h.ChatView {...h.props} />)
-    const content = runningContent(view.container)!
-    expect(content.textContent).toMatch(/^思绪漫游中，用时 \d+分\d+秒 ···$/)
+    const content = runningTurnPill(view.container)!
+    expect(content.textContent).toMatch(/^思考中 · \d+分\d+秒$/)
     act(() => { vi.advanceTimersByTime(1_000) })
-    expect(content.textContent).toMatch(/^思绪漫游中，用时 \d+小时\d+分\d+秒 ···$/)
+    expect(content.textContent).toMatch(/^思考中 · \d+小时\d+分\d+秒$/)
     const hourlyText = content.textContent
     act(() => { vi.advanceTimersByTime(303_000) })
-    expect(content.textContent).toMatch(/^思绪漫游中，用时 \d+小时\d+分\d+秒 ···$/)
+    expect(content.textContent).toMatch(/^思考中 · \d+小时\d+分\d+秒$/)
     expect(content.textContent).not.toBe(hourlyText)
-    expect(view.getByRole('status').textContent).toBe('思绪漫游中')
+    expect(view.getByRole('status').textContent).toBe('思考中')
     view.unmount()
     expect(vi.getTimerCount()).toBe(0)
   }))
@@ -4394,21 +4407,15 @@ describe('ChatView', () => {
     expect(failedView.container.querySelector('[data-state="error"]')).not.toBeNull()
   })
 
-  it('appends the running status at the transcript bottom only while the Session runs', () => {
+  it('renders the inline running turn pill instead of the bottom RunningStatus row while the Session runs', () => {
     const h = makeHarness({ nodes: [user(1, 'do the thing'), assistant(2, 'working')] }, { running: true })
     const view = render(<h.ChatView {...h.props} />)
     const column = view.container.querySelector('[data-chat-flow]')!
-    const status = column.querySelector('[data-chat-running]')
-    expect(column.lastElementChild).toBe(status)
-    expect(within(status as HTMLElement).getByRole('status').textContent).toBe('思绪漫游中')
-    expect(status?.lastElementChild?.textContent).toBe('思绪漫游中')
-    const icon = status?.querySelector('svg')?.parentElement
-    expect(icon?.getAttribute('aria-hidden')).toBe('true')
-    expect(icon?.firstElementChild?.tagName).toBe('svg')
-    expect(icon?.querySelector('svg')?.getAttribute('viewBox')).toBe('0 0 120.00 90.33')
-    expect(icon?.getAttribute('style')).toBeNull()
-    expect(status?.querySelector('animate')).toBeNull()
-    act(() => { h.setSession({ running: false }) })
     expect(column.querySelector('[data-chat-running]')).toBeNull()
+    const pill = runningTurnPill(column as HTMLElement)
+    expect(pill).not.toBeNull()
+    expect(pill?.textContent).toContain('思考中')
+    act(() => { h.setSession({ running: false }) })
+    expect(runningTurnPill(column as HTMLElement)).toBeNull()
   })
 })
