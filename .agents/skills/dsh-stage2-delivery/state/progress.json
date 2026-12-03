@@ -1,0 +1,52 @@
+{
+ "version": 1,
+ "integrationBranch": "s2/integration",
+ "base": "org/v7/integration",
+ "baseCommit": "git merge-base s2/integration origin/org/v7/integration (verify-repository-references forbids commit hashes in maintained files)",
+ "seed": "owner checkout",
+ "phase": "S0",
+ "done": [],
+ "merged": {},
+ "inProgress": {},
+ "parked": {},
+ "skipped": {
+  "S1-16": "D3 accepted 2026-12-03: hosted sandboxes only when a user needs them",
+  "S3-5": "D7 accepted 2026-12-03: defer A2A until the domain packs land"
+ },
+ "gates": {},
+ "defects": [],
+ "extra": {},
+ "approvedDecisions": {
+  "date": "2026-12-03",
+  "accepted": [
+   "D1",
+   "D2",
+   "D3",
+   "D4",
+   "D5",
+   "D6",
+   "D7",
+   "D8",
+   "D9",
+   "D10",
+   "D11",
+   "D12",
+   "D13"
+  ],
+  "openValues": [
+   "D1 cap amounts",
+   "D9 hosted image provider",
+   "D10 Figma Dev seats"
+  ],
+  "ownerActions": [
+   "D3 install Apple container on the owner's Mac"
+  ]
+ },
+ "log": [
+  {
+   "date": "2026-12-03",
+   "event": "bootstrap",
+   "detail": "s2/integration created at the head of org/v7/integration in .worktrees/s2-integration"
+  }
+ ]
+}

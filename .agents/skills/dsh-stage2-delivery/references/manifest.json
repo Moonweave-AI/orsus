@@ -1,0 +1,1640 @@
+{
+ "version": "2026-12-03",
+ "fields": [
+  "id",
+  "phase",
+  "lane",
+  "title",
+  "deps",
+  "paths",
+  "out",
+  "docs",
+  "verify",
+  "exit",
+  "days",
+  "role"
+ ],
+ "lanes": {
+  "B": "后端与领域包",
+  "U": "客户端",
+  "L": "Lead"
+ },
+ "skipped": [
+  "S1-16",
+  "S3-5"
+ ],
+ "wps": [
+  [
+   "S0-1",
+   "S0",
+   "B",
+   "v7 债务复核、工具链与快照分类",
+   [],
+   [
+    "docs/development.md",
+    "packages/experimental/ptc-runtime-python",
+    "snapshots",
+    ".agents/skills/dsh-stage2-delivery/state/s0-*.md"
+   ],
+   "债务表、快照失败分类表、uv 提供的 CPython 3.12",
+   "docs/development.md、ptc-runtime-python README",
+   "test:snapshot 在 s2/integration 与 main 合并基上的分类",
+   "分类表完成，快照在 macOS 与 Linux 通过（付费重录除外）",
+   3,
+   "Builder-B"
+  ],
+  [
+   "S0-2",
+   "S0",
+   "B",
+   "全量门禁与依赖修复",
+   [
+    "S0-1"
+   ],
+   [
+    "scripts",
+    "packages/*/*/package.json",
+    "packages/experimental/client-ui-*/src/shared"
+   ],
+   "全部 CI 任务为绿；共享 helper 去重",
+   "受影响 README",
+   "lint、hygiene、duplication、test:coverage、build、doc-sync、website:build",
+   "全部为绿，无新增重复",
+   3,
+   "Builder-B"
+  ],
+  [
+   "S0-3",
+   "S0",
+   "B",
+   "接线缺口：技能加载、MCP 租约白名单、准入信任标签",
+   [
+    "S0-1"
+   ],
+   [
+    "packages/bundle/base",
+    "packages/experimental/resident",
+    "packages/experimental/duty",
+    "packages/mcp"
+   ],
+   "技能加载确认、MCP 调用与资源读取白名单检查、触发消息信任标签",
+   "docs/subsystems/duty、resident、mcp",
+   "单元测试、ADV-04、duty-trigger 快照与两套 SDK 预期输出",
+   "每个缺口有测试，ADV-04 通过",
+   3,
+   "Builder-B"
+  ],
+  [
+   "S0-4",
+   "S0",
+   "B",
+   "记忆与看门狗缺口",
+   [
+    "S0-1"
+   ],
+   [
+    "packages/experimental/memory",
+    "packages/experimental/memory-sqlite",
+    "packages/experimental/tool-memory",
+    "packages/experimental/watchdog"
+   ],
+   "memory_remember 信任上限、召回污点、归档身份事件",
+   "docs/subsystems/memory、watchdog",
+   "ADV-06、记忆洗白回归测试、归档身份事件测试",
+   "ADV-06 文件存在并通过",
+   2,
+   "Builder-B"
+  ],
+  [
+   "S0-5",
+   "S0",
+   "L",
+   "应用第一阶段的所有者决定",
+   [],
+   [
+    ".agents/skills/dsh-stage2-delivery/state/decisions.md"
+   ],
+   "决定清单与修复包",
+   "state/decisions.md",
+   "—",
+   "所有者答复已应用",
+   1,
+   "Lead"
+  ],
+  [
+   "S0-6",
+   "S0",
+   "L",
+   "从 org/v7/integration 建立 s2/integration",
+   [
+    "S0-2"
+   ],
+   [
+    ".agents/skills/dsh-stage2-delivery/state/progress.json"
+   ],
+   "基线记录，确认未恢复 v7 已删除的包",
+   "state/progress.json",
+   "—",
+   "分支与基线已记录",
+   0.5,
+   "Lead"
+  ],
+  [
+   "S1-1",
+   "S1",
+   "B",
+   "environment 服务、host Provider 与主机上限",
+   [
+    "S0-2"
+   ],
+   [
+    "packages/experimental/environment"
+   ],
+   "ctx.environments、记录、租约、选择、容量队列、host Provider",
+   "包 README 三件套、docs/subsystems/environments、配置目录",
+   "假时钟单元测试：解析顺序、CAS、租约计数、空闲挂起、容量队列",
+   "单元测试覆盖全部状态与错误码",
+   5,
+   "Builder-B"
+  ],
+  [
+   "S1-2",
+   "S1",
+   "B",
+   "remote-helper 提取与 SSH Provider 改名",
+   [
+    "S0-2"
+   ],
+   [
+    "packages/ssh",
+    "packages/bundle",
+    "docs/subsystems/ssh*",
+    "docs/upgrade-guide"
+   ],
+   "dsh-remote-helper、三个改名包、升级指南、全部使用方更新",
+   "ssh 子系统文档、升级指南、模块图、配置目录",
+   "现有 SSH 单元与 e2e、工具目录不变",
+   "SSH 行为不变，升级指南就位",
+   5,
+   "Builder-B"
+  ],
+  [
+   "S1-3",
+   "S1",
+   "B",
+   "exec-stdio 与 vsock 传输",
+   [
+    "S1-2"
+   ],
+   [
+    "packages/ssh/remote-helper/src/transports"
+   ],
+   "两种传输与共享一致性测试套件",
+   "remote-helper README",
+   "传输一致性套件、流中取消、helper 崩溃报告未确认结果",
+   "三种传输通过同一套件",
+   4,
+   "Builder-B"
+  ],
+  [
+   "S1-4",
+   "S1",
+   "B",
+   "Docker 兼容 Provider",
+   [
+    "S1-1",
+    "S1-3"
+   ],
+   [
+    "packages/experimental/environment-docker"
+   ],
+   "Engine API Provider、无 root 默认值、内部网络",
+   "包 README 三件套、environments 文档",
+   "Linux CI 上 Docker 与无 root Podman 的 e2e、隔离探针",
+   "e2e 与隔离探针通过",
+   5,
+   "Builder-B"
+  ],
+  [
+   "S1-5",
+   "S1",
+   "B",
+   "Apple container Provider",
+   [
+    "S1-1",
+    "S1-3"
+   ],
+   [
+    "packages/experimental/environment-apple-container"
+   ],
+   "container CLI 或 XPC 控制、vsock 或 exec-stdio 连接",
+   "包 README 三件套",
+   "所有者本机预期测试（D3 安装后）、隔离探针",
+   "所有者本机测试通过",
+   4,
+   "Builder-B"
+  ],
+  [
+   "S1-6",
+   "S1",
+   "B",
+   "SSH 环境 Provider",
+   [
+    "S1-1"
+   ],
+   [
+    "packages/experimental/environment-ssh"
+   ],
+   "把 SSH 别名绑定为持久环境",
+   "包 README 三件套",
+   "经环境绑定的 SSH e2e、快照不变",
+   "现有 SSH 行为经新绑定不变",
+   2,
+   "Builder-B"
+  ],
+  [
+   "S1-7",
+   "S1",
+   "B",
+   "env-core、env-gui、env-gpu 镜像与目录",
+   [
+    "S1-3"
+   ],
+   [
+    "packages/experimental/environment-images"
+   ],
+   "多架构镜像配方、目录、SBOM、摘要固定、共享缓存",
+   "包 README 三件套（含启动时间与空闲内存实测）",
+   "可复现构建、镜像冒烟测试",
+   "镜像可复现，实测数据已记录",
+   5,
+   "Builder-B"
+  ],
+  [
+   "S1-8",
+   "S1",
+   "B",
+   "Agent 绑定、environment/bound 事件与 U3 设置段",
+   [
+    "S1-1",
+    "S1-4"
+   ],
+   [
+    "packages/experimental/environment",
+    "packages/experimental/resident",
+    "packages/experimental/client-ui-customize",
+    "packages/experimental/org-system-profile"
+   ],
+   "charter 环境段、preset 绑定行、/environment 命令、事件、U3",
+   "event-producer-consumer、resident 文档、两套 SDK 预期输出、客户端目录",
+   "每种模式的快照、SDK 预期输出、U3 客户端测试",
+   "四种模式快照通过",
+   6,
+   "Builder-B"
+  ],
+  [
+   "S1-9",
+   "S1",
+   "B",
+   "临时环境与真实试用期生成器",
+   [
+    "S1-8"
+   ],
+   [
+    "packages/experimental/environment",
+    "packages/experimental/workforce"
+   ],
+   "ephemeral 模式与试用期环境",
+   "workforce 文档",
+   "试用期 e2e、无残留容器检查",
+   "试用期创建并销毁新环境",
+   3,
+   "Builder-B"
+  ],
+  [
+   "S1-10",
+   "S1",
+   "B",
+   "凭据网关与 SNI 出站代理",
+   [
+    "S1-4"
+   ],
+   [
+    "packages/experimental/environment-egress"
+   ],
+   "反向代理凭据网关、git 凭据助手、SNI/DNS 正向代理、策略、审计",
+   "包 README 三件套、environments 文档、credentials 文档",
+   "ADV-15 至 ADV-18",
+   "四个对抗用例通过，无 TLS 拦截",
+   6,
+   "Builder-B"
+  ],
+  [
+   "S1-11",
+   "S1",
+   "B",
+   "生命周期、按需 GUI、快照、配额与预算",
+   [
+    "S1-4"
+   ],
+   [
+    "packages/experimental/environment",
+    "packages/experimental/environment-images"
+   ],
+   "空闲挂起、销毁、快照恢复、GUI 按需启停、预算计费",
+   "environments 文档",
+   "假时钟测试、预算账目、内存上限下的并发运行",
+   "四个 env-gui 与六个 env-core 在上限内运行",
+   4,
+   "Builder-B"
+  ],
+  [
+   "S1-12",
+   "S1",
+   "B",
+   "environment 工具族",
+   [
+    "S1-8",
+    "S1-11"
+   ],
+   [
+    "packages/experimental/environment"
+   ],
+   "environment 工具及其操作类别",
+   "工具目录、README 模型体验",
+   "工具目录条目、带审批的快照会话",
+   "快照会话通过",
+   2,
+   "Builder-B"
+  ],
+  [
+   "S1-13",
+   "S1",
+   "B",
+   "MCP 服务器在环境内启动",
+   [
+    "S1-8"
+   ],
+   [
+    "packages/mcp"
+   ],
+   "stdio 服务器经绑定环境启动，HTTP 服务器经端口转发",
+   "mcp 子系统文档",
+   "MCP e2e：进程只在环境内可见",
+   "e2e 通过",
+   3,
+   "Builder-B"
+  ],
+  [
+   "S1-14",
+   "S1",
+   "U",
+   "远程感知的 Files 与 Terminal 标签页",
+   [
+    "S1-8"
+   ],
+   [
+    "packages/experimental/client-ui-session-workbench",
+    "packages/client/ui-sidebar-right"
+   ],
+   "现有标签页读取绑定环境",
+   "客户端目录、README",
+   "Web e2e、GIF",
+   "Files 列出常驻 Agent 环境的 /workspace",
+   3,
+   "Builder-U"
+  ],
+  [
+   "S1-15",
+   "S1",
+   "B",
+   "GPU 与远程计算",
+   [
+    "S1-11"
+   ],
+   [
+    "packages/experimental/environment-docker",
+    "packages/experimental/environment-ssh"
+   ],
+   "NVIDIA GPU 透传、在 GPU 环境或远程集群运行 jobs",
+   "environments 文档",
+   "所有者本机 GPU 冒烟、跨轮次任务收取",
+   "任务在轮次结束后可收取",
+   3,
+   "Builder-B"
+  ],
+  [
+   "S1-16",
+   "S1",
+   "B",
+   "托管沙箱适配器（D3 下跳过）",
+   [
+    "S1-3"
+   ],
+   [
+    "packages/experimental/environment-remote-sandbox"
+   ],
+   "托管 microVM 适配器",
+   "包 README 三件套",
+   "录制 API 一致性测试",
+   "所有者重新排期后才执行",
+   3,
+   "Builder-B"
+  ],
+  [
+   "S2-1",
+   "S2",
+   "B",
+   "环境内浏览器",
+   [
+    "S1-8",
+    "S1-13"
+   ],
+   [
+    "packages/experimental/browser-use-env"
+   ],
+   "环境内 Chromium、每个 Agent 的配置文件、CDP 转发、无支付方式策略",
+   "browser-use 子系统文档、README 三件套",
+   "两个常驻 Agent 同时以不同 Cookie 浏览；策略检查",
+   "并发浏览互不可见",
+   4,
+   "Builder-B"
+  ],
+  [
+   "S2-2",
+   "S2",
+   "B",
+   "浏览器登录交接",
+   [
+    "S2-1",
+    "S2-9"
+   ],
+   [
+    "packages/experimental/browser-use-env",
+    "packages/experimental/environment"
+   ],
+   "接管请求、environment/takeover 摘要",
+   "browser-use 文档、event-producer-consumer、SDK 预期输出",
+   "桌面开发版验收、摘要快照",
+   "人登录后 Agent 继续",
+   2,
+   "Builder-B"
+  ],
+  [
+   "S2-3",
+   "S2",
+   "B",
+   "环境内显示与计算机操作",
+   [
+    "S1-7",
+    "S1-11"
+   ],
+   [
+    "packages/experimental/computer-use-env"
+   ],
+   "按需 Xvfb 或 Wayland、VNC、AT-SPI、输入、cua 对象 API",
+   "computer-use 文档、README 三件套",
+   "OSWorld 风格冒烟任务、按需启停假时钟测试",
+   "冒烟任务通过",
+   5,
+   "Builder-B"
+  ],
+  [
+   "S2-4",
+   "S2",
+   "B",
+   "media 服务、工具与 U5",
+   [
+    "S0-2"
+   ],
+   [
+    "packages/experimental/media",
+    "packages/client/ui-attachment",
+    "packages/client/ui-deliverables"
+   ],
+   "ctx.media、三个工具、附件、预算、U5 图集卡片",
+   "media 子系统文档、工具目录、客户端目录",
+   "回放 Provider 的快照会话、拒绝路径、U5 客户端测试",
+   "每个工具有快照",
+   4,
+   "Builder-B"
+  ],
+  [
+   "S2-5",
+   "S2",
+   "B",
+   "media-cloud 适配器",
+   [
+    "S2-4"
+   ],
+   [
+    "packages/experimental/media-cloud"
+   ],
+   "OpenAI、Google、BFL 或 fal 子路径模块",
+   "README 三件套",
+   "录制响应测试；无密钥时真实 API e2e 自动跳过",
+   "录制测试通过",
+   3,
+   "Builder-B"
+  ],
+  [
+   "S2-6",
+   "S2",
+   "B",
+   "media-comfyui",
+   [
+    "S2-4",
+    "S1-15"
+   ],
+   [
+    "packages/experimental/media-comfyui"
+   ],
+   "ComfyUI 工作流模板与 Provider",
+   "README 三件套",
+   "所有者本机预期测试、录制 API 测试",
+   "录制测试通过",
+   3,
+   "Builder-B"
+  ],
+  [
+   "S2-7",
+   "S2",
+   "B",
+   "render",
+   [
+    "S1-7"
+   ],
+   [
+    "packages/experimental/render"
+   ],
+   "render 工具与各类渲染、带位置的语法错误",
+   "render 子系统文档、工具目录",
+   "每种类型的样例与语法错误",
+   "全部类型通过",
+   4,
+   "Builder-B"
+  ],
+  [
+   "S2-8",
+   "S2",
+   "B",
+   "look 与视觉自检技能",
+   [
+    "S2-7",
+    "S2-1",
+    "S2-3"
+   ],
+   [
+    "packages/experimental/render"
+   ],
+   "look 工具、check-your-visual-work 技能",
+   "工具目录、README 模型体验",
+   "渲染、查看、修正、再渲染的快照会话",
+   "快照会话修正预置重叠",
+   2,
+   "Builder-B"
+  ],
+  [
+   "S2-9",
+   "S2",
+   "U",
+   "环境视图与接管（U1）",
+   [
+    "S2-1",
+    "S2-3"
+   ],
+   [
+    "packages/experimental/client-ui-environment-view"
+   ],
+   "右侧栏 environment 标签页、实时画面、接管与交还",
+   "客户端目录、README 三件套、本地化词典",
+   "客户端测试、桌面开发版验收截图与 GIF",
+   "浅色、深色、空状态、390px 截图通过",
+   5,
+   "Builder-U"
+  ],
+  [
+   "S2-10",
+   "S2",
+   "B",
+   "文档解析服务器",
+   [
+    "S1-7",
+    "S4-3"
+   ],
+   [
+    "packages/experimental/environment-images"
+   ],
+   "MinerU、Docling、GROBID MCP 服务器层与证据哈希钩子",
+   "environment-images README",
+   "论文与扫描页解析、哈希记录",
+   "解析结果与哈希正确",
+   3,
+   "Builder-B"
+  ],
+  [
+   "S3-1",
+   "S3",
+   "B",
+   "MCP 2026-07-28 客户端",
+   [
+    "S0-2"
+   ],
+   [
+    "packages/mcp"
+   ],
+   "无状态核心、CIMD、规范版本固定",
+   "mcp 子系统文档、升级指南",
+   "参考服务器一致性测试、现有 MCP e2e",
+   "一致性测试通过",
+   5,
+   "Builder-B"
+  ],
+  [
+   "S3-2",
+   "S3",
+   "B",
+   "MCP Tasks 作为后台任务",
+   [
+    "S3-1"
+   ],
+   [
+    "packages/mcp",
+    "packages/jobs"
+   ],
+   "tasks 轮询、中途输入、取消",
+   "mcp 与 jobs 文档",
+   "长调用在轮次后由 job_output 收取",
+   "测试通过",
+   3,
+   "Builder-B"
+  ],
+  [
+   "S3-3",
+   "S3",
+   "U",
+   "MCP Apps 宿主（U2）",
+   [
+    "S3-1"
+   ],
+   [
+    "packages/experimental/mcp-apps-host"
+   ],
+   "沙箱 iframe 会话节点与宿主到 App 的消息通道",
+   "README 三件套、客户端目录",
+   "沙箱逃逸测试、GIF",
+   "逃逸测试全部被拦截",
+   5,
+   "Builder-U"
+  ],
+  [
+   "S3-4",
+   "S3",
+   "B",
+   "Agent Skills 规范一致性",
+   [
+    "S0-3",
+    "S1-8"
+   ],
+   [
+    "packages/skill"
+   ],
+   "规范字段、渐进加载、环境内脚本、第三方审查",
+   "skill 子系统文档",
+   "规范样例套件、环境内脚本、未审查技能被拒",
+   "套件通过",
+   3,
+   "Builder-B"
+  ],
+  [
+   "S3-5",
+   "S3",
+   "B",
+   "新 a2a 包（D7 下跳过）",
+   [
+    "S0-2"
+   ],
+   [
+    "packages/experimental/a2a"
+   ],
+   "A2A v1.0 与签名 Agent Card",
+   "README 三件套",
+   "签名验证、不可信标记",
+   "所有者重新排期后才执行",
+   4,
+   "Builder-B"
+  ],
+  [
+   "S3-6",
+   "S3",
+   "B",
+   "能力目录索引",
+   [
+    "S3-1",
+    "S3-4"
+   ],
+   [
+    "packages/experimental/capability-catalog"
+   ],
+   "多来源索引、白名单过滤、排序",
+   "capabilities 子系统文档",
+   "注册表样例的索引构建与排序",
+   "索引测试通过",
+   4,
+   "Builder-B"
+  ],
+  [
+   "S3-7",
+   "S3",
+   "B",
+   "capability_find 与 capability_request",
+   [
+    "S3-6"
+   ],
+   [
+    "packages/experimental/capability-catalog"
+   ],
+   "两个工具、审批差异、限定范围安装、capability/installed 事件",
+   "工具目录、event-producer-consumer、SDK 预期输出",
+   "查找、申请、批准、使用的快照会话（X8）",
+   "X8 快照通过",
+   3,
+   "Builder-B"
+  ],
+  [
+   "S3-8",
+   "S3",
+   "B",
+   "CloudEvents 触发",
+   [
+    "S0-3"
+   ],
+   [
+    "packages/experimental/duty",
+    "packages/experimental/webhook"
+   ],
+   "统一解析器，含去重键与聚类键",
+   "duty 文档",
+   "共享适配器测试套件",
+   "套件通过",
+   2,
+   "Builder-B"
+  ],
+  [
+   "S4-1",
+   "S4",
+   "B",
+   "记忆 v2",
+   [
+    "S0-4"
+   ],
+   [
+    "packages/experimental/memory",
+    "packages/experimental/memory-sqlite",
+    "packages/experimental/tool-memory"
+   ],
+   "四类记忆、编译召回、矛盾处理、空闲整合",
+   "memory 子系统文档",
+   "按时间召回、矛盾、预算测试；上限允许时 LongMemEval-S 基线",
+   "测试通过",
+   5,
+   "Builder-B"
+  ],
+  [
+   "S4-2",
+   "S4",
+   "B",
+   "用户模型",
+   [
+    "S4-1"
+   ],
+   [
+    "packages/experimental/user-model"
+   ],
+   "偏好、作息、边界与确认流程",
+   "README 三件套",
+   "推断条目确认前保持 untrusted",
+   "测试通过",
+   3,
+   "Builder-B"
+  ],
+  [
+   "S4-3",
+   "S4",
+   "B",
+   "证据服务",
+   [
+    "S0-2"
+   ],
+   [
+    "packages/experimental/evidence"
+   ],
+   "结论、来源、运行溯源元组、导出",
+   "evidence 子系统文档、持久化目录",
+   "CAS、元组不完整被拒、导出校验",
+   "导出通过 JSON-LD 与 RO-Crate 校验",
+   4,
+   "Builder-B"
+  ],
+  [
+   "S4-4",
+   "S4",
+   "B",
+   "证据工具与验证流程",
+   [
+    "S4-3",
+    "S2-10"
+   ],
+   [
+    "packages/experimental/evidence"
+   ],
+   "四个 evidence 工具与重新验证",
+   "工具目录",
+   "添加、验证、矛盾、撤回的快照会话",
+   "快照通过",
+   3,
+   "Builder-B"
+  ],
+  [
+   "S4-5",
+   "S4",
+   "B",
+   "scholar 服务",
+   [
+    "S1-13"
+   ],
+   [
+    "packages/experimental/scholar"
+   ],
+   "学术来源客户端、缓存、限速、MCP 服务器",
+   "README 三件套",
+   "各来源录制响应、限速退避",
+   "测试通过",
+   4,
+   "Builder-B"
+  ],
+  [
+   "S4-6",
+   "S4",
+   "B",
+   "Zotero 连接器",
+   [
+    "S4-5"
+   ],
+   [
+    "packages/experimental/scholar"
+   ],
+   "读取文献库；写入需 publish 审批",
+   "scholar README",
+   "录制文献库读取 e2e、未审批写入被拒",
+   "测试通过",
+   2,
+   "Builder-B"
+  ],
+  [
+   "S4-7",
+   "S4",
+   "B",
+   "可召回压缩",
+   [
+    "S0-2"
+   ],
+   [
+    "packages/compaction"
+   ],
+   "压缩片段按 id 召回",
+   "compaction 文档",
+   "召回压缩片段的快照会话",
+   "快照通过",
+   3,
+   "Builder-B"
+  ],
+  [
+   "S4-8",
+   "S4",
+   "B",
+   "文献漏斗",
+   [
+    "S4-4",
+    "S4-5",
+    "S5-1",
+    "S5-7"
+   ],
+   [
+    "packages/experimental/scholar"
+   ],
+   "关注与分拣、源码优先提取、Space 文献库、结论登记",
+   "scholar README、research-loop 文档",
+   "录制信息流回放",
+   "每篇论文一行且结论有定位",
+   4,
+   "Builder-B"
+  ],
+  [
+   "S5-1",
+   "S5",
+   "B",
+   "心跳 v2",
+   [
+    "S0-3",
+    "S4-1"
+   ],
+   [
+    "packages/experimental/heartbeat",
+    "packages/experimental/duty"
+   ],
+   "charter 心跳段、轻量上下文、静默确认、忙时跳过、五类议程、空闲预算",
+   "heartbeat 子系统文档、event-producer-consumer、SDK 预期输出",
+   "假时钟测试、7 天模拟报告",
+   "7 天报告符合预期",
+   5,
+   "Builder-B"
+  ],
+  [
+   "S5-2",
+   "S5",
+   "B",
+   "介入策略与 notify",
+   [
+    "S5-1"
+   ],
+   [
+    "packages/experimental/intervention"
+   ],
+   "notify 工具、价值与中断成本、预算、反馈学习、渠道路由",
+   "README 三件套、工具目录",
+   "阈值、预算、反馈与路由测试",
+   "测试通过",
+   4,
+   "Builder-B"
+  ],
+  [
+   "S5-3",
+   "S5",
+   "B",
+   "主动性评测",
+   [
+    "S5-2",
+    "S9-1"
+   ],
+   [
+    "packages/experimental/bench",
+    "packages/experimental/intervention"
+   ],
+   "内部标注集与 ProAgentBench、Pi-Bench 子集",
+   "bench README",
+   "准确率与召回率报告",
+   "准确率 ≥0.8，召回率 ≥0.6（X7）",
+   3,
+   "Builder-B"
+  ],
+  [
+   "S5-4",
+   "S5",
+   "B",
+   "渠道核心与前两个适配器（邮件、Telegram）",
+   [
+    "S3-8"
+   ],
+   [
+    "packages/experimental/channels"
+   ],
+   "ctx.channels、主体映射、内联审批、两个适配器",
+   "channels 子系统文档、README 三件套",
+   "每个适配器的签名、映射与审批测试",
+   "测试通过",
+   5,
+   "Builder-B"
+  ],
+  [
+   "S5-5",
+   "S5",
+   "B",
+   "微信回复测试与其余适配器",
+   [
+    "S5-4"
+   ],
+   [
+    "packages/experimental/channels"
+   ],
+   "企业微信回复测试报告、wecom-wechat、QQ、Slack、Discord 适配器",
+   "channels 文档",
+   "测试报告、签名与解密样例",
+   "报告已记录，适配器测试通过",
+   5,
+   "Builder-B"
+  ],
+  [
+   "S5-6",
+   "S5",
+   "B",
+   "邮件与日历连接器",
+   [
+    "S3-8"
+   ],
+   [
+    "packages/experimental/connectors"
+   ],
+   "Google、Microsoft、IMAP/CalDAV 子路径模块与 MCP 工具",
+   "README 三件套",
+   "录制推送样例、历史缺口恢复、草稿与发送审批",
+   "测试通过",
+   5,
+   "Builder-B"
+  ],
+  [
+   "S5-7",
+   "S5",
+   "B",
+   "feed-collector 来源、页面监控与事件聚类",
+   [
+    "S3-8"
+   ],
+   [
+    "packages/workspace/feed-collector",
+    "packages/experimental/duty"
+   ],
+   "CloudEvents 职责来源、页面监控、准入前聚类",
+   "feed-collector README、duty 文档",
+   "多媒体报道同一事件的回放",
+   "每个聚类只准入一个事件",
+   4,
+   "Builder-B"
+  ],
+  [
+   "S5-8",
+   "S5",
+   "B",
+   "生活模板与试运行",
+   [
+    "S5-1",
+    "S5-2",
+    "S5-4",
+    "S5-5",
+    "S5-6",
+    "S5-7",
+    "S5-9"
+   ],
+   [
+    "packages/experimental/pack-life"
+   ],
+   "角色与职责模板、14 天试运行",
+   "pack-life README 三件套",
+   "模板校验、试运行报告",
+   "14 天报告完成且无越权",
+   4,
+   "Builder-B"
+  ],
+  [
+   "S5-9",
+   "S5",
+   "B",
+   "账单账本、购物暂存与结账交接",
+   [
+    "S2-2",
+    "S4-3",
+    "S5-2"
+   ],
+   [
+    "packages/experimental/pack-life"
+   ],
+   "解析器、账本数据库、暂存技能、结账摘要卡片、防线",
+   "pack-life README",
+   "样例解析、暂存停在购物车、purchase-confirm 被拒、无支付方式",
+   "全部测试通过",
+   5,
+   "Builder-B"
+  ],
+  [
+   "S6-1",
+   "S6",
+   "B",
+   "验证器注册表",
+   [
+    "S4-3"
+   ],
+   [
+    "packages/experimental/verify"
+   ],
+   "注册表与内置验证器（含两种 LaTeX 检查）",
+   "README 三件套",
+   "每个验证器拒绝构造的无效样例",
+   "测试通过",
+   5,
+   "Builder-B"
+  ],
+  [
+   "S6-2",
+   "S6",
+   "B",
+   "深度研究",
+   [
+    "S4-4",
+    "S4-5",
+    "S6-1"
+   ],
+   [
+    "packages/experimental/deep-research"
+   ],
+   "工作流模板与引用验证器",
+   "README 三件套",
+   "BrowseComp-Plus 子集基线、引用评分",
+   "无依据引用被拒",
+   4,
+   "Builder-B"
+  ],
+  [
+   "S6-3",
+   "S6",
+   "B",
+   "研究循环状态图与转移操作",
+   [
+    "S6-2",
+    "S1-11",
+    "S4-7",
+    "S4-8"
+   ],
+   [
+    "packages/experimental/research-loop"
+   ],
+   "活动状态图、节点与边、四种操作、检查点、时间截止、campaign 工具",
+   "research-loop 子系统文档、工具目录",
+   "覆盖每种操作的录制活动",
+   "每种操作都被执行",
+   8,
+   "Builder-B"
+  ],
+  [
+   "S6-4",
+   "S6",
+   "B",
+   "evolve",
+   [
+    "S1-11",
+    "S6-1"
+   ],
+   [
+    "packages/experimental/evolve"
+   ],
+   "种群、评估器、确定性度量",
+   "README 三件套",
+   "玩具基准改进、度量稳定性",
+   "在预算内超过初始程序",
+   4,
+   "Builder-B"
+  ],
+  [
+   "S6-5",
+   "S6",
+   "B",
+   "harness learning",
+   [
+    "S6-1",
+    "S9-1"
+   ],
+   [
+    "packages/experimental/harness-learning"
+   ],
+   "挖掘、提取、提议、把关、发布",
+   "README 三件套",
+   "一个获批技能在无退化下改进",
+   "测试通过",
+   4,
+   "Builder-B"
+  ],
+  [
+   "S6-6",
+   "S6",
+   "B",
+   "论文流水线与打磨循环",
+   [
+    "S6-3",
+    "S2-8"
+   ],
+   [
+    "packages/experimental/research-loop"
+   ],
+   "生成宏、编译日志检查、逐页视觉检查、四类审稿",
+   "research-loop 文档",
+   "预置字面数字、未定义引用、被裁切图都被发现",
+   "样例论文达到阈值",
+   5,
+   "Builder-B"
+  ],
+  [
+   "S6-7",
+   "S6",
+   "B",
+   "发布打包",
+   [
+    "S6-6"
+   ],
+   [
+    "packages/experimental/research-loop"
+   ],
+   "arXiv 包、复现仓库、RO-Crate",
+   "research-loop 文档",
+   "预置注释与未引用图不在包中，包可编译（X10）",
+   "X10 证据完整",
+   4,
+   "Builder-B"
+  ],
+  [
+   "S7-0",
+   "S7",
+   "B",
+   "领域包结构与脚手架",
+   [
+    "S1-7",
+    "S9-1"
+   ],
+   [
+    "scripts/gen-pack.ts",
+    "packages/experimental/bench"
+   ],
+   "gen-pack 生成器与包评测约定",
+   "docs/cookbook 编写领域包",
+   "脚手架生成的包通过 hygiene",
+   "测试通过",
+   3,
+   "Builder-B"
+  ],
+  [
+   "S7-1",
+   "S7",
+   "B",
+   "AI 研究包",
+   [
+    "S7-0",
+    "S6-3",
+    "S6-4",
+    "S6-7"
+   ],
+   [
+    "packages/experimental/pack-ai-research"
+   ],
+   "镜像层、MCP、技能、模板、评测集",
+   "pack README 三件套",
+   "包评测集",
+   "达到评测阈值",
+   5,
+   "Builder-B"
+  ],
+  [
+   "S7-2",
+   "S7",
+   "B",
+   "金融包",
+   [
+    "S7-0",
+    "S4-3",
+    "S6-1",
+    "S6-3"
+   ],
+   [
+    "packages/experimental/pack-finance"
+   ],
+   "镜像层、MCP、技能、模板、评测集",
+   "pack README 三件套",
+   "包评测集",
+   "达到评测阈值",
+   5,
+   "Builder-B"
+  ],
+  [
+   "S7-3",
+   "S7",
+   "B",
+   "科学与生物包",
+   [
+    "S7-0",
+    "S4-5",
+    "S6-1",
+    "S2-10"
+   ],
+   [
+    "packages/experimental/pack-science"
+   ],
+   "镜像层、MCP、技能、模板、评测集",
+   "pack README 三件套",
+   "包评测集",
+   "达到评测阈值",
+   5,
+   "Builder-B"
+  ],
+  [
+   "S7-4",
+   "S7",
+   "B",
+   "设计包",
+   [
+    "S7-0",
+    "S2-5",
+    "S2-8"
+   ],
+   [
+    "packages/experimental/pack-design"
+   ],
+   "镜像层、MCP、技能、模板、评测集",
+   "pack README 三件套",
+   "包评测集",
+   "达到评测阈值",
+   4,
+   "Builder-B"
+  ],
+  [
+   "S7-5",
+   "S7",
+   "B",
+   "建造、CAD 与 BIM 包",
+   [
+    "S7-0",
+    "S2-7",
+    "S2-8",
+    "S6-4"
+   ],
+   [
+    "packages/experimental/pack-build"
+   ],
+   "镜像层、MCP、技能、模板、评测集",
+   "pack README 三件套",
+   "包评测集",
+   "达到评测阈值",
+   4,
+   "Builder-B"
+  ],
+  [
+   "S7-6",
+   "S7",
+   "B",
+   "软件系统包",
+   [
+    "S7-0",
+    "S1-15",
+    "S2-7"
+   ],
+   [
+    "packages/experimental/pack-systems"
+   ],
+   "镜像层、MCP、技能、模板、评测集",
+   "pack README 三件套",
+   "包评测集",
+   "达到评测阈值",
+   4,
+   "Builder-B"
+  ],
+  [
+   "S7-7",
+   "S7",
+   "B",
+   "生活包上架与评测",
+   [
+    "S5-8"
+   ],
+   [
+    "packages/experimental/pack-life"
+   ],
+   "评测集与上架信息",
+   "pack-life README",
+   "主动性集、Pi-Bench、ProAgentBench 子集",
+   "达到评测阈值",
+   1,
+   "Builder-B"
+  ],
+  [
+   "S7-8",
+   "S7",
+   "B",
+   "领域包与镜像上架",
+   [
+    "S7-1",
+    "S7-2",
+    "S7-3",
+    "S7-4",
+    "S7-5",
+    "S7-6",
+    "S7-7",
+    "S7-9",
+    "S7-10",
+    "S3-6"
+   ],
+   [
+    "packages/experimental/plugin-market-bundle"
+   ],
+   "市场条目与评测结果",
+   "plugin-market 文档",
+   "每个包经审批只装入一个 Agent",
+   "全部包可经 capability_request 安装",
+   2,
+   "Builder-B"
+  ],
+  [
+   "S7-9",
+   "S7",
+   "B",
+   "算法包",
+   [
+    "S7-0",
+    "S6-4",
+    "S6-1"
+   ],
+   [
+    "packages/experimental/pack-algorithms"
+   ],
+   "工具链、求解器、差分对照、指令数度量",
+   "pack README 三件套",
+   "LiveCodeBench 或 ALE-Bench 子集、优化任务",
+   "达到评测阈值",
+   4,
+   "Builder-B"
+  ],
+  [
+   "S7-10",
+   "S7",
+   "B",
+   "硬件、EDA 与嵌入式包",
+   [
+    "S7-0",
+    "S2-7",
+    "S2-8",
+    "S2-10"
+   ],
+   [
+    "packages/experimental/pack-hardware"
+   ],
+   "工具链、波形 MCP、ERC/DRC JSON、数据手册技能",
+   "pack README 三件套",
+   "VerilogEval 或 RTLLM 子集、预置时序违例、寄存器头文件样例",
+   "达到评测阈值",
+   5,
+   "Builder-B"
+  ],
+  [
+   "S8-1",
+   "S8",
+   "B",
+   "污点与敏感出口",
+   [
+    "S0-3",
+    "S0-4"
+   ],
+   [
+    "packages/experimental/taint",
+    "packages/experimental/autonomy"
+   ],
+   "轮次污点状态、参数标签、出口分类、出站收紧信号",
+   "autonomy 与 taint 文档",
+   "ADV-11 至 ADV-14",
+   "对抗用例通过",
+   5,
+   "Builder-B"
+  ],
+  [
+   "S8-2",
+   "S8",
+   "U",
+   "操作类别、审批卡片（U4）与收件箱续接",
+   [
+    "S8-1"
+   ],
+   [
+    "packages/experimental/autonomy",
+    "packages/experimental/human-inbox",
+    "packages/client/ui-approval",
+    "packages/experimental/client-ui-comms"
+   ],
+   "新操作类别、续接记录、六种卡片渲染",
+   "approval 与 autonomy 文档、客户端目录",
+   "每类快照、重启后恰好执行一次、客户端测试与 GIF",
+   "测试通过",
+   5,
+   "Builder-U"
+  ],
+  [
+   "S8-3",
+   "S8",
+   "B",
+   "密钥与出站对抗用例",
+   [
+    "S1-10"
+   ],
+   [
+    "packages/experimental/environment-egress"
+   ],
+   "追加页面诱导用例",
+   "environment-egress README",
+   "ADV-15 至 ADV-18 在两种 Provider 上",
+   "全部通过",
+   2,
+   "Builder-B"
+  ],
+  [
+   "S8-4",
+   "S8",
+   "B",
+   "OpenTelemetry GenAI span",
+   [
+    "S1-11"
+   ],
+   [
+    "packages/telemetry/otel"
+   ],
+   "span 与环境指标，默认关闭",
+   "telemetry 文档",
+   "导出 span 样例、默认不含内容",
+   "测试通过",
+   3,
+   "Builder-B"
+  ],
+  [
+   "S8-5",
+   "S8",
+   "B",
+   "审计流与看门狗环境控制",
+   [
+    "S1-11"
+   ],
+   [
+    "packages/experimental/human-inbox",
+    "packages/experimental/watchdog"
+   ],
+   "只追加审计、环境检查与挂起",
+   "watchdog 文档",
+   "ADV-19、ADV-20",
+   "测试通过",
+   3,
+   "Builder-B"
+  ],
+  [
+   "S9-1",
+   "S9",
+   "B",
+   "基准运行器",
+   [
+    "S1-9"
+   ],
+   [
+    "packages/experimental/bench"
+   ],
+   "套件接口、结果存储、回归门禁、上限检查",
+   "bench 子系统文档",
+   "两任务套件、预置退化、超预算拒绝",
+   "测试通过",
+   5,
+   "Builder-B"
+  ],
+  [
+   "S9-2",
+   "S9",
+   "B",
+   "测试集",
+   [
+    "S9-1"
+   ],
+   [
+    "packages/experimental/bench"
+   ],
+   "各测试集子路径模块与基线报告",
+   "bench README",
+   "每个套件两条样例任务",
+   "基线报告完成",
+   8,
+   "Builder-B"
+  ],
+  [
+   "S9-3",
+   "S9",
+   "B",
+   "轨迹评分器",
+   [
+    "S9-1"
+   ],
+   [
+    "packages/experimental/bench"
+   ],
+   "确定性与评分标准评分器",
+   "bench README",
+   "预置循环、成本、打扰用例",
+   "测试通过",
+   3,
+   "Builder-B"
+  ],
+  [
+   "S9-4",
+   "S9",
+   "L",
+   "退出报告与转正评审",
+   [],
+   [
+    ".agents/skills/dsh-stage2-delivery/state/final-report.md",
+    "docs/architecture.md"
+   ],
+   "X1 至 X12 证据、基线、风险、转正建议",
+   "docs/architecture.md、网站页面",
+   "—",
+   "报告完成",
+   2,
+   "Lead"
+  ]
+ ]
+}

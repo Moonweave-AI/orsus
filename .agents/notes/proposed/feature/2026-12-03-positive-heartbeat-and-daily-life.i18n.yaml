@@ -1,0 +1,40 @@
+# Bilingual-pair consistency record for 2026-12-03-positive-heartbeat-and-daily-life.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/proposed/feature/2026-12-03-positive-heartbeat-and-daily-life.md
+/agent-note-positive-heartbeat-and-daily-life:
+  en: 0947d0429000c755
+  zh: 2a808b9b1db54925
+/agent-note-positive-heartbeat-and-daily-life/problem:
+  en: d17ad98088cd7e79
+  zh: dc39400d17d69104
+/agent-note-positive-heartbeat-and-daily-life/proposal:
+  en: 986dd8097aac4d3d
+  zh: d31982da663f3c22
+/agent-note-positive-heartbeat-and-daily-life/proposal/heartbeat-v2-heartbeat:
+  en: 7c8db414fc6dc7a8
+  zh: 15db835b14ce3f4b
+/agent-note-positive-heartbeat-and-daily-life/proposal/intervention-policy-intervention:
+  en: 5f9961227c60c328
+  zh: 8d836e4bbd356601
+/agent-note-positive-heartbeat-and-daily-life/proposal/channels-and-connectors:
+  en: 6faefb04c5da7680
+  zh: c0e1a06944bf835a
+/agent-note-positive-heartbeat-and-daily-life/proposal/bills-subscriptions-and-shopping:
+  en: 28aedf74f99cc752
+  zh: 4edb71c294f2e5f9
+/agent-note-positive-heartbeat-and-daily-life/proposal/user-model-user-model:
+  en: d97381e07733aba4
+  zh: eb317f33b14ea407
+/agent-note-positive-heartbeat-and-daily-life/proposal/daily-life-pack-pack-life:
+  en: 5499a787f5821f26
+  zh: a8f14625d0400a9f
+/agent-note-positive-heartbeat-and-daily-life/alternatives-considered:
+  en: 2e6e5ad75f2345c9
+  zh: 13c7bef118ea243d
+/agent-note-positive-heartbeat-and-daily-life/acceptance-criteria:
+  en: 7992a15b7450a42d
+  zh: 9cf3fbe5e1fb94dc
+/agent-note-positive-heartbeat-and-daily-life/risks:
+  en: f65faf06f419e897
+  zh: caeb57f4b6fd6fd6

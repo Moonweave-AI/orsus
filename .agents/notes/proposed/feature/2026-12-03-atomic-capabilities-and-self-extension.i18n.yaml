@@ -1,0 +1,34 @@
+# Bilingual-pair consistency record for 2026-12-03-atomic-capabilities-and-self-extension.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/proposed/feature/2026-12-03-atomic-capabilities-and-self-extension.md
+/agent-note-atomic-capabilities-and-self-extension:
+  en: 5b0ea0ac31a458e9
+  zh: 51f4eb27ba122f89
+/agent-note-atomic-capabilities-and-self-extension/problem:
+  en: b7b6938ab707883b
+  zh: 72481d6809845ebf
+/agent-note-atomic-capabilities-and-self-extension/proposal:
+  en: 659cb419d2ed74b4
+  zh: 724126b5b534a030
+/agent-note-atomic-capabilities-and-self-extension/proposal/atoms:
+  en: 7beb4cf6d786fad2
+  zh: 2b652c894120b380
+/agent-note-atomic-capabilities-and-self-extension/proposal/protocols:
+  en: 7c2de7317541eefa
+  zh: e201fa09beb01bad
+/agent-note-atomic-capabilities-and-self-extension/proposal/self-extension:
+  en: f9eed352efb3a5b8
+  zh: 18f361125a04437a
+/agent-note-atomic-capabilities-and-self-extension/proposal/authority-over-new-capabilities:
+  en: a733f09e7a797f4b
+  zh: 05f5838069ecbc67
+/agent-note-atomic-capabilities-and-self-extension/alternatives-considered:
+  en: 1a94d38906c567ef
+  zh: 09de7a8e88ecbb08
+/agent-note-atomic-capabilities-and-self-extension/acceptance-criteria:
+  en: 805db27f826252c4
+  zh: 7212cdcced77cfcb
+/agent-note-atomic-capabilities-and-self-extension/risks:
+  en: 72b6993fbcd2a461
+  zh: 81eee7d65ca8f3ff

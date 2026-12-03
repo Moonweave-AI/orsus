@@ -1,0 +1,43 @@
+# Bilingual-pair consistency record for 2026-12-03-agent-environments.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/proposed/architecture/2026-12-03-agent-environments.md
+/agent-note-agent-environments:
+  en: eca2db15fd6fc619
+  zh: e077c920f58f443b
+/agent-note-agent-environments/problem:
+  en: 756eeebe83c3d20c
+  zh: 5f4a40fa692eb49b
+/agent-note-agent-environments/proposal:
+  en: 38afb3248d0ef837
+  zh: 5f30486ff0999278
+/agent-note-agent-environments/proposal/service:
+  en: 57533e4c659c3de2
+  zh: f22c49504e8cfe9f
+/agent-note-agent-environments/proposal/remote-helper-transports:
+  en: da9fde1819677a17
+  zh: 160c1a576ea4c749
+/agent-note-agent-environments/proposal/providers-and-selection:
+  en: d28d3a5cf114fb80
+  zh: fc5ed7db815cd698
+/agent-note-agent-environments/proposal/binding:
+  en: e5d06ebe393101f4
+  zh: 7ff7e9b757b77eff
+/agent-note-agent-environments/proposal/images:
+  en: e37eab48c252a570
+  zh: d9cf477c6165aeeb
+/agent-note-agent-environments/proposal/network-and-credentials:
+  en: 8f76bc1eac075262
+  zh: 3d1cb8225149d32e
+/agent-note-agent-environments/proposal/browser-desktop-and-takeover:
+  en: 8844a1e12407ee44
+  zh: cc8d737d7622c7da
+/agent-note-agent-environments/alternatives-considered:
+  en: 4e1da3c70d80fd10
+  zh: f9c37d28b15b610d
+/agent-note-agent-environments/acceptance-criteria:
+  en: 5f45dead27f3780a
+  zh: 7e5dcef10d02d6d9
+/agent-note-agent-environments/risks:
+  en: 4ba7a4ca21885daa
+  zh: 030a84d611c56e49

@@ -1,0 +1,40 @@
+# Bilingual-pair consistency record for 2026-12-03-research-engines-evidence-and-domain-packs.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/proposed/feature/2026-12-03-research-engines-evidence-and-domain-packs.md
+/agent-note-research-engines-evidence-and-domain-packs:
+  en: 77d86163fd06dec3
+  zh: b8296cbbd0208360
+/agent-note-research-engines-evidence-and-domain-packs/problem:
+  en: 072206d0f2d9f710
+  zh: aa90eefbb4ba9039
+/agent-note-research-engines-evidence-and-domain-packs/proposal:
+  en: 986dd8097aac4d3d
+  zh: d31982da663f3c22
+/agent-note-research-engines-evidence-and-domain-packs/proposal/memory-v2-and-evidence:
+  en: 81c363cb9bd6a3d9
+  zh: f6201169b46aa46f
+/agent-note-research-engines-evidence-and-domain-packs/proposal/literature-funnel-scholar:
+  en: 0e470323265d8d8b
+  zh: 245131168de02fec
+/agent-note-research-engines-evidence-and-domain-packs/proposal/research-loop-research-loop:
+  en: c9833b811c1a7a8d
+  zh: 07b7781ec2df4bfe
+/agent-note-research-engines-evidence-and-domain-packs/proposal/other-engines:
+  en: 01ab1651b23b4617
+  zh: b8b16b0e74cb0738
+/agent-note-research-engines-evidence-and-domain-packs/proposal/domain-packs:
+  en: ce5ffb98f8699113
+  zh: b10618135ea14694
+/agent-note-research-engines-evidence-and-domain-packs/proposal/measurement-bench:
+  en: 3151e49baa9d841d
+  zh: b2dc23860e27eb59
+/agent-note-research-engines-evidence-and-domain-packs/alternatives-considered:
+  en: 67949e1f8ecc499f
+  zh: a8c594c749ece9b4
+/agent-note-research-engines-evidence-and-domain-packs/acceptance-criteria:
+  en: 8340b5c3b21c69c1
+  zh: 655918de77bd5553
+/agent-note-research-engines-evidence-and-domain-packs/risks:
+  en: 055ed71bfa749539
+  zh: 93312c0a6571283d
