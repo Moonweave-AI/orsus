@@ -5,6 +5,7 @@ import { Context } from '@moonweaveai/cordis'
 import AgentRegistry, { type Agent } from '@moonweaveai/dsh-agent'
 import { turnBoundaryProjectionDefinition } from '@moonweaveai/dsh-agent-loop'
 import type SessionController from '@moonweaveai/dsh-api-session-controller'
+import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
 import { AttachmentError, AttachmentId, AttachmentStore } from '@moonweaveai/dsh-attachment'
 import type {
   FileAttachmentRef, ImageAttachmentLimits, ImageAttachmentRef, SaveFileAttachment, SaveImageAttachment, StoredImageAttachment,
@@ -100,9 +101,9 @@ export async function setupContext(options: { turnBoundary?: boolean } = {}) {
   await ctx.plugin(MemoryAttachments)
   const attachments = ctx.get('attachments') as MemoryAttachments
   const agents = new Map<string, Agent>()
-  const resolveAgent = (sessionId: string): ReturnType<SessionController['resolveAgent']> => {
+  const resolveAgent = (sessionId: SessionId): ReturnType<SessionController['resolveAgent']> => {
     const agent = agents.get(sessionId)
-    return Promise.resolve(agent === undefined ? { error: new Error('no such session') } : { agent })
+    return Promise.resolve(agent === undefined ? { error: new RemoteError('session/not-found', 'no such session', { sessionId }) } : { agent })
   }
   const controller: Pick<SessionController, 'resolveAgent'> = { resolveAgent: id => resolveAgent(id) }
   ctx.provide('sessionController', controller as SessionController)
