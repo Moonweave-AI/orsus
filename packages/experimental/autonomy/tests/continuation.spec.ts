@@ -66,10 +66,10 @@ describe('inbox continuations of unattended activations', () => {
     const [item] = itemsOf(r)
     expect(item).toMatchObject({ kind: 'approval', state: 'open', toolCall: { toolName: 'environment', freshApproval: true } })
     expect(item?.continuation?.activationId.startsWith(`${agent.id}#`)).toBe(true)
-    expect(textOf(first)).toContain(item!.id)
+    expect(textOf(first)).toContain('held in the inbox')
 
     // The identical call asked again while the item is open returns the same item.
-    expect(textOf(await r.host.run(agent, 'environment', CHANGE))).toContain(item!.id)
+    expect((await r.host.run(agent, 'environment', CHANGE)).error?.info?.code).toBe('AUTONOMY_SUSPENDED')
     expect(itemsOf(r)).toHaveLength(1)
 
     await r.inbox.decide(item!.id, 'approved', alice)

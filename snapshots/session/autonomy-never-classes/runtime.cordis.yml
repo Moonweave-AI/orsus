@@ -1,0 +1,3 @@
+- insert:
+    - id: autonomy-never-fixture
+      name: './autonomy-never.fixture.ts'

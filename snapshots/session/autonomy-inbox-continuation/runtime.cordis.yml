@@ -1,0 +1,3 @@
+- insert:
+    - id: autonomy-continuation-fixture
+      name: './autonomy-continuation.fixture.ts'

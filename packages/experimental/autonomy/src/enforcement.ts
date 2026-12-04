@@ -502,7 +502,7 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       ctx.get('approval')?.record(agent, {
         toolName: exec.name,
         callId: exec.callId,
-        reason: `Inbox item ${admitted.itemId} approved this call.`,
+        reason: 'An inbox approval admitted this call once.',
         origin: { by: admitted.by, source: 'inbox' },
       })
     } catch (error) {
@@ -525,11 +525,11 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     },
   ): Promise<PreToolDecision> {
     try {
-      const item = await continuations.suspend({
+      await continuations.suspend({
         residentId: held.resident, activation, toolName: exec.name, callId: exec.callId, arguments: held.argumentsJson,
         actionClass: held.actionClass, reason: held.reason, session: agent.id,
       })
-      return deny('AUTONOMY_SUSPENDED', `Not executed: ${held.where} needs a human approval. It was held as inbox item ${item}. `
+      return deny('AUTONOMY_SUSPENDED', `Not executed: ${held.where} needs a human approval. It was held in the inbox. `
         + 'End this turn now; when a human approves, you are woken and may repeat this exact call once.')
     } catch (error) {
       ctx.logger.warn(`autonomy: holding '${exec.name}' for approval failed: ${String(error)}`)
