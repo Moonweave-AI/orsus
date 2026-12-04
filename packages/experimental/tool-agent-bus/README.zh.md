@@ -47,7 +47,7 @@ kind: "package-reference"
 
 本包以插件标识 `@moonweaveai/dsh-experimental-tool-agent-bus` 声明各工具的作用：`bus_send` 为写入，另外两个工具为读取。常驻智能体插件目录会列出该标识，常驻智能体的插件权限约束这些调用。
 
-挂载了自治矩阵时，`bus_thread_read` 和 `bus_list_threads` 是 `read`。发给人的 `bus_send` 是 `message-human`。发给智能体或圈子的发送是 `message-agent`。插件停止时这些声明会被移除。挂载污点包时，`bus_send` 是 `external-send` 出口，结果按其携带的内容打标签：`bus_list_threads` 为 `untrusted`，因为主题由发送方选择；`bus_thread_read` 只有在每封信封都带有总线写入的 `internal` 标记时才是 `internal`。
+挂载了自治矩阵时，`bus_thread_read` 和 `bus_list_threads` 是 `read`。发给人的 `bus_send` 是 `message-human`。发给智能体或圈子的发送是 `message-agent`。插件停止时这些声明会被移除。挂载污点包时，`bus_send` 是 `external-send` 出口，`bus_thread_read` 与 `bus_list_threads` 为 `routine`，结果按其携带的内容打标签：`bus_list_threads` 为 `untrusted`，因为主题由发送方选择；`bus_thread_read` 只有在线程至少包含一封信封且每封信封都带有总线写入的 `internal` 标记时才是 `internal`。
 
 <a id="further-exploration"></a>
 ## 进一步探索

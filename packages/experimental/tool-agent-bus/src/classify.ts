@@ -30,12 +30,14 @@ export function classifyBusCall(call: ClassifierCall): ActionClassification | un
 }
 
 /**
- * Sink class of a bus call under taint: every send reaches another resident, a human, or a circle.
+ * Sink class of a bus call under taint: every send reaches another resident, a human, or a circle; reads are routine.
  * @param call - tool name and arguments.
- * @returns `external-send` for `bus_send`, otherwise undefined.
+ * @returns `external-send` for `bus_send`, `routine` for bus read tools, otherwise undefined.
  */
-export function classifyBusSink(call: SinkCall): SinkClass | undefined {
-  return call.toolName === 'bus_send' ? 'external-send' : undefined
+export function classifyBusSink(call: SinkCall): SinkClass | 'routine' | undefined {
+  if (call.toolName === 'bus_send') return 'external-send'
+  if (call.toolName === 'bus_thread_read' || call.toolName === 'bus_list_threads') return 'routine'
+  return undefined
 }
 
 /**
@@ -51,5 +53,6 @@ export function labelBusResult(call: ResultCall): TaintLevel | undefined {
   const envelopes = field(call.value, 'envelopes')
   if (!Array.isArray(envelopes)) return 'untrusted'
   const stamped: unknown[] = envelopes
-  return stamped.every(envelope => field(envelope, 'trust') === 'internal') ? 'internal' : 'untrusted'
+  // An empty thread still returns its topic, which the sender who opened it chose.
+  return stamped.length > 0 && stamped.every(envelope => field(envelope, 'trust') === 'internal') ? 'internal' : 'untrusted'
 }
