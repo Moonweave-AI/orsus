@@ -406,6 +406,20 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
   }
 
   /**
+   * Forget every egress attachment after the mounted `egress` service unloaded, so the next mount re-attaches
+   * through {@link reattachPendingEgress}. The unloaded service already closed the sockets behind each attachment.
+   * @returns resolution once in-flight re-attachments ended and the stale attachments were released.
+   */
+  async detachMountedEgress(): Promise<void> {
+    await Promise.all([...this.instances.values()].map(async (instance) => {
+      await this.cancelReattach(instance)
+      const egress = instance.egress
+      instance.egress = undefined
+      await egress?.release()
+    }))
+  }
+
+  /**
    * List the Engine objects labeled with this provider's name prefix, for leak checks and manual sweeps.
    * @param signal - cancels the requests.
    * @returns container, network, and volume names.

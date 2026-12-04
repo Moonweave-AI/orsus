@@ -523,7 +523,7 @@ describe('load-time validation of new settings and hostile address forms', () =>
     const policy = { posture: 'balanced', allow: [], deny: [], allowedWriteDomains: [] } as const
     expect(evaluateEgressDomain('docs.python.org', spec, policy, false, { protocol: 'http' }).allowed).toBe(true)
     expect(normalizeRepositoryPath('/org/repo/')).toBe('org/repo')
-    for (const unsafe of ['', '..', 'a/../b', 'a//b', 'a%2fb', 'a\\b', 'a?b', 'a#b']) {
+    for (const unsafe of ['', '..', 'a/../b', 'a//b', 'a%2fb', 'a\\b', 'a?b', 'a#b', 'org/team=alpha']) {
       expect(normalizeRepositoryPath(unsafe), unsafe).toBeUndefined()
     }
   })
