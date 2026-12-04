@@ -1,0 +1,118 @@
+{
+  "scenario": "inpainting: upload image and mask, submit, one output image",
+  "note": "Authored from the documented ComfyUI server API response shapes; not captured from a live server.",
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/upload/image"
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "name": "input-image.png",
+          "subfolder": "",
+          "type": "input"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/upload/image"
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "name": "input-mask.png",
+          "subfolder": "masks",
+          "type": "input"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/prompt"
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "prompt_id": "5a1d7a4e-9c0b-4b1f-8f43-0c2f1e6a7b11",
+          "number": 5,
+          "node_errors": {}
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/history/5a1d7a4e-9c0b-4b1f-8f43-0c2f1e6a7b11"
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "5a1d7a4e-9c0b-4b1f-8f43-0c2f1e6a7b11": {
+            "prompt": [
+              3,
+              "5a1d7a4e-9c0b-4b1f-8f43-0c2f1e6a7b11",
+              {},
+              {
+                "client_id": "x"
+              },
+              [
+                "9"
+              ]
+            ],
+            "outputs": {
+              "9": {
+                "images": [
+                  {
+                    "filename": "cantilune_00005_.png",
+                    "subfolder": "",
+                    "type": "output"
+                  }
+                ]
+              }
+            },
+            "status": {
+              "status_str": "success",
+              "completed": true,
+              "messages": [
+                [
+                  "execution_start",
+                  {
+                    "prompt_id": "5a1d7a4e-9c0b-4b1f-8f43-0c2f1e6a7b11"
+                  }
+                ],
+                [
+                  "execution_cached",
+                  {
+                    "nodes": [],
+                    "prompt_id": "5a1d7a4e-9c0b-4b1f-8f43-0c2f1e6a7b11"
+                  }
+                ],
+                [
+                  "execution_success",
+                  {
+                    "prompt_id": "5a1d7a4e-9c0b-4b1f-8f43-0c2f1e6a7b11"
+                  }
+                ]
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/view?filename=cantilune_00005_.png&subfolder=&type=output"
+      },
+      "response": {
+        "status": 200,
+        "base64": "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGOQOyGHFTEMLQkAZj9BAeyMgMkAAAAASUVORK5CYII="
+      }
+    }
+  ]
+}

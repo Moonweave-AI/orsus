@@ -1,0 +1,10 @@
+# Live-recording patch for the ComfyUI media composition: the media service with the ComfyUI provider over its bundled
+# templates and an in-process simulated server, so no GPU, container, or network is used.
+
+- insert:
+    - id: media
+      name: '@moonweaveai/dsh-experimental-media'
+      config:
+        provider: comfyui
+    - id: media-comfyui-fixture
+      name: './comfyui-fixture.ts'

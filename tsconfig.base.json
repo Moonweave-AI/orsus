@@ -464,6 +464,7 @@
       "@moonweaveai/dsh-experimental-bench": ["./packages/experimental/bench/src"],
       "@moonweaveai/dsh-experimental-media": ["./packages/experimental/media/src"],
       "@moonweaveai/dsh-experimental-media/replay": ["./packages/experimental/media/src/replay.ts"],
+      "@moonweaveai/dsh-experimental-media-comfyui": ["./packages/experimental/media-comfyui/src"],
       "@moonweaveai/dsh-experimental-watchdog": ["./packages/experimental/watchdog/src"],
       "@moonweaveai/dsh-experimental-watchdog/monitor": ["./packages/experimental/watchdog/src/monitor.ts"],
       "@moonweaveai/dsh-experimental-watchdog/types": ["./packages/experimental/watchdog/src/types.ts"],

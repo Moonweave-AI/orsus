@@ -1,0 +1,64 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/media-comfyui/README.md
+/:
+  en: cc0af45c0dfe49da
+  zh: 1a687e84beb614e4
+/moonweaveai-dsh-experimental-media-comfyui:
+  en: eaa68e85c7a8f716
+  zh: d3e4bb97999efff0
+/moonweaveai-dsh-experimental-media-comfyui/summary:
+  en: 3492c1b90af012c9
+  zh: bfdb49adf638df42
+/moonweaveai-dsh-experimental-media-comfyui/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 681d42329c5b9ef6
+/moonweaveai-dsh-experimental-media-comfyui/use-this-package:
+  en: bbff250eba0f1b89
+  zh: 0a618f05cc88ee2b
+/moonweaveai-dsh-experimental-media-comfyui/use-this-package/when-to-choose-it:
+  en: 380349a8e4ecff85
+  zh: b84b62f37972c926
+/moonweaveai-dsh-experimental-media-comfyui/use-this-package/minimal-configuration:
+  en: 4632fa4797edc4ee
+  zh: 1bb4aa5f765c9e30
+/moonweaveai-dsh-experimental-media-comfyui/use-this-package/templates:
+  en: dd74af0a185dc623
+  zh: 1145623e69c0aedb
+/moonweaveai-dsh-experimental-media-comfyui/use-this-package/operations:
+  en: 1f26166a48aad187
+  zh: 1f755c6c9237ed9a
+/moonweaveai-dsh-experimental-media-comfyui/use-this-package/failures:
+  en: cae8083bb74cf5e2
+  zh: e1b751d990e3cf83
+/moonweaveai-dsh-experimental-media-comfyui/use-this-package/cancellation:
+  en: c2ab8ed77fd17997
+  zh: 706da8bbf867c35f
+/moonweaveai-dsh-experimental-media-comfyui/understand-the-implementation:
+  en: df93898e461f5271
+  zh: e248eaa9aab7125b
+/moonweaveai-dsh-experimental-media-comfyui/further-exploration:
+  en: 75867bac056197d6
+  zh: 1b0c40964800cdd1
+/moonweaveai-dsh-experimental-media-comfyui/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-dsh-experimental-media-comfyui/model-experience/comfyui-provider:
+  en: e2a6d1deb8443150
+  zh: e40418d4a5302fc4
+/moonweaveai-dsh-experimental-media-comfyui/model-experience/comfyui-provider/what-the-model-sees:
+  en: 50ba01b9f76baaa0
+  zh: 5ae435dd363a6a4b
+/moonweaveai-dsh-experimental-media-comfyui/model-experience/comfyui-provider/token-effect:
+  en: 02406f72729ea0cb
+  zh: 6598c2e63c44cb47
+/moonweaveai-dsh-experimental-media-comfyui/model-experience/comfyui-provider/kv-cache-effect:
+  en: 56890e1f1f53ffae
+  zh: 408f39f9a7ead728
+/moonweaveai-dsh-experimental-media-comfyui/known-limitations-and-deferred-work:
+  en: fb334f50e18c3c49
+  zh: 50c2090356fbca3e
+/moonweaveai-dsh-experimental-media-comfyui/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: 3d5f6af8cb251133

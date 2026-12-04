@@ -587,6 +587,7 @@
     { "path": "./packages/experimental/verify" },
     { "path": "./packages/experimental/bench" },
     { "path": "./packages/experimental/media" },
+    { "path": "./packages/experimental/media-comfyui" },
     { "path": "./packages/experimental/watchdog" },
     { "path": "./packages/experimental/watchdog-profile" },
     { "path": "./packages/experimental/human-inbox" },
