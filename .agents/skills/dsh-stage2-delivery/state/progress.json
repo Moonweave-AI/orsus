@@ -210,13 +210,13 @@
   "S3-8-fix-1": {
    "branch": "s2/S3/S3-8-fix-1",
    "merged": "2026-12-03"
+  },
+  "S1-10-fix-4": {
+   "branch": "s2/S1/S1-10-fix-4",
+   "merged": "2026-12-03"
   }
  },
  "inProgress": {
-  "S1-10-fix-4": {
-   "branch": "s2/S1/S1-10-fix-4",
-   "started": "2026-12-03"
-  },
   "S2-7": {
    "branch": "s2/S2/S2-7",
    "started": "2026-12-03"
@@ -227,6 +227,10 @@
   },
   "S5-4": {
    "branch": "s2/S5/S5-4",
+   "started": "2026-12-03"
+  },
+  "S1-10-fix-5": {
+   "branch": "s2/S1/S1-10-fix-5",
    "started": "2026-12-03"
   }
  },
@@ -714,6 +718,11 @@
    "date": "2026-12-03",
    "event": "S1-11 ready to merge on the owner's catalog-exemption answer",
    "detail": "changed-line coverage 0 after f1e916452; 580 of 581 tests (budget flock addon absent in worktree only); typecheck 5 gates"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S1-10-fix-4 merged",
+   "detail": "egress, docker, tool-cordis 312 tests pass; catalogs and graphs pass; fix-5 starts with the in-environment relay decision"
   }
  ]
 }
