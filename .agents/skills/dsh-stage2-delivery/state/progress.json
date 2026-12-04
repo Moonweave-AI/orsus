@@ -237,10 +237,6 @@
   }
  },
  "inProgress": {
-  "S3-2": {
-   "branch": "s2/S3/S3-2",
-   "started": "2026-12-03"
-  },
   "S3-3": {
    "branch": "s2/S3/S3-3",
    "started": "2026-12-03"
@@ -374,6 +370,13 @@
    "recommendation": "allow",
    "branch": "s2/S2/S2-4",
    "review": "media spend recorded as zero-token model-usage rows under synthetic ledger turns at 2^40; action class spend until S8-2 adds media-generate; check both in the D12 review"
+  },
+  "S3-2": {
+   "condition": "scripts/ registration lines (builder kept out of scripts/)",
+   "evidence": "verify-cordis-catalog and verify-doc-graphs: mcp event scope and two type-link exemptions",
+   "action": "owner yes on scripts/ lines (same entry as S1-8)",
+   "recommendation": "allow",
+   "branch": "s2/S3/S3-2"
   }
  },
  "skipped": {
@@ -906,6 +909,11 @@
    "date": "2026-12-03",
    "event": "S1-10 D12 re-review 3",
    "detail": "ACCEPT: all earlier findings fixed; three non-blocking findings folded into S8-3"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S3-2",
+   "detail": "built on Antigravity (231 mcp-client tests, coverage TOTAL 0, keyless mcp-tasks-job snapshot, typecheck clean); parked behind the scripts/ answer"
   }
  ]
 }
