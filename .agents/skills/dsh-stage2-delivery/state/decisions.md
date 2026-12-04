@@ -26,6 +26,21 @@ The owner accepted decisions D1 to D13 of the plan on 2026-12-03 ([plan section 
 - Recommended answer: (a) now, if the revert was not meant to reject it, then (b) for the scenarios Stage 2 touches once the D1 caps exist. Until then the Lead treats the 204 failures as the known baseline and reports any new failure separately.
 - Answered 2026-12-04: the owner accepted (a), then (b) for scenarios Stage 2 touches. Fix package S0-1-snapshots-fix-1 re-applies only the `cordis.snapshot.yml` replay registrations; it does not rewrite committed Session generations.
 
+## S0-1-snapshots-fix-2: refreshing current-format snapshots rewrites their v4 Session files (answered 2026-12-04)
+
+- Stop condition 2 (would overwrite a committed Session generation).
+- Evidence: [s0-snapshots-replay.md](s0-snapshots-replay.md). Harness-only causes are fixed: missing replay registrations, a legacy MCP handshake in three fixtures, ACP provider pins, persona lines, and timeouts caused by machine load. Keyless replay now fails 202 of 247 cases, down from 205. 168 of the remaining failures come from two intended product changes that the recordings predate: the runtime-context line about harness secret read protection, and `effectKind` on tool results. The rest are smaller intended drifts: the Cantilune rename in recorded inputs, session-log names, token estimates, `cordis_inspect` text, and five single cases. Two cases depend on this Mac. No regression was found.
+- Why it stops: `SESSION_FORMAT_VERSION` is 4, and 157 headless cases already keep `session.v4.jsonl` as their newest generation. Keyless refresh writes current-writer output to that same file name, so absorbing the two product changes rewrites those files. [snapshots/AGENTS.md](../../../../snapshots/AGENTS.md) says that cases without a declared `sessionFormat.version` write current-writer output on record and refresh, and that pinned historical generations are never rewritten. Root `AGENTS.md` also says committed generations are never overwritten.
+- Decision needed: allow keyless refresh of the current v4 role, or pick another route. (a) Refresh the current v4 role of cases that do not pin `sessionFormat.version`, reviewing every diff and committing only the intended changes listed above; pinned, retired-tool and V0 to V3 generations stay untouched. No paid call. (b) Re-record the affected live cases under the D1 recordings sub-cap: 52 live cases, 135 model turns, estimated under 2 USD. This also rewrites `session.v4.jsonl`. (c) Bump the Session format so that refresh writes `session.v5.jsonl` next to v4. This changes the product format only to suit the tests, so it is not recommended.
+- Recommended answer: (a) for authored cases and live cases whose diff is only the listed intended changes, then (b) for the remaining live cases that Stage 2 touches. Until you answer, the Lead treats the 202 failures as the known baseline and reports any new failure separately.
+- Answered 2026-12-04: the owner approved (a), then (b). Fix package S0-1-snapshots-fix-3 refreshes the current v4 role of unpinned cases keylessly and commits only reviewed intended diffs; the Lead then re-records the remaining live cases that Stage 2 touches within the D1 recordings sub-cap and logs the spend in `state/spend.json`.
+
+## resident-plugin-permissions: full-access sessions skip the plugin read-only rule (confirm, 2026-12-04)
+
+- Evidence: the recorded `AUTONOMY_PLUGIN_READ_ONLY` write denial no longer happens in this snapshot. Under the `danger-full-access` sandbox mode, `permissionModeOf` in `packages/experimental/autonomy/src/enforcement.ts` returns `full`, which skips plugin read-only enforcement. This came with the v7 base, not with Stage 2. The autonomy unit tests pass.
+- Decision needed: confirm that a session you set to full access may also write plugin files that a charter marks read-only.
+- Recommended answer: confirm. Full access is an explicit owner choice for that session. The Lead will re-record the case once it is confirmed.
+
 ## Lead decisions applied (veto inline)
 
 ### S0-5-fix-1: never-granted credential names are denied, with an explicit open-name list (veto here)

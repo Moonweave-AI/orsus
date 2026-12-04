@@ -378,13 +378,13 @@
   "S2-1": {
    "branch": "s2/S2/S2-1",
    "merged": "2026-12-04"
+  },
+  "S8-2": {
+   "branch": "s2/S8/S8-2",
+   "merged": "2026-12-04"
   }
  },
  "inProgress": {
-  "S8-2": {
-   "branch": "s2/S8/S8-2",
-   "started": "2026-12-04"
-  },
   "S0-1-snapshots-fix-2": {
    "branch": "s2/S0/S0-1-snapshots-fix-2",
    "started": "2026-12-04"
