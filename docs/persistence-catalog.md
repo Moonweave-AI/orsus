@@ -4496,13 +4496,15 @@ Sources: [`packages/experimental/duty/src/types.ts:392`](../packages/experimenta
 
 <a id="persistence-type-environmentbindingmode"></a>
 
+<a id="persistence-type-packagesexperimentalenvironmentlibtypesbinding-typesdtsenvironmentbindingmode"></a>
+
 <a id="persistence-type-packagesexperimentalenvironmentsrcbinding-typestsenvironmentbindingmode"></a>
 
 ### `EnvironmentBindingMode`
 
 SHA-256: `51bbf9ac8b134a05aa925212b78045a895e387fa8cb1335c33239a85b4534ca0`
 
-Sources: [`packages/experimental/environment/src/binding-types.ts:22`](../packages/experimental/environment/src/binding-types.ts)
+Sources: [`packages/experimental/environment/lib/types/binding-types.d.ts:20`](../packages/experimental/environment/lib/types/binding-types.d.ts) · [`packages/experimental/environment/src/binding-types.ts:23`](../packages/experimental/environment/src/binding-types.ts)
 
 One of:
 
@@ -4521,7 +4523,7 @@ One of:
 
 SHA-256: `c74889dc5c64bb9e4f237389319f74724937ddfe34914d368b1c6a0a0a2eec61`
 
-Sources: [`packages/experimental/environment/src/binding-types.ts:40`](../packages/experimental/environment/src/binding-types.ts)
+Sources: [`packages/experimental/environment/src/binding-types.ts:41`](../packages/experimental/environment/src/binding-types.ts)
 
 One of:
 
@@ -4541,7 +4543,7 @@ One of:
 
 SHA-256: `ceb3c69fb6a6ae9693835fea2604afe42d22d692cf57fb0a8b382037f4658efe`
 
-Sources: [`packages/experimental/environment/src/binding-types.ts:76`](../packages/experimental/environment/src/binding-types.ts)
+Sources: [`packages/experimental/environment/src/binding-types.ts:77`](../packages/experimental/environment/src/binding-types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -4567,7 +4569,7 @@ Sources: [`packages/experimental/environment/src/binding-types.ts:76`](../packag
 
 SHA-256: `d0320b306be16a3b1062dde119a7235e87be2da19fa6f19b1b01866dae4acff8`
 
-Sources: [`packages/experimental/environment/src/binding-types.ts:86`](../packages/experimental/environment/src/binding-types.ts)
+Sources: [`packages/experimental/environment/src/binding-types.ts:87`](../packages/experimental/environment/src/binding-types.ts)
 
 One of:
 
@@ -4585,7 +4587,7 @@ One of:
 
 SHA-256: `fd2f0229602738c67e3f5fbd39272ae6c5268cd228aa2fb4964da41b52efaeb7`
 
-Sources: [`packages/experimental/environment/src/binding-types.ts:89`](../packages/experimental/environment/src/binding-types.ts)
+Sources: [`packages/experimental/environment/src/binding-types.ts:90`](../packages/experimental/environment/src/binding-types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -4603,7 +4605,7 @@ Sources: [`packages/experimental/environment/src/binding-types.ts:89`](../packag
 
 SHA-256: `cfd1f23c5f53b84942dd7c7d04e3f1169e24142af993308468b9dd809ed2130b`
 
-Sources: [`packages/experimental/environment/src/binding-types.ts:43`](../packages/experimental/environment/src/binding-types.ts)
+Sources: [`packages/experimental/environment/src/binding-types.ts:44`](../packages/experimental/environment/src/binding-types.ts)
 
 One of:
 
@@ -4620,7 +4622,7 @@ One of:
 
 SHA-256: `9d571fd5a3065c08e9b2caf3cc8ad145a7e6d245d10f639d7d27496a61c72300`
 
-Sources: [`packages/experimental/environment/src/binding-types.ts:46`](../packages/experimental/environment/src/binding-types.ts)
+Sources: [`packages/experimental/environment/src/binding-types.ts:47`](../packages/experimental/environment/src/binding-types.ts)
 
 | Property | Presence | Type |
 |---|---|---|

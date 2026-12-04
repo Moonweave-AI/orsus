@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/dsh-agent'
 import type { Session, SessionId } from '@moonweaveai/dsh-session'
@@ -14,7 +14,7 @@ import {
   type EnvironmentBoundData,
   type EnvironmentChangedData,
 } from '../src/index.ts'
-import { createFakeHelperConnection, createFakeProvider } from './support.ts'
+import { createFakeHelperConnection, createFakeProvider, type FakeProviderHarness } from './support.ts'
 
 const IMAGE = `cantilune/env-gui@sha256:${'b'.repeat(64)}`
 
@@ -44,19 +44,22 @@ describe('environment binding', () => {
   const agents = new Map<string, Agent>()
   const commands: { handler: (input: { agent: Agent; rawInput: string }) => unknown }[] = []
   const emitted: string[] = []
+  let docker: FakeProviderHarness
+  let bindingFiber: Awaited<ReturnType<Context['plugin']>>
 
   async function mount(mode: Parameters<typeof EnvironmentBindingConfig>[0] = {}): Promise<EnvironmentBindings> {
     await ctx.plugin(createEnvironmentPlugin({ clock, hostWorkspacePath: () => '/work' }), Config({ defaultImage: IMAGE, providers: ['docker'] }))
-    ctx.environments.registerProvider(createFakeProvider({
+    docker = createFakeProvider({
       kind: 'docker',
       connect: () => Promise.resolve({ kind: 'remote-helper', transport: 'exec-stdio', connection: createFakeHelperConnection(), close: () => Promise.resolve() }),
-    }).provider)
+    })
+    ctx.environments.registerProvider(docker.provider)
     ctx.provide('agents', { get: (id: SessionId) => agents.get(id) } as Context['agents'])
     ctx.provide('systemPrompt', fakeOf<Context['systemPrompt']>({ getContextOrder: () => 126, context: () => () => {} }))
     ctx.provide('commands', fakeOf<Context['commands']>({ register: (definition: { handler: (input: { agent: Agent; rawInput: string }) => unknown }) => { commands.push(definition); return () => {} } }))
     ctx.on('environment/bound', (_id, data) => { emitted.push(`bound:${data.mode}`) })
     ctx.on('environment/changed', (_id, data) => { emitted.push(`changed:${data.reason}`) })
-    await ctx.plugin(EnvironmentBindings, EnvironmentBindingConfig(mode))
+    bindingFiber = await ctx.plugin(EnvironmentBindings, EnvironmentBindingConfig(mode))
     return ctx.environmentBindings
   }
 
@@ -179,6 +182,69 @@ describe('environment binding', () => {
     await bindings.rebind(agent, undefined, { source: 'command' }, 'released')
     await ctx.waterfall('agent/pre-step', { agent, messages: [], turn: 1, step: 1, signal: new AbortController().signal }, () => Promise.resolve({ kind: 'reject' }))
     expect(events).toHaveLength(1)
+  })
+
+  describe('ephemeral mode', () => {
+    it('destroys the environment and its volumes when the Agent is disposed', async () => {
+      const bindings = await mount({ mode: 'ephemeral' })
+      const { agent } = fakeAgent('s1')
+      await created(agent)
+      const id = bindings.current(agent)!.data.environmentId
+      expect(ctx.environments.get(id)).toMatchObject({ state: 'running', createdBy: { kind: 'system', id: 'environment-ephemeral' } })
+      await ctx.emit('agent/disposed', { agent })
+      await vi.waitFor(() => { expect(ctx.environments.get(id)?.state).toBe('destroyed') })
+      expect(docker.calls.remove).toEqual([{ id: ctx.environments.get(id)?.providerInstanceId, keepVolumes: false }])
+    })
+
+    it('keeps the environment of an inheriting subagent until its owner ends', async () => {
+      const bindings = await mount({ mode: 'ephemeral' })
+      const parent = fakeAgent('p')
+      await created(parent.agent)
+      const child = fakeAgent('c', { parent: 'p' })
+      await created(child.agent)
+      const id = bindings.current(parent.agent)!.data.environmentId
+      expect(bindings.current(child.agent)?.data.environmentId).toBe(id)
+      await ctx.emit('agent/disposed', { agent: child.agent })
+      await Promise.resolve()
+      expect(ctx.environments.get(id)?.state).toBe('running')
+      await ctx.emit('agent/disposed', { agent: parent.agent })
+      await vi.waitFor(() => { expect(ctx.environments.get(id)?.state).toBe('destroyed') })
+    })
+
+    it('destroys the environment when the Agent rebinds to another mode, and keeps owned environments of other modes', async () => {
+      const bindings = await mount({ mode: 'ephemeral' })
+      const { agent } = fakeAgent('s1')
+      await created(agent)
+      const ephemeral = bindings.current(agent)!.data.environmentId
+      await bindings.rebind(agent, { mode: 'own' }, { source: 'command' }, 'command')
+      expect(ctx.environments.get(ephemeral)?.state).toBe('destroyed')
+      const owned = bindings.current(agent)!.data.environmentId
+      expect(owned).not.toBe(ephemeral)
+      await ctx.emit('agent/disposed', { agent })
+      await Promise.resolve()
+      expect(ctx.environments.get(owned)?.state).toBe('running')
+    })
+
+    it('destroys live ephemeral environments when the binding plugin unloads', async () => {
+      const bindings = await mount({ mode: 'ephemeral' })
+      const { agent } = fakeAgent('s1')
+      await created(agent)
+      const id = bindings.current(agent)!.data.environmentId
+      await bindingFiber.dispose()
+      expect(ctx.environments.get(id)?.state).toBe('destroyed')
+    })
+
+    it('logs a failed destroy and still ends the Agent', async () => {
+      const bindings = await mount({ mode: 'ephemeral' })
+      const warn = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => {})
+      const { agent } = fakeAgent('s1')
+      await created(agent)
+      const id = bindings.current(agent)!.data.environmentId
+      ctx.environments.destroy = () => Promise.reject(new Error('engine refused'))
+      await ctx.emit('agent/disposed', { agent })
+      await vi.waitFor(() => { expect(warn.mock.calls.flat().join(' ')).toContain(id) })
+      expect(bindings.current(agent)).toBeUndefined()
+    })
   })
 
   describe('/environment', () => {

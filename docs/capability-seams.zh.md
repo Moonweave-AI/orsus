@@ -397,6 +397,7 @@ flowchart LR
   pkg_experimental_workforce["experimental-workforce"]
   svc_workforce["ctx.workforce<br/>Resident lifecycle"]
   svc_workforceAdmission["ctx.workforceAdmission<br/>Workforce admission"]
+  svc_workforceProbation["ctx.workforceProbation<br/>Probation runs"]
   svc_workforceCredentialGrants["ctx.workforceCredentialGrants<br/>Resident credential grants"]
   svc_residentRevocation["ctx.residentRevocation<br/>Resident access removal"]
   pkg_experimental_automations["experimental-automations"]
@@ -532,6 +533,7 @@ flowchart LR
   pkg_experimental_workforce --> svc_workforce
   pkg_experimental_workforce --> svc_workforceAdmission
   pkg_experimental_workforce --> svc_workforceCredentialGrants
+  pkg_experimental_workforce --> svc_workforceProbation
   pkg_experimental_workspace_comms --> svc_workspaceComms
   pkg_experimental_workspace_domain --> svc_workspace
   pkg_experimental_workspace_domain --> svc_workspaceDomain
@@ -1001,6 +1003,7 @@ flowchart LR
 | `ctx.org` | `core` | [`experimental-org`](../packages/experimental/org) | - | [`experimental-agent-bus`](../packages/experimental/agent-bus) | - | 把圈子、角色、任命和整合决策分别存在各自的领域中，并把第二轮仍未解决的异议投递到人类收件箱。 |
 | `ctx.workforce` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | [`experimental-resident-profile-controller`](../packages/experimental/resident-profile-controller) | - | 读取已存的常驻成员生命周期记录。没有任何代码写入这些记录。 |
 | `ctx.workforceAdmission` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | 在离职对账运行期间，以及对劳动力记录处于已拒绝、离职中或已归档的常驻成员，拒绝打开常驻成员线程和投递职责。未完成招聘或试用的记录不接受外部工作。 |
+| `ctx.workforceProbation` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | 为试用期常驻成员在全新的临时环境中运行评估工作，并在运行结束前销毁该环境及其卷。仅在配置启用时挂载。 |
 | `ctx.workforceCredentialGrants` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | 按常驻成员记录凭证名称的台账，凭证服务据此放行；离职会撤销这些行。 |
 | `ctx.residentRevocation` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | 封锁、排空并撤销常驻成员的各类访问权限，并在重启后重新封锁未完成的移除。 |
 | `ctx.automations` | `core` | [`experimental-automations`](../packages/experimental/automations) | - | - | - | 保存自动化规则和运行记录，在每个动作之前重新检查授权人，在外部分派之前评估 ctx.autonomy，并在批准后把 a2a-call 的常驻成员作为 A2A 客户端的 actor 传入。 |

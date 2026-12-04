@@ -17,7 +17,8 @@ export const ENVIRONMENT_BINDING_MODES = ['own', 'project', 'host', 'ephemeral']
  * `own` leases the environment owned by the resident (or, without one, the Session) and keeps it after the Session ends.
  * `project` leases the environment shared by every Agent of one project.
  * `host` leases the built-in `host` provider's environment, which is the Host's own world.
- * `ephemeral` leases an environment owned by the Session that is meant to end with it; teammates use it.
+ * `ephemeral` leases an environment owned by the Session; it is destroyed with its volumes when the Session's Agent is
+ * released or disposed. Teammates use it.
  */
 export type EnvironmentBindingMode = (typeof ENVIRONMENT_BINDING_MODES)[number]
 

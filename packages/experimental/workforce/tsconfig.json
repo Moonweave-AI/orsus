@@ -24,6 +24,15 @@
       "path": "../human-inbox"
     },
     {
+      "path": "../environment"
+    },
+    {
+      "path": "../../util/crypto"
+    },
+    {
+      "path": "../../util/timeout"
+    },
+    {
       "path": "../../workspace/space"
     },
     {

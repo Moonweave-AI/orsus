@@ -107,7 +107,7 @@ kind: "package-group"
 | [`autonomy`](autonomy/README.zh.md) | 常驻智能体自治矩阵执行：动作类别、pre-execute 闸门，以及越级动作转为收件箱草稿或审批 | `ctx.autonomy` |
 | [`taint`](taint/README.zh.md) | 按会话的污点状态与出口闸门：自上次人工验证输入以来影响过模型的最低信任，以及对敏感操作的批准或拒绝决定 | `ctx.taint` |
 | [`org`](org/README.zh.md) | 圈子、角色、任命与整合决策记录 | `ctx.org` |
-| [`workforce`](workforce/README.zh.md) | 基于已存生命周期记录的常驻成员准入与凭据授权，以及访问撤销 | `ctx.workforce` |
+| [`workforce`](workforce/README.zh.md) | 基于已存生命周期记录的常驻成员准入与凭据授权、访问撤销，以及在临时环境中的试用期运行 | `ctx.workforce`、`ctx.workforceProbation` |
 | [`objectives`](objectives/README.zh.md) | 目标树：带参与者和关联项目的目标，以及取值跟随绑定记录的关键结果 | `ctx.objectives` |
 | [`automations`](automations/README.zh.md) | Space 自动化引擎：触发器、条件，以及数据、智能体和外部动作，分派时重新校验授权人 | `ctx.automations` |
 | [`auto-review`](auto-review/README.zh.md) | 显式 Web 层，在每个原生或 PTC inner 工具调用前使用同一模型审查 | — |

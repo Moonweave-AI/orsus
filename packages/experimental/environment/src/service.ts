@@ -11,6 +11,7 @@ import { MAX_CLOCK_DELAY_MS, type Clock, type TimerHandle } from '@moonweaveai/d
 import { assertNever, deepFreeze } from '@moonweaveai/dsh-util-values'
 import { abortErrorOf, CapacityScheduler } from './capacity.ts'
 import { DestroySweeper } from './destroy-sweeper.ts'
+import { EPHEMERAL_ACTOR, isEphemeralRecord } from './ephemeral.ts'
 import { GuiController } from './gui.ts'
 import { EnvironmentMeter } from './metering.ts'
 import type {
@@ -360,6 +361,7 @@ export class EnvironmentServiceImpl implements EnvironmentService {
   private readonly gui: GuiController
   private readonly meter: EnvironmentMeter | undefined
   private readonly sweeper: DestroySweeper
+  private readonly orphanedEphemeral = new Set<EnvironmentId>()
   private disposed = false
   private disposal: Promise<void> | undefined
 
@@ -444,6 +446,7 @@ export class EnvironmentServiceImpl implements EnvironmentService {
       }
     })
     for (const [, record] of this.domain.table('environments').entries()) {
+      if (isEphemeralRecord(record) && record.state !== 'destroyed') this.orphanedEphemeral.add(record.id)
       if (record.state === 'running') {
         this.capacity.seedRunning(record.id, record.resources.memoryMiB)
         this.armIdleTimer(record.id, record.idleSuspendMinutes)
@@ -514,6 +517,7 @@ export class EnvironmentServiceImpl implements EnvironmentService {
       )
     }
     this.providers.set(provider.kind, provider)
+    this.reapOrphans(provider.kind)
     return () => {
       if (this.providers.get(provider.kind) === provider) {
         this.providers.delete(provider.kind)
@@ -1577,6 +1581,17 @@ export class EnvironmentServiceImpl implements EnvironmentService {
       alsoWrite?.(tx)
       return next
     })
+  }
+
+  /** Destroy, without their volumes, the ephemeral environments a previous process left on `kind`. */
+  private reapOrphans(kind: EnvironmentProviderKind): void {
+    for (const id of [...this.orphanedEphemeral]) {
+      if (this.domain.table('environments').get(id)?.provider !== kind) continue
+      this.orphanedEphemeral.delete(id)
+      void this.trackOp(this.runDestroy(id, EPHEMERAL_ACTOR, { keepVolumes: false }, 'expired').then(undefined, (error: unknown) => {
+        this.ctx.logger.warn(`Destroy of ephemeral environment '${id}' left by a previous process failed; it is retried at the next start.`, error)
+      }))
+    }
   }
 
   private async markFailed(id: EnvironmentId, reason: string, expectedRevision?: number): Promise<void> {

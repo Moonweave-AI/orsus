@@ -86,6 +86,7 @@ GPU work and remote clusters reach an agent through the same environment lease a
 5. **Quota admission.** A lease holder with `admission: 'refuse'` fails at once with `ENVIRONMENT_CAPACITY` and a typed `capacity` detail naming the limit and current use; `capacityStatus()` reads the same numbers. Four `env-gui` environments at 1536 MiB and six `env-core` environments at 768 MiB fit the default `maxTotalMemoryMiB`.
 6. **Metering.** With `metering.enabled`, `ctx.budget.recordEnvironmentUsage()` receives CPU-second and GPU-second deltas and current disk for each running environment, on a timer and at suspend or destroy. A missing `ctx.budget` fails at load.
 7. **Lifecycle events.** `environment/lifecycle` is emitted for suspend, resume, destroy, snapshot, restore, refused restore, and GUI start and stop. It is not a Session event; a binding plugin projects it.
+8. **Ephemeral environments.** A record created by `EPHEMERAL_ACTOR` is ephemeral. `openEphemeral()` provisions and leases one owned by a Session or run, and its `end()` releases the lease and destroys the environment with its volumes. The `ephemeral` binding mode does the same when the owning Agent is released, rebound, or disposed; a subagent that inherited the binding never destroys it. When a provider registers, the service destroys, with their volumes, the ephemeral records of that provider that a previous process left undestroyed, and a failed destroy is logged and retried at the next start.
 
 ## Workbench Files and Terminal tabs
 

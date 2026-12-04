@@ -23,6 +23,7 @@ import {
   type EnvironmentChangeReason,
   type EnvironmentFacts,
 } from './binding-types.ts'
+import { EPHEMERAL_ACTOR } from './ephemeral.ts'
 import { EnvironmentError } from './errors.ts'
 import type { EnvironmentLease } from './host-types.ts'
 import type { EnvironmentRecord, EnvironmentOwner, EnvironmentRequest } from './types.ts'
@@ -151,7 +152,12 @@ export class EnvironmentBindings extends Service {
       if (decision.kind === 'enter') await this.applyPending(agent)
       return decision
     })
-    ctx.effect(() => () => { this.bindings.clear() }, 'environment-binding.close')
+    const close = async (): Promise<void> => {
+      const live = [...this.bindings.entries()]
+      this.bindings.clear()
+      await Promise.all(live.map(([agent, binding]) => this.destroyEphemeral(agent, binding)))
+    }
+    ctx.effect(function* () { yield close }, 'environment-binding.close')
     ctx.inject(['commands'], (child) => {
       child.commands.register({
         definitionId: brandString<CommandDefinitionId>('@moonweaveai/dsh-experimental-environment'),
@@ -256,6 +262,22 @@ export class EnvironmentBindings extends Service {
     if (binding === undefined) return
     this.bindings.delete(agent)
     await binding.lease.release()
+    await this.destroyEphemeral(agent, binding)
+  }
+
+  /**
+   * Destroy the environment of an ephemeral binding the Agent owns, removing its volumes. A subagent that inherited
+   * the binding does not own it. A failure is logged and does not stop the Agent from ending or rebinding; the
+   * environment is destroyed at the next start.
+   */
+  private async destroyEphemeral(agent: Agent, binding: EnvironmentBinding): Promise<void> {
+    const { owner, mode, environmentId } = binding.data
+    if (mode !== 'ephemeral' || owner.kind !== 'session' || owner.id !== agent.id) return
+    try {
+      await this.ctx.environments.destroy(environmentId, EPHEMERAL_ACTOR, { keepVolumes: false })
+    } catch (error: unknown) {
+      this.ctx.logger.warn(`Ephemeral environment '${environmentId}' of Agent '${agent.id}' was not destroyed; it is destroyed at the next start.`, error)
+    }
   }
 
   private async acquire(agent: Agent, section: EnvironmentBindingSection, options: EnvironmentBindOptions): Promise<EnvironmentBinding> {
@@ -267,7 +289,8 @@ export class EnvironmentBindings extends Service {
       : { ...section.request, profile: section.request?.profile ?? 'isolated' }
     const existing = environments.list({ owner }).find(record => OPEN_RECORD_STATES.has(record.state)
       && (wantsHost ? record.provider === 'host' : record.provider !== 'host' || request.provider === 'host'))
-    const record = existing ?? await environments.provision(await environments.resolve(request), owner, { kind: 'system', id: 'environment-binding' })
+    const actor = section.mode === 'ephemeral' ? EPHEMERAL_ACTOR : { kind: 'system', id: 'environment-binding' } as const
+    const record = existing ?? await environments.provision(await environments.resolve(request), owner, actor)
     const lease = await environments.lease(record.id, {
       id: agent.id,
       kind: options.residentId === undefined ? 'session' : 'resident',

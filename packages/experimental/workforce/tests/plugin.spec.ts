@@ -32,7 +32,7 @@ describe('workforce plugin', () => {
   it('requires only storage and residents', () => {
     expect(name).toBe('workforce')
     expect(inject).toEqual(['storageDomain', 'residents'])
-    expect(Config({})).toEqual({})
+    expect(Config({})).toEqual({ probation: { enabled: false, network: 'disabled', workspacePath: '/workspace', runTimeoutSeconds: 3600 } })
   })
 
   it('registers admission as the named resident precondition and withdraws it on dispose', async () => {

@@ -11373,6 +11373,20 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'workforceProbation',
+    summary: 'Mounted as `ctx.workforceProbation` when `probation.enabled` is true.',
+    description: 'Mounted as `ctx.workforceProbation` when `probation.enabled` is true.',
+    methods: [
+      {
+        signature: 'run<T>(residentId: ResidentId, work: (run: ProbationRun) => Promise<T>, signal?: AbortSignal): Promise<ProbationRunResult<T>>',
+        description: 'Run evaluation work for a candidate in a fresh ephemeral environment. The environment is destroyed without keeping its volumes before this method settles, whatever the outcome.',
+        parameters: [{ name: 'residentId', description: 'candidate whose stored record must be in `probation`.' }, { name: 'work', description: 'evaluation work; it must stop when `run.signal` aborts.' }, { name: 'signal', description: 'cancels the run.' }],
+        returns: 'the work\'s value with the destroyed environment\'s id.',
+        throws: ['ProbationError `PROBATION_NOT_ACTIVE` when the candidate is not in `probation`; `PROBATION_CLOSED` after disposal; `PROBATION_TIMEOUT` when `runTimeoutSeconds` elapsed; `PROBATION_ENVIRONMENT_NOT_DESTROYED` when the environment could not be destroyed, with the work\'s own failure, when any, in `cause`.', 'EnvironmentError any `resolve`, `provision`, or `lease` failure.', 'Error the work\'s own failure, when the environment was destroyed.'],
+      },
+    ],
+  },
+  {
     key: 'workingDirectory',
     summary: 'One owner for each Session\'s effective directory and its model-visible changes.',
     description: 'One owner for each Session\'s effective directory and its model-visible changes.',
@@ -17456,6 +17470,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'PrincipalRole',
     declaration: 'export type PrincipalRole = (typeof PRINCIPAL_ROLES)[number];',
+  },
+  {
+    name: 'ProbationRun',
+    declaration: 'export interface ProbationRun {\n    readonly runId: ProbationRunId;\n    readonly residentId: ResidentId;\n    readonly environment: EnvironmentRecord;\n    readonly lease: EnvironmentLease;\n    readonly signal: AbortSignal;\n}',
+  },
+  {
+    name: 'ProbationRunId',
+    declaration: 'export type ProbationRunId = Branded<\'ProbationRunId\'>;',
+  },
+  {
+    name: 'ProbationRunResult',
+    declaration: 'export interface ProbationRunResult<T> {\n    readonly runId: ProbationRunId;\n    readonly environmentId: EnvironmentId;\n    readonly provider: string;\n    readonly value: T;\n}',
   },
   {
     name: 'ProbationVerdict',
