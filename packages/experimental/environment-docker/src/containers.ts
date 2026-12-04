@@ -114,6 +114,22 @@ function relayArgument(relay: EgressRelay): string {
   return `${relay.kind}:${relay.port}=${relay.socket}`
 }
 
+/**
+ * Command of the relay exec that carries an `admin-only` environment's egress through the tunnel.
+ * @param docker - provider settings.
+ * @param relays - relays of the egress attachment, in route-index order.
+ * @returns the relay command, the tunnel limits, and the routes.
+ */
+export function tunnelRelayCommand(docker: DockerSpec, relays: readonly EgressRelay[]): string[] {
+  return [
+    ...docker.relayCommand,
+    '--tunnel',
+    `--max-streams=${docker.egressTunnelMaxStreams}`,
+    `--window=${docker.egressTunnelWindowBytes}`,
+    ...relays.map(relayArgument),
+  ]
+}
+
 /** One Engine device request: a driver, a device count, and capability sets of which one must be satisfied. */
 export interface DeviceRequest {
   /** Device driver, for example `nvidia`. */
@@ -142,6 +158,7 @@ export function gpuDeviceRequest(docker: DockerSpec, gpus: number): DeviceReques
 export function containerBody(plan: ContainerPlan): Record<string, unknown> {
   const { docker, spec, id, egress } = plan
   const names = namesOf(docker.namePrefix, id)
+  const tunnelled = docker.dataStreams === 'admin-only'
   const memory = spec.resources.memoryMiB * MIB
   const tmpfs = Object.fromEntries(docker.tmpfs.map(path => [path, `rw,nosuid,nodev,size=${docker.tmpfsSizeMiB}m`]))
   // The helper needs a writable socket directory at hello even when no stream is ever dialed from the Host.
@@ -154,8 +171,11 @@ export function containerBody(plan: ContainerPlan): Record<string, unknown> {
     User: docker.user,
     WorkingDir: docker.workspacePath,
     Env: Object.entries(egress?.env ?? {}).map(([name, value]) => `${name}=${value}`),
-    // The relay is the container's first process, so it stops with the container and its exit stops the environment.
-    ...(egress === undefined || egress.relays.length === 0 ? {} : { Cmd: [...docker.relayCommand, ...egress.relays.map(relayArgument)] }),
+    // With `sockets` the relay is the container's first process, so it stops with the container and its exit stops the
+    // environment. With `admin-only` the Host runs it in an exec (see `tunnelRelayCommand`) and the image's own command stays.
+    ...(egress === undefined || egress.relays.length === 0 || tunnelled
+      ? {}
+      : { Cmd: [...docker.relayCommand, ...egress.relays.map(relayArgument)] }),
     Labels: labelsOf(docker.namePrefix, id),
     OpenStdin: false,
     Tty: false,
@@ -188,7 +208,8 @@ export function containerBody(plan: ContainerPlan): Record<string, unknown> {
           VolumeOptions: { Labels: volumeLabelsOf(docker.namePrefix, id, volume) },
         })),
         ...socketMounts,
-        ...(egress?.mounts ?? []).map(mount => ({ Type: 'bind', Source: mount.source, Target: mount.target, ReadOnly: mount.readOnly })),
+        // The tunnel reaches the Host through the Engine API, so no Host path enters the container.
+        ...(tunnelled ? [] : egress?.mounts ?? []).map(mount => ({ Type: 'bind', Source: mount.source, Target: mount.target, ReadOnly: mount.readOnly })),
       ],
     },
   }

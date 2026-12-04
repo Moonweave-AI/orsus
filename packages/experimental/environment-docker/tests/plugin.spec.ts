@@ -74,7 +74,7 @@ describe('docker provider through ctx.environments', () => {
     const seam: EgressSeam = {
       attach: (request) => {
         attaches.push(request)
-        return Promise.resolve({ env: { HTTPS_PROXY: 'http://127.0.0.1:3128' }, extraHosts: [], mounts: [], relays: [], release: () => Promise.resolve() })
+        return Promise.resolve({ env: { HTTPS_PROXY: 'http://127.0.0.1:3128' }, extraHosts: [], mounts: [], relays: [], connect: () => { throw new Error('unused') }, release: () => Promise.resolve() })
       },
     }
     return { seam, attaches }

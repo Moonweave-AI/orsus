@@ -9,6 +9,7 @@ import { volumeMountPathProblem } from '@moonweaveai/dsh-experimental-environmen
 import { EXEC_STDIO_GUEST_SOCKET_DIRECTORY } from '@moonweaveai/dsh-remote-helper'
 import z from '@moonweaveai/schemastery'
 import { socketRootLengthProblem } from './socket-directory.ts'
+import { FRAME_MAX_PAYLOAD_BYTES } from './tunnel-frames.ts'
 import type { DataStreams, DockerPlatform, DockerSpec, HostFacts, PullPolicy, RootlessDaemonPolicy } from './types.ts'
 
 /** Newest timer delay Node accepts, in milliseconds. */
@@ -40,8 +41,24 @@ export interface Config {
    * longest helper socket path stays under the Unix limit (107 bytes on Linux, 103 on macOS); a VM Engine must share it.
    */
   socketRoot: string
-  /** Command that starts the in-image egress relay as the container's first process; the relay routes are appended as arguments. */
+  /**
+   * Command that starts the in-image egress relay; the relay routes are appended as arguments. With `dataStreams: sockets` it
+   * is the container's first process and reaches the Host's egress sockets through a bind mount. With `admin-only` it runs
+   * in an Engine exec with `--tunnel --max-streams=<n> --window=<bytes>` before the routes and reaches the Host through
+   * the exec's stdio.
+   */
   relayCommand: string[]
+  /** Maximum concurrent connections of one environment's egress tunnel (`admin-only` only); further connections are reset. */
+  egressTunnelMaxStreams: number
+  /** Bytes of data each side may have outstanding per tunnel connection (`admin-only` only); at least 16384. */
+  egressTunnelWindowBytes: number
+  /**
+   * Restarts of an egress relay whose exec ended, one per `egressTunnelRestartDelayMs`, before the environment stops with a
+   * typed failure; also the retries of its first start.
+   */
+  egressTunnelRestarts: number
+  /** Pause in milliseconds before each egress relay restart. */
+  egressTunnelRestartDelayMs: number
   /** Non-root user (and optional group) the helper and tools run as. */
   user: string
   /** In-container workspace path. */
@@ -101,6 +118,10 @@ export const Config: z<ConfigInput, Config> = z.object({
   dataStreams: z.union([z.const(''), z.const('sockets'), z.const('admin-only')]).default(''),
   socketRoot: z.string().default(''),
   relayCommand: z.array(z.string()).default(['node', '/opt/cantilune/egress-relay.mjs']),
+  egressTunnelMaxStreams: z.number().step(1).default(64),
+  egressTunnelWindowBytes: z.number().step(1).default(64 * 1024),
+  egressTunnelRestarts: z.number().step(1).default(3),
+  egressTunnelRestartDelayMs: z.number().step(1).default(1000),
   user: z.string().default('1000:1000'),
   workspacePath: z.string().default('/workspace'),
   workspaceVolume: z.boolean().default(true),
@@ -132,6 +153,10 @@ export const CONFIG_KEYS: readonly string[] = [
   'dataStreams',
   'socketRoot',
   'relayCommand',
+  'egressTunnelMaxStreams',
+  'egressTunnelWindowBytes',
+  'egressTunnelRestarts',
+  'egressTunnelRestartDelayMs',
   'user',
   'workspacePath',
   'workspaceVolume',
@@ -263,6 +288,10 @@ export function resolveDockerSpec(config: Config, host: HostFacts): DockerSpec {
     socketRoot,
     socketRootIsDefault: config.socketRoot === '',
     relayCommand: resolveRelayCommand(config.relayCommand),
+    egressTunnelMaxStreams: integer('egressTunnelMaxStreams', config.egressTunnelMaxStreams, 1, 4096),
+    egressTunnelWindowBytes: integer('egressTunnelWindowBytes', config.egressTunnelWindowBytes, FRAME_MAX_PAYLOAD_BYTES, 16 * 1024 * 1024),
+    egressTunnelRestarts: integer('egressTunnelRestarts', config.egressTunnelRestarts, 0, 100),
+    egressTunnelRestartDelayMs: integer('egressTunnelRestartDelayMs', config.egressTunnelRestartDelayMs, 1, MAX_TIMER_MS),
     user: resolveUser(config.user),
     workspacePath: inImagePath('workspacePath', config.workspacePath),
     workspaceVolume: config.workspaceVolume,

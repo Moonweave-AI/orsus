@@ -24,6 +24,8 @@ export * from './errors.ts'
 export * from './provider.ts'
 export * from './runtime.ts'
 export * from './socket-directory.ts'
+export * from './tunnel-frames.ts'
+export * from './tunnel.ts'
 export type * from './types.ts'
 
 /** Cordis plugin name. */
