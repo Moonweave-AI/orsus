@@ -4,7 +4,7 @@
  "base": "org/v7/integration",
  "baseCommit": "git merge-base s2/integration origin/org/v7/integration (verify-repository-references forbids commit hashes in maintained files)",
  "seed": "owner checkout",
- "phase": "S0",
+ "phase": "S1-S8",
  "done": [],
  "merged": {
   "S0-1": {
@@ -256,7 +256,19 @@
   "S1-16": "D3 accepted 2026-12-03: hosted sandboxes only when a user needs them",
   "S3-5": "D7 accepted 2026-12-03: defer A2A until the domain packs land"
  },
- "gates": {},
+ "gates": {
+  "G-S0": {
+   "status": "provisional-pass",
+   "date": "2026-12-03",
+   "local": "lint 0, doc-sync 0, typecheck 0, 12617 unit tests pass, changed-line coverage 0 gaps after G-S0-fix-23, resident and watchdog 696 tests pass",
+   "ownerPending": [
+    "X1 debt acceptance: S0-5 (trial, drill and four Stage 1 decisions) and S0-1-snapshots",
+    "CI matrix: CI runs only on pull requests; a PR is not opened before the owner allows CI spend",
+    "3 darwin-only apple-news cache tests time out in the agent sandbox; run on the owner Mac"
+   ],
+   "decision": "Lead: later phases start on local evidence; owner may veto in decisions.md"
+  }
+ },
  "defects": [
   {
    "id": "D-S0-1",
