@@ -67,19 +67,23 @@ for name in "${names[@]}"; do
   done < <(jq -r '.inputs[] | [.arg, .source.kind, (.source.key // .source.name)] | @tsv' "$recipe")
   target="$REGISTRY/$repository"
   started="$(date +%s)"
-  # Attestations would add manifests to the index and change its digest.
-  docker buildx build "$here/$name" \
+  # Attestations would add manifests to the index and change its digest; the check after the push enforces their absence.
+  BUILDX_NO_DEFAULT_ATTESTATIONS=1 docker buildx build "$here/$name" \
     --file "$here/$name/$(jq -r .dockerfile "$recipe")" \
     --platform "$platforms" \
     --build-context "repo=$repo_context" \
     --build-arg "SOURCE_DATE_EPOCH=$epoch" \
-    --provenance=false --sbom=false ${BUILDX_EXTRA_ARGS:-} \
+    --sbom=false ${BUILDX_EXTRA_ARGS:-} \
     ${input_args[@]+"${input_args[@]}"} \
     --output "type=image,name=$target,push=true,unpack=false,rewrite-timestamp=true" \
     --metadata-file "$here/reports/$name.metadata.json"
   echo "BUILD_SECONDS $name $(( $(date +%s) - started ))"
   index="$(jq -r '."containerimage.digest"' "$here/reports/$name.metadata.json")"
   manifest="$(docker buildx imagetools inspect --raw "$target@$index")"
+  if jq -e '[.manifests[]? | select(.annotations["vnd.docker.reference.type"] == "attestation-manifest")] | length > 0' <<<"$manifest" >/dev/null; then
+    echo "$name: the pushed index carries attestation manifests, which change the pinned digest" >&2
+    exit 1
+  fi
   mkdir -p "$here/sbom/$name"
   report="$(jq -n --arg index "$index" '{index: $index, platforms: {}, contextFiles: {}}')"
   report="$(jq --arg h "$helper_hash" '.contextFiles.helper = $h' <<<"$report")"
