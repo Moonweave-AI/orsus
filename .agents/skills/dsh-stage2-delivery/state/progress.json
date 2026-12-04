@@ -221,10 +221,6 @@
   }
  },
  "inProgress": {
-  "S2-7": {
-   "branch": "s2/S2/S2-7",
-   "started": "2026-12-03"
-  },
   "S5-4": {
    "branch": "s2/S5/S5-4",
    "started": "2026-12-03"
@@ -302,6 +298,15 @@
    "needed": "Owner confirms catalog-generator lines (S1-8, S1-11, S4-1, S8-1)",
    "recommended": "allow",
    "blocks": []
+  },
+  "S2-7": {
+   "condition": "owner decision (same as S1-8); builder edit to scripts/ was refused by the permission check",
+   "evidence": "built on s2/S2/S2-7: 146 tests, 100% coverage, typecheck 5 gates; verify-cordis-catalog and verify-doc-graphs fail until registration lines exist (list in scratchpad s2-7-scripts-needed.txt)",
+   "needed": "Owner allows registration lines in scripts/gen-cordis-catalog.ts, gen-tool-catalog.ts, gen-doc-graphs.ts and scripts/release/families.spec.ts for render",
+   "recommended": "allow",
+   "blocks": [
+    "S2-8"
+   ]
   }
  },
  "skipped": {
@@ -732,6 +737,11 @@
    "date": "2026-12-03",
    "event": "S5-7 merged",
    "detail": "duty and feed-collector 1762 pass; 6 apple-news native codec specs time out under full-suite load in the sandbox and pass alone (19/19); host wiring gaps: environment fetch seam, embedding function, source registration; DutyFeedError constructor takes a plain string code (review item)"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S2-7 built; held",
+   "detail": "registration lines in scripts/ needed (permission check refused the builder); render fixtures for most kinds follow documented formats, real renderer e2e self-skips; autonomy lacks the routine class (S8-2)"
   }
  ]
 }
