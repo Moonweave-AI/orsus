@@ -14,6 +14,7 @@ import type {} from '@moonweaveai/dsh-api-remotes/client'
 import type {} from '@moonweaveai/dsh-client-connection/client'
 import type { ChatFileMentions } from '@moonweaveai/dsh-client-ui-chat/client'
 import type {} from '@moonweaveai/dsh-client-locale/client'
+import type {} from '@moonweaveai/dsh-client-ui-attachment/client'
 import type {} from '@moonweaveai/dsh-client-ui-conversation/client'
 import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
 import type {} from '@moonweaveai/dsh-client-ui-sidebar-right/client'
@@ -80,6 +81,7 @@ export function apply(ctx: ClientContext): void {
         loadChangesSummary: (sessionId, seq) => summaries.load(sessionId, seq),
         openPresented: (sessionId, seq, index, action, application) => opener.open(sessionId, seq, index, action, application),
         openChanged: (sessionId, seq, index, action, application) => opener.openChanged(sessionId, seq, index, action, application),
+        loadImageUrl: (sessionId, attachment) => ctx.uiConversation.imageUrl(sessionId, attachment),
         openChangesReview: (coordinates, index) => {
           ctx.sidebarRight.openResource(changesReviewAddress(coordinates), { params: { index } })
         },

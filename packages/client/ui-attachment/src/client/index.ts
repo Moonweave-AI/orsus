@@ -1,24 +1,31 @@
 /** Browser attachment plugin: composer entries and independently replaceable image galleries. */
 import type { Context as ClientContext } from '@moonweaveai/cordis'
+import type {} from '@moonweaveai/dsh-client-locale/client'
 import type {} from '@moonweaveai/dsh-client-ui-chat/client'
 import type {} from '@moonweaveai/dsh-client-ui-conversation/client'
 import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
 import type {} from '@moonweaveai/dsh-client-ui-tool/client'
 import type {} from '@moonweaveai/dsh-client-ui-trajectory/client'
 import { ComposerAttachments } from './ComposerAttachments.tsx'
+import { GeneratedGallery } from './GeneratedGallery.tsx'
+import { en, NS, zh } from './locales.ts'
 import { MessageImages, MessageImagesContent } from './MessageImages.tsx'
 
-/** Slot registry required by the attachment presentation plugin. */
-export const inject = ['slots']
+/** Slot registry and locale runtime required by the attachment presentation plugin. */
+export const inject = ['slots', 'locale']
 
 /**
- * Register composer attachments and the shared gallery with its domain adapters.
+ * Register composer attachments, the shared gallery with its domain adapters, and the generated-image grid.
  * @param ctx - client plugin context with the Slot registry.
  */
 export function apply(ctx: ClientContext): void {
   ctx.slots.registerFactory({
     name: 'conversation.images.content', scope: 'root', locale: 'conversation',
   }, MessageImagesContent)
+  ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-attachment: gallery dictionaries')
+  ctx.slots.registerFactory({
+    name: 'attachment.gallery.content', scope: 'root', locale: NS,
+  }, GeneratedGallery)
   ctx.slots.inject('conversation.input.attachments', () => ctx.slots.register({
     name: 'conversation.input.attachments',
     locale: 'conversation',
@@ -36,3 +43,5 @@ export function apply(ctx: ClientContext): void {
     name: 'tool.call.images', priority: 100,
   }, MessageImages))
 }
+
+export type { GeneratedGalleryInput } from './GeneratedGallery.tsx'

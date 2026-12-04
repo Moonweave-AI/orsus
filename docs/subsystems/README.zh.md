@@ -73,6 +73,7 @@
 | [environments.md](environments.zh.md) | 持久化与临时智能体环境：`EnvironmentProvider`、`ctx.environments` 生命周期、引用计数租约、快照与主机容量限制 |
 | [render.md](render.zh.md) | 在会话环境内渲染：`ctx.render` 上的 `RenderRequest`、`RenderResult`、`RenderWorld` 提供者与 `RENDER_*` 错误 |
 | [channels.md](channels.zh.md) | 外部聊天渠道：`ChannelAdapter`、`ctx.channels` 主体、不可信的 duty 事件、对所有者的例行回复、需审批的发送，以及 Telegram 与电子邮件适配器 |
+| [media.md](media.zh.md) | 由提供方支持的图像与语音生成：`ctx.media` 操作、提供方选择、调用顺序、`media_job` 存储域、工具与图库卡片 |
 | [storage.md](storage.zh.md) | 存储子系统：后端约定（`StorageBackend`）、`StorageForms`、`DomainSpec`/`Domain`、`domain/changed` |
 | [workspace.md](workspace.zh.md) | 工作区注册表：`Workspace`/`WorkspaceId`、注册与解析、与会话 `cwd` 的关系 |
 | [web-client.md](web-client.zh.md) | 浏览器架构：启动、Remote 通信、配对的 Client model、UI 适配器、Conversation 组装、slot 与重连语义 |

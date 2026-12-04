@@ -573,6 +573,7 @@
     { "path": "./packages/experimental/channels" },
     { "path": "./packages/experimental/connectors" },
     { "path": "./packages/experimental/evidence" },
+    { "path": "./packages/experimental/media" },
     { "path": "./packages/experimental/watchdog" },
     { "path": "./packages/experimental/watchdog-profile" },
     { "path": "./packages/experimental/human-inbox" },

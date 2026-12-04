@@ -1,0 +1,48 @@
+# 媒体生成
+
+[English](media.md) | 中文
+
+媒体子系统（`ctx.media`，由 [`@moonweaveai/dsh-experimental-media`](../../packages/experimental/media/README.zh.md) 提供）通过一个已配置的提供方生成和编辑图像、合成语音，把每个输出保存为附件，并把费用记到调用方 resident 名下。
+
+## 操作与提供方约定
+
+`ctx.media` 有四个操作：`generateImage`、`editImage`、`upscale` 和 `synthesizeSpeech`。每个操作接收一个请求和一个 `MediaCall`（`signal`，可选 `session`），返回带有 `jobId`、`provider`、`model`、`units` 和 `costMicros` 的结果，其中 `costMicros` 以百万分之一美元计。
+
+`MediaProvider` 是 `{ id, models, ...methods }`。每个 `MediaModel` 声明其 `operations`、`sizes`、`formats`、`voices`、`factors`、`maxReferences`、`prices` 和 `moderation`（`refuses`、`filters` 或 `none`）。图像价格按每张输出图计，语音价格按每 1000 个字符计。模型列出某个操作却没有对应方法或价格时，`registerProvider()` 以 `MEDIA_INVALID_PROVIDER` 失败，成功时返回释放函数。
+
+## 解析
+
+`resolve(request)` 是显式的默认值填充步骤。它先选出 `config.provider` 指定的提供方，再选出该操作的模型（`config.models`，否则取该提供方第一个支持此操作的模型），用模型填充 `size`、`count`、`format` 和 `voice`，按模型和配置上限校验，并为请求定价。配置的 id 下没有已注册的提供方时以 `MEDIA_PROVIDER_NOT_CONFIGURED` 失败；缺少 `config.provider` 时在插件加载时失败。
+
+## 调用顺序
+
+1. **策略。** 提示词或语音文本中含有 `refuseNamedPersons` 里的人名时，在任何提供方调用之前以 `MEDIA_PROVIDER_REFUSED`（原因 `policy`）拒绝；该拒绝作为状态为 `refused` 的作业保存。
+2. **费用上限。** 估算超过 `maxJobCostUsd` 时以 `MEDIA_BUDGET_REFUSED` 失败。
+3. **预算准入。** 已挂载 `ctx.budget` 且 Session 属于某个 resident 时，由 `admissionRefusal(residentId)` 决定是否放行。
+4. **提供方。** 输入图像通过 `ctx.attachments` 读取。提供方在调用方的 `AbortSignal` 下运行；提供方拒绝变为 `MEDIA_PROVIDER_REFUSED`（原因 `provider`），其他失败变为 `MEDIA_PROVIDER_FAILED`。
+5. **保存。** 图像用 `saveImages` 保存；音频和提供方给出的 C2PA 清单用 `saveFile` 保存。清单字节按提供方给出的原样保留，不做校验。
+6. **计费与记录。** 费用通过 `budget.recordUsage()` 写入，作业记录随后持久化。
+
+## 记录与存储域
+
+作业状态存放在 `media_job` 存储域（版本 1）的 `jobs` 表中，键为带品牌的 `MediaJobId`。记录包含操作、状态（`succeeded`、`refused`、`failed`）、提供方、模型、完成时间、Session id、用量、费用、账本回合，以及已保存的图像和文件引用。该存储域归存储层所有，不是 Session 事件类型，因此不需要 Session 持久化确认记录。
+
+预算账本以账户、Session 和回合为键记录一行，同一键的后一次写入会替换前一次，因此每个媒体作业写入从 `2^40` 起的合成账本回合。在预算包提供非模型条目原因之前，账本把媒体作业显示为令牌数为零的 `model-usage` 行。
+
+## 工具
+
+`image_generate`、`image_edit` 和 `speech_synthesize` 调用该服务，并被声明为写入效果。挂载 `ctx.autonomy` 时，它们声明动作类别 `spend`，这是最接近第二阶段 `media-generate` 的现有类别。
+
+- `image_generate { prompt, size?, count?, style?, references? }` 返回一个说明提供方、模型、费用和附件 id 的文本块，以及每张图像一个图像块。
+- `image_edit { image, prompt, mask?, references? }` 接收同一 Session 中此前由媒体工具生成的图像的附件 id，并在 `jobs` 表中查找。
+- `speech_synthesize { text, voice?, format? }` 返回一个文本块和一个音频文件块。
+
+成功结果带有 `presentationMeta.images`，使 Web 客户端无需读取面向模型的块即可显示图库。
+
+## 图库卡片
+
+Web 客户端把两张及以上的生成图像显示为网格。`@moonweaveai/dsh-client-ui-attachment` 在工具卡片的 `tool.call.images` 槽位渲染网格，`@moonweaveai/dsh-client-ui-deliverables` 在回合尾部槽位与其他交付物并列渲染本回合的图像。两者都通过 `ctx.uiConversation.imageUrl` 解析图像地址，图库槽位没有工厂时回退到单图卡片。
+
+## 错误码
+
+所有失败都抛出 `MediaError`，错误码为 `MEDIA_PROVIDER_REFUSED`（原因 `policy` 或 `provider`）、`MEDIA_PROVIDER_NOT_CONFIGURED`、`MEDIA_INVALID_PROVIDER`、`MEDIA_UNSUPPORTED`、`MEDIA_INVALID_REQUEST`、`MEDIA_BUDGET_REFUSED`、`MEDIA_PROVIDER_FAILED`、`MEDIA_STORAGE_FAILED` 或 `MEDIA_NOT_FOUND`。消息不含凭据值、主机路径或被拒绝的姓名。

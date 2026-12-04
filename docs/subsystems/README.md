@@ -73,6 +73,7 @@ One page per subsystem of the Cantilune: what it is, the data structures it move
 | [environments.md](environments.md) | persistent and ephemeral agent environments: `EnvironmentProvider`, `ctx.environments` lifecycle, reference-counted leases, snapshots, and host capacity limits |
 | [render.md](render.md) | rendering in the Session's environment: `RenderRequest`, `RenderResult`, `RenderWorld` providers, and `RENDER_*` errors on `ctx.render` |
 | [channels.md](channels.md) | external chat channels: `ChannelAdapter`, `ctx.channels` principals, untrusted duty events, routine owner replies, approval-gated sends, and the Telegram and email adapters |
+| [media.md](media.md) | provider-backed image and speech generation: `ctx.media` operations, provider selection, call order, the `media_job` domain, tools and the gallery card |
 | [storage.md](storage.md) | the storage subsystem: the backend contract (`StorageBackend`), `StorageForms`, `DomainSpec`/`Domain`, `domain/changed` |
 | [workspace.md](workspace.md) | the workspace registry: `Workspace`/`WorkspaceId`, registration and resolution, the session `cwd` relationship |
 | [web-client.md](web-client.md) | the browser architecture: boot, Remote communication, paired Client models, UI adapters, Conversation assembly, Slots, and reconnect semantics |

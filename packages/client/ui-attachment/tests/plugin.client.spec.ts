@@ -46,7 +46,7 @@ describe('attachment plugin', () => {
 
   it('registers all entries and removes them with the plugin fiber', async () => {
     const { ctx, fiber, registerFactory } = await bench()
-    expect(inject).toEqual(['slots'])
+    expect(inject).toEqual(['slots', 'locale'])
     expect(registerFactory).toHaveBeenCalledWith({
       name: 'conversation.images.content', scope: 'root', locale: 'conversation',
     }, MessageImagesContent)

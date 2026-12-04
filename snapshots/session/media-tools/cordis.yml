@@ -1,0 +1,12 @@
+# Live-recording patch for the media tools composition: the media service with
+# the test replay provider, which makes no network or model call.
+
+- insert:
+    - id: media-replay
+      name: '@moonweaveai/dsh-experimental-media/replay'
+    - id: media
+      name: '@moonweaveai/dsh-experimental-media'
+      config:
+        provider: replay
+        refuseNamedPersons:
+          - Ada Example

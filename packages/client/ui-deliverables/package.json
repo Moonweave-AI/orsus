@@ -61,6 +61,8 @@
     "@moonweaveai/dsh-client-locale": "workspace:*",
     "@moonweaveai/dsh-client-store": "workspace:*",
     "@moonweaveai/dsh-client-test-runtime": "workspace:*",
+    "@moonweaveai/dsh-attachment": "workspace:*",
+    "@moonweaveai/dsh-client-ui-attachment": "workspace:*",
     "@moonweaveai/dsh-client-ui-chat": "workspace:*",
     "@moonweaveai/dsh-client-ui-conversation": "workspace:*",
     "@moonweaveai/dsh-client-ui-dockkit": "workspace:*",

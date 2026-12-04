@@ -24,6 +24,7 @@ import { SlotRegistry } from '@moonweaveai/dsh-client-ui-renderer/client'
 import { apply as applyLocale, inject as localeInject } from '@moonweaveai/dsh-client-locale/client'
 import type { ChatFileMentions, TurnTailOwnerProps } from '@moonweaveai/dsh-client-ui-chat/client'
 import { makeTranslate, stubConfigForm } from '@moonweaveai/dsh-client-test-runtime'
+import type { RenderFactorySlot } from '@moonweaveai/dsh-client-ui-slots'
 import { Deliverables, DeliverablesTail, selectDeliverables, stepCapLimit, type DeliverablesInjected } from '../src/client/Deliverables.tsx'
 import type { ReviewInjected } from '../src/client/ReviewTab.tsx'
 import type { SessionToolsInjected } from '../src/client/SessionToolsTab.tsx'
@@ -32,11 +33,13 @@ import { ChangesSummaryStore } from '../src/client/changes-summary.ts'
 import { changesSummaryUrl, type ChangesSummary } from '../src/changes.ts'
 import { PresentedOpenController } from '../src/client/present-open.ts'
 import {
-  basename, changesForClosing, deliverablesDefinition, presentedForClosing, producedFileMentions, producedForClosing,
+  basename, changesForClosing, deliverablesDefinition, generatedImagesForClosing, presentedForClosing, producedFileMentions,
+  producedForClosing,
   selectProducedFiles, type DeliverablesTurnData,
 } from '../src/client/turn-deliverables.ts'
 import { apply, inject } from '../src/client/index.ts'
 import { en, zh } from '../src/client/locales.ts'
+import { AttachmentId } from '@moonweaveai/dsh-attachment'
 import { SessionId } from '@moonweaveai/dsh-session/types'
 import type { SessionEvent } from '@moonweaveai/dsh-session/types'
 
@@ -60,6 +63,8 @@ function openProps(controller = new PresentedOpenController(), summaries = new C
     openPresented: vi.fn((...args: Parameters<PresentedOpenController['open']>) => controller.open(...args)),
     openChanged: vi.fn((...args: Parameters<PresentedOpenController['openChanged']>) => controller.openChanged(...args)),
     openChangesReview: vi.fn<DeliverablesInjected['openChangesReview']>(),
+    loadImageUrl: vi.fn<DeliverablesInjected['loadImageUrl']>(async () => 'blob:image'),
+    renderFactorySlot: vi.fn<RenderFactorySlot>(() => null),
     usePresentedOpen: <T,>(select: (state: ReturnType<typeof controller.state.getSnapshot>) => T): T =>
       select(controller.state.getSnapshot()),
   }
@@ -527,7 +532,7 @@ describe('announced changes Turn data', () => {
     ])
     const owner = tailOwner(deliverablesOf(value), 4)
     expect(changesForClosing(owner)).toEqual({ seq: 5 })
-    expect(selectDeliverables(owner)).toEqual({ changes: { seq: 5 }, presented: [] })
+    expect(selectDeliverables(owner)).toEqual({ changes: { seq: 5 }, presented: [], images: [] })
     expect(changesForClosing(tailOwner(deliverablesOf(value, 2), 8))).toBeNull()
     expect(selectDeliverables(tailOwner(deliverablesOf(value, 2), 8))).toBeNull()
     expect(changesForClosing(tailOwner(undefined, 8))).toBeNull()
@@ -559,7 +564,8 @@ describe('ChangedFiles card', () => {
   }
 
   function renderCard(
-    controller = new PresentedOpenController(), locale = en, matched = { changes, presented: [] as never[] }, summaries = servedStore(),
+    controller = new PresentedOpenController(), locale = en, matched = { changes, presented: [] as never[], images: [] },
+    summaries = servedStore(),
   ) {
     const props = openProps(controller, summaries)
     props.openChanged.mockResolvedValue(null)
@@ -570,7 +576,7 @@ describe('ChangedFiles card', () => {
 
   it.each([en, zh])('shows one edited filename without a list and opens its review', (locale) => {
     const single = servedStore({ turn: 1, files: [changedFile('src/example.scss', 3, 1)], total: 1, added: 3, deleted: 1 })
-    const { props, view } = renderCard(new PresentedOpenController(), locale, { changes, presented: [] }, single)
+    const { props, view } = renderCard(new PresentedOpenController(), locale, { changes, presented: [], images: [] }, single)
     const t = makeTranslate(locale)
     const card = view.container.querySelector('[data-changed-files]')!
     expect(within(card as HTMLElement).getByText(t('changes.singleTitle', { name: 'example.scss' }))).toBeTruthy()
@@ -585,7 +591,7 @@ describe('ChangedFiles card', () => {
 
   it.each(['binary', 'oversized'] as const)('keeps the %s status in a single-file header', (flag) => {
     const single = servedStore({ turn: 1, files: [changedFile('asset.bin', 0, 0, { [flag]: true })], total: 1, added: 0, deleted: 0 })
-    const { view } = renderCard(new PresentedOpenController(), en, { changes, presented: [] }, single)
+    const { view } = renderCard(new PresentedOpenController(), en, { changes, presented: [], images: [] }, single)
     expect(view.getByText(en[`changes.${flag}`])).toBeTruthy()
     expect(view.queryByText('+0')).toBeNull()
     expect(view.queryByRole('list')).toBeNull()
@@ -593,7 +599,7 @@ describe('ChangedFiles card', () => {
 
   it('hides changed files and avoids summary reads when developer tools are off', () => {
     const props = openProps(new PresentedOpenController(), servedStore())
-    const base = { ...props, matched: { changes, presented: [] }, openFile: vi.fn(), sessionId: SessionId('child-session'), t: makeTranslate(en) }
+    const base = { ...props, matched: { changes, presented: [], images: [] }, openFile: vi.fn(), sessionId: SessionId('child-session'), t: makeTranslate(en) }
     const off = { useShowCodeDiff: <T,>(select: (enabled: boolean) => T): T => select(false) }
     const view = render(<Deliverables {...base} {...off} />)
     expect(view.container.querySelector('[data-changed-files]')).toBeNull()
@@ -615,16 +621,16 @@ describe('ChangedFiles card', () => {
       return new Response('gone', { status: 404 })
     })
     vi.stubGlobal('fetch', fetchMock)
-    const { props, view } = renderCard(new PresentedOpenController(), en, { changes, presented: [] as never[] }, summaries)
+    const { props, view } = renderCard(new PresentedOpenController(), en, { changes, presented: [] as never[], images: [] }, summaries)
     expect(view.container.querySelector('[data-changed-files]')).toBeNull()
     expect(props.loadChangesSummary).toHaveBeenCalledWith('child-session', 5)
     await vi.waitFor(() => { expect(summaries.state.getSnapshot()[changesSummaryUrl(SessionId('child-session'), 5)]).toEqual(served) })
-    view.rerender(<Deliverables {...props} matched={{ changes, presented: [] }} openFile={() => {}} sessionId={SessionId('child-session')} t={makeTranslate(en)} />)
+    view.rerender(<Deliverables {...props} matched={{ changes, presented: [], images: [] }} openFile={() => {}} sessionId={SessionId('child-session')} t={makeTranslate(en)} />)
     expect(view.getByText('Edited 11 files')).toBeTruthy()
     for (const seq of [6, 7]) {
-      view.rerender(<Deliverables {...props} matched={{ changes: { seq }, presented: [] }} openFile={() => {}} sessionId={SessionId('child-session')} t={makeTranslate(en)} />)
+      view.rerender(<Deliverables {...props} matched={{ changes: { seq }, presented: [], images: [] }} openFile={() => {}} sessionId={SessionId('child-session')} t={makeTranslate(en)} />)
       await vi.waitFor(() => { expect(summaries.state.getSnapshot()[changesSummaryUrl(SessionId('child-session'), seq)]).not.toBe('loading') })
-      view.rerender(<Deliverables {...props} matched={{ changes: { seq }, presented: [] }} openFile={() => {}} sessionId={SessionId('child-session')} t={makeTranslate(en)} />)
+      view.rerender(<Deliverables {...props} matched={{ changes: { seq }, presented: [], images: [] }} openFile={() => {}} sessionId={SessionId('child-session')} t={makeTranslate(en)} />)
       expect(view.container.querySelector('[data-changed-files]')).toBeNull()
     }
     expect(summaries.state.getSnapshot()[changesSummaryUrl(SessionId('child-session'), 7)]).toBe('missing')
@@ -646,7 +652,7 @@ describe('ChangedFiles card', () => {
 
   it('sums the header from the Host totals, not from the capped list', () => {
     const capped = servedStore({ turn: 1, files: files.slice(0, 1), total: 2, added: 50, deleted: 20 })
-    const { view } = renderCard(new PresentedOpenController(), en, { changes, presented: [] as never[] }, capped)
+    const { view } = renderCard(new PresentedOpenController(), en, { changes, presented: [] as never[], images: [] }, capped)
     expect(view.getByText('Edited 2 files')).toBeTruthy()
     expect(view.getByText('+50')).toBeTruthy()
     expect(view.getByText('-20')).toBeTruthy()
@@ -721,10 +727,10 @@ describe('ChangedFiles card', () => {
     const controller = new PresentedOpenController()
     const { openFile, props, view } = renderCard(controller, zh)
     controller.host.set('error')
-    view.rerender(<Deliverables {...props} matched={{ changes, presented: [] }} openFile={openFile} sessionId={SessionId('child-session')} t={makeTranslate(zh)} />)
+    view.rerender(<Deliverables {...props} matched={{ changes, presented: [], images: [] }} openFile={openFile} sessionId={SessionId('child-session')} t={makeTranslate(zh)} />)
     expect(view.getByRole('button', { name: '在侧边栏查看本轮改动' })).toBeTruthy()
     controller.host.set({ name: 'server', available: false, fileManager: null })
-    view.rerender(<Deliverables {...props} matched={{ changes, presented: [] }} openFile={openFile} sessionId={SessionId('child-session')} t={makeTranslate(zh)} />)
+    view.rerender(<Deliverables {...props} matched={{ changes, presented: [], images: [] }} openFile={openFile} sessionId={SessionId('child-session')} t={makeTranslate(zh)} />)
     expect(view.getByText('已编辑 11 个文件')).toBeTruthy()
     fireEvent.click(view.getByRole('button', { name: '在侧边栏查看本轮改动' }))
     expect(props.openChangesReview).toHaveBeenLastCalledWith({ sessionId: 'child-session', seq: 5, turn: 1 }, 0)
@@ -738,10 +744,10 @@ describe('ChangedFiles card', () => {
   it('preserves expanded rows when the served announcement changes', () => {
     const summaries = servedStore()
     summaries.state.set({ ...summaries.state.getSnapshot(), [changesSummaryUrl(SessionId('child-session'), 6)]: served })
-    const { props, openFile, view } = renderCard(new PresentedOpenController(), en, { changes, presented: [] }, summaries)
+    const { props, openFile, view } = renderCard(new PresentedOpenController(), en, { changes, presented: [], images: [] }, summaries)
     const card = view.container.querySelector('[data-changed-files]')
     fireEvent.click(view.getByRole('button', { name: 'Show all 5 changed files' }))
-    view.rerender(<Deliverables {...props} matched={{ changes: { seq: 6 }, presented: [] }} openFile={openFile}
+    view.rerender(<Deliverables {...props} matched={{ changes: { seq: 6 }, presented: [], images: [] }} openFile={openFile}
       sessionId={SessionId('child-session')} t={makeTranslate(en)} />)
     expect(view.container.querySelector('[data-changed-files]')).toBe(card)
     expect(view.getAllByRole('listitem')).toHaveLength(5)
@@ -765,7 +771,7 @@ describe('ChangedFiles card', () => {
 
   it('renders without a fold for three files or fewer and beside delivery cards', () => {
     const short = servedStore({ turn: 1, files: [...files.slice(0, 1), changedFile('huge.bin', 0, 0, { oversized: true })], total: 2, added: 185, deleted: 43 })
-    const { view } = renderCard(new PresentedOpenController(), en, { changes, presented: [{ path: 'report.pdf', seq: 6, index: 0 }] as never[] }, short)
+    const { view } = renderCard(new PresentedOpenController(), en, { changes, presented: [{ path: 'report.pdf', seq: 6, index: 0 }] as never[], images: [] }, short)
     expect(view.getByText('Edited 2 files')).toBeTruthy()
     expect(view.getByText('too large')).toBeTruthy()
     expect(view.queryByRole('button', { name: /Show all|Collapse changed/ })).toBeNull()
@@ -935,6 +941,10 @@ describe('plugin registration', () => {
     expect(preview.mock.calls).toEqual(Array.from({ length: 4 }, () => ['out/report.docx']))
     expect(fetcher).not.toHaveBeenCalled()
     const face = entry!.inject!(SessionId('child-session') as never) as unknown as DeliverablesInjected
+    const imageUrl = vi.spyOn(ctx.uiConversation, 'imageUrl').mockResolvedValue('blob:generated')
+    const generated = { attachmentId: AttachmentId(`sha256:${'a'.repeat(64)}`), mediaType: 'image/png' as const, bytes: 90, width: 64, height: 64 }
+    await expect(face.loadImageUrl(SessionId('child-session'), generated)).resolves.toBe('blob:generated')
+    expect(imageUrl).toHaveBeenCalledWith(SessionId('child-session'), generated)
     fetcher.mockResolvedValueOnce(Response.json({ name: 'desktop', available: true, fileManager: 'finder' }))
     await face.reloadPresentedHost()
     expect(face.hooks.presentedHost.getSnapshot()).toMatchObject({ name: 'desktop' })
@@ -1088,7 +1098,7 @@ it('shows descriptions and falls back to file metadata without hiding extensionl
   const view = render(<Deliverables {...openProps()} matched={{ changes: null, presented: [
     { path: 'out/report.txt', description: 'Quarterly summary', seq: 2, index: 0 },
     { path: 'LICENSE', seq: 2, index: 1 },
-  ] }} openFile={() => {}} sessionId={SessionId('session')} t={makeTranslate(en)} />)
+  ], images: [] }} openFile={() => {}} sessionId={SessionId('session')} t={makeTranslate(en)} />)
   expect(view.getByText('Quarterly summary')).toBeTruthy()
   expect(view.getByText('File')).toBeTruthy()
   expect(view.getByTitle('out/report.txt')).toBeTruthy()
@@ -1098,7 +1108,7 @@ it('shows descriptions and falls back to file metadata without hiding extensionl
 it('distinguishes PDF, Word, Markdown, and code files with compact decorative card icons', () => {
   const paths = ['report.pdf', 'report.docx', 'README.md', 'index.tsx']
   const view = render(<Deliverables {...openProps()} matched={{ changes: null, presented:
-    paths.map((path, index) => ({ path, seq: 2, index })),
+    paths.map((path, index) => ({ path, seq: 2, index })), images: [],
   }} openFile={() => {}} sessionId={SessionId('session')} t={makeTranslate(en)} />)
   const icons = [...view.container.querySelectorAll('[data-presented-file]')].map((card) => {
     const icon = card.querySelector('svg')!
@@ -1112,7 +1122,7 @@ it('distinguishes PDF, Word, Markdown, and code files with compact decorative ca
 it('lets one delivered file span the complete row without an expansion control', () => {
   const view = render(<Deliverables {...openProps()} matched={{ changes: null, presented: [
     { path: 'report.pdf', seq: 2, index: 0 },
-  ] }} openFile={() => {}} sessionId={SessionId('session')} t={makeTranslate(en)} />)
+  ], images: [] }} openFile={() => {}} sessionId={SessionId('session')} t={makeTranslate(en)} />)
   expect(view.container.querySelector('[data-presented-files-row]')?.getAttribute('data-single')).toBe('true')
   expect(view.queryByRole('button', { name: /delivered files/ })).toBeNull()
 })
@@ -1124,7 +1134,7 @@ it.each(['opening', 'opened', 'error'] as const)('shows the %s state and permits
   const props = openProps(controller)
   const view = render(<Deliverables {...props} matched={{ changes: null, presented: [
     { path: 'report.txt', seq: 2, index: 0 },
-  ] }} openFile={() => {}} sessionId={SessionId('session')} t={makeTranslate(en)} />)
+  ], images: [] }} openFile={() => {}} sessionId={SessionId('session')} t={makeTranslate(en)} />)
   expect(view.getByText(en[`presented.${phase}`])).toBeTruthy()
   expect((view.getByRole('button', { name: 'Native file action' }) as HTMLButtonElement).disabled).toBe(phase === 'opening')
 })
@@ -1133,7 +1143,7 @@ it.each(['opening', 'opened', 'error'] as const)('shows the %s state and permits
 it('explains a missing desktop and retries failed Host metadata', () => {
   const controller = new PresentedOpenController()
   const props = openProps(controller)
-  const matched = { changes: null, presented: [{ path: 'file.txt', seq: 2, index: 0 }] }
+  const matched = { changes: null, presented: [{ path: 'file.txt', seq: 2, index: 0 }], images: [] }
   controller.host.set('error')
   const view = render(<Deliverables {...props} matched={matched} openFile={() => {}} sessionId={SessionId('session')} t={makeTranslate(en)} />)
   props.reloadPresentedHost.mockResolvedValue(undefined)
@@ -1151,10 +1161,10 @@ it('loads desktop information once the tail renders and not again while it is kn
   controller.host.set(null)
   props.reloadPresentedHost.mockResolvedValue(undefined)
   const shared = { ...props, openFile: () => {}, sessionId: SessionId('session'), t: makeTranslate(en) }
-  const view = render(<Deliverables {...shared} matched={{ changes: { seq: 2 }, presented: [] }} />)
+  const view = render(<Deliverables {...shared} matched={{ changes: { seq: 2 }, presented: [], images: [] }} />)
   expect(props.reloadPresentedHost).toHaveBeenCalledOnce()
   controller.host.set({ name: 'desktop', available: true, fileManager: 'finder' })
-  view.rerender(<Deliverables {...shared} matched={{ changes: null, presented: [{ path: 'report.txt', seq: 2, index: 0 }] }} />)
+  view.rerender(<Deliverables {...shared} matched={{ changes: null, presented: [{ path: 'report.txt', seq: 2, index: 0 }], images: [] }} />)
   expect(props.reloadPresentedHost).toHaveBeenCalledOnce()
 })
 
@@ -1182,4 +1192,72 @@ it('says so under a turn the step limit stopped, with or without deliveries, and
   expect(view.getByText('report.md')).toBeTruthy()
   expect(view.container.querySelector('[data-step-cap="8"]')).not.toBeNull()
   expect(stepCapLimit(undefined)).toBeUndefined()
+})
+
+describe('generated-image Turn data', () => {
+  const image = (id: string, extra: Readonly<Record<string, unknown>> = {}) => ({
+    attachmentId: `sha256:${id.repeat(64)}`, mediaType: 'image/png', bytes: 90, width: 64, height: 64, ...extra,
+  })
+
+  it('collects stored images from successful media results in generation order', () => {
+    const value = assembler([
+      at(1, 'turn/start', { turn: 1 }),
+      call(2, 'gen', 'image_generate', { prompt: 'a lighthouse' }),
+      result(3, 'gen', false, 1, { images: [image('a', { name: 'one.png' }), image('b'), { attachmentId: 7 }, 'junk', image('c', { mediaType: 'image/bmp' }), image('g', { bytes: 'many' })] }),
+      call(4, 'edit', 'image_edit', { image: 'x', prompt: 'warmer' }),
+      result(5, 'edit', false, 1, { images: [image('b'), image('d')] }),
+      call(6, 'bad', 'image_generate', { prompt: 'refused' }),
+      result(7, 'bad', true, 1, { images: [image('e')] }),
+      call(8, 'other', 'read', { file_path: 'a.txt' }),
+      result(9, 'other', false, 1, { images: [image('f')] }),
+      call(10, 'empty', 'image_generate', { prompt: 'nothing stored' }),
+      result(11, 'empty', false, 1, { costMicros: 0 }),
+      call(12, 'late', 'image_generate', { prompt: 'after the reply' }),
+      result(13, 'late', false, 1, { images: [image('9')] }),
+    ])
+    const data = deliverablesOf(value)
+    const images = generatedImagesForClosing(tailOwner(data, 12))
+    expect(images.map(entry => entry.attachmentId)).toEqual(['a', 'b', 'd'].map(id => `sha256:${id.repeat(64)}`))
+    expect(images[0]).toMatchObject({ name: 'one.png', width: 64, height: 64, mediaType: 'image/png' })
+    expect(images[1]).not.toHaveProperty('name')
+    expect(generatedImagesForClosing(tailOwner(data, 99))).toHaveLength(4)
+    expect(generatedImagesForClosing(tailOwner(undefined, 12))).toEqual([])
+  })
+
+  it('claims a turn whose only deliverable is a generated image', () => {
+    const value = assembler([
+      at(1, 'turn/start', { turn: 1 }),
+      call(2, 'gen', 'image_generate', { prompt: 'p' }),
+      result(3, 'gen', false, 1, { images: [image('a')] }),
+    ])
+    const owner = tailOwner(deliverablesOf(value), 4)
+    expect(selectDeliverables(owner)).toMatchObject({ changes: null, presented: [], images: [{ width: 64 }] })
+  })
+
+  it('keeps the published Turn data when a later event adds no image', () => {
+    const entries = [
+      at(1, 'turn/start', { turn: 1 }),
+      call(2, 'gen', 'image_generate', { prompt: 'p' }),
+      result(3, 'gen', false, 1, { images: [image('a')] }),
+    ]
+    const value = assembler(entries)
+    const first = deliverablesOf(value)
+    value.replaceWindow([...entries, call(4, 'read', 'read', { file_path: 'a.txt' })], false)
+    expect(deliverablesOf(value)?.images).toEqual(first?.images)
+  })
+
+  it('renders the gallery Factory with the Session-authorized loader and the generated images', async () => {
+    const props = openProps()
+    const attachment = { attachmentId: AttachmentId(`sha256:${'a'.repeat(64)}`), mediaType: 'image/png' as const, bytes: 90, width: 64, height: 64 }
+    render(<Deliverables {...props} matched={{ changes: null, presented: [], images: [attachment] }}
+      openFile={() => {}} sessionId={SessionId('session')} t={makeTranslate(en)} />)
+    expect(props.renderFactorySlot).toHaveBeenCalledTimes(1)
+    const [name, input] = vi.mocked(props.renderFactorySlot).mock.calls[0]!
+    expect(name).toBe('attachment.gallery.content')
+    expect(input).toMatchObject({ images: [{ attachment }] })
+    const loader: unknown = Reflect.get(input, 'loadImage')
+    if (typeof loader !== 'function') throw new Error('gallery input has no loader')
+    await Reflect.apply(loader, undefined, [attachment])
+    expect(props.loadImageUrl).toHaveBeenCalledWith(SessionId('session'), attachment)
+  })
 })
