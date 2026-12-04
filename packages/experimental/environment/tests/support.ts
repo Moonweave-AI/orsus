@@ -1,4 +1,5 @@
 import { SSH_PROTOCOL_VERSION, type RemoteHelperConnection as HelperConnection } from '@moonweaveai/dsh-remote-helper'
+import type { Context } from '@moonweaveai/cordis'
 import { expect } from 'vitest'
 import type { z } from 'zod'
 import {
@@ -214,4 +215,24 @@ export function expectSyncEnvError(fn: () => unknown, code: EnvironmentErrorCode
     return envError
   }
   throw new Error(`Expected EnvironmentError with code ${code}, but call succeeded`)
+}
+
+/**
+ * Provide the services the `environment-binding` row injects or mounts providers through, as inert stand-ins.
+ * The preset composition accepts every overlay and the Session projection reports no logged binding, so tests of
+ * other packages bind Agents without composing real tool rows.
+ * @param ctx - the Host context that mounts `EnvironmentBindings`.
+ * @param options - `remoteHelper` false keeps a real `ctx.remoteHelper` in place.
+ */
+export function provideBindingServices(ctx: Context, options: { remoteHelper?: boolean } = {}): void {
+  const projections: Partial<Context['sessionProjections']> = {
+    register: () => () => {},
+    stateOf: () => ({ current: null, failed: false }),
+  }
+  const presets: Partial<Context['agentPresets']> = { composedPreset: () => undefined, overlay: () => Promise.resolve() }
+  ctx.provide('sessionProjections', projections as Context['sessionProjections'])
+  ctx.provide('agentPresets', presets as Context['agentPresets'])
+  if (options.remoteHelper === false) return
+  const helper: Partial<Context['remoteHelper']> = { registerConnection: () => () => Promise.resolve() }
+  ctx.provide('remoteHelper', helper as Context['remoteHelper'])
 }

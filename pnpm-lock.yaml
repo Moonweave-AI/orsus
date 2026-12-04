@@ -1986,6 +1986,9 @@ importers:
       '@moonweaveai/dsh-agent':
         specifier: workspace:*
         version: link:../../core/agent
+      '@moonweaveai/dsh-agent-preset-registry':
+        specifier: workspace:*
+        version: link:../../preset/agent-preset-registry
       '@moonweaveai/dsh-api-gateway':
         specifier: workspace:*
         version: link:../gateway
@@ -9960,6 +9963,9 @@ importers:
       '@moonweaveai/dsh-agent':
         specifier: workspace:*
         version: link:../../core/agent
+      '@moonweaveai/dsh-agent-preset-registry':
+        specifier: workspace:*
+        version: link:../../preset/agent-preset-registry
       '@moonweaveai/dsh-api-job-controller':
         specifier: workspace:*
         version: link:../../api/job-controller
@@ -10026,6 +10032,9 @@ importers:
       '@moonweaveai/dsh-experimental-environment':
         specifier: workspace:*
         version: link:../environment
+      '@moonweaveai/dsh-experimental-resident':
+        specifier: workspace:*
+        version: link:../resident
       '@moonweaveai/dsh-remote-helper':
         specifier: workspace:*
         version: link:../../ssh/remote-helper
@@ -10038,6 +10047,9 @@ importers:
       '@moonweaveai/dsh-session-persistence':
         specifier: workspace:*
         version: link:../../session/session-persistence
+      '@moonweaveai/dsh-session-projection':
+        specifier: workspace:*
+        version: link:../../session/session-projection
       '@moonweaveai/dsh-subagent':
         specifier: workspace:*
         version: link:../../subagent/subagent
@@ -10782,12 +10794,30 @@ importers:
       '@moonweaveai/cordis':
         specifier: workspace:~
         version: link:../../../vendor/cordis
+      '@moonweaveai/cordis-plugin-group':
+        specifier: workspace:~
+        version: link:../../../vendor/group
+      '@moonweaveai/cordis-plugin-loader':
+        specifier: workspace:~
+        version: link:../../../vendor/loader
       '@moonweaveai/dsh-agent':
         specifier: workspace:*
         version: link:../../core/agent
+      '@moonweaveai/dsh-agent-loop':
+        specifier: workspace:*
+        version: link:../../core/agent-loop
       '@moonweaveai/dsh-agent-loop-testkit':
         specifier: workspace:*
         version: link:../../test-support/agent-loop-testkit
+      '@moonweaveai/dsh-agent-preset-registry':
+        specifier: workspace:*
+        version: link:../../preset/agent-preset-registry
+      '@moonweaveai/dsh-bash-local':
+        specifier: workspace:*
+        version: link:../../shell/bash-local
+      '@moonweaveai/dsh-bash-sandbox':
+        specifier: workspace:*
+        version: link:../../shell/bash-sandbox
       '@moonweaveai/dsh-commands':
         specifier: workspace:*
         version: link:../../interaction/commands
@@ -10800,6 +10830,15 @@ importers:
       '@moonweaveai/dsh-fs':
         specifier: workspace:*
         version: link:../../fs/fs
+      '@moonweaveai/dsh-fs-local':
+        specifier: workspace:*
+        version: link:../../fs/fs-local
+      '@moonweaveai/dsh-fs-observation-policy':
+        specifier: workspace:*
+        version: link:../../fs/fs-observation-policy
+      '@moonweaveai/dsh-fs-remote-helper':
+        specifier: workspace:*
+        version: link:../../ssh/fs-remote-helper
       '@moonweaveai/dsh-llm':
         specifier: workspace:*
         version: link:../../llm/llm
@@ -10809,18 +10848,48 @@ importers:
       '@moonweaveai/dsh-sandbox':
         specifier: workspace:*
         version: link:../../sandbox/sandbox
+      '@moonweaveai/dsh-sandbox-policy':
+        specifier: workspace:*
+        version: link:../../sandbox/sandbox-policy
+      '@moonweaveai/dsh-sandbox-remote-helper':
+        specifier: workspace:*
+        version: link:../../ssh/sandbox-remote-helper
       '@moonweaveai/dsh-session':
         specifier: workspace:*
         version: link:../../core/session
+      '@moonweaveai/dsh-session-projection':
+        specifier: workspace:*
+        version: link:../../session/session-projection
+      '@moonweaveai/dsh-shell-env':
+        specifier: workspace:*
+        version: link:../../shell/shell-env
       '@moonweaveai/dsh-storage-domain':
         specifier: workspace:*
         version: link:../../storage/storage-domain
       '@moonweaveai/dsh-subprocess':
         specifier: workspace:*
         version: link:../../subprocess/subprocess
+      '@moonweaveai/dsh-subprocess-local':
+        specifier: workspace:*
+        version: link:../../subprocess/subprocess-local
+      '@moonweaveai/dsh-subprocess-remote-helper':
+        specifier: workspace:*
+        version: link:../../ssh/subprocess-remote-helper
       '@moonweaveai/dsh-system-prompt':
         specifier: workspace:*
         version: link:../../core/system-prompt
+      '@moonweaveai/dsh-tool-bash':
+        specifier: workspace:*
+        version: link:../../shell/tool-bash
+      '@moonweaveai/dsh-tool-fs':
+        specifier: workspace:*
+        version: link:../../fs/tool-fs
+      '@moonweaveai/dsh-tools':
+        specifier: workspace:*
+        version: link:../../core/tools
+      '@moonweaveai/dsh-working-directory':
+        specifier: workspace:*
+        version: link:../../session/working-directory
       tsdown:
         specifier: ^0.15.0
         version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@9.4.0)(typescript@5.9.3)

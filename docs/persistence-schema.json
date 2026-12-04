@@ -11087,7 +11087,7 @@
       "kind": "event",
       "event": "environment/changed",
       "surface": false,
-      "digest": "28fd22f54aede0fa83908b1ce67cd075ef4d96d83a9347f8fb863b28250bd6d9",
+      "digest": "e2631a577c48f3aff6573c4e8f09f4e611b9b2d67cad6b10499b2575fe1dd534",
       "schema": {
         "root": 0,
         "nodes": [
@@ -11101,7 +11101,7 @@
               },
               {
                 "name": "ignorable",
-                "type": 39,
+                "type": 40,
                 "optional": true
               },
               {
@@ -11116,7 +11116,7 @@
               },
               {
                 "name": "type",
-                "type": 40,
+                "type": 41,
                 "optional": false
               }
             ],
@@ -11419,6 +11419,10 @@
           },
           {
             "kind": "literal",
+            "value": "fork"
+          },
+          {
+            "kind": "literal",
             "value": "command"
           },
           {
@@ -11430,16 +11434,17 @@
             "value": "inherited"
           },
           {
-            "kind": "literal",
-            "value": "fork"
-          },
-          {
             "kind": "union",
             "types": [
               32,
-              33,
-              38
+              34,
+              38,
+              39
             ]
+          },
+          {
+            "kind": "literal",
+            "value": "failed"
           },
           {
             "kind": "literal",
@@ -28509,6 +28514,15 @@
       "sources": []
     },
     {
+      "digest": "20677cdf47b83b2857248a69fd36c49c4c5f2c4e0f314d5966a15f5428a4fe4a",
+      "names": [
+        "packages/experimental/environment/src/binding-types.ts#EnvironmentChangeReason"
+      ],
+      "sources": [
+        "packages/experimental/environment/src/binding-types.ts:90"
+      ]
+    },
+    {
       "digest": "20a57544bbf204dacd1ae6beb2ab29444365c3c869f2afdf489dcdcbc3d9c8c5",
       "names": [],
       "sources": [
@@ -28666,11 +28680,6 @@
       "sources": [
         "packages/experimental/duty/src/triage.ts:20"
       ]
-    },
-    {
-      "digest": "28fd22f54aede0fa83908b1ce67cd075ef4d96d83a9347f8fb863b28250bd6d9",
-      "names": [],
-      "sources": []
     },
     {
       "digest": "290f32bfd81ff85a8095886a8066fae06e885942b63a8bcd6a8d66d328445808",
@@ -31296,6 +31305,15 @@
       "sources": []
     },
     {
+      "digest": "af34623926be16edc1dffe85468807a8643f378aa20700cc4cb900c3a7312053",
+      "names": [
+        "packages/experimental/environment/src/binding-types.ts#EnvironmentChangedData"
+      ],
+      "sources": [
+        "packages/experimental/environment/src/binding-types.ts:93"
+      ]
+    },
+    {
       "digest": "af6307498d64a36801903e10bc9a3a420f8e5fa867469c12f23b992e713708f4",
       "names": [],
       "sources": []
@@ -31927,15 +31945,6 @@
       ]
     },
     {
-      "digest": "d0320b306be16a3b1062dde119a7235e87be2da19fa6f19b1b01866dae4acff8",
-      "names": [
-        "packages/experimental/environment/src/binding-types.ts#EnvironmentChangeReason"
-      ],
-      "sources": [
-        "packages/experimental/environment/src/binding-types.ts:87"
-      ]
-    },
-    {
       "digest": "d0fbb0ca1bbba059830826f33f801da1aced35a2504376d61e020bdfec8d50c0",
       "names": [],
       "sources": []
@@ -32170,6 +32179,11 @@
     },
     {
       "digest": "e0a787e6ec76c7c94fecbc501b489164ab0293db05bc947914077ad01e674f05",
+      "names": [],
+      "sources": []
+    },
+    {
+      "digest": "e2631a577c48f3aff6573c4e8f09f4e611b9b2d67cad6b10499b2575fe1dd534",
       "names": [],
       "sources": []
     },
@@ -32678,15 +32692,6 @@
       "digest": "fd0d91a1f9dd2efb8959bdf5e07f8f0a98b1cdfa38ce8d4732ebde0b44c3abd4",
       "names": [],
       "sources": []
-    },
-    {
-      "digest": "fd2f0229602738c67e3f5fbd39272ae6c5268cd228aa2fb4964da41b52efaeb7",
-      "names": [
-        "packages/experimental/environment/src/binding-types.ts#EnvironmentChangedData"
-      ],
-      "sources": [
-        "packages/experimental/environment/src/binding-types.ts:90"
-      ]
     },
     {
       "digest": "fe1a7acdeed4d0f5ab483396eaa5b3dc97263b7c10eb4da2f0028cb01728bfc9",

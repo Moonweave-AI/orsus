@@ -52,7 +52,7 @@ export type { ApprovalVerdict, CharterIssue, CharterIssueKind, ProtectedField, R
 export { AUTONOMY_CAPS, PROTECTED_FIELDS } from './charter-types.ts'
 export { AUTONOMY_MODES, AUTONOMY_VECTORS, AUTONOMY_VECTOR_NAMES, autonomyVectorOf, normalizeAutonomyMode } from './autonomy-vectors.ts'
 export type { AutonomyMode, AutonomyVectorName } from './autonomy-vectors.ts'
-export { agentCapabilityConfigSchema } from './schema.ts'
+export { agentCapabilityConfigSchema, environmentSectionSchema } from './schema.ts'
 export type { ResidentDisplayNameResolver, ResidentIdentityFields, ResidentIdentityMessageReader, ResidentRoleTitleSource } from './context.ts'
 export { residentIdentityFields } from './context.ts'
 export * from './errors.ts'

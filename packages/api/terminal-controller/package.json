@@ -71,6 +71,7 @@
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/dsh-agent": "workspace:*",
+    "@moonweaveai/dsh-agent-preset-registry": "workspace:*",
     "@moonweaveai/dsh-api-gateway": "workspace:*",
     "@moonweaveai/dsh-brand": "workspace:*",
     "@moonweaveai/dsh-client-connection": "workspace:*",

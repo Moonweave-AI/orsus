@@ -40,7 +40,7 @@
 | `event:deliverables/presented` | event | `13d3d180f977bf78081d487ffa0ecb75857349bcab29a5a3fb48189fca2a6176` | [`{ type: "deliverables/presented" }`](#persistence-type-sha256-13d3d180f977bf78081d487ffa0ecb75857349bcab29a5a3fb48189fca2a6176) |
 | `event:developer/message` | event | `a6c6278ecc2db1813050ffaef2d2d5affa29d90031db14240cb422863c35c7d7` | [`{ type: "developer/message" }`](#persistence-type-sha256-a6c6278ecc2db1813050ffaef2d2d5affa29d90031db14240cb422863c35c7d7) |
 | `event:environment/bound` | event | `e4c7a4c5912554f9e4582961bfd75706c8e81050170ffb993c8f7075e5cc82d7` | [`{ type: "environment/bound" }`](#persistence-type-sha256-e4c7a4c5912554f9e4582961bfd75706c8e81050170ffb993c8f7075e5cc82d7) |
-| `event:environment/changed` | event | `28fd22f54aede0fa83908b1ce67cd075ef4d96d83a9347f8fb863b28250bd6d9` | [`{ type: "environment/changed" }`](#persistence-type-sha256-28fd22f54aede0fa83908b1ce67cd075ef4d96d83a9347f8fb863b28250bd6d9) |
+| `event:environment/changed` | event | `e2631a577c48f3aff6573c4e8f09f4e611b9b2d67cad6b10499b2575fe1dd534` | [`{ type: "environment/changed" }`](#persistence-type-sha256-e2631a577c48f3aff6573c4e8f09f4e611b9b2d67cad6b10499b2575fe1dd534) |
 | `event:feedback/message-delete` | event | `3ee93b06f3a125850337602bcdf155d2538c43a5c944ec55b1b3c365152d6796` | [`{ type: "feedback/message-delete" }`](#persistence-type-sha256-3ee93b06f3a125850337602bcdf155d2538c43a5c944ec55b1b3c365152d6796) |
 | `event:feedback/message-put` | event | `b5086d249e8502e9ead1d39156bb8d559bde7951cac0f14ce150345b4e42a2bf` | [`{ type: "feedback/message-put" }`](#persistence-type-sha256-b5086d249e8502e9ead1d39156bb8d559bde7951cac0f14ce150345b4e42a2bf) |
 | `event:feedback/record` | event | `b54940ff095c17e874c5be03815f4c2145a256cf3a1d34dae4ab2f7769dfffe8` | [`{ type: "feedback/record" }`](#persistence-type-sha256-b54940ff095c17e874c5be03815f4c2145a256cf3a1d34dae4ab2f7769dfffe8) |
@@ -4559,7 +4559,7 @@ SHA-256: `ceb3c69fb6a6ae9693835fea2604afe42d22d692cf57fb0a8b382037f4658efe`
 | `source` | 必需 | [`EnvironmentBindingSource`](#persistence-type-sha256-c74889dc5c64bb9e4f237389319f74724937ddfe34914d368b1c6a0a0a2eec61) |
 | `workspacePath` | 必需 | `string` |
 
-<a id="persistence-type-sha256-d0320b306be16a3b1062dde119a7235e87be2da19fa6f19b1b01866dae4acff8"></a>
+<a id="persistence-type-sha256-20677cdf47b83b2857248a69fd36c49c4c5f2c4e0f314d5966a15f5428a4fe4a"></a>
 
 <a id="persistence-type-environmentchangereason"></a>
 
@@ -4567,17 +4567,18 @@ SHA-256: `ceb3c69fb6a6ae9693835fea2604afe42d22d692cf57fb0a8b382037f4658efe`
 
 ### `EnvironmentChangeReason`
 
-SHA-256: `d0320b306be16a3b1062dde119a7235e87be2da19fa6f19b1b01866dae4acff8`
+SHA-256: `20677cdf47b83b2857248a69fd36c49c4c5f2c4e0f314d5966a15f5428a4fe4a`
 
-来源：[`packages/experimental/environment/src/binding-types.ts:87`](../packages/experimental/environment/src/binding-types.ts)
+来源：[`packages/experimental/environment/src/binding-types.ts:90`](../packages/experimental/environment/src/binding-types.ts)
 
 以下类型之一：
 
 - `"charter"`
 - `"command"`
+- `"failed"`
 - `"released"`
 
-<a id="persistence-type-sha256-fd2f0229602738c67e3f5fbd39272ae6c5268cd228aa2fb4964da41b52efaeb7"></a>
+<a id="persistence-type-sha256-af34623926be16edc1dffe85468807a8643f378aa20700cc4cb900c3a7312053"></a>
 
 <a id="persistence-type-environmentchangeddata"></a>
 
@@ -4585,15 +4586,15 @@ SHA-256: `d0320b306be16a3b1062dde119a7235e87be2da19fa6f19b1b01866dae4acff8`
 
 ### `EnvironmentChangedData`
 
-SHA-256: `fd2f0229602738c67e3f5fbd39272ae6c5268cd228aa2fb4964da41b52efaeb7`
+SHA-256: `af34623926be16edc1dffe85468807a8643f378aa20700cc4cb900c3a7312053`
 
-来源：[`packages/experimental/environment/src/binding-types.ts:90`](../packages/experimental/environment/src/binding-types.ts)
+来源：[`packages/experimental/environment/src/binding-types.ts:93`](../packages/experimental/environment/src/binding-types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
 | `current` | 可选 | [`EnvironmentBoundData`](#persistence-type-sha256-ceb3c69fb6a6ae9693835fea2604afe42d22d692cf57fb0a8b382037f4658efe) |
 | `previous` | 必需 | [`EnvironmentBoundData`](#persistence-type-sha256-ceb3c69fb6a6ae9693835fea2604afe42d22d692cf57fb0a8b382037f4658efe) |
-| `reason` | 必需 | [`EnvironmentChangeReason`](#persistence-type-sha256-d0320b306be16a3b1062dde119a7235e87be2da19fa6f19b1b01866dae4acff8) |
+| `reason` | 必需 | [`EnvironmentChangeReason`](#persistence-type-sha256-20677cdf47b83b2857248a69fd36c49c4c5f2c4e0f314d5966a15f5428a4fe4a) |
 
 <a id="persistence-type-sha256-cfd1f23c5f53b84942dd7c7d04e3f1169e24142af993308468b9dd809ed2130b"></a>
 
@@ -10559,17 +10560,17 @@ SHA-256: `e4c7a4c5912554f9e4582961bfd75706c8e81050170ffb993c8f7075e5cc82d7`
 | `time` | 必需 | `number` |
 | `type` | 必需 | `"environment/bound"` |
 
-<a id="persistence-type-sha256-28fd22f54aede0fa83908b1ce67cd075ef4d96d83a9347f8fb863b28250bd6d9"></a>
+<a id="persistence-type-sha256-e2631a577c48f3aff6573c4e8f09f4e611b9b2d67cad6b10499b2575fe1dd534"></a>
 
 <a id="persistence-type-eventenvironmentchanged"></a>
 
 ### `{ type: "environment/changed" }`
 
-SHA-256: `28fd22f54aede0fa83908b1ce67cd075ef4d96d83a9347f8fb863b28250bd6d9`
+SHA-256: `e2631a577c48f3aff6573c4e8f09f4e611b9b2d67cad6b10499b2575fe1dd534`
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
-| `data` | 必需 | [`EnvironmentChangedData`](#persistence-type-sha256-fd2f0229602738c67e3f5fbd39272ae6c5268cd228aa2fb4964da41b52efaeb7) |
+| `data` | 必需 | [`EnvironmentChangedData`](#persistence-type-sha256-af34623926be16edc1dffe85468807a8643f378aa20700cc4cb900c3a7312053) |
 | `ignorable` | 可选 | `true` |
 | `seq` | 必需 | `number` |
 | `time` | 必需 | `number` |

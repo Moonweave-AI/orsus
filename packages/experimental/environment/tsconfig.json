@@ -64,6 +64,24 @@
     },
     {
       "path": "../resident"
+    },
+    {
+      "path": "../../preset/agent-preset-registry"
+    },
+    {
+      "path": "../../shell/bash-sandbox"
+    },
+    {
+      "path": "../../ssh/fs-remote-helper"
+    },
+    {
+      "path": "../../ssh/sandbox-remote-helper"
+    },
+    {
+      "path": "../../ssh/subprocess-remote-helper"
+    },
+    {
+      "path": "../../session/session-projection"
     }
   ]
 }

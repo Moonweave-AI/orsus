@@ -92,7 +92,7 @@ kind: "package-reference"
 
 ### 绑定智能体
 
-`environment-binding` 行（`@moonweaveai/dsh-experimental-environment/binding`）提供 `ctx.environmentBindings`。其 `mode` 为 `own`、`project`、`host`（默认）、`ephemeral` 或 `none`。未显式绑定的智能体在创建时租用一个环境，并记录 `environment/bound`。`host` 共享宿主世界的同一条记录，`project` 按项目共享，`own` 归驻留者（或 Session）所有，`ephemeral` 归 Session 所有，并在该 Session 的智能体被释放、重新绑定或销毁时连同其卷一并销毁。子智能体继承父智能体的环境，fork 保持不变。`/environment` 可显示绑定、绑定为 `own`、`project`、`host` 或 `ephemeral`，或释放绑定；回合进行中发起的变更在下一个回合边界生效并记录 `environment/changed`。驻留者章程声明的绑定不能被该命令修改。该行监听 `dsh-experimental-resident` 的 `resident/charter-attach` 事件，驻留者线程在打开其智能体时发出该事件：该行应用章程的 `environment` 分区、声明认领，并在章程修改后的下一个回合边界重新绑定。本包依赖 `dsh-experimental-resident` 取得分区类型（`CharterEnvironment`）；resident 不依赖本包。 `maintain(agent, step)` 把一个步骤排入队列，在下一个轮次边界旧租约释放之后、新租约获取之前运行；`maintenance(agent)` 报告排队的标签和最近的结果；抛出异常的步骤会被记录，但不会阻止重新绑定。`dsh-experimental-tool-environment` 用它执行恢复、GPU 变更和镜像变更。
+`environment-binding` 行（`@moonweaveai/dsh-experimental-environment/binding`）提供 `ctx.environmentBindings`。其 `mode` 为 `own`、`project`、`host`（默认）、`ephemeral` 或 `none`。未显式绑定的智能体在创建时租用一个环境，并记录 `environment/bound`。`host` 共享宿主世界的同一条记录，`project` 按项目共享，`own` 归驻留者（或 Session）所有，`ephemeral` 归 Session 所有，并在该 Session 的智能体被释放、重新绑定或销毁时连同其卷一并销毁。对隔离绑定，该行把租约的辅助连接以 `environment:<agentId>` 注册到 `ctx.remoteHelper`，并在该智能体的预设组合上叠加 `fs-remote-helper`、`subprocess-remote-helper`、`sandbox-remote-helper` 与 `bash-sandbox` shell，它们仅为该智能体隔离，其工具经此连接访问环境。释放、重新绑定与智能体释放先移除叠加，再移除连接，最后释放租约。重新绑定到相同分区时保留临时环境，只有绑定真正结束才销毁它。旧绑定已丢弃后获取失败，会记录原因为 `failed` 的 `environment/changed`。同一智能体的绑定变更逐个执行。子智能体继承父智能体的环境，fork 保持不变。`/environment` 可显示绑定、绑定为 `own`、`project`、`host` 或 `ephemeral`，或释放绑定；回合进行中发起的变更在下一个回合边界生效并记录 `environment/changed`。驻留者章程声明的绑定不能被该命令修改。该行监听 `dsh-experimental-resident` 的 `resident/charter-attach` 事件，驻留者线程在打开其智能体时发出该事件：该行应用章程的 `environment` 分区、声明认领，并在章程修改后的下一个回合边界重新绑定。本包依赖 `dsh-experimental-resident` 取得分区类型（`CharterEnvironment`）；resident 不依赖本包。 `maintain(agent, step)` 把一个步骤排入队列，在下一个轮次边界旧租约释放之后、新租约获取之前运行；`maintenance(agent)` 报告排队的标签和最近的结果；抛出异常的步骤会被记录，但不会阻止重新绑定。`dsh-experimental-tool-environment` 用它执行恢复、GPU 变更和镜像变更。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
@@ -136,7 +136,7 @@ kind: "package-reference"
 
 #### 模型看到什么
 
-`ctx.environments` 服务层不直接注册提示词文本或工具 schema。`environment-binding` 行增加运行时上下文分区 `environment:facts`：环境 id、提供方、隔离级别、操作系统、工作区、镜像、显示以及出站网络的放行与拒绝域名数，内容由已记录的 `environment/bound` 事件重建。
+`ctx.environments` 服务层不直接注册提示词文本或工具 schema。`environment-binding` 行增加运行时上下文分区 `environment:facts`：环境 id、提供方、隔离级别、操作系统、工作区、镜像、显示以及出站网络的放行与拒绝域名数，内容取自当前绑定，已记录的 `environment/bound` 与 `environment/changed` 事件记录同一绑定，因此只有智能体持有环境时文本才会提到环境。
 
 #### Token 影响
 
@@ -155,7 +155,7 @@ kind: "package-reference"
 - **尚未挂载启动器解析器。** `ensureGui()` 需要已注册的进程启动器解析器，由宿主侧 `remote-helper` 挂载负责。
 - **计量会丢失尾部用量。** 进程在未经过挂起或销毁时停止，上次采样之后的用量不会被记录。
 - **尚未包含自动销毁清扫任务。** 每条环境记录已校验并持久化 `destroyAfterDays` 与 `guiIdleStopMinutes`；后台销毁清扫与惰性 GUI 停止定时器归属后续生命周期控制工作包。
-- **`environment-binding` 行不负责按智能体挂载提供方。** 该行把租到的连接以 `environment:<agentId>` 注册到 `ctx.remoteHelper`，shell、fs、终端等提供方行由部署组合负责。按智能体隔离这些提供方需要 `agent-preset-registry` 中的隔离组，已计划为后续工作包。
+- **智能体预设之外的工具、PTC 与 Session 工作目录仍在宿主上。** 绑定智能体的文件、进程、沙箱与 shell 工具只有在该智能体的预设组合挂载它们时才运行在环境中，因为绑定会叠加该组合（`agent-preset-registry` 的 `overlay()`）。注册在根上的工具、PTC 运行时以及 Session 头部的 `cwd`（环境中不存在的宿主路径）不会被改道，所以绑定的工具按环境内的路径（例如 `/workspace`）解析。
 - **临时环境在无序关闭后到下次启动才销毁。** 整个上下文同时卸载时，环境服务可能先于正在结束的智能体关闭，此时销毁失败只被记录；残留的环境在下次启动、其提供方注册时被销毁。
 - **设置分区暂无对应的 Host 动作。** 智能体设置分区发送 `setAgentEnvironment`；把它应用到驻留者章程的 Host 处理器不属于本包。
 - **尚无 `environment` 模型工具。** 模型从运行时上下文读取环境事实，并通过 `/environment` 修改。

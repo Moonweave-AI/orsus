@@ -211,6 +211,7 @@ describe('environment tool: restore', () => {
     expect(await harness.run(agent, { action: 'status' })).toMatchObject({ lastChanges: [{ label: 'restore good', ok: true }] })
     // The approval covers that one restore only.
     harness.ctx.emit('agent/disposed', { agent })
+    await vi.waitFor(() => { expect(harness.ctx.environments.activeLeaseCount(queued.environmentId as never)).toBe(0) })
     await expect(harness.ctx.environments.restore(queued.environmentId as never, taken.snapshotId as never, { kind: 'system', id: 'x' })).rejects.toMatchObject({ code: 'ENVIRONMENT_RESTORE_NOT_APPROVED' })
   })
 
