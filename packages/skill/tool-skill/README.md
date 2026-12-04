@@ -46,6 +46,7 @@ Load the plugin together with the skill registry and at least one provider. The 
 | Field | Default | Meaning |
 |---|---|---|
 | `catalogDescriptionMaxLength` | `500` | Maximum normalized description length rendered in the session catalog; minimum 3 |
+| `scripts` | disabled | Optional `skill_script` tool: `enabled` (default `false`), `timeoutMs` (`60000`), `graceMs` (`2000`), `maxOutputBytes` (`65536`), and `interpreters` merged over `.sh`, `.py`, `.js`, `.mjs` |
 
 The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-tool-skill) is the exhaustive source for every accepted field.
 
@@ -55,6 +56,7 @@ The generated [configuration catalog](../../../docs/config-catalog.md#moonweavea
 - **A loader tool.** The model calls `skill` with the exact skill name and receives the full instruction body plus resource guidance in a canonical `<skill_content>` block; the result is retained as ordinary tool history.
 - **Explicit user invocation.** A `/name` token in direct user input that names a user-invocable skill injects that skill's instructions into the step, without the model having to load it.
 - **Live catalog updates.** Later membership, description, or visibility changes append a complete replacement catalog; removing every skill appends an empty catalog that retires older names.
+- **An optional script tool.** With `scripts.enabled`, `skill_script` runs `scripts/<file>` of a skill through `ctx.mcpPlacement`, in the environment bound to the calling Agent; a third-party skill never runs in the Host world, and an owner-installed skill runs there only for a Host-bound Agent. Mount `dsh-experimental-mcp-environment` for environment placement.
 
 ### Observable success and failures
 
@@ -150,6 +152,20 @@ Fixed schema cost per request where the tool is visible.
 
 Prefix-stable while the tool definition and visibility are unchanged. Shadowing, restrictions, or plugin lifecycle changes may invalidate reuse from this schema.
 
+### Script tool (optional)
+
+#### What the model sees
+
+`skill_script` registers only when `scripts.enabled` is set, so its schema is not in the generated tool catalog. Its description tells the model to run a script bundled with a skill in the environment this agent works in, with `name`, a `script` path starting with `scripts/`, and optional `args`. The result lists the exit code, the world it ran in (`environment` or `host`), stdout, stderr, and whether output was truncated.
+
+#### Token effect
+
+Zero while disabled; one small fixed schema per request once enabled.
+
+#### KV Cache effect
+
+Once enabled, the tool sits in the prefix tool list, so toggling `scripts.enabled` invalidates the prefix cache; a run result is an ordinary tool result and does not affect the prefix.
+
 ### Tool result
 
 #### What the model sees
@@ -244,6 +260,8 @@ These limits define when the catalog or the loader is a poor fit. They are curre
 - **The catalog omits `whenToUse`, source, and provider metadata** — routing is based only on name and a capped description; `whenToUse` remains provider metadata and is not rendered by the loaded wrapper either.
 - **Loaded instruction bodies have no size cap** — a provider can return a skill large enough to consume substantial next-step context; only catalog descriptions are truncated.
 - **Resources are guidance, not attachments** — the tool reports a base directory/URL/opaque hint but neither enumerates nor fetches referenced files for the model.
+- **Scripts run from stdin** — `skill_script` sends the script text to the interpreter, so a script cannot read sibling files of its skill, and the default interpreters assume a POSIX world.
+- **Host-world detection compares runtimes** — a placement target counts as the Host when its subprocess runtime is the Host's own `ctx.subprocess`.
 - **Loading is one-shot text** — there is no partial, streaming, or cached-content handle when a remote provider is slow or a skill body is large.
 - **Catalog replacement is whole-list** — one changed name or description appends every visible summary; this keeps stale-name retirement explicit but costs tokens proportional to the catalog.
 - **Bodies are not versioned** — body-only edits do not change the catalog digest or notify the model; a later tool call reads the current provider content while earlier tool results remain historical facts.

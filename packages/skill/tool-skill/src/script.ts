@@ -14,7 +14,7 @@ import type { Context } from '@moonweaveai/cordis'
 import type { McpPlacementTarget } from '@moonweaveai/dsh-mcp-client'
 import type { SubprocessRuntime } from '@moonweaveai/dsh-subprocess'
 import { assertResourcePath, isModelInvocable, isSkillName } from '@moonweaveai/dsh-skill'
-import { defineTool, type ToolRunContext } from '@moonweaveai/dsh-tools'
+import { defineTool, type ToolDefinition, type ToolRunContext } from '@moonweaveai/dsh-tools'
 
 /** Script execution settings as written in `cordis.yml`. */
 export interface ScriptsConfig {
@@ -94,7 +94,7 @@ const OUTPUT = {
  * @param settings - resolved script settings.
  * @returns the tool definition to register.
  */
-export function skillScriptTool(ctx: Context, settings: ResolvedScripts) {
+export function skillScriptTool(ctx: Context, settings: ResolvedScripts): ToolDefinition {
   return defineTool({
     name: 'skill_script',
     description: 'Run a script bundled with a skill, in the environment this agent works in. '
