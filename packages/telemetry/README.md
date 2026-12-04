@@ -22,7 +22,7 @@ This group provides reporting infrastructure shared by product analytics and fee
 
 | Package | Role |
 |---|---|
-| [`otel`](otel/README.md) | Cordis service creating independent ordinary-event and byte-bounded Session-log channels |
+| [`otel`](otel/README.md) | Cordis service creating independent ordinary-event, byte-bounded Session-log, span, and metric channels |
 
 <a id="related-documentation"></a>
 ## Related documentation

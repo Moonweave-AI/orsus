@@ -1,0 +1,123 @@
+[
+  {
+    "name": "chat mock-model-1",
+    "kind": 2,
+    "parent": "dsh.agent.step",
+    "start": 1800000000010,
+    "end": 1800000000500,
+    "status": 0,
+    "attributes": {
+      "gen_ai.conversation.id": "s-2",
+      "gen_ai.input.messages": "[{\"role\":\"user\",\"parts\":[{\"type\":\"text\",\"content\":\"Summarize [host-path] with [redacted-credential] and api_key=[redacted-credential]\"}]}]",
+      "gen_ai.operation.name": "chat",
+      "gen_ai.output.messages": "[{\"role\":\"assistant\",\"parts\":[{\"type\":\"text\",\"content\":\"Reading the file.\"},{\"type\":\"tool_call\",\"id\":\"call-read\",\"name\":\"read_file\",\"arguments\":\"{\\\"path\\\":\\\"[host-path]\\\"}\"},{\"type\":\"tool_call\",\"id\":\"call-fail\",\"name\":\"run_command\",\"arguments\":\"{\\\"cmd\\\":\\\"cat [host-path]\\\"}\"}],\"finish_reason\":\"tool_calls\"}]",
+      "gen_ai.provider.name": "mock-provider",
+      "gen_ai.request.model": "requested-model",
+      "gen_ai.response.finish_reasons": [
+        "tool_calls"
+      ],
+      "gen_ai.response.model": "mock-model-1",
+      "gen_ai.usage.input_tokens": 13,
+      "gen_ai.usage.output_tokens": 5
+    }
+  },
+  {
+    "name": "execute_tool read_file",
+    "kind": 0,
+    "parent": "dsh.agent.step",
+    "start": 1800000000510,
+    "end": 1800000000700,
+    "status": 0,
+    "attributes": {
+      "dsh.tool.effect_kind": "read",
+      "gen_ai.conversation.id": "s-2",
+      "gen_ai.operation.name": "execute_tool",
+      "gen_ai.tool.call.arguments": "{\"path\":\"[host-path]\"}",
+      "gen_ai.tool.call.id": "call-read",
+      "gen_ai.tool.call.result": "token: [redacted-credential] in [host-path]",
+      "gen_ai.tool.name": "read_file",
+      "gen_ai.tool.type": "function"
+    }
+  },
+  {
+    "name": "execute_tool run_command",
+    "kind": 0,
+    "parent": "dsh.agent.step",
+    "start": 1800000000511,
+    "end": 1800000000720,
+    "status": 2,
+    "attributes": {
+      "error.type": "ENOENT",
+      "gen_ai.conversation.id": "s-2",
+      "gen_ai.operation.name": "execute_tool",
+      "gen_ai.tool.call.arguments": "{\"cmd\":\"cat [host-path]\"}",
+      "gen_ai.tool.call.id": "call-fail",
+      "gen_ai.tool.call.result": "failed",
+      "gen_ai.tool.name": "run_command",
+      "gen_ai.tool.type": "function"
+    }
+  },
+  {
+    "name": "dsh.agent.step",
+    "kind": 0,
+    "parent": "invoke_agent planner",
+    "start": 1800000000010,
+    "end": 1800000000730,
+    "status": 0,
+    "attributes": {
+      "dsh.step.number": 1,
+      "dsh.turn.number": 1,
+      "gen_ai.conversation.id": "s-2"
+    }
+  },
+  {
+    "name": "chat mock-model-1",
+    "kind": 2,
+    "parent": "dsh.agent.step",
+    "start": 1800000000740,
+    "end": 1800000001000,
+    "status": 0,
+    "attributes": {
+      "gen_ai.conversation.id": "s-2",
+      "gen_ai.input.messages": "[{\"role\":\"tool\",\"parts\":[{\"type\":\"text\",\"content\":\"token: [redacted-credential] in [host-path]\"}]},{\"role\":\"tool\",\"parts\":[{\"type\":\"text\",\"content\":\"failed\"}]}]",
+      "gen_ai.operation.name": "chat",
+      "gen_ai.output.messages": "[{\"role\":\"assistant\",\"parts\":[{\"type\":\"text\",\"content\":\"Done.\"}],\"finish_reason\":\"stop\"}]",
+      "gen_ai.provider.name": "mock-provider",
+      "gen_ai.request.model": "requested-model",
+      "gen_ai.response.finish_reasons": [
+        "stop"
+      ],
+      "gen_ai.response.model": "mock-model-1",
+      "gen_ai.usage.input_tokens": 4,
+      "gen_ai.usage.output_tokens": 2
+    }
+  },
+  {
+    "name": "dsh.agent.step",
+    "kind": 0,
+    "parent": "invoke_agent planner",
+    "start": 1800000000740,
+    "end": 1800000001010,
+    "status": 0,
+    "attributes": {
+      "dsh.step.number": 2,
+      "dsh.turn.number": 1,
+      "gen_ai.conversation.id": "s-2"
+    }
+  },
+  {
+    "name": "invoke_agent planner",
+    "kind": 0,
+    "parent": null,
+    "start": 1800000000000,
+    "end": 1800000001020,
+    "status": 0,
+    "attributes": {
+      "dsh.turn.end_reason": "completed",
+      "dsh.turn.number": 1,
+      "gen_ai.agent.name": "planner",
+      "gen_ai.conversation.id": "s-2",
+      "gen_ai.operation.name": "invoke_agent"
+    }
+  }
+]

@@ -5259,6 +5259,30 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'options', description: 'transport, scope, resource, queue, and diagnostic settings selected by the consumer.' }],
         returns: 'the caller-owned channel, preserving complete accepted events within the request byte ceiling.',
       },
+      {
+        signature: 'createSpanExporter(options: LogExporterOptions): SpanExporter',
+        description: 'Create an OTLP JSON span exporter that owns no ambient headers or agents.',
+        parameters: [{ name: 'options', description: 'explicit traces endpoint and SDK HTTP settings.' }],
+        returns: 'the exporter for {@link OTel.createTraceReporter}; the reporter shuts it down.',
+      },
+      {
+        signature: 'createTraceReporter(options: TraceReporterOptions): TraceReporter',
+        description: 'Create an independent span channel with count-based batching. The injected consumer must drain it during its fiber disposal.',
+        parameters: [{ name: 'options', description: 'exporter, scope, resource, queue, and diagnostic settings selected by the consumer.' }],
+        returns: 'the caller-owned channel; no state is shared with other channels.',
+      },
+      {
+        signature: 'createMetricExporter(options: LogExporterOptions): PushMetricExporter',
+        description: 'Create an OTLP JSON metric exporter that owns no ambient headers or agents.',
+        parameters: [{ name: 'options', description: 'explicit metrics endpoint and SDK HTTP settings.' }],
+        returns: 'the exporter for {@link OTel.createMetricReporter}; the reporter shuts it down.',
+      },
+      {
+        signature: 'createMetricReporter(options: MetricReporterOptions): MetricReporter',
+        description: 'Create an independent metric channel that collects only when its owner flushes. The injected consumer must drain it during its fiber disposal.',
+        parameters: [{ name: 'options', description: 'exporter, scope, and resource settings selected by the consumer.' }],
+        returns: 'the caller-owned channel; no state is shared with other channels.',
+      },
     ],
   },
   {
@@ -17448,6 +17472,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface MessageSourceMap {\n    user: {\n        kind: \'user\';\n    };\n    model: ModelMessageSource;\n    tool: ToolMessageSource;\n    \'system-prompt\': SystemPromptMessageSource;\n    \'runtime-context\': {\n        kind: \'runtime-context\';\n    } & ContextFormed;\n}',
   },
   {
+    name: 'MetricReporter',
+    declaration: 'export class MetricReporter {\n    readonly meter: Meter;\n    constructor(options: MetricReporterOptions);\n    forceFlush(): Promise<void>;\n    shutdown(): Promise<void>;\n}',
+  },
+  {
+    name: 'MetricReporterOptions',
+    declaration: 'export interface MetricReporterOptions {\n    exporter: PushMetricExporter;\n    resourceAttributes: Attributes;\n    scope: {\n        name: string;\n        version?: string;\n    };\n}',
+  },
+  {
     name: 'ModDefinition',
     declaration: 'export interface ModDefinition {\n    readonly name: string;\n    readonly version?: string;\n    readonly root?: string;\n    readonly options?: PluginOptions;\n    readonly register: ModRegister;\n}',
   },
@@ -21702,6 +21734,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'TopicKeyRule',
     declaration: 'export interface TopicKeyRule {\n    readonly template: string;\n}',
+  },
+  {
+    name: 'TraceReporter',
+    declaration: 'export class TraceReporter {\n    readonly tracer: Tracer;\n    constructor(options: TraceReporterOptions);\n    forceFlush(): Promise<void>;\n    shutdown(): Promise<void>;\n}',
+  },
+  {
+    name: 'TraceReporterOptions',
+    declaration: 'export interface TraceReporterOptions {\n    exporter: SpanExporter;\n    resourceAttributes: Attributes;\n    scope: {\n        name: string;\n        version?: string;\n    };\n    processor: Omit<BatchSpanProcessorOptions, \'exporter\'>;\n    onFailure: (message: string, error?: Error) => void;\n}',
   },
   {
     name: 'Transcript',

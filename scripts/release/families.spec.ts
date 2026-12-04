@@ -119,6 +119,7 @@ describe('release families', () => {
       '@moonweaveai/dsh-experimental-org-profile',
       '@moonweaveai/dsh-experimental-org-system-profile',
       '@moonweaveai/dsh-experimental-org',
+      '@moonweaveai/dsh-experimental-otel-genai',
       '@moonweaveai/dsh-experimental-plugin-market-bundle',
       '@moonweaveai/dsh-experimental-ptc-runtime-python',
       '@moonweaveai/dsh-experimental-ralph-bundle',

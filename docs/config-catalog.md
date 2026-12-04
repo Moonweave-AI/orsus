@@ -2874,6 +2874,49 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-org -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-otel-genai -->
+<a id="moonweaveaidsh-experimental-otel-genai"></a>
+
+## `@moonweaveai/dsh-experimental-otel-genai`
+
+- `inject`: `otel` · `sessions`
+- `source`: [`packages/experimental/otel-genai/src/index.ts:28`](../packages/experimental/otel-genai/src/index.ts)
+
+```ts config-catalog
+/** Deployment configuration of `@moonweaveai/dsh-experimental-otel-genai`. */
+export interface Config {
+  /** Export spans and metrics. When `false` the plugin allocates no reporter, timer, or listener. */
+  enabled: boolean
+  /** Full OTLP traces endpoint; spans are exported only when set. */
+  tracesUrl: string | undefined
+  /** Full OTLP metrics endpoint; environment metrics are exported only when set. */
+  metricsUrl: string | undefined
+  /** Explicit headers for both endpoints; ambient credentials are not inherited. */
+  headers: Record<string, string>
+  /** Milliseconds one export request may take. */
+  timeoutMillis: number
+  /** Attach prompt, completion, and tool argument or result text to spans after credential and Host path scrubbing. */
+  captureContent: boolean
+  /** Characters kept of each captured text value; applies only with `captureContent`. */
+  maxContentChars: number
+  /** Count-based span batching. */
+  processor: {
+    /** Spans waiting for export before new ones are dropped. */
+    maxQueueSize: number
+    /** Spans per export request; at most `maxQueueSize`. */
+    maxExportBatchSize: number
+    /** Milliseconds between batch exports. */
+    scheduledDelayMillis: number
+  }
+  /** Environment metric collection. */
+  metrics: {
+    /** Seconds between collections of every running environment. */
+    intervalSeconds: number
+  }
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-otel-genai -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-ptc-runtime-python -->
 <a id="moonweaveaidsh-experimental-ptc-runtime-python"></a>
 
@@ -5605,7 +5648,7 @@ export interface Config {
 ## `@moonweaveai/dsh-session-telemetry-otel`
 
 - `inject`: `sessions` · `otel`
-- `refs`: [`LogExporterOptions`](../packages/telemetry/otel/src/index.ts) · [`SessionLogProcessorOptions`](../packages/telemetry/otel/src/index.ts)
+- `refs`: [`LogExporterOptions`](subsystems/otel.md) · [`SessionLogProcessorOptions`](../packages/telemetry/otel/src/index.ts)
 - `source`: [`packages/session/session-telemetry-otel/src/index.ts:85`](../packages/session/session-telemetry-otel/src/index.ts)
 
 ```ts config-catalog

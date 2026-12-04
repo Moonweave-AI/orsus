@@ -1,0 +1,352 @@
+[
+  {
+    "name": "execute_tool read_file",
+    "kind": 0,
+    "parent": "dsh.agent.step",
+    "start": 1800000000006,
+    "end": 1800000000007,
+    "status": 2,
+    "attributes": {
+      "error.type": "session_closed",
+      "gen_ai.conversation.id": "s-3",
+      "gen_ai.operation.name": "execute_tool",
+      "gen_ai.tool.call.id": "call-read",
+      "gen_ai.tool.name": "read_file",
+      "gen_ai.tool.type": "function"
+    }
+  },
+  {
+    "name": "chat",
+    "kind": 2,
+    "parent": "dsh.agent.step",
+    "start": 1800000000005,
+    "end": 1800000000007,
+    "status": 2,
+    "attributes": {
+      "dsh.model.failed_attempts": 1,
+      "error.type": "session_closed",
+      "gen_ai.conversation.id": "s-3",
+      "gen_ai.operation.name": "chat"
+    }
+  },
+  {
+    "name": "dsh.agent.step",
+    "kind": 0,
+    "parent": "invoke_agent",
+    "start": 1800000000005,
+    "end": 1800000000007,
+    "status": 2,
+    "attributes": {
+      "dsh.step.number": 1,
+      "dsh.turn.number": 1,
+      "error.type": "session_closed",
+      "gen_ai.conversation.id": "s-3"
+    }
+  },
+  {
+    "name": "invoke_agent",
+    "kind": 0,
+    "parent": null,
+    "start": 1800000000000,
+    "end": 1800000000007,
+    "status": 2,
+    "attributes": {
+      "dsh.turn.number": 1,
+      "error.type": "session_closed",
+      "gen_ai.conversation.id": "s-3",
+      "gen_ai.operation.name": "invoke_agent"
+    }
+  },
+  {
+    "name": "invoke_agent",
+    "kind": 0,
+    "parent": null,
+    "start": 1800000000020,
+    "end": 1800000000021,
+    "status": 2,
+    "attributes": {
+      "dsh.turn.number": 1,
+      "error.type": "turn_replaced",
+      "gen_ai.conversation.id": "s-4",
+      "gen_ai.operation.name": "invoke_agent"
+    }
+  },
+  {
+    "name": "chat",
+    "kind": 2,
+    "parent": "dsh.agent.step",
+    "start": 1800000000022,
+    "end": 1800000000023,
+    "status": 2,
+    "attributes": {
+      "dsh.model.failed_attempts": 0,
+      "error.type": "step_replaced",
+      "gen_ai.conversation.id": "s-4",
+      "gen_ai.operation.name": "chat"
+    }
+  },
+  {
+    "name": "dsh.agent.step",
+    "kind": 0,
+    "parent": "invoke_agent",
+    "start": 1800000000022,
+    "end": 1800000000023,
+    "status": 2,
+    "attributes": {
+      "dsh.step.number": 1,
+      "dsh.turn.number": 2,
+      "error.type": "step_replaced",
+      "gen_ai.conversation.id": "s-4"
+    }
+  },
+  {
+    "name": "chat",
+    "kind": 2,
+    "parent": "dsh.agent.step",
+    "start": 1800000000023,
+    "end": 1800000000024,
+    "status": 2,
+    "attributes": {
+      "dsh.model.failed_attempts": 0,
+      "error.type": "turn_error",
+      "gen_ai.conversation.id": "s-4",
+      "gen_ai.operation.name": "chat"
+    }
+  },
+  {
+    "name": "dsh.agent.step",
+    "kind": 0,
+    "parent": "invoke_agent",
+    "start": 1800000000023,
+    "end": 1800000000024,
+    "status": 2,
+    "attributes": {
+      "dsh.step.number": 2,
+      "dsh.turn.number": 2,
+      "error.type": "turn_error",
+      "gen_ai.conversation.id": "s-4"
+    }
+  },
+  {
+    "name": "invoke_agent",
+    "kind": 0,
+    "parent": null,
+    "start": 1800000000021,
+    "end": 1800000000024,
+    "status": 2,
+    "attributes": {
+      "dsh.turn.end_reason": "error",
+      "dsh.turn.number": 2,
+      "error.type": "turn_error",
+      "gen_ai.conversation.id": "s-4",
+      "gen_ai.operation.name": "invoke_agent"
+    }
+  },
+  {
+    "name": "chat mock-model-1",
+    "kind": 2,
+    "parent": "dsh.agent.step",
+    "start": 1800000000042,
+    "end": 1800000000043,
+    "status": 0,
+    "attributes": {
+      "gen_ai.conversation.id": "s-6",
+      "gen_ai.operation.name": "chat",
+      "gen_ai.provider.name": "mock-provider",
+      "gen_ai.request.model": "mock-model-1",
+      "gen_ai.response.finish_reasons": [
+        "stop"
+      ],
+      "gen_ai.response.model": "mock-model-1"
+    }
+  },
+  {
+    "name": "execute_tool run_command",
+    "kind": 0,
+    "parent": null,
+    "start": 1800000000041,
+    "end": 1800000000045,
+    "status": 2,
+    "attributes": {
+      "error.type": "tool_error",
+      "gen_ai.conversation.id": "s-6",
+      "gen_ai.operation.name": "execute_tool",
+      "gen_ai.tool.call.id": "call-fail",
+      "gen_ai.tool.name": "run_command",
+      "gen_ai.tool.type": "function"
+    }
+  },
+  {
+    "name": "execute_tool read_file",
+    "kind": 0,
+    "parent": "dsh.agent.step",
+    "start": 1800000000044,
+    "end": 1800000000046,
+    "status": 2,
+    "attributes": {
+      "error.type": "step_replaced",
+      "gen_ai.conversation.id": "s-6",
+      "gen_ai.operation.name": "execute_tool",
+      "gen_ai.tool.call.id": "call-read",
+      "gen_ai.tool.name": "read_file",
+      "gen_ai.tool.type": "function"
+    }
+  },
+  {
+    "name": "dsh.agent.step",
+    "kind": 0,
+    "parent": null,
+    "start": 1800000000042,
+    "end": 1800000000046,
+    "status": 2,
+    "attributes": {
+      "dsh.step.number": 1,
+      "dsh.turn.number": 1,
+      "error.type": "step_replaced",
+      "gen_ai.conversation.id": "s-6"
+    }
+  },
+  {
+    "name": "chat",
+    "kind": 2,
+    "parent": "dsh.agent.step",
+    "start": 1800000000046,
+    "end": 1800000000047,
+    "status": 2,
+    "attributes": {
+      "dsh.model.failed_attempts": 0,
+      "error.type": "model_call_failed",
+      "gen_ai.conversation.id": "s-6",
+      "gen_ai.operation.name": "chat"
+    }
+  },
+  {
+    "name": "dsh.agent.step",
+    "kind": 0,
+    "parent": null,
+    "start": 1800000000046,
+    "end": 1800000000047,
+    "status": 0,
+    "attributes": {
+      "dsh.step.number": 2,
+      "dsh.turn.number": 1,
+      "gen_ai.conversation.id": "s-6"
+    }
+  },
+  {
+    "name": "execute_tool late_tool",
+    "kind": 0,
+    "parent": "dsh.agent.step",
+    "start": 1800000000049,
+    "end": 1800000000050,
+    "status": 2,
+    "attributes": {
+      "error.type": "tool_without_result",
+      "gen_ai.conversation.id": "s-6",
+      "gen_ai.operation.name": "execute_tool",
+      "gen_ai.tool.call.id": "late",
+      "gen_ai.tool.name": "late_tool",
+      "gen_ai.tool.type": "function"
+    }
+  },
+  {
+    "name": "chat",
+    "kind": 2,
+    "parent": "dsh.agent.step",
+    "start": 1800000000048,
+    "end": 1800000000050,
+    "status": 2,
+    "attributes": {
+      "dsh.model.failed_attempts": 0,
+      "error.type": "model_call_failed",
+      "gen_ai.conversation.id": "s-6",
+      "gen_ai.operation.name": "chat"
+    }
+  },
+  {
+    "name": "dsh.agent.step",
+    "kind": 0,
+    "parent": null,
+    "start": 1800000000048,
+    "end": 1800000000050,
+    "status": 0,
+    "attributes": {
+      "dsh.step.number": 3,
+      "dsh.turn.number": 1,
+      "gen_ai.conversation.id": "s-6"
+    }
+  },
+  {
+    "name": "chat mock-model-1",
+    "kind": 2,
+    "parent": "dsh.agent.step",
+    "start": 1800000000051,
+    "end": 1800000000052,
+    "status": 0,
+    "attributes": {
+      "gen_ai.conversation.id": "s-6",
+      "gen_ai.operation.name": "chat",
+      "gen_ai.provider.name": "mock-provider",
+      "gen_ai.request.model": "mock-model-1",
+      "gen_ai.response.finish_reasons": [
+        "cancelled"
+      ],
+      "gen_ai.response.model": "mock-model-1"
+    }
+  },
+  {
+    "name": "dsh.agent.step",
+    "kind": 0,
+    "parent": null,
+    "start": 1800000000051,
+    "end": 1800000000053,
+    "status": 0,
+    "attributes": {
+      "dsh.step.number": 4,
+      "dsh.turn.number": 1,
+      "gen_ai.conversation.id": "s-6"
+    }
+  },
+  {
+    "name": "chat",
+    "kind": 2,
+    "parent": "dsh.agent.step",
+    "start": 1800000000034,
+    "end": 1800000000034,
+    "status": 2,
+    "attributes": {
+      "dsh.model.failed_attempts": 0,
+      "error.type": "session_closed",
+      "gen_ai.conversation.id": "s-5",
+      "gen_ai.operation.name": "chat"
+    }
+  },
+  {
+    "name": "dsh.agent.step",
+    "kind": 0,
+    "parent": "invoke_agent",
+    "start": 1800000000034,
+    "end": 1800000000034,
+    "status": 2,
+    "attributes": {
+      "dsh.step.number": 1,
+      "dsh.turn.number": 1,
+      "error.type": "session_closed",
+      "gen_ai.conversation.id": "s-5"
+    }
+  },
+  {
+    "name": "invoke_agent",
+    "kind": 0,
+    "parent": null,
+    "start": 1800000000033,
+    "end": 1800000000034,
+    "status": 2,
+    "attributes": {
+      "dsh.turn.number": 1,
+      "error.type": "session_closed",
+      "gen_ai.conversation.id": "s-5",
+      "gen_ai.operation.name": "invoke_agent"
+    }
+  }
+]

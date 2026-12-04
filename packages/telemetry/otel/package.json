@@ -1,6 +1,6 @@
 {
   "name": "@moonweaveai/dsh-otel",
-  "description": "Cordis service for independent ordinary-event and byte-bounded Session-log OTLP channels",
+  "description": "Cordis service for independent ordinary-event, Session-log, span, and metric OTLP channels",
   "version": "0.2.1-rc.2",
   "publishConfig": {
     "access": "public"
@@ -31,11 +31,13 @@
   "dependencies": {
     "@opentelemetry/api": "^1.9.1",
     "@opentelemetry/api-logs": "0.222.0",
+    "@opentelemetry/core": "2.11.0",
     "@opentelemetry/otlp-exporter-base": "0.222.0",
+    "@opentelemetry/otlp-transformer": "0.222.0",
     "@opentelemetry/resources": "2.11.0",
     "@opentelemetry/sdk-logs": "0.222.0",
-    "@opentelemetry/core": "2.11.0",
-    "@opentelemetry/otlp-transformer": "0.222.0",
+    "@opentelemetry/sdk-metrics": "2.11.0",
+    "@opentelemetry/sdk-trace": "2.11.0",
     "got": "^14.6.6"
   },
   "peerDependencies": {
