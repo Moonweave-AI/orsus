@@ -151,7 +151,7 @@ kind: "package-reference"
 - **GPU 测试只在所有者本地运行。** `tests/gpu.expected.e2e.ts` 需要 NVIDIA Docker Engine、带 ComfyUI 的镜像和 `CANTILUNE_EXPECTED_COMFYUI_GPU=1`；`tests/fixtures` 中的录制交换依据文档化的服务器 API 编写，并非从真实服务器捕获。
 
 <a id="dev-note"></a>
-### 开发笔记
+### 开发备注
 
 <details>
 <summary>面向维护者的工作背景 — 点击展开</summary>

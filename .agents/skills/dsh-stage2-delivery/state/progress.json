@@ -450,6 +450,18 @@
   "G-S1-fix-5": {
    "branch": "s2/G/G-S1-fix-5",
    "merged": "2026-12-04"
+  },
+  "S5-5": {
+   "branch": "s2/S5/S5-5",
+   "merged": "2026-12-04"
+  },
+  "G-int-fix-2": {
+   "branch": "s2/G/G-int-fix-2",
+   "merged": "2026-12-04"
+  },
+  "S2-6": {
+   "branch": "s2/S2/S2-6",
+   "merged": "2026-12-04"
   }
  },
  "inProgress": {
@@ -461,16 +473,8 @@
    "branch": "s2/S0/S0-1-snapshots-fix-5",
    "started": "2026-12-04"
   },
-  "S5-5": {
-   "branch": "s2/S5/S5-5",
-   "started": "2026-12-04"
-  },
-  "G-int-fix-2": {
-   "branch": "s2/G/G-int-fix-2",
-   "started": "2026-12-04"
-  },
-  "S2-6": {
-   "branch": "s2/S2/S2-6",
+  "S9-1-fix-1": {
+   "branch": "s2/S9/S9-1-fix-1",
    "started": "2026-12-04"
   }
  },
@@ -494,8 +498,8 @@
   "G-S1": {
    "status": "running",
    "started": "2026-12-04",
-   "worktree": "s2-gate-S1",
-   "verification": "build:artifacts, build:check, lint, duplication, doc-sync, environment and MCP package tests with coverage",
+   "worktree": "s2-gate-S1-v2",
+   "verification": "gate verifier on Opus over integration with G-S1-fix-1..5: X2 across docker, ssh and host; X3 four residents; ADV-15..18; SSH e2e; rename guide; build:check, lint, duplication, doc-sync",
    "reviews": {
     "wave1": [
      "S1-8",
@@ -1416,6 +1420,11 @@
    "date": "2026-12-04",
    "event": "G-S1-fix-5",
    "detail": "snapshot case environment-bound-isolated hand-edited from environment-bound-own and passes keyless replay; queue for Lead recording within the D1 recordings sub-cap with the plugin-manager cases"
+  },
+  {
+   "date": "2026-12-04",
+   "event": "S0-1-snapshots-fix-5",
+   "detail": "Lead accepted the session-snapshot normalizer change that tokenizes the unprefixed spelling of a /private cwd: it mirrors the existing /private alias rule for a host temp path, not product drift"
   }
  ]
 }
