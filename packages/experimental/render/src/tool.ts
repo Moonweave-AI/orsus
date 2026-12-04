@@ -19,7 +19,7 @@ const IMAGE_REF_SCHEMA = {
   required: true,
   properties: {
     attachmentId: { type: 'string', required: true },
-    mediaType: { type: 'string', enum: ['image/png', 'image/jpeg', 'image/webp', 'image/gif'], required: true },
+    mediaType: { type: 'string', const: 'image/png', required: true },
     bytes: { type: 'integer', required: true },
     width: { type: 'integer', required: true },
     height: { type: 'integer', required: true },
@@ -85,7 +85,7 @@ type ToolValue = {
     bytes: number
     page?: number
     attachment:
-      | { kind: 'image'; ref: { attachmentId: string; mediaType: 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif'; bytes: number; width: number; height: number; name?: string } }
+      | { kind: 'image'; ref: { attachmentId: string; mediaType: 'image/png'; bytes: number; width: number; height: number; name?: string } }
       | { kind: 'file'; ref: { attachmentId: string; name: string; bytes: number } }
   }[]
   sanitization?: { removedElements: number; removedAttributes: number }
@@ -105,7 +105,8 @@ function toValue(result: RenderResult): ToolValue {
           kind: 'image' as const,
           ref: {
             attachmentId: output.attachment.ref.attachmentId,
-            mediaType: output.attachment.ref.mediaType,
+            // The service stores every raster output as PNG.
+            mediaType: 'image/png' as const,
             bytes: output.attachment.ref.bytes,
             width: output.attachment.ref.width,
             height: output.attachment.ref.height,
