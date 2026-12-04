@@ -992,6 +992,11 @@
    "date": "2026-12-03",
    "event": "review",
    "detail": "fifth taint re-review (Claude opus): REJECT on one narrow path N7 (Unicode long s in a skill path on APFS); N1, N3, N6 fixed; N4, N5 accepted as documented residual risks; fix-5 started"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "owner-answer",
+   "detail": "D10: no Figma Dev seats; design pack uses Penpot only"
   }
  ]
 }
