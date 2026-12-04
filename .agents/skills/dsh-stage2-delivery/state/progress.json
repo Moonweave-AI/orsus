@@ -344,7 +344,24 @@
    "merged": "2026-12-04"
   }
  },
- "inProgress": {},
+ "inProgress": {
+  "S9-1": {
+   "branch": "s2/S9/S9-1",
+   "started": "2026-12-04"
+  },
+  "S2-1": {
+   "branch": "s2/S2/S2-1",
+   "started": "2026-12-04"
+  },
+  "S1-12": {
+   "branch": "s2/S1/S1-12",
+   "started": "2026-12-04"
+  },
+  "S8-2": {
+   "branch": "s2/S8/S8-2",
+   "started": "2026-12-04"
+  }
+ },
  "parked": {
   "S0-5": {
    "condition": "owner decision",
