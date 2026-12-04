@@ -17,6 +17,24 @@ import {
   type TaskTranscript,
 } from '../src/index.ts'
 
+/**
+ * Parse suite fields that deliberately violate the suite types, to feed registration a malformed suite.
+ * @param json - JSON text of the fields.
+ * @returns the parsed fields typed as a suite override.
+ */
+export function malformedSuite(json: string): Partial<BenchSuite> {
+  return JSON.parse(json) as Partial<BenchSuite>
+}
+
+/**
+ * Parse a task list that deliberately violates the task types, to feed the loader check a malformed result.
+ * @param json - JSON text of the list.
+ * @returns the parsed value typed as a task list.
+ */
+export function malformedTasks(json: string): readonly BenchTask[] {
+  return JSON.parse(json) as readonly BenchTask[]
+}
+
 export const IMAGE = `cantilune/bench-tiny@sha256:${'b'.repeat(64)}`
 
 /** What a scripted task does: its answer, whether it passes, its cost, and how long it takes on the fake clock. */

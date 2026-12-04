@@ -1183,6 +1183,91 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'bench',
+    summary: 'Service mounted on `ctx.bench`.',
+    description: 'Service mounted on `ctx.bench`.',
+    methods: [
+      {
+        signature: 'register(suite: BenchSuite): () => void',
+        description: 'Register a suite.',
+        parameters: [{ name: 'suite', description: 'suite to run; its fields are validated now.' }],
+        returns: 'the disposer that removes the registration.',
+        throws: ['BenchError `BENCH_SUITE_INVALID` or `BENCH_SUITE_REGISTERED`.'],
+      },
+      {
+        signature: 'registerRunner(runner: TaskRunner): () => void',
+        description: 'Register the task runner; one runner serves every suite.',
+        parameters: [{ name: 'runner', description: 'runner that executes tasks through the headless profile.' }],
+        returns: 'the disposer that removes the registration.',
+        throws: ['BenchError `BENCH_RUNNER_MISSING` when a runner is registered already.'],
+      },
+      {
+        signature: 'suites(): readonly string[]',
+        description: 'List registered suites.',
+        parameters: [],
+        returns: 'suite ids in registration order.',
+      },
+      {
+        signature: 'estimate(options: BenchRunOptions): Promise<BenchEstimate>',
+        description: 'Estimate a run and compare it with the remaining cap; starts nothing.',
+        parameters: [{ name: 'options', description: 'suite, model, pack version, and task limit.' }],
+        returns: 'the estimate and the cap arithmetic.',
+        throws: ['BenchError `BENCH_SUITE_UNKNOWN`, `BENCH_OPTIONS_INVALID`, or `BENCH_SUITE_INVALID`.'],
+      },
+      {
+        signature: 'run(options: BenchRunOptions): Promise<BenchRunRecord>',
+        description: 'Run a suite: refuse when the estimate exceeds the remaining cap, then run each task in a fresh ephemeral environment, grade it, and store the result. A task failure is a stored `error` result and the run continues; an environment that cannot be destroyed stops the run.',
+        parameters: [{ name: 'options', description: 'suite, model, pack version, task limit, and cancellation.' }],
+        returns: 'the finished run record, `capped` when actual spend reached the cap before every task ran.',
+        throws: ['BenchError `BENCH_CAP_EXCEEDED`, `BENCH_RUNNER_MISSING`, `BENCH_SUITE_UNKNOWN`, `BENCH_OPTIONS_INVALID`, `BENCH_SUITE_INVALID`, `BENCH_ENVIRONMENT_NOT_DESTROYED`, `BENCH_ABORTED`, or `BENCH_CLOSED`.', 'EnvironmentError when an environment cannot be provisioned on a platform failure the run cannot survive.'],
+      },
+      {
+        signature: 'getRun(id: BenchRunId): BenchRunRecord | undefined',
+        description: 'Read one run.',
+        parameters: [{ name: 'id', description: 'run id.' }],
+        returns: 'the record, or `undefined` when none is stored.',
+      },
+      {
+        signature: 'listRuns(filter?: BenchRunFilter): readonly BenchRunRecord[]',
+        description: 'List runs.',
+        parameters: [{ name: 'filter', description: 'optional suite, model, and pack version.' }],
+        returns: 'matching runs in start order.',
+      },
+      {
+        signature: 'results(runId: BenchRunId): readonly BenchResultRecord[]',
+        description: 'List the task results of a run.',
+        parameters: [{ name: 'runId', description: 'run id.' }],
+        returns: 'results ordered by task id; empty when the run has none.',
+      },
+      {
+        signature: 'setBaseline(runId: BenchRunId): Promise<BenchBaselineRecord>',
+        description: 'Make a complete run the baseline of its suite and model.',
+        parameters: [{ name: 'runId', description: 'run to adopt.' }],
+        returns: 'the stored baseline.',
+        throws: ['BenchError `BENCH_RUN_NOT_FOUND` or `BENCH_RUN_INCOMPLETE`.'],
+      },
+      {
+        signature: 'baseline(suite: string, model: string): BenchBaselineRecord | undefined',
+        description: 'Read the baseline of a suite and model.',
+        parameters: [{ name: 'suite', description: 'suite id.' }, { name: 'model', description: 'model id.' }],
+        returns: 'the baseline, or `undefined`.',
+      },
+      {
+        signature: 'gate(runId: BenchRunId): BenchGateResult',
+        description: 'Compare a complete run with the stored baseline of its suite and model.',
+        parameters: [{ name: 'runId', description: 'run under test.' }],
+        returns: 'the verdict; `passed` is false when the pass rate dropped by more than `regressionTolerance`.',
+        throws: ['BenchError `BENCH_RUN_NOT_FOUND`, `BENCH_RUN_INCOMPLETE`, or `BENCH_BASELINE_MISSING`.'],
+      },
+      {
+        signature: 'export(filter?: BenchRunFilter): BenchExport',
+        description: 'Export runs and their results for dashboards.',
+        parameters: [{ name: 'filter', description: 'optional suite, model, and pack version.' }],
+        returns: 'a JSON-serializable document.',
+      },
+    ],
+  },
+  {
     key: 'browserUse',
     summary: 'Owns one optional provider registration in the shared browser-use service.',
     description: 'Owns one optional provider registration in the shared browser-use service.',
@@ -13382,6 +13467,62 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface BashEnvVariableInfo extends BashEnvVariable {\n    contributor: string;\n    key: DshEnvironmentKey;\n}',
   },
   {
+    name: 'BenchArtifact',
+    declaration: 'export interface BenchArtifact {\n    readonly label: string;\n    readonly locator: string;\n}',
+  },
+  {
+    name: 'BenchBaselineRecord',
+    declaration: 'export interface BenchBaselineRecord {\n    readonly suite: string;\n    readonly model: string;\n    readonly runId: BenchRunId;\n    readonly setAt: number;\n}',
+  },
+  {
+    name: 'BenchEstimate',
+    declaration: 'export interface BenchEstimate {\n    readonly suite: string;\n    readonly taskCount: number;\n    readonly estimateUsd: number;\n    readonly capUsd: number;\n    readonly spentUsd: number;\n    readonly remainingUsd: number;\n    readonly withinCap: boolean;\n}',
+  },
+  {
+    name: 'BenchExport',
+    declaration: 'export interface BenchExport {\n    readonly format: \'dsh-bench-export\';\n    readonly version: 1;\n    readonly exportedAt: number;\n    readonly runs: readonly {\n        readonly run: BenchRunRecord;\n        readonly results: readonly BenchResultRecord[];\n    }[];\n}',
+  },
+  {
+    name: 'BenchGateResult',
+    declaration: 'export interface BenchGateResult {\n    readonly runId: BenchRunId;\n    readonly baselineRunId: BenchRunId;\n    readonly suite: string;\n    readonly model: string;\n    readonly passRate: number;\n    readonly baselinePassRate: number;\n    readonly drop: number;\n    readonly tolerance: number;\n    readonly passed: boolean;\n    readonly regressedTasks: readonly string[];\n}',
+  },
+  {
+    name: 'BenchResultRecord',
+    declaration: 'export interface BenchResultRecord {\n    readonly runId: BenchRunId;\n    readonly taskId: string;\n    readonly suite: string;\n    readonly model: string;\n    readonly packVersion: string;\n    readonly status: BenchResultStatus;\n    readonly score: number;\n    readonly costUsd: number;\n    readonly inputTokens: number;\n    readonly outputTokens: number;\n    readonly durationMs: number;\n    readonly startedAt: number;\n    readonly finishedAt: number;\n    readonly sessionId?: string | undefined;\n    readonly artifacts: readonly BenchArtifact[];\n    readonly errorCode?: string | undefined;\n}',
+  },
+  {
+    name: 'BenchResultStatus',
+    declaration: 'export type BenchResultStatus = \'passed\' | \'failed\' | \'error\';',
+  },
+  {
+    name: 'BenchRunFilter',
+    declaration: 'export interface BenchRunFilter {\n    readonly suite?: string | undefined;\n    readonly model?: string | undefined;\n    readonly packVersion?: string | undefined;\n}',
+  },
+  {
+    name: 'BenchRunId',
+    declaration: 'export type BenchRunId = Branded<\'BenchRunId\'>;',
+  },
+  {
+    name: 'BenchRunOptions',
+    declaration: 'export interface BenchRunOptions {\n    readonly suite: string;\n    readonly model?: string | undefined;\n    readonly packVersion?: string | undefined;\n    readonly taskLimit?: number | undefined;\n    readonly signal?: AbortSignal | undefined;\n}',
+  },
+  {
+    name: 'BenchRunRecord',
+    declaration: 'export interface BenchRunRecord {\n    readonly id: BenchRunId;\n    readonly suite: string;\n    readonly suiteVersion: string;\n    readonly preset: string;\n    readonly model: string;\n    readonly packVersion: string;\n    readonly status: BenchRunStatus;\n    readonly startedAt: number;\n    readonly finishedAt?: number | undefined;\n    readonly taskCount: number;\n    readonly executed: number;\n    readonly passed: number;\n    readonly passRate: number;\n    readonly costUsd: number;\n    readonly estimateUsd: number;\n    readonly durationMs: number;\n}',
+  },
+  {
+    name: 'BenchRunStatus',
+    declaration: 'export type BenchRunStatus = \'running\' | \'complete\' | \'capped\' | \'failed\' | \'cancelled\' | \'interrupted\';',
+  },
+  {
+    name: 'BenchSuite',
+    declaration: 'export interface BenchSuite {\n    readonly id: string;\n    readonly version: string;\n    readonly image: string;\n    readonly setup: string;\n    readonly preset: AgentPreset;\n    loadTasks(request: TaskLoadRequest): Promise<readonly BenchTask[]>;\n    grade(input: GradeInput): Promise<Grade>;\n    estimateCostUsd(tasks: readonly BenchTask[], preset: AgentPreset): number;\n}',
+  },
+  {
+    name: 'BenchTask',
+    declaration: 'export interface BenchTask {\n    readonly id: string;\n    readonly prompt: string;\n    readonly data?: Readonly<Record<string, string>> | undefined;\n}',
+  },
+  {
     name: 'BeRealNativeAuthorization',
     declaration: 'export interface BeRealNativeAuthorization {\n    readonly state: BeRealNativeAuthorizationState;\n    readonly expiresAt: string;\n    readonly status: \'challenge\' | \'otp-sent\';\n    readonly challenge?: BeRealNativeChallenge;\n}',
   },
@@ -15258,6 +15399,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface EvidenceService {\n    addSource(input: SourceInput): Promise<SourceRecord>;\n    recordRun(input: RunInput): Promise<RunRecord>;\n    updateRun(id: RunId, input: RunInput): Promise<RunRecord>;\n    addClaim(input: ClaimInput): Promise<ClaimRecord>;\n    linkSource(claimId: ClaimId, sourceId: SourceId, relation?: LinkRelation): Promise<ClaimSourceRecord>;\n    setStatus(claimId: ClaimId, status: ClaimStatus, update?: StatusUpdate): Promise<ClaimRecord>;\n    getClaim(id: ClaimId): ClaimRecord | undefined;\n    getSource(id: SourceId): SourceRecord | undefined;\n    getRun(id: RunId): RunRecord | undefined;\n    listClaims(filter?: ClaimFilter): readonly ClaimRecord[];\n    linksOf(claimId: ClaimId): readonly ClaimSourceRecord[];\n    exportProvJsonLd(scope?: ExportScope): ProvJsonLdDocument;\n    exportRoCrate(options: RoCrateOptions): RoCrateDocument;\n    exportBibTeX(scope?: ExportScope): string;\n    exportCslJson(scope?: ExportScope): readonly CslItem[];\n}',
   },
   {
+    name: 'ExecRequest',
+    declaration: 'export interface ExecRequest {\n    readonly argv: readonly [\n        string,\n        ...string[]\n    ];\n    readonly cwd?: string | undefined;\n    readonly stdin?: string | undefined;\n    readonly timeoutMs: number;\n}',
+  },
+  {
     name: 'ExecutionSession',
     declaration: 'export type ExecutionSession = z.infer<typeof ownership>;',
   },
@@ -15592,6 +15737,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'GoalView',
     declaration: 'export interface GoalView extends GoalSnapshot {\n    readonly roundsStarted: number;\n    readonly createdAt: number;\n    readonly updatedAt: number;\n    readonly activation: GoalActivation;\n}',
+  },
+  {
+    name: 'Grade',
+    declaration: 'export interface Grade {\n    readonly passed: boolean;\n    readonly score: number;\n}',
+  },
+  {
+    name: 'GradeInput',
+    declaration: 'export interface GradeInput {\n    readonly context: TaskContext;\n    readonly transcript: TaskTranscript;\n}',
   },
   {
     name: 'GrantAction',
@@ -19030,26 +19183,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SessionForkValue {\n    readonly sessionId: SessionId;\n}',
   },
   {
-    name: 'SessionHandle',
-    declaration: 'export interface SessionHandle extends AsyncDisposable {\n    readonly id: SessionId;\n    readonly header: SessionHeader;\n    readonly inheritedEventCount: SessionLogOffset;\n    readonly access: SessionAccess;\n    read(offset?: number, length?: number, options?: SessionHandleReadOptions): Promise<SessionHandleReadResult>;\n    append(events: readonly SessionEvent[], options?: SessionHandleAppendOptions): Promise<void>;\n    flush(options?: SessionHandleFlushOptions): Promise<void>;\n    close(): Promise<void>;\n}',
-  },
-  {
-    name: 'SessionHandleAppendOptions',
-    declaration: 'export interface SessionHandleAppendOptions {\n    readonly signal?: AbortSignal;\n}',
-  },
-  {
-    name: 'SessionHandleFlushOptions',
-    declaration: 'export interface SessionHandleFlushOptions {\n    readonly signal?: AbortSignal;\n}',
-  },
-  {
-    name: 'SessionHandleReadOptions',
-    declaration: 'export interface SessionHandleReadOptions {\n    readonly signal?: AbortSignal;\n}',
-  },
-  {
-    name: 'SessionHandleReadResult',
-    declaration: 'export interface SessionHandleReadResult {\n    readonly eventState: SessionSeedEventState;\n    readonly events: readonly SessionEvent[];\n}',
-  },
-  {
     name: 'SessionHeader',
     declaration: 'export interface SessionHeader {\n    readonly version: typeof SESSION_FORMAT_VERSION;\n    readonly id: SessionId;\n    readonly createdAt: number;\n    readonly cwd?: string;\n    readonly parentSession?: SessionId;\n    readonly isSeeded: boolean;\n    readonly origin?: \'subagent\';\n    readonly delegationDepth?: number;\n    readonly agentPreset?: string;\n}',
   },
@@ -20506,6 +20639,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface TaskBuckets {\n    readonly start: number;\n    readonly active: number;\n    readonly review: number;\n    readonly done: number;\n}',
   },
   {
+    name: 'TaskContext',
+    declaration: 'export interface TaskContext {\n    readonly runId: BenchRunId;\n    readonly task: BenchTask;\n    readonly preset: AgentPreset;\n    readonly environment: EnvironmentRecord;\n    readonly lease: EnvironmentLease;\n    readonly workspacePath: string;\n    readonly signal: AbortSignal;\n    exec(request: ExecRequest): Promise<ExecResult>;\n}',
+  },
+  {
     name: 'TaskDependency',
     declaration: 'export type TaskDependency = z.infer<typeof taskDependency>;',
   },
@@ -20554,6 +20691,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface TaskHistoricalAcceptanceState {\n    readonly accepted: boolean;\n    readonly acceptedAt: string | null;\n    readonly acceptedBy: string | null;\n    readonly decisionId: string | null;\n}',
   },
   {
+    name: 'TaskLoadRequest',
+    declaration: 'export interface TaskLoadRequest {\n    readonly limit: number | undefined;\n    readonly signal: AbortSignal;\n}',
+  },
+  {
     name: 'TaskMetaRecord',
     declaration: 'export type TaskMetaRecord = z.infer<typeof taskMetaRecord>;',
   },
@@ -20584,6 +20725,22 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'TaskRelationsRequest',
     declaration: 'export interface TaskRelationsRequest {\n    readonly taskPageId: string;\n    readonly actorId: string;\n    readonly requestId: string;\n    readonly expectedRevision: number;\n    readonly projectIds?: readonly string[];\n    readonly primaryProjectId?: string | null;\n    readonly dependencyTaskIds?: readonly string[];\n    readonly dependencies?: readonly TaskDependency[];\n    readonly relatedTaskIds?: readonly string[];\n}',
+  },
+  {
+    name: 'TaskRunner',
+    declaration: 'export interface TaskRunner {\n    run(request: TaskRunRequest): Promise<TaskTranscript>;\n}',
+  },
+  {
+    name: 'TaskRunRequest',
+    declaration: 'export interface TaskRunRequest {\n    readonly context: TaskContext;\n    readonly suite: {\n        readonly id: string;\n        readonly version: string;\n    };\n    readonly setup: string;\n}',
+  },
+  {
+    name: 'TaskTranscript',
+    declaration: 'export interface TaskTranscript {\n    readonly sessionId: string;\n    readonly answer: string;\n    readonly usage: TaskUsage;\n    readonly artifacts: readonly BenchArtifact[];\n}',
+  },
+  {
+    name: 'TaskUsage',
+    declaration: 'export interface TaskUsage {\n    readonly inputTokens: number;\n    readonly outputTokens: number;\n    readonly costUsd: number;\n}',
   },
   {
     name: 'TaskVerificationFor',

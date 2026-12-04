@@ -263,6 +263,8 @@ flowchart LR
   svc_heartbeat["ctx.heartbeat<br/>Resident heartbeat"]
   pkg_verify["verify"]
   svc_verifiers["ctx.verifiers<br/>Verifier registry"]
+  pkg_bench["bench"]
+  svc_bench["ctx.bench<br/>Benchmark runner"]
   pkg_mcp_apps_host["mcp-apps-host"]
   svc_mcpApps["ctx.mcpApps<br/>MCP Apps host"]
   svc_mcpPlacement["ctx.mcpPlacement<br/>MCP server placement"]
@@ -447,6 +449,7 @@ flowchart LR
   pkg_authorization --> svc_authorization
   pkg_bash_local --> svc_shell
   pkg_bash_sandbox --> svc_shell
+  pkg_bench --> svc_bench
   pkg_browser_use --> svc_browserUse
   pkg_cantilune_account --> svc_cantiluneAccount
   pkg_cantilune_account_platform --> svc_cantiluneAccount
@@ -955,6 +958,7 @@ flowchart LR
 | `ctx.evidence` | `core` | `evidence` | - | - | - | Owns content-addressed claims and sources, experiment run reproducibility tuples that gate result claims, and the PROV-O, RO-Crate 1.2, BibTeX and CSL JSON exports. |
 | `ctx.heartbeat` | `core` | `heartbeat` | - | - | - | Owns per-resident ticks with light context, silent acknowledgement, busy deferral, five agenda classes and the idle budget, and the heartbeat tick log. |
 | `ctx.verifiers` | `core` | `verify` | - | - | - | Holds named verifiers that check an artifact in the Session environment and record each verdict as an evidence claim with the verifier set. |
+| `ctx.bench` | `core` | `bench` | - | - | - | Runs fixed task suites in fresh ephemeral environments through the headless profile, stores results per run, task, model and pack version, refuses runs over the cost cap, and gates pass-rate regressions against a stored baseline. |
 | `ctx.mcpApps` | `core` | `mcp-apps-host` | - | - | - | Stores MCP App documents and audit events and runs app-requested tool calls and resource reads through the MCP client. |
 | `ctx.mcpPlacement` | `seam` | [`mcp-client`](../packages/mcp/mcp-client) | `mcp-environment` | - | - | Defines where an MCP server process runs; the mcp-client connection supervisor consumes it and mcp-environment grants the execution world of the Agent's bound environment. |
 | `ctx.media` | `core` | `media` | - | - | - | Owns image and speech generation, editing and upscaling through registered providers, with policy, budget and replay handling. |

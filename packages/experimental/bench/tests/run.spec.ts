@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { EnvironmentError } from '@moonweaveai/dsh-experimental-environment'
 import { BenchError, BenchRunId } from '../src/index.ts'
-import { disposeHosts, host, ScriptedRunner, twoTaskSuite, untilAborted, type Host } from './support.ts'
+import { disposeHosts, host, ScriptedRunner, twoTaskSuite, untilAborted, malformedSuite, malformedTasks, type Host } from './support.ts'
 
 afterEach(disposeHosts)
 
@@ -242,10 +242,10 @@ describe('suite validation', () => {
     ['an id that is not kebab-case', { id: 'Two Task' }],
     ['no version', { version: ' ' }],
     ['an unpinned image', { image: 'cantilune/bench-tiny:latest' }],
-    ['a non-string setup', { setup: undefined as unknown as string }],
+    ['a non-string setup', malformedSuite('{"setup":null}')],
     ['an empty preset model', { preset: { id: 'p', model: '', packVersion: 'v', patches: [] } }],
     ['an empty patch', { preset: { id: 'p', model: 'm', packVersion: 'v', patches: [''] } }],
-    ['no grader', { grade: undefined as unknown as never }],
+    ['no grader', malformedSuite('{"grade":null}')],
   ])('refuses %s', async (_case, overrides) => {
     const h = await host({ suites: [] })
     expect(() => h.ctx.bench.register(twoTaskSuite(overrides))).toThrow(expect.objectContaining({ code: 'BENCH_SUITE_INVALID' }))
@@ -253,7 +253,7 @@ describe('suite validation', () => {
 
   it('refuses a suite without an id and a repeated suite, and unregisters through the disposer', async () => {
     const h = await host({ suites: [] })
-    expect(() => h.ctx.bench.register(twoTaskSuite({ id: undefined as unknown as string }))).toThrow(/\(unnamed\)/)
+    expect(() => h.ctx.bench.register(twoTaskSuite(malformedSuite('{"id":null}')))).toThrow(/\(unnamed\)/)
     const dispose = h.ctx.bench.register(twoTaskSuite())
     expect(h.ctx.bench.suites()).toEqual(['two-task'])
     expect(() => h.ctx.bench.register(twoTaskSuite())).toThrow(expect.objectContaining({ code: 'BENCH_SUITE_REGISTERED' }))
@@ -268,7 +268,7 @@ describe('suite validation', () => {
   })
 
   it.each([
-    ['not an array', () => Promise.resolve('x' as unknown as never[])],
+    ['not an array', () => Promise.resolve(malformedTasks('"x"'))],
     ['no tasks', () => Promise.resolve([])],
     ['a task id with a bar', () => Promise.resolve([{ id: 'a|b', prompt: 'p' }])],
     ['a repeated task id', () => Promise.resolve([{ id: 'a', prompt: 'p' }, { id: 'a', prompt: 'p' }])],

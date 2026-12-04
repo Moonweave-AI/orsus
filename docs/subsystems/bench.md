@@ -1,0 +1,164 @@
+# Bench runner
+
+English | [中文](bench.zh.md)
+
+The bench subsystem (`ctx.bench`, provided by [`@moonweaveai/dsh-experimental-bench`](../../packages/experimental/bench/README.md)) runs fixed task suites against an agent preset, stores each result per run, task, model, and pack version, and guards two decisions: a run does not start when it would exceed the cost cap, and a run fails the gate when its pass rate drops beyond a tolerance against a stored baseline. The [research engines Agent Note](../../.agents/notes/proposed/feature/2026-12-03-research-engines-evidence-and-domain-packs.md) records the decision behind it; targets come from Cantilune's own first baseline, never from published figures.
+
+<a id="suites-and-tasks"></a>
+
+## Suites and tasks
+
+A suite is an object a subpath module exports as its default (`export default defineSuite({ ... })`) or a caller registers with `register(suite)`. It declares an `id` (lowercase kebab-case), a `version` of the task set and grader, a digest-pinned environment `image`, a `setup` script, an agent `preset` (`id`, `model`, `packVersion`, `patches`), `loadTasks`, `grade`, and `estimateCostUsd`. Registration rejects a malformed suite with `BENCH_SUITE_INVALID`. The loader result is validated as external data: each task needs an `id` without whitespace or `|`, a non-empty `prompt`, unique ids, and at least one task. A run may replace the preset's `model` and `packVersion` to measure another model or pack, and may limit the task count with `taskLimit`.
+
+<a id="environments-and-the-runner"></a>
+
+## Environments and the runner
+
+Every task runs in a fresh ephemeral environment: the service resolves a specification from the suite image, `network`, and one `workspace` volume, calls `openEphemeral`, and destroys the environment with its volumes after grading, whatever the outcome. A task never sees another task's files. The task is executed by the registered `TaskRunner`, one per service, that returns a transcript with the recorded Session id, the final answer, usage, and the artifacts it kept outside the environment. [`headlessRunner`](../../packages/experimental/bench/README.md#understand-the-implementation) is the adapter over the `dsh --profile headless --json` command: it runs the setup script, starts the headless run, reads the `session` and `final` events, and calls the caller's `readUsage` and `keepSession` hooks before the environment is destroyed. Processes in the environment go through the `ExecPort` the plugin is given; without one `TaskContext.exec` fails with `BENCH_EXEC_MISSING`.
+
+A runner or grader failure, a task timeout (`taskTimeoutSeconds`), and a failed setup become an `error` result with a failure code, and the run continues. A failure to provision or lease an environment is not task-specific: the run is marked `failed` and the environment error is thrown. An environment that cannot be destroyed stops the run with `BENCH_ENVIRONMENT_NOT_DESTROYED` because the host state is untrusted from then on. Cancelling through `signal` or unloading the plugin destroys the running task's environment, marks the run `cancelled`, and throws `BENCH_ABORTED`.
+
+<a id="results-and-storage"></a>
+
+## Results and storage
+
+Two storage domains hold the data. `bench_run` has the tables `bench_runs` (one `BenchRunRecord` per run: suite, suite version, preset, model, pack version, status, counters, pass rate, cost, estimate, and duration) and `bench_baselines` (one pointer per suite and model). `bench_result` has `bench_results` (one `BenchResultRecord` per run and task: status `passed`, `failed`, or `error`, score, cost, tokens, duration, Session id, artifacts, and failure code). A run row is written when the run starts and updated after every task, so a run a previous process left `running` is marked `interrupted` with counters recomputed from its stored results when the plugin loads. Results are written before the run row that counts them because storage transactions never span domains.
+
+<a id="cost-cap"></a>
+
+## Cost cap
+
+`costCapUsd` is the amount the owner ledger allows bench runs to spend inside one `capWindowHours` window; it has no default and the plugin refuses to load without it. `estimate(options)` loads the tasks, asks the suite for an upper-bound estimate, and subtracts the cost of results finished inside the window. `run` refuses with `BENCH_CAP_EXCEEDED` when the estimate exceeds the remaining cap, before any environment exists. During a run, once actual spend exceeds the cap no further task starts and the run ends as `capped`. A capped run is neither a baseline nor gateable.
+
+<a id="baseline-and-regression-gate"></a>
+
+## Baseline and regression gate
+
+`setBaseline(runId)` makes a complete run the baseline of its suite and model. `gate(runId)` compares a complete run with that baseline: it fails when the baseline pass rate minus the run's pass rate exceeds `regressionTolerance` (absolute, default 0.03), and lists the tasks that passed in the baseline but not in the run, among tasks both executed. An errored task counts as not passed. A baseline that ran another suite version fails with `BENCH_BASELINE_STALE`, a missing one with `BENCH_BASELINE_MISSING`.
+
+<a id="json-export"></a>
+
+## JSON export
+
+`export(filter)` returns `{ format: 'dsh-bench-export', version: 1, exportedAt, runs: [{ run, results }] }` for dashboards; the filter selects by suite, model, and pack version. The document is plain JSON; the subsystem has no dashboard page.
+
+<a id="error-codes"></a>
+
+## Error codes
+
+Failures raise `BenchError` (subclass of `HarnessError`) with `BENCH_SUITE_INVALID`, `BENCH_SUITE_REGISTERED`, `BENCH_SUITE_UNKNOWN`, `BENCH_OPTIONS_INVALID`, `BENCH_RUNNER_MISSING`, `BENCH_EXEC_MISSING`, `BENCH_CAP_EXCEEDED`, `BENCH_RUN_NOT_FOUND`, `BENCH_RUN_INCOMPLETE`, `BENCH_BASELINE_MISSING`, `BENCH_BASELINE_STALE`, `BENCH_ENVIRONMENT_NOT_DESTROYED`, `BENCH_ABORTED`, or `BENCH_CLOSED`; the runner adapter adds `BENCH_SETUP_FAILED`, `BENCH_AGENT_FAILED`, and `BENCH_AGENT_OUTPUT_INVALID`; a task result records `BENCH_TASK_TIMEOUT`, `BENCH_TASK_FAILED`, or the code of the failure that stopped the task. Messages carry ids and amounts and never process output, Host paths, or credentials.
+
+<!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
+
+<a id="cordis-surface"></a>
+
+## Cordis API
+
+Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
+
+<a id="ctxbench--benchservice"></a>
+
+### `ctx.bench` — `BenchService`
+
+Service mounted on `ctx.bench`.
+
+```ts cordis-catalog
+/**
+ * Register a suite.
+ * @param suite - suite to run; its fields are validated now.
+ * @returns the disposer that removes the registration.
+ * @throws BenchError `BENCH_SUITE_INVALID` or `BENCH_SUITE_REGISTERED`.
+ */
+register(suite: BenchSuite): () => void
+
+/**
+ * Register the task runner; one runner serves every suite.
+ * @param runner - runner that executes tasks through the headless profile.
+ * @returns the disposer that removes the registration.
+ * @throws BenchError `BENCH_RUNNER_MISSING` when a runner is registered already.
+ */
+registerRunner(runner: TaskRunner): () => void
+
+/**
+ * List registered suites.
+ * @returns suite ids in registration order.
+ */
+suites(): readonly string[]
+
+/**
+ * Estimate a run and compare it with the remaining cap; starts nothing.
+ * @param options - suite, model, pack version, and task limit.
+ * @returns the estimate and the cap arithmetic.
+ * @throws BenchError `BENCH_SUITE_UNKNOWN`, `BENCH_OPTIONS_INVALID`, or `BENCH_SUITE_INVALID`.
+ */
+estimate(options: BenchRunOptions): Promise<BenchEstimate>
+
+/**
+ * Run a suite: refuse when the estimate exceeds the remaining cap, then run each task in a fresh ephemeral
+ * environment, grade it, and store the result. A task failure is a stored `error` result and the run continues;
+ * an environment that cannot be destroyed stops the run.
+ * @param options - suite, model, pack version, task limit, and cancellation.
+ * @returns the finished run record, `capped` when actual spend reached the cap before every task ran.
+ * @throws BenchError `BENCH_CAP_EXCEEDED`, `BENCH_RUNNER_MISSING`, `BENCH_SUITE_UNKNOWN`, `BENCH_OPTIONS_INVALID`,
+ *   `BENCH_SUITE_INVALID`, `BENCH_ENVIRONMENT_NOT_DESTROYED`, `BENCH_ABORTED`, or `BENCH_CLOSED`.
+ * @throws EnvironmentError when an environment cannot be provisioned on a platform failure the run cannot survive.
+ */
+run(options: BenchRunOptions): Promise<BenchRunRecord>
+
+/**
+ * Read one run.
+ * @param id - run id.
+ * @returns the record, or `undefined` when none is stored.
+ */
+getRun(id: BenchRunId): BenchRunRecord | undefined
+
+/**
+ * List runs.
+ * @param filter - optional suite, model, and pack version.
+ * @returns matching runs in start order.
+ */
+listRuns(filter?: BenchRunFilter): readonly BenchRunRecord[]
+
+/**
+ * List the task results of a run.
+ * @param runId - run id.
+ * @returns results ordered by task id; empty when the run has none.
+ */
+results(runId: BenchRunId): readonly BenchResultRecord[]
+
+/**
+ * Make a complete run the baseline of its suite and model.
+ * @param runId - run to adopt.
+ * @returns the stored baseline.
+ * @throws BenchError `BENCH_RUN_NOT_FOUND` or `BENCH_RUN_INCOMPLETE`.
+ */
+setBaseline(runId: BenchRunId): Promise<BenchBaselineRecord>
+
+/**
+ * Read the baseline of a suite and model.
+ * @param suite - suite id.
+ * @param model - model id.
+ * @returns the baseline, or `undefined`.
+ */
+baseline(suite: string, model: string): BenchBaselineRecord | undefined
+
+/**
+ * Compare a complete run with the stored baseline of its suite and model.
+ * @param runId - run under test.
+ * @returns the verdict; `passed` is false when the pass rate dropped by more than `regressionTolerance`.
+ * @throws BenchError `BENCH_RUN_NOT_FOUND`, `BENCH_RUN_INCOMPLETE`, or `BENCH_BASELINE_MISSING`.
+ */
+gate(runId: BenchRunId): BenchGateResult
+
+/**
+ * Export runs and their results for dashboards.
+ * @param filter - optional suite, model, and pack version.
+ * @returns a JSON-serializable document.
+ */
+export(filter?: BenchRunFilter): BenchExport
+```
+
+Types: [BenchBaselineRecord](bench.md#baseline-and-regression-gate) · [BenchEstimate](bench.md#cost-cap) · [BenchExport](bench.md#json-export) · [BenchGateResult](bench.md#baseline-and-regression-gate) · [BenchResultRecord](bench.md#results-and-storage) · [BenchRunFilter](bench.md#json-export) · [BenchRunId](bench.md#results-and-storage) · [BenchRunOptions](bench.md#suites-and-tasks) · [BenchRunRecord](bench.md#results-and-storage) · [BenchSuite](bench.md#suites-and-tasks) · [TaskRunner](bench.md#environments-and-the-runner)
+
+Source: [`packages/experimental/bench/src/types.ts`](../../packages/experimental/bench/src/types.ts)
+<!-- END GENERATED cordis-surface -->
