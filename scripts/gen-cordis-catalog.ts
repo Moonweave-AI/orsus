@@ -1730,6 +1730,8 @@ export const TYPE_LINK_EXEMPTIONS: Readonly<Record<string, string>> = {
   WatchdogIncidentId: 'incident identifiers are owned by packages/experimental/watchdog/README.md',
   WatchdogNotificationItem: 'incident alert fields are owned by packages/experimental/watchdog/README.md',
   EnvironmentActor: 'environment audit actor fields are owned by packages/experimental/environment/README.md',
+  EnvironmentBoundData: 'environment binding event payloads are owned by packages/experimental/environment/README.md',
+  EnvironmentChangedData: 'environment change event payloads are owned by packages/experimental/environment/README.md',
   EnvironmentDestroyOptions: 'environment destroy options are owned by packages/experimental/environment/README.md',
   EnvironmentFilter: 'environment list filter fields are owned by packages/experimental/environment/README.md',
   EnvironmentId: 'environment identifiers are owned by packages/experimental/environment/README.md',
