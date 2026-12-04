@@ -5,19 +5,19 @@ import { ToolCallId } from '@moonweaveai/dsh-llm'
 import { SessionId } from '@moonweaveai/dsh-session'
 import { InboxItemId, type HumanInboxItem, type HumanInboxService } from '@moonweaveai/dsh-experimental-human-inbox'
 import { ResidentArchived, type ResidentControlService } from '@moonweaveai/dsh-experimental-resident'
-import { ResidentId, type PrincipalId, type ResidentState } from '@moonweaveai/dsh-experimental-resident/types'
+import { ResidentId, type MemberRef, type PrincipalId, type ResidentState } from '@moonweaveai/dsh-experimental-resident/types'
 import { WatchdogHostServiceImpl } from '../src/service.ts'
 import { hostHarness } from './harness.ts'
 
 const ada = ResidentId('ada')
 
-function view(state: ResidentState, humans: readonly PrincipalId[] = ['alice']) {
+function view(state: ResidentState, humans: readonly PrincipalId[] = ['alice'], extraMembers: readonly MemberRef[] = []) {
   return {
     id: ada,
     state,
     charter: {
       budget: {},
-      escalation: humans.map(principal => ({ kind: 'human' as const, principal })),
+      escalation: [...humans.map(principal => ({ kind: 'human' as const, principal })), ...extraMembers],
     },
   }
 }
@@ -26,6 +26,11 @@ async function boot(
   state: ResidentState | undefined,
   options: {
     readonly charterHumans?: readonly PrincipalId[]
+    readonly charterAgents?: readonly ResidentId[]
+    /** Provide no resident registry, so the archived charter cannot be read. */
+    readonly withoutResidents?: boolean
+    /** Make escalation recipient lookup report the resident as archived regardless of its registry state. */
+    readonly escalationArchived?: boolean
     readonly authorized?: readonly PrincipalId[]
     readonly operators?: readonly PrincipalId[]
     readonly mountDelivery?: boolean
@@ -42,16 +47,19 @@ async function boot(
   onTestFinished(async () => { await service.dispose(); await harness.domain.close(); await harness.ctx.fiber.dispose() })
   const bound = new Map<string, ResidentId>()
   harness.ctx.provide('residentBindings', { boundResidentId: (id: SessionId) => bound.get(id) })
-  harness.ctx.provide('residents', {
-    get: () => (state === undefined ? undefined : view(state, options.charterHumans)),
-  } as never)
+  if (options.withoutResidents !== true) {
+    const agents = (options.charterAgents ?? []).map(resident => ({ kind: 'agent' as const, resident }))
+    harness.ctx.provide('residents', {
+      get: () => (state === undefined ? undefined : view(state, options.charterHumans, agents)),
+    } as never)
+  }
   const alerts: { readonly to: readonly PrincipalId[]; readonly incidentId: string }[] = []
   if (options.mountDelivery === true) {
     const allowed = new Set(options.authorized ?? ['alice'])
     const controls: Pick<ResidentControlService, 'escalationRecipients' | 'authorizedHumans'> = {
       escalationRecipients: (residentId) => {
         if (options.escalationError !== undefined) return Promise.reject(options.escalationError)
-        if (state === 'archived') return Promise.reject(new ResidentArchived(residentId, 'receive escalations'))
+        if (state === 'archived' || options.escalationArchived === true) return Promise.reject(new ResidentArchived(residentId, 'receive escalations'))
         return Promise.resolve([...allowed])
       },
       authorizedHumans: principals => Promise.resolve(principals.filter(p => allowed.has(p))),
@@ -121,6 +129,46 @@ describe('archived identity incident', () => {
     await vi.waitFor(() => { expect(failing.service.listIncidents()[0]?.delivery?.attempts).toBe(1) })
     expect(failing.service.listIncidents()[0]?.delivery?.state).toBe('pending')
     warn.mockRestore()
+  })
+
+  it('falls back to configured operators when the archived charter lists only agent members', async () => {
+    const { ctx, service, alerts } = await boot('archived', {
+      mountDelivery: true, charterHumans: [], charterAgents: [ResidentId('bob')], authorized: ['ops-1'], operators: ['ops-1'],
+    })
+    ctx.emit('autonomy/archived-resident-tool-attempt', ada, SessionId('agents-only'), 'lookup')
+    await vi.waitFor(() => { expect(service.listIncidents()[0]?.delivery?.state).toBe('delivered') })
+    expect(alerts).toEqual([{ to: ['ops-1'], incidentId: `archived-identity:agents-only:${ada}` }])
+  })
+
+  it.each([
+    ['the resident registry is not mounted', { withoutResidents: true }],
+    ['the archived charter has no human members and no operators are configured', { charterHumans: [] as PrincipalId[] }],
+    ['no charter human is authorized and no operators are configured', { charterHumans: ['former-owner'], authorized: ['someone-else'] }],
+  ] as const)('leaves the alert pending when %s', async (_name, options) => {
+    const { ctx, service, alerts } = await boot('archived', { mountDelivery: true, escalationArchived: true, ...options })
+    vi.spyOn(ctx.logger, 'warn').mockImplementation(() => {})
+    ctx.emit('autonomy/archived-resident-tool-attempt', ada, SessionId('no-recipients'), 'lookup')
+    await vi.waitFor(() => { expect(service.listIncidents()[0]?.delivery?.attempts).toBe(1) })
+    expect(service.listIncidents()[0]?.delivery?.state).toBe('pending')
+    expect(alerts).toEqual([])
+  })
+
+  it('keeps the dedupe entry of other residents in a Session when recording one resident fails', async () => {
+    const { ctx, service } = await boot('archived')
+    const warn = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => {})
+    const shared = SessionId('shared-session')
+    ctx.emit('autonomy/archived-resident-tool-attempt', ada, shared, 'lookup')
+    await vi.waitFor(() => { expect(service.listIncidents()).toHaveLength(1) })
+    await service.dispose()
+    ctx.emit('autonomy/archived-resident-tool-attempt', ResidentId('bob'), shared, 'lookup')
+    await vi.waitFor(() => {
+      expect(warn).toHaveBeenCalledWith('Watchdog could not record an archived-identity incident.', expect.objectContaining({ session: shared }))
+    })
+    // The first resident stays deduplicated: repeating it neither records nor warns again.
+    const warnings = warn.mock.calls.length
+    ctx.emit('autonomy/archived-resident-tool-attempt', ada, shared, 'lookup')
+    await Promise.resolve()
+    expect(warn).toHaveBeenCalledTimes(warnings)
   })
 
   it('records and delivers an incident for autonomy-observed stale-handle tool attempts', async () => {
