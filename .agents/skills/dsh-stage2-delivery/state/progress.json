@@ -883,6 +883,11 @@
    "date": "2026-12-03",
    "event": "S8-1 D12 re-review",
    "detail": "REJECT: 6 blocking (episode trust, shell/run_code file laundering, unclassified cross-agent sinks, shell egress, approval widening, taint_file domain leak); Lead decision on unclassified tools under taint; fix-2 started"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S3-3",
+   "detail": "built (110 tests, coverage TOTAL 0, typecheck clean); needs scripts/ lines; builder resumed to finish the keyless snapshot"
   }
  ]
 }
