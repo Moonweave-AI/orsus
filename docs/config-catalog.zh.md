@@ -1887,6 +1887,8 @@ export interface Config {
   pull: PullPolicy
   /** Device driver for GPU requests. */
   gpuDriver: string
+  /** Device capabilities requested next to `gpu` (`compute`, `utility`, `video`, and so on); empty keeps the driver's defaults. */
+  gpuCapabilities: string[]
   /** Maximum processes per container. */
   pidsLimit: number
   /** Writable tmpfs paths over the read-only root. */
@@ -2105,10 +2107,22 @@ export interface Config {
 }
 
 /**
- * Deployment-owned SSH identity and installed helper for one alias. These are the
- * `@moonweaveai/dsh-ssh` connection fields except `host`, which is the alias itself.
+ * Deployment-owned SSH identity, installed helper, and compute offer for one alias.
  */
-export type SshAliasConfig = Omit<SshConnectionConfig, 'host'>
+export type SshAliasConfig = SshAliasConnectionConfig & {
+  /**
+   * GPUs the remote host offers to the environments bound to this alias; absent means none. An
+   * environment may request at most this many, and the provider refuses a larger request when
+   * the environment is created. The host's GPUs are shared by every environment bound to the alias.
+   */
+  gpus?: number
+}
+
+/**
+ * Connection fields of one alias: the `@moonweaveai/dsh-ssh` connection fields except `host`,
+ * which is the alias itself. This is what a helper link receives.
+ */
+export type SshAliasConnectionConfig = Omit<SshConnectionConfig, 'host'>
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-environment-ssh -->
 

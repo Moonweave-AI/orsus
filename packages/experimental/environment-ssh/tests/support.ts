@@ -1,6 +1,6 @@
 import { SSH_PROTOCOL_VERSION, type RemoteHelperConnection } from '@moonweaveai/dsh-remote-helper'
 import type { z } from 'zod'
-import type { SshAliasConfig, SshHelperLink, SshHelperLinkFactory } from '../src/index.ts'
+import type { SshAliasConfig, SshAliasConnectionConfig, SshHelperLink, SshHelperLinkFactory } from '../src/index.ts'
 
 export const GPU_ALIAS = 'gpu-box'
 
@@ -21,6 +21,8 @@ export interface FakeLink extends SshHelperLink {
 export interface FakeLinks {
   readonly factory: SshHelperLinkFactory
   readonly opened: FakeLink[]
+  /** Connection settings each `open()` received. */
+  readonly configs: SshAliasConnectionConfig[]
   /** Makes the next `open()` calls reject with this error until set back to `undefined`. */
   failWith: Error | undefined
   /** Holds every `open()` until the returned function is called. */
@@ -34,6 +36,7 @@ export function createFakeLinks(): FakeLinks {
   let gate: Promise<void> | undefined
   const state: FakeLinks = {
     opened: [],
+    configs: [],
     failWith: undefined,
     disposeFails: false,
     hold() {
@@ -45,7 +48,8 @@ export function createFakeLinks(): FakeLinks {
       }
     },
     factory: {
-      async open(alias, _config, signal) {
+      async open(alias, config, signal) {
+        state.configs.push(config)
         if (gate !== undefined) await Promise.race([gate, abortion(signal)])
         signal?.throwIfAborted()
         if (state.failWith !== undefined) throw state.failWith

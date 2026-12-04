@@ -60,6 +60,14 @@ The `docker` provider of [`@moonweaveai/dsh-experimental-environment-docker`](..
 - **Lifecycle.** `create()` makes the network, volumes, socket directory, and a stopped container, and removes them again when it fails. Stop and idle suspend end the container's processes and keep volumes. `remove()` deletes the container, network, socket directory, and, unless `keepVolumes`, the volumes. Every object is named from the environment id and labeled with the name prefix. `snapshot()` and `restore()` are unsupported.
 - **Connection.** `connect()` verifies the helper digest recorded in the image, opens one exec of the in-image helper per environment, and returns a `remote-helper` connection with transport `exec-stdio`; data streams use a Host directory bind-mounted at `/run/cantilune-helper`.
 
+## GPU and remote compute
+
+GPU work and remote clusters reach an agent through the same environment lease as any other work; no separate execution path exists:
+
+- **Docker GPUs.** An environment with `resources.gpus` greater than zero gets one Engine device request from `gpuDriver`, the GPU count, and `gpuCapabilities` (`{ Driver, Count, Capabilities: [['gpu', ...gpuCapabilities]] }`). The Engine checks it when the container starts; a host without NVIDIA support fails `start()` with `ENVIRONMENT_PROVIDER_UNAVAILABLE` and a message that names the driver and the fix. `stats()` reports `gpuSeconds` as the GPU count times the seconds since the latest start, which metering records as GPU time.
+- **SSH hosts and clusters.** `aliases.<alias>.gpus` is the GPU count a host offers; `create()` and `reconfigure()` refuse a larger `resources.gpus` with `ENVIRONMENT_INPUT_INVALID`. A cluster head node (Ray, Nomad, Slurm) is an ordinary alias, and the agent submits cluster work with the scheduler's own command from a background job, so the scheduler, not this provider, places the GPU work.
+- **Jobs across turns.** A command started in a bound environment registers as a `ctx.jobs` job whose process runs through the environment's `subprocess`. The registry keeps the job and its output after the turn that started it ends, and `job_output` collects it in a later turn. The job lives as long as the environment lease its process runs over: the Agent's binding holds that lease for the Agent's life, and releasing the last lease suspends the environment after `idleSuspendMinutes` and ends the job.
+
 ## Credential gateway and SNI/DNS egress proxy
 
 [`@moonweaveai/dsh-experimental-environment-egress`](../../packages/experimental/environment-egress/README.md) mounts `ctx.egress` (`EgressService`), whose `attach()` has the same request and result fields as the Docker provider's `EgressSeam`; the provider takes it from its plugin option or the mounted service, and no TLS interception or CA is installed inside environments:

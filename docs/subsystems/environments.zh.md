@@ -60,6 +60,14 @@
 - **生命周期。** `create()` 创建网络、卷、套接字目录和一个已停止的容器，失败时再将其移除。停止与空闲挂起会结束容器进程并保留卷。`remove()` 删除容器、网络、套接字目录，并在未设置 `keepVolumes` 时删除卷。每个对象的名称都由环境 id 派生，并带有名称前缀标签。不支持 `snapshot()` 与 `restore()`。
 - **连接。** `connect()` 校验镜像中记录的辅助程序摘要，为每个环境打开一个镜像内辅助程序的 exec，并返回传输为 `exec-stdio` 的 `remote-helper` 连接；数据流使用绑定挂载在 `/run/cantilune-helper` 的 Host 目录。
 
+## GPU 与远程计算
+
+GPU 工作与远程集群通过与其他工作相同的环境租约到达智能体，没有单独的执行路径：
+
+- **Docker GPU。** `resources.gpus` 大于零的环境会得到一个 Engine 设备请求，由 `gpuDriver`、GPU 数量与 `gpuCapabilities` 构成（`{ Driver, Count, Capabilities: [['gpu', ...gpuCapabilities]] }`）。Engine 在容器启动时检查该请求；没有 NVIDIA 支持的主机会使 `start()` 以 `ENVIRONMENT_PROVIDER_UNAVAILABLE` 失败，消息写明驱动与修复办法。`stats()` 报告 `gpuSeconds`，即 GPU 数量乘以最近一次启动以来的秒数，计量将其记为 GPU 时间。
+- **SSH 主机与集群。** `aliases.<alias>.gpus` 是主机提供的 GPU 数量；`create()` 与 `reconfigure()` 以 `ENVIRONMENT_INPUT_INVALID` 拒绝更大的 `resources.gpus`。集群头节点（Ray、Nomad、Slurm）是普通别名，智能体在后台任务中用调度器自己的命令提交集群工作，因此由调度器而非本提供方安排 GPU 工作。
+- **跨轮次任务。** 在绑定环境中启动的命令登记为 `ctx.jobs` 任务，其进程通过环境的 `subprocess` 运行。启动它的轮次结束后，注册表仍保留该任务及其输出，之后的轮次用 `job_output` 收取。任务的存活时间与其进程所依托的环境租约相同：智能体的绑定在智能体的整个生命周期内持有该租约，释放最后一个租约后，环境在 `idleSuspendMinutes` 之后挂起，任务随之结束。
+
 ## 凭据网关与 SNI/DNS 出站代理
 
 [`@moonweaveai/dsh-experimental-environment-egress`](../../packages/experimental/environment-egress/README.zh.md) 挂载 `ctx.egress`（`EgressService`），其 `attach()` 的请求与结果字段与 Docker 提供方的 `EgressSeam` 相同；提供方取自其插件选项或已挂载的服务，环境内不做 TLS 拦截，也不安装 CA：

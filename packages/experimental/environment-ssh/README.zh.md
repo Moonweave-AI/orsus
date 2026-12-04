@@ -51,6 +51,7 @@ kind: "package-reference"
 | `aliases.<alias>.helperHash` | 必填 | 该辅助程序的小写 SHA-256；摘要不同则拒绝连接。 |
 | `aliases.<alias>.workspace` | 必填 | 远端默认工作区绝对路径，作为环境的工作区路径上报。 |
 | `aliases.<alias>.requestTimeoutMs`、`maxFrameBytes`、`maxPending`、`leaseMs` | `@moonweaveai/dsh-ssh` 默认值 | 原样传给 SSH 连接。 |
+| `aliases.<alias>.gpus` | `0` | 主机向绑定到该别名的环境提供的 GPU 数量，0 到 1024 的整数。环境在 `resources.gpus` 中至多请求这么多；`create()` 与 `reconfigure()` 对更多的请求以 `ENVIRONMENT_INPUT_INVALID` 拒绝。主机的 GPU 由绑定到该别名的所有环境共享。 |
 
 本插件需要 `environments` 服务，因此请先挂载 `@moonweaveai/dsh-experimental-environment`。未知键（包括别名及其 `launch` 内部）、空别名映射、无效别名、相对路径、格式错误的哈希、越界的超时与帧限制以及未成对的引导字段在加载时失败。将 `ssh` 加入环境插件的 `providers` 列表，`resolve()` 才会选择它。
 
@@ -74,6 +75,8 @@ const connection = lease.connection // { kind: 'remote-helper', transport: 'ssh'
 
 `connection.connection.request(method, params, zodResult, signal?)` 发送一次辅助程序 RPC，并返回按调用方 `zod` schema 解析后的响应；辅助程序失败以 `@moonweaveai/dsh-remote-helper` 抛出的 `RemoteOperationError` 到达调用方。`provision()` 对未指向任何已配置别名的镜像返回 `ENVIRONMENT_INPUT_INVALID`。
 
+**GPU 主机与集群。** 指向 GPU 服务器的别名声明其 `gpus` 供给，其上的环境请求不超过该值的数量；该数量是工作的上限，不是预留也不是设备过滤，设备由智能体所运行的命令自行选择（`CUDA_VISIBLE_DEVICES`）。指向集群调度器（Ray、Nomad、Slurm）头节点的别名把 `gpus` 保持为 0 或节点自身持有的数量，并用调度器自己的命令提交集群工作，例如 `ray job submit --no-wait`；GPU 工作由调度器安排。在环境中以后台任务启动的命令，在智能体的环境租约持续期间保持运行，智能体的绑定在其整个生命周期内持有租约，因此之后的轮次可用 `job_output` 收取其输出。释放最后一个租约后，环境在 `idleSuspendMinutes` 之后挂起，并结束其在主机上仍在运行的任务。
+
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
@@ -83,7 +86,7 @@ const connection = lease.connection // { kind: 'remote-helper', transport: 'ssh'
 
 **探测。** `probe()` 在 Linux 与 macOS 客户端（`@moonweaveai/dsh-ssh` 支持的平台）上报告 `available`，不联系任何主机。可达性由 `start()` 检查。
 
-**用量统计。** `stats()` 在运行时报告规格中分配的内存与零 CPU 秒；不采样远端主机的真实用量。
+**用量统计。** `stats()` 在运行时报告规格中分配的内存与零 CPU 秒；不采样远端主机的真实用量。带 GPU 的环境还会报告 `gpuSeconds`，即请求的 GPU 数量乘以自启动以来的秒数（对持久为运行中的记录，自进程重启起算），环境服务将其计为 GPU 时间。
 
 <a id="further-exploration"></a>
 ## 延伸阅读

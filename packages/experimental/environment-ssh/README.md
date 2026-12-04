@@ -51,6 +51,7 @@ Choose this package when an agent or work Session needs a reachable POSIX host, 
 | `aliases.<alias>.helperHash` | required | Lowercase SHA-256 of that helper; a different digest refuses the connection. |
 | `aliases.<alias>.workspace` | required | Absolute remote default workspace, reported as the environment's workspace path. |
 | `aliases.<alias>.requestTimeoutMs`, `maxFrameBytes`, `maxPending`, `leaseMs` | `@moonweaveai/dsh-ssh` defaults | Passed through to the SSH connection unchanged. |
+| `aliases.<alias>.gpus` | `0` | GPUs the host offers to environments bound to the alias, an integer from 0 to 1024. An environment may request at most this many in `resources.gpus`; `create()` and `reconfigure()` refuse more with `ENVIRONMENT_INPUT_INVALID`. The host's GPUs are shared by every environment bound to the alias. |
 
 The plugin requires the `environments` service, so mount `@moonweaveai/dsh-experimental-environment` first. Unknown keys (also inside an alias or its `launch`), an empty alias map, invalid alias names, relative paths, malformed hashes, out-of-range timeouts and frame limits, and unpaired bootstrap fields fail at load. Add `ssh` to the `providers` list of the environment plugin to let `resolve()` select it.
 
@@ -74,6 +75,8 @@ const connection = lease.connection // { kind: 'remote-helper', transport: 'ssh'
 
 `connection.connection.request(method, params, zodResult, signal?)` sends one helper RPC and returns the response parsed by the caller's `zod` schema; helper failures reach the caller as the `RemoteOperationError` that `@moonweaveai/dsh-remote-helper` raises. `provision()` rejects an image that names no configured alias with `ENVIRONMENT_INPUT_INVALID`.
 
+**GPU hosts and clusters.** An alias that names a GPU server declares its `gpus` offer, and an environment on it asks for a count within it; the count is a ceiling for the work, not a reservation or a device filter, so the commands the agent runs choose their devices (`CUDA_VISIBLE_DEVICES`). An alias that names the head node of a cluster scheduler (Ray, Nomad, Slurm) keeps `gpus` at 0 or at what the node itself holds and submits cluster work with the scheduler's own command, such as `ray job submit --no-wait`; the scheduler places the GPU work. A command started in the environment as a background job keeps running while the Agent's environment lease is held, which the Agent's binding does for its whole life, so a later turn collects its output with `job_output`. Releasing the last lease suspends the environment after `idleSuspendMinutes` and ends the jobs it still runs on the host.
+
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
@@ -83,7 +86,7 @@ const connection = lease.connection // { kind: 'remote-helper', transport: 'ssh'
 
 **Probe.** `probe()` reports `available` on Linux and macOS clients, the platforms `@moonweaveai/dsh-ssh` supports, and does not contact any host. Reachability is checked by `start()`.
 
-**Accounting.** `stats()` reports the memory allocated in the spec while running and zero CPU seconds; the remote host's real usage is not sampled.
+**Accounting.** `stats()` reports the memory allocated in the spec while running and zero CPU seconds; the remote host's real usage is not sampled. An environment with GPUs also reports `gpuSeconds`, the requested GPU count times the seconds since it started (since the process restart for a record persisted as running), which the environment service meters as GPU time.
 
 <a id="further-exploration"></a>
 ## Further Exploration
