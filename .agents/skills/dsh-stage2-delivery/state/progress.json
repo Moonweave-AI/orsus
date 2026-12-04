@@ -482,6 +482,10 @@
   "G-S1-fix-7": {
    "branch": "s2/G/G-S1-fix-7",
    "merged": "2026-12-04"
+  },
+  "S0-1-snapshots-fix-7": {
+   "branch": "s2/S0/S0-1-snapshots-fix-7",
+   "merged": "2026-12-04"
   }
  },
  "inProgress": {
@@ -489,12 +493,12 @@
    "branch": "s2/S2/S2-5",
    "started": "2026-12-04"
   },
-  "S0-1-snapshots-fix-7": {
-   "branch": "s2/S0/S0-1-snapshots-fix-7",
-   "started": "2026-12-04"
-  },
   "G-S1-fix-8": {
    "branch": "s2/G/G-S1-fix-8",
+   "started": "2026-12-04"
+  },
+  "G-S1-fix-9": {
+   "branch": "s2/G/G-S1-fix-9",
    "started": "2026-12-04"
   }
  },
@@ -1106,6 +1110,14 @@
    "deps": [
     "G-S1-fix-6"
    ]
+  },
+  "G-S1-fix-9": {
+   "title": "Egress for Docker environments on VM-backed Engines over the Engine API (ADV-15..18 on Colima)",
+   "lane": "B",
+   "deps": [
+    "G-S1-fix-6",
+    "G-S1-fix-7"
+   ]
   }
  },
  "approvedDecisions": {
@@ -1514,6 +1526,11 @@
    "date": "2026-12-04",
    "event": "S0-1-snapshots-fix-5",
    "detail": "Lead accepted the session-snapshot normalizer change that tokenizes the unprefixed spelling of a /private cwd: it mirrors the existing /private alias rule for a host temp path, not product drift"
+  },
+  {
+   "date": "2026-12-04",
+   "event": "S0-1-snapshots",
+   "detail": "keyless replay 254 passed, 0 failed, 2 skipped of 256 after fix-7; no paid recordings needed; open: upgrade guide for inherited delegated-child approval policy"
   }
  ]
 }

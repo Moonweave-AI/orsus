@@ -4,6 +4,8 @@ Run on 2026-12-04 by builder S0-1-snapshots-fix-2 on branch `s2/S0/S0-1-snapshot
 
 ## Summary
 
+Current state (after S0-1-snapshots-fix-7): keyless replay 254 passed, 0 failed, 2 skipped of 256; no paid recording is needed. The sections below record how each fix package got there.
+
 Of the 205 failures, almost all remain because the committed Session generations were recorded before three intended product changes (secret read protection, tool effect kind, `history_recall`) and before the Cantilune rename. Cases whose highest generation is the writer version (`session.v4.jsonl`) cannot be refreshed without overwriting a committed generation, so the harness-only causes are fixed here and the drift groups are listed for the Lead and the owner.
 
 ## Groups
@@ -225,16 +227,12 @@ Attribution and classification, per case:
 | session/worktree | The workspace oracle omitted the retained checkout that the worktree service documents under `.agents/worktrees` | Fixture | Oracle lists the pool `.gitignore` and checkout files (force-added because the pool `.gitignore` and the repository ignore rules both match them) |
 | session/subagent-multi | Pinned V0 generation | Pin | Successor `session/subagent-multi-current` (same composition, same script, current-format Sessions written by keyless refresh); the pinned case keeps its V0 files and only its current-writer oracle is refreshed |
 
-Still failing (1):
+Still failing: none. After fix-7 the full keyless replay is 254 passed, 0 failed, 2 skipped of 256.
 
-| Case | Cause | Class |
-|---|---|---|
-| session/subagent-child-question-rejection | The delegated question reaches the UI answerer (tripwire) instead of the `DELEGATED_CALLER` rejection. `UserQuestionService.resolveLiveRoot` now routes a child whose `parentSession` chain reaches a live root to that root (JSDoc and `user-questions.spec.ts` in "feat(v7): unify invariant window chrome, multi-platform responsiveness, and v7 org/comms/space integration"). `tool-ask-user` README lines on `DELEGATED_CALLER` still say a child is rejected | Intended by the code, but the case's premise (rejection) no longer holds and a refresh would commit the tripwire error as expected output. Not refreshed. Needs the owner's confirmation of routing and then a re-authored case (an answering UI) plus README correction |
-
-Open observations: the approval inheritance above changes what a delegated child does without an upgrade guide; and the Python SDK expected outputs were not reviewed for the new child policy.
+Open observation: the inherited approval policy of delegated children (from the v7 integration commit) has no upgrade guide yet; the Python SDK `advanced` expected output already projects it.
 
 ## Live cases for the Lead
 
-None. Every remaining difference was fixed keylessly (refresh of the current role, successor case, or fixture and harness setup), so no paid recording is needed. The one failing case needs an owner decision and a re-authored script, not a recording.
+None. Every difference was fixed keylessly (refresh of the current role, successor case, or fixture and harness setup), so no paid recording is needed.
 
 fix-7: `session/subagent-child-question-rejection` keeps its name (pinned v2/v3 generations stay) and its current v4 Sessions now record the child's `ask_user_question` reaching the live root's answering UI (`child-question-answerer` fixture) and returning `Yes`; `DELEGATED_CALLER` remains only for a child with no live root. The `tool-ask-user` README pair states the routing. The Python SDK `advanced` expected output already carries the child `permission/preset` row with the inherited `never` policy, so it needed no change.
