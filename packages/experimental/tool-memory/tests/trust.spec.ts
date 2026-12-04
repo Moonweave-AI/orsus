@@ -105,7 +105,7 @@ describe('memory_remember stored trust', () => {
 
   it('stores the least trusted of the call label and the taint level, and treats a missing label as verified', async () => {
     const fixture = await withAutonomy()
-    const now: { label?: TaintLevel; level: TaintLevel } = { level: 'internal' }
+    const now: { label?: TaintLevel; level: 'internal' | 'untrusted' } = { level: 'internal' }
     const taint: Pick<TaintService, 'stateOf' | 'labelOf'> = {
       stateOf: () => ({ level: now.level, cause: { kind: 'tool-result', ref: 'web_fetch', seq: 0 } }),
       labelOf: () => now.label,
