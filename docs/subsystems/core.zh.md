@@ -566,6 +566,19 @@ async mount(ctx: Context, id?: string): Promise<AgentPreset>
  */
 async mountSelection(ctx: Context, id: string, allowed: readonly string[]): Promise<AgentPreset>
 
+/**
+ * Wrap the rows of an Agent's composition with isolated service rows, or restore the unwrapped composition.
+ * The overlay stays with the Agent: a later {@link AgentPresetRegistry.mount} or
+ * {@link AgentPresetRegistry.mountSelection} composes its rows inside it, until the overlay is cleared. Tools the
+ * Agent's preset rows register shadow the global ones and resolve the overlay's services; tools the preset does not
+ * declare keep using the services of the Host.
+ * @param ctx - Agent context with a mounted preset.
+ * @param overlay - rows and isolated service names, or undefined to drop the Agent's overlay.
+ * @throws RemoteError `agent-preset/invalid` when the overlay rows do not mount; the previous composition stays.
+ * @throws Error when the Agent has no preset composition.
+ */
+async overlay(ctx: Context, overlay: PresetOverlay | undefined): Promise<void>
+
 /** Join a child to the exact revision retained by its parent.
  * @param ctx Child Agent context.
  * @param parent Parent Agent context.

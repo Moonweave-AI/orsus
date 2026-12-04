@@ -4,18 +4,25 @@
  * @module @moonweaveai/dsh-experimental-environment/binding
  */
 
+import { createHash } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
 import { Context, Service } from '@moonweaveai/cordis'
 import type { Agent, PreStepDecision } from '@moonweaveai/dsh-agent'
 import type { Session } from '@moonweaveai/dsh-session'
 import type {} from '@moonweaveai/dsh-system-prompt'
 import type {} from '@moonweaveai/dsh-commands'
+import type {} from '@moonweaveai/dsh-session-projection'
+import type { PresetOverlay } from '@moonweaveai/dsh-agent-preset-registry'
+import type {} from '@moonweaveai/dsh-remote-helper'
 import { brandString } from '@moonweaveai/dsh-brand'
 import type { CommandDefinitionId } from '@moonweaveai/dsh-commands'
 import z from '@moonweaveai/schemastery'
+import { environmentSectionSchema } from '@moonweaveai/dsh-experimental-resident'
 import {
   ENVIRONMENT_BINDING_MODES,
   isEnvironmentBindingMode,
   type EnvironmentBindingMode,
+  type EnvironmentBindingState,
   type EnvironmentBindingSection,
   type EnvironmentBindingSource,
   type EnvironmentBoundData,
@@ -30,6 +37,7 @@ import type { EnvironmentId } from './ids.ts'
 import type { EnvironmentRecord, EnvironmentOwner, EnvironmentRequest } from './types.ts'
 import './session-events.ts'
 import { bindResidentEnvironment } from './resident-binding.ts'
+import { environmentBindingProjection } from './projection.ts'
 
 declare module '@moonweaveai/cordis' {
   interface Context {
@@ -48,7 +56,7 @@ export interface EnvironmentBindingConfig {
   projectId?: string | undefined
 }
 
-/** Validated row configuration schema. */
+/** Validated row configuration schema; the constructor rejects a malformed `request` when the row loads. */
 export const EnvironmentBindingConfig: z<Partial<EnvironmentBindingConfig>, EnvironmentBindingConfig> = z.object({
   mode: z.union([...ENVIRONMENT_BINDING_MODES.map(mode => z.const(mode)), z.const('none')]).default('host'),
   request: z.any(),
@@ -77,6 +85,11 @@ export interface EnvironmentBinding {
   readonly section: EnvironmentBindingSection
   /** Resident that owns the Agent, when any. */
   readonly residentId: string | undefined
+  /**
+   * True when the Agent's file, process and sandbox providers and the tools that use them run on this binding's helper
+   * connection; false for a binding in the Host world.
+   */
+  readonly mounted: boolean
 }
 
 /** One piece of work that runs while an Agent holds no lease on its environment. */
@@ -110,22 +123,57 @@ interface Pending {
   readonly reason: EnvironmentChangeReason
 }
 
+/** Owner id of the Host world's shared environment; project owners are hashes or caller ids that never equal it. */
+const HOST_OWNER_ID = '@host'
+
+/** Services the Agent's realm isolates for an environment binding. */
+const ISOLATED_SERVICES = ['fs', 'subprocess', 'sandbox', 'shell'] as const
+
+/**
+ * Resolve a provider package to the file URL the preset loader imports, so the rows work from any profile.
+ * @param specifier - package name of an installed provider.
+ * @returns the module URL.
+ * @throws EnvironmentError `ENVIRONMENT_INVALID_STATE` when the package is not installed.
+ */
+function providerModule(specifier: string): string {
+  try {
+    return import.meta.resolve(specifier)
+  } catch (cause) {
+    /* v8 ignore next -- an optional peer package that is absent from the install cannot be simulated in the workspace. */
+    throw new EnvironmentError(`Isolated environments need ${specifier}, which is not installed.`, 'ENVIRONMENT_INVALID_STATE', { cause })
+  }
+}
+
+/**
+ * The rows an isolated binding adds around the Agent's preset rows: remote file, process and sandbox providers on the
+ * named helper connection, and the shell executor that runs through them.
+ * @param connection - name of the helper connection registered in `ctx.remoteHelper`.
+ * @returns the overlay for `ctx.agentPresets.overlay`.
+ */
+export function environmentOverlay(connection: string): PresetOverlay {
+  const provider = (id: string, specifier: string): PresetOverlay['rows'][number] =>
+    ({ id: `environment-${id}`, name: providerModule(specifier), config: { connection } })
+  return {
+    isolate: ISOLATED_SERVICES,
+    rows: [
+      provider('fs', '@moonweaveai/dsh-fs-remote-helper'),
+      provider('subprocess', '@moonweaveai/dsh-subprocess-remote-helper'),
+      provider('sandbox', '@moonweaveai/dsh-sandbox-remote-helper'),
+      { id: 'environment-shell', name: providerModule('@moonweaveai/dsh-bash-sandbox') },
+    ],
+  }
+}
+
 const OPEN_RECORD_STATES: ReadonlySet<EnvironmentRecord['state']> = new Set(['provisioning', 'running', 'suspended', 'stopped'])
 
 /**
- * Latest logged facts of a Session, read from its `environment/*` records.
- * @param session - the Session whose event log is read.
- * @returns the facts of the newest `environment/bound` or `environment/changed` record, or undefined when none is logged.
+ * Latest logged facts of a Session, read from the `environmentBinding` projection of its `environment/*` records.
+ * @param projections - the Session projection registry.
+ * @param session - the Session whose log is folded.
+ * @returns the binding state, or undefined when the projection is not registered.
  */
-export function loggedBinding(session: Session): EnvironmentBoundData | undefined {
-  // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
-  const events = session.snapshotEvents()
-  for (let index = events.length - 1; index >= 0; index--) {
-    const event = events[index]
-    if (event?.type === 'environment/bound') return event.data
-    if (event?.type === 'environment/changed') return event.data.current
-  }
-  return undefined
+export function loggedBinding(projections: Pick<Context['sessionProjections'], 'stateOf'>, session: Session): EnvironmentBindingState | undefined {
+  return projections.stateOf(session, 'environmentBinding')
 }
 
 /**
@@ -144,10 +192,12 @@ export function formatEnvironment(data: EnvironmentBoundData | undefined): strin
 
 /** Service that binds Agents to environments; mounted by the `environment-binding` preset row. */
 export class EnvironmentBindings extends Service {
-  static inject = ['environments', 'agents', 'systemPrompt']
+  static inject = ['environments', 'agents', 'systemPrompt', 'sessionProjections']
   static Config = EnvironmentBindingConfig
 
   private readonly bindings = new Map<Agent, EnvironmentBinding>()
+  private readonly unmounts = new Map<Agent, () => Promise<void>>()
+  private readonly chains = new Map<Agent, Promise<unknown>>()
   private readonly pending = new Map<Agent, Pending>()
   private readonly declined = new WeakSet<Agent>()
   private readonly queue = new Map<Agent, EnvironmentMaintenanceStep[]>()
@@ -155,12 +205,19 @@ export class EnvironmentBindings extends Service {
 
   constructor(ctx: Context, private readonly config: EnvironmentBindingConfig) {
     super(ctx, 'environmentBindings')
+    if (config.request !== undefined) {
+      const parsed = environmentSectionSchema.safeParse({ mode: 'host', request: config.request })
+      if (!parsed.success) {
+        throw new EnvironmentError(`environment-binding config 'request' is invalid: ${parsed.error.issues.map(issue => `${issue.path.slice(1).join('.')} ${issue.message}`).join('; ')}`, 'ENVIRONMENT_INPUT_INVALID')
+      }
+    }
+    ctx.effect(() => ctx.sessionProjections.register(environmentBindingProjection), 'environment-binding.projection')
     ctx.systemPrompt.context({
       name: 'environment:facts',
       order: ctx.systemPrompt.getContextOrder('RESIDENT_IDENTITY') + 1,
       required: true,
       interpolate: false,
-      text: ({ agent }) => agent === undefined ? '' : formatEnvironment(loggedBinding(agent.session)),
+      text: ({ agent }) => agent === undefined ? '' : formatEnvironment(this.bindings.get(agent)?.data),
     })
     ctx.on('resident/charter-attach', async (attachment) => {
       attachment.claim()
@@ -175,7 +232,9 @@ export class EnvironmentBindings extends Service {
       this.pending.delete(agent)
       this.queue.delete(agent)
       this.outcomes.delete(agent)
-      void this.drop(agent)
+      void this.serial(agent, () => this.drop(agent, true)).catch((error: unknown) => {
+        ctx.logger.warn(`Environment of Agent '${agent.id}' was not released cleanly: ${String(error)}`)
+      })
     })
     ctx.on('agent/pre-step', async ({ agent }, next): Promise<PreStepDecision> => {
       const decision = await next()
@@ -183,9 +242,8 @@ export class EnvironmentBindings extends Service {
       return decision
     })
     const close = async (): Promise<void> => {
-      const live = [...this.bindings.entries()]
-      this.bindings.clear()
-      await Promise.all(live.map(([agent, binding]) => this.destroyEphemeral(agent, binding)))
+      const live = [...this.bindings.keys()]
+      await Promise.all(live.map(agent => this.serial(agent, () => this.drop(agent, true))))
     }
     ctx.effect(function* () { yield close }, 'environment-binding.close')
     ctx.inject(['commands'], (child) => {
@@ -210,29 +268,34 @@ export class EnvironmentBindings extends Service {
 
   /**
    * Keep an Agent out of the default binding, for Agents whose owner binds them or leaves them in the Host world.
+   * When the Session's log still shows a binding from an earlier run, `environment/changed` records that the Agent
+   * now runs in its Host world, so the log never claims an environment the Agent does not hold.
    * @param agent - the Agent to exempt.
    */
   decline(agent: Agent): void {
     this.declined.add(agent)
+    this.logUnbound(agent, 'charter')
   }
 
   /**
-   * Lease an environment for an Agent and log `environment/bound`.
+   * Lease an environment for an Agent and log `environment/bound`. Binding changes of one Agent run one at a time.
    * @param agent - the Agent to bind; it must not be bound already.
    * @param section - mode and request overrides.
    * @param options - source and owner hints.
    * @returns the live binding.
    * @throws EnvironmentError `ENVIRONMENT_INVALID_STATE` when the Agent is bound, or any `resolve`, `provision`,
-   *   or `lease` failure; nothing is logged then.
+   *   `lease`, or mount failure; nothing is logged then and the Agent keeps its Host world.
    */
-  async bind(agent: Agent, section: EnvironmentBindingSection, options: EnvironmentBindOptions): Promise<EnvironmentBinding> {
-    if (this.bindings.has(agent)) {
-      throw new EnvironmentError(`Agent ${agent.id} is already bound; use rebind to change its environment.`, 'ENVIRONMENT_INVALID_STATE')
-    }
-    const binding = await this.acquire(agent, section, options)
-    this.bindings.set(agent, binding)
-    this.publish(agent.session, 'environment/bound', binding.data)
-    return binding
+  bind(agent: Agent, section: EnvironmentBindingSection, options: EnvironmentBindOptions): Promise<EnvironmentBinding> {
+    return this.serial(agent, async () => {
+      if (this.bindings.has(agent)) {
+        throw new EnvironmentError(`Agent ${agent.id} is already bound; use rebind to change its environment.`, 'ENVIRONMENT_INVALID_STATE')
+      }
+      const binding = await this.acquire(agent, section, options)
+      this.bindings.set(agent, binding)
+      this.publish(agent.session, 'environment/bound', binding.data)
+      return binding
+    })
   }
 
   /**
@@ -242,6 +305,7 @@ export class EnvironmentBindings extends Service {
    * @param options - source and owner hints of the new binding.
    * @param reason - why the binding changes.
    * @returns `applied` once `environment/changed` is logged, or `queued` when a turn is running.
+   * @throws the failure of the new binding after `environment/changed` recorded the loss of the old one.
    */
   async rebind(
     agent: Agent,
@@ -257,9 +321,9 @@ export class EnvironmentBindings extends Service {
 
   /**
    * Run work on the Agent's environment while the Agent holds no lease on it: at the next turn boundary, or at once
-   * when the Agent is idle. The Agent's binding is released, the steps run in queue order, and the same binding is
-   * leased again, so the Agent's tools use the changed environment. A failing step is recorded and does not stop
-   * the later steps or the new lease.
+   * when the Agent is idle. The Agent's lease is released, the steps run in queue order, and the same environment is
+   * leased again, so the Agent's tools use the changed environment. An ephemeral environment stays: only a binding
+   * that ends destroys it. A failing step is recorded and does not stop the later steps or the new lease.
    * @param agent - the bound Agent.
    * @param step - the work to run.
    * @returns `applied` once the steps ran, or `queued` when a turn is running.
@@ -289,6 +353,14 @@ export class EnvironmentBindings extends Service {
    */
   maintenance(agent: Agent): EnvironmentMaintenanceState {
     return { queued: (this.queue.get(agent) ?? []).map(step => step.label), outcomes: this.outcomes.get(agent) ?? [] }
+  }
+
+  private serial<T>(agent: Agent, work: () => Promise<T>): Promise<T> {
+    const run = (this.chains.get(agent) ?? Promise.resolve()).then(work)
+    const settled = run.catch(() => undefined)
+    this.chains.set(agent, settled)
+    void settled.then(() => { if (this.chains.get(agent) === settled) this.chains.delete(agent) })
+    return run
   }
 
   private async runMaintenance(agent: Agent, environmentId: EnvironmentId): Promise<void> {
@@ -321,32 +393,66 @@ export class EnvironmentBindings extends Service {
       })
       return
     }
-    if (this.config.mode === 'none') return
+    if (this.config.mode === 'none') {
+      this.logUnbound(agent, 'command')
+      return
+    }
     await this.bind(agent, { mode: this.config.mode, request: this.config.request }, { source: 'default', projectId: this.config.projectId })
   }
 
-  private async applyPending(agent: Agent): Promise<void> {
-    const next = this.pending.get(agent)
-    if (next === undefined) return
-    this.pending.delete(agent)
-    const previous = this.bindings.get(agent)
-    await this.drop(agent)
-    if (previous !== undefined) await this.runMaintenance(agent, previous.data.environmentId)
-    const binding = next.section === undefined ? undefined : await this.acquire(agent, next.section, next.options)
-    if (binding !== undefined) this.bindings.set(agent, binding)
-    if (previous === undefined) {
-      if (binding !== undefined) this.publish(agent.session, 'environment/bound', binding.data)
-      return
-    }
-    this.publish(agent.session, 'environment/changed', { reason: next.reason, previous: previous.data, current: binding?.data })
+  private applyPending(agent: Agent): Promise<void> {
+    return this.serial(agent, async () => {
+      const next = this.pending.get(agent)
+      if (next === undefined) return
+      this.pending.delete(agent)
+      const previous = this.bindings.get(agent)
+      // The same ephemeral binding keeps its environment; any other change ends it.
+      const keep = previous !== undefined && next.section !== undefined && isDeepStrictEqual(previous.section, next.section)
+      await this.drop(agent, !keep)
+      if (previous !== undefined) await this.runMaintenance(agent, previous.data.environmentId)
+      let binding: EnvironmentBinding | undefined
+      try {
+        binding = next.section === undefined ? undefined : await this.acquire(agent, next.section, next.options)
+      } catch (error) {
+        if (previous !== undefined) this.publish(agent.session, 'environment/changed', { reason: 'failed', previous: previous.data })
+        throw error
+      }
+      if (binding !== undefined) this.bindings.set(agent, binding)
+      if (previous === undefined) {
+        if (binding !== undefined) this.publish(agent.session, 'environment/bound', binding.data)
+        return
+      }
+      this.publish(agent.session, 'environment/changed', { reason: next.reason, previous: previous.data, ...(binding === undefined ? {} : { current: binding.data }) })
+    })
   }
 
-  private async drop(agent: Agent): Promise<void> {
+  /**
+   * Record that an Agent with a logged binding runs in its Host world now.
+   * @param agent - the Agent whose log is checked.
+   * @param reason - why the binding is gone.
+   */
+  private logUnbound(agent: Agent, reason: EnvironmentChangeReason): void {
+    const logged = loggedBinding(this.ctx.sessionProjections, agent.session)
+    if (this.bindings.has(agent) || logged?.current === null || logged === undefined) return
+    this.publish(agent.session, 'environment/changed', { reason, previous: logged.current })
+  }
+
+  /**
+   * Release the lease and the Agent's mounted providers, newest first. The environment of an ephemeral binding the
+   * Agent owns is destroyed only when `ending`.
+   */
+  private async drop(agent: Agent, ending: boolean): Promise<void> {
     const binding = this.bindings.get(agent)
     if (binding === undefined) return
     this.bindings.delete(agent)
-    await binding.lease.release()
-    await this.destroyEphemeral(agent, binding)
+    const unmount = this.unmounts.get(agent)
+    this.unmounts.delete(agent)
+    try {
+      await unmount?.()
+    } finally {
+      await binding.lease.release()
+      if (ending) await this.destroyEphemeral(agent, binding)
+    }
   }
 
   /**
@@ -357,6 +463,10 @@ export class EnvironmentBindings extends Service {
   private async destroyEphemeral(agent: Agent, binding: EnvironmentBinding): Promise<void> {
     const { owner, mode, environmentId } = binding.data
     if (mode !== 'ephemeral' || owner.kind !== 'session' || owner.id !== agent.id) return
+    await this.destroyQuietly(agent, environmentId)
+  }
+
+  private async destroyQuietly(agent: Agent, environmentId: EnvironmentId): Promise<void> {
     try {
       await this.ctx.environments.destroy(environmentId, EPHEMERAL_ACTOR, { keepVolumes: false })
     } catch (error: unknown) {
@@ -368,36 +478,101 @@ export class EnvironmentBindings extends Service {
     const { environments } = this.ctx
     const owner = options.owner ?? this.ownerOf(agent, section.mode, options)
     const wantsHost = section.mode === 'host'
+    const ephemeral = section.mode === 'ephemeral'
     const request: EnvironmentRequest = wantsHost
       ? { ...section.request, provider: 'host', providers: undefined }
       : { ...section.request, profile: section.request?.profile ?? 'isolated' }
     const existing = environments.list({ owner }).find(record => OPEN_RECORD_STATES.has(record.state)
       && (wantsHost ? record.provider === 'host' : record.provider !== 'host' || request.provider === 'host'))
-    const actor = section.mode === 'ephemeral' ? EPHEMERAL_ACTOR : { kind: 'system', id: 'environment-binding' } as const
+    const actor = ephemeral ? EPHEMERAL_ACTOR : { kind: 'system', id: 'environment-binding' } as const
     const record = existing ?? await environments.provision(await environments.resolve(request), owner, actor)
-    const lease = await environments.lease(record.id, {
-      id: agent.id,
-      kind: options.residentId === undefined ? 'session' : 'resident',
-      priority: 'work',
-    })
+    const created = existing === undefined
+    const cleanup = async (): Promise<void> => {
+      if (ephemeral && created) await this.destroyQuietly(agent, record.id)
+    }
+    let lease: EnvironmentLease
     try {
-      const facts = await describeEnvironment(lease, workingDirectory(agent))
+      lease = await environments.lease(record.id, {
+        id: agent.id,
+        kind: options.residentId === undefined ? 'session' : 'resident',
+        priority: 'work',
+      })
+    } catch (error) {
+      await cleanup()
+      throw error
+    }
+    try {
+      const facts = await this.describe(lease, workingDirectory(agent))
+      const mounted = await this.mount(agent, lease)
       return {
         data: { ...facts, mode: section.mode, source: options.source, owner },
         lease,
         section,
         residentId: options.residentId,
+        mounted,
       }
     } catch (error) {
       await lease.release()
+      await cleanup()
       throw error
     }
   }
 
+  /**
+   * Mount the Agent's providers on the lease's helper connection, or clear a mount left by an inherited composition
+   * when the lease is the Host world.
+   * @returns whether the providers now run in the environment.
+   */
+  private async mount(agent: Agent, lease: EnvironmentLease): Promise<boolean> {
+    const presets = this.ctx.get('agentPresets')
+    const { connection } = lease
+    if (connection.kind === 'host') {
+      if (presets?.composedPreset(agent.ctx) !== undefined) await presets.overlay(agent.ctx, undefined)
+      return false
+    }
+    const helper = this.ctx.get('remoteHelper')
+    if (presets === undefined || helper === undefined) {
+      throw new EnvironmentError(
+        `Agent ${agent.id} cannot run its tools in an isolated environment: ${presets === undefined ? 'no agent preset composition is mounted' : 'the remote-helper service is not mounted'}.`,
+        'ENVIRONMENT_INVALID_STATE',
+      )
+    }
+    const name = `environment:${agent.id}`
+    const unregister = helper.registerConnection(name, connection.connection)
+    try {
+      await presets.overlay(agent.ctx, environmentOverlay(name))
+    } catch (error) {
+      await unregister()
+      throw error
+    }
+    this.unmounts.set(agent, async () => {
+      try {
+        await presets.overlay(agent.ctx, undefined)
+      } catch (error: unknown) {
+        // The Agent's composition is already gone when the Agent is disposed, and nothing is left to unmount.
+        this.ctx.logger.debug(`Environment providers of Agent '${agent.id}' were not unmounted: ${String(error)}`)
+      } finally {
+        await unregister()
+      }
+    })
+    return true
+  }
+
+  /**
+   * Read the facts of a leased environment. Subclasses override it to report fixed facts, for example a fixed
+   * operating system in recorded Sessions that replay on several platforms.
+   * @param lease - active lease of the Agent.
+   * @param cwd - working directory reported for same-world environments.
+   * @returns the facts the model sees and the log records.
+   */
+  protected describe(lease: EnvironmentLease, cwd: string): Promise<EnvironmentFacts> {
+    return describeEnvironment(lease, cwd)
+  }
+
   private ownerOf(agent: Agent, mode: EnvironmentBindingMode, options: EnvironmentBindOptions): EnvironmentOwner {
     switch (mode) {
-      case 'host': return { kind: 'project', id: 'host' }
-      case 'project': return { kind: 'project', id: options.projectId ?? workingDirectory(agent) }
+      case 'host': return { kind: 'project', id: HOST_OWNER_ID }
+      case 'project': return { kind: 'project', id: projectOwnerId(options.projectId ?? workingDirectory(agent)) }
       case 'own': return options.residentId === undefined ? { kind: 'session', id: agent.id } : { kind: 'resident', id: options.residentId }
       case 'ephemeral': return { kind: 'session', id: agent.id }
     }
@@ -424,7 +599,7 @@ export class EnvironmentBindings extends Service {
     const [verb = 'show', argument] = rawInput.trim().split(/\s+/u)
     const bound = this.bindings.get(agent)
     if (verb === 'show' || verb === '') {
-      const text = formatEnvironment(loggedBinding(agent.session))
+      const text = formatEnvironment(bound?.data)
       return { kind: 'success', text: text === '' ? 'No environment is bound; tools run in the ordinary Host world.' : text }
     }
     if (bound?.data.source === 'charter') {
@@ -448,6 +623,17 @@ export class EnvironmentBindings extends Service {
     }
     return { kind: 'error', text: 'Usage: /environment [show|bind <own|project|host|ephemeral>|release]' }
   }
+}
+
+/**
+ * Derive the opaque project owner id of a working directory, so a Host path never lands in a record or log.
+ * @param project - explicit project id or the Session working directory.
+ * @returns the id; an explicit id passes through unchanged.
+ * @throws EnvironmentError `ENVIRONMENT_INPUT_INVALID` when an explicit id equals the reserved Host world id.
+ */
+function projectOwnerId(project: string): string {
+  if (project === HOST_OWNER_ID) throw new EnvironmentError(`Project id '${HOST_OWNER_ID}' is reserved for the Host world.`, 'ENVIRONMENT_INPUT_INVALID')
+  return project.startsWith('/') || /^[A-Za-z]:[\\/]/u.test(project) ? createHash('sha256').update(project).digest('hex').slice(0, 32) : project
 }
 
 function workingDirectory(agent: Agent): string {

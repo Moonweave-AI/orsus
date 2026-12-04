@@ -10,8 +10,10 @@ import {
   EnvironmentBindingConfig,
   formatEnvironment,
   isEnvironmentBindingMode,
+  environmentBindingProjection,
   loggedBinding,
   type EnvironmentBoundData,
+  type EnvironmentBindingState,
   type EnvironmentChangedData,
 } from '../src/index.ts'
 import { createFakeHelperConnection, createFakeProvider, type FakeProviderHarness } from './support.ts'
@@ -38,14 +40,27 @@ function fakeAgent(id: string, options: { parent?: string; seeded?: boolean; sta
   return { agent, events, setStatus: (next) => { status = next } }
 }
 
+/** Folds the fake Session's events through the real projection definition. */
+function loggedFolded(session: Session): EnvironmentBindingState {
+  let state = environmentBindingProjection.init()
+  type ProjectedEvent = Parameters<typeof environmentBindingProjection.apply>[1]
+  for (const event of session.snapshotEvents()) state = environmentBindingProjection.apply(state, event as ProjectedEvent)
+  return state
+}
+
 describe('environment binding', () => {
   let ctx: Context
   let clock: FakeClock
   const agents = new Map<string, Agent>()
   const commands: { handler: (input: { agent: Agent; rawInput: string }) => unknown }[] = []
   const emitted: string[] = []
+  const mounts: string[] = []
   let docker: FakeProviderHarness
   let bindingFiber: Awaited<ReturnType<Context['plugin']>>
+
+  /** Switches of the fake preset composition and helper service that a test flips before mounting. */
+  const fakes = { presets: true, helper: true, composed: false, overlayFails: false }
+  const promptContexts: Array<{ text: (input: { agent?: Agent }) => string }> = []
 
   async function mount(mode: Parameters<typeof EnvironmentBindingConfig>[0] = {}): Promise<EnvironmentBindings> {
     await ctx.plugin(createEnvironmentPlugin({ clock, hostWorkspacePath: () => '/work' }), Config({ defaultImage: IMAGE, providers: ['docker'] }))
@@ -54,8 +69,30 @@ describe('environment binding', () => {
       connect: () => Promise.resolve({ kind: 'remote-helper', transport: 'exec-stdio', connection: createFakeHelperConnection(), close: () => Promise.resolve() }),
     })
     ctx.environments.registerProvider(docker.provider)
+    if (fakes.presets) {
+      ctx.provide('agentPresets', fakeOf<Context['agentPresets']>({
+        composedPreset: () => fakes.composed ? 'standard' : undefined,
+        overlay: (_ctx: Context, overlay: unknown) => {
+          if (fakes.overlayFails && overlay !== undefined) return Promise.reject(new Error('overlay refused'))
+          mounts.push(overlay === undefined ? 'overlay:clear' : 'overlay:set')
+          return Promise.resolve()
+        },
+      }))
+    }
+    if (fakes.helper) {
+      ctx.provide('remoteHelper', fakeOf<Context['remoteHelper']>({
+        registerConnection: (name: string) => { mounts.push(`register:${name}`); return () => { mounts.push(`unregister:${name}`); return Promise.resolve() } },
+      }))
+    }
+    ctx.provide('sessionProjections', fakeOf<Context['sessionProjections']>({
+      register: () => () => {},
+      stateOf: (session: Session) => loggedFolded(session),
+    }))
     ctx.provide('agents', { get: (id: SessionId) => agents.get(id) } as Context['agents'])
-    ctx.provide('systemPrompt', fakeOf<Context['systemPrompt']>({ getContextOrder: () => 126, context: () => () => {} }))
+    ctx.provide('systemPrompt', fakeOf<Context['systemPrompt']>({
+      getContextOrder: () => 126,
+      context: (definition: { text: (input: { agent?: Agent }) => string }) => { promptContexts.push(definition); return () => {} },
+    }))
     ctx.provide('commands', fakeOf<Context['commands']>({ register: (definition: { handler: (input: { agent: Agent; rawInput: string }) => unknown }) => { commands.push(definition); return () => {} } }))
     ctx.on('environment/bound', (_id, data) => { emitted.push(`bound:${data.mode}`) })
     ctx.on('environment/changed', (_id, data) => { emitted.push(`changed:${data.reason}`) })
@@ -75,6 +112,9 @@ describe('environment binding', () => {
     agents.clear()
     commands.length = 0
     emitted.length = 0
+    mounts.length = 0
+    promptContexts.length = 0
+    Object.assign(fakes, { presets: true, helper: true, composed: false, overlayFails: false })
   })
 
   afterEach(async () => {
@@ -91,9 +131,9 @@ describe('environment binding', () => {
     await created(agent)
     expect(events).toHaveLength(1)
     const data = events[0]?.data as EnvironmentBoundData
-    expect(data).toMatchObject({ mode: 'host', source: 'default', provider: 'host', isolation: 'same-world', workspacePath: '/work/project-a', display: 'unavailable', owner: { kind: 'project', id: 'host' } })
+    expect(data).toMatchObject({ mode: 'host', source: 'default', provider: 'host', isolation: 'same-world', workspacePath: '/work/project-a', display: 'unavailable', owner: { kind: 'project', id: '@host' } })
     expect(emitted).toEqual(['bound:host'])
-    expect(loggedBinding(agent.session)).toEqual(data)
+    expect(loggedBinding(ctx.sessionProjections, agent.session)?.current).toEqual(data)
     expect(formatEnvironment(data)).toContain('/work/project-a')
     expect(formatEnvironment(undefined)).toBe('')
     expect(bindings.current(agent)?.lease.active).toBe(true)
@@ -115,7 +155,7 @@ describe('environment binding', () => {
   it.each([
     ['own', { kind: 'session', id: 's1' }],
     ['ephemeral', { kind: 'session', id: 's1' }],
-    ['project', { kind: 'project', id: '/work/project-a' }],
+    ['project', { kind: 'project', id: expect.stringMatching(/^[0-9a-f]{32}$/u) }],
   ] as const)('binds %s mode to an isolated environment owned by %j', async (mode, owner) => {
     await mount({ mode })
     const { agent, events } = fakeAgent('s1')
@@ -170,7 +210,7 @@ describe('environment binding', () => {
     await ctx.waterfall('agent/pre-step', { agent, messages: [], turn: 1, step: 1, signal: new AbortController().signal }, () => Promise.resolve({ kind: 'enter', messages: [] }))
     expect(events).toHaveLength(2)
     expect(events[1]).toMatchObject({ type: 'environment/changed', data: { reason: 'command', previous: { mode: 'host' }, current: { mode: 'own' } } })
-    expect(loggedBinding(agent.session)).toMatchObject({ mode: 'own' })
+    expect(loggedBinding(ctx.sessionProjections, agent.session)?.current).toMatchObject({ mode: 'own' })
     expect(emitted).toEqual(['bound:host', 'changed:command'])
   })
 
@@ -297,6 +337,201 @@ describe('environment binding', () => {
     })
   })
 
+  describe('mounting the Agent tools', () => {
+    it('accepts a valid configured request', async () => {
+      await mount({ mode: 'own', request: { image: IMAGE, profile: 'isolated' } })
+      const { agent, events } = fakeAgent('s1')
+      await created(agent)
+      expect(events[0]?.data).toMatchObject({ mode: 'own', image: IMAGE })
+    })
+
+    it('shows the live binding in the runtime context', async () => {
+      const bindings = await mount({ mode: 'none' })
+      const { agent } = fakeAgent('s1')
+      const text = promptContexts[0]!.text
+      expect(text({})).toBe('')
+      expect(text({ agent })).toBe('')
+      await bindings.bind(agent, { mode: 'own' }, { source: 'command' })
+      expect(text({ agent })).toContain(`Your tools run in environment ${bindings.current(agent)!.data.environmentId}`)
+    })
+
+    it('mounts on bind and unmounts before the lease is released on release', async () => {
+      const bindings = await mount({ mode: 'none' })
+      const { agent } = fakeAgent('s1')
+      const binding = await bindings.bind(agent, { mode: 'own' }, { source: 'command' })
+      expect(binding.mounted).toBe(true)
+      expect(mounts).toEqual([`register:environment:${agent.id}`, 'overlay:set'])
+      await bindings.rebind(agent, undefined, { source: 'command' }, 'released')
+      expect(mounts.slice(2)).toEqual(['overlay:clear', `unregister:environment:${agent.id}`])
+      expect(binding.lease.active).toBe(false)
+    })
+
+    it('keeps Host providers for a host binding and clears an inherited overlay', async () => {
+      fakes.composed = true
+      const bindings = await mount({ mode: 'none' })
+      const binding = await bindings.bind(fakeAgent('s1').agent, { mode: 'host' }, { source: 'command' })
+      expect(binding.mounted).toBe(false)
+      expect(mounts).toEqual(['overlay:clear'])
+    })
+
+    it('does not touch the composition of a host binding without an inherited overlay', async () => {
+      const bindings = await mount({ mode: 'none' })
+      const binding = await bindings.bind(fakeAgent('s1').agent, { mode: 'host' }, { source: 'command' })
+      expect(binding.mounted).toBe(false)
+      expect(mounts).toEqual([])
+    })
+
+    it.each([
+      ['presets', 'no agent preset composition is mounted'],
+      ['helper', 'the remote-helper service is not mounted'],
+    ] as const)('refuses an isolated binding when %s are missing', async (missing, message) => {
+      fakes[missing] = false
+      const bindings = await mount({ mode: 'none' })
+      const { agent, events } = fakeAgent('s1')
+      await expect(bindings.bind(agent, { mode: 'ephemeral' }, { source: 'command' })).rejects.toMatchObject({ code: 'ENVIRONMENT_INVALID_STATE', message: expect.stringContaining(message) })
+      expect(events).toEqual([])
+      expect(ctx.environments.list().map(record => record.state)).toEqual(['destroyed'])
+    })
+
+    it('unregisters the connection and destroys the record when the overlay fails', async () => {
+      fakes.overlayFails = true
+      const bindings = await mount({ mode: 'none' })
+      const { agent, events } = fakeAgent('s1')
+      await expect(bindings.bind(agent, { mode: 'ephemeral' }, { source: 'command' })).rejects.toThrow('overlay refused')
+      expect(mounts).toEqual([`register:environment:${agent.id}`, `unregister:environment:${agent.id}`])
+      expect(events).toEqual([])
+      expect(ctx.environments.list().map(record => [record.state, ctx.environments.activeLeaseCount(record.id)])).toEqual([['destroyed', 0]])
+    })
+
+    it('logs a lease that cannot be released when the Agent ends', async () => {
+      const bindings = await mount({ mode: 'own' })
+      const warn = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => {})
+      const { agent } = fakeAgent('s1')
+      await created(agent)
+      bindings.current(agent)!.lease.release = () => Promise.reject(new Error('release refused'))
+      ctx.emit('agent/disposed', { agent })
+      await vi.waitFor(() => { expect(warn.mock.calls.flat().join(' ')).toContain('release refused') })
+    })
+
+    it('records no change when an unbound Agent fails to bind at the turn boundary', async () => {
+      const bindings = await mount({ mode: 'none' })
+      const { agent, events } = fakeAgent('s1')
+      ctx.environments.lease = () => Promise.reject(new Error('lease refused'))
+      await expect(bindings.rebind(agent, { mode: 'own' }, { source: 'command' }, 'command')).rejects.toThrow('lease refused')
+      expect(events).toEqual([])
+    })
+
+    it('does nothing when an unbound Agent is released', async () => {
+      const bindings = await mount({ mode: 'none' })
+      const { agent, events } = fakeAgent('s1')
+      await bindings.rebind(agent, undefined, { source: 'command' }, 'released')
+      expect(events).toEqual([])
+    })
+  })
+
+  describe('logged facts follow the live binding', () => {
+    it('logs a failure when the new binding cannot be acquired after the old one dropped', async () => {
+      const bindings = await mount({ mode: 'own' })
+      const { agent, events, setStatus } = fakeAgent('s1')
+      await created(agent)
+      const lease = ctx.environments.lease.bind(ctx.environments)
+      ctx.environments.lease = () => Promise.reject(new Error('lease refused'))
+      setStatus('running')
+      await bindings.rebind(agent, { mode: 'project', projectId: 'p1' }, { source: 'command' }, 'command')
+      await expect(ctx.waterfall('agent/pre-step', { agent, messages: [], turn: 1, step: 1, signal: new AbortController().signal }, () => Promise.resolve({ kind: 'enter', messages: [] }))).rejects.toThrow('lease refused')
+      ctx.environments.lease = lease
+      expect(events.map(event => event.type)).toEqual(['environment/bound', 'environment/changed'])
+      expect(events[1]?.data).toMatchObject({ reason: 'failed', previous: { mode: 'own' } })
+      expect(events[1]?.data).not.toHaveProperty('current')
+      expect(loggedBinding(ctx.sessionProjections, agent.session)).toEqual({ current: null, failed: true })
+      expect(bindings.current(agent)).toBeUndefined()
+      expect(mounts.at(-1)).toMatch(/^unregister:/u)
+    })
+
+    it('logs the Host world when a resumed Session had a binding and its charter section is gone', async () => {
+      const bindings = await mount({ mode: 'own' })
+      const first = fakeAgent('s1')
+      await created(first.agent)
+      const previous = first.events[0]?.data as EnvironmentBoundData
+      const resumed = fakeAgent('s2')
+      resumed.events.push({ type: 'environment/bound', data: previous })
+      bindings.decline(resumed.agent)
+      expect(resumed.events[1]).toEqual({ type: 'environment/changed', data: { reason: 'charter', previous } })
+      expect(loggedBinding(ctx.sessionProjections, resumed.agent.session)).toEqual({ current: null, failed: false })
+      bindings.decline(resumed.agent)
+      expect(resumed.events).toHaveLength(2)
+    })
+
+    it('logs the Host world when a resumed Session had a binding and no default binds it', async () => {
+      await mount({ mode: 'none' })
+      const first = fakeAgent('s1')
+      const bindings = ctx.environmentBindings
+      const bound = await bindings.bind(first.agent, { mode: 'own' }, { source: 'command' })
+      const resumed = fakeAgent('s2')
+      resumed.events.push({ type: 'environment/bound', data: bound.data })
+      await created(resumed.agent)
+      expect(resumed.events[1]).toEqual({ type: 'environment/changed', data: { reason: 'command', previous: bound.data } })
+    })
+  })
+
+  describe('ephemeral maintenance and failures', () => {
+    it('keeps the same ephemeral environment across maintenance', async () => {
+      const bindings = await mount({ mode: 'ephemeral' })
+      const { agent } = fakeAgent('s1')
+      await created(agent)
+      const id = bindings.current(agent)!.data.environmentId
+      const seen: string[] = []
+      await bindings.maintain(agent, { label: 'step', run: (env) => { seen.push(`${env}:${ctx.environments.get(env)?.state}`); return Promise.resolve() } })
+      expect(seen).toEqual([`${id}:running`])
+      expect(bindings.current(agent)?.data.environmentId).toBe(id)
+      expect(ctx.environments.get(id)?.state).toBe('running')
+      expect(docker.calls.remove).toEqual([])
+      expect(ctx.environments.list()).toHaveLength(1)
+    })
+
+    it('destroys the record it provisioned when the lease fails', async () => {
+      const bindings = await mount({ mode: 'none' })
+      ctx.environments.lease = () => Promise.reject(new Error('lease refused'))
+      const { agent, events } = fakeAgent('s1')
+      await expect(bindings.bind(agent, { mode: 'ephemeral' }, { source: 'command' })).rejects.toThrow('lease refused')
+      expect(ctx.environments.list().map(record => record.state)).toEqual(['destroyed'])
+      expect(events).toEqual([])
+    })
+
+    it('serializes concurrent binds and rebinds of one Agent without leaking a lease', async () => {
+      const bindings = await mount({ mode: 'none' })
+      const { agent } = fakeAgent('s1')
+      const results = await Promise.allSettled([
+        bindings.bind(agent, { mode: 'own' }, { source: 'command' }),
+        bindings.bind(agent, { mode: 'own' }, { source: 'command' }),
+      ])
+      expect(results.map(result => result.status)).toEqual(['fulfilled', 'rejected'])
+      const [environment] = ctx.environments.list()
+      expect(ctx.environments.activeLeaseCount(environment!.id)).toBe(1)
+      await Promise.all([
+        bindings.rebind(agent, { mode: 'project', projectId: 'p1' }, { source: 'command' }, 'command'),
+        bindings.rebind(agent, undefined, { source: 'command' }, 'released'),
+      ])
+      expect(bindings.current(agent)).toBeUndefined()
+      expect(ctx.environments.list().every(record => ctx.environments.activeLeaseCount(record.id) === 0)).toBe(true)
+    })
+  })
+
+  describe('configuration and owners', () => {
+    it('fails at load when the configured request is invalid', async () => {
+      await expect(mount({ mode: 'own', request: { bogus: true } as never })).rejects.toMatchObject({ code: 'ENVIRONMENT_INPUT_INVALID' })
+    })
+
+    it('keeps the Host owner apart from a project named host and hashes path-like project ids', async () => {
+      const bindings = await mount({ mode: 'none' })
+      const named = await bindings.bind(fakeAgent('s1').agent, { mode: 'project' }, { source: 'command', projectId: 'host' })
+      expect(named.data.owner).toEqual({ kind: 'project', id: 'host' })
+      await expect(bindings.bind(fakeAgent('s2').agent, { mode: 'project' }, { source: 'command', projectId: '@host' })).rejects.toMatchObject({ code: 'ENVIRONMENT_INPUT_INVALID' })
+      const hostBound = await bindings.bind(fakeAgent('s3').agent, { mode: 'host' }, { source: 'command' })
+      expect(hostBound.data.owner).toEqual({ kind: 'project', id: '@host' })
+    })
+  })
+
   describe('/environment', () => {
     async function run(agent: Agent, rawInput: string): Promise<{ kind: string; text: string }> {
       const handler = commands[0]?.handler
@@ -315,7 +550,7 @@ describe('environment binding', () => {
       expect((await run(agent, 'bind host')).text).toBe('Environment bound (host).')
       expect(events.map(event => event.type)).toEqual(['environment/bound', 'environment/changed'])
       expect((await run(agent, 'release')).text).toBe('Environment released.')
-      expect(loggedBinding(agent.session)).toBeUndefined()
+      expect(loggedBinding(ctx.sessionProjections, agent.session)?.current ?? undefined).toBeUndefined()
       expect((await run(agent, 'bogus')).kind).toBe('error')
     })
 

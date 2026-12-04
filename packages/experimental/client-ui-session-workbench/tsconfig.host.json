@@ -16,6 +16,9 @@
     "src/proxy.ts"
   ],
   "references": [
+    { "path": "../../session/session-projection" },
+    { "path": "../resident" },
+    { "path": "../../preset/agent-preset-registry" },
     { "path": "../../../vendor/cordis" },
     { "path": "../../client/connection/tsconfig.host.json" },
     { "path": "../../core/agent" },

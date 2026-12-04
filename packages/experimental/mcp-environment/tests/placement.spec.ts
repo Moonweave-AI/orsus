@@ -12,6 +12,7 @@ import {
 import type { SubprocessRuntime } from '@moonweaveai/dsh-subprocess'
 import type { z } from 'zod'
 import McpEnvironmentPlacement, { McpPlacementError } from '../src/index.ts'
+import { provideBindingServices } from '../../environment/tests/support.ts'
 
 const IMAGE = `cantilune/env-core@sha256:${'a'.repeat(64)}`
 const PROCESS_ID = 'a7b17d9c-5ebf-40d8-9e82-3d1ddae8517b'
@@ -85,6 +86,7 @@ describe('McpEnvironmentPlacement', () => {
     ctx.provide('agents', { get: (id: SessionId) => agents.get(id) } as Context['agents'])
     ctx.provide('systemPrompt', fakeOf<Context['systemPrompt']>({ getContextOrder: () => 126, context: () => () => {} }))
     ctx.provide('commands', fakeOf<Context['commands']>({ register: () => () => {} }))
+    provideBindingServices(ctx, { remoteHelper: false })
     await ctx.plugin(EnvironmentBindings, EnvironmentBindingConfig({ mode: 'none' }))
     await ctx.plugin(McpEnvironmentPlacement)
   }
@@ -108,7 +110,7 @@ describe('McpEnvironmentPlacement', () => {
     const agent = await bound('s1', 'own')
     const target = await ctx.mcpPlacement.open({ owner: agent, serverName: 'files', signal: new AbortController().signal })
     expect(target.workspace).toBe('/workspace')
-    expect(ctx.remoteHelper.listConnections()).toHaveLength(1)
+    expect(ctx.remoteHelper.listConnections()).toHaveLength(2)
     const process = target.subprocess.spawn({
       argv: ['server'], cwd: '/workspace', graceMs: 20, env: {}, stdio: { stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' },
     })
@@ -119,7 +121,7 @@ describe('McpEnvironmentPlacement', () => {
     await target.close()
     expect(helper.calls).toContain('process.terminate')
     await process.done
-    expect(ctx.remoteHelper.listConnections()).toEqual([])
+    expect(ctx.remoteHelper.listConnections()).toEqual([`environment:${agent.id}`])
     expect(ctx.environments.activeLeaseCount(ctx.environments.list()[0]!.id)).toBe(1)
   })
 
@@ -164,7 +166,7 @@ describe('McpEnvironmentPlacement', () => {
     await mount({ helper: fakeHelper({ failAfterReads: 1 }) })
     const agent = await bound('s1', 'own')
     await expect(ctx.mcpPlacement.open({ owner: agent, serverName: 'files', signal: new AbortController().signal })).rejects.toThrow('helper refused')
-    expect(ctx.remoteHelper.listConnections()).toEqual([])
+    expect(ctx.remoteHelper.listConnections()).toEqual([`environment:${agent.id}`])
     expect(ctx.environments.activeLeaseCount(ctx.environments.list()[0]!.id)).toBe(1)
   })
 

@@ -35,6 +35,9 @@ export function EnvironmentContext(props: EnvironmentContextProps): ReactNode {
   if (state.status === 'error') {
     return <div className={css.contextLine} data-tone="warning" role="status" data-workbench-environment="unreachable">{t('terminal.environment.unreachable')}</div>
   }
+  if (state.status === 'not-running') {
+    return <div className={css.contextLine} data-tone="warning" role="status" data-workbench-environment="not-running">{t('terminal.environment.notRunning')}</div>
+  }
   if (state.status !== 'environment') return null
   const { environment } = state
   const inside = environment.terminal === 'environment'

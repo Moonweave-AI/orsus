@@ -71,13 +71,24 @@ interface Setup {
   readonly release: () => void
 }
 
-async function setup(options: { bound?: 'remote' | 'host' | 'none'; agentSubprocess?: boolean; leaseEnded?: boolean; noSubprocess?: boolean } = {}): Promise<Setup> {
+interface SetupOptions {
+  bound?: 'remote' | 'host' | 'none'
+  agentSubprocess?: boolean
+  unmounted?: boolean
+  leaseEnded?: boolean
+  noSubprocess?: boolean
+  /** Folded environment binding of the dormant Session `dormant`, from its log. */
+  logged?: { current: { isolation: string } | null; failed: boolean }
+  /** Charter `environment` section of the resident bound to the dormant Session. */
+  charter?: { mode: string } | 'none'
+}
+
+async function setup(options: SetupOptions = {}): Promise<Setup> {
   const files = new Map([['/workspace/a.txt', 'alpha'], ['/workspace/src/b.ts', 'beta'], ['/workspace/big.bin', 'x']])
   const connection = fakeConnection(memoryHelper(files))
   const ctx = new Context()
   const root = ctx
-  const agentCtx = { get: (name: 'subprocess' | 'agents'): object | undefined => name === 'subprocess' && options.agentSubprocess === true ? new RemoteSub() : root.get(name) }
-  const agent = { ctx: agentCtx }
+  const agent = { ctx: root }
   const lease = {
     active: options.leaseEnded !== true,
     connection: options.bound === 'host'
@@ -85,6 +96,7 @@ async function setup(options: { bound?: 'remote' | 'host' | 'none'; agentSubproc
       : { kind: 'remote-helper', transport: 'exec-stdio', connection, close: async () => {} },
   }
   const binding = {
+    mounted: options.unmounted !== true,
     lease,
     data: { environmentId: 'env-1', provider: 'docker', os: 'linux', workspacePath: WORKSPACE },
   }
@@ -96,12 +108,37 @@ async function setup(options: { bound?: 'remote' | 'host' | 'none'; agentSubproc
     constructor(ctx: Context) { super(ctx, 'environmentBindings') }
     current() { return options.bound === 'none' ? undefined : binding }
   }
+  class AgentPresets extends Service {
+    constructor(ctx: Context) { super(ctx, 'agentPresets') }
+    serviceFor(_agent: unknown, name: string) { return name === 'subprocess' && options.agentSubprocess === true ? new RemoteSub() : undefined }
+  }
+  class Sessions extends Service {
+    constructor(ctx: Context) { super(ctx, 'sessions') }
+    get(id: string) { return id === 'dormant' ? { id } : undefined }
+  }
+  class Projections extends Service {
+    constructor(ctx: Context) { super(ctx, 'sessionProjections') }
+    stateOf() { return options.logged ?? { current: null, failed: false } }
+  }
+  class ResidentBindings extends Service {
+    constructor(ctx: Context) { super(ctx, 'residentBindings') }
+    boundResidentId(id: string) { return id === 'dormant' && options.charter !== undefined ? 'resident-1' : undefined }
+  }
+  class Residents extends Service {
+    constructor(ctx: Context) { super(ctx, 'residents') }
+    get() { return { charter: { environment: options.charter === 'none' ? undefined : options.charter } } }
+  }
   class Sub extends Service {
     constructor(ctx: Context) { super(ctx, 'subprocess') }
   }
   const fibers = [
     await ctx.plugin(Agents),
     await ctx.plugin(Bindings),
+    await ctx.plugin(AgentPresets),
+    await ctx.plugin(Sessions),
+    await ctx.plugin(Projections),
+    await ctx.plugin(ResidentBindings),
+    await ctx.plugin(Residents),
     ...(options.noSubprocess === true ? [] : [await ctx.plugin(Sub)]),
   ]
   return { ctx, files, release: () => { for (const fiber of fibers.reverse()) void fiber.dispose() } }
@@ -109,7 +146,7 @@ async function setup(options: { bound?: 'remote' | 'host' | 'none'; agentSubproc
 
 const live: Setup[] = []
 afterEach(() => { while (live.length > 0) live.pop()?.release() })
-async function open(options?: Parameters<typeof setup>[0]): Promise<Setup> {
+async function open(options?: SetupOptions): Promise<Setup> {
   const made = await setup(options)
   live.push(made)
   return made
@@ -125,6 +162,11 @@ describe('resolveSessionWorld', () => {
     expect(resolveSessionWorld(mounted.ctx, 'live')).toMatchObject({ facts: { terminal: 'environment' } })
   })
 
+  it('reports a binding whose providers are not mounted as running terminals on the Host', async () => {
+    const { ctx } = await open({ agentSubprocess: true, unmounted: true })
+    expect(resolveSessionWorld(ctx, 'live')).toMatchObject({ facts: { terminal: 'host' } })
+  })
+
   it('treats a missing subprocess provider on both sides as the Host world for terminals', async () => {
     const { ctx } = await open({ noSubprocess: true })
     expect(resolveSessionWorld(ctx, 'live')).toMatchObject({ facts: { terminal: 'host' } })
@@ -134,6 +176,31 @@ describe('resolveSessionWorld', () => {
     const { ctx } = await open({ bound: 'host' })
     expect(resolveSessionWorld(ctx, 'live')).toEqual({ kind: 'host' })
     expect(resolveSessionWorld((await open({ bound: 'none' })).ctx, 'live')).toEqual({ kind: 'host' })
+    expect(resolveSessionWorld(ctx, 'dormant')).toEqual({ kind: 'host' })
+  })
+
+  it.each([
+    ['a logged isolated binding', { logged: { current: { isolation: 'container' }, failed: false } }],
+    ['a logged failed binding', { logged: { current: null, failed: true } }],
+    ['a resident charter with an isolated environment', { charter: { mode: 'own' } }],
+  ] satisfies Array<[string, SetupOptions]>)('never resolves a Session without a live Agent to the Host for %s', async (_name, options) => {
+    const { ctx } = await open(options)
+    expect(resolveSessionWorld(ctx, 'dormant')).toEqual({ kind: 'unavailable', reason: 'the Session environment is not running' })
+  })
+
+  it('never resolves a Session with a live Agent but no live binding to the Host when its log is isolated', async () => {
+    const { ctx } = await open({ bound: 'none', logged: { current: { isolation: 'container' }, failed: false } })
+    expect(resolveSessionWorld(ctx, 'live')).toMatchObject({ kind: 'host' })
+    expect(resolveSessionWorld(ctx, 'dormant')).toMatchObject({ kind: 'unavailable' })
+  })
+
+  it.each([
+    ['a logged Host binding', { logged: { current: { isolation: 'same-world' }, failed: false } }],
+    ['a released log', { logged: { current: null, failed: false } }],
+    ['a Host charter', { charter: { mode: 'host' } }],
+    ['a charter without an environment', { charter: 'none' }],
+  ] satisfies Array<[string, SetupOptions]>)('keeps a Session with %s on the Host', async (_name, options) => {
+    const { ctx } = await open(options)
     expect(resolveSessionWorld(ctx, 'dormant')).toEqual({ kind: 'host' })
   })
 
@@ -151,6 +218,10 @@ describe('environment routes', () => {
     expect(handleWorkbenchEnvironment(get('/e', ''), ctx).status).toBe(400)
     const ended = await open({ leaseEnded: true })
     expect(handleWorkbenchEnvironment(get('/e', 'sessionId=live'), ended.ctx).status).toBe(503)
+    const stopped = await open({ charter: { mode: 'own' } })
+    const answer = handleWorkbenchEnvironment(get('/e', 'sessionId=dormant'), stopped.ctx)
+    expect(answer.status).toBe(503)
+    expect(await answer.json()).toEqual({ ok: false, error: 'the Session environment is not running', code: 'environment-not-running' })
   })
 
   it('lists and reads files inside the workspace', async () => {
@@ -192,6 +263,13 @@ describe('environment writes through /api/workbench.file', () => {
     const again = await handleWorkbenchFile(post({ sessionId: 'live', op: 'create', path: 'c.txt', content: '' }), ctx)
     expect(again.status).toBe(409)
     expect(JSON.stringify(await again.json())).not.toContain('/secret')
+  })
+
+  it.each(['write', 'create', 'mkdir', 'delete'] as const)('refuses %s for a Session whose environment is not running without reaching Host files', async (op) => {
+    const { ctx } = await open({ charter: { mode: 'own' } })
+    const response = await handleWorkbenchFile(post({ sessionId: 'dormant', op, path: 'a.txt', content: 'z' }), ctx)
+    expect(response.status).toBe(503)
+    expect(await response.json()).toEqual({ ok: false, error: 'the Session environment is not running' })
   })
 
   it('sends a Host-world Session to the Host route, which has no workspace here', async () => {

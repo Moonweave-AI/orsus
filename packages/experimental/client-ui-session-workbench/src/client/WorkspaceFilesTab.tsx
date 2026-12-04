@@ -101,7 +101,9 @@ export function WorkspaceFilesTab(props: WorkspaceFilesTabProps): ReactNode {
   const environment = environmentState.status === 'environment' ? environmentState.environment : undefined
   // Nothing is listed until the lookup answers, so a bound Session never flashes Host files.
   const lookupReady = environmentState.status === 'host' || environment !== undefined
-  const lookupError = environmentState.status === 'error' ? (environmentState.message || t('files.error.environment')) : null
+  const lookupError = environmentState.status === 'not-running'
+    ? t('files.error.environmentNotRunning')
+    : environmentState.status === 'error' ? (environmentState.message || t('files.error.environment')) : null
   const worldKey = environment !== undefined ? environment.environmentId : environmentState.status === 'host' ? 'host' : undefined
   const previousWorld = useRef<string | undefined>(undefined)
   const canMakeFolders = environment === undefined || environment.capabilities.mkdir
@@ -303,9 +305,11 @@ export function WorkspaceFilesTab(props: WorkspaceFilesTabProps): ReactNode {
     <div className={css.tabShell} data-workbench-files="">
       <div className={css.toolbar}>
         <div className={css.toolbarGroup}>
-          <span className={css.branchPill} data-workbench-files-root={environment === undefined ? 'host' : 'environment'}>
-            {environment === undefined ? t('files.rootLabel') : t('files.environmentRoot', { provider: environment.provider, path: environment.workspacePath })}
-          </span>
+          {lookupReady && (
+            <span className={css.branchPill} data-workbench-files-root={environment === undefined ? 'host' : 'environment'}>
+              {environment === undefined ? t('files.rootLabel') : t('files.environmentRoot', { provider: environment.provider, path: environment.workspacePath })}
+            </span>
+          )}
         </div>
         <div className={css.toolbarGroup}>
           <button

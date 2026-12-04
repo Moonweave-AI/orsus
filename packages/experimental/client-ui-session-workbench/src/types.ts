@@ -42,7 +42,7 @@ export interface WorkbenchEnvironment {
 /** JSON response body for `GET /api/workbench.environment`; `environment` is `null` for a Session in the Host world. */
 export type WorkbenchEnvironmentResponse =
   | { readonly ok: true; readonly environment: WorkbenchEnvironment | null }
-  | { readonly ok: false; readonly error: string }
+  | { readonly ok: false; readonly error: string; readonly code?: 'environment-not-running' }
 
 /** One directory child returned by `GET /api/workbench.environment.list`. */
 export interface WorkbenchEnvironmentEntry {

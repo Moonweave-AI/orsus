@@ -11,7 +11,7 @@ import type { EgressService } from '@moonweaveai/dsh-experimental-environment-eg
 import type { Session, SessionId } from '@moonweaveai/dsh-session'
 import SystemPrompt from '@moonweaveai/dsh-system-prompt'
 import ToolRuntime, { type ToolDefinition, type ToolRunContext } from '@moonweaveai/dsh-tools'
-import { createFakeProvider, type FakeProviderHarness } from '../../environment/tests/support.ts'
+import { createFakeProvider, provideBindingServices, type FakeProviderHarness } from '../../environment/tests/support.ts'
 import * as plugin from '../src/index.ts'
 
 export const IMAGE = `cantilune/env-core@sha256:${'a'.repeat(64)}`
@@ -63,6 +63,7 @@ export async function boot(options: { config?: Partial<plugin.Config>; mount?: b
   ctx.environments.registerProvider(docker.provider)
   const agents = new Map<string, Agent>()
   ctx.provide('agents', fakeOf<Context['agents']>({ get: (id: SessionId) => agents.get(id) }))
+  provideBindingServices(ctx)
   const mode: BindingConfigType['mode'] = 'none'
   await ctx.plugin(EnvironmentBindings, EnvironmentBindingConfig({ mode }))
   if (options.mount !== false) await ctx.plugin(plugin, plugin.Config(options.config ?? {}))

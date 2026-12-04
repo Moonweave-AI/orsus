@@ -83,8 +83,11 @@ export interface EnvironmentBoundData extends EnvironmentFacts {
   readonly owner: EnvironmentOwner
 }
 
-/** Why a binding changed after it was logged. */
-export type EnvironmentChangeReason = 'command' | 'charter' | 'released'
+/**
+ * Why a binding changed after it was logged. `failed` records that the Agent lost its binding because leasing or
+ * mounting the next environment failed, so the Agent's tools no longer run in any environment.
+ */
+export type EnvironmentChangeReason = 'command' | 'charter' | 'released' | 'failed'
 
 /** Payload of the `environment/changed` Session event. */
 export interface EnvironmentChangedData {
@@ -92,6 +95,14 @@ export interface EnvironmentChangedData {
   readonly reason: EnvironmentChangeReason
   /** Binding that ended at this turn boundary. */
   readonly previous: EnvironmentBoundData
-  /** Binding that applies from now on; absent when the Agent returned to its ordinary Host world. */
+  /** Binding that applies from now on; absent when the Agent returned to its ordinary Host world or lost its binding. */
   readonly current?: EnvironmentBoundData | undefined
+}
+
+/** Latest binding facts of a Session, folded from its `environment/bound` and `environment/changed` records. */
+export interface EnvironmentBindingState {
+  /** Facts of the newest binding; null once the Session was released or lost its binding. */
+  readonly current: EnvironmentBoundData | null
+  /** True when the newest record is a change with reason `failed`, so no environment backs the Session. */
+  readonly failed: boolean
 }

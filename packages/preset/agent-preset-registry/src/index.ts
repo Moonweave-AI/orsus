@@ -37,6 +37,10 @@ interface Generation {
   users: number
   retired: boolean
   readonly lockSelection: boolean
+  /** The declaration this revision was composed from; an overlay wraps its rows. */
+  readonly source: Definition
+  /** The revision an overlay generation wraps; it holds one use of it until collected. */
+  base?: Generation
 }
 interface Definition {
   config: PresetDefinition
@@ -52,6 +56,14 @@ interface Binding {
   generation: Generation
 }
 
+/** Rows added around an Agent's preset rows, with the services they publish isolated for that Agent alone. */
+export interface PresetOverlay {
+  /** Service names isolated in the Agent's realm; the overlay rows publish them and the Agent's tool rows consume them. */
+  readonly isolate: readonly string[]
+  /** Plugin rows mounted ahead of the preset rows in the same isolated realm. */
+  readonly rows: PresetDefinition['plugins']
+}
+
 /** Registry of YAML-declared presets and the revisions live Agents retain. */
 export class AgentPresetRegistry extends TypertRemoteService {
   static inject = ['loader', 'sessionProjections']
@@ -64,6 +76,7 @@ export class AgentPresetRegistry extends TypertRemoteService {
   private readonly definitions = new Map<string, Definition>()
   private readonly generations = new Map<ScopeKey, Generation>()
   private readonly bindings = new WeakMap<ScopeKey, Binding>()
+  private readonly overlays = new WeakMap<ScopeKey, PresetOverlay>()
   private readonly switches = new Map<string, Promise<unknown>>()
   private readonly managed = new Map<string, { preset: ManagedAgentPreset; dispose: () => Promise<void> }>()
   private managedSnapshot: readonly ManagedAgentPreset[] | undefined
@@ -149,7 +162,9 @@ export class AgentPresetRegistry extends TypertRemoteService {
           order: child.systemPrompt.getSectionOrder('DEPLOYMENT_PERSONA_SUFFIX'), interpolate: false }))
       })
       const mount = await mountPreset(context, record.config.id, record.config.plugins)
-      const generation: Generation = { scope, key, mount, users: 0, retired: false, lockSelection: record.config.lockSelection === true }
+      const generation: Generation = {
+        scope, key, mount, users: 0, retired: false, lockSelection: record.config.lockSelection === true, source: record,
+      }
       context.effect(() => {
         this.generations.set(key, generation)
         return () => { this.generations.delete(key) }
@@ -190,6 +205,11 @@ export class AgentPresetRegistry extends TypertRemoteService {
     if (!generation.retired || generation.users !== 0) return
     this.generations.delete(generation.key)
     await generation.scope.dispose()
+    const { base } = generation
+    if (base !== undefined) {
+      base.users--
+      await this.collect(base)
+    }
   }
 
   private generationFor(ctx: Context): Generation | undefined {
@@ -304,19 +324,56 @@ export class AgentPresetRegistry extends TypertRemoteService {
     }
   }
 
-  private async bind(ctx: Context, generation: Generation): Promise<void> {
+  private async bind(ctx: Context, requested: Generation): Promise<void> {
     const key = scopeOf(ctx)
     if (key === undefined) throw new Error('Agent preset binding requires a scoped context')
+    const overlay = this.overlays.get(key)
+    const generation = overlay === undefined ? requested : await this.overlaid(requested, overlay)
     const binding = this.bindings.get(key)
     if (binding?.generation === generation) return
-    if (binding !== undefined) {
-      binding.parent.rebind(generation.key)
-      const old = binding.generation
-      generation.users++
-      binding.generation = generation
-      old.users--
-      await this.collect(old)
-    } else this.join(ctx, key, generation)
+    try {
+      if (binding !== undefined) {
+        binding.parent.rebind(generation.key)
+        const old = binding.generation
+        generation.users++
+        binding.generation = generation
+        old.users--
+        await this.collect(old)
+      } else this.join(ctx, key, generation)
+    } finally {
+      await this.collect(generation)
+    }
+  }
+
+  /**
+   * Compose `base` again with an overlay group around its rows.
+   * @param base - the revision whose declaration supplies the Agent's own rows.
+   * @param overlay - rows and isolated services of this Agent.
+   * @returns an unretained-by-anyone generation that holds one use of `base`; the caller binds it.
+   */
+  private async overlaid(base: Generation, overlay: PresetOverlay): Promise<Generation> {
+    const parent = base.base ?? base
+    const { source } = parent
+    const group = { name: 'cordis:group', group: true, isolate: Object.fromEntries(overlay.isolate.map(name => [name, true as const])),
+      config: [...overlay.rows, ...source.config.plugins] }
+    const record: Definition = { config: { ...source.config, plugins: [group] }, context: source.context,
+      ready: Promise.resolve(), ...source.instructions === undefined ? {} : { instructions: source.instructions } }
+    record.ready = this.activate(record)
+    const problem = await this.diagnostic(record)
+    const mounted = record.generation
+    if (mounted === undefined) {
+      // A failed activation always records the failure that `diagnostic` returns.
+      const reason = problem as string
+      throw new RemoteError('agent-preset/invalid', reason, { agentPreset: source.config.id, reason })
+    }
+    mounted.retired = true
+    if (problem !== undefined) {
+      await this.collect(mounted)
+      throw new RemoteError('agent-preset/invalid', problem, { agentPreset: source.config.id, reason: problem })
+    }
+    mounted.base = parent
+    parent.users++
+    return mounted
   }
 
   private join(ctx: Context, key: ScopeKey, generation: Generation): void {
@@ -379,6 +436,41 @@ export class AgentPresetRegistry extends TypertRemoteService {
       await this.bind(ctx, generation)
       return { id }
     } finally { await this.collect(generation) }
+  }
+
+  /**
+   * Wrap the rows of an Agent's composition with isolated service rows, or restore the unwrapped composition.
+   * The overlay stays with the Agent: a later {@link AgentPresetRegistry.mount} or
+   * {@link AgentPresetRegistry.mountSelection} composes its rows inside it, until the overlay is cleared. Tools the
+   * Agent's preset rows register shadow the global ones and resolve the overlay's services; tools the preset does not
+   * declare keep using the services of the Host.
+   * @param ctx - Agent context with a mounted preset.
+   * @param overlay - rows and isolated service names, or undefined to drop the Agent's overlay.
+   * @throws RemoteError `agent-preset/invalid` when the overlay rows do not mount; the previous composition stays.
+   * @throws Error when the Agent has no preset composition.
+   */
+  async overlay(ctx: Context, overlay: PresetOverlay | undefined): Promise<void> {
+    const key = scopeOf(ctx)
+    const current = this.generationFor(ctx)
+    if (key === undefined || current === undefined) throw new Error('Agent overlay requires a mounted preset composition')
+    const previous = this.overlays.get(key)
+    if (isDeepStrictEqual(previous, overlay)) return
+    if (overlay === undefined) this.overlays.delete(key)
+    else this.overlays.set(key, overlay)
+    const base = current.base ?? current
+    base.users++
+    try {
+      await this.bind(ctx, base)
+    } catch (error) {
+      if (previous === undefined) this.overlays.delete(key)
+      else this.overlays.set(key, previous)
+      throw error
+    } finally {
+      base.users--
+      await this.collect(base)
+    }
+    try { this.owner.emit('tools/change') }
+    catch (error) { this.owner.logger.warn(`Preset tools observer: ${String(error)}`) }
   }
 
   /** Join a child to the exact revision retained by its parent.

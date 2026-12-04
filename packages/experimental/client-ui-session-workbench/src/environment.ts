@@ -9,6 +9,7 @@
 import { posix } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-agent'
+import type {} from '@moonweaveai/dsh-experimental-environment'
 import type {} from '@moonweaveai/dsh-experimental-environment/binding'
 import {
   entriesSchema,
@@ -19,6 +20,9 @@ import {
   type RemoteHelperConnection as HelperConnection,
 } from '@moonweaveai/dsh-remote-helper'
 import type {} from '@moonweaveai/dsh-subprocess'
+import type {} from '@moonweaveai/dsh-agent-preset-registry'
+import type {} from '@moonweaveai/dsh-experimental-resident'
+import type {} from '@moonweaveai/dsh-session-projection'
 import { z } from 'zod'
 import type { SessionId } from '@moonweaveai/dsh-session/types'
 import type {
@@ -165,28 +169,40 @@ export type SessionWorld =
   | { readonly kind: 'environment'; readonly facts: WorkbenchEnvironment; readonly workspace: EnvironmentWorkspace }
   | { readonly kind: 'unavailable'; readonly reason: string }
 
+const NOT_RUNNING = 'the Session environment is not running'
+const NOT_RUNNING_CODE = 'environment-not-running'
+
 /**
- * Whether two service handles come from the same provider class. Cordis hands out a distinct handle per
- * context, so identity of the handles cannot tell whether the Agent's realm replaced the provider.
+ * Whether the Session's log or its resident's charter says its tools belong in an isolated environment.
+ * A Session that has no live Agent or no live binding must never fall back to the Host world when it does.
  */
-function sameProviderClass(left: object | undefined, right: object | undefined): boolean {
-  if (left === undefined || right === undefined) return left === right
-  return Object.getPrototypeOf(left) === Object.getPrototypeOf(right)
+function belongsToEnvironment(ctx: Context, sessionId: SessionId): boolean {
+  const session = ctx.get('sessions')?.get(sessionId)
+  const logged = session === undefined ? undefined : ctx.get('sessionProjections')?.stateOf(session, 'environmentBinding')
+  if (logged !== undefined && (logged.failed || (logged.current !== null && logged.current.isolation !== 'same-world'))) return true
+  const residentId = ctx.get('residentBindings')?.boundResidentId(sessionId)
+  const section = residentId === undefined ? undefined : ctx.get('residents')?.get(residentId)?.charter.environment
+  return section !== undefined && section.mode !== 'host'
 }
 
 /**
  * Decide which world a Session's workbench reads. Only a live Agent bound to an isolated environment
- * leaves the Host world; a bound Agent whose lease is no longer active is `unavailable`, never Host.
+ * leaves the Host world. A Session that belongs to an isolated environment according to its log or its resident's
+ * charter, but has no live Agent, no live binding, or an ended lease, is `unavailable`, never Host.
  * @param ctx - Host Cordis context.
  * @param sessionId - Session identifier received from the client.
  * @returns the Host world, the bound environment, or the reason the bound environment cannot be read.
  */
 export function resolveSessionWorld(ctx: Context, sessionId: string): SessionWorld {
-  const agent = ctx.get('agents')?.get(sessionId as SessionId)
+  const id = sessionId as SessionId
+  const agent = ctx.get('agents')?.get(id)
   const binding = agent === undefined ? undefined : ctx.get('environmentBindings')?.current(agent)
-  if (agent === undefined || binding === undefined || binding.lease.connection.kind === 'host') return { kind: 'host' }
+  if (agent === undefined || binding === undefined) {
+    return belongsToEnvironment(ctx, id) ? { kind: 'unavailable', reason: NOT_RUNNING } : { kind: 'host' }
+  }
   const { connection } = binding.lease
-  if (!binding.lease.active) return { kind: 'unavailable', reason: 'the Session environment is not running' }
+  if (connection.kind === 'host') return { kind: 'host' }
+  if (!binding.lease.active) return { kind: 'unavailable', reason: NOT_RUNNING }
   const { data } = binding
   return {
     kind: 'environment',
@@ -196,7 +212,7 @@ export function resolveSessionWorld(ctx: Context, sessionId: string): SessionWor
       provider: data.provider,
       os: data.os,
       workspacePath: data.workspacePath,
-      terminal: sameProviderClass(agent.ctx.get('subprocess'), ctx.get('subprocess')) ? 'host' : 'environment',
+      terminal: binding.mounted && ctx.get('agentPresets')?.serviceFor(agent, 'subprocess') !== undefined ? 'environment' : 'host',
       capabilities: { write: true, mkdir: false, delete: false },
     },
   }
@@ -230,7 +246,7 @@ export function handleWorkbenchEnvironment(request: Request, ctx: Context): Resp
   const sessionId = queryOf(request).get('sessionId') ?? ''
   if (sessionId.length === 0) return json({ ok: false, error: 'sessionId is required' }, 400)
   const world = resolveSessionWorld(ctx, sessionId)
-  if (world.kind === 'unavailable') return json({ ok: false, error: world.reason }, 503)
+  if (world.kind === 'unavailable') return json({ ok: false, error: world.reason, code: NOT_RUNNING_CODE }, 503)
   return json({ ok: true, environment: world.kind === 'environment' ? world.facts : null })
 }
 

@@ -39,6 +39,7 @@
     "apps/web/tests/space-document-editing.e2e.ts",
     "apps/web/tests/team-navigation.e2e.ts",
     "apps/web/tests/org-remotes.e2e.ts",
+    "apps/web/tests/environment-files.e2e.ts",
     "apps/web/tests/channel-duty.e2e.ts",
     "apps/web/tests/knowledge-membership.e2e.ts",
     "apps/web/tests/channel-attachment.ts",

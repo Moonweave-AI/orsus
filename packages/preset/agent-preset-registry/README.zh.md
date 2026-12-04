@@ -13,6 +13,8 @@ kind: "package-reference"
 
 常驻智能体可以隔离挂载其预设中选定的模块。保留模块沿用原始配置，绑定随智能体一起释放。
 
+`overlay(ctx, { isolate, rows })` 在单个智能体的预设行之前，于隔离组内组合额外的行，使 `fs` 或 `subprocess` 等服务仅对该智能体解析为叠加行；`overlay(ctx, undefined)` 恢复预设组合。叠加后的世代持有共享修订的一次使用，直到被回收；叠加失败时保留之前的叠加。
+
 ## 目录
 
 - [使用此包](#use-this-package)

@@ -5,6 +5,7 @@ import type { Agent } from '@moonweaveai/dsh-agent'
 import type { SessionId } from '@moonweaveai/dsh-session'
 import type {} from '@moonweaveai/dsh-sandbox-policy'
 import type {} from '@moonweaveai/dsh-working-directory'
+import type {} from '@moonweaveai/dsh-agent-preset-registry'
 import { Remote, RemoteError, TypertRemoteService, type RemoteStream } from '@moonweaveai/dsh-typert-protocol'
 import { discoverShells, resolveShell } from './shells.ts'
 import { BrowserTerminal } from './terminal.ts'
@@ -302,7 +303,8 @@ export class TerminalController extends TypertRemoteService {
 
   private execution(agent: Agent): { subprocess: Context['subprocess']; sandboxPolicy: Context['sandboxPolicy']; workingDirectory: Context['workingDirectory'] } {
     // The Agent context selects execution providers but does not inject consumer services.
-    const subprocess = agent.ctx.get('subprocess')
+    // An Agent bound to an environment has its own subprocess provider in its preset realm.
+    const subprocess = agent.ctx.get('agentPresets')?.serviceFor(agent, 'subprocess') ?? agent.ctx.get('subprocess')
     const sandboxPolicy = agent.ctx.get('sandboxPolicy')
     if (subprocess === undefined || sandboxPolicy === undefined) throw new Error('The Session execution environment requires subprocess and sandbox policy providers')
     const workingDirectory = agent.ctx.get('workingDirectory')
