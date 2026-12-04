@@ -338,14 +338,13 @@
   "S1-9": {
    "branch": "s2/S1/S1-9",
    "merged": "2026-12-04"
-  }
- },
- "inProgress": {
+  },
   "S6-1": {
    "branch": "s2/S6/S6-1",
-   "started": "2026-12-03"
+   "merged": "2026-12-04"
   }
  },
+ "inProgress": {},
  "parked": {
   "S0-5": {
    "condition": "owner decision",
