@@ -84,6 +84,35 @@ describe('Engine API requests', () => {
   })
 })
 
+describe('API version negotiation', () => {
+  it('speaks the Engine\'s own newest version when none is configured and reads it once', async () => {
+    const negotiating = new EngineClient({ socketPath: engine.socketPath, apiVersion: '', requestTimeoutMs: 1000 })
+    await negotiating.info()
+    await negotiating.listOwned('p')
+    const versioned = engine.requests.filter(request => request.prefix !== '')
+    expect(versioned.length).toBeGreaterThan(0)
+    expect(new Set(versioned.map(request => request.prefix))).toEqual(new Set(['/v1.46']))
+    expect(engine.requests.filter(request => request.path === '/version')).toEqual([expect.objectContaining({ prefix: '' })])
+  })
+
+  it('keeps a configured version and reads `/version` without a prefix', async () => {
+    await client.info()
+    await client.version()
+    expect(engine.requests.map(request => `${request.path}${request.prefix}`)).toEqual(['/info/v1.41', '/version'])
+  })
+
+  it('negotiates the exec start request too and retries after a failed negotiation', async () => {
+    const negotiating = new EngineClient({ socketPath: engine.socketPath, apiVersion: '', requestTimeoutMs: 1000 })
+    engine.rules.push({ match: request => request.path === '/version', status: 500 })
+    expect((await failure(negotiating.info())).kind).toBe('api')
+    engine.rules.length = 0
+    await client.createContainer('c', {}, '')
+    const session = await negotiating.openExecSession('c', ['h'], {}, new AbortController().signal)
+    await session.terminate()
+    expect(engine.requests.filter(request => request.path.endsWith('/start')).map(request => request.prefix)).toEqual(['/v1.46'])
+  })
+})
+
 describe('images, networks, and volumes', () => {
   it('pulls only what is absent and passes the platform', async () => {
     expect(await client.hasImage('repo/app@sha256:1')).toBe(false)

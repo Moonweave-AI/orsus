@@ -8,6 +8,7 @@ import { isAbsolute, join, parse, resolve } from 'node:path'
 import { volumeMountPathProblem } from '@moonweaveai/dsh-experimental-environment'
 import { EXEC_STDIO_GUEST_SOCKET_DIRECTORY } from '@moonweaveai/dsh-remote-helper'
 import z from '@moonweaveai/schemastery'
+import { socketRootLengthProblem } from './socket-directory.ts'
 import type { DataStreams, DockerPlatform, DockerSpec, HostFacts, PullPolicy, RootlessDaemonPolicy } from './types.ts'
 
 /** Newest timer delay Node accepts, in milliseconds. */
@@ -20,7 +21,7 @@ export const MIN_API_MINOR = 41
 export interface Config {
   /** Engine Unix socket; empty reads `DOCKER_HOST` (`unix://` only) at load. */
   socketPath: string
-  /** Engine API version prefix, `1.41` or newer. */
+  /** Engine API version prefix, `1.41` or newer; empty negotiates the Engine's own newest version from `/version`. */
   apiVersion: string
   /** Prefix of container, network, and volume names. */
   namePrefix: string
@@ -34,8 +35,9 @@ export interface Config {
   dataStreams: DataStreams | ''
   /**
    * Host directory for per-environment helper socket directories in `sockets` mode; empty uses
-   * `<home>/.cantilune/environment-sockets`. An explicit path must be absolute, owner-only (`0700`) when it
-   * exists, and shared with the Engine's VM when the Engine runs in one.
+   * `<home>/.cantilune/environment-sockets`, which load creates with its missing parents as `0700`. An explicit path
+   * must be absolute, owner-only (`0700`) when it exists, have an existing parent, and be short enough that the
+   * longest helper socket path stays under the Unix limit (107 bytes on Linux, 103 on macOS); a VM Engine must share it.
    */
   socketRoot: string
   /** Command that starts the in-image egress relay as the container's first process; the relay routes are appended as arguments. */
@@ -94,7 +96,7 @@ export type ConfigInput = Partial<Config>
 /** Validated loader configuration schema. */
 export const Config: z<ConfigInput, Config> = z.object({
   socketPath: z.string().default(''),
-  apiVersion: z.string().default('1.41'),
+  apiVersion: z.string().default(''),
   namePrefix: z.string().default('cantilune'),
   dataStreams: z.union([z.const(''), z.const('sockets'), z.const('admin-only')]).default(''),
   socketRoot: z.string().default(''),
@@ -238,7 +240,7 @@ export function resolveDockerSpec(config: Config, host: HostFacts): DockerSpec {
   const unknownKey = Object.keys(config).find(key => !CONFIG_KEYS.includes(key))
   if (unknownKey !== undefined) fail(`unknown config key "${unknownKey}"`)
   const apiMinor = API_VERSION.exec(config.apiVersion)?.[1]
-  if (apiMinor === undefined || Number(apiMinor) < MIN_API_MINOR) fail(`\`apiVersion\` must be 1.${MIN_API_MINOR} or newer`)
+  if (config.apiVersion !== '' && (apiMinor === undefined || Number(apiMinor) < MIN_API_MINOR)) fail(`\`apiVersion\` must be 1.${MIN_API_MINOR} or newer`)
   if (!NAME_PREFIX.test(config.namePrefix)) fail('`namePrefix` must be 1 to 32 lowercase letters, digits, `_`, `.`, or `-`, starting with a letter or digit')
   if (config.runtimeClass !== '' && !TOKEN.test(config.runtimeClass)) fail('`runtimeClass` must be a plain runtime name')
   if (!TOKEN.test(config.gpuDriver)) fail('`gpuDriver` must be a plain driver name')
@@ -251,12 +253,15 @@ export function resolveDockerSpec(config: Config, host: HostFacts): DockerSpec {
   )
   const dataStreams = config.dataStreams !== '' ? config.dataStreams : host.platform === 'linux' ? 'sockets' : 'admin-only'
   if (dataStreams === 'sockets' && host.platform === 'win32') fail('`dataStreams: sockets` needs a POSIX Host; use `admin-only` on Windows')
+  const lengthProblem = dataStreams === 'sockets' ? socketRootLengthProblem(socketRoot, host.platform) : undefined
+  if (lengthProblem !== undefined) fail(`\`socketRoot\`: ${lengthProblem}`)
   return {
     socketPath: resolveSocketPath(config.socketPath, host),
     apiVersion: config.apiVersion,
     namePrefix: config.namePrefix,
     dataStreams,
     socketRoot,
+    socketRootIsDefault: config.socketRoot === '',
     relayCommand: resolveRelayCommand(config.relayCommand),
     user: resolveUser(config.user),
     workspacePath: inImagePath('workspacePath', config.workspacePath),

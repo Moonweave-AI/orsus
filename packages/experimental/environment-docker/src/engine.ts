@@ -92,6 +92,8 @@ interface RequestOptions {
   readonly body?: unknown
   readonly signal?: AbortSignal | undefined
   readonly timeoutMs?: number | undefined
+  /** Send the request without an API version prefix; only `/version`, which every Engine answers, may. */
+  readonly unversioned?: boolean | undefined
   /** Statuses that are not failures; defaults to 200, 201, and 204. */
   readonly ok?: readonly number[] | undefined
 }
@@ -105,8 +107,11 @@ const DEFAULT_OK: readonly number[] = [200, 201, 204]
 
 /** HTTP client of one Engine socket. Each request opens its own connection, so the client holds no sockets between calls. */
 export class EngineClient {
+  private negotiated: Promise<string> | undefined
+
   /**
-   * @param spec - socket path, API version, and request deadline.
+   * @param spec - socket path, API version, and request deadline. An empty `apiVersion` speaks the Engine's own newest
+   *   version, read from its unversioned `/version` document at the first versioned request.
    */
   constructor(private readonly spec: Pick<DockerSpec, 'socketPath' | 'apiVersion' | 'requestTimeoutMs'>) {}
 
@@ -116,7 +121,7 @@ export class EngineClient {
    * @returns the parsed document.
    */
   async version(signal?: AbortSignal): Promise<EngineVersion> {
-    return this.parse('read version', await this.call('read version', 'GET', '/version', { signal }), versionSchema)
+    return this.parse('read version', await this.call('read version', 'GET', '/version', { signal, unversioned: true }), versionSchema)
   }
 
   /**
@@ -345,12 +350,13 @@ export class EngineClient {
    */
   async openExecSession(container: string, command: readonly string[], options: ExecOptions, signal: AbortSignal): Promise<ExecSession> {
     const id = await this.createExec(container, command, { ...options, signal }, true)
+    const version = await this.apiVersion(signal)
     const payload = Buffer.from(JSON.stringify({ Detach: false, Tty: false }))
     const { socket, head } = await new Promise<{ socket: Socket; head: Buffer }>((resolve, reject) => {
       const deadline = AbortSignal.timeout(this.spec.requestTimeoutMs)
       const request = httpRequest({
         socketPath: this.spec.socketPath,
-        path: this.path(`/exec/${id}/start`),
+        path: this.path(version, `/exec/${id}/start`),
         method: 'POST',
         agent: false,
         headers: { 'Content-Type': 'application/json', 'Content-Length': payload.length, Connection: 'Upgrade', Upgrade: 'tcp' },
@@ -411,9 +417,23 @@ export class EngineClient {
     }
   }
 
-  private path(path: string, query?: Readonly<Record<string, string>>): string {
+  private path(version: string | undefined, path: string, query?: Readonly<Record<string, string>>): string {
     const search = query === undefined ? '' : `?${new URLSearchParams(query).toString()}`
-    return `/v${this.spec.apiVersion}${path}${search}`
+    return `${version === undefined ? '' : `/v${version}`}${path}${search}`
+  }
+
+  /** The configured API version, or the Engine's own newest version negotiated once from `/version`. */
+  private apiVersion(signal?: AbortSignal): Promise<string> {
+    if (this.spec.apiVersion !== '') return Promise.resolve(this.spec.apiVersion)
+    // A failed negotiation is not cached: the next request reads `/version` again.
+    this.negotiated ??= this.version(signal).then(
+      version => version.ApiVersion,
+      (error: unknown) => {
+        this.negotiated = undefined
+        throw error
+      },
+    )
+    return this.negotiated
   }
 
   private parse<T>(operation: string, response: RawResponse, schema: z.ZodType<T>): T {
@@ -426,12 +446,13 @@ export class EngineClient {
     const timeout = AbortSignal.timeout(options.timeoutMs ?? this.spec.requestTimeoutMs)
     const signal = options.signal === undefined ? timeout : AbortSignal.any([options.signal, timeout])
     const payload = options.body === undefined ? undefined : Buffer.from(JSON.stringify(options.body))
+    const version = options.unversioned === true ? undefined : await this.apiVersion(options.signal)
     let response: RawResponse
     try {
       response = await new Promise<RawResponse>((resolve, reject) => {
         const request = httpRequest({
           socketPath: this.spec.socketPath,
-          path: this.path(path, options.query),
+          path: this.path(version, path, options.query),
           method,
           signal,
           agent: false,

@@ -32,7 +32,7 @@ export interface HostFacts {
 export interface DockerSpec {
   /** Absolute path of the Engine Unix socket. */
   readonly socketPath: string
-  /** Engine API version prefix, for example `1.41`. */
+  /** Engine API version prefix, for example `1.44`; empty negotiates the Engine's own newest version. */
   readonly apiVersion: string
   /** Prefix of container, network, and volume names and the `cantilune.prefix` label. */
   readonly namePrefix: string
@@ -40,6 +40,8 @@ export interface DockerSpec {
   readonly dataStreams: DataStreams
   /** Absolute Host directory holding one owner-only helper socket directory per environment; unused when `dataStreams` is `admin-only`. */
   readonly socketRoot: string
+  /** Whether `socketRoot` is the default under the Host home directory, which load creates when absent. */
+  readonly socketRootIsDefault: boolean
   /** Command that starts the egress relay as the container's first process; the relay routes are appended as arguments. */
   readonly relayCommand: readonly string[]
   /** User and optional group the helper and tools run as; never root. */

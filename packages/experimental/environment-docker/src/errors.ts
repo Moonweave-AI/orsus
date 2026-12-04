@@ -3,8 +3,6 @@
  * @module @moonweaveai/dsh-experimental-environment-docker/errors
  */
 
-import { RemoteHelperTransportError } from '@moonweaveai/dsh-remote-helper'
-
 /** Failure classes of one Engine API request. */
 export type EngineErrorKind = 'unreachable' | 'timeout' | 'api' | 'protocol'
 
@@ -48,21 +46,4 @@ const MESSAGES: Record<EngineErrorKind, (operation: string, status: number | und
 
 function describe(operation: string, kind: EngineErrorKind, status: number | undefined): string {
   return MESSAGES[kind](operation, status)
-}
-
-/**
- * A helper data stream was requested from a Docker environment whose `dataStreams` mode is `admin-only`:
- * the Engine cannot deliver bind-mounted Unix sockets to the Host (Colima, Docker Desktop, OrbStack,
- * Windows). Administrative requests over exec-stdio still work; processes, terminals, and PTC runs
- * that need a data stream do not. The message names no Host path.
- */
-export class DockerStreamsUnavailableError extends RemoteHelperTransportError {
-  /** Creates the failure for one stream open. */
-  constructor() {
-    super(
-      'This Docker environment carries only administrative helper requests: the container engine cannot deliver Unix sockets to the Host, so process, terminal, and PTC streams are unavailable. Run the environment on a Linux Docker engine (`dataStreams: sockets`) or use an SSH environment.',
-      'TRANSPORT_STREAM_FAILED',
-    )
-    this.name = 'DockerStreamsUnavailableError'
-  }
 }

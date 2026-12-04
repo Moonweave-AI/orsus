@@ -7,6 +7,8 @@ import { join } from 'node:path'
 export interface FakeRequest {
   readonly method: string
   readonly path: string
+  /** API version prefix of the request, such as `/v1.44`; empty when the request had none. */
+  readonly prefix: string
   readonly query: URLSearchParams
   readonly body: unknown
 }
@@ -142,6 +144,7 @@ export class FakeEngine {
     const fake: FakeRequest = {
       method: request.method ?? 'GET',
       path: url.pathname.replace(/^\/v\d+\.\d+/u, ''),
+      prefix: /^\/v\d+\.\d+/u.exec(url.pathname)?.[0] ?? '',
       query: url.searchParams,
       body: text === '' ? undefined : JSON.parse(text),
     }

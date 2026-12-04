@@ -1,3 +1,5 @@
+import { stat } from 'node:fs/promises'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
@@ -268,6 +270,30 @@ describe('docker provider through ctx.environments', () => {
       else process.env.DOCKER_HOST = original.host
       if (original.runtime === undefined) delete process.env.XDG_RUNTIME_DIR
       else process.env.XDG_RUNTIME_DIR = original.runtime
+    }
+  })
+})
+
+describe.skipIf(process.platform === 'win32')('docker provider default socket root', () => {
+  it('creates the default root and its missing parents as owner-only directories at load', async () => {
+    const engine = await FakeEngine.start()
+    const home = await privateRoot()
+    const ctx = new Context()
+    const clock = createFakeClock(new Date('2026-12-03T08:00:00.000Z'))
+    await mountMemoryStorageDomain(ctx, { media: new MemoryStorageMedia() })
+    await ctx.plugin(createEnvironmentPlugin({ clock }), EnvironmentConfig({ providers: ['docker'], idleSuspendMinutes: IDLE_MINUTES, defaultImage: IMAGE }))
+    try {
+      await ctx.plugin(
+        createEnvironmentDockerPlugin({ helpers: createFakeHelpers().factory, host: { ...HOST, homeDir: join(home, 'h'), platform: 'linux' } }),
+        Config({ socketPath: engine.socketPath, requestTimeoutMs: 2000 }),
+      )
+      const root = join(home, 'h', '.cantilune', 'environment-sockets')
+      expect((await stat(root)).mode & 0o777).toBe(0o700)
+      expect((await stat(join(home, 'h', '.cantilune'))).mode & 0o777).toBe(0o700)
+    } finally {
+      await ctx.fiber.dispose()
+      await engine.close()
+      await removeRoot(home)
     }
   })
 })

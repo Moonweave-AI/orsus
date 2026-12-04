@@ -5,7 +5,6 @@
  * @module @moonweaveai/dsh-experimental-environment-docker/provider
  */
 
-import { join } from 'node:path'
 import {
   abortErrorOf,
   EnvironmentError,
@@ -28,15 +27,19 @@ import {
   type RemoteHelperConnection as HelperConnection,
   type RemoteHelperConnectionConfig,
 } from '@moonweaveai/dsh-remote-helper'
-import { withoutDataStreams } from './admin-only.ts'
+import { withEngineStreams } from './admin-only.ts'
+import { MIN_API_MINOR } from './config.ts'
 import { containerBody, effectiveVolumes, ENVIRONMENT_LABEL, environmentIdOf, labelsOf, namesOf, volumeLabelsOf, volumeNameOf } from './containers.ts'
 import { EngineClient } from './engine.ts'
 import { EngineError } from './errors.ts'
 import { describeEngine, engineLabel } from './runtime.ts'
-import { prepareSocketDirectory, removeSocketDirectory } from './socket-directory.ts'
+import { prepareSocketDirectory, removeSocketDirectory, socketDirectoryOf } from './socket-directory.ts'
 import type { DockerSpec, EgressAttachment, EgressRequest, EgressSeam, EgressSource, EngineDescription, OwnedObjects } from './types.ts'
 
 const MIB = 1024 * 1024
+/** Environment of every helper process the provider starts in a container. */
+const HELPER_ENV: readonly string[] = ['NODE_OPTIONS=--disable-sigusr1']
+
 const HELPER_HASH = /^[0-9a-f]{64}$/
 /** Engine wording of a failed GPU device request (`nvidia` driver, CDI, or `nvml`). */
 const GPU_REFUSAL = /gpu|device driver|cdi|nvidia|nvml/iu
@@ -145,8 +148,9 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
       throw error
     }
     const minor = (api: string): number => Number(api.split('.')[1])
-    if (minor(described.apiVersion) < minor(this.docker.apiVersion)) {
-      return unavailable(`the Engine API ${described.apiVersion} is older than the configured ${this.docker.apiVersion}`)
+    const required = this.docker.apiVersion === '' ? `1.${MIN_API_MINOR}` : this.docker.apiVersion
+    if (minor(described.apiVersion) < minor(required)) {
+      return unavailable(`the Engine API ${described.apiVersion} is older than the ${this.docker.apiVersion === '' ? 'required' : 'configured'} ${required}`)
     }
     if (this.docker.rootlessDaemon === 'require' && !described.rootless) {
       return unavailable('the Engine daemon runs as root and `rootlessDaemon` is `require`')
@@ -570,7 +574,7 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
     const names = namesOf(this.docker.namePrefix, instance.id)
     const egress = await seam?.attach(this.egressRequest(instance.id, spec), signal)
     try {
-      const socketDirectory = this.docker.dataStreams === 'sockets' ? join(this.docker.socketRoot, instance.id) : undefined
+      const socketDirectory = this.docker.dataStreams === 'sockets' ? socketDirectoryOf(this.docker.socketRoot, instance.id) : undefined
       const body = containerBody({ docker: this.docker, spec, id: instance.id, socketDirectory, egress })
       await this.engine.createContainer(names.container, body, this.docker.platform, signal)
     } catch (error: unknown) {
@@ -721,16 +725,23 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
 
   private transportOf(instance: DockerInstance): HelperTransport {
     const transport = new ExecStdioTransport(resolveExecStdioTransportConfig({
-      socketDirectory: join(this.docker.socketRoot, instance.id),
+      socketDirectory: socketDirectoryOf(this.docker.socketRoot, instance.id),
       requestTimeoutMs: this.docker.requestTimeoutMs,
       openExec: signal => this.engine.openExecSession(
         instance.name,
         [this.docker.helperPath],
-        { env: ['NODE_OPTIONS=--disable-sigusr1'] },
+        { env: HELPER_ENV },
         signal,
       ),
     }))
-    return this.docker.dataStreams === 'sockets' ? transport : withoutDataStreams(transport)
+    return this.docker.dataStreams === 'sockets'
+      ? transport
+      : withEngineStreams(transport, {
+        openExec: (command, signal) => this.engine.openExecSession(instance.name, command, { env: HELPER_ENV }, signal),
+        helperPath: this.docker.helperPath,
+        requestTimeoutMs: this.docker.requestTimeoutMs,
+        platform: process.platform,
+      })
   }
 
   /**

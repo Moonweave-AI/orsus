@@ -7,6 +7,7 @@ import { ExecStdioTransport, SSH_PROTOCOL_VERSION } from '@moonweaveai/dsh-remot
 import {
   DockerEnvironmentProvider,
   prepareSocketDirectory,
+  socketDirectoryOf,
   type ConfigInput,
   type EgressMount,
   type EgressRelay,
@@ -134,7 +135,8 @@ describe('probe', () => {
 
   it('refuses an Engine API older than configured', async () => {
     engine.version = { ...engine.version, ApiVersion: '1.40' }
-    expect((await provider.probe()).reason).toContain('older than the configured 1.41')
+    expect((await provider.probe()).reason).toContain('older than the required 1.41')
+    expect((await build({ config: { apiVersion: '1.44' } }).probe()).reason).toContain('older than the configured 1.44')
   })
 
   it('refuses a rootful daemon only when rootless is required', async () => {
@@ -182,7 +184,7 @@ describe('create', () => {
     expect(container?.running).toBe(false)
     expect(container?.body.HostConfig).toMatchObject({ Privileged: false, NetworkMode: 'cantilune-net-env_1', CapDrop: ['ALL'], ReadonlyRootfs: true })
     expect((await stat(root)).mode & 0o777).toBe(0o700)
-    expect((await stat(join(root, 'env_1'))).mode & 0o777).toBe(0o700)
+    expect((await stat(socketDirectoryOf(root, ENV_ID))).mode & 0o777).toBe(0o700)
     expect(engine.pulls).toEqual([])
   })
 
@@ -216,7 +218,7 @@ describe('create', () => {
     expect(error.message).toContain('Container engine rejected create container with status 500')
     expect(error.message).not.toContain('/fake/host')
     expect(engine.networks.size + engine.volumes.size + engine.containers.size).toBe(0)
-    await expect(stat(join(root, 'env_1'))).rejects.toThrow()
+    await expect(stat(socketDirectoryOf(root, ENV_ID))).rejects.toThrow()
   })
 
   it('reports objects it could not remove after a failed creation', async () => {
@@ -244,14 +246,14 @@ describe('create', () => {
 
     const victim = join(root, 'victim-dir')
     await mkdir(victim, { mode: 0o700 })
-    await symlink(victim, join(root, ENV_ID))
+    await symlink(victim, socketDirectoryOf(root, ENV_ID))
     await expectCode(prepareSocketDirectory(root, ENV_ID), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
     // Target directory permissions must remain untouched when the per-environment path is a symlink.
     expect((await stat(victim)).mode & 0o777).toBe(0o700)
 
     const myUid = process.geteuid?.() ?? 1000
     await expectCode(prepareSocketDirectory(root, EnvironmentId('env_uid_root'), myUid + 1), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
-    const envDir = join(root, 'env_uid_child')
+    const envDir = socketDirectoryOf(root, EnvironmentId('env_uid_child'))
     await mkdir(envDir, { mode: 0o700 })
     await expectCode(prepareSocketDirectory(root, EnvironmentId('env_uid_child'), myUid + 1), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
   })
@@ -260,7 +262,7 @@ describe('create', () => {
     const nested = join(root, 'nested', 'sockets')
     const nestedProvider = new DockerEnvironmentProvider({ spec: dockerSpec(engine.socketPath, nested), helpers: helpers.factory })
     await nestedProvider.create(specFor(), ENV_ID)
-    expect((await stat(join(nested, 'env_1'))).isDirectory()).toBe(true)
+    expect((await stat(socketDirectoryOf(nested, ENV_ID))).isDirectory()).toBe(true)
   })
 
   it('attaches the egress seam to the environment network and applies its container settings', async () => {
@@ -287,7 +289,7 @@ describe('create', () => {
     expect(error.message).toContain("posture 'balanced'")
     expect(engine.requests).toEqual([])
     expect((await stat(root)).isDirectory()).toBe(true)
-    await expect(stat(join(root, 'env_1'))).rejects.toThrow()
+    await expect(stat(socketDirectoryOf(root, ENV_ID))).rejects.toThrow()
   })
 
   it('reads a gateway supplied as a function at every attachment', async () => {
@@ -358,6 +360,26 @@ describe('admin-only data streams', () => {
     await sockets.start('cantilune-env_2')
     await sockets.connect('cantilune-env_2')
     expect(helpers.clients.at(-1)?.transport).toBeInstanceOf(ExecStdioTransport)
+  })
+})
+
+describe('admin-only data streams through Engine execs', () => {
+  it('opens a stream by running the in-image helper bridge over the container exec', async () => {
+    const adminOnly = build({ config: { dataStreams: 'admin-only' } })
+    await adminOnly.create(specFor(), ENV_ID)
+    await adminOnly.start(NAME)
+    await adminOnly.connect(NAME)
+    const transport = helpers.clients.at(-1)!.transport
+    const channel = await transport.open()
+    const path = `${channel.socketRoot}/h-1/abc/stdout`
+    const socket = await channel.openStream({ path, capability: '0'.repeat(64) })
+    const received: Buffer[] = []
+    socket.on('data', (chunk: Buffer) => { received.push(chunk) })
+    socket.write('ping')
+    await vi.waitFor(() => { expect(Buffer.concat(received).toString()).toBe('ping') })
+    expect([...engine.execs.values()].map(exec => exec.cmd)).toContainEqual(['/opt/cantilune/helper', 'stream-bridge', path])
+    socket.destroy()
+    await transport.close()
   })
 })
 
@@ -765,7 +787,7 @@ describe('remove', () => {
     const instanceId = await created()
     await provider.remove(instanceId, false)
     expect(engine.containers.size + engine.networks.size + engine.volumes.size).toBe(0)
-    await expect(stat(join(root, 'env_1'))).rejects.toThrow()
+    await expect(stat(socketDirectoryOf(root, ENV_ID))).rejects.toThrow()
     await expectCode(provider.start(instanceId), 'ENVIRONMENT_NOT_FOUND')
   })
 
