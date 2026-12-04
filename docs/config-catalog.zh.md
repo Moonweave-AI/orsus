@@ -2569,6 +2569,49 @@ export type MediaOperation = (typeof MEDIA_OPERATIONS)[number]
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-media -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-media-comfyui -->
+<a id="moonweaveaidsh-experimental-media-comfyui"></a>
+
+## `@moonweaveai/dsh-experimental-media-comfyui`
+
+- `inject`: `media` · `environments` · `remoteHelper`
+- `source`: [`packages/experimental/media-comfyui/src/config.ts:10`](../packages/experimental/media-comfyui/src/config.ts)
+
+```ts config-catalog
+/** Deployment settings of the ComfyUI provider. */
+export interface Config {
+  /** Id of the environment that runs the ComfyUI server. Required: the plugin refuses to load without it. */
+  environment: string
+  /** Provider id that the `media` config selects. */
+  providerId: string
+  /** Host name or address of the server as seen from inside the environment. */
+  host: string
+  /** TCP port of the server inside the environment. */
+  port: number
+  /** Executable inside the environment that runs the relay source (`node`). */
+  relayCommand: string
+  /** Milliseconds a relay process may take to exit before it is abandoned. */
+  relayGraceMs: number
+  /** Most relay processes one job keeps open at once. */
+  maxConnections: number
+  /** Absolute directory of workflow template files; absent selects the templates this package ships. */
+  templateDirectory?: string | undefined
+  /** Milliseconds between checks of a submitted workflow. */
+  pollIntervalMs: number
+  /** Milliseconds one HTTP request may take. */
+  requestTimeoutMs: number
+  /** Milliseconds a job may take from submission to its last output before it is cancelled. */
+  jobTimeoutMs: number
+  /** Largest HTTP response body accepted from the server, in bytes. */
+  maxOutputBytes: number
+  /** Largest input image uploaded to the server, in bytes. */
+  maxUploadBytes: number
+  /** Price of one generated image in millionths of a US dollar. */
+  imageMicros: number
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-media-comfyui -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-memory-sqlite -->
 <a id="moonweaveaidsh-experimental-memory-sqlite"></a>
 

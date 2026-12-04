@@ -168,7 +168,6 @@ describe('transport failures and cancellation', () => {
     expect(downError.cause).toBeInstanceOf(Error)
     const timeout = Object.assign(new Error('slow'), { name: 'TimeoutError' })
     expect((await failure(build(() => Promise.reject(timeout)).client.execute(WORKFLOW, '9', signal()))).message).toBe('The ComfyUI server timed out during the workflow submission.')
-    // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- a non-Error rejection from the transport is the case under test
     expect((await failure(build(() => Promise.reject('plain')).client.execute(WORKFLOW, '9', signal()))).message).toContain('could not be reached')
   })
 

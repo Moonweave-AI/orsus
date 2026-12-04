@@ -45,6 +45,11 @@
 
 Web 客户端把两张及以上的生成图像显示为网格。`@moonweaveai/dsh-client-ui-attachment` 在工具卡片的 `tool.call.images` 槽位渲染网格，`@moonweaveai/dsh-client-ui-deliverables` 在回合尾部槽位与其他交付物并列渲染本回合的图像。两者都通过 `ctx.uiConversation.imageUrl` 解析图像地址，图库槽位没有工厂时回退到单图卡片。
 
+<a id="comfyui-provider"></a>
+## ComfyUI 提供方
+
+[`@moonweaveai/dsh-experimental-media-comfyui`](../../packages/experimental/media-comfyui/README.zh.md) 注册 `comfyui` 提供方，它在 GPU 环境内的服务器上运行 ComfyUI 工作流模板。模板文件中的每个 `model` id 对应一个模型；`generateImage` 使用其文生图模板，`editImage` 使用其图生图模板，请求带蒙版时使用其局部重绘模板。提供方上传输入图像、提交工作流、轮询任务历史、下载输出图像，并把服务器的每种失败映射为 `MEDIA_PROVIDER_FAILED`。它只通过环境内的中继进程访问服务器，因此宿主不开放监听端口，也不建立网络路径。被取消的调用会中断正在运行的服务器任务，或把它从队列中删除。价格取自 `imageMicros` 设置，默认值为零。
+
 ## 错误码
 
 所有失败都抛出 `MediaError`，错误码为 `MEDIA_PROVIDER_REFUSED`（原因 `policy` 或 `provider`）、`MEDIA_PROVIDER_NOT_CONFIGURED`、`MEDIA_INVALID_PROVIDER`、`MEDIA_UNSUPPORTED`、`MEDIA_INVALID_REQUEST`、`MEDIA_BUDGET_REFUSED`、`MEDIA_PROVIDER_FAILED`、`MEDIA_STORAGE_FAILED` 或 `MEDIA_NOT_FOUND`。消息不含凭据值、主机路径或被拒绝的姓名。
