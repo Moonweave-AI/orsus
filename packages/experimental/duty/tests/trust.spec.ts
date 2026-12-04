@@ -43,7 +43,7 @@ const event = (
 })
 
 describe('admission trust by source kind', () => {
-  it.each(['webhook', 'feed', 'channel', 'page'] as const)('labels %s content untrusted whatever the producer claims', (kind) => {
+  it.each(['webhook', 'feed', 'channel', 'connector', 'page'] as const)('labels %s content untrusted whatever the producer claims', (kind) => {
     for (const claimed of ['verified', 'internal', 'untrusted'] as const) {
       expect(admissionTrustFor(kind, claimed, ownerId, { isOwner })).toBe('untrusted')
     }

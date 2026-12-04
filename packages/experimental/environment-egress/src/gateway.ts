@@ -13,11 +13,12 @@ import { createServer, type ClientRequest, type IncomingMessage, type Server, ty
 import { request as httpsRequest, type RequestOptions as HttpsRequestOptions } from 'node:https'
 import type { AddressInfo, Server as TcpServer, Socket } from 'node:net'
 import { dirname, join } from 'node:path'
-import type { Readable } from 'node:stream'
+import { Transform, type Readable } from 'node:stream'
 import type { CredentialProvider } from '@moonweaveai/dsh-credentials'
 import type { EgressPosture, EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
 import { assertNever } from '@moonweaveai/dsh-util-values'
 import { EgressError, toEgressErrorPayload } from './errors.ts'
+import { endToEndHeaders } from './headers.ts'
 import { isValidServiceName, normalizeRepositoryPath } from './policy.ts'
 import type {
   EgressAuditEvent,
@@ -28,18 +29,6 @@ import type {
   GitCredentialServiceSpec,
   UpstreamDialer,
 } from './types.ts'
-
-const HOP_BY_HOP_HEADERS = new Set([
-  'connection',
-  'keep-alive',
-  'proxy-authenticate',
-  'proxy-authorization',
-  'te',
-  'trailers',
-  'transfer-encoding',
-  'upgrade',
-  'host',
-])
 
 const READ_ONLY_HTTP_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
 const GATEWAY_TOKEN_HEADER = 'x-cantilune-gateway-token'
@@ -80,6 +69,11 @@ export interface GatewayRuntimeContext {
   readonly recordAudit: (event: Omit<EgressAuditEvent, 'seq' | 'timestamp'>) => void
   /** Per-attachment token the TCP listener requires in `x-cantilune-gateway-token`; the Unix socket relies on file permissions. */
   readonly tcpToken: string
+  /**
+   * Refusal reason when the environment's owner may not use the named credential now, or undefined when it may.
+   * Consulted on every request and on every streamed chunk; the reason is shown to the environment and audited.
+   */
+  readonly authorizeCredential: (credential: string) => string | undefined
   /** Optional custom upstream TCP dialer for loopback test routing. */
   readonly dialUpstream?: UpstreamDialer | undefined
 }
@@ -88,6 +82,11 @@ export interface GatewayRuntimeContext {
 export interface GatewayServerHandle {
   /** Bound Unix socket path and optional TCP URL. */
   readonly endpoint: GatewayEndpointInfo
+  /**
+   * Re-check every request being served against the current policy, taint, and resident authorization, destroying
+   * and auditing each one that is no longer allowed. Call after any policy narrowing or taint change.
+   */
+  revalidate(): void
   /**
    * Close all servers, destroy active sockets and upstream requests, unlink the Unix socket, and remove its directory.
    * @returns resolution once every server, socket, upstream request, and in-flight handler has settled.
@@ -119,11 +118,14 @@ export async function startGatewayServer(runtime: GatewayRuntimeContext): Promis
   const upstreamRequests = new Set<ClientRequest>()
   const inFlight = new Set<Promise<void>>()
   const shutdown = new AbortController()
-  const state: GatewayConnectionState = { upstreamRequests, shutdown: shutdown.signal }
+  const live = new Set<GatewayExchange>()
+  const state: GatewayConnectionState = { upstreamRequests, live, shutdown: shutdown.signal }
 
   const makeHandler = (requireToken: boolean) => (req: IncomingMessage, res: ServerResponse): void => {
     const task: Promise<void> = handleGatewayRequest(runtime, state, requireToken, req, res)
       .catch((error: unknown) => {
+        // A revoked exchange already destroyed its connection; nobody is waiting for a reply.
+        if (res.destroyed) return
         /* v8 ignore next 4 -- defensive: no handler step throws after the response head is written. */
         if (res.headersSent) {
           res.destroy()
@@ -133,7 +135,7 @@ export async function startGatewayServer(runtime: GatewayRuntimeContext): Promis
           ? error
           : new EgressError('Credential gateway request failed.', 'EGRESS_UPSTREAM_ERROR', { cause: error })
         const tooLarge = error instanceof RequestBodyTooLargeError
-        writeJsonError(res, tooLarge ? 413 : (egressErr.code === 'EGRESS_CLOSED' ? 503 : 502), egressErr, tooLarge)
+        writeJsonError(res, tooLarge ? 413 : 502, egressErr, tooLarge)
       })
       .finally(() => { inFlight.delete(task) })
     inFlight.add(task)
@@ -173,6 +175,9 @@ export async function startGatewayServer(runtime: GatewayRuntimeContext): Promis
   let closing: Promise<void> | undefined
   return {
     endpoint: { socketPath, tcpUrl },
+    revalidate(): void {
+      for (const exchange of [...live]) exchange.revokeIfRefused()
+    },
     close(): Promise<void> {
       closing ??= closeAll()
       return closing
@@ -184,8 +189,169 @@ export async function startGatewayServer(runtime: GatewayRuntimeContext): Promis
 interface GatewayConnectionState {
   /** Outbound upstream requests destroyed when the gateway closes. */
   readonly upstreamRequests: Set<ClientRequest>
+  /** Gateway requests currently being served; re-checked when policy, taint, or resident authorization changes. */
+  readonly live: Set<GatewayExchange>
   /** Aborts when the gateway closes. */
   readonly shutdown: AbortSignal
+}
+
+/** Gateway route one request addresses: a credentialed HTTPS service or a credentialed git remote. */
+type GatewayTarget =
+  | { readonly kind: 'service'; readonly service: GatewayServiceSpec }
+  | { readonly kind: 'git'; readonly entry: GitCredentialServiceSpec }
+
+/** A denial of one gateway request: HTTP status, machine-readable code, and model-safe message. */
+interface GatewayRefusal {
+  readonly statusCode: number
+  readonly code: EgressError['code']
+  readonly message: string
+}
+
+function targetName(target: GatewayTarget): string {
+  return target.kind === 'service' ? target.service.name : target.entry.name
+}
+
+function targetKind(target: GatewayTarget): GatewayAuditKind {
+  return target.kind === 'service'
+    ? { component: 'gateway', action: 'http-forward' }
+    : { component: 'git-credential', action: 'git-credential' }
+}
+
+function disabledRefusal(serviceName: string): GatewayRefusal {
+  return {
+    statusCode: 403,
+    code: 'EGRESS_DENIED',
+    message: `Egress is disabled for this environment; gateway service '${serviceName}' cannot be reached.`,
+  }
+}
+
+function grantRefusal(policy: EgressPolicyRecord, target: GatewayTarget): GatewayRefusal | undefined {
+  if (target.kind === 'service') {
+    const { service } = target
+    const granted = service.allowedAgents.has(policy.agentId) || policy.grantedServices.includes(service.name)
+    return granted ? undefined : {
+      statusCode: 403,
+      code: 'CREDENTIAL_NOT_GRANTED',
+      message: `Gateway service '${service.name}' is not granted to agent '${policy.agentId}'.`,
+    }
+  }
+  const { entry } = target
+  const granted = entry.allowedAgents.has(policy.agentId) || policy.grantedServices.includes(entry.name)
+  return granted ? undefined : {
+    statusCode: 403,
+    code: 'CREDENTIAL_NOT_GRANTED',
+    message: `Git remote '${entry.name}' is not granted to agent '${policy.agentId}'.`,
+  }
+}
+
+function taintRefusal(tainted: boolean, target: GatewayTarget, method: string): GatewayRefusal | undefined {
+  if (!tainted) return undefined
+  if (target.kind === 'service') {
+    const { service } = target
+    if (READ_ONLY_HTTP_METHODS.has(method) || service.allowWriteWhenTainted) return undefined
+    return {
+      statusCode: 403,
+      code: 'EGRESS_DENIED',
+      message: `Credentialed write (${method}) to gateway service '${service.name}' is refused during a tainted turn.`,
+    }
+  }
+  const { entry } = target
+  return entry.allowWhenTainted ? undefined : {
+    statusCode: 403,
+    code: 'EGRESS_DENIED',
+    message: `Git remote '${entry.name}' is refused during a tainted turn.`,
+  }
+}
+
+/** Refusal from the Host's resident, workforce, and credential-grant state for the environment's owner. */
+function credentialRefusal(runtime: GatewayRuntimeContext, target: GatewayTarget): GatewayRefusal | undefined {
+  const credential = target.kind === 'service' ? target.service.credentialRef : target.entry.credentialRef
+  const reason = runtime.authorizeCredential(String(credential))
+  return reason === undefined ? undefined : { statusCode: 403, code: 'CREDENTIAL_NOT_GRANTED', message: reason }
+}
+
+/**
+ * Every refusal that can change while a request is in flight, in the order a request meets them: disabled
+ * posture, grant, taint, and resident credential authorization.
+ */
+function currentRefusal(runtime: GatewayRuntimeContext, target: GatewayTarget, method: string): GatewayRefusal | undefined {
+  const policy = runtime.readPolicy()
+  if (policy.posture === 'disabled') return disabledRefusal(targetName(target))
+  return grantRefusal(policy, target)
+    ?? taintRefusal(runtime.isTainted(), target, method)
+    ?? credentialRefusal(runtime, target)
+}
+
+/** One gateway request being served, which a state change that no longer allows it destroys. */
+interface GatewayExchange {
+  /** Whether {@link GatewayExchange.revokeIfRefused} destroyed this exchange. */
+  revoked: boolean
+  /** The outbound request, once dispatched. */
+  upstream: ClientRequest | undefined
+  /**
+   * Re-check the request against the current policy, taint, and resident state; when it is no longer allowed,
+   * audit the revocation and destroy the client connection and the outbound request.
+   * @returns true when the exchange is revoked.
+   */
+  revokeIfRefused(): boolean
+}
+
+function openExchange(
+  runtime: GatewayRuntimeContext,
+  state: GatewayConnectionState,
+  req: IncomingMessage,
+  res: ServerResponse,
+  target: GatewayTarget,
+  method: string,
+): GatewayExchange {
+  const exchange: GatewayExchange = {
+    revoked: false,
+    upstream: undefined,
+    revokeIfRefused(): boolean {
+      if (exchange.revoked) return true
+      const refusal = currentRefusal(runtime, target, method)
+      if (refusal === undefined) return false
+      exchange.revoked = true
+      const policy = runtime.readPolicy()
+      runtime.recordAudit({
+        component: targetKind(target).component,
+        action: 'tunnel-revoke',
+        environmentId: runtime.environmentId,
+        agentId: policy.agentId,
+        target: targetName(target),
+        method,
+        decision: 'deny',
+        posture: effectivePostureOf(policy, runtime.isTainted()),
+        tainted: runtime.isTainted(),
+        errorCode: refusal.code,
+        reason: `Open gateway request closed: ${refusal.message}`,
+      })
+      req.destroy()
+      res.destroy()
+      exchange.upstream?.destroy()
+      return true
+    },
+  }
+  state.live.add(exchange)
+  return exchange
+}
+
+function effectivePostureOf(policy: EgressPolicyRecord, tainted: boolean): EgressPosture {
+  if (policy.posture === 'disabled') return 'disabled'
+  return tainted ? 'strict' : policy.posture
+}
+
+/** Pass-through that destroys the exchange instead of forwarding a chunk once the exchange is no longer allowed. */
+function revocationGuard(exchange: GatewayExchange): Transform {
+  return new Transform({
+    transform(chunk: Buffer, _encoding, callback): void {
+      if (exchange.revokeIfRefused()) {
+        callback(new EgressError('Gateway request revoked.', 'EGRESS_DENIED'))
+        return
+      }
+      callback(null, chunk)
+    },
+  })
 }
 
 async function handleGatewayRequest(
@@ -199,9 +365,7 @@ async function handleGatewayRequest(
   const method = String(req.method).toUpperCase()
   const policy = runtime.readPolicy()
   const tainted = runtime.isTainted()
-  const effectivePosture: EgressPosture = policy.posture === 'disabled'
-    ? 'disabled'
-    : (tainted ? 'strict' : policy.posture)
+  const effectivePosture = effectivePostureOf(policy, tainted)
 
   if (requireToken && !tokenMatches(req.headers[GATEWAY_TOKEN_HEADER], runtime.tcpToken)) {
     denyGateway(runtime, res, {
@@ -237,53 +401,67 @@ async function handleGatewayRequest(
   }
 
   const gitEntry = runtime.spec.gitServices.find(entry => entry.name === route.serviceName)
-  const auditKind: GatewayAuditKind = gitEntry === undefined
+  const service = gitEntry === undefined ? runtime.spec.services.get(route.serviceName) : undefined
+  const target: GatewayTarget | undefined = gitEntry !== undefined
+    ? { kind: 'git', entry: gitEntry }
+    : (service === undefined ? undefined : { kind: 'service', service })
+  const auditKind: GatewayAuditKind = target === undefined
     ? { component: 'gateway', action: 'http-forward' }
-    : { component: 'git-credential', action: 'git-credential' }
+    : targetKind(target)
+  const denial = { ...auditKind, agentId: policy.agentId, method, posture: effectivePosture, tainted }
+  const refuse = (refusal: GatewayRefusal): void => {
+    denyGateway(runtime, res, { ...denial, ...refusal, target: route.serviceName, service: route.serviceName })
+  }
 
   if (effectivePosture === 'disabled') {
-    denyGateway(runtime, res, {
-      statusCode: 403,
-      ...auditKind,
-      agentId: policy.agentId,
-      target: route.serviceName,
-      service: route.serviceName,
-      method,
-      posture: effectivePosture,
-      tainted,
-      code: 'EGRESS_DENIED',
-      message: `Egress is disabled for this environment; gateway service '${route.serviceName}' cannot be reached.`,
-    })
+    refuse(disabledRefusal(route.serviceName))
     return
   }
 
-  if (gitEntry !== undefined) {
-    await handleGitRequest(runtime, state, req, res, { entry: gitEntry, route, method, policy, effectivePosture, tainted })
-    return
-  }
-
-  const service = runtime.spec.services.get(route.serviceName)
-  if (service === undefined) {
-    denyGateway(runtime, res, {
+  if (target === undefined) {
+    refuse({
       statusCode: 403,
-      component: 'gateway',
-      action: 'http-forward',
-      agentId: policy.agentId,
-      target: route.serviceName,
-      service: route.serviceName,
-      method,
-      posture: effectivePosture,
-      tainted,
       code: 'CREDENTIAL_NOT_GRANTED',
       message: `Gateway service '${route.serviceName}' is unknown or not granted to this agent.`,
     })
     return
   }
 
-  const isGranted = service.allowedAgents.has(policy.agentId) || policy.grantedServices.includes(service.name)
-  if (!isGranted) {
+  const exchange = openExchange(runtime, state, req, res, target, method)
+  try {
+    if (target.kind === 'git') {
+      await handleGitRequest(runtime, state, req, res, { target, exchange, route, method, policy, effectivePosture, tainted })
+      return
+    }
+    await handleServiceRequest(runtime, state, req, res, { target, exchange, route, method, policy, effectivePosture, tainted })
+  } finally {
+    state.live.delete(exchange)
+  }
+}
+
+/** Facts of one gateway request already resolved before it is dispatched to its route. */
+interface GatewayRequestContext<T extends GatewayTarget> {
+  readonly target: T
+  readonly exchange: GatewayExchange
+  readonly route: ParsedServiceRoute
+  readonly method: string
+  readonly policy: EgressPolicyRecord
+  readonly effectivePosture: EgressPosture
+  readonly tainted: boolean
+}
+
+async function handleServiceRequest(
+  runtime: GatewayRuntimeContext,
+  state: GatewayConnectionState,
+  req: IncomingMessage,
+  res: ServerResponse,
+  request: GatewayRequestContext<{ readonly kind: 'service'; readonly service: GatewayServiceSpec }>,
+): Promise<void> {
+  const { target, exchange, route, method, policy, effectivePosture, tainted } = request
+  const { service } = target
+  const deny = (refusal: GatewayRefusal): void => {
     denyGateway(runtime, res, {
-      statusCode: 403,
+      ...refusal,
       component: 'gateway',
       action: 'http-forward',
       agentId: policy.agentId,
@@ -292,68 +470,38 @@ async function handleGatewayRequest(
       method,
       posture: effectivePosture,
       tainted,
-      code: 'CREDENTIAL_NOT_GRANTED',
-      message: `Gateway service '${service.name}' is not granted to agent '${policy.agentId}'.`,
     })
+  }
+
+  const ungranted = grantRefusal(policy, target)
+  if (ungranted !== undefined) {
+    deny(ungranted)
     return
   }
 
   if (service.allowedMethods !== undefined && !service.allowedMethods.has(method)) {
-    denyGateway(runtime, res, {
-      statusCode: 403,
-      component: 'gateway',
-      action: 'http-forward',
-      agentId: policy.agentId,
-      target: service.name,
-      service: service.name,
-      method,
-      posture: effectivePosture,
-      tainted,
-      code: 'EGRESS_DENIED',
-      message: `HTTP method ${method} is not permitted for gateway service '${service.name}'.`,
-    })
+    deny({ statusCode: 403, code: 'EGRESS_DENIED', message: `HTTP method ${method} is not permitted for gateway service '${service.name}'.` })
     return
   }
 
-  if (tainted && !READ_ONLY_HTTP_METHODS.has(method) && !service.allowWriteWhenTainted) {
-    denyGateway(runtime, res, {
-      statusCode: 403,
-      component: 'gateway',
-      action: 'http-forward',
-      agentId: policy.agentId,
-      target: service.name,
-      service: service.name,
-      method,
-      posture: effectivePosture,
-      tainted,
-      code: 'EGRESS_DENIED',
-      message: `Credentialed write (${method}) to gateway service '${service.name}' is refused during a tainted turn.`,
-    })
+  const refused = taintRefusal(tainted, target, method) ?? credentialRefusal(runtime, target)
+  if (refused !== undefined) {
+    deny(refused)
     return
   }
 
   // Per-request resolution from ctx.credentials — never cached across requests.
   const resolved = await runtime.credentials.resolve(service.credentialRef)
   if (resolved === undefined || resolved.value.length === 0) {
-    denyGateway(runtime, res, {
-      statusCode: 403,
-      component: 'gateway',
-      action: 'http-forward',
-      agentId: policy.agentId,
-      target: service.name,
-      service: service.name,
-      method,
-      posture: effectivePosture,
-      tainted,
-      code: 'CREDENTIAL_NOT_GRANTED',
-      message: `Credential for gateway service '${service.name}' is not configured or not granted.`,
-    })
+    deny({ statusCode: 403, code: 'CREDENTIAL_NOT_GRANTED', message: `Credential for gateway service '${service.name}' is not configured or not granted.` })
     return
   }
 
   if (state.shutdown.aborted) throw new EgressError('Credential gateway closed.', 'EGRESS_CLOSED')
+  if (exchange.revokeIfRefused()) return
 
   const body = await readBoundedBody(req, runtime.spec.maxGatewayBodyBytes)
+  if (exchange.revokeIfRefused()) return
   const { targetUrl, headers } = buildUpstreamRequest(service, route, req.headers, resolved.value)
 
   runtime.recordAudit({
@@ -369,17 +517,8 @@ async function handleGatewayRequest(
     reason: `Forwarded ${method} request to configured upstream for service '${service.name}'.`,
   })
 
-  await forwardToUpstreamHttps(runtime, state, service.name, method, targetUrl, headers, body, resolved.value, res)
-}
-
-/** Facts of one gateway request already resolved before it is dispatched to a git remote. */
-interface GitRequestContext {
-  readonly entry: GitCredentialServiceSpec
-  readonly route: ParsedServiceRoute
-  readonly method: string
-  readonly policy: EgressPolicyRecord
-  readonly effectivePosture: EgressPosture
-  readonly tainted: boolean
+  const redactions = secretRepresentations(resolved.value, service.inject.kind === 'basic' ? service.inject.username : undefined)
+  await forwardToUpstreamHttps(runtime, state, exchange, { serviceName: service.name, method, targetUrl, headers, body, redactions }, res)
 }
 
 /** Smart-HTTP endpoints a git remote serves: path suffix below the repository and the one method each accepts. */
@@ -395,19 +534,21 @@ const GIT_STRIPPED_REQUEST_HEADERS: ReadonlySet<string> = new Set(['expect'])
 
 /**
  * Forward one smart-HTTP git request to the configured remote with the Host-resolved credential added as HTTP Basic
- * authentication. The request body and the response stream through without being buffered.
+ * authentication. The request body and the response stream through without being buffered; every chunk of either
+ * direction is checked against the current policy, taint, and resident state.
  */
 async function handleGitRequest(
   runtime: GatewayRuntimeContext,
   state: GatewayConnectionState,
   req: IncomingMessage,
   res: ServerResponse,
-  git: GitRequestContext,
+  git: GatewayRequestContext<{ readonly kind: 'git'; readonly entry: GitCredentialServiceSpec }>,
 ): Promise<void> {
-  const { entry, route, method, policy, effectivePosture, tainted } = git
-  const deny = (statusCode: number, code: EgressError['code'], message: string): void => {
+  const { target, exchange, route, method, policy, effectivePosture, tainted } = git
+  const { entry } = target
+  const deny = (refusal: GatewayRefusal): void => {
     denyGateway(runtime, res, {
-      statusCode,
+      ...refusal,
       component: 'git-credential',
       action: 'git-credential',
       agentId: policy.agentId,
@@ -417,39 +558,40 @@ async function handleGitRequest(
       method,
       posture: effectivePosture,
       tainted,
-      code,
-      message,
     })
   }
 
-  if (!entry.allowedAgents.has(policy.agentId) && !policy.grantedServices.includes(entry.name)) {
-    deny(403, 'CREDENTIAL_NOT_GRANTED', `Git remote '${entry.name}' is not granted to agent '${policy.agentId}'.`)
+  const ungranted = grantRefusal(policy, target)
+  if (ungranted !== undefined) {
+    deny(ungranted)
     return
   }
 
   const repositoryPath = parseGitRepositoryPath(route, method)
   if (repositoryPath === undefined) {
-    deny(403, 'EGRESS_DENIED', `Git remote '${entry.name}' serves only smart-HTTP clone, fetch, and push requests.`)
+    deny({ statusCode: 403, code: 'EGRESS_DENIED', message: `Git remote '${entry.name}' serves only smart-HTTP clone, fetch, and push requests.` })
     return
   }
   if (entry.pathPrefix !== undefined && !isWithinRepositoryPrefix(repositoryPath, entry.pathPrefix)) {
-    deny(403, 'CREDENTIAL_NOT_GRANTED', `Git remote '${entry.name}' does not serve the requested repository.`)
+    deny({ statusCode: 403, code: 'CREDENTIAL_NOT_GRANTED', message: `Git remote '${entry.name}' does not serve the requested repository.` })
     return
   }
 
-  if (tainted && !entry.allowWhenTainted) {
-    deny(403, 'EGRESS_DENIED', `Git remote '${entry.name}' is refused during a tainted turn.`)
+  const refused = taintRefusal(tainted, target, method) ?? credentialRefusal(runtime, target)
+  if (refused !== undefined) {
+    deny(refused)
     return
   }
 
   // Per-request resolution from ctx.credentials — never cached across requests.
   const resolved = await runtime.credentials.resolve(entry.credentialRef)
   if (resolved === undefined || resolved.value.length === 0) {
-    deny(403, 'CREDENTIAL_NOT_GRANTED', `Credential for git remote '${entry.name}' is not configured or not granted.`)
+    deny({ statusCode: 403, code: 'CREDENTIAL_NOT_GRANTED', message: `Credential for git remote '${entry.name}' is not configured or not granted.` })
     return
   }
 
   if (state.shutdown.aborted) throw new EgressError('Credential gateway closed.', 'EGRESS_CLOSED')
+  if (exchange.revokeIfRefused()) return
 
   const { targetUrl, headers } = buildUpstreamRequest(
     {
@@ -475,7 +617,20 @@ async function handleGitRequest(
     reason: `Forwarded git ${method} request to '${entry.host}' for git remote '${entry.name}'.`,
   })
 
-  await forwardToUpstreamHttps(runtime, state, entry.name, method, targetUrl, headers, req, resolved.value, res)
+  await forwardToUpstreamHttps(
+    runtime,
+    state,
+    exchange,
+    {
+      serviceName: entry.name,
+      method,
+      targetUrl,
+      headers,
+      body: req,
+      redactions: secretRepresentations(resolved.value, entry.username),
+    },
+    res,
+  )
 }
 
 /**
@@ -550,11 +705,8 @@ function buildUpstreamRequest(
     ? service.inject.name.toLowerCase()
     : (service.inject.kind === 'basic' ? 'authorization' : undefined)
 
-  for (const [rawKey, value] of Object.entries(incomingHeaders)) {
-    /* v8 ignore next -- parsed request headers are never undefined; the type only marks them optional. */
-    if (value === undefined) continue
-    const key = rawKey.toLowerCase()
-    if (HOP_BY_HOP_HEADERS.has(key) || key === 'authorization' || key === GATEWAY_TOKEN_HEADER) continue
+  for (const [key, value] of Object.entries(endToEndHeaders(incomingHeaders))) {
+    if (key === 'authorization' || key === GATEWAY_TOKEN_HEADER) continue
     if (service.stripRequestHeaders.has(key)) continue
     if (injectedHeaderName !== undefined && key === injectedHeaderName) continue
     headers[key] = value
@@ -585,17 +737,26 @@ function buildUpstreamRequest(
   return { targetUrl, headers }
 }
 
+/** One request to a configured HTTPS upstream, already rewritten with the injected credential. */
+interface UpstreamExchange {
+  readonly serviceName: string
+  readonly method: string
+  readonly targetUrl: URL
+  readonly headers: Record<string, string | string[]>
+  /** A buffered body, or the client request streamed through without buffering. */
+  readonly body: Buffer | Readable
+  /** Spellings of the credential removed from response headers. */
+  readonly redactions: readonly string[]
+}
+
 async function forwardToUpstreamHttps(
   runtime: GatewayRuntimeContext,
   state: GatewayConnectionState,
-  serviceName: string,
-  method: string,
-  targetUrl: URL,
-  headers: Record<string, string | string[]>,
-  body: Buffer | Readable,
-  secretValue: string,
+  exchange: GatewayExchange,
+  upstream: UpstreamExchange,
   clientRes: ServerResponse,
 ): Promise<void> {
+  const { serviceName, method, targetUrl, headers, body, redactions } = upstream
   // A streamed body keeps the client's own framing: its `content-length`, or chunked transfer coding when absent.
   if (Buffer.isBuffer(body)) {
     if (body.length > 0) {
@@ -625,24 +786,22 @@ async function forwardToUpstreamHttps(
       socket: dialer(targetUrl.hostname, port),
     }),
   }
-  const redactions = secretRepresentations(secretValue)
 
   await new Promise<void>((resolve) => {
     const upstreamReq = httpsRequest(requestOptions, (upstreamRes) => {
       const outHeaders: Record<string, string | string[]> = {}
-      for (const [rawKey, value] of Object.entries(upstreamRes.headers)) {
-        /* v8 ignore next -- parsed response headers are never undefined; the type only marks them optional. */
-        if (value === undefined) continue
-        const key = rawKey.toLowerCase()
-        if (HOP_BY_HOP_HEADERS.has(key)) continue
+      for (const [key, value] of Object.entries(endToEndHeaders(upstreamRes.headers))) {
         outHeaders[key] = Array.isArray(value)
           ? value.map(item => redactSecret(item, redactions))
           : redactSecret(value, redactions)
       }
       clientRes.writeHead(upstreamRes.statusCode as number, outHeaders)
-      upstreamRes.pipe(clientRes)
+      const guard = revocationGuard(exchange)
+      upstreamRes.pipe(guard).pipe(clientRes)
+      guard.once('error', () => { upstreamRes.destroy() })
       upstreamRes.on('error', () => { clientRes.destroy() })
     })
+    exchange.upstream = upstreamReq
     state.upstreamRequests.add(upstreamReq)
 
     const done = (): void => {
@@ -668,7 +827,7 @@ async function forwardToUpstreamHttps(
 
     upstreamReq.on('error', () => {
       // Never forward upstream socket/TLS error text verbatim (it can contain Host paths or URLs).
-      if (clientRes.headersSent) {
+      if (clientRes.headersSent || clientRes.destroyed) {
         clientRes.destroy()
         return
       }
@@ -687,17 +846,24 @@ async function forwardToUpstreamHttps(
       upstreamReq.end()
       return
     }
+    const guard = revocationGuard(exchange)
     body.once('error', () => { upstreamReq.destroy() })
-    body.pipe(upstreamReq)
+    guard.once('error', () => { upstreamReq.destroy() })
+    body.pipe(guard).pipe(upstreamReq)
   })
 }
 
-/** Raw, URL-encoded, and Base64 spellings of a credential that an upstream could echo back in a response header. */
-function secretRepresentations(secretValue: string): readonly string[] {
+/**
+ * Raw, URL-encoded (percent and form `+` spellings), and Base64 spellings of a credential that an upstream could
+ * echo back in a response header, including the `username:secret` Base64 of an injected Basic header.
+ */
+function secretRepresentations(secretValue: string, basicUsername: string | undefined): readonly string[] {
   return [...new Set([
     secretValue,
     encodeURIComponent(secretValue),
+    new URLSearchParams([['k', secretValue]]).toString().slice(2),
     Buffer.from(secretValue, 'utf8').toString('base64'),
+    ...(basicUsername === undefined ? [] : [Buffer.from(`${basicUsername}:${secretValue}`, 'utf8').toString('base64')]),
   ])]
 }
 
@@ -729,6 +895,9 @@ async function readBoundedBody(req: IncomingMessage, maxBytes: number): Promise<
     req.once('end', onEnd)
     req.once('error', (error: Error) => {
       reject(new EgressError('Failed to read gateway request body.', 'EGRESS_UPSTREAM_ERROR', { cause: error }))
+    })
+    req.once('close', () => {
+      reject(new EgressError('Gateway request body ended before it was complete.', 'EGRESS_UPSTREAM_ERROR'))
     })
   })
 }

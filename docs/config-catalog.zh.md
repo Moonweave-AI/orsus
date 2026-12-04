@@ -1553,7 +1553,7 @@ export type Config = CuaConfig
 ## `@moonweaveai/dsh-experimental-duty`
 
 - `inject`: `storageDomain` · `residents` · `residentTriage` · `sessions` · `sessionPersistence`
-- `source`: [`packages/experimental/duty/src/index.ts:62`](../packages/experimental/duty/src/index.ts)
+- `source`: [`packages/experimental/duty/src/index.ts:66`](../packages/experimental/duty/src/index.ts)
 
 ```ts config-catalog
 /** Configuration schema for the duty admission plugin. */
@@ -1809,11 +1809,11 @@ export interface Config {
   strictAllowDomains: string[]
   /** Additional domain patterns permitted under untainted `'balanced'` posture. */
   balancedAllowDomains: string[]
-  /** Domain patterns where non-GET/HEAD plain HTTP writes are permitted under `'balanced'`. */
+  /** Domain patterns where plain HTTP writes other than `GET`, `HEAD`, and `OPTIONS` are permitted under `'balanced'`. */
   balancedWriteDomains: string[]
   /** Globally denied domain patterns (deny always takes precedence over allow). */
   denyDomains: string[]
-  /** Whether untainted `'balanced'` posture allows plain HTTP `GET`/`HEAD` to non-denied public domains. */
+  /** Whether untainted `'balanced'` posture allows plain HTTP `GET`, `HEAD`, and `OPTIONS` to non-denied public domains. */
   balancedAllowGeneralHttpRead: boolean
   /** TCP destination ports permitted by the forward proxy. */
   allowedPorts: number[]
@@ -2976,7 +2976,7 @@ export interface Config {
 ## `@moonweaveai/dsh-feed-collector`
 
 - `inject`: `typert` · `credentials` · `storageDomain`
-- `source`: [`packages/workspace/feed-collector/src/index.ts:169`](../packages/workspace/feed-collector/src/index.ts)
+- `source`: [`packages/workspace/feed-collector/src/index.ts:170`](../packages/workspace/feed-collector/src/index.ts)
 
 ```ts config-catalog
 /** Collection limits applied by the Host. */

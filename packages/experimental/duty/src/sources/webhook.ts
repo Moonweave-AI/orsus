@@ -1,8 +1,8 @@
 /** Route an authenticated provider delivery through duty admission. */
 
-import { randomUUID } from 'node:crypto'
-import type { WebhookRule, WebhookRuleId, WebhookSourceId } from '@moonweaveai/dsh-webhook'
-import { TriggerEventId, type DutyService } from '../types.ts'
+import type { WebhookEventOf, WebhookRule, WebhookRuleId, WebhookSourceId } from '@moonweaveai/dsh-webhook'
+import { CloudEventError, createCloudEventParser, type NormalizedTrigger } from '../cloud-event.ts'
+import type { DutyService } from '../types.ts'
 
 /** Trusted Host configuration for one exact provider adapter instance. */
 export interface DutyWebhookRuleOptions<K extends string> {
@@ -14,6 +14,8 @@ export interface DutyWebhookRuleOptions<K extends string> {
   readonly source: WebhookSourceId
   /** Largest accepted size in UTF-8 bytes of the JSON-serialized provider event; larger deliveries are refused. */
   readonly maxEventBytes: number
+  /** What a delivery is about, which groups it with events from any source that name the same thing. Defaults to the delivery id. */
+  readonly subject?: ((event: WebhookEventOf<K>) => string) | undefined
 }
 
 /** A delivery whose serialized event exceeds the rule's `maxEventBytes`; it never reaches admission. */
@@ -38,42 +40,51 @@ export class DutyWebhookEventTooLargeError extends Error {
 
 /**
  * Build a trusted Host rule for registration as a webhook runtime effect.
- * Provider data is `untrusted` for duty admission, authenticated or not.
+ * Each delivery is normalized by the shared CloudEvents parser before admission, and provider data is `untrusted`
+ * for duty admission, authenticated or not.
  * @param duties - admission service that records the decision.
  * @param options - exact adapter binding.
  * @returns a webhook rule whose matching invocations wait for admission and request no Session.
- * The webhook runtime starts each invocation independently with no shared slot or queue, so waiting for triage
- * delays only that delivery and the runtime's teardown drain. A delivery over `maxEventBytes` throws
- * {@link DutyWebhookEventTooLargeError}, which the runtime logs as a failed invocation.
+ * The event payload is the CloudEvents envelope. The webhook runtime starts each invocation independently with no
+ * shared slot or queue, so waiting for triage delays only that delivery and the runtime's teardown drain.
+ * A delivery over `maxEventBytes` throws
+ * {@link DutyWebhookEventTooLargeError}; any other envelope refusal throws {@link CloudEventError}. The runtime logs
+ * either as a failed invocation.
  * @throws TypeError when `source` is blank or `maxEventBytes` is not a positive safe integer.
  */
 export function createDutyWebhookRule<K extends string>(
   duties: Pick<DutyService, 'deliver'>,
   options: DutyWebhookRuleOptions<K>,
 ): WebhookRule<K> {
-  const { id, kind, source, maxEventBytes } = options
+  const { id, kind, source, maxEventBytes, subject } = options
   if (source.trim() === '') throw new TypeError('duty webhook rule requires a non-empty adapter source')
   if (!Number.isSafeInteger(maxEventBytes) || maxEventBytes < 1) {
     throw new TypeError('duty webhook rule maxEventBytes must be a positive integer')
   }
+  const parser = createCloudEventParser({ maxDataBytes: maxEventBytes })
   return {
     id,
     kind,
     async run(delivery, signal) {
       if (delivery.source !== source) return null
       signal.throwIfAborted()
-      const serialized = JSON.stringify(delivery.event)
-      const bytes = Buffer.byteLength(serialized)
-      if (bytes > maxEventBytes) throw new DutyWebhookEventTooLargeError(source, delivery.deliveryId, bytes, maxEventBytes)
-      await duties.deliver({
-        id: TriggerEventId(randomUUID()),
-        kind: 'webhook',
-        origin: { source, ref: delivery.deliveryId },
-        trust: 'untrusted',
-        dedupeKey: JSON.stringify([kind, source, delivery.deliveryId]),
-        occurredAt: new Date(delivery.receivedAt),
-        payload: [{ type: 'text', text: serialized }],
-      })
+      let normalized: NormalizedTrigger
+      try {
+        normalized = parser.webhook({
+          kind,
+          source,
+          deliveryId: delivery.deliveryId,
+          subject: subject?.(delivery.event),
+          event: delivery.event,
+          receivedAt: delivery.receivedAt,
+        })
+      } catch (error) {
+        if (error instanceof CloudEventError && error.code === 'CLOUDEVENT_TOO_LARGE' && error.bytes !== undefined) {
+          throw new DutyWebhookEventTooLargeError(source, delivery.deliveryId, error.bytes, maxEventBytes)
+        }
+        throw error
+      }
+      await duties.deliver(normalized.trigger)
       return null
     },
   }

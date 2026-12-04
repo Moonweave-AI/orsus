@@ -198,15 +198,47 @@
   "S1-10-fix-3": {
    "branch": "s2/S1/S1-10-fix-3",
    "merged": "2026-12-03"
+  },
+  "G-S0-fix-23": {
+   "branch": "s2/G-S0/G-S0-fix-23",
+   "merged": "2026-12-03"
+  },
+  "S3-8": {
+   "branch": "s2/S3/S3-8",
+   "merged": "2026-12-03"
+  },
+  "S3-8-fix-1": {
+   "branch": "s2/S3/S3-8-fix-1",
+   "merged": "2026-12-03"
+  },
+  "S1-10-fix-4": {
+   "branch": "s2/S1/S1-10-fix-4",
+   "merged": "2026-12-03"
+  },
+  "S5-7": {
+   "branch": "s2/S5/S5-7",
+   "merged": "2026-12-03"
+  },
+  "S0-2": {
+   "branch": "umbrella of S0-2a to S0-2f",
+   "merged": "2026-12-03"
   }
  },
  "inProgress": {
-  "G-S0-fix-23": {
-   "branch": "s2/G-S0/G-S0-fix-23",
+  "S5-4": {
+   "branch": "s2/S5/S5-4",
    "started": "2026-12-03"
   },
-  "S1-11": {
-   "branch": "s2/S1/S1-11",
+  "S1-10-fix-5": {
+   "branch": "s2/S1/S1-10-fix-5",
+   "started": "2026-12-03"
+  },
+  "S5-6": {
+   "branch": "s2/S5/S5-6",
+   "started": "2026-12-03"
+  },
+  "S3-1": {
+   "branch": "s2/S3/S3-1",
    "started": "2026-12-03"
   }
  },
@@ -249,6 +281,39 @@
     "S1-15",
     "S3-4",
     "S2-1"
+   ]
+  },
+  "S1-11": {
+   "condition": "owner decision (same as S1-8)",
+   "evidence": "built on s2/S1/S1-11; adds an event scope and 11 type-link exemptions in scripts/gen-cordis-catalog.ts, the same file the S1-8 builder was refused permission to edit",
+   "needed": "Owner confirms catalog-generator exemption lines for environment types (S1-8 and S1-11)",
+   "recommended": "allow; each exemption points at the owning README like the existing environment entries",
+   "blocks": [
+    "S1-12",
+    "S1-15"
+   ]
+  },
+  "S4-1": {
+   "condition": "owner decision (same as S1-8)",
+   "evidence": "built on s2/S4/S4-1 with coverage 0 and typecheck passing; adds type-link exemptions in scripts/gen-cordis-catalog.ts and a row in scripts/gen-tool-catalog.ts",
+   "needed": "Owner confirms catalog-generator lines (S1-8, S1-11, S4-1, S8-1)",
+   "recommended": "allow",
+   "blocks": []
+  },
+  "S8-1": {
+   "condition": "owner decision (same as S1-8)",
+   "evidence": "built on s2/S8/S8-1, typecheck 0, coverage 0; registration lines in scripts/gen-cordis-catalog.ts and scripts/gen-doc-graphs.ts in commit chore(taint)",
+   "needed": "Owner confirms catalog-generator lines (S1-8, S1-11, S4-1, S8-1)",
+   "recommended": "allow",
+   "blocks": []
+  },
+  "S2-7": {
+   "condition": "owner decision (same as S1-8); builder edit to scripts/ was refused by the permission check",
+   "evidence": "built on s2/S2/S2-7: 146 tests, 100% coverage, typecheck 5 gates; verify-cordis-catalog and verify-doc-graphs fail until registration lines exist (list in scratchpad s2-7-scripts-needed.txt)",
+   "needed": "Owner allows registration lines in scripts/gen-cordis-catalog.ts, gen-tool-catalog.ts, gen-doc-graphs.ts and scripts/release/families.spec.ts for render",
+   "recommended": "allow",
+   "blocks": [
+    "S2-8"
    ]
   }
  },
@@ -467,6 +532,21 @@
   "G-S0-fix-23": {
    "title": "cover resident model-resolution and watchdog archived-identity branches",
    "lane": "B"
+  },
+  "S3-8-fix-1": {
+   "title": "upgrade guide and cookbook for CloudEvents duty triggers",
+   "lane": "B"
+  },
+  "S1-10-fix-4": {
+   "title": "egress re-review: grant revocation, taint cutover, git insteadOf scoping, lifecycle races",
+   "lane": "B"
+  },
+  "S1-10-fix-5": {
+   "title": "docker egress through an in-environment relay over the mounted socket; hydrate re-attach; e2e",
+   "lane": "B",
+   "deps": [
+    "S1-10-fix-4"
+   ]
   }
  },
  "approvedDecisions": {
@@ -630,6 +710,51 @@
    "date": "2026-12-03",
    "event": "D12 re-review of egress started",
    "detail": "carbon-high read-only review of S1-10 plus fix-1 to fix-3 at the S1-10-fix-3 merge; output agy/reviews/review-S1-10-rereview.md"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S3-8 merged",
+   "detail": "duty and webhook 389 tests pass on the merge; catalogs, pairing, graphs pass; upgrade guide and cookbook follow-up queued as S3-8-fix-1; channel, connector and feed adapters wire in S5-4, S5-6, S5-7"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "D12 re-review of egress rejected it: 6 blocking, 3 non-blocking",
+   "detail": "earlier findings 1,3,4,5,6,8 fixed; 2,7,9,10 partial; fixes split into S1-10-fix-4 (egress) then S1-10-fix-5 (docker relay); review at agy/reviews/review-S1-10-rereview.findings.md"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S1-11 built; merge held",
+   "detail": "same owner question as S1-8 (catalog generator exemptions); verification of tests and coverage running in its worktree"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S4-1 built; merge held",
+   "detail": "adds type-link exemptions in scripts/gen-cordis-catalog.ts and a row in scripts/gen-tool-catalog.ts (same owner question as S1-8); builder resumed for two consumer test updates in autonomy and resident and to account for the memory-tools snapshot refresh"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S1-11 ready to merge on the owner's catalog-exemption answer",
+   "detail": "changed-line coverage 0 after f1e916452; 580 of 581 tests (budget flock addon absent in worktree only); typecheck 5 gates"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S1-10-fix-4 merged",
+   "detail": "egress, docker, tool-cordis 312 tests pass; catalogs and graphs pass; fix-5 starts with the in-environment relay decision"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S5-7 merged",
+   "detail": "duty and feed-collector 1762 pass; 6 apple-news native codec specs time out under full-suite load in the sandbox and pass alone (19/19); host wiring gaps: environment fetch seam, embedding function, source registration; DutyFeedError constructor takes a plain string code (review item)"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S2-7 built; held",
+   "detail": "registration lines in scripts/ needed (permission check refused the builder); render fixtures for most kinds follow documented formats, real renderer e2e self-skips; autonomy lacks the routine class (S8-2)"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S0-2 recorded merged",
+   "detail": "umbrella entry; its parts S0-2a to S0-2f were merged and G-S0 recorded a provisional pass"
   }
  ]
 }

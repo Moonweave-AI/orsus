@@ -206,7 +206,9 @@ describe('forward proxy policy enforcement', () => {
     const { port } = await boot({ config: { maxClientHelloBytes: 512 } })
     const stalled = await openSocket(port)
     await closed(stalled)
-    expect(await rawExchange(port, Buffer.alloc(2048, 0x41))).toBe('')
+    // A TLS record larger than the inspection buffer is dropped; other protocols reach the HTTP parser's own limits.
+    expect(await rawExchange(port, Buffer.alloc(2048, 0x16))).toBe('')
+    expect(statusCodes(await rawExchange(port, Buffer.alloc(2048, 0x41)))).toEqual([400])
     const early = await openSocket(port)
     early.end()
     await closed(early)

@@ -8,7 +8,7 @@ import { credentialRef } from '@moonweaveai/dsh-credentials'
 import { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
 import { Config } from '../src/config.ts'
 import { EgressError } from '../src/errors.ts'
-import { apply, name, inject } from '../src/index.ts'
+import * as egressPlugin from '../src/index.ts'
 import {
   bootEgressHarness,
   createLoopbackDialer,
@@ -64,7 +64,7 @@ describe('environment-egress edge cases and failure containment', () => {
     const ctx = new Context()
     await mountMemoryStorageDomain(ctx, { media: new MemoryStorageMedia() })
     await ctx.plugin(MemoryCredentials, {})
-    await ctx.plugin({ name, inject, Config, apply }, Config({ dnsForwarderEnabled: false }))
+    await ctx.plugin(egressPlugin, Config({ dnsForwarderEnabled: false }))
     cleanups.push(() => ctx.fiber.dispose())
 
     expect(ctx.egress.resolve({})).toEqual({
