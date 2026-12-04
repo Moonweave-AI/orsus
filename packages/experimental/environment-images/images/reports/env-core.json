@@ -1,15 +1,15 @@
 {
   "contextFiles": {
     "egress-relay.mjs": "775789cd852d9f927634769b0e07a2aa844a70244ff5d3e742aaca022582410c",
-    "helper": "e270ba98ec880e2be921333e08e7dca538fe278c180bf9818f5ca37eb420879b"
+    "helper": "46ce197cf81d2fb83028888401e9e953042462e959fd0350faab7c53b58044c7"
   },
-  "index": "sha256:e77c003732075b60506c1427fed67f8713682fe011635879bff3a12be1701dc1",
+  "index": "sha256:f7d54775d488755be015558e47c14910daf36331e5820888e790b94aff803223",
   "platforms": {
     "linux/arm64": {
-      "digest": "sha256:e77c003732075b60506c1427fed67f8713682fe011635879bff3a12be1701dc1",
+      "digest": "sha256:f7d54775d488755be015558e47c14910daf36331e5820888e790b94aff803223",
       "sbom": {
         "path": "sbom/env-core/linux-arm64.spdx.json",
-        "sha256": "d4b9920e04158a5138cbca34a0d50198a9e4b5dca9fffbe596007e316fe95f83"
+        "sha256": "0a6f98d60f23345adde327d268944666db538efe335d3d7e1f88564400798af5"
       }
     }
   }

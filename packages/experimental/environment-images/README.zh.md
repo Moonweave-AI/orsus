@@ -88,17 +88,17 @@ const spec = await ctx.environments.resolve({
 <a id="measured-startup-time-and-idle-memory"></a>
 ## 实测启动时间与空闲内存
 
-所有数据来自 2026-12-04 的同一台机器：Apple M5、macOS 27.2、Colima（Virtualization.Framework、aarch64、4 个 CPU、6 GiB）、Docker Engine 29.5.2 以及本地 `registry:2`。体积：压缩体积为已推送各层大小之和；未压缩体积为容器内 `du -sx /`。构建时间为联网的冷启动 `--no-cache` 构建（`env-core` 两次分别为 224 秒与 408 秒；`env-gui` 最终配方为 956 秒，更早的配方为 851 秒与 1413 秒；大部分时间是 `snapshot.debian.org` 下载与层导出）。启动为 `docker run -d` 到首次 `docker exec` 应答，镜像已在本地存储中。空闲内存为 5 秒无活动后的容器 cgroup `memory.current`（含页缓存）；所有运行时数据是最终镜像上冒烟运行的范围（`env-core` 五次，`env-gui` 两次），测量时机器还被其他任务共用，刚拉取镜像后的一次因页缓存读数更高。`tests/smoke.e2e.ts` 产出启动、空闲与服务数据，并在 `DSH_ENV_IMAGE_REGISTRY` 指向存放目录镜像的仓库时运行。
+所有数据来自 2026-12-04 的同一台机器：Apple M5、macOS 27.2、Colima（Virtualization.Framework、aarch64、4 个 CPU、6 GiB）、Docker Engine 29.5.2 以及本地 `registry:2`。体积：压缩体积为已推送各层大小之和；未压缩体积为容器内 `du -sx /`。构建时间为联网的冷启动 `--no-cache` 构建（`env-core` 为 701 秒，Debian 软件包层来自构建器缓存，辅助程序阶段（`pnpm install`、辅助程序打包、为可执行文件下载 Node 24）重新构建，约占 600 秒；`env-gui` 为 753 秒，软件包层重新构建；大部分时间是网络下载与层导出）。启动为 `docker run -d` 到首次 `docker exec` 应答，镜像已在本地存储中。空闲内存为 5 秒无活动后的容器 cgroup `memory.current`（含页缓存）；所有运行时数据是最终镜像上冒烟运行的范围（两次；第一次 `env-gui` 运行拉取了镜像，其 105 秒不计入启动时间），测量时机器还被其他任务共用，刚拉取镜像后的一次因页缓存读数更高。辅助程序就绪为 `environment-docker` 的 `tests/engine.e2e.ts` 中从 `lease()` 到握手完成的时间（容器启动、经 `exec-stdio` 启动辅助程序、摘要校验；三次，前两次辅助程序可执行文件为冷状态）。该测试同时验证辅助程序并通过它列出目录。`tests/smoke.e2e.ts` 产出启动、空闲与服务数据，并在 `DSH_ENV_IMAGE_REGISTRY` 指向存放目录镜像的仓库时运行。
 
 | 镜像 | 平台 | 压缩体积 | 未压缩体积 | 构建时间 | 启动 | 辅助程序就绪 | 空闲内存 | 按需服务启动（显示、VNC、浏览器） |
 |---|---|---|---|---|---|---|---|---|
-| `env-core` | `linux/arm64` | 192.7 MiB | 548 MiB | 224 到 408 秒 | 1077 到 4067 毫秒 | 未测量：这些镜像中的辅助程序是占位文件，因为尚无 Linux 辅助程序二进制 | 2 到 68 MiB | 不适用 |
-| `env-gui` | `linux/arm64` | 858 MiB（比 `env-core` 多 666 MiB） | 2.22 GiB | 956 秒 | 810 到 2574 毫秒 | 未测量：占位辅助程序 | 2 到 94 MiB；三个服务全部运行时 96 到 260 MiB | 736 到 906 毫秒、1171 到 2416 毫秒、647 到 1295 毫秒；Chromium 在稳定等待时间后仍存活 |
+| `env-core` | `linux/arm64` | 237.8 MiB | 675.5 MiB | 701 秒 | 460 到 1356 毫秒 | 2843 到 12905 毫秒 | 2 到 84 MiB | 不适用 |
+| `env-gui` | `linux/arm64` | 903.3 MiB（比 `env-core` 多 665.5 MiB） | 2.35 GiB | 753 秒 | 498 毫秒 | 未测量：只有 `env-core` 走过辅助程序握手 | 2 到 13 MiB；三个服务全部运行时 129 到 186 MiB | 265 到 685 毫秒、189 到 363 毫秒、314 到 388 毫秒；Chromium 在稳定等待时间后仍存活 |
 | `env-core` | `linux/amd64` | 未测量：未在本机构建，Colima 虚拟机没有 amd64 仿真 | 未测量：未构建 | 未测量：未构建 | 未测量：未构建 | 未测量：未构建 | 未测量：未构建 | 不适用 |
 | `env-gui` | `linux/amd64` | 未测量：未在本机构建，没有 amd64 仿真 | 未测量：未构建 | 未测量：未构建 | 未测量：未构建 | 未测量：未构建 | 未测量：未构建 | 未测量：未构建 |
 | `env-gpu` | `linux/amd64` | 未测量：未在本机构建，没有 amd64 仿真，本机也没有 GPU | 未测量：未构建 | 未测量：未构建 | 未测量：未构建 | 未测量：未构建 | 未测量：未构建 | 不适用 |
 
-固定的摘要为 `env-core` `sha256:e77c003732075b60506c1427fed67f8713682fe011635879bff3a12be1701dc1` 与 `env-gui` `sha256:8603a063082e94b2d2606d0d0fc427c5f5790a95ed99d2f75eddec98ca71e942`，均为 `linux/arm64`。对 `env-core` 两次冷启动 `--no-cache` 构建得到相同的镜像摘要，这就是可复现性检查；两次运行的 SBOM 字节不同，因为 Syft 记录了创建时间，所以已提交的报告保存其中一次的哈希。`env-gui` 只用最终 Dockerfile 构建了一次，其可复现性未经检查。`env-gpu` 有配方与基础镜像固定项，但没有报告，因此不在目录中。
+固定的摘要为 `env-core` `sha256:f7d54775d488755be015558e47c14910daf36331e5820888e790b94aff803223` 与 `env-gui` `sha256:82f04cf62ee1e81b866fbc135bfe041748ac4b4a48deade122c183caeb9a4943`，均为 `linux/arm64`。对使用占位辅助程序文件的 `env-core` 两次冷启动 `--no-cache` 构建得到相同的镜像摘要；上述摘要包含由源码构建的真实辅助程序，各只构建了一次，其可复现性未经检查。两次运行的 SBOM 字节不同，因为 Syft 记录了创建时间，所以已提交的报告保存其中一次的哈希。`env-gpu` 有配方与基础镜像固定项，但没有报告，因此不在目录中。
 
 <a id="further-exploration"></a>
 ## 延伸阅读
@@ -131,7 +131,7 @@ const spec = await ctx.environments.resolve({
 - **未使用 `environment_image` 存储域。** 目录是已提交的文件，因此没有域或表；若部署需要按部署保存的镜像记录，则需要修改 `environment` 包。
 - **`env-gpu` 的 GPU 访问未经测试。** 配方复制 CUDA 运行时库；GPU 直通属于 `environment-docker`（S1-15），仅有本机冒烟。
 - **缓存内容不做完整性校验。** `uv` 与 `pixi` 自行校验其下载内容；卷本身在同一所有者内被信任。
-- **已固定镜像中的辅助程序是占位文件。** `HELPER_DIR/cantilune-helper` 是占位脚本，因为本仓库尚未构建 Linux 辅助程序二进制，所以摘要记录的是该占位文件，辅助程序就绪时间未测量。替换它会改变辅助程序哈希、`recipeDigest` 与全部摘要。
+- **辅助程序构建会下载 Node 24 可执行文件。** `scripts/build-exe-for-ssh-helper.ts`（pkg SEA）从 nodejs.org 获取 `node-v24.x-linux-<arch>.tar.gz` 并对照已发布校验和检查，因此辅助程序字节由构建工具选定的 Node 版本固定，而不是由 `base-pins.json` 中的摘要固定；辅助程序哈希记录在镜像中，镜像摘要记录在报告中。
 - **只构建了 `env-core` 与 `env-gui` 的 `linux/arm64`。** 本地引擎没有 amd64 仿真；`env-gpu` 与所有 `linux/amd64` 变体只有配方而无报告，默认 `platforms` 因此为 `[linux/arm64]`。
 - **已固定的摘要构建到了一个已不存在的本地仓库。** 把同样的清单推送到部署仓库（例如 `docker buildx imagetools create`），或设置 `REGISTRY` 重建；只有辅助程序文件与固定的基础镜像都相同，重建才会复现这些摘要。
 - **没有任何路径自动添加缓存卷。** 调用方或章程必须在环境请求中列出 `cachePlan().volume`；Apple container 提供方不共享所有者卷。

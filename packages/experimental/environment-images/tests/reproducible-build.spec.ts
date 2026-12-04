@@ -134,7 +134,7 @@ describe('reproducible build', () => {
     const { recipe } = shippedRecipes()['env-core']
     const inputs = resolveRecipeInputs(recipe, pinnedPins(), { version: 1, images: [] })
     expect(inputs.BASE_IMAGE).toBe(`docker.io/library/debian@${fakeDigest('pin:debian-bookworm-slim')}`)
-    expect(Object.keys(inputs)).toEqual(['BASE_IMAGE', 'NODE_IMAGE', 'UV_IMAGE', 'PIXI_IMAGE'])
+    expect(Object.keys(inputs)).toEqual(['BASE_IMAGE', 'NODE_IMAGE', 'UV_IMAGE', 'PIXI_IMAGE', 'NODE24_IMAGE'])
   })
 
   it('sorts canonical JSON keys at every depth', () => {
