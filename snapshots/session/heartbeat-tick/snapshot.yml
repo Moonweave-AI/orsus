@@ -1,0 +1,10 @@
+version: 1
+scenario: heartbeat-tick
+profile: headless
+composition: default
+recording: authored
+header:
+  class: heartbeat-tick
+  pin: true
+  systemPromptSource: text-turn
+  toolSchemasSource: text-turn
