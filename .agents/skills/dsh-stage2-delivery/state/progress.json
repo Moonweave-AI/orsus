@@ -414,13 +414,13 @@
   "S2-3": {
    "branch": "s2/S2/S2-3",
    "merged": "2026-12-04"
+  },
+  "S4-2": {
+   "branch": "s2/S4/S4-2",
+   "merged": "2026-12-04"
   }
  },
  "inProgress": {
-  "S4-2": {
-   "branch": "s2/S4/S4-2",
-   "started": "2026-12-04"
-  },
   "G-S1-fix-4": {
    "branch": "s2/G/G-S1-fix-4",
    "started": "2026-12-04"
@@ -431,6 +431,14 @@
   },
   "S3-4": {
    "branch": "s2/S3/S3-4",
+   "started": "2026-12-04"
+  },
+  "S0-1-snapshots-fix-4": {
+   "branch": "s2/S0/S0-1-snapshots-fix-4",
+   "started": "2026-12-04"
+  },
+  "S8-4": {
+   "branch": "s2/S8/S8-4",
    "started": "2026-12-04"
   }
  },
@@ -621,6 +629,11 @@
    "gate": "G-S2",
    "wp": "S2-3",
    "item": "Two owners for one display: env-gui lazy display and VNC services (S1-7, S1-11 gui.ts) and computer-use-env start Xvfb and x11vnc independently; pick one owner (computer-use-env starts through the environment GUI service, or env-gui disables its lazy display when computer-use-env is mounted) and align env-gui packages and /tmp/cantilune-desktop"
+  },
+  {
+   "gate": "G-S4",
+   "wp": "S4-2",
+   "item": "user-model-context snapshot authored without a session (needs a recording under the D1 cap); quietHours not provided to intervention because its port has no time zone; boundary mirror refreshes every boundaryRefreshSeconds"
   }
  ],
  "extra": {
@@ -933,6 +946,11 @@
    "gate": "G-S0",
    "status": "in progress",
    "scope": "owner-approved keyless refresh of current v4 snapshot sessions (option a)"
+  },
+  "S0-1-snapshots-fix-4": {
+   "gate": "G-S0",
+   "status": "in progress",
+   "scope": "shared persona sidecar conflict and paid re-record list"
   }
  },
  "approvedDecisions": {
