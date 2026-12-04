@@ -1166,6 +1166,42 @@ describe('Duty Admission Subsystem', () => {
     expect(decision.decision).toBe('activated')
   })
 
+  it('skips triage and memory recall for a heartbeat event and reports the topics still in flight', async () => {
+    const charter = createDummyCharter([createDummyDuty(dutyWatch, 'watch', 0, 10, 'heartbeat')])
+    mockResidents.set(residentA, { ...mockResidents.get(residentA)!, charter })
+    const recall = vi.fn(async () => [{ statement: 'Known fact', untrustedMarker: false } as MemoryItem])
+    ctx.provide('memory', { recall } as Partial<MemoryService> as MemoryService)
+    await mountAdmission(createDutyPlugin({ clock }), Config({ triageModel: 'mock-triage' }))
+    const triage = vi.fn(async (candidates: readonly TriageCandidate[]): Promise<TriageDecision[]> =>
+      candidates.map(({ event, dutyId }) => ({ eventId: event.id, dutyId, act: false })))
+    ctx.duties.setTriageHandler(triage)
+    const entered = Promise.withResolvers<undefined>()
+    const ready = Promise.withResolvers<undefined>()
+    // oxlint-disable-next-line typescript/unbound-method -- The saved method is restored or invoked with its original receiver.
+    const openThread = ctx.residents.openThread
+    vi.spyOn(ctx.residents, 'openThread').mockImplementationOnce(async (id, topic) => {
+      entered.resolve(undefined)
+      await ready.promise
+      return openThread(id, topic)
+    })
+    const event: TriggerEvent = {
+      id: TriggerEventId('heartbeat:res-alpha:1'), kind: 'heartbeat', origin: { source: 'heartbeat', ref: residentA }, trust: 'internal',
+      dedupeKey: 'beat-1', occurredAt: clock.now(), payload: [{ type: 'text', text: 'agenda' }], targets: [residentA], topicHint: 'heartbeat',
+    }
+    expect(ctx.duties.pendingTopics(residentA)).toEqual([])
+    const delivery = ctx.duties.deliver(event)
+    await entered.promise
+    expect(ctx.duties.pendingTopics(residentA)).toEqual([TopicKey('duty:duty-watch:heartbeat')])
+    ready.resolve(undefined)
+    await expect(delivery).resolves.toMatchObject({ decision: 'activated' })
+    expect(triage).not.toHaveBeenCalled()
+    expect(recall).not.toHaveBeenCalled()
+    expect(injectedMessages).toHaveLength(0)
+    const [record] = await ctx.duties.ledger(residentA)
+    expect(record?.stageOutcomes.triage).toEqual({ status: 'skip', detail: 'The producer built the agenda in code' })
+    expect(ctx.duties.pendingTopics(residentA)).toEqual([])
+  })
+
   it('covers triage handler with default topic key (undefined topicKey)', async () => {
     const plugin = createDutyPlugin({ clock })
     await mountAdmission(plugin, Config({ triageModel: 'mock-triage' }))

@@ -60,6 +60,16 @@ export function deriveTopicKey(template: string, event: TriggerEvent, dutyId: Du
   return TopicKey(rendered || `duty:${dutyId}`)
 }
 
+/**
+ * Whether the producer of an event decided in code that it needs a model and assembled its own context.
+ * Admission skips triage and memory recall for such an event; every other admission stage still applies.
+ * @param event - the trigger event.
+ * @returns true for a `heartbeat` event.
+ */
+export function carriesOwnContext(event: TriggerEvent): boolean {
+  return event.kind === 'heartbeat'
+}
+
 /** Format recalled memory items into a structured block. */
 function formatMemoryBlock(items: readonly { statement: string; untrustedMarker?: boolean }[]): string {
   const lines = ['[resident:memory]']

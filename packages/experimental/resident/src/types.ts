@@ -302,6 +302,37 @@ export interface CharterEnvironment {
   readonly request?: CharterEnvironmentRequest | undefined
 }
 
+/**
+ * A daily local-time window from `start` (inclusive) to `end` (exclusive), each `HH:MM` on a 24-hour clock.
+ * A `start` after `end` crosses midnight.
+ */
+export interface HeartbeatWindow {
+  readonly start: string
+  readonly end: string
+}
+
+/**
+ * The `heartbeat` section of a {@link Charter}: how often the resident wakes without a human request, when it may,
+ * what it checks, and how much of its daily budget idle work may spend. The heartbeat plugin resolves every omitted
+ * field from its configuration.
+ */
+export interface CharterHeartbeat {
+  /** Minutes between ticks. */
+  readonly intervalMinutes?: number | undefined
+  /** Maximum deviation in minutes either way; must be below the interval. */
+  readonly jitterMinutes?: number | undefined
+  /** IANA time zone that interprets the windows and the budget day. */
+  readonly timeZone?: string | undefined
+  /** Ticks run only inside this window. Absent means all day. */
+  readonly activeHours?: HeartbeatWindow | undefined
+  /** Windows in which a tick is deferred even inside the active hours. */
+  readonly quietHours?: readonly HeartbeatWindow[] | undefined
+  /** Short instructions that open every tick, such as `Check the release calendar`. */
+  readonly checklist?: readonly string[] | undefined
+  /** Share in [0, 1] of the daily cost limit that idle ticks may spend; the plugin also applies its daily idle cap. */
+  readonly idleBudgetShare?: number | undefined
+}
+
 /** Definition of what a resident is, may do, and answers for. One revision of it is current at a time. */
 export interface Charter {
   readonly capabilities?: AgentCapabilityConfig | undefined
@@ -327,6 +358,11 @@ export interface Charter {
    * amendment: host mode, wider egress, GPUs, and host mounts need a human approval.
    */
   readonly environment?: CharterEnvironment | undefined
+  /**
+   * Idle-time behavior of the resident. Absent means the resident has no heartbeat. A change is a protected
+   * amendment: the checklist steers unattended work and the idle share spends budget.
+   */
+  readonly heartbeat?: CharterHeartbeat | undefined
 }
 
 /** Charter content supplied by a caller; the registry assigns the resident id and the revision. */

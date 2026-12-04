@@ -1,0 +1,113 @@
+/** Real composition: resident, duty and heartbeat plugins over a host with a scripted model. */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createDutyPlugin, Config as DutyConfig } from '@moonweaveai/dsh-experimental-duty'
+import { DutyId, TopicKey, type DutySpec } from '@moonweaveai/dsh-experimental-resident/types'
+import { approval, charterDraft, provisionRequest } from '../../resident/tests/harness.ts'
+import { bootHost, makeDisk, stopHost } from '../../resident/tests/threads-fixtures.ts'
+import { textResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
+import * as systemPlugin from '../src/index.ts'
+import { Config, createHeartbeatPlugin } from '../src/index.ts'
+
+const start = new Date('2026-12-07T10:00:00.000Z')
+
+const heartbeatDuty: DutySpec = {
+  id: DutyId('heartbeat'), kind: 'routine', triggers: [{ kind: 'heartbeat', config: {} }],
+  procedure: 'Run the heartbeat checklist.', output: 'memory-only', autonomy: 1,
+  topicKey: { template: '{topicHint}' }, cooldownMs: 0, maxActivationsPerDay: 0,
+}
+
+beforeEach(() => { vi.useFakeTimers({ now: start, toFake: ['Date'] }) })
+afterEach(() => { vi.useRealTimers() })
+
+type Script = NonNullable<NonNullable<Parameters<typeof bootHost>[1]>['script']>
+
+async function boot(config: Partial<Config> = {}, script: Script = []) {
+  const host = await bootHost(await makeDisk(), { start, script })
+  const { ctx, clock } = host
+  await ctx.plugin(createDutyPlugin({ clock }), DutyConfig({ triageModel: 'mock/mock' }))
+  const charter = charterDraft({ quietHours: [] })
+  const resident = await ctx.residents.provision(provisionRequest('Beat', {
+    charter: {
+      ...charter, duties: [heartbeatDuty], budget: { dailyCostLimitUsd: 10 },
+      heartbeat: { intervalMinutes: 30, jitterMinutes: 0, checklist: ['Look for urgent mail'] },
+    },
+  }), approval)
+  const plugin = await ctx.plugin(createHeartbeatPlugin({ clock, random: () => 0 }), Config(config))
+  return { ...host, plugin, resident }
+}
+
+describe('heartbeat plugin composition', () => {
+  it('provides the service, runs a tick through a real thread and records a silent acknowledgement', async () => {
+    const h = await boot({}, [textResponse('nothing-to-report')])
+    h.ctx.heartbeat.registerAgenda('check', { name: 'mail', collect: async () => [{ kind: 'mail', summary: '2 unread mails', ref: 'mail:1' }] })
+    await h.clock.advance(30 * 60_000)
+    await vi.waitFor(() => { expect(h.ctx.heartbeat.ticks(h.resident.id)[0]?.state).toBe('nothing-to-report') })
+    const [tick] = h.ctx.heartbeat.ticks(h.resident.id)
+    expect(tick).toMatchObject({ reason: 'model-acknowledged', agenda: { check: 1 } })
+    const agent = h.ctx.agents.get(tick!.sessionId!)
+    await agent?.whenIdle()
+    const events = agent?.session.ownEvents() ?? []
+    const prompt = events.filter(event => event.type === 'user/message')
+    expect(JSON.stringify(prompt)).toContain('2 unread mails')
+    expect(JSON.stringify(prompt)).toContain('Look for urgent mail')
+    expect(events.some(event => event.type === 'heartbeat/tick')).toBe(true)
+    await stopHost(h.ctx)
+  })
+
+  it('removes its service and source when the plugin is disposed', async () => {
+    const h = await boot()
+    expect(h.ctx.get('heartbeat')).toBeDefined()
+    await h.plugin.dispose()
+    expect(h.ctx.get('heartbeat')).toBeUndefined()
+    await h.clock.advance(60 * 60_000)
+    await stopHost(h.ctx)
+  })
+
+  it('rejects settings that cannot run', async () => {
+    const h = await boot()
+    await h.plugin.dispose()
+    const plugin = createHeartbeatPlugin({ clock: h.clock, random: () => 0 })
+    await expect(h.ctx.plugin(plugin, Config({ timeZone: 'Mars/Base' }))).rejects.toThrow(/not an IANA time zone/u)
+    await expect(h.ctx.plugin(plugin, Config({ intervalMinutes: 5, jitterMinutes: 5 }))).rejects.toThrow(/below intervalMinutes/u)
+    await stopHost(h.ctx)
+  })
+
+  it('reads stored ticks again after a restart, starts timers for residents added later and reports a failing provider', async () => {
+    const h = await boot({}, [textResponse('nothing-to-report')])
+    h.ctx.heartbeat.registerAgenda('check', { name: 'mail', collect: async () => [{ kind: 'mail', summary: 'one', ref: 'm' }] })
+    await h.clock.advance(30 * 60_000)
+    await vi.waitFor(() => { expect(h.ctx.heartbeat.ticks(h.resident.id)[0]?.state).toBe('nothing-to-report') })
+    await h.plugin.dispose()
+    const second = await h.ctx.plugin(createHeartbeatPlugin({ clock: h.clock, random: () => 0 }), Config({}))
+    expect(h.ctx.heartbeat.ticks(h.resident.id)[0]).toMatchObject({ residentId: h.resident.id, state: 'nothing-to-report' })
+    const charter = charterDraft({ quietHours: [] })
+    const later = await h.ctx.residents.provision(provisionRequest('Later', {
+      charter: {
+        ...charter, duties: [heartbeatDuty], budget: { dailyCostLimitUsd: 10 }, heartbeat: { intervalMinutes: 10, jitterMinutes: 0 },
+      },
+    }), approval)
+    h.ctx.heartbeat.registerAgenda('prepare', { name: 'broken', collect: async () => { throw new Error('provider down') } })
+    await h.clock.advance(10 * 60_000)
+    await vi.waitFor(() => {
+      expect(h.warn).toHaveBeenCalledWith(expect.stringContaining(`resident '${later.id}' was skipped`), expect.any(Error))
+    })
+    await second.dispose()
+    await stopHost(h.ctx)
+  })
+
+  it('runs over the system clock when loaded as a module', async () => {
+    const h = await boot()
+    await h.plugin.dispose()
+    const plugin = await h.ctx.plugin(systemPlugin, Config({}))
+    expect(h.ctx.get('heartbeat')).toBeDefined()
+    await plugin.dispose()
+    await stopHost(h.ctx)
+  })
+
+  it('validates its config', () => {
+    expect(Config({})).toMatchObject({ intervalMinutes: 30, jitterMinutes: 5, timeZone: 'UTC', reflectAfter: '21:00', topicHint: 'heartbeat' })
+    expect(() => Config({ reflectAfter: '25:00' })).toThrow()
+    expect(() => Config({ idleBudgetShare: 2 })).toThrow()
+    expect(TopicKey('heartbeat')).toBe('heartbeat')
+  })
+})

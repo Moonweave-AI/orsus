@@ -897,6 +897,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Owns content-addressed claims and sources, experiment run reproducibility tuples that gate result claims, and the PROV-O, RO-Crate 1.2, BibTeX and CSL JSON exports.',
   },
   {
+    key: 'heartbeat',
+    pkg: 'heartbeat',
+    title: 'Resident heartbeat',
+    mode: 'core',
+    note: 'Owns per-resident ticks with light context, silent acknowledgement, busy deferral, five agenda classes and the idle budget, and the heartbeat tick log.',
+  },
+  {
     key: 'mcpApps',
     pkg: 'mcp-apps-host',
     title: 'MCP Apps host',

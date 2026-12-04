@@ -6,6 +6,7 @@ import {
   type AgendaItem,
   type AgendaProvider,
   type DutyHeartbeatOptions,
+  type HeartbeatGateVerdict,
   type HeartbeatLedger,
 } from '../src/sources/heartbeat.ts'
 import type { TriggerEvent } from '../src/types.ts'
@@ -387,5 +388,166 @@ describe('duty heartbeat source', () => {
     expect(finishers).toHaveLength(2)
     expect(emit).toHaveBeenCalledTimes(2)
     dispose()
+  })
+
+  describe('per-resident cadence, gate and payload', () => {
+    const MINUTE = 60_000
+    const providers: AgendaProvider[] = [{ name: 'one', collect: () => [{ kind: 'task', summary: 'do it' }] }]
+
+    function build(overrides: Partial<DutyHeartbeatOptions>): DutyHeartbeatOptions {
+      return {
+        clock: createFakeClock(START),
+        residents: () => [ResidentId('ann')],
+        providers,
+        ledger: { recordNoop: vi.fn() },
+        minutes: 30,
+        jitterMinutes: 0,
+        random: () => 0.5,
+        onError: vi.fn(),
+        ...overrides,
+      }
+    }
+
+    it('reads the cadence of each resident every time it arms and ends a chain that has none', async () => {
+      const clock = createFakeClock(START)
+      const cadences = new Map<string, { minutes: number; jitterMinutes: number } | undefined>([
+        ['ann', { minutes: 10, jitterMinutes: 0 }], ['bo', { minutes: 20, jitterMinutes: 0 }], ['cy', undefined],
+      ])
+      const emit = vi.fn()
+      const source = createDutyHeartbeatSource(build({
+        clock,
+        residents: () => [ResidentId('ann'), ResidentId('bo'), ResidentId('cy')],
+        cadence: resident => cadences.get(resident),
+      }))
+      expect(source.describe()).toBe('Heartbeat every 30 ± 0 minutes per resident unless a resident sets its own cadence')
+      const dispose = source.start(emit)
+      await clock.advance(20 * MINUTE)
+      expect(emit.mock.calls.map(call => (call[0] as TriggerEvent).targets)).toEqual([
+        [ResidentId('ann')], [ResidentId('bo')], [ResidentId('ann')],
+      ])
+      cadences.set('ann', undefined)
+      emit.mockClear()
+      await clock.advance(60 * MINUTE)
+      const residentsBeating = emit.mock.calls.map(call => (call[0] as TriggerEvent).targets?.[0])
+      expect(residentsBeating.filter(resident => resident === ResidentId('ann'))).toHaveLength(1)
+      expect(residentsBeating.filter(resident => resident === ResidentId('bo'))).toHaveLength(3)
+      expect(residentsBeating).not.toContain(ResidentId('cy'))
+      dispose()
+    })
+
+    it('reports an invalid cadence and does not arm that resident', async () => {
+      const clock = createFakeClock(START)
+      const onError = vi.fn()
+      const emit = vi.fn()
+      const thrown = new Error('lookup failed')
+      let mode: 'invalid' | 'throws' = 'invalid'
+      const source = createDutyHeartbeatSource(build({
+        clock, onError,
+        cadence: () => {
+          if (mode === 'throws') throw thrown
+          return { minutes: 5, jitterMinutes: 5 }
+        },
+      }))
+      const dispose = source.start(emit)
+      await clock.advance(60 * MINUTE)
+      expect(onError).toHaveBeenCalledWith(ResidentId('ann'), expect.objectContaining({ message: 'heartbeat jitterMinutes must be an integer below minutes' }))
+      mode = 'throws'
+      source.sync()
+      expect(onError).toHaveBeenLastCalledWith(ResidentId('ann'), thrown)
+      expect(emit).not.toHaveBeenCalled()
+      dispose()
+    })
+
+    it('skips a gated beat without an agenda or ledger entry and retries at the verdict or the regular interval', async () => {
+      const clock = createFakeClock(START)
+      const verdicts: HeartbeatGateVerdict[] = [{ run: false, retryInMinutes: 5 }, { run: false }, { run: true }]
+      const gate = vi.fn(async (_resident: ResidentId, _now: Date) => verdicts.shift() ?? { run: true as const })
+      const collect = vi.fn(() => [{ kind: 'task', summary: 'do it' }])
+      const recordNoop = vi.fn()
+      const emit = vi.fn()
+      const source = createDutyHeartbeatSource(build({
+        clock, gate, providers: [{ name: 'one', collect }], ledger: { recordNoop },
+      }))
+      const dispose = source.start(emit)
+      await clock.advance(30 * MINUTE)
+      expect(gate).toHaveBeenCalledTimes(1)
+      await clock.advance(5 * MINUTE)
+      expect(gate).toHaveBeenCalledTimes(2)
+      expect(collect).not.toHaveBeenCalled()
+      await clock.advance(29 * MINUTE)
+      expect(gate).toHaveBeenCalledTimes(2)
+      await clock.advance(MINUTE)
+      expect(gate).toHaveBeenCalledTimes(3)
+      expect(emit).toHaveBeenCalledOnce()
+      expect(recordNoop).not.toHaveBeenCalled()
+      expect(gate.mock.calls[0]?.[1]).toEqual(new Date(START.getTime() + 30 * MINUTE))
+      dispose()
+    })
+
+    it('drops a gated beat whose chain stopped while the gate was pending', async () => {
+      const clock = createFakeClock(START)
+      let release!: (verdict: HeartbeatGateVerdict) => void
+      const gate = vi.fn(() => new Promise<HeartbeatGateVerdict>((resolve) => { release = resolve }))
+      const collect = vi.fn(() => [])
+      const source = createDutyHeartbeatSource(build({ clock, gate, providers: [{ name: 'one', collect }] }))
+      const dispose = source.start(vi.fn())
+      const advancing = clock.advance(30 * MINUTE)
+      dispose()
+      release({ run: true })
+      await advancing
+      expect(collect).not.toHaveBeenCalled()
+    })
+
+    it('reports a gate failure and keeps the chain', async () => {
+      const clock = createFakeClock(START)
+      const onError = vi.fn()
+      const failure = new Error('gate offline')
+      const gate = vi.fn(() => { throw failure })
+      const dispose = createDutyHeartbeatSource(build({ clock, gate, onError })).start(vi.fn())
+      await clock.advance(60 * MINUTE)
+      expect(onError).toHaveBeenCalledTimes(2)
+      expect(onError).toHaveBeenCalledWith(ResidentId('ann'), failure)
+      dispose()
+    })
+
+    it('composes the payload of a non-empty beat, leaves an empty one as JSON, and stamps the topic hint', async () => {
+      const clock = createFakeClock(START)
+      const emit = vi.fn()
+      const recordNoop = vi.fn()
+      let items: AgendaItem[] = [{ kind: 'task', summary: 'do it' }]
+      const compose = vi.fn(async (resident: ResidentId, agenda: readonly AgendaItem[], now: Date) => [
+        { type: 'text' as const, text: `${resident}:${agenda.length}:${now.toISOString()}` },
+      ])
+      const source = createDutyHeartbeatSource(build({
+        clock, compose, topicHint: 'heartbeat', ledger: { recordNoop },
+        providers: [{ name: 'one', collect: () => items }],
+      }))
+      const dispose = source.start(emit)
+      await clock.advance(30 * MINUTE)
+      expect(emit.mock.calls[0]?.[0]).toMatchObject({
+        topicHint: 'heartbeat', payload: [{ type: 'text', text: 'ann:1:2026-11-10T10:30:00.000Z' }],
+      })
+      items = []
+      await clock.advance(30 * MINUTE)
+      expect(compose).toHaveBeenCalledOnce()
+      expect(recordNoop.mock.calls[0]?.[1]).toMatchObject({ payload: [{ type: 'text', text: JSON.stringify({ agenda: [] }) }], topicHint: 'heartbeat' })
+      dispose()
+    })
+
+    it('drops a composed beat whose chain stopped while the payload was rendered', async () => {
+      const clock = createFakeClock(START)
+      let release!: () => void
+      const compose = vi.fn(() => new Promise<readonly { type: 'text'; text: string }[]>((resolve) => {
+        release = () => { resolve([{ type: 'text', text: 'late' }]) }
+      }))
+      const emit = vi.fn()
+      const dispose = createDutyHeartbeatSource(build({ clock, compose })).start(emit)
+      const advancing = clock.advance(30 * MINUTE)
+      await vi.waitFor(() => { expect(compose).toHaveBeenCalled() })
+      dispose()
+      release()
+      await advancing
+      expect(emit).not.toHaveBeenCalled()
+    })
   })
 })

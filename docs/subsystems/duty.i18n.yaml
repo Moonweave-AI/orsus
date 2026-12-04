@@ -6,17 +6,17 @@
   en: ca91eeeb420e7be5
   zh: 18f13a8778ed7b6c
 /duty-admission/events-and-sources:
-  en: 4b93865723701ff6
-  zh: c12d15d91d691d74
+  en: 80d1760d6d237fee
+  zh: f4f1008cf615ca4e
 /duty-admission/trigger-source-adapters:
-  en: 9c80dc9ba97482f0
-  zh: a2a737fb01fec0ec
+  en: 130b0b86011fc0a3
+  zh: 0853412b250c4b22
 /duty-admission/trigger-source-adapters/cloudevents-normalization:
   en: a777f3708b4f5797
   zh: edca2dd357aabf56
 /duty-admission/admission-pipeline:
-  en: 0ff774874f44f906
-  zh: 18adb415f61b1ff2
+  en: 6da11bc78eb9d204
+  zh: 9eae003632889a7e
 /duty-admission/decisions:
   en: e1b3867d575862a6
   zh: d01f5fac429316a8

@@ -10,6 +10,8 @@ Duty 子系统决定一个事件是否唤醒常驻 agent。`ctx.duties` 接收�
 
 `TriggerSource` 有 `kind`、`describe()` 文本与 `start(emit)`，后者返回停止该触发源的函数。`registerSource` 立即启动触发源，把它发出的每个事件转交给 `deliver` 且不等待决定，并返回一个释放函数。该注册同时是一个 Cordis effect，因此释放插件会停止触发源。重复注册同一个触发源对象会抛出 code 为 `DUTY_SOURCE_EXISTS` 的 `DutyError`。
 
+<a id="trigger-source-adapters"></a>
+
 ## 触发源适配器
 
 `packages/experimental/duty/src/sources` 中的六个适配器产生事件：心跳、定时、webhook、space-event、feed 与 page。适配器由 Host 组合；它们都不会自行读取 duty 配置。
@@ -19,7 +21,7 @@ Duty 子系统决定一个事件是否唤醒常驻 agent。`ctx.duties` 接收�
 | `webhook` | `createDutyWebhookRule(duties, { id, kind, source, maxEventBytes })` | `untrusted` | 指定适配器实例的每次已认证投递产生一个无目标事件。事件先规范化为 CloudEvents 信封（见下文“CloudEvents 规范化”）；其 `data` 超过 `maxEventBytes` 个 UTF-8 字节时抛出 `DutyWebhookEventTooLargeError`，不会进入准入。可选的 `subject(event)` 指明该投递所涉对象，默认是投递 id。 |
 | `space-event` | `createDutySpaceEventSource(host, { clock, reasons, residentFor })` | `internal` | 每个已配置的 `space/changed` reason 产生一个无目标事件（仅限导出的 `SPACE_CHANGE_REASONS` 中的值，其他值在构造时失败）；每个 `space/comment-mentioned` 产生一个以被提及常驻 agent 为目标的事件。 |
 | `schedule` | `registerDutySchedules(duties, host, { owner, entries, onError, flush })` | `internal` | duty 的 `schedule` 触发器（`cron` 加 `timeZone`，或 `everyMinutes`，另有 `jitterMinutes`）每次触发产生一个事件，目标为所属常驻 agent，`origin.ref` 为该触发器的规则键，因此路由只激活该 duty。Host 的 `ScheduleDispatchService` 持久保存计时，重启后每个触发器只投递最近一次错过的发生，按触发器与名义发生时间固定抖动，并重投未确认的发生。`dedupeKey` 为 `[resident, duty, index, scheduledAt]`。投递抛出的错误交给 `onError` 并重新抛出，提供方记录日志并保持该发生待处理。无效的触发器配置会使 `refresh()` 抛出 `DutyScheduleTriggerError`。 静默时段推迟会向 Host 返回持久的 `retryAt`，不创建 Duty 定时器；Host 跨重启保留同一名义发生。只有 activated、coalesced 和终止的 dropped 结果才确认该发生。适配器保留每次已准入的决策，直到 `flush(sessionId, eventId, signal)` 成功，因此刷盘失败后只重试持久化，不重新应用去重、冷却或每日上限。插件在准入后立即调用 `sessions.flush(session)`；false 或拒绝会保留待处理发生。注册卸载时，可以中止派发对准入、刷盘和错误报告的等待。Host 在投递前持久固定名义发生，因此即使已有更新发生到期，重启仍重投原发生。游标持久化前的崩溃可能导致重复触发。确认不等待 agent 循环记录排队消息。 |
-| `heartbeat` | `createDutyHeartbeatSource({ clock, residents, providers, ledger, minutes, jitterMinutes, random, onError })` | `internal` | 每个常驻 agent 每隔 `minutes` ± `jitterMinutes`（默认 30 与 5）一次；仅当代码侧提供方给出的议程非空时产生事件。 |
+| `heartbeat` | `createDutyHeartbeatSource({ clock, residents, providers, ledger, minutes, jitterMinutes, random, onError, cadence, gate, compose, topicHint })` | `internal` | 每个常驻 agent 每隔 `minutes` ± `jitterMinutes`（默认 30 与 5）一次；仅当代码侧提供方给出的议程非空时产生事件。可选的 `cadence(resident)` 设置各常驻 agent 自己的间隔（返回 `undefined` 则结束该常驻 agent 的链），`gate(resident, now)` 可在收集议程前跳过一次心跳并给出重试延迟，`compose(resident, agenda, now)` 构建事件 payload，`topicHint` 复制到事件上。这些钩子由 [heartbeat](heartbeat.zh.md) 插件提供。 |
 | `feed` | `createDutyFeedSource({ config, clock, reader, embed, residents, onError })`，配合 `resolveFeedSourceConfig` | `untrusted` | 每个“讲同一件事的信息源条目聚类”产生一个以消费它的常驻 agent 为目标的事件。每个订阅在配置中分配给一个常驻 agent；每次轮询前，源检查该常驻 agent 处于活动状态且 `reader.owns` 确认所有者持有该订阅，否则以 `DUTY_FEED_OWNERSHIP` 拒绝。`windowSeconds` 内的新条目由注入的 `embed` 函数向量化。当条目与同一常驻 agent 某开放聚类成员的余弦相似度不低于 `similarity`、发布时间与该成员相差不超过 `windowSeconds`，且二者至少共享 `minSharedSignals` 个实体或链接时，条目加入该聚类；否则开启新聚类。每个聚类在开启 `settleSeconds` 后准入一个 `feed` 事件，并在 `data.sources` 中引用所有已加入的来源；之后加入的条目被保留但不产生新事件，聚类在 `windowSeconds` 后关闭。可调参数由 `resolveFeedSourceConfig` 校验并填入默认值（300、0.8、21600、600、1、100、200、20、262144），设置不合法时抛出 `TypeError`。状态保存在内存中。 |
 | `page` | `createDutyPageWatchSource({ config, clock, fetchPage, residents, onError })`，配合 `resolvePageWatchConfig` | `untrusted` | 每次观察到被监控的 `http` 或 `https` 页面发生变化，产生一个以所属常驻 agent 为目标的事件。`fetchPage(resident, url, signal)` 必须在常驻 agent 的生活环境内运行，不得在 Host 上运行；每次抓取都有配置的超时。首次抓取记录基线。之后的抓取比较规范化后的文本行（去除 HTML 标签、脚本和 `ignorePatterns` 匹配项），并准入一个事件，其 `data` 最多携带 `maxChangedLines` 条新增行和删除行。失败或超大的响应交给 `onError`，并保留上次内容。 |
 
@@ -38,9 +40,9 @@ Duty 子系统决定一个事件是否唤醒常驻 agent。`ctx.duties` 接收�
 1. **normalize。** 缺少 id、kind、origin source、有效 trust 级别、字符串 `dedupeKey`、有效 `occurredAt` 日期或数组 payload 的事件，以 `invalid-event` 丢弃。
 2. **route。** `targets` 非空时只考虑这些常驻 agent；否则考虑所有未归档的常驻 agent。当 duty 的某个触发规格的 `kind` 等于事件 kind，且规格 `config` 中的每个 `source`、`ref` 与 `topicHint` 键分别等于事件的 origin source、origin ref 与 topic hint 时，该 duty 成为候选。`config` 的其他键被忽略。没有候选则以 `no-route` 丢弃事件。管线只评估第一个候选；其余候选没有阶段记录，也没有账本条目。 `targetDutyId` 要求 `targets` 显式指定且仅指定一个常驻成员，并把准入限制在该职责。职责缺失或不匹配时返回 `no-route`，不会回退到其他职责。
 3. **rule-filter。** 对（常驻 agent，duty）这一对依次检查：同一 `dedupeKey` 在 duty 的 `cooldownMs` 内已被准入，以 `duplicate` 丢弃；任何准入发生在 `cooldownMs` 内，以 `cooldown` 丢弃；时刻落在章程静默时段窗口内，则推迟；`maxActivationsPerDay` 与已配置的 `globalDailyActivationCap` 以 `daily-cap` 丢弃。上限为 0 表示关闭该检查。日期按 UTC 日期计算。
-4. **triage。** 没有通过 `setTriageHandler` 注册处理器时，该阶段为 `skip`。否则处理器收到一个 `TriageCandidate`，服务读取返回的第一个 `TriageDecision`。`act: false`，或处理器抛出异常，以 `triage-noop` 丢弃。返回的 `topicKey` 取代 duty 模板生成的键。
+4. **triage。** 没有通过 `setTriageHandler` 注册处理器时，该阶段为 `skip`。否则处理器收到一个 `TriageCandidate`，服务读取返回的第一个 `TriageDecision`。`act: false`，或处理器抛出异常，以 `triage-noop` 丢弃。返回的 `topicKey` 取代 duty 模板生成的键。`heartbeat` 事件从不交给处理器：其生产方已在代码中决定议程，因此该阶段为 `skip`，详情为 `The producer built the agenda in code`。
 5. **admission。** 依次检查：`'all'` 或该常驻 agent 存在已存储的暂停记录，以 `paused` 丢弃；章程 `budget.dailyTokenLimit` 已用尽，以 `token-cap` 丢弃；打开的工作线程数已达 `maxConcurrentThreads`，以 `concurrency-limit` 丢弃。Token 用量来自[已记录的轮次用量](../../packages/experimental/duty/README.zh.md#usage-recording)。
-6. **execute。** 主题键是 triage 返回的键，或把 `{dutyId}`、`{kind}`、`{topicHint}` 与 `{dedupeKey}` 代入后的 duty `topicKey.template`。已注册的 `beforeDelivery` 钩子在准入检查之后、`openThread` 之前运行，同一常驻成员和职责一次只投递一个触发。钩子返回后，服务再次检查暂停、token 预算、并发、安静时段、去重、冷却、激活上限，以及常驻成员和职责是否仍在。仅章程修订号变化不会丢弃该触发。钩子可以设置 `trigger.experiment`，入队消息的来源会保留这份身份。复查失败时丢弃或推迟该事件，写入该决定，且不打开线程。线程打开并召回记忆之后、`followup` 之前，服务会再运行一次相同检查；未通过的触发会被丢弃或推迟，写入账本，且不入队。钩子拒绝时以 `admission-hook` 丢弃该事件，写入这次丢弃，且不打开线程。`openThread` 打开或恢复线程。当该 Agent 空闲且 `ctx.memory` 可用时，服务按 payload 中各文本块拼接后的文本召回最多 `memoryRecallLimit` 条事实，并把它们作为一条以 `[resident:memory]` 开头的用户消息注入。召回失败会被忽略，也不会被记录。服务通过 `followup` 将[带有固定格式的触发消息](../../packages/experimental/duty/README.zh.md#trigger-framing)排入队列。Agent 正在运行时得到 `coalesced`，空闲时得到 `activated`。两者都会记录去重时间与第 3 阶段读取的激活计数。
+6. **execute。** 主题键是 triage 返回的键，或把 `{dutyId}`、`{kind}`、`{topicHint}` 与 `{dedupeKey}` 代入后的 duty `topicKey.template`。已注册的 `beforeDelivery` 钩子在准入检查之后、`openThread` 之前运行，同一常驻成员和职责一次只投递一个触发。钩子返回后，服务再次检查暂停、token 预算、并发、安静时段、去重、冷却、激活上限，以及常驻成员和职责是否仍在。仅章程修订号变化不会丢弃该触发。钩子可以设置 `trigger.experiment`，入队消息的来源会保留这份身份。复查失败时丢弃或推迟该事件，写入该决定，且不打开线程。线程打开并召回记忆之后、`followup` 之前，服务会再运行一次相同检查；未通过的触发会被丢弃或推迟，写入账本，且不入队。钩子拒绝时以 `admission-hook` 丢弃该事件，写入这次丢弃，且不打开线程。`openThread` 打开或恢复线程。当该 Agent 空闲且 `ctx.memory` 可用时，服务按 payload 中各文本块拼接后的文本召回最多 `memoryRecallLimit` 条事实，并把它们作为一条以 `[resident:memory]` 开头的用户消息注入。召回失败会被忽略，也不会被记录。服务通过 `followup` 将[带有固定格式的触发消息](../../packages/experimental/duty/README.zh.md#trigger-framing)排入队列。Agent 正在运行时得到 `coalesced`，空闲时得到 `activated`。两者都会记录去重时间与第 3 阶段读取的激活计数。`heartbeat` 事件同样跳过记忆召回，因为它的 payload 自带上下文。
 
 <a id="trigger-message"></a>
 
@@ -206,6 +208,13 @@ ledger(resident: ResidentId, range?: DutyLedgerRange): Promise<readonly DutyLedg
 usageSince(resident: ResidentId, since: Date): Promise<readonly DutyTurnUsage[]>
 
 /**
+ * Read the work topics of a resident's admissions that reserved an activation and have not yet queued their trigger.
+ * @param resident - resident to read.
+ * @returns the topic keys, one per in-flight admission, in no particular order.
+ */
+pendingTopics(resident: ResidentId): readonly TopicKey[]
+
+/**
  * Pause admissions for a target.
  * @param target - resident, circle, or 'all'.
  * @param reason - human-readable pause reason.
@@ -259,7 +268,7 @@ registerLifecycleAdmission(check: DutyLifecycleAdmission): () => void
 beforeDelivery(hook: DutyAdmissionHook): () => void
 ```
 
-Types: [MemberRef](resident.zh.md) · [ResidentId](resident.zh.md)
+Types: [MemberRef](resident.zh.md) · [ResidentId](resident.zh.md) · [TopicKey](resident.zh.md)
 
 Source: [`packages/experimental/duty/src/types.ts`](../../packages/experimental/duty/src/types.ts)
 

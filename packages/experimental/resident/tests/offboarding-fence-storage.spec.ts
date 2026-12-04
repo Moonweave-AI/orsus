@@ -99,7 +99,7 @@ it.each([
     const db = new DatabaseSync(path, { readOnly: true })
     try {
       expect(db.prepare('PRAGMA user_version').get()).toEqual({ user_version: STORAGE_SQLITE_SCHEMA_VERSION })
-      expect(db.prepare("SELECT version FROM units WHERE name = 'resident'").get()).toEqual({ version: 5 })
+      expect(db.prepare("SELECT version FROM units WHERE name = 'resident'").get()).toEqual({ version: 6 })
     } finally { db.close() }
   }
 })
@@ -166,7 +166,7 @@ it('rejects an unknown Resident storage version without changing it', async () =
   const root = await makeRoot()
   const backend = () => new JsonStorageBackend(root)
   const current = descriptorOf(residentDomainSpec)
-  const future = { ...current, version: 6 }
+  const future = { ...current, version: 7 }
   const seeded = backend()
   const unit = await seeded.kv.open(future)
   try {

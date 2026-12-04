@@ -1,0 +1,28 @@
+# Bilingual-pair consistency record for heartbeat.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/subsystems/heartbeat.md
+/resident-heartbeat:
+  en: 5b686cfa23c8fd15
+  zh: 108a47ae903ec475
+/resident-heartbeat/charter-section:
+  en: 69e37350e258d54f
+  zh: 8df47de3397dad7e
+/resident-heartbeat/agenda-classes:
+  en: d1da36fcc1dceb36
+  zh: b7fddf96e59eeb30
+/resident-heartbeat/skipping-ticks-while-busy:
+  en: 729325f516d4d16e
+  zh: e4a188043dbf3b71
+/resident-heartbeat/idle-budget:
+  en: 564dc9eec3768578
+  zh: 44dd7ef09aeecb83
+/resident-heartbeat/tick-outcomes:
+  en: cb764b4e36478d6f
+  zh: 9fa20dfe169f4fcc
+/resident-heartbeat/tick-records-and-storage-domain:
+  en: c6a48d56381b476f
+  zh: f6302ed1c9e5f125
+/resident-heartbeat/errors:
+  en: 12ecc7a3349448cd
+  zh: d3a6f6eff97a3458
