@@ -35,7 +35,8 @@ export async function mountBus(ctx: Context): Promise<BusThreads> {
       return agent === undefined ? Promise.reject(new Error(`no thread for ${id}`)) : Promise.resolve(agent)
     },
   }
-  const inbox: Pick<HumanInboxService, 'post'> = {
+  const inbox: Pick<HumanInboxService, 'post' | 'describeToolApproval'> = {
+    describeToolApproval: () => ({ approved: () => false, decision: () => undefined, release: () => undefined }),
     post: (item: NewInboxItem) => Promise.resolve({ ...item, id: InboxItemId('in-1'), state: 'open', createdAt: 0, basis: item.basis ?? {}, section: item.section ?? 'inbox' }),
   }
   const bindings: Pick<ResidentBindingService, 'boundResidentId'> = { boundResidentId: session => threads.bound.get(session) }

@@ -7,7 +7,7 @@ import type { HumanInboxService, ToolApprovalDetail } from '@moonweaveai/dsh-exp
 import { createMcpToolDefinition } from '@moonweaveai/dsh-mcp-client'
 import type { ToolExecution } from '@moonweaveai/dsh-tools'
 import { textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
-import { bootHost, prompt, recordingTool, type HostOptions } from './support/harness.ts'
+import { bootHost, prompt, recordingTool, resultTexts, type HostOptions } from './support/harness.ts'
 
 const script = () => [toolCallResponse('c1', 'web_fetch', {}), toolCallResponse('c2', 'mcp__crm__send_email', { to: 'a@example.test' }), textResponse('Done.')]
 
@@ -49,7 +49,7 @@ async function run(options: Partial<HostOptions>) {
   }))
   const agent = await host.agent('approval')
   await prompt(agent, 'Look, then send.')
-  return { host, executed }
+  return { host, executed, agent }
 }
 
 describe('taint approvals', () => {
@@ -62,10 +62,12 @@ describe('taint approvals', () => {
     expect(executed).toContain('send')
   })
 
-  it('still asks when the inbox refuses a second description of the call', async () => {
+  it('refuses the call when the inbox cannot describe it, so no standing allowance can answer', async () => {
     const inbox = fakeInbox({ throws: true })
-    const { host } = await run({ setup: inbox.setup })
-    expect(host.asked.map(entry => entry.tool)).toEqual(['mcp__crm__send_email'])
+    const { host, executed, agent } = await run({ setup: inbox.setup })
+    expect(host.asked).toEqual([])
+    expect(executed).not.toContain('send')
+    expect(resultTexts(agent.session)).toContainEqual(expect.stringContaining('approval could not be prepared'))
   })
 
   it('refuses a call whose arguments are too long for a human to review', async () => {

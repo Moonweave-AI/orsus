@@ -1,11 +1,15 @@
 /** Disposal: unloading the plugin withdraws every contribution and clears the egress marks it set. */
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, onTestFinished } from 'vitest'
+import { Context } from '@moonweaveai/cordis'
+import { mountAgentLoopTestDependencies, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
 import type { EgressService } from '@moonweaveai/dsh-experimental-environment-egress'
 import { EnvironmentId, EnvironmentLeaseId, type EnvironmentService } from '@moonweaveai/dsh-experimental-environment'
 import { createMcpToolDefinition } from '@moonweaveai/dsh-mcp-client'
 import { textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
-import { bootHost, prompt, taintFiber } from './support/harness.ts'
+import * as Taint from '../src/index.ts'
+import { taintFileDomainSpec } from '../src/files.ts'
+import { bootHost, prompt, recordingTool, taintFiber } from './support/harness.ts'
 
 describe('taint disposal', () => {
   it('removes ctx.taint and its listeners so a later send runs unasked', async () => {
@@ -58,5 +62,82 @@ describe('taint disposal', () => {
     expect(marks.get('env-1')).toBe(true)
     await taintFiber(host).dispose()
     expect(marks.get('env-1')).toBe(false)
+  })
+
+  it('releases the file label domain when the plugin unloads while the domain open is suspended', async () => {
+    const ctx = new Context()
+    onTestFinished(() => ctx.fiber.dispose())
+    await mountAgentLoopTestDependencies(ctx, { workingDirectory: false })
+    await mountMemoryStorageDomain(ctx)
+    const started = Promise.withResolvers<undefined>()
+    const gate = Promise.withResolvers<undefined>()
+    const rawOpen = ctx.storageDomain.open.bind(ctx.storageDomain)
+    ctx.storageDomain.open = async (spec) => {
+      const opened = await rawOpen(spec)
+      started.resolve(undefined)
+      await gate.promise
+      return opened
+    }
+    const loading = ctx.plugin(Taint, {})
+    // Wait until `storageDomain.open` has reserved the domain and suspended, then start unloading before it resumes.
+    await started.promise
+    const disposing = loading.dispose()
+    gate.resolve(undefined)
+    await disposing
+    await Promise.resolve(loading).catch(() => undefined)
+    expect(ctx.get('taint')).toBeUndefined()
+    ctx.storageDomain.open = rawOpen
+    const reopened = await ctx.storageDomain.open(taintFileDomainSpec)
+    await reopened.close()
+  })
+
+  it('loads again after an unload during open', async () => {
+    const ctx = new Context()
+    onTestFinished(() => ctx.fiber.dispose())
+    await mountAgentLoopTestDependencies(ctx, { workingDirectory: false })
+    await mountMemoryStorageDomain(ctx)
+    const first = ctx.plugin(Taint, {})
+    await first.dispose()
+    await Promise.resolve(first).catch(() => undefined)
+    await ctx.plugin(Taint, {})
+    expect(ctx.get('taint')).toBeDefined()
+  })
+
+  it('removes sink classifiers and result labelers automatically when the calling consumer unloads, and makes disposers idempotent', async () => {
+    const host = await bootHost({
+      script: [
+        toolCallResponse('c1', 'custom_read', {}),
+        toolCallResponse('c2', 'custom_act', {}),
+        textResponse('First.'),
+        toolCallResponse('c3', 'custom_read', {}),
+        toolCallResponse('c4', 'custom_act', {}),
+        textResponse('Second.'),
+      ],
+    })
+    const executed: string[] = []
+    host.ctx.tools.register(recordingTool('custom_read', 'ok', executed))
+    host.ctx.tools.register(recordingTool('custom_act', 'ok', executed))
+    // Consumer registers both without wrapping them in ctx.effect(): Cordis Service binds them to the consumer's fiber.
+    const consumer = host.ctx.inject(['taint'], (scope) => {
+      const stopLabel = scope.taint.registerResultLabeler(call => call.toolName === 'custom_read' ? 'untrusted' : undefined)
+      const stopSink = scope.taint.registerSinkClassifier(call => call.toolName === 'custom_act' ? 'external-send' : undefined)
+      // Register a temporary pair and dispose twice to verify idempotency.
+      const tempLabel = scope.taint.registerResultLabeler(() => undefined)
+      const tempSink = scope.taint.registerSinkClassifier(() => undefined)
+      tempLabel()
+      tempLabel()
+      tempSink()
+      tempSink()
+      void stopLabel
+      void stopSink
+    })
+    await consumer
+    const agent = await host.agent('consumer-unload')
+    await prompt(agent, 'First turn.')
+    expect(host.asked).toEqual([expect.objectContaining({ tool: 'custom_act', reason: expect.stringContaining('(external-send)') as string })])
+    await consumer.dispose()
+    await prompt(agent, 'Second turn.')
+    expect(host.ctx.taint.isTainted(agent.session)).toBe(false)
+    expect(host.asked).toHaveLength(1)
   })
 })

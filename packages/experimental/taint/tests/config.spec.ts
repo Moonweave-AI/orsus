@@ -1,7 +1,8 @@
 /** Validation and defaults of the taint settings. */
 
 import { describe, expect, it } from 'vitest'
-import { Config, resolveTaintSpec, SINK_CLASSES, TaintConfigInvalid, type ConfigInput } from '../src/index.ts'
+import { Config, SINK_CLASSES, TaintConfigInvalid, type ConfigInput } from '../src/index.ts'
+import { resolveTaintSpec } from '../src/config.ts'
 
 const resolve = (input: ConfigInput = {}) => resolveTaintSpec(Config(input))
 

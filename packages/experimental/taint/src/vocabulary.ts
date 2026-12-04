@@ -16,6 +16,7 @@ export const SINK_CLASSES = [
   'environment-widen',
   'memory-write',
   'space-write-shared',
+  'unclassified-tool',
 ] as const
 
 /** What a sink call does while the turn carries untrusted influence. */

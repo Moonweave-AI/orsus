@@ -5,7 +5,7 @@ import { createUserMessage, ToolCallId } from '@moonweaveai/dsh-llm'
 import { defineContentToolFixture } from '@moonweaveai/dsh-tools'
 import type { EgressService } from '@moonweaveai/dsh-experimental-environment-egress'
 import { textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
-import { Config, resolveTaintSpec } from '../src/index.ts'
+import { Config, resolveTaintSpec } from '../src/config.ts'
 import { bootHost, observations, pathTool, prompt, recordingTool } from './support/harness.ts'
 
 describe('taint service edges', () => {
@@ -49,7 +49,7 @@ describe('taint service edges', () => {
         toolCallResponse('c3', 'memory_remember', {}),
         textResponse('Done.'),
       ],
-      config: { sinkTools: [{ tool: 'memory_remember', sink: 'memory-write' }] },
+      config: { sinkTools: [{ tool: 'memory_remember', sink: 'memory-write' }], routineTools: ['other', 'web_fetch'] },
     })
     host.ctx.taint.registerSinkClassifier(() => undefined)
     host.ctx.taint.registerResultLabeler(() => undefined)

@@ -10,6 +10,24 @@ import type {} from '@moonweaveai/dsh-experimental-resident'
 import type { Session, SessionId } from '@moonweaveai/dsh-session'
 
 /**
+ * The environments a Session holds an active lease on, directly or through the resident it is bound to.
+ * @param ctx - Host context; `environments` and `residentBindings` are read when present.
+ * @param session - the Session.
+ * @returns the environment ids in ascending order; empty when the Session runs on the Host.
+ */
+export function leasedEnvironments(ctx: Context, session: Session): EnvironmentId[] {
+  const leases = ctx.get('environments')?.listLeases() ?? []
+  const resident = ctx.get('residentBindings')?.boundResidentId(session.id)
+  const found = new Set<EnvironmentId>()
+  for (const lease of leases) {
+    if (lease.state !== 'active') continue
+    const { kind, id } = lease.holder
+    if ((kind === 'session' && id === session.id) || (kind === 'resident' && id === resident)) found.add(lease.environmentId)
+  }
+  return [...found].toSorted()
+}
+
+/**
  * Tracks which Sessions want which environments strict, and which marks this signal set itself, so one Session's
  * clean input cannot clear another's taint and a mark another caller set is never cleared here.
  */
@@ -31,7 +49,7 @@ export class EgressSignal {
   update(session: Session, tainted: boolean, reason: string): void {
     const egress = this.ctx.get('egress')
     if (egress === undefined) return
-    const next = tainted ? this.environmentsOf(session) : []
+    const next = tainted ? leasedEnvironments(this.ctx, session) : []
     const marked = this.bySession.get(session.id) ?? new Set<EnvironmentId>()
     for (const environment of next) {
       const sources = this.bySource.get(environment) ?? new Set<SessionId>()
@@ -67,17 +85,5 @@ export class EgressSignal {
     this.owned.clear()
     this.bySource.clear()
     this.bySession.clear()
-  }
-
-  private environmentsOf(session: Session): EnvironmentId[] {
-    const leases = this.ctx.get('environments')?.listLeases() ?? []
-    const resident = this.ctx.get('residentBindings')?.boundResidentId(session.id)
-    const found = new Set<EnvironmentId>()
-    for (const lease of leases) {
-      if (lease.state !== 'active') continue
-      const { kind, id } = lease.holder
-      if ((kind === 'session' && id === session.id) || (kind === 'resident' && id === resident)) found.add(lease.environmentId)
-    }
-    return [...found]
   }
 }

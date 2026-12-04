@@ -40,15 +40,18 @@ function isHumanInput(message: UserMessage): boolean {
 
 /**
  * Trust of one admitted message. A bus envelope is `untrusted` unless its producer stamped `trust: 'internal'`
- * from the sender's taint (see `TaintService.envelopeTrust`). Only a person's own input is `verified`: other
- * sources the autonomy input trust calls `verified` (scheduled triggers, unstamped work runs) are `internal`, so
- * they never clear taint.
+ * from the sender's taint (see `TaintService.envelopeTrust`). A chat message written by an agent and a `space-chat`
+ * or `work` message without a `verified` stamp are `untrusted`: the sender's taint is not known where the message is
+ * read, so a relay cannot clear or hide it. Only a person's own input is `verified`; other sources the autonomy input
+ * trust calls `verified` (scheduled triggers) are `internal`, so they never clear taint.
  * @param message - the logged message.
  * @returns the trust the message carries.
  */
 export function messageTrust(message: UserMessage): TaintLevel {
-  const source: { readonly kind: string; readonly trust?: unknown } = message.source
+  const source: { readonly kind: string; readonly trust?: unknown; readonly author?: unknown } = message.source
   if (source.kind === 'bus_envelope') return source.trust === 'internal' ? 'internal' : 'untrusted'
+  if (source.kind === 'chat' && typeof source.author === 'string' && source.author.startsWith('agent:')) return 'untrusted'
+  if ((source.kind === 'space-chat' || source.kind === 'work') && source.trust !== 'verified') return 'untrusted'
   const trust = inputTrustOf(message)
   return trust === 'verified' && !isHumanInput(message) ? 'internal' : trust
 }
@@ -84,7 +87,7 @@ export const UNREADABLE_RECORD = 'unreadable-record'
 export const taintProjection = {
   key: 'taint',
   // Increase whenever `messageTrust` or the record fields change what a stored log folds to.
-  stateVersion: 2,
+  stateVersion: 3,
   stateSchema: z.union([
     z.object({ level: z.literal('verified'), cause: z.null() }),
     z.object({ level: z.enum(['internal', 'untrusted']), cause: causeSchema }),

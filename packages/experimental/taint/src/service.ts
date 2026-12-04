@@ -5,9 +5,9 @@
  */
 
 import { existsSync } from 'node:fs'
-import { resolve as resolvePath, sep } from 'node:path'
+import { posix, resolve as resolvePath, sep } from 'node:path'
 import { z } from 'zod'
-import type { Context } from '@moonweaveai/cordis'
+import { Service, type Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-session-projection'
 import type {} from '@moonweaveai/dsh-working-directory'
 import { appendPluginRecord, pluginRecordOf, type Session, type SessionEvent } from '@moonweaveai/dsh-session'
@@ -16,9 +16,9 @@ import type { Agent } from '@moonweaveai/dsh-agent'
 import type { SinkAsk } from '@moonweaveai/dsh-experimental-autonomy'
 import type { ToolApprovalClaim } from '@moonweaveai/dsh-experimental-human-inbox'
 import type { TaintSpec } from './config.ts'
-import { EgressSignal } from './egress.ts'
+import { EgressSignal, leasedEnvironments } from './egress.ts'
 import { TAINT_DENIAL_NAME, TAINT_SINK_REFUSED } from './errors.ts'
-import { canonicalPath, FileLabels } from './files.ts'
+import { canonicalPath, FileLabels, HOST_SCOPE } from './files.ts'
 import { isLower, messageTrust } from './projection.ts'
 import type {
   ResultCall, ResultLabeler, SinkCall, SinkClass, SinkClassifier, SinkPolicy, SinkVerdict, TaintCause, TaintLevel, TaintObservation,
@@ -58,9 +58,11 @@ function causeTextZh(cause: TaintCause): string {
   return cause.kind === 'tool-result' ? `「${cause.ref}」的结果` : `「${cause.ref}」消息`
 }
 
-/** Provider of `ctx.taint`. */
-export class TaintServiceImpl implements TaintService {
+/** Provider of `ctx.taint`. Extends Cordis `Service` so classifier and labeler registrations dispose with the caller's fiber. */
+export class TaintServiceImpl extends Service implements TaintService {
+  private readonly hostCtx: Context
   private readonly callLabels = new WeakMap<ToolExecution, TaintLevel>()
+  private readonly dispatched = new WeakSet<ToolExecution>()
   private readonly unrecorded = new WeakMap<Session, TaintCause>()
   private readonly sinkClassifiers: { readonly classify: SinkClassifier }[] = []
   private readonly resultLabelers: { readonly label: ResultLabeler }[] = []
@@ -73,13 +75,15 @@ export class TaintServiceImpl implements TaintService {
    * @param spec - resolved settings.
    * @param files - labels of files the agent wrote.
    */
-  constructor(private readonly ctx: Context, private readonly spec: TaintSpec, private readonly files: FileLabels) {
+  constructor(ctx: Context, private readonly spec: TaintSpec, private readonly files: FileLabels) {
+    super(ctx, 'taint')
+    this.hostCtx = ctx
     this.egress = new EgressSignal(ctx)
   }
 
   /** @inheritdoc */
   stateOf(session: Session): TaintState {
-    const state = this.ctx.sessionProjections.stateOf(session, 'taint') ?? UNAVAILABLE_STATE
+    const state = this.hostCtx.sessionProjections.stateOf(session, 'taint') ?? UNAVAILABLE_STATE
     const cause = this.unrecorded.get(session)
     return cause !== undefined && state.level !== 'untrusted' ? { level: 'untrusted', cause } : state
   }
@@ -98,7 +102,7 @@ export class TaintServiceImpl implements TaintService {
       })
     } catch (error) {
       // An observation that cannot be logged still holds in memory until a verified message, so the Session fails closed.
-      this.ctx.logger.warn(`taint: observation of '${observation.tool}' was not logged: ${String(error)}`)
+      this.hostCtx.logger.warn(`taint: observation of '${observation.tool}' was not logged: ${String(error)}`)
       this.unrecorded.set(session, { kind: 'tool-result', ref: observation.tool, seq: -1 })
       this.syncEgress(session)
     }
@@ -125,22 +129,35 @@ export class TaintServiceImpl implements TaintService {
 
   /** @inheritdoc */
   registerSinkClassifier(classifier: SinkClassifier): () => void {
-    const entry = { classify: classifier }
-    this.sinkClassifiers.unshift(entry)
-    return () => {
-      const index = this.sinkClassifiers.indexOf(entry)
-      if (index >= 0) this.sinkClassifiers.splice(index, 1)
-    }
+    const dispose = this.ctx.effect(() => {
+      const entry = { classify: classifier }
+      this.sinkClassifiers.unshift(entry)
+      return () => {
+        this.sinkClassifiers.splice(this.sinkClassifiers.indexOf(entry), 1)
+      }
+    }, 'taint.sinkClassifier')
+    return () => { void dispose() }
   }
 
   /** @inheritdoc */
   registerResultLabeler(labeler: ResultLabeler): () => void {
-    const entry = { label: labeler }
-    this.resultLabelers.unshift(entry)
-    return () => {
-      const index = this.resultLabelers.indexOf(entry)
-      if (index >= 0) this.resultLabelers.splice(index, 1)
-    }
+    const dispose = this.ctx.effect(() => {
+      const entry = { label: labeler }
+      this.resultLabelers.unshift(entry)
+      return () => {
+        this.resultLabelers.splice(this.resultLabelers.indexOf(entry), 1)
+      }
+    }, 'taint.resultLabeler')
+    return () => { void dispose() }
+  }
+
+  /**
+   * Mark a call that entered `tools/execute`, so a tainted shell or program call that fails partway still taints the
+   * working directory tree while a denied or rejected call does not.
+   * @param exec - the dispatched call.
+   */
+  noteDispatched(exec: ToolExecution): void {
+    this.dispatched.add(exec)
   }
 
   /**
@@ -206,28 +223,36 @@ export class TaintServiceImpl implements TaintService {
     const downstream = await next()
     if (downstream.kind !== 'allow') return downstream
     // A human already approved this call, with its arguments and this warning, through the autonomy gate.
-    if (this.ctx.get('autonomy')?.sinkApproved(exec) === true) return downstream
+    if (this.hostCtx.get('autonomy')?.sinkApproved(exec) === true) return downstream
     const argumentsJson = JSON.stringify(exec.arguments ?? null)
     if (argumentsJson.length > this.spec.maxApprovalArgumentChars) {
       const reason = `Not executed: '${exec.name}' (${decision.sink}) needs a human approval, and its ${String(argumentsJson.length)} characters of `
         + `arguments exceed the ${String(this.spec.maxApprovalArgumentChars)} a human can review. Split the action into smaller calls.`
       return { kind: 'deny', reason, info: { name: TAINT_DENIAL_NAME, code: TAINT_SINK_REFUSED, reason } }
     }
-    this.describeApproval(exec, agent, argumentsJson)
+    if (!this.describeApproval(exec, agent, argumentsJson)) {
+      const reason = `Not executed: '${exec.name}' (${decision.sink}) needs a human approval of this call alone, and the approval could not be prepared.`
+      return { kind: 'deny', reason, info: { name: TAINT_DENIAL_NAME, code: TAINT_SINK_REFUSED, reason } }
+    }
     return { kind: 'ask', ...this.askText(exec, decision) }
   }
 
-  /** Give the inbox the whole call, so the approval item shows the arguments and no standing allowance satisfies it. */
-  private describeApproval(exec: ToolExecution, agent: Agent, argumentsJson: string): void {
-    const inbox = this.ctx.get('humanInbox')
-    if (inbox === undefined) return
+  /**
+   * Give the inbox the whole call, so the approval item shows the arguments and no standing allowance satisfies it.
+   * @returns false when the inbox cannot describe the call; the call is then refused, never approved without that guarantee.
+   */
+  private describeApproval(exec: ToolExecution, agent: Agent, argumentsJson: string): boolean {
+    const inbox = this.hostCtx.get('humanInbox')
+    if (inbox === undefined) return true
     try {
       this.claims.set(exec, inbox.describeToolApproval({
         sessionId: agent.session.id, callId: exec.callId, toolName: exec.name, arguments: argumentsJson, freshApproval: true,
       }))
+      return true
     } catch (error) {
-      // The inbox refuses a second description of one call; the approval then proceeds without arguments.
-      this.ctx.logger.warn(`taint: the approval of '${exec.name}' was not described: ${String(error)}`)
+      // A second description of one call would let the first one's standing allowance answer this approval.
+      this.hostCtx.logger.warn(`taint: the approval of '${exec.name}' was not described: ${String(error)}`)
+      return false
     }
   }
 
@@ -239,14 +264,16 @@ export class TaintServiceImpl implements TaintService {
   observeResult(exec: ToolExecution, result: Readonly<ToolExecutionResult>): void {
     this.claims.get(exec)?.release()
     this.claims.delete(exec)
+    const ran = this.dispatched.has(exec)
+    this.dispatched.delete(exec)
     const agent = exec.agent
     if (agent === undefined) return
-    const tool = this.ctx.tools.get(exec.name, agent)
+    const tool = this.hostCtx.tools.get(exec.name, agent)
     const call: ResultCall = {
       toolName: exec.name,
       input: exec.arguments,
       tool,
-      effect: tool === undefined ? undefined : this.ctx.tools.effectLease(tool, exec.arguments)?.effect,
+      effect: tool === undefined ? undefined : this.hostCtx.tools.effectLease(tool, exec.arguments)?.effect,
       isError: result.isError,
       value: result.isError ? undefined : result.value,
     }
@@ -254,13 +281,13 @@ export class TaintServiceImpl implements TaintService {
     if (label !== undefined) {
       this.observe(agent.session, { trust: label.level, tool: exec.name, callId: exec.callId, reason: label.reason })
     }
-    if (!result.isError) this.recordWrite(agent.session, call)
+    this.recordWrite(agent.session, call, ran)
     if (this.isTainted(agent.session)) this.syncEgress(agent.session)
   }
 
   /** Bring the egress state of every live Session in line with its log; called when the plugin loads. */
   reconcile(): void {
-    for (const session of this.ctx.get('sessions')?.list() ?? []) this.syncEgress(session)
+    for (const session of this.hostCtx.get('sessions')?.list() ?? []) this.syncEgress(session)
   }
 
   /**
@@ -300,24 +327,28 @@ export class TaintServiceImpl implements TaintService {
       else this.egress.update(session, false, 'verified input')
     } catch (error) {
       // The egress service refuses or fails independently; the sink gate still applies to this Session.
-      this.ctx.logger.warn(`taint: switching egress to strict failed: ${String(error)}`)
+      this.hostCtx.logger.warn(`taint: switching egress to strict failed: ${String(error)}`)
     }
   }
 
+  /**
+   * The sink class of a call, or undefined when the call is classified as needing no decision: a classifier answered
+   * `routine`, the tool is an MCP tool the deployment does not gate, the provider attested it read-only, or its name is
+   * routine. A tool with none of these is an `unclassified-tool` sink, so a tool added later cannot act unasked.
+   */
   private sinkOf(exec: ToolExecution, agent: Agent): SinkClass | undefined {
-    const tool = this.ctx.tools.get(exec.name, agent)
+    const tool = this.hostCtx.tools.get(exec.name, agent)
     const call: SinkCall = {
       toolName: exec.name,
       input: exec.arguments,
       tool,
-      effect: tool === undefined ? undefined : this.ctx.tools.effectLease(tool, exec.arguments)?.effect,
+      effect: tool === undefined ? undefined : this.hostCtx.tools.effectLease(tool, exec.arguments)?.effect,
     }
     for (const { classify } of this.sinkClassifiers) {
       const sink = classify(call)
+      if (sink === 'routine') return undefined
       if (sink !== undefined) return sink
     }
-    const shellText = this.shellText(exec.name, exec.arguments)
-    if (shellText !== undefined && this.spec.shellEgress.some(pattern => pattern.test(shellText))) return 'external-write'
     for (const rule of this.spec.sinkTools) {
       if (rule.tool !== exec.name) continue
       if (rule.argument === undefined) return rule.sink
@@ -326,7 +357,11 @@ export class TaintServiceImpl implements TaintService {
         : undefined
       if ((typeof value === 'string' || typeof value === 'boolean') && rule.values.includes(value)) return rule.sink
     }
-    return tool?.mcpServer !== undefined && call.effect !== 'read' ? this.spec.mcpSink : undefined
+    // A tool the agent cannot resolve fails on its own; it runs nothing.
+    if (tool === undefined) return undefined
+    if (tool.mcpServer !== undefined) return call.effect === 'read' ? undefined : this.spec.mcpSink
+    if (call.effect === 'read' || this.spec.routineTools.some(pattern => pattern.test(exec.name))) return undefined
+    return 'unclassified-tool'
   }
 
   private labelResult(agent: Agent, call: ResultCall): { readonly level: TaintLevel; readonly reason: TaintObservation['reason'] } | undefined {
@@ -339,8 +374,8 @@ export class TaintServiceImpl implements TaintService {
     if (this.spec.memoryRecallTools.has(call.toolName) && !call.isError) return { level: recalledLevel(call.value), reason: 'memory' }
     if (this.fileOperation(call) === 'read') {
       // A search without a path covers the working directory.
-      const path = this.pathOf(agent.session, call.input) ?? this.resolveOnHost(agent.session, '.')
-      return { level: this.readLevel(path), reason: 'file' }
+      const where = this.pathOf(agent.session, call.input) ?? this.locate(agent.session, '.')
+      return { level: this.readLevel(where), reason: 'file' }
     }
     if (this.shellTouchesUntrusted(agent.session, call)) return { level: 'untrusted', reason: 'shell' }
     return undefined
@@ -359,68 +394,97 @@ export class TaintServiceImpl implements TaintService {
     return this.spec.fileEditTools.has(call.toolName) ? 'edit' : undefined
   }
 
-  private recordWrite(session: Session, call: ResultCall): void {
+  private recordWrite(session: Session, call: ResultCall, dispatched: boolean): void {
+    const tainted = this.stateOf(session).level === 'untrusted'
+    // Shell and program text can write any file it can reach even if it later fails, and its writes cannot be listed.
+    if (dispatched && tainted && this.spec.shellTools.has(call.toolName)) {
+      const { scope, path } = this.locate(session, '.')
+      this.files.taintTree(scope, path)
+      return
+    }
+    if (call.isError) return
     const operation = this.fileOperation(call)
     if (operation !== 'write' && operation !== 'edit') return
-    const path = this.pathOf(session, call.input)
-    if (path === undefined) return
-    this.files.set(path, this.stateOf(session).level === 'untrusted' ? 'untrusted' : 'internal', operation === 'write')
+    const where = this.pathOf(session, call.input)
+    if (where === undefined) return
+    this.files.set(where.scope, where.path, tainted ? 'untrusted' : 'internal', operation === 'write')
   }
 
   /** The label of a file, or the lowest label under a directory the call searches. */
-  private readLevel(path: string): TaintLevel {
-    const own = this.fileLevel(path)
-    return own === 'untrusted' || this.files.lowestUnder(path) !== 'untrusted' ? own : 'untrusted'
+  private readLevel(where: Located): TaintLevel {
+    const own = this.fileLevel(where)
+    return own === 'untrusted' || this.files.lowestUnder(where.scope, where.path) !== 'untrusted' ? own : 'untrusted'
   }
 
-  private fileLevel(path: string): TaintLevel {
-    const written = this.files.get(path)
+  private fileLevel({ scope, path }: Located): TaintLevel {
+    const written = this.files.get(scope, path)
     if (written !== undefined) return written
-    // Content the agent did not write is outside input it vouched for unless the deployment names its directory.
-    return this.spec.trustedFileRoots.some(root => path === root || path.startsWith(`${root}${sep}`)) ? 'internal' : 'untrusted'
+    // Content the agent did not write is outside input it vouched for unless the deployment names its Host directory.
+    const trusted = scope === HOST_SCOPE && this.spec.trustedFileRoots.some(root => path === root || path.startsWith(`${root}${sep}`))
+    return trusted ? 'internal' : 'untrusted'
   }
 
   private shellText(toolName: string, input: unknown): string | undefined {
-    const argument = this.spec.shellTools.get(toolName)
+    const argument = this.spec.shellTools.get(toolName)?.argument
     const text = argument === undefined ? undefined : argumentOf(input, argument)
     return typeof text === 'string' ? text : undefined
   }
 
   /**
    * Whether shell, terminal, or program text may read untrusted file content. The files such text opens cannot be
-   * tracked, so a file it names is judged like a `read` of it, and text that builds paths at run time counts as
-   * touching an untrusted file whenever one exists.
+   * tracked, so a file it names is judged like a `read` of it, text that builds paths at run time counts as touching an
+   * untrusted file, and a program that opens files by its own means always does.
    */
   private shellTouchesUntrusted(session: Session, call: ResultCall): boolean {
     if (call.isError) return false
     const text = this.shellText(call.toolName, call.input)
     if (text === undefined) return false
-    if (this.files.hasUntrusted() && INDIRECTION.test(text)) return true
+    if (this.spec.shellTools.get(call.toolName)?.dynamic === true || INDIRECTION.test(text)) return true
     for (const token of text.split(TOKEN_BREAKS)) {
       if (token.length === 0 || token.startsWith('-')) continue
-      const path = this.resolveOnHost(session, token)
-      if (existsSync(path) && this.readLevel(path) === 'untrusted') return true
+      if (this.namesUntrustedFile(this.locate(session, token))) return true
     }
     return false
   }
 
-  private resolveOnHost(session: Session, value: string): string {
-    const base = this.ctx.get('workingDirectory')?.get(session) ?? session.header.cwd
-    return canonicalPath(resolvePath(base ?? '/', value))
+  /** Whether a word of shell text names a file or directory that holds untrusted content. */
+  private namesUntrustedFile(where: Located): boolean {
+    // Only the Host filesystem can be probed here; a path in an environment counts when a label names it.
+    if (where.scope !== HOST_SCOPE) {
+      return this.files.get(where.scope, where.path) === 'untrusted' || this.files.lowestUnder(where.scope, where.path) === 'untrusted'
+    }
+    return existsSync(where.path) && this.readLevel(where) === 'untrusted'
   }
 
-  /** The canonical path a call names, or undefined when it names none. */
-  private pathOf(session: Session, input: unknown): string | undefined {
+  /**
+   * The filesystem and canonical path a value names for a Session. A Session that leases environments works inside
+   * them, so its paths belong to the environments, which the Host cannot resolve links in; any other path is a Host path.
+   */
+  private locate(session: Session, value: string): Located {
+    const base = this.hostCtx.get('workingDirectory')?.get(session) ?? session.header.cwd
+    const environments = leasedEnvironments(this.hostCtx, session)
+    if (environments.length === 0) return { scope: HOST_SCOPE, path: canonicalPath(resolvePath(base ?? '/', value)) }
+    return { scope: environments.join(','), path: posix.resolve(base ?? '/', value) }
+  }
+
+  /** The location a call names, or undefined when it names none. */
+  private pathOf(session: Session, input: unknown): Located | undefined {
     for (const name of this.spec.pathArguments) {
       const value = argumentOf(input, name)
-      if (typeof value === 'string' && value.length > 0) return this.resolveOnHost(session, value)
+      if (typeof value === 'string' && value.length > 0) return this.locate(session, value)
     }
     return undefined
   }
 }
 
+/** A path on one filesystem: the Host's own, or that of the environments a Session leases. */
+interface Located {
+  readonly scope: string
+  readonly path: string
+}
+
 /** Shell text that builds a path at run time or runs other text, so the files it opens cannot be listed. */
-const INDIRECTION = /[$`*?]|\b(?:eval|source|exec|xargs)\b/u
+const INDIRECTION = /[~$`*?]|\b(?:eval|source|exec|xargs)\b/u
 
 /** Characters that end a word in shell text. */
 const TOKEN_BREAKS = /[\s'"=;|&<>(){}]+/u

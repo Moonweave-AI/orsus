@@ -40,51 +40,75 @@ export interface ShellToolRule {
   tool: string
   /** Argument that holds the command or program text. */
   argument: string
+  /**
+   * Whether the text is a program that computes paths and opens files by its own means; its result is then always
+   * untrusted. Default false.
+   */
+  dynamic?: boolean
 }
 
-/** Deployment settings of the taint gate. */
+/** Deployment settings of the taint gate. Every field is optional; {@link resolveTaintSpec} owns the defaults. */
 export interface Config {
-  /** Policy per sink class while the turn carries untrusted influence; an absent class takes the default of {@link resolveTaintSpec}. */
+  /**
+   * Policy per sink class while the turn carries untrusted influence; an absent class takes its default (`approve`,
+   * except `refuse` for `egress-widen` and `environment-widen`).
+   */
   sinks?: Partial<Record<SinkClass, SinkPolicy>>
-  /** Rules that make named tools sinks. */
-  sinkTools: SinkToolRule[]
-  /** Sink class of an MCP tool that no provider attested read-only; `none` disables the rule. */
-  mcpSink: SinkClass | 'none'
+  /**
+   * Rules that make named tools sinks; the default makes shell, terminal, and code tools `external-write` and gates
+   * installs, shared writes, and environment widening.
+   */
+  sinkTools?: SinkToolRule[] | undefined
+  /** Sink class of an MCP tool that no provider attested read-only; `none` disables the rule. Default `external-send`. */
+  mcpSink?: SinkClass | 'none'
   /** Tool names or `*` patterns whose results are untrusted. */
-  untrustedTools: string[]
-  /** Tools whose result lists recalled facts with their trust. */
-  memoryRecallTools: string[]
+  untrustedTools?: string[] | undefined
+  /**
+   * Tool names or `*` patterns that are routine under taint: they run without a decision. A tool is also routine when
+   * its provider attested it read-only or a registered classifier answers `routine`; any other tool is an `unclassified-tool` sink.
+   */
+  routineTools?: string[] | undefined
+  /** Tools whose result lists recalled facts with their trust. Default `memory_recall`. */
+  memoryRecallTools?: string[] | undefined
   /** Tools that read files; the result carries the file's label. */
-  fileReadTools: string[]
+  fileReadTools?: string[] | undefined
   /** Tools that replace a whole file; the file takes the writer's label. */
-  fileWriteTools: string[]
+  fileWriteTools?: string[] | undefined
   /** Tools that change part of a file; the file keeps the lower of its old label and the writer's label. */
-  fileEditTools: string[]
+  fileEditTools?: string[] | undefined
   /** Tools that read, replace, or edit a file depending on one argument. */
-  fileCommandRules: FileCommandRule[]
-  /** Argument names that hold a file path. */
-  pathArguments: string[]
-  /** Tools that run shell, terminal, or program text; their results are untrusted when the text touches untrusted files. */
-  shellTools: ShellToolRule[]
-  /** Command names or phrases that send data to an outside host when found in shell text; the call is an `external-write` sink. */
-  shellEgressCommands: string[]
-  /** Longest argument JSON, in characters, a human is shown in a taint approval; a longer call is refused. */
-  maxApprovalArgumentChars: number
-  /** Absolute directories whose files the agent did not write but whose content is `internal`. */
-  trustedFileRoots: string[]
-  /** Most `internal` file labels kept in memory; an evicted label reads as unlabeled. `untrusted` labels are never evicted. */
-  maxTrackedFiles: number
-  /** Whether a tainted Session switches the egress of its leased environments to `strict`. */
-  signalEgress: boolean
+  fileCommandRules?: FileCommandRule[] | undefined
+  /** Argument names that hold a file path. Default `file_path` and `path`. */
+  pathArguments?: string[] | undefined
+  /**
+   * Tools that run shell, terminal, or program text; their results are untrusted when the text may read untrusted
+   * files, and a tainted call may write any file under the working directory.
+   */
+  shellTools?: ShellToolRule[] | undefined
+  /** Longest argument JSON, in characters, a human is shown in a taint approval; a longer call is refused. Default 100000. */
+  maxApprovalArgumentChars?: number
+  /**
+   * Absolute Host directories whose files the agent did not write but whose content is `internal`; they never apply
+   * inside an environment.
+   */
+  trustedFileRoots?: string[] | undefined
+  /**
+   * Most `internal` file labels kept in memory; an evicted label reads as unlabeled. `untrusted` labels are never
+   * evicted. Default 10000.
+   */
+  maxTrackedFiles?: number
+  /** Whether a tainted Session switches the egress of its leased environments to `strict`. Default true. */
+  signalEgress?: boolean
 }
 
 /** Settings as written in cordis.yml. */
-export type ConfigInput = Partial<Config>
+export type ConfigInput = Config
 
 const policy: z<SinkPolicy> = z.union([z.const('allow'), z.const('approve'), z.const('refuse')])
 const sinkClass: z<SinkClass> = z.union([
   z.const('external-send'), z.const('external-write'), z.const('egress-widen'), z.const('credential-use'),
   z.const('capability-install'), z.const('environment-widen'), z.const('memory-write'), z.const('space-write-shared'),
+  z.const('unclassified-tool'),
 ])
 
 const sinkToolRule: z<SinkToolRule> = z.object({
@@ -101,7 +125,7 @@ const fileCommandRule: z<FileCommandRule> = z.object({
   write: z.array(z.string()).default([]),
 })
 
-const shellToolRule: z<ShellToolRule> = z.object({ tool: z.string().required(), argument: z.string().required() })
+const shellToolRule: z<ShellToolRule> = z.object({ tool: z.string().required(), argument: z.string().required(), dynamic: z.boolean() })
 
 const DEFAULT_SINKS: Readonly<Record<SinkClass, SinkPolicy>> = {
   'external-send': 'approve',
@@ -112,9 +136,11 @@ const DEFAULT_SINKS: Readonly<Record<SinkClass, SinkPolicy>> = {
   'environment-widen': 'refuse',
   'memory-write': 'approve',
   'space-write-shared': 'approve',
+  'unclassified-tool': 'approve',
 }
 
 const SHELL_ESCALATION = ['danger-full-access', 'workspace-write']
+const SHELL_TOOL_NAMES = ['bash', 'pwsh', 'terminal_send', 'run_code']
 const SHARED_WRITE_TOOLS = [
   'workspace_act', 'canti_content_edit', 'canti_content_organize', 'canti_space_apply', 'canti_project_apply', 'canti_project_plan',
   'canti_task_apply', 'canti_task_transition', 'canti_team_apply', 'canti_artifact_submit', 'data_change_apply',
@@ -123,8 +149,10 @@ const SHARED_WRITE_TOOLS = [
 
 const DEFAULT_SINK_TOOLS: readonly SinkToolRule[] = [
   { tool: 'environment', sink: 'environment-widen', argument: 'action', values: ['request_change', 'restore'] },
-  ...['bash', 'pwsh', 'terminal_send', 'run_code'].map((tool): SinkToolRule =>
+  ...SHELL_TOOL_NAMES.map((tool): SinkToolRule =>
     ({ tool, sink: 'environment-widen', argument: 'sandbox_permissions', values: SHELL_ESCALATION })),
+  // Shell text under taint may send data out, and no list of commands covers every program the text can start.
+  ...SHELL_TOOL_NAMES.map((tool): SinkToolRule => ({ tool, sink: 'external-write' })),
   { tool: 'capability_request', sink: 'capability-install' },
   {
     tool: 'plugin_manager', sink: 'capability-install', argument: 'action',
@@ -143,19 +171,48 @@ const DEFAULT_SHELL_TOOLS: readonly ShellToolRule[] = [
   { tool: 'bash', argument: 'command' },
   { tool: 'pwsh', argument: 'command' },
   { tool: 'terminal_send', argument: 'text' },
-  { tool: 'run_code', argument: 'code' },
-]
-
-const DEFAULT_SHELL_EGRESS: readonly string[] = [
-  'curl', 'wget', 'nc', 'ncat', 'telnet', 'ssh', 'scp', 'sftp', 'rsync', 'ftp', 'git push', 'sendmail',
+  { tool: 'run_code', argument: 'code', dynamic: true },
 ]
 
 const DEFAULT_UNTRUSTED_TOOLS: readonly string[] = [
   'web_fetch', 'web_search', 'browser_*', 'computer_*', 'channel_*', 'stagehand_*', 'cua', 'cua_driver_native__*',
   'messages_*', 'feed_*', 'canti_feed_*', 'list_mcp_resources', 'list_mcp_resource_templates', 'read_mcp_resource',
-  // Output of other sessions, jobs, terminals, and delegated work, which may carry what those read.
-  'workflow', 'ralph', 'job_output', 'terminal_read', 'query_team_memory', 'session_search', 'session_event_search', 'session_event_read',
+  // Output of other sessions, jobs, terminals, delegated work, and Space pages, which may carry what those read.
+  'workflow', 'ralph', 'job_output', 'terminal_read', 'query_team_memory', 'session_search', 'session_event_*', 'session_trace',
+  'space_list', 'space_read', 'canti_content_read', 'canti_content_find', 'data_object_read', 'workspace_get',
+  'workspace_list', 'workspace_activity', 'team_task_get', 'team_task_list',
 ]
+
+/**
+ * Tools whose calls need no decision under taint, beyond the read-only ones providers attest: they change only the
+ * calling Session's own state or labeled files, or read. A sink rule is checked first, so a tool with a sink rule
+ * stays a sink for the arguments that rule selects.
+ */
+const DEFAULT_ROUTINE_TOOLS: readonly string[] = [
+  // File tools: a write is labeled by the file labels.
+  'read', 'read_image', 'glob', 'grep', 'lsp', 'write', 'edit', 'str_replace_editor', 'working_directory',
+  // Session-local state and human interaction.
+  'todo_write', 'create_goal', 'get_goal', 'update_goal', 'ask_user_question', 'exit_plan_mode', 'present', 'skill',
+  'load_workspace_dependencies',
+  // Reading other work, never changing it.
+  'web_fetch', 'web_search', 'list_mcp_resources', 'list_mcp_resource_templates', 'read_mcp_resource', 'list_agents',
+  'list_subagent_models', 'job_list', 'job_output', 'schedule_list', 'terminal_list', 'terminal_read', 'cordis_inspect_*',
+  'resident_charter_read', 'memory_recall', 'query_team_memory', 'session_search', 'session_event_*', 'session_trace',
+  'bus_list_threads', 'bus_thread_read', 'space_list', 'space_read', 'workspace_get', 'workspace_list', 'workspace_activity',
+  'canti_*_query', 'canti_agent_observe', 'canti_content_read', 'canti_content_find', 'canti_feed_*', 'feed_list', 'feed_read',
+  'feed_search', 'feed_sources', 'data_*_query', 'data_object_read', 'data_reference_resolve', 'data_change_observe',
+  'project_execution_next', 'project_graph_*', 'team_task_get', 'team_task_list', 'stagehand_observe', 'stagehand_extract',
+  'stagehand_screenshot', 'wait_agent',
+  // Control of the Session's own jobs, terminals, and children.
+  'job_kill', 'interrupt_agent', 'terminal_close', 'terminal_signal',
+  // Tools with a sink rule for some arguments; the other arguments are routine.
+  'environment', 'plugin_manager', 'memory_remember', 'memory_request_forget',
+]
+
+/** A list that stays undefined when the file omits it; a bare array schema would load as an empty list and hide the default. */
+function optionalList<T>(list: z<T[]>): z<T[] | undefined> {
+  return z.union([z.const(undefined), list])
+}
 
 /** Loader config. */
 export const Config: z<ConfigInput, Config> = z.object({
@@ -168,24 +225,23 @@ export const Config: z<ConfigInput, Config> = z.object({
     'environment-widen': policy,
     'memory-write': policy,
     'space-write-shared': policy,
+    'unclassified-tool': policy,
   }),
-  sinkTools: z.array(sinkToolRule).default(DEFAULT_SINK_TOOLS.map(rule => ({ ...rule }))),
-  mcpSink: z.union([sinkClass, z.const('none')]).default('external-send'),
-  untrustedTools: z.array(z.string()).default([...DEFAULT_UNTRUSTED_TOOLS]),
-  memoryRecallTools: z.array(z.string()).default(['memory_recall']),
-  fileReadTools: z.array(z.string()).default(['read', 'read_image', 'grep', 'glob']),
-  fileWriteTools: z.array(z.string()).default(['write']),
-  fileEditTools: z.array(z.string()).default(['edit']),
-  fileCommandRules: z.array(fileCommandRule).default(
-    DEFAULT_FILE_COMMANDS.map(rule => ({ ...rule, read: [...rule.read], write: [...rule.write] })),
-  ),
-  pathArguments: z.array(z.string()).default(['file_path', 'path']),
-  shellTools: z.array(shellToolRule).default(DEFAULT_SHELL_TOOLS.map(rule => ({ ...rule }))),
-  shellEgressCommands: z.array(z.string()).default([...DEFAULT_SHELL_EGRESS]),
-  maxApprovalArgumentChars: z.number().step(1).min(16).default(100_000),
-  trustedFileRoots: z.array(z.string()).default([]),
-  maxTrackedFiles: z.number().step(1).min(1).default(10_000),
-  signalEgress: z.boolean().default(true),
+  sinkTools: optionalList(z.array(sinkToolRule)),
+  mcpSink: z.union([sinkClass, z.const('none')]),
+  untrustedTools: optionalList(z.array(z.string())),
+  routineTools: optionalList(z.array(z.string())),
+  memoryRecallTools: optionalList(z.array(z.string())),
+  fileReadTools: optionalList(z.array(z.string())),
+  fileWriteTools: optionalList(z.array(z.string())),
+  fileEditTools: optionalList(z.array(z.string())),
+  fileCommandRules: optionalList(z.array(fileCommandRule)),
+  pathArguments: optionalList(z.array(z.string())),
+  shellTools: optionalList(z.array(shellToolRule)),
+  maxApprovalArgumentChars: z.number().step(1).min(16),
+  trustedFileRoots: optionalList(z.array(z.string())),
+  maxTrackedFiles: z.number().step(1).min(1),
+  signalEgress: z.boolean(),
 })
 
 /** A sink rule after validation. */
@@ -203,6 +259,14 @@ export interface FileCommandSpec {
   readonly write: ReadonlySet<string>
 }
 
+/** A shell, terminal, or program tool after validation. */
+export interface ShellToolSpec {
+  /** Argument that holds the text. */
+  readonly argument: string
+  /** Whether the text is a program that computes paths and opens files itself. */
+  readonly dynamic: boolean
+}
+
 /** Fully resolved settings; no field is optional. */
 export interface TaintSpec {
   /** Policy per sink class. */
@@ -213,6 +277,8 @@ export interface TaintSpec {
   readonly mcpSink: SinkClass | undefined
   /** Patterns of tools whose results are untrusted. */
   readonly untrustedTools: readonly RegExp[]
+  /** Patterns of tools that need no decision under taint. */
+  readonly routineTools: readonly RegExp[]
   /** Tools whose result lists recalled facts. */
   readonly memoryRecallTools: ReadonlySet<string>
   /** Tools that read files. */
@@ -225,10 +291,8 @@ export interface TaintSpec {
   readonly fileCommands: ReadonlyMap<string, FileCommandSpec>
   /** Argument names that hold a file path. */
   readonly pathArguments: readonly string[]
-  /** Shell, terminal, and program tools: tool name to the argument that holds the text. */
-  readonly shellTools: ReadonlyMap<string, string>
-  /** Patterns that find an outbound-data command in shell text. */
-  readonly shellEgress: readonly RegExp[]
+  /** Shell, terminal, and program tools by name. */
+  readonly shellTools: ReadonlyMap<string, ShellToolSpec>
   /** Longest argument JSON shown in an approval. */
   readonly maxApprovalArgumentChars: number
   /** Normalized absolute directories with `internal` content. */
@@ -264,60 +328,57 @@ function ruleOf(rule: SinkToolRule, index: number): SinkToolSpec {
   return { tool: rule.tool, sink: rule.sink, argument: rule.argument, values }
 }
 
-function commandPattern(command: string): RegExp {
-  const words = command.trim().split(/\s+/u).map(word => word.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`))
-  return new RegExp(`(?<![\\w-])${words.join(String.raw`\s+`)}(?![\\w-])`, 'u')
-}
-
 function rootOf(root: string): string {
   if (!isAbsolute(root)) throw new TaintConfigInvalid('trustedFileRoots', `'${root}' is not an absolute path.`)
   return resolvePath(root)
 }
 
 /**
- * Validate the settings and fill the per-class sink policies the loader leaves absent.
- * @param config - settings as loaded.
+ * Validate the settings and fill every default: the policy of each sink class, the rule, tool, and path lists, and the limits.
+ * @param config - settings as loaded; every field may be absent.
  * @returns the complete settings the gate runs on.
  * @throws TaintConfigInvalid when a name, pattern, rule, path, or limit is invalid; nothing is registered.
  */
-export function resolveTaintSpec(config: Config): TaintSpec {
+export function resolveTaintSpec(config: ConfigInput): TaintSpec {
   const sinks: Record<SinkClass, SinkPolicy> = { ...DEFAULT_SINKS }
   for (const sink of SINK_CLASSES) sinks[sink] = config.sinks?.[sink] ?? sinks[sink]
-  if (!Number.isInteger(config.maxApprovalArgumentChars) || config.maxApprovalArgumentChars < 16) {
+  const maxApprovalArgumentChars = config.maxApprovalArgumentChars ?? 100_000
+  if (!Number.isInteger(maxApprovalArgumentChars) || maxApprovalArgumentChars < 16) {
     throw new TaintConfigInvalid('maxApprovalArgumentChars', 'must be an integer of at least 16.')
   }
-  if (!Number.isInteger(config.maxTrackedFiles) || config.maxTrackedFiles < 1) {
+  const maxTrackedFiles = config.maxTrackedFiles ?? 10_000
+  if (!Number.isInteger(maxTrackedFiles) || maxTrackedFiles < 1) {
     throw new TaintConfigInvalid('maxTrackedFiles', 'must be an integer of at least 1.')
   }
-  const pathArguments = names('pathArguments', config.pathArguments, NAME_PATTERN, 'an argument name')
+  const pathArguments = names('pathArguments', config.pathArguments ?? ['file_path', 'path'], NAME_PATTERN, 'an argument name')
   if (pathArguments.length === 0) throw new TaintConfigInvalid('pathArguments', 'must name at least one argument.')
-  const shellEgress = names('shellEgressCommands', config.shellEgressCommands, /^[A-Za-z0-9_.:-]+(?: [A-Za-z0-9_.:-]+)*$/u, 'a command name or phrase')
-  const shellTools = new Map<string, string>()
-  for (const [index, rule] of config.shellTools.entries()) {
+  const shellTools = new Map<string, ShellToolSpec>()
+  for (const [index, rule] of (config.shellTools ?? DEFAULT_SHELL_TOOLS).entries()) {
     names(`shellTools[${String(index)}]`, [rule.tool, rule.argument], NAME_PATTERN, 'a tool or argument name')
-    shellTools.set(rule.tool, rule.argument)
+    shellTools.set(rule.tool, { argument: rule.argument, dynamic: rule.dynamic ?? false })
   }
   const fileCommands = new Map<string, FileCommandSpec>()
-  for (const [index, rule] of config.fileCommandRules.entries()) {
+  for (const [index, rule] of (config.fileCommandRules ?? DEFAULT_FILE_COMMANDS).entries()) {
     names(`fileCommandRules[${String(index)}]`, [rule.tool, rule.argument], NAME_PATTERN, 'a tool or argument name')
     fileCommands.set(rule.tool, { argument: rule.argument, read: new Set(rule.read), write: new Set(rule.write) })
   }
+  const mcpSink = config.mcpSink ?? 'external-send'
   return {
     sinks,
-    sinkTools: config.sinkTools.map(ruleOf),
-    mcpSink: config.mcpSink === 'none' ? undefined : config.mcpSink,
-    untrustedTools: names('untrustedTools', config.untrustedTools, GLOB_PATTERN, 'a tool name or * pattern').map(globOf),
-    memoryRecallTools: new Set(names('memoryRecallTools', config.memoryRecallTools, NAME_PATTERN, 'a tool name')),
-    fileReadTools: new Set(names('fileReadTools', config.fileReadTools, NAME_PATTERN, 'a tool name')),
-    fileWriteTools: new Set(names('fileWriteTools', config.fileWriteTools, NAME_PATTERN, 'a tool name')),
-    fileEditTools: new Set(names('fileEditTools', config.fileEditTools, NAME_PATTERN, 'a tool name')),
+    sinkTools: (config.sinkTools ?? DEFAULT_SINK_TOOLS).map(ruleOf),
+    mcpSink: mcpSink === 'none' ? undefined : mcpSink,
+    untrustedTools: names('untrustedTools', config.untrustedTools ?? DEFAULT_UNTRUSTED_TOOLS, GLOB_PATTERN, 'a tool name or * pattern').map(globOf),
+    routineTools: names('routineTools', config.routineTools ?? DEFAULT_ROUTINE_TOOLS, GLOB_PATTERN, 'a tool name or * pattern').map(globOf),
+    memoryRecallTools: new Set(names('memoryRecallTools', config.memoryRecallTools ?? ['memory_recall'], NAME_PATTERN, 'a tool name')),
+    fileReadTools: new Set(names('fileReadTools', config.fileReadTools ?? ['read', 'read_image', 'grep', 'glob'], NAME_PATTERN, 'a tool name')),
+    fileWriteTools: new Set(names('fileWriteTools', config.fileWriteTools ?? ['write'], NAME_PATTERN, 'a tool name')),
+    fileEditTools: new Set(names('fileEditTools', config.fileEditTools ?? ['edit'], NAME_PATTERN, 'a tool name')),
     fileCommands,
     pathArguments,
     shellTools,
-    shellEgress: shellEgress.map(commandPattern),
-    maxApprovalArgumentChars: config.maxApprovalArgumentChars,
-    trustedFileRoots: config.trustedFileRoots.map(rootOf),
-    maxTrackedFiles: config.maxTrackedFiles,
-    signalEgress: config.signalEgress,
+    maxApprovalArgumentChars,
+    trustedFileRoots: (config.trustedFileRoots ?? []).map(rootOf),
+    maxTrackedFiles,
+    signalEgress: config.signalEgress ?? true,
   }
 }

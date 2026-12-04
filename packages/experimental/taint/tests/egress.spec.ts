@@ -35,6 +35,7 @@ describe('egress marks of a tainted Session', () => {
     const fake = fakeEgress()
     const host = await bootHost({
       setup: fake.setup,
+      config: { routineTools: ['web_fetch', 'probe'] },
       script: [toolCallResponse('c1', 'web_fetch', {}), toolCallResponse('c2', 'probe', {}), textResponse('Done.')],
     })
     host.ctx.tools.register(recordingTool('web_fetch', 'page', []))

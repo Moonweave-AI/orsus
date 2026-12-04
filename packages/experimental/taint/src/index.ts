@@ -17,14 +17,8 @@ import { FileLabels, taintFileDomainSpec } from './files.ts'
 import { taintProjection } from './projection.ts'
 import { TaintServiceImpl } from './service.ts'
 
-export {
-  Config, resolveTaintSpec, type ConfigInput, type FileCommandRule, type ShellToolRule, type SinkToolRule, type SinkToolSpec,
-  type TaintSpec,
-} from './config.ts'
-export { taintFileDomainSpec } from './files.ts'
+export { Config, type ConfigInput, type FileCommandRule, type ShellToolRule, type SinkToolRule } from './config.ts'
 export { TAINT_DENIAL_NAME, TAINT_SINK_REFUSED, TaintConfigInvalid, TaintError } from './errors.ts'
-export { CLEAN_STATE, isLower, messageTrust, taintProjection, UNREADABLE_RECORD } from './projection.ts'
-export { TaintServiceImpl } from './service.ts'
 export type * from './types.ts'
 export { SINK_CLASSES, SINK_POLICIES, TAINT_LEVELS, TAINT_OBSERVED_TYPE, TAINT_REASONS } from './vocabulary.ts'
 
@@ -44,16 +38,32 @@ export const inject = ['tools', 'sessionProjections', 'storageDomain']
 export async function apply(ctx: Context, config: Config): Promise<void> {
   const spec = resolveTaintSpec(config)
   const domain = await ctx.storageDomain.open(taintFileDomainSpec)
-  const files = new FileLabels(spec.maxTrackedFiles, domain, (error) => {
-    ctx.logger.warn(`taint: a file label was not stored; it holds until the Host stops: ${String(error)}`)
-  })
-  const service = new TaintServiceImpl(ctx, spec, files)
+  let closing: Promise<void> | undefined
+  const release = (): Promise<void> => closing ??= domain.close()
+  try {
+    const files = new FileLabels(spec.maxTrackedFiles, domain, (error) => {
+      ctx.logger.warn(`taint: a file label was not stored; it holds until the Host stops: ${String(error)}`)
+    })
+    ctx.effect(() => release, 'taint.domain')
+    ctx.effect(() => ctx.sessionProjections.register(taintProjection), 'taint.projection')
+    const service = new TaintServiceImpl(ctx, spec, files)
+    mount(ctx, service)
+  } catch (error) {
+    // The plugin may unload while the domain opens; its effect is then refused, and the open domain would otherwise stay reserved.
+    await release()
+    throw error
+  }
+}
+
+function mount(ctx: Context, service: TaintServiceImpl): void {
   ctx.effect(function* () {
-    // Cordis runs the yielded disposers in reverse: withdraw `ctx.taint`, then the listeners, then the egress marks and labels.
-    yield () => domain.close()
+    // Cordis runs the yielded disposers in reverse: listeners first, then egress marks; `TaintServiceImpl` and `taint.domain` unwind after.
     yield () => { service.dispose() }
-    yield ctx.sessionProjections.register(taintProjection)
     yield ctx.on('tools/pre-execute', (exec, next) => service.gate(exec, next))
+    yield ctx.on('tools/execute', (exec, next) => {
+      service.noteDispatched(exec)
+      return next()
+    })
     yield ctx.on('tools/result', (exec, result) => { service.observeResult(exec, result) })
     yield ctx.on('session/event', (session, event) => { service.observeEvent(session, event) })
     yield ctx.on('session/disposed', (session) => { service.disposeSession(session) })
@@ -68,7 +78,6 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
         return session === undefined ? undefined : service.envelopeTrust(session)
       }), 'taint.bus-trust')
     }).dispose
-    yield ctx.provide('taint', service)
     service.reconcile()
   }, 'taint.service')
 }

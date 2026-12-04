@@ -63,15 +63,20 @@ describe('sink rules', () => {
     expect(executed).toEqual(['web_fetch', 'vault_read'])
   })
 
-  it('does not gate an attested read-only MCP-free tool, and ignores a tool no rule names', async () => {
+  it('does not gate an attested read-only tool or a routine tool, and asks before a tool no rule names', async () => {
     const executed: string[] = []
-    const host = await bootHost({ script: [toolCallResponse('c1', 'web_fetch', {}), toolCallResponse('c2', 'plain', {}), textResponse('Done.')] })
+    const host = await bootHost({
+      script: [toolCallResponse('c1', 'web_fetch', {}), toolCallResponse('c2', 'attested', {}), toolCallResponse('c3', 'plain', {}), textResponse('Done.')],
+    })
     fetchTool(host, executed)
+    const attested = recordingTool('attested', 'x', executed)
+    host.ctx.tools.register(attested)
+    host.ctx.tools.attestEffect(attested, { plugin: 'test', effect: 'read' })
     host.ctx.tools.register(recordingTool('plain', 'x', executed))
     const agent = await host.agent('plain')
     await prompt(agent, 'Look at the page.')
-    expect(executed).toEqual(['web_fetch', 'plain'])
-    expect(host.asked).toEqual([])
+    expect(executed).toEqual(['web_fetch', 'attested'])
+    expect(host.asked.map(entry => entry.tool)).toEqual(['plain'])
   })
 
   it('reports no verdict for a call without an Agent and lets it through', async () => {

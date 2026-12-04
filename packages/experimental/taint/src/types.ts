@@ -84,11 +84,12 @@ export interface SinkCall {
 }
 
 /**
- * Classify a call as a sink.
+ * Classify a call. A plugin classifies its own tools through `registerSinkClassifier`: it answers a sink class for a
+ * sensitive call, `routine` for a call that stays local or reads, and undefined for a tool it does not own.
  * @param call - the call to classify.
- * @returns the sink class, or undefined to defer to the next classifier.
+ * @returns the sink class, `routine` for a call that needs no decision under taint, or undefined to defer to the next classifier.
  */
-export type SinkClassifier = (call: SinkCall) => SinkClass | undefined
+export type SinkClassifier = (call: SinkCall) => SinkClass | 'routine' | undefined
 
 /** What a result labeler sees of one finished call. */
 export interface ResultCall extends SinkCall {

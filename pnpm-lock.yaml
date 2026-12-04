@@ -12173,6 +12173,9 @@ importers:
       '@moonweaveai/dsh-storage-domain':
         specifier: workspace:*
         version: link:../../storage/storage-domain
+      '@moonweaveai/dsh-subagent':
+        specifier: workspace:*
+        version: link:../../subagent/subagent
       '@moonweaveai/dsh-subprocess-local':
         specifier: workspace:*
         version: link:../../subprocess/subprocess-local
@@ -12185,6 +12188,9 @@ importers:
       '@moonweaveai/dsh-tool-str-replace-editor':
         specifier: workspace:*
         version: link:../../fs/tool-str-replace-editor
+      '@moonweaveai/dsh-tool-subagent':
+        specifier: workspace:*
+        version: link:../../subagent/tool-subagent
       '@moonweaveai/dsh-tools':
         specifier: workspace:*
         version: link:../../core/tools
