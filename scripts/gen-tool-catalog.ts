@@ -793,7 +793,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
         revokeResident: unavailable, restoreResident: unavailable, isResidentRevoked: unavailable,
         freeze: unavailable, unfreeze: unavailable,
         thread: unavailable, threads: unavailable, read: unavailable, activity: unavailable, triggering: unavailable,
-        onEnvelope: unavailable, registerDirectory: unavailable, observe: unavailable,
+        onEnvelope: unavailable, registerDirectory: unavailable, observe: unavailable, registerTrustSource: unavailable,
       } satisfies AgentBusService)
       ctx.provide('residentBindings', { boundResidentId: () => undefined })
       await ctx.plugin(ToolAgentBus)

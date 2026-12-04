@@ -30,7 +30,8 @@ export type TaintFileDomain = Domain<typeof taintFileDomainSpec>
 export const HOST_SCOPE = 'host'
 
 /**
- * The path with every symbolic link of its existing part resolved on the Host; the missing tail is kept as written.
+ * The path with every symbolic link of its existing part resolved on the Host, and each existing component in the case
+ * the volume stores it (a case-insensitive volume reports the true on-disk case); the missing tail is kept as written.
  * Call it only for a path the Host filesystem owns: an environment path names a file the Host cannot see.
  * @param path - absolute Host path.
  * @returns the canonical path, so an alias of a file names the same label.
@@ -40,7 +41,7 @@ export function canonicalPath(path: string): string {
   let current = path
   for (;;) {
     try {
-      return join(realpathSync(current), ...tail.reverse())
+      return join(realpathSync.native(current), ...tail.reverse())
     } catch (error) {
       // The path or an ancestor does not exist yet; the nearest existing ancestor names the directory it will live in.
       const parent = dirname(current)

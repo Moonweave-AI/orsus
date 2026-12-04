@@ -21,7 +21,7 @@ import type { SinkAsk } from '@moonweaveai/dsh-experimental-autonomy'
 import type { ToolApprovalClaim } from '@moonweaveai/dsh-experimental-human-inbox'
 import type { TaintSpec } from './config.ts'
 import { EgressSignal, leasedEnvironments } from './egress.ts'
-import { TAINT_DENIAL_NAME, TAINT_SINK_REFUSED } from './errors.ts'
+import { TAINT_DENIAL_NAME, TAINT_SINK_REFUSED, TaintSinkUngated } from './errors.ts'
 import { canonicalPath, FileLabels, HOST_SCOPE } from './files.ts'
 import { isLower, messageTrust } from './projection.ts'
 import type {
@@ -50,6 +50,12 @@ const skillResultSchema = z.object({
   ]).optional(),
 })
 
+/** Fields of an `lsp` tool result that taint reads: a hover carries text from whichever file defines the symbol. */
+const lspResultSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('locations') }),
+  z.object({ kind: z.literal('hover'), hover: z.object({ contents: z.string() }).nullable() }),
+])
+
 /** Fields of a `skill-catalog` message source checked on pre-step. */
 const skillCatalogSchema = z.object({
   kind: z.literal('skill-catalog'),
@@ -68,13 +74,18 @@ function withinPath(path: string, directory: string, separator: string): boolean
   return path === directory || path.startsWith(directory.endsWith(separator) ? directory : `${directory}${separator}`)
 }
 
-/** Whether a normalized path targets a workspace or user skill definition directory. */
+/**
+ * Whether a normalized path targets a workspace or user skill definition directory. Letter case is ignored: on a
+ * case-insensitive volume `.AGENTS/SKILLS` is the scanned directory, and a path that does not exist yet keeps its case
+ * as written, so the volume cannot be consulted. A case-sensitive volume gains only a harmless extra approval.
+ */
 function isSkillDefinitionPath(path: string): boolean {
   let previous = ''
   for (const segment of path.split(/[\\/]/u)) {
     if (segment === '') continue
-    if (segment === 'skills' && SKILL_DIR_PARENTS.has(previous)) return true
-    previous = segment
+    const folded = segment.toLowerCase()
+    if (folded === 'skills' && SKILL_DIR_PARENTS.has(previous)) return true
+    previous = folded
   }
   return false
 }
@@ -203,15 +214,6 @@ export class TaintServiceImpl extends Service implements TaintService {
   }
 
   /**
-   * Mark a call that entered `tools/execute`, so a tainted shell or program call that fails partway still taints the
-   * working directory tree while a denied or rejected call does not.
-   * @param exec - the dispatched call.
-   */
-  noteDispatched(exec: ToolExecution): void {
-    this.dispatched.add(exec)
-  }
-
-  /**
    * The sink decision of a call under the current taint.
    * @param exec - the pending call.
    * @returns undefined when the call needs no decision.
@@ -238,7 +240,7 @@ export class TaintServiceImpl extends Service implements TaintService {
     return { policy: 'approve', ...this.askText(exec, decision) }
   }
 
-  private askText(exec: ToolExecution, decision: SinkDecision): Pick<SinkAsk, 'reason' | 'displayReason'> {
+  private askText(exec: ToolExecution, decision: SinkDecision): Required<Pick<SinkAsk, 'reason' | 'displayReason'>> {
     const { cause, sink } = decision
     return {
       reason: `'${exec.name}' (${sink}) was requested while this turn carries untrusted input from ${causeText(cause)}; `
@@ -273,9 +275,10 @@ export class TaintServiceImpl extends Service implements TaintService {
       return { kind: 'deny', reason, info: { name: TAINT_DENIAL_NAME, code: TAINT_SINK_REFUSED, reason } }
     }
     const downstream = await next()
-    if (downstream.kind !== 'allow') return downstream
+    // Another listener's `ask` is not this decision: it carries no fresh-approval mark, so a stored allowance could answer it.
+    if (downstream.kind !== 'allow' && downstream.kind !== 'ask') return downstream
     // A human already approved this call, with its arguments and this warning, through the autonomy gate.
-    if (this.hostCtx.get('autonomy')?.sinkApproved(exec) === true) return downstream
+    if (downstream.kind === 'allow' && this.hostCtx.get('autonomy')?.sinkApproved(exec) === true) return downstream
     const argumentsJson = JSON.stringify(exec.arguments ?? null)
     if (argumentsJson.length > this.spec.maxApprovalArgumentChars) {
       const reason = `Not executed: '${exec.name}' (${decision.sink}) needs a human approval, and its ${String(argumentsJson.length)} characters of `
@@ -288,7 +291,31 @@ export class TaintServiceImpl extends Service implements TaintService {
     }
     const releaseFresh = this.hostCtx.get('approval')?.requireFreshApproval(agent.session.id, exec.callId)
     if (releaseFresh !== undefined) this.freshApprovals.set(exec, releaseFresh)
-    return { kind: 'ask', ...this.askText(exec, decision) }
+    const ask = this.askText(exec, decision)
+    if (downstream.kind === 'allow' || downstream.reason === undefined) return { kind: 'ask', ...ask }
+    return {
+      kind: 'ask',
+      reason: `${ask.reason} ${downstream.reason}`,
+      displayReason: { en: `${ask.displayReason.en} ${downstream.reason}`, zh: `${ask.displayReason.zh} ${downstream.reason}` },
+    }
+  }
+
+  /**
+   * The `tools/execute` listener: a backstop for a call whose `tools/pre-execute` decision this plugin never made
+   * because an earlier listener answered `allow` or `ask` without delegating. A call that is a sink under the current
+   * taint then has no fresh, single-use approval, so it is not dispatched.
+   * @param exec - the call about to run.
+   * @param next - the rest of the waterfall.
+   * @returns the dispatch result.
+   * @throws TaintSinkUngated when the call is a sink that this plugin did not gate.
+   */
+  guardDispatch(exec: ToolExecution, next: () => Promise<ToolExecutionResult>): Promise<ToolExecutionResult> {
+    if (!this.callLabels.has(exec)) {
+      const decision = this.decide(exec)
+      if (decision !== undefined) throw new TaintSinkUngated(exec.name, decision.sink)
+    }
+    this.dispatched.add(exec)
+    return next()
   }
 
   /**
@@ -479,9 +506,9 @@ export class TaintServiceImpl extends Service implements TaintService {
 
   /**
    * The sink class of a call, or undefined when the call is classified as needing no decision: a classifier answered
-   * `routine`, the tool is an MCP tool the deployment does not gate, the provider attested it read-only (with no sink
-   * rule or path escape overriding it), or its exact name is routine. Sink rules and path checks run before any read
-   * shortcut, and any tool with none of these is an `unclassified-tool` sink.
+   * `routine` and no sink rule or path check names the call, the tool is an MCP tool the deployment does not gate, the
+   * provider attested it read-only (with no sink rule or path escape overriding it), or its exact name is routine.
+   * Sink rules and path checks run before any read shortcut, and any tool with none of these is an `unclassified-tool` sink.
    */
   private sinkOf(exec: ToolExecution, agent: Agent): SinkClass | undefined {
     const tool = this.hostCtx.tools.get(exec.name, agent)
@@ -491,9 +518,13 @@ export class TaintServiceImpl extends Service implements TaintService {
       tool,
       effect: tool === undefined ? undefined : this.hostCtx.tools.effectLease(tool, exec.arguments)?.effect,
     }
+    let classifiedRoutine = false
     for (const { classify } of this.sinkClassifiers) {
       const sink = classify(call)
-      if (sink === 'routine') return undefined
+      if (sink === 'routine') {
+        classifiedRoutine = true
+        break
+      }
       if (sink !== undefined) return sink
     }
     for (const rule of this.spec.sinkTools) {
@@ -506,6 +537,8 @@ export class TaintServiceImpl extends Service implements TaintService {
     }
     const pathSink = this.pathSinkOf(agent.session, call)
     if (pathSink !== undefined) return pathSink
+    // A classifier's `routine` answer cannot lift a call that a sink rule or path check names.
+    if (classifiedRoutine) return undefined
     // A tool the agent cannot resolve fails on its own; it runs nothing.
     if (tool === undefined) return undefined
     if (tool.mcpServer !== undefined) return call.effect === 'read' ? undefined : this.spec.mcpSink
@@ -546,6 +579,7 @@ export class TaintServiceImpl extends Service implements TaintService {
     if (this.spec.untrustedTools.some(pattern => pattern.test(call.toolName))) return { level: 'untrusted', reason: 'result-rule' }
     if (this.spec.memoryRecallTools.has(call.toolName) && !call.isError) return { level: recalledLevel(call.value), reason: 'memory' }
     if (call.toolName === 'skill' && !call.isError) return { level: this.skillResultLevel(agent.session, call.value), reason: 'file' }
+    if (call.toolName === 'lsp' && !call.isError) return this.lspResultLevel(call.value)
     if (this.fileOperation(call) === 'read') {
       // A search without a path covers the working directory.
       const where = this.pathOf(agent.session, call.input) ?? this.locate(agent.session, '.')
@@ -553,6 +587,16 @@ export class TaintServiceImpl extends Service implements TaintService {
     }
     if (this.shellTouchesUntrusted(agent.session, call)) return { level: 'untrusted', reason: 'shell' }
     return undefined
+  }
+
+  /**
+   * Label of an `lsp` result. A hover returns doc-comment text from the file that defines the symbol, which may be any
+   * workspace or dependency file the result does not name, so it is untrusted. A locations result holds only URIs and ranges.
+   */
+  private lspResultLevel(value: unknown): { readonly level: TaintLevel; readonly reason: TaintObservation['reason'] } | undefined {
+    const parsed = lspResultSchema.safeParse(value)
+    if (!parsed.success) return { level: 'untrusted', reason: 'file' }
+    return parsed.data.kind === 'hover' && parsed.data.hover !== null ? { level: 'untrusted', reason: 'file' } : undefined
   }
 
   /** Trust level of a `skill` tool result based on its backing directory or URL resource base. */

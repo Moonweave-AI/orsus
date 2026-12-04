@@ -18,7 +18,7 @@ import { taintProjection } from './projection.ts'
 import { TaintServiceImpl } from './service.ts'
 
 export { Config, type ConfigInput, type FileCommandRule, type ShellToolRule, type SinkToolRule } from './config.ts'
-export { TAINT_DENIAL_NAME, TAINT_SINK_REFUSED, TaintConfigInvalid, TaintError } from './errors.ts'
+export { TAINT_DENIAL_NAME, TAINT_SINK_REFUSED, TaintConfigInvalid, TaintError, TaintSinkUngated } from './errors.ts'
 export type * from './types.ts'
 export { SINK_CLASSES, SINK_POLICIES, TAINT_LEVELS, TAINT_OBSERVED_TYPE, TAINT_REASONS } from './vocabulary.ts'
 
@@ -65,11 +65,9 @@ function mount(ctx: Context, service: TaintServiceImpl): void {
       const messages = await service.tagSkillMessages(agent, decision.messages, signal)
       return messages === decision.messages ? decision : { ...decision, messages }
     }, { prepend: true })
-    yield ctx.on('tools/pre-execute', (exec, next) => service.gate(exec, next))
-    yield ctx.on('tools/execute', (exec, next) => {
-      service.noteDispatched(exec)
-      return next()
-    })
+    // The gate runs first so no other listener answers a tainted sink call before it; the dispatch listener is the backstop.
+    yield ctx.on('tools/pre-execute', (exec, next) => service.gate(exec, next), { prepend: true })
+    yield ctx.on('tools/execute', (exec, next) => service.guardDispatch(exec, next), { prepend: true })
     yield ctx.on('tools/result', (exec, result) => { service.observeResult(exec, result) })
     yield ctx.on('session/event', (session, event) => { service.observeEvent(session, event) })
     yield ctx.on('session/disposed', (session) => { service.disposeSession(session) })

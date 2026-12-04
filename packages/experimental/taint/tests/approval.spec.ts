@@ -27,6 +27,7 @@ function fakeInbox(options: { throws?: boolean } = {}) {
 function fakeAutonomy(approved: boolean) {
   const gates: ((exec: ToolExecution) => SinkAsk | undefined)[] = []
   const answers: (SinkAsk | undefined)[] = []
+  const settled: (SinkAsk | undefined)[] = []
   const execs: ToolExecution[] = []
   const autonomy: Pick<AutonomyService, 'registerSinkGate' | 'sinkApproved'> = {
     registerSinkGate: (gate) => { gates.push(gate); return () => { gates.length = 0 } },
@@ -35,8 +36,10 @@ function fakeAutonomy(approved: boolean) {
   const setup = (ctx: Context) => {
     ctx.provide('autonomy', autonomy as AutonomyService)
     ctx.on('tools/pre-execute', (exec, next) => { execs.push(exec); answers.push(gates[0]?.(exec)); return next() }, { prepend: true })
+    // The taint gate runs before this listener, so a refused call never reaches it; the result observer sees every call.
+    ctx.on('tools/result', (exec) => { settled.push(gates[0]?.(exec)) })
   }
-  return { gates, answers, execs, setup }
+  return { gates, answers, settled, execs, setup }
 }
 
 async function run(options: Partial<HostOptions>) {
@@ -89,7 +92,7 @@ describe('taint approvals', () => {
   it('asks itself when the autonomy gate did not ask, and tells the autonomy gate to defer a refusal', async () => {
     const autonomy = fakeAutonomy(false)
     const { host } = await run({ setup: autonomy.setup, config: { sinks: { 'external-send': 'refuse' } } })
-    expect(autonomy.answers.filter(answer => answer !== undefined)).toEqual([{ policy: 'refuse' }])
+    expect(autonomy.settled.filter(answer => answer !== undefined)).toEqual([{ policy: 'refuse' }])
     expect(host.asked).toEqual([])
     const clean = await run({ setup: autonomy.setup, script: [toolCallResponse('c2', 'mcp__crm__send_email', {}), textResponse('Done.')] })
     expect(clean.host.asked).toEqual([])

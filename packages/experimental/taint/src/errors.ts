@@ -36,3 +36,19 @@ export class TaintConfigInvalid extends TaintError {
     super(`Invalid taint config '${field}': ${detail}`)
   }
 }
+
+/** A sink call reached dispatch without this plugin's approval decision, so it was not run. */
+export class TaintSinkUngated extends TaintError {
+  readonly code = 'sink-ungated'
+
+  /**
+   * @param tool - the tool that was not dispatched.
+   * @param sink - the sink class the call belongs to under the Session's taint.
+   */
+  constructor(readonly tool: string, readonly sink: string) {
+    super(
+      `Not executed: '${tool}' (${sink}) needs a human approval of this call alone, and another listener answered before the taint gate decided. `
+      + 'Ask the user to send a new message before retrying.',
+    )
+  }
+}

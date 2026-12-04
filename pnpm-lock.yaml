@@ -12164,6 +12164,9 @@ importers:
       '@moonweaveai/dsh-llm':
         specifier: workspace:*
         version: link:../../llm/llm
+      '@moonweaveai/dsh-lsp':
+        specifier: workspace:*
+        version: link:../../lsp/lsp
       '@moonweaveai/dsh-mcp-client':
         specifier: workspace:*
         version: link:../../mcp/mcp-client
@@ -12194,6 +12197,9 @@ importers:
       '@moonweaveai/dsh-tool-fs-search':
         specifier: workspace:*
         version: link:../../fs/tool-fs-search
+      '@moonweaveai/dsh-tool-lsp':
+        specifier: workspace:*
+        version: link:../../lsp/tool-lsp
       '@moonweaveai/dsh-tool-skill':
         specifier: workspace:*
         version: link:../../skill/tool-skill
