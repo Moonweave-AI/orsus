@@ -271,6 +271,25 @@ async bind(agent: Agent, section: EnvironmentBindingSection, options: Environmen
  * @returns `applied` once `environment/changed` is logged, or `queued` when a turn is running.
  */
 async rebind( agent: Agent, section: EnvironmentBindingSection | undefined, options: EnvironmentBindOptions, reason: EnvironmentChangeReason, ): Promise<'applied' | 'queued'>
+
+/**
+ * Run work on the Agent's environment while the Agent holds no lease on it: at the next turn boundary, or at once
+ * when the Agent is idle. The Agent's binding is released, the steps run in queue order, and the same binding is
+ * leased again, so the Agent's tools use the changed environment. A failing step is recorded and does not stop
+ * the later steps or the new lease.
+ * @param agent - the bound Agent.
+ * @param step - the work to run.
+ * @returns `applied` once the steps ran, or `queued` when a turn is running.
+ * @throws EnvironmentError `ENVIRONMENT_INVALID_STATE` when the Agent is not bound.
+ */
+async maintain(agent: Agent, step: EnvironmentMaintenanceStep): Promise<'applied' | 'queued'>
+
+/**
+ * Read the maintenance of an Agent.
+ * @param agent - the Agent to inspect.
+ * @returns queued step labels and the outcomes of the latest run.
+ */
+maintenance(agent: Agent): EnvironmentMaintenanceState
 ```
 
 Types: [Agent](core.md)

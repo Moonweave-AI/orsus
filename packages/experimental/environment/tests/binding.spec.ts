@@ -25,11 +25,11 @@ function fakeOf<T>(members: { [K in keyof T]?: unknown }): T {
 
 interface LoggedEvent { type: string; data: EnvironmentBoundData | EnvironmentChangedData }
 
-function fakeAgent(id: string, options: { parent?: string; seeded?: boolean; status?: 'idle' | 'running' } = {}): { agent: Agent; events: LoggedEvent[]; setStatus(status: 'idle' | 'running'): void } {
+function fakeAgent(id: string, options: { parent?: string; seeded?: boolean; status?: 'idle' | 'running' } = {}): { agent: Agent; events: LoggedEvent[]; setStatus: (status: 'idle' | 'running') => void } {
   const events: LoggedEvent[] = []
   let status = options.status ?? 'idle'
   const session = fakeOf<Session>({
-    id: id as SessionId,
+    id,
     header: { id, cwd: '/work/project-a', isSeeded: options.seeded ?? false, parentSession: options.parent },
     append: (type: string, data: LoggedEvent['data']) => { events.push({ type, data }) },
     snapshotEvents: () => events,
@@ -107,7 +107,7 @@ describe('environment binding', () => {
     await created(two.agent)
     expect(ctx.environments.list()).toHaveLength(1)
     expect(ctx.environments.activeLeaseCount(ctx.environments.list()[0]!.id)).toBe(2)
-    await ctx.emit('agent/disposed', { agent: one.agent })
+    ctx.emit('agent/disposed', { agent: one.agent })
     await Promise.resolve()
     expect(bindings.current(one.agent)).toBeUndefined()
   })
@@ -184,6 +184,56 @@ describe('environment binding', () => {
     expect(events).toHaveLength(1)
   })
 
+  describe('maintenance', () => {
+    it('runs queued steps between the release and the next lease, then reports their outcomes', async () => {
+      const bindings = await mount({ mode: 'own' })
+      const { agent, events, setStatus } = fakeAgent('s1')
+      await created(agent)
+      const id = bindings.current(agent)!.data.environmentId
+      const seen: string[] = []
+      setStatus('running')
+      expect(await bindings.maintain(agent, { label: 'first', run: (env) => { seen.push(`${env}:${ctx.environments.activeLeaseCount(env)}`); return Promise.resolve() } })).toBe('queued')
+      await bindings.maintain(agent, { label: 'second', run: () => Promise.reject(new Error('boom')) })
+      await bindings.maintain(agent, { label: 'third', run: vi.fn().mockRejectedValue('plain') })
+      expect(bindings.maintenance(agent)).toEqual({ queued: ['first', 'second', 'third'], outcomes: [] })
+      await ctx.waterfall('agent/pre-step', { agent, messages: [], turn: 1, step: 1, signal: new AbortController().signal }, () => Promise.resolve({ kind: 'enter', messages: [] }))
+      expect(seen).toEqual([`${id}:0`])
+      expect(bindings.maintenance(agent)).toEqual({
+        queued: [],
+        outcomes: [{ label: 'first', ok: true }, { label: 'second', ok: false, message: 'boom' }, { label: 'third', ok: false, message: 'plain' }],
+      })
+      expect(events[1]).toMatchObject({ type: 'environment/changed', data: { reason: 'command', previous: { mode: 'own' }, current: { mode: 'own' } } })
+      expect(bindings.current(agent)?.lease.active).toBe(true)
+      ctx.emit('agent/disposed', { agent })
+      expect(bindings.maintenance(agent).outcomes).toEqual([])
+    })
+
+    it('binds an unbound Agent at the turn boundary without running maintenance', async () => {
+      const bindings = await mount({ mode: 'none' })
+      const { agent, events, setStatus } = fakeAgent('s1', { status: 'running' })
+      expect(await bindings.rebind(agent, { mode: 'own' }, { source: 'command' }, 'command')).toBe('queued')
+      setStatus('running')
+      await ctx.waterfall('agent/pre-step', { agent, messages: [], turn: 1, step: 1, signal: new AbortController().signal }, () => Promise.resolve({ kind: 'enter', messages: [] }))
+      expect(events.map(event => event.type)).toEqual(['environment/bound'])
+      expect(bindings.maintenance(agent)).toEqual({ queued: [], outcomes: [] })
+    })
+
+    it('applies at once for an idle Agent, joins a pending change, and refuses an unbound Agent', async () => {
+      const bindings = await mount({ mode: 'own' })
+      const { agent, setStatus } = fakeAgent('s1')
+      await created(agent)
+      expect(await bindings.maintain(agent, { label: 'now', run: () => Promise.resolve() })).toBe('applied')
+      expect(bindings.maintenance(agent).outcomes).toEqual([{ label: 'now', ok: true }])
+      setStatus('running')
+      await bindings.rebind(agent, undefined, { source: 'command' }, 'released')
+      await bindings.maintain(agent, { label: 'before-release', run: () => Promise.resolve() })
+      await ctx.waterfall('agent/pre-step', { agent, messages: [], turn: 1, step: 1, signal: new AbortController().signal }, () => Promise.resolve({ kind: 'enter', messages: [] }))
+      expect(bindings.current(agent)).toBeUndefined()
+      expect(bindings.maintenance(agent).outcomes).toEqual([{ label: 'before-release', ok: true }])
+      await expect(bindings.maintain(agent, { label: 'x', run: () => Promise.resolve() })).rejects.toMatchObject({ code: 'ENVIRONMENT_INVALID_STATE' })
+    })
+  })
+
   describe('ephemeral mode', () => {
     it('destroys the environment and its volumes when the Agent is disposed', async () => {
       const bindings = await mount({ mode: 'ephemeral' })
@@ -191,7 +241,7 @@ describe('environment binding', () => {
       await created(agent)
       const id = bindings.current(agent)!.data.environmentId
       expect(ctx.environments.get(id)).toMatchObject({ state: 'running', createdBy: { kind: 'system', id: 'environment-ephemeral' } })
-      await ctx.emit('agent/disposed', { agent })
+      ctx.emit('agent/disposed', { agent })
       await vi.waitFor(() => { expect(ctx.environments.get(id)?.state).toBe('destroyed') })
       expect(docker.calls.remove).toEqual([{ id: ctx.environments.get(id)?.providerInstanceId, keepVolumes: false }])
     })
@@ -204,10 +254,10 @@ describe('environment binding', () => {
       await created(child.agent)
       const id = bindings.current(parent.agent)!.data.environmentId
       expect(bindings.current(child.agent)?.data.environmentId).toBe(id)
-      await ctx.emit('agent/disposed', { agent: child.agent })
+      ctx.emit('agent/disposed', { agent: child.agent })
       await Promise.resolve()
       expect(ctx.environments.get(id)?.state).toBe('running')
-      await ctx.emit('agent/disposed', { agent: parent.agent })
+      ctx.emit('agent/disposed', { agent: parent.agent })
       await vi.waitFor(() => { expect(ctx.environments.get(id)?.state).toBe('destroyed') })
     })
 
@@ -220,7 +270,7 @@ describe('environment binding', () => {
       expect(ctx.environments.get(ephemeral)?.state).toBe('destroyed')
       const owned = bindings.current(agent)!.data.environmentId
       expect(owned).not.toBe(ephemeral)
-      await ctx.emit('agent/disposed', { agent })
+      ctx.emit('agent/disposed', { agent })
       await Promise.resolve()
       expect(ctx.environments.get(owned)?.state).toBe('running')
     })
@@ -241,7 +291,7 @@ describe('environment binding', () => {
       await created(agent)
       const id = bindings.current(agent)!.data.environmentId
       ctx.environments.destroy = () => Promise.reject(new Error('engine refused'))
-      await ctx.emit('agent/disposed', { agent })
+      ctx.emit('agent/disposed', { agent })
       await vi.waitFor(() => { expect(warn.mock.calls.flat().join(' ')).toContain(id) })
       expect(bindings.current(agent)).toBeUndefined()
     })
