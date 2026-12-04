@@ -317,14 +317,17 @@ interface ToolOutputMap {
     kind: "background";
     jobId: string;
     cwd: string;
+    secretReadProtection?: string;
   } | {
     kind: "promoted";
     cwd: string;
     jobId: string;
     timeoutMs: number;
     output: string;
+    secretReadProtection?: string;
   } | {
     kind: "foreground";
+    secretReadProtection?: string;
     cwd: string;
     exitCode: number | null;
     signal: string | null;
