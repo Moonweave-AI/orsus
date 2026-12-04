@@ -9,8 +9,8 @@
   en: 6cc2cd9ced70bb09
   zh: 1c0e6cb4ba2ed637
 /tool-schema-catalog/tool-package-map:
-  en: e19b814b13797d5d
-  zh: b26e849455e55c63
+  en: b9833fd5882d9269
+  zh: 2e3651136cd9e995
 /tool-schema-catalog/moonweaveai-dsh-cantilune-tools:
   en: 739df9ce474aafe9
   zh: 739df9ce474aafe9
@@ -480,8 +480,14 @@
   en: 3bec37e9d9ecaac3
   zh: 3bec37e9d9ecaac3
 /tool-schema-catalog/moonweaveai-dsh-experimental-tool-resident/resident-charter-read:
-  en: a2d57cda75b659eb
-  zh: 4970ad674e5d8f3f
+  en: a92a12684a5738c2
+  zh: 72739d50994f0608
+/tool-schema-catalog/moonweaveai-dsh-experimental-tool-environment:
+  en: f9961ef2a89a201f
+  zh: f9961ef2a89a201f
+/tool-schema-catalog/moonweaveai-dsh-experimental-tool-environment/environment:
+  en: 34631566084b5796
+  zh: ac3e1efe017c1d0b
 /tool-schema-catalog/moonweaveai-dsh-experimental-tool-agent-bus:
   en: 5e8bdc2453df14e7
   zh: 5e8bdc2453df14e7

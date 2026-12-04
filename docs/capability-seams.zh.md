@@ -250,6 +250,7 @@ flowchart LR
   pkg_environment_docker["environment-docker"]
   pkg_environment_ssh["environment-ssh"]
   svc_environmentBindings["ctx.environmentBindings<br/>Agent environment binding"]
+  pkg_experimental_tool_environment["experimental-tool-environment"]
   pkg_environment_images["environment-images"]
   svc_environmentImages["ctx.environmentImages<br/>Environment image catalog"]
   pkg_render["render"]
@@ -701,6 +702,7 @@ flowchart LR
   svc_desktopFeedProvider --> pkg_feed_collector
   svc_directoryPicker --> pkg_api_workspace_controller
   svc_dynamicCordisRunner --> pkg_tool_cordis
+  svc_environmentBindings --> pkg_experimental_tool_environment
   svc_feedController --> pkg_client_ui_feed
   svc_fileReferences --> pkg_api_session_controller
   svc_fileUploads --> pkg_api_session_controller
@@ -948,7 +950,7 @@ flowchart LR
 | `ctx.goals` | `core` | [`goal`](../packages/goal/goal) | - | - | - | 从会话日志折叠带修订版本的目标状态，并将实时延续激活保留在进程本地。 |
 | `ctx.remoteHelper` | `core` | [`remote-helper`](../packages/ssh/remote-helper) | - | [`fs-remote-helper`](../packages/ssh/fs-remote-helper), [`subprocess-remote-helper`](../packages/ssh/subprocess-remote-helper), [`sandbox-remote-helper`](../packages/ssh/sandbox-remote-helper) | - | 拥有辅助程序线路协议、模式校验、TLS-PSK 流认证、产物校验、租期到期、`HelperTransport` seam 及具名连接注册表。 |
 | `ctx.environments` | `seam` | `environment` | `environment-apple-container`, `environment-docker`, `environment-ssh` | - | - | 管理环境记录、租约、容量队列与内置的同一世界 host Provider；environment-apple-container、environment-docker 与 environment-ssh 等隔离及远程 Provider 通过 ctx.environments 注册。 |
-| `ctx.environmentBindings` | `core` | `environment` | - | - | - | 管理 Agent 与常驻成员到环境的绑定、environment/bound 与 environment/changed 会话事件，以及通过 resident/charter-attach 认领的常驻章程环境段。 |
+| `ctx.environmentBindings` | `core` | `environment` | - | [`experimental-tool-environment`](../packages/experimental/tool-environment) | - | 管理 Agent 与常驻成员到环境的绑定、environment/bound 与 environment/changed 会话事件、通过 resident/charter-attach 认领的常驻章程环境段，以及在 Agent 两次租约之间运行的维护步骤（恢复、GPU 与镜像变更）。 |
 | `ctx.environmentImages` | `core` | `environment-images` | - | - | - | 管理按摘要固定的镜像目录、SBOM 清单与共享缓存方案，供环境 Provider 解析 env-core、env-gui 与 env-gpu。 |
 | `ctx.render` | `core` | `render` | - | - | - | 管理把图表、图形、文档和 PDF 源文件经会话环境的进程 seam 渲染为 PNG 或 SVG 附件；使用方注册环境 world。 |
 | `ctx.channels` | `core` | `channels` | - | - | - | 管理渠道适配器、发送者身份与角色、线程、入站消息的准入，以及需要审批的出站发送。 |

@@ -138,6 +138,7 @@ describe('release families', () => {
       '@moonweaveai/dsh-experimental-tool-memory',
       '@moonweaveai/dsh-tool-ralph',
       '@moonweaveai/dsh-experimental-tool-resident',
+      '@moonweaveai/dsh-experimental-tool-environment',
       '@moonweaveai/dsh-tool-session-query',
       '@moonweaveai/dsh-tool-terminal',
       '@moonweaveai/dsh-experimental-tool-worktree',

@@ -2455,6 +2455,19 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'agent', description: 'the bound Agent.' }, { name: 'section', description: 'the new binding, or undefined to release the Agent to its Host world.' }, { name: 'options', description: 'source and owner hints of the new binding.' }, { name: 'reason', description: 'why the binding changes.' }],
         returns: '`applied` once `environment/changed` is logged, or `queued` when a turn is running.',
       },
+      {
+        signature: 'async maintain(agent: Agent, step: EnvironmentMaintenanceStep): Promise<\'applied\' | \'queued\'>',
+        description: 'Run work on the Agent\'s environment while the Agent holds no lease on it: at the next turn boundary, or at once when the Agent is idle. The Agent\'s binding is released, the steps run in queue order, and the same binding is leased again, so the Agent\'s tools use the changed environment. A failing step is recorded and does not stop the later steps or the new lease.',
+        parameters: [{ name: 'agent', description: 'the bound Agent.' }, { name: 'step', description: 'the work to run.' }],
+        returns: '`applied` once the steps ran, or `queued` when a turn is running.',
+        throws: ['EnvironmentError `ENVIRONMENT_INVALID_STATE` when the Agent is not bound.'],
+      },
+      {
+        signature: 'maintenance(agent: Agent): EnvironmentMaintenanceState',
+        description: 'Read the maintenance of an Agent.',
+        parameters: [{ name: 'agent', description: 'the Agent to inspect.' }],
+        returns: 'queued step labels and the outcomes of the latest run.',
+      },
     ],
   },
   {
@@ -15124,6 +15137,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'EnvironmentLifecycleEvent',
     declaration: 'export type EnvironmentLifecycleEvent = (EnvironmentLifecycleBase & {\n    readonly kind: \'suspended\';\n    readonly reason: \'idle\' | \'requested\';\n}) | (EnvironmentLifecycleBase & {\n    readonly kind: \'resumed\';\n    readonly from: \'suspended\' | \'stopped\';\n}) | (EnvironmentLifecycleBase & {\n    readonly kind: \'destroyed\';\n    readonly reason: \'expired\' | \'requested\';\n    readonly keepVolumes: boolean;\n}) | (EnvironmentLifecycleBase & {\n    readonly kind: \'snapshot-created\';\n    readonly snapshotId: EnvironmentSnapshotId;\n    readonly label: string;\n    readonly beforeAction?: SnapshotActionClass | undefined;\n}) | (EnvironmentLifecycleBase & {\n    readonly kind: \'restored\';\n    readonly snapshotId: EnvironmentSnapshotId;\n    readonly label: string;\n}) | (EnvironmentLifecycleBase & {\n    readonly kind: \'restore-refused\';\n    readonly snapshotId: EnvironmentSnapshotId;\n    readonly outcome: EnvironmentApprovalOutcome;\n}) | (EnvironmentLifecycleBase & {\n    readonly kind: \'gui-started\';\n    readonly services: readonly string[];\n}) | (EnvironmentLifecycleBase & {\n    readonly kind: \'gui-stopped\';\n    readonly reason: EnvironmentGuiStopReason;\n});',
+  },
+  {
+    name: 'EnvironmentMaintenanceOutcome',
+    declaration: 'export type EnvironmentMaintenanceOutcome = {\n    readonly label: string;\n    readonly ok: true;\n} | {\n    readonly label: string;\n    readonly ok: false;\n    readonly message: string;\n};',
+  },
+  {
+    name: 'EnvironmentMaintenanceState',
+    declaration: 'export interface EnvironmentMaintenanceState {\n    readonly queued: readonly string[];\n    readonly outcomes: readonly EnvironmentMaintenanceOutcome[];\n}',
+  },
+  {
+    name: 'EnvironmentMaintenanceStep',
+    declaration: 'export interface EnvironmentMaintenanceStep {\n    readonly label: string;\n    run(environmentId: EnvironmentId): Promise<void>;\n}',
   },
   {
     name: 'EnvironmentOwner',

@@ -3191,6 +3191,29 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-tool-agent-team -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-tool-environment -->
+<a id="moonweaveaidsh-experimental-tool-environment"></a>
+
+## `@moonweaveai/dsh-experimental-tool-environment`
+
+- `inject`: `tools` · `environments` · `environmentBindings`
+- `source`: [`packages/experimental/tool-environment/src/index.ts:31`](../packages/experimental/tool-environment/src/index.ts)
+
+```ts config-catalog
+/** Deployment configuration of the forward_port action. */
+export interface Config {
+  /** Maximum simultaneous forwards of one Agent. */
+  maxForwards: number
+  /** Maximum simultaneously open connections of one forward. */
+  maxForwardedConnections: number
+  /** Executable inside the environment that runs the relay source. */
+  relayCommand: string
+  /** Milliseconds a relay process may take to exit before it is terminated. */
+  relayGraceMs: number
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-tool-environment -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-tool-memory -->
 <a id="moonweaveaidsh-experimental-tool-memory"></a>
 

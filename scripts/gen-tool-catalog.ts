@@ -35,6 +35,8 @@ import { MemoryService } from '@moonweaveai/dsh-experimental-memory'
 import { ResidentMemoryLink } from '@moonweaveai/dsh-experimental-resident'
 import * as ToolMemory from '@moonweaveai/dsh-experimental-tool-memory'
 import * as ToolResident from '@moonweaveai/dsh-experimental-tool-resident'
+import * as ToolEnvironment from '@moonweaveai/dsh-experimental-tool-environment'
+import type { EnvironmentBindings, EnvironmentService } from '@moonweaveai/dsh-experimental-environment'
 import * as ToolAgentBus from '@moonweaveai/dsh-experimental-tool-agent-bus'
 import type { AgentBusService } from '@moonweaveai/dsh-experimental-agent-bus'
 import type { ResidentCharterService } from '@moonweaveai/dsh-experimental-resident'
@@ -781,6 +783,20 @@ const TOOL_PACKAGES: ToolPackage[] = [
       await ctx.plugin(ToolResident)
     },
     note: 'Explicit experimental composition. Reads the calling resident’s applied charter.',
+  },
+  {
+    pkg: '@moonweaveai/dsh-experimental-tool-environment',
+    dir: 'tool-environment',
+    source: 'packages/experimental/tool-environment/src/index.ts',
+    requires: ['ctx.tools', 'ctx.environments', 'ctx.environmentBindings', 'a calling Agent bound to an environment', 'ctx.approval for restore and request_change', 'ctx.egress for widen_network', 'ctx.mcpPlacement for forward_port'],
+    writes: ['tool/call', 'environment snapshots', 'environment/changed', 'egress policy', 'tool/result'],
+    async mount(ctx) {
+      const unavailable = (): never => { throw new Error('gen-tool-catalog: environment operations are unavailable during schema harvest') }
+      ctx.provide('environments', { get: unavailable } as Partial<EnvironmentService> as EnvironmentService)
+      ctx.provide('environmentBindings', { current: unavailable } as Partial<EnvironmentBindings> as EnvironmentBindings)
+      await ctx.plugin(ToolEnvironment)
+    },
+    note: 'Explicit experimental composition. `status` and `snapshot` run under ordinary permissions; `restore` and `request_change` are `environment-widen` calls that always ask for approval with an environment change diff before they run. Network widening applies at the next request; restore, GPU and image changes run between leases when the next turn starts. `forward_port` opens a Host loopback listener that relays to a port inside the environment and needs a placement provider.',
   },
   {
     pkg: '@moonweaveai/dsh-experimental-tool-agent-bus',
