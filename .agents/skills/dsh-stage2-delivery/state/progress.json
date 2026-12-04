@@ -392,6 +392,10 @@
   "G-S1-fix-1": {
    "branch": "s2/G/G-S1-fix-1",
    "started": "2026-12-04"
+  },
+  "G-S1-fix-2": {
+   "branch": "s2/G/G-S1-fix-2",
+   "started": "2026-12-04"
   }
  },
  "parked": {},
@@ -508,6 +512,27 @@
    "severity": "blocking",
    "finding": "images never built or pinned (empty images.json, null base pins, no measurements); build.sh cannot build env-gui/env-gpu from pinned parents and pulls from docker.io without REGISTRY; per-owner /cache not scoped by owner although documented",
    "review": "review-G-S1-S1-7.findings.md"
+  },
+  {
+   "gate": "G-S1",
+   "wp": "S1-8",
+   "severity": "blocking",
+   "finding": "tools are not mounted in the bound environment (S1-8b never scheduled) while the runtime context tells the model they are; README claims ctx.remoteHelper registration that no code does",
+   "review": "review-G-S1-S1-8.findings.md"
+  },
+  {
+   "gate": "G-S1",
+   "wp": "S1-8",
+   "severity": "blocking",
+   "finding": "applyPending/resume can leave an Agent unbound without logging environment/changed; new call to deprecated Session.snapshotEvents (binding.ts:122); environment-bound-* snapshot fixtures embed os darwin and fail on Linux",
+   "review": "review-G-S1-S1-8.findings.md"
+  },
+  {
+   "gate": "G-S1",
+   "wp": "S1-14",
+   "severity": "blocking",
+   "finding": "no Web e2e for Files listing a resident environment /workspace; Lead-raised: an unbound or idle resident Session resolves to the Host world, so the Files tab lists and writes the owner Host checkout",
+   "review": "review-G-S1-S1-14.findings.md"
   }
  ],
  "extra": {
@@ -601,7 +626,7 @@
    "paths": [
     "packages/preset/agent-preset-registry"
    ],
-   "status": "pending"
+   "status": "absorbed into G-S1-fix-2"
   },
   "G-S0-fix-16": {
    "title": "doc-sync: docker README fence and plugin package list",
@@ -791,6 +816,15 @@
    "lane": "B",
    "deps": [
     "S1-7"
+   ]
+  },
+  "G-S1-fix-2": {
+   "title": "Environment binding: S1-8b per-Agent provider mounting, binding facts stay true, ephemeral maintenance, Files tab never falls back to the Host for residents, Web e2e",
+   "lane": "U",
+   "deps": [
+    "S1-8",
+    "S1-9",
+    "S1-14"
    ]
   }
  },
@@ -1170,6 +1204,11 @@
    "date": "2026-12-04",
    "event": "client bundle fixed",
    "detail": "S2-7 gallery card imported a Host value from dsh-attachment; switched to brandString; client bundle builds. Flaky: ui-deliverables review-tab.client.spec 'retries a failed read' failed once, passed on rerun"
+  },
+  {
+   "date": "2026-12-04",
+   "event": "lead miss",
+   "detail": "S1-8b (per-Agent mounting of remote-helper providers) was queued as pending on 2026-12-03 and never scheduled; G-S1 review of S1-8 caught it; scheduled with top priority"
   }
  ]
 }
