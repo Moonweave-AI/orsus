@@ -2426,6 +2426,94 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-ptc-runtime-python -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-render -->
+<a id="moonweaveaidsh-experimental-render"></a>
+
+## `@moonweaveai/dsh-experimental-render`
+
+- `inject`: `tools` · `attachments`
+- `source`: [`packages/experimental/render/src/config.ts:71`](../packages/experimental/render/src/config.ts)
+
+```ts config-catalog
+/** Deployment configuration of `@moonweaveai/dsh-experimental-render`. */
+export interface Config {
+  /**
+   * `'binding'` uses only worlds registered with `registerWorld()`;
+   * `'realm'` uses the `fs` and `subprocess` seams of the plugin's own realm.
+   */
+  world?: RenderWorldMode | undefined
+  /** Workspace-relative directory receiving sources and outputs. */
+  outputDir?: string | undefined
+  /** Milliseconds a terminated renderer gets before force kill. */
+  graceMs?: number | undefined
+  /** Bytes of renderer stdout and stderr kept for diagnostics. */
+  diagnosticBytes?: number | undefined
+  /** Request-independent limits. */
+  limits?: LimitsConfig | undefined
+  /** Option defaults. */
+  defaults?: DefaultsConfig | undefined
+  /** Renderer overrides keyed by kind. */
+  renderers?: Record<string, RendererConfig> | undefined
+}
+
+/** Where the renderer's execution world comes from. */
+export type RenderWorldMode = 'binding' | 'realm'
+
+/** Limit overrides in `cordis.yml`. */
+export interface LimitsConfig {
+  /** Largest `width` or `height` in pixels. */
+  maxDimension?: number | undefined
+  /** Largest `dpi`. */
+  maxDpi?: number | undefined
+  /** Largest `scale`. */
+  maxScale?: number | undefined
+  /** Most pages one request may rasterize. */
+  maxPages?: number | undefined
+}
+
+/** Option default overrides in `cordis.yml`. */
+export interface DefaultsConfig {
+  /** Default output format. */
+  format?: RenderFormat | undefined
+  /** Default raster width in pixels. */
+  width?: number | undefined
+  /** Default raster height in pixels. */
+  height?: number | undefined
+  /** Default scale factor. */
+  scale?: number | undefined
+  /** Default rasterization resolution. */
+  dpi?: number | undefined
+  /** Default CSS background color. */
+  background?: string | undefined
+}
+
+/** Per-kind overrides in `cordis.yml`; omitted fields keep the built-in value. */
+export interface RendererConfig {
+  /** Replacement argv templates per output format; a listed format replaces the built-in steps for it. */
+  commands?: CommandsConfig | undefined
+  /** Wall-clock limit for all steps of one render, in milliseconds. */
+  timeoutMs?: number | undefined
+  /** Largest accepted source in UTF-8 bytes. */
+  maxSourceBytes?: number | undefined
+  /** Largest accepted output file in bytes. */
+  maxOutputBytes?: number | undefined
+  /** Environment entries passed to every step, replacing the built-in entries. */
+  env?: Record<string, string> | undefined
+}
+
+/** Output file format written to the workspace. */
+export type RenderFormat = 'png' | 'svg'
+
+/** Command line overrides of one renderer in `cordis.yml`. */
+export interface CommandsConfig {
+  /** Argv templates run in order to produce a PNG; replaces the built-in steps. */
+  png?: string[][] | undefined
+  /** Argv templates run in order to produce an SVG; replaces the built-in steps. */
+  svg?: string[][] | undefined
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-render -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-resident -->
 <a id="moonweaveaidsh-experimental-resident"></a>
 

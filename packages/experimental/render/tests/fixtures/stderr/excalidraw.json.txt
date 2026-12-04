@@ -1,0 +1,3 @@
+SyntaxError: Unexpected token '}' in JSON at position 33
+    at JSON.parse (<anonymous>)
+    at Object.<anonymous> (/usr/lib/node_modules/excalidraw_export/index.js:20:21)

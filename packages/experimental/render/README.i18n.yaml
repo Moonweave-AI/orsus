@@ -1,0 +1,55 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/render/README.md
+/:
+  en: 20364ec45b7e7b41
+  zh: 51dc04cbc46ff62e
+/moonweaveai-dsh-experimental-render:
+  en: f4bbf354f57fc124
+  zh: c85f732a7162a27a
+/moonweaveai-dsh-experimental-render/summary:
+  en: 1f0731f9c5283a72
+  zh: a9c212de56652842
+/moonweaveai-dsh-experimental-render/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 97c8bce6f125b5b5
+/moonweaveai-dsh-experimental-render/use-this-package:
+  en: bbff250eba0f1b89
+  zh: b20a47f82d8ab6e0
+/moonweaveai-dsh-experimental-render/use-this-package/when-to-choose-it:
+  en: 3d07d59994f97d76
+  zh: 8d9fec8a9b125908
+/moonweaveai-dsh-experimental-render/use-this-package/minimal-configuration:
+  en: 7c73a7fabdcd8aa1
+  zh: 0119b6789e138a75
+/moonweaveai-dsh-experimental-render/use-this-package/providing-the-environment:
+  en: 2f30beb8311aea2c
+  zh: 52650c622ebb4671
+/moonweaveai-dsh-experimental-render/understand-the-implementation:
+  en: 9be2bbe7cbf43d51
+  zh: cdd619003469ec2e
+/moonweaveai-dsh-experimental-render/further-exploration:
+  en: f11701ff770315ac
+  zh: 6c540bb7ec62e03e
+/moonweaveai-dsh-experimental-render/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-dsh-experimental-render/model-experience/render-tool:
+  en: ce5d59af6ad5a752
+  zh: b7ace762c826f844
+/moonweaveai-dsh-experimental-render/model-experience/render-tool/what-the-model-sees:
+  en: 4263c34c6db28749
+  zh: a164d285d312a322
+/moonweaveai-dsh-experimental-render/model-experience/render-tool/token-effect:
+  en: 7785c1b16cd9c7b6
+  zh: a24aea582e39d049
+/moonweaveai-dsh-experimental-render/model-experience/render-tool/kv-cache-effect:
+  en: 56739721fe755c98
+  zh: 076e024dc2ec1d27
+/moonweaveai-dsh-experimental-render/known-limitations-and-deferred-work:
+  en: 48ed82ea55529fec
+  zh: 335edafe4d402eef
+/moonweaveai-dsh-experimental-render/known-limitations-and-deferred-work/dev-note:
+  en: c26a060dcc026bd8
+  zh: f1f1d358c11e8aba

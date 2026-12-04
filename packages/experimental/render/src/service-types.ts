@@ -1,0 +1,69 @@
+/**
+ * Host-facing render interfaces: the execution world a render runs in and the `ctx.render` service contract.
+ * These reference filesystem, subprocess, and agent types, so Client programs import `./types.ts` instead.
+ * @module @moonweaveai/dsh-experimental-render/service-types
+ */
+
+import type { Agent } from '@moonweaveai/dsh-agent'
+import type { FileSystem } from '@moonweaveai/dsh-fs'
+import type { SubprocessRuntime } from '@moonweaveai/dsh-subprocess'
+import type { RenderRequest, RenderResult, RenderSpec } from './types.ts'
+
+/** Caller facts for one render. */
+export interface RenderScope {
+  /** Agent whose Session owns the render; selects its workspace and environment. */
+  readonly agent?: Agent | undefined
+  /** Cancels the render; the renderer process range terminates and the call rejects with the abort reason. */
+  readonly signal: AbortSignal
+}
+
+/**
+ * The execution world of one Session: the process and filesystem seams of its environment.
+ * A render writes its source, starts the renderer, and reads its output only through these seams.
+ */
+export interface RenderWorld {
+  /** Filesystem of the environment; the source and outputs live here. */
+  readonly fs: FileSystem
+  /** Process runtime of the environment; renderers start here and never on the Host. */
+  readonly subprocess: SubprocessRuntime
+  /** Absolute workspace directory in the environment that relative paths resolve against; the filesystem default when absent. */
+  readonly workspace?: string | undefined
+}
+
+/** Supplies the execution world for a Session, typically the environment binding of its agent. */
+export interface RenderWorldProvider {
+  /**
+   * Resolve the world for one render.
+   * @param scope - the calling agent and cancellation.
+   * @returns the agent's environment seams, or `undefined` when this provider has none for the caller.
+   */
+  world(scope: RenderScope): Promise<RenderWorld | undefined>
+}
+
+/** Service contract mounted on `ctx.render`. */
+export interface RenderService {
+  /**
+   * Resolve a caller request into a fully specified {@link RenderSpec}: validates the source size and options
+   * against the kind's command lines and limits, and fills every omitted option from configuration.
+   * @param request - kind, source, and optional options.
+   * @returns the specification a render executes.
+   * @throws RenderError `RENDER_INPUT_INVALID` or `RENDER_TOO_LARGE`.
+   */
+  resolve(request: RenderRequest): RenderSpec
+  /**
+   * Render one request inside the caller's environment.
+   * Writes the source into the workspace, runs the configured steps through the environment's process seam,
+   * reads the output, and stores it as an attachment. SVG outputs are sanitized in the attachment.
+   * @param request - kind, source, and optional options.
+   * @param scope - calling agent and cancellation.
+   * @returns the workspace paths and attachments of every output.
+   * @throws RenderError with a `RENDER_*` code; `RENDER_SYNTAX_ERROR` carries the line and column the renderer reported.
+   */
+  render(request: RenderRequest, scope: RenderScope): Promise<RenderResult>
+  /**
+   * Register a world provider; the most recently registered provider that answers wins.
+   * @param provider - supplies environment seams per caller.
+   * @returns a disposer that unregisters the provider; calling it again has no effect.
+   */
+  registerWorld(provider: RenderWorldProvider): () => void
+}

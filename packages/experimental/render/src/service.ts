@@ -1,0 +1,352 @@
+/**
+ * `ctx.render` implementation: writes a source into the workspace of the caller's environment,
+ * runs the configured renderer steps through the environment's process seam, and stores the output as an attachment.
+ * @module @moonweaveai/dsh-experimental-render/service
+ */
+
+import { basename } from 'node:path/posix'
+import type { Context } from '@moonweaveai/cordis'
+import { AttachmentError } from '@moonweaveai/dsh-attachment'
+import type { FileAttachmentRef, ImageAttachmentRef } from '@moonweaveai/dsh-attachment'
+import { FsError } from '@moonweaveai/dsh-fs'
+import type { FsTarget } from '@moonweaveai/dsh-fs'
+import { SubprocessExecutableNotFoundError } from '@moonweaveai/dsh-subprocess'
+import type { SubprocessHandle, SubprocessOutputReader } from '@moonweaveai/dsh-subprocess'
+import { SOURCE_EXTENSIONS } from './defaults.ts'
+import { excerptOfLine, parseRenderDiagnostic } from './diagnostics.ts'
+import type { RenderDiagnostic } from './diagnostics.ts'
+import { RenderError } from './errors.ts'
+import { resolveRequest } from './request.ts'
+import { sanitizeHtml, sanitizeSvg } from './sanitize.ts'
+import type { RenderScope, RenderService, RenderWorld, RenderWorldProvider } from './service-types.ts'
+import type {
+  RenderAttachment, RenderRequest, RenderResult, RenderSettings, RenderSpec, RenderedOutput, SanitizationReport,
+} from './types.ts'
+
+const TAIL_CHARS = 800
+const CREDENTIAL_ASSIGNMENT = /\b([a-z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD)[a-z0-9_]*)=\S+/giu
+
+/** Replace each `{name}` token of `template` with its value. */
+function substitute(template: string, values: Readonly<Record<string, string>>): string {
+  return template.replace(/\{([A-Za-z]+)\}/gu, (_token, name: string) => values[name] as string)
+}
+
+function joinWorldPath(directory: string, name: string): string {
+  return `${directory.replace(/[\\/]+$/u, '')}/${name}`
+}
+
+/** Bound renderer output for a model-visible message and drop credential-shaped assignments and the work directory prefix. */
+function scrub(text: string, directory: string): string {
+  const cleaned = text.split(`${directory}/`).join('').replace(CREDENTIAL_ASSIGNMENT, '$1=<redacted>').trim()
+  return cleaned.length > TAIL_CHARS ? `…${cleaned.slice(-TAIL_CHARS)}` : cleaned
+}
+
+interface StepOutcome {
+  readonly exitCode: number | null
+  readonly signal: NodeJS.Signals | null
+  readonly stdout: string
+  readonly stderr: string
+}
+
+/** Implementation of {@link RenderService}. */
+export class RenderServiceImpl implements RenderService {
+  private readonly worlds: RenderWorldProvider[] = []
+  private readonly inflight = new Map<AbortController, Promise<unknown>>()
+  private closed = false
+
+  /**
+   * @param ctx - Host context supplying `attachments`.
+   * @param settings - settings from `resolveSettings()`.
+   */
+  constructor(private readonly ctx: Context, private readonly settings: RenderSettings) {}
+
+  resolve(request: RenderRequest): RenderSpec {
+    return resolveRequest(this.settings, request)
+  }
+
+  registerWorld(provider: RenderWorldProvider): () => void {
+    this.worlds.push(provider)
+    return () => {
+      const index = this.worlds.indexOf(provider)
+      if (index >= 0) this.worlds.splice(index, 1)
+    }
+  }
+
+  async render(request: RenderRequest, scope: RenderScope): Promise<RenderResult> {
+    if (this.closed) throw new RenderError('the render service is closed', 'RENDER_CLOSED', { kind: request.kind })
+    const spec = this.resolve(request)
+    const { maxImagesPerMessage } = this.ctx.attachments.imageLimits
+    if (spec.format === 'png' && spec.pages.length > maxImagesPerMessage) {
+      throw new RenderError(`options.pages lists ${spec.pages.length} pages; one result can carry at most ${maxImagesPerMessage} images`, 'RENDER_INPUT_INVALID', { kind: spec.kind })
+    }
+    const control = new AbortController()
+    const run = this.run(spec, scope, control)
+    this.inflight.set(control, run)
+    try {
+      return await run
+    } finally {
+      this.inflight.delete(control)
+    }
+  }
+
+  /** Abort every running render and wait until each renderer process range is gone. */
+  async dispose(): Promise<void> {
+    this.closed = true
+    const pending = [...this.inflight]
+    for (const [control] of pending) control.abort(new RenderError('the render service closed during the render', 'RENDER_CLOSED'))
+    await Promise.allSettled(pending.map(([, run]) => run))
+  }
+
+  private async world(spec: RenderSpec, scope: RenderScope): Promise<RenderWorld> {
+    for (const provider of [...this.worlds].reverse()) {
+      const world = await provider.world(scope)
+      if (world !== undefined) return world
+    }
+    throw new RenderError(
+      'no environment is available for rendering: render runs only inside the Session\'s environment and never on the Host; bind an environment to this Session',
+      'RENDER_ENVIRONMENT_UNAVAILABLE',
+      { kind: spec.kind },
+    )
+  }
+
+  private async run(spec: RenderSpec, scope: RenderScope, control: AbortController): Promise<RenderResult> {
+    const forward = (): void => { control.abort(scope.signal.reason) }
+    if (scope.signal.aborted) forward()
+    else scope.signal.addEventListener('abort', forward, { once: true })
+    const timer = setTimeout(() => {
+      control.abort(new RenderError(`${spec.kind} rendering exceeded ${spec.renderer.timeoutMs} ms and was terminated`, 'RENDER_TIMEOUT', { kind: spec.kind }))
+    }, spec.renderer.timeoutMs)
+    try {
+      control.signal.throwIfAborted()
+      const world = await this.world(spec, scope)
+      return await this.execute(spec, world, control.signal)
+    } finally {
+      clearTimeout(timer)
+      scope.signal.removeEventListener('abort', forward)
+    }
+  }
+
+  private async execute(spec: RenderSpec, world: RenderWorld, signal: AbortSignal): Promise<RenderResult> {
+    const { fs } = world
+    const resolveOptions = { ...world.workspace === undefined ? {} : { cwd: world.workspace }, signal }
+    const directory = fs.processPath(await fs.resolve(this.settings.outputDir, resolveOptions))
+    const steps = spec.renderer.commands[spec.format] as readonly (readonly string[])[]
+    const usesPage = steps.flat().some(arg => arg.includes('{page}'))
+    const report = { removedElements: 0, removedAttributes: 0 }
+    let sanitized = false
+
+    let inputPath: string
+    let sourcePath: string
+    if (spec.kind === 'pdf-page') {
+      const target = await fs.resolve(spec.source, resolveOptions)
+      const info = await fs.stat(target, signal)
+      if (info?.type !== 'file') throw new RenderError(`"${spec.source}" is not a PDF file in the workspace`, 'RENDER_INPUT_INVALID', { kind: spec.kind })
+      if (info.size !== undefined && info.size > spec.renderer.maxSourceBytes) {
+        throw new RenderError(`the PDF is ${info.size} bytes; pdf-page accepts at most ${spec.renderer.maxSourceBytes}`, 'RENDER_TOO_LARGE', { kind: spec.kind })
+      }
+      inputPath = fs.processPath(target)
+      sourcePath = spec.source
+    } else {
+      const fileName = `${spec.stem}.${SOURCE_EXTENSIONS[spec.kind]}`
+      sourcePath = `${this.settings.outputDir}/${fileName}`
+      let content = spec.source
+      if (spec.kind === 'svg' || spec.kind === 'html') {
+        const result = spec.kind === 'svg' ? sanitizeSvg(spec.source) : sanitizeHtml(spec.source)
+        content = result.text
+        sanitized = true
+        add(report, result.report)
+      }
+      const target = await fs.resolve(sourcePath, resolveOptions)
+      await fs.writeText(target, content, undefined, signal)
+      inputPath = fs.processPath(target)
+    }
+
+    const outputs: RenderedOutput[] = []
+    for (const page of spec.pages) {
+      const stem = usesPage ? `${spec.stem}-p${page}` : spec.stem
+      const outputRelative = `${this.settings.outputDir}/${stem}.${spec.format}`
+      const outputTarget = await fs.resolve(outputRelative, resolveOptions)
+      const outputPath = fs.processPath(outputTarget)
+      const before = await fs.stat(outputTarget, signal)
+      const values: Readonly<Record<string, string>> = {
+        input: inputPath, output: outputPath, outputStem: joinWorldPath(directory, stem), intermediate: joinWorldPath(directory, `${spec.stem}.pdf`),
+        dir: directory, format: spec.format, width: String(spec.width), height: String(spec.height), scale: String(spec.scale),
+        dpi: String(spec.dpi), page: String(page), background: spec.background,
+      }
+      for (const template of steps) {
+        await this.step(spec, world, template.map(arg => substitute(arg, values)), { ...spec.renderer.env, ...spec.kind === 'matplotlib' || spec.kind === 'plotly' ? { RENDER_OUTPUT: outputPath, RENDER_FORMAT: spec.format } : {} }, { signal, directory, sourceName: basename(inputPath) })
+      }
+      const output = await this.collect(spec, world, outputTarget, outputRelative, before?.version, signal, page, usesPage, report)
+      outputs.push(output)
+    }
+    if (spec.format === 'svg') sanitized = true
+    return { kind: spec.kind, sourcePath, outputs, ...sanitized ? { sanitization: report } : {} }
+  }
+
+  private async step(
+    spec: RenderSpec,
+    world: RenderWorld,
+    argv: readonly string[],
+    env: Readonly<Record<string, string>>,
+    context: { signal: AbortSignal; directory: string; sourceName: string },
+  ): Promise<void> {
+    const { signal } = context
+    const program = argv[0] as string
+    try {
+      await world.subprocess.resolveExecutable(program, undefined, signal)
+    } catch (error: unknown) {
+      if (error instanceof SubprocessExecutableNotFoundError) {
+        throw new RenderError(`the ${spec.kind} renderer "${program}" is not installed in the Session's environment; use an environment image that provides it`, 'RENDER_RENDERER_MISSING', { kind: spec.kind, cause: error })
+      }
+      throw error
+    }
+    const cwd = world.workspace ?? context.directory
+    const handle = world.subprocess.spawn({
+      argv,
+      cwd,
+      stdio: { stdin: 'ignore', stdout: { maxBytes: this.settings.diagnosticBytes }, stderr: { maxBytes: this.settings.diagnosticBytes } },
+      graceMs: this.settings.graceMs,
+      signal,
+      env,
+    })
+    let outcome: StepOutcome
+    try {
+      const exit = await handle.done
+      outcome = {
+        exitCode: exit.exitCode,
+        signal: exit.signal,
+        // Both streams were requested in collect mode, so both readers exist.
+        stdout: (handle.collected.stdout as SubprocessOutputReader).readFrom(0).text,
+        stderr: (handle.collected.stderr as SubprocessOutputReader).readFrom(0).text,
+      }
+    } catch (error: unknown) {
+      handle.terminate()
+      if (signal.aborted) throw signal.reason
+      if (error instanceof SubprocessExecutableNotFoundError) {
+        throw new RenderError(`the ${spec.kind} renderer "${program}" is not installed in the Session's environment`, 'RENDER_RENDERER_MISSING', { kind: spec.kind, cause: error })
+      }
+      throw new RenderError(`the ${spec.kind} renderer "${program}" could not run: ${error instanceof Error ? error.message : 'unknown failure'}`, 'RENDER_FAILED', { kind: spec.kind, cause: error })
+    } finally {
+      await this.release(handle)
+    }
+    if (signal.aborted) throw signal.reason
+    if (outcome.exitCode === 0) return
+    throw this.failure(spec, program, outcome, context)
+  }
+
+  /** Wait for the whole process range to end; terminate survivors once the grace period passes. */
+  private async release(handle: SubprocessHandle): Promise<void> {
+    const bound = new AbortController()
+    const timer = setTimeout(() => { bound.abort() }, this.settings.graceMs)
+    try {
+      if (await handle.waitForExit(bound.signal)) return
+    } finally {
+      clearTimeout(timer)
+    }
+    handle.terminate()
+    await handle.waitForExit()
+  }
+
+  private failure(
+    spec: RenderSpec,
+    program: string,
+    outcome: StepOutcome,
+    context: { directory: string; sourceName: string },
+  ): RenderError {
+    const diagnostic = spec.kind === 'pdf-page' ? undefined : parseRenderDiagnostic(spec.kind, { stderr: outcome.stderr, stdout: outcome.stdout, source: spec.source, sourceName: context.sourceName })
+    if (diagnostic !== undefined) return syntaxError(spec, diagnostic, context.directory)
+    const how = outcome.exitCode === null ? `was stopped by ${outcome.signal ?? 'a signal'}` : `exited with code ${outcome.exitCode}`
+    const tail = scrub(outcome.stderr === '' ? outcome.stdout : outcome.stderr, context.directory)
+    return new RenderError(`RENDER_FAILED: the ${spec.kind} renderer "${program}" ${how}${tail === '' ? '' : `: ${tail}`}`, 'RENDER_FAILED', { kind: spec.kind })
+  }
+
+  private async collect(
+    spec: RenderSpec,
+    world: RenderWorld,
+    target: FsTarget,
+    relative: string,
+    previous: unknown,
+    signal: AbortSignal,
+    page: number,
+    usesPage: boolean,
+    report: { removedElements: number; removedAttributes: number },
+  ): Promise<RenderedOutput> {
+    const { fs } = world
+    const info = await fs.stat(target, signal)
+    if (info === undefined || info.version === previous || info.type !== 'file') {
+      throw new RenderError(`the ${spec.kind} renderer finished without writing ${relative}; check the source and the renderer's output options`, 'RENDER_OUTPUT_MISSING', { kind: spec.kind })
+    }
+    if (info.size !== undefined && info.size > spec.renderer.maxOutputBytes) {
+      throw new RenderError(`the output is ${info.size} bytes; the ${spec.kind} renderer allows at most ${spec.renderer.maxOutputBytes}; lower width, height, scale, or dpi`, 'RENDER_TOO_LARGE', { kind: spec.kind })
+    }
+    let data: Uint8Array
+    try {
+      data = await fs.readBytes(target, signal, spec.renderer.maxOutputBytes)
+    } catch (error: unknown) {
+      if (error instanceof FsError && error.code === 'FS_TOO_LARGE') {
+        throw new RenderError(`the output exceeds ${spec.renderer.maxOutputBytes} bytes; lower width, height, scale, or dpi`, 'RENDER_TOO_LARGE', { kind: spec.kind, cause: error })
+      }
+      throw error
+    }
+    const name = basename(relative)
+    const attachment = spec.format === 'png' ? await this.saveImage(spec, data, name) : await this.saveSvg(spec, data, name, report)
+    return { path: relative, format: spec.format, bytes: data.byteLength, ...usesPage ? { page } : {}, attachment }
+  }
+
+  private async saveImage(spec: RenderSpec, data: Uint8Array, name: string): Promise<RenderAttachment> {
+    let ref: ImageAttachmentRef
+    try {
+      ref = await this.ctx.attachments.saveImage({ data, mediaType: 'image/png', name })
+    } catch (error: unknown) {
+      if (!(error instanceof AttachmentError)) throw error
+      if (error.code === 'INVALID_IMAGE' || error.code === 'IMAGE_TYPE_MISMATCH') {
+        throw new RenderError(`the ${spec.kind} renderer wrote a file that is not a valid PNG`, 'RENDER_FAILED', { kind: spec.kind, cause: error })
+      }
+      if (error.code === 'IMAGE_DIMENSION_TOO_LARGE' || error.code === 'IMAGE_TOO_MANY_PIXELS' || error.code === 'IMAGE_TOO_LARGE') {
+        throw new RenderError('the image is larger than this deployment stores; lower width, height, scale, or dpi', 'RENDER_TOO_LARGE', { kind: spec.kind, cause: error })
+      }
+      throw error
+    }
+    return { kind: 'image', ref }
+  }
+
+  private async saveSvg(
+    spec: RenderSpec,
+    data: Uint8Array,
+    name: string,
+    report: { removedElements: number; removedAttributes: number },
+  ): Promise<RenderAttachment> {
+    let clean: string
+    try {
+      const result = sanitizeSvg(new TextDecoder().decode(data))
+      clean = result.text
+      add(report, result.report)
+    } catch (error: unknown) {
+      throw new RenderError(`the ${spec.kind} renderer wrote a file that is not an SVG document`, 'RENDER_FAILED', { kind: spec.kind, cause: error })
+    }
+    const ref: FileAttachmentRef = await this.ctx.attachments.saveFile({ data: new TextEncoder().encode(clean), name })
+    return { kind: 'file', ref }
+  }
+}
+
+function add(total: { removedElements: number; removedAttributes: number }, part: SanitizationReport): void {
+  total.removedElements += part.removedElements
+  total.removedAttributes += part.removedAttributes
+}
+
+/** Build the model-visible syntax error: code, location, the renderer's message, and the offending line with a caret. */
+function syntaxError(spec: RenderSpec, diagnostic: RenderDiagnostic, directory: string): RenderError {
+  const { line, column } = diagnostic
+  const excerpt = line === undefined ? undefined : excerptOfLine(spec.source, line)
+  const where = line === undefined ? '' : ` at line ${line}${column === undefined ? '' : `, column ${column}`}`
+  let quoted = ''
+  if (line !== undefined && excerpt !== undefined) {
+    quoted = `\n  ${line} | ${excerpt}`
+    if (column !== undefined && column <= excerpt.length + 1) quoted += `\n  ${' '.repeat(String(line).length)} | ${' '.repeat(column - 1)}^`
+  }
+  return new RenderError(
+    `RENDER_SYNTAX_ERROR in ${spec.kind} source${where}: ${scrub(diagnostic.message, directory)}${quoted}\nFix the source and call render again.`,
+    'RENDER_SYNTAX_ERROR',
+    { kind: spec.kind, line, column, excerpt },
+  )
+}

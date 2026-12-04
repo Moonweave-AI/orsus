@@ -1,0 +1,1 @@
+Error: /work/.cantilune/render/graphviz-ab12cd34ef56.dot: syntax error in line 3 near '}'

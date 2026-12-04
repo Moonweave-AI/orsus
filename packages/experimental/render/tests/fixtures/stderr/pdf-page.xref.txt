@@ -1,0 +1,2 @@
+Syntax Error: Couldn't find trailer dictionary
+Syntax Error: Couldn't read xref table
