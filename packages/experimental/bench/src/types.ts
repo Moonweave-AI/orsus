@@ -150,7 +150,7 @@ export interface TaskRunRequest {
   readonly artifacts: readonly string[]
 }
 
-/** Runs one task through the headless profile in its fresh environment. */
+/** Runs one task of a suite with an Agent that works in the task's fresh environment. */
 export interface TaskRunner {
   /**
    * Run the setup script, then the agent, and keep the recorded Session.
@@ -402,7 +402,7 @@ export interface BenchService {
   register(suite: BenchSuite): () => void
   /**
    * Register the task runner; one runner serves every suite.
-   * @param runner - runner that executes tasks through the headless profile.
+   * @param runner - runner that executes tasks in their environments.
    * @returns the disposer that removes the registration.
    * @throws BenchError `BENCH_RUNNER_MISSING` when a runner is registered already.
    */

@@ -1222,7 +1222,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       {
         signature: 'registerRunner(runner: TaskRunner): () => void',
         description: 'Register the task runner; one runner serves every suite.',
-        parameters: [{ name: 'runner', description: 'runner that executes tasks through the headless profile.' }],
+        parameters: [{ name: 'runner', description: 'runner that executes tasks in their environments.' }],
         returns: 'the disposer that removes the registration.',
         throws: ['BenchError `BENCH_RUNNER_MISSING` when a runner is registered already.'],
       },
@@ -13889,7 +13889,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'BenchSuite',
-    declaration: 'export interface BenchSuite {\n    readonly id: string;\n    readonly version: string;\n    readonly image: string;\n    readonly setup: string;\n    readonly preset: AgentPreset;\n    loadTasks(request: TaskLoadRequest): Promise<readonly BenchTask[]>;\n    grade(input: GradeInput): Promise<Grade>;\n    estimateCostUsd(tasks: readonly BenchTask[], preset: AgentPreset): number;\n}',
+    declaration: 'export interface BenchSuite {\n    readonly id: string;\n    readonly version: string;\n    readonly image: string;\n    readonly setup: string;\n    readonly artifacts?: readonly string[] | undefined;\n    readonly preset: AgentPreset;\n    loadTasks(request: TaskLoadRequest): Promise<readonly BenchTask[]>;\n    grade(input: GradeInput): Promise<Grade>;\n    estimateCostUsd(tasks: readonly BenchTask[], preset: AgentPreset): number;\n}',
   },
   {
     name: 'BenchTask',
@@ -15837,7 +15837,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ExecRequest',
-    declaration: 'export interface ExecRequest {\n    readonly argv: readonly [\n        string,\n        ...string[]\n    ];\n    readonly cwd?: string | undefined;\n    readonly stdin?: string | undefined;\n    readonly timeoutMs: number;\n}',
+    declaration: 'export interface ExecRequest {\n    readonly argv: readonly [\n        string,\n        ...string[]\n    ];\n    readonly cwd?: string | undefined;\n    readonly stdin?: string | undefined;\n    readonly env?: Readonly<Record<string, string>> | undefined;\n    readonly timeoutMs: number;\n}',
   },
   {
     name: 'ExecutionSession',
@@ -21357,11 +21357,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'TaskRunner',
-    declaration: 'export interface TaskRunner {\n    run(request: TaskRunRequest): Promise<TaskTranscript>;\n}',
+    declaration: 'export interface TaskRunner {\n    run(request: TaskRunRequest): Promise<TaskTranscript>;\n    check?(suite: BenchSuite): void;\n}',
   },
   {
     name: 'TaskRunRequest',
-    declaration: 'export interface TaskRunRequest {\n    readonly context: TaskContext;\n    readonly suite: {\n        readonly id: string;\n        readonly version: string;\n    };\n    readonly setup: string;\n}',
+    declaration: 'export interface TaskRunRequest {\n    readonly context: TaskContext;\n    readonly suite: {\n        readonly id: string;\n        readonly version: string;\n    };\n    readonly setup: string;\n    readonly artifacts: readonly string[];\n}',
   },
   {
     name: 'TaskTranscript',

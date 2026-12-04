@@ -1224,7 +1224,7 @@ export interface Config {
 
 - `inject`: `storageDomain` · `environments`
 - `refs`: [`EgressPosture`](../packages/experimental/environment/src/index.ts)
-- `source`: [`packages/experimental/bench/src/index.ts:45`](../packages/experimental/bench/src/index.ts)
+- `source`: [`packages/experimental/bench/src/index.ts:51`](../packages/experimental/bench/src/index.ts)
 
 ```ts config-catalog
 /** Deployment configuration of `@moonweaveai/dsh-experimental-bench`. */
@@ -1245,6 +1245,18 @@ export interface Config {
   workspacePath: string
   /** Module specifiers whose default export is a suite; each loads when the plugin starts. */
   suites: string[]
+  /** `bound-session` runs each task's Agent on the Host bound to the task environment; `external` expects a registered runner. */
+  runner: 'bound-session' | 'external'
+  /** Agent preset of the Host's `agentPresets` registry that task Agents mount; absent uses its default. */
+  agentPreset: string | undefined
+  /** Absolute Host directory that keeps Session logs and declared files; required with `bound-session`. */
+  artifactDirectory: string | undefined
+  /** Largest declared file kept, in bytes. */
+  artifactMaxBytes: number
+  /** Largest number of bytes kept per output stream of one process in an environment. */
+  execOutputMaxBytes: number
+  /** Seconds a terminated process has to exit before the helper stops waiting. */
+  execGraceSeconds: number
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-bench -->

@@ -1,5 +1,5 @@
 ---
-description: "基准运行器：固定的任务套件通过无头配置在全新的临时环境中运行，结果按运行、任务、模型和包版本存储，成本上限与回归闸门守护夜间运行。"
+description: "基准运行器：固定的任务套件通过绑定到每个环境的智能体在全新的临时环境中运行，结果按运行、任务、模型和包版本存储，成本上限与回归闸门守护夜间运行。"
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-针对固定的任务套件度量某个智能体预设，并拒绝悄悄超支或悄悄退化。`ctx.bench` 持有套件，套件声明任务、环境镜像、setup 脚本、智能体预设、评分器和成本估算。`run` 通过无头配置在全新的临时环境中执行每个任务，并把评分后的结果连同成本与时长按运行、任务、模型和包版本存储。估算超过剩余成本上限时运行拒绝启动，`gate` 则让通过率相对已存基线下降超过 `regressionTolerance` 的运行不通过。需要用自己的基线来评判变更时选用本包。
+针对固定的任务套件度量某个智能体预设，并拒绝悄悄超支或悄悄退化。`ctx.bench` 持有套件，套件声明任务、环境镜像、setup 脚本、智能体预设、评分器和成本估算。`run` 通过绑定到该环境的智能体在全新的临时环境中执行每个任务，并把评分后的结果连同成本与时长按运行、任务、模型和包版本存储。估算超过剩余成本上限时运行拒绝启动，`gate` 则让通过率相对已存基线下降超过 `regressionTolerance` 的运行不通过。需要用自己的基线来评判变更时选用本包。
 
 ## 目录
 
@@ -27,7 +27,7 @@ kind: "package-reference"
 
 ### 何时选用
 
-用于夜间或合并前的度量：同一套件在同一个模型和包版本上运行，并与同一套件和模型的基线运行比较。先挂载 `@moonweaveai/dsh-experimental-environment`（带容器提供方及其存储域）。本包不注册模型工具。它需要一个任务运行器（`registerRunner` 或 `runner` 插件选项），而对无头运行器还需要一个在已租用环境中运行进程的 `ExecPort`；二者都不随本包提供。
+用于夜间或合并前的度量：同一套件在同一个模型和包版本上运行，并与同一套件和模型的基线运行比较。先挂载 `@moonweaveai/dsh-experimental-environment`（带容器提供方及其存储域）。本包不注册模型工具。默认运行器还需要宿主的智能体注册表、智能体预设、环境绑定、会话查询和 remote-helper 服务，以及其 helper 打开进程流的环境提供方（见已知限制）。
 
 ### 最小配置
 
@@ -52,8 +52,14 @@ kind: "package-reference"
 | `network` | `disabled` | 任务环境的网络姿态：`disabled`、`strict` 或 `balanced`。 |
 | `workspacePath` | `/workspace` | 任务工作区卷的绝对 POSIX 路径。 |
 | `suites` | `[]` | 默认导出为套件的模块说明符，在插件启动时加载。 |
+| `runner` | `bound-session` | `bound-session` 在宿主上为每个任务运行一个绑定到任务环境的智能体；`external` 期望由 `registerRunner` 或插件选项提供运行器。 |
+| `agentPreset` | 注册表默认值 | 任务智能体挂载的宿主 `agentPresets` 注册表中的智能体预设。 |
+| `artifactDirectory` | 使用 `bound-session` 时必填 | 保存每个任务的会话日志和已声明文件的宿主绝对目录。 |
+| `artifactMaxBytes` | `8388608` | 保留的已声明文件的最大字节数。 |
+| `execOutputMaxBytes` | `1048576` | 环境中一个进程每个输出流保留的字节数；更长的流返回其尾部并加以标记。 |
+| `execGraceSeconds` | `5` | 被终止的进程在 helper 停止等待之前退出所允许的秒数。 |
 
-[配置目录](../../../docs/config-catalog.zh.md#moonweaveaidsh-experimental-bench)列出每个可接受的字段。未知键、缺少 `costCapUsd`、`host` 提供方、相对工作区路径、重复的套件模块，以及无法加载或无效的套件模块，都会在加载时、`ctx.bench` 挂载之前失败。
+[配置目录](../../../docs/config-catalog.zh.md#moonweaveaidsh-experimental-bench)列出每个可接受的字段。未知键、缺少 `costCapUsd`、`host` 提供方、相对工作区路径、使用 `bound-session` 却没有绝对 `artifactDirectory`、重复的套件模块，以及无法加载或无效的套件模块，都会在加载时、`ctx.bench` 挂载之前失败。
 
 ### 声明套件
 
@@ -110,6 +116,10 @@ const dashboardJson = JSON.stringify(ctx.bench.export({ suite: 'string-tools' })
 
 **任务。** 每个任务用套件镜像、配置的 `network` 和一个 `workspace` 卷解析出 `EnvironmentSpec`，用 `openEphemeral` 打开（所有者为 `session`，id 为 `<运行 id>:<任务序号>`），运行已注册的 `TaskRunner`，调用套件的 `grade`，并总是调用 `end()`，使环境及其卷被销毁。`taskTimeoutSeconds` 的截止时间覆盖创建环境、运行器与评分器。`TaskContext` 带有租约和绑定到它的 `exec`。
 
+**绑定会话运行器。** `createBoundSessionRunner(ctx, options)` 是默认的 `runner`。它通过 `TaskContext.exec` 用 `sh -c` 运行 setup 脚本，为全新的会话创建宿主智能体，挂载配置的智能体预设，并用环境自己的所有者通过 `ctx.environmentBindings` 把智能体绑定到任务环境，因此该智能体的每个工具、终端和工作目录都在该环境中运行，释放绑定也绝不会销毁环境。它把任务 `prompt` 作为唯一的用户消息发送，等待智能体及其子智能体空闲，在任务中止时取消智能体，刷新会话，用 `ctx.sessionQuery` 读取，并汇总已提交助手消息的输入（含缓存读写）、输出和 `costUsd`。会话日志和每个已声明文件（套件的 `artifacts`）在环境销毁之前复制到 `artifactDirectory`；缺失的已声明文件被跳过，更大的文件使任务以 `BENCH_ARTIFACT_FAILED` 失败。绑定了错误的环境、回合未完成，或模型没有写成 `<provider>/<model>`，会使任务以 `BENCH_AGENT_FAILED` 或 `BENCH_MODEL_INVALID` 失败；列出覆盖 `patches` 的套件会在任何环境存在之前被拒绝，因为宿主会话的组成来自智能体预设。
+
+**Exec 端口。** `createEnvironmentExecPort` 是默认的 `exec`。对每个租约，它以私有名称注册 helper 连接，并在其上挂载隔离的 remote-helper 子进程运行时，即环境绑定智能体所用的提供方，因此没有进程在宿主上运行，宿主世界的租约会被拒绝。它以 `execOutputMaxBytes` 为上限收集输出，用任务信号执行请求超时，取消时抛出 `BENCH_ABORTED`，引擎不打开进程流时抛出 `BENCH_EXEC_UNAVAILABLE`，其他 helper 失败抛出 `BENCH_EXEC_FAILED`。服务在销毁环境之前释放该租约的运行时，其余由拆除释放。
+
 **无头运行器。** `headlessRunner(options)` 在工作区中通过 `TaskContext.exec` 运行 `sh -c <setup>`，再运行 `<command> --profile headless --json [--patch <overlay>]... <prompt>`，读取流中的 `session` 与 `final` 事件（其他行，包括被输出上限截断的行，都被忽略），然后在环境仍然存在时调用 `readUsage` 与 `keepSession`。setup 或智能体失败会抛出 `BENCH_SETUP_FAILED` 或 `BENCH_AGENT_FAILED`，消息中不含进程输出。
 
 **存储。** `bench_run`（`bench_runs`、`bench_baselines`）与 `bench_result`（`bench_results`）作为两个独立的存储域打开，因此结果先于统计它们的运行行写入。上一进程遗留为 `running` 的运行会在加载时变为 `interrupted`。
@@ -119,7 +129,10 @@ const dashboardJson = JSON.stringify(ctx.bench.export({ suite: 'string-tools' })
 | 源文件 | 作用 |
 |---|---|
 | [`src/service.ts`](src/service.ts) | `ctx.bench`：注册表、运行循环、上限、结果、基线、闸门、导出 |
-| [`src/headless.ts`](src/headless.ts) | 基于 `dsh --profile headless --json` 的任务运行器 |
+| [`src/bound-session.ts`](src/bound-session.ts) | 默认任务运行器：绑定到任务环境的宿主智能体 |
+| [`src/exec.ts`](src/exec.ts) | 基于环境 helper 连接的默认 exec 端口 |
+| [`src/artifacts.ts`](src/artifacts.ts) | 产物存储，以及从环境读取已声明文件 |
+| [`src/headless.ts`](src/headless.ts) | 可选的任务运行器，在镜像内运行 `dsh --profile headless --json` |
 | [`src/schema.ts`](src/schema.ts) | 存储域 `bench_run` 与 `bench_result` |
 | [`src/settings.ts`](src/settings.ts) | 解析为服务设置的配置 |
 | [`src/pack.ts`](src/pack.ts) | 领域包评测清单、阈值和 `evaluatePack` |
@@ -141,11 +154,11 @@ const dashboardJson = JSON.stringify(ctx.bench.export({ suite: 'string-tools' })
 
 #### 模型看到什么
 
-本包不注册提示文本，也不注册模型工具。每个任务启动一次无头运行，其唯一的用户消息是套件提供的任务 `prompt`；该运行记录自己的会话，因此模型看到的一切都在该会话日志中，运行器把它保存为产物。任务环境中的智能体永远看不到套件的评分器、基线或成本上限。送达调用方的错误是带稳定 `code` 的 `BenchError`，其消息只写 id 与金额，绝不含进程输出、主机路径或凭据。
+本包不注册提示文本，也不注册模型工具。每个任务启动一次智能体运行，其唯一的用户消息是套件提供的任务 `prompt`；智能体的工具在任务环境中运行，该运行记录自己的会话，因此模型看到的一切都在该会话日志中，运行器把它保存为产物。任务环境中的智能体永远看不到套件的评分器、基线或成本上限。送达调用方的错误是带稳定 `code` 的 `BenchError`，其消息只写 id 与金额，绝不含进程输出、主机路径或凭据。
 
 #### Token 影响
 
-对其他任何会话的提示与工具模式没有直接的 token 影响。每个任务增加一个完整的无头会话，其成本由结果记录并受上限约束。
+对其他任何会话的提示与工具模式没有直接的 token 影响。每个任务增加一个完整的智能体会话，其成本由结果记录并受上限约束。
 
 #### KV 缓存影响
 
@@ -155,7 +168,10 @@ const dashboardJson = JSON.stringify(ctx.bench.export({ suite: 'string-tools' })
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **本包不提供生产环境的任务运行器或 exec 端口。** `headlessRunner` 需要一个在已租用环境中运行进程的 `ExecPort`，以及读取和复制已记录会话的 `readUsage` 与 `keepSession` 钩子；本包定义该接缝并用替身测试。在提供方注册运行器之前，`run` 以 `BENCH_RUNNER_MISSING` 失败。
+- **进程需要带进程流的引擎。** exec 端口和智能体的工具使用 helper 的数据流。位于虚拟机后端宿主（Colima、Docker Desktop、OrbStack）上的 Docker 引擎或无根引擎以 `admin-only` 模式运行并拒绝数据流，因此那里的每个任务都以 `BENCH_EXEC_UNAVAILABLE` 失败；运行在宿主自身内核上、处于 `sockets` 模式的 Linux 引擎可用。环境提供方的管理通道目前还没有进程操作。
+- **宿主会话忽略覆盖补丁。** `bound-session` 运行器挂载宿主的智能体预设；列出 `preset.patches` 的套件会被拒绝。`headlessRunner` 仍然应用它们，但需要带有 `dsh` 的镜像。
+- **用量是提供方报告的值。** 运行器统计已提交助手消息的 `costUsd` 与 token；不报告费用的提供方计为零，在消息提交之前失败的回合不增加任何内容。
+- **只保留已声明的文件。** 只保留会话日志和套件声明的文件；环境中的其他文件随环境一起销毁。
 - **尚未提供套件。** 具名基准（SWE-bench Verified、OSWorld-Verified 等）将在后续工作中以子路径套件模块的形式到来；本包不含任何套件。
 - **任务顺序执行。** 一次运行内同一时间只运行一个任务；两次运行可以重叠，各自只在启动时和任务之间检查上限。
 - **上限只统计基准结果。** 任务的 `costUsd` 是运行器报告的值；主人账本在别处记录的支出不会被读取，因此请把 `costCapUsd` 设为账本允许基准使用的份额。

@@ -1,6 +1,6 @@
 /**
  * Benchmark runner (`ctx.bench`): suites declare a task loader, environment image, setup script, agent preset,
- * grader, and cost estimate; each task runs in a fresh ephemeral environment through the headless profile. Results
+ * grader, and cost estimate; each task runs in a fresh ephemeral environment through an Agent bound to it. Results
  * are stored per run, task, model, and pack version with cost and duration, exported as JSON, gated against a stored
  * baseline, and refused when the estimate exceeds the remaining cost cap.
  * @module @moonweaveai/dsh-experimental-bench

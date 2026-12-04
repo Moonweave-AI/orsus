@@ -14,7 +14,7 @@ A suite is an object a subpath module exports as its default (`export default de
 
 ## Environments and the runner
 
-Every task runs in a fresh ephemeral environment: the service resolves a specification from the suite image, `network`, and one `workspace` volume, calls `openEphemeral`, and destroys the environment with its volumes after grading, whatever the outcome. A task never sees another task's files. The task is executed by the registered `TaskRunner`, one per service, that returns a transcript with the recorded Session id, the final answer, usage, and the artifacts it kept outside the environment. [`headlessRunner`](../../packages/experimental/bench/README.md#understand-the-implementation) is the adapter over the `dsh --profile headless --json` command: it runs the setup script, starts the headless run, reads the `session` and `final` events, and calls the caller's `readUsage` and `keepSession` hooks before the environment is destroyed. Processes in the environment go through the `ExecPort` the plugin is given; without one `TaskContext.exec` fails with `BENCH_EXEC_MISSING`.
+Every task runs in a fresh ephemeral environment: the service resolves a specification from the suite image, `network`, and one `workspace` volume, calls `openEphemeral`, and destroys the environment with its volumes after grading, whatever the outcome. A task never sees another task's files. The task is executed by the registered `TaskRunner`, one per service, that returns a transcript with the recorded Session id, the final answer, usage, and the artifacts it kept outside the environment. The default runner (`runner: bound-session`) runs a Host Agent whose Session is bound to the task environment through the environment binding, so every tool of the Agent runs in the environment; it takes usage from the recorded Session and copies the Session log and the files the suite declares to `artifactDirectory` before the environment is destroyed. [`headlessRunner`](../../packages/experimental/bench/README.md#understand-the-implementation) remains the adapter over the `dsh --profile headless --json` command for images that carry `dsh`. Processes in the environment go through the `ExecPort` the plugin is given, by default a runner over the environment's helper connection; a Docker Engine that opens no process streams makes them fail with `BENCH_EXEC_UNAVAILABLE`.
 
 A runner or grader failure, a task timeout (`taskTimeoutSeconds`), and a failed setup become an `error` result with a failure code, and the run continues. A failure to provision or lease an environment is not task-specific: the run is marked `failed` and the environment error is thrown. An environment that cannot be destroyed stops the run with `BENCH_ENVIRONMENT_NOT_DESTROYED` because the host state is untrusted from then on. Cancelling through `signal` or unloading the plugin destroys the running task's environment, marks the run `cancelled`, and throws `BENCH_ABORTED`.
 
@@ -52,7 +52,7 @@ A domain pack declares its evaluation in `eval/manifest.json` and `eval/tasks.js
 
 ## Error codes
 
-Failures raise `BenchError` (subclass of `HarnessError`) with `BENCH_SUITE_INVALID`, `BENCH_SUITE_REGISTERED`, `BENCH_SUITE_UNKNOWN`, `BENCH_OPTIONS_INVALID`, `BENCH_RUNNER_MISSING`, `BENCH_EXEC_MISSING`, `BENCH_CAP_EXCEEDED`, `BENCH_RUN_NOT_FOUND`, `BENCH_RUN_INCOMPLETE`, `BENCH_BASELINE_MISSING`, `BENCH_BASELINE_STALE`, `BENCH_ENVIRONMENT_NOT_DESTROYED`, `BENCH_ABORTED`, or `BENCH_CLOSED`; the runner adapter adds `BENCH_SETUP_FAILED`, `BENCH_AGENT_FAILED`, and `BENCH_AGENT_OUTPUT_INVALID`; a task result records `BENCH_TASK_TIMEOUT`, `BENCH_TASK_FAILED`, or the code of the failure that stopped the task. Messages carry ids and amounts and never process output, Host paths, or credentials.
+Failures raise `BenchError` (subclass of `HarnessError`) with `BENCH_SUITE_INVALID`, `BENCH_SUITE_REGISTERED`, `BENCH_SUITE_UNKNOWN`, `BENCH_OPTIONS_INVALID`, `BENCH_RUNNER_MISSING`, `BENCH_RUNNER_UNAVAILABLE`, `BENCH_MODEL_INVALID`, `BENCH_CAP_EXCEEDED`, `BENCH_RUN_NOT_FOUND`, `BENCH_RUN_INCOMPLETE`, `BENCH_BASELINE_MISSING`, `BENCH_BASELINE_STALE`, `BENCH_ENVIRONMENT_NOT_DESTROYED`, `BENCH_ABORTED`, or `BENCH_CLOSED`; the runner adapters add `BENCH_SETUP_FAILED`, `BENCH_AGENT_FAILED`, `BENCH_AGENT_OUTPUT_INVALID`, and `BENCH_ARTIFACT_FAILED`; the exec port adds `BENCH_EXEC_INVALID`, `BENCH_EXEC_UNAVAILABLE`, and `BENCH_EXEC_FAILED`; a task result records `BENCH_TASK_TIMEOUT`, `BENCH_TASK_FAILED`, or the code of the failure that stopped the task. Messages carry ids and amounts and never process output, Host paths, or credentials.
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
@@ -79,7 +79,7 @@ register(suite: BenchSuite): () => void
 
 /**
  * Register the task runner; one runner serves every suite.
- * @param runner - runner that executes tasks through the headless profile.
+ * @param runner - runner that executes tasks in their environments.
  * @returns the disposer that removes the registration.
  * @throws BenchError `BENCH_RUNNER_MISSING` when a runner is registered already.
  */
