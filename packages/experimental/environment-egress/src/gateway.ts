@@ -18,6 +18,7 @@ import { assertNever } from '@moonweaveai/dsh-util-values'
 import { EgressError, toEgressErrorPayload } from './errors.ts'
 import { endToEndHeaders } from './headers.ts'
 import { isValidServiceName, normalizeRepositoryPath } from './policy.ts'
+import { drainRequestBody } from './request-drain.ts'
 import { chmodUnixSocket, prepareSocketDirectory } from './sockets.ts'
 import type {
   EgressAuditEvent,
@@ -332,7 +333,7 @@ async function handleGatewayRequest(
 
   const route = parseServiceRoute(rawUrl)
   if (route === undefined) {
-    denyGateway(runtime, res, {
+    await denyGateway(runtime, req, res, {
       statusCode: 400,
       component: 'gateway',
       action: 'http-forward',
@@ -356,17 +357,17 @@ async function handleGatewayRequest(
     ? { component: 'gateway', action: 'http-forward' }
     : targetKind(target)
   const denial = { ...auditKind, agentId: policy.agentId, method, posture: effectivePosture, tainted }
-  const refuse = (refusal: GatewayRefusal): void => {
-    denyGateway(runtime, res, { ...denial, ...refusal, target: route.serviceName, service: route.serviceName })
+  const refuse = async (refusal: GatewayRefusal): Promise<void> => {
+    await denyGateway(runtime, req, res, { ...denial, ...refusal, target: route.serviceName, service: route.serviceName })
   }
 
   if (effectivePosture === 'disabled') {
-    refuse(disabledRefusal(route.serviceName))
+    await refuse(disabledRefusal(route.serviceName))
     return
   }
 
   if (target === undefined) {
-    refuse({
+    await refuse({
       statusCode: 403,
       code: 'CREDENTIAL_NOT_GRANTED',
       message: `Gateway service '${route.serviceName}' is unknown or not granted to this agent.`,
@@ -406,8 +407,8 @@ async function handleServiceRequest(
 ): Promise<void> {
   const { target, exchange, route, method, policy, effectivePosture, tainted } = request
   const { service } = target
-  const deny = (refusal: GatewayRefusal): void => {
-    denyGateway(runtime, res, {
+  const deny = async (refusal: GatewayRefusal): Promise<void> => {
+    await denyGateway(runtime, req, res, {
       ...refusal,
       component: 'gateway',
       action: 'http-forward',
@@ -422,25 +423,25 @@ async function handleServiceRequest(
 
   const ungranted = grantRefusal(policy, target)
   if (ungranted !== undefined) {
-    deny(ungranted)
+    await deny(ungranted)
     return
   }
 
   if (service.allowedMethods !== undefined && !service.allowedMethods.has(method)) {
-    deny({ statusCode: 403, code: 'EGRESS_DENIED', message: `HTTP method ${method} is not permitted for gateway service '${service.name}'.` })
+    await deny({ statusCode: 403, code: 'EGRESS_DENIED', message: `HTTP method ${method} is not permitted for gateway service '${service.name}'.` })
     return
   }
 
   const refused = taintRefusal(tainted, target, method) ?? credentialRefusal(runtime, target)
   if (refused !== undefined) {
-    deny(refused)
+    await deny(refused)
     return
   }
 
   // Per-request resolution from ctx.credentials — never cached across requests.
   const resolved = await runtime.credentials.resolve(service.credentialRef)
   if (resolved === undefined || resolved.value.length === 0) {
-    deny({ statusCode: 403, code: 'CREDENTIAL_NOT_GRANTED', message: `Credential for gateway service '${service.name}' is not configured or not granted.` })
+    await deny({ statusCode: 403, code: 'CREDENTIAL_NOT_GRANTED', message: `Credential for gateway service '${service.name}' is not configured or not granted.` })
     return
   }
 
@@ -493,8 +494,8 @@ async function handleGitRequest(
 ): Promise<void> {
   const { target, exchange, route, method, policy, effectivePosture, tainted } = git
   const { entry } = target
-  const deny = (refusal: GatewayRefusal): void => {
-    denyGateway(runtime, res, {
+  const deny = async (refusal: GatewayRefusal): Promise<void> => {
+    await denyGateway(runtime, req, res, {
       ...refusal,
       component: 'git-credential',
       action: 'git-credential',
@@ -510,30 +511,30 @@ async function handleGitRequest(
 
   const ungranted = grantRefusal(policy, target)
   if (ungranted !== undefined) {
-    deny(ungranted)
+    await deny(ungranted)
     return
   }
 
   const repositoryPath = parseGitRepositoryPath(route, method)
   if (repositoryPath === undefined) {
-    deny({ statusCode: 403, code: 'EGRESS_DENIED', message: `Git remote '${entry.name}' serves only smart-HTTP clone, fetch, and push requests.` })
+    await deny({ statusCode: 403, code: 'EGRESS_DENIED', message: `Git remote '${entry.name}' serves only smart-HTTP clone, fetch, and push requests.` })
     return
   }
   if (entry.pathPrefix !== undefined && !isWithinRepositoryPrefix(repositoryPath, entry.pathPrefix)) {
-    deny({ statusCode: 403, code: 'CREDENTIAL_NOT_GRANTED', message: `Git remote '${entry.name}' does not serve the requested repository.` })
+    await deny({ statusCode: 403, code: 'CREDENTIAL_NOT_GRANTED', message: `Git remote '${entry.name}' does not serve the requested repository.` })
     return
   }
 
   const refused = taintRefusal(tainted, target, method) ?? credentialRefusal(runtime, target)
   if (refused !== undefined) {
-    deny(refused)
+    await deny(refused)
     return
   }
 
   // Per-request resolution from ctx.credentials — never cached across requests.
   const resolved = await runtime.credentials.resolve(entry.credentialRef)
   if (resolved === undefined || resolved.value.length === 0) {
-    deny({ statusCode: 403, code: 'CREDENTIAL_NOT_GRANTED', message: `Credential for git remote '${entry.name}' is not configured or not granted.` })
+    await deny({ statusCode: 403, code: 'CREDENTIAL_NOT_GRANTED', message: `Credential for git remote '${entry.name}' is not configured or not granted.` })
     return
   }
 
@@ -872,7 +873,16 @@ interface GatewayDenialOptions extends GatewayAuditKind {
   readonly message: string
 }
 
-function denyGateway(runtime: GatewayRuntimeContext, res: ServerResponse, options: GatewayDenialOptions): void {
+/**
+ * Audit a refusal, read the refused request's body within the drain limits, then send the typed error. The connection
+ * closes after the reply when the body was not read completely.
+ */
+async function denyGateway(
+  runtime: GatewayRuntimeContext,
+  req: IncomingMessage,
+  res: ServerResponse,
+  options: GatewayDenialOptions,
+): Promise<void> {
   const err = new EgressError(options.message, options.code, {
     environmentId: runtime.environmentId,
     service: options.service,
@@ -893,7 +903,13 @@ function denyGateway(runtime: GatewayRuntimeContext, res: ServerResponse, option
     errorCode: err.code,
     reason: err.message,
   })
-  writeJsonError(res, options.statusCode, err)
+  const drained = await drainRequestBody(req, {
+    maxBytes: runtime.spec.deniedBodyDrainBytes,
+    timeoutMs: runtime.spec.deniedBodyDrainTimeoutMs,
+  })
+  // A client that left during the drain is not waiting for the reply.
+  if (res.destroyed) return
+  writeJsonError(res, options.statusCode, err, !drained)
 }
 
 function writeJsonError(res: ServerResponse, statusCode: number, error: EgressError, closeConnection = false): void {

@@ -114,6 +114,10 @@ export interface Config {
   maxClientHelloBytes: number
   /** Maximum request body bytes accepted by the credential gateway. */
   maxGatewayBodyBytes: number
+  /** Largest request body read after the forward proxy or gateway refuses a request; the connection then closes. */
+  deniedBodyDrainBytes: number
+  /** Deadline in milliseconds for reading the body of a refused request. */
+  deniedBodyDrainTimeoutMs: number
   /** Host-only CA certificates (PEM) trusted when the gateway dials configured HTTPS upstreams, for private enterprise CAs. */
   upstreamCaPems: string[]
   /** Maximum retained in-memory audit events per service instance. */
@@ -187,6 +191,8 @@ export const Config: z<ConfigInput, Config> = z.object({
   handshakeTimeoutMs: z.number().step(1).default(10_000),
   maxClientHelloBytes: z.number().step(1).default(16_384),
   maxGatewayBodyBytes: z.number().step(1).default(16 * 1024 * 1024),
+  deniedBodyDrainBytes: z.number().step(1).default(1024 * 1024),
+  deniedBodyDrainTimeoutMs: z.number().step(1).default(2000),
   upstreamCaPems: z.array(z.string()).default([]),
   maxAuditEntries: z.number().step(1).default(10_000),
   services: z.dict(gatewayServiceSchema).default({}),
@@ -218,6 +224,8 @@ export const CONFIG_KEYS: readonly string[] = [
   'handshakeTimeoutMs',
   'maxClientHelloBytes',
   'maxGatewayBodyBytes',
+  'deniedBodyDrainBytes',
+  'deniedBodyDrainTimeoutMs',
   'upstreamCaPems',
   'maxAuditEntries',
   'services',
@@ -537,6 +545,8 @@ export function resolveEgressSpec(config: Config, host: EgressHostFacts): Egress
     handshakeTimeoutMs: integer('handshakeTimeoutMs', config.handshakeTimeoutMs, 100, MAX_CLOCK_DELAY_MS),
     maxClientHelloBytes: integer('maxClientHelloBytes', config.maxClientHelloBytes, 512, 262_144),
     maxGatewayBodyBytes: integer('maxGatewayBodyBytes', config.maxGatewayBodyBytes, 1024, 128 * 1024 * 1024),
+    deniedBodyDrainBytes: integer('deniedBodyDrainBytes', config.deniedBodyDrainBytes, 0, 128 * 1024 * 1024),
+    deniedBodyDrainTimeoutMs: integer('deniedBodyDrainTimeoutMs', config.deniedBodyDrainTimeoutMs, 100, MAX_CLOCK_DELAY_MS),
     upstreamCaPems: Object.freeze(upstreamCaPems),
     maxAuditEntries: integer('maxAuditEntries', config.maxAuditEntries, 1, 1_000_000),
     services,

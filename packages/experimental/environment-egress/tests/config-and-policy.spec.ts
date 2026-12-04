@@ -108,6 +108,8 @@ describe('Config schema and resolveEgressSpec', () => {
     expect(() => specWith({ upstreamTimeoutMs: 50 })).toThrow(/upstreamTimeoutMs/)
     expect(() => specWith({ maxClientHelloBytes: 100 })).toThrow(/maxClientHelloBytes/)
     expect(() => specWith({ maxGatewayBodyBytes: 100 })).toThrow(/maxGatewayBodyBytes/)
+    expect(() => specWith({ deniedBodyDrainBytes: -1 })).toThrow(/deniedBodyDrainBytes/)
+    expect(() => specWith({ deniedBodyDrainTimeoutMs: 50 })).toThrow(/deniedBodyDrainTimeoutMs/)
     expect(() => specWith({ maxAuditEntries: 0 })).toThrow(/maxAuditEntries/)
 
     // Service misconfigurations

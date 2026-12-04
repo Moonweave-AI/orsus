@@ -170,6 +170,10 @@ export interface EgressSpec {
   readonly maxClientHelloBytes: number
   /** Maximum request body bytes accepted by the credential gateway. */
   readonly maxGatewayBodyBytes: number
+  /** Largest request body the forward proxy and the gateway read after refusing a request, so the refusal reaches the client. */
+  readonly deniedBodyDrainBytes: number
+  /** Longest time in milliseconds the forward proxy and the gateway wait for the body of a refused request. */
+  readonly deniedBodyDrainTimeoutMs: number
   /** Host-only CA certificates (PEM) trusted when the gateway dials configured HTTPS upstreams. */
   readonly upstreamCaPems: readonly string[]
   /** Maximum retained in-memory audit events per service instance (FIFO ring bound). */
