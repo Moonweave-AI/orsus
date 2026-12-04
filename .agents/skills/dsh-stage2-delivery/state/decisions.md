@@ -145,3 +145,11 @@ After the owner allowed the registration and exemption lines for the twelve park
 ## Real-API testing with the owner's keys (2026-12-03)
 
 The owner put `OPENAI_API_KEY` and `DEEPSEEK_API_KEY` in the root `.env` and asked for real end-to-end testing with cheap models. The `cantilune-official` route is DeepSeek's official API, so runs export `CANTILUNE_API_KEY` from `DEEPSEEK_API_KEY` for the command only; no key is written to any file other than the owner's `.env`. A headless smoke through the shipped profile returned the expected answer. The DeepSeek balance is 35.81 CNY (about 5 USD), so DeepSeek runs are limited to focused real-API tests of the packages Stage 2 changes and are metered by the balance change; larger trial and benchmark runs use OpenAI's small models (`gpt-5.4-nano`, `gpt-5.4-mini`) through the pi-ai route, metered from reported token usage, and image generation uses `gpt-image-2`. All of it stays inside the D1 caps in `state/spend.json`. The snapshot baseline repair (S0-1-snapshots) still needs the owner's choice: re-recording writes new Session generations.
+
+## S5-5 live WeCom reply test: needs the owner's WeCom app (open)
+
+- Evidence: the S5-5 design starts with a one-day test on the owner's WeCom tenant: a self-built app with a callback URL, Token and EncodingAESKey, and the WeChat plugin set to let members receive and reply to chat messages there. The test records whether a reply typed in personal WeChat reaches the app callback.
+- Why it waits: only the owner can create the app, and its corp id, agent id, secret, Token and EncodingAESKey must reach the Host through `ctx.credentials`. Nobody else may supply them.
+- Decision or action needed: create the self-built WeCom app, enable the WeChat plugin option above, store the five values through the credential gateway, and say where the callback URL should point; or decline the live test.
+- Meanwhile: the Lead builds the `wecom-wechat`, QQ bot, Slack and Discord adapters against signature and decryption fixtures now. Only the live test report waits for this answer.
+- Recommended answer: create the app when convenient. The adapters do not depend on the result. The result only decides whether personal WeChat replies are a supported channel or a documented limitation.
