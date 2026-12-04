@@ -87,7 +87,7 @@ describe('container create document', () => {
     const egress: EgressAttachment = {
       env: { HTTPS_PROXY: 'http://127.0.0.1:3128' },
       extraHosts: ['gateway.cantilune.internal:127.0.0.1'],
-      mounts: [{ source: '/run/cantilune/egress/abc', target: '/run/cantilune-egress', readOnly: false }],
+      mounts: [{ source: '/run/cantilune/egress/abc', target: '/run/cantilune-egress', readOnly: true }],
       relays: [
         { kind: 'tcp', port: 3128, socket: '/run/cantilune-egress/p.sock' },
         { kind: 'dns', port: 5353, socket: '/run/cantilune-egress/d.sock' },
@@ -98,7 +98,7 @@ describe('container create document', () => {
     expect(body.Env).toEqual(['HTTPS_PROXY=http://127.0.0.1:3128'])
     expect(body.Cmd).toEqual(['node', '/opt/cantilune/egress-relay.mjs', 'tcp:3128=/run/cantilune-egress/p.sock', 'dns:5353=/run/cantilune-egress/d.sock'])
     expect(body.HostConfig).toMatchObject({ ExtraHosts: ['gateway.cantilune.internal:127.0.0.1'] })
-    expect(body.HostConfig.Mounts).toContainEqual({ Type: 'bind', Source: '/run/cantilune/egress/abc', Target: '/run/cantilune-egress', ReadOnly: false })
+    expect(body.HostConfig.Mounts).toContainEqual({ Type: 'bind', Source: '/run/cantilune/egress/abc', Target: '/run/cantilune-egress', ReadOnly: true })
   })
 
   it('keeps the image command when there is no egress or no relay to run', () => {

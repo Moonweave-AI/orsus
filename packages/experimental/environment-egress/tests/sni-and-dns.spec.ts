@@ -121,6 +121,10 @@ describe('DNS wire parser and UDP forwarder', () => {
       socketPath: join(directory, 'd.sock'),
       idleTimeoutMs: 1000,
       ttlSeconds: 5,
+      maxMessageBytes: 4096,
+      maxPendingBytes: 65_536,
+      maxInFlightPerSocket: 64,
+      maxConnections: 64,
       resolve: async (hostname) => {
         if (hostname === 'allowed.example.test') return ['198.51.100.10']
         if (hostname === 'broken.example.test') throw new Error('upstream resolver down')
@@ -141,7 +145,7 @@ describe('DNS wire parser and UDP forwarder', () => {
     const failResp = await askDnsSocket(forwarder.endpoint.socketPath, buildDnsQueryPacket(0x0003, 'broken.example.test', 1))
     expect(failResp.readUInt16BE(2) & 0x0f).toBe(2) // SERVFAIL
 
-    const badResp = await askDnsSocket(forwarder.endpoint.socketPath, Buffer.from([0x00, 0x04]))
+    const badResp = await askDnsSocket(forwarder.endpoint.socketPath, Buffer.alloc(12))
     expect(badResp.readUInt16BE(2) & 0x0f).toBe(1) // FORMERR
 
     await forwarder.close()

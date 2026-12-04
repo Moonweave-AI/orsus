@@ -93,6 +93,7 @@ This package does not answer questions, search Sessions, recall memory, or creat
 | `registerRoleTitles(source)` | Registers the source of the role titles `resident:identity` renders; returns a function that removes it. |
 | `roleTitles(id)` | Returns the titles from the registered source, or `undefined` when the charter's `role` applies. |
 | `registerAdmissionPrecondition(precondition, owner?)` | Registers a `deny(residentId)` check consulted before a thread opens, before a bound Session is used, and when a turn starts on a live thread. The first denial wins, an empty reason is still a denial, and no registration leaves admission unchanged. Returns a function that removes the check; it throws after the plugin unloads. `owner` (`budget` or `workforce`) satisfies the matching required-owner Config field while registered. |
+| `denyAdmission(id)` | Checks required admission owners (`requireBudgetAdmission`, `requireWorkforceAdmission`) and registered admission preconditions for a resident, returning the first denial reason or `undefined` when admitted. |
 
 `ctx.residentBindings.boundResidentId(session)` reads the exact stored thread binding. It returns the recorded id even if the resident has been archived, so Host callers can verify current authority separately. `residentBindingForSession` follows live `parentSession` links to the nearest binding for tool authorization; missing parents and cycles refuse authorization. Exact binding reads and cap writes do not follow parents.
 

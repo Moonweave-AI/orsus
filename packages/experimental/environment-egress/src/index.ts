@@ -92,6 +92,7 @@ async function start(ctx: Context, config: Config, options: EnvironmentEgressPlu
   const host: EgressHostFacts = options.host ?? {
     runtimeDir: process.env.XDG_RUNTIME_DIR,
     tmpDir: tmpdir(),
+    uid: process.geteuid?.(),
   }
   const spec = resolveEgressSpec(config, host)
   const domain = await openEgressPolicyDomain(ctx.storageDomain)

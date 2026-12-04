@@ -1772,7 +1772,7 @@ export type PullPolicy = 'missing' | 'never'
 
 - `inject`: `storageDomain` · `credentials`
 - `refs`: [`EgressPosture`](../packages/experimental/environment/src/index.ts)
-- `source`: [`packages/experimental/environment-egress/src/config.ts:65`](../packages/experimental/environment-egress/src/config.ts)
+- `source`: [`packages/experimental/environment-egress/src/config.ts:70`](../packages/experimental/environment-egress/src/config.ts)
 
 ```ts config-catalog
 /** Deployment configuration of `@moonweaveai/dsh-experimental-environment-egress`. */
@@ -1795,6 +1795,14 @@ export interface Config {
   containerGatewayPort: number
   /** TTL in seconds of DNS answers returned by the forwarder; kept short so answers do not outlive policy changes. */
   dnsTtlSeconds: number
+  /** Maximum byte length of one RFC 1035 DNS message accepted by the DNS stream forwarder. */
+  dnsMaxMessageBytes: number
+  /** Maximum buffered unread or outgoing bytes per DNS forwarder connection. */
+  dnsMaxPendingBytes: number
+  /** Maximum concurrent in-flight DNS queries per connection. */
+  dnsMaxInFlightPerSocket: number
+  /** Maximum concurrent connections accepted by one environment's DNS forwarder. */
+  dnsMaxConnections: number
   /** Domain patterns permitted under `'strict'` posture and during tainted turns. */
   strictAllowDomains: string[]
   /** Additional domain patterns permitted under untainted `'balanced'` posture. */

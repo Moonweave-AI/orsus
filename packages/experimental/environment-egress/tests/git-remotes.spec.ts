@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { credentialRef } from '@moonweaveai/dsh-credentials'
 import { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
+import { scrubbedParentEnv } from '@moonweaveai/dsh-subprocess'
 import { Config, resolveEgressSpec } from '../src/config.ts'
 import { gitConfigEnv } from '../src/service.ts'
 import {
@@ -15,7 +16,7 @@ import {
   parseErrorPayload,
   type BootedEgressHarness,
 } from './support/harness.ts'
-import { freeLoopbackPort, startLoopbackRelay } from './support/loopback-relay.ts'
+import { startLoopbackRelay } from './support/loopback-relay.ts'
 import {
   SCRIPTED_ADVERTISEMENT,
   startGitBackedUpstream,
@@ -314,7 +315,7 @@ describe('git remotes through the credential gateway', () => {
     expect(upstream.requests).toHaveLength(0)
   })
 
-  it('describes each remote to git as a rewrite onto its gateway route', () => {
+  it('describes each remote to git in GIT_CONFIG_PARAMETERS with shell single-quoting', () => {
     const { gitServices } = resolveEgressSpec(Config({
       gitServices: {
         gh: { host: 'github.com', pathPrefix: 'org', credentialRef: 'GH', allowedAgents: ['a'] },
@@ -323,14 +324,14 @@ describe('git remotes through the credential gateway', () => {
     }), { runtimeDir: undefined, tmpDir: tmpdir() })
     expect(gitConfigEnv([], 'http://gw.test')).toEqual({})
     expect(gitConfigEnv(gitServices, 'http://gw.test:8080')).toEqual({
-      GIT_CONFIG_COUNT: '3',
-      GIT_CONFIG_KEY_0: 'url.http://gw.test:8080/gh/org/.insteadOf',
-      GIT_CONFIG_VALUE_0: 'https://github.com/org/',
-      GIT_CONFIG_KEY_1: 'url.http://gw.test:8080/gh/org.git.insteadOf',
-      GIT_CONFIG_VALUE_1: 'https://github.com/org.git',
-      GIT_CONFIG_KEY_2: 'url.http://gw.test:8080/gl/.insteadOf',
-      GIT_CONFIG_VALUE_2: 'https://gitlab.test/',
+      GIT_CONFIG_PARAMETERS: [
+        "'url.http://gw.test:8080/gh/org/.insteadOf=https://github.com/org/'",
+        "'url.http://gw.test:8080/gh/org.git.insteadOf=https://github.com/org.git'",
+        "'url.http://gw.test:8080/gl/.insteadOf=https://gitlab.test/'",
+      ].join(' '),
     })
+    const quoted = gitConfigEnv([{ ...gitServices[0]!, pathPrefix: "o'org" }], 'http://gw.test:8080')
+    expect(quoted.GIT_CONFIG_PARAMETERS).toContain("'url.http://gw.test:8080/gh/o'\\''org/.insteadOf=https://github.com/o'\\''org/'")
   })
 
   describe.skipIf(spawnSync('git', ['--version']).status !== 0)('with a real git client', () => {
@@ -381,13 +382,34 @@ describe('git remotes through the credential gateway', () => {
 
       const upstream = await startGitBackedUpstream(['github.com'], bare)
       cleanups.push(() => upstream.close())
-      const gatewayPort = await freeLoopbackPort()
-      const harness = await boot(upstream, { gatewayHostname: 'localhost', containerGatewayPort: gatewayPort, upstreamTimeoutMs: 20_000 })
-      const { attachment, address } = await attach(harness, 'env-real-git')
-      // Stands in for the in-container relay: git dials the loopback gateway port, which reaches the gateway socket.
-      const relay = await startLoopbackRelay(gatewayPort, address.socketPath)
+      let gatewaySocketPath = ''
+      // Bind port 0 atomically first so no probe-then-close port race exists; route connections once attached.
+      const relay = await startLoopbackRelay(() => gatewaySocketPath)
       cleanups.push(() => relay.close())
-      const env = { ...attachment.env }
+      const harness = await boot(upstream, { gatewayHostname: 'localhost', containerGatewayPort: relay.port, upstreamTimeoutMs: 20_000 })
+      const { attachment, address } = await attach(harness, 'env-real-git')
+      gatewaySocketPath = address.socketPath
+
+      // Pass attachment.env through the real scrubbedParentEnv() used by /opt/cantilune/helper before invoking git.
+      const previousEnv = new Map<string, string | undefined>()
+      let scrubbed: Record<string, string>
+      try {
+        for (const [key, value] of Object.entries(attachment.env)) {
+          previousEnv.set(key, process.env[key])
+          process.env[key] = value
+        }
+        scrubbed = scrubbedParentEnv()
+      } finally {
+        for (const [key, prior] of previousEnv) {
+          if (prior === undefined) Reflect.deleteProperty(process.env, key)
+          else process.env[key] = prior
+        }
+      }
+      expect(scrubbed.GIT_CONFIG_PARAMETERS).toBe(attachment.env.GIT_CONFIG_PARAMETERS)
+      const env = { ...scrubbed }
+
+      // Even local git commands like `git status` succeed under the scrubbed container env (no exit 128).
+      expect((await git(seed, home, env, 'status', '--short')).code).toBe(0)
 
       const cloned = await git(root, home, env, 'clone', 'https://github.com/org/repo.git', clone)
       expect(cloned.output).not.toContain('fatal')

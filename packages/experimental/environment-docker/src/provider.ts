@@ -60,9 +60,16 @@ interface DockerInstance {
   spec: EnvironmentSpec
   /** `true` between `start()` and `stop()`, and after hydrating a record persisted as running. */
   running: boolean
+  /** `true` while `remove()` is running or after the instance has been removed. */
+  removed: boolean
   egress: EgressAttachment | undefined
-  /** Egress re-attachment started by {@link DockerEnvironmentProvider.hydrate}; never rejects. */
+  /**
+   * Egress re-attachment started by {@link DockerEnvironmentProvider.hydrate} or
+   * {@link DockerEnvironmentProvider.reattachPendingEgress}; never rejects.
+   */
   reattach: Promise<void> | undefined
+  /** Cancels `reattach` when the instance is stopped, reconfigured, removed, or disposed. */
+  reattachAbort: AbortController | undefined
   /** Why the last re-attachment failed and stopped the container; cleared by the next successful attachment. */
   egressFailure: unknown
   helper: HelperConnection | undefined
@@ -233,9 +240,23 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
     const names = namesOf(this.docker.namePrefix, envId)
     const failures: unknown[] = []
     await this.guard(envId, 'be removed', async () => {
-      if (instance !== undefined) await attempt(failures, () => this.halt(instance))
-      await this.engine.removeContainer(names.container, signal)
-      await attempt(failures, async () => { await instance?.egress?.release() })
+      if (instance !== undefined) {
+        instance.removed = true
+        await attempt(failures, () => this.halt(instance))
+      }
+      try {
+        await this.engine.removeContainer(names.container, signal)
+      } catch (error: unknown) {
+        if (instance !== undefined) instance.removed = false
+        throw error
+      }
+      await attempt(failures, async () => {
+        if (instance === undefined) return
+        await this.cancelReattach(instance)
+        const egress = instance.egress
+        instance.egress = undefined
+        await egress?.release()
+      })
       await attempt(failures, () => this.engine.removeNetwork(names.network, signal))
       if (!keepVolumes) {
         await attempt(failures, async () => {
@@ -336,6 +357,7 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
           labelsOf(this.docker.namePrefix, instance.id),
         )
       }
+      await this.cancelReattach(instance)
       await this.engine.removeContainer(instance.name)
       await instance.egress?.release()
       instance.egress = undefined
@@ -345,11 +367,12 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
   }
 
   /**
-   * Restore tracking for a persisted record after a process restart, and re-attach egress in the background when its
-   * posture is not `disabled`: the container keeps its mounted socket directory and fixed loopback relay ports, so
-   * the new attachment's sockets serve it again. When the re-attachment fails, the container is stopped and the next
-   * {@link connect} fails with `ENVIRONMENT_PROVIDER_UNAVAILABLE`; {@link start} retries the attachment. A record
-   * persisted as running reconnects on the next {@link connect}, which starts the container if the Engine stopped it.
+   * Restore tracking for a persisted record after a process restart. When an egress seam is already mounted and the
+   * posture is not `disabled`, re-attachment starts in the background so a running container keeps reaching its
+   * mounted socket directory; if egress has not mounted yet (for example while `environment-egress` is still starting
+   * asynchronously), running containers are left running and attach when {@link reattachPendingEgress} runs or lazily
+   * on the next {@link start} / {@link connect}. When a mounted egress service fails to attach, the container is
+   * stopped and {@link connect} fails with `ENVIRONMENT_PROVIDER_UNAVAILABLE` until {@link start} retries.
    * @param instanceId - stored provider instance id.
    * @param id - durable environment id.
    * @param spec - reconstructed spec.
@@ -359,7 +382,27 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
     if (this.instances.has(instanceId)) return
     const instance = newInstance(id, instanceId, spec, running)
     this.instances.set(instanceId, instance)
-    if (spec.network.posture !== 'disabled') instance.reattach = this.reattachEgress(instance)
+    if (spec.network.posture !== 'disabled' && this.currentEgress() !== undefined) {
+      this.startReattach(instance)
+    }
+  }
+
+  /**
+   * Start background egress re-attachment for hydrated non-disabled instances that still lack an attachment,
+   * invoked when `ctx.egress` mounts after this provider registered.
+   */
+  reattachPendingEgress(): void {
+    if (this.disposed || this.currentEgress() === undefined) return
+    for (const instance of this.instances.values()) {
+      if (
+        !instance.removed
+        && instance.spec.network.posture !== 'disabled'
+        && instance.egress === undefined
+        && instance.reattach === undefined
+      ) {
+        this.startReattach(instance)
+      }
+    }
   }
 
   /**
@@ -384,7 +427,7 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
       try {
         await this.halt(instance)
       } finally {
-        await instance.reattach
+        await this.cancelReattach(instance)
         await instance.egress?.release()
         instance.egress = undefined
       }
@@ -468,15 +511,19 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
     await this.engine.pullImage(ref, this.docker.platform, this.docker.pullTimeoutMs, signal)
   }
 
+  private currentEgress(): EgressSeam | undefined {
+    return typeof this.egress === 'function' ? this.egress() : this.egress
+  }
+
   /**
    * Resolve the egress gateway for `spec`. A posture other than `disabled` without a gateway fails here,
    * before any Engine object changes, instead of running the container with no or open egress.
    */
   private egressFor(spec: EnvironmentSpec, id: EnvironmentId): EgressSeam | undefined {
-    const seam = typeof this.egress === 'function' ? this.egress() : this.egress
+    const seam = this.currentEgress()
     if (seam === undefined && spec.network.posture !== 'disabled') {
       throw new EnvironmentError(
-        `Docker environment '${id}' has network posture '${spec.network.posture}' but no egress service is available; mount @moonweaveai/dsh-experimental-environment-egress before this plugin, pass the \`egress\` option, or set the posture to 'disabled'.`,
+        `Docker environment '${id}' has network posture '${spec.network.posture}' but no egress service is available; mount @moonweaveai/dsh-experimental-environment-egress, pass the \`egress\` option, or set the posture to 'disabled'.`,
         'ENVIRONMENT_PROVIDER_UNAVAILABLE',
         { environmentId: id, provider: this.kind },
       )
@@ -512,19 +559,37 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
   private async attachEgress(instance: DockerInstance, signal?: AbortSignal): Promise<void> {
     const seam = this.egressFor(instance.spec, instance.id)
     const attachment = await seam?.attach(this.egressRequest(instance.id, instance.spec), signal)
-    if (this.disposed) {
+    if (this.disposed || instance.removed || signal?.aborted === true || this.instances.get(instance.name) !== instance) {
       await attachment?.release()
-      throw this.closed()
+      if (this.disposed) throw this.closed()
+      throw abortErrorOf(signal ?? AbortSignal.abort(new Error('Docker environment instance was removed.')))
     }
     instance.egress = attachment
     instance.egressFailure = undefined
   }
 
+  private startReattach(instance: DockerInstance): void {
+    const controller = new AbortController()
+    instance.reattachAbort = controller
+    const pending = this.reattachEgress(instance, controller.signal).finally(() => {
+      instance.reattach = undefined
+      instance.reattachAbort = undefined
+    })
+    instance.reattach = pending
+  }
+
+  private async cancelReattach(instance: DockerInstance): Promise<void> {
+    instance.reattachAbort?.abort(new Error('Docker environment egress re-attachment was cancelled.'))
+    const pending = instance.reattach
+    if (pending !== undefined) await pending
+  }
+
   /** Re-attach egress after hydration; a failure stops the container instead of leaving it running without egress. */
-  private async reattachEgress(instance: DockerInstance): Promise<void> {
+  private async reattachEgress(instance: DockerInstance, signal: AbortSignal): Promise<void> {
     try {
-      await this.attachEgress(instance)
+      await this.attachEgress(instance, signal)
     } catch (error: unknown) {
+      if (signal.aborted || this.disposed || instance.removed) return
       instance.egressFailure = error
       instance.running = false
       await this.engine.stopContainer(instance.name, this.docker.stopTimeoutSeconds)
@@ -553,13 +618,15 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
       )
     }
     if (!state.running) await this.engine.startContainer(instance.name, signal)
+    instance.running = true
   }
 
-  /** Close handles, cancel and release the helper session, then stop the container even when the release failed. */
+  /** Close handles, cancel pending re-attachment and helper session, then stop the container even when release failed. */
   private async halt(instance: DockerInstance): Promise<void> {
     instance.running = false
     for (const close of [...instance.connections]) close()
     instance.openAbort?.abort(new Error('Docker environment instance was released.'))
+    await this.cancelReattach(instance)
     // A cancelled or failed open already reported its error to the callers waiting on it.
     if (instance.opening !== undefined) await instance.opening.then(undefined, () => undefined)
     const helper = instance.helper
@@ -645,8 +712,8 @@ function unavailable(reason: string): ProbeResult {
 
 function newInstance(id: EnvironmentId, name: string, spec: EnvironmentSpec, running: boolean): DockerInstance {
   return {
-    id, name, spec, running, egress: undefined, reattach: undefined, egressFailure: undefined,
-    helper: undefined, opening: undefined, openAbort: undefined, connections: new Set(),
+    id, name, spec, running, removed: false, egress: undefined, reattach: undefined, reattachAbort: undefined,
+    egressFailure: undefined, helper: undefined, opening: undefined, openAbort: undefined, connections: new Set(),
   }
 }
 

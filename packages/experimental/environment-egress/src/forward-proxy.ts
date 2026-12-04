@@ -6,7 +6,7 @@
  * @module @moonweaveai/dsh-experimental-environment-egress/forward-proxy
  */
 
-import { chmod, rm } from 'node:fs/promises'
+import { rm } from 'node:fs/promises'
 import {
   createServer as createHttpServer,
   request as httpRequest,
@@ -23,6 +23,7 @@ import { listenServer } from './gateway.ts'
 import { endToEndHeaders } from './headers.ts'
 import { isNonPublicIpAddress, normalizeHostname } from './policy.ts'
 import { parseTlsClientHelloSni, type SniParseResult } from './sni.ts'
+import { chmodUnixSocket } from './sockets.ts'
 import type {
   AddressConnector,
   DnsResolver,
@@ -156,7 +157,7 @@ export async function startForwardProxy(runtime: ForwardProxyRuntimeContext): Pr
 
   await rm(runtime.socketPath, { force: true })
   await listenServer(server, runtime.socketPath)
-  await chmod(runtime.socketPath, 0o666)
+  await chmodUnixSocket(runtime.socketPath)
   const endpoint: ForwardProxyEndpointInfo = { socketPath: runtime.socketPath }
 
   let closing: Promise<void> | undefined

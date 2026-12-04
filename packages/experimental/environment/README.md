@@ -96,7 +96,7 @@ The plugin requires `storageDomain`. Unknown keys, duplicate or blank provider n
 
 **Connections.** A lease connection is `{ kind: 'host', providers }` or `{ kind: 'remote-helper', transport, connection, close() }`, where `connection` is the `RemoteHelperConnection` of `@moonweaveai/dsh-remote-helper` (`ready`, `ptcLaunch`, `request()`, `connectStream()`, `dispose()`). Calls made after the lease ends fail with `ENVIRONMENT_LEASE_EXPIRED`; end use by releasing the lease.
 
-**Validation and recovery.** Volume names match `[A-Za-z0-9][A-Za-z0-9_.-]*`; mount paths are unique, absolute, and normalized, and avoid `/`, `/opt/cantilune`, and `/run/cantilune-helper`. Image references are `name@sha256:<64 hex>` or `name@sha512:<128 hex>`. At startup a `provisioning` record left by a prior process becomes `failed` with a restart `failureReason`.
+**Validation and recovery.** Volume names match `[A-Za-z0-9][A-Za-z0-9_.-]*`; mount paths are unique, absolute, and normalized, and avoid `/`, `/opt/cantilune`, `/run/cantilune-helper`, `/run/cantilune-egress`, and their ancestor directories (`/opt`, `/run`). Image references are `name@sha256:<64 hex>` or `name@sha512:<128 hex>`. At startup a `provisioning` record left by a prior process becomes `failed` with a restart `failureReason`.
 
 <a id="further-exploration"></a>
 ## Further Exploration

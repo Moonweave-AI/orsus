@@ -96,7 +96,7 @@ kind: "package-reference"
 
 **连接。** 租约连接为 `{ kind: 'host', providers }` 或 `{ kind: 'remote-helper', transport, connection, close() }`，其中 `connection` 是 `@moonweaveai/dsh-remote-helper` 的 `RemoteHelperConnection`（`ready`、`ptcLaunch`、`request()`、`connectStream()`、`dispose()`）。租约结束后发起的调用以 `ENVIRONMENT_LEASE_EXPIRED` 失败；请通过释放租约结束使用。
 
-**校验与恢复。** 卷名匹配 `[A-Za-z0-9][A-Za-z0-9_.-]*`；挂载路径唯一、为绝对路径且已规范化，并避开 `/`、`/opt/cantilune` 与 `/run/cantilune-helper`。镜像引用为 `name@sha256:<64 位十六进制>` 或 `name@sha512:<128 位十六进制>`。启动时，上次进程遗留的 `provisioning` 记录转为 `failed`，并带有重启原因 `failureReason`。
+**校验与恢复。** 卷名匹配 `[A-Za-z0-9][A-Za-z0-9_.-]*`；挂载路径唯一、为绝对路径且已规范化，并避开 `/`、`/opt/cantilune`、`/run/cantilune-helper`、`/run/cantilune-egress` 及其祖先目录（`/opt`、`/run`）。镜像引用为 `name@sha256:<64 位十六进制>` 或 `name@sha512:<128 位十六进制>`。启动时，上次进程遗留的 `provisioning` 记录转为 `failed`，并带有重启原因 `failureReason`。
 
 <a id="further-exploration"></a>
 ## 延伸阅读

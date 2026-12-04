@@ -195,7 +195,12 @@ export function resolveDockerSpec(config: Config, host: HostFacts): DockerSpec {
   if (!TOKEN.test(config.gpuDriver)) fail('`gpuDriver` must be a plain driver name')
   const tmpfs = config.tmpfs.map(path => inImagePath('tmpfs', path))
   if (new Set(tmpfs).size !== tmpfs.length) fail('`tmpfs` repeats a path')
-  const socketRoot = config.socketRoot !== '' ? absolutePath('socketRoot', config.socketRoot) : join(host.runtimeDir ?? host.tmpDir, 'cantilune-environments')
+  const defaultSocketDirName = host.runtimeDir !== undefined || host.uid === undefined
+    ? 'cantilune-environments'
+    : `cantilune-environments-${host.uid}`
+  const socketRoot = config.socketRoot !== ''
+    ? absolutePath('socketRoot', config.socketRoot)
+    : join(host.runtimeDir ?? host.tmpDir, defaultSocketDirName)
   return {
     socketPath: resolveSocketPath(config.socketPath, host),
     apiVersion: config.apiVersion,

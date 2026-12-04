@@ -61,23 +61,55 @@ export function environmentSocketPaths(socketRoot: string, environmentId: string
 
 /**
  * Create the environment's socket directory, reusing an existing one so a container that already mounts it keeps
- * seeing the sockets of a later attachment. The root must be private to the Host user. The directory allows other
- * users to traverse it (`0o711`) and nobody else to add or remove entries, so the container user can connect to its
- * sockets but cannot replace them.
+ * seeing the sockets of a later attachment. Both `socketRoot` and `directory` must be real directories owned by the
+ * Host effective user (never symlinks), and `socketRoot` must be accessible only to that user. The directory is set
+ * to `0o711` and mounted read-only into the container so container processes can connect to sockets but cannot unlink
+ * or replace them even when the container UID matches the Host UID.
  * @param socketRoot - Host directory holding per-environment socket directories.
  * @param directory - the environment's directory under `socketRoot`.
+ * @param expectedUid - effective POSIX user id expected to own both directories; defaults to `process.geteuid?.()`.
  * @returns resolution once the directory exists with its mode.
- * @throws EgressError `EGRESS_UPSTREAM_ERROR` when the root is not a private directory.
+ * @throws EgressError `EGRESS_UPSTREAM_ERROR` when either path is a symlink, owned by another user, or not a private root.
  */
-export async function prepareSocketDirectory(socketRoot: string, directory: string): Promise<void> {
+export async function prepareSocketDirectory(
+  socketRoot: string,
+  directory: string,
+  expectedUid: number | undefined = process.geteuid?.(),
+): Promise<void> {
   await mkdir(socketRoot, { recursive: true, mode: 0o700 })
   const root = await lstat(socketRoot)
-  if (!root.isDirectory() || (root.mode & 0o077) !== 0) {
+  if (!root.isDirectory() || (root.mode & 0o077) !== 0 || (expectedUid !== undefined && root.uid !== expectedUid)) {
     throw new EgressError(
-      'The egress `socketRoot` must be a directory that only the Host user can access.',
+      'The egress `socketRoot` must be a directory owned by and accessible only to the Host user.',
       'EGRESS_UPSTREAM_ERROR',
     )
   }
   await mkdir(directory, { recursive: true, mode: 0o711 })
+  const entry = await lstat(directory)
+  if (!entry.isDirectory() || (expectedUid !== undefined && entry.uid !== expectedUid)) {
+    throw new EgressError(
+      'The egress environment socket directory must be a directory owned by the Host user.',
+      'EGRESS_UPSTREAM_ERROR',
+    )
+  }
   await chmod(directory, 0o711)
+}
+
+/**
+ * Set permissions on a bound Unix domain socket after verifying with `lstat` that the path is a real socket
+ * rather than a symlink or another file type.
+ * @param socketPath - absolute Host path of the bound socket.
+ * @param mode - permission bits to apply; defaults to `0o666`.
+ * @returns resolution once the permissions are applied.
+ * @throws EgressError `EGRESS_UPSTREAM_ERROR` when `socketPath` is not a Unix domain socket.
+ */
+export async function chmodUnixSocket(socketPath: string, mode: number = 0o666): Promise<void> {
+  const info = await lstat(socketPath)
+  if (!info.isSocket()) {
+    throw new EgressError(
+      'Expected a Unix domain socket before setting socket permissions.',
+      'EGRESS_UPSTREAM_ERROR',
+    )
+  }
+  await chmod(socketPath, mode)
 }

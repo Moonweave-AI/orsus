@@ -1,26 +1,10 @@
 import { createSocket } from 'node:dgram'
 import { mkdtemp, rm } from 'node:fs/promises'
-import { createServer, type Server, type Socket } from 'node:net'
+import { connect, createServer, type Server, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { parseRoutes, startRelay } from '../images/env-core/egress-relay.mjs'
-
-async function freeUdpPort(): Promise<number> {
-  const probe = createSocket('udp4')
-  await new Promise<void>((resolve) => { probe.bind(0, '127.0.0.1', resolve) })
-  const { port } = probe.address()
-  await new Promise<void>((resolve) => { probe.close(() => { resolve() }) })
-  return port
-}
-
-async function freeTcpPort(): Promise<number> {
-  const probe = createServer()
-  await new Promise<void>((resolve) => { probe.listen(0, '127.0.0.1', resolve) })
-  const address = probe.address()
-  await new Promise<void>((resolve) => { probe.close(() => { resolve() }) })
-  return typeof address === 'object' && address !== null ? address.port : 0
-}
 
 function listenOnSocket(server: Server, path: string): Promise<void> {
   return new Promise((resolve) => { server.listen(path, resolve) })
@@ -64,11 +48,11 @@ describe('egress relay', () => {
     })
     own(upstream)
     await listenOnSocket(upstream, path)
-    const port = await freeTcpPort()
-    const relay = await startRelay([{ kind: 'tcp', port, socket: path }])
+    const relay = await startRelay([{ kind: 'tcp', port: 0, socket: path }])
     cleanups.push(() => relay.close())
+    const port = relay.ports[0]!
+    expect(port).toBeGreaterThan(0)
 
-    const { connect } = await import('node:net')
     const reply = await new Promise<string>((resolve, reject) => {
       const client = connect(port, '127.0.0.1', () => { client.write('ping') })
       client.on('data', (chunk) => { resolve(chunk.toString()); client.destroy() })
@@ -77,14 +61,95 @@ describe('egress relay', () => {
     expect(reply).toBe('echo:ping')
   })
 
+  it('preserves responses when the client half-closes its write side before the upstream answers', async () => {
+    const directory = await scratch()
+    const path = join(directory, 'half.sock')
+    const upstream = createServer({ allowHalfOpen: true }, (socket: Socket) => {
+      const chunks: Buffer[] = []
+      socket.on('data', (chunk) => { chunks.push(chunk) })
+      socket.on('end', () => {
+        setTimeout(() => {
+          socket.end(`reply:${Buffer.concat(chunks).toString('utf8')}`)
+        }, 25)
+      })
+      socket.on('error', () => undefined)
+    })
+    own(upstream)
+    await listenOnSocket(upstream, path)
+    const relay = await startRelay([{ kind: 'tcp', port: 0, socket: path }])
+    cleanups.push(() => relay.close())
+
+    const received = await new Promise<string>((resolve, reject) => {
+      const chunks: Buffer[] = []
+      const client = connect({ port: relay.ports[0]!, host: '127.0.0.1', allowHalfOpen: true }, () => {
+        client.end('GET / HTTP/1.1\r\n\r\n')
+      })
+      client.on('data', (chunk) => { chunks.push(chunk) })
+      client.on('end', () => { resolve(Buffer.concat(chunks).toString('utf8')) })
+      client.on('error', reject)
+    })
+    expect(received).toBe('reply:GET / HTTP/1.1\r\n\r\n')
+  })
+
+  it('delivers an early upstream error response even while the client keeps writing', async () => {
+    const directory = await scratch()
+    const path = join(directory, 'early.sock')
+    const earlyReply = 'HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 14\r\n\r\naccess refused'
+    const upstream = createServer((socket: Socket) => {
+      socket.once('data', () => {
+        socket.end(earlyReply)
+      })
+      socket.on('error', () => undefined)
+    })
+    own(upstream)
+    await listenOnSocket(upstream, path)
+    const relay = await startRelay([{ kind: 'tcp', port: 0, socket: path }])
+    cleanups.push(() => relay.close())
+
+    const received = await new Promise<string>((resolve) => {
+      const chunks: Buffer[] = []
+      const client = connect(relay.ports[0]!, '127.0.0.1', () => {
+        client.write('POST /upload HTTP/1.1\r\n\r\nchunk-1')
+        setTimeout(() => {
+          if (!client.destroyed && client.writable) client.write('chunk-2')
+        }, 15)
+      })
+      client.on('data', (chunk) => { chunks.push(chunk) })
+      client.on('error', () => undefined)
+      client.on('close', () => { resolve(Buffer.concat(chunks).toString('utf8')) })
+    })
+    expect(received).toBe(earlyReply)
+  })
+
+  it('closes an abandoned half-open TCP relay pair after the idle timeout', async () => {
+    const directory = await scratch()
+    const path = join(directory, 'idle.sock')
+    const upstreamSockets: Socket[] = []
+    const upstream = createServer({ allowHalfOpen: true }, (socket: Socket) => {
+      upstreamSockets.push(socket)
+      socket.on('error', () => undefined)
+    })
+    own(upstream)
+    cleanups.push(async () => { for (const socket of upstreamSockets) socket.destroy() })
+    await listenOnSocket(upstream, path)
+    const relay = await startRelay([{ kind: 'tcp', port: 0, socket: path }], { tcpIdleTimeoutMs: 50 })
+    cleanups.push(() => relay.close())
+
+    await new Promise<void>((resolve) => {
+      const client = connect({ port: relay.ports[0]!, host: '127.0.0.1', allowHalfOpen: true }, () => {
+        client.end('abandoned')
+      })
+      client.on('error', () => undefined)
+      client.on('close', () => { resolve() })
+    })
+  })
+
   it('closes the client when the Unix socket is missing', async () => {
     const directory = await scratch()
-    const port = await freeTcpPort()
-    const relay = await startRelay([{ kind: 'tcp', port, socket: join(directory, 'absent.sock') }])
+    const relay = await startRelay([{ kind: 'tcp', port: 0, socket: join(directory, 'absent.sock') }])
     cleanups.push(() => relay.close())
-    const { connect } = await import('node:net')
     await new Promise<void>((resolve) => {
-      const client = connect(port, '127.0.0.1')
+      const client = connect(relay.ports[0]!, '127.0.0.1')
       client.on('error', () => undefined)
       client.on('close', () => { resolve() })
     })
@@ -112,9 +177,10 @@ describe('egress relay', () => {
     })
     own(upstream)
     await listenOnSocket(upstream, path)
-    const port = await freeUdpPort()
-    const relay = await startRelay([{ kind: 'dns', port, socket: path }])
+    const relay = await startRelay([{ kind: 'dns', port: 0, socket: path }])
     cleanups.push(() => relay.close())
+    const port = relay.ports[0]!
+    expect(port).toBeGreaterThan(0)
 
     const client = createSocket('udp4')
     cleanups.push(() => new Promise<void>((resolve) => { client.close(() => { resolve() }) }))
@@ -126,9 +192,9 @@ describe('egress relay', () => {
 
   it('drops DNS datagrams when the Unix socket is unreachable and keeps serving', async () => {
     const directory = await scratch()
-    const port = await freeUdpPort()
-    const relay = await startRelay([{ kind: 'dns', port, socket: join(directory, 'absent.sock') }])
+    const relay = await startRelay([{ kind: 'dns', port: 0, socket: join(directory, 'absent.sock') }])
     cleanups.push(() => relay.close())
+    const port = relay.ports[0]!
     const client = createSocket('udp4')
     cleanups.push(() => new Promise<void>((resolve) => { client.close(() => { resolve() }) }))
     await new Promise<void>((resolve) => { client.send('x', port, '127.0.0.1', () => { resolve() }) })
@@ -141,12 +207,11 @@ describe('egress relay', () => {
     own(busy)
     await new Promise<void>((resolve) => { busy.listen(0, '127.0.0.1', resolve) })
     const taken = (busy.address() as { port: number }).port
-    const first = await freeTcpPort()
+    const tcpServersBefore = process.getActiveResourcesInfo().filter(kind => kind === 'TCPSERVERWRAP').length
     await expect(startRelay([
-      { kind: 'tcp', port: first, socket: join(directory, 'a.sock') },
+      { kind: 'tcp', port: 0, socket: join(directory, 'a.sock') },
       { kind: 'tcp', port: taken, socket: join(directory, 'b.sock') },
     ])).rejects.toThrow()
-    const reuse = await startRelay([{ kind: 'tcp', port: first, socket: join(directory, 'a.sock') }])
-    await reuse.close()
+    expect(process.getActiveResourcesInfo().filter(kind => kind === 'TCPSERVERWRAP').length).toBe(tcpServersBefore)
   })
 })

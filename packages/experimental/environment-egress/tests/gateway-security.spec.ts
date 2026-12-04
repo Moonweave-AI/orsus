@@ -170,7 +170,7 @@ describe('credential gateway hardening', () => {
     expect(upstream.requests[2]?.url).toBe('/b')
     expect(attachment.env.CANTILUNE_GATEWAY_TOKEN).toBeUndefined()
     expect(attachment.env.GIT_TERMINAL_PROMPT).toBe('0')
-    expect(attachment.env.GIT_CONFIG_COUNT).toBeUndefined()
+    expect(attachment.env.GIT_CONFIG_PARAMETERS).toBeUndefined()
     expect(attachment.env.GIT_CREDENTIAL_HELPER).toBeUndefined()
     expect(JSON.stringify(attachment.env)).not.toContain(SECRET)
   })
@@ -216,6 +216,7 @@ describe('credential gateway hardening', () => {
     expect(open('TCPServerWrap')).toBe(before.tcp)
     expect(open('UDPWrap')).toBe(before.udp)
     expect(open('PipeWrap')).toBe(before.pipe + 3)
+    expect(attachment.mounts).toEqual([{ source: directory, target: '/run/cantilune-egress', readOnly: true }])
     expect(attachment.relays).toEqual([
       { kind: 'tcp', port: 3128, socket: '/run/cantilune-egress/p.sock' },
       { kind: 'tcp', port: 8123, socket: '/run/cantilune-egress/g.sock' },

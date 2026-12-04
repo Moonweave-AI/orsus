@@ -4,9 +4,10 @@
  * @module @moonweaveai/dsh-experimental-environment-egress/dns
  */
 
-import { chmod, rm } from 'node:fs/promises'
+import { rm } from 'node:fs/promises'
 import { createServer, isIP, type Socket } from 'node:net'
 import { listenServer } from './gateway.ts'
+import { chmodUnixSocket } from './sockets.ts'
 import type { DnsForwarderEndpointInfo } from './types.ts'
 
 const DNS_HEADER_LEN = 12
@@ -199,6 +200,14 @@ export interface DnsForwarderOptions {
   readonly ttlSeconds: number
   /** Milliseconds a connection may stay idle before it is closed. */
   readonly idleTimeoutMs: number
+  /** Maximum byte length of one RFC 1035 DNS message frame. */
+  readonly maxMessageBytes: number
+  /** Maximum buffered unread or outgoing bytes per connection. */
+  readonly maxPendingBytes: number
+  /** Maximum concurrent in-flight DNS queries per connection. */
+  readonly maxInFlightPerSocket: number
+  /** Maximum concurrent connections accepted by the forwarder. */
+  readonly maxConnections: number
   /** Policy-enforcing resolver invoked for each DNS query; rejects with `EGRESS_DENIED` on refusal. */
   readonly resolve: (hostname: string, signal?: AbortSignal) => Promise<readonly string[]>
 }
@@ -227,53 +236,105 @@ export async function startDnsForwarder(options: DnsForwarderOptions): Promise<D
   const shutdown = new AbortController()
   let closed = false
 
-  const reply = (socket: Socket, payload: Buffer): void => {
+  const reply = (socket: Socket, payload: Buffer, onBackpressure: () => void): void => {
     if (socket.destroyed) return
+    if (socket.writableLength + 2 + payload.length > options.maxPendingBytes) {
+      socket.destroy()
+      return
+    }
     const frame = Buffer.alloc(2 + payload.length)
     frame.writeUInt16BE(payload.length, 0)
     payload.copy(frame, 2)
-    socket.write(frame)
+    if (!socket.write(frame)) onBackpressure()
   }
 
-  const handleMessage = async (socket: Socket, msg: Buffer): Promise<void> => {
+  const handleMessage = async (socket: Socket, msg: Buffer, onBackpressure: () => void): Promise<void> => {
     const query = parseDnsQueryPacket(msg)
     if (query === undefined) {
-      reply(socket, buildDnsErrorResponse(msg, undefined, DNS_RCODE_FORMERR))
+      reply(socket, buildDnsErrorResponse(msg, undefined, DNS_RCODE_FORMERR), onBackpressure)
       return
     }
     try {
       const addresses = await options.resolve(query.hostname, shutdown.signal)
       if (closed) return
-      reply(socket, buildDnsAnswerResponse(msg, query, addresses, options.ttlSeconds))
+      reply(socket, buildDnsAnswerResponse(msg, query, addresses, options.ttlSeconds), onBackpressure)
     } catch (error: unknown) {
       if (closed) return
       const isDenied = typeof error === 'object' && error !== null && 'code' in error && error.code === 'EGRESS_DENIED'
-      reply(socket, buildDnsErrorResponse(msg, query, isDenied ? DNS_RCODE_REFUSED : DNS_RCODE_SERVFAIL))
+      reply(socket, buildDnsErrorResponse(msg, query, isDenied ? DNS_RCODE_REFUSED : DNS_RCODE_SERVFAIL), onBackpressure)
     }
   }
 
   const server = createServer((socket) => {
+    if (sockets.size >= options.maxConnections) {
+      socket.destroy()
+      return
+    }
     sockets.add(socket)
     socket.setTimeout(options.idleTimeoutMs, () => { socket.destroy() })
     socket.on('error', () => { socket.destroy() })
     socket.on('close', () => { sockets.delete(socket) })
     let pending: Buffer = Buffer.alloc(0)
-    socket.on('data', (chunk: Buffer) => {
-      pending = Buffer.concat([pending, chunk])
-      while (pending.length >= 2) {
+    let socketInFlight = 0
+    let backpressured = false
+
+    const pauseForBackpressure = (): void => {
+      backpressured = true
+      socket.pause()
+    }
+
+    const resumeIfReady = (): void => {
+      if (!socket.destroyed && !backpressured && socketInFlight < options.maxInFlightPerSocket) {
+        socket.resume()
+      }
+    }
+
+    const drainPending = (): void => {
+      while (!socket.destroyed && !backpressured && socketInFlight < options.maxInFlightPerSocket && pending.length >= 2) {
         const length = pending.readUInt16BE(0)
+        if (length < DNS_HEADER_LEN || length > options.maxMessageBytes) {
+          socket.destroy()
+          return
+        }
         if (pending.length < 2 + length) break
-        const message = pending.subarray(2, 2 + length)
-        pending = pending.subarray(2 + length)
-        const task = handleMessage(socket, message).finally(() => { inFlight.delete(task) })
+        // Copy out exact message and remainder so an oversized chunk slab is not pinned in memory.
+        const message = Buffer.from(pending.subarray(2, 2 + length))
+        pending = pending.length === 2 + length ? Buffer.alloc(0) : Buffer.from(pending.subarray(2 + length))
+        socketInFlight += 1
+        const task = handleMessage(socket, message, pauseForBackpressure).finally(() => {
+          inFlight.delete(task)
+          socketInFlight -= 1
+          if (!socket.destroyed) {
+            drainPending()
+            resumeIfReady()
+          }
+        })
         inFlight.add(task)
       }
+      if (!socket.destroyed && (backpressured || socketInFlight >= options.maxInFlightPerSocket)) {
+        socket.pause()
+      }
+    }
+
+    socket.on('drain', () => {
+      backpressured = false
+      drainPending()
+      resumeIfReady()
+    })
+
+    socket.on('data', (chunk: Buffer) => {
+      if (pending.length + chunk.length > options.maxPendingBytes) {
+        socket.destroy()
+        return
+      }
+      pending = pending.length === 0 ? Buffer.from(chunk) : Buffer.concat([pending, chunk])
+      drainPending()
     })
   })
 
   await rm(options.socketPath, { force: true })
   await listenServer(server, options.socketPath)
-  await chmod(options.socketPath, 0o666)
+  await chmodUnixSocket(options.socketPath)
 
   let closing: Promise<void> | undefined
   return {

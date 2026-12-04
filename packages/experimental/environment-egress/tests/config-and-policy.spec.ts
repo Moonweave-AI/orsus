@@ -37,6 +37,12 @@ describe('Config schema and resolveEgressSpec', () => {
 
     const fallbackHost = resolveEgressSpec(Config({}), { runtimeDir: undefined, tmpDir: '/tmp' })
     expect(fallbackHost.socketRoot).toBe('/tmp/cantilune-egress')
+    const fallbackWithUid = resolveEgressSpec(Config({}), { runtimeDir: undefined, tmpDir: '/tmp', uid: 1000 })
+    expect(fallbackWithUid.socketRoot).toBe('/tmp/cantilune-egress-1000')
+    expect(spec.dnsMaxMessageBytes).toBe(4096)
+    expect(spec.dnsMaxPendingBytes).toBe(65_536)
+    expect(spec.dnsMaxInFlightPerSocket).toBe(64)
+    expect(spec.dnsMaxConnections).toBe(64)
   })
 
   it('validates configured gateway and git services', () => {
@@ -467,6 +473,15 @@ describe('load-time validation of new settings and hostile address forms', () =>
     expect(() => specWith({ socketRoot: `/tmp/${'a'.repeat(90)}` })).toThrow(/socketRoot.*too long/)
     expect(specWith({ socketRoot: '/tmp/cantilune-egress' }).socketRoot).toBe('/tmp/cantilune-egress')
     expect(() => specWith({ dnsTtlSeconds: 99_999 })).toThrow(/dnsTtlSeconds/)
+    expect(() => specWith({ dnsMaxMessageBytes: 10 })).toThrow(/dnsMaxMessageBytes/)
+    expect(() => specWith({ dnsMaxPendingBytes: 10 })).toThrow(/dnsMaxPendingBytes/)
+    expect(() => specWith({ dnsMaxMessageBytes: 512, dnsMaxPendingBytes: 513 })).toThrow(/dnsMaxPendingBytes/)
+    expect(() => specWith({ dnsMaxInFlightPerSocket: 0 })).toThrow(/dnsMaxInFlightPerSocket/)
+    expect(() => specWith({ dnsMaxConnections: 0 })).toThrow(/dnsMaxConnections/)
+    for (const colliding of ['/workspace', '/workspace/egress', '/opt/cantilune', '/opt/cantilune/sub', '/opt', '/run/cantilune-helper', '/run/cantilune-helper/sub', '/run']) {
+      expect(() => specWith({ containerSocketDirectory: colliding }), colliding).toThrow(/containerSocketDirectory.*collide/)
+    }
+    expect(specWith({ containerSocketDirectory: '/custom/egress' }).containerSocketDirectory).toBe('/custom/egress')
     expect(() => specWith({ upstreamCaPems: ['not a certificate'] })).toThrow(/upstreamCaPems.*\[0\]/)
     expect(specWith({ upstreamCaPems: [certPem] }).upstreamCaPems).toHaveLength(1)
 

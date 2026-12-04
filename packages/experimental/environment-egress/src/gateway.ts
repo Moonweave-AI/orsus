@@ -7,7 +7,7 @@
  * @module @moonweaveai/dsh-experimental-environment-egress/gateway
  */
 
-import { chmod, rm } from 'node:fs/promises'
+import { rm } from 'node:fs/promises'
 import { createServer, type ClientRequest, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { request as httpsRequest, type RequestOptions as HttpsRequestOptions } from 'node:https'
 import type { Server as NetServer, Socket } from 'node:net'
@@ -18,7 +18,7 @@ import { assertNever } from '@moonweaveai/dsh-util-values'
 import { EgressError, toEgressErrorPayload } from './errors.ts'
 import { endToEndHeaders } from './headers.ts'
 import { isValidServiceName, normalizeRepositoryPath } from './policy.ts'
-import { prepareSocketDirectory } from './sockets.ts'
+import { chmodUnixSocket, prepareSocketDirectory } from './sockets.ts'
 import type {
   EgressAuditEvent,
   EgressPolicyRecord,
@@ -130,7 +130,7 @@ export async function startGatewayServer(runtime: GatewayRuntimeContext): Promis
 
   try {
     await listenServer(unixServer, socketPath)
-    await chmod(socketPath, 0o666)
+    await chmodUnixSocket(socketPath)
   } catch (error: unknown) {
     await closeAll()
     throw error
@@ -736,6 +736,10 @@ async function forwardToUpstreamHttps(
 
   await new Promise<void>((resolve) => {
     const upstreamReq = httpsRequest(requestOptions, (upstreamRes) => {
+      if (exchange.revokeIfRefused()) {
+        upstreamRes.destroy()
+        return
+      }
       const outHeaders: Record<string, string | string[]> = {}
       for (const [key, value] of Object.entries(endToEndHeaders(upstreamRes.headers))) {
         outHeaders[key] = Array.isArray(value)

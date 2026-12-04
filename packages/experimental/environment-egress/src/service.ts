@@ -320,6 +320,8 @@ export class EgressServiceImpl implements EgressService {
     if (resident === undefined) return `Resident '${residentId}' does not exist.`
     if (resident.state === 'archived') return `Resident '${residentId}' is archived.`
     if (this.ctx.get('residentControls')?.isResidentFrozen(residentId) === true) return `Resident '${residentId}' is frozen.`
+    const residentAdmission = residents.denyAdmission?.(residentId)
+    if (residentAdmission !== undefined) return residentAdmission
     const admission = this.ctx.get('workforceAdmission')?.refusal(residentId, 'thread')
     if (admission !== undefined) return admission
     const ledger = this.ctx.get('workforceCredentialGrants')
@@ -457,6 +459,10 @@ export class EgressServiceImpl implements EgressService {
           socketPath: sockets.dns,
           idleTimeoutMs: this.spec.upstreamTimeoutMs,
           ttlSeconds: this.spec.dnsTtlSeconds,
+          maxMessageBytes: this.spec.dnsMaxMessageBytes,
+          maxPendingBytes: this.spec.dnsMaxPendingBytes,
+          maxInFlightPerSocket: this.spec.dnsMaxInFlightPerSocket,
+          maxConnections: this.spec.dnsMaxConnections,
           resolve: (hostname, resolveSignal) => this.resolveDns(request.environmentId, hostname, resolveSignal),
         })
         if (signal?.aborted) throw abortError(signal)
@@ -498,8 +504,10 @@ export class EgressServiceImpl implements EgressService {
       release: async (): Promise<void> => {
         await this.serializeAttach(request.environmentId, async () => {
           await active.teardown()
-          // A later attachment of the environment already serves the same directory.
-          if (!this.attachments.has(request.environmentId)) await rm(sockets.directory, { recursive: true, force: true })
+          // A later attachment of the environment or a disposed service leaves the directory intact for running containers.
+          if (!this.disposed && !this.attachments.has(request.environmentId)) {
+            await rm(sockets.directory, { recursive: true, force: true })
+          }
         })
       },
     }
@@ -545,7 +553,7 @@ export class EgressServiceImpl implements EgressService {
     return {
       env: Object.freeze(env),
       extraHosts: Object.freeze([`${this.spec.gatewayHostname}:127.0.0.1`]),
-      mounts: Object.freeze([{ source: sockets.directory, target: this.spec.containerSocketDirectory, readOnly: false }]),
+      mounts: Object.freeze([{ source: sockets.directory, target: this.spec.containerSocketDirectory, readOnly: true }]),
       relays: Object.freeze(relays),
       release: active.release,
     }
@@ -781,13 +789,15 @@ export async function defaultDnsResolver(hostname: string, signal?: AbortSignal)
 }
 
 /**
- * Git configuration, as `GIT_CONFIG_COUNT`/`GIT_CONFIG_KEY_n`/`GIT_CONFIG_VALUE_n` environment entries, that sends
- * `https://<host>/<pathPrefix>` remotes through the gateway route of the matching git service. The entries hold no credential value. A prefixed service is
- * rewritten only at a path-segment boundary (`<pathPrefix>/` and `<pathPrefix>.git`), so a sibling such as
- * `<pathPrefix>-docs` or `<pathPrefix>anization` keeps its own URL and its public clone does not reach the gateway.
+ * Git configuration, as a single `GIT_CONFIG_PARAMETERS` environment entry (shell-single-quoted tokens parsed by
+ * git's `sq_dequote_to_argv`), that sends `https://<host>/<pathPrefix>` remotes through the gateway route of the
+ * matching git service. Using `GIT_CONFIG_PARAMETERS` rather than `GIT_CONFIG_KEY_*` keeps the rewrites intact across
+ * `scrubbedParentEnv()`, which strips variables containing `KEY`. The entry holds no credential value. A prefixed
+ * service is rewritten only at a path-segment boundary (`<pathPrefix>/` and `<pathPrefix>.git`), so a sibling such
+ * as `<pathPrefix>-docs` or `<pathPrefix>anization` keeps its own URL and its public clone does not reach the gateway.
  * @param gitServices - git remotes granted to the environment; ungranted remotes get no entry.
  * @param gatewayUrl - in-container `http://` address of the gateway relay, without a trailing slash.
- * @returns the entries, or an empty object when no git remote is granted.
+ * @returns the `GIT_CONFIG_PARAMETERS` entry, or an empty object when no git remote is granted.
  */
 export function gitConfigEnv(
   gitServices: readonly GitCredentialServiceSpec[],
@@ -806,12 +816,14 @@ export function gitConfigEnv(
       [`url.${route}/${entry.pathPrefix}.git.insteadOf`, `https://${entry.host}/${entry.pathPrefix}.git`],
     )
   }
-  const env: Record<string, string> = { GIT_CONFIG_COUNT: String(entries.length) }
-  entries.forEach(([key, value], index) => {
-    env[`GIT_CONFIG_KEY_${index}`] = key
-    env[`GIT_CONFIG_VALUE_${index}`] = value
-  })
-  return env
+  const parameters = entries
+    .map(([key, value]) => quoteGitConfigParameter(`${key}=${value}`))
+    .join(' ')
+  return { GIT_CONFIG_PARAMETERS: parameters }
+}
+
+function quoteGitConfigParameter(parameter: string): string {
+  return `'${parameter.replaceAll('\'', '\'\\\'\'')}'`
 }
 
 const POSTURE_STRICTNESS: Readonly<Record<EgressPosture, number>> = { balanced: 0, strict: 1, disabled: 2 }

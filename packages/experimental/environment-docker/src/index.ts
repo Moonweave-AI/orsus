@@ -90,6 +90,7 @@ function start(ctx: Context, config: Config, options: EnvironmentDockerPluginOpt
     dockerHost: process.env.DOCKER_HOST,
     runtimeDir: process.env.XDG_RUNTIME_DIR,
     tmpDir: tmpdir(),
+    uid: process.geteuid?.(),
   }
   const provider = new DockerEnvironmentProvider({
     spec: resolveDockerSpec(config, host),
@@ -99,10 +100,16 @@ function start(ctx: Context, config: Config, options: EnvironmentDockerPluginOpt
 
   hydrateProviderRecords(ctx.environments.list({ provider: provider.kind }), provider)
 
-  // Cordis runs the yielded disposers in reverse: the provider unregisters before its containers and sessions are released.
+  // Cordis runs yielded disposers in reverse: stop reacting to egress mounts, unregister the provider, then release containers.
   ctx.effect(function* () {
     yield () => provider.dispose()
     yield ctx.environments.registerProvider(provider)
+    if (options.egress === undefined) {
+      // Attach hydrated non-disabled containers as soon as `ctx.egress` finishes its asynchronous startup (or reloads).
+      yield ctx.inject(['egress' as string], () => {
+        provider.reattachPendingEgress()
+      }).dispose
+    }
   }, 'environment-docker.provider')
 }
 

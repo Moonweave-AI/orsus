@@ -27,6 +27,11 @@ import type {
 const HTTP_HEADER_NAME = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/
 const HTTP_METHOD_NAME = /^[A-Z]+$/
 const QUERY_PARAM_NAME = /^[A-Za-z0-9_.-]+$/
+const RESERVED_CONTAINER_SOCKET_PATHS: readonly string[] = [
+  '/workspace',
+  '/opt/cantilune',
+  '/run/cantilune-helper',
+]
 
 /** Default domain patterns allowed under `'strict'` posture (and during tainted turns). */
 export const DEFAULT_STRICT_ALLOW_DOMAINS: readonly string[] = [
@@ -81,6 +86,14 @@ export interface Config {
   containerGatewayPort: number
   /** TTL in seconds of DNS answers returned by the forwarder; kept short so answers do not outlive policy changes. */
   dnsTtlSeconds: number
+  /** Maximum byte length of one RFC 1035 DNS message accepted by the DNS stream forwarder. */
+  dnsMaxMessageBytes: number
+  /** Maximum buffered unread or outgoing bytes per DNS forwarder connection. */
+  dnsMaxPendingBytes: number
+  /** Maximum concurrent in-flight DNS queries per connection. */
+  dnsMaxInFlightPerSocket: number
+  /** Maximum concurrent connections accepted by one environment's DNS forwarder. */
+  dnsMaxConnections: number
   /** Domain patterns permitted under `'strict'` posture and during tainted turns. */
   strictAllowDomains: string[]
   /** Additional domain patterns permitted under untainted `'balanced'` posture. */
@@ -160,6 +173,10 @@ export const Config: z<ConfigInput, Config> = z.object({
   containerDnsPort: z.number().step(1).default(5353),
   containerGatewayPort: z.number().step(1).default(8123),
   dnsTtlSeconds: z.number().step(1).default(5),
+  dnsMaxMessageBytes: z.number().step(1).default(4096),
+  dnsMaxPendingBytes: z.number().step(1).default(65_536),
+  dnsMaxInFlightPerSocket: z.number().step(1).default(64),
+  dnsMaxConnections: z.number().step(1).default(64),
   strictAllowDomains: z.array(z.string()).default([...DEFAULT_STRICT_ALLOW_DOMAINS]),
   balancedAllowDomains: z.array(z.string()).default([...DEFAULT_BALANCED_ALLOW_DOMAINS]),
   balancedWriteDomains: z.array(z.string()).default([]),
@@ -187,6 +204,10 @@ export const CONFIG_KEYS: readonly string[] = [
   'containerDnsPort',
   'containerGatewayPort',
   'dnsTtlSeconds',
+  'dnsMaxMessageBytes',
+  'dnsMaxPendingBytes',
+  'dnsMaxInFlightPerSocket',
+  'dnsMaxConnections',
   'strictAllowDomains',
   'balancedAllowDomains',
   'balancedWriteDomains',
@@ -410,14 +431,25 @@ export function resolveEgressSpec(config: Config, host: EgressHostFacts): Egress
   const unknownKey = Object.keys(config).find(key => !CONFIG_KEYS.includes(key))
   if (unknownKey !== undefined) fail(`unknown config key "${unknownKey}"`)
 
+  const defaultDirName = host.runtimeDir !== undefined || host.uid === undefined
+    ? 'cantilune-egress'
+    : `cantilune-egress-${host.uid}`
   const socketRoot = config.socketRoot !== ''
     ? absolutePath('socketRoot', config.socketRoot)
-    : absolutePath('socketRoot', join(host.runtimeDir ?? host.tmpDir, 'cantilune-egress'))
+    : absolutePath('socketRoot', join(host.runtimeDir ?? host.tmpDir, defaultDirName))
   const longestSocketPath = Buffer.byteLength(environmentSocketPaths(socketRoot, 'x'.repeat(256)).gateway)
   if (longestSocketPath > MAX_UNIX_SOCKET_PATH_BYTES) {
     fail(`\`socketRoot\` is too long: gateway Unix socket paths would take ${longestSocketPath} bytes, above the ${MAX_UNIX_SOCKET_PATH_BYTES}-byte limit`)
   }
   const containerSocketDirectory = absolutePath('containerSocketDirectory', config.containerSocketDirectory)
+  const collision = RESERVED_CONTAINER_SOCKET_PATHS.find(
+    reserved => containerSocketDirectory === reserved
+      || containerSocketDirectory.startsWith(`${reserved}/`)
+      || reserved.startsWith(`${containerSocketDirectory}/`),
+  )
+  if (collision !== undefined) {
+    fail(`\`containerSocketDirectory\` must not collide with reserved path ${collision}`)
+  }
 
   const gatewayHostname = normalizeHostname(config.gatewayHostname)
   if (gatewayHostname === undefined || isIP(gatewayHostname) !== 0) {
@@ -431,6 +463,13 @@ export function resolveEgressSpec(config: Config, host: EgressHostFacts): Egress
     fail('`containerProxyPort`, `containerDnsPort`, and `containerGatewayPort` must be distinct')
   }
   const dnsTtlSeconds = integer('dnsTtlSeconds', config.dnsTtlSeconds, 0, 3600)
+  const dnsMaxMessageBytes = integer('dnsMaxMessageBytes', config.dnsMaxMessageBytes, 64, 65_535)
+  const dnsMaxPendingBytes = integer('dnsMaxPendingBytes', config.dnsMaxPendingBytes, 64, 4 * 1024 * 1024)
+  if (dnsMaxPendingBytes < dnsMaxMessageBytes + 2) {
+    fail('`dnsMaxPendingBytes` must be at least `dnsMaxMessageBytes` + 2')
+  }
+  const dnsMaxInFlightPerSocket = integer('dnsMaxInFlightPerSocket', config.dnsMaxInFlightPerSocket, 1, 1024)
+  const dnsMaxConnections = integer('dnsMaxConnections', config.dnsMaxConnections, 1, 4096)
 
   if (config.allowedPorts.length === 0) fail('`allowedPorts` must list at least one TCP port')
   const portSet = new Set<number>()
@@ -484,6 +523,10 @@ export function resolveEgressSpec(config: Config, host: EgressHostFacts): Egress
     containerDnsPort,
     containerGatewayPort,
     dnsTtlSeconds,
+    dnsMaxMessageBytes,
+    dnsMaxPendingBytes,
+    dnsMaxInFlightPerSocket,
+    dnsMaxConnections,
     strictAllowDomains,
     balancedAllowDomains,
     balancedWriteDomains,
