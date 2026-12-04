@@ -5,7 +5,8 @@
  * summary, and deliveries from `present`; never from presentation data or
  * the closing prose.
  */
-import { AttachmentId, type ImageAttachmentRef, type ImageMediaType } from '@moonweaveai/dsh-attachment'
+import type { AttachmentId, ImageAttachmentRef, ImageMediaType } from '@moonweaveai/dsh-attachment'
+import { brandString } from '@moonweaveai/dsh-brand'
 import { isAbsoluteWorkspacePath } from '@moonweaveai/dsh-util-workspace-path'
 import { isAppendSurfaceEvent } from '@moonweaveai/dsh-session/surface'
 import type { TurnTailOwnerProps } from '@moonweaveai/dsh-client-ui-chat/client'
@@ -158,7 +159,7 @@ function metaImages(meta: unknown): ImageAttachmentRef[] {
     if (typeof attachmentId !== 'string' || typeof mediaType !== 'string' || !isImageMediaType(mediaType)) continue
     if (typeof bytes !== 'number' || typeof width !== 'number' || typeof height !== 'number') continue
     images.push({
-      attachmentId: AttachmentId(attachmentId),
+      attachmentId: brandString<AttachmentId>(attachmentId),
       mediaType,
       bytes,
       width,

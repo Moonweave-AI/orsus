@@ -4280,6 +4280,9 @@ importers:
       '@moonweaveai/dsh-attachment':
         specifier: workspace:*
         version: link:../../attachment/attachment
+      '@moonweaveai/dsh-brand':
+        specifier: workspace:*
+        version: link:../../util/brand
       '@moonweaveai/dsh-client-connection':
         specifier: workspace:*
         version: link:../connection
