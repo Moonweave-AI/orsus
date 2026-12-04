@@ -7,6 +7,7 @@ import type { WorkspaceStore } from '@moonweaveai/dsh-experimental-client-worksp
 import type { Outcome } from '../src/client/controller.ts'
 import { en } from '../src/client/locales.ts'
 import { AgentsSettings, CredentialsSettings, WorkspaceSettings } from '../src/client/Settings.tsx'
+import { sectionFromForm } from '../src/client/EnvironmentSettings.tsx'
 import { SettingsController, type SettingsModel } from '../src/client/settings-controller.ts'
 import { EntityId } from '@moonweaveai/dsh-experimental-workspace-domain/types'
 import type { AllowanceEntity, CredentialEntity } from '../src/client/types.ts'
@@ -40,7 +41,7 @@ function mount(value: SettingsModel, overrides: Record<string, unknown> = {}, se
     reload: vi.fn(), addCredential: vi.fn(async () => ok), rotateCredential: vi.fn(async () => ok),
     deleteCredential: vi.fn(async () => ok), setAutonomy: vi.fn(async () => ok),
     setDefaultAutonomy: vi.fn(async () => ok), revokeAllowance: vi.fn(async () => ok),
-    restoreAgent: vi.fn(async () => ok), retireAgent: vi.fn(async () => ok),
+    restoreAgent: vi.fn(async () => ok), setAgentEnvironment: vi.fn(async () => ok), retireAgent: vi.fn(async () => ok),
     renameSpace: vi.fn(async () => ok), deleteSpace: vi.fn(async () => ok),
     inviteMember: vi.fn(async () => ok), removeMember: vi.fn(async () => ok),
     setMemberRole: vi.fn(async () => ok), createAgent: vi.fn(async () => ok),
@@ -75,6 +76,38 @@ describe('Settings page', () => {
     fireEvent.click(screen.getAllByRole('button', { name: en.revoke })[0]!)
     await waitFor(() => { expect(commands.revokeAllowance).toHaveBeenCalledWith('g1') })
     expect(screen.getByText(/ghost-agent.*Until the session ends/)).toBeTruthy()
+  })
+  it('requests an environment amendment from the mode menu and the details dialog', async () => {
+    const commands = mount(model({ agents: [
+      { id: 'a1', name: 'Atlas', autonomy: null },
+      { id: 'a2', name: 'Quill', autonomy: null, environment: { mode: 'own', request: { provider: 'docker', resources: { cpus: 2 }, network: { posture: 'strict' } } } },
+    ] }))
+    fireEvent.click(screen.getByRole('button', { name: 'Environment for Atlas' }))
+    fireEvent.click(screen.getByRole('option', { name: en.environmentModeProject }))
+    await waitFor(() => { expect(commands.setAgentEnvironment).toHaveBeenCalledWith('a1', { mode: 'project' }) })
+    fireEvent.click(screen.getByRole('button', { name: 'Environment for Quill' }))
+    fireEvent.click(screen.getByRole('option', { name: en.environmentModeNone }))
+    await waitFor(() => { expect(commands.setAgentEnvironment).toHaveBeenCalledWith('a2', null) })
+    fireEvent.click(screen.getByRole('button', { name: en.environmentDetails }))
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).getByText(en.environmentApprovalHint)).toBeTruthy()
+    fireEvent.change(within(dialog).getByLabelText(en.environmentMemory), { target: { value: '4096' } })
+    fireEvent.click(within(dialog).getByText(en.environmentPostureDisabled))
+    fireEvent.click(within(dialog).getByRole('button', { name: en.environmentRequestChange }))
+    await waitFor(() => {
+      expect(commands.setAgentEnvironment).toHaveBeenCalledWith('a2', {
+        mode: 'own', request: { provider: 'docker', resources: { cpus: 2, memoryMiB: 4096 }, network: { posture: 'disabled' } },
+      })
+    })
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+  it('builds the amendment section from form fields and omits blanks', () => {
+    const blank = { provider: ' ', image: '', cpus: '', memoryMiB: 'x', gpus: '', idle: '', destroy: '', posture: '' } as const
+    expect(sectionFromForm('host', blank)).toEqual({ mode: 'host' })
+    expect(sectionFromForm('own', { ...blank, provider: 'docker', image: 'img@sha256:1', cpus: '1.5', gpus: '0', idle: '10', destroy: '7', posture: 'balanced' })).toEqual({
+      mode: 'own',
+      request: { provider: 'docker', image: 'img@sha256:1', resources: { cpus: 1.5, gpus: 0 }, network: { posture: 'balanced' }, idleSuspendMinutes: 10, destroyAfterDays: 7 },
+    })
   })
   it('shows the empty views of agents and allowances', () => {
     mount(model({ agents: [], allowances: [] }))
@@ -198,14 +231,14 @@ describe('SettingsController', () => {
   }
   const ready = () => ({
     credential: view('ready', [credential()]), allowance: view('ready', [allowance(), allowance({ id: 'g3', status: 'revoked' })]),
-    person: view('ready', [{ id: 'a1', kind: 'agent', status: 'active', name: 'Atlas', autonomy: 'ask' }, { id: 'a2', kind: 'agent', status: 'active', name: 'Quill' }, { id: 'h', kind: 'human', status: 'active', name: 'Me' }]),
+    person: view('ready', [{ id: 'a1', kind: 'agent', status: 'active', name: 'Atlas', autonomy: 'ask', environment: { mode: 'host' } }, { id: 'a2', kind: 'agent', status: 'active', name: 'Quill' }, { id: 'h', kind: 'human', status: 'active', name: 'Me' }]),
     plugin: view('ready', [{ id: 'web', name: 'Web search' }]),
   })
   it('reads active allowances, agents with their override, and plugin names', () => {
     const { store } = fake(ready())
     const state = new SettingsController(store).source.getSnapshot()
     expect(state.allowances.map(item => item.id)).toEqual(['g1'])
-    expect(state.agents).toEqual([{ id: 'a1', name: 'Atlas', autonomy: 'ask' }, { id: 'a2', name: 'Quill', autonomy: null }])
+    expect(state.agents).toEqual([{ id: 'a1', name: 'Atlas', autonomy: 'ask', environment: { mode: 'host' } }, { id: 'a2', name: 'Quill', autonomy: null }])
     expect(state.plugins.get('web')).toBe('Web search')
   })
   it('reports loading and error, loads and reloads, and keeps one model', () => {
@@ -231,10 +264,11 @@ describe('SettingsController', () => {
     await controller.deleteCredential('c1', true)
     await controller.setAutonomy('a1', null)
     await controller.setDefaultAutonomy('full')
+    await controller.setAgentEnvironment('a1', { mode: 'own' })
     await controller.revokeAllowance('g1')
     expect(act.mock.calls).toEqual([
       ['createCredential', { name: 'cred:a', provider: 'A' }], ['rotateCredential', { id: 'c1' }], ['deleteCredential', { id: 'c1' }, { force: true }],
-      ['setAutonomy', { agent: 'a1', autonomy: null }], ['setDefaultAutonomy', { autonomy: 'full' }], ['revokeAllowance', { id: 'g1' }],
+      ['setAutonomy', { agent: 'a1', autonomy: null }], ['setDefaultAutonomy', { autonomy: 'full' }], ['setAgentEnvironment', { agent: 'a1', environment: { mode: 'own' } }], ['revokeAllowance', { id: 'g1' }],
     ])
   })
   it('resolves the active space via getActiveSpaceId instead of always picking items[0]', () => {

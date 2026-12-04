@@ -154,6 +154,25 @@ export interface MarketClient {
   search(query: string): Promise<readonly MarketSearchEntry[]>
 }
 
+/** How an agent obtains its environment; mirrors the charter `environment` section modes. */
+export type EnvironmentMode = 'own' | 'project' | 'host' | 'ephemeral'
+
+/** Network posture of an environment. */
+export type EnvironmentPosture = 'balanced' | 'strict' | 'disabled'
+
+/** The charter `environment` section as the Host projects it on an agent. */
+export type EnvironmentSection = {
+  readonly mode: EnvironmentMode
+  readonly request?: {
+    readonly provider?: string
+    readonly image?: string
+    readonly resources?: { readonly cpus?: number; readonly memoryMiB?: number; readonly gpus?: number }
+    readonly network?: { readonly posture: EnvironmentPosture }
+    readonly idleSuspendMinutes?: number
+    readonly destroyAfterDays?: number
+  }
+}
+
 declare module '@moonweaveai/dsh-experimental-client-workspace-store/client' {
   interface WorkspaceKinds {
     /** Credential references. */

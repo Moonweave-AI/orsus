@@ -10,7 +10,7 @@ import type { ActionClass, AutonomyLevel, CharterDraft } from './types.ts'
  * Charter fields that change what a resident may do. An amendment that changes
  * one needs an approval from a human with editor rights on the persona page.
  */
-export const PROTECTED_FIELDS = ['autonomy', 'budget', 'scopes', 'escalation', 'capabilities'] as const
+export const PROTECTED_FIELDS = ['autonomy', 'budget', 'scopes', 'escalation', 'capabilities', 'environment'] as const
 
 /** One of {@link PROTECTED_FIELDS}. */
 export type ProtectedField = (typeof PROTECTED_FIELDS)[number]
@@ -18,14 +18,14 @@ export type ProtectedField = (typeof PROTECTED_FIELDS)[number]
 /** Every field of a charter draft, in declaration order. */
 export const CHARTER_FIELDS = [
   'role', 'purpose', 'domains', 'accountabilities', 'duties', 'autonomy', 'budget', 'scopes', 'escalation',
-  'quietHours', 'presetId', 'personaPage', 'kpis', 'capabilities',
+  'quietHours', 'presetId', 'personaPage', 'kpis', 'capabilities', 'environment',
 ] as const satisfies readonly (keyof CharterDraft)[]
 
 /** Compile-time assertion that {@link CHARTER_FIELDS} covers every property of {@link CharterDraft}. */
 const _EXHAUSTIVE_CHARTER_FIELDS: Record<keyof CharterDraft, true> = {
   role: true, purpose: true, domains: true, accountabilities: true, duties: true,
   autonomy: true, budget: true, scopes: true, escalation: true, quietHours: true,
-  presetId: true, personaPage: true, kpis: true, capabilities: true,
+  presetId: true, personaPage: true, kpis: true, capabilities: true, environment: true,
 }
 void _EXHAUSTIVE_CHARTER_FIELDS
 

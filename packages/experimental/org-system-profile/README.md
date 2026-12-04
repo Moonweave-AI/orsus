@@ -64,6 +64,7 @@ A bundle patch carries no per-user values, so the bundle reads these variables w
 | `org`, `workforce` | [`org`](../org/README.md), [`workforce`](../workforce/README.md) | Circles and roles; admission, credential grants, and access revocation over stored lifecycle records. |
 | `duty` | [`duty`](../duty/README.md) | Event admission for residents. Heartbeat every 60 minutes, at most 100 activations a day across residents, 2 open threads per resident, 14 digest-only days. |
 | `objectives` | [`objectives`](../objectives/README.md) | Shared objectives. |
+| `environment`, `environment-binding` | [`environment`](../environment/README.md) | Agent environments, and a default `host` binding for every Agent with a logged `environment/bound` event. Residents opt into `own` or `project` environments through the charter. |
 | `automations` | [`automations`](../automations/README.md) | Rules with no allowed HTTP host. |
 | `budget`, `agent-bus`, `space-chat` | [`budget`](../budget/README.md), [`agent-bus`](../agent-bus/README.md), [`space-chat`](../space-chat/README.md) | Spend ledger and breaker with account backfill for existing residents (5 USD a day unless the charter sets a limit), bounded resident messaging (6 hops, 30 messages an hour per pair), and Space channels. |
 | `watchdog` | [`watchdog`](../watchdog/README.md) | Host side of the independent monitor; off without `DSH_WATCHDOG_TOKEN`. |

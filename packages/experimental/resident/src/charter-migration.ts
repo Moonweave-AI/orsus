@@ -56,10 +56,11 @@ export const residentCharterMigration = {
 } satisfies Migration
 
 /**
- * Upgrade v2 or v3 storage. Charter revisions stay as stored: an absent `role` or `pluginPermissions`
- * keeps its meaning under the current schema.
+ * Upgrade v2, v3, or v4 storage. Charter revisions stay as stored: an absent `role`, `pluginPermissions`, or
+ * `environment` keeps its meaning under the current schema. Version 5 exists so that a binary without the
+ * charter `environment` section refuses the store instead of stripping the section on its next amendment.
  */
-function lifecycleMigration(fromVersion: 2 | 3): Migration {
+function lifecycleMigration(fromVersion: 2 | 3 | 4): Migration {
   return {
     fromVersion,
     prepare(snapshot) {
@@ -71,12 +72,12 @@ function lifecycleMigration(fromVersion: 2 | 3): Migration {
 }
 
 /**
- * Open current Resident storage or upgrade its exact v1, v2, or v3 predecessor.
+ * Open current Resident storage or upgrade its exact v1, v2, v3, or v4 predecessor.
  * @param facility - configured Resident storage owner.
  * @returns the open current domain, after any migration is committed.
  */
 export async function openResidentDomain(facility: DomainFacility): Promise<Domain<typeof residentDomainSpec>> {
-  for (const migration of [lifecycleMigration(3), lifecycleMigration(2)]) {
+  for (const migration of [lifecycleMigration(4), lifecycleMigration(3), lifecycleMigration(2)]) {
     try {
       return await facility.open(residentDomainSpec, migration)
     } catch (error) {

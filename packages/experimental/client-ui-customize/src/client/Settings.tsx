@@ -10,7 +10,8 @@ import type { SnapshotSelectorHook } from '@moonweaveai/dsh-client-ui-slots'
 import type { Outcome } from './controller.ts'
 import type { CustomizeKey, CustomizeT } from './locales.ts'
 import type { MemberRow, SettingsController, SettingsModel } from './settings-controller.ts'
-import type { CredentialEntity, ModelOption } from './types.ts'
+import type { CredentialEntity, EnvironmentSection, ModelOption } from './types.ts'
+import { EnvironmentSettingsSection } from './EnvironmentSettings.tsx'
 import css from './Settings.module.css'
 
 const {
@@ -65,12 +66,13 @@ function capabilityLabel(t: CustomizeT, capability: string): string {
 }
 
 function AgentsSection({
-  t, model, onDefaultAutonomy, onAutonomy, onRevoke, onRestore,
+  t, model, onDefaultAutonomy, onAutonomy, onEnvironment, onRevoke, onRestore,
 }: {
   readonly t: CustomizeT
   readonly model: SettingsModel
   readonly onDefaultAutonomy: (autonomy: 'ask' | 'auto' | 'full') => void
   readonly onAutonomy: (agent: string, autonomy: 'ask' | 'auto' | 'full' | null) => void
+  readonly onEnvironment: (agent: string, environment: EnvironmentSection | null) => void
   readonly onRevoke: (id: string) => void
   readonly onRestore: (id: string) => void
 }): ReactNode {
@@ -106,6 +108,7 @@ function AgentsSection({
           />
         </SettingCard>
       </SettingSection>
+      <EnvironmentSettingsSection t={t} model={model} onChange={onEnvironment} />
       <SettingSection title={t('perAgent')} description={t('defaultFollowsTheWorkspaceSetting')}>
         {model.agents.length === 0 ? <p className={css.muted}>{t('noActiveAgents')}</p> : (
           <SettingCard>
@@ -569,6 +572,7 @@ export function AgentsSettings({ t, useModel, commands }: SettingsProps): ReactN
       <Frame t={t} model={model} commands={commands}>
         <AgentsSection t={t} model={model} onDefaultAutonomy={updateDefault}
           onAutonomy={(agent, autonomy) => { void report.run(commands.setAutonomy(agent, autonomy), t('updated')) }}
+          onEnvironment={(agent, environment) => { void report.run(commands.setAgentEnvironment(agent, environment), t('environmentRequested')) }}
           onRevoke={(id) => { void report.run(commands.revokeAllowance(id), t('revoked')) }}
           onRestore={(id) => { void report.run(commands.restoreAgent(id), t('agentRestored')) }} />
       </Frame>

@@ -16,6 +16,7 @@ import { installModelSelection, type Agent, type AgentHandle, type AgentOptions,
 // Type-only: `ctx.get('agentDefaultModel')` and `ctx.get('agentPresets')` resolve when composed.
 import type {} from '@moonweaveai/dsh-agent-default-model'
 import type {} from '@moonweaveai/dsh-agent-preset-registry'
+import type {} from '@moonweaveai/dsh-experimental-environment'
 import { SessionId, type Session, type SessionUseAuthority } from '@moonweaveai/dsh-session'
 import type { LlmCallConfig } from '@moonweaveai/dsh-llm'
 import type {} from '@moonweaveai/dsh-skill'
@@ -25,6 +26,7 @@ import { SessionPersistenceNotFoundError } from '@moonweaveai/dsh-session-persis
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import { MAX_CLOCK_DELAY_MS } from '@moonweaveai/dsh-util-time'
 import type { Clock, TimerHandle } from '@moonweaveai/dsh-util-time'
+import { bindResidentEnvironment } from './environment-binding.ts'
 import { registerResidentIdentity } from './context.ts'
 import type { ResidentDisplayNameResolver, ResidentIdentityMessageReader, ResidentRoleTitleSource } from './context.ts'
 import { THREAD_FREEZE_CANCEL_REASON } from './controls.ts'
@@ -148,7 +150,7 @@ export class ResidentThreads {
       if (thread !== undefined && thread.kind !== 'triage' && !this.extractionAgents.has(agent)) {
         this.ensureIdentity(agent, thread.residentId)
         if (!this.ownedAgents.has(agent) && (thread.kind === 'main' || thread.kind === 'work')) {
-          const binding = await this.bindCharter(agent.ctx, thread.residentId, false, agent.session)
+          const binding = await this.bindCharter(agent.ctx, thread.residentId, false, agent)
           // oxlint-disable-next-line typescript/no-unnecessary-condition -- close() can run during the await.
           if (this.disposed) binding.dispose()
           else this.resumedCharters.set(agent, binding.dispose)
@@ -590,7 +592,7 @@ export class ResidentThreads {
 
   private mountPreset(residentId: ResidentId): AgentSetup {
     return async (agentCtx, agent) => {
-      await this.bindCharter(agentCtx, residentId, true, agent.session)
+      await this.bindCharter(agentCtx, residentId, true, agent)
       return { commit: () => {
         this.activeResident(residentId)
         this.ownedAgents.add(agent)
@@ -599,8 +601,9 @@ export class ResidentThreads {
   }
 
   private async bindCharter(
-    ctx: Context, residentId: ResidentId, mountDefault: boolean, session: Session,
+    ctx: Context, residentId: ResidentId, mountDefault: boolean, agent: Agent,
   ): Promise<{ dispose: () => void }> {
+    const session = agent.session
     const hostCtx = this.options.ctx
     let attached = true
     const charter = (): ResidentView['charter'] => this.activeResident(residentId).charter
@@ -625,6 +628,9 @@ export class ResidentThreads {
       return result
     }
     await refresh()
+    const removeEnvironmentWatch = await bindResidentEnvironment({
+      ctx: hostCtx, agent, residentId, charter, resident: id => this.options.resident(id), attached: () => attached && !this.disposed,
+    })
     let observedCharterModel = this.options.resident(residentId)?.charter.capabilities?.model
     let charterModelOverrodeSeq = -1
     const syncCharterModelEpoch = (): string | undefined => {
@@ -702,6 +708,7 @@ export class ResidentThreads {
     })
     return { dispose() {
       attached = false
+      removeEnvironmentWatch()
       removeGuard()
       removeSkills?.()
       removeAssembly()

@@ -7,6 +7,7 @@
 
 export type { ResidentThreadRecord } from './threads-types.ts'
 
+import type { EnvironmentBindingSection } from '@moonweaveai/dsh-experimental-environment/types'
 import type { Branded } from '@moonweaveai/dsh-brand'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
 
@@ -268,6 +269,11 @@ export interface Charter {
   readonly presetId: PresetId
   readonly personaPage: PageRef
   readonly kpis: readonly KpiBinding[]
+  /**
+   * Environment the resident's tools run in. Absent keeps the resident in the Host world. A change is a protected
+   * amendment: host mode, wider egress, GPUs, and host mounts need a human approval.
+   */
+  readonly environment?: EnvironmentBindingSection | undefined
 }
 
 /** Charter content supplied by a caller; the registry assigns the resident id and the revision. */

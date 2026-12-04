@@ -17,7 +17,7 @@ describe('changedFields', () => {
   })
 
   it('knows every charter field', () => {
-    expect(new Set(CHARTER_FIELDS)).toEqual(new Set(Object.keys(charterDraft({ capabilities: { model: 'test/model', systemPrompt: 'Use evidence.', skills: [], mcpServers: [], plugins: [] } }))))
+    expect(new Set(CHARTER_FIELDS)).toEqual(new Set(Object.keys(charterDraft({ capabilities: { model: 'test/model', systemPrompt: 'Use evidence.', skills: [], mcpServers: [], plugins: [] }, environment: { mode: 'own' } }))))
   })
 })
 
@@ -25,7 +25,8 @@ describe('protectedAmong', () => {
   it('keeps the protected fields among the changed ones', () => {
     expect(protectedAmong(['purpose', 'budget', 'duties', 'scopes'])).toEqual(['budget', 'scopes'])
     expect(protectedAmong(['purpose'])).toEqual([])
-    expect([...PROTECTED_FIELDS]).toEqual(['autonomy', 'budget', 'scopes', 'escalation', 'capabilities'])
+    expect(protectedAmong(['environment', 'kpis'])).toEqual(['environment'])
+    expect([...PROTECTED_FIELDS]).toEqual(['autonomy', 'budget', 'scopes', 'escalation', 'capabilities', 'environment'])
   })
 })
 

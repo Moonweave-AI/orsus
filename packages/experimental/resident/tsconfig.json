@@ -74,8 +74,17 @@
     {
       "path": "../../credentials/credentials"
     },
-    { "path": "../../sandbox/sandbox" },
-    { "path": "../../sandbox/sandbox-policy" },
-    { "path": "../../util/home-paths" }
+    {
+      "path": "../../sandbox/sandbox"
+    },
+    {
+      "path": "../../sandbox/sandbox-policy"
+    },
+    {
+      "path": "../../util/home-paths"
+    },
+    {
+      "path": "../environment"
+    }
   ]
 }
