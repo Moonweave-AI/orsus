@@ -1,0 +1,28 @@
+# Bilingual-pair consistency record for media.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/subsystems/media.md
+/media-generation:
+  en: 6bb10ffdf1593dbc
+  zh: b57befbb7f6bf64e
+/media-generation/operations-and-provider-contract:
+  en: 6fd3b11778250ef8
+  zh: fe2f2fc396d33af9
+/media-generation/resolution:
+  en: 5e54f2f642e8c386
+  zh: 902ba832659b5d02
+/media-generation/call-order:
+  en: 49b7a781133bb0fc
+  zh: 88680d4d3057e814
+/media-generation/records-and-storage-domain:
+  en: 4db4b98f06ccd399
+  zh: c27865577e04075d
+/media-generation/tools:
+  en: 4190357d824029b5
+  zh: 39478ea02c41f8fa
+/media-generation/gallery-card:
+  en: 6639064dade008ff
+  zh: 9e9bdf9d420dbc3e
+/media-generation/error-codes:
+  en: bce9bbb3abf08af1
+  zh: 7e703447ec6088d5

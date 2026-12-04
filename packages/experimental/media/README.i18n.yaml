@@ -1,0 +1,61 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/media/README.md
+/:
+  en: bcd5a62cb56a695a
+  zh: a00a1d13237d95b3
+/moonweaveai-dsh-experimental-media:
+  en: b3d19ca1023f67f2
+  zh: fc4e7e26458d685d
+/moonweaveai-dsh-experimental-media/summary:
+  en: 3a0d9416a5412a81
+  zh: cff02de8b6378bd9
+/moonweaveai-dsh-experimental-media/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 681d42329c5b9ef6
+/moonweaveai-dsh-experimental-media/use-this-package:
+  en: bbff250eba0f1b89
+  zh: 0a618f05cc88ee2b
+/moonweaveai-dsh-experimental-media/use-this-package/when-to-choose-it:
+  en: d4525bb7f5e63e9a
+  zh: 540fb618b86d71c3
+/moonweaveai-dsh-experimental-media/use-this-package/minimal-configuration:
+  en: e5e9e5cdb807381f
+  zh: d571f8f1874fddfc
+/moonweaveai-dsh-experimental-media/use-this-package/service:
+  en: 70d5a09f667b7c6b
+  zh: 199079956265c707
+/moonweaveai-dsh-experimental-media/use-this-package/writing-a-provider:
+  en: 2d83d57a63c4d328
+  zh: f9465f618b691211
+/moonweaveai-dsh-experimental-media/use-this-package/test-provider:
+  en: 614cfa4415860bbe
+  zh: c018c713c02208d5
+/moonweaveai-dsh-experimental-media/understand-the-implementation:
+  en: 08f048088c31bab1
+  zh: ccc9f551eee25c87
+/moonweaveai-dsh-experimental-media/further-exploration:
+  en: 2482acfff3d4b091
+  zh: e8903e432545ba19
+/moonweaveai-dsh-experimental-media/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-dsh-experimental-media/model-experience/media-tools:
+  en: 1e23cfddb2f25475
+  zh: c68c2bc0e73088f4
+/moonweaveai-dsh-experimental-media/model-experience/media-tools/what-the-model-sees:
+  en: 9906f5b16c8328a9
+  zh: 1a604a8fa5a36fcb
+/moonweaveai-dsh-experimental-media/model-experience/media-tools/token-effect:
+  en: 66384b6de2081886
+  zh: 426d157cd269024e
+/moonweaveai-dsh-experimental-media/model-experience/media-tools/kv-cache-effect:
+  en: 5b8571fff66ea7a2
+  zh: 69044202f7d6cd56
+/moonweaveai-dsh-experimental-media/known-limitations-and-deferred-work:
+  en: 892fb9d42e407ac1
+  zh: 95368815bb7d64cb
+/moonweaveai-dsh-experimental-media/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: 1499f90e25f08424

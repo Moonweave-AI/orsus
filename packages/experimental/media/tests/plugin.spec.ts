@@ -1,0 +1,94 @@
+import { describe, expect, it } from 'vitest'
+import { Context } from '@moonweaveai/cordis'
+import { mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
+import type { AutonomyService } from '@moonweaveai/dsh-experimental-autonomy'
+import type { ToolDefinition } from '@moonweaveai/dsh-tools'
+import {
+  Config, MEDIA_ACTION_CLASS, MEDIA_TOOL_NAMES, apply, createMediaPlugin, inject, name, type MediaPluginOptions,
+} from '../src/index.ts'
+import { createReplayProvider, Config as ReplayConfig } from '../src/replay.ts'
+import { MemoryAttachments } from './support.ts'
+
+interface Registered {
+  readonly tools: ToolDefinition[]
+  readonly attested: { name: string; plugin: string; effect: unknown }[]
+  readonly unregistered: string[]
+}
+
+async function mount(
+  config: Parameters<typeof Config>[0],
+  options?: MediaPluginOptions,
+): Promise<{ ctx: Context; registered: Registered }> {
+  const ctx = new Context()
+  await mountMemoryStorageDomain(ctx)
+  new MemoryAttachments(ctx)
+  const registered: Registered = { tools: [], attested: [], unregistered: [] }
+  ctx.provide('tools', {
+    register: (tool: ToolDefinition) => { registered.tools.push(tool); return () => { registered.unregistered.push(tool.name) } },
+    attestEffect: (tool: ToolDefinition, attestation: { plugin: string; effect: unknown }) => {
+      registered.attested.push({ name: tool.name, plugin: attestation.plugin, effect: attestation.effect })
+      return () => undefined
+    },
+  })
+  const settings = Config(config)
+  if (options === undefined) await apply(ctx, settings)
+  else await createMediaPlugin(options).apply(ctx, settings)
+  return { ctx, registered }
+}
+
+describe('media plugin', () => {
+  it('declares its identity and the explicit action-class fallback', () => {
+    expect(name).toBe('media')
+    expect(inject).toEqual(['storageDomain', 'attachments', 'tools'])
+    expect(MEDIA_ACTION_CLASS).toBe('spend')
+    expect(createMediaPlugin({ clock: { now: () => new Date(0) }, newId: () => 'x' })).toMatchObject({ name, inject, Config })
+  })
+
+  it('is a load error when no provider is configured', async () => {
+    await expect(mount({ provider: ' ' })).rejects.toThrow('`provider` is required')
+    await expect(mount({ provider: 'x', refuseNamedPersons: [''] })).rejects.toThrow('empty name')
+  })
+
+  it('provides ctx.media, registers three write tools, and tears down', async () => {
+    const { ctx, registered } = await mount({ provider: 'replay' })
+    expect(registered.tools.map(tool => tool.name)).toEqual([...MEDIA_TOOL_NAMES])
+    expect(registered.attested.map(entry => entry.effect)).toEqual(['write', 'write', 'write'])
+    expect(registered.attested[0]?.plugin).toBe('@moonweaveai/dsh-experimental-media')
+    ctx.media.registerProvider(createReplayProvider(ReplayConfig({})))
+    const result = await ctx.media.generateImage({ prompt: 'p' }, { signal: new AbortController().signal })
+    expect(result.jobId).toMatch(/^media-[0-9a-f-]{36}$/u)
+    await ctx.fiber.dispose()
+    expect(ctx.get('media')).toBeUndefined()
+    expect(registered.unregistered.sort()).toEqual([...MEDIA_TOOL_NAMES].sort())
+  })
+
+  it('takes its clock and ids from createMediaPlugin options', async () => {
+    const { ctx } = await mount({ provider: 'replay' }, { clock: { now: () => new Date(5) }, newId: () => 'fixed' })
+    ctx.media.registerProvider(createReplayProvider(ReplayConfig({})))
+    const result = await ctx.media.generateImage({ prompt: 'p' }, { signal: new AbortController().signal })
+    expect(result.jobId).toBe('media-fixed')
+    expect(ctx.media.job(result.jobId)?.at).toBe(5)
+  })
+
+  it('declares every tool as the spend class when autonomy is mounted, and withdraws them', async () => {
+    const declared: { tool: string; actionClass: string }[] = []
+    const withdrawn: string[] = []
+    const unused = (): never => { throw new Error('unused autonomy method') }
+    const autonomy: AutonomyService = {
+      declare: (tool, actionClass) => { declared.push({ tool, actionClass }); return () => { withdrawn.push(tool) } },
+      registerClassifier: unused, registerWriteScope: unused, registerInbox: unused, classify: unused, approvalScopes: unused,
+      turnToken: () => undefined, bindTurn: () => false, noteInput: () => false, evaluate: unused, inbox: () => undefined,
+      requestMemoryConfirmation: unused, registerMemoryConfirmation: unused, turnUntrusted: () => false, turnInputTrust: unused,
+    }
+    const ctx = new Context()
+    await mountMemoryStorageDomain(ctx)
+    new MemoryAttachments(ctx)
+    ctx.provide('autonomy', autonomy)
+    ctx.provide('tools', { register: () => () => undefined, attestEffect: () => () => undefined })
+    await apply(ctx, Config({ provider: 'replay' }))
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(declared).toEqual(MEDIA_TOOL_NAMES.map(tool => ({ tool, actionClass: 'spend' })))
+    await ctx.fiber.dispose()
+    expect(withdrawn.sort()).toEqual([...MEDIA_TOOL_NAMES].sort())
+  })
+})
