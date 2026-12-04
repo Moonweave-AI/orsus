@@ -997,6 +997,11 @@
    "date": "2026-12-03",
    "event": "owner-answer",
    "detail": "D10: no Figma Dev seats; design pack uses Penpot only"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "owner-answer",
+   "detail": "D1: $200 per month (split recordings 50, trial and drill 40, pack trials 30, benchmarks 80); D9: OpenAI; root .env with keys does not exist yet, so paid runs wait for it"
   }
  ]
 }

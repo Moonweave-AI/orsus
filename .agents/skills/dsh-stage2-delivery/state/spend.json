@@ -1,0 +1,6 @@
+{
+ "month": "2026-12",
+ "capUsd": 200,
+ "subCapsUsd": {"recordings": 50, "trialAndDrill": 40, "packTrials": 30, "benchmarks": 80},
+ "entries": []
+}
