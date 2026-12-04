@@ -259,6 +259,8 @@ flowchart LR
   svc_imapCaldavTransports["ctx.imapCaldavTransports<br/>IMAP, SMTP and CalDAV transports"]
   pkg_evidence["evidence"]
   svc_evidence["ctx.evidence<br/>Evidence ledger"]
+  pkg_verify["verify"]
+  svc_verifiers["ctx.verifiers<br/>Verifier registry"]
   pkg_mcp_apps_host["mcp-apps-host"]
   svc_mcpApps["ctx.mcpApps<br/>MCP Apps host"]
   pkg_media["media"]
@@ -627,6 +629,7 @@ flowchart LR
   pkg_typert_registry --> svc_typert
   pkg_user_approval --> svc_approval
   pkg_user_questions --> svc_userQuestions
+  pkg_verify --> svc_verifiers
   pkg_web --> svc_web
   pkg_web_app --> svc_webApp
   pkg_web_cantilune_api --> svc_web
@@ -938,6 +941,7 @@ flowchart LR
 | `ctx.connectors` | `core` | `connectors` | - | - | - | Owns connector accounts for Gmail and Google Calendar, Microsoft Graph, and IMAP with CalDAV, their duty sources, push intake and model tools. |
 | `ctx.imapCaldavTransports` | `core` | `connectors` | - | - | - | Holds the transport factories that the IMAP and CalDAV connector accounts open for each configured server. |
 | `ctx.evidence` | `core` | `evidence` | - | - | - | Owns content-addressed claims and sources, experiment run reproducibility tuples that gate result claims, and the PROV-O, RO-Crate 1.2, BibTeX and CSL JSON exports. |
+| `ctx.verifiers` | `core` | `verify` | - | - | - | Holds named verifiers that check an artifact in the Session environment and record each verdict as an evidence claim with the verifier set. |
 | `ctx.mcpApps` | `core` | `mcp-apps-host` | - | - | - | Stores MCP App documents and audit events and runs app-requested tool calls and resource reads through the MCP client. |
 | `ctx.media` | `core` | `media` | - | - | - | Owns image and speech generation, editing and upscaling through registered providers, with policy, budget and replay handling. |
 | `ctx.egress` | `core` | `environment-egress` | - | - | - | Owns the Host-side reverse-proxy credential gateway, credentialed git remotes through the gateway, non-intercepting SNI/DNS forward proxy, egress policies, taint switching and audit stream. |

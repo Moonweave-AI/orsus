@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for verify.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/subsystems/verify.md
+/verifier-registry:
+  en: 1d34aa2a13421c42
+  zh: a4be86ea2817443b
+/verifier-registry/registry-and-verdicts:
+  en: de4b677a7a677cdd
+  zh: a89583b421d611c3
+/verifier-registry/recording-as-evidence-claims:
+  en: b12a7c154f39df14
+  zh: 8f52bc977540b92b
+/verifier-registry/built-in-verifiers:
+  en: 1a0bbc688fae6943
+  zh: 08ff095fc16e8e6f
+/verifier-registry/environment-ports:
+  en: d57996f5c76a3014
+  zh: 5d53e6b5b722faaf
+/verifier-registry/error-codes:
+  en: 4a212b90c92cfc78
+  zh: 8c9f1a60ae3724f7
