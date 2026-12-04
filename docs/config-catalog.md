@@ -351,7 +351,7 @@ export interface Config {
 ## `@moonweaveai/dsh-api-terminal-controller`
 
 - `inject`: `subprocess` · `sandboxPolicy` · `workingDirectory` · `typert`
-- `source`: [`packages/api/terminal-controller/src/index.ts:27`](../packages/api/terminal-controller/src/index.ts)
+- `source`: [`packages/api/terminal-controller/src/index.ts:28`](../packages/api/terminal-controller/src/index.ts)
 
 ```ts config-catalog
 /** Deployment limits and an optional shell profile. */
@@ -1222,7 +1222,7 @@ export interface Config {
 
 - `inject`: `storageDomain` · `environments`
 - `refs`: [`EgressPosture`](../packages/experimental/environment/src/index.ts)
-- `source`: [`packages/experimental/bench/src/index.ts:44`](../packages/experimental/bench/src/index.ts)
+- `source`: [`packages/experimental/bench/src/index.ts:45`](../packages/experimental/bench/src/index.ts)
 
 ```ts config-catalog
 /** Deployment configuration of `@moonweaveai/dsh-experimental-bench`. */
@@ -1804,7 +1804,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-environment`
 
 - `inject`: `storageDomain`
-- `source`: [`packages/experimental/environment/src/index.ts:60`](../packages/experimental/environment/src/index.ts)
+- `source`: [`packages/experimental/environment/src/index.ts:61`](../packages/experimental/environment/src/index.ts)
 
 ```ts config-catalog
 /** Deployment configuration of `@moonweaveai/dsh-experimental-environment`. */

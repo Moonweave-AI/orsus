@@ -96,6 +96,10 @@ const dashboardJson = JSON.stringify(ctx.bench.export({ suite: 'string-tools' })
 
 估算超过剩余上限时，`run` 抛出 `BenchError` `BENCH_CAP_EXCEEDED` 且不启动任何内容。任务失败是已存储的 `error` 结果，而不是异常；无法销毁的环境会终止运行。
 
+### 评测领域包
+
+领域包把套件放在 `eval/manifest.json` 和 `eval/tasks.json` 中，并导出一个调用 `loadPackSuite({ manifest, grade })` 的套件模块。清单给出套件、镜像、预设、阈值（`minPassRate`、`maxCostUsd`）以及单个任务的成本上限。`evaluatePack(ctx.bench, suite)` 运行已注册的套件，并返回该运行和由 `checkThresholds` 给出的结论；未完成、低于 `minPassRate` 或成本高于 `maxCostUsd` 的运行不通过。`exactAnswerGrade` 是面向带 `expected` 答案的任务的现成评分器。完整的领域包布局见[编写领域包](../../../docs/cookbook/writing-a-domain-pack.zh.md)。
+
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
@@ -118,6 +122,7 @@ const dashboardJson = JSON.stringify(ctx.bench.export({ suite: 'string-tools' })
 | [`src/headless.ts`](src/headless.ts) | 基于 `dsh --profile headless --json` 的任务运行器 |
 | [`src/schema.ts`](src/schema.ts) | 存储域 `bench_run` 与 `bench_result` |
 | [`src/settings.ts`](src/settings.ts) | 解析为服务设置的配置 |
+| [`src/pack.ts`](src/pack.ts) | 领域包评测清单、阈值和 `evaluatePack` |
 
 </details>
 

@@ -42,6 +42,12 @@
 
 `export(filter)` 为仪表盘返回 `{ format: 'dsh-bench-export', version: 1, exportedAt, runs: [{ run, results }] }`；过滤条件按套件、模型和包版本选择。该文档是纯 JSON；本子系统没有仪表盘页面。
 
+<a id="pack-evaluations"></a>
+
+## 领域包评测
+
+领域包在 `eval/manifest.json` 和 `eval/tasks.json` 中声明评测；布局见[编写领域包](../cookbook/writing-a-domain-pack.zh.md)。`loadPackSuite({ manifest, grade })` 读取清单（套件 id、版本、按摘要固定的镜像、setup 脚本、预设、任务文件、由 `minPassRate` 和 `maxCostUsd` 组成的 `thresholds`，以及 `costPerTaskUsd`），返回 `PackSuite`：一个同时带有阈值的 `BenchSuite`。任务在运行开始时从清单目录内的任务文件加载；成本估算为 `costPerTaskUsd` 乘以任务数。清单拒绝未知字段、超出 0 到 1 的通过率阈值、位于其目录之外的任务路径，以及无法读取或格式错误的 JSON，均报 `BENCH_SUITE_INVALID`。`exactAnswerGrade` 让去除首尾空白后的答案等于任务 `expected` 数据值的任务通过。`evaluatePack(bench, suite, options)` 通过 `run` 运行已注册的套件，并返回该运行和由 `checkThresholds` 给出的 `PackVerdict`：未以 `complete` 结束、通过率低于 `minPassRate` 或成本超过 `maxCostUsd` 的运行判为失败，每个被违反的阈值列出一句说明。
+
 <a id="error-codes"></a>
 
 ## 错误码

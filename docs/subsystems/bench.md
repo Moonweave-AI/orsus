@@ -42,6 +42,12 @@ Two storage domains hold the data. `bench_run` has the tables `bench_runs` (one 
 
 `export(filter)` returns `{ format: 'dsh-bench-export', version: 1, exportedAt, runs: [{ run, results }] }` for dashboards; the filter selects by suite, model, and pack version. The document is plain JSON; the subsystem has no dashboard page.
 
+<a id="pack-evaluations"></a>
+
+## Pack evaluations
+
+A domain pack declares its evaluation in `eval/manifest.json` and `eval/tasks.json`; [writing a domain pack](../cookbook/writing-a-domain-pack.md) lists the layout. `loadPackSuite({ manifest, grade })` reads the manifest (suite id, version, digest-pinned image, setup script, preset, tasks file, `thresholds` of `minPassRate` and `maxCostUsd`, and `costPerTaskUsd`) and returns a `PackSuite`: a `BenchSuite` that also carries the thresholds. Tasks load from the tasks file inside the manifest directory when a run starts; the cost estimate is `costPerTaskUsd` times the task count. The manifest rejects unknown fields, a thresholds pass rate outside 0 to 1, a tasks path outside its directory, and unreadable or malformed JSON, all as `BENCH_SUITE_INVALID`. `exactAnswerGrade` passes a task whose trimmed answer equals its `expected` data value. `evaluatePack(bench, suite, options)` runs the registered suite through `run` and returns the run with a `PackVerdict` from `checkThresholds`: the verdict fails a run that did not end `complete`, whose pass rate is below `minPassRate`, or whose cost exceeds `maxCostUsd`, and lists one sentence per violated threshold.
+
 <a id="error-codes"></a>
 
 ## Error codes
