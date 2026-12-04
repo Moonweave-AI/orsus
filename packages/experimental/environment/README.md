@@ -39,7 +39,7 @@ Choose this package when residents, work Sessions, subagents, or jobs need named
       - docker
     idleSuspendMinutes: 30
     destroyAfterDays: 30
-    maxRunningEnvironments: 8
+    maxRunningEnvironments: 10
     maxTotalMemoryMiB: 12288
     leaseWaitSeconds: 120
     guiIdleStopMinutes: 10
@@ -50,8 +50,8 @@ Choose this package when residents, work Sessions, subagents, or jobs need named
 | `providers` | `['apple-container', 'docker']` | Preference-ordered providers probed for isolated requests (residents). Never falls back to `host`. |
 | `sessionProviders` | `['host']` | Preference-ordered providers probed when a request sets `profile: 'session'`. |
 | `idleSuspendMinutes` | `30` | Minutes a running environment waits with zero active leases before automatic idle suspend. |
-| `destroyAfterDays` | `30` | Days an idle environment is retained before destroy eligibility (volumes kept). |
-| `maxRunningEnvironments` | `8` | Host-wide maximum number of concurrently running or starting environments. |
+| `destroyAfterDays` | `30` | Days a suspended environment is retained before it is destroyed (volumes kept). Environments that stay `stopped` or `failed` are not swept. |
+| `maxRunningEnvironments` | `10` | Host-wide maximum number of concurrently running or starting environments. The default admits the 4 `env-gui` (1536 MiB) plus 6 `env-core` (768 MiB) mix, which also fits the default `maxTotalMemoryMiB`; lower either cap and that mix queues. |
 | `maxTotalMemoryMiB` | `12288` | Host-wide maximum aggregate memory allocation in MiB across running or starting environments. |
 | `leaseWaitSeconds` | `120` | Maximum seconds a queued lease waits for host capacity before rejecting with `ENVIRONMENT_CAPACITY`. |
 | `guiIdleStopMinutes` | `10` | Minutes an environment's lazy display, VNC, and browser stack stay idle before stopping. |
@@ -105,7 +105,7 @@ The `environment-binding` row (`@moonweaveai/dsh-experimental-environment/bindin
 
 **Lifecycle serialization.** Lease start, suspend, destroy, snapshot, restore, and `updateRecord` for one environment run one at a time. Capacity is reserved only while the environment is running or its start is in flight, so a failed or cancelled start, a suspend, and a destroy each release it. `updateRecord` calls the provider's optional `reconfigure()` before writing so scheduler state, idle timers, and provider specs stay consistent, and `restore()` fails with `ENVIRONMENT_INVALID_STATE` while leases are active. A start failure moves a `stopped` or `suspended` environment to `failed`.
 
-**Idle suspend and destroy.** The service owns one injectable clock. A running environment with no leases suspends after `idleSuspendMinutes`. The destroy sweeper arms one timer for the earliest suspended environment whose `suspendedAt` (else `lastLeaseAt`, else `createdAt`) plus `destroyAfterDays` is due, split into steps below the 24.8-day timer limit. It snapshots first when `environment-destroy` is configured, destroys with volumes kept, and retries failures after `destroyRetryMinutes`. Disposal clears every timer.
+**Idle suspend and destroy.** The service owns one injectable clock. A running environment with no leases suspends after `idleSuspendMinutes`. The destroy sweeper arms one timer for the earliest suspended environment whose `suspendedAt` (else `lastLeaseAt`, else `createdAt`) plus `destroyAfterDays` is due, split into steps below the 24.8-day timer limit. It snapshots first when `environment-destroy` is configured, re-checks under the lifecycle gate that the environment is still suspended and due (a lease granted meanwhile keeps it running), destroys with volumes kept, and retries failures after `destroyRetryMinutes`. Disposal clears every timer.
 
 **Restore approval.** `restore()` validates state, leases, snapshot, and provider support, then emits the waterfall event `environment/restore-approval` outside the lifecycle gate, so a pending question never blocks leases. Only `allowed-once` proceeds; `rejected`, `cancelled`, `unavailable`, a throwing or unanswered listener, and an abort refuse with `ENVIRONMENT_RESTORE_NOT_APPROVED`. Validation runs again under the gate before the provider call.
 
@@ -113,7 +113,7 @@ The `environment-binding` row (`@moonweaveai/dsh-experimental-environment/bindin
 
 **Quota admission.** `lease()` queues by default. A holder with `admission: 'refuse'` fails immediately with `ENVIRONMENT_CAPACITY` whose `capacity` detail names the limit (`running-count`, `total-memory`, `single-environment`, `wait-queue`, or `wait-timeout`), the configured maximum, and current use.
 
-**Metering.** With `metering.enabled`, each running environment is sampled every `intervalSeconds` and on suspend or destroy. The deltas of CPU-seconds and GPU-seconds, plus current disk, go to `ctx.budget.recordEnvironmentUsage()` under the owner's account (resident to resident, project to project, session and human to `global`). The first sample after start charges nothing, and usage since the last sample is lost when the process exits.
+**Metering.** With `metering.enabled`, each running environment is sampled every `intervalSeconds` and on suspend or destroy. The deltas of CPU-seconds and GPU-seconds, plus current disk, go to `ctx.budget.recordEnvironmentUsage()` under the owner's account (resident to resident, project to project; session and human owners have no account kind and are not metered). The first sample after start charges nothing, and usage since the last sample is lost when the process exits.
 
 **Lifecycle events.** Every change emits the Cordis event `environment/lifecycle` (`suspended`, `resumed`, `destroyed`, `snapshot-created`, `restored`, `restore-refused`, `gui-started`, `gui-stopped`). The service has no Session, so a binding plugin projects them into Session events. A throwing listener is logged and does not fail the operation.
 

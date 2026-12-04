@@ -188,6 +188,8 @@ export class GuiController {
         entry.launched.push({ name: service.name, handle })
         await this.settle(id, service, handle, signal)
       }
+      // A stop that aborted after the last settle must not be overwritten by `running`.
+      if (signal.aborted) throw abortErrorOf(signal)
     } catch (error: unknown) {
       await this.release(entry)
       throw error

@@ -1817,9 +1817,9 @@ export interface Config {
   sessionProviders: string[]
   /** Minutes an unleased running environment waits before automatic idle suspend. */
   idleSuspendMinutes: number
-  /** Days an unused environment is kept before destroy eligibility (volumes retained). */
+  /** Days a suspended environment is kept before it is destroyed (volumes retained). */
   destroyAfterDays: number
-  /** Host-wide maximum count of concurrently running environments. */
+  /** Host-wide maximum count of concurrently running environments; the default admits 4 `env-gui` plus 6 `env-core`. */
   maxRunningEnvironments: number
   /** Host-wide maximum aggregate memory in MiB across running environments. */
   maxTotalMemoryMiB: number
@@ -3322,7 +3322,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-tool-environment`
 
 - `inject`: `tools` · `environments` · `environmentBindings`
-- `source`: [`packages/experimental/tool-environment/src/index.ts:31`](../packages/experimental/tool-environment/src/index.ts)
+- `source`: [`packages/experimental/tool-environment/src/index.ts:33`](../packages/experimental/tool-environment/src/index.ts)
 
 ```ts config-catalog
 /** Deployment configuration of the forward_port action. */

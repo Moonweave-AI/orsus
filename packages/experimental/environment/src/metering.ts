@@ -12,18 +12,18 @@ import type { EnvironmentOwner, EnvironmentStats, EnvironmentUsageOwner } from '
 
 /**
  * Map an environment owner to the budget account owner that pays for it. Residents and projects pay
- * under their own kind; session and human owners pay under `global`.
+ * under their own kind. Session and human owners have no budget account kind and are not metered.
  * @param owner - environment owner.
- * @returns the account owner.
+ * @returns the account owner, or `undefined` when the owner is not metered.
  */
-export function usageOwnerOf(owner: EnvironmentOwner): EnvironmentUsageOwner {
+export function usageOwnerOf(owner: EnvironmentOwner): EnvironmentUsageOwner | undefined {
   switch (owner.kind) {
     case 'resident':
     case 'project':
       return { kind: owner.kind, ref: owner.id }
     case 'session':
     case 'human':
-      return { kind: 'global', ref: owner.id }
+      return undefined
     /* v8 ignore next 2 -- closed EnvironmentOwner union. */
     default:
       return assertNever(owner, 'EnvironmentOwner')
@@ -72,7 +72,7 @@ export class EnvironmentMeter {
    * @param id - environment id.
    */
   track(id: EnvironmentId): void {
-    if (this.disposed || this.baselines.has(id)) return
+    if (this.disposed || this.baselines.has(id) || usageOwnerOf(this.deps.ownerOf(id)) === undefined) return
     this.baselines.set(id, undefined)
     this.deps.track(this.sample(id))
     this.arm()
@@ -129,9 +129,10 @@ export class EnvironmentMeter {
       const previous = this.baselines.get(id)
       const gpuSeconds = stats.gpuSeconds ?? 0
       this.baselines.set(id, { cpuSeconds: stats.cpuSeconds, gpuSeconds })
-      if (previous === undefined) return
+      const owner = usageOwnerOf(this.deps.ownerOf(id))
+      if (previous === undefined || owner === undefined) return
       await this.deps.sink.recordEnvironmentUsage({
-        owner: usageOwnerOf(this.deps.ownerOf(id)),
+        owner,
         environmentId: id,
         at: this.deps.clock.now().getTime(),
         cpuSeconds: delta(previous.cpuSeconds, stats.cpuSeconds),
