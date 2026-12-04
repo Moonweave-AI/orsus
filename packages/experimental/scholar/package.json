@@ -1,6 +1,6 @@
 {
   "name": "@moonweaveai/dsh-experimental-scholar",
-  "description": "Polite-pool scholarly metadata client with per-source rate limits and a durable response cache, exposed as ctx.scholar and as an MCP stdio server",
+  "description": "Polite-pool scholarly metadata client with per-source rate limits and a durable response cache, exposed as ctx.scholar and as an MCP stdio server, plus an approval-gated Zotero Web API connector",
   "version": "0.2.1-rc.2",
   "publishConfig": {
     "access": "public"
@@ -19,33 +19,54 @@
       "default": "./lib/index.js"
     },
     "./mcp-server": "./lib/mcp-server.js",
+    "./zotero": {
+      "types": "./lib/types/zotero.d.ts",
+      "default": "./lib/types/zotero.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [
     "lib/index.js",
     "lib/mcp-server.js",
+    "lib/types/**/*.js",
     "lib/types/**/*.d.ts"
   ],
   "license": "MIT",
   "dependencies": {
     "@moonweaveai/dsh-brand": "workspace:*",
     "@moonweaveai/dsh-util-time": "workspace:*",
+    "@moonweaveai/dsh-util-values": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
     "fast-xml-parser": "5.11.1",
     "zod": "4.4.3"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-credentials": "workspace:*",
+    "@moonweaveai/dsh-experimental-autonomy": "workspace:*",
     "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-storage-domain": "workspace:*"
+    "@moonweaveai/dsh-storage-domain": "workspace:*",
+    "@moonweaveai/dsh-tools": "workspace:*"
   },
   "devDependencies": {
     "@modelcontextprotocol/server": "2.2.0",
     "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-agent": "workspace:*",
+    "@moonweaveai/dsh-agent-loop": "workspace:*",
     "@moonweaveai/dsh-agent-loop-testkit": "workspace:*",
+    "@moonweaveai/dsh-credentials": "workspace:*",
+    "@moonweaveai/dsh-experimental-autonomy": "workspace:*",
     "@moonweaveai/dsh-llm": "workspace:*",
+    "@moonweaveai/dsh-session": "workspace:*",
     "@moonweaveai/dsh-storage-domain": "workspace:*",
+    "@moonweaveai/dsh-tools": "workspace:*",
+    "@moonweaveai/dsh-user-approval": "workspace:*",
     "tsdown": "^0.15.0",
     "typescript": "^5.8.2"
+  },
+  "peerDependenciesMeta": {
+    "@moonweaveai/dsh-experimental-autonomy": {
+      "optional": true
+    }
   }
 }

@@ -28,14 +28,12 @@ export interface PoliteRequest {
  * Wait on the injected clock.
  * @param clock - timer source.
  * @param ms - milliseconds to wait.
- * @param source - source for error attribution.
+ * @param aborted - builds the failure that rejects the wait when the signal fires.
  * @param signal - aborts the wait.
  * @returns resolution after the delay.
- * @throws {@link ScholarError} with `SCHOLAR_ABORTED` when the signal fires first.
  */
-function sleep(clock: Clock, ms: number, source: ScholarSource, signal: AbortSignal | undefined): Promise<void> {
+export function sleep(clock: Clock, ms: number, aborted: () => Error, signal: AbortSignal | undefined): Promise<void> {
   return new Promise((resolve, reject) => {
-    const aborted = (): ScholarError => new ScholarError('wait aborted by the caller', 'SCHOLAR_ABORTED', { source })
     if (signal?.aborted === true) {
       reject(aborted())
       return
@@ -52,12 +50,17 @@ function sleep(clock: Clock, ms: number, source: ScholarSource, signal: AbortSig
   })
 }
 
-/** Spacing gate of one source: callers pass in arrival order and never closer together than `minIntervalMs`. */
-class SourceGate {
+/** Spacing gate of one remote service: callers pass in arrival order and never closer together than `minIntervalMs`. */
+export class SpacingGate {
   private nextAt = 0
   private tail: Promise<void> = Promise.resolve()
 
-  constructor(private readonly clock: Clock, private readonly source: ScholarSource, private readonly minIntervalMs: number) {}
+  /**
+   * @param clock - timer source.
+   * @param minIntervalMs - least spacing between two reservations.
+   * @param aborted - builds the failure that rejects a waiter whose signal fires.
+   */
+  constructor(private readonly clock: Clock, private readonly minIntervalMs: number, private readonly aborted: () => Error) {}
 
   /**
    * Wait until the source may be called again, then reserve the next slot.
@@ -68,7 +71,7 @@ class SourceGate {
     const turn = this.tail.then(async () => {
       // A hold set while this caller waited moves the slot, so the wait is measured again after each sleep.
       for (let wait = this.nextAt - this.clock.now().getTime(); wait > 0; wait = this.nextAt - this.clock.now().getTime()) {
-        await sleep(this.clock, wait, this.source, signal)
+        await sleep(this.clock, wait, this.aborted, signal)
       }
       this.nextAt = this.clock.now().getTime() + this.minIntervalMs
     })
@@ -100,7 +103,7 @@ export function parseRetryAfter(value: string | undefined, nowMs: number): numbe
 
 /** Executes requests for all sources under their spacing and backoff rules. */
 export class PoliteFetcher {
-  private readonly gates = new Map<ScholarSource, SourceGate>()
+  private readonly gates = new Map<ScholarSource, SpacingGate>()
   private readonly userAgent: string
 
   /**
@@ -114,7 +117,9 @@ export class PoliteFetcher {
     private readonly clock: Clock,
   ) {
     this.userAgent = `${USER_AGENT_PRODUCT} (mailto:${spec.contact})`
-    for (const source of SCHOLAR_SOURCES) this.gates.set(source, new SourceGate(clock, source, spec.minIntervalMs[source]))
+    for (const source of SCHOLAR_SOURCES) {
+      this.gates.set(source, new SpacingGate(clock, spec.minIntervalMs[source], () => new ScholarError('wait aborted by the caller', 'SCHOLAR_ABORTED', { source })))
+    }
   }
 
   /**
