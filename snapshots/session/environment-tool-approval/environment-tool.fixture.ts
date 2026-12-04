@@ -81,9 +81,9 @@ export async function apply(ctx: Context): Promise<void> {
     apply: (inner: Context) => { inner.environments.registerProvider(provider()) },
   })
   ctx.provide('egress', egress())
-  // The headless replay Agent has no preset composition to overlay. These stand-ins accept the overlay and the
+  // The headless replay Agent has no preset composition to overlay. These stand-ins accept the overlay, report no preset-scoped service, and accept the
   // helper connection so the `environment` tool replays; the replayed model never calls a file or process tool.
-  const presets: Partial<Context['agentPresets']> = { composedPreset: () => undefined, overlay: () => Promise.resolve() }
+  const presets: Partial<Context['agentPresets']> = { composedPreset: () => undefined, overlay: () => Promise.resolve(), serviceFor: () => undefined }
   const helper: Partial<Context['remoteHelper']> = { registerConnection: () => () => Promise.resolve() }
   ctx.provide('agentPresets', presets as Context['agentPresets'])
   ctx.provide('remoteHelper', helper as Context['remoteHelper'])
