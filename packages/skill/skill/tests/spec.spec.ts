@@ -41,19 +41,19 @@ function provider(overrides: Partial<SkillProvider> & { candidate?: Partial<Skil
   const entry: SkillCandidate = {
     name: 'a-skill', description: 'x', invocation: { modelInvocable: true, userInvocable: true },
     source: 'custom', provider: 'p', rank: 1, locator: 'l', license: 'MIT', compatibility: 'any', allowedTools: ['Read'],
-    provenance: { publisher: 'acme', version: '1', digest: 'sha256:1' }, ...candidate,
+    publication: { publisher: 'acme', version: '1', digest: 'sha256:1' }, ...candidate,
   }
   return { name: 'p', list: () => Promise.resolve([entry]), get: vi.fn(() => Promise.resolve(undefined)), ...rest }
 }
 
 describe('SkillRegistry', () => {
-  it('reports specification fields and provenance without loading any body', async () => {
+  it('reports specification fields and publication without loading any body', async () => {
     const ctx = new Context()
     await ctx.plugin(SkillRegistry)
     const get = vi.fn(() => Promise.resolve(undefined))
     ctx.skills.registerProvider(() => provider({ get }))
     expect(await ctx.skills.list()).toMatchObject([{
-      license: 'MIT', compatibility: 'any', allowedTools: ['Read'], provenance: { publisher: 'acme' },
+      license: 'MIT', compatibility: 'any', allowedTools: ['Read'], publication: { publisher: 'acme' },
     }])
     expect(get).not.toHaveBeenCalled()
     await ctx.fiber.dispose()
@@ -64,9 +64,9 @@ describe('SkillRegistry', () => {
     await ctx.plugin(SkillRegistry)
     ctx.skills.register({
       name: 'runtime-skill', description: 'x', source: 'runtime', content: 'b', license: 'MIT', compatibility: 'any',
-      allowedTools: ['Read'], provenance: { publisher: 'p', version: '1', digest: 'd' },
+      allowedTools: ['Read'], publication: { publisher: 'p', version: '1', digest: 'd' },
     })
-    expect(await ctx.skills.list()).toMatchObject([{ name: 'runtime-skill', license: 'MIT', provenance: { digest: 'd' } }])
+    expect(await ctx.skills.list()).toMatchObject([{ name: 'runtime-skill', license: 'MIT', publication: { digest: 'd' } }])
     await ctx.fiber.dispose()
   })
 
@@ -116,7 +116,7 @@ describe('SkillRegistry', () => {
   it('aggregates pending reviews from every supporting provider', async () => {
     const ctx = new Context()
     await ctx.plugin(SkillRegistry)
-    const entry = (name: string) => ({ name, state: 'unreviewed' as const, provider: 'p', provenance: { publisher: 'a', version: '1', digest: 'd' } })
+    const entry = (name: string) => ({ name, state: 'unreviewed' as const, provider: 'p', publication: { publisher: 'a', version: '1', digest: 'd' } })
     ctx.skills.registerProvider(() => provider({ pendingReviews: () => Promise.resolve([entry('zeta'), entry('alpha')]), review: () => Promise.resolve(undefined) }))
     expect((await ctx.skills.pendingReviews()).map(item => item.name)).toEqual(['alpha', 'zeta'])
     await ctx.fiber.dispose()

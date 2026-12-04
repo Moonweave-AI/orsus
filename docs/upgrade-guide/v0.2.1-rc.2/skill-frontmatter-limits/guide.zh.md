@@ -11,7 +11,7 @@ description: "名称超过 64 个字符或描述超过 1024 个字符的 skill �
 
 skill 加载器现在强制执行 [Agent Skills](https://agentskills.io/specification) 的限制。`name` 超过 64 个字符或 `description` 超过 1024 个字符的 skill 会被忽略并在日志中给出警告，此前它们可以加载。超过 500 个字符的 `compatibility`、非字符串的 `license`、非映射的 `metadata` 或格式错误的 `allowed-tools` 会被从 skill 中丢弃并给出警告，skill 仍会加载。目录名与 `name` 不同时只给出警告。符合规范的 skill 不受影响。
 
-提供方也获得可选字段：`SkillSummary` 带有 `license`、`compatibility`、`allowedTools` 和 `provenance`，`SkillProvider` 可以实现 `readResource`、`pendingReviews` 和 `review`。现有提供方继续可用。
+提供方也获得可选字段：`SkillSummary` 带有 `license`、`compatibility`、`allowedTools` 和 `publication`，`SkillProvider` 可以实现 `readResource`、`pendingReviews` 和 `review`。现有提供方继续可用。
 
 ## 迁移
 

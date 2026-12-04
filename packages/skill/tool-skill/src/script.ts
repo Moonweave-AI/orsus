@@ -141,7 +141,7 @@ export function skillScriptTool(ctx: Context, settings: ResolvedScripts): ToolDe
         const runtime: SubprocessRuntime | undefined = target?.subprocess ?? hostRuntime
         if (runtime === undefined) throw new Error('skill_script needs a subprocess runtime or an environment placement')
         const onHost = target === undefined || target.subprocess === hostRuntime
-        if (onHost && summary.provenance !== undefined) {
+        if (onHost && summary.publication !== undefined) {
           throw new Error(`skill "${args.name}" is third-party; its scripts run only inside an isolated environment`)
         }
         const argv = [...argv0, ...args.args ?? []]

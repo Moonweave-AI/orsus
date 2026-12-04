@@ -59,7 +59,7 @@ export interface SkillInvocationPolicy {
  * Supply-chain facts of a third-party skill. Owner-installed skills carry none.
  * The skill is invisible until a human review approves exactly this `digest`.
  */
-export interface SkillProvenance {
+export interface SkillPublication {
   /** Publisher the skill declares in its frontmatter metadata. */
   readonly publisher: string
   /** Version the skill declares in its frontmatter metadata. */
@@ -93,7 +93,7 @@ export interface SkillSummary {
   /** Tool patterns the skill declares it pre-approves; informational until a consumer enforces them. */
   readonly allowedTools?: readonly string[]
   /** Present only for third-party skills; absent means owner-installed. */
-  readonly provenance?: SkillProvenance
+  readonly publication?: SkillPublication
 }
 
 /** Provider catalog entry used by the registry to merge and later load skills. */
@@ -324,7 +324,7 @@ export interface SkillPendingReview {
   /** Why the skill is withheld: never reviewed, or reviewed at a different digest. */
   readonly state: 'unreviewed' | 'changed'
   /** Declared publisher, version, and the digest a reviewer must name to approve. */
-  readonly provenance: SkillProvenance
+  readonly publication: SkillPublication
   /** Provider that owns the skill. */
   readonly provider: string
 }
@@ -950,7 +950,7 @@ function runtimeCandidate(skill: SkillDefinition): SkillCandidate {
     ...skill.license !== undefined ? { license: skill.license } : {},
     ...skill.compatibility !== undefined ? { compatibility: skill.compatibility } : {},
     ...skill.allowedTools !== undefined ? { allowedTools: skill.allowedTools } : {},
-    ...skill.provenance !== undefined ? { provenance: skill.provenance } : {},
+    ...skill.publication !== undefined ? { publication: skill.publication } : {},
     rank: RUNTIME_RANK,
     locator: skill,
     ...skill.path !== undefined ? { path: skill.path } : {},
@@ -1026,7 +1026,7 @@ function toSummary(skill: SkillDefinition | SkillCandidate): SkillSummary {
     ...skill.license !== undefined ? { license: skill.license } : {},
     ...skill.compatibility !== undefined ? { compatibility: skill.compatibility } : {},
     ...skill.allowedTools !== undefined ? { allowedTools: skill.allowedTools } : {},
-    ...skill.provenance !== undefined ? { provenance: skill.provenance } : {},
+    ...skill.publication !== undefined ? { publication: skill.publication } : {},
     name,
     ...skill.path === undefined ? {} : { path: skill.path },
     description,

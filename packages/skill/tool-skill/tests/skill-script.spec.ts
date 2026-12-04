@@ -140,7 +140,7 @@ async function mount(
 async function approve(ctx: Context, name: string): Promise<void> {
   const pending = (await ctx.skills.pendingReviews()).find(entry => entry.name === name)
   if (pending === undefined) throw new Error('nothing pending')
-  await ctx.skills.review({ action: 'approve', name, digest: pending.provenance.digest, reviewer: { kind: 'human', id: 'owner' } })
+  await ctx.skills.review({ action: 'approve', name, digest: pending.publication.digest, reviewer: { kind: 'human', id: 'owner' } })
 }
 
 async function run(

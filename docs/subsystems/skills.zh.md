@@ -154,7 +154,7 @@ interface SkillSummary {
   /** Tool patterns the skill declares it pre-approves; informational until a consumer enforces them. */
   readonly allowedTools?: readonly string[]
   /** Present only for third-party skills; absent means owner-installed. */
-  readonly provenance?: SkillProvenance
+  readonly publication?: SkillPublication
 }
 ```
 

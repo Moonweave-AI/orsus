@@ -20130,11 +20130,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SkillPendingReview',
-    declaration: 'export interface SkillPendingReview {\n    readonly name: string;\n    readonly state: \'unreviewed\' | \'changed\';\n    readonly provenance: SkillProvenance;\n    readonly provider: string;\n}',
-  },
-  {
-    name: 'SkillProvenance',
-    declaration: 'export interface SkillProvenance {\n    readonly publisher: string;\n    readonly version: string;\n    readonly digest: string;\n}',
+    declaration: 'export interface SkillPendingReview {\n    readonly name: string;\n    readonly state: \'unreviewed\' | \'changed\';\n    readonly publication: SkillPublication;\n    readonly provider: string;\n}',
   },
   {
     name: 'SkillProvider',
@@ -20147,6 +20143,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SkillProviderObservation',
     declaration: 'export interface SkillProviderObservation {\n    readonly candidates: readonly SkillCandidate[];\n    readonly complete: boolean;\n}',
+  },
+  {
+    name: 'SkillPublication',
+    declaration: 'export interface SkillPublication {\n    readonly publisher: string;\n    readonly version: string;\n    readonly digest: string;\n}',
   },
   {
     name: 'SkillRef',
@@ -20174,7 +20174,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SkillSummary',
-    declaration: 'export interface SkillSummary {\n    readonly path?: string;\n    readonly name: string;\n    readonly description: string;\n    readonly whenToUse?: string;\n    readonly invocation: SkillInvocationPolicy;\n    readonly source: SkillSource;\n    readonly provider: string;\n    readonly resourceBase?: SkillResourceBase;\n    readonly license?: string;\n    readonly compatibility?: string;\n    readonly allowedTools?: readonly string[];\n    readonly provenance?: SkillProvenance;\n}',
+    declaration: 'export interface SkillSummary {\n    readonly path?: string;\n    readonly name: string;\n    readonly description: string;\n    readonly whenToUse?: string;\n    readonly invocation: SkillInvocationPolicy;\n    readonly source: SkillSource;\n    readonly provider: string;\n    readonly resourceBase?: SkillResourceBase;\n    readonly license?: string;\n    readonly compatibility?: string;\n    readonly allowedTools?: readonly string[];\n    readonly publication?: SkillPublication;\n}',
   },
   {
     name: 'SkillViewOptions',

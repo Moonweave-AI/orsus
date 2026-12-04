@@ -25,7 +25,7 @@ import {
   assertResourcePath,
   parseSkillSpec,
   type SkillPendingReview,
-  type SkillProvenance,
+  type SkillPublication,
   type SkillReviewDecision,
   type SkillReviewRecord,
   type SkillSpecFields,
@@ -255,7 +255,7 @@ export class FileSystemSkillProvider implements SkillProvider {
     if (parsed === undefined) return undefined
     return {
       ...specExtras(parsed.spec),
-      ...candidate.provenance !== undefined ? { provenance: candidate.provenance } : {},
+      ...candidate.publication !== undefined ? { publication: candidate.publication } : {},
       name: parsed.name,
       description: parsed.description,
       ...parsed.whenToUse !== undefined ? { whenToUse: parsed.whenToUse } : {},
@@ -306,8 +306,8 @@ export class FileSystemSkillProvider implements SkillProvider {
     const pending: SkillPendingReview[] = []
     for (const root of this.thirdPartyRoots()) {
       for (const skill of await discoverRoot(root, this.ctx, this.name, { approved, limits: this.digestLimits })) {
-        if (skill.state === 'admitted' || skill.candidate.provenance === undefined) continue
-        pending.push({ name: skill.candidate.name, state: skill.state, provenance: skill.candidate.provenance, provider: this.name })
+        if (skill.state === 'admitted' || skill.candidate.publication === undefined) continue
+        pending.push({ name: skill.candidate.name, state: skill.state, publication: skill.candidate.publication, provider: this.name })
       }
     }
     options.signal?.throwIfAborted()
@@ -325,14 +325,14 @@ export class FileSystemSkillProvider implements SkillProvider {
     const approved = await this.approvedDigests()
     for (const root of this.thirdPartyRoots()) {
       for (const skill of await discoverRoot(root, this.ctx, this.name, { approved, limits: this.digestLimits })) {
-        const provenance = skill.candidate.provenance
-        if (provenance === undefined || skill.candidate.name !== decision.name) continue
-        if (provenance.digest !== decision.digest) {
-          throw new Error(`skill "${decision.name}" changed since it was reviewed: expected ${decision.digest}, found ${provenance.digest}`)
+        const publication = skill.candidate.publication
+        if (publication === undefined || skill.candidate.name !== decision.name) continue
+        if (publication.digest !== decision.digest) {
+          throw new Error(`skill "${decision.name}" changed since it was reviewed: expected ${decision.digest}, found ${publication.digest}`)
         }
         options.signal?.throwIfAborted()
         const record: SkillReviewRecord = {
-          ...decision, publisher: provenance.publisher, version: provenance.version, at: new Date().toISOString(),
+          ...decision, publisher: publication.publisher, version: publication.version, at: new Date().toISOString(),
         }
         await this.ledger.append(record)
         return record
@@ -357,12 +357,12 @@ export class FileSystemSkillProvider implements SkillProvider {
 
   /** Re-check a third-party skill's bytes and approval at use time; other skills always pass. */
   private async stillApproved(candidate: SkillCandidate, locator: LocalLocator, signal: AbortSignal | undefined): Promise<boolean> {
-    const provenance = candidate.provenance
-    if (provenance === undefined) return true
+    const publication = candidate.publication
+    if (publication === undefined) return true
     const approved = await this.approvedDigests()
-    if (approved.get(candidate.name) !== provenance.digest) return false
+    if (approved.get(candidate.name) !== publication.digest) return false
     try {
-      return await digestSkillDirectory(locator.directory, this.digestLimits, signal) === provenance.digest
+      return await digestSkillDirectory(locator.directory, this.digestLimits, signal) === publication.digest
     } catch (error) {
       signal?.throwIfAborted()
       this.ctx.logger.warn(`third-party skill "${candidate.name}" withheld: ${errorMessage(error)}`)
@@ -897,9 +897,9 @@ function specExtras(spec: SkillSpecFields): Pick<SkillDefinition, 'license' | 'c
   }
 }
 
-async function provenanceOf(
+async function publicationOf(
   parsed: ParsedSkill, directory: string, third: ThirdPartyDiscovery, ctx: Context,
-): Promise<SkillProvenance | undefined> {
+): Promise<SkillPublication | undefined> {
   const publisher = parsed.metadata?.publisher
   const version = parsed.metadata?.version
   if (typeof publisher !== 'string' || publisher === '' || typeof version !== 'string' || version === '') {
@@ -929,10 +929,10 @@ async function discoverRoot(
     if (locator === undefined) continue
     const parsed = await parseSkillFile(locator.path, ctx, undefined, root.trustedHost === true, specOptions(third !== undefined, locator))
     if (parsed === undefined) continue
-    const provenance = third === undefined ? undefined : await provenanceOf(parsed, locator.directory, third, ctx)
-    if (third !== undefined && provenance === undefined) continue
+    const publication = third === undefined ? undefined : await publicationOf(parsed, locator.directory, third, ctx)
+    if (third !== undefined && publication === undefined) continue
     const approvedDigest = third?.approved.get(parsed.name)
-    const state = provenance === undefined || approvedDigest === provenance.digest
+    const state = publication === undefined || approvedDigest === publication.digest
       ? 'admitted'
       : approvedDigest === undefined ? 'unreviewed' : 'changed'
     skills.push({
@@ -949,7 +949,7 @@ async function discoverRoot(
         resourceBase: { kind: 'directory', path: locator.directory },
         path: parsed.path,
         ...specExtras(parsed.spec),
-        ...provenance !== undefined ? { provenance } : {},
+        ...publication !== undefined ? { publication } : {},
         ...parsed.metadata !== undefined ? { metadata: parsed.metadata } : {},
       },
     })

@@ -40,7 +40,7 @@ async function writeThirdParty(root: string, name: string, extra = 'metadata:\n 
 async function pendingDigest(ctx: Context, name: string): Promise<string> {
   const pending = (await ctx.skills.pendingReviews()).find(entry => entry.name === name)
   if (pending === undefined) throw new Error(`no pending review for ${name}`)
-  return pending.provenance.digest
+  return pending.publication.digest
 }
 
 function approve(name: string, digest: string): SkillReviewDecision {
@@ -55,12 +55,12 @@ describe('third-party skills', () => {
     expect(await ctx.skills.get('acme-tool')).toBeUndefined()
     expect(await ctx.skills.readResource('acme-tool', 'scripts/run.sh')).toBeUndefined()
     const [pending] = await ctx.skills.pendingReviews()
-    expect(pending).toMatchObject({ name: 'acme-tool', state: 'unreviewed', provenance: { publisher: 'acme', version: '1.2.0' } })
-    expect(pending?.provenance.digest).toMatch(/^sha256:[0-9a-f]{64}$/u)
+    expect(pending).toMatchObject({ name: 'acme-tool', state: 'unreviewed', publication: { publisher: 'acme', version: '1.2.0' } })
+    expect(pending?.publication.digest).toMatch(/^sha256:[0-9a-f]{64}$/u)
     await ctx.fiber.dispose()
   })
 
-  it('shows an approved skill with its provenance, serves its body and resources, and logs the decision', async () => {
+  it('shows an approved skill with its publication, serves its body and resources, and logs the decision', async () => {
     const { ctx, root, ledger } = await setup()
     await writeThirdParty(root, 'acme-tool')
     const digest = await pendingDigest(ctx, 'acme-tool')
@@ -71,7 +71,7 @@ describe('third-party skills', () => {
     expect(record).toMatchObject({ action: 'approve', publisher: 'acme', version: '1.2.0', digest, reviewer: REVIEWER })
     expect((await readFile(ledger, 'utf8')).trim().split('\n')).toHaveLength(1)
     const [summary] = await ctx.skills.list()
-    expect(summary).toMatchObject({ name: 'acme-tool', source: 'third-party', provenance: { publisher: 'acme', digest } })
+    expect(summary).toMatchObject({ name: 'acme-tool', source: 'third-party', publication: { publisher: 'acme', digest } })
     expect((await ctx.skills.get('acme-tool'))?.content).toBe('Run it.')
     expect(await ctx.skills.readResource('acme-tool', 'scripts/run.sh')).toBe('echo hello\n')
     expect(await ctx.skills.pendingReviews()).toEqual([])

@@ -1164,7 +1164,7 @@ export const LINK_MAP: Readonly<Record<string, string>> = {
   SkillViewOptions: 'skills.md',
   SkillSummary: 'skills.md',
   SkillPendingReview: 'skills.md',
-  SkillProvenance: 'skills.md',
+  SkillPublication: 'skills.md',
   SkillReviewDecision: 'skills.md',
   SkillReviewRecord: 'skills.md',
   SaveTextSpill: 'spill.md',
