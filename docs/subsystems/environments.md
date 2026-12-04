@@ -248,20 +248,22 @@ current(agent: Agent): EnvironmentBinding | undefined
 
 /**
  * Keep an Agent out of the default binding, for Agents whose owner binds them or leaves them in the Host world.
+ * When the Session's log still shows a binding from an earlier run, `environment/changed` records that the Agent
+ * now runs in its Host world, so the log never claims an environment the Agent does not hold.
  * @param agent - the Agent to exempt.
  */
 decline(agent: Agent): void
 
 /**
- * Lease an environment for an Agent and log `environment/bound`.
+ * Lease an environment for an Agent and log `environment/bound`. Binding changes of one Agent run one at a time.
  * @param agent - the Agent to bind; it must not be bound already.
  * @param section - mode and request overrides.
  * @param options - source and owner hints.
  * @returns the live binding.
  * @throws EnvironmentError `ENVIRONMENT_INVALID_STATE` when the Agent is bound, or any `resolve`, `provision`,
- *   or `lease` failure; nothing is logged then.
+ *   `lease`, or mount failure; nothing is logged then and the Agent keeps its Host world.
  */
-async bind(agent: Agent, section: EnvironmentBindingSection, options: EnvironmentBindOptions): Promise<EnvironmentBinding>
+bind(agent: Agent, section: EnvironmentBindingSection, options: EnvironmentBindOptions): Promise<EnvironmentBinding>
 
 /**
  * Change an Agent's binding at its next turn boundary, or immediately when the Agent is idle.
@@ -270,14 +272,15 @@ async bind(agent: Agent, section: EnvironmentBindingSection, options: Environmen
  * @param options - source and owner hints of the new binding.
  * @param reason - why the binding changes.
  * @returns `applied` once `environment/changed` is logged, or `queued` when a turn is running.
+ * @throws the failure of the new binding after `environment/changed` recorded the loss of the old one.
  */
 async rebind( agent: Agent, section: EnvironmentBindingSection | undefined, options: EnvironmentBindOptions, reason: EnvironmentChangeReason, ): Promise<'applied' | 'queued'>
 
 /**
  * Run work on the Agent's environment while the Agent holds no lease on it: at the next turn boundary, or at once
- * when the Agent is idle. The Agent's binding is released, the steps run in queue order, and the same binding is
- * leased again, so the Agent's tools use the changed environment. A failing step is recorded and does not stop
- * the later steps or the new lease.
+ * when the Agent is idle. The Agent's lease is released, the steps run in queue order, and the same environment is
+ * leased again, so the Agent's tools use the changed environment. An ephemeral environment stays: only a binding
+ * that ends destroys it. A failing step is recorded and does not stop the later steps or the new lease.
  * @param agent - the bound Agent.
  * @param step - the work to run.
  * @returns `applied` once the steps ran, or `queued` when a turn is running.

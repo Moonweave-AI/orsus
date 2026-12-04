@@ -370,6 +370,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'Bound preset identity.',
       },
       {
+        signature: 'async overlay(ctx: Context, overlay: PresetOverlay | undefined): Promise<void>',
+        description: 'Wrap the rows of an Agent\'s composition with isolated service rows, or restore the unwrapped composition. The overlay stays with the Agent: a later AgentPresetRegistry.mount or AgentPresetRegistry.mountSelection composes its rows inside it, until the overlay is cleared. Tools the Agent\'s preset rows register shadow the global ones and resolve the overlay\'s services; tools the preset does not declare keep using the services of the Host.',
+        parameters: [{ name: 'ctx', description: 'Agent context with a mounted preset.' }, { name: 'overlay', description: 'rows and isolated service names, or undefined to drop the Agent\'s overlay.' }],
+        throws: ['RemoteError `agent-preset/invalid` when the overlay rows do not mount; the previous composition stays.', 'Error when the Agent has no preset composition.'],
+      },
+      {
         signature: 'composeFrom(ctx: Context, parent: Context): string | undefined',
         description: 'Join a child to the exact revision retained by its parent.',
         parameters: [{ name: 'ctx', description: 'Child Agent context.' }, { name: 'parent', description: 'Parent Agent context.' }],
@@ -2524,25 +2530,26 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'decline(agent: Agent): void',
-        description: 'Keep an Agent out of the default binding, for Agents whose owner binds them or leaves them in the Host world.',
+        description: 'Keep an Agent out of the default binding, for Agents whose owner binds them or leaves them in the Host world. When the Session\'s log still shows a binding from an earlier run, `environment/changed` records that the Agent now runs in its Host world, so the log never claims an environment the Agent does not hold.',
         parameters: [{ name: 'agent', description: 'the Agent to exempt.' }],
       },
       {
-        signature: 'async bind(agent: Agent, section: EnvironmentBindingSection, options: EnvironmentBindOptions): Promise<EnvironmentBinding>',
-        description: 'Lease an environment for an Agent and log `environment/bound`.',
+        signature: 'bind(agent: Agent, section: EnvironmentBindingSection, options: EnvironmentBindOptions): Promise<EnvironmentBinding>',
+        description: 'Lease an environment for an Agent and log `environment/bound`. Binding changes of one Agent run one at a time.',
         parameters: [{ name: 'agent', description: 'the Agent to bind; it must not be bound already.' }, { name: 'section', description: 'mode and request overrides.' }, { name: 'options', description: 'source and owner hints.' }],
         returns: 'the live binding.',
-        throws: ['EnvironmentError `ENVIRONMENT_INVALID_STATE` when the Agent is bound, or any `resolve`, `provision`, or `lease` failure; nothing is logged then.'],
+        throws: ['EnvironmentError `ENVIRONMENT_INVALID_STATE` when the Agent is bound, or any `resolve`, `provision`, `lease`, or mount failure; nothing is logged then and the Agent keeps its Host world.'],
       },
       {
         signature: 'async rebind( agent: Agent, section: EnvironmentBindingSection | undefined, options: EnvironmentBindOptions, reason: EnvironmentChangeReason, ): Promise<\'applied\' | \'queued\'>',
         description: 'Change an Agent\'s binding at its next turn boundary, or immediately when the Agent is idle.',
         parameters: [{ name: 'agent', description: 'the bound Agent.' }, { name: 'section', description: 'the new binding, or undefined to release the Agent to its Host world.' }, { name: 'options', description: 'source and owner hints of the new binding.' }, { name: 'reason', description: 'why the binding changes.' }],
         returns: '`applied` once `environment/changed` is logged, or `queued` when a turn is running.',
+        throws: ['the failure of the new binding after `environment/changed` recorded the loss of the old one.'],
       },
       {
         signature: 'async maintain(agent: Agent, step: EnvironmentMaintenanceStep): Promise<\'applied\' | \'queued\'>',
-        description: 'Run work on the Agent\'s environment while the Agent holds no lease on it: at the next turn boundary, or at once when the Agent is idle. The Agent\'s binding is released, the steps run in queue order, and the same binding is leased again, so the Agent\'s tools use the changed environment. A failing step is recorded and does not stop the later steps or the new lease.',
+        description: 'Run work on the Agent\'s environment while the Agent holds no lease on it: at the next turn boundary, or at once when the Agent is idle. The Agent\'s lease is released, the steps run in queue order, and the same environment is leased again, so the Agent\'s tools use the changed environment. An ephemeral environment stays: only a binding that ends destroys it. A failing step is recorded and does not stop the later steps or the new lease.',
         parameters: [{ name: 'agent', description: 'the bound Agent.' }, { name: 'step', description: 'the work to run.' }],
         returns: '`applied` once the steps ran, or `queued` when a turn is running.',
         throws: ['EnvironmentError `ENVIRONMENT_INVALID_STATE` when the Agent is not bound.'],
@@ -15173,7 +15180,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'EnvironmentBinding',
-    declaration: 'export interface EnvironmentBinding {\n    readonly data: EnvironmentBoundData;\n    readonly lease: EnvironmentLease;\n    readonly section: EnvironmentBindingSection;\n    readonly residentId: string | undefined;\n}',
+    declaration: 'export interface EnvironmentBinding {\n    readonly data: EnvironmentBoundData;\n    readonly lease: EnvironmentLease;\n    readonly section: EnvironmentBindingSection;\n    readonly residentId: string | undefined;\n    readonly mounted: boolean;\n}',
   },
   {
     name: 'EnvironmentBindingMode',
@@ -15205,7 +15212,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'EnvironmentChangeReason',
-    declaration: 'export type EnvironmentChangeReason = \'command\' | \'charter\' | \'released\';',
+    declaration: 'export type EnvironmentChangeReason = \'command\' | \'charter\' | \'released\' | \'failed\';',
   },
   {
     name: 'EnvironmentDestroyOptions',
@@ -17674,6 +17681,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'PresetOption',
     declaration: 'export interface PresetOption {\n    value: string;\n    name: string;\n    description?: string;\n}',
+  },
+  {
+    name: 'PresetOverlay',
+    declaration: 'export interface PresetOverlay {\n    readonly isolate: readonly string[];\n    readonly rows: PresetDefinition[\'plugins\'];\n}',
   },
   {
     name: 'PresetSpec',
