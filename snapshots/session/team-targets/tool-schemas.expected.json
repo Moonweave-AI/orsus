@@ -66,6 +66,119 @@
       }
     },
     {
+      "name": "dispatch_swarm_wave",
+      "description": "Fan out a parallel DAG wave of scoped worker subtasks with isolated worker contexts, automatic dependency unlocking via blockedBy, and a synthesis summary. Team Lead only.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "description": "Short human-readable wave title."
+          },
+          "tasks": {
+            "type": "array",
+            "description": "Scoped subtasks forming a DAG wave.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "Wave-local task identifier referenced by depends_on."
+                },
+                "role": {
+                  "type": "string",
+                  "description": "Worker role or teammate name."
+                },
+                "title": {
+                  "type": "string",
+                  "description": "Optional concise task and trace span title (<= 36 characters)."
+                },
+                "resident_id": {
+                  "type": "string",
+                  "description": "Optional canonical Org Resident agent id to bind this task worker to."
+                },
+                "display_name": {
+                  "type": "string",
+                  "description": "Optional human-facing display name for this task worker."
+                },
+                "objective": {
+                  "type": "string",
+                  "description": "Concrete subtask objective."
+                },
+                "depends_on": {
+                  "type": "array",
+                  "description": "Wave-local ids or existing task ids that must complete first.",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "write_scope": {
+                  "type": "array",
+                  "description": "Advisory workspace-relative paths this subtask owns.",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "context": {
+                  "type": "string",
+                  "description": "Worker context isolation mode. Defaults to fresh.",
+                  "enum": [
+                    "fresh",
+                    "fork"
+                  ]
+                },
+                "constraints": {
+                  "type": "array",
+                  "description": "Hard constraints for the worker ContextPacket.",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "key_facts": {
+                  "type": "array",
+                  "description": "High-signal verified facts for the worker ContextPacket.",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "artifact_paths": {
+                  "type": "array",
+                  "description": "Relevant files or artifact paths.",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "open_questions": {
+                  "type": "array",
+                  "description": "Unresolved questions for the worker.",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "token_budget": {
+                  "type": "integer",
+                  "description": "Target token budget for the worker ContextPacket."
+                },
+                "dropped_noise_summary": {
+                  "type": "string",
+                  "description": "Summary of raw parent transcript omitted from this handoff."
+                }
+              },
+              "required": [
+                "id",
+                "role",
+                "objective"
+              ]
+            }
+          }
+        },
+        "required": [
+          "tasks"
+        ]
+      }
+    },
+    {
       "name": "edit",
       "description": "Edit an existing UTF-8 text file by replacing literal text.",
       "parameters": {
@@ -176,6 +289,67 @@
       }
     },
     {
+      "name": "handoff_teammate",
+      "description": "Transfer ownership or delegate a subtask with a compressed ContextPacket so the receiving agent starts with minimal high-signal context instead of raw conversation noise.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "string",
+            "description": "Recipient member target returned by spawn_teammate or list_agents, including lead."
+          },
+          "objective": {
+            "type": "string",
+            "description": "Precise goal the receiving member must accomplish."
+          },
+          "constraints": {
+            "type": "array",
+            "description": "Hard constraints and invariants to preserve.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "key_facts": {
+            "type": "array",
+            "description": "Verified facts extracted from prior work.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "artifact_paths": {
+            "type": "array",
+            "description": "Files or artifacts the recipient should inspect.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "open_questions": {
+            "type": "array",
+            "description": "Open decisions or uncertainties to resolve.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "token_budget": {
+            "type": "integer",
+            "description": "Target token budget for the handoff packet."
+          },
+          "dropped_noise_summary": {
+            "type": "string",
+            "description": "Concise note of low-signal transcript omitted from this packet."
+          },
+          "task_id": {
+            "type": "string",
+            "description": "Optional shared task id associated with this handoff."
+          }
+        },
+        "required": [
+          "target",
+          "objective"
+        ]
+      }
+    },
+    {
       "name": "interrupt_agent",
       "description": "Interrupt one teammate's current turn while preserving its pending inbox. Team Lead only.",
       "parameters": {
@@ -252,6 +426,41 @@
       }
     },
     {
+      "name": "query_team_memory",
+      "description": "Query verified facts, decisions, artifacts, and risks from the shared Team Blackboard / Memory Graph.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "Optional category filter.",
+            "enum": [
+              "fact",
+              "decision",
+              "artifact",
+              "risk"
+            ]
+          },
+          "tag": {
+            "type": "string",
+            "description": "Optional exact tag filter."
+          },
+          "author": {
+            "type": "string",
+            "description": "Optional author member name filter."
+          },
+          "search": {
+            "type": "string",
+            "description": "Optional substring query across key, summary, and tags."
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Maximum nodes to return (1 through 200). Defaults to 50."
+          }
+        }
+      }
+    },
+    {
       "name": "read",
       "description": "Read a UTF-8 text file and return line-numbered content.",
       "parameters": {
@@ -288,6 +497,56 @@
         },
         "required": [
           "file_path"
+        ]
+      }
+    },
+    {
+      "name": "record_team_insight",
+      "description": "Write or update a verified fact, architecture decision, artifact reference, or risk node in the shared Team Blackboard / Memory Graph.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "Stable deduplication key for this knowledge node."
+          },
+          "kind": {
+            "type": "string",
+            "description": "Knowledge node category.",
+            "enum": [
+              "fact",
+              "decision",
+              "artifact",
+              "risk"
+            ]
+          },
+          "summary": {
+            "type": "string",
+            "description": "Concise, verified summary shared with all Team members."
+          },
+          "confidence": {
+            "type": "number",
+            "description": "Confidence score from 0 through 1. Defaults to 0.9."
+          },
+          "tags": {
+            "type": "array",
+            "description": "Searchable topic tags.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "links_to": {
+            "type": "array",
+            "description": "Keys or ids of related blackboard nodes.",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "key",
+          "kind",
+          "summary"
         ]
       }
     },
@@ -353,6 +612,14 @@
               "fresh",
               "fork"
             ]
+          },
+          "resident_id": {
+            "type": "string",
+            "description": "Optional canonical Org Resident agent id to bind this teammate to."
+          },
+          "display_name": {
+            "type": "string",
+            "description": "Optional human-facing display name for this teammate."
           }
         },
         "required": [

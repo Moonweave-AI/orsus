@@ -34,9 +34,15 @@
     - id: web-search-error-fixture
       name: './web-search-error-fixture.mjs'
 
-- id: web-search-cantilune
-  name: '@moonweaveai/dsh-web-search-cantilune'
+- insert:
+    - id: web-search-cantilune
+      name: '@moonweaveai/dsh-web-search-cantilune'
+      config:
+        apiKey: snapshot-key
+        # The fixture maps this recorded authority to its OS-assigned listener.
+        baseURL: http://127.0.0.1:43118/anthropic/v1
+
+# The base bundle pins the SearXNG provider; this scenario searches through the provider above.
+- id: web
   config:
-    apiKey: snapshot-key
-    # The fixture maps this recorded authority to its OS-assigned listener.
-    baseURL: http://127.0.0.1:43118/anthropic/v1
+    searchProvider: cantilune-official
