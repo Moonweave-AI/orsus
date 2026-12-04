@@ -9,8 +9,8 @@
   en: ff4f64df7f9abed6
   zh: c2c1935bf4109f0d
 /mcp/table-of-contents:
-  en: 5c0aa5a2e528af97
-  zh: ae2ba2297294e3de
+  en: 100bd27d17641d8c
+  zh: e558a0507444d286
 /mcp/configuration:
   en: d6df2752ab0549f0
   zh: 340e60e6c36a3a34
@@ -24,8 +24,11 @@
   en: f98f66bac4491a82
   zh: 0e653c9c6b2662fb
 /mcp/resource-provider-types:
-  en: 16ae356364b54262
-  zh: 28fa0c87dbbd5e88
+  en: 51ded7a8778069e4
+  zh: ffecb14f686c03e0
+/mcp/mcp-apps:
+  en: 937d2abf792e7bf3
+  zh: a381a994d233776a
 /mcp/limits:
   en: ffbda50fe5fc6160
   zh: b1936e615ad1912b

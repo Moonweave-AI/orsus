@@ -1,0 +1,37 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/mcp-apps-host/README.md
+/:
+  en: 01fbe0dcd49960ff
+  zh: 54f3213538a83c7d
+/moonweaveai-dsh-experimental-mcp-apps-host:
+  en: 3173b679c09044ec
+  zh: 472f23fb262eec8b
+/moonweaveai-dsh-experimental-mcp-apps-host/summary:
+  en: 70f6332e6871296b
+  zh: cc620c932c27a7cf
+/moonweaveai-dsh-experimental-mcp-apps-host/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: ce40cab8e7534137
+/moonweaveai-dsh-experimental-mcp-apps-host/use-this-package:
+  en: 8a8ceec946f28ebe
+  zh: d1d78fa854a338ec
+/moonweaveai-dsh-experimental-mcp-apps-host/understand-the-implementation:
+  en: 41c5d5e99233d79d
+  zh: 618f13799c44155c
+/moonweaveai-dsh-experimental-mcp-apps-host/further-exploration:
+  en: 43caf6513e8fd16d
+  zh: fb71ce15e82d08f2
+/moonweaveai-dsh-experimental-mcp-apps-host/model-experience:
+  en: 88aaa35098ec5ecb
+  zh: 9c1cc6d6e17ac80a
+/moonweaveai-dsh-experimental-mcp-apps-host/model-experience/kv-cache-effect:
+  en: f3c76f8e22528d0e
+  zh: 8d1e63d0f102e111
+/moonweaveai-dsh-experimental-mcp-apps-host/known-limitations-and-deferred-work:
+  en: 5ad32179f083523d
+  zh: 407426f6219b1fd2
+/moonweaveai-dsh-experimental-mcp-apps-host/known-limitations-and-deferred-work/dev-note:
+  en: 0225ba087c5266f3
+  zh: 0400e21a2683a23c

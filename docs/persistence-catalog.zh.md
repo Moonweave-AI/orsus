@@ -50,6 +50,8 @@
 | `event:job/settled` | event | `edd37b1e4974af648633014435572089b1e8fb71910468a0767a7e28fdd22abf` | [`{ type: "job/settled" }`](#persistence-type-sha256-edd37b1e4974af648633014435572089b1e8fb71910468a0767a7e28fdd22abf) |
 | `event:llm/retry` | event | `525254db03b1d1e6b74cf55aced52817568331ac1f96c0818728910b6692e336` | [`{ type: "llm/retry" }`](#persistence-type-sha256-525254db03b1d1e6b74cf55aced52817568331ac1f96c0818728910b6692e336) |
 | `event:llm/retry-started` | event | `48e5c9861f16ac07e78cb7b5ae9dabdf7bb85c58baed5a51b4ad275050ea58e3` | [`{ type: "llm/retry-started" }`](#persistence-type-sha256-48e5c9861f16ac07e78cb7b5ae9dabdf7bb85c58baed5a51b4ad275050ea58e3) |
+| `event:mcp-apps/call` | event | `e6ebedf70f92a07050665b0c41b69d2ad6d6acbcc83075861e99d81a7dfb00e5` | [`{ type: "mcp-apps/call" }`](#persistence-type-sha256-e6ebedf70f92a07050665b0c41b69d2ad6d6acbcc83075861e99d81a7dfb00e5) |
+| `event:mcp-apps/resource` | event | `2d92ec18be1006b5a4a9fcac1aede8c4a8baf181ef741923f2b28abc6395e3d0` | [`{ type: "mcp-apps/resource" }`](#persistence-type-sha256-2d92ec18be1006b5a4a9fcac1aede8c4a8baf181ef741923f2b28abc6395e3d0) |
 | `event:model/selection` | event | `35203ba7ad5ef6f97d556b85df20ae98f04f09c65748cecdf8eefdb8b6405ffc` | [`{ type: "model/selection" }`](#persistence-type-sha256-35203ba7ad5ef6f97d556b85df20ae98f04f09c65748cecdf8eefdb8b6405ffc) |
 | `event:page/used` | event | `af6307498d64a36801903e10bc9a3a420f8e5fa867469c12f23b992e713708f4` | [`{ type: "page/used" }`](#persistence-type-sha256-af6307498d64a36801903e10bc9a3a420f8e5fa867469c12f23b992e713708f4) |
 | `event:permission/preset` | event | `5c45bf4c544a7211dcd8ba6ba7e5f1bc39b49e7a9df9d5cbdc8e87c22771b37b` | [`{ type: "permission/preset" }`](#persistence-type-sha256-5c45bf4c544a7211dcd8ba6ba7e5f1bc39b49e7a9df9d5cbdc8e87c22771b37b) |
@@ -703,6 +705,30 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 ```
 
 来源：[`packages/llm/llm-retry/src/types.ts:11`](../packages/llm/llm-retry/src/types.ts)
+
+### `mcp-apps/*`
+
+<a id="mcp-appscall--log-only"></a>
+
+#### `mcp-apps/call` — log-only
+
+```ts persistence-catalog
+/** An app asked the host to run a tool; the record names the outcome and never carries arguments or results. */
+'mcp-apps/call': McpAppCallRecord
+```
+
+来源：[`packages/experimental/mcp-apps-host/src/types.ts:68`](../packages/experimental/mcp-apps-host/src/types.ts)
+
+<a id="mcp-appsresource--log-only"></a>
+
+#### `mcp-apps/resource` — log-only
+
+```ts persistence-catalog
+/** An MCP tool result carried an MCP Apps HTML resource, stored as a durable attachment. */
+'mcp-apps/resource': McpAppResourceRecord
+```
+
+来源：[`packages/experimental/mcp-apps-host/src/types.ts:66`](../packages/experimental/mcp-apps-host/src/types.ts)
 
 ### `model/*`
 
@@ -2186,6 +2212,14 @@ SHA-256: `bd499eac047efe091a4df7382eadd06d25cf0cb31fee3981e8b24d85762841cd`
 
 `"finish"`
 
+<a id="persistence-type-sha256-c81130685681d7f5ac89b38f2a1c169ae4c8a18917626ca194c2ee5c9825dab1"></a>
+
+### `"foreign-server"`
+
+SHA-256: `c81130685681d7f5ac89b38f2a1c169ae4c8a18917626ca194c2ee5c9825dab1`
+
+`"foreign-server"`
+
 <a id="persistence-type-sha256-2da725e554cd89301d829ed9dc45a572c3cd1b93b5e91d0d71f007976d8a0863"></a>
 
 ### `"fork"`
@@ -2480,6 +2514,14 @@ SHA-256: `4ae007ed190a72c92138b22d059b83208079c7551ca13fb59ae8cf5e23693964`
 
 `"llm/retry-started"`
 
+<a id="persistence-type-sha256-1961f62a0f70d02f160760d01a039f712ac935b3c1a668617dc871e5d5f53010"></a>
+
+### `"malformed-request"`
+
+SHA-256: `1961f62a0f70d02f160760d01a039f712ac935b3c1a668617dc871e5d5f53010`
+
+`"malformed-request"`
+
 <a id="persistence-type-sha256-68141cbe3994a5ffcd064c07c75996538437fd9dbf77ce8a2927e89ec577fabe"></a>
 
 ### `"max-tokens"`
@@ -2487,6 +2529,22 @@ SHA-256: `4ae007ed190a72c92138b22d059b83208079c7551ca13fb59ae8cf5e23693964`
 SHA-256: `68141cbe3994a5ffcd064c07c75996538437fd9dbf77ce8a2927e89ec577fabe`
 
 `"max-tokens"`
+
+<a id="persistence-type-sha256-e8533144622b1cf97490c1553ddd7db7f230d670e44e5d147fb7eb5998a9246d"></a>
+
+### `"mcp-apps/call"`
+
+SHA-256: `e8533144622b1cf97490c1553ddd7db7f230d670e44e5d147fb7eb5998a9246d`
+
+`"mcp-apps/call"`
+
+<a id="persistence-type-sha256-06d0ad6e3b7c2e3d94d587eb286598da32c453c5640cec396ebdd65868f83b3f"></a>
+
+### `"mcp-apps/resource"`
+
+SHA-256: `06d0ad6e3b7c2e3d94d587eb286598da32c453c5640cec396ebdd65868f83b3f`
+
+`"mcp-apps/resource"`
 
 <a id="persistence-type-sha256-25df81289fd94850ac57cba9869790cd3e9438753ff883975fa99fccecbc5e95"></a>
 
@@ -2816,6 +2874,14 @@ SHA-256: `383cf73ae4748e5beb281ae74857ba1ffb92ae01075b9fbf51af78b666007a8f`
 
 `"recall"`
 
+<a id="persistence-type-sha256-a9ccf96f1d40e0e98e71f7d10621ef4a6a510b656de8f5ff42788f02f93f6161"></a>
+
+### `"refused"`
+
+SHA-256: `a9ccf96f1d40e0e98e71f7d10621ef4a6a510b656de8f5ff42788f02f93f6161`
+
+`"refused"`
+
 <a id="persistence-type-sha256-fab35c4520883c0d69e42d079c9f543fc5ac7a2d15b537b5572fcd99059c7018"></a>
 
 ### `"rejected"`
@@ -2895,6 +2961,14 @@ SHA-256: `104c37b1f7833e8307638f75ddccf7692672a917175ac8b655c5da9590cfea25`
 SHA-256: `5bd310104cfe448e530beb11422d2f791e2e32e8e95fdc528a15f9ca693dae75`
 
 `"resource-cost"`
+
+<a id="persistence-type-sha256-51c8b8415ae97074be83598493356c72838766e344919291f19f29f22900da06"></a>
+
+### `"result-too-large"`
+
+SHA-256: `51c8b8415ae97074be83598493356c72838766e344919291f19f29f22900da06`
+
+`"result-too-large"`
 
 <a id="persistence-type-sha256-34d1ab5c5df378186d6054b1a1beea9a41e41965d6f336f0bc0025c441a82e66"></a>
 
@@ -3031,6 +3105,14 @@ SHA-256: `47e5d84f1a93450a78c7f3954b43990d0f629af7c034a56313e5deb63e772c1b`
 SHA-256: `7f13860ee89a2d35ce09f958e85a04566cd59cb1de1d73a9619a9b631961dc71`
 
 `"session-reference"`
+
+<a id="persistence-type-sha256-255a3f2236fa3ed7084fb291fffac9a61d921aa5b012d8e7dc9e9d248027c06f"></a>
+
+### `"session-unavailable"`
+
+SHA-256: `255a3f2236fa3ed7084fb291fffac9a61d921aa5b012d8e7dc9e9d248027c06f`
+
+`"session-unavailable"`
 
 <a id="persistence-type-sha256-1c2686c0682e7bc51d61117b2652bd4a80707e331aa276d6ef915ae32534a330"></a>
 
@@ -3456,6 +3538,14 @@ SHA-256: `83d6916021eede8f2d83a1872716caa1efdec39a3681890996c55147187fdd12`
 
 `"tool-removal"`
 
+<a id="persistence-type-sha256-92e04ad9fd4ca0c3a5d0533fa7a5060786ef505e6ec419d4e62f7eed50e85ed2"></a>
+
+### `"tool-unavailable"`
+
+SHA-256: `92e04ad9fd4ca0c3a5d0533fa7a5060786ef505e6ec419d4e62f7eed50e85ed2`
+
+`"tool-unavailable"`
+
 <a id="persistence-type-sha256-5d17f27a1ef9f7026c0232714adf7573961536d75f3303ca97973975f5af170e"></a>
 
 ### `"tool-workflow/agent-end"`
@@ -3559,6 +3649,14 @@ SHA-256: `2c4c21f19f426a58f2dac914e34313aa43f8408972de857a486d1f086d5adb6c`
 SHA-256: `05a2796621b1ee6c03ef7abe560b25116bb4da4d592312117242a78415a32b04`
 
 `"unknown"`
+
+<a id="persistence-type-sha256-2b4906b917129e5c36ba845b2860b18ebf32302f3986c78080c0d7b8cfe891c7"></a>
+
+### `"unknown-app"`
+
+SHA-256: `2b4906b917129e5c36ba845b2860b18ebf32302f3986c78080c0d7b8cfe891c7`
+
+`"unknown-app"`
 
 <a id="persistence-type-sha256-0ac93d55d1e4e13b96fb3f1c5a2b5d360b1bf56b7da2d9e28f93911b547f6a6f"></a>
 
@@ -3671,6 +3769,14 @@ SHA-256: `0116b1f89c05221d56b0ba35c83d302bf4857bc7277d247e9bbaf74b27d2c66e`
 SHA-256: `db6c5246911d47a7969f6b4cb47c7d0dbbde75c402710b22ace3672fa97bebe0`
 
 `"webhook"`
+
+<a id="persistence-type-sha256-19651672579668d63ce1e3d752616d345ebe90d85138088e7cfd05aad6a49037"></a>
+
+### `"withheld"`
+
+SHA-256: `19651672579668d63ce1e3d752616d345ebe90d85138088e7cfd05aad6a49037`
+
+`"withheld"`
 
 <a id="persistence-type-sha256-59274ed0638cfcd593a8d04f557df3a7d061c33a86ed16ab9ad50292aeca29db"></a>
 
@@ -4808,6 +4914,66 @@ SHA-256: `6f72ece8f317cd080c4f20a93f1bf709965f5b81ac4669528f5a023191cfcf20`
 | `retryId` | 必需 | `string` |
 | `step` | 必需 | `number` |
 | `turn` | 必需 | `number` |
+
+<a id="persistence-type-sha256-7a42e7703d32566e1332e50193a54b5f660255e98efaff4b4e8c69c97ba9c6ce"></a>
+
+<a id="persistence-type-mcpappcalloutcome"></a>
+
+<a id="persistence-type-packagesexperimentalmcp-apps-hostsrctypestsmcpappcalloutcome"></a>
+
+### `McpAppCallOutcome`
+
+SHA-256: `7a42e7703d32566e1332e50193a54b5f660255e98efaff4b4e8c69c97ba9c6ce`
+
+来源：[`packages/experimental/mcp-apps-host/src/types.ts:31`](../packages/experimental/mcp-apps-host/src/types.ts)
+
+以下类型之一：
+
+- `"error"`
+- `"ok"`
+- `"refused"`
+- `"withheld"`
+
+<a id="persistence-type-sha256-1b3e3b0712c3ee5fe9ff0f6427f1e0f417f1ec34b72cf2ab39f8b8d215fa7327"></a>
+
+<a id="persistence-type-mcpappcallrecord"></a>
+
+<a id="persistence-type-packagesexperimentalmcp-apps-hostsrctypestsmcpappcallrecord"></a>
+
+### `McpAppCallRecord`
+
+SHA-256: `1b3e3b0712c3ee5fe9ff0f6427f1e0f417f1ec34b72cf2ab39f8b8d215fa7327`
+
+来源：[`packages/experimental/mcp-apps-host/src/types.ts:48`](../packages/experimental/mcp-apps-host/src/types.ts)
+
+| 属性 | 存在性 | 类型 |
+|---|---|---|
+| `callId` | 必需 | `string` |
+| `code` | 可选 | [`union (6 variants)`](#persistence-type-sha256-cb5cd4d270b832e6e79a8c9a7a052cf8a0989479178fc3373e190944b08729e0) |
+| `outcome` | 必需 | [`McpAppCallOutcome`](#persistence-type-sha256-7a42e7703d32566e1332e50193a54b5f660255e98efaff4b4e8c69c97ba9c6ce) |
+| `resourceCallId` | 必需 | `string` |
+| `tool` | 必需 | `string` |
+| `turn` | 必需 | `number` |
+
+<a id="persistence-type-sha256-1271a3069d66aa5aa8d1bc6a0f7e34a0788932df390f7d0b0580ac83b28eed5f"></a>
+
+<a id="persistence-type-mcpappresourcerecord"></a>
+
+<a id="persistence-type-packagesexperimentalmcp-apps-hostsrctypestsmcpappresourcerecord"></a>
+
+### `McpAppResourceRecord`
+
+SHA-256: `1271a3069d66aa5aa8d1bc6a0f7e34a0788932df390f7d0b0580ac83b28eed5f`
+
+来源：[`packages/experimental/mcp-apps-host/src/types.ts:34`](../packages/experimental/mcp-apps-host/src/types.ts)
+
+| 属性 | 存在性 | 类型 |
+|---|---|---|
+| `attachment` | 必需 | [`FileAttachmentRef`](#persistence-type-sha256-f19bee84bf3d20904553cdcd57465232bc1c2a194f54c4d195292ba0487223a6) |
+| `callId` | 必需 | `string` |
+| `server` | 必需 | `string` |
+| `turn` | 必需 | `number` |
+| `uri` | 必需 | `string` |
 
 <a id="persistence-type-sha256-0a37f841c349e266cbe55cc173cc9158dc99d2b804dfde636a4a43d8fc221139"></a>
 
@@ -6922,6 +7088,21 @@ SHA-256: `62e6a429ff3f390a46ac39fb468692032f42936ca0db19b53454184189401379`
 - `"edit"`
 - `"pause"`
 - `"resume"`
+
+<a id="persistence-type-sha256-cb5cd4d270b832e6e79a8c9a7a052cf8a0989479178fc3373e190944b08729e0"></a>
+
+### `union (6 variants)`
+
+SHA-256: `cb5cd4d270b832e6e79a8c9a7a052cf8a0989479178fc3373e190944b08729e0`
+
+以下类型之一：
+
+- `"foreign-server"`
+- `"malformed-request"`
+- `"result-too-large"`
+- `"session-unavailable"`
+- `"tool-unavailable"`
+- `"unknown-app"`
 
 <a id="persistence-type-sha256-3305a4bb6b6c29b482ba91d59c60b47e8f98282d3dacc8c29e4a4c2712209bdd"></a>
 
@@ -9990,6 +10171,38 @@ SHA-256: `48e5c9861f16ac07e78cb7b5ae9dabdf7bb85c58baed5a51b4ad275050ea58e3`
 | `seq` | 必需 | `number` |
 | `time` | 必需 | `number` |
 | `type` | 必需 | `"llm/retry-started"` |
+
+<a id="persistence-type-sha256-e6ebedf70f92a07050665b0c41b69d2ad6d6acbcc83075861e99d81a7dfb00e5"></a>
+
+<a id="persistence-type-eventmcp-appscall"></a>
+
+### `{ type: "mcp-apps/call" }`
+
+SHA-256: `e6ebedf70f92a07050665b0c41b69d2ad6d6acbcc83075861e99d81a7dfb00e5`
+
+| 属性 | 存在性 | 类型 |
+|---|---|---|
+| `data` | 必需 | [`McpAppCallRecord`](#persistence-type-sha256-1b3e3b0712c3ee5fe9ff0f6427f1e0f417f1ec34b72cf2ab39f8b8d215fa7327) |
+| `ignorable` | 可选 | `true` |
+| `seq` | 必需 | `number` |
+| `time` | 必需 | `number` |
+| `type` | 必需 | `"mcp-apps/call"` |
+
+<a id="persistence-type-sha256-2d92ec18be1006b5a4a9fcac1aede8c4a8baf181ef741923f2b28abc6395e3d0"></a>
+
+<a id="persistence-type-eventmcp-appsresource"></a>
+
+### `{ type: "mcp-apps/resource" }`
+
+SHA-256: `2d92ec18be1006b5a4a9fcac1aede8c4a8baf181ef741923f2b28abc6395e3d0`
+
+| 属性 | 存在性 | 类型 |
+|---|---|---|
+| `data` | 必需 | [`McpAppResourceRecord`](#persistence-type-sha256-1271a3069d66aa5aa8d1bc6a0f7e34a0788932df390f7d0b0580ac83b28eed5f) |
+| `ignorable` | 可选 | `true` |
+| `seq` | 必需 | `number` |
+| `time` | 必需 | `number` |
+| `type` | 必需 | `"mcp-apps/resource"` |
 
 <a id="persistence-type-sha256-35203ba7ad5ef6f97d556b85df20ae98f04f09c65748cecdf8eefdb8b6405ffc"></a>
 

@@ -12231,6 +12231,272 @@
       }
     },
     {
+      "key": "event:mcp-apps/call",
+      "kind": "event",
+      "event": "mcp-apps/call",
+      "surface": false,
+      "digest": "e6ebedf70f92a07050665b0c41b69d2ad6d6acbcc83075861e99d81a7dfb00e5",
+      "schema": {
+        "root": 0,
+        "nodes": [
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "data",
+                "type": 1,
+                "optional": false
+              },
+              {
+                "name": "ignorable",
+                "type": 16,
+                "optional": true
+              },
+              {
+                "name": "seq",
+                "type": 15,
+                "optional": false
+              },
+              {
+                "name": "time",
+                "type": 15,
+                "optional": false
+              },
+              {
+                "name": "type",
+                "type": 17,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "callId",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "code",
+                "type": 3,
+                "optional": true
+              },
+              {
+                "name": "outcome",
+                "type": 10,
+                "optional": false
+              },
+              {
+                "name": "resourceCallId",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "tool",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "turn",
+                "type": 15,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "primitive",
+            "type": "string"
+          },
+          {
+            "kind": "union",
+            "types": [
+              4,
+              5,
+              6,
+              7,
+              8,
+              9
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "foreign-server"
+          },
+          {
+            "kind": "literal",
+            "value": "malformed-request"
+          },
+          {
+            "kind": "literal",
+            "value": "result-too-large"
+          },
+          {
+            "kind": "literal",
+            "value": "session-unavailable"
+          },
+          {
+            "kind": "literal",
+            "value": "tool-unavailable"
+          },
+          {
+            "kind": "literal",
+            "value": "unknown-app"
+          },
+          {
+            "kind": "union",
+            "types": [
+              11,
+              12,
+              13,
+              14
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "error"
+          },
+          {
+            "kind": "literal",
+            "value": "ok"
+          },
+          {
+            "kind": "literal",
+            "value": "refused"
+          },
+          {
+            "kind": "literal",
+            "value": "withheld"
+          },
+          {
+            "kind": "primitive",
+            "type": "number"
+          },
+          {
+            "kind": "literal",
+            "value": true
+          },
+          {
+            "kind": "literal",
+            "value": "mcp-apps/call"
+          }
+        ]
+      }
+    },
+    {
+      "key": "event:mcp-apps/resource",
+      "kind": "event",
+      "event": "mcp-apps/resource",
+      "surface": false,
+      "digest": "2d92ec18be1006b5a4a9fcac1aede8c4a8baf181ef741923f2b28abc6395e3d0",
+      "schema": {
+        "root": 0,
+        "nodes": [
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "data",
+                "type": 1,
+                "optional": false
+              },
+              {
+                "name": "ignorable",
+                "type": 5,
+                "optional": true
+              },
+              {
+                "name": "seq",
+                "type": 4,
+                "optional": false
+              },
+              {
+                "name": "time",
+                "type": 4,
+                "optional": false
+              },
+              {
+                "name": "type",
+                "type": 6,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "attachment",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "callId",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "server",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "turn",
+                "type": 4,
+                "optional": false
+              },
+              {
+                "name": "uri",
+                "type": 3,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "attachmentId",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "bytes",
+                "type": 4,
+                "optional": false
+              },
+              {
+                "name": "name",
+                "type": 3,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "primitive",
+            "type": "string"
+          },
+          {
+            "kind": "primitive",
+            "type": "number"
+          },
+          {
+            "kind": "literal",
+            "value": true
+          },
+          {
+            "kind": "literal",
+            "value": "mcp-apps/resource"
+          }
+        ]
+      }
+    },
+    {
       "key": "event:model/selection",
       "kind": "event",
       "event": "model/selection",
@@ -26697,6 +26963,11 @@
       ]
     },
     {
+      "digest": "06d0ad6e3b7c2e3d94d587eb286598da32c453c5640cec396ebdd65868f83b3f",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "07e1a58c58b593f507b8e7f25723bb0aa42baae6e00f5ecfddf28cb1e64d3235",
       "names": [
         "packages/session/session-title/src/types.ts#SessionTitleModelIdentity",
@@ -26929,6 +27200,15 @@
       "sources": []
     },
     {
+      "digest": "1271a3069d66aa5aa8d1bc6a0f7e34a0788932df390f7d0b0580ac83b28eed5f",
+      "names": [
+        "packages/experimental/mcp-apps-host/src/types.ts#McpAppResourceRecord"
+      ],
+      "sources": [
+        "packages/experimental/mcp-apps-host/src/types.ts:34"
+      ]
+    },
+    {
       "digest": "12a0cfa619ac4a5fc6c3e8e359c8dae15769edc61497a575935c78d5842f8e42",
       "names": [],
       "sources": []
@@ -27066,6 +27346,16 @@
       "sources": []
     },
     {
+      "digest": "1961f62a0f70d02f160760d01a039f712ac935b3c1a668617dc871e5d5f53010",
+      "names": [],
+      "sources": []
+    },
+    {
+      "digest": "19651672579668d63ce1e3d752616d345ebe90d85138088e7cfd05aad6a49037",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "1986c2664009c99155e44795676c887fa67f7c55cd2d5e6b648ff763e0ab033a",
       "names": [],
       "sources": []
@@ -27093,6 +27383,15 @@
       "digest": "1ac5c5b63bd5e9cb4af6778b944d540b3ca780bcf097cd18e4f4e271426878f1",
       "names": [],
       "sources": []
+    },
+    {
+      "digest": "1b3e3b0712c3ee5fe9ff0f6427f1e0f417f1ec34b72cf2ab39f8b8d215fa7327",
+      "names": [
+        "packages/experimental/mcp-apps-host/src/types.ts#McpAppCallRecord"
+      ],
+      "sources": [
+        "packages/experimental/mcp-apps-host/src/types.ts:48"
+      ]
     },
     {
       "digest": "1b5649238876e28811e80f10ec67a00c197ad3babd4ecc61a22b09064b88c597",
@@ -27331,6 +27630,11 @@
       "sources": []
     },
     {
+      "digest": "255a3f2236fa3ed7084fb291fffac9a61d921aa5b012d8e7dc9e9d248027c06f",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "25df81289fd94850ac57cba9869790cd3e9438753ff883975fa99fccecbc5e95",
       "names": [],
       "sources": []
@@ -27431,6 +27735,11 @@
       ]
     },
     {
+      "digest": "2b4906b917129e5c36ba845b2860b18ebf32302f3986c78080c0d7b8cfe891c7",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "2c4c21f19f426a58f2dac914e34313aa43f8408972de857a486d1f086d5adb6c",
       "names": [],
       "sources": []
@@ -27462,6 +27771,11 @@
       "sources": [
         "packages/llm/llm/src/types.ts:485"
       ]
+    },
+    {
+      "digest": "2d92ec18be1006b5a4a9fcac1aede8c4a8baf181ef741923f2b28abc6395e3d0",
+      "names": [],
+      "sources": []
     },
     {
       "digest": "2d9d4ee9f2befba8d3dc74cd2e06e0184b792a6bc768ce256a52df3a5b2cdb34",
@@ -28192,6 +28506,11 @@
       "sources": []
     },
     {
+      "digest": "51c8b8415ae97074be83598493356c72838766e344919291f19f29f22900da06",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "51edec100659da3a9bd9c3f6ba1180f5e64ec9a1585e5057080df45c180bd357",
       "names": [
         "packages/experimental/agent-team/src/types.ts#TeamTaskSnapshot"
@@ -28852,6 +29171,15 @@
       ]
     },
     {
+      "digest": "7a42e7703d32566e1332e50193a54b5f660255e98efaff4b4e8c69c97ba9c6ce",
+      "names": [
+        "packages/experimental/mcp-apps-host/src/types.ts#McpAppCallOutcome"
+      ],
+      "sources": [
+        "packages/experimental/mcp-apps-host/src/types.ts:31"
+      ]
+    },
+    {
       "digest": "7a651f3b672c52fb615f22c0ce9cb3cc5b22aad92e6bbeefb0808fd7b9233a50",
       "names": [],
       "sources": []
@@ -29271,6 +29599,11 @@
     },
     {
       "digest": "926100456fbcb4339d9c8e4bd7ac5382a183f99be79ba9951c6c094b5c8e0a7e",
+      "names": [],
+      "sources": []
+    },
+    {
+      "digest": "92e04ad9fd4ca0c3a5d0533fa7a5060786ef505e6ec419d4e62f7eed50e85ed2",
       "names": [],
       "sources": []
     },
@@ -29702,6 +30035,11 @@
       "sources": [
         "packages/todo/tool-todo/src/types.ts:21"
       ]
+    },
+    {
+      "digest": "a9ccf96f1d40e0e98e71f7d10621ef4a6a510b656de8f5ff42788f02f93f6161",
+      "names": [],
+      "sources": []
     },
     {
       "digest": "aa0957eca50aeb28bcd2e6930b95809926edacb550c8c340ba526ba6b861b3d8",
@@ -30273,6 +30611,11 @@
       "sources": []
     },
     {
+      "digest": "c81130685681d7f5ac89b38f2a1c169ae4c8a18917626ca194c2ee5c9825dab1",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "c87c7d49e297dbb3ce8b8354bdb266f5a240cc3fc643d08a16bb5eaac1d7be37",
       "names": [],
       "sources": []
@@ -30311,6 +30654,11 @@
     },
     {
       "digest": "cb1c8959e1726f82f9a3d2ef2bc90bf8c451a98fd56175e956022124c770c818",
+      "names": [],
+      "sources": []
+    },
+    {
+      "digest": "cb5cd4d270b832e6e79a8c9a7a052cf8a0989479178fc3373e190944b08729e0",
       "names": [],
       "sources": []
     },
@@ -30695,6 +31043,11 @@
       "sources": []
     },
     {
+      "digest": "e6ebedf70f92a07050665b0c41b69d2ad6d6acbcc83075861e99d81a7dfb00e5",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "e72269f931559e901e5e8fe1cfcbd0669fb795f43cc038ff39fba62f60403c33",
       "names": [],
       "sources": [
@@ -30718,6 +31071,11 @@
     },
     {
       "digest": "e7e8f1318170b8284f16ab45a557afd4675c96071c0f2a456636481dab20b427",
+      "names": [],
+      "sources": []
+    },
+    {
+      "digest": "e8533144622b1cf97490c1553ddd7db7f230d670e44e5d147fb7eb5998a9246d",
       "names": [],
       "sources": []
     },
