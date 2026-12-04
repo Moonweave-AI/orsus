@@ -65,6 +65,13 @@ export {
   SSH_STREAM_TLS_OPTIONS,
   authenticateStream,
 } from './stream-security.ts'
+export {
+  STREAM_BRIDGE_COMMAND,
+  StreamBridgeError,
+  parseBridgeArguments,
+  runStreamBridge,
+} from './stream-bridge.ts'
+export type { StreamBridgeIo } from './stream-bridge.ts'
 export type {
   HelperChannel,
   HelperTransport,

@@ -82,6 +82,15 @@ function terminal() {
 }
 
 describe.skipIf(process.platform === 'win32')('SSH helper process settlement', () => {
+  it('keeps each stream socket path to twelve hex characters below the session root', async () => {
+    const test = await harness()
+    try {
+      const run = await test.owner.prepare({ ...terminalRequest })
+      const path = run.streams.terminal!.path
+      expect(path.slice(test.root.length)).toMatch(/^\/[0-9a-f]{12}\/terminal$/u)
+    } finally { await test.close() }
+  })
+
   it('forwards terminal operations and retains a bounded completed-result cache', async () => {
     const test = await harness()
     const ids: SshProcessId[] = []
