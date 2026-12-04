@@ -350,6 +350,10 @@
   "G-int-fix-1": {
    "branch": "s2/G/G-int-fix-1",
    "merged": "2026-12-04"
+  },
+  "S0-5": {
+   "branch": "s2/S0/S0-5",
+   "merged": "2026-12-04"
   }
  },
  "inProgress": {
@@ -374,22 +378,7 @@
    "started": "2026-12-04"
   }
  },
- "parked": {
-  "S0-5": {
-   "condition": "owner decision",
-   "evidence": "Five Stage 1 items listed in state/decisions.md item 5",
-   "needed": "Owner answers for the trial and drill, bus_envelope recording, client-ui-knowledge, frame-time budgets, never-granted credential default",
-   "recommended": "Accept the recommendations in decisions.md item 5",
-   "blocks": []
-  },
-  "S0-1-snapshots": {
-   "condition": "2 and 6",
-   "evidence": "state/s0-snapshots.md: 202 failures from deepseek-official fixtures; the replay registration fix was reverted by the owner on 2026-11-29; 7 ACP snapshot cases (cancel, cancel-tool-calls, escalation-approved, escalation-rejected, fs-escalation-approved, fs-same-mode, image-compaction) also differ by the base's new tool/result effectKind field",
-   "needed": "Choose (a) re-apply replay registration, (b) re-record within D1, or (c) replay alias",
-   "recommended": "(a) now, then (b) for Stage 2 scenarios after D1 caps",
-   "blocks": []
-  }
- },
+ "parked": {},
  "skipped": {
   "S1-16": "D3 accepted 2026-12-03: hosted sandboxes only when a user needs them",
   "S3-5": "D7 accepted 2026-12-03: defer A2A until the domain packs land"
@@ -689,6 +678,18 @@
    "deps": [
     "S5-1"
    ]
+  },
+  "S0-5-fix-1": {
+   "title": "Deny never-granted sensitive credential names to residents by default, with an upgrade guide",
+   "lane": "B",
+   "deps": [
+    "S1-10"
+   ]
+  },
+  "S0-1-snapshots-fix-1": {
+   "title": "Re-apply the deepseek-official replay registration in cordis.snapshot.yml files",
+   "lane": "L",
+   "deps": []
   }
  },
  "approvedDecisions": {
@@ -1057,6 +1058,11 @@
    "date": "2026-12-04",
    "event": "S5-1-fix-1 merged",
    "detail": "Authored heartbeat-tick snapshot replays green; snapshot refresh normalizes the resident workspace child cwd to {{cwd}} instead of {{cwd}}/.dsh/workspaces/<space> (refresh-tool defect, owned by the S0-1-snapshots follow-up); macOS replay needs a non-symlinked TMPDIR; build:artifacts reported a client bundle purity error for dsh-attachment in dsh-client-ui-deliverables (to check at the S1 gate)"
+  },
+  {
+   "date": "2026-12-04",
+   "event": "owner answers",
+   "detail": "2026-12-04: S0-5 accept all five recommendations; S0-1-snapshots accept (a) then (b) for Stage 2 scenarios"
   }
  ]
 }
