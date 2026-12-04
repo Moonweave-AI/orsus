@@ -75,7 +75,8 @@
     "@moonweaveai/dsh-subprocess-remote-helper": "workspace:*",
     "@moonweaveai/dsh-system-prompt": "workspace:*",
     "@moonweaveai/dsh-terminal": "workspace:*",
-    "@moonweaveai/dsh-terminal-bash": "workspace:*"
+    "@moonweaveai/dsh-terminal-bash": "workspace:*",
+    "@moonweaveai/dsh-working-directory": "workspace:*"
   },
   "peerDependenciesMeta": {
     "@moonweaveai/dsh-agent-preset-registry": {
@@ -121,6 +122,9 @@
       "optional": true
     },
     "@moonweaveai/dsh-terminal-bash": {
+      "optional": true
+    },
+    "@moonweaveai/dsh-working-directory": {
       "optional": true
     }
   },

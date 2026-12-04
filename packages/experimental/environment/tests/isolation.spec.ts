@@ -191,6 +191,23 @@ describe('environment binding mounts the Agent tools in the environment', () => 
     expect(ctx.agentPresets.serviceFor(agent, 'sandboxPolicy')).toBeUndefined()
   })
 
+  it('names the environment working directory in the system prompt while bound, never the Host path', async () => {
+    const directoryText = async (): Promise<string | undefined> => {
+      const assembly = await ctx.systemPrompt.assemble({ agent, scope: agent })
+      return assembly.contexts.find(entry => entry.name === 'working-directory:current')?.text
+    }
+    expect(await directoryText()).toBe(`Current working directory: ${JSON.stringify(workspace)}.`)
+
+    await ctx.environmentBindings.bind(agent, { mode: 'own' }, { source: 'command' })
+    expect(await directoryText()).toBe('Current working directory: "/workspace".')
+    await ctx.agentPresets.serviceFor(agent, 'workingDirectory')?.set(agent, '/workspace/dir')
+    expect(await directoryText()).toBe('Current working directory: "/workspace/dir".')
+    expect((await ctx.systemPrompt.assemble()).contexts.find(entry => entry.name === 'working-directory:current')?.text).toBe('')
+
+    await ctx.environmentBindings.rebind(agent, undefined, { source: 'command' }, 'released')
+    expect(await directoryText()).toBe(`Current working directory: ${JSON.stringify(workspace)}.`)
+  })
+
   it('keeps every public member of the Host services on the environment services', () => {
     const sandbox: (keyof SandboxPolicy)[] = ['resolve', 'restrictReads', 'readDenyOf', 'protectionOf', 'fileReadDenyOf', 'shellProtectionOf', 'overrideOf', 'defaultMode', 'workspaceRoot']
     const directory: (keyof WorkingDirectory)[] = ['get', 'ensure', 'set', 'defaultDirectory']
