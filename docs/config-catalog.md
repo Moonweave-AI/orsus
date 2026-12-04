@@ -3805,7 +3805,7 @@ export interface LspLocalServerConfig {
 ## `@moonweaveai/dsh-mcp-client`
 
 - `inject`: `tools`
-- `source`: [`packages/mcp/mcp-client/src/index.ts:150`](../packages/mcp/mcp-client/src/index.ts)
+- `source`: [`packages/mcp/mcp-client/src/index.ts:158`](../packages/mcp/mcp-client/src/index.ts)
 
 ```ts config-catalog
 /** Configuration for one stdio or Streamable HTTP MCP server. */
@@ -3839,6 +3839,8 @@ export interface StdioConfig {
   reconnect?: ReconnectConfig
   /** Minimum and fallback Tasks polling interval in milliseconds (default 1000). */
   taskPollIntervalMs?: number
+  /** Polling backoff, poll-count, duration, and mid-task input limits for MCP Tasks; defaults apply in resolve. */
+  tasks?: TaskPollConfig
   /** MCP specification revision the connection is pinned to; only {@link PINNED_PROTOCOL_VERSION} is accepted (default). */
   protocolVersion?: string
   /** Maximum Multi Round-Trip Request rounds per call (default 10). */
@@ -3874,6 +3876,8 @@ export interface StreamableHttpConfig {
   reconnect?: ReconnectConfig
   /** Minimum and fallback Tasks polling interval in milliseconds (default 1000). */
   taskPollIntervalMs?: number
+  /** Polling backoff, poll-count, duration, and mid-task input limits for MCP Tasks; defaults apply in resolve. */
+  tasks?: TaskPollConfig
   /** MCP specification revision the connection is pinned to; only {@link PINNED_PROTOCOL_VERSION} is accepted (default). */
   protocolVersion?: string
   /** Maximum Multi Round-Trip Request rounds per call (default 10). */
@@ -3890,6 +3894,22 @@ export interface ReconnectConfig {
   maxDelayMs?: number
   /** Consecutive failed attempts per outage before giving up for good (default 10). */
   maxAttempts?: number
+}
+
+/** Polling backoff, lifetime, and mid-task input configuration for MCP Tasks. */
+export interface TaskPollConfig {
+  /** Initial `tasks/get` polling delay in milliseconds (default 1000, or `taskPollIntervalMs` when set). */
+  initialPollIntervalMs?: number
+  /** Maximum `tasks/get` polling delay after exponential backoff in milliseconds (default 30000). */
+  maxPollIntervalMs?: number
+  /** Multiplier applied per consecutive `working` poll; must be finite and >= 1 (default 2). */
+  backoffMultiplier?: number
+  /** Maximum number of `tasks/get` polls per task before failing the job (default 300). */
+  maxPollAttempts?: number
+  /** Maximum total wall-clock duration of one background task job in milliseconds (default 3600000). */
+  maxDurationMs?: number
+  /** Foreground wait timeout for mid-task `ask_user_question` input in milliseconds (default 120000). */
+  inputTimeoutMs?: number
 }
 
 /** OAuth sign-in settings of one Streamable HTTP server. */

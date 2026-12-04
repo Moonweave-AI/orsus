@@ -18,8 +18,8 @@
   en: 6a0f0b42c26da4ae
   zh: d6e7e77923504217
 /moonweaveai-dsh-mcp-client/use-this-package/minimal-configuration:
-  en: 63cc392764d8fbf3
-  zh: 2e459c2ed4f7b69f
+  en: dd89c9e77cc542ab
+  zh: 87c748764952958c
 /moonweaveai-dsh-mcp-client/use-this-package/tool-naming-and-coexistence:
   en: 75ae9745d5b04796
   zh: 8ae5b8ca6e73296e
@@ -36,8 +36,8 @@
   en: 4e213d68082b07f0
   zh: 7617949ba46a3b63
 /moonweaveai-dsh-mcp-client/understand-the-implementation/source-map:
-  en: f134d7502d573290
-  zh: 5dd8ad502f8db776
+  en: 26dd1fc5e2ef1629
+  zh: 2a4f65b876375fba
 /moonweaveai-dsh-mcp-client/understand-the-implementation/lifecycle-and-sync:
   en: ae9029b48b2a2e4e
   zh: 048f08361b799667
@@ -45,8 +45,8 @@
   en: 478da32b295fe3ec
   zh: f29a08e534fec134
 /moonweaveai-dsh-mcp-client/understand-the-implementation/protocol-versions-and-tasks:
-  en: 16cf24e82c3dd644
-  zh: e55e4c97e218278e
+  en: aea0376d67d8fc32
+  zh: 4d0ff3a38aaaa865
 /moonweaveai-dsh-mcp-client/understand-the-implementation/environment-scrubbing-stdio:
   en: fef482a6f8cc789f
   zh: 08f4c594ec83b4a1
@@ -72,8 +72,8 @@
   en: a8503137ad03720c
   zh: 611a2dadf7c0c706
 /moonweaveai-dsh-mcp-client/model-experience/tool-call-history-and-results/what-the-model-sees:
-  en: 5b3a7fe5bf11e73b
-  zh: e015c2468962fcf3
+  en: 4ad2838073d6325b
+  zh: 47bc958a95fed272
 /moonweaveai-dsh-mcp-client/model-experience/tool-call-history-and-results/token-effect:
   en: cc030374eca00e1c
   zh: d4b19b9db621b367
@@ -93,8 +93,8 @@
   en: 189198f7ace2a991
   zh: 00948145a803d614
 /moonweaveai-dsh-mcp-client/known-limitations-and-deferred-work:
-  en: f3451e2db00c01d5
-  zh: 3101aae68f795fc6
+  en: ac1329e4c62f8b2b
+  zh: 4e4dde1c07c3bb07
 /moonweaveai-dsh-mcp-client/known-limitations-and-deferred-work/dev-note:
   en: 0ef388d17ea82af1
   zh: e7104aeb4b23c660
