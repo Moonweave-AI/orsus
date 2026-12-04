@@ -7,6 +7,7 @@
 
 import { lookup } from 'node:dns/promises'
 import { rm } from 'node:fs/promises'
+import { createConnection } from 'node:net'
 import type { Context } from '@moonweaveai/cordis'
 import type { CredentialProvider, CredentialUsage } from '@moonweaveai/dsh-credentials'
 import type { EgressPosture, EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
@@ -549,11 +550,26 @@ export class EgressServiceImpl implements EgressService {
       ...(dnsForwarder === undefined ? [] : [{ kind: 'dns' as const, port: this.spec.containerDnsPort, socket: container.dns }]),
     ]
 
+    const hostSockets = new Map<string, string>([
+      [container.gateway, sockets.gateway],
+      [container.proxy, sockets.proxy],
+      ...(dnsForwarder === undefined ? [] : [[container.dns, sockets.dns] as const]),
+    ])
     return {
       env: Object.freeze(env),
       extraHosts: Object.freeze([`${this.spec.gatewayHostname}:127.0.0.1`]),
       mounts: Object.freeze([{ source: sockets.directory, target: this.spec.containerSocketDirectory, readOnly: true }]),
       relays: Object.freeze(relays),
+      connect: (socket: string) => {
+        const hostPath = hostSockets.get(socket)
+        if (hostPath === undefined) {
+          throw new EgressError('The path is not an egress relay socket.', 'EGRESS_INPUT_INVALID', { environmentId: request.environmentId })
+        }
+        if (this.attachments.get(request.environmentId) !== active) {
+          throw new EgressError('The egress attachment was released.', 'EGRESS_CLOSED', { environmentId: request.environmentId })
+        }
+        return createConnection({ path: hostPath, allowHalfOpen: true })
+      },
       release: active.release,
     }
   }

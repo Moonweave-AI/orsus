@@ -6,6 +6,7 @@
  */
 
 import type { Socket } from 'node:net'
+import type { Duplex } from 'node:stream'
 import type { CredentialRef } from '@moonweaveai/dsh-credentials'
 import type { EgressPolicyRef, EgressPosture, EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
 
@@ -428,6 +429,16 @@ export interface EgressAttachment {
    * to `socket`. No egress listener binds a Host or bridge address.
    */
   readonly relays: readonly EgressRelay[]
+  /**
+   * Open the Host side of one relay connection for a Docker Engine that cannot share Unix sockets with the Host. The
+   * connection is the one a relay on the mounted socket would make, so the proxy, gateway, or DNS forwarder applies the
+   * same policy, audit, credential injection, and taint to it.
+   * @param socket - in-container socket path of one of `relays`.
+   * @returns a half-open-capable connection to the listener serving that route.
+   * @throws EgressError `EGRESS_INPUT_INVALID` for a path that is no relay's socket; `EGRESS_CLOSED` after `release()` or
+   *   when the service was disposed.
+   */
+  connect(socket: string): Duplex
   /**
    * Detach the environment, close all listeners and sockets owned for it, and remove its socket directory.
    * The directory stays when the service is disposed or the environment is attached again, so a container that

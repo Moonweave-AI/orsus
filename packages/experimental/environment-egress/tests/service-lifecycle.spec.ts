@@ -128,6 +128,38 @@ describe('ctx.egress service', () => {
     expect(harness.ctx.egress.getPolicy(ENV)).toMatchObject({ agentId: 'agent-b', posture: 'balanced', grantedServices: [], allow: [] })
   })
 
+  it('opens Host connections for relay sockets that the proxy and the gateway answer like Unix-socket connections', async () => {
+    const harness = await boot({ config: { dnsForwarderEnabled: true } })
+    const attachment = await harness.ctx.egress.attach({ environmentId: ENV, networkName: 'n', policy: balanced, agentId: 'a' })
+    const [proxy, gateway, dns] = ['p.sock', 'g.sock', 'd.sock'].map(file => attachment.relays.find(relay => relay.socket.endsWith(file))!.socket)
+    const exchange = async (socketPath: string, request: string): Promise<string> => {
+      const connection = attachment.connect(socketPath)
+      const chunks: Buffer[] = []
+      connection.on('data', (chunk: Buffer) => { chunks.push(chunk) })
+      connection.write(request)
+      await new Promise<void>((resolve) => { connection.once('end', () => { connection.end(); resolve() }) })
+      return Buffer.concat(chunks).toString()
+    }
+    const denied = await exchange(proxy!, 'CONNECT denied.example.test:443 HTTP/1.1\r\nHost: denied.example.test:443\r\nConnection: close\r\n\r\n')
+    expect(denied).toContain('403')
+    expect(harness.ctx.egress.listAudit({ environmentId: ENV, decision: 'deny' }).length).toBeGreaterThan(0)
+    expect(await exchange(gateway!, 'GET /nowhere/items HTTP/1.1\r\nHost: gateway.cantilune.internal\r\nConnection: close\r\n\r\n')).toContain('403')
+    attachment.connect(dns!).destroy()
+    expect(() => attachment.connect('/run/cantilune-egress/other.sock')).toThrow(expect.objectContaining({ code: 'EGRESS_INPUT_INVALID' }))
+    expect(() => attachment.connect(proxy!.replace('/p.sock', '/../p.sock'))).toThrow(expect.objectContaining({ code: 'EGRESS_INPUT_INVALID' }))
+
+    await attachment.release()
+    expect(() => attachment.connect(proxy!)).toThrow(expect.objectContaining({ code: 'EGRESS_CLOSED' }))
+  })
+
+  it('offers no DNS relay socket when the DNS forwarder is off', async () => {
+    const harness = await boot({ config: { dnsForwarderEnabled: false } })
+    const attachment = await harness.ctx.egress.attach({ environmentId: ENV, networkName: 'n', policy: balanced, agentId: 'a' })
+    cleanups.push(() => attachment.release())
+    expect(attachment.relays).toHaveLength(2)
+    expect(() => attachment.connect('/run/cantilune-egress/d.sock')).toThrow(expect.objectContaining({ code: 'EGRESS_INPUT_INVALID' }))
+  })
+
   it('serializes concurrent attaches and policy writes per environment', async () => {
     const harness = await boot()
     const attachments = await Promise.all([1, 2, 3].map(async () => await harness.ctx.egress.attach({ environmentId: ENV, networkName: 'n', policy: balanced, agentId: 'a' })))
