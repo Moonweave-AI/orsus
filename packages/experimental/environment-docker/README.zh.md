@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-向 `ctx.environments` 注册 `docker` 提供方（`isolation: 'container'`）。每个环境是兼容 Docker 的 Engine（Docker Engine、无 root Podman、OrbStack、Colima、Docker Desktop）上的一个容器，通过其 Unix 套接字以 Engine HTTP API 访问，从不经由 CLI。容器以非 root 用户运行，没有特权、宿主网络或 capability，根文件系统只读并使用具名卷，且位于每个环境独立、没有出站路由的内部网络上。`connect()` 返回传输为 `exec-stdio` 的 `remote-helper` 连接，连向镜像中安装的辅助程序。
+向 `ctx.environments` 注册 `docker` 提供方（`isolation: 'container'`）。每个环境是兼容 Docker 的 Engine（Docker Engine、无 root Podman、OrbStack、Colima、Docker Desktop）上的一个容器，通过其 Unix 套接字以 Engine HTTP API 访问，从不经由 CLI。容器以非 root 用户运行，没有特权、宿主网络或 capability，根文件系统只读并使用具名卷，且位于每个环境独立、除出站服务的 Unix 套接字外没有出站路由的内部网络上。`connect()` 返回传输为 `exec-stdio` 的 `remote-helper` 连接，连向镜像中安装的辅助程序。
 
 ## 目录
 
@@ -46,6 +46,7 @@ kind: "package-reference"
 | `user` | `1000:1000` | 容器的非 root 用户及可选的组；`0` 与 `root` 会被拒绝。 |
 | `workspacePath` | `/workspace` | 工作目录及上报的工作区路径。 |
 | `helperPath`、`helperIntegrityPath` | `/opt/cantilune/helper`、`/opt/cantilune/helper.sha256` | 镜像内的辅助程序及保存其 SHA-256 的文件。 |
+| `relayCommand` | `['node', '/opt/cantilune/egress-relay.mjs']` | 挂载出站接入时容器第一个进程的程序与参数；提供方为每个中继追加一条 `<kind>:<port>=<socket>` 路由。镜像必须提供它。 |
 | `rootlessDaemon` | `any` | `require` 使探测拒绝以 root 运行的守护进程。 |
 | `runtimeClass` | `''` | OCI 运行时，例如 `runsc`（gVisor）或 `kata`；为空时选用 Engine 默认值。Engine 缺少它时探测失败。 |
 | `platform` | `''` | 拉取与创建所用的 `linux/amd64` 或 `linux/arm64`；为空时选用 Engine 自身的平台。 |
@@ -82,11 +83,16 @@ const connection = lease.connection // { kind: 'remote-helper', transport: 'exec
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-**隔离默认值。** 每个容器创建时都带有 `Privileged: false`、使用用户自定义内部网络而非宿主网络、`CapDrop: ['ALL']`、`no-new-privileges`、Engine 默认的 seccomp 与 AppArmor 配置（绝不使用 `unconfined`）、只读根文件系统、私有 IPC、init 进程、进程数上限，以及来自规格的内存（无 swap）与 CPU 限制。可写空间只有规格中的具名卷和配置的 tmpfs 挂载。唯一挂载的 Host 路径是位于 `/run/cantilune-helper` 的每环境辅助程序套接字目录；`socketRoot` 以 `0700` 模式创建，其他用户可打开时会被拒绝，每个环境目录对所有用户可写，使映射后的无 root 用户能创建套接字，同时经由根目录仍不可被他人访问。
+<details>
+<summary>实现内部机制——点击展开</summary>
 
-**网络。** 每个环境拥有一个 `Internal` 桥接网络，因此容器没有默认路由，也没有外部 DNS。出站网关通过 `EgressSeam` 接入：创建或重建容器时，它收到网络名称与规格中的策略，返回要添加的环境变量、hosts 条目与挂载，以及一个释放句柄。接入点取自 `createEnvironmentDockerPlugin` 的 `egress` 选项，否则取自已挂载 `@moonweaveai/dsh-experimental-environment-egress` 时的 `ctx.egress` 服务（每次接入时读取，因此与挂载顺序无关）。`network.posture` 不是 `disabled` 却没有接入点时，`create()` 与 `reconfigure()` 会在任何 Engine 对象变化之前以 `ENVIRONMENT_PROVIDER_UNAVAILABLE` 失败；容器绝不会在出站开放或缺失的情况下运行。接入之前，提供方从 Engine 读取网络的 IPAM 网关地址并作为 `listen.host` 传入，使出站代理、TCP 网关与 DNS 转发器绑定并通告容器可达的地址；Engine 未报告网关时以 `ENVIRONMENT_PROVIDER_UNAVAILABLE` 失败。若接入在 `HTTP_PROXY`、`HTTPS_PROXY`、`CANTILUNE_DNS_SERVER` 或某个 hosts 条目中通告环回地址、`localhost` 或未指定地址，则会被拒绝并释放，因为在 `Internal` 网络上该地址就是容器自己的环回。
+**隔离默认值。** 每个容器创建时都带有 `Privileged: false`、使用用户自定义内部网络而非宿主网络、`CapDrop: ['ALL']`、`no-new-privileges`、Engine 默认的 seccomp 与 AppArmor 配置（绝不使用 `unconfined`）、只读根文件系统、私有 IPC、init 进程、进程数上限，以及来自规格的内存（无 swap）与 CPU 限制。可写空间只有规格中的具名卷和配置的 tmpfs 挂载。挂载的 Host 路径是位于 `/run/cantilune-helper` 的每环境辅助程序套接字目录，以及仅在挂载出站接入时出站服务的每环境套接字目录；`socketRoot` 以 `0700` 模式创建，其他用户可打开时会被拒绝，每个环境目录对所有用户可写，使映射后的无 root 用户能创建套接字，同时经由根目录仍不可被他人访问。
 
-**网关套接字。** 出站服务以 Host 用户专属的 `0600` 模式创建每个环境的网关 Unix 套接字，而被无 root 用户命名空间映射为其他 uid 的容器用户无法打开它。提供方将已挂载的套接字放宽为 `0666`，且仅当该套接字所在的每环境目录对组和其他用户关闭时才这样做，否则拒绝该接入。访问控制由此落在这个私有目录上：其他 Host 用户无法进入到套接字，每个容器也只会拿到自己环境的路径。提供方不对套接字执行 `chown`，因为无 root 守护进程无法指派映射后的 uid，且映射因 Engine 而异。
+**网络。** 每个环境拥有一个 `Internal` 桥接网络，因此容器没有默认路由，也没有外部 DNS。出站服务通过 `EgressSeam` 接入：创建或重建容器时，它收到网络名称与规格中的策略，返回要添加的环境变量、hosts 条目、挂载与中继，以及一个释放句柄。接入点取自 `createEnvironmentDockerPlugin` 的 `egress` 选项，否则取自已挂载 `@moonweaveai/dsh-experimental-environment-egress` 时的 `ctx.egress` 服务（每次接入时读取，因此与挂载顺序无关）。`network.posture` 不是 `disabled` 却没有接入点时，`create()` 与 `reconfigure()` 会在任何 Engine 对象变化之前以 `ENVIRONMENT_PROVIDER_UNAVAILABLE` 失败；容器绝不会在出站开放或缺失的情况下运行。接入失败（包括 `EGRESS_UPSTREAM_ERROR`）同样使创建失败。Host 与网桥上不存在任何出站监听器。
+
+**出站中继。** 出站服务只在每环境目录中的 Unix 套接字上监听，提供方把该目录作为目录绑定挂载。带出站接入的容器的 `Cmd` 为 `relayCommand` 加每个中继一个路由参数（`tcp:<port>=<socket>` 或 `dns:<port>=<socket>`），因此中继作为 init 进程之下的第一个进程运行，监听容器自己的 `127.0.0.1` 并转发到套接字；`HTTP_PROXY`、`HTTPS_PROXY`、`CANTILUNE_DNS_SERVER` 与网关 hosts 条目都指向该环回地址。中继是 `env-core` 镜像中的 `egress-relay.mjs`，该镜像没有 `socat`。套接字为 `0666`，位于仅 Host 用户可写的目录中，因此被映射为其他 uid 的无 root 容器用户可以连接但不能替换它们，每个容器也只会拿到自己的目录。
+
+**重启。** `hydrate()` 在后台为每个姿态不是 `disabled` 的已恢复环境重新接入出站服务；被挂载的目录在 Host 重启后依然存在，因此仍在运行的容器无需重建即可使用新的接入。已停止的容器只在其接入存在之后才启动，因为 Engine 在启动时才解析绑定挂载源。若接入失败，提供方会停止容器并保持停止，`connect()` 以带原因的 `ENVIRONMENT_PROVIDER_UNAVAILABLE` 失败；下一次 `start()` 会重试接入。`dispose()` 会等待未完成的重新接入后再释放出站接入。
 
 **名称与卷。** 容器、网络与卷的名称由环境 id 派生（`<prefix>-<id>`、`<prefix>-net-<id>`、`<prefix>-vol-<id>-<name>`），并带有 `cantilune.prefix` 与 `cantilune.environment` 标签，因此无需保存状态即可移除。卷只属于一个环境；以 `keepVolumes` 保留的卷以该名称留在 Engine 中。
 
@@ -95,6 +101,8 @@ const connection = lease.connection // { kind: 'remote-helper', transport: 'exec
 **辅助程序连接。** `connect()` 从镜像读取辅助程序摘要，打开一个附带 stdio 的 `helperPath` exec，并向 `RemoteHelperClient` 提供 `exec-stdio` 传输，其数据流使用共享套接字目录。同一环境的所有句柄共用一个会话。Engine 的多路复用流在无 TTY 下解码，stderr 被丢弃。
 
 **探测。** `probe()` 读取 `/version` 与 `/info`，识别 Docker Engine、Podman、OrbStack、Colima 与 Docker Desktop，以及守护进程是否无 root。失败文本从不包含套接字路径或其他 Host 路径；Engine 的错误文本只保留在错误的 `detail` 上。
+
+</details>
 
 <a id="further-exploration"></a>
 ## 延伸阅读
@@ -131,6 +139,7 @@ const connection = lease.connection // { kind: 'remote-helper', transport: 'exec
 - **丢失的辅助程序会话不会被修复。** 辅助程序崩溃后请求持续失败，直到环境被挂起并重新租用；Engine API 没有 exec 终止操作，因此忽略 stdin EOF 的辅助程序会运行到其容器停止。
 - **镜像完整性依赖镜像本身。** 预期的辅助程序摘要读取自只读镜像根，非 root 用户无法修改；它并不证明镜像由可信配方构建。
 - **不支持私有注册表。** 拉取不发送注册表凭据；请先把私有镜像加载进 Engine，并设置 `pull: never`。
+- **出站配置变更需要新容器。** 中继端口、`relayCommand` 与出站 `socketRoot` 在容器创建时固定；修改它们不会影响已有容器。
 - **`reconfigure()` 失败会留下没有容器的环境。** 旧容器在创建新容器之前被移除，因此请销毁该环境后重新创建。
 
 <a id="dev-note"></a>

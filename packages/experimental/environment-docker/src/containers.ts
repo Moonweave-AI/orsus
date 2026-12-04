@@ -7,7 +7,7 @@
 
 import { EXEC_STDIO_GUEST_SOCKET_DIRECTORY } from '@moonweaveai/dsh-remote-helper'
 import type { EnvironmentId, EnvironmentSpec } from '@moonweaveai/dsh-experimental-environment'
-import type { DockerSpec, EgressAttachment } from './types.ts'
+import type { DockerSpec, EgressAttachment, EgressRelay } from './types.ts'
 
 const MIB = 1024 * 1024
 
@@ -80,6 +80,11 @@ export interface ContainerPlan {
   readonly egress: EgressAttachment | undefined
 }
 
+/** Route argument of the in-image relay: `<tcp|dns>:<port>=<socket path>`. */
+function relayArgument(relay: EgressRelay): string {
+  return `${relay.kind}:${relay.port}=${relay.socket}`
+}
+
 /**
  * Build the Engine create-container document.
  * @param plan - provider settings, specification, and host paths.
@@ -95,6 +100,8 @@ export function containerBody(plan: ContainerPlan): Record<string, unknown> {
     User: docker.user,
     WorkingDir: docker.workspacePath,
     Env: Object.entries(egress?.env ?? {}).map(([name, value]) => `${name}=${value}`),
+    // The relay is the container's first process, so it stops with the container and its exit stops the environment.
+    ...(egress === undefined || egress.relays.length === 0 ? {} : { Cmd: [...docker.relayCommand, ...egress.relays.map(relayArgument)] }),
     Labels: labelsOf(docker.namePrefix, id),
     OpenStdin: false,
     Tty: false,

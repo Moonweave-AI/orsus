@@ -5,7 +5,7 @@
  */
 
 import { request as httpRequest } from 'node:http'
-import { isIPv4, type Socket } from 'node:net'
+import type { Socket } from 'node:net'
 import { PassThrough } from 'node:stream'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { abortErrorOf } from '@moonweaveai/dsh-experimental-environment'
@@ -47,9 +47,6 @@ const statsSchema = z.object({
 
 const execInspectSchema = z.object({ Running: z.boolean(), ExitCode: z.number().nullable() })
 const volumeListSchema = z.object({ Volumes: z.array(z.object({ Name: z.string() })).nullable() })
-const networkInspectSchema = z.object({
-  IPAM: z.object({ Config: z.array(z.object({ Gateway: z.string().optional() })).nullable().optional() }).nullable().optional(),
-})
 const networkListSchema = z.array(z.object({ Name: z.string() }))
 const containerListSchema = z.array(z.object({ Names: z.array(z.string()) }))
 const pullLineSchema = z.object({ error: z.string().optional() })
@@ -172,18 +169,6 @@ export class EngineClient {
       body: { Name: name, Driver: 'bridge', Internal: true, Attachable: false, EnableIPv6: false, CheckDuplicate: true, Labels: labels },
       signal,
     })
-  }
-
-  /**
-   * Read the IPv4 gateway address of a network's IPAM configuration: the Host-side address containers on the network
-   * use to reach the Host, which an `Internal` bridge network keeps even though it has no route beyond it.
-   * @param name - network name.
-   * @param signal - cancels the request.
-   * @returns the first IPv4 gateway address, or `undefined` when the Engine reports none.
-   */
-  async networkGateway(name: string, signal?: AbortSignal): Promise<string | undefined> {
-    const parsed = this.parse('inspect network', await this.call('inspect network', 'GET', `/networks/${name}`, { signal }), networkInspectSchema)
-    return parsed.IPAM?.Config?.map(entry => entry.Gateway).find(gateway => gateway !== undefined && isIPv4(gateway))
   }
 
   /**

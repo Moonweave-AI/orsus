@@ -35,6 +35,8 @@ export interface DockerSpec {
   readonly namePrefix: string
   /** Absolute Host directory holding one helper socket directory per environment. */
   readonly socketRoot: string
+  /** Command that starts the egress relay as the container's first process; the relay routes are appended as arguments. */
+  readonly relayCommand: readonly string[]
   /** User and optional group the helper and tools run as; never root. */
   readonly user: string
   /** Absolute in-container working directory reported as the environment workspace. */
@@ -142,6 +144,20 @@ export interface EgressMount {
   readonly readOnly: boolean
 }
 
+/**
+ * Loopback forward the container runs for an egress attachment. `'tcp'` copies a TCP stream on `127.0.0.1:<port>`
+ * to a Unix stream socket; `'dns'` takes UDP datagrams on `127.0.0.1:<port>` and exchanges each with the Unix socket
+ * as one two-byte-length-prefixed message (RFC 1035 section 4.2.2).
+ */
+export interface EgressRelay {
+  /** Forward kind. */
+  readonly kind: 'tcp' | 'dns'
+  /** Loopback port inside the container. */
+  readonly port: number
+  /** Absolute in-container path of the Unix socket. */
+  readonly socket: string
+}
+
 /** Inputs for attaching one environment's internal network to an egress gateway. */
 export interface EgressRequest {
   /** Environment the network belongs to. */
@@ -150,8 +166,6 @@ export interface EgressRequest {
   readonly networkName: string
   /** Policy recorded in the environment's spec. */
   readonly policy: EgressPolicyRef
-  /** Host-side gateway address of the environment's internal network, which the egress listeners bind to and advertise. */
-  readonly listen: { readonly host: string }
 }
 
 /** Container settings and teardown handle returned by an egress attachment. */
@@ -160,8 +174,10 @@ export interface EgressAttachment {
   readonly env: Readonly<Record<string, string>>
   /** `host:ip` entries added to the container hosts file, for example `gateway.cantilune.internal`. */
   readonly extraHosts: readonly string[]
-  /** Bind mounts added to the container, for example the credential-gateway Unix socket. */
+  /** Bind mounts added to the container, for example the directory of the egress Unix sockets. */
   readonly mounts: readonly EgressMount[]
+  /** Loopback forwards the container runs as its first process; the provider passes them to the relay. */
+  readonly relays: readonly EgressRelay[]
   /**
    * Detach the network from the gateway.
    * @returns resolution once the gateway no longer routes for the network.
@@ -175,11 +191,14 @@ export interface EgressAttachment {
  */
 export interface EgressSeam {
   /**
-   * Connect an environment's internal network to the egress proxy and credential gateway.
-   * Called while the environment is created or its container is recreated, before the container exists.
+   * Serve an environment's egress proxy, DNS forwarder, and credential gateway on Unix sockets in a directory the container mounts.
+   * Called while the environment is created, its container is recreated or started, or the Host restarts, before the container runs.
    * @param request - environment, network, and policy.
    * @param signal - cancels the attachment.
-   * @returns container settings and a teardown handle the provider releases on removal or disposal.
+   * @returns container settings, the relays to run inside the container, and a teardown handle the provider releases
+   * on removal or disposal.
+   * @throws EgressError `EGRESS_INPUT_INVALID` for an invalid request, `EGRESS_UPSTREAM_ERROR` when a socket cannot be
+   * served, or `EGRESS_CLOSED`.
    */
   attach(request: EgressRequest, signal?: AbortSignal): Promise<EgressAttachment>
 }
