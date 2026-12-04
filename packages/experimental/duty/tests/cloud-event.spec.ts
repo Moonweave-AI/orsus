@@ -71,6 +71,17 @@ const fixtures: readonly AdapterFixture[] = [
       source: 'news', itemId: 'guid-7', url: 'https://example.com/post', data: { title: 'Post' }, publishedAt: at,
     }),
   },
+  {
+    kind: 'page',
+    source: 'pages',
+    id: 'docs:abc123',
+    type: 'ai.moonweave.cantilune.page.changed',
+    subject: 'https://example.com/pricing',
+    data: { added: ['Pro 12 USD'] },
+    normalize: p => p.page({
+      source: 'pages', changeId: 'docs:abc123', url: 'https://example.com/pricing', data: { added: ['Pro 12 USD'] }, observedAt: at,
+    }),
+  },
 ]
 
 function refusal(run: () => unknown): CloudEventError {

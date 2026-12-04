@@ -65,6 +65,7 @@ import { readWechatMessageArticle, wechatMessageFlow, wechatMessageSelection, ty
   type WechatMessageSelection } from './wechat-message-provider.ts'
 
 import type { FeedAccountResult, FeedCrossSourceSearchRequest, FeedFlow, FeedInputKind, FeedItemRef, FeedItemResult, FeedMediaType, FeedReadResult, FeedSearchHit, FeedSearchRequest, FeedSearchResult, FeedSource, FeedSourceId, FeedSubscription, FeedSubscriptionList, FeedSubscriptionRequest, FeedUnavailableReason, IssuerAuthorization, IssuerCompletionResult, IssuerConnection, IssuerProviderId, MailboxConnection, MastodonAttemptId, MastodonAuthorization, MastodonConnection, ParsedFeedItem, PlatformAccountConnection } from './types.ts'
+export * from './duty-reader.ts'
 export type { FeedCrossSourceSearchRequest, FeedFlow, FeedMediaType, FeedReadResult, FeedSource, FeedSourceId, PlatformAccountConnection } from './types.ts'
 export {
   auditCatalogSearchCoverage, resolveCatalogSearchSpec, resolveCatalogSearchSpecByName,
