@@ -1,10 +1,12 @@
 import { createSocket } from 'node:dgram'
 import { mkdtemp, rm } from 'node:fs/promises'
+import { once } from 'node:events'
 import { connect, createServer, type Server, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
-import { parseRoutes, startRelay } from '../images/env-core/egress-relay.mjs'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { PassThrough } from 'node:stream'
+import { FRAME, FRAME_HEADER_BYTES, FRAME_MAX_PAYLOAD_BYTES, FrameDecoder, encodeFrame, parseRoutes, parseTunnelArguments, startRelay, startTunnelRelay } from '../images/env-core/egress-relay.mjs'
 
 function listenOnSocket(server: Server, path: string): Promise<void> {
   return new Promise((resolve) => { server.listen(path, resolve) })
@@ -213,5 +215,143 @@ describe('egress relay', () => {
       { kind: 'tcp', port: taken, socket: join(directory, 'b.sock') },
     ])).rejects.toThrow()
     expect(process.getActiveResourcesInfo().filter(kind => kind === 'TCPSERVERWRAP').length).toBe(tcpServersBefore)
+  })
+})
+
+describe('egress relay tunnel mode', () => {
+  const cleanups: Array<() => Promise<void>> = []
+
+  afterEach(async () => {
+    while (cleanups.length > 0) await cleanups.pop()?.()
+  })
+
+  /** Run a tunnel relay over pass-through pipes; `frames` collects what the relay sends to the Host. */
+  async function tunnel(options: { maxStreams?: number; windowBytes?: number } = {}) {
+    const input = new PassThrough()
+    const output = new PassThrough()
+    const frames: { type: number; id: number; payload: Buffer }[] = []
+    const decoder = new FrameDecoder()
+    output.on('data', (chunk: Buffer) => { decoder.push(chunk, (type, id, payload) => { frames.push({ type, id, payload }) }) })
+    const relay = await startTunnelRelay([{ kind: 'tcp', port: 0, socket: '/run/e/p.sock' }], {
+      input, output, maxStreams: options.maxStreams ?? 4, windowBytes: options.windowBytes ?? FRAME_MAX_PAYLOAD_BYTES,
+    })
+    cleanups.push(() => relay.close())
+    const port = relay.ports[0]!
+    const send = (type: number, id: number, payload?: Buffer): void => { input.write(encodeFrame(type, id, payload)) }
+    const wait = async (type: number, id: number): Promise<void> => {
+      await vi.waitFor(() => { expect(frames.some(frame => frame.type === type && frame.id === id)).toBe(true) })
+    }
+    return { relay, port, frames, send, wait, input }
+  }
+
+  function dial(port: number): Socket {
+    const socket = connect({ port, host: '127.0.0.1', allowHalfOpen: true })
+    socket.on('error', () => undefined)
+    cleanups.push(() => { socket.destroy(); return Promise.resolve() })
+    return socket
+  }
+
+  it('parses the tunnel arguments and rejects bad ones', () => {
+    expect(parseTunnelArguments(['--max-streams=8', '--window=16384', 'tcp:3128=/p.sock'])).toEqual({ maxStreams: 8, windowBytes: 16_384, routes: ['tcp:3128=/p.sock'] })
+    expect(() => parseTunnelArguments(['--window=16384', '--max-streams=8'])).toThrow('--max-streams')
+    expect(() => parseTunnelArguments(['--max-streams=0', '--window=16384'])).toThrow('--max-streams')
+    expect(() => parseTunnelArguments(['--max-streams=8', '--window=16383'])).toThrow('--window')
+    expect(() => parseTunnelArguments(['--max-streams=8'])).toThrow('--window')
+  })
+
+  it('decodes frames split across chunks and refuses an oversized payload', () => {
+    const decoder = new FrameDecoder()
+    const seen: number[] = []
+    const frame = encodeFrame(FRAME.DATA, 3, Buffer.from('payload'))
+    expect(decoder.push(frame.subarray(0, 4), () => undefined)).toBeUndefined()
+    expect(decoder.push(frame.subarray(4, FRAME_HEADER_BYTES + 2), () => undefined)).toBeUndefined()
+    const rest = Buffer.concat([frame.subarray(FRAME_HEADER_BYTES + 2), encodeFrame(FRAME.END, 3)])
+    expect(decoder.push(rest, (type) => { seen.push(type) })).toBeUndefined()
+    expect(seen).toEqual([FRAME.DATA, FRAME.END])
+    expect(new FrameDecoder().push(Buffer.from([FRAME.DATA, 0, 0, 0, 1, 0, 0, 0x40, 1]), () => undefined)).toBe('frame payload too long')
+  })
+
+  it('reports READY once bound, opens a stream per accepted connection, and relays both directions', async () => {
+    const { frames, port, send, wait } = await tunnel()
+    expect(frames[0]).toMatchObject({ type: FRAME.READY, id: 0 })
+    const client = dial(port)
+    await wait(FRAME.OPEN, 1)
+    expect(frames.find(frame => frame.type === FRAME.OPEN)?.payload.readUInt16BE(0)).toBe(0)
+    client.write('hello')
+    await vi.waitFor(() => { expect(Buffer.concat(frames.filter(frame => frame.type === FRAME.DATA).map(frame => frame.payload)).toString()).toBe('hello') })
+    const received = new Promise<Buffer>((resolve) => { client.once('data', resolve) })
+    send(FRAME.DATA, 1, Buffer.from('world'))
+    expect((await received).toString()).toBe('world')
+    send(FRAME.END, 1)
+    client.end()
+    await wait(FRAME.END, 1)
+  })
+
+  it('stalls writes at zero credit and resumes when the Host returns credit', async () => {
+    const { frames, port, send, wait } = await tunnel()
+    const client = dial(port)
+    await wait(FRAME.OPEN, 1)
+    client.write(Buffer.alloc(FRAME_MAX_PAYLOAD_BYTES + 100, 1))
+    const sent = (): number => frames.filter(frame => frame.type === FRAME.DATA).reduce((total, frame) => total + frame.payload.length, 0)
+    await vi.waitFor(() => { expect(sent()).toBe(FRAME_MAX_PAYLOAD_BYTES) })
+    const credit = Buffer.alloc(4)
+    credit.writeUInt32BE(100, 0)
+    send(FRAME.WINDOW, 1, credit)
+    await vi.waitFor(() => { expect(sent()).toBe(FRAME_MAX_PAYLOAD_BYTES + 100) })
+  })
+
+  it('returns credit as the client consumes data', async () => {
+    const { frames, port, send, wait } = await tunnel()
+    const client = dial(port)
+    client.resume()
+    await wait(FRAME.OPEN, 1)
+    send(FRAME.DATA, 1, Buffer.alloc(FRAME_MAX_PAYLOAD_BYTES / 2, 2))
+    await wait(FRAME.WINDOW, 1)
+    expect(frames.find(frame => frame.type === FRAME.WINDOW)?.payload.readUInt32BE(0)).toBe(FRAME_MAX_PAYLOAD_BYTES / 2)
+  })
+
+  it('closes the client when the Host resets the stream, without answering the reset', async () => {
+    const { port, send, wait, frames } = await tunnel()
+    const client = dial(port)
+    await wait(FRAME.OPEN, 1)
+    send(FRAME.RESET, 1)
+    await once(client, 'end')
+    expect(frames.filter(frame => frame.type === FRAME.RESET)).toEqual([])
+  })
+
+  it('tells the Host that the client wrote its last byte when the client closes', async () => {
+    const { port, wait } = await tunnel()
+    const client = dial(port)
+    await wait(FRAME.OPEN, 1)
+    client.destroy()
+    await wait(FRAME.END, 1)
+  })
+
+  it('ignores frames for unknown streams and a WINDOW with a bad payload', async () => {
+    const { port, send, wait, frames } = await tunnel()
+    send(FRAME.DATA, 7, Buffer.from('x'))
+    send(FRAME.END, 7)
+    send(FRAME.RESET, 7)
+    const client = dial(port)
+    await wait(FRAME.OPEN, 1)
+    send(FRAME.WINDOW, 1, Buffer.from('xx'))
+    send(99, 1)
+    client.write('still works')
+    await vi.waitFor(() => { expect(frames.some(frame => frame.type === FRAME.DATA)).toBe(true) })
+  })
+
+  it('refuses connections beyond the stream limit', async () => {
+    const { port, wait, frames } = await tunnel({ maxStreams: 1 })
+    dial(port)
+    await wait(FRAME.OPEN, 1)
+    const second = dial(port)
+    await once(second, 'end')
+    expect(frames.filter(frame => frame.type === FRAME.OPEN)).toHaveLength(1)
+  })
+
+  it('closes when its input ends', async () => {
+    const { relay, input } = await tunnel()
+    input.end()
+    await relay.closed
   })
 })
