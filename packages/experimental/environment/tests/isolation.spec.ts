@@ -214,7 +214,7 @@ describe('environment binding mounts the Agent tools in the environment', () => 
   })
 
   it('mounts terminals and the PTC runtime in the environment when the Host has them', async () => {
-    await ctx.plugin(TerminalSessionService, {})
+    await ctx.plugin(TerminalSessionService)
     // The Host's own PTC runtime needs a sandbox provider; its presence is what the overlay reads.
     class HostPtc extends Service { constructor(host: Context) { super(host, 'ptcRuntime') } }
     await ctx.plugin(HostPtc)
