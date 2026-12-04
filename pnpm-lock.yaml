@@ -11558,6 +11558,82 @@ importers:
         specifier: workspace:~
         version: link:../../../vendor/cordis
 
+  packages/experimental/render:
+    dependencies:
+      '@moonweaveai/schemastery':
+        specifier: link:../../../vendor/schemastery
+        version: link:../../../vendor/schemastery
+      parse5:
+        specifier: 8.0.1
+        version: 8.0.1
+    devDependencies:
+      '@moonweaveai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+      '@moonweaveai/cordis-plugin-include':
+        specifier: workspace:~
+        version: link:../../../vendor/include
+      '@moonweaveai/cordis-plugin-loader':
+        specifier: workspace:~
+        version: link:../../../vendor/loader
+      '@moonweaveai/dsh-agent':
+        specifier: workspace:*
+        version: link:../../core/agent
+      '@moonweaveai/dsh-agent-loop':
+        specifier: workspace:*
+        version: link:../../core/agent-loop
+      '@moonweaveai/dsh-attachment':
+        specifier: workspace:*
+        version: link:../../attachment/attachment
+      '@moonweaveai/dsh-attachment-local':
+        specifier: workspace:*
+        version: link:../../attachment/attachment-local
+      '@moonweaveai/dsh-fs':
+        specifier: workspace:*
+        version: link:../../fs/fs
+      '@moonweaveai/dsh-fs-local':
+        specifier: workspace:*
+        version: link:../../fs/fs-local
+      '@moonweaveai/dsh-llm':
+        specifier: workspace:*
+        version: link:../../llm/llm
+      '@moonweaveai/dsh-sandbox':
+        specifier: workspace:*
+        version: link:../../sandbox/sandbox
+      '@moonweaveai/dsh-sandbox-local':
+        specifier: workspace:*
+        version: link:../../sandbox/sandbox-local
+      '@moonweaveai/dsh-sandbox-policy':
+        specifier: workspace:*
+        version: link:../../sandbox/sandbox-policy
+      '@moonweaveai/dsh-session':
+        specifier: workspace:*
+        version: link:../../core/session
+      '@moonweaveai/dsh-session-projection':
+        specifier: workspace:*
+        version: link:../../session/session-projection
+      '@moonweaveai/dsh-subprocess':
+        specifier: workspace:*
+        version: link:../../subprocess/subprocess
+      '@moonweaveai/dsh-subprocess-local':
+        specifier: workspace:*
+        version: link:../../subprocess/subprocess-local
+      '@moonweaveai/dsh-system-prompt':
+        specifier: workspace:*
+        version: link:../../core/system-prompt
+      '@moonweaveai/dsh-tools':
+        specifier: workspace:*
+        version: link:../../core/tools
+      '@moonweaveai/dsh-working-directory':
+        specifier: workspace:*
+        version: link:../../session/working-directory
+      tsdown:
+        specifier: ^0.15.0
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@9.4.0)(typescript@5.9.3)
+      typescript:
+        specifier: ^5.8.2
+        version: 5.9.3
+
   packages/experimental/resident:
     dependencies:
       '@moonweaveai/dsh-brand':
