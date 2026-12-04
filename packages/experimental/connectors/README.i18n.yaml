@@ -1,0 +1,79 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/connectors/README.md
+/:
+  en: eae1cc78846a7b14
+  zh: bef51478310f635c
+/moonweaveai-dsh-experimental-connectors:
+  en: 63ae281a52c3bb08
+  zh: 186093c3fc066fa4
+/moonweaveai-dsh-experimental-connectors/summary:
+  en: db78b4d2e2245a8e
+  zh: f271f91903f79755
+/moonweaveai-dsh-experimental-connectors/table-of-contents:
+  en: 76368b6b1da79c80
+  zh: 762ac2d89989b648
+/moonweaveai-dsh-experimental-connectors/use-this-package:
+  en: bbff250eba0f1b89
+  zh: b20a47f82d8ab6e0
+/moonweaveai-dsh-experimental-connectors/use-this-package/when-to-choose-it:
+  en: b7ad574e6bf26646
+  zh: b4424a09c7fc74e1
+/moonweaveai-dsh-experimental-connectors/use-this-package/minimal-configuration:
+  en: a24be58711797ddb
+  zh: 1a80fad2eb39cce6
+/moonweaveai-dsh-experimental-connectors/use-this-package/providers:
+  en: 78837cb5ecd6105b
+  zh: 7236beef16a58922
+/moonweaveai-dsh-experimental-connectors/use-this-package/tools:
+  en: 90579d81aa99a272
+  zh: 118712a4e6d0411c
+/moonweaveai-dsh-experimental-connectors/understand-the-implementation:
+  en: 4c5c73a05f99b632
+  zh: 2001d6880d49cc7a
+/moonweaveai-dsh-experimental-connectors/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-dsh-experimental-connectors/model-experience/search-and-read-tools:
+  en: 9fbff82fe140fb24
+  zh: 9f760b5fb99f3b79
+/moonweaveai-dsh-experimental-connectors/model-experience/search-and-read-tools/what-the-model-sees:
+  en: f9a20fb2963429b2
+  zh: b62b77db17c30ca2
+/moonweaveai-dsh-experimental-connectors/model-experience/search-and-read-tools/token-effect:
+  en: d50da8a44b9fdd1f
+  zh: 69d42167a76087aa
+/moonweaveai-dsh-experimental-connectors/model-experience/search-and-read-tools/kv-cache-effect:
+  en: ab0f07a1f1136e18
+  zh: 379bd7a52c46f1a4
+/moonweaveai-dsh-experimental-connectors/model-experience/draft-and-proposal-tools:
+  en: 6092f6215623f696
+  zh: 5cdc1926ca01baea
+/moonweaveai-dsh-experimental-connectors/model-experience/draft-and-proposal-tools/what-the-model-sees:
+  en: 2555cd3de22cacc4
+  zh: 10aac807945ddf84
+/moonweaveai-dsh-experimental-connectors/model-experience/draft-and-proposal-tools/token-effect:
+  en: c8ff399532162a8b
+  zh: dc525a8ca190a504
+/moonweaveai-dsh-experimental-connectors/model-experience/draft-and-proposal-tools/kv-cache-effect:
+  en: ab0f07a1f1136e18
+  zh: 379bd7a52c46f1a4
+/moonweaveai-dsh-experimental-connectors/model-experience/approval-gated-tools:
+  en: 74b2e6ccf3553481
+  zh: 129699a48038b9f6
+/moonweaveai-dsh-experimental-connectors/model-experience/approval-gated-tools/what-the-model-sees:
+  en: 50c33bdb1204ebb6
+  zh: 97ca9b56d0537fad
+/moonweaveai-dsh-experimental-connectors/model-experience/approval-gated-tools/token-effect:
+  en: 81eff7b6f3c0b164
+  zh: 5874421e6b5b6c63
+/moonweaveai-dsh-experimental-connectors/model-experience/approval-gated-tools/kv-cache-effect:
+  en: ab0f07a1f1136e18
+  zh: 379bd7a52c46f1a4
+/moonweaveai-dsh-experimental-connectors/known-limitations-and-deferred-work:
+  en: 95512ee0430ef96d
+  zh: 8f883152abfe46e3
+/moonweaveai-dsh-experimental-connectors/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: 975625e42085937f

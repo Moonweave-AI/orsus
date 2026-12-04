@@ -85,6 +85,7 @@ Promotion requires a named product role, documented public behavior and limitati
 | [`memory`](memory/README.md) | Resident memory Service Definition: valid-time facts, trust levels, and as-of recall | `ctx.memory` |
 | [`memory-sqlite`](memory-sqlite/README.md) | SQLite provider for `ctx.memory`: valid-time facts, FTS5 recall, nightly consolidation, optional vector index | `ctx.memory` |
 | [`duty`](duty/README.md) | Duty admission pipeline, trigger sources, quiet hours gating, and admission ledger | `ctx.duties` |
+| [`connectors`](connectors/README.md) | Gmail, Microsoft Graph, and IMAP/CalDAV mail and calendar connectors: duty events from pushes, search, read, draft, and approval-gated send and calendar changes | `ctx.connectors` |
 | [`environment`](environment/README.md) | Persistent, isolated agent environments, host provider, reference-counted leases, and host capacity limits | `ctx.environments` |
 | [`environment-apple-container`](environment-apple-container/README.md) | Apple container VM-per-container environment provider on macOS 26+ Apple silicon over vsock or exec-stdio | — |
 | [`environment-ssh`](environment-ssh/README.md) | SSH aliases bound as persistent remote environments over the existing SSH helper | — |
