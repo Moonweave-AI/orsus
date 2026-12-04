@@ -3259,6 +3259,61 @@ export type PaidTranslationProvider = 'cantilune-account' | 'cantilune-official'
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-translator -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-verify -->
+<a id="moonweaveaidsh-experimental-verify"></a>
+
+## `@moonweaveai/dsh-experimental-verify`
+
+- `inject`: `evidence`
+- `source`: [`packages/experimental/verify/src/index.ts:51`](../packages/experimental/verify/src/index.ts)
+
+```ts config-catalog
+/** Deployment configuration of `@moonweaveai/dsh-experimental-verify`. */
+export interface Config {
+  /** Largest file read from the environment, in bytes. */
+  maxFileBytes: number
+  /** Milliseconds before a verification process is terminated. */
+  processTimeoutMs: number
+  /** Milliseconds a terminated process has to exit. */
+  processGraceMs: number
+  /** Bytes of each process output stream retained from the tail. */
+  maxOutputBytes: number
+  /** Longest excerpt recorded on a claim source, in UTF-16 code units. */
+  maxExcerptChars: number
+  /** Most findings one verdict lists. */
+  maxFindings: number
+  /** Most rows the `data` verifier reads. */
+  maxDataRows: number
+  /** Program and arguments that run Lean 4 over standard input; the working directory holds the Lake project with Mathlib. */
+  leanCommand: string[]
+  /** Program and arguments that run Z3 over standard input. */
+  z3Command: string[]
+  /** Program and arguments that run Python with SymPy installed. */
+  pythonCommand: string[]
+  /** Registered subagent provider that runs judges in this process. */
+  subagentProvider: string
+  /** Model provider route of the `rubric` judge; empty with an empty `rubricModel` disables it. */
+  rubricProvider: string
+  /** Model id of the `rubric` judge. */
+  rubricModel: string
+  /** Model provider route of the `cross-model` reviewer; empty with an empty `crossModelModel` disables it. */
+  crossModelProvider: string
+  /** Model id of the `cross-model` reviewer. */
+  crossModelModel: string
+  /** Overfull box size in points above which `latex-compile-log` reports a finding. */
+  overfullBoundPt: number
+  /** LaTeX environments whose literal numbers are headline claims. */
+  headlineEnvironments: string[]
+  /** LaTeX environments whose cells are table values. */
+  tableEnvironments: string[]
+  /** Literals that `latex-claim-consistency` accepts without a macro. */
+  exemptLiterals: string[]
+  /** Whether a generated macro whose claim is unverified passes `latex-claim-consistency`. */
+  allowUnverifiedMacros: boolean
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-verify -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-watchdog -->
 <a id="moonweaveaidsh-experimental-watchdog"></a>
 

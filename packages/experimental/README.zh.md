@@ -98,6 +98,7 @@ kind: "package-group"
 | [`render`](render/README.zh.md) | 在会话环境内把 mermaid、graphviz、d2、vega-lite、wavedrom、svg、html、latex、pdf-page、excalidraw、matplotlib、plotly 渲染为 PNG 或 SVG 附件，并给出带位置的语法错误 | `ctx.render` |
 | [`channels`](channels/README.zh.md) | Telegram 与电子邮件渠道适配器：带签名的入站消息成为不可信的 duty 事件，对所有者的回复为例行发送，其他出站文本需等待审批 | `ctx.channels` |
 | [`evidence`](evidence/README.zh.md) | 内容寻址的主张与来源账本、约束结果主张的运行可复现元组，以及 PROV-O、RO-Crate 1.2、BibTeX 与 CSL JSON 导出 | `ctx.evidence` |
+| [`verify`](verify/README.zh.md) | 验证器注册表，七个内置验证器（可执行、评分表、跨模型、形式化、数据、LaTeX 主张一致性、LaTeX 编译日志）把每个结论记录为证据主张 | `ctx.verifiers` |
 | [`media`](media/README.zh.md) | 基于提供方的图像与语音生成服务，含 `image_generate`、`image_edit`、`speech_synthesize` 工具和仅供测试的回放提供方 | `ctx.media` |
 | [`agent-bus`](agent-bus/README.zh.md) | 常驻智能体、圈子和人之间的信封、线程、跳数与预算限制，以及投递 | `ctx.agentBus` |
 | [`space-chat`](space-chat/README.zh.md) | 聊天频道、常驻智能体聊天投递、总线投影，以及写回总线的卡片操作 | `ctx.spaceChat` |

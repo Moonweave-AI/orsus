@@ -11028,6 +11028,40 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'verifiers',
+    summary: 'The `ctx.verifiers` registry.',
+    description: 'The `ctx.verifiers` registry.',
+    methods: [
+      {
+        signature: 'register<A>(kind: string, verifier: Verifier<A>): () => void',
+        description: 'Register a verifier under a kind.',
+        parameters: [{ name: 'kind', description: 'lowercase kebab-case name, unique in the registry.' }, { name: 'verifier', description: 'artifact schema and check.' }],
+        returns: 'a disposer that removes the registration.',
+        throws: ['VerifyError `VERIFY_KIND_REGISTERED` when the kind is taken or malformed.'],
+      },
+      {
+        signature: 'kinds(): readonly string[]',
+        description: 'List registered kinds.',
+        parameters: [],
+        returns: 'kinds in registration order.',
+      },
+      {
+        signature: 'verify(kind: string, artifact: unknown, options: VerifyOptions): Promise<ClaimId>',
+        description: 'Verify an artifact and record the verdict as an evidence claim with `verifier` set to `kind`.',
+        parameters: [{ name: 'kind', description: 'registered verifier kind.' }, { name: 'artifact', description: 'artifact in the verifier\'s JSON form.' }, { name: 'options', description: 'claim text, recording principal, producing event, and environment directory.' }],
+        returns: 'the claim that records the verdict.',
+        throws: ['VerifyError for unknown kinds, invalid artifacts or options, an unavailable tool or model, a retracted claim, abort, or disposal.'],
+      },
+      {
+        signature: 'verifyDetailed(kind: string, artifact: unknown, options: VerifyOptions): Promise<VerifyResult>',
+        description: 'Verify like verify and also return the verdict details.',
+        parameters: [{ name: 'kind', description: 'registered verifier kind.' }, { name: 'artifact', description: 'artifact in the verifier\'s JSON form.' }, { name: 'options', description: 'claim text, recording principal, producing event, and environment directory.' }],
+        returns: 'claim id, status, confidence, and findings.',
+        throws: ['VerifyError as {@link verify}.'],
+      },
+    ],
+  },
+  {
     key: 'watchdog',
     summary: 'Host-side service behind the control interface.',
     description: 'Host-side service behind the control interface.',
@@ -13928,6 +13962,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface CollectedOutput {\n    text: string;\n    truncated: boolean;\n    spillPath?: string;\n}',
   },
   {
+    name: 'Command',
+    declaration: 'export type Command = readonly [\n    string,\n    ...string[]\n];',
+  },
+  {
     name: 'CommandDefinition',
     declaration: 'export interface CommandDefinition {\n    readonly definitionId?: CommandDefinitionId;\n    readonly name: string;\n    readonly description: string;\n    readonly input?: CommandInputDescriptor;\n    readonly recordInput?: boolean;\n    readonly handler: (invocation: CommandInvocation) => CommandResult | Promise<CommandResult>;\n}',
   },
@@ -15216,6 +15254,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface EvidenceActor {\n    readonly kind: \'human\' | \'resident\' | \'session\' | \'system\';\n    readonly id: string;\n}',
   },
   {
+    name: 'EvidenceService',
+    declaration: 'export interface EvidenceService {\n    addSource(input: SourceInput): Promise<SourceRecord>;\n    recordRun(input: RunInput): Promise<RunRecord>;\n    updateRun(id: RunId, input: RunInput): Promise<RunRecord>;\n    addClaim(input: ClaimInput): Promise<ClaimRecord>;\n    linkSource(claimId: ClaimId, sourceId: SourceId, relation?: LinkRelation): Promise<ClaimSourceRecord>;\n    setStatus(claimId: ClaimId, status: ClaimStatus, update?: StatusUpdate): Promise<ClaimRecord>;\n    getClaim(id: ClaimId): ClaimRecord | undefined;\n    getSource(id: SourceId): SourceRecord | undefined;\n    getRun(id: RunId): RunRecord | undefined;\n    listClaims(filter?: ClaimFilter): readonly ClaimRecord[];\n    linksOf(claimId: ClaimId): readonly ClaimSourceRecord[];\n    exportProvJsonLd(scope?: ExportScope): ProvJsonLdDocument;\n    exportRoCrate(options: RoCrateOptions): RoCrateDocument;\n    exportBibTeX(scope?: ExportScope): string;\n    exportCslJson(scope?: ExportScope): readonly CslItem[];\n}',
+  },
+  {
     name: 'ExecutionSession',
     declaration: 'export type ExecutionSession = z.infer<typeof ownership>;',
   },
@@ -15376,6 +15418,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface FileLocation {\n    path: string;\n    line?: number;\n}',
   },
   {
+    name: 'FilePort',
+    declaration: 'export interface FilePort {\n    readText(path: string, cwd: string, signal: AbortSignal): Promise<string>;\n}',
+  },
+  {
     name: 'FileReferenceCandidate',
     declaration: 'export interface FileReferenceCandidate {\n    path: string;\n    kind: \'file\' | \'directory\';\n}',
   },
@@ -15394,6 +15440,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'FilterValue',
     declaration: 'export type FilterValue = string | number | boolean;',
+  },
+  {
+    name: 'Finding',
+    declaration: 'export interface Finding {\n    readonly code: string;\n    readonly message: string;\n    readonly location?: string | undefined;\n}',
   },
   {
     name: 'FinishReason',
@@ -16070,6 +16120,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'JsonSchemaType',
     declaration: 'export type JsonSchemaType = \'object\' | \'array\' | \'string\' | \'number\' | \'integer\' | \'boolean\' | \'null\';',
+  },
+  {
+    name: 'JudgePort',
+    declaration: 'export interface JudgePort {\n    judge(request: JudgeRequest): Promise<unknown>;\n}',
+  },
+  {
+    name: 'JudgeRequest',
+    declaration: 'export interface JudgeRequest {\n    readonly label: string;\n    readonly prompt: string;\n    readonly schema: ObjectJsonSchema;\n    readonly route: ModelRoute;\n    readonly parent: Agent;\n    readonly signal: AbortSignal;\n}',
   },
   {
     name: 'KeyResult',
@@ -16904,6 +16962,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ModelReasoningEffort {\n    readonly id: string;\n    readonly name: string;\n    readonly description?: string;\n}',
   },
   {
+    name: 'ModelRoute',
+    declaration: 'export interface ModelRoute {\n    readonly provider: string;\n    readonly model: string;\n}',
+  },
+  {
     name: 'ModerationBehavior',
     declaration: 'export type ModerationBehavior = \'refuses\' | \'filters\' | \'none\';',
   },
@@ -17506,6 +17568,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ProcedureWrite',
     declaration: 'export interface ProcedureWrite {\n    readonly resident: ResidentId;\n    readonly name: string;\n    readonly skill: string;\n    readonly description: string;\n    readonly source: MemorySource;\n    readonly trust: Trust;\n}',
+  },
+  {
+    name: 'ProcessPort',
+    declaration: 'export interface ProcessPort {\n    run(request: ProcessRequest): Promise<ProcessResult>;\n}',
+  },
+  {
+    name: 'ProcessRequest',
+    declaration: 'export interface ProcessRequest {\n    readonly argv: Command;\n    readonly cwd: string;\n    readonly stdin?: string | undefined;\n    readonly timeoutMs: number;\n    readonly signal: AbortSignal;\n}',
+  },
+  {
+    name: 'ProcessResult',
+    declaration: 'export interface ProcessResult {\n    readonly exitCode: number | null;\n    readonly stdout: string;\n    readonly stderr: string;\n    readonly timedOut: boolean;\n    readonly truncated: boolean;\n}',
   },
   {
     name: 'ProductEvent',
@@ -21264,6 +21338,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface UserMessage extends MessageBase {\n    readonly role: \'user\';\n}',
   },
   {
+    name: 'Verdict',
+    declaration: 'export interface Verdict {\n    readonly status: VerdictStatus;\n    readonly confidence: number;\n    readonly findings: readonly Finding[];\n    readonly subject?: VerdictSubject | undefined;\n}',
+  },
+  {
+    name: 'VerdictStatus',
+    declaration: 'export type VerdictStatus = (typeof VERDICT_STATUSES)[number];',
+  },
+  {
+    name: 'VerdictSubject',
+    declaration: 'export interface VerdictSubject {\n    readonly label: string;\n    readonly content: string;\n}',
+  },
+  {
     name: 'VerificationAttachmentId',
     declaration: 'export type VerificationAttachmentId = Branded<\'VerificationAttachmentId\'>;',
   },
@@ -21306,6 +21392,26 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'VerifiedWebhookDelivery',
     declaration: 'export interface VerifiedWebhookDelivery<K extends string = string> {\n    readonly kind: K;\n    readonly source: WebhookSourceId;\n    readonly deliveryId: WebhookDeliveryId;\n    readonly event: WebhookEventOf<K>;\n    readonly receivedAt: number;\n}',
+  },
+  {
+    name: 'Verifier',
+    declaration: 'export interface Verifier<A> {\n    readonly schema: z.ZodType<A>;\n    run(artifact: A, runtime: VerifierRuntime): Promise<Verdict>;\n}',
+  },
+  {
+    name: 'VerifierRuntime',
+    declaration: 'export interface VerifierRuntime {\n    readonly settings: VerifierSettings;\n    readonly options: VerifyOptions;\n    readonly signal: AbortSignal;\n    readonly process: ProcessPort;\n    readonly files: FilePort;\n    readonly judge: JudgePort;\n    readonly evidence: EvidenceService;\n}',
+  },
+  {
+    name: 'VerifierSettings',
+    declaration: 'export interface VerifierSettings {\n    readonly maxFileBytes: number;\n    readonly processTimeoutMs: number;\n    readonly processGraceMs: number;\n    readonly maxOutputBytes: number;\n    readonly maxExcerptChars: number;\n    readonly maxFindings: number;\n    readonly maxDataRows: number;\n    readonly leanCommand: Command;\n    readonly z3Command: Command;\n    readonly pythonCommand: Command;\n    readonly subagentProvider: string;\n    readonly rubric: ModelRoute | undefined;\n    readonly crossModel: ModelRoute | undefined;\n    readonly overfullBoundPt: number;\n    readonly headlineEnvironments: readonly string[];\n    readonly tableEnvironments: readonly string[];\n    readonly exemptLiterals: readonly string[];\n    readonly allowUnverifiedMacros: boolean;\n}',
+  },
+  {
+    name: 'VerifyOptions',
+    declaration: 'export interface VerifyOptions {\n    readonly claim: string;\n    readonly claimKind?: ClaimKind | undefined;\n    readonly createdBy: EvidenceActor;\n    readonly session: SessionId;\n    readonly seq: number;\n    readonly cwd: string;\n    readonly signal?: AbortSignal | undefined;\n    readonly parent?: Agent | undefined;\n    readonly producer?: ModelRoute | undefined;\n}',
+  },
+  {
+    name: 'VerifyResult',
+    declaration: 'export interface VerifyResult {\n    readonly claimId: ClaimId;\n    readonly verifier: string;\n    readonly status: VerdictStatus;\n    readonly confidence: number;\n    readonly findings: readonly Finding[];\n}',
   },
   {
     name: 'ViewConfig',

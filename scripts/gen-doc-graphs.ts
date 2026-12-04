@@ -904,6 +904,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Owns per-resident ticks with light context, silent acknowledgement, busy deferral, five agenda classes and the idle budget, and the heartbeat tick log.',
   },
   {
+    key: 'verifiers',
+    pkg: 'verify',
+    title: 'Verifier registry',
+    mode: 'core',
+    note: 'Holds named verifiers that check an artifact in the Session environment and record each verdict as an evidence claim with the verifier set.',
+  },
+  {
     key: 'mcpApps',
     pkg: 'mcp-apps-host',
     title: 'MCP Apps host',
