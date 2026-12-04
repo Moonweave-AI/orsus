@@ -398,27 +398,39 @@
   "S7-0": {
    "branch": "s2/S7/S7-0",
    "merged": "2026-12-04"
-  }
- },
- "inProgress": {
+  },
   "G-S1-fix-1": {
    "branch": "s2/G/G-S1-fix-1",
-   "started": "2026-12-04"
-  },
-  "S2-3": {
-   "branch": "s2/S2/S2-3",
-   "started": "2026-12-04"
+   "merged": "2026-12-04"
   },
   "S5-2": {
    "branch": "s2/S5/S5-2",
-   "started": "2026-12-04"
+   "merged": "2026-12-04"
   },
   "S0-1-snapshots-fix-3": {
    "branch": "s2/S0/S0-1-snapshots-fix-3",
-   "started": "2026-12-04"
+   "merged": "2026-12-04"
   },
+  "S2-3": {
+   "branch": "s2/S2/S2-3",
+   "merged": "2026-12-04"
+  }
+ },
+ "inProgress": {
   "S4-2": {
    "branch": "s2/S4/S4-2",
+   "started": "2026-12-04"
+  },
+  "G-S1-fix-4": {
+   "branch": "s2/G/G-S1-fix-4",
+   "started": "2026-12-04"
+  },
+  "S8-5": {
+   "branch": "s2/S8/S8-5",
+   "started": "2026-12-04"
+  },
+  "S3-4": {
+   "branch": "s2/S3/S3-4",
    "started": "2026-12-04"
   }
  },
@@ -594,6 +606,21 @@
    "gate": "G-S7",
    "wp": "S7-0",
    "item": "gen-pack main() is not covered by a test; the hygiene pass of a scaffolded pack was a manual check, not an automated test; scaffold ships one placeholder task and an all-zero image digest until pack images exist"
+  },
+  {
+   "gate": "G-S2",
+   "wp": "S2-3",
+   "item": "No snapshot case (provider not in a shipped profile); smoke tasks used Mousepad and zenity stand-ins in a test-only image, so LibreOffice and browser-form tasks still need a run against env-gui; gtk-launch app survival under the shipped remote-helper runtime is untested; env-gui still lacks dbus, at-spi2-core, python3-gi, gir1.2-atspi-2.0, libatk-adaptor, libreoffice-gtk3, xdotool, imagemagick, libgtk-3-bin, XFCE, a writable /tmp/cantilune-desktop, and must not start Xvfb or x11vnc itself"
+  },
+  {
+   "gate": "G-S5",
+   "wp": "S5-2",
+   "item": "notify-tool snapshot case is a seed only (not replayed or recorded); no focus-block, presence or feedback source; heartbeat does not name its agenda class"
+  },
+  {
+   "gate": "G-S2",
+   "wp": "S2-3",
+   "item": "Two owners for one display: env-gui lazy display and VNC services (S1-7, S1-11 gui.ts) and computer-use-env start Xvfb and x11vnc independently; pick one owner (computer-use-env starts through the environment GUI service, or env-gui disables its lazy display when computer-use-env is mounted) and align env-gui packages and /tmp/cantilune-desktop"
   }
  ],
  "extra": {

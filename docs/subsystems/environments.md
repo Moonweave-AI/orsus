@@ -330,8 +330,8 @@ lazyServicesOf(image: ImageRef): readonly EnvironmentLazyService[]
 list(): readonly CatalogEntry[]
 
 /**
- * Describe the shared cache for one environment.
- * @returns the volume and variables to apply.
+ * Describe the cache shared by the environments of one owner.
+ * @returns the owner-scoped volume to put in the environment request and the variables to apply.
  */
 cachePlan(): CachePlan
 

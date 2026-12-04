@@ -2210,7 +2210,7 @@ export type CredentialInjectionRule =
 
 ## `@moonweaveai/dsh-experimental-environment-images`
 
-- `source`: [`packages/experimental/environment-images/src/index.ts:33`](../packages/experimental/environment-images/src/index.ts)
+- `source`: [`packages/experimental/environment-images/src/index.ts:34`](../packages/experimental/environment-images/src/index.ts)
 
 ```ts config-catalog
 /** Deployment configuration of `@moonweaveai/dsh-experimental-environment-images`. */
@@ -2230,7 +2230,7 @@ export type ImagePlatform = (typeof IMAGE_PLATFORMS)[number]
 
 /** Cache location settings. */
 export interface CacheConfig {
-  /** Logical name of the per-owner cache volume; the environment service scopes it by owner. */
+  /** Logical name of the per-owner cache volume; the environment service appends the owner suffix at provision. */
   readonly volumeName: string
   /** Absolute mount path inside the environment. */
   readonly mountPath: string
