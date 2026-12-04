@@ -3,22 +3,22 @@
  * @module @moonweaveai/dsh-experimental-media/schemas
  */
 
+const pixelSize = {
+  width: { type: 'integer', required: true },
+  height: { type: 'integer', required: true },
+} as const
+
 const imageRef = {
   type: 'object',
   required: true,
   additionalProperties: false,
   properties: {
-    attachmentId: { type: 'string', required: true },
-    mediaType: { type: 'string', required: true, enum: ['image/png', 'image/jpeg', 'image/webp', 'image/gif'] },
-    bytes: { type: 'integer', required: true },
-    width: { type: 'integer', required: true },
-    height: { type: 'integer', required: true },
     name: { type: 'string' },
-    originalDimensions: {
-      type: 'object',
-      additionalProperties: false,
-      properties: { width: { type: 'integer', required: true }, height: { type: 'integer', required: true } },
-    },
+    originalDimensions: { type: 'object', additionalProperties: false, properties: pixelSize },
+    ...pixelSize,
+    attachmentId: { type: 'string', required: true },
+    bytes: { type: 'integer', required: true },
+    mediaType: { type: 'string', required: true, enum: ['image/png', 'image/jpeg', 'image/webp', 'image/gif'] },
   },
 } as const
 
