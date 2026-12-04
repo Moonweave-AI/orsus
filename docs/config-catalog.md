@@ -1712,6 +1712,8 @@ export interface Config {
   namePrefix: string
   /** Host directory for per-environment helper socket directories; empty uses `$XDG_RUNTIME_DIR` or the temporary directory. */
   socketRoot: string
+  /** Command that starts the in-image egress relay as the container's first process; the relay routes are appended as arguments. */
+  relayCommand: string[]
   /** Non-root user (and optional group) the helper and tools run as. */
   user: string
   /** In-container workspace path. */
@@ -1777,30 +1779,18 @@ export interface Config {
   posture: EgressPosture
   /** Host directory holding per-environment gateway Unix sockets; empty uses `$XDG_RUNTIME_DIR` or tmpdir. */
   socketRoot: string
-  /** In-container mount path for the per-environment credential gateway Unix socket. */
-  containerSocketPath: string
-  /** Hostname exposed in container `/etc/hosts` for HTTP gateway access. */
+  /** In-container directory where the per-environment socket directory is mounted. */
+  containerSocketDirectory: string
+  /** Hostname exposed in container `/etc/hosts` (as `127.0.0.1`) for HTTP gateway access. */
   gatewayHostname: string
-  /** Bind address for optional per-environment TCP gateway listeners; empty disables TCP gateway listeners. */
-  gatewayTcpHost: string
-  /** TCP port for the gateway TCP listener (`0` allocates an ephemeral port). */
-  gatewayTcpPort: number
-  /** IP advertised for `gatewayHostname` in `extraHosts`; empty derives from `gatewayTcpHost` or `127.0.0.1`. */
-  gatewayAdvertiseIp: string
-  /** Bind address for per-environment SNI/CONNECT forward proxy listeners. */
-  proxyBindHost: string
-  /** TCP port for the forward proxy listener (`0` allocates an ephemeral port). */
-  proxyBindPort: number
-  /** Address environments use to reach the forward proxy; empty advertises the bound address. */
-  proxyAdvertiseHost: string
-  /** Whether to bind a per-environment UDP DNS forwarder enforcing domain policy. */
+  /** Loopback TCP port inside the environment where the relay serves the forward proxy. */
+  containerProxyPort: number
+  /** Whether to run a per-environment DNS forwarder enforcing domain policy. */
   dnsForwarderEnabled: boolean
-  /** Bind address for per-environment UDP DNS forwarder listeners. */
-  dnsBindHost: string
-  /** UDP port for the DNS forwarder listener (`0` allocates an ephemeral port). */
-  dnsBindPort: number
-  /** Address environments use to reach the DNS forwarder; empty advertises the bound address. */
-  dnsAdvertiseHost: string
+  /** Loopback UDP port inside the environment where the relay serves the DNS forwarder. */
+  containerDnsPort: number
+  /** Loopback TCP port inside the environment where the relay serves the credential gateway and git remotes. */
+  containerGatewayPort: number
   /** TTL in seconds of DNS answers returned by the forwarder; kept short so answers do not outlive policy changes. */
   dnsTtlSeconds: number
   /** Domain patterns permitted under `'strict'` posture and during tainted turns. */
@@ -1841,7 +1831,10 @@ export interface GatewayServiceInput {
   credentialRef: string
   /** Rule describing how the resolved secret is attached to the upstream request. */
   inject: CredentialInjectionRule
-  /** Agent or owner identifiers allowed to invoke this service by default. */
+  /**
+   * Principals allowed to invoke this service by default. Each entry is `<owner.kind>:<owner.id>` of the environment's
+   * owner (for example `resident:researcher-1`), or the `agentId` given to `attach()`.
+   */
   allowedAgents: string[]
   /** Optional list of permitted HTTP methods (uppercase); omitted allows standard methods. */
   allowedMethods?: string[]
@@ -1861,7 +1854,10 @@ export interface GitCredentialServiceInput {
   credentialRef: string
   /** HTTP Basic username the gateway pairs with the resolved secret upstream (defaults to `'x-access-token'`). */
   username?: string
-  /** Agent or owner identifiers permitted to use this remote. */
+  /**
+   * Principals permitted to use this remote. Each entry is `<owner.kind>:<owner.id>` of the environment's owner
+   * (for example `resident:researcher-1`), or the `agentId` given to `attach()`.
+   */
   allowedAgents: string[]
   /** Whether git requests are still forwarded during tainted turns; defaults to `false` because a push and a fetch share one service. */
   allowWhenTainted?: boolean
