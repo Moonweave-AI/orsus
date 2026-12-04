@@ -144,6 +144,10 @@ describe('environment lifecycle serialization', () => {
       expect(isValidVolumeName('/work')).toBe(false)
       expect(volumeMountPathProblem('/workspace')).toBeUndefined()
       expect(volumeMountPathProblem('/workspace/')).toContain('normalized')
+      expect(volumeMountPathProblem('/run/cantilune-egress')).toContain('/run/cantilune-egress')
+      expect(volumeMountPathProblem('/run/cantilune-egress/g.sock')).toContain('/run/cantilune-egress')
+      expect(volumeMountPathProblem('/run')).toContain('ancestor')
+      expect(volumeMountPathProblem('/opt')).toContain('ancestor')
 
       await mountService()
       const docker = createFakeProvider({ kind: 'docker' })
