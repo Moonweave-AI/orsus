@@ -216,7 +216,7 @@ describe('relay and Host tunnel together', () => {
 
   it('stops when the Host sends a malformed frame', async () => {
     const { relay } = await rig(undefined, undefined)
-    relay.child.stdin.write(Buffer.from([FRAME.DATA, 0, 0, 0, 1, 0, 0xff, 0xff, 0xff]))
+    relay.session.output.write(Buffer.from([FRAME.DATA, 0, 0, 0, 1, 0, 0xff, 0xff, 0xff]))
     await expect(relay.exit).resolves.toBe(0)
   })
 
