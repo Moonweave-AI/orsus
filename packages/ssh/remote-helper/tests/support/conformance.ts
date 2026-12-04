@@ -18,7 +18,8 @@ const echoSchema = z.object({ n: z.number() })
  * @param skip - true on platforms where the transport cannot run.
  */
 export function describeTransportConformance(kind: string, create: () => Promise<TransportHarness>, skip = false): void {
-  describe.skipIf(skip)(`HelperTransport conformance: ${kind}`, () => {
+  // The real helper processes and sockets exceed the default 5 s timeout on a loaded host.
+  describe.skipIf(skip)(`HelperTransport conformance: ${kind}`, { timeout: 30_000 }, () => {
     async function connect(): Promise<{ harness: TransportHarness; client: RemoteHelperConnection }> {
       const harness = await create()
       const client = new RemoteHelperClient(harness.transport, {

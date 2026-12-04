@@ -17,6 +17,7 @@ The three remote execution provider packages are renamed so they work over any `
 | `@moonweaveai/dsh-subprocess-ssh` (`SshSubprocessRuntime`) | `@moonweaveai/dsh-subprocess-remote-helper` (`RemoteHelperSubprocessRuntime`) |
 | `@moonweaveai/dsh-sandbox-ssh` (`SshSandboxProvider`) | `@moonweaveai/dsh-sandbox-remote-helper` (`RemoteHelperSandboxProvider`) |
 | `@moonweaveai/dsh-ssh/protocol`, `@moonweaveai/dsh-ssh/schemas` | `@moonweaveai/dsh-remote-helper` |
+| `@moonweaveai/dsh-ssh/src/protocol`, `/src/schemas`, `/src/stream-security`, `/src/verification` (the `./src/*` export of `dsh-ssh`) | `@moonweaveai/dsh-remote-helper/src/protocol`, `/src/schemas`, `/src/stream-security`, `/src/verification` (its own `./src/*` export), or the same names from the `@moonweaveai/dsh-remote-helper` root |
 
 Each renamed provider accepts an optional `config.connection` string (default `'ssh'`) naming the `ctx.remoteHelper` connection or Cordis service to use, rather than an SSH host alias. Runtime behavior over `@moonweaveai/dsh-ssh` is unchanged. Deployments using custom `cordis.yml` profiles, patch layers, or direct package imports naming the old packages are affected.
 
@@ -33,5 +34,5 @@ Each renamed provider accepts an optional `config.connection` string (default `'
   name: "@moonweaveai/dsh-sandbox-remote-helper"
 ```
 
-2. Update TypeScript imports from `SshFileSystem`, `SshSubprocessRuntime`, and `SshSandboxProvider` to `RemoteHelperFileSystem`, `RemoteHelperSubprocessRuntime`, and `RemoteHelperSandboxProvider`, and replace `@moonweaveai/dsh-ssh/protocol` or `@moonweaveai/dsh-ssh/schemas` imports with `@moonweaveai/dsh-remote-helper`.
+2. Update TypeScript imports from `SshFileSystem`, `SshSubprocessRuntime`, and `SshSandboxProvider` to `RemoteHelperFileSystem`, `RemoteHelperSubprocessRuntime`, and `RemoteHelperSandboxProvider`, and replace `@moonweaveai/dsh-ssh/protocol` or `@moonweaveai/dsh-ssh/schemas` imports with `@moonweaveai/dsh-remote-helper`. Deep imports of `@moonweaveai/dsh-ssh/src/protocol`, `src/schemas`, `src/stream-security`, or `src/verification` no longer resolve, because those modules are no longer in `dsh-ssh`; import them from `@moonweaveai/dsh-remote-helper/src/<module>` or the package root instead.
 3. Reinstall dependencies and confirm your profile boots and passes checks against the configured remote connection without missing-package errors.
