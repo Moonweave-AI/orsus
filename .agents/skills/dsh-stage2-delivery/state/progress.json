@@ -237,10 +237,6 @@
   }
  },
  "inProgress": {
-  "S2-4": {
-   "branch": "s2/S2/S2-4",
-   "started": "2026-12-03"
-  },
   "S3-2": {
    "branch": "s2/S3/S3-2",
    "started": "2026-12-03"
@@ -366,6 +362,14 @@
    "action": "owner yes on scripts/ lines (same entry as S1-8, S8-1)",
    "recommendation": "allow",
    "branch": "s2/S8/S8-1-fix-1"
+  },
+  "S2-4": {
+   "condition": "scripts/ registration lines (builder kept out of scripts/)",
+   "evidence": "verify-cordis-catalog and verify-doc-graphs: 17 type-link violations for ctx.media",
+   "action": "owner yes on scripts/ lines (same entry as S1-8)",
+   "recommendation": "allow",
+   "branch": "s2/S2/S2-4",
+   "review": "media spend recorded as zero-token model-usage rows under synthetic ledger turns at 2^40; action class spend until S8-2 adds media-generate; check both in the D12 review"
   }
  },
  "skipped": {
@@ -888,6 +892,11 @@
    "date": "2026-12-03",
    "event": "S3-3",
    "detail": "built (110 tests, coverage TOTAL 0, typecheck clean); needs scripts/ lines; builder resumed to finish the keyless snapshot"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S2-4",
+   "detail": "built (262 tests, coverage TOTAL 0, keyless media-tools snapshot refresh and replay stable, typecheck clean); parked behind the scripts/ answer"
   }
  ]
 }
