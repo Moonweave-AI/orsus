@@ -5,7 +5,9 @@ import { createInterface } from 'node:readline'
 const TASKS_EXTENSION = 'io.modelcontextprotocol/tasks'
 const TIMESTAMP = '2026-07-28T00:00:00Z'
 
-const polls = new Map()
+// The task completes only after this delay, so the Session's next model step always requests job_output first.
+const COMPLETION_DELAY_MS = 1000
+const started = new Map()
 
 function send(message) {
   process.stdout.write(`${JSON.stringify(message)}\n`)
@@ -49,7 +51,7 @@ rl.on('line', (line) => {
       })
       return
     case 'tools/call':
-      polls.set('snap-task-1', 0)
+      started.set('snap-task-1', Date.now())
       send({
         jsonrpc: '2.0',
         id: msg.id,
@@ -66,9 +68,7 @@ rl.on('line', (line) => {
       return
     case 'tasks/get': {
       const taskId = msg.params?.taskId ?? 'snap-task-1'
-      const count = (polls.get(taskId) ?? 0) + 1
-      polls.set(taskId, count)
-      if (count < 2) {
+      if (Date.now() - (started.get(taskId) ?? 0) < COMPLETION_DELAY_MS) {
         send({
           jsonrpc: '2.0',
           id: msg.id,
