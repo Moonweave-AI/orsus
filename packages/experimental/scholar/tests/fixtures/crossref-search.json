@@ -1,0 +1,34 @@
+{
+  "status": "ok",
+  "message-type": "work-list",
+  "message-version": "1.0.0",
+  "message": {
+    "total-results": 2,
+    "items-per-page": 2,
+    "items": [
+      {
+        "DOI": "10.1038/nature14539",
+        "URL": "https://doi.org/10.1038/nature14539",
+        "title": ["Deep learning"],
+        "container-title": ["Nature"],
+        "author": [
+          { "given": "Yann", "family": "LeCun", "sequence": "first" },
+          { "given": "Yoshua", "family": "Bengio", "sequence": "additional" },
+          { "name": "Geoffrey Hinton Lab", "sequence": "additional" },
+          { "family": "Curie", "sequence": "additional" },
+          { "given": "Madonna", "sequence": "additional" }
+        ],
+        "issued": { "date-parts": [[2015, 5, 28]] },
+        "is-referenced-by-count": 61000,
+        "abstract": "<jats:p>Deep learning allows computational models <jats:italic>composed of multiple layers</jats:italic> to learn representations.</jats:p>"
+      },
+      {
+        "DOI": "10.48550/ARXIV.1706.03762",
+        "title": [],
+        "container-title": [],
+        "author": [],
+        "issued": { "date-parts": [[2017]] }
+      }
+    ]
+  }
+}

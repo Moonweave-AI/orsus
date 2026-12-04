@@ -1,0 +1,13 @@
+{
+  "result": {
+    "uids": ["31452104"],
+    "31452104": {
+      "uid": "31452104",
+      "pubdate": "2019",
+      "source": "Nature",
+      "authors": [ { "name": "Doe J" } ],
+      "title": "Genome editing in plants.",
+      "articleids": [ { "idtype": "doi", "value": "10.1038/s41586-019-1000-0" } ]
+    }
+  }
+}

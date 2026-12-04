@@ -577,6 +577,7 @@
     { "path": "./packages/experimental/channels" },
     { "path": "./packages/experimental/connectors" },
     { "path": "./packages/experimental/evidence" },
+    { "path": "./packages/experimental/scholar" },
     { "path": "./packages/experimental/verify" },
     { "path": "./packages/experimental/bench" },
     { "path": "./packages/experimental/media" },

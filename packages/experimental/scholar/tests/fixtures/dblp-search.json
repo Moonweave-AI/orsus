@@ -1,0 +1,46 @@
+{
+  "result": {
+    "query": "attention$",
+    "status": { "@code": "200", "text": "OK" },
+    "hits": {
+      "@total": "3",
+      "@computed": "3",
+      "@sent": "3",
+      "@first": "0",
+      "hit": [
+        {
+          "@score": "7",
+          "@id": "1",
+          "info": {
+            "authors": { "author": [ { "@pid": "v/AshishVaswani", "text": "Ashish Vaswani" }, { "@pid": "s/NoamShazeer", "text": "Noam Shazeer" } ] },
+            "title": "Attention is All you Need.",
+            "venue": "NIPS",
+            "year": "2017",
+            "type": "Conference and Workshop Papers",
+            "key": "conf/nips/VaswaniSPUJGKP17",
+            "ee": "https://proceedings.neurips.cc/paper/2017/hash/3f5ee243547dee91fbd053c1c4a845aa-Abstract.html",
+            "url": "https://dblp.org/rec/conf/nips/VaswaniSPUJGKP17"
+          }
+        },
+        {
+          "@score": "5",
+          "@id": "2",
+          "info": {
+            "authors": { "author": { "@pid": "00/1", "text": "Solo Author" } },
+            "title": "A single-author journal paper.",
+            "venue": ["J. Mach. Learn. Res.", "Another venue"],
+            "year": "2020",
+            "key": "journals/jmlr/Author20",
+            "doi": "10.5555/example.20",
+            "ee": ["https://jmlr.org/a", "https://jmlr.org/b"]
+          }
+        },
+        {
+          "@score": "1",
+          "@id": "3",
+          "info": { "title": "No authors or venue", "key": "journals/corr/abs-0000" }
+        }
+      ]
+    }
+  }
+}

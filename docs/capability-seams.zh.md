@@ -262,6 +262,8 @@ flowchart LR
   svc_imapCaldavTransports["ctx.imapCaldavTransports<br/>IMAP, SMTP and CalDAV transports"]
   pkg_evidence["evidence"]
   svc_evidence["ctx.evidence<br/>Evidence ledger"]
+  pkg_scholar["scholar"]
+  svc_scholar["ctx.scholar<br/>Scholar service"]
   pkg_heartbeat["heartbeat"]
   svc_heartbeat["ctx.heartbeat<br/>Resident heartbeat"]
   pkg_verify["verify"]
@@ -599,6 +601,7 @@ flowchart LR
   pkg_sandbox_windows_acl --> svc_skills
   pkg_schedule --> svc_schedule
   pkg_schedule --> svc_scheduleDispatch
+  pkg_scholar --> svc_scholar
   pkg_session --> svc_sessions
   pkg_session_log_cantilune --> svc_cantiluneLlmApiExtensions
   pkg_session_persistence --> svc_sessionPersistence
@@ -960,6 +963,7 @@ flowchart LR
 | `ctx.connectors` | `core` | `connectors` | - | - | - | 管理 Gmail 与 Google Calendar、Microsoft Graph 以及 IMAP 配 CalDAV 的连接器账户、其职责来源、推送接入和模型工具。 |
 | `ctx.imapCaldavTransports` | `core` | `connectors` | - | - | - | 保存 IMAP 与 CalDAV 连接器账户为每个已配置服务器打开的传输工厂。 |
 | `ctx.evidence` | `core` | `evidence` | - | - | - | 管理内容寻址的主张与来源、约束结果主张的实验运行可复现元组，以及 PROV-O、RO-Crate 1.2、BibTeX 与 CSL JSON 导出。 |
+| `ctx.scholar` | `core` | `scholar` | - | - | - | 管理按来源的礼貌池请求间隔与退避、scholar_cache 响应缓存、十个来源适配器以及 MCP stdio 服务器。 |
 | `ctx.heartbeat` | `core` | `heartbeat` | - | - | - | 管理每个常驻智能体的 tick（轻量上下文、静默确认、忙碌延后、五类议程与闲置预算）以及 tick 日志。 |
 | `ctx.verifiers` | `core` | `verify` | - | - | - | 持有具名验证器，在会话环境中检查产物，并把每个结论记录为设置了验证器的证据主张。 |
 | `ctx.bench` | `core` | `bench` | - | - | - | 通过无头配置在全新的临时环境中运行固定的任务套件，按运行、任务、模型和包版本存储结果，拒绝超出成本上限的运行，并按已存基线对通过率回归设闸。 |

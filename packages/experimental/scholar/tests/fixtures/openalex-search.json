@@ -1,0 +1,50 @@
+{
+  "meta": { "count": 2, "db_response_time_ms": 41, "page": 1, "per_page": 2 },
+  "results": [
+    {
+      "id": "https://openalex.org/W2963403868",
+      "doi": "https://doi.org/10.48550/arxiv.1706.03762",
+      "title": "Attention Is All You Need",
+      "display_name": "Attention Is All You Need",
+      "publication_year": 2017,
+      "publication_date": "2017-06-12",
+      "ids": { "openalex": "https://openalex.org/W2963403868", "doi": "https://doi.org/10.48550/arxiv.1706.03762" },
+      "primary_location": { "is_oa": true, "source": { "id": "https://openalex.org/S4306400194", "display_name": "arXiv (Cornell University)" } },
+      "open_access": { "is_oa": true, "oa_status": "green", "oa_url": "https://arxiv.org/pdf/1706.03762" },
+      "authorships": [
+        { "author_position": "first", "author": { "id": "https://openalex.org/A5068106283", "display_name": "Ashish Vaswani" } },
+        { "author_position": "middle", "author": { "id": "https://openalex.org/A5000000001", "display_name": "Noam Shazeer" } },
+        { "author_position": "last", "author": { "id": "https://openalex.org/A5000000002", "display_name": "Illia Polosukhin" } }
+      ],
+      "cited_by_count": 105000,
+      "abstract_inverted_index": {
+        "The": [0],
+        "dominant": [1],
+        "sequence": [2],
+        "transduction": [3],
+        "models": [4, 12],
+        "are": [5],
+        "based": [6],
+        "on": [7],
+        "complex": [8],
+        "recurrent": [9],
+        "networks.": [10],
+        "Attention": [11]
+      }
+    },
+    {
+      "id": "https://openalex.org/W3000000001",
+      "doi": null,
+      "title": null,
+      "display_name": "An undated working paper",
+      "publication_year": null,
+      "publication_date": null,
+      "ids": { "openalex": "https://openalex.org/W3000000001", "pmid": "https://pubmed.ncbi.nlm.nih.gov/12345678" },
+      "primary_location": null,
+      "open_access": { "is_oa": false, "oa_url": null },
+      "authorships": [],
+      "cited_by_count": 0,
+      "abstract_inverted_index": null
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+[
+  {
+    "paper": {
+      "id": "1706.03762",
+      "authors": [ { "_id": "1", "name": "Ashish Vaswani", "hidden": false }, { "_id": "2", "name": "Noam Shazeer" } ],
+      "publishedAt": "2017-06-12T17:57:34.000Z",
+      "title": "Attention Is All You Need",
+      "summary": "The dominant sequence transduction models are based on complex recurrent or convolutional neural networks.",
+      "upvotes": 120
+    },
+    "title": "Attention Is All You Need",
+    "publishedAt": "2017-06-12T17:57:34.000Z"
+  },
+  {
+    "paper": { "id": "2005.14165", "authors": [], "publishedAt": "2020-05-28T17:29:03.000Z", "title": "Language Models are Few-Shot Learners", "summary": "" },
+    "title": "Language Models are Few-Shot Learners"
+  }
+]

@@ -317,6 +317,7 @@ flowchart TD
     pkg_experimental_render["experimental-render"]
     pkg_experimental_resident["experimental-resident"]
     pkg_experimental_resident_profile_controller["experimental-resident-profile-controller"]
+    pkg_experimental_scholar["experimental-scholar"]
     pkg_experimental_session_inspector["experimental-session-inspector"]
     pkg_experimental_session_search["experimental-session-search"]
     pkg_experimental_session_titles_bundle["experimental-session-titles-bundle"]
@@ -583,6 +584,8 @@ flowchart TD
   pkg_experimental_memory --> pkg_llm
   pkg_experimental_memory --> pkg_session
   pkg_experimental_memory --> pkg_util_values
+  pkg_experimental_scholar --> pkg_llm
+  pkg_experimental_scholar --> pkg_storage_domain
   pkg_experimental_webworker_runtime --> pkg_client_connection
   pkg_experimental_webworker_runtime --> pkg_client_modules
   pkg_experimental_webworker_runtime --> pkg_host_webserver
@@ -2124,6 +2127,7 @@ flowchart TD
 | [`experimental-computer-use-cua-driver-mcp`](../packages/experimental/computer-use-cua-driver-mcp) | `experimental` | [`computer-use`](../packages/computer-use/computer-use) |
 | [`experimental-evidence`](../packages/experimental/evidence) | `experimental` | [`llm`](../packages/llm/llm), [`session`](../packages/core/session), [`storage-domain`](../packages/storage/storage-domain) |
 | [`experimental-memory`](../packages/experimental/memory) | `experimental` | [`llm`](../packages/llm/llm), [`session`](../packages/core/session), [`util-values`](../packages/util/values) |
+| [`experimental-scholar`](../packages/experimental/scholar) | `experimental` | [`llm`](../packages/llm/llm), [`storage-domain`](../packages/storage/storage-domain) |
 | [`experimental-webworker-runtime`](../packages/experimental/webworker-runtime) | `experimental` | [`client-connection`](../packages/client/connection), [`client-modules`](../packages/client/modules), [`host-webserver`](../packages/host/webserver) |
 | [`skill-badge`](../packages/experimental/skill-badge) | `experimental` | [`skill`](../packages/skill/skill) |
 | [`host-directory-picker-auto`](../packages/host/directory-picker-auto) | `host` | [`client-connection`](../packages/client/connection), [`client-ui-directory-picker-browse`](../packages/client/ui-directory-picker-browse), [`client-ui-directory-picker-native`](../packages/client/ui-directory-picker-native), [`host-directory-picker-browse`](../packages/host/directory-picker-browse), [`host-directory-picker-native`](../packages/host/directory-picker-native), [`host-webserver`](../packages/host/webserver) |

@@ -1,0 +1,13 @@
+{
+  "status": "ok",
+  "message-type": "work",
+  "message": {
+    "DOI": "10.1038/nature14539",
+    "URL": "https://doi.org/10.1038/nature14539",
+    "title": ["Deep learning"],
+    "container-title": ["Nature"],
+    "author": [ { "given": "Yann", "family": "LeCun" } ],
+    "issued": { "date-parts": [[2015, 5]] },
+    "is-referenced-by-count": 61000
+  }
+}

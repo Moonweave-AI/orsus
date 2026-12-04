@@ -122,6 +122,7 @@ describe('release families', () => {
       '@moonweaveai/dsh-experimental-render',
       '@moonweaveai/dsh-experimental-resident-profile-controller',
       '@moonweaveai/dsh-experimental-resident',
+      '@moonweaveai/dsh-experimental-scholar',
       '@moonweaveai/dsh-experimental-session-inspector',
       '@moonweaveai/dsh-experimental-session-search',
       '@moonweaveai/dsh-session-title-all-prompts-llm',

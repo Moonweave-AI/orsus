@@ -260,6 +260,8 @@ flowchart LR
   svc_imapCaldavTransports["ctx.imapCaldavTransports<br/>IMAP, SMTP and CalDAV transports"]
   pkg_evidence["evidence"]
   svc_evidence["ctx.evidence<br/>Evidence ledger"]
+  pkg_scholar["scholar"]
+  svc_scholar["ctx.scholar<br/>Scholar service"]
   pkg_heartbeat["heartbeat"]
   svc_heartbeat["ctx.heartbeat<br/>Resident heartbeat"]
   pkg_verify["verify"]
@@ -597,6 +599,7 @@ flowchart LR
   pkg_sandbox_windows_acl --> svc_skills
   pkg_schedule --> svc_schedule
   pkg_schedule --> svc_scheduleDispatch
+  pkg_scholar --> svc_scholar
   pkg_session --> svc_sessions
   pkg_session_log_cantilune --> svc_cantiluneLlmApiExtensions
   pkg_session_persistence --> svc_sessionPersistence
@@ -958,6 +961,7 @@ flowchart LR
 | `ctx.connectors` | `core` | `connectors` | - | - | - | Owns connector accounts for Gmail and Google Calendar, Microsoft Graph, and IMAP with CalDAV, their duty sources, push intake and model tools. |
 | `ctx.imapCaldavTransports` | `core` | `connectors` | - | - | - | Holds the transport factories that the IMAP and CalDAV connector accounts open for each configured server. |
 | `ctx.evidence` | `core` | `evidence` | - | - | - | Owns content-addressed claims and sources, experiment run reproducibility tuples that gate result claims, and the PROV-O, RO-Crate 1.2, BibTeX and CSL JSON exports. |
+| `ctx.scholar` | `core` | `scholar` | - | - | - | Owns per-source polite-pool request spacing and backoff, the scholar_cache response cache, ten source adapters, and the MCP stdio server. |
 | `ctx.heartbeat` | `core` | `heartbeat` | - | - | - | Owns per-resident ticks with light context, silent acknowledgement, busy deferral, five agenda classes and the idle budget, and the heartbeat tick log. |
 | `ctx.verifiers` | `core` | `verify` | - | - | - | Holds named verifiers that check an artifact in the Session environment and record each verdict as an evidence claim with the verifier set. |
 | `ctx.bench` | `core` | `bench` | - | - | - | Runs fixed task suites in fresh ephemeral environments through the headless profile, stores results per run, task, model and pack version, refuses runs over the cost cap, and gates pass-rate regressions against a stored baseline. |

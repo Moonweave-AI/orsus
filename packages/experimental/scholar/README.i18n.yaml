@@ -1,0 +1,58 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/scholar/README.md
+/:
+  en: 2fcb7e5a0fe0a341
+  zh: ca0d4720098810fd
+/moonweaveai-dsh-experimental-scholar:
+  en: 00858ad468780922
+  zh: a6f29c2cdae6e614
+/moonweaveai-dsh-experimental-scholar/summary:
+  en: 6fec9c5555c704d2
+  zh: dbf17e1027abaa31
+/moonweaveai-dsh-experimental-scholar/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 9f0336825ccdaacd
+/moonweaveai-dsh-experimental-scholar/use-this-package:
+  en: bbff250eba0f1b89
+  zh: 0a618f05cc88ee2b
+/moonweaveai-dsh-experimental-scholar/use-this-package/when-to-choose-it:
+  en: da4c10f45f63aa57
+  zh: c1f53175c83874de
+/moonweaveai-dsh-experimental-scholar/use-this-package/minimal-configuration:
+  en: e7814d2e462f8c12
+  zh: 23631023bc291645
+/moonweaveai-dsh-experimental-scholar/use-this-package/calling-the-service:
+  en: 6b8740b3dad53c1f
+  zh: c0cb1bcdf6fb918a
+/moonweaveai-dsh-experimental-scholar/use-this-package/launching-the-mcp-server-in-an-environment:
+  en: 15e786cc4f660918
+  zh: fb92756cf4c84fc2
+/moonweaveai-dsh-experimental-scholar/understand-the-implementation:
+  en: 2da9e7dcc54882ce
+  zh: a77ec137325712ac
+/moonweaveai-dsh-experimental-scholar/further-exploration:
+  en: a40fda35972dd492
+  zh: 6fc1886a2fdb13b7
+/moonweaveai-dsh-experimental-scholar/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-dsh-experimental-scholar/model-experience/scholar-service:
+  en: 63271282cea9c22d
+  zh: 8183ee4515fd3675
+/moonweaveai-dsh-experimental-scholar/model-experience/scholar-service/what-the-model-sees:
+  en: ae0503fe0f8b5905
+  zh: 046085c439d83122
+/moonweaveai-dsh-experimental-scholar/model-experience/scholar-service/token-effect:
+  en: 5f4effb69f3b288f
+  zh: 89055197b3a0548e
+/moonweaveai-dsh-experimental-scholar/model-experience/scholar-service/kv-cache-effect:
+  en: d519d84157b6e49b
+  zh: 99af35817deffad1
+/moonweaveai-dsh-experimental-scholar/known-limitations-and-deferred-work:
+  en: cf5a1ed5bdb7e5e4
+  zh: 0c213be24c10d072
+/moonweaveai-dsh-experimental-scholar/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: 6c5f9788c6536776
