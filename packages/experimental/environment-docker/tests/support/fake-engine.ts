@@ -17,6 +17,8 @@ export interface FakeContainer {
   readonly body: Record<string, unknown>
   readonly labels: Record<string, string>
   running: boolean
+  /** ISO time of the latest start; the Engine's zero time before the first start. */
+  startedAt: string
 }
 
 export interface FakeExec {
@@ -78,6 +80,8 @@ export class FakeEngine {
   forgetExitCodes = false
   /** Inspect answers `Running: true` this many times before reporting the exec finished. */
   execRunningPolls = 0
+  /** Time the Engine reports for a container start. */
+  startClock: () => Date = () => new Date()
   /** Memory and CPU reported by the stats endpoint. */
   stats: Record<string, unknown> = {
     memory_stats: { usage: 300 * 1024 * 1024, stats: { inactive_file: 100 * 1024 * 1024 } },
@@ -252,7 +256,7 @@ export class FakeEngine {
       const name = request.query.get('name') as string
       if (this.containers.has(name)) return reply(409, { message: 'name in use' })
       const id = `container-${this.nextId++}`
-      this.containers.set(name, { id, name, body: body ?? {}, labels: (body?.Labels ?? {}) as Record<string, string>, running: false })
+      this.containers.set(name, { id, name, body: body ?? {}, labels: (body?.Labels ?? {}) as Record<string, string>, running: false, startedAt: '0001-01-01T00:00:00Z' })
       return reply(201, { Id: id })
     }
     if (method === 'GET' && path === '/containers/json') {
@@ -262,10 +266,11 @@ export class FakeEngine {
       const container = this.containers.get(m[1] as string)
       if (container === undefined) return reply(404, { message: 'no such container' })
       switch (`${method} ${m[2]}`) {
-        case 'GET json': return reply(200, { Id: container.id, State: { Running: container.running }, Config: { Labels: Object.keys(container.labels).length === 0 ? null : container.labels } })
+        case 'GET json': return reply(200, { Id: container.id, State: { Running: container.running, StartedAt: container.startedAt }, Config: { Labels: Object.keys(container.labels).length === 0 ? null : container.labels } })
         case 'POST start':
           if (container.running) return reply(304)
           container.running = true
+          container.startedAt = this.startClock().toISOString()
           return reply(204)
         case 'POST stop':
           if (!container.running) return reply(304)

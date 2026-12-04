@@ -85,6 +85,26 @@ function relayArgument(relay: EgressRelay): string {
   return `${relay.kind}:${relay.port}=${relay.socket}`
 }
 
+/** One Engine device request: a driver, a device count, and capability sets of which one must be satisfied. */
+export interface DeviceRequest {
+  /** Device driver, for example `nvidia`. */
+  readonly Driver: string
+  /** Number of devices requested. */
+  readonly Count: number
+  /** Capability sets; the Engine needs one whole set. */
+  readonly Capabilities: readonly (readonly string[])[]
+}
+
+/**
+ * Build the Engine device request that passes `gpus` GPUs through to a container.
+ * @param docker - provider settings naming the driver and extra capabilities.
+ * @param gpus - GPU count of the environment's resources, at least 1.
+ * @returns the request for `HostConfig.DeviceRequests`.
+ */
+export function gpuDeviceRequest(docker: DockerSpec, gpus: number): DeviceRequest {
+  return { Driver: docker.gpuDriver, Count: gpus, Capabilities: [['gpu', ...docker.gpuCapabilities]] }
+}
+
 /**
  * Build the Engine create-container document.
  * @param plan - provider settings, specification, and host paths.
@@ -124,7 +144,7 @@ export function containerBody(plan: ContainerPlan): Record<string, unknown> {
       ...(docker.runtimeClass === '' ? {} : { Runtime: docker.runtimeClass }),
       ...(spec.resources.gpus === 0
         ? {}
-        : { DeviceRequests: [{ Driver: docker.gpuDriver, Count: spec.resources.gpus, Capabilities: [['gpu']] }] }),
+        : { DeviceRequests: [gpuDeviceRequest(docker, spec.resources.gpus)] }),
       Mounts: [
         ...spec.volumes.map(volume => ({
           Type: 'volume',

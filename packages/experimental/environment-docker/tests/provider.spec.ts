@@ -546,6 +546,85 @@ describe('stats', () => {
   })
 })
 
+describe('GPU environments', () => {
+  const GPU_SPEC = specFor({ resources: { cpus: 2, memoryMiB: 1024, gpus: 2 } })
+
+  async function gpuInstance(target: DockerEnvironmentProvider = provider): Promise<string> {
+    return (await target.create(GPU_SPEC, ENV_ID)).instanceId
+  }
+
+  it('sends the GPU device request to the Engine when the container is created', async () => {
+    await gpuInstance(build({ config: { gpuCapabilities: ['compute', 'utility'] } }))
+    expect(engine.requestsMatching('POST', /^\/containers\/create$/u).at(-1)?.body).toMatchObject({
+      HostConfig: { DeviceRequests: [{ Driver: 'nvidia', Count: 2, Capabilities: [['gpu', 'compute', 'utility']] }] },
+    })
+  })
+
+  it('explains an Engine without GPU support and never repeats the Engine text', async () => {
+    const instanceId = await gpuInstance()
+    engine.rules.push({
+      match: request => request.method === 'POST' && request.path.endsWith('/start'),
+      status: 500,
+      message: 'could not select device driver "nvidia" with capabilities: [[gpu]] under /srv/engine/secret',
+    })
+    const error = await expectCode(provider.start(instanceId), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+    expect(error.message).toContain("cannot provide 2 GPU(s) through device driver 'nvidia'")
+    expect(error.message).toContain('NVIDIA Container Toolkit')
+    expect(error.message).not.toContain('/srv/engine')
+  })
+
+  it('keeps the generic failure for GPU environments whose refusal names no GPU', async () => {
+    const gpu = await gpuInstance()
+    engine.rules.push({ match: request => request.path.endsWith('/start'), status: 500, message: 'port is already allocated' })
+    expect((await expectCode(provider.start(gpu), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')).message).toContain('rejected start container with status 500')
+  })
+
+  it('keeps the generic failure when the Engine does not answer the start of a GPU environment', async () => {
+    const gpu = await gpuInstance()
+    engine.rules.push({ match: request => request.path.endsWith('/start'), status: 500, destroy: true })
+    expect((await expectCode(provider.start(gpu), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')).message).toContain('not reachable')
+  })
+
+  it('keeps the generic failure for environments without GPUs', async () => {
+    const plain = await created()
+    engine.rules.push({ match: request => request.path.endsWith('/start'), status: 500, message: 'could not select device driver "nvidia"' })
+    expect((await expectCode(provider.start(plain), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')).message).not.toContain('GPU')
+  })
+
+  it('reports GPU seconds as the GPU count times the time since the latest start', async () => {
+    let now = Date.parse('2026-12-03T10:00:00Z')
+    engine.startClock = () => new Date(now)
+    const metered = new DockerEnvironmentProvider({
+      spec: dockerSpec(engine.socketPath, root),
+      helpers: helpers.factory,
+      platform: 'linux',
+      now: () => now,
+    })
+    try {
+      const instanceId = await gpuInstance(metered)
+      await expect(metered.stats(instanceId)).resolves.toEqual({ memoryMiB: 0, cpuSeconds: 0, running: false })
+      await metered.start(instanceId)
+      now += 30_000
+      await expect(metered.stats(instanceId)).resolves.toEqual({ memoryMiB: 200, cpuSeconds: 2.5, gpuSeconds: 60, running: true })
+      now -= 60_000
+      await expect(metered.stats(instanceId)).resolves.toMatchObject({ gpuSeconds: 0 })
+    } finally {
+      await metered.dispose()
+    }
+  })
+
+  it('reports no GPU seconds for environments without GPUs or without a known start time', async () => {
+    const plain = await running()
+    expect(await provider.stats(plain)).not.toHaveProperty('gpuSeconds')
+    await provider.stop(plain)
+    await provider.remove(plain, false)
+    const instanceId = await gpuInstance()
+    await provider.start(instanceId)
+    engine.containers.get(NAME)!.startedAt = '0001-01-01T00:00:00Z'
+    expect(await provider.stats(instanceId)).not.toHaveProperty('gpuSeconds')
+  })
+})
+
 describe('reconfigure', () => {
   it('recreates the stopped container with the new image, volumes, and resources', async () => {
     const instanceId = await created()

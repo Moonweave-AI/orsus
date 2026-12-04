@@ -28,6 +28,7 @@ describe('docker provider configuration', () => {
       platform: '',
       pull: 'missing',
       gpuDriver: 'nvidia',
+      gpuCapabilities: [],
       pidsLimit: 512,
       tmpfs: ['/tmp', '/var/tmp'],
       tmpfsSizeMiB: 256,
@@ -76,6 +77,9 @@ describe('docker provider configuration', () => {
     ['relative integrity path', { helperIntegrityPath: 'sha' }, HOST, '`helperIntegrityPath`'],
     ['bad runtime class', { runtimeClass: '-runsc' }, HOST, '`runtimeClass` must be a plain runtime name'],
     ['bad GPU driver', { gpuDriver: '' }, HOST, '`gpuDriver` must be a plain driver name'],
+    ['GPU capability that is not a name', { gpuCapabilities: ['compute,utility'] }, HOST, '`gpuCapabilities` entries must be plain capability names'],
+    ['GPU capability gpu', { gpuCapabilities: ['gpu'] }, HOST, '`gpuCapabilities` must not list `gpu`'],
+    ['repeated GPU capability', { gpuCapabilities: ['compute', 'compute'] }, HOST, '`gpuCapabilities` repeats a capability'],
     ['relative tmpfs', { tmpfs: ['tmp'] }, HOST, '`tmpfs` must be an absolute path'],
     ['duplicate tmpfs', { tmpfs: ['/tmp', '/tmp'] }, HOST, '`tmpfs` repeats a path'],
     ['tiny pids limit', { pidsLimit: 1 }, HOST, '`pidsLimit` must be an integer from 16'],
@@ -92,6 +96,12 @@ describe('docker provider configuration', () => {
 
   it('rejects unknown keys', () => {
     expect(() => resolveDockerSpec(Object.assign(Config({}), { surprise: 1 }), HOST)).toThrow('unknown config key "surprise"')
+  })
+
+  it('accepts extra GPU capabilities and freezes them', () => {
+    const spec = resolve({ gpuCapabilities: ['compute', 'utility'] })
+    expect(spec.gpuCapabilities).toEqual(['compute', 'utility'])
+    expect(Object.isFrozen(spec.gpuCapabilities)).toBe(true)
   })
 
   it('accepts a runtime class, a platform, a custom prefix, and an empty tmpfs list', () => {

@@ -5,6 +5,7 @@
  */
 import { request } from 'node:http'
 import { mkdtemp, rm } from 'node:fs/promises'
+import { join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
 import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
 import {
@@ -32,6 +33,12 @@ export interface RuntimeTarget {
 
 /** Digest-pinned image with `sh`, `cat`, `grep`, `bash`, and the helper at `/opt/cantilune/helper` (for example `env-core`). */
 export const E2E_IMAGE = process.env.DSH_ENV_IMAGE
+
+/**
+ * Directory holding each stack's helper socket root. It must be visible to the Engine for bind mounts, which
+ * a VM-backed Engine such as Colima limits to shared directories (the home directory); the default suits a native Linux Engine.
+ */
+const E2E_ROOT = process.env.DSH_ENV_E2E_ROOT ?? '/tmp'
 
 function defaultDockerSocket(): string {
   const host = process.env.DOCKER_HOST
@@ -100,7 +107,7 @@ export async function openStack(
   mountEgress?: (ctx: Context, socketRoot: string) => Promise<void>,
 ): Promise<Stack> {
   const prefix = `dshe2e-${Math.random().toString(36).slice(2, 10)}`
-  const root = await mkdtemp('/tmp/dsh-e2e-')
+  const root = await mkdtemp(join(E2E_ROOT, 'dsh-e2e-'))
   const ctx = new Context()
   await mountMemoryStorageDomain(ctx, { media: new MemoryStorageMedia() })
   await ctx.plugin(createEnvironmentPlugin({ clock: createFakeClock(new Date()) }), EnvironmentConfig({
