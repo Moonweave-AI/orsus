@@ -16,6 +16,7 @@ import { pathToFileURL } from 'node:url'
 const LOOPBACK = '127.0.0.1'
 const DNS_QUERY_TIMEOUT_MS = 5000
 const DNS_MAX_IN_FLIGHT = 64
+const TCP_IDLE_TIMEOUT_MS = 300_000
 
 /**
  * Parse relay route arguments.
@@ -37,27 +38,53 @@ function listen(server, port) {
     server.once('error', reject)
     server.listen(port, LOOPBACK, () => {
       server.removeListener('error', reject)
-      resolve()
+      const address = server.address()
+      resolve(typeof address === 'object' && address !== null ? address.port : port)
     })
   })
 }
 
-async function startTcpRoute(route) {
+async function startTcpRoute(route, idleTimeoutMs) {
   const sockets = new Set()
-  const server = createServer((client) => {
-    const upstream = createConnection(route.socket)
-    for (const socket of [client, upstream]) {
-      sockets.add(socket)
-      socket.on('error', () => { client.destroy(); upstream.destroy() })
-      socket.on('close', () => { sockets.delete(socket); client.destroy(); upstream.destroy() })
+  const server = createServer({ allowHalfOpen: true }, (client) => {
+    const upstream = createConnection({ path: route.socket, allowHalfOpen: true })
+    const destroyBoth = () => {
+      client.destroy()
+      upstream.destroy()
     }
+    sockets.add(client)
+    sockets.add(upstream)
+    client.setTimeout(idleTimeoutMs, destroyBoth)
+    upstream.setTimeout(idleTimeoutMs, destroyBoth)
+    client.on('error', destroyBoth)
+    upstream.on('error', () => {
+      upstream.destroy()
+      if (!client.writableEnded) {
+        if (client.bytesWritten > 0) client.end()
+        else client.destroy()
+      }
+    })
+    client.on('close', () => {
+      sockets.delete(client)
+      upstream.destroy()
+    })
+    upstream.on('close', () => {
+      sockets.delete(upstream)
+      if (!client.writableEnded) {
+        if (client.bytesWritten > 0) client.end()
+        else client.destroy()
+      }
+    })
     client.pipe(upstream)
     upstream.pipe(client)
   })
-  await listen(server, route.port)
-  return async () => {
-    for (const socket of sockets) socket.destroy()
-    await new Promise((resolve) => { server.close(() => { resolve() }) })
+  const port = await listen(server, route.port)
+  return {
+    port,
+    stop: async () => {
+      for (const socket of sockets) socket.destroy()
+      await new Promise((resolve) => { server.close(() => { resolve() }) })
+    },
   }
 }
 
@@ -87,33 +114,43 @@ async function startDnsRoute(route) {
       finish()
     })
   })
-  await new Promise((resolve, reject) => {
+  const port = await new Promise((resolve, reject) => {
     udp.once('error', reject)
     udp.bind(route.port, LOOPBACK, () => {
       udp.removeListener('error', reject)
-      resolve()
+      resolve(udp.address().port)
     })
   })
-  return async () => {
-    for (const socket of exchanges) socket.destroy()
-    await new Promise((resolve) => { udp.close(() => { resolve() }) })
+  return {
+    port,
+    stop: async () => {
+      for (const socket of exchanges) socket.destroy()
+      await new Promise((resolve) => { udp.close(() => { resolve() }) })
+    },
   }
 }
 
 /**
  * Start every route.
  * @param {readonly { kind: 'tcp' | 'dns', port: number, socket: string }[]} routes
- * @returns {Promise<{ close(): Promise<void> }>} handle that stops every listener; rejects after closing the started ones when a port cannot be bound.
+ * @param {{ readonly tcpIdleTimeoutMs?: number | undefined }} [options]
+ * @returns {Promise<{ readonly ports: readonly number[], close(): Promise<void> }>} handle exposing bound ports and stopping every listener; rejects after closing started ones when a port cannot be bound.
  */
-export async function startRelay(routes) {
-  const stops = []
+export async function startRelay(routes, options = {}) {
+  const idleTimeoutMs = options.tcpIdleTimeoutMs ?? TCP_IDLE_TIMEOUT_MS
+  const started = []
   try {
-    for (const route of routes) stops.push(await (route.kind === 'tcp' ? startTcpRoute(route) : startDnsRoute(route)))
+    for (const route of routes) {
+      started.push(await (route.kind === 'tcp' ? startTcpRoute(route, idleTimeoutMs) : startDnsRoute(route)))
+    }
   } catch (error) {
-    await Promise.allSettled(stops.map(stop => stop()))
+    await Promise.allSettled(started.map(item => item.stop()))
     throw error
   }
-  return { close: async () => { await Promise.allSettled(stops.map(stop => stop())) } }
+  return {
+    ports: Object.freeze(started.map(item => item.port)),
+    close: async () => { await Promise.allSettled(started.map(item => item.stop())) },
+  }
 }
 
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {

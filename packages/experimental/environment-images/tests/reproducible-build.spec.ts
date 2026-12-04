@@ -229,11 +229,22 @@ describe('catalog loading', () => {
     expectCode(() => parseCatalog(bad), 'ENVIRONMENT_INPUT_INVALID')
   })
 
-  it('orders images by name and SBOM rows by image then platform', () => {
+  it('rejects a schema-invalid catalog document', () => {
+    expectCode(() => parseCatalog({ version: 2, images: [] }), 'ENVIRONMENT_INPUT_INVALID')
+    expectCode(() => parseCatalog({ version: 1, images: [], extra: true }), 'ENVIRONMENT_INPUT_INVALID')
+  })
+
+  it('orders images by name and SBOM rows by image then platform, skipping absent platforms', () => {
     const reversed = parseCatalog({ version: 1, images: [...catalog.images].reverse() })
     expect(reversed.images.map(entry => entry.name)).toEqual(['env-core', 'env-gpu', 'env-gui'])
     const rows = sbomManifest(reversed)
     expect(rows.map(row => `${row.image} ${row.platform}`)).toEqual([...rows.map(row => `${row.image} ${row.platform}`)].sort())
+    const singlePlatform = parseCatalog({
+      version: 1,
+      images: [{ ...catalog.images[0]!, platforms: { 'linux/arm64': catalog.images[0]!.platforms['linux/arm64']! } }],
+    })
+    expect(sbomManifest(singlePlatform)).toHaveLength(1)
+    expect(sbomManifest(singlePlatform)[0]?.platform).toBe('linux/arm64')
   })
 
   it('verifies each SBOM file against its recorded hash', () => {
