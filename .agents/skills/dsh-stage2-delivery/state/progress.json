@@ -248,6 +248,10 @@
   "S3-3": {
    "branch": "s2/S3/S3-3",
    "started": "2026-12-03"
+  },
+  "S8-1-fix-2": {
+   "branch": "s2/S8/S8-1-fix-2",
+   "started": "2026-12-03"
   }
  },
  "parked": {
@@ -609,6 +613,13 @@
    "deps": [
     "S1-10-fix-5"
    ]
+  },
+  "S8-1-fix-2": {
+   "title": "taint second review fixes (episodes, shell and run_code files, unclassified tools under taint, approval widening, domain release)",
+   "lane": "B",
+   "deps": [
+    "S8-1-fix-1"
+   ]
   }
  },
  "approvedDecisions": {
@@ -867,6 +878,11 @@
    "date": "2026-12-03",
    "event": "S1-10-fix-6",
    "detail": "merged; five environment packages 1044 tests, five gates and typecheck clean; third egress re-review started"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S8-1 D12 re-review",
+   "detail": "REJECT: 6 blocking (episode trust, shell/run_code file laundering, unclassified cross-agent sinks, shell egress, approval widening, taint_file domain leak); Lead decision on unclassified tools under taint; fix-2 started"
   }
  ]
 }
