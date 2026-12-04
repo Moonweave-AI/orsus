@@ -5,7 +5,7 @@
 
 import type { Agent } from '@moonweaveai/dsh-agent'
 import type { Session, SessionEvent, SessionId, SessionSeq } from '@moonweaveai/dsh-session'
-import type { ToolDefinition, ToolEffect } from '@moonweaveai/dsh-tools'
+import type { ToolDefinition, ToolEffect, ToolExecution } from '@moonweaveai/dsh-tools'
 import type { UserMessage } from '@moonweaveai/dsh-llm'
 import type { Charter, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import { AUTONOMY_CAPS } from '@moonweaveai/dsh-experimental-resident'
@@ -21,7 +21,7 @@ import {
 import type {
   ActionClass, ActionClassification, AutonomyEvaluation, AutonomyInboxPort, AutonomyLevel, AutonomyService, AutonomyTurnToken,
   ExternalAutonomyDecision, ExternalAutonomyInput, InboxItemId, InputTrust, MemoryConfirmation, MemoryConfirmationHandler,
-  MemoryConfirmationRequest, ToolClassifier, TriggerLimitInput, TurnAutonomy, WriteScopeResolver,
+  MemoryConfirmationRequest, SinkAsk, ToolClassifier, TriggerLimitInput, TurnAutonomy, WriteScopeResolver,
 } from './types.ts'
 
 /** Highest effective level while the turn carries untrusted input. */
@@ -108,6 +108,9 @@ export class AutonomyServiceImpl implements AutonomyService {
     this.classifier = new ActionClassifier(mergeDeployPatterns)
   }
 
+  private readonly sinkGates: { readonly ask: (exec: ToolExecution) => SinkAsk | undefined }[] = []
+  private readonly sinkApprovals = new WeakSet<ToolExecution>()
+
   /** @inheritdoc */
   declare(toolName: string, actionClass: ActionClass): () => void {
     return this.classifier.declare(toolName, actionClass)
@@ -132,6 +135,37 @@ export class AutonomyServiceImpl implements AutonomyService {
   approvalScopes(residentId: ResidentId, toolName: string, input: unknown): readonly ApprovalScope[] {
     // Directories matter only to the scope check, which a scope violation reports with the class the call would have.
     return approvalScopesOf(toolName, this.classifier.classify({ toolName, input, writeRoots: [], residentId }).actionClass)
+  }
+
+  /** @inheritdoc */
+  registerSinkGate(gate: (exec: ToolExecution) => SinkAsk | undefined): () => void {
+    const entry = { ask: gate }
+    this.sinkGates.push(entry)
+    return () => {
+      const index = this.sinkGates.indexOf(entry)
+      if (index >= 0) this.sinkGates.splice(index, 1)
+    }
+  }
+
+  /** @inheritdoc */
+  sinkAskOf(exec: ToolExecution): SinkAsk | undefined {
+    let approve: SinkAsk | undefined
+    for (const { ask } of this.sinkGates) {
+      const decision = ask(exec)
+      if (decision?.policy === 'refuse') return decision
+      approve ??= decision
+    }
+    return approve
+  }
+
+  /** @inheritdoc */
+  noteSinkApproved(exec: ToolExecution): void {
+    this.sinkApprovals.add(exec)
+  }
+
+  /** @inheritdoc */
+  sinkApproved(exec: ToolExecution): boolean {
+    return this.sinkApprovals.has(exec)
   }
 
   /** @inheritdoc */

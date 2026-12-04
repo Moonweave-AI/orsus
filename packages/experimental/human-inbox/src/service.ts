@@ -211,6 +211,11 @@ export class HumanInboxProvider implements HumanInboxService {
   }
 
   /** @inheritDoc */
+  requiresFreshApproval(sessionId: SessionId, callId: ToolCallId | undefined): boolean {
+    return callId !== undefined && this.described.get(callKey(sessionId, callId))?.detail.freshApproval === true
+  }
+
+  /** @inheritDoc */
   describeToolApproval(detail: ToolApprovalDetail): ToolApprovalClaim {
     const key = callKey(detail.sessionId, detail.callId)
     if (this.described.has(key)) throw new InboxItemInvalid('its tool call already waits for an approval')

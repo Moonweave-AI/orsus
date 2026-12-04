@@ -41,9 +41,9 @@ The inbox port (`AutonomyInboxPort`) posts drafts and reports. With the `humanIn
 <a id="taint-and-sinks"></a>
 ## Taint and sinks
 
-`ctx.taint` ([package contract](../../packages/experimental/taint/README.md)) keeps, for every Session, the lowest trust that influenced the model since the last human-verified input. It is separate from the resident-only turn trust above: it applies to every Agent and is folded from the Session log (admitted message labels and `plugin:taint/observed` records), so a resumed Session has the same state. Web, browser, MCP, channel, recalled-memory, unwritten-file, and unstamped bus input make it `untrusted`; a verified owner message clears it.
+`ctx.taint` ([package contract](../../packages/experimental/taint/README.md)) keeps, for every Session, the lowest trust that influenced the model since the last human-verified input. It is separate from the resident-only turn trust above: it applies to every Agent and is folded from the Session log (admitted message labels and `plugin:taint/observed` records), so a resumed Session has the same state. Web, browser, MCP, channel, recalled-memory, unwritten-file, and unstamped bus input, and the output of delegated work make it `untrusted`; only a person's own message clears it, not a scheduled trigger.
 
-While the state is `untrusted`, a `tools/pre-execute` listener classifies a call into one of eight sink classes (external send, external write, egress widening, credential use, capability install, environment widening, memory write above internal, shared Space write) and applies the configured policy: allow, ask the approval service, or refuse with a typed denial. The decision is made in the executor, so a schema or prompt cannot bypass it. The same state switches the egress of the Session's leased environments to `strict`. Approval outside a foreground turn uses the existing approval path; inbox continuations are not part of this subsystem yet.
+While the state is `untrusted`, a `tools/pre-execute` listener classifies a call into one of eight sink classes (external send, external write, egress widening, credential use, capability install, environment widening, a memory write that asks for `verified` trust, shared Space write) and applies the configured policy: allow, ask the approval service, or refuse with a typed denial. For a resident, the autonomy gate asks that one question itself (`registerSinkGate`), shows the whole call, applies no standing allowance, and stores none from the answer. The decision is made in the executor, so a schema or prompt cannot bypass it. The same state switches the egress of the Session's leased environments to `strict`. Approval outside a foreground turn uses the existing approval path; inbox continuations are not part of this subsystem yet.
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
@@ -89,6 +89,35 @@ registerWriteScope(resolver: WriteScopeResolver): () => void
  * @throws AutonomyInboxConflict when a provider is already registered.
  */
 registerInbox(port: AutonomyInboxPort): () => void
+
+/**
+ * Add a provider that names calls needing a decision for a reason outside the autonomy level, such as untrusted input.
+ * The autonomy gate then asks once with the provider's reason, with the whole call shown and no standing allowance
+ * applied, or defers a refusal to the provider without prompting or changing a charter.
+ * @param gate - returns the decision for a pending call (see {@link SinkAsk}), or undefined when the provider has none.
+ * @returns an idempotent disposer.
+ */
+registerSinkGate(gate: (exec: ToolExecution) => { readonly policy: 'refuse' | 'approve' readonly reason?: string readonly displayReason?: { readonly en: string; readonly [locale: string]: string } } | undefined): () => void
+
+/**
+ * The decision of the registered sink gates for one call.
+ * @param exec - the pending call.
+ * @returns the decision (see {@link SinkAsk}): `refuse` when any gate refuses, else the first `approve`, else undefined.
+ */
+sinkAskOf(exec: ToolExecution): { readonly policy: 'refuse' | 'approve' readonly reason?: string readonly displayReason?: { readonly en: string; readonly [locale: string]: string } } | undefined
+
+/**
+ * Record that a human approved this call through the autonomy gate with its sink reason shown.
+ * @param exec - the approved call.
+ */
+noteSinkApproved(exec: ToolExecution): void
+
+/**
+ * Whether {@link noteSinkApproved} recorded this call, so the sink provider need not ask again.
+ * @param exec - the pending call.
+ * @returns true when a human approved it through the autonomy gate.
+ */
+sinkApproved(exec: ToolExecution): boolean
 
 /**
  * Classify one call in the context of a Session.
@@ -212,7 +241,7 @@ applyTriggerLimits?(session: Session, limits: TriggerLimitInput): boolean
 inbox(): AutonomyInboxPort | undefined
 ```
 
-Types: [ActionClass](resident.md) · [Agent](core.md) · [Charter](resident.md) · [InboxItemId](approval.md) · [ResidentId](resident.md) · [Session](session.md) · [ToolDefinition](tools.md) · [ToolEffect](tools.md)
+Types: [ActionClass](resident.md) · [Agent](core.md) · [Charter](resident.md) · [InboxItemId](approval.md) · [ResidentId](resident.md) · [Session](session.md) · [ToolDefinition](tools.md) · [ToolEffect](tools.md) · [ToolExecution](tools.md)
 
 Source: [`packages/experimental/autonomy/src/types.ts`](../../packages/experimental/autonomy/src/types.ts)
 

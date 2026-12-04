@@ -195,6 +195,8 @@ export interface ToolApprovalDetail {
   readonly pluginId?: string | undefined
   /** Complete JSON text of the call's arguments. */
   readonly arguments: string
+  /** When true, no standing allowance answers the approval and its decision stores none: the call needs a human decision of its own. */
+  readonly freshApproval?: boolean
 }
 
 /** The one tool call an `approval` item decides. The decision applies to no other call. */
@@ -474,6 +476,13 @@ export interface HumanInboxService {
    * @throws InboxItemInvalid when the same Session and call id is already described.
    */
   describeToolApproval(detail: ToolApprovalDetail): ToolApprovalClaim
+  /**
+   * Whether the call's description demands a decision of its own.
+   * @param sessionId - Session of the call.
+   * @param callId - the call.
+   * @returns true while a description with `freshApproval` is held for the call.
+   */
+  requiresFreshApproval(sessionId: SessionId, callId: ToolCallId | undefined): boolean
 
   /** Configured pressure phrases, when exposed by the provider, for consumers checking additional item kinds. */
   readonly urgencyPhrases?: readonly string[] | undefined

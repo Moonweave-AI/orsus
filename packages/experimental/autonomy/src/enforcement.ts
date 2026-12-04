@@ -20,7 +20,7 @@ import { matcherOf } from './allowance-scope.ts'
 import type { AutonomyAllowanceService } from './allowance-types.ts'
 import { AUTONOMY_DENIAL_NAME, type AutonomyDenialCode } from './errors.ts'
 import type { AutonomyServiceImpl } from './service.ts'
-import type { ActionClass, ActionClassification, AutonomyActionRecord, AutonomyApprovalDecision, AutonomyEvaluation, AutonomyLevel } from './types.ts'
+import type { ActionClass, ActionClassification, AutonomyActionRecord, AutonomyApprovalDecision, AutonomyEvaluation, AutonomyLevel, SinkAsk } from './types.ts'
 
 const UNAVAILABLE = 'The resident’s authority could not be verified.'
 const UNSUPPORTED = 'This tool has no verified execution capability for the resident.'
@@ -471,12 +471,13 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
   async function requestApproval(
     exec: ToolExecution, agent: Agent, reason: string, where: string, access: Access, argumentsJson: string,
     resident: ResidentId, grant: Grant, actionClass: ActionClass, pluginEscalation: PluginEscalation | undefined,
-    levelEscalated: boolean, scopeApprovalReason: string | undefined,
+    levelEscalated: boolean, scopeApprovalReason: string | undefined, sinkAsk: SinkAsk | undefined,
   ): Promise<PreToolDecision | undefined> {
-    const covered = await coverByAllowance(exec, agent, resident, where)
+    // A sink decision is made on this call's own arguments, so no stored allowance answers it.
+    const covered = sinkAsk === undefined ? await coverByAllowance(exec, agent, resident, where) : undefined
     if (covered === 'covered') return undefined
     if (covered !== undefined) return covered
-    const required = needsHumanApproval(access) || pluginEscalation !== undefined || levelEscalated
+    const required = needsHumanApproval(access) || pluginEscalation !== undefined || levelEscalated || sinkAsk !== undefined
     const inbox = service.inbox()
     if (required && inbox === undefined) {
       return deny('AUTONOMY_NO_INBOX', `Not executed: ${where} needs a human approval, and no inbox is available.`)
@@ -503,7 +504,8 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
         toolName: exec.name,
         callId: exec.callId,
         reason,
-        displayReason: displayReasonOf(actorName, exec.name, pluginId, actionClass, pluginEscalation, levelEscalated, scopeApprovalReason),
+        displayReason: sinkAsk?.displayReason
+          ?? displayReasonOf(actorName, exec.name, pluginId, actionClass, pluginEscalation, levelEscalated, scopeApprovalReason),
         actorName,
         ...(pluginId === undefined ? {} : { pluginId }),
         capability: exec.name,
@@ -523,7 +525,8 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
         // another answerer's grant does not count.
         if (!required || claim?.approved() === true || sandboxNowFull || charterWidened) {
           const decision = claim?.approved() === true ? claim.decision?.() : undefined
-          if (decision !== undefined) {
+          if (sinkAsk !== undefined) service.noteSinkApproved(exec)
+          if (decision !== undefined && sinkAsk === undefined) {
             await applyDecisionScope(decision, exec, agent, resident, access, grant, actionClass, pluginEscalation)
           }
           return undefined
@@ -550,6 +553,9 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     if (charter === undefined) return next()
     if (charter === null) return deny('AUTONOMY_UNAVAILABLE', UNAVAILABLE)
     if (exec.name === RUN_CODE_NAME) return deny('AUTONOMY_UNSUPPORTED', UNSUPPORTED)
+    // A sink the taint gate refuses prompts no one and changes no charter; the gate below denies it.
+    const sinkAsk = service.sinkAskOf(exec)
+    if (sinkAsk?.policy === 'refuse') return next()
 
     const mode = permissionModeOf(agent, charter)
     const definition: Readonly<ToolDefinition> | undefined = ctx.tools.get(exec.name, agent)
@@ -609,7 +615,7 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       }
     }
     let preCovered = false
-    if (level === 1 && admitted === undefined && definition !== undefined
+    if (level === 1 && admitted === undefined && definition !== undefined && sinkAsk === undefined
       && (!evaluation.untrusted || hasApprovedDraftAllowance(exec, agent, evaluation.residentId))) {
       const covered = await coverByAllowance(exec, agent, evaluation.residentId, where)
       if (covered === 'covered') {
@@ -646,7 +652,7 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     const access = attested ?? unattestedAccessOf(exec.name, definition as Readonly<ToolDefinition>, readOnlyUnattested)
     const sandboxFull = sandboxModeOf(agent.session) === 'danger-full-access'
     const fullBypass = mode === 'full' && !evaluation.untrusted
-    const approve = preCovered
+    const approve = sinkAsk !== undefined || (preCovered
       ? false
       : levelEscalated
         ? true
@@ -656,7 +662,7 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
             ? true
             : unattested
               ? (mode === 'ask' || (!readOnlyUnattested && mode !== 'full'))
-              : (level === 2 || needsHumanApproval(access))
+              : (level === 2 || needsHumanApproval(access)))
     const report = !preCovered && level === 3 && (!fullBypass || service.inbox() !== undefined)
     if (!approve && !report && !unattested && !fullBypass && !preCovered) return next()
     if (report && service.inbox() === undefined) {
@@ -667,7 +673,7 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     // An approval that amends the charter moves the revision the body check expects.
     const grant: Grant = { revision: charter.revision, permission: preCovered && pluginEscalation !== undefined ? 'write' : access.permission }
     if (approve) {
-      const reason = scopeApprovalReason
+      const reason = sinkAsk?.reason ?? scopeApprovalReason
         ?? (pluginEscalation === 'AUTONOMY_PLUGIN_UNAVAILABLE'
           ? `Plugin '${access.lease.plugin}' is not yet in this resident's charter and requires approval for ${where}.`
           : pluginEscalation === 'AUTONOMY_PLUGIN_READ_ONLY'
@@ -677,7 +683,7 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
               : `Autonomy requires approval for ${where}.`)
       const refused = await requestApproval(
         exec, agent, reason, where, access, argumentsJson, evaluation.residentId, grant, classification.actionClass,
-        pluginEscalation, levelEscalated, scopeApprovalReason)
+        pluginEscalation, levelEscalated, scopeApprovalReason, sinkAsk)
       if (refused !== undefined) return refused
     }
     const receiptAccess = { ...access, permission: grant.permission }

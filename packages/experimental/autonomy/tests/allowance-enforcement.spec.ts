@@ -334,4 +334,67 @@ describe('boundaries of an allowance', () => {
   })
 })
 
+describe('a sink decision from another provider (taint)', () => {
+  const approve = { policy: 'approve' as const, reason: 'tainted sink', displayReason: { en: 'tainted sink' } }
+
+  it('registers, merges, and withdraws sink gates; a refusal wins over an approval', async () => {
+    const s = await scenario()
+    const service = s.host.service
+    const exec = { callId: 'c', name: 'save' } as never
+    expect(service.sinkAskOf(exec)).toBeUndefined()
+    const stopApprove = service.registerSinkGate(() => approve)
+    const stopQuiet = service.registerSinkGate(() => undefined)
+    expect(service.sinkAskOf(exec)).toEqual(approve)
+    const stopRefuse = service.registerSinkGate(() => ({ policy: 'refuse' }))
+    expect(service.sinkAskOf(exec)).toEqual({ policy: 'refuse' })
+    stopRefuse()
+    stopRefuse()
+    expect(service.sinkAskOf(exec)).toEqual(approve)
+    stopApprove()
+    stopQuiet()
+    expect(service.sinkAskOf(exec)).toBeUndefined()
+    expect(service.sinkApproved(exec)).toBe(false)
+    service.noteSinkApproved(exec)
+    expect(service.sinkApproved(exec)).toBe(true)
+  })
+
+  it('leaves a refused call to the sink provider: no prompt, no allowance, no charter change', async () => {
+    const s = await scenario()
+    const agent = resident(s, 'ask')
+    s.human.scope = 'always'
+    s.host.service.registerSinkGate(() => ({ policy: 'refuse' }))
+    s.host.ctx.on('tools/pre-execute', () => Promise.resolve({ kind: 'deny' as const, reason: 'taint refused' }))
+    const refused = await s.host.run(agent, 'save')
+    expect(textOf(refused)).toContain('taint refused')
+    expect(s.asked).not.toHaveBeenCalled()
+    expect(s.amend).not.toHaveBeenCalled()
+    expect(s.host.ctx.autonomyAllowances.list()).toEqual([])
+  })
+
+  it('asks once with the provider reason, never uses or stores an allowance, and reports the approval', async () => {
+    const s = await scenario()
+    const agent = resident(s, 'ask')
+    // An earlier session allowance would cover the call if the sink decision did not need its own answer.
+    s.human.scope = 'session'
+    expect((await s.host.run(agent, 'save')).isError).toBe(false)
+    expect(s.asked).toHaveBeenCalledTimes(1)
+    s.host.service.registerSinkGate(() => approve)
+    s.human.scope = 'always'
+    expect((await s.host.run(agent, 'save')).isError).toBe(false)
+    expect(s.asked).toHaveBeenCalledTimes(2)
+    expect(s.amend).not.toHaveBeenCalled()
+    expect(s.host.ctx.autonomyAllowances.list().map(allowance => allowance.scope)).toEqual(['session'])
+  })
+
+  it('does not accept an approval no human decided', async () => {
+    const s = await scenario()
+    const agent = resident(s, 'ask')
+    s.human.approved = false
+    s.host.service.registerSinkGate(() => approve)
+    const result = await s.host.run(agent, 'save')
+    expect(result.isError).toBe(true)
+    expect(s.ran).not.toHaveBeenCalled()
+  })
+})
+
 export type { Context }

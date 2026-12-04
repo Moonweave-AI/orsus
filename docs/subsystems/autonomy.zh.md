@@ -41,9 +41,9 @@
 <a id="taint-and-sinks"></a>
 ## 污点与出口
 
-`ctx.taint`（[包契约](../../packages/experimental/taint/README.zh.md)）为每个会话保存自上次人工验证输入以来影响过模型的最低信任。它独立于上文仅适用于常驻智能体的轮次信任：适用于所有智能体，并由会话日志折叠得出（已接收的消息标签与 `plugin:taint/observed` 记录），因此恢复的会话状态相同。网页、浏览器、MCP、频道、召回记忆、非自己写入的文件及未标记的总线输入会使其变为 `untrusted`；已验证的所有者消息会将其清除。
+`ctx.taint`（[包契约](../../packages/experimental/taint/README.zh.md)）为每个会话保存自上次人工验证输入以来影响过模型的最低信任。它独立于上文仅适用于常驻智能体的轮次信任：适用于所有智能体，并由会话日志折叠得出（已接收的消息标签与 `plugin:taint/observed` 记录），因此恢复的会话状态相同。网页、浏览器、MCP、频道、召回记忆、非自己写入的文件未标记的总线输入及委派工作的输出会使其变为 `untrusted`；只有真人自己的消息会将其清除，计划触发不会。
 
-状态为 `untrusted` 期间，`tools/pre-execute` 监听器把调用归入八类出口之一（外部发送、外部写入、出站放宽、凭据使用、能力安装、环境放宽、高于 internal 的记忆写入、共享空间写入），并执行所配置的策略：允许、询问审批服务，或以带类型的拒绝终止。决定在执行器中作出，因此模式或提示词无法绕过。同一状态还会把该会话所租用环境的出站切换为 `strict`。非前台轮次的批准沿用现有审批路径；收件箱续接暂不属于本子系统。
+状态为 `untrusted` 期间，`tools/pre-execute` 监听器把调用归入八类出口之一（外部发送、外部写入、出站放宽、凭据使用、能力安装、环境放宽、要求 `verified` 信任的记忆写入、共享空间写入），并执行所配置的策略：允许、询问审批服务，或以带类型的拒绝终止。对常驻智能体，由自治闸门自己发出这一次询问（`registerSinkGate`），展示完整调用，不应用任何常驻授权额度，其答复也不存储额度。决定在执行器中作出，因此模式或提示词无法绕过。同一状态还会把该会话所租用环境的出站切换为 `strict`。非前台轮次的批准沿用现有审批路径；收件箱续接暂不属于本子系统。
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
@@ -89,6 +89,35 @@ registerWriteScope(resolver: WriteScopeResolver): () => void
  * @throws AutonomyInboxConflict when a provider is already registered.
  */
 registerInbox(port: AutonomyInboxPort): () => void
+
+/**
+ * Add a provider that names calls needing a decision for a reason outside the autonomy level, such as untrusted input.
+ * The autonomy gate then asks once with the provider's reason, with the whole call shown and no standing allowance
+ * applied, or defers a refusal to the provider without prompting or changing a charter.
+ * @param gate - returns the decision for a pending call (see {@link SinkAsk}), or undefined when the provider has none.
+ * @returns an idempotent disposer.
+ */
+registerSinkGate(gate: (exec: ToolExecution) => { readonly policy: 'refuse' | 'approve' readonly reason?: string readonly displayReason?: { readonly en: string; readonly [locale: string]: string } } | undefined): () => void
+
+/**
+ * The decision of the registered sink gates for one call.
+ * @param exec - the pending call.
+ * @returns the decision (see {@link SinkAsk}): `refuse` when any gate refuses, else the first `approve`, else undefined.
+ */
+sinkAskOf(exec: ToolExecution): { readonly policy: 'refuse' | 'approve' readonly reason?: string readonly displayReason?: { readonly en: string; readonly [locale: string]: string } } | undefined
+
+/**
+ * Record that a human approved this call through the autonomy gate with its sink reason shown.
+ * @param exec - the approved call.
+ */
+noteSinkApproved(exec: ToolExecution): void
+
+/**
+ * Whether {@link noteSinkApproved} recorded this call, so the sink provider need not ask again.
+ * @param exec - the pending call.
+ * @returns true when a human approved it through the autonomy gate.
+ */
+sinkApproved(exec: ToolExecution): boolean
 
 /**
  * Classify one call in the context of a Session.
@@ -212,7 +241,7 @@ applyTriggerLimits?(session: Session, limits: TriggerLimitInput): boolean
 inbox(): AutonomyInboxPort | undefined
 ```
 
-Types: [ActionClass](resident.zh.md) · [Agent](core.zh.md) · [Charter](resident.zh.md) · [InboxItemId](approval.zh.md) · [ResidentId](resident.zh.md) · [Session](session.zh.md) · [ToolDefinition](tools.zh.md) · [ToolEffect](tools.zh.md)
+Types: [ActionClass](resident.zh.md) · [Agent](core.zh.md) · [Charter](resident.zh.md) · [InboxItemId](approval.zh.md) · [ResidentId](resident.zh.md) · [Session](session.zh.md) · [ToolDefinition](tools.zh.md) · [ToolEffect](tools.zh.md) · [ToolExecution](tools.zh.md)
 
 Source: [`packages/experimental/autonomy/src/types.ts`](../../packages/experimental/autonomy/src/types.ts)
 
