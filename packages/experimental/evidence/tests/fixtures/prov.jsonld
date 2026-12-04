@@ -1,0 +1,258 @@
+{
+  "@context": {
+    "prov": "http://www.w3.org/ns/prov#",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "ev": "urn:cantilune:evidence#",
+    "Entity": "prov:Entity",
+    "Activity": "prov:Activity",
+    "Agent": "prov:Agent",
+    "wasDerivedFrom": {
+      "@id": "prov:wasDerivedFrom",
+      "@type": "@id"
+    },
+    "wasGeneratedBy": {
+      "@id": "prov:wasGeneratedBy",
+      "@type": "@id"
+    },
+    "wasAttributedTo": {
+      "@id": "prov:wasAttributedTo",
+      "@type": "@id"
+    },
+    "generatedAtTime": {
+      "@id": "prov:generatedAtTime",
+      "@type": "xsd:dateTime"
+    },
+    "startedAtTime": {
+      "@id": "prov:startedAtTime",
+      "@type": "xsd:dateTime"
+    },
+    "endedAtTime": {
+      "@id": "prov:endedAtTime",
+      "@type": "xsd:dateTime"
+    },
+    "contradictedBy": {
+      "@id": "ev:contradictedBy",
+      "@type": "@id"
+    },
+    "Claim": "ev:Claim",
+    "Source": "ev:Source",
+    "text": "ev:text",
+    "claimKind": "ev:claimKind",
+    "status": "ev:status",
+    "verifier": "ev:verifier",
+    "confidence": {
+      "@id": "ev:confidence",
+      "@type": "xsd:double"
+    },
+    "session": "ev:session",
+    "seq": {
+      "@id": "ev:seq",
+      "@type": "xsd:integer"
+    },
+    "sourceKind": "ev:sourceKind",
+    "locator": "ev:locator",
+    "contentHash": "ev:contentHash",
+    "excerpt": "ev:excerpt",
+    "page": {
+      "@id": "ev:page",
+      "@type": "xsd:integer"
+    },
+    "section": "ev:section",
+    "figure": "ev:figure",
+    "commit": "ev:commit",
+    "patchHash": "ev:patchHash",
+    "imageDigest": "ev:imageDigest",
+    "lockfileHash": "ev:lockfileHash",
+    "seed": "ev:seed",
+    "command": "ev:command",
+    "datasetHash": "ev:datasetHash",
+    "metricsHash": "ev:metricsHash"
+  },
+  "@graph": [
+    {
+      "@id": "urn:cantilune:evidence:agent:human%3Aowner",
+      "@type": "Agent"
+    },
+    {
+      "@id": "urn:cantilune:evidence:agent:resident%3Aresearcher-1",
+      "@type": "Agent"
+    },
+    {
+      "@id": "urn:cantilune:evidence:agent:session%3Asession-evidence-1",
+      "@type": "Agent"
+    },
+    {
+      "@id": "urn:cantilune:evidence:claim:claim-40cdf4e4b4bf33f4a0bf98ec654954c70481c4f4421adbbf344d7a2835028d03",
+      "@type": [
+        "Entity",
+        "Claim"
+      ],
+      "text": "Our run reaches 90.8% accuracy.",
+      "claimKind": "result",
+      "status": "unverified",
+      "confidence": 0.95,
+      "session": "session-evidence-1",
+      "seq": 12,
+      "generatedAtTime": "2023-11-14T22:16:20.000Z",
+      "wasAttributedTo": "urn:cantilune:evidence:agent:session%3Asession-evidence-1",
+      "wasDerivedFrom": [
+        "urn:cantilune:evidence:source:source-032c6459797ea49234bff1a9edbc6db44ed45d926c29c0379d132a2d82274f27",
+        "urn:cantilune:evidence:source:source-be5f8d4743244a766181a6b7a91b50102646ebca01513916d59aa6c93e93dbbe"
+      ]
+    },
+    {
+      "@id": "urn:cantilune:evidence:claim:claim-82bd4dff80b3ae6478ec9f8590a59fbbfbc6ee68f6c1bfa52e20f87c14b555a3",
+      "@type": [
+        "Entity",
+        "Claim"
+      ],
+      "text": "Learning rate 3e-4 is optimal.",
+      "claimKind": "hypothesis",
+      "status": "retracted",
+      "confidence": 0.3,
+      "session": "session-evidence-1",
+      "seq": 7,
+      "generatedAtTime": "2023-11-14T22:17:20.000Z",
+      "wasAttributedTo": "urn:cantilune:evidence:agent:resident%3Aresearcher-1",
+      "verifier": "owner-review"
+    },
+    {
+      "@id": "urn:cantilune:evidence:claim:claim-c164aa58eeb628135a43332b02cd9768e032c088b4f0c13c2a63f4f972ba49f0",
+      "@type": [
+        "Entity",
+        "Claim"
+      ],
+      "text": "Adam reaches 91.2% top-1 accuracy on the benchmark.",
+      "claimKind": "citation",
+      "status": "supported",
+      "confidence": 0.9,
+      "session": "session-evidence-1",
+      "seq": 7,
+      "generatedAtTime": "2023-11-14T22:14:20.000Z",
+      "wasAttributedTo": "urn:cantilune:evidence:agent:resident%3Aresearcher-1",
+      "verifier": "excerpt-check",
+      "wasDerivedFrom": [
+        "urn:cantilune:evidence:source:source-0cd4700ed1cea2f24e40c2f18577793c1294711254e897ce5fe2b5a23531b194",
+        "urn:cantilune:evidence:source:source-befc30efc36210df2fea47f071768107e6a8ff9614b956ab6a699e6327de966b"
+      ]
+    },
+    {
+      "@id": "urn:cantilune:evidence:claim:claim-c94ce54c0ae65d1dc17e384800e758528b34140094452154573b3bf1b2c0cae4",
+      "@type": [
+        "Entity",
+        "Claim"
+      ],
+      "text": "The benchmark has 10,000 test items.",
+      "claimKind": "number",
+      "status": "contradicted",
+      "confidence": 0.4,
+      "session": "session-evidence-1",
+      "seq": 9,
+      "generatedAtTime": "2023-11-14T22:15:20.000Z",
+      "wasAttributedTo": "urn:cantilune:evidence:agent:human%3Aowner",
+      "wasDerivedFrom": [
+        "urn:cantilune:evidence:source:source-0deb4371b9a9d4dc351c8eb5d9c557f94cccb62ead2e95ea7b8ff5a43487807c",
+        "urn:cantilune:evidence:source:source-ec8689cdf758f10ac3e57b9f3f623a2a096b0981e50b5651abaf0130b9591199"
+      ],
+      "contradictedBy": [
+        "urn:cantilune:evidence:source:source-15a29bf0caf005fd1946114c310a58d614e809b64425041eee9b72e07d6fde83"
+      ]
+    },
+    {
+      "@id": "urn:cantilune:evidence:source:source-032c6459797ea49234bff1a9edbc6db44ed45d926c29c0379d132a2d82274f27",
+      "@type": [
+        "Entity",
+        "Source"
+      ],
+      "sourceKind": "session-event",
+      "locator": "session-evidence-1#12",
+      "contentHash": "b8e1f80bd70ae0784c7855a451731b745fddb67749d23f637be9082b75e9575b",
+      "generatedAtTime": "2023-11-14T22:23:20.000Z"
+    },
+    {
+      "@id": "urn:cantilune:evidence:source:source-0cd4700ed1cea2f24e40c2f18577793c1294711254e897ce5fe2b5a23531b194",
+      "@type": [
+        "Entity",
+        "Source"
+      ],
+      "sourceKind": "doi",
+      "locator": "10.1000/example.2024.1",
+      "contentHash": "cc19ad25eef37f441971eda5de429ad5bdbb5b6bcb45d20de22c48778fbc29a7",
+      "generatedAtTime": "2023-11-14T22:15:00.000Z",
+      "excerpt": "Adam reaches 91.2% top-1 accuracy.",
+      "page": 7,
+      "section": "4.2",
+      "figure": "Table 3"
+    },
+    {
+      "@id": "urn:cantilune:evidence:source:source-0deb4371b9a9d4dc351c8eb5d9c557f94cccb62ead2e95ea7b8ff5a43487807c",
+      "@type": [
+        "Entity",
+        "Source"
+      ],
+      "sourceKind": "file",
+      "locator": "notes/results.csv",
+      "contentHash": "3b9c358f36f0a31b6ad3e14f309c7cf198ac9246e8316f9ce543d5b19ac02b80",
+      "generatedAtTime": "2023-11-14T22:21:40.000Z"
+    },
+    {
+      "@id": "urn:cantilune:evidence:source:source-15a29bf0caf005fd1946114c310a58d614e809b64425041eee9b72e07d6fde83",
+      "@type": [
+        "Entity",
+        "Source"
+      ],
+      "sourceKind": "url",
+      "locator": "https://example.org/blog/post?id=7&lang=en",
+      "contentHash": "4b5e57f6eb2f42b9039b3d1e13929295f231749c510cbe341cd68036d9af97e2",
+      "generatedAtTime": "2023-11-14T22:18:20.000Z"
+    },
+    {
+      "@id": "urn:cantilune:evidence:source:source-be5f8d4743244a766181a6b7a91b50102646ebca01513916d59aa6c93e93dbbe",
+      "@type": [
+        "Entity",
+        "Source"
+      ],
+      "sourceKind": "experiment-run",
+      "locator": "run-1",
+      "contentHash": "acba25512100f80b56fc3ccd14c65be55d94800cda77585c5f41a887e398f9be",
+      "generatedAtTime": "2023-11-14T22:25:00.000Z",
+      "wasGeneratedBy": "urn:cantilune:evidence:run:run-1"
+    },
+    {
+      "@id": "urn:cantilune:evidence:source:source-befc30efc36210df2fea47f071768107e6a8ff9614b956ab6a699e6327de966b",
+      "@type": [
+        "Entity",
+        "Source"
+      ],
+      "sourceKind": "arxiv",
+      "locator": "2401.01234v2",
+      "contentHash": "93112796882f0bfb0b1e8964b572d37286cc993a9879abc672f1b3ec0c3cba8f",
+      "generatedAtTime": "2023-11-14T22:16:40.000Z"
+    },
+    {
+      "@id": "urn:cantilune:evidence:source:source-ec8689cdf758f10ac3e57b9f3f623a2a096b0981e50b5651abaf0130b9591199",
+      "@type": [
+        "Entity",
+        "Source"
+      ],
+      "sourceKind": "dataset",
+      "locator": "hf://datasets/example/bench-v2",
+      "contentHash": "b277fd623676a525c29b9eb155afc8c9010681814ceafb2d7627f47b9a232576",
+      "generatedAtTime": "2023-11-14T22:20:00.000Z"
+    },
+    {
+      "@id": "urn:cantilune:evidence:run:run-1",
+      "@type": "Activity",
+      "startedAtTime": "2023-11-14T22:13:20.000Z",
+      "endedAtTime": "2023-11-14T22:14:20.000Z",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "patchHash": "a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570",
+      "imageDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "lockfileHash": "d6f5483103ee386e1f3453bff6da949b7d95fe942218d3774a449e38bbd9317f",
+      "seed": "1234",
+      "command": "python train.py --seed 1234",
+      "datasetHash": "b277fd623676a525c29b9eb155afc8c9010681814ceafb2d7627f47b9a232576",
+      "metricsHash": "177a7ea3611fe6b138557deaf44941614b66c0ece1766308044c8b65c8ba2123"
+    }
+  ]
+}
