@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`ctx.userModel` keeps a durable profile of the owner a resident serves: preferences the owner stated, routines inferred from calendar and activity, and boundaries that say which topics and hours must never interrupt the owner. Items are facts in `ctx.memory` under the `user-model` scope, so they appear in the existing memory views and use memory's trust levels. A stated item is `verified`. An inferred routine is `untrusted` until a human confirms it, and confirmation is refused from a model, a tool, or any call made inside an agent turn. The service answers whether an interruption crosses a boundary, which the intervention policy uses, and queues the verified items as one logged message with `agent.inject()`.
+`ctx.userModel` keeps a durable profile of the owner a resident serves: stated preferences, routines inferred from calendar and activity, and boundaries that say which topics and hours must never interrupt the owner. Items are facts in `ctx.memory` under the `user-model` scope and use memory's trust levels. A stated item is `verified`. An inferred routine is `untrusted` until a human confirms it; a model, a tool, or any call inside an agent turn cannot confirm. The service answers whether an interruption crosses a boundary and queues the verified items as one logged message.
 
 ## Table of Contents
 

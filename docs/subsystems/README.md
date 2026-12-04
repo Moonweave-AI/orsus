@@ -79,6 +79,8 @@ One page per subsystem of the Cantilune: what it is, the data structures it move
 | [verify.md](verify.md) | the verifier registry: `ctx.verifiers` registration, verdicts recorded as evidence claims, and the built-in verifiers |
 | [bench.md](bench.md) | the bench runner: suites and tasks on `ctx.bench`, results per run, task, model and pack version, the cost cap, and the baseline regression gate |
 | [scholar.md](scholar.md) | the scholar client: `ctx.scholar` operations over scholarly metadata sources, normalized records, per-source rate limits, the response cache, and the publication cutoff |
+| [intervention.md](intervention.md) | the intervention policy: `ctx.intervention` score, delivery, digest or drop of a resident's proactive message, the daily budget, and learned thresholds |
+| [user-model.md](user-model.md) | the user model: `ctx.userModel` items in resident memory, trust rules, the interruption-boundary query, and the injected context |
 | [storage.md](storage.md) | the storage subsystem: the backend contract (`StorageBackend`), `StorageForms`, `DomainSpec`/`Domain`, `domain/changed` |
 | [workspace.md](workspace.md) | the workspace registry: `Workspace`/`WorkspaceId`, registration and resolution, the session `cwd` relationship |
 | [web-client.md](web-client.md) | the browser architecture: boot, Remote communication, paired Client models, UI adapters, Conversation assembly, Slots, and reconnect semantics |

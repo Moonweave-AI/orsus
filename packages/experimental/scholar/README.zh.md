@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-通过统一的规范化记录，在 OpenAlex、Semantic Scholar、Crossref、arXiv、Europe PMC、PubMed、OpenReview、DBLP、Hugging Face papers 与 Unpaywall 中检索和查询学术记录。每个来源有独立的请求间隔，遇到 `429` 与 `503` 时遵循 `Retry-After` 重试，响应缓存在 `scholar_cache` 存储域。同样的操作既以 `ctx.scholar` 提供，也以可由环境启动的 MCP stdio 服务器提供。当智能体需要无需 API 密钥的可引用元数据、开放获取位置或 arXiv 源码归档时，选用本包。第二个插件 `@moonweaveai/dsh-experimental-scholar/zotero` 以增量同步读取一个 Zotero 文库，并且只在人类批准确切内容之后才修改它。
+通过统一的规范化记录，在 OpenAlex、Semantic Scholar、Crossref、arXiv、Europe PMC、PubMed、OpenReview、DBLP、Hugging Face papers 与 Unpaywall 中检索和查询学术记录。每个来源有独立的请求间隔，响应缓存在 `scholar_cache` 存储域。同样的操作既以 `ctx.scholar` 提供，也以可由环境启动的 MCP stdio 服务器提供。当智能体需要无需 API 密钥的可引用元数据、开放获取位置或 arXiv 源码归档时，选用本包。第二个插件 `@moonweaveai/dsh-experimental-scholar/zotero` 读取一个 Zotero 文库，并且只在人类批准确切内容之后才修改它。
 
 ## 目录
 

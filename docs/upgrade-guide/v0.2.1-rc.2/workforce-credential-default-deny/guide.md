@@ -18,8 +18,7 @@ Affected: Hosts that run residents and relied on the open default, including mod
 ## Migration
 
 1. List the names residents use, such as `CANTILUNE_API_KEY` or `GITHUB_TOKEN`.
-2. For a provider key or infrastructure reference every resident may read, add it to the `workforce` plugin row in `cordis.yml`:
-   `config: { credentials: { residentOpenNames: [CANTILUNE_API_KEY] } }`.
+2. For a provider key or infrastructure reference every resident may read, add it to the `workforce` plugin row in `cordis.yml` with `config: { credentials: { residentOpenNames: [CANTILUNE_API_KEY] } }`.
 3. For a secret only some residents may use, grant it with an approved `ctx.workforceCredentialGrants.install(resident, approval, ['NAME'])`.
 4. If you call `manages(credential)`, call `permits(resident, credential)` instead.
 5. Confirm a resident cannot resolve a never-granted name, resolves it after a grant, and loses it again after `revokeResident`. See the [workforce package reference](../../../../packages/experimental/workforce/README.md).

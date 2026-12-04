@@ -13,8 +13,6 @@ Choose an Agent’s tools, prompt sections and skills through declarative preset
 
 A resident may mount an isolated selection of its declared preset modules. Kept modules use the original row configuration and the binding is disposed with its Agent.
 
-`overlay(ctx, { isolate, rows })` composes extra rows ahead of one Agent's preset rows inside an isolate group, so services such as `fs` or `subprocess` resolve to the overlay rows for that Agent alone; `overlay(ctx, undefined)` restores the preset composition. The overlay generation holds one use of the shared revision until it is collected, and a failed overlay keeps the previous one.
-
 ## Table of Contents
 
 - [Use this package](#use-this-package)
@@ -30,6 +28,8 @@ A resident may mount an isolated selection of its declared preset modules. Kept 
 ## Use this package
 
 The roster reports selection-locked preset IDs. A blank Session using such a preset keeps its composition when another preset is requested.
+
+`overlay(ctx, { isolate, rows })` composes extra rows ahead of one Agent's preset rows inside an isolate group, so services such as `fs` or `subprocess` resolve to the overlay rows for that Agent alone; `overlay(ctx, undefined)` restores the preset composition. The overlay generation holds one use of the shared revision until it is collected, and a failed overlay keeps the previous one.
 
 ### Minimal configuration
 

@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-A resident that speaks only when it matters needs a rule for what matters. The `notify` tool takes a message with its value, urgency and confidence. The policy subtracts the cost of interrupting the human now, which depends on quiet hours, focus blocks, interruptions already spent today, stated boundaries and how often this resident's messages were accepted. A message with a positive margin and room in the human's daily budget reaches the inbox, and an urgent one may also reach chat channels. Anything else waits for a digest or is dropped. Ratings of accept, dismiss, snooze and not useful move the threshold of that resident and agenda class by a bounded step. Choose it when residents send proactive messages and the human should not be flooded.
+A resident that speaks only when it matters needs a rule for what matters. The `notify` tool takes a message with its value, urgency and confidence. The policy subtracts the cost of interrupting the human now. A message with a positive margin and room in the human's daily budget reaches the inbox, and an urgent one may also reach chat channels. Anything else waits for a digest or is dropped. Ratings move the threshold of that resident and agenda class by a bounded step. Choose it when residents send proactive messages and the human should not be flooded.
 
 ## Table of Contents
 

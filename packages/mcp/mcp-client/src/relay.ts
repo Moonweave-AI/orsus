@@ -116,7 +116,10 @@ export class RelaySocket extends Duplex {
   }
 
   override _final(callback: (error?: Error | null) => void): void {
-    this.handle.stdin?.end(callback)
+    const stdin = this.handle.stdin
+    // A relay that already exited has closed its input; ending it would never call back.
+    if (stdin?.writable === true) stdin.end(callback)
+    else callback()
   }
 
   override _destroy(error: Error | null, callback: (error?: Error | null) => void): void {

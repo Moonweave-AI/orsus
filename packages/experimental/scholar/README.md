@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Searches and looks up scholarly records in OpenAlex, Semantic Scholar, Crossref, arXiv, Europe PMC, PubMed, OpenReview, DBLP, Hugging Face papers, and Unpaywall through one normalized record. Each source has its own request spacing, retries on `429` and `503` honor `Retry-After`, and responses are cached in the `scholar_cache` storage domain. The same operations run as `ctx.scholar` and as an MCP stdio server that an environment can launch. Choose it when agents need citable metadata, open-access locations, or arXiv source archives without API keys. A second plugin, `@moonweaveai/dsh-experimental-scholar/zotero`, reads one Zotero library with incremental sync and changes it only after a person approves the exact content.
+Searches and looks up scholarly records in OpenAlex, Semantic Scholar, Crossref, arXiv, Europe PMC, PubMed, OpenReview, DBLP, Hugging Face papers, and Unpaywall through one normalized record. Each source has its own request spacing, and responses are cached in the `scholar_cache` storage domain. The same operations run as `ctx.scholar` and as an MCP stdio server that an environment can launch. Choose it when agents need citable metadata, open-access locations, or arXiv source archives without API keys. A second plugin, `@moonweaveai/dsh-experimental-scholar/zotero`, reads one Zotero library and changes it only after a person approves the exact content.
 
 ## Table of Contents
 

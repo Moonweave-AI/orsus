@@ -18,8 +18,7 @@ description: "常驻成员不能再读取没有其有效授权的凭证名称；
 ## 迁移
 
 1. 列出常驻成员使用的名称，例如 `CANTILUNE_API_KEY` 或 `GITHUB_TOKEN`。
-2. 对所有常驻成员都可读取的提供方密钥或基础设施引用，把它加入 `cordis.yml` 中 `workforce` 插件行：
-   `config: { credentials: { residentOpenNames: [CANTILUNE_API_KEY] } }`。
+2. 对所有常驻成员都可读取的提供方密钥或基础设施引用，把它加入 `cordis.yml` 中 `workforce` 插件行，设置 `config: { credentials: { residentOpenNames: [CANTILUNE_API_KEY] } }`。
 3. 对只允许部分常驻成员使用的密钥，通过获批的 `ctx.workforceCredentialGrants.install(resident, approval, ['NAME'])` 授权。
 4. 如果你调用了 `manages(credential)`，改为调用 `permits(resident, credential)`。
 5. 确认常驻成员无法解析从未授权的名称，授权后可以解析，`revokeResident` 之后再次失去。参见 [workforce 包参考](../../../../packages/experimental/workforce/README.zh.md)。
