@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Tracks, for each Session, the lowest trust that has influenced the model since the last human-verified input, and decides what a tool call does while that trust is `untrusted`. Web, browser, MCP, channel, feed, recalled-memory, resident self-summary, untrusted-skill, unwritten-file, Space, delegated-work, agent-relayed chat, unstamped work, and untrusted bus input lower the level; only a person's own verified message clears it, never a scheduled trigger. While untrusted, sink rules and path gates run before any read shortcut, and a call runs without approval only when its tool is attested read-only or named in exact `routineTools`; every sink and every unclassified tool asks for a fresh human decision or is refused. Choose it when an Agent mixes untrusted content with outward tools.
+Tracks, for each Session, the lowest trust that has influenced the model since the last human-verified input, and decides what a tool call does while that trust is `untrusted`. Untrusted sources such as web, browser, MCP, channel, feed, recalled-memory, and bus input lower the level; only a person's own verified message clears it, never a scheduled trigger. While untrusted, a call runs without approval only when its tool is attested read-only or named in exact `routineTools`; every sink and every unclassified tool asks for a fresh human decision or is refused. Choose it when untrusted content meets outward tools.
 
 ## Table of Contents
 
@@ -154,6 +154,8 @@ This package appends or modifies no system prompt or prior Session messages, so 
 - **Evicted internal labels read as unlabeled.** Past `maxTrackedFiles` the oldest `internal` label is dropped, so that file reads as untrusted unless under a Host `trustedFileRoots` entry; `untrusted` file and tree labels are kept durably.
 - **A lease taken inside the running call is marked from the next gate or result.** The environments service emits no lease event, so an environment first leased by the very call that uses it is marked `strict` only after that call.
 - **Only the Session controller records an owner prompt.** A prompt that enters through the CLI, the SDK, or ACP without the controller is not an owner entry and does not clear taint.
+- **A path through two pre-existing symbolic links is classified as resolved at call time.** When the first link resolves only after a later write in the same call, the gate classifies the path by what it resolves to before the call runs, so the destination reached after that write can differ from the one classified.
+- **Incomplete Host path resolution is reported as `capability-install`.** When the Host cannot fully resolve a path, the call is classified as `capability-install` and asked about; that classification is reported before any `external-write` classification.
 - **Agent-less tool executions pass through.** `ctx.taint` tracks per-Session state, so direct `ctx.tools.execute` calls with `exec.agent === undefined` have no Session to inspect.
 - **External subagent backends are gated outbound and untrusted inbound.** Outbound delegation to an unclassified subagent tool asks under taint (`unclassified-tool`), and inbound returns arrive as untrusted delivered messages.
 - **`bus_list_threads` and empty `bus_thread_read` are untrusted.** Thread topics are chosen by senders, so a list or empty thread always lowers the level; a non-empty thread read is `internal` only when every envelope carries an `internal` stamp.

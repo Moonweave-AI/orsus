@@ -4,10 +4,12 @@ English | [中文](verify.zh.md)
 
 The verifier subsystem (`ctx.verifiers`, provided by [`@moonweaveai/dsh-experimental-verify`](../../packages/experimental/verify/README.md)) runs named checks on artifacts and records each verdict as an [evidence](evidence.md) claim with `verifier` set. The [research engines Agent Note](../../.agents/notes/proposed/feature/2026-12-03-research-engines-evidence-and-domain-packs.md) records the decision behind the registry.
 
+<a id="registry-and-verdicts"></a>
 ## Registry and verdicts
 
 `register(kind, verifier)` stores a `Verifier` (a Zod artifact schema and a `run` function) under a lowercase kebab-case kind and returns the disposer that removes it. `verify(kind, artifact, options)` rejects a retracted claim, validates the artifact against the schema, runs the verifier, and records the verdict. A `Verdict` has a `status` (`supported`, `contradicted`, or `unverified`), a `confidence` in `[0, 1]`, a list of `Finding`s, and optionally the checked subject. Deterministic verifiers report confidence 1.
 
+<a id="recording-as-evidence-claims"></a>
 ## Recording as evidence claims
 
 The verdict becomes one claim of kind `claimKind` (default `fact`) whose text is `options.claim`, created by `options.createdBy` in `options.session` at `options.seq`. A supported or contradicted verdict with a subject also records a `file` source (a relative label as locator, the SHA-256 of the subject, findings as excerpt) linked as `supports` or `contradicts`. Verifying the same statement again updates the stored claim through `setStatus`. A claim retracted before or during the run is never overwritten.

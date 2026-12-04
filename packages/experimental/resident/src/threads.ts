@@ -628,13 +628,13 @@ export class ResidentThreads {
     }
     await refresh()
     const attachmentDisposers: (() => void)[] = []
-    let claimed = false
+    const attachment = { claimed: false }
     await hostCtx.serial('resident/charter-attach', {
       ctx: hostCtx, agent, residentId, charter, resident: id => this.options.resident(id), attached: () => attached && !this.disposed,
-      claim: () => { claimed = true },
+      claim: () => { attachment.claimed = true },
       onDispose: (dispose) => { attachmentDisposers.push(dispose) },
     })
-    if (!claimed && charter().environment !== undefined) {
+    if (!attachment.claimed && charter().environment !== undefined) {
       for (const dispose of attachmentDisposers) dispose()
       throw new Error(`Resident '${residentId}' charter names an environment, but no plugin handles 'resident/charter-attach' for it.`)
     }

@@ -3,11 +3,11 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/subsystems/verify.md
 /verifier-registry:
-  en: 1d34aa2a13421c42
-  zh: a4be86ea2817443b
+  en: 2051178c1cb6577f
+  zh: 8e6c141e9d04c202
 /verifier-registry/registry-and-verdicts:
-  en: de4b677a7a677cdd
-  zh: a89583b421d611c3
+  en: a669e6827ca8481b
+  zh: b27e460e53abc295
 /verifier-registry/recording-as-evidence-claims:
   en: b12a7c154f39df14
   zh: 8f52bc977540b92b

@@ -91,7 +91,7 @@ function DetailsDialog({ t, agent, onClose, onSave }: {
       <div className={css.form}>
         <p className={css.muted}>{t('environmentApprovalHint')}</p>
         <Field label={t('environmentMode')}>
-          <SelectMenu ariaLabel={t('environmentMode')} value={mode} options={MODES.filter(item => item !== 'none').map(item => ({ id: item, label: t(MODE_KEYS[item]) }))} onChange={(value) => { setMode(value as EnvironmentMode) }} />
+          <SelectMenu ariaLabel={t('environmentMode')} value={mode} options={MODES.filter(item => item !== 'none').map(item => ({ id: item, label: t(MODE_KEYS[item]) }))} onChange={(value) => { setMode(value) }} />
         </Field>
         <Field label={t('environmentProvider')} hint={t('environmentProviderHint')}><Input value={provider} onChange={(event) => { setProvider(event.target.value) }} /></Field>
         <Field label={t('environmentImage')} hint={t('environmentImageHint')}><Input value={image} onChange={(event) => { setImage(event.target.value) }} /></Field>
@@ -139,7 +139,7 @@ export function EnvironmentSettingsSection({ t, model, onChange }: EnvironmentSe
                     ariaLabel={t('environmentFor', { name: agent.name })}
                     value={agent.environment?.mode ?? 'none'}
                     options={MODES.map(item => ({ id: item, label: t(MODE_KEYS[item]) }))}
-                    onChange={(value) => { onChange(agent.id, value === 'none' ? null : { mode: value as EnvironmentMode }) }}
+                    onChange={(value) => { onChange(agent.id, value === 'none' ? null : { mode: value }) }}
                   />
                 </>
               )}

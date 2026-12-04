@@ -4,6 +4,7 @@ English | [中文](evidence.zh.md)
 
 The evidence subsystem (`ctx.evidence`, provided by [`@moonweaveai/dsh-experimental-evidence`](../../packages/experimental/evidence/README.md)) records where each claim came from. A claim cites sources, a source records what was read and where, and a `result` claim also needs a run that holds the full reproducibility tuple. The [research engines Agent Note](../../.agents/notes/proposed/feature/2026-12-03-research-engines-evidence-and-domain-packs.md) records the decision behind the ledger.
 
+<a id="records-and-storage-domain"></a>
 ## Records and storage domain
 
 The `evidence` storage domain (version 1) holds four tables. All identifiers are string [brands](core.md#branded-ids).
@@ -23,6 +24,7 @@ A `ClaimId` is the SHA-256 of the claim kind and trimmed text, and a `SourceId` 
 
 The reproducibility tuple is `commit`, `imageDigest`, `lockfileHash`, `seed`, `command`, `datasetHash`, `metricsHash`, `startedAt`, and `endedAt`; `patchHash` is optional. `recordRun` stores whatever is known and `updateRun` fills absent fields, so a run can complete as the experiment finishes. A `result` claim is created only when it cites a supporting `experiment-run` source whose run holds every tuple field. The check and the claim write share one transaction. Failures are `EvidenceError`s: `EVIDENCE_RUN_SOURCE_REQUIRED` when no supporting run source is cited, and `EVIDENCE_RUN_TUPLE_INCOMPLETE` with the missing field names in `missingFields` when the cited run lacks any.
 
+<a id="exports"></a>
 ## Exports
 
 One snapshot of the claims in scope, their links, the cited sources, and the runs those sources name feeds every export, sorted by id:
