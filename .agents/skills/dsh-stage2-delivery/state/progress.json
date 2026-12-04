@@ -388,6 +388,10 @@
   "S0-1-snapshots-fix-2": {
    "branch": "s2/S0/S0-1-snapshots-fix-2",
    "started": "2026-12-04"
+  },
+  "G-S1-fix-1": {
+   "branch": "s2/G/G-S1-fix-1",
+   "started": "2026-12-04"
   }
  },
  "parked": {},
@@ -475,6 +479,35 @@
    "finding": "binding maintain()/applyPending() call drop(), which destroys an Agent-owned ephemeral environment before maintenance steps run",
    "file": "packages/experimental/environment/src/binding.ts:327-355",
    "review": "review-G-S1-S1-9.findings.md"
+  },
+  {
+   "gate": "G-S1",
+   "wp": "S1-11",
+   "severity": "blocking",
+   "finding": "sweeper destroy does not re-check suspended state and due time under the lifecycle gate; a lease queued behind the pre-destroy snapshot gets its running environment destroyed",
+   "file": "packages/experimental/environment/src/service.ts destroyExpired/destroyLocked, destroy-sweeper.ts",
+   "review": "review-G-S1-S1-11.findings.md"
+  },
+  {
+   "gate": "G-S1",
+   "wp": "S1-12",
+   "severity": "blocking",
+   "finding": "forward teardown discards rejecting promises (index.ts:91, forward.ts:151); an unhandled rejection exits the Host under installFailLoud",
+   "review": "review-G-S1-S1-12.findings.md"
+  },
+  {
+   "gate": "G-S1",
+   "wp": "S1-12",
+   "severity": "blocking (Lead-raised)",
+   "finding": "provider error text, which can carry Host paths, reaches model-visible lastChanges and thrown errors unsanitized; egress audit records the system principal instead of the approver",
+   "review": "review-G-S1-S1-12.findings.md"
+  },
+  {
+   "gate": "G-S1",
+   "wp": "S1-7",
+   "severity": "blocking",
+   "finding": "images never built or pinned (empty images.json, null base pins, no measurements); build.sh cannot build env-gui/env-gpu from pinned parents and pulls from docker.io without REGISTRY; per-owner /cache not scoped by owner although documented",
+   "review": "review-G-S1-S1-7.findings.md"
   }
  ],
  "extra": {
@@ -751,6 +784,13 @@
    "lane": "B",
    "deps": [
     "S0-1-snapshots-fix-1"
+   ]
+  },
+  "G-S1-fix-1": {
+   "title": "Environment images: build and pin env-core, env-gui, env-gpu through a local registry, record measurements, fix build.sh, scope the shared cache by owner (absorbs S1-7-measurements)",
+   "lane": "B",
+   "deps": [
+    "S1-7"
    ]
   }
  },
