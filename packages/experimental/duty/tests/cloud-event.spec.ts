@@ -77,9 +77,9 @@ const fixtures: readonly AdapterFixture[] = [
     id: 'docs:abc123',
     type: 'ai.moonweave.cantilune.page.changed',
     subject: 'https://example.com/pricing',
-    data: { added: ['Pro 12 USD'] },
+    data: { added: 'Pro 12 USD' },
     normalize: p => p.page({
-      source: 'pages', changeId: 'docs:abc123', url: 'https://example.com/pricing', data: { added: ['Pro 12 USD'] }, observedAt: at,
+      source: 'pages', changeId: 'docs:abc123', url: 'https://example.com/pricing', data: { added: 'Pro 12 USD' }, observedAt: at,
     }),
   },
 ]

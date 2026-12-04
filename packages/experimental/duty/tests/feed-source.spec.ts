@@ -243,7 +243,7 @@ describe('duty feed source', () => {
 
   it('stops timers and in-flight work when the source is disposed', async () => {
     const t = setup()
-    const gate = Promise.withResolvers<readonly (readonly number[])[]>()
+    const gate = Promise.withResolvers<number[][]>()
     t.embed.mockReturnValueOnce(gate.promise)
     const stop = t.source.start(t.emit)
     const advancing = t.clock.advance(60_000)
