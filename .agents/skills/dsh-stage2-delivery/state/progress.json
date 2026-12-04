@@ -237,10 +237,6 @@
   }
  },
  "inProgress": {
-  "S3-3": {
-   "branch": "s2/S3/S3-3",
-   "started": "2026-12-03"
-  },
   "S8-1-fix-2": {
    "branch": "s2/S8/S8-1-fix-2",
    "started": "2026-12-03"
@@ -377,6 +373,14 @@
    "action": "owner yes on scripts/ lines (same entry as S1-8)",
    "recommendation": "allow",
    "branch": "s2/S3/S3-2"
+  },
+  "S3-3": {
+   "condition": "scripts/ registration lines (builder kept out of scripts/)",
+   "evidence": "verify-cordis-catalog, verify-doc-graphs and verify-package-readme-model-experience",
+   "action": "owner yes on scripts/ lines (same entry as S1-8)",
+   "recommendation": "allow",
+   "branch": "s2/S3/S3-3",
+   "note": "snapshot mcp-apps uses a no-op fileUploads stand-in; GIF at gate"
   }
  },
  "skipped": {
@@ -914,6 +918,11 @@
    "date": "2026-12-03",
    "event": "S3-2",
    "detail": "built on Antigravity (231 mcp-client tests, coverage TOTAL 0, keyless mcp-tasks-job snapshot, typecheck clean); parked behind the scripts/ answer"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S3-3",
+   "detail": "keyless mcp-apps snapshot refresh and replay pass; parked behind the scripts/ answer"
   }
  ]
 }
