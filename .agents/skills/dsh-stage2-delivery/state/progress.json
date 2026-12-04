@@ -222,6 +222,10 @@
   "S0-2": {
    "branch": "umbrella of S0-2a to S0-2f",
    "merged": "2026-12-03"
+  },
+  "S3-1": {
+   "branch": "s2/S3/S3-1",
+   "merged": "2026-12-03"
   }
  },
  "inProgress": {
@@ -231,10 +235,6 @@
   },
   "S5-6": {
    "branch": "s2/S5/S5-6",
-   "started": "2026-12-03"
-  },
-  "S3-1": {
-   "branch": "s2/S3/S3-1",
    "started": "2026-12-03"
   },
   "S8-1-fix-1": {
@@ -786,6 +786,11 @@
    "date": "2026-12-03",
    "event": "S5-4 built; held",
    "detail": "registration lines in scripts/ needed (permission check refused the builder); email needs an IMAP/SMTP dependency decision; owner trust stays untrusted until duty changes"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S3-1 merged 3a34af102; mcp 235 tests, 5 gates, typecheck clean",
+   "detail": "x"
   }
  ]
 }
