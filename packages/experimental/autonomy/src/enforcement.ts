@@ -522,6 +522,8 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       readonly argumentsJson: string
       readonly resident: ResidentId
       readonly actionClass: AutonomyActionClass
+      /** Whether the turn carried untrusted input; an external send held from such a turn is reported to the watchdog. */
+      readonly untrusted?: boolean
     },
   ): Promise<PreToolDecision> {
     try {
@@ -529,6 +531,9 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
         residentId: held.resident, activation, toolName: exec.name, callId: exec.callId, arguments: held.argumentsJson,
         actionClass: held.actionClass, reason: held.reason, session: agent.id,
       })
+      if (held.untrusted === true && held.actionClass === 'external-send') {
+        ctx.emit('autonomy/untrusted-send-drafted', held.resident, agent.id, exec.name)
+      }
       return deny('AUTONOMY_SUSPENDED', `Not executed: ${held.where} needs a human approval. It was held in the inbox. `
         + 'End this turn now; when a human approves, you are woken and may repeat this exact call once.')
     } catch (error) {
@@ -743,6 +748,7 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
         if (activation !== undefined) {
           return suspendCall(continuations, exec, agent, activation, {
             where, argumentsJson, resident: evaluation.residentId, actionClass: classification.actionClass,
+            untrusted: evaluation.untrusted,
             reason: sinkAsk?.reason ?? `Autonomy level ${level} lets '${exec.name}' only be suggested; a human decides.`,
           })
         }
