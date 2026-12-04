@@ -180,6 +180,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'a disposer that restores the previous directory.',
       },
       {
+        signature: 'registerTrustSource(source: (session: SessionId) => \'internal\' | \'untrusted\' | undefined): () => void',
+        description: 'Register the producer of envelope trust stamps. Each sent envelope is stamped with the first answer for its sending Session; an envelope no source answers for carries no stamp and reads as untrusted.',
+        parameters: [{ name: 'source', description: 'maps the sending Session to its stamp (see {@link BusTrustSource}).' }],
+        returns: 'a disposer that removes the source.',
+      },
+      {
         signature: 'observe(session: BusSessionRef, event: SessionEvent): Promise<void>',
         description: 'Record one committed session event. The plugin registers this on `session/event`. Token charges apply when the turn\'s user message source is `bus_envelope`. AgentLoop runtime-context snapshots preserve the reply cause and paying envelope. An envelope observed while no turn is open, or while the open turn already has a charged envelope, is charged from the next `turn/start`. Turns whose user message is not a bus envelope are not charged.',
         parameters: [{ name: 'session', description: 'session that appended the event.' }, { name: 'event', description: 'the appended event.' }],
@@ -958,6 +964,29 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'port', description: 'the inbox operations.' }],
         returns: 'an idempotent disposer for this provider registration.',
         throws: ['AutonomyInboxConflict when a provider is already registered.'],
+      },
+      {
+        signature: 'registerSinkGate(gate: (exec: ToolExecution) => { readonly policy: \'refuse\' | \'approve\' readonly reason?: string readonly displayReason?: { readonly en: string; readonly [locale: string]: string } } | undefined): () => void',
+        description: 'Add a provider that names calls needing a decision for a reason outside the autonomy level, such as untrusted input. The autonomy gate then asks once with the provider\'s reason, with the whole call shown and no standing allowance applied, or defers a refusal to the provider without prompting or changing a charter.',
+        parameters: [{ name: 'gate', description: 'returns the decision for a pending call (see {@link SinkAsk}), or undefined when the provider has none.' }],
+        returns: 'an idempotent disposer.',
+      },
+      {
+        signature: 'sinkAskOf(exec: ToolExecution): { readonly policy: \'refuse\' | \'approve\' readonly reason?: string readonly displayReason?: { readonly en: string; readonly [locale: string]: string } } | undefined',
+        description: 'The decision of the registered sink gates for one call.',
+        parameters: [{ name: 'exec', description: 'the pending call.' }],
+        returns: 'the decision (see {@link SinkAsk}): `refuse` when any gate refuses, else the first `approve`, else undefined.',
+      },
+      {
+        signature: 'noteSinkApproved(exec: ToolExecution): void',
+        description: 'Record that a human approved this call through the autonomy gate with its sink reason shown.',
+        parameters: [{ name: 'exec', description: 'the approved call.' }],
+      },
+      {
+        signature: 'sinkApproved(exec: ToolExecution): boolean',
+        description: 'Whether noteSinkApproved recorded this call, so the sink provider need not ask again.',
+        parameters: [{ name: 'exec', description: 'the pending call.' }],
+        returns: 'true when a human approved it through the autonomy gate.',
       },
       {
         signature: 'classify(agent: Agent, toolName: string, input: unknown, charter: Charter, tool?: Readonly<ToolDefinition>): ActionClassification',
@@ -3099,6 +3128,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'detail', description: 'identity and arguments of the call about to ask.' }],
         returns: 'the claim that reports whether a human approved the item of this call.',
         throws: ['InboxItemInvalid when the same Session and call id is already described.'],
+      },
+      {
+        signature: 'requiresFreshApproval(sessionId: SessionId, callId: ToolCallId | undefined): boolean',
+        description: 'Whether the call\'s description demands a decision of its own.',
+        parameters: [{ name: 'sessionId', description: 'Session of the call.' }, { name: 'callId', description: 'the call.' }],
+        returns: 'true while a description with `freshApproval` is held for the call.',
       },
       {
         signature: 'readonly urgencyPhrases?: readonly string[] | undefined',
@@ -12834,11 +12869,15 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'BusEnvelope',
-    declaration: 'export interface BusEnvelope {\n    readonly id: EnvelopeId;\n    readonly threadId: ThreadId;\n    readonly from: MemberRef;\n    readonly to: BusTarget;\n    readonly act: BusAct;\n    readonly content: string;\n    readonly refs: readonly BusRef[];\n    readonly deadline?: string | undefined;\n    readonly priority?: BusPriority | undefined;\n    readonly hop: number;\n    readonly causedBy?: EnvelopeId | undefined;\n    readonly budgetRef: string;\n    readonly createdAt: number;\n    readonly delivery: EnvelopeDelivery;\n}',
+    declaration: 'export interface BusEnvelope {\n    readonly id: EnvelopeId;\n    readonly threadId: ThreadId;\n    readonly from: MemberRef;\n    readonly to: BusTarget;\n    readonly act: BusAct;\n    readonly content: string;\n    readonly refs: readonly BusRef[];\n    readonly deadline?: string | undefined;\n    readonly priority?: BusPriority | undefined;\n    readonly hop: number;\n    readonly causedBy?: EnvelopeId | undefined;\n    readonly budgetRef: string;\n    readonly trust?: BusEnvelopeTrust | undefined;\n    readonly createdAt: number;\n    readonly delivery: EnvelopeDelivery;\n}',
   },
   {
     name: 'BusEnvelopeListener',
     declaration: 'export type BusEnvelopeListener = (envelope: BusEnvelope) => void;',
+  },
+  {
+    name: 'BusEnvelopeTrust',
+    declaration: 'export type BusEnvelopeTrust = \'internal\' | \'untrusted\';',
   },
   {
     name: 'BusPriority',
@@ -19450,7 +19489,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ToolApprovalDetail',
-    declaration: 'export interface ToolApprovalDetail {\n    readonly sessionId: SessionId;\n    readonly callId: ToolCallId;\n    readonly toolName: string;\n    readonly pluginId?: string | undefined;\n    readonly arguments: string;\n}',
+    declaration: 'export interface ToolApprovalDetail {\n    readonly sessionId: SessionId;\n    readonly callId: ToolCallId;\n    readonly toolName: string;\n    readonly pluginId?: string | undefined;\n    readonly arguments: string;\n    readonly freshApproval?: boolean;\n}',
   },
   {
     name: 'ToolBodyGuard',

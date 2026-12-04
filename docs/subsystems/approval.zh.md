@@ -231,6 +231,14 @@ expireRetiredRequests(triggerPrefix: string, reason: string): Promise<void>
 describeToolApproval(detail: ToolApprovalDetail): ToolApprovalClaim
 
 /**
+ * Whether the call's description demands a decision of its own.
+ * @param sessionId - Session of the call.
+ * @param callId - the call.
+ * @returns true while a description with `freshApproval` is held for the call.
+ */
+requiresFreshApproval(sessionId: SessionId, callId: ToolCallId | undefined): boolean
+
+/**
  * Queue an item for its recipients and append a `posted` audit entry in the same transaction.
  * @param item - the item to queue.
  * @param admit - records what the poster needs to judge a decision on this item. It runs with the item before

@@ -406,7 +406,7 @@
       "kind": "event",
       "event": "agent/inbox/spliced",
       "surface": false,
-      "digest": "1e4984944cc1a8d1bdb482f948cb1c852be9913f6e9a4ec4c0fd6dcf9bb294d8",
+      "digest": "b4ef921993a029c468d732ce4411f1a0535605ad8bd3674e162b5e5f85508203",
       "schema": {
         "root": 0,
         "nodes": [
@@ -830,30 +830,30 @@
               76,
               79,
               87,
-              89,
-              103,
-              109,
-              117,
-              119,
-              121,
-              123,
-              125,
-              127,
-              129,
-              131,
-              133,
-              135,
-              137,
-              139,
-              141,
-              143,
-              145,
-              148,
+              92,
+              106,
+              110,
+              118,
+              120,
+              122,
+              124,
+              126,
+              128,
+              130,
+              132,
+              134,
+              136,
+              138,
+              140,
+              142,
+              144,
+              146,
               149,
               150,
               151,
               152,
-              155,
+              153,
+              156,
               158,
               159,
               160,
@@ -1607,6 +1607,11 @@
                 "name": "threadId",
                 "type": 7,
                 "optional": false
+              },
+              {
+                "name": "trust",
+                "type": 89,
+                "optional": true
               }
             ],
             "indices": []
@@ -1614,6 +1619,21 @@
           {
             "kind": "literal",
             "value": "bus_envelope"
+          },
+          {
+            "kind": "union",
+            "types": [
+              90,
+              91
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "untrusted"
+          },
+          {
+            "kind": "literal",
+            "value": "internal"
           },
           {
             "kind": "object",
@@ -1625,17 +1645,17 @@
               },
               {
                 "name": "form",
-                "type": 90,
+                "type": 93,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 91,
+                "type": 94,
                 "optional": false
               },
               {
                 "name": "phase",
-                "type": 92,
+                "type": 95,
                 "optional": false
               },
               {
@@ -1660,7 +1680,7 @@
               },
               {
                 "name": "stage",
-                "type": 100,
+                "type": 103,
                 "optional": false
               },
               {
@@ -1687,13 +1707,13 @@
           {
             "kind": "union",
             "types": [
-              93,
-              94,
-              95,
               96,
               97,
               98,
-              99
+              99,
+              100,
+              101,
+              102
             ]
           },
           {
@@ -1727,8 +1747,8 @@
           {
             "kind": "union",
             "types": [
-              101,
-              102
+              104,
+              105
             ]
           },
           {
@@ -1754,7 +1774,7 @@
               },
               {
                 "name": "kind",
-                "type": 104,
+                "type": 107,
                 "optional": false
               },
               {
@@ -1764,7 +1784,7 @@
               },
               {
                 "name": "trust",
-                "type": 105,
+                "type": 108,
                 "optional": true
               }
             ],
@@ -1777,22 +1797,14 @@
           {
             "kind": "union",
             "types": [
-              106,
-              107,
-              108
+              90,
+              91,
+              109
             ]
           },
           {
             "kind": "literal",
-            "value": "untrusted"
-          },
-          {
-            "kind": "literal",
             "value": "verified"
-          },
-          {
-            "kind": "literal",
-            "value": "internal"
           },
           {
             "kind": "object",
@@ -1809,7 +1821,7 @@
               },
               {
                 "name": "changes",
-                "type": 110,
+                "type": 111,
                 "optional": false
               },
               {
@@ -1819,7 +1831,7 @@
               },
               {
                 "name": "kind",
-                "type": 116,
+                "type": 117,
                 "optional": false
               }
             ],
@@ -1827,14 +1839,14 @@
           },
           {
             "kind": "array",
-            "element": 111
+            "element": 112
           },
           {
             "kind": "object",
             "properties": [
               {
                 "name": "action",
-                "type": 112,
+                "type": 113,
                 "optional": false
               },
               {
@@ -1858,9 +1870,9 @@
           {
             "kind": "union",
             "types": [
-              113,
               114,
-              115
+              115,
+              116
             ]
           },
           {
@@ -1889,7 +1901,7 @@
               },
               {
                 "name": "kind",
-                "type": 118,
+                "type": 119,
                 "optional": false
               },
               {
@@ -1914,7 +1926,7 @@
               },
               {
                 "name": "kind",
-                "type": 120,
+                "type": 121,
                 "optional": false
               },
               {
@@ -1939,7 +1951,7 @@
               },
               {
                 "name": "kind",
-                "type": 122,
+                "type": 123,
                 "optional": false
               },
               {
@@ -1964,7 +1976,7 @@
               },
               {
                 "name": "kind",
-                "type": 124,
+                "type": 125,
                 "optional": false
               },
               {
@@ -1989,7 +2001,7 @@
               },
               {
                 "name": "kind",
-                "type": 126,
+                "type": 127,
                 "optional": false
               },
               {
@@ -2014,7 +2026,7 @@
               },
               {
                 "name": "kind",
-                "type": 128,
+                "type": 129,
                 "optional": false
               },
               {
@@ -2039,7 +2051,7 @@
               },
               {
                 "name": "kind",
-                "type": 130,
+                "type": 131,
                 "optional": false
               },
               {
@@ -2064,7 +2076,7 @@
               },
               {
                 "name": "kind",
-                "type": 132,
+                "type": 133,
                 "optional": false
               },
               {
@@ -2089,7 +2101,7 @@
               },
               {
                 "name": "kind",
-                "type": 134,
+                "type": 135,
                 "optional": false
               },
               {
@@ -2114,7 +2126,7 @@
               },
               {
                 "name": "kind",
-                "type": 136,
+                "type": 137,
                 "optional": false
               },
               {
@@ -2139,7 +2151,7 @@
               },
               {
                 "name": "kind",
-                "type": 138,
+                "type": 139,
                 "optional": false
               },
               {
@@ -2164,7 +2176,7 @@
               },
               {
                 "name": "kind",
-                "type": 140,
+                "type": 141,
                 "optional": false
               },
               {
@@ -2189,7 +2201,7 @@
               },
               {
                 "name": "kind",
-                "type": 142,
+                "type": 143,
                 "optional": false
               },
               {
@@ -2209,12 +2221,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 90,
+                "type": 93,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 144,
+                "type": 145,
                 "optional": false
               },
               {
@@ -2239,12 +2251,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 146,
+                "type": 147,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 147,
+                "type": 148,
                 "optional": false
               },
               {
@@ -2268,12 +2280,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 90,
+                "type": 93,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 118,
+                "type": 119,
                 "optional": false
               },
               {
@@ -2289,12 +2301,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 90,
+                "type": 93,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 120,
+                "type": 121,
                 "optional": false
               },
               {
@@ -2310,12 +2322,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 90,
+                "type": 93,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 122,
+                "type": 123,
                 "optional": false
               },
               {
@@ -2331,12 +2343,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 90,
+                "type": 93,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 124,
+                "type": 125,
                 "optional": false
               },
               {
@@ -2357,12 +2369,12 @@
               },
               {
                 "name": "kind",
-                "type": 153,
+                "type": 154,
                 "optional": false
               },
               {
                 "name": "outcome",
-                "type": 154,
+                "type": 155,
                 "optional": false
               }
             ],
@@ -2381,12 +2393,12 @@
             "properties": [
               {
                 "name": "kind",
-                "type": 156,
+                "type": 157,
                 "optional": false
               },
               {
                 "name": "trust",
-                "type": 157,
+                "type": 89,
                 "optional": false
               }
             ],
@@ -2397,23 +2409,16 @@
             "value": "memory-recall"
           },
           {
-            "kind": "union",
-            "types": [
-              106,
-              108
-            ]
-          },
-          {
             "kind": "object",
             "properties": [
               {
                 "name": "form",
-                "type": 90,
+                "type": 93,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 126,
+                "type": 127,
                 "optional": false
               },
               {
@@ -2429,12 +2434,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 90,
+                "type": 93,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 128,
+                "type": 129,
                 "optional": false
               },
               {
@@ -2450,12 +2455,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 90,
+                "type": 93,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 130,
+                "type": 131,
                 "optional": false
               },
               {
@@ -2471,12 +2476,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 90,
+                "type": 93,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 132,
+                "type": 133,
                 "optional": false
               },
               {
@@ -2492,12 +2497,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 90,
+                "type": 93,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 134,
+                "type": 135,
                 "optional": false
               },
               {
@@ -2513,12 +2518,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 90,
+                "type": 93,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 136,
+                "type": 137,
                 "optional": false
               },
               {
@@ -2534,12 +2539,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 90,
+                "type": 93,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 138,
+                "type": 139,
                 "optional": false
               },
               {
@@ -2555,12 +2560,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 90,
+                "type": 93,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 140,
+                "type": 141,
                 "optional": false
               },
               {
@@ -2576,12 +2581,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 90,
+                "type": 93,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 142,
+                "type": 143,
                 "optional": false
               },
               {
@@ -2602,7 +2607,7 @@
               },
               {
                 "name": "kind",
-                "type": 118,
+                "type": 119,
                 "optional": false
               }
             ],
@@ -2618,7 +2623,7 @@
               },
               {
                 "name": "kind",
-                "type": 120,
+                "type": 121,
                 "optional": false
               }
             ],
@@ -2634,7 +2639,7 @@
               },
               {
                 "name": "kind",
-                "type": 122,
+                "type": 123,
                 "optional": false
               }
             ],
@@ -2650,7 +2655,7 @@
               },
               {
                 "name": "kind",
-                "type": 124,
+                "type": 125,
                 "optional": false
               }
             ],
@@ -2666,7 +2671,7 @@
               },
               {
                 "name": "kind",
-                "type": 126,
+                "type": 127,
                 "optional": false
               }
             ],
@@ -2682,7 +2687,7 @@
               },
               {
                 "name": "kind",
-                "type": 128,
+                "type": 129,
                 "optional": false
               }
             ],
@@ -2698,7 +2703,7 @@
               },
               {
                 "name": "kind",
-                "type": 130,
+                "type": 131,
                 "optional": false
               }
             ],
@@ -2714,7 +2719,7 @@
               },
               {
                 "name": "kind",
-                "type": 132,
+                "type": 133,
                 "optional": false
               }
             ],
@@ -2745,7 +2750,7 @@
               },
               {
                 "name": "kind",
-                "type": 134,
+                "type": 135,
                 "optional": false
               }
             ],
@@ -2761,7 +2766,7 @@
               },
               {
                 "name": "kind",
-                "type": 136,
+                "type": 137,
                 "optional": false
               }
             ],
@@ -2777,7 +2782,7 @@
               },
               {
                 "name": "kind",
-                "type": 138,
+                "type": 139,
                 "optional": false
               }
             ],
@@ -2793,7 +2798,7 @@
               },
               {
                 "name": "kind",
-                "type": 140,
+                "type": 141,
                 "optional": false
               }
             ],
@@ -2809,7 +2814,7 @@
               },
               {
                 "name": "kind",
-                "type": 142,
+                "type": 143,
                 "optional": false
               }
             ],
@@ -2825,7 +2830,7 @@
               },
               {
                 "name": "kind",
-                "type": 118,
+                "type": 119,
                 "optional": false
               }
             ],
@@ -2841,7 +2846,7 @@
               },
               {
                 "name": "kind",
-                "type": 120,
+                "type": 121,
                 "optional": false
               }
             ],
@@ -2857,7 +2862,7 @@
               },
               {
                 "name": "kind",
-                "type": 122,
+                "type": 123,
                 "optional": false
               }
             ],
@@ -2873,7 +2878,7 @@
               },
               {
                 "name": "kind",
-                "type": 124,
+                "type": 125,
                 "optional": false
               }
             ],
@@ -2884,23 +2889,7 @@
             "properties": [
               {
                 "name": "kind",
-                "type": 118,
-                "optional": false
-              }
-            ],
-            "indices": []
-          },
-          {
-            "kind": "object",
-            "properties": [
-              {
-                "name": "form",
-                "type": 65,
-                "optional": false
-              },
-              {
-                "name": "kind",
-                "type": 126,
+                "type": 119,
                 "optional": false
               }
             ],
@@ -2916,7 +2905,7 @@
               },
               {
                 "name": "kind",
-                "type": 128,
+                "type": 127,
                 "optional": false
               }
             ],
@@ -2932,7 +2921,7 @@
               },
               {
                 "name": "kind",
-                "type": 130,
+                "type": 129,
                 "optional": false
               }
             ],
@@ -2948,7 +2937,7 @@
               },
               {
                 "name": "kind",
-                "type": 132,
+                "type": 131,
                 "optional": false
               }
             ],
@@ -2964,7 +2953,7 @@
               },
               {
                 "name": "kind",
-                "type": 134,
+                "type": 133,
                 "optional": false
               }
             ],
@@ -2980,7 +2969,7 @@
               },
               {
                 "name": "kind",
-                "type": 136,
+                "type": 135,
                 "optional": false
               }
             ],
@@ -2996,7 +2985,7 @@
               },
               {
                 "name": "kind",
-                "type": 138,
+                "type": 137,
                 "optional": false
               }
             ],
@@ -3012,7 +3001,7 @@
               },
               {
                 "name": "kind",
-                "type": 140,
+                "type": 139,
                 "optional": false
               }
             ],
@@ -3028,7 +3017,23 @@
               },
               {
                 "name": "kind",
-                "type": 142,
+                "type": 141,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "form",
+                "type": 65,
+                "optional": false
+              },
+              {
+                "name": "kind",
+                "type": 143,
                 "optional": false
               }
             ],
@@ -3044,7 +3049,7 @@
               },
               {
                 "name": "kind",
-                "type": 118,
+                "type": 119,
                 "optional": false
               }
             ],
@@ -3060,7 +3065,7 @@
               },
               {
                 "name": "kind",
-                "type": 120,
+                "type": 121,
                 "optional": false
               }
             ],
@@ -3076,7 +3081,7 @@
               },
               {
                 "name": "kind",
-                "type": 122,
+                "type": 123,
                 "optional": false
               }
             ],
@@ -3092,7 +3097,7 @@
               },
               {
                 "name": "kind",
-                "type": 124,
+                "type": 125,
                 "optional": false
               }
             ],
@@ -3108,7 +3113,7 @@
               },
               {
                 "name": "kind",
-                "type": 126,
+                "type": 127,
                 "optional": false
               }
             ],
@@ -3124,7 +3129,7 @@
               },
               {
                 "name": "kind",
-                "type": 128,
+                "type": 129,
                 "optional": false
               }
             ],
@@ -3140,7 +3145,7 @@
               },
               {
                 "name": "kind",
-                "type": 130,
+                "type": 131,
                 "optional": false
               }
             ],
@@ -3156,7 +3161,7 @@
               },
               {
                 "name": "kind",
-                "type": 132,
+                "type": 133,
                 "optional": false
               }
             ],
@@ -3172,7 +3177,7 @@
               },
               {
                 "name": "kind",
-                "type": 134,
+                "type": 135,
                 "optional": false
               }
             ],
@@ -3188,7 +3193,7 @@
               },
               {
                 "name": "kind",
-                "type": 136,
+                "type": 137,
                 "optional": false
               }
             ],
@@ -3199,23 +3204,7 @@
             "properties": [
               {
                 "name": "kind",
-                "type": 120,
-                "optional": false
-              }
-            ],
-            "indices": []
-          },
-          {
-            "kind": "object",
-            "properties": [
-              {
-                "name": "form",
-                "type": 80,
-                "optional": false
-              },
-              {
-                "name": "kind",
-                "type": 138,
+                "type": 121,
                 "optional": false
               }
             ],
@@ -3231,7 +3220,7 @@
               },
               {
                 "name": "kind",
-                "type": 140,
+                "type": 139,
                 "optional": false
               }
             ],
@@ -3247,7 +3236,7 @@
               },
               {
                 "name": "kind",
-                "type": 142,
+                "type": 141,
                 "optional": false
               }
             ],
@@ -3258,12 +3247,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 146,
+                "type": 80,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 118,
+                "type": 143,
                 "optional": false
               }
             ],
@@ -3274,12 +3263,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 146,
+                "type": 147,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 120,
+                "type": 119,
                 "optional": false
               }
             ],
@@ -3290,12 +3279,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 146,
+                "type": 147,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 122,
+                "type": 121,
                 "optional": false
               }
             ],
@@ -3306,12 +3295,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 146,
+                "type": 147,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 124,
+                "type": 123,
                 "optional": false
               }
             ],
@@ -3322,12 +3311,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 146,
+                "type": 147,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 126,
+                "type": 125,
                 "optional": false
               }
             ],
@@ -3338,23 +3327,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 146,
+                "type": 147,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 128,
-                "optional": false
-              }
-            ],
-            "indices": []
-          },
-          {
-            "kind": "object",
-            "properties": [
-              {
-                "name": "kind",
-                "type": 122,
+                "type": 127,
                 "optional": false
               }
             ],
@@ -3365,12 +3343,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 146,
+                "type": 147,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 130,
+                "type": 129,
                 "optional": false
               }
             ],
@@ -3381,18 +3359,7 @@
             "properties": [
               {
                 "name": "kind",
-                "type": 124,
-                "optional": false
-              }
-            ],
-            "indices": []
-          },
-          {
-            "kind": "object",
-            "properties": [
-              {
-                "name": "kind",
-                "type": 126,
+                "type": 123,
                 "optional": false
               }
             ],
@@ -3403,12 +3370,50 @@
             "properties": [
               {
                 "name": "form",
-                "type": 146,
+                "type": 147,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 132,
+                "type": 131,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "kind",
+                "type": 125,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "kind",
+                "type": 127,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "form",
+                "type": 147,
+                "optional": false
+              },
+              {
+                "name": "kind",
+                "type": 133,
                 "optional": false
               }
             ],
@@ -3434,7 +3439,7 @@
             "properties": [
               {
                 "name": "kind",
-                "type": 128,
+                "type": 129,
                 "optional": false
               }
             ],
@@ -3475,7 +3480,7 @@
             "properties": [
               {
                 "name": "kind",
-                "type": 130,
+                "type": 131,
                 "optional": false
               }
             ],
@@ -3532,7 +3537,7 @@
             "properties": [
               {
                 "name": "kind",
-                "type": 132,
+                "type": 133,
                 "optional": false
               }
             ],
@@ -3558,7 +3563,7 @@
             "properties": [
               {
                 "name": "kind",
-                "type": 134,
+                "type": 135,
                 "optional": false
               }
             ],
@@ -3569,7 +3574,7 @@
             "properties": [
               {
                 "name": "kind",
-                "type": 136,
+                "type": 137,
                 "optional": false
               }
             ],
@@ -3580,12 +3585,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 146,
+                "type": 147,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 134,
+                "type": 135,
                 "optional": false
               }
             ],
@@ -3596,7 +3601,7 @@
             "properties": [
               {
                 "name": "kind",
-                "type": 138,
+                "type": 139,
                 "optional": false
               }
             ],
@@ -3607,7 +3612,7 @@
             "properties": [
               {
                 "name": "kind",
-                "type": 140,
+                "type": 141,
                 "optional": false
               }
             ],
@@ -3644,7 +3649,7 @@
             "properties": [
               {
                 "name": "kind",
-                "type": 142,
+                "type": 143,
                 "optional": false
               }
             ],
@@ -3695,12 +3700,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 146,
+                "type": 147,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 136,
+                "type": 137,
                 "optional": false
               }
             ],
@@ -3711,12 +3716,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 146,
+                "type": 147,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 138,
+                "type": 139,
                 "optional": false
               }
             ],
@@ -3727,12 +3732,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 146,
+                "type": 147,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 140,
+                "type": 141,
                 "optional": false
               }
             ],
@@ -3768,12 +3773,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 146,
+                "type": 147,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 142,
+                "type": 143,
                 "optional": false
               }
             ],
@@ -3789,7 +3794,7 @@
               },
               {
                 "name": "form",
-                "type": 90,
+                "type": 93,
                 "optional": false
               },
               {
@@ -7245,7 +7250,7 @@
       "kind": "event",
       "event": "developer/message",
       "surface": true,
-      "digest": "5dce1cb97141f3b56b33a9a297ea0caa50b2073b2c2575e68fa433baae968adb",
+      "digest": "7844d1d1e9957f811c68a22b509fd2e92bf92ada03e38d406ed555810f4cf03a",
       "schema": {
         "root": 0,
         "nodes": [
@@ -7668,32 +7673,32 @@
               66,
               73,
               76,
-              78,
-              86,
-              100,
-              106,
-              114,
-              117,
-              119,
-              121,
-              123,
-              125,
-              127,
-              129,
-              131,
-              133,
-              135,
-              137,
-              139,
-              141,
-              143,
-              145,
-              148,
+              81,
+              89,
+              103,
+              107,
+              115,
+              118,
+              120,
+              122,
+              124,
+              126,
+              128,
+              130,
+              132,
+              134,
+              136,
+              138,
+              140,
+              142,
+              144,
+              146,
               149,
               150,
               151,
               152,
-              154,
+              153,
+              155,
               157,
               158,
               159,
@@ -8313,6 +8318,11 @@
                 "name": "threadId",
                 "type": 7,
                 "optional": false
+              },
+              {
+                "name": "trust",
+                "type": 78,
+                "optional": true
               }
             ],
             "indices": []
@@ -8322,26 +8332,41 @@
             "value": "bus_envelope"
           },
           {
+            "kind": "union",
+            "types": [
+              79,
+              80
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "untrusted"
+          },
+          {
+            "kind": "literal",
+            "value": "internal"
+          },
+          {
             "kind": "object",
             "properties": [
               {
                 "name": "form",
-                "type": 79,
+                "type": 82,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 80,
+                "type": 83,
                 "optional": false
               },
               {
                 "name": "references",
-                "type": 81,
+                "type": 84,
                 "optional": false
               },
               {
                 "name": "version",
-                "type": 85,
+                "type": 88,
                 "optional": false
               }
             ],
@@ -8357,7 +8382,7 @@
           },
           {
             "kind": "array",
-            "element": 82
+            "element": 85
           },
           {
             "kind": "object",
@@ -8369,12 +8394,12 @@
               },
               {
                 "name": "capturedThroughSeq",
-                "type": 83,
+                "type": 86,
                 "optional": false
               },
               {
                 "name": "compacted",
-                "type": 84,
+                "type": 87,
                 "optional": false
               },
               {
@@ -8414,7 +8439,7 @@
               },
               {
                 "name": "truncated",
-                "type": 84,
+                "type": 87,
                 "optional": false
               }
             ],
@@ -8445,17 +8470,17 @@
               },
               {
                 "name": "form",
-                "type": 87,
+                "type": 90,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 88,
+                "type": 91,
                 "optional": false
               },
               {
                 "name": "phase",
-                "type": 89,
+                "type": 92,
                 "optional": false
               },
               {
@@ -8480,7 +8505,7 @@
               },
               {
                 "name": "stage",
-                "type": 97,
+                "type": 100,
                 "optional": false
               },
               {
@@ -8507,13 +8532,13 @@
           {
             "kind": "union",
             "types": [
-              90,
-              91,
-              92,
               93,
               94,
               95,
-              96
+              96,
+              97,
+              98,
+              99
             ]
           },
           {
@@ -8547,8 +8572,8 @@
           {
             "kind": "union",
             "types": [
-              98,
-              99
+              101,
+              102
             ]
           },
           {
@@ -8574,7 +8599,7 @@
               },
               {
                 "name": "kind",
-                "type": 101,
+                "type": 104,
                 "optional": false
               },
               {
@@ -8584,7 +8609,7 @@
               },
               {
                 "name": "trust",
-                "type": 102,
+                "type": 105,
                 "optional": true
               }
             ],
@@ -8597,22 +8622,14 @@
           {
             "kind": "union",
             "types": [
-              103,
-              104,
-              105
+              79,
+              80,
+              106
             ]
           },
           {
             "kind": "literal",
-            "value": "untrusted"
-          },
-          {
-            "kind": "literal",
             "value": "verified"
-          },
-          {
-            "kind": "literal",
-            "value": "internal"
           },
           {
             "kind": "object",
@@ -8629,7 +8646,7 @@
               },
               {
                 "name": "changes",
-                "type": 107,
+                "type": 108,
                 "optional": false
               },
               {
@@ -8639,7 +8656,7 @@
               },
               {
                 "name": "kind",
-                "type": 113,
+                "type": 114,
                 "optional": false
               }
             ],
@@ -8647,14 +8664,14 @@
           },
           {
             "kind": "array",
-            "element": 108
+            "element": 109
           },
           {
             "kind": "object",
             "properties": [
               {
                 "name": "action",
-                "type": 109,
+                "type": 110,
                 "optional": false
               },
               {
@@ -8678,9 +8695,9 @@
           {
             "kind": "union",
             "types": [
-              110,
               111,
-              112
+              112,
+              113
             ]
           },
           {
@@ -8709,12 +8726,12 @@
               },
               {
                 "name": "kind",
-                "type": 115,
+                "type": 116,
                 "optional": false
               },
               {
                 "name": "outcome",
-                "type": 116,
+                "type": 117,
                 "optional": false
               }
             ],
@@ -8738,7 +8755,7 @@
               },
               {
                 "name": "kind",
-                "type": 118,
+                "type": 119,
                 "optional": false
               },
               {
@@ -8763,7 +8780,7 @@
               },
               {
                 "name": "kind",
-                "type": 120,
+                "type": 121,
                 "optional": false
               },
               {
@@ -8788,7 +8805,7 @@
               },
               {
                 "name": "kind",
-                "type": 122,
+                "type": 123,
                 "optional": false
               },
               {
@@ -8813,7 +8830,7 @@
               },
               {
                 "name": "kind",
-                "type": 124,
+                "type": 125,
                 "optional": false
               },
               {
@@ -8838,7 +8855,7 @@
               },
               {
                 "name": "kind",
-                "type": 126,
+                "type": 127,
                 "optional": false
               },
               {
@@ -8863,7 +8880,7 @@
               },
               {
                 "name": "kind",
-                "type": 128,
+                "type": 129,
                 "optional": false
               },
               {
@@ -8888,7 +8905,7 @@
               },
               {
                 "name": "kind",
-                "type": 130,
+                "type": 131,
                 "optional": false
               },
               {
@@ -8913,7 +8930,7 @@
               },
               {
                 "name": "kind",
-                "type": 132,
+                "type": 133,
                 "optional": false
               },
               {
@@ -8938,7 +8955,7 @@
               },
               {
                 "name": "kind",
-                "type": 134,
+                "type": 135,
                 "optional": false
               },
               {
@@ -8963,7 +8980,7 @@
               },
               {
                 "name": "kind",
-                "type": 136,
+                "type": 137,
                 "optional": false
               },
               {
@@ -8988,7 +9005,7 @@
               },
               {
                 "name": "kind",
-                "type": 138,
+                "type": 139,
                 "optional": false
               },
               {
@@ -9013,7 +9030,7 @@
               },
               {
                 "name": "kind",
-                "type": 140,
+                "type": 141,
                 "optional": false
               },
               {
@@ -9038,7 +9055,7 @@
               },
               {
                 "name": "kind",
-                "type": 142,
+                "type": 143,
                 "optional": false
               },
               {
@@ -9058,12 +9075,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 87,
+                "type": 90,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 144,
+                "type": 145,
                 "optional": false
               },
               {
@@ -9088,12 +9105,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 146,
+                "type": 147,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 147,
+                "type": 148,
                 "optional": false
               },
               {
@@ -9117,12 +9134,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 87,
+                "type": 90,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 118,
+                "type": 119,
                 "optional": false
               },
               {
@@ -9138,12 +9155,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 87,
+                "type": 90,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 120,
+                "type": 121,
                 "optional": false
               },
               {
@@ -9159,12 +9176,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 87,
+                "type": 90,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 122,
+                "type": 123,
                 "optional": false
               },
               {
@@ -9180,12 +9197,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 87,
+                "type": 90,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 124,
+                "type": 125,
                 "optional": false
               },
               {
@@ -9206,7 +9223,7 @@
               },
               {
                 "name": "kind",
-                "type": 153,
+                "type": 154,
                 "optional": false
               }
             ],
@@ -9221,12 +9238,12 @@
             "properties": [
               {
                 "name": "kind",
-                "type": 155,
+                "type": 156,
                 "optional": false
               },
               {
                 "name": "trust",
-                "type": 156,
+                "type": 78,
                 "optional": false
               }
             ],
@@ -9237,23 +9254,16 @@
             "value": "memory-recall"
           },
           {
-            "kind": "union",
-            "types": [
-              103,
-              105
-            ]
-          },
-          {
             "kind": "object",
             "properties": [
               {
                 "name": "form",
-                "type": 87,
+                "type": 90,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 126,
+                "type": 127,
                 "optional": false
               },
               {
@@ -9269,12 +9279,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 87,
+                "type": 90,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 128,
+                "type": 129,
                 "optional": false
               },
               {
@@ -9290,12 +9300,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 87,
+                "type": 90,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 130,
+                "type": 131,
                 "optional": false
               },
               {
@@ -9311,12 +9321,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 87,
+                "type": 90,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 132,
+                "type": 133,
                 "optional": false
               },
               {
@@ -9332,12 +9342,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 87,
+                "type": 90,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 134,
+                "type": 135,
                 "optional": false
               },
               {
@@ -9353,12 +9363,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 87,
+                "type": 90,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 136,
+                "type": 137,
                 "optional": false
               },
               {
@@ -9374,12 +9384,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 87,
+                "type": 90,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 138,
+                "type": 139,
                 "optional": false
               },
               {
@@ -9395,12 +9405,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 87,
+                "type": 90,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 140,
+                "type": 141,
                 "optional": false
               },
               {
@@ -9416,12 +9426,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 87,
+                "type": 90,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 142,
+                "type": 143,
                 "optional": false
               },
               {
@@ -9442,7 +9452,7 @@
               },
               {
                 "name": "kind",
-                "type": 118,
+                "type": 119,
                 "optional": false
               }
             ],
@@ -9458,7 +9468,7 @@
               },
               {
                 "name": "kind",
-                "type": 120,
+                "type": 121,
                 "optional": false
               }
             ],
@@ -9474,7 +9484,7 @@
               },
               {
                 "name": "kind",
-                "type": 122,
+                "type": 123,
                 "optional": false
               }
             ],
@@ -9490,7 +9500,7 @@
               },
               {
                 "name": "kind",
-                "type": 124,
+                "type": 125,
                 "optional": false
               }
             ],
@@ -9506,7 +9516,7 @@
               },
               {
                 "name": "kind",
-                "type": 126,
+                "type": 127,
                 "optional": false
               }
             ],
@@ -9522,7 +9532,7 @@
               },
               {
                 "name": "kind",
-                "type": 128,
+                "type": 129,
                 "optional": false
               }
             ],
@@ -9538,7 +9548,7 @@
               },
               {
                 "name": "kind",
-                "type": 130,
+                "type": 131,
                 "optional": false
               }
             ],
@@ -9554,7 +9564,7 @@
               },
               {
                 "name": "kind",
-                "type": 132,
+                "type": 133,
                 "optional": false
               }
             ],
@@ -9585,7 +9595,7 @@
               },
               {
                 "name": "kind",
-                "type": 134,
+                "type": 135,
                 "optional": false
               }
             ],
@@ -9601,7 +9611,7 @@
               },
               {
                 "name": "kind",
-                "type": 136,
+                "type": 137,
                 "optional": false
               }
             ],
@@ -9617,7 +9627,7 @@
               },
               {
                 "name": "kind",
-                "type": 138,
+                "type": 139,
                 "optional": false
               }
             ],
@@ -9633,7 +9643,7 @@
               },
               {
                 "name": "kind",
-                "type": 140,
+                "type": 141,
                 "optional": false
               }
             ],
@@ -9649,7 +9659,7 @@
               },
               {
                 "name": "kind",
-                "type": 142,
+                "type": 143,
                 "optional": false
               }
             ],
@@ -9665,7 +9675,7 @@
               },
               {
                 "name": "kind",
-                "type": 118,
+                "type": 119,
                 "optional": false
               }
             ],
@@ -9681,7 +9691,7 @@
               },
               {
                 "name": "kind",
-                "type": 120,
+                "type": 121,
                 "optional": false
               }
             ],
@@ -9697,7 +9707,7 @@
               },
               {
                 "name": "kind",
-                "type": 122,
+                "type": 123,
                 "optional": false
               }
             ],
@@ -9713,7 +9723,7 @@
               },
               {
                 "name": "kind",
-                "type": 124,
+                "type": 125,
                 "optional": false
               }
             ],
@@ -9724,23 +9734,7 @@
             "properties": [
               {
                 "name": "kind",
-                "type": 118,
-                "optional": false
-              }
-            ],
-            "indices": []
-          },
-          {
-            "kind": "object",
-            "properties": [
-              {
-                "name": "form",
-                "type": 62,
-                "optional": false
-              },
-              {
-                "name": "kind",
-                "type": 126,
+                "type": 119,
                 "optional": false
               }
             ],
@@ -9756,7 +9750,7 @@
               },
               {
                 "name": "kind",
-                "type": 128,
+                "type": 127,
                 "optional": false
               }
             ],
@@ -9772,7 +9766,7 @@
               },
               {
                 "name": "kind",
-                "type": 130,
+                "type": 129,
                 "optional": false
               }
             ],
@@ -9788,7 +9782,7 @@
               },
               {
                 "name": "kind",
-                "type": 132,
+                "type": 131,
                 "optional": false
               }
             ],
@@ -9804,7 +9798,7 @@
               },
               {
                 "name": "kind",
-                "type": 134,
+                "type": 133,
                 "optional": false
               }
             ],
@@ -9820,7 +9814,7 @@
               },
               {
                 "name": "kind",
-                "type": 136,
+                "type": 135,
                 "optional": false
               }
             ],
@@ -9836,7 +9830,7 @@
               },
               {
                 "name": "kind",
-                "type": 138,
+                "type": 137,
                 "optional": false
               }
             ],
@@ -9852,7 +9846,7 @@
               },
               {
                 "name": "kind",
-                "type": 140,
+                "type": 139,
                 "optional": false
               }
             ],
@@ -9868,7 +9862,23 @@
               },
               {
                 "name": "kind",
-                "type": 142,
+                "type": 141,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "form",
+                "type": 62,
+                "optional": false
+              },
+              {
+                "name": "kind",
+                "type": 143,
                 "optional": false
               }
             ],
@@ -9929,12 +9939,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 79,
+                "type": 82,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 118,
+                "type": 119,
                 "optional": false
               }
             ],
@@ -9945,12 +9955,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 79,
+                "type": 82,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 120,
+                "type": 121,
                 "optional": false
               }
             ],
@@ -9961,12 +9971,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 79,
+                "type": 82,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 122,
+                "type": 123,
                 "optional": false
               }
             ],
@@ -9977,12 +9987,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 79,
+                "type": 82,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 124,
+                "type": 125,
                 "optional": false
               }
             ],
@@ -9993,12 +10003,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 79,
+                "type": 82,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 126,
+                "type": 127,
                 "optional": false
               }
             ],
@@ -10009,12 +10019,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 79,
+                "type": 82,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 128,
+                "type": 129,
                 "optional": false
               }
             ],
@@ -10025,12 +10035,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 79,
+                "type": 82,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 130,
+                "type": 131,
                 "optional": false
               }
             ],
@@ -10041,12 +10051,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 79,
+                "type": 82,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 132,
+                "type": 133,
                 "optional": false
               }
             ],
@@ -10057,12 +10067,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 79,
+                "type": 82,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 134,
+                "type": 135,
                 "optional": false
               }
             ],
@@ -10073,12 +10083,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 79,
+                "type": 82,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 136,
+                "type": 137,
                 "optional": false
               }
             ],
@@ -10089,7 +10099,7 @@
             "properties": [
               {
                 "name": "kind",
-                "type": 120,
+                "type": 121,
                 "optional": false
               }
             ],
@@ -10100,12 +10110,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 79,
+                "type": 82,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 138,
+                "type": 139,
                 "optional": false
               }
             ],
@@ -10116,12 +10126,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 79,
+                "type": 82,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 140,
+                "type": 141,
                 "optional": false
               }
             ],
@@ -10132,12 +10142,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 79,
+                "type": 82,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 142,
+                "type": 143,
                 "optional": false
               }
             ],
@@ -10148,12 +10158,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 146,
+                "type": 147,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 118,
+                "type": 119,
                 "optional": false
               }
             ],
@@ -10164,12 +10174,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 146,
+                "type": 147,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 120,
+                "type": 121,
                 "optional": false
               }
             ],
@@ -10180,12 +10190,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 146,
+                "type": 147,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 122,
+                "type": 123,
                 "optional": false
               }
             ],
@@ -10196,12 +10206,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 146,
+                "type": 147,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 124,
+                "type": 125,
                 "optional": false
               }
             ],
@@ -10212,12 +10222,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 146,
+                "type": 147,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 126,
+                "type": 127,
                 "optional": false
               }
             ],
@@ -10228,12 +10238,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 146,
+                "type": 147,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 128,
+                "type": 129,
                 "optional": false
               }
             ],
@@ -10244,7 +10254,7 @@
             "properties": [
               {
                 "name": "kind",
-                "type": 122,
+                "type": 123,
                 "optional": false
               }
             ],
@@ -10255,12 +10265,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 146,
+                "type": 147,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 130,
+                "type": 131,
                 "optional": false
               }
             ],
@@ -10271,7 +10281,7 @@
             "properties": [
               {
                 "name": "kind",
-                "type": 124,
+                "type": 125,
                 "optional": false
               }
             ],
@@ -10282,7 +10292,7 @@
             "properties": [
               {
                 "name": "kind",
-                "type": 126,
+                "type": 127,
                 "optional": false
               }
             ],
@@ -10293,12 +10303,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 146,
+                "type": 147,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 132,
+                "type": 133,
                 "optional": false
               }
             ],
@@ -10324,7 +10334,7 @@
             "properties": [
               {
                 "name": "kind",
-                "type": 128,
+                "type": 129,
                 "optional": false
               }
             ],
@@ -10365,7 +10375,7 @@
             "properties": [
               {
                 "name": "kind",
-                "type": 130,
+                "type": 131,
                 "optional": false
               }
             ],
@@ -10401,7 +10411,7 @@
             "properties": [
               {
                 "name": "kind",
-                "type": 132,
+                "type": 133,
                 "optional": false
               }
             ],
@@ -10427,7 +10437,7 @@
             "properties": [
               {
                 "name": "kind",
-                "type": 134,
+                "type": 135,
                 "optional": false
               }
             ],
@@ -10438,7 +10448,7 @@
             "properties": [
               {
                 "name": "kind",
-                "type": 136,
+                "type": 137,
                 "optional": false
               }
             ],
@@ -10449,12 +10459,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 146,
+                "type": 147,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 134,
+                "type": 135,
                 "optional": false
               }
             ],
@@ -10465,7 +10475,7 @@
             "properties": [
               {
                 "name": "kind",
-                "type": 138,
+                "type": 139,
                 "optional": false
               }
             ],
@@ -10476,7 +10486,7 @@
             "properties": [
               {
                 "name": "kind",
-                "type": 140,
+                "type": 141,
                 "optional": false
               }
             ],
@@ -10513,7 +10523,7 @@
             "properties": [
               {
                 "name": "kind",
-                "type": 142,
+                "type": 143,
                 "optional": false
               }
             ],
@@ -10539,12 +10549,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 146,
+                "type": 147,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 136,
+                "type": 137,
                 "optional": false
               }
             ],
@@ -10555,12 +10565,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 146,
+                "type": 147,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 138,
+                "type": 139,
                 "optional": false
               }
             ],
@@ -10596,12 +10606,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 146,
+                "type": 147,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 140,
+                "type": 141,
                 "optional": false
               }
             ],
@@ -10617,7 +10627,7 @@
               },
               {
                 "name": "form",
-                "type": 87,
+                "type": 90,
                 "optional": false
               },
               {
@@ -10657,12 +10667,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 146,
+                "type": 147,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 142,
+                "type": 143,
                 "optional": false
               }
             ],
@@ -10689,7 +10699,7 @@
               },
               {
                 "name": "op",
-                "type": 111,
+                "type": 112,
                 "optional": false
               },
               {
@@ -13732,7 +13742,7 @@
       "kind": "event",
       "event": "session/title-llm-request",
       "surface": false,
-      "digest": "5b1eb4d922d0bc9b5baefe00236d654abacee427c065ecdd944f2d3f4fe37d4c",
+      "digest": "7612469b87e0ee66a39fbf41702aa90971b2b65d521d472a440cb1693b129fab",
       "schema": {
         "root": 0,
         "nodes": [
@@ -14305,31 +14315,30 @@
               61,
               77,
               82,
-              84,
-              89,
-              91,
-              104,
-              110,
-              119,
-              121,
-              128,
-              135,
-              137,
-              139,
-              141,
-              143,
-              145,
-              147,
-              149,
-              151,
-              153,
+              87,
+              92,
+              94,
+              107,
+              111,
+              120,
+              122,
+              129,
+              136,
+              138,
+              140,
+              142,
+              144,
+              146,
+              148,
+              150,
+              152,
               154,
-              157,
+              155,
               158,
               159,
               160,
-              162,
-              164,
+              161,
+              163,
               165,
               166,
               167,
@@ -14368,6 +14377,7 @@
               200,
               201,
               202,
+              203,
               205,
               206,
               207,
@@ -14878,6 +14888,11 @@
                 "name": "threadId",
                 "type": 10,
                 "optional": false
+              },
+              {
+                "name": "trust",
+                "type": 84,
+                "optional": true
               }
             ],
             "indices": []
@@ -14887,21 +14902,36 @@
             "value": "bus_envelope"
           },
           {
+            "kind": "union",
+            "types": [
+              85,
+              86
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "internal"
+          },
+          {
+            "kind": "literal",
+            "value": "untrusted"
+          },
+          {
             "kind": "object",
             "properties": [
               {
                 "name": "entries",
-                "type": 85,
+                "type": 88,
                 "optional": false
               },
               {
                 "name": "form",
-                "type": 87,
+                "type": 90,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 88,
+                "type": 91,
                 "optional": false
               },
               {
@@ -14914,7 +14944,7 @@
           },
           {
             "kind": "array",
-            "element": 86
+            "element": 89
           },
           {
             "kind": "object",
@@ -14945,7 +14975,7 @@
             "properties": [
               {
                 "name": "kind",
-                "type": 90,
+                "type": 93,
                 "optional": false
               },
               {
@@ -14990,12 +15020,12 @@
               },
               {
                 "name": "kind",
-                "type": 92,
+                "type": 95,
                 "optional": false
               },
               {
                 "name": "phase",
-                "type": 93,
+                "type": 96,
                 "optional": false
               },
               {
@@ -15020,7 +15050,7 @@
               },
               {
                 "name": "stage",
-                "type": 101,
+                "type": 104,
                 "optional": false
               },
               {
@@ -15043,13 +15073,13 @@
           {
             "kind": "union",
             "types": [
-              94,
-              95,
-              96,
               97,
               98,
               99,
-              100
+              100,
+              101,
+              102,
+              103
             ]
           },
           {
@@ -15083,8 +15113,8 @@
           {
             "kind": "union",
             "types": [
-              102,
-              103
+              105,
+              106
             ]
           },
           {
@@ -15110,7 +15140,7 @@
               },
               {
                 "name": "kind",
-                "type": 105,
+                "type": 108,
                 "optional": false
               },
               {
@@ -15120,7 +15150,7 @@
               },
               {
                 "name": "trust",
-                "type": 106,
+                "type": 109,
                 "optional": true
               }
             ],
@@ -15133,18 +15163,10 @@
           {
             "kind": "union",
             "types": [
-              107,
-              108,
-              109
+              85,
+              86,
+              110
             ]
-          },
-          {
-            "kind": "literal",
-            "value": "internal"
-          },
-          {
-            "kind": "literal",
-            "value": "untrusted"
           },
           {
             "kind": "literal",
@@ -15165,17 +15187,17 @@
               },
               {
                 "name": "changes",
-                "type": 111,
+                "type": 112,
                 "optional": false
               },
               {
                 "name": "form",
-                "type": 117,
+                "type": 118,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 118,
+                "type": 119,
                 "optional": false
               }
             ],
@@ -15183,14 +15205,14 @@
           },
           {
             "kind": "array",
-            "element": 112
+            "element": 113
           },
           {
             "kind": "object",
             "properties": [
               {
                 "name": "action",
-                "type": 113,
+                "type": 114,
                 "optional": false
               },
               {
@@ -15214,9 +15236,9 @@
           {
             "kind": "union",
             "types": [
-              114,
               115,
-              116
+              116,
+              117
             ]
           },
           {
@@ -15244,12 +15266,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 117,
+                "type": 118,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 120,
+                "type": 121,
                 "optional": false
               },
               {
@@ -15269,27 +15291,27 @@
             "properties": [
               {
                 "name": "form",
-                "type": 122,
-                "optional": false
-              },
-              {
-                "name": "kind",
                 "type": 123,
                 "optional": false
               },
               {
-                "name": "pageId",
-                "type": 124,
-                "optional": true
-              },
-              {
-                "name": "projectId",
+                "name": "kind",
                 "type": 124,
                 "optional": false
               },
               {
+                "name": "pageId",
+                "type": 125,
+                "optional": true
+              },
+              {
+                "name": "projectId",
+                "type": 125,
+                "optional": false
+              },
+              {
                 "name": "sections",
-                "type": 126,
+                "type": 127,
                 "optional": false
               },
               {
@@ -15312,7 +15334,7 @@
             "kind": "union",
             "types": [
               10,
-              125
+              126
             ]
           },
           {
@@ -15321,7 +15343,7 @@
           },
           {
             "kind": "array",
-            "element": 127
+            "element": 128
           },
           {
             "kind": "object",
@@ -15344,22 +15366,22 @@
             "properties": [
               {
                 "name": "form",
-                "type": 129,
-                "optional": false
-              },
-              {
-                "name": "kind",
                 "type": 130,
                 "optional": false
               },
               {
-                "name": "references",
+                "name": "kind",
                 "type": 131,
                 "optional": false
               },
               {
+                "name": "references",
+                "type": 132,
+                "optional": false
+              },
+              {
                 "name": "version",
-                "type": 134,
+                "type": 135,
                 "optional": false
               }
             ],
@@ -15375,7 +15397,7 @@
           },
           {
             "kind": "array",
-            "element": 132
+            "element": 133
           },
           {
             "kind": "object",
@@ -15387,7 +15409,7 @@
               },
               {
                 "name": "capturedThroughSeq",
-                "type": 133,
+                "type": 134,
                 "optional": false
               },
               {
@@ -15442,7 +15464,7 @@
             "kind": "union",
             "types": [
               2,
-              125
+              126
             ]
           },
           {
@@ -15454,17 +15476,17 @@
             "properties": [
               {
                 "name": "form",
-                "type": 122,
+                "type": 123,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 136,
+                "type": 137,
                 "optional": false
               },
               {
                 "name": "sections",
-                "type": 126,
+                "type": 127,
                 "optional": false
               }
             ],
@@ -15479,17 +15501,17 @@
             "properties": [
               {
                 "name": "form",
-                "type": 122,
+                "type": 123,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 138,
+                "type": 139,
                 "optional": false
               },
               {
                 "name": "sections",
-                "type": 126,
+                "type": 127,
                 "optional": false
               }
             ],
@@ -15504,17 +15526,17 @@
             "properties": [
               {
                 "name": "form",
-                "type": 122,
+                "type": 123,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 140,
+                "type": 141,
                 "optional": false
               },
               {
                 "name": "sections",
-                "type": 126,
+                "type": 127,
                 "optional": false
               }
             ],
@@ -15529,17 +15551,17 @@
             "properties": [
               {
                 "name": "form",
-                "type": 122,
+                "type": 123,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 142,
+                "type": 143,
                 "optional": false
               },
               {
                 "name": "sections",
-                "type": 126,
+                "type": 127,
                 "optional": false
               }
             ],
@@ -15554,17 +15576,17 @@
             "properties": [
               {
                 "name": "form",
-                "type": 122,
+                "type": 123,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 144,
+                "type": 145,
                 "optional": false
               },
               {
                 "name": "sections",
-                "type": 126,
+                "type": 127,
                 "optional": false
               }
             ],
@@ -15579,17 +15601,17 @@
             "properties": [
               {
                 "name": "form",
-                "type": 122,
+                "type": 123,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 146,
+                "type": 147,
                 "optional": false
               },
               {
                 "name": "sections",
-                "type": 126,
+                "type": 127,
                 "optional": false
               }
             ],
@@ -15604,17 +15626,17 @@
             "properties": [
               {
                 "name": "form",
-                "type": 122,
+                "type": 123,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 148,
+                "type": 149,
                 "optional": false
               },
               {
                 "name": "sections",
-                "type": 126,
+                "type": 127,
                 "optional": false
               }
             ],
@@ -15629,17 +15651,17 @@
             "properties": [
               {
                 "name": "form",
-                "type": 122,
+                "type": 123,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 150,
+                "type": 151,
                 "optional": false
               },
               {
                 "name": "sections",
-                "type": 126,
+                "type": 127,
                 "optional": false
               }
             ],
@@ -15654,17 +15676,17 @@
             "properties": [
               {
                 "name": "form",
-                "type": 122,
+                "type": 123,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 152,
+                "type": 153,
                 "optional": false
               },
               {
                 "name": "sections",
-                "type": 126,
+                "type": 127,
                 "optional": false
               }
             ],
@@ -15679,7 +15701,7 @@
             "properties": [
               {
                 "name": "form",
-                "type": 122,
+                "type": 123,
                 "optional": false
               },
               {
@@ -15689,7 +15711,7 @@
               },
               {
                 "name": "sections",
-                "type": 126,
+                "type": 127,
                 "optional": false
               }
             ],
@@ -15705,12 +15727,12 @@
               },
               {
                 "name": "kind",
-                "type": 155,
+                "type": 156,
                 "optional": false
               },
               {
                 "name": "outcome",
-                "type": 156,
+                "type": 157,
                 "optional": false
               }
             ],
@@ -15729,7 +15751,7 @@
             "properties": [
               {
                 "name": "form",
-                "type": 122,
+                "type": 123,
                 "optional": false
               },
               {
@@ -15739,7 +15761,7 @@
               },
               {
                 "name": "sections",
-                "type": 126,
+                "type": 127,
                 "optional": false
               }
             ],
@@ -15750,7 +15772,7 @@
             "properties": [
               {
                 "name": "form",
-                "type": 122,
+                "type": 123,
                 "optional": false
               },
               {
@@ -15760,7 +15782,7 @@
               },
               {
                 "name": "sections",
-                "type": 126,
+                "type": 127,
                 "optional": false
               }
             ],
@@ -15771,7 +15793,7 @@
             "properties": [
               {
                 "name": "form",
-                "type": 122,
+                "type": 123,
                 "optional": false
               },
               {
@@ -15781,7 +15803,7 @@
               },
               {
                 "name": "sections",
-                "type": 126,
+                "type": 127,
                 "optional": false
               }
             ],
@@ -15797,7 +15819,7 @@
               },
               {
                 "name": "kind",
-                "type": 161,
+                "type": 162,
                 "optional": false
               },
               {
@@ -15827,7 +15849,7 @@
               },
               {
                 "name": "kind",
-                "type": 163,
+                "type": 164,
                 "optional": false
               },
               {
@@ -15852,7 +15874,7 @@
               },
               {
                 "name": "kind",
-                "type": 136,
+                "type": 137,
                 "optional": false
               },
               {
@@ -15873,7 +15895,7 @@
               },
               {
                 "name": "kind",
-                "type": 138,
+                "type": 139,
                 "optional": false
               },
               {
@@ -15894,7 +15916,7 @@
               },
               {
                 "name": "kind",
-                "type": 140,
+                "type": 141,
                 "optional": false
               },
               {
@@ -15915,7 +15937,7 @@
               },
               {
                 "name": "kind",
-                "type": 142,
+                "type": 143,
                 "optional": false
               },
               {
@@ -15936,7 +15958,7 @@
               },
               {
                 "name": "kind",
-                "type": 144,
+                "type": 145,
                 "optional": false
               },
               {
@@ -15957,7 +15979,7 @@
               },
               {
                 "name": "kind",
-                "type": 146,
+                "type": 147,
                 "optional": false
               },
               {
@@ -15978,7 +16000,7 @@
               },
               {
                 "name": "kind",
-                "type": 148,
+                "type": 149,
                 "optional": false
               },
               {
@@ -15999,7 +16021,7 @@
               },
               {
                 "name": "kind",
-                "type": 150,
+                "type": 151,
                 "optional": false
               },
               {
@@ -16020,7 +16042,7 @@
               },
               {
                 "name": "kind",
-                "type": 152,
+                "type": 153,
                 "optional": false
               },
               {
@@ -16120,12 +16142,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 87,
+                "type": 90,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 136,
+                "type": 137,
                 "optional": false
               }
             ],
@@ -16136,12 +16158,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 87,
+                "type": 90,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 138,
+                "type": 139,
                 "optional": false
               }
             ],
@@ -16152,12 +16174,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 87,
+                "type": 90,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 140,
+                "type": 141,
                 "optional": false
               }
             ],
@@ -16168,12 +16190,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 87,
+                "type": 90,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 142,
+                "type": 143,
                 "optional": false
               }
             ],
@@ -16184,12 +16206,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 87,
+                "type": 90,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 144,
+                "type": 145,
                 "optional": false
               }
             ],
@@ -16200,12 +16222,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 87,
+                "type": 90,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 146,
+                "type": 147,
                 "optional": false
               }
             ],
@@ -16216,12 +16238,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 87,
+                "type": 90,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 148,
+                "type": 149,
                 "optional": false
               }
             ],
@@ -16232,12 +16254,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 87,
+                "type": 90,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 150,
+                "type": 151,
                 "optional": false
               }
             ],
@@ -16248,12 +16270,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 87,
+                "type": 90,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 152,
+                "type": 153,
                 "optional": false
               }
             ],
@@ -16264,7 +16286,7 @@
             "properties": [
               {
                 "name": "form",
-                "type": 87,
+                "type": 90,
                 "optional": false
               },
               {
@@ -16280,7 +16302,7 @@
             "properties": [
               {
                 "name": "form",
-                "type": 87,
+                "type": 90,
                 "optional": false
               },
               {
@@ -16296,7 +16318,7 @@
             "properties": [
               {
                 "name": "form",
-                "type": 87,
+                "type": 90,
                 "optional": false
               },
               {
@@ -16312,7 +16334,7 @@
             "properties": [
               {
                 "name": "form",
-                "type": 87,
+                "type": 90,
                 "optional": false
               },
               {
@@ -16328,12 +16350,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 117,
+                "type": 118,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 136,
+                "type": 137,
                 "optional": false
               }
             ],
@@ -16344,12 +16366,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 117,
+                "type": 118,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 138,
+                "type": 139,
                 "optional": false
               }
             ],
@@ -16360,12 +16382,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 117,
+                "type": 118,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 140,
+                "type": 141,
                 "optional": false
               }
             ],
@@ -16376,12 +16398,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 117,
+                "type": 118,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 142,
+                "type": 143,
                 "optional": false
               }
             ],
@@ -16392,12 +16414,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 117,
+                "type": 118,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 144,
+                "type": 145,
                 "optional": false
               }
             ],
@@ -16408,12 +16430,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 117,
+                "type": 118,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 146,
+                "type": 147,
                 "optional": false
               }
             ],
@@ -16424,12 +16446,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 117,
+                "type": 118,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 148,
+                "type": 149,
                 "optional": false
               }
             ],
@@ -16440,12 +16462,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 117,
+                "type": 118,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 150,
+                "type": 151,
                 "optional": false
               }
             ],
@@ -16456,12 +16478,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 117,
+                "type": 118,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 152,
+                "type": 153,
                 "optional": false
               }
             ],
@@ -16472,7 +16494,7 @@
             "properties": [
               {
                 "name": "form",
-                "type": 117,
+                "type": 118,
                 "optional": false
               },
               {
@@ -16488,7 +16510,7 @@
             "properties": [
               {
                 "name": "form",
-                "type": 117,
+                "type": 118,
                 "optional": false
               },
               {
@@ -16504,7 +16526,7 @@
             "properties": [
               {
                 "name": "form",
-                "type": 117,
+                "type": 118,
                 "optional": false
               },
               {
@@ -16520,12 +16542,12 @@
             "properties": [
               {
                 "name": "kind",
-                "type": 203,
+                "type": 204,
                 "optional": false
               },
               {
                 "name": "trust",
-                "type": 204,
+                "type": 84,
                 "optional": false
               }
             ],
@@ -16536,18 +16558,11 @@
             "value": "memory-recall"
           },
           {
-            "kind": "union",
-            "types": [
-              107,
-              108
-            ]
-          },
-          {
             "kind": "object",
             "properties": [
               {
                 "name": "form",
-                "type": 117,
+                "type": 118,
                 "optional": false
               },
               {
@@ -16563,12 +16578,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 129,
+                "type": 130,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 136,
+                "type": 137,
                 "optional": false
               }
             ],
@@ -16579,12 +16594,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 129,
+                "type": 130,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 138,
+                "type": 139,
                 "optional": false
               }
             ],
@@ -16595,12 +16610,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 129,
+                "type": 130,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 140,
+                "type": 141,
                 "optional": false
               }
             ],
@@ -16611,12 +16626,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 129,
+                "type": 130,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 142,
+                "type": 143,
                 "optional": false
               }
             ],
@@ -16627,12 +16642,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 129,
+                "type": 130,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 144,
+                "type": 145,
                 "optional": false
               }
             ],
@@ -16643,12 +16658,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 129,
+                "type": 130,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 146,
+                "type": 147,
                 "optional": false
               }
             ],
@@ -16659,12 +16674,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 129,
+                "type": 130,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 148,
+                "type": 149,
                 "optional": false
               }
             ],
@@ -16675,12 +16690,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 129,
+                "type": 130,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 150,
+                "type": 151,
                 "optional": false
               }
             ],
@@ -16706,12 +16721,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 129,
+                "type": 130,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 152,
+                "type": 153,
                 "optional": false
               }
             ],
@@ -16722,7 +16737,7 @@
             "properties": [
               {
                 "name": "form",
-                "type": 129,
+                "type": 130,
                 "optional": false
               },
               {
@@ -16738,7 +16753,7 @@
             "properties": [
               {
                 "name": "form",
-                "type": 129,
+                "type": 130,
                 "optional": false
               },
               {
@@ -16754,7 +16769,7 @@
             "properties": [
               {
                 "name": "form",
-                "type": 129,
+                "type": 130,
                 "optional": false
               },
               {
@@ -16770,7 +16785,7 @@
             "properties": [
               {
                 "name": "form",
-                "type": 129,
+                "type": 130,
                 "optional": false
               },
               {
@@ -16791,7 +16806,7 @@
               },
               {
                 "name": "kind",
-                "type": 136,
+                "type": 137,
                 "optional": false
               }
             ],
@@ -16807,7 +16822,7 @@
               },
               {
                 "name": "kind",
-                "type": 138,
+                "type": 139,
                 "optional": false
               }
             ],
@@ -16818,7 +16833,7 @@
             "properties": [
               {
                 "name": "kind",
-                "type": 136,
+                "type": 137,
                 "optional": false
               }
             ],
@@ -16829,7 +16844,7 @@
             "properties": [
               {
                 "name": "kind",
-                "type": 138,
+                "type": 139,
                 "optional": false
               }
             ],
@@ -16840,7 +16855,7 @@
             "properties": [
               {
                 "name": "kind",
-                "type": 140,
+                "type": 141,
                 "optional": false
               }
             ],
@@ -16856,7 +16871,7 @@
               },
               {
                 "name": "kind",
-                "type": 140,
+                "type": 141,
                 "optional": false
               }
             ],
@@ -16867,7 +16882,7 @@
             "properties": [
               {
                 "name": "kind",
-                "type": 142,
+                "type": 143,
                 "optional": false
               }
             ],
@@ -16878,7 +16893,7 @@
             "properties": [
               {
                 "name": "kind",
-                "type": 144,
+                "type": 145,
                 "optional": false
               }
             ],
@@ -16904,7 +16919,7 @@
             "properties": [
               {
                 "name": "kind",
-                "type": 146,
+                "type": 147,
                 "optional": false
               }
             ],
@@ -16995,7 +17010,7 @@
             "properties": [
               {
                 "name": "kind",
-                "type": 148,
+                "type": 149,
                 "optional": false
               }
             ],
@@ -17006,7 +17021,7 @@
             "properties": [
               {
                 "name": "kind",
-                "type": 150,
+                "type": 151,
                 "optional": false
               }
             ],
@@ -17022,7 +17037,7 @@
               },
               {
                 "name": "kind",
-                "type": 142,
+                "type": 143,
                 "optional": false
               }
             ],
@@ -17048,7 +17063,7 @@
             "properties": [
               {
                 "name": "kind",
-                "type": 152,
+                "type": 153,
                 "optional": false
               }
             ],
@@ -17174,7 +17189,7 @@
               },
               {
                 "name": "kind",
-                "type": 144,
+                "type": 145,
                 "optional": false
               }
             ],
@@ -17190,7 +17205,7 @@
               },
               {
                 "name": "kind",
-                "type": 146,
+                "type": 147,
                 "optional": false
               }
             ],
@@ -17206,7 +17221,7 @@
               },
               {
                 "name": "kind",
-                "type": 148,
+                "type": 149,
                 "optional": false
               }
             ],
@@ -17222,7 +17237,7 @@
               },
               {
                 "name": "kind",
-                "type": 150,
+                "type": 151,
                 "optional": false
               }
             ],
@@ -17238,7 +17253,7 @@
               },
               {
                 "name": "kind",
-                "type": 152,
+                "type": 153,
                 "optional": false
               }
             ],
@@ -22407,7 +22422,7 @@
       "kind": "event",
       "event": "user/message",
       "surface": true,
-      "digest": "d8582649301a37bced04da15e560ff29130a954c71bada12ac1ef20cc87716c1",
+      "digest": "f9363e884c52065f8a6344959bab959ed9f3056d7cc571df10f9ba0e18c679d4",
       "schema": {
         "root": 0,
         "nodes": [
@@ -22804,16 +22819,16 @@
               53,
               60,
               68,
-              70,
-              72,
-              86,
-              92,
-              100,
-              103,
-              105,
-              107,
-              109,
-              111,
+              73,
+              75,
+              89,
+              93,
+              101,
+              104,
+              106,
+              108,
+              110,
+              112,
               114,
               116,
               118,
@@ -23372,6 +23387,11 @@
                 "name": "threadId",
                 "type": 5,
                 "optional": false
+              },
+              {
+                "name": "trust",
+                "type": 70,
+                "optional": true
               }
             ],
             "indices": []
@@ -23379,6 +23399,21 @@
           {
             "kind": "literal",
             "value": "bus_envelope"
+          },
+          {
+            "kind": "union",
+            "types": [
+              71,
+              72
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "untrusted"
+          },
+          {
+            "kind": "literal",
+            "value": "internal"
           },
           {
             "kind": "object",
@@ -23390,7 +23425,7 @@
               },
               {
                 "name": "kind",
-                "type": 71,
+                "type": 74,
                 "optional": false
               },
               {
@@ -23415,17 +23450,17 @@
               },
               {
                 "name": "form",
-                "type": 73,
+                "type": 76,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 74,
+                "type": 77,
                 "optional": false
               },
               {
                 "name": "phase",
-                "type": 75,
+                "type": 78,
                 "optional": false
               },
               {
@@ -23450,7 +23485,7 @@
               },
               {
                 "name": "stage",
-                "type": 83,
+                "type": 86,
                 "optional": false
               },
               {
@@ -23477,13 +23512,13 @@
           {
             "kind": "union",
             "types": [
-              76,
-              77,
-              78,
               79,
               80,
               81,
-              82
+              82,
+              83,
+              84,
+              85
             ]
           },
           {
@@ -23517,8 +23552,8 @@
           {
             "kind": "union",
             "types": [
-              84,
-              85
+              87,
+              88
             ]
           },
           {
@@ -23544,7 +23579,7 @@
               },
               {
                 "name": "kind",
-                "type": 87,
+                "type": 90,
                 "optional": false
               },
               {
@@ -23554,7 +23589,7 @@
               },
               {
                 "name": "trust",
-                "type": 88,
+                "type": 91,
                 "optional": true
               }
             ],
@@ -23567,22 +23602,14 @@
           {
             "kind": "union",
             "types": [
-              89,
-              90,
-              91
+              71,
+              72,
+              92
             ]
           },
           {
             "kind": "literal",
-            "value": "untrusted"
-          },
-          {
-            "kind": "literal",
             "value": "verified"
-          },
-          {
-            "kind": "literal",
-            "value": "internal"
           },
           {
             "kind": "object",
@@ -23599,7 +23626,7 @@
               },
               {
                 "name": "changes",
-                "type": 93,
+                "type": 94,
                 "optional": false
               },
               {
@@ -23609,7 +23636,7 @@
               },
               {
                 "name": "kind",
-                "type": 99,
+                "type": 100,
                 "optional": false
               }
             ],
@@ -23617,14 +23644,14 @@
           },
           {
             "kind": "array",
-            "element": 94
+            "element": 95
           },
           {
             "kind": "object",
             "properties": [
               {
                 "name": "action",
-                "type": 95,
+                "type": 96,
                 "optional": false
               },
               {
@@ -23648,9 +23675,9 @@
           {
             "kind": "union",
             "types": [
-              96,
               97,
-              98
+              98,
+              99
             ]
           },
           {
@@ -23679,12 +23706,12 @@
               },
               {
                 "name": "kind",
-                "type": 101,
+                "type": 102,
                 "optional": false
               },
               {
                 "name": "outcome",
-                "type": 102,
+                "type": 103,
                 "optional": false
               }
             ],
@@ -23708,7 +23735,7 @@
               },
               {
                 "name": "kind",
-                "type": 104,
+                "type": 105,
                 "optional": false
               }
             ],
@@ -23728,7 +23755,7 @@
               },
               {
                 "name": "kind",
-                "type": 106,
+                "type": 107,
                 "optional": false
               },
               {
@@ -23753,7 +23780,7 @@
               },
               {
                 "name": "kind",
-                "type": 108,
+                "type": 109,
                 "optional": false
               },
               {
@@ -23778,7 +23805,7 @@
               },
               {
                 "name": "kind",
-                "type": 110,
+                "type": 111,
                 "optional": false
               },
               {
@@ -23798,12 +23825,12 @@
             "properties": [
               {
                 "name": "kind",
-                "type": 112,
+                "type": 113,
                 "optional": false
               },
               {
                 "name": "trust",
-                "type": 113,
+                "type": 70,
                 "optional": false
               }
             ],
@@ -23812,13 +23839,6 @@
           {
             "kind": "literal",
             "value": "memory-recall"
-          },
-          {
-            "kind": "union",
-            "types": [
-              89,
-              91
-            ]
           },
           {
             "kind": "object",
@@ -24065,7 +24085,7 @@
             "properties": [
               {
                 "name": "form",
-                "type": 73,
+                "type": 76,
                 "optional": false
               },
               {
@@ -24124,12 +24144,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 73,
+                "type": 76,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 71,
+                "type": 74,
                 "optional": false
               },
               {
@@ -24145,12 +24165,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 73,
+                "type": 76,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 106,
+                "type": 107,
                 "optional": false
               },
               {
@@ -24166,12 +24186,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 73,
+                "type": 76,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 108,
+                "type": 109,
                 "optional": false
               },
               {
@@ -24187,12 +24207,12 @@
             "properties": [
               {
                 "name": "form",
-                "type": 73,
+                "type": 76,
                 "optional": false
               },
               {
                 "name": "kind",
-                "type": 110,
+                "type": 111,
                 "optional": false
               },
               {
@@ -24208,7 +24228,7 @@
             "properties": [
               {
                 "name": "form",
-                "type": 73,
+                "type": 76,
                 "optional": false
               },
               {
@@ -24229,7 +24249,7 @@
             "properties": [
               {
                 "name": "form",
-                "type": 73,
+                "type": 76,
                 "optional": false
               },
               {
@@ -24250,7 +24270,7 @@
             "properties": [
               {
                 "name": "form",
-                "type": 73,
+                "type": 76,
                 "optional": false
               },
               {
@@ -24271,7 +24291,7 @@
             "properties": [
               {
                 "name": "kind",
-                "type": 71,
+                "type": 74,
                 "optional": false
               }
             ],
@@ -24282,7 +24302,7 @@
             "properties": [
               {
                 "name": "form",
-                "type": 73,
+                "type": 76,
                 "optional": false
               },
               {
@@ -24303,7 +24323,7 @@
             "properties": [
               {
                 "name": "form",
-                "type": 73,
+                "type": 76,
                 "optional": false
               },
               {
@@ -24324,7 +24344,7 @@
             "properties": [
               {
                 "name": "form",
-                "type": 73,
+                "type": 76,
                 "optional": false
               },
               {
@@ -24345,7 +24365,7 @@
             "properties": [
               {
                 "name": "form",
-                "type": 73,
+                "type": 76,
                 "optional": false
               },
               {
@@ -24366,7 +24386,7 @@
             "properties": [
               {
                 "name": "form",
-                "type": 73,
+                "type": 76,
                 "optional": false
               },
               {
@@ -24387,7 +24407,7 @@
             "properties": [
               {
                 "name": "form",
-                "type": 73,
+                "type": 76,
                 "optional": false
               },
               {
@@ -24413,7 +24433,7 @@
               },
               {
                 "name": "kind",
-                "type": 71,
+                "type": 74,
                 "optional": false
               }
             ],
@@ -24429,7 +24449,7 @@
               },
               {
                 "name": "kind",
-                "type": 106,
+                "type": 107,
                 "optional": false
               }
             ],
@@ -24445,7 +24465,7 @@
               },
               {
                 "name": "kind",
-                "type": 108,
+                "type": 109,
                 "optional": false
               }
             ],
@@ -24456,7 +24476,7 @@
             "properties": [
               {
                 "name": "kind",
-                "type": 106,
+                "type": 107,
                 "optional": false
               }
             ],
@@ -24472,7 +24492,7 @@
               },
               {
                 "name": "kind",
-                "type": 110,
+                "type": 111,
                 "optional": false
               }
             ],
@@ -24595,7 +24615,7 @@
             "properties": [
               {
                 "name": "kind",
-                "type": 108,
+                "type": 109,
                 "optional": false
               }
             ],
@@ -24643,7 +24663,7 @@
               },
               {
                 "name": "kind",
-                "type": 71,
+                "type": 74,
                 "optional": false
               }
             ],
@@ -24659,7 +24679,7 @@
               },
               {
                 "name": "kind",
-                "type": 106,
+                "type": 107,
                 "optional": false
               }
             ],
@@ -24675,7 +24695,7 @@
               },
               {
                 "name": "kind",
-                "type": 108,
+                "type": 109,
                 "optional": false
               }
             ],
@@ -24691,7 +24711,7 @@
               },
               {
                 "name": "kind",
-                "type": 110,
+                "type": 111,
                 "optional": false
               }
             ],
@@ -24750,7 +24770,7 @@
             "properties": [
               {
                 "name": "kind",
-                "type": 110,
+                "type": 111,
                 "optional": false
               }
             ],
@@ -24862,7 +24882,7 @@
               },
               {
                 "name": "kind",
-                "type": 71,
+                "type": 74,
                 "optional": false
               }
             ],
@@ -24878,7 +24898,7 @@
               },
               {
                 "name": "kind",
-                "type": 106,
+                "type": 107,
                 "optional": false
               }
             ],
@@ -24894,7 +24914,7 @@
               },
               {
                 "name": "kind",
-                "type": 108,
+                "type": 109,
                 "optional": false
               }
             ],
@@ -24935,7 +24955,7 @@
               },
               {
                 "name": "kind",
-                "type": 110,
+                "type": 111,
                 "optional": false
               }
             ],
@@ -25095,7 +25115,7 @@
               },
               {
                 "name": "kind",
-                "type": 71,
+                "type": 74,
                 "optional": false
               }
             ],
@@ -25111,7 +25131,7 @@
               },
               {
                 "name": "kind",
-                "type": 106,
+                "type": 107,
                 "optional": false
               }
             ],
@@ -25127,7 +25147,7 @@
               },
               {
                 "name": "kind",
-                "type": 108,
+                "type": 109,
                 "optional": false
               }
             ],
@@ -25143,7 +25163,7 @@
               },
               {
                 "name": "kind",
-                "type": 110,
+                "type": 111,
                 "optional": false
               }
             ],
@@ -25512,7 +25532,7 @@
               },
               {
                 "name": "form",
-                "type": 73,
+                "type": 76,
                 "optional": false
               },
               {
@@ -25821,7 +25841,7 @@
               },
               {
                 "name": "op",
-                "type": 97,
+                "type": 98,
                 "optional": false
               },
               {
@@ -26994,6 +27014,15 @@
       "sources": []
     },
     {
+      "digest": "161f6b5a426d1428fcc265707b5f2d78819916397615abf5f2734d7a8fde4ccc",
+      "names": [
+        "packages/llm/llm/src/message.ts#DeveloperMessage"
+      ],
+      "sources": [
+        "packages/llm/llm/src/message.ts:159"
+      ]
+    },
+    {
       "digest": "16d0507cb94b4cfc84a87446b1ba7652d6ec1d65ee1684789e747e30d542800e",
       "names": [],
       "sources": []
@@ -27186,11 +27215,6 @@
       "sources": []
     },
     {
-      "digest": "1e4984944cc1a8d1bdb482f948cb1c852be9913f6e9a4ec4c0fd6dcf9bb294d8",
-      "names": [],
-      "sources": []
-    },
-    {
       "digest": "1e709346005826eb81809eeb76a3f713cf13ad6c5cec75146d07020ab9adc938",
       "names": [],
       "sources": []
@@ -27241,6 +27265,15 @@
       "digest": "1fdad624334d354820dfb3a26e28d0bc9fc1b62a33f87bab63f715b3f4391bfd",
       "names": [],
       "sources": []
+    },
+    {
+      "digest": "1fffa662c4833e75f5ed99ecfa2a6f130303d325e5a8215fcf9c07caa7bf6b41",
+      "names": [
+        "packages/llm/llm/src/message.ts#Message"
+      ],
+      "sources": [
+        "packages/llm/llm/src/message.ts:198"
+      ]
     },
     {
       "digest": "20a57544bbf204dacd1ae6beb2ab29444365c3c869f2afdf489dcdcbc3d9c8c5",
@@ -27572,6 +27605,15 @@
       ]
     },
     {
+      "digest": "32d58953e28b7583860d161fb1c6615aa8ebd29bd2a4512747262964bf80f00a",
+      "names": [
+        "packages/llm/llm/src/message.ts#MessageSource"
+      ],
+      "sources": [
+        "packages/llm/llm/src/message.ts:138"
+      ]
+    },
+    {
       "digest": "3305a4bb6b6c29b482ba91d59c60b47e8f98282d3dacc8c29e4a4c2712209bdd",
       "names": [],
       "sources": []
@@ -27632,6 +27674,15 @@
       "digest": "3588653bd27fa0bb77dc053cc2d1b8c4fc27574cf123c4c1d9afe25904e88b6f",
       "names": [],
       "sources": []
+    },
+    {
+      "digest": "363953ad6db2f1ea2057e06d56b8960c3dc8c820bc299cf93ead7a508fee73cc",
+      "names": [
+        "packages/session/session-title-llm/src/index.ts#SessionTitleLlmRequestEventData"
+      ],
+      "sources": [
+        "packages/session/session-title-llm/src/index.ts:37"
+      ]
     },
     {
       "digest": "36928de08cf25028d590e64280e9c4c28fc614f0099e677dbf8101522e102348",
@@ -27695,11 +27746,6 @@
       "sources": []
     },
     {
-      "digest": "38fe66dae877d8b8dc289ff5dc75bf54f4083a733aa4b8fdd880b458b35cd4f5",
-      "names": [],
-      "sources": []
-    },
-    {
       "digest": "390eed1028aba02774f14408647acec10ec5516e97d4f15ecde2b9989d5a69f2",
       "names": [
         "packages/feedback/message-feedback/src/types.ts#MessageFeedbackRating"
@@ -27755,16 +27801,14 @@
       "sources": []
     },
     {
-      "digest": "3bc287e765d58dc3a22672a0495a6cfd561220dd38fbaecef80aa95b96caed79",
+      "digest": "3bb4be3d15d6607a27e23bff6d3027a85a113c8d658fd5009e54577104f08287",
       "names": [],
       "sources": []
     },
     {
-      "digest": "3bca35d1e0f32908d64e11af14710d2e9a2f29a8a529a20d75e2f635cef6f6cf",
+      "digest": "3bc287e765d58dc3a22672a0495a6cfd561220dd38fbaecef80aa95b96caed79",
       "names": [],
-      "sources": [
-        "packages/experimental/agent-bus/src/frame.ts:15"
-      ]
+      "sources": []
     },
     {
       "digest": "3bd652ebfa8726b3ce3937a4f1bd2759e02f86b3a08a20f9e41a8513656fbc5f",
@@ -28126,6 +28170,15 @@
       ]
     },
     {
+      "digest": "4d3df064c20f9c844dd75db9a0eefa74d9b29afe0377e6188d27d36ac81faafb",
+      "names": [
+        "packages/llm/llm/src/message.ts#UserMessage"
+      ],
+      "sources": [
+        "packages/llm/llm/src/message.ts:164"
+      ]
+    },
+    {
       "digest": "4e011753f8263f436efaabfbb3b4db53a98fc55342c5ded2daf7208b217be159",
       "names": [],
       "sources": []
@@ -28318,11 +28371,6 @@
       "sources": []
     },
     {
-      "digest": "5b1eb4d922d0bc9b5baefe00236d654abacee427c065ecdd944f2d3f4fe37d4c",
-      "names": [],
-      "sources": []
-    },
-    {
       "digest": "5b232a9b9bfcc0fc6794dab7865bcf203a65785c5de5aa647a51228bff628413",
       "names": [],
       "sources": []
@@ -28390,9 +28438,11 @@
       "sources": []
     },
     {
-      "digest": "5dce1cb97141f3b56b33a9a297ea0caa50b2073b2c2575e68fa433baae968adb",
+      "digest": "5dc81cb864a3546cbe6df0d4972d0e9cb0bdea7ac4dda8557081d8af817f2005",
       "names": [],
-      "sources": []
+      "sources": [
+        "packages/core/session/src/types.ts:324"
+      ]
     },
     {
       "digest": "5dd766ccd1702a1142ad8b4bd44f2242f8e8a6752669ad3de0a5d224329b1438",
@@ -28808,6 +28858,11 @@
       "sources": []
     },
     {
+      "digest": "7612469b87e0ee66a39fbf41702aa90971b2b65d521d472a440cb1693b129fab",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "7624ca28c61ca0eaa4f015140f3cea6e0c16cce2f2960fab5f531203d253903e",
       "names": [],
       "sources": []
@@ -28819,6 +28874,11 @@
     },
     {
       "digest": "76632533f67879dcb346fcae640540dbc89b2472b0bce88c59f7e48fc5c0e668",
+      "names": [],
+      "sources": []
+    },
+    {
+      "digest": "7844d1d1e9957f811c68a22b509fd2e92bf92ada03e38d406ed555810f4cf03a",
       "names": [],
       "sources": []
     },
@@ -29112,15 +29172,6 @@
       ]
     },
     {
-      "digest": "86fcb0c65d41ca2a42e26f6bd178d3bd0ef92c2735ec4733a0fe842713799377",
-      "names": [
-        "packages/llm/llm/src/message.ts#MessageSource"
-      ],
-      "sources": [
-        "packages/llm/llm/src/message.ts:138"
-      ]
-    },
-    {
       "digest": "871bfd6f7bb91061246768d3377f3fd58d6b8ea7c31f44c714ae7ab215650d62",
       "names": [],
       "sources": []
@@ -29304,20 +29355,6 @@
       "sources": []
     },
     {
-      "digest": "94689ef2cf845b1e4c9dab6c1bd5c4b43133890a0973f62186d7fcfa5572b883",
-      "names": [
-        "packages/llm/llm/src/message.ts#DeveloperMessage"
-      ],
-      "sources": [
-        "packages/llm/llm/src/message.ts:159"
-      ]
-    },
-    {
-      "digest": "9476851cda8d58a0b794e2c3737d1f17c6cf872bbf1c8a37600273ca985147fc",
-      "names": [],
-      "sources": []
-    },
-    {
       "digest": "94c56aeb1564ad735eb773d88636b40761d063efa1610f1308004d32923f5378",
       "names": [],
       "sources": []
@@ -29395,6 +29432,13 @@
       "digest": "998f22585a5d73ec005365e203f07fc3b3a029e82323fdda3fd7f13b0a9639d0",
       "names": [],
       "sources": []
+    },
+    {
+      "digest": "99aa461fc46403f4943bae9aa40bbbf5e668c4307edd475e2ff0c9d900c080c4",
+      "names": [],
+      "sources": [
+        "packages/experimental/agent-bus/src/frame.ts:15"
+      ]
     },
     {
       "digest": "99e7e7d7fed55ae6a3a648b35192f16ab1248ddcb0179a0e275128ac1487d7c7",
@@ -29934,6 +29978,11 @@
       "sources": []
     },
     {
+      "digest": "b4ef921993a029c468d732ce4411f1a0535605ad8bd3674e162b5e5f85508203",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "b4f1d75f37d462ce901440ec56836079d21b4fad4359e8dd4ee16a270307b400",
       "names": [],
       "sources": []
@@ -30058,13 +30107,6 @@
       ],
       "sources": [
         "packages/deliverables/tool-present/src/types.ts:5"
-      ]
-    },
-    {
-      "digest": "b90f52bf4f12621199f0133abdb3af32306e7d3ba58cf4975a331bd52fade340",
-      "names": [],
-      "sources": [
-        "packages/core/session/src/types.ts:324"
       ]
     },
     {
@@ -30310,6 +30352,13 @@
       ]
     },
     {
+      "digest": "cac5a4951bd3982b3ab94d6fef6cd7801d59386dd1665e99d075afc16bd6e521",
+      "names": [],
+      "sources": [
+        "packages/core/agent/src/types.ts:96"
+      ]
+    },
+    {
       "digest": "cb1c8959e1726f82f9a3d2ef2bc90bf8c451a98fd56175e956022124c770c818",
       "names": [],
       "sources": []
@@ -30460,11 +30509,6 @@
       "sources": []
     },
     {
-      "digest": "d8582649301a37bced04da15e560ff29130a954c71bada12ac1ef20cc87716c1",
-      "names": [],
-      "sources": []
-    },
-    {
       "digest": "d9196086e41e4dd5c2ce87f5c25529c8112a1731d258cf0728747d41a9ee3241",
       "names": [],
       "sources": []
@@ -30530,15 +30574,6 @@
       "digest": "dbdafceb9a900183cccc80596498d386f3bf7bddead2b8cfde68453aa4739edc",
       "names": [],
       "sources": []
-    },
-    {
-      "digest": "dc2d8fd69a9cdd23cc600a8af56dc5bf19bd9ccf61c8085fd8a77e30c964a0f9",
-      "names": [
-        "packages/session/session-title-llm/src/index.ts#SessionTitleLlmRequestEventData"
-      ],
-      "sources": [
-        "packages/session/session-title-llm/src/index.ts:37"
-      ]
     },
     {
       "digest": "dd16e743389c88399a70157970988f7a271b693c5b9314febb94c566bdcfb734",
@@ -30695,6 +30730,11 @@
       "sources": []
     },
     {
+      "digest": "e70d335c2019175ed3fb2c25ea7bcde69dd583ae532209d74abe59060f6d7420",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "e72269f931559e901e5e8fe1cfcbd0669fb795f43cc038ff39fba62f60403c33",
       "names": [],
       "sources": [
@@ -30836,13 +30876,6 @@
       ]
     },
     {
-      "digest": "f02ed2665f76f7bbc2ad7b8645218073ee5e3fba4898c5d816c4e0a817351ef9",
-      "names": [],
-      "sources": [
-        "packages/core/agent/src/types.ts:96"
-      ]
-    },
-    {
       "digest": "f05fb85e715af4ab4de0b6ba111166dd0435bd8bb74a0fa0f32b9d174113fc7c",
       "names": [],
       "sources": []
@@ -30854,15 +30887,6 @@
       ],
       "sources": [
         "packages/api/session-controller/src/types.ts:105"
-      ]
-    },
-    {
-      "digest": "f1569810d4347d0b204eaf225b9d8e4c39c4d69ec2b7299d8f873d98c4b0a95f",
-      "names": [
-        "packages/llm/llm/src/message.ts#UserMessage"
-      ],
-      "sources": [
-        "packages/llm/llm/src/message.ts:164"
       ]
     },
     {
@@ -31029,6 +31053,11 @@
       ]
     },
     {
+      "digest": "f9363e884c52065f8a6344959bab959ed9f3056d7cc571df10f9ba0e18c679d4",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "f97f47b0eb87905ed77cc27c5e4ed75ef805cb372c98905253709de1aab9b63c",
       "names": [],
       "sources": []
@@ -31094,15 +31123,6 @@
       "digest": "fc351843b8ecbd05d739c4ca4fcd4bc7cfad6c0beacbbd48389959bb1bf06cf3",
       "names": [],
       "sources": []
-    },
-    {
-      "digest": "fc8b6f4671b8334c0ce1dbd73af50fe64261e1c7dc84d0959cad148f7044915e",
-      "names": [
-        "packages/llm/llm/src/message.ts#Message"
-      ],
-      "sources": [
-        "packages/llm/llm/src/message.ts:198"
-      ]
     },
     {
       "digest": "fcf427290c6213c2a7feb57492d832ce324f5b9737a759f424dab69e6bd101a0",

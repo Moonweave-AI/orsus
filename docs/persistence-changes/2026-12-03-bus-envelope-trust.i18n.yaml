@@ -1,0 +1,28 @@
+# Bilingual-pair consistency record for 2026-12-03-bus-envelope-trust.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/persistence-changes/2026-12-03-bus-envelope-trust.md
+/:
+  en: 3d5a424ae7d7e46b
+  zh: c22a8e4a62d8cc1a
+/2026-12-03-bus-envelope-trust:
+  en: 8e078c9436f33843
+  zh: 7a102b18b12d3326
+/2026-12-03-bus-envelope-trust/summary:
+  en: 4e8217b91f730890
+  zh: ba112b99befc0d4c
+/2026-12-03-bus-envelope-trust/table-of-contents:
+  en: 6cf314a069ceb451
+  zh: 9adff678e9ecab3b
+/2026-12-03-bus-envelope-trust/declaration:
+  en: 6907136f28e48c90
+  zh: 02f8298485f3d8e7
+/2026-12-03-bus-envelope-trust/compatibility:
+  en: 7f5e3298c8065358
+  zh: 21451fb70e51c494
+/2026-12-03-bus-envelope-trust/verification:
+  en: 84fc4670ce4adbc4
+  zh: 4b1ad870957326ff
+/2026-12-03-bus-envelope-trust/dev-note:
+  en: b75c8458928b72b9
+  zh: 003ba4e17b4b5269

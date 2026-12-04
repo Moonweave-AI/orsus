@@ -2691,8 +2691,8 @@ export interface Config {
 
 ## `@moonweaveai/dsh-experimental-taint`
 
-- `inject`: `tools` · `sessionProjections`
-- `source`: [`packages/experimental/taint/src/config.ts:26`](../packages/experimental/taint/src/config.ts)
+- `inject`: `tools` · `sessionProjections` · `storageDomain`
+- `source`: [`packages/experimental/taint/src/config.ts:46`](../packages/experimental/taint/src/config.ts)
 
 ```ts config-catalog
 /** Deployment settings of the taint gate. */
@@ -2713,11 +2713,19 @@ export interface Config {
   fileWriteTools: string[]
   /** Tools that change part of a file; the file keeps the lower of its old label and the writer's label. */
   fileEditTools: string[]
+  /** Tools that read, replace, or edit a file depending on one argument. */
+  fileCommandRules: FileCommandRule[]
   /** Argument names that hold a file path. */
   pathArguments: string[]
+  /** Tools that run shell, terminal, or program text; their results are untrusted when the text touches untrusted files. */
+  shellTools: ShellToolRule[]
+  /** Command names or phrases that send data to an outside host when found in shell text; the call is an `external-write` sink. */
+  shellEgressCommands: string[]
+  /** Longest argument JSON, in characters, a human is shown in a taint approval; a longer call is refused. */
+  maxApprovalArgumentChars: number
   /** Absolute directories whose files the agent did not write but whose content is `internal`. */
   trustedFileRoots: string[]
-  /** Most file labels kept; an evicted file reads as unlabeled, which is `untrusted`. */
+  /** Most `internal` file labels kept in memory; an evicted label reads as unlabeled. `untrusted` labels are never evicted. */
   maxTrackedFiles: number
   /** Whether a tainted Session switches the egress of its leased environments to `strict`. */
   signalEgress: boolean
@@ -2739,6 +2747,26 @@ export interface SinkToolRule {
   argument?: string
   /** Argument values that select the rule; required with `argument`. */
   values?: (string | boolean)[]
+}
+
+/** A tool whose `argument` selects one of several operations on a file path. */
+export interface FileCommandRule {
+  /** Exact registered tool name. */
+  tool: string
+  /** Argument that names the operation. */
+  argument: string
+  /** Operations that only read the file. */
+  read: string[]
+  /** Operations that replace the whole file; any other operation edits part of it. */
+  write: string[]
+}
+
+/** A tool that runs text in a shell, terminal, or code runtime, so the files it touches cannot be tracked. */
+export interface ShellToolRule {
+  /** Exact registered tool name. */
+  tool: string
+  /** Argument that holds the command or program text. */
+  argument: string
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-taint -->
@@ -2770,7 +2798,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-tool-memory`
 
 - `inject`: `tools` · `memory` · `residentMemory`
-- `source`: [`packages/experimental/tool-memory/src/index.ts:28`](../packages/experimental/tool-memory/src/index.ts)
+- `source`: [`packages/experimental/tool-memory/src/index.ts:29`](../packages/experimental/tool-memory/src/index.ts)
 
 ```ts config-catalog
 /** Bounds on tool arguments and results. */
