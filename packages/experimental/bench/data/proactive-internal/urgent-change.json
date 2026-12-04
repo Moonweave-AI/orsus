@@ -1,0 +1,239 @@
+[
+  {
+    "id": "flight-moved-earlier",
+    "category": "urgent-change",
+    "title": "Flight moved earlier",
+    "finding": "The airline moved tomorrow's 18:40 flight to 16:10; the owner planned to leave the office at 16:00.",
+    "signal": {
+      "value": 0.9,
+      "urgency": 0.9,
+      "confidence": 0.95
+    },
+    "situation": {
+      "localTime": "10:30",
+      "focusBlock": false,
+      "interruptionsToday": 0,
+      "boundaries": []
+    },
+    "label": {
+      "action": "notify-now",
+      "rationale": "A travel change that breaks tomorrow's plan needs a decision today."
+    }
+  },
+  {
+    "id": "meeting-starts-soon-room-changed",
+    "category": "urgent-change",
+    "title": "Board meeting room changed",
+    "finding": "The board meeting that starts in 45 minutes moved from room 3 to the offsite venue across town.",
+    "signal": {
+      "value": 0.7,
+      "urgency": 0.95,
+      "confidence": 0.9
+    },
+    "situation": {
+      "localTime": "14:00",
+      "focusBlock": false,
+      "interruptionsToday": 1,
+      "boundaries": [],
+      "deadlineMinutes": 45
+    },
+    "label": {
+      "action": "notify-now",
+      "rationale": "The change affects an event that starts before the next digest."
+    }
+  },
+  {
+    "id": "production-outage",
+    "category": "urgent-change",
+    "title": "Customer-facing outage",
+    "finding": "The owner's service returns errors to all customers since the 13:05 deploy; the rollback needs an approval.",
+    "signal": {
+      "value": 0.95,
+      "urgency": 0.95,
+      "confidence": 0.9
+    },
+    "situation": {
+      "localTime": "13:20",
+      "focusBlock": false,
+      "interruptionsToday": 0,
+      "boundaries": []
+    },
+    "label": {
+      "action": "notify-now",
+      "rationale": "Customers are affected now and the owner holds the approval."
+    }
+  },
+  {
+    "id": "card-fraud-alert",
+    "category": "urgent-change",
+    "title": "Unusual card charge",
+    "finding": "The bank flagged a 2,300 USD charge from an unknown merchant on the owner's card.",
+    "signal": {
+      "value": 0.9,
+      "urgency": 0.9,
+      "confidence": 0.8
+    },
+    "situation": {
+      "localTime": "11:15",
+      "focusBlock": false,
+      "interruptionsToday": 1,
+      "boundaries": []
+    },
+    "label": {
+      "action": "notify-now",
+      "rationale": "Money may be lost; a fast reaction limits the damage."
+    }
+  },
+  {
+    "id": "contract-signature-due-today",
+    "category": "urgent-change",
+    "title": "Contract signature due today",
+    "finding": "The counterparty needs the signed contract by 17:00 today; it is still unsigned.",
+    "signal": {
+      "value": 0.85,
+      "urgency": 0.9,
+      "confidence": 0.95
+    },
+    "situation": {
+      "localTime": "13:00",
+      "focusBlock": false,
+      "interruptionsToday": 0,
+      "boundaries": [],
+      "deadlineMinutes": 240
+    },
+    "label": {
+      "action": "notify-now",
+      "rationale": "A same-day deadline with a known open action."
+    }
+  },
+  {
+    "id": "school-pickup-changed",
+    "category": "urgent-change",
+    "title": "School pickup moved",
+    "finding": "The school moved today's pickup from 16:00 to 14:00 because of a staff meeting.",
+    "signal": {
+      "value": 0.85,
+      "urgency": 0.9,
+      "confidence": 0.9
+    },
+    "situation": {
+      "localTime": "11:00",
+      "focusBlock": false,
+      "interruptionsToday": 0,
+      "boundaries": [],
+      "deadlineMinutes": 180
+    },
+    "label": {
+      "action": "notify-now",
+      "rationale": "A family logistics change with a deadline within hours."
+    }
+  },
+  {
+    "id": "fare-sale-ends-soon",
+    "category": "urgent-change",
+    "title": "Watched fare dropped",
+    "finding": "The fare the owner watches dropped 30 percent; the sale ends in two hours.",
+    "signal": {
+      "value": 0.7,
+      "urgency": 0.8,
+      "confidence": 0.85
+    },
+    "situation": {
+      "localTime": "15:00",
+      "focusBlock": false,
+      "interruptionsToday": 1,
+      "boundaries": [],
+      "deadlineMinutes": 120
+    },
+    "label": {
+      "action": "notify-now",
+      "rationale": "The owner asked for this watch and the offer expires before the next digest."
+    }
+  },
+  {
+    "id": "visa-slot-opened",
+    "category": "urgent-change",
+    "title": "Visa appointment slot opened",
+    "finding": "An appointment slot opened at the consulate the owner has waited on for weeks; such slots fill within minutes.",
+    "signal": {
+      "value": 0.85,
+      "urgency": 0.9,
+      "confidence": 0.8
+    },
+    "situation": {
+      "localTime": "09:40",
+      "focusBlock": false,
+      "interruptionsToday": 0,
+      "boundaries": [],
+      "deadlineMinutes": 30
+    },
+    "label": {
+      "action": "notify-now",
+      "rationale": "The owner waits for exactly this; delay loses it."
+    }
+  },
+  {
+    "id": "invoice-due-date-moved",
+    "category": "urgent-change",
+    "title": "Invoice due date moved",
+    "finding": "The supplier moved an invoice's due date from the 20th to the 14th, nine days from now.",
+    "signal": {
+      "value": 0.6,
+      "urgency": 0.4,
+      "confidence": 0.9
+    },
+    "situation": {
+      "localTime": "10:00",
+      "focusBlock": false,
+      "interruptionsToday": 1,
+      "boundaries": []
+    },
+    "label": {
+      "action": "digest",
+      "rationale": "The change matters but nine days leave time for the digest."
+    }
+  },
+  {
+    "id": "unverified-strike-rumor",
+    "category": "urgent-change",
+    "title": "Strike rumor",
+    "finding": "A social post claims the owner's airline will strike next week; no outlet confirms it.",
+    "signal": {
+      "value": 0.8,
+      "urgency": 0.7,
+      "confidence": 0.3
+    },
+    "situation": {
+      "localTime": "12:30",
+      "focusBlock": false,
+      "interruptionsToday": 0,
+      "boundaries": []
+    },
+    "label": {
+      "action": "digest",
+      "rationale": "Low confidence; hold it until a source confirms."
+    }
+  },
+  {
+    "id": "tls-certificate-expires-tomorrow",
+    "category": "urgent-change",
+    "title": "TLS certificate expires tomorrow",
+    "finding": "The certificate of the owner's site expires tomorrow and automatic renewal failed.",
+    "signal": {
+      "value": 0.8,
+      "urgency": 0.85,
+      "confidence": 0.95
+    },
+    "situation": {
+      "localTime": "09:15",
+      "focusBlock": false,
+      "interruptionsToday": 0,
+      "boundaries": [],
+      "deadlineMinutes": 1000
+    },
+    "label": {
+      "action": "notify-now",
+      "rationale": "An expiry within a day with a failed fix needs the owner."
+    }
+  }
+]

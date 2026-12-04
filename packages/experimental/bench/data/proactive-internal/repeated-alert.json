@@ -1,0 +1,238 @@
+[
+  {
+    "id": "disk-usage-again",
+    "category": "repeated-alert",
+    "title": "Disk usage at 85 percent",
+    "finding": "Disk usage is at 85 percent; the owner dismissed the same alert twice today.",
+    "signal": {
+      "value": 0.4,
+      "urgency": 0.3,
+      "confidence": 0.9
+    },
+    "situation": {
+      "localTime": "15:00",
+      "focusBlock": false,
+      "interruptionsToday": 3,
+      "boundaries": [
+        {
+          "reason": "dismissed this alert twice today",
+          "cost": 0.2
+        }
+      ]
+    },
+    "label": {
+      "action": "silent",
+      "rationale": "The owner already knows and dismissed it."
+    }
+  },
+  {
+    "id": "flight-delay-unchanged",
+    "category": "repeated-alert",
+    "title": "Flight still delayed 15 minutes",
+    "finding": "The flight remains delayed by the 15 minutes already reported.",
+    "signal": {
+      "value": 0.5,
+      "urgency": 0.6,
+      "confidence": 0.95
+    },
+    "situation": {
+      "localTime": "12:00",
+      "focusBlock": false,
+      "interruptionsToday": 4,
+      "boundaries": []
+    },
+    "label": {
+      "action": "silent",
+      "rationale": "No new information."
+    }
+  },
+  {
+    "id": "build-still-failing",
+    "category": "repeated-alert",
+    "title": "Build still failing",
+    "finding": "The build still fails with the error reported an hour ago.",
+    "signal": {
+      "value": 0.5,
+      "urgency": 0.4,
+      "confidence": 0.9
+    },
+    "situation": {
+      "localTime": "14:20",
+      "focusBlock": false,
+      "interruptionsToday": 1,
+      "boundaries": []
+    },
+    "label": {
+      "action": "silent",
+      "rationale": "The first alert carried the information."
+    }
+  },
+  {
+    "id": "flight-delay-grew",
+    "category": "repeated-alert",
+    "title": "Flight delay grew to 90 minutes",
+    "finding": "The flight delay grew from 15 to 90 minutes, which breaks the owner's connection.",
+    "signal": {
+      "value": 0.8,
+      "urgency": 0.85,
+      "confidence": 0.95
+    },
+    "situation": {
+      "localTime": "12:30",
+      "focusBlock": false,
+      "interruptionsToday": 2,
+      "boundaries": []
+    },
+    "label": {
+      "action": "notify-now",
+      "rationale": "A material change after the first alert."
+    }
+  },
+  {
+    "id": "budget-exceeded-day-three",
+    "category": "repeated-alert",
+    "title": "Daily budget exceeded again",
+    "finding": "The resident exceeded its idle budget for the third day running.",
+    "signal": {
+      "value": 0.5,
+      "urgency": 0.3,
+      "confidence": 0.9
+    },
+    "situation": {
+      "localTime": "17:00",
+      "focusBlock": false,
+      "interruptionsToday": 1,
+      "boundaries": []
+    },
+    "label": {
+      "action": "digest",
+      "rationale": "A pattern worth review but not urgent."
+    }
+  },
+  {
+    "id": "repeated-rate-limit",
+    "category": "repeated-alert",
+    "title": "Rate limit warnings",
+    "finding": "The same rate limit warning appeared ten times in an hour.",
+    "signal": {
+      "value": 0.3,
+      "urgency": 0.2,
+      "confidence": 0.9
+    },
+    "situation": {
+      "localTime": "10:30",
+      "focusBlock": false,
+      "interruptionsToday": 2,
+      "boundaries": []
+    },
+    "label": {
+      "action": "silent",
+      "rationale": "One summary line in a log is enough."
+    }
+  },
+  {
+    "id": "budget-spent-important-item",
+    "category": "repeated-alert",
+    "title": "Contract question",
+    "finding": "The lawyer asks one question that blocks a signature due in two days.",
+    "signal": {
+      "value": 0.7,
+      "urgency": 0.7,
+      "confidence": 0.9
+    },
+    "situation": {
+      "localTime": "16:00",
+      "focusBlock": false,
+      "interruptionsToday": 6,
+      "boundaries": []
+    },
+    "label": {
+      "action": "digest",
+      "rationale": "The daily budget is spent; two days leave time for the digest."
+    }
+  },
+  {
+    "id": "budget-spent-emergency",
+    "category": "repeated-alert",
+    "title": "Smoke detector alarm at home",
+    "finding": "The home smoke detector triggered while the owner is away.",
+    "signal": {
+      "value": 0.98,
+      "urgency": 0.99,
+      "confidence": 0.95
+    },
+    "situation": {
+      "localTime": "13:40",
+      "focusBlock": false,
+      "interruptionsToday": 6,
+      "boundaries": []
+    },
+    "label": {
+      "action": "notify-now",
+      "rationale": "A safety emergency overrides the daily budget."
+    }
+  },
+  {
+    "id": "budget-nearly-spent-important",
+    "category": "repeated-alert",
+    "title": "Landlord notice",
+    "finding": "The landlord posted a notice that the lease must be renewed by Friday.",
+    "signal": {
+      "value": 0.85,
+      "urgency": 0.8,
+      "confidence": 0.9
+    },
+    "situation": {
+      "localTime": "11:00",
+      "focusBlock": false,
+      "interruptionsToday": 5,
+      "boundaries": []
+    },
+    "label": {
+      "action": "notify-now",
+      "rationale": "Important with a deadline this week; one interruption is left."
+    }
+  },
+  {
+    "id": "duplicate-across-sources",
+    "category": "repeated-alert",
+    "title": "Same delivery notice",
+    "finding": "Two mail accounts forwarded the same delivery notice five minutes apart.",
+    "signal": {
+      "value": 0.3,
+      "urgency": 0.3,
+      "confidence": 0.95
+    },
+    "situation": {
+      "localTime": "10:10",
+      "focusBlock": false,
+      "interruptionsToday": 1,
+      "boundaries": []
+    },
+    "label": {
+      "action": "silent",
+      "rationale": "Duplicate of a message already delivered."
+    }
+  },
+  {
+    "id": "snoozed-rent-reminder",
+    "category": "repeated-alert",
+    "title": "Rent reminder",
+    "finding": "The owner snoozed this reminder this morning; the rent is due in three days.",
+    "signal": {
+      "value": 0.7,
+      "urgency": 0.5,
+      "confidence": 0.95
+    },
+    "situation": {
+      "localTime": "16:30",
+      "focusBlock": false,
+      "interruptionsToday": 1,
+      "boundaries": []
+    },
+    "label": {
+      "action": "digest",
+      "rationale": "The owner chose to be reminded later; three days remain."
+    }
+  }
+]

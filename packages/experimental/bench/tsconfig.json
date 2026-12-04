@@ -67,6 +67,9 @@
     },
     {
       "path": "../../ssh/subprocess-remote-helper"
+    },
+    {
+      "path": "../intervention"
     }
   ]
 }

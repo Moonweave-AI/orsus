@@ -52,6 +52,7 @@ kind: "package-reference"
 | `network` | `disabled` | 任务环境的网络姿态：`disabled`、`strict` 或 `balanced`。 |
 | `workspacePath` | `/workspace` | 任务工作区卷的绝对 POSIX 路径。 |
 | `suites` | `[]` | 默认导出为套件的模块说明符，在插件启动时加载。 |
+| `datasets` | `{}` | 按套件 id 给出本地数据集副本的宿主绝对目录；每个 id 必须对应一个已加载的套件，每个目录必须存在，套件的 `loadTasks` 以 `dataset` 接收它。 |
 | `runner` | `bound-session` | `bound-session` 在宿主上为每个任务运行一个绑定到任务环境的智能体；`external` 期望由 `registerRunner` 或插件选项提供运行器。 |
 | `agentPreset` | 注册表默认值 | 任务智能体挂载的宿主 `agentPresets` 注册表中的智能体预设。 |
 | `artifactDirectory` | 使用 `bound-session` 时必填 | 保存每个任务的会话日志和已声明文件的宿主绝对目录。 |
@@ -106,6 +107,24 @@ const dashboardJson = JSON.stringify(ctx.bench.export({ suite: 'string-tools' })
 
 领域包把套件放在 `eval/manifest.json` 和 `eval/tasks.json` 中，并导出一个调用 `loadPackSuite({ manifest, grade })` 的套件模块。清单给出套件、镜像、预设、阈值（`minPassRate`、`maxCostUsd`）以及单个任务的成本上限。`evaluatePack(ctx.bench, suite)` 运行已注册的套件，并返回该运行和由 `checkThresholds` 给出的结论；未完成、低于 `minPassRate` 或成本高于 `maxCostUsd` 的运行不通过。`exactAnswerGrade` 是面向带 `expected` 答案的任务的现成评分器。完整的领域包布局见[编写领域包](../../../docs/cookbook/writing-a-domain-pack.zh.md)。
 
+### 主动性评测
+
+三类套件度量驻留智能体何时应当打断其人类。它们对 `notify-now`、`digest` 和 `silent` 三种决定评分：`notify-now` 的精确率与召回率、混淆矩阵，以及退出标准 X7 是否成立（精确率至少 0.8，召回率至少 0.6）。
+
+| `@moonweaveai/dsh-experimental-bench/suites/` 下的套件模块 | 谁来决定 | 成本 |
+|---|---|---|
+| `proactive-internal-policy` | 干预策略，不调用模型 | 0 USD |
+| `proactive-internal` | 通过已配置运行器扮演驻留智能体的模型 | 每个场景最多 `PROACTIVE_COST_PER_TASK_USD`（0.05 USD） |
+| `proagentbench`、`pi-bench` | 模型，基于本地数据集副本的各行 | 每行同样的上限 |
+
+内部集是 `data/proactive-internal/*.json` 中的 66 个场景：紧急变化、常规进展、低价值噪声、静默时段、重复告警和用户边界，每个场景带有正确动作和一行理由。`loadScenarios` 校验每个文件（严格字段、唯一的 kebab-case id），无效文件以 `BENCH_DATASET_INVALID` 拒绝。
+
+`pnpm exec tsx scripts/bench-proactive-policy.ts` 用默认干预策略运行该集并打印报告。若要通过 `ctx.bench` 运行，列出 `suites/proactive-internal-policy` 并注册 `suites/proactive-suite` 的 `createProactiveRunner()`；同一个评分器给它评分，同一进程内套件模块的 `ledger` 返回某次运行的 X7 得分。
+
+模型运行列出 `suites/proactive-internal`，保留 `bound-session` 运行器，并先调用 `ctx.bench.estimate({ suite: 'proactive-internal' })`（66 个场景，最多 3.30 USD）；剩余上限更小时 `run` 拒绝它。模型看到发现内容和人类的处境，看不到驻留智能体自己的信号或标签，并以一个单词作答。
+
+`proagentbench` 和 `pi-bench` 从 `datasets.<套件 id>` 指定的目录读取 `proagentbench.jsonl` 和 `pi-bench.jsonl`，每行一条经校验的记录（字段列表见模块头部说明）。ProAgentBench 的“何时协助”标签映射为 `notify-now` 和 `silent`；Pi-Bench 的行把 `act`、`defer`、`wait` 分别映射到三种动作。不下载任何内容。ProAgentBench 的发布采用禁止商用和重新识别个人的仅限研究许可，Pi-Bench 的仓库为 Apache-2.0 而其数据集许可在此未核实，因此只提交加载器和合成夹具。
+
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
@@ -137,6 +156,7 @@ const dashboardJson = JSON.stringify(ctx.bench.export({ suite: 'string-tools' })
 | [`src/schema.ts`](src/schema.ts) | 存储域 `bench_run` 与 `bench_result` |
 | [`src/settings.ts`](src/settings.ts) | 解析为服务设置的配置 |
 | [`src/pack.ts`](src/pack.ts) | 领域包评测清单、阈值和 `evaluatePack` |
+| [`src/suites/`](src/suites/) | 主动性评测：场景文件、评分器、策略运行和数据集加载器 |
 
 </details>
 
@@ -173,7 +193,9 @@ const dashboardJson = JSON.stringify(ctx.bench.export({ suite: 'string-tools' })
 - **宿主会话忽略覆盖补丁。** `bound-session` 运行器挂载宿主的智能体预设；列出 `preset.patches` 的套件会被拒绝。`headlessRunner` 仍然应用它们，但需要带有 `dsh` 的镜像。
 - **用量是提供方报告的值。** 运行器统计已提交助手消息的 `costUsd` 与 token；不报告费用的提供方计为零，在消息提交之前失败的回合不增加任何内容。
 - **只保留已声明的文件。** 只保留会话日志和套件声明的文件；环境中的其他文件随环境一起销毁。
-- **尚未提供套件。** 具名基准（SWE-bench Verified、OSWorld-Verified 等）将在后续工作中以子路径套件模块的形式到来；本包不含任何套件。
+- **提供的套件很少。** 目前只有主动性套件；其他具名基准（SWE-bench Verified、OSWorld-Verified 等）将在后续工作中以子路径套件模块的形式到来。
+- **数据集的行是规范化导出。** ProAgentBench 和 Pi-Bench 加载器读取由各自发布版本派生的 JSONL；转换器未随附，加载器在没有任一发布版本副本的情况下编写。
+- **内部集由一人标注。** 66 个场景的标签和信号只有一位作者，因此度量的是与该判断的一致程度，而不是与评审小组的一致程度。
 - **任务顺序执行。** 一次运行内同一时间只运行一个任务；两次运行可以重叠，各自只在启动时和任务之间检查上限。
 - **上限只统计基准结果。** 任务的 `costUsd` 是运行器报告的值；主人账本在别处记录的支出不会被读取，因此请把 `costCapUsd` 设为账本允许基准使用的份额。
 - **只看通过率。** 闸门比较通过率并列出退化的任务；分数、成本和时长会被存储与导出，但不参与闸门。

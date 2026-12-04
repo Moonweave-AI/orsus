@@ -33,6 +33,8 @@ export interface AgentPreset {
 export interface TaskLoadRequest {
   /** Most tasks the run will execute; a loader may stop reading once it has this many. */
   readonly limit: number | undefined
+  /** Absolute Host directory configured for the suite in the plugin's `datasets`; absent when none is configured. */
+  readonly dataset?: string | undefined
   /** Aborts the load. */
   readonly signal: AbortSignal
 }

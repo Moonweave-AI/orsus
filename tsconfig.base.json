@@ -437,6 +437,8 @@
       "@moonweaveai/dsh-experimental-user-model/types": ["./packages/experimental/user-model/src/types.ts"],
       "@moonweaveai/dsh-experimental-intervention": ["./packages/experimental/intervention/src"],
       "@moonweaveai/dsh-experimental-intervention/types": ["./packages/experimental/intervention/src/types.ts"],
+      "@moonweaveai/dsh-experimental-intervention/policy": ["./packages/experimental/intervention/src/policy.ts"],
+      "@moonweaveai/dsh-experimental-intervention/config": ["./packages/experimental/intervention/src/config.ts"],
       "@moonweaveai/dsh-experimental-environment": ["./packages/experimental/environment/src"],
       "@moonweaveai/dsh-experimental-environment/types": ["./packages/experimental/environment/src/types.ts"],
       "@moonweaveai/dsh-experimental-environment/binding": ["./packages/experimental/environment/src/binding.ts"],

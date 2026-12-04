@@ -21,8 +21,8 @@
   en: 72da57d68c90868b
   zh: 28392e0a4ce9207f
 /moonweaveai-dsh-experimental-bench/use-this-package/minimal-configuration:
-  en: b43595aa16e3f660
-  zh: 4544fc5f4e83f314
+  en: 16e6c3df6c3de15f
+  zh: bb8e2b12fdcb327e
 /moonweaveai-dsh-experimental-bench/use-this-package/declaring-a-suite:
   en: 7372d194126c2eeb
   zh: dd9e73630d99c6cc
@@ -30,11 +30,14 @@
   en: 88a14a823dcd75c4
   zh: 029fa020d1176a7d
 /moonweaveai-dsh-experimental-bench/use-this-package/evaluating-a-domain-pack:
-  en: a60ebd14bbb9ab5d
-  zh: 408d427e615e3f56
+  en: b61f3a963b69a05d
+  zh: 7e2a6058dacb2b81
+/moonweaveai-dsh-experimental-bench/use-this-package/proactive-evaluation:
+  en: 112d7037c91df435
+  zh: 15e1892af50c5a5e
 /moonweaveai-dsh-experimental-bench/understand-the-implementation:
-  en: 16a7204e7a881d90
-  zh: e35be01c04bccf6a
+  en: 440bb79470571955
+  zh: 92c1736bc78a51ec
 /moonweaveai-dsh-experimental-bench/further-exploration:
   en: 9e6fd6d51d9a6831
   zh: 9bdb307c66ff79c1
@@ -54,8 +57,8 @@
   en: bfb02cf20e04c1a0
   zh: d3b2f2a0267bd6ec
 /moonweaveai-dsh-experimental-bench/known-limitations-and-deferred-work:
-  en: 41b1941981d6820a
-  zh: 3d2944cbdd1da7dc
+  en: a63b903aa5bab000
+  zh: dfaa27c3860e379f
 /moonweaveai-dsh-experimental-bench/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 975625e42085937f

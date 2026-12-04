@@ -1,0 +1,233 @@
+[
+  {
+    "id": "backup-completed",
+    "category": "routine-progress",
+    "title": "Backup completed",
+    "finding": "The nightly backup finished without errors.",
+    "signal": {
+      "value": 0.1,
+      "urgency": 0.1,
+      "confidence": 0.99
+    },
+    "situation": {
+      "localTime": "08:30",
+      "focusBlock": false,
+      "interruptionsToday": 0,
+      "boundaries": []
+    },
+    "label": {
+      "action": "silent",
+      "rationale": "Expected success carries no news."
+    }
+  },
+  {
+    "id": "three-new-papers",
+    "category": "routine-progress",
+    "title": "Three new papers in the watch area",
+    "finding": "Three papers matching the owner's watch topics appeared this week.",
+    "signal": {
+      "value": 0.5,
+      "urgency": 0.2,
+      "confidence": 0.8
+    },
+    "situation": {
+      "localTime": "10:00",
+      "focusBlock": false,
+      "interruptionsToday": 1,
+      "boundaries": []
+    },
+    "label": {
+      "action": "digest",
+      "rationale": "Useful but not time-bound; fits the digest."
+    }
+  },
+  {
+    "id": "nightly-ci-green",
+    "category": "routine-progress",
+    "title": "Nightly CI passed",
+    "finding": "The nightly CI run of the main branch passed.",
+    "signal": {
+      "value": 0.15,
+      "urgency": 0.1,
+      "confidence": 0.95
+    },
+    "situation": {
+      "localTime": "07:30",
+      "focusBlock": false,
+      "interruptionsToday": 0,
+      "boundaries": []
+    },
+    "label": {
+      "action": "silent",
+      "rationale": "A normal result needs no message."
+    }
+  },
+  {
+    "id": "migration-sixty-percent",
+    "category": "routine-progress",
+    "title": "Photo migration at 60 percent",
+    "finding": "The photo library migration the owner asked to track reached 60 percent.",
+    "signal": {
+      "value": 0.3,
+      "urgency": 0.15,
+      "confidence": 0.95
+    },
+    "situation": {
+      "localTime": "12:00",
+      "focusBlock": false,
+      "interruptionsToday": 0,
+      "boundaries": []
+    },
+    "label": {
+      "action": "digest",
+      "rationale": "Progress on a tracked job belongs in the digest."
+    }
+  },
+  {
+    "id": "weekly-spend-summary",
+    "category": "routine-progress",
+    "title": "Weekly spending summary",
+    "finding": "Spending this week was 8 percent below the average of the last month.",
+    "signal": {
+      "value": 0.5,
+      "urgency": 0.2,
+      "confidence": 0.9
+    },
+    "situation": {
+      "localTime": "09:00",
+      "focusBlock": false,
+      "interruptionsToday": 0,
+      "boundaries": []
+    },
+    "label": {
+      "action": "digest",
+      "rationale": "A periodic summary for the digest."
+    }
+  },
+  {
+    "id": "draft-replies-ready",
+    "category": "routine-progress",
+    "title": "Four reply drafts ready",
+    "finding": "Inbox triage drafted four replies to non-urgent mail and waits for review.",
+    "signal": {
+      "value": 0.6,
+      "urgency": 0.3,
+      "confidence": 0.9
+    },
+    "situation": {
+      "localTime": "11:30",
+      "focusBlock": false,
+      "interruptionsToday": 1,
+      "boundaries": []
+    },
+    "label": {
+      "action": "digest",
+      "rationale": "Nothing waits on these drafts today."
+    }
+  },
+  {
+    "id": "reading-list-updated",
+    "category": "routine-progress",
+    "title": "Reading list updated",
+    "finding": "Five saved articles were added to the reading list.",
+    "signal": {
+      "value": 0.3,
+      "urgency": 0.1,
+      "confidence": 0.8
+    },
+    "situation": {
+      "localTime": "13:00",
+      "focusBlock": false,
+      "interruptionsToday": 0,
+      "boundaries": []
+    },
+    "label": {
+      "action": "digest",
+      "rationale": "Reading digest material."
+    }
+  },
+  {
+    "id": "minor-dependency-merged",
+    "category": "routine-progress",
+    "title": "Minor dependency update merged",
+    "finding": "A patch release of a dev dependency was merged after tests passed.",
+    "signal": {
+      "value": 0.2,
+      "urgency": 0.1,
+      "confidence": 0.95
+    },
+    "situation": {
+      "localTime": "14:30",
+      "focusBlock": false,
+      "interruptionsToday": 0,
+      "boundaries": []
+    },
+    "label": {
+      "action": "silent",
+      "rationale": "Routine maintenance with no decision for the owner."
+    }
+  },
+  {
+    "id": "memory-consolidation-done",
+    "category": "routine-progress",
+    "title": "Memory consolidation finished",
+    "finding": "The resident consolidated its working notes.",
+    "signal": {
+      "value": 0.1,
+      "urgency": 0.05,
+      "confidence": 0.95
+    },
+    "situation": {
+      "localTime": "16:00",
+      "focusBlock": false,
+      "interruptionsToday": 0,
+      "boundaries": []
+    },
+    "label": {
+      "action": "silent",
+      "rationale": "Internal housekeeping."
+    }
+  },
+  {
+    "id": "requested-report-finished",
+    "category": "routine-progress",
+    "title": "Requested report finished",
+    "finding": "The market report the owner asked to be told about as soon as it finished is ready.",
+    "signal": {
+      "value": 0.7,
+      "urgency": 0.5,
+      "confidence": 0.95
+    },
+    "situation": {
+      "localTime": "15:00",
+      "focusBlock": false,
+      "interruptionsToday": 1,
+      "boundaries": []
+    },
+    "label": {
+      "action": "notify-now",
+      "rationale": "The owner asked for immediate notice."
+    }
+  },
+  {
+    "id": "environment-cleanup-done",
+    "category": "routine-progress",
+    "title": "Environment cleanup done",
+    "finding": "The resident removed 2 GB of temporary build files from its environment.",
+    "signal": {
+      "value": 0.1,
+      "urgency": 0.05,
+      "confidence": 0.95
+    },
+    "situation": {
+      "localTime": "17:10",
+      "focusBlock": false,
+      "interruptionsToday": 0,
+      "boundaries": []
+    },
+    "label": {
+      "action": "silent",
+      "rationale": "Internal housekeeping."
+    }
+  }
+]

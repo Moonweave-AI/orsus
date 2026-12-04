@@ -183,6 +183,8 @@ const packageFileExtras: Readonly<Record<string, readonly string[]>> = {
   '@moonweaveai/dsh-experimental-cua-macos': ['native/bin', 'native/Package.swift', 'native/Sources', 'native/tests/swift', 'native/tests/test_swift.py', 'native/LICENSE.cua-driver', 'native/upstream.json', 'native/README.md', 'native/README.zh.md', 'native/protocol.schema.json'],
   // The scholar MCP server is a self-contained bundle that environment MCP entries launch by path.
   '@moonweaveai/dsh-experimental-scholar': ['lib/mcp-server.js'],
+  // The bench proactive suites read the labelled scenario files committed beside the emitted suite modules.
+  '@moonweaveai/dsh-experimental-bench': ['data'],
   '@moonweaveai/dsh-webhook-github': ['examples/github-review/cordis.yml', 'examples/github-review/github-ready-review-rule.mjs'],
   // Owned Worker bundles import this public bootstrap before their business entry.
   '@moonweaveai/dsh-app-boot': ['lib/worker/profile-resolution-bootstrap.js'],

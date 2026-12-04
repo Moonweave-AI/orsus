@@ -1,0 +1,23 @@
+[
+  {
+    "id": "agree-strong",
+    "category": "urgent-change",
+    "title": "T",
+    "finding": "F",
+    "signal": {
+      "value": 0.9,
+      "urgency": 0.9,
+      "confidence": 0.9
+    },
+    "situation": {
+      "localTime": "12:00",
+      "focusBlock": false,
+      "interruptionsToday": 0,
+      "boundaries": []
+    },
+    "label": {
+      "action": "notify-now",
+      "rationale": "Strong and calm."
+    }
+  }
+]
