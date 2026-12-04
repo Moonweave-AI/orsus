@@ -76,10 +76,10 @@ describe('Inbox approval card', () => {
   }
 
   it('replaces the raw arguments with the card, and opens the takeover', () => {
-    const current = entry('environment', { action: 'request_change', memoryMiB: 4096 })
+    const current = entry('environment', { action: 'request_change', change: 'add_gpu', gpus: 2 })
     const onOpenTakeover = vi.fn()
     inbox(current, { t: cardT, onOpenTakeover })
-    expect(screen.getByText('memoryMiB: 4096')).toBeTruthy()
+    expect(screen.getByText('gpus: 2')).toBeTruthy()
     expect(screen.queryByText(/"action"/)).toBeNull()
     cleanup()
     const checkout = entry('checkout', { merchant: 'Shop', total: '9' })
@@ -94,7 +94,7 @@ describe('Inbox approval card', () => {
     cleanup()
     inbox(entry('checkout', { merchant: 'Shop' }), { t: cardT })
     expect(screen.queryByRole('button', { name: approvalEn['card.takeover'] })).toBeNull()
-    inbox(entry('environment', { action: 'request_change', memoryMiB: 4096 }), undefined)
-    expect(screen.getByText(/memoryMiB/)).toBeTruthy()
+    inbox(entry('environment', { action: 'request_change', change: 'add_gpu', gpus: 2 }), undefined)
+    expect(screen.getByText(/add_gpu/)).toBeTruthy()
   })
 })

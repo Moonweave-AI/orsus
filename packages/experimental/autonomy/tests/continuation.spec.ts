@@ -129,6 +129,33 @@ describe('inbox continuations of unattended activations', () => {
     expect(r.host.calls).toEqual(['mcp_send'])
   })
 
+  it('keeps the reason of a tool that asks for itself and asks the human once', async () => {
+    const r = await rig(new MemoryStorageMedia())
+    const diff = 'Environment change: + network api.example.com'
+    r.host.ctx.on('tools/pre-execute', async (exec, next) => {
+      const decision = await next()
+      return decision.kind === 'allow' && exec.name === 'environment' ? { kind: 'ask', reason: diff, displayReason: { en: diff } } : decision
+    })
+    const agent = heartbeatTurn(r.host)
+    expect((await r.host.run(agent, 'environment', CHANGE)).error?.info?.code).toBe('AUTONOMY_SUSPENDED')
+    const [item] = itemsOf(r)
+    expect(JSON.stringify(item)).toContain(diff)
+    await r.inbox.decide(item!.id, 'approved', alice)
+    expect((await r.host.run(agent, 'environment', CHANGE)).isError).toBe(false)
+    expect(r.host.calls).toEqual(['environment'])
+  })
+
+  it('passes a tool refusal through without asking a human', async () => {
+    const r = await rig(new MemoryStorageMedia())
+    r.host.ctx.on('tools/pre-execute', async (exec, next) => {
+      const decision = await next()
+      return decision.kind === 'allow' && exec.name === 'environment' ? { kind: 'deny', reason: 'no such snapshot' } : decision
+    })
+    const refused = await r.host.run(heartbeatTurn(r.host), 'environment', CHANGE)
+    expect(textOf(refused)).toContain('no such snapshot')
+    expect(itemsOf(r)).toEqual([])
+  })
+
   it('runs the approved call once on a restarted Host', async () => {
     const media = new MemoryStorageMedia()
     const before = await rig(media)

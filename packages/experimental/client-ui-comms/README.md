@@ -60,6 +60,7 @@ Independent; the package contributes nothing to a model request.
 <a id="known-limitations-and-deferred-work"></a>
 
 - **Session panel.** The header button appears only when a work session stores the open product Session id in `sessionId`; a Session without such a record shows no button, and creating the record is the `createSession` action.
+- **Approval cards.** The Session approval bar, the channel approval bar and Inbox approval rows render the action cards of client-ui-approval from the approval's tool call arguments; an approval without a card keeps the raw arguments. The Inbox projection carries no action class or continuation record, so a row shows the same card for foreground and unattended approvals. Open in takeover appears only when the host passes `onOpenTakeover`, which no host does until the takeover surface lands.
 - **Replaced pages.** Messages and Inbox replace the former Space chat and Inbox pages; Home reads the `inbox` kind through `workspaceDecider`.
 
 <a id="dev-note"></a>

@@ -6,7 +6,7 @@ export type ApprovalCardKind = 'egress' | 'capability' | 'environment' | 'send' 
 /** Label of one row; each maps to a `card.row.*` dictionary key. */
 export type ApprovalCardLabel =
   | 'posture' | 'capability' | 'scope' | 'reason' | 'action' | 'to' | 'subject' | 'package' | 'destination' | 'version'
-  | 'merchant' | 'item' | 'total'
+  | 'merchant' | 'item' | 'total' | 'change' | 'snapshot'
 
 /** One labeled value of a card. */
 export interface ApprovalCardRow {
@@ -43,7 +43,6 @@ const MAX_SCREENSHOT_CHARS = 2_000_000
 const SCREENSHOT = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/
 const SEND_TOOLS = new Set(['send_email', 'send_message', 'mcp_send', 'channel_send'])
 const CHECKOUT_TOOLS = new Set(['checkout', 'commerce_checkout'])
-const ENVIRONMENT_NOTES = new Set(['action', 'reason', 'changes'])
 
 type Fields = Readonly<Record<string, unknown>>
 
@@ -106,29 +105,18 @@ function capabilityCard(fields: Fields): ApprovalCard {
   }
 }
 
-function changeLine(change: unknown): ApprovalCardLine | undefined {
-  if (typeof change !== 'object' || change === null) return undefined
-  const entry = change as Fields
-  const field = textOf(entry.field)
-  const to = textOf(entry.to)
-  if (field === undefined || to === undefined) return undefined
-  const from = textOf(entry.from)
-  return from === undefined ? { sign: '+', text: `${field}: ${to}` } : { sign: '~', text: `${field}: ${from} → ${to}` }
-}
-
 function environmentCard(fields: Fields): ApprovalCard {
-  const listed = Array.isArray(fields.changes) ? (fields.changes as readonly unknown[]).flatMap((change) => {
-    const line = changeLine(change)
-    return line === undefined ? [] : [line]
-  }) : []
-  const flat = Object.entries(fields).flatMap(([key, value]) => {
-    const text = ENVIRONMENT_NOTES.has(key) ? undefined : textOf(value)
-    return text === undefined ? [] : [{ sign: '+' as const, text: `${key}: ${text}` }]
-  })
+  const gpus = textOf(fields.gpus)
+  const image = textOf(fields.image)
+  const lines = [
+    ...signed('+', listOf(fields.domains).map(domain => `network: ${domain}`)),
+    ...gpus === undefined ? [] : signed('+', [`gpus: ${gpus}`]),
+    ...image === undefined ? [] : signed('~', [`image: ${image}`]),
+  ]
   return {
     kind: 'environment',
-    rows: rowsOf(fields, [['action', 'action'], ['reason', 'reason']]),
-    ...capped(listed.length > 0 ? listed : flat),
+    rows: rowsOf(fields, [['action', 'action'], ['change', 'change'], ['snapshot', 'snapshotId'], ['reason', 'reason']]),
+    ...capped(lines),
     takeover: false,
   }
 }

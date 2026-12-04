@@ -36,6 +36,7 @@ None; approval request and response rendering does not alter a model request.
 <a id="known-limitations-and-deferred-work"></a>
 
 - **The panel exposes transient decisions only** — it supports allow-once and reject; persistent permission policy remains owned by Host-side approval packages. Requester-supplied localized presentation copy follows the UI language without changing the audit reason or translating model-generated text.
+- **Action cards.** `approvalCardOf(toolName, argumentsJson)` and `ApprovalCardView` show an egress widening diff (`egress_policy`: `add`, `remove`, `posture`), a capability install diff (`capability_request`: `domains`, `credentials`, `permissions`), an environment change diff (`environment`: `domains`, `gpus`, `image`, `snapshotId`), an external send preview (`send_email`, `send_message`, `mcp_send`, `channel_send`), a publish package summary (`campaign` with `action: package`) and a checkout summary (`checkout`, with Open in takeover). The live foreground approval panel carries no call arguments and shows no card; the Session and channel approval bars and Inbox rows of client-ui-comms do. Open in takeover is offered only where a host passes an opener, and none is wired until the takeover surface lands.
 
 
 <a id="dev-note"></a>

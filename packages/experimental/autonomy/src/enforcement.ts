@@ -652,9 +652,18 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     if (declaredClass !== undefined && classKind === 'never') {
       return deny('AUTONOMY_NEVER_CLASS', `Not allowed: '${exec.name}' (${declaredClass}) is never done by an agent; the owner completes it.`)
     }
-    const sinkAsk = taintAsk ?? (declaredClass !== undefined && classKind === 'sensitive' && isStage2ActionClass(declaredClass)
+    const ownAsk = taintAsk ?? (declaredClass !== undefined && classKind === 'sensitive' && isStage2ActionClass(declaredClass)
       ? classAskOf(exec.name, declaredClass)
       : undefined)
+    // A tool that asks for itself (an environment change diff) is answered by this decision: one human decision, with the tool's reason.
+    const downstream = ownAsk === undefined ? undefined : await next()
+    if (downstream !== undefined && (downstream.kind === 'deny' || downstream.kind === 'cancel')) return downstream
+    const toolAsk = downstream?.kind === 'ask' ? downstream : undefined
+    const sinkAsk: SinkAsk | undefined = ownAsk === undefined || toolAsk === undefined ? ownAsk : {
+      ...ownAsk,
+      ...toolAsk.reason === undefined ? {} : { reason: toolAsk.reason },
+      ...toolAsk.displayReason === undefined ? {} : { displayReason: toolAsk.displayReason },
+    }
     const mcpRefusal = mcpServerRefusal(exec, definition, charter)
     if (mcpRefusal !== undefined) return deny(mcpRefusal.code, mcpRefusal.reason)
     const admitted = definition === undefined ? undefined : admittedAccess(agent, definition)
@@ -815,7 +824,8 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       levelEscalated: levelEscalated || preCovered,
       consumed: false,
     })
-    return next()
+    if (downstream === undefined) return next()
+    return toolAsk === undefined ? downstream : { kind: 'allow' }
   }, { prepend: true })
 
   /** Post the report of an entered L3 body; resolves to a failure description, or undefined when posted. */

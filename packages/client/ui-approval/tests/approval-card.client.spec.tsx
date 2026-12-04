@@ -38,14 +38,16 @@ describe('approvalCardOf', () => {
     expect(card?.lines.map(line => line.text)).toEqual(['network: fonts.example.com', 'credential: figma', 'permission: write'])
   })
 
-  it('shows an environment change from listed changes, or from the flat fields', () => {
-    const listed = approvalCardOf('environment', JSON.stringify({
-      action: 'request_change', changes: [{ field: 'memoryMiB', from: 2048, to: 4096 }, { field: 'image', to: 'node:22' }, { field: 'x' }, 7],
+  it('shows an environment change as its network, gpu and image diff', () => {
+    const card = approvalCardOf('environment', JSON.stringify({
+      action: 'request_change', change: 'widen_network', domains: ['api.example.com'], gpus: 1, image: 'node:22', reason: 'build',
     }))
-    expect(listed?.lines).toEqual([{ sign: '~', text: 'memoryMiB: 2048 → 4096' }, { sign: '+', text: 'image: node:22' }])
-    const flat = approvalCardOf('environment', JSON.stringify({ action: 'request_change', memoryMiB: 4096, ignored: { nested: true }, reason: 'build' }))
-    expect(flat?.lines).toEqual([{ sign: '+', text: 'memoryMiB: 4096' }])
-    expect(flat?.rows.map(row => row.label)).toEqual(['action', 'reason'])
+    expect(card?.rows.map(row => row.label)).toEqual(['action', 'change', 'reason'])
+    expect(card?.lines).toEqual([
+      { sign: '+', text: 'network: api.example.com' }, { sign: '+', text: 'gpus: 1' }, { sign: '~', text: 'image: node:22' },
+    ])
+    expect(approvalCardOf('environment', JSON.stringify({ action: 'restore', snapshotId: 'snap-1' }))?.rows)
+      .toEqual([{ label: 'action', value: 'restore' }, { label: 'snapshot', value: 'snap-1' }])
   })
 
   it('previews an external send with its recipients, subject and body', () => {
