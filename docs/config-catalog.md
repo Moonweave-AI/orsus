@@ -2671,6 +2671,63 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-speech-to-text-sensevoice -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-taint -->
+<a id="moonweaveaidsh-experimental-taint"></a>
+
+## `@moonweaveai/dsh-experimental-taint`
+
+- `inject`: `tools` · `sessionProjections`
+- `source`: [`packages/experimental/taint/src/config.ts:26`](../packages/experimental/taint/src/config.ts)
+
+```ts config-catalog
+/** Deployment settings of the taint gate. */
+export interface Config {
+  /** Policy per sink class while the turn carries untrusted influence; an absent class takes the default of {@link resolveTaintSpec}. */
+  sinks?: Partial<Record<SinkClass, SinkPolicy>>
+  /** Rules that make named tools sinks. */
+  sinkTools: SinkToolRule[]
+  /** Sink class of an MCP tool that no provider attested read-only; `none` disables the rule. */
+  mcpSink: SinkClass | 'none'
+  /** Tool names or `*` patterns whose results are untrusted. */
+  untrustedTools: string[]
+  /** Tools whose result lists recalled facts with their trust. */
+  memoryRecallTools: string[]
+  /** Tools that read files; the result carries the file's label. */
+  fileReadTools: string[]
+  /** Tools that replace a whole file; the file takes the writer's label. */
+  fileWriteTools: string[]
+  /** Tools that change part of a file; the file keeps the lower of its old label and the writer's label. */
+  fileEditTools: string[]
+  /** Argument names that hold a file path. */
+  pathArguments: string[]
+  /** Absolute directories whose files the agent did not write but whose content is `internal`. */
+  trustedFileRoots: string[]
+  /** Most file labels kept; an evicted file reads as unlabeled, which is `untrusted`. */
+  maxTrackedFiles: number
+  /** Whether a tainted Session switches the egress of its leased environments to `strict`. */
+  signalEgress: boolean
+}
+
+/** A sensitive operation class that taint gates. */
+export type SinkClass = (typeof SINK_CLASSES)[number]
+
+/** What a sink call does while the turn carries untrusted influence. */
+export type SinkPolicy = (typeof SINK_POLICIES)[number]
+
+/** One rule that makes a named tool a sink. */
+export interface SinkToolRule {
+  /** Exact registered tool name. */
+  tool: string
+  /** Sink class the call belongs to. */
+  sink: SinkClass
+  /** When set, the rule applies only when this argument equals one of `values`. */
+  argument?: string
+  /** Argument values that select the rule; required with `argument`. */
+  values?: (string | boolean)[]
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-taint -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-tool-agent-team -->
 <a id="moonweaveaidsh-experimental-tool-agent-team"></a>
 

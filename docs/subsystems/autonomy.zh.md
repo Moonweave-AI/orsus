@@ -38,6 +38,13 @@
 
 `tools/pre-execute` 收到的是解析后的参数，所以闸门依据调用将要做的事而不是模型的说法来判断。参数里声称已获批准不起作用，没有自己授权就到达主体的调用会被主体守卫否决。符号链接逃逸、命令内的 `cd` 和混淆命令超出词法路径检查。轮次上下文和不可信标记按 Host 进程保存在内存中；Host 生产方必须调用 `bindTurn`，职责级别才会生效。进程在 L3 主体与其报告之间停止会丢失该报告；Session 日志仍记录该调用。包装器跳过 post-execute 时，`tools/result` 观察者会发布报告或记录 `AUTONOMY_REPORT_FAILED`。没有经验证的所有者提示或生产方判定时，轮次不可信，有效级别至多为 1。提示验证默认关闭；日志含未验证输入的 Session 不会再获得验证，工具结果也不会降低信任度。
 
+<a id="taint-and-sinks"></a>
+## 污点与出口
+
+`ctx.taint`（[包契约](../../packages/experimental/taint/README.zh.md)）为每个会话保存自上次人工验证输入以来影响过模型的最低信任。它独立于上文仅适用于常驻智能体的轮次信任：适用于所有智能体，并由会话日志折叠得出（已接收的消息标签与 `plugin:taint/observed` 记录），因此恢复的会话状态相同。网页、浏览器、MCP、频道、召回记忆、非自己写入的文件及未标记的总线输入会使其变为 `untrusted`；已验证的所有者消息会将其清除。
+
+状态为 `untrusted` 期间，`tools/pre-execute` 监听器把调用归入八类出口之一（外部发送、外部写入、出站放宽、凭据使用、能力安装、环境放宽、高于 internal 的记忆写入、共享空间写入），并执行所配置的策略：允许、询问审批服务，或以带类型的拒绝终止。决定在执行器中作出，因此模式或提示词无法绕过。同一状态还会把该会话所租用环境的出站切换为 `strict`。非前台轮次的批准沿用现有审批路径；收件箱续接暂不属于本子系统。
+
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
 <a id="cordis-surface"></a>
@@ -351,6 +358,75 @@ capOf(residentId: ResidentId): AutonomyCapRecord | undefined
 Types: [ApprovalRef](resident.zh.md) · [ResidentId](resident.zh.md)
 
 Source: [`packages/experimental/autonomy/src/caps-types.ts`](../../packages/experimental/autonomy/src/caps-types.ts)
+
+<a id="ctxtaint--taintservice"></a>
+
+### `ctx.taint` — `TaintService`
+
+Per-Session taint state and sink decisions.
+
+```ts cordis-catalog
+/**
+ * Read the taint of a Session.
+ * @param session - the Session.
+ * @returns the lowest trust that influenced the model since the last human-verified input.
+ */
+stateOf(session: Session): TaintState
+
+/**
+ * Whether the Session carries untrusted influence.
+ * @param session - the Session.
+ * @returns true while the level is `untrusted`.
+ */
+isTainted(session: Session): boolean
+
+/**
+ * Report an input a producer labeled. Lowers the level when the label is lower; never raises it.
+ * @param session - the Session the input reached.
+ * @param observation - label, source tool, call id, and rule.
+ * @returns true when the level was lowered.
+ */
+observe(session: Session, observation: TaintObservation): boolean
+
+/**
+ * Read the label that arguments of a call carried when the call was admitted.
+ * @param exec - the execution the call ran under.
+ * @returns the level, or undefined when the call was not seen by the gate.
+ */
+labelOf(exec: ToolExecution): TaintLevel | undefined
+
+/**
+ * Trust an agent-bus producer stamps on an outgoing envelope so the recipient inherits the sender's taint.
+ * @param session - the sending Session.
+ * @returns `untrusted` when the sender carries untrusted influence, otherwise `internal`.
+ */
+envelopeTrust(session: Session): 'internal' | 'untrusted'
+
+/**
+ * Decide whether a call is a sink and what its policy is under the current taint.
+ * @param exec - the pending call.
+ * @returns `pass` when the call is not a sink or the Session is not tainted.
+ */
+verdictOf(exec: ToolExecution): SinkVerdict
+
+/**
+ * Add a sink classifier, asked before configured rules.
+ * @param classifier - the classifier.
+ * @returns a disposer that removes it.
+ */
+registerSinkClassifier(classifier: SinkClassifier): () => void
+
+/**
+ * Add a result labeler, asked before configured rules.
+ * @param labeler - the labeler.
+ * @returns a disposer that removes it.
+ */
+registerResultLabeler(labeler: ResultLabeler): () => void
+```
+
+Types: [Session](session.zh.md) · [ToolExecution](tools.zh.md)
+
+Source: [`packages/experimental/taint/src/types.ts`](../../packages/experimental/taint/src/types.ts)
 
 <a id="autonomy-events"></a>
 
