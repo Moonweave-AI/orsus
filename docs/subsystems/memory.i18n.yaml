@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/subsystems/memory.md
 /memory:
-  en: 697bd582914073e4
-  zh: aeead57cad56b225
+  en: aeae2d8f326f6bb0
+  zh: 9cba165db6d9bdc2
 /memory/identities:
   en: dc20046f5bfcccf0
   zh: 2279311ae944fe33
 /memory/facts-and-trust:
-  en: f6ea05e9966b26f8
-  zh: 29a804bf3778c619
+  en: ecb4292b4d234173
+  zh: f40e1a70cc7d85b8
 /memory/as-of-recall:
   en: 7cfa55b6f464e292
   zh: 61bc431299923514
@@ -20,6 +20,18 @@
 /memory/listing-episodes-and-consolidation:
   en: 051b45ab32166127
   zh: e7fadd444717152f
+/memory/compiled-recall:
+  en: 5edd9817a73385a5
+  zh: b7f2a441cd8f7b72
+/memory/contradictions:
+  en: 7a339d72e1821110
+  zh: cfd16d70074240fc
+/memory/procedures-and-notes:
+  en: fc5ccdc461a9a604
+  zh: 70ca84a072dd51a4
+/memory/maintenance:
+  en: 2321999e170697de
+  zh: cf50751949089d7a
 /memory/failures:
-  en: 95fe2795dc8c214c
-  zh: ff5dc4225c136006
+  en: 4607f0954fcdd4f8
+  zh: 0f5b3fb0afdaa91d
