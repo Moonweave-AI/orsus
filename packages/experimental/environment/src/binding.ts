@@ -26,6 +26,7 @@ import {
 import { EPHEMERAL_ACTOR } from './ephemeral.ts'
 import { EnvironmentError } from './errors.ts'
 import type { EnvironmentLease } from './host-types.ts'
+import type { EnvironmentId } from './ids.ts'
 import type { EnvironmentRecord, EnvironmentOwner, EnvironmentRequest } from './types.ts'
 import './session-events.ts'
 import { bindResidentEnvironment } from './resident-binding.ts'
@@ -78,6 +79,31 @@ export interface EnvironmentBinding {
   readonly residentId: string | undefined
 }
 
+/** One piece of work that runs while an Agent holds no lease on its environment. */
+export interface EnvironmentMaintenanceStep {
+  /** Short description reported in the outcome; it carries no credential values or Host paths. */
+  readonly label: string
+  /**
+   * Run after the Agent's lease is released and before it leases again.
+   * @param environmentId - the environment the Agent was bound to.
+   * @returns resolution once the work is done; a rejection is recorded as a failed outcome.
+   */
+  run(environmentId: EnvironmentId): Promise<void>
+}
+
+/** Result of one {@link EnvironmentMaintenanceStep}: it completed, or it failed with a message. */
+export type EnvironmentMaintenanceOutcome =
+  | { /** Label of the step. */ readonly label: string; readonly ok: true }
+  | { /** Label of the step. */ readonly label: string; readonly ok: false; /** Failure message of the step. */ readonly message: string }
+
+/** Maintenance of one Agent: steps waiting for the next turn boundary and the outcomes of the last run. */
+export interface EnvironmentMaintenanceState {
+  /** Labels of the queued steps, oldest first. */
+  readonly queued: readonly string[]
+  /** Outcomes of the steps that ran at the latest turn boundary. */
+  readonly outcomes: readonly EnvironmentMaintenanceOutcome[]
+}
+
 interface Pending {
   readonly section: EnvironmentBindingSection | undefined
   readonly options: EnvironmentBindOptions
@@ -124,6 +150,8 @@ export class EnvironmentBindings extends Service {
   private readonly bindings = new Map<Agent, EnvironmentBinding>()
   private readonly pending = new Map<Agent, Pending>()
   private readonly declined = new WeakSet<Agent>()
+  private readonly queue = new Map<Agent, EnvironmentMaintenanceStep[]>()
+  private readonly outcomes = new Map<Agent, readonly EnvironmentMaintenanceOutcome[]>()
 
   constructor(ctx: Context, private readonly config: EnvironmentBindingConfig) {
     super(ctx, 'environmentBindings')
@@ -143,9 +171,11 @@ export class EnvironmentBindings extends Service {
       await this.createdDefault(agent)
       return undefined
     })
-    ctx.on('agent/disposed', async ({ agent }) => {
+    ctx.on('agent/disposed', ({ agent }) => {
       this.pending.delete(agent)
-      await this.drop(agent)
+      this.queue.delete(agent)
+      this.outcomes.delete(agent)
+      void this.drop(agent)
     })
     ctx.on('agent/pre-step', async ({ agent }, next): Promise<PreStepDecision> => {
       const decision = await next()
@@ -225,6 +255,59 @@ export class EnvironmentBindings extends Service {
     return 'applied'
   }
 
+  /**
+   * Run work on the Agent's environment while the Agent holds no lease on it: at the next turn boundary, or at once
+   * when the Agent is idle. The Agent's binding is released, the steps run in queue order, and the same binding is
+   * leased again, so the Agent's tools use the changed environment. A failing step is recorded and does not stop
+   * the later steps or the new lease.
+   * @param agent - the bound Agent.
+   * @param step - the work to run.
+   * @returns `applied` once the steps ran, or `queued` when a turn is running.
+   * @throws EnvironmentError `ENVIRONMENT_INVALID_STATE` when the Agent is not bound.
+   */
+  async maintain(agent: Agent, step: EnvironmentMaintenanceStep): Promise<'applied' | 'queued'> {
+    const binding = this.bindings.get(agent)
+    if (binding === undefined) {
+      throw new EnvironmentError(`Agent ${agent.id} is not bound to an environment.`, 'ENVIRONMENT_INVALID_STATE')
+    }
+    const steps = this.queue.get(agent) ?? []
+    steps.push(step)
+    this.queue.set(agent, steps)
+    if (!this.pending.has(agent)) {
+      const { source, owner } = binding.data
+      this.pending.set(agent, { section: binding.section, options: { source, residentId: binding.residentId, owner }, reason: 'command' })
+    }
+    if (agent.status === 'running') return 'queued'
+    await this.applyPending(agent)
+    return 'applied'
+  }
+
+  /**
+   * Read the maintenance of an Agent.
+   * @param agent - the Agent to inspect.
+   * @returns queued step labels and the outcomes of the latest run.
+   */
+  maintenance(agent: Agent): EnvironmentMaintenanceState {
+    return { queued: (this.queue.get(agent) ?? []).map(step => step.label), outcomes: this.outcomes.get(agent) ?? [] }
+  }
+
+  private async runMaintenance(agent: Agent, environmentId: EnvironmentId): Promise<void> {
+    const steps = this.queue.get(agent) ?? []
+    this.queue.delete(agent)
+    const results: EnvironmentMaintenanceOutcome[] = []
+    for (const step of steps) {
+      try {
+        await step.run(environmentId)
+        results.push({ label: step.label, ok: true })
+      } catch (error: unknown) {
+        const message = error instanceof Error ? error.message : String(error)
+        this.ctx.logger.warn(`Environment maintenance '${step.label}' of Agent '${agent.id}' failed: ${message}`)
+        results.push({ label: step.label, ok: false, message })
+      }
+    }
+    if (results.length > 0) this.outcomes.set(agent, results)
+  }
+
   private async createdDefault(agent: Agent): Promise<void> {
     if (this.bindings.has(agent) || this.declined.has(agent)) return
     const header = agent.session.header
@@ -248,6 +331,7 @@ export class EnvironmentBindings extends Service {
     this.pending.delete(agent)
     const previous = this.bindings.get(agent)
     await this.drop(agent)
+    if (previous !== undefined) await this.runMaintenance(agent, previous.data.environmentId)
     const binding = next.section === undefined ? undefined : await this.acquire(agent, next.section, next.options)
     if (binding !== undefined) this.bindings.set(agent, binding)
     if (previous === undefined) {

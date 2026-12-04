@@ -58,7 +58,8 @@
     "zod": "4.4.3"
   },
   "peerDependencies": {
-    "@moonweaveai/cordis": "workspace:~"
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-remote-helper": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",

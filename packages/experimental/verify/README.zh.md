@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-检查产物，并把每个结果记录为证据主张。`ctx.verifiers` 持有具名验证器；`verify(kind, artifact, options)` 校验产物、运行检查，并向 `ctx.evidence` 写入一条 `verifier` 为该类型的主张。内置七个验证器：`executable`（测试、类型检查、仿真）、`rubric`（带锚定示例的固定评分表）、`cross-model`（由不同模型担任的评审者）、`formal`（Lean 4、Z3、SymPy）、`data`（模式、单位、前视偏差、幸存者偏差）、`latex-claim-consistency` 与 `latex-compile-log`。外部工具通过会话的 `ctx.subprocess` 与 `ctx.fs` 运行，因此由绑定的环境决定它们在哪里执行。当数字、证明、数据集或稿件需要一个有记录的结论，而不是模型的一面之词时，选用本包。
+检查产物，并把每个结果记录为证据主张。`ctx.verifiers` 持有具名验证器；`verify(kind, artifact, options)` 校验产物、运行检查，并向 `ctx.evidence` 写入一条 `verifier` 为该类型的主张。内置七个验证器：`executable`、`rubric`、`cross-model`、`formal`（Lean 4、Z3、SymPy）、`data`、`latex-claim-consistency` 与 `latex-compile-log`。外部工具通过会话的 `ctx.subprocess` 与 `ctx.fs` 运行，因此由绑定的环境决定它们在哪里执行。当数字、证明、数据集或稿件需要一条被记录的结论，而不是模型的一句话时选用它。
 
 ## 目录
 

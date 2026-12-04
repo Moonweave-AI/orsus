@@ -99,6 +99,7 @@ Promotion requires a named product role, documented public behavior and limitati
 | [`channels`](channels/README.md) | Channel adapters for Telegram and email: signed inbound messages become untrusted duty events, owner replies are routine, and other outbound text waits for approval | `ctx.channels` |
 | [`evidence`](evidence/README.md) | Claim ledger of content-addressed claims and sources, run reproducibility tuples that gate result claims, and PROV-O, RO-Crate 1.2, BibTeX, and CSL JSON exports | `ctx.evidence` |
 | [`verify`](verify/README.md) | Verifier registry whose seven built-in verifiers (executable, rubric, cross-model, formal, data, LaTeX claim consistency, LaTeX compile log) record each verdict as an evidence claim | `ctx.verifiers` |
+| [`bench`](bench/README.md) | Benchmark runner that runs fixed task suites in fresh ephemeral environments through the headless profile, stores results per run, task, model, and pack version, refuses runs over the cost cap, and gates pass-rate regressions against a baseline | `ctx.bench` |
 | [`media`](media/README.md) | Provider-backed image and speech generation service with `image_generate`, `image_edit` and `speech_synthesize` tools, and a test-only replay provider | `ctx.media` |
 | [`agent-bus`](agent-bus/README.md) | Envelopes, threads, hop and budget limits, and delivery between residents, circles, and humans | `ctx.agentBus` |
 | [`space-chat`](space-chat/README.md) | Chat channels, resident chat delivery, bus projection, and card actions that write back to the bus | `ctx.spaceChat` |
@@ -129,6 +130,7 @@ Promotion requires a named product role, documented public behavior and limitati
 | [`tool-agent-team`](tool-agent-team/README.md) | Nine tools that let the model create, message, and coordinate teammates | registers scoped tools on `ctx.tools` |
 | [`tool-memory`](tool-memory/README.md) | Three tools that let a resident recall, remember, and ask to forget facts in its memory | registers tools on `ctx.tools`; consumes `ctx.residentMemory` |
 | [`tool-resident`](tool-resident/README.md) | Tools to read a resident's charter and propose changes for review | registers tools on `ctx.tools`; consumes `ctx.residentCharters` |
+| [`tool-environment`](tool-environment/README.md) | The `environment` tool: status, snapshot, approved restore and change requests, and Host port forwards for the bound environment | registers a tool on `ctx.tools`; consumes `ctx.environments` and `ctx.environmentBindings` |
 | [`tool-worktree`](tool-worktree/README.md) | Optional bundle and model tool for creating and entering worktrees | `ctx.tools` |
 | [`webworker-packer`](webworker-packer/README.md) | Builds the gzip-compressed VFS image consumed by the browser worker preview | library and CLI — no ctx key |
 | [`webworker-runtime`](webworker-runtime/README.md) | Runs the harness plugin tree inside a dedicated browser worker | library and worker entry — no ctx key |

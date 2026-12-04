@@ -1,0 +1,168 @@
+---
+description: "基准运行器：固定的任务套件通过无头配置在全新的临时环境中运行，结果按运行、任务、模型和包版本存储，成本上限与回归闸门守护夜间运行。"
+kind: "package-reference"
+---
+
+# @moonweaveai/dsh-experimental-bench
+
+[English](README.md) | 中文
+
+## 概述
+
+针对固定的任务套件度量某个智能体预设，并拒绝悄悄超支或悄悄退化。`ctx.bench` 持有套件，套件声明任务、环境镜像、setup 脚本、智能体预设、评分器和成本估算。`run` 通过无头配置在全新的临时环境中执行每个任务，并把评分后的结果连同成本与时长按运行、任务、模型和包版本存储。估算超过剩余成本上限时运行拒绝启动，`gate` 则让通过率相对已存基线下降超过 `regressionTolerance` 的运行不通过。需要用自己的基线来评判变更时选用本包。
+
+## 目录
+
+- [使用本包](#use-this-package)
+- [理解实现](#understand-the-implementation)
+- [延伸阅读](#further-exploration)
+- [模型体验](#model-experience)
+- [已知限制与延后工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
+
+-----
+
+<a id="use-this-package"></a>
+## 使用本包
+
+### 何时选用
+
+用于夜间或合并前的度量：同一套件在同一个模型和包版本上运行，并与同一套件和模型的基线运行比较。先挂载 `@moonweaveai/dsh-experimental-environment`（带容器提供方及其存储域）。本包不注册模型工具。它需要一个任务运行器（`registerRunner` 或 `runner` 插件选项），而对无头运行器还需要一个在已租用环境中运行进程的 `ExecPort`；二者都不随本包提供。
+
+### 最小配置
+
+```yaml
+- name: '@moonweaveai/dsh-experimental-bench'
+  config:
+    costCapUsd: 25
+    capWindowHours: 24
+    regressionTolerance: 0.03
+    providers: [docker]
+    suites:
+      - '@moonweaveai/dsh-experimental-bench-suite-example'
+```
+
+| 字段 | 默认值 | 含义 |
+|---|---|---|
+| `costCapUsd` | 必填 | 主人账本允许基准运行在一个上限窗口内花费的美元数。 |
+| `capWindowHours` | `24` | 已完成任务的成本计入上限的小时数。 |
+| `regressionTolerance` | `0.03` | 通过率相对基线允许的最大下降，绝对值。 |
+| `taskTimeoutSeconds` | `3600` | 一个任务从创建环境到评分允许持续的秒数。 |
+| `providers` | 环境服务的提供方 | 任务环境的隔离提供方类型；拒绝 `host`。 |
+| `network` | `disabled` | 任务环境的网络姿态：`disabled`、`strict` 或 `balanced`。 |
+| `workspacePath` | `/workspace` | 任务工作区卷的绝对 POSIX 路径。 |
+| `suites` | `[]` | 默认导出为套件的模块说明符，在插件启动时加载。 |
+
+[配置目录](../../../docs/config-catalog.zh.md#moonweaveaidsh-experimental-bench)列出每个可接受的字段。未知键、缺少 `costCapUsd`、`host` 提供方、相对工作区路径、重复的套件模块，以及无法加载或无效的套件模块，都会在加载时、`ctx.bench` 挂载之前失败。
+
+### 声明套件
+
+```ts
+import { defineSuite, type BenchTask } from '@moonweaveai/dsh-experimental-bench'
+
+declare function readTasks(limit: number | undefined): Promise<readonly BenchTask[]>
+
+export default defineSuite({
+  id: 'string-tools',
+  version: '1',
+  image: 'registry.example/bench-string-tools@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+  setup: 'git init -q',
+  preset: { id: 'headless-default', model: 'provider/model', packVersion: 'pack-1', patches: [] },
+  loadTasks: ({ limit }) => readTasks(limit),
+  grade: ({ context, transcript }) => {
+    const passed = transcript.answer.trim() === context.task.data?.['expected']
+    return Promise.resolve({ passed, score: passed ? 1 : 0 })
+  },
+  estimateCostUsd: tasks => tasks.length * 0.4,
+})
+```
+
+### 运行、过闸门与导出
+
+```ts
+import type { Context } from '@moonweaveai/cordis'
+import type {} from '@moonweaveai/dsh-experimental-bench'
+
+declare const ctx: Context
+
+const estimate = await ctx.bench.estimate({ suite: 'string-tools' })
+if (estimate.withinCap) {
+  const run = await ctx.bench.run({ suite: 'string-tools', packVersion: 'pack-2' })
+  const gate = ctx.bench.gate(run.id) // throws BENCH_BASELINE_MISSING until setBaseline names a complete run
+  if (!gate.passed) console.error(`pass rate dropped ${gate.drop}; regressed: ${gate.regressedTasks.join(', ')}`)
+}
+const dashboardJson = JSON.stringify(ctx.bench.export({ suite: 'string-tools' }))
+```
+
+估算超过剩余上限时，`run` 抛出 `BenchError` `BENCH_CAP_EXCEEDED` 且不启动任何内容。任务失败是已存储的 `error` 结果，而不是异常；无法销毁的环境会终止运行。
+
+<a id="understand-the-implementation"></a>
+## 理解实现
+
+<details>
+<summary>实现内部细节 — 点击展开</summary>
+
+**套件。** `register` 校验套件（kebab-case id、版本、按摘要固定的镜像、预设字段、三个函数）并返回释放函数。插件的 `suites` 条目通过插件的模块加载器（默认动态 `import()`）导入，并注册为效果。加载器的结果按外部数据校验：任务 id 不含空白和 `|`、提示非空、id 唯一、至少一个任务。
+
+**任务。** 每个任务用套件镜像、配置的 `network` 和一个 `workspace` 卷解析出 `EnvironmentSpec`，用 `openEphemeral` 打开（所有者为 `session`，id 为 `<运行 id>:<任务序号>`），运行已注册的 `TaskRunner`，调用套件的 `grade`，并总是调用 `end()`，使环境及其卷被销毁。`taskTimeoutSeconds` 的截止时间覆盖创建环境、运行器与评分器。`TaskContext` 带有租约和绑定到它的 `exec`。
+
+**无头运行器。** `headlessRunner(options)` 在工作区中通过 `TaskContext.exec` 运行 `sh -c <setup>`，再运行 `<command> --profile headless --json [--patch <overlay>]... <prompt>`，读取流中的 `session` 与 `final` 事件（其他行，包括被输出上限截断的行，都被忽略），然后在环境仍然存在时调用 `readUsage` 与 `keepSession`。setup 或智能体失败会抛出 `BENCH_SETUP_FAILED` 或 `BENCH_AGENT_FAILED`，消息中不含进程输出。
+
+**存储。** `bench_run`（`bench_runs`、`bench_baselines`）与 `bench_result`（`bench_results`）作为两个独立的存储域打开，因此结果先于统计它们的运行行写入。上一进程遗留为 `running` 的运行会在加载时变为 `interrupted`。
+
+**上限与闸门。** 花费是 `capWindowHours` 内完成的结果的 `costUsd` 之和。估算检查发生在任何环境存在之前；运行期间，一旦花费超过上限，运行就以 `capped` 结束。`gate` 比较舍入到 1e-9 的通过率，因此恰好等于容差的下降可以通过。
+
+| 源文件 | 作用 |
+|---|---|
+| [`src/service.ts`](src/service.ts) | `ctx.bench`：注册表、运行循环、上限、结果、基线、闸门、导出 |
+| [`src/headless.ts`](src/headless.ts) | 基于 `dsh --profile headless --json` 的任务运行器 |
+| [`src/schema.ts`](src/schema.ts) | 存储域 `bench_run` 与 `bench_result` |
+| [`src/settings.ts`](src/settings.ts) | 解析为服务设置的配置 |
+
+</details>
+
+-----
+
+<a id="further-exploration"></a>
+## 延伸阅读
+
+- [基准运行器子系统](../../../docs/subsystems/bench.zh.md)：套件、环境、存储、成本上限、闸门、导出，以及生成的 `ctx.bench` Cordis API 参考。
+- [环境子系统](../../../docs/subsystems/environments.zh.md)：每个任务所运行的临时环境。
+
+<a id="model-experience"></a>
+## 模型体验
+
+### 基准运行器
+
+#### 模型看到什么
+
+本包不注册提示文本，也不注册模型工具。每个任务启动一次无头运行，其唯一的用户消息是套件提供的任务 `prompt`；该运行记录自己的会话，因此模型看到的一切都在该会话日志中，运行器把它保存为产物。任务环境中的智能体永远看不到套件的评分器、基线或成本上限。送达调用方的错误是带稳定 `code` 的 `BenchError`，其消息只写 id 与金额，绝不含进程输出、主机路径或凭据。
+
+#### Token 影响
+
+对其他任何会话的提示与工具模式没有直接的 token 影响。每个任务增加一个完整的无头会话，其成本由结果记录并受上限约束。
+
+#### KV 缓存影响
+
+本包不追加或修改系统提示或先前的会话消息，因此现有提示前缀仍可复用。
+
+## 已知限制与延后工作
+
+<a id="known-limitations-and-deferred-work"></a>
+
+- **本包不提供生产环境的任务运行器或 exec 端口。** `headlessRunner` 需要一个在已租用环境中运行进程的 `ExecPort`，以及读取和复制已记录会话的 `readUsage` 与 `keepSession` 钩子；本包定义该接缝并用替身测试。在提供方注册运行器之前，`run` 以 `BENCH_RUNNER_MISSING` 失败。
+- **尚未提供套件。** 具名基准（SWE-bench Verified、OSWorld-Verified 等）将在后续工作中以子路径套件模块的形式到来；本包不含任何套件。
+- **任务顺序执行。** 一次运行内同一时间只运行一个任务；两次运行可以重叠，各自只在启动时和任务之间检查上限。
+- **上限只统计基准结果。** 任务的 `costUsd` 是运行器报告的值；主人账本在别处记录的支出不会被读取，因此请把 `costCapUsd` 设为账本允许基准使用的份额。
+- **只看通过率。** 闸门比较通过率并列出退化的任务；分数、成本和时长会被存储与导出，但不参与闸门。
+- **环境镜像是套件的职责。** 套件指定一个按摘要固定的镜像，它必须已带有 `dsh`、`sh` 和任务所需的工具；运行器不构建镜像。
+
+<a id="dev-note"></a>
+### 开发备注
+
+<details>
+<summary>维护者的工作背景 — 点击展开</summary>
+
+无。
+
+</details>

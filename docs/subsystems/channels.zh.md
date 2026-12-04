@@ -4,6 +4,7 @@
 
 渠道子系统（`ctx.channels`，由 [`@moonweaveai/dsh-experimental-channels`](../../packages/experimental/channels/README.zh.md) 提供）把驻留智能体连接到外部聊天平台。`ChannelAdapter` 是一个会话渠道的平台侧：它验证平台签名，向服务交出与平台无关的 `InboundChannelMessage`，并发送服务已批准的文本。服务把每个发送者映射为主体，把消息转为 [duty](duty.zh.md) 触发事件，并决定出站文本是例行回复还是需要审批。本包附带 Telegram 适配器与电子邮件适配器；每个适配器除非配置启用，否则关闭。
 
+<a id="records-and-storage-domains"></a>
 ## 记录与存储域
 
 两个存储域保存状态，均为版本 1。
@@ -29,6 +30,7 @@
 
 无论角色如何，duty 都把每个 `channel` 事件标为 `untrusted`。角色以标签形式随事件数据传递；服务不给触发器附加 `principal`，因此在 duty 所有者验证存在之前，来自所有者的消息并不比其他渠道消息更可信。
 
+<a id="inbound-path"></a>
 ## 入站路径
 
 1. 适配器在读取或处理请求体之前先认证平台请求（Telegram 使用常量时间密钥令牌比较，电子邮件使用 DKIM 结果）。
@@ -37,6 +39,7 @@
 
 CloudEvents 解析器拒绝的消息（例如超过 `maxMessageBytes`）以 `CHANNEL_MESSAGE_REJECTED` 失败，且不留下事件。释放之后的 ingest 以 `CHANNEL_CLOSED` 失败。
 
+<a id="outbound-path"></a>
 ## 出站路径
 
 `send({ threadId, text, agent?, signal? })` 解析线程的对方并应用一条规则。
@@ -48,6 +51,7 @@ CloudEvents 解析器拒绝的消息（例如超过 `maxMessageBytes`）以 `CHA
 
 `rejected` 或 `cancelled` 结果返回 `{ status: 'denied', outcome }`。`unavailable` 结果，或对非所有者发送时没有处于打开轮次的 `agent`，会抛出 `CHANNEL_APPROVAL_REQUIRED`。在批准之前不会有任何内容到达平台。空文本，或长度超过适配器 `maxTextLength` 的文本，在请求审批之前以 `CHANNEL_MESSAGE_INVALID` 失败。
 
+<a id="adapters"></a>
 ## 适配器
 
 **Telegram。** 挂载在 `ctx.webServer` 配置的精确路径上的 Bot API webhook。路由只接受 POST，对 SHA-256 摘要以常量时间比较 `X-Telegram-Bot-Api-Secret-Token` 头与已存储的密钥，并在读取请求体之前以 401 拒绝不匹配。超过 `maxBodyBytes` 的请求体返回 413。只有私聊、非 bot、文本、未编辑的消息被准入；其他更新返回 200 并被丢弃。准入拒绝的消息返回 200，使 Telegram 不再重试，其他任何失败返回 503。出站文本通过注入的 HTTP 客户端以 `redirect: 'error'` 调用 `sendMessage`；bot 令牌出现在该 URL 中，因此适配器丢弃传输错误的原因。

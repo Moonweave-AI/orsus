@@ -85,6 +85,11 @@ const PEER_REQUIRED_HOST_EXPORTS = {
   '@moonweaveai/dsh-experimental-translator': ['TranslationError'],
   '@moonweaveai/dsh-experimental-workspace-domain': ['EntityId', 'WorkspaceActionInvalid', 'WorkspaceKindUnknown'],
   '@moonweaveai/dsh-host-webserver': ['isLoopbackHost'],
+  '@moonweaveai/dsh-llm/brand': ['ToolCallId'],
+  // `instanceof` checks need the helper's own RemoteOperationError instance, and its schemas validate that provider's wire values.
+  '@moonweaveai/dsh-remote-helper': [
+    'RemoteOperationError', 'entriesSchema', 'infoSchema', 'targetSchema', 'writeResultSchema',
+  ],
   '@moonweaveai/dsh-scope': ['carrierKeyOf', 'createScope', 'scopeOf', 'scopeTarget'],
   '@moonweaveai/dsh-session': ['SESSION_FORMAT_VERSION', 'SessionId'],
   '@moonweaveai/dsh-session-persistence': ['SessionPersistenceNotFoundError'],

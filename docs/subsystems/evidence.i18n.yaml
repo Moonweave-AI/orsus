@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/subsystems/evidence.md
 /evidence-ledger:
-  en: 16add7b9aea3b6f5
-  zh: 56f773d7fbde1501
+  en: a97b7484a04ef7b5
+  zh: 13b1cc22988ace1e
 /evidence-ledger/records-and-storage-domain:
   en: f02f6d8bfccce349
   zh: 029971c98e40c36e
@@ -12,8 +12,8 @@
   en: a13933914681f71b
   zh: 9443a4f72540ad65
 /evidence-ledger/result-claims-and-the-run-tuple:
-  en: 0b551bbc8e895d18
-  zh: 7ce709346c9a52ab
+  en: fdb0497b36de4eb7
+  zh: d18219563a3e74fb
 /evidence-ledger/exports:
   en: 79f42afb01c92b99
   zh: 32c611062b826d20

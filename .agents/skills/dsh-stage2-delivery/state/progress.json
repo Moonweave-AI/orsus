@@ -342,25 +342,51 @@
   "S6-1": {
    "branch": "s2/S6/S6-1",
    "merged": "2026-12-04"
-  }
- },
- "inProgress": {},
- "parked": {
-  "S0-5": {
-   "condition": "owner decision",
-   "evidence": "Five Stage 1 items listed in state/decisions.md item 5",
-   "needed": "Owner answers for the trial and drill, bus_envelope recording, client-ui-knowledge, frame-time budgets, never-granted credential default",
-   "recommended": "Accept the recommendations in decisions.md item 5",
-   "blocks": []
   },
-  "S0-1-snapshots": {
-   "condition": "2 and 6",
-   "evidence": "state/s0-snapshots.md: 202 failures from deepseek-official fixtures; the replay registration fix was reverted by the owner on 2026-11-29; 7 ACP snapshot cases (cancel, cancel-tool-calls, escalation-approved, escalation-rejected, fs-escalation-approved, fs-same-mode, image-compaction) also differ by the base's new tool/result effectKind field",
-   "needed": "Choose (a) re-apply replay registration, (b) re-record within D1, or (c) replay alias",
-   "recommended": "(a) now, then (b) for Stage 2 scenarios after D1 caps",
-   "blocks": []
+  "S5-1-fix-1": {
+   "branch": "s2/S5/S5-1-fix-1",
+   "merged": "2026-12-04"
+  },
+  "G-int-fix-1": {
+   "branch": "s2/G/G-int-fix-1",
+   "merged": "2026-12-04"
+  },
+  "S0-5": {
+   "branch": "s2/S0/S0-5",
+   "merged": "2026-12-04"
+  },
+  "S9-1": {
+   "branch": "s2/S9/S9-1",
+   "merged": "2026-12-04"
+  },
+  "S0-1-snapshots-fix-1": {
+   "branch": "s2/S0/S0-1-snapshots-fix-1",
+   "merged": "2026-12-04"
   }
  },
+ "inProgress": {
+  "S2-1": {
+   "branch": "s2/S2/S2-1",
+   "started": "2026-12-04"
+  },
+  "S1-12": {
+   "branch": "s2/S1/S1-12",
+   "started": "2026-12-04"
+  },
+  "S8-2": {
+   "branch": "s2/S8/S8-2",
+   "started": "2026-12-04"
+  },
+  "S4-5": {
+   "branch": "s2/S4/S4-5",
+   "started": "2026-12-04"
+  },
+  "S0-5-fix-1": {
+   "branch": "s2/S0/S0-5-fix-1",
+   "started": "2026-12-04"
+  }
+ },
+ "parked": {},
  "skipped": {
   "S1-16": "D3 accepted 2026-12-03: hosted sandboxes only when a user needs them",
   "S3-5": "D7 accepted 2026-12-03: defer A2A until the domain packs land"
@@ -647,6 +673,49 @@
    "lane": "B",
    "deps": [
     "S8-1-fix-5"
+   ]
+  },
+  "G-int-fix-1": {
+   "title": "Integration hygiene: package dependency classification, README summaries, zh anchors, lint, taint known limitations",
+   "lane": "B",
+   "deps": []
+  },
+  "S5-1-fix-1": {
+   "title": "Authored heartbeat-tick recorded-session snapshot",
+   "lane": "B",
+   "deps": [
+    "S5-1"
+   ]
+  },
+  "S0-5-fix-1": {
+   "title": "Deny never-granted sensitive credential names to residents by default, with an upgrade guide",
+   "lane": "B",
+   "deps": [
+    "S1-10"
+   ]
+  },
+  "S0-1-snapshots-fix-1": {
+   "title": "Re-apply the deepseek-official replay registration in cordis.snapshot.yml files",
+   "lane": "L",
+   "deps": []
+  },
+  "S9-1-fix-1": {
+   "title": "Production exec port and headless task runner over the leased environment connection, so bench runs real tasks",
+   "lane": "B",
+   "deps": [
+    "S9-1"
+   ]
+  },
+  "G-int-fix-2": {
+   "title": "Integration hygiene 2: verify-product-use tool-recall, application entrypoint egress-relay.mjs, optional-dependency imports in workforce probation, verify-cordis-config org-system-profile and environment binding, stale verify-persistence-formats, doc-standard zh term in verify README",
+   "lane": "B",
+   "deps": []
+  },
+  "S0-1-snapshots-fix-2": {
+   "title": "Classify the 205 snapshot replay failures that remain after the provider registration; refresh authored cases whose drift is current intended behavior as new generations; list live cases that need re-recording with a cost estimate",
+   "lane": "B",
+   "deps": [
+    "S0-1-snapshots-fix-1"
    ]
   }
  },
@@ -1011,6 +1080,21 @@
    "date": "2026-12-03",
    "event": "S8-1 accepted",
    "detail": "Sixth review ACCEPT after fixes 4-6; known limitations NB9, NB10, NB12 (double pre-existing link), NB13 (incomplete resolution reports capability-install before external-write) recorded for the taint README"
+  },
+  {
+   "date": "2026-12-04",
+   "event": "S5-1-fix-1 merged",
+   "detail": "Authored heartbeat-tick snapshot replays green; snapshot refresh normalizes the resident workspace child cwd to {{cwd}} instead of {{cwd}}/.dsh/workspaces/<space> (refresh-tool defect, owned by the S0-1-snapshots follow-up); macOS replay needs a non-symlinked TMPDIR; build:artifacts reported a client bundle purity error for dsh-attachment in dsh-client-ui-deliverables (to check at the S1 gate)"
+  },
+  {
+   "date": "2026-12-04",
+   "event": "owner answers",
+   "detail": "2026-12-04: S0-5 accept all five recommendations; S0-1-snapshots accept (a) then (b) for Stage 2 scenarios"
+  },
+  {
+   "date": "2026-12-04",
+   "event": "client bundle fixed",
+   "detail": "S2-7 gallery card imported a Host value from dsh-attachment; switched to brandString; client bundle builds. Flaky: ui-deliverables review-tab.client.spec 'retries a failed read' failed once, passed on rerun"
   }
  ]
 }

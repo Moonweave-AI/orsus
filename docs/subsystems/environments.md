@@ -60,6 +60,7 @@ The `docker` provider of [`@moonweaveai/dsh-experimental-environment-docker`](..
 - **Lifecycle.** `create()` makes the network, volumes, socket directory, and a stopped container, and removes them again when it fails. Stop and idle suspend end the container's processes and keep volumes. `remove()` deletes the container, network, socket directory, and, unless `keepVolumes`, the volumes. Every object is named from the environment id and labeled with the name prefix. `snapshot()` and `restore()` are unsupported.
 - **Connection.** `connect()` verifies the helper digest recorded in the image, opens one exec of the in-image helper per environment, and returns a `remote-helper` connection with transport `exec-stdio`; data streams use a Host directory bind-mounted at `/run/cantilune-helper`.
 
+<a id="gpu-and-remote-compute"></a>
 ## GPU and remote compute
 
 GPU work and remote clusters reach an agent through the same environment lease as any other work; no separate execution path exists:
@@ -271,6 +272,25 @@ async bind(agent: Agent, section: EnvironmentBindingSection, options: Environmen
  * @returns `applied` once `environment/changed` is logged, or `queued` when a turn is running.
  */
 async rebind( agent: Agent, section: EnvironmentBindingSection | undefined, options: EnvironmentBindOptions, reason: EnvironmentChangeReason, ): Promise<'applied' | 'queued'>
+
+/**
+ * Run work on the Agent's environment while the Agent holds no lease on it: at the next turn boundary, or at once
+ * when the Agent is idle. The Agent's binding is released, the steps run in queue order, and the same binding is
+ * leased again, so the Agent's tools use the changed environment. A failing step is recorded and does not stop
+ * the later steps or the new lease.
+ * @param agent - the bound Agent.
+ * @param step - the work to run.
+ * @returns `applied` once the steps ran, or `queued` when a turn is running.
+ * @throws EnvironmentError `ENVIRONMENT_INVALID_STATE` when the Agent is not bound.
+ */
+async maintain(agent: Agent, step: EnvironmentMaintenanceStep): Promise<'applied' | 'queued'>
+
+/**
+ * Read the maintenance of an Agent.
+ * @param agent - the Agent to inspect.
+ * @returns queued step labels and the outcomes of the latest run.
+ */
+maintenance(agent: Agent): EnvironmentMaintenanceState
 ```
 
 Types: [Agent](core.md)

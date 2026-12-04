@@ -1,0 +1,28 @@
+# Bilingual-pair consistency record for bench.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/subsystems/bench.md
+/bench-runner:
+  en: da60c9f84a6b7a89
+  zh: db0a4d88ebc7a524
+/bench-runner/suites-and-tasks:
+  en: 218aba79e4edd44f
+  zh: 4c96f569861172f4
+/bench-runner/environments-and-the-runner:
+  en: 1fd4961c485fd6df
+  zh: 60534f3f3509a011
+/bench-runner/results-and-storage:
+  en: 0b87c2b641cce618
+  zh: 02bca4ca99236dd7
+/bench-runner/cost-cap:
+  en: 71becafea3ef46ce
+  zh: e731f50f567ed60d
+/bench-runner/baseline-and-regression-gate:
+  en: 790c7e874f5ec1dd
+  zh: 6fa087ffe8a76b34
+/bench-runner/json-export:
+  en: 1953a73720140187
+  zh: e5c53c86a8f86d41
+/bench-runner/error-codes:
+  en: 69e7f8b421d0256f
+  zh: c65273a548e036c2

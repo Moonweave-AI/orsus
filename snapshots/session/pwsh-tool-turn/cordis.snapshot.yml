@@ -12,6 +12,10 @@
             name: Cantilune
             models:
               - id: deepseek-v4-pro
+          - id: deepseek-official
+            name: DeepSeek
+            models:
+              - id: deepseek-v4-pro
 
 - id: subprocess
   name: '@moonweaveai/dsh-subprocess-local'

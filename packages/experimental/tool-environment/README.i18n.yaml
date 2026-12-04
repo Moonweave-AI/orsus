@@ -1,0 +1,46 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/tool-environment/README.md
+/:
+  en: 1279baa9943b05b4
+  zh: 91d3e3e1ad98649f
+/moonweaveai-dsh-experimental-tool-environment:
+  en: 6f191f47bcce2c33
+  zh: 12d1e57550baf91c
+/moonweaveai-dsh-experimental-tool-environment/summary:
+  en: 20ed5ba94b535d9a
+  zh: 94f6d737c3c0236a
+/moonweaveai-dsh-experimental-tool-environment/table-of-contents:
+  en: 23386452a66b2fbd
+  zh: 92534c47b3905125
+/moonweaveai-dsh-experimental-tool-environment/use-this-package:
+  en: d7a35ed5eaac254a
+  zh: a8a91eaa71d7a2d3
+/moonweaveai-dsh-experimental-tool-environment/understand-the-implementation:
+  en: acd53405c2ee4c27
+  zh: 95663ef9c04c52d3
+/moonweaveai-dsh-experimental-tool-environment/further-exploration:
+  en: e4b5d4d4e0fa7aac
+  zh: a254d7dab369d6a0
+/moonweaveai-dsh-experimental-tool-environment/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-dsh-experimental-tool-environment/model-experience/environment:
+  en: e39e333bc198db0d
+  zh: e39e333bc198db0d
+/moonweaveai-dsh-experimental-tool-environment/model-experience/environment/what-the-model-sees:
+  en: c2a3dab07c6072ea
+  zh: 9ae8c07ab1119408
+/moonweaveai-dsh-experimental-tool-environment/model-experience/environment/token-effect:
+  en: 8e0a850f8baa4c29
+  zh: 476d676038ea09a2
+/moonweaveai-dsh-experimental-tool-environment/model-experience/environment/kv-cache-effect:
+  en: f09bb529c54dc7c3
+  zh: 0b96b4e97752bcec
+/moonweaveai-dsh-experimental-tool-environment/known-limitations-and-deferred-work:
+  en: 2653c741f9008975
+  zh: 5870a6d7b6e7a573
+/moonweaveai-dsh-experimental-tool-environment/known-limitations-and-deferred-work/dev-note:
+  en: 9147f23d6bf831fd
+  zh: a119ffe0dfd2a147

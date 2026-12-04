@@ -99,6 +99,7 @@ kind: "package-group"
 | [`channels`](channels/README.zh.md) | Telegram 与电子邮件渠道适配器：带签名的入站消息成为不可信的 duty 事件，对所有者的回复为例行发送，其他出站文本需等待审批 | `ctx.channels` |
 | [`evidence`](evidence/README.zh.md) | 内容寻址的主张与来源账本、约束结果主张的运行可复现元组，以及 PROV-O、RO-Crate 1.2、BibTeX 与 CSL JSON 导出 | `ctx.evidence` |
 | [`verify`](verify/README.zh.md) | 验证器注册表，七个内置验证器（可执行、评分表、跨模型、形式化、数据、LaTeX 主张一致性、LaTeX 编译日志）把每个结论记录为证据主张 | `ctx.verifiers` |
+| [`bench`](bench/README.zh.md) | 基准运行器：通过无头配置在全新的临时环境中运行固定的任务套件，按运行、任务、模型和包版本存储结果，拒绝超出成本上限的运行，并按基线对通过率回归设闸 | `ctx.bench` |
 | [`media`](media/README.zh.md) | 基于提供方的图像与语音生成服务，含 `image_generate`、`image_edit`、`speech_synthesize` 工具和仅供测试的回放提供方 | `ctx.media` |
 | [`agent-bus`](agent-bus/README.zh.md) | 常驻智能体、圈子和人之间的信封、线程、跳数与预算限制，以及投递 | `ctx.agentBus` |
 | [`space-chat`](space-chat/README.zh.md) | 聊天频道、常驻智能体聊天投递、总线投影，以及写回总线的卡片操作 | `ctx.spaceChat` |
@@ -129,6 +130,7 @@ kind: "package-group"
 | [`tool-agent-team`](tool-agent-team/README.zh.md) | 让模型创建、发消息与协调 teammate 的九个工具 | 按作用域注册工具到 `ctx.tools` |
 | [`tool-memory`](tool-memory/README.zh.md) | 三个工具，让 resident 在自己的记忆中召回、记住事实并请求遗忘 | 在 `ctx.tools` 上注册工具；使用 `ctx.residentMemory` |
 | [`tool-resident`](tool-resident/README.zh.md) | 读取自己的章程并提出修订草案 | 在 `ctx.tools` 上注册工具；使用 `ctx.residentCharters` |
+| [`tool-environment`](tool-environment/README.zh.md) | `environment` 工具：查看状态、快照、经批准的恢复与变更请求，以及为已绑定环境转发 Host 端口 | 在 `ctx.tools` 上注册工具；使用 `ctx.environments` 与 `ctx.environmentBindings` |
 | [`tool-worktree`](tool-worktree/README.zh.md) | 创建并进入工作树的可选 bundle 与模型工具 | `ctx.tools` |
 | [`webworker-packer`](webworker-packer/README.zh.md) | 构建浏览器 worker 预览所消费的 gzip 压缩虚拟文件系统（VFS）镜像 | 库与 CLI（命令行界面），不使用 ctx key |
 | [`webworker-runtime`](webworker-runtime/README.zh.md) | 在专用浏览器 worker 中运行 harness 插件树 | 库与 worker 入口，不使用 ctx key |

@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Checks artifacts and records every result as an evidence claim. `ctx.verifiers` holds named verifiers; `verify(kind, artifact, options)` validates the artifact, runs the check, and writes a claim to `ctx.evidence` with `verifier` set to the kind. Seven verifiers ship: `executable` (tests, type checks, simulations), `rubric` (fixed rubric with anchored examples), `cross-model` (a reviewer on a different model), `formal` (Lean 4, Z3, SymPy), `data` (schema, units, lookahead, survivorship), `latex-claim-consistency`, and `latex-compile-log`. External tools run through the Session's `ctx.subprocess` and `ctx.fs`, so a bound environment decides where they execute. Choose it when a number, proof, dataset, or manuscript needs a recorded verdict instead of a model's word.
+Checks artifacts and records every result as an evidence claim. `ctx.verifiers` holds named verifiers; `verify(kind, artifact, options)` validates the artifact, runs the check, and writes a claim to `ctx.evidence` with `verifier` set to the kind. Seven verifiers ship: `executable`, `rubric`, `cross-model`, `formal` (Lean 4, Z3, SymPy), `data`, `latex-claim-consistency`, and `latex-compile-log`. External tools run through the Session's `ctx.subprocess` and `ctx.fs`, so a bound environment decides where they execute. Choose it when a number, proof, dataset, or manuscript needs a recorded verdict instead of a model's word.
 
 ## Table of Contents
 

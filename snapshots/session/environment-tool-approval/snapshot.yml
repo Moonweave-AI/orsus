@@ -1,0 +1,8 @@
+version: 1
+scenario: environment-tool-approval
+profile: headless
+composition: environment-tool
+recording: authored
+header:
+  class: environment-tool-approval
+  pin: true

@@ -248,6 +248,7 @@ flowchart LR
   pkg_environment_docker["environment-docker"]
   pkg_environment_ssh["environment-ssh"]
   svc_environmentBindings["ctx.environmentBindings<br/>Agent environment binding"]
+  pkg_experimental_tool_environment["experimental-tool-environment"]
   pkg_environment_images["environment-images"]
   svc_environmentImages["ctx.environmentImages<br/>Environment image catalog"]
   pkg_render["render"]
@@ -263,6 +264,8 @@ flowchart LR
   svc_heartbeat["ctx.heartbeat<br/>Resident heartbeat"]
   pkg_verify["verify"]
   svc_verifiers["ctx.verifiers<br/>Verifier registry"]
+  pkg_bench["bench"]
+  svc_bench["ctx.bench<br/>Benchmark runner"]
   pkg_mcp_apps_host["mcp-apps-host"]
   svc_mcpApps["ctx.mcpApps<br/>MCP Apps host"]
   svc_mcpPlacement["ctx.mcpPlacement<br/>MCP server placement"]
@@ -447,6 +450,7 @@ flowchart LR
   pkg_authorization --> svc_authorization
   pkg_bash_local --> svc_shell
   pkg_bash_sandbox --> svc_shell
+  pkg_bench --> svc_bench
   pkg_browser_use --> svc_browserUse
   pkg_cantilune_account --> svc_cantiluneAccount
   pkg_cantilune_account_platform --> svc_cantiluneAccount
@@ -699,6 +703,7 @@ flowchart LR
   svc_desktopFeedProvider --> pkg_feed_collector
   svc_directoryPicker --> pkg_api_workspace_controller
   svc_dynamicCordisRunner --> pkg_tool_cordis
+  svc_environmentBindings --> pkg_experimental_tool_environment
   svc_feedController --> pkg_client_ui_feed
   svc_fileReferences --> pkg_api_session_controller
   svc_fileUploads --> pkg_api_session_controller
@@ -946,7 +951,7 @@ flowchart LR
 | `ctx.goals` | `core` | [`goal`](../packages/goal/goal) | - | - | - | Folds revisioned objective state from the session log and keeps live continuation activation process-local. |
 | `ctx.remoteHelper` | `core` | [`remote-helper`](../packages/ssh/remote-helper) | - | [`fs-remote-helper`](../packages/ssh/fs-remote-helper), [`subprocess-remote-helper`](../packages/ssh/subprocess-remote-helper), [`sandbox-remote-helper`](../packages/ssh/sandbox-remote-helper) | - | Owns the helper wire protocol, schemas, TLS-PSK stream authentication, artifact verification, lease expiry, HelperTransport seam and named connection registry. |
 | `ctx.environments` | `seam` | `environment` | `environment-apple-container`, `environment-docker`, `environment-ssh` | - | - | Owns environment records, leases, the capacity queue and the built-in same-world host provider; isolated and remote providers such as environment-apple-container, environment-docker and environment-ssh register through ctx.environments. |
-| `ctx.environmentBindings` | `core` | `environment` | - | - | - | Owns binding Agents and residents to environments, the environment/bound and environment/changed Session events, and resident charter environment sections claimed through resident/charter-attach. |
+| `ctx.environmentBindings` | `core` | `environment` | - | [`experimental-tool-environment`](../packages/experimental/tool-environment) | - | Owns binding Agents and residents to environments, the environment/bound and environment/changed Session events, resident charter environment sections claimed through resident/charter-attach, and the maintenance steps (restore, GPU and image changes) that run between an Agent's leases. |
 | `ctx.environmentImages` | `core` | `environment-images` | - | - | - | Owns the digest-pinned image catalog, SBOM manifest and shared cache plan that environment providers read to resolve env-core, env-gui and env-gpu. |
 | `ctx.render` | `core` | `render` | - | - | - | Owns rendering of diagram, chart, document and PDF source to PNG or SVG attachments through the Session environment’s process seam; consumers register environment worlds. |
 | `ctx.channels` | `core` | `channels` | - | - | - | Owns channel adapters, sender identities and roles, threads, admission of inbound messages and approval-gated outbound sends. |
@@ -955,6 +960,7 @@ flowchart LR
 | `ctx.evidence` | `core` | `evidence` | - | - | - | Owns content-addressed claims and sources, experiment run reproducibility tuples that gate result claims, and the PROV-O, RO-Crate 1.2, BibTeX and CSL JSON exports. |
 | `ctx.heartbeat` | `core` | `heartbeat` | - | - | - | Owns per-resident ticks with light context, silent acknowledgement, busy deferral, five agenda classes and the idle budget, and the heartbeat tick log. |
 | `ctx.verifiers` | `core` | `verify` | - | - | - | Holds named verifiers that check an artifact in the Session environment and record each verdict as an evidence claim with the verifier set. |
+| `ctx.bench` | `core` | `bench` | - | - | - | Runs fixed task suites in fresh ephemeral environments through the headless profile, stores results per run, task, model and pack version, refuses runs over the cost cap, and gates pass-rate regressions against a stored baseline. |
 | `ctx.mcpApps` | `core` | `mcp-apps-host` | - | - | - | Stores MCP App documents and audit events and runs app-requested tool calls and resource reads through the MCP client. |
 | `ctx.mcpPlacement` | `seam` | [`mcp-client`](../packages/mcp/mcp-client) | `mcp-environment` | - | - | Defines where an MCP server process runs; the mcp-client connection supervisor consumes it and mcp-environment grants the execution world of the Agent's bound environment. |
 | `ctx.media` | `core` | `media` | - | - | - | Owns image and speech generation, editing and upscaling through registered providers, with policy, budget and replay handling. |

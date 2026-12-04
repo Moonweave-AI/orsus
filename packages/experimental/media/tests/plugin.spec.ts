@@ -79,6 +79,7 @@ describe('media plugin', () => {
       registerClassifier: unused, registerWriteScope: unused, registerInbox: unused, classify: unused, approvalScopes: unused,
       turnToken: () => undefined, bindTurn: () => false, noteInput: () => false, evaluate: unused, inbox: () => undefined,
       requestMemoryConfirmation: unused, registerMemoryConfirmation: unused, turnUntrusted: () => false, turnInputTrust: unused,
+      registerSinkGate: unused, sinkAskOf: unused, noteSinkApproved: unused, sinkApproved: unused,
     }
     const ctx = new Context()
     await mountMemoryStorageDomain(ctx)

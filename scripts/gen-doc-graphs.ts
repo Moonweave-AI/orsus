@@ -852,7 +852,8 @@ const SERVICE_ROLES: ServiceRole[] = [
     pkg: 'environment',
     title: 'Agent environment binding',
     mode: 'core',
-    note: 'Owns binding Agents and residents to environments, the environment/bound and environment/changed Session events, and resident charter environment sections claimed through resident/charter-attach.',
+    consumers: ['experimental-tool-environment'],
+    note: 'Owns binding Agents and residents to environments, the environment/bound and environment/changed Session events, resident charter environment sections claimed through resident/charter-attach, and the maintenance steps (restore, GPU and image changes) that run between an Agent\'s leases.',
   },
   {
     key: 'environmentImages',
@@ -909,6 +910,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     title: 'Verifier registry',
     mode: 'core',
     note: 'Holds named verifiers that check an artifact in the Session environment and record each verdict as an evidence claim with the verifier set.',
+  },
+  {
+    key: 'bench',
+    pkg: 'bench',
+    title: 'Benchmark runner',
+    mode: 'core',
+    note: 'Runs fixed task suites in fresh ephemeral environments through the headless profile, stores results per run, task, model and pack version, refuses runs over the cost cap, and gates pass-rate regressions against a stored baseline.',
   },
   {
     key: 'mcpApps',

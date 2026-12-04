@@ -1,0 +1,58 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/bench/README.md
+/:
+  en: 26057849c1cdbbd1
+  zh: 339dd5cf77de3704
+/moonweaveai-dsh-experimental-bench:
+  en: 408defc0760ef430
+  zh: a8c728a33bbbed62
+/moonweaveai-dsh-experimental-bench/summary:
+  en: f268eb28b8ca9714
+  zh: 800b9ed1e39a4539
+/moonweaveai-dsh-experimental-bench/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 9f0336825ccdaacd
+/moonweaveai-dsh-experimental-bench/use-this-package:
+  en: bbff250eba0f1b89
+  zh: 0a618f05cc88ee2b
+/moonweaveai-dsh-experimental-bench/use-this-package/when-to-choose-it:
+  en: 041488a932057fc4
+  zh: 37838af768344dff
+/moonweaveai-dsh-experimental-bench/use-this-package/minimal-configuration:
+  en: d69cdeaded5ed92b
+  zh: af0551105de5ee01
+/moonweaveai-dsh-experimental-bench/use-this-package/declaring-a-suite:
+  en: 7372d194126c2eeb
+  zh: dd9e73630d99c6cc
+/moonweaveai-dsh-experimental-bench/use-this-package/running-gating-and-exporting:
+  en: 5030b3497bdeceb3
+  zh: d8e74a01e8f7cc4c
+/moonweaveai-dsh-experimental-bench/understand-the-implementation:
+  en: c62d4d2b9dd1722f
+  zh: 1879c24083b5aa6c
+/moonweaveai-dsh-experimental-bench/further-exploration:
+  en: 9e6fd6d51d9a6831
+  zh: 9bdb307c66ff79c1
+/moonweaveai-dsh-experimental-bench/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-dsh-experimental-bench/model-experience/bench-runner:
+  en: 61df9dfc34ea8929
+  zh: 16268bfcb8892d57
+/moonweaveai-dsh-experimental-bench/model-experience/bench-runner/what-the-model-sees:
+  en: e90eb79e05a1579d
+  zh: 80ceba756d5cd970
+/moonweaveai-dsh-experimental-bench/model-experience/bench-runner/token-effect:
+  en: 6dab695cfded40f4
+  zh: 7cb3aa3f0cb45fd6
+/moonweaveai-dsh-experimental-bench/model-experience/bench-runner/kv-cache-effect:
+  en: bfb02cf20e04c1a0
+  zh: d3b2f2a0267bd6ec
+/moonweaveai-dsh-experimental-bench/known-limitations-and-deferred-work:
+  en: 88fa3675fffd4d5c
+  zh: 65811c8998107009
+/moonweaveai-dsh-experimental-bench/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: 975625e42085937f

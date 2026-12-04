@@ -1,0 +1,88 @@
+---
+description: "environment 工具：查看状态、快照、经批准的恢复与变更请求，以及为已绑定环境转发 Host 端口。"
+kind: "package-reference"
+---
+
+# @moonweaveai/dsh-experimental-tool-environment
+
+[English](README.md) | 中文
+
+## 概述
+
+为 Agent 提供一个工具 `environment`：查看其工具所在的环境，保存并恢复环境状态，请求更宽的网络、更多 GPU 或另一个镜像，并把开发服务器暴露给 Host 浏览器。`restore` 与 `request_change` 总是附带环境变更差异请求批准。
+
+## 目录
+
+- [使用此包](#use-this-package)
+- [了解实现](#understand-the-implementation)
+- [延伸阅读](#further-exploration)
+- [模型体验](#model-experience)
+- [已知限制与后续工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
+
+<a id="use-this-package"></a>
+## 使用此包
+
+在[环境服务及其绑定行](../environment/README.zh.md)和工具注册表之后挂载此包。它作用于调用 Agent 绑定的环境，因此没有绑定的 Agent 调用 `status` 得到 `bound: false`，调用其他动作都会报错。批准需要 `ctx.approval`；缺少它时 `restore` 与 `request_change` 调用会被拒绝。`widen_network` 需要[出口服务](../environment-egress/README.zh.md)，`forward_port` 需要 [`mcp-environment`](../mcp-environment/README.zh.md) 之类的放置提供方。
+
+```yaml
+- id: tool-environment
+  name: '@moonweaveai/dsh-experimental-tool-environment'
+  config:
+    maxForwards: 4
+    maxForwardedConnections: 16
+    relayCommand: node
+    relayGraceMs: 2000
+```
+
+| 键 | 默认值 | 含义 |
+|---|---|---|
+| `maxForwards` | `4` | 一个 Agent 同时可持有的转发数。 |
+| `maxForwardedConnections` | `16` | 一个转发同时服务的打开连接数。 |
+| `relayCommand` | `node` | 在环境内运行中继的可执行文件；空值在加载时失败。 |
+| `relayGraceMs` | `2000` | 中继进程被终止前允许用于退出的毫秒数。 |
+
+<a id="understand-the-implementation"></a>
+## 了解实现
+
+`resolveRequest` 是唯一校验或补全参数的地方。批准关卡和工具主体都调用它，因此无法运行的调用不会发起询问。动作类别遵循 Stage 2 标识符表：`restore` 与 `request_change` 为 `environment-widen`，其余为 routine。`tools/pre-execute` 监听器在其他监听器都放行之后，对前两者发起批准，并以差异作为批准理由；其他监听器的拒绝保持为拒绝。taint 包已把此工具的这两个动作列为它的 `environment-widen` 汇点。
+
+当 `snapshotBeforeActions` 列出 `environment-widen` 时，`widen_network` 先为环境做快照，再通过 `ctx.egress.widenPolicy` 放宽出口策略（下一次请求生效），并把允许列表同步到环境记录。恢复、GPU 与镜像变更不能在 Agent 持有租约时执行，因此各自是 `ctx.environmentBindings` 的一个维护步骤：绑定在下一个回合边界释放租约，步骤挂起环境、按配置做快照并应用变更，随后绑定重新租用环境，以新设置启动它。恢复步骤只为那一个快照回答 `environment/restore-approval` 询问，因为工具批准已覆盖它；其他恢复仍无人回答并被拒绝。变更会记录带新事实的 `environment/changed`，`status` 列出排队的步骤和上次运行的结果。
+
+`forward_port` 向放置提供方索取已绑定环境的子进程运行时，监听 `127.0.0.1` 上的空闲端口，并为每个接受的连接在环境内启动一个中继进程。返回的 URL 供 Host 浏览器面板使用。转发在其所有者调用 `close`、Agent 被释放、放置目标结束（重新绑定会重启环境）或插件停止时结束。每种结束都会释放监听器、所有中继进程和放置目标。
+
+<a id="further-exploration"></a>
+## 延伸阅读
+
+[环境子系统](../../../docs/subsystems/environments.zh.md)描述记录、租约、快照和恢复批准。
+
+<a id="model-experience"></a>
+## 模型体验
+
+### environment
+
+#### 模型所见
+
+一个工具 `environment`，其 `action` 为 `status`、`snapshot`、`restore`、`request_change` 或 `forward_port`。`status` 返回环境 id、提供方、状态、镜像、资源、网络允许与拒绝列表、快照、已转发端口、排队的变更和上次变更的结果。`snapshot` 返回快照 id 与标签。`request_change` 接受 `change`（带 `domains` 的 `widen_network`、带总数 `gpus` 的 `add_gpu`，或带摘要固定 `image` 的 `change_image`）和 `reason`。需要批准的调用会等待批准，被拒绝时返回常规的拒绝错误。排队的变更报告 `applied: "queued"`；它在下一个回合开始时生效，环境中运行的进程届时结束。
+
+#### Token 影响
+
+工具描述约 250 个 token。结果是紧凑 JSON；`status` 随快照数量和允许的域名数量增长。
+
+#### KV Cache 影响
+
+每个结果追加到 Session，不改动已有消息。重启环境的变更会记录 `environment/changed`，使下一条运行时上下文消息中的环境事实发生变化。
+
+## 已知限制与后续工作
+
+<a id="known-limitations-and-deferred-work"></a>
+
+- **自主级别没有 `environment-widen` 类别。** `ctx.autonomy` 的矩阵尚未列出该类别，因此批准询问是无条件的，而不受章程级别支配。
+- **不支持 Host、临时或项目范围的变更。** `restore`、`add_gpu` 与 `change_image` 拒绝 Host 环境和临时绑定；当其他租约（共享的项目环境、作业）使环境无法挂起时会失败。
+- **`forward_port` 需要放置提供方。** 它复用 `ctx.mcpPlacement`，没有 `mcp-environment` 时不可用，绑定变化时转发结束。
+- **未覆盖 Docker 端到端测试。** 转发通过本地子进程运行时测试；不会启动容器运行时。
+
+<a id="dev-note"></a>
+### 开发备注
+
+除转发注册表和只持续一个步骤的恢复批准之外，工具不保存状态。环境记录、快照和绑定保留在 `ctx.environments` 与 `ctx.environmentBindings` 中。

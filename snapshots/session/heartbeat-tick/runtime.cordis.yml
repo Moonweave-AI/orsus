@@ -1,0 +1,3 @@
+- insert:
+    - id: heartbeat-tick-fixture
+      name: './heartbeat-tick.fixture.ts'

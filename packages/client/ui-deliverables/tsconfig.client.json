@@ -37,6 +37,9 @@
       "path": "../../attachment/attachment"
     },
     {
+      "path": "../../util/brand"
+    },
+    {
       "path": "../ui-conversation/tsconfig.client.json"
     },
     {
