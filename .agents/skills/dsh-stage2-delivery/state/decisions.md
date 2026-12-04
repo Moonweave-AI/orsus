@@ -35,11 +35,12 @@ The owner accepted decisions D1 to D13 of the plan on 2026-12-03 ([plan section 
 - Recommended answer: (a) for authored cases and live cases whose diff is only the listed intended changes, then (b) for the remaining live cases that Stage 2 touches. Until you answer, the Lead treats the 202 failures as the known baseline and reports any new failure separately.
 - Answered 2026-12-04: the owner approved (a), then (b). Fix package S0-1-snapshots-fix-3 refreshes the current v4 role of unpinned cases keylessly and commits only reviewed intended diffs; the Lead then re-records the remaining live cases that Stage 2 touches within the D1 recordings sub-cap and logs the spend in `state/spend.json`.
 
-## resident-plugin-permissions: full-access sessions skip the plugin read-only rule (confirm, 2026-12-04)
+## resident-plugin-permissions: full-access sessions skip the plugin read-only rule (answered 2026-12-04)
 
 - Evidence: the recorded `AUTONOMY_PLUGIN_READ_ONLY` write denial no longer happens in this snapshot. Under the `danger-full-access` sandbox mode, `permissionModeOf` in `packages/experimental/autonomy/src/enforcement.ts` returns `full`, which skips plugin read-only enforcement. This came with the v7 base, not with Stage 2. The autonomy unit tests pass.
 - Decision needed: confirm that a session you set to full access may also write plugin files that a charter marks read-only.
 - Recommended answer: confirm. Full access is an explicit owner choice for that session. The Lead will re-record the case once it is confirmed.
+- Answered 2026-12-04: the owner confirmed. A session set to `danger-full-access` may write plugin files that a charter marks read-only. The `resident-plugin-permissions` snapshot is refreshed or re-recorded to the current behavior with the other S0-1-snapshots cases.
 
 ## Lead decisions applied (veto inline)
 
