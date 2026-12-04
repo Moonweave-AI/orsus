@@ -14,7 +14,7 @@
 
 ## 环境与运行器
 
-每个任务都在全新的临时环境中运行：服务用套件镜像、`network` 和一个 `workspace` 卷解析出规格，调用 `openEphemeral`，并在评分后无论结果如何都销毁环境及其卷。任务永远看不到其他任务的文件。任务由已注册的 `TaskRunner` 执行，每个服务一个，它返回包含已记录会话 id、最终答案、用量以及它保存在环境之外的产物的转录。[`headlessRunner`](../../packages/experimental/bench/README.zh.md#understand-the-implementation) 是 `dsh --profile headless --json` 命令的适配器：它运行 setup 脚本，启动无头运行，读取 `session` 与 `final` 事件，并在环境销毁前调用调用方的 `readUsage` 和 `keepSession` 钩子。环境内的进程经由插件获得的 `ExecPort` 运行；没有它时 `TaskContext.exec` 以 `BENCH_EXEC_MISSING` 失败。
+每个任务都在全新的临时环境中运行：服务用套件镜像、`network` 和一个 `workspace` 卷解析出规格，调用 `openEphemeral`，并在评分后无论结果如何都销毁环境及其卷。任务永远看不到其他任务的文件。任务由已注册的 `TaskRunner` 执行，每个服务一个，它返回包含已记录会话 id、最终答案、用量以及它保存在环境之外的产物的转录。默认运行器（`runner: bound-session`）运行一个宿主智能体，其会话通过环境绑定绑定到任务环境，因此智能体的每个工具都在该环境中运行；它从已记录的会话取得用量，并在环境销毁之前把会话日志和套件声明的文件复制到 `artifactDirectory`。[`headlessRunner`](../../packages/experimental/bench/README.zh.md#understand-the-implementation) 仍是 `dsh --profile headless --json` 命令的适配器，适用于带有 `dsh` 的镜像。环境内的进程经由插件获得的 `ExecPort` 运行，默认是基于环境 helper 连接的运行器；不打开进程流的 Docker 引擎会使它们以 `BENCH_EXEC_UNAVAILABLE` 失败。
 
 运行器或评分器失败、任务超时（`taskTimeoutSeconds`）以及 setup 失败，都会成为带失败码的 `error` 结果，运行继续。无法创建或租用环境不是某个任务特有的问题：运行被标记为 `failed`，并抛出环境错误。无法销毁的环境以 `BENCH_ENVIRONMENT_NOT_DESTROYED` 终止运行，因为此后宿主状态不可信。通过 `signal` 取消或卸载插件，会销毁正在运行的任务的环境，把运行标记为 `cancelled`，并抛出 `BENCH_ABORTED`。
 
@@ -52,7 +52,7 @@
 
 ## 错误码
 
-失败抛出 `BenchError`（`HarnessError` 的子类），码为 `BENCH_SUITE_INVALID`、`BENCH_SUITE_REGISTERED`、`BENCH_SUITE_UNKNOWN`、`BENCH_OPTIONS_INVALID`、`BENCH_RUNNER_MISSING`、`BENCH_EXEC_MISSING`、`BENCH_CAP_EXCEEDED`、`BENCH_RUN_NOT_FOUND`、`BENCH_RUN_INCOMPLETE`、`BENCH_BASELINE_MISSING`、`BENCH_BASELINE_STALE`、`BENCH_ENVIRONMENT_NOT_DESTROYED`、`BENCH_ABORTED` 或 `BENCH_CLOSED`；运行器适配器另有 `BENCH_SETUP_FAILED`、`BENCH_AGENT_FAILED` 与 `BENCH_AGENT_OUTPUT_INVALID`；任务结果记录 `BENCH_TASK_TIMEOUT`、`BENCH_TASK_FAILED`，或终止任务的那次失败的码。消息只携带 id 和金额，绝不含进程输出、宿主路径或凭据。
+失败抛出 `BenchError`（`HarnessError` 的子类），码为 `BENCH_SUITE_INVALID`、`BENCH_SUITE_REGISTERED`、`BENCH_SUITE_UNKNOWN`、`BENCH_OPTIONS_INVALID`、`BENCH_RUNNER_MISSING`、`BENCH_RUNNER_UNAVAILABLE`、`BENCH_MODEL_INVALID`、`BENCH_CAP_EXCEEDED`、`BENCH_RUN_NOT_FOUND`、`BENCH_RUN_INCOMPLETE`、`BENCH_BASELINE_MISSING`、`BENCH_BASELINE_STALE`、`BENCH_ENVIRONMENT_NOT_DESTROYED`、`BENCH_ABORTED` 或 `BENCH_CLOSED`；运行器适配器另有 `BENCH_SETUP_FAILED`、`BENCH_AGENT_FAILED`、`BENCH_AGENT_OUTPUT_INVALID` 与 `BENCH_ARTIFACT_FAILED`；exec 端口另有 `BENCH_EXEC_INVALID`、`BENCH_EXEC_UNAVAILABLE` 与 `BENCH_EXEC_FAILED`；任务结果记录 `BENCH_TASK_TIMEOUT`、`BENCH_TASK_FAILED`，或终止任务的那次失败的码。消息只携带 id 和金额，绝不含进程输出、宿主路径或凭据。
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
@@ -79,7 +79,7 @@ register(suite: BenchSuite): () => void
 
 /**
  * Register the task runner; one runner serves every suite.
- * @param runner - runner that executes tasks through the headless profile.
+ * @param runner - runner that executes tasks in their environments.
  * @returns the disposer that removes the registration.
  * @throws BenchError `BENCH_RUNNER_MISSING` when a runner is registered already.
  */

@@ -22,7 +22,7 @@ const STREAM = [
 ].join('\n')
 
 function ok(stdout = ''): ExecResult {
-  return { exitCode: 0, stdout, stderr: '', timedOut: false }
+  return { exitCode: 0, stdout, stderr: '', timedOut: false, truncated: false }
 }
 
 function requestWith(exec: (request: ExecRequest) => Promise<ExecResult>, setup = 'echo prepared', patches: readonly string[] = ['overlay.yml']): TaskRunRequest {
@@ -36,7 +36,7 @@ function requestWith(exec: (request: ExecRequest) => Promise<ExecResult>, setup 
     signal: new AbortController().signal,
     exec,
   }
-  return { context, suite: { id: 'two-task', version: '1' }, setup }
+  return { context, suite: { id: 'two-task', version: '1' }, setup, artifacts: [] }
 }
 
 function options(overrides: Partial<HeadlessRunnerOptions> = {}): HeadlessRunnerOptions {
@@ -94,7 +94,7 @@ describe('headless runner', () => {
   })
 
   it('does not put process output into the error message', async () => {
-    const exec = (request: ExecRequest): Promise<ExecResult> => Promise.resolve(request.argv[0] === 'sh' ? { exitCode: 1, stdout: 'SECRET-OUT', stderr: '/Users/me/SECRET', timedOut: false } : ok(STREAM))
+    const exec = (request: ExecRequest): Promise<ExecResult> => Promise.resolve(request.argv[0] === 'sh' ? { exitCode: 1, stdout: 'SECRET-OUT', stderr: '/Users/me/SECRET', timedOut: false, truncated: false } : ok(STREAM))
     const failure = await headlessRunner(options()).run(requestWith(exec)).catch((error: unknown) => error)
     expect((failure as Error).message).not.toMatch(/SECRET/)
   })

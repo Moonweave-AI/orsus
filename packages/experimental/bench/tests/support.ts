@@ -152,7 +152,7 @@ export async function host(options: HostOptions = {}): Promise<Host> {
       ...(options.withRunner === false ? {} : { runner }),
       ...options.plugin,
     }),
-    Config({ costCapUsd: 10, providers: ['docker'], ...options.config }),
+    Config({ costCapUsd: 10, providers: ['docker'], runner: 'external', ...options.config }),
   )
   for (const suite of options.suites ?? [twoTaskSuite({}, runner)]) ctx.bench.register(suite)
   return { ctx, plugin, clock, docker, runner }

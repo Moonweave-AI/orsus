@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/experimental/bench/README.md
 /:
-  en: 26057849c1cdbbd1
-  zh: 339dd5cf77de3704
+  en: 4c8ee53b53ac943f
+  zh: a57ab1334a62f5cd
 /moonweaveai-dsh-experimental-bench:
   en: 408defc0760ef430
   zh: a8c728a33bbbed62
 /moonweaveai-dsh-experimental-bench/summary:
-  en: f268eb28b8ca9714
-  zh: 800b9ed1e39a4539
+  en: 6be6a6ab1fb1c930
+  zh: b9f931e99b163b51
 /moonweaveai-dsh-experimental-bench/table-of-contents:
   en: d152484eb41ac6b4
   zh: 9f0336825ccdaacd
@@ -18,11 +18,11 @@
   en: bbff250eba0f1b89
   zh: 0a618f05cc88ee2b
 /moonweaveai-dsh-experimental-bench/use-this-package/when-to-choose-it:
-  en: 041488a932057fc4
-  zh: 37838af768344dff
+  en: 72da57d68c90868b
+  zh: 28392e0a4ce9207f
 /moonweaveai-dsh-experimental-bench/use-this-package/minimal-configuration:
-  en: d69cdeaded5ed92b
-  zh: af0551105de5ee01
+  en: b43595aa16e3f660
+  zh: 4544fc5f4e83f314
 /moonweaveai-dsh-experimental-bench/use-this-package/declaring-a-suite:
   en: 7372d194126c2eeb
   zh: dd9e73630d99c6cc
@@ -33,8 +33,8 @@
   en: a60ebd14bbb9ab5d
   zh: 408d427e615e3f56
 /moonweaveai-dsh-experimental-bench/understand-the-implementation:
-  en: 200362d0b8e9ace7
-  zh: 54d882635e212670
+  en: 4cedb970738e4b69
+  zh: db147cdc0305f6f0
 /moonweaveai-dsh-experimental-bench/further-exploration:
   en: 9e6fd6d51d9a6831
   zh: 9bdb307c66ff79c1
@@ -45,17 +45,17 @@
   en: 61df9dfc34ea8929
   zh: 16268bfcb8892d57
 /moonweaveai-dsh-experimental-bench/model-experience/bench-runner/what-the-model-sees:
-  en: e90eb79e05a1579d
-  zh: 80ceba756d5cd970
+  en: 27548df2b2b29f98
+  zh: 8e8dff1341e02949
 /moonweaveai-dsh-experimental-bench/model-experience/bench-runner/token-effect:
-  en: 6dab695cfded40f4
-  zh: 7cb3aa3f0cb45fd6
+  en: 228c992dc46870d8
+  zh: 3ea05ec7bdd39a80
 /moonweaveai-dsh-experimental-bench/model-experience/bench-runner/kv-cache-effect:
   en: bfb02cf20e04c1a0
   zh: d3b2f2a0267bd6ec
 /moonweaveai-dsh-experimental-bench/known-limitations-and-deferred-work:
-  en: 88fa3675fffd4d5c
-  zh: 65811c8998107009
+  en: 3550fa6ccb85d03f
+  zh: 88c1ee7c20769107
 /moonweaveai-dsh-experimental-bench/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 975625e42085937f
