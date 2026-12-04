@@ -29,10 +29,13 @@ export function dockerAvailable(): boolean {
 /**
  * Build a runtime over one container.
  * @param container - container name.
- * @param browserCommand - argv[0] of the browser launch, whose termination also kills the process in the container.
+ * @param remoteStop - command line run in the container when a process of the given argv is terminated, or undefined
+ * when ending the Docker client is enough.
  * @returns the runtime.
  */
-export function dockerExecRuntime(container: string, browserCommand: string): SubprocessRuntime {
+export function dockerExecRuntime(
+  container: string, remoteStop: (argv: readonly string[]) => readonly string[] | undefined,
+): SubprocessRuntime {
   const spawnExec = (spec: SubprocessSpawnSpec): SubprocessHandle => {
     const env = Object.entries(spec.env ?? {}).flatMap(([key, value]) => (value === undefined ? [] : ['-e', `${key}=${value}`]))
     const child = spawn('docker', ['exec', '-i', '-w', spec.cwd, ...env, container, ...spec.argv], { stdio: ['pipe', 'pipe', 'pipe'] })
@@ -43,7 +46,8 @@ export function dockerExecRuntime(container: string, browserCommand: string): Su
     })
     void done.catch(() => {})
     const terminate = (): void => {
-      if (spec.argv[0] === browserCommand) spawnSync('docker', ['exec', container, 'pkill', '-TERM', '-f', 'remote-debugging-port'])
+      const stop = remoteStop(spec.argv)
+      if (stop !== undefined) spawnSync('docker', ['exec', container, ...stop])
       child.kill('SIGTERM')
     }
     return {

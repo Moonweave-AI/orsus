@@ -1705,6 +1705,81 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-computer-use-cua-driver-mcp -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-computer-use-env -->
+<a id="moonweaveaidsh-experimental-computer-use-env"></a>
+
+## `@moonweaveai/dsh-experimental-computer-use-env`
+
+- `inject`: `agents` · `environments` · `environmentBindings` · `remoteHelper` · `computerUse` · `tools` · `systemPrompt`
+- `source`: [`packages/experimental/computer-use-env/src/config.ts:6`](../packages/experimental/computer-use-env/src/config.ts)
+
+```ts config-catalog
+/** Deployment configuration of the environment desktop runtime. */
+export interface Config {
+  /** Display stack: Xvfb with XFCE (`x11`) or a headless Wayland compositor (`wayland`). */
+  display: 'x11' | 'wayland'
+  /** X display name (`:99`) or Wayland socket name; both live only inside the environment. */
+  displayName: string
+  /** Desktop width in pixels. */
+  width: number
+  /** Desktop height in pixels. */
+  height: number
+  /** Environment loopback port of the VNC server that exposes the desktop to takeover. */
+  vncPort: number
+  /** Directory inside the environment holding the session bus and Wayland sockets. */
+  runtimeDir: string
+  /** Input backend; absent selects `xdotool` for `x11` and `ydotool` for `wayland`. */
+  inputBackend?: 'xdotool' | 'ydotool' | undefined
+  /** Milliseconds without a desktop operation after which the display stack stops; the next operation starts it again. */
+  idleStopMs: number
+  /** Milliseconds the display stack may take to accept its first command. */
+  startTimeoutMs: number
+  /** Milliseconds between readiness probes. */
+  pollIntervalMs: number
+  /** Milliseconds a process may take to exit after termination before it is abandoned. */
+  stopGraceMs: number
+  /** Milliseconds one command (capture, input, accessibility read) may run. */
+  commandTimeoutMs: number
+  /** Milliseconds `getApp` waits for a launched application to appear in the accessibility tree. */
+  launchTimeoutMs: number
+  /** Maximum accessibility nodes returned by one `getState`. */
+  maxElements: number
+  /** Maximum accessibility depth traversed by one `getState`. */
+  maxDepth: number
+  /** Largest command output accepted, in bytes; larger output fails the command. */
+  maxOutputBytes: number
+  /** Delay between typed characters, in milliseconds. */
+  typeDelayMs: number
+  /** Xvfb executable. */
+  xvfbCommand: string
+  /** Session bus executable. */
+  dbusCommand: string
+  /** Desktop session executable started on the X display. */
+  sessionCommand: string
+  /** VNC server executable for the X display. */
+  vncCommand: string
+  /** Screenshot executable for the X display (ImageMagick `import`). */
+  captureCommand: string
+  /** X input executable. */
+  xdotoolCommand: string
+  /** Wayland compositor executable. */
+  compositorCommand: string
+  /** VNC server executable for the Wayland output. */
+  waylandVncCommand: string
+  /** Wayland screenshot executable. */
+  grimCommand: string
+  /** Wayland input executable. */
+  ydotoolCommand: string
+  /** Wayland input daemon executable. */
+  ydotooldCommand: string
+  /** Executable that launches a desktop entry by id. */
+  launchCommand: string
+  /** Python executable with the AT-SPI introspection bindings. */
+  pythonCommand: string
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-computer-use-env -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-connectors -->
 <a id="moonweaveaidsh-experimental-connectors"></a>
 
