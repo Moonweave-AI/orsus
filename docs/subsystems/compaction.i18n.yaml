@@ -9,8 +9,11 @@
   en: db3dae524d359b33
   zh: 6197c42bf01daacf
 /compaction/image-offload:
-  en: 19632b674911826b
-  zh: b29ef7ff4ae58e58
+  en: d17a29c4105bc804
+  zh: 82ed7a7fc7390358
+/compaction/segment-recall:
+  en: 877821c34b3f85f6
+  zh: a5f9f2c909616dba
 /compaction/compactionresult:
   en: 9dde333b53c14f24
   zh: 8959aafefc55f9a4

@@ -37,6 +37,18 @@ interface ImageOffloadTarget {
 }
 ```
 
+<a id="segment-recall"></a>
+## 历史段召回
+
+[`dsh-tool-recall`](../../packages/compaction/tool-recall/README.zh.md) 注册只读的 `history_recall` 工具，把每次已提交的压缩暴露为可召回的历史段。历史段是一个 `compaction/summary` 事件，加上随后携带相同 `compactionId` 的检查点 `user/message`；该 `CompactionId` 就是历史段的稳定编号，之后的压缩遮蔽该检查点时它不会改变。工具通过 `ctx.sessionQuery.observeSession` 读取调用方会话，因此结果是日志的纯函数。
+
+| 调用 | 结果 |
+|---|---|
+| 无 `id` | 每个历史段一项：编号、被替换的事件范围、事件数、估计 token 数以及摘要预览 |
+| `id` | `shadowedSeqs` 中的原始消息，以 `#<seq> <role>` 转录形式，从 `offset` 起最多 `pageChars` 个字符 |
+
+召回的文本是普通的 `tool/result`；其持久化的 `meta` 记录历史段编号、页偏移、返回长度和总长度，因此每次召回都已记录，回放会重现它。不属于调用方会话的已提交压缩的编号以 `RECALL_UNKNOWN_SEGMENT` 失败；`pageChars`、`maxSegments` 和 `previewChars` 是经过校验的插件配置。
+
 ## `CompactionResult`
 
 成功压缩向调用方返回：记账事件 seq、安全摘要投影、被遮蔽的范围与 seq，以及估算 token 数。

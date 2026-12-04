@@ -176,7 +176,9 @@ describe('registration', () => {
         expect(() => resolveConfig({ [field]: value })).toThrow(new TypeError(`tool-recall: ${field} must be a positive safe integer`))
       }
     }
-    expect(() => ToolRecall.apply(new Context(), { pageChars: 0 })).toThrow(/pageChars/)
+    expect(() => {
+      ToolRecall.apply(new Context(), { pageChars: 0 })
+    }).toThrow(/pageChars/)
   })
 })
 

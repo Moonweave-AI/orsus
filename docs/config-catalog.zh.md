@@ -5709,6 +5709,30 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-tool-ralph -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-tool-recall -->
+<a id="moonweaveaidsh-tool-recall"></a>
+
+## `@moonweaveai/dsh-tool-recall`
+
+- `inject`: `tools` · `sessionQuery`
+- `source`: [`packages/compaction/tool-recall/src/config.ts:16`](../packages/compaction/tool-recall/src/config.ts)
+
+```ts config-catalog
+/** Config as written in `cordis.yml`. */
+export type ConfigInput = Config
+
+/** Deployment limits on what one `history_recall` call returns. */
+export interface Config {
+  /** Maximum characters of recalled transcript per call; longer segments continue through `offset`. Defaults to 12000. */
+  pageChars?: number
+  /** Maximum segments one listing returns, newest first. Defaults to 50. */
+  maxSegments?: number
+  /** Maximum characters of each segment's summary shown in a listing. Defaults to 160. */
+  previewChars?: number
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-tool-recall -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-tool-schedule -->
 <a id="moonweaveaidsh-tool-schedule"></a>
 
