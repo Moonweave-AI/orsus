@@ -1508,7 +1508,7 @@ describe('installLlmReplay (through the real LlmRuntime)', () => {
   })
 
   it('settles official Cantilune request extensions before replayed chunks', async () => {
-    writeLog(TEXT_CHUNKS, TEXT_CHUNKS, TEXT_CHUNKS)
+    writeLog(TEXT_CHUNKS, TEXT_CHUNKS, TEXT_CHUNKS, TEXT_CHUNKS)
     const ctx = new Context()
     await ctx.plugin(LlmRuntime)
     await ctx.plugin(CantiluneLlmApiExtensionRegistry)
@@ -1530,8 +1530,10 @@ describe('installLlmReplay (through the real LlmRuntime)', () => {
       purpose: 'compaction',
     }))
     expect(accepted).toHaveBeenCalledTimes(2)
+    await drain(ctx.llm.stream({ provider: 'deepseek-official', model: 'm', messages: [], sessionId }))
+    expect(accepted).toHaveBeenCalledTimes(3)
     await drain(ctx.llm.stream({ provider: 'another-provider', model: 'm', messages: [], sessionId }))
-    expect(accepted).toHaveBeenCalledTimes(2)
+    expect(accepted).toHaveBeenCalledTimes(3)
   })
 
   it('accepts anonymous official extensions and tolerates an absent optional registry', async () => {

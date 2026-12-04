@@ -121,7 +121,11 @@ function cwdSpellings(ctx: NormalizeContext): string[] {
   const macAliases = spellings
     .filter(spelling => spelling.startsWith('/') && !spelling.startsWith('/private/'))
     .map(spelling => `/private${spelling}`)
-  return [...new Set([...spellings, ...macAliases])]
+  // The reverse direction: a path the product builds from the unresolved temporary directory omits the prefix.
+  const unprefixedAliases = spellings
+    .filter(spelling => spelling.startsWith('/private/'))
+    .map(spelling => spelling.slice('/private'.length))
+  return [...new Set([...spellings, ...macAliases, ...unprefixedAliases])]
     .sort((left, right) => right.length - left.length)
 }
 

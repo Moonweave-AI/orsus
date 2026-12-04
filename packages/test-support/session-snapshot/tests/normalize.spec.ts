@@ -385,6 +385,16 @@ describe('normalizeSessionLog', () => {
     expect(out).not.toContain('/private{{spillLocator')
   })
 
+  it('scrubs the unprefixed spelling of a /private cwd', () => {
+    const resolved: NormalizeContext = { ...ctx, cwd: '/private/var/folders/2g/snapshot/T/dsh-log-snap-abc123' }
+    const ev = JSON.stringify({
+      type: 'tool/result', seq: 2, time: 5,
+      data: { content: [{ type: 'text', text: 'cwd /var/folders/2g/snapshot/T/dsh-log-snap-abc123/.dsh/workspaces/research' }] },
+    })
+    const out = normalizeSessionLog(`${header({ cwd: resolved.cwd })}\n${ev}\n`, resolved)
+    expect(out).toContain('cwd {{cwd}}/.dsh/workspaces/research')
+  })
+
   it('scrubs macOS /private prefix on cwd-rooted fs tool result paths', () => {
     const ev = JSON.stringify({
       type: 'tool/result', seq: 2, time: 5,

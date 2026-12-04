@@ -266,8 +266,10 @@ export async function runScenario(input: InputScript, opts: RunOptions): Promise
       // and sessions root. The harness honors the proxy environment, so a runner that exports one
       // would send a scenario's fixture-server request to a proxy that cannot resolve the fixture
       // host and record that proxy's error page as the expected output. `undefined` removes the
-      // name from the child rather than setting it empty.
+      // name from the child rather than setting it empty. The launcher falls back to the operating
+      // system's proxy settings when no proxy variable is set, so the child also opts out of that.
       ...clearedProxyEnv(),
+      DSH_DISABLE_SYSTEM_PROXY: '1',
       DSH_SNAPSHOT: opts.mode,
       DSH_SNAPSHOT_FILE: opts.fixtureFile,
       DSH_SNAPSHOT_SESSIONS_ROOT: sessionsRoot,

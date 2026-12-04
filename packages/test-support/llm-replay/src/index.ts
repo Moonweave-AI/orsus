@@ -37,6 +37,12 @@ import type {
 import { LlmAdapter, LlmError, ReasoningEffortId, expandAssistantStream, offloadedImageText, requestImageHandleText, resolveRetryPolicy } from '@moonweaveai/dsh-llm'
 import { assertNever } from '@moonweaveai/dsh-util-values'
 
+/**
+ * Provider ids whose replayed responses settle the official Cantilune request extensions.
+ * `deepseek-official` is the route id that Sessions recorded before the Cantilune rename carry.
+ */
+const CANTILUNE_API_PROVIDERS: ReadonlySet<string> = new Set(['cantilune-official', 'deepseek-official'])
+
 const PACKED_CHUNK_ROW_TYPES = new Set(['text-chunks', 'reasoning-chunks', 'tool-call-chunks'])
 
 if (sessionFormatCatalog.currentVersion !== SESSION_FORMAT_VERSION) {
@@ -1081,7 +1087,7 @@ export function installLlmReplay(ctx: Context, config: ReplayConfig): ReplayHand
       }
       inferStartedSubagents(options.messages, liveSessionIds)
       const resolved = resolveScriptedEntry(materializeSessionTokens(entry, liveSessionIds), options.messages)
-      if (options.provider === 'cantilune-official' && providerAccepted(resolved)) {
+      if (CANTILUNE_API_PROVIDERS.has(options.provider) && providerAccepted(resolved)) {
         const extensions = ctx.get('cantiluneLlmApiExtensions')
         if (extensions !== undefined) {
           const signal = options.signal ?? new AbortController().signal

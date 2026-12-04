@@ -113,8 +113,9 @@ export function resolveExampleLaunch(options: ExampleLaunchOptions): ExampleLaun
   // A smoke launches a real `dsh` against local fixtures, so it must not inherit the machine's
   // network policy: the harness honors the proxy environment, and a runner that exports one would
   // send a fixture-server request to a proxy that cannot resolve the fixture host. `undefined`
-  // removes the name from the child rather than setting it empty.
-  const env: NodeJS.ProcessEnv = { ...clearedProxyEnv(), ...options.env }
+  // removes the name from the child rather than setting it empty. The launcher falls back to the
+  // operating system's proxy settings when no proxy variable is set, so the child also opts out of that.
+  const env: NodeJS.ProcessEnv = { ...clearedProxyEnv(), DSH_DISABLE_SYSTEM_PROXY: '1', ...options.env }
 
   if (mode === 'src') {
     if (options.tsconfigPath === undefined) {
