@@ -87,6 +87,7 @@ kind: "package-group"
 | [`memory-sqlite`](memory-sqlite/README.zh.md) | `ctx.memory` 的 SQLite provider：有效时间事实、FTS5 召回、夜间整合、可选向量索引 | `ctx.memory` |
 | [`duty`](duty/README.zh.md) | 常驻智能体 duty 准入管线、触发源、静默时段门禁与准入账本 | `ctx.duties` |
 | [`heartbeat`](heartbeat/README.zh.md) | 来自章程 `heartbeat` 小节的逐常驻智能体 tick：轻量上下文、静默确认、忙碌延后、五类议程与闲置预算 | `ctx.heartbeat` |
+| [`intervention`](intervention/README.zh.md) | 干预策略与 `notify` 工具：常驻智能体的主动消息按价值、紧急度、置信度、打扰成本、每日预算与由反馈学得的阈值，立即送达、留待摘要或丢弃 | `ctx.intervention` |
 | [`connectors`](connectors/README.zh.md) | Gmail、Microsoft Graph 与 IMAP/CalDAV 邮件日历连接器：推送转职责事件、搜索、读取、起草，以及需批准的发送和日历变更 | `ctx.connectors` |
 | [`environment`](environment/README.zh.md) | 持久、隔离的智能体环境、host 提供方、引用计数租约与宿主机容量限制 | `ctx.environments` |
 | [`environment-apple-container`](environment-apple-container/README.zh.md) | 在 Apple 芯片 macOS 26+ 上通过 vsock 或 exec-stdio 运行每容器一虚拟机的 Apple container 环境提供方 | — |

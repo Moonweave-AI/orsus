@@ -48,7 +48,12 @@ const notificationSchema: z.ZodType<NotificationRecord> = z.strictObject({
   feedback: z.strictObject({ verdict: z.enum(FEEDBACK_VERDICTS), at: epochMs }).optional(),
 })
 
-/** Key of a threshold row: the resident and the class. */
+/**
+ * Key of a threshold row.
+ * @param residentId - resident the threshold belongs to.
+ * @param klass - learning class of the threshold.
+ * @returns `<resident>:<class>`.
+ */
 export function thresholdKey(residentId: ResidentId, klass: ThresholdRecord['agendaClass']): string {
   return `${residentId}:${klass}`
 }

@@ -1,0 +1,7 @@
+# Live-recording patch for the notify tool composition: the fixture mounts the
+# intervention plugin over a fixed clock, a scenario-local charter service and
+# a scenario-local inbox.
+
+- insert:
+    - id: notify-tool-fixture
+      name: './notify-fixture.ts'

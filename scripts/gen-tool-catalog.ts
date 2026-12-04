@@ -34,6 +34,7 @@ import * as ToolWorktree from '@moonweaveai/dsh-experimental-tool-worktree'
 import { MemoryService } from '@moonweaveai/dsh-experimental-memory'
 import { ResidentMemoryLink } from '@moonweaveai/dsh-experimental-resident'
 import * as ToolMemory from '@moonweaveai/dsh-experimental-tool-memory'
+import { createNotifyTool } from '@moonweaveai/dsh-experimental-intervention'
 import * as ToolResident from '@moonweaveai/dsh-experimental-tool-resident'
 import * as ToolEnvironment from '@moonweaveai/dsh-experimental-tool-environment'
 import type { EnvironmentBindings, EnvironmentService } from '@moonweaveai/dsh-experimental-environment'
@@ -767,6 +768,19 @@ const TOOL_PACKAGES: ToolPackage[] = [
       await ctx.plugin(ToolMemory)
     },
     note: 'Explicit experimental composition only. The three tools read and write the calling resident\'s own facts: `memory_remember` stores at the least trusted of the turn\'s admitted inputs and cited tool results (never above `internal`), cites the model-requested `tool/call` event of the calling Session, and can request human confirmation for `verified` storage; `memory_recall` returns a compiled bundle of facts, episodes, and contradictions and marks the turn untrusted when its `trustFloor` is `untrusted`; `memory_request_forget` records a pending request without invalidating the fact. A Session that no resident owns is refused.',
+  },
+  {
+    pkg: '@moonweaveai/dsh-experimental-intervention',
+    dir: 'intervention',
+    source: 'packages/experimental/intervention/src/tool.ts',
+    requires: ['ctx.tools', 'ctx.residentCharters', 'ctx.intervention', 'a calling Agent whose Session a resident owns'],
+    writes: ['tool/call', 'tool/result', 'human inbox items'],
+    mount: (ctx) => {
+      const unavailable = (): never => { throw new Error('gen-tool-catalog: notifications are unavailable during schema harvest') }
+      ctx.tools.register(createNotifyTool({ charterForSession: unavailable }, { notify: unavailable }))
+      return Promise.resolve()
+    },
+    note: 'Explicit experimental composition. `notify` sends a proactive message through the intervention policy, which delivers it to the inbox now, holds it for a digest, or drops it; the autonomy gate classifies a call to the owner as `message-human` and a call to another member as `external-send`.',
   },
   {
     pkg: '@moonweaveai/dsh-experimental-tool-resident',

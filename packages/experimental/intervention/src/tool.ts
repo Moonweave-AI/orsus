@@ -3,9 +3,9 @@
  * @module @moonweaveai/dsh-experimental-intervention/tool
  */
 
-import type { Context } from '@moonweaveai/cordis'
+import type { ResidentCharterService } from '@moonweaveai/dsh-experimental-resident'
 import type { PrincipalId } from '@moonweaveai/dsh-experimental-resident/types'
-import { defineTool, type ToolRunContext } from '@moonweaveai/dsh-tools'
+import { defineTool, type ToolDefinition, type ToolRunContext } from '@moonweaveai/dsh-tools'
 import { InterventionError } from './errors.ts'
 import type { InterventionService, NotifyResult } from './types.ts'
 
@@ -29,7 +29,6 @@ const PARAMETERS = {
 const OUTPUT = {
   type: 'object',
   properties: {
-    id: { type: 'string', required: true },
     outcome: { type: 'string', required: true, enum: ['delivered', 'digest', 'dropped'] },
     reason: { type: 'string', required: true },
     score: { type: 'number', required: true },
@@ -53,7 +52,6 @@ function render(_args: unknown, value: unknown): [{ type: 'text'; text: string }
 
 function present(result: NotifyResult) {
   return {
-    id: result.id,
     outcome: result.outcome,
     reason: result.reason,
     score: Number(result.score.toFixed(3)),
@@ -64,12 +62,15 @@ function present(result: NotifyResult) {
 }
 
 /**
- * Build the `notify` tool over `ctx.residentCharters` and the intervention service.
- * @param ctx - context with the resident charter service.
+ * Build the `notify` tool over the resident charter service and the intervention service.
+ * @param charters - resolves the calling Session to its resident's charter.
  * @param service - the intervention service the tool calls.
  * @returns the tool definition.
  */
-export function createNotifyTool(ctx: Pick<Context, 'residentCharters'>, service: InterventionService) {
+export function createNotifyTool(
+  charters: Pick<ResidentCharterService, 'charterForSession'>,
+  service: Pick<InterventionService, 'notify'>,
+): Readonly<ToolDefinition> {
   return defineTool({
     name: NOTIFY_TOOL_NAME,
     description: 'Send the person you answer to, or another member, a message nobody asked for. The policy weighs your value, urgency and confidence against the cost of interrupting them now and their daily budget, then delivers it now, holds it for the next digest, or drops it. Give honest numbers: a low-value or low-confidence message is dropped. Do not retry a held or dropped message; the result says why.',
@@ -78,7 +79,7 @@ export function createNotifyTool(ctx: Pick<Context, 'residentCharters'>, service
     async execute(args, exec: ToolRunContext) {
       if (exec.agent === undefined) throw new InterventionError('notify requires a calling Agent', 'INTERVENTION_NO_OWNER')
       exec.signal.throwIfAborted()
-      const charter = ctx.residentCharters.charterForSession(exec.agent.session.id)
+      const charter = charters.charterForSession(exec.agent.session.id)
       const owner = charter.escalation.find(member => member.kind === 'human')
       let human: PrincipalId
       if (args.audience === 'owner') {

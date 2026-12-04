@@ -114,7 +114,7 @@ async function start(ctx: Context, config: Config, options: InterventionPluginOp
     yield ctx.provide('intervention', service)
     service.start()
     yield () => service.stop()
-    const tool = createNotifyTool(ctx, service)
+    const tool = createNotifyTool(ctx.residentCharters, service)
     ctx.tools.register(tool)
     ctx.tools.attestEffect(tool, { plugin: PLUGIN, effect: 'write' })
   }, 'intervention.service')

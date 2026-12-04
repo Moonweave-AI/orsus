@@ -52,6 +52,7 @@
 | `@moonweaveai/dsh-tool-working-directory` | `working_directory` | `ctx.tools`, `ctx.workingDirectory` | `tool/call`, `working-directory/change`, `user context for directory changes`, `tool/result` | - | 读取或改变调用方 Session 的目录。已有 shell 和进程保留自己的目录；原始元数据和权限根目录保持不变。 |
 | `@moonweaveai/dsh-experimental-tool-worktree` | `create_worktree` | `ctx.tools`, `ctx.worktrees`, `a calling Agent` | `tool/call`, `Git branch and checkout`, `working-directory/change`, `tool/result` | - | 仅通过显式实验组合加载。在现有写权限下从固定的本地提交创建新分支与检出目录，再改变 Session 工作目录。离开时保留分支与检出目录。 |
 | `@moonweaveai/dsh-experimental-tool-memory` | `memory_recall`, `memory_remember`, `memory_request_forget` | `ctx.tools`, `ctx.memory`, `ctx.residentMemory`, `a calling Agent whose Session a resident owns` | `tool/call`, `memory facts`, `forget requests`, `tool/result` | - | Explicit experimental composition only. The three tools read and write the calling resident's own facts: `memory_remember` stores at the least trusted of the turn's admitted inputs and cited tool results (never above `internal`), cites the model-requested `tool/call` event of the calling Session, and can request human confirmation for `verified` storage; `memory_recall` returns a compiled bundle of facts, episodes, and contradictions and marks the turn untrusted when its `trustFloor` is `untrusted`; `memory_request_forget` records a pending request without invalidating the fact. A Session that no resident owns is refused. |
+| `@moonweaveai/dsh-experimental-intervention` | `notify` | `ctx.tools`, `ctx.residentCharters`, `ctx.intervention`, `a calling Agent whose Session a resident owns` | `tool/call`, `tool/result`, `human inbox items` | - | 通过显式实验组合加载。`notify` 经干预策略发送主动消息：策略立即送入收件箱、留待摘要或丢弃；自主性门控把发给所有者的调用归为 `message-human`，发给其他成员的调用归为 `external-send`。 |
 | `@moonweaveai/dsh-experimental-tool-resident` | `resident_charter_read` | `ctx.tools`, `ctx.residentCharters`, `a calling Agent whose Session a resident owns` | `tool/call`, `tool/result` | - | 通过显式实验组合加载。读取调用方常驻 Agent 的生效章程。 |
 | `@moonweaveai/dsh-experimental-tool-environment` | `environment` | `ctx.tools`, `ctx.environments`, `ctx.environmentBindings`, `a calling Agent bound to an environment`, `ctx.approval for restore and request_change`, `ctx.egress for widen_network`, `ctx.mcpPlacement for forward_port` | `tool/call`, `environment snapshots`, `environment/changed`, `egress policy`, `tool/result` | - | Explicit experimental composition. `status` and `snapshot` run under ordinary permissions; `restore` and `request_change` are `environment-widen` calls that always ask for approval with an environment change diff before they run. Network widening applies at the next request; restore, GPU and image changes run between leases when the next turn starts. `forward_port` opens a Host loopback listener that relays to a port inside the environment and needs a placement provider. |
 | `@moonweaveai/dsh-experimental-tool-agent-bus` | `bus_list_threads`, `bus_send`, `bus_thread_read` | `ctx.tools`, `ctx.agentBus`, `ctx.residentBindings`, `a calling Agent whose Session a resident owns` | `tool/call`, `bus envelopes`, `user/message`, `tool/result` | - | 通过显式实验组合加载。为调用方常驻智能体发送信封，读取该常驻智能体所在的一条线程，并列出该常驻智能体的线程。模型不提供 hop 或 causedBy。 |
@@ -7828,6 +7829,69 @@ todo_write 是会话所有的状态；UI 将最新的 todo/write 事件渲染为
 来源：[`packages/experimental/tool-memory/src/index.ts`](../packages/experimental/tool-memory/src/index.ts)
 
 仅通过显式实验组合加载。三个工具读写调用方 resident 自己的事实：`memory_remember` 以本轮已接纳输入和所引用工具结果中最低的可信等级存入（绝不高于 `internal`），引用调用方 Session 中由模型请求的 `tool/call` 事件，并可请求人类确认以 `verified` 存储；`memory_recall` 在返回 `untrusted` 事实时把本轮标记为不可信；`memory_request_forget` 只记录待处理请求，不使事实失效。不属于任何 resident 的 Session 会被拒绝。
+
+<a id="moonweaveaidsh-experimental-intervention"></a>
+
+## `@moonweaveai/dsh-experimental-intervention`
+
+### `notify`
+
+Send the person you answer to, or another member, a message nobody asked for. The policy weighs your value, urgency and confidence against the cost of interrupting them now and their daily budget, then delivers it now, holds it for the next digest, or drops it. Give honest numbers: a low-value or low-confidence message is dropped. Do not retry a held or dropped message; the result says why.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "title": {
+      "type": "string",
+      "description": "One line the human reads first."
+    },
+    "body": {
+      "type": "string",
+      "description": "The message: what happened, what it means, and what you suggest."
+    },
+    "value": {
+      "type": "number",
+      "description": "0 to 1: how much the human gains from seeing this."
+    },
+    "urgency": {
+      "type": "number",
+      "description": "0 to 1: how soon the message loses its value. 1 means within minutes."
+    },
+    "confidence": {
+      "type": "number",
+      "description": "0 to 1: how sure you are that it is correct and relevant."
+    },
+    "evidence": {
+      "type": "array",
+      "description": "Links or short citations that support the message.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "deadline": {
+      "type": "string",
+      "description": "ISO 8601 instant after which the message is worthless."
+    },
+    "audience": {
+      "type": "string",
+      "description": "`owner` for the person you answer to, or the principal id of another member."
+    }
+  },
+  "required": [
+    "title",
+    "body",
+    "value",
+    "urgency",
+    "confidence",
+    "audience"
+  ]
+}
+```
+
+Source: [`packages/experimental/intervention/src/tool.ts`](../packages/experimental/intervention/src/tool.ts)
+
+通过显式实验组合加载。`notify` 经干预策略发送主动消息：策略立即送入收件箱、留待摘要或丢弃；自主性门控把发给所有者的调用归为 `message-human`，发给其他成员的调用归为 `external-send`。
 
 <a id="moonweaveaidsh-experimental-tool-resident"></a>
 

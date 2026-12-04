@@ -919,6 +919,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Owns per-resident ticks with light context, silent acknowledgement, busy deferral, five agenda classes and the idle budget, and the heartbeat tick log.',
   },
   {
+    key: 'intervention',
+    pkg: 'intervention',
+    title: 'Intervention policy',
+    mode: 'core',
+    note: 'Owns the notify tool, the deliver, digest or drop decision with its cost terms and daily budget, per-resident and per-class thresholds, and the intervention_feedback log.',
+  },
+  {
     key: 'verifiers',
     pkg: 'verify',
     title: 'Verifier registry',
