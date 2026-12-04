@@ -23,7 +23,8 @@ import {
   resolveReconnectPolicy, startConnection,
 } from './connection.ts'
 import type { ReconnectConfig } from './connection.ts'
-import { DEFAULT_TASK_POLL_INTERVAL_MS } from './tasks.ts'
+import { DEFAULT_TASK_POLL_INTERVAL_MS, resolveTaskPolicy } from './tasks.ts'
+import type { TaskPollConfig } from './tasks.ts'
 import { registerServerContext } from './server-context.ts'
 import { createOAuthProvider, credentialOAuthStore, type McpOAuthOptions } from './oauth.ts'
 import { testMcpServer } from './probe.ts'
@@ -32,7 +33,10 @@ import type {} from '@moonweaveai/dsh-credentials'
 import type {} from '@moonweaveai/dsh-tools'
 
 export { createMcpToolDefinition, publicToolName } from './tools.ts'
-export type { McpResult, McpToolDefinitionOptions } from './tools.ts'
+export type { McpBackgroundResult, McpResult, McpToolDefinitionOptions } from './tools.ts'
+export { McpTaskError } from './tasks.ts'
+export type { McpTaskErrorCode, McpTaskErrorOptions, ResolvedTaskPolicy, TaskPollConfig } from './tasks.ts'
+export type { McpTaskInputClaim, McpTaskInputRequest, McpTaskInputResponse } from './task-input.ts'
 export { testMcpServer } from './probe.ts'
 export type { McpProbeResult } from './probe.ts'
 export {
@@ -90,6 +94,8 @@ export interface StdioConfig {
   reconnect?: ReconnectConfig
   /** Minimum and fallback Tasks polling interval in milliseconds (default 1000). */
   taskPollIntervalMs?: number
+  /** Polling backoff, poll-count, duration, and mid-task input limits for MCP Tasks; defaults apply in resolve. */
+  tasks?: TaskPollConfig
   /** MCP specification revision the connection is pinned to; only {@link PINNED_PROTOCOL_VERSION} is accepted (default). */
   protocolVersion?: string
   /** Maximum Multi Round-Trip Request rounds per call (default 10). */
@@ -125,6 +131,8 @@ export interface StreamableHttpConfig {
   reconnect?: ReconnectConfig
   /** Minimum and fallback Tasks polling interval in milliseconds (default 1000). */
   taskPollIntervalMs?: number
+  /** Polling backoff, poll-count, duration, and mid-task input limits for MCP Tasks; defaults apply in resolve. */
+  tasks?: TaskPollConfig
   /** MCP specification revision the connection is pinned to; only {@link PINNED_PROTOCOL_VERSION} is accepted (default). */
   protocolVersion?: string
   /** Maximum Multi Round-Trip Request rounds per call (default 10). */
@@ -162,6 +170,15 @@ const Reconnect: z<ReconnectConfig> = z.object({
   maxAttempts: z.number().step(1).min(1).max(Number.MAX_SAFE_INTEGER).default(RECONNECT_DEFAULTS.maxAttempts),
 })
 
+const Tasks: z<TaskPollConfig> = z.object({
+  initialPollIntervalMs: z.number().step(1).min(1).max(MAX_TIMER_DELAY_MS),
+  maxPollIntervalMs: z.number().step(1).min(1).max(MAX_TIMER_DELAY_MS),
+  backoffMultiplier: z.number().min(1),
+  maxPollAttempts: z.number().step(1).min(1).max(Number.MAX_SAFE_INTEGER),
+  maxDurationMs: z.number().step(1).min(1).max(MAX_TIMER_DELAY_MS),
+  inputTimeoutMs: z.number().step(1).min(1).max(MAX_TIMER_DELAY_MS),
+})
+
 /* jscpd:ignore-start -- gen-config-catalog accepts only plain keys in each union variant, so the common fields cannot be spread in. */
 export const Config = z.union([
   z.object({
@@ -176,6 +193,7 @@ export const Config = z.union([
     maxInstructionBytes: z.number().step(1).min(1).default(DEFAULT_MAX_INSTRUCTION_BYTES),
     reconnect: Reconnect,
     taskPollIntervalMs: z.number().step(1).min(1).max(MAX_TIMER_DELAY_MS).default(DEFAULT_TASK_POLL_INTERVAL_MS),
+    tasks: Tasks,
     protocolVersion: z.string().default(PINNED_PROTOCOL_VERSION),
     maxInputRounds: z.number().step(1).min(1).max(1000).default(DEFAULT_MAX_INPUT_ROUNDS),
   }),
@@ -195,6 +213,7 @@ export const Config = z.union([
     maxInstructionBytes: z.number().step(1).min(1).default(DEFAULT_MAX_INSTRUCTION_BYTES),
     reconnect: Reconnect,
     taskPollIntervalMs: z.number().step(1).min(1).max(MAX_TIMER_DELAY_MS).default(DEFAULT_TASK_POLL_INTERVAL_MS),
+    tasks: Tasks,
     protocolVersion: z.string().default(PINNED_PROTOCOL_VERSION),
     maxInputRounds: z.number().step(1).min(1).max(1000).default(DEFAULT_MAX_INPUT_ROUNDS),
   }),
@@ -218,11 +237,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   const reconnect = resolveReconnectPolicy(config.reconnect, `mcp-client(${config.serverName}): reconnect`)
 
   resolveProtocolPolicy(config, `mcp-client(${config.serverName})`)
-
-  if (config.taskPollIntervalMs !== undefined && (!Number.isInteger(config.taskPollIntervalMs)
-    || config.taskPollIntervalMs < 1 || config.taskPollIntervalMs > MAX_TIMER_DELAY_MS)) {
-    throw new Error('mcp-client: taskPollIntervalMs must be a positive timer-safe integer')
-  }
+  resolveTaskPolicy(config, `mcp-client(${config.serverName})`)
 
   // Reserve the namespace next: a duplicate `serverName` fails THIS instance
   // at load with an actionable error and leaves the earlier instance intact.

@@ -32,12 +32,15 @@
   ],
   "license": "MIT",
   "peerDependencies": {
+    "@moonweaveai/dsh-agent": "workspace:*",
     "@moonweaveai/dsh-attachment": "workspace:*",
+    "@moonweaveai/dsh-jobs": "workspace:*",
     "@moonweaveai/dsh-llm": "workspace:*",
     "@moonweaveai/dsh-scope": "workspace:*",
     "@moonweaveai/dsh-subprocess": "workspace:*",
     "@moonweaveai/dsh-timeout": "workspace:*",
     "@moonweaveai/dsh-tools": "workspace:*",
+    "@moonweaveai/dsh-user-questions": "workspace:*",
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/dsh-mcp-resources": "workspace:*",
     "@moonweaveai/dsh-system-prompt": "workspace:*"
@@ -51,13 +54,22 @@
     "@moonweaveai/dsh-credentials": "workspace:*"
   },
   "devDependencies": {
+    "@moonweaveai/dsh-agent": "workspace:*",
+    "@moonweaveai/dsh-agent-loop": "workspace:*",
+    "@moonweaveai/dsh-agent-loop-testkit": "workspace:*",
     "@moonweaveai/dsh-attachment": "workspace:*",
     "@moonweaveai/dsh-attachment-local": "workspace:*",
+    "@moonweaveai/dsh-jobs": "workspace:*",
+    "@moonweaveai/dsh-jobs-local": "workspace:*",
     "@moonweaveai/dsh-llm": "workspace:*",
     "@moonweaveai/dsh-scope": "workspace:*",
+    "@moonweaveai/dsh-session": "workspace:*",
+    "@moonweaveai/dsh-session-projection": "workspace:*",
     "@moonweaveai/dsh-subprocess": "workspace:*",
     "@moonweaveai/dsh-timeout": "workspace:*",
+    "@moonweaveai/dsh-tool-jobs": "workspace:*",
     "@moonweaveai/dsh-tools": "workspace:*",
+    "@moonweaveai/dsh-user-questions": "workspace:*",
     "@modelcontextprotocol/server-everything": "^2026.8.31",
     "@modelcontextprotocol/server-filesystem": "^2026.8.31",
     "@moonweaveai/cordis": "workspace:~",
@@ -68,10 +80,19 @@
     "@moonweaveai/dsh-system-prompt": "workspace:*"
   },
   "peerDependenciesMeta": {
+    "@moonweaveai/dsh-agent": {
+      "optional": true
+    },
+    "@moonweaveai/dsh-jobs": {
+      "optional": true
+    },
     "@moonweaveai/dsh-mcp-resources": {
       "optional": true
     },
     "@moonweaveai/dsh-system-prompt": {
+      "optional": true
+    },
+    "@moonweaveai/dsh-user-questions": {
       "optional": true
     }
   }

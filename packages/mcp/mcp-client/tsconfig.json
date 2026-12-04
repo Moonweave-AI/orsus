@@ -43,6 +43,15 @@
     },
     {
       "path": "../../credentials/credentials"
+    },
+    {
+      "path": "../../core/agent"
+    },
+    {
+      "path": "../../jobs/jobs"
+    },
+    {
+      "path": "../../interaction/user-questions"
     }
   ]
 }
