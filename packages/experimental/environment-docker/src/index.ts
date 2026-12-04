@@ -12,7 +12,7 @@ import { hydrateProviderRecords } from '@moonweaveai/dsh-experimental-environmen
 import { Config, resolveDockerSpec } from './config.ts'
 import { DockerEnvironmentProvider, type HelperClientFactory } from './provider.ts'
 import { isEgressSeam } from './egress.ts'
-import { assertSocketRootUsable } from './socket-directory.ts'
+import { assertSocketRootUsable, createDefaultSocketRoot } from './socket-directory.ts'
 import type { EgressSeam, HostFacts } from './types.ts'
 
 export * from './admin-only.ts'
@@ -94,7 +94,10 @@ function start(ctx: Context, config: Config, options: EnvironmentDockerPluginOpt
     platform: process.platform,
   }
   const spec = resolveDockerSpec(config, host)
-  if (spec.dataStreams === 'sockets') assertSocketRootUsable(spec.socketRoot)
+  if (spec.dataStreams === 'sockets') {
+    if (spec.socketRootIsDefault) createDefaultSocketRoot(spec.socketRoot)
+    assertSocketRootUsable(spec.socketRoot)
+  }
   const provider = new DockerEnvironmentProvider({
     spec,
     helpers: options.helpers,

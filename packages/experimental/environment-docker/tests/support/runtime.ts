@@ -53,7 +53,7 @@ function defaultPodmanSocket(): string {
 }
 
 async function describeTarget(socketPath: string): Promise<{ flavor: EngineFlavor; rootless: boolean } | undefined> {
-  const client = new EngineClient({ socketPath, apiVersion: '1.41', requestTimeoutMs: 2000 })
+  const client = new EngineClient({ socketPath, apiVersion: '', requestTimeoutMs: 2000 })
   // An absent or silent socket means the runtime is not installed here; the target skips.
   return Promise.all([client.version(), client.info()]).then(([version, info]) => {
     const described = describeEngine(version, info)
@@ -127,7 +127,7 @@ export async function openStack(
     dataStreams: target.dataStreams,
     namePrefix: prefix,
   }))
-  const engine = new EngineClient({ socketPath: target.socketPath as string, apiVersion: '1.41', requestTimeoutMs: 30_000 })
+  const engine = new EngineClient({ socketPath: target.socketPath as string, apiVersion: '', requestTimeoutMs: 30_000 })
   const owner: EnvironmentOwner = { kind: 'resident', id: 'e2e' }
   const actor: EnvironmentActor = { kind: 'system', id: 'e2e' }
   return {
@@ -167,12 +167,12 @@ export async function openStack(
  * Read a JSON document from the Engine API without going through the provider, so a probe checks
  * the container as the Engine reports it.
  * @param socketPath - Engine socket.
- * @param path - API path without the version prefix.
+ * @param path - API path; the request carries no version prefix, so the Engine answers in its own newest version.
  * @returns the parsed document.
  */
 export async function rawGet(socketPath: string, path: string): Promise<Record<string, unknown>> {
   return new Promise((resolve, reject) => {
-    const req = request({ socketPath, path: `/v1.41${path}`, method: 'GET', agent: false }, (res) => {
+    const req = request({ socketPath, path, method: 'GET', agent: false }, (res) => {
       const chunks: Buffer[] = []
       res.on('data', (chunk: Buffer) => chunks.push(chunk))
       res.once('end', () => { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')) as Record<string, unknown>) })

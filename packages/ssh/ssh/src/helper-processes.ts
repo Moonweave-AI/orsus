@@ -119,7 +119,8 @@ export class RemoteProcesses {
     if (this.closing || this.records.size >= this.limit) throw new Error('SSH process capacity unavailable')
     const request = spawnSchema.parse(raw)
     const id = randomUUID() as SshProcessId
-    const directory = join(this.root, id)
+    // A short name keeps `<root>/<name>/<stream>` within the Unix socket path limit beside a long host-side prefix.
+    const directory = join(this.root, randomBytes(6).toString('hex'))
     const record: ProcessRecord = {
       request, directory, endpoints: {}, controller: new AbortController(),
       expiry: setTimeout(() => { void this.release(id).catch(() => {}) }, this.preparationMs),

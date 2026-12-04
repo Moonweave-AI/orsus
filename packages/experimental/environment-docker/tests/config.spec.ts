@@ -15,10 +15,11 @@ describe('docker provider configuration', () => {
   it('resolves rootless, non-privileged defaults from DOCKER_HOST and the home directory', () => {
     expect(resolve()).toEqual({
       socketPath: '/run/user/1000/docker.sock',
-      apiVersion: '1.41',
+      apiVersion: '',
       namePrefix: 'cantilune',
       dataStreams: 'sockets',
       socketRoot: '/home/dsh/.cantilune/environment-sockets',
+      socketRootIsDefault: true,
       relayCommand: ['node', '/opt/cantilune/egress-relay.mjs'],
       user: '1000:1000',
       workspacePath: '/workspace',
@@ -51,6 +52,18 @@ describe('docker provider configuration', () => {
     expect(resolve({ dataStreams: 'sockets' }, { ...HOST, platform: 'darwin' }).dataStreams).toBe('sockets')
   })
 
+  it('negotiates the API version unless one is configured and keeps a configured one', () => {
+    expect(resolve().apiVersion).toBe('')
+    expect(resolve({ apiVersion: '1.44' }).apiVersion).toBe('1.44')
+  })
+
+  it('checks the socket root length only where streams use sockets, with the macOS limit on darwin', () => {
+    const long = { socketRoot: `/${'a'.repeat(70)}` }
+    expect(resolve({ ...long, dataStreams: 'admin-only' }).socketRoot).toBe(long.socketRoot)
+    expect(() => resolve({ socketRoot: `/${'a'.repeat(60)}`, dataStreams: 'sockets' }, { ...HOST, platform: 'darwin' })).toThrow('over the 103-byte')
+    expect(resolve({ socketRoot: `/${'a'.repeat(60)}`, dataStreams: 'sockets' }).socketRoot).toHaveLength(61)
+  })
+
   it('accepts Windows named pipes for the Engine socket', () => {
     expect(resolve({ socketPath: '\\\\.\\pipe\\docker_engine' }).socketPath).toBe('\\\\.\\pipe\\docker_engine')
     expect(resolve({ socketPath: 'npipe:////./pipe/docker_engine' }).socketPath).toBe('\\\\.\\pipe\\docker_engine')
@@ -61,6 +74,7 @@ describe('docker provider configuration', () => {
     expect(resolve({ socketPath: '/var/run/podman.sock', socketRoot: '/srv/socks' })).toMatchObject({
       socketPath: '/var/run/podman.sock',
       socketRoot: '/srv/socks',
+      socketRootIsDefault: false,
     })
     expect(resolve({ socketPath: 'unix:///var/run/docker.sock' }).socketPath).toBe('/var/run/docker.sock')
     expect(resolve({}, { ...HOST, dockerHost: '/var/run/docker.sock' }).socketPath).toBe('/var/run/docker.sock')
@@ -76,6 +90,7 @@ describe('docker provider configuration', () => {
     ['sockets on Windows', { dataStreams: 'sockets' }, { ...HOST, platform: 'win32' }, '`dataStreams: sockets` needs a POSIX Host'],
     ['filesystem-root socketRoot', { socketRoot: '/' }, HOST, '`socketRoot` must not be a filesystem root'],
     ['unix:// without a path', { socketPath: 'unix://rel' }, HOST, '`socketPath` must be an absolute path'],
+    ['a socketRoot too long for the longest helper socket path', { socketRoot: `/${'a'.repeat(70)}` }, HOST, '`socketRoot`: the socket root is 71 bytes, so helper stream sockets reach 115 bytes, over the 107-byte Unix socket path limit'],
     ['old API', { apiVersion: '1.40' }, HOST, '`apiVersion` must be 1.41 or newer'],
     ['malformed API', { apiVersion: 'v1.41' }, HOST, '`apiVersion` must be 1.41 or newer'],
     ['bad prefix', { namePrefix: 'Bad Prefix' }, HOST, '`namePrefix`'],

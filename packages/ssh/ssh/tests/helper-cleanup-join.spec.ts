@@ -1,7 +1,7 @@
 /** Helper shutdown joins completed-process resources before relinquishing ownership. */
 import { once } from 'node:events'
 import { mkdtemp, readdir, rm } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { createConnection, type Socket } from 'node:net'
 import { Context } from '@moonweaveai/cordis'
 import LocalFileSystem from '@moonweaveai/dsh-fs-local'
@@ -33,7 +33,7 @@ describe.skipIf(process.platform === 'win32')('SSH completed-process cleanup own
         argv: kind === 'success' ? [process.execPath, '-e', 'process.exit(0)'] : [join(root, 'missing-executable')],
         cwd: root, graceMs: 50, stdio: { stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' },
       })
-      const directory = join(root, prepared.id)
+      const directory = dirname(prepared.streams.stdout!.path)
       vi.mocked(rm).mockImplementation(async (path, options) => {
         if (path !== directory) return actual.rm(path, options)
         removalStarted = true

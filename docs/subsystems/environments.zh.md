@@ -58,7 +58,7 @@
 - **默认值。** 非 root 用户、无特权模式与宿主网络、丢弃全部 capability、`no-new-privileges`、Engine 默认的 seccomp 与 AppArmor 配置、只读根加具名卷（除非请求已占用 `/workspace` 路径或关闭 `workspaceVolume`，否则在该路径挂载默认工作区卷）与 tmpfs 挂载，以及来自规格的内存、CPU 与进程数限制。
 - **网络。** 每个环境一个 `Internal` 桥接网络，因此容器没有默认路由，也没有外部 DNS。出站服务通过提供方的 `EgressSeam` 接入（插件选项，否则取已挂载的 `ctx.egress`）；姿态不是 `disabled` 却没有它时，创建会失败。它在提供方只读挂载的每环境目录中提供 Unix 套接字，容器内的环回中继（`env-core` 的 `egress-relay.mjs`，作为容器第一个进程启动）在保留 TCP 半关闭与空闲超时的前提下把代理、DNS 与网关端口转发到这些套接字，因此不存在宿主机或网桥监听器。宿主机重启后，`hydrate()` 在 `ctx.egress` 挂载后重新接入仍在运行的环境（在 `ctx.egress` 完成异步启动期间不提前停止运行中的容器，仅在使用时出站缺席才显式失败）；已挂载的出站服务接入失败时，容器会被停止并拒绝 `connect()`。
 - **生命周期。** `create()` 创建网络、卷、套接字目录和一个已停止的容器，失败时再将其移除。停止与空闲挂起会结束容器进程并保留卷。`remove()` 删除容器、网络、套接字目录，并在未设置 `keepVolumes` 时删除卷。每个对象的名称都由环境 id 派生，并带有名称前缀标签。不支持 `snapshot()` 与 `restore()`。
-- **连接。** `connect()` 校验镜像中记录的辅助程序摘要，为每个环境打开一个镜像内辅助程序的 exec，并返回传输为 `exec-stdio` 的 `remote-helper` 连接；在 `dataStreams: sockets` 模式（Linux Engine）下，数据流使用绑定挂载在 `/run/cantilune-helper`、仅所有者可访问的 `0700` Host 目录；在 `admin-only` 模式（Colima、Docker Desktop、OrbStack、Windows）下只有管理请求可用，打开数据流会以类型化错误失败。
+- **连接。** `connect()` 校验镜像中记录的辅助程序摘要，为每个环境打开一个镜像内辅助程序的 exec，并返回传输为 `exec-stdio` 的 `remote-helper` 连接；在 `dataStreams: sockets` 模式（Linux Engine）下，数据流使用绑定挂载在 `/run/cantilune-helper`、仅所有者可访问的 `0700` Host 目录；在 `admin-only` 模式（Colima、Docker Desktop、OrbStack、无 root Engine、Windows）下，每个数据流通过 Engine exec 运行辅助程序的 `stream-bridge` 模式并经本地套接字转发，因此无需绑定挂载即可运行进程、终端与 PTC。`apiVersion` 为空时协商 Engine 最新的 API；默认 `socketRoot` 在加载时创建，显式路径须为最长的辅助程序套接字路径留出空间。
 
 <a id="gpu-and-remote-compute"></a>
 ## GPU 与远程计算

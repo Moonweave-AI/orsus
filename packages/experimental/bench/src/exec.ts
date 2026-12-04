@@ -154,7 +154,7 @@ export class EnvironmentExecPort implements ExecPort {
   private failure(cause: unknown): BenchError {
     if (cause instanceof RemoteHelperTransportError && cause.code === 'TRANSPORT_STREAM_FAILED') {
       return new BenchError(
-        'This environment cannot run processes: its helper opens no process streams (an administrative-only Docker Engine). Use a provider with process streams.',
+        'This environment cannot run processes: its helper could not open a process stream. Check that the environment image carries a helper with the `stream-bridge` mode and that the container Engine accepts execs.',
         'BENCH_EXEC_UNAVAILABLE',
         { cause },
       )

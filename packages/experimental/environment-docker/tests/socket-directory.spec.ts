@@ -1,11 +1,12 @@
-import { chmod, lstat, mkdir, mkdtemp, rm, symlink } from 'node:fs/promises'
+import { chmod, lstat, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { createServer, type Server } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { describe, expect, it, onTestFinished } from 'vitest'
 import { ExecStdioTransport, resolveExecStdioTransportConfig, type ExecSession } from '@moonweaveai/dsh-remote-helper'
-import { assertSocketRootUsable, DockerStreamsUnavailableError, prepareSocketDirectory, withoutDataStreams } from '../src/index.ts'
+import { assertSocketRootUsable, createDefaultSocketRoot, longestSocketPathBytes, prepareSocketDirectory, socketDirectoryOf, socketRootLengthProblem } from '../src/index.ts'
+import { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
 import { ENV_ID } from './support/fixtures.ts'
 
 const CAPABILITY = '0'.repeat(64)
@@ -56,7 +57,7 @@ describe.skipIf(process.platform === 'win32')('owner-only socket directory', () 
   it('refuses a group-writable environment directory and a symlinked root', async () => {
     const root = await temporaryRoot()
     await prepareSocketDirectory(root, ENV_ID)
-    await chmod(join(root, ENV_ID), 0o770)
+    await chmod(socketDirectoryOf(root, ENV_ID), 0o770)
     await expect(prepareSocketDirectory(root, ENV_ID)).rejects.toThrow('socketRoot')
 
     const link = `${root}-link`
@@ -94,44 +95,40 @@ describe.skipIf(process.platform === 'win32')('load-time socketRoot check', () =
   })
 })
 
-describe('admin-only transport', () => {
-  it('keeps the administrative channel and rejects every data stream with a typed error', async () => {
-    const session = idleSession()
-    const closed: string[] = []
-    const inner = {
-      kind: 'exec-stdio',
-      open: async () => ({
-        input: session.input,
-        output: session.output,
-        socketRoot: '/run/cantilune-helper',
-        openStream: () => Promise.reject(new Error('must not be dialed')),
-        onClose: () => () => { closed.push('listener') },
-        close: async () => { closed.push('channel') },
-      }),
-      close: async () => { closed.push('transport') },
-    }
-    const transport = withoutDataStreams(inner)
-    const channel = await transport.open()
-    expect(transport.kind).toBe('exec-stdio')
-    expect(channel.socketRoot).toBe('/run/cantilune-helper')
-    expect(channel.input).toBe(session.input)
-    const error = await channel.openStream({ path: '/run/cantilune-helper/h/s', capability: CAPABILITY }).catch((caught: unknown) => caught)
-    expect(error).toBeInstanceOf(DockerStreamsUnavailableError)
-    expect((error as DockerStreamsUnavailableError).code).toBe('TRANSPORT_STREAM_FAILED')
-    expect((error as Error).message).toContain('administrative helper requests')
-    channel.onClose(() => {})()
-    await channel.close()
-    await transport.close()
-    expect(closed).toEqual(['listener', 'channel', 'transport'])
+describe('socket directory naming and length', () => {
+  it('names the environment directory by a fixed-length hash of the id', () => {
+    const name = socketDirectoryOf('/r', ENV_ID)
+    expect(name).toMatch(/^\/r\/[0-9a-f]{12}$/u)
+    expect(socketDirectoryOf('/r', ENV_ID)).toBe(name)
+    expect(socketDirectoryOf('/r', EnvironmentId('env_other'))).not.toBe(name)
   })
 
-  it('omits the guest socket root when the channel has none', async () => {
-    const session = idleSession()
-    const transport = withoutDataStreams({
-      kind: 'exec-stdio',
-      open: async () => ({ input: session.input, output: session.output, openStream: () => Promise.reject(new Error('no')), onClose: () => () => {}, close: async () => {} }),
-      close: async () => {},
-    })
-    expect('socketRoot' in await transport.open()).toBe(false)
+  it('counts the longest helper socket path and names the limit when a root is too long', () => {
+    expect(longestSocketPathBytes('/r')).toBe(2 + 1 + 12 + 1 + 8 + 1 + 12 + 1 + 8)
+    expect(socketRootLengthProblem('/r', 'linux')).toBeUndefined()
+    const fitsLinux = `/${'a'.repeat(107 - 44 - 1)}`
+    expect(socketRootLengthProblem(fitsLinux, 'linux')).toBeUndefined()
+    expect(socketRootLengthProblem(`${fitsLinux}a`, 'linux')).toContain('over the 107-byte Unix socket path limit')
+    expect(socketRootLengthProblem(fitsLinux, 'darwin')).toContain('at most 59 bytes')
+  })
+})
+
+describe.skipIf(process.platform === 'win32')('default socket root', () => {
+  it('creates the root and its missing parents as owner-only directories', async () => {
+    const home = await mkdtemp(join(tmpdir(), 'dsh-home-'))
+    onTestFinished(async () => { await rm(home, { recursive: true, force: true }) })
+    const root = join(home, '.cantilune', 'environment-sockets')
+    createDefaultSocketRoot(root)
+    expect((await lstat(join(home, '.cantilune'))).mode & 0o777).toBe(0o700)
+    expect((await lstat(root)).mode & 0o777).toBe(0o700)
+    assertSocketRootUsable(root)
+    createDefaultSocketRoot(root)
+  })
+
+  it('names `socketRoot` when a directory cannot be created', async () => {
+    const home = await mkdtemp(join(tmpdir(), 'dsh-home-'))
+    onTestFinished(async () => { await rm(home, { recursive: true, force: true }) })
+    await writeFile(join(home, 'file'), '')
+    expect(() => { createDefaultSocketRoot(join(home, 'file', 'sockets')) }).toThrow('`socketRoot` is not usable')
   })
 })

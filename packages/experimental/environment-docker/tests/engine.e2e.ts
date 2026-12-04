@@ -67,7 +67,7 @@ for (const target of targets) {
       }
     }, 120_000)
 
-    it.runIf(target.dataStreams === 'sockets')('starts a process through a data stream and reads its output', async () => {
+    it(`starts a process through a data stream (${target.dataStreams}) and reads its output`, async () => {
       const stack = await open()
       const record = await stack.provision()
       const lease = await stack.ctx.environments.lease(record.id, { id: 'e2e-stream', kind: 'system', priority: 'work' })
@@ -75,7 +75,7 @@ for (const target of targets) {
         const { connection } = helper(lease.connection)
         await connection.ready
         const prepared = await connection.request('process.prepare', {
-          argv: ['sh', '-c', 'printf stream-ok'],
+          argv: ['echo', 'stream-ok'],
           cwd: '/workspace',
           graceMs: 5000,
           stdio: { stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' },
@@ -89,28 +89,9 @@ for (const target of targets) {
         await connection.request('process.start', { id: prepared.id }, z.object({}).strict())
         const done = await connection.request('process.done', { id: prepared.id }, doneSchema, undefined, true)
         expect(done.outcome.exitCode).toBe(0)
-        expect(Buffer.concat(chunks).toString('utf8')).toBe('stream-ok')
+        expect(Buffer.concat(chunks).toString('utf8')).toBe('stream-ok\n')
         stdout.destroy()
         stderr.destroy()
-      } finally {
-        await lease.release()
-      }
-    }, 120_000)
-
-    it.runIf(target.dataStreams === 'admin-only')('keeps administrative requests and rejects data streams with a typed error', async () => {
-      const stack = await open()
-      const record = await stack.provision()
-      const lease = await stack.ctx.environments.lease(record.id, { id: 'e2e-admin-only', kind: 'system', priority: 'work' })
-      try {
-        const { connection } = helper(lease.connection)
-        await connection.ready
-        const prepared = await connection.request('process.prepare', {
-          argv: ['sh', '-c', 'printf admin-only'],
-          cwd: '/workspace',
-          graceMs: 5000,
-          stdio: { stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' },
-        }, preparedSchema)
-        await expect(connection.connectStream(prepared.streams.stdout!)).rejects.toThrow('administrative helper requests')
       } finally {
         await lease.release()
       }

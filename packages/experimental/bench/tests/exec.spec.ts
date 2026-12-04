@@ -111,7 +111,7 @@ describe('the production exec port', () => {
     expect(helper.calls).toEqual([])
   })
 
-  it('reports a Docker Engine without process streams as BENCH_EXEC_UNAVAILABLE', async () => {
+  it('reports a helper that opens no process stream as BENCH_EXEC_UNAVAILABLE', async () => {
     const leased = await lease({ streamFailure: new RemoteHelperTransportError('no streams', 'TRANSPORT_STREAM_FAILED') })
     await expect(port.exec(leased, { argv: ['a'], timeoutMs: 5_000 }, signal())).rejects.toMatchObject({ code: 'BENCH_EXEC_UNAVAILABLE' })
   })

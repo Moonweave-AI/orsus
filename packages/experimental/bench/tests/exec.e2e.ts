@@ -21,7 +21,7 @@ import { BenchRunId, Config, createBenchPlugin, defineSuite, type TaskRunner } f
 const image = process.env.DSH_ENV_IMAGE
 const socketPath = process.env.DSH_ENV_DOCKER_SOCKET
   ?? (process.env.DOCKER_HOST?.startsWith('unix://') === true ? process.env.DOCKER_HOST.slice('unix://'.length) : '/var/run/docker.sock')
-const probe = new EngineClient({ socketPath, apiVersion: '1.41', requestTimeoutMs: 2000 })
+const probe = new EngineClient({ socketPath, apiVersion: '', requestTimeoutMs: 2000 })
 const described = await Promise.all([probe.version(), probe.info()]).then(
   ([version, info]) => describeEngine(version, info),
   // A silent socket means no Engine runs here; the suite skips.
@@ -48,7 +48,7 @@ describe.skipIf(!ready)('bench exec port over a real Docker Engine', () => {
     for (const name of left.volumes) await probe.removeVolume(name)
   })
 
-  it('runs a process in the task environment, or reports the Engine cannot stream, and leaves no object behind', async () => {
+  it('runs a process in the task environment through process streams and leaves no object behind', async () => {
     const root = await mkdtemp(join(process.env.DSH_ENV_E2E_ROOT ?? '/tmp', 'dsh-bench-e2e-'))
     cleanup.push(() => rm(root, { recursive: true, force: true }))
     const ctx = new Context()
@@ -75,8 +75,7 @@ describe.skipIf(!ready)('bench exec port over a real Docker Engine', () => {
     }))
     const run = await ctx.bench.run({ suite: 'exec-e2e' })
     const [result] = ctx.bench.results(run.id)
-    if (dataStreams === 'sockets') expect(result).toMatchObject({ status: 'passed' })
-    else expect(result).toMatchObject({ status: 'error', errorCode: 'BENCH_EXEC_UNAVAILABLE' })
+    expect(result).toMatchObject({ status: 'passed' })
     expect(await probe.listOwned(prefix)).toEqual({ containers: [], networks: [], volumes: [] })
     expect(ctx.remoteHelper.listConnections()).toEqual([])
   }, 180_000)

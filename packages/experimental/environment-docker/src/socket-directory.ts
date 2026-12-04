@@ -3,13 +3,76 @@
  * @module @moonweaveai/dsh-experimental-environment-docker/socket-directory
  */
 
-import { lstatSync, type Stats } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { lstatSync, mkdirSync, type Stats } from 'node:fs'
 import { lstat, mkdir, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { EnvironmentError, type EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
 
 /** Owner-only: no group or world permission bits. */
 const OWNER_ONLY = 0o077
+
+/** Hex characters of an environment's directory name under `socketRoot`. */
+const DIRECTORY_NAME_CHARACTERS = 12
+
+/**
+ * Bytes the helper adds below an environment directory in its longest stream socket path:
+ * `/h-XXXXXX` (session root), `/<12 hex>` (process), and `/terminal` (longest stream name).
+ */
+const HELPER_SOCKET_SUFFIX_BYTES = 1 + 8 + 1 + 12 + 1 + 8
+
+/** Longest Unix socket path in bytes, without the terminating NUL, by Host platform. */
+function socketPathLimit(platform: NodeJS.Platform): number {
+  return platform === 'darwin' ? 103 : 107
+}
+
+/**
+ * Total bytes of the longest helper stream socket path below `socketRoot`.
+ * @param root - absolute `socketRoot`.
+ * @returns `root`, the environment directory, and the helper's longest suffix, in UTF-8 bytes.
+ */
+export function longestSocketPathBytes(root: string): number {
+  return Buffer.byteLength(root) + 1 + DIRECTORY_NAME_CHARACTERS + HELPER_SOCKET_SUFFIX_BYTES
+}
+
+/**
+ * Explain why `socketRoot` leaves no room for helper stream sockets under the Unix socket path limit.
+ * @param root - absolute `socketRoot`.
+ * @param platform - Host platform, which selects the limit.
+ * @returns the actionable problem, or `undefined` when the longest generated path fits.
+ */
+export function socketRootLengthProblem(root: string, platform: NodeJS.Platform): string | undefined {
+  const limit = socketPathLimit(platform)
+  const longest = longestSocketPathBytes(root)
+  if (longest <= limit) return undefined
+  return `the socket root is ${Buffer.byteLength(root)} bytes, so helper stream sockets reach ${longest} bytes, over the ${limit}-byte Unix socket path limit; set a shorter \`socketRoot\` (at most ${limit - (longest - Buffer.byteLength(root))} bytes)`
+}
+
+/**
+ * Name the Host directory of one environment's helper sockets. The name is a fixed-length hash of the id so the
+ * sockets stay inside the Unix socket path limit.
+ * @param root - configured `socketRoot`.
+ * @param id - environment id.
+ * @returns the absolute environment directory.
+ */
+export function socketDirectoryOf(root: string, id: EnvironmentId): string {
+  return join(root, createHash('sha256').update(id).digest('hex').slice(0, DIRECTORY_NAME_CHARACTERS))
+}
+
+/**
+ * Create the default `socketRoot` and its missing parents as owner-only (`0700`) directories at load.
+ * Existing directories keep their mode; {@link assertSocketRootUsable} still rejects an unusable root afterwards.
+ * @param root - the default `socketRoot` under the Host user's home directory.
+ * @throws Error naming `socketRoot` when a directory cannot be created.
+ */
+export function createDefaultSocketRoot(root: string): void {
+  try {
+    mkdirSync(root, { recursive: true, mode: 0o700 })
+  } catch (cause) {
+    // `mkdirSync` throws only Error values.
+    throw new Error(`environment-docker: \`socketRoot\` is not usable: ${(cause as Error).message}`, { cause })
+  }
+}
 
 function assertOwnerOnlyDirectory(stat: Stats, what: string, expectedUid: number | undefined): void {
   if (!stat.isDirectory()) throw new Error(`${what} is not a directory (a symbolic link is not accepted)`)
@@ -64,7 +127,7 @@ export async function prepareSocketDirectory(
   id: EnvironmentId,
   expectedUid: number | undefined = process.geteuid?.(),
 ): Promise<string> {
-  const directory = join(root, id)
+  const directory = socketDirectoryOf(root, id)
   await (async () => {
     await mkdir(root, { recursive: true, mode: 0o700 })
     assertOwnerOnlyDirectory(await lstat(root), 'socket root', expectedUid)
@@ -83,5 +146,5 @@ export async function prepareSocketDirectory(
  * @returns resolution once the directory is gone.
  */
 export async function removeSocketDirectory(root: string, id: EnvironmentId): Promise<void> {
-  await rm(join(root, id), { recursive: true, force: true })
+  await rm(socketDirectoryOf(root, id), { recursive: true, force: true })
 }

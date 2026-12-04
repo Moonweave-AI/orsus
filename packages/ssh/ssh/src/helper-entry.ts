@@ -2,15 +2,24 @@
 /* v8 ignore file -- launched through plain Node in SSH acceptance; helper behavior is exercised through its explicit streams. */
 import { fileURLToPath } from 'node:url'
 import { isSea } from 'node:sea'
+import { parseBridgeArguments, runStreamBridge } from '@moonweaveai/dsh-remote-helper'
 import { runSshHelper } from './helper.ts'
 
-/** Serve one helper request; every failure is reported on stderr with exit code 127. */
+/**
+ * Serve one helper request, or bridge stdio to a stream socket for `stream-bridge <path>`.
+ * Every failure is reported on stderr with exit code 127.
+ */
 async function main(): Promise<void> {
   const controller = new AbortController()
   const stop = (): void => { controller.abort(new Error('SSH helper process terminated')) }
   for (const signal of ['SIGTERM', 'SIGHUP', 'SIGINT'] as const) process.once(signal, stop)
   try {
-    if (process.argv.length !== 2) throw new Error('SSH helper accepts no command arguments')
+    const bridgePath = parseBridgeArguments(process.argv.slice(2))
+    if (bridgePath !== undefined) {
+      await runStreamBridge(bridgePath, { input: process.stdin, output: process.stdout, signal: controller.signal })
+      process.stdin.destroy()
+      return
+    }
     const packaged = isSea()
     await runSshHelper({
       input: process.stdin, output: process.stdout,
