@@ -911,6 +911,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Holds named verifiers that check an artifact in the Session environment and record each verdict as an evidence claim with the verifier set.',
   },
   {
+    key: 'bench',
+    pkg: 'bench',
+    title: 'Benchmark runner',
+    mode: 'core',
+    note: 'Runs fixed task suites in fresh ephemeral environments through the headless profile, stores results per run, task, model and pack version, refuses runs over the cost cap, and gates pass-rate regressions against a stored baseline.',
+  },
+  {
     key: 'mcpApps',
     pkg: 'mcp-apps-host',
     title: 'MCP Apps host',

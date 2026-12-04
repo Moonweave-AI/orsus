@@ -265,6 +265,8 @@ flowchart LR
   svc_heartbeat["ctx.heartbeat<br/>Resident heartbeat"]
   pkg_verify["verify"]
   svc_verifiers["ctx.verifiers<br/>Verifier registry"]
+  pkg_bench["bench"]
+  svc_bench["ctx.bench<br/>Benchmark runner"]
   pkg_mcp_apps_host["mcp-apps-host"]
   svc_mcpApps["ctx.mcpApps<br/>MCP Apps host"]
   svc_mcpPlacement["ctx.mcpPlacement<br/>MCP server placement"]
@@ -449,6 +451,7 @@ flowchart LR
   pkg_authorization --> svc_authorization
   pkg_bash_local --> svc_shell
   pkg_bash_sandbox --> svc_shell
+  pkg_bench --> svc_bench
   pkg_browser_use --> svc_browserUse
   pkg_cantilune_account --> svc_cantiluneAccount
   pkg_cantilune_account_platform --> svc_cantiluneAccount
@@ -957,6 +960,7 @@ flowchart LR
 | `ctx.evidence` | `core` | `evidence` | - | - | - | 管理内容寻址的主张与来源、约束结果主张的实验运行可复现元组，以及 PROV-O、RO-Crate 1.2、BibTeX 与 CSL JSON 导出。 |
 | `ctx.heartbeat` | `core` | `heartbeat` | - | - | - | 管理每个常驻智能体的 tick（轻量上下文、静默确认、忙碌延后、五类议程与闲置预算）以及 tick 日志。 |
 | `ctx.verifiers` | `core` | `verify` | - | - | - | 持有具名验证器，在会话环境中检查产物，并把每个结论记录为设置了验证器的证据主张。 |
+| `ctx.bench` | `core` | `bench` | - | - | - | 通过无头配置在全新的临时环境中运行固定的任务套件，按运行、任务、模型和包版本存储结果，拒绝超出成本上限的运行，并按已存基线对通过率回归设闸。 |
 | `ctx.mcpApps` | `core` | `mcp-apps-host` | - | - | - | 保存 MCP App 文档与审计事件，并通过 MCP 客户端执行应用发起的工具调用和资源读取。 |
 | `ctx.mcpPlacement` | `seam` | [`mcp-client`](../packages/mcp/mcp-client) | `mcp-environment` | - | - | 定义 MCP 服务器进程的运行位置；mcp-client 连接监督器消费它，mcp-environment 授予智能体所绑定环境的执行世界。 |
 | `ctx.media` | `core` | `media` | - | - | - | 管理通过已注册提供方进行的图像与语音生成、编辑和放大，并处理策略、预算与重放。 |

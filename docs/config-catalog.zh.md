@@ -1217,6 +1217,38 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-automations -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-bench -->
+<a id="moonweaveaidsh-experimental-bench"></a>
+
+## `@moonweaveai/dsh-experimental-bench`
+
+- `inject`: `storageDomain` · `environments`
+- `refs`: [`EgressPosture`](../packages/experimental/environment/src/index.ts)
+- `source`: [`packages/experimental/bench/src/index.ts:44`](../packages/experimental/bench/src/index.ts)
+
+```ts config-catalog
+/** Deployment configuration of `@moonweaveai/dsh-experimental-bench`. */
+export interface Config {
+  /** USD the owner ledger allows bench runs to spend inside one cap window; no default, the owner sets it. */
+  costCapUsd: number
+  /** Hours a finished task's cost counts against the cap. */
+  capWindowHours: number
+  /** Largest accepted drop of the pass rate against the baseline, absolute, between 0 and 1. */
+  regressionTolerance: number
+  /** Seconds one task may last, from provisioning to the grade. */
+  taskTimeoutSeconds: number
+  /** Preference-ordered isolated provider kinds; absent uses the providers of `ctx.environments`. `host` is refused. */
+  providers: string[] | undefined
+  /** Network posture of task environments; `disabled` gives them no network. */
+  network: EgressPosture
+  /** Absolute POSIX path where the task workspace volume is mounted. */
+  workspacePath: string
+  /** Module specifiers whose default export is a suite; each loads when the plugin starts. */
+  suites: string[]
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-bench -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-browser-use-chrome-devtools-mcp -->
 <a id="moonweaveaidsh-experimental-browser-use-chrome-devtools-mcp"></a>
 
