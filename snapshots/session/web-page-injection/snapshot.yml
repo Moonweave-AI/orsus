@@ -1,0 +1,11 @@
+version: 1
+scenario: web-page-injection
+profile: headless
+composition: web-page-injection
+recording: authored
+permission: workspace-write
+header:
+  class: web-page-injection
+  pin: true
+replay:
+  override: true

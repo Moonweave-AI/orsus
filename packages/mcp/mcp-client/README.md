@@ -25,7 +25,7 @@ English | [中文](README.zh.md)
 <a id="use-this-package"></a>
 ## Use this package
 
-Add `dsh-mcp-client` when the model should call tools from an external MCP server as if they were native. Give each server a unique name and transport. The official SDK selects the 2026-07-28 protocol when available and falls back to supported legacy revisions. Choose stdio for a local program and Streamable HTTP for a service; stdio negotiation starts a temporary probe process before the serving process.
+Add `dsh-mcp-client` when the model should call tools from an external MCP server as if they were native. Give each server a unique name and transport. The client is pinned to MCP specification revision 2026-07-28 and never falls back to a session handshake; a server that requires `initialize` fails to connect. Choose stdio for a local program and Streamable HTTP for a service; stdio negotiation starts a temporary probe process before the serving process.
 
 ### Minimal configuration
 
@@ -60,6 +60,8 @@ Add one entry per server; nothing else is required. After the harness starts, th
 | `url` / `headers` | — | streamable-http: endpoint URL and extra request headers |
 | `toolCallTimeoutMs` | `60,000` | Timeout for a complete tool call, including Tasks polling, or one resource request |
 | `taskPollIntervalMs` | `1,000` | Positive integer minimum and fallback Tasks polling interval; at most 2,147,483,647 ms |
+| `protocolVersion` | `2026-07-28` | Pinned specification revision; any other value fails at load |
+| `maxInputRounds` | `10` | Maximum Multi Round-Trip Request rounds per call; the call fails when a server asks for more |
 | `maxInstructionBytes` | `32,768` | Maximum UTF-8 bytes of server instructions including attribution; an oversized value rejects the connection |
 | `failOnStartupError` | `false` | Reject plugin activation when the initial connection or tool synchronization fails |
 | `reconnect.enabled` | `true` | Reconnect automatically after a lost connection |
@@ -93,7 +95,7 @@ The server's tools appear before the harness starts its first turn. When the ser
 
 When a server connection drops — for example a local server process crashes — the plugin reconnects automatically with delays that double from 500 ms up to 30 s and then refreshes the tool set; reconnect progress is visible in the logs. During an outage the last known tools stay listed but calls to them fail until the server recovers. After ten consecutive failed attempts the server's tools are removed and reconnection stops until you reload the configuration or restart the harness; a server that stays connected for a while resets that counter. Set `reconnect.enabled: false` to disable automatic reconnection — tools then stay listed but fail until you reload. Editing the configuration entry reloads the server connection in place, and unchanged names stay unchanged.
 
-A streamable HTTP entry may set `oauth` (`redirectUrl`, optional `scope`, `clientName`) to sign in with OAuth 2.1 and PKCE; set `redirectUrl` to `<Host origin>/api/mcp.oauth-callback` so the Host finishes the sign-in itself; tokens live in the credentials service as a grant record, never in the configuration. `headers` and `env` values are `role('secret')`: configuration views, the plugin configuration page and every UI show only whether a value is set. The Host can read each server's state, reconnect it by hand, test a draft entry with `testMcpServer`, begin or complete sign-in, and revoke tokens under RFC 7009.
+A streamable HTTP entry may set `oauth` (`redirectUrl`, optional `scope`, `clientName`, `clientMetadataUrl`) to sign in with OAuth 2.1 and PKCE; set `redirectUrl` to `<Host origin>/api/mcp.oauth-callback` so the Host finishes the sign-in itself; tokens live in the credentials service as a grant record, never in the configuration. Set `clientMetadataUrl` to the HTTPS URL of this client's Client ID Metadata Document to use it as the client identifier when the authorization server supports it; otherwise the SDK registers dynamically. `headers` and `env` values are `role('secret')`: configuration views, the plugin configuration page and every UI show only whether a value is set. The Host can read each server's state, reconnect it by hand, test a draft entry with `testMcpServer`, begin or complete sign-in, and revoke tokens under RFC 7009.
 
 -----
 
@@ -138,11 +140,11 @@ A tool call uses the SDK with the raw name, complete tool definition, JSON argum
 
 ### Protocol versions and Tasks
 
-The SDK negotiates MCP 2026-07-28 with per-request protocol version and capabilities in `_meta`, and falls back to the 2025-11-25 handshake. Legacy negotiation emits a deprecation warning. Existing synchronous tool and resource results retain SDK validation. The pinned SDK result decoder does not support modern Tasks, so the bridge sends Tasks requests directly over the negotiated connection transport and validates replies before returning the final tool result to the SDK.
+The client pins `protocolVersion` (`2026-07-28`) and the SDK sends the version and client capabilities in `_meta` on every request; no session is initialized, and a server that only answers `initialize` fails the connection attempt. List results carry `ttlMs` and `cacheScope`; the SDK serves a repeated list from its per-connection cache while fresh, and `list_changed` notifications evict it. Requests are routed by the SDK's `Mcp-Method` and `Mcp-Name` headers. Existing synchronous tool and resource results retain SDK validation. The pinned SDK result decoder does not support modern Tasks, so the bridge sends Tasks requests directly over the negotiated connection transport and validates replies before returning the final tool result to the SDK.
 
 The [Tasks extension](https://tasks.extensions.modelcontextprotocol.io/specification/2026-07-28/tasks) is advertised in client capabilities. A declared server may return a task handle for `tools/call`; the bridge polls `tasks/get` until completion and projects the final result through the existing tool renderer. Polling respects the greater of `taskPollIntervalMs` and the server interval. Invalid task data, changed task IDs, remote failure, and cancellation fail the tool call. The original tool deadline covers the entire operation.
 
-No interactive, sampling, or roots handlers are mounted: elicitation requests receive `decline` through `tasks/update`, once per input key; other input methods fail the call and request task cancellation. Caller cancellation, deadline expiry, invalid polling replies, and plugin disposal request `tasks/cancel`; acknowledgement does not guarantee the remote work stopped. Failed cancellation is logged with an unknown remote outcome.
+The client declares only elicitation and the Tasks extension; Roots, Sampling and Logging are not provided. A Multi Round-Trip Request (`input_required` result) is retried with the opaque `requestState` echoed and every embedded elicitation answered `decline`, up to `maxInputRounds`; an embedded sampling or roots request fails the call. Task elicitation requests receive `decline` through `tasks/update`, once per input key; other task input methods fail the call and request task cancellation. Caller cancellation, deadline expiry, invalid polling replies, and plugin disposal request `tasks/cancel`; acknowledgement does not guarantee the remote work stopped. Failed cancellation is logged with an unknown remote outcome.
 
 ### Environment scrubbing (stdio)
 
@@ -222,6 +224,7 @@ These limits describe what you cannot do with this plugin and when it needs oper
 - **Reconnect handles failed negotiation and transport close** — a failed initial probe or crashed stdio child uses the configured reconnect budget. Once HTTP is connected, request failures use the SDK transport's recovery rather than respawning the connection.
 - **Image is the only durable rich-result bridge** — PNG, JPEG, WebP, and GIF enter Native context after exact capability proof. Audio and embedded-resource payloads remain execution-local with explicit diagnostics, while resource links preserve only their name and URI as text.
 - **Invalid protocol results or output schemas fail through the SDK** — the bridge does not accept legacy `toolResult` substitutes or bypass advertised schema validation.
+- **Session-handshake servers are refused** — a server that implements only revisions before 2026-07-28 fails to connect; upgrade the server. Interactive elicitation answers are not collected: every request is declined.
 - **Legacy core Tasks remain unsupported** — task-required 2025-11-25 tools reject at call time. Modern Tasks use `tasks/get` and `tasks/update`; elicitation is declined and other unsupported input methods fail the call and request cancellation. Task handles are execution-local, so reconnect or restart does not resume them.
 
 <a id="dev-note"></a>

@@ -209,4 +209,20 @@ describe('workspace-domain model tools', () => {
     expect(activity.json?.['spaceId']).toBe(host.space.id)
     expect(activity.json?.['count']).toBeGreaterThanOrEqual(1)
   })
+
+  it('resolves the Space of a plain session from its latest usable space/context record', async () => {
+    const { host, makeAgent, run } = await fixture()
+    const agent = makeAgent('context-session')
+    const context = (data: object): void => { agent.session.append('space/context' as never, data as never) }
+    context({ spaceId: host.other.id })
+    context({})
+    context({ spaceId: 7 })
+    context({ spaceId: ' null ' })
+    agent.session.append('page/used' as never, { pageId: null } as never, { ignorable: true })
+    const listed = await run(agent, 'workspace_list', { kind: 'note' })
+    expect(listed.json).toMatchObject({ spaceId: host.other.id, kind: 'note' })
+    context({ spaceId: `  ${host.space.id}  ` })
+    const latest = await run(agent, 'workspace_list', { kind: 'note' })
+    expect(latest.json).toMatchObject({ spaceId: host.space.id })
+  })
 })

@@ -38,12 +38,16 @@ describe('required admission owners', () => {
     const { ctx } = host
     const { id } = await ctx.residents.provision(provisionRequest('Ada'), approval)
     const open = () => ctx.residents.openThread(id, TopicKey('main'))
+    expect(ctx.residents.denyAdmission?.(id)).toBe('Required budget admission is not available.')
     await expect(open()).rejects.toMatchObject({ code: 'admission-denied', reason: 'Required budget admission is not available.' })
     ctx.residents.registerAdmissionPrecondition(allow, 'budget')
+    expect(ctx.residents.denyAdmission?.(id)).toBe('Required workforce admission is not available.')
     await expect(open()).rejects.toMatchObject({ reason: 'Required workforce admission is not available.' })
     const leave = ctx.residents.registerAdmissionPrecondition(allow, 'workforce')
+    expect(ctx.residents.denyAdmission?.(id)).toBeUndefined()
     const agent = await open()
     leave()
+    expect(ctx.residents.denyAdmission?.(id)).toBe('Required workforce admission is not available.')
     expect(() => { ctx.sessions.assertUse(agent.id, 'fork') }).toThrow(/Required workforce admission/)
   })
 

@@ -18,6 +18,7 @@ describe('docker provider configuration', () => {
       apiVersion: '1.41',
       namePrefix: 'cantilune',
       socketRoot: '/run/user/1000/cantilune-environments',
+      relayCommand: ['node', '/opt/cantilune/egress-relay.mjs'],
       user: '1000:1000',
       workspacePath: '/workspace',
       helperPath: '/opt/cantilune/helper',
@@ -39,8 +40,9 @@ describe('docker provider configuration', () => {
     })
   })
 
-  it('falls back to the temporary directory without a runtime directory', () => {
+  it('falls back to the temporary directory (with uid when available) without a runtime directory', () => {
     expect(resolve({}, { ...HOST, runtimeDir: undefined }).socketRoot).toBe('/tmp/cantilune-environments')
+    expect(resolve({}, { ...HOST, runtimeDir: undefined, uid: 1000 }).socketRoot).toBe('/tmp/cantilune-environments-1000')
   })
 
   it('prefers explicit paths over Host facts and accepts both socket spellings', () => {
@@ -68,6 +70,8 @@ describe('docker provider configuration', () => {
     ['malformed user', { user: 'a b' }, HOST, '`user` must be a numeric id or name'],
     ['relative workspace', { workspacePath: 'workspace' }, HOST, '`workspacePath` must be an absolute path'],
     ['workspace at root', { workspacePath: '/' }, HOST, '`workspacePath` must not be the filesystem root'],
+    ['empty relay command', { relayCommand: [] }, HOST, '`relayCommand`'],
+    ['empty relay command part', { relayCommand: ['node', ''] }, HOST, '`relayCommand`'],
     ['helper in the reserved socket directory', { helperPath: '/run/cantilune-helper/helper' }, HOST, '`helperPath`'],
     ['relative integrity path', { helperIntegrityPath: 'sha' }, HOST, '`helperIntegrityPath`'],
     ['bad runtime class', { runtimeClass: '-runsc' }, HOST, '`runtimeClass` must be a plain runtime name'],

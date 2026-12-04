@@ -1248,6 +1248,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['BudgetError `BUDGET_INPUT_INVALID` when a count or time is unusable.', 'BudgetError `BUDGET_CLOSED` when the service is stopped.'],
       },
       {
+        signature: 'recordEnvironmentUsage(usage: BudgetEnvironmentUsage): Promise<BudgetEntry | undefined>',
+        description: 'Charge metered environment resources to the owner\'s account. The row carries no provider cost, so it never moves the daily, monthly, or breaker totals. Delayed accounting stays accepted on a closed account.',
+        parameters: [{ name: 'usage', description: 'owner, environment, instant, and resource amounts.' }],
+        returns: 'the row written, or `undefined` when the owner has no account (the share is logged, not recorded).',
+        throws: ['BudgetError `BUDGET_INPUT_INVALID` when an id, instant, or amount is unusable.', 'BudgetError `BUDGET_CLOSED` when the service is stopped.'],
+      },
+      {
         signature: 'drain(): Promise<void>',
         description: 'Wait until usage writes started by session events have settled. Session delivery does not wait for those writes.',
         parameters: [],
@@ -2172,6 +2179,100 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'egress',
+    summary: 'Service interface mounted on `ctx.egress`.',
+    description: 'Service interface mounted on `ctx.egress`. Satisfies `@moonweaveai/dsh-experimental-environment-docker`\'s `EgressSeam` directly.',
+    methods: [
+      {
+        signature: 'resolve(request: EgressPolicyRequest): ResolvedEgressPolicy',
+        description: 'Resolve a caller policy request into normalized, explicit policy fields using validated plugin config.',
+        parameters: [{ name: 'request', description: 'optional posture and domain overrides.' }],
+        returns: 'frozen, normalized policy fields.',
+        throws: ['EgressError `EGRESS_INPUT_INVALID` when any domain pattern or service name is malformed.'],
+      },
+      {
+        signature: 'attach(request: EgressAttachRequest, signal?: AbortSignal): Promise<EgressAttachment>',
+        description: 'Attach one environment to its per-environment Host credential gateway, SNI/CONNECT forward proxy, and optional DNS forwarder.',
+        parameters: [{ name: 'request', description: 'environment id, network name, policy reference, and optional agent id.' }, { name: 'signal', description: 'cancels attachment setup before listeners bind.' }],
+        returns: 'container environment variables, hosts entries, socket directory mount, loopback relays, and quiescent `release()` handle. Listeners are Unix sockets in the environment\'s socket directory only. `GIT_CONFIG_PARAMETERS` covers only the git remotes granted to the environment when it attaches.',
+        throws: ['EgressError `EGRESS_INPUT_INVALID` (network name or agent id), `EGRESS_UPSTREAM_ERROR` (a listener could not bind), or `EGRESS_CLOSED`.'],
+      },
+      {
+        signature: 'getPolicy(environmentId: EnvironmentId): EgressPolicyRecord | undefined',
+        description: 'Read the persisted egress policy record of one environment.',
+        parameters: [{ name: 'environmentId', description: 'target environment id.' }],
+        returns: 'the stored policy record, or `undefined` when none is stored.',
+      },
+      {
+        signature: 'setPolicy(environmentId: EnvironmentId, input: SetEgressPolicyInput): Promise<EgressPolicyRecord>',
+        description: 'Create or replace an environment\'s persisted egress policy record.',
+        parameters: [{ name: 'environmentId', description: 'target environment id.' }, { name: 'input', description: 'agent id, optional posture, allow/deny/write domain lists, and granted services.' }],
+        returns: 'the committed policy record with an incremented revision.',
+      },
+      {
+        signature: 'widenPolicy( environmentId: EnvironmentId, expectedRevision: number, widening: EgressPolicyWidening, ): Promise<EgressPolicyRecord>',
+        description: 'Atomically apply an approved widening to an environment\'s persisted policy using compare-and-swap on `revision`. The widened policy takes effect immediately on the very next gateway, forward-proxy, or DNS request.',
+        parameters: [{ name: 'environmentId', description: 'target environment id.' }, { name: 'expectedRevision', description: 'revision observed by the caller before approval.' }, { name: 'widening', description: 'approved domain additions, service grants, or posture update.' }],
+        returns: 'the updated policy record with `revision === expectedRevision + 1`.',
+        throws: ['EgressError `EGRESS_POLICY_NOT_FOUND`, `EGRESS_CONFLICT`, `EGRESS_INPUT_INVALID`, or `EGRESS_CLOSED`.'],
+      },
+      {
+        signature: 'setTainted(environmentId: EnvironmentId, tainted: boolean, reason?: string): void',
+        description: 'Mark an environment\'s active turn as tainted (switching effective egress posture to `\'strict\'` immediately) or clear taint on the next verified human input.',
+        parameters: [{ name: 'environmentId', description: 'target environment id.' }, { name: 'tainted', description: '`true` to enforce `\'strict\'` allow list; `false` to restore the base posture.' }, { name: 'reason', description: 'optional short explanation recorded in the audit stream.' }],
+      },
+      {
+        signature: 'isTainted(environmentId: EnvironmentId): boolean',
+        description: 'Report whether an environment is currently marked tainted.',
+        parameters: [{ name: 'environmentId', description: 'target environment id.' }],
+        returns: '`true` when tainted (`strict` posture forced).',
+      },
+      {
+        signature: 'evaluateDomain(environmentId: EnvironmentId, host: string, options?: EvaluateDomainOptions): EgressDecision',
+        description: 'Evaluate one domain against an environment\'s current policy and taint state without making a network call.',
+        parameters: [{ name: 'environmentId', description: 'target environment id.' }, { name: 'host', description: 'candidate hostname.' }, { name: 'options', description: 'optional port, protocol, and HTTP method.' }],
+        returns: 'structured allow/deny decision with model-safe message.',
+      },
+      {
+        signature: 'resolveDns(environmentId: EnvironmentId, hostname: string, signal?: AbortSignal): Promise<readonly string[]>',
+        description: 'Enforce egress policy on a DNS lookup before resolving, auditing the decision.',
+        parameters: [{ name: 'environmentId', description: 'target environment id.' }, { name: 'hostname', description: 'destination hostname to resolve.' }, { name: 'signal', description: 'cancels the upstream resolver call.' }],
+        returns: 'resolved IP addresses when permitted.',
+        throws: ['EgressError `EGRESS_DENIED` when policy refuses `hostname`.'],
+      },
+      {
+        signature: 'onAudit(listener: (event: EgressAuditEvent) => void): () => void',
+        description: 'Subscribe to the egress audit stream. Listener failures are contained and never fail the audited request.',
+        parameters: [{ name: 'listener', description: 'invoked synchronously on every emitted {@link EgressAuditEvent}.' }],
+        returns: 'disposer that unsubscribes `listener`.',
+      },
+      {
+        signature: 'listAudit(filter?: EgressAuditFilter): readonly EgressAuditEvent[]',
+        description: 'Read retained egress audit events in append order.',
+        parameters: [{ name: 'filter', description: 'optional environment, component, and decision predicates.' }],
+        returns: 'matching audit events.',
+      },
+      {
+        signature: 'getGatewayAddress(environmentId: EnvironmentId): GatewayEndpointInfo | undefined',
+        description: 'Inspect the credential gateway socket of a currently attached environment.',
+        parameters: [{ name: 'environmentId', description: 'attached environment id.' }],
+        returns: 'Unix socket path, or `undefined` when not attached.',
+      },
+      {
+        signature: 'getForwardProxyAddress(environmentId: EnvironmentId): ForwardProxyEndpointInfo | undefined',
+        description: 'Inspect the forward-proxy socket of a currently attached environment.',
+        parameters: [{ name: 'environmentId', description: 'attached environment id.' }],
+        returns: 'Unix socket path, or `undefined` when not attached.',
+      },
+      {
+        signature: 'getDnsForwarderAddress(environmentId: EnvironmentId): DnsForwarderEndpointInfo | undefined',
+        description: 'Inspect the DNS forwarder socket of a currently attached environment.',
+        parameters: [{ name: 'environmentId', description: 'attached environment id.' }],
+        returns: 'Unix socket path, or `undefined` when not attached or disabled.',
+      },
+    ],
+  },
+  {
     key: 'environmentImages',
     summary: 'Read API over the validated catalog that environment providers consume.',
     description: 'Read API over the validated catalog that environment providers consume.',
@@ -2182,6 +2283,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'name', description: 'short image name.' }, { name: 'platform', description: 'requested platform; defaults to the first configured platform.' }],
         returns: 'the pinned references and catalog entry.',
         throws: ['EnvironmentError `ENVIRONMENT_INPUT_INVALID` for an unknown image, an unconfigured platform, or a platform the entry lacks.'],
+      },
+      {
+        signature: 'lazyServicesOf(image: ImageRef): readonly EnvironmentLazyService[]',
+        description: 'List the on-demand services of an image, matched by its multi-architecture or platform reference.',
+        parameters: [{ name: 'image', description: 'digest-pinned image reference of an environment.' }],
+        returns: 'the services in start order; empty for an image outside the catalog or one that declares none.',
       },
       {
         signature: 'list(): readonly CatalogEntry[]',
@@ -2234,11 +2341,18 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the persisted snapshot record.',
       },
       {
+        signature: 'snapshotBeforeAction( id: EnvironmentId, actionClass: SnapshotActionClass, actor: EnvironmentActor, signal?: AbortSignal, ): Promise<EnvironmentSnapshotRecord | undefined>',
+        description: 'Snapshot an environment before an action of a class listed in `snapshotBeforeActions`. Callers that perform such an action (widening, destroying, installing a capability) call this first and stop when it throws.',
+        parameters: [{ name: 'id', description: 'target environment id.' }, { name: 'actionClass', description: 'class of the action about to run.' }, { name: 'actor', description: 'initiating actor.' }, { name: 'signal', description: 'cancels provider snapshot creation.' }],
+        returns: 'the snapshot record, or `undefined` when `actionClass` is not configured.',
+        throws: ['EnvironmentError `ENVIRONMENT_UNSUPPORTED_OPERATION` when the class is configured and the provider cannot snapshot.'],
+      },
+      {
         signature: 'restore( id: EnvironmentId, snapshot: EnvironmentSnapshotId, actor: EnvironmentActor, signal?: AbortSignal, ): Promise<EnvironmentRecord>',
-        description: 'Restore an environment to a previously created snapshot. Serialized with the other lifecycle operations of `id`; fails while the environment has active leases.',
-        parameters: [{ name: 'id', description: 'target environment id.' }, { name: 'snapshot', description: 'snapshot id belonging to `id`.' }, { name: 'actor', description: 'initiating actor.' }, { name: 'signal', description: 'cancels provider restore.' }],
+        description: 'Restore an environment to a previously created snapshot after an `environment/restore-approval` answerer returns `\'allowed-once\'`; the restore is never silent. Serialized with the other lifecycle operations of `id`; fails while the environment has active leases.',
+        parameters: [{ name: 'id', description: 'target environment id.' }, { name: 'snapshot', description: 'snapshot id belonging to `id`.' }, { name: 'actor', description: 'initiating actor.' }, { name: 'signal', description: 'cancels the approval question or the provider restore.' }],
         returns: 'the updated environment record.',
-        throws: ['EnvironmentError `ENVIRONMENT_INVALID_STATE` when the environment has active leases.'],
+        throws: ['EnvironmentError `ENVIRONMENT_INVALID_STATE` when the environment has active leases.', 'EnvironmentError `ENVIRONMENT_RESTORE_NOT_APPROVED` when the outcome is not `\'allowed-once\'`, including no answerer.'],
       },
       {
         signature: 'suspend(id: EnvironmentId, options?: EnvironmentSuspendOptions): Promise<EnvironmentRecord>',
@@ -2300,6 +2414,51 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Read point-in-time resource statistics for an environment from its provider.',
         parameters: [{ name: 'id', description: 'target environment id.' }, { name: 'signal', description: 'cancels stats collection.' }],
         returns: 'resource usage snapshot.',
+      },
+      {
+        signature: 'capacityStatus(): EnvironmentCapacityStatus',
+        description: 'Read host capacity usage against `maxRunningEnvironments` and `maxTotalMemoryMiB`.',
+        parameters: [],
+        returns: 'running count and reserved memory with both limits.',
+      },
+      {
+        signature: 'ensureGui(id: EnvironmentId, signal?: AbortSignal): Promise<EnvironmentGuiStatus>',
+        description: 'Start the on-demand services (display, VNC, Chromium) of the environment\'s image on first use, or report them when already running, and restart their idle timer. Holds one lease on the environment until the services stop.',
+        parameters: [{ name: 'id', description: 'target environment id.' }, { name: 'signal', description: 'cancels waiting, starting, or settling.' }],
+        returns: 'the running services.',
+        throws: ['EnvironmentError `ENVIRONMENT_GUI_UNAVAILABLE` when the image declares no lazy services or no launcher serves the connection.', 'EnvironmentError `ENVIRONMENT_GUI_FAILED` when a service exits before it settles; none keeps running.'],
+      },
+      {
+        signature: 'touchGui(id: EnvironmentId): boolean',
+        description: 'Record GUI activity so the idle timer restarts.',
+        parameters: [{ name: 'id', description: 'target environment id.' }],
+        returns: '`true` when the services were running, `false` when there was nothing to keep alive.',
+      },
+      {
+        signature: 'stopGui(id: EnvironmentId): Promise<void>',
+        description: 'Stop the on-demand services and release their lease. Idempotent.',
+        parameters: [{ name: 'id', description: 'target environment id.' }],
+        returns: 'resolution once every service has exited.',
+      },
+      {
+        signature: 'guiStatus(id: EnvironmentId): EnvironmentGuiStatus',
+        description: 'Read the on-demand service state.',
+        parameters: [{ name: 'id', description: 'target environment id.' }],
+        returns: 'the state; `running: false` when stopped or never started.',
+      },
+      {
+        signature: 'registerLazyServiceSource(source: EnvironmentLazyServiceSource): () => void',
+        description: 'Register the source of lazy-service declarations by image.',
+        parameters: [{ name: 'source', description: 'declaration lookup.' }],
+        returns: 'a disposer; calling it again has no effect.',
+        throws: ['EnvironmentError `ENVIRONMENT_CLOSED` when the service has disposed.'],
+      },
+      {
+        signature: 'registerProcessLauncher(resolver: EnvironmentProcessLauncherResolver): () => void',
+        description: 'Register a resolver that maps a lease connection to its process service.',
+        parameters: [{ name: 'resolver', description: 'returns a launcher for connections it serves, else `undefined`.' }],
+        returns: 'a disposer; calling it again has no effect.',
+        throws: ['EnvironmentError `ENVIRONMENT_CLOSED` when the service has disposed.'],
       },
       {
         signature: 'registerProvider(provider: EnvironmentProvider): () => void',
@@ -3620,7 +3779,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
   {
     key: 'memory',
     summary: 'Abstract resident memory service.',
-    description: 'Abstract resident memory service. Subclass, implement the abstract methods, and load the subclass as a plugin; it registers as `ctx.memory` (one provider per context).\n\nFacts carry a validity interval: a fact holds from `validFrom` inclusive until `invalidAt` exclusive. Invalidating a fact sets `invalidAt` and keeps the row, so history stays readable and a wrong fact is withdrawn without erasure. Every fact names the Session event it came from and carries a Trust level.\n\nImplementations must honor these semantics:\n\n- recall evaluates facts at `asOf` (default: now) and never returns a fact with `validFrom > asOf` or `invalidAt <= asOf`. Results are ordered by descending `score`; an `untrusted` fact has its score multiplied by the provider\'s configured weight and carries `untrustedMarker: true`. `minTrust` removes less trusted facts. The helpers resolveRecallQuery, scoreFact, and selectRecall implement these rules.\n- Recall and listing return only the addressed resident\'s facts. Facts never move between residents.\n- remember never alters an existing statement. A write carrying `supersedes` invalidates the named fact at the new fact\'s `validFrom` in the same atomic step.\n- invalidate never deletes. It rejects with a MemoryError and changes nothing when the fact is unknown, already invalidated, addressed by an agent of another resident, or `at` precedes its `validFrom`.\n- correctFact withdraws a currently valid fact of the addressed resident, rejecting missing, foreign, and inactive facts uniformly.\n- listCurrent lists facts that hold now in the order of compareListedFacts.',
+    description: 'Abstract resident memory service. Subclass, implement the abstract methods, and load the subclass as a plugin; it registers as `ctx.memory` (one provider per context).\n\nFacts carry a validity interval: a fact holds from `validFrom` inclusive until `invalidAt` exclusive. Invalidating a fact sets `invalidAt` and keeps the row, so history stays readable and a wrong fact is withdrawn without erasure. Every fact names the Session event it came from and carries a Trust level.\n\nImplementations must honor these semantics:\n\n- recall evaluates facts at `asOf` (default: now) and never returns a fact with `validFrom > asOf` or `invalidAt <= asOf`. Results are ordered by descending `score`; an `untrusted` fact has its score multiplied by the provider\'s configured weight and carries `untrustedMarker: true`. `minTrust` removes less trusted facts. The helpers resolveRecallQuery, scoreFact, and selectRecall implement these rules.\n- Recall and listing return only the addressed resident\'s facts. Facts never move between residents.\n- remember never alters an existing statement. A write carrying `supersedes` invalidates the named fact at the new fact\'s `validFrom` in the same atomic step.\n- invalidate never deletes. It rejects with a MemoryError and changes nothing when the fact is unknown, already invalidated, addressed by an agent of another resident, or `at` precedes its `validFrom`.\n- correctFact withdraws a currently valid fact of the addressed resident, rejecting missing, foreign, and inactive facts uniformly.\n- listCurrent lists facts that hold now in the order of compareListedFacts.\n- remember closes a current fact of the same `entity` and `predicate` that states something else, at the new fact\'s `validFrom`, only when the new fact is at least as trusted. Otherwise both stay current and compile reports the conflict.\n\nThe service holds four kinds of memory: facts (remember, recall), episodes (recordEpisode), procedures (recordProcedure), and notes (snapshotNotes). compile reads facts and episodes; procedures and notes have their own reads.',
     methods: [
       {
         signature: 'abstract recall(query: RecallQuery): Promise<readonly MemoryItem[]>',
@@ -3628,6 +3787,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'query', description: 'resident, text, optional entities, instant, limit, and minimum trust.' }],
         returns: 'at most `limit` items that hold at the resolved `asOf`, best first.',
         throws: ['{MemoryError} `MEMORY_INVALID_REQUEST` for a non-positive `limit` or an invalid `asOf`.'],
+      },
+      {
+        signature: 'compile(query: CompileQuery, options: CompileOptions): Promise<MemoryBundle>',
+        description: 'Compile what the resident knows about a query at one instant into a bundle within a token budget.',
+        parameters: [{ name: 'query', description: 'resident, text, optional entities, candidate limit, and minimum trust.' }, { name: 'options', description: 'the instant to evaluate at (default: now) and the token budget.' }],
+        returns: 'facts and episodes that fit the budget, the contradictions among the returned facts, and the least trusted level present. Every member of a returned contradiction is among the facts.',
+        throws: ['{MemoryError} `MEMORY_INVALID_REQUEST` for a non-positive `limit` or `tokenBudget`, an invalid `asOf`, or a provider without compiled recall.'],
       },
       {
         signature: 'abstract remember(write: MemoryWrite): Promise<FactId>',
@@ -3695,6 +3861,48 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'extraction', description: 'the validated source range, episode and facts.' }],
         returns: 'the original or newly committed receipt.',
         throws: ['{MemoryError} `MEMORY_INVALID_REQUEST` when the provider cannot commit extractions or the key conflicts.'],
+      },
+      {
+        signature: 'snapshotNotes(notes: NotesWrite): Promise<NotesReceipt>',
+        description: 'Store the agent\'s notes file as it stands. A snapshot identical to the resident\'s latest one adds no row.',
+        parameters: [{ name: 'notes', description: 'the resident, complete file text, and the instant it was read.' }],
+        returns: 'the snapshot id and whether a row was added.',
+        throws: ['{MemoryError} `MEMORY_INVALID_REQUEST` for an invalid date, text over the provider\'s limit, or a provider without notes.'],
+      },
+      {
+        signature: 'latestNotes(resident: ResidentId, asOf: Date): Promise<MemoryNotes | undefined>',
+        description: 'Read the notes snapshot that was current at an instant.',
+        parameters: [{ name: 'resident', description: 'whose notes.' }, { name: 'asOf', description: 'instant to evaluate; the snapshot with the latest `takenAt` not after it.' }],
+        returns: 'the snapshot, or undefined when none was taken by then.',
+        throws: ['{MemoryError} `MEMORY_INVALID_REQUEST` for an invalid date or a provider without notes.'],
+      },
+      {
+        signature: 'recordProcedure(write: ProcedureWrite): Promise<ProcedureId>',
+        description: 'Remember that a learned skill handles a situation.',
+        parameters: [{ name: 'write', description: 'resident, unique name, skill link, and origin.' }],
+        returns: 'the id of the stored procedure.',
+        throws: ['{MemoryError} `MEMORY_INVALID_REQUEST` when the resident already has a procedure of that name or the provider has no procedures.'],
+      },
+      {
+        signature: 'recordProcedureOutcome(resident: ResidentId, procedure: ProcedureId, outcome: ProcedureOutcome, at: Date): Promise<void>',
+        description: 'Count one use of a procedure\'s skill.',
+        parameters: [{ name: 'resident', description: 'resident that owns the procedure.' }, { name: 'procedure', description: 'the procedure used.' }, { name: 'outcome', description: 'whether the skill did its job.' }, { name: 'at', description: 'when the use ended.' }],
+        returns: 'after the count is durable.',
+        throws: ['{MemoryError} `MEMORY_PROCEDURE_NOT_FOUND` when the procedure is unknown or another resident\'s; `MEMORY_INVALID_REQUEST` for an invalid date or a provider without procedures.'],
+      },
+      {
+        signature: 'listProcedures(resident: ResidentId, query: ProcedureQuery): Promise<readonly MemoryProcedure[]>',
+        description: 'List a resident\'s procedures, most recently used first, then most recently recorded.',
+        parameters: [{ name: 'resident', description: 'whose procedures.' }, { name: 'query', description: 'size and optional skill filter.' }],
+        returns: 'at most `limit` procedures.',
+        throws: ['{MemoryError} `MEMORY_INVALID_REQUEST` for a non-positive `limit` or a provider without procedures.'],
+      },
+      {
+        signature: 'maintain(request: MaintenanceRequest): Promise<MaintenanceReport>',
+        description: 'Run one idle-time pass: snapshot the notes when given, then consolidate everything since the resident\'s previous pass. A scheduler such as a heartbeat calls this; the provider\'s own nightly job is the fallback when none does.',
+        parameters: [{ name: 'request', description: 'resident, window end, and optional notes.' }],
+        returns: 'the consolidation report and the notes receipt.',
+        throws: ['{MemoryError} `MEMORY_INVALID_REQUEST` when `at` does not follow the previous pass or the provider has no maintenance pass.'],
       },
     ],
   },
@@ -5207,6 +5415,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'precondition', description: 'the check. An empty denial string is still a denial.' }, { name: 'owner', description: 'the required owner this check stands for. Registering it satisfies the deployment\'s requirement until the registration is removed.' }],
         returns: 'a disposer that removes this registration.',
         throws: ['Error when the resident plugin has unloaded.'],
+      },
+      {
+        signature: 'denyAdmission?(id: ResidentId): string | undefined',
+        description: 'Check required admission owners (`requireBudgetAdmission`, `requireWorkforceAdmission`) and every registered admission precondition for a resident. Implemented by the resident registry; omitted only on partial test stubs that do not enforce admission preconditions.',
+        parameters: [{ name: 'id', description: 'resident to check.' }],
+        returns: 'the first denial reason, or `undefined` when every required owner is registered and every check allows the resident.',
       },
       {
         signature: 'registerThreadAdmissionPrecondition(precondition: ResidentAdmissionPrecondition): () => void',
@@ -11383,6 +11597,30 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [{ name: 'change', description: 'domain, table (`\'\'` for global), key (`\'\'` for global), operation discriminant, and on `put` the new snapshot.' }],
   },
   {
+    name: 'egress/audit',
+    mode: 'emit',
+    signature: '\'egress/audit\'(event: EgressAuditEvent): void',
+    summary: 'Emitted after every credential gateway, forward-proxy, DNS, git-credential, policy, or taint decision.',
+    description: 'Emitted after every credential gateway, forward-proxy, DNS, git-credential, policy, or taint decision. Event payloads never carry credential values or Host filesystem paths. Listener failures are contained.',
+    parameters: [{ name: 'event', description: 'structured egress audit record.' }],
+  },
+  {
+    name: 'environment/lifecycle',
+    mode: 'emit',
+    signature: '\'environment/lifecycle\'(event: EnvironmentLifecycleEvent): void',
+    summary: 'Emitted after every suspend, resume, destroy, snapshot, restore, restore refusal, and on-demand service start or stop.',
+    description: 'Emitted after every suspend, resume, destroy, snapshot, restore, restore refusal, and on-demand service start or stop. Payloads carry ids and kinds only: never credential values or Host paths. Listener failures are contained.',
+    parameters: [{ name: 'event', description: 'the lifecycle change.' }],
+  },
+  {
+    name: 'environment/restore-approval',
+    mode: 'waterfall',
+    signature: '\'environment/restore-approval\'( request: EnvironmentRestoreApprovalRequest, next: () => Promise<EnvironmentApprovalOutcome>, ): Promise<EnvironmentApprovalOutcome>',
+    summary: 'Ask composed answerers whether a snapshot restore may replace an environment\'s state.',
+    description: 'Ask composed answerers whether a snapshot restore may replace an environment\'s state. Return an outcome to decide or call `next()` to delegate; with no answerer the outcome is `\'unavailable\'` and the restore is refused.',
+    parameters: [{ name: 'request', description: 'restore being asked about.' }, { name: 'next', description: 'delegates to the next answerer.' }],
+  },
+  {
     name: 'feedback/committed',
     mode: 'parallel',
     signature: '\'feedback/committed\'(inspection: SessionInspection): void',
@@ -12568,11 +12806,19 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'BudgetEntry',
-    declaration: 'export interface BudgetEntry {\n    readonly accountId: BudgetAccountId;\n    readonly at: number;\n    readonly tokensIn: number;\n    readonly tokensOut: number;\n    readonly costMicros: number;\n    readonly sessionId: SessionId;\n    readonly reason: BudgetEntryReason;\n}',
+    declaration: 'export interface BudgetEntry {\n    readonly accountId: BudgetAccountId;\n    readonly at: number;\n    readonly tokensIn: number;\n    readonly tokensOut: number;\n    readonly costMicros: number;\n    readonly sessionId?: SessionId | undefined;\n    readonly reason: BudgetEntryReason;\n    readonly environment?: BudgetEnvironmentMeter | undefined;\n}',
   },
   {
     name: 'BudgetEntryReason',
-    declaration: 'export type BudgetEntryReason = \'model-usage\' | \'human-reset\';',
+    declaration: 'export type BudgetEntryReason = \'model-usage\' | \'human-reset\' | \'environment-usage\';',
+  },
+  {
+    name: 'BudgetEnvironmentMeter',
+    declaration: 'export interface BudgetEnvironmentMeter {\n    readonly environmentId: string;\n    readonly cpuSeconds: number;\n    readonly gpuSeconds: number;\n    readonly diskMiB?: number | undefined;\n}',
+  },
+  {
+    name: 'BudgetEnvironmentUsage',
+    declaration: 'export interface BudgetEnvironmentUsage {\n    readonly owner: BudgetOwner;\n    readonly environmentId: string;\n    readonly at: number;\n    readonly cpuSeconds: number;\n    readonly gpuSeconds: number;\n    readonly diskMiB?: number | undefined;\n}',
   },
   {
     name: 'BudgetLimitState',
@@ -12732,7 +12978,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'CatalogEntry',
-    declaration: 'export interface CatalogEntry {\n    readonly name: ImageName;\n    readonly ref: string;\n    readonly version: string;\n    readonly platforms: Readonly<Partial<Record<ImagePlatform, PlatformBuild>>>;\n    readonly recipeDigest: string;\n    readonly buildDate: string;\n}',
+    declaration: 'export interface CatalogEntry {\n    readonly name: ImageName;\n    readonly ref: string;\n    readonly version: string;\n    readonly platforms: Readonly<Partial<Record<ImagePlatform, PlatformBuild>>>;\n    readonly recipeDigest: string;\n    readonly buildDate: string;\n    readonly lazyServices: readonly EnvironmentLazyService[];\n}',
   },
   {
     name: 'CatalogOperation',
@@ -13017,6 +13263,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'CompactionTrigger',
     declaration: 'export type CompactionTrigger = \'pressure\' | \'context-overflow\';',
+  },
+  {
+    name: 'CompileOptions',
+    declaration: 'export interface CompileOptions {\n    readonly asOf?: Date;\n    readonly tokenBudget: number;\n}',
+  },
+  {
+    name: 'CompileQuery',
+    declaration: 'export interface CompileQuery {\n    readonly resident: ResidentId;\n    readonly text: string;\n    readonly entities?: readonly string[];\n    readonly limit: number;\n    readonly minTrust?: Trust;\n    readonly recordUse?: boolean;\n}',
   },
   {
     name: 'CompositionRowEnablement',
@@ -13663,6 +13917,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export abstract class DisposableOwner {\n    dispose(): Promise<void>;\n}',
   },
   {
+    name: 'DnsForwarderEndpointInfo',
+    declaration: 'export interface DnsForwarderEndpointInfo {\n    readonly socketPath: string;\n}',
+  },
+  {
     name: 'Domain',
     declaration: 'export interface Domain<S extends DomainSpec> {\n    readonly name: string;\n    readonly global: DomainGlobalHandleOf<S>;\n    table<N extends keyof S[\'tables\'] & string>(name: N): KvTable<TableKeyOf<S, N>, TableValueOf<S, N>>;\n    transaction<T>(fn: (transaction: DomainTransaction<S>) => T & (T extends PromiseLike<unknown> ? never : unknown)): Promise<T>;\n    close(): Promise<void>;\n}',
   },
@@ -13811,8 +14069,56 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface EditGoalRequest {\n    readonly objective?: string;\n    readonly maxGoalRounds?: number;\n}',
   },
   {
+    name: 'EgressAttachRequest',
+    declaration: 'export interface EgressAttachRequest {\n    readonly environmentId: EnvironmentId;\n    readonly networkName: string;\n    readonly policy: EgressPolicyRef;\n    readonly agentId?: string | undefined;\n}',
+  },
+  {
+    name: 'EgressAuditAction',
+    declaration: 'export type EgressAuditAction = \'http-forward\' | \'tls-sni\' | \'http-connect\' | \'http-proxy\' | \'dns-resolve\' | \'git-credential\' | \'policy-update\' | \'taint-change\' | \'tunnel-revoke\';',
+  },
+  {
+    name: 'EgressAuditComponent',
+    declaration: 'export type EgressAuditComponent = \'gateway\' | \'forward-proxy\' | \'dns\' | \'git-credential\' | \'policy\';',
+  },
+  {
+    name: 'EgressAuditEvent',
+    declaration: 'export interface EgressAuditEvent {\n    readonly seq: number;\n    readonly timestamp: number;\n    readonly component: EgressAuditComponent;\n    readonly environmentId: EnvironmentId;\n    readonly agentId?: string | undefined;\n    readonly action: EgressAuditAction;\n    readonly target: string;\n    readonly method?: string | undefined;\n    readonly decision: \'allow\' | \'deny\';\n    readonly posture: EgressPosture;\n    readonly tainted: boolean;\n    readonly errorCode?: EgressErrorCode | undefined;\n    readonly reason: string;\n}',
+  },
+  {
+    name: 'EgressAuditFilter',
+    declaration: 'export interface EgressAuditFilter {\n    readonly environmentId?: EnvironmentId | undefined;\n    readonly component?: EgressAuditComponent | undefined;\n    readonly decision?: \'allow\' | \'deny\' | undefined;\n}',
+  },
+  {
+    name: 'EgressDecision',
+    declaration: 'export interface EgressDecision {\n    readonly allowed: boolean;\n    readonly host: string;\n    readonly effectivePosture: EgressPosture;\n    readonly tainted: boolean;\n    readonly reasonCode: EgressDecisionReasonCode;\n    readonly message: string;\n}',
+  },
+  {
+    name: 'EgressDecisionReasonCode',
+    declaration: 'export type EgressDecisionReasonCode = \'allowed-strict\' | \'allowed-balanced\' | \'allowed-env-allow\' | \'allowed-general-http-read\' | \'denied-disabled\' | \'denied-invalid-host\' | \'denied-port\' | \'denied-private-address\' | \'denied-explicit-deny\' | \'denied-tainted-strict\' | \'denied-not-allowed\' | \'denied-write-not-allowed\';',
+  },
+  {
+    name: 'EgressErrorCode',
+    declaration: 'export type EgressErrorCode = \'EGRESS_DENIED\' | \'CREDENTIAL_NOT_GRANTED\' | \'EGRESS_POLICY_NOT_FOUND\' | \'EGRESS_CONFLICT\' | \'EGRESS_INPUT_INVALID\' | \'EGRESS_UPSTREAM_ERROR\' | \'EGRESS_CLOSED\';',
+  },
+  {
+    name: 'EgressPolicyApprover',
+    declaration: 'export interface EgressPolicyApprover {\n    readonly kind: \'human\' | \'system\';\n    readonly id: string;\n}',
+  },
+  {
+    name: 'EgressPolicyRecord',
+    declaration: 'export interface EgressPolicyRecord {\n    readonly environmentId: EnvironmentId;\n    readonly agentId: string;\n    readonly posture: EgressPosture;\n    readonly allow: readonly string[];\n    readonly deny: readonly string[];\n    readonly allowedWriteDomains: readonly string[];\n    readonly grantedServices: readonly string[];\n    readonly revision: number;\n    readonly updatedAt: number;\n}',
+  },
+  {
     name: 'EgressPolicyRef',
     declaration: 'export interface EgressPolicyRef {\n    readonly posture: EgressPosture;\n    readonly policyId?: string | undefined;\n    readonly allow?: readonly string[] | undefined;\n    readonly deny?: readonly string[] | undefined;\n}',
+  },
+  {
+    name: 'EgressPolicyRequest',
+    declaration: 'export interface EgressPolicyRequest {\n    readonly posture?: EgressPosture | undefined;\n    readonly allow?: readonly string[] | undefined;\n    readonly deny?: readonly string[] | undefined;\n    readonly allowedWriteDomains?: readonly string[] | undefined;\n    readonly grantedServices?: readonly string[] | undefined;\n}',
+  },
+  {
+    name: 'EgressPolicyWidening',
+    declaration: 'export interface EgressPolicyWidening {\n    readonly allowDomains?: readonly string[] | undefined;\n    readonly allowWriteDomains?: readonly string[] | undefined;\n    readonly grantServices?: readonly string[] | undefined;\n    readonly posture?: EgressPosture | undefined;\n    readonly approvedBy: EgressPolicyApprover;\n    readonly reason?: string | undefined;\n}',
   },
   {
     name: 'EgressPosture',
@@ -13883,12 +14189,28 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type EnvironmentActor = {\n    readonly kind: \'human\';\n    readonly id: string;\n} | {\n    readonly kind: \'resident\';\n    readonly id: string;\n} | {\n    readonly kind: \'system\';\n    readonly id: string;\n};',
   },
   {
+    name: 'EnvironmentApprovalOutcome',
+    declaration: 'export type EnvironmentApprovalOutcome = \'allowed-once\' | \'rejected\' | \'cancelled\' | \'unavailable\';',
+  },
+  {
+    name: 'EnvironmentCapacityStatus',
+    declaration: 'export interface EnvironmentCapacityStatus {\n    readonly running: number;\n    readonly maxRunning: number;\n    readonly reservedMemoryMiB: number;\n    readonly maxTotalMemoryMiB: number;\n}',
+  },
+  {
     name: 'EnvironmentDestroyOptions',
     declaration: 'export interface EnvironmentDestroyOptions {\n    readonly keepVolumes: boolean;\n}',
   },
   {
     name: 'EnvironmentFilter',
     declaration: 'export interface EnvironmentFilter {\n    readonly owner?: EnvironmentOwner | undefined;\n    readonly ownerKind?: EnvironmentOwner[\'kind\'] | undefined;\n    readonly provider?: EnvironmentProviderKind | undefined;\n    readonly state?: EnvironmentState | readonly EnvironmentState[] | undefined;\n}',
+  },
+  {
+    name: 'EnvironmentGuiStatus',
+    declaration: 'export interface EnvironmentGuiStatus {\n    readonly running: boolean;\n    readonly services: readonly string[];\n    readonly startedAt?: number | undefined;\n    readonly idleStopAt?: number | undefined;\n}',
+  },
+  {
+    name: 'EnvironmentGuiStopReason',
+    declaration: 'export type EnvironmentGuiStopReason = \'idle\' | \'requested\' | \'environment-stopped\' | \'service-exited\' | \'shutdown\';',
   },
   {
     name: 'EnvironmentId',
@@ -13899,12 +14221,20 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type EnvironmentIsolation = \'same-world\' | \'container\' | \'vm\' | \'remote\';',
   },
   {
+    name: 'EnvironmentLazyService',
+    declaration: 'export interface EnvironmentLazyService {\n    readonly name: string;\n    readonly argv: readonly string[];\n    readonly settleMs: number;\n}',
+  },
+  {
+    name: 'EnvironmentLazyServiceSource',
+    declaration: 'export interface EnvironmentLazyServiceSource {\n    lazyServicesOf(image: ImageRef): readonly EnvironmentLazyService[];\n}',
+  },
+  {
     name: 'EnvironmentLease',
     declaration: 'export interface EnvironmentLease {\n    readonly id: EnvironmentLeaseId;\n    readonly environmentId: EnvironmentId;\n    readonly holder: EnvironmentLeaseHolder;\n    readonly acquiredAt: number;\n    readonly record: EnvironmentRecord;\n    readonly connection: RemoteHelperConnection;\n    readonly active: boolean;\n    assertActive(): void;\n    requireConnection(): RemoteHelperConnection;\n    release(): Promise<void>;\n}',
   },
   {
     name: 'EnvironmentLeaseHolder',
-    declaration: 'export interface EnvironmentLeaseHolder {\n    readonly id: string;\n    readonly kind: \'session\' | \'resident\' | \'job\' | \'human\' | \'system\';\n    readonly priority: LeasePriority;\n    readonly ttlMs?: number | undefined;\n}',
+    declaration: 'export interface EnvironmentLeaseHolder {\n    readonly id: string;\n    readonly kind: \'session\' | \'resident\' | \'job\' | \'human\' | \'system\';\n    readonly priority: LeasePriority;\n    readonly ttlMs?: number | undefined;\n    readonly admission?: \'queue\' | \'refuse\' | undefined;\n}',
   },
   {
     name: 'EnvironmentLeaseId',
@@ -13919,8 +14249,36 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type EnvironmentLeaseState = \'active\' | \'released\' | \'expired\';',
   },
   {
+    name: 'EnvironmentLifecycleBase',
+    declaration: 'export interface EnvironmentLifecycleBase {\n    readonly environmentId: EnvironmentId;\n    readonly owner: EnvironmentOwner;\n    readonly at: number;\n}',
+  },
+  {
+    name: 'EnvironmentLifecycleEvent',
+    declaration: 'export type EnvironmentLifecycleEvent = (EnvironmentLifecycleBase & {\n    readonly kind: \'suspended\';\n    readonly reason: \'idle\' | \'requested\';\n}) | (EnvironmentLifecycleBase & {\n    readonly kind: \'resumed\';\n    readonly from: \'suspended\' | \'stopped\';\n}) | (EnvironmentLifecycleBase & {\n    readonly kind: \'destroyed\';\n    readonly reason: \'expired\' | \'requested\';\n    readonly keepVolumes: boolean;\n}) | (EnvironmentLifecycleBase & {\n    readonly kind: \'snapshot-created\';\n    readonly snapshotId: EnvironmentSnapshotId;\n    readonly label: string;\n    readonly beforeAction?: SnapshotActionClass | undefined;\n}) | (EnvironmentLifecycleBase & {\n    readonly kind: \'restored\';\n    readonly snapshotId: EnvironmentSnapshotId;\n    readonly label: string;\n}) | (EnvironmentLifecycleBase & {\n    readonly kind: \'restore-refused\';\n    readonly snapshotId: EnvironmentSnapshotId;\n    readonly outcome: EnvironmentApprovalOutcome;\n}) | (EnvironmentLifecycleBase & {\n    readonly kind: \'gui-started\';\n    readonly services: readonly string[];\n}) | (EnvironmentLifecycleBase & {\n    readonly kind: \'gui-stopped\';\n    readonly reason: EnvironmentGuiStopReason;\n});',
+  },
+  {
     name: 'EnvironmentOwner',
     declaration: 'export type EnvironmentOwner = {\n    readonly kind: \'resident\';\n    readonly id: string;\n} | {\n    readonly kind: \'session\';\n    readonly id: string;\n} | {\n    readonly kind: \'project\';\n    readonly id: string;\n} | {\n    readonly kind: \'human\';\n    readonly id: string;\n};',
+  },
+  {
+    name: 'EnvironmentProcessExit',
+    declaration: 'export interface EnvironmentProcessExit {\n    readonly exitCode: number | null;\n    readonly signal: string | null;\n}',
+  },
+  {
+    name: 'EnvironmentProcessHandle',
+    declaration: 'export interface EnvironmentProcessHandle {\n    readonly done: Promise<EnvironmentProcessExit>;\n    terminate(): void;\n    waitForExit(signal?: AbortSignal): Promise<boolean>;\n}',
+  },
+  {
+    name: 'EnvironmentProcessLauncher',
+    declaration: 'export interface EnvironmentProcessLauncher {\n    spawn(spec: EnvironmentProcessSpec): EnvironmentProcessHandle;\n}',
+  },
+  {
+    name: 'EnvironmentProcessLauncherResolver',
+    declaration: 'export type EnvironmentProcessLauncherResolver = (connection: RemoteHelperConnection) => EnvironmentProcessLauncher | undefined;',
+  },
+  {
+    name: 'EnvironmentProcessSpec',
+    declaration: 'export interface EnvironmentProcessSpec {\n    readonly name: string;\n    readonly argv: readonly string[];\n}',
   },
   {
     name: 'EnvironmentProvider',
@@ -13932,7 +14290,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'EnvironmentRecord',
-    declaration: 'export interface EnvironmentRecord {\n    readonly id: EnvironmentId;\n    readonly owner: EnvironmentOwner;\n    readonly provider: EnvironmentProviderKind;\n    readonly providerInstanceId?: string | undefined;\n    readonly isolation: EnvironmentIsolation;\n    readonly image: ImageRef;\n    readonly volumes: readonly EnvironmentVolumeSpec[];\n    readonly network: EgressPolicyRef;\n    readonly resources: EnvironmentResources;\n    readonly state: EnvironmentState;\n    readonly revision: number;\n    readonly createdAt: number;\n    readonly lastLeaseAt?: number | undefined;\n    readonly idleSuspendMinutes: number;\n    readonly destroyAfterDays: number;\n    readonly guiIdleStopMinutes: number;\n    readonly createdBy: EnvironmentActor;\n    readonly failureReason?: string | undefined;\n    readonly destroyedAt?: number | undefined;\n    readonly destroyedBy?: EnvironmentActor | undefined;\n}',
+    declaration: 'export interface EnvironmentRecord {\n    readonly id: EnvironmentId;\n    readonly owner: EnvironmentOwner;\n    readonly provider: EnvironmentProviderKind;\n    readonly providerInstanceId?: string | undefined;\n    readonly isolation: EnvironmentIsolation;\n    readonly image: ImageRef;\n    readonly volumes: readonly EnvironmentVolumeSpec[];\n    readonly network: EgressPolicyRef;\n    readonly resources: EnvironmentResources;\n    readonly state: EnvironmentState;\n    readonly revision: number;\n    readonly createdAt: number;\n    readonly lastLeaseAt?: number | undefined;\n    readonly suspendedAt?: number | undefined;\n    readonly idleSuspendMinutes: number;\n    readonly destroyAfterDays: number;\n    readonly guiIdleStopMinutes: number;\n    readonly createdBy: EnvironmentActor;\n    readonly failureReason?: string | undefined;\n    readonly destroyedAt?: number | undefined;\n    readonly destroyedBy?: EnvironmentActor | undefined;\n}',
   },
   {
     name: 'EnvironmentRecordPatch',
@@ -13949,6 +14307,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'EnvironmentResources',
     declaration: 'export interface EnvironmentResources {\n    readonly cpus: number;\n    readonly memoryMiB: number;\n    readonly gpus: number;\n}',
+  },
+  {
+    name: 'EnvironmentRestoreApprovalRequest',
+    declaration: 'export interface EnvironmentRestoreApprovalRequest {\n    readonly environmentId: EnvironmentId;\n    readonly owner: EnvironmentOwner;\n    readonly snapshotId: EnvironmentSnapshotId;\n    readonly label: string;\n    readonly actor: EnvironmentActor;\n    readonly signal?: AbortSignal | undefined;\n}',
   },
   {
     name: 'EnvironmentSnapshotId',
@@ -13983,8 +14345,16 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface EpisodeCommitment {\n    readonly to: string;\n    readonly what: string;\n    readonly due?: Date;\n}',
   },
   {
+    name: 'EpisodeId',
+    declaration: 'export type EpisodeId = Branded<\'EpisodeId\'>;',
+  },
+  {
     name: 'EpochHeader',
     declaration: 'export interface EpochHeader {\n    config: LlmCallConfig;\n    adapterDefaults?: LlmCallConfigAdapterDefaults;\n    tools?: ToolSchema[];\n    system?: never;\n}',
+  },
+  {
+    name: 'EvaluateDomainOptions',
+    declaration: 'export interface EvaluateDomainOptions {\n    readonly port?: number | undefined;\n    readonly protocol?: \'tls-sni\' | \'http-connect\' | \'http\' | \'dns\' | undefined;\n    readonly method?: string | undefined;\n}',
   },
   {
     name: 'EventData',
@@ -14195,6 +14565,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ForgetRequestStatus = \'pending\' | \'already-pending\';',
   },
   {
+    name: 'ForwardProxyEndpointInfo',
+    declaration: 'export interface ForwardProxyEndpointInfo {\n    readonly socketPath: string;\n}',
+  },
+  {
     name: 'FreezeReceipt',
     declaration: 'export interface FreezeReceipt {\n    readonly freeze: ThreadFreezeRecord;\n    readonly alreadyFrozen: boolean;\n    readonly turnCancelled: boolean;\n}',
   },
@@ -14253,6 +14627,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'FsWriteOutcome',
     declaration: 'export interface FsWriteOutcome {\n    operation: \'create\' | \'update\';\n    version: FsVersion;\n    before: string | null;\n    after: string;\n}',
+  },
+  {
+    name: 'GatewayEndpointInfo',
+    declaration: 'export interface GatewayEndpointInfo {\n    readonly socketPath: string;\n}',
   },
   {
     name: 'GenerateOptions',
@@ -15071,8 +15449,8 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface MaimaiNativeConnection {\n    account: string;\n}',
   },
   {
-    name: 'MaintenanceRequest',
-    declaration: 'export interface MaintenanceRequest {\n    readonly owner: Context;\n    readonly model: AgentOptions;\n    readonly signal: AbortSignal;\n    readonly setup: (ctx: Context, agent: Agent) => void;\n}',
+    name: 'MaintenanceReport',
+    declaration: 'export interface MaintenanceReport {\n    readonly resident: ResidentId;\n    readonly consolidation: ConsolidationReport;\n    readonly notes?: NotesReceipt;\n}',
   },
   {
     name: 'ManagedSessionNamespace',
@@ -15279,6 +15657,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type MemoryActor = {\n    readonly kind: \'human\';\n    readonly principal: string;\n} | {\n    readonly kind: \'agent\';\n    readonly resident: ResidentId;\n} | {\n    readonly kind: \'system\';\n    readonly job: MemorySystemJob;\n};',
   },
   {
+    name: 'MemoryBundle',
+    declaration: 'export interface MemoryBundle {\n    readonly facts: readonly MemoryItem[];\n    readonly episodes: readonly MemoryEpisodeItem[];\n    readonly contradictions: readonly MemoryContradiction[];\n    readonly trustFloor: Trust;\n    readonly tokens: number;\n    readonly omitted: number;\n}',
+  },
+  {
     name: 'MemoryConfirmation',
     declaration: 'export interface MemoryConfirmation {\n    readonly residentId: ResidentId;\n    readonly fact: ConfirmableFactId;\n    readonly principal: PrincipalId;\n    readonly itemId: InboxItemId;\n    readonly at: Date;\n}',
   },
@@ -15291,8 +15673,16 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface MemoryConfirmationRequest {\n    readonly residentId: ResidentId;\n    readonly fact: ConfirmableFactId;\n    readonly statement: string;\n    readonly session: SessionId;\n}',
   },
   {
+    name: 'MemoryContradiction',
+    declaration: 'export interface MemoryContradiction {\n    readonly entity: string;\n    readonly predicate: string;\n    readonly preferred: FactId;\n    readonly facts: readonly [\n        FactId,\n        FactId,\n        ...FactId[]\n    ];\n}',
+  },
+  {
     name: 'MemoryEpisode',
-    declaration: 'export interface MemoryEpisode {\n    readonly resident: ResidentId;\n    readonly session: SessionId;\n    readonly fromSeq: number;\n    readonly toSeq: number;\n    readonly summary: string;\n    readonly commitments: readonly EpisodeCommitment[];\n}',
+    declaration: 'export interface MemoryEpisode {\n    readonly resident: ResidentId;\n    readonly session: SessionId;\n    readonly fromSeq: number;\n    readonly toSeq: number;\n    readonly summary: string;\n    readonly commitments: readonly EpisodeCommitment[];\n    readonly trust?: Trust;\n}',
+  },
+  {
+    name: 'MemoryEpisodeItem',
+    declaration: 'export interface MemoryEpisodeItem {\n    readonly id: EpisodeId;\n    readonly session: SessionId;\n    readonly fromSeq: number;\n    readonly toSeq: number;\n    readonly summary: string;\n    readonly trust: Trust;\n    readonly recordedAt: Date;\n    readonly score: number;\n    readonly untrustedMarker: boolean;\n}',
   },
   {
     name: 'MemoryExtraction',
@@ -15311,12 +15701,20 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface MemoryItem extends MemoryFact {\n    readonly score: number;\n    readonly untrustedMarker: boolean;\n}',
   },
   {
+    name: 'MemoryNotes',
+    declaration: 'export interface MemoryNotes {\n    readonly id: NotesSnapshotId;\n    readonly resident: ResidentId;\n    readonly content: string;\n    readonly takenAt: Date;\n    readonly trust: Trust;\n}',
+  },
+  {
     name: 'MemoryPage',
     declaration: 'export interface MemoryPage<T> {\n    readonly items: readonly T[];\n    readonly next?: FactId;\n}',
   },
   {
     name: 'MemoryPageRequest',
     declaration: 'export interface MemoryPageRequest {\n    readonly limit: number;\n    readonly after?: FactId;\n}',
+  },
+  {
+    name: 'MemoryProcedure',
+    declaration: 'export interface MemoryProcedure {\n    readonly id: ProcedureId;\n    readonly resident: ResidentId;\n    readonly name: string;\n    readonly skill: string;\n    readonly description: string;\n    readonly source: MemorySource;\n    readonly trust: Trust;\n    readonly successes: number;\n    readonly failures: number;\n    readonly lastOutcomeAt?: Date;\n    readonly recordedAt: Date;\n}',
   },
   {
     name: 'MemorySource',
@@ -15589,6 +15987,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'NewSystemAlert',
     declaration: 'export interface NewSystemAlert {\n    readonly source: string;\n    readonly incidentId: string;\n    readonly to: readonly PrincipalId[];\n    readonly title: string;\n    readonly body: string;\n    readonly basis?: InboxBasis | undefined;\n    readonly section?: string | undefined;\n    readonly actions?: readonly InboxAction[] | undefined;\n}',
+  },
+  {
+    name: 'NotesReceipt',
+    declaration: 'export interface NotesReceipt {\n    readonly id: NotesSnapshotId;\n    readonly changed: boolean;\n}',
+  },
+  {
+    name: 'NotesSnapshotId',
+    declaration: 'export type NotesSnapshotId = Branded<\'NotesSnapshotId\'>;',
+  },
+  {
+    name: 'NotesWrite',
+    declaration: 'export interface NotesWrite {\n    readonly resident: ResidentId;\n    readonly content: string;\n    readonly takenAt: Date;\n    readonly trust: Exclude<Trust, \'verified\'>;\n}',
   },
   {
     name: 'NotFutureError',
@@ -16021,6 +16431,22 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ProbeResult',
     declaration: 'export interface ProbeResult {\n    readonly available: boolean;\n    readonly isolation: EnvironmentIsolation;\n    readonly runtime?: string | undefined;\n    readonly reason?: string | undefined;\n}',
+  },
+  {
+    name: 'ProcedureId',
+    declaration: 'export type ProcedureId = Branded<\'ProcedureId\'>;',
+  },
+  {
+    name: 'ProcedureOutcome',
+    declaration: 'export type ProcedureOutcome = \'success\' | \'failure\';',
+  },
+  {
+    name: 'ProcedureQuery',
+    declaration: 'export interface ProcedureQuery {\n    readonly limit: number;\n    readonly skill?: string;\n}',
+  },
+  {
+    name: 'ProcedureWrite',
+    declaration: 'export interface ProcedureWrite {\n    readonly resident: ResidentId;\n    readonly name: string;\n    readonly skill: string;\n    readonly description: string;\n    readonly source: MemorySource;\n    readonly trust: Trust;\n}',
   },
   {
     name: 'ProductEvent',
@@ -16737,6 +17163,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ResolvedCredential',
     declaration: 'export interface ResolvedCredential {\n    value: string;\n    source: string;\n}',
+  },
+  {
+    name: 'ResolvedEgressPolicy',
+    declaration: 'export interface ResolvedEgressPolicy {\n    readonly posture: EgressPosture;\n    readonly allow: readonly string[];\n    readonly deny: readonly string[];\n    readonly allowedWriteDomains: readonly string[];\n    readonly grantedServices: readonly string[];\n}',
   },
   {
     name: 'ResolvedImage',
@@ -17755,6 +18185,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type SessionWriteOperation = \'create\' | \'resume\';',
   },
   {
+    name: 'SetEgressPolicyInput',
+    declaration: 'export interface SetEgressPolicyInput extends EgressPolicyRequest {\n    readonly agentId: string;\n}',
+  },
+  {
     name: 'SettingsDescribeOptions',
     declaration: 'export interface SettingsDescribeOptions {\n    redactSecrets?: boolean;\n}',
   },
@@ -17921,6 +18355,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SkillViewOptions',
     declaration: 'export interface SkillViewOptions extends SkillLookupOptions {\n    readonly scope?: ScopeKey | undefined;\n}',
+  },
+  {
+    name: 'SnapshotActionClass',
+    declaration: 'export type SnapshotActionClass = (typeof SNAPSHOT_ACTION_CLASSES)[number];',
   },
   {
     name: 'SourceHealth',

@@ -403,6 +403,8 @@ The Host configuration defaults to a 10-second timeout, 2 MiB response limit, 30
 <details>
 <summary>Implementation internals — click to expand</summary>
 
+**Resident duty reader.** `createDutySubscriptionReader({ visible })` exposes the owner's enabled saved subscriptions to the duty feed source: `owns(ref)` is true only for an enabled subscription with the same source, flow and resource, and `read(ref)` returns the latest snapshot items with a URL (`<source>#<id>` when the publisher gave none), a summary or excerpt, and the publication time (the snapshot time when missing). The items are untrusted publisher content; the duty source clusters and admits them.
+
 The host selects registered public routes and parses bounded RSS 1.0, RSS 2.0, Atom, JSON Feed, and platform API responses. Feed parsing uses Feedsmith and decodes XML entities in item text and links. The route registry identifies the endpoint for each supported flow. For a federated source or protocol with many publishers, a bundled route reads its chosen instance or publisher. For example, GitHub Releases defaults to the Node.js repository and can read another selected GitHub repository and Lemmy reads the public lemmy.world instance. See [source](src/index.ts) for configuration and collection behavior.
 
 A fixed route may read several provider documents using an explicit HTTPS origin allowlist and a shared request budget. Each request rejects redirects and uses the Host byte limit and deadline. Fixed requests honor a provider’s rate-limit delay across feed reads, search, and detail requests to that origin. A fixed public GET may opt in to a single alternate-family retry after a direct connection reset. The retry keeps the HTTPS hostname and uses validated public addresses.

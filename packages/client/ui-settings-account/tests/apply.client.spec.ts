@@ -775,3 +775,38 @@ it('applies API-key defaults through the desktop slot and shared configuration o
   expect(values['ui-settings']).toEqual({ enabled: true })
   expect(values['ui-chat']).toMatchObject({ transcriptView: 'standard' })
 }, 60_000)
+
+it('forwards optional OAuth operations to the account remote and surfaces refusals', async ({ start, mock }) => {
+  vi.stubGlobal('dshDesktop', {})
+  const c = await start()
+  const actions = operations(c)
+  const account = mock.remote.account
+  const failure = { ok: false as const, error: new RemoteError('gateway/internal', 'offline', {}) }
+  const github = { provider: 'github' as const, clientId: 'gh-client' }
+
+  account.configureOAuthProvider.mockResolvedValueOnce(ok(view)).mockResolvedValueOnce(failure)
+  await actions.configureOAuthProvider!(github)
+  await expect(actions.configureOAuthProvider!(github)).rejects.toThrow('account oauth configuration failed')
+
+  account.signInWithVerifiedToken.mockResolvedValueOnce(ok(view)).mockResolvedValueOnce(failure)
+  await actions.signInWithVerifiedToken!('github', 'token')
+  expect(account.signInWithVerifiedToken).toHaveBeenCalledWith('github', 'token')
+  await expect(actions.signInWithVerifiedToken!('github', 'token')).rejects.toThrow('account verified token sign-in failed')
+
+  account.startDeviceFlow.mockResolvedValueOnce(ok(view)).mockResolvedValueOnce(failure)
+  await actions.startDeviceFlow!('github', 'gh-client')
+  expect(account.startDeviceFlow).toHaveBeenCalledWith('github', 'gh-client')
+  await expect(actions.startDeviceFlow!('github', 'gh-client')).rejects.toThrow('account device flow failed')
+
+  account.configureOAuthProvider.mockResolvedValue(ok(view))
+  account.startDeviceFlow.mockResolvedValue(ok(view))
+  await actions.configureAndStartOAuth!(github, 'login')
+  expect(account.startDeviceFlow).toHaveBeenLastCalledWith('github', 'gh-client')
+  account.startOAuth.mockResolvedValue(ok(view))
+  await actions.configureAndStartOAuth!({ ...github, clientSecret: 'secret' }, 'login')
+  expect(account.startOAuth).toHaveBeenCalledOnce()
+  account.configureOAuthProvider.mockResolvedValueOnce(failure)
+  await expect(actions.configureAndStartOAuth!(github, 'login')).rejects.toThrow('account oauth configuration failed')
+  account.startOAuth.mockResolvedValueOnce(failure)
+  await expect(actions.configureAndStartOAuth!({ ...github, clientSecret: 'secret' }, 'login')).rejects.toThrow('account provider sign-in failed')
+}, 60_000)

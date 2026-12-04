@@ -123,6 +123,10 @@ Duty 还导出一道检查，决定常驻智能体的条目是否立即送达人
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
+**CloudEvents。** `createCloudEventParser({ maxDataBytes })` 把 webhook 投递、频道消息、连接器推送、信息源条目和页面变更统一为一个 CloudEvents 1.0 信封，以及承载它的 `untrusted` `TriggerEvent`。其 `webhook`、`channel`、`connector`、`feed`、`page` 方法是来源适配器调用的入口；`parse(raw, binding)` 校验收到的信封。信封含 `source`（`cantilune:<kind>/<instance>`）、`type`、`subject`、`time`（UTC RFC 3339）、`data`、`trust` 标签和两个扩展：`dedupkey`（`[type, source, id]` 的 JSON）与 `clusterkey`（规范化 `subject` 的哈希，会去掉 URL 片段、跟踪参数并统一参数顺序，用于跨来源聚合同一对象的事件）。触发事件的 `dedupeKey` 即 `dedupkey`，载荷是序列化后的信封。`trust` 标签由来源种类决定，收到的信封中的声明只能降低它；声明的 `dedupkey` 与 `clusterkey` 会被重新计算。信封格式错误、扩展名不是小写字母数字、含 `data_base64`、`data` 不是 JSON、来源不是绑定的实例，或 `data` 超过 `maxDataBytes`，都会抛出带稳定 `code` 的 `CloudEventError`；其消息只写属性名，不含生产方的值。
+
+**信息源与页面来源。** `createDutyFeedSource` 通过注入的 `FeedReader`（`@moonweaveai/dsh-feed-collector` 中的 `createDutySubscriptionReader` 是其实现）轮询每个常驻 agent 的信息源订阅，用注入的 `embed` 函数向量化新条目，并为每个“讲同一件事的条目聚类”准入一个 `untrusted` 事件，引用在 `settleSeconds` 之前加入的所有来源。之后的条目加入开放聚类而不产生新事件，聚类在 `windowSeconds` 后关闭。`createDutyPageWatchSource` 通过注入的 `fetchPage` 抓取没有信息源的页面，该函数必须在常驻 agent 的生活环境内运行，并在规范化文本发生变化时准入事件。设置经 `resolveFeedSourceConfig` 与 `resolvePageWatchConfig` 填入默认值，不合法的值抛出 `TypeError`。见[触发源适配器](../../../docs/subsystems/duty.zh.md)。
+
 ### 准入管线阶段
 
 1. **规范化 (Normalize)：** 字段缺失或无效的事件以 `invalid-event` 丢弃。
@@ -138,7 +142,7 @@ Duty 还导出一道检查，决定常驻智能体的条目是否立即送达人
 
 <a id="trigger-framing"></a>
 
-模型以一个写入日志的文本块接收已准入的职责触发消息；私信路由原样排入调用方的消息。前两行是 `[DUTY TRIGGER]` 和 `This message is a trigger delivered to your duty <dutyId> from <origin.source>`，随后是 `trust: <trust>`、`dedupe_key_json` 和 `payload_json`。准入按事件种类和核验身份指定 `<trust>`（webhook、feed、channel、page 内容为 `untrusted`；heartbeat、schedule、space-event 和 automation 最高为 `internal`；`chat` 或 `owner` 条目仅在准入核实品牌化的 `principal` 为有效所有者时为 `verified`，无人类 `principal` 且带已核验未归档同伴 `authorResident` 的 `chat` 条目最高为 `internal`），生产方的声明只能降低它。图像和文件块以 JSON 数据呈现在 payload 中。原生附件需要通过单独的消息投递。
+模型以一个写入日志的文本块接收已准入的职责触发消息；私信路由原样排入调用方的消息。前两行是 `[DUTY TRIGGER]` 和 `This message is a trigger delivered to your duty <dutyId> from <origin.source>`，随后是 `trust: <trust>`、`dedupe_key_json` 和 `payload_json`。准入按事件种类和核验身份指定 `<trust>`（webhook、feed、channel、connector、page 内容为 `untrusted`；heartbeat、schedule、space-event 和 automation 最高为 `internal`；`chat` 或 `owner` 条目仅在准入核实品牌化的 `principal` 为有效所有者时为 `verified`，无人类 `principal` 且带已核验未归档同伴 `authorResident` 的 `chat` 条目最高为 `internal`），生产方的声明只能降低它。图像和文件块以 JSON 数据呈现在 payload 中。原生附件需要通过单独的消息投递。
 
 <a id="further-exploration"></a>
 ## 延伸阅读
@@ -164,6 +168,7 @@ Duty 还导出一道检查，决定常驻智能体的条目是否立即送达人
 - **日程触发丢失。** Session 刷盘成功后，确认可能在 agent 循环从内存收件箱追加排队触发之前推进。此窗口内崩溃可能丢失触发；这一已接受的至多一次限制与 Session 提醒相同。刷盘确认的是当前 Session 状态，而非触发已持久投递。
 - **用量覆盖范围。** 分流 Session 以及没有任何投递到达的线程没有用量记录，被保留期清理的行上的用量会丢失。`limits.budgetCap` 为 0 的触发会被丢弃。正的上限和 `limits.autonomyCap` 在 follow-up 之前通过 `ctx.autonomy` 装上，该服务统计常驻成员助手消息报告的 token，上限用完后不再允许任何动作；没有该服务时，触发以 `autonomy-cap` 丢弃。同一线程上的后续触发保持最严格的上限；在进行中的回合里到达的触发，其上限会保留到它排队的 follow-up 回合。
 - **可选集成。** 分流需要注册处理器。`InterruptionGate` 与简报例程是导出的库：由 Host 构造，经 `interruptionConfigForDuty` 传入 `digestOnlyDays`，并把 `post` 绑定到人类收件箱。目前尚无生成消息的工具提供 `value`、`urgency` 与 `confidence`。message-feedback 评分只有在 Host 以收件箱条目 id 调用 `recordRating` 时才会改变阈值。心跳设置只有在 Host 构造心跳源时才会传给它。定时触发器随 duty 插件启动；其余[触发源适配器](../../../docs/subsystems/duty.zh.md)需要 Host 注册。`space/changed` 不带操作者，常驻 agent 自己的写入可能重新触发订阅了该 reason 的 duty，冷却与每日上限是唯一的限制。Host 可以订阅运行工作集第一版创建的 `run-work-set-created`、Space 删除的 `space-deleted` 和保存视图删除的 `view-deleted`。心跳议程文本不可信。
+- **信息源与页面状态。** 开放聚类、已见条目和页面基线保存在内存中。重启后会遗忘：早于 `windowSeconds` 的条目不会再次准入，Host 停止期间页面发生的变化不会被报告；目前尚无环境抓取服务，因此由 Host 提供 `fetchPage`。默认实体提取只识别拉丁字母的首字母大写词；其他文字请提供 `entities`。
 
 <a id="dev-note"></a>
 ### 开发备注

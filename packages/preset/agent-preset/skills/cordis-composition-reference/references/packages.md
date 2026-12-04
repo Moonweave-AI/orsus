@@ -217,6 +217,9 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/dsh-experimental-cua-macos` | yes | macOS native provider for shared Computer Use application and window objects |
 | `@moonweaveai/dsh-experimental-duty` | yes | Duty admission pipeline, trigger sources, and admission ledger for resident agents |
 | `@moonweaveai/dsh-experimental-environment` | yes | Persistent, isolated agent environments, host provider, reference-counted leases, and host capacity limits |
+| `@moonweaveai/dsh-experimental-environment-apple-container` | yes | Apple container environment provider running one Linux VM per container on macOS 26+ Apple silicon over vsock or exec-stdio |
+| `@moonweaveai/dsh-experimental-environment-docker` | yes | Docker-compatible environment provider running rootless, non-privileged containers over the Engine API |
+| `@moonweaveai/dsh-experimental-environment-egress` | yes | Credential reverse-proxy gateway, credentialed git remotes through the gateway, SNI/DNS forward proxy, egress policy, and audit stream for isolated agent environments |
 | `@moonweaveai/dsh-experimental-environment-images` | yes | Multi-architecture environment image recipes, digest-pinned image catalog, SBOM manifest, and shared per-owner cache plan |
 | `@moonweaveai/dsh-experimental-environment-ssh` | yes | SSH environment provider binding configured SSH aliases as persistent environments |
 | `@moonweaveai/dsh-experimental-human-inbox` | yes | Human inbox queue, decision audit, and approval bridge for resident agents |

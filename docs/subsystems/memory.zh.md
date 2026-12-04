@@ -2,7 +2,7 @@
 
 [English](memory.md) | 中文
 
-实验性记忆 Service Definition 把 resident 所知的内容存为有效时间事实与 episode 摘要。本页记录 [`packages/experimental/memory/src/types.ts`](../../packages/experimental/memory/src/types.ts) 与 [`semantics.ts`](../../packages/experimental/memory/src/semantics.ts) 中的共享类型与语义；相关决策由 [Resident agents Agent Note](../../.agents/notes/proposed/architecture/2026-11-08-resident-agents-and-duty-admission.zh.md) 负责。`ctx.memory` 是抽象服务：provider 负责存储与索引，消费方负责召回与写入。
+实验性记忆 Service Definition 把 resident 所知的内容存为有效时间事实与 episode 摘要。本页记录 [`packages/experimental/memory/src/types.ts`](../../packages/experimental/memory/src/types.ts) 、[`semantics.ts`](../../packages/experimental/memory/src/semantics.ts) 与 [`compile.ts`](../../packages/experimental/memory/src/compile.ts) 中的共享类型与语义；相关决策由 [Resident agents Agent Note](../../.agents/notes/proposed/architecture/2026-11-08-resident-agents-and-duty-admission.zh.md) 负责。`ctx.memory` 是抽象服务：provider 负责存储与索引，消费方负责召回与写入。
 
 ## 标识
 
@@ -25,7 +25,7 @@
 type Trust = 'verified' | 'internal' | 'untrusted'
 ```
 
-`recall` 把 `untrusted` 事实的分数乘以 provider 配置的权重，并设置 `untrustedMarker`。`minTrust` 只接纳该等级及更可信的事实；省略时接纳所有等级。 `memory_remember` 工具以本轮已接纳输入与调用所引用工具结果中最低的可信等级存入事实，且不高于 `internal`；被召回的 `untrusted` 事实会把本轮标记为不可信，使其自治等级上限为 L1。只有 `confirmFact` 能达到 `verified`：它在人类批准后，把当前事实替换为 `verified` 副本。
+`recall` 把 `untrusted` 事实的分数乘以 provider 配置的权重，并设置 `untrustedMarker`。`minTrust` 只接纳该等级及更可信的事实；省略时接纳所有等级。 `memory_remember` 工具以本轮已接纳输入与调用所引用工具结果中最低的可信等级存入事实，且不高于 `internal`；`trustFloor` 为 `untrusted` 的 `memory_recall` bundle 会把本轮标记为不可信，使其自治等级上限为 L1。只有 `confirmFact` 能达到 `verified`：它在人类批准后，把当前事实替换为 `verified` 副本。
 
 ```ts type-equiv
 /** The Session event a fact was derived from; every memory write names one. */
@@ -200,6 +200,11 @@ interface MemoryEpisode {
   readonly toSeq: number
   readonly summary: string
   readonly commitments: readonly EpisodeCommitment[]
+  /**
+   * Trust of the content the summary was derived from. Omitted means `internal`: the resident's own work turns.
+   * A provider stores the level and weights `untrusted` episodes like `untrusted` facts at compile.
+   */
+  readonly trust?: Trust
 }
 ```
 
@@ -231,6 +236,38 @@ interface ConsolidationReport {
 
 一次提取包含一个片段、其事实和一个提取标识。支持该操作的提供方原子提交批次并返回事实标识。相同标识和输入会返回相同回执。相同标识搭配不同输入会失败。
 
+## 编译召回
+
+`compile(query, { asOf?, tokenBudget })` 用一个 bundle 取代排序列表：包含在 token 预算内的事实与 episode 摘要、返回事实之间的矛盾，以及其中最低的可信等级。
+
+| Bundle 字段 | 含义 |
+|---|---|
+| `facts` | 按排名排列的 `MemoryItem`。所返回矛盾的每个成员都在其中；若某成员自身未命中查询，其分数为 `0`。 |
+| `episodes` | 在 `asOf` 当时或之前记录的 episode 摘要，按文本匹配排名，`untrusted` 的摘要与 `untrusted` 事实采用相同的权重。 |
+| `contradictions` | `MemoryContradiction`：`entity`、`predicate`、`preferred` 事实 id，以及所有成员的 id。 |
+| `trustFloor` | 所返回事实与 episode 中最低的可信等级；空 bundle 为 `verified`。按召回可信度标记回合污染的消费方读取此字段。 |
+| `tokens`、`omitted` | 估算的已用 token 数，以及因放不进预算而被舍弃的事实、矛盾与 episode 数量。 |
+
+`resolveCompile` 应用召回默认值，并拒绝不是正安全整数的 `tokenBudget`。每条陈述或摘要的 token 估算为 `ceil(length / charsPerToken)`，`charsPerToken` 由提供方配置。`packBundle` 先放置事实（每个矛盾连同全部成员作为一个单元），再放置 episode。放不下的单元整体舍弃，之后更小的单元仍会尝试，因此 `tokens` 不会超过预算。一条事实不会脱离其矛盾的其余成员单独返回。
+
+`CompileQuery` 包含 `resident`、`text`、可选的 `entities`、分别作用于事实与 episode 的候选 `limit`、`minTrust` 和 `recordUse`；`CompileOptions` 包含 `asOf` 与 `tokenBudget`。结果类型 `MemoryBundle`、`MemoryContradiction` 与 `MemoryEpisodeItem` 见 [`types.ts`](../../packages/experimental/memory/src/types.ts)。
+
+## 矛盾
+
+同时具有 `entity` 与 `predicate` 的事实陈述一种单值关系；二者在 Unicode 规范化、空白折叠和大小写折叠之后比较。当写入对某关系陈述了不同内容时，仅当其可信度不低于旧事实，才在自身 `validFrom` 处以系统操作者 `supersession` 关闭该关系下当前成立的较旧事实。已存在的、更新且可信度不低于新写入的事实，会在其起点处结束一条回溯写入。新事实可信度较低时，两条事实都保持当前成立，由 `compile` 报告冲突。
+
+`preferred` 是可信度最高的成员；可信度相同时取 `validFrom` 最晚者，再取 `FactId` 较小者。整合按同一可信规则处理剩余冲突，例如由实体别名揭示的冲突。缺少这两个字段之一的事实不会冲突，重复同一陈述的事实是重复项而非矛盾。
+
+## 流程与笔记
+
+`recordProcedure` 把每个 resident 内唯一的 `name` 通过技能名 `skill` 链接到某个已学会的技能，不存储技能正文。`recordProcedureOutcome` 记录一次 `success` 或 `failure` 及其结束时间，`listProcedures` 返回带统计数据的 procedure，最近使用者优先。`MemoryProcedure` 与事实一样带有来源事件和可信等级。
+
+`snapshotNotes` 存储 agent 笔记文件（`/home/agent/NOTES.md`）的文本、读取时刻和可信等级。内容与可信等级都和该 resident 最新快照相同的快照不会新增行。`latestNotes(resident, asOf)` 返回在 `asOf` 当时或之前生成的快照。笔记和 procedure 通过这些方法读取，不经由 `compile`。
+
+## 维护
+
+`maintain({ resident, at, notes? })` 是一次空闲时段的维护：给出 notes 时先生成快照，再整合该 resident 上一次维护之后直至 `at` 创建的全部事实与 episode。提供方记录每个 resident 的窗口终点，因此失败的维护会在同一窗口上重试。心跳的 `maintain` 议程类等调度方在其空闲预算内调用它。提供方也可以运行自己的夜间任务；没有调度方调用 `maintain` 时，它作为后备。
+
 ## 失败
 
 `MemoryError` 带有稳定的 `code`，并在涉及某条事实时带有 `fact`。每个 code 都使已存储的事实保持不变。
@@ -242,6 +279,7 @@ interface ConsolidationReport {
 | `MEMORY_FACT_NOT_FOUND` | 事实 id（包括 `supersedes` 或 `after`）未知 |
 | `MEMORY_FACT_ALREADY_INVALID` | 该事实已有 `invalidAt` |
 | `MEMORY_FORBIDDEN` | 操作者无权修改该事实 |
+| `MEMORY_PROCEDURE_NOT_FOUND` | procedure id 未知或属于另一个 resident |
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
@@ -267,6 +305,9 @@ Implementations must honor these semantics:
 - invalidate never deletes. It rejects with a MemoryError and changes nothing when the fact is unknown, already invalidated, addressed by an agent of another resident, or `at` precedes its `validFrom`.
 - correctFact withdraws a currently valid fact of the addressed resident, rejecting missing, foreign, and inactive facts uniformly.
 - listCurrent lists facts that hold now in the order of compareListedFacts.
+- remember closes a current fact of the same `entity` and `predicate` that states something else, at the new fact's `validFrom`, only when the new fact is at least as trusted. Otherwise both stay current and compile reports the conflict.
+
+The service holds four kinds of memory: facts (remember, recall), episodes (recordEpisode), procedures (recordProcedure), and notes (snapshotNotes). compile reads facts and episodes; procedures and notes have their own reads.
 
 ```ts cordis-catalog
 /**
@@ -276,6 +317,17 @@ Implementations must honor these semantics:
  * @throws {MemoryError} `MEMORY_INVALID_REQUEST` for a non-positive `limit` or an invalid `asOf`.
  */
 abstract recall(query: RecallQuery): Promise<readonly MemoryItem[]>
+
+/**
+ * Compile what the resident knows about a query at one instant into a bundle within a token budget.
+ * @param query - resident, text, optional entities, candidate limit, and minimum trust.
+ * @param options - the instant to evaluate at (default: now) and the token budget.
+ * @returns facts and episodes that fit the budget, the contradictions among the returned facts, and the least
+ * trusted level present. Every member of a returned contradiction is among the facts.
+ * @throws {MemoryError} `MEMORY_INVALID_REQUEST` for a non-positive `limit` or `tokenBudget`, an invalid `asOf`, or a
+ * provider without compiled recall.
+ */
+compile(query: CompileQuery, options: CompileOptions): Promise<MemoryBundle>
 
 /**
  * Store one fact.
@@ -369,6 +421,64 @@ abstract recordEpisode(episode: MemoryEpisode): Promise<void>
  * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the provider cannot commit extractions or the key conflicts.
  */
 commitExtraction(extraction: MemoryExtraction): Promise<MemoryExtractionReceipt>
+
+/**
+ * Store the agent's notes file as it stands. A snapshot identical to the resident's latest one adds no row.
+ * @param notes - the resident, complete file text, and the instant it was read.
+ * @returns the snapshot id and whether a row was added.
+ * @throws {MemoryError} `MEMORY_INVALID_REQUEST` for an invalid date, text over the provider's limit, or a provider
+ * without notes.
+ */
+snapshotNotes(notes: NotesWrite): Promise<NotesReceipt>
+
+/**
+ * Read the notes snapshot that was current at an instant.
+ * @param resident - whose notes.
+ * @param asOf - instant to evaluate; the snapshot with the latest `takenAt` not after it.
+ * @returns the snapshot, or undefined when none was taken by then.
+ * @throws {MemoryError} `MEMORY_INVALID_REQUEST` for an invalid date or a provider without notes.
+ */
+latestNotes(resident: ResidentId, asOf: Date): Promise<MemoryNotes | undefined>
+
+/**
+ * Remember that a learned skill handles a situation.
+ * @param write - resident, unique name, skill link, and origin.
+ * @returns the id of the stored procedure.
+ * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the resident already has a procedure of that name or the
+ * provider has no procedures.
+ */
+recordProcedure(write: ProcedureWrite): Promise<ProcedureId>
+
+/**
+ * Count one use of a procedure's skill.
+ * @param resident - resident that owns the procedure.
+ * @param procedure - the procedure used.
+ * @param outcome - whether the skill did its job.
+ * @param at - when the use ended.
+ * @returns after the count is durable.
+ * @throws {MemoryError} `MEMORY_PROCEDURE_NOT_FOUND` when the procedure is unknown or another resident's;
+ * `MEMORY_INVALID_REQUEST` for an invalid date or a provider without procedures.
+ */
+recordProcedureOutcome(resident: ResidentId, procedure: ProcedureId, outcome: ProcedureOutcome, at: Date): Promise<void>
+
+/**
+ * List a resident's procedures, most recently used first, then most recently recorded.
+ * @param resident - whose procedures.
+ * @param query - size and optional skill filter.
+ * @returns at most `limit` procedures.
+ * @throws {MemoryError} `MEMORY_INVALID_REQUEST` for a non-positive `limit` or a provider without procedures.
+ */
+listProcedures(resident: ResidentId, query: ProcedureQuery): Promise<readonly MemoryProcedure[]>
+
+/**
+ * Run one idle-time pass: snapshot the notes when given, then consolidate everything since the resident's previous
+ * pass. A scheduler such as a heartbeat calls this; the provider's own nightly job is the fallback when none does.
+ * @param request - resident, window end, and optional notes.
+ * @returns the consolidation report and the notes receipt.
+ * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when `at` does not follow the previous pass or the provider has no
+ * maintenance pass.
+ */
+maintain(request: MaintenanceRequest): Promise<MaintenanceReport>
 ```
 
 Types: [ResidentId](resident.zh.md)

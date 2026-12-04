@@ -53,4 +53,23 @@ describe('reply-language context', () => {
     emitIdentity(null)
     expect(await contextText(ctx)).toBe('')
   })
+
+  it('prefers the verified peer principal over the owner identity', async () => {
+    const ctx = await boot()
+    await ctx.memberPreferences.update('owner', { replyLanguage: 'en' })
+    await ctx.memberPreferences.update('peer-principal', { replyLanguage: 'zh' })
+    const provide = (name: string, value: object): void => { ctx.provide(name as never, value as never) }
+    provide('invocation', { peer: { id: 'peer-1' } })
+    provide('verifiedSpaceMember', (peer: { id: string }) => (peer.id === 'peer-1' ? { principalId: 'peer-principal' } : null))
+    expect(await contextText(ctx)).toContain('Simplified Chinese')
+  })
+
+  it('falls back to the configured member when the peer is not verified', async () => {
+    const ctx = await boot()
+    await ctx.memberPreferences.update('owner', { replyLanguage: 'en' })
+    const provide = (name: string, value: object): void => { ctx.provide(name as never, value as never) }
+    provide('invocation', { peer: { id: 'unknown' } })
+    provide('verifiedSpaceMember', () => null)
+    expect(await contextText(ctx)).toContain('Reply in English')
+  })
 })

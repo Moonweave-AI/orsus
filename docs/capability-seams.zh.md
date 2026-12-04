@@ -150,6 +150,7 @@ flowchart LR
   pkg_credentials["credentials"]
   svc_credentials["ctx.credentials<br/>Credential seam"]
   pkg_credentials_local["credentials-local"]
+  pkg_experimental_environment_egress["experimental-environment-egress"]
   pkg_cantilune_account["cantilune-account"]
   svc_cantiluneAccount["ctx.cantiluneAccount<br/>Cantilune account"]
   pkg_cantilune_account_platform["cantilune-account-platform"]
@@ -245,10 +246,13 @@ flowchart LR
   pkg_sandbox_remote_helper["sandbox-remote-helper"]
   pkg_environment["environment"]
   svc_environments["ctx.environments<br/>Agent environment lifecycle"]
+  pkg_environment_apple_container["environment-apple-container"]
   pkg_environment_docker["environment-docker"]
   pkg_environment_ssh["environment-ssh"]
   pkg_environment_images["environment-images"]
   svc_environmentImages["ctx.environmentImages<br/>Environment image catalog"]
+  pkg_environment_egress["environment-egress"]
+  svc_egress["ctx.egress<br/>Environment credential gateway and SNI/DNS egress proxy"]
   pkg_ssh["ssh"]
   svc_ssh["ctx.ssh<br/>POSIX SSH connection owner"]
   pkg_subprocess["subprocess"]
@@ -448,7 +452,9 @@ flowchart LR
   pkg_data_tree --> svc_dataTree
   pkg_desktop_host --> svc_desktopFeedProvider
   pkg_environment --> svc_environments
+  pkg_environment_apple_container --> svc_environments
   pkg_environment_docker --> svc_environments
+  pkg_environment_egress --> svc_egress
   pkg_environment_images --> svc_environmentImages
   pkg_environment_ssh --> svc_environments
   pkg_experimental_agent_bus --> svc_agentBus
@@ -650,6 +656,7 @@ flowchart LR
   svc_connection --> pkg_host_frontend_static
   svc_cordisInspect --> pkg_tool_cordis
   svc_credentials --> pkg_api_settings_controller
+  svc_credentials --> pkg_experimental_environment_egress
   svc_credentials --> pkg_llm_cantilune
   svc_credentials --> pkg_llm_pi_ai
   svc_dataTree --> pkg_api_space_controller
@@ -745,6 +752,7 @@ flowchart LR
   svc_ssh --> pkg_sandbox_remote_helper
   svc_ssh --> pkg_subprocess_remote_helper
   svc_storage --> pkg_storage_domain
+  svc_storageDomain --> pkg_experimental_environment_egress
   svc_storageDomain --> pkg_workspace
   svc_subagentModelSelection --> pkg_tool_subagent
   svc_subagents --> pkg_tool_ralph
@@ -866,7 +874,7 @@ flowchart LR
 | `ctx.configEditor` | `core` | [`config-editor`](../packages/boot/config-editor) | - | [`settings`](../packages/settings/settings), [`agent-default-model`](../packages/core/agent-default-model) | - | Persists profile config patches under the application file lock and HMR queue, then reconciles Loader entries. |
 | `ctx.settings` | `core` | [`settings`](../packages/settings/settings) | - | [`api-settings-controller`](../packages/api/settings-controller) | - | Forms project volatile Config fields from active profile entries and delegate validated edits to config-editor. Plugins consume their own Config references. |
 | `ctx.subagentModelSelection` | `core` | [`tool-subagent`](../packages/subagent/tool-subagent) | - | [`tool-subagent`](../packages/subagent/tool-subagent) | - | 拥有默认关闭的设置命名空间；Agent 作用域的委派工具会在组合新顶层 Session 时读取它。 |
-| `ctx.credentials` | `seam` | [`credentials`](../packages/credentials/credentials) | [`credentials-local`](../packages/credentials/credentials-local) | [`api-settings-controller`](../packages/api/settings-controller), [`llm-cantilune`](../packages/llm/llm-cantilune), [`llm-pi-ai`](../packages/llm/llm-pi-ai) | - | 配置携带对机密信息的引用；提供方拥有实际值。消费方按操作解析，因此轮换后的凭据会在紧接着的下一次请求中生效；settings controller 提供不含实际值的视图和只写存储。 |
+| `ctx.credentials` | `seam` | [`credentials`](../packages/credentials/credentials) | [`credentials-local`](../packages/credentials/credentials-local) | [`api-settings-controller`](../packages/api/settings-controller), [`llm-cantilune`](../packages/llm/llm-cantilune), [`llm-pi-ai`](../packages/llm/llm-pi-ai), [`experimental-environment-egress`](../packages/experimental/environment-egress) | - | 配置携带对机密信息的引用；提供方拥有实际值。消费方按操作解析，因此轮换后的凭据会在紧接着的下一次请求中生效；settings controller 提供不含实际值的视图和只写存储。 |
 | `ctx.cantiluneAccount` | `seam` | [`cantilune-account`](../packages/credentials/cantilune-account) | [`cantilune-account-platform`](../packages/credentials/cantilune-account-platform) | [`api-account-controller`](../packages/api/account-controller), [`llm-cantilune`](../packages/llm/llm-cantilune) | - | Host 负责浏览器授权和本地凭证；UI 使用方只接收不含 token 的状态。 |
 | `ctx.authorization` | `seam` | [`authorization`](../packages/credentials/authorization) | - | [`llm-pi-ai`](../packages/llm/llm-pi-ai) | - | flow 由知道如何取得某份凭据的插件注册，并以其写入的记录为键；seam 拥有这段对话与"每个键同时只跑一次尝试"的生命周期，而非协议本身。 |
 | `ctx.productAnalytics` | `service` | [`client-product-analytics`](../packages/client/product-analytics) | - | - | - | 根据 Host 动态采集策略接收指定桌面事件、补充可用登录身份并监听实时压缩。 |
@@ -874,7 +882,7 @@ flowchart LR
 | `ctx.productTelemetry` | `service` | [`host-product-telemetry-otel`](../packages/host/product-telemetry-otel) | - | - | - | 通过 OTLP/HTTP 发送显式提交的分析事件；仅挂载插件不会采集信息。 |
 | `ctx.sessionTelemetry` | `seam` | [`session-telemetry`](../packages/session/session-telemetry) | [`session-telemetry-otel`](../packages/session/session-telemetry-otel) | - | - | 该 seam 捕获会话记录、进行脱敏并交给一个后端；没有其他组件消费该服务，其输出会离开当前进程。 |
 | `ctx.storage` | `seam` | [`storage`](../packages/storage/storage) | [`storage-json`](../packages/storage/storage-json), [`storage-sqlite`](../packages/storage/storage-sqlite) | [`storage-domain`](../packages/storage/storage-domain) | - | 各后端以不同名称并列注册；数据形态（领域优先）挂载到枢纽上，并将类型化操作转换为不透明的 KV 单元原语。 |
-| `ctx.storageDomain` | `core` | [`storage-domain`](../packages/storage/storage-domain) | - | [`workspace`](../packages/workspace/workspace) | - | 等待所有已配置后端就绪，然后将领域形态发布为一个受生命周期约束的服务，用于类型化持久状态。 |
+| `ctx.storageDomain` | `core` | [`storage-domain`](../packages/storage/storage-domain) | - | [`workspace`](../packages/workspace/workspace), [`experimental-environment-egress`](../packages/experimental/environment-egress) | - | 等待所有已配置后端就绪，然后将领域形态发布为一个受生命周期约束的服务，用于类型化持久状态。 |
 | `ctx.messageFeedback` | `core` | [`message-feedback`](../packages/feedback/message-feedback) | - | - | - | 拥有权威 Session 日志中的逐 assistant 消息反馈、目标校验、逐条目 compare-and-set 及 Host 一元 Remote 契约。反馈不进入模型历史；日志导出遵循消费方策略。 |
 | `ctx.sessionFeedback` | `core` | [`command-feedback`](../packages/feedback/command-feedback) | - | - | - | 通过 Host 一元 Remote 契约在 live Session 上把一条带分类的 Session 级评价记录为仅写日志的 feedback/record 事件；/feedback 命令共用同一个生产方。 |
 | `ctx.workspaceRegistry` | `core` | [`workspace`](../packages/workspace/workspace) | - | [`api-workspace-controller`](../packages/api/workspace-controller), [`api-session-controller`](../packages/api/session-controller) | - | 通过领域设施拥有带 WorkspaceId 品牌类型的记录；稳定的 sessionIds 账户驱动 Host RPC 与 GUI 投影。 |
@@ -902,8 +910,9 @@ flowchart LR
 | `ctx.scheduleDispatch` | `core` | [`schedule`](../packages/schedule/schedule) | - | [`experimental-duty`](../packages/experimental/duty) | - | 为受信任的本地消费者装载周期规则，并在消费者接受每次触发后确认该次触发。 |
 | `ctx.goals` | `core` | [`goal`](../packages/goal/goal) | - | - | - | 从会话日志折叠带修订版本的目标状态，并将实时延续激活保留在进程本地。 |
 | `ctx.remoteHelper` | `core` | [`remote-helper`](../packages/ssh/remote-helper) | - | [`fs-remote-helper`](../packages/ssh/fs-remote-helper), [`subprocess-remote-helper`](../packages/ssh/subprocess-remote-helper), [`sandbox-remote-helper`](../packages/ssh/sandbox-remote-helper) | - | 拥有辅助程序线路协议、模式校验、TLS-PSK 流认证、产物校验、租期到期、`HelperTransport` seam 及具名连接注册表。 |
-| `ctx.environments` | `seam` | `environment` | `environment-docker`, `environment-ssh` | - | - | 管理环境记录、租约、容量队列与内置的同一世界 host Provider；environment-docker、environment-ssh 等远程 Provider 通过 ctx.environments 注册。 |
+| `ctx.environments` | `seam` | `environment` | `environment-apple-container`, `environment-docker`, `environment-ssh` | - | - | 管理环境记录、租约、容量队列与内置的同一世界 host Provider；environment-apple-container、environment-docker 与 environment-ssh 等隔离及远程 Provider 通过 ctx.environments 注册。 |
 | `ctx.environmentImages` | `core` | `environment-images` | - | - | - | 管理按摘要固定的镜像目录、SBOM 清单与共享缓存方案，供环境 Provider 解析 env-core、env-gui 与 env-gpu。 |
+| `ctx.egress` | `core` | `environment-egress` | - | - | - | 管理宿主机侧反向代理凭据网关、经网关的带凭据 git 远程、无拦截 SNI/DNS 正向代理、出站策略、污染切换与审计流。 |
 | `ctx.ssh` | `core` | [`ssh`](../packages/ssh/ssh) | - | [`fs-remote-helper`](../packages/ssh/fs-remote-helper), [`subprocess-remote-helper`](../packages/ssh/subprocess-remote-helper), [`sandbox-remote-helper`](../packages/ssh/sandbox-remote-helper) | - | 通过 `HelperTransport` 负责一条经过认证的 OpenSSH 连接、已安装辅助程序身份、独立程序流，以及配套远端提供方的断连清理。 |
 | `ctx.subprocess` | `seam` | [`subprocess`](../packages/subprocess/subprocess) | [`subprocess-local`](../packages/subprocess/subprocess-local), [`subprocess-remote-helper`](../packages/ssh/subprocess-remote-helper) | [`bash-local`](../packages/shell/bash-local), [`bash-sandbox`](../packages/shell/bash-sandbox), [`terminal-bash`](../packages/terminal/terminal-bash), [`lsp-stdio`](../packages/lsp/lsp-stdio), [`subagent-acp`](../packages/subagent/subagent-acp), [`subagent-codex`](../packages/subagent/subagent-codex), [`subagent-claude-code`](../packages/subagent/subagent-claude-code) | - | Bash 执行器、PTY shell 后端、LSP Host，以及进程外 ACP、Codex 和 Claude Code subagent 后端都通过 ctx.subprocess 执行 spawn；该服务负责进程坐标、进程树／会话生命周期、stdio 处置、终端机制和 kill 升级。 |
 | `ctx.shell` | `seam` | [`shell`](../packages/shell/shell) | [`bash-local`](../packages/shell/bash-local), [`bash-sandbox`](../packages/shell/bash-sandbox), [`pwsh-local`](../packages/shell/pwsh-local) | [`tool-bash`](../packages/shell/tool-bash), [`tool-pwsh`](../packages/shell/tool-pwsh), [`hooks-claude-code`](../packages/experimental/hooks-claude-code), [`hooks-codex`](../packages/experimental/hooks-codex) | - | 面向模型的 shell 工具和钩子桥接消费此 seam；沙箱、远程或 PowerShell 执行器可以替换 bash-local，而无需改动这些消费方。 |

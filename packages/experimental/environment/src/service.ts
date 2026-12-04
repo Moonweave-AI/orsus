@@ -10,10 +10,16 @@ import { randomUUID } from '@moonweaveai/dsh-util-crypto'
 import { MAX_CLOCK_DELAY_MS, type Clock, type TimerHandle } from '@moonweaveai/dsh-util-time'
 import { assertNever, deepFreeze } from '@moonweaveai/dsh-util-values'
 import { abortErrorOf, CapacityScheduler } from './capacity.ts'
+import { DestroySweeper } from './destroy-sweeper.ts'
+import { GuiController } from './gui.ts'
+import { EnvironmentMeter } from './metering.ts'
 import type {
+  EnvironmentLazyServiceSource,
   EnvironmentLease,
+  EnvironmentProcessLauncherResolver,
   EnvironmentProvider,
   EnvironmentService,
+  EnvironmentUsageSink,
   RemoteHelperConnection,
 } from './host-types.ts'
 import {
@@ -23,19 +29,25 @@ import {
   HOST_IMAGE_REF,
   ImageRef,
   isDigestPinnedImageRef,
+  type SnapshotActionClass,
   isValidVolumeName,
   volumeMountPathProblem,
 } from './ids.ts'
 import { gateHelperConnection } from './connection-gate.ts'
 import { EnvironmentError } from './errors.ts'
+import { waitUnlessAborted } from './single-flight-open.ts'
 import { LifecycleGate } from './lifecycle-gate.ts'
 import type { EnvironmentDomain } from './schema.ts'
 import type {
   EgressPolicyRef,
   EgressPosture,
   EnvironmentActor,
+  EnvironmentApprovalOutcome,
+  EnvironmentCapacityStatus,
   EnvironmentDestroyOptions,
   EnvironmentFilter,
+  EnvironmentGuiStatus,
+  EnvironmentLifecycleDetail,
   EnvironmentLeaseHolder,
   EnvironmentLeaseRecord,
   EnvironmentOwner,
@@ -81,7 +93,29 @@ export interface EnvironmentServiceConfig {
   readonly defaultGpus: number
   /** Default egress posture applied by `resolve()` for isolated providers. */
   readonly defaultEgressPosture: EgressPosture
+  /** Action classes that {@link EnvironmentService.snapshotBeforeAction} snapshots before. */
+  readonly snapshotBeforeActions: readonly SnapshotActionClass[]
+  /** Minutes a failed destroy of an expired environment waits before the next attempt. */
+  readonly destroyRetryMinutes: number
+  /** Seconds between resource samples of a running environment; ignored without a usage sink. */
+  readonly meteringIntervalSeconds: number
 }
+
+/** Same-process collaborators of {@link EnvironmentServiceImpl}. */
+export interface EnvironmentServiceOptions {
+  /** Receives metered CPU, GPU, and disk usage; absent means metering is off. */
+  readonly usageSink?: EnvironmentUsageSink | undefined
+}
+
+const SYSTEM_ACTOR: EnvironmentActor = { kind: 'system', id: 'environment-lifecycle' }
+
+/** A snapshot that passed the restore pre-checks, with the provider operation bound to its provider. */
+interface RestorableSnapshot {
+  readonly snapshotRecord: EnvironmentSnapshotRecord
+  readonly restore: NonNullable<EnvironmentProvider['restore']>
+}
+
+const APPROVAL_OUTCOMES: readonly EnvironmentApprovalOutcome[] = ['allowed-once', 'rejected', 'cancelled', 'unavailable']
 
 interface LiveLease {
   readonly id: EnvironmentLeaseId
@@ -321,6 +355,11 @@ export class EnvironmentServiceImpl implements EnvironmentService {
   private readonly gate = new LifecycleGate<EnvironmentId>()
   private readonly pendingConnects = new Map<EnvironmentId, number>()
   private readonly pendingOps = new Set<Promise<unknown>>()
+  private readonly lazySources = new Set<EnvironmentLazyServiceSource>()
+  private readonly launchers = new Set<EnvironmentProcessLauncherResolver>()
+  private readonly gui: GuiController
+  private readonly meter: EnvironmentMeter | undefined
+  private readonly sweeper: DestroySweeper
   private disposed = false
   private disposal: Promise<void> | undefined
 
@@ -335,7 +374,38 @@ export class EnvironmentServiceImpl implements EnvironmentService {
     private readonly domain: EnvironmentDomain,
     private readonly config: EnvironmentServiceConfig,
     private readonly clock: Clock,
+    options: EnvironmentServiceOptions = {},
   ) {
+    const warn = (message: string, error: unknown): void => { this.ctx.logger.warn(message, error) }
+    this.gui = new GuiController({
+      clock,
+      record: id => this.requireRecord(id),
+      lazyServices: image => [...this.lazySources].flatMap(source => source.lazyServicesOf(image)),
+      launchers: () => [...this.launchers],
+      lease: (id, holder, signal) => this.lease(id, holder, signal),
+      emit: (id, detail) => { this.emitLifecycle(id, detail) },
+      track: (operation) => { void this.trackOp(operation) },
+      warn,
+    })
+    this.meter = options.usageSink === undefined
+      ? undefined
+      : new EnvironmentMeter({
+        clock,
+        sink: options.usageSink,
+        intervalMs: config.meteringIntervalSeconds * 1_000,
+        stats: id => this.runningStats(id),
+        ownerOf: id => this.requireRecord(id).owner,
+        track: (operation) => { void this.trackOp(operation) },
+        warn,
+      })
+    this.sweeper = new DestroySweeper({
+      clock,
+      retryMs: config.destroyRetryMinutes * 60_000,
+      suspended: () => this.list({ state: 'suspended' }),
+      destroy: record => this.destroyExpired(record),
+      track: (operation) => { void this.trackOp(operation) },
+      warn,
+    })
     this.capacity = new CapacityScheduler(
       {
         maxRunningEnvironments: config.maxRunningEnvironments,
@@ -377,8 +447,60 @@ export class EnvironmentServiceImpl implements EnvironmentService {
       if (record.state === 'running') {
         this.capacity.seedRunning(record.id, record.resources.memoryMiB)
         this.armIdleTimer(record.id, record.idleSuspendMinutes)
+        this.meter?.track(record.id)
       }
     }
+    this.sweeper.rearm()
+  }
+
+  private runningStats(id: EnvironmentId): Promise<EnvironmentStats> {
+    const record = this.requireRecord(id)
+    return this.requireProvider(record.provider).stats(this.requireInstanceId(record))
+  }
+
+  private emitLifecycle(id: EnvironmentId, detail: EnvironmentLifecycleDetail): void {
+    const record = this.domain.table('environments').get(id)
+    /* v8 ignore next -- records are never deleted. */
+    if (record === undefined) return
+    const event = { ...detail, environmentId: id, owner: record.owner, at: this.clock.now().getTime() }
+    try {
+      this.ctx.emit('environment/lifecycle', event)
+    } catch (error: unknown) {
+      // Observers must not fail the lifecycle change that already committed.
+      this.ctx.logger.warn(`An environment/lifecycle listener failed for '${id}'.`, error)
+    }
+  }
+
+  capacityStatus(): EnvironmentCapacityStatus {
+    return this.capacity.status()
+  }
+
+  registerLazyServiceSource(source: EnvironmentLazyServiceSource): () => void {
+    this.assertOpen()
+    this.lazySources.add(source)
+    return () => { this.lazySources.delete(source) }
+  }
+
+  registerProcessLauncher(resolver: EnvironmentProcessLauncherResolver): () => void {
+    this.assertOpen()
+    this.launchers.add(resolver)
+    return () => { this.launchers.delete(resolver) }
+  }
+
+  ensureGui(id: EnvironmentId, signal?: AbortSignal): Promise<EnvironmentGuiStatus> {
+    return this.gui.ensure(id, signal)
+  }
+
+  touchGui(id: EnvironmentId): boolean {
+    return this.gui.touch(id)
+  }
+
+  stopGui(id: EnvironmentId): Promise<void> {
+    return this.gui.stop(id, 'requested')
+  }
+
+  guiStatus(id: EnvironmentId): EnvironmentGuiStatus {
+    return this.gui.status(id)
   }
 
   registerProvider(provider: EnvironmentProvider): () => void {
@@ -504,7 +626,7 @@ export class EnvironmentServiceImpl implements EnvironmentService {
     const guiIdleStopMinutes = validateMinutes(
       request.guiIdleStopMinutes ?? this.config.guiIdleStopMinutes,
       'guiIdleStopMinutes',
-      false,
+      true,
     )
 
     return deepFreeze<EnvironmentSpec>({
@@ -547,7 +669,7 @@ export class EnvironmentServiceImpl implements EnvironmentService {
       resources: validateResources(spec.resources),
       idleSuspendMinutes: validateMinutes(spec.idleSuspendMinutes, 'idleSuspendMinutes', true),
       destroyAfterDays: validatePositiveDays(spec.destroyAfterDays, 'destroyAfterDays'),
-      guiIdleStopMinutes: validateMinutes(spec.guiIdleStopMinutes, 'guiIdleStopMinutes', false),
+      guiIdleStopMinutes: validateMinutes(spec.guiIdleStopMinutes, 'guiIdleStopMinutes', true),
     }
     const provider = this.requireProvider(normalizedSpec.provider)
 
@@ -621,7 +743,7 @@ export class EnvironmentServiceImpl implements EnvironmentService {
         : { destroyAfterDays: validatePositiveDays(patch.destroyAfterDays, 'destroyAfterDays') }),
       ...(patch.guiIdleStopMinutes === undefined
         ? {}
-        : { guiIdleStopMinutes: validateMinutes(patch.guiIdleStopMinutes, 'guiIdleStopMinutes', false) }),
+        : { guiIdleStopMinutes: validateMinutes(patch.guiIdleStopMinutes, 'guiIdleStopMinutes', true) }),
     }
     return await this.trackOp(this.gate.run(id, () => this.updateLocked(id, expectedRevision, validated)))
   }
@@ -667,6 +789,7 @@ export class EnvironmentServiceImpl implements EnvironmentService {
     // revision checked above still holds; lease release bookkeeping may bump it concurrently.
     const updated = await this.casRecord(id, undefined, latest => applyPatch(latest, patch))
     if (patch.idleSuspendMinutes !== undefined) this.armIdleIfUnleased(id)
+    if (patch.destroyAfterDays !== undefined) this.sweeper.rearm()
     return updated
   }
 
@@ -722,7 +845,7 @@ export class EnvironmentServiceImpl implements EnvironmentService {
         this.requireInstanceId(record)
       }
       const reservedMiB = record.resources.memoryMiB
-      await this.capacity.reserve(id, reservedMiB, holder.priority, signal)
+      await this.capacity.reserve(id, reservedMiB, holder.priority, signal, holder.admission)
       const granted = await this.gate.run(id, () => this.grantLeaseLocked(id, holder, reservedMiB, signal))
       if (granted !== undefined) return granted
     }
@@ -766,11 +889,14 @@ export class EnvironmentServiceImpl implements EnvironmentService {
       const instanceId = this.requireInstanceId(current)
       try {
         await provider.start(instanceId)
-        await this.casRecord(id, undefined, latest => ({ ...latest, state: 'running' }))
+        await this.casRecord(id, undefined, latest => ({ ...latest, state: 'running', suspendedAt: undefined }))
       } catch (error: unknown) {
         if (!this.disposed) await this.markFailed(id, errorSummary(error))
         throw error
       }
+      this.emitLifecycle(id, { kind: 'resumed', from: current.state === 'suspended' ? 'suspended' : 'stopped' })
+      this.meter?.track(id)
+      this.sweeper.rearm()
       return true
     } catch (error: unknown) {
       this.capacity.release(id)
@@ -1035,6 +1161,7 @@ export class EnvironmentServiceImpl implements EnvironmentService {
           { environmentId: id, state: 'running' },
         )
       }
+      await this.gui.stop(id, 'environment-stopped')
       await this.expireEnvironmentLeases(id)
     }
 
@@ -1042,14 +1169,18 @@ export class EnvironmentServiceImpl implements EnvironmentService {
     const provider = this.requireProvider(current.provider)
     const instanceId = this.requireInstanceId(current)
 
+    await this.meter?.flush(id)
     if (provider.pause !== undefined) {
       await provider.pause(instanceId, options?.signal)
     } else {
       await provider.stop(instanceId, options?.signal)
     }
 
-    const updated = await this.casRecord(id, undefined, latest => ({ ...latest, state: 'suspended' }))
+    const suspendedAt = this.clock.now().getTime()
+    const updated = await this.casRecord(id, undefined, latest => ({ ...latest, state: 'suspended', suspendedAt }))
     this.capacity.release(id)
+    this.emitLifecycle(id, { kind: 'suspended', reason: idleOnly ? 'idle' : 'requested' })
+    this.sweeper.rearm()
     return updated
   }
 
@@ -1059,13 +1190,14 @@ export class EnvironmentServiceImpl implements EnvironmentService {
     options: EnvironmentDestroyOptions,
     signal?: AbortSignal,
   ): Promise<EnvironmentRecord> {
-    return this.trackOp(this.runDestroy(id, actor, options, signal))
+    return this.trackOp(this.runDestroy(id, actor, options, 'requested', signal))
   }
 
   private async runDestroy(
     id: EnvironmentId,
     actor: EnvironmentActor,
     options: EnvironmentDestroyOptions,
+    reason: 'expired' | 'requested',
     signal?: AbortSignal,
   ): Promise<EnvironmentRecord> {
     this.assertOpen()
@@ -1083,13 +1215,14 @@ export class EnvironmentServiceImpl implements EnvironmentService {
         state: 'destroyed',
       }),
     )
-    return this.gate.run(id, () => this.destroyLocked(id, actor, options, signal))
+    return this.gate.run(id, () => this.destroyLocked(id, actor, options, reason, signal))
   }
 
   private async destroyLocked(
     id: EnvironmentId,
     actor: EnvironmentActor,
     options: EnvironmentDestroyOptions,
+    reason: 'expired' | 'requested',
     signal?: AbortSignal,
   ): Promise<EnvironmentRecord> {
     this.assertOpen()
@@ -1097,7 +1230,9 @@ export class EnvironmentServiceImpl implements EnvironmentService {
     if (current.state === 'destroyed') return current
 
     this.clearIdleTimer(id)
+    await this.gui.stop(id, 'environment-stopped')
     await this.expireEnvironmentLeases(id)
+    if (current.state === 'running') await this.meter?.flush(id)
 
     if (current.providerInstanceId !== undefined) {
       const provider = this.requireProvider(current.provider)
@@ -1115,7 +1250,15 @@ export class EnvironmentServiceImpl implements EnvironmentService {
       destroyedBy: actor,
     }))
     this.capacity.release(id)
+    this.emitLifecycle(id, { kind: 'destroyed', reason, keepVolumes: options.keepVolumes })
+    this.sweeper.rearm()
     return updated
+  }
+
+  /** Destroy a suspended environment whose `destroyAfterDays` elapsed, snapshotting first when configured. */
+  private async destroyExpired(record: EnvironmentRecord): Promise<void> {
+    await this.snapshotBeforeAction(record.id, 'environment-destroy', SYSTEM_ACTOR)
+    await this.runDestroy(record.id, SYSTEM_ACTOR, { keepVolumes: true }, 'expired')
   }
 
   snapshot(
@@ -1124,13 +1267,24 @@ export class EnvironmentServiceImpl implements EnvironmentService {
     actor: EnvironmentActor,
     signal?: AbortSignal,
   ): Promise<EnvironmentSnapshotRecord> {
-    return this.trackOp(this.runSnapshot(id, label, actor, signal))
+    return this.trackOp(this.runSnapshot(id, label, actor, undefined, signal))
+  }
+
+  snapshotBeforeAction(
+    id: EnvironmentId,
+    actionClass: SnapshotActionClass,
+    actor: EnvironmentActor,
+    signal?: AbortSignal,
+  ): Promise<EnvironmentSnapshotRecord | undefined> {
+    if (!this.config.snapshotBeforeActions.includes(actionClass)) return Promise.resolve(undefined)
+    return this.trackOp(this.runSnapshot(id, `before:${actionClass}`, actor, actionClass, signal))
   }
 
   private async runSnapshot(
     id: EnvironmentId,
     label: string,
     actor: EnvironmentActor,
+    beforeAction: SnapshotActionClass | undefined,
     signal?: AbortSignal,
   ): Promise<EnvironmentSnapshotRecord> {
     this.assertOpen()
@@ -1138,7 +1292,9 @@ export class EnvironmentServiceImpl implements EnvironmentService {
     validateActor(actor)
     if (signal?.aborted) throw abortErrorOf(signal)
     this.requireRecord(id)
-    return this.gate.run(id, () => this.snapshotLocked(id, label, actor, signal))
+    const created = await this.gate.run(id, () => this.snapshotLocked(id, label, actor, signal))
+    this.emitLifecycle(id, { kind: 'snapshot-created', snapshotId: created.id, label, beforeAction })
+    return created
   }
 
   private async snapshotLocked(
@@ -1192,17 +1348,46 @@ export class EnvironmentServiceImpl implements EnvironmentService {
     this.assertOpen()
     validateActor(actor)
     if (signal?.aborted) throw abortErrorOf(signal)
-    this.requireRecord(id)
-    return this.gate.run(id, () => this.restoreLocked(id, snapshotId, signal))
+    const { snapshotRecord } = this.checkRestorable(this.requireRecord(id), snapshotId)
+    // The question stays outside the gate: an unanswered approval must not block leases or suspend.
+    const outcome = await this.askRestoreApproval(id, snapshotRecord, actor, signal)
+    if (outcome !== 'allowed-once') {
+      this.emitLifecycle(id, { kind: 'restore-refused', snapshotId, outcome })
+      throw new EnvironmentError(
+        `Restore of environment '${id}' to snapshot '${snapshotId}' was not approved (${outcome}).`,
+        'ENVIRONMENT_RESTORE_NOT_APPROVED',
+        { environmentId: id, snapshotId, approvalOutcome: outcome },
+      )
+    }
+    const restored = await this.gate.run(id, () => this.restoreLocked(id, snapshotId, signal))
+    this.emitLifecycle(id, { kind: 'restored', snapshotId, label: snapshotRecord.label })
+    return restored
   }
 
-  private async restoreLocked(
+  private async askRestoreApproval(
     id: EnvironmentId,
-    snapshotId: EnvironmentSnapshotId,
+    snapshotRecord: EnvironmentSnapshotRecord,
+    actor: EnvironmentActor,
     signal?: AbortSignal,
-  ): Promise<EnvironmentRecord> {
-    this.assertOpen()
-    const current = this.requireRecord(id)
+  ): Promise<EnvironmentApprovalOutcome> {
+    const owner = this.requireRecord(id).owner
+    const asked = Promise.resolve().then(() => this.ctx.waterfall(
+      'environment/restore-approval',
+      { environmentId: id, owner, snapshotId: snapshotRecord.id, label: snapshotRecord.label, actor, signal },
+      () => Promise.resolve<EnvironmentApprovalOutcome>('unavailable'),
+    )).then<EnvironmentApprovalOutcome, EnvironmentApprovalOutcome>(
+      outcome => (APPROVAL_OUTCOMES.includes(outcome) ? outcome : 'unavailable'),
+      // A throwing answerer fails the question closed instead of the restore open.
+      () => 'unavailable',
+    )
+    if (signal === undefined) return asked
+    // `asked` never rejects, so the only rejection is the abort.
+    return waitUnlessAborted(asked, signal).catch(() => 'cancelled' as const)
+  }
+
+  /** State, lease, snapshot, and provider checks shared by the pre-approval and locked paths. */
+  private checkRestorable(current: EnvironmentRecord, snapshotId: EnvironmentSnapshotId): RestorableSnapshot {
+    const id = current.id
     this.assertSnapshottableState(current, 'restore')
     if (this.activeLeaseCount(id) > 0) {
       throw new EnvironmentError(
@@ -1227,8 +1412,19 @@ export class EnvironmentServiceImpl implements EnvironmentService {
         { environmentId: id, snapshotId, provider: provider.kind },
       )
     }
+    return { snapshotRecord, restore: provider.restore.bind(provider) }
+  }
+
+  private async restoreLocked(
+    id: EnvironmentId,
+    snapshotId: EnvironmentSnapshotId,
+    signal?: AbortSignal,
+  ): Promise<EnvironmentRecord> {
+    this.assertOpen()
+    const current = this.requireRecord(id)
+    const { snapshotRecord, restore } = this.checkRestorable(current, snapshotId)
     const instanceId = this.requireInstanceId(current)
-    await provider.restore(instanceId, snapshotRecord.providerSnapshotRef, signal)
+    await restore(instanceId, snapshotRecord.providerSnapshotRef, signal)
     return this.casRecord(id, undefined, latest => ({ ...latest }))
   }
 
@@ -1333,6 +1529,9 @@ export class EnvironmentServiceImpl implements EnvironmentService {
 
   private async disposeOnce(): Promise<void> {
     this.disposed = true
+    this.sweeper.dispose()
+    this.meter?.dispose()
+    await this.gui.dispose()
     for (const handle of this.idleTimers.values()) this.clock.clearTimeout(handle)
     this.idleTimers.clear()
     this.capacity.dispose(new EnvironmentError('Environment service is closed.', 'ENVIRONMENT_CLOSED'))

@@ -6,6 +6,7 @@ import WebhookRuntime, {
   type VerifiedWebhookDelivery,
 } from '@moonweaveai/dsh-webhook'
 import { describe, expect, it, vi } from 'vitest'
+import { CloudEventError, clusterKeyOf } from '../src/cloud-event.ts'
 import { createDutyWebhookRule, DutyWebhookEventTooLargeError } from '../src/sources/webhook.ts'
 import type { AdmissionDecision, TriggerEvent } from '../src/types.ts'
 
@@ -41,14 +42,29 @@ describe('duty webhook source', () => {
       await received.promise
       await dispose()
 
+      const sourceUri = 'cantilune:webhook/fixture-source'
+      const type = 'ai.moonweave.cantilune.webhook.fixture'
+      const cloudEvent = {
+        specversion: '1.0',
+        id: delivery.deliveryId,
+        source: sourceUri,
+        type,
+        subject: delivery.deliveryId,
+        time: new Date(delivery.receivedAt).toISOString(),
+        datacontenttype: 'application/json',
+        data: delivery.event,
+        trust: 'untrusted',
+        dedupkey: JSON.stringify([type, sourceUri, delivery.deliveryId]),
+        clusterkey: clusterKeyOf(delivery.deliveryId),
+      }
       const expected = {
         id: expect.any(String) as string,
         kind: 'webhook',
         origin: { source, ref: delivery.deliveryId },
         trust: 'untrusted',
-        dedupeKey: JSON.stringify([delivery.kind, source, delivery.deliveryId]),
+        dedupeKey: cloudEvent.dedupkey,
         occurredAt: new Date(delivery.receivedAt),
-        payload: [{ type: 'text', text: JSON.stringify(delivery.event) }],
+        payload: [{ type: 'text', text: JSON.stringify(cloudEvent) }],
       }
       expect(deliver.mock.calls).toEqual([[expected], [expected]])
       expect(new Set(deliver.mock.calls.map(([event]) => event.id)).size).toBe(2)
@@ -117,6 +133,19 @@ describe('duty webhook source', () => {
     expect(deliver).not.toHaveBeenCalled()
 
     await rule.run({ ...delivery, event: { text: 'ok' } }, new AbortController().signal)
+    expect(deliver).toHaveBeenCalledOnce()
+  })
+
+  it('clusters a delivery by the configured subject and refuses an envelope the parser rejects', async () => {
+    const deliver = vi.fn(async (event: TriggerEvent) => dropped(event))
+    const rule = createDutyWebhookRule({ deliver }, { ...options, subject: () => 'HTTPS://Example.com/item#frag' })
+    await rule.run(delivery, new AbortController().signal)
+    const [event] = deliver.mock.calls[0] ?? []
+    const text = event?.payload[0]?.type === 'text' ? event.payload[0].text : ''
+    expect(JSON.parse(text)).toMatchObject({ subject: 'HTTPS://Example.com/item#frag', clusterkey: clusterKeyOf('https://example.com/item') })
+
+    const blank = { ...delivery, deliveryId: WebhookDeliveryId(' ') }
+    await expect(rule.run(blank, new AbortController().signal)).rejects.toBeInstanceOf(CloudEventError)
     expect(deliver).toHaveBeenCalledOnce()
   })
 

@@ -18,7 +18,7 @@ async function body(request: IncomingMessage): Promise<URLSearchParams> {
 }
 
 /** Authorization server and protected resource on one origin; `revocation` controls whether it advertises revocation. */
-async function authorizationServer(revocation = true) {
+async function authorizationServer(revocation = true, metadataDocuments = false) {
   const seen = { revoked: [] as string[], tokenRequests: [] as URLSearchParams[], registrations: 0, challenge: '' }
   const server = createServer((request, response) => {
     void (async () => {
@@ -33,6 +33,7 @@ async function authorizationServer(revocation = true) {
         return json({
           issuer: origin, authorization_endpoint: `${origin}/authorize`, token_endpoint: `${origin}/token`,
           registration_endpoint: `${origin}/register`, ...revocation ? { revocation_endpoint: `${origin}/revoke` } : {},
+          ...metadataDocuments ? { client_id_metadata_document_supported: true } : {},
           response_types_supported: ['code'], grant_types_supported: ['authorization_code', 'refresh_token'],
           code_challenge_methods_supported: ['S256'], token_endpoint_auth_methods_supported: ['none'],
         })
@@ -96,6 +97,24 @@ describe('PKCE sign-in', () => {
     expect(store.current()).not.toHaveProperty('codeVerifier')
     expect(store.current()).not.toHaveProperty('state')
     expect(JSON.stringify(await mcpOAuthStatus(store))).not.toContain('access-1')
+  })
+
+  it('identifies the client by its metadata document URL without registering', async () => {
+    const { origin, seen } = await authorizationServer(true, true)
+    const store = memoryStore()
+    const clientMetadataUrl = 'https://client.example/cantilune/client.json'
+    const begun = await beginMcpOAuth(options(origin, store, { clientMetadataUrl }))
+    if (begun.status !== 'redirect') throw new Error('expected a redirect')
+    expect(new URL(begun.authorizationUrl).searchParams.get('client_id')).toBe(clientMetadataUrl)
+    expect(seen.registrations).toBe(0)
+  })
+
+  it('registers dynamically when the authorization server lacks metadata document support', async () => {
+    const { origin, seen } = await authorizationServer()
+    const begun = await beginMcpOAuth(options(origin, memoryStore(), { clientMetadataUrl: 'https://client.example/cantilune/client.json' }))
+    if (begun.status !== 'redirect') throw new Error('expected a redirect')
+    expect(new URL(begun.authorizationUrl).searchParams.get('client_id')).toBe('client-1')
+    expect(seen.registrations).toBe(1)
   })
 
   it('refuses a callback whose state this server did not issue and discards the request', async () => {

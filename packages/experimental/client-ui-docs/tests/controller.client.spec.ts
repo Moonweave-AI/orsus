@@ -195,7 +195,8 @@ describe('commands', () => {
           { id: 'p-tier', name: 'Tier', type: 'select', show: true, options: ['Pro', 'Enterprise'] },
         ],
         rows: [
-          { id: 'r1', title: 'Acme', status: 'progress', owner: 'ana', date: '2026-12-01', area: ['Core'], risk: 'low', values: { 'p-tier': 'Pro' } },
+          { id: 'r1', title: 'Acme', status: 'progress', owner: 'ana', date: '2026-12-01', area: ['Core'], risk: 'low', values: { 'p-tier': 'Pro', 'p-tags': ['a', 'b'], 'p-n': 3, 'p-ok': true } },
+          { id: 'r2', title: 'Beta', status: 'todo', owner: 'bo', date: '2026-12-02', area: [], risk: 'high', note: 'n', task: 't', hue: 4 },
         ],
       },
     })
@@ -214,9 +215,15 @@ describe('commands', () => {
     expect(store.act).toHaveBeenCalledWith('importDbCsv', {
       docId: 'db-copy',
       rows: [
-        { title: 'Acme', status: 'progress', owner: 'ana', date: '2026-12-01', area: ['Core'], risk: 'low', values: { 'p-tier': 'Pro' } },
+        { title: 'Acme', status: 'progress', owner: 'ana', date: '2026-12-01', area: ['Core'], risk: 'low', values: { 'p-tier': 'Pro', 'p-tags': ['a', 'b'], 'p-n': 3, 'p-ok': true } },
+        { title: 'Beta', status: 'todo', owner: 'bo', date: '2026-12-02', area: [], risk: 'high', note: 'n', task: 't', hue: 4 },
       ],
     }, {})
+    store.act.mockResolvedValueOnce({ ok: true, value: { id: 'empty-copy' }, id: 'c', patches: [] })
+    store.act.mockResolvedValueOnce({ ok: true, value: null, id: 's', patches: [] })
+    const viewsOnly = doc('db-views', { kind: 'db', db: { views: [{ id: 'v1', name: 'Main', kind: 'table' }], schema: [], rows: [] } })
+    expect(await controller.duplicate(viewsOnly, 'views copy')).toMatchObject({ ok: true, value: { id: 'empty-copy' } })
+    expect(store.act).not.toHaveBeenCalledWith('importDbCsv', expect.objectContaining({ docId: 'empty-copy' }), {})
     store.act.mockResolvedValueOnce({ ok: false, status: 'invalid', reason: { key: 'x' } })
     expect(await controller.duplicate(doc('a'), 'x')).toMatchObject({ ok: false })
     void comment

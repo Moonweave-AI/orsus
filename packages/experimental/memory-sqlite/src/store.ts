@@ -3,15 +3,17 @@
  * @module @moonweaveai/dsh-experimental-memory-sqlite/src/store
  */
 
+import { createHash } from 'node:crypto'
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite'
 import { SessionId } from '@moonweaveai/dsh-session'
 import {
-  FactId, MemoryError, ResidentId, TRUST_LEVELS, formatActor,
+  EpisodeId, FactId, MemoryError, NotesSnapshotId, ProcedureId, ResidentId, TRUST_LEVELS, conflictPart, formatActor, isTrustAtLeast,
   type ExtractionId, type MemoryActor, type MemoryEpisode, type MemoryExtraction, type MemoryExtractionReceipt,
-  type MemoryFact, type MemoryWrite, type Trust,
+  type MemoryFact, type MemoryNotes, type MemoryProcedure, type MemoryWrite, type NotesReceipt, type NotesWrite, type ProcedureOutcome,
+  type ProcedureQuery, type ProcedureWrite, type Trust,
 } from '@moonweaveai/dsh-experimental-memory'
 import { MemorySqliteError } from './errors.ts'
-import { decodeVector, encodeVector, entityKey, similarity } from './search.ts'
+import { conflictKey, decodeVector, encodeVector, entityKey, similarity } from './search.ts'
 import { consolidateFacts } from './consolidation.ts'
 import { runInTransaction } from './schema.ts'
 
@@ -54,6 +56,18 @@ export interface Candidate {
   readonly rank: number
   readonly similarity: number
   readonly entityHit: boolean
+}
+
+/** An episode the text index surfaced, with the raw rank that orders it. */
+export interface EpisodeCandidate {
+  readonly id: EpisodeId
+  readonly session: SessionId
+  readonly fromSeq: number
+  readonly toSeq: number
+  readonly summary: string
+  readonly trust: Trust
+  readonly recordedAt: Date
+  readonly rank: number
 }
 
 /** Decay settings of one consolidation pass. */
@@ -118,8 +132,13 @@ export class MemoryStore {
       this.invalidateRow(write.supersedes, write.validFrom.getTime(), `superseded by ${id}`, actor, write.resident)
       this.assertSharesEntity(write.supersedes, write.entities)
     }
-    this.db.prepare(`INSERT INTO facts (id, resident, statement, valid_from, source_session, source_seq, trust, created_at, entity, predicate)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, write.resident, write.statement, write.validFrom.getTime(), write.source.session, write.source.seq, write.trust, createdAt, write.entity ?? null, write.predicate ?? null)
+    const key = write.entity === undefined || write.predicate === undefined ? undefined : conflictKey(write.entity, write.predicate)
+    const ending = key === undefined ? undefined : this.resolveContradictions(id, write, key)
+    const actor = ending === undefined ? null : formatActor({ kind: 'system', job: 'supersession' })
+    this.db.prepare(`INSERT INTO facts (id, resident, statement, valid_from, source_session, source_seq, trust, created_at, entity, predicate,
+      conflict_key, invalid_at, invalidated_by, invalid_reason) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(id, write.resident, write.statement, write.validFrom.getTime(), write.source.session, write.source.seq, write.trust, createdAt,
+        write.entity ?? null, write.predicate ?? null, key ?? null, ending?.at ?? null, actor, ending?.reason ?? null)
     write.entities.forEach((entity, position) => {
       const key = entityKey(entity)
       this.db.prepare('INSERT INTO fact_entities (fact_id, position, entity, entity_key) VALUES (?, ?, ?, ?)').run(id, position, entity, key)
@@ -130,6 +149,41 @@ export class MemoryStore {
       this.db.prepare('INSERT INTO fact_vectors (fact_id, model, dimensions, embedding) VALUES (?, ?, ?, ?)')
         .run(id, vector.model, vector.vector.length, encodeVector(vector.vector))
     }
+  }
+
+  /**
+   * Apply the trust-ordered contradiction rule for a new fact of one relationship, inside the caller's transaction.
+   * An older current fact that states something else ends at the new fact's `validFrom` when the new fact is at least
+   * as trusted; otherwise both stay. A newer fact that is at least as trusted as the new one ends the new fact where
+   * it begins.
+   * @param id - the new fact's id.
+   * @param write - the new fact.
+   * @param key - its {@link conflictKey}.
+   * @returns when and why the new fact itself ends, or undefined when it stays open.
+   */
+  private resolveContradictions(id: FactId, write: MemoryWrite, key: string): { at: number; reason: string } | undefined {
+    const rows = this.db.prepare('SELECT id, statement, trust, valid_from, invalid_at FROM facts WHERE resident = ? AND conflict_key = ?')
+      .all(write.resident, key)
+    const from = write.validFrom.getTime()
+    const statement = conflictPart(write.statement)
+    const actor = formatActor({ kind: 'system', job: 'supersession' })
+    let ending: { at: number; reason: string } | undefined
+    for (const row of rows) {
+      const start = Number(row['valid_from'])
+      const end = row['invalid_at'] === null ? undefined : Number(row['invalid_at'])
+      if (conflictPart(String(row['statement'])) === statement) continue
+      if (end !== undefined && end <= start) continue
+      const trust = row['trust'] as Trust
+      if (start <= from) {
+        if (end !== undefined && end <= from) continue
+        if (!isTrustAtLeast(write.trust, trust)) continue
+        this.db.prepare('UPDATE facts SET invalid_at = ?, invalidated_by = ?, invalid_reason = ? WHERE id = ?')
+          .run(from, actor, `contradicted by ${id}`, String(row['id']))
+      } else if (isTrustAtLeast(trust, write.trust) && (ending === undefined || start < ending.at)) {
+        ending = { at: start, reason: `contradicted by ${String(row['id'])}` }
+      }
+    }
+    return ending
   }
 
   /**
@@ -284,6 +338,165 @@ export class MemoryStore {
   }
 
   /**
+   * Collect the episode summaries the text index surfaces, restricted to the resident, the recording time, and the
+   * trust levels.
+   * @param resident - whose episodes.
+   * @param asOf - epoch milliseconds; episodes recorded later are excluded.
+   * @param trusts - admitted trust levels.
+   * @param match - FTS5 `MATCH` expression; absent means no candidates.
+   * @param limit - most candidates returned.
+   * @returns candidates best rank first.
+   */
+  episodeCandidates(
+    resident: ResidentId, asOf: number, trusts: readonly Trust[], match: string | undefined, limit: number,
+  ): EpisodeCandidate[] {
+    if (match === undefined) return []
+    return this.db.prepare(`SELECT e.id, e.session, e.from_seq, e.to_seq, e.summary, e.created_at, e.trust, -bm25(episodes_fts) AS rank
+      FROM episodes_fts JOIN episodes e ON e.id = episodes_fts.episode_id
+      WHERE episodes_fts MATCH ? AND e.resident = ? AND e.created_at <= ? AND e.trust IN (SELECT value FROM json_each(?))
+      ORDER BY rank DESC LIMIT ?`).all(match, resident, asOf, JSON.stringify(trusts), limit).map(row => ({
+      id: EpisodeId(String(row['id'])),
+      session: SessionId(String(row['session'])),
+      fromSeq: Number(row['from_seq']),
+      toSeq: Number(row['to_seq']),
+      summary: String(row['summary']),
+      trust: row['trust'] as Trust,
+      recordedAt: new Date(Number(row['created_at'])),
+      rank: Number(row['rank']),
+    }))
+  }
+
+  /**
+   * Read every fact that holds at an instant for the given relationships.
+   * @param resident - whose facts.
+   * @param asOf - epoch milliseconds the facts must hold at.
+   * @param trusts - admitted trust levels.
+   * @param keys - {@link conflictKey} values of the relationships.
+   * @returns the facts, unordered.
+   */
+  factsForConflictKeys(resident: ResidentId, asOf: number, trusts: readonly Trust[], keys: readonly string[]): MemoryFact[] {
+    if (keys.length === 0) return []
+    return this.db.prepare(`SELECT ${FACT_COLUMNS} FROM facts f WHERE ${HOLDS_AT} AND f.conflict_key IN (SELECT value FROM json_each(?))`)
+      .all(resident, asOf, asOf, JSON.stringify(trusts), JSON.stringify(keys)).map(toFact)
+  }
+
+  /**
+   * Store a notes snapshot unless the resident's latest snapshot already holds the same content at the same trust.
+   * @param id - id for a new row.
+   * @param notes - the snapshot.
+   * @param createdAt - recording time in epoch milliseconds.
+   * @returns the stored or existing snapshot id and whether a row was added.
+   */
+  insertNotes(id: NotesSnapshotId, notes: NotesWrite, createdAt: number): NotesReceipt {
+    return runInTransaction(this.db, () => {
+      const hash = createHash('sha256').update(notes.content).digest('hex')
+      const latest = this.db.prepare(`SELECT id, content_hash, trust FROM notes_snapshots WHERE resident = ?
+        ORDER BY taken_at DESC, created_at DESC, id DESC LIMIT 1`).get(notes.resident)
+      if (latest !== undefined && latest['content_hash'] === hash && latest['trust'] === notes.trust) {
+        return { id: NotesSnapshotId(String(latest['id'])), changed: false }
+      }
+      this.db.prepare(`INSERT INTO notes_snapshots (id, resident, content, content_hash, taken_at, trust, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)`).run(id, notes.resident, notes.content, hash, notes.takenAt.getTime(), notes.trust, createdAt)
+      return { id, changed: true }
+    })
+  }
+
+  /**
+   * Read the notes snapshot that was current at an instant.
+   * @param resident - whose notes.
+   * @param asOf - epoch milliseconds.
+   * @returns the snapshot with the latest `takenAt` not after `asOf`, or undefined.
+   */
+  latestNotes(resident: ResidentId, asOf: number): MemoryNotes | undefined {
+    const row = this.db.prepare(`SELECT id, content, taken_at, trust FROM notes_snapshots WHERE resident = ? AND taken_at <= ?
+      ORDER BY taken_at DESC, created_at DESC, id DESC LIMIT 1`).get(resident, asOf)
+    if (row === undefined) return undefined
+    return {
+      id: NotesSnapshotId(String(row['id'])), resident, content: String(row['content']),
+      takenAt: new Date(Number(row['taken_at'])), trust: row['trust'] as Trust,
+    }
+  }
+
+  /**
+   * Store a procedure.
+   * @param id - the new procedure's id.
+   * @param write - the procedure.
+   * @param createdAt - recording time in epoch milliseconds.
+   * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the resident already has a procedure of that name.
+   */
+  insertProcedure(id: ProcedureId, write: ProcedureWrite, createdAt: number): void {
+    runInTransaction(this.db, () => {
+      if (this.db.prepare('SELECT 1 FROM procedures WHERE resident = ? AND name = ?').get(write.resident, write.name) !== undefined) {
+        throw new MemoryError(`memory: resident "${write.resident}" already has a procedure named "${write.name}"`, 'MEMORY_INVALID_REQUEST')
+      }
+      this.db.prepare(`INSERT INTO procedures (id, resident, name, skill, description, source_session, source_seq, trust, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, write.resident, write.name, write.skill, write.description, write.source.session,
+        write.source.seq, write.trust, createdAt)
+    })
+  }
+
+  /**
+   * Count one use of a procedure.
+   * @param resident - owner.
+   * @param procedure - the procedure.
+   * @param outcome - success or failure.
+   * @param at - epoch milliseconds the use ended.
+   * @throws {MemoryError} `MEMORY_PROCEDURE_NOT_FOUND` when the procedure is unknown or another resident's.
+   */
+  recordProcedureOutcome(resident: ResidentId, procedure: ProcedureId, outcome: ProcedureOutcome, at: number): void {
+    const result = this.db.prepare(`UPDATE procedures SET successes = successes + ?, failures = failures + ?,
+      last_outcome_at = MAX(COALESCE(last_outcome_at, ?), ?) WHERE id = ? AND resident = ?`)
+      .run(outcome === 'success' ? 1 : 0, outcome === 'failure' ? 1 : 0, at, at, procedure, resident)
+    if (result.changes === 0) {
+      throw new MemoryError(`memory: procedure ${procedure} for resident "${resident}" is missing or belongs to another resident`, 'MEMORY_PROCEDURE_NOT_FOUND')
+    }
+  }
+
+  /**
+   * List procedures, most recently used first, then most recently recorded.
+   * @param resident - whose procedures.
+   * @param query - size and optional skill filter.
+   * @returns at most `limit` procedures.
+   */
+  listProcedures(resident: ResidentId, query: ProcedureQuery): MemoryProcedure[] {
+    return this.db.prepare(`SELECT * FROM procedures WHERE resident = ? AND (? IS NULL OR skill = ?)
+      ORDER BY last_outcome_at IS NULL, last_outcome_at DESC, created_at DESC, id ASC LIMIT ?`)
+      .all(resident, query.skill ?? null, query.skill ?? null, query.limit).map(row => ({
+        id: ProcedureId(String(row['id'])),
+        resident,
+        name: String(row['name']),
+        skill: String(row['skill']),
+        description: String(row['description']),
+        source: { session: SessionId(String(row['source_session'])), seq: Number(row['source_seq']) },
+        trust: row['trust'] as Trust,
+        successes: Number(row['successes']),
+        failures: Number(row['failures']),
+        ...row['last_outcome_at'] === null ? {} : { lastOutcomeAt: new Date(Number(row['last_outcome_at'])) },
+        recordedAt: new Date(Number(row['created_at'])),
+      }))
+  }
+
+  /**
+   * Read where a resident's previous maintenance pass ended.
+   * @param resident - whose cursor.
+   * @returns epoch milliseconds, or undefined before the first pass.
+   */
+  maintenanceCursor(resident: ResidentId): number | undefined {
+    const row = this.db.prepare('SELECT window_end FROM maintenance_cursor WHERE resident = ?').get(resident)
+    return row === undefined ? undefined : Number(row['window_end'])
+  }
+
+  /**
+   * Move a resident's maintenance cursor.
+   * @param resident - whose cursor.
+   * @param at - epoch milliseconds the pass ended.
+   */
+  setMaintenanceCursor(resident: ResidentId, at: number): void {
+    this.db.prepare(`INSERT INTO maintenance_cursor (resident, window_end) VALUES (?, ?)
+      ON CONFLICT (resident) DO UPDATE SET window_end = excluded.window_end`).run(resident, at)
+  }
+
+  /**
    * Expand query entities through the alias lists: a key matches the entity it names, the entities that list it as an
    * alias, and every alias of those entities.
    * @param resident - whose entities.
@@ -336,8 +549,8 @@ export class MemoryStore {
 
   private writeEpisode(id: string, episode: MemoryEpisode, createdAt: number): void {
     const commitments = encodeEpisodeCommitments(episode.commitments)
-    this.db.prepare(`INSERT INTO episodes (id, resident, session, from_seq, to_seq, summary, created_at, commitments)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(id, episode.resident, episode.session, episode.fromSeq, episode.toSeq, episode.summary, createdAt, commitments)
+    this.db.prepare(`INSERT INTO episodes (id, resident, session, from_seq, to_seq, summary, created_at, commitments, trust)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, episode.resident, episode.session, episode.fromSeq, episode.toSeq, episode.summary, createdAt, commitments, episode.trust ?? 'internal')
     this.db.prepare('INSERT INTO episodes_fts (summary, episode_id) VALUES (?, ?)').run(episode.summary, id)
   }
 

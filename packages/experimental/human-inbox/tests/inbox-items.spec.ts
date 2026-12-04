@@ -1,7 +1,7 @@
 /** Inbox items: scope, questions, read flags, actions, mirrors, risk, and notes. */
-import { expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { TopicKey } from '@moonweaveai/dsh-experimental-resident/types'
+import { TopicKey, type ResidentView } from '@moonweaveai/dsh-experimental-resident/types'
 import { SessionId } from '@moonweaveai/dsh-session'
 import SandboxPolicy from '@moonweaveai/dsh-sandbox-policy'
 import ApprovalService from '@moonweaveai/dsh-user-approval'
@@ -488,6 +488,95 @@ it('unblocks an open in-flight inbox approval when the session upgrades to dange
   await expect(pending).resolves.toBe('allowed-once')
   await vi.waitFor(() => { expect(ctx.humanInbox.get(item.id)?.state).toBe('approved') })
   agent.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
+})
+
+describe('in-flight approvals after a permission change', () => {
+  async function pendingApproval() {
+    const { ctx, resident } = await boot()
+    const agent = await ctx.residents.openThread(resident.id, TopicKey('main'))
+    agent.session.append('turn/start', { turn: 1 })
+    const posted = new Promise<HumanInboxItem>((resolve) => {
+      const stop = ctx.humanInbox.onChange((change) => {
+        if (change.type === 'posted' && change.item.kind === 'approval') { stop(); resolve(change.item) }
+      })
+    })
+    const pending = ctx.approval.request({ agent, toolName: 'write_file', reason: 'write config' })
+    return { ctx, agent, pending, item: await posted }
+  }
+
+  it.each([
+    ['a full-access permission preset', 'permission/preset', { preset: 'danger-full-access' }],
+    ['an approval policy that never asks', 'approval/policy', { policy: 'never' }],
+  ] as const)('unblocks an open inbox approval after %s', async (_label, type, data) => {
+    const { ctx, agent, pending, item } = await pendingApproval()
+    agent.session.append(type, data)
+    await expect(pending).resolves.toBe('allowed-once')
+    await vi.waitFor(() => { expect(ctx.humanInbox.get(item.id)?.state).toBe('approved') })
+    agent.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
+  })
+
+  it('keeps an open inbox approval when a delegation switches the approval policy to never', async () => {
+    const { ctx, agent, pending, item } = await pendingApproval()
+    agent.session.append('approval/policy', { policy: 'never', source: 'delegation' })
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(ctx.humanInbox.get(item.id)?.state).toBe('open')
+    await ctx.humanInbox.decide(item.id, 'rejected', { kind: 'human', principal: approval.principal })
+    await expect(pending).resolves.toBe('rejected')
+    agent.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
+  })
+})
+
+describe('waking after an approved resident tool approval', () => {
+  it('leaves the wake to autonomy when it is mounted', async () => {
+    const { ctx, resident } = await boot()
+    ctx.provide('autonomy' as never, {} as never)
+    const agent = await ctx.residents.openThread(resident.id, TopicKey('main'))
+    const followup = vi.spyOn(agent, 'followup').mockImplementation(() => {})
+    const item = await ctx.humanInbox.post({
+      kind: 'approval',
+      to: [approval.principal],
+      from: { kind: 'agent', resident: resident.id },
+      title: 'Approve deploy_release',
+      body: 'Deploy v2',
+      section: 'approvals',
+      toolCall: { sessionId: agent.id, toolName: 'deploy_release' },
+    })
+    await ctx.humanInbox.decide(item.id, 'approved', { kind: 'human', principal: approval.principal })
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(followup).not.toHaveBeenCalled()
+  })
+})
+
+describe('waking after an approved workspace action', () => {
+  const post = (ctx: Awaited<ReturnType<typeof boot>>['ctx'], resident: ResidentView, sessionId: SessionId) => ctx.humanInbox.post({
+    kind: 'approval',
+    to: [approval.principal],
+    from: { kind: 'agent', resident: resident.id },
+    title: 'Approve a workspace action',
+    body: 'Run it',
+    section: 'workspace-action',
+    toolCall: { sessionId, toolName: 'workspace_act' },
+  })
+
+  it('leaves the wake to workspace-domain when it is mounted', async () => {
+    const { ctx, resident } = await boot()
+    ctx.provide('workspaceDomain' as never, {} as never)
+    const agent = await ctx.residents.openThread(resident.id, TopicKey('main'))
+    const followup = vi.spyOn(agent, 'followup').mockImplementation(() => {})
+    const item = await post(ctx, resident, agent.id)
+    await ctx.humanInbox.decide(item.id, 'approved', { kind: 'human', principal: approval.principal })
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(followup).not.toHaveBeenCalled()
+  })
+
+  it('wakes the originating session itself when workspace-domain is not mounted', async () => {
+    const { ctx, resident } = await boot()
+    const agent = await ctx.residents.openThread(resident.id, TopicKey('main'))
+    const followup = vi.spyOn(agent, 'followup').mockImplementation(() => {})
+    const item = await post(ctx, resident, agent.id)
+    await ctx.humanInbox.decide(item.id, 'approved', { kind: 'human', principal: approval.principal })
+    await vi.waitFor(() => { expect(followup).toHaveBeenCalledTimes(1) })
+  })
 })
 
 it('wakes an idle originating session via followup after post-block approval and avoids double-waking active waiters', async () => {

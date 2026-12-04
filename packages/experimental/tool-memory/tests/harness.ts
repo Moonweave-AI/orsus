@@ -145,11 +145,21 @@ export async function runTurn(agent: Agent, text: string): Promise<void> {
 export interface RecallValue {
   readonly limit: number
   readonly count: number
-  readonly items: readonly {
+  readonly trustFloor: string
+  readonly tokens: number
+  readonly omitted: number
+  readonly facts: readonly {
     readonly id: string
     readonly source: { readonly session: string; readonly seq: number }
     readonly trust: string
     readonly invalidAt?: string
+  }[]
+  readonly episodes: readonly { readonly id: string; readonly summary: string; readonly trust: string; readonly untrusted: boolean }[]
+  readonly contradictions: readonly {
+    readonly entity: string
+    readonly predicate: string
+    readonly preferred: string
+    readonly facts: readonly string[]
   }[]
 }
 

@@ -20,7 +20,7 @@ const view = (items: readonly unknown[] = []) => ({ status: 'ready', refreshing:
 const stableView = view()
 const store = { view: () => stableView, getSnapshot: () => ({ link: 'live' }), subscribe: () => () => undefined, load: vi.fn(async () => undefined), refetch: vi.fn(async () => undefined), act: vi.fn() }
 
-async function setup(verified = true) {
+async function setup(verified = true, provide?: (ctx: SlotTestRuntime['ctx']) => void) {
   const runtime = await SlotTestRuntime.create()
   runtimes.push(runtime)
   const access = verified ? { signal: new AbortController().signal, revision: 0 } : { revision: 0 }
@@ -30,6 +30,7 @@ async function setup(verified = true) {
   runtime.ctx.provide('breadcrumbs', { register: (id: string) => { registered.push(id); return () => undefined } } as never)
   runtime.ctx.provide('layout', { selectPanel } as never)
   runtime.ctx.provide('workspaceStore', store as never)
+  provide?.(runtime.ctx)
   const locale = new LocaleRuntime(runtime.ctx)
   runtime.ctx.provide('locale', locale)
   runtime.slots.installLocale(locale)
@@ -93,6 +94,59 @@ describe('Customize browser plugin', () => {
     const section = runtime.renderSlot('settings.section', { close: () => undefined })
     const statuses = await section.view.findAllByRole('status')
     expect(statuses.map(node => node.textContent)).toEqual([en['error.unauthenticated'], en['error.unauthenticated']])
+  })
+})
+
+describe('Customize optional remote services', () => {
+  const entry = {
+    name: '@moonweaveai/demo',
+    title: { en: 'Demo' },
+    description: 'A demo',
+    defaultVersion: '1.0.0',
+    installation: { status: 'installed' },
+    versions: [{ version: '1.0.0', install: { spec: 'demo@1.0.0' }, trust: 'verified' }],
+  }
+
+  it('searches every healthy plugin index and merges entries by name', async () => {
+    const search = vi.fn(async (url: string) => url === 'bad'
+      ? { ok: false }
+      : { ok: true, value: { title: { en: 'Index' }, entries: [entry, entry, { name: 'plain', title: 'Plain' }] } })
+    const listIndexes = vi.fn(async () => ({ ok: true, value: [{ url: 'idx' }, { url: 'broken', error: 'down' }, { url: 'bad' }] }))
+    const { runtime } = await setup(true, (ctx) => { ctx.provide('remote.pluginMarket', { listIndexes, search } as never) })
+    const injected = runtime.slots.entries('main')[0]!.inject!() as { market: { search(query: string): Promise<readonly Record<string, unknown>[]> } }
+    const results = await injected.market.search(' demo ')
+    expect(results.map(result => result['id'])).toEqual(['@moonweaveai/demo', 'plain'])
+    expect(results[0]).toMatchObject({ installed: true, official: true, version: '1.0.0', spec: 'demo@1.0.0', indexTitle: 'Index' })
+    expect(search).toHaveBeenCalledWith('idx', { text: 'demo', sort: { kind: 'relevance' }, offset: 0, limit: 40 })
+    expect(search).not.toHaveBeenCalledWith('broken', expect.anything())
+    await injected.market.search('')
+    expect(search).toHaveBeenLastCalledWith('bad', { sort: { kind: 'index' }, offset: 0, limit: 40 })
+  })
+
+  it('returns no market entries without a usable market service or index', async () => {
+    const bare = await setup(true)
+    const bareInjected = bare.runtime.slots.entries('main')[0]!.inject!() as { market: { search(query: string): Promise<unknown[]> } }
+    expect(await bareInjected.market.search('x')).toEqual([])
+    const empty = await setup(true, (ctx) => { ctx.provide('remote.pluginMarket', { listIndexes: async () => ({ ok: true, value: [] }), search: vi.fn() } as never) })
+    const emptyInjected = empty.runtime.slots.entries('main')[0]!.inject!() as { market: { search(query: string): Promise<unknown[]> } }
+    expect(await emptyInjected.market.search('x')).toEqual([])
+  })
+
+  it('lists model options from the session catalog, and none when it is unavailable or fails', async () => {
+    const modelCatalog = vi.fn(async () => ({ ok: true, value: { groups: [{ id: 'p', label: 'Provider', models: [{ id: 'm', label: 'Model' }, { id: 'n' }] }, { id: 'q' }] } }))
+    const loadModelsOf = (runtime: SlotTestRuntime) => {
+      const agents = runtime.slots.entries('settings.section').find(candidate => candidate.options['id'] === 'agents')!
+      return (agents.inject!() as { loadModels(): Promise<unknown> }).loadModels()
+    }
+    const { runtime } = await setup(true, (ctx) => { ctx.provide('remote.session', { modelCatalog } as never) })
+    expect(await loadModelsOf(runtime)).toEqual([
+      { id: 'p/m', label: 'Provider · Model', provider: 'p' },
+      { id: 'p/n', label: 'Provider · n', provider: 'p' },
+    ])
+    const absent = await setup(true)
+    expect(await loadModelsOf(absent.runtime)).toEqual([])
+    const failing = await setup(true, (ctx) => { ctx.provide('remote.session', { modelCatalog: async () => { throw new Error('offline') } } as never) })
+    expect(await loadModelsOf(failing.runtime)).toEqual([])
   })
 })
 

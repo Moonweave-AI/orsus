@@ -6,13 +6,14 @@ import { EntityId } from '@moonweaveai/dsh-experimental-workspace-domain'
 import { ok, setup, type Host } from './harness.ts'
 
 /** Faults armed per file-system function: `skip` calls pass first, `match` limits the fault to paths containing it. */
-interface Fault { code?: string; raw?: unknown; skip?: number; match?: string }
+interface Fault { code?: string; raw?: unknown; skip?: number; match?: string; run?: (args: readonly unknown[]) => void }
 const fault = vi.hoisted(() => ({ armed: new Map<string, Fault>() }))
 
 function trip(name: string, args: readonly unknown[]): void {
   const armed = fault.armed.get(name)
   if (armed === undefined || (armed.match !== undefined && !String(args[0]).includes(armed.match))) return
   if ((armed.skip ?? 0) > 0) { armed.skip = (armed.skip ?? 0) - 1; return }
+  if (armed.run !== undefined) { armed.run(args); return }
   if (armed.raw !== undefined) throw armed.raw
   throw Object.assign(new Error(`${name} ${armed.code ?? 'failed'}`), armed.code === undefined ? {} : { code: armed.code })
 }
@@ -23,7 +24,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
     async (...args: Parameters<F>) => { trip(name, args); return run(...args) }
   return {
     ...actual, mkdir: wrap('mkdir', actual.mkdir), readdir: wrap('readdir', actual.readdir), readFile: wrap('readFile', actual.readFile),
-    lstat: wrap('lstat', actual.lstat), rename: wrap('rename', actual.rename), rmdir: wrap('rmdir', actual.rmdir), writeFile: wrap('writeFile', actual.writeFile),
+    lstat: wrap('lstat', actual.lstat), rename: wrap('rename', actual.rename), rmdir: wrap('rmdir', actual.rmdir), stat: wrap('stat', actual.stat), writeFile: wrap('writeFile', actual.writeFile),
   }
 })
 vi.mock('node:fs', async (importOriginal) => {
@@ -88,6 +89,16 @@ describe('file classification and disk errors', () => {
     ok(await act(host, 'syncFiles', {}))
     arm('readdir', { code: 'EACCES' })
     await expect(act(host, 'syncFiles', {})).rejects.toThrow('EACCES')
+  })
+
+  it('stops scanning a directory once the plugin is disposed mid-sync', async () => {
+    const host = await fixture()
+    await writeDisk(join(host.directory, 'a.txt'), 'a')
+    await writeDisk(join(host.directory, 'b.txt'), 'b')
+    const scanned: string[] = []
+    arm('stat', { run: (args) => { scanned.push(String(args[0])); void host.ctx.fiber.dispose() } })
+    await act(host, 'syncFiles', {}).catch((_error: unknown) => undefined)
+    expect(scanned).toHaveLength(1)
   })
 
   it('writes without an inverse when the prior text disappeared and rethrows other read failures', async () => {

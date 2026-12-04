@@ -1,0 +1,55 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/environment-egress/README.md
+/:
+  en: 7f08e2656e7b01f8
+  zh: 970dcb39034c32cf
+/moonweaveai-dsh-experimental-environment-egress:
+  en: f7327f62b87ab614
+  zh: 5006cc00652a8198
+/moonweaveai-dsh-experimental-environment-egress/summary:
+  en: c8e5d9821a9b9064
+  zh: db223dadc9bf1c26
+/moonweaveai-dsh-experimental-environment-egress/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 681d42329c5b9ef6
+/moonweaveai-dsh-experimental-environment-egress/use-this-package:
+  en: bbff250eba0f1b89
+  zh: 0a618f05cc88ee2b
+/moonweaveai-dsh-experimental-environment-egress/use-this-package/when-to-choose-it:
+  en: 0d6b3312060125e1
+  zh: 0e4abd196f1907fc
+/moonweaveai-dsh-experimental-environment-egress/use-this-package/minimal-configuration:
+  en: 9294baa7401389cf
+  zh: 588460e467824b05
+/moonweaveai-dsh-experimental-environment-egress/use-this-package/attaching-an-environment-and-applying-live-policy-updates:
+  en: 00a18fe3409d9b1e
+  zh: 9be110b99a5131ff
+/moonweaveai-dsh-experimental-environment-egress/understand-the-implementation:
+  en: 2536625bab629148
+  zh: daca6b8f8ee777d7
+/moonweaveai-dsh-experimental-environment-egress/further-exploration:
+  en: 82bcd843136099f7
+  zh: 32ad77b8cc563d01
+/moonweaveai-dsh-experimental-environment-egress/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-dsh-experimental-environment-egress/model-experience/environment-egress-and-credential-gateway:
+  en: 76da0179deb19718
+  zh: 2e5405cf082a26b9
+/moonweaveai-dsh-experimental-environment-egress/model-experience/environment-egress-and-credential-gateway/what-the-model-sees:
+  en: 2cf792fa1d335dab
+  zh: 1fa414aa4fcd6a5a
+/moonweaveai-dsh-experimental-environment-egress/model-experience/environment-egress-and-credential-gateway/token-effect:
+  en: 34524c35de8a257a
+  zh: a162f048a1b7f4fc
+/moonweaveai-dsh-experimental-environment-egress/model-experience/environment-egress-and-credential-gateway/kv-cache-effect:
+  en: bfb02cf20e04c1a0
+  zh: b1b217809e708776
+/moonweaveai-dsh-experimental-environment-egress/known-limitations-and-deferred-work:
+  en: 279bdea405860fcb
+  zh: 614fc40e270ff87a
+/moonweaveai-dsh-experimental-environment-egress/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: 3bb0c20c93f16f98

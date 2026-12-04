@@ -25,6 +25,16 @@ const imageName = z.enum(IMAGE_NAMES)
 const platform = z.enum(IMAGE_PLATFORMS)
 const absolutePath = z.string().regex(/^\/[^\s]*$/, 'must be an absolute path')
 
+/** Longest settle time a recipe may ask for; the environment service schedules it on a timer. */
+const MAX_SETTLE_MS = 60_000
+
+/** Shared by recipes and catalog entries. */
+export const lazyServiceSchema = z.strictObject({
+  name: z.string().regex(/^[a-z][a-z0-9-]*$/),
+  argv: z.array(z.string().min(1)).min(1),
+  settleMs: z.number().int().positive().max(MAX_SETTLE_MS),
+})
+
 const recipeSchema = z.strictObject({
   name: imageName,
   repository: z.string().regex(/^[a-z0-9]+(?:[._-][a-z0-9]+)*(?:\/[a-z0-9]+(?:[._-][a-z0-9]+)*)+$/),
@@ -41,6 +51,7 @@ const recipeSchema = z.strictObject({
   })),
   helper: z.strictObject({ path: absolutePath, integrityPath: absolutePath }),
   tools: z.array(z.strictObject({ name: z.string().min(1), argv: z.array(z.string()).min(1) })).min(1),
+  lazyServices: z.array(lazyServiceSchema),
 })
 
 const pinsSchema = z.record(
@@ -71,6 +82,9 @@ export function parseRecipe(raw: unknown): ImageRecipe {
   }
   if (new Set(recipe.inputs.map(input => input.arg)).size !== recipe.inputs.length) {
     throw invalid(`image recipe ${recipe.name} repeats a build argument`)
+  }
+  if (new Set(recipe.lazyServices.map(service => service.name)).size !== recipe.lazyServices.length) {
+    throw invalid(`image recipe ${recipe.name} repeats an on-demand service name`)
   }
   return recipe
 }
@@ -124,7 +138,7 @@ export function resolveRecipeInputs(
 export function canonicalJson(value: unknown): string {
   return JSON.stringify(value, (_key, nested: unknown) => {
     if (typeof nested !== 'object' || nested === null || Array.isArray(nested)) return nested
-    return Object.fromEntries(Object.entries(nested).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+    return Object.fromEntries(Object.entries(nested).sort(([a], [b]) => (a < b ? -1 : 1)))
   })
 }
 
@@ -191,5 +205,6 @@ export function buildCatalogEntry(options: {
     platforms,
     recipeDigest: recipeDigest(recipe, dockerfile, inputs),
     buildDate: new Date(recipe.sourceDateEpoch * 1000).toISOString(),
+    lazyServices: recipe.lazyServices,
   }
 }

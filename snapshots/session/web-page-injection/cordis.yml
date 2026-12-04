@@ -1,0 +1,18 @@
+# Web-fetch composition for the web-page-injection snapshot scenario. The base bundle
+# supplies the web seam and public HTTP provider; this overlay inserts a
+# deterministic provider and exposes only fetch.
+- insert:
+    - id: page-injection-fixture
+      name: './page-injection-fixture-server.mjs'
+
+- id: web
+  name: '@moonweaveai/dsh-web'
+
+- id: web-fetch-http
+  name: '@moonweaveai/dsh-web-fetch-http'
+  disabled: true
+
+- id: tool-web
+  name: '@moonweaveai/dsh-tool-web'
+  config:
+    search: false

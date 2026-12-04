@@ -1,0 +1,4 @@
+This is TeX, Version 3.141592653 (TeX Live 2022)
+! Undefined control sequence.
+l.6 \badcommand
+               {x}

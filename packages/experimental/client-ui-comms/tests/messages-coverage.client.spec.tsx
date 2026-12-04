@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** Comprehensive branch and interaction tests for the Messages page components and helpers. */
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { EntityId } from '@moonweaveai/dsh-experimental-workspace-domain/types'
 import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
 import type { GroupEntity, MessageEntity, PersonEntity } from '../src/messages/entities.ts'
@@ -15,7 +15,7 @@ import { AddMember, GroupSettings, LeadDialog, RemoveDialog, SearchBar } from '.
 import { NewSheet } from '../src/messages/NewSheet.tsx'
 import { ThreadBody, ThreadComposer, ThreadHeader, failureText } from '../src/messages/Thread.tsx'
 import { MessagesPage } from '../src/messages/MessagesPage.tsx'
-import type { ActOutcome, UseKindView } from '../src/messages/types.ts'
+import type { ActFn, ActOutcome, UseKindView } from '../src/messages/types.ts'
 
 // jsdom has no CSS.escape, which react-aria's Select popover calls.
 if (typeof globalThis.CSS === 'undefined') {
@@ -907,5 +907,147 @@ describe('Thread components and MessagesPage interactions', () => {
     } finally {
       window.removeEventListener('dsh:open-swarm-wave', onSwarmEvent)
     }
+  })
+})
+
+describe('MessagesPage keyboard shortcuts and self resolution', () => {
+  beforeEach(() => {
+    vi.stubGlobal('ResizeObserver', class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    })
+  })
+  afterEach(() => { vi.unstubAllGlobals() })
+
+  const handoff = (state: 'open' | 'working' | 'done') => ({ threadId: `th-${state}`, from: 'me', to: 'a1', hops: 1, state })
+
+  interface PageOptions {
+    readonly act?: ActFn
+    readonly handoffs?: readonly ReturnType<typeof handoff>[]
+  }
+
+  function renderPage(options: PageOptions = {}) {
+    const actFn = options.act ?? vi.fn(async (): Promise<ActOutcome> => ({ ok: true, value: undefined }))
+    const view = render(
+      <MessagesPage t={t} self="me"
+        useGroups={hookOf([group('g1', { unread: 0, ...(options.handoffs === undefined ? {} : { handoffs: options.handoffs }) })])}
+        useMessages={hookOf([msg('m1', 'g1')])}
+        usePeople={hookOf(PEOPLE)} act={actFn} reload={vi.fn()} />,
+    )
+    return { actFn, view }
+  }
+
+  it('opens the new-conversation sheet with Ctrl+N and focuses the rail search with Ctrl+F', () => {
+    renderPage()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    fireEvent.keyDown(window, { key: 'n', ctrlKey: true })
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    fireEvent.keyDown(window, { key: 'f', metaKey: true })
+    expect(document.activeElement).toBe(screen.getByPlaceholderText(en.searchAgentsAndChats))
+  })
+
+  it('toggles the conversation rail with Ctrl+Shift+\\ and ignores keys without a modifier', () => {
+    renderPage()
+    fireEvent.keyDown(window, { key: 'n' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByRole('button', { name: en.collapseConversations })).toBeTruthy()
+    fireEvent.keyDown(window, { key: '\\', ctrlKey: true, shiftKey: true })
+    expect(screen.queryByRole('button', { name: en.collapseConversations })).toBeNull()
+    fireEvent.keyDown(window, { key: '\\', ctrlKey: true, shiftKey: true })
+    expect(screen.getByRole('button', { name: en.collapseConversations })).toBeTruthy()
+    fireEvent.keyDown(window, { key: 'x', ctrlKey: true })
+  })
+
+  it('stops every active handoff with Ctrl+. and reports a refused stop', async () => {
+    const actFn = vi.fn(async (_name: string, input: unknown): Promise<ActOutcome> => (
+      (input as { threadId?: string }).threadId === 'th-working'
+        ? { ok: false, status: 'refused', reason: { key: 'chat.delivery-failed', params: { detail: 'Handoff already finished' } } }
+        : { ok: true, value: undefined }
+    ))
+    renderPage({ act: actFn, handoffs: [handoff('open'), handoff('working'), handoff('done')] })
+    fireEvent.keyDown(window, { key: '.', ctrlKey: true })
+    await waitFor(() => { expect(actFn).toHaveBeenCalledWith('stopHandoff', { id: 'g1', threadId: 'th-working' }) })
+    expect(actFn).toHaveBeenCalledWith('stopHandoff', { id: 'g1', threadId: 'th-open' })
+    expect(actFn).not.toHaveBeenCalledWith('stopHandoff', { id: 'g1', threadId: 'th-done' })
+    expect((await screen.findByRole('alert')).textContent).toContain('Handoff already finished')
+  })
+
+  it('does nothing on Ctrl+. when no handoff is active', () => {
+    const { actFn } = renderPage({ handoffs: [handoff('done')] })
+    fireEvent.keyDown(window, { key: '.', ctrlKey: true })
+    expect(actFn).not.toHaveBeenCalledWith('stopHandoff', expect.anything())
+  })
+
+  it('falls back to the configured self id when no person is flagged as self', () => {
+    render(
+      <MessagesPage t={t} self="me"
+        useGroups={hookOf([group('dm1', { kind: 'dm', sec: 'direct', members: ['me', 'a1'], unread: 0 })])}
+        useMessages={hookOf([])}
+        usePeople={hookOf(PEOPLE.map(item => ({ ...item, self: false })))} act={vi.fn()} reload={vi.fn()} />,
+    )
+    expect(screen.getByRole('textbox', { name: 'Message' }).getAttribute('data-placeholder') ?? document.body.textContent).toContain('Message Atlas')
+  })
+})
+
+describe('Thread body and composer edge content', () => {
+  const noopHandlers = {
+    editing: undefined,
+    needsDm: undefined,
+    onOpenConv: vi.fn(),
+    onReact: vi.fn(),
+    onPin: vi.fn(),
+    onEdit: vi.fn(),
+    onSaveEdit: vi.fn(),
+    onCancelEdit: vi.fn(),
+    onDelete: vi.fn(),
+    onRestore: vi.fn(),
+    onThread: vi.fn(),
+  }
+
+  it('lists legacy file names for messages that carry no structured attachments', () => {
+    const legacy = msg('m-legacy', 'g1', { files: [{ name: 'legacy-notes.txt', mediaType: 'text/plain' }] })
+    render(<ThreadBody t={t} dir={dir} self="me" group={group('g1')} messages={[legacy]} all={[legacy]} {...noopHandlers} />)
+    expect(screen.getByText(/legacy-notes\.txt/)).toBeTruthy()
+  })
+
+  it('keeps messages without references in the thread while a wave waits for human input', () => {
+    const waitingGroup = group('g-wait', {
+      activeWave: {
+        waveId: 'wave-1',
+        mode: 'mixed-human-agent-dag',
+        summary: 'Sign-off',
+        status: 'input-required',
+        updatedAt: NOW,
+        steps: [{
+          stepId: 'step-1',
+          title: 'Approve budget',
+          assigneeKind: 'human',
+          assigneeId: 'h2',
+          assigneeName: 'Alex',
+          objective: 'Confirm cap',
+          status: 'input-required',
+          humanPrompt: 'Lock the budget?',
+          dependsOn: [],
+        }],
+      },
+    })
+    const plain = msg('m-plain', 'g-wait', { text: 'No references here' })
+    render(<ThreadBody t={t} dir={dir} self="me" group={waitingGroup} messages={[plain]} all={[plain]} {...noopHandlers} />)
+    expect(screen.getByText('No references here')).toBeTruthy()
+    expect(screen.getAllByText(/Lock the budget\?/).length).toBeGreaterThan(0)
+  })
+
+  it('clears a leftover line break once the composer text is emptied', () => {
+    render(<ThreadComposer t={t} dir={dir} self="me" group={group('g1')} onSend={vi.fn()} />)
+    const box = screen.getByRole('textbox', { name: 'Message' })
+    box.textContent = 'draft'
+    fireEvent.input(box)
+    expect(box.getAttribute('data-empty')).toBeNull()
+    box.innerHTML = '<br>'
+    fireEvent.input(box)
+    expect(box.querySelector('br')).toBeNull()
+    expect(box.getAttribute('data-empty')).toBe('true')
   })
 })

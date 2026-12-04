@@ -96,6 +96,7 @@ export const environmentRecordSchema: z.ZodType<EnvironmentRecord> = z.object({
   revision: positiveInt,
   createdAt: epochMs,
   lastLeaseAt: epochMs.optional(),
+  suspendedAt: epochMs.optional(),
   idleSuspendMinutes: positiveInt,
   destroyAfterDays: positiveInt,
   guiIdleStopMinutes: positiveInt,

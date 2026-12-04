@@ -2,48 +2,51 @@
 import { expect, it } from 'vitest'
 import { alice, bob, day, mount, write } from './support.ts'
 
-it('prefers the newer valid-from, then higher trust, without inferring missing metadata or future facts', async () => {
+it('resolves conflicts that only an alias link reveals, newest at-least-as-trusted fact winning, without inferring missing metadata or future facts', async () => {
   const { memory } = await mount()
-  const old = await memory.remember(write('Tea', { entity: 'Ada', predicate: 'drink', validFrom: day(1), trust: 'verified' }))
-  const latest = await memory.remember(write('Coffee', { entity: ' ada ', predicate: 'DRINK', validFrom: day(2) }))
-  const tied = await memory.remember(write('Water', { entity: 'Ada', predicate: 'drink', validFrom: day(2), trust: 'verified' }))
-  const same = await memory.remember(write('Water', { entity: 'Ada', predicate: 'drink', validFrom: day(1) }))
+  memory.setEntityAliases(alice, 'Ada', ['Adah'])
+  const old = await memory.remember(write('Tea', { entity: 'Ada', predicate: 'drink', validFrom: day(1) }))
+  const latest = await memory.remember(write('Coffee', { entity: 'Adah', predicate: 'drink', validFrom: day(2) }))
+  const verified = await memory.remember(write('Water', { entity: 'Ada', predicate: 'solo', validFrom: day(1), trust: 'verified' }))
+  const lowerTrust = await memory.remember(write('Soda', { entity: 'Adah', predicate: 'solo', validFrom: day(2), trust: 'untrusted' }))
   const unknown = await memory.remember(write('Milk', { entity: 'Ada' }))
-  const future = await memory.remember(write('Juice', { entity: 'Ada', predicate: 'drink', validFrom: day(20) }))
+  const future = await memory.remember(write('Juice', { entity: 'Adah', predicate: 'snack', validFrom: day(20) }))
   const foreign = await memory.remember(write('Cocoa', { resident: bob, entity: 'Ada', predicate: 'drink' }))
   const report = await memory.consolidate(alice, { from: day(9), to: day(11) })
-  expect([...report.invalidated].sort()).toEqual([old, latest].sort())
-  expect((await memory.listCurrent(alice, { limit: 20 })).items.map(fact => fact.id)).toEqual(expect.arrayContaining([tied, same, unknown]))
+  expect(report.invalidated).toEqual([old])
+  const current = (await memory.listCurrent(alice, { limit: 20 })).items.map(fact => fact.id)
+  expect(current).toEqual(expect.arrayContaining([latest, verified, lowerTrust, unknown]))
+  expect(current).not.toContain(old)
   expect((await memory.recall({ resident: alice, text: 'Tea', asOf: day(1), limit: 20 })).map(fact => fact.id)).toContain(old)
   expect((await memory.listCurrent(bob, { limit: 20 })).items.map(fact => fact.id)).toContain(foreign)
   expect((await memory.consolidate(alice, { from: day(9), to: day(11) })).invalidated).toEqual([])
   expect(future).toBeDefined()
 })
 
-it('never lets a newer untrusted fact invalidate a more trusted one, however often it repeats', async () => {
+it('never lets a newer less trusted fact end a more trusted one, however often it repeats', async () => {
   const { memory } = await mount()
   const verified = await memory.remember(write('Account is 1234', { entity: 'Acme', predicate: 'account', validFrom: day(1), trust: 'verified' }))
   const internal = await memory.remember(write('Account is 5678', { entity: 'Acme', predicate: 'account', validFrom: day(2) }))
   const oldUntrusted = await memory.remember(write('Account is 1', { entity: 'Acme', predicate: 'account', validFrom: day(3), trust: 'untrusted' }))
+  let last = oldUntrusted
   for (const at of [4, 5, 6]) {
-    await memory.remember(write(`Account is 0099 (${at})`, { entity: 'Acme', predicate: 'account', validFrom: day(at), trust: 'untrusted' }))
+    last = await memory.remember(write(`Account is 0099 (${at})`, { entity: 'Acme', predicate: 'account', validFrom: day(at), trust: 'untrusted' }))
   }
   const report = await memory.consolidate(alice, { from: day(9), to: day(11) })
-  expect(report.invalidated).toContain(oldUntrusted)
-  expect(report.invalidated).not.toContain(verified)
-  expect(report.invalidated).not.toContain(internal)
+  expect(report.invalidated).toEqual([])
   const current = (await memory.listCurrent(alice, { limit: 20 })).items.map(fact => fact.id)
-  expect(current).toEqual(expect.arrayContaining([verified, internal]))
+  expect(current.sort()).toEqual([verified, internal, last].sort())
 })
 
-it('retains equal-time equal-trust contradictions for review and roundtrips metadata', async () => {
+it('closes an equal-trust predecessor at the same instant and roundtrips metadata', async () => {
   const { memory } = await mount()
   const one = await memory.remember(write('One', { entity: 'Ada', predicate: 'choice' }))
   const two = await memory.remember(write('Two', { entity: 'Ada', predicate: 'choice' }))
   expect((await memory.consolidate(alice, { from: day(9), to: day(11) })).invalidated).toEqual([])
   const facts = (await memory.listCurrent(alice, { limit: 10 })).items
-  expect(facts.map(fact => fact.id)).toEqual(expect.arrayContaining([one, two]))
+  expect(facts.map(fact => fact.id)).toEqual([two])
   expect(facts[0]).toMatchObject({ entity: 'Ada', predicate: 'choice' })
+  expect(one).toBeDefined()
 })
 
 it('discovers similar entity aliases only with shared facts and keeps manually configured aliases', async () => {

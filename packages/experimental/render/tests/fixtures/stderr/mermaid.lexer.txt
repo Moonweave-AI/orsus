@@ -1,0 +1,2 @@
+Error: Parsing failed: Lexer error on line 3, column 7: unexpected character: ->@<- at offset: 31, skipped 1 characters.
+    at Parser.parse (file:///usr/lib/node_modules/@mermaid-js/mermaid-cli/node_modules/mermaid/dist/mermaid.core.mjs:1:1)

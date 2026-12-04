@@ -27610,7 +27610,7 @@
         "packages/experimental/environment/src/types.ts#EnvironmentOwner"
       ],
       "sources": [
-        "packages/experimental/environment/src/types.ts:17"
+        "packages/experimental/environment/src/types.ts:18"
       ]
     },
     {
@@ -28623,7 +28623,7 @@
       "digest": "3ee2328a63b296871390b47996820c1fbced124066ab1657912f18521e62ea7c",
       "names": [],
       "sources": [
-        "packages/experimental/environment/src/types.ts:21"
+        "packages/experimental/environment/src/types.ts:22"
       ]
     },
     {
@@ -28748,7 +28748,7 @@
       "digest": "473024fb92339c70c5a2364d32191503cddb1f08cf05f4c59984cf6bc5b5414d",
       "names": [],
       "sources": [
-        "packages/experimental/environment/src/types.ts:19"
+        "packages/experimental/environment/src/types.ts:20"
       ]
     },
     {
@@ -28767,7 +28767,7 @@
       "digest": "486e217562973323dccfe06c0f84ffce496aa530578a4eb34d5521607da193f6",
       "names": [],
       "sources": [
-        "packages/experimental/environment/src/types.ts:20"
+        "packages/experimental/environment/src/types.ts:21"
       ]
     },
     {
@@ -29022,7 +29022,7 @@
       "digest": "530b978f449e6551e90130f62e313d81d3957852afc4224a49c060cc25ed9664",
       "names": [],
       "sources": [
-        "packages/experimental/environment/src/types.ts:18"
+        "packages/experimental/environment/src/types.ts:19"
       ]
     },
     {
@@ -30132,7 +30132,7 @@
         "packages/experimental/environment/src/types.ts#EnvironmentIsolation"
       ],
       "sources": [
-        "packages/experimental/environment/src/types.ts:30"
+        "packages/experimental/environment/src/types.ts:31"
       ]
     },
     {

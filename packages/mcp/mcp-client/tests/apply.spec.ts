@@ -33,6 +33,7 @@ const { mockConnect, mockClose, mockListTools, mockCallTool, mockSetNotification
       if (options?.listChanged !== undefined) mockSetNotificationHandler('notifications/tools/list_changed', options.listChanged.tools.onChanged)
     }
     getServerCapabilities = () => ({ tools: {} })
+    setRequestHandler = vi.fn()
     getProtocolEra = () => 'legacy'
     getInstructions(): string | undefined { return undefined }
   }
@@ -41,11 +42,11 @@ const { mockConnect, mockClose, mockListTools, mockCallTool, mockSetNotification
 
 vi.mock('@modelcontextprotocol/client', () => ({
   Client: MockClient,
-  StreamableHTTPClientTransport: vi.fn(),
+  StreamableHTTPClientTransport: vi.fn(function () { return { send: () => Promise.resolve() } }),
 }))
 
 vi.mock('@modelcontextprotocol/client/stdio', () => ({
-  StdioClientTransport: vi.fn(),
+  StdioClientTransport: vi.fn(function () { return { send: () => Promise.resolve() } }),
 }))
 
 // vi.mock is hoisted above static imports, so the module under test sees the
@@ -458,7 +459,7 @@ describe('apply (plugin lifecycle)', () => {
   it('connects an OAuth server with the credential store and answers connection tests through the prober', async () => {
     ctx.provide('credentials', {} as never)
     await ctx.plugin(McpResources)
-    await apply(ctx, { ...oauthConfig, oauth: { ...oauthConfig.oauth!, scope: 'read', clientName: 'Cantilune' } })
+    await apply(ctx, { ...oauthConfig, oauth: { ...oauthConfig.oauth!, scope: 'read', clientName: 'Cantilune', clientMetadataUrl: 'https://client.example/c.json' } })
     expect(mockConnect).toHaveBeenCalled()
     expect(ctx.mcpResources.list()).toEqual([expect.objectContaining({ name: 'signed', oauth: true })])
     expect(await ctx.mcpResources.test(stdioConfig)).toMatchObject({ ok: true, tools: [{ name: 'remote' }] })

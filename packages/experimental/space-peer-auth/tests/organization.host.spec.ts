@@ -39,4 +39,24 @@ describe('local organization binding teardown', () => {
     await ctx.spaceRegistry.createSpace('Later')
     expect(owner).not.toHaveBeenCalled()
   })
+
+  async function bootHost(allowsRemoteAuthorities: boolean): Promise<Context> {
+    const ctx = new Context()
+    roots.push(ctx)
+    await mountMemoryStorageDomain(ctx, { media: new MemoryStorageMedia() })
+    await ctx.plugin(Space).await()
+    ctx.provide('connection', { allowsRemoteAuthorities } as never)
+    ctx.provide('resolveLocalSpaceOwner', (spaceId?: string) => resolveLocalOwner(ctx.spaceRegistry,
+      { enabled: true, bootstrap: false, ...spaceId === undefined ? {} : { spaceId } }))
+    return ctx
+  }
+
+  it('selects no Space while the binding is still starting', async () => {
+    const ctx = await bootHost(false)
+    const mounting = mountLocalOrganizationSpace(ctx)
+    const organization = ctx.get('localOrganizationSpace')
+    await expect(organization?.setActiveSpace?.('space-1')).resolves.toBeUndefined()
+    organization?.clearActiveSpace?.()
+    await mounting
+  })
 })

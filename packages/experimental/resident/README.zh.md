@@ -96,6 +96,7 @@ kind: "package-reference"
 | `registerRoleTitles(source)` | 注册 `resident:identity` 所渲染角色名的来源；返回移除它的函数。 |
 | `roleTitles(id)` | 返回已注册来源提供的角色名；适用章程 `role` 时返回 `undefined`。 |
 | `registerAdmissionPrecondition(precondition, owner?)` | 注册 `deny(residentId)` 检查，在线程打开前、已绑定 Session 被使用前以及在线线程开始一轮前调用。第一个拒绝生效，空原因同样是拒绝，未注册时准入不变。返回移除该检查的函数；插件卸载后调用会抛出错误。 `owner`（`budget` 或 `workforce`）在注册期间满足对应的必需所有者 Config 字段。 |
+| `denyAdmission(id)` | 为常驻 agent 检查必需准入所有者（`requireBudgetAdmission`、`requireWorkforceAdmission`）与已注册的准入前置检查，返回首个拒绝原因；允许时返回 `undefined`。 |
 
 `ctx.residentBindings.boundResidentId(session)` 读取指定 Session 的已存储线程绑定。即使常驻 agent 已归档，它也会返回绑定中的 ID，供 Host 调用方另行核验当前权限。 `residentBindingForSession` 沿在线 `parentSession` 链查找最近绑定，用于工具授权；父 Session 缺失或父链成环时拒绝授权。精确绑定读取与上限写入不会沿父链查找。
 

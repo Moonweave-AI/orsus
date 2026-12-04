@@ -5,14 +5,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act as reactAct, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { lab } from '@moonweaveai/dsh-client-ui-primitives'
 import { EntityId } from '@moonweaveai/dsh-experimental-workspace-domain/types'
-import type { KindView, WorkspaceStore } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
+import type { KindView, StoreResult, WorkspaceStore } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
 import type { SessionSummary } from '@moonweaveai/dsh-api-session-controller/client'
 import type { SessionId } from '@moonweaveai/dsh-session/types'
 import type { PersonEntity, SessionEntity } from '../src/kinds.ts'
 import { en } from '../src/session/locales.ts'
 import {
   BUILTIN_SESSION_AGENT_ID, createSessionAgentSelectionStore, resolveSessionAgent,
-  SessionAssistantIdentity, SessionHeaderAgent, SessionHeroBrandMark, SessionHeroHeading, WorkspaceAgentChip,
+  runWithActionErrorToast, SessionAssistantIdentity, SessionHeaderAgent, SessionHeroBrandMark, SessionHeroHeading, WorkspaceAgentChip,
 } from '../src/session/SessionAgentSeat.tsx'
 import { SessionChrome, type SessionChromeProps } from '../src/session/SessionChrome.tsx'
 import type { SessionTranslate } from '../src/session/translate.ts'
@@ -373,5 +373,70 @@ describe('SessionAgentSeat', () => {
     expect(screen.getByRole('menuitemradio', { name: /子智/u })).toBeTruthy()
     expect(screen.getByRole('menuitemradio', { name: /星语/u })).toBeTruthy()
     expect(screen.queryByRole('menuitemradio', { name: /Atlas/u })).toBeNull()
+  })
+})
+
+describe('session agent selection store persistence', () => {
+  const bound: StoreResult = { ok: true, value: 'ses', id: 'act-1' as never, patches: [] }
+  const unavailable: StoreResult = { ok: false, status: 'unavailable', reason: { key: 'workspace.unavailable' }, error: { code: 'gateway/internal', message: 'workspace unavailable' } }
+
+  function createStore(result: StoreResult) {
+    const act = vi.fn(async (): Promise<StoreResult> => result)
+    const store: Partial<WorkspaceStore> = { act }
+    const selection = createSessionAgentSelectionStore(store as WorkspaceStore)
+    const seen: number[] = []
+    selection.subscribe(() => { seen.push(selection.getSnapshot().size) })
+    return { act, selection, seen }
+  }
+
+  it('restores the previous selection when binding the picked agent fails', async () => {
+    const { selection, seen } = createStore(unavailable)
+    const result = await selection.select('s1', 'atlas')
+    expect(result).toEqual(unavailable)
+    expect(selection.getSnapshot().size).toBe(0)
+    expect(seen).toEqual([2, 0])
+  })
+
+  it('stages a Session agent with a binding and without touching the default seat', async () => {
+    const { act, selection } = createStore(bound)
+    expect(await selection.stage('s1', 'atlas')).toEqual(bound)
+    expect(act).toHaveBeenCalledWith('bindSessionAgent', { sessionId: 's1', agent: 'atlas' })
+    expect(selection.getSnapshot().get('s1')).toBe('atlas')
+    expect(selection.getSnapshot().size).toBe(1)
+  })
+
+  it('restores the previous selection when staging fails', async () => {
+    const { selection } = createStore(unavailable)
+    expect(await selection.stage('s1', 'atlas')).toEqual(unavailable)
+    expect(selection.getSnapshot().size).toBe(0)
+  })
+
+  it('stages the built-in agent locally without a binding request', async () => {
+    const { act, selection } = createStore(bound)
+    expect(await selection.stage('s1', BUILTIN_SESSION_AGENT_ID)).toBeUndefined()
+    expect(act).not.toHaveBeenCalled()
+    expect(selection.getSnapshot().get('s1')).toBe(BUILTIN_SESSION_AGENT_ID)
+  })
+})
+
+describe('runWithActionErrorToast', () => {
+  const flush = async (): Promise<void> => { await new Promise(resolve => setTimeout(resolve, 0)) }
+
+  it('pushes the failure message, the fallback title, or nothing depending on the outcome', async () => {
+    const push = vi.fn<(toast: { v: 'error'; title: string }) => void>()
+    runWithActionErrorToast({ ok: false, reason: { params: { message: '  Agent is busy  ' } } }, push, 'Fallback')
+    runWithActionErrorToast({ ok: false, reason: { params: { message: '   ' } } }, push, 'Fallback')
+    runWithActionErrorToast({ ok: false }, push, 'Fallback')
+    runWithActionErrorToast(Promise.resolve({ ok: true }), push, 'Fallback')
+    runWithActionErrorToast(undefined, push, 'Fallback')
+    await flush()
+    expect(push.mock.calls.map(([toast]) => toast.title)).toEqual(['  Agent is busy  ', 'Fallback', 'Fallback'])
+  })
+
+  it('pushes the fallback title when the action rejects', async () => {
+    const push = vi.fn()
+    runWithActionErrorToast(Promise.reject(new Error('offline')), push, 'Fallback')
+    await flush()
+    expect(push).toHaveBeenCalledWith({ v: 'error', title: 'Fallback' })
   })
 })

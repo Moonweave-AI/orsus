@@ -1551,7 +1551,7 @@ export type Config = CuaConfig
 ## `@moonweaveai/dsh-experimental-duty`
 
 - `inject`: `storageDomain` · `residents` · `residentTriage` · `sessions` · `sessionPersistence`
-- `source`: [`packages/experimental/duty/src/index.ts:62`](../packages/experimental/duty/src/index.ts)
+- `source`: [`packages/experimental/duty/src/index.ts:66`](../packages/experimental/duty/src/index.ts)
 
 ```ts config-catalog
 /** Configuration schema for the duty admission plugin. */
@@ -1588,7 +1588,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-environment`
 
 - `inject`: `storageDomain`
-- `source`: [`packages/experimental/environment/src/index.ts:52`](../packages/experimental/environment/src/index.ts)
+- `source`: [`packages/experimental/environment/src/index.ts:57`](../packages/experimental/environment/src/index.ts)
 
 ```ts config-catalog
 /** Deployment configuration of `@moonweaveai/dsh-experimental-environment`. */
@@ -1619,12 +1619,93 @@ export interface Config {
   defaultGpus: number
   /** Default egress network posture filled by `resolve()` for isolated providers. */
   defaultEgressPosture: EgressPosture
+  /** Action classes that `snapshotBeforeAction()` snapshots before; empty by default. */
+  snapshotBeforeActions: SnapshotActionClass[]
+  /** Minutes a failed destroy of an expired environment waits before the next attempt. */
+  destroyRetryMinutes: number
+  /** Resource metering into `ctx.budget`. */
+  metering: {
+    /** When `true`, CPU seconds, GPU seconds, and disk go to `ctx.budget`; load fails when `ctx.budget` is absent. */
+    enabled: boolean
+    /** Seconds between samples of a running environment. */
+    intervalSeconds: number
+  }
 }
 
 /** Egress network posture referenced by an environment. */
 export type EgressPosture = 'balanced' | 'strict' | 'disabled'
+
+/** One action class from {@link SNAPSHOT_ACTION_CLASSES}. */
+export type SnapshotActionClass = (typeof SNAPSHOT_ACTION_CLASSES)[number]
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-environment -->
+
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-environment-apple-container -->
+<a id="moonweaveaidsh-experimental-environment-apple-container"></a>
+
+## `@moonweaveai/dsh-experimental-environment-apple-container`
+
+- `inject`: `environments`
+- `refs`: [`HelperLaunch`](subsystems/ssh.md)
+- `source`: [`packages/experimental/environment-apple-container/src/index.ts:32`](../packages/experimental/environment-apple-container/src/index.ts)
+
+```ts config-catalog
+/** Deployment configuration of `@moonweaveai/dsh-experimental-environment-apple-container`. */
+export interface Config {
+  /** Path or command name of the Apple `container` CLI executable. */
+  binaryPath: string
+  /** Minimum Darwin kernel major version accepted by `probe()` (`25` corresponds to macOS 26). */
+  minDarwinMajor: number
+  /** Transport selection: `'auto'` uses `vsock` when available and falls back to `exec-stdio`. */
+  transport: AppleContainerTransportPreference
+  /** Guest vsock port where the helper accepts its administrative RPC channel. */
+  vsockAdminPort: number
+  /** Deadline in milliseconds for the hybrid-vsock host socket handshake. */
+  vsockHandshakeTimeoutMs: number
+  /** Absolute POSIX path of the remote helper entry inside container images. */
+  helperPath: string
+  /** Absolute POSIX path inside container images holding the helper's lowercase SHA-256 hex digest. */
+  helperIntegrityPath: string
+  /** Optional host-pinned lowercase SHA-256 of the helper entry; overrides reading `helperIntegrityPath`. */
+  helperHash?: string
+  /** Helper launch mode inside the container (`executable` or `node-script`). */
+  helperLaunch: HelperLaunch
+  /** Absolute POSIX default workspace directory inside the container. */
+  workspace: string
+  /** Mount container root filesystems read-only with a writable `/tmp` tmpfs. */
+  readOnlyRootfs: boolean
+  /** Optional container network name used for non-disabled egress postures. */
+  networkName?: string
+  /** Host directory storing per-environment persistent volume subdirectories; omit to resolve under the user home. */
+  volumesDirectory?: string
+  /** Short host directory storing per-environment `/run/cantilune-helper` Unix socket mounts; omit for a per-user `/tmp` path. */
+  socketDirectory?: string
+  /** Default virtual CPU count applied when creating containers. */
+  defaultCpus: number
+  /** Default memory allocation in MiB applied when creating containers. */
+  defaultMemoryMiB: number
+  /** Deadline in milliseconds for control CLI commands (`--version`, `system status`, `create`, `start`, `delete`, `inspect`, `stats`). */
+  commandTimeoutMs: number
+  /** Graceful stop timeout in seconds passed to `container stop --time`. */
+  stopTimeoutSeconds: number
+  /** Grace period in milliseconds between `SIGTERM` and `SIGKILL` when terminating owned CLI child processes. */
+  killGraceMs: number
+  /** Maximum bytes captured from stdout or stderr of one control CLI invocation. */
+  maxOutputBytes: number
+  /** Administrative RPC request and teardown deadline in milliseconds passed to `@moonweaveai/dsh-remote-helper`. */
+  requestTimeoutMs: number
+  /** Maximum JSON payload bytes per helper request or response. */
+  maxFrameBytes: number
+  /** Maximum concurrent ordinary helper RPC requests. */
+  maxPending: number
+  /** Remote helper heartbeat lease window in milliseconds. */
+  leaseMs: number
+}
+
+/** Transport strategy used by {@link AppleContainerEnvironmentProvider.connect}. */
+export type AppleContainerTransportPreference = 'auto' | 'vsock' | 'exec-stdio'
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-environment-apple-container -->
 
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-environment-docker -->
 <a id="moonweaveaidsh-experimental-environment-docker"></a>
@@ -1645,6 +1726,8 @@ export interface Config {
   namePrefix: string
   /** Host directory for per-environment helper socket directories; empty uses `$XDG_RUNTIME_DIR` or the temporary directory. */
   socketRoot: string
+  /** Command that starts the in-image egress relay as the container's first process; the relay routes are appended as arguments. */
+  relayCommand: string[]
   /** Non-root user (and optional group) the helper and tools run as. */
   user: string
   /** In-container workspace path. */
@@ -1693,6 +1776,139 @@ export type DockerPlatform = 'linux/amd64' | 'linux/arm64'
 export type PullPolicy = 'missing' | 'never'
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-environment-docker -->
+
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-environment-egress -->
+<a id="moonweaveaidsh-experimental-environment-egress"></a>
+
+## `@moonweaveai/dsh-experimental-environment-egress`
+
+- `inject`: `storageDomain` · `credentials`
+- `refs`: [`EgressPosture`](../packages/experimental/environment/src/index.ts)
+- `source`: [`packages/experimental/environment-egress/src/config.ts:70`](../packages/experimental/environment-egress/src/config.ts)
+
+```ts config-catalog
+/** Deployment configuration of `@moonweaveai/dsh-experimental-environment-egress`. */
+export interface Config {
+  /** Default egress posture applied by `resolve()` (`'balanced'`; tainted turns switch to `'strict'`). */
+  posture: EgressPosture
+  /** Host directory holding per-environment gateway Unix sockets; empty uses `$XDG_RUNTIME_DIR` or tmpdir. */
+  socketRoot: string
+  /** In-container directory where the per-environment socket directory is mounted. */
+  containerSocketDirectory: string
+  /** Hostname exposed in container `/etc/hosts` (as `127.0.0.1`) for HTTP gateway access. */
+  gatewayHostname: string
+  /** Loopback TCP port inside the environment where the relay serves the forward proxy. */
+  containerProxyPort: number
+  /** Whether to run a per-environment DNS forwarder enforcing domain policy. */
+  dnsForwarderEnabled: boolean
+  /** Loopback UDP port inside the environment where the relay serves the DNS forwarder. */
+  containerDnsPort: number
+  /** Loopback TCP port inside the environment where the relay serves the credential gateway and git remotes. */
+  containerGatewayPort: number
+  /** TTL in seconds of DNS answers returned by the forwarder; kept short so answers do not outlive policy changes. */
+  dnsTtlSeconds: number
+  /** Maximum byte length of one RFC 1035 DNS message accepted by the DNS stream forwarder. */
+  dnsMaxMessageBytes: number
+  /** Maximum buffered unread or outgoing bytes per DNS forwarder connection. */
+  dnsMaxPendingBytes: number
+  /** Maximum concurrent in-flight DNS queries per connection. */
+  dnsMaxInFlightPerSocket: number
+  /** Maximum concurrent connections accepted by one environment's DNS forwarder. */
+  dnsMaxConnections: number
+  /** Domain patterns permitted under `'strict'` posture and during tainted turns. */
+  strictAllowDomains: string[]
+  /** Additional domain patterns permitted under untainted `'balanced'` posture. */
+  balancedAllowDomains: string[]
+  /** Domain patterns where plain HTTP writes other than `GET`, `HEAD`, and `OPTIONS` are permitted under `'balanced'`. */
+  balancedWriteDomains: string[]
+  /** Globally denied domain patterns (deny always takes precedence over allow). */
+  denyDomains: string[]
+  /** Whether untainted `'balanced'` posture allows plain HTTP `GET`, `HEAD`, and `OPTIONS` to non-denied public domains. */
+  balancedAllowGeneralHttpRead: boolean
+  /** TCP destination ports permitted by the forward proxy. */
+  allowedPorts: number[]
+  /** Deadline in milliseconds for upstream gateway and forward-proxy connections. */
+  upstreamTimeoutMs: number
+  /** Deadline in milliseconds for reading the initial TLS ClientHello or HTTP request header. */
+  handshakeTimeoutMs: number
+  /** Maximum bytes buffered while inspecting a TLS ClientHello for SNI. */
+  maxClientHelloBytes: number
+  /** Maximum request body bytes accepted by the credential gateway. */
+  maxGatewayBodyBytes: number
+  /** Host-only CA certificates (PEM) trusted when the gateway dials configured HTTPS upstreams, for private enterprise CAs. */
+  upstreamCaPems: string[]
+  /** Maximum retained in-memory audit events per service instance. */
+  maxAuditEntries: number
+  /** Reverse-proxy credential services keyed by `/<service>` route segment. */
+  services: Record<string, GatewayServiceInput>
+  /** Git remotes the gateway reverse-proxies at `/<name>/...` with the credential added Host-side, keyed by route segment. */
+  gitServices: Record<string, GitCredentialServiceInput>
+}
+
+/** One reverse-proxy service configured on the Host credential gateway (unvalidated input). */
+export interface GatewayServiceInput {
+  /** Upstream HTTPS base URL (for example `'https://api.openai.com/v1'`). */
+  upstream: string
+  /** Name of the `ctx.credentials` reference resolved per request. */
+  credentialRef: string
+  /** Rule describing how the resolved secret is attached to the upstream request. */
+  inject: CredentialInjectionRule
+  /**
+   * Principals allowed to invoke this service by default. Each entry is `<owner.kind>:<owner.id>` of the environment's
+   * owner (for example `resident:researcher-1`), or the `agentId` given to `attach()`.
+   */
+  allowedAgents: string[]
+  /** Optional list of permitted HTTP methods (uppercase); omitted allows standard methods. */
+  allowedMethods?: string[]
+  /** Additional request header names stripped from container requests before forwarding. */
+  stripRequestHeaders?: string[]
+  /** Whether writes (`POST`, `PUT`, `PATCH`, `DELETE`) remain allowed during tainted turns; defaults to `false`. */
+  allowWriteWhenTainted?: boolean
+}
+
+/** One git remote served through the Host credential gateway (unvalidated input). */
+export interface GitCredentialServiceInput {
+  /** Target git hostname (for example `'github.com'`). */
+  host: string
+  /** Optional repository path prefix; the service serves only repositories at or below it. */
+  pathPrefix?: string
+  /** Name of the `ctx.credentials` reference resolved per request. */
+  credentialRef: string
+  /** HTTP Basic username the gateway pairs with the resolved secret upstream (defaults to `'x-access-token'`). */
+  username?: string
+  /**
+   * Principals permitted to use this remote. Each entry is `<owner.kind>:<owner.id>` of the environment's owner
+   * (for example `resident:researcher-1`), or the `agentId` given to `attach()`.
+   */
+  allowedAgents: string[]
+  /** Whether git requests are still forwarded during tainted turns; defaults to `false` because a push and a fetch share one service. */
+  allowWhenTainted?: boolean
+}
+
+/** How the credential gateway injects a resolved secret into an outbound upstream request. */
+export type CredentialInjectionRule =
+  | {
+    /** Inject the credential into a single HTTP request header. */
+    kind: 'header'
+    /** Lowercase or mixed-case HTTP header name (for example `'Authorization'` or `'x-api-key'`). */
+    name: string
+    /** Optional literal prefix placed before the secret (for example `'Bearer '`). */
+    prefix?: string
+  }
+  | {
+    /** Inject the credential as a URL query parameter on the upstream request. */
+    kind: 'query'
+    /** Query parameter name appended to the upstream URL. */
+    param: string
+  }
+  | {
+    /** Inject the credential as HTTP Basic authentication with a configured username. */
+    kind: 'basic'
+    /** Username paired with the secret password in the Basic header. */
+    username: string
+  }
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-environment-egress -->
 
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-environment-images -->
 <a id="moonweaveaidsh-experimental-environment-images"></a>
@@ -1852,7 +2068,7 @@ export interface InspectorOptions {
 
 ## `@moonweaveai/dsh-experimental-memory-sqlite`
 
-- `source`: [`packages/experimental/memory-sqlite/src/index.ts:76`](../packages/experimental/memory-sqlite/src/index.ts)
+- `source`: [`packages/experimental/memory-sqlite/src/index.ts:89`](../packages/experimental/memory-sqlite/src/index.ts)
 
 ```ts config-catalog
 /** Provider configuration. */
@@ -1868,10 +2084,19 @@ export interface Config {
   journalMode?: JournalMode
   /** Factor in [0, 1] applied to the score of `untrusted` facts at recall. Defaults to 0.3. */
   untrustedRecallWeight?: number
+  /**
+   * `nightly` runs the cron job below; `external` starts no job and leaves consolidation to callers of `maintain`, such
+   * as a heartbeat. Defaults to `nightly`.
+   */
+  consolidationMode?: ConsolidationMode
   /** Five-field cron rule for the nightly consolidation of every resident. Defaults to `0 3 * * *`. */
   consolidationCron?: string
   /** IANA time zone that `consolidationCron` is evaluated in. Defaults to `UTC`. */
   consolidationTimeZone?: string
+  /** Characters per estimated token when `compile` measures statements and summaries against its budget. Defaults to 4. */
+  charsPerToken?: number
+  /** Longest notes snapshot, in UTF-16 code units. Defaults to 65536. */
+  maxNotesChars?: number
   /** Maximum candidates each of the text and vector indexes contributes to one recall. Defaults to 200. */
   candidateLimit?: number
   /** Age in days at which the recency term of the recall blend halves. Defaults to 30. */
@@ -1892,6 +2117,12 @@ export interface Config {
 
 /** Supported SQLite journal modes; `wal` is the default and the others serve filesystems without shared memory. */
 export type JournalMode = 'wal' | 'delete' | 'truncate' | 'persist'
+
+/**
+ * Who runs idle-time consolidation: the provider's own cron job (`nightly`) or a scheduler that calls
+ * `MemoryService.maintain` (`external`, which starts no job).
+ */
+export type ConsolidationMode = 'nightly' | 'external'
 
 /** Explicit model route and bounded input for self-summary turns. */
 export interface ConsolidationSummaryConfig {
@@ -2228,6 +2459,94 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-ptc-runtime-python -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-render -->
+<a id="moonweaveaidsh-experimental-render"></a>
+
+## `@moonweaveai/dsh-experimental-render`
+
+- `inject`: `tools` · `attachments`
+- `source`: [`packages/experimental/render/src/config.ts:71`](../packages/experimental/render/src/config.ts)
+
+```ts config-catalog
+/** Deployment configuration of `@moonweaveai/dsh-experimental-render`. */
+export interface Config {
+  /**
+   * `'binding'` uses only worlds registered with `registerWorld()`;
+   * `'realm'` uses the `fs` and `subprocess` seams of the plugin's own realm.
+   */
+  world?: RenderWorldMode | undefined
+  /** Workspace-relative directory receiving sources and outputs. */
+  outputDir?: string | undefined
+  /** Milliseconds a terminated renderer gets before force kill. */
+  graceMs?: number | undefined
+  /** Bytes of renderer stdout and stderr kept for diagnostics. */
+  diagnosticBytes?: number | undefined
+  /** Request-independent limits. */
+  limits?: LimitsConfig | undefined
+  /** Option defaults. */
+  defaults?: DefaultsConfig | undefined
+  /** Renderer overrides keyed by kind. */
+  renderers?: Record<string, RendererConfig> | undefined
+}
+
+/** Where the renderer's execution world comes from. */
+export type RenderWorldMode = 'binding' | 'realm'
+
+/** Limit overrides in `cordis.yml`. */
+export interface LimitsConfig {
+  /** Largest `width` or `height` in pixels. */
+  maxDimension?: number | undefined
+  /** Largest `dpi`. */
+  maxDpi?: number | undefined
+  /** Largest `scale`. */
+  maxScale?: number | undefined
+  /** Most pages one request may rasterize. */
+  maxPages?: number | undefined
+}
+
+/** Option default overrides in `cordis.yml`. */
+export interface DefaultsConfig {
+  /** Default output format. */
+  format?: RenderFormat | undefined
+  /** Default raster width in pixels. */
+  width?: number | undefined
+  /** Default raster height in pixels. */
+  height?: number | undefined
+  /** Default scale factor. */
+  scale?: number | undefined
+  /** Default rasterization resolution. */
+  dpi?: number | undefined
+  /** Default CSS background color. */
+  background?: string | undefined
+}
+
+/** Per-kind overrides in `cordis.yml`; omitted fields keep the built-in value. */
+export interface RendererConfig {
+  /** Replacement argv templates per output format; a listed format replaces the built-in steps for it. */
+  commands?: CommandsConfig | undefined
+  /** Wall-clock limit for all steps of one render, in milliseconds. */
+  timeoutMs?: number | undefined
+  /** Largest accepted source in UTF-8 bytes. */
+  maxSourceBytes?: number | undefined
+  /** Largest accepted output file in bytes. */
+  maxOutputBytes?: number | undefined
+  /** Environment entries passed to every step, replacing the built-in entries. */
+  env?: Record<string, string> | undefined
+}
+
+/** Output file format written to the workspace. */
+export type RenderFormat = 'png' | 'svg'
+
+/** Command line overrides of one renderer in `cordis.yml`. */
+export interface CommandsConfig {
+  /** Argv templates run in order to produce a PNG; replaces the built-in steps. */
+  png?: string[][] | undefined
+  /** Argv templates run in order to produce an SVG; replaces the built-in steps. */
+  svg?: string[][] | undefined
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-render -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-resident -->
 <a id="moonweaveaidsh-experimental-resident"></a>
 
@@ -2513,6 +2832,10 @@ export interface Config {
   maxTextChars: number
   /** Most entities one remembered fact may name. */
   maxEntities: number
+  /** Estimated tokens a recall bundle may use when the call omits `tokenBudget`. */
+  defaultTokenBudget: number
+  /** Most estimated tokens one recall may request. */
+  maxTokenBudget: number
   /** Tool names whose results may support an `internal` fact when cited; any other cited result makes it `untrusted`. */
   trustedResultTools: string[]
 }
@@ -2719,7 +3042,7 @@ export interface Config {
 ## `@moonweaveai/dsh-feed-collector`
 
 - `inject`: `typert` · `credentials` · `storageDomain`
-- `source`: [`packages/workspace/feed-collector/src/index.ts:169`](../packages/workspace/feed-collector/src/index.ts)
+- `source`: [`packages/workspace/feed-collector/src/index.ts:170`](../packages/workspace/feed-collector/src/index.ts)
 
 ```ts config-catalog
 /** Collection limits applied by the Host. */
@@ -3611,7 +3934,7 @@ export interface LspLocalServerConfig {
 ## `@moonweaveai/dsh-mcp-client`
 
 - `inject`: `tools`
-- `source`: [`packages/mcp/mcp-client/src/index.ts:134`](../packages/mcp/mcp-client/src/index.ts)
+- `source`: [`packages/mcp/mcp-client/src/index.ts:150`](../packages/mcp/mcp-client/src/index.ts)
 
 ```ts config-catalog
 /** Configuration for one stdio or Streamable HTTP MCP server. */
@@ -3645,6 +3968,10 @@ export interface StdioConfig {
   reconnect?: ReconnectConfig
   /** Minimum and fallback Tasks polling interval in milliseconds (default 1000). */
   taskPollIntervalMs?: number
+  /** MCP specification revision the connection is pinned to; only {@link PINNED_PROTOCOL_VERSION} is accepted (default). */
+  protocolVersion?: string
+  /** Maximum Multi Round-Trip Request rounds per call (default 10). */
+  maxInputRounds?: number
 }
 
 /** Config for connecting to an MCP server over Streamable HTTP (SSE). */
@@ -3676,6 +4003,10 @@ export interface StreamableHttpConfig {
   reconnect?: ReconnectConfig
   /** Minimum and fallback Tasks polling interval in milliseconds (default 1000). */
   taskPollIntervalMs?: number
+  /** MCP specification revision the connection is pinned to; only {@link PINNED_PROTOCOL_VERSION} is accepted (default). */
+  protocolVersion?: string
+  /** Maximum Multi Round-Trip Request rounds per call (default 10). */
+  maxInputRounds?: number
 }
 
 /** Automatic reconnect policy for one MCP server connection. */
@@ -3698,6 +4029,11 @@ export interface OAuthConfig {
   scope?: string
   /** Name shown on the consent screen. */
   clientName?: string
+  /**
+   * HTTPS URL of this client's Client ID Metadata Document. When the authorization server supports it, the URL is the
+   * client identifier and no dynamic registration happens.
+   */
+  clientMetadataUrl?: string
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-mcp-client -->

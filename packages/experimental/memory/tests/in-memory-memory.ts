@@ -1,9 +1,12 @@
 /** Minimal in-memory provider that applies the Service Definition helpers, for contract tests. */
 import type { Context } from '@moonweaveai/cordis'
 import {
-  FactId, MemoryError, MemoryService, compareListedFacts, formatActor, isCurrentAt, resolveRecallQuery, scoreFact, selectRecall,
-  type ConsolidationReport, type ConsolidationWindow, type MemoryActor, type MemoryEpisode, type MemoryFact, type MemoryItem,
-  type MemoryPage, type MemoryPageRequest, type MemoryWrite, type RecallQuery, type ResidentId,
+  EpisodeId, FactId, MemoryError, MemoryService, compareListedFacts, conflictingGroups, formatActor, isCurrentAt, isTrustAtLeast,
+  packBundle,
+  resolveCompile, resolveRecallQuery, scoreFact, selectEpisodes, selectRecall,
+  type CompileOptions, type CompileQuery, type ConsolidationReport, type ConsolidationWindow, type MemoryActor, type MemoryBundle,
+  type MemoryEpisode, type MemoryEpisodeItem, type MemoryFact, type MemoryItem, type MemoryPage, type MemoryPageRequest, type MemoryWrite,
+  type RecallQuery, type ResidentId,
 } from '@moonweaveai/dsh-experimental-memory'
 
 interface Row { fact: MemoryFact; resident: ResidentId; invalidatedBy?: string; reason?: string }
@@ -12,14 +15,43 @@ interface Row { fact: MemoryFact; resident: ResidentId; invalidatedBy?: string; 
 export class InMemoryMemory extends MemoryService {
   readonly rows = new Map<FactId, Row>()
   readonly episodes: MemoryEpisode[] = []
+  private readonly recordedAt: Date[] = []
   private next = 1
   private readonly now: () => Date
   private readonly untrustedWeight: number
+  private readonly charsPerToken: number
 
-  constructor(ctx: Context, now: () => Date, untrustedWeight = 0.3) {
+  constructor(ctx: Context, now: () => Date, untrustedWeight = 0.3, charsPerToken = 4) {
     super(ctx)
     this.now = now
     this.untrustedWeight = untrustedWeight
+    this.charsPerToken = charsPerToken
+  }
+
+  override async compile(query: CompileQuery, options: CompileOptions): Promise<MemoryBundle> {
+    const { query: spec, tokenBudget } = resolveCompile(query, options, this.now())
+    const facts = await this.recall({ ...spec, recordUse: false })
+    const words = spec.text.toLowerCase().split(/\s+/).filter(Boolean)
+    const episodes: MemoryEpisodeItem[] = this.episodes.flatMap((episode, index): MemoryEpisodeItem[] => {
+      const recorded = this.recordedAt[index]
+      const trust = episode.trust ?? 'internal'
+      const hits = words.filter(word => episode.summary.toLowerCase().includes(word)).length
+      if (recorded === undefined || episode.resident !== spec.resident || recorded.getTime() > spec.asOf.getTime() || hits === 0) return []
+      return [{
+        id: EpisodeId(`episode-${index + 1}`), session: episode.session, fromSeq: episode.fromSeq, toSeq: episode.toSeq,
+        summary: episode.summary, trust, recordedAt: recorded,
+        score: trust === 'untrusted' ? hits * this.untrustedWeight : hits, untrustedMarker: trust === 'untrusted',
+      }]
+    })
+    const current = [...this.rows.values()].filter(row => row.resident === spec.resident && isCurrentAt(row.fact, spec.asOf)
+      && isTrustAtLeast(row.fact.trust, spec.minTrust)).map(row => row.fact)
+    const keys = new Set(facts.map(fact => `${fact.entity ?? ''}\u0000${fact.predicate ?? ''}`))
+    const related = current.filter(fact => keys.has(`${fact.entity ?? ''}\u0000${fact.predicate ?? ''}`))
+    return packBundle({
+      facts, groups: conflictingGroups(related),
+      episodes: selectEpisodes(episodes, spec.minTrust, spec.limit),
+      tokenBudget, charsPerToken: this.charsPerToken, untrustedWeight: this.untrustedWeight,
+    })
   }
 
   async recall(query: RecallQuery): Promise<readonly MemoryItem[]> {
@@ -100,5 +132,6 @@ export class InMemoryMemory extends MemoryService {
 
   async recordEpisode(episode: MemoryEpisode): Promise<void> {
     this.episodes.push(episode)
+    this.recordedAt.push(this.now())
   }
 }

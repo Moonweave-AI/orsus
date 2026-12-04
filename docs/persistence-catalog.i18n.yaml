@@ -1335,11 +1335,11 @@
   en: 9effa86194979f77
   zh: f9d578e366050b38
 /session-persistence-event-catalog/resolved-persistence-types/environmentisolation:
-  en: d60574dda8d0cbf2
-  zh: 783f409db63bcc23
+  en: 5302af3ce4c2a0b0
+  zh: 69d0e96accefbe31
 /session-persistence-event-catalog/resolved-persistence-types/environmentowner:
-  en: d9ff5dfe471b6654
-  zh: cbe9b4fb7b2ef08b
+  en: f23c1e742eb04600
+  zh: 06e503285a91fb7c
 /session-persistence-event-catalog/resolved-persistence-types/epochheader:
   en: 3f5b12bd08ec2f66
   zh: 5fefdf9680cbaf0c
@@ -1938,8 +1938,8 @@
   en: b61ef5783a0dd496
   zh: 0f82a1147f392def
 /session-persistence-event-catalog/resolved-persistence-types/id-kind-human:
-  en: 4493e31a6478721b
-  zh: 71140c3da9d2c255
+  en: 2b4b9e89b7c1833b
+  zh: 81e1341873a06778
 /session-persistence-event-catalog/resolved-persistence-types/ignorable-seq-sourceeventseqs-surfaceop:
   en: 26ee37a85c770942
   zh: 0ae916ed57cb8470
@@ -2139,8 +2139,8 @@
   en: 81c542e732210099
   zh: 8b4d6c591872b574
 /session-persistence-event-catalog/resolved-persistence-types/kind-project:
-  en: 732af2618620096c
-  zh: 6e95747e8e6eb78c
+  en: d3d6d43a5ebc94ad
+  zh: 928fc1e2c8d8143e
 /session-persistence-event-catalog/resolved-persistence-types/kind-provider:
   en: c53129cf7214286c
   zh: 8c5183b6dabbf714
@@ -2169,8 +2169,8 @@
   en: 3c9807b34fdceb27
   zh: 45a0a31c8c21cf24
 /session-persistence-event-catalog/resolved-persistence-types/kind-resident:
-  en: 1e92a5c78470db19
-  zh: f009f872138c0b8e
+  en: 53727caf3bda858b
+  zh: 8c5180363340fd61
 /session-persistence-event-catalog/resolved-persistence-types/kind-resident-consolidation:
   en: 2a97afe8321cc6a5
   zh: 0924c2a24a7c5873
@@ -2220,8 +2220,8 @@
   en: 3072cecdb499f00c
   zh: df8c5bec37e374a1
 /session-persistence-event-catalog/resolved-persistence-types/kind-session:
-  en: 13835c352818d4d5
-  zh: 3a23ca7613467db2
+  en: 87381826c2a94d7a
+  zh: 6444420f91784768
 /session-persistence-event-catalog/resolved-persistence-types/kind-step-cap:
   en: f5b9112c72ec830a
   zh: 28a9c0d401fa62ea

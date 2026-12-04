@@ -277,6 +277,29 @@ describe('ui-sidebar-right apply', () => {
     expect(seat('rightbar.session').store).toBeDefined()
   })
 
+  it('opens the right sidebar from the chrome on the active Session, the first known Session, or a new Session in the first Workspace', async () => {
+    const h = await boot()
+    onTestFinished(async () => { await h.ctx.fiber.dispose() })
+    const chrome = h.injectedOf(h.seat('shell.overlay')) as { toggleSidebar(): Promise<void> }
+    const create = vi.fn(async (_options: object) => 'created' as SessionId)
+    const ids = createSnapshotStore<{ ids: SessionId[] }>({ ids: [] })
+    Object.assign(h.ctx.sessions, { create, list: ids })
+
+    await chrome.toggleSidebar()
+    expect(create).toHaveBeenLastCalledWith({})
+    Object.assign(h.ctx.workspaces, { list: createSnapshotStore({ phase: 'ready', items: [{ workspaceId: 'w1' }] }) })
+    await chrome.toggleSidebar()
+    expect(create).toHaveBeenLastCalledWith({ workspaceId: 'w1' })
+    expect(create).toHaveBeenCalledTimes(2)
+
+    ids.set({ ids: ['known' as SessionId] })
+    await chrome.toggleSidebar()
+    h.current.set({ key: SESSION })
+    await chrome.toggleSidebar()
+    expect(create).toHaveBeenCalledTimes(2)
+    expect(h.ctx.sidebarRight.mounted.getSnapshot()).toBe(SESSION)
+  })
+
   it('keeps the selected Session mounted across workspace panels so the right sidebar works on every page', async () => {
     const { ctx, layout, current } = await boot()
     expect(ctx.sidebarRight.mounted.getSnapshot()).toBeUndefined()

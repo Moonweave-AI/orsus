@@ -230,13 +230,12 @@ function MarketPluginCard({
 }
 
 function PluginShelfCard({
-  t, item, onOpen, onEnable, onInstall,
+  t, item, onOpen, onEnable,
 }: {
   readonly t: CustomizeT
   readonly item: PluginEntity
   readonly onOpen: () => void
   readonly onEnable: (id: string, on: boolean) => void
-  readonly onInstall: (id: string) => void
 }): ReactNode {
   const copy = localizedPluginCopy(item, t)
   const locked = item.tier === 'core' || item.readOnly === true
@@ -267,9 +266,7 @@ function PluginShelfCard({
           {item.exp === true && <Badge v="info">{t('experimental')}</Badge>}
         </span>
         <div className={css.shelfAct}>
-          {!item.installed ? (
-            <Button size="sm" icon={IconDownloadOutlineRegular} onClick={() => { onInstall(item.id) }}>{t('install')}</Button>
-          ) : item.tier === 'core' ? (
+          {item.tier === 'core' ? (
             <span className={css.always}>{t('alwaysOn')}</span>
           ) : locked ? (
             <span className={css.always}>{t('readOnlyRuntime')}</span>
@@ -1053,7 +1050,6 @@ export function Customize({ t, useModel, useNav, useConfigSlots, renderSlot, mar
             item={item}
             onOpen={() => { setPage({ kind: 'plugin', id: item.id }) }}
             onEnable={enable}
-            onInstall={(id) => { void install(id) }}
           />
         ))}
       </div>

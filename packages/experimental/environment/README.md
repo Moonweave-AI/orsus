@@ -55,6 +55,9 @@ Choose this package when residents, work Sessions, subagents, or jobs need named
 | `maxTotalMemoryMiB` | `12288` | Host-wide maximum aggregate memory allocation in MiB across running or starting environments. |
 | `leaseWaitSeconds` | `120` | Maximum seconds a queued lease waits for host capacity before rejecting with `ENVIRONMENT_CAPACITY`. |
 | `guiIdleStopMinutes` | `10` | Minutes an environment's lazy display, VNC, and browser stack stay idle before stopping. |
+| `snapshotBeforeActions` | `[]` | Action classes (`environment-widen`, `environment-destroy`, `egress-widen`, `capability-install`) that take a snapshot first. A failed snapshot refuses the action. |
+| `destroyRetryMinutes` | `60` | Minutes before the sweeper retries an automatic destroy that failed. |
+| `metering` | `{ enabled: false, intervalSeconds: 300 }` | Records CPU-seconds, GPU-seconds, and disk of running environments to `ctx.budget`; `enabled: true` without `ctx.budget` fails at load. |
 | `defaultImage` | absent | Optional digest-pinned OCI image reference filled by `resolve()` for non-host providers. Unpinned tags fail at load with `IMAGE_NOT_PINNED`. |
 | `defaultCpus` | `2` | Default virtual CPU count filled by `resolve()`. |
 | `defaultMemoryMiB` | `1024` | Default memory allocation in MiB filled by `resolve()`. |
@@ -73,7 +76,11 @@ The plugin requires `storageDomain`. Unknown keys, duplicate or blank provider n
 | `provision(spec, owner, actor, signal?)` | Persists a `provisioning` record, allocates the provider instance, and transitions to `stopped` via compare-and-swap (or `failed` on provider error). |
 | `lease(id, holder, signal?)` | Acquires a reference-counted `EnvironmentLease`. The first lease starts or resumes the environment under host limits; queued leases prioritize `work` ahead of `heartbeat` and time out after `leaseWaitSeconds`. |
 | `snapshot(id, label, actor, signal?)` | Creates a provider snapshot and persists its `EnvironmentSnapshotRecord` in `environment_snapshots`. |
-| `restore(id, snapshot, actor, signal?)` | Restores an environment to a stored snapshot through its provider and increments `revision`. |
+| `restore(id, snapshot, actor, signal?)` | Asks for approval, then restores an environment to a stored snapshot through its provider and increments `revision`. Without an `allowed-once` answer it fails with `ENVIRONMENT_RESTORE_NOT_APPROVED`. |
+| `snapshotBeforeAction(id, actionClass, actor, signal?)` | Snapshots only when `actionClass` is in `snapshotBeforeActions`; returns `undefined` otherwise. |
+| `capacityStatus()` | Reads running count, reserved memory, queue length, and the configured limits. |
+| `ensureGui(id, signal?)` / `touchGui(id)` / `stopGui(id)` / `guiStatus(id)` | Starts, keeps alive, stops, or reads the on-demand display, VNC, and browser services of an environment. |
+| `registerLazyServiceSource(source)` / `registerProcessLauncher(resolver)` | Registers the image-to-services lookup and the connection-to-process-launcher lookup that `ensureGui` needs; each returns a disposer. |
 | `suspend(id, options?)` | Suspends a running environment (calling `pause()` when available, else `stop()`), frees its capacity slot, and wakes queued leases. Refuses while leased unless `force: true`. |
 | `destroy(id, actor, { keepVolumes }, signal?)` | Cancels queued waiters, expires active leases, stops and removes the provider instance, and marks the record `destroyed`. |
 | `updateRecord(id, expectedRevision, patch)` | Updates mutable spec fields with compare-and-swap on `revision`, rejecting stale writes with `ENVIRONMENT_CONFLICT`. While the environment runs, `image`, `volumes`, and `resources` changes fail with `ENVIRONMENT_INVALID_STATE`; `resources.memoryMiB` above `maxTotalMemoryMiB` fails with `ENVIRONMENT_CAPACITY`. |
@@ -98,9 +105,21 @@ The `environment-binding` row (`@moonweaveai/dsh-experimental-environment/bindin
 
 **Lifecycle serialization.** Lease start, suspend, destroy, snapshot, restore, and `updateRecord` for one environment run one at a time. Capacity is reserved only while the environment is running or its start is in flight, so a failed or cancelled start, a suspend, and a destroy each release it. `updateRecord` calls the provider's optional `reconfigure()` before writing so scheduler state, idle timers, and provider specs stay consistent, and `restore()` fails with `ENVIRONMENT_INVALID_STATE` while leases are active. A start failure moves a `stopped` or `suspended` environment to `failed`.
 
+**Idle suspend and destroy.** The service owns one injectable clock. A running environment with no leases suspends after `idleSuspendMinutes`. The destroy sweeper arms one timer for the earliest suspended environment whose `suspendedAt` (else `lastLeaseAt`, else `createdAt`) plus `destroyAfterDays` is due, split into steps below the 24.8-day timer limit. It snapshots first when `environment-destroy` is configured, destroys with volumes kept, and retries failures after `destroyRetryMinutes`. Disposal clears every timer.
+
+**Restore approval.** `restore()` validates state, leases, snapshot, and provider support, then emits the waterfall event `environment/restore-approval` outside the lifecycle gate, so a pending question never blocks leases. Only `allowed-once` proceeds; `rejected`, `cancelled`, `unavailable`, a throwing or unanswered listener, and an abort refuse with `ENVIRONMENT_RESTORE_NOT_APPROVED`. Validation runs again under the gate before the provider call.
+
+**On-demand GUI.** `ensureGui()` takes an internal system lease, starts the services declared by the image (`environment-images` registers them) in order through the launcher resolved for the lease connection, and waits each service's `settleMs`. An early exit fails the start with `ENVIRONMENT_GUI_FAILED` and ends the others. `guiIdleStopMinutes` without `ensureGui()` or `touchGui()` stops them in reverse order and releases the lease. A service that exits later stops the rest. No built-in launcher exists: the plugin that mounts the remote helper registers a resolver, otherwise `ensureGui()` fails with `ENVIRONMENT_GUI_UNAVAILABLE`.
+
+**Quota admission.** `lease()` queues by default. A holder with `admission: 'refuse'` fails immediately with `ENVIRONMENT_CAPACITY` whose `capacity` detail names the limit (`running-count`, `total-memory`, `single-environment`, `wait-queue`, or `wait-timeout`), the configured maximum, and current use.
+
+**Metering.** With `metering.enabled`, each running environment is sampled every `intervalSeconds` and on suspend or destroy. The deltas of CPU-seconds and GPU-seconds, plus current disk, go to `ctx.budget.recordEnvironmentUsage()` under the owner's account (resident to resident, project to project, session and human to `global`). The first sample after start charges nothing, and usage since the last sample is lost when the process exits.
+
+**Lifecycle events.** Every change emits the Cordis event `environment/lifecycle` (`suspended`, `resumed`, `destroyed`, `snapshot-created`, `restored`, `restore-refused`, `gui-started`, `gui-stopped`). The service has no Session, so a binding plugin projects them into Session events. A throwing listener is logged and does not fail the operation.
+
 **Connections.** A lease connection is `{ kind: 'host', providers }` or `{ kind: 'remote-helper', transport, connection, close() }`, where `connection` is the `RemoteHelperConnection` of `@moonweaveai/dsh-remote-helper` (`ready`, `ptcLaunch`, `request()`, `connectStream()`, `dispose()`). Calls made after the lease ends fail with `ENVIRONMENT_LEASE_EXPIRED`; end use by releasing the lease.
 
-**Validation and recovery.** Volume names match `[A-Za-z0-9][A-Za-z0-9_.-]*`; mount paths are unique, absolute, and normalized, and avoid `/`, `/opt/cantilune`, and `/run/cantilune-helper`. Image references are `name@sha256:<64 hex>` or `name@sha512:<128 hex>`. At startup a `provisioning` record left by a prior process becomes `failed` with a restart `failureReason`.
+**Validation and recovery.** Volume names match `[A-Za-z0-9][A-Za-z0-9_.-]*`; mount paths are unique, absolute, and normalized, and avoid `/`, `/opt/cantilune`, `/run/cantilune-helper`, `/run/cantilune-egress`, and their ancestor directories (`/opt`, `/run`). Image references are `name@sha256:<64 hex>` or `name@sha512:<128 hex>`. At startup a `provisioning` record left by a prior process becomes `failed` with a restart `failureReason`.
 
 <a id="further-exploration"></a>
 ## Further Exploration
@@ -130,6 +149,9 @@ The facts live in the runtime-context snapshot, after the cached prefix, so a bi
 <a id="known-limitations-and-deferred-work"></a>
 
 - **Isolated runtime providers ship in separate packages.** This package provides the `ctx.environments` service and the built-in `host` provider (`isolation: 'same-world'`); the `ssh` provider ships in `environment-ssh`, and container and VM providers (`environment-docker`, `environment-apple-container`) are separate packages; all register through `registerProvider()`.
+- **Concrete providers lack snapshots.** `environment-docker`, `environment-apple-container`, and `environment-ssh` do not implement the optional `snapshot()` and `restore()` provider operations, so those calls fail with `ENVIRONMENT_UNSUPPORTED_OPERATION` outside the test fake.
+- **No launcher resolver is mounted yet.** `ensureGui()` needs a registered process launcher resolver; the host-side `remote-helper` mount owns it.
+- **Metering loses the tail on exit.** Usage since the last sample is not recorded when the process stops without a suspend or destroy.
 - **No automatic destroy sweeper yet.** `destroyAfterDays` and `guiIdleStopMinutes` are validated and persisted on each environment record; background destroy sweeping and lazy GUI display stop timers belong to the lifecycle controller work package.
 - **Per-Agent provider mounting is not in the `environment-binding` row.** The row registers the leased connection on `ctx.remoteHelper` under `environment:<agentId>` and leaves provider rows (shell, fs, terminal) to deployment composition. Isolating those providers per Agent needs the isolate group in `agent-preset-registry`, which is scheduled as a follow-up package.
 - **Ephemeral destruction belongs to Session end.** `ephemeral` mode provisions a Session-owned environment; destroying it when the Session ends ships with the Session lifecycle work package (S1-9), so the record remains until then.

@@ -563,7 +563,7 @@ const SERVICE_ROLES: ServiceRole[] = [
     title: 'Credential seam',
     mode: 'seam',
     implementations: ['credentials-local'],
-    consumers: ['api-settings-controller', 'llm-cantilune', 'llm-pi-ai'],
+    consumers: ['api-settings-controller', 'llm-cantilune', 'llm-pi-ai', 'experimental-environment-egress'],
     note: 'Configuration carries references to secrets; providers own the values. Consumers resolve per operation, so a rotated credential reaches the very next request; the settings controller exposes value-free views and write-only storage.',
   },
   {
@@ -630,7 +630,7 @@ const SERVICE_ROLES: ServiceRole[] = [
     pkg: 'storage-domain',
     title: 'Domain data facility',
     mode: 'core',
-    consumers: ['workspace'],
+    consumers: ['workspace', 'experimental-environment-egress'],
     note: 'Waits for every configured backend, then publishes the domain form as one lifecycle-bound service for typed durable state.',
   },
   {
@@ -844,8 +844,8 @@ const SERVICE_ROLES: ServiceRole[] = [
     pkg: 'environment',
     title: 'Agent environment lifecycle',
     mode: 'seam',
-    implementations: ['environment-docker', 'environment-ssh'],
-    note: 'Owns environment records, leases, the capacity queue and the built-in same-world host provider; remote providers such as environment-docker and environment-ssh register through ctx.environments.',
+    implementations: ['environment-apple-container', 'environment-docker', 'environment-ssh'],
+    note: 'Owns environment records, leases, the capacity queue and the built-in same-world host provider; isolated and remote providers such as environment-apple-container, environment-docker and environment-ssh register through ctx.environments.',
   },
   {
     key: 'environmentImages',
@@ -853,6 +853,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     title: 'Environment image catalog',
     mode: 'core',
     note: 'Owns the digest-pinned image catalog, SBOM manifest and shared cache plan that environment providers read to resolve env-core, env-gui and env-gpu.',
+  },
+  {
+    key: 'egress',
+    pkg: 'environment-egress',
+    title: 'Environment credential gateway and SNI/DNS egress proxy',
+    mode: 'core',
+    note: 'Owns the Host-side reverse-proxy credential gateway, credentialed git remotes through the gateway, non-intercepting SNI/DNS forward proxy, egress policies, taint switching and audit stream.',
   },
   {
     key: 'ssh',

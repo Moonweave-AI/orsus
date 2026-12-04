@@ -11,7 +11,7 @@ English | [中文](guide.zh.md)
 
 A duty webhook source could be configured with `verified` so that its events carried `verified` trust, and `TriggerEvent.principal` accepted a bare `string` without owner verification. The `verified` webhook option is removed, `TriggerEvent.principal` is now branded `TriggerPrincipalId`, and admission assigns the trust of every trigger event from its source kind and verified identity while letting a producer's claim only lower it:
 
-- `webhook`, `feed`, `channel`, `page`, and unknown kinds are `untrusted`.
+- `webhook`, `feed`, `channel`, `connector`, `page`, and unknown kinds are `untrusted`.
 - `heartbeat`, `schedule`, `space-event`, and `automation` events are capped at `internal` (`verified` lowers to `internal`; `untrusted` stays `untrusted`).
 - `owner` and `chat` items carrying a `TriggerPrincipalId` keep up to their claimed trust (`verified` included) only when active owner verification succeeds through mounted Host services (`spaceRegistry`, `resolveLocalSpaceOwner`, or `org`) or `DutyServiceOptions.isOwnerPrincipal`; otherwise they fail closed to `untrusted`.
 - `chat` items without `principal` that carry `authorResident` for an active, non-archived peer resident are capped at `internal`; all other `chat` items are `untrusted`.

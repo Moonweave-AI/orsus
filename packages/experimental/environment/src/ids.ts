@@ -92,11 +92,29 @@ export const ENVIRONMENT_STATES = [
 /** Durable lifecycle state of an environment. */
 export type EnvironmentState = (typeof ENVIRONMENT_STATES)[number]
 
+/**
+ * Action classes before which the service can snapshot an environment automatically. The list is closed so a
+ * misspelled class in `snapshotBeforeActions` fails at load instead of never firing.
+ */
+export const SNAPSHOT_ACTION_CLASSES = [
+  'environment-widen',
+  'environment-destroy',
+  'egress-widen',
+  'capability-install',
+] as const
+
+/** One action class from {@link SNAPSHOT_ACTION_CLASSES}. */
+export type SnapshotActionClass = (typeof SNAPSHOT_ACTION_CLASSES)[number]
+
 /** Every owner kind that can own an environment. */
 export const ENVIRONMENT_OWNER_KINDS = ['resident', 'session', 'project', 'human'] as const
 
-/** Mount-path prefixes that belong to the helper and its stream sockets inside an environment. */
-const RESERVED_MOUNT_PREFIXES: readonly string[] = ['/opt/cantilune', '/run/cantilune-helper']
+/** Mount-path prefixes that belong to the helper, its stream sockets, and egress sockets inside an environment. */
+const RESERVED_MOUNT_PREFIXES: readonly string[] = [
+  '/opt/cantilune',
+  '/run/cantilune-helper',
+  '/run/cantilune-egress',
+]
 
 /**
  * Pattern of a logical volume name. A leading `/` or `.` is rejected so a name is never
@@ -125,8 +143,8 @@ function hasControlCharacter(value: string): boolean {
  * Explain why a volume mount path is not acceptable.
  * @param mountPath - candidate absolute POSIX path inside the environment.
  * @returns a reason, or `undefined` when the path is absolute, normalized (no `.`, `..`, empty
- * segments, or trailing slash), contains no control characters, is not the root, and is not
- * inside a helper-reserved directory.
+ * segments, or trailing slash), contains no control characters, is not the root, and neither lies
+ * inside nor shadows a reserved directory (`/opt/cantilune`, `/run/cantilune-helper`, `/run/cantilune-egress`).
  */
 export function volumeMountPathProblem(mountPath: string): string | undefined {
   if (!mountPath.startsWith('/')) return 'must be an absolute path starting with \'/\''
@@ -137,6 +155,8 @@ export function volumeMountPathProblem(mountPath: string): string | undefined {
     return 'must be normalized: no empty, \'.\', or \'..\' segments and no trailing slash'
   }
   const reserved = RESERVED_MOUNT_PREFIXES.find(prefix => mountPath === prefix || mountPath.startsWith(`${prefix}/`))
-  if (reserved !== undefined) return `must not be inside the helper-reserved directory ${reserved}`
+  if (reserved !== undefined) return `must not be inside the reserved directory ${reserved}`
+  const shadowed = RESERVED_MOUNT_PREFIXES.find(prefix => prefix.startsWith(`${mountPath}/`))
+  if (shadowed !== undefined) return `must not be an ancestor of the reserved directory ${shadowed}`
   return undefined
 }

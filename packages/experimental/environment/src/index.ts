@@ -5,6 +5,7 @@
  */
 
 import type { Context } from '@moonweaveai/cordis'
+import type {} from '@moonweaveai/dsh-experimental-budget'
 import type {} from '@moonweaveai/dsh-fs'
 import type {} from '@moonweaveai/dsh-sandbox'
 import type {} from '@moonweaveai/dsh-storage-domain'
@@ -15,7 +16,7 @@ import { HostEnvironmentProvider, hydrateProviderRecords } from './host-provider
 import { openEnvironmentDomain } from './schema.ts'
 import { EnvironmentServiceImpl, parseImageRef } from './service.ts'
 import type { EnvironmentService } from './host-types.ts'
-import type { ImageRef } from './ids.ts'
+import { SNAPSHOT_ACTION_CLASSES, type ImageRef, type SnapshotActionClass } from './ids.ts'
 import type { EgressPosture } from './types.ts'
 
 export * from './ids.ts'
@@ -26,10 +27,14 @@ export type * from './host-types.ts'
 export * from './connection-gate.ts'
 export * from './errors.ts'
 export * from './lifecycle-gate.ts'
+export * from './single-flight-open.ts'
 export * from './schema.ts'
 export * from './capacity.ts'
 export * from './host-provider.ts'
 export * from './service.ts'
+export * from './gui.ts'
+export * from './metering.ts'
+export * from './destroy-sweeper.ts'
 
 declare module '@moonweaveai/cordis' {
   interface Context {
@@ -78,6 +83,17 @@ export interface Config {
   defaultGpus: number
   /** Default egress network posture filled by `resolve()` for isolated providers. */
   defaultEgressPosture: EgressPosture
+  /** Action classes that `snapshotBeforeAction()` snapshots before; empty by default. */
+  snapshotBeforeActions: SnapshotActionClass[]
+  /** Minutes a failed destroy of an expired environment waits before the next attempt. */
+  destroyRetryMinutes: number
+  /** Resource metering into `ctx.budget`. */
+  metering: {
+    /** When `true`, CPU seconds, GPU seconds, and disk go to `ctx.budget`; load fails when `ctx.budget` is absent. */
+    enabled: boolean
+    /** Seconds between samples of a running environment. */
+    intervalSeconds: number
+  }
 }
 
 /** Config as written in `cordis.yml`; absent fields receive the defaults of {@link Config}. */
@@ -92,12 +108,18 @@ export const Config: z<ConfigInput, Config> = z.object({
   maxRunningEnvironments: z.number().step(1).min(1).default(8),
   maxTotalMemoryMiB: z.number().step(1).min(1).default(12288),
   leaseWaitSeconds: z.number().step(1).min(1).max(MAX_LEASE_WAIT_SECONDS).default(120),
-  guiIdleStopMinutes: z.number().step(1).min(1).default(10),
+  guiIdleStopMinutes: z.number().step(1).min(1).max(MAX_IDLE_SUSPEND_MINUTES).default(10),
   defaultImage: z.union([z.string().min(1), z.const(undefined)]),
   defaultCpus: z.number().min(0.1).default(2),
   defaultMemoryMiB: z.number().step(1).min(1).default(1024),
   defaultGpus: z.number().step(1).min(0).default(0),
   defaultEgressPosture: z.union([z.const('balanced'), z.const('strict'), z.const('disabled')]).default('balanced'),
+  snapshotBeforeActions: z.array(z.union(SNAPSHOT_ACTION_CLASSES.map(actionClass => z.const(actionClass)))).default([]),
+  destroyRetryMinutes: z.number().step(1).min(1).max(MAX_IDLE_SUSPEND_MINUTES).default(60),
+  metering: z.object({
+    enabled: z.boolean().default(false),
+    intervalSeconds: z.number().step(1).min(1).max(MAX_LEASE_WAIT_SECONDS).default(300),
+  }).default({ enabled: false, intervalSeconds: 300 }),
 })
 
 /** Same-process dependencies accepted by {@link createEnvironmentPlugin}. */
@@ -139,6 +161,9 @@ const KNOWN_CONFIG_KEYS: readonly string[] = [
   'defaultMemoryMiB',
   'defaultGpus',
   'defaultEgressPosture',
+  'snapshotBeforeActions',
+  'destroyRetryMinutes',
+  'metering',
 ]
 
 function validateConfigAtLoad(config: Config): ImageRef | undefined {
@@ -148,6 +173,10 @@ function validateConfigAtLoad(config: Config): ImageRef | undefined {
   }
   validateProviderList(config.providers, 'providers')
   validateProviderList(config.sessionProviders, 'sessionProviders')
+  const unknownMetering = Object.keys(config.metering).find(key => key !== 'enabled' && key !== 'intervalSeconds')
+  if (unknownMetering !== undefined) throw new Error(`environment: unknown config key "metering.${unknownMetering}"`)
+  const repeated = config.snapshotBeforeActions.find((value, index) => config.snapshotBeforeActions.indexOf(value) !== index)
+  if (repeated !== undefined) throw new Error(`environment: "snapshotBeforeActions" contains duplicate class "${repeated}"`)
   const rawDefaultImage: unknown = config.defaultImage
   if (rawDefaultImage === null) {
     throw new Error('environment: `defaultImage` cannot be null; supply a digest-pinned image or omit the key.')
@@ -200,6 +229,10 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
 
 async function start(ctx: Context, config: Config, options: EnvironmentPluginOptions): Promise<void> {
   const defaultImage = validateConfigAtLoad(config)
+  const budget = ctx.get('budget')
+  if (config.metering.enabled && budget === undefined) {
+    throw new Error('environment: `metering.enabled` needs `ctx.budget`; mount the budget plugin before environment or disable metering.')
+  }
   const domain = await openEnvironmentDomain(ctx.storageDomain)
   const service = new EnvironmentServiceImpl(ctx, domain, {
     providers: config.providers,
@@ -215,7 +248,10 @@ async function start(ctx: Context, config: Config, options: EnvironmentPluginOpt
     defaultMemoryMiB: config.defaultMemoryMiB,
     defaultGpus: config.defaultGpus,
     defaultEgressPosture: config.defaultEgressPosture,
-  }, options.clock)
+    snapshotBeforeActions: config.snapshotBeforeActions,
+    destroyRetryMinutes: config.destroyRetryMinutes,
+    meteringIntervalSeconds: config.metering.intervalSeconds,
+  }, options.clock, config.metering.enabled ? { usageSink: budget } : {})
 
   // Everything between opening the domain and registering teardown can fail or find the fiber
   // already disposed; the service timers and the domain reservation must not outlive that.

@@ -49,6 +49,12 @@ interface BoundSpaceController {
   readonly clearActiveSpace: () => void
 }
 
+/** Controller used until the persisted binding opens; it selects no Space. */
+const UNBOUND_CONTROLLER: BoundSpaceController = {
+  setActiveSpace: () => Promise.resolve(undefined),
+  clearActiveSpace: () => {},
+}
+
 /**
  * Mount the protected pages after the local owner can attest one durable Space binding.
  * Supports switching the active bound Space to another authorized Space owned by the current local or account owner.
@@ -62,10 +68,7 @@ async function bindLocalSpace(
   mount: (scope: Context, spaceId: string) => void | Promise<void>,
   clear: (scope: Context) => void,
 ): Promise<BoundSpaceController> {
-  let controller: BoundSpaceController = {
-    setActiveSpace: () => Promise.resolve(undefined),
-    clearActiveSpace: () => {},
-  }
+  let controller = UNBOUND_CONTROLLER
   const scope = ctx.inject(['spaceRegistry', 'connection', 'storageDomain'], async (local) => {
     if (!isLoopbackOnlyHost(local)) throw new Error('Local organization pages require a loopback-only Host.')
     const domain = await local.storageDomain.open(bindingSpec)
@@ -158,10 +161,7 @@ declare module '@moonweaveai/cordis' {
 export async function mountLocalOrganizationSpace(ctx: Context): Promise<void> {
   let bound: string | undefined
   let disposed = false
-  let controller: BoundSpaceController = {
-    setActiveSpace: () => Promise.resolve(undefined),
-    clearActiveSpace: () => {},
-  }
+  let controller = UNBOUND_CONTROLLER
   ctx.provide('organizationPagesSpace')
   const publishPagesSpace = (spaceId: string | undefined): void => {
     if (disposed) return

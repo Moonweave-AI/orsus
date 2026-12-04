@@ -83,16 +83,26 @@ describe('container create document', () => {
     })
   })
 
-  it('applies an egress attachment: variables, hosts, and read-only mounts', () => {
+  it('applies an egress attachment: variables, hosts, mounts, and the relay as the first process', () => {
     const egress: EgressAttachment = {
-      env: { HTTPS_PROXY: 'http://gateway.cantilune.internal:3128' },
-      extraHosts: ['gateway.cantilune.internal:172.30.0.2'],
-      mounts: [{ source: '/run/cantilune/gateway.sock', target: '/run/gateway.sock', readOnly: true }],
+      env: { HTTPS_PROXY: 'http://127.0.0.1:3128' },
+      extraHosts: ['gateway.cantilune.internal:127.0.0.1'],
+      mounts: [{ source: '/run/cantilune/egress/abc', target: '/run/cantilune-egress', readOnly: true }],
+      relays: [
+        { kind: 'tcp', port: 3128, socket: '/run/cantilune-egress/p.sock' },
+        { kind: 'dns', port: 5353, socket: '/run/cantilune-egress/d.sock' },
+      ],
       release: () => Promise.resolve(),
     }
     const body = bodyOf({ egress })
-    expect(body.Env).toEqual(['HTTPS_PROXY=http://gateway.cantilune.internal:3128'])
-    expect(body.HostConfig).toMatchObject({ ExtraHosts: ['gateway.cantilune.internal:172.30.0.2'] })
-    expect(body.HostConfig.Mounts).toContainEqual({ Type: 'bind', Source: '/run/cantilune/gateway.sock', Target: '/run/gateway.sock', ReadOnly: true })
+    expect(body.Env).toEqual(['HTTPS_PROXY=http://127.0.0.1:3128'])
+    expect(body.Cmd).toEqual(['node', '/opt/cantilune/egress-relay.mjs', 'tcp:3128=/run/cantilune-egress/p.sock', 'dns:5353=/run/cantilune-egress/d.sock'])
+    expect(body.HostConfig).toMatchObject({ ExtraHosts: ['gateway.cantilune.internal:127.0.0.1'] })
+    expect(body.HostConfig.Mounts).toContainEqual({ Type: 'bind', Source: '/run/cantilune/egress/abc', Target: '/run/cantilune-egress', ReadOnly: true })
+  })
+
+  it('keeps the image command when there is no egress or no relay to run', () => {
+    expect(bodyOf().Cmd).toBeUndefined()
+    expect(bodyOf({ egress: { env: {}, extraHosts: [], mounts: [], relays: [], release: () => Promise.resolve() } }).Cmd).toBeUndefined()
   })
 })

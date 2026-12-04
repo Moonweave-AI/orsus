@@ -144,6 +144,10 @@ describe('environment lifecycle serialization', () => {
       expect(isValidVolumeName('/work')).toBe(false)
       expect(volumeMountPathProblem('/workspace')).toBeUndefined()
       expect(volumeMountPathProblem('/workspace/')).toContain('normalized')
+      expect(volumeMountPathProblem('/run/cantilune-egress')).toContain('/run/cantilune-egress')
+      expect(volumeMountPathProblem('/run/cantilune-egress/g.sock')).toContain('/run/cantilune-egress')
+      expect(volumeMountPathProblem('/run')).toContain('ancestor')
+      expect(volumeMountPathProblem('/opt')).toContain('ancestor')
 
       await mountService()
       const docker = createFakeProvider({ kind: 'docker' })
@@ -305,6 +309,7 @@ describe('environment lifecycle serialization', () => {
       const snapshot = await ctx.environments.snapshot(env.id, 'base', ACTOR)
       const lease = await ctx.environments.lease(env.id, WORK)
 
+      ctx.on('environment/restore-approval', () => Promise.resolve('allowed-once'))
       await expectEnvError(ctx.environments.restore(env.id, snapshot.id, ACTOR), 'ENVIRONMENT_INVALID_STATE')
       expect(docker.calls.restore).toHaveLength(0)
       await lease.release()
@@ -321,6 +326,7 @@ describe('environment lifecycle serialization', () => {
       const snapshot = await ctx.environments.snapshot(env.id, 'base', ACTOR)
 
       await expectEnvError(ctx.environments.restore(env.id, EnvironmentSnapshotId('snap_missing'), ACTOR), 'ENVIRONMENT_SNAPSHOT_NOT_FOUND')
+      ctx.on('environment/restore-approval', () => Promise.resolve('allowed-once'))
       const restoring = ctx.environments.restore(env.id, snapshot.id, ACTOR)
       await settle()
       const leasing = ctx.environments.lease(env.id, WORK)

@@ -1,7 +1,7 @@
 /* oxlint-disable @stylistic/max-len -- one-line fixtures */
 // @vitest-environment jsdom
 /** Browser entry: registers the panel, the peek, the sidebar entry, the breadcrumbs, and loads the kinds. */
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { apply as applyHost } from '../src/index.ts'
@@ -86,6 +86,50 @@ describe('client entry', () => {
     render(<Icon size={16} />)
     for (const dispose of effects) if (typeof dispose === 'function') (dispose as () => void)()
     applyHost()
+  })
+
+  it('opens model settings through the settings navigation, or the settings panel without it', () => {
+    const base = fakeContext()
+    const openSection = vi.fn()
+    const withNavigation = { ...base.ctx, get: (service: string) => service === 'settingsNavigation' ? { openSection } : base.ctx.get(service) }
+    apply(withNavigation as never)
+    const open = (registered: typeof base.registered) => {
+      (registered[1]!.inject!() as { openModelSettings: () => void }).openModelSettings()
+    }
+    open(base.registered)
+    expect(openSection).toHaveBeenCalledWith('models')
+    expect(base.selectPanel).not.toHaveBeenCalledWith('settings')
+
+    const bare = fakeContext()
+    const withoutSection = { ...bare.ctx, get: (service: string) => service === 'settingsNavigation' ? {} : bare.ctx.get(service) }
+    apply(withoutSection as never)
+    open(bare.registered)
+    expect(bare.selectPanel).toHaveBeenCalledWith('settings')
+  })
+
+  it('runs without a service lookup, reporting no model catalog and falling back to the settings panel', async () => {
+    const { ctx, registered, selectPanel, modelCatalog } = fakeContext()
+    apply({ ...ctx, get: undefined } as never)
+    ;(registered[1]!.inject!() as { openModelSettings: () => void }).openModelSettings()
+    expect(selectPanel).toHaveBeenCalledWith('settings')
+    expect(modelCatalog).not.toHaveBeenCalled()
+  })
+
+  it('offers the sign-in action of the members service on the unauthenticated notice, and ignores it without a lookup', () => {
+    const base = fakeContext(null)
+    const openSignIn = vi.fn()
+    apply({ ...base.ctx, get: (service: string) => service === 'uiSpaceMembers' ? { adoptPage: () => () => undefined, openSignIn } : base.ctx.get(service) } as never)
+    const PageGate = base.registered[1]!.component as () => ReactNode
+    render(<PageGate />)
+    fireEvent.click(screen.getByRole('button'))
+    expect(openSignIn).toHaveBeenCalledOnce()
+    cleanup()
+
+    const bare = fakeContext(null)
+    apply({ ...bare.ctx, get: undefined } as never)
+    const BareGate = bare.registered[1]!.component as () => ReactNode
+    render(<BareGate />)
+    expect(() => { fireEvent.click(screen.getByRole('button')) }).not.toThrow()
   })
 
   it('shows the localized unauthenticated notice on the panel and peek before verification', () => {

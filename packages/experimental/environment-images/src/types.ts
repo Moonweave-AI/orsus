@@ -4,7 +4,7 @@
  */
 
 import type { ImageRef } from '@moonweaveai/dsh-experimental-environment'
-import type { EnvironmentVolumeSpec } from '@moonweaveai/dsh-experimental-environment/types'
+import type { EnvironmentLazyService, EnvironmentVolumeSpec } from '@moonweaveai/dsh-experimental-environment/types'
 
 /** Platforms every image is built for. */
 export const IMAGE_PLATFORMS = ['linux/amd64', 'linux/arm64'] as const
@@ -56,6 +56,8 @@ export interface ImageRecipe {
   readonly helper: { readonly path: string; readonly integrityPath: string }
   /** Tools the smoke test runs. */
   readonly tools: readonly ImageTool[]
+  /** Processes installed but not started: the environment service starts them on first use and stops them when idle, in this order. */
+  readonly lazyServices: readonly EnvironmentLazyService[]
 }
 
 /** One third-party base image pin; a `null` digest means the Lead has not pinned it yet. */
@@ -107,6 +109,8 @@ export interface CatalogEntry {
   readonly recipeDigest: string
   /** UTC build date derived from the recipe's `sourceDateEpoch`. */
   readonly buildDate: string
+  /** On-demand services the image declares, copied from its recipe. */
+  readonly lazyServices: readonly EnvironmentLazyService[]
 }
 
 /** Contents of `images.json`. */
@@ -173,6 +177,12 @@ export interface EnvironmentImageService {
    * @throws EnvironmentError `ENVIRONMENT_INPUT_INVALID` for an unknown image, an unconfigured platform, or a platform the entry lacks.
    */
   resolve(name: ImageName, platform?: ImagePlatform): ResolvedImage
+  /**
+   * List the on-demand services of an image, matched by its multi-architecture or platform reference.
+   * @param image - digest-pinned image reference of an environment.
+   * @returns the services in start order; empty for an image outside the catalog or one that declares none.
+   */
+  lazyServicesOf(image: ImageRef): readonly EnvironmentLazyService[]
   /**
    * List built images.
    * @returns catalog entries ordered by name.

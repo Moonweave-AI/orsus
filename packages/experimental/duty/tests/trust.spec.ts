@@ -43,7 +43,7 @@ const event = (
 })
 
 describe('admission trust by source kind', () => {
-  it.each(['webhook', 'feed', 'channel', 'page'] as const)('labels %s content untrusted whatever the producer claims', (kind) => {
+  it.each(['webhook', 'feed', 'channel', 'connector', 'page'] as const)('labels %s content untrusted whatever the producer claims', (kind) => {
     for (const claimed of ['verified', 'internal', 'untrusted'] as const) {
       expect(admissionTrustFor(kind, claimed, ownerId, { isOwner })).toBe('untrusted')
     }
@@ -105,7 +105,16 @@ describe('admission trust by source kind', () => {
 })
 
 describe('DutyService admission trust verification with SpaceRegistry', () => {
-  async function bootSpaceDutyHost() {
+  interface HostOptions {
+    /** Mount the SpaceRegistry (default) or leave the Host without one. */
+    readonly registry?: boolean
+    /** Space id the resident personas live in; defaults to the provisioned Space A. */
+    readonly personaSpaceId?: string
+    /** Provide extra Host services before the Duty plugin mounts. */
+    readonly prepare?: (ctx: Context, spaces: { readonly a: string; readonly b: string }) => void
+  }
+
+  async function bootSpaceDutyHost(options: HostOptions = {}) {
     const ctx = new Context()
     const clock = createFakeClock(new Date('2026-11-10T10:00:00.000Z'))
     await mountMemoryStorageDomain(ctx)
@@ -118,13 +127,15 @@ describe('DutyService admission trust verification with SpaceRegistry', () => {
       resolveModel: ({ provider = 'fixture', model }) => Promise.resolve({ provider, model }),
       openThread: () => Promise.reject(new Error('Use explicit test triage.')),
     })
-    await ctx.plugin(SpaceRegistry)
-    const spaceA = await ctx.spaceRegistry.createSpace('Space A')
-    const spaceB = await ctx.spaceRegistry.createSpace('Space B')
-    const owner = await ctx.spaceRegistry.provisionLocalOwner(spaceA.id, 'Owner A')
-    const otherOwner = await ctx.spaceRegistry.provisionLocalOwner(spaceB.id, 'Owner B')
+    if (options.registry !== false) await ctx.plugin(SpaceRegistry)
+    const registry = options.registry !== false
+    const spaceA = registry ? await ctx.spaceRegistry.createSpace('Space A') : { id: 'space-a' }
+    const spaceB = registry ? await ctx.spaceRegistry.createSpace('Space B') : { id: 'space-b' }
+    const owner = registry ? await ctx.spaceRegistry.provisionLocalOwner(spaceA.id, 'Owner A') : { principalId: 'owner-a' }
+    const otherOwner = registry ? await ctx.spaceRegistry.provisionLocalOwner(spaceB.id, 'Owner B') : { principalId: 'owner-b' }
     if (owner === undefined || otherOwner === undefined) throw new Error('expected provisioned owners')
-    await ctx.spaceRegistry.setMember(spaceA.id, otherOwner.principalId, 'member')
+    if (registry) await ctx.spaceRegistry.setMember(spaceA.id, otherOwner.principalId, 'member')
+    const personaSpaceId = options.personaSpaceId ?? spaceA.id
 
     const residentId = ResidentId('res-a')
     const peerId = ResidentId('res-peer')
@@ -163,9 +174,9 @@ describe('DutyService admission trust verification with SpaceRegistry', () => {
       kpis: [],
     })
     const residents = new Map<ResidentId, ResidentView>([
-      [residentId, { id: residentId, name: 'Ada', state: 'active', charterRevision: 1, createdAt: 0, charter: charter(residentId, spaceA.id) }],
-      [peerId, { id: peerId, name: 'Bea', state: 'active', charterRevision: 1, createdAt: 0, charter: charter(peerId, spaceA.id) }],
-      [archivedId, { id: archivedId, name: 'Old', state: 'archived', charterRevision: 1, createdAt: 0, charter: charter(archivedId, spaceA.id) }],
+      [residentId, { id: residentId, name: 'Ada', state: 'active', charterRevision: 1, createdAt: 0, charter: charter(residentId, personaSpaceId) }],
+      [peerId, { id: peerId, name: 'Bea', state: 'active', charterRevision: 1, createdAt: 0, charter: charter(peerId, personaSpaceId) }],
+      [archivedId, { id: archivedId, name: 'Old', state: 'archived', charterRevision: 1, createdAt: 0, charter: charter(archivedId, personaSpaceId) }],
     ])
     const followups: UserMessage[] = []
     ctx.provide('residents', {
@@ -183,6 +194,7 @@ describe('DutyService admission trust verification with SpaceRegistry', () => {
       } as Partial<Agent> as Agent),
     } as Partial<ResidentService> as ResidentService)
 
+    options.prepare?.(ctx, { a: spaceA.id, b: spaceB.id })
     await ctx.plugin(createDutyPlugin({ clock }), Config({ triageModel: 'fixture/triage' }))
     ctx.duties.setTriageHandler(candidates => Promise.resolve(candidates.map(({ event: item, dutyId }) => ({
       eventId: item.id, dutyId, act: true,
@@ -260,5 +272,98 @@ describe('DutyService admission trust verification with SpaceRegistry', () => {
     })
     expect(decision.decision).toBe('activated')
     expect(h.followups[0]?.source).toMatchObject({ kind: 'duty-trigger', trust: 'untrusted' })
+  })
+
+  describe('owner lookup from mounted Host services', () => {
+    type Host = Awaited<ReturnType<typeof bootSpaceDutyHost>>
+    let seq = 0
+    const trustFor = async (h: Host, principal: string): Promise<string | undefined> => {
+      const before = h.followups.length
+      await h.ctx.duties.deliver({
+        id: TriggerEventId(`ev-lookup-${++seq}`),
+        kind: 'chat',
+        origin: { source: 'space-chat', ref: 'c1' },
+        trust: 'verified',
+        principal: TriggerPrincipalId(principal),
+        dedupeKey: `lookup-${seq}`,
+        occurredAt: h.clock.now(),
+        payload: [{ type: 'text', text: 'hello' }],
+        targets: [h.residentId],
+      })
+      const source = h.followups[before]?.source
+      return source?.kind === 'duty-trigger' ? source.trust : undefined
+    }
+    const provide = (ctx: Context, name: string, value: unknown): void => { ctx.provide(name as never, value as never) }
+
+    it('refuses owners of archived or deleted Spaces and principals that are not human', async () => {
+      const h = await bootSpaceDutyHost()
+      expect(await trustFor(h, h.ownerPrincipal)).toBe('verified')
+      expect(await trustFor(h, 'unregistered-principal')).toBe('untrusted')
+      await h.ctx.spaceRegistry.setArchived(h.spaceA.id, true)
+      expect(await trustFor(h, h.ownerPrincipal)).toBe('untrusted')
+      await h.ctx.spaceRegistry.setArchived(h.spaceA.id, false)
+      await h.ctx.spaceRegistry.setDeleted(h.spaceA.id, true)
+      expect(await trustFor(h, h.ownerPrincipal)).toBe('untrusted')
+    })
+
+    it('accepts an owner of the organization pages Space alongside the persona Space', async () => {
+      const h = await bootSpaceDutyHost({ prepare: (ctx, spaces) => { provide(ctx, 'organizationPagesSpace', spaces.b) } })
+      expect(await trustFor(h, h.nonOwnerPrincipal)).toBe('verified')
+      expect(await trustFor(h, h.ownerPrincipal)).toBe('verified')
+    })
+
+    it('verifies against the organization pages Space when the persona Space is unknown', async () => {
+      const h = await bootSpaceDutyHost({
+        personaSpaceId: 'missing-space',
+        prepare: (ctx, spaces) => { provide(ctx, 'organizationPagesSpace', spaces.b) },
+      })
+      expect(await trustFor(h, h.nonOwnerPrincipal)).toBe('verified')
+      expect(await trustFor(h, h.ownerPrincipal)).toBe('untrusted')
+    })
+
+    it('ignores a blank organization pages Space setting', async () => {
+      const h = await bootSpaceDutyHost({ prepare: (ctx) => { provide(ctx, 'organizationPagesSpace', '  ') } })
+      expect(await trustFor(h, h.nonOwnerPrincipal)).toBe('untrusted')
+    })
+
+    it('falls through the lookups when no registry Space matches and the resolver has no owner', async () => {
+      const h = await bootSpaceDutyHost({
+        personaSpaceId: 'missing-space',
+        prepare: (ctx) => {
+          provide(ctx, 'resolveLocalSpaceOwner', () => undefined)
+          provide(ctx, 'org', { isOwner: (principal: string) => principal === 'org-owner' })
+        },
+      })
+      expect(await trustFor(h, 'org-owner')).toBe('verified')
+      expect(await trustFor(h, h.ownerPrincipal)).toBe('untrusted')
+    })
+
+    it('uses the local Space owner resolver when no registry Space matches', async () => {
+      const h = await bootSpaceDutyHost({
+        registry: false,
+        prepare: (ctx) => {
+          provide(ctx, 'resolveLocalSpaceOwner', (spaceId?: string) => (spaceId === 'space-a' ? { spaceId, principalId: 'owner-a' } : undefined))
+        },
+      })
+      expect(await trustFor(h, 'owner-a')).toBe('verified')
+      expect(await trustFor(h, 'owner-b')).toBe('untrusted')
+    })
+
+    it('falls back to the organization owner check and fails closed when it throws', async () => {
+      const lookup = { isOwner: (principal: string) => principal === 'owner-a' }
+      const h = await bootSpaceDutyHost({ registry: false, prepare: (ctx) => { provide(ctx, 'org', lookup) } })
+      expect(await trustFor(h, 'owner-a')).toBe('verified')
+      expect(await trustFor(h, 'owner-b')).toBe('untrusted')
+      const closed = await bootSpaceDutyHost({
+        registry: false,
+        prepare: (ctx) => { provide(ctx, 'org', { isOwner: () => { throw new Error('registry closed') } }) },
+      })
+      expect(await trustFor(closed, 'owner-a')).toBe('untrusted')
+    })
+
+    it('fails closed without any owner lookup service', async () => {
+      const h = await bootSpaceDutyHost({ registry: false })
+      expect(await trustFor(h, 'owner-a')).toBe('untrusted')
+    })
   })
 })

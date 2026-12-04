@@ -1,4 +1,4 @@
-import { chmod, stat } from 'node:fs/promises'
+import { chmod, mkdir, stat, symlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
@@ -6,7 +6,10 @@ import { EnvironmentId, ImageRef, type RemoteHelperConnection } from '@moonweave
 import { SSH_PROTOCOL_VERSION } from '@moonweaveai/dsh-remote-helper'
 import {
   DockerEnvironmentProvider,
+  prepareSocketDirectory,
   type ConfigInput,
+  type EgressMount,
+  type EgressRelay,
   type EgressRequest,
   type EgressSeam,
   type HelperClientFactory,
@@ -38,7 +41,20 @@ function build(options: Built = {}): DockerEnvironmentProvider {
   })
 }
 
-function fakeEgress(): { seam: EgressSeam; attaches: EgressRequest[]; releases: { count: number; fails: boolean } } {
+interface FakeEgress {
+  readonly seam: EgressSeam
+  readonly attaches: EgressRequest[]
+  readonly releases: { count: number; fails: boolean }
+}
+
+interface FakeEgressOverrides {
+  env?: Record<string, string>
+  mounts?: EgressMount[]
+  relays?: EgressRelay[]
+  fails?: () => Error | undefined
+}
+
+function fakeEgress(overrides: FakeEgressOverrides = {}): FakeEgress {
   const attaches: EgressRequest[] = []
   const releases = { count: 0, fails: false }
   return {
@@ -47,10 +63,16 @@ function fakeEgress(): { seam: EgressSeam; attaches: EgressRequest[]; releases: 
     seam: {
       attach: (request) => {
         attaches.push(request)
+        const failure = overrides.fails?.()
+        if (failure !== undefined) return Promise.reject(failure)
         return Promise.resolve({
-          env: { HTTPS_PROXY: 'http://gateway.cantilune.internal:3128' },
-          extraHosts: ['gateway.cantilune.internal:10.0.0.2'],
-          mounts: [],
+          env: overrides.env ?? { HTTPS_PROXY: 'http://127.0.0.1:3128' },
+          extraHosts: ['gateway.cantilune.internal:127.0.0.1'],
+          mounts: overrides.mounts ?? [{ source: '/host/egress/abc', target: '/run/cantilune-egress', readOnly: true }],
+          relays: overrides.relays ?? [
+            { kind: 'tcp', port: 3128, socket: '/run/cantilune-egress/p.sock' },
+            { kind: 'dns', port: 5353, socket: '/run/cantilune-egress/d.sock' },
+          ],
           release: () => {
             releases.count++
             return releases.fails ? Promise.reject(new Error('detach failed')) : Promise.resolve()
@@ -208,12 +230,32 @@ describe('create', () => {
     expect(engine.networks.size).toBe(1)
   })
 
-  it('fails when the socket root is shared with other users and creates no engine objects', async () => {
+  it('fails when the socket root is shared, a symlink, or owned by another uid, or when the environment directory is a symlink', async () => {
     await chmod(root, 0o755)
     const error = await expectCode(provider.create(specFor(), ENV_ID), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
     expect(error.message).toContain('`socketRoot`')
     expect(error.message).not.toContain('/tmp')
     expect(engine.networks.size).toBe(0)
+
+    await chmod(root, 0o700)
+    const target = join(root, 'target-dir')
+    await mkdir(target, { mode: 0o700 })
+    const linkRoot = join(root, 'link-root')
+    await symlink(target, linkRoot)
+    await expectCode(prepareSocketDirectory(linkRoot, ENV_ID), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+
+    const victim = join(root, 'victim-dir')
+    await mkdir(victim, { mode: 0o700 })
+    await symlink(victim, join(root, ENV_ID))
+    await expectCode(prepareSocketDirectory(root, ENV_ID), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+    // Target directory permissions must remain untouched when the per-environment path is a symlink.
+    expect((await stat(victim)).mode & 0o777).toBe(0o700)
+
+    const myUid = process.geteuid?.() ?? 1000
+    await expectCode(prepareSocketDirectory(root, EnvironmentId('env_uid_root'), myUid + 1), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+    const envDir = join(root, 'env_uid_child')
+    await mkdir(envDir, { mode: 0o700 })
+    await expectCode(prepareSocketDirectory(root, EnvironmentId('env_uid_child'), myUid + 1), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
   })
 
   it('creates the socket root when it does not exist', async () => {
@@ -227,9 +269,44 @@ describe('create', () => {
     const egress = fakeEgress()
     const gated = build({ egress: egress.seam })
     await gated.create(specFor({ network: { posture: 'strict' } }), ENV_ID)
-    expect(egress.attaches).toEqual([{ environmentId: ENV_ID, networkName: 'cantilune-net-env_1', policy: { posture: 'strict' } }])
-    expect(engine.containers.get(NAME)?.body).toMatchObject({ Env: ['HTTPS_PROXY=http://gateway.cantilune.internal:3128'] })
+    expect(egress.attaches).toEqual([
+      { environmentId: ENV_ID, networkName: 'cantilune-net-env_1', policy: { posture: 'strict' } },
+    ])
+    const body = engine.containers.get(NAME)?.body
+    expect(body).toMatchObject({
+      Env: ['HTTPS_PROXY=http://127.0.0.1:3128'],
+      Cmd: ['node', '/opt/cantilune/egress-relay.mjs', 'tcp:3128=/run/cantilune-egress/p.sock', 'dns:5353=/run/cantilune-egress/d.sock'],
+    })
+    expect(body?.HostConfig).toMatchObject({
+      Mounts: [{ Type: 'volume' }, { Type: 'bind', Target: '/run/cantilune-helper' }, { Type: 'bind', Source: '/host/egress/abc', Target: '/run/cantilune-egress', ReadOnly: true }],
+    })
     expect(egress.releases.count).toBe(0)
+    expect(engine.requests.some(request => request.method === 'GET' && request.path === '/networks/cantilune-net-env_1')).toBe(false)
+  })
+
+  it('fails before creating any object when the posture needs egress and no gateway is available', async () => {
+    const error = await expectCode(provider.create(specFor({ network: { posture: 'balanced' } }), ENV_ID), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+    expect(error.message).toContain("posture 'balanced'")
+    expect(engine.requests).toEqual([])
+    expect((await stat(root)).isDirectory()).toBe(true)
+    await expect(stat(join(root, 'env_1'))).rejects.toThrow()
+  })
+
+  it('reads a gateway supplied as a function at every attachment', async () => {
+    const egress = fakeEgress()
+    let current: EgressSeam | undefined = egress.seam
+    const gated = new DockerEnvironmentProvider({
+      spec: dockerSpec(engine.socketPath, root),
+      helpers: helpers.factory,
+      egress: () => current,
+      platform: 'linux',
+    })
+    await gated.create(specFor({ network: { posture: 'strict' } }), ENV_ID)
+    expect(egress.attaches).toHaveLength(1)
+    current = undefined
+    await expectCode(gated.create(specFor({ network: { posture: 'strict' } }), EnvironmentId('env_2')), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+    await gated.create(specFor(), EnvironmentId('env_3'))
+    expect(egress.attaches).toHaveLength(1)
   })
 
   it('releases the egress attachment when the container cannot be created', async () => {
@@ -493,6 +570,12 @@ describe('reconfigure', () => {
     expect(egress.attaches).toHaveLength(2)
   })
 
+  it('refuses a posture that needs egress without a gateway before removing the old container', async () => {
+    const instanceId = await created()
+    await expectCode(provider.reconfigure(instanceId, specFor({ network: { posture: 'strict' } })), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+    expect(engine.containers.has(NAME)).toBe(true)
+  })
+
   it('refuses a running instance and an unknown one', async () => {
     const instanceId = await running()
     await expectCode(provider.reconfigure(instanceId, specFor()), 'ENVIRONMENT_INVALID_STATE')
@@ -535,8 +618,11 @@ describe('remove', () => {
   })
 
   it('cleans up an instance it does not track and ignores names made under another prefix', async () => {
+    // Retry remove() on an untracked container after a transient container-delete failure.
     await created()
     const stranger = build()
+    engine.rules.push({ match: request => request.method === 'DELETE' && request.path.startsWith('/containers/'), status: 500, once: true })
+    await expectCode(stranger.remove(NAME, false), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
     await stranger.remove(NAME, false)
     expect(engine.containers.size + engine.networks.size + engine.volumes.size).toBe(0)
     const before = engine.requests.length
@@ -614,10 +700,235 @@ describe('inventory and teardown', () => {
     expect(egress.releases.count).toBe(2)
   })
 
-  it('tracks a hydrated instance without any engine call', async () => {
+  it('tracks a hydrated instance with network posture disabled without any engine call', async () => {
     const before = engine.requests.length
     provider.hydrate(NAME, ENV_ID, specFor(), false)
     expect(engine.requests.length).toBe(before)
     await expectCode(provider.start(NAME), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+  })
+
+  describe('egress after a restart', () => {
+    const strict = (): ReturnType<typeof specFor> => specFor({ network: { posture: 'strict' } })
+
+    async function persisted(egress: FakeEgress): Promise<DockerEnvironmentProvider> {
+      const previous = build({ egress: egress.seam })
+      await previous.create(strict(), ENV_ID)
+      await previous.start(NAME)
+      return build({ egress: egress.seam })
+    }
+
+    it('re-attaches egress for a hydrated environment before its container starts and again after the provider is released', async () => {
+      const egress = fakeEgress()
+      const restarted = await persisted(egress)
+      restarted.hydrate(NAME, ENV_ID, strict(), true)
+      await vi.waitFor(() => { expect(egress.attaches).toHaveLength(2) })
+      expect(egress.attaches[1]).toEqual({ environmentId: ENV_ID, networkName: 'cantilune-net-env_1', policy: { posture: 'strict' } })
+      await restarted.connect(NAME)
+      expect(engine.containers.get(NAME)?.running).toBe(true)
+      expect(egress.attaches).toHaveLength(2)
+      await restarted.dispose()
+      expect(egress.releases.count).toBe(1)
+    })
+
+    it('waits for a re-attachment in flight and releases it when the provider is released first', async () => {
+      const egress = fakeEgress()
+      const restarted = await persisted(egress)
+      restarted.hydrate(NAME, ENV_ID, strict(), true)
+      await restarted.dispose()
+      expect(egress.attaches).toHaveLength(2)
+      expect(egress.releases.count).toBe(1)
+    })
+
+    it('releases an attachment that completes after the provider was released', async () => {
+      let finish!: () => void
+      const gate = new Promise<void>((resolve) => { finish = resolve })
+      const egress = fakeEgress()
+      const slow: EgressSeam = { attach: async (request, signal) => { await gate; return egress.seam.attach(request, signal) } }
+      const restarted = build({ egress: slow })
+      restarted.hydrate(NAME, ENV_ID, strict(), true)
+      const released = restarted.dispose()
+      finish()
+      await released
+      expect(egress.releases.count).toBe(1)
+    })
+
+    it('stops the container, reports why on connect, and retries the attachment on start when the re-attachment fails', async () => {
+      let fail = true
+      const egress = fakeEgress({ fails: () => (fail ? new Error('egress down') : undefined) })
+      const previous = build({ egress: fakeEgress().seam })
+      await previous.create(strict(), ENV_ID)
+      await previous.start(NAME)
+      const restarted = build({ egress: egress.seam })
+      restarted.hydrate(NAME, ENV_ID, strict(), true)
+      await vi.waitFor(() => { expect(engine.containers.get(NAME)?.running).toBe(false) })
+      const error = await expectCode(restarted.connect(NAME), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+      expect(error.message).toContain('egress could not be re-attached')
+      expect((error.cause as Error).message).toBe('egress down')
+      fail = false
+      await restarted.start(NAME)
+      expect(engine.containers.get(NAME)?.running).toBe(true)
+      await restarted.connect(NAME)
+      await restarted.dispose()
+    })
+
+    it('does not stop running containers when egress has not mounted yet, attaches once available or lazily, and fails loud if absent on use', async () => {
+      const previous = build({ egress: fakeEgress().seam })
+      await previous.create(strict(), ENV_ID)
+      await previous.start(NAME)
+
+      // Egress is not mounted yet at hydrate time: container stays running and is not stopped.
+      const egressSlot: { current: EgressSeam | undefined } = { current: undefined }
+      const restarted = new DockerEnvironmentProvider({
+        spec: dockerSpec(engine.socketPath, root),
+        helpers: helpers.factory,
+        egress: () => egressSlot.current,
+        platform: 'linux',
+      })
+      restarted.hydrate(NAME, ENV_ID, strict(), true)
+      expect(engine.containers.get(NAME)?.running).toBe(true)
+      // Calling reattachPendingEgress before egress mounts is a no-op.
+      restarted.reattachPendingEgress()
+
+      // Calling connect() or start() while egress is truly absent fails loud with ENVIRONMENT_PROVIDER_UNAVAILABLE.
+      await expectCode(restarted.connect(NAME), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+      await expectCode(restarted.start(NAME), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+
+      // Once egress mounts, reattachPendingEgress() attaches and connect() succeeds.
+      const later = fakeEgress()
+      egressSlot.current = later.seam
+      restarted.reattachPendingEgress()
+      await vi.waitFor(() => { expect(later.attaches).toHaveLength(1) })
+      // Calling reattachPendingEgress again skips already-attached instances.
+      restarted.reattachPendingEgress()
+      expect(later.attaches).toHaveLength(1)
+      await restarted.connect(NAME)
+      expect(engine.containers.get(NAME)?.running).toBe(true)
+      await restarted.dispose()
+      restarted.reattachPendingEgress()
+      expect(later.releases.count).toBe(1)
+    })
+
+    it('awaits and releases a pending re-attachment in remove(), reconfigure(), and stop() without leaking listeners', async () => {
+      // 1. remove() racing an in-flight reattach that resolves late releases the attachment instead of leaking it.
+      const previous = build({ egress: fakeEgress().seam })
+      await previous.create(strict(), ENV_ID)
+      await previous.start(NAME)
+
+      let finishRemoveGate!: () => void
+      const removeGate = new Promise<void>((resolve) => { finishRemoveGate = resolve })
+      const removeEgress = fakeEgress()
+      const slowRemove: EgressSeam = { attach: async (request) => { await removeGate; return removeEgress.seam.attach(request) } }
+      const p1 = build({ egress: slowRemove })
+      p1.hydrate(NAME, ENV_ID, strict(), true)
+      const removing = p1.remove(NAME, false)
+      finishRemoveGate()
+      await removing
+      expect(removeEgress.attaches).toHaveLength(1)
+      expect(removeEgress.releases.count).toBe(1)
+
+      // 2. stop() racing an in-flight reattach aborts and releases the late attachment.
+      const p2Seed = build({ egress: fakeEgress().seam })
+      await p2Seed.create(strict(), ENV_ID)
+      await p2Seed.start(NAME)
+      let finishStopGate!: () => void
+      const stopGate = new Promise<void>((resolve) => { finishStopGate = resolve })
+      const stopEgress = fakeEgress()
+      const slowStop: EgressSeam = { attach: async (request) => { await stopGate; return stopEgress.seam.attach(request) } }
+      const p2 = build({ egress: slowStop })
+      p2.hydrate(NAME, ENV_ID, strict(), true)
+      const stopping = p2.stop(NAME)
+      finishStopGate()
+      await stopping
+      expect(stopEgress.releases.count).toBe(1)
+
+      // 3. reconfigure() racing an in-flight reattach cancels and releases the old attachment before recreating.
+      let finishReconfigGate!: () => void
+      const reconfigGate = new Promise<void>((resolve) => { finishReconfigGate = resolve })
+      const reconfigEgress = fakeEgress()
+      let gatedOnce = true
+      const slowReconfig: EgressSeam = {
+        attach: async (request) => {
+          if (gatedOnce) {
+            gatedOnce = false
+            await reconfigGate
+          }
+          return reconfigEgress.seam.attach(request)
+        },
+      }
+      const p3 = build({ egress: slowReconfig })
+      p3.hydrate(NAME, ENV_ID, strict(), false)
+      const reconfiguring = p3.reconfigure(NAME, strict())
+      finishReconfigGate()
+      await reconfiguring
+      // The aborted reattach attachment was released, and only the fresh reconfigure attachment remains active.
+      expect(reconfigEgress.attaches).toHaveLength(2)
+      expect(reconfigEgress.releases.count).toBe(1)
+      await p3.dispose()
+      expect(reconfigEgress.releases.count).toBe(2)
+
+      // 4. start() without a signal racing remove() releases the late attachment without leaking.
+      let finishStartGate!: () => void
+      const startGate = new Promise<void>((resolve) => { finishStartGate = resolve })
+      const startEgress = fakeEgress()
+      const startSlot: { current: EgressSeam | undefined } = { current: undefined }
+      const p4 = new DockerEnvironmentProvider({
+        spec: dockerSpec(engine.socketPath, root),
+        helpers: helpers.factory,
+        egress: () => startSlot.current,
+        platform: 'linux',
+      })
+      p4.hydrate(NAME, ENV_ID, strict(), false)
+      startSlot.current = { attach: async (request) => { await startGate; return startEgress.seam.attach(request) } }
+      const starting = p4.start(NAME)
+      const removingLate = p4.remove(NAME, false)
+      finishStartGate()
+      await expect(starting).rejects.toThrow()
+      await removingLate
+      expect(startEgress.releases.count).toBe(1)
+    })
+
+    it('restores instance.running when connect() recovers after a failed re-attachment so later connects succeed', async () => {
+      const previous = build({ egress: fakeEgress().seam })
+      await previous.create(strict(), ENV_ID)
+      await previous.start(NAME)
+
+      let failFirst = true
+      let releaseFirst!: () => void
+      const firstGate = new Promise<void>((resolve) => { releaseFirst = resolve })
+      const egress = fakeEgress()
+      const flaky: EgressSeam = {
+        attach: async (request) => {
+          if (failFirst) {
+            failFirst = false
+            await firstGate
+            throw new Error('transient egress failure')
+          }
+          return egress.seam.attach(request)
+        },
+      }
+      const restarted = build({ egress: flaky })
+      restarted.hydrate(NAME, ENV_ID, strict(), true)
+      // Enter connect() while reattach is still pending so ensureContainerRunning awaits reattach and recovers.
+      const firstConnect = restarted.connect(NAME)
+      releaseFirst()
+      const conn1 = await firstConnect
+      await conn1.close()
+      // Second connect() must succeed because ensureContainerRunning restored instance.running = true.
+      const conn2 = await restarted.connect(NAME)
+      await conn2.close()
+      await restarted.dispose()
+    })
+
+    it('still reports the failure when the container cannot be stopped after a failed re-attachment', async () => {
+      const previous = build({ egress: fakeEgress().seam })
+      await previous.create(strict(), ENV_ID)
+      await previous.start(NAME)
+      engine.rules.push({ match: request => request.path.endsWith('/stop'), status: 500 })
+      const failing = fakeEgress({ fails: () => new Error('egress down') })
+      const restarted = build({ egress: failing.seam })
+      restarted.hydrate(NAME, ENV_ID, strict(), true)
+      await vi.waitFor(() => { expect(engine.requests.some(request => request.path.endsWith('/stop'))).toBe(true) })
+      await expectCode(restarted.connect(NAME), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+    })
   })
 })

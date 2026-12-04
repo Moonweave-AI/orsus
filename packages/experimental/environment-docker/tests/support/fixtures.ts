@@ -29,7 +29,7 @@ export function specFor(overrides: Partial<EnvironmentSpec> = {}): EnvironmentSp
     isolation: 'container',
     image: IMAGE,
     volumes: [{ name: 'workspace', mountPath: '/workspace', readOnly: false }],
-    network: { posture: 'balanced' },
+    network: { posture: 'disabled' },
     resources: { cpus: 2, memoryMiB: 1024, gpus: 0 },
     idleSuspendMinutes: 5,
     destroyAfterDays: 30,

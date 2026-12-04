@@ -237,16 +237,12 @@ export function OverviewLauncher(props: OverviewLauncherProps): ReactNode {
     })
   }
 
-  const renderTabFocusRow = (tabId: TabId, icon: ReactNode, label: string) => (
+  const renderTabFocusRow = (entry: SidebarRightOpenTab, icon: ReactNode, label: string) => (
     <button
-      key={tabId}
+      key={entry.tabId}
       type="button"
       className={css.overviewRow}
-      onClick={() => {
-        if (activeSessionId !== undefined) {
-          runAndClose(() => { focusTab(activeSessionId, tabId) })
-        }
-      }}
+      onClick={() => { runAndClose(() => { focusTab(entry.sessionId, entry.tabId) }) }}
     >
       {icon}
       <span className={css.overviewRowLabel}>{label}</span>
@@ -363,7 +359,7 @@ export function OverviewLauncher(props: OverviewLauncherProps): ReactNode {
           </div>
           {sideChatTabs.length > 0
             ? sideChatTabs.slice(0, 4).map((entry, idx) => renderTabFocusRow(
-              entry.tabId,
+              entry,
               <MessageSquarePlus size={14} className={css.overviewRowIcon} aria-hidden="true" />,
               `${t('tab.sideChat')} #${idx + 1}`,
             ))
@@ -388,7 +384,7 @@ export function OverviewLauncher(props: OverviewLauncherProps): ReactNode {
             <span className={css.overviewCountPill}>{backgroundTaskCount}</span>
           </div>
           {terminalTabs.slice(0, 2).map((entry, idx) => renderTabFocusRow(
-            entry.tabId,
+            entry,
             <Terminal size={14} className={css.overviewRowIcon} aria-hidden="true" />,
             `${t('guide.task.terminal')} #${idx + 1}`,
           ))}

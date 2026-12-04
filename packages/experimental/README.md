@@ -86,9 +86,12 @@ Promotion requires a named product role, documented public behavior and limitati
 | [`memory-sqlite`](memory-sqlite/README.md) | SQLite provider for `ctx.memory`: valid-time facts, FTS5 recall, nightly consolidation, optional vector index | `ctx.memory` |
 | [`duty`](duty/README.md) | Duty admission pipeline, trigger sources, quiet hours gating, and admission ledger | `ctx.duties` |
 | [`environment`](environment/README.md) | Persistent, isolated agent environments, host provider, reference-counted leases, and host capacity limits | `ctx.environments` |
+| [`environment-apple-container`](environment-apple-container/README.md) | Apple container VM-per-container environment provider on macOS 26+ Apple silicon over vsock or exec-stdio | — |
 | [`environment-ssh`](environment-ssh/README.md) | SSH aliases bound as persistent remote environments over the existing SSH helper | — |
 | [`environment-docker`](environment-docker/README.md) | Docker-compatible Engine API provider running rootless, non-privileged containers on per-environment internal networks | — |
+| [`environment-egress`](environment-egress/README.md) | Credential reverse-proxy gateway, credentialed git remotes through the gateway, SNI/DNS forward proxy, egress policy, and audit stream for isolated environments | `ctx.egress` |
 | [`environment-images`](environment-images/README.md) | Multi-architecture env-core, env-gui, and env-gpu image recipes, digest-pinned catalog, SBOM manifest, and shared cache plan | `ctx.environmentImages` |
+| [`render`](render/README.md) | Renders mermaid, graphviz, d2, vega-lite, wavedrom, svg, html, latex, pdf-page, excalidraw, matplotlib, and plotly in the Session's environment to PNG or SVG attachments with located syntax errors | `ctx.render` |
 | [`agent-bus`](agent-bus/README.md) | Envelopes, threads, hop and budget limits, and delivery between residents, circles, and humans | `ctx.agentBus` |
 | [`space-chat`](space-chat/README.md) | Chat channels, resident chat delivery, bus projection, and card actions that write back to the bus | `ctx.spaceChat` |
 | [`tool-agent-bus`](tool-agent-bus/README.md) | Model tools to send, read, and list agent-bus threads | registers tools on `ctx.tools`; consumes `ctx.agentBus` |

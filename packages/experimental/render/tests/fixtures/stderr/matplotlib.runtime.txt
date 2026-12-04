@@ -1,0 +1,4 @@
+Traceback (most recent call last):
+  File "/work/.cantilune/render/matplotlib-ef56ab12cd34.py", line 3, in <module>
+    print(missing_values)
+NameError: name 'missing_values' is not defined

@@ -10,16 +10,19 @@ import { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import { resolveDshHome } from '@moonweaveai/dsh-home-paths'
 import {
-  FactId, MemoryError, MemoryService, TRUST_LEVELS, formatActor, isTrustAtLeast, resolveRecallQuery, scoreFact, selectRecall,
-  type ConsolidationReport, type ConsolidationWindow, type MemoryActor, type MemoryEpisode,
-  type MemoryExtraction, type MemoryExtractionReceipt, type MemoryFact, type MemoryItem,
-  type MemoryPage, type MemoryPageRequest, type MemoryWrite, type RecallQuery, type RecallSpec, type ResidentId,
+  FactId, MemoryError, MemoryService, NotesSnapshotId, ProcedureId, TRUST_LEVELS, conflictingGroups, formatActor, isTrustAtLeast,
+  packBundle, resolveCompile, resolveRecallQuery, scoreFact, selectEpisodes, selectRecall,
+  type CompileOptions, type CompileQuery, type CompileSpec, type ConsolidationReport, type ConsolidationWindow, type MaintenanceReport,
+  type MaintenanceRequest, type MemoryActor, type MemoryBundle, type MemoryEpisode, type MemoryEpisodeItem,
+  type MemoryExtraction, type MemoryExtractionReceipt, type MemoryFact, type MemoryItem, type MemoryNotes,
+  type MemoryPage, type MemoryPageRequest, type MemoryProcedure, type MemoryWrite, type NotesReceipt, type NotesWrite,
+  type ProcedureOutcome, type ProcedureQuery, type ProcedureWrite, type RecallQuery, type RecallSpec, type ResidentId,
 } from '@moonweaveai/dsh-experimental-memory'
 import { consolidationJob } from './consolidation-job.ts'
 import { consolidateSummary, type ConsolidationSummaryConfig } from './consolidation-summary.ts'
 import { MemorySqliteError } from './errors.ts'
 import { openMemoryDatabase, type JournalMode } from './schema.ts'
-import { blendRelevance, entityKey, ftsQuery, recencyScore, unitVector } from './search.ts'
+import { blendRelevance, conflictKey, entityKey, ftsQuery, recencyScore, unitVector } from './search.ts'
 import { ConsolidationSchedule, nextOccurrence, systemClock, type CronRule, type MemoryClock } from './schedule.ts'
 import { MemoryStore, type DecayPolicy, type RecallPlan, type StoredVector } from './store.ts'
 
@@ -38,6 +41,16 @@ export const DEFAULT_MEMORY_PATH = 'memory/memory.sqlite'
 export const DEFAULT_UNTRUSTED_RECALL_WEIGHT = 0.3
 /** Default `consolidationCron`: every day at 03:00. */
 export const DEFAULT_CONSOLIDATION_CRON = '0 3 * * *'
+/** Default `charsPerToken` of the compile budget estimate. */
+export const DEFAULT_CHARS_PER_TOKEN = 4
+/** Default `maxNotesChars`. */
+export const DEFAULT_MAX_NOTES_CHARS = 65_536
+
+/**
+ * Who runs idle-time consolidation: the provider's own cron job (`nightly`) or a scheduler that calls
+ * `MemoryService.maintain` (`external`, which starts no job).
+ */
+export type ConsolidationMode = 'nightly' | 'external'
 
 const MS_PER_DAY = 86_400_000
 
@@ -85,10 +98,19 @@ export interface Config {
   journalMode?: JournalMode
   /** Factor in [0, 1] applied to the score of `untrusted` facts at recall. Defaults to 0.3. */
   untrustedRecallWeight?: number
+  /**
+   * `nightly` runs the cron job below; `external` starts no job and leaves consolidation to callers of `maintain`, such
+   * as a heartbeat. Defaults to `nightly`.
+   */
+  consolidationMode?: ConsolidationMode
   /** Five-field cron rule for the nightly consolidation of every resident. Defaults to `0 3 * * *`. */
   consolidationCron?: string
   /** IANA time zone that `consolidationCron` is evaluated in. Defaults to `UTC`. */
   consolidationTimeZone?: string
+  /** Characters per estimated token when `compile` measures statements and summaries against its budget. Defaults to 4. */
+  charsPerToken?: number
+  /** Longest notes snapshot, in UTF-16 code units. Defaults to 65536. */
+  maxNotesChars?: number
   /** Maximum candidates each of the text and vector indexes contributes to one recall. Defaults to 200. */
   candidateLimit?: number
   /** Age in days at which the recency term of the recall blend halves. Defaults to 30. */
@@ -111,7 +133,10 @@ interface ResolvedConfig {
   readonly location: string
   readonly journalMode: JournalMode
   readonly untrustedRecallWeight: number
+  readonly mode: ConsolidationMode
   readonly cron: CronRule
+  readonly charsPerToken: number
+  readonly maxNotesChars: number
   readonly candidateLimit: number
   readonly recencyHalfLifeDays: number
   readonly decay: DecayPolicy
@@ -126,6 +151,9 @@ function resolveConfig(config: Config): ResolvedConfig {
     location: path === ':memory:' || isAbsolute(path) ? path : join(resolveDshHome(config.dshHome), path),
     journalMode: config.journalMode ?? 'wal',
     untrustedRecallWeight: config.untrustedRecallWeight ?? DEFAULT_UNTRUSTED_RECALL_WEIGHT,
+    mode: config.consolidationMode ?? 'nightly',
+    charsPerToken: config.charsPerToken ?? DEFAULT_CHARS_PER_TOKEN,
+    maxNotesChars: config.maxNotesChars ?? DEFAULT_MAX_NOTES_CHARS,
     cron: { expression: config.consolidationCron ?? DEFAULT_CONSOLIDATION_CRON, timeZone: config.consolidationTimeZone ?? 'UTC' },
     candidateLimit: config.candidateLimit ?? 200,
     recencyHalfLifeDays: config.recencyHalfLifeDays ?? 30,
@@ -169,8 +197,11 @@ export class SqliteMemory extends MemoryService {
     path: z.string().default(DEFAULT_MEMORY_PATH),
     journalMode: z.union(['wal', 'delete', 'truncate', 'persist'] as const).default('wal'),
     untrustedRecallWeight: z.number().min(0).max(1).default(DEFAULT_UNTRUSTED_RECALL_WEIGHT),
+    consolidationMode: z.union(['nightly', 'external'] as const).default('nightly'),
     consolidationCron: z.string().default(DEFAULT_CONSOLIDATION_CRON),
     consolidationTimeZone: z.string().default('UTC'),
+    charsPerToken: z.number().min(0.01).default(DEFAULT_CHARS_PER_TOKEN),
+    maxNotesChars: z.number().step(1).min(1).default(DEFAULT_MAX_NOTES_CHARS),
     candidateLimit: z.number().step(1).min(1).default(200),
     recencyHalfLifeDays: z.number().min(1).default(30),
     decayAfterDays: z.number().min(1).default(60),
@@ -198,7 +229,6 @@ export class SqliteMemory extends MemoryService {
   private readonly abort = new AbortController()
   private readonly pending = new Set<Promise<unknown>>()
   private readonly schedule: ConsolidationSchedule
-  private lastWindowEnd = new Date(0)
 
   /**
    * @param ctx - plugin context; `ctx.memory` is registered on it.
@@ -251,7 +281,7 @@ export class SqliteMemory extends MemoryService {
       await Promise.allSettled([...this.pending])
       db.close()
     }, 'memorySqlite.close')
-    this.schedule.start()
+    if (this.config.mode === 'nightly') this.schedule.start()
     ctx.provide('memoryExtractionEvidence', {
       // oxlint-disable-next-line typescript/require-await -- async turns synchronous SQL failures into rejections
       verifyCommittedExtraction: async expected => this.store.verifyCommittedExtraction(expected, extractionDigest(expected)),
@@ -260,7 +290,18 @@ export class SqliteMemory extends MemoryService {
 
   /** @inheritDoc */
   async recall(query: RecallQuery): Promise<readonly MemoryItem[]> {
-    return this.track(this.search(resolveRecallQuery(query, this.clock.now())))
+    const spec = resolveRecallQuery(query, this.clock.now())
+    return this.track(this.search(spec, spec.recordUse))
+  }
+
+  /**
+   * Facts are ranked as in {@link recall}; episodes recorded by the instant are ranked by text match, with untrusted
+   * ones weighted like untrusted facts. Facts come first, then episodes, each unit placed only when it fits the remaining
+   * budget. `recordUse` marks only the facts that fit.
+   * @inheritDoc
+   */
+  override async compile(query: CompileQuery, options: CompileOptions): Promise<MemoryBundle> {
+    return this.track(this.compileBundle(resolveCompile(query, options, this.clock.now())))
   }
 
   /**
@@ -381,6 +422,81 @@ export class SqliteMemory extends MemoryService {
     this.store.setAliases(resident, name, aliases)
   }
 
+  /** @inheritDoc */
+  override snapshotNotes(notes: NotesWrite): Promise<NotesReceipt> {
+    return this.track(this.writeNotes(notes))
+  }
+
+  // oxlint-disable-next-line typescript/require-await -- async turns synchronous SQL failures into rejections
+  private async writeNotes(notes: NotesWrite): Promise<NotesReceipt> {
+    assertDate(notes.takenAt, 'notes snapshot instant')
+    if (notes.content.length > this.config.maxNotesChars) {
+      throw new MemoryError(
+        `memory: the notes are ${notes.content.length} characters; the limit is ${this.config.maxNotesChars}`,
+        'MEMORY_INVALID_REQUEST',
+      )
+    }
+    return this.store.insertNotes(NotesSnapshotId(randomUUID()), notes, this.clock.now().getTime())
+  }
+
+  /** @inheritDoc */
+  // oxlint-disable-next-line typescript/require-await -- async turns synchronous SQL failures into rejections
+  override async latestNotes(resident: ResidentId, asOf: Date): Promise<MemoryNotes | undefined> {
+    assertDate(asOf, 'notes instant')
+    return this.store.latestNotes(resident, asOf.getTime())
+  }
+
+  /** @inheritDoc */
+  // oxlint-disable-next-line typescript/require-await -- async turns synchronous SQL failures into rejections
+  override async recordProcedure(write: ProcedureWrite): Promise<ProcedureId> {
+    const id = ProcedureId(randomUUID())
+    this.store.insertProcedure(id, write, this.clock.now().getTime())
+    return id
+  }
+
+  /** @inheritDoc */
+  // oxlint-disable-next-line typescript/require-await -- async turns synchronous SQL failures into rejections
+  override async recordProcedureOutcome(resident: ResidentId, procedure: ProcedureId, outcome: ProcedureOutcome, at: Date): Promise<void> {
+    assertDate(at, 'procedure outcome instant')
+    this.store.recordProcedureOutcome(resident, procedure, outcome, at.getTime())
+  }
+
+  /** @inheritDoc */
+  // oxlint-disable-next-line typescript/require-await -- async turns synchronous SQL failures into rejections
+  override async listProcedures(resident: ResidentId, query: ProcedureQuery): Promise<readonly MemoryProcedure[]> {
+    if (!Number.isSafeInteger(query.limit) || query.limit < 1) {
+      throw new MemoryError(`memory: procedure limit must be a positive safe integer, got ${query.limit}`, 'MEMORY_INVALID_REQUEST')
+    }
+    return this.store.listProcedures(resident, query)
+  }
+
+  /**
+   * The window starts where this resident's previous pass ended (the epoch before the first pass) and ends at `at`. The
+   * pass takes the notes snapshot, then consolidates; the cursor moves only after both succeed, so a failed pass is
+   * retried over the same window.
+   * @inheritDoc
+   */
+  override maintain(request: MaintenanceRequest): Promise<MaintenanceReport> {
+    return this.track(this.maintainResident(request, this.abort.signal))
+  }
+
+  private async maintainResident(request: MaintenanceRequest, signal: AbortSignal): Promise<MaintenanceReport> {
+    signal.throwIfAborted()
+    const { resident, at } = request
+    assertDate(at, 'maintenance instant')
+    const previous = this.store.maintenanceCursor(resident) ?? 0
+    if (!(previous < at.getTime())) {
+      throw new MemoryError(`memory: maintenance instant must follow the previous pass of resident "${resident}"`, 'MEMORY_INVALID_REQUEST')
+    }
+    const notes = request.notes === undefined ? undefined : await this.writeNotes({ resident, takenAt: at, ...request.notes })
+    const window = { from: new Date(previous), to: at }
+    const consolidation = this.config.summary === undefined
+      ? await this.consolidate(resident, window)
+      : await this.consolidateResident(resident, window, signal)
+    this.store.setMaintenanceCursor(resident, at.getTime())
+    return { resident, consolidation, ...notes === undefined ? {} : { notes } }
+  }
+
   private track<T>(operation: Promise<T>): Promise<T> {
     this.pending.add(operation)
     return operation.finally(() => { this.pending.delete(operation) })
@@ -400,7 +516,7 @@ export class SqliteMemory extends MemoryService {
     return id
   }
 
-  private async search(spec: RecallSpec): Promise<readonly MemoryItem[]> {
+  private async search(spec: RecallSpec, recordUse: boolean): Promise<readonly MemoryItem[]> {
     const query = spec.text.trim() === '' ? undefined : await this.embed(spec.text)
     const plan: RecallPlan = {
       resident: spec.resident,
@@ -412,7 +528,8 @@ export class SqliteMemory extends MemoryService {
       candidateLimit: this.config.candidateLimit,
     }
     const candidates = this.store.candidates(plan)
-    const maxRank = Math.max(0, ...candidates.map(candidate => candidate.rank))
+    // MIN_VALUE keeps the divisor nonzero when no candidate has a positive rank, so such scores are 0.
+    const maxRank = Math.max(Number.MIN_VALUE, ...candidates.map(candidate => candidate.rank))
     const items = candidates.map(candidate => scoreFact(candidate.fact, blendRelevance({
       rank: candidate.rank,
       maxRank,
@@ -422,25 +539,48 @@ export class SqliteMemory extends MemoryService {
       recallWeight: candidate.recallWeight,
     }), this.config.untrustedRecallWeight))
     const selected = selectRecall(items, spec)
-    if (spec.recordUse) this.store.markUsed(selected.map(item => item.id), this.clock.now().getTime())
+    if (recordUse) this.store.markUsed(selected.map(item => item.id), this.clock.now().getTime())
     return selected
   }
 
+  private async compileBundle({ query, tokenBudget }: CompileSpec): Promise<MemoryBundle> {
+    const asOf = query.asOf.getTime()
+    const trusts = TRUST_LEVELS.filter(level => isTrustAtLeast(level, query.minTrust))
+    const facts = await this.search(query, false)
+    const candidates = this.store.episodeCandidates(query.resident, asOf, trusts, ftsQuery(query.text), this.config.candidateLimit)
+    // MIN_VALUE keeps the divisor nonzero when no candidate has a positive rank, so such scores are 0.
+    const maxRank = Math.max(Number.MIN_VALUE, ...candidates.map(candidate => candidate.rank))
+    const scored: MemoryEpisodeItem[] = candidates.map(({ rank, ...episode }) => ({
+      ...episode,
+      score: (rank / maxRank) * (episode.trust === 'untrusted' ? this.config.untrustedRecallWeight : 1),
+      untrustedMarker: episode.trust === 'untrusted',
+    }))
+    const keys = [...new Set(facts.flatMap(({ entity, predicate }) =>
+      entity === undefined || predicate === undefined ? [] : [conflictKey(entity, predicate)]))]
+    const bundle = packBundle({
+      facts,
+      groups: conflictingGroups(this.store.factsForConflictKeys(query.resident, asOf, trusts, keys)),
+      episodes: selectEpisodes(scored, query.minTrust, query.limit),
+      tokenBudget,
+      charsPerToken: this.config.charsPerToken,
+      untrustedWeight: this.config.untrustedRecallWeight,
+    })
+    if (query.recordUse) this.store.markUsed(bundle.facts.map(item => item.id), this.clock.now().getTime())
+    return bundle
+  }
+
   private async consolidateAll(at: Date): Promise<void> {
-    const window = { from: this.lastWindowEnd, to: at }
     const registry = this.ctx.get('residents')
     const residents = registry === undefined ? this.store.residents()
       : registry.list().filter(resident => resident.state !== 'archived').map(resident => resident.id)
     for (const resident of residents) {
       try {
-        await consolidationJob(this.ctx, resident, this.abort.signal, signal => this.config.summary === undefined
-          ? this.consolidate(resident, window)
-          : this.track(this.consolidateResident(resident, window, signal)))
+        await consolidationJob(this.ctx, resident, this.abort.signal, async signal =>
+          (await this.track(this.maintainResident({ resident, at }, signal))).consolidation)
       } catch (error: unknown) {
         this.ctx.logger.warn(`memory-sqlite: consolidating resident "${resident}" failed: ${String(error)}`)
       }
     }
-    this.lastWindowEnd = at
   }
 }
 

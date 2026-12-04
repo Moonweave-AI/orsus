@@ -1,6 +1,12 @@
 import { Context } from '@moonweaveai/cordis'
-import { EnvironmentError } from '@moonweaveai/dsh-experimental-environment'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { createFakeClock, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
+import {
+  Config as EnvironmentConfig,
+  createEnvironmentPlugin,
+  EnvironmentError,
+  ImageRef,
+} from '@moonweaveai/dsh-experimental-environment'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   apply,
   Config,
@@ -8,9 +14,12 @@ import {
   inject,
   name,
   parseCatalog,
+  sbomManifest,
   type CacheConfig,
   type ImageCatalog,
+  type ImagePlatform,
 } from '../src/index.ts'
+import { canonicalJson } from '../src/recipe.ts'
 import { fakeDigest, fakeHex } from './support.ts'
 
 const CACHE: CacheConfig = { volumeName: 'cache', mountPath: '/cache', uvDir: 'uv', pixiDir: 'pixi' }
@@ -137,5 +146,54 @@ describe('environment-images plugin', () => {
   it('fails at load when the catalog file is missing', () => {
     ctx = new Context()
     expect(() => { apply(ctx, Config({ catalogPath: '/nonexistent/images.json' })) }).toThrow(/cannot be read as JSON/)
+  })
+})
+
+describe('on-demand services', () => {
+  const lazy = [{ name: 'display', argv: ['Xvfb', ':99'], settleMs: 500 }]
+
+  function withLazy(): ImageCatalog {
+    const base = catalog()
+    return { ...base, images: base.images.map(entry => ({ ...entry, lazyServices: lazy })) }
+  }
+
+  it('lists the services of an image by its index reference, platform reference, and registry prefix', () => {
+    const settings = { registry: 'r.example', platforms: ['linux/amd64', 'linux/arm64'] as ImagePlatform[], cache: CACHE }
+    const service = new ImageCatalogService(withLazy(), settings)
+    const resolved = service.resolve('env-core', 'linux/arm64')
+    expect(service.lazyServicesOf(resolved.ref)).toEqual(lazy)
+    expect(service.lazyServicesOf(resolved.platformRef)).toEqual(lazy)
+    expect(service.lazyServicesOf(ImageRef(`cantilune/env-core@${fakeDigest('other')}`))).toEqual([])
+    const bare = new ImageCatalogService(withLazy(), { ...settings, registry: '' })
+    expect(bare.lazyServicesOf(bare.resolve('env-core').ref)).toEqual(lazy)
+  })
+
+  it('registers the catalog with the environment service and withdraws it on dispose', async () => {
+    const ctx = new Context()
+    await mountMemoryStorageDomain(ctx)
+    await ctx.plugin(createEnvironmentPlugin({ clock: createFakeClock(new Date(0)) }), EnvironmentConfig({}))
+    const withdrawn = vi.fn()
+    const register = vi.spyOn(ctx.environments, 'registerLazyServiceSource').mockReturnValue(withdrawn)
+    const catalogPath = new URL('../images/images.json', import.meta.url).pathname
+    apply(ctx, Config({ catalogPath }))
+    await Promise.resolve()
+    expect(register).toHaveBeenCalledTimes(1)
+    expect(register.mock.calls[0]?.[0].lazyServicesOf(ImageRef(`cantilune/env-core@${fakeDigest('x')}`))).toEqual([])
+    await ctx.fiber.dispose()
+    expect(withdrawn).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('catalog and recipe helpers', () => {
+  it('rejects a catalog document that is not a catalog', () => {
+    expect(() => parseCatalog({ version: 2, images: [] })).toThrow(EnvironmentError)
+  })
+
+  it('lists only the platforms an image was built for', () => {
+    expect(sbomManifest(catalog(['linux/arm64'])).map(row => row.platform)).toEqual(['linux/arm64'])
+  })
+
+  it('orders object keys in both directions for the canonical form', () => {
+    expect(canonicalJson({ b: 1, a: 2, c: { z: 1, y: 2 } })).toBe('{"a":2,"b":1,"c":{"y":2,"z":1}}')
   })
 })

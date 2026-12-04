@@ -11,10 +11,12 @@ import type { Context } from '@moonweaveai/cordis'
 import { hydrateProviderRecords } from '@moonweaveai/dsh-experimental-environment'
 import { Config, resolveDockerSpec } from './config.ts'
 import { DockerEnvironmentProvider, type HelperClientFactory } from './provider.ts'
+import { isEgressSeam } from './egress.ts'
 import type { EgressSeam, HostFacts } from './types.ts'
 
 export * from './config.ts'
 export * from './containers.ts'
+export * from './egress.ts'
 export * from './engine.ts'
 export * from './errors.ts'
 export * from './provider.ts'
@@ -32,7 +34,7 @@ export const inject = ['environments']
 export interface EnvironmentDockerPluginOptions {
   /** Builds helper clients; defaults to a real `RemoteHelperClient`. */
   readonly helpers?: HelperClientFactory | undefined
-  /** Egress gateway the internal networks attach to; absent means no route out. */
+  /** Egress gateway the internal networks attach to; absent reads the mounted `egress` service. */
   readonly egress?: EgressSeam | undefined
   /** Host facts for resolving omitted paths; defaults to `DOCKER_HOST`, `XDG_RUNTIME_DIR`, and the temporary directory. */
   readonly host?: HostFacts | undefined
@@ -88,18 +90,35 @@ function start(ctx: Context, config: Config, options: EnvironmentDockerPluginOpt
     dockerHost: process.env.DOCKER_HOST,
     runtimeDir: process.env.XDG_RUNTIME_DIR,
     tmpDir: tmpdir(),
+    uid: process.geteuid?.(),
   }
   const provider = new DockerEnvironmentProvider({
     spec: resolveDockerSpec(config, host),
     helpers: options.helpers,
-    egress: options.egress,
+    egress: options.egress ?? (() => mountedEgress(ctx)),
   })
 
   hydrateProviderRecords(ctx.environments.list({ provider: provider.kind }), provider)
 
-  // Cordis runs the yielded disposers in reverse: the provider unregisters before its containers and sessions are released.
+  // Cordis runs yielded disposers in reverse: stop reacting to egress mounts, unregister the provider, then release containers.
   ctx.effect(function* () {
     yield () => provider.dispose()
     yield ctx.environments.registerProvider(provider)
+    if (options.egress === undefined) {
+      // Attach hydrated non-disabled containers as soon as `ctx.egress` finishes its asynchronous startup (or reloads).
+      yield ctx.inject(['egress' as string], (egressCtx) => {
+        egressCtx.effect(function* () {
+          provider.reattachPendingEgress()
+          // The unloaded service closed its sockets; forget the attachments so the next mount re-attaches.
+          yield () => provider.detachMountedEgress()
+        }, 'environment-docker.egress-attachments')
+      }).dispose
+    }
   }, 'environment-docker.provider')
+}
+
+/** Read the `egress` service at each attachment; it is optional, so it is not a declared injection. */
+function mountedEgress(ctx: Context): EgressSeam | undefined {
+  const service: unknown = ctx.get('egress' as string)
+  return isEgressSeam(service) ? service : undefined
 }

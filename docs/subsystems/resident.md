@@ -398,7 +398,7 @@ async run<T>(id: ResidentId, day: string, request: MaintenanceRequest, run: (age
 async close(): Promise<void>
 ```
 
-Types: [Agent](core.md)
+Types: [Agent](core.md) · [MaintenanceRequest](memory.md)
 
 Source: [`packages/experimental/resident/src/maintenance.ts`](../../packages/experimental/resident/src/maintenance.ts)
 
@@ -557,6 +557,15 @@ openThread(id: ResidentId, topic: TopicKey): Promise<Agent>
  * @throws Error when the resident plugin has unloaded.
  */
 registerAdmissionPrecondition(precondition: ResidentAdmissionPrecondition, owner?: ResidentAdmissionOwner): () => void
+
+/**
+ * Check required admission owners (`requireBudgetAdmission`, `requireWorkforceAdmission`) and every registered
+ * admission precondition for a resident. Implemented by the resident registry; omitted only on partial test stubs
+ * that do not enforce admission preconditions.
+ * @param id - resident to check.
+ * @returns the first denial reason, or `undefined` when every required owner is registered and every check allows the resident.
+ */
+denyAdmission?(id: ResidentId): string | undefined
 
 /**
  * Register a check consulted only when a thread is opened or resumed through this service, including

@@ -9,7 +9,7 @@
 import type { Clock } from '@moonweaveai/dsh-util-time'
 import { EnvironmentError } from './errors.ts'
 import type { EnvironmentId } from './ids.ts'
-import type { LeasePriority } from './types.ts'
+import type { EnvironmentCapacityRefusal, EnvironmentCapacityStatus, LeasePriority } from './types.ts'
 
 /** Validated host-wide capacity bounds governing environment starts. */
 export interface CapacityLimits {
@@ -101,9 +101,10 @@ export class CapacityScheduler {
    * @param memoryMiB - environment's memory allocation in MiB.
    * @param priority - wait-queue priority (`'work'` preempts `'heartbeat'`).
    * @param signal - cancels waiting before admission.
+   * @param admission - `'queue'` waits for capacity; `'refuse'` fails at once when the start does not fit now.
    * @returns resolution once a slot for `id` is reserved.
-   * @throws EnvironmentError `ENVIRONMENT_CAPACITY` when `memoryMiB` exceeds `maxTotalMemoryMiB`
-   *   or when the wait exceeds `leaseWaitMs`.
+   * @throws EnvironmentError `ENVIRONMENT_CAPACITY` with a `capacity` detail when `memoryMiB` exceeds
+   *   `maxTotalMemoryMiB`, when `admission` is `'refuse'` and a limit is reached, or when the wait exceeds `leaseWaitMs`.
    * @throws EnvironmentError `ENVIRONMENT_CLOSED` when the scheduler has disposed.
    */
   reserve(
@@ -111,6 +112,7 @@ export class CapacityScheduler {
     memoryMiB: number,
     priority: LeasePriority,
     signal?: AbortSignal,
+    admission: 'queue' | 'refuse' = 'queue',
   ): Promise<void> {
     if (this.disposed) {
       return Promise.reject(new EnvironmentError('Environment service is closed.', 'ENVIRONMENT_CLOSED', {
@@ -122,7 +124,10 @@ export class CapacityScheduler {
       return Promise.reject(new EnvironmentError(
         `Environment '${id}' requests ${memoryMiB} MiB, exceeding maxTotalMemoryMiB (${this.limits.maxTotalMemoryMiB} MiB).`,
         'ENVIRONMENT_CAPACITY',
-        { environmentId: id },
+        {
+          environmentId: id,
+          capacity: { limit: 'single-environment', max: this.limits.maxTotalMemoryMiB, inUse: 0, requested: memoryMiB },
+        },
       ))
     }
     if (signal?.aborted) return Promise.reject(abortErrorOf(signal))
@@ -131,6 +136,7 @@ export class CapacityScheduler {
       this.running.set(id, memoryMiB)
       return Promise.resolve()
     }
+    if (admission === 'refuse') return Promise.reject(this.refusal(id, memoryMiB))
 
     const { promise, resolve, reject } = Promise.withResolvers<void>()
 
@@ -158,7 +164,10 @@ export class CapacityScheduler {
       reject(new EnvironmentError(
         `Timed out after ${this.limits.leaseWaitMs} ms waiting for host capacity to start environment '${id}'.`,
         'ENVIRONMENT_CAPACITY',
-        { environmentId: id },
+        {
+          environmentId: id,
+          capacity: { limit: 'wait-timeout', max: this.limits.leaseWaitMs, inUse: 0, requested: memoryMiB },
+        },
       ))
       this.pump()
     }, this.limits.leaseWaitMs)
@@ -182,6 +191,19 @@ export class CapacityScheduler {
 
     this.waitQueue.push(entry)
     return promise
+  }
+
+  /**
+   * Read current host usage against the configured limits.
+   * @returns running count and reserved memory with both maxima.
+   */
+  status(): EnvironmentCapacityStatus {
+    return {
+      running: this.running.size,
+      maxRunning: this.limits.maxRunningEnvironments,
+      reservedMemoryMiB: this.runningMemoryMiB(),
+      maxTotalMemoryMiB: this.limits.maxTotalMemoryMiB,
+    }
   }
 
   /**
@@ -216,6 +238,27 @@ export class CapacityScheduler {
     this.waitQueue = []
     for (const entry of pending) entry.reject(error)
     this.running.clear()
+  }
+
+  private refusal(id: EnvironmentId, memoryMiB: number): EnvironmentError {
+    const countFull = this.running.size + 1 > this.limits.maxRunningEnvironments
+    const memoryFull = this.runningMemoryMiB() + memoryMiB > this.limits.maxTotalMemoryMiB
+    const waiting = this.waitQueue.length
+    const capacity: EnvironmentCapacityRefusal = countFull
+      ? { limit: 'running-count', max: this.limits.maxRunningEnvironments, inUse: this.running.size, requested: 1 }
+      : memoryFull
+        ? { limit: 'total-memory', max: this.limits.maxTotalMemoryMiB, inUse: this.runningMemoryMiB(), requested: memoryMiB }
+        : { limit: 'wait-queue', max: waiting, inUse: waiting, requested: 1 }
+    const detail = capacity.limit === 'running-count'
+      ? `${capacity.inUse} of ${capacity.max} environments are running`
+      : capacity.limit === 'total-memory'
+        ? `${capacity.inUse} of ${capacity.max} MiB are reserved and the environment needs ${memoryMiB} MiB`
+        : `${waiting} earlier start(s) are waiting for capacity`
+    return new EnvironmentError(
+      `Host capacity refused environment '${id}': ${detail}.`,
+      'ENVIRONMENT_CAPACITY',
+      { environmentId: id, capacity },
+    )
   }
 
   private fits(memoryMiB: number): boolean {

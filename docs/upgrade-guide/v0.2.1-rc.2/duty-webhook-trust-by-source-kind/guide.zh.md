@@ -11,7 +11,7 @@ description: "Duty webhook 源不再接受 `verified`，`TriggerEvent.principal`
 
 Duty webhook 源以前可以配置 `verified` 使事件带有 `verified` 信任，且 `TriggerEvent.principal` 接受裸 `string` 而不校验所有者身份。现在 `verified` webhook 选项已移除，`TriggerEvent.principal` 改为品牌类型 `TriggerPrincipalId`，准入按事件源类型和经校验的身份分配每个触发事件的信任，且生产者的声明只能降低它：
 
-- `webhook`、`feed`、`channel`、`page` 与未知类型为 `untrusted`。
+- `webhook`、`feed`、`channel`、`connector`、`page` 与未知类型为 `untrusted`。
 - `heartbeat`、`schedule`、`space-event` 与 `automation` 事件上限为 `internal`（`verified` 降为 `internal`；`untrusted` 保持 `untrusted`）。
 - 携带 `TriggerPrincipalId` 的 `owner` 或 `chat` 项只有在通过已挂载的 Host 服务（`spaceRegistry`、`resolveLocalSpaceOwner` 或 `org`）或 `DutyServiceOptions.isOwnerPrincipal` 通过有效所有者校验时，才保留不超过其声明的信任（含 `verified`）；否则失败关闭为 `untrusted`。
 - 不含 `principal`、但携带活跃且未归档同侪常驻智能体 `authorResident` 的 `chat` 项上限为 `internal`；其他 `chat` 项为 `untrusted`。

@@ -4,7 +4,7 @@
 
 ## 摘要
 
-模型上下文协议（Model Context Protocol，MCP）让模型使用外部服务器提供的工具。每个已配置服务器都会提供普通 Harness 工具，支持取消、权限检查、结果记录和受支持的图像输出。调用方作用域中配置了服务器时，共享工具负责发现和读取资源，服务器指令则加入已记录的系统提示词。官方 SDK 协商现代或受支持的旧版协议。本参考页介绍 MCP 包组的职责、作用域和组合选择；服务器配置由[客户端 README](../../packages/mcp/mcp-client/README.zh.md) 维护。
+模型上下文协议（Model Context Protocol，MCP）让模型使用外部服务器提供的工具。每个已配置服务器都会提供普通 Harness 工具，支持取消、权限检查、结果记录和受支持的图像输出。调用方作用域中配置了服务器时，共享工具负责发现和读取资源，服务器指令则加入已记录的系统提示词。客户端固定使用 MCP 规范版本 2026-07-28。本参考页介绍 MCP 包组的职责、作用域和组合选择；服务器配置由[客户端 README](../../packages/mcp/mcp-client/README.zh.md) 维护。
 
 ## 目录
 
@@ -31,7 +31,7 @@ MCP 服务器需要主动配置。在目标 Cordis 作用域中，为每台服�
 | 服务器指令大小限制 | 客户端 `maxInstructionBytes`；组合提供[系统提示词装配](system-prompt.zh.md) |
 | 权限决策和受支持的图像输出 | [工具执行](tools.zh.md)和[附件](attachment.zh.md) |
 
-协议协商遵循 SDK 支持的修订版；产品没有强制指定协议修订版的设置。[配置目录](../config-catalog.zh.md#moonweaveaidsh-mcp-client) 列出客户端接受的字段和默认值。
+客户端通过 `protocolVersion` 字段固定规范版本 2026-07-28；其他值在加载时失败，要求会话握手的服务器会被拒绝。[配置目录](../config-catalog.zh.md#moonweaveaidsh-mcp-client) 列出客户端接受的字段和默认值。
 
 -----
 
@@ -51,7 +51,7 @@ MCP 服务器需要主动配置。在目标 Cordis 作用域中，为每台服�
 <a id="protocol-and-results"></a>
 ## 协议与结果
 
-stdio 和 Streamable HTTP 都使用官方 SDK 的协商、发现、协议校验和取消机制。工具列表变化通过旧版通知或现代订阅触发发现。刷新失败时保留上一代工具；连接恢复遵循[客户端生命周期](../../packages/mcp/mcp-client/README.zh.md#use-this-package)。
+stdio 和 Streamable HTTP 都使用官方 SDK 的逐请求版本与能力元数据、请求头路由、可缓存的列表结果、多轮往返请求、发现、协议校验和取消机制；不初始化会话。客户端不依赖 Roots、Sampling 或 Logging，并通过客户端标识元数据文档向远程授权服务器表明身份。工具列表变化通过通知或订阅触发发现。刷新失败时保留上一代工具；连接恢复遵循[客户端生命周期](../../packages/mcp/mcp-client/README.zh.md#use-this-package)。
 
 结果适配器为程序化调用方保留规范 MCP JSON，并准备普通工具内容。受支持的图像使用附件系统；不受支持的富内容产生明确的文本诊断。工具注册表仍决定策略失败和结果替换。[工具契约](tools.zh.md) 维护记录和最终呈现规则；[客户端结果参考](../../packages/mcp/mcp-client/README.zh.md#use-this-package) 维护 MCP 特有的投影细节。
 
@@ -110,7 +110,7 @@ interface McpResourceProvider {
 <a id="limits"></a>
 ## 限制
 
-不支持 MCP 提示词模板、人工输入征询、基于任务的执行和资源订阅。资源工具需要调用方可见的已配置服务器；二进制资源保留为程序化数据，模型接收其文本描述。没有工具能力的服务器以空工具集连接。连接和发现超时遵循 SDK；客户端没有对应的独立设置。
+不支持 MCP 提示词模板、人工输入征询（请求被拒绝）和资源订阅；仅支持 2026-07-28 之前版本的服务器无法连接。资源工具需要调用方可见的已配置服务器；二进制资源保留为程序化数据，模型接收其文本描述。没有工具能力的服务器以空工具集连接。连接和发现超时遵循 SDK；客户端没有对应的独立设置。
 
 -----
 

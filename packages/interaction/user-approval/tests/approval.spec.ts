@@ -682,3 +682,66 @@ describe('in-flight approval tracking, live unblocking, and child-to-root routin
     expect(ctx.approval.listPending(rootSession.id)).toEqual([])
   })
 })
+
+describe('pending approval presentation and multi-level routing', () => {
+  it('carries every presentation field into pending snapshots', async () => {
+    const ctx = new Context()
+    await ctx.plugin(ApprovalService)
+    const { agent } = fakeAgent()
+    ctx.on('approval/request', () => new Promise<ApprovalOutcome>(() => {}))
+
+    void ctx.approval.request(requestOf(agent, {
+      callId: ToolCallId('call-9'),
+      reason: 'needs write access',
+      displayReason: { en: 'Write a file' },
+      actorName: 'Ada',
+      pluginId: 'plugin-x',
+      capability: 'fs.write',
+    }))
+
+    expect(ctx.approval.listPending(agent.id)).toMatchObject([{
+      toolName: 'echo',
+      callId: 'call-9',
+      reason: 'needs write access',
+      displayReason: { en: 'Write a file' },
+      actorName: 'Ada',
+      pluginId: 'plugin-x',
+      capability: 'fs.write',
+    }])
+  })
+
+  it.each([
+    { middle: 'live non-root agent' },
+    { middle: 'stored session without a live agent' },
+  ])('routes a grandchild approval to the live root through a $middle', async ({ middle }) => {
+    const ctx = new Context()
+    await ctx.plugin(SessionStore)
+    await ctx.plugin(ApprovalService)
+
+    const rootSession = ctx.sessions.create(SessionId('root-s'))
+    const midSession = ctx.sessions.create(SessionId('mid-s'), { meta: { parentSession: rootSession.id, origin: 'subagent' } })
+    const subSession = ctx.sessions.create(SessionId('sub-s'), { meta: { parentSession: midSession.id, origin: 'subagent' } })
+    const leafSession = ctx.sessions.create(SessionId('leaf-s'), { meta: { parentSession: subSession.id, origin: 'subagent' } })
+    leafSession.append('turn/start', { turn: 1 })
+    const agentOf = (session: Session): Agent => ({ id: session.id, session, inject: vi.fn() }) as Partial<Agent> as Agent
+    const rootAgent = agentOf(rootSession)
+    const midAgent = agentOf(midSession)
+    const leafAgent = agentOf(leafSession)
+    const live = new Map<SessionId, Agent>([[rootSession.id, rootAgent], [leafSession.id, leafAgent], [subSession.id, agentOf(subSession)]])
+    if (middle === 'live non-root agent') live.set(midSession.id, midAgent)
+    ctx.provide('agents', { get: (id: SessionId) => live.get(id), roots: () => [rootAgent] } as Partial<AgentRegistry> as AgentRegistry)
+
+    const routedTo: SessionId[] = []
+    ctx.on('approval/request', (req) => {
+      routedTo.push(req.agent.id)
+      return new Promise<ApprovalOutcome>(() => {})
+    })
+
+    void ctx.approval.request({ agent: leafAgent, toolName: 'bash' })
+    await Promise.resolve()
+
+    expect(routedTo).toEqual([rootSession.id])
+    expect(ctx.approval.listPending(rootSession.id)).toMatchObject([{ sessionId: leafSession.id, rootSessionId: rootSession.id }])
+    expect(ctx.approval.listPending(midSession.id)).toMatchObject([{ sessionId: leafSession.id }])
+  })
+})

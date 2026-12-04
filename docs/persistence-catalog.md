@@ -4446,7 +4446,7 @@ Sources: [`packages/experimental/environment/src/binding-types.ts:47`](../packag
 
 SHA-256: `93c5cdff586da90f6297b155259a76a38fd5379c759744d164782ba95540890b`
 
-Sources: [`packages/experimental/environment/src/types.ts:30`](../packages/experimental/environment/src/types.ts)
+Sources: [`packages/experimental/environment/src/types.ts:31`](../packages/experimental/environment/src/types.ts)
 
 One of:
 
@@ -4465,7 +4465,7 @@ One of:
 
 SHA-256: `101be35751be53f382395301387f6e0997a81421ecc4f7949814bab6ebae6484`
 
-Sources: [`packages/experimental/environment/src/types.ts:17`](../packages/experimental/environment/src/types.ts)
+Sources: [`packages/experimental/environment/src/types.ts:18`](../packages/experimental/environment/src/types.ts)
 
 | kind | Form property | Other required fields | Full definition |
 |---|---|---|---|
@@ -7985,7 +7985,7 @@ Sources: [`packages/attachment/attachment/src/types.ts:28`](../packages/attachme
 
 SHA-256: `3ee2328a63b296871390b47996820c1fbced124066ab1657912f18521e62ea7c`
 
-Sources: [`packages/experimental/environment/src/types.ts:21`](../packages/experimental/environment/src/types.ts)
+Sources: [`packages/experimental/environment/src/types.ts:22`](../packages/experimental/environment/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -8813,7 +8813,7 @@ SHA-256: `8c1c4f72755a78ea163523a46565316e36e9b644382eb48e6635c71a6f412dd2`
 
 SHA-256: `486e217562973323dccfe06c0f84ffce496aa530578a4eb34d5521607da193f6`
 
-Sources: [`packages/experimental/environment/src/types.ts:20`](../packages/experimental/environment/src/types.ts)
+Sources: [`packages/experimental/environment/src/types.ts:21`](../packages/experimental/environment/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -8930,7 +8930,7 @@ SHA-256: `db06ef35b27a38425046b2228fa6bce9582abe140d781d363137eb2f4d233a1c`
 
 SHA-256: `530b978f449e6551e90130f62e313d81d3957852afc4224a49c060cc25ed9664`
 
-Sources: [`packages/experimental/environment/src/types.ts:18`](../packages/experimental/environment/src/types.ts)
+Sources: [`packages/experimental/environment/src/types.ts:19`](../packages/experimental/environment/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -9123,7 +9123,7 @@ SHA-256: `28936c614bd4e7e2774806edcbb3cbfd3ee643ac1cbf0bbdff43d915505a8fe3`
 
 SHA-256: `473024fb92339c70c5a2364d32191503cddb1f08cf05f4c59984cf6bc5b5414d`
 
-Sources: [`packages/experimental/environment/src/types.ts:19`](../packages/experimental/environment/src/types.ts)
+Sources: [`packages/experimental/environment/src/types.ts:20`](../packages/experimental/environment/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|

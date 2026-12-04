@@ -18,7 +18,7 @@ import {
   mountAgentLoopTestDependencies, mountAgentLoopTestHarness,
 } from '../../../test-support/agent-loop-testkit/src/index.ts'
 import FeedController from '../src/index.ts'
-import { installFeedTools } from '../src/model-tools.ts'
+import { installFeedTools, listFeedCatalog } from '../src/model-tools.ts'
 import type { FeedSearchResult } from '../src/types.ts'
 import type { WechatPublisherId } from '../src/wechat-message-provider.ts'
 
@@ -154,6 +154,90 @@ it('authorizes Side Chat user turns and Resident sessions while still rejecting 
     expect(residentResults[0]).toContain('"status":"ok"')
     expect(search).toHaveBeenCalledTimes(2)
   } finally { await ctx.fiber.dispose() }
+})
+
+it('lets a protected feed read follow a user turn only when the turn names an RPC caller or a principal', async () => {
+  const ctx = new Context()
+  try {
+    await mountAgentLoopTestDependencies(ctx)
+    await ctx.plugin(ApprovalService, { policy: 'ask' })
+    registerConversationAuthorization(ctx)
+    ctx.on('approval/request', async () => 'allowed-once' as const)
+    const search = vi.fn(async (): Promise<FeedSearchResult> => ({
+      status: 'ok', mode: 'collected', items: [], truncated: false,
+    }))
+    installFeedTools(ctx, {
+      search,
+      read: async () => ({ status: 'unavailable' }),
+      access: async () => ({ protected: true, fence: 'live-connection' }),
+    })
+    const harness = await mountAgentLoopTestHarness(ctx)
+    const args = { source: 'Hacker News', query: 'news' }
+    const sources = [
+      { kind: 'user' },
+      { kind: 'user', principal: 'member-1' },
+      { kind: 'user', rpcId: brandString<SessionRequestId>('caller-request') },
+      { kind: 'user', rpcId: brandString<SessionRequestId>('canti-ancestor-recovery:replay') },
+    ] as const
+    const responses = sources.flatMap((_source, index) => [toolCallResponse(`call-${String(index)}`, 'canti_feed_search', args), textResponse('done')])
+    ctx.llm.registerAdapter(['mock'], new MockAdapter(responses))
+    const outcomes: string[] = []
+    for (const [index, source] of sources.entries()) {
+      const agent = await harness.create(SessionId(`protected-turn-${String(index)}`), { provider: 'mock', model: 'fixture' })
+      ctx.on('session/event', (session, event) => {
+        if (session !== agent.session || event.type !== 'tool/result') return
+        const first = event.data.message.content[0]
+        if (first?.type === 'text') outcomes.push(first.text)
+      })
+      agent.followup(createUserMessage({ content: [{ type: 'text', text: 'Search the feed.' }], source }))
+      await agent.whenIdle()
+    }
+    expect(outcomes.map(text => (JSON.parse(text) as { status: string }).status)).toEqual(['permission-required', 'ok', 'ok', 'ok'])
+    expect(search).toHaveBeenCalledTimes(3)
+  } finally { await ctx.fiber.dispose() }
+})
+
+it('marks a cross-source result as partial when a source could not answer', async () => {
+  const ctx = new Context()
+  try {
+    await mountAgentLoopTestDependencies(ctx)
+    await ctx.plugin(ApprovalService, { policy: 'ask' })
+    registerConversationAuthorization(ctx)
+    const searchAcrossSources = vi.fn(async (): Promise<FeedSearchResult> => ({
+      status: 'ok', mode: 'all', items: [], truncated: false, partial: true,
+    }))
+    installFeedTools(ctx, {
+      search: async () => ({ status: 'unavailable' }),
+      searchAcrossSources,
+      read: async () => ({ status: 'unavailable' }),
+      access: async () => ({ protected: false, fence: 'public' }),
+    })
+    const harness = await mountAgentLoopTestHarness(ctx)
+    ctx.llm.registerAdapter(['mock'], new MockAdapter([toolCallResponse('partial', 'feed_search', { query: 'news' }), textResponse('done')]))
+    const agent = await harness.create(SessionId('partial-search'), { provider: 'mock', model: 'fixture' })
+    const outcomes: string[] = []
+    ctx.on('session/event', (session, event) => {
+      if (session !== agent.session || event.type !== 'tool/result') return
+      const first = event.data.message.content[0]
+      if (first?.type === 'text') outcomes.push(first.text)
+    })
+    agent.followup(createUserMessage({ content: [{ type: 'text', text: 'Search.' }], source: { kind: 'user' } }))
+    await agent.whenIdle()
+    expect(outcomes.map(text => JSON.parse(text) as object)).toEqual([expect.objectContaining({ status: 'ok', partial: true })])
+  } finally { await ctx.fiber.dispose() }
+})
+
+it('lists the feed catalog by subscription and category and falls back to the default size for a non-finite limit', () => {
+  const everything = listFeedCatalog(undefined, new Set())
+  const first = everything.sources[0]!
+  const subscribed = listFeedCatalog({ subscribedOnly: true }, new Set([first.id]))
+  expect(subscribed.sources.map(source => source.id)).toEqual([first.id])
+  expect(subscribed.sources[0]).toMatchObject({ subscribed: true })
+  const category = listFeedCatalog({ category: ` ${first.category.toUpperCase()} ` }, new Set())
+  expect(category.sources.length).toBeGreaterThan(0)
+  expect(category.sources.every(source => source.category === first.category)).toBe(true)
+  expect(listFeedCatalog({ category: 'no-such-category' }, new Set()).sources).toEqual([])
+  expect(listFeedCatalog({ limit: Number.NaN }, new Set()).sources.length).toBe(Math.min(50, everything.total))
 })
 
 it.each([
@@ -460,6 +544,43 @@ it('exposes feed_sources across all 485 catalog sources, feed_subscribe write to
       items: [expect.objectContaining({ title: 'AI Agents in 2026' })],
     })
   } finally {
+    await ctx.fiber.dispose()
+  }
+})
+
+it('lists feed sources through the controller catalog for the feed_sources tool', async () => {
+  const ctx = new Context()
+  const peer = new Peer(ctx, { principal: { kind: 'owner' } })
+  try {
+    await ctx.plugin(Storage)
+    ctx.storage.backend.register('memory', new MemoryStorageBackend())
+    const facility = new DomainFacility(ctx, { backend: 'memory' })
+    ctx.storage.mount('domain', facility)
+    ctx.provide('storageDomain', facility)
+    await ctx.plugin(TypertRegistry)
+    await ctx.plugin(MemoryCredentials)
+    await mountAgentLoopTestDependencies(ctx)
+    await ctx.plugin(ApprovalService, { policy: 'ask' })
+    registerConversationAuthorization(ctx)
+    await ctx.plugin(FeedController, FeedController.Config({}))
+    const harness = await mountAgentLoopTestHarness(ctx)
+    ctx.llm.registerAdapter(['mock'], new MockAdapter([
+      toolCallResponse('sources', 'feed_sources', { query: 'hacker', limit: 3 }), textResponse('done'),
+    ]))
+    const agent = await harness.create(SessionId('feed-sources-controller'), { provider: 'mock', model: 'fixture' })
+    const results: string[] = []
+    ctx.on('session/event', (session, event) => {
+      if (session !== agent.session || event.type !== 'tool/result') return
+      for (const part of event.data.message.content) if (part.type === 'text') results.push(part.text)
+    })
+    agent.followup(createUserMessage({ content: [{ type: 'text', text: 'Which feeds exist?' }],
+      source: { kind: 'user', rpcId: brandString<SessionRequestId>('sources-request') } }))
+    await agent.whenIdle()
+    const listing = JSON.parse(results[0] ?? '{}') as { sources?: { name: string; subscribed: boolean }[] }
+    expect(listing.sources?.map(source => source.name)).toContain('Hacker News')
+    expect(listing.sources?.some(source => source.subscribed)).toBe(false)
+  } finally {
+    await peer.dispose()
     await ctx.fiber.dispose()
   }
 })

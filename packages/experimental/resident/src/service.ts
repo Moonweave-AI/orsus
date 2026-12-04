@@ -213,6 +213,15 @@ export interface ResidentService {
   registerAdmissionPrecondition(precondition: ResidentAdmissionPrecondition, owner?: ResidentAdmissionOwner): () => void
 
   /**
+   * Check required admission owners (`requireBudgetAdmission`, `requireWorkforceAdmission`) and every registered
+   * admission precondition for a resident. Implemented by the resident registry; omitted only on partial test stubs
+   * that do not enforce admission preconditions.
+   * @param id - resident to check.
+   * @returns the first denial reason, or `undefined` when every required owner is registered and every check allows the resident.
+   */
+  denyAdmission?(id: ResidentId): string | undefined
+
+  /**
    * Register a check consulted only when a thread is opened or resumed through this service, including
    * daily triage threads. It does not refuse Session use, cancel a running turn, or gate maintenance
    * threads. The first denial wins. Use it for a reversible pause.

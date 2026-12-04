@@ -26,6 +26,8 @@ export interface Config {
   namePrefix: string
   /** Host directory for per-environment helper socket directories; empty uses `$XDG_RUNTIME_DIR` or the temporary directory. */
   socketRoot: string
+  /** Command that starts the in-image egress relay as the container's first process; the relay routes are appended as arguments. */
+  relayCommand: string[]
   /** Non-root user (and optional group) the helper and tools run as. */
   user: string
   /** In-container workspace path. */
@@ -73,6 +75,7 @@ export const Config: z<ConfigInput, Config> = z.object({
   apiVersion: z.string().default('1.41'),
   namePrefix: z.string().default('cantilune'),
   socketRoot: z.string().default(''),
+  relayCommand: z.array(z.string()).default(['node', '/opt/cantilune/egress-relay.mjs']),
   user: z.string().default('1000:1000'),
   workspacePath: z.string().default('/workspace'),
   helperPath: z.string().default('/opt/cantilune/helper'),
@@ -99,6 +102,7 @@ export const CONFIG_KEYS: readonly string[] = [
   'apiVersion',
   'namePrefix',
   'socketRoot',
+  'relayCommand',
   'user',
   'workspacePath',
   'helperPath',
@@ -162,6 +166,11 @@ function resolveSocketPath(configured: string, host: HostFacts): string {
   return absolutePath('socketPath', raw)
 }
 
+function resolveRelayCommand(value: readonly string[]): readonly string[] {
+  if (value.length === 0 || value.some(part => part === '' || part.includes('\0'))) fail('`relayCommand` must list a program and its arguments, each non-empty')
+  return Object.freeze([...value])
+}
+
 function resolveUser(value: string): string {
   if (!USER.test(value)) fail('`user` must be a numeric id or name with an optional `:group`')
   const first = value.split(':')[0]
@@ -186,12 +195,18 @@ export function resolveDockerSpec(config: Config, host: HostFacts): DockerSpec {
   if (!TOKEN.test(config.gpuDriver)) fail('`gpuDriver` must be a plain driver name')
   const tmpfs = config.tmpfs.map(path => inImagePath('tmpfs', path))
   if (new Set(tmpfs).size !== tmpfs.length) fail('`tmpfs` repeats a path')
-  const socketRoot = config.socketRoot !== '' ? absolutePath('socketRoot', config.socketRoot) : join(host.runtimeDir ?? host.tmpDir, 'cantilune-environments')
+  const defaultSocketDirName = host.runtimeDir !== undefined || host.uid === undefined
+    ? 'cantilune-environments'
+    : `cantilune-environments-${host.uid}`
+  const socketRoot = config.socketRoot !== ''
+    ? absolutePath('socketRoot', config.socketRoot)
+    : join(host.runtimeDir ?? host.tmpDir, defaultSocketDirName)
   return {
     socketPath: resolveSocketPath(config.socketPath, host),
     apiVersion: config.apiVersion,
     namePrefix: config.namePrefix,
     socketRoot: absolutePath('socketRoot', socketRoot),
+    relayCommand: resolveRelayCommand(config.relayCommand),
     user: resolveUser(config.user),
     workspacePath: inImagePath('workspacePath', config.workspacePath),
     helperPath: imageFilePath('helperPath', config.helperPath),

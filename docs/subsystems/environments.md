@@ -56,13 +56,32 @@ The `docker` provider of [`@moonweaveai/dsh-experimental-environment-docker`](..
 
 - **Control.** The Engine HTTP API over a configured Unix socket (`socketPath` or `DOCKER_HOST`), never a CLI. `probe()` identifies Docker Engine, rootless Podman, OrbStack, Colima, and Docker Desktop from `/version` and `/info`; `rootlessDaemon: 'require'` refuses a rootful daemon, and `runtimeClass` selects a runtime such as gVisor or Kata.
 - **Defaults.** A non-root user, no privileged mode or host network, all capabilities dropped, `no-new-privileges`, the Engine's default seccomp and AppArmor profiles, a read-only root plus named volumes and tmpfs mounts, and memory, CPU, and process limits from the spec.
-- **Network.** One `Internal` bridge network per environment, so the container has no default route and no external DNS. The egress gateway attaches through the provider's `EgressSeam`; without one, every egress posture behaves as `disabled`.
+- **Network.** One `Internal` bridge network per environment, so the container has no default route and no external DNS. The egress service attaches through the provider's `EgressSeam` (the plugin option, else the mounted `ctx.egress`); a posture other than `disabled` without one fails creation. It serves Unix sockets in a per-environment directory that the provider mounts read-only, and an in-container loopback relay (`egress-relay.mjs` of `env-core`, started as the container's first process) forwards the proxy, DNS, and gateway ports to them with TCP half-close handling and an idle timeout, so no Host or bridge listener exists. After a Host restart, `hydrate()` re-attaches live environments once `ctx.egress` is mounted (leaving running containers up while `ctx.egress` finishes async startup, and failing loud on use if egress is absent); when a mounted egress service fails to attach, the container is stopped and refuses `connect()`.
 - **Lifecycle.** `create()` makes the network, volumes, socket directory, and a stopped container, and removes them again when it fails. Stop and idle suspend end the container's processes and keep volumes. `remove()` deletes the container, network, socket directory, and, unless `keepVolumes`, the volumes. Every object is named from the environment id and labeled with the name prefix. `snapshot()` and `restore()` are unsupported.
 - **Connection.** `connect()` verifies the helper digest recorded in the image, opens one exec of the in-image helper per environment, and returns a `remote-helper` connection with transport `exec-stdio`; data streams use a Host directory bind-mounted at `/run/cantilune-helper`.
 
+## Credential gateway and SNI/DNS egress proxy
+
+[`@moonweaveai/dsh-experimental-environment-egress`](../../packages/experimental/environment-egress/README.md) mounts `ctx.egress` (`EgressService`), whose `attach()` has the same request and result fields as the Docker provider's `EgressSeam`; the provider takes it from its plugin option or the mounted service, and no TLS interception or CA is installed inside environments:
+
+- **Credential gateway.** Each attached environment owns a Host Unix socket `g.sock` in its socket directory (bind-mounted read-only at `/run/cantilune-egress`) that the relay serves on the container's loopback as `gateway.cantilune.internal`. Requests to `/<service>/…` verify agent grants (`CREDENTIAL_NOT_GRANTED` for unknown services or ungranted agents, and for a resident owner that is missing, archived, frozen, refused by `residents.denyAdmission()` or workforce admission, or without an active credential grant; open requests are closed before upstream status/headers or on the next chunk when that changes), refuse traversal and encoded separators in the path, resolve `CredentialRef` per request from `ctx.credentials`, inject the secret only on the Host-to-upstream HTTPS hop, and return sanitized errors with no secret values or Host paths. Configured git remotes use the same route and checks: `attach()` returns a shell-single-quoted `GIT_CONFIG_PARAMETERS` entry (which survives `scrubbedParentEnv()`) for the granted remotes that rewrites `https://<host>/<pathPrefix>/` and `https://<host>/<pathPrefix>.git` to the gateway's `/<name>/…` route, and the gateway adds the credential as HTTP Basic authentication on the upstream hop while streaming smart-HTTP requests and responses without buffering. No response or setting the environment can read holds the credential.
+- **SNI/DNS forward proxy.** A per-environment forward proxy evaluates every plain HTTP request on a connection, `CONNECT` tunnels that must open with a ClientHello whose SNI matches the `CONNECT` host, raw TLS by SNI (refusing ECH, ESNI, and missing names), and DNS queries (UDP in the container, bounded length-prefixed frames over a Unix stream on the Host enforcing configured message-size, pending-byte, in-flight, connection, and backpressure limits), without decrypting TLS. It resolves each name once, refuses loopback, private, and metadata answers, dials the address it checked, and enforces `balanced`, `strict`, or `disabled` postures, global and per-environment allow/deny lists, and permitted destination ports, failing refused requests with `EGRESS_DENIED`.
+- **Live widening, taint, and audit.** Policies persist in the `egress_policy` storage domain (`egress_policies` table, compare-and-swap on `revision`). Approved widenings via `widenPolicy()` apply immediately on the next request; `setTainted(id, true)` switches the environment immediately to the `strict` allow list, closes open connections that the stricter list refuses, and blocks credentialed writes until cleared. Every decision is emitted to `onAudit()` subscribers and `egress/audit` with contained listener failures.
+- **Adversarial coverage.** `environment-egress` tests drive the secret, denied-HTTPS, live-widening, and taint cases (ADV-15 to ADV-18) and fetched-page injection (a page that asks the agent to print environment variables, read credential files, or post data to a new domain) through loopback TCP relays that forward to the real Host sockets, with no container engine. `environment-docker` repeats them inside real containers when an Engine socket and `DSH_ENV_IMAGE` are present; the Apple `container` provider has no egress seam, so it cannot run the egress cases.
+
+## Lifecycle controller, snapshots, on-demand GUI, and metering
+
+1. **Destroy sweeper.** A suspended environment is destroyed with its volumes kept once `suspendedAt` (else `lastLeaseAt`, else `createdAt`) plus `destroyAfterDays` has passed. One timer serves the earliest due environment and is split into steps shorter than the 24.8-day timer limit. A failed destroy is retried after `destroyRetryMinutes`. The service clock owns every timer and disposal clears them.
+2. **Snapshots.** `snapshotBeforeActions` lists the action classes (`environment-widen`, `environment-destroy`, `egress-widen`, `capability-install`) that call `snapshotBeforeAction()` first; the sweeper does so for `environment-destroy`. A failed snapshot refuses the action. `snapshot()` and `restore()` call the optional provider operations of the same names; the test fake implements them and the concrete providers do not yet.
+3. **Approval-gated restore.** `restore()` validates, then emits the waterfall event `environment/restore-approval` outside the lifecycle gate. Only `allowed-once` restores; every other answer, a missing listener, a throwing listener, and an abort fail with `ENVIRONMENT_RESTORE_NOT_APPROVED` and emit `restore-refused`.
+4. **On-demand GUI.** `ensureGui()` starts the services an image declares (`env-gui`: display, VNC, Chromium) in order through a registered process launcher and waits `settleMs` for each. They stop in reverse order after `guiIdleStopMinutes` or when any one exits. A holder lease keeps the environment running meanwhile.
+5. **Quota admission.** A lease holder with `admission: 'refuse'` fails at once with `ENVIRONMENT_CAPACITY` and a typed `capacity` detail naming the limit and current use; `capacityStatus()` reads the same numbers. Four `env-gui` environments at 1536 MiB and six `env-core` environments at 768 MiB fit the default `maxTotalMemoryMiB`.
+6. **Metering.** With `metering.enabled`, `ctx.budget.recordEnvironmentUsage()` receives CPU-second and GPU-second deltas and current disk for each running environment, on a timer and at suspend or destroy. A missing `ctx.budget` fails at load.
+7. **Lifecycle events.** `environment/lifecycle` is emitted for suspend, resume, destroy, snapshot, restore, refused restore, and GUI start and stop. It is not a Session event; a binding plugin projects it.
+
 ## Error codes
 
-All operational failures raise `EnvironmentError` (subclass of `HarnessError`) with one of these stable codes: `ENVIRONMENT_PROVIDER_UNAVAILABLE`, `ENVIRONMENT_CAPACITY`, `ENVIRONMENT_NOT_FOUND`, `ENVIRONMENT_LEASE_EXPIRED`, `IMAGE_NOT_PINNED`, `ENVIRONMENT_CONFLICT`, `ENVIRONMENT_INVALID_STATE`, `ENVIRONMENT_PROVIDER_EXISTS`, `ENVIRONMENT_SNAPSHOT_NOT_FOUND`, `ENVIRONMENT_UNSUPPORTED_OPERATION`, `ENVIRONMENT_INPUT_INVALID`, and `ENVIRONMENT_CLOSED`.
+All environment lifecycle failures raise `EnvironmentError` (subclass of `HarnessError`) with `ENVIRONMENT_PROVIDER_UNAVAILABLE`, `ENVIRONMENT_CAPACITY`, `ENVIRONMENT_NOT_FOUND`, `ENVIRONMENT_LEASE_EXPIRED`, `IMAGE_NOT_PINNED`, `ENVIRONMENT_CONFLICT`, `ENVIRONMENT_INVALID_STATE`, `ENVIRONMENT_PROVIDER_EXISTS`, `ENVIRONMENT_SNAPSHOT_NOT_FOUND`, `ENVIRONMENT_UNSUPPORTED_OPERATION`, `ENVIRONMENT_INPUT_INVALID`, `ENVIRONMENT_RESTORE_NOT_APPROVED`, `ENVIRONMENT_GUI_UNAVAILABLE`, `ENVIRONMENT_GUI_FAILED`, or `ENVIRONMENT_CLOSED`. Egress and credential gateway refusals raise `EgressError` (subclass of `HarnessError`) with `EGRESS_DENIED`, `CREDENTIAL_NOT_GRANTED`, `EGRESS_POLICY_NOT_FOUND`, `EGRESS_CONFLICT`, `EGRESS_INPUT_INVALID`, `EGRESS_UPSTREAM_ERROR`, or `EGRESS_CLOSED`.
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
@@ -71,6 +90,133 @@ All operational failures raise `EnvironmentError` (subclass of `HarnessError`) w
 ## Cordis API
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
+
+<a id="ctxegress--egressservice"></a>
+
+### `ctx.egress` — `EgressService`
+
+Service interface mounted on `ctx.egress`. Satisfies `@moonweaveai/dsh-experimental-environment-docker`'s `EgressSeam` directly.
+
+```ts cordis-catalog
+/**
+ * Resolve a caller policy request into normalized, explicit policy fields using validated plugin config.
+ * @param request - optional posture and domain overrides.
+ * @returns frozen, normalized policy fields.
+ * @throws EgressError `EGRESS_INPUT_INVALID` when any domain pattern or service name is malformed.
+ */
+resolve(request: EgressPolicyRequest): ResolvedEgressPolicy
+
+/**
+ * Attach one environment to its per-environment Host credential gateway, SNI/CONNECT forward proxy,
+ * and optional DNS forwarder.
+ * @param request - environment id, network name, policy reference, and optional agent id.
+ * @param signal - cancels attachment setup before listeners bind.
+ * @returns container environment variables, hosts entries, socket directory mount, loopback relays, and quiescent
+ * `release()` handle. Listeners are Unix sockets in the environment's socket directory only.
+ * `GIT_CONFIG_PARAMETERS` covers only the git remotes granted to the environment when it attaches.
+ * @throws EgressError `EGRESS_INPUT_INVALID` (network name or agent id), `EGRESS_UPSTREAM_ERROR`
+ * (a listener could not bind), or `EGRESS_CLOSED`.
+ */
+attach(request: EgressAttachRequest, signal?: AbortSignal): Promise<EgressAttachment>
+
+/**
+ * Read the persisted egress policy record of one environment.
+ * @param environmentId - target environment id.
+ * @returns the stored policy record, or `undefined` when none is stored.
+ */
+getPolicy(environmentId: EnvironmentId): EgressPolicyRecord | undefined
+
+/**
+ * Create or replace an environment's persisted egress policy record.
+ * @param environmentId - target environment id.
+ * @param input - agent id, optional posture, allow/deny/write domain lists, and granted services.
+ * @returns the committed policy record with an incremented revision.
+ */
+setPolicy(environmentId: EnvironmentId, input: SetEgressPolicyInput): Promise<EgressPolicyRecord>
+
+/**
+ * Atomically apply an approved widening to an environment's persisted policy using compare-and-swap on `revision`.
+ * The widened policy takes effect immediately on the very next gateway, forward-proxy, or DNS request.
+ * @param environmentId - target environment id.
+ * @param expectedRevision - revision observed by the caller before approval.
+ * @param widening - approved domain additions, service grants, or posture update.
+ * @returns the updated policy record with `revision === expectedRevision + 1`.
+ * @throws EgressError `EGRESS_POLICY_NOT_FOUND`, `EGRESS_CONFLICT`, `EGRESS_INPUT_INVALID`, or `EGRESS_CLOSED`.
+ */
+widenPolicy( environmentId: EnvironmentId, expectedRevision: number, widening: EgressPolicyWidening, ): Promise<EgressPolicyRecord>
+
+/**
+ * Mark an environment's active turn as tainted (switching effective egress posture to `'strict'`
+ * immediately) or clear taint on the next verified human input.
+ * @param environmentId - target environment id.
+ * @param tainted - `true` to enforce `'strict'` allow list; `false` to restore the base posture.
+ * @param reason - optional short explanation recorded in the audit stream.
+ */
+setTainted(environmentId: EnvironmentId, tainted: boolean, reason?: string): void
+
+/**
+ * Report whether an environment is currently marked tainted.
+ * @param environmentId - target environment id.
+ * @returns `true` when tainted (`strict` posture forced).
+ */
+isTainted(environmentId: EnvironmentId): boolean
+
+/**
+ * Evaluate one domain against an environment's current policy and taint state without making a network call.
+ * @param environmentId - target environment id.
+ * @param host - candidate hostname.
+ * @param options - optional port, protocol, and HTTP method.
+ * @returns structured allow/deny decision with model-safe message.
+ */
+evaluateDomain(environmentId: EnvironmentId, host: string, options?: EvaluateDomainOptions): EgressDecision
+
+/**
+ * Enforce egress policy on a DNS lookup before resolving, auditing the decision.
+ * @param environmentId - target environment id.
+ * @param hostname - destination hostname to resolve.
+ * @param signal - cancels the upstream resolver call.
+ * @returns resolved IP addresses when permitted.
+ * @throws EgressError `EGRESS_DENIED` when policy refuses `hostname`.
+ */
+resolveDns(environmentId: EnvironmentId, hostname: string, signal?: AbortSignal): Promise<readonly string[]>
+
+/**
+ * Subscribe to the egress audit stream. Listener failures are contained and never fail the audited request.
+ * @param listener - invoked synchronously on every emitted {@link EgressAuditEvent}.
+ * @returns disposer that unsubscribes `listener`.
+ */
+onAudit(listener: (event: EgressAuditEvent) => void): () => void
+
+/**
+ * Read retained egress audit events in append order.
+ * @param filter - optional environment, component, and decision predicates.
+ * @returns matching audit events.
+ */
+listAudit(filter?: EgressAuditFilter): readonly EgressAuditEvent[]
+
+/**
+ * Inspect the credential gateway socket of a currently attached environment.
+ * @param environmentId - attached environment id.
+ * @returns Unix socket path, or `undefined` when not attached.
+ */
+getGatewayAddress(environmentId: EnvironmentId): GatewayEndpointInfo | undefined
+
+/**
+ * Inspect the forward-proxy socket of a currently attached environment.
+ * @param environmentId - attached environment id.
+ * @returns Unix socket path, or `undefined` when not attached.
+ */
+getForwardProxyAddress(environmentId: EnvironmentId): ForwardProxyEndpointInfo | undefined
+
+/**
+ * Inspect the DNS forwarder socket of a currently attached environment.
+ * @param environmentId - attached environment id.
+ * @returns Unix socket path, or `undefined` when not attached or disabled.
+ */
+getDnsForwarderAddress(environmentId: EnvironmentId): DnsForwarderEndpointInfo | undefined
+```
+
+Source: [`packages/experimental/environment-egress/src/types.ts`](../../packages/experimental/environment-egress/src/types.ts)
 
 <a id="ctxenvironmentimages--environmentimageservice"></a>
 
@@ -87,6 +233,13 @@ Read API over the validated catalog that environment providers consume.
  * @throws EnvironmentError `ENVIRONMENT_INPUT_INVALID` for an unknown image, an unconfigured platform, or a platform the entry lacks.
  */
 resolve(name: ImageName, platform?: ImagePlatform): ResolvedImage
+
+/**
+ * List the on-demand services of an image, matched by its multi-architecture or platform reference.
+ * @param image - digest-pinned image reference of an environment.
+ * @returns the services in start order; empty for an image outside the catalog or one that declares none.
+ */
+lazyServicesOf(image: ImageRef): readonly EnvironmentLazyService[]
 
 /**
  * List built images.
@@ -160,14 +313,28 @@ lease(id: EnvironmentId, holder: EnvironmentLeaseHolder, signal?: AbortSignal): 
 snapshot( id: EnvironmentId, label: string, actor: EnvironmentActor, signal?: AbortSignal, ): Promise<EnvironmentSnapshotRecord>
 
 /**
- * Restore an environment to a previously created snapshot. Serialized with the other lifecycle
+ * Snapshot an environment before an action of a class listed in `snapshotBeforeActions`. Callers that perform
+ * such an action (widening, destroying, installing a capability) call this first and stop when it throws.
+ * @param id - target environment id.
+ * @param actionClass - class of the action about to run.
+ * @param actor - initiating actor.
+ * @param signal - cancels provider snapshot creation.
+ * @returns the snapshot record, or `undefined` when `actionClass` is not configured.
+ * @throws EnvironmentError `ENVIRONMENT_UNSUPPORTED_OPERATION` when the class is configured and the provider cannot snapshot.
+ */
+snapshotBeforeAction( id: EnvironmentId, actionClass: SnapshotActionClass, actor: EnvironmentActor, signal?: AbortSignal, ): Promise<EnvironmentSnapshotRecord | undefined>
+
+/**
+ * Restore an environment to a previously created snapshot after an `environment/restore-approval`
+ * answerer returns `'allowed-once'`; the restore is never silent. Serialized with the other lifecycle
  * operations of `id`; fails while the environment has active leases.
  * @param id - target environment id.
  * @param snapshot - snapshot id belonging to `id`.
  * @param actor - initiating actor.
- * @param signal - cancels provider restore.
+ * @param signal - cancels the approval question or the provider restore.
  * @returns the updated environment record.
  * @throws EnvironmentError `ENVIRONMENT_INVALID_STATE` when the environment has active leases.
+ * @throws EnvironmentError `ENVIRONMENT_RESTORE_NOT_APPROVED` when the outcome is not `'allowed-once'`, including no answerer.
  */
 restore( id: EnvironmentId, snapshot: EnvironmentSnapshotId, actor: EnvironmentActor, signal?: AbortSignal, ): Promise<EnvironmentRecord>
 
@@ -258,6 +425,61 @@ activeLeaseCount(id: EnvironmentId): number
 stats(id: EnvironmentId, signal?: AbortSignal): Promise<EnvironmentStats>
 
 /**
+ * Read host capacity usage against `maxRunningEnvironments` and `maxTotalMemoryMiB`.
+ * @returns running count and reserved memory with both limits.
+ */
+capacityStatus(): EnvironmentCapacityStatus
+
+/**
+ * Start the on-demand services (display, VNC, Chromium) of the environment's image on first use, or
+ * report them when already running, and restart their idle timer. Holds one lease on the environment
+ * until the services stop.
+ * @param id - target environment id.
+ * @param signal - cancels waiting, starting, or settling.
+ * @returns the running services.
+ * @throws EnvironmentError `ENVIRONMENT_GUI_UNAVAILABLE` when the image declares no lazy services or no launcher serves the connection.
+ * @throws EnvironmentError `ENVIRONMENT_GUI_FAILED` when a service exits before it settles; none keeps running.
+ */
+ensureGui(id: EnvironmentId, signal?: AbortSignal): Promise<EnvironmentGuiStatus>
+
+/**
+ * Record GUI activity so the idle timer restarts.
+ * @param id - target environment id.
+ * @returns `true` when the services were running, `false` when there was nothing to keep alive.
+ */
+touchGui(id: EnvironmentId): boolean
+
+/**
+ * Stop the on-demand services and release their lease. Idempotent.
+ * @param id - target environment id.
+ * @returns resolution once every service has exited.
+ */
+stopGui(id: EnvironmentId): Promise<void>
+
+/**
+ * Read the on-demand service state.
+ * @param id - target environment id.
+ * @returns the state; `running: false` when stopped or never started.
+ */
+guiStatus(id: EnvironmentId): EnvironmentGuiStatus
+
+/**
+ * Register the source of lazy-service declarations by image.
+ * @param source - declaration lookup.
+ * @returns a disposer; calling it again has no effect.
+ * @throws EnvironmentError `ENVIRONMENT_CLOSED` when the service has disposed.
+ */
+registerLazyServiceSource(source: EnvironmentLazyServiceSource): () => void
+
+/**
+ * Register a resolver that maps a lease connection to its process service.
+ * @param resolver - returns a launcher for connections it serves, else `undefined`.
+ * @returns a disposer; calling it again has no effect.
+ * @throws EnvironmentError `ENVIRONMENT_CLOSED` when the service has disposed.
+ */
+registerProcessLauncher(resolver: EnvironmentProcessLauncherResolver): () => void
+
+/**
  * Register an environment provider under its `kind`.
  * @param provider - provider implementation.
  * @returns a disposer that unregisters this provider; calling it again has no effect.
@@ -271,6 +493,70 @@ registerProvider(provider: EnvironmentProvider): () => void
  * @returns registered provider kind identifiers.
  */
 listProviders(): readonly EnvironmentProviderKind[]
+```
+
+Source: [`packages/experimental/environment/src/host-types.ts`](../../packages/experimental/environment/src/host-types.ts)
+
+<a id="egress-events"></a>
+
+### `egress/*` events
+
+<a id="egressaudit--emit"></a>
+
+#### `egress/audit` — emit
+
+Emitted after every credential gateway, forward-proxy, DNS, git-credential, policy, or taint decision. Event payloads never carry credential values or Host filesystem paths. Listener failures are contained.
+
+```ts cordis-catalog
+/**
+ * Emitted after every credential gateway, forward-proxy, DNS, git-credential, policy, or taint decision.
+ * Event payloads never carry credential values or Host filesystem paths. Listener failures are contained.
+ * @param event - structured egress audit record.
+ * @mode emit
+ */
+'egress/audit'(event: EgressAuditEvent): void
+```
+
+Source: [`packages/experimental/environment-egress/src/types.ts`](../../packages/experimental/environment-egress/src/types.ts)
+
+<a id="environment-events"></a>
+
+### `environment/*` events
+
+<a id="environmentlifecycle--emit"></a>
+
+#### `environment/lifecycle` — emit
+
+Emitted after every suspend, resume, destroy, snapshot, restore, restore refusal, and on-demand service start or stop. Payloads carry ids and kinds only: never credential values or Host paths. Listener failures are contained.
+
+```ts cordis-catalog
+/**
+ * Emitted after every suspend, resume, destroy, snapshot, restore, restore refusal, and on-demand service
+ * start or stop. Payloads carry ids and kinds only: never credential values or Host paths.
+ * Listener failures are contained.
+ * @param event - the lifecycle change.
+ * @mode emit
+ */
+'environment/lifecycle'(event: EnvironmentLifecycleEvent): void
+```
+
+Source: [`packages/experimental/environment/src/host-types.ts`](../../packages/experimental/environment/src/host-types.ts)
+
+<a id="environmentrestore-approval--waterfall"></a>
+
+#### `environment/restore-approval` — waterfall
+
+Ask composed answerers whether a snapshot restore may replace an environment's state. Return an outcome to decide or call `next()` to delegate; with no answerer the outcome is `'unavailable'` and the restore is refused.
+
+```ts cordis-catalog
+/**
+ * Ask composed answerers whether a snapshot restore may replace an environment's state. Return an outcome to
+ * decide or call `next()` to delegate; with no answerer the outcome is `'unavailable'` and the restore is refused.
+ * @param request - restore being asked about.
+ * @param next - delegates to the next answerer.
+ * @mode waterfall
+ */
+'environment/restore-approval'( request: EnvironmentRestoreApprovalRequest, next: () => Promise<EnvironmentApprovalOutcome>, ): Promise<EnvironmentApprovalOutcome>
 ```
 
 Source: [`packages/experimental/environment/src/host-types.ts`](../../packages/experimental/environment/src/host-types.ts)

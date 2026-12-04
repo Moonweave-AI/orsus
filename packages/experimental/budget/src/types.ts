@@ -33,9 +33,10 @@ export type BudgetOwner =
 
 /**
  * Why an entry was written. The union is closed; switch on it and end with
- * `assertNever`. `human-reset` is a marker and is not spend.
+ * `assertNever`. `human-reset` is a marker and is not spend. `environment-usage` records metered
+ * environment resources, which carry no provider cost and never count toward the daily, monthly, or breaker limits.
  */
-export type BudgetEntryReason = 'model-usage' | 'human-reset'
+export type BudgetEntryReason = 'model-usage' | 'human-reset' | 'environment-usage'
 
 /** Upper bounds, in micros, that derived limits keep. */
 export interface BudgetCeilings {
@@ -102,10 +103,40 @@ export interface BudgetEntry {
   readonly tokensOut: number
   /** Provider cost in micros. Zero when the provider omitted a fee. */
   readonly costMicros: number
-  /** Session the row is about. */
-  readonly sessionId: SessionId
-  /** `model-usage` or `human-reset`. */
+  /** Session the row is about. Absent on `environment-usage` rows, which belong to an environment. */
+  readonly sessionId?: SessionId | undefined
+  /** `model-usage`, `human-reset`, or `environment-usage`. */
   readonly reason: BudgetEntryReason
+  /** Metered resources of one environment; present exactly on `environment-usage` rows. */
+  readonly environment?: BudgetEnvironmentMeter | undefined
+}
+
+/** Resources one environment used, as recorded on an `environment-usage` row. */
+export interface BudgetEnvironmentMeter {
+  /** Environment that used the resources. */
+  readonly environmentId: string
+  /** CPU seconds used since the previous row of the same environment. */
+  readonly cpuSeconds: number
+  /** GPU seconds used since the previous row of the same environment. */
+  readonly gpuSeconds: number
+  /** Disk in use at the sample instant, in MiB. A gauge: never sum it across rows. Absent when the provider cannot measure it. */
+  readonly diskMiB?: number | undefined
+}
+
+/** Environment resources charged to one payer's account. */
+export interface BudgetEnvironmentUsage {
+  /** Payer that owns the environment. */
+  readonly owner: BudgetOwner
+  /** Environment that used the resources. */
+  readonly environmentId: string
+  /** Epoch milliseconds of the sample. */
+  readonly at: number
+  /** CPU seconds used since the previous sample. Non-negative and finite. */
+  readonly cpuSeconds: number
+  /** GPU seconds used since the previous sample. Non-negative and finite. */
+  readonly gpuSeconds: number
+  /** Disk in use at the sample instant, in MiB. Omitted when the provider cannot measure it. */
+  readonly diskMiB?: number | undefined
 }
 
 /** One resident turn's provider usage, charged to every paying account. */
@@ -288,6 +319,16 @@ export interface BudgetService {
    * @throws BudgetError `BUDGET_CLOSED` when the service is stopped.
    */
   recordUsage(usage: BudgetUsage): Promise<readonly BudgetEntry[]>
+
+  /**
+   * Charge metered environment resources to the owner's account. The row carries no provider cost, so it never
+   * moves the daily, monthly, or breaker totals. Delayed accounting stays accepted on a closed account.
+   * @param usage - owner, environment, instant, and resource amounts.
+   * @returns the row written, or `undefined` when the owner has no account (the share is logged, not recorded).
+   * @throws BudgetError `BUDGET_INPUT_INVALID` when an id, instant, or amount is unusable.
+   * @throws BudgetError `BUDGET_CLOSED` when the service is stopped.
+   */
+  recordEnvironmentUsage(usage: BudgetEnvironmentUsage): Promise<BudgetEntry | undefined>
 
   /**
    * Wait until usage writes started by session events have settled.

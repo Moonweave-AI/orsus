@@ -4,7 +4,7 @@
  "base": "org/v7/integration",
  "baseCommit": "git merge-base s2/integration origin/org/v7/integration (verify-repository-references forbids commit hashes in maintained files)",
  "seed": "owner checkout",
- "phase": "S0",
+ "phase": "S1-S8",
  "done": [],
  "merged": {
   "S0-1": {
@@ -138,22 +138,109 @@
   "S1-4": {
    "branch": "s2/S1/S1-4",
    "merged": "2026-12-03"
-  }
- },
- "inProgress": {
+  },
   "S1-5": {
    "branch": "s2/S1/S1-5",
-   "started": "2026-12-03"
+   "merged": "2026-12-03"
   },
-  "S1-8": {
-   "branch": "s2/S1/S1-8",
-   "started": "2026-12-03"
+  "S1-5-fix-1": {
+   "branch": "s2/S1/S1-5-fix-1",
+   "merged": "2026-12-03"
+  },
+  "G-S0-fix-16": {
+   "branch": "s2/G/G-S0-fix-16",
+   "merged": "2026-12-03"
   },
   "S1-10": {
    "branch": "s2/S1/S1-10",
-   "started": "2026-12-03"
+   "merged": "2026-12-03"
+  },
+  "G-S0-fix-17": {
+   "branch": "s2/G/G-S0-fix-17",
+   "merged": "2026-12-03"
+  },
+  "G-S0-fix-19": {
+   "branch": "s2/S0/G-S0-fix-19",
+   "merged": "2026-12-03"
+  },
+  "G-S0-fix-18": {
+   "branch": "s2/S0/G-S0-fix-18",
+   "merged": "2026-12-03"
+  },
+  "S1-5-fix-2": {
+   "branch": "s2/S1/S1-5-fix-2",
+   "merged": "2026-12-03"
+  },
+  "S1-10-fix-1": {
+   "branch": "s2/S1/S1-10-fix-1",
+   "merged": "2026-12-03"
+  },
+  "G-S0-fix-22": {
+   "branch": "s2/S0/G-S0-fix-22",
+   "merged": "2026-12-03"
+  },
+  "G-S0-fix-20": {
+   "branch": "s2/S0/G-S0-fix-20",
+   "merged": "2026-12-03"
+  },
+  "G-S0-fix-21": {
+   "branch": "s2/S0/G-S0-fix-21",
+   "merged": "2026-12-03"
+  },
+  "S1-4-fix-1": {
+   "branch": "s2/S1/S1-4-fix-1",
+   "merged": "2026-12-03"
+  },
+  "S1-10-fix-2": {
+   "branch": "s2/S1/S1-10-fix-2",
+   "merged": "2026-12-03"
+  },
+  "S1-10-fix-3": {
+   "branch": "s2/S1/S1-10-fix-3",
+   "merged": "2026-12-03"
+  },
+  "G-S0-fix-23": {
+   "branch": "s2/G-S0/G-S0-fix-23",
+   "merged": "2026-12-03"
+  },
+  "S3-8": {
+   "branch": "s2/S3/S3-8",
+   "merged": "2026-12-03"
+  },
+  "S3-8-fix-1": {
+   "branch": "s2/S3/S3-8-fix-1",
+   "merged": "2026-12-03"
+  },
+  "S1-10-fix-4": {
+   "branch": "s2/S1/S1-10-fix-4",
+   "merged": "2026-12-03"
+  },
+  "S5-7": {
+   "branch": "s2/S5/S5-7",
+   "merged": "2026-12-03"
+  },
+  "S0-2": {
+   "branch": "umbrella of S0-2a to S0-2f",
+   "merged": "2026-12-03"
+  },
+  "S3-1": {
+   "branch": "s2/S3/S3-1",
+   "merged": "2026-12-03"
+  },
+  "S1-10-fix-5": {
+   "branch": "s2/S1/S1-10-fix-5",
+   "merged": "2026-12-03"
+  },
+  "S1-10-fix-6": {
+   "branch": "s2/S1/S1-10-fix-6",
+   "merged": "2026-12-03"
+  },
+  "S8-3": {
+   "branch": "s2/S8/S8-3",
+   "merged": "2026-12-03"
   }
  },
+ "inProgress": {},
  "parked": {
   "S0-5": {
    "condition": "owner decision",
@@ -164,7 +251,7 @@
   },
   "S0-1-snapshots": {
    "condition": "2 and 6",
-   "evidence": "state/s0-snapshots.md: 202 failures from deepseek-official fixtures; the replay registration fix was reverted by the owner on 2026-11-29",
+   "evidence": "state/s0-snapshots.md: 202 failures from deepseek-official fixtures; the replay registration fix was reverted by the owner on 2026-11-29; 7 ACP snapshot cases (cancel, cancel-tool-calls, escalation-approved, escalation-rejected, fs-escalation-approved, fs-same-mode, image-compaction) also differ by the base's new tool/result effectKind field",
    "needed": "Choose (a) re-apply replay registration, (b) re-record within D1, or (c) replay alias",
    "recommended": "(a) now, then (b) for Stage 2 scenarios after D1 caps",
    "blocks": []
@@ -175,13 +262,153 @@
    "action": "Install a container runtime (D3 Apple container or Docker) and name a registry the images may be pushed to; the Lead then pins the five base digests, runs images/build.sh, regenerates images.json and records startup time and idle memory in the S1-7 README",
    "recommendation": "Use ghcr.io under the Moonweave-AI organization as the registry, and measure once D3 Apple container is installed",
    "blocks": []
+  },
+  "S1-8": {
+   "condition": "scope denial needs owner",
+   "evidence": "builder refused permission to add two type-link exemptions in scripts/gen-cordis-catalog.ts; gen-doc-graphs fails without them",
+   "needed": "owner confirms S1-8 may add EnvironmentBoundData and EnvironmentChangedData exemptions",
+   "recommendation": "allow",
+   "branch": "s2/S1/S1-8",
+   "worktree": ".worktrees/s2-S1-8 (uncommitted work kept)",
+   "blocks": [
+    "S1-8b",
+    "S1-9",
+    "S1-11",
+    "S1-12",
+    "S1-13",
+    "S1-14",
+    "S1-15",
+    "S3-4",
+    "S2-1"
+   ]
+  },
+  "S1-11": {
+   "condition": "owner decision (same as S1-8)",
+   "evidence": "built on s2/S1/S1-11; adds an event scope and 11 type-link exemptions in scripts/gen-cordis-catalog.ts, the same file the S1-8 builder was refused permission to edit",
+   "needed": "Owner confirms catalog-generator exemption lines for environment types (S1-8 and S1-11)",
+   "recommended": "allow; each exemption points at the owning README like the existing environment entries",
+   "blocks": [
+    "S1-12",
+    "S1-15"
+   ]
+  },
+  "S4-1": {
+   "condition": "owner decision (same as S1-8)",
+   "evidence": "built on s2/S4/S4-1 with coverage 0 and typecheck passing; adds type-link exemptions in scripts/gen-cordis-catalog.ts and a row in scripts/gen-tool-catalog.ts",
+   "needed": "Owner confirms catalog-generator lines (S1-8, S1-11, S4-1, S8-1)",
+   "recommended": "allow",
+   "blocks": []
+  },
+  "S8-1": {
+   "condition": "owner decision (same as S1-8)",
+   "evidence": "built on s2/S8/S8-1, typecheck 0, coverage 0; registration lines in scripts/gen-cordis-catalog.ts and scripts/gen-doc-graphs.ts in commit chore(taint)",
+   "needed": "Owner confirms catalog-generator lines (S1-8, S1-11, S4-1, S8-1)",
+   "recommended": "allow",
+   "blocks": []
+  },
+  "S2-7": {
+   "condition": "owner decision (same as S1-8); builder edit to scripts/ was refused by the permission check",
+   "evidence": "built on s2/S2/S2-7: 146 tests, 100% coverage, typecheck 5 gates; verify-cordis-catalog and verify-doc-graphs fail until registration lines exist (list in scratchpad s2-7-scripts-needed.txt)",
+   "needed": "Owner allows registration lines in scripts/gen-cordis-catalog.ts, gen-tool-catalog.ts, gen-doc-graphs.ts and scripts/release/families.spec.ts for render",
+   "recommended": "allow",
+   "blocks": [
+    "S2-8"
+   ]
+  },
+  "S5-4": {
+   "condition": "owner decision (same as S1-8); builder edit to scripts/ was refused by the permission check",
+   "evidence": "built on s2/S5/S5-4: 109 tests, 100% coverage, typecheck 5 gates; verify-cordis-catalog and verify-doc-graphs fail until a channels service page, ten link-map rows and a doc-graph service entry exist",
+   "needed": "Owner allows registration lines in scripts/gen-cordis-catalog.ts and scripts/gen-doc-graphs.ts for channels",
+   "recommended": "allow",
+   "blocks": [
+    "S5-5"
+   ]
+  },
+  "S5-6": {
+   "condition": "scripts/ registration lines refused to builder",
+   "evidence": "verify-cordis-catalog and verify-doc-graphs fail: 11 type-link violations",
+   "action": "owner yes on scripts/ lines (same entry as S1-8); IMAP client deps separately",
+   "recommendation": "allow",
+   "branch": "s2/S5/S5-6"
+  },
+  "S4-7": {
+   "condition": "scripts/ registration line refused to builder",
+   "evidence": "gen-tool-catalog: tool-recall not in the boot manifest; verify-package-readme-model-experience fails on the link",
+   "action": "owner yes on scripts/ lines (same entry as S1-8)",
+   "recommendation": "allow",
+   "branch": "s2/S4/S4-7",
+   "note": "not mounted in shipped profiles; mounting needs a packages/bundle change"
+  },
+  "S4-3": {
+   "condition": "scripts/ registration lines (builder kept out of scripts/)",
+   "evidence": "verify-cordis-catalog and verify-doc-graphs fail: evidence service page, type-link exemptions, doc-graphs entry",
+   "action": "owner yes on scripts/ lines (same entry as S1-8)",
+   "recommendation": "allow",
+   "branch": "s2/S4/S4-3",
+   "note": "package named @moonweaveai/dsh-experimental-evidence; RO-Crate 1.2 checked by in-test profile validator (ro-crate npm is GPL and 1.1 only)"
+  },
+  "S8-1-fix-1": {
+   "condition": "scripts/ line refused to builder",
+   "evidence": "typecheck: scripts/gen-tool-catalog.ts fake AgentBusService lacks registerTrustSource",
+   "action": "owner yes on scripts/ lines (same entry as S1-8, S8-1)",
+   "recommendation": "allow",
+   "branch": "s2/S8/S8-1-fix-1"
+  },
+  "S2-4": {
+   "condition": "scripts/ registration lines (builder kept out of scripts/)",
+   "evidence": "verify-cordis-catalog and verify-doc-graphs: 17 type-link violations for ctx.media",
+   "action": "owner yes on scripts/ lines (same entry as S1-8)",
+   "recommendation": "allow",
+   "branch": "s2/S2/S2-4",
+   "review": "media spend recorded as zero-token model-usage rows under synthetic ledger turns at 2^40; action class spend until S8-2 adds media-generate; check both in the D12 review"
+  },
+  "S3-2": {
+   "condition": "scripts/ registration lines (builder kept out of scripts/)",
+   "evidence": "verify-cordis-catalog and verify-doc-graphs: mcp event scope and two type-link exemptions",
+   "action": "owner yes on scripts/ lines (same entry as S1-8)",
+   "recommendation": "allow",
+   "branch": "s2/S3/S3-2"
+  },
+  "S3-3": {
+   "condition": "scripts/ registration lines (builder kept out of scripts/)",
+   "evidence": "verify-cordis-catalog, verify-doc-graphs and verify-package-readme-model-experience",
+   "action": "owner yes on scripts/ lines (same entry as S1-8)",
+   "recommendation": "allow",
+   "branch": "s2/S3/S3-3",
+   "note": "snapshot mcp-apps uses a no-op fileUploads stand-in; GIF at gate"
+  },
+  "S8-1-fix-2": {
+   "condition": "waits for S8-1 (scripts/ answer) and its D12 re-review",
+   "evidence": "686 tests, coverage TOTAL 0; typecheck needs the gen-tool-catalog registerTrustSource line",
+   "action": "owner yes on scripts/ lines (same entry as S1-8)",
+   "recommendation": "allow",
+   "branch": "s2/S8/S8-1-fix-2"
+  },
+  "S8-1-fix-3": {
+   "condition": "waits for S8-1 (scripts/ answer) and its D12 re-review",
+   "evidence": "11 packages, 848 tests, coverage TOTAL 0; typecheck needs only the parked gen-tool-catalog line",
+   "action": "owner yes on scripts/ lines",
+   "recommendation": "allow",
+   "branch": "s2/S8/S8-1-fix-3"
   }
  },
  "skipped": {
   "S1-16": "D3 accepted 2026-12-03: hosted sandboxes only when a user needs them",
   "S3-5": "D7 accepted 2026-12-03: defer A2A until the domain packs land"
  },
- "gates": {},
+ "gates": {
+  "G-S0": {
+   "status": "provisional-pass",
+   "date": "2026-12-03",
+   "local": "lint 0, doc-sync 0, typecheck 0, 12617 unit tests pass, changed-line coverage 0 gaps after G-S0-fix-23, resident and watchdog 696 tests pass",
+   "ownerPending": [
+    "X1 debt acceptance: S0-5 (trial, drill and four Stage 1 decisions) and S0-1-snapshots",
+    "CI matrix: CI runs only on pull requests; a PR is not opened before the owner allows CI spend",
+    "3 darwin-only apple-news cache tests time out in the agent sandbox; run on the owner Mac"
+   ],
+   "decision": "Lead: later phases start on local evidence; owner may veto in decisions.md"
+  }
+ },
  "defects": [
   {
    "id": "D-S0-1",
@@ -302,6 +529,128 @@
   },
   "G-S0-fix-15": {
    "reason": "G-S0 unified check: lint and doc-sync failures"
+  },
+  "S1-8b": {
+   "reason": "S1-8 follow-up: per-Agent isolate group in agent-preset-registry that mounts fs-remote-helper, subprocess-remote-helper and sandbox-remote-helper on the environment:<agentId> connection",
+   "deps": [
+    "S1-8"
+   ],
+   "paths": [
+    "packages/preset/agent-preset-registry"
+   ],
+   "status": "pending"
+  },
+  "G-S0-fix-16": {
+   "title": "doc-sync: docker README fence and plugin package list",
+   "by": "lead"
+  },
+  "G-S0-fix-17": {
+   "title": "ui-conversation client exemption glob matches Vitest",
+   "by": "lead"
+  },
+  "G-S0-fix-18": {
+   "title": "changed-line coverage gaps (group 18)",
+   "lane": "U"
+  },
+  "G-S0-fix-19": {
+   "title": "changed-line coverage gaps (group 19)",
+   "lane": "U"
+  },
+  "G-S0-fix-20": {
+   "title": "changed-line coverage gaps (group 20)",
+   "lane": "B"
+  },
+  "G-S0-fix-21": {
+   "title": "changed-line coverage gaps (group 21)",
+   "lane": "B"
+  },
+  "S1-10-fix-1": {
+   "title": "resolve D12 review of S1-10 (10 blocking) and egress coverage",
+   "lane": "B",
+   "deps": [
+    "S1-10"
+   ]
+  },
+  "S1-5-fix-2": {
+   "title": "remove apple-container/docker provider clone (duplication gate)",
+   "lane": "B",
+   "deps": [
+    "S1-5"
+   ]
+  },
+  "G-S0-fix-22": {
+   "title": "client typecheck errors in coverage-fix tests",
+   "lane": "U"
+  },
+  "S1-10-fix-2": {
+   "title": "git through gateway route, no secret-returning helper",
+   "lane": "B",
+   "deps": [
+    "S1-10-fix-1"
+   ]
+  },
+  "S1-4-fix-1": {
+   "title": "environment-docker composes with ctx.egress (wiring, reachable listeners, socket access)",
+   "lane": "B",
+   "deps": [
+    "S1-10-fix-1"
+   ]
+  },
+  "S1-10-fix-3": {
+   "title": "egress per-attach listen host; docker passes network gateway; stale README limitation",
+   "lane": "B",
+   "deps": [
+    "S1-10-fix-2",
+    "S1-4-fix-1"
+   ]
+  },
+  "G-S0-fix-23": {
+   "title": "cover resident model-resolution and watchdog archived-identity branches",
+   "lane": "B"
+  },
+  "S3-8-fix-1": {
+   "title": "upgrade guide and cookbook for CloudEvents duty triggers",
+   "lane": "B"
+  },
+  "S1-10-fix-4": {
+   "title": "egress re-review: grant revocation, taint cutover, git insteadOf scoping, lifecycle races",
+   "lane": "B"
+  },
+  "S1-10-fix-5": {
+   "title": "docker egress through an in-environment relay over the mounted socket; hydrate re-attach; e2e",
+   "lane": "B",
+   "deps": [
+    "S1-10-fix-4"
+   ]
+  },
+  "S8-1-fix-1": {
+   "title": "taint review: production laundering paths, sources and sinks, inbox allowances, reset, egress marks",
+   "lane": "B",
+   "deps": [
+    "S8-1",
+    "S4-1"
+   ]
+  },
+  "S1-10-fix-6": {
+   "title": "egress third review fixes (git env, read-only socket mount, DNS bounds, relay half-close, hydrate races)",
+   "lane": "B",
+   "deps": [
+    "S1-10-fix-5"
+   ]
+  },
+  "S8-1-fix-2": {
+   "title": "taint second review fixes (episodes, shell and run_code files, unclassified tools under taint, approval widening, domain release)",
+   "lane": "B",
+   "deps": [
+    "S8-1-fix-1"
+   ]
+  },
+  "S8-1-fix-3": {
+   "title": "taint third review fixes (routine classifications, episode trust, skill files, shell workdir, untrusted readers, approval widening)",
+   "lane": "B",
+   "deps": [
+    "S8-1-fix-2"
+   ]
   }
  },
  "approvedDecisions": {
@@ -410,6 +759,216 @@
    "date": "2026-12-03",
    "event": "merged",
    "detail": "S1-4 Docker-compatible provider (Engine API over node:http, rootless defaults, internal network; e2e self-skip without runtime; 100% package coverage)"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "lead",
+   "detail": "S1-8 scope widened to package.json deps and pnpm install --offline (not hand-edited lockfile); S1-8b queued for per-Agent provider mounting"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S1-5 merged with fix-1; conflicts with S1-4 resolved (gen-doc-graphs, families, lockfile, seams zh mirror)",
+   "detail": "lead"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "G-S0-fix-16 committed on s2/integration",
+   "detail": "doc-typecheck, verify-plugin-packages, translation pairing pass"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S1-10 merged",
+   "detail": "407 env tests pass; catalog, pairing, graphs, cordis, plugin list, tsconfig-paths gates pass; D12 review pending"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "G-S0 coverage: 11 full-run and 19 scoped failures were load timeouts that pass alone; changed-line gaps in S0 packages split into fix-18..21",
+   "detail": "S1 package gaps (23 files) deferred to G-S1"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "Antigravity sandbox cannot run vitest coverage (vitest reads the parent repository package.json, which the sandbox denies); coverage work goes to Claude subagents",
+   "detail": "fix-19 and fix-20 moved from agy to Claude subagents"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "D12 review of S1-10 rejected it: 10 blocking, 3 non-blocking findings",
+   "detail": "S1-10-fix-1 verifies and fixes; review at agy/reviews/review-S1-10.findings.md"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S1-10 follow-ups queued; workforce revocation of egress grants pending as a later fix",
+   "detail": "D12 re-review of egress after S1-10-fix-2"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S1-10-fix-2 merged: git uses gateway routes; no upgrade guide needed (egress keys never released)",
+   "detail": "S1-10-fix-3 adds per-attach listen host, docker IPAM plumbing, stale helper wording"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "G-S0-fix-23",
+   "detail": "G-S0 final run: lint 0, doc-sync 0, 12617 tests pass; 3 apple-news codec tests time out (sandbox limit, darwin-only, owner-machine check); 6 uncovered changed branches in resident and watchdog"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "D12 re-review of egress started",
+   "detail": "carbon-high read-only review of S1-10 plus fix-1 to fix-3 at the S1-10-fix-3 merge; output agy/reviews/review-S1-10-rereview.md"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S3-8 merged",
+   "detail": "duty and webhook 389 tests pass on the merge; catalogs, pairing, graphs pass; upgrade guide and cookbook follow-up queued as S3-8-fix-1; channel, connector and feed adapters wire in S5-4, S5-6, S5-7"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "D12 re-review of egress rejected it: 6 blocking, 3 non-blocking",
+   "detail": "earlier findings 1,3,4,5,6,8 fixed; 2,7,9,10 partial; fixes split into S1-10-fix-4 (egress) then S1-10-fix-5 (docker relay); review at agy/reviews/review-S1-10-rereview.findings.md"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S1-11 built; merge held",
+   "detail": "same owner question as S1-8 (catalog generator exemptions); verification of tests and coverage running in its worktree"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S4-1 built; merge held",
+   "detail": "adds type-link exemptions in scripts/gen-cordis-catalog.ts and a row in scripts/gen-tool-catalog.ts (same owner question as S1-8); builder resumed for two consumer test updates in autonomy and resident and to account for the memory-tools snapshot refresh"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S1-11 ready to merge on the owner's catalog-exemption answer",
+   "detail": "changed-line coverage 0 after its last fix commit; 580 of 581 tests (budget flock addon absent in worktree only); typecheck 5 gates"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S1-10-fix-4 merged",
+   "detail": "egress, docker, tool-cordis 312 tests pass; catalogs and graphs pass; fix-5 starts with the in-environment relay decision"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S5-7 merged",
+   "detail": "duty and feed-collector 1762 pass; 6 apple-news native codec specs time out under full-suite load in the sandbox and pass alone (19/19); host wiring gaps: environment fetch seam, embedding function, source registration; DutyFeedError constructor takes a plain string code (review item)"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S2-7 built; held",
+   "detail": "registration lines in scripts/ needed (permission check refused the builder); render fixtures for most kinds follow documented formats, real renderer e2e self-skips; autonomy lacks the routine class (S8-2)"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S0-2 recorded merged",
+   "detail": "umbrella entry; its parts S0-2a to S0-2f were merged and G-S0 recorded a provisional pass"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "D12 review of S8-1 rejected it: 8 blocking, 4 non-blocking",
+   "detail": "S8-1-fix-1 queued on s2/S8/S8-1-fix-1 (S8-1 + integration + S4-1); review at agy/reviews/review-S8-1.findings.md; starts at the next free lane-B slot"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S5-4 built; held",
+   "detail": "registration lines in scripts/ needed (permission check refused the builder); email needs an IMAP/SMTP dependency decision; owner trust stays untrusted until duty changes"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S3-1 merged; mcp 235 tests, 5 gates, typecheck clean",
+   "detail": "x"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S1-10-fix-5",
+   "detail": "merged; env packages 494 tests, gates and typecheck clean. Coverage gaps environment-images catalog.ts:42,68 recipe.ts:127 predate fix-5; carried to the S1 gate coverage pass. D12 re-review running."
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S5-6",
+   "detail": "built on s2/S5/S5-6 (177 tests, coverage TOTAL 0, typecheck clean); parked behind the scripts/ answer; IMAP client deps parked separately"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S4-7",
+   "detail": "built on s2/S4/S4-7 (246 compaction tests, coverage TOTAL 0, keyless snapshot refresh and replay pass); parked behind the scripts/ answer"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S1-10 D12 re-review 2",
+   "detail": "REJECT: 4 blocking (git config env scrubbed, writable socket mount and socketRoot ownership, unbounded DNS framing and relay half-close, hydrate/release races); fix-6 started"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S4-3",
+   "detail": "built on its branch (81 tests, coverage TOTAL 0); parked behind the scripts/ answer"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S8-1-fix-1",
+   "detail": "built: seven blocking findings and finding 11 fixed, six packages tested, coverage TOTAL 0; parked with S8-1 behind the scripts/ answer (one gen-tool-catalog fake needs registerTrustSource); D12 re-review started"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S1-10-fix-6",
+   "detail": "merged; five environment packages 1044 tests, five gates and typecheck clean; third egress re-review started"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S8-1 D12 re-review",
+   "detail": "REJECT: 6 blocking (episode trust, shell/run_code file laundering, unclassified cross-agent sinks, shell egress, approval widening, taint_file domain leak); Lead decision on unclassified tools under taint; fix-2 started"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S3-3",
+   "detail": "built (110 tests, coverage TOTAL 0, typecheck clean); needs scripts/ lines; builder resumed to finish the keyless snapshot"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S2-4",
+   "detail": "built (262 tests, coverage TOTAL 0, keyless media-tools snapshot refresh and replay stable, typecheck clean); parked behind the scripts/ answer"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S1-10 D12 re-review 3",
+   "detail": "ACCEPT: all earlier findings fixed; three non-blocking findings folded into S8-3"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S3-2",
+   "detail": "built on Antigravity (231 mcp-client tests, coverage TOTAL 0, keyless mcp-tasks-job snapshot, typecheck clean); parked behind the scripts/ answer"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S3-3",
+   "detail": "keyless mcp-apps snapshot refresh and replay pass; parked behind the scripts/ answer"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "snapshot baseline",
+   "detail": "7 ACP snapshot cases fail on s2/integration because tool/result gained effectKind in the org/v7/integration base, not in Stage 2; belongs with the parked S0-1-snapshots re-record"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S8-3",
+   "detail": "merged; env packages 518 tests, gates and typecheck clean; Lead fixed the snapshot composition collision and refreshed web-page-injection keylessly with DSH_DISABLE_SYSTEM_PROXY=1 (this Mac's system proxy otherwise intercepts fixture hosts); Apple container egress and real-engine Docker e2e not run"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S8-1-fix-2",
+   "detail": "built on Antigravity after the Claude subagent hit its usage limit; six packages 686 tests, coverage TOTAL 0; third S8-1 re-review started"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S8-1 D12 re-review 3",
+   "detail": "REJECT: 6 blocking (routine/read shortcuts allow exfiltration, episode and consolidation trust, skill files, shell workdir and multi-environment labels, missing untrusted readers, five approval-widening paths); fix-3 started on Antigravity"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S8-1-fix-3",
+   "detail": "built on Antigravity: 848 tests in 11 packages, coverage TOTAL 0; fourth S8-1 re-review started"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "owner-answer",
+   "detail": "scripts registration lines allowed for S1-8, S1-11, S4-1, S8-1 and fixes, S2-7, S5-4, S5-6, S4-7, S4-3, S3-3, S2-4, S3-2; Antigravity paused for credit, fourth taint review moved to a Claude opus subagent"
   }
  ]
 }

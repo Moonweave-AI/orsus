@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Registers the `docker` provider (`isolation: 'container'`) with `ctx.environments`. Each environment is one container of a Docker-compatible Engine (Docker Engine, rootless Podman, OrbStack, Colima, Docker Desktop) reached through its Unix socket with the Engine HTTP API, never through a CLI. A container runs as a non-root user without privileges, host networking, or capabilities, on a read-only root with named volumes, and on a per-environment internal network that has no route out. `connect()` returns a `remote-helper` connection with transport `exec-stdio` to the helper installed in the image.
+Registers the `docker` provider (`isolation: 'container'`) with `ctx.environments`. Each environment is one container of a Docker-compatible Engine (Docker Engine, rootless Podman, OrbStack, Colima, Docker Desktop) reached through its Unix socket with the Engine HTTP API, never through a CLI. A container runs as a non-root user without privileges, host networking, or capabilities, on a read-only root with named volumes, and on a per-environment internal network that has no route out, except through the egress service's Unix sockets. `connect()` returns a `remote-helper` connection with transport `exec-stdio` to the helper installed in the image.
 
 ## Table of Contents
 
@@ -42,10 +42,11 @@ Choose this package when an agent needs a persistent computer of its own on a ma
 | `socketPath` | `''` | Engine Unix socket. Empty reads `DOCKER_HOST` (`unix://` only) at load; with neither set the plugin fails to load. |
 | `apiVersion` | `1.41` | Engine API version prefix; `1.41` or newer. The probe refuses an Engine that speaks an older API. |
 | `namePrefix` | `cantilune` | Prefix of container, network, and volume names and value of the `cantilune.prefix` label. |
-| `socketRoot` | `''` | Host directory holding one helper socket directory per environment. Empty uses `$XDG_RUNTIME_DIR` or the temporary directory, joined with `cantilune-environments`. It must be accessible to its owner only. |
+| `socketRoot` | `''` | Host directory holding one helper socket directory per environment. Empty uses `$XDG_RUNTIME_DIR` joined with `cantilune-environments`, or the temporary directory joined with `cantilune-environments-<uid>`. Both the root and each environment directory must be non-symlink directories owned by the Host effective user, and the root must be accessible to its owner only. |
 | `user` | `1000:1000` | Non-root user and optional group of the container; `0` and `root` are refused. |
 | `workspacePath` | `/workspace` | Working directory and reported workspace path. |
 | `helperPath`, `helperIntegrityPath` | `/opt/cantilune/helper`, `/opt/cantilune/helper.sha256` | In-image helper and the file holding its SHA-256. |
+| `relayCommand` | `['node', '/opt/cantilune/egress-relay.mjs']` | Program and arguments of the container's first process when egress is attached; the provider appends one `<kind>:<port>=<socket>` route per relay. The image must provide it. |
 | `rootlessDaemon` | `any` | `require` makes the probe refuse a daemon that runs as root. |
 | `runtimeClass` | `''` | OCI runtime such as `runsc` (gVisor) or `kata`; empty selects the Engine default. The probe fails when the Engine lacks it. |
 | `platform` | `''` | `linux/amd64` or `linux/arm64` for pulls and creation; empty selects the Engine's own. |
@@ -60,6 +61,13 @@ The plugin requires the `environments` service, so mount `@moonweaveai/dsh-exper
 ### Provisioning an environment
 
 ```ts
+import type { Context } from '@moonweaveai/cordis'
+import type { EnvironmentActor, EnvironmentLeaseHolder, EnvironmentOwner } from '@moonweaveai/dsh-experimental-environment'
+import type {} from '@moonweaveai/dsh-experimental-environment-images'
+
+declare const ctx: Context
+declare const owner: EnvironmentOwner, actor: EnvironmentActor, holder: EnvironmentLeaseHolder
+
 const spec = await ctx.environments.resolve({
   provider: 'docker',
   image: ctx.environmentImages.resolve('env-core').ref,
@@ -75,9 +83,18 @@ const connection = lease.connection // { kind: 'remote-helper', transport: 'exec
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
-**Isolation defaults.** Every container is created with `Privileged: false`, a user-defined internal network instead of the host network, `CapDrop: ['ALL']`, `no-new-privileges`, the Engine's default seccomp and AppArmor profiles (never `unconfined`), a read-only root filesystem, private IPC, an init process, a process limit, and memory (without swap) and CPU limits from the spec. Writable space is the spec's named volumes and the configured tmpfs mounts. The only Host path mounted is the per-environment helper socket directory at `/run/cantilune-helper`; `socketRoot` is created with mode `0700` and refused when other users can open it, and each environment directory is writable by all so a mapped rootless user can create sockets while staying unreachable through the root.
+<details>
+<summary>Implementation internals — click to expand</summary>
 
-**Network.** Each environment owns one `Internal` bridge network, so the container has no default route and no external DNS. The egress gateway of the credential-gateway work package attaches through the `EgressSeam` option of `createEnvironmentDockerPlugin`: it receives the network name and the spec's policy when a container is created or recreated and returns environment variables, hosts entries, and mounts to add plus a release handle. Without a seam every `network.posture` behaves as `disabled`.
+**Isolation defaults.** Every container is created with `Privileged: false`, a user-defined internal network instead of the host network, `CapDrop: ['ALL']`, `no-new-privileges`, the Engine's default seccomp and AppArmor profiles (never `unconfined`), a read-only root filesystem, private IPC, an init process, a process limit, and memory (without swap) and CPU limits from the spec. Writable space is the spec's named volumes and the configured tmpfs mounts. The Host paths mounted are the per-environment helper socket directory at `/run/cantilune-helper` and, only when egress is attached, the egress service's per-environment socket directory (mounted read-only); `socketRoot` is created with mode `0700` and verified with `lstat` (non-symlink, owned by the Host effective UID, inaccessible to other users), each environment helper directory is likewise verified as a non-symlink directory owned by the Host effective UID before being set writable so a mapped rootless user can create sockets while staying unreachable through the root.
+
+**Network.** Each environment owns one `Internal` bridge network, so the container has no default route and no external DNS. The egress service attaches through an `EgressSeam`: it receives the network name and the spec's policy when a container is created or recreated and returns environment variables, hosts entries, mounts, and relays to add plus a release handle. The seam is the `egress` option of `createEnvironmentDockerPlugin`, else the `ctx.egress` service when `@moonweaveai/dsh-experimental-environment-egress` is mounted (read at every attachment, so mount order does not matter). A `network.posture` other than `disabled` without a seam fails `create()` and `reconfigure()` with `ENVIRONMENT_PROVIDER_UNAVAILABLE` before any Engine object changes; the container never runs with open or missing egress. An attachment failure, including `EGRESS_UPSTREAM_ERROR`, fails the creation the same way. No egress listener exists on the Host or the bridge.
+
+**Egress relay.** The egress service listens only on Unix sockets in a per-environment directory, which the provider bind-mounts read-only as a directory. A container with egress gets `Cmd` of `relayCommand` plus one route argument per relay (`tcp:<port>=<socket>` or `dns:<port>=<socket>`), so the relay runs as the first process under the init process, listens on the container's own `127.0.0.1`, and forwards to the sockets; `HTTP_PROXY`, `HTTPS_PROXY`, `CANTILUNE_DNS_SERVER`, and the gateway hosts entry point at that loopback. The relay is `egress-relay.mjs` of the `env-core` image, which has no `socat`. Because the bind mount is read-only (`readOnly: true`), container processes can connect to the `0666` sockets while the kernel rejects `unlink`, `symlink`, or `rename` even when container and Host UIDs match, and each container receives only its own directory.
+
+**Restart.** `hydrate()` starts background egress re-attachment for each recovered non-disabled environment when an egress seam is already mounted; if `ctx.egress` has not mounted yet (for example while `environment-egress` is still starting asynchronously), running containers are not stopped prematurely and attach as soon as `ctx.egress` mounts (or lazily on `start()`/`connect()`, failing loud with `ENVIRONMENT_PROVIDER_UNAVAILABLE` only when egress is absent on use). The mounted directory survives a Host restart, so a still-running container reaches the new attachment without recreation. A stopped container is started only after its attachment exists, because the Engine resolves bind-mount sources at start. If a mounted egress service fails to attach, the provider stops the container, keeps it stopped, and `connect()` fails with `ENVIRONMENT_PROVIDER_UNAVAILABLE` carrying the cause; the next `start()` (or a recovering `connect()`) retries the attachment and restores `running`. `stop()`, `reconfigure()`, `remove()`, and `dispose()` abort and await any pending re-attachment and release attachments that settle on a removed or disposed instance. When `ctx.egress` unloads and mounts again in the same process, the provider drops its stale attachments and re-attaches every non-disabled instance to the new service.
+
+**Engine-backed egress cases.** `tests/egress-adversarial.e2e.ts` runs the secret, denied-HTTPS, live-widening, taint, and fetched-page-injection cases inside real containers through the in-container relay; Host names resolve to loopback servers, so no traffic leaves the machine. It skips when no Engine socket answers or `DSH_ENV_IMAGE` is unset, and `tests/egress-host.spec.ts` covers its Host side without an Engine.
 
 **Names and volumes.** Container, network, and volume names derive from the environment id (`<prefix>-<id>`, `<prefix>-net-<id>`, `<prefix>-vol-<id>-<name>`) and carry the `cantilune.prefix` and `cantilune.environment` labels, so removal works without stored state. Volumes are scoped to one environment; a volume kept with `keepVolumes` stays in the Engine under that name.
 
@@ -86,6 +103,8 @@ const connection = lease.connection // { kind: 'remote-helper', transport: 'exec
 **Helper connection.** `connect()` reads the helper digest from the image, opens one exec of `helperPath` with stdio attached, and gives `RemoteHelperClient` an `exec-stdio` transport whose data streams use the shared socket directory. One session serves every handle of an environment. The Engine's multiplexed stream is decoded without a TTY and stderr is discarded.
 
 **Probe.** `probe()` reads `/version` and `/info` and recognizes Docker Engine, Podman, OrbStack, Colima, and Docker Desktop and whether the daemon is rootless. Failure texts never contain the socket path or other Host paths; Engine error text stays on the error's `detail`.
+
+</details>
 
 <a id="further-exploration"></a>
 ## Further Exploration
@@ -116,13 +135,13 @@ This package appends or modifies no model-visible messages, so an existing promp
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **No egress route until the credential gateway lands.** Environments reach nothing outside their internal network, including package registries, and `balanced` and `strict` postures are recorded but not enforced. The gateway work package supplies the `EgressSeam`.
 - **The helper's data streams need a shared Host directory.** A Docker Desktop, OrbStack, Colima, or Podman-machine Engine runs in a virtual machine, so its bind mounts cannot carry Unix sockets back to the Host and `connect()` fails there; use a native Linux Engine, or the Apple container provider on macOS.
 - **No snapshots.** `snapshot()` and `restore()` fail with `ENVIRONMENT_UNSUPPORTED_OPERATION`; a container commit would miss the volumes that hold the work.
 - **Volumes belong to one environment.** The provider receives no owner, so the per-owner `/cache` volume of the image catalog is created per environment, and a volume kept by `keepVolumes` is not adopted by a later environment.
 - **A lost helper session is not repaired.** After a helper crash requests fail until the environment is suspended and leased again, and the Engine API has no exec kill, so a helper that ignores stdin EOF runs until its container stops.
 - **Image integrity relies on the image.** The expected helper digest is read from the read-only image root, which a user without root cannot change; it does not prove the image was built from a trusted recipe.
 - **Private registries are not supported.** Pulls send no registry credentials; load private images into the Engine first and set `pull: never`.
+- **Egress configuration changes need a new container.** Relay ports, `relayCommand`, and the egress `socketRoot` are fixed in the container when it is created; changing them does not affect an existing container.
 - **A failed `reconfigure()` leaves no container.** The old container is removed before the new one is created, so destroy and provision the environment again.
 
 <a id="dev-note"></a>
