@@ -9,7 +9,8 @@ import z from '@moonweaveai/schemastery'
 import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
 import { readWatchdogToken, WatchdogTokenEnv } from './credential.ts'
 import { createWatchdogHostClient } from './host-client.ts'
-import { WatchdogRunner } from './runner.ts'
+import { WatchdogConfigError } from './errors.ts'
+import { WatchdogRunner, type WatchdogEnvironmentOptions } from './runner.ts'
 
 /** Cordis plugin name. */
 export const name = 'watchdog-monitor'
@@ -33,6 +34,26 @@ export interface Config {
   checkIntervalSeconds: number
   /** Whether a Host outage makes the monitor process terminate itself for its supervisor to restart. */
   restartOnHeartbeatTimeout: boolean
+  /** Whether the monitor watches environments for runaway CPU or disk, crash loops, and egress floods. */
+  environmentChecks: boolean
+  /** Whether a tripped environment rule suspends the environment; when false it only raises an alert. */
+  suspendEnvironments: boolean
+  /** Minutes over which environment restarts and egress requests are counted. */
+  environmentWindowMinutes: number
+  /** Average CPU cores an environment may use before the rate counts as runaway. */
+  environmentCpuCores: number
+  /** Seconds the CPU rate must stay above the limit before the rule trips. */
+  environmentCpuSustainedSeconds: number
+  /** Disk in MiB above which an environment counts as runaway. */
+  environmentDiskLimitMiB: number
+  /** Environment resumes inside the window at which it counts as crash looping. */
+  environmentCrashLoopRestarts: number
+  /** Egress requests inside the window at which an environment counts as flooding. */
+  environmentEgressRequestLimit: number
+  /** Denied egress requests inside the window at which an environment counts as flooding; at most the request limit. */
+  environmentEgressDeniedLimit: number
+  /** Minutes after a suspension request during which the same environment is left alone. */
+  environmentSuspendCooldownMinutes: number
   /** Base URL of the Host Gateway. */
   hostUrl: string
   /** Seconds before a Host request times out. */
@@ -53,6 +74,16 @@ export const Config: z<ConfigInput, Config> = z.object({
   externalSendRateLimit: z.number().step(1).min(1).default(5),
   checkIntervalSeconds: z.number().step(1).min(1).default(5),
   restartOnHeartbeatTimeout: z.boolean().default(false),
+  environmentChecks: z.boolean().default(true),
+  suspendEnvironments: z.boolean().default(true),
+  environmentWindowMinutes: z.number().step(1).min(1).max(1440).default(10),
+  environmentCpuCores: z.number().min(0.01).default(2),
+  environmentCpuSustainedSeconds: z.number().step(1).min(1).default(120),
+  environmentDiskLimitMiB: z.number().step(1).min(1).default(20_480),
+  environmentCrashLoopRestarts: z.number().step(1).min(2).default(5),
+  environmentEgressRequestLimit: z.number().step(1).min(1).default(1000),
+  environmentEgressDeniedLimit: z.number().step(1).min(1).default(100),
+  environmentSuspendCooldownMinutes: z.number().step(1).min(1).max(1440).default(15),
   hostUrl: z.string().default('http://127.0.0.1:3080'),
   requestTimeoutSeconds: z.number().step(1).min(1).default(10),
   tokenEnv: WatchdogTokenEnv,
@@ -102,7 +133,34 @@ export function apply(ctx: Context, config: Config): void {
   start(ctx, config, {})
 }
 
+/**
+ * Environment checks of a validated monitor config.
+ * @param config - validated plugin config.
+ * @returns the checks, or undefined when they are off.
+ * @throws WatchdogConfigError when the denied-request limit exceeds the request limit, which could never trip.
+ */
+function environmentOptionsOf(config: Config): WatchdogEnvironmentOptions | undefined {
+  if (!config.environmentChecks) return undefined
+  if (config.environmentEgressDeniedLimit > config.environmentEgressRequestLimit) {
+    throw new WatchdogConfigError('environmentEgressDeniedLimit cannot exceed environmentEgressRequestLimit: denied requests are counted among all requests')
+  }
+  return {
+    suspend: config.suspendEnvironments,
+    cooldownSeconds: config.environmentSuspendCooldownMinutes * 60,
+    thresholds: {
+      cpuCores: config.environmentCpuCores,
+      cpuSustainedSeconds: config.environmentCpuSustainedSeconds,
+      diskMiB: config.environmentDiskLimitMiB,
+      crashLoopRestarts: config.environmentCrashLoopRestarts,
+      egressRequests: config.environmentEgressRequestLimit,
+      egressDenied: config.environmentEgressDeniedLimit,
+      windowMinutes: config.environmentWindowMinutes,
+    },
+  }
+}
+
 function start(ctx: Context, config: Config, options: WatchdogMonitorOptions): void {
+  const environments = environmentOptionsOf(config)
   const clock = options.clock ?? systemClock
   const token = readWatchdogToken(options.env ?? process.env, config.tokenEnv)
   const terminate = options.terminate ?? (() => { process.kill(process.pid, 'SIGTERM') })
@@ -116,6 +174,7 @@ function start(ctx: Context, config: Config, options: WatchdogMonitorOptions): v
       breakerWindowMinutes: config.breakerWindowMinutes,
       externalSendRateLimit: config.externalSendRateLimit,
       restartOnHeartbeatTimeout: config.restartOnHeartbeatTimeout,
+      environments,
       checkIntervalMs: config.checkIntervalSeconds * 1000,
       clock,
       onIncident: (result) => {

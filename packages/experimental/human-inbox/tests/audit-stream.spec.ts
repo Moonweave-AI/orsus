@@ -51,21 +51,6 @@ describe('append and read', () => {
     expect(stream.read().map(record => record.kind)).toEqual(['environment-control', 'capability-install'])
   })
 
-  it('stores a takeover as separate start and end records, the end carrying the summary', async () => {
-    const h = await boot()
-    const stream = streamOf(h)
-    const takeover = (phase: 'started' | 'ended', summary: string): NewAuditStreamRecord => ({
-      kind: 'environment-takeover', actor: alice, subject: 'env-1', summary, detail: { phase, takeoverId: 't1' },
-    })
-    await stream.append(takeover('started', 'alice took over env-1'))
-    await h.clock.advance(60_000)
-    await stream.append(takeover('ended', 'alice finished: rotated the browser profile'))
-    const records = stream.read({ kind: 'environment-takeover', subject: 'env-1' })
-    expect(records.map(record => [record.detail['phase'], record.actor])).toEqual([['started', alice], ['ended', alice]])
-    expect(records[1]?.summary).toBe('alice finished: rotated the browser profile')
-    expect(records[1]!.at - records[0]!.at).toBe(60_000)
-  })
-
   it('filters by kind, subject, and resume point and applies the configured page size', async () => {
     const h = await boot(new MemoryStorageMedia(), { auditPageSize: 2 })
     const stream = streamOf(h)

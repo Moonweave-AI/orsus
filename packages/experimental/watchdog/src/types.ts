@@ -42,6 +42,10 @@ export type WatchdogRuleName =
   | 'goal-hijack-detected'
   | 'rogue-agent-anomaly'
   | 'archived-identity-acted'
+  | 'environment-cpu-runaway'
+  | 'environment-disk-runaway'
+  | 'environment-crash-loop'
+  | 'environment-egress-flood'
 
 /** Every remediation action the watchdog can take or record. */
 export const WATCHDOG_REMEDIATION_ACTIONS = [
@@ -50,6 +54,7 @@ export const WATCHDOG_REMEDIATION_ACTIONS = [
   'freeze-thread',
   'pause-admissions',
   'lower-autonomy',
+  'suspend-environment',
   'global-stop',
 ] as const
 
@@ -291,8 +296,46 @@ export interface WatchdogHeartbeat {
   readonly timestamp: number
 }
 
-/** Owner-confirmed methods advertised by `queryCapabilities`. */
-export type WatchdogEnforcementMethod = 'enforceFreezeThread' | 'enforceLowerAutonomy' | 'deliverNotification'
+/**
+ * Additive methods advertised by `queryCapabilities`: owner-confirmed enforcement, and the environment read and
+ * control operations that exist only when the environment service and the inbox audit stream are mounted.
+ */
+export type WatchdogEnforcementMethod =
+  | 'enforceFreezeThread' | 'enforceLowerAutonomy' | 'deliverNotification' | 'queryEnvironments' | 'suspendEnvironment'
+
+/** Parameters of `queryEnvironments`. */
+export interface EnvironmentSamplesParams {
+  /** Window, in minutes, over which restarts and egress requests are counted. */
+  readonly windowMinutes: number
+}
+
+/** Metered state of one running environment; it carries ids and numbers only, never credentials or Host paths. */
+export interface WatchdogEnvironmentSample {
+  /** Environment id. */
+  readonly environmentId: string
+  /** Kind of the owning principal. */
+  readonly ownerKind: 'resident' | 'session' | 'project' | 'human'
+  /** Cumulative CPU time of the instance in seconds. */
+  readonly cpuSeconds: number
+  /** Disk in use in MiB; null when the provider cannot measure it. */
+  readonly diskMiB: number | null
+  /** Times the environment resumed from suspended or stopped inside the window. */
+  readonly restarts: number
+  /** Egress requests (allowed and denied) the environment made inside the window. */
+  readonly egressRequests: number
+  /** Egress requests that policy denied inside the window. */
+  readonly egressDenied: number
+}
+
+/** Parameters of `suspendEnvironment`. */
+export interface SuspendEnvironmentParams {
+  /** Running environment to suspend. */
+  readonly environmentId: string
+  /** Rule that tripped. */
+  readonly rule: string
+  /** Why the watchdog asks; stored in the audit stream. */
+  readonly reason: string
+}
 
 /** Parameters for dispatching a watchdog notification. */
 export interface NotifyParams {
@@ -374,6 +417,20 @@ export interface WatchdogControlApi {
    */
   enforceLowerAutonomy?(params: EnforceLowerAutonomyParams): Promise<EnforcementAck>
   /**
+   * Read metered state of the running environments.
+   * @param params - counting window.
+   * @returns one sample per running environment; empty when no environment service is mounted.
+   */
+  queryEnvironments?(params: EnvironmentSamplesParams): Promise<readonly WatchdogEnvironmentSample[]>
+  /**
+   * Suspend one running environment, the only change the watchdog can make to an environment. The Host records who
+   * asked and why in the audit stream before it acts, and records the outcome after.
+   * @param params - environment, rule, and reason.
+   * @returns `recorded` once the request is in the audit stream; `enforced` once the environment confirmed the suspension.
+   * Nothing is recorded or changed when the environment is unknown or not running.
+   */
+  suspendEnvironment?(params: SuspendEnvironmentParams): Promise<EnforcementAck>
+  /**
    * Store an incident and attempt idempotent inbox delivery.
    * @param params - notification with a stable incident id for retries.
    * @returns delivery confirmation; failures remain pending.
@@ -409,6 +466,20 @@ export interface WatchdogHostService extends WatchdogControlApi {
    * @returns delivery confirmation; failures remain pending.
    */
   deliverNotification(params: NotifyParams): Promise<EnforcementAck & { incidentId: WatchdogIncidentId }>
+  /**
+   * Read metered state of the running environments.
+   * @param params - counting window.
+   * @returns one sample per running environment; empty when no environment service is mounted.
+   */
+  queryEnvironments(params: EnvironmentSamplesParams): Promise<readonly WatchdogEnvironmentSample[]>
+  /**
+   * Suspend one running environment through the restricted control operation.
+   * @param params - environment, rule, and reason.
+   * @returns the acknowledgement described on {@link WatchdogControlApi.suspendEnvironment}.
+   * @throws WatchdogEnvironmentControlUnavailable when the environment service or the audit stream is missing.
+   * @throws WatchdogAuditFailed when the request could not be recorded; the environment is then left running.
+   */
+  suspendEnvironment(params: SuspendEnvironmentParams): Promise<EnforcementAck>
 
   /**
    * Read recorded incidents, oldest first.
@@ -449,6 +520,8 @@ export const WATCHDOG_METHODS = [
   'enforceLowerAutonomy',
   'deliverNotification',
   'queryCapabilities',
+  'queryEnvironments',
+  'suspendEnvironment',
 ] as const
 
 /** One control-interface method name. */

@@ -11,6 +11,7 @@ import type {} from '@moonweaveai/dsh-agent'
 import type {} from '@moonweaveai/dsh-experimental-autonomy'
 import type {} from '@moonweaveai/dsh-experimental-duty'
 import type {} from '@moonweaveai/dsh-experimental-human-inbox'
+import type { EgressAuditEvent } from '@moonweaveai/dsh-experimental-environment-egress'
 import type {} from '@moonweaveai/dsh-experimental-resident'
 import type {} from '@moonweaveai/dsh-session-query'
 import { SessionId, type Session, type SessionSeq } from '@moonweaveai/dsh-session'
@@ -18,7 +19,8 @@ import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import { residentBindingForSession } from '@moonweaveai/dsh-experimental-resident'
 import { ResidentId, type PrincipalId } from '@moonweaveai/dsh-experimental-resident/types'
 import type { watchdogDomainSpec } from './schema.ts'
-import { WatchdogAlertUnavailable, WatchdogClosed } from './errors.ts'
+import { WatchdogAlertUnavailable, WatchdogAuditFailed, WatchdogClosed, WatchdogEnvironmentControlUnavailable } from './errors.ts'
+import { EnvironmentActivity } from './environment-activity.ts'
 import { TurnTracker } from './tracker.ts'
 import {
   WATCHDOG_LEDGER_LIMIT,
@@ -29,6 +31,9 @@ import {
   type ControlAck,
   type DutyLedgerObservation,
   type DutyLedgerParams,
+  type EnvironmentSamplesParams,
+  type SuspendEnvironmentParams,
+  type WatchdogEnvironmentSample,
   type EnforcementAck,
   type RecordedAck,
   type EnforceFreezeThreadParams,
@@ -58,6 +63,24 @@ function refusedWith(error: unknown, code: string): boolean {
   return error instanceof Error && 'code' in error && error.code === code
 }
 
+/** Which egress audit actions are requests of the environment, as opposed to policy and taint bookkeeping. */
+const EGRESS_TRAFFIC: Readonly<Record<EgressAuditEvent['action'], boolean>> = {
+  'http-forward': true,
+  'tls-sni': true,
+  'http-connect': true,
+  'http-proxy': true,
+  'dns-resolve': true,
+  'git-credential': true,
+  'policy-update': false,
+  'taint-change': false,
+  'tunnel-revoke': false,
+}
+
+/** Stable code of an owner failure, or `unknown` for anything else; messages can carry Host paths. */
+function errorCodeOf(error: unknown): string {
+  return error instanceof Error && 'code' in error && typeof error.code === 'string' ? error.code : 'unknown'
+}
+
 /** Dependencies for constructing {@link WatchdogHostServiceImpl}. */
 export interface WatchdogHostServiceOptions {
   /** Clock source for timestamps. */
@@ -71,6 +94,7 @@ export interface WatchdogHostServiceOptions {
 /** Implementation of the watchdog host service. */
 export class WatchdogHostServiceImpl implements WatchdogHostService {
   private readonly tracker: TurnTracker
+  private readonly activity = new EnvironmentActivity()
   private readonly deliveries = new Map<WatchdogIncidentId, Promise<void>>()
   /** Residents already reported per Session, so one Session raises one archived-identity incident per resident. */
   private readonly archivedReported = new Map<SessionId, Set<ResidentId>>()
@@ -95,6 +119,13 @@ export class WatchdogHostServiceImpl implements WatchdogHostService {
     ctx.on('session/disposed', (session) => {
       this.tracker.forget(session)
       this.archivedReported.delete(session.id)
+    })
+    ctx.on('environment/lifecycle', (event) => {
+      if (event.kind === 'resumed') this.activity.recordRestart(event.environmentId, event.at)
+      if (event.kind === 'destroyed') this.activity.forget(event.environmentId)
+    })
+    ctx.on('egress/audit', (event) => {
+      if (EGRESS_TRAFFIC[event.action]) this.activity.recordEgress(event.environmentId, event.timestamp, event.decision === 'deny')
     })
     ctx.on('autonomy/untrusted-send-drafted', (residentId, sessionId, toolName) => {
       void this.recordGoalHijack(residentId, sessionId, toolName)
@@ -196,7 +227,85 @@ export class WatchdogHostServiceImpl implements WatchdogHostService {
     if (this.ctx.get('residentControls') !== undefined) methods.push('enforceFreezeThread')
     if (this.ctx.get('autonomyCaps') !== undefined) methods.push('enforceLowerAutonomy')
     methods.push('deliverNotification')
+    if (this.ctx.get('environments') !== undefined) {
+      methods.push('queryEnvironments')
+      if (this.ctx.get('humanInbox')?.auditStream !== undefined) methods.push('suspendEnvironment')
+    }
     return Promise.resolve(methods)
+  }
+
+  /**
+   * Read metered state of the running environments.
+   * @param params - counting window.
+   * @returns one sample per running environment; an environment whose provider cannot report is logged and omitted.
+   */
+  async queryEnvironments(params: EnvironmentSamplesParams): Promise<readonly WatchdogEnvironmentSample[]> {
+    const environments = this.ctx.get('environments')
+    if (environments === undefined) return []
+    const now = this.now()
+    const samples: WatchdogEnvironmentSample[] = []
+    for (const record of environments.list({ state: 'running' })) {
+      try {
+        const stats = await environments.stats(record.id)
+        samples.push({
+          environmentId: record.id,
+          ownerKind: record.owner.kind,
+          cpuSeconds: stats.cpuSeconds,
+          diskMiB: stats.diskMiB ?? null,
+          ...this.activity.counts(record.id, now, params.windowMinutes),
+        })
+      } catch (error) {
+        this.ctx.logger.warn('Watchdog could not read the stats of an environment.', { environment: record.id, error })
+      }
+    }
+    return samples
+  }
+
+  /**
+   * Suspend one running environment. The request is stored in the audit stream first; a failed append leaves the
+   * environment running. The outcome is stored after the suspension.
+   * @param params - environment, rule, and reason.
+   * @returns `recorded` once the request is stored; `enforced` once the environment is suspended.
+   * @throws WatchdogEnvironmentControlUnavailable when the environment service or the audit stream is missing.
+   * @throws WatchdogAuditFailed when the request could not be stored.
+   */
+  async suspendEnvironment(params: SuspendEnvironmentParams): Promise<EnforcementAck> {
+    if (this.closed) throw new WatchdogClosed()
+    const environments = this.ctx.get('environments')
+    if (environments === undefined) throw new WatchdogEnvironmentControlUnavailable('environments')
+    const stream = this.ctx.get('humanInbox')?.auditStream
+    if (stream === undefined) throw new WatchdogEnvironmentControlUnavailable('audit-stream')
+    const id = environments.list({ state: 'running' }).find(record => record.id === params.environmentId)?.id
+    if (id === undefined) return { recorded: false, enforced: false }
+    const record = (phase: 'requested' | 'suspended' | 'failed', summary: string, extra: Record<string, string> = {}) => stream.append({
+      kind: 'environment-control',
+      actor: { kind: 'system', source: ALERT_SOURCE },
+      subject: id,
+      summary,
+      detail: { operation: 'suspend', requestedBy: ALERT_SOURCE, reason: params.reason, rule: params.rule, phase, ...extra },
+    })
+    try {
+      await record('requested', `watchdog asked to suspend the environment: ${params.reason}`)
+    } catch (error) {
+      throw new WatchdogAuditFailed('suspend the environment', { cause: error })
+    }
+    try {
+      await environments.suspend(id, { force: true })
+    } catch (error) {
+      await this.recordOutcome(record('failed', 'the environment suspension failed', { errorCode: errorCodeOf(error) }), id)
+      return { recorded: true, enforced: false }
+    }
+    await this.recordOutcome(record('suspended', 'the environment was suspended'), id)
+    return { recorded: true, enforced: true }
+  }
+
+  /** Store an outcome record; a failure is logged because the request record already stands. */
+  private async recordOutcome(pending: Promise<unknown>, environmentId: string): Promise<void> {
+    try {
+      await pending
+    } catch (error) {
+      this.ctx.logger.warn('Watchdog could not store the outcome of an environment suspension.', { environment: environmentId, error })
+    }
   }
 
   /** @returns turns in progress with last-event times and tool-call digests; a Session that cannot be observed is logged and omitted. */

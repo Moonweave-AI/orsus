@@ -10,6 +10,7 @@ import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
 import type {} from '@moonweaveai/dsh-storage-domain'
 import type {} from '@moonweaveai/dsh-typert-protocol'
 import { installWatchdogCredential, readWatchdogToken, WatchdogTokenEnv } from './credential.ts'
+import { registerAuditProducers } from './audit-producers.ts'
 import { WatchdogHostController } from './controller.ts'
 import { watchdogDomainSpec } from './schema.ts'
 import { WatchdogHostServiceImpl } from './service.ts'
@@ -28,6 +29,9 @@ export * from './tracker.ts'
 export * from './controller.ts'
 export * from './runner.ts'
 export * from './loops.ts'
+export * from './environment-rules.ts'
+export * from './environment-activity.ts'
+export * from './audit-producers.ts'
 
 declare module '@moonweaveai/cordis' {
   interface Context {
@@ -74,6 +78,8 @@ export interface Config {
   tokenEnv: string
   /** Host environment variable containing the credential's Unix expiry in milliseconds. */
   tokenExpiresAtEnv: string
+  /** Whether allowed egress requests are written to the inbox audit stream; denials and policy changes always are. */
+  auditEgressAllows: boolean
   /** Principals that receive Host-wide alerts after the resident directory confirms them as human members. */
   operators?: string[] | undefined
   /** Seconds between retries of alerts that Human Inbox has not yet confirmed. */
@@ -88,6 +94,7 @@ export const Config: z<ConfigInput, Config> = z.object({
   externalSendTools: z.array(z.string()).default([]),
   tokenEnv: WatchdogTokenEnv,
   tokenExpiresAtEnv: z.string().default('DSH_WATCHDOG_TOKEN_EXPIRES_AT'),
+  auditEgressAllows: z.boolean().default(false),
   operators: z.union([z.const(undefined), z.array(z.string().min(1))]),
   alertRetrySeconds: z.union([z.const(undefined), z.number().step(1).min(1)]),
 })
@@ -156,6 +163,7 @@ async function start(ctx: Context, config: Config, options: WatchdogPluginOption
     }
   }, 'watchdog: incident storage')
   retry()
+  registerAuditProducers(ctx, { includeEgressAllows: config.auditEgressAllows, stream: () => ctx.get('humanInbox')?.auditStream })
   new WatchdogHostController(ctx, service, isWatchdogPeer)
   ctx.provide('watchdog', service)
 }

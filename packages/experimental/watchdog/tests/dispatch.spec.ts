@@ -72,11 +72,16 @@ describe('additive Gateway methods', () => {
     await expect(invoke('deliverNotification', { item: { title: 'Test', body: '', kind: 'alert' } }))
       .resolves.toMatchObject({ recorded: true, enforced: false })
     await expect(invoke('queryCapabilities')).resolves.toEqual(['deliverNotification'])
+    await expect(invoke('queryEnvironments', { windowMinutes: 0 })).rejects.toMatchObject({ code: 'gateway/bad-request' })
+    await expect(invoke('queryEnvironments', { windowMinutes: 5 })).resolves.toEqual([])
+    await expect(invoke('suspendEnvironment', { environmentId: 'e' })).rejects.toMatchObject({ code: 'gateway/bad-request' })
+    await expect(invoke('suspendEnvironment', { environmentId: 'e', rule: 'r', reason: 'x', extra: true }))
+      .rejects.toMatchObject({ code: 'gateway/bad-request' })
   })
 
   it('refuses ordinary peers for every additive endpoint and stops retry timers on unload', async () => {
     const { ctx, clock, plugin } = await host()
-    for (const method of ['queryCapabilities', 'enforceFreezeThread', 'enforceLowerAutonomy', 'deliverNotification']) {
+    for (const method of ['queryCapabilities', 'enforceFreezeThread', 'enforceLowerAutonomy', 'deliverNotification', 'queryEnvironments', 'suspendEnvironment']) {
       await expect(ctx.typertGateway.invoke({ namespace: 'watchdog', method, args: {}, peer: ctx.connection.browserPeer }))
         .rejects.toMatchObject({ code: 'remote-access/denied' })
     }
@@ -105,6 +110,16 @@ it('the standalone client validates additive responses while retaining literal l
   await expect(client.enforceLowerAutonomy!({ residentId: ResidentId('ada'), sessionId: 's' }))
     .resolves.toEqual({ recorded: true, enforced: true })
   await expect(client.lowerAutonomy({ residentId: ResidentId('ada') })).rejects.toMatchObject({ code: 'WATCHDOG_TRANSPORT_FAILED' })
+  fetcher.mockImplementation(async (_url: RequestInfo | URL, init?: RequestInit) => {
+    const request = JSON.parse(init?.body as string) as { rpcId: string }
+    const value = JSON.stringify(init?.body).includes('watchdog/queryEnvironments')
+      ? [{ environmentId: 'e', ownerKind: 'session', cpuSeconds: 1, diskMiB: null, restarts: 0, egressRequests: 2, egressDenied: 1 }]
+      : { recorded: true, enforced: false }
+    return Response.json({ type: 'server-response', rpcId: request.rpcId, result: { ok: true, value } })
+  })
+  await expect(client.queryEnvironments!({ windowMinutes: 5 })).resolves.toHaveLength(1)
+  await expect(client.suspendEnvironment!({ environmentId: 'e', rule: 'r', reason: 'x' }))
+    .resolves.toEqual({ recorded: true, enforced: false })
   expect(responseSchemas.notify.safeParse({ recorded: true, enforced: true, incidentId: 'i' }).success).toBe(false)
 })
 

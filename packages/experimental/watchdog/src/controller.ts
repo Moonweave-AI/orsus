@@ -14,6 +14,9 @@ import {
   type ControlAck,
   type DutyLedgerObservation,
   type DutyLedgerParams,
+  type EnvironmentSamplesParams,
+  type SuspendEnvironmentParams,
+  type WatchdogEnvironmentSample,
   type FreezeThreadParams,
   type LowerAutonomyParams,
   type NotifyParams,
@@ -38,6 +41,8 @@ import {
   lowerAutonomyRequest,
   notifyRequest,
   pauseAdmissionsRequest,
+  queryEnvironmentsRequest,
+  suspendEnvironmentRequest,
 } from './wire.ts'
 
 /** Host controller requiring the private watchdog Peer for every Remote method. */
@@ -191,6 +196,30 @@ export class WatchdogHostController extends TypertRemoteService {
   async deliverNotification(request: NotifyParams): Promise<EnforcementAck & { incidentId: WatchdogIncidentId }> {
     this.requireWatchdog()
     return this.service.deliverNotification(parseRequest(notifyRequest, request))
+  }
+
+  /**
+   * Read metered state of the running environments.
+   * @param request - counting window.
+   * @returns one sample per running environment.
+   */
+  @Remote('queryEnvironments')
+  async queryEnvironments(request: EnvironmentSamplesParams): Promise<readonly WatchdogEnvironmentSample[]> {
+    this.requireWatchdog()
+    const result = await this.service.queryEnvironments(parseRequest(queryEnvironmentsRequest, request))
+    this.requireWatchdog()
+    return result
+  }
+
+  /**
+   * Suspend one running environment and record who asked and why in the audit stream.
+   * @param request - environment, rule, and reason.
+   * @returns the owning service's enforcement acknowledgement.
+   */
+  @Remote('suspendEnvironment')
+  async suspendEnvironment(request: SuspendEnvironmentParams): Promise<EnforcementAck> {
+    this.requireWatchdog()
+    return this.service.suspendEnvironment(parseRequest(suspendEnvironmentRequest, request))
   }
 
   /**

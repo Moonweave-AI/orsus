@@ -55,3 +55,25 @@ export class WatchdogAlertUnavailable extends WatchdogError {
     super(`Watchdog alert stays pending (${reason}); restore inbox and recipient authorization.`, 'WATCHDOG_ALERT_UNAVAILABLE')
   }
 }
+
+/** The environment service or the inbox audit stream is not mounted, so no environment can be suspended. */
+export class WatchdogEnvironmentControlUnavailable extends WatchdogError {
+  /** @param missing - the service that is absent. */
+  constructor(readonly missing: 'environments' | 'audit-stream') {
+    super(`Watchdog cannot suspend environments without ${missing}; mount it before enabling environment control.`,
+      'WATCHDOG_ENVIRONMENT_CONTROL_UNAVAILABLE')
+    this.name = 'WatchdogEnvironmentControlUnavailable'
+  }
+}
+
+/** The audit stream refused or failed to store a record, so the operation was not performed. */
+export class WatchdogAuditFailed extends WatchdogError {
+  /**
+   * @param operation - operation that needed the record.
+   * @param options - error options carrying the audit stream failure.
+   */
+  constructor(readonly operation: string, options?: ErrorOptions) {
+    super(`Watchdog did not ${operation}: its audit record could not be stored.`, 'WATCHDOG_AUDIT_FAILED', options)
+    this.name = 'WatchdogAuditFailed'
+  }
+}

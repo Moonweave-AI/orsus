@@ -14,6 +14,8 @@ import {
   type BudgetRatesParams,
   type CancelTurnParams,
   type DutyLedgerParams,
+  type EnvironmentSamplesParams,
+  type SuspendEnvironmentParams,
   type FreezeThreadParams,
   type EnforceFreezeThreadParams,
   type EnforceLowerAutonomyParams,
@@ -78,6 +80,17 @@ export const enforceLowerAutonomyRequest: z.ZodType<EnforceLowerAutonomyParams> 
 /** Request schema of `notify` and `deliverNotification`. */
 export const notifyRequest: z.ZodType<NotifyParams> = z.object({ item: notificationItem })
 
+/** Request schema of `queryEnvironments`. */
+export const queryEnvironmentsRequest: z.ZodType<EnvironmentSamplesParams> = z.strictObject({
+  windowMinutes: z.number().int().min(1).max(1440),
+})
+/** Request schema of `suspendEnvironment`. */
+export const suspendEnvironmentRequest: z.ZodType<SuspendEnvironmentParams> = z.strictObject({
+  environmentId: z.string().min(1).max(256),
+  rule: z.string().min(1).max(100),
+  reason: z.string().min(1).max(2000),
+})
+
 const ack = z.object({ accepted: z.boolean() })
 const recorded = z.object({ recorded: z.literal(true), enforced: z.literal(false) })
 const enforcement = z.object({ recorded: z.boolean(), enforced: z.boolean() })
@@ -97,7 +110,7 @@ const turn = z.object({
 /** Response schemas keyed by control-interface method. */
 export const responseSchemas: { readonly [M in WatchdogMethod]: z.ZodType<Awaited<ReturnType<NonNullable<WatchdogControlApi[M]>>>> } = {
   heartbeat: z.object({ alive: z.boolean(), timestamp: z.number() }),
-  queryCapabilities: z.array(z.enum(['enforceFreezeThread', 'enforceLowerAutonomy', 'deliverNotification'])),
+  queryCapabilities: z.array(z.enum(['enforceFreezeThread', 'enforceLowerAutonomy', 'deliverNotification', 'queryEnvironments', 'suspendEnvironment'])),
   queryActiveTurns: z.array(turn),
   queryDutyLedger: z.object({
     records: z.array(z.object({
@@ -120,6 +133,16 @@ export const responseSchemas: { readonly [M in WatchdogMethod]: z.ZodType<Awaite
   lowerAutonomy: recorded,
   enforceFreezeThread: enforcement,
   enforceLowerAutonomy: enforcement,
+  queryEnvironments: z.array(z.object({
+    environmentId: z.string().min(1),
+    ownerKind: z.enum(['resident', 'session', 'project', 'human']),
+    cpuSeconds: z.number().nonnegative(),
+    diskMiB: z.number().nonnegative().nullable(),
+    restarts: z.number().int().nonnegative(),
+    egressRequests: z.number().int().nonnegative(),
+    egressDenied: z.number().int().nonnegative(),
+  })),
+  suspendEnvironment: enforcement,
   deliverNotification: enforcement.extend({ incidentId: z.string().min(1).transform(value => WatchdogIncidentId(value)) }),
   notify: recorded.extend({ incidentId: z.string().min(1).transform(value => WatchdogIncidentId(value)) }),
 }

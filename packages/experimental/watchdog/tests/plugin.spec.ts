@@ -10,6 +10,8 @@ import { residentDomainSpec } from '@moonweaveai/dsh-experimental-resident/src/s
 import { ToolCallId } from '@moonweaveai/dsh-llm'
 import { DutyServiceImpl, TriggerEventId, dutyDomainSpec } from '@moonweaveai/dsh-experimental-duty'
 import type { DutyLedgerRecord } from '@moonweaveai/dsh-experimental-duty'
+import type { HumanInboxService } from '@moonweaveai/dsh-experimental-human-inbox'
+import { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
 import { Config, apply, createWatchdogPlugin, inject, name } from '../src/index.ts'
 import { createWatchdogHostClient } from '../src/host-client.ts'
 import { START, hostHarness } from './harness.ts'
@@ -40,6 +42,24 @@ function watchdogPlugin(clock: ReturnType<typeof createFakeClock>, expiry = EXPI
 }
 
 describe('watchdog Host plugin', () => {
+  it('writes environment lifecycle events to the inbox audit stream resolved when the event arrives', async () => {
+    const { ctx, clock } = await mount()
+    const appended: string[] = []
+    const inbox: Partial<HumanInboxService> = {
+      auditStream: {
+        append: (record) => {
+          appended.push(record.summary)
+          return Promise.resolve({ ...record, seq: 1, at: 0, detail: record.detail ?? {} })
+        },
+        read: () => [],
+      },
+    }
+    ctx.provide('humanInbox', inbox as HumanInboxService)
+    await ctx.plugin(watchdogPlugin(clock), Config({}))
+    ctx.emit('environment/lifecycle', { kind: 'suspended', reason: 'idle', environmentId: EnvironmentId('e'), owner: { kind: 'human', id: 'h' }, at: 1 })
+    expect(appended).toEqual(['environment suspended'])
+  })
+
   it('declares a private credential and expiry separate from ordinary Host authentication', () => {
     expect(name).toBe('watchdog')
     expect(inject).toEqual(['typert', 'storageDomain', 'connection', 'sessionQuery', 'sessions'])
@@ -47,6 +67,7 @@ describe('watchdog Host plugin', () => {
       externalSendTools: [],
       tokenEnv: 'DSH_WATCHDOG_TOKEN',
       tokenExpiresAtEnv: 'DSH_WATCHDOG_TOKEN_EXPIRES_AT',
+      auditEgressAllows: false,
     })
   })
 
