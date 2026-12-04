@@ -278,6 +278,14 @@
   "S3-2": {
    "branch": "+s2/S3/S3-2",
    "merged": "2026-12-03"
+  },
+  "S1-8": {
+   "branch": "s2/S1/S1-8",
+   "merged": "2026-12-03"
+  },
+  "S0-6": {
+   "branch": "s2/integration",
+   "merged": "2026-12-03"
   }
  },
  "inProgress": {
@@ -307,25 +315,6 @@
    "action": "Install a container runtime (D3 Apple container or Docker) and name a registry the images may be pushed to; the Lead then pins the five base digests, runs images/build.sh, regenerates images.json and records startup time and idle memory in the S1-7 README",
    "recommendation": "Use ghcr.io under the Moonweave-AI organization as the registry, and measure once D3 Apple container is installed",
    "blocks": []
-  },
-  "S1-8": {
-   "condition": "scope denial needs owner",
-   "evidence": "builder refused permission to add two type-link exemptions in scripts/gen-cordis-catalog.ts; gen-doc-graphs fails without them",
-   "needed": "owner confirms S1-8 may add EnvironmentBoundData and EnvironmentChangedData exemptions",
-   "recommendation": "allow",
-   "branch": "s2/S1/S1-8",
-   "worktree": ".worktrees/s2-S1-8 (uncommitted work kept)",
-   "blocks": [
-    "S1-8b",
-    "S1-9",
-    "S1-11",
-    "S1-12",
-    "S1-13",
-    "S1-14",
-    "S1-15",
-    "S3-4",
-    "S2-1"
-   ]
   },
   "S8-1": {
    "condition": "owner decision (same as S1-8)",
@@ -955,6 +944,11 @@
    "date": "2026-12-03",
    "event": "owner-answer",
    "detail": "owner prefers cross-platform choices and pre-approves installs; Docker through Colima installed and running instead of Apple container"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "merged",
+   "detail": "S1-8 merged after inverting its resident-to-environment reference (resident owns CharterEnvironment; environment claims it through resident/charter-attach); 1832 tests and four environment-bound snapshots pass; S0-6 (the Lead bootstrap of s2/integration) recorded as merged"
   }
  ]
 }
