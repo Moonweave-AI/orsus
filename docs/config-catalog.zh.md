@@ -1809,11 +1809,11 @@ export interface Config {
   strictAllowDomains: string[]
   /** Additional domain patterns permitted under untainted `'balanced'` posture. */
   balancedAllowDomains: string[]
-  /** Domain patterns where non-GET/HEAD plain HTTP writes are permitted under `'balanced'`. */
+  /** Domain patterns where plain HTTP writes other than `GET`, `HEAD`, and `OPTIONS` are permitted under `'balanced'`. */
   balancedWriteDomains: string[]
   /** Globally denied domain patterns (deny always takes precedence over allow). */
   denyDomains: string[]
-  /** Whether untainted `'balanced'` posture allows plain HTTP `GET`/`HEAD` to non-denied public domains. */
+  /** Whether untainted `'balanced'` posture allows plain HTTP `GET`, `HEAD`, and `OPTIONS` to non-denied public domains. */
   balancedAllowGeneralHttpRead: boolean
   /** TCP destination ports permitted by the forward proxy. */
   allowedPorts: number[]

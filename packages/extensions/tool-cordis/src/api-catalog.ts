@@ -2186,9 +2186,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       {
         signature: 'attach(request: EgressAttachRequest, signal?: AbortSignal): Promise<EgressAttachment>',
         description: 'Attach one environment to its per-environment Host credential gateway, SNI/CONNECT forward proxy, and optional UDP DNS forwarder.',
-        parameters: [{ name: 'request', description: 'environment id, network name, policy reference, and optional agent id.' }, { name: 'signal', description: 'cancels attachment setup before listeners bind.' }],
-        returns: 'container environment variables, hosts entries, socket mount, and quiescent `release()` handle.',
-        throws: ['EgressError `EGRESS_INPUT_INVALID` or `EGRESS_CLOSED`.'],
+        parameters: [{ name: 'request', description: 'environment id, network name, policy reference, optional agent id, and optional `listen` address the proxy, TCP gateway, and DNS forwarder bind to and advertise.' }, { name: 'signal', description: 'cancels attachment setup before listeners bind.' }],
+        returns: 'container environment variables, hosts entries, socket mount, and quiescent `release()` handle. `GIT_CONFIG_*` entries cover only the git remotes granted to the environment when it attaches.',
+        throws: ['EgressError `EGRESS_INPUT_INVALID` (network name, agent id, or listen address), `EGRESS_UPSTREAM_ERROR` (a listener could not bind), or `EGRESS_CLOSED`.'],
       },
       {
         signature: 'getPolicy(environmentId: EnvironmentId): EgressPolicyRecord | undefined',
