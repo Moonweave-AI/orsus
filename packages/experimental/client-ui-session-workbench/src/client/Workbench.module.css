@@ -910,3 +910,21 @@
     transition: none;
   }
 }
+
+/* ── Environment context line above a tab body ───────────────────────────── */
+
+.contextLine {
+  flex: none;
+  min-width: 0;
+  padding: 4px 12px;
+  overflow: hidden;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--dsw-alias-label-tertiary, #6b7280);
+  border-bottom: 1px solid var(--dsw-alias-separator, rgb(128 128 128 / 20%));
+}
+
+.contextLine[data-tone='warning'] {
+  color: var(--dsw-warning-fg, #b45309);
+}

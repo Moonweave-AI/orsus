@@ -87,6 +87,10 @@ GPU 工作与远程集群通过与其他工作相同的环境租约到达智能�
 6. **计量。** 启用 `metering.enabled` 后，`ctx.budget.recordEnvironmentUsage()` 会定时并在挂起或销毁时，收到每个运行中环境的 CPU 秒数与 GPU 秒数增量以及当前磁盘用量。缺少 `ctx.budget` 会在加载时失败。
 7. **生命周期事件。** 挂起、恢复运行、销毁、快照、恢复、被拒绝的恢复以及 GUI 启停都会触发 `environment/lifecycle`。它不是 Session 事件，由绑定插件投射。
 
+## 工作台 Files 与 Terminal 标签
+
+Session 工作台（[`@moonweaveai/dsh-experimental-client-ui-session-workbench`](../../packages/experimental/client-ui-session-workbench/README.zh.md)）读取其存活 Agent 经 `ctx.environmentBindings` 绑定的环境。Files 标签通过已绑定租约的 helper 连接列出、读取并写入 UTF-8 文件，限制在环境工作区内且不超过 4 MiB；helper 协议没有新建文件夹和删除操作，因此这两项被拒绝。租约已结束的已绑定 Session 以拒绝原因失败关闭，从不显示 Host 文件。Terminal 标签继续使用 Agent 的 `subprocess` 提供者，因此 Agent 的 realm 挂载环境的 subprocess 提供者后即运行在环境中；标签上方的提示行报告它运行在哪一侧。
+
 ## 错误码
 
 所有环境生命周期失败均抛出 `EnvironmentError`（`HarnessError` 子类），使用稳定错误码：`ENVIRONMENT_PROVIDER_UNAVAILABLE`、`ENVIRONMENT_CAPACITY`、`ENVIRONMENT_NOT_FOUND`、`ENVIRONMENT_LEASE_EXPIRED`、`IMAGE_NOT_PINNED`、`ENVIRONMENT_CONFLICT`、`ENVIRONMENT_INVALID_STATE`、`ENVIRONMENT_PROVIDER_EXISTS`、`ENVIRONMENT_SNAPSHOT_NOT_FOUND`、`ENVIRONMENT_UNSUPPORTED_OPERATION`、`ENVIRONMENT_INPUT_INVALID`、`ENVIRONMENT_RESTORE_NOT_APPROVED`、`ENVIRONMENT_GUI_UNAVAILABLE`、`ENVIRONMENT_GUI_FAILED` 或 `ENVIRONMENT_CLOSED`。出站与凭据网关拒绝抛出 `EgressError`（`HarnessError` 子类），使用稳定错误码：`EGRESS_DENIED`、`CREDENTIAL_NOT_GRANTED`、`EGRESS_POLICY_NOT_FOUND`、`EGRESS_CONFLICT`、`EGRESS_INPUT_INVALID`、`EGRESS_UPSTREAM_ERROR` 或 `EGRESS_CLOSED`。

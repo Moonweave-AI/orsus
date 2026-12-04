@@ -19,6 +19,49 @@ export type WorkbenchFileResponse =
   | { readonly ok: true; readonly path: string }
   | { readonly ok: false; readonly error: string }
 
+/** Facts about the environment a Session's Agent is bound to; no Host path appears in them. */
+export interface WorkbenchEnvironment {
+  /** Environment identity. */
+  readonly environmentId: string
+  /** Provider kind that runs the environment (for example `docker`). */
+  readonly provider: string
+  /** Operating system family reported by the environment. */
+  readonly os: string
+  /** Absolute workspace path inside the environment. */
+  readonly workspacePath: string
+  /** Where the Session's user terminals run: through the environment, or still on the Host. */
+  readonly terminal: 'environment' | 'host'
+  /** File operations the Files tab can perform inside the environment. */
+  readonly capabilities: {
+    readonly write: boolean
+    readonly mkdir: boolean
+    readonly delete: boolean
+  }
+}
+
+/** JSON response body for `GET /api/workbench.environment`; `environment` is `null` for a Session in the Host world. */
+export type WorkbenchEnvironmentResponse =
+  | { readonly ok: true; readonly environment: WorkbenchEnvironment | null }
+  | { readonly ok: false; readonly error: string }
+
+/** One directory child returned by `GET /api/workbench.environment.list`. */
+export interface WorkbenchEnvironmentEntry {
+  /** Basename of the child. */
+  readonly name: string
+  /** Whether the child is a regular file, a directory, or something else. */
+  readonly type: 'file' | 'directory' | 'other'
+}
+
+/** JSON response body for `GET /api/workbench.environment.list`. */
+export type WorkbenchEnvironmentListResponse =
+  | { readonly ok: true; readonly entries: readonly WorkbenchEnvironmentEntry[] }
+  | { readonly ok: false; readonly error: string }
+
+/** JSON response body for `GET /api/workbench.environment.read`. */
+export type WorkbenchEnvironmentReadResponse =
+  | { readonly ok: true; readonly text: string }
+  | { readonly ok: false; readonly error: string }
+
 /** One changed or untracked file entry in a Git working tree. */
 export interface WorkbenchGitFileEntry {
   readonly path: string
