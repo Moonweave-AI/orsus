@@ -4496,15 +4496,13 @@ Sources: [`packages/experimental/duty/src/types.ts:392`](../packages/experimenta
 
 <a id="persistence-type-environmentbindingmode"></a>
 
-<a id="persistence-type-packagesexperimentalenvironmentlibtypesbinding-typesdtsenvironmentbindingmode"></a>
-
 <a id="persistence-type-packagesexperimentalenvironmentsrcbinding-typestsenvironmentbindingmode"></a>
 
 ### `EnvironmentBindingMode`
 
 SHA-256: `51bbf9ac8b134a05aa925212b78045a895e387fa8cb1335c33239a85b4534ca0`
 
-Sources: [`packages/experimental/environment/lib/types/binding-types.d.ts:20`](../packages/experimental/environment/lib/types/binding-types.d.ts) · [`packages/experimental/environment/src/binding-types.ts:23`](../packages/experimental/environment/src/binding-types.ts)
+Sources: [`packages/experimental/environment/src/binding-types.ts:23`](../packages/experimental/environment/src/binding-types.ts)
 
 One of:
 

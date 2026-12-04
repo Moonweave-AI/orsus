@@ -322,27 +322,27 @@
   "S1-15": {
    "branch": "s2/S1/S1-15",
    "merged": "2026-12-03"
-  }
- },
- "inProgress": {
-  "S1-9": {
-   "branch": "s2/S1/S1-9",
-   "started": "2026-12-03"
   },
   "S1-13": {
    "branch": "s2/S1/S1-13",
-   "started": "2026-12-03"
+   "merged": "2026-12-04"
   },
   "S5-1": {
    "branch": "s2/S5/S5-1",
-   "started": "2026-12-03"
-  },
-  "S6-1": {
-   "branch": "s2/S6/S6-1",
-   "started": "2026-12-03"
+   "merged": "2026-12-04"
   },
   "S8-1-fix-7": {
    "branch": "s2/S8/S8-1-fix-7",
+   "merged": "2026-12-04"
+  },
+  "S1-9": {
+   "branch": "s2/S1/S1-9",
+   "merged": "2026-12-04"
+  }
+ },
+ "inProgress": {
+  "S6-1": {
+   "branch": "s2/S6/S6-1",
    "started": "2026-12-03"
   }
  },

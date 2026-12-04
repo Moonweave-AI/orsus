@@ -29553,11 +29553,9 @@
     {
       "digest": "51bbf9ac8b134a05aa925212b78045a895e387fa8cb1335c33239a85b4534ca0",
       "names": [
-        "packages/experimental/environment/lib/types/binding-types.d.ts#EnvironmentBindingMode",
         "packages/experimental/environment/src/binding-types.ts#EnvironmentBindingMode"
       ],
       "sources": [
-        "packages/experimental/environment/lib/types/binding-types.d.ts:20",
         "packages/experimental/environment/src/binding-types.ts:23"
       ]
     },
