@@ -26,5 +26,6 @@
     { "name": "pixi", "argv": ["pixi", "--version"] },
     { "name": "helper-integrity", "argv": ["sh", "-c", "test \"$(sha256sum /opt/cantilune/helper | cut -d' ' -f1)\" = \"$(cat /opt/cantilune/helper.sha256)\""] },
     { "name": "cache-dirs", "argv": ["sh", "-c", "test \"$UV_CACHE_DIR\" = /cache/uv && test \"$PIXI_CACHE_DIR\" = /cache/pixi && test -w /cache"] }
-  ]
+  ],
+  "lazyServices": []
 }

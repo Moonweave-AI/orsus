@@ -162,12 +162,21 @@ describe('build report validation', () => {
   })
 })
 
+const lazy = (name: string) => ({ name, argv: ['x'], settleMs: 10 })
+
 describe('recipe and pins validation', () => {
   const raw = () => JSON.parse(readFileSync(`${IMAGES_DIR}env-core/recipe.json`, 'utf8')) as { inputs: unknown[] }
 
   it('accepts the shipped recipes and pending pins', () => {
     expect(Object.keys(shippedRecipes())).toEqual([...IMAGE_NAMES])
     expect(Object.values(shippedPins()).every(pin => pin.digest === null)).toBe(true)
+  })
+
+  it('declares the display, VNC, and Chromium as on-demand services of env-gui only', () => {
+    const recipes = shippedRecipes()
+    expect(recipes['env-gui'].recipe.lazyServices.map(service => service.name)).toEqual(['display', 'vnc', 'browser'])
+    expect(recipes['env-core'].recipe.lazyServices).toEqual([])
+    expect(recipes['env-gpu'].recipe.lazyServices).toEqual([])
   })
 
   it('declares the helper path and integrity file in every recipe', () => {
@@ -182,6 +191,12 @@ describe('recipe and pins validation', () => {
     ['a repeated build argument', { ...raw(), inputs: [raw().inputs[0], raw().inputs[0]] }],
     ['an unsupported platform', { ...raw(), platforms: ['windows/amd64'] }],
     ['a relative helper path', { ...raw(), helper: { path: 'helper', integrityPath: '/x' } }],
+    ['a repeated on-demand service', { ...raw(), lazyServices: [lazy('a'), lazy('a')] }],
+    ['an on-demand service without a command', { ...raw(), lazyServices: [{ ...lazy('a'), argv: [] }] }],
+    ['an on-demand service that never settles', { ...raw(), lazyServices: [{ ...lazy('a'), settleMs: 0 }] }],
+    ['an on-demand service that settles too late', { ...raw(), lazyServices: [{ ...lazy('a'), settleMs: 60_001 }] }],
+    ['a misspelled on-demand service name', { ...raw(), lazyServices: [{ ...lazy('A b'), settleMs: 1 }] }],
+    ['a recipe without on-demand services', { ...raw(), lazyServices: undefined }],
   ])('rejects a recipe with %s', (_label, document) => {
     expectCode(() => parseRecipe(document), 'ENVIRONMENT_INPUT_INVALID')
   })

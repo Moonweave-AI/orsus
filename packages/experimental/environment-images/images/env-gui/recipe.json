@@ -19,5 +19,10 @@
     { "name": "graphviz", "argv": ["dot", "-V"] },
     { "name": "plantuml", "argv": ["sh", "-c", "command -v plantuml"] },
     { "name": "fonts-cjk", "argv": ["sh", "-c", "fc-list | grep -qi 'Noto Sans CJK'"] }
+  ],
+  "lazyServices": [
+    { "name": "display", "argv": ["Xvfb", ":99", "-screen", "0", "1280x800x24", "-nolisten", "tcp"], "settleMs": 1000 },
+    { "name": "vnc", "argv": ["x11vnc", "-display", ":99", "-localhost", "-forever", "-shared", "-nopw"], "settleMs": 1000 },
+    { "name": "browser", "argv": ["chromium", "--no-first-run", "--user-data-dir=/home/agent/.config/chromium"], "settleMs": 2000 }
   ]
 }
