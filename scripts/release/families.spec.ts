@@ -122,6 +122,7 @@ describe('release families', () => {
       '@moonweaveai/dsh-experimental-space-peer-auth',
       '@moonweaveai/dsh-experimental-speech-to-text-sensevoice',
       '@moonweaveai/dsh-experimental-speech-to-text',
+      '@moonweaveai/dsh-experimental-taint',
       '@moonweaveai/dsh-experimental-terminal-bundle',
       '@moonweaveai/dsh-experimental-tool-agent-bus',
       '@moonweaveai/dsh-experimental-tool-agent-team',

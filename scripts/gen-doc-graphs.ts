@@ -1298,6 +1298,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Classifies resident tool calls, computes the effective autonomy level, turns out-of-level calls into inbox drafts, and rechecks the grant at the tool body.',
   },
   {
+    key: 'taint',
+    pkg: 'experimental-taint',
+    title: 'Session taint and sink gate',
+    mode: 'core',
+    note: 'Folds the lowest trust that influenced the model from the Session log, asks or refuses sensitive tool calls while it is untrusted, and switches leased environments to strict egress.',
+  },
+  {
     key: 'residentToolPolicy',
     pkg: 'experimental-resident',
     title: 'Resident tool policy seat',

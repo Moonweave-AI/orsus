@@ -9858,6 +9858,61 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'taint',
+    summary: 'Per-Session taint state and sink decisions.',
+    description: 'Per-Session taint state and sink decisions.',
+    methods: [
+      {
+        signature: 'stateOf(session: Session): TaintState',
+        description: 'Read the taint of a Session.',
+        parameters: [{ name: 'session', description: 'the Session.' }],
+        returns: 'the lowest trust that influenced the model since the last human-verified input.',
+      },
+      {
+        signature: 'isTainted(session: Session): boolean',
+        description: 'Whether the Session carries untrusted influence.',
+        parameters: [{ name: 'session', description: 'the Session.' }],
+        returns: 'true while the level is `untrusted`.',
+      },
+      {
+        signature: 'observe(session: Session, observation: TaintObservation): boolean',
+        description: 'Report an input a producer labeled. Lowers the level when the label is lower; never raises it.',
+        parameters: [{ name: 'session', description: 'the Session the input reached.' }, { name: 'observation', description: 'label, source tool, call id, and rule.' }],
+        returns: 'true when the level was lowered.',
+      },
+      {
+        signature: 'labelOf(exec: ToolExecution): TaintLevel | undefined',
+        description: 'Read the label that arguments of a call carried when the call was admitted.',
+        parameters: [{ name: 'exec', description: 'the execution the call ran under.' }],
+        returns: 'the level, or undefined when the call was not seen by the gate.',
+      },
+      {
+        signature: 'envelopeTrust(session: Session): \'internal\' | \'untrusted\'',
+        description: 'Trust an agent-bus producer stamps on an outgoing envelope so the recipient inherits the sender\'s taint.',
+        parameters: [{ name: 'session', description: 'the sending Session.' }],
+        returns: '`untrusted` when the sender carries untrusted influence, otherwise `internal`.',
+      },
+      {
+        signature: 'verdictOf(exec: ToolExecution): SinkVerdict',
+        description: 'Decide whether a call is a sink and what its policy is under the current taint.',
+        parameters: [{ name: 'exec', description: 'the pending call.' }],
+        returns: '`pass` when the call is not a sink or the Session is not tainted.',
+      },
+      {
+        signature: 'registerSinkClassifier(classifier: SinkClassifier): () => void',
+        description: 'Add a sink classifier, asked before configured rules.',
+        parameters: [{ name: 'classifier', description: 'the classifier.' }],
+        returns: 'a disposer that removes it.',
+      },
+      {
+        signature: 'registerResultLabeler(labeler: ResultLabeler): () => void',
+        description: 'Add a result labeler, asked before configured rules.',
+        parameters: [{ name: 'labeler', description: 'the labeler.' }],
+        returns: 'a disposer that removes it.',
+      },
+    ],
+  },
+  {
     key: 'teamController',
     summary: 'Owns member projections and committed message dispatch; reads never start execution.',
     description: 'Owns member projections and committed message dispatch; reads never start execution.',
@@ -16953,6 +17008,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface RestoredSessionOptions {\n    readonly seed: SessionEvent[];\n    readonly meta: SessionHeader;\n    readonly inheritedEventCount: SessionLogOffset;\n    readonly eventState: SessionSeedEventState;\n}',
   },
   {
+    name: 'ResultCall',
+    declaration: 'export interface ResultCall extends SinkCall {\n    readonly isError: boolean;\n    readonly value: JsonValue | undefined;\n}',
+  },
+  {
+    name: 'ResultLabeler',
+    declaration: 'export type ResultLabeler = (call: ResultCall) => TaintLevel | undefined;',
+  },
+  {
     name: 'ResumeAgentOptions',
     declaration: 'export interface ResumeAgentOptions {\n    readonly resumeSessionId: SessionId;\n    readonly parentAgent?: Agent;\n    readonly agentOptions?: AgentOptions;\n    readonly signal?: AbortSignal;\n    readonly setup?: AgentSetup;\n}',
   },
@@ -18029,6 +18092,26 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type SignInErrorCode = \'no-response\' | \'network\' | \'protocol\' | \'expired\' | \'storage\' | \'oauth-not-configured\';',
   },
   {
+    name: 'SinkCall',
+    declaration: 'export interface SinkCall {\n    readonly toolName: string;\n    readonly input: unknown;\n    readonly tool: Readonly<ToolDefinition> | undefined;\n    readonly effect: ToolEffect | undefined;\n}',
+  },
+  {
+    name: 'SinkClass',
+    declaration: 'export type SinkClass = (typeof SINK_CLASSES)[number];',
+  },
+  {
+    name: 'SinkClassifier',
+    declaration: 'export type SinkClassifier = (call: SinkCall) => SinkClass | undefined;',
+  },
+  {
+    name: 'SinkPolicy',
+    declaration: 'export type SinkPolicy = (typeof SINK_POLICIES)[number];',
+  },
+  {
+    name: 'SinkVerdict',
+    declaration: 'export type SinkVerdict = {\n    readonly kind: \'pass\';\n} | {\n    readonly kind: \'sink\';\n    readonly sink: SinkClass;\n    readonly policy: SinkPolicy;\n};',
+  },
+  {
     name: 'SkillCandidate',
     declaration: 'export interface SkillCandidate extends SkillSummary {\n    readonly rank: number;\n    readonly locator: unknown;\n    readonly metadata?: Readonly<Record<string, unknown>>;\n}',
   },
@@ -18863,6 +18946,26 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'TableValueOf',
     declaration: 'export type TableValueOf<S extends DomainSpec, N extends keyof S[\'tables\']> = S[\'tables\'][N] extends DomainTableSpec<string, infer V> ? V : never;',
+  },
+  {
+    name: 'TaintCause',
+    declaration: 'export interface TaintCause {\n    readonly kind: \'message\' | \'tool-result\';\n    readonly ref: string;\n    readonly seq: number;\n}',
+  },
+  {
+    name: 'TaintLevel',
+    declaration: 'export type TaintLevel = (typeof TAINT_LEVELS)[number];',
+  },
+  {
+    name: 'TaintObservation',
+    declaration: 'export interface TaintObservation {\n    readonly trust: TaintLevel;\n    readonly tool: string;\n    readonly callId: string;\n    readonly reason: TaintReason;\n}',
+  },
+  {
+    name: 'TaintReason',
+    declaration: 'export type TaintReason = (typeof TAINT_REASONS)[number];',
+  },
+  {
+    name: 'TaintState',
+    declaration: 'export type TaintState = {\n    readonly level: \'verified\';\n    readonly cause: null;\n} | {\n    readonly level: \'internal\' | \'untrusted\';\n    readonly cause: TaintCause;\n};',
   },
   {
     name: 'TaskAcceptanceBaseline',
