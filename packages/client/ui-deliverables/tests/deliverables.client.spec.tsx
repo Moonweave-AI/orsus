@@ -24,6 +24,7 @@ import { SlotRegistry } from '@moonweaveai/dsh-client-ui-renderer/client'
 import { apply as applyLocale, inject as localeInject } from '@moonweaveai/dsh-client-locale/client'
 import type { ChatFileMentions, TurnTailOwnerProps } from '@moonweaveai/dsh-client-ui-chat/client'
 import { makeTranslate, stubConfigForm } from '@moonweaveai/dsh-client-test-runtime'
+import type { RenderFactorySlot } from '@moonweaveai/dsh-client-ui-slots'
 import { Deliverables, DeliverablesTail, selectDeliverables, stepCapLimit, type DeliverablesInjected } from '../src/client/Deliverables.tsx'
 import type { ReviewInjected } from '../src/client/ReviewTab.tsx'
 import type { SessionToolsInjected } from '../src/client/SessionToolsTab.tsx'
@@ -63,7 +64,7 @@ function openProps(controller = new PresentedOpenController(), summaries = new C
     openChanged: vi.fn((...args: Parameters<PresentedOpenController['openChanged']>) => controller.openChanged(...args)),
     openChangesReview: vi.fn<DeliverablesInjected['openChangesReview']>(),
     loadImageUrl: vi.fn<DeliverablesInjected['loadImageUrl']>(async () => 'blob:image'),
-    renderFactorySlot: vi.fn(() => null),
+    renderFactorySlot: vi.fn<RenderFactorySlot>(() => null),
     usePresentedOpen: <T,>(select: (state: ReturnType<typeof controller.state.getSnapshot>) => T): T =>
       select(controller.state.getSnapshot()),
   }
@@ -1245,7 +1246,7 @@ describe('generated-image Turn data', () => {
     expect(deliverablesOf(value)?.images).toEqual(first?.images)
   })
 
-  it('renders the gallery Factory with the Session-authorized loader and the generated images', () => {
+  it('renders the gallery Factory with the Session-authorized loader and the generated images', async () => {
     const props = openProps()
     const attachment = { attachmentId: AttachmentId(`sha256:${'a'.repeat(64)}`), mediaType: 'image/png' as const, bytes: 90, width: 64, height: 64 }
     render(<Deliverables {...props} matched={{ changes: null, presented: [], images: [attachment] }}
@@ -1254,7 +1255,9 @@ describe('generated-image Turn data', () => {
     const [name, input] = vi.mocked(props.renderFactorySlot).mock.calls[0]!
     expect(name).toBe('attachment.gallery.content')
     expect(input).toMatchObject({ images: [{ attachment }] })
-    void (input as { loadImage: (value: typeof attachment) => Promise<string> }).loadImage(attachment)
+    const loader: unknown = Reflect.get(input, 'loadImage')
+    if (typeof loader !== 'function') throw new Error('gallery input has no loader')
+    await Reflect.apply(loader, undefined, [attachment])
     expect(props.loadImageUrl).toHaveBeenCalledWith(SessionId('session'), attachment)
   })
 })

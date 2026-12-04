@@ -12,7 +12,9 @@ function agentOf(session = sessionOf('s1')): Agent {
 }
 
 function exec(agent: Agent | undefined, signal = new AbortController().signal): ToolRunContext {
-  const partial: Partial<ToolRunContext> = { agent, signal, callId: ToolCallId('call-1'), name: 'tool', arguments: {} }
+  const partial: Partial<ToolRunContext> = {
+    ...agent === undefined ? {} : { agent }, signal, callId: ToolCallId('call-1'), name: 'tool', arguments: {},
+  }
   return partial as ToolRunContext
 }
 

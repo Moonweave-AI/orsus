@@ -48,7 +48,7 @@ export const MEDIA_ACTION_CLASS = 'spend'
 /** Same-process dependencies of a plugin built by {@link createMediaPlugin}. */
 export interface MediaPluginOptions {
   /** Time of job records and ledger rows. */
-  readonly clock: Clock
+  readonly clock: Pick<Clock, 'now'>
   /** Mints the unique part of each job id. */
   readonly newId: () => string
 }

@@ -36,7 +36,7 @@ export interface MediaServiceDeps {
   /** Opened `media_job` domain. The service does not close it. */
   readonly jobs: Domain<typeof mediaJobDomainSpec>
   /** Time of job records and ledger rows. */
-  readonly clock: Clock
+  readonly clock: Pick<Clock, 'now'>
   /** Mints the unique part of a job id. */
   readonly newId: () => string
 }
