@@ -22,15 +22,11 @@ lines.on('line', (line) => {
   switch (request.method) {
     case 'server/discover':
       record('discover')
-      process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: request.id, error: { code: -32601, message: 'Method not found' } }) + '\n')
-      return
-    case 'initialize':
-      record('initialize')
       if (mode === 'fail') process.exit(1)
-      result = { protocolVersion: request.params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'cua-driver-fixture', version: '1.0.0' } }
+      result = { resultType: 'complete', supportedVersions: ['2026-07-28'], capabilities: { tools: {} }, serverInfo: { name: 'cua-driver-fixture', version: '1.0.0' } }
       break
     case 'tools/list':
-      result = { tools: [
+      result = { resultType: 'complete', ttlMs: 0, cacheScope: 'public', tools: [
         { name: 'screenshot', description: 'Capture the selected display.', inputSchema: { type: 'object', properties: { display: { type: 'integer', minimum: 0 } }, required: ['display'], additionalProperties: false } },
         { name: 'disconnect', description: 'Disconnect the fixture.', inputSchema: { type: 'object', properties: {} } },
       ] }
@@ -38,8 +34,8 @@ lines.on('line', (line) => {
     case 'tools/call':
       record('call', { name: request.params.name, arguments: request.params.arguments })
       result = request.params.name === 'screenshot'
-        ? { content: [{ type: 'text', text: `Display ${request.params.arguments.display}` }, { type: 'image', mimeType: 'image/png', data: png }], structuredContent: { display: request.params.arguments.display } }
-        : { content: [{ type: 'text', text: 'Disconnected.' }] }
+        ? { resultType: 'complete', content: [{ type: 'text', text: `Display ${request.params.arguments.display}` }, { type: 'image', mimeType: 'image/png', data: png }], structuredContent: { display: request.params.arguments.display } }
+        : { resultType: 'complete', content: [{ type: 'text', text: 'Disconnected.' }] }
       break
     default:
       throw new Error(`Unexpected fixture method ${request.method}`)

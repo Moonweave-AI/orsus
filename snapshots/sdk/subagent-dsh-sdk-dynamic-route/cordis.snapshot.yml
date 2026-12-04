@@ -9,6 +9,10 @@
             name: Cantilune
             models:
               - id: mock-delegate
+          - id: deepseek-official
+            name: DeepSeek
+            models:
+              - id: mock-delegate
           - id: mock
             name: Mock
             models:
