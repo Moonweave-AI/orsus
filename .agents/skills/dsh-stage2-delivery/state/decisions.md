@@ -7,7 +7,7 @@ The owner accepted decisions D1 to D13 of the plan on 2026-12-03 ([plan section 
 1. **D1 cap amounts.** Set the monthly cap and its sub-caps (recordings, the Stage 1 trial and drill, pack trials, nightly benchmarks) and the daily idle cap per resident. Until then no paid model, media or benchmark call runs. Recommendation: a monthly total with a fixed share per suite, and a per-resident idle cap of 20% of that resident's daily budget.
 2. **D9 hosted image provider.** Name the provider the owner already pays for (OpenAI, Google, or BFL or fal). Until then `media-cloud` is built and tested with recorded responses only.
 3. **D10 Figma Dev seats.** Say whether the owner has them. Until then the design pack uses Penpot only.
-4. **D3 owner action.** Install Apple `container` on the owner's Mac (macOS 27.2, arm64) and say when it is done. Until then S1-5 and the macOS half of G-S1 stay parked; Linux CI work continues.
+4. **D3 owner action (answered 2026-12-03).** The owner chose Docker over Apple `container` so the product runs on every OS, and pre-approved installs. The Lead installed Colima with the Docker CLI, buildx and compose through Homebrew; Docker Engine runs in a Colima VM. The Docker provider is the acceptance path on macOS as on Linux and Windows; the Apple `container` provider (S1-5) stays an optional provider outside the acceptance path.
 
 5. **Stage 1 decisions (S0-5).** Five Stage 1 items still need an answer. Each has a recommended answer; reply with "accept S0-5" or change any of them.
    - **14-day trial and recorded drill (Stage 1 gates G2 and G3).** Both spend money. Recommendation: run them together with the `pack-life` trial once the D1 caps exist, inside the "Stage 1 trial and drill" sub-cap. Until then G2 and G3 keep their simulated gate reports and stay marked as simulated.
@@ -92,3 +92,15 @@ Separately, keyless snapshot refreshes on this Mac need `DSH_DISABLE_SYSTEM_PROX
 ## S8-1 taint review rounds (for your information, 2026-12-03)
 
 The independent review has rejected S8-1 three times. Each round closed most earlier findings and found new paths, because taint touches every tool, memory store, approval surface and agent-to-agent channel. Fix-3 is building now. Its rules: a read-only or routine label promises that the tool cannot send data out, write outside the workspace, widen permissions or use credentials. Any tool that can carry data to a remote host, fetch and search included, asks for approval in a tainted turn. The cost is more approval prompts once a turn has read web or other untrusted content. If the fourth review still rejects, the Lead will park S8-1 for you with the remaining findings and a proposal: ship taint with a documented residual-risk list and the egress strict switch, or keep iterating. Nothing in S8-1 is merged yet; it already waits on the scripts question.
+
+## Owner direction: cross-platform first (2026-12-03)
+
+The owner asked that every choice favour support on all operating systems over Mac-only options, and allowed installs needed for delivery. The Lead applied this to the open items:
+- **S8-3 acceptance:** option (b), Docker only. The Apple `container` egress seam is not built now.
+- **S1-7 measurements:** run on Docker with a local registry container; no external registry is used.
+- **S5-6 libraries (Lead decision, owner may veto):** imapflow, nodemailer and tsdav, which are pure JavaScript and run on every OS, added after the S5 gate.
+- **Connectors subsystem page:** the catalog maps `ctx.connectors` to `duty.md` until a dedicated page exists.
+
+## S8-1 fourth review (2026-12-03)
+
+The fourth independent review (Claude Opus; Antigravity is paused to save credit) rejected on three narrow paths: another hook's `ask` can replace the taint ask so a stored allowance runs a tainted sink, letter case bypasses the skill-file gate on case-insensitive filesystems, and `lsp` output is not labeled. Earlier findings are fixed. Because each round narrows, the Lead continues with S8-1-fix-4. You may instead choose to ship taint now with a documented residual-risk list and the egress strict switch.
