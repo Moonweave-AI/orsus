@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for writing-a-domain-pack.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/cookbook/writing-a-domain-pack.md
+/writing-a-domain-pack:
+  en: d13aa3b77dd3b1a8
+  zh: c6c39fb33d525bd0
+/writing-a-domain-pack/pack-layout:
+  en: 99befe3bde8bb922
+  zh: b0e5d7fc75d8b01e
+/writing-a-domain-pack/1-scaffold-the-pack:
+  en: 50aef7367548f011
+  zh: 912e34b73b1009c1
+/writing-a-domain-pack/2-fill-in-the-layers:
+  en: 2d93d5ce5e0307e6
+  zh: 87a841de66dd2a72
+/writing-a-domain-pack/3-declare-the-evaluation:
+  en: ddd2fd59fe3955d7
+  zh: 90f470835ccf080f
+/writing-a-domain-pack/4-document-and-check:
+  en: 741267559f20e116
+  zh: 588871a706eeea6b

@@ -95,7 +95,7 @@ export function apply(ctx: Context) {
 
 Shipped applications contribute profile layers through `packages/bundle/*/cordis.patch.yml`, and the product `dsh` launcher owns Web, ACP, SDK, and one-shot headless execution through named profiles. Optional user-facing overlays live under `apps/cli/config/examples/`; profile integration tests live under `apps/cli/tests/profiles/`, while package-specific Loader compositions stay with their package tests.
 
-To extend the experimental organization packages, see [writing a duty trigger source](writing-a-trigger-source.md).
+To extend the experimental organization packages, see [writing a duty trigger source](writing-a-trigger-source.md). To add a domain pack, see [writing a domain pack](writing-a-domain-pack.md).
 
 ## The feature → mechanism map
 

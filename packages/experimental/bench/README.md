@@ -96,6 +96,10 @@ const dashboardJson = JSON.stringify(ctx.bench.export({ suite: 'string-tools' })
 
 `run` throws `BenchError` `BENCH_CAP_EXCEEDED` when the estimate exceeds the remaining cap and starts nothing. A task failure is a stored `error` result, not an exception; an environment that cannot be destroyed stops the run.
 
+### Evaluating a domain pack
+
+A domain pack keeps its suite in `eval/manifest.json` and `eval/tasks.json` and exports a suite module that calls `loadPackSuite({ manifest, grade })`. The manifest names the suite, image, preset, thresholds (`minPassRate`, `maxCostUsd`), and the upper-bound cost of one task. `evaluatePack(ctx.bench, suite)` runs the registered suite and returns the run with a verdict from `checkThresholds`; a run that did not complete, fell below `minPassRate`, or cost more than `maxCostUsd` fails. `exactAnswerGrade` is a ready grader for tasks with an `expected` answer. [Writing a domain pack](../../../docs/cookbook/writing-a-domain-pack.md) describes the full pack layout.
+
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
@@ -118,6 +122,7 @@ const dashboardJson = JSON.stringify(ctx.bench.export({ suite: 'string-tools' })
 | [`src/headless.ts`](src/headless.ts) | Task runner over `dsh --profile headless --json` |
 | [`src/schema.ts`](src/schema.ts) | Storage domains `bench_run` and `bench_result` |
 | [`src/settings.ts`](src/settings.ts) | Configuration resolved to service settings |
+| [`src/pack.ts`](src/pack.ts) | Pack evaluation manifest, thresholds, and `evaluatePack` |
 
 </details>
 
