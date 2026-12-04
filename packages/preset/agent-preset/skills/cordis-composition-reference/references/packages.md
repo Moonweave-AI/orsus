@@ -194,6 +194,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/dsh-experimental-browser-use-playwright-mcp` | yes | Experimental per-Session Chromium browser tools through @playwright/mcp |
 | `@moonweaveai/dsh-experimental-browser-use-stagehand-native` | yes | Experimental Stagehand browser tools with separately configured native models |
 | `@moonweaveai/dsh-experimental-budget` | yes | Budget ledger and spending-rate breakers for resident, circle, and project accounts |
+| `@moonweaveai/dsh-experimental-channels` | yes | External chat channels for resident agents: signed inbound messages become duty events, outbound sends follow owner and approval rules |
 | `@moonweaveai/dsh-experimental-claude-code-mods` | yes | Experimental bridge: load Claude Code mods (hooks modules) and run their hook chains on Cantilune extension points |
 | `@moonweaveai/dsh-experimental-client-ui-agent-team` | no | Web Agent Teams roster, task board, and teammate navigation |
 | `@moonweaveai/dsh-experimental-client-ui-claude-code-mods` | no | Web band above the prompt for Claude Code mods: draws each session's mod tree and sends button presses back to the bridge |
@@ -218,19 +219,24 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/dsh-experimental-connectors` | yes | Mail and calendar connectors for resident agents: Gmail and Google Calendar, Microsoft Graph, and IMAP with CalDAV as duty sources and model tools |
 | `@moonweaveai/dsh-experimental-cua-macos` | yes | macOS native provider for shared Computer Use application and window objects |
 | `@moonweaveai/dsh-experimental-duty` | yes | Duty admission pipeline, trigger sources, and admission ledger for resident agents |
-| `@moonweaveai/dsh-experimental-environment` | yes | Persistent, isolated agent environments, host provider, reference-counted leases, and host capacity limits |
+| `@moonweaveai/dsh-experimental-environment` | yes | Persistent, isolated agent environments, host provider, reference-counted leases, host capacity limits, and Agent binding |
 | `@moonweaveai/dsh-experimental-environment-apple-container` | yes | Apple container environment provider running one Linux VM per container on macOS 26+ Apple silicon over vsock or exec-stdio |
 | `@moonweaveai/dsh-experimental-environment-docker` | yes | Docker-compatible environment provider running rootless, non-privileged containers over the Engine API |
 | `@moonweaveai/dsh-experimental-environment-egress` | yes | Credential reverse-proxy gateway, credentialed git remotes through the gateway, SNI/DNS forward proxy, egress policy, and audit stream for isolated agent environments |
 | `@moonweaveai/dsh-experimental-environment-images` | yes | Multi-architecture environment image recipes, digest-pinned image catalog, SBOM manifest, and shared per-owner cache plan |
 | `@moonweaveai/dsh-experimental-environment-ssh` | yes | SSH environment provider binding configured SSH aliases as persistent environments |
+| `@moonweaveai/dsh-experimental-evidence` | yes | Claim ledger with content-addressed claims and sources, reproducibility-tuple runs, and PROV-O, RO-Crate, BibTeX, and CSL JSON exports |
+| `@moonweaveai/dsh-experimental-heartbeat` | yes | Heartbeat v2: per-resident charter section, light-context ticks, silent acknowledgement, busy deferral, five agenda classes, and an idle budget |
 | `@moonweaveai/dsh-experimental-human-inbox` | yes | Human inbox queue, decision audit, and approval bridge for resident agents |
 | `@moonweaveai/dsh-experimental-inspector` | yes | Experimental cross-realm CDP hub for Host debugging and Client Runtime inspection |
+| `@moonweaveai/dsh-experimental-mcp-apps-host` | yes | MCP Apps host: stores UI resources from MCP tool results and renders them in a sandboxed conversation node |
+| `@moonweaveai/dsh-experimental-media` | yes | Provider-backed image and speech generation service with image_generate, image_edit and speech_synthesize tools |
 | `@moonweaveai/dsh-experimental-memory-sqlite` | yes | Experimental SQLite provider for ctx.memory: valid-time facts, entities, episodes, FTS5 recall, and an optional vector index |
 | `@moonweaveai/dsh-experimental-messages` | yes | Experimental local message stream: authorized import, durable journal, and read-only query tools |
 | `@moonweaveai/dsh-experimental-objectives` | yes | Objective tree: objectives, participants, and key results whose values follow bound records |
 | `@moonweaveai/dsh-experimental-org` | yes | Circles, roles, assignments, and integrative decision records |
 | `@moonweaveai/dsh-experimental-ptc-runtime-python` | yes | CPython subprocess implementation of the Cantilune PTC execution seam |
+| `@moonweaveai/dsh-experimental-render` | yes | Render service and tool: diagrams, charts, documents, and PDF pages rendered in the Session's environment to PNG or SVG attachments |
 | `@moonweaveai/dsh-experimental-resident` | yes | Resident agent identities with revisioned charters over the domain data form |
 | `@moonweaveai/dsh-experimental-resident-profile-controller` | yes | Host controller for resident profiles, memory corrections, and charter drafts |
 | `@moonweaveai/dsh-experimental-session-inspector` | no | Experimental virtualized Session log and live Chat group/node inspectors |

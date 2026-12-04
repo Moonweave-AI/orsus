@@ -64,6 +64,7 @@ One page per subsystem of the Cantilune: what it is, the data structures it move
 | [webhook.md](webhook.md) | authenticated provider deliveries, arbitrary programmatic rules, and fire-and-forget Workspace Session creation |
 | [resident.md](resident.md) | resident agent identities: branded ids, `Charter` revisions, `ResidentView`, compare-and-set amendment, `ResidentService` |
 | [duty.md](duty.md) | duty admission: `TriggerEvent`/`TriggerSource`, the six-stage pipeline, `AdmissionDecision`, the `duty_ledger` domain, pause and resume |
+| [heartbeat.md](heartbeat.md) | resident heartbeat: the charter `heartbeat` section, agenda classes, busy deferral, the idle budget, tick outcomes, and the `heartbeat_state` domain |
 | [agent-bus.md](agent-bus.md) | agent bus: envelopes, threads, `bus_envelope` delivery, hop, pair rate, and token budget |
 | [space-platform.md](space-platform.md) | space chat and automations: channels, `chat` delivery, bus projection, card actions, and Space rules |
 | [org.md](org.md) | organization registry: circles, roles, assignments, and integrative decisions on `ctx.org` |

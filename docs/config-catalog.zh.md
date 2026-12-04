@@ -2131,6 +2131,47 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-evidence -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-heartbeat -->
+<a id="moonweaveaidsh-experimental-heartbeat"></a>
+
+## `@moonweaveai/dsh-experimental-heartbeat`
+
+- `inject`: `storageDomain` · `residents` · `duties`
+- `source`: [`packages/experimental/heartbeat/src/index.ts:45`](../packages/experimental/heartbeat/src/index.ts)
+
+```ts config-catalog
+/** Deployment configuration of the heartbeat plugin. Charter sections override the first four fields per resident. */
+export interface Config {
+  /** Minutes between ticks of a resident whose charter section omits the interval. */
+  intervalMinutes: number
+  /** Maximum jitter in minutes; must be below the interval. */
+  jitterMinutes: number
+  /** IANA time zone of a charter section that names none. */
+  timeZone: string
+  /** Share in [0, 1] of the daily cost and token limits that idle ticks may spend when a charter section omits it. */
+  idleBudgetShare: number
+  /** Daily idle cap per resident in US dollars; absent leaves the charter share as the only bound. */
+  dailyIdleCapUsd?: number | undefined
+  /** Largest number of agenda items one tick carries. */
+  maxAgendaItems: number
+  /** Estimated tokens of the compiled memory bundle in a tick. */
+  contextTokenBudget: number
+  /** Candidate facts and episodes the memory compile considers. */
+  memoryLimit: number
+  /** Longest working-notes excerpt in a tick, in characters. */
+  notesMaxChars: number
+  /** Local `HH:MM` after which the daily retrospective is due. */
+  reflectAfter: string
+  /** Days that stored ticks are kept. */
+  retentionDays: number
+  /** Longest retrospective stored as an episode summary, in characters. */
+  episodeMaxChars: number
+  /** Topic hint of heartbeat events; the heartbeat duty's topic key template reads it as `{topicHint}`. */
+  topicHint: string
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-heartbeat -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-human-inbox -->
 <a id="moonweaveaidsh-experimental-human-inbox"></a>
 

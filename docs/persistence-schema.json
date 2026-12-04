@@ -12058,6 +12058,157 @@
       }
     },
     {
+      "key": "event:heartbeat/tick",
+      "kind": "event",
+      "event": "heartbeat/tick",
+      "surface": false,
+      "digest": "ef25cfc39a5bfa8f8f5cd5ff8479508ace64ce24129c1166117040701f7eecca",
+      "schema": {
+        "root": 0,
+        "nodes": [
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "data",
+                "type": 1,
+                "optional": false
+              },
+              {
+                "name": "ignorable",
+                "type": 11,
+                "optional": true
+              },
+              {
+                "name": "seq",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "time",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "type",
+                "type": 12,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "agenda",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "at",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "outcome",
+                "type": 4,
+                "optional": false
+              },
+              {
+                "name": "reason",
+                "type": 10,
+                "optional": false
+              },
+              {
+                "name": "tick",
+                "type": 10,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "check",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "learn",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "maintain",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "prepare",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "reflect",
+                "type": 3,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "primitive",
+            "type": "number"
+          },
+          {
+            "kind": "union",
+            "types": [
+              5,
+              6,
+              7,
+              8,
+              9
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "deferred"
+          },
+          {
+            "kind": "literal",
+            "value": "dropped"
+          },
+          {
+            "kind": "literal",
+            "value": "misconfigured"
+          },
+          {
+            "kind": "literal",
+            "value": "nothing-to-report"
+          },
+          {
+            "kind": "literal",
+            "value": "reported"
+          },
+          {
+            "kind": "primitive",
+            "type": "string"
+          },
+          {
+            "kind": "literal",
+            "value": true
+          },
+          {
+            "kind": "literal",
+            "value": "heartbeat/tick"
+          }
+        ]
+      }
+    },
+    {
       "key": "event:hook/invoked",
       "kind": "event",
       "event": "hook/invoked",
@@ -28934,6 +29085,11 @@
       ]
     },
     {
+      "digest": "3e5cabe9947e308edd421ba25879d8c98c751ee0e36e84c69030ec58468614ef",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "3ee2328a63b296871390b47996820c1fbced124066ab1657912f18521e62ea7c",
       "names": [],
       "sources": [
@@ -29059,6 +29215,15 @@
       ]
     },
     {
+      "digest": "470d171b359dc0f4dd832823abcbb4ae9afaede993377c26889ad98a63d18923",
+      "names": [
+        "packages/experimental/heartbeat/src/types.ts#TickOutcome"
+      ],
+      "sources": [
+        "packages/experimental/heartbeat/src/types.ts:26"
+      ]
+    },
+    {
       "digest": "473024fb92339c70c5a2364d32191503cddb1f08cf05f4c59984cf6bc5b5414d",
       "names": [],
       "sources": [
@@ -29175,6 +29340,7 @@
         "packages/experimental/agent-team/src/types.ts#TeamTaskId",
         "packages/experimental/agent-team/src/types.ts#TeamWaveId",
         "packages/experimental/environment/src/ids.ts#EnvironmentId",
+        "packages/experimental/heartbeat/src/ids.ts#HeartbeatTickId",
         "packages/experimental/human-inbox/src/types.ts#InboxItemId",
         "packages/experimental/resident/src/types.ts#PrincipalId",
         "packages/experimental/resident/src/types.ts#ResidentId",
@@ -29209,6 +29375,7 @@
         "packages/experimental/agent-team/src/types.ts:81",
         "packages/experimental/agent-team/src/types.ts:9",
         "packages/experimental/environment/src/ids.ts:10",
+        "packages/experimental/heartbeat/src/ids.ts:21",
         "packages/experimental/human-inbox/src/types.ts:18",
         "packages/experimental/resident/src/types.ts:14",
         "packages/experimental/resident/src/types.ts:50",
@@ -29756,6 +29923,11 @@
       "sources": []
     },
     {
+      "digest": "6a8f1955e7e75d3f554ce93c99588adb0f7555dcc3558e0e2d070811296bbd4c",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "6ab45ac76839722df912f3ba50f1c6b41f2d614bde11f1aabfae04117ccdc80d",
       "names": [],
       "sources": []
@@ -30008,6 +30180,11 @@
       "sources": []
     },
     {
+      "digest": "7af013d08e9b2b40896da59d8b44358089227d861e9d1a49828ec246974ca320",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "7af85bf70d4eafce63e739adae38ea85501e68df3a0e22f97f3a0be90fd9e4cb",
       "names": [],
       "sources": []
@@ -30016,6 +30193,15 @@
       "digest": "7b1ce60193fa8b69292e5843858d9cee7dc565dcb40d33c136e5d7e8b8d4296a",
       "names": [],
       "sources": []
+    },
+    {
+      "digest": "7c295caef5f40e515d91f9588466fe7a8fb4a4563fdb995a1903ce2755ee9988",
+      "names": [
+        "packages/experimental/heartbeat/src/types.ts#HeartbeatTickData"
+      ],
+      "sources": [
+        "packages/experimental/heartbeat/src/types.ts:32"
+      ]
     },
     {
       "digest": "7c6129b6961cf4b2a030f36c78d2b0a5be38617651a9b81322e054ee512bee06",
@@ -30510,6 +30696,15 @@
       "sources": []
     },
     {
+      "digest": "95b1e5c6bed02a5c346df248f1fc0d9824ffa5ca83b93b81b6b9983668bed423",
+      "names": [
+        "packages/experimental/heartbeat/src/types.ts#AgendaCounts"
+      ],
+      "sources": [
+        "packages/experimental/heartbeat/src/types.ts:16"
+      ]
+    },
+    {
       "digest": "95bdcf5e0525fbd4ad2962792358c95e76b6d9a6ad31974b92ea6b1c4e2a4fbd",
       "names": [],
       "sources": [
@@ -30714,6 +30909,11 @@
     },
     {
       "digest": "a10c17474eaf2ddab7095a099e0fe3d046fc18e56c3e344fc8894c05ff9ef97b",
+      "names": [],
+      "sources": []
+    },
+    {
+      "digest": "a13554c1f03012f96a4c12610ea717b18b62f1ca0dba71d2ea377436707b4d54",
       "names": [],
       "sources": []
     },
@@ -31501,6 +31701,11 @@
       "sources": []
     },
     {
+      "digest": "c8170a83bcdeef2702ea0029632b3544fb0976a589b6a3c599a09477a389cc5d",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "c87c7d49e297dbb3ce8b8354bdb266f5a240cc3fc643d08a16bb5eaac1d7be37",
       "names": [],
       "sources": []
@@ -32038,6 +32243,11 @@
       ]
     },
     {
+      "digest": "eb5df676909742d0c7edf35ee3af590a9d61bc02679838cd2a905bc5903823b4",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "ebb768d85ec87fb68e42fc14fd7d8535b5ac11791b14d04c6770180f0a719bf8",
       "names": [],
       "sources": []
@@ -32100,6 +32310,11 @@
     },
     {
       "digest": "ef226a90ddac6cd8e631a3a337a3a3e27f9494be92befb7c718b404681d75e21",
+      "names": [],
+      "sources": []
+    },
+    {
+      "digest": "ef25cfc39a5bfa8f8f5cd5ff8479508ace64ce24129c1166117040701f7eecca",
       "names": [],
       "sources": []
     },

@@ -2256,6 +2256,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'matching turn usage in no particular order.',
       },
       {
+        signature: 'pendingTopics(resident: ResidentId): readonly TopicKey[]',
+        description: 'Read the work topics of a resident\'s admissions that reserved an activation and have not yet queued their trigger.',
+        parameters: [{ name: 'resident', description: 'resident to read.' }],
+        returns: 'the topic keys, one per in-flight admission, in no particular order.',
+      },
+      {
         signature: 'pause(target: PauseTarget, reason: string, actor: MemberRef): Promise<void>',
         description: 'Pause admissions for a target.',
         parameters: [{ name: 'target', description: 'resident, circle, or \'all\'.' }, { name: 'reason', description: 'human-readable pause reason.' }, { name: 'actor', description: 'member who commanded the pause.' }],
@@ -3347,6 +3353,45 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Create one Goal through the remote boundary.',
         parameters: [{ name: 'agent', description: 'exact live Agent resolved from the wire identity.' }, { name: 'request', description: 'objective and optional round cap.' }],
         returns: 'the created Goal identity.',
+      },
+    ],
+  },
+  {
+    key: 'heartbeat',
+    summary: 'Public service interface provided at `ctx.heartbeat`.',
+    description: 'Public service interface provided at `ctx.heartbeat`.',
+    methods: [
+      {
+        signature: 'registerAgenda(agendaClass: AgendaClass, provider: AgendaProvider): () => void',
+        description: 'Add a source of agenda items to one class. The service asks every provider of a class at each tick that is not deferred.',
+        parameters: [{ name: 'agendaClass', description: 'class the provider\'s items belong to.' }, { name: 'provider', description: 'code-side collector; a failure is reported for that tick and skips it.' }],
+        returns: 'a disposer that removes the provider.',
+      },
+      {
+        signature: 'registerBusyProbe(probe: BusyProbe): () => void',
+        description: 'Add a check that defers ticks while it reports the resident busy. The service already checks open work threads and queued duties; register the owner of a takeover or any other exclusive use here.',
+        parameters: [{ name: 'probe', description: 'the check.' }],
+        returns: 'a disposer that removes the check.',
+      },
+      {
+        signature: 'spec(resident: ResidentId): HeartbeatSpec | undefined',
+        description: 'Read the heartbeat spec a resident\'s charter resolves to.',
+        parameters: [{ name: 'resident', description: 'resident to read.' }],
+        returns: 'the spec, or `undefined` when the resident does not exist, is archived, or has no `heartbeat` section.',
+        throws: ['HeartbeatError `HEARTBEAT_INVALID_SPEC` when the section cannot run with the plugin defaults.'],
+      },
+      {
+        signature: 'ticks(resident: ResidentId, range?: HeartbeatTickRange): readonly HeartbeatTickRecord[]',
+        description: 'Read a resident\'s stored ticks.',
+        parameters: [{ name: 'resident', description: 'resident to read.' }, { name: 'range', description: 'optional lower bound and limit.' }],
+        returns: 'ticks newest first.',
+      },
+      {
+        signature: 'idleBudget(resident: ResidentId): Promise<IdleBudgetStatus | undefined>',
+        description: 'Read how much idle spend a resident has left today.',
+        parameters: [{ name: 'resident', description: 'resident to read.' }],
+        returns: 'the status, or `undefined` when the resident has no heartbeat.',
+        throws: ['HeartbeatError `HEARTBEAT_INVALID_SPEC` when the section cannot run with the plugin defaults.'],
       },
     ],
   },
@@ -12675,6 +12720,22 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface AdmittedTrigger {\n    readonly residentId: ResidentId;\n    readonly dutyId: DutyId;\n    readonly event: TriggerEvent;\n    experiment?: DutyTriggerExperiment | undefined;\n}',
   },
   {
+    name: 'AgendaClass',
+    declaration: 'export type AgendaClass = (typeof AGENDA_CLASSES)[number];',
+  },
+  {
+    name: 'AgendaCounts',
+    declaration: 'export type AgendaCounts = Readonly<Record<AgendaClass, number>>;',
+  },
+  {
+    name: 'AgendaItem',
+    declaration: 'export interface AgendaItem {\n    readonly kind: string;\n    readonly summary: string;\n    readonly ref?: string | undefined;\n    readonly dueAt?: string | undefined;\n}',
+  },
+  {
+    name: 'AgendaProvider',
+    declaration: 'export interface AgendaProvider {\n    readonly name: string;\n    collect(resident: ResidentId, now: Date): readonly AgendaItem[] | Promise<readonly AgendaItem[]>;\n}',
+  },
+  {
     name: 'Agent',
     declaration: 'export interface Agent {\n    readonly id: SessionId;\n}',
   },
@@ -13355,6 +13416,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface BusTrigger {\n    readonly envelopeId: EnvelopeId;\n    readonly threadId: ThreadId;\n    readonly act: BusAct;\n    readonly hop: number;\n}',
   },
   {
+    name: 'BusyProbe',
+    declaration: 'export interface BusyProbe {\n    readonly name: string;\n    isBusy(resident: ResidentId): boolean | Promise<boolean>;\n}',
+  },
+  {
     name: 'ButtonProps',
     declaration: 'export interface ButtonProps {\n    readonly label: string;\n    readonly hotkey?: string | undefined;\n    readonly disabled?: boolean | undefined;\n    readonly onPress?: (() => unknown) | undefined;\n}',
   },
@@ -13492,7 +13557,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'Charter',
-    declaration: 'export interface Charter {\n    readonly capabilities?: AgentCapabilityConfig | undefined;\n    readonly residentId: ResidentId;\n    readonly revision: number;\n    readonly role?: RoleRef | undefined;\n    readonly purpose: string;\n    readonly domains: readonly ScopeRef[];\n    readonly accountabilities: readonly string[];\n    readonly duties: readonly DutySpec[];\n    readonly autonomy: Readonly<Record<ActionClass, AutonomyLevel>>;\n    readonly budget: BudgetPolicy;\n    readonly scopes: readonly ScopeGrant[];\n    readonly escalation: readonly MemberRef[];\n    readonly quietHours: readonly CronWindow[];\n    readonly presetId: PresetId;\n    readonly personaPage: PageRef;\n    readonly kpis: readonly KpiBinding[];\n    readonly environment?: CharterEnvironment | undefined;\n}',
+    declaration: 'export interface Charter {\n    readonly capabilities?: AgentCapabilityConfig | undefined;\n    readonly residentId: ResidentId;\n    readonly revision: number;\n    readonly role?: RoleRef | undefined;\n    readonly purpose: string;\n    readonly domains: readonly ScopeRef[];\n    readonly accountabilities: readonly string[];\n    readonly duties: readonly DutySpec[];\n    readonly autonomy: Readonly<Record<ActionClass, AutonomyLevel>>;\n    readonly budget: BudgetPolicy;\n    readonly scopes: readonly ScopeGrant[];\n    readonly escalation: readonly MemberRef[];\n    readonly quietHours: readonly CronWindow[];\n    readonly presetId: PresetId;\n    readonly personaPage: PageRef;\n    readonly kpis: readonly KpiBinding[];\n    readonly environment?: CharterEnvironment | undefined;\n    readonly heartbeat?: CharterHeartbeat | undefined;\n}',
   },
   {
     name: 'CharterDraft',
@@ -13513,6 +13578,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'CharterEnvironmentRequest',
     declaration: 'export interface CharterEnvironmentRequest {\n    readonly provider?: string | undefined;\n    readonly providers?: readonly string[] | undefined;\n    readonly profile?: \'isolated\' | \'session\' | undefined;\n    readonly image?: string | undefined;\n    readonly volumes?: readonly {\n        readonly name: string;\n        readonly mountPath: string;\n        readonly readOnly: boolean;\n    }[] | undefined;\n    readonly network?: CharterEnvironmentNetwork | undefined;\n    readonly resources?: {\n        readonly cpus?: number | undefined;\n        readonly memoryMiB?: number | undefined;\n        readonly gpus?: number | undefined;\n    } | undefined;\n    readonly idleSuspendMinutes?: number | undefined;\n    readonly destroyAfterDays?: number | undefined;\n    readonly guiIdleStopMinutes?: number | undefined;\n}',
+  },
+  {
+    name: 'CharterHeartbeat',
+    declaration: 'export interface CharterHeartbeat {\n    readonly intervalMinutes?: number | undefined;\n    readonly jitterMinutes?: number | undefined;\n    readonly timeZone?: string | undefined;\n    readonly activeHours?: HeartbeatWindow | undefined;\n    readonly quietHours?: readonly HeartbeatWindow[] | undefined;\n    readonly checklist?: readonly string[] | undefined;\n    readonly idleBudgetShare?: number | undefined;\n}',
   },
   {
     name: 'CharterPatch',
@@ -15363,6 +15432,26 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface HandoffTeammateResult {\n    readonly handoff: SwarmHandoffSnapshot;\n    readonly messageId: MessageId;\n}',
   },
   {
+    name: 'HeartbeatSpec',
+    declaration: 'export interface HeartbeatSpec {\n    readonly intervalMinutes: number;\n    readonly jitterMinutes: number;\n    readonly timeZone: string;\n    readonly activeHours?: HeartbeatWindow | undefined;\n    readonly quietHours: readonly HeartbeatWindow[];\n    readonly checklist: readonly string[];\n    readonly idleBudgetShare: number;\n}',
+  },
+  {
+    name: 'HeartbeatTickId',
+    declaration: 'export type HeartbeatTickId = Branded<\'HeartbeatTickId\'>;',
+  },
+  {
+    name: 'HeartbeatTickRange',
+    declaration: 'export interface HeartbeatTickRange {\n    readonly since?: Date | undefined;\n    readonly limit?: number | undefined;\n}',
+  },
+  {
+    name: 'HeartbeatTickRecord',
+    declaration: 'export interface HeartbeatTickRecord {\n    readonly id: HeartbeatTickId;\n    readonly residentId: ResidentId;\n    readonly at: number;\n    readonly state: TickState;\n    readonly reason: string;\n    readonly agenda: AgendaCounts;\n    readonly sessionId?: SessionId | undefined;\n    readonly resolvedAt?: number | undefined;\n}',
+  },
+  {
+    name: 'HeartbeatWindow',
+    declaration: 'export interface HeartbeatWindow {\n    readonly start: string;\n    readonly end: string;\n}',
+  },
+  {
     name: 'HelperChannel',
     declaration: 'export interface HelperChannel {\n    readonly input: Readable;\n    readonly output: Writable;\n    readonly socketRoot?: string;\n    openStream(endpoint: SshStreamEndpoint, signal?: AbortSignal): Promise<Socket>;\n    onClose(listener: (error: Error) => void): () => void;\n    close(): Promise<void>;\n}',
   },
@@ -15453,6 +15542,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'I18nText',
     declaration: 'export interface I18nText {\n    readonly key: string;\n    readonly params?: Readonly<Record<string, I18nParam>>;\n}',
+  },
+  {
+    name: 'IdleBudgetStatus',
+    declaration: 'export interface IdleBudgetStatus {\n    readonly allowanceUsd?: number | undefined;\n    readonly allowanceTokens?: number | undefined;\n    readonly spentUsd: number;\n    readonly spentTokens: number;\n    readonly bounded: boolean;\n    readonly exhausted: boolean;\n    readonly day: string;\n}',
   },
   {
     name: 'ImageAttachmentLimits',
@@ -20441,6 +20534,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ThreadState',
     declaration: 'export type ThreadState = (typeof THREAD_STATES)[number];',
+  },
+  {
+    name: 'TickOutcome',
+    declaration: 'export type TickOutcome = \'nothing-to-report\' | \'reported\' | \'deferred\' | \'dropped\' | \'misconfigured\';',
+  },
+  {
+    name: 'TickState',
+    declaration: 'export type TickState = TickOutcome | \'dispatched\';',
   },
   {
     name: 'TimedUserQuestionResult',

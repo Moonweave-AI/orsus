@@ -43,6 +43,7 @@ The [format references](persistence-changes/historical-formats/README.md) cover 
 | `event:feedback/message-put` | event | `b5086d249e8502e9ead1d39156bb8d559bde7951cac0f14ce150345b4e42a2bf` | [`{ type: "feedback/message-put" }`](#persistence-type-sha256-b5086d249e8502e9ead1d39156bb8d559bde7951cac0f14ce150345b4e42a2bf) |
 | `event:feedback/record` | event | `b54940ff095c17e874c5be03815f4c2145a256cf3a1d34dae4ab2f7769dfffe8` | [`{ type: "feedback/record" }`](#persistence-type-sha256-b54940ff095c17e874c5be03815f4c2145a256cf3a1d34dae4ab2f7769dfffe8) |
 | `event:goal/change` | event | `763c8a20af487263a0080548274f7437ef4a86e0ba8769127d1ced10a72c664d` | [`{ type: "goal/change" }`](#persistence-type-sha256-763c8a20af487263a0080548274f7437ef4a86e0ba8769127d1ced10a72c664d) |
+| `event:heartbeat/tick` | event | `ef25cfc39a5bfa8f8f5cd5ff8479508ace64ce24129c1166117040701f7eecca` | [`{ type: "heartbeat/tick" }`](#persistence-type-sha256-ef25cfc39a5bfa8f8f5cd5ff8479508ace64ce24129c1166117040701f7eecca) |
 | `event:hook/invoked` | event | `8a6e1ec9e8db346b0e02f027db73c07a94f067a26d40c1aef1abd09c47ce7ba0` | [`{ type: "hook/invoked" }`](#persistence-type-sha256-8a6e1ec9e8db346b0e02f027db73c07a94f067a26d40c1aef1abd09c47ce7ba0) |
 | `event:hook/result` | event | `e75916628f3f10c2d50658bd143052a46285fbf1a9a700ba54947614603d26b4` | [`{ type: "hook/result" }`](#persistence-type-sha256-e75916628f3f10c2d50658bd143052a46285fbf1a9a700ba54947614603d26b4) |
 | `event:image/offload` | event | `b222069eea2d768065161c1147b1f2c78c1b54328c84b3586ae5c8f91b8ed35e` | [`{ type: "image/offload" }`](#persistence-type-sha256-b222069eea2d768065161c1147b1f2c78c1b54328c84b3586ae5c8f91b8ed35e) |
@@ -614,6 +615,23 @@ Source: [`packages/feedback/command-feedback/src/types.ts:40`](../packages/feedb
 ```
 
 Source: [`packages/goal/goal/src/domain.ts:66`](../packages/goal/goal/src/domain.ts)
+
+### `heartbeat/*`
+
+<a id="heartbeattick--log-only"></a>
+
+#### `heartbeat/tick` — log-only
+
+```ts persistence-catalog
+/**
+ * A heartbeat tick that ran in this thread ended. Ignorable: the record is a log entry and no model request
+ * reads it, so a reader that does not know the type skips it. A `nothing-to-report` record marks a silent
+ * tick that conversation views may collapse.
+ */
+'heartbeat/tick': HeartbeatTickData
+```
+
+Source: [`packages/experimental/heartbeat/src/session-events.ts:15`](../packages/experimental/heartbeat/src/session-events.ts)
 
 ### `hook/*`
 
@@ -2084,6 +2102,14 @@ SHA-256: `d66ba5eb62ddba9fc264067c47d1152ca3bd8c2bdf2ededb66695e04ab588550`
 
 `"default"`
 
+<a id="persistence-type-sha256-7af013d08e9b2b40896da59d8b44358089227d861e9d1a49828ec246974ca320"></a>
+
+### `"deferred"`
+
+SHA-256: `7af013d08e9b2b40896da59d8b44358089227d861e9d1a49828ec246974ca320`
+
+`"deferred"`
+
 <a id="persistence-type-sha256-76632533f67879dcb346fcae640540dbc89b2472b0bce88c59f7e48fc5c0e668"></a>
 
 ### `"delegation"`
@@ -2163,6 +2189,14 @@ SHA-256: `b38f206d59bad891fa58c89f97a0036987b3defe7685acbd318fa55eb85f9751`
 SHA-256: `7fbce53969f0cd65cc65ccf70a55b93742346e35a935bb9bca2958c89a6e2fb7`
 
 `"done"`
+
+<a id="persistence-type-sha256-a13554c1f03012f96a4c12610ea717b18b62f1ca0dba71d2ea377436707b4d54"></a>
+
+### `"dropped"`
+
+SHA-256: `a13554c1f03012f96a4c12610ea717b18b62f1ca0dba71d2ea377436707b4d54`
+
+`"dropped"`
 
 <a id="persistence-type-sha256-23af3759678a30de1d11d946772da8c051c63caa67997c5da05d30d7a9fe8a97"></a>
 
@@ -2371,6 +2405,14 @@ SHA-256: `237c004c73b6b288246816e0d7fde16e09c63a47aa3b1227383d7afe58666163`
 SHA-256: `f70c7c091e00e53aef00af4a1027b3e30845e43480220570efbca8ab50e12e16`
 
 `"handoff"`
+
+<a id="persistence-type-sha256-c8170a83bcdeef2702ea0029632b3544fb0976a589b6a3c599a09477a389cc5d"></a>
+
+### `"heartbeat/tick"`
+
+SHA-256: `c8170a83bcdeef2702ea0029632b3544fb0976a589b6a3c599a09477a389cc5d`
+
+`"heartbeat/tick"`
 
 <a id="persistence-type-sha256-dbdafceb9a900183cccc80596498d386f3bf7bddead2b8cfde68453aa4739edc"></a>
 
@@ -2674,6 +2716,14 @@ SHA-256: `25df81289fd94850ac57cba9869790cd3e9438753ff883975fa99fccecbc5e95`
 
 `"memory-recall"`
 
+<a id="persistence-type-sha256-eb5df676909742d0c7edf35ee3af590a9d61bc02679838cd2a905bc5903823b4"></a>
+
+### `"misconfigured"`
+
+SHA-256: `eb5df676909742d0c7edf35ee3af590a9d61bc02679838cd2a905bc5903823b4`
+
+`"misconfigured"`
+
 <a id="persistence-type-sha256-2765e9119edf5816ac1ab4c95c5ee32c90403f3742962eff11544f7752d59d2e"></a>
 
 ### `"model"`
@@ -2753,6 +2803,14 @@ SHA-256: `62ecb62dc0fe1b5e70217f8a80c39256a40ee3a1917be14e5ca899d20c35f7fd`
 SHA-256: `3bc287e765d58dc3a22672a0495a6cfd561220dd38fbaecef80aa95b96caed79`
 
 `"normal"`
+
+<a id="persistence-type-sha256-6a8f1955e7e75d3f554ce93c99588adb0f7555dcc3558e0e2d070811296bbd4c"></a>
+
+### `"nothing-to-report"`
+
+SHA-256: `6a8f1955e7e75d3f554ce93c99588adb0f7555dcc3558e0e2d070811296bbd4c`
+
+`"nothing-to-report"`
 
 <a id="persistence-type-sha256-e8de0f457fed5b9ff94dc4950b59ef75fd8ba8af665cc7899485924a62653367"></a>
 
@@ -3073,6 +3131,14 @@ SHA-256: `1f1385dbc3e875c021e387c7096d671d606f22daec51b25c80348735b6bbfa10`
 SHA-256: `f6cb462f808309e315fea634f1ed86268b8346bbcee6774d9097ca6eed7ac1f8`
 
 `"replace"`
+
+<a id="persistence-type-sha256-3e5cabe9947e308edd421ba25879d8c98c751ee0e36e84c69030ec58468614ef"></a>
+
+### `"reported"`
+
+SHA-256: `3e5cabe9947e308edd421ba25879d8c98c751ee0e36e84c69030ec58468614ef`
+
+`"reported"`
 
 <a id="persistence-type-sha256-70b082fe78991edf13cf66e1b4d06cd2dcff9cacfd76f8cfb996bfb61939e7b2"></a>
 
@@ -4058,6 +4124,26 @@ SHA-256: `af6e173f7be819bcd0a5c8d77918649c10ce761d8a184ff472f2e01ce64eb2e0`
 
 `4`
 
+<a id="persistence-type-sha256-95b1e5c6bed02a5c346df248f1fc0d9824ffa5ca83b93b81b6b9983668bed423"></a>
+
+<a id="persistence-type-agendacounts"></a>
+
+<a id="persistence-type-packagesexperimentalheartbeatsrctypestsagendacounts"></a>
+
+### `AgendaCounts`
+
+SHA-256: `95b1e5c6bed02a5c346df248f1fc0d9824ffa5ca83b93b81b6b9983668bed423`
+
+Sources: [`packages/experimental/heartbeat/src/types.ts:16`](../packages/experimental/heartbeat/src/types.ts)
+
+| Property | Presence | Type |
+|---|---|---|
+| `check` | required | `number` |
+| `learn` | required | `number` |
+| `maintain` | required | `number` |
+| `prepare` | required | `number` |
+| `reflect` | required | `number` |
+
 <a id="persistence-type-sha256-83da72c6857601c75da11212ef847f57d457b9c99f0a82246dcdff3e26700239"></a>
 
 <a id="persistence-type-agentinstructionchange"></a>
@@ -4868,6 +4954,26 @@ Sources: [`packages/session/session-persistence-jsonl/src/format.ts:83`](../pack
 | `parentSession` | optional | `string` |
 | `type` | required | `"session"` |
 | `version` | required | `number` |
+
+<a id="persistence-type-sha256-7c295caef5f40e515d91f9588466fe7a8fb4a4563fdb995a1903ce2755ee9988"></a>
+
+<a id="persistence-type-heartbeattickdata"></a>
+
+<a id="persistence-type-packagesexperimentalheartbeatsrctypestsheartbeattickdata"></a>
+
+### `HeartbeatTickData`
+
+SHA-256: `7c295caef5f40e515d91f9588466fe7a8fb4a4563fdb995a1903ce2755ee9988`
+
+Sources: [`packages/experimental/heartbeat/src/types.ts:32`](../packages/experimental/heartbeat/src/types.ts)
+
+| Property | Presence | Type |
+|---|---|---|
+| `agenda` | required | [`AgendaCounts`](#persistence-type-sha256-95b1e5c6bed02a5c346df248f1fc0d9824ffa5ca83b93b81b6b9983668bed423) |
+| `at` | required | `number` |
+| `outcome` | required | [`TickOutcome`](#persistence-type-sha256-470d171b359dc0f4dd832823abcbb4ae9afaede993377c26889ad98a63d18923) |
+| `reason` | required | `string` |
+| `tick` | required | `string` |
 
 <a id="persistence-type-sha256-a6b41f5bede8094d7bf635be5d69b1bd7a25e006ca9cf9415bceb9322f1a7feb"></a>
 
@@ -6618,6 +6724,26 @@ Sources: [`packages/llm/llm/src/types.ts:62`](../packages/llm/llm/src/types.ts) 
 | `text` | required | `string` |
 | `type` | required | `"text"` |
 
+<a id="persistence-type-sha256-470d171b359dc0f4dd832823abcbb4ae9afaede993377c26889ad98a63d18923"></a>
+
+<a id="persistence-type-packagesexperimentalheartbeatsrctypeststickoutcome"></a>
+
+<a id="persistence-type-tickoutcome"></a>
+
+### `TickOutcome`
+
+SHA-256: `470d171b359dc0f4dd832823abcbb4ae9afaede993377c26889ad98a63d18923`
+
+Sources: [`packages/experimental/heartbeat/src/types.ts:26`](../packages/experimental/heartbeat/src/types.ts)
+
+One of:
+
+- `"deferred"`
+- `"dropped"`
+- `"misconfigured"`
+- `"nothing-to-report"`
+- `"reported"`
+
 <a id="persistence-type-sha256-a99f76fd149051c363f960bfeeb5b9509587ecaf7591a42797e4bfe810d8987a"></a>
 
 <a id="persistence-type-packagestodotool-todosrctypeststodoitem"></a>
@@ -7068,6 +7194,8 @@ Array of `number`.
 
 <a id="persistence-type-goalid"></a>
 
+<a id="persistence-type-heartbeattickid"></a>
+
 <a id="persistence-type-inboxitemid"></a>
 
 <a id="persistence-type-jobid"></a>
@@ -7099,6 +7227,8 @@ Array of `number`.
 <a id="persistence-type-packagesexperimentalagent-teamsrctypeststeamwaveid"></a>
 
 <a id="persistence-type-packagesexperimentalenvironmentsrcidstsenvironmentid"></a>
+
+<a id="persistence-type-packagesexperimentalheartbeatsrcidstsheartbeattickid"></a>
 
 <a id="persistence-type-packagesexperimentalhuman-inboxsrctypestsinboxitemid"></a>
 
@@ -7186,7 +7316,7 @@ Array of `number`.
 
 SHA-256: `4cd48f3e5108bd6ebedf7301c3638839b8b2b9db8dbd493974177fbdeb91a01b`
 
-Sources: [`packages/api/session-controller/src/types.ts:525`](../packages/api/session-controller/src/types.ts) · [`packages/attachment/attachment/src/brand.ts:6`](../packages/attachment/attachment/src/brand.ts) · [`packages/compaction/compaction/src/brand.ts:4`](../packages/compaction/compaction/src/brand.ts) · [`packages/core/session/src/types.ts:21`](../packages/core/session/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:21`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:33`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:45`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:57`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:69`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:81`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:9`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/environment/src/ids.ts:10`](../packages/experimental/environment/src/ids.ts) · [`packages/experimental/human-inbox/src/types.ts:18`](../packages/experimental/human-inbox/src/types.ts) · [`packages/experimental/resident/src/types.ts:14`](../packages/experimental/resident/src/types.ts) · [`packages/experimental/resident/src/types.ts:50`](../packages/experimental/resident/src/types.ts) · [`packages/experimental/webhook/src/brand.ts:12`](../packages/experimental/webhook/src/brand.ts) · [`packages/experimental/webhook/src/brand.ts:6`](../packages/experimental/webhook/src/brand.ts) · [`packages/experimental/webhook/src/brand.ts:9`](../packages/experimental/webhook/src/brand.ts) · [`packages/feedback/message-feedback/src/types.ts:14`](../packages/feedback/message-feedback/src/types.ts) · [`packages/goal/goal/src/types.ts:17`](../packages/goal/goal/src/types.ts) · [`packages/interaction/commands/src/brand.ts:31`](../packages/interaction/commands/src/brand.ts) · [`packages/interaction/user-approval/src/types.ts:18`](../packages/interaction/user-approval/src/types.ts) · [`packages/jobs/jobs/src/brand.ts:19`](../packages/jobs/jobs/src/brand.ts) · [`packages/llm/llm-retry/src/brand.ts:4`](../packages/llm/llm-retry/src/brand.ts) · [`packages/llm/llm/src/brand.ts:16`](../packages/llm/llm/src/brand.ts) · [`packages/llm/llm/src/brand.ts:31`](../packages/llm/llm/src/brand.ts) · [`packages/llm/llm/src/brand.ts:43`](../packages/llm/llm/src/brand.ts) · [`packages/llm/llm/src/brand.ts:67`](../packages/llm/llm/src/brand.ts) · [`packages/schedule/schedule/src/types.ts:15`](../packages/schedule/schedule/src/types.ts) · [`packages/session/session-title/src/index.ts:42`](../packages/session/session-title/src/index.ts) · [`packages/session/session-title/src/types.ts:17`](../packages/session/session-title/src/types.ts) · [`packages/workflow/workflow/src/types.ts:13`](../packages/workflow/workflow/src/types.ts)
+Sources: [`packages/api/session-controller/src/types.ts:525`](../packages/api/session-controller/src/types.ts) · [`packages/attachment/attachment/src/brand.ts:6`](../packages/attachment/attachment/src/brand.ts) · [`packages/compaction/compaction/src/brand.ts:4`](../packages/compaction/compaction/src/brand.ts) · [`packages/core/session/src/types.ts:21`](../packages/core/session/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:21`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:33`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:45`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:57`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:69`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:81`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:9`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/environment/src/ids.ts:10`](../packages/experimental/environment/src/ids.ts) · [`packages/experimental/heartbeat/src/ids.ts:21`](../packages/experimental/heartbeat/src/ids.ts) · [`packages/experimental/human-inbox/src/types.ts:18`](../packages/experimental/human-inbox/src/types.ts) · [`packages/experimental/resident/src/types.ts:14`](../packages/experimental/resident/src/types.ts) · [`packages/experimental/resident/src/types.ts:50`](../packages/experimental/resident/src/types.ts) · [`packages/experimental/webhook/src/brand.ts:12`](../packages/experimental/webhook/src/brand.ts) · [`packages/experimental/webhook/src/brand.ts:6`](../packages/experimental/webhook/src/brand.ts) · [`packages/experimental/webhook/src/brand.ts:9`](../packages/experimental/webhook/src/brand.ts) · [`packages/feedback/message-feedback/src/types.ts:14`](../packages/feedback/message-feedback/src/types.ts) · [`packages/goal/goal/src/types.ts:17`](../packages/goal/goal/src/types.ts) · [`packages/interaction/commands/src/brand.ts:31`](../packages/interaction/commands/src/brand.ts) · [`packages/interaction/user-approval/src/types.ts:18`](../packages/interaction/user-approval/src/types.ts) · [`packages/jobs/jobs/src/brand.ts:19`](../packages/jobs/jobs/src/brand.ts) · [`packages/llm/llm-retry/src/brand.ts:4`](../packages/llm/llm-retry/src/brand.ts) · [`packages/llm/llm/src/brand.ts:16`](../packages/llm/llm/src/brand.ts) · [`packages/llm/llm/src/brand.ts:31`](../packages/llm/llm/src/brand.ts) · [`packages/llm/llm/src/brand.ts:43`](../packages/llm/llm/src/brand.ts) · [`packages/llm/llm/src/brand.ts:67`](../packages/llm/llm/src/brand.ts) · [`packages/schedule/schedule/src/types.ts:15`](../packages/schedule/schedule/src/types.ts) · [`packages/session/session-title/src/index.ts:42`](../packages/session/session-title/src/index.ts) · [`packages/session/session-title/src/types.ts:17`](../packages/session/session-title/src/types.ts) · [`packages/workflow/workflow/src/types.ts:13`](../packages/workflow/workflow/src/types.ts)
 
 `string`
 
@@ -10517,6 +10647,22 @@ SHA-256: `763c8a20af487263a0080548274f7437ef4a86e0ba8769127d1ced10a72c664d`
 | `seq` | required | `number` |
 | `time` | required | `number` |
 | `type` | required | `"goal/change"` |
+
+<a id="persistence-type-sha256-ef25cfc39a5bfa8f8f5cd5ff8479508ace64ce24129c1166117040701f7eecca"></a>
+
+<a id="persistence-type-eventheartbeattick"></a>
+
+### `{ type: "heartbeat/tick" }`
+
+SHA-256: `ef25cfc39a5bfa8f8f5cd5ff8479508ace64ce24129c1166117040701f7eecca`
+
+| Property | Presence | Type |
+|---|---|---|
+| `data` | required | [`HeartbeatTickData`](#persistence-type-sha256-7c295caef5f40e515d91f9588466fe7a8fb4a4563fdb995a1903ce2755ee9988) |
+| `ignorable` | optional | `true` |
+| `seq` | required | `number` |
+| `time` | required | `number` |
+| `type` | required | `"heartbeat/tick"` |
 
 <a id="persistence-type-sha256-8a6e1ec9e8db346b0e02f027db73c07a94f067a26d40c1aef1abd09c47ce7ba0"></a>
 
