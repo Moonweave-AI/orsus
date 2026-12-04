@@ -30634,7 +30634,7 @@
         "packages/experimental/environment/src/binding-types.ts#EnvironmentEgressSummary"
       ],
       "sources": [
-        "packages/experimental/environment/src/binding-types.ts:42"
+        "packages/experimental/environment/src/binding-types.ts:46"
       ]
     },
     {
@@ -31487,7 +31487,7 @@
         "packages/experimental/environment/src/binding-types.ts#EnvironmentBindingSource"
       ],
       "sources": [
-        "packages/experimental/environment/src/binding-types.ts:36"
+        "packages/experimental/environment/src/binding-types.ts:40"
       ]
     },
     {
@@ -31606,7 +31606,7 @@
         "packages/experimental/environment/src/binding-types.ts#EnvironmentBoundData"
       ],
       "sources": [
-        "packages/experimental/environment/src/binding-types.ts:72"
+        "packages/experimental/environment/src/binding-types.ts:76"
       ]
     },
     {
@@ -31624,7 +31624,7 @@
         "packages/experimental/environment/src/binding-types.ts#EnvironmentDisplay"
       ],
       "sources": [
-        "packages/experimental/environment/src/binding-types.ts:39"
+        "packages/experimental/environment/src/binding-types.ts:43"
       ]
     },
     {
@@ -31642,7 +31642,7 @@
         "packages/experimental/environment/src/binding-types.ts#EnvironmentChangeReason"
       ],
       "sources": [
-        "packages/experimental/environment/src/binding-types.ts:82"
+        "packages/experimental/environment/src/binding-types.ts:86"
       ]
     },
     {
@@ -32410,7 +32410,7 @@
         "packages/experimental/environment/src/binding-types.ts#EnvironmentChangedData"
       ],
       "sources": [
-        "packages/experimental/environment/src/binding-types.ts:85"
+        "packages/experimental/environment/src/binding-types.ts:89"
       ]
     },
     {
