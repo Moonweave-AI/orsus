@@ -354,13 +354,13 @@
   "S0-5": {
    "branch": "s2/S0/S0-5",
    "merged": "2026-12-04"
+  },
+  "S9-1": {
+   "branch": "s2/S9/S9-1",
+   "merged": "2026-12-04"
   }
  },
  "inProgress": {
-  "S9-1": {
-   "branch": "s2/S9/S9-1",
-   "started": "2026-12-04"
-  },
   "S2-1": {
    "branch": "s2/S2/S2-1",
    "started": "2026-12-04"
@@ -375,6 +375,14 @@
   },
   "S4-5": {
    "branch": "s2/S4/S4-5",
+   "started": "2026-12-04"
+  },
+  "S0-1-snapshots-fix-1": {
+   "branch": "s2/S0/S0-1-snapshots-fix-1",
+   "started": "2026-12-04"
+  },
+  "S0-5-fix-1": {
+   "branch": "s2/S0/S0-5-fix-1",
    "started": "2026-12-04"
   }
  },
@@ -689,6 +697,18 @@
   "S0-1-snapshots-fix-1": {
    "title": "Re-apply the deepseek-official replay registration in cordis.snapshot.yml files",
    "lane": "L",
+   "deps": []
+  },
+  "S9-1-fix-1": {
+   "title": "Production exec port and headless task runner over the leased environment connection, so bench runs real tasks",
+   "lane": "B",
+   "deps": [
+    "S9-1"
+   ]
+  },
+  "G-int-fix-2": {
+   "title": "Integration hygiene 2: verify-product-use tool-recall, application entrypoint egress-relay.mjs, optional-dependency imports in workforce probation, verify-cordis-config org-system-profile and environment binding, stale verify-persistence-formats, doc-standard zh term in verify README",
+   "lane": "B",
    "deps": []
   }
  },
