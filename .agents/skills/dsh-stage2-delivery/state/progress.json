@@ -230,13 +230,13 @@
   "S1-10-fix-5": {
    "branch": "s2/S1/S1-10-fix-5",
    "merged": "2026-12-03"
+  },
+  "S1-10-fix-6": {
+   "branch": "s2/S1/S1-10-fix-6",
+   "merged": "2026-12-03"
   }
  },
  "inProgress": {
-  "S1-10-fix-6": {
-   "branch": "s2/S1/S1-10-fix-6",
-   "started": "2026-12-03"
-  },
   "S2-4": {
    "branch": "s2/S2/S2-4",
    "started": "2026-12-03"
@@ -862,6 +862,11 @@
    "date": "2026-12-03",
    "event": "S8-1-fix-1",
    "detail": "built: seven blocking findings and finding 11 fixed, six packages tested, coverage TOTAL 0; parked with S8-1 behind the scripts/ answer (one gen-tool-catalog fake needs registerTrustSource); D12 re-review started"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S1-10-fix-6",
+   "detail": "merged; five environment packages 1044 tests, five gates and typecheck clean; third egress re-review started"
   }
  ]
 }
