@@ -4,6 +4,7 @@
  * @module @moonweaveai/dsh-experimental-environment/ids
  */
 
+import { createHash } from 'node:crypto'
 import { brandString, type Branded } from '@moonweaveai/dsh-brand'
 
 /** Identifies one persistent or ephemeral environment record. */
@@ -129,6 +130,17 @@ const VOLUME_NAME_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/
  */
 export function isValidVolumeName(name: string): boolean {
   return VOLUME_NAME_PATTERN.test(name)
+}
+
+/**
+ * Qualify a logical volume name with its owner so two owners never share it and one owner's environments always do.
+ * @param owner - owner kind and id; the id is hashed, so any id text yields a valid volume name.
+ * @param name - logical volume name.
+ * @returns `<name>.o-<kind>-<16 hex>`; a name that already carries this owner's suffix is returned unchanged.
+ */
+export function ownerScopedVolumeName(owner: { readonly kind: string; readonly id: string }, name: string): string {
+  const suffix = `.o-${owner.kind}-${createHash('sha256').update(owner.id).digest('hex').slice(0, 16)}`
+  return name.endsWith(suffix) ? name : `${name}${suffix}`
 }
 
 function hasControlCharacter(value: string): boolean {

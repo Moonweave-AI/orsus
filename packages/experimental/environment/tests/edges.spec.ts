@@ -442,6 +442,41 @@ describe('environment service edge paths', () => {
     })
   })
 
+  describe('owner-scoped volumes', () => {
+    const cache = { name: 'cache', mountPath: '/cache', readOnly: false, scope: 'owner' } as const
+
+    async function provisionFor(owner: EnvironmentOwner, provider: ReturnType<typeof createFakeProvider>) {
+      if (!ctx.environments.listProviders().includes(provider.provider.kind)) ctx.environments.registerProvider(provider.provider)
+      const spec = await ctx.environments.resolve({ provider: provider.provider.kind, volumes: [cache, { name: 'workspace', mountPath: '/workspace', readOnly: false }] })
+      return ctx.environments.provision(spec, owner, ACTOR)
+    }
+
+    it('gives environments of one owner the same volume name and other owners a different one', async () => {
+      await mountService()
+      const docker = createFakeProvider({ kind: 'docker' })
+      const first = await provisionFor(OWNER, docker)
+      const second = await provisionFor(OWNER, docker)
+      const other = await provisionFor({ kind: 'resident', id: 'res-2' }, docker)
+      const nameOf = (record: typeof first, volume: string) => record.volumes.find(entry => entry.name.startsWith(volume))!.name
+      expect(nameOf(first, 'cache')).toBe(nameOf(second, 'cache'))
+      expect(nameOf(first, 'cache')).not.toBe(nameOf(other, 'cache'))
+      expect(nameOf(first, 'cache')).toMatch(/^cache\.o-resident-[0-9a-f]{16}$/)
+      expect(nameOf(first, 'workspace')).toBe('workspace')
+      expect(first.volumes.find(entry => entry.mountPath === '/cache')?.scope).toBe('owner')
+    })
+
+    it('scopes by owner kind as well as id, and qualifies a patched volume once', async () => {
+      await mountService()
+      const docker = createFakeProvider({ kind: 'docker' })
+      const resident = await provisionFor(OWNER, docker)
+      const project = await provisionFor({ kind: 'project', id: OWNER.id }, docker)
+      expect(resident.volumes[0]!.name).not.toBe(project.volumes[0]!.name)
+      const patched = await ctx.environments.updateRecord(resident.id, resident.revision, { volumes: [...resident.volumes, { name: 'extra', mountPath: '/extra', readOnly: false, scope: 'owner' }] })
+      expect(patched.volumes[0]!.name).toBe(resident.volumes[0]!.name)
+      expect(patched.volumes[2]!.name).toMatch(/^extra\.o-resident-/)
+    })
+  })
+
   describe('queries', () => {
     it('orders records, leases, and snapshots with identical timestamps by id and filters leases by environment', async () => {
       await mountService()

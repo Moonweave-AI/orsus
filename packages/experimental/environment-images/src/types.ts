@@ -46,12 +46,14 @@ export interface ImageRecipe {
   readonly version: string
   /** Dockerfile path relative to the recipe directory. */
   readonly dockerfile: string
-  /** Platforms the multi-architecture index contains. */
+  /** Platforms the image supports; a build may cover a non-empty subset of them. */
   readonly platforms: readonly ImagePlatform[]
   /** Seconds since the epoch exported as `SOURCE_DATE_EPOCH`; also fixes the catalog build date. */
   readonly sourceDateEpoch: number
   /** Digest-pinned build inputs. */
   readonly inputs: readonly RecipeInput[]
+  /** Files of the build context, relative to the recipe directory, whose content the Dockerfile copies into the image. */
+  readonly contextFiles: readonly string[]
   /** Where the remote helper is installed and where its SHA-256 file lives inside the image. */
   readonly helper: { readonly path: string; readonly integrityPath: string }
   /** Tools the smoke test runs. */
@@ -91,8 +93,13 @@ export interface PlatformBuild {
 export interface BuildReport {
   /** Digest of the multi-architecture index, `sha256:<hex>`. */
   readonly index: string
-  /** Variants by platform; one per recipe platform. */
+  /** Variants by platform; a non-empty subset of the recipe platforms. */
   readonly platforms: Readonly<Partial<Record<ImagePlatform, PlatformBuild>>>
+  /**
+   * SHA-256 (lowercase hex) of the helper sources under the key `helper` (blob ids of every committed file outside the
+   * images directory) and of each recipe context file under its path.
+   */
+  readonly contextFiles: Readonly<Record<string, string>>
 }
 
 /** Catalog entry of one built image. */
@@ -105,7 +112,7 @@ export interface CatalogEntry {
   readonly version: string
   /** Variants by platform. */
   readonly platforms: Readonly<Partial<Record<ImagePlatform, PlatformBuild>>>
-  /** SHA-256 over the recipe, Dockerfile, and resolved inputs that produced this image. */
+  /** SHA-256 over the recipe, Dockerfile, resolved inputs, and context file hashes that produced this image. */
   readonly recipeDigest: string
   /** UTC build date derived from the recipe's `sourceDateEpoch`. */
   readonly buildDate: string
@@ -135,7 +142,7 @@ export interface SbomManifestRow {
 
 /** Cache location settings. */
 export interface CacheConfig {
-  /** Logical name of the per-owner cache volume; the environment service scopes it by owner. */
+  /** Logical name of the per-owner cache volume; the environment service appends the owner suffix at provision. */
   readonly volumeName: string
   /** Absolute mount path inside the environment. */
   readonly mountPath: string
@@ -147,7 +154,7 @@ export interface CacheConfig {
 
 /** Volume and environment variables that give an environment the shared cache. */
 export interface CachePlan {
-  /** Volume to add to the environment spec. */
+  /** Volume to add to the environment request; its scope is `owner`, so all environments of one owner mount one volume. */
   readonly volume: EnvironmentVolumeSpec
   /** Variables the provider sets in the environment so `uv` and `pixi` use the volume. */
   readonly env: Readonly<Record<string, string>>
@@ -189,8 +196,8 @@ export interface EnvironmentImageService {
    */
   list(): readonly CatalogEntry[]
   /**
-   * Describe the shared cache for one environment.
-   * @returns the volume and variables to apply.
+   * Describe the cache shared by the environments of one owner.
+   * @returns the owner-scoped volume to put in the environment request and the variables to apply.
    */
   cachePlan(): CachePlan
   /**

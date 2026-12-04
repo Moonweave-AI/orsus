@@ -1,8 +1,10 @@
 /**
  * Opt-in image smoke test. It needs a Docker-compatible runtime (`docker` or `podman`, or the command in
- * DSH_IMAGE_SMOKE_RUNTIME) and a built catalog. Without either it skips and says why. It runs every tool of
- * each catalog image (including the tools of its catalog parents), then prints one `IMAGE_MEASUREMENT` JSON
- * line per image with the start time and idle memory that the package README records.
+ * DSH_IMAGE_SMOKE_RUNTIME), a built catalog, and `DSH_ENV_IMAGE_REGISTRY`, the registry prefix that serves the catalog
+ * images (for example `localhost:5001`). Without them it skips and says why. For each catalog image it starts a
+ * container with the isolation settings of the Docker provider, runs every tool of the image and its catalog parents,
+ * starts every lazy service and checks that it stays alive past its settle time, drives the egress relay end to end
+ * over container loopback, and prints one `IMAGE_MEASUREMENT` JSON line with the numbers that the package README records.
  */
 import { execFile, spawnSync } from 'node:child_process'
 import { promisify } from 'node:util'
@@ -12,7 +14,31 @@ import { IMAGE_NAMES, loadCatalog, type ImageName, type ImageTool } from '../src
 
 const run = promisify(execFile)
 const IDLE_SETTLE_MS = 5_000
+const POLL_MS = 100
 const MIB = 1024 * 1024
+
+// The relay copies container loopback TCP to a Unix socket; the script plays the Host side of that socket.
+const RELAY_SCRIPT = `
+const { createServer, connect } = require('node:net')
+const { spawn } = require('node:child_process')
+const upstream = createServer(socket => { socket.on('data', chunk => socket.end('echo:' + chunk)) })
+upstream.listen('/tmp/relay-upstream.sock', () => {
+  const relay = spawn('node', ['/opt/cantilune/egress-relay.mjs', 'tcp:18080=/tmp/relay-upstream.sock'], { stdio: 'ignore' })
+  const attempt = (left) => {
+    const client = connect(18080, '127.0.0.1')
+    let reply = ''
+    client.on('connect', () => client.write('ping'))
+    client.on('data', chunk => { reply += chunk })
+    client.on('close', () => {
+      if (reply === 'echo:ping') { relay.kill(); upstream.close(); process.exit(0) }
+      if (left === 0) { relay.kill(); process.exit(1) }
+      setTimeout(() => attempt(left - 1), 200)
+    })
+    client.on('error', () => undefined)
+  }
+  setTimeout(() => attempt(20), 300)
+})
+`
 
 function findRuntime(): string | undefined {
   const candidates = process.env.DSH_IMAGE_SMOKE_RUNTIME === undefined ? ['docker', 'podman'] : [process.env.DSH_IMAGE_SMOKE_RUNTIME]
@@ -20,6 +46,7 @@ function findRuntime(): string | undefined {
 }
 
 const runtime = findRuntime()
+const registry = process.env.DSH_ENV_IMAGE_REGISTRY
 const catalog = loadCatalog(`${IMAGES_DIR}images.json`)
 const recipes = shippedRecipes()
 
@@ -30,32 +57,58 @@ function toolsOf(name: ImageName): ImageTool[] {
   return [...parents, ...recipe.tools]
 }
 
-if (runtime === undefined) {
-  console.warn('image smoke test skipped: no container runtime (docker or podman) answered `version`')
-} else if (catalog.images.length === 0) {
-  console.warn('image smoke test skipped: images.json lists no built image; run images/build.sh first')
-}
+const skipReason = runtime === undefined
+  ? 'no container runtime (docker or podman) answered `version`'
+  : catalog.images.length === 0
+    ? 'images.json lists no built image; run images/build.sh first'
+    : registry === undefined
+      ? 'DSH_ENV_IMAGE_REGISTRY is not set to the registry that serves the catalog images'
+      : undefined
+if (skipReason !== undefined) console.warn(`image smoke test skipped: ${skipReason}`)
 
-describe.skipIf(runtime === undefined || catalog.images.length === 0)('built images', () => {
+describe.skipIf(skipReason !== undefined)('built images', () => {
   const entries = IMAGE_NAMES.flatMap(name => catalog.images.filter(entry => entry.name === name))
 
-  it.each(entries.map(entry => [entry.name, entry.ref] as const))('%s starts, runs every tool, and reports its idle memory', async (name, ref) => {
+  it.each(entries.map(entry => [entry.name, `${registry}/${entry.ref}`] as const))('%s starts, runs every tool and service, relays, and reports its idle memory', async (name, ref) => {
+    const exec = (id: string, argv: readonly string[], timeout = 60_000) => run(runtime!, ['exec', id, ...argv], { timeout })
+    const alive = (id: string, command: string) => exec(id, ['pgrep', '-x', command.split('/').pop()!]).then(() => true, () => false)
     const started = performance.now()
-    const { stdout } = await run(runtime!, ['run', '-d', '--rm', '--network', 'none', '--read-only', '--tmpfs', '/tmp', '--tmpfs', '/home/agent', '--tmpfs', '/cache', ref], { timeout: 120_000 })
+    const { stdout } = await run(runtime!, [
+      'run', '-d', '--rm', '--network', 'none', '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges:true',
+      '--tmpfs', '/tmp:rw,nosuid,nodev,uid=1000,gid=1000', '--tmpfs', '/home/agent:rw,nosuid,nodev,uid=1000,gid=1000', '--tmpfs', '/cache:rw,nosuid,nodev,uid=1000,gid=1000',
+      ref,
+    ], { timeout: 300_000 })
     const id = stdout.trim()
     try {
-      await run(runtime!, ['exec', id, 'true'], { timeout: 30_000 })
+      await exec(id, ['true'], 30_000)
       const startMs = Math.round(performance.now() - started)
       for (const tool of toolsOf(name)) {
-        await expect(run(runtime!, ['exec', id, ...tool.argv], { timeout: 60_000 }), `tool ${tool.name} of ${name}`).resolves.toBeDefined()
+        await expect(exec(id, tool.argv), `tool ${tool.name} of ${name}`).resolves.toBeDefined()
       }
+      await expect(exec(id, ['node', '-e', RELAY_SCRIPT], 30_000), `egress relay of ${name}`).resolves.toBeDefined()
+
       await new Promise(resolve => setTimeout(resolve, IDLE_SETTLE_MS))
-      const memory = await run(runtime!, ['exec', id, 'cat', '/sys/fs/cgroup/memory.current'], { timeout: 30_000 })
-      const idleMiB = Math.round(Number(memory.stdout.trim()) / MIB)
-      console.info(`IMAGE_MEASUREMENT ${JSON.stringify({ image: name, startMs, idleMiB, settleMs: IDLE_SETTLE_MS })}`)
+      const memoryMiB = async () => Math.round(Number((await exec(id, ['cat', '/sys/fs/cgroup/memory.current'], 30_000)).stdout.trim()) / MIB)
+      const idleMiB = await memoryMiB()
+
+      const lazyMs: Record<string, number> = {}
+      for (const service of recipes[name].recipe.lazyServices) {
+        const begun = performance.now()
+        await run(runtime!, ['exec', '-d', id, ...service.argv], { timeout: 30_000 })
+        while (!(await alive(id, service.argv[0]!))) {
+          if (performance.now() - begun > 30_000) throw new Error(`lazy service ${service.name} of ${name} did not start`)
+          await new Promise(resolve => setTimeout(resolve, POLL_MS))
+        }
+        lazyMs[service.name] = Math.round(performance.now() - begun)
+        await new Promise(resolve => setTimeout(resolve, service.settleMs))
+        expect(await alive(id, service.argv[0]!), `lazy service ${service.name} of ${name} stays alive past ${service.settleMs} ms`).toBe(true)
+      }
+
+      const servicesMiB = Object.keys(lazyMs).length === 0 ? undefined : await memoryMiB()
+      process.stderr.write(`IMAGE_MEASUREMENT ${JSON.stringify({ image: name, startMs, lazyMs, idleMiB, servicesMiB, settleMs: IDLE_SETTLE_MS })}\n`)
       expect(Number.isFinite(idleMiB)).toBe(true)
     } finally {
       await run(runtime!, ['rm', '-f', id], { timeout: 60_000 })
     }
-  }, 300_000)
+  }, 600_000)
 })

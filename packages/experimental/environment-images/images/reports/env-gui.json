@@ -1,0 +1,15 @@
+{
+  "contextFiles": {
+    "helper": "46ce197cf81d2fb83028888401e9e953042462e959fd0350faab7c53b58044c7"
+  },
+  "index": "sha256:82f04cf62ee1e81b866fbc135bfe041748ac4b4a48deade122c183caeb9a4943",
+  "platforms": {
+    "linux/arm64": {
+      "digest": "sha256:82f04cf62ee1e81b866fbc135bfe041748ac4b4a48deade122c183caeb9a4943",
+      "sbom": {
+        "path": "sbom/env-gui/linux-arm64.spdx.json",
+        "sha256": "62c4a2d181b330e31c802427e10f30a3d4854226a4c62462d8007251764ee236"
+      }
+    }
+  }
+}

@@ -18478,6 +18478,9 @@ importers:
       '@moonweaveai/dsh-brand':
         specifier: workspace:*
         version: link:../../util/brand
+      '@moonweaveai/dsh-credentials':
+        specifier: workspace:*
+        version: link:../../credentials/credentials
       '@moonweaveai/dsh-fs':
         specifier: workspace:*
         version: link:../../fs/fs
@@ -18487,6 +18490,9 @@ importers:
       '@moonweaveai/dsh-fs-sandbox':
         specifier: workspace:*
         version: link:../../fs/fs-sandbox
+      '@moonweaveai/dsh-home-paths':
+        specifier: workspace:*
+        version: link:../../util/home-paths
       '@moonweaveai/dsh-http-proxy':
         specifier: workspace:*
         version: link:../../util/http-proxy

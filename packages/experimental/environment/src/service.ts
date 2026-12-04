@@ -32,6 +32,7 @@ import {
   isDigestPinnedImageRef,
   type SnapshotActionClass,
   isValidVolumeName,
+  ownerScopedVolumeName,
   volumeMountPathProblem,
 } from './ids.ts'
 import { gateHelperConnection } from './connection-gate.ts'
@@ -235,9 +236,15 @@ function validateVolumes(volumes: readonly EnvironmentVolumeSpec[]): readonly En
       name: volume.name,
       mountPath: volume.mountPath,
       readOnly: volume.readOnly,
+      ...(volume.scope === undefined ? {} : { scope: volume.scope }),
     })
   }
   return normalized
+}
+
+/** Qualify the names of owner-scoped volumes with the owner, so the provider sees one name per owner. */
+function scopeVolumes(volumes: readonly EnvironmentVolumeSpec[], owner: EnvironmentOwner): readonly EnvironmentVolumeSpec[] {
+  return volumes.map(volume => (volume.scope === 'owner' ? { ...volume, name: ownerScopedVolumeName(owner, volume.name) } : volume))
 }
 
 function validateNetwork(network: EgressPolicyRef): EgressPolicyRef {
@@ -668,7 +675,7 @@ export class EnvironmentServiceImpl implements EnvironmentService {
     const normalizedSpec: EnvironmentSpec = {
       ...spec,
       image: parseImageRef(spec.image, spec.provider),
-      volumes: validateVolumes(spec.volumes),
+      volumes: scopeVolumes(validateVolumes(spec.volumes), owner),
       network: validateNetwork(spec.network),
       resources: validateResources(spec.resources),
       idleSuspendMinutes: validateMinutes(spec.idleSuspendMinutes, 'idleSuspendMinutes', true),
@@ -784,14 +791,17 @@ export class EnvironmentServiceImpl implements EnvironmentService {
       )
     }
 
-    const next = applyPatch(current, patch)
+    const scoped: EnvironmentRecordPatch = patch.volumes === undefined
+      ? patch
+      : { ...patch, volumes: scopeVolumes(patch.volumes, current.owner) }
+    const next = applyPatch(current, scoped)
     if (changesInstance && current.providerInstanceId !== undefined) {
       const provider = this.requireProvider(current.provider)
       await provider.reconfigure?.(current.providerInstanceId, specOfRecord(next))
     }
     // Every write that changes more than lease bookkeeping runs under this environment's gate, so the
     // revision checked above still holds; lease release bookkeeping may bump it concurrently.
-    const updated = await this.casRecord(id, undefined, latest => applyPatch(latest, patch))
+    const updated = await this.casRecord(id, undefined, latest => applyPatch(latest, scoped))
     if (patch.idleSuspendMinutes !== undefined) this.armIdleIfUnleased(id)
     if (patch.destroyAfterDays !== undefined) this.sweeper.rearm()
     return updated
