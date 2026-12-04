@@ -43,6 +43,29 @@ for (const target of targets) {
       }
     }, 120_000)
 
+    it('lists a workspace directory through the verified in-image helper', async () => {
+      const stack = await open()
+      const record = await stack.provision()
+      const began = performance.now()
+      const lease = await stack.ctx.environments.lease(record.id, { id: 'e2e-list', kind: 'system', priority: 'work' })
+      try {
+        const name = `${stack.prefix}-${record.id}`
+        expect((await stack.engine.exec(name, ['sh', '-c', 'mkdir /workspace/sub && echo hi > /workspace/note.txt'])).exitCode).toBe(0)
+        const connection = helper(lease.connection)
+        const hello = await connection.connection.ready
+        expect(hello.platform).toBe('linux')
+        process.stderr.write(`HELPER_READY_MS ${Math.round(performance.now() - began)}\n`)
+        const entries = await connection.connection.request(
+          'fs.list',
+          { target: { targetKey: '/workspace', displayPath: '/workspace' } },
+          z.array(z.object({ name: z.string(), type: z.string() }).loose()),
+        )
+        expect(entries.map(entry => `${entry.name}:${entry.type}`).sort()).toEqual(['note.txt:file', 'sub:directory'])
+      } finally {
+        await lease.release()
+      }
+    }, 120_000)
+
     it('keeps volume contents across suspend and resume, and removes every object on destroy', async () => {
       const stack = await open()
       const record = await stack.provision()

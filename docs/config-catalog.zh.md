@@ -2135,7 +2135,7 @@ export type CredentialInjectionRule =
 
 ## `@moonweaveai/dsh-experimental-environment-images`
 
-- `source`: [`packages/experimental/environment-images/src/index.ts:33`](../packages/experimental/environment-images/src/index.ts)
+- `source`: [`packages/experimental/environment-images/src/index.ts:34`](../packages/experimental/environment-images/src/index.ts)
 
 ```ts config-catalog
 /** Deployment configuration of `@moonweaveai/dsh-experimental-environment-images`. */
@@ -2155,7 +2155,7 @@ export type ImagePlatform = (typeof IMAGE_PLATFORMS)[number]
 
 /** Cache location settings. */
 export interface CacheConfig {
-  /** Logical name of the per-owner cache volume; the environment service scopes it by owner. */
+  /** Logical name of the per-owner cache volume; the environment service appends the owner suffix at provision. */
   readonly volumeName: string
   /** Absolute mount path inside the environment. */
   readonly mountPath: string
@@ -2356,6 +2356,70 @@ export interface InspectorOptions {
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-inspector -->
+
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-intervention -->
+<a id="moonweaveaidsh-experimental-intervention"></a>
+
+## `@moonweaveai/dsh-experimental-intervention`
+
+- `inject`: `storageDomain` · `tools` · `residentCharters` · `humanInbox`
+- `refs`: `HeartbeatWindow` (`@moonweaveai/dsh-experimental-resident/types`)
+- `source`: [`packages/experimental/intervention/src/config.ts:13`](../packages/experimental/intervention/src/config.ts)
+
+```ts config-catalog
+/** Deployment configuration. Every tunable of the policy lives here. */
+export interface Config {
+  /** Most immediate messages one human receives per local day. */
+  dailyInterruptions: number
+  /** Local `HH:MM` times at which pending messages are posted as one brief per resident. */
+  digestTimes: string[]
+  /** IANA zone in which quiet hours, digest times and the daily budget are read. */
+  timeZone: string
+  /** Windows in which an immediate message costs `quietCost`; a context source may replace them per human. */
+  quietHours: HeartbeatWindow[]
+  /** Threshold a resident and class start with: a message is delivered now when its score exceeds it. */
+  baseThreshold: number
+  /** Lowest threshold feedback can reach. */
+  thresholdMin: number
+  /** Highest threshold feedback can reach. */
+  thresholdMax: number
+  /** Largest change of a threshold from one rating. */
+  thresholdStep: number
+  /** Cost of an immediate message inside quiet hours. */
+  quietCost: number
+  /** Cost of an immediate message inside a focus block. */
+  focusCost: number
+  /** Cost per message already delivered to the human today. */
+  sentCost: number
+  /** Cost of an immediate message when the human is certain to reject it; scales with the calibrated rejection probability. */
+  rejectCost: number
+  /** Acceptance probability assumed before any rating. */
+  acceptancePrior: number
+  /** Weight of that assumption, counted as this many ratings. */
+  acceptancePriorWeight: number
+  /** Smallest `value * urgency * confidence` that is worth a digest entry; lower messages are dropped. */
+  digestMinSignal: number
+  /** Channel threads that receive urgent immediate messages; needs `@moonweaveai/dsh-experimental-channels`. */
+  channelThreads: string[]
+  /** Smallest urgency that sends an immediate message to the channel threads when the human is not active. */
+  channelMinUrgency: number
+  /** Smallest urgency that sends to the channel threads inside quiet hours. */
+  quietOverrideUrgency: number
+  /** Most messages one brief lists; the rest stay pending for the next digest. */
+  digestMaxEntries: number
+  /** Days that stored notifications are kept. */
+  retentionDays: number
+  /** Longest notification title in characters. */
+  titleMaxChars: number
+  /** Longest notification body in characters. */
+  bodyMaxChars: number
+  /** Most evidence entries of one notification. */
+  evidenceMaxItems: number
+  /** Longest evidence entry in characters. */
+  evidenceMaxChars: number
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-intervention -->
 
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-mcp-apps-host -->
 <a id="moonweaveaidsh-experimental-mcp-apps-host"></a>
@@ -3415,7 +3479,7 @@ export type PaidTranslationProvider = 'cantilune-account' | 'cantilune-official'
 ## `@moonweaveai/dsh-experimental-user-model`
 
 - `inject`: `memory`
-- `source`: [`packages/experimental/user-model/src/index.ts:48`](../packages/experimental/user-model/src/index.ts)
+- `source`: [`packages/experimental/user-model/src/index.ts:52`](../packages/experimental/user-model/src/index.ts)
 
 ```ts config-catalog
 /** Deployment configuration of the user model. */
@@ -3426,6 +3490,10 @@ export interface Config {
   pageSize: number
   /** Words or phrases that block an inferred routine, matched whole and ignoring case. */
   sensitiveTerms: string[]
+  /** Cost in `[0, 1]` that each crossed boundary adds when the intervention policy weighs a notification. */
+  boundaryCost: number
+  /** Seconds between rereads of every resident's boundaries for the intervention policy. */
+  boundaryRefreshSeconds: number
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-user-model -->

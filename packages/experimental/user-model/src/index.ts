@@ -6,10 +6,13 @@
 
 import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-agent'
+import type {} from '@moonweaveai/dsh-experimental-intervention'
+import type {} from '@moonweaveai/dsh-experimental-resident'
 import type { ResidentId } from '@moonweaveai/dsh-experimental-memory'
 import type {} from '@moonweaveai/dsh-experimental-memory'
 import z from '@moonweaveai/schemastery'
 import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
+import { mountInterventionSource } from './intervention.ts'
 import { UserModelServiceImpl } from './service.ts'
 import type { UserModelItem, UserModelService } from './types.ts'
 
@@ -19,6 +22,7 @@ export * from './boundary.ts'
 export * from './record.ts'
 export * from './render.ts'
 export * from './service.ts'
+export * from './intervention.ts'
 
 declare module '@moonweaveai/cordis' {
   interface Context {
@@ -52,6 +56,10 @@ export interface Config {
   pageSize: number
   /** Words or phrases that block an inferred routine, matched whole and ignoring case. */
   sensitiveTerms: string[]
+  /** Cost in `[0, 1]` that each crossed boundary adds when the intervention policy weighs a notification. */
+  boundaryCost: number
+  /** Seconds between rereads of every resident's boundaries for the intervention policy. */
+  boundaryRefreshSeconds: number
 }
 
 /** Config input as written in cordis.yml. */
@@ -70,6 +78,8 @@ export const Config: z<ConfigInput, Config> = z.object({
   maxTextChars: z.number().step(1).min(1).default(400),
   pageSize: z.number().step(1).min(1).default(100),
   sensitiveTerms: z.array(z.string().min(1)).default(DEFAULT_SENSITIVE_TERMS),
+  boundaryCost: z.number().min(0).max(1).default(0.5),
+  boundaryRefreshSeconds: z.number().step(1).min(1).default(60),
 })
 
 /** Same-process dependencies for creating a plugin with a custom clock. */
@@ -123,4 +133,5 @@ function start(ctx: Context, config: Config, options: UserModelPluginOptions): v
   ctx.effect(function* () {
     yield ctx.provide('userModel', service)
   }, 'user-model.service')
+  mountInterventionSource(ctx, service, options.clock, { boundaryCost: config.boundaryCost, refreshSeconds: config.boundaryRefreshSeconds })
 }

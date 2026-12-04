@@ -926,6 +926,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Owns the owner preferences, confirmable inferred routines and interruption boundaries kept in memory, the boundary query, and the logged personalization context.',
   },
   {
+    key: 'intervention',
+    pkg: 'intervention',
+    title: 'Intervention policy',
+    mode: 'core',
+    note: 'Owns the notify tool, the deliver, digest or drop decision with its cost terms and daily budget, per-resident and per-class thresholds, and the intervention_feedback log.',
+  },
+  {
     key: 'verifiers',
     pkg: 'verify',
     title: 'Verifier registry',

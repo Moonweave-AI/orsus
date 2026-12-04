@@ -12,6 +12,12 @@
       "path": "../memory"
     },
     {
+      "path": "../intervention"
+    },
+    {
+      "path": "../resident"
+    },
+    {
       "path": "../../../vendor/cosmokit"
     },
     {

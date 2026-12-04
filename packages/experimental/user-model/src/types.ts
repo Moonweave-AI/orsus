@@ -148,6 +148,8 @@ export interface UserModelQuery {
 export interface BoundaryQuery {
   /** Topic of the interruption; matched exactly or as a `/`-separated child of a boundary topic, ignoring case. */
   readonly topic?: string
+  /** Free text of the interruption; a topics boundary also matches when it names one of its topics as a whole word or phrase. */
+  readonly text?: string
   /** Instant of the interruption; evaluated in each hours boundary's time zone. Defaults to now. */
   readonly at?: Date
 }

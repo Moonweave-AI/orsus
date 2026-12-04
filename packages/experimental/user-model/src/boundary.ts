@@ -74,6 +74,18 @@ export function topicMatches(rule: readonly string[], topic: string): boolean {
   })
 }
 
+/**
+ * Test whether free text mentions a boundary topic as a whole word or phrase.
+ * @param topics - boundary topics.
+ * @param text - text of the interruption.
+ * @returns true when a topic occurs in the text, ignoring case and punctuation.
+ */
+export function topicMentioned(topics: readonly string[], text: string): boolean {
+  const squash = (value: string): string => ` ${value.toLowerCase().replaceAll(/[^\p{L}\p{N}]+/gu, ' ').trim()} `
+  const haystack = squash(text)
+  return topics.some(topic => haystack.includes(squash(topic)))
+}
+
 interface LocalTime {
   /** Index into {@link WEEKDAYS}. */
   readonly day: number

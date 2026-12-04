@@ -7,7 +7,7 @@
 import { createUserMessage } from '@moonweaveai/dsh-llm'
 import type { FactId, MemoryActor, MemoryFact, MemoryService, MemorySource, ResidentId, Trust } from '@moonweaveai/dsh-experimental-memory'
 import type { Clock } from '@moonweaveai/dsh-util-time'
-import { assertRule, hoursMatch, normalizeTopic, topicMatches } from './boundary.ts'
+import { assertRule, hoursMatch, normalizeTopic, topicMatches, topicMentioned } from './boundary.ts'
 import { UserModelError } from './errors.ts'
 import { SCOPE, assertNotSensitive, confirmedStatement, decode, encode, entityOf, inScope, type UserModelRecord } from './record.ts'
 import { renderContext } from './render.ts'
@@ -65,9 +65,29 @@ function invalid(message: string): UserModelError {
   return new UserModelError(`user model: ${message}`, 'USER_MODEL_INVALID_REQUEST')
 }
 
+function crossed(items: readonly BoundaryItem[], query: BoundaryQuery, at: Date): BoundaryMatch[] {
+  const matches: BoundaryMatch[] = []
+  for (const item of items) {
+    const reason = item.reason === undefined ? {} : { reason: item.reason }
+    if (item.rule.kind === 'topics') {
+      const { topic, text } = query
+      const named = topic !== undefined && topicMatches(item.rule.topics, topic)
+      if (named || (text !== undefined && topicMentioned(item.rule.topics, text))) {
+        matches.push({ id: item.id, key: item.key, matched: 'topic', ...reason })
+      }
+    } else if (hoursMatch(item.rule.windows, item.rule.timeZone, at)) {
+      matches.push({ id: item.id, key: item.key, matched: 'hours', ...reason })
+    }
+  }
+  return matches
+}
+
 /** Implementation of `ctx.userModel`. */
 export class UserModelServiceImpl implements UserModelService {
   private readonly lastInjected = new WeakMap<object, string>()
+  private readonly mirror = new Map<ResidentId, readonly BoundaryItem[]>()
+  /** Latest refresh per resident; an older read that finishes late does not overwrite a newer one. */
+  private readonly tickets = new Map<ResidentId, number>()
 
   constructor(private readonly deps: UserModelDeps, private readonly settings: UserModelSettings) {}
 
@@ -87,7 +107,9 @@ export class UserModelServiceImpl implements UserModelService {
     const record: UserModelRecord = {
       scope: SCOPE, kind: 'boundary', key: request.key, rule: request.rule, ...request.reason === undefined ? {} : { reason: request.reason },
     }
-    return await this.store(request.resident, 'boundary', request.key, record, 'verified', request.source, request.at) as BoundaryItem
+    const item = await this.store(request.resident, 'boundary', request.key, record, 'verified', request.source, request.at)
+    await this.afterWrite(request.resident)
+    return item as BoundaryItem
   }
 
   async inferRoutine(request: RoutineRequest): Promise<RoutineItem> {
@@ -113,6 +135,7 @@ export class UserModelServiceImpl implements UserModelService {
       validFrom: effectiveAt, source, trust: 'verified', supersedes: found.fact.id,
     })
     const item = decode({ ...found.fact, id, statement, validFrom: effectiveAt, source, trust: 'verified' })
+    await this.afterWrite(request.resident)
     this.deps.onConfirmed(request.resident, item, principal)
     return item
   }
@@ -121,6 +144,7 @@ export class UserModelServiceImpl implements UserModelService {
     const found = await this.locate(request.resident, request.item)
     const memoryActor = this.retractActor(request, found.item.trust)
     await this.deps.memory.correctFact(request.resident, request.item, this.instant(request.at), request.reason, memoryActor)
+    await this.afterWrite(request.resident)
   }
 
   async list(resident: ResidentId, query: UserModelQuery = {}): Promise<readonly UserModelItem[]> {
@@ -132,17 +156,35 @@ export class UserModelServiceImpl implements UserModelService {
     const topic = query.topic
     if (topic !== undefined && normalizeTopic(topic) === '') throw invalid('the topic is blank')
     const at = this.instant(query.at)
-    const matches: BoundaryMatch[] = []
-    const boundaries = (await this.list(resident, { kind: 'boundary' })).filter((item): item is BoundaryItem => item.kind === 'boundary')
-    for (const item of boundaries) {
-      const reason = item.reason === undefined ? {} : { reason: item.reason }
-      if (item.rule.kind === 'topics') {
-        if (topic !== undefined && topicMatches(item.rule.topics, topic)) matches.push({ id: item.id, key: item.key, matched: 'topic', ...reason })
-      } else if (hoursMatch(item.rule.windows, item.rule.timeZone, at)) {
-        matches.push({ id: item.id, key: item.key, matched: 'hours', ...reason })
-      }
+    return crossed(await this.boundariesOf(resident), query, at)
+  }
+
+  /**
+   * Reread a resident's boundaries into the synchronous mirror that {@link boundariesNow} answers from.
+   * @param resident - whose boundaries.
+   * @returns after the mirror holds the stored boundaries.
+   * @throws {UserModelError} `USER_MODEL_CORRUPT` when a stored item does not parse; the mirror keeps its earlier content.
+   */
+  async refreshBoundaries(resident: ResidentId): Promise<void> {
+    const ticket = (this.tickets.get(resident) ?? 0) + 1
+    this.tickets.set(resident, ticket)
+    const items = await this.boundariesOf(resident)
+    if (this.tickets.get(resident) === ticket) this.mirror.set(resident, items)
+  }
+
+  /**
+   * Answer a boundary query from the mirror without reading memory, for callers that cannot wait.
+   * @param resident - whose boundaries.
+   * @param query - topic, text, and instant of the interruption.
+   * @returns every crossed boundary.
+   * @throws {UserModelError} `USER_MODEL_NOT_FOUND` when the resident's mirror was never loaded.
+   */
+  boundariesNow(resident: ResidentId, query: BoundaryQuery): readonly BoundaryMatch[] {
+    const items = this.mirror.get(resident)
+    if (items === undefined) {
+      throw new UserModelError(`user model: the boundaries of resident "${resident}" are not loaded`, 'USER_MODEL_NOT_FOUND')
     }
-    return matches
+    return crossed(items, query, this.instant(query.at))
   }
 
   async inject(agent: InjectTarget, request: InjectRequest): Promise<InjectReceipt> {
@@ -158,6 +200,14 @@ export class UserModelServiceImpl implements UserModelService {
     }))
     this.lastInjected.set(agent, text)
     return { injected: true, items, text }
+  }
+
+  private async afterWrite(resident: ResidentId): Promise<void> {
+    await this.refreshBoundaries(resident)
+  }
+
+  private async boundariesOf(resident: ResidentId): Promise<readonly BoundaryItem[]> {
+    return (await this.list(resident, { kind: 'boundary' })).filter((item): item is BoundaryItem => item.kind === 'boundary')
   }
 
   private checkKey(key: string): void {

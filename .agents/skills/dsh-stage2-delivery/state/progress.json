@@ -394,6 +394,10 @@
   "G-S1-fix-3": {
    "branch": "s2/G/G-S1-fix-3",
    "merged": "2026-12-04"
+  },
+  "S7-0": {
+   "branch": "s2/S7/S7-0",
+   "merged": "2026-12-04"
   }
  },
  "inProgress": {
@@ -405,16 +409,16 @@
    "branch": "s2/S2/S2-3",
    "started": "2026-12-04"
   },
-  "S7-0": {
-   "branch": "s2/S7/S7-0",
-   "started": "2026-12-04"
-  },
   "S5-2": {
    "branch": "s2/S5/S5-2",
    "started": "2026-12-04"
   },
   "S0-1-snapshots-fix-3": {
    "branch": "s2/S0/S0-1-snapshots-fix-3",
+   "started": "2026-12-04"
+  },
+  "S4-2": {
+   "branch": "s2/S4/S4-2",
    "started": "2026-12-04"
   }
  },
@@ -580,6 +584,16 @@
    "gate": "G-S1",
    "wp": "G-S1-fix-3",
    "item": "docs/subsystems/budget.md does not state that Session and human owners are not metered; S1-11 non-blocking items 5 (launcher and snapshot owner note) and 8 (final sample lost at shutdown) remain documented gaps"
+  },
+  {
+   "gate": "G-int",
+   "wp": "G-int-fix-2",
+   "item": "hygiene: verify-package-readme-summaries (agent-preset-registry Summary over 100 words), verify-product-use (tool-recall has no product use), check-workspace-constraints (scholar files list), verify-application-entrypoints (env-core egress-relay.mjs, sent to G-S1-fix-1), RelaySocket duplication (S2-1)"
+  },
+  {
+   "gate": "G-S7",
+   "wp": "S7-0",
+   "item": "gen-pack main() is not covered by a test; the hygiene pass of a scaffolded pack was a manual check, not an automated test; scaffold ships one placeholder task and an all-zero image digest until pack images exist"
   }
  ],
  "extra": {

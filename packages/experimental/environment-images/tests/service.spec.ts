@@ -83,7 +83,7 @@ describe('ImageCatalogService', () => {
   it('describes the shared cache volume and tool locations', () => {
     const service = new ImageCatalogService(catalog(), { ...settings, platforms: [...settings.platforms] })
     expect(service.cachePlan()).toEqual({
-      volume: { name: 'cache', mountPath: '/cache', readOnly: false },
+      volume: { name: 'cache', mountPath: '/cache', readOnly: false, scope: 'owner' },
       env: { UV_CACHE_DIR: '/cache/uv', PIXI_CACHE_DIR: '/cache/pixi' },
     })
     expect(service.sbomManifest()).toHaveLength(2)
@@ -106,7 +106,7 @@ describe('environment-images plugin', () => {
     expect(inject).toEqual([])
     expect(Config({ catalogPath: '/c/images.json' })).toMatchObject({
       registry: '',
-      platforms: ['linux/amd64', 'linux/arm64'],
+      platforms: ['linux/arm64'],
       cache: CACHE,
     })
     expect(() => Config({})).toThrow()
@@ -116,7 +116,7 @@ describe('environment-images plugin', () => {
     ctx = new Context()
     const catalogPath = new URL('../images/images.json', import.meta.url).pathname
     apply(ctx, Config({ catalogPath }))
-    expect(ctx.get('environmentImages')?.list()).toEqual([])
+    expect(ctx.get('environmentImages')?.list().map(entry => entry.name)).toEqual(['env-core', 'env-gui'])
     expect(ctx.get('environmentImages')?.cachePlan().volume.mountPath).toBe('/cache')
     await ctx.fiber.dispose()
     expect(ctx.get('environmentImages')).toBeUndefined()

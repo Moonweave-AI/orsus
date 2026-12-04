@@ -625,6 +625,41 @@ describe('GPU environments', () => {
   })
 })
 
+describe('owner volumes', () => {
+  const ownerSpec = () => specFor({ volumes: [
+    { name: 'workspace', mountPath: '/workspace', readOnly: false },
+    { name: 'cache.o-resident-0123456789abcdef', mountPath: '/cache', readOnly: false, scope: 'owner' },
+  ] })
+  const OTHER_ID = EnvironmentId('env_2')
+
+  it('shares one Engine volume between environments of an owner and keeps it when one is removed', async () => {
+    const first = (await provider.create(ownerSpec(), ENV_ID)).instanceId
+    const second = (await provider.create(ownerSpec(), OTHER_ID)).instanceId
+    expect([...engine.volumes.keys()].sort()).toEqual([
+      'cantilune-ovol-cache.o-resident-0123456789abcdef',
+      'cantilune-vol-env_1-workspace',
+      'cantilune-vol-env_2-workspace',
+    ])
+    await provider.remove(first, false)
+    expect([...engine.volumes.keys()].sort()).toEqual(['cantilune-ovol-cache.o-resident-0123456789abcdef', 'cantilune-vol-env_2-workspace'])
+    await provider.remove(second, false)
+    expect([...engine.volumes.keys()]).toEqual(['cantilune-ovol-cache.o-resident-0123456789abcdef'])
+  })
+
+  it('does not remove a shared volume when a creation fails', async () => {
+    await provider.create(ownerSpec(), ENV_ID)
+    engine.rules.push({ match: request => request.path === '/containers/create', status: 500 })
+    await expectCode(provider.create(ownerSpec(), OTHER_ID), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+    expect([...engine.volumes.keys()].sort()).toEqual(['cantilune-ovol-cache.o-resident-0123456789abcdef', 'cantilune-vol-env_1-workspace'])
+  })
+
+  it('creates a shared volume added by reconfigure under its owner name', async () => {
+    const instanceId = await created()
+    await provider.reconfigure(instanceId, ownerSpec())
+    expect(engine.volumes.get('cantilune-ovol-cache.o-resident-0123456789abcdef')?.labels).toEqual({ 'cantilune.prefix': 'cantilune' })
+  })
+})
+
 describe('reconfigure', () => {
   it('recreates the stopped container with the new image, volumes, and resources', async () => {
     const instanceId = await created()

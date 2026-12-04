@@ -64,6 +64,7 @@ export const environmentVolumeSchema: z.ZodType<EnvironmentVolumeSpec> = z.objec
   name: nonEmptyString.refine(isValidVolumeName, 'volume name must be letters, digits, \'_\', \'.\', or \'-\' and start with a letter or digit'),
   mountPath: z.string().refine(path => volumeMountPathProblem(path) === undefined, 'volume mountPath must be a normalized absolute path outside helper-reserved directories'),
   readOnly: z.boolean(),
+  scope: z.enum(['environment', 'owner']).optional(),
 })
 
 /** Durable schema for {@link EgressPolicyRef}. */

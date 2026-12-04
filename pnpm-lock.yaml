@@ -10451,6 +10451,70 @@ importers:
         specifier: workspace:*
         version: link:../../core/tools
 
+  packages/experimental/computer-use-env:
+    dependencies:
+      '@moonweaveai/dsh-util-time':
+        specifier: workspace:*
+        version: link:../../util/time
+      '@moonweaveai/dsh-util-values':
+        specifier: workspace:*
+        version: link:../../util/values
+      '@moonweaveai/schemastery':
+        specifier: link:../../../vendor/schemastery
+        version: link:../../../vendor/schemastery
+      zod:
+        specifier: ^4.4.3
+        version: 4.4.3
+    devDependencies:
+      '@moonweaveai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+      '@moonweaveai/dsh-agent':
+        specifier: workspace:*
+        version: link:../../core/agent
+      '@moonweaveai/dsh-agent-loop-testkit':
+        specifier: workspace:*
+        version: link:../../test-support/agent-loop-testkit
+      '@moonweaveai/dsh-attachment':
+        specifier: workspace:*
+        version: link:../../attachment/attachment
+      '@moonweaveai/dsh-computer-use':
+        specifier: workspace:*
+        version: link:../../computer-use/computer-use
+      '@moonweaveai/dsh-cua':
+        specifier: workspace:*
+        version: link:../cua
+      '@moonweaveai/dsh-experimental-browser-use-env':
+        specifier: workspace:*
+        version: link:../browser-use-env
+      '@moonweaveai/dsh-experimental-browser-use-runtime':
+        specifier: workspace:*
+        version: link:../browser-use-runtime
+      '@moonweaveai/dsh-experimental-environment':
+        specifier: workspace:*
+        version: link:../environment
+      '@moonweaveai/dsh-llm':
+        specifier: workspace:*
+        version: link:../../llm/llm
+      '@moonweaveai/dsh-remote-helper':
+        specifier: workspace:*
+        version: link:../../ssh/remote-helper
+      '@moonweaveai/dsh-subprocess':
+        specifier: workspace:*
+        version: link:../../subprocess/subprocess
+      '@moonweaveai/dsh-system-prompt':
+        specifier: workspace:*
+        version: link:../../core/system-prompt
+      '@moonweaveai/dsh-tools':
+        specifier: workspace:*
+        version: link:../../core/tools
+      tsdown:
+        specifier: ^0.15.0
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@9.4.0)(typescript@5.9.3)
+      typescript:
+        specifier: ^5.8.2
+        version: 5.9.3
+
   packages/experimental/connectors:
     dependencies:
       '@moonweaveai/dsh-brand':
@@ -11533,6 +11597,64 @@ importers:
       js-yaml:
         specifier: ^4.3.2
         version: 4.3.2
+
+  packages/experimental/intervention:
+    dependencies:
+      '@moonweaveai/dsh-brand':
+        specifier: workspace:*
+        version: link:../../util/brand
+      '@moonweaveai/dsh-util-time':
+        specifier: workspace:*
+        version: link:../../util/time
+      '@moonweaveai/schemastery':
+        specifier: link:../../../vendor/schemastery
+        version: link:../../../vendor/schemastery
+      zod:
+        specifier: 4.4.3
+        version: 4.4.3
+    devDependencies:
+      '@moonweaveai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+      '@moonweaveai/dsh-agent-loop-testkit':
+        specifier: workspace:*
+        version: link:../../test-support/agent-loop-testkit
+      '@moonweaveai/dsh-experimental-autonomy':
+        specifier: workspace:*
+        version: link:../autonomy
+      '@moonweaveai/dsh-experimental-channels':
+        specifier: workspace:*
+        version: link:../channels
+      '@moonweaveai/dsh-experimental-duty':
+        specifier: workspace:*
+        version: link:../duty
+      '@moonweaveai/dsh-experimental-heartbeat':
+        specifier: workspace:*
+        version: link:../heartbeat
+      '@moonweaveai/dsh-experimental-human-inbox':
+        specifier: workspace:*
+        version: link:../human-inbox
+      '@moonweaveai/dsh-experimental-resident':
+        specifier: workspace:*
+        version: link:../resident
+      '@moonweaveai/dsh-llm':
+        specifier: workspace:*
+        version: link:../../llm/llm
+      '@moonweaveai/dsh-session':
+        specifier: workspace:*
+        version: link:../../core/session
+      '@moonweaveai/dsh-storage-domain':
+        specifier: workspace:*
+        version: link:../../storage/storage-domain
+      '@moonweaveai/dsh-tools':
+        specifier: workspace:*
+        version: link:../../core/tools
+      tsdown:
+        specifier: ^0.15.0
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@9.4.0)(typescript@5.9.3)
+      typescript:
+        specifier: ^5.8.2
+        version: 5.9.3
 
   packages/experimental/mcp-apps-host:
     dependencies:
@@ -13690,9 +13812,15 @@ importers:
       '@moonweaveai/dsh-agent-loop-testkit':
         specifier: workspace:*
         version: link:../../test-support/agent-loop-testkit
+      '@moonweaveai/dsh-experimental-intervention':
+        specifier: workspace:*
+        version: link:../intervention
       '@moonweaveai/dsh-experimental-memory':
         specifier: workspace:*
         version: link:../memory
+      '@moonweaveai/dsh-experimental-resident':
+        specifier: workspace:*
+        version: link:../resident
       '@moonweaveai/dsh-llm':
         specifier: workspace:*
         version: link:../../llm/llm
@@ -18518,6 +18646,9 @@ importers:
       '@moonweaveai/dsh-brand':
         specifier: workspace:*
         version: link:../../util/brand
+      '@moonweaveai/dsh-credentials':
+        specifier: workspace:*
+        version: link:../../credentials/credentials
       '@moonweaveai/dsh-fs':
         specifier: workspace:*
         version: link:../../fs/fs
@@ -18527,6 +18658,9 @@ importers:
       '@moonweaveai/dsh-fs-sandbox':
         specifier: workspace:*
         version: link:../../fs/fs-sandbox
+      '@moonweaveai/dsh-home-paths':
+        specifier: workspace:*
+        version: link:../../util/home-paths
       '@moonweaveai/dsh-http-proxy':
         specifier: workspace:*
         version: link:../../util/http-proxy

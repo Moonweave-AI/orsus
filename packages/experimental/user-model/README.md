@@ -32,6 +32,8 @@ Load the plugin after a `ctx.memory` provider. It registers `ctx.userModel`. Eve
 | `maxTextChars` | `400` | Longest preference value, routine description, and boundary reason |
 | `pageSize` | `100` | Facts read per memory page while scanning a resident |
 | `sensitiveTerms` | credentials, health, finance, identity, beliefs | Whole words or phrases that block an inferred routine, matched ignoring case |
+| `boundaryCost` | `0.5` | Cost in `[0, 1]` that each crossed boundary adds in the intervention policy |
+| `boundaryRefreshSeconds` | `60` | Seconds between rereads of every resident's boundaries for the intervention policy |
 
 | Method | Purpose |
 |---|---|
@@ -46,7 +48,11 @@ Load the plugin after a `ctx.memory` provider. It registers `ctx.userModel`. Eve
 
 ### Boundary query for the intervention policy
 
-`checkBoundaries` returns a list of `{ id, key, matched, reason? }`, one entry per crossed boundary, and an empty list when none is crossed. `matched` is `topic` or `hours`. A topics boundary matches when the query topic equals one of its topics or is a `/`-separated child of one, ignoring case. An hours boundary holds windows `{ days?, start, end }` in `HH:MM` and an IANA `timeZone`; `at` defaults to now and is converted to that zone. A window whose `start` is later than its `end` crosses midnight and belongs to the day on which it starts, so `22:00` to `07:00` on `fri` covers Friday 22:00 until Saturday 07:00. A query without `topic` only tests hours. The intervention policy reads it as the optional service `userModel` through `ctx.get('userModel')` and treats a thrown error as unknown, not as no boundary.
+`checkBoundaries` returns a list of `{ id, key, matched, reason? }`, one entry per crossed boundary, and an empty list when none is crossed. `matched` is `topic` or `hours`. A topics boundary matches when the query topic equals one of its topics or is a `/`-separated child of one, ignoring case. An hours boundary holds windows `{ days?, start, end }` in `HH:MM` and an IANA `timeZone`; `at` defaults to now and is converted to that zone. A window whose `start` is later than its `end` crosses midnight and belongs to the day on which it starts, so `22:00` to `07:00` on `fri` covers Friday 22:00 until Saturday 07:00. A query without `topic` only tests hours. `text` adds free text in which a topics boundary also matches a topic named as a whole word or phrase. A thrown error means unknown, not no boundary.
+
+### Intervention policy
+
+When `ctx.intervention` and `ctx.residents` exist, the plugin registers one context source with `registerContext`. For a notification to the owner it reports each crossed boundary, by the notification's agenda class and by topics named in its title and body, and by hours at the current time, each at `boundaryCost`. A notification to another member crosses none. The policy reads sources synchronously, so the source answers from a mirror of each resident's boundaries that is loaded at start, reloaded on resident changes and every `boundaryRefreshSeconds`, and refreshed after every write through the service. A resident whose mirror is not loaded makes the policy refuse its notifications instead of ignoring boundaries. The source does not answer `quietHours`, because boundary windows carry their own time zone.
 
 ### Trust and consent
 
@@ -130,6 +136,7 @@ The package modifies no system prompt and no earlier message. An injected messag
 
 - **No model tool and no automatic injection.** A consumer, such as a duty or the daily-life pack, calls `inject` at a task stage and supplies the stated items through a human-facing surface; nothing here decides when.
 - **No routine inference.** The service stores and gates inferred routines; the calendar and activity analysis that produces them is outside this package.
+- **Edits outside the service reach the policy late.** A boundary corrected in a memory view changes the mirror at the next periodic reread, at most `boundaryRefreshSeconds` later.
 - **Scan cost.** Every read scans the resident's current memory facts; a resident with many facts pays for it on each boundary query.
 - **Term screening is a heuristic.** `sensitiveTerms` blocks listed whole words; a differently worded sensitive routine is not caught, which is why a human confirmation is required before any routine reaches a prompt.
 - **Confirmation citing a Session event is not verified.** The service records the `confirmation` event as given; it does not read that event back.

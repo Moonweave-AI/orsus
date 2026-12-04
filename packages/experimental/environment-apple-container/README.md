@@ -126,6 +126,7 @@ This package appends or modifies no model-visible messages, so an existing promp
 
 - **Owner-local acceptance awaits Apple `container` installation (D3).** Unit and isolation-probe tests run over a fake CLI runner on every host; the real-VM owner-local expected test self-skips until Apple `container` is installed and started on macOS 26+ Apple silicon.
 - **No GPU passthrough.** Apple container Linux microVMs do not expose host GPUs; provisioning or reconfiguring with `resources.gpus > 0` fails with `ENVIRONMENT_UNSUPPORTED_OPERATION`.
+- **Owner volumes are not shared.** A volume with `scope: 'owner'` is mounted from the instance's own volume directory, so each environment gets its own copy; only `environment-docker` shares it.
 - **No VM snapshots or live pause.** `snapshot()`, `restore()`, and `pause()` are not implemented; idle suspension stops the container VM while retaining persistent volumes, and `snapshot()` / `restore()` fail with `ENVIRONMENT_UNSUPPORTED_OPERATION`.
 - **A dropped helper session does not auto-reconnect.** `RemoteHelperClient` is non-reconnecting, so a crashed helper or restarted VM fails requests until the environment is suspended and leased again.
 - **Native XPC control bridge is deferred.** Control currently invokes the `container` CLI's machine-readable commands; an in-process XPC or Virtualization.framework vsock dialer can plug into `vsockDialerFactory` without changing the provider contract.

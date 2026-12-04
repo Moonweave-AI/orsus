@@ -50,6 +50,7 @@ export function pinnedPins(salt = ''): BasePins {
 export function fakeReport(recipe: ImageRecipe, salt = ''): BuildReport {
   return {
     index: fakeDigest(`${salt}index:${recipe.name}`),
+    contextFiles: Object.fromEntries(['helper', ...recipe.contextFiles].map(file => [file, fakeHex(`${salt}file:${file}`)])),
     platforms: Object.fromEntries(recipe.platforms.map((platform: ImagePlatform) => [platform, {
       digest: fakeDigest(`${salt}${recipe.name}:${platform}`),
       sbom: {

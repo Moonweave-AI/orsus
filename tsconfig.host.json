@@ -566,6 +566,7 @@
     { "path": "./packages/experimental/duty" },
     { "path": "./packages/experimental/heartbeat" },
     { "path": "./packages/experimental/user-model" },
+    { "path": "./packages/experimental/intervention" },
     { "path": "./packages/experimental/budget" },
     { "path": "./packages/experimental/environment" },
     { "path": "./packages/experimental/environment-apple-container" },

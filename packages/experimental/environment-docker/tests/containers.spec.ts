@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
-import { containerBody, environmentIdOf, gpuDeviceRequest, labelsOf, namesOf, volumeNameOf, type EgressAttachment } from '../src/index.ts'
+import { containerBody, environmentIdOf, gpuDeviceRequest, labelsOf, namesOf, volumeLabelsOf, volumeNameOf, type EgressAttachment } from '../src/index.ts'
 import { dockerSpec, ENV_ID, IMAGE, specFor } from './support/fixtures.ts'
 
 const docker = dockerSpec('/run/docker.sock', '/run/user/1/cantilune-environments')
@@ -18,8 +18,20 @@ function bodyOf(options: { egress?: EgressAttachment; spec?: ReturnType<typeof s
 describe('container names and labels', () => {
   it('derives deterministic names scoped by environment id', () => {
     expect(namesOf('cantilune', ENV_ID)).toEqual({ container: 'cantilune-env_1', network: 'cantilune-net-env_1' })
-    expect(volumeNameOf('cantilune', ENV_ID, 'workspace')).toBe('cantilune-vol-env_1-workspace')
+    expect(volumeNameOf('cantilune', ENV_ID, { name: 'workspace' })).toBe('cantilune-vol-env_1-workspace')
     expect(labelsOf('cantilune', ENV_ID)).toEqual({ 'cantilune.prefix': 'cantilune', 'cantilune.environment': 'env_1' })
+  })
+
+  it('names an owner volume without the environment id, so environments of one owner mount one Engine volume', () => {
+    const cache = { name: 'cache.o-resident-0123456789abcdef', scope: 'owner' } as const
+    expect(volumeNameOf('cantilune', ENV_ID, cache)).toBe('cantilune-ovol-cache.o-resident-0123456789abcdef')
+    expect(volumeNameOf('cantilune', EnvironmentId('env_2'), cache)).toBe(volumeNameOf('cantilune', ENV_ID, cache))
+    expect(volumeNameOf('cantilune', ENV_ID, { name: 'cache', scope: 'environment' })).toBe('cantilune-vol-env_1-cache')
+  })
+
+  it('labels an owner volume with the prefix only, so no environment removal matches it', () => {
+    expect(volumeLabelsOf('cantilune', ENV_ID, { scope: 'owner' })).toEqual({ 'cantilune.prefix': 'cantilune' })
+    expect(volumeLabelsOf('cantilune', ENV_ID, {})).toEqual(labelsOf('cantilune', ENV_ID))
   })
 
   it('recovers the environment id only from names made under the prefix', () => {
@@ -71,6 +83,17 @@ describe('container create document', () => {
       { Type: 'volume', Source: 'cantilune-vol-env_1-cache', Target: '/cache', ReadOnly: true, VolumeOptions: { Labels: labelsOf('cantilune', ENV_ID) } },
       { Type: 'bind', Source: '/run/user/1/cantilune-environments/env_1', Target: '/run/cantilune-helper', ReadOnly: false },
     ])
+  })
+
+  it('mounts an owner volume under its owner name with the prefix label only', () => {
+    const spec = specFor({ volumes: [{ name: 'cache.o-resident-0123456789abcdef', mountPath: '/cache', readOnly: false, scope: 'owner' }] })
+    expect(bodyOf({ spec }).HostConfig.Mounts).toContainEqual({
+      Type: 'volume',
+      Source: 'cantilune-ovol-cache.o-resident-0123456789abcdef',
+      Target: '/cache',
+      ReadOnly: false,
+      VolumeOptions: { Labels: { 'cantilune.prefix': 'cantilune' } },
+    })
   })
 
   it('adds the runtime class and GPU request only when configured', () => {

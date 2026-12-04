@@ -119,6 +119,8 @@ kind: "package-reference"
 
 **连接。** 租约连接为 `{ kind: 'host', providers }` 或 `{ kind: 'remote-helper', transport, connection, close() }`，其中 `connection` 是 `@moonweaveai/dsh-remote-helper` 的 `RemoteHelperConnection`（`ready`、`ptcLaunch`、`request()`、`connectStream()`、`dispose()`）。租约结束后发起的调用以 `ENVIRONMENT_LEASE_EXPIRED` 失败；请通过释放租约结束使用。
 
+**所有者卷。** `scope: 'owner'` 的卷由同一所有者的全部环境共享。`provision()` 与 `updateRecord()` 会在其名称后追加一次 `.o-<所有者类型>-<所有者 id 的 SHA-256 前 16 位十六进制>`，因此存储的名称已唯一对应该所有者，两个所有者不会共享同一卷。销毁一个环境时，提供方保留所有者卷；`keepVolumes` 对它不起作用。
+
 **校验与恢复。** 卷名匹配 `[A-Za-z0-9][A-Za-z0-9_.-]*`；挂载路径唯一、为绝对路径且已规范化，并避开 `/`、`/opt/cantilune`、`/run/cantilune-helper`、`/run/cantilune-egress` 及其祖先目录（`/opt`、`/run`）。镜像引用为 `name@sha256:<64 位十六进制>` 或 `name@sha512:<128 位十六进制>`。启动时，上次进程遗留的 `provisioning` 记录转为 `failed`，并带有重启原因 `failureReason`。
 
 **临时环境。** `openEphemeral()` 以 `EPHEMERAL_ACTOR` 的身份创建环境并租用，返回的 `end()` 释放租约并销毁环境且不保留卷；启动失败时，先销毁半建好的环境再报告失败。`ephemeral` 绑定模式使用同一身份，并在拥有该环境的智能体结束时销毁环境；继承该绑定的子智能体从不销毁它。销毁失败会被记录，记录保持未销毁状态。环境提供方注册时，服务会销毁当前进程启动前由 `EPHEMERAL_ACTOR` 创建且尚未销毁的每条记录（不保留卷），因此崩溃或无序关闭在下次启动后不会留下任何残留。

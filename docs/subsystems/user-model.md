@@ -28,7 +28,7 @@ Stated items need a `human` actor. Inferred routines stay `untrusted`, never rep
 
 ## Boundary query
 
-`checkBoundaries(resident, { topic?, at? })` returns the boundaries an interruption would cross. A topics boundary matches a topic equal to its own or a `/`-separated child, ignoring case. An hours boundary holds windows in a stated IANA time zone; a window whose start is later than its end crosses midnight and belongs to the day it starts. The intervention policy reads the service as the optional `userModel` service. An unparseable stored item raises `USER_MODEL_CORRUPT` instead of reading as absent.
+`checkBoundaries(resident, { topic?, at? })` returns the boundaries an interruption would cross. A topics boundary matches a topic equal to its own or a `/`-separated child, ignoring case. An hours boundary holds windows in a stated IANA time zone; a window whose start is later than its end crosses midnight and belongs to the day it starts. `text` adds free text in which a topics boundary also matches a topic named as a whole word or phrase. The plugin also registers a context source with the intervention service, which reports each crossed boundary at `boundaryCost` for notifications to the owner and answers from a mirror of each resident's boundaries that the service keeps current. An unparseable stored item raises `USER_MODEL_CORRUPT` instead of reading as absent.
 
 <a id="injected-context"></a>
 

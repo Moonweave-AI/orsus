@@ -44,6 +44,17 @@ The owner accepted decisions D1 to D13 of the plan on 2026-12-03 ([plan section 
 
 ## Lead decisions applied (veto inline)
 
+### Packages started before their phase entry gate (veto here)
+
+- S2-1 and S2-3 started before G-S1 passed, although the S2 entry rule names G-S1 for them. The reason is that G-S1's own X3 criterion tests isolation of the browser and desktop parts, which S2-1 and S2-3 provide, so G-S1 cannot pass without them.
+- S6-1 started before G-S4, and S7-0 before G-S2. Neither has a reason recorded. Both are merged on `s2/integration` and are re-checked at their phase gates, S7-0 as part of the S7 gate.
+- From 2026-12-04 the Lead schedules only packages whose phase entry rule holds; the ready script does not check entry rules, so the Lead checks them by hand. S6-4, S6-5, S7-6 and S2-10 wait for G-S4, G-S2 and G-S1.
+- To veto, say so and the Lead reverts the S6-1 and S7-0 merges until their entry gates pass.
+
+### S7-0: gen-pack registers each pack in the workspace constraints table (veto here)
+
+- `pnpm run gen-pack <name>` adds the new pack's published-files line to `scripts/check-workspace-constraints.ts`, next to its tsconfig alias and reference, because that check pins every package's `files` list by name. The Lead treats this as the registration line of the pack's own package, which the owner allowed for Stage 2 packages on 2026-12-03; the generator writes only that pack's line and never changes the check's logic. To veto, say so and packs register that line by hand.
+
 ### S0-5-fix-1: never-granted credential names are denied, with an explicit open-name list (veto here)
 
 - Applied the owner's 2026-12-04 answer: a credential name with no grant record is unreadable by residents until a grant exists, at the `ctx.credentials` check and at the S1-10 gateway and git remotes. Upgrade guide: `docs/upgrade-guide/v0.2.1-rc.2/workforce-credential-default-deny/`.

@@ -72,9 +72,19 @@ describe('reproducible build', () => {
     expect(deriveCatalog('other-').images.find(entry => entry.name === 'env-core')!.recipeDigest).not.toBe(base.recipeDigest)
     const { recipe, dockerfile } = shippedRecipes()['env-core']
     const inputs = resolveRecipeInputs(recipe, pinnedPins(), { version: 1, images: [] })
-    expect(recipeDigest(recipe, dockerfile, inputs)).toBe(base.recipeDigest)
-    expect(recipeDigest(recipe, `${dockerfile}# edit\n`, inputs)).not.toBe(base.recipeDigest)
-    expect(recipeDigest({ ...recipe, sourceDateEpoch: recipe.sourceDateEpoch + 1 }, dockerfile, inputs)).not.toBe(base.recipeDigest)
+    expect(recipeDigest(recipe, dockerfile, inputs, fakeReport(recipe).contextFiles)).toBe(base.recipeDigest)
+    expect(recipeDigest(recipe, `${dockerfile}# edit\n`, inputs, fakeReport(recipe).contextFiles)).not.toBe(base.recipeDigest)
+    const shifted = { ...recipe, sourceDateEpoch: recipe.sourceDateEpoch + 1 }
+    expect(recipeDigest(shifted, dockerfile, inputs, fakeReport(recipe).contextFiles)).not.toBe(base.recipeDigest)
+  })
+
+  it.each(['helper', 'egress-relay.mjs'])('changes the recipe digest when the content of %s changes', (file) => {
+    const { recipe, dockerfile } = shippedRecipes()['env-core']
+    const inputs = resolveRecipeInputs(recipe, pinnedPins(), { version: 1, images: [] })
+    const report = fakeReport(recipe)
+    const changed = { ...report, contextFiles: { ...report.contextFiles, [file]: fakeHex(`changed:${file}`) } }
+    const digest = (build: BuildReport) => buildCatalogEntry({ recipe, dockerfile, inputs, report: build }).recipeDigest
+    expect(digest(changed)).not.toBe(digest(report))
   })
 
   it('rebuilds a child recipe digest when its parent image changes', () => {
@@ -107,7 +117,7 @@ describe('reproducible build', () => {
 
   it('refuses to build while a base pin has no digest', () => {
     const { recipe } = shippedRecipes()['env-core']
-    expectCode(() => resolveRecipeInputs(recipe, shippedPins(), { version: 1, images: [] }), 'IMAGE_NOT_PINNED', /has no digest yet/)
+    expectCode(() => resolveRecipeInputs(recipe, { ...shippedPins(), uv: { image: 'ghcr.io/astral-sh/uv:latest', digest: null } }, { version: 1, images: [] }), 'IMAGE_NOT_PINNED', /has no digest yet/)
   })
 
   it('refuses to build a child before its parent is in the catalog', () => {
@@ -124,7 +134,7 @@ describe('reproducible build', () => {
     const { recipe } = shippedRecipes()['env-core']
     const inputs = resolveRecipeInputs(recipe, pinnedPins(), { version: 1, images: [] })
     expect(inputs.BASE_IMAGE).toBe(`docker.io/library/debian@${fakeDigest('pin:debian-bookworm-slim')}`)
-    expect(Object.keys(inputs)).toEqual(['BASE_IMAGE', 'NODE_IMAGE', 'UV_IMAGE', 'PIXI_IMAGE'])
+    expect(Object.keys(inputs)).toEqual(['BASE_IMAGE', 'NODE_IMAGE', 'UV_IMAGE', 'PIXI_IMAGE', 'NODE24_IMAGE'])
   })
 
   it('sorts canonical JSON keys at every depth', () => {
@@ -138,24 +148,24 @@ describe('build report validation', () => {
   const good = fakeReport(recipe)
   const build = (report: unknown) => buildCatalogEntry({ recipe, dockerfile, inputs, report: report as never })
 
-  it('accepts a single-platform recipe with a single-platform report', () => {
-    const single = { ...recipe, platforms: ['linux/arm64' as const] }
-    const entry = buildCatalogEntry({
-      recipe: single,
-      dockerfile,
-      inputs,
-      report: { index: good.index, platforms: { 'linux/arm64': good.platforms['linux/arm64']! } },
-    })
+  it('accepts a report that covers only some of the recipe platforms', () => {
+    const entry = build({ ...good, platforms: { 'linux/arm64': good.platforms['linux/arm64']! } })
     expect(Object.keys(entry.platforms)).toEqual(['linux/arm64'])
   })
 
   it.each([
     ['an index tag', { ...good, index: 'latest' }, 'IMAGE_NOT_PINNED'],
     ['a platform digest tag', { ...good, platforms: { ...good.platforms, 'linux/arm64': { ...good.platforms['linux/arm64']!, digest: 'v1' } } }, 'IMAGE_NOT_PINNED'],
-    ['a missing platform', { ...good, platforms: { 'linux/amd64': good.platforms['linux/amd64']! } }, 'ENVIRONMENT_INPUT_INVALID'],
+    ['no platform', { ...good, platforms: {} }, 'ENVIRONMENT_INPUT_INVALID'],
+    ['a platform the recipe does not support', { ...good, platforms: { ...good.platforms, 'linux/s390x': good.platforms['linux/arm64']! } }, 'ENVIRONMENT_INPUT_INVALID'],
+    ['no helper hash', { ...good, contextFiles: { 'egress-relay.mjs': fakeHex('r') } }, 'ENVIRONMENT_INPUT_INVALID'],
+    ['an unlisted context file', { ...good, contextFiles: { ...good.contextFiles, 'other.sh': fakeHex('o') } }, 'ENVIRONMENT_INPUT_INVALID'],
+    ['an uppercase context file hash', { ...good, contextFiles: { ...good.contextFiles, helper: fakeHex('h').toUpperCase() } }, 'ENVIRONMENT_INPUT_INVALID'],
     ['an uppercase SBOM hash', { ...good, platforms: { ...good.platforms, 'linux/arm64': { ...good.platforms['linux/arm64']!, sbom: { path: 'sbom/x.json', sha256: fakeHex('a').toUpperCase() } } } }, 'ENVIRONMENT_INPUT_INVALID'],
     ['an absolute SBOM path', { ...good, platforms: { ...good.platforms, 'linux/arm64': { ...good.platforms['linux/arm64']!, sbom: { path: '/etc/x.json', sha256: fakeHex('a') } } } }, 'ENVIRONMENT_INPUT_INVALID'],
     ['a parent-directory SBOM path', { ...good, platforms: { ...good.platforms, 'linux/arm64': { ...good.platforms['linux/arm64']!, sbom: { path: 'sbom/../x.json', sha256: fakeHex('a') } } } }, 'ENVIRONMENT_INPUT_INVALID'],
+    ['a Windows drive SBOM path', { ...good, platforms: { ...good.platforms, 'linux/arm64': { ...good.platforms['linux/arm64']!, sbom: { path: 'C:x.json', sha256: fakeHex('a') } } } }, 'ENVIRONMENT_INPUT_INVALID'],
+    ['a backslash SBOM path', { ...good, platforms: { ...good.platforms, 'linux/arm64': { ...good.platforms['linux/arm64']!, sbom: { path: 'sbom\\x.json', sha256: fakeHex('a') } } } }, 'ENVIRONMENT_INPUT_INVALID'],
     ['an unknown field', { ...good, extra: true }, 'ENVIRONMENT_INPUT_INVALID'],
   ])('rejects %s', (_label, report, code) => {
     expectCode(() => build(report), code)
@@ -167,9 +177,9 @@ const lazy = (name: string) => ({ name, argv: ['x'], settleMs: 10 })
 describe('recipe and pins validation', () => {
   const raw = () => JSON.parse(readFileSync(`${IMAGES_DIR}env-core/recipe.json`, 'utf8')) as { inputs: unknown[] }
 
-  it('accepts the shipped recipes and pending pins', () => {
+  it('accepts the shipped recipes and digest-pinned bases', () => {
     expect(Object.keys(shippedRecipes())).toEqual([...IMAGE_NAMES])
-    expect(Object.values(shippedPins()).every(pin => pin.digest === null)).toBe(true)
+    expect(Object.values(shippedPins()).every(pin => pin.digest !== null)).toBe(true)
   })
 
   it('declares the display, VNC, and Chromium as on-demand services of env-gui only', () => {
@@ -191,6 +201,8 @@ describe('recipe and pins validation', () => {
     ['a repeated build argument', { ...raw(), inputs: [raw().inputs[0], raw().inputs[0]] }],
     ['an unsupported platform', { ...raw(), platforms: ['windows/amd64'] }],
     ['a relative helper path', { ...raw(), helper: { path: 'helper', integrityPath: '/x' } }],
+    ['a repeated context file', { ...raw(), contextFiles: ['a', 'a'] }],
+    ['the helper as a context file', { ...raw(), contextFiles: ['helper'] }],
     ['a repeated on-demand service', { ...raw(), lazyServices: [lazy('a'), lazy('a')] }],
     ['an on-demand service without a command', { ...raw(), lazyServices: [{ ...lazy('a'), argv: [] }] }],
     ['an on-demand service that never settles', { ...raw(), lazyServices: [{ ...lazy('a'), settleMs: 0 }] }],
@@ -207,7 +219,7 @@ describe('recipe and pins validation', () => {
 })
 
 interface CatalogDoc {
-  images: { ref: string; platforms: Record<string, { digest: string; sbom: { sha256: string } }> }[]
+  images: { ref: string; platforms: Record<string, { digest: string; sbom: { path: string; sha256: string } }> }[]
 }
 
 describe('catalog loading', () => {
@@ -242,6 +254,13 @@ describe('catalog loading', () => {
     const bad = JSON.parse(json) as CatalogDoc
     bad.images[0]!.platforms['linux/amd64']!.sbom.sha256 = 'ABC'
     expectCode(() => parseCatalog(bad), 'ENVIRONMENT_INPUT_INVALID')
+  })
+
+  it.each(['/etc/passwd', '../../x.json', 'sbom/../x.json', 'sbom//x.json', 'C:\\x.json'])('rejects the SBOM path %s before any file is read', (path) => {
+    const escaping = JSON.parse(json) as CatalogDoc
+    escaping.images[0]!.platforms['linux/amd64']!.sbom.path = path
+    expectCode(() => parseCatalog(escaping), 'ENVIRONMENT_INPUT_INVALID', /normalized relative path/)
+    expectCode(() => loadCatalog('/c/images.json', () => new TextEncoder().encode(JSON.stringify(escaping))), 'ENVIRONMENT_INPUT_INVALID', /normalized relative path/)
   })
 
   it('rejects a schema-invalid catalog document', () => {
