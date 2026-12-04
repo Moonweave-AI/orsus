@@ -8,7 +8,7 @@ export const DIGEST = `sha256:${'b'.repeat(64)}`
 export const IMAGE = ImageRef(`cantilune/env-core@${DIGEST}`)
 export const ENV_ID = EnvironmentId('env_1')
 
-export const HOST: HostFacts = { dockerHost: undefined, runtimeDir: undefined, tmpDir: '/tmp' }
+export const HOST: HostFacts = { dockerHost: undefined, homeDir: '/home/dsh', platform: 'linux' }
 
 /** Private directory standing in for `socketRoot`; the caller removes it. */
 export async function privateRoot(): Promise<string> {
@@ -20,7 +20,7 @@ export async function removeRoot(root: string): Promise<void> {
 }
 
 export function dockerSpec(socketPath: string, socketRoot: string, overrides: ConfigInput = {}): DockerSpec {
-  return resolveDockerSpec(Config({ socketPath, socketRoot, requestTimeoutMs: 2000, ...overrides }), HOST)
+  return resolveDockerSpec(Config({ socketPath, socketRoot, dataStreams: 'sockets', requestTimeoutMs: 2000, ...overrides }), HOST)
 }
 
 export function specFor(overrides: Partial<EnvironmentSpec> = {}): EnvironmentSpec {

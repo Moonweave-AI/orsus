@@ -39,10 +39,11 @@ Choose this package when an agent needs a persistent computer of its own on a ma
 
 | Field | Default | Meaning |
 |---|---|---|
-| `socketPath` | `''` | Engine Unix socket. Empty reads `DOCKER_HOST` (`unix://` only) at load; with neither set the plugin fails to load. |
+| `socketPath` | `''` | Engine socket: a Unix socket (`unix://` or an absolute path) or a Windows named pipe (`npipe:////./pipe/<name>` or `\\.\pipe\<name>`). Empty reads `DOCKER_HOST` at load; with neither set the plugin fails to load. |
 | `apiVersion` | `1.41` | Engine API version prefix; `1.41` or newer. The probe refuses an Engine that speaks an older API. |
 | `namePrefix` | `cantilune` | Prefix of container, network, and volume names and value of the `cantilune.prefix` label. |
-| `socketRoot` | `''` | Host directory holding one helper socket directory per environment. Empty uses `$XDG_RUNTIME_DIR` joined with `cantilune-environments`, or the temporary directory joined with `cantilune-environments-<uid>`. Both the root and each environment directory must be non-symlink directories owned by the Host effective user, and the root must be accessible to its owner only. |
+| `dataStreams` | `''` | How helper data streams (process, terminal, and PTC output) reach the Host. `sockets` bind-mounts an owner-only Host directory and dials Unix sockets in it, which needs an Engine on the Host's own kernel. `admin-only` carries every helper request over the exec-stdio administrative channel, mounts no Host directory, and fails each stream open with `DockerStreamsUnavailableError`. Empty selects `sockets` on Linux and `admin-only` elsewhere. `sockets` on Windows fails at load; the probe refuses it on Colima, Docker Desktop, OrbStack, and rootless Engines. |
+| `socketRoot` | `''` | `sockets` mode only: Host directory holding one helper socket directory per environment. Empty uses `<home>/.cantilune/environment-sockets`. An explicit path must be absolute and, when it exists, a non-symlink directory owned by the Host user with mode `0700`; the plugin fails to load otherwise. Each environment directory is created `0700` and checked the same way (`lstat`, no symlink, owner, no group or world access) before it is used. A VM-backed Engine must share the path with its VM. |
 | `user` | `1000:1000` | Non-root user and optional group of the container; `0` and `root` are refused. |
 | `workspacePath` | `/workspace` | Working directory and reported workspace path. |
 | `helperPath`, `helperIntegrityPath` | `/opt/cantilune/helper`, `/opt/cantilune/helper.sha256` | In-image helper and the file holding its SHA-256. |
@@ -57,7 +58,7 @@ Choose this package when an agent needs a persistent computer of its own on a ma
 | `requestTimeoutMs`, `pullTimeoutMs`, `stopTimeoutSeconds` | `30000`, `600000`, `10` | Deadline of one Engine request, of one pull, and the stop grace period. |
 | `maxFrameBytes`, `maxPending`, `leaseMs` | `4194304`, `32`, `60000` | Helper framing, concurrency, and lease settings. |
 
-The plugin requires the `environments` service, so mount `@moonweaveai/dsh-experimental-environment` first and add `docker` to its `providers` list. Unknown keys, a missing socket setting, a non-Unix `DOCKER_HOST`, an Engine API older than `1.41`, a root `user`, relative or reserved paths, a repeated `tmpfs` path, and out-of-range numbers fail at load. A socket that is configured but not answering does not fail the load; the probe reports it and `resolve()` lists it in `ENVIRONMENT_PROVIDER_UNAVAILABLE`.
+The plugin requires the `environments` service, so mount `@moonweaveai/dsh-experimental-environment` first and add `docker` to its `providers` list. Unknown keys, a missing socket setting, a `DOCKER_HOST` that is neither a Unix socket nor a Windows named pipe, an Engine API older than `1.41`, a root `user`, relative or reserved paths, an unusable explicit `socketRoot` in `sockets` mode, a repeated `tmpfs` path, and out-of-range numbers fail at load. A socket that is configured but not answering does not fail the load; the probe reports it and `resolve()` lists it in `ENVIRONMENT_PROVIDER_UNAVAILABLE`.
 
 ### Provisioning an environment
 
@@ -79,7 +80,7 @@ const lease = await ctx.environments.lease(record.id, holder)
 const connection = lease.connection // { kind: 'remote-helper', transport: 'exec-stdio', connection, close() }
 ```
 
-`provision()` pulls a missing image (unless `pull` is `never`), then creates the network, volumes, socket directory, and a stopped container. A creation failure removes what was created; if that cleanup also fails, the error says how many objects remain and `provider.listOwned()` names them.
+`provision()` pulls a missing image (unless `pull` is `never`), then creates the network, volumes, the owner-only socket directory (`sockets` mode only), and a stopped container. A creation failure removes what was created; if that cleanup also fails, the error says how many objects remain and `provider.listOwned()` names them.
 
 **GPU passthrough.** An environment whose `resources.gpus` is greater than zero gets one Engine device request, `{ Driver: gpuDriver, Count: gpus, Capabilities: [['gpu', ...gpuCapabilities]] }`, so the Engine host needs the NVIDIA Container Toolkit and the image must be `env-gpu` or another CUDA-ready image. The Engine checks the request when the container starts: on a host without that support `start()` fails with `ENVIRONMENT_PROVIDER_UNAVAILABLE` and a message that names the driver and the fix, and the environment becomes `failed`; request 0 GPUs to run without one. While the container runs, `stats()` reports `gpuSeconds`, the GPU count times the seconds since the container's latest start, which the environment service meters as GPU time. Jobs started in a GPU environment run in it through the bound environment's processes and are collected across turns as described in the [environments subsystem](../../../docs/subsystems/environments.md#gpu-and-remote-compute).
 
@@ -103,7 +104,7 @@ const connection = lease.connection // { kind: 'remote-helper', transport: 'exec
 
 **Lifecycle.** `start()` starts the container; `stop()` and idle suspend release the helper session, then stop the container, which ends its processes but keeps volumes. `remove()` removes the container first and stops there if that fails, then the network, unretained volumes, and socket directory, attempting each and reporting all failures together. `reconfigure()` recreates the stopped container for a replaced image, volume list, or resources. `dispose()` closes sessions, stops containers, and releases egress; networks, volumes, and containers stay, and a record persisted as running restarts its container on the next `connect()`.
 
-**Helper connection.** `connect()` reads the helper digest from the image, opens one exec of `helperPath` with stdio attached, and gives `RemoteHelperClient` an `exec-stdio` transport whose data streams use the shared socket directory. One session serves every handle of an environment. The Engine's multiplexed stream is decoded without a TTY and stderr is discarded.
+**Helper connection.** `connect()` reads the helper digest from the image, opens one exec of `helperPath` with stdio attached, and gives `RemoteHelperClient` an `exec-stdio` transport whose data streams use the shared socket directory in `sockets` mode and fail with `DockerStreamsUnavailableError` in `admin-only` mode, where the container mounts a private tmpfs instead of a Host directory. One session serves every handle of an environment. The Engine's multiplexed stream is decoded without a TTY and stderr is discarded.
 
 **Probe.** `probe()` reads `/version` and `/info` and recognizes Docker Engine, Podman, OrbStack, Colima, and Docker Desktop and whether the daemon is rootless. Failure texts never contain the socket path or other Host paths; Engine error text stays on the error's `detail`.
 
@@ -138,7 +139,7 @@ This package appends or modifies no model-visible messages, so an existing promp
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **The helper's data streams need a shared Host directory.** A Docker Desktop, OrbStack, Colima, or Podman-machine Engine runs in a virtual machine, so its bind mounts cannot carry Unix sockets back to the Host and `connect()` fails there; use a native Linux Engine, or the Apple container provider on macOS.
+- **Data streams need `sockets` mode on a Linux Engine.** A Docker Desktop, OrbStack, Colima, or Podman-machine Engine runs in a virtual machine, so its bind mounts cannot carry Unix sockets back to the Host. There the provider runs in `admin-only` mode: environments start and answer helper requests (file operations, process preparation), but opening a process, terminal, or PTC stream fails with `DockerStreamsUnavailableError`, never a silent fallback. In `sockets` mode the container user writes the Host-owned `0700` socket directory, so it must map to the Host user (the same numeric `user` on a native Linux Engine); rootless Engines remap it and need `admin-only`. Use a native Linux Engine, or the Apple container provider on macOS, when processes must run.
 - **GPU passthrough needs NVIDIA hardware to verify end to end.** The unit tests check the Engine request and the refusal message; running `nvidia-smi -L` in a GPU container is an owner-local test (`tests/gpu.e2e.ts` with `DSH_ENV_GPU_IMAGE`). `gpuSeconds` counts reserved GPU time, not utilization.
 - **No snapshots.** `snapshot()` and `restore()` fail with `ENVIRONMENT_UNSUPPORTED_OPERATION`; a container commit would miss the volumes that hold the work.
 - **Environment volumes belong to one environment.** A volume kept by `keepVolumes` is not adopted by a later environment; use a `scope: 'owner'` volume to share data between environments.

@@ -82,6 +82,21 @@
     },
     {
       "path": "../../session/session-projection"
+    },
+    {
+      "path": "../../ptc-runtime/ptc-runtime"
+    },
+    {
+      "path": "../../ptc-runtime/ptc-runtime-node"
+    },
+    {
+      "path": "../../terminal/terminal"
+    },
+    {
+      "path": "../../terminal/terminal-bash"
+    },
+    {
+      "path": "../../sandbox/sandbox-policy"
     }
   ]
 }

@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { EnvironmentId, ImageRef, type RemoteHelperConnection } from '@moonweaveai/dsh-experimental-environment'
-import { SSH_PROTOCOL_VERSION } from '@moonweaveai/dsh-remote-helper'
+import { ExecStdioTransport, SSH_PROTOCOL_VERSION } from '@moonweaveai/dsh-remote-helper'
 import {
   DockerEnvironmentProvider,
   prepareSocketDirectory,
@@ -28,7 +28,6 @@ let provider: DockerEnvironmentProvider
 interface Built {
   readonly config?: ConfigInput
   readonly egress?: EgressSeam
-  readonly platform?: NodeJS.Platform
   readonly factory?: HelperClientFactory | 'default'
 }
 
@@ -37,7 +36,6 @@ function build(options: Built = {}): DockerEnvironmentProvider {
     spec: dockerSpec(engine.socketPath, root, options.config),
     helpers: options.factory === 'default' ? undefined : options.factory ?? helpers.factory,
     egress: options.egress,
-    platform: options.platform ?? 'linux',
   })
 }
 
@@ -122,7 +120,7 @@ describe('probe', () => {
   it('recognizes rootless Podman', async () => {
     engine.version = { Version: '5.2.0', ApiVersion: '1.41', Components: [{ Name: 'Podman Engine' }] }
     engine.info = { SecurityOptions: ['name=rootless'] }
-    await expect(provider.probe()).resolves.toMatchObject({ available: true, runtime: 'podman 5.2.0 (rootless)' })
+    await expect(build({ config: { dataStreams: 'admin-only' } }).probe()).resolves.toMatchObject({ available: true, runtime: 'podman 5.2.0 (rootless)' })
   })
 
   it('names an unreachable socket without its path', async () => {
@@ -140,7 +138,7 @@ describe('probe', () => {
   })
 
   it('refuses a rootful daemon only when rootless is required', async () => {
-    const strict = build({ config: { rootlessDaemon: 'require' } })
+    const strict = build({ config: { rootlessDaemon: 'require', dataStreams: 'admin-only' } })
     expect((await strict.probe()).reason).toContain('runs as root')
     engine.info = { SecurityOptions: ['name=rootless'] }
     expect((await strict.probe()).available).toBe(true)
@@ -153,8 +151,13 @@ describe('probe', () => {
     expect((await sandboxed.probe()).available).toBe(true)
   })
 
-  it('reports Windows clients as unsupported', async () => {
-    expect((await build({ platform: 'win32' }).probe()).reason).toContain('Unix socket')
+  it('refuses data-stream sockets on VM-backed and rootless Engines but accepts admin-only', async () => {
+    engine.info = { OperatingSystem: 'Colima', Runtimes: { runc: {} } }
+    expect((await provider.probe()).reason).toContain('VM that cannot deliver Unix sockets')
+    expect((await build({ config: { dataStreams: 'admin-only' } }).probe()).available).toBe(true)
+    engine.info = { SecurityOptions: ['name=rootless'], Runtimes: { runc: {} } }
+    expect((await provider.probe()).reason).toContain('user remapping')
+    expect((await build({ config: { dataStreams: 'admin-only' } }).probe()).available).toBe(true)
   })
 
   it('rejects when cancelled before or during the probe', async () => {
@@ -166,11 +169,6 @@ describe('probe', () => {
     const pending = provider.probe(during.signal)
     during.abort(new Error('during'))
     await expect(pending).rejects.toThrow('during')
-  })
-
-  it('defaults the client platform to the running process', async () => {
-    const defaulted = new DockerEnvironmentProvider({ spec: dockerSpec(engine.socketPath, root) })
-    expect((await defaulted.probe()).available).toBe(process.platform !== 'win32')
   })
 })
 
@@ -184,7 +182,7 @@ describe('create', () => {
     expect(container?.running).toBe(false)
     expect(container?.body.HostConfig).toMatchObject({ Privileged: false, NetworkMode: 'cantilune-net-env_1', CapDrop: ['ALL'], ReadonlyRootfs: true })
     expect((await stat(root)).mode & 0o777).toBe(0o700)
-    expect((await stat(join(root, 'env_1'))).mode & 0o777).toBe(0o777)
+    expect((await stat(join(root, 'env_1'))).mode & 0o777).toBe(0o700)
     expect(engine.pulls).toEqual([])
   })
 
@@ -260,7 +258,7 @@ describe('create', () => {
 
   it('creates the socket root when it does not exist', async () => {
     const nested = join(root, 'nested', 'sockets')
-    const nestedProvider = new DockerEnvironmentProvider({ spec: dockerSpec(engine.socketPath, nested), helpers: helpers.factory, platform: 'linux' })
+    const nestedProvider = new DockerEnvironmentProvider({ spec: dockerSpec(engine.socketPath, nested), helpers: helpers.factory })
     await nestedProvider.create(specFor(), ENV_ID)
     expect((await stat(join(nested, 'env_1'))).isDirectory()).toBe(true)
   })
@@ -299,7 +297,6 @@ describe('create', () => {
       spec: dockerSpec(engine.socketPath, root),
       helpers: helpers.factory,
       egress: () => current,
-      platform: 'linux',
     })
     await gated.create(specFor({ network: { posture: 'strict' } }), ENV_ID)
     expect(egress.attaches).toHaveLength(1)
@@ -333,6 +330,34 @@ describe('create', () => {
     await expect(provider.create(specFor(), ENV_ID, controller.signal)).rejects.toThrow('before')
     await provider.dispose()
     await expectCode(provider.create(specFor(), ENV_ID), 'ENVIRONMENT_CLOSED')
+  })
+})
+
+describe('admin-only data streams', () => {
+  it('mounts a container-local tmpfs instead of a Host directory and never creates or removes one', async () => {
+    const adminOnly = build({ config: { dataStreams: 'admin-only', socketRoot: join(root, 'never-created') } })
+    await adminOnly.create(specFor(), ENV_ID)
+    type HostConfig = { Mounts: { Type: string; Target: string }[]; Tmpfs: Record<string, string> }
+    const hostConfig = engine.containers.get(NAME)?.body.HostConfig as HostConfig
+    expect(hostConfig.Mounts.filter(mount => mount.Type === 'bind')).toEqual([])
+    expect(hostConfig.Tmpfs['/run/cantilune-helper']).toContain('mode=1777')
+    await expect(stat(join(root, 'never-created'))).rejects.toThrow('ENOENT')
+    await adminOnly.remove(NAME, false)
+    await expect(stat(join(root, 'never-created'))).rejects.toThrow('ENOENT')
+  })
+
+  it('wraps the helper transport so only the sockets mode dials data streams', async () => {
+    const adminOnly = build({ config: { dataStreams: 'admin-only' } })
+    await adminOnly.create(specFor(), ENV_ID)
+    await adminOnly.start(NAME)
+    await adminOnly.connect(NAME)
+    expect(helpers.clients.at(-1)?.transport).not.toBeInstanceOf(ExecStdioTransport)
+    expect(helpers.clients.at(-1)?.transport.kind).toBe('exec-stdio')
+    const sockets = build()
+    await sockets.create(specFor(), EnvironmentId('env_2'))
+    await sockets.start('cantilune-env_2')
+    await sockets.connect('cantilune-env_2')
+    expect(helpers.clients.at(-1)?.transport).toBeInstanceOf(ExecStdioTransport)
   })
 })
 
@@ -597,7 +622,6 @@ describe('GPU environments', () => {
     const metered = new DockerEnvironmentProvider({
       spec: dockerSpec(engine.socketPath, root),
       helpers: helpers.factory,
-      platform: 'linux',
       now: () => now,
     })
     try {
@@ -896,7 +920,6 @@ describe('inventory and teardown', () => {
         spec: dockerSpec(engine.socketPath, root),
         helpers: helpers.factory,
         egress: () => egressSlot.current,
-        platform: 'linux',
       })
       restarted.hydrate(NAME, ENV_ID, strict(), true)
       expect(engine.containers.get(NAME)?.running).toBe(true)
@@ -989,7 +1012,6 @@ describe('inventory and teardown', () => {
         spec: dockerSpec(engine.socketPath, root),
         helpers: helpers.factory,
         egress: () => startSlot.current,
-        platform: 'linux',
       })
       p4.hydrate(NAME, ENV_ID, strict(), false)
       startSlot.current = { attach: async (request) => { await startGate; return startEgress.seam.attach(request) } }

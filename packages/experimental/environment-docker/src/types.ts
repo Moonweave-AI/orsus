@@ -15,16 +15,17 @@ export type RootlessDaemonPolicy = 'any' | 'require'
 /** Image acquisition policy. */
 export type PullPolicy = 'missing' | 'never'
 
+/** How helper data streams (process, terminal, and PTC output) reach the Host. */
+export type DataStreams = 'sockets' | 'admin-only'
+
 /** Host facts read once at load so resolution never reads the process environment. */
 export interface HostFacts {
   /** Value of `DOCKER_HOST`, or `undefined` when unset. */
   readonly dockerHost: string | undefined
-  /** Value of `XDG_RUNTIME_DIR`, or `undefined` when unset. */
-  readonly runtimeDir: string | undefined
-  /** Operating-system temporary directory. */
-  readonly tmpDir: string
-  /** Effective POSIX user id of the Host process, or `undefined` on platforms without `process.geteuid`. */
-  readonly uid?: number | undefined
+  /** Home directory of the Host user; the default `socketRoot` lives under it. */
+  readonly homeDir: string
+  /** Operating system of the Host process; selects the default {@link DataStreams}. */
+  readonly platform: NodeJS.Platform
 }
 
 /** Validated settings of the provider; every field is explicit. */
@@ -35,7 +36,9 @@ export interface DockerSpec {
   readonly apiVersion: string
   /** Prefix of container, network, and volume names and the `cantilune.prefix` label. */
   readonly namePrefix: string
-  /** Absolute Host directory holding one helper socket directory per environment. */
+  /** How helper data streams reach the Host: Unix sockets in a bind-mounted directory, or not at all. */
+  readonly dataStreams: DataStreams
+  /** Absolute Host directory holding one owner-only helper socket directory per environment; unused when `dataStreams` is `admin-only`. */
   readonly socketRoot: string
   /** Command that starts the egress relay as the container's first process; the relay routes are appended as arguments. */
   readonly relayCommand: readonly string[]

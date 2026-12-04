@@ -6,7 +6,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { Context } from '@moonweaveai/cordis'
+import { Context, Service } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
 import Group from '@moonweaveai/cordis-plugin-group'
 import type { Agent } from '@moonweaveai/dsh-agent'
@@ -22,14 +22,22 @@ import LocalSubprocessRuntime from '@moonweaveai/dsh-subprocess-local'
 import SandboxPolicy from '@moonweaveai/dsh-sandbox-policy'
 import { SessionId } from '@moonweaveai/dsh-session'
 import WorkingDirectory from '@moonweaveai/dsh-working-directory'
+import TerminalSessionService from '@moonweaveai/dsh-terminal'
 import { ToolCallId } from '@moonweaveai/dsh-llm'
 import { Config, createEnvironmentPlugin, EnvironmentBindings, EnvironmentBindingConfig } from '../src/index.ts'
+import { environmentOverlay } from '../src/binding.ts'
+import EnvironmentSandboxPolicy from '../src/sandbox-world.ts'
+import EnvironmentWorkingDirectory from '../src/directory-world.ts'
 import { createFakeProvider } from './support.ts'
 
+const note = '/workspace/note.txt'
 const IMAGE = `cantilune/env-core@sha256:${'c'.repeat(64)}`
 
 /** Helper connection that answers file requests from memory and refuses everything else, recording every method. */
-function recordingHelper(files: Record<string, string>): HelperConnection & { readonly requests: string[] } {
+function recordingHelper(
+  files: Record<string, string>,
+  missing: ReadonlySet<string> = new Set(),
+): HelperConnection & { readonly requests: string[] } {
   const requests: string[] = []
   return {
     requests,
@@ -42,19 +50,24 @@ function recordingHelper(files: Record<string, string>): HelperConnection & { re
       requests.push(method)
       const path = (params as { path?: string; target?: { targetKey: string } }).path ?? (params as { target?: { targetKey: string } }).target?.targetKey ?? ''
       if (method === 'fs.resolve') return result.parse({ targetKey: path, displayPath: path })
-      if (method === 'fs.stat') return result.parse({ version: 'v1', type: 'file', size: files[path]?.length ?? 0 })
+      if (method === 'fs.stat') {
+        if (missing.has(path)) return result.parse(null)
+        const directory = path === '/workspace' || path.endsWith('/dir')
+        return result.parse({ version: 'v1', type: directory ? 'directory' : 'file', size: files[path]?.length ?? 0 })
+      }
       if (method === 'fs.readText') return result.parse(files[path] ?? '')
       throw new Error(`the recording helper does not serve ${method}`)
     },
     connectStream: () => Promise.reject(new Error('the recording helper opens no streams')),
     dispose: () => Promise.resolve(),
-  } as HelperConnection & { readonly requests: string[] }
+  }
 }
 
 describe('environment binding mounts the Agent tools in the environment', () => {
   let ctx: Context
   let workspace: string
   let helpers: Array<ReturnType<typeof recordingHelper>>
+  const missing = new Set<string>()
   let fake: ReturnType<typeof createFakeProvider>
   let agent: Agent
   let handle: { dispose(): Promise<void> }
@@ -76,6 +89,7 @@ describe('environment binding mounts the Agent tools in the environment', () => 
     workspace = await mkdtemp(join(tmpdir(), 'env-isolation-'))
     await writeFile(join(workspace, 'note.txt'), 'host-file')
     helpers = []
+    missing.clear()
     ctx = new Context()
     ctx.baseUrl = import.meta.url
     await ctx.plugin(Loader)
@@ -101,7 +115,7 @@ describe('environment binding mounts the Agent tools in the environment', () => 
     fake = createFakeProvider({
       kind: 'docker',
       connect: () => {
-        const next = recordingHelper({ '/workspace/note.txt': `environment-file-${helpers.length}` })
+        const next = recordingHelper({ '/workspace/note.txt': `environment-file-${helpers.length}` }, missing)
         helpers.push(next)
         return Promise.resolve({ kind: 'remote-helper', transport: 'exec-stdio', connection: next, close: () => { closed++; return Promise.resolve() } })
       },
@@ -137,6 +151,79 @@ describe('environment binding mounts the Agent tools in the environment', () => 
     expect(await call('read', { file_path: join(workspace, 'note.txt') })).toContain('host-file')
     expect(helper().requests).toHaveLength(seen)
     expect(ctx.remoteHelper.getConnection(`environment:${agent.id}`)).toBeUndefined()
+  })
+
+  it('resolves the sandbox policy and working directory in environment path semantics while bound', async () => {
+    const { session } = agent
+    expect(ctx.agentPresets.serviceFor(agent, 'sandboxPolicy')).toBeUndefined()
+    expect(ctx.sandboxPolicy.resolve({ session }).workspaceRoot).toBe(workspace)
+
+    await ctx.environmentBindings.bind(agent, { mode: 'own' }, { source: 'command' })
+    const policy = ctx.agentPresets.serviceFor(agent, 'sandboxPolicy')
+    const directory = ctx.agentPresets.serviceFor(agent, 'workingDirectory')
+    expect(policy?.resolve({ session })).toEqual({ mode: ctx.sandboxPolicy.resolve({ session }).mode, workspaceRoot: '/workspace', sessionId: session.id })
+    expect(policy?.workspaceRoot).toBe('/workspace')
+    expect(policy?.defaultMode).toBe(ctx.sandboxPolicy.defaultMode)
+    expect(policy?.overrideOf(session)).toBe(ctx.sandboxPolicy.overrideOf(session))
+    expect(policy?.readDenyOf(session)).toBeUndefined()
+    expect(policy?.protectionOf(session)).toBeUndefined()
+    expect(policy?.fileReadDenyOf(session)).toEqual(ctx.sandboxPolicy.fileReadDenyOf(session))
+    expect(policy?.shellProtectionOf({ mode: 'danger-full-access', workspaceRoot: '/workspace' })).toBeUndefined()
+    const restriction = policy?.restrictReads(() => undefined)
+    expect(restriction).toBeTypeOf('function')
+    restriction?.()
+    expect(directory?.defaultDirectory).toBe('/workspace')
+    expect(directory?.get(session)).toBe('/workspace')
+    expect(await directory?.ensure(agent)).toBe('/workspace')
+
+    expect(await directory?.set(agent, '/workspace/dir')).toBe('/workspace/dir')
+    expect(await directory?.ensure(agent)).toBe('/workspace/dir')
+    expect(await directory?.set(agent, '..')).toBe('/workspace')
+    expect(await directory?.set(agent, 'dir')).toBe('/workspace/dir')
+    missing.add('/workspace/dir')
+    expect(await directory?.ensure(agent)).toBe('/workspace')
+    expect(directory?.get(session)).toBe('/workspace')
+    missing.add('/workspace/gone/dir')
+    await expect(directory?.set(agent, '/workspace/gone/dir')).rejects.toThrow('not a directory in this environment')
+    await expect(directory?.set(agent, note)).rejects.toThrow('not a directory in this environment')
+
+    await ctx.environmentBindings.rebind(agent, undefined, { source: 'command' }, 'released')
+    expect(ctx.agentPresets.serviceFor(agent, 'sandboxPolicy')).toBeUndefined()
+  })
+
+  it('keeps every public member of the Host services on the environment services', () => {
+    const sandbox: (keyof SandboxPolicy)[] = ['resolve', 'restrictReads', 'readDenyOf', 'protectionOf', 'fileReadDenyOf', 'shellProtectionOf', 'overrideOf', 'defaultMode', 'workspaceRoot']
+    const directory: (keyof WorkingDirectory)[] = ['get', 'ensure', 'set', 'defaultDirectory']
+    const own = (type: { prototype: object }, extra: string[]): string[] => [...Object.getOwnPropertyNames(type.prototype), ...extra]
+    expect(own(EnvironmentSandboxPolicy, ['workspaceRoot'])).toEqual(expect.arrayContaining(sandbox))
+    expect(own(EnvironmentWorkingDirectory, ['defaultDirectory'])).toEqual(expect.arrayContaining(directory))
+  })
+
+  it('adds terminals and the PTC runtime to the overlay only when the Host has them', () => {
+    const base = { workspacePath: '/workspace', terminals: false, ptcLaunch: undefined }
+    const plain = environmentOverlay('environment:a', base)
+    expect(plain.isolate).toEqual(['fs', 'subprocess', 'sandbox', 'shell', 'sandboxPolicy', 'workingDirectory'])
+    expect(plain.rows.map(row => row.id)).toEqual([
+      'environment-sandbox-policy', 'environment-fs', 'environment-subprocess', 'environment-sandbox', 'environment-working-directory', 'environment-shell',
+    ])
+    const full = environmentOverlay('environment:a', { ...base, terminals: true, ptcLaunch: { kind: 'embedded', executable: '/opt/cantilune/helper' } })
+    expect(full.isolate).toEqual([...plain.isolate, 'terminals', 'ptcRuntime'])
+    expect(full.rows.map(row => row.id)).toEqual([...plain.rows.map(row => row.id), 'environment-terminals', 'environment-terminal-bash', 'environment-ptc-runtime'])
+    expect(full.rows.at(-1)?.config).toEqual({ launch: { kind: 'embedded', executable: '/opt/cantilune/helper' } })
+    expect(full.rows[0]?.config).toEqual({ workspacePath: '/workspace' })
+  })
+
+  it('mounts terminals and the PTC runtime in the environment when the Host has them', async () => {
+    await ctx.plugin(TerminalSessionService)
+    // The Host's own PTC runtime needs a sandbox provider; its presence is what the overlay reads.
+    class HostPtc extends Service { constructor(host: Context) { super(host, 'ptcRuntime') } }
+    await ctx.plugin(HostPtc)
+    expect(ctx.get('ptcRuntime')).toBeDefined()
+    expect(ctx.agentPresets.serviceFor(agent, 'terminals')).toBeUndefined()
+    await ctx.environmentBindings.bind(agent, { mode: 'own' }, { source: 'command' })
+    expect(ctx.agentPresets.serviceFor(agent, 'terminals')).toBeDefined()
+    expect(ctx.agentPresets.serviceFor(agent, 'ptcRuntime')).toBeDefined()
+    expect(ctx.agentPresets.serviceFor(agent, 'ptcRuntime')).not.toBe(ctx.get('ptcRuntime'))
   })
 
   it('sends bash to the environment helper while bound and to the Host after release', async () => {

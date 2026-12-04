@@ -39,10 +39,11 @@ kind: "package-reference"
 
 | 字段 | 默认值 | 含义 |
 |---|---|---|
-| `socketPath` | `''` | Engine Unix 套接字。为空时在加载时读取 `DOCKER_HOST`（仅 `unix://`）；两者都未设置则插件加载失败。 |
+| `socketPath` | `''` | Engine 套接字：Unix 套接字（`unix://` 或绝对路径）或 Windows 命名管道（`npipe:////./pipe/<name>` 或 `\\.\pipe\<name>`）。为空时在加载时读取 `DOCKER_HOST`；两者都未设置则插件加载失败。 |
 | `apiVersion` | `1.41` | Engine API 版本前缀，须为 `1.41` 或更新。探测会拒绝 API 更旧的 Engine。 |
 | `namePrefix` | `cantilune` | 容器、网络与卷名称的前缀，也是 `cantilune.prefix` 标签的值。 |
-| `socketRoot` | `''` | 存放每个环境一个辅助程序套接字目录的 Host 目录。为空时使用 `$XDG_RUNTIME_DIR` 拼接 `cantilune-environments`，或临时目录拼接 `cantilune-environments-<uid>`。根目录与各环境目录都必须是由 Host 有效用户拥有的非符号链接目录，且根目录仅所有者可访问。 |
+| `dataStreams` | `''` | 辅助程序数据流（进程、终端与 PTC 输出）如何到达 Host。`sockets` 绑定挂载仅所有者可访问的 Host 目录并拨号其中的 Unix 套接字，需要 Engine 与 Host 共用内核。`admin-only` 让所有辅助程序请求走 exec-stdio 管理通道，不挂载 Host 目录，每次打开数据流都以 `DockerStreamsUnavailableError` 失败。为空时 Linux 选 `sockets`，其他系统选 `admin-only`。Windows 上的 `sockets` 在加载时失败；探测在 Colima、Docker Desktop、OrbStack 与无 root Engine 上拒绝它。 |
+| `socketRoot` | `''` | 仅 `sockets` 模式：存放每个环境一个辅助程序套接字目录的 Host 目录。为空时使用 `<home>/.cantilune/environment-sockets`。显式路径必须为绝对路径，且存在时必须是由 Host 用户拥有、权限为 `0700` 的非符号链接目录，否则插件加载失败。每个环境目录以 `0700` 创建，并在使用前以同样方式检查（`lstat`、非符号链接、属主、无组或其他用户权限）。VM 中运行的 Engine 必须与其 VM 共享该路径。 |
 | `user` | `1000:1000` | 容器的非 root 用户及可选的组；`0` 与 `root` 会被拒绝。 |
 | `workspacePath` | `/workspace` | 工作目录及上报的工作区路径。 |
 | `helperPath`、`helperIntegrityPath` | `/opt/cantilune/helper`、`/opt/cantilune/helper.sha256` | 镜像内的辅助程序及保存其 SHA-256 的文件。 |
@@ -57,7 +58,7 @@ kind: "package-reference"
 | `requestTimeoutMs`、`pullTimeoutMs`、`stopTimeoutSeconds` | `30000`、`600000`、`10` | 单次 Engine 请求的期限、单次拉取的期限与停止宽限期。 |
 | `maxFrameBytes`、`maxPending`、`leaseMs` | `4194304`、`32`、`60000` | 辅助程序的帧大小、并发与租约设置。 |
 
-本插件需要 `environments` 服务，因此请先挂载 `@moonweaveai/dsh-experimental-environment`，并将 `docker` 加入其 `providers` 列表。未知键、缺少套接字设置、非 Unix 的 `DOCKER_HOST`、早于 `1.41` 的 Engine API、root `user`、相对路径或保留路径、重复的 `tmpfs` 路径以及越界数值，在加载时失败。已配置但没有应答的套接字不会使加载失败；探测会报告它，`resolve()` 在 `ENVIRONMENT_PROVIDER_UNAVAILABLE` 中列出它。
+本插件需要 `environments` 服务，因此请先挂载 `@moonweaveai/dsh-experimental-environment`，并将 `docker` 加入其 `providers` 列表。未知键、缺少套接字设置、既非 Unix 套接字也非 Windows 命名管道的 `DOCKER_HOST`、早于 `1.41` 的 Engine API、root `user`、相对路径或保留路径、`sockets` 模式下不可用的显式 `socketRoot`、重复的 `tmpfs` 路径以及越界数值，在加载时失败。已配置但没有应答的套接字不会使加载失败；探测会报告它，`resolve()` 在 `ENVIRONMENT_PROVIDER_UNAVAILABLE` 中列出它。
 
 ### 创建环境
 
@@ -79,7 +80,7 @@ const lease = await ctx.environments.lease(record.id, holder)
 const connection = lease.connection // { kind: 'remote-helper', transport: 'exec-stdio', connection, close() }
 ```
 
-`provision()` 拉取缺失的镜像（除非 `pull` 为 `never`），然后创建网络、卷、套接字目录和一个已停止的容器。创建失败会移除已创建的对象；若该清理也失败，错误会说明还剩多少对象，`provider.listOwned()` 会列出它们的名称。
+`provision()` 拉取缺失的镜像（除非 `pull` 为 `never`），然后创建网络、卷、仅所有者可访问的套接字目录（仅 `sockets` 模式）和一个已停止的容器。创建失败会移除已创建的对象；若该清理也失败，错误会说明还剩多少对象，`provider.listOwned()` 会列出它们的名称。
 
 **GPU 透传。** `resources.gpus` 大于零的环境会得到一个 Engine 设备请求 `{ Driver: gpuDriver, Count: gpus, Capabilities: [['gpu', ...gpuCapabilities]] }`，因此 Engine 所在主机需要 NVIDIA Container Toolkit，镜像必须是 `env-gpu` 或其他可运行 CUDA 的镜像。Engine 在容器启动时检查该请求：主机没有这种支持时，`start()` 以 `ENVIRONMENT_PROVIDER_UNAVAILABLE` 失败，消息写明驱动与修复办法，环境变为 `failed`；请求 0 个 GPU 即可不带 GPU 运行。容器运行期间，`stats()` 报告 `gpuSeconds`，即 GPU 数量乘以容器最近一次启动以来的秒数，环境服务将其计为 GPU 时间。在 GPU 环境中启动的任务通过绑定环境的进程在其中运行，并按[环境子系统](../../../docs/subsystems/environments.zh.md#gpu-and-remote-compute)所述跨轮次收取。
 
@@ -103,7 +104,7 @@ const connection = lease.connection // { kind: 'remote-helper', transport: 'exec
 
 **生命周期。** `start()` 启动容器；`stop()` 与空闲挂起先释放辅助程序会话，再停止容器，这会结束其进程但保留卷。`remove()` 先移除容器，失败则就此停止，然后依次处理网络、未保留的卷与套接字目录，逐项尝试并一并报告所有失败。`reconfigure()` 为替换后的镜像、卷列表或资源重建已停止的容器。`dispose()` 关闭会话、停止容器并释放出站接入；网络、卷与容器保留，持久为运行中的记录会在下一次 `connect()` 时重启其容器。
 
-**辅助程序连接。** `connect()` 从镜像读取辅助程序摘要，打开一个附带 stdio 的 `helperPath` exec，并向 `RemoteHelperClient` 提供 `exec-stdio` 传输，其数据流使用共享套接字目录。同一环境的所有句柄共用一个会话。Engine 的多路复用流在无 TTY 下解码，stderr 被丢弃。
+**辅助程序连接。** `connect()` 从镜像读取辅助程序摘要，打开一个附带 stdio 的 `helperPath` exec，并向 `RemoteHelperClient` 提供 `exec-stdio` 传输，其数据流在 `sockets` 模式下使用共享套接字目录，在 `admin-only` 模式下以 `DockerStreamsUnavailableError` 失败，此时容器挂载私有 tmpfs 而不是 Host 目录。同一环境的所有句柄共用一个会话。Engine 的多路复用流在无 TTY 下解码，stderr 被丢弃。
 
 **探测。** `probe()` 读取 `/version` 与 `/info`，识别 Docker Engine、Podman、OrbStack、Colima 与 Docker Desktop，以及守护进程是否无 root。失败文本从不包含套接字路径或其他 Host 路径；Engine 的错误文本只保留在错误的 `detail` 上。
 
@@ -138,7 +139,7 @@ const connection = lease.connection // { kind: 'remote-helper', transport: 'exec
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **辅助程序的数据流需要共享的 Host 目录。** Docker Desktop、OrbStack、Colima 或 Podman machine 的 Engine 运行在虚拟机中，其绑定挂载无法把 Unix 套接字带回 Host，`connect()` 在那里失败；请使用原生 Linux Engine，或在 macOS 上使用 Apple container 提供方。
+- **数据流需要 Linux Engine 上的 `sockets` 模式。** Docker Desktop、OrbStack、Colima 或 Podman machine 的 Engine 运行在虚拟机中，其绑定挂载无法把 Unix 套接字带回 Host。此时提供方运行在 `admin-only` 模式：环境可启动并应答辅助程序请求（文件操作、进程准备），但打开进程、终端或 PTC 数据流会以 `DockerStreamsUnavailableError` 失败，绝不静默回退。`sockets` 模式下容器用户要写入由 Host 拥有的 `0700` 套接字目录，因此它必须映射到 Host 用户（原生 Linux Engine 上使用相同的数值 `user`）；无 root Engine 会重映射用户，需要 `admin-only`。需要运行进程时，请使用原生 Linux Engine，或在 macOS 上使用 Apple container 提供方。
 - **GPU 透传需要 NVIDIA 硬件才能端到端验证。** 单元测试检查 Engine 请求与拒绝消息；在 GPU 容器中运行 `nvidia-smi -L` 是所有者本机测试（`tests/gpu.e2e.ts` 配合 `DSH_ENV_GPU_IMAGE`）。`gpuSeconds` 统计预留的 GPU 时间，而非利用率。
 - **没有快照。** `snapshot()` 与 `restore()` 以 `ENVIRONMENT_UNSUPPORTED_OPERATION` 失败；容器 commit 会漏掉保存工作成果的卷。
 - **环境卷只属于一个环境。** 以 `keepVolumes` 保留的卷不会被之后的环境接管；要跨环境共享，使用 `scope: 'owner'` 的卷。
