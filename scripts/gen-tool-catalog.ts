@@ -90,6 +90,8 @@ import * as ToolWeb from '@moonweaveai/dsh-tool-web'
 import WorkflowEngine from '@moonweaveai/dsh-workflow'
 import type { WorkflowRun, WorkflowStartRequest } from '@moonweaveai/dsh-workflow'
 import * as ToolRalph from '@moonweaveai/dsh-tool-ralph'
+import * as ToolRecall from '@moonweaveai/dsh-tool-recall'
+import * as Render from '@moonweaveai/dsh-experimental-render'
 import * as ToolWorkflow from '@moonweaveai/dsh-tool-workflow'
 import * as ToolWorkspaceDependencies from '@moonweaveai/dsh-tool-workspace-dependencies'
 import { githubSlug } from './verify-md-links.ts'
@@ -799,6 +801,30 @@ const TOOL_PACKAGES: ToolPackage[] = [
       await ctx.plugin(ToolAgentBus)
     },
     note: 'Explicit experimental composition. Sends an envelope for the calling resident, reads one thread the resident is on, and lists that resident’s threads. The model does not supply hop or causedBy.',
+  },
+  {
+    pkg: '@moonweaveai/dsh-tool-recall',
+    dir: 'tool-recall',
+    source: 'packages/compaction/tool-recall/src/index.ts',
+    requires: ['ctx.tools', 'ctx.sessionQuery', 'a calling Agent (exec.agent selects the Session log)'],
+    writes: ['tool/call', 'tool/result'],
+    async mount(ctx) {
+      await ctx.plugin(SessionStore)
+      await ctx.plugin(SqliteSessionQueryEngine, { path: ':memory:' })
+      await ctx.plugin(ToolRecall)
+    },
+  },
+  {
+    pkg: '@moonweaveai/dsh-experimental-render',
+    dir: 'render',
+    source: 'packages/experimental/render/src/tool.ts',
+    requires: ['ctx.tools', 'ctx.attachments', 'an environment world (`world: realm`, or a provider registered with ctx.render.registerWorld)'],
+    writes: ['tool/call', 'workspace files under the render output directory', 'tool/result'],
+    async mount(ctx) {
+      await ctx.plugin(CatalogAttachmentStore)
+      await ctx.plugin(Render)
+    },
+    note: 'Explicit experimental composition. Renders run in the Session’s environment only; without a bound environment the call fails with RENDER_ENVIRONMENT_UNAVAILABLE.',
   },
   {
     pkg: '@moonweaveai/dsh-tool-workflow',
