@@ -5,7 +5,7 @@ import type { SessionId, SessionSeq } from '@moonweaveai/dsh-session'
 import { SessionPersistenceNotFoundError, type SessionPersistence } from '@moonweaveai/dsh-session-persistence'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import type { CommitmentCandidateRef } from './commitments-types.ts'
-import { formatExtractionPrompt, parseExtractionOutput, settledExtractionOutput } from './episodes.ts'
+import { episodeTrust, formatExtractionPrompt, parseExtractionOutput, settledExtractionOutput } from './episodes.ts'
 import type { residentDomainSpec } from './schema.ts'
 import type { ResidentId } from './types.ts'
 
@@ -69,7 +69,7 @@ export async function verifyCommitmentEvidence(
     if (log.inheritedEventCount !== 0) return undefined
     const output = settledExtractionOutput((await log.read(undefined, undefined, options)).events, job.message, prompt.text)
     if (output?.event !== job.result) return undefined
-    const extraction = parseExtractionOutput(job, output.text)
+    const extraction = parseExtractionOutput(job, output.text, episodeTrust(events))
     const item = extraction?.episode.commitments[candidate.ordinal]
     if (extraction === undefined || item?.due === undefined) return undefined
     if (!await memory.verifyCommittedExtraction(extraction)) return undefined

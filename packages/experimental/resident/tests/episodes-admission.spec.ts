@@ -140,6 +140,7 @@ it('retains explicit single-valued predicate metadata from extraction output', a
   }, JSON.stringify({ summary: 'Ada changed her preference.', commitments: [], facts: [{
     statement: 'Ada prefers tea.', entities: ['Ada'], entity: 'Ada', predicate: 'preferred-drink',
     validFrom: '2026-11-08T00:00:00Z',
-  }] }))
+  }] }), 'untrusted')
   expect(result?.facts).toMatchObject([{ entity: 'Ada', predicate: 'preferred-drink', trust: 'untrusted' }])
+  expect(result?.episode.trust).toBe('untrusted')
 })

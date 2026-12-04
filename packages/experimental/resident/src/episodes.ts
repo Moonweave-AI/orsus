@@ -5,10 +5,10 @@ import { createHash } from 'node:crypto'
 import type { Agent, AgentHandle } from '@moonweaveai/dsh-agent'
 import type { Context } from '@moonweaveai/cordis'
 import { ExtractionId, FactId, MemoryError } from '@moonweaveai/dsh-experimental-memory'
-import type { MemoryExtraction } from '@moonweaveai/dsh-experimental-memory'
+import type { MemoryExtraction, Trust } from '@moonweaveai/dsh-experimental-memory'
 import { createUserMessage } from '@moonweaveai/dsh-llm'
 import type { ContentBlock, LlmCallConfig, MessageId, StreamChunk, UserMessage } from '@moonweaveai/dsh-llm'
-import { SessionId } from '@moonweaveai/dsh-session'
+import { pluginRecordOf, SessionId } from '@moonweaveai/dsh-session'
 import type { SessionEvent, SessionSeq } from '@moonweaveai/dsh-session'
 import { SessionFormatUnsupportedError, SessionPersistenceCorruptionError, SessionPersistenceNotFoundError } from '@moonweaveai/dsh-session-persistence'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
@@ -80,15 +80,82 @@ function replySchema(config: Attempt['limits']) {
   })
 }
 
+/** External ingress prefixes on `duty-trigger` sources that stay untrusted unless explicitly verified. */
+const EXTERNAL_TRIGGER_SOURCE = /^(?:web|webhook|external|email|http|https):/iu
+
+/** Request id prefix of prompts the Host relays on behalf of a recovered child Session. */
+const RELAYED_PROMPT_PREFIX = 'canti-ancestor-recovery:'
+
+/** Start of a quoted chat transcript; the quoted text was written by chat participants and agents. */
+const QUOTED_CHAT_MARKER = '[CHAT CONTEXT]'
+
+/** Session record type the taint plugin writes when a tool result or producer lowered the Session's trust. */
+const TAINT_RECORD = 'plugin:taint/observed'
+
+function isTrustedEpisodeMessage(message: UserMessage): boolean {
+  const source: {
+    readonly kind: string
+    readonly ownerEntry?: unknown
+    readonly principal?: unknown
+    readonly rpcId?: unknown
+    readonly author?: unknown
+    readonly trust?: unknown
+    readonly source?: unknown
+  } = message.source
+  if (source.kind === 'user') {
+    return source.ownerEntry === true
+      && source.principal === undefined
+      && typeof source.rpcId === 'string'
+      && !source.rpcId.startsWith(RELAYED_PROMPT_PREFIX)
+      && !textContent(message.content).includes(QUOTED_CHAT_MARKER)
+  }
+  if (source.kind === 'chat') {
+    return typeof source.author === 'string' && source.author.startsWith('human:') && source.trust === 'verified'
+  }
+  if (source.kind === 'space-chat' || source.kind === 'work') {
+    return source.trust === 'verified'
+  }
+  if (source.kind === 'duty-trigger') {
+    if (source.trust === 'untrusted') return false
+    if (typeof source.source === 'string' && EXTERNAL_TRIGGER_SOURCE.test(source.source) && source.trust !== 'verified') {
+      return false
+    }
+    return true
+  }
+  if (source.kind === 'bus_envelope') return source.trust === 'internal'
+  return false
+}
+
+/**
+ * Trust of the turns an episode summarises: the lowest trust of their input, defaulting to `untrusted` when unknown.
+ * A tool result, a recorded taint observation, any untrusted or unverified message, or a range with no known trusted
+ * input makes the range `untrusted`.
+ * @param events - the events of the summarised range.
+ * @returns `internal` only when the range carries trusted inputs with no untrusted content or tool results.
+ */
+export function episodeTrust(events: readonly SessionEvent[]): Exclude<Trust, 'verified'> {
+  let sawInput = false
+  for (const event of events) {
+    if (event.type === 'tool/result' || pluginRecordOf(event)?.type === TAINT_RECORD) return 'untrusted'
+    if (event.type === 'user/message' && !excludedSources.has(event.data.source.kind)) {
+      if (!isTrustedEpisodeMessage(event.data)) return 'untrusted'
+      sawInput = true
+    }
+  }
+  return sawInput ? 'internal' : 'untrusted'
+}
+
 /**
  * Reconstruct the exact episode and facts submitted under an extraction job's id.
  * @param job - durable source range and limits recorded before the maintenance turn.
  * @param text - final maintenance response.
+ * @param trust - trust of the summarised turns, from {@link episodeTrust}; stored on the episode so recall reports it.
  * @returns the normalized extraction input, or undefined for malformed or invalid output.
  */
 export function parseExtractionOutput(
   job: Pick<ExtractionJob, 'id' | 'resident' | 'session' | 'from' | 'to' | 'limits'>,
   text: string,
+  trust: Exclude<Trust, 'verified'>,
 ): MemoryExtraction | undefined {
   let input: unknown
   try {
@@ -104,7 +171,7 @@ export function parseExtractionOutput(
   return {
     id: job.id,
     episode: {
-      resident: job.resident, session: job.session, fromSeq: job.from, toSeq: job.to, summary,
+      resident: job.resident, session: job.session, fromSeq: job.from, toSeq: job.to, summary, trust,
       commitments: commitments.map(({ due, ...commitment }) => ({ ...commitment, ...(due === undefined ? {} : { due }) })),
     },
     facts: facts.map(({ supersedes, entity, predicate, ...fact }) => ({
@@ -482,7 +549,7 @@ export class ResidentEpisodes {
       return true
     }
     if (job.state === 'attempted') {
-      await this.finish(job)
+      await this.finish(job, source)
       return true
     }
     const prompt = formatExtractionPrompt(source, job)
@@ -528,7 +595,7 @@ export class ResidentEpisodes {
       await agent.whenIdle()
       this.abort.signal.throwIfAborted()
       await this.service('sessions').flush(agent.session)
-      await this.finish(attempt)
+      await this.finish(attempt, source)
       return true
     } finally {
       this.allowed.delete(agent)
@@ -537,7 +604,7 @@ export class ResidentEpisodes {
     }
   }
 
-  private async finish(job: Attempt): Promise<void> {
+  private async finish(job: Attempt, source: readonly SessionEvent[]): Promise<void> {
     const jobs = this.domain.table('episode_extraction_jobs')
     let output: ReturnType<typeof settledExtractionOutput>
     try {
@@ -550,7 +617,7 @@ export class ResidentEpisodes {
       await this.fail({ ...job, state: 'failed', code: 'unknown-outcome' })
       return
     }
-    const extraction = parseExtractionOutput(job, output.text)
+    const extraction = parseExtractionOutput(job, output.text, episodeTrust(source))
     if (extraction === undefined) {
       await this.fail({ ...job, state: 'failed', code: 'invalid-output', result: output.event })
       return
