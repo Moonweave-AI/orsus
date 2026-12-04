@@ -16,7 +16,8 @@ import type { BenchRunId } from './ids.ts'
  * - `BENCH_RUNNER_MISSING`: no task runner is registered, or one is registered already.
  * - `BENCH_EXEC_INVALID`: an exec request is malformed: an empty argv, a NUL byte, an unusable timeout, or oversized input.
  * - `BENCH_EXEC_UNAVAILABLE`: the environment cannot carry processes: it is the Host world, the environment's helper
- *   cannot open process streams (an administrative-only Docker Engine), or the remote-helper service is not mounted.
+ *   cannot open process streams (for example an image whose helper lacks the `stream-bridge` mode), or the remote-helper
+ *   service is not mounted.
  * - `BENCH_EXEC_FAILED`: the helper could not run the process, or its connection failed.
  * - `BENCH_RUNNER_UNAVAILABLE`: the production runner cannot serve a suite: a Host service it needs is not mounted,
  *   or the suite's preset names overlay patches that a Host Session cannot apply.

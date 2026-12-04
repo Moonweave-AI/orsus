@@ -118,7 +118,7 @@ const dashboardJson = JSON.stringify(ctx.bench.export({ suite: 'string-tools' })
 
 **绑定会话运行器。** `createBoundSessionRunner(ctx, options)` 是默认的 `runner`。它通过 `TaskContext.exec` 用 `sh -c` 运行 setup 脚本，为全新的会话创建宿主智能体，挂载配置的智能体预设，并用环境自己的所有者通过 `ctx.environmentBindings` 把智能体绑定到任务环境，因此该智能体的每个工具、终端和工作目录都在该环境中运行，释放绑定也绝不会销毁环境。它把任务 `prompt` 作为唯一的用户消息发送，等待智能体及其子智能体空闲，在任务中止时取消智能体，刷新会话，用 `ctx.sessionQuery` 读取，并汇总已提交助手消息的输入（含缓存读写）、输出和 `costUsd`。会话日志和每个已声明文件（套件的 `artifacts`）在环境销毁之前复制到 `artifactDirectory`；缺失的已声明文件被跳过，更大的文件使任务以 `BENCH_ARTIFACT_FAILED` 失败。绑定了错误的环境、回合未完成，或模型没有写成 `<provider>/<model>`，会使任务以 `BENCH_AGENT_FAILED` 或 `BENCH_MODEL_INVALID` 失败；列出覆盖 `patches` 的套件会在任何环境存在之前被拒绝，因为宿主会话的组成来自智能体预设。
 
-**Exec 端口。** `createEnvironmentExecPort` 是默认的 `exec`。对每个租约，它以私有名称注册 helper 连接，并在其上挂载隔离的 remote-helper 子进程运行时，即环境绑定智能体所用的提供方，因此没有进程在宿主上运行，宿主世界的租约会被拒绝。它以 `execOutputMaxBytes` 为上限收集输出，用任务信号执行请求超时，取消时抛出 `BENCH_ABORTED`，引擎不打开进程流时抛出 `BENCH_EXEC_UNAVAILABLE`，其他 helper 失败抛出 `BENCH_EXEC_FAILED`。服务在销毁环境之前释放该租约的运行时，其余由拆除释放。
+**Exec 端口。** `createEnvironmentExecPort` 是默认的 `exec`。对每个租约，它以私有名称注册 helper 连接，并在其上挂载隔离的 remote-helper 子进程运行时，即环境绑定智能体所用的提供方，因此没有进程在宿主上运行，宿主世界的租约会被拒绝。它以 `execOutputMaxBytes` 为上限收集输出，用任务信号执行请求超时，取消时抛出 `BENCH_ABORTED`，环境的 helper 打不开进程流时抛出 `BENCH_EXEC_UNAVAILABLE`，其他 helper 失败抛出 `BENCH_EXEC_FAILED`。服务在销毁环境之前释放该租约的运行时，其余由拆除释放。
 
 **无头运行器。** `headlessRunner(options)` 在工作区中通过 `TaskContext.exec` 运行 `sh -c <setup>`，再运行 `<command> --profile headless --json [--patch <overlay>]... <prompt>`，读取流中的 `session` 与 `final` 事件（其他行，包括被输出上限截断的行，都被忽略），然后在环境仍然存在时调用 `readUsage` 与 `keepSession`。setup 或智能体失败会抛出 `BENCH_SETUP_FAILED` 或 `BENCH_AGENT_FAILED`，消息中不含进程输出。
 
@@ -169,7 +169,7 @@ const dashboardJson = JSON.stringify(ctx.bench.export({ suite: 'string-tools' })
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **进程需要带进程流的引擎。** exec 端口和智能体的工具使用 helper 的数据流。位于虚拟机后端宿主（Colima、Docker Desktop、OrbStack）上的 Docker 引擎或无根引擎以 `admin-only` 模式运行并拒绝数据流，因此那里的每个任务都以 `BENCH_EXEC_UNAVAILABLE` 失败；运行在宿主自身内核上、处于 `sockets` 模式的 Linux 引擎可用。环境提供方的管理通道目前还没有进程操作。
+- **进程需要能打开进程流的 helper。** exec 端口和智能体的工具使用 helper 的数据流。位于虚拟机后端宿主（Colima、Docker Desktop、OrbStack）上的 Docker 引擎或无根引擎以 `admin-only` 模式运行，其中每个数据流是对 helper `stream-bridge` 模式的一次额外引擎 exec；helper 没有该模式的镜像会使每个任务以 `BENCH_EXEC_UNAVAILABLE` 失败。环境提供方的管理通道没有进程操作。
 - **宿主会话忽略覆盖补丁。** `bound-session` 运行器挂载宿主的智能体预设；列出 `preset.patches` 的套件会被拒绝。`headlessRunner` 仍然应用它们，但需要带有 `dsh` 的镜像。
 - **用量是提供方报告的值。** 运行器统计已提交助手消息的 `costUsd` 与 token；不报告费用的提供方计为零，在消息提交之前失败的回合不增加任何内容。
 - **只保留已声明的文件。** 只保留会话日志和套件声明的文件；环境中的其他文件随环境一起销毁。

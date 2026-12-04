@@ -2124,29 +2124,30 @@ export type AppleContainerTransportPreference = 'auto' | 'vsock' | 'exec-stdio'
 ## `@moonweaveai/dsh-experimental-environment-docker`
 
 - `inject`: `environments`
-- `source`: [`packages/experimental/environment-docker/src/config.ts:20`](../packages/experimental/environment-docker/src/config.ts)
+- `source`: [`packages/experimental/environment-docker/src/config.ts:21`](../packages/experimental/environment-docker/src/config.ts)
 
 ```ts config-catalog
 /** Deployment configuration of `@moonweaveai/dsh-experimental-environment-docker`. */
 export interface Config {
   /** Engine Unix socket; empty reads `DOCKER_HOST` (`unix://` only) at load. */
   socketPath: string
-  /** Engine API version prefix, `1.41` or newer. */
+  /** Engine API version prefix, `1.41` or newer; empty negotiates the Engine's own newest version from `/version`. */
   apiVersion: string
   /** Prefix of container, network, and volume names. */
   namePrefix: string
   /**
    * How helper data streams reach the Host. `sockets` bind-mounts an owner-only Host directory and dials Unix
-   * sockets in it, which needs an Engine on the Host's own kernel (Linux). `admin-only` keeps every helper request
-   * on the exec-stdio administrative channel and fails stream opens with a typed error; it is the only mode that
-   * works where bind-mounted Unix sockets do not reach the Host (Colima, Docker Desktop, OrbStack, Windows).
+   * sockets in it, which needs an Engine on the Host's own kernel (Linux). `admin-only` mounts no Host directory:
+   * each stream runs through an Engine exec of the in-image helper's `stream-bridge` mode, so it works where
+   * bind-mounted Unix sockets do not reach the Host (Colima, Docker Desktop, OrbStack, rootless Engines, Windows).
    * Empty selects `sockets` on Linux and `admin-only` elsewhere.
    */
   dataStreams: DataStreams | ''
   /**
    * Host directory for per-environment helper socket directories in `sockets` mode; empty uses
-   * `<home>/.cantilune/environment-sockets`. An explicit path must be absolute, owner-only (`0700`) when it
-   * exists, and shared with the Engine's VM when the Engine runs in one.
+   * `<home>/.cantilune/environment-sockets`, which load creates with its missing parents as `0700`. An explicit path
+   * must be absolute, owner-only (`0700`) when it exists, have an existing parent, and be short enough that the
+   * longest helper socket path stays under the Unix limit (107 bytes on Linux, 103 on macOS); a VM Engine must share it.
    */
   socketRoot: string
   /** Command that starts the in-image egress relay as the container's first process; the relay routes are appended as arguments. */
@@ -4810,7 +4811,7 @@ export type PiAiThinkingTokenBudgetField = NonNullable<OpenAICompletionsCompat['
 
 - `inject`: `llm`
 - `refs`: [`ModelModality`](../packages/llm/llm/src/index.ts) · [`RetryPolicyConfig`](../packages/llm/llm/src/index.ts) · [`SystemPromptUpdate`](../packages/llm/llm/src/index.ts) · [`ToolUpdate`](../packages/llm/llm/src/index.ts)
-- `source`: [`packages/test-support/llm-replay/src/index.ts:1129`](../packages/test-support/llm-replay/src/index.ts)
+- `source`: [`packages/test-support/llm-replay/src/index.ts:1135`](../packages/test-support/llm-replay/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config: the {@link ReplayConfig} inputs, each defaulting to its `DSH_SNAPSHOT_*` env var in `apply`. */

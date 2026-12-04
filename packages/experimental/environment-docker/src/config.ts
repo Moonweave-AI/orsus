@@ -27,9 +27,9 @@ export interface Config {
   namePrefix: string
   /**
    * How helper data streams reach the Host. `sockets` bind-mounts an owner-only Host directory and dials Unix
-   * sockets in it, which needs an Engine on the Host's own kernel (Linux). `admin-only` keeps every helper request
-   * on the exec-stdio administrative channel and fails stream opens with a typed error; it is the only mode that
-   * works where bind-mounted Unix sockets do not reach the Host (Colima, Docker Desktop, OrbStack, Windows).
+   * sockets in it, which needs an Engine on the Host's own kernel (Linux). `admin-only` mounts no Host directory:
+   * each stream runs through an Engine exec of the in-image helper's `stream-bridge` mode, so it works where
+   * bind-mounted Unix sockets do not reach the Host (Colima, Docker Desktop, OrbStack, rootless Engines, Windows).
    * Empty selects `sockets` on Linux and `admin-only` elsewhere.
    */
   dataStreams: DataStreams | ''

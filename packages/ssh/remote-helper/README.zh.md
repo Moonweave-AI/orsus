@@ -43,6 +43,8 @@ kind: "package-reference"
 
 每种载体都保持 `RemoteHelperClient` 的 TLS-PSK 流认证与产物校验不变，因此载体只被信任于搬运字节。`ExecStdioTransport` 与 `hybridVsockDialer` 还会校验宿主套接字与目录的所有权、非组／全局可写权限以及非符号链接套接字条目，并在抛出的错误消息中省略宿主文件系统路径。管理通道自身不带认证：exec-stdio 依赖提供方的 exec 会话，vsock 依赖客户机端口只被辅助程序镜像绑定。每个传输只打开一条通道、绝不重连、以 `requestTimeoutMs` 约束关闭静止，并在意外丢失时报告结果未确认。
 
+`parseBridgeArguments` 与 `runStreamBridge` 实现辅助程序可执行文件的 `stream-bridge <path>` 模式：把 stdio 复制到绝对、规范（不含 `:`、换行或 NUL）路径处的辅助程序数据流套接字，该路径必须是辅助程序用户拥有的套接字；Engine 无法把 Unix 套接字送达 Host 的提供方在 exec 中运行它来承载数据流。
+
 `HelperLease` 负责辅助程序侧的空闲租期到期并在正常关闭时干净取消。`RemoteHelperClient` 在传输丢失后绝不重连或重放结果不明的修改；释放时在可达前提下发送 `close`，先销毁 TLS 流再关闭底层套接字，并等待通道和传输进入静止状态。
 
 </details>
