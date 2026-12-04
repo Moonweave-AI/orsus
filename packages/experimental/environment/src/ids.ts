@@ -92,6 +92,20 @@ export const ENVIRONMENT_STATES = [
 /** Durable lifecycle state of an environment. */
 export type EnvironmentState = (typeof ENVIRONMENT_STATES)[number]
 
+/**
+ * Action classes before which the service can snapshot an environment automatically. The list is closed so a
+ * misspelled class in `snapshotBeforeActions` fails at load instead of never firing.
+ */
+export const SNAPSHOT_ACTION_CLASSES = [
+  'environment-widen',
+  'environment-destroy',
+  'egress-widen',
+  'capability-install',
+] as const
+
+/** One action class from {@link SNAPSHOT_ACTION_CLASSES}. */
+export type SnapshotActionClass = (typeof SNAPSHOT_ACTION_CLASSES)[number]
+
 /** Every owner kind that can own an environment. */
 export const ENVIRONMENT_OWNER_KINDS = ['resident', 'session', 'project', 'human'] as const
 

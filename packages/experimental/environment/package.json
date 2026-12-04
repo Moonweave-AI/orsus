@@ -41,6 +41,7 @@
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-experimental-budget": "workspace:*",
     "@moonweaveai/dsh-fs": "workspace:*",
     "@moonweaveai/dsh-llm": "workspace:*",
     "@moonweaveai/dsh-remote-helper": "workspace:*",
@@ -49,6 +50,9 @@
     "@moonweaveai/dsh-subprocess": "workspace:*"
   },
   "peerDependenciesMeta": {
+    "@moonweaveai/dsh-experimental-budget": {
+      "optional": true
+    },
     "@moonweaveai/dsh-fs": {
       "optional": true
     },
@@ -62,6 +66,7 @@
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/dsh-agent-loop-testkit": "workspace:*",
+    "@moonweaveai/dsh-experimental-budget": "workspace:*",
     "@moonweaveai/dsh-fs": "workspace:*",
     "@moonweaveai/dsh-llm": "workspace:*",
     "@moonweaveai/dsh-remote-helper": "workspace:*",

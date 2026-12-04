@@ -1590,7 +1590,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-environment`
 
 - `inject`: `storageDomain`
-- `source`: [`packages/experimental/environment/src/index.ts:53`](../packages/experimental/environment/src/index.ts)
+- `source`: [`packages/experimental/environment/src/index.ts:57`](../packages/experimental/environment/src/index.ts)
 
 ```ts config-catalog
 /** Deployment configuration of `@moonweaveai/dsh-experimental-environment`. */
@@ -1621,10 +1621,24 @@ export interface Config {
   defaultGpus: number
   /** Default egress network posture filled by `resolve()` for isolated providers. */
   defaultEgressPosture: EgressPosture
+  /** Action classes that `snapshotBeforeAction()` snapshots before; empty by default. */
+  snapshotBeforeActions: SnapshotActionClass[]
+  /** Minutes a failed destroy of an expired environment waits before the next attempt. */
+  destroyRetryMinutes: number
+  /** Resource metering into `ctx.budget`. */
+  metering: {
+    /** When `true`, CPU seconds, GPU seconds, and disk go to `ctx.budget`; load fails when `ctx.budget` is absent. */
+    enabled: boolean
+    /** Seconds between samples of a running environment. */
+    intervalSeconds: number
+  }
 }
 
 /** Egress network posture referenced by an environment. */
 export type EgressPosture = 'balanced' | 'strict' | 'disabled'
+
+/** One action class from {@link SNAPSHOT_ACTION_CLASSES}. */
+export type SnapshotActionClass = (typeof SNAPSHOT_ACTION_CLASSES)[number]
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-environment -->
 

@@ -23,6 +23,9 @@
 /agent-environments/credential-gateway-and-sni-dns-egress-proxy:
   en: 4a8ce852676cd147
   zh: 41ed8d05af97610b
+/agent-environments/lifecycle-controller-snapshots-on-demand-gui-and-metering:
+  en: 7b8fec6d0d94570b
+  zh: c6455426b650e1e1
 /agent-environments/error-codes:
-  en: a0d399803037c8c4
-  zh: 26a3e2517204efae
+  en: 6ee0dd34ec115cea
+  zh: 877f3564384f51c3

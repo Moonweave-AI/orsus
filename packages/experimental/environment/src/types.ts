@@ -11,6 +11,7 @@ import type {
   EnvironmentSnapshotId,
   EnvironmentState,
   ImageRef,
+  SnapshotActionClass,
 } from './ids.ts'
 
 /** Principal that owns an environment and its persistent volumes. */
@@ -150,6 +151,8 @@ export interface EnvironmentRecord {
   readonly createdAt: number
   /** Epoch milliseconds of the latest lease acquisition or release, if ever leased. */
   readonly lastLeaseAt?: number | undefined
+  /** Epoch milliseconds when the environment last entered `'suspended'`; absent when it never suspended or is running again. */
+  readonly suspendedAt?: number | undefined
   /** Idle suspend timeout in minutes. */
   readonly idleSuspendMinutes: number
   /** Destroy eligibility window in days. */
@@ -197,6 +200,45 @@ export interface EnvironmentLeaseHolder {
   readonly priority: LeasePriority
   /** Optional maximum lifetime in milliseconds before the service expires the lease automatically. */
   readonly ttlMs?: number | undefined
+  /**
+   * What happens when host capacity is exhausted: `'queue'` (default) waits up to `leaseWaitSeconds`;
+   * `'refuse'` fails at once with `ENVIRONMENT_CAPACITY` and a structured {@link EnvironmentCapacityRefusal}.
+   */
+  readonly admission?: 'queue' | 'refuse' | undefined
+}
+
+/** Host limit that refused or timed out an environment start. */
+export type EnvironmentCapacityLimit = 'running-count' | 'total-memory' | 'single-environment' | 'wait-queue' | 'wait-timeout'
+
+/** Structured detail of an `ENVIRONMENT_CAPACITY` refusal. */
+export interface EnvironmentCapacityRefusal {
+  /** Limit that refused the start. */
+  readonly limit: EnvironmentCapacityLimit
+  /**
+   * Configured maximum for `running-count`, `total-memory`, and `single-environment`; the number of earlier
+   * waiters for `wait-queue` (the start would fit, but waiters ahead of it hold priority); the wait in
+   * milliseconds for `wait-timeout`.
+   */
+  readonly max: number
+  /**
+   * Count (`running-count`), MiB (`total-memory`), or waiters (`wait-queue`) already in use when the
+   * request arrived; `0` for the other limits.
+   */
+  readonly inUse: number
+  /** MiB the environment needs; `1` for `running-count` and `wait-queue`. */
+  readonly requested: number
+}
+
+/** Point-in-time host capacity usage. */
+export interface EnvironmentCapacityStatus {
+  /** Environments running or starting. */
+  readonly running: number
+  /** Configured `maxRunningEnvironments`. */
+  readonly maxRunning: number
+  /** MiB reserved by running or starting environments. */
+  readonly reservedMemoryMiB: number
+  /** Configured `maxTotalMemoryMiB`. */
+  readonly maxTotalMemoryMiB: number
 }
 
 /** Durable state of one lease row in the `environment_leases` table. */
@@ -310,3 +352,147 @@ export interface EnvironmentFilter {
   /** Match environments in this exact state or any state in the array. */
   readonly state?: EnvironmentState | readonly EnvironmentState[] | undefined
 }
+
+/** One process the environment starts on demand and stops when idle (for example the display, VNC, or Chromium of `env-gui`). */
+export interface EnvironmentLazyService {
+  /** Unique service name within its image (for example `'display'`). */
+  readonly name: string
+  /** Executable and arguments started inside the environment. */
+  readonly argv: readonly string[]
+  /** Milliseconds the process must stay alive after start before the next service starts; an earlier exit fails the start. */
+  readonly settleMs: number
+}
+
+/** Why the on-demand services of an environment stopped. */
+export type EnvironmentGuiStopReason = 'idle' | 'requested' | 'environment-stopped' | 'service-exited' | 'shutdown'
+
+/** On-demand service state of one environment. */
+export interface EnvironmentGuiStatus {
+  /** Whether every lazy service of the image is running. */
+  readonly running: boolean
+  /** Names of the running services in start order. */
+  readonly services: readonly string[]
+  /** Epoch milliseconds when the services started; absent while stopped. */
+  readonly startedAt?: number | undefined
+  /** Epoch milliseconds when the idle timer stops the services unless activity resets it; absent while stopped. */
+  readonly idleStopAt?: number | undefined
+}
+
+/** Exit facts of one process started through an {@link EnvironmentProcessLauncher}. */
+export interface EnvironmentProcessExit {
+  /** Exit code, or `null` when a signal ended the process. */
+  readonly exitCode: number | null
+  /** Terminating signal, or `null` after a normal exit. */
+  readonly signal: string | null
+}
+
+/** One long-lived process requested from an {@link EnvironmentProcessLauncher}. */
+export interface EnvironmentProcessSpec {
+  /** Service name, for diagnostics. */
+  readonly name: string
+  /** Executable and arguments. */
+  readonly argv: readonly string[]
+}
+
+/** Live process started inside an environment. */
+export interface EnvironmentProcessHandle {
+  /** Settles when the process exits; rejects when the process cannot be observed. */
+  readonly done: Promise<EnvironmentProcessExit>
+  /** Begins the provider's termination procedure. Idempotent. */
+  terminate(): void
+  /**
+   * Wait until the process and its children are gone.
+   * @param signal - bounds the wait.
+   * @returns `true` once gone, `false` when `signal` aborted first.
+   */
+  waitForExit(signal?: AbortSignal): Promise<boolean>
+}
+
+/** Starts long-lived processes inside one environment through its own process service. */
+export interface EnvironmentProcessLauncher {
+  /**
+   * Start one process inside the environment.
+   * @param spec - service name and command.
+   * @returns the live process handle.
+   */
+  spawn(spec: EnvironmentProcessSpec): EnvironmentProcessHandle
+}
+
+/** Decision vocabulary of the restore approval waterfall; callers fail closed on anything but `'allowed-once'`. */
+export type EnvironmentApprovalOutcome = 'allowed-once' | 'rejected' | 'cancelled' | 'unavailable'
+
+/** Question put to the `environment/restore-approval` answerers before a snapshot restore. */
+export interface EnvironmentRestoreApprovalRequest {
+  /** Environment that would be restored. */
+  readonly environmentId: EnvironmentId
+  /** Principal that owns the environment. */
+  readonly owner: EnvironmentOwner
+  /** Snapshot that would replace the environment state. */
+  readonly snapshotId: EnvironmentSnapshotId
+  /** Label of that snapshot. */
+  readonly label: string
+  /** Actor requesting the restore. */
+  readonly actor: EnvironmentActor
+  /** Cancels the question; the outcome is then `'cancelled'`. */
+  readonly signal?: AbortSignal | undefined
+}
+
+/** Owner kinds that carry a budget account; session and human owners are charged under `global`. */
+export interface EnvironmentUsageOwner {
+  /** Budget account owner kind. */
+  readonly kind: 'resident' | 'project' | 'global'
+  /** Resident id, project id, or global name. */
+  readonly ref: string
+}
+
+/** Metered resources of one environment since its previous sample. */
+export interface EnvironmentUsageSample {
+  /** Account owner charged. */
+  readonly owner: EnvironmentUsageOwner
+  /** Environment that used the resources. */
+  readonly environmentId: EnvironmentId
+  /** Epoch milliseconds of the sample. */
+  readonly at: number
+  /** CPU seconds since the previous sample. */
+  readonly cpuSeconds: number
+  /** GPU seconds since the previous sample. */
+  readonly gpuSeconds: number
+  /** Disk in use at the sample instant, in MiB; absent when the provider cannot measure it. */
+  readonly diskMiB?: number | undefined
+}
+
+/** Lifecycle change of one environment, emitted as `environment/lifecycle`. */
+export type EnvironmentLifecycleEvent =
+  | (EnvironmentLifecycleBase & { readonly kind: 'suspended'; readonly reason: 'idle' | 'requested' })
+  | (EnvironmentLifecycleBase & { readonly kind: 'resumed'; readonly from: 'suspended' | 'stopped' })
+  | (EnvironmentLifecycleBase & { readonly kind: 'destroyed'; readonly reason: 'expired' | 'requested'; readonly keepVolumes: boolean })
+  | (EnvironmentLifecycleBase & {
+    readonly kind: 'snapshot-created'
+    readonly snapshotId: EnvironmentSnapshotId
+    readonly label: string
+    /** Set when the snapshot preceded a configured action class. */
+    readonly beforeAction?: SnapshotActionClass | undefined
+  })
+  | (EnvironmentLifecycleBase & { readonly kind: 'restored'; readonly snapshotId: EnvironmentSnapshotId; readonly label: string })
+  | (EnvironmentLifecycleBase & {
+    readonly kind: 'restore-refused'
+    readonly snapshotId: EnvironmentSnapshotId
+    readonly outcome: EnvironmentApprovalOutcome
+  })
+  | (EnvironmentLifecycleBase & { readonly kind: 'gui-started'; readonly services: readonly string[] })
+  | (EnvironmentLifecycleBase & { readonly kind: 'gui-stopped'; readonly reason: EnvironmentGuiStopReason })
+
+/** Fields shared by every {@link EnvironmentLifecycleEvent}. */
+export interface EnvironmentLifecycleBase {
+  /** Environment that changed. */
+  readonly environmentId: EnvironmentId
+  /** Principal that owns the environment. */
+  readonly owner: EnvironmentOwner
+  /** Epoch milliseconds of the change. */
+  readonly at: number
+}
+
+/** An {@link EnvironmentLifecycleEvent} without the fields the service adds when it emits. */
+export type EnvironmentLifecycleDetail = EnvironmentLifecycleEvent extends infer Event
+  ? Event extends EnvironmentLifecycleBase ? Omit<Event, keyof EnvironmentLifecycleBase> : never
+  : never

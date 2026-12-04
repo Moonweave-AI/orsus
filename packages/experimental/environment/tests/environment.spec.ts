@@ -905,6 +905,7 @@ describe('Environment Service (ctx.environments)', () => {
         'ENVIRONMENT_SNAPSHOT_NOT_FOUND',
       )
 
+      ctx.on('environment/restore-approval', () => Promise.resolve('allowed-once'))
       const restored = await ctx.environments.restore(env1.id, snap.id, ACTOR_HUMAN)
       expect(restored.revision).toBe(env1.revision + 1)
       expect(docker.calls.restore).toEqual([{ id: `docker:${env1.id}`, ref: snap.providerSnapshotRef }])
