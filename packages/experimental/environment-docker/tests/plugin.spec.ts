@@ -168,6 +168,31 @@ describe('docker provider through ctx.environments', () => {
     expect(engine.containers.get(`cantilune-${record.id}`)?.body).toMatchObject({ Env: ['HTTPS_PROXY=http://127.0.0.1:3128'] })
   })
 
+  it('keeps hydrated running containers alive when egress mounts asynchronously after environment-docker and re-attaches once ctx.egress arrives', async () => {
+    const firstEgress = recordingEgress()
+    ctx.provide('egress' as string, firstEgress.seam)
+    const spec = await ctx.environments.resolve({ provider: 'docker', network: { posture: 'strict' } })
+    const record = await ctx.environments.provision(spec, OWNER, ACTOR)
+    const firstLease = await ctx.environments.lease(record.id, HOLDER)
+    expect(firstLease.active).toBe(true)
+    await ctx.fiber.dispose()
+
+    // Simulate a Host restart where environment-docker loads before async environment-egress finishes apply().
+    ctx = new Context()
+    await mountMemoryStorageDomain(ctx, { media })
+    await mountEnvironments(ctx)
+    await mountDocker(ctx)
+    // Container was not erroneously stopped or bricked while waiting for ctx.egress.
+    const secondEgress = recordingEgress()
+    ctx.provide('egress' as string, secondEgress.seam)
+    await vi.waitFor(() => { expect(secondEgress.attaches).toHaveLength(1) })
+    const lease = await ctx.environments.lease(record.id, HOLDER)
+    expect(lease.active).toBe(true)
+    expect(engine.containers.get(`cantilune-${record.id}`)?.running).toBe(true)
+    await lease.release()
+    await clock.advance(IDLE_MINUTES * 60_000)
+  })
+
   it('prefers the egress option over the mounted service', async () => {
     const mounted = recordingEgress()
     const optioned = recordingEgress()

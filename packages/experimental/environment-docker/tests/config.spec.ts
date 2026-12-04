@@ -40,8 +40,9 @@ describe('docker provider configuration', () => {
     })
   })
 
-  it('falls back to the temporary directory without a runtime directory', () => {
+  it('falls back to the temporary directory (with uid when available) without a runtime directory', () => {
     expect(resolve({}, { ...HOST, runtimeDir: undefined }).socketRoot).toBe('/tmp/cantilune-environments')
+    expect(resolve({}, { ...HOST, runtimeDir: undefined, uid: 1000 }).socketRoot).toBe('/tmp/cantilune-environments-1000')
   })
 
   it('prefers explicit paths over Host facts and accepts both socket spellings', () => {

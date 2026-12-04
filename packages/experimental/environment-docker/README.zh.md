@@ -42,7 +42,7 @@ kind: "package-reference"
 | `socketPath` | `''` | Engine Unix 套接字。为空时在加载时读取 `DOCKER_HOST`（仅 `unix://`）；两者都未设置则插件加载失败。 |
 | `apiVersion` | `1.41` | Engine API 版本前缀，须为 `1.41` 或更新。探测会拒绝 API 更旧的 Engine。 |
 | `namePrefix` | `cantilune` | 容器、网络与卷名称的前缀，也是 `cantilune.prefix` 标签的值。 |
-| `socketRoot` | `''` | 存放每个环境一个辅助程序套接字目录的 Host 目录。为空时使用 `$XDG_RUNTIME_DIR` 或临时目录，并拼接 `cantilune-environments`。它必须仅所有者可访问。 |
+| `socketRoot` | `''` | 存放每个环境一个辅助程序套接字目录的 Host 目录。为空时使用 `$XDG_RUNTIME_DIR` 拼接 `cantilune-environments`，或临时目录拼接 `cantilune-environments-<uid>`。根目录与各环境目录都必须是由 Host 有效用户拥有的非符号链接目录，且根目录仅所有者可访问。 |
 | `user` | `1000:1000` | 容器的非 root 用户及可选的组；`0` 与 `root` 会被拒绝。 |
 | `workspacePath` | `/workspace` | 工作目录及上报的工作区路径。 |
 | `helperPath`、`helperIntegrityPath` | `/opt/cantilune/helper`、`/opt/cantilune/helper.sha256` | 镜像内的辅助程序及保存其 SHA-256 的文件。 |
@@ -86,13 +86,13 @@ const connection = lease.connection // { kind: 'remote-helper', transport: 'exec
 <details>
 <summary>实现内部机制——点击展开</summary>
 
-**隔离默认值。** 每个容器创建时都带有 `Privileged: false`、使用用户自定义内部网络而非宿主网络、`CapDrop: ['ALL']`、`no-new-privileges`、Engine 默认的 seccomp 与 AppArmor 配置（绝不使用 `unconfined`）、只读根文件系统、私有 IPC、init 进程、进程数上限，以及来自规格的内存（无 swap）与 CPU 限制。可写空间只有规格中的具名卷和配置的 tmpfs 挂载。挂载的 Host 路径是位于 `/run/cantilune-helper` 的每环境辅助程序套接字目录，以及仅在挂载出站接入时出站服务的每环境套接字目录；`socketRoot` 以 `0700` 模式创建，其他用户可打开时会被拒绝，每个环境目录对所有用户可写，使映射后的无 root 用户能创建套接字，同时经由根目录仍不可被他人访问。
+**隔离默认值。** 每个容器创建时都带有 `Privileged: false`、使用用户自定义内部网络而非宿主网络、`CapDrop: ['ALL']`、`no-new-privileges`、Engine 默认的 seccomp 与 AppArmor 配置（绝不使用 `unconfined`）、只读根文件系统、私有 IPC、init 进程、进程数上限，以及来自规格的内存（无 swap）与 CPU 限制。可写空间只有规格中的具名卷和配置的 tmpfs 挂载。挂载的 Host 路径是位于 `/run/cantilune-helper` 的每环境辅助程序套接字目录，以及仅在挂载出站接入时以只读方式挂载的出站服务每环境套接字目录；`socketRoot` 以 `0700` 模式创建并经 `lstat` 校验（非符号链接、归 Host 有效 UID 所有、其他用户不可访问），每个环境辅助目录同样在设为可写前校验为归 Host 有效 UID 所有的非符号链接目录，使映射后的无 root 用户能创建套接字，同时经由根目录仍不可被他人访问。
 
 **网络。** 每个环境拥有一个 `Internal` 桥接网络，因此容器没有默认路由，也没有外部 DNS。出站服务通过 `EgressSeam` 接入：创建或重建容器时，它收到网络名称与规格中的策略，返回要添加的环境变量、hosts 条目、挂载与中继，以及一个释放句柄。接入点取自 `createEnvironmentDockerPlugin` 的 `egress` 选项，否则取自已挂载 `@moonweaveai/dsh-experimental-environment-egress` 时的 `ctx.egress` 服务（每次接入时读取，因此与挂载顺序无关）。`network.posture` 不是 `disabled` 却没有接入点时，`create()` 与 `reconfigure()` 会在任何 Engine 对象变化之前以 `ENVIRONMENT_PROVIDER_UNAVAILABLE` 失败；容器绝不会在出站开放或缺失的情况下运行。接入失败（包括 `EGRESS_UPSTREAM_ERROR`）同样使创建失败。Host 与网桥上不存在任何出站监听器。
 
-**出站中继。** 出站服务只在每环境目录中的 Unix 套接字上监听，提供方把该目录作为目录绑定挂载。带出站接入的容器的 `Cmd` 为 `relayCommand` 加每个中继一个路由参数（`tcp:<port>=<socket>` 或 `dns:<port>=<socket>`），因此中继作为 init 进程之下的第一个进程运行，监听容器自己的 `127.0.0.1` 并转发到套接字；`HTTP_PROXY`、`HTTPS_PROXY`、`CANTILUNE_DNS_SERVER` 与网关 hosts 条目都指向该环回地址。中继是 `env-core` 镜像中的 `egress-relay.mjs`，该镜像没有 `socat`。套接字为 `0666`，位于仅 Host 用户可写的目录中，因此被映射为其他 uid 的无 root 容器用户可以连接但不能替换它们，每个容器也只会拿到自己的目录。
+**出站中继。** 出站服务只在每环境目录中的 Unix 套接字上监听，提供方以只读方式将该目录绑定挂载进容器。带出站接入的容器的 `Cmd` 为 `relayCommand` 加每个中继一个路由参数（`tcp:<port>=<socket>` 或 `dns:<port>=<socket>`），因此中继作为 init 进程之下的第一个进程运行，监听容器自己的 `127.0.0.1` 并转发到套接字；`HTTP_PROXY`、`HTTPS_PROXY`、`CANTILUNE_DNS_SERVER` 与网关 hosts 条目都指向该环回地址。中继是 `env-core` 镜像中的 `egress-relay.mjs`，该镜像没有 `socat`。由于绑定挂载为只读（`readOnly: true`），容器进程可以连接 `0666` 套接字，而即使容器与 Host UID 相同，内核也会拒绝 `unlink`、`symlink` 或 `rename`，每个容器也只会拿到自己的目录。
 
-**重启。** `hydrate()` 在后台为每个姿态不是 `disabled` 的已恢复环境重新接入出站服务；被挂载的目录在 Host 重启后依然存在，因此仍在运行的容器无需重建即可使用新的接入。已停止的容器只在其接入存在之后才启动，因为 Engine 在启动时才解析绑定挂载源。若接入失败，提供方会停止容器并保持停止，`connect()` 以带原因的 `ENVIRONMENT_PROVIDER_UNAVAILABLE` 失败；下一次 `start()` 会重试接入。`dispose()` 会等待未完成的重新接入后再释放出站接入。
+**重启。** 当出站接入点已挂载时，`hydrate()` 在后台为每个姿态不是 `disabled` 的已恢复环境重新接入出站服务；若 `ctx.egress` 尚未挂载（例如 `environment-egress` 仍在异步启动），则不会提前停止运行中的容器，并在 `ctx.egress` 挂载后自动接入（或在 `start()`/`connect()` 时惰性接入，仅在使用时出站确实缺席才以 `ENVIRONMENT_PROVIDER_UNAVAILABLE` 显式失败）。被挂载的目录在 Host 重启后依然存在，因此仍在运行的容器无需重建即可使用新的接入。已停止的容器只在其接入存在之后才启动，因为 Engine 在启动时才解析绑定挂载源。若已挂载的出站服务接入失败，提供方会停止容器并保持停止，`connect()` 以带原因的 `ENVIRONMENT_PROVIDER_UNAVAILABLE` 失败；下一次 `start()`（或恢复中的 `connect()`）会重试接入并恢复 `running`。`stop()`、`reconfigure()`、`remove()` 与 `dispose()` 都会中止并等待进行中的重新接入，并释放落到已移除或已释放实例上的接入。
 
 **名称与卷。** 容器、网络与卷的名称由环境 id 派生（`<prefix>-<id>`、`<prefix>-net-<id>`、`<prefix>-vol-<id>-<name>`），并带有 `cantilune.prefix` 与 `cantilune.environment` 标签，因此无需保存状态即可移除。卷只属于一个环境；以 `keepVolumes` 保留的卷以该名称留在 Engine 中。
 

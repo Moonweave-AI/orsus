@@ -23,6 +23,8 @@ export interface HostFacts {
   readonly runtimeDir: string | undefined
   /** Operating-system temporary directory. */
   readonly tmpDir: string
+  /** Effective POSIX user id of the Host process, or `undefined` on platforms without `process.geteuid`. */
+  readonly uid?: number | undefined
 }
 
 /** Validated settings of the provider; every field is explicit. */
