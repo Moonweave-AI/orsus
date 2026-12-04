@@ -1,6 +1,6 @@
 {
   "name": "@moonweaveai/dsh-experimental-environment",
-  "description": "Persistent, isolated agent environments, host provider, reference-counted leases, and host capacity limits",
+  "description": "Persistent, isolated agent environments, host provider, reference-counted leases, host capacity limits, and Agent binding",
   "version": "0.2.1-rc.2",
   "publishConfig": {
     "access": "public"
@@ -23,7 +23,11 @@
       "default": "./lib/types/types.js"
     },
     "./src/*": "./src/*",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./binding": {
+      "types": "./lib/types/binding.d.ts",
+      "default": "./lib/types/binding.js"
+    }
   },
   "files": [
     "lib/index.js",
@@ -41,13 +45,18 @@
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-agent": "workspace:*",
+    "@moonweaveai/dsh-commands": "workspace:*",
     "@moonweaveai/dsh-experimental-budget": "workspace:*",
+    "@moonweaveai/dsh-experimental-resident": "workspace:*",
     "@moonweaveai/dsh-fs": "workspace:*",
     "@moonweaveai/dsh-llm": "workspace:*",
     "@moonweaveai/dsh-remote-helper": "workspace:*",
     "@moonweaveai/dsh-sandbox": "workspace:*",
+    "@moonweaveai/dsh-session": "workspace:*",
     "@moonweaveai/dsh-storage-domain": "workspace:*",
-    "@moonweaveai/dsh-subprocess": "workspace:*"
+    "@moonweaveai/dsh-subprocess": "workspace:*",
+    "@moonweaveai/dsh-system-prompt": "workspace:*"
   },
   "peerDependenciesMeta": {
     "@moonweaveai/dsh-experimental-budget": {
@@ -61,18 +70,26 @@
     },
     "@moonweaveai/dsh-subprocess": {
       "optional": true
+    },
+    "@moonweaveai/dsh-commands": {
+      "optional": true
     }
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-agent": "workspace:*",
     "@moonweaveai/dsh-agent-loop-testkit": "workspace:*",
+    "@moonweaveai/dsh-commands": "workspace:*",
     "@moonweaveai/dsh-experimental-budget": "workspace:*",
+    "@moonweaveai/dsh-experimental-resident": "workspace:*",
     "@moonweaveai/dsh-fs": "workspace:*",
     "@moonweaveai/dsh-llm": "workspace:*",
     "@moonweaveai/dsh-remote-helper": "workspace:*",
     "@moonweaveai/dsh-sandbox": "workspace:*",
+    "@moonweaveai/dsh-session": "workspace:*",
     "@moonweaveai/dsh-storage-domain": "workspace:*",
     "@moonweaveai/dsh-subprocess": "workspace:*",
+    "@moonweaveai/dsh-system-prompt": "workspace:*",
     "tsdown": "^0.15.0",
     "typescript": "^5.8.2"
   }

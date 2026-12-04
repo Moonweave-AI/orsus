@@ -64,6 +64,7 @@ profile 必须已含 `@moonweaveai/dsh-base` 和 `@moonweaveai/dsh-web-app`，�
 | `org`、`workforce` | [`org`](../org/README.zh.md)、[`workforce`](../workforce/README.zh.md) | 圈子与角色；基于已存生命周期记录的准入、凭据授权和访问撤销。 |
 | `duty` | [`duty`](../duty/README.zh.md) | 常驻 agent 的事件准入。每 60 分钟一次心跳，所有常驻 agent 每天最多 100 次激活，每个常驻 agent 最多 2 个打开的线程，14 天仅摘要。 |
 | `objectives` | [`objectives`](../objectives/README.zh.md) | 共享目标。 |
+| `environment`、`environment-binding` | [`environment`](../environment/README.zh.md) | 智能体环境，并为每个智能体默认绑定 `host` 环境，同时记录 `environment/bound` 事件。常驻 agent 通过章程选择 `own` 或 `project` 环境。 |
 | `automations` | [`automations`](../automations/README.zh.md) | 不允许任何 HTTP 主机的规则。 |
 | `budget`、`agent-bus`、`space-chat` | [`budget`](../budget/README.zh.md)、[`agent-bus`](../agent-bus/README.zh.md)、[`space-chat`](../space-chat/README.zh.md) | 花费账本与熔断并为现有常驻 agent 补建账户（章程未设上限时每天 5 美元）、有界的常驻 agent 消息（6 跳，每对每小时 30 条）以及 Space 频道。 |
 | `watchdog` | [`watchdog`](../watchdog/README.zh.md) | 独立监视器的 Host 侧；没有 `DSH_WATCHDOG_TOKEN` 时关闭。 |

@@ -58,6 +58,7 @@
     "@moonweaveai/dsh-experimental-client-ui-work": "workspace:*",
     "@moonweaveai/dsh-experimental-client-workspace-store": "workspace:*",
     "@moonweaveai/dsh-experimental-duty": "workspace:*",
+    "@moonweaveai/dsh-experimental-environment": "workspace:*",
     "@moonweaveai/dsh-experimental-human-inbox": "workspace:*",
     "@moonweaveai/dsh-experimental-memory-sqlite": "workspace:*",
     "@moonweaveai/dsh-experimental-objectives": "workspace:*",

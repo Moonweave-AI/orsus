@@ -92,7 +92,7 @@ export interface EnvironmentRequest {
   /** Egress network policy reference; defaults from plugin config (`'disabled'` for `'host'`). */
   readonly network?: EgressPolicyRef | undefined
   /** Resource overrides; absent fields receive configured defaults. */
-  readonly resources?: Partial<EnvironmentResources> | undefined
+  readonly resources?: { readonly [K in keyof EnvironmentResources]?: EnvironmentResources[K] | undefined } | undefined
   /** Idle suspend timeout override in minutes; defaults to `config.idleSuspendMinutes`. */
   readonly idleSuspendMinutes?: number | undefined
   /** Idle destroy window override in days; defaults to `config.destroyAfterDays`. */
@@ -496,3 +496,5 @@ export interface EnvironmentLifecycleBase {
 export type EnvironmentLifecycleDetail = EnvironmentLifecycleEvent extends infer Event
   ? Event extends EnvironmentLifecycleBase ? Omit<Event, keyof EnvironmentLifecycleBase> : never
   : never
+
+export type * from './binding-types.ts'

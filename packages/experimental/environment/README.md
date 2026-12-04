@@ -90,6 +90,10 @@ The plugin requires `storageDomain`. Unknown keys, duplicate or blank provider n
 | `stats(id, signal?)` | Reads point-in-time CPU, memory, disk, and GPU usage from the owning provider. |
 | `registerProvider(provider)` / `listProviders()` | Registers an `EnvironmentProvider` under its `kind` (returning an idempotent disposer) or lists registered kinds. |
 
+### Binding an Agent
+
+The `environment-binding` row (`@moonweaveai/dsh-experimental-environment/binding`) provides `ctx.environmentBindings`. Its `mode` is `own`, `project`, `host` (default), `ephemeral`, or `none`. Each Agent without an explicit binding is leased an environment at creation and logs `environment/bound`. `host` shares one record for the Host world, `project` shares one per project, `own` belongs to the resident (or Session), and `ephemeral` belongs to the Session. Subagents inherit the parent's environment, and forks keep it. `/environment` shows the binding, binds `own`, `project`, `host`, or `ephemeral`, or releases it; a change made while a turn runs applies at the next turn boundary and logs `environment/changed`. A binding declared by a resident charter cannot be changed by the command. The row listens to the `resident/charter-attach` event of `dsh-experimental-resident`, which a resident thread emits when it opens its Agent: it applies the charter `environment` section, claims it, and rebinds at the next turn boundary after a charter amendment. The package depends on `dsh-experimental-resident` for the section type (`CharterEnvironment`); resident does not depend on this package.
+
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
@@ -130,15 +134,15 @@ The plugin requires `storageDomain`. Unknown keys, duplicate or blank provider n
 
 #### What the model sees
 
-The `ctx.environments` service layer registers no prompt text or tool schemas directly. Downstream binding plugins and model tools project environment facts through logged Session events and tool results.
+The `ctx.environments` service layer registers no prompt text or tool schemas directly. The `environment-binding` row adds the runtime-context section `environment:facts`: environment id, provider, isolation, operating system, workspace, image, display, and network egress counts, rebuilt from the logged `environment/bound` event.
 
 #### Token effect
 
-Zero direct token effect. Service operations manage durable records, provider instances, and connections without appending model messages.
+The service has no direct token effect. The binding row adds three short lines to the runtime context of a bound Agent.
 
 #### KV Cache effect
 
-This package appends or modifies no model-visible messages, so an existing prompt prefix stays reusable.
+The facts live in the runtime-context snapshot, after the cached prefix, so a binding change does not invalidate it.
 
 ## Known Limitations and Deferred Work
 
@@ -148,7 +152,11 @@ This package appends or modifies no model-visible messages, so an existing promp
 - **Concrete providers lack snapshots.** `environment-docker`, `environment-apple-container`, and `environment-ssh` do not implement the optional `snapshot()` and `restore()` provider operations, so those calls fail with `ENVIRONMENT_UNSUPPORTED_OPERATION` outside the test fake.
 - **No launcher resolver is mounted yet.** `ensureGui()` needs a registered process launcher resolver; the host-side `remote-helper` mount owns it.
 - **Metering loses the tail on exit.** Usage since the last sample is not recorded when the process stops without a suspend or destroy.
-- **No preset binding or model tool yet.** Agent realm mounting (`environment-binding`), Session events (`environment/bound`, `environment/changed`), and the `environment` model tool ship in follow-up work packages.
+- **No automatic destroy sweeper yet.** `destroyAfterDays` and `guiIdleStopMinutes` are validated and persisted on each environment record; background destroy sweeping and lazy GUI display stop timers belong to the lifecycle controller work package.
+- **Per-Agent provider mounting is not in the `environment-binding` row.** The row registers the leased connection on `ctx.remoteHelper` under `environment:<agentId>` and leaves provider rows (shell, fs, terminal) to deployment composition. Isolating those providers per Agent needs the isolate group in `agent-preset-registry`, which is scheduled as a follow-up package.
+- **Ephemeral destruction belongs to Session end.** `ephemeral` mode provisions a Session-owned environment; destroying it when the Session ends ships with the Session lifecycle work package (S1-9), so the record remains until then.
+- **No Host action for the settings section yet.** The Agents settings section sends `setAgentEnvironment`; the Host handler that applies it to a resident charter is not part of this package.
+- **No `environment` model tool yet.** The model reads environment facts from the runtime context and changes them through `/environment`.
 - **Host provider does not support snapshots.** Calling `snapshot()` or `restore()` on a `host` environment fails with `ENVIRONMENT_UNSUPPORTED_OPERATION`.
 
 <a id="dev-note"></a>

@@ -29,6 +29,8 @@ kind: "package-reference"
 
 `capabilities.pluginPermissions` 为每个所选插件 id 保存 `read`、`ask` 或 `write`：id 是 `plugins` 中的模块名，或对应 `mcpServers` 中名称的 `mcp:<server>`。没有条目的所选 id 为 `read`；`resolvePluginPermissions` 返回完整映射。指向未选 id 的键或其他级别以 `ResidentInputInvalid` 拒绝，含有它们的已存数据会让加载失败。修改该映射即修改受保护字段 `capabilities`。本包保存这些级别，不按工具调用执行它们。
 
+章程的可选 `environment` 分区（`mode` 为 `own`、`project`、`host` 或 `ephemeral`，另有含提供方、镜像、资源、出站与空闲限制的请求）选择常驻 agent 的环境。普通线程在打开 Agent 时发出 `resident/charter-attach` 事件（`@mode serial`；监听器收到 Agent、章程与驻留者读取器、`claim()` 与 `onDispose()`）。`dsh-experimental-environment` 的 `environment-binding` 行监听该事件，绑定该分区并记录 `environment/bound`；修改该分区会在下一个回合边界重新绑定。章程含 `environment` 分区而没有监听器调用 `claim()` 时，线程启动失败。分区类型（`CharterEnvironment`）归 resident 所有，resident 不依赖环境包。该字段受保护，变更需要审批。没有该分区的章程不使用 `environment-binding` 的默认绑定。
+
 `capabilities.skills` 是该常驻 agent 可加载的技能列表，空列表不放行任何技能。唯一例外是 `pluginPermissions` 列出 `@moonweaveai/dsh-tool-skill` 的章程：此时空列表放行该 Agent 可见的全部技能。
 
 章程的 `role` 是可选的。`resident:identity` 渲染首个对该常驻 agent 作答的 `registerRoleTitles` 来源所返回的角色名，否则渲染章程的 `role`：一个角色为 `Role: "<title>"`，零个或多个为 `Roles: [...]`。
@@ -158,7 +160,7 @@ Duty 通过受限 Agent 打开每日分流 Session。其工具掩码覆盖继承
 <details>
 <summary>实现细节——点击展开</summary>
 
-`resident` 领域将常驻 Agent、章程修订、Session 线程绑定和待处理的遗忘请求存放在同一存储单元中。从第 1 版开始的原子迁移将原有章程修订标记为已生效，保留原键、审批、时间戳、线程绑定和遗忘请求。第 1 至 3 版升级到第 4 版时，会把 `probation` 与 `dormant` 常驻 agent 改为 `active`，有准入冻结或离职冻结的除外。冻结表保持不变；从第 2、3 版升级时章程修订也保持不变。参见[升级指南](../../../docs/upgrade-guide/v0.2.1-rc.2/resident-agent-model/guide.zh.md)。章程修改在一个事务中写入修订并更新常驻 Agent 记录。
+`resident` 领域将常驻 Agent、章程修订、Session 线程绑定和待处理的遗忘请求存放在同一存储单元中。从第 1 版开始的原子迁移将原有章程修订标记为已生效，保留原键、审批、时间戳、线程绑定和遗忘请求。第 1 至 3 版升级到第 4 版时，会把 `probation` 与 `dormant` 常驻 agent 改为 `active`，有准入冻结或离职冻结的除外。冻结表保持不变；从第 2、3 版升级时章程修订也保持不变。第 5 版增加可选的章程 `environment` 分区，数据无变更。参见[升级指南](../../../docs/upgrade-guide/v0.2.1-rc.2/resident-agent-model/guide.zh.md)。章程修改在一个事务中写入修订并更新常驻 Agent 记录。
 
 独立的 `commitment` 存储域保存已授权的承诺，包括成员引用、截止时间和对应的 Session 事件。提升候选时，账本在同一事务内写入承诺和提取标识与候选序号的映射。片段提取仅保存候选。
 

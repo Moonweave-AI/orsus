@@ -111,7 +111,36 @@ export const agentCapabilityConfigSchema = z.strictObject({
   }
 })
 
+const environmentRequestSchema = z.strictObject({
+  provider: z.string().min(1).optional(),
+  providers: z.array(z.string().min(1)).optional(),
+  profile: z.enum(['isolated', 'session']).optional(),
+  image: z.string().min(1).optional(),
+  volumes: z.array(z.strictObject({ name: z.string().min(1), mountPath: z.string().min(1), readOnly: z.boolean() })).optional(),
+  network: z.strictObject({
+    posture: z.enum(['balanced', 'strict', 'disabled']),
+    policyId: z.string().min(1).optional(),
+    allow: z.array(z.string().min(1)).optional(),
+    deny: z.array(z.string().min(1)).optional(),
+  }).optional(),
+  resources: z.strictObject({
+    cpus: z.number().positive().optional(),
+    memoryMiB: z.number().int().positive().optional(),
+    gpus: z.number().int().min(0).optional(),
+  }).optional(),
+  idleSuspendMinutes: z.number().int().min(1).optional(),
+  destroyAfterDays: z.number().int().min(1).optional(),
+  guiIdleStopMinutes: z.number().int().min(1).optional(),
+})
+
+/** Stored charter `environment` section. */
+export const environmentSectionSchema = z.strictObject({
+  mode: z.enum(['own', 'project', 'host', 'ephemeral']),
+  request: environmentRequestSchema.optional(),
+})
+
 const charterFields = z.strictObject({
+  environment: environmentSectionSchema.optional(),
   capabilities: agentCapabilityConfigSchema.optional(),
   role: roleRef.optional(),
   purpose: z.string(),
@@ -239,7 +268,7 @@ export function charterRevisionKey(id: ResidentId, revision: number): string {
  */
 export const residentDomainSpec = defineDomain({
   name: 'resident',
-  version: 4,
+  version: 5,
   tables: {
     residents: domainTable<ResidentId, ResidentRecord>(residentRecordSchema),
     admission_freezes: domainTable<ResidentId, string>(z.string().min(1)),

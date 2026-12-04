@@ -143,6 +143,17 @@
     - id: objectives
       name: '@moonweaveai/dsh-experimental-objectives'
 
+    # Agent environments. Residents bind through their charter `environment` section; work Sessions
+    # and Agents without one bind to the Host environment. Isolated providers join by installing
+    # their own package rows; the Host never substitutes for an isolated provider that is missing.
+    - id: environment
+      name: '@moonweaveai/dsh-experimental-environment'
+
+    - id: environment-binding
+      name: '@moonweaveai/dsh-experimental-environment/binding'
+      config:
+        mode: host
+
     - id: preset-automation-rule
       name: '@moonweaveai/dsh-agent-preset'
       config:

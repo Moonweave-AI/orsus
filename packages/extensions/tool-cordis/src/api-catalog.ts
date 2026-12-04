@@ -2386,6 +2386,37 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'environmentBindings',
+    summary: 'Service that binds Agents to environments; mounted by the `environment-binding` preset row.',
+    description: 'Service that binds Agents to environments; mounted by the `environment-binding` preset row.',
+    methods: [
+      {
+        signature: 'current(agent: Agent): EnvironmentBinding | undefined',
+        description: 'Read the live binding of an Agent.',
+        parameters: [{ name: 'agent', description: 'the Agent to inspect.' }],
+        returns: 'its binding, or undefined when it runs in its ordinary Host world.',
+      },
+      {
+        signature: 'decline(agent: Agent): void',
+        description: 'Keep an Agent out of the default binding, for Agents whose owner binds them or leaves them in the Host world.',
+        parameters: [{ name: 'agent', description: 'the Agent to exempt.' }],
+      },
+      {
+        signature: 'async bind(agent: Agent, section: EnvironmentBindingSection, options: EnvironmentBindOptions): Promise<EnvironmentBinding>',
+        description: 'Lease an environment for an Agent and log `environment/bound`.',
+        parameters: [{ name: 'agent', description: 'the Agent to bind; it must not be bound already.' }, { name: 'section', description: 'mode and request overrides.' }, { name: 'options', description: 'source and owner hints.' }],
+        returns: 'the live binding.',
+        throws: ['EnvironmentError `ENVIRONMENT_INVALID_STATE` when the Agent is bound, or any `resolve`, `provision`, or `lease` failure; nothing is logged then.'],
+      },
+      {
+        signature: 'async rebind( agent: Agent, section: EnvironmentBindingSection | undefined, options: EnvironmentBindOptions, reason: EnvironmentChangeReason, ): Promise<\'applied\' | \'queued\'>',
+        description: 'Change an Agent\'s binding at its next turn boundary, or immediately when the Agent is idle.',
+        parameters: [{ name: 'agent', description: 'the bound Agent.' }, { name: 'section', description: 'the new binding, or undefined to release the Agent to its Host world.' }, { name: 'options', description: 'source and owner hints of the new binding.' }, { name: 'reason', description: 'why the binding changes.' }],
+        returns: '`applied` once `environment/changed` is logged, or `queued` when a turn is running.',
+      },
+    ],
+  },
+  {
     key: 'environmentImages',
     summary: 'Read API over the validated catalog that environment providers consume.',
     description: 'Read API over the validated catalog that environment providers consume.',
@@ -11968,6 +11999,22 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [{ name: 'event', description: 'structured egress audit record.' }],
   },
   {
+    name: 'environment/bound',
+    mode: 'emit',
+    signature: '\'environment/bound\'(sessionId: SessionId, data: EnvironmentBoundData): void',
+    summary: 'A Session committed `environment/bound` to its durable log.',
+    description: 'A Session committed `environment/bound` to its durable log.',
+    parameters: [{ name: 'sessionId', description: 'the Session that was bound.' }, { name: 'data', description: 'the logged environment facts.' }],
+  },
+  {
+    name: 'environment/changed',
+    mode: 'emit',
+    signature: '\'environment/changed\'(sessionId: SessionId, data: EnvironmentChangedData): void',
+    summary: 'A Session committed `environment/changed` to its durable log.',
+    description: 'A Session committed `environment/changed` to its durable log.',
+    parameters: [{ name: 'sessionId', description: 'the Session whose binding changed.' }, { name: 'data', description: 'the logged change.' }],
+  },
+  {
     name: 'environment/lifecycle',
     mode: 'emit',
     signature: '\'environment/lifecycle\'(event: EnvironmentLifecycleEvent): void',
@@ -12118,6 +12165,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     summary: 'The configured index sources changed.',
     description: 'The configured index sources changed.',
     parameters: [],
+  },
+  {
+    name: 'resident/charter-attach',
+    mode: 'serial',
+    signature: '\'resident/charter-attach\'(attachment: ResidentCharterAttachment): undefined | Promise<undefined>',
+    summary: 'A resident Agent thread starts.',
+    description: 'A resident Agent thread starts. Listeners apply the charter sections they own and may follow later amendments. A rejected listener fails the thread start.',
+    parameters: [{ name: 'attachment', description: 'Agent, resident, and charter readers of the thread.' }],
   },
   {
     name: 'schedule/changed',
@@ -13437,11 +13492,27 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'Charter',
-    declaration: 'export interface Charter {\n    readonly capabilities?: AgentCapabilityConfig | undefined;\n    readonly residentId: ResidentId;\n    readonly revision: number;\n    readonly role?: RoleRef | undefined;\n    readonly purpose: string;\n    readonly domains: readonly ScopeRef[];\n    readonly accountabilities: readonly string[];\n    readonly duties: readonly DutySpec[];\n    readonly autonomy: Readonly<Record<ActionClass, AutonomyLevel>>;\n    readonly budget: BudgetPolicy;\n    readonly scopes: readonly ScopeGrant[];\n    readonly escalation: readonly MemberRef[];\n    readonly quietHours: readonly CronWindow[];\n    readonly presetId: PresetId;\n    readonly personaPage: PageRef;\n    readonly kpis: readonly KpiBinding[];\n}',
+    declaration: 'export interface Charter {\n    readonly capabilities?: AgentCapabilityConfig | undefined;\n    readonly residentId: ResidentId;\n    readonly revision: number;\n    readonly role?: RoleRef | undefined;\n    readonly purpose: string;\n    readonly domains: readonly ScopeRef[];\n    readonly accountabilities: readonly string[];\n    readonly duties: readonly DutySpec[];\n    readonly autonomy: Readonly<Record<ActionClass, AutonomyLevel>>;\n    readonly budget: BudgetPolicy;\n    readonly scopes: readonly ScopeGrant[];\n    readonly escalation: readonly MemberRef[];\n    readonly quietHours: readonly CronWindow[];\n    readonly presetId: PresetId;\n    readonly personaPage: PageRef;\n    readonly kpis: readonly KpiBinding[];\n    readonly environment?: CharterEnvironment | undefined;\n}',
   },
   {
     name: 'CharterDraft',
     declaration: 'export type CharterDraft = Omit<Charter, \'residentId\' | \'revision\'>;',
+  },
+  {
+    name: 'CharterEnvironment',
+    declaration: 'export interface CharterEnvironment {\n    readonly mode: CharterEnvironmentMode;\n    readonly request?: CharterEnvironmentRequest | undefined;\n}',
+  },
+  {
+    name: 'CharterEnvironmentMode',
+    declaration: 'export type CharterEnvironmentMode = \'own\' | \'project\' | \'host\' | \'ephemeral\';',
+  },
+  {
+    name: 'CharterEnvironmentNetwork',
+    declaration: 'export interface CharterEnvironmentNetwork {\n    readonly posture: \'balanced\' | \'strict\' | \'disabled\';\n    readonly policyId?: string | undefined;\n    readonly allow?: readonly string[] | undefined;\n    readonly deny?: readonly string[] | undefined;\n}',
+  },
+  {
+    name: 'CharterEnvironmentRequest',
+    declaration: 'export interface CharterEnvironmentRequest {\n    readonly provider?: string | undefined;\n    readonly providers?: readonly string[] | undefined;\n    readonly profile?: \'isolated\' | \'session\' | undefined;\n    readonly image?: string | undefined;\n    readonly volumes?: readonly {\n        readonly name: string;\n        readonly mountPath: string;\n        readonly readOnly: boolean;\n    }[] | undefined;\n    readonly network?: CharterEnvironmentNetwork | undefined;\n    readonly resources?: {\n        readonly cpus?: number | undefined;\n        readonly memoryMiB?: number | undefined;\n        readonly gpus?: number | undefined;\n    } | undefined;\n    readonly idleSuspendMinutes?: number | undefined;\n    readonly destroyAfterDays?: number | undefined;\n    readonly guiIdleStopMinutes?: number | undefined;\n}',
   },
   {
     name: 'CharterPatch',
@@ -14712,12 +14783,56 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type EnvironmentApprovalOutcome = \'allowed-once\' | \'rejected\' | \'cancelled\' | \'unavailable\';',
   },
   {
+    name: 'EnvironmentBinding',
+    declaration: 'export interface EnvironmentBinding {\n    readonly data: EnvironmentBoundData;\n    readonly lease: EnvironmentLease;\n    readonly section: EnvironmentBindingSection;\n    readonly residentId: string | undefined;\n}',
+  },
+  {
+    name: 'EnvironmentBindingMode',
+    declaration: 'export type EnvironmentBindingMode = (typeof ENVIRONMENT_BINDING_MODES)[number];',
+  },
+  {
+    name: 'EnvironmentBindingSection',
+    declaration: 'export type EnvironmentBindingSection = CharterEnvironment;',
+  },
+  {
+    name: 'EnvironmentBindingSource',
+    declaration: 'export type EnvironmentBindingSource = \'charter\' | \'command\' | \'default\' | \'inherited\' | \'fork\';',
+  },
+  {
+    name: 'EnvironmentBindOptions',
+    declaration: 'export interface EnvironmentBindOptions {\n    readonly source: EnvironmentBindingSource;\n    readonly residentId?: string | undefined;\n    readonly projectId?: string | undefined;\n    readonly owner?: EnvironmentOwner | undefined;\n}',
+  },
+  {
+    name: 'EnvironmentBoundData',
+    declaration: 'export interface EnvironmentBoundData extends EnvironmentFacts {\n    readonly mode: EnvironmentBindingMode;\n    readonly source: EnvironmentBindingSource;\n    readonly owner: EnvironmentOwner;\n}',
+  },
+  {
     name: 'EnvironmentCapacityStatus',
     declaration: 'export interface EnvironmentCapacityStatus {\n    readonly running: number;\n    readonly maxRunning: number;\n    readonly reservedMemoryMiB: number;\n    readonly maxTotalMemoryMiB: number;\n}',
   },
   {
+    name: 'EnvironmentChangedData',
+    declaration: 'export interface EnvironmentChangedData {\n    readonly reason: EnvironmentChangeReason;\n    readonly previous: EnvironmentBoundData;\n    readonly current?: EnvironmentBoundData | undefined;\n}',
+  },
+  {
+    name: 'EnvironmentChangeReason',
+    declaration: 'export type EnvironmentChangeReason = \'command\' | \'charter\' | \'released\';',
+  },
+  {
     name: 'EnvironmentDestroyOptions',
     declaration: 'export interface EnvironmentDestroyOptions {\n    readonly keepVolumes: boolean;\n}',
+  },
+  {
+    name: 'EnvironmentDisplay',
+    declaration: 'export type EnvironmentDisplay = \'available\' | \'unavailable\';',
+  },
+  {
+    name: 'EnvironmentEgressSummary',
+    declaration: 'export interface EnvironmentEgressSummary {\n    readonly posture: \'balanced\' | \'strict\' | \'disabled\';\n    readonly allow: number;\n    readonly deny: number;\n}',
+  },
+  {
+    name: 'EnvironmentFacts',
+    declaration: 'export interface EnvironmentFacts {\n    readonly environmentId: EnvironmentId;\n    readonly provider: string;\n    readonly isolation: EnvironmentIsolation;\n    readonly image: string;\n    readonly os: string;\n    readonly workspacePath: string;\n    readonly display: EnvironmentDisplay;\n    readonly egress: EnvironmentEgressSummary;\n}',
   },
   {
     name: 'EnvironmentFilter',
@@ -14817,7 +14932,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'EnvironmentRequest',
-    declaration: 'export interface EnvironmentRequest {\n    readonly provider?: EnvironmentProviderKind | undefined;\n    readonly providers?: readonly EnvironmentProviderKind[] | undefined;\n    readonly profile?: EnvironmentRequestProfile | undefined;\n    readonly image?: string | ImageRef | undefined;\n    readonly volumes?: readonly EnvironmentVolumeSpec[] | undefined;\n    readonly network?: EgressPolicyRef | undefined;\n    readonly resources?: Partial<EnvironmentResources> | undefined;\n    readonly idleSuspendMinutes?: number | undefined;\n    readonly destroyAfterDays?: number | undefined;\n    readonly guiIdleStopMinutes?: number | undefined;\n}',
+    declaration: 'export interface EnvironmentRequest {\n    readonly provider?: EnvironmentProviderKind | undefined;\n    readonly providers?: readonly EnvironmentProviderKind[] | undefined;\n    readonly profile?: EnvironmentRequestProfile | undefined;\n    readonly image?: string | ImageRef | undefined;\n    readonly volumes?: readonly EnvironmentVolumeSpec[] | undefined;\n    readonly network?: EgressPolicyRef | undefined;\n    readonly resources?: {\n        readonly [K in keyof EnvironmentResources]?: EnvironmentResources[K] | undefined;\n    } | undefined;\n    readonly idleSuspendMinutes?: number | undefined;\n    readonly destroyAfterDays?: number | undefined;\n    readonly guiIdleStopMinutes?: number | undefined;\n}',
   },
   {
     name: 'EnvironmentRequestProfile',
@@ -17906,6 +18021,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ResidentChangeListener',
     declaration: 'export type ResidentChangeListener = (change: ResidentChange) => void | Promise<void>;',
+  },
+  {
+    name: 'ResidentCharterAttachment',
+    declaration: 'export interface ResidentCharterAttachment {\n    readonly ctx: Context;\n    readonly agent: Agent;\n    readonly residentId: ResidentId;\n    readonly charter: () => Charter;\n    readonly resident: (id: ResidentId) => ResidentView | undefined;\n    readonly attached: () => boolean;\n    readonly claim: () => void;\n    readonly onDispose: (dispose: () => void) => void;\n}',
   },
   {
     name: 'ResidentIdentityFields',

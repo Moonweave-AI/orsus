@@ -1,0 +1,5 @@
+- insert:
+    - id: environment-binding-fixture
+      name: '../../../packages/experimental/environment/tests/binding-snapshot.fixture.ts'
+      config:
+        mode: own

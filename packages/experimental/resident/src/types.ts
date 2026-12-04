@@ -248,6 +248,60 @@ export function resolvePluginPermissions(config: AgentCapabilityConfig): Readonl
   }))
 }
 
+/** How a resident's Agent obtains its environment; the environment plugin gives each mode its meaning. */
+export type CharterEnvironmentMode = 'own' | 'project' | 'host' | 'ephemeral'
+
+/** Egress network policy of a {@link CharterEnvironmentRequest}. */
+export interface CharterEnvironmentNetwork {
+  /** Base egress posture. */
+  readonly posture: 'balanced' | 'strict' | 'disabled'
+  /** Optional policy identifier managed by `ctx.egress`. */
+  readonly policyId?: string | undefined
+  /** Additional explicitly allowed domains. */
+  readonly allow?: readonly string[] | undefined
+  /** Explicitly denied domains. */
+  readonly deny?: readonly string[] | undefined
+}
+
+/** Request overrides stored in a charter `environment` section; fields it omits are filled when the environment is resolved. */
+export interface CharterEnvironmentRequest {
+  /** Explicit single provider kind; mutually exclusive with `providers`. */
+  readonly provider?: string | undefined
+  /** Explicit preference-ordered provider list; mutually exclusive with `provider`. */
+  readonly providers?: readonly string[] | undefined
+  /** Role profile used when neither `provider` nor `providers` is set. */
+  readonly profile?: 'isolated' | 'session' | undefined
+  /** Digest-pinned OCI image reference. */
+  readonly image?: string | undefined
+  /** Volume mounts to attach. */
+  readonly volumes?: readonly { readonly name: string; readonly mountPath: string; readonly readOnly: boolean }[] | undefined
+  /** Egress network policy. */
+  readonly network?: CharterEnvironmentNetwork | undefined
+  /** Resource overrides. */
+  readonly resources?: {
+    readonly cpus?: number | undefined
+    readonly memoryMiB?: number | undefined
+    readonly gpus?: number | undefined
+  } | undefined
+  /** Idle suspend timeout override in minutes. */
+  readonly idleSuspendMinutes?: number | undefined
+  /** Idle destroy window override in days. */
+  readonly destroyAfterDays?: number | undefined
+  /** GUI idle stop timeout override in minutes. */
+  readonly guiIdleStopMinutes?: number | undefined
+}
+
+/**
+ * The `environment` section of a {@link Charter}.
+ * `provider` and `providers` are ignored in `host` mode, which always selects the `host` provider.
+ */
+export interface CharterEnvironment {
+  /** How the Agent obtains its environment. */
+  readonly mode: CharterEnvironmentMode
+  /** Request overrides: provider, image, resources, network policy, and lifecycle timers. */
+  readonly request?: CharterEnvironmentRequest | undefined
+}
+
 /** Definition of what a resident is, may do, and answers for. One revision of it is current at a time. */
 export interface Charter {
   readonly capabilities?: AgentCapabilityConfig | undefined
@@ -268,6 +322,11 @@ export interface Charter {
   readonly presetId: PresetId
   readonly personaPage: PageRef
   readonly kpis: readonly KpiBinding[]
+  /**
+   * Environment the resident's tools run in. Absent keeps the resident in the Host world. A change is a protected
+   * amendment: host mode, wider egress, GPUs, and host mounts need a human approval.
+   */
+  readonly environment?: CharterEnvironment | undefined
 }
 
 /** Charter content supplied by a caller; the registry assigns the resident id and the revision. */

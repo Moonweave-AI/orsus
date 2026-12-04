@@ -48,7 +48,22 @@
       "path": "../../subprocess/subprocess"
     },
     {
+      "path": "../../core/agent"
+    },
+    {
+      "path": "../../core/session"
+    },
+    {
+      "path": "../../core/system-prompt"
+    },
+    {
+      "path": "../../interaction/commands"
+    },
+    {
       "path": "../budget"
+    },
+    {
+      "path": "../resident"
     }
   ]
 }

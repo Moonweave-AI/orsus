@@ -848,6 +848,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Owns environment records, leases, the capacity queue and the built-in same-world host provider; isolated and remote providers such as environment-apple-container, environment-docker and environment-ssh register through ctx.environments.',
   },
   {
+    key: 'environmentBindings',
+    pkg: 'environment',
+    title: 'Agent environment binding',
+    mode: 'core',
+    note: 'Owns binding Agents and residents to environments, the environment/bound and environment/changed Session events, and resident charter environment sections claimed through resident/charter-attach.',
+  },
+  {
     key: 'environmentImages',
     pkg: 'environment-images',
     title: 'Environment image catalog',

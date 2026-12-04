@@ -51,6 +51,13 @@ function evaluate(value: unknown, env: Env): unknown {
 }
 
 describe('organization system profile bundle', () => {
+  it('mounts the environment service before the host-bound binding row', () => {
+    const ids = rows.map(entry => entry.id)
+    expect(ids.indexOf('environment')).toBeLessThan(ids.indexOf('environment-binding'))
+    expect(row('environment-binding').name).toBe('@moonweaveai/dsh-experimental-environment/binding')
+    expect(row('environment-binding').config).toEqual({ mode: 'host' })
+  })
+
   it('declares a public bundle whose dependencies are exactly the mounted packages', () => {
     expect(manifest.private).toBeUndefined()
     expect(manifest.publishConfig?.access).toBe('public')
@@ -68,7 +75,7 @@ describe('organization system profile bundle', () => {
     const creator = row('preset-automation-rule')
     expect(creator.config).toMatchObject({ id: 'automation-rule', listed: false, lockSelection: true, plugins: [{ name: '@moonweaveai/dsh-persona' }] })
     const pluginRows = rows.flatMap(entry => [entry, ...entry.config?.plugins ?? []])
-    const packages = new Set([...pluginRows.map(entry => entry.name), '@moonweaveai/dsh-client-ui-sidebar-browser'])
+    const packages = new Set([...pluginRows.map(entry => entry.name.split('/').slice(0, 2).join('/')), '@moonweaveai/dsh-client-ui-sidebar-browser'])
     expect(Object.keys(manifest.dependencies!).sort()).toEqual([...packages].sort())
     for (const dependency of Object.values(manifest.dependencies!)) expect(dependency).toBe('workspace:*')
   })

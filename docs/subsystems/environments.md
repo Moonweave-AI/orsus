@@ -218,6 +218,52 @@ getDnsForwarderAddress(environmentId: EnvironmentId): DnsForwarderEndpointInfo |
 
 Source: [`packages/experimental/environment-egress/src/types.ts`](../../packages/experimental/environment-egress/src/types.ts)
 
+<a id="ctxenvironmentbindings--environmentbindings"></a>
+
+### `ctx.environmentBindings` — `EnvironmentBindings`
+
+Service that binds Agents to environments; mounted by the `environment-binding` preset row.
+
+```ts cordis-catalog
+/**
+ * Read the live binding of an Agent.
+ * @param agent - the Agent to inspect.
+ * @returns its binding, or undefined when it runs in its ordinary Host world.
+ */
+current(agent: Agent): EnvironmentBinding | undefined
+
+/**
+ * Keep an Agent out of the default binding, for Agents whose owner binds them or leaves them in the Host world.
+ * @param agent - the Agent to exempt.
+ */
+decline(agent: Agent): void
+
+/**
+ * Lease an environment for an Agent and log `environment/bound`.
+ * @param agent - the Agent to bind; it must not be bound already.
+ * @param section - mode and request overrides.
+ * @param options - source and owner hints.
+ * @returns the live binding.
+ * @throws EnvironmentError `ENVIRONMENT_INVALID_STATE` when the Agent is bound, or any `resolve`, `provision`,
+ *   or `lease` failure; nothing is logged then.
+ */
+async bind(agent: Agent, section: EnvironmentBindingSection, options: EnvironmentBindOptions): Promise<EnvironmentBinding>
+
+/**
+ * Change an Agent's binding at its next turn boundary, or immediately when the Agent is idle.
+ * @param agent - the bound Agent.
+ * @param section - the new binding, or undefined to release the Agent to its Host world.
+ * @param options - source and owner hints of the new binding.
+ * @param reason - why the binding changes.
+ * @returns `applied` once `environment/changed` is logged, or `queued` when a turn is running.
+ */
+async rebind( agent: Agent, section: EnvironmentBindingSection | undefined, options: EnvironmentBindOptions, reason: EnvironmentChangeReason, ): Promise<'applied' | 'queued'>
+```
+
+Types: [Agent](core.md)
+
+Source: [`packages/experimental/environment/src/binding.ts`](../../packages/experimental/environment/src/binding.ts)
+
 <a id="ctxenvironmentimages--environmentimageservice"></a>
 
 ### `ctx.environmentImages` — `EnvironmentImageService`
@@ -522,6 +568,46 @@ Source: [`packages/experimental/environment-egress/src/types.ts`](../../packages
 <a id="environment-events"></a>
 
 ### `environment/*` events
+
+<a id="environmentbound--emit"></a>
+
+#### `environment/bound` — emit
+
+A Session committed `environment/bound` to its durable log.
+
+```ts cordis-catalog
+/**
+ * A Session committed `environment/bound` to its durable log.
+ * @mode emit
+ * @param sessionId - the Session that was bound.
+ * @param data - the logged environment facts.
+ */
+'environment/bound'(sessionId: SessionId, data: EnvironmentBoundData): void
+```
+
+Types: [SessionId](core.md)
+
+Source: [`packages/experimental/environment/src/session-events.ts`](../../packages/experimental/environment/src/session-events.ts)
+
+<a id="environmentchanged--emit"></a>
+
+#### `environment/changed` — emit
+
+A Session committed `environment/changed` to its durable log.
+
+```ts cordis-catalog
+/**
+ * A Session committed `environment/changed` to its durable log.
+ * @mode emit
+ * @param sessionId - the Session whose binding changed.
+ * @param data - the logged change.
+ */
+'environment/changed'(sessionId: SessionId, data: EnvironmentChangedData): void
+```
+
+Types: [SessionId](core.md)
+
+Source: [`packages/experimental/environment/src/session-events.ts`](../../packages/experimental/environment/src/session-events.ts)
 
 <a id="environmentlifecycle--emit"></a>
 

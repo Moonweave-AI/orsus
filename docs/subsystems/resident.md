@@ -744,4 +744,26 @@ openThread(residentId: ResidentId, day: string, request: ResidentTriageRequest):
 Types: [AgentHandle](core.md) · [LlmCallConfig](llm-streaming.md)
 
 Source: [`packages/experimental/resident/src/service.ts`](../../packages/experimental/resident/src/service.ts)
+
+<a id="resident-events"></a>
+
+### `resident/*` events
+
+<a id="residentcharter-attach--serial"></a>
+
+#### `resident/charter-attach` — serial
+
+A resident Agent thread starts. Listeners apply the charter sections they own and may follow later amendments. A rejected listener fails the thread start.
+
+```ts cordis-catalog
+/**
+ * A resident Agent thread starts. Listeners apply the charter sections they own and may follow later amendments.
+ * A rejected listener fails the thread start.
+ * @mode serial
+ * @param attachment - Agent, resident, and charter readers of the thread.
+ */
+'resident/charter-attach'(attachment: ResidentCharterAttachment): undefined | Promise<undefined>
+```
+
+Source: [`packages/experimental/resident/src/charter-attachment.ts`](../../packages/experimental/resident/src/charter-attachment.ts)
 <!-- END GENERATED cordis-surface -->

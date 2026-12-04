@@ -20,6 +20,8 @@ import { SNAPSHOT_ACTION_CLASSES, type ImageRef, type SnapshotActionClass } from
 import type { EgressPosture } from './types.ts'
 
 export * from './ids.ts'
+export * from './binding-types.ts'
+export * from './binding.ts'
 export type * from './types.ts'
 export type * from './host-types.ts'
 export * from './connection-gate.ts'

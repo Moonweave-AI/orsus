@@ -7,12 +7,14 @@
 import { lab } from '@moonweaveai/dsh-client-ui-primitives'
 import type { EntityOf, KindView, Source, WorkspaceStore } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
 import { outcomeOf, type AgentRef, type Outcome } from './controller.ts'
-import type { AllowanceEntity, CredentialEntity, SpaceEntity } from './types.ts'
+import type { AllowanceEntity, CredentialEntity, EnvironmentSection, SpaceEntity } from './types.ts'
 
 /** An agent with its autonomy override; `null` follows the workspace default. */
 export interface AutonomyRow extends AgentRef {
   readonly autonomy: 'ask' | 'auto' | 'full' | null
   readonly avatar?: string | undefined
+  /** The agent's charter environment section; absent keeps the agent in the Host world. */
+  readonly environment?: EnvironmentSection | undefined
 }
 
 /** One human or agent member shown in Space & members and Who decides. */
@@ -60,6 +62,7 @@ type PersonRecord = EntityOf<'person'> & {
   readonly email?: string
   readonly spaceRole?: string
   readonly memberRole?: 'admin' | 'member' | 'viewer'
+  readonly environment?: EnvironmentSection
 }
 
 function memberRoleOf(person: PersonRecord): 'admin' | 'member' | 'viewer' {
@@ -146,6 +149,7 @@ export class SettingsController {
       name: item.name,
       autonomy: item.autonomy ?? null,
       ...(item.avatar === undefined ? {} : { avatar: item.avatar }),
+      ...(item.environment === undefined ? {} : { environment: item.environment }),
     })
     const value: SettingsModel = {
       status: needed.some(pending) ? 'loading' : needed.some(failed) ? 'error' : 'ready',
@@ -295,6 +299,17 @@ export class SettingsController {
    */
   async setAutonomy(agent: string, autonomy: 'ask' | 'auto' | 'full' | null): Promise<Outcome> {
     return outcomeOf(await this.store.act('setAutonomy', { agent, autonomy }))
+  }
+
+  /**
+   * Ask the Host to amend an agent's charter `environment` section. Any change is a protected amendment
+   * that waits for a human approval, so a successful outcome means the request was accepted, not applied.
+   * @param agent - agent id.
+   * @param environment - the new section, or null to return the agent to the Host world.
+   * @returns the outcome.
+   */
+  async setAgentEnvironment(agent: string, environment: EnvironmentSection | null): Promise<Outcome> {
+    return outcomeOf(await this.store.act('setAgentEnvironment', { agent, environment }))
   }
 
   /**

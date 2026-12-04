@@ -90,6 +90,10 @@ kind: "package-reference"
 | `stats(id, signal?)` | 从所属提供方读取实时 CPU、内存、磁盘与 GPU 用量统计。 |
 | `registerProvider(provider)` / `listProviders()` | 按 `kind` 注册 `EnvironmentProvider`（返回幂等注销函数），或列出已注册提供方类型。 |
 
+### 绑定智能体
+
+`environment-binding` 行（`@moonweaveai/dsh-experimental-environment/binding`）提供 `ctx.environmentBindings`。其 `mode` 为 `own`、`project`、`host`（默认）、`ephemeral` 或 `none`。未显式绑定的智能体在创建时租用一个环境，并记录 `environment/bound`。`host` 共享宿主世界的同一条记录，`project` 按项目共享，`own` 归驻留者（或 Session）所有，`ephemeral` 归 Session 所有。子智能体继承父智能体的环境，fork 保持不变。`/environment` 可显示绑定、绑定为 `own`、`project`、`host` 或 `ephemeral`，或释放绑定；回合进行中发起的变更在下一个回合边界生效并记录 `environment/changed`。驻留者章程声明的绑定不能被该命令修改。该行监听 `dsh-experimental-resident` 的 `resident/charter-attach` 事件，驻留者线程在打开其智能体时发出该事件：该行应用章程的 `environment` 分区、声明认领，并在章程修改后的下一个回合边界重新绑定。本包依赖 `dsh-experimental-resident` 取得分区类型（`CharterEnvironment`）；resident 不依赖本包。
+
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
@@ -130,15 +134,15 @@ kind: "package-reference"
 
 #### 模型看到什么
 
-`ctx.environments` 服务层不直接注册提示词文本或工具 schema。下游绑定插件与模型工具通过已记录的 Session 事件和工具结果向模型呈现环境事实。
+`ctx.environments` 服务层不直接注册提示词文本或工具 schema。`environment-binding` 行增加运行时上下文分区 `environment:facts`：环境 id、提供方、隔离级别、操作系统、工作区、镜像、显示以及出站网络的放行与拒绝域名数，内容由已记录的 `environment/bound` 事件重建。
 
 #### Token 影响
 
-无直接 token 影响。服务操作仅管理持久记录、提供方实例与连接，不追加模型消息。
+服务本身无直接 token 影响。绑定行会为已绑定智能体的运行时上下文增加三行短文本。
 
 #### KV 缓存影响
 
-本包不追加或修改任何模型可见消息，因此既有提示词前缀保持可复用。
+这些事实位于运行时上下文快照中，处于缓存前缀之后，因此绑定变更不会使缓存失效。
 
 ## 已知限制与延后工作
 
@@ -148,7 +152,11 @@ kind: "package-reference"
 - **具体提供方缺少快照。** `environment-docker`、`environment-apple-container` 与 `environment-ssh` 未实现可选的 `snapshot()` 与 `restore()` 提供方操作，因此在测试替身之外这些调用以 `ENVIRONMENT_UNSUPPORTED_OPERATION` 失败。
 - **尚未挂载启动器解析器。** `ensureGui()` 需要已注册的进程启动器解析器，由宿主侧 `remote-helper` 挂载负责。
 - **计量会丢失尾部用量。** 进程在未经过挂起或销毁时停止，上次采样之后的用量不会被记录。
-- **尚未包含 preset 绑定与模型工具。** 智能体 realm 挂载（`environment-binding`）、Session 事件（`environment/bound`、`environment/changed`）与 `environment` 模型工具在后续工作包交付。
+- **尚未包含自动销毁清扫任务。** 每条环境记录已校验并持久化 `destroyAfterDays` 与 `guiIdleStopMinutes`；后台销毁清扫与惰性 GUI 停止定时器归属后续生命周期控制工作包。
+- **`environment-binding` 行不负责按智能体挂载提供方。** 该行把租到的连接以 `environment:<agentId>` 注册到 `ctx.remoteHelper`，shell、fs、终端等提供方行由部署组合负责。按智能体隔离这些提供方需要 `agent-preset-registry` 中的隔离组，已计划为后续工作包。
+- **临时环境的销毁归属 Session 结束。** `ephemeral` 模式创建归 Session 所有的环境；Session 结束时销毁它随 Session 生命周期工作包（S1-9）交付，在此之前记录保留。
+- **设置分区暂无对应的 Host 动作。** 智能体设置分区发送 `setAgentEnvironment`；把它应用到驻留者章程的 Host 处理器不属于本包。
+- **尚无 `environment` 模型工具。** 模型从运行时上下文读取环境事实，并通过 `/environment` 修改。
 - **`host` 提供方不支持快照。** 对 `host` 环境调用 `snapshot()` 或 `restore()` 会返回 `ENVIRONMENT_UNSUPPORTED_OPERATION`。
 
 <a id="dev-note"></a>
