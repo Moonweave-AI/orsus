@@ -1,0 +1,10 @@
+version: 1
+scenario: autonomy-sensitive-classes
+profile: headless
+composition: default
+recording: authored
+header:
+  class: autonomy-sensitive-classes
+  pin: true
+replay:
+  override: true

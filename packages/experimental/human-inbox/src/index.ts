@@ -22,6 +22,7 @@ import { HumanInboxProvider } from './service.ts'
 import { MEMORY_CONFIRMATION_SECTION, type HumanInboxService } from './types.ts'
 
 export * from './types.ts'
+export * from './continuation.ts'
 export * from './errors.ts'
 export * from './schema.ts'
 export * from './service.ts'
@@ -57,6 +58,8 @@ export interface Config {
   approvalTtlMinutes: number
   /** Seconds between expiry sweeps of open items. */
   expirySweepSeconds: number
+  /** Minutes an approved continuation of a suspended activation stays usable; unused after that, it closes. */
+  continuationGrantMinutes: number
   /** Principals that receive approvals of a resident whose charter escalation names no human. */
   fallbackApprovers: string[]
 }
@@ -69,6 +72,7 @@ export const Config: z<ConfigInput, Config> = z.object({
   urgencyPhrases: z.array(z.string().min(1)).default([...DEFAULT_URGENCY_PHRASES]),
   approvalTtlMinutes: z.number().step(1).min(1).default(1440),
   expirySweepSeconds: z.number().step(1).min(1).default(30),
+  continuationGrantMinutes: z.number().step(1).min(1).default(60),
   fallbackApprovers: z.array(z.string().min(1)).default([]),
 })
 
@@ -123,6 +127,7 @@ async function start(ctx: Context, config: Config, options: HumanInboxPluginOpti
       clock: options.clock,
       urgencyPhrases: config.urgencyPhrases,
       expirySweepSeconds: config.expirySweepSeconds,
+      continuationGrantMs: config.continuationGrantMinutes * 60_000,
       riskOf: (sessionId) => {
         const session = ctx.get('sessions')?.get(sessionId)
         const policy = ctx.get('sandboxPolicy')

@@ -29,6 +29,7 @@
     "client": {
       "inject": [
         "@moonweaveai/dsh-client-locale",
+        "@moonweaveai/dsh-client-ui-approval",
         "@moonweaveai/dsh-client-ui-conversation",
         "@moonweaveai/dsh-client-ui-layout",
         "@moonweaveai/dsh-client-ui-primitives",
@@ -52,6 +53,7 @@
     "@moonweaveai/dsh-api-session-controller": "workspace:*",
     "@moonweaveai/dsh-client-locale": "workspace:*",
     "@moonweaveai/dsh-client-test-runtime": "workspace:*",
+    "@moonweaveai/dsh-client-ui-approval": "workspace:*",
     "@moonweaveai/dsh-client-ui-chat": "workspace:*",
     "@moonweaveai/dsh-client-ui-conversation": "workspace:*",
     "@moonweaveai/dsh-client-ui-layout": "workspace:*",

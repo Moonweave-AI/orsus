@@ -91,6 +91,16 @@ export class AutonomyMemoryConfirmationConflict extends AutonomyError {
   }
 }
 
+/** A policy registration tried to move a never class to another kind. Nothing changed. */
+export class AutonomyNeverClassChanged extends AutonomyError {
+  readonly code = 'never-class-changed'
+
+  /** @param actionClass - the never class. */
+  constructor(readonly actionClass: string) {
+    super(`The class '${actionClass}' is a never class and cannot be registered as routine or sensitive.`)
+  }
+}
+
 /** Why a resident's tool call did not run; carried as the tool error `code`. */
 export type AutonomyDenialCode =
   | 'AUTONOMY_UNAVAILABLE'
@@ -105,6 +115,9 @@ export type AutonomyDenialCode =
   | 'AUTONOMY_DRAFT_FAILED'
   | 'AUTONOMY_NO_INBOX'
   | 'AUTONOMY_ALLOWANCE_UNLOGGED'
+  | 'AUTONOMY_NEVER_CLASS'
+  | 'AUTONOMY_SUSPENDED'
+  | 'AUTONOMY_SUSPEND_FAILED'
 
 /** Tool error `name` of every autonomy denial. */
 export const AUTONOMY_DENIAL_NAME = 'AutonomyDenied'

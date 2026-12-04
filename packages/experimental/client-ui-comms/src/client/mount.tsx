@@ -9,10 +9,12 @@ import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
 import type {} from '@moonweaveai/dsh-client-ui-sidebar/client'
 import type {} from '@moonweaveai/dsh-client-ui-settings-general/client'
 import type {} from '@moonweaveai/dsh-client-ui-chat/client'
+import type {} from '@moonweaveai/dsh-client-ui-approval/client'
 import type {} from '@moonweaveai/dsh-client-ui-conversation/client'
 import type {} from '@moonweaveai/dsh-experimental-client-workspace-store/client'
 import type { Source } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
 import '../kinds.ts'
+import type { ApprovalCards } from '../shared/approval-cards.ts'
 import type { InboxEntity, PersonEntity } from '../kinds.ts'
 import { registerPagePath } from './paths.ts'
 import { InboxHost } from '../inbox/InboxHost.tsx'
@@ -244,6 +246,8 @@ export function apply(ctx: ClientContext): void {
   const tSession = ctx.locale.bind(SESSION_NS)
   const tMessages = ctx.locale.bind(MESSAGES_NS)
   const tInbox = ctx.locale.bind(INBOX_NS)
+  // The cards of sensitive calls read the copy of the approval namespace that ui-approval registers.
+  const cards: ApprovalCards = { t: ctx.locale.bind('approval') }
   registerPagePath(ctx, MESSAGES_PANEL, () => tMessages('messages'))
   registerPagePath(ctx, INBOX_PANEL, () => tInbox('inbox'))
   const externalSources = {
@@ -256,7 +260,9 @@ export function apply(ctx: ClientContext): void {
   }
   ctx.slots.inject('main', () => ctx.slots.register({
     name: 'main', key: MESSAGES_PANEL, locale: MESSAGES_NS,
-    inject: () => ({ hooks: messages.hooks, act: messages.act, reload: messages.reload, self: self(), t: tMessages, externalSources }),
+    inject: () => ({
+      hooks: messages.hooks, act: messages.act, reload: messages.reload, self: self(), t: tMessages, externalSources, cards,
+    }),
   }, MessagesPage))
   const inboxFocusListeners = new Set<(id: string) => void>()
   let pendingInboxFocus: string | undefined
@@ -298,7 +304,7 @@ export function apply(ctx: ClientContext): void {
   ctx.slots.inject('main', () => ctx.slots.register({
     name: 'main', key: INBOX_PANEL, locale: INBOX_NS,
     inject: () => ({
-      ...inboxPageInject, t: tInbox, onFocusItem,
+      ...inboxPageInject, t: tInbox, onFocusItem, cards,
       onOpenAllowances: ctx.get('settingsNavigation') === undefined ? undefined : () => { ctx.get('settingsNavigation')?.openSection('agents') },
       onOpenNotifications: ctx.get('settingsNavigation') === undefined ? undefined : () => { ctx.get('settingsNavigation')?.openSection('general') },
       onOpenSession: ctx.get('layout') === undefined ? undefined : () => { ctx.get('layout')?.selectPanel(null) },
@@ -335,6 +341,7 @@ export function apply(ctx: ClientContext): void {
       selection,
       act: session.act,
       t: tSession,
+      cards,
     }),
   }, SessionApprovalBar))
   // Suppress default composer-dock activity and usage stats pills in the Lab v7 layout.

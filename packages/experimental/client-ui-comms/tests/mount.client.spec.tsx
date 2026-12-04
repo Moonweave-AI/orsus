@@ -197,12 +197,18 @@ describe('client mount', () => {
 
     const mainMessages = env.slotRecords.find(r => r.meta.name === 'main' && r.meta.key === MESSAGES_PANEL)
     expect(mainMessages?.meta.inject?.().self).toBe('p-self')
+    expect((mainMessages?.meta.inject?.().cards as { t: (key: string) => string }).t('card.egress')).toBe('approval:card.egress')
+
+    const approvalDock = env.slotRecords.find(r => r.meta.name === 'conversation.composer.dock' && r.meta.id === 'comms-session-approval')
+    expect((approvalDock?.meta.inject?.().cards as { t: (key: string) => string }).t('card.send')).toBe('approval:card.send')
 
     const mainInbox = env.slotRecords.find(r => r.meta.name === 'main' && r.meta.key === INBOX_PANEL)
     const inboxInjected = mainInbox?.meta.inject?.() as {
       onFocusItem: (listener: (id: string) => void) => () => void
       onOpenNotifications?: () => void
+      cards: { t: (key: string) => string }
     }
+    expect(inboxInjected.cards.t('card.publish')).toBe('approval:card.publish')
     inboxInjected.onOpenNotifications?.()
     expect(env.openSection).toHaveBeenCalledWith('general')
 

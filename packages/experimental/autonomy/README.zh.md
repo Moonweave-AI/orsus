@@ -45,6 +45,7 @@ kind: "package-reference"
 | `fallbackApprovers` | 无 | 章程升级链未指定人类时，接收该常驻智能体草稿与报告的主体。 |
 | `maxArgumentChars` | 2000 | 草稿或报告正文中保存的参数 JSON 文本的最大长度；更长的文本会被截断并注明原始长度。 |
 | `maxApprovalArgumentChars` | 100000 | 可以请求人类审批的参数 JSON 文本的最大长度。审批事项携带完整文本，因此更长的调用以 `AUTONOMY_APPROVAL_UNREVIEWABLE` 失败。 |
+| `continuationTtlMinutes` | 1440 | 被挂起激活的收件箱条目在无人应答时保持打开的分钟数，之后过期。见[延续](#continuations)。 |
 | `verifyHumanPrompts` | `false` | 当 Session 日志不含未验证输入时，Host 所有者在常驻智能体自己线程中提交的提示是否在该轮解除不可信输入限制。见[输入信任](#input-trust)。 |
 
 插件需要 `tools`、`sessions`、`storageDomain`、`residentBindings`、`residentCharters`、`residentControls`、`residents` 和 `workingDirectory`。缺少 `residentToolPolicy` 时加载会以 `AutonomyPolicySeatMissing` 失败，因为 resident 插件只在 `requireToolPolicy: true` 时挂载该席位。插件在提供服务前安装规则执行逻辑。移除常驻智能体策略席位时，规则执行逻辑与两个服务一并卸载。相反的不匹配（`requireToolPolicy: true` 但本插件缺席）会拒绝每个已绑定常驻智能体的调用，并提示 "Resident tool policy is unavailable."。挂载 `humanInbox` 与 `residents` 后，它还会自行注册收件箱端口。
@@ -135,6 +136,14 @@ Host 上下文消息不改变信任度。其他任何消息，包括聊天投递
 | `todo_write` | `task` |
 | 其他所有调用，包括未声明类别的 MCP 工具 | `external-send` |
 
+第二阶段类别（`STAGE2_ACTION_CLASSES`）来自工具声明（`declare`）或对调用的规则：`environment` 的 `request_change` 或 `restore`、`image_generate`、`image_edit`、`speech_synthesize`、`capability_request`，以及 `campaign` 的 `package`。每个类别有一条由 `registerActionClass` 保存、`actionClassPolicy` 读取的策略。
+
+| 种类 | 类别 | 规则 |
+|---|---|---|
+| `routine` | `media-generate`（受 spend 约束）、`commerce-stage`（受 write-domain 约束） | 适用约束它的宪章类别的级别。 |
+| `sensitive` | `environment-widen`、`environment-destroy`、`egress-widen`、`capability-install`、`calendar-accept`（message-human）、`publish`、`deploy`、`hardware-flash`（merge-deploy） | 任何级别都由人类逐次决定，批准不存入许可。没有收件箱时以 `AUTONOMY_NO_INBOX` 失败。 |
+| `never` | `trade`、`payment`、`transfer`、`purchase-confirm` | 任何级别、批准之后也以 `AUTONOMY_NEVER_CLASS` 拒绝。`registerActionClass` 对它们设置其他种类时抛出 `AutonomyNeverClassChanged`。 |
+
 草稿分类按路径文本检查当前工作目录和已注册的根目录。shell 模式匹配可能漏掉间接执行。工具和后端必须在真正改变外部状态的位置执行权限限制。
 
 ### 级别
@@ -150,6 +159,11 @@ Host 上下文消息不改变信任度。其他任何消息，包括聊天投递
 | L4 | 主体检查通过后执行经证明的调用。`ask` 写入仍需审批。 |
 
 即使达到 L4，未经证明的工具也只会成为草稿或被拒绝。常驻智能体的 `run_code` 会被拒绝。请在常驻智能体作用域使用原生工具模式。
+
+<a id="continuations"></a>
+### 延续
+
+绑定到职责的激活没有等待中的人类。配合实现了 `suspendToolCall` 与 `consumeContinuation` 的 `humanInbox` 提供方，此类激活中需要批准的调用（sensitive 类别，或会起草、会询问的级别）被保存而不是内联询问：收件箱存入带延续（激活 id、工具以及参数文本的 SHA-256）的批准条目，调用以 `AUTONOMY_SUSPENDED` 失败。批准后 Session 被唤醒，并被指示重复完全相同的调用，`consume` 只放行一次。参数变化、重复调用、拒绝、过期，以及比收件箱 `continuationGrantMinutes` 更早的批准，都会使调用再次挂起。批准不存入许可。前台批准不创建这种条目。
 
 ### 接缝
 
@@ -168,7 +182,7 @@ Host 上下文消息不改变信任度。其他任何消息，包括聊天投递
 
 #### 模型看到什么
 
-插件权限下的拒绝会指出插件，并说明它是不可用（`AUTONOMY_PLUGIN_UNAVAILABLE`）还是只读（`AUTONOMY_PLUGIN_READ_ONLY`）。草稿结果带有代码 `AUTONOMY_DRAFTED`，给出收件箱 ID，并说明动作没有执行。L3 报告失败的结果末尾带有包含 `AUTONOMY_REPORT_FAILED` 的通知。工具错误会说明拒绝、范围违规、常驻权限无法确认或执行能力不受支持。审批必须来自 Host 审批服务。
+插件权限下的拒绝会指出插件，并说明它是不可用（`AUTONOMY_PLUGIN_UNAVAILABLE`）还是只读（`AUTONOMY_PLUGIN_READ_ONLY`）。草稿结果带有代码 `AUTONOMY_DRAFTED`，给出收件箱 ID，并说明动作没有执行。L3 报告失败的结果末尾带有包含 `AUTONOMY_REPORT_FAILED` 的通知。工具错误会说明拒绝、范围违规、常驻权限无法确认或执行能力不受支持。`never` 类别的调用以 `AUTONOMY_NEVER_CLASS` 失败，并说明由所有者完成。无人值守激活中需要批准的调用以 `AUTONOMY_SUSPENDED` 失败，说明它已保存在收件箱，并要求模型结束本轮；批准后相同的重复调用返回它自己的工具结果。审批必须来自 Host 审批服务。
 
 #### Token 影响
 
@@ -192,6 +206,7 @@ Host 上下文消息不改变信任度。其他任何消息，包括聊天投递
 - **轮次信任只覆盖输入消息。** 已验证轮次内读取的工具结果不会降低信任度。拥有 shell 或代码访问权限、且能取得本地 Host 所有者凭据的常驻智能体可以冒充所有者提交提示；请用沙箱限制此类访问。
 - **L3 报告**在主体调用之后发布，进程在主体与报告之间停止时不会保留，因此已执行的写入可能缺少报告；Session 日志仍记录该调用。
 - **轮次授权。** 带上限的触发由 duty 准入调用 `applyTriggerLimits`，外部自动化动作由 `decideExternal` 回答。没有生产方调用 `bindTurn`。除非启用 `verifyHumanPrompts` 且提示符合条件，或 Host 生产方调用 `noteInput`，轮次都按不可信处理，有效级别上限为 L1，此时读取也只生成草稿。
+- **延续靠重复调用恢复。** 模型必须在唤醒指示之后重复完全相同的调用；本包不能自行运行被保存的调用，改动参数的模型会得到新条目。唤醒依赖在线的 `agents` 服务，已不存在的 Session 不会被唤醒，但已批准的条目在授权失效前仍可使用。
 - 通过 `registerUsePolicy` 注册的 **Session 使用策略**现在会在 Agent 的每次工具调用时看到操作 `execute-tool`，必须能正确处理它。
 
 <a id="dev-note"></a>

@@ -5,6 +5,7 @@ import {
   IconEllipsisOutlineRegular, IconShieldCheckOutlineRegular,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { InboxEntity, PersonEntity } from '../kinds.ts'
+import type { ApprovalCards } from '../shared/approval-cards.ts'
 import { Reading, personName, type InboxActionHandlers } from './Reading.tsx'
 import {
   INBOX_KINDS, RISK_TONE, agoLabel, isAck, isBulkDeny, isSnoozed, kindLabel, riskLabel, riskOf, snoozePresets, tabOf,
@@ -33,6 +34,8 @@ export interface InboxPageProps extends InboxActionHandlers {
   readonly onOpenAllowances?: (() => void) | undefined
   /** Open the notification settings; the More menu offers it only when given. */
   readonly onOpenNotifications?: (() => void) | undefined
+  /** Exact-change cards of sensitive calls in the reading pane. */
+  readonly cards?: ApprovalCards | undefined
 }
 
 /** Whether a key event comes from a field the member is typing in. */
@@ -383,7 +386,7 @@ export function InboxPage(props: InboxPageProps) {
                   position={index >= 0 ? [index + 1, list.length] : undefined}
                   onAllow={props.onAllow} onDeny={props.onDeny} onAnswer={props.onAnswer} onRead={onRead} onSnooze={props.onSnooze}
                   onDismiss={props.onDismiss} onRestore={props.onRestore} onOpenSession={props.onOpenSession}
-                  onDone={() => { advance(current.id) }} onClose={() => { onSelect(undefined) }} onStep={step} />
+                  onDone={() => { advance(current.id) }} onClose={() => { onSelect(undefined) }} onStep={step} cards={props.cards} />
               </div>
               <div className={css.peekFoot}>
                 <lab.KeyHintBar hints={[

@@ -108,3 +108,7 @@
   line-height: var(--dsw-leading-16);
   color: var(--dsw-danger-fg);
 }
+
+.card {
+  padding: 0 12px 8px 36px;
+}

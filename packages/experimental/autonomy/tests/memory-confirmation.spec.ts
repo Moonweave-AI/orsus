@@ -17,6 +17,8 @@ import {
 } from '../src/index.ts'
 import { agentOf, boot, charter, ResidentId, WORKTREE } from './harness.ts'
 
+const ITEM_OPTIONS = { now: () => 0, ttlMs: 60_000 }
+
 const FACT = 'fact-1' as ConfirmableFactId
 const DECIDED_AT = new Date('2026-11-10T09:05:00.000Z')
 const request: MemoryConfirmationRequest = { residentId: ResidentId('ada'), fact: FACT, statement: 'Acme pays on net 30', session: SessionId('s1') }
@@ -227,7 +229,7 @@ describe('human inbox port memory confirmation', () => {
 
   it('posts a proposal to the charter humans without the interrupted-session trigger prefix', async () => {
     const { posted, service } = inbox()
-    const port = createHumanInboxPort(service, () => ['alice'], [], 2000)
+    const port = createHumanInboxPort(service, () => ['alice'], [], 2000, ITEM_OPTIONS)
     expect(await port.postMemoryConfirmation?.(request)).toBe('item-1')
     expect(posted[0]).toMatchObject({
       kind: 'proposal', to: ['alice'], section: MEMORY_CONFIRMATION_SECTION, from: { kind: 'agent', resident: 'ada' },
@@ -238,7 +240,7 @@ describe('human inbox port memory confirmation', () => {
 
   it('refuses without a recipient', async () => {
     const { posted, service } = inbox()
-    const port = createHumanInboxPort(service, () => [], [], 2000)
+    const port = createHumanInboxPort(service, () => [], [], 2000, ITEM_OPTIONS)
     await expect(port.postMemoryConfirmation?.(request)).rejects.toBeInstanceOf(AutonomyNoRecipient)
     expect(posted).toEqual([])
   })

@@ -199,6 +199,62 @@ export interface ToolApprovalDetail {
   readonly freshApproval?: boolean
 }
 
+/**
+ * Durable record on an `approval` item that an unattended activation suspended for. Approving the item lets the
+ * same call, with identical arguments, run exactly once in the same Session; rejecting or expiring it closes the record.
+ */
+export interface InboxContinuation {
+  /** Identity of the suspended activation: the Session and its turn that asked. */
+  readonly activationId: string
+  /** SHA-256 (hex) of the exact arguments JSON text of the pending call, computed by `argumentsHashOf` in the package entry point. */
+  readonly argumentsHash: string
+  /** Epoch milliseconds after which an approval no longer lets the call run; set when a human approves. */
+  readonly validUntil?: number | undefined
+  /** Epoch milliseconds when the approved call was admitted to run; present means the single use is spent. */
+  readonly consumedAt?: number | undefined
+}
+
+/** Where a continuation stands. `ready` is the only state that admits a call. */
+export type InboxContinuationState = 'pending' | 'ready' | 'consumed' | 'closed'
+
+/**
+ * Where an item's continuation stands at a time.
+ * @param item - an item that carries a continuation.
+ * @param now - epoch milliseconds.
+ * @returns `pending` while open, `ready` while approved and unspent and valid, `consumed` after the single use,
+ * and `closed` after a rejection, expiry, or an approval that lapsed unused; undefined when the item has no continuation.
+ */
+export function continuationStateOf(item: HumanInboxItem, now: number): InboxContinuationState | undefined {
+  const continuation = item.continuation
+  if (continuation === undefined) return undefined
+  if (item.state === 'open') return item.expiresAt !== undefined && item.expiresAt <= now ? 'closed' : 'pending'
+  if (item.state !== 'approved') return 'closed'
+  if (continuation.consumedAt !== undefined) return 'consumed'
+  return continuation.validUntil !== undefined && continuation.validUntil <= now ? 'closed' : 'ready'
+}
+
+/** What an unattended activation asks the inbox to hold while it is suspended. */
+export interface ToolSuspension {
+  /** The approval item without its tool call and continuation; the inbox adds both. */
+  readonly item: NewInboxItem
+  /** Identity of the suspended activation. */
+  readonly activationId: string
+  /** The call, with its complete arguments JSON text. */
+  readonly call: Pick<ToolApprovalDetail, 'sessionId' | 'toolName' | 'arguments'> & {
+    readonly callId?: ToolApprovalDetail['callId'] | undefined
+    readonly pluginId?: string | undefined
+    readonly freshApproval?: boolean | undefined
+  }
+}
+
+/** Which approved continuation a gated call asks to use. */
+export interface ContinuationQuery {
+  readonly sessionId: SessionId
+  readonly toolName: string
+  /** Hash of the arguments JSON text, computed by `argumentsHashOf` in the package entry point. */
+  readonly argumentsHash: string
+}
+
 /** The one tool call an `approval` item decides. The decision applies to no other call. */
 export interface InboxToolCall {
   readonly sessionId: SessionId
@@ -284,6 +340,8 @@ export interface HumanInboxItem {
    * a mirrored question is answered through {@link HumanInboxService.answerQuestion} or in the Session.
    */
   readonly mirrored?: boolean | undefined
+  /** Present on an `approval` item posted for a suspended unattended activation; see {@link InboxContinuation}. */
+  readonly continuation?: InboxContinuation | undefined
 }
 
 /**
@@ -478,6 +536,25 @@ export interface HumanInboxService {
    * @throws InboxItemInvalid when the same Session and call id is already described.
    */
   describeToolApproval(detail: ToolApprovalDetail): ToolApprovalClaim
+
+  /**
+   * Hold a tool call of an unattended activation for a human decision without waiting for it. The activation ends
+   * its wait; approving the item lets the identical call run once, also after a Host restart. A second call for the
+   * same Session, tool, and arguments while its item is open returns that item. Providers without durable
+   * continuations omit this method.
+   * @param suspension - the approval item, activation, and complete call.
+   * @returns the open item, which carries the continuation.
+   * @throws InboxItemInvalid when the call has no arguments text.
+   */
+  suspendToolCall?(suspension: ToolSuspension): Promise<HumanInboxItem>
+
+  /**
+   * Admit one call through an approved continuation. At most one admission succeeds per approval, including
+   * across Host restarts, because the single use is stored with the item. Providers without durable continuations omit this method.
+   * @param query - Session, tool, and arguments hash of the call that asks to run.
+   * @returns the consumed item, or undefined when no approved, unspent, unexpired continuation matches.
+   */
+  consumeContinuation?(query: ContinuationQuery): Promise<HumanInboxItem | undefined>
 
   /** Configured pressure phrases, when exposed by the provider, for consumers checking additional item kinds. */
   readonly urgencyPhrases?: readonly string[] | undefined

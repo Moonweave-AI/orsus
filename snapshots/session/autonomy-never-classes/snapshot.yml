@@ -1,0 +1,10 @@
+version: 1
+scenario: autonomy-never-classes
+profile: headless
+composition: default
+recording: authored
+header:
+  class: autonomy-never-classes
+  pin: true
+replay:
+  override: true

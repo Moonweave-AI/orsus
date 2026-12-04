@@ -4,6 +4,7 @@ import { Button, EmptyState, ErrorState, Skeleton } from './ui.ts'
 import type { ActFn, ActInput, ActOutcome, MessagesT, UseKindView } from './types.ts'
 import type { GroupEntity, MessageEntity, PersonEntity } from './entities.ts'
 import type { InboxEntity } from '../kinds.ts'
+import type { ApprovalCards } from '../shared/approval-cards.ts'
 import { ChannelApprovalBar } from './ChannelApprovalBar.tsx'
 import { SECTIONS, createDirectory, dmPeer, repliesOf, topLevel } from './model.ts'
 import { Rail, type ExternalSourcesInfo } from './Rail.tsx'
@@ -35,6 +36,8 @@ export interface MessagesPageProps {
   readonly reload: () => void
   /** Optional external WeChat / QQ source status and configuration action. */
   readonly externalSources?: ExternalSourcesInfo | undefined
+  /** Exact-change cards of sensitive calls in the channel approval bar. */
+  readonly cards?: ApprovalCards | undefined
 }
 
 type Dialog =
@@ -97,7 +100,9 @@ function LoadingShell({ t }: { readonly t: MessagesT }) {
  * @param props - translate, viewer, kind hooks and action callbacks.
  * @returns the page.
  */
-export function MessagesPage({ t, self, useGroups, useMessages, usePeople, useInbox, act, reload, externalSources }: MessagesPageProps) {
+export function MessagesPage({
+  t, self, useGroups, useMessages, usePeople, useInbox, act, reload, externalSources, cards,
+}: MessagesPageProps) {
   const groupsView = useGroups(view => view)
   const messagesView = useMessages(view => view)
   const peopleView = usePeople(view => view)
@@ -367,6 +372,7 @@ export function MessagesPage({ t, self, useGroups, useMessages, usePeople, useIn
           inboxItems={inboxItems}
           act={act}
           t={t}
+          cards={cards}
         />
         <ThreadComposer key={live.id} t={t} dir={dir} self={effectiveSelf} group={live}
           onSend={(conv, text, route) => run('sendMessage', { conv, text, ...(route === undefined ? {} : { route: [...route] }) })}

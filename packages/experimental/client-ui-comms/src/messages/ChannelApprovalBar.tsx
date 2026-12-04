@@ -6,6 +6,7 @@
 
 import { useMemo, type ReactNode } from 'react'
 import type { InboxEntity } from '../kinds.ts'
+import type { ApprovalCards } from '../shared/approval-cards.ts'
 import { InlineApprovalBar } from '../shared/InlineApprovalBar.tsx'
 import type { ActFn, MessagesT } from './types.ts'
 
@@ -23,6 +24,8 @@ export interface ChannelApprovalBarProps {
   readonly act: ActFn
   /** Translator for the `comms-messages` namespace. */
   readonly t: MessagesT
+  /** Exact-change cards of sensitive calls. */
+  readonly cards?: ApprovalCards | undefined
 }
 
 function matchesChannel(item: InboxEntity, channelId: string, members: ReadonlySet<string>): boolean {
@@ -47,6 +50,7 @@ export function ChannelApprovalBar({
   inboxItems,
   act,
   t,
+  cards,
 }: ChannelApprovalBarProps): ReactNode {
   const pending = useMemo(() => {
     const members = new Set(memberIds)
@@ -66,6 +70,7 @@ export function ChannelApprovalBar({
       pendingCount={pending.length}
       dataAttr="data-channel-approval"
       act={act}
+      cards={cards}
       labels={{
         barAria: t('approval.barAria'),
         needsPermission: t('approval.needsPermission', { agent: agentName, title: current.title }),

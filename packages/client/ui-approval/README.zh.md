@@ -36,6 +36,7 @@ kind: "package-reference"
 <a id="known-limitations-and-deferred-work"></a>
 
 - **面板只提供临时决定**——它支持仅本次允许和拒绝；持久权限策略仍由 Host 侧审批包拥有。请求方提供的本地化展示文案跟随界面语言，不改写审计原因，也不翻译模型生成的文本。
+- **操作卡片。** `approvalCardOf(toolName, argumentsJson)` 与 `ApprovalCardView` 展示出口放宽差异（`egress_policy`：`add`、`remove`、`posture`）、能力安装差异（`capability_request`：`domains`、`credentials`、`permissions`）、环境变更差异（`environment`：`domains`、`gpus`、`image`、`snapshotId`）、对外发送预览（`send_email`、`send_message`、`mcp_send`、`channel_send`）、发布软件包摘要（`campaign` 且 `action: package`）以及结账摘要（`checkout`，带“在接管中打开”）。前台实时审批面板不携带调用参数，因此不显示卡片；client-ui-comms 的 Session 与频道审批栏及收件箱行会显示。只有宿主传入打开函数时才提供“在接管中打开”，接管界面上线前尚未接线。
 
 
 <a id="dev-note"></a>

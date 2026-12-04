@@ -3,13 +3,13 @@
  * @module @moonweaveai/dsh-experimental-autonomy/allowance-scope
  */
 
-import type { ActionClass } from '@moonweaveai/dsh-experimental-resident/types'
+import type { AutonomyActionClass } from './action-classes.ts'
 import type { AllowanceMatcher, ApprovalScope } from './allowance-types.ts'
 
 /**
  * Action classes that denote higher-impact actions (messaging people, external sends, merges, spending, or workforce).
  */
-export const SENSITIVE_ACTION_CLASSES: ReadonlySet<ActionClass> = new Set<ActionClass>([
+export const SENSITIVE_ACTION_CLASSES: ReadonlySet<AutonomyActionClass> = new Set<AutonomyActionClass>([
   'message-human', 'external-send', 'merge-deploy', 'spend', 'workforce',
 ])
 
@@ -25,7 +25,7 @@ const TERMINAL_TOOL_PREFIX = 'terminal_'
  * @param actionClass - class of the call.
  * @returns true for a command or terminal tool and for every class in {@link SENSITIVE_ACTION_CLASSES}.
  */
-export function isSensitiveCall(toolName: string, actionClass: ActionClass): boolean {
+export function isSensitiveCall(toolName: string, actionClass: AutonomyActionClass): boolean {
   return COMMAND_TOOLS.has(toolName) || toolName.startsWith(TERMINAL_TOOL_PREFIX) || SENSITIVE_ACTION_CLASSES.has(actionClass)
 }
 
@@ -36,7 +36,7 @@ export function isSensitiveCall(toolName: string, actionClass: ActionClass): boo
  * @param _actionClass - class of the call.
  * @returns every approval scope in display order.
  */
-export function approvalScopesOf(_toolName: string, _actionClass: ActionClass): readonly ApprovalScope[] {
+export function approvalScopesOf(_toolName: string, _actionClass: AutonomyActionClass): readonly ApprovalScope[] {
   return ['once', 'session', 'hour', 'always']
 }
 

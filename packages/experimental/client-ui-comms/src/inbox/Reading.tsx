@@ -5,6 +5,7 @@ import {
   IconCheckOutlineRegular, IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { InboxEntity, PersonEntity } from '../kinds.ts'
+import type { ApprovalCards } from '../shared/approval-cards.ts'
 import { ApprovalCard } from './ApprovalCard.tsx'
 import { SnoozeMenu } from './Snooze.tsx'
 import {
@@ -54,6 +55,8 @@ export interface ReadingProps extends InboxActionHandlers {
   readonly onClose: () => void
   /** Select the previous or next item. */
   readonly onStep: (direction: -1 | 1) => void
+  /** Exact-change cards of sensitive calls. */
+  readonly cards?: ApprovalCards | undefined
 }
 
 /** Display name of a person, marked when retired. */
@@ -77,6 +80,7 @@ function decidedScope(item: InboxEntity, t: InboxTranslate): string {
  */
 export function Reading({
   item, people, now, position, t, onAllow, onDeny, onAnswer, onRead, onSnooze, onDismiss, onRestore, onOpenSession, onDone, onClose, onStep,
+  cards,
 }: ReadingProps) {
   const [busy, setBusy] = useState(false)
   const [attempt, setAttempt] = useState(0)
@@ -181,6 +185,7 @@ export function Reading({
             t={t}
             busy={busy}
             globalKeys={false}
+            cards={cards}
             onAllow={(scope) => {
               if (!busy) void run(onAllow(item.id, scope), true)
             }}

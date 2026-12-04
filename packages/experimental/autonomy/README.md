@@ -45,6 +45,7 @@ Choose it to keep resident tool calls under current Host authorization. An archi
 | `fallbackApprovers` | none | Principals that receive drafts and reports of a resident whose charter escalation names no human. |
 | `maxArgumentChars` | 2000 | Longest argument JSON text stored in a draft or report body; longer text is truncated with its original length. |
 | `maxApprovalArgumentChars` | 100000 | Longest argument JSON text a human can be asked to approve. An approval item carries the whole text, so a longer call fails with `AUTONOMY_APPROVAL_UNREVIEWABLE`. |
+| `continuationTtlMinutes` | 1440 | Minutes an unanswered inbox item of a suspended activation stays open before it expires. See [Continuations](#continuations). |
 | `verifyHumanPrompts` | `false` | Whether a prompt the Host owner submits in a resident's own thread lifts the untrusted-input limit for that turn while the Session log holds no unverified input. See [Input trust](#input-trust). |
 
 The plugin requires `tools`, `sessions`, `storageDomain`, `residentBindings`, `residentCharters`, `residentControls`, `residents`, and `workingDirectory`. Loading without `residentToolPolicy` fails with `AutonomyPolicySeatMissing`, because the resident plugin mounts that seat only with `requireToolPolicy: true`. The plugin installs enforcement before publishing its services. Removing the resident policy seat withdraws enforcement and both services. The reverse mismatch, `requireToolPolicy: true` with this plugin absent, denies every bound resident call with "Resident tool policy is unavailable." With `humanInbox` and `residents` mounted it also registers the inbox port itself.
@@ -134,6 +135,14 @@ The class selects the charter level. An attested read uses the read class. For o
 | `todo_write` | `task` |
 | Everything else, including MCP tools without a declared class | `external-send` |
 
+Stage 2 classes (`STAGE2_ACTION_CLASSES`) come from tool declarations (`declare`) or from rules on the call: `environment` with `request_change` or `restore`, `image_generate`, `image_edit`, `speech_synthesize`, `capability_request`, and `campaign` with `package`. Each class has a policy that `registerActionClass` stores and `actionClassPolicy` reads.
+
+| Kind | Classes | Rule |
+|---|---|---|
+| `routine` | `media-generate` (bounded by spend), `commerce-stage` (bounded by write-domain) | The level of the bounding charter class applies. |
+| `sensitive` | `environment-widen`, `environment-destroy`, `egress-widen`, `capability-install`, `calendar-accept` (message-human), `publish`, `deploy`, `hardware-flash` (merge-deploy) | A human decides each call at every level and the approval stores no allowance. Without an inbox the call fails with `AUTONOMY_NO_INBOX`. |
+| `never` | `trade`, `payment`, `transfer`, `purchase-confirm` | Denied with `AUTONOMY_NEVER_CLASS` at every level, also after an approval. `registerActionClass` rejects another kind for them with `AutonomyNeverClassChanged`. |
+
 Draft classification checks path spelling against the current working directory and registered roots. Shell pattern matches can miss indirect commands. Tool and backend authorization must establish confinement at the operation that changes external state.
 
 ### Levels
@@ -149,6 +158,11 @@ The effective level is the lowest of the charter, duty, task, and persistent res
 | L4 | Execute an attested call after the body check. An `ask` write still needs its approval. |
 
 Unattested tools remain drafts or denials even at L4. Resident `run_code` is denied. Use native presentation for resident Agents.
+
+<a id="continuations"></a>
+### Continuations
+
+An activation bound to a duty has no human waiting. With a `humanInbox` provider that implements `suspendToolCall` and `consumeContinuation`, a call of such an activation that needs an approval (a sensitive class, or a level that drafts or asks) is held instead of asked inline: the inbox stores an approval item with a continuation (activation id, tool, and the SHA-256 of the arguments text) and the call fails with `AUTONOMY_SUSPENDED`. On approval the Session is woken with an instruction to repeat the identical call, and `consume` admits it once. A changed argument, a repeat, a rejection, an expiry, and an approval older than the inbox's `continuationGrantMinutes` suspend the call again. The approval stores no allowance. A foreground approval creates no item of this kind.
 
 ### Seams
 
@@ -167,7 +181,7 @@ Unattested tools remain drafts or denials even at L4. Resident `run_code` is den
 
 #### What the model sees
 
-A refusal under plugin permissions names the plugin and says whether it is unavailable (`AUTONOMY_PLUGIN_UNAVAILABLE`) or read-only (`AUTONOMY_PLUGIN_READ_ONLY`). A draft result carries the code `AUTONOMY_DRAFTED`, names its inbox id, and says the action did not run. An L3 result whose report failed ends with a notice containing `AUTONOMY_REPORT_FAILED`. A tool error reports a refusal, scope violation, unavailable resident authority, or unsupported execution capability. Approval must come through the Host approval service.
+A refusal under plugin permissions names the plugin and says whether it is unavailable (`AUTONOMY_PLUGIN_UNAVAILABLE`) or read-only (`AUTONOMY_PLUGIN_READ_ONLY`). A draft result carries the code `AUTONOMY_DRAFTED`, names its inbox id, and says the action did not run. An L3 result whose report failed ends with a notice containing `AUTONOMY_REPORT_FAILED`. A tool error reports a refusal, scope violation, unavailable resident authority, or unsupported execution capability. A call of a `never` class fails with `AUTONOMY_NEVER_CLASS` and says the owner completes it. A call of an unattended activation that needs an approval fails with `AUTONOMY_SUSPENDED`, says it was held in the inbox, and tells the model to end the turn; after approval the identical repeated call returns its own tool result. Approval must come through the Host approval service.
 
 #### Token effect
 
@@ -191,6 +205,7 @@ This package’s execution policy depends on the mounted Host providers.
 - **Turn trust covers input messages only.** Tool results read inside a verified turn do not lower trust. A resident with shell or code access that can reach the local Host's owner credential could submit a prompt as the owner; confine such access with the sandbox.
 - **L3 reports** follow the body invocation and are not durable across a process stop between the body and the report, so an executed write can lack its report; the Session log still records the call.
 - **Turn authority.** Duty admission calls `applyTriggerLimits` for a trigger that carries ceilings, and `decideExternal` answers external automation actions. No producer calls `bindTurn`. A turn stays untrusted and capped at L1, where reads are drafted too, unless `verifyHumanPrompts` is on and the prompt qualifies, or a Host producer calls `noteInput`.
+- **Continuations resume by a repeated call.** The model must repeat the identical call after the wake instruction; the package cannot run a held call itself, and a model that changes an argument gets a new item. The wake depends on the live `agents` service, and a Session that is gone is not woken, though its approved item stays usable until the grant lapses.
 - **Session use policies** registered with `registerUsePolicy` now also see the operation `execute-tool` at every tool invocation by an Agent and must accept it.
 
 <a id="dev-note"></a>

@@ -1,7 +1,9 @@
 import { useEffect, useRef, type ReactNode } from 'react'
+import { ApprovalCardView, approvalCardOf } from '@moonweaveai/dsh-client-ui-approval/client'
 import { lab, IconChevronDownOutlineRegular, IconShieldOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
 import type { InboxEntity, PersonEntity } from '../kinds.ts'
 import { RISK_TONE, riskLabel, riskOf, scopeLabel, scopesOf, type AllowScope, type InboxTranslate } from './model.ts'
+import type { ApprovalCards } from '../shared/approval-cards.ts'
 import css from './Inbox.module.css'
 
 /** Props of {@link ApprovalCard}. */
@@ -19,6 +21,8 @@ export interface ApprovalCardProps {
   readonly onAllow: (scope: AllowScope) => void
   /** Deny the request. */
   readonly onDeny: () => void
+  /** Exact-change cards of sensitive calls; absent, the raw arguments show. */
+  readonly cards?: ApprovalCards | undefined
 }
 
 /** Whether a key event comes from a field the member is typing in. */
@@ -32,7 +36,7 @@ function isTyping(target: EventTarget | null): boolean {
  * @param props - item, agent, state, and decision callbacks.
  * @returns the card.
  */
-export function ApprovalCard({ item, agent, t, busy, globalKeys = true, onAllow, onDeny }: ApprovalCardProps) {
+export function ApprovalCard({ item, agent, t, busy, globalKeys = true, onAllow, onDeny, cards }: ApprovalCardProps) {
   const defaultScope: AllowScope = item.repeatable ? 'session' : 'once'
   const risk = riskOf(item)
   const live = useRef({ defaultScope, busy, globalKeys, onAllow, onDeny })
@@ -57,6 +61,9 @@ export function ApprovalCard({ item, agent, t, busy, globalKeys = true, onAllow,
   if (item.toolCall !== undefined) rows.push([t('tool'), <span key="tool" className={css.mono}>{item.toolCall.toolName}</span>])
   if (item.risk?.note !== undefined && item.risk.note !== '') rows.push([t('riskNote'), item.risk.note])
   const scopes = scopesOf(item)
+  const call = item.toolCall
+  const card = cards === undefined || call === undefined ? undefined : approvalCardOf(call.toolName, call.arguments)
+  const takeover = cards?.onOpenTakeover
   return (
     <div className={css.apv} data-risk={risk === 'low' ? undefined : risk} role="group" aria-label={item.title}>
       <div className={css.apvHead}>
@@ -74,7 +81,13 @@ export function ApprovalCard({ item, agent, t, busy, globalKeys = true, onAllow,
           {rows.map(([key, value]) => <div key={key} className={css.apvRow}><dt>{key}</dt><dd>{value}</dd></div>)}
         </dl>
       )}
-      {item.toolCall?.arguments !== undefined && (
+      {cards !== undefined && card !== undefined && (
+        <div className={css.apvPre}>
+          <ApprovalCardView card={card} t={cards.t}
+            onOpenTakeover={takeover === undefined ? undefined : () => { takeover(item) }} />
+        </div>
+      )}
+      {card === undefined && item.toolCall?.arguments !== undefined && (
         <div className={css.apvPre}><lab.CommandPreview>{item.toolCall.arguments}</lab.CommandPreview></div>
       )}
       <div className={css.apvFoot}>

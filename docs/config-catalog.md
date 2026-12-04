@@ -2267,7 +2267,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-human-inbox`
 
 - `inject`: `storageDomain` · `residents` · `residentBindings`
-- `source`: [`packages/experimental/human-inbox/src/index.ts:53`](../packages/experimental/human-inbox/src/index.ts)
+- `source`: [`packages/experimental/human-inbox/src/index.ts:54`](../packages/experimental/human-inbox/src/index.ts)
 
 ```ts config-catalog
 /** Configuration of the human inbox plugin. */
@@ -2278,6 +2278,8 @@ export interface Config {
   approvalTtlMinutes: number
   /** Seconds between expiry sweeps of open items. */
   expirySweepSeconds: number
+  /** Minutes an approved continuation of a suspended activation stays usable; unused after that, it closes. */
+  continuationGrantMinutes: number
   /** Principals that receive approvals of a resident whose charter escalation names no human. */
   fallbackApprovers: string[]
 }

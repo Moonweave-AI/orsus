@@ -15,7 +15,7 @@ describe('plugin', () => {
     expect(Autonomy.Config({})).toEqual({
       mergeDeployPatterns: [...DEFAULT_MERGE_DEPLOY_PATTERNS], fallbackApprovers: [], maxArgumentChars: 2000,
       maxApprovalArgumentChars: 100000, verifyHumanPrompts: false,
-      sessionAllowanceMinutes: 480, allowanceSweepSeconds: 60, allowanceRetentionDays: 30,
+      sessionAllowanceMinutes: 480, allowanceSweepSeconds: 60, allowanceRetentionDays: 30, continuationTtlMinutes: 1440,
     })
   })
 
@@ -37,7 +37,7 @@ describe('plugin', () => {
     const ctx = new Context()
     const invalid: Autonomy.Config = {
       mergeDeployPatterns: ['('], fallbackApprovers: [], maxArgumentChars: 2000, maxApprovalArgumentChars: 100000, verifyHumanPrompts: true,
-      sessionAllowanceMinutes: 480, allowanceSweepSeconds: 60, allowanceRetentionDays: 30,
+      sessionAllowanceMinutes: 480, allowanceSweepSeconds: 60, allowanceRetentionDays: 30, continuationTtlMinutes: 1440,
     }
     expect(() => Autonomy.apply(ctx, invalid)).toThrow(AutonomyConfigInvalid)
     try { void Autonomy.apply(ctx, invalid) } catch (error) {
