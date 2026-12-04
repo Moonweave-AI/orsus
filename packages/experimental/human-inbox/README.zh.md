@@ -46,6 +46,7 @@ kind: "package-reference"
 | `approvalTtlMinutes` | `1440` | 应答者发出的审批无人回应时，多少分钟后过期并被驳回。 |
 | `continuationGrantMinutes` | `60` | 被挂起激活的已批准延续保持可用的分钟数；期间未使用则关闭。 |
 | `expirySweepSeconds` | `30` | 对未决条目做过期清扫的间隔秒数。 |
+| `auditPageSize` | `500` | 审计流读取在查询未设置 `limit` 时返回的记录数。 |
 | `fallbackApprovers` | `[]` | 常驻 agent 的章程升级对象不含人类时，接收其审批的主体。 |
 
 提供方通过可选只读服务属性 `urgencyPhrases` 公开配置短语的副本，供消费者检查其他条目种类。
@@ -62,6 +63,7 @@ kind: "package-reference"
 | `describeToolApproval(detail)` | 把插件和参数附到一次调用的审批事项上，并返回一个凭据：人类批准该事项后 `approved()` 为真；`release()` 丢弃该描述。 |
 | `suspendToolCall(suspension)` / `consumeContinuation(query)` | 将无人值守激活的工具调用保存为带延续的 `approval` 条目，并对已批准的相同调用放行一次。见[延续](#continuations)。 |
 | `audit(id)` | 按追加顺序读取条目的审计记录。 |
+| `auditStream.append(record)` / `auditStream.read(query?)` | 向只追加审计流追加记录并读取。见[审计流](#audit-stream)。 |
 | `onChange(listener)` | 观察 `posted`、`decided`、`expired`、`reopened`、`rerouted`、`read`、`answered`、`acted` 变更；返回注销函数。 |
 | `answerQuestion(id, answer, actor, bridge)` | 经 Host 通往 `userQuestions.answer` 的桥回答未决 `question` 条目，再把它处理为 `done`。桥只接受等待结束后由会话延续的问题。 |
 | `performAction(id, index, actor, perform)` | 经 Host 的 `perform` 回调执行未决 `alert` 的一个动作（重试调度或自动化运行的 `retry`，或 `reauth`），并把这次尝试审计为 `acted`。条目保持未决。 |
@@ -115,6 +117,13 @@ Host 控制器必须向 `list` 和 `decide` 传入已认证的人类身份。向
 | 常驻 agent 不存在或已归档、授权时绑定已变更、没有人类收件人、存储失败或关闭 | `unavailable` |
 | 理由含催促短语 | `rejected`；不存储任何内容 |
 
+<a id="audit-stream"></a>
+### 审计流
+
+`inbox_item` 域的 `audit_stream` 表保存只追加的审计流：每次审批请求、决定、过期和延续放行各一条记录，以及其他包经 `auditStream.append` 追加的记录。记录含 `seq`（1、2、3，永不复用）、`at`、`kind`（`approval`、`egress-decision`、`capability-install`、`environment-lifecycle`、`environment-takeover` 或 `environment-control`）、`actor`、`subject`、一行 `summary` 和标量 `detail` 字段。审计流没有更新或删除操作。审批记录在改变条目的同一事务内提交，因此崩溃后审计流与条目不会不一致。`append` 根据已存记录计算下一个序号，该位置已被占用时以 `AuditStreamRewriteRefused` 拒绝，所以 Host 重启后顺序不变。`read` 按从旧到新返回记录，可按 `kind`、`subject` 和 `afterSeq` 过滤。
+
+当文本为空或过长、含凭据值或 Host 绝对路径，或某个 detail 字段名像密钥时，`append` 以 `AuditStreamInvalid` 拒绝该记录。`environment-takeover` 记录需要 `detail.phase`（`started` 或 `ended`）和 `detail.takeoverId`；`ended` 记录的 `summary` 说明人类做了什么。`environment-control` 记录需要 `detail.operation`、`detail.requestedBy` 和 `detail.reason`。审批记录写明条目、分区、工具和范围，不含条目文本或调用参数。[watchdog](../watchdog/README.zh.md) 根据已有事件追加环境生命周期事件与出站决定。
+
 <a id="continuations"></a>
 ### 延续
 
@@ -150,6 +159,7 @@ Host 控制器必须向 `list` 和 `decide` 传入已认证的人类身份。向
 - Host 停止时正在等待审批的工具调用不会恢复。下次启动时，收件箱让每个带 `toolCall` 的未决 `approval` 事项过期，并写入一条 `system` 审计记录，之后无法再批准它。模型必须重新发起调用。
 - 之后章程升级对象或常驻 agent 人设页面的变更本身不会为未决条目重新指定收件人。空间所有权变更后和启动时会重新路由未决的决定条目。
 - Host 停止时仍在等待的镜像问题保持未决，尽管已没有等待；此后 `answerQuestion` 报告问题已关闭。重试和重新授权动作只通过控制器传给 `performAction` 的 Host 回调执行。
+- 审计流在存储期内保留每条记录，没有保留期限或导出操作。接管与能力安装记录仅在生产方调用 `auditStream.append` 时才存在；收件箱自身只记录审批。
 - 非审批条目的打扰评分与简报属于后续包，收件箱视图属于客户端 UI。
 
 <a id="dev-note"></a>

@@ -3762,6 +3762,11 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'every entry for the item; empty when it has none.',
       },
       {
+        signature: 'readonly auditStream?: AuditStreamService | undefined',
+        description: 'Append-only stream of approvals, egress decisions, capability installs, environment lifecycle, takeovers, and control operations. Providers that predate the stream omit it; a consumer that must audit fails closed without it.',
+        parameters: [],
+      },
+      {
         signature: 'onChange(listener: InboxChangeListener): () => void',
         description: 'Observe committed posts, decisions, reopens, and expirations. Verify recipient access before forwarding a change. A listener that throws is logged and skipped.',
         parameters: [{ name: 'listener', description: 'receives each change after it is stored.' }],
@@ -11441,6 +11446,19 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'delivery confirmation; failures remain pending.',
       },
       {
+        signature: 'queryEnvironments(params: EnvironmentSamplesParams): Promise<readonly WatchdogEnvironmentSample[]>',
+        description: 'Read metered state of the running environments.',
+        parameters: [{ name: 'params', description: 'counting window.' }],
+        returns: 'one sample per running environment; empty when no environment service is mounted.',
+      },
+      {
+        signature: 'suspendEnvironment(params: SuspendEnvironmentParams): Promise<EnforcementAck>',
+        description: 'Suspend one running environment through the restricted control operation.',
+        parameters: [{ name: 'params', description: 'environment, rule, and reason.' }],
+        returns: 'the acknowledgement described on {@link WatchdogControlApi.suspendEnvironment}.',
+        throws: ['WatchdogEnvironmentControlUnavailable when the environment service or the audit stream is missing.', 'WatchdogAuditFailed when the request could not be recorded; the environment is then left running.'],
+      },
+      {
         signature: 'listIncidents(): readonly WatchdogIncident[]',
         description: 'Read recorded incidents, oldest first.',
         parameters: [],
@@ -13560,12 +13578,32 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type AttachmentId = Branded<\'AttachmentId\'>;',
   },
   {
+    name: 'AuditDetailValue',
+    declaration: 'export type AuditDetailValue = string | number | boolean | null;',
+  },
+  {
     name: 'AuditInverse',
     declaration: 'export interface AuditInverse {\n    readonly operation: string;\n    readonly input: JsonValue;\n    readonly expectedRevision?: number;\n}',
   },
   {
     name: 'AuditRecord',
     declaration: 'export type AuditRecord = Omit<z.infer<typeof auditRecord>, \'inverse\'> & {\n    readonly inverse?: AuditInverse;\n};',
+  },
+  {
+    name: 'AuditStreamKind',
+    declaration: 'export type AuditStreamKind = (typeof AUDIT_STREAM_KINDS)[number];',
+  },
+  {
+    name: 'AuditStreamQuery',
+    declaration: 'export interface AuditStreamQuery {\n    readonly kind?: AuditStreamKind | undefined;\n    readonly subject?: string | undefined;\n    readonly afterSeq?: number | undefined;\n    readonly limit?: number | undefined;\n}',
+  },
+  {
+    name: 'AuditStreamRecord',
+    declaration: 'export interface AuditStreamRecord {\n    readonly seq: number;\n    readonly at: number;\n    readonly kind: AuditStreamKind;\n    readonly actor: InboxAuditActor;\n    readonly subject: string;\n    readonly summary: string;\n    readonly detail: Readonly<Record<string, AuditDetailValue>>;\n}',
+  },
+  {
+    name: 'AuditStreamService',
+    declaration: 'export interface AuditStreamService {\n    append(record: NewAuditStreamRecord): Promise<AuditStreamRecord>;\n    read(query?: AuditStreamQuery): readonly AuditStreamRecord[];\n}',
   },
   {
     name: 'AuthKind',
@@ -15684,6 +15722,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface EnvironmentRestoreApprovalRequest {\n    readonly environmentId: EnvironmentId;\n    readonly owner: EnvironmentOwner;\n    readonly snapshotId: EnvironmentSnapshotId;\n    readonly label: string;\n    readonly actor: EnvironmentActor;\n    readonly signal?: AbortSignal | undefined;\n}',
   },
   {
+    name: 'EnvironmentSamplesParams',
+    declaration: 'export interface EnvironmentSamplesParams {\n    readonly windowMinutes: number;\n}',
+  },
+  {
     name: 'EnvironmentSnapshotId',
     declaration: 'export type EnvironmentSnapshotId = Branded<\'EnvironmentSnapshotId\'>;',
   },
@@ -17610,6 +17652,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'NavigationExclusion',
     declaration: 'export type NavigationExclusion = (creationRequestId: string) => boolean;',
+  },
+  {
+    name: 'NewAuditStreamRecord',
+    declaration: 'export interface NewAuditStreamRecord {\n    readonly kind: AuditStreamKind;\n    readonly actor: InboxAuditActor;\n    readonly subject: string;\n    readonly summary: string;\n    readonly detail?: Readonly<Record<string, AuditDetailValue>> | undefined;\n}',
   },
   {
     name: 'NewAutomationRule',
@@ -21072,6 +21118,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SurfaceSnapshot {\n    readonly generation: number;\n    readonly tree: readonly SerializedNode[] | null;\n}',
   },
   {
+    name: 'SuspendEnvironmentParams',
+    declaration: 'export interface SuspendEnvironmentParams {\n    readonly environmentId: string;\n    readonly rule: string;\n    readonly reason: string;\n}',
+  },
+  {
     name: 'SwarmContextPacket',
     declaration: 'export interface SwarmContextPacket {\n    readonly objective: string;\n    readonly constraints: string[];\n    readonly keyFacts: string[];\n    readonly artifactPaths: string[];\n    readonly openQuestions?: string[];\n    readonly tokenBudget: number;\n    readonly compressionRatio: number;\n    readonly droppedNoiseSummary?: string;\n}',
   },
@@ -22149,7 +22199,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'WatchdogEnforcementMethod',
-    declaration: 'export type WatchdogEnforcementMethod = \'enforceFreezeThread\' | \'enforceLowerAutonomy\' | \'deliverNotification\';',
+    declaration: 'export type WatchdogEnforcementMethod = \'enforceFreezeThread\' | \'enforceLowerAutonomy\' | \'deliverNotification\' | \'queryEnvironments\' | \'suspendEnvironment\';',
+  },
+  {
+    name: 'WatchdogEnvironmentSample',
+    declaration: 'export interface WatchdogEnvironmentSample {\n    readonly environmentId: string;\n    readonly ownerKind: \'resident\' | \'session\' | \'project\' | \'human\';\n    readonly cpuSeconds: number;\n    readonly diskMiB: number | null;\n    readonly restarts: number;\n    readonly egressRequests: number;\n    readonly egressDenied: number;\n}',
   },
   {
     name: 'WatchdogEvidence',

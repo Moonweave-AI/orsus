@@ -34,11 +34,55 @@ describe('watchdog monitor plugin', () => {
       externalSendRateLimit: 5,
       checkIntervalSeconds: 5,
       restartOnHeartbeatTimeout: false,
+      environmentChecks: true,
+      suspendEnvironments: true,
+      environmentWindowMinutes: 10,
+      environmentCpuCores: 2,
+      environmentCpuSustainedSeconds: 120,
+      environmentDiskLimitMiB: 20_480,
+      environmentCrashLoopRestarts: 5,
+      environmentEgressRequestLimit: 1000,
+      environmentEgressDeniedLimit: 100,
+      environmentSuspendCooldownMinutes: 15,
       hostUrl: 'http://127.0.0.1:3080',
       requestTimeoutSeconds: 10,
       tokenEnv: 'DSH_WATCHDOG_TOKEN',
     })
     expect(() => Config({ loopRepeatThreshold: 1 })).toThrow()
+  })
+
+  it.each<[string, Parameters<typeof Config>[0]]>([
+    ['a zero window', { environmentWindowMinutes: 0 }],
+    ['a window above a day', { environmentWindowMinutes: 1441 }],
+    ['a fractional window', { environmentWindowMinutes: 1.5 }],
+    ['zero cores', { environmentCpuCores: 0 }],
+    ['negative cores', { environmentCpuCores: -1 }],
+    ['a zero sustained time', { environmentCpuSustainedSeconds: 0 }],
+    ['a zero disk limit', { environmentDiskLimitMiB: 0 }],
+    ['one restart', { environmentCrashLoopRestarts: 1 }],
+    ['a zero request limit', { environmentEgressRequestLimit: 0 }],
+    ['a zero denied limit', { environmentEgressDeniedLimit: 0 }],
+    ['a zero cooldown', { environmentSuspendCooldownMinutes: 0 }],
+    ['a cooldown above a day', { environmentSuspendCooldownMinutes: 1441 }],
+  ])('rejects %s at config load', (_label, input) => {
+    expect(() => Config(input)).toThrow()
+  })
+
+  it('refuses a denied-request limit above the request limit when the monitor starts', () => {
+    const config = Config({ environmentEgressRequestLimit: 10, environmentEgressDeniedLimit: 11 })
+    expect(() => { createWatchdogMonitorPlugin({ env: { DSH_WATCHDOG_TOKEN: TOKEN } }).apply(mount(), config) })
+      .toThrow(/environmentEgressDeniedLimit cannot exceed/)
+  })
+
+  it('starts without environment checks when they are switched off', () => {
+    const ctx = mount()
+    const clock = createFakeClock(new Date(1_700_000_000_000))
+    const config = Config({
+      hostUrl: 'http://127.0.0.1:1', requestTimeoutSeconds: 1,
+      environmentChecks: false, environmentEgressRequestLimit: 1, environmentEgressDeniedLimit: 5,
+    })
+    const plugin = createWatchdogMonitorPlugin({ clock, env: { DSH_WATCHDOG_TOKEN: TOKEN }, report: () => undefined })
+    expect(() => { plugin.apply(ctx, config) }).not.toThrow()
   })
 
   it('logs the outage, terminates once when configured, and stops its timer on unload', async () => {

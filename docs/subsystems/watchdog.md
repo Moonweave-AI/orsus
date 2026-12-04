@@ -12,6 +12,12 @@ The monitor authenticates with a dedicated, revocable bearer credential on loopb
 
 `freezeThread` and `lowerAutonomy` record requests and return `{ recorded: true, enforced: false }`. `enforceFreezeThread` and `enforceLowerAutonomy` persist restrictions through Resident and Autonomy and acknowledge enforcement only after owner confirmation. `queryCapabilities` advertises available owner operations. The monitor retains its last successful discovery after a query failure and retries unconfirmed caps on later ticks, notifying once per turn and rule. `notify` records an incident; `deliverNotification` confirms delivery only after Human Inbox stores the alert. `pauseAdmissions` calls Duty as the `watchdog` actor, and `cancelTurn` cancels the exact observed turn. The Host service also records an `archived-identity-acted` incident (action `notify`) the first time a Session requests a tool (through a `tool/call` event or an Autonomy-observed tool execution) while its resident, or the resident of its nearest bound ancestor, is archived; evidence names the tool and Session, never the arguments, and alerts deliver to the archived charter's authorized humans or configured operators.
 
+## Environment checks
+
+When the Host mounts `ctx.environments`, `queryEnvironments` returns one sample per running environment: cumulative CPU seconds, disk in use, resumes, and egress requests and denials inside a window. The Host counts resumes from `environment/lifecycle` and egress requests from `egress/audit`; no sample carries credentials or Host paths. The monitor trips four rules from validated thresholds: `environment-cpu-runaway` (average cores above the limit for a sustained time), `environment-disk-runaway`, `environment-crash-loop` (resumes inside the window), and `environment-egress-flood` (requests or denials inside the window).
+
+`suspendEnvironment` is the only change the watchdog can make to an environment. The Host suspends a running environment only after the audit stream stores who asked and why, leaves it running when that record cannot be stored, and stores the outcome afterwards. After a request the monitor leaves the same environment alone for a cooldown. Without `ctx.environments` or the audit stream the operations are not advertised by `queryCapabilities`, and the monitor only raises alerts. Package configuration and the audit records are in the [package contract](../../packages/experimental/watchdog/README.md#environment-checks) and the [human inbox contract](../../packages/experimental/human-inbox/README.md#audit-stream).
+
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
 <a id="cordis-surface"></a>
@@ -53,6 +59,22 @@ enforceLowerAutonomy(params: EnforceLowerAutonomyParams): Promise<EnforcementAck
  * @returns delivery confirmation; failures remain pending.
  */
 deliverNotification(params: NotifyParams): Promise<EnforcementAck & { incidentId: WatchdogIncidentId }>
+
+/**
+ * Read metered state of the running environments.
+ * @param params - counting window.
+ * @returns one sample per running environment; empty when no environment service is mounted.
+ */
+queryEnvironments(params: EnvironmentSamplesParams): Promise<readonly WatchdogEnvironmentSample[]>
+
+/**
+ * Suspend one running environment through the restricted control operation.
+ * @param params - environment, rule, and reason.
+ * @returns the acknowledgement described on {@link WatchdogControlApi.suspendEnvironment}.
+ * @throws WatchdogEnvironmentControlUnavailable when the environment service or the audit stream is missing.
+ * @throws WatchdogAuditFailed when the request could not be recorded; the environment is then left running.
+ */
+suspendEnvironment(params: SuspendEnvironmentParams): Promise<EnforcementAck>
 
 /**
  * Read recorded incidents, oldest first.

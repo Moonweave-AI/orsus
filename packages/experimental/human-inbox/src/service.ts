@@ -17,10 +17,12 @@ import {
   InboxItemNotOpen, InboxQuestionClosed, InboxReopenInvalid, InboxUrgencyRejected,
 } from './errors.ts'
 import { argumentsHashOf } from './continuation.ts'
+import { appendAuditRecord, assertAuditRecord, selectAuditRecords } from './audit-stream.ts'
 import { auditKey, inboxItemSchema } from './schema.ts'
 import type { inboxItemDomainSpec } from './schema.ts'
 import { DECISION_KINDS, InboxItemId, continuationStateOf, isGovernedApproval, isPersonalAcknowledgement } from './types.ts'
 import type {
+  AuditStreamQuery, AuditStreamRecord, AuditStreamService, NewAuditStreamRecord,
   ContinuationQuery, HumanInboxService, InboxAction, InboxApproverPolicy, InboxAuditAction, InboxAuditActor, InboxAuditEntry,
   InboxChange, InboxChangeListener, InboxDecision, InboxDecisionScope, InboxItemKind, InboxRisk, HumanInboxItem,
   InboxItemState, InboxPage, InboxPageResult, InboxRecipientRouter,
@@ -38,6 +40,8 @@ export interface HumanInboxProviderOptions {
   readonly expirySweepSeconds: number
   /** Milliseconds an approved continuation stays usable before it closes unused after the decision. */
   readonly continuationGrantMs: number
+  /** Records an `audit` read returns when its query sets no `limit`. */
+  readonly auditPageSize: number
   /** Derives the risk note of a tool approval from the call's Session sandbox policy; `undefined` when none applies. */
   readonly riskOf: (sessionId: SessionId) => InboxRisk | undefined
   /**
@@ -101,6 +105,12 @@ export class HumanInboxProvider implements HumanInboxService {
   /** Configured pressure phrases; callers receive a copy and cannot change inbox policy. */
   get urgencyPhrases(): readonly string[] {
     return this.urgencyMatchers.map(({ original }) => original)
+  }
+
+  /** Append-only audit stream; it exposes no update or delete operation. */
+  readonly auditStream: AuditStreamService = {
+    append: record => this.appendAudit(record),
+    read: query => this.readAudit(query ?? {}),
   }
 
   private readonly listeners = new Set<InboxChangeListener>()
@@ -1039,7 +1049,20 @@ export class HumanInboxProvider implements HumanInboxService {
     const stored = action === 'done' ? { ...item, completion: seq } : item
     audit.put(auditKey(seq), entry)
     tx.table('items').put(stored.id, stored)
+    const approval = approvalRecord(stored, actor, action, scope)
+    if (approval !== undefined) appendAuditRecord(tx, approval, at)
     return stored
+  }
+
+  private async appendAudit(record: NewAuditStreamRecord): Promise<AuditStreamRecord> {
+    const input = structuredClone(record)
+    assertAuditRecord(input)
+    const stored = await this.serial(() => this.domain.transaction(tx => appendAuditRecord(tx, input, this.options.clock.now().getTime())))
+    return structuredClone(stored)
+  }
+
+  private readAudit(query: AuditStreamQuery): readonly AuditStreamRecord[] {
+    return selectAuditRecords(this.domain.table('audit_stream').entries(), query, this.options.auditPageSize)
   }
 
   private notify(change: InboxChange): void {
@@ -1057,6 +1080,42 @@ export class HumanInboxProvider implements HumanInboxService {
     const run = this.tail.then(work)
     this.tail = run.catch(() => undefined)
     return run
+  }
+}
+
+/** Verbs of the item actions that the audit stream records for an approval. */
+const APPROVAL_VERBS: Partial<Record<InboxAuditAction, string>> = {
+  posted: 'requested', approved: 'approved', rejected: 'rejected', expired: 'expired', acted: 'continuation admitted',
+}
+
+/**
+ * The stream record of an approval item's audited change; the call arguments and item text stay out of it.
+ * @param item - the stored item after the change.
+ * @param actor - who caused the change.
+ * @param action - the change.
+ * @param scope - reach of an approval.
+ * @returns the record, or undefined when the item is no approval or the change is not one the stream records.
+ */
+function approvalRecord(
+  item: HumanInboxItem, actor: InboxAuditActor, action: InboxAuditAction, scope: InboxDecisionScope | undefined,
+): NewAuditStreamRecord | undefined {
+  const verb = item.kind === 'approval' ? APPROVAL_VERBS[action] : undefined
+  if (verb === undefined) return undefined
+  const { toolCall, continuation } = item
+  return {
+    kind: 'approval',
+    actor,
+    subject: item.id,
+    summary: `approval ${verb}${toolCall === undefined ? '' : ` for ${toolCall.toolName}`} in section ${item.section}`,
+    detail: {
+      itemId: item.id,
+      section: item.section,
+      action,
+      ...toolCall === undefined ? {} : { toolName: toolCall.toolName, sessionId: toolCall.sessionId },
+      ...toolCall?.pluginId === undefined ? {} : { pluginId: toolCall.pluginId },
+      ...scope === undefined ? {} : { scope },
+      ...continuation === undefined ? {} : { continuation: true, activationId: continuation.activationId },
+    },
   }
 }
 

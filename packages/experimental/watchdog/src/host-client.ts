@@ -58,5 +58,7 @@ export function createWatchdogHostClient(options: WatchdogHostClientOptions): Wa
     enforceFreezeThread: request => call('enforceFreezeThread', request),
     enforceLowerAutonomy: request => call('enforceLowerAutonomy', request),
     deliverNotification: request => call('deliverNotification', request),
+    queryEnvironments: request => call('queryEnvironments', request),
+    suspendEnvironment: request => call('suspendEnvironment', request),
   }
 }

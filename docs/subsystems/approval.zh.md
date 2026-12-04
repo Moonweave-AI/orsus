@@ -93,6 +93,8 @@ interface ApprovalRequest extends ApprovalRequestEvent {
 
 无人值守的激活无法等待该决定。实现了 `suspendToolCall` 与 `consumeContinuation` 的提供方改为保存该调用：条目存入延续（激活 id 与调用参数文本的 SHA-256），激活结束其轮次。批准条目后，完全相同的重复调用被放行一次。`consumeContinuation` 在读取条目的存储事务内将其标记为已使用，因此第二次放行失败，Host 重启后同样如此；批准后未在收件箱的 `continuationGrantMinutes` 内使用的条目会关闭。`expireOrphanedToolApprovals` 不处理仍打开的延续条目，因为没有随旧进程结束的等待调用。`continuationStateOf` 返回 `pending`、`ready`、`consumed` 或 `closed`。`ToolSuspension` 与 `ContinuationQuery` 承载这两个调用的输入。前台批准从不创建这种条目。
 
+审批条目的每次请求、决定、过期和延续放行，也会在改变该条目的事务内，向收件箱的只追加审计流存储一条记录。记录写明条目、分区、工具和范围，不含调用参数。见[审计流](../../packages/experimental/human-inbox/README.zh.md#audit-stream)。
+
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
 <a id="cordis-surface"></a>

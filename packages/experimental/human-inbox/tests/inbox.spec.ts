@@ -854,10 +854,10 @@ describe('plugin wiring', () => {
     expect(moduleAsPlugin.inject).toEqual(['storageDomain', 'residents', 'residentBindings'])
     expect(Config({})).toEqual({
       urgencyPhrases: [...DEFAULT_URGENCY_PHRASES], approvalTtlMinutes: 1440, expirySweepSeconds: 30,
-      continuationGrantMinutes: 60, fallbackApprovers: [],
+      continuationGrantMinutes: 60, auditPageSize: 500, fallbackApprovers: [],
     })
     expect(inboxItemDomainSpec.name).toBe('inbox_item')
-    expect(Object.keys(inboxItemDomainSpec.tables)).toEqual(['items', 'inbox_audit'])
+    expect(Object.keys(inboxItemDomainSpec.tables)).toEqual(['items', 'inbox_audit', 'audit_stream'])
   })
 
   it('starts as a module plugin over the system clock', async () => {

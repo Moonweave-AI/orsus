@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-看门狗在 Host 进程之外监视常驻工作。监视进程轮询 Host 的存活状态、运行中的轮次和花费。它取消卡住或循环的轮次，对超支的常驻智能体暂停准入，在外部发送过多后请求限制自主级别，并将获准的干预记录为 `watchdog_incident`。Host 侧的 `ctx.watchdog` 提供只读查询和受限控制操作。监视器收到 Session 标识、时间和工具参数摘要，无法通过此服务读取消息内容或凭据，也无法向 Session 追加事件。Host 侧的 `installBusLoopDetector` 观察 `ctx.agentBus` 因果链，并通过总线冻结陷入循环的线程。
+看门狗在 Host 进程之外监视常驻工作。监视进程轮询 Host 的存活状态、运行中的轮次和花费。它取消卡住或循环的轮次，对超支的常驻智能体暂停准入，在外部发送过多后请求限制自主级别，并将获准的干预记录为 `watchdog_incident`。Host 侧的 `ctx.watchdog` 提供只读查询和受限控制操作。监视器收到 Session 标识、时间和工具参数摘要，无法通过此服务读取消息内容或凭据，也无法向 Session 追加事件。Host 侧的 `installBusLoopDetector` 观察 `ctx.agentBus` 因果链，并通过总线冻结陷入循环的线程。在 Host 挂载 `ctx.environments` 时，监视器还会通过受限操作挂起 CPU 或磁盘失控、崩溃循环或出站洪泛的环境，该操作把请求者和原因记入人类收件箱审计流。
 
 ## 目录
 
@@ -42,6 +42,7 @@ kind: "package-reference"
 | `externalSendTools` | `[]` | 计为外部发送的工具名称。 |
 | `tokenEnv` | `DSH_WATCHDOG_TOKEN` | 存放凭据的大写 `DSH_WATCHDOG_` 环境变量。Harness 子进程会从继承的环境中移除它。 |
 | `tokenExpiresAtEnv` | `DSH_WATCHDOG_TOKEN_EXPIRES_AT` | 存放凭据到期时间的 Host 环境变量。 |
+| `auditEgressAllows` | `false` | 是否把被允许的出站请求写入人类收件箱审计流；拒绝和策略变更始终写入。 |
 
 ### Host 侧总线环检测器
 
@@ -82,6 +83,16 @@ kind: "package-reference"
 | `hostUrl` | `http://127.0.0.1:3080` | Host Gateway 的回环源地址。 |
 | `requestTimeoutSeconds` | `10` | 单个 Host 请求的期限。 |
 | `tokenEnv` | `DSH_WATCHDOG_TOKEN` | 保存与 Host 相同凭据的大写 `DSH_WATCHDOG_` 环境变量。 |
+| `environmentChecks` | `true` | 按下列四条规则监视环境；需要带有 `ctx.environments` 的 Host。 |
+| `suspendEnvironments` | `true` | 触发环境规则时挂起该环境；为 `false` 或 Host 无法挂起时，只发出告警。 |
+| `environmentWindowMinutes` | `10` | 恢复次数与出站请求计数的窗口，1–1440。 |
+| `environmentCpuCores` | `2` | 平均核数超过该值即视为 CPU 失控（`environment-cpu-runaway`）。 |
+| `environmentCpuSustainedSeconds` | `120` | CPU 速率须持续高于上限多少秒才触发规则。 |
+| `environmentDiskLimitMiB` | `20480` | 磁盘（MiB）超过该值时环境触发 `environment-disk-runaway`。无法测量的磁盘从不触发。 |
+| `environmentCrashLoopRestarts` | `5` | 窗口内恢复次数（至少 2）达到该值时触发 `environment-crash-loop`。 |
+| `environmentEgressRequestLimit` | `1000` | 窗口内出站请求数达到该值时触发 `environment-egress-flood`。 |
+| `environmentEgressDeniedLimit` | `100` | 窗口内被拒绝的出站请求数达到该值时触发同一规则；超过请求上限时监视器拒绝启动。 |
+| `environmentSuspendCooldownMinutes` | `15` | 提出挂起请求后，监视器在多少分钟内不再处理该环境，1–1440。 |
 
 ### Host 服务
 
@@ -102,10 +113,21 @@ kind: "package-reference"
 | `enforceFreezeThread({ threadId, residentId })` | Resident 验证确切的 Session 绑定，持久保存冻结，并保留待处理输入取消轮次。 |
 | `enforceLowerAutonomy({ residentId, sessionId })` | Autonomy 验证已观测绑定并持久保存 L1 上限，在动作准入时复核。 |
 | `deliverNotification({ item })` | 按 id 只存储一次事件，并确认其 Human Inbox 投递。投递失败时保持待处理。 |
+| `queryEnvironments({ windowMinutes })` | 运行中环境的样本：累计 CPU 秒数、磁盘 MiB 或 `null`、恢复次数，以及窗口内的出站请求数与拒绝数。没有 `ctx.environments` 时为空。 |
+| `suspendEnvironment({ environmentId, rule, reason })` | 在审计流存储请求之后挂起一个运行中的环境。环境未知或未运行时返回 `{ recorded: false, enforced: false }`。见[环境检查](#environment-checks)。 |
 
 所有者确认操作只在所有者确认后返回 `enforced: true`。所有者不可用或绑定失效时返回 `{ recorded: false, enforced: false }`；意外的所有者故障会拒绝调用。只有通过验证的当前人格页面人类编辑者，才能通过相应所有者服务解除 Resident 冻结或 Autonomy 上限。
 
 常驻智能体警报使用其当前章程升级对象中目前获授权的人类。Host 全局警报使用明确配置并经过授权检查的 `operators`。收件人授权为空或不可用时，投递保持待处理。Host 每隔 `alertRetrySeconds`（默认 60）秒重试待处理警报；Human Inbox 按事件 id 去重。关闭事件存储前会等待直接通知和定时重试结束。
+
+<a id="environment-checks"></a>
+### 环境检查
+
+监视器每轮调用 `queryEnvironments`，并对每个样本应用四条规则：`environment-cpu-runaway`、`environment-disk-runaway`、`environment-crash-loop` 和 `environment-egress-flood`。阈值即上文经过校验的监视器字段。Host 根据 `environment/lifecycle` 统计恢复次数，根据 `egress/audit` 统计出站请求，按一分钟分桶最多保留 1440 分钟，并从 `ctx.environments.stats` 读取 CPU 与磁盘。
+
+触发规则后调用 `suspendEnvironment`，这是唯一会改变环境的操作。Host 在运行中的环境里查找该环境，先在人类收件箱审计流中存储一条 `environment-control` 记录（执行者 `watchdog`、规则和原因），然后才调用 `ctx.environments.suspend(id, { force: true })`。该记录无法存储时，调用以 `WATCHDOG_AUDIT_FAILED` 失败，环境保持运行。随后存储结果（`suspended`，或带所有者错误码的 `failed`）；缺失结果记录时会写日志。没有 `ctx.environments` 或 `ctx.humanInbox.auditStream` 时，调用以 `WATCHDOG_ENVIRONMENT_CONTROL_UNAVAILABLE` 失败，`queryCapabilities` 也不声明该操作。监视器记录动作为 `suspend-environment` 的事件，挂起未发生时记录为 `notify`，并在 `environmentSuspendCooldownMinutes` 内不再处理该环境。
+
+Host 插件还会把每个 `environment/lifecycle` 事件，以及每次出站拒绝、策略变更、污点变更和隧道撤销追加到审计流；`auditEgressAllows` 为 `true` 时也包含被允许的出站请求。记录只写 id 和类型。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
@@ -159,6 +181,7 @@ SDK 通过回环地址调用 `POST /api/watchdog/<method>`。Connection 以常�
 - **单个失败的 Session 被跳过。** `queryActiveTurns` 记录读取失败的 Session 并返回其他 Session；该 Session 在下一次成功读取前不被观测。
 - **重启是一个信号。** `restartOnHeartbeatTimeout` 发送 `SIGTERM`；需要监督者重启进程。
 - **常驻智能体归属。** 子轮次沿 `parentSession` 查找最近的未归档常驻绑定。`residentSessionId` 标识用于强制执行上限的祖先 Session。没有常驻绑定的 Session 链会被取消轮次。
+- **环境控制只有挂起。** 看门狗从不停止、销毁或恢复环境，人类或其他服务可以恢复被它挂起的环境；冷却时间会推迟下一次挂起。崩溃循环统计 `resumed` 事件，因此提供方在不产生生命周期事件的情况下重启的环境不会被发现。
 
 <a id="dev-note"></a>
 ### 开发备注

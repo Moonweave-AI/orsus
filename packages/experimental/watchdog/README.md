@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-The watchdog watches resident work from outside the Host process. A monitor process polls the Host for liveness, running turns, and spend; it cancels stuck or looping turns, pauses admissions for an over-spending resident, requests an autonomy cap after too many external sends, and records interventions as `watchdog_incident` entries. The Host side, `ctx.watchdog`, offers read-only queries and restricted control operations. The monitor receives Session identifiers, timing, and tool digests. It cannot read message content, access credentials, or append Session events through this service. Host-side `installBusLoopDetector` watches `ctx.agentBus` causal chains and freezes a looping thread through the bus.
+The watchdog watches resident work from outside the Host process. A monitor process polls the Host for liveness, running turns, and spend; it cancels stuck or looping turns, pauses admissions for an over-spending resident, requests an autonomy cap after too many external sends, and records interventions as `watchdog_incident` entries. The Host side, `ctx.watchdog`, offers read-only queries and restricted control operations. The monitor receives Session identifiers, timing, and tool digests. It cannot read message content, access credentials, or append Session events through this service. Host-side `installBusLoopDetector` watches `ctx.agentBus` causal chains and freezes a looping thread through the bus. Where the Host mounts `ctx.environments`, the monitor also suspends environments with runaway CPU or disk, crash loops, or egress floods through a restricted operation that records who asked and why in the human inbox audit stream.
 
 ## Table of Contents
 
@@ -42,6 +42,7 @@ Mount the plugin in a Host profile with Connection, Gateway, and SessionQuery. S
 | `externalSendTools` | `[]` | Tool names counted as external sends. |
 | `tokenEnv` | `DSH_WATCHDOG_TOKEN` | Uppercase `DSH_WATCHDOG_` variable holding the credential. Harness subprocesses strip it from the ambient environment. |
 | `tokenExpiresAtEnv` | `DSH_WATCHDOG_TOKEN_EXPIRES_AT` | Host environment variable that holds the credential expiry. |
+| `auditEgressAllows` | `false` | Whether allowed egress requests are written to the human inbox audit stream; denials and policy changes always are. |
 
 ### Host-side bus loop detector
 
@@ -82,6 +83,16 @@ The monitor is a separate process launched by the [watchdog profile](../watchdog
 | `hostUrl` | `http://127.0.0.1:3080` | Loopback origin of the Host Gateway. |
 | `requestTimeoutSeconds` | `10` | Deadline of one Host request. |
 | `tokenEnv` | `DSH_WATCHDOG_TOKEN` | Uppercase `DSH_WATCHDOG_` variable holding the same credential as the Host. |
+| `environmentChecks` | `true` | Watch environments for the four rules below; needs a Host with `ctx.environments`. |
+| `suspendEnvironments` | `true` | A tripped environment rule suspends the environment; when `false`, or when the Host cannot suspend, it only raises an alert. |
+| `environmentWindowMinutes` | `10` | Window of the restart and egress counts, 1–1440. |
+| `environmentCpuCores` | `2` | Average cores above which CPU use counts as runaway (`environment-cpu-runaway`). |
+| `environmentCpuSustainedSeconds` | `120` | Seconds the CPU rate must stay above the limit before the rule trips. |
+| `environmentDiskLimitMiB` | `20480` | Disk in MiB above which the environment trips `environment-disk-runaway`. An unmeasured disk never trips. |
+| `environmentCrashLoopRestarts` | `5` | Resumes inside the window (at least 2) that trip `environment-crash-loop`. |
+| `environmentEgressRequestLimit` | `1000` | Egress requests inside the window that trip `environment-egress-flood`. |
+| `environmentEgressDeniedLimit` | `100` | Denied egress requests inside the window that trip the same rule; the monitor refuses to start when it exceeds the request limit. |
+| `environmentSuspendCooldownMinutes` | `15` | Minutes the monitor leaves an environment alone after a suspension request, 1–1440. |
 
 ### Host service
 
@@ -102,10 +113,21 @@ The monitor is a separate process launched by the [watchdog profile](../watchdog
 | `enforceFreezeThread({ threadId, residentId })` | Resident verifies the exact Session binding, persists the freeze, and cancels with pending input kept. |
 | `enforceLowerAutonomy({ residentId, sessionId })` | Autonomy verifies the observed binding and persists an L1 cap rechecked at action admission. |
 | `deliverNotification({ item })` | Store an incident once per id and confirm its Human Inbox delivery. Failed delivery stays pending. |
+| `queryEnvironments({ windowMinutes })` | Samples of the running environments: cumulative CPU seconds, disk in MiB or `null`, resumes, and egress requests and denials inside the window. Empty without `ctx.environments`. |
+| `suspendEnvironment({ environmentId, rule, reason })` | Suspend one running environment after the audit stream stores the request. Returns `{ recorded: false, enforced: false }` for an unknown or non-running environment. See [Environment checks](#environment-checks). |
 
 Owner-confirmed operations return `enforced: true` only after the owner confirms. An unavailable owner or stale binding returns `{ recorded: false, enforced: false }`; unexpected owner failures reject the call. Only a verified human editor of the resident’s current persona page may release a Resident freeze or Autonomy cap through its owning service.
 
 Resident alerts use currently authorized humans in the resident’s current charter escalation. Host-wide alerts use the explicitly configured `operators` after authorization checks. Empty or unavailable recipient authority keeps delivery pending. The Host retries pending alerts every `alertRetrySeconds` (default 60); Human Inbox deduplicates by incident id. Direct notifications and timer retries drain before incident storage closes.
+
+<a id="environment-checks"></a>
+### Environment checks
+
+Each pass the monitor calls `queryEnvironments` and applies four rules to every sample: `environment-cpu-runaway`, `environment-disk-runaway`, `environment-crash-loop`, and `environment-egress-flood`. The thresholds are the validated monitor fields above. The Host counts resumes from `environment/lifecycle` and egress requests from `egress/audit` in one-minute buckets kept for at most 1440 minutes, and reads CPU and disk from `ctx.environments.stats`.
+
+A tripped rule calls `suspendEnvironment`, the only operation that changes an environment. The Host looks the environment up among the running ones, stores an `environment-control` record in the human inbox audit stream (actor `watchdog`, the rule, and the reason), and only then calls `ctx.environments.suspend(id, { force: true })`. When the record cannot be stored, the call fails with `WATCHDOG_AUDIT_FAILED` and the environment keeps running. The outcome (`suspended`, or `failed` with the owner's error code) is stored afterwards; a missing outcome record is logged. Without `ctx.environments` or `ctx.humanInbox.auditStream`, the call fails with `WATCHDOG_ENVIRONMENT_CONTROL_UNAVAILABLE` and `queryCapabilities` does not advertise it. The monitor records an incident with action `suspend-environment`, or `notify` when the suspension did not happen, and leaves the environment alone for `environmentSuspendCooldownMinutes`.
+
+The Host plugin also appends every `environment/lifecycle` event and every egress denial, policy change, taint change, and tunnel revocation to the audit stream, including allowed egress requests when `auditEgressAllows` is `true`. Records name ids and kinds only.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
@@ -159,6 +181,7 @@ These are current package constraints, not a task backlog:
 - **One failing Session is skipped.** `queryActiveTurns` logs a Session whose read fails and reports the others; that Session is unobserved until its next successful read.
 - **Restart is a signal.** `restartOnHeartbeatTimeout` sends `SIGTERM`; a supervisor must restart the process.
 - **Resident attribution.** A child turn follows `parentSession` to the nearest non-archived resident binding. `residentSessionId` identifies that ancestor for cap enforcement. A Session chain without a resident has its turn cancelled.
+- **Environment control is suspend-only.** The watchdog never stops, destroys, or restores an environment, and a human or another service may resume what it suspended; the cooldown then delays the next suspension. A crash loop counts `resumed` events, so an environment the provider restarts without a lifecycle event is not seen.
 
 <a id="dev-note"></a>
 ### Dev Note

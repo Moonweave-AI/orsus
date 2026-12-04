@@ -18,6 +18,12 @@
       "path": "../agent-bus"
     },
     {
+      "path": "../environment"
+    },
+    {
+      "path": "../environment-egress"
+    },
+    {
       "path": "../../../vendor/cosmokit"
     },
     {

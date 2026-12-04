@@ -49,6 +49,8 @@
     "@moonweaveai/dsh-experimental-agent-bus": "workspace:*",
     "@moonweaveai/dsh-experimental-autonomy": "workspace:*",
     "@moonweaveai/dsh-experimental-duty": "workspace:*",
+    "@moonweaveai/dsh-experimental-environment": "workspace:*",
+    "@moonweaveai/dsh-experimental-environment-egress": "workspace:*",
     "@moonweaveai/dsh-experimental-human-inbox": "workspace:*",
     "@moonweaveai/dsh-experimental-resident": "workspace:*",
     "@moonweaveai/dsh-session": "workspace:*",
@@ -72,6 +74,12 @@
     "@moonweaveai/dsh-experimental-duty": {
       "optional": true
     },
+    "@moonweaveai/dsh-experimental-environment": {
+      "optional": true
+    },
+    "@moonweaveai/dsh-experimental-environment-egress": {
+      "optional": true
+    },
     "@moonweaveai/dsh-experimental-human-inbox": {
       "optional": true
     }
@@ -86,6 +94,8 @@
     "@moonweaveai/dsh-experimental-agent-bus": "workspace:*",
     "@moonweaveai/dsh-experimental-autonomy": "workspace:*",
     "@moonweaveai/dsh-experimental-duty": "workspace:*",
+    "@moonweaveai/dsh-experimental-environment": "workspace:*",
+    "@moonweaveai/dsh-experimental-environment-egress": "workspace:*",
     "@moonweaveai/dsh-experimental-human-inbox": "workspace:*",
     "@moonweaveai/dsh-experimental-resident": "workspace:*",
     "@moonweaveai/dsh-host-webserver": "workspace:*",

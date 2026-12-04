@@ -114,3 +114,23 @@ export class InboxClosed extends HumanInboxError {
     super('The human inbox is shutting down.')
   }
 }
+
+/** An audit stream record broke the record rules or carried a credential or Host path; nothing was stored. */
+export class AuditStreamInvalid extends HumanInboxError {
+  readonly code = 'audit-stream-invalid'
+
+  /** @param reason - the violated rule; it never repeats the refused value. */
+  constructor(readonly reason: string) {
+    super(`Audit record rejected: ${reason}.`)
+  }
+}
+
+/** The next audit stream slot already holds a record, so the append would rewrite history; nothing was stored. */
+export class AuditStreamRewriteRefused extends HumanInboxError {
+  readonly code = 'audit-stream-rewrite-refused'
+
+  /** @param seq - the occupied sequence number. */
+  constructor(readonly seq: number) {
+    super(`Audit stream position ${seq} already holds a record; the stream is append-only.`)
+  }
+}

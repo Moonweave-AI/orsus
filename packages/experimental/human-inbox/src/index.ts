@@ -22,6 +22,7 @@ import { HumanInboxProvider } from './service.ts'
 import { MEMORY_CONFIRMATION_SECTION, type HumanInboxService } from './types.ts'
 
 export * from './types.ts'
+export * from './audit-stream.ts'
 export * from './continuation.ts'
 export * from './errors.ts'
 export * from './schema.ts'
@@ -60,6 +61,8 @@ export interface Config {
   expirySweepSeconds: number
   /** Minutes an approved continuation of a suspended activation stays usable; unused after that, it closes. */
   continuationGrantMinutes: number
+  /** Records an audit stream read returns when its query sets no `limit`. */
+  auditPageSize: number
   /** Principals that receive approvals of a resident whose charter escalation names no human. */
   fallbackApprovers: string[]
 }
@@ -73,6 +76,7 @@ export const Config: z<ConfigInput, Config> = z.object({
   approvalTtlMinutes: z.number().step(1).min(1).default(1440),
   expirySweepSeconds: z.number().step(1).min(1).default(30),
   continuationGrantMinutes: z.number().step(1).min(1).default(60),
+  auditPageSize: z.number().step(1).min(1).default(500),
   fallbackApprovers: z.array(z.string().min(1)).default([]),
 })
 
@@ -127,6 +131,7 @@ async function start(ctx: Context, config: Config, options: HumanInboxPluginOpti
       clock: options.clock,
       urgencyPhrases: config.urgencyPhrases,
       expirySweepSeconds: config.expirySweepSeconds,
+      auditPageSize: config.auditPageSize,
       continuationGrantMs: config.continuationGrantMinutes * 60_000,
       riskOf: (sessionId) => {
         const session = ctx.get('sessions')?.get(sessionId)
