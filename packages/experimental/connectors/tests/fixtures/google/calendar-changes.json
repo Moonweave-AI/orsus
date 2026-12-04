@@ -1,0 +1,25 @@
+{
+  "items": [
+    {
+      "id": "ev-1",
+      "status": "confirmed",
+      "summary": "Planning",
+      "updated": "2026-12-03T10:06:00.000Z",
+      "start": {
+        "dateTime": "2026-12-04T09:00:00Z"
+      },
+      "end": {
+        "dateTime": "2026-12-04T10:00:00Z"
+      }
+    },
+    {
+      "id": "ev-2",
+      "status": "cancelled",
+      "updated": "2026-12-03T10:06:30.000Z"
+    },
+    {
+      "summary": "no id"
+    }
+  ],
+  "nextSyncToken": "sync-1"
+}

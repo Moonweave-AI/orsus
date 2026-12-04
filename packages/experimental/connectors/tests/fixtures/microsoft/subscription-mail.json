@@ -1,0 +1,5 @@
+{
+  "id": "sub-mail",
+  "resource": "me/mailFolders/inbox/messages",
+  "expirationDateTime": "2026-12-06T10:00:00.0000000Z"
+}

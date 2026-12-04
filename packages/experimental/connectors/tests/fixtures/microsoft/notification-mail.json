@@ -1,0 +1,13 @@
+{
+  "value": [
+    {
+      "subscriptionId": "sub-mail",
+      "clientState": "state-secret",
+      "changeType": "created",
+      "resource": "Users/u/Messages/m-1",
+      "resourceData": {
+        "id": "m-1"
+      }
+    }
+  ]
+}

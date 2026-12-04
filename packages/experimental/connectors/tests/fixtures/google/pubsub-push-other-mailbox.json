@@ -1,0 +1,7 @@
+{
+  "message": {
+    "data": "eyJlbWFpbEFkZHJlc3MiOiAic29tZW9uZUBleGFtcGxlLmNvbSIsICJoaXN0b3J5SWQiOiAiMTA1MCJ9",
+    "messageId": "pubsub-2"
+  },
+  "subscription": "projects/demo/subscriptions/gmail-push"
+}

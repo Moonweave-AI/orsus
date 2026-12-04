@@ -1,0 +1,29 @@
+{
+  "value": [
+    {
+      "id": "m-1",
+      "subject": "Quarterly plan",
+      "bodyPreview": "Draft attached",
+      "receivedDateTime": "2026-12-03T10:05:00Z",
+      "conversationId": "c-1",
+      "from": {
+        "emailAddress": {
+          "address": "ann@example.com",
+          "name": "Ann"
+        }
+      }
+    },
+    {
+      "id": "m-draft",
+      "isDraft": true,
+      "subject": "mine"
+    },
+    {
+      "id": "m-gone",
+      "@removed": {
+        "reason": "deleted"
+      }
+    }
+  ],
+  "@odata.nextLink": "GRAPH/me/mailFolders/inbox/messages/delta?$skiptoken=p2"
+}

@@ -1,0 +1,34 @@
+{
+  "id": "ev-1",
+  "subject": "Planning",
+  "bodyPreview": "Agenda",
+  "body": {
+    "content": "Agenda text"
+  },
+  "start": {
+    "dateTime": "2026-12-04T09:00:00.0000000",
+    "timeZone": "UTC"
+  },
+  "end": {
+    "dateTime": "2026-12-04T10:00:00.0000000",
+    "timeZone": "UTC"
+  },
+  "location": {
+    "displayName": "Room 4"
+  },
+  "organizer": {
+    "emailAddress": {
+      "address": "boss@example.com"
+    }
+  },
+  "attendees": [
+    {
+      "emailAddress": {
+        "address": "dev@example.com"
+      }
+    }
+  ],
+  "responseStatus": {
+    "response": "notResponded"
+  }
+}
