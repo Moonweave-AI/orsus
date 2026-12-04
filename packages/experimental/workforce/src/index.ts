@@ -63,27 +63,43 @@ export const inject = ['storageDomain', 'residents']
 export interface Config {
   /** Probation spawner settings. */
   probation: ProbationConfig
+  /** Resident credential access settings. */
+  credentials: CredentialsConfig
+}
+
+/** Resident credential access settings. */
+export interface CredentialsConfig {
+  /**
+   * Credential names residents read without a grant: provider API keys and infrastructure references. Every other
+   * name, including one that no grant has ever named, is unreadable by residents until an active grant exists.
+   */
+  residentOpenNames: string[]
 }
 
 /** Config as written in `cordis.yml`; absent fields receive the defaults of {@link Config}. Keys of removed settings are accepted. */
 export interface ConfigInput {
   /** Probation spawner settings. */
   probation?: ProbationConfigInput
+  /** Resident credential access settings. */
+  credentials?: Partial<CredentialsConfig>
   [removedKey: string]: unknown
 }
 
 /** Loader config validator. Keys of removed settings are accepted and reported at startup. */
 export const Config: z<ConfigInput, Config> = z.object({
   probation: ProbationConfig.default({}),
+  credentials: z.object({
+    residentOpenNames: z.array(z.string().min(1)).default([]),
+  }).default({}),
 })
 
 /**
  * Start Workforce enforcement.
  * @param ctx - host context.
- * @param config - validated plugin config; keys other than `probation` are ignored with a warning.
+ * @param config - validated plugin config; keys other than `probation` and `credentials` are ignored with a warning.
  */
 export async function apply(ctx: Context, config: ConfigInput = {}): Promise<void> {
-  const ignored = Object.keys(config).filter(key => key !== 'probation')
+  const ignored = Object.keys(config).filter(key => key !== 'probation' && key !== 'credentials')
   if (ignored.length > 0) {
     ctx.logger.warn(`workforce: config keys ${ignored.join(', ')} have no effect. Remove them from cordis.yml.`)
   }
@@ -100,7 +116,7 @@ export async function apply(ctx: Context, config: ConfigInput = {}): Promise<voi
   const admission = new WorkforceAdmission(workforce)
   let grants: OpenedCredentialGrants
   try {
-    grants = await openCredentialGrants(ctx, () => admission.reconciling())
+    grants = await openCredentialGrants(ctx, () => admission.reconciling(), new Set(config.credentials?.residentOpenNames ?? []))
   } catch (error) {
     await progress.close()
     await records.close()

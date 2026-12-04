@@ -144,7 +144,7 @@ describe('organization system profile bundle', () => {
         requireBudgetAdmission: true, requireWorkforceAdmission: true,
       })
       expect(orgConfig(resolved(orgConfig, 'org'))).toEqual({ ownerPrincipal: owner })
-      expect(row('workforce').config).toBeUndefined()
+      expect(row('workforce').config).toEqual({ credentials: { residentOpenNames: ['CANTILUNE_API_KEY'] } })
       expect(dutyConfig(resolved(dutyConfig, 'duty'))).toMatchObject({ triageModel: triage })
       expect(budgetConfig(resolved(budgetConfig, 'budget'))).toEqual({
         breakerWindowMinutes: 15, residentBackfill: { dailyCostLimitUsd: 5, monthlyDays: 30, breakerDailyFraction: 0.5 },

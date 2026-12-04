@@ -325,9 +325,8 @@ export class EgressServiceImpl implements EgressService {
     const admission = this.ctx.get('workforceAdmission')?.refusal(residentId, 'thread')
     if (admission !== undefined) return admission
     const ledger = this.ctx.get('workforceCredentialGrants')
-    if (ledger?.manages(credential) !== true) return undefined
-    const held = ledger.grantsFor(residentId).some(row => row.credential === credential && ledger.allows(residentId, row.id))
-    return held ? undefined : `Resident '${residentId}' holds no active grant for credential '${credential}'.`
+    if (ledger === undefined) return `Resident '${residentId}' cannot use credential '${credential}' because the workforce credential grants service is not mounted.`
+    return ledger.permits(residentId, credential) ? undefined : `Resident '${residentId}' holds no active grant for credential '${credential}'.`
   }
 
   /** The resident that owns the environment, from its owner record or its resident principal, or undefined. */

@@ -61,7 +61,7 @@ A bundle patch carries no per-user values, so the bundle reads these variables w
 | Rows | Packages | Role |
 |---|---|---|
 | `resident`, `autonomy`, `human-inbox`, `memory-sqlite`, `tool-memory`, `tool-resident`, `space-peer-auth`, `resident-profile-controller` | [`org-profile`](../org-profile/README.md) rows; `autonomy` also sets `verifyHumanPrompts` | Residents, memory, human approvals, and the profile controller. |
-| `org`, `workforce` | [`org`](../org/README.md), [`workforce`](../workforce/README.md) | Circles and roles; admission, credential grants, and access revocation over stored lifecycle records. |
+| `org`, `workforce` | [`org`](../org/README.md), [`workforce`](../workforce/README.md) | Circles and roles; admission, credential grants, and access revocation over stored lifecycle records. `workforce` lists `CANTILUNE_API_KEY` as readable by residents without a grant; every other credential needs a grant. |
 | `duty` | [`duty`](../duty/README.md) | Event admission for residents. Heartbeat every 60 minutes, at most 100 activations a day across residents, 2 open threads per resident, 14 digest-only days. |
 | `objectives` | [`objectives`](../objectives/README.md) | Shared objectives. |
 | `environment`, `environment-binding` | [`environment`](../environment/README.md) | Agent environments, and a default `host` binding for every Agent with a logged `environment/bound` event. Residents opt into `own` or `project` environments through the charter. |

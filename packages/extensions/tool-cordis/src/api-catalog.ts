@@ -11473,10 +11473,10 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'true only when the id is stored, owned by `resident`, and `active`.',
       },
       {
-        signature: 'manages(credential: string): boolean',
-        description: 'Report whether any stored grant, active or revoked and for any resident, names this credential.',
-        parameters: [{ name: 'credential', description: 'credential name.' }],
-        returns: 'true when the ledger manages the name; a managed name needs an active grant for its caller.',
+        signature: 'permits(resident: ResidentId, credential: string): boolean',
+        description: 'Report whether a resident may read or replace a credential. A name configured as open is permitted without a grant; every other name, including one that no grant has ever named, needs an active grant for this resident.',
+        parameters: [{ name: 'resident', description: 'identity asking for the credential.' }, { name: 'credential', description: 'credential name, matching the stored grant name.' }],
+        returns: 'true when the name is open or `resident` holds an active grant for it.',
       },
       {
         signature: 'revokeResident(resident: ResidentId): Promise<void>',
