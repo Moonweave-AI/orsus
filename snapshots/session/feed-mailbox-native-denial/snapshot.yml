@@ -6,4 +6,4 @@ recording: authored
 header:
   class: feed-mailbox-native-denial
   pin: true
-  systemPromptSource: text-turn
+  systemPromptSource: cantilune-messages-replay

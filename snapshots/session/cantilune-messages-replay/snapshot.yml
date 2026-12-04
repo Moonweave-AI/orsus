@@ -6,5 +6,4 @@ recording: authored
 header:
   class: cantilune-messages
   pin: true
-  systemPromptSource: text-turn
   toolSchemasSource: text-turn

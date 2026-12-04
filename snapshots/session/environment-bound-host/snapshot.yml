@@ -6,5 +6,5 @@ recording: authored
 header:
   class: environment-bound-host
   pin: true
-  systemPromptSource: cordis-inspect-jsdoc
+  systemPromptSource: cordis-inspect-resident
   toolSchemasSource: cordis-inspect-jsdoc
