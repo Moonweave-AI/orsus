@@ -1,0 +1,32 @@
+- id: llm-cantilune
+  disabled: true
+
+- insert:
+    - id: llm-replay
+      name: '@moonweaveai/dsh-llm-replay'
+      config:
+        providers:
+          - id: cantilune-official
+            name: Cantilune
+            models:
+              - id: cantilune-v4-flash
+                contextWindow: 1000000
+                defaultMaxTokens: 256000
+                reasoningEfforts: [off, low, high, max]
+                defaultReasoningEffort: max
+
+- insert:
+    - id: mcp-tasks-fixture
+      name: '@moonweaveai/dsh-mcp-client'
+      config:
+        transport: stdio
+        serverName: tasks
+        command: !!js process.execPath
+        args: [tasks-server.mjs]
+        failOnStartupError: true
+        reconnect:
+          enabled: false
+        tasks:
+          initialPollIntervalMs: 10
+          maxPollIntervalMs: 40
+          backoffMultiplier: 2

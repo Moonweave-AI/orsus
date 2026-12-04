@@ -1,0 +1,10 @@
+version: 1
+scenario: mcp-tasks-job
+profile: headless
+composition: mcp-tasks-job
+recording: authored
+header:
+  class: mcp-tasks-job
+  pin: true
+replay:
+  override: true

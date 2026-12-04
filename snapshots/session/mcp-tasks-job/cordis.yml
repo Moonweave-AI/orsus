@@ -1,0 +1,15 @@
+- insert:
+    - id: mcp-tasks-fixture
+      name: '@moonweaveai/dsh-mcp-client'
+      config:
+        transport: stdio
+        serverName: tasks
+        command: !!js process.execPath
+        args: [tasks-server.mjs]
+        failOnStartupError: true
+        reconnect:
+          enabled: false
+        tasks:
+          initialPollIntervalMs: 10
+          maxPollIntervalMs: 40
+          backoffMultiplier: 2
