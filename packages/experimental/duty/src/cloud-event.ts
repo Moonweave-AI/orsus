@@ -13,7 +13,7 @@ import { admissionTrustFor, triggerSourceKindOf } from './trust.ts'
 import { TriggerEventId, type TriggerEvent, type TriggerTrust } from './types.ts'
 
 /** Source kinds that produce CloudEvents. Each is `untrusted` at admission. */
-export type CloudEventSourceKind = 'webhook' | 'channel' | 'connector' | 'feed'
+export type CloudEventSourceKind = 'webhook' | 'channel' | 'connector' | 'feed' | 'page'
 
 /**
  * Stable failure taxonomy of the CloudEvents parser.
@@ -167,6 +167,20 @@ export interface FeedCloudEventInput {
   readonly publishedAt: number
 }
 
+/** One observed change of a watched page. */
+export interface PageCloudEventInput {
+  /** Configured page watcher instance. */
+  readonly source: string
+  /** Stable id of this change, such as the watch id with the new content hash. */
+  readonly changeId: string
+  /** Watched page URL; it is the subject. */
+  readonly url: string
+  /** Change content such as hashes and changed lines. */
+  readonly data: JsonValue
+  /** Time the change was observed in Unix epoch milliseconds. */
+  readonly observedAt: number
+}
+
 /** Binding of an adapter instance to a raw envelope accepted by {@link CloudEventParser.parse}. */
 export interface CloudEventBinding {
   /** Source kind of the adapter. */
@@ -205,6 +219,13 @@ export interface CloudEventParser {
    * @throws CloudEventError when a field is invalid or `data` exceeds `maxDataBytes`.
    */
   feed(input: FeedCloudEventInput): NormalizedTrigger
+  /**
+   * Normalize an observed page change.
+   * @param input - change fields.
+   * @returns the envelope and trigger event.
+   * @throws CloudEventError when a field is invalid or `data` exceeds `maxDataBytes`.
+   */
+  page(input: PageCloudEventInput): NormalizedTrigger
   /**
    * Validate a received CloudEvents JSON envelope and normalize it.
    * Context attributes are checked against CloudEvents 1.0; extension names must be lowercase alphanumeric.
@@ -413,6 +434,15 @@ export function createCloudEventParser(options: CloudEventParserOptions): CloudE
         type: `${TYPE_PREFIX}.feed.item`,
         subject: requireText('subject', input.url),
         time: requireInstant('time', input.publishedAt),
+        data: input.data,
+      }, 'untrusted')
+    },
+    page(input) {
+      return assemble('page', input.source, {
+        id: requireText('id', input.changeId),
+        type: `${TYPE_PREFIX}.page.changed`,
+        subject: requireText('subject', input.url),
+        time: requireInstant('time', input.observedAt),
         data: input.data,
       }, 'untrusted')
     },

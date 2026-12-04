@@ -1551,7 +1551,7 @@ export type Config = CuaConfig
 ## `@moonweaveai/dsh-experimental-duty`
 
 - `inject`: `storageDomain` · `residents` · `residentTriage` · `sessions` · `sessionPersistence`
-- `source`: [`packages/experimental/duty/src/index.ts:63`](../packages/experimental/duty/src/index.ts)
+- `source`: [`packages/experimental/duty/src/index.ts:66`](../packages/experimental/duty/src/index.ts)
 
 ```ts config-catalog
 /** Configuration schema for the duty admission plugin. */
@@ -2917,7 +2917,7 @@ export interface Config {
 ## `@moonweaveai/dsh-feed-collector`
 
 - `inject`: `typert` · `credentials` · `storageDomain`
-- `source`: [`packages/workspace/feed-collector/src/index.ts:169`](../packages/workspace/feed-collector/src/index.ts)
+- `source`: [`packages/workspace/feed-collector/src/index.ts:170`](../packages/workspace/feed-collector/src/index.ts)
 
 ```ts config-catalog
 /** Collection limits applied by the Host. */
