@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Provides `ctx.channels`, the registry of channel adapters that connect a resident to outside chat platforms. An adapter verifies the platform signature, maps the sender to a stored principal (`owner`, `member`, `contact`, or `unknown`), and passes the message to duty admission as an untrusted CloudEvent with the `channel` source kind. Outbound text to the verified owner goes out as a routine reply; any other text shows its exact wording to the approval service and is sent only after a one-time grant. Six adapters ship, all off unless configured: a Telegram Bot API webhook, an email poller, and signed webhooks for WeCom WeChat, QQ bot, Slack, and Discord.
+Provides `ctx.channels`, the registry of adapters connecting a resident to outside chat platforms. An adapter verifies the platform signature, maps the sender to a stored principal (`owner`, `member`, `contact`, or `unknown`), and passes the message to duty admission as an untrusted CloudEvent with the `channel` source kind. Replies to the verified owner are routine; any other text is sent only after a one-time approval of its exact wording. Six adapters ship, all off unless configured: a Telegram Bot API webhook, an email poller, and signed webhooks for WeCom WeChat, QQ bot, Slack, and Discord.
 
 ## Table of Contents
 

@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-The watchdog watches resident work from outside the Host process. A monitor process polls the Host for liveness, running turns, and spend; it cancels stuck or looping turns, pauses admissions for an over-spending resident, requests an autonomy cap after too many external sends, and records interventions as `watchdog_incident` entries. The Host side, `ctx.watchdog`, offers read-only queries and restricted control operations. The monitor receives Session identifiers, timing, and tool digests. It cannot read message content, access credentials, or append Session events through this service. Host-side `installBusLoopDetector` watches `ctx.agentBus` causal chains and freezes a looping thread through the bus. Where the Host mounts `ctx.environments`, the monitor also suspends environments with runaway CPU or disk, crash loops, or egress floods through a restricted operation that records who asked and why in the human inbox audit stream.
+The watchdog watches resident work from outside the Host process. A monitor process polls the Host for liveness, running turns, and spend; it cancels stuck or looping turns, pauses over-spending residents, limits autonomy after too many external sends, and records interventions as `watchdog_incident` entries. It receives Session identifiers, timing, and tool digests, never message content or credentials. The Host side, `ctx.watchdog`, offers read-only queries and restricted control operations; `installBusLoopDetector` freezes looping `ctx.agentBus` threads; and environments with runaway CPU or disk, crash loops, or egress floods are suspended through an operation recorded in the human inbox audit stream.
 
 ## Table of Contents
 

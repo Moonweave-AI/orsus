@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-提供 `ctx.channels`，即把驻留智能体连接到外部聊天平台的渠道适配器注册表。适配器验证平台签名，将发送者映射为已存储的主体（`owner`、`member`、`contact` 或 `unknown`），并把消息作为 `channel` 来源类型的不可信 CloudEvent 交给职责准入。发给已验证所有者的出站文本作为例行回复发出；其他任何文本都向审批服务展示确切文字，只在一次性授权后发送。本包附带六个适配器，未配置时均关闭：Telegram Bot API webhook、电子邮件轮询器，以及企业微信（微信）、QQ 机器人、Slack 与 Discord 的带签名 webhook。
+提供 `ctx.channels`，即把驻留智能体连接到外部聊天平台的适配器注册表。适配器验证平台签名，将发送者映射为已存储的主体（`owner`、`member`、`contact` 或 `unknown`），并把消息作为 `channel` 来源类型的不可信 CloudEvent 交给职责准入。发给已验证所有者的回复属于例行操作；其他任何文本只有在其确切文字获得一次性批准后才会发送。本包附带六个适配器，未配置时均关闭：Telegram Bot API webhook、电子邮件轮询器，以及企业微信（微信）、QQ 机器人、Slack 与 Discord 的带签名 webhook。
 
 ## 目录
 

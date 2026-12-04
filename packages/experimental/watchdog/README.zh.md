@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-看门狗在 Host 进程之外监视常驻工作。监视进程轮询 Host 的存活状态、运行中的轮次和花费。它取消卡住或循环的轮次，对超支的常驻智能体暂停准入，在外部发送过多后请求限制自主级别，并将获准的干预记录为 `watchdog_incident`。Host 侧的 `ctx.watchdog` 提供只读查询和受限控制操作。监视器收到 Session 标识、时间和工具参数摘要，无法通过此服务读取消息内容或凭据，也无法向 Session 追加事件。Host 侧的 `installBusLoopDetector` 观察 `ctx.agentBus` 因果链，并通过总线冻结陷入循环的线程。在 Host 挂载 `ctx.environments` 时，监视器还会通过受限操作挂起 CPU 或磁盘失控、崩溃循环或出站洪泛的环境，该操作把请求者和原因记入人类收件箱审计流。
+看门狗在 Host 进程之外监视常驻工作。监视进程轮询 Host 的存活状态、运行中的轮次和花费；它取消卡住或循环的轮次，暂停超支的常驻智能体，在外部发送过多后限制自主级别，并将干预记录为 `watchdog_incident`。它收到 Session 标识、时间和工具摘要，从不接触消息内容或凭据。Host 侧的 `ctx.watchdog` 提供只读查询和受限控制操作；`installBusLoopDetector` 冻结陷入循环的 `ctx.agentBus` 线程；CPU 或磁盘失控、崩溃循环或出站洪泛的环境通过一项记入人类收件箱审计流的操作被挂起。
 
 ## 目录
 
