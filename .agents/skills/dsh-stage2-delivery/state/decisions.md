@@ -104,3 +104,7 @@ The owner asked that every choice favour support on all operating systems over M
 ## S8-1 fourth review (2026-12-03)
 
 The fourth independent review (Claude Opus; Antigravity is paused to save credit) rejected on three narrow paths: another hook's `ask` can replace the taint ask so a stored allowance runs a tainted sink, letter case bypasses the skill-file gate on case-insensitive filesystems, and `lsp` output is not labeled. Earlier findings are fixed. Because each round narrows, the Lead continues with S8-1-fix-4. You may instead choose to ship taint now with a documented residual-risk list and the egress strict switch.
+
+## Lead decision: new Stage 2 packages add their own scripts/ registration lines (owner may veto)
+
+After the owner allowed the registration and exemption lines for the twelve parked packages, the Lead lets every later Stage 2 builder add the same kind of lines for its own package surfaces (catalog page and exemption maps, tool catalog entries, doc-graph service entries, README model-experience entries, release family names). Builders may not change generator logic. This removes the per-package parking the earlier refusals caused.
