@@ -2244,6 +2244,39 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-mcp-apps-host -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-media -->
+<a id="moonweaveaidsh-experimental-media"></a>
+
+## `@moonweaveai/dsh-experimental-media`
+
+- `inject`: `storageDomain` · `attachments` · `tools`
+- `source`: [`packages/experimental/media/src/config.ts:13`](../packages/experimental/media/src/config.ts)
+
+```ts config-catalog
+/** Deployment settings of the media plugin. */
+export interface Config {
+  /** Id of the registered provider that serves every call. Required: the plugin refuses to load without it. */
+  provider: string
+  /** Model ids per operation. */
+  models: ModelChoices
+  /** Most images one call may request. */
+  maxCount: number
+  /** Longest prompt or speech text, in characters. */
+  maxTextChars: number
+  /** Highest estimated cost of one call, in US dollars. A dearer call is refused before the provider runs. */
+  maxJobCostUsd: number
+  /** Names of private persons the deployment refuses to depict. Matched case-insensitively against prompts. */
+  refuseNamedPersons: string[]
+}
+
+/** Model ids chosen per operation. An absent operation takes the first model of the provider that serves it. */
+export type ModelChoices = Readonly<Partial<Record<MediaOperation, string>>>
+
+/** One operation of `ctx.media`. */
+export type MediaOperation = (typeof MEDIA_OPERATIONS)[number]
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-media -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-memory-sqlite -->
 <a id="moonweaveaidsh-experimental-memory-sqlite"></a>
 

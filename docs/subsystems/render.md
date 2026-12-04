@@ -42,4 +42,47 @@ Failures raise `RenderError` (subclass of `HarnessError`) with `kind` and, for s
 | `RENDER_CLOSED` | The service was disposed. |
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
+
+<a id="cordis-surface"></a>
+
+## Cordis API
+
+Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
+
+<a id="ctxrender--renderservice"></a>
+
+### `ctx.render` — `RenderService`
+
+Service contract mounted on `ctx.render`.
+
+```ts cordis-catalog
+/**
+ * Resolve a caller request into a fully specified {@link RenderSpec}: validates the source size and options
+ * against the kind's command lines and limits, and fills every omitted option from configuration.
+ * @param request - kind, source, and optional options.
+ * @returns the specification a render executes.
+ * @throws RenderError `RENDER_INPUT_INVALID` or `RENDER_TOO_LARGE`.
+ */
+resolve(request: RenderRequest): RenderSpec
+
+/**
+ * Render one request inside the caller's environment.
+ * Writes the source into the workspace, runs the configured steps through the environment's process seam,
+ * reads the output, and stores it as an attachment. SVG outputs are sanitized in the attachment.
+ * @param request - kind, source, and optional options.
+ * @param scope - calling agent and cancellation.
+ * @returns the workspace paths and attachments of every output.
+ * @throws RenderError with a `RENDER_*` code; `RENDER_SYNTAX_ERROR` carries the line and column the renderer reported.
+ */
+render(request: RenderRequest, scope: RenderScope): Promise<RenderResult>
+
+/**
+ * Register a world provider; the most recently registered provider that answers wins.
+ * @param provider - supplies environment seams per caller.
+ * @returns a disposer that unregisters the provider; calling it again has no effect.
+ */
+registerWorld(provider: RenderWorldProvider): () => void
+```
+
+Source: [`packages/experimental/render/src/service-types.ts`](../../packages/experimental/render/src/service-types.ts)
 <!-- END GENERATED cordis-surface -->

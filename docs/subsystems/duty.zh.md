@@ -110,6 +110,51 @@ Duty 准入从决策输入取得 `eventId` 和已准入的 `dutyId`，从事件 
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.zh.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
 
+<a id="ctxconnectors--connectorservice"></a>
+
+### `ctx.connectors` — `ConnectorService`
+
+The `ctx.connectors` service.
+
+```ts cordis-catalog
+/**
+ * Register an account. The service starts it and reports a start failure through the logger.
+ * @param account - the account.
+ * @returns disposer that unregisters and disposes the account.
+ * @throws ConnectorError `CONNECTOR_DUPLICATE_ACCOUNT` when the instance exists, `CONNECTOR_CLOSED` after disposal.
+ */
+register(account: ConnectorAccount): () => void
+
+/**
+ * Look up an account.
+ * @param instance - instance name.
+ * @returns the account, or `undefined`.
+ */
+get(instance: string): ConnectorAccount | undefined
+
+/**
+ * List registered accounts.
+ * @returns their instance names and kinds in registration order.
+ */
+list(): readonly ConnectorAccountStatus[]
+
+/**
+ * Wait for every start attempt of registered accounts to settle. A failed attempt is reported and retried by the account.
+ * @returns resolution once no registered account is starting.
+ */
+settled(): Promise<void>
+
+/**
+ * Route one push to its account, as the push listener does.
+ * @param instance - route segment of the URL.
+ * @param request - the push.
+ * @returns the account's answer, 404 for an unknown instance.
+ */
+handlePush(instance: string, request: PushRequest): Promise<PushResponse>
+```
+
+Source: [`packages/experimental/connectors/src/types.ts`](../../packages/experimental/connectors/src/types.ts)
+
 <a id="ctxduties--dutyservice"></a>
 
 ### `ctx.duties` — `DutyService`
@@ -217,4 +262,38 @@ beforeDelivery(hook: DutyAdmissionHook): () => void
 Types: [MemberRef](resident.zh.md) · [ResidentId](resident.zh.md)
 
 Source: [`packages/experimental/duty/src/types.ts`](../../packages/experimental/duty/src/types.ts)
+
+<a id="ctximapcaldavtransports--imapcaldavtransports"></a>
+
+### `ctx.imapCaldavTransports` — `ImapCaldavTransports`
+
+The `ctx.imapCaldavTransports` service: opens connections for the account. A provider package implements it.
+
+```ts cordis-catalog
+/**
+ * Open an IMAP connection.
+ * @param endpoint - server and login.
+ * @param signal - cancels the connection attempt.
+ * @returns the connection.
+ */
+imap(endpoint: ServerEndpoint, signal: AbortSignal): Promise<ImapTransport>
+
+/**
+ * Open an SMTP submission connection.
+ * @param endpoint - server and login.
+ * @param signal - cancels the connection attempt.
+ * @returns the connection.
+ */
+smtp(endpoint: ServerEndpoint, signal: AbortSignal): Promise<SmtpTransport>
+
+/**
+ * Open a CalDAV client for one calendar collection.
+ * @param endpoint - collection URL and login.
+ * @param signal - cancels the connection attempt.
+ * @returns the client.
+ */
+caldav(endpoint: ServerEndpoint, signal: AbortSignal): Promise<CalDavTransport>
+```
+
+Source: [`packages/experimental/connectors/src/imap-caldav.ts`](../../packages/experimental/connectors/src/imap-caldav.ts)
 <!-- END GENERATED cordis-surface -->

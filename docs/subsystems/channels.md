@@ -104,3 +104,97 @@ Defaults exist only in `resolveChannelsConfig`. Invalid configuration fails at l
 - **The owner label does not raise trust.** Raising an owner message above `untrusted` needs the duty owner verification.
 - **No model-facing send tool.** `send` is a service method.
 - **Private chats and plain text only.** Group chats, edits, attachments, and HTML mail bodies are dropped.
+
+<!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
+
+<a id="cordis-surface"></a>
+
+## Cordis API
+
+Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
+
+<a id="ctxchannels--channelservice"></a>
+
+### `ctx.channels` — `ChannelService`
+
+The `ctx.channels` service.
+
+```ts cordis-catalog
+/**
+ * Register an adapter as an effect.
+ * @param adapter - adapter instance; its `id` must be unused.
+ * @returns an idempotent disposer that removes the adapter if it is still current.
+ * @throws ChannelError with `CHANNEL_ADAPTER_INVALID` or `CHANNEL_ADAPTER_DUPLICATE`.
+ */
+registerAdapter(adapter: ChannelAdapter): () => void
+
+/**
+ * Admit one verified inbound message: record the sender and thread, label the message with the sender's standing,
+ * normalize it into a CloudEvents trigger, and pass it to duty admission. A message from any sender is
+ * `untrusted` at admission; the standing travels in the event data.
+ * @param adapter - registered adapter instance that verified the message.
+ * @param message - the verified message.
+ * @returns the thread, the sender's standing, and the admission decision.
+ * @throws ChannelError with `CHANNEL_ADAPTER_UNKNOWN`, `CHANNEL_MESSAGE_INVALID`, `CHANNEL_MESSAGE_REJECTED`, or `CHANNEL_CLOSED`.
+ */
+ingest(adapter: string, message: InboundChannelMessage): Promise<ChannelIngestResult>
+
+/**
+ * Send a text on a thread. A reply to the verified owner is routine and leaves at once. Any other send is an
+ * `external-send`: the approval service shows the exact text and nothing leaves unless it returns `allowed-once`.
+ * @param request - thread, text, and the Agent that asks for approval.
+ * @returns `sent` with the platform id, or `denied` with the approval outcome.
+ * @throws ChannelError with `CHANNEL_THREAD_NOT_FOUND`, `CHANNEL_ADAPTER_UNKNOWN`, `CHANNEL_MESSAGE_INVALID`,
+ * `CHANNEL_APPROVAL_REQUIRED`, `CHANNEL_SEND_FAILED`, or `CHANNEL_CLOSED`.
+ */
+send(request: ChannelSendRequest): Promise<ChannelSendResult>
+
+/**
+ * Change the standing of a sender.
+ * @param adapter - adapter instance.
+ * @param externalId - platform sender id.
+ * @param role - new standing; never `owner`.
+ * @returns the stored identity.
+ * @throws ChannelError with `CHANNEL_ROLE_FORBIDDEN` when the sender is the owner, `CHANNEL_ADAPTER_UNKNOWN`, or `CHANNEL_CLOSED`.
+ */
+assignRole(adapter: string, externalId: string, role: AssignableRole): Promise<ChannelIdentityRecord>
+
+/**
+ * Read one sender.
+ * @param id - sender id.
+ * @returns the identity, or `undefined` when the sender never wrote.
+ */
+identity(id: ExternalPrincipalId): ChannelIdentityRecord | undefined
+
+/**
+ * List senders.
+ * @param adapter - restricts the list to one adapter instance.
+ * @returns identities in storage order.
+ */
+identities(adapter?: string): readonly ChannelIdentityRecord[]
+
+/**
+ * Read one thread.
+ * @param id - thread id.
+ * @returns the thread, or `undefined` when unknown.
+ */
+thread(id: ChannelThreadId): ChannelThreadRecord | undefined
+
+/**
+ * List threads.
+ * @param adapter - restricts the list to one adapter instance.
+ * @returns threads in storage order.
+ */
+threads(adapter?: string): readonly ChannelThreadRecord[]
+
+/**
+ * List registered adapters.
+ * @returns the instance names.
+ */
+listAdapters(): readonly string[]
+```
+
+Types: [AssignableRole](channels.md#records-and-storage-domains) · [ChannelAdapter](channels.md#adapters) · [ChannelIdentityRecord](channels.md#records-and-storage-domains) · [ChannelIngestResult](channels.md#inbound-path) · [ChannelSendRequest](channels.md#outbound-path) · [ChannelSendResult](channels.md#outbound-path) · [ChannelThreadId](channels.md#records-and-storage-domains) · [ChannelThreadRecord](channels.md#records-and-storage-domains) · [ExternalPrincipalId](channels.md#records-and-storage-domains) · [InboundChannelMessage](channels.md#inbound-path)
+
+Source: [`packages/experimental/channels/src/types.ts`](../../packages/experimental/channels/src/types.ts)
+<!-- END GENERATED cordis-surface -->

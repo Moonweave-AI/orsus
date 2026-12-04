@@ -143,6 +143,34 @@ interface McpResourceProvider {
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.zh.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
 
+<a id="ctxmcpapps--mcpappshost"></a>
+
+### `ctx.mcpApps` — `McpAppsHost`
+
+Stores MCP Apps documents from MCP tool results and runs the tool calls an app requests. An app can call only tools its own MCP server supplied and its Session's Agent can see; the Session's approval policy decides every call exactly as for a model-issued call.
+
+```ts cordis-catalog
+/**
+ * Read the HTML document of one stored app.
+ * @param request - Session, producing Tool call, and resource URI the Client received in the log.
+ * @param signal - browser cancellation or Remote contribution withdrawal.
+ * @returns the supplying server and the complete document.
+ */
+@Remote async resource(request: McpAppResourceRequest, signal: AbortSignal): Promise<McpAppResourceView>
+
+/**
+ * Run one tool an app asked for, through the Session's normal tool pipeline and approvals.
+ * @param request - app identity and the tool name and JSON arguments the app supplied.
+ * @param signal - browser cancellation or Remote contribution withdrawal.
+ * @returns the tool result, or a typed refusal; every outcome is recorded in the Session log.
+ */
+@Remote async callTool(request: McpAppCallRequest, signal: AbortSignal): Promise<McpAppCallResult>
+```
+
+Types: [McpAppCallRequest](mcp.zh.md#mcp-apps) · [McpAppCallResult](mcp.zh.md#mcp-apps) · [McpAppResourceRequest](mcp.zh.md#mcp-apps) · [McpAppResourceView](mcp.zh.md#mcp-apps)
+
+Source: [`packages/experimental/mcp-apps-host/src/index.ts`](../../packages/experimental/mcp-apps-host/src/index.ts)
+
 <a id="ctxmcpresources--mcpresourceruntime"></a>
 
 ### `ctx.mcpResources` — `McpResourceRuntime`
@@ -201,4 +229,31 @@ async reconnect(server: string, scope?: ScopeKey): Promise<void>
 Types: [ScopeKey](scope.zh.md)
 
 Source: [`packages/mcp/mcp-resources/src/index.ts`](../../packages/mcp/mcp-resources/src/index.ts)
+
+<a id="mcp-events"></a>
+
+### `mcp/*` events
+
+<a id="mcptask-input--waterfall"></a>
+
+#### `mcp/task-input` — waterfall
+
+Route an MCP task's mid-task input request in an unattended turn to an inbox provider with a single-shot continuation. Return `{ kind: 'queued' }` once an inbox item owns the continuation, or call `next()` to delegate. Scope-filtered dispatch (`@moonweaveai/dsh-scope`): agent-scoped listeners receive only that agent.
+
+```ts cordis-catalog
+/**
+ * Route an MCP task's mid-task input request in an unattended turn to an
+ * inbox provider with a single-shot continuation. Return `{ kind: 'queued' }`
+ * once an inbox item owns the continuation, or call `next()` to delegate.
+ * Scope-filtered dispatch (`@moonweaveai/dsh-scope`): agent-scoped listeners
+ * receive only that agent.
+ * @param request - mid-task input request carrying questions, signal, and continuation.
+ * @mode waterfall
+ */
+'mcp/task-input'( this: Scoped<Agent>, request: McpTaskInputRequest, next: () => Promise<McpTaskInputClaim>, ): Promise<McpTaskInputClaim>
+```
+
+Types: [Agent](core.zh.md) · [Scoped](scope.zh.md)
+
+Source: [`packages/mcp/mcp-client/src/task-input.ts`](../../packages/mcp/mcp-client/src/task-input.ts)
 <!-- END GENERATED cordis-surface -->

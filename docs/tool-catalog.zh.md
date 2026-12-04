@@ -54,6 +54,8 @@
 | `@moonweaveai/dsh-experimental-tool-memory` | `memory_recall`, `memory_remember`, `memory_request_forget` | `ctx.tools`, `ctx.memory`, `ctx.residentMemory`, `a calling Agent whose Session a resident owns` | `tool/call`, `memory facts`, `forget requests`, `tool/result` | - | Explicit experimental composition only. The three tools read and write the calling resident's own facts: `memory_remember` stores at the least trusted of the turn's admitted inputs and cited tool results (never above `internal`), cites the model-requested `tool/call` event of the calling Session, and can request human confirmation for `verified` storage; `memory_recall` returns a compiled bundle of facts, episodes, and contradictions and marks the turn untrusted when its `trustFloor` is `untrusted`; `memory_request_forget` records a pending request without invalidating the fact. A Session that no resident owns is refused. |
 | `@moonweaveai/dsh-experimental-tool-resident` | `resident_charter_read` | `ctx.tools`, `ctx.residentCharters`, `a calling Agent whose Session a resident owns` | `tool/call`, `tool/result` | - | 通过显式实验组合加载。读取调用方常驻 Agent 的生效章程。 |
 | `@moonweaveai/dsh-experimental-tool-agent-bus` | `bus_list_threads`, `bus_send`, `bus_thread_read` | `ctx.tools`, `ctx.agentBus`, `ctx.residentBindings`, `a calling Agent whose Session a resident owns` | `tool/call`, `bus envelopes`, `user/message`, `tool/result` | - | 通过显式实验组合加载。为调用方常驻智能体发送信封，读取该常驻智能体所在的一条线程，并列出该常驻智能体的线程。模型不提供 hop 或 causedBy。 |
+| `@moonweaveai/dsh-tool-recall` | `history_recall` | `ctx.tools`, `ctx.sessionQuery`, `a calling Agent (exec.agent selects the Session log)` | `tool/call`, `tool/result` | - | - |
+| `@moonweaveai/dsh-experimental-render` | `render` | `ctx.tools`, `ctx.attachments`, `an environment world (`world: realm`, or a provider registered with ctx.render.registerWorld)` | `tool/call`, `workspace files under the render output directory`, `tool/result` | - | 通过显式实验组合加载。渲染只在会话的环境内运行；没有绑定环境时调用以 RENDER_ENVIRONMENT_UNAVAILABLE 失败。 |
 | `@moonweaveai/dsh-tool-workflow` | `workflow` | `ctx.tools`、`ctx.workflowEngine`、`ctx.systemPrompt`、`a calling Agent (exec.agent parents the script children)` | `tool/call`、`tool/result` | - | - |
 | `@moonweaveai/dsh-tool-workspace-dependencies` | `load_workspace_dependencies` | `ctx.tools` | `tool/call`, `tool/result` | - | - |
 | `@moonweaveai/dsh-tool-web` | `web_fetch`、`web_search` | `ctx.tools`、`ctx.web`、`ctx.systemPrompt` | `tool/call`、`tool/result` | - | web_search 和 web_fetch 将提供方选择置于 ctx.web 之后，使模型可见 schema 在更换后端时保持稳定。 |
@@ -7983,6 +7985,124 @@ todo_write 是会话所有的状态；UI 将最新的 todo/write 事件渲染为
 来源：[`packages/experimental/tool-agent-bus/src/index.ts`](../packages/experimental/tool-agent-bus/src/index.ts)
 
 通过显式实验组合加载。为调用方常驻智能体发送信封，读取该常驻智能体所在的一条线程，并列出该常驻智能体的线程。模型不提供 hop 或 causedBy。
+
+<a id="moonweaveaidsh-tool-recall"></a>
+
+## `@moonweaveai/dsh-tool-recall`
+
+### `history_recall`
+
+读回压缩检查点背后的原始消息。不带参数调用时，按 id 列出本会话已压缩的片段，最新的在最后；带 id 调用时读取该片段。较长的片段通过返回的 nextOffset 继续读取。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Segment id from the listing. Omit to list segments."
+    },
+    "offset": {
+      "type": "integer",
+      "description": "Character offset to continue from; use the nextOffset of the previous page."
+    }
+  }
+}
+```
+
+来源：[`packages/compaction/tool-recall/src/index.ts`](../packages/compaction/tool-recall/src/index.ts)
+
+<a id="moonweaveaidsh-experimental-render"></a>
+
+## `@moonweaveai/dsh-experimental-render`
+
+### `render`
+
+在你的环境内用确定性渲染器把源文本渲染成图像，并保存到工作区。kind 可选：mermaid、graphviz（DOT）、d2、vega-lite（JSON）、wavedrom（JSON）、svg、html（截图）、latex（完整文档）、excalidraw（JSON）、matplotlib 或 plotly（把图保存到环境变量 RENDER_OUTPUT 所指路径的 Python 脚本）、pdf-page（source 为 PDF 的工作区路径，渲染 options.pages 中的页）。PNG 以图像返回；SVG 保存到工作区并作为文件附带。源文本被拒绝时以 RENDER_SYNTAX_ERROR 失败并给出行列号；修正该行后再次调用 render。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "type": "string",
+      "description": "Source language.",
+      "enum": [
+        "mermaid",
+        "graphviz",
+        "d2",
+        "vega-lite",
+        "wavedrom",
+        "svg",
+        "html",
+        "latex",
+        "pdf-page",
+        "excalidraw",
+        "matplotlib",
+        "plotly"
+      ]
+    },
+    "source": {
+      "type": "string",
+      "description": "Source text, or the workspace path of a PDF for pdf-page."
+    },
+    "options": {
+      "type": "object",
+      "description": "Optional; an option a kind does not use is refused. Omitted values come from deployment configuration.",
+      "additionalProperties": false,
+      "properties": {
+        "format": {
+          "type": "string",
+          "description": "Output format; svg only where the kind produces it.",
+          "enum": [
+            "png",
+            "svg"
+          ]
+        },
+        "width": {
+          "type": "integer",
+          "description": "Output width in pixels."
+        },
+        "height": {
+          "type": "integer",
+          "description": "Output height in pixels."
+        },
+        "scale": {
+          "type": "number",
+          "description": "Scale factor for kinds that scale their output."
+        },
+        "dpi": {
+          "type": "integer",
+          "description": "Rasterization resolution for pdf-page and latex."
+        },
+        "background": {
+          "type": "string",
+          "description": "CSS color behind transparent content."
+        },
+        "pages": {
+          "type": "array",
+          "description": "1-based page numbers for pdf-page and latex.",
+          "items": {
+            "type": "integer"
+          }
+        },
+        "name": {
+          "type": "string",
+          "description": "File name stem for the saved files; defaults to a hash of the request."
+        }
+      }
+    }
+  },
+  "required": [
+    "kind",
+    "source"
+  ]
+}
+```
+
+来源：[`packages/experimental/render/src/tool.ts`](../packages/experimental/render/src/tool.ts)
+
+通过显式实验组合加载。渲染只在会话的环境内运行；没有绑定环境时调用以 RENDER_ENVIRONMENT_UNAVAILABLE 失败。
 
 <a id="moonweaveaidsh-tool-workflow"></a>
 

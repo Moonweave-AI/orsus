@@ -175,7 +175,7 @@ exportBibTeX(scope?: ExportScope): string
 exportCslJson(scope?: ExportScope): readonly CslItem[]
 ```
 
-Types: [RunRecord](workspace.md)
+Types: [ClaimFilter](evidence.md#records-and-storage-domain) · [ClaimId](evidence.md#records-and-storage-domain) · [ClaimInput](evidence.md#records-and-storage-domain) · [ClaimRecord](evidence.md#records-and-storage-domain) · [ClaimSourceRecord](evidence.md#records-and-storage-domain) · [ClaimStatus](evidence.md#records-and-storage-domain) · [CslItem](evidence.md#exports) · [ExportScope](evidence.md#exports) · [LinkRelation](evidence.md#records-and-storage-domain) · [ProvJsonLdDocument](evidence.md#exports) · [RoCrateDocument](evidence.md#exports) · [RoCrateOptions](evidence.md#exports) · [RunId](evidence.md#records-and-storage-domain) · [RunInput](evidence.md#records-and-storage-domain) · [RunRecord](workspace.md) · [SourceId](evidence.md#records-and-storage-domain) · [SourceInput](evidence.md#records-and-storage-domain) · [SourceRecord](evidence.md#records-and-storage-domain) · [StatusUpdate](evidence.md#records-and-storage-domain)
 
 Source: [`packages/experimental/evidence/src/types.ts`](../../packages/experimental/evidence/src/types.ts)
 <!-- END GENERATED cordis-surface -->

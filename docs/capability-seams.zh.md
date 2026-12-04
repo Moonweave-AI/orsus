@@ -251,10 +251,21 @@ flowchart LR
   pkg_environment_ssh["environment-ssh"]
   pkg_environment_images["environment-images"]
   svc_environmentImages["ctx.environmentImages<br/>Environment image catalog"]
-  pkg_environment_egress["environment-egress"]
-  svc_egress["ctx.egress<br/>Environment credential gateway and SNI/DNS egress proxy"]
+  pkg_render["render"]
+  svc_render["ctx.render<br/>Environment render service"]
+  pkg_channels["channels"]
+  svc_channels["ctx.channels<br/>External chat channels"]
+  pkg_connectors["connectors"]
+  svc_connectors["ctx.connectors<br/>Mail and calendar connectors"]
+  svc_imapCaldavTransports["ctx.imapCaldavTransports<br/>IMAP, SMTP and CalDAV transports"]
   pkg_evidence["evidence"]
   svc_evidence["ctx.evidence<br/>Evidence ledger"]
+  pkg_mcp_apps_host["mcp-apps-host"]
+  svc_mcpApps["ctx.mcpApps<br/>MCP Apps host"]
+  pkg_media["media"]
+  svc_media["ctx.media<br/>Media generation"]
+  pkg_environment_egress["environment-egress"]
+  svc_egress["ctx.egress<br/>Environment credential gateway and SNI/DNS egress proxy"]
   pkg_ssh["ssh"]
   svc_ssh["ctx.ssh<br/>POSIX SSH connection owner"]
   pkg_subprocess["subprocess"]
@@ -433,6 +444,7 @@ flowchart LR
   pkg_cantilune_account_platform --> svc_cantiluneAccount
   pkg_cantilune_llm_api_extensions --> svc_cantiluneLlmApiExtensions
   pkg_cantilune_tools --> svc_cantiluneTools
+  pkg_channels --> svc_channels
   pkg_client_connection --> svc_connection
   pkg_client_file_upload --> svc_fileUploads
   pkg_client_modules --> svc_clientModules
@@ -445,6 +457,8 @@ flowchart LR
   pkg_compaction_tool_result_pruner --> svc_toolResultPruner
   pkg_computer_use --> svc_computerUse
   pkg_config_editor --> svc_configEditor
+  pkg_connectors --> svc_connectors
+  pkg_connectors --> svc_imapCaldavTransports
   pkg_cordis_host_runner --> svc_cordisInspect
   pkg_cordis_host_runner --> svc_dynamicCordisRunner
   pkg_credentials --> svc_credentials
@@ -539,8 +553,10 @@ flowchart LR
   pkg_llm_replay --> svc_llm
   pkg_lsp --> svc_lsp
   pkg_lsp_stdio --> svc_lsp
+  pkg_mcp_apps_host --> svc_mcpApps
   pkg_mcp_client --> svc_mcpResources
   pkg_mcp_resources --> svc_mcpResources
+  pkg_media --> svc_media
   pkg_member_preferences --> svc_memberPreferences
   pkg_message_feedback --> svc_messageFeedback
   pkg_office_to_pdf --> svc_officeToPdf
@@ -555,6 +571,7 @@ flowchart LR
   pkg_ptc_runtime_node --> svc_ptcRuntime
   pkg_pwsh_local --> svc_shell
   pkg_remote_helper --> svc_remoteHelper
+  pkg_render --> svc_render
   pkg_sandbox --> svc_sandbox
   pkg_sandbox_local --> svc_sandbox
   pkg_sandbox_policy --> svc_sandboxPolicy
@@ -915,8 +932,14 @@ flowchart LR
 | `ctx.remoteHelper` | `core` | [`remote-helper`](../packages/ssh/remote-helper) | - | [`fs-remote-helper`](../packages/ssh/fs-remote-helper), [`subprocess-remote-helper`](../packages/ssh/subprocess-remote-helper), [`sandbox-remote-helper`](../packages/ssh/sandbox-remote-helper) | - | 拥有辅助程序线路协议、模式校验、TLS-PSK 流认证、产物校验、租期到期、`HelperTransport` seam 及具名连接注册表。 |
 | `ctx.environments` | `seam` | `environment` | `environment-apple-container`, `environment-docker`, `environment-ssh` | - | - | 管理环境记录、租约、容量队列与内置的同一世界 host Provider；environment-apple-container、environment-docker 与 environment-ssh 等隔离及远程 Provider 通过 ctx.environments 注册。 |
 | `ctx.environmentImages` | `core` | `environment-images` | - | - | - | 管理按摘要固定的镜像目录、SBOM 清单与共享缓存方案，供环境 Provider 解析 env-core、env-gui 与 env-gpu。 |
-| `ctx.egress` | `core` | `environment-egress` | - | - | - | 管理宿主机侧反向代理凭据网关、经网关的带凭据 git 远程、无拦截 SNI/DNS 正向代理、出站策略、污染切换与审计流。 |
+| `ctx.render` | `core` | `render` | - | - | - | 管理把图表、图形、文档和 PDF 源文件经会话环境的进程 seam 渲染为 PNG 或 SVG 附件；使用方注册环境 world。 |
+| `ctx.channels` | `core` | `channels` | - | - | - | 管理渠道适配器、发送者身份与角色、线程、入站消息的准入，以及需要审批的出站发送。 |
+| `ctx.connectors` | `core` | `connectors` | - | - | - | 管理 Gmail 与 Google Calendar、Microsoft Graph 以及 IMAP 配 CalDAV 的连接器账户、其职责来源、推送接入和模型工具。 |
+| `ctx.imapCaldavTransports` | `core` | `connectors` | - | - | - | 保存 IMAP 与 CalDAV 连接器账户为每个已配置服务器打开的传输工厂。 |
 | `ctx.evidence` | `core` | `evidence` | - | - | - | 管理内容寻址的主张与来源、约束结果主张的实验运行可复现元组，以及 PROV-O、RO-Crate 1.2、BibTeX 与 CSL JSON 导出。 |
+| `ctx.mcpApps` | `core` | `mcp-apps-host` | - | - | - | 保存 MCP App 文档与审计事件，并通过 MCP 客户端执行应用发起的工具调用和资源读取。 |
+| `ctx.media` | `core` | `media` | - | - | - | 管理通过已注册提供方进行的图像与语音生成、编辑和放大，并处理策略、预算与重放。 |
+| `ctx.egress` | `core` | `environment-egress` | - | - | - | 管理宿主机侧反向代理凭据网关、经网关的带凭据 git 远程、无拦截 SNI/DNS 正向代理、出站策略、污染切换与审计流。 |
 | `ctx.ssh` | `core` | [`ssh`](../packages/ssh/ssh) | - | [`fs-remote-helper`](../packages/ssh/fs-remote-helper), [`subprocess-remote-helper`](../packages/ssh/subprocess-remote-helper), [`sandbox-remote-helper`](../packages/ssh/sandbox-remote-helper) | - | 通过 `HelperTransport` 负责一条经过认证的 OpenSSH 连接、已安装辅助程序身份、独立程序流，以及配套远端提供方的断连清理。 |
 | `ctx.subprocess` | `seam` | [`subprocess`](../packages/subprocess/subprocess) | [`subprocess-local`](../packages/subprocess/subprocess-local), [`subprocess-remote-helper`](../packages/ssh/subprocess-remote-helper) | [`bash-local`](../packages/shell/bash-local), [`bash-sandbox`](../packages/shell/bash-sandbox), [`terminal-bash`](../packages/terminal/terminal-bash), [`lsp-stdio`](../packages/lsp/lsp-stdio), [`subagent-acp`](../packages/subagent/subagent-acp), [`subagent-codex`](../packages/subagent/subagent-codex), [`subagent-claude-code`](../packages/subagent/subagent-claude-code) | - | Bash 执行器、PTY shell 后端、LSP Host，以及进程外 ACP、Codex 和 Claude Code subagent 后端都通过 ctx.subprocess 执行 spawn；该服务负责进程坐标、进程树／会话生命周期、stdio 处置、终端机制和 kill 升级。 |
 | `ctx.shell` | `seam` | [`shell`](../packages/shell/shell) | [`bash-local`](../packages/shell/bash-local), [`bash-sandbox`](../packages/shell/bash-sandbox), [`pwsh-local`](../packages/shell/pwsh-local) | [`tool-bash`](../packages/shell/tool-bash), [`tool-pwsh`](../packages/shell/tool-pwsh), [`hooks-claude-code`](../packages/experimental/hooks-claude-code), [`hooks-codex`](../packages/experimental/hooks-codex) | - | 面向模型的 shell 工具和钩子桥接消费此 seam；沙箱、远程或 PowerShell 执行器可以替换 bash-local，而无需改动这些消费方。 |

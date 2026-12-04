@@ -46,3 +46,101 @@ Web 客户端把两张及以上的生成图像显示为网格。`@moonweaveai/ds
 ## 错误码
 
 所有失败都抛出 `MediaError`，错误码为 `MEDIA_PROVIDER_REFUSED`（原因 `policy` 或 `provider`）、`MEDIA_PROVIDER_NOT_CONFIGURED`、`MEDIA_INVALID_PROVIDER`、`MEDIA_UNSUPPORTED`、`MEDIA_INVALID_REQUEST`、`MEDIA_BUDGET_REFUSED`、`MEDIA_PROVIDER_FAILED`、`MEDIA_STORAGE_FAILED` 或 `MEDIA_NOT_FOUND`。消息不含凭据值、主机路径或被拒绝的姓名。
+
+<!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
+
+<a id="cordis-surface"></a>
+
+## Cordis API
+
+Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.zh.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
+
+<a id="ctxmedia--mediaservice"></a>
+
+### `ctx.media` — `MediaService`
+
+The media service. Providers register into it; the configured one serves every call.
+
+```ts cordis-catalog
+/**
+ * Register a provider.
+ * @param provider - provider with its declared models.
+ * @returns a disposer. Calling it again has no effect.
+ * @throws MediaError `MEDIA_INVALID_PROVIDER` when the declaration is unusable or the id is taken.
+ */
+registerProvider(provider: MediaProvider): () => void
+
+/**
+ * Bind a request to the configured provider and model, fill defaults, validate, and price it.
+ * @param input - request tagged by operation.
+ * @returns the resolved request; nothing has run and nothing is recorded.
+ * @throws MediaError when the configured provider is not registered, the operation is not served, or the request is invalid.
+ */
+resolve(input: MediaRequest): ResolvedMedia
+
+/**
+ * Generate images.
+ * @param request - prompt and options.
+ * @param call - cancellation and the calling Session.
+ * @returns stored images with cost.
+ * @throws MediaError for refusals, budget limits, provider failures, and storage failures.
+ */
+generateImage(request: GenerateImageRequest, call: MediaCall): Promise<ImageJobResult>
+
+/**
+ * Edit an image.
+ * @param request - source image, optional mask, and prompt.
+ * @param call - cancellation and the calling Session.
+ * @returns stored images with cost.
+ * @throws MediaError for refusals, budget limits, provider failures, and storage failures.
+ */
+editImage(request: EditImageRequest, call: MediaCall): Promise<ImageJobResult>
+
+/**
+ * Upscale an image.
+ * @param request - source image and factor.
+ * @param call - cancellation and the calling Session.
+ * @returns the stored image with cost.
+ * @throws MediaError for budget limits, provider failures, and storage failures.
+ */
+upscale(request: UpscaleRequest, call: MediaCall): Promise<ImageJobResult>
+
+/**
+ * Synthesize speech.
+ * @param request - text, voice, and format.
+ * @param call - cancellation and the calling Session.
+ * @returns the stored audio file with cost.
+ * @throws MediaError for refusals, budget limits, provider failures, and storage failures.
+ */
+async synthesizeSpeech(request: SynthesizeSpeechRequest, call: MediaCall): Promise<SpeechJobResult>
+
+/**
+ * Read one stored job record.
+ * @param id - job id.
+ * @returns the record, or `undefined` when none has that id.
+ */
+job(id: MediaJobId): MediaJobRecord | undefined
+
+/**
+ * Find a stored image that an earlier job produced, by its attachment id.
+ * @param attachmentId - id the model read from an earlier tool result.
+ * @param sessionId - when given, only jobs of that Session qualify.
+ * @returns the image reference, or `undefined` when no qualifying job produced it.
+ */
+imageByAttachmentId(attachmentId: string, sessionId?: string): ImageAttachmentRef | undefined
+
+/**
+ * Sum the cost of the succeeded jobs of one Session.
+ * @param sessionId - Session to total.
+ * @returns micros of one US dollar.
+ */
+spendMicros(sessionId: string): number
+
+/** Stop accepting calls. Registered providers stay registered until their disposers run. */
+close(): void
+```
+
+Types: [EditImageRequest](media.zh.md#operations-and-provider-contract) · [GenerateImageRequest](media.zh.md#operations-and-provider-contract) · [ImageAttachmentRef](attachment.zh.md) · [ImageJobResult](media.zh.md#operations-and-provider-contract) · [MediaCall](media.zh.md#operations-and-provider-contract) · [MediaJobId](media.zh.md#records-and-storage-domain) · [MediaJobRecord](media.zh.md#records-and-storage-domain) · [MediaProvider](media.zh.md#operations-and-provider-contract) · [MediaRequest](media.zh.md#operations-and-provider-contract) · [ResolvedMedia](media.zh.md#operations-and-provider-contract) · [SpeechJobResult](media.zh.md#operations-and-provider-contract) · [SynthesizeSpeechRequest](media.zh.md#operations-and-provider-contract) · [UpscaleRequest](media.zh.md#operations-and-provider-contract)
+
+Source: [`packages/experimental/media/src/service.ts`](../../packages/experimental/media/src/service.ts)
+<!-- END GENERATED cordis-surface -->

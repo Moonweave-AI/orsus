@@ -175,7 +175,7 @@ exportBibTeX(scope?: ExportScope): string
 exportCslJson(scope?: ExportScope): readonly CslItem[]
 ```
 
-Types: [RunRecord](workspace.zh.md)
+Types: [ClaimFilter](evidence.zh.md#records-and-storage-domain) · [ClaimId](evidence.zh.md#records-and-storage-domain) · [ClaimInput](evidence.zh.md#records-and-storage-domain) · [ClaimRecord](evidence.zh.md#records-and-storage-domain) · [ClaimSourceRecord](evidence.zh.md#records-and-storage-domain) · [ClaimStatus](evidence.zh.md#records-and-storage-domain) · [CslItem](evidence.zh.md#exports) · [ExportScope](evidence.zh.md#exports) · [LinkRelation](evidence.zh.md#records-and-storage-domain) · [ProvJsonLdDocument](evidence.zh.md#exports) · [RoCrateDocument](evidence.zh.md#exports) · [RoCrateOptions](evidence.zh.md#exports) · [RunId](evidence.zh.md#records-and-storage-domain) · [RunInput](evidence.zh.md#records-and-storage-domain) · [RunRecord](workspace.zh.md) · [SourceId](evidence.zh.md#records-and-storage-domain) · [SourceInput](evidence.zh.md#records-and-storage-domain) · [SourceRecord](evidence.zh.md#records-and-storage-domain) · [StatusUpdate](evidence.zh.md#records-and-storage-domain)
 
 Source: [`packages/experimental/evidence/src/types.ts`](../../packages/experimental/evidence/src/types.ts)
 <!-- END GENERATED cordis-surface -->

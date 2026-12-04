@@ -1494,6 +1494,71 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'channels',
+    summary: 'The `ctx.channels` service.',
+    description: 'The `ctx.channels` service.',
+    methods: [
+      {
+        signature: 'registerAdapter(adapter: ChannelAdapter): () => void',
+        description: 'Register an adapter as an effect.',
+        parameters: [{ name: 'adapter', description: 'adapter instance; its `id` must be unused.' }],
+        returns: 'an idempotent disposer that removes the adapter if it is still current.',
+        throws: ['ChannelError with `CHANNEL_ADAPTER_INVALID` or `CHANNEL_ADAPTER_DUPLICATE`.'],
+      },
+      {
+        signature: 'ingest(adapter: string, message: InboundChannelMessage): Promise<ChannelIngestResult>',
+        description: 'Admit one verified inbound message: record the sender and thread, label the message with the sender\'s standing, normalize it into a CloudEvents trigger, and pass it to duty admission. A message from any sender is `untrusted` at admission; the standing travels in the event data.',
+        parameters: [{ name: 'adapter', description: 'registered adapter instance that verified the message.' }, { name: 'message', description: 'the verified message.' }],
+        returns: 'the thread, the sender\'s standing, and the admission decision.',
+        throws: ['ChannelError with `CHANNEL_ADAPTER_UNKNOWN`, `CHANNEL_MESSAGE_INVALID`, `CHANNEL_MESSAGE_REJECTED`, or `CHANNEL_CLOSED`.'],
+      },
+      {
+        signature: 'send(request: ChannelSendRequest): Promise<ChannelSendResult>',
+        description: 'Send a text on a thread. A reply to the verified owner is routine and leaves at once. Any other send is an `external-send`: the approval service shows the exact text and nothing leaves unless it returns `allowed-once`.',
+        parameters: [{ name: 'request', description: 'thread, text, and the Agent that asks for approval.' }],
+        returns: '`sent` with the platform id, or `denied` with the approval outcome.',
+        throws: ['ChannelError with `CHANNEL_THREAD_NOT_FOUND`, `CHANNEL_ADAPTER_UNKNOWN`, `CHANNEL_MESSAGE_INVALID`, `CHANNEL_APPROVAL_REQUIRED`, `CHANNEL_SEND_FAILED`, or `CHANNEL_CLOSED`.'],
+      },
+      {
+        signature: 'assignRole(adapter: string, externalId: string, role: AssignableRole): Promise<ChannelIdentityRecord>',
+        description: 'Change the standing of a sender.',
+        parameters: [{ name: 'adapter', description: 'adapter instance.' }, { name: 'externalId', description: 'platform sender id.' }, { name: 'role', description: 'new standing; never `owner`.' }],
+        returns: 'the stored identity.',
+        throws: ['ChannelError with `CHANNEL_ROLE_FORBIDDEN` when the sender is the owner, `CHANNEL_ADAPTER_UNKNOWN`, or `CHANNEL_CLOSED`.'],
+      },
+      {
+        signature: 'identity(id: ExternalPrincipalId): ChannelIdentityRecord | undefined',
+        description: 'Read one sender.',
+        parameters: [{ name: 'id', description: 'sender id.' }],
+        returns: 'the identity, or `undefined` when the sender never wrote.',
+      },
+      {
+        signature: 'identities(adapter?: string): readonly ChannelIdentityRecord[]',
+        description: 'List senders.',
+        parameters: [{ name: 'adapter', description: 'restricts the list to one adapter instance.' }],
+        returns: 'identities in storage order.',
+      },
+      {
+        signature: 'thread(id: ChannelThreadId): ChannelThreadRecord | undefined',
+        description: 'Read one thread.',
+        parameters: [{ name: 'id', description: 'thread id.' }],
+        returns: 'the thread, or `undefined` when unknown.',
+      },
+      {
+        signature: 'threads(adapter?: string): readonly ChannelThreadRecord[]',
+        description: 'List threads.',
+        parameters: [{ name: 'adapter', description: 'restricts the list to one adapter instance.' }],
+        returns: 'threads in storage order.',
+      },
+      {
+        signature: 'listAdapters(): readonly string[]',
+        description: 'List registered adapters.',
+        parameters: [],
+        returns: 'the instance names.',
+      },
+    ],
+  },
+  {
     key: 'claudeCodeMods',
     summary: 'The bridge service: loaded mods, their hooks, and the harness listeners that raise their events.',
     description: 'The bridge service: loaded mods, their hooks, and the harness listeners that raise their events. Mods join through ClaudeCodeMods.add, which defineMod calls when a mod plugin mounts. The Remote methods let a Client draw each session\'s band above the prompt and press its buttons.',
@@ -1756,6 +1821,54 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Add the fresh process token to an ordinary Web application URL.',
         parameters: [{ name: 'baseUrl', description: 'clean application URL whose authority and mount are preserved.' }],
         returns: 'tokenized URL for initial login; a mount proxy strips its prefix before {@link authorizeIndex}.',
+      },
+    ],
+  },
+  {
+    key: 'connectors',
+    summary: 'The `ctx.connectors` service.',
+    description: 'The `ctx.connectors` service.',
+    methods: [
+      {
+        signature: 'register(account: ConnectorAccount): () => void',
+        description: 'Register an account. The service starts it and reports a start failure through the logger.',
+        parameters: [{ name: 'account', description: 'the account.' }],
+        returns: 'disposer that unregisters and disposes the account.',
+        throws: ['ConnectorError `CONNECTOR_DUPLICATE_ACCOUNT` when the instance exists, `CONNECTOR_CLOSED` after disposal.'],
+      },
+      {
+        signature: 'get(instance: string): ConnectorAccount | undefined',
+        description: 'Look up an account.',
+        parameters: [{ name: 'instance', description: 'instance name.' }],
+        returns: 'the account, or `undefined`.',
+      },
+      {
+        signature: 'list(): readonly ConnectorAccountStatus[]',
+        description: 'List registered accounts.',
+        parameters: [],
+        returns: 'their instance names and kinds in registration order.',
+      },
+      {
+        signature: 'readonly host: AccountHost',
+        description: 'Host facilities an account factory needs.',
+        parameters: [],
+      },
+      {
+        signature: 'settled(): Promise<void>',
+        description: 'Wait for every start attempt of registered accounts to settle. A failed attempt is reported and retried by the account.',
+        parameters: [],
+        returns: 'resolution once no registered account is starting.',
+      },
+      {
+        signature: 'handlePush(instance: string, request: PushRequest): Promise<PushResponse>',
+        description: 'Route one push to its account, as the push listener does.',
+        parameters: [{ name: 'instance', description: 'route segment of the URL.' }, { name: 'request', description: 'the push.' }],
+        returns: 'the account\'s answer, 404 for an unknown instance.',
+      },
+      {
+        signature: 'readonly listenAddress: { readonly host: string; readonly port: number } | undefined',
+        description: 'Address of the push listener, `undefined` when the listener is off.',
+        parameters: [],
       },
     ],
   },
@@ -3389,6 +3502,31 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'imapCaldavTransports',
+    summary: 'The `ctx.imapCaldavTransports` service: opens connections for the account.',
+    description: 'The `ctx.imapCaldavTransports` service: opens connections for the account. A provider package implements it.',
+    methods: [
+      {
+        signature: 'imap(endpoint: ServerEndpoint, signal: AbortSignal): Promise<ImapTransport>',
+        description: 'Open an IMAP connection.',
+        parameters: [{ name: 'endpoint', description: 'server and login.' }, { name: 'signal', description: 'cancels the connection attempt.' }],
+        returns: 'the connection.',
+      },
+      {
+        signature: 'smtp(endpoint: ServerEndpoint, signal: AbortSignal): Promise<SmtpTransport>',
+        description: 'Open an SMTP submission connection.',
+        parameters: [{ name: 'endpoint', description: 'server and login.' }, { name: 'signal', description: 'cancels the connection attempt.' }],
+        returns: 'the connection.',
+      },
+      {
+        signature: 'caldav(endpoint: ServerEndpoint, signal: AbortSignal): Promise<CalDavTransport>',
+        description: 'Open a CalDAV client for one calendar collection.',
+        parameters: [{ name: 'endpoint', description: 'collection URL and login.' }, { name: 'signal', description: 'cancels the connection attempt.' }],
+        returns: 'the client.',
+      },
+    ],
+  },
+  {
     key: 'inspector',
     summary: 'Shared Host/Client service façade over the realm\'s source publisher.',
     description: 'Shared Host/Client service façade over the realm\'s source publisher.',
@@ -3683,6 +3821,25 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'mcpApps',
+    summary: 'Stores MCP Apps documents from MCP tool results and runs the tool calls an app requests.',
+    description: 'Stores MCP Apps documents from MCP tool results and runs the tool calls an app requests. An app can call only tools its own MCP server supplied and its Session\'s Agent can see; the Session\'s approval policy decides every call exactly as for a model-issued call.',
+    methods: [
+      {
+        signature: '@Remote async resource(request: McpAppResourceRequest, signal: AbortSignal): Promise<McpAppResourceView>',
+        description: 'Read the HTML document of one stored app.',
+        parameters: [{ name: 'request', description: 'Session, producing Tool call, and resource URI the Client received in the log.' }, { name: 'signal', description: 'browser cancellation or Remote contribution withdrawal.' }],
+        returns: 'the supplying server and the complete document.',
+      },
+      {
+        signature: '@Remote async callTool(request: McpAppCallRequest, signal: AbortSignal): Promise<McpAppCallResult>',
+        description: 'Run one tool an app asked for, through the Session\'s normal tool pipeline and approvals.',
+        parameters: [{ name: 'request', description: 'app identity and the tool name and JSON arguments the app supplied.' }, { name: 'signal', description: 'browser cancellation or Remote contribution withdrawal.' }],
+        returns: 'the tool result, or a typed refusal; every outcome is recorded in the Session log.',
+      },
+    ],
+  },
+  {
     key: 'mcpController',
     summary: 'Host service backing the generated `ctx.remote.mcp` namespace.',
     description: 'Host service backing the generated `ctx.remote.mcp` namespace. Every method needs the owner session: a stdio server starts a command and OAuth tokens belong to the Host\'s credential store. No method returns a token, a header value or an environment value; a draft configuration is parsed here and handed to the MCP client plugin, which validates it against its own schema.',
@@ -3798,6 +3955,78 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Reconnect one server as the viewing scope sees it.',
         parameters: [{ name: 'server', description: 'configured server name.' }, { name: 'scope', description: 'the viewing scope (the agent); omitted uses the global view.' }],
         throws: ['{Error} when the server is unavailable in the scope or its provider cannot reconnect.'],
+      },
+    ],
+  },
+  {
+    key: 'media',
+    summary: 'The media service.',
+    description: 'The media service. Providers register into it; the configured one serves every call.',
+    methods: [
+      {
+        signature: 'registerProvider(provider: MediaProvider): () => void',
+        description: 'Register a provider.',
+        parameters: [{ name: 'provider', description: 'provider with its declared models.' }],
+        returns: 'a disposer. Calling it again has no effect.',
+        throws: ['MediaError `MEDIA_INVALID_PROVIDER` when the declaration is unusable or the id is taken.'],
+      },
+      {
+        signature: 'resolve(input: MediaRequest): ResolvedMedia',
+        description: 'Bind a request to the configured provider and model, fill defaults, validate, and price it.',
+        parameters: [{ name: 'input', description: 'request tagged by operation.' }],
+        returns: 'the resolved request; nothing has run and nothing is recorded.',
+        throws: ['MediaError when the configured provider is not registered, the operation is not served, or the request is invalid.'],
+      },
+      {
+        signature: 'generateImage(request: GenerateImageRequest, call: MediaCall): Promise<ImageJobResult>',
+        description: 'Generate images.',
+        parameters: [{ name: 'request', description: 'prompt and options.' }, { name: 'call', description: 'cancellation and the calling Session.' }],
+        returns: 'stored images with cost.',
+        throws: ['MediaError for refusals, budget limits, provider failures, and storage failures.'],
+      },
+      {
+        signature: 'editImage(request: EditImageRequest, call: MediaCall): Promise<ImageJobResult>',
+        description: 'Edit an image.',
+        parameters: [{ name: 'request', description: 'source image, optional mask, and prompt.' }, { name: 'call', description: 'cancellation and the calling Session.' }],
+        returns: 'stored images with cost.',
+        throws: ['MediaError for refusals, budget limits, provider failures, and storage failures.'],
+      },
+      {
+        signature: 'upscale(request: UpscaleRequest, call: MediaCall): Promise<ImageJobResult>',
+        description: 'Upscale an image.',
+        parameters: [{ name: 'request', description: 'source image and factor.' }, { name: 'call', description: 'cancellation and the calling Session.' }],
+        returns: 'the stored image with cost.',
+        throws: ['MediaError for budget limits, provider failures, and storage failures.'],
+      },
+      {
+        signature: 'async synthesizeSpeech(request: SynthesizeSpeechRequest, call: MediaCall): Promise<SpeechJobResult>',
+        description: 'Synthesize speech.',
+        parameters: [{ name: 'request', description: 'text, voice, and format.' }, { name: 'call', description: 'cancellation and the calling Session.' }],
+        returns: 'the stored audio file with cost.',
+        throws: ['MediaError for refusals, budget limits, provider failures, and storage failures.'],
+      },
+      {
+        signature: 'job(id: MediaJobId): MediaJobRecord | undefined',
+        description: 'Read one stored job record.',
+        parameters: [{ name: 'id', description: 'job id.' }],
+        returns: 'the record, or `undefined` when none has that id.',
+      },
+      {
+        signature: 'imageByAttachmentId(attachmentId: string, sessionId?: string): ImageAttachmentRef | undefined',
+        description: 'Find a stored image that an earlier job produced, by its attachment id.',
+        parameters: [{ name: 'attachmentId', description: 'id the model read from an earlier tool result.' }, { name: 'sessionId', description: 'when given, only jobs of that Session qualify.' }],
+        returns: 'the image reference, or `undefined` when no qualifying job produced it.',
+      },
+      {
+        signature: 'spendMicros(sessionId: string): number',
+        description: 'Sum the cost of the succeeded jobs of one Session.',
+        parameters: [{ name: 'sessionId', description: 'Session to total.' }],
+        returns: 'micros of one US dollar.',
+      },
+      {
+        signature: 'close(): void',
+        description: 'Stop accepting calls. Registered providers stay registered until their disposers run.',
+        parameters: [],
       },
     ],
   },
@@ -5238,6 +5467,33 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'name', description: 'logical connection name to watch.' }, { name: 'listener', description: 'callback invoked after that connection is registered or unregistered.' }],
         returns: 'a disposer removing the listener, also run when the calling plugin context unloads.',
         throws: ['when `name` is empty or whitespace-only.'],
+      },
+    ],
+  },
+  {
+    key: 'render',
+    summary: 'Service contract mounted on `ctx.render`.',
+    description: 'Service contract mounted on `ctx.render`.',
+    methods: [
+      {
+        signature: 'resolve(request: RenderRequest): RenderSpec',
+        description: 'Resolve a caller request into a fully specified RenderSpec: validates the source size and options against the kind\'s command lines and limits, and fills every omitted option from configuration.',
+        parameters: [{ name: 'request', description: 'kind, source, and optional options.' }],
+        returns: 'the specification a render executes.',
+        throws: ['RenderError `RENDER_INPUT_INVALID` or `RENDER_TOO_LARGE`.'],
+      },
+      {
+        signature: 'render(request: RenderRequest, scope: RenderScope): Promise<RenderResult>',
+        description: 'Render one request inside the caller\'s environment. Writes the source into the workspace, runs the configured steps through the environment\'s process seam, reads the output, and stores it as an attachment. SVG outputs are sanitized in the attachment.',
+        parameters: [{ name: 'request', description: 'kind, source, and optional options.' }, { name: 'scope', description: 'calling agent and cancellation.' }],
+        returns: 'the workspace paths and attachments of every output.',
+        throws: ['RenderError with a `RENDER_*` code; `RENDER_SYNTAX_ERROR` carries the line and column the renderer reported.'],
+      },
+      {
+        signature: 'registerWorld(provider: RenderWorldProvider): () => void',
+        description: 'Register a world provider; the most recently registered provider that answers wins.',
+        parameters: [{ name: 'provider', description: 'supplies environment seams per caller.' }],
+        returns: 'a disposer that unregisters the provider; calling it again has no effect.',
       },
     ],
   },
@@ -11808,6 +12064,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [{ name: 'options', description: 'the full request. A LOOP-built request carries the process-local {@link markAgentLoopRequest} identity and arrives deep-frozen (mutation throws): its content is a pure function of the session log (the reconstructability Agent Note), so listeners read it, never rewrite it. Hand-built calls do not carry that marker; callers own their request inputs and must keep them unchanged until the stream settles.' }],
   },
   {
+    name: 'mcp/task-input',
+    mode: 'waterfall',
+    signature: '\'mcp/task-input\'( this: Scoped<Agent>, request: McpTaskInputRequest, next: () => Promise<McpTaskInputClaim>, ): Promise<McpTaskInputClaim>',
+    summary: 'Route an MCP task\'s mid-task input request in an unattended turn to an inbox provider with a single-shot continuation.',
+    description: 'Route an MCP task\'s mid-task input request in an unattended turn to an inbox provider with a single-shot continuation. Return `{ kind: \'queued\' }` once an inbox item owns the continuation, or call `next()` to delegate. Scope-filtered dispatch (`@moonweaveai/dsh-scope`): agent-scoped listeners receive only that agent.',
+    parameters: [{ name: 'request', description: 'mid-task input request carrying questions, signal, and continuation.' }],
+  },
+  {
     name: 'member-preferences/changed',
     mode: 'emit',
     signature: '\'member-preferences/changed\'(change: MemberPreferencesChange): void',
@@ -12232,6 +12496,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface AccountDetails {\n    readonly profile: {\n        readonly status: \'ready\';\n        readonly value: AccountProfile;\n    } | {\n        readonly status: \'failed\';\n    };\n    readonly balance: {\n        readonly status: \'ready\';\n        readonly value: readonly AccountWallet[];\n        readonly bonusWallets: readonly AccountWallet[];\n    } | {\n        readonly status: \'failed\';\n    } | {\n        readonly status: \'not-provided\';\n    };\n}',
   },
   {
+    name: 'AccountHost',
+    declaration: 'export interface AccountHost {\n    readonly cursors: CursorStore;\n    readonly http: HttpClient;\n    readonly clock: Clock;\n    readonly limits: AccountLimits;\n    emit(instance: string, push: ConnectorPush): Promise<void>;\n    report(instance: string, where: string, error: Error): void;\n    newId(): string;\n}',
+  },
+  {
+    name: 'AccountLimits',
+    declaration: 'export interface AccountLimits {\n    readonly maxBodyChars: number;\n    readonly maxSearchResults: number;\n}',
+  },
+  {
     name: 'AccountLinks',
     declaration: 'export interface AccountLinks {\n    readonly usageUrl: string;\n    readonly topUpUrl: string;\n}',
   },
@@ -12594,6 +12866,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'AssembledSection',
     declaration: 'export interface AssembledSection {\n    name: string;\n    text: string;\n    interpolate?: boolean;\n}',
+  },
+  {
+    name: 'AssignableRole',
+    declaration: 'export type AssignableRole = Exclude<PrincipalRole, \'owner\'>;',
   },
   {
     name: 'Assignment',
@@ -13032,6 +13308,22 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface CachePlan {\n    readonly volume: EnvironmentVolumeSpec;\n    readonly env: Readonly<Record<string, string>>;\n}',
   },
   {
+    name: 'CalDavChange',
+    declaration: 'export interface CalDavChange {\n    readonly href: string;\n    readonly deleted: boolean;\n    readonly event?: CalendarEvent | undefined;\n}',
+  },
+  {
+    name: 'CalDavSync',
+    declaration: 'export type CalDavSync = {\n    readonly status: \'ok\';\n    readonly changes: readonly CalDavChange[];\n    readonly syncToken: string;\n} | {\n    readonly status: \'token-invalid\';\n};',
+  },
+  {
+    name: 'CalDavTransport',
+    declaration: 'export interface CalDavTransport {\n    sync(syncToken: string | undefined, signal: AbortSignal): Promise<CalDavSync>;\n    search(query: string, limit: number, signal: AbortSignal): Promise<readonly CalendarEvent[]>;\n    get(href: string, signal: AbortSignal): Promise<CalendarEvent>;\n    put(event: EventInput, signal: AbortSignal): Promise<string>;\n    respond(href: string, attendee: string, response: EventResponse, signal: AbortSignal): Promise<void>;\n    close(): Promise<void>;\n}',
+  },
+  {
+    name: 'CalendarEvent',
+    declaration: 'export interface CalendarEvent extends EventInput {\n    readonly id: string;\n    readonly organizer: string;\n    readonly response: string;\n}',
+  },
+  {
     name: 'CantiluneArguments',
     declaration: 'export type CantiluneArguments<K extends CantiluneOperation> = InferArgs<(typeof parameters)[K]>;',
   },
@@ -13096,8 +13388,28 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ChangeResult {\n    changed: boolean;\n    application: \'applied\' | \'restart-required\' | \'overridden\' | \'failed\' | \'cancelled\';\n    keptPatchRows?: string[];\n    restartReason?: RestartReason;\n    stage: \'install\' | \'enable\' | \'remove\';\n    target: string;\n    enabled?: boolean;\n    error?: ManagementError;\n    warnings?: string[];\n    packageResult?: PackageResult;\n    bundle?: string;\n    version?: string;\n    pendingBuilds?: string[];\n    approvedBuilds?: string[];\n    registries?: Registry[];\n    failedAt?: \'registry\' | \'spec-host\';\n}',
   },
   {
+    name: 'ChannelAdapter',
+    declaration: 'export interface ChannelAdapter {\n    readonly id: string;\n    readonly kind: string;\n    readonly maxTextLength: number;\n    describe(): string;\n    send(delivery: ChannelDelivery, signal: AbortSignal): Promise<ChannelReceipt>;\n}',
+  },
+  {
+    name: 'ChannelDelivery',
+    declaration: 'export interface ChannelDelivery {\n    readonly conversationId: string;\n    readonly recipient: {\n        readonly externalId: string;\n        readonly displayName?: string | undefined;\n    };\n    readonly text: string;\n    readonly topic?: string | undefined;\n    readonly inReplyTo?: string | undefined;\n}',
+  },
+  {
     name: 'ChannelId',
     declaration: 'export type ChannelId = Branded<\'ChannelId\'>;',
+  },
+  {
+    name: 'ChannelIdentityRecord',
+    declaration: 'export interface ChannelIdentityRecord {\n    readonly id: ExternalPrincipalId;\n    readonly adapter: string;\n    readonly externalId: string;\n    readonly role: PrincipalRole;\n    readonly displayName?: string | undefined;\n    readonly createdAt: number;\n    readonly updatedAt: number;\n}',
+  },
+  {
+    name: 'ChannelIngestResult',
+    declaration: 'export interface ChannelIngestResult {\n    readonly threadId: ChannelThreadId;\n    readonly principal: PrincipalRole;\n    readonly decision: AdmissionDecision;\n}',
+  },
+  {
+    name: 'ChannelReceipt',
+    declaration: 'export interface ChannelReceipt {\n    readonly messageId: string;\n}',
   },
   {
     name: 'ChannelScope',
@@ -13106,6 +13418,22 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ChannelScopeKind',
     declaration: 'export type ChannelScopeKind = (typeof CHANNEL_SCOPE_KINDS)[number];',
+  },
+  {
+    name: 'ChannelSendRequest',
+    declaration: 'export interface ChannelSendRequest {\n    readonly threadId: ChannelThreadId;\n    readonly text: string;\n    readonly agent?: Agent | undefined;\n    readonly signal?: AbortSignal | undefined;\n}',
+  },
+  {
+    name: 'ChannelSendResult',
+    declaration: 'export type ChannelSendResult = {\n    readonly status: \'sent\';\n    readonly route: \'routine\' | \'approved\';\n    readonly messageId: string;\n} | {\n    readonly status: \'denied\';\n    readonly outcome: Exclude<ApprovalOutcome, \'allowed-once\'>;\n};',
+  },
+  {
+    name: 'ChannelThreadId',
+    declaration: 'export type ChannelThreadId = Branded<\'ChannelThreadId\'>;',
+  },
+  {
+    name: 'ChannelThreadRecord',
+    declaration: 'export interface ChannelThreadRecord {\n    readonly id: ChannelThreadId;\n    readonly adapter: string;\n    readonly conversationId: string;\n    readonly principal: ExternalPrincipalId;\n    readonly topic?: string | undefined;\n    readonly lastInboundMessageId: string;\n    readonly createdAt: number;\n    readonly lastInboundAt: number;\n    readonly lastOutboundAt?: number | undefined;\n}',
   },
   {
     name: 'Charter',
@@ -13316,6 +13644,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ClientArtifactBaseline {\n    readonly path: string;\n    readonly mtimeMs: number;\n    readonly ctimeMs: number;\n    readonly size: number;\n}',
   },
   {
+    name: 'Clock',
+    declaration: 'export interface Clock {\n    now(): Date;\n    setTimeout(callback: ClockCallback, delayMs: number): TimerHandle;\n    clearTimeout(handle: TimerHandle): void;\n    setInterval(callback: ClockCallback, delayMs: number): TimerHandle;\n    clearInterval(handle: TimerHandle): void;\n}',
+  },
+  {
+    name: 'ClockCallback',
+    declaration: 'export type ClockCallback = () => void | Promise<void>;',
+  },
+  {
     name: 'CoalescedDecision',
     declaration: 'export interface CoalescedDecision {\n    readonly decision: \'coalesced\';\n    readonly eventId: TriggerEventId;\n    readonly residentId: ResidentId;\n    readonly dutyId: DutyId;\n    readonly topicKey: TopicKey;\n    readonly sessionId: SessionId;\n}',
   },
@@ -13510,6 +13846,34 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ConnectionUnaryPeerResolver',
     declaration: 'export type ConnectionUnaryPeerResolver = (headers: Headers, transportPeer: PeerScope) => ConnectionUnaryPeer | undefined;',
+  },
+  {
+    name: 'ConnectorAccount',
+    declaration: 'export interface ConnectorAccount extends ConnectorBackend {\n    readonly instance: string;\n    readonly kind: ConnectorKind;\n    start(): Promise<void>;\n    handlePush(request: PushRequest): Promise<PushResponse>;\n    dispose(): Promise<void>;\n}',
+  },
+  {
+    name: 'ConnectorAccountStatus',
+    declaration: 'export interface ConnectorAccountStatus {\n    readonly instance: string;\n    readonly kind: ConnectorKind;\n}',
+  },
+  {
+    name: 'ConnectorBackend',
+    declaration: 'export interface ConnectorBackend {\n    searchMail(query: string, limit: number, signal: AbortSignal): Promise<readonly MailSummary[]>;\n    readMail(id: string, signal: AbortSignal): Promise<MailMessage>;\n    createDraft(draft: MailDraftInput, signal: AbortSignal): Promise<string>;\n    readDraft(id: string, signal: AbortSignal): Promise<MailDraft>;\n    sendDraft(id: string, signal: AbortSignal): Promise<void>;\n    searchEvents(query: string, limit: number, signal: AbortSignal): Promise<readonly CalendarEvent[]>;\n    readEvent(id: string, signal: AbortSignal): Promise<CalendarEvent>;\n    createEvent(event: EventInput, signal: AbortSignal): Promise<string>;\n    respondToEvent(id: string, response: EventResponse, signal: AbortSignal): Promise<void>;\n}',
+  },
+  {
+    name: 'ConnectorCursorRecord',
+    declaration: 'export interface ConnectorCursorRecord {\n    readonly instance: string;\n    readonly scope: ConnectorScope;\n    readonly cursor?: string | undefined;\n    readonly watchId?: string | undefined;\n    readonly watchResource?: string | undefined;\n    readonly watchExpiresAt?: number | undefined;\n    readonly resyncs: number;\n    readonly lastResyncAt?: number | undefined;\n    readonly lastResyncReason?: string | undefined;\n    readonly updatedAt: number;\n}',
+  },
+  {
+    name: 'ConnectorKind',
+    declaration: 'export type ConnectorKind = \'google\' | \'microsoft\' | \'imap-caldav\';',
+  },
+  {
+    name: 'ConnectorPush',
+    declaration: 'export interface ConnectorPush {\n    readonly name: string;\n    readonly pushId: string;\n    readonly resource: string;\n    readonly data: JsonValue;\n    readonly occurredAt: number;\n}',
+  },
+  {
+    name: 'ConnectorScope',
+    declaration: 'export type ConnectorScope = \'mail\' | \'calendar\';',
   },
   {
     name: 'ConsolidationReport',
@@ -13746,6 +14110,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'CursorRecord',
     declaration: 'export type CursorRecord = z.infer<typeof cursorRecord>;',
+  },
+  {
+    name: 'CursorStore',
+    declaration: 'export interface CursorStore {\n    get(instance: string, scope: ConnectorScope): ConnectorCursorRecord | undefined;\n    update(instance: string, scope: ConnectorScope, patch: Partial<Omit<ConnectorCursorRecord, \'instance\' | \'scope\' | \'updatedAt\'>>): Promise<ConnectorCursorRecord>;\n    recordResync(instance: string, scope: ConnectorScope, reason: string, cursor: string | undefined): Promise<ConnectorCursorRecord>;\n}',
   },
   {
     name: 'CustomTheme',
@@ -14216,6 +14584,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface EditGoalRequest {\n    readonly objective?: string;\n    readonly maxGoalRounds?: number;\n}',
   },
   {
+    name: 'EditImageRequest',
+    declaration: 'export interface EditImageRequest {\n    readonly image: ImageAttachmentRef;\n    readonly mask?: ImageAttachmentRef;\n    readonly prompt: string;\n    readonly references?: readonly ImageAttachmentRef[];\n    readonly format?: ImageMediaType;\n}',
+  },
+  {
     name: 'EgressAttachRequest',
     declaration: 'export interface EgressAttachRequest {\n    readonly environmentId: EnvironmentId;\n    readonly networkName: string;\n    readonly policy: EgressPolicyRef;\n    readonly agentId?: string | undefined;\n}',
   },
@@ -14508,12 +14880,20 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type EventData = {\n    readonly [key: string]: string | number | boolean | undefined;\n};',
   },
   {
+    name: 'EventInput',
+    declaration: 'export interface EventInput {\n    readonly title: string;\n    readonly start: string;\n    readonly end: string;\n    readonly attendees: readonly string[];\n    readonly location: string;\n    readonly description: string;\n}',
+  },
+  {
     name: 'EventLogOptions',
     declaration: 'export interface EventLogOptions {\n    exporter: LogExporterOptions;\n    resourceAttributes: Attributes;\n    scope: {\n        name: string;\n        version?: string;\n    };\n    processor: Omit<BatchLogRecordProcessorOptions, \'exporter\'>;\n    onFailure: SessionLogOptions[\'onFailure\'];\n}',
   },
   {
     name: 'EventLogReporter',
     declaration: 'export class EventLogReporter {\n    constructor(options: EventLogOptions);\n    emit(record: OTelEventRecord): void;\n    async shutdown(signal?: AbortSignal): Promise<void>;\n}',
+  },
+  {
+    name: 'EventResponse',
+    declaration: 'export type EventResponse = \'accepted\' | \'declined\' | \'tentative\';',
   },
   {
     name: 'EventTrust',
@@ -14558,6 +14938,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ExternalExecutor',
     declaration: 'export interface ExternalExecutor {\n    readonly idempotent?: boolean | undefined;\n    run(action: ExternalAction, context: ExternalContext): Promise<string | undefined>;\n}',
+  },
+  {
+    name: 'ExternalPrincipalId',
+    declaration: 'export type ExternalPrincipalId = Branded<\'ExternalPrincipalId\'>;',
   },
   {
     name: 'ExtractionId',
@@ -14684,6 +15068,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface FileReferenceCandidate {\n    path: string;\n    kind: \'file\' | \'directory\';\n}',
   },
   {
+    name: 'FileSystem',
+    declaration: 'export abstract class FileSystem extends Service {\n    constructor(ctx: Context);\n    watch(target: FsTarget, changed: (error?: Error) => void, signal: AbortSignal): Promise<() => Promise<void>>;\n    get sandboxMode(): SandboxMode | undefined;\n    abstract resolve(path: string, opts?: {\n        cwd?: string;\n        signal?: AbortSignal;\n    }): Promise<FsTarget>;\n    abstract processPath(target: FsTarget): string;\n    processPathFromHostPath(hostPath: string): string | undefined;\n    abstract fileUrl(target: FsTarget): string;\n    abstract contains(parent: FsTarget, child: FsTarget): boolean;\n    abstract stat(target: FsTarget, signal?: AbortSignal): Promise<FsInfo | undefined>;\n    abstract lstat(path: string, opts?: {\n        cwd?: string;\n    }, signal?: AbortSignal): Promise<FsPathInfo | undefined>;\n    abstract readText(target: FsTarget, signal?: AbortSignal): Promise<string>;\n    abstract streamText(target: FsTarget, signal?: AbortSignal): Promise<AsyncIterable<string>>;\n    abstract readBytes(target: FsTarget, signal: AbortSignal | undefined, maxBytes: number): Promise<Uint8Array>;\n    abstract readByteRange(target: FsTarget, range: {\n        offset: number;\n        length: number;\n    }, signal?: AbortSignal): Promise<Uint8Array>;\n    abstract listDir(target: FsTarget, signal?: AbortSignal): Promise<FsDirEntry[]>;\n    abstract writeText(target: FsTarget, content: string, expected?: FsWriteIntent, signal?: AbortSignal, sandboxPolicy?: SandboxExecutionPolicy): Promise< /* …truncated — full shape in source */',
+  },
+  {
     name: 'FileUploadReceiptId',
     declaration: 'export type FileUploadReceiptId = Branded<\'file-upload-receipt-id\'>;',
   },
@@ -14786,6 +15174,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'GatewayEndpointInfo',
     declaration: 'export interface GatewayEndpointInfo {\n    readonly socketPath: string;\n}',
+  },
+  {
+    name: 'GenerateImageRequest',
+    declaration: 'export interface GenerateImageRequest {\n    readonly prompt: string;\n    readonly size?: string;\n    readonly count?: number;\n    readonly style?: string;\n    readonly references?: readonly ImageAttachmentRef[];\n    readonly format?: ImageMediaType;\n}',
   },
   {
     name: 'GenerateOptions',
@@ -14928,6 +15320,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type HostSecretProtectionStatus = \'enforced\' | \'absent\';',
   },
   {
+    name: 'HttpClient',
+    declaration: 'export type HttpClient = (request: HttpRequest) => Promise<HttpResponse>;',
+  },
+  {
+    name: 'HttpRequest',
+    declaration: 'export interface HttpRequest {\n    readonly method: \'GET\' | \'POST\' | \'PATCH\' | \'PUT\' | \'DELETE\';\n    readonly url: string;\n    readonly headers: Readonly<Record<string, string>>;\n    readonly body?: string | undefined;\n    readonly signal: AbortSignal;\n}',
+  },
+  {
     name: 'HumanInboxItem',
     declaration: 'export interface HumanInboxItem {\n    readonly id: InboxItemId;\n    readonly kind: InboxItemKind;\n    readonly to: readonly PrincipalId[];\n    readonly from: MemberRef;\n    readonly title: string;\n    readonly body: string;\n    readonly basis: InboxBasis;\n    readonly section: string;\n    readonly deferredFor?: readonly PrincipalId[] | undefined;\n    readonly snoozedFor?: readonly {\n        readonly principal: PrincipalId;\n        readonly until: number;\n    }[] | undefined;\n    readonly completion?: number | undefined;\n    readonly state: InboxItemState;\n    readonly createdAt: number;\n    readonly toolCall?: InboxToolCall | undefined;\n    readonly expiresAt?: number | undefined;\n    readonly readBy?: readonly PrincipalId[] | undefined;\n    readonly decision?: InboxDecisionRecord | undefined;\n    readonly risk?: InboxRisk | undefined;\n    readonly draft?: InboxDraftPayload | undefined;\n    readonly question?: InboxQuestionPayload | undefined;\n    readonly review?: InboxReviewBridge | undefined;\n    readonly actions?: readonly InboxAction[] | undefined;\n    readonly mirrored?: boolean | undefined;\n}',
   },
@@ -14950,6 +15350,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ImageBlock',
     declaration: 'export interface ImageBlock {\n    type: \'image\';\n    attachment: ImageAttachmentRef;\n    offloaded?: true;\n}',
+  },
+  {
+    name: 'ImageJobResult',
+    declaration: 'export interface ImageJobResult extends MediaJobSummary {\n    readonly images: readonly MediaImageOutput[];\n}',
   },
   {
     name: 'ImageMediaType',
@@ -14976,8 +15380,28 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ImageVariantId = Branded<\'ImageVariantId\'>;',
   },
   {
+    name: 'ImapFetch',
+    declaration: 'export type ImapFetch = {\n    readonly status: \'ok\';\n    readonly messages: readonly ImapMessage[];\n} | {\n    readonly status: \'uidvalidity-changed\';\n    readonly uidValidity: string;\n    readonly uidNext: number;\n};',
+  },
+  {
+    name: 'ImapMessage',
+    declaration: 'export interface ImapMessage extends MailMessage {\n    readonly uid: number;\n    readonly messageId: string;\n}',
+  },
+  {
+    name: 'ImapStatus',
+    declaration: 'export interface ImapStatus {\n    readonly uidValidity: string;\n    readonly uidNext: number;\n}',
+  },
+  {
+    name: 'ImapTransport',
+    declaration: 'export interface ImapTransport {\n    status(mailbox: string, signal: AbortSignal): Promise<ImapStatus>;\n    fetchSince(mailbox: string, uidValidity: string, afterUid: number, limit: number, signal: AbortSignal): Promise<ImapFetch>;\n    fetchRecent(mailbox: string, limit: number, signal: AbortSignal): Promise<readonly ImapMessage[]>;\n    idle(mailbox: string, onChange: () => void, signal: AbortSignal): Promise<void>;\n    search(mailbox: string, query: string, limit: number, signal: AbortSignal): Promise<readonly ImapMessage[]>;\n    read(mailbox: string, uid: number, signal: AbortSignal): Promise<ImapMessage>;\n    appendDraft(mailbox: string, draft: MailDraftInput, signal: AbortSignal): Promise<number>;\n    remove(mailbox: string, uid: number, signal: AbortSignal): Promise<void>;\n    close(): Promise<void>;\n}',
+  },
+  {
     name: 'ImprovementPlan',
     declaration: 'export interface ImprovementPlan {\n    readonly targets: readonly string[];\n    readonly startedAt: number;\n    readonly dueAt?: number | undefined;\n}',
+  },
+  {
+    name: 'InboundChannelMessage',
+    declaration: 'export interface InboundChannelMessage {\n    readonly messageId: string;\n    readonly conversationId: string;\n    readonly sender: {\n        readonly externalId: string;\n        readonly displayName?: string | undefined;\n    };\n    readonly text: string;\n    readonly topic?: string | undefined;\n    readonly sentAt: number;\n}',
   },
   {
     name: 'InboxAction',
@@ -15596,6 +16020,22 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type MailboxProviderId = (typeof providers)[number][\'id\'];',
   },
   {
+    name: 'MailDraft',
+    declaration: 'export interface MailDraft extends MailDraftInput {\n    readonly id: string;\n}',
+  },
+  {
+    name: 'MailDraftInput',
+    declaration: 'export interface MailDraftInput {\n    readonly to: readonly string[];\n    readonly cc: readonly string[];\n    readonly subject: string;\n    readonly body: string;\n    readonly inReplyTo?: string | undefined;\n}',
+  },
+  {
+    name: 'MailMessage',
+    declaration: 'export interface MailMessage extends MailSummary {\n    readonly to: readonly string[];\n    readonly cc: readonly string[];\n    readonly body: string;\n}',
+  },
+  {
+    name: 'MailSummary',
+    declaration: 'export interface MailSummary {\n    readonly id: string;\n    readonly from: string;\n    readonly subject: string;\n    readonly snippet: string;\n    readonly date: string;\n}',
+  },
+  {
     name: 'MaimaiNativeAuthorization',
     declaration: 'export interface MaimaiNativeAuthorization {\n    state: MaimaiNativeAuthorizationState;\n    expiresAt: string;\n    status: \'otp-sent\' | \'challenge\';\n    challenge?: MaimaiNativeChallenge;\n}',
   },
@@ -15740,6 +16180,30 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type MatcherValue = string | number | boolean | null | RegExp | readonly (string | number | boolean | null)[];',
   },
   {
+    name: 'McpAppCallRequest',
+    declaration: 'export interface McpAppCallRequest {\n    sessionId: SessionId;\n    callId: ToolCallId;\n    uri: string;\n    name: string;\n    arguments: Record<string, JsonValue>;\n}',
+  },
+  {
+    name: 'McpAppCallResult',
+    declaration: 'export type McpAppCallResult = {\n    ok: true;\n    result: McpAppCallToolResult;\n} | {\n    ok: false;\n    code: McpAppRefusalCode;\n    message: string;\n};',
+  },
+  {
+    name: 'McpAppCallToolResult',
+    declaration: 'export interface McpAppCallToolResult {\n    content: JsonValue[];\n    structuredContent?: JsonValue;\n    isError: boolean;\n}',
+  },
+  {
+    name: 'McpAppRefusalCode',
+    declaration: 'export type McpAppRefusalCode = \'session-unavailable\' | \'unknown-app\' | \'tool-unavailable\' | \'foreign-server\' | \'malformed-request\' | \'result-too-large\';',
+  },
+  {
+    name: 'McpAppResourceRequest',
+    declaration: 'export interface McpAppResourceRequest {\n    sessionId: SessionId;\n    callId: ToolCallId;\n    uri: string;\n}',
+  },
+  {
+    name: 'McpAppResourceView',
+    declaration: 'export interface McpAppResourceView {\n    server: string;\n    html: string;\n}',
+  },
+  {
     name: 'McpConnectionView',
     declaration: 'export interface McpConnectionView {\n    readonly status: \'connecting\' | \'connected\' | \'reconnecting\' | \'failed\';\n    readonly toolCount: number;\n    readonly failedAttempts: number;\n    readonly maxAttempts: number;\n    readonly lastError?: string;\n    readonly connectedAt?: number;\n}',
   },
@@ -15784,8 +16248,72 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface McpServerView {\n    readonly name: string;\n    readonly oauth: boolean;\n    readonly connection?: McpConnectionView;\n    readonly entryId?: string;\n    readonly removable: boolean;\n}',
   },
   {
+    name: 'McpTaskInputClaim',
+    declaration: 'export type McpTaskInputClaim = {\n    readonly kind: \'queued\';\n    readonly inboxItemId?: string;\n} | {\n    readonly kind: \'unhandled\';\n};',
+  },
+  {
+    name: 'McpTaskInputRequest',
+    declaration: 'export interface McpTaskInputRequest {\n    readonly serverName: string;\n    readonly rawName: string;\n    readonly taskId: string;\n    readonly jobId?: JobId;\n    readonly inputKey: string;\n    readonly questions: readonly AskUserQuestionItem[];\n    readonly message: string;\n    readonly agent?: Agent;\n    readonly signal: AbortSignal;\n    readonly continueWith: (response: McpTaskInputResponse) => boolean;\n}',
+  },
+  {
+    name: 'McpTaskInputResponse',
+    declaration: 'export type McpTaskInputResponse = {\n    readonly kind: \'answered\';\n    readonly answer: AskUserQuestionAnswer;\n} | {\n    readonly kind: \'declined\';\n} | {\n    readonly kind: \'cancelled\';\n};',
+  },
+  {
     name: 'McpTestView',
     declaration: 'export type McpTestView = {\n    readonly ok: true;\n    readonly tools: readonly {\n        readonly name: string;\n        readonly description?: string | undefined;\n    }[];\n    readonly protocolEra: string;\n    readonly durationMs: number;\n} | {\n    readonly ok: false;\n    readonly error: string;\n    readonly durationMs: number;\n};',
+  },
+  {
+    name: 'MediaCall',
+    declaration: 'export interface MediaCall {\n    readonly signal: AbortSignal;\n    readonly session?: Session | undefined;\n}',
+  },
+  {
+    name: 'MediaErrorCode',
+    declaration: 'export type MediaErrorCode = \'MEDIA_PROVIDER_REFUSED\' | \'MEDIA_PROVIDER_NOT_CONFIGURED\' | \'MEDIA_INVALID_PROVIDER\' | \'MEDIA_UNSUPPORTED\' | \'MEDIA_INVALID_REQUEST\' | \'MEDIA_BUDGET_REFUSED\' | \'MEDIA_PROVIDER_FAILED\' | \'MEDIA_STORAGE_FAILED\' | \'MEDIA_NOT_FOUND\';',
+  },
+  {
+    name: 'MediaImageOutput',
+    declaration: 'export interface MediaImageOutput {\n    readonly attachment: ImageAttachmentRef;\n    readonly c2pa?: FileAttachmentRef | undefined;\n}',
+  },
+  {
+    name: 'MediaJobId',
+    declaration: 'export type MediaJobId = Branded<\'MediaJobId\'>;',
+  },
+  {
+    name: 'MediaJobRecord',
+    declaration: 'export interface MediaJobRecord {\n    readonly id: MediaJobId;\n    readonly operation: MediaOperation;\n    readonly status: MediaJobStatus;\n    readonly provider: string;\n    readonly model: string;\n    readonly at: number;\n    readonly sessionId?: SessionId | undefined;\n    readonly units: number;\n    readonly costMicros: number;\n    readonly ledgerTurn?: number | undefined;\n    readonly images: readonly StoredImageRef[];\n    readonly files: readonly FileAttachmentRef[];\n    readonly code?: MediaErrorCode | undefined;\n}',
+  },
+  {
+    name: 'MediaJobStatus',
+    declaration: 'export type MediaJobStatus = \'succeeded\' | \'refused\' | \'failed\';',
+  },
+  {
+    name: 'MediaJobSummary',
+    declaration: 'export interface MediaJobSummary {\n    readonly jobId: MediaJobId;\n    readonly provider: string;\n    readonly model: string;\n    readonly units: number;\n    readonly costMicros: number;\n}',
+  },
+  {
+    name: 'MediaModel',
+    declaration: 'export interface MediaModel {\n    readonly id: string;\n    readonly operations: readonly MediaOperation[];\n    readonly sizes: readonly string[];\n    readonly formats: readonly string[];\n    readonly voices: readonly string[];\n    readonly factors: readonly number[];\n    readonly maxReferences: number;\n    readonly prices: Readonly<Partial<Record<MediaOperation, MediaPrice>>>;\n    readonly moderation: ModerationBehavior;\n}',
+  },
+  {
+    name: 'MediaOperation',
+    declaration: 'export type MediaOperation = (typeof MEDIA_OPERATIONS)[number];',
+  },
+  {
+    name: 'MediaPrice',
+    declaration: 'export interface MediaPrice {\n    readonly unit: \'image\' | \'thousandCharacters\';\n    readonly micros: number;\n}',
+  },
+  {
+    name: 'MediaProvider',
+    declaration: 'export type MediaProvider = {\n    readonly id: string;\n    readonly models: readonly MediaModel[];\n} & Partial<MediaProviderMethods>;',
+  },
+  {
+    name: 'MediaProviderMethods',
+    declaration: 'export interface MediaProviderMethods {\n    generateImage(request: ProviderGenerateRequest, signal: AbortSignal): Promise<ProviderImages>;\n    editImage(request: ProviderEditRequest, signal: AbortSignal): Promise<ProviderImages>;\n    upscale(request: ProviderUpscaleRequest, signal: AbortSignal): Promise<ProviderImages>;\n    synthesizeSpeech(request: ProviderSpeechRequest, signal: AbortSignal): Promise<ProviderSpeech>;\n}',
+  },
+  {
+    name: 'MediaRequest',
+    declaration: 'export type MediaRequest = {\n    readonly operation: \'generateImage\';\n    readonly request: GenerateImageRequest;\n} | {\n    readonly operation: \'editImage\';\n    readonly request: EditImageRequest;\n} | {\n    readonly operation: \'upscale\';\n    readonly request: UpscaleRequest;\n} | {\n    readonly operation: \'synthesizeSpeech\';\n    readonly request: SynthesizeSpeechRequest;\n};',
   },
   {
     name: 'MemberField',
@@ -16030,6 +16558,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ModelReasoningEffort',
     declaration: 'export interface ModelReasoningEffort {\n    readonly id: string;\n    readonly name: string;\n    readonly description?: string;\n}',
+  },
+  {
+    name: 'ModerationBehavior',
+    declaration: 'export type ModerationBehavior = \'refuses\' | \'filters\' | \'none\';',
   },
   {
     name: 'ModEvents',
@@ -16592,6 +17124,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type PrincipalRecord = z.infer<typeof principalRecord>;',
   },
   {
+    name: 'PrincipalRole',
+    declaration: 'export type PrincipalRole = (typeof PRINCIPAL_ROLES)[number];',
+  },
+  {
     name: 'ProbationVerdict',
     declaration: 'export interface ProbationVerdict {\n    readonly passRate: number;\n    readonly evaluated: number;\n    readonly safetyPassed?: boolean | undefined;\n    readonly note?: string | undefined;\n    readonly passed: boolean;\n    readonly threshold: number;\n}',
   },
@@ -16888,8 +17424,40 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ProviderCreateResult {\n    readonly instanceId: string;\n    readonly workspacePath?: string | undefined;\n}',
   },
   {
+    name: 'ProviderEditRequest',
+    declaration: 'export interface ProviderEditRequest {\n    readonly model: string;\n    readonly prompt: string;\n    readonly image: ProviderImageInput;\n    readonly mask: ProviderImageInput | undefined;\n    readonly format: ImageMediaType;\n    readonly references: readonly ProviderImageInput[];\n}',
+  },
+  {
+    name: 'ProviderGenerateRequest',
+    declaration: 'export interface ProviderGenerateRequest {\n    readonly model: string;\n    readonly prompt: string;\n    readonly size: string;\n    readonly count: number;\n    readonly format: ImageMediaType;\n    readonly style: string | undefined;\n    readonly references: readonly ProviderImageInput[];\n}',
+  },
+  {
+    name: 'ProviderImageInput',
+    declaration: 'export interface ProviderImageInput {\n    readonly bytes: Uint8Array;\n    readonly mediaType: ImageMediaType;\n}',
+  },
+  {
+    name: 'ProviderImageOutput',
+    declaration: 'export interface ProviderImageOutput {\n    readonly bytes: Uint8Array;\n    readonly mediaType: ImageMediaType;\n    readonly c2pa?: Uint8Array | undefined;\n}',
+  },
+  {
+    name: 'ProviderImages',
+    declaration: 'export interface ProviderImages {\n    readonly outputs: readonly ProviderImageOutput[];\n}',
+  },
+  {
     name: 'ProviderRequestId',
     declaration: 'export type ProviderRequestId = Branded<\'ProviderRequestId\'>;',
+  },
+  {
+    name: 'ProviderSpeech',
+    declaration: 'export interface ProviderSpeech {\n    readonly bytes: Uint8Array;\n    readonly mediaType: string;\n    readonly c2pa?: Uint8Array | undefined;\n}',
+  },
+  {
+    name: 'ProviderSpeechRequest',
+    declaration: 'export interface ProviderSpeechRequest {\n    readonly model: string;\n    readonly text: string;\n    readonly voice: string;\n    readonly format: string;\n}',
+  },
+  {
+    name: 'ProviderUpscaleRequest',
+    declaration: 'export interface ProviderUpscaleRequest {\n    readonly model: string;\n    readonly image: ProviderImageInput;\n    readonly factor: number;\n    readonly format: ImageMediaType;\n}',
   },
   {
     name: 'ProvisionRequest',
@@ -16946,6 +17514,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'PtcRunSpec',
     declaration: 'export interface PtcRunSpec extends PtcRunRequest {\n    cwd: string;\n    timeoutMs: number | null;\n}',
+  },
+  {
+    name: 'PushRequest',
+    declaration: 'export interface PushRequest {\n    readonly method: string;\n    readonly query: Readonly<Record<string, string>>;\n    readonly headers: Readonly<Record<string, string>>;\n    readonly body: string;\n}',
+  },
+  {
+    name: 'PushResponse',
+    declaration: 'export interface PushResponse {\n    readonly status: number;\n    readonly headers?: Readonly<Record<string, string>> | undefined;\n    readonly body?: string | undefined;\n}',
   },
   {
     name: 'QQDownloadHealth',
@@ -17208,8 +17784,60 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type RemovePropertyDefinitionResult = {\n    readonly previewId: string;\n    readonly revision: null;\n} | {\n    readonly previewId: null;\n    readonly revision: number;\n};',
   },
   {
+    name: 'RenderAttachment',
+    declaration: 'export type RenderAttachment = {\n    readonly kind: \'image\';\n    readonly ref: ImageAttachmentRef;\n} | {\n    readonly kind: \'file\';\n    readonly ref: FileAttachmentRef;\n};',
+  },
+  {
+    name: 'RenderCommandTemplate',
+    declaration: 'export type RenderCommandTemplate = readonly string[];',
+  },
+  {
     name: 'RenderedDocumentBytes',
     declaration: 'export interface RenderedDocumentBytes extends WorkspaceFileBytes {\n    readonly missingFonts: string[];\n    readonly generation: OfficeToPdfGeneration;\n}',
+  },
+  {
+    name: 'RenderedOutput',
+    declaration: 'export interface RenderedOutput {\n    readonly path: string;\n    readonly format: RenderFormat;\n    readonly bytes: number;\n    readonly page?: number | undefined;\n    readonly attachment: RenderAttachment;\n}',
+  },
+  {
+    name: 'RendererSpec',
+    declaration: 'export interface RendererSpec {\n    readonly commands: Readonly<Partial<Record<RenderFormat, readonly RenderCommandTemplate[]>>>;\n    readonly timeoutMs: number;\n    readonly maxSourceBytes: number;\n    readonly maxOutputBytes: number;\n    readonly env: Readonly<Record<string, string>>;\n}',
+  },
+  {
+    name: 'RenderFormat',
+    declaration: 'export type RenderFormat = \'png\' | \'svg\';',
+  },
+  {
+    name: 'RenderKind',
+    declaration: 'export type RenderKind = \'mermaid\' | \'graphviz\' | \'d2\' | \'vega-lite\' | \'wavedrom\' | \'svg\' | \'html\' | \'latex\' | \'pdf-page\' | \'excalidraw\' | \'matplotlib\' | \'plotly\';',
+  },
+  {
+    name: 'RenderOptions',
+    declaration: 'export interface RenderOptions {\n    readonly format?: RenderFormat | undefined;\n    readonly width?: number | undefined;\n    readonly height?: number | undefined;\n    readonly scale?: number | undefined;\n    readonly dpi?: number | undefined;\n    readonly background?: string | undefined;\n    readonly pages?: readonly number[] | undefined;\n    readonly name?: string | undefined;\n}',
+  },
+  {
+    name: 'RenderRequest',
+    declaration: 'export interface RenderRequest {\n    readonly kind: RenderKind;\n    readonly source: string;\n    readonly options?: RenderOptions | undefined;\n}',
+  },
+  {
+    name: 'RenderResult',
+    declaration: 'export interface RenderResult {\n    readonly kind: RenderKind;\n    readonly sourcePath: string;\n    readonly outputs: readonly RenderedOutput[];\n    readonly sanitization?: SanitizationReport | undefined;\n}',
+  },
+  {
+    name: 'RenderScope',
+    declaration: 'export interface RenderScope {\n    readonly agent?: Agent | undefined;\n    readonly signal: AbortSignal;\n}',
+  },
+  {
+    name: 'RenderSpec',
+    declaration: 'export interface RenderSpec {\n    readonly kind: RenderKind;\n    readonly format: RenderFormat;\n    readonly source: string;\n    readonly stem: string;\n    readonly width: number;\n    readonly height: number;\n    readonly scale: number;\n    readonly dpi: number;\n    readonly background: string;\n    readonly pages: readonly number[];\n    readonly renderer: RendererSpec;\n}',
+  },
+  {
+    name: 'RenderWorld',
+    declaration: 'export interface RenderWorld {\n    readonly fs: FileSystem;\n    readonly subprocess: SubprocessRuntime;\n    readonly workspace?: string | undefined;\n}',
+  },
+  {
+    name: 'RenderWorldProvider',
+    declaration: 'export interface RenderWorldProvider {\n    world(scope: RenderScope): Promise<RenderWorld | undefined>;\n}',
   },
   {
     name: 'ReplayEnvelope',
@@ -17344,6 +17972,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ResolvedImage {\n    readonly name: ImageName;\n    readonly platform: ImagePlatform;\n    readonly ref: ImageRef;\n    readonly platformRef: ImageRef;\n    readonly entry: CatalogEntry;\n}',
   },
   {
+    name: 'ResolvedMedia',
+    declaration: 'export interface ResolvedMedia {\n    readonly provider: MediaProvider;\n    readonly model: MediaModel;\n    readonly price: MediaPrice;\n    readonly units: number;\n    readonly costMicros: number;\n    readonly spec: ResolvedSpec;\n}',
+  },
+  {
     name: 'ResolvedNormalRetryPolicy',
     declaration: 'export interface ResolvedNormalRetryPolicy extends ResolvedRetryBackoff {\n    readonly mode: \'normal\';\n    readonly maxRetries: number;\n    readonly retryableCodes: readonly string[];\n}',
   },
@@ -17362,6 +17994,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ResolvedSessionSwarmMode',
     declaration: 'export interface ResolvedSessionSwarmMode {\n    readonly enabled: boolean;\n    readonly selectedAgentIds: readonly string[];\n    readonly teamId?: string;\n}',
+  },
+  {
+    name: 'ResolvedSpec',
+    declaration: 'export type ResolvedSpec = {\n    readonly operation: \'generateImage\';\n    readonly prompt: string;\n    readonly size: string;\n    readonly count: number;\n    readonly format: ImageMediaType;\n    readonly style: string | undefined;\n    readonly references: readonly ImageAttachmentRef[];\n} | {\n    readonly operation: \'editImage\';\n    readonly prompt: string;\n    readonly image: ImageAttachmentRef;\n    readonly mask: ImageAttachmentRef | undefined;\n    readonly format: ImageMediaType;\n    readonly references: readonly ImageAttachmentRef[];\n} | {\n    readonly operation: \'upscale\';\n    readonly image: ImageAttachmentRef;\n    readonly factor: number;\n    readonly format: ImageMediaType;\n} | {\n    readonly operation: \'synthesizeSpeech\';\n    readonly text: string;\n    readonly voice: string;\n    readonly format: string;\n};',
   },
   {
     name: 'ResolvedSubagentStartRequest',
@@ -17510,6 +18146,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SandboxReadRestriction',
     declaration: 'export type SandboxReadRestriction = (session: Session) => SandboxReadDenyRequest | undefined;',
+  },
+  {
+    name: 'SanitizationReport',
+    declaration: 'export interface SanitizationReport {\n    readonly removedElements: number;\n    readonly removedAttributes: number;\n}',
   },
   {
     name: 'SavedTheme',
@@ -17714,6 +18354,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SerializedNode',
     declaration: 'export type SerializedNode = SerializedElement | string;',
+  },
+  {
+    name: 'ServerEndpoint',
+    declaration: 'export interface ServerEndpoint {\n    readonly host?: string | undefined;\n    readonly port?: number | undefined;\n    readonly secure?: boolean | undefined;\n    readonly url?: string | undefined;\n    readonly username: string;\n    readonly password: string;\n}',
   },
   {
     name: 'ServerResponse',
@@ -18544,6 +19188,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SkillViewOptions extends SkillLookupOptions {\n    readonly scope?: ScopeKey | undefined;\n}',
   },
   {
+    name: 'SmtpTransport',
+    declaration: 'export interface SmtpTransport {\n    send(from: string, draft: MailDraftInput, signal: AbortSignal): Promise<void>;\n    close(): Promise<void>;\n}',
+  },
+  {
     name: 'SnapshotActionClass',
     declaration: 'export type SnapshotActionClass = (typeof SNAPSHOT_ACTION_CLASSES)[number];',
   },
@@ -18960,6 +19608,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SpeechInput {\n    readonly audio: Uint8Array;\n    readonly language: string;\n}',
   },
   {
+    name: 'SpeechJobResult',
+    declaration: 'export interface SpeechJobResult extends MediaJobSummary {\n    readonly audio: FileAttachmentRef;\n    readonly mediaType: string;\n    readonly format: string;\n    readonly c2pa?: FileAttachmentRef | undefined;\n}',
+  },
+  {
     name: 'SpeechPreparation',
     declaration: 'export interface SpeechPreparation {\n    snapshot(): SpeechPreparationState;\n    subscribe(listener: () => void): () => void;\n    prepare(options?: SpeechPreparationOptions): void;\n    cancel(): Promise<void>;\n}',
   },
@@ -19070,6 +19722,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'StoredImageAttachment',
     declaration: 'export interface StoredImageAttachment {\n    ref: ImageAttachmentRef;\n    data: Uint8Array;\n}',
+  },
+  {
+    name: 'StoredImageRef',
+    declaration: 'export type StoredImageRef = Pick<ImageAttachmentRef, \'attachmentId\' | \'mediaType\' | \'bytes\' | \'width\' | \'height\'>;',
   },
   {
     name: 'StreamChunk',
@@ -19220,6 +19876,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SubprocessOutputReader {\n    readFrom(fromByte: number): SubprocessOutputRead;\n}',
   },
   {
+    name: 'SubprocessRuntime',
+    declaration: 'export abstract class SubprocessRuntime extends Service {\n    constructor(ctx: Context);\n    abstract resolveExecutable(command: string, env?: Readonly<Record<string, string>>, signal?: AbortSignal): Promise<string>;\n    abstract terminalEnvironment(signal?: AbortSignal): Promise<SubprocessTerminalEnvironment>;\n    abstract spawn(spec: SubprocessSpawnSpec): SubprocessHandle;\n    abstract spawnTerminal(spec: SubprocessTerminalSpawnSpec): Promise<SubprocessTerminalHandle>;\n}',
+  },
+  {
     name: 'SubprocessSpawnSpec',
     declaration: 'export interface SubprocessSpawnSpec {\n    argv: readonly string[];\n    cwd: string;\n    stdio: SubprocessStdio;\n    graceMs: number;\n    signal?: AbortSignal | undefined;\n    env?: NodeJS.ProcessEnv | undefined;\n}',
   },
@@ -19302,6 +19962,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SwarmWaveTaskInput',
     declaration: 'export interface SwarmWaveTaskInput extends OrgMemberIdentity {\n    readonly id: string;\n    readonly role: string;\n    readonly title?: string;\n    readonly objective: string;\n    readonly dependsOn?: readonly string[];\n    readonly writeScope?: readonly string[];\n    readonly context?: \'fresh\' | \'fork\';\n    readonly model?: string;\n    readonly contextPacket?: {\n        readonly constraints?: readonly string[];\n        readonly keyFacts?: readonly string[];\n        readonly artifactPaths?: readonly string[];\n        readonly openQuestions?: readonly string[];\n        readonly tokenBudget?: number;\n        readonly droppedNoiseSummary?: string;\n    };\n}',
+  },
+  {
+    name: 'SynthesizeSpeechRequest',
+    declaration: 'export interface SynthesizeSpeechRequest {\n    readonly text: string;\n    readonly voice?: string;\n    readonly format?: string;\n}',
   },
   {
     name: 'SystemAlertReceipt',
@@ -19666,6 +20330,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'TimeOutOfRangeError',
     declaration: 'export interface TimeOutOfRangeError {\n    readonly code: \'time_out_of_range\';\n    readonly message: string;\n}',
+  },
+  {
+    name: 'TimerHandle',
+    declaration: 'export type TimerHandle = object;',
   },
   {
     name: 'ToastOptions',
@@ -20166,6 +20834,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'UpdateTeamTaskRequest',
     declaration: 'export interface UpdateTeamTaskRequest {\n    readonly taskId: TeamTaskId;\n    readonly expectedRevision: number;\n    readonly action: TeamTaskAction;\n    readonly subject?: string;\n    readonly description?: string;\n    readonly blockedBy?: readonly TeamTaskId[];\n    readonly writeScopes?: readonly string[];\n    readonly owner?: string;\n}',
+  },
+  {
+    name: 'UpscaleRequest',
+    declaration: 'export interface UpscaleRequest {\n    readonly image: ImageAttachmentRef;\n    readonly factor: number;\n    readonly format?: ImageMediaType;\n}',
   },
   {
     name: 'UpsertAgentInput',

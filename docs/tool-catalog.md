@@ -50,6 +50,8 @@ This table connects model-visible tool names to the plugin package and service s
 | `@moonweaveai/dsh-experimental-tool-memory` | `memory_recall`, `memory_remember`, `memory_request_forget` | `ctx.tools`, `ctx.memory`, `ctx.residentMemory`, `a calling Agent whose Session a resident owns` | `tool/call`, `memory facts`, `forget requests`, `tool/result` | - | Explicit experimental composition only. The three tools read and write the calling resident's own facts: `memory_remember` stores at the least trusted of the turn's admitted inputs and cited tool results (never above `internal`), cites the model-requested `tool/call` event of the calling Session, and can request human confirmation for `verified` storage; `memory_recall` returns a compiled bundle of facts, episodes, and contradictions and marks the turn untrusted when its `trustFloor` is `untrusted`; `memory_request_forget` records a pending request without invalidating the fact. A Session that no resident owns is refused. |
 | `@moonweaveai/dsh-experimental-tool-resident` | `resident_charter_read` | `ctx.tools`, `ctx.residentCharters`, `a calling Agent whose Session a resident owns` | `tool/call`, `tool/result` | - | Explicit experimental composition. Reads the calling resident’s applied charter. |
 | `@moonweaveai/dsh-experimental-tool-agent-bus` | `bus_list_threads`, `bus_send`, `bus_thread_read` | `ctx.tools`, `ctx.agentBus`, `ctx.residentBindings`, `a calling Agent whose Session a resident owns` | `tool/call`, `bus envelopes`, `user/message`, `tool/result` | - | Explicit experimental composition. Sends an envelope for the calling resident, reads one thread the resident is on, and lists that resident’s threads. The model does not supply hop or causedBy. |
+| `@moonweaveai/dsh-tool-recall` | `history_recall` | `ctx.tools`, `ctx.sessionQuery`, `a calling Agent (exec.agent selects the Session log)` | `tool/call`, `tool/result` | - | - |
+| `@moonweaveai/dsh-experimental-render` | `render` | `ctx.tools`, `ctx.attachments`, `an environment world (`world: realm`, or a provider registered with ctx.render.registerWorld)` | `tool/call`, `workspace files under the render output directory`, `tool/result` | - | Explicit experimental composition. Renders run in the Session’s environment only; without a bound environment the call fails with RENDER_ENVIRONMENT_UNAVAILABLE. |
 | `@moonweaveai/dsh-tool-workflow` | `workflow` | `ctx.tools`, `ctx.workflowEngine`, `ctx.systemPrompt`, `a calling Agent (exec.agent parents the script children)` | `tool/call`, `tool/result` | - | - |
 | `@moonweaveai/dsh-tool-workspace-dependencies` | `load_workspace_dependencies` | `ctx.tools` | `tool/call`, `tool/result` | - | - |
 | `@moonweaveai/dsh-tool-web` | `web_fetch`, `web_search` | `ctx.tools`, `ctx.web`, `ctx.systemPrompt` | `tool/call`, `tool/result` | - | web_search and web_fetch keep provider selection behind ctx.web so model-visible schemas stay stable across backend swaps. |
@@ -7977,6 +7979,124 @@ Read one agent-bus thread you participate in, oldest envelope first.
 Source: [`packages/experimental/tool-agent-bus/src/index.ts`](../packages/experimental/tool-agent-bus/src/index.ts)
 
 Explicit experimental composition. Sends an envelope for the calling resident, reads one thread the resident is on, and lists that resident’s threads. The model does not supply hop or causedBy.
+
+<a id="moonweaveaidsh-tool-recall"></a>
+
+## `@moonweaveai/dsh-tool-recall`
+
+### `history_recall`
+
+Read back the exact original messages behind a compacted checkpoint. Call without arguments to list this session's compacted segments by id, newest last; call with an id to read that segment. Long segments continue through the returned nextOffset.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Segment id from the listing. Omit to list segments."
+    },
+    "offset": {
+      "type": "integer",
+      "description": "Character offset to continue from; use the nextOffset of the previous page."
+    }
+  }
+}
+```
+
+Source: [`packages/compaction/tool-recall/src/index.ts`](../packages/compaction/tool-recall/src/index.ts)
+
+<a id="moonweaveaidsh-experimental-render"></a>
+
+## `@moonweaveai/dsh-experimental-render`
+
+### `render`
+
+Render source text into an image with a deterministic renderer inside your environment, and save it in the workspace. kind: mermaid, graphviz (DOT), d2, vega-lite (JSON), wavedrom (JSON), svg, html (screenshot), latex (complete document), excalidraw (JSON), matplotlib or plotly (Python script that saves its figure to the path in the RENDER_OUTPUT environment variable), pdf-page (source is the workspace path of a PDF; renders the pages in options.pages). PNG comes back as an image; SVG is saved to the workspace and attached as a file. A rejected source fails with RENDER_SYNTAX_ERROR and the line and column; fix that line and call render again.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "type": "string",
+      "description": "Source language.",
+      "enum": [
+        "mermaid",
+        "graphviz",
+        "d2",
+        "vega-lite",
+        "wavedrom",
+        "svg",
+        "html",
+        "latex",
+        "pdf-page",
+        "excalidraw",
+        "matplotlib",
+        "plotly"
+      ]
+    },
+    "source": {
+      "type": "string",
+      "description": "Source text, or the workspace path of a PDF for pdf-page."
+    },
+    "options": {
+      "type": "object",
+      "description": "Optional; an option a kind does not use is refused. Omitted values come from deployment configuration.",
+      "additionalProperties": false,
+      "properties": {
+        "format": {
+          "type": "string",
+          "description": "Output format; svg only where the kind produces it.",
+          "enum": [
+            "png",
+            "svg"
+          ]
+        },
+        "width": {
+          "type": "integer",
+          "description": "Output width in pixels."
+        },
+        "height": {
+          "type": "integer",
+          "description": "Output height in pixels."
+        },
+        "scale": {
+          "type": "number",
+          "description": "Scale factor for kinds that scale their output."
+        },
+        "dpi": {
+          "type": "integer",
+          "description": "Rasterization resolution for pdf-page and latex."
+        },
+        "background": {
+          "type": "string",
+          "description": "CSS color behind transparent content."
+        },
+        "pages": {
+          "type": "array",
+          "description": "1-based page numbers for pdf-page and latex.",
+          "items": {
+            "type": "integer"
+          }
+        },
+        "name": {
+          "type": "string",
+          "description": "File name stem for the saved files; defaults to a hash of the request."
+        }
+      }
+    }
+  },
+  "required": [
+    "kind",
+    "source"
+  ]
+}
+```
+
+Source: [`packages/experimental/render/src/tool.ts`](../packages/experimental/render/src/tool.ts)
+
+Explicit experimental composition. Renders run in the Session’s environment only; without a bound environment the call fails with RENDER_ENVIRONMENT_UNAVAILABLE.
 
 <a id="moonweaveaidsh-tool-workflow"></a>
 

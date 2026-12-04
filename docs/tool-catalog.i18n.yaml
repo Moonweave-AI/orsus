@@ -9,8 +9,8 @@
   en: 6cc2cd9ced70bb09
   zh: 1c0e6cb4ba2ed637
 /tool-schema-catalog/tool-package-map:
-  en: 36eaec6e3610aa74
-  zh: dbd86195d4f22fda
+  en: e19b814b13797d5d
+  zh: b26e849455e55c63
 /tool-schema-catalog/moonweaveai-dsh-cantilune-tools:
   en: 739df9ce474aafe9
   zh: 739df9ce474aafe9
@@ -492,8 +492,20 @@
   en: 722ffd2abed508e9
   zh: 45a3275b9b81df8d
 /tool-schema-catalog/moonweaveai-dsh-experimental-tool-agent-bus/bus-thread-read:
-  en: 94ded9961e7c7800
-  zh: 82c079db4d05ddf1
+  en: ae06439115aaaa45
+  zh: f4ad83c5829342cb
+/tool-schema-catalog/moonweaveai-dsh-tool-recall:
+  en: 41f5108132032ff1
+  zh: 41f5108132032ff1
+/tool-schema-catalog/moonweaveai-dsh-tool-recall/history-recall:
+  en: e4e1e6d1ba2cc4b1
+  zh: 418788df827d18ef
+/tool-schema-catalog/moonweaveai-dsh-experimental-render:
+  en: c3a8a9f00bf1d6a8
+  zh: c3a8a9f00bf1d6a8
+/tool-schema-catalog/moonweaveai-dsh-experimental-render/render:
+  en: 70b3f29b5c82490b
+  zh: 62528d5e28ca64f4
 /tool-schema-catalog/moonweaveai-dsh-tool-workflow:
   en: 9421ea185b64a5f9
   zh: 9421ea185b64a5f9
