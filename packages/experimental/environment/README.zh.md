@@ -55,6 +55,7 @@ kind: "package-reference"
 | `maxTotalMemoryMiB` | `12288` | 宿主机级所有运行或启动中环境的内存分配总上限（MiB）。 |
 | `leaseWaitSeconds` | `120` | 排队租约等待宿主机容量的最长秒数；超时后以 `ENVIRONMENT_CAPACITY` 失败。 |
 | `guiIdleStopMinutes` | `10` | 环境内惰性显示、VNC 与浏览器栈空闲后自动停止的分钟数。 |
+| `guiProcessGraceMs` | `5000` | helper 在终止信号与强制结束按需 GUI 服务之间等待的毫秒数。 |
 | `snapshotBeforeActions` | `[]` | 执行前先创建快照的动作类别（`environment-widen`、`environment-destroy`、`egress-widen`、`capability-install`）。快照失败会拒绝该动作。 |
 | `destroyRetryMinutes` | `60` | 自动销毁失败后清扫任务重试前等待的分钟数。 |
 | `metering` | `{ enabled: false, intervalSeconds: 300 }` | 将运行中环境的 CPU 秒数、GPU 秒数与磁盘用量记入 `ctx.budget`；启用但缺少 `ctx.budget` 时加载失败。 |
@@ -109,7 +110,7 @@ kind: "package-reference"
 
 **恢复批准。** `restore()` 先校验状态、租约、快照与提供方支持，再在生命周期闸门之外触发瀑布事件 `environment/restore-approval`，因此未答复的提问不会阻塞租约。只有 `allowed-once` 才会继续；`rejected`、`cancelled`、`unavailable`、监听器抛错或无应答以及中止都会以 `ENVIRONMENT_RESTORE_NOT_APPROVED` 拒绝。调用提供方前会在闸门内再次校验。
 
-**按需 GUI。** `ensureGui()` 获取内部系统租约，按镜像声明的顺序（由 `environment-images` 注册）通过为租约连接解析出的启动器启动服务，并等待各服务的 `settleMs`。提前退出会以 `ENVIRONMENT_GUI_FAILED` 使启动失败并结束其余服务。`guiIdleStopMinutes` 内没有 `ensureGui()` 或 `touchGui()` 时，服务按相反顺序停止并释放租约。之后任一服务退出会停止其余服务。没有内置启动器：挂载 remote helper 的插件须注册解析器，否则 `ensureGui()` 以 `ENVIRONMENT_GUI_UNAVAILABLE` 失败。
+**按需 GUI。** `ensureGui()` 获取内部系统租约，按镜像声明的顺序（由 `environment-images` 注册）通过为租约连接解析出的启动器启动服务，并等待各服务的 `settleMs`。提前退出会以 `ENVIRONMENT_GUI_FAILED` 使启动失败并结束其余服务。`guiIdleStopMinutes` 内没有 `ensureGui()` 或 `touchGui()` 时，服务按相反顺序停止并释放租约。之后任一服务退出会停止其余服务。插件为每个 `remote-helper` 连接注册一个启动器：通过 helper 的进程请求在 helper 工作区启动各服务，丢弃其输出，并按 `guiProcessGraceMs` 结束它们。解析器按最新注册优先询问；没有解析器服务的连接（`host` 连接）以 `ENVIRONMENT_GUI_UNAVAILABLE` 失败，helper 请求失败则报告 `ENVIRONMENT_GUI_FAILED`。
 
 **配额准入。** `lease()` 默认排队。设置 `admission: 'refuse'` 的持有者会立即以 `ENVIRONMENT_CAPACITY` 失败，其 `capacity` 详情给出受限项（`running-count`、`total-memory`、`single-environment`、`wait-queue` 或 `wait-timeout`）、配置上限与当前用量。
 

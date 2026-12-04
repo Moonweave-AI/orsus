@@ -23,7 +23,7 @@ describe('EnvironmentBrowser', () => {
       'fake-chromium', `--remote-debugging-port=${rig.config.cdpPort}`, `--user-data-dir=${join(rig.dir, 'profile')}`,
       '--no-first-run', '--no-default-browser-check', '--headless=new', '--no-sandbox', 'about:blank',
     ])
-    expect(launch?.env).toEqual({})
+    expect(launch?.env).toEqual({ XDG_CONFIG_HOME: `${join(rig.dir, 'profile')}/xdg-config`, XDG_CACHE_HOME: `${join(rig.dir, 'profile')}/xdg-cache` })
     expect(browser.alive).toBe(true)
     expect(browser.wsPath).toBe('/devtools/browser/fake')
     expect(browser.version.Browser).toBe('FakeChrome/1.0')
@@ -41,7 +41,7 @@ describe('EnvironmentBrowser', () => {
     rig = await createRig({ display: ':99', chromiumSandbox: true })
     const browser = await startBrowser(rig)
     const [launch] = rig.world.launches
-    expect(launch?.env).toEqual({ DISPLAY: ':99' })
+    expect(launch?.env).toMatchObject({ DISPLAY: ':99' })
     expect(launch?.argv).not.toContain('--headless=new')
     expect(launch?.argv).not.toContain('--no-sandbox')
     await browser.stop()

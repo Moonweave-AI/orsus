@@ -148,7 +148,7 @@ describe('computer-use-env plugin', () => {
     expect(worlds).toHaveLength(0)
     expect(await execute(agent, { method: 'listApps', params: {} })).toEqual([{ pid: 4, name: 'Files' }])
     expect(worlds).toHaveLength(1)
-    expect(worlds[0]?.commands()[0]).toBe('mkdir -p /tmp/cantilune-desktop')
+    expect(worlds[0]?.commands()[0]).toBe('mkdir -p /tmp/cantilune-desktop/home')
   })
 
   it('refuses Agents without an environment and Agents bound to the Host', async () => {

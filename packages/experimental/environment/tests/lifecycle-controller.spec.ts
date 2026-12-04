@@ -441,7 +441,15 @@ describe('environment lifecycle controller', () => {
 
     it('refuses an image without lazy services and a connection no launcher serves', async () => {
       await mount()
-      const plain = await provision(createFakeProvider({ kind: 'docker' }))
+      const plain = await provision(createFakeProvider({
+        kind: 'docker',
+        connect: () => Promise.resolve({
+          kind: 'host',
+          isolation: 'same-world',
+          providers: { fs: undefined, subprocess: undefined, sandbox: undefined },
+          close: () => Promise.resolve(),
+        }),
+      }))
       await expectEnvError(ctx.environments.ensureGui(plain.id), 'ENVIRONMENT_GUI_UNAVAILABLE')
       ctx.environments.registerLazyServiceSource({ lazyServicesOf: () => SERVICES })
       const stray = ctx.environments.registerProcessLauncher(() => undefined)

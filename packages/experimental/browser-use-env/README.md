@@ -101,10 +101,10 @@ This package appends or modifies no model-visible messages, so an existing promp
 - **Providers attach from the Host.** The existing browser-use providers start their MCP servers on the Host, so they reach the environment browser through the loopback endpoint of this package. Running the MCP servers themselves inside the environment needs a placement option in `@moonweaveai/dsh-experimental-browser-use-runtime` and an MCP server installed in the image.
 - **Static attach configuration meets one Agent.** A provider's `attach` endpoint is fixed at load, so a fixed `listenPort` serves one Agent; several Agents read their endpoints from `open()`.
 - **Agent contexts are not persisted.** Chromium keeps cookies of additional contexts in memory; the persistent profile holds the browser's own state and the managed policy. Cookies of an Agent end with the browser process.
-- **The image must allow the policy file.** `policyDir` must exist and be writable by the environment user; the current `env-gui` Dockerfile does not prepare it.
+- **The policy file needs a writable `policyDir`.** The Docker provider's root file system is read-only, so writing `/etc/chromium/policies/managed` fails with `BROWSER_ENV_POLICY` until the image carries the policy file or the provider mounts that directory writable. Chromium itself runs with `XDG_CONFIG_HOME` and `XDG_CACHE_HOME` under `profileDir`, which must lie on a writable volume such as `/workspace/.chromium-profile`.
 - **The `env-gui` display and `browser` services are separate.** This runtime starts Chromium itself; use `display` for a headed browser on an existing virtual display, and do not start the image's own `browser` service on the same profile.
 - **The Host environment is refused.** A Host-bound Agent keeps the providers' own launch mode.
-- **No end-to-end run over the shipped helper image yet.** The Docker end-to-end test starts a Chromium image through a test-only `docker exec` runtime.
+- **The package's own end-to-end test uses a test-only runtime.** `browser-environment.e2e.ts` starts a Chromium image through `docker exec`; the real-binding run is the four-resident probe in `packages/experimental/environment/tests/gate-s1`.
 
 <a id="dev-note"></a>
 ### Dev Note

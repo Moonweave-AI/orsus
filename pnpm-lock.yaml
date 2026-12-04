@@ -10988,6 +10988,9 @@ importers:
       '@moonweaveai/dsh-commands':
         specifier: workspace:*
         version: link:../../interaction/commands
+      '@moonweaveai/dsh-computer-use':
+        specifier: workspace:*
+        version: link:../../computer-use/computer-use
       '@moonweaveai/dsh-experimental-budget':
         specifier: workspace:*
         version: link:../budget
@@ -11006,6 +11009,9 @@ importers:
       '@moonweaveai/dsh-fs-remote-helper':
         specifier: workspace:*
         version: link:../../ssh/fs-remote-helper
+      '@moonweaveai/dsh-fs-sandbox':
+        specifier: workspace:*
+        version: link:../../fs/fs-sandbox
       '@moonweaveai/dsh-llm':
         specifier: workspace:*
         version: link:../../llm/llm
@@ -11021,6 +11027,9 @@ importers:
       '@moonweaveai/dsh-sandbox':
         specifier: workspace:*
         version: link:../../sandbox/sandbox
+      '@moonweaveai/dsh-sandbox-local':
+        specifier: workspace:*
+        version: link:../../sandbox/sandbox-local
       '@moonweaveai/dsh-sandbox-policy':
         specifier: workspace:*
         version: link:../../sandbox/sandbox-policy
@@ -11063,12 +11072,18 @@ importers:
       '@moonweaveai/dsh-tool-fs':
         specifier: workspace:*
         version: link:../../fs/tool-fs
+      '@moonweaveai/dsh-tool-terminal':
+        specifier: workspace:*
+        version: link:../tool-terminal
       '@moonweaveai/dsh-tools':
         specifier: workspace:*
         version: link:../../core/tools
       '@moonweaveai/dsh-working-directory':
         specifier: workspace:*
         version: link:../../session/working-directory
+      playwright-core:
+        specifier: 1.61.1
+        version: 1.61.1
       tsdown:
         specifier: ^0.15.0
         version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@9.4.0)(typescript@5.9.3)

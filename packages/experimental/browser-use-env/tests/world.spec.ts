@@ -99,6 +99,25 @@ describe('leasedWorldOpener', () => {
     expect(ctx.environments.activeLeaseCount(id)).toBe(0)
   })
 
+  it('opens the world from the context of a plugin that does not inject the subprocess service', async () => {
+    const id = await mount()
+    let scoped: Context | undefined
+    await ctx.plugin({ name: 'scoped-consumer', inject: ['environments', 'remoteHelper'], apply: (scope: Context) => { scoped = scope } })
+    const world = await leasedWorldOpener(scoped as Context)({ environmentId: id, workspace: '/workspace', signal: new AbortController().signal })
+    expect(typeof world.subprocess.spawn).toBe('function')
+    await world.close()
+  })
+
+  it('names each consumer\'s connection by its label so two consumers can share one environment', async () => {
+    const id = await mount()
+    const request = { environmentId: id, workspace: '/workspace', signal: new AbortController().signal }
+    const [browser, computer] = await Promise.all([leasedWorldOpener(ctx)(request), leasedWorldOpener(ctx, 'computer')(request)])
+    expect(ctx.remoteHelper.listConnections().sort())
+      .toEqual([`browser-use-env:${id}:1`, `computer-use-env:${id}:1`])
+    await Promise.all([browser.close(), computer.close()])
+    expect(ctx.environments.activeLeaseCount(id)).toBe(0)
+  })
+
   it('refuses the Host environment and releases the lease', async () => {
     kind = 'host'
     const id = await mount()

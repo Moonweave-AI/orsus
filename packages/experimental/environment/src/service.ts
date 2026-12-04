@@ -390,7 +390,7 @@ export class EnvironmentServiceImpl implements EnvironmentService {
       clock,
       record: id => this.requireRecord(id),
       lazyServices: image => [...this.lazySources].flatMap(source => source.lazyServicesOf(image)),
-      launchers: () => [...this.launchers],
+      launchers: () => [...this.launchers].reverse(),
       lease: (id, holder, signal) => this.lease(id, holder, signal),
       emit: (id, detail) => { this.emitLifecycle(id, detail) },
       track: (operation) => { void this.trackOp(operation) },

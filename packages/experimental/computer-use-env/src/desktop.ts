@@ -28,10 +28,17 @@ export interface StackPlan {
 /**
  * Environment variables every desktop process and command receives.
  * @param config - resolved settings.
- * @returns the variables naming the display, the session bus, and accessibility switches.
+ * @returns the variables naming the display, the session bus, a writable home, and accessibility switches.
  */
 export function desktopEnv(config: ResolvedConfig): Record<string, string> {
+  // The session and its applications write their settings, cache, and ICE authority under HOME; a read-only root file
+  // system leaves the runtime directory as the writable place, so every home location points there.
+  const home = `${config.runtimeDir}/home`
   const common = {
+    HOME: home,
+    XDG_CONFIG_HOME: `${home}/.config`,
+    XDG_CACHE_HOME: `${home}/.cache`,
+    XDG_DATA_HOME: `${home}/.local/share`,
     XDG_RUNTIME_DIR: config.runtimeDir,
     DBUS_SESSION_BUS_ADDRESS: `unix:path=${config.runtimeDir}/bus`,
     GNOME_ACCESSIBILITY: '1', NO_AT_BRIDGE: '0', QT_ACCESSIBILITY: '1',
@@ -130,7 +137,7 @@ export class EnvironmentDesktop {
       return `${dead.name} exited early${detail === '' ? '' : `: ${detail}`}`
     }
     try {
-      await runChecked(world.subprocess, world.workspace, ['mkdir', '-p', config.runtimeDir], {}, commandLimits(config), clock, signal)
+      await runChecked(world.subprocess, world.workspace, ['mkdir', '-p', `${config.runtimeDir}/home`], {}, commandLimits(config), clock, signal)
       launchAll(plan.first)
       await EnvironmentDesktop.awaitProbe(world, plan.probe, env, config, clock, signal, early)
       launchAll(plan.second)

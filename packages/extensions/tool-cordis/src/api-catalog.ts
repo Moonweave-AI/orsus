@@ -2785,7 +2785,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       {
         signature: 'registerProcessLauncher(resolver: EnvironmentProcessLauncherResolver): () => void',
         description: 'Register a resolver that maps a lease connection to its process service.',
-        parameters: [{ name: 'resolver', description: 'returns a launcher for connections it serves, else `undefined`.' }],
+        parameters: [{ name: 'resolver', description: 'returns a launcher for connections it serves, else `undefined`. The plugin registers one for `remote-helper` connections first; later registrations are asked first.' }],
         returns: 'a disposer; calling it again has no effect.',
         throws: ['EnvironmentError `ENVIRONMENT_CLOSED` when the service has disposed.'],
       },

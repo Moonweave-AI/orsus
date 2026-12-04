@@ -87,7 +87,7 @@ kind: "package-reference"
 <a id="known-limitations-and-deferred-work"></a>
 
 - **只有一个提供方位置。** `ctx.computerUse` 只接受一个提供方；部署不能同时挂载本包和 macOS 提供方。
-- **需要桌面镜像。** 环境镜像必须包含配置中命名的显示、会话、VNC、AT-SPI、输入和截图程序；`env-gui` Dockerfile 目前有 Xvfb、x11vnc 和 LibreOffice，但还没有 XFCE、`xdotool`、ImageMagick、AT-SPI 绑定或 `gtk-launch`。
+- **需要桌面镜像。** 环境镜像必须包含配置中命名的显示、会话、VNC、AT-SPI、输入和截图程序。会话及其应用以位于 `runtimeDir/home` 下的 `HOME` 与 XDG 目录运行，因为 Docker 根文件系统只读。`env-gui` 镜像把不含 AT-SPI 绑定的 uv 托管 `python3` 放在 `PATH` 最前，需在那里把 `pythonCommand` 设为 `/usr/bin/python3`。
 - **重启会丢失窗口。** 空闲停止会结束桌面会话和所有打开的应用；模型应先把工作保存到文件。
 - **Wayland 的能力更小。** `ydotool` 只支持 `src/input.ts` 中列出的键名，窗口激活不可用，窗口列表就是整个输出。
 - **没有 `selectText`、HTML 粘贴或 `fn` 修饰键。** 它们返回 `UNSUPPORTED`。
