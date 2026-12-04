@@ -55,7 +55,7 @@ kind: "package-reference"
 
 两个数值字段都必须是不小于 1 的整数。使用其他值的插件行在加载时失败。当必需的所有者缺席（尚未加载、加载失败、已卸载或正在重载）时，线程打开、已绑定 Session 的使用、归属于常驻 agent 的模型请求，以及在常驻 agent 发起的 Agent 下进行的凭证访问，都会以 `ResidentAdmissionDenied` 或凭证拒绝被挡下。这些检查随常驻插件本身一起停止，也无法覆盖既没有发起 Agent、也没有标记 Session 的凭证或模型调用。生成的[配置目录](../../../docs/config-catalog.zh.md#moonweaveaidsh-experimental-resident)是所有受支持字段的完整真源。
 
-省略 `episodeExtraction` 时关闭提取。启用后需要模型路由和支持原子写入的记忆提供方。符合条件的工作区间由禁止工具执行的每日维护 Session 处理。输入日志包含工作消息和工具结果的限长 JSON 摘录。提取提示对单一主体事实请求可选的 `entity`（主体名称，也包含在 `entities` 中）和 `predicate`（稳定的属性名称，而非属性值）；不明确时省略两者，属性值变化时复用两者，以便整合解决冲突。无效回复不写入记忆。重启后可使用已完成并记录的回复，无需再次请求模型。 每个作业保留准入时的摘录限额。未完整持久化的实时来源等待刷新。作业完成后释放 Agent，并保留当天的维护 Session。 在触发记录能提供更高可信等级的证据前，自动提取的事实使用 `untrusted`。
+省略 `episodeExtraction` 时关闭提取。启用后需要模型路由和支持原子写入的记忆提供方。符合条件的工作区间由禁止工具执行的每日维护 Session 处理。输入日志包含工作消息和工具结果的限长 JSON 摘录。提取提示对单一主体事实请求可选的 `entity`（主体名称，也包含在 `entities` 中）和 `predicate`（稳定的属性名称，而非属性值）；不明确时省略两者，属性值变化时复用两者，以便整合解决冲突。无效回复不写入记忆。重启后可使用已完成并记录的回复，无需再次请求模型。 每个作业保留准入时的摘录限额。未完整持久化的实时来源等待刷新。作业完成后释放 Agent，并保留当天的维护 Session。 片段信任从来源会话的 `seq 0` 折叠至 `job.to`（与 `taint` 规则一致，使较早被污染的轮次在计划触发或摘录截断后仍保持不可信，直到经人工验证的消息将其清除）。
 
 `requireReadIsolation`（默认 `false`；随附的组织配置设为 `true`；需要 `requireToolPolicy`）在没有沙箱策略执行读取隔离时拒绝所有常驻代理的工具调用。
 
@@ -107,7 +107,7 @@ kind: "package-reference"
 
 失败是带稳定 `code` 的 `ResidentError` 子类：`not-found`、`archived`、`revision-conflict`、`limit-reached`、`input-invalid`、`threads-unavailable`、`threads-closed`、`store-invalid`，线程失败 `topic-invalid` 与 `thread-store-invalid`，以及下文说明的章程失败 `charter-invalid`、`approval-required`、`approval-rejected` 与 `verification-failed`。`CharterRevisionConflict` 携带 `expected` 与 `current`；请重新读取该常驻 agent，并针对 `current` 重新提交。被拒绝的章程修改不会改变存储。违反存储记录 schema 的输入（例如空名称）会在写入任何内容之前以 `ResidentInputInvalid` 拒绝，它列出每一个 `{ path, message }` 问题。
 
-`residentMaintenance` 为 Host 提供与片段提取共用的串行维护准入。排队期间的取消会立即拒绝调用，并保留后续调用的顺序。准入持续到 Agent 释放，因此并发整合会等待片段提取完成。`readSummary` 和 `writeSummary` 读写 resident 的可选持久自我摘要（最多 200 个按空白分隔的词，且不超过 8000 个字符）；已归档 resident 的写入会被拒绝。普通线程身份从当前持久摘要移除控制字符，将其限制为 8000 个字符和 200 个词，并通过 `resident:identity` 在明确的数据区段中记录为不可信 JSON 字符串。该区段声明摘要仅是记忆辅助，永远不能覆盖章程或指令。卸载 resident 时先中止并等待维护结束，再关闭存储。
+`residentMaintenance` 为 Host 提供与片段提取共用的串行维护准入。排队期间的取消会立即拒绝调用，并保留后续调用的顺序。准入持续到 Agent 释放，因此并发整合会等待片段提取完成。`readSummary`、`readSummaryTrust` 和 `writeSummary(id, summary, trust?)` 读写 resident 的可选持久自我摘要（最多 200 个按空白分隔的词，且不超过 8000 个字符）及其信任标记（`'internal'` 或 `'untrusted'`；未带标记的非空摘要按 `'untrusted'` 读取）；已归档 resident 的写入会被拒绝。普通线程身份从当前持久摘要移除控制字符，将其限制为 8000 个字符和 200 个词，并通过 `resident:identity` 在明确的数据区段中记录为不可信 JSON 字符串。该区段声明摘要仅是记忆辅助，永远不能覆盖章程或指令。卸载 resident 时先中止并等待维护结束，再关闭存储。
 
 ### 章程校验与审批
 

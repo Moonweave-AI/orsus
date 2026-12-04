@@ -58,9 +58,10 @@ export async function verifyCommitmentEvidence(
   try {
     await using source = await persistence.open(job.session, 'read', options)
     if (sourceSeq < source.inheritedEventCount) return undefined
-    const { events } = await source.read(job.from, job.to - job.from + 1, options)
+    const { events: prefix } = await source.read(0, job.to + 1, options)
+    const events = prefix.slice(job.from)
     const end = events.at(-1)
-    if (events[0]?.seq !== job.from || end?.seq !== job.to
+    if (prefix[0]?.seq !== 0 || events[0]?.seq !== job.from || end?.seq !== job.to
       || end.type !== 'turn/end' || end.data.reason.kind !== 'completed') return undefined
     const prompt = formatExtractionPrompt(events, job)
     if (prompt.from !== job.from || !prompt.completeText.get(sourceSeq)?.trim()) return undefined
@@ -69,7 +70,7 @@ export async function verifyCommitmentEvidence(
     if (log.inheritedEventCount !== 0) return undefined
     const output = settledExtractionOutput((await log.read(undefined, undefined, options)).events, job.message, prompt.text)
     if (output?.event !== job.result) return undefined
-    const extraction = parseExtractionOutput(job, output.text, episodeTrust(events))
+    const extraction = parseExtractionOutput(job, output.text, episodeTrust(prefix, job.from))
     const item = extraction?.episode.commitments[candidate.ordinal]
     if (extraction === undefined || item?.due === undefined) return undefined
     if (!await memory.verifyCommittedExtraction(extraction)) return undefined
