@@ -69,6 +69,10 @@ Add one entry per server; nothing else is required. After the harness starts, th
 | `reconnect.initialDelayMs` | `500` | First reconnect delay; doubles per consecutive failed attempt |
 | `reconnect.maxDelayMs` | `30,000` | Backoff ceiling; also the uptime after which the attempt budget resets |
 | `reconnect.maxAttempts` | `10` | Consecutive failed attempts per outage before giving up |
+| `placement` | `host` | `host` starts the server on the Host; `environment` runs it inside the environment bound to the owning Agent through `ctx.mcpPlacement` |
+| `terminateGraceMs` | `2,000` | Environment placement: milliseconds a server or relay process may take to exit before it is terminated |
+| `relayCommand` | `node` | Environment placement, streamable-http: executable inside the environment that runs the port-forward relay |
+| `maxForwardedConnections` | `16` | Environment placement, streamable-http: most simultaneously open forwarded connections |
 
 The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-mcp-client) is the exhaustive source for every accepted field.
 
@@ -95,6 +99,10 @@ Images are supported when the current model accepts image input and the harness 
 The server's tools appear before the harness starts its first turn. When the server changes its tool list, the model's tool set updates automatically; if the update fails, the previous tool set keeps working.
 
 When a server connection drops — for example a local server process crashes — the plugin reconnects automatically with delays that double from 500 ms up to 30 s and then refreshes the tool set; reconnect progress is visible in the logs. During an outage the last known tools stay listed but calls to them fail until the server recovers. After ten consecutive failed attempts the server's tools are removed and reconnection stops until you reload the configuration or restart the harness; a server that stays connected for a while resets that counter. Set `reconnect.enabled: false` to disable automatic reconnection — tools then stay listed but fail until you reload. Editing the configuration entry reloads the server connection in place, and unchanged names stay unchanged.
+
+### Servers inside an environment
+
+Set `placement: environment` on an Agent-scoped entry to run the server inside the environment bound to its Agent, with `@moonweaveai/dsh-experimental-mcp-environment` mounted as the provider. A stdio server starts through the environment's subprocess runtime and is visible only there; `env` becomes the process environment inside the environment, and the Host environment is not forwarded. A streamable-http server must already listen on loopback inside the environment (`url` host `127.0.0.1`, `localhost`, or `[::1]`, scheme `http`); each connection runs through a relay process started there, so nothing listens on the Host. The entry fails at load without a provider, without an owning Agent scope, with `oauth`, or with a non-loopback URL. The server connects after its Agent is bound, and rebinding makes it reconnect inside the new environment. `testMcpServer` reports a draft with this placement as not testable.
 
 A streamable HTTP entry may set `oauth` (`redirectUrl`, optional `scope`, `clientName`, `clientMetadataUrl`) to sign in with OAuth 2.1 and PKCE; set `redirectUrl` to `<Host origin>/api/mcp.oauth-callback` so the Host finishes the sign-in itself; tokens live in the credentials service as a grant record, never in the configuration. Set `clientMetadataUrl` to the HTTPS URL of this client's Client ID Metadata Document to use it as the client identifier when the authorization server supports it; otherwise the SDK registers dynamically. `headers` and `env` values are `role('secret')`: configuration views, the plugin configuration page and every UI show only whether a value is set. The Host can read each server's state, reconnect it by hand, test a draft entry with `testMcpServer`, begin or complete sign-in, and revoke tokens under RFC 7009.
 
@@ -222,6 +230,7 @@ Unchanged instructions retain identical prompt text. Updated or removed instruct
 
 These limits describe what you cannot do with this plugin and when it needs operational attention. They are current package constraints, not a comparison with other MCP clients or a task backlog.
 
+- **Environment placement needs a bound Agent and a provider** — HTTP servers are not started by the client, `oauth` is unsupported, and the environment must provide the `relayCommand` executable; see the [placement provider](../../experimental/mcp-environment/README.md).
 - **Resources are read on demand** — shipped profiles provide the [shared resource service](../mcp-resources/README.md); resource subscriptions and MCP prompt templates are unsupported.
 - **Startup and discovery timeouts are inherited from the MCP SDK** — the plugin exposes no separate connection or discovery timeout. Negotiation and discovery use the SDK's 60-second request default; discovery also uses its page limit. Plugin unload closes the transport to interrupt pending startup requests before awaiting teardown.
 - **Reconnect handles failed negotiation and transport close** — a failed initial probe or crashed stdio child uses the configured reconnect budget. Once HTTP is connected, request failures use the SDK transport's recovery rather than respawning the connection.

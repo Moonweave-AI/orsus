@@ -90,6 +90,7 @@ Promotion requires a named product role, documented public behavior and limitati
 | [`environment`](environment/README.md) | Persistent, isolated agent environments, host provider, reference-counted leases, and host capacity limits | `ctx.environments` |
 | [`environment-apple-container`](environment-apple-container/README.md) | Apple container VM-per-container environment provider on macOS 26+ Apple silicon over vsock or exec-stdio | — |
 | [`environment-ssh`](environment-ssh/README.md) | SSH aliases bound as persistent remote environments over the existing SSH helper | — |
+| [`mcp-environment`](mcp-environment/README.md) | Placement provider that runs MCP servers inside the Agent's bound environment and forwards HTTP ports | `ctx.mcpPlacement` |
 | [`environment-docker`](environment-docker/README.md) | Docker-compatible Engine API provider running rootless, non-privileged containers on per-environment internal networks | — |
 | [`environment-egress`](environment-egress/README.md) | Credential reverse-proxy gateway, credentialed git remotes through the gateway, SNI/DNS forward proxy, egress policy, and audit stream for isolated environments | `ctx.egress` |
 | [`environment-images`](environment-images/README.md) | Multi-architecture env-core, env-gui, and env-gpu image recipes, digest-pinned catalog, SBOM manifest, and shared cache plan | `ctx.environmentImages` |

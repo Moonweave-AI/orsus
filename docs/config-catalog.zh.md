@@ -4150,7 +4150,7 @@ export interface LspLocalServerConfig {
 ## `@moonweaveai/dsh-mcp-client`
 
 - `inject`: `tools`
-- `source`: [`packages/mcp/mcp-client/src/index.ts:158`](../packages/mcp/mcp-client/src/index.ts)
+- `source`: [`packages/mcp/mcp-client/src/index.ts:183`](../packages/mcp/mcp-client/src/index.ts)
 
 ```ts config-catalog
 /** Configuration for one stdio or Streamable HTTP MCP server. */
@@ -4190,6 +4190,13 @@ export interface StdioConfig {
   protocolVersion?: string
   /** Maximum Multi Round-Trip Request rounds per call (default 10). */
   maxInputRounds?: number
+  /**
+   * Where the server runs: `host` (default) starts it on the Host; `environment` starts it inside the environment
+   * bound to the owning Agent, which needs an Agent-scoped instance and a mounted `ctx.mcpPlacement` provider.
+   */
+  placement?: McpPlacementKind
+  /** Milliseconds a server or relay process inside an environment may take to exit before it is terminated (default 2000). */
+  terminateGraceMs?: number
 }
 
 /** Config for connecting to an MCP server over Streamable HTTP (SSE). */
@@ -4227,6 +4234,17 @@ export interface StreamableHttpConfig {
   protocolVersion?: string
   /** Maximum Multi Round-Trip Request rounds per call (default 10). */
   maxInputRounds?: number
+  /**
+   * Where the server runs: `host` (default) starts it on the Host; `environment` starts it inside the environment
+   * bound to the owning Agent, which needs an Agent-scoped instance and a mounted `ctx.mcpPlacement` provider.
+   */
+  placement?: McpPlacementKind
+  /** Milliseconds a server or relay process inside an environment may take to exit before it is terminated (default 2000). */
+  terminateGraceMs?: number
+  /** Executable inside the environment that runs the port-forward relay; used only with placement `environment` (default `node`). */
+  relayCommand?: string
+  /** Maximum simultaneously open forwarded connections; used only with placement `environment` (default 16). */
+  maxForwardedConnections?: number
 }
 
 /** Automatic reconnect policy for one MCP server connection. */
@@ -4256,6 +4274,9 @@ export interface TaskPollConfig {
   /** Foreground wait timeout for mid-task `ask_user_question` input in milliseconds (default 120000). */
   inputTimeoutMs?: number
 }
+
+/** Where a server process runs. */
+export type McpPlacementKind = 'host' | 'environment'
 
 /** OAuth sign-in settings of one Streamable HTTP server. */
 export interface OAuthConfig {
@@ -6812,6 +6833,7 @@ export interface Config {
 | `@moonweaveai/dsh-experimental-client-ui-work` | — | [`packages/experimental/client-ui-work/src/index.ts`](../packages/experimental/client-ui-work/src/index.ts) |
 | `@moonweaveai/dsh-experimental-client-workspace-store` | — | [`packages/experimental/client-workspace-store/src/index.ts`](../packages/experimental/client-workspace-store/src/index.ts) |
 | `@moonweaveai/dsh-experimental-computer-use-cua-driver-native` | `computerUse` · `tools` · `systemPrompt` | [`packages/experimental/computer-use-cua-driver-native/src/index.ts`](../packages/experimental/computer-use-cua-driver-native/src/index.ts) |
+| `@moonweaveai/dsh-experimental-mcp-environment` | `agents` · `environments` · `environmentBindings` · `remoteHelper` | [`packages/experimental/mcp-environment/src/index.ts`](../packages/experimental/mcp-environment/src/index.ts) |
 | `@moonweaveai/dsh-experimental-session-inspector` | — | [`packages/experimental/session-inspector/src/index.ts`](../packages/experimental/session-inspector/src/index.ts) |
 | `@moonweaveai/dsh-experimental-tool-agent-bus` | `tools` · `agentBus` · `residentBindings` | [`packages/experimental/tool-agent-bus/src/index.ts`](../packages/experimental/tool-agent-bus/src/index.ts) |
 | `@moonweaveai/dsh-experimental-tool-resident` | `tools` · `residentCharters` | [`packages/experimental/tool-resident/src/index.ts`](../packages/experimental/tool-resident/src/index.ts) |

@@ -249,6 +249,7 @@ flowchart LR
   pkg_environment_apple_container["environment-apple-container"]
   pkg_environment_docker["environment-docker"]
   pkg_environment_ssh["environment-ssh"]
+  svc_environmentBindings["ctx.environmentBindings<br/>Agent environment binding"]
   pkg_environment_images["environment-images"]
   svc_environmentImages["ctx.environmentImages<br/>Environment image catalog"]
   pkg_render["render"]
@@ -262,6 +263,8 @@ flowchart LR
   svc_evidence["ctx.evidence<br/>Evidence ledger"]
   pkg_mcp_apps_host["mcp-apps-host"]
   svc_mcpApps["ctx.mcpApps<br/>MCP Apps host"]
+  svc_mcpPlacement["ctx.mcpPlacement<br/>MCP server placement"]
+  pkg_mcp_environment["mcp-environment"]
   pkg_media["media"]
   svc_media["ctx.media<br/>Media generation"]
   pkg_environment_egress["environment-egress"]
@@ -467,6 +470,7 @@ flowchart LR
   pkg_data_sources --> svc_dataTree
   pkg_data_tree --> svc_dataTree
   pkg_desktop_host --> svc_desktopFeedProvider
+  pkg_environment --> svc_environmentBindings
   pkg_environment --> svc_environments
   pkg_environment_apple_container --> svc_environments
   pkg_environment_docker --> svc_environments
@@ -554,7 +558,9 @@ flowchart LR
   pkg_lsp --> svc_lsp
   pkg_lsp_stdio --> svc_lsp
   pkg_mcp_apps_host --> svc_mcpApps
+  pkg_mcp_client --> svc_mcpPlacement
   pkg_mcp_client --> svc_mcpResources
+  pkg_mcp_environment --> svc_mcpPlacement
   pkg_mcp_resources --> svc_mcpResources
   pkg_media --> svc_media
   pkg_member_preferences --> svc_memberPreferences
@@ -931,6 +937,7 @@ flowchart LR
 | `ctx.goals` | `core` | [`goal`](../packages/goal/goal) | - | - | - | 从会话日志折叠带修订版本的目标状态，并将实时延续激活保留在进程本地。 |
 | `ctx.remoteHelper` | `core` | [`remote-helper`](../packages/ssh/remote-helper) | - | [`fs-remote-helper`](../packages/ssh/fs-remote-helper), [`subprocess-remote-helper`](../packages/ssh/subprocess-remote-helper), [`sandbox-remote-helper`](../packages/ssh/sandbox-remote-helper) | - | 拥有辅助程序线路协议、模式校验、TLS-PSK 流认证、产物校验、租期到期、`HelperTransport` seam 及具名连接注册表。 |
 | `ctx.environments` | `seam` | `environment` | `environment-apple-container`, `environment-docker`, `environment-ssh` | - | - | 管理环境记录、租约、容量队列与内置的同一世界 host Provider；environment-apple-container、environment-docker 与 environment-ssh 等隔离及远程 Provider 通过 ctx.environments 注册。 |
+| `ctx.environmentBindings` | `core` | `environment` | - | - | - | 管理智能体与常驻者到环境的绑定、environment/bound 与 environment/changed 会话事件，以及通过 resident/charter-attach 认领的常驻者章程环境章节。 |
 | `ctx.environmentImages` | `core` | `environment-images` | - | - | - | 管理按摘要固定的镜像目录、SBOM 清单与共享缓存方案，供环境 Provider 解析 env-core、env-gui 与 env-gpu。 |
 | `ctx.render` | `core` | `render` | - | - | - | 管理把图表、图形、文档和 PDF 源文件经会话环境的进程 seam 渲染为 PNG 或 SVG 附件；使用方注册环境 world。 |
 | `ctx.channels` | `core` | `channels` | - | - | - | 管理渠道适配器、发送者身份与角色、线程、入站消息的准入，以及需要审批的出站发送。 |
@@ -938,6 +945,7 @@ flowchart LR
 | `ctx.imapCaldavTransports` | `core` | `connectors` | - | - | - | 保存 IMAP 与 CalDAV 连接器账户为每个已配置服务器打开的传输工厂。 |
 | `ctx.evidence` | `core` | `evidence` | - | - | - | 管理内容寻址的主张与来源、约束结果主张的实验运行可复现元组，以及 PROV-O、RO-Crate 1.2、BibTeX 与 CSL JSON 导出。 |
 | `ctx.mcpApps` | `core` | `mcp-apps-host` | - | - | - | 保存 MCP App 文档与审计事件，并通过 MCP 客户端执行应用发起的工具调用和资源读取。 |
+| `ctx.mcpPlacement` | `seam` | [`mcp-client`](../packages/mcp/mcp-client) | `mcp-environment` | - | - | 定义 MCP 服务器进程的运行位置；mcp-client 连接监督器消费它，mcp-environment 授予智能体所绑定环境的执行世界。 |
 | `ctx.media` | `core` | `media` | - | - | - | 管理通过已注册提供方进行的图像与语音生成、编辑和放大，并处理策略、预算与重放。 |
 | `ctx.egress` | `core` | `environment-egress` | - | - | - | 管理宿主机侧反向代理凭据网关、经网关的带凭据 git 远程、无拦截 SNI/DNS 正向代理、出站策略、污染切换与审计流。 |
 | `ctx.ssh` | `core` | [`ssh`](../packages/ssh/ssh) | - | [`fs-remote-helper`](../packages/ssh/fs-remote-helper), [`subprocess-remote-helper`](../packages/ssh/subprocess-remote-helper), [`sandbox-remote-helper`](../packages/ssh/sandbox-remote-helper) | - | 通过 `HelperTransport` 负责一条经过认证的 OpenSSH 连接、已安装辅助程序身份、独立程序流，以及配套远端提供方的断连清理。 |

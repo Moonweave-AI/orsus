@@ -261,6 +261,8 @@ flowchart LR
   svc_evidence["ctx.evidence<br/>Evidence ledger"]
   pkg_mcp_apps_host["mcp-apps-host"]
   svc_mcpApps["ctx.mcpApps<br/>MCP Apps host"]
+  svc_mcpPlacement["ctx.mcpPlacement<br/>MCP server placement"]
+  pkg_mcp_environment["mcp-environment"]
   pkg_media["media"]
   svc_media["ctx.media<br/>Media generation"]
   pkg_environment_egress["environment-egress"]
@@ -554,7 +556,9 @@ flowchart LR
   pkg_lsp --> svc_lsp
   pkg_lsp_stdio --> svc_lsp
   pkg_mcp_apps_host --> svc_mcpApps
+  pkg_mcp_client --> svc_mcpPlacement
   pkg_mcp_client --> svc_mcpResources
+  pkg_mcp_environment --> svc_mcpPlacement
   pkg_mcp_resources --> svc_mcpResources
   pkg_media --> svc_media
   pkg_member_preferences --> svc_memberPreferences
@@ -939,6 +943,7 @@ flowchart LR
 | `ctx.imapCaldavTransports` | `core` | `connectors` | - | - | - | Holds the transport factories that the IMAP and CalDAV connector accounts open for each configured server. |
 | `ctx.evidence` | `core` | `evidence` | - | - | - | Owns content-addressed claims and sources, experiment run reproducibility tuples that gate result claims, and the PROV-O, RO-Crate 1.2, BibTeX and CSL JSON exports. |
 | `ctx.mcpApps` | `core` | `mcp-apps-host` | - | - | - | Stores MCP App documents and audit events and runs app-requested tool calls and resource reads through the MCP client. |
+| `ctx.mcpPlacement` | `seam` | [`mcp-client`](../packages/mcp/mcp-client) | `mcp-environment` | - | - | Defines where an MCP server process runs; the mcp-client connection supervisor consumes it and mcp-environment grants the execution world of the Agent's bound environment. |
 | `ctx.media` | `core` | `media` | - | - | - | Owns image and speech generation, editing and upscaling through registered providers, with policy, budget and replay handling. |
 | `ctx.egress` | `core` | `environment-egress` | - | - | - | Owns the Host-side reverse-proxy credential gateway, credentialed git remotes through the gateway, non-intercepting SNI/DNS forward proxy, egress policies, taint switching and audit stream. |
 | `ctx.ssh` | `core` | [`ssh`](../packages/ssh/ssh) | - | [`fs-remote-helper`](../packages/ssh/fs-remote-helper), [`subprocess-remote-helper`](../packages/ssh/subprocess-remote-helper), [`sandbox-remote-helper`](../packages/ssh/sandbox-remote-helper) | - | Owns one authenticated OpenSSH connection over HelperTransport, installed helper identity, independent program streams and disconnect cleanup for the paired remote providers. |
