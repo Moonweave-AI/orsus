@@ -4,11 +4,43 @@
  * @module @moonweaveai/dsh-experimental-channels/config
  */
 
-import { credentialRef, type CredentialRef } from '@moonweaveai/dsh-credentials'
+import type { CredentialRef } from '@moonweaveai/dsh-credentials'
 import { MAX_CLOCK_DELAY_MS } from '@moonweaveai/dsh-util-time'
 import z from '@moonweaveai/schemastery'
 import { z as zod } from 'zod'
-import { PRINCIPAL_ROLES, type PrincipalRole } from './ids.ts'
+import type { PrincipalRole } from './ids.ts'
+import {
+  credentialOf,
+  fail,
+  principalConfig,
+  principalSchema,
+  requireField,
+  resolveBaseUrl,
+  resolvePath,
+  seedsOf,
+} from './config-support.ts'
+import {
+  discordConfig,
+  discordSchema,
+  qqConfig,
+  qqSchema,
+  resolveDiscord,
+  resolveQq,
+  resolveSlack,
+  resolveWecomWechat,
+  slackConfig,
+  slackSchema,
+  wecomWechatConfig,
+  wecomWechatSchema,
+  type DiscordConfig,
+  type QqConfig,
+  type ResolvedDiscordConfig,
+  type ResolvedQqConfig,
+  type ResolvedSlackConfig,
+  type ResolvedWecomWechatConfig,
+  type SlackConfig,
+  type WecomWechatConfig,
+} from './config-platforms.ts'
 import type { PrincipalSeed } from './service.ts'
 import type { MailAccount } from './types.ts'
 
@@ -80,6 +112,14 @@ export interface AdaptersConfig {
   email?: EmailConfig | undefined
   /** The Telegram adapter. */
   telegram?: TelegramConfig | undefined
+  /** The WeCom WeChat adapter. */
+  wecomWechat?: WecomWechatConfig | undefined
+  /** The QQ bot adapter. */
+  qq?: QqConfig | undefined
+  /** The Slack adapter. */
+  slack?: SlackConfig | undefined
+  /** The Discord adapter. */
+  discord?: DiscordConfig | undefined
 }
 
 /** Deployment configuration of `@moonweaveai/dsh-experimental-channels`. */
@@ -92,11 +132,6 @@ export interface Config {
 
 /** Config as written in `cordis.yml`. */
 export type ConfigInput = Config
-
-const principalConfig: z<PrincipalConfig> = z.object({
-  externalId: z.string().required(),
-  role: z.union([z.const('owner'), z.const('member'), z.const('contact'), z.const('unknown')]).required(),
-})
 
 const mailServerConfig: z<MailServerConfig> = z.object({
   host: z.string().required(),
@@ -131,6 +166,10 @@ const telegramConfig: z<TelegramConfig> = z.object({
 const adaptersConfig: z<AdaptersConfig> = z.object({
   email: z.union([emailConfig, z.const(undefined)]),
   telegram: z.union([telegramConfig, z.const(undefined)]),
+  wecomWechat: z.union([wecomWechatConfig, z.const(undefined)]),
+  qq: z.union([qqConfig, z.const(undefined)]),
+  slack: z.union([slackConfig, z.const(undefined)]),
+  discord: z.union([discordConfig, z.const(undefined)]),
 })
 
 /** Validated loader configuration schema. */
@@ -183,17 +222,19 @@ export interface ResolvedChannelsConfig {
   readonly telegram?: ResolvedTelegramConfig | undefined
   /** Enabled email adapter, if any. */
   readonly email?: ResolvedEmailConfig | undefined
+  /** Enabled WeCom WeChat adapter, if any. */
+  readonly wecomWechat?: ResolvedWecomWechatConfig | undefined
+  /** Enabled QQ bot adapter, if any. */
+  readonly qq?: ResolvedQqConfig | undefined
+  /** Enabled Slack adapter, if any. */
+  readonly slack?: ResolvedSlackConfig | undefined
+  /** Enabled Discord adapter, if any. */
+  readonly discord?: ResolvedDiscordConfig | undefined
 }
 
 const MAX_POLL_SECONDS = Math.floor(MAX_CLOCK_DELAY_MS / 1000)
-const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(['localhost', '127.0.0.1', '[::1]'])
 const TELEGRAM_USER_ID = /^[1-9][0-9]*$/
 const MAIL_ADDRESS = /^[^\s@]+@[^\s@]+$/
-
-const principalSchema = zod.object({
-  externalId: zod.string().min(1),
-  role: zod.enum(PRINCIPAL_ROLES),
-}).strict()
 
 const mailServerSchema = zod.object({
   host: zod.string().min(1),
@@ -226,63 +267,20 @@ const configSchema = zod.object({
       maxBodyBytes: zod.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),
       requestTimeoutMs: zod.number().int().positive().max(MAX_CLOCK_DELAY_MS).optional(),
     }).strict().optional(),
+    wecomWechat: wecomWechatSchema.optional(),
+    qq: qqSchema.optional(),
+    slack: slackSchema.optional(),
+    discord: discordSchema.optional(),
   }).strict().optional(),
 }).strict()
 
-function fail(adapter: string, problem: string): never {
-  throw new Error(`channels: adapters.${adapter} ${problem}`)
-}
-
-function requireField<T>(adapter: string, name: string, value: T | undefined): T {
-  if (value === undefined) fail(adapter, `needs \`${name}\` when enabled`)
-  return value
-}
-
-function credentialOf(adapter: string, name: string, value: string): CredentialRef {
-  try {
-    return credentialRef(value)
-  } catch (error: unknown) {
-    throw new Error(`channels: adapters.${adapter}.${name} is not a credential reference name`, { cause: error })
-  }
-}
-
-function seedsOf(
-  adapter: string,
-  principals: readonly PrincipalConfig[] | undefined,
-  valid: (externalId: string) => boolean,
-  expectation: string,
-): readonly PrincipalSeed[] {
-  const seen = new Set<string>()
-  for (const principal of principals ?? []) {
-    if (!valid(principal.externalId)) fail(adapter, `principals must list ${expectation}`)
-    if (seen.has(principal.externalId)) fail(adapter, 'principals list a sender twice')
-    seen.add(principal.externalId)
-  }
-  return (principals ?? []).map(({ externalId, role }) => ({ externalId, role }))
-}
-
-function resolveApiBaseUrl(value: string | undefined): string {
-  const url = URL.parse(value ?? 'https://api.telegram.org')
-  if (url === null || (url.protocol !== 'https:' && !(url.protocol === 'http:' && LOOPBACK_HOSTS.has(url.hostname)))) {
-    fail('telegram', 'apiBaseUrl must be an https URL, or an http URL on a loopback host')
-  }
-  if (url.search !== '' || url.hash !== '' || url.username !== '' || url.password !== '') {
-    fail('telegram', 'apiBaseUrl must not carry credentials, a query, or a fragment')
-  }
-  return url.href.replace(/\/+$/, '')
-}
-
 function resolveTelegram(raw: TelegramConfig): ResolvedTelegramConfig {
-  const path = requireField('telegram', 'path', raw.path)
-  if (!path.startsWith('/') || path === '/' || path.endsWith('/') || path.includes('?') || path.includes('#')) {
-    fail('telegram', 'path must be an absolute non-root pathname without a trailing slash, query, or fragment')
-  }
   return {
-    path,
+    path: resolvePath('telegram', raw.path),
     botTokenCredential: credentialOf('telegram', 'botTokenCredential', requireField('telegram', 'botTokenCredential', raw.botTokenCredential)),
     secretTokenCredential: credentialOf('telegram', 'secretTokenCredential', requireField('telegram', 'secretTokenCredential', raw.secretTokenCredential)),
     principals: seedsOf('telegram', raw.principals, id => TELEGRAM_USER_ID.test(id), 'Telegram user ids as decimal strings'),
-    apiBaseUrl: resolveApiBaseUrl(raw.apiBaseUrl),
+    apiBaseUrl: resolveBaseUrl('telegram', 'apiBaseUrl', raw.apiBaseUrl ?? 'https://api.telegram.org'),
     maxBodyBytes: raw.maxBodyBytes ?? 262_144,
     requestTimeoutMs: raw.requestTimeoutMs ?? 15_000,
   }
@@ -306,7 +304,8 @@ function resolveEmail(raw: EmailConfig): ResolvedEmailConfig {
 }
 
 /**
- * Validate the configuration and apply every default. This is the only place that defaults exist.
+ * Validate the configuration and apply every default. The per-adapter resolvers of the chat platforms live in
+ * `config-platforms.ts` and run from here.
  * @param config - the loader's configuration.
  * @returns the settings of each enabled adapter; a disabled or absent adapter is omitted.
  * @throws Error naming the offending key when a key is unknown, a value is out of range, or an enabled adapter lacks
@@ -321,9 +320,31 @@ export function resolveChannelsConfig(config: Config): ResolvedChannelsConfig {
     throw new Error(`channels: ${where === '' ? '' : `\`${where}\` `}${keys}`)
   }
   const { adapters } = parsed.data
+  const resolved = resolveEnabled(parsed.data.maxMessageBytes, adapters)
+  const paths = new Set<string>()
+  const routed = [
+    ['telegram', resolved.telegram],
+    ['wecomWechat', resolved.wecomWechat],
+    ['qq', resolved.qq],
+    ['slack', resolved.slack],
+    ['discord', resolved.discord],
+  ] as const
+  for (const [adapter, settings] of routed) {
+    if (settings === undefined) continue
+    if (paths.has(settings.path)) fail(adapter, 'path is already used by another adapter')
+    paths.add(settings.path)
+  }
+  return resolved
+}
+
+function resolveEnabled(maxMessageBytes: number | undefined, adapters: AdaptersConfig | undefined): ResolvedChannelsConfig {
   return {
-    maxMessageBytes: parsed.data.maxMessageBytes ?? 65_536,
+    maxMessageBytes: maxMessageBytes ?? 65_536,
     ...adapters?.telegram?.enabled === true ? { telegram: resolveTelegram(adapters.telegram) } : {},
     ...adapters?.email?.enabled === true ? { email: resolveEmail(adapters.email) } : {},
+    ...adapters?.wecomWechat?.enabled === true ? { wecomWechat: resolveWecomWechat(adapters.wecomWechat) } : {},
+    ...adapters?.qq?.enabled === true ? { qq: resolveQq(adapters.qq) } : {},
+    ...adapters?.slack?.enabled === true ? { slack: resolveSlack(adapters.slack) } : {},
+    ...adapters?.discord?.enabled === true ? { discord: resolveDiscord(adapters.discord) } : {},
   }
 }

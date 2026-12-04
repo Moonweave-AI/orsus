@@ -284,6 +284,52 @@ describe('plugin load', () => {
     expect(ctx.channels.listAdapters()).toEqual(['telegram'])
   })
 
+  it('mounts one route and one adapter per enabled chat platform and removes them on disposal', async () => {
+    const ctx = new Context()
+    const scenario: Scenario = {
+      delivered: [],
+      asked: [],
+      answer: { outcome: 'rejected' },
+      credentials: fakeCredentials({ QQ_APP_SECRET: 'qq-secret' }),
+      fetches: 0,
+    }
+    await provideDependencies(ctx, scenario, new MemoryStorageMedia())
+    context = ctx
+    const credential = (name: string): string => name
+    const config = {
+      adapters: {
+        wecomWechat: {
+          enabled: true,
+          path: '/channels/wecom',
+          corpIdCredential: credential('WECOM_CORP_ID'),
+          agentIdCredential: credential('WECOM_AGENT_ID'),
+          secretCredential: credential('WECOM_SECRET'),
+          tokenCredential: credential('WECOM_TOKEN'),
+          encodingAesKeyCredential: credential('WECOM_AES_KEY'),
+          principals: [{ externalId: 'boss', role: 'owner' as const }],
+        },
+        qq: { enabled: true, path: '/channels/qq', appIdCredential: 'QQ_APP_ID', appSecretCredential: 'QQ_APP_SECRET' },
+        slack: { enabled: true, path: '/channels/slack', botTokenCredential: 'SLACK_BOT_TOKEN', signingSecretCredential: 'SLACK_SIGNING_SECRET' },
+        discord: { enabled: true, path: '/channels/discord', botTokenCredential: 'DISCORD_BOT_TOKEN', publicKeyCredential: 'DISCORD_PUBLIC_KEY' },
+      },
+    }
+    const channels = await ctx.plugin(ChannelsModule, config)
+    expect(ctx.channels.listAdapters()).toEqual(['wecom-wechat', 'qq', 'slack', 'discord'])
+    expect(ctx.channels.identities('wecom-wechat').map(identity => identity.role)).toEqual(['owner'])
+    const server = await ctx.plugin(WebServer, { host: '127.0.0.1', port: 0 })
+    const port = portOf(ctx.webServer)
+    const statuses = async (): Promise<number[]> => Promise.all(['wecom', 'qq', 'slack', 'discord'].map(async (platform) => {
+      const response = await fetch(`http://127.0.0.1:${String(port)}/channels/${platform}`, { method: 'POST', body: '{}' })
+      return response.status
+    }))
+    // Each route refuses an unsigned request before it admits anything: 400 for the missing WeCom query, 401 for the rest.
+    expect(await statuses()).toEqual([400, 401, 401, 401])
+    expect(scenario.delivered).toEqual([])
+    await channels.dispose()
+    expect(await statuses()).toEqual([404, 404, 404, 404])
+    await server.dispose()
+  })
+
   it('fails loud on an invalid configuration before opening any storage', async () => {
     const ctx = await bare()
     await expect(ctx.plugin(ChannelsModule, { adapters: { telegram: { enabled: true } } })).rejects.toThrow(/needs `path`/)

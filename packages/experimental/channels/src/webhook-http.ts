@@ -6,6 +6,8 @@
 
 import { createHash, timingSafeEqual } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { ChannelError } from './errors.ts'
+import type { ChannelLogger } from './types.ts'
 
 /** HTTP refusal whose message is safe to return to the sender. */
 export class HttpRefusal extends Error {
@@ -76,4 +78,93 @@ export function respond(response: ServerResponse, status: number, message?: stri
   }
   response.writeHead(status, { 'content-type': 'text/plain; charset=utf-8' })
   response.end(message)
+}
+
+/**
+ * Answer a request once with a JSON body.
+ * @param response - the response to finish.
+ * @param status - HTTP status.
+ * @param value - JSON-serializable body.
+ */
+export function respondJson(response: ServerResponse, status: number, value: unknown): void {
+  response.writeHead(status, { 'content-type': 'application/json; charset=utf-8' })
+  response.end(JSON.stringify(value))
+}
+
+/**
+ * Parse JSON text.
+ * @param text - candidate JSON.
+ * @returns the parsed value, or `undefined` when the text is not JSON.
+ */
+export function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text)
+  } catch {
+    // JSON.parse is the only statement in the try; a non-JSON body is the answer "not accepted".
+    return undefined
+  }
+}
+
+/**
+ * Check a platform timestamp against the replay window.
+ * @param timestampSeconds - Unix seconds the platform signed.
+ * @param nowMs - current time in epoch milliseconds.
+ * @param windowSeconds - largest accepted difference in either direction.
+ * @returns whether the timestamp is a finite number inside the window.
+ */
+export function withinReplayWindow(timestampSeconds: number, nowMs: number, windowSeconds: number): boolean {
+  return Number.isFinite(timestampSeconds) && Math.abs(nowMs / 1000 - timestampSeconds) <= windowSeconds
+}
+
+/**
+ * Parse a header or query value that must be a plain decimal integer.
+ * @param value - candidate text.
+ * @returns the integer, or `undefined` when the text is not one.
+ */
+export function parseDecimal(value: string | undefined): number | undefined {
+  return value !== undefined && /^[0-9]{1,15}$/.test(value) ? Number(value) : undefined
+}
+
+/**
+ * Run the intake of one webhook request and turn every failure into a response. A refusal answers with its own
+ * status; an admission refusal is acknowledged so the platform does not redeliver; anything else is retryable.
+ * @param label - adapter name used in log lines.
+ * @param logger - receives contained failures; entries carry no request data.
+ * @param response - the response to finish.
+ * @param run - verifies and admits the request, and answers it on success.
+ * @returns resolution once the response is finished.
+ */
+export async function guardWebhook(
+  label: string,
+  logger: ChannelLogger,
+  response: ServerResponse,
+  run: () => Promise<void>,
+): Promise<void> {
+  try {
+    await run()
+  } catch (error: unknown) {
+    if (error instanceof HttpRefusal) {
+      respond(response, error.status, error.message)
+    } else if (error instanceof ChannelError && (error.code === 'CHANNEL_MESSAGE_REJECTED' || error.code === 'CHANNEL_MESSAGE_INVALID')) {
+      logger.warn(`channels: ${label} message was not admitted (${error.code})`)
+      respond(response, 200)
+    } else {
+      logger.warn(`channels: ${label} webhook failed (${error instanceof ChannelError ? error.code : 'unexpected error'})`)
+      respond(response, 503, 'webhook ingress is unavailable')
+    }
+  }
+}
+
+/**
+ * Require one HTTP method.
+ * @param request - incoming request.
+ * @param response - the response; its `allow` header is set on refusal.
+ * @param method - the accepted method.
+ * @throws HttpRefusal with 405 for any other method.
+ */
+export function requireMethod(request: IncomingMessage, response: ServerResponse, method: 'GET' | 'POST'): void {
+  if (request.method !== method) {
+    response.setHeader('allow', method)
+    throw new HttpRefusal(405, 'method not allowed')
+  }
 }

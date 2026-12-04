@@ -345,16 +345,16 @@ export interface MailTransport {
   send(request: MailSendRequest, signal: AbortSignal): Promise<{ readonly messageId: string }>
 }
 
-/** One HTTP request of the Telegram adapter. */
+/** One outbound HTTP request of a webhook adapter. */
 export interface ChannelHttpRequest {
-  /** Absolute URL. It can carry a bot token, so no log or error includes it. */
+  /** Absolute URL. It can carry a bot token or secret, so no log or error includes it. */
   readonly url: string
   /** HTTP method. */
-  readonly method: 'POST'
-  /** Request headers. */
+  readonly method: 'GET' | 'POST'
+  /** Request headers. They can carry a bearer token, so no log or error includes them. */
   readonly headers: Readonly<Record<string, string>>
-  /** Request body. */
-  readonly body: string
+  /** Request body; absent for `GET`. */
+  readonly body?: string | undefined
 }
 
 /** The answer to a {@link ChannelHttpRequest}. */
