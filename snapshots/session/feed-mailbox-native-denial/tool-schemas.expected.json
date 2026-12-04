@@ -47,43 +47,57 @@
     },
     {
       "name": "canti_feed_read",
-      "description": "Read one retained feed item by the source and reference from canti_feed_search. A body, a summary, and unavailable content are distinct outcomes. A Crossref summary is a deposited abstract, when available.",
+      "description": "Alias for feed_read. Read one feed item by ref, id, or url, with optional source.",
       "parameters": {
         "type": "object",
         "properties": {
           "source": {
             "type": "string",
-            "description": "Exact catalog source name or ID from the search."
+            "description": "Optional exact catalog source name or ID from the search."
           },
           "ref": {
             "type": "string",
             "description": "Opaque item reference returned by search."
+          },
+          "id": {
+            "type": "string",
+            "description": "Item ID returned by search."
+          },
+          "url": {
+            "type": "string",
+            "description": "Public HTTPS URL to read."
           }
-        },
-        "required": [
-          "source",
-          "ref"
-        ]
+        }
       }
     },
     {
       "name": "canti_feed_search",
-      "description": "Find feed items from one source by exact source name or ID. Collected search uses retained snapshots. Native search queries the selected platform when supported. Web search queries a supported public website. Index search queries Crossref for SSRN records deposited by the publisher. Results include references for canti_feed_read.",
+      "description": "Alias for feed_search. Find feed items across all sources or from one source by name or ID. Source is optional.",
       "parameters": {
         "type": "object",
         "properties": {
           "source": {
             "type": "string",
-            "description": "Exact catalog source name or ID."
+            "description": "Optional exact catalog source name or ID. Omit to search across all sources."
           },
           "query": {
             "type": "string",
             "description": "Search terms. Empty text lists retained items in collected mode."
           },
+          "mediaType": {
+            "type": "string",
+            "description": "Optional media category filter.",
+            "enum": [
+              "video",
+              "image",
+              "article"
+            ]
+          },
           "mode": {
             "type": "string",
-            "description": "Defaults to collected. Use web or index only for requested public results. Omit flow and send public terms only.",
+            "description": "Defaults to collected when source is given, or all when source is omitted.",
             "enum": [
+              "all",
               "collected",
               "native",
               "web",
@@ -103,15 +117,18 @@
           },
           "resource": {
             "type": "string",
-            "description": "Native selector: instance URL, mailbox sender for F2/F5, lsn/ern for SSRN F2, or Confluence cloud ID for F2. For web, supply only the user-selected public HTTPS origin for an independent-site source. Omit for collected, index, and fixed-site web searches."
+            "description": "Optional native selector or public HTTPS origin."
           },
           "limit": {
             "type": "integer",
             "description": "Maximum items, from 1 to 100."
+          },
+          "live": {
+            "type": "boolean",
+            "description": "Set true to force live cross-source lookup."
           }
         },
         "required": [
-          "source",
           "query"
         ]
       }
@@ -191,6 +208,177 @@
         },
         "required": [
           "plan"
+        ]
+      }
+    },
+    {
+      "name": "feed_list",
+      "description": "List subscribed feed sources and recent headlines across all collected feeds. Works without specifying a source.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "description": "Maximum recent headlines to return, from 1 to 50. Defaults to 20."
+          },
+          "mediaType": {
+            "type": "string",
+            "description": "Optional media category filter.",
+            "enum": [
+              "video",
+              "image",
+              "article"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "feed_read",
+      "description": "Read full clean readable content of a feed item by ref, id, or url. Fetches and extracts readable article text when not already cached.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": "string",
+            "description": "Opaque item reference returned by feed_search or feed_list."
+          },
+          "id": {
+            "type": "string",
+            "description": "Item ID from feed_search or feed_list."
+          },
+          "url": {
+            "type": "string",
+            "description": "Public HTTPS article or item URL to read."
+          },
+          "source": {
+            "type": "string",
+            "description": "Optional catalog source name or ID."
+          }
+        }
+      }
+    },
+    {
+      "name": "feed_search",
+      "description": "Search feeds freely across all 485 catalog sources, subscribed snapshots, live adapters, and public discovery (Hacker News, GitHub, arXiv, web). The source parameter is optional—pass just query to search everywhere, or pass any source name/ID to search collected and live results for that source.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Topic, keyword, author, or phrase to search for. Empty text lists recent collected items."
+          },
+          "source": {
+            "type": "string",
+            "description": "Optional catalog source name or ID to restrict the search."
+          },
+          "mediaType": {
+            "type": "string",
+            "description": "Optional filter for videos, images, or articles.",
+            "enum": [
+              "video",
+              "image",
+              "article"
+            ]
+          },
+          "mode": {
+            "type": "string",
+            "description": "Defaults to all (collected + live search) when query is non-empty, or collected when query is empty.",
+            "enum": [
+              "all",
+              "collected",
+              "native",
+              "web",
+              "index"
+            ]
+          },
+          "flow": {
+            "type": "string",
+            "enum": [
+              "F1",
+              "F2",
+              "F3",
+              "F4",
+              "F5",
+              "F6"
+            ]
+          },
+          "resource": {
+            "type": "string",
+            "description": "Optional native selector or public HTTPS site origin."
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Maximum items to return, from 1 to 100."
+          },
+          "live": {
+            "type": "boolean",
+            "description": "Set true to force live adapter and public discovery lookup even when local snapshots already match."
+          }
+        },
+        "required": [
+          "query"
+        ]
+      }
+    },
+    {
+      "name": "feed_sources",
+      "description": "List or search all catalog feed sources (485 platforms) by optional query, category, subscribedOnly, and limit. Returns id, name, category, subscribed, and flows so you can discover any source.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Optional case-insensitive filter matched against source id, name, category, or notes."
+          },
+          "category": {
+            "type": "string",
+            "description": "Optional category name or substring filter."
+          },
+          "subscribedOnly": {
+            "type": "boolean",
+            "description": "Set true to return only currently subscribed sources."
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Maximum sources to return, from 1 to 500. Defaults to 50."
+          }
+        }
+      }
+    },
+    {
+      "name": "feed_subscribe",
+      "description": "Subscribe to or unsubscribe from any catalog feed source by name or ID.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "description": "Catalog source name or ID (discoverable via feed_sources)."
+          },
+          "subscribed": {
+            "type": "boolean",
+            "description": "Set true to subscribe (default) or false to unsubscribe."
+          },
+          "flow": {
+            "type": "string",
+            "description": "Optional flow to subscribe or unsubscribe.",
+            "enum": [
+              "F1",
+              "F2",
+              "F3",
+              "F4",
+              "F5",
+              "F6"
+            ]
+          },
+          "resource": {
+            "type": "string",
+            "description": "Optional resource selector for parameterized feed flows."
+          }
+        },
+        "required": [
+          "source"
         ]
       }
     },
