@@ -28,6 +28,18 @@
     },
     {
       "path": "../../storage/storage-domain"
+    },
+    {
+      "path": "../../util/values"
+    },
+    {
+      "path": "../../core/tools"
+    },
+    {
+      "path": "../../credentials/credentials"
+    },
+    {
+      "path": "../autonomy"
     }
   ]
 }

@@ -1,0 +1,10 @@
+version: 1
+scenario: zotero-read
+profile: headless
+composition: zotero-read
+recording: authored
+header:
+  class: zotero-read
+  pin: true
+replay:
+  override: true

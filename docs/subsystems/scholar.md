@@ -2,7 +2,7 @@
 
 English | [中文](scholar.zh.md)
 
-The scholar subsystem (`ctx.scholar`, provided by [`@moonweaveai/dsh-experimental-scholar`](../../packages/experimental/scholar/README.md)) is a polite-pool client for ten scholarly metadata sources with per-source rate limits and a durable response cache. It returns one normalized record shape for every source and applies a publication cutoff for as-of campaigns. The same operations are served over MCP stdio by `lib/mcp-server.js` for environments that hold no Host services. The [research engines Agent Note](../../.agents/notes/proposed/feature/2026-12-03-research-engines-evidence-and-domain-packs.md) records the decision behind the service.
+The scholar subsystem (`ctx.scholar`, provided by [`@moonweaveai/dsh-experimental-scholar`](../../packages/experimental/scholar/README.md)) is a polite-pool client for ten scholarly metadata sources with per-source rate limits and a durable response cache. It returns one normalized record shape for every source and applies a publication cutoff for as-of campaigns. The same operations are served over MCP stdio by `lib/mcp-server.js` for environments that hold no Host services. A second plugin, `@moonweaveai/dsh-experimental-scholar/zotero`, provides `ctx.zotero`: reads of one Zotero library with incremental sync, and writes that need an approval. The [research engines Agent Note](../../.agents/notes/proposed/feature/2026-12-03-research-engines-evidence-and-domain-packs.md) records the decision behind the service.
 
 <a id="sources-and-operations"></a>
 ## Sources and operations
@@ -48,6 +48,25 @@ Requests leave the process through one `ScholarTransport` port. The default tran
 ## MCP server
 
 `lib/mcp-server.js` is a self-contained bundle that serves four read-only tools over stdio: `scholar_search`, `scholar_lookup`, `scholar_open_access`, and `scholar_daily_papers`. It reads its configuration from the `DSH_SCHOLAR_MCP_CONFIG` environment variable as one JSON object validated by the same `Config` schema, and keeps its cache in memory because the process holds no storage domain. It has no bin and is started by an MCP client entry, for example `command: node` with the bundle path as its argument and `placement: environment`, so [`mcp-environment`](../../packages/experimental/mcp-environment/README.md) can run it inside the environment bound to an Agent. Service failures reach the model as tool errors of the form `<code>: <message>`, without URLs or the contact address.
+
+<a id="zotero-connector"></a>
+## Zotero connector
+
+`ctx.zotero` talks to one library of the Zotero Web API v3. `libraryType` (`user` or `group`), `libraryId`, `baseUrl` (an origin: `https`, or `http` on a loopback host for local test servers), `pageSize` (at most 100), `maxResults`, `minIntervalMs`, `requestTimeoutMs`, `maxResponseBytes`, `maxRetries`, `baseBackoffMs`, `maxBackoffMs`, and `maxWriteChars` are validated `Config` fields; a bad value, a `baseUrl` with a path or credentials, or an unknown key fails at load. The transport stays on the configured origin, follows no redirect, and caps every body. `ZoteroTransport` is the port a host or test substitutes.
+
+Reads: `collections`, `items` (top-level items by default, or with children), `item`, and `children` follow `Total-Results` pagination in pages of `pageSize` until `limit` or the end, and report `total` and `truncated`. Every result carries the `Last-Modified-Version` of the library; pages that disagree fail with `ZOTERO_CONFLICT`, so a result never mixes two library versions. Items are normalized to `ZoteroItem`; attachments carry `linkMode`, `contentType`, `filename`, and `md5` only, never a Host path, and library text such as titles and notes is untrusted data.
+
+Incremental sync: `changes({ since })` sends `If-Modified-Since-Version` on its first request. A `304 Not Modified` returns `modified: false` and the same `version`. Otherwise it returns the items and collections modified after `since`, the keys from `/deleted`, and the `version` of the items read, which the caller keeps and passes next time. A `truncated` result must not advance the caller's cursor. The service stores no cursor.
+
+Rate limits: a `Backoff` header on any answer holds every later request for that many seconds. A `Retry-After` on `429` or `503` is waited for, otherwise `baseBackoffMs` doubled per retry, up to `maxRetries`. A wait above `maxBackoffMs`, whether from `Retry-After` or a standing `Backoff`, fails with `ZOTERO_RATE_LIMITED` and `retryAfterMs` instead of waiting. Waits run on the injected clock and end when the caller's `AbortSignal` fires.
+
+Credentials: `apiKeyRef` names a credential reference, resolved through `ctx.credentials` before each request so a rotated key applies at once and a caller that an access grant refuses has no credential. The key reaches only the `Zotero-API-Key` header. It is not part of any URL, configuration, error, tool result, approval prompt, or log line, and errors carry no `cause` because a transport failure object can hold the request. A missing credential fails with `ZOTERO_CREDENTIAL_MISSING` naming the reference.
+
+Writes are `publish`-class actions (decision D13 in the [delivery plan](../../.agents/skills/dsh-stage2-delivery/references/plan.md)). `zotero_write` declares `publish` to `ctx.autonomy` and registers a `tools/pre-execute` gate that shows the approver the whole write (library, action, and every field) and records its SHA-256 digest for the call id. `ctx.zotero.write(request, { callId })` prepares the same write, takes the recorded digest once, and refuses with `ZOTERO_APPROVAL_REQUIRED` when none matches, before it reads the credential or sends a request. A write longer than `maxWriteChars`, or with a malformed field, is refused at the gate before anyone is asked. `add-item` and `add-note` send one object with a `Zotero-Write-Token` that retries repeat; `update-item` sends `If-Unmodified-Since-Version` with the version the caller read and fails with `ZOTERO_CONFLICT` when the item changed. A note is stored as escaped HTML paragraphs. When Zotero accepts the request but refuses the object, the write fails with `ZOTERO_WRITE_REJECTED` and Zotero's reason.
+
+Tools: `zotero_read` (`collections`, `items`, `item`, `children`, `changes`) is a read effect declared as `read`; `zotero_write` (`add_item`, `add_note`, `update_item`) is a write effect declared as `publish`. Failures reach the model as `<code>: <message>`.
+
+Zotero failures raise `ZoteroError` with `ZOTERO_INPUT_INVALID`, `ZOTERO_APPROVAL_REQUIRED`, `ZOTERO_CREDENTIAL_MISSING`, `ZOTERO_FORBIDDEN`, `ZOTERO_NOT_FOUND`, `ZOTERO_CONFLICT`, `ZOTERO_WRITE_REJECTED`, `ZOTERO_RATE_LIMITED`, `ZOTERO_HTTP_ERROR`, `ZOTERO_RESPONSE_INVALID`, `ZOTERO_TOO_LARGE`, `ZOTERO_TRANSPORT_FAILED`, `ZOTERO_ABORTED`, or `ZOTERO_CLOSED`. Messages name the status and the credential reference and never carry URLs, the API key, or library content.
 
 ## Error codes
 

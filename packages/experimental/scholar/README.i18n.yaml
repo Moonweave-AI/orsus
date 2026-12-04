@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/experimental/scholar/README.md
 /:
-  en: 2fcb7e5a0fe0a341
-  zh: ca0d4720098810fd
+  en: f01a9bb032f13f81
+  zh: a8d37ced1b156353
 /moonweaveai-dsh-experimental-scholar:
   en: 00858ad468780922
   zh: a6f29c2cdae6e614
 /moonweaveai-dsh-experimental-scholar/summary:
-  en: 6fec9c5555c704d2
-  zh: dbf17e1027abaa31
+  en: db6a38e625738da6
+  zh: b60847aee39a04f9
 /moonweaveai-dsh-experimental-scholar/table-of-contents:
   en: d152484eb41ac6b4
   zh: 9f0336825ccdaacd
@@ -27,14 +27,17 @@
   en: 6b8740b3dad53c1f
   zh: c0cb1bcdf6fb918a
 /moonweaveai-dsh-experimental-scholar/use-this-package/launching-the-mcp-server-in-an-environment:
-  en: 15e786cc4f660918
-  zh: fb92756cf4c84fc2
+  en: 688ccd693e5e9dd4
+  zh: 524a226037c89de6
+/moonweaveai-dsh-experimental-scholar/use-this-package/connecting-a-zotero-library:
+  en: 2dae1b1cfa6e3f57
+  zh: 92978eb2363ab83e
 /moonweaveai-dsh-experimental-scholar/understand-the-implementation:
-  en: 2da9e7dcc54882ce
-  zh: a77ec137325712ac
+  en: e00482f6d26bf5cb
+  zh: 0b4e087e529648b2
 /moonweaveai-dsh-experimental-scholar/further-exploration:
-  en: a40fda35972dd492
-  zh: 6fc1886a2fdb13b7
+  en: f266850d2d9de686
+  zh: a3581faef4f7e286
 /moonweaveai-dsh-experimental-scholar/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
@@ -42,17 +45,29 @@
   en: 63271282cea9c22d
   zh: 8183ee4515fd3675
 /moonweaveai-dsh-experimental-scholar/model-experience/scholar-service/what-the-model-sees:
-  en: ae0503fe0f8b5905
-  zh: 046085c439d83122
+  en: ee2f483690c93b43
+  zh: c111046f756e233f
 /moonweaveai-dsh-experimental-scholar/model-experience/scholar-service/token-effect:
   en: 5f4effb69f3b288f
   zh: 89055197b3a0548e
 /moonweaveai-dsh-experimental-scholar/model-experience/scholar-service/kv-cache-effect:
   en: d519d84157b6e49b
   zh: 99af35817deffad1
+/moonweaveai-dsh-experimental-scholar/model-experience/zotero-tools:
+  en: 0a9059277073e25b
+  zh: 93f91a97c5942bf9
+/moonweaveai-dsh-experimental-scholar/model-experience/zotero-tools/what-the-model-sees:
+  en: 3dcaa470148c8cf1
+  zh: 0d16db0ab2dd908b
+/moonweaveai-dsh-experimental-scholar/model-experience/zotero-tools/token-effect:
+  en: 36a21f7a521c5f0d
+  zh: 5117591cb0274b67
+/moonweaveai-dsh-experimental-scholar/model-experience/zotero-tools/kv-cache-effect:
+  en: ab0f07a1f1136e18
+  zh: 1b4bc509dd1a553c
 /moonweaveai-dsh-experimental-scholar/known-limitations-and-deferred-work:
-  en: cf5a1ed5bdb7e5e4
-  zh: 0c213be24c10d072
+  en: 3e2663a9be29b97a
+  zh: 111292571b33bd24
 /moonweaveai-dsh-experimental-scholar/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 6c5f9788c6536776
