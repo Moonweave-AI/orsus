@@ -18290,6 +18290,9 @@ importers:
       '@moonweaveai/dsh-llm':
         specifier: workspace:*
         version: link:../../llm/llm
+      '@moonweaveai/dsh-mcp-client':
+        specifier: workspace:*
+        version: link:../../mcp/mcp-client
       '@moonweaveai/dsh-scope':
         specifier: workspace:*
         version: link:../../core/scope
@@ -18302,6 +18305,12 @@ importers:
       '@moonweaveai/dsh-skill-filesystem':
         specifier: workspace:*
         version: link:../skill-filesystem
+      '@moonweaveai/dsh-subprocess':
+        specifier: workspace:*
+        version: link:../../subprocess/subprocess
+      '@moonweaveai/dsh-subprocess-local':
+        specifier: workspace:*
+        version: link:../../subprocess/subprocess-local
       '@moonweaveai/dsh-tools':
         specifier: workspace:*
         version: link:../../core/tools

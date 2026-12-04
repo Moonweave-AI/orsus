@@ -6,10 +6,15 @@
 
 import type {} from '@moonweaveai/dsh-working-directory'
 import { createHash } from 'node:crypto'
+import type {} from '@moonweaveai/dsh-mcp-client'
+import type {} from '@moonweaveai/dsh-subprocess'
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import type { Agent, PreStepDecision } from '@moonweaveai/dsh-agent'
 import { defineTool } from '@moonweaveai/dsh-tools'
+import { resolveScripts, skillScriptTool, type ScriptsConfig } from './script.ts'
+
+export type { ScriptsConfig } from './script.ts'
 import { createUserMessage } from '@moonweaveai/dsh-llm'
 import { SessionSeq, type UserMessage } from '@moonweaveai/dsh-session'
 import {
@@ -64,11 +69,23 @@ function catalogSourceEntries(
 export interface Config {
   /** Maximum normalized description length rendered in the session catalog; minimum 3. */
   catalogDescriptionMaxLength?: number
+  /**
+   * Optional `skill_script` tool that runs bundled scripts in the calling agent's bound environment.
+   * Disabled by default so existing model requests keep their tool list.
+   */
+  scripts?: ScriptsConfig
 }
 
 /** Validate and default the model-facing skill catalog configuration. */
 export const Config: z<Config> = z.object({
   catalogDescriptionMaxLength: z.number().default(DEFAULT_CATALOG_DESCRIPTION_MAX_LENGTH),
+  scripts: z.object({
+    enabled: z.boolean().default(false),
+    timeoutMs: z.number(),
+    graceMs: z.number(),
+    maxOutputBytes: z.number(),
+    interpreters: z.dict(z.array(z.string())),
+  }),
 })
 
 /**
@@ -164,6 +181,13 @@ export function apply(ctx: Context, config: Config = {}): void {
   })
   ctx.tools.register(skillTool)
   ctx.tools.attestEffect(skillTool, { plugin: '@moonweaveai/dsh-tool-skill', effect: 'read' })
+
+  const scripts = resolveScripts(config.scripts)
+  if (scripts !== undefined) {
+    const scriptTool = skillScriptTool(ctx, scripts)
+    ctx.tools.register(scriptTool)
+    ctx.tools.attestEffect(scriptTool, { plugin: '@moonweaveai/dsh-tool-skill', effect: 'write', kind: 'run' })
+  }
 
   // User-explicit skill invocation: a claimed user message whose first line
   // starts with `/<name>` naming a user-invocable skill is a deterministic

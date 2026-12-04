@@ -32,7 +32,7 @@ export async function digestSkillDirectory(directory: string, limits: DigestLimi
   let bytes = 0
   const walk = async (current: string, prefix: string): Promise<void> => {
     signal?.throwIfAborted()
-    const entries = (await readdir(current, { withFileTypes: true })).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+    const entries = (await readdir(current, { withFileTypes: true })).sort((a, b) => Number(a.name > b.name) - Number(a.name < b.name))
     for (const entry of entries) {
       const relativePath = prefix === '' ? entry.name : `${prefix}/${entry.name}`
       const full = `${current}/${entry.name}`
