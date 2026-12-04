@@ -62,6 +62,7 @@
     "@moonweaveai/dsh-typert-protocol": "workspace:*"
   },
   "devDependencies": {
+    "@modelcontextprotocol/server": "2.2.0",
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/dsh-agent": "workspace:*",
     "@moonweaveai/dsh-agent-loop": "workspace:*",

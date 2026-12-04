@@ -1,0 +1,10 @@
+version: 1
+scenario: mcp-apps
+profile: headless
+composition: mcp-apps
+recording: authored
+header:
+  class: mcp-apps
+  pin: true
+replay:
+  override: true
