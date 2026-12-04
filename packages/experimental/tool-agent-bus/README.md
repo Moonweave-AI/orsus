@@ -47,7 +47,7 @@ The package has no config fields.
 
 The package attests its tools under the plugin id `@moonweaveai/dsh-experimental-tool-agent-bus`: `bus_send` writes, and the other two tools read. The resident plugin catalog lists that id, and a resident's plugin permission governs the calls.
 
-When autonomy is mounted, `bus_thread_read` and `bus_list_threads` are `read`. `bus_send` to a human is `message-human`. A send to an agent or a circle is `message-agent`. The declarations are removed when the plugin stops.
+When autonomy is mounted, `bus_thread_read` and `bus_list_threads` are `read`. `bus_send` to a human is `message-human`. A send to an agent or a circle is `message-agent`. The declarations are removed when the plugin stops. When taint is mounted, `bus_send` is an `external-send` sink and a result is labeled by what it carries: `bus_list_threads` is `untrusted` because senders choose the topics, and `bus_thread_read` is `internal` only when every envelope carries an `internal` stamp from the bus.
 
 <a id="further-exploration"></a>
 ## Further Exploration
@@ -76,7 +76,7 @@ An unchanged schema keeps its request prefix. Results append after earlier histo
 
 #### What the model sees
 
-The catalog defines `bus_thread_read`. The result holds the thread `id`, `topic`, `state`, `tokensUsed`, and `participants`, plus each envelope's `id`, `from`, `act`, `content`, `hop`, and `createdAt`.
+The catalog defines `bus_thread_read`. The result holds the thread `id`, `topic`, `state`, `tokensUsed`, and `participants`, plus each envelope's `id`, `from`, `act`, `content`, `hop`, `createdAt`, and `trust` (`untrusted` when the bus stamped none).
 
 #### Token effect
 

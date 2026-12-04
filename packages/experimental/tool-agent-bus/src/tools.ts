@@ -148,6 +148,7 @@ export function createBusTools(deps: BusToolDeps): ToolDefinition[] {
           from: memberJson(envelope.from),
           act: envelope.act,
           content: envelope.content,
+          trust: envelope.trust ?? 'untrusted',
           hop: envelope.hop,
           createdAt: envelope.createdAt,
         })),

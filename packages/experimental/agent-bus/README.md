@@ -58,6 +58,7 @@ A non-integer or non-positive value fails when the loader validates the config. 
 | `activity(threadIds)` | Reads the latest delivery metadata and configured hop limit for selected threads. Host consumers authorize each thread and endpoint before disclosure. |
 | `triggering(sessionId, sender)` | The envelope that session may reply to, if the sender was a delivered recipient. |
 | `onEnvelope(listener)` | Called after delivery records are stored. |
+| `registerTrustSource(source)` | Adds a function from a sending Session id to `internal`, `untrusted`, or undefined. `send` with an `origin` Session stamps the first answer on the stored envelope as `trust`; the taint package registers one. |
 | `registerDirectory(directory)` | Supplies `members`, `coordinatorOf`, and `owner`. |
 | `observe(session, event)` | The plugin registers this on `session/event` to charge tokens. |
 
@@ -66,7 +67,7 @@ A non-integer or non-positive value fails when the loader validates the config. 
 
 `revokeResident` durably denies resident sends and delivery and removes thread subscriptions; `restoreResident` permits new work without restoring old subscriptions. Host-only `handoff` stores a notification under a durable operation key and rejects conflicting reuse. It honors thread and pair limits. A failed delivery retries the retained envelope; an interrupted delivery receipt can cause repeated delivery.
 
-Domains `bus_thread` and `bus_envelope` are separate. A transaction never writes both. `bus_thread` stores `id`, `topic`, `participants`, `starter`, `budgetRef`, `state` (`open`, `frozen`, or `closed`), `tokensUsed`, `createdAt`, and the freeze reason when the thread is frozen. `bus_envelope` stores the envelope plus delivery receipts and token charges.
+Domains `bus_thread` and `bus_envelope` are separate. A transaction never writes both. `bus_thread` stores `id`, `topic`, `participants`, `starter`, `budgetRef`, `state` (`open`, `frozen`, or `closed`), `tokensUsed`, `createdAt`, and the freeze reason when the thread is frozen. `bus_envelope` stores the envelope, its optional `trust` stamp, delivery receipts, and token charges.
 
 For each resident recipient the service calls `ctx.residents.openThread(recipient, topicKey)` with topic key `bus:` plus the thread id, then queues the framed message. A running agent receives it with `steer`. An idle agent receives it with `followup`, which wakes a resumed session. A human recipient gets an inbox item from `ctx.humanInbox`. `hop` starts at 0. A reply uses the causing envelope's hop plus one and sets `causedBy` from that envelope. AgentLoop runtime-context snapshots preserve the reply cause and token attribution.
 
