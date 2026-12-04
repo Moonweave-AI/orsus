@@ -148,6 +148,18 @@ describe('Session working directories', () => {
     expect(renderContextSnapshot(await f.ctx.systemPrompt.assemble())).toBe('')
   })
 
+  it('names the directory of the first provider that answers for the Agent, until it is removed', async () => {
+    await using f = await fixture()
+    const text = async (): Promise<string> => renderContextSnapshot(await f.ctx.systemPrompt.assemble({ agent: f.agent, scope: f.agent }))
+    const silent = f.ctx.workingDirectory.registerAgentDirectory(() => undefined)
+    const answering = f.ctx.workingDirectory.registerAgentDirectory(agent => agent === f.agent ? '/environment/workspace' : undefined)
+    expect(await text()).toContain('Current working directory: "/environment/workspace".')
+    expect(await text()).not.toContain(f.root)
+    answering()
+    expect(await text()).toContain(`Current working directory: ${JSON.stringify(f.root)}.`)
+    silent()
+  })
+
   it('uses and records the configured launch fallback for a Session without origin metadata', async () => {
     await using f = await fixture()
     const agent = await f.harness.create(SessionId('without-origin'))

@@ -69,6 +69,7 @@ export class WorkingDirectoryService extends Service {
   /** Absolute deployment fallback for Sessions with no recorded original directory. */
   readonly defaultDirectory: string
   private readonly pending = new WeakMap<Session, Promise<void>>()
+  private readonly providers = new Set<(agent: Agent) => string | undefined>()
   private readonly operations = new Set<Promise<unknown>>()
   private readonly lifecycle = new AbortController()
 
@@ -92,14 +93,14 @@ export class WorkingDirectoryService extends Service {
       order: ctx.systemPrompt.getContextOrder('WORKING_DIRECTORY'),
       required: true,
       interpolate: false,
-      text: context => context.agent === undefined ? '' : this.contextText(context.agent.session),
+      text: context => context.agent === undefined ? '' : this.contextText(context.agent),
     })
     ctx.on('system-prompt/assemble', async (_assembly, context, next) => {
       if (context.agent === undefined) return next()
       await this.ensure(context.agent, context.signal)
       const assembly = await next()
       this.lifecycle.signal.throwIfAborted()
-      const text = this.contextText(context.agent.session)
+      const text = this.contextText(context.agent)
       const contribution = assembly.contexts.find(entry => entry.name === 'working-directory:current')
       if (contribution === undefined) assembly.contexts.unshift({ name: 'working-directory:current', text, interpolate: false })
       else {
@@ -169,8 +170,21 @@ export class WorkingDirectoryService extends Service {
     })
   }
 
-  private contextText(session: Session): string {
-    return `Current working directory: ${JSON.stringify(this.get(session))}.`
+  /**
+   * Name another directory in the model context for Agents whose tools run outside the Host, for example in an
+   * isolated environment. The Session record still holds the Host directory.
+   * @param provider - returns the directory to name for an Agent, or undefined to name the Host directory.
+   *   The first provider that returns a directory wins.
+   * @returns the disposer that removes the provider.
+   */
+  registerAgentDirectory(provider: (agent: Agent) => string | undefined): () => void {
+    this.providers.add(provider)
+    return () => { this.providers.delete(provider) }
+  }
+
+  private contextText(agent: Agent): string {
+    const named = [...this.providers].map(provider => provider(agent)).find(directory => directory !== undefined)
+    return `Current working directory: ${JSON.stringify(named ?? this.get(agent.session))}.`
   }
 
   private async directory(path: string, cwd: string, signal: AbortSignal): Promise<string> {

@@ -12,7 +12,7 @@ Session 的当前目录由 [`dsh-working-directory`](../../packages/session/work
 
 ## 模型上下文
 
-初始值与后续当前值通过必需的用户上下文快照到达模型，即使可选运行时上下文被禁用也不例外。每次已提交变更都会尝试通过普通 Agent 收件箱排入通知；取消或销毁可能丢弃尚未进入请求的通知。目录事件仍然保留，下一次获准进入的请求会收到当前值。目录上下文不进入系统提示词。[`working_directory`](../../packages/session/tool-working-directory/README.zh.md) 提供一个可选的 `cd` 参数。
+初始值与后续当前值通过必需的用户上下文快照到达模型，即使可选运行时上下文被禁用也不例外。每次已提交变更都会尝试通过普通 Agent 收件箱排入通知；取消或销毁可能丢弃尚未进入请求的通知。目录事件仍然保留，下一次获准进入的请求会收到当前值。工具运行在隔离环境中的 Agent，由经 `registerAgentDirectory` 注册的提供方给出环境目录而非宿主目录。目录上下文不进入系统提示词。[`working_directory`](../../packages/session/tool-working-directory/README.zh.md) 提供一个可选的 `cd` 参数。
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
@@ -56,6 +56,15 @@ ensure(agent: Agent, signal?: AbortSignal): Promise<string>
  * @throws when the requested path is not an existing directory.
  */
 set(agent: Agent, path: string, signal?: AbortSignal): Promise<string>
+
+/**
+ * Name another directory in the model context for Agents whose tools run outside the Host, for example in an
+ * isolated environment. The Session record still holds the Host directory.
+ * @param provider - returns the directory to name for an Agent, or undefined to name the Host directory.
+ *   The first provider that returns a directory wins.
+ * @returns the disposer that removes the provider.
+ */
+registerAgentDirectory(provider: (agent: Agent) => string | undefined): () => void
 ```
 
 Types: [Agent](core.zh.md) · [Session](session.zh.md)
