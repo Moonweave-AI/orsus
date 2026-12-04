@@ -1,0 +1,70 @@
+/** Plugin wiring: the module as a plugin, restart recovery of runs, and a ledger whose run row has vanished. */
+
+import { Context } from '@moonweaveai/cordis'
+import { MemoryStorageMedia, mountMemoryStorageDomain, createFakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
+import { afterEach, describe, expect, it } from 'vitest'
+import * as evidencePlugin from '../src/index.ts'
+import { Config, EvidenceServiceImpl, hashContent, openEvidenceDomain } from '../src/index.ts'
+import { bootEvidence, claimInput, completeRun, rejectedWith, type BootedEvidence } from './support/harness.ts'
+
+let booted: BootedEvidence | undefined
+let context: Context | undefined
+
+afterEach(async () => {
+  await booted?.dispose()
+  await context?.fiber.dispose()
+  booted = undefined
+  context = undefined
+})
+
+describe('evidence plugin', () => {
+  it('mounts from the module over the production clock and run ids', async () => {
+    context = new Context()
+    await mountMemoryStorageDomain(context)
+    await context.plugin(evidencePlugin, Config({}))
+
+    const run = await context.evidence.recordRun({ command: 'make eval' })
+    expect(run.id).toMatch(/^run-[0-9a-f-]{36}$/)
+    expect(context.evidence.getRun(run.id)).toEqual(run)
+    expect(evidencePlugin.name).toBe('evidence')
+    expect(evidencePlugin.inject).toEqual(['storageDomain'])
+  })
+
+  it('keeps runs and result claims across a restart', async () => {
+    const media = new MemoryStorageMedia()
+    const first = await bootEvidence({ media })
+    const run = await first.evidence.recordRun(completeRun())
+    const source = await first.evidence.addSource({ kind: 'experiment-run', locator: run.id, contentHash: hashContent('run') })
+    const claim = await first.evidence.addClaim(claimInput('Result survives.', { kind: 'result', sources: [{ sourceId: source.id }] }))
+    await first.dispose()
+
+    booted = await bootEvidence({ media })
+    expect(booted.evidence.getRun(run.id)).toEqual(run)
+    expect(booted.evidence.exportProvJsonLd({ claimIds: [claim.id] })['@graph']).toHaveLength(4)
+  })
+
+  it('fails loudly when a stored run source names a missing run row', async () => {
+    context = new Context()
+    const { facility } = await mountMemoryStorageDomain(context)
+    const domain = await openEvidenceDomain(facility)
+    const service = new EvidenceServiceImpl({
+      domain,
+      limits: { maxClaimTextChars: 100, maxExcerptChars: 100 },
+      clock: createFakeClock(new Date(1_700_000_000_000)),
+    })
+    const run = await service.recordRun(completeRun())
+    const source = await service.addSource({ kind: 'experiment-run', locator: run.id, contentHash: hashContent('run') })
+    const claim = await service.addClaim(claimInput('Backed by a run.', { kind: 'hypothesis', sources: [{ sourceId: source.id }] }))
+    await domain.table('runs').delete(run.id)
+
+    const draft = claimInput('Needs the lost run.', { kind: 'result', sources: [{ sourceId: source.id }] })
+    const error = await rejectedWith(service.addClaim(draft), 'EVIDENCE_RUN_NOT_FOUND')
+    expect(error.runId).toBe(run.id)
+    expect(() => service.exportProvJsonLd({ claimIds: [claim.id] })).toThrow(expect.objectContaining({ code: 'EVIDENCE_RUN_NOT_FOUND' }))
+    expect(error.message).not.toContain(run.id)
+    await domain.table('sources').delete(source.id)
+    expect(() => service.exportBibTeX({ claimIds: [claim.id] })).toThrow(expect.objectContaining({ code: 'EVIDENCE_SOURCE_NOT_FOUND' }))
+    await service.dispose()
+    await domain.close()
+  })
+})

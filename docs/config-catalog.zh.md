@@ -2112,6 +2112,25 @@ export type SshAliasConfig = Omit<SshConnectionConfig, 'host'>
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-environment-ssh -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-evidence -->
+<a id="moonweaveaidsh-experimental-evidence"></a>
+
+## `@moonweaveai/dsh-experimental-evidence`
+
+- `inject`: `storageDomain`
+- `source`: [`packages/experimental/evidence/src/index.ts:30`](../packages/experimental/evidence/src/index.ts)
+
+```ts config-catalog
+/** Deployment configuration of `@moonweaveai/dsh-experimental-evidence`. */
+export interface Config {
+  /** Longest accepted claim text, in UTF-16 code units. */
+  maxClaimTextChars: number
+  /** Longest accepted source excerpt, in UTF-16 code units. */
+  maxExcerptChars: number
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-evidence -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-human-inbox -->
 <a id="moonweaveaidsh-experimental-human-inbox"></a>
 

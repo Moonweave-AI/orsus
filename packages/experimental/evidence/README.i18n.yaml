@@ -1,0 +1,55 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/evidence/README.md
+/:
+  en: b4ff98f983a48349
+  zh: 4e896405c45d3ad2
+/moonweaveai-dsh-experimental-evidence:
+  en: 1d724b32663582ea
+  zh: 00089fd2cd6e6327
+/moonweaveai-dsh-experimental-evidence/summary:
+  en: 7ed35b3f521d479c
+  zh: 14ea26251e600611
+/moonweaveai-dsh-experimental-evidence/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 681d42329c5b9ef6
+/moonweaveai-dsh-experimental-evidence/use-this-package:
+  en: bbff250eba0f1b89
+  zh: 0a618f05cc88ee2b
+/moonweaveai-dsh-experimental-evidence/use-this-package/when-to-choose-it:
+  en: bea6edbcfeb73d4b
+  zh: cb4a8e28ff895de9
+/moonweaveai-dsh-experimental-evidence/use-this-package/minimal-configuration:
+  en: 7f1656ec3023b003
+  zh: 770546fb41b1fd48
+/moonweaveai-dsh-experimental-evidence/use-this-package/recording-a-result-and-exporting-it:
+  en: b1a737bdc1387e81
+  zh: d69657d36531f735
+/moonweaveai-dsh-experimental-evidence/understand-the-implementation:
+  en: bf08e5549e71c95d
+  zh: 31606d3d95ecd689
+/moonweaveai-dsh-experimental-evidence/further-exploration:
+  en: 2598e7f78db2ef19
+  zh: 9faebb1eba63e37b
+/moonweaveai-dsh-experimental-evidence/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-dsh-experimental-evidence/model-experience/evidence-ledger:
+  en: 99be6c6a15a49494
+  zh: 7170a9aee168f9b3
+/moonweaveai-dsh-experimental-evidence/model-experience/evidence-ledger/what-the-model-sees:
+  en: 0948471294e560a3
+  zh: 490e09f78b2bc63e
+/moonweaveai-dsh-experimental-evidence/model-experience/evidence-ledger/token-effect:
+  en: e74df9902011a31c
+  zh: 4711113fe0802b34
+/moonweaveai-dsh-experimental-evidence/model-experience/evidence-ledger/kv-cache-effect:
+  en: bfb02cf20e04c1a0
+  zh: c80368c401ef5f63
+/moonweaveai-dsh-experimental-evidence/known-limitations-and-deferred-work:
+  en: 23b8f9aefe599561
+  zh: 46081c7f576185ec
+/moonweaveai-dsh-experimental-evidence/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: 3bb0c20c93f16f98

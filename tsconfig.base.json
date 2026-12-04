@@ -439,6 +439,7 @@
       "@moonweaveai/dsh-experimental-connectors/google": ["./packages/experimental/connectors/src/google.ts"],
       "@moonweaveai/dsh-experimental-connectors/microsoft": ["./packages/experimental/connectors/src/microsoft.ts"],
       "@moonweaveai/dsh-experimental-connectors/imap-caldav": ["./packages/experimental/connectors/src/imap-caldav.ts"],
+      "@moonweaveai/dsh-experimental-evidence": ["./packages/experimental/evidence/src"],
       "@moonweaveai/dsh-experimental-watchdog": ["./packages/experimental/watchdog/src"],
       "@moonweaveai/dsh-experimental-watchdog/monitor": ["./packages/experimental/watchdog/src/monitor.ts"],
       "@moonweaveai/dsh-experimental-watchdog/types": ["./packages/experimental/watchdog/src/types.ts"],

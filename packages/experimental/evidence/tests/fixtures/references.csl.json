@@ -1,0 +1,64 @@
+[
+  {
+    "id": "source-0cd4700ed1ce",
+    "type": "article-journal",
+    "title": "DOI 10.1000/example.2024.1",
+    "DOI": "10.1000/example.2024.1",
+    "URL": "https://doi.org/10.1000/example.2024.1",
+    "accessed": {
+      "date-parts": [
+        [
+          2023,
+          11,
+          14
+        ]
+      ]
+    }
+  },
+  {
+    "id": "source-15a29bf0caf0",
+    "type": "webpage",
+    "title": "https://example.org/blog/post?id=7&lang=en",
+    "URL": "https://example.org/blog/post?id=7&lang=en",
+    "accessed": {
+      "date-parts": [
+        [
+          2023,
+          11,
+          14
+        ]
+      ]
+    }
+  },
+  {
+    "id": "source-befc30efc362",
+    "type": "article",
+    "title": "arXiv:2401.01234v2",
+    "archive": "arXiv",
+    "archive_location": "2401.01234v2",
+    "URL": "https://arxiv.org/abs/2401.01234v2",
+    "accessed": {
+      "date-parts": [
+        [
+          2023,
+          11,
+          14
+        ]
+      ]
+    }
+  },
+  {
+    "id": "source-ec8689cdf758",
+    "type": "dataset",
+    "title": "hf://datasets/example/bench-v2",
+    "accessed": {
+      "date-parts": [
+        [
+          2023,
+          11,
+          14
+        ]
+      ]
+    }
+  }
+]

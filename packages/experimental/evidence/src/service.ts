@@ -1,0 +1,435 @@
+/**
+ * `ctx.evidence`: claim ledger over the `evidence` storage domain.
+ * @module @moonweaveai/dsh-experimental-evidence/service
+ */
+
+import { randomUUID } from '@moonweaveai/dsh-util-crypto'
+import type { Clock } from '@moonweaveai/dsh-util-time'
+import { formatBibTeX, formatCslJson } from './bibliography.ts'
+import { EvidenceError } from './errors.ts'
+import {
+  ClaimId,
+  RUN_TUPLE_FIELDS,
+  RunId,
+  claimIdOf,
+  sourceIdOf,
+  type LinkRelation,
+  type SourceId,
+  type ClaimStatus,
+  type RunTupleField,
+} from './ids.ts'
+import { buildProvJsonLd } from './prov.ts'
+import { buildRoCrate } from './ro-crate.ts'
+import { missingRunFields } from './run-tuple.ts'
+import { claimSourceKey, type EvidenceDomain } from './schema.ts'
+import type { LedgerSnapshot } from './snapshot.ts'
+import { normalizeLocator } from './locator.ts'
+import type {
+  ClaimFilter,
+  ClaimInput,
+  ClaimRecord,
+  ClaimSourceRecord,
+  CslItem,
+  EvidenceService,
+  ExportScope,
+  ProvJsonLdDocument,
+  RoCrateDocument,
+  RoCrateOptions,
+  RunInput,
+  RunRecord,
+  SourceInput,
+  SourceRecord,
+  StatusUpdate,
+} from './types.ts'
+
+/** One source a new claim cites, with the relation it is cited under. */
+interface RequestedLink {
+  readonly source: SourceRecord
+  readonly relation: LinkRelation
+}
+
+/** Validated limits the service enforces. */
+export interface EvidenceLimits {
+  /** Longest accepted claim text, in UTF-16 code units. */
+  readonly maxClaimTextChars: number
+  /** Longest accepted source excerpt, in UTF-16 code units. */
+  readonly maxExcerptChars: number
+}
+
+/** Same-process dependencies of {@link EvidenceServiceImpl}. */
+export interface EvidenceServiceOptions {
+  /** Opened `evidence` domain; the caller closes it after {@link EvidenceServiceImpl.dispose}. */
+  readonly domain: EvidenceDomain
+  /** Validated limits. */
+  readonly limits: EvidenceLimits
+  /** Clock stamping creation, link, retrieval defaults, and crate publication times. */
+  readonly clock: Clock
+  /** Run id minter; defaults to a random UUID. */
+  readonly newRunId?: (() => RunId) | undefined
+}
+
+const RUN_HASH_PATTERN = /^[0-9a-f]{64}$/
+const COMMIT_PATTERN = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/
+const IMAGE_DIGEST_PATTERN = /^sha256:[0-9a-f]{64}$/
+
+function invalid(message: string): EvidenceError {
+  return new EvidenceError(message, 'EVIDENCE_INPUT_INVALID')
+}
+
+function compareClaims(a: ClaimRecord, b: ClaimRecord): number {
+  return a.createdAt - b.createdAt || a.id.localeCompare(b.id)
+}
+
+/** Copy of `base` with every defined property of `patch` applied. */
+function withDefined<T extends object>(base: T, patch: Partial<T>): T {
+  const result = { ...base }
+  for (const key of Object.keys(patch) as (keyof T)[]) {
+    const value = patch[key]
+    if (value !== undefined) result[key] = value
+  }
+  return result
+}
+
+/** Fail loudly when a stored `experiment-run` source names a run row that is gone. */
+function requireRun(run: RunRecord | undefined, runId: RunId): RunRecord {
+  if (run === undefined) throw new EvidenceError('a stored source names a run that is missing from the ledger', 'EVIDENCE_RUN_NOT_FOUND', { runId })
+  return run
+}
+
+function requireClaim(claim: ClaimRecord | undefined, claimId: ClaimId): ClaimRecord {
+  if (claim === undefined) throw new EvidenceError('claim does not exist', 'EVIDENCE_CLAIM_NOT_FOUND', { claimId })
+  return claim
+}
+
+function byId<T extends { readonly id: string }>(items: Iterable<T>): T[] {
+  return [...items].sort((a, b) => a.id.localeCompare(b.id))
+}
+
+/** Claim ledger implementation behind `ctx.evidence`. */
+export class EvidenceServiceImpl implements EvidenceService {
+  private readonly domain: EvidenceDomain
+  private readonly limits: EvidenceLimits
+  private readonly clock: Clock
+  private readonly newRunId: () => RunId
+  private closed = false
+
+  /**
+   * @param options - opened domain, limits, clock, and optional run id minter.
+   */
+  constructor(options: EvidenceServiceOptions) {
+    this.domain = options.domain
+    this.limits = options.limits
+    this.clock = options.clock
+    this.newRunId = options.newRunId ?? (() => RunId(`run-${randomUUID()}`))
+  }
+
+  /**
+   * Refuse all later operations; the caller then closes the domain.
+   * @returns resolution once the service is closed.
+   */
+  dispose(): Promise<void> {
+    this.closed = true
+    return Promise.resolve()
+  }
+
+  addSource(input: SourceInput): Promise<SourceRecord> {
+    return this.guard(() => {
+      this.validateSourceFields(input)
+      const locator = normalizeLocator(input.kind, input.locator)
+      const identity = { ...input, locator }
+      const id = sourceIdOf(identity)
+      const retrievedAt = input.retrievedAt ?? this.nowMs()
+      return this.domain.transaction((tx) => {
+        const sources = tx.table('sources')
+        const existing = sources.get(id)
+        if (existing !== undefined) return existing
+        if (input.kind === 'experiment-run' && tx.table('runs').get(RunId(locator)) === undefined) {
+          throw new EvidenceError('an experiment-run source must name a recorded run', 'EVIDENCE_RUN_NOT_FOUND', { runId: RunId(locator) })
+        }
+        const record: SourceRecord = {
+          id,
+          kind: input.kind,
+          locator,
+          contentHash: input.contentHash,
+          retrievedAt,
+          ...(input.excerpt === undefined ? {} : { excerpt: input.excerpt }),
+          ...(input.page === undefined ? {} : { page: input.page }),
+          ...(input.section === undefined ? {} : { section: input.section }),
+          ...(input.figure === undefined ? {} : { figure: input.figure }),
+        }
+        sources.put(id, record)
+        return record
+      })
+    })
+  }
+
+  recordRun(input: RunInput): Promise<RunRecord> {
+    return this.guard(async () => {
+      this.validateRunFields(input)
+      const record: RunRecord = { id: this.newRunId(), ...input }
+      await this.domain.table('runs').put(record.id, record)
+      return record
+    })
+  }
+
+  updateRun(id: RunId, input: RunInput): Promise<RunRecord> {
+    return this.guard(() => {
+      this.validateRunFields(input)
+      return this.domain.transaction((tx) => {
+        const runs = tx.table('runs')
+        const current = runs.get(id)
+        if (current === undefined) throw new EvidenceError('run does not exist', 'EVIDENCE_RUN_NOT_FOUND', { runId: id })
+        for (const field of [...RUN_TUPLE_FIELDS, 'patchHash'] as const) {
+          const value = input[field]
+          const held = current[field]
+          if (value !== undefined && held !== undefined && held !== value) {
+            throw new EvidenceError(`run field \`${field}\` already holds a different value`, 'EVIDENCE_RUN_FIELD_SET', { runId: id, field })
+          }
+        }
+        const next = withDefined(current, input)
+        if (next.startedAt !== undefined && next.endedAt !== undefined && next.endedAt < next.startedAt) {
+          throw invalid('endedAt must not precede startedAt')
+        }
+        runs.put(id, next)
+        return next
+      })
+    })
+  }
+
+  addClaim(input: ClaimInput): Promise<ClaimRecord> {
+    return this.guard(() => {
+      const text = input.text.trim()
+      if (text.length === 0 || text.length > this.limits.maxClaimTextChars) {
+        throw invalid(`claim text must hold 1 to ${this.limits.maxClaimTextChars} characters`)
+      }
+      if (!(input.confidence >= 0 && input.confidence <= 1)) throw invalid('confidence must be within [0, 1]')
+      if (!Number.isInteger(input.seq) || input.seq < 0) throw invalid('seq must be a non-negative integer')
+      const id = claimIdOf(input.kind, text)
+      const linkedAt = this.nowMs()
+      return this.domain.transaction((tx) => {
+        const sources = tx.table('sources')
+        const claims = tx.table('claims')
+        const links = tx.table('claim_sources')
+        const requested = (input.sources ?? []).map(({ sourceId, relation = 'supports' }) => {
+          const source = sources.get(sourceId)
+          if (source === undefined) throw new EvidenceError('source does not exist', 'EVIDENCE_SOURCE_NOT_FOUND', { claimId: id, sourceId })
+          return { source, relation }
+        })
+        const existing = claims.get(id)
+        if (existing === undefined && input.kind === 'result') {
+          this.requireCompleteRun(id, requested, runId => tx.table('runs').get(runId))
+        }
+        const claim: ClaimRecord = existing ?? {
+          id,
+          text,
+          kind: input.kind,
+          status: input.status ?? 'unverified',
+          confidence: input.confidence,
+          createdBy: input.createdBy,
+          session: input.session,
+          seq: input.seq,
+          createdAt: linkedAt,
+          ...(input.verifier === undefined ? {} : { verifier: input.verifier }),
+        }
+        if (existing === undefined) claims.put(id, claim)
+        for (const { source, relation } of requested) {
+          const link: ClaimSourceRecord = { claimId: id, sourceId: source.id, relation, linkedAt }
+          const key = claimSourceKey(link)
+          if (links.get(key) === undefined) links.put(key, link)
+        }
+        return claim
+      })
+    })
+  }
+
+  linkSource(claimId: ClaimId, sourceId: SourceId, relation: LinkRelation = 'supports'): Promise<ClaimSourceRecord> {
+    return this.guard(() => {
+      const linkedAt = this.nowMs()
+      return this.domain.transaction((tx) => {
+        if (tx.table('claims').get(claimId) === undefined) {
+          throw new EvidenceError('claim does not exist', 'EVIDENCE_CLAIM_NOT_FOUND', { claimId })
+        }
+        if (tx.table('sources').get(sourceId) === undefined) {
+          throw new EvidenceError('source does not exist', 'EVIDENCE_SOURCE_NOT_FOUND', { claimId, sourceId })
+        }
+        const link: ClaimSourceRecord = { claimId, sourceId, relation, linkedAt }
+        const key = claimSourceKey(link)
+        const links = tx.table('claim_sources')
+        const existing = links.get(key)
+        if (existing !== undefined) return existing
+        links.put(key, link)
+        return link
+      })
+    })
+  }
+
+  setStatus(claimId: ClaimId, status: ClaimStatus, update: StatusUpdate = {}): Promise<ClaimRecord> {
+    return this.guard(() => {
+      if (update.confidence !== undefined && !(update.confidence >= 0 && update.confidence <= 1)) {
+        throw invalid('confidence must be within [0, 1]')
+      }
+      return this.domain.transaction((tx) => {
+        const claims = tx.table('claims')
+        const current = claims.get(claimId)
+        if (current === undefined) throw new EvidenceError('claim does not exist', 'EVIDENCE_CLAIM_NOT_FOUND', { claimId })
+        const next: ClaimRecord = {
+          ...current,
+          status,
+          confidence: update.confidence ?? current.confidence,
+          verifier: update.verifier,
+        }
+        claims.put(claimId, next)
+        return next
+      })
+    })
+  }
+
+  getClaim(id: ClaimId): ClaimRecord | undefined {
+    this.assertOpen()
+    return this.domain.table('claims').get(id)
+  }
+
+  getSource(id: SourceId): SourceRecord | undefined {
+    this.assertOpen()
+    return this.domain.table('sources').get(id)
+  }
+
+  getRun(id: RunId): RunRecord | undefined {
+    this.assertOpen()
+    return this.domain.table('runs').get(id)
+  }
+
+  listClaims(filter: ClaimFilter = {}): readonly ClaimRecord[] {
+    this.assertOpen()
+    return [...this.domain.table('claims').entries()]
+      .map(([, claim]) => claim)
+      .filter(claim =>
+        (filter.kind === undefined || claim.kind === filter.kind)
+        && (filter.status === undefined || claim.status === filter.status)
+        && (filter.session === undefined || claim.session === filter.session))
+      .sort(compareClaims)
+  }
+
+  linksOf(claimId: ClaimId): readonly ClaimSourceRecord[] {
+    this.assertOpen()
+    return [...this.domain.table('claim_sources').entries()]
+      .map(([, link]) => link)
+      .filter(link => link.claimId === claimId)
+      .sort((a, b) => a.linkedAt - b.linkedAt || a.sourceId.localeCompare(b.sourceId) || a.relation.localeCompare(b.relation))
+  }
+
+  exportProvJsonLd(scope: ExportScope = {}): ProvJsonLdDocument {
+    return buildProvJsonLd(this.snapshot(scope))
+  }
+
+  exportRoCrate(options: RoCrateOptions): RoCrateDocument {
+    if (options.name.trim().length === 0 || options.description.trim().length === 0) {
+      throw invalid('an RO-Crate needs a name and a description')
+    }
+    if (!URL.canParse(options.license.id) || options.license.name.trim().length === 0) {
+      throw invalid('an RO-Crate license needs an absolute IRI and a name')
+    }
+    return buildRoCrate(this.snapshot(options), options, this.nowMs())
+  }
+
+  exportBibTeX(scope: ExportScope = {}): string {
+    return formatBibTeX(this.snapshot(scope).sources)
+  }
+
+  exportCslJson(scope: ExportScope = {}): readonly CslItem[] {
+    return formatCslJson(this.snapshot(scope).sources)
+  }
+
+  private snapshot(scope: ExportScope): LedgerSnapshot {
+    this.assertOpen()
+    const claimsTable = this.domain.table('claims')
+    const claims = scope.claimIds === undefined
+      ? byId(this.listClaims())
+      : byId([...new Set(scope.claimIds)].map(claimId => requireClaim(claimsTable.get(claimId), claimId)))
+    const inScope = new Set<string>(claims.map(claim => claim.id))
+    const links = [...this.domain.table('claim_sources').entries()]
+      .map(([, link]) => link)
+      .filter(link => inScope.has(link.claimId))
+      .sort((a, b) => a.claimId.localeCompare(b.claimId) || a.sourceId.localeCompare(b.sourceId) || a.relation.localeCompare(b.relation))
+    const sourcesTable = this.domain.table('sources')
+    const sources = byId([...new Set(links.map(link => link.sourceId))].map((sourceId) => {
+      const source = sourcesTable.get(sourceId)
+      if (source === undefined) throw new EvidenceError('a stored link names a source that is missing from the ledger', 'EVIDENCE_SOURCE_NOT_FOUND', { sourceId })
+      return source
+    }))
+    const runsTable = this.domain.table('runs')
+    const runs = byId(sources.filter(source => source.kind === 'experiment-run').map((source) => {
+      const runId = RunId(source.locator)
+      return requireRun(runsTable.get(runId), runId)
+    }))
+    return { claims, links, sources, runs }
+  }
+
+  private requireCompleteRun(
+    claimId: ClaimId,
+    requested: readonly RequestedLink[],
+    readRun: (id: RunId) => RunRecord | undefined,
+  ): void {
+    const [first, ...others] = requested.filter(({ source, relation }) => source.kind === 'experiment-run' && relation === 'supports')
+    if (first === undefined) {
+      throw new EvidenceError('a result claim must cite a supporting experiment-run source', 'EVIDENCE_RUN_SOURCE_REQUIRED', { claimId })
+    }
+    const missingOf = ({ source }: RequestedLink): readonly RunTupleField[] => {
+      const runId = RunId(source.locator)
+      return missingRunFields(requireRun(readRun(runId), runId))
+    }
+    const missingFields = missingOf(first)
+    if (missingFields.length === 0 || others.some(link => missingOf(link).length === 0)) return
+    throw new EvidenceError(`run lacks required tuple fields: ${missingFields.join(', ')}`, 'EVIDENCE_RUN_TUPLE_INCOMPLETE', {
+      claimId,
+      sourceId: first.source.id,
+      runId: RunId(first.source.locator),
+      missingFields,
+    })
+  }
+
+  private validateSourceFields(input: SourceInput): void {
+    if (input.excerpt !== undefined && (input.excerpt.length === 0 || input.excerpt.length > this.limits.maxExcerptChars)) {
+      throw invalid(`excerpt must hold 1 to ${this.limits.maxExcerptChars} characters`)
+    }
+    if (input.page !== undefined && (!Number.isInteger(input.page) || input.page < 1)) throw invalid('page must be a positive integer')
+    if (input.section !== undefined && input.section.trim().length === 0) throw invalid('section must not be blank')
+    if (input.figure !== undefined && input.figure.trim().length === 0) throw invalid('figure must not be blank')
+    if (input.retrievedAt !== undefined && (!Number.isInteger(input.retrievedAt) || input.retrievedAt < 0)) {
+      throw invalid('retrievedAt must be a non-negative epoch millisecond count')
+    }
+  }
+
+  private validateRunFields(input: RunInput): void {
+    if (input.commit !== undefined && !COMMIT_PATTERN.test(input.commit)) throw invalid('commit must be a 40 or 64 digit lowercase hexadecimal object id')
+    if (input.imageDigest !== undefined && !IMAGE_DIGEST_PATTERN.test(input.imageDigest)) throw invalid('imageDigest must be sha256:<64 lowercase hexadecimal digits>')
+    for (const field of ['patchHash', 'lockfileHash', 'datasetHash', 'metricsHash'] as const) {
+      const value = input[field]
+      if (value !== undefined && !RUN_HASH_PATTERN.test(value)) throw invalid(`${field} must be 64 lowercase hexadecimal digits`)
+    }
+    for (const field of ['seed', 'command'] as const) {
+      const value = input[field]
+      if (value !== undefined && value.trim().length === 0) throw invalid(`${field} must not be blank`)
+    }
+    for (const field of ['startedAt', 'endedAt'] as const) {
+      const value = input[field]
+      if (value !== undefined && (!Number.isInteger(value) || value < 0)) throw invalid(`${field} must be a non-negative epoch millisecond count`)
+    }
+    if (input.startedAt !== undefined && input.endedAt !== undefined && input.endedAt < input.startedAt) {
+      throw invalid('endedAt must not precede startedAt')
+    }
+  }
+
+  private nowMs(): number {
+    return this.clock.now().getTime()
+  }
+
+  private assertOpen(): void {
+    if (this.closed) throw new EvidenceError('the evidence service is closed', 'EVIDENCE_CLOSED')
+  }
+
+  private async guard<T>(operation: () => Promise<T>): Promise<T> {
+    this.assertOpen()
+    return await operation()
+  }
+}

@@ -2476,6 +2476,113 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'evidence',
+    summary: 'The `ctx.evidence` claim ledger.',
+    description: 'The `ctx.evidence` claim ledger.',
+    methods: [
+      {
+        signature: 'addSource(input: SourceInput): Promise<SourceRecord>',
+        description: 'Record a source, or return the stored one with the same content address.',
+        parameters: [{ name: 'input', description: 'source fields.' }],
+        returns: 'the stored source.',
+        throws: ['EvidenceError `EVIDENCE_INPUT_INVALID` for malformed fields, `EVIDENCE_RUN_NOT_FOUND` when an `experiment-run` locator names no run, or `EVIDENCE_CLOSED`.'],
+      },
+      {
+        signature: 'recordRun(input: RunInput): Promise<RunRecord>',
+        description: 'Record a run with the tuple fields known so far.',
+        parameters: [{ name: 'input', description: 'tuple fields; any may be absent.' }],
+        returns: 'the stored run with its minted id.',
+        throws: ['EvidenceError `EVIDENCE_INPUT_INVALID` or `EVIDENCE_CLOSED`.'],
+      },
+      {
+        signature: 'updateRun(id: RunId, input: RunInput): Promise<RunRecord>',
+        description: 'Fill tuple fields that a run does not hold yet.',
+        parameters: [{ name: 'id', description: 'run to extend.' }, { name: 'input', description: 'fields to set; a field already holding a different value is refused.' }],
+        returns: 'the stored run.',
+        throws: ['EvidenceError `EVIDENCE_RUN_NOT_FOUND`, `EVIDENCE_RUN_FIELD_SET`, `EVIDENCE_INPUT_INVALID`, or `EVIDENCE_CLOSED`.'],
+      },
+      {
+        signature: 'addClaim(input: ClaimInput): Promise<ClaimRecord>',
+        description: 'Record a claim with its sources, or return the stored claim with the same kind and text after adding the new links. Everything commits in one transaction.',
+        parameters: [{ name: 'input', description: 'claim fields and cited sources.' }],
+        returns: 'the stored claim.',
+        throws: ['EvidenceError `EVIDENCE_RUN_SOURCE_REQUIRED` when a `result` claim cites no supporting run source, `EVIDENCE_RUN_TUPLE_INCOMPLETE` when each cited run lacks tuple fields, `EVIDENCE_SOURCE_NOT_FOUND`, `EVIDENCE_INPUT_INVALID`, or `EVIDENCE_CLOSED`.'],
+      },
+      {
+        signature: 'linkSource(claimId: ClaimId, sourceId: SourceId, relation?: LinkRelation): Promise<ClaimSourceRecord>',
+        description: 'Link a source to a claim; repeating a link changes nothing.',
+        parameters: [{ name: 'claimId', description: 'claim to extend.' }, { name: 'sourceId', description: 'source to cite.' }, { name: 'relation', description: 'defaults to `supports`.' }],
+        returns: 'the stored link.',
+        throws: ['EvidenceError `EVIDENCE_CLAIM_NOT_FOUND`, `EVIDENCE_SOURCE_NOT_FOUND`, or `EVIDENCE_CLOSED`.'],
+      },
+      {
+        signature: 'setStatus(claimId: ClaimId, status: ClaimStatus, update?: StatusUpdate): Promise<ClaimRecord>',
+        description: 'Change a claim\'s status, for example to `contradicted` or `retracted`.',
+        parameters: [{ name: 'claimId', description: 'claim to update.' }, { name: 'status', description: 'new status.' }, { name: 'update', description: 'verifier and confidence recorded with the change.' }],
+        returns: 'the stored claim.',
+        throws: ['EvidenceError `EVIDENCE_CLAIM_NOT_FOUND`, `EVIDENCE_INPUT_INVALID`, or `EVIDENCE_CLOSED`.'],
+      },
+      {
+        signature: 'getClaim(id: ClaimId): ClaimRecord | undefined',
+        description: 'Read one claim.',
+        parameters: [{ name: 'id', description: 'claim id.' }],
+        returns: 'the claim, or `undefined` when absent.',
+      },
+      {
+        signature: 'getSource(id: SourceId): SourceRecord | undefined',
+        description: 'Read one source.',
+        parameters: [{ name: 'id', description: 'source id.' }],
+        returns: 'the source, or `undefined` when absent.',
+      },
+      {
+        signature: 'getRun(id: RunId): RunRecord | undefined',
+        description: 'Read one run.',
+        parameters: [{ name: 'id', description: 'run id.' }],
+        returns: 'the run, or `undefined` when absent.',
+      },
+      {
+        signature: 'listClaims(filter?: ClaimFilter): readonly ClaimRecord[]',
+        description: 'List claims in creation order.',
+        parameters: [{ name: 'filter', description: 'optional kind, status, and Session filter.' }],
+        returns: 'matching claims.',
+      },
+      {
+        signature: 'linksOf(claimId: ClaimId): readonly ClaimSourceRecord[]',
+        description: 'List the links of one claim.',
+        parameters: [{ name: 'claimId', description: 'claim id.' }],
+        returns: 'the claim\'s links in recording order.',
+      },
+      {
+        signature: 'exportProvJsonLd(scope?: ExportScope): ProvJsonLdDocument',
+        description: 'Export claims, sources, and runs as PROV-O JSON-LD.',
+        parameters: [{ name: 'scope', description: 'optional claim subset.' }],
+        returns: 'a JSON-LD document that carries its own context.',
+        throws: ['EvidenceError `EVIDENCE_CLAIM_NOT_FOUND` when a scoped claim is absent.'],
+      },
+      {
+        signature: 'exportRoCrate(options: RoCrateOptions): RoCrateDocument',
+        description: 'Export claims, sources, and runs as an RO-Crate 1.2 metadata document.',
+        parameters: [{ name: 'options', description: 'crate name, description, license, and optional claim subset.' }],
+        returns: 'the `ro-crate-metadata.json` content, dated by the service clock.',
+        throws: ['EvidenceError `EVIDENCE_CLAIM_NOT_FOUND` or `EVIDENCE_INPUT_INVALID`.'],
+      },
+      {
+        signature: 'exportBibTeX(scope?: ExportScope): string',
+        description: 'Export bibliographic sources (`doi`, `arxiv`, `url`, `dataset`) as BibTeX.',
+        parameters: [{ name: 'scope', description: 'optional claim subset.' }],
+        returns: 'BibTeX text, one entry per source, in source id order.',
+        throws: ['EvidenceError `EVIDENCE_CLAIM_NOT_FOUND` when a scoped claim is absent.'],
+      },
+      {
+        signature: 'exportCslJson(scope?: ExportScope): readonly CslItem[]',
+        description: 'Export bibliographic sources as CSL JSON items.',
+        parameters: [{ name: 'scope', description: 'optional claim subset.' }],
+        returns: 'CSL JSON items, one per source, in source id order.',
+        throws: ['EvidenceError `EVIDENCE_CLAIM_NOT_FOUND` when a scoped claim is absent.'],
+      },
+    ],
+  },
+  {
     key: 'feedController',
     summary: 'Serve the catalog and coalesce bounded reads of the same public stream.',
     description: 'Serve the catalog and coalesce bounded reads of the same public stream.',
@@ -13169,6 +13276,38 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type CitationRecord = z.infer<typeof citationRecord>;',
   },
   {
+    name: 'ClaimFilter',
+    declaration: 'export interface ClaimFilter {\n    readonly kind?: ClaimKind | undefined;\n    readonly status?: ClaimStatus | undefined;\n    readonly session?: SessionId | undefined;\n}',
+  },
+  {
+    name: 'ClaimId',
+    declaration: 'export type ClaimId = Branded<\'ClaimId\'>;',
+  },
+  {
+    name: 'ClaimInput',
+    declaration: 'export interface ClaimInput {\n    readonly text: string;\n    readonly kind: ClaimKind;\n    readonly confidence: number;\n    readonly createdBy: EvidenceActor;\n    readonly session: SessionId;\n    readonly seq: number;\n    readonly status?: ClaimStatus | undefined;\n    readonly verifier?: string | undefined;\n    readonly sources?: readonly ClaimSourceInput[] | undefined;\n}',
+  },
+  {
+    name: 'ClaimKind',
+    declaration: 'export type ClaimKind = (typeof CLAIM_KINDS)[number];',
+  },
+  {
+    name: 'ClaimRecord',
+    declaration: 'export interface ClaimRecord {\n    readonly id: ClaimId;\n    readonly text: string;\n    readonly kind: ClaimKind;\n    readonly status: ClaimStatus;\n    readonly verifier?: string | undefined;\n    readonly confidence: number;\n    readonly createdBy: EvidenceActor;\n    readonly session: SessionId;\n    readonly seq: number;\n    readonly createdAt: number;\n}',
+  },
+  {
+    name: 'ClaimSourceInput',
+    declaration: 'export interface ClaimSourceInput {\n    readonly sourceId: SourceId;\n    readonly relation?: LinkRelation | undefined;\n}',
+  },
+  {
+    name: 'ClaimSourceRecord',
+    declaration: 'export interface ClaimSourceRecord {\n    readonly claimId: ClaimId;\n    readonly sourceId: SourceId;\n    readonly relation: LinkRelation;\n    readonly linkedAt: number;\n}',
+  },
+  {
+    name: 'ClaimStatus',
+    declaration: 'export type ClaimStatus = (typeof CLAIM_STATUSES)[number];',
+  },
+  {
     name: 'ClassifierCall',
     declaration: 'export interface ClassifierCall {\n    readonly toolName: string;\n    readonly input: unknown;\n    readonly writeRoots: readonly string[];\n    readonly residentId: ResidentId;\n    readonly tool?: Readonly<ToolDefinition> | undefined;\n}',
   },
@@ -13389,6 +13528,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ContentBlockType = keyof ContentBlockMap;',
   },
   {
+    name: 'ContentHash',
+    declaration: 'export type ContentHash = Branded<\'ContentHash\'>;',
+  },
+  {
     name: 'ContextFormed',
     declaration: 'export type ContextFormed = {\n    readonly form?: never;\n} | {\n    readonly form: \'instructions\';\n} | {\n    readonly form: \'catalog\';\n} | {\n    readonly form: \'snapshot\';\n    readonly sections: readonly ContextSnapshotSection[];\n} | {\n    readonly form: \'notice\';\n    readonly summary: string;\n} | {\n    readonly form: \'relay\';\n} | {\n    readonly form: \'recall\';\n};',
   },
@@ -13595,6 +13738,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'CronWindow',
     declaration: 'export interface CronWindow {\n    readonly cron: string;\n    readonly durationMinutes: number;\n    readonly timeZone?: string | undefined;\n}',
+  },
+  {
+    name: 'CslItem',
+    declaration: 'export interface CslItem {\n    readonly [key: string]: string | {\n        readonly \'date-parts\': readonly (readonly number[])[];\n    };\n}',
   },
   {
     name: 'CursorRecord',
@@ -14373,6 +14520,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type EventTrust = \'verified\' | \'internal\' | \'untrusted\';',
   },
   {
+    name: 'EvidenceActor',
+    declaration: 'export interface EvidenceActor {\n    readonly kind: \'human\' | \'resident\' | \'session\' | \'system\';\n    readonly id: string;\n}',
+  },
+  {
     name: 'ExecutionSession',
     declaration: 'export type ExecutionSession = z.infer<typeof ownership>;',
   },
@@ -14383,6 +14534,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ExecutionSessions',
     declaration: 'export class ExecutionSessions extends DisposableOwner {\n    constructor(private readonly ctx: Context);\n    async isCoordinator(id: string): Promise<boolean>;\n    coordinator(request: Pick<ExecutionSessionRequest, \'actorId\' | \'projectId\' | \'taskId\' | \'cwd\' | \'label\'>): Promise<Agent>;\n    planner(projectId: string, actorId: string, plannerId: string): Promise<Agent>;\n    async planningAssignment(where: {\n        sessionId: string;\n    } | {\n        projectId: string;\n        actorId: string;\n    }): Promise<z.infer<typeof anchor> | undefined>;\n    async restore(sessionId: string): Promise<Agent>;\n    async continue(sessionId: string, message: UserMessage, prepare?: ExecutionSessionRequest[\'prepare\']): Promise<void>;\n    launch(request: ExecutionSessionRequest): Promise<string>;\n    async legacyExecution(sessionId: string, seqFrom: number): Promise<boolean>;\n    async list(actorId: string): Promise<ExecutionSession[]>;\n}',
+  },
+  {
+    name: 'ExportScope',
+    declaration: 'export interface ExportScope {\n    readonly claimIds?: readonly ClaimId[] | undefined;\n}',
   },
   {
     name: 'ExternalAction',
@@ -15137,6 +15292,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface JobView {\n    readonly id: JobId;\n    readonly kind: string;\n    readonly label: string;\n    readonly owner?: SessionId;\n    readonly outputLimitBytes?: number;\n    readonly status: JobStatus;\n    readonly progress?: string;\n    readonly detail?: string;\n    readonly startedAt: number;\n    readonly finishedAt?: number;\n    readonly output: {\n        readonly total: number;\n        readonly earliest: number;\n        readonly spillPaths?: readonly string[];\n    };\n}',
   },
   {
+    name: 'JsonLdNode',
+    declaration: 'export interface JsonLdNode {\n    readonly [key: string]: JsonLdValue;\n}',
+  },
+  {
+    name: 'JsonLdValue',
+    declaration: 'export type JsonLdValue = string | number | boolean | null | readonly JsonLdValue[] | JsonLdNode;',
+  },
+  {
     name: 'JsonSchemaNode',
     declaration: 'export interface JsonSchemaNode {\n    type?: JsonSchemaType;\n    oneOf?: JsonSchemaNode[];\n    properties?: Record<string, JsonSchemaNode>;\n    required?: string[];\n    additionalProperties?: boolean;\n    items?: JsonSchemaNode;\n    enum?: JsonSchemaScalar[];\n    const?: JsonSchemaScalar;\n    description?: string;\n    title?: string;\n    default?: JsonValue;\n    examples?: JsonValue;\n}',
   },
@@ -15259,6 +15422,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'LinkedProjectId',
     declaration: 'export type LinkedProjectId = Branded<\'LinkedProjectId\'>;',
+  },
+  {
+    name: 'LinkRelation',
+    declaration: 'export type LinkRelation = (typeof LINK_RELATIONS)[number];',
   },
   {
     name: 'ListAllowancesRequest',
@@ -16729,6 +16896,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ProvisionRequest {\n    readonly name: string;\n    readonly charter: CharterDraft;\n    readonly id?: ResidentId | undefined;\n    readonly fence?: OffboardingFenceOwner | undefined;\n}',
   },
   {
+    name: 'ProvJsonLdDocument',
+    declaration: 'export interface ProvJsonLdDocument extends JsonLdNode {\n    readonly \'@context\': JsonLdNode;\n    readonly \'@graph\': readonly JsonLdNode[];\n}',
+  },
+  {
     name: 'PrunedEntry',
     declaration: 'export interface PrunedEntry {\n    readonly originalSeq: SessionSeq;\n    readonly replacementSeq: SessionSeq;\n    readonly callId: ToolCallId;\n    readonly charsBefore: number;\n    readonly charsAfter: number;\n}',
   },
@@ -17237,6 +17408,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type RevokedKind = \'credential-grants\' | \'scopes\' | \'roles\' | \'budget\' | \'duties\' | \'objectives\' | \'schedules\' | \'automations\' | \'chat\' | \'allowances\';',
   },
   {
+    name: 'RoCrateDocument',
+    declaration: 'export interface RoCrateDocument extends JsonLdNode {\n    readonly \'@context\': string;\n    readonly \'@graph\': readonly JsonLdNode[];\n}',
+  },
+  {
+    name: 'RoCrateOptions',
+    declaration: 'export interface RoCrateOptions extends ExportScope {\n    readonly name: string;\n    readonly description: string;\n    readonly license: {\n        readonly id: string;\n        readonly name: string;\n    };\n}',
+  },
+  {
     name: 'Role',
     declaration: 'export interface Role {\n    readonly id: RoleId;\n    readonly circleId: CircleId;\n    readonly spaceId?: string | undefined;\n    readonly name: string;\n    readonly purpose: string;\n    readonly accountabilities: readonly string[];\n    readonly templateRef?: string | undefined;\n    readonly deletedAt?: number | undefined;\n}',
   },
@@ -17267,6 +17446,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'RunExecutionResource',
     declaration: 'export type RunExecutionResource = z.infer<typeof runExecutionResource>;',
+  },
+  {
+    name: 'RunId',
+    declaration: 'export type RunId = Branded<\'RunId\'>;',
+  },
+  {
+    name: 'RunInput',
+    declaration: 'export type RunInput = Omit<RunRecord, \'id\'>;',
   },
   {
     name: 'RunnerFailureRule',
@@ -18365,6 +18552,22 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SourceHealth {\n    readonly id: string;\n    readonly enabled: boolean;\n    readonly state: CaptureState;\n    readonly observations: number | null;\n    readonly lastSuccessMs: string | null;\n    readonly error: string | null;\n    readonly syncPending?: boolean;\n    readonly mediaDownloads?: QQDownloadHealth | undefined;\n}',
   },
   {
+    name: 'SourceId',
+    declaration: 'export type SourceId = Branded<\'SourceId\'>;',
+  },
+  {
+    name: 'SourceInput',
+    declaration: 'export interface SourceInput {\n    readonly kind: SourceKind;\n    readonly locator: string;\n    readonly contentHash: ContentHash;\n    readonly retrievedAt?: number | undefined;\n    readonly excerpt?: string | undefined;\n    readonly page?: number | undefined;\n    readonly section?: string | undefined;\n    readonly figure?: string | undefined;\n}',
+  },
+  {
+    name: 'SourceKind',
+    declaration: 'export type SourceKind = (typeof SOURCE_KINDS)[number];',
+  },
+  {
+    name: 'SourceRecord',
+    declaration: 'export interface SourceRecord {\n    readonly id: SourceId;\n    readonly kind: SourceKind;\n    readonly locator: string;\n    readonly contentHash: ContentHash;\n    readonly retrievedAt: number;\n    readonly excerpt?: string | undefined;\n    readonly page?: number | undefined;\n    readonly section?: string | undefined;\n    readonly figure?: string | undefined;\n}',
+  },
+  {
     name: 'SpaceAccessDecisionRequest',
     declaration: 'export interface SpaceAccessDecisionRequest {\n    readonly requestId: string;\n    readonly actorId: string;\n    readonly decision: \'approved\' | \'denied\';\n    readonly level?: \'read\' | \'comment\' | \'write\';\n}',
   },
@@ -18843,6 +19046,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'StageStatus',
     declaration: 'export type StageStatus = \'pass\' | \'skip\' | \'drop\' | \'defer\' | \'coalesce\';',
+  },
+  {
+    name: 'StatusUpdate',
+    declaration: 'export interface StatusUpdate {\n    readonly verifier?: string | undefined;\n    readonly confidence?: number | undefined;\n}',
   },
   {
     name: 'StopAttemptRequest',

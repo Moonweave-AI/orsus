@@ -1,0 +1,632 @@
+{
+  "@context": "https://w3id.org/ro/crate/1.2/context",
+  "@graph": [
+    {
+      "@id": "ro-crate-metadata.json",
+      "@type": "CreativeWork",
+      "about": {
+        "@id": "./"
+      },
+      "conformsTo": {
+        "@id": "https://w3id.org/ro/crate/1.2"
+      }
+    },
+    {
+      "@id": "./",
+      "@type": "Dataset",
+      "name": "Benchmark evidence",
+      "description": "Claims and sources recorded while reproducing the benchmark.",
+      "datePublished": "2023-11-14T22:17:20.000Z",
+      "license": {
+        "@id": "https://creativecommons.org/licenses/by/4.0/"
+      },
+      "mentions": [
+        {
+          "@id": "#claim-40cdf4e4b4bf33f4a0bf98ec654954c70481c4f4421adbbf344d7a2835028d03"
+        },
+        {
+          "@id": "#claim-82bd4dff80b3ae6478ec9f8590a59fbbfbc6ee68f6c1bfa52e20f87c14b555a3"
+        },
+        {
+          "@id": "#claim-c164aa58eeb628135a43332b02cd9768e032c088b4f0c13c2a63f4f972ba49f0"
+        },
+        {
+          "@id": "#claim-c94ce54c0ae65d1dc17e384800e758528b34140094452154573b3bf1b2c0cae4"
+        },
+        {
+          "@id": "#run-1"
+        }
+      ]
+    },
+    {
+      "@id": "#agent-human-owner",
+      "@type": "Person",
+      "name": "human:owner"
+    },
+    {
+      "@id": "#agent-resident-researcher-1",
+      "@type": "SoftwareApplication",
+      "name": "resident:researcher-1"
+    },
+    {
+      "@id": "#agent-session-session-evidence-1",
+      "@type": "SoftwareApplication",
+      "name": "session:session-evidence-1"
+    },
+    {
+      "@id": "#claim-40cdf4e4b4bf33f4a0bf98ec654954c70481c4f4421adbbf344d7a2835028d03",
+      "@type": "CreativeWork",
+      "additionalType": "urn:cantilune:evidence#Claim",
+      "name": "Our run reaches 90.8% accuracy.",
+      "dateCreated": "2023-11-14T22:16:20.000Z",
+      "creator": {
+        "@id": "#agent-session-session-evidence-1"
+      },
+      "citation": [
+        {
+          "@id": "#source-032c6459797ea49234bff1a9edbc6db44ed45d926c29c0379d132a2d82274f27"
+        },
+        {
+          "@id": "#source-be5f8d4743244a766181a6b7a91b50102646ebca01513916d59aa6c93e93dbbe"
+        }
+      ],
+      "additionalProperty": [
+        {
+          "@id": "#claim-40cdf4e4b4bf33f4a0bf98ec654954c70481c4f4421adbbf344d7a2835028d03-claimKind"
+        },
+        {
+          "@id": "#claim-40cdf4e4b4bf33f4a0bf98ec654954c70481c4f4421adbbf344d7a2835028d03-status"
+        },
+        {
+          "@id": "#claim-40cdf4e4b4bf33f4a0bf98ec654954c70481c4f4421adbbf344d7a2835028d03-confidence"
+        },
+        {
+          "@id": "#claim-40cdf4e4b4bf33f4a0bf98ec654954c70481c4f4421adbbf344d7a2835028d03-session"
+        },
+        {
+          "@id": "#claim-40cdf4e4b4bf33f4a0bf98ec654954c70481c4f4421adbbf344d7a2835028d03-seq"
+        }
+      ]
+    },
+    {
+      "@id": "#claim-40cdf4e4b4bf33f4a0bf98ec654954c70481c4f4421adbbf344d7a2835028d03-claimKind",
+      "@type": "PropertyValue",
+      "name": "claimKind",
+      "value": "result"
+    },
+    {
+      "@id": "#claim-40cdf4e4b4bf33f4a0bf98ec654954c70481c4f4421adbbf344d7a2835028d03-confidence",
+      "@type": "PropertyValue",
+      "name": "confidence",
+      "value": 0.95
+    },
+    {
+      "@id": "#claim-40cdf4e4b4bf33f4a0bf98ec654954c70481c4f4421adbbf344d7a2835028d03-seq",
+      "@type": "PropertyValue",
+      "name": "seq",
+      "value": 12
+    },
+    {
+      "@id": "#claim-40cdf4e4b4bf33f4a0bf98ec654954c70481c4f4421adbbf344d7a2835028d03-session",
+      "@type": "PropertyValue",
+      "name": "session",
+      "value": "session-evidence-1"
+    },
+    {
+      "@id": "#claim-40cdf4e4b4bf33f4a0bf98ec654954c70481c4f4421adbbf344d7a2835028d03-status",
+      "@type": "PropertyValue",
+      "name": "status",
+      "value": "unverified"
+    },
+    {
+      "@id": "#claim-82bd4dff80b3ae6478ec9f8590a59fbbfbc6ee68f6c1bfa52e20f87c14b555a3",
+      "@type": "CreativeWork",
+      "additionalType": "urn:cantilune:evidence#Claim",
+      "name": "Learning rate 3e-4 is optimal.",
+      "dateCreated": "2023-11-14T22:17:20.000Z",
+      "creator": {
+        "@id": "#agent-resident-researcher-1"
+      },
+      "citation": [],
+      "additionalProperty": [
+        {
+          "@id": "#claim-82bd4dff80b3ae6478ec9f8590a59fbbfbc6ee68f6c1bfa52e20f87c14b555a3-claimKind"
+        },
+        {
+          "@id": "#claim-82bd4dff80b3ae6478ec9f8590a59fbbfbc6ee68f6c1bfa52e20f87c14b555a3-status"
+        },
+        {
+          "@id": "#claim-82bd4dff80b3ae6478ec9f8590a59fbbfbc6ee68f6c1bfa52e20f87c14b555a3-confidence"
+        },
+        {
+          "@id": "#claim-82bd4dff80b3ae6478ec9f8590a59fbbfbc6ee68f6c1bfa52e20f87c14b555a3-session"
+        },
+        {
+          "@id": "#claim-82bd4dff80b3ae6478ec9f8590a59fbbfbc6ee68f6c1bfa52e20f87c14b555a3-seq"
+        },
+        {
+          "@id": "#claim-82bd4dff80b3ae6478ec9f8590a59fbbfbc6ee68f6c1bfa52e20f87c14b555a3-verifier"
+        }
+      ]
+    },
+    {
+      "@id": "#claim-82bd4dff80b3ae6478ec9f8590a59fbbfbc6ee68f6c1bfa52e20f87c14b555a3-claimKind",
+      "@type": "PropertyValue",
+      "name": "claimKind",
+      "value": "hypothesis"
+    },
+    {
+      "@id": "#claim-82bd4dff80b3ae6478ec9f8590a59fbbfbc6ee68f6c1bfa52e20f87c14b555a3-confidence",
+      "@type": "PropertyValue",
+      "name": "confidence",
+      "value": 0.3
+    },
+    {
+      "@id": "#claim-82bd4dff80b3ae6478ec9f8590a59fbbfbc6ee68f6c1bfa52e20f87c14b555a3-seq",
+      "@type": "PropertyValue",
+      "name": "seq",
+      "value": 7
+    },
+    {
+      "@id": "#claim-82bd4dff80b3ae6478ec9f8590a59fbbfbc6ee68f6c1bfa52e20f87c14b555a3-session",
+      "@type": "PropertyValue",
+      "name": "session",
+      "value": "session-evidence-1"
+    },
+    {
+      "@id": "#claim-82bd4dff80b3ae6478ec9f8590a59fbbfbc6ee68f6c1bfa52e20f87c14b555a3-status",
+      "@type": "PropertyValue",
+      "name": "status",
+      "value": "retracted"
+    },
+    {
+      "@id": "#claim-82bd4dff80b3ae6478ec9f8590a59fbbfbc6ee68f6c1bfa52e20f87c14b555a3-verifier",
+      "@type": "PropertyValue",
+      "name": "verifier",
+      "value": "owner-review"
+    },
+    {
+      "@id": "#claim-c164aa58eeb628135a43332b02cd9768e032c088b4f0c13c2a63f4f972ba49f0",
+      "@type": "CreativeWork",
+      "additionalType": "urn:cantilune:evidence#Claim",
+      "name": "Adam reaches 91.2% top-1 accuracy on the benchmark.",
+      "dateCreated": "2023-11-14T22:14:20.000Z",
+      "creator": {
+        "@id": "#agent-resident-researcher-1"
+      },
+      "citation": [
+        {
+          "@id": "#source-0cd4700ed1cea2f24e40c2f18577793c1294711254e897ce5fe2b5a23531b194"
+        },
+        {
+          "@id": "#source-befc30efc36210df2fea47f071768107e6a8ff9614b956ab6a699e6327de966b"
+        }
+      ],
+      "additionalProperty": [
+        {
+          "@id": "#claim-c164aa58eeb628135a43332b02cd9768e032c088b4f0c13c2a63f4f972ba49f0-claimKind"
+        },
+        {
+          "@id": "#claim-c164aa58eeb628135a43332b02cd9768e032c088b4f0c13c2a63f4f972ba49f0-status"
+        },
+        {
+          "@id": "#claim-c164aa58eeb628135a43332b02cd9768e032c088b4f0c13c2a63f4f972ba49f0-confidence"
+        },
+        {
+          "@id": "#claim-c164aa58eeb628135a43332b02cd9768e032c088b4f0c13c2a63f4f972ba49f0-session"
+        },
+        {
+          "@id": "#claim-c164aa58eeb628135a43332b02cd9768e032c088b4f0c13c2a63f4f972ba49f0-seq"
+        },
+        {
+          "@id": "#claim-c164aa58eeb628135a43332b02cd9768e032c088b4f0c13c2a63f4f972ba49f0-verifier"
+        }
+      ]
+    },
+    {
+      "@id": "#claim-c164aa58eeb628135a43332b02cd9768e032c088b4f0c13c2a63f4f972ba49f0-claimKind",
+      "@type": "PropertyValue",
+      "name": "claimKind",
+      "value": "citation"
+    },
+    {
+      "@id": "#claim-c164aa58eeb628135a43332b02cd9768e032c088b4f0c13c2a63f4f972ba49f0-confidence",
+      "@type": "PropertyValue",
+      "name": "confidence",
+      "value": 0.9
+    },
+    {
+      "@id": "#claim-c164aa58eeb628135a43332b02cd9768e032c088b4f0c13c2a63f4f972ba49f0-seq",
+      "@type": "PropertyValue",
+      "name": "seq",
+      "value": 7
+    },
+    {
+      "@id": "#claim-c164aa58eeb628135a43332b02cd9768e032c088b4f0c13c2a63f4f972ba49f0-session",
+      "@type": "PropertyValue",
+      "name": "session",
+      "value": "session-evidence-1"
+    },
+    {
+      "@id": "#claim-c164aa58eeb628135a43332b02cd9768e032c088b4f0c13c2a63f4f972ba49f0-status",
+      "@type": "PropertyValue",
+      "name": "status",
+      "value": "supported"
+    },
+    {
+      "@id": "#claim-c164aa58eeb628135a43332b02cd9768e032c088b4f0c13c2a63f4f972ba49f0-verifier",
+      "@type": "PropertyValue",
+      "name": "verifier",
+      "value": "excerpt-check"
+    },
+    {
+      "@id": "#claim-c94ce54c0ae65d1dc17e384800e758528b34140094452154573b3bf1b2c0cae4",
+      "@type": "CreativeWork",
+      "additionalType": "urn:cantilune:evidence#Claim",
+      "name": "The benchmark has 10,000 test items.",
+      "dateCreated": "2023-11-14T22:15:20.000Z",
+      "creator": {
+        "@id": "#agent-human-owner"
+      },
+      "citation": [
+        {
+          "@id": "#source-0deb4371b9a9d4dc351c8eb5d9c557f94cccb62ead2e95ea7b8ff5a43487807c"
+        },
+        {
+          "@id": "#source-ec8689cdf758f10ac3e57b9f3f623a2a096b0981e50b5651abaf0130b9591199"
+        }
+      ],
+      "additionalProperty": [
+        {
+          "@id": "#claim-c94ce54c0ae65d1dc17e384800e758528b34140094452154573b3bf1b2c0cae4-claimKind"
+        },
+        {
+          "@id": "#claim-c94ce54c0ae65d1dc17e384800e758528b34140094452154573b3bf1b2c0cae4-status"
+        },
+        {
+          "@id": "#claim-c94ce54c0ae65d1dc17e384800e758528b34140094452154573b3bf1b2c0cae4-confidence"
+        },
+        {
+          "@id": "#claim-c94ce54c0ae65d1dc17e384800e758528b34140094452154573b3bf1b2c0cae4-session"
+        },
+        {
+          "@id": "#claim-c94ce54c0ae65d1dc17e384800e758528b34140094452154573b3bf1b2c0cae4-seq"
+        },
+        {
+          "@id": "#claim-c94ce54c0ae65d1dc17e384800e758528b34140094452154573b3bf1b2c0cae4-contradictedBy"
+        }
+      ]
+    },
+    {
+      "@id": "#claim-c94ce54c0ae65d1dc17e384800e758528b34140094452154573b3bf1b2c0cae4-claimKind",
+      "@type": "PropertyValue",
+      "name": "claimKind",
+      "value": "number"
+    },
+    {
+      "@id": "#claim-c94ce54c0ae65d1dc17e384800e758528b34140094452154573b3bf1b2c0cae4-confidence",
+      "@type": "PropertyValue",
+      "name": "confidence",
+      "value": 0.4
+    },
+    {
+      "@id": "#claim-c94ce54c0ae65d1dc17e384800e758528b34140094452154573b3bf1b2c0cae4-contradictedBy",
+      "@type": "PropertyValue",
+      "name": "contradictedBy",
+      "value": {
+        "@id": "#source-15a29bf0caf005fd1946114c310a58d614e809b64425041eee9b72e07d6fde83"
+      }
+    },
+    {
+      "@id": "#claim-c94ce54c0ae65d1dc17e384800e758528b34140094452154573b3bf1b2c0cae4-seq",
+      "@type": "PropertyValue",
+      "name": "seq",
+      "value": 9
+    },
+    {
+      "@id": "#claim-c94ce54c0ae65d1dc17e384800e758528b34140094452154573b3bf1b2c0cae4-session",
+      "@type": "PropertyValue",
+      "name": "session",
+      "value": "session-evidence-1"
+    },
+    {
+      "@id": "#claim-c94ce54c0ae65d1dc17e384800e758528b34140094452154573b3bf1b2c0cae4-status",
+      "@type": "PropertyValue",
+      "name": "status",
+      "value": "contradicted"
+    },
+    {
+      "@id": "#run-1",
+      "@type": "CreateAction",
+      "name": "python train.py --seed 1234",
+      "startTime": "2023-11-14T22:13:20.000Z",
+      "endTime": "2023-11-14T22:14:20.000Z",
+      "additionalProperty": [
+        {
+          "@id": "#run-1-commit"
+        },
+        {
+          "@id": "#run-1-patchHash"
+        },
+        {
+          "@id": "#run-1-imageDigest"
+        },
+        {
+          "@id": "#run-1-lockfileHash"
+        },
+        {
+          "@id": "#run-1-seed"
+        },
+        {
+          "@id": "#run-1-command"
+        },
+        {
+          "@id": "#run-1-datasetHash"
+        },
+        {
+          "@id": "#run-1-metricsHash"
+        }
+      ]
+    },
+    {
+      "@id": "#run-1-command",
+      "@type": "PropertyValue",
+      "name": "command",
+      "value": "python train.py --seed 1234"
+    },
+    {
+      "@id": "#run-1-commit",
+      "@type": "PropertyValue",
+      "name": "commit",
+      "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "@id": "#run-1-datasetHash",
+      "@type": "PropertyValue",
+      "name": "datasetHash",
+      "value": "b277fd623676a525c29b9eb155afc8c9010681814ceafb2d7627f47b9a232576"
+    },
+    {
+      "@id": "#run-1-imageDigest",
+      "@type": "PropertyValue",
+      "name": "imageDigest",
+      "value": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    {
+      "@id": "#run-1-lockfileHash",
+      "@type": "PropertyValue",
+      "name": "lockfileHash",
+      "value": "d6f5483103ee386e1f3453bff6da949b7d95fe942218d3774a449e38bbd9317f"
+    },
+    {
+      "@id": "#run-1-metricsHash",
+      "@type": "PropertyValue",
+      "name": "metricsHash",
+      "value": "177a7ea3611fe6b138557deaf44941614b66c0ece1766308044c8b65c8ba2123"
+    },
+    {
+      "@id": "#run-1-patchHash",
+      "@type": "PropertyValue",
+      "name": "patchHash",
+      "value": "a4895eb44afc336fecbba6e520cd67e178dace0276655d102fceffa8e5f70570"
+    },
+    {
+      "@id": "#run-1-seed",
+      "@type": "PropertyValue",
+      "name": "seed",
+      "value": "1234"
+    },
+    {
+      "@id": "#source-032c6459797ea49234bff1a9edbc6db44ed45d926c29c0379d132a2d82274f27",
+      "name": "session-evidence-1#12",
+      "additionalProperty": [
+        {
+          "@id": "#source-032c6459797ea49234bff1a9edbc6db44ed45d926c29c0379d132a2d82274f27-sha256"
+        },
+        {
+          "@id": "#source-032c6459797ea49234bff1a9edbc6db44ed45d926c29c0379d132a2d82274f27-retrievedAt"
+        }
+      ],
+      "@type": "CreativeWork",
+      "identifier": "session-evidence-1#12"
+    },
+    {
+      "@id": "#source-032c6459797ea49234bff1a9edbc6db44ed45d926c29c0379d132a2d82274f27-retrievedAt",
+      "@type": "PropertyValue",
+      "name": "retrievedAt",
+      "value": "2023-11-14T22:23:20.000Z"
+    },
+    {
+      "@id": "#source-032c6459797ea49234bff1a9edbc6db44ed45d926c29c0379d132a2d82274f27-sha256",
+      "@type": "PropertyValue",
+      "name": "sha256",
+      "value": "b8e1f80bd70ae0784c7855a451731b745fddb67749d23f637be9082b75e9575b"
+    },
+    {
+      "@id": "#source-0cd4700ed1cea2f24e40c2f18577793c1294711254e897ce5fe2b5a23531b194",
+      "name": "10.1000/example.2024.1",
+      "additionalProperty": [
+        {
+          "@id": "#source-0cd4700ed1cea2f24e40c2f18577793c1294711254e897ce5fe2b5a23531b194-sha256"
+        },
+        {
+          "@id": "#source-0cd4700ed1cea2f24e40c2f18577793c1294711254e897ce5fe2b5a23531b194-retrievedAt"
+        },
+        {
+          "@id": "#source-0cd4700ed1cea2f24e40c2f18577793c1294711254e897ce5fe2b5a23531b194-section"
+        },
+        {
+          "@id": "#source-0cd4700ed1cea2f24e40c2f18577793c1294711254e897ce5fe2b5a23531b194-figure"
+        }
+      ],
+      "text": "Adam reaches 91.2% top-1 accuracy.",
+      "pagination": "7",
+      "@type": "ScholarlyArticle",
+      "identifier": "https://doi.org/10.1000/example.2024.1",
+      "url": "https://doi.org/10.1000/example.2024.1"
+    },
+    {
+      "@id": "#source-0cd4700ed1cea2f24e40c2f18577793c1294711254e897ce5fe2b5a23531b194-figure",
+      "@type": "PropertyValue",
+      "name": "figure",
+      "value": "Table 3"
+    },
+    {
+      "@id": "#source-0cd4700ed1cea2f24e40c2f18577793c1294711254e897ce5fe2b5a23531b194-retrievedAt",
+      "@type": "PropertyValue",
+      "name": "retrievedAt",
+      "value": "2023-11-14T22:15:00.000Z"
+    },
+    {
+      "@id": "#source-0cd4700ed1cea2f24e40c2f18577793c1294711254e897ce5fe2b5a23531b194-section",
+      "@type": "PropertyValue",
+      "name": "section",
+      "value": "4.2"
+    },
+    {
+      "@id": "#source-0cd4700ed1cea2f24e40c2f18577793c1294711254e897ce5fe2b5a23531b194-sha256",
+      "@type": "PropertyValue",
+      "name": "sha256",
+      "value": "cc19ad25eef37f441971eda5de429ad5bdbb5b6bcb45d20de22c48778fbc29a7"
+    },
+    {
+      "@id": "#source-0deb4371b9a9d4dc351c8eb5d9c557f94cccb62ead2e95ea7b8ff5a43487807c",
+      "name": "notes/results.csv",
+      "additionalProperty": [
+        {
+          "@id": "#source-0deb4371b9a9d4dc351c8eb5d9c557f94cccb62ead2e95ea7b8ff5a43487807c-sha256"
+        },
+        {
+          "@id": "#source-0deb4371b9a9d4dc351c8eb5d9c557f94cccb62ead2e95ea7b8ff5a43487807c-retrievedAt"
+        }
+      ],
+      "@type": "CreativeWork",
+      "identifier": "notes/results.csv"
+    },
+    {
+      "@id": "#source-0deb4371b9a9d4dc351c8eb5d9c557f94cccb62ead2e95ea7b8ff5a43487807c-retrievedAt",
+      "@type": "PropertyValue",
+      "name": "retrievedAt",
+      "value": "2023-11-14T22:21:40.000Z"
+    },
+    {
+      "@id": "#source-0deb4371b9a9d4dc351c8eb5d9c557f94cccb62ead2e95ea7b8ff5a43487807c-sha256",
+      "@type": "PropertyValue",
+      "name": "sha256",
+      "value": "3b9c358f36f0a31b6ad3e14f309c7cf198ac9246e8316f9ce543d5b19ac02b80"
+    },
+    {
+      "@id": "#source-15a29bf0caf005fd1946114c310a58d614e809b64425041eee9b72e07d6fde83",
+      "name": "https://example.org/blog/post?id=7&lang=en",
+      "additionalProperty": [
+        {
+          "@id": "#source-15a29bf0caf005fd1946114c310a58d614e809b64425041eee9b72e07d6fde83-sha256"
+        },
+        {
+          "@id": "#source-15a29bf0caf005fd1946114c310a58d614e809b64425041eee9b72e07d6fde83-retrievedAt"
+        }
+      ],
+      "@type": "WebPage",
+      "url": "https://example.org/blog/post?id=7&lang=en"
+    },
+    {
+      "@id": "#source-15a29bf0caf005fd1946114c310a58d614e809b64425041eee9b72e07d6fde83-retrievedAt",
+      "@type": "PropertyValue",
+      "name": "retrievedAt",
+      "value": "2023-11-14T22:18:20.000Z"
+    },
+    {
+      "@id": "#source-15a29bf0caf005fd1946114c310a58d614e809b64425041eee9b72e07d6fde83-sha256",
+      "@type": "PropertyValue",
+      "name": "sha256",
+      "value": "4b5e57f6eb2f42b9039b3d1e13929295f231749c510cbe341cd68036d9af97e2"
+    },
+    {
+      "@id": "#source-be5f8d4743244a766181a6b7a91b50102646ebca01513916d59aa6c93e93dbbe",
+      "name": "run-1",
+      "additionalProperty": [
+        {
+          "@id": "#source-be5f8d4743244a766181a6b7a91b50102646ebca01513916d59aa6c93e93dbbe-sha256"
+        },
+        {
+          "@id": "#source-be5f8d4743244a766181a6b7a91b50102646ebca01513916d59aa6c93e93dbbe-retrievedAt"
+        }
+      ],
+      "@type": "CreativeWork",
+      "identifier": "run-1",
+      "isBasedOn": {
+        "@id": "#run-1"
+      }
+    },
+    {
+      "@id": "#source-be5f8d4743244a766181a6b7a91b50102646ebca01513916d59aa6c93e93dbbe-retrievedAt",
+      "@type": "PropertyValue",
+      "name": "retrievedAt",
+      "value": "2023-11-14T22:25:00.000Z"
+    },
+    {
+      "@id": "#source-be5f8d4743244a766181a6b7a91b50102646ebca01513916d59aa6c93e93dbbe-sha256",
+      "@type": "PropertyValue",
+      "name": "sha256",
+      "value": "acba25512100f80b56fc3ccd14c65be55d94800cda77585c5f41a887e398f9be"
+    },
+    {
+      "@id": "#source-befc30efc36210df2fea47f071768107e6a8ff9614b956ab6a699e6327de966b",
+      "name": "2401.01234v2",
+      "additionalProperty": [
+        {
+          "@id": "#source-befc30efc36210df2fea47f071768107e6a8ff9614b956ab6a699e6327de966b-sha256"
+        },
+        {
+          "@id": "#source-befc30efc36210df2fea47f071768107e6a8ff9614b956ab6a699e6327de966b-retrievedAt"
+        }
+      ],
+      "@type": "ScholarlyArticle",
+      "identifier": "arXiv:2401.01234v2",
+      "url": "https://arxiv.org/abs/2401.01234v2"
+    },
+    {
+      "@id": "#source-befc30efc36210df2fea47f071768107e6a8ff9614b956ab6a699e6327de966b-retrievedAt",
+      "@type": "PropertyValue",
+      "name": "retrievedAt",
+      "value": "2023-11-14T22:16:40.000Z"
+    },
+    {
+      "@id": "#source-befc30efc36210df2fea47f071768107e6a8ff9614b956ab6a699e6327de966b-sha256",
+      "@type": "PropertyValue",
+      "name": "sha256",
+      "value": "93112796882f0bfb0b1e8964b572d37286cc993a9879abc672f1b3ec0c3cba8f"
+    },
+    {
+      "@id": "#source-ec8689cdf758f10ac3e57b9f3f623a2a096b0981e50b5651abaf0130b9591199",
+      "name": "hf://datasets/example/bench-v2",
+      "additionalProperty": [
+        {
+          "@id": "#source-ec8689cdf758f10ac3e57b9f3f623a2a096b0981e50b5651abaf0130b9591199-sha256"
+        },
+        {
+          "@id": "#source-ec8689cdf758f10ac3e57b9f3f623a2a096b0981e50b5651abaf0130b9591199-retrievedAt"
+        }
+      ],
+      "@type": "Dataset",
+      "identifier": "hf://datasets/example/bench-v2"
+    },
+    {
+      "@id": "#source-ec8689cdf758f10ac3e57b9f3f623a2a096b0981e50b5651abaf0130b9591199-retrievedAt",
+      "@type": "PropertyValue",
+      "name": "retrievedAt",
+      "value": "2023-11-14T22:20:00.000Z"
+    },
+    {
+      "@id": "#source-ec8689cdf758f10ac3e57b9f3f623a2a096b0981e50b5651abaf0130b9591199-sha256",
+      "@type": "PropertyValue",
+      "name": "sha256",
+      "value": "b277fd623676a525c29b9eb155afc8c9010681814ceafb2d7627f47b9a232576"
+    },
+    {
+      "@id": "https://creativecommons.org/licenses/by/4.0/",
+      "@type": "CreativeWork",
+      "name": "CC BY 4.0"
+    }
+  ]
+}
