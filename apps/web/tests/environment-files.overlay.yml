@@ -1,0 +1,4 @@
+# Adds the Session workbench, whose Files tab lists the workspace of the Agent's bound environment.
+- insert:
+    - id: client-ui-session-workbench
+      name: '@moonweaveai/dsh-experimental-client-ui-session-workbench'

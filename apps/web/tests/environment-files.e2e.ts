@@ -4,7 +4,6 @@
  * image with the helper at `/opt/cantilune/helper`; it skips otherwise. Every Engine object the test creates carries
  * the `cantilune.prefix=<prefix>` label and is removed before the test ends.
  */
-import { mkdirSync } from 'node:fs'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -18,13 +17,17 @@ import type * as DockerModule from '@moonweaveai/dsh-experimental-environment-do
 import type * as RemoteHelperModule from '@moonweaveai/dsh-remote-helper'
 import { systemClock } from '@moonweaveai/dsh-util-time'
 import { launchWebScaffold, watchConsole, webSnapshotMode } from './scaffold.ts'
-import { saveFailureShot } from './support.ts'
+import { connectFreshWorkspace, saveFailureShot } from './support.ts'
 
 const IMAGE = process.env['DSH_ENV_IMAGE']
-const SOCKET = process.env['DSH_ENV_DOCKER_SOCKET'] ?? (process.env['DOCKER_HOST']?.startsWith('unix://') === true ? process.env['DOCKER_HOST'].slice('unix://'.length) : '/var/run/docker.sock')
-/** The Engine must see the helper socket directory; a VM-backed Engine such as Colima shares only the home directory. */
+const DOCKER_HOST = process.env['DOCKER_HOST']
+const SOCKET = process.env['DSH_ENV_DOCKER_SOCKET']
+  ?? (DOCKER_HOST?.startsWith('unix://') === true ? DOCKER_HOST.slice('unix://'.length) : '/var/run/docker.sock')
+/** Host directory for the helper sockets of a Linux Engine (`dataStreams: sockets`); a VM-backed Engine mounts none. */
 const SOCKET_PARENT = process.env['DSH_ENV_E2E_ROOT'] ?? homedir()
 const FIXTURE = new URL('../../../snapshots/web/lifecycle-chrome/session.v3.jsonl', import.meta.url).pathname
+const OVERLAY = new URL('./environment-files.overlay.yml', import.meta.url).pathname
+const INSTALL_ANCHORS = [new URL('../../../packages/experimental/client-ui-session-workbench/package.json', import.meta.url).pathname]
 const PROMPT = 'Reply with the single word LIGHTHOUSE and stop.'
 const NOTE = 'resident-environment-note.txt'
 
@@ -36,7 +39,9 @@ async function built<T>(group: string, name: string): Promise<T> {
 it.skipIf(webSnapshotMode() === 'record' || IMAGE === undefined)('Files lists /workspace of a resident\'s environment', async () => {
   const prefix = `dshweb-${Math.random().toString(36).slice(2, 10)}`
   const socketRoot = await mkdtemp(join(SOCKET_PARENT, 'dsh-web-e2e-'))
-  const scaffold = await launchWebScaffold({ replayFixture: FIXTURE, paceMs: 5, compareReplaySession: false })
+  const scaffold = await launchWebScaffold({
+    extraOverlayPath: OVERLAY, extraInstallAnchors: INSTALL_ANCHORS, replayFixture: FIXTURE, paceMs: 5, compareReplaySession: false,
+  })
   const ctx: Context = scaffold.ctx
   let browser: Browser | undefined
   let engine: InstanceType<typeof DockerModule.EngineClient> | undefined
@@ -48,16 +53,7 @@ it.skipIf(webSnapshotMode() === 'record' || IMAGE === undefined)('Files lists /w
     const consoleErrors = watchConsole(page)
     shot = async () => { await saveFailureShot(page, `environment-files-${process.pid}`) }
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
-    mkdirSync(join(scaffold.workspaceCwd, 'workspace'), { recursive: true })
-    await page.getByRole('textbox', { name: 'Choose workspace' }).click()
-    const dialog = page.getByRole('dialog', { name: 'Select Workspace Directory' })
-    await dialog.waitFor({ timeout: 10_000 })
-    await dialog.getByRole('button', { name: 'Edit path' }).click()
-    const pathInput = dialog.getByRole('textbox', { name: 'Edit path' })
-    await pathInput.fill(join(scaffold.workspaceCwd, 'workspace'))
-    await pathInput.press('Enter')
-    await dialog.getByRole('button', { name: 'Open', exact: true }).click()
-    await page.locator('[data-composer-input][contenteditable="true"]:visible').first().waitFor({ timeout: 15_000 })
+    await connectFreshWorkspace(page, scaffold.workspaceCwd)
     const settled = scaffold.whenTurnSettled()
     const input = page.locator('[data-composer-input]').first()
     await input.fill(PROMPT)
@@ -80,22 +76,22 @@ it.skipIf(webSnapshotMode() === 'record' || IMAGE === undefined)('Files lists /w
     if (agent === undefined) throw new Error('settled Session has no live Agent')
     await writeFile(join(scaffold.workspaceCwd, 'host-only-file.txt'), 'host')
 
-    const binding = await ctx.environmentBindings.bind(agent, { mode: 'own' }, { source: 'charter', residentId: 'web-e2e-resident' })
+    const binding = await ctx.environmentBindings.bind(agent, { mode: 'own', request: { volumes: [{ name: 'workspace', mountPath: '/workspace', readOnly: false }] } }, { source: 'charter', residentId: 'web-e2e-resident' })
     expect(binding.mounted).toBe(true)
     const container = `${prefix}-${binding.data.environmentId}`
     const written = await engine.exec(container, ['sh', '-c', `printf environment > /workspace/${NOTE}`])
-    expect(written.exitCode).toBe(0)
+    expect(written, JSON.stringify(written)).toMatchObject({ exitCode: 0 })
 
     await page.getByText('LIGHTHOUSE', { exact: true }).waitFor()
     const column = page.locator('[data-rightbar-col]')
-    await page.locator('[data-sidebar-right-expand]').click()
-    await column.locator('[data-sidebar-right-guide-entry="files"]').click()
-    await column.locator('[data-files-state="tree"]').waitFor({ state: 'visible' })
+    await page.locator('[data-sidebar-right-toggle]').click()
+    await column.locator('[data-workbench-launcher="files"]').click()
+    await column.locator('[data-workbench-files]').waitFor({ state: 'visible' })
     await expect.poll(() => column.locator('[data-workbench-files-root]').getAttribute('data-workbench-files-root')).toBe('environment')
     expect(await column.locator('[data-workbench-files-root]').innerText()).toContain('/workspace')
-    const files = column.locator('[data-files-entry="file"]')
-    await files.getByRole('button', { name: NOTE, exact: true }).waitFor({ state: 'visible' })
-    expect(await files.getByRole('button', { name: 'host-only-file.txt', exact: true }).count()).toBe(0)
+    const files = column.locator('[data-workbench-files]')
+    await files.getByText(NOTE, { exact: true }).waitFor({ state: 'visible' })
+    expect(await files.getByText('host-only-file.txt', { exact: true }).count()).toBe(0)
     expect(consoleErrors.pageErrors).toEqual([])
   } catch (error: unknown) {
     failed = true

@@ -13,7 +13,9 @@ import type {} from '@moonweaveai/dsh-system-prompt'
 import type {} from '@moonweaveai/dsh-commands'
 import type {} from '@moonweaveai/dsh-session-projection'
 import type { PresetOverlay } from '@moonweaveai/dsh-agent-preset-registry'
-import type {} from '@moonweaveai/dsh-remote-helper'
+import type { RemoteHelperPtcLaunch } from '@moonweaveai/dsh-remote-helper'
+import type {} from '@moonweaveai/dsh-terminal'
+import type {} from '@moonweaveai/dsh-ptc-runtime'
 import { brandString } from '@moonweaveai/dsh-brand'
 import type { CommandDefinitionId } from '@moonweaveai/dsh-commands'
 import z from '@moonweaveai/schemastery'
@@ -126,8 +128,18 @@ interface Pending {
 /** Owner id of the Host world's shared environment; project owners are hashes or caller ids that never equal it. */
 const HOST_OWNER_ID = '@host'
 
-/** Services the Agent's realm isolates for an environment binding. */
-const ISOLATED_SERVICES = ['fs', 'subprocess', 'sandbox', 'shell'] as const
+/** Services the Agent's realm always isolates for an environment binding. */
+const ISOLATED_SERVICES = ['fs', 'subprocess', 'sandbox', 'shell', 'sandboxPolicy', 'workingDirectory'] as const
+
+/** What an isolated binding mounts beyond the file, process, sandbox, and shell providers. */
+export interface EnvironmentOverlayWorld {
+  /** Absolute workspace path inside the environment, from the helper's `hello`. */
+  readonly workspacePath: string
+  /** Mount persistent terminals in the environment; `false` when the Host has no `terminals` service. */
+  readonly terminals: boolean
+  /** Helper invocation of the PTC worker in the environment, or `undefined` when the Host has no `ptcRuntime`. */
+  readonly ptcLaunch: RemoteHelperPtcLaunch | undefined
+}
 
 /**
  * Resolve a provider package to the file URL the preset loader imports, so the rows work from any profile.
@@ -145,21 +157,31 @@ function providerModule(specifier: string): string {
 }
 
 /**
- * The rows an isolated binding adds around the Agent's preset rows: remote file, process and sandbox providers on the
- * named helper connection, and the shell executor that runs through them.
+ * The rows an isolated binding adds around the Agent's preset rows: the sandbox policy and working directory in the
+ * environment's path semantics, remote file, process and sandbox providers on the named helper connection, the shell
+ * executor that runs through them, and, where the Host has them, terminals and the PTC runtime over the same providers.
+ * The terminal and PTC rows run with their package defaults; the Host's own settings for them do not carry over.
  * @param connection - name of the helper connection registered in `ctx.remoteHelper`.
+ * @param world - the environment workspace and the optional terminal and PTC mounts.
  * @returns the overlay for `ctx.agentPresets.overlay`.
  */
-export function environmentOverlay(connection: string): PresetOverlay {
-  const provider = (id: string, specifier: string): PresetOverlay['rows'][number] =>
-    ({ id: `environment-${id}`, name: providerModule(specifier), config: { connection } })
+export function environmentOverlay(connection: string, world: EnvironmentOverlayWorld): PresetOverlay {
+  const provider = (id: string, specifier: string, config: Record<string, unknown> = {}): PresetOverlay['rows'][number] =>
+    ({ id: `environment-${id}`, name: providerModule(specifier), config })
+  const { workspacePath } = world
   return {
-    isolate: ISOLATED_SERVICES,
+    isolate: [...ISOLATED_SERVICES, ...world.terminals ? ['terminals'] : [], ...world.ptcLaunch === undefined ? [] : ['ptcRuntime']],
     rows: [
-      provider('fs', '@moonweaveai/dsh-fs-remote-helper'),
-      provider('subprocess', '@moonweaveai/dsh-subprocess-remote-helper'),
-      provider('sandbox', '@moonweaveai/dsh-sandbox-remote-helper'),
-      { id: 'environment-shell', name: providerModule('@moonweaveai/dsh-bash-sandbox') },
+      provider('sandbox-policy', '@moonweaveai/dsh-experimental-environment/sandbox-world', { workspacePath }),
+      provider('fs', '@moonweaveai/dsh-fs-remote-helper', { connection }),
+      provider('subprocess', '@moonweaveai/dsh-subprocess-remote-helper', { connection }),
+      provider('sandbox', '@moonweaveai/dsh-sandbox-remote-helper', { connection }),
+      provider('working-directory', '@moonweaveai/dsh-experimental-environment/directory-world', { workspacePath }),
+      provider('shell', '@moonweaveai/dsh-bash-sandbox'),
+      ...world.terminals
+        ? [provider('terminals', '@moonweaveai/dsh-terminal'), provider('terminal-bash', '@moonweaveai/dsh-terminal-bash')]
+        : [],
+      ...world.ptcLaunch === undefined ? [] : [provider('ptc-runtime', '@moonweaveai/dsh-ptc-runtime-node', { launch: world.ptcLaunch })],
     ],
   }
 }
@@ -538,9 +560,15 @@ export class EnvironmentBindings extends Service {
       )
     }
     const name = `environment:${agent.id}`
+    const hello = await connection.connection.ready
+    const world: EnvironmentOverlayWorld = {
+      workspacePath: hello.workspace,
+      terminals: this.ctx.get('terminals') !== undefined,
+      ptcLaunch: this.ctx.get('ptcRuntime') === undefined ? undefined : connection.connection.ptcLaunch,
+    }
     const unregister = helper.registerConnection(name, connection.connection)
     try {
-      await presets.overlay(agent.ctx, environmentOverlay(name))
+      await presets.overlay(agent.ctx, environmentOverlay(name, world))
     } catch (error) {
       await unregister()
       throw error

@@ -221,8 +221,10 @@ export async function connectFreshWorkspace(
   await dialog.getByRole('button', { name: 'Open', exact: true }).click()
   // The pick connected the workspace: the blank session's live composer
   // replaces the locked placeholder and enables.
-  await composerRoot.locator('[data-composer-input][contenteditable="true"][data-placeholder="Message Cantilune, / for commands, @ for files or sessions"]:visible')
-    .waitFor({ timeout: 15_000 })
+  // A blank session shows the hero placeholder; a conversation shows the message placeholder.
+  const placeholders = ['Describe a task, @ to reference files…', 'Message Cantilune, / for commands, @ for files or sessions']
+  await composerRoot.locator(placeholders.map(text => `[data-composer-input][contenteditable="true"][data-placeholder="${text}"]:visible`).join(', '))
+    .first().waitFor({ timeout: 15_000 })
 }
 
 /**

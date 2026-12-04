@@ -27,6 +27,14 @@
     "./binding": {
       "types": "./lib/types/binding.d.ts",
       "default": "./lib/types/binding.js"
+    },
+    "./sandbox-world": {
+      "types": "./lib/types/sandbox-world.d.ts",
+      "default": "./lib/types/sandbox-world.js"
+    },
+    "./directory-world": {
+      "types": "./lib/types/directory-world.d.ts",
+      "default": "./lib/types/directory-world.js"
     }
   },
   "files": [
@@ -54,15 +62,20 @@
     "@moonweaveai/dsh-fs": "workspace:*",
     "@moonweaveai/dsh-fs-remote-helper": "workspace:*",
     "@moonweaveai/dsh-llm": "workspace:*",
+    "@moonweaveai/dsh-ptc-runtime": "workspace:*",
+    "@moonweaveai/dsh-ptc-runtime-node": "workspace:*",
     "@moonweaveai/dsh-remote-helper": "workspace:*",
     "@moonweaveai/dsh-sandbox": "workspace:*",
+    "@moonweaveai/dsh-sandbox-policy": "workspace:*",
     "@moonweaveai/dsh-sandbox-remote-helper": "workspace:*",
     "@moonweaveai/dsh-session": "workspace:*",
     "@moonweaveai/dsh-session-projection": "workspace:*",
     "@moonweaveai/dsh-storage-domain": "workspace:*",
     "@moonweaveai/dsh-subprocess": "workspace:*",
     "@moonweaveai/dsh-subprocess-remote-helper": "workspace:*",
-    "@moonweaveai/dsh-system-prompt": "workspace:*"
+    "@moonweaveai/dsh-system-prompt": "workspace:*",
+    "@moonweaveai/dsh-terminal": "workspace:*",
+    "@moonweaveai/dsh-terminal-bash": "workspace:*"
   },
   "peerDependenciesMeta": {
     "@moonweaveai/dsh-agent-preset-registry": {
@@ -83,7 +96,16 @@
     "@moonweaveai/dsh-fs-remote-helper": {
       "optional": true
     },
+    "@moonweaveai/dsh-ptc-runtime": {
+      "optional": true
+    },
+    "@moonweaveai/dsh-ptc-runtime-node": {
+      "optional": true
+    },
     "@moonweaveai/dsh-sandbox": {
+      "optional": true
+    },
+    "@moonweaveai/dsh-sandbox-policy": {
       "optional": true
     },
     "@moonweaveai/dsh-sandbox-remote-helper": {
@@ -93,6 +115,12 @@
       "optional": true
     },
     "@moonweaveai/dsh-subprocess-remote-helper": {
+      "optional": true
+    },
+    "@moonweaveai/dsh-terminal": {
+      "optional": true
+    },
+    "@moonweaveai/dsh-terminal-bash": {
       "optional": true
     }
   },
@@ -114,6 +142,8 @@
     "@moonweaveai/dsh-fs-observation-policy": "workspace:*",
     "@moonweaveai/dsh-fs-remote-helper": "workspace:*",
     "@moonweaveai/dsh-llm": "workspace:*",
+    "@moonweaveai/dsh-ptc-runtime": "workspace:*",
+    "@moonweaveai/dsh-ptc-runtime-node": "workspace:*",
     "@moonweaveai/dsh-remote-helper": "workspace:*",
     "@moonweaveai/dsh-sandbox": "workspace:*",
     "@moonweaveai/dsh-sandbox-policy": "workspace:*",
@@ -126,6 +156,8 @@
     "@moonweaveai/dsh-subprocess-local": "workspace:*",
     "@moonweaveai/dsh-subprocess-remote-helper": "workspace:*",
     "@moonweaveai/dsh-system-prompt": "workspace:*",
+    "@moonweaveai/dsh-terminal": "workspace:*",
+    "@moonweaveai/dsh-terminal-bash": "workspace:*",
     "@moonweaveai/dsh-tool-bash": "workspace:*",
     "@moonweaveai/dsh-tool-fs": "workspace:*",
     "@moonweaveai/dsh-tools": "workspace:*",
