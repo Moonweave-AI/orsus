@@ -386,6 +386,14 @@
   "S0-1-snapshots-fix-2": {
    "branch": "s2/S0/S0-1-snapshots-fix-2",
    "merged": "2026-12-04"
+  },
+  "G-S1-fix-2": {
+   "branch": "s2/G/G-S1-fix-2",
+   "merged": "2026-12-04"
+  },
+  "G-S1-fix-3": {
+   "branch": "s2/G/G-S1-fix-3",
+   "merged": "2026-12-04"
   }
  },
  "inProgress": {
@@ -393,16 +401,20 @@
    "branch": "s2/G/G-S1-fix-1",
    "started": "2026-12-04"
   },
-  "G-S1-fix-2": {
-   "branch": "s2/G/G-S1-fix-2",
-   "started": "2026-12-04"
-  },
-  "G-S1-fix-3": {
-   "branch": "s2/G/G-S1-fix-3",
-   "started": "2026-12-04"
-  },
   "S2-3": {
    "branch": "s2/S2/S2-3",
+   "started": "2026-12-04"
+  },
+  "S7-0": {
+   "branch": "s2/S7/S7-0",
+   "started": "2026-12-04"
+  },
+  "S5-2": {
+   "branch": "s2/S5/S5-2",
+   "started": "2026-12-04"
+  },
+  "S0-1-snapshots-fix-3": {
+   "branch": "s2/S0/S0-1-snapshots-fix-3",
    "started": "2026-12-04"
   }
  },
@@ -563,6 +575,11 @@
    "gate": "G-S2",
    "wp": "S2-1",
    "item": "Unit tests use real timers and fail under load average above 30; move to fake timers (dsh-ci-test-reliability)"
+  },
+  {
+   "gate": "G-S1",
+   "wp": "G-S1-fix-3",
+   "item": "docs/subsystems/budget.md does not state that Session and human owners are not metered; S1-11 non-blocking items 5 (launcher and snapshot owner note) and 8 (final sample lost at shutdown) remain documented gaps"
   }
  ],
  "extra": {
@@ -864,6 +881,17 @@
     "S1-11",
     "S1-12"
    ]
+  },
+  "G-S1-fix-4": {
+   "gate": "G-S1",
+   "status": "pending",
+   "after": "G-S1-fix-1",
+   "scope": "Docker stream rule (fix-2 item H: owner-only 0700 lstat-checked socket dir under home or explicit socketRoot shared with the VM; exec-stdio only on Colima) and the resident environment Files Web e2e (fix-2 item G, apps/web/tests/environment-files.e2e.ts) against the env-core image with the real helper; also mount PTC and terminal rows in the environment overlay and resolve sandboxPolicy/workingDirectory in environment path semantics (fix-2 design gaps)"
+  },
+  "S0-1-snapshots-fix-3": {
+   "gate": "G-S0",
+   "status": "in progress",
+   "scope": "owner-approved keyless refresh of current v4 snapshot sessions (option a)"
   }
  },
  "approvedDecisions": {
