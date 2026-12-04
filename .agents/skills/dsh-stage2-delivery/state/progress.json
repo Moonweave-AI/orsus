@@ -690,6 +690,11 @@
    "date": "2026-12-03",
    "event": "S1-11 built; merge held",
    "detail": "same owner question as S1-8 (catalog generator exemptions); verification of tests and coverage running in its worktree"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S4-1 built; merge held",
+   "detail": "adds type-link exemptions in scripts/gen-cordis-catalog.ts and a row in scripts/gen-tool-catalog.ts (same owner question as S1-8); builder resumed for two consumer test updates in autonomy and resident and to account for the memory-tools snapshot refresh"
   }
  ]
 }
