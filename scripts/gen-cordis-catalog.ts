@@ -70,6 +70,7 @@ export const SERVICE_PAGE: Record<string, string> = {
   imapCaldavTransports: 'duty.md',
   channels: 'channels.md',
   evidence: 'evidence.md',
+  heartbeat: 'heartbeat.md',
   media: 'media.md',
   agentLoop: 'core.md',
   agentDefaultModel: 'core.md',
@@ -402,6 +403,13 @@ export const EVENT_WALK_EXEMPTIONS: Record<string, string> = {
  * appear on more than one page.
  */
 export const LINK_MAP: Readonly<Record<string, string>> = {
+  AgendaClass: 'heartbeat.md#agenda-classes',
+  AgendaProvider: 'duty.md#trigger-source-adapters',
+  BusyProbe: 'heartbeat.md#skipping-ticks-while-busy',
+  HeartbeatSpec: 'heartbeat.md#charter-section',
+  HeartbeatTickRange: 'heartbeat.md#tick-records-and-storage-domain',
+  HeartbeatTickRecord: 'heartbeat.md#tick-records-and-storage-domain',
+  IdleBudgetStatus: 'heartbeat.md#idle-budget',
   ChannelAdapter: 'channels.md#adapters',
   ChannelIngestResult: 'channels.md#inbound-path',
   InboundChannelMessage: 'channels.md#inbound-path',

@@ -97,6 +97,7 @@ describe('release families', () => {
       '@moonweaveai/dsh-experimental-environment-ssh',
       '@moonweaveai/dsh-experimental-environment',
       '@moonweaveai/dsh-experimental-evidence',
+      '@moonweaveai/dsh-experimental-heartbeat',
       '@moonweaveai/dsh-hook-protocol',
       '@moonweaveai/dsh-hooks-claude-code',
       '@moonweaveai/dsh-hooks-codex',
