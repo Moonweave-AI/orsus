@@ -1411,6 +1411,11 @@
    "date": "2026-12-04",
    "event": "S8-4",
    "detail": "Lead accepted placement: span and metric channels in packages/telemetry/otel; GenAI plugin as packages/experimental/otel-genai because it reads experimental environment and egress packages and release packages may not depend on experimental ones"
+  },
+  {
+   "date": "2026-12-04",
+   "event": "G-S1-fix-5",
+   "detail": "snapshot case environment-bound-isolated hand-edited from environment-bound-own and passes keyless replay; queue for Lead recording within the D1 recordings sub-cap with the plugin-manager cases"
   }
  ]
 }
