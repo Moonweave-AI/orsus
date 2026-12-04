@@ -23,14 +23,14 @@ import type {
 import {
   guardWebhook,
   HttpRefusal,
-  parseDecimal,
   parseJson,
   readBoundedBody,
+  requireFreshSignature,
   requireMethod,
   respond,
   respondJson,
   secretsEqual,
-  withinReplayWindow,
+  singleHeader,
 } from './webhook-http.ts'
 
 /** Instance name of the Slack adapter. */
@@ -41,6 +41,7 @@ const SLACK_MAX_TEXT_LENGTH = 4000
 
 const SIGNATURE_HEADER = 'x-slack-signature'
 const TIMESTAMP_HEADER = 'x-slack-request-timestamp'
+const HEADERS = { timestamp: TIMESTAMP_HEADER, signature: SIGNATURE_HEADER }
 
 /** Dependencies of {@link createSlackAdapter}. */
 export interface SlackAdapterOptions {
@@ -126,11 +127,6 @@ const payloadSchema = z.discriminatedUnion('type', [
   }),
 ])
 
-function singleHeader(request: IncomingMessage, name: string): string | undefined {
-  const values = request.headersDistinct[name]
-  return values?.length === 1 ? values[0] : undefined
-}
-
 async function requireSignature(options: SlackWebhookOptions, request: IncomingMessage, body: string, timestamp: string): Promise<void> {
   const secret = await options.credentials.resolve(options.config.signingSecretCredential)
   if (secret === undefined || secret.value === '') throw new HttpRefusal(503, 'Slack signing secret is unavailable')
@@ -170,14 +166,7 @@ export function createSlackWebhook(
 ): (request: IncomingMessage, response: ServerResponse) => Promise<void> {
   return (request, response) => guardWebhook('slack', options.logger, response, async () => {
     requireMethod(request, response, 'POST')
-    const timestamp = singleHeader(request, TIMESTAMP_HEADER)
-    const seconds = parseDecimal(timestamp)
-    if (timestamp === undefined || seconds === undefined || singleHeader(request, SIGNATURE_HEADER) === undefined) {
-      throw new HttpRefusal(401, 'invalid signature')
-    }
-    if (!withinReplayWindow(seconds, options.clock.now().getTime(), options.config.replayWindowSeconds)) {
-      throw new HttpRefusal(401, 'timestamp is outside the replay window')
-    }
+    const timestamp = requireFreshSignature(request, HEADERS, options.clock.now().getTime(), options.config.replayWindowSeconds)
     const body = await readBoundedBody(request, options.config.maxBodyBytes)
     await requireSignature(options, request, body, timestamp)
     const payload = payloadSchema.safeParse(parseJson(body))

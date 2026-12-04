@@ -168,3 +168,38 @@ export function requireMethod(request: IncomingMessage, response: ServerResponse
     throw new HttpRefusal(405, 'method not allowed')
   }
 }
+
+/**
+ * Read a header that must appear exactly once.
+ * @param request - incoming request.
+ * @param name - lowercase header name.
+ * @returns the value, or `undefined` when the header is absent or repeated.
+ */
+export function singleHeader(request: IncomingMessage, name: string): string | undefined {
+  const values = request.headersDistinct[name]
+  return values?.length === 1 ? values[0] : undefined
+}
+
+/**
+ * Require a signature header and a timestamp inside the replay window, before the body is read.
+ * @param request - incoming request.
+ * @param headers - lowercase names of the timestamp header (Unix seconds) and the signature header.
+ * @param nowMs - current time in epoch milliseconds.
+ * @param windowSeconds - largest accepted difference in either direction.
+ * @returns the timestamp text, which is part of the signed message.
+ * @throws HttpRefusal with 401 when a header is missing, repeated, or malformed, or the timestamp is outside the window.
+ */
+export function requireFreshSignature(
+  request: IncomingMessage,
+  headers: { readonly timestamp: string; readonly signature: string },
+  nowMs: number,
+  windowSeconds: number,
+): string {
+  const timestamp = singleHeader(request, headers.timestamp)
+  const seconds = parseDecimal(timestamp)
+  if (timestamp === undefined || seconds === undefined || singleHeader(request, headers.signature) === undefined) {
+    throw new HttpRefusal(401, 'invalid signature')
+  }
+  if (!withinReplayWindow(seconds, nowMs, windowSeconds)) throw new HttpRefusal(401, 'timestamp is outside the replay window')
+  return timestamp
+}

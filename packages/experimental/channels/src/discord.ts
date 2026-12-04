@@ -23,12 +23,12 @@ import type {
 import {
   guardWebhook,
   HttpRefusal,
-  parseDecimal,
   parseJson,
   readBoundedBody,
   requireMethod,
+  requireFreshSignature,
   respondJson,
-  withinReplayWindow,
+  singleHeader,
 } from './webhook-http.ts'
 
 /** Instance name of the Discord adapter. */
@@ -39,6 +39,7 @@ const DISCORD_MAX_TEXT_LENGTH = 2000
 
 const SIGNATURE_HEADER = 'x-signature-ed25519'
 const TIMESTAMP_HEADER = 'x-signature-timestamp'
+const HEADERS = { timestamp: TIMESTAMP_HEADER, signature: SIGNATURE_HEADER }
 
 /** Discord requires bots to identify themselves in `User-Agent`. */
 const USER_AGENT = 'DiscordBot (https://github.com/Moonweave-AI/cantilune, 1)'
@@ -178,8 +179,7 @@ async function requireSignature(options: DiscordWebhookOptions, request: Incomin
   const credential = await options.credentials.resolve(options.config.publicKeyCredential)
   const publicKey = credential === undefined ? undefined : ed25519PublicKeyFromHex(credential.value)
   if (publicKey === undefined) throw new HttpRefusal(503, 'Discord public key is unavailable')
-  const presented = request.headersDistinct[SIGNATURE_HEADER]
-  const signature = presented?.length === 1 ? presented[0] : undefined
+  const signature = singleHeader(request, SIGNATURE_HEADER)
   if (signature === undefined || !verifyEd25519(publicKey, `${timestamp}${body}`, signature)) {
     throw new HttpRefusal(401, 'invalid request signature')
   }
@@ -199,15 +199,7 @@ export function createDiscordWebhook(
 ): (request: IncomingMessage, response: ServerResponse) => Promise<void> {
   return (request, response) => guardWebhook('discord', options.logger, response, async () => {
     requireMethod(request, response, 'POST')
-    const timestampHeader = request.headersDistinct[TIMESTAMP_HEADER]
-    const timestamp = timestampHeader?.length === 1 ? timestampHeader[0] : undefined
-    const seconds = parseDecimal(timestamp)
-    if (timestamp === undefined || seconds === undefined || request.headersDistinct[SIGNATURE_HEADER] === undefined) {
-      throw new HttpRefusal(401, 'invalid request signature')
-    }
-    if (!withinReplayWindow(seconds, options.clock.now().getTime(), options.config.replayWindowSeconds)) {
-      throw new HttpRefusal(401, 'timestamp is outside the replay window')
-    }
+    const timestamp = requireFreshSignature(request, HEADERS, options.clock.now().getTime(), options.config.replayWindowSeconds)
     const body = await readBoundedBody(request, options.config.maxBodyBytes)
     await requireSignature(options, request, body, timestamp)
     const interaction = interactionSchema.safeParse(parseJson(body))

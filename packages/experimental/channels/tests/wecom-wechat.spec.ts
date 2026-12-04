@@ -479,7 +479,7 @@ describe('WeCom outbound', () => {
     const secondThread = await threadFor(second, 'boss')
     const sendError = await second.h.service.send({ threadId: secondThread, text: 'hi' }).catch((caught: unknown) => caught as ChannelError)
     expect(sendError).toMatchObject({ code: 'CHANNEL_SEND_FAILED', message: 'WeCom message send did not complete' })
-    expect(sendError.message).not.toContain('wecom-access-token-value')
+    expect((sendError as ChannelError).message).not.toContain('wecom-access-token-value')
   })
 
   it('aborts a request that outlives the configured timeout', async () => {
