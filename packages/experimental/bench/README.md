@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Measures an agent preset against fixed task suites and refuses to spend or regress silently. `ctx.bench` holds suites that declare tasks, an environment image, a setup script, an agent preset, a grader, and a cost estimate. `run` executes each task in a fresh ephemeral environment through an Agent bound to that environment and stores graded results with cost and duration per run, task, model, and pack version. A run refuses to start when its estimate exceeds the remaining cost cap, and `gate` fails a pass-rate drop beyond `regressionTolerance` against the stored baseline. Choose it to judge changes against your own baseline.
+Measures an agent preset against fixed task suites and refuses to spend or regress silently. `ctx.bench` holds suites that declare tasks, an environment image, a setup script, an agent preset, a grader, and a cost estimate. `run` executes each task in a fresh ephemeral environment through an Agent bound to that environment and stores graded results with cost and duration per run, task, model, and pack version. A run refuses to start when its estimate exceeds the remaining cost cap, and `gate` fails a pass-rate drop beyond `regressionTolerance` against the stored baseline.
 
 ## Table of Contents
 
