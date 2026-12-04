@@ -46,6 +46,7 @@ describe('socket listener faults', () => {
   /** Collect every socket a net server accepts from now on. */
   function acceptedSockets(): Socket[] {
     const accepted: Socket[] = []
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- `emit` is called on the receiving server below
     const emit = Server.prototype.emit as (this: Server, event: string | symbol, ...args: unknown[]) => boolean
     vi.spyOn(Server.prototype, 'emit').mockImplementation(function (this: Server, event: string | symbol, ...args: unknown[]) {
       if (event === 'connection') accepted.push(args[0] as Socket)
