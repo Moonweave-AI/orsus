@@ -234,15 +234,15 @@
   "S1-10-fix-6": {
    "branch": "s2/S1/S1-10-fix-6",
    "merged": "2026-12-03"
+  },
+  "S8-3": {
+   "branch": "s2/S8/S8-3",
+   "merged": "2026-12-03"
   }
  },
  "inProgress": {
   "S8-1-fix-2": {
    "branch": "s2/S8/S8-1-fix-2",
-   "started": "2026-12-03"
-  },
-  "S8-3": {
-   "branch": "s2/S8/S8-3",
    "started": "2026-12-03"
   }
  },
@@ -928,6 +928,11 @@
    "date": "2026-12-03",
    "event": "snapshot baseline",
    "detail": "7 ACP snapshot cases fail on s2/integration because tool/result gained effectKind in the org/v7/integration base, not in Stage 2; belongs with the parked S0-1-snapshots re-record"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S8-3",
+   "detail": "merged; env packages 518 tests, gates and typecheck clean; Lead fixed the snapshot composition collision and refreshed web-page-injection keylessly with DSH_DISABLE_SYSTEM_PROXY=1 (this Mac's system proxy otherwise intercepts fixture hosts); Apple container egress and real-engine Docker e2e not run"
   }
  ]
 }
