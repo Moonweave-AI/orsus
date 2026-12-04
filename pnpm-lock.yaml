@@ -10436,6 +10436,73 @@ importers:
         specifier: workspace:*
         version: link:../../core/tools
 
+  packages/experimental/computer-use-env:
+    dependencies:
+      '@moonweaveai/dsh-util-time':
+        specifier: workspace:*
+        version: link:../../util/time
+      '@moonweaveai/dsh-util-values':
+        specifier: workspace:*
+        version: link:../../util/values
+      '@moonweaveai/schemastery':
+        specifier: link:../../../vendor/schemastery
+        version: link:../../../vendor/schemastery
+      zod:
+        specifier: ^4.4.3
+        version: 4.4.3
+    devDependencies:
+      '@moonweaveai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+      '@moonweaveai/dsh-agent':
+        specifier: workspace:*
+        version: link:../../core/agent
+      '@moonweaveai/dsh-agent-loop-testkit':
+        specifier: workspace:*
+        version: link:../../test-support/agent-loop-testkit
+      '@moonweaveai/dsh-attachment':
+        specifier: workspace:*
+        version: link:../../attachment/attachment
+      '@moonweaveai/dsh-computer-use':
+        specifier: workspace:*
+        version: link:../../computer-use/computer-use
+      '@moonweaveai/dsh-cua':
+        specifier: workspace:*
+        version: link:../cua
+      '@moonweaveai/dsh-experimental-browser-use-env':
+        specifier: workspace:*
+        version: link:../browser-use-env
+      '@moonweaveai/dsh-experimental-browser-use-runtime':
+        specifier: workspace:*
+        version: link:../browser-use-runtime
+      '@moonweaveai/dsh-experimental-environment':
+        specifier: workspace:*
+        version: link:../environment
+      '@moonweaveai/dsh-llm':
+        specifier: workspace:*
+        version: link:../../llm/llm
+      '@moonweaveai/dsh-remote-helper':
+        specifier: workspace:*
+        version: link:../../ssh/remote-helper
+      '@moonweaveai/dsh-subprocess':
+        specifier: workspace:*
+        version: link:../../subprocess/subprocess
+      '@moonweaveai/dsh-subprocess-remote-helper':
+        specifier: workspace:*
+        version: link:../../ssh/subprocess-remote-helper
+      '@moonweaveai/dsh-system-prompt':
+        specifier: workspace:*
+        version: link:../../core/system-prompt
+      '@moonweaveai/dsh-tools':
+        specifier: workspace:*
+        version: link:../../core/tools
+      tsdown:
+        specifier: ^0.15.0
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@9.4.0)(typescript@5.9.3)
+      typescript:
+        specifier: ^5.8.2
+        version: 5.9.3
+
   packages/experimental/connectors:
     dependencies:
       '@moonweaveai/dsh-brand':

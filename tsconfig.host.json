@@ -323,6 +323,7 @@
     { "path": "./packages/api/terminal-controller/tsconfig.host.json" },
     { "path": "./packages/computer-use/computer-use" },
     { "path": "./packages/experimental/computer-use-cua-driver-mcp" },
+    { "path": "./packages/experimental/computer-use-env" },
     { "path": "./packages/experimental/computer-use-cua-driver-native" },
     { "path": "./packages/experimental/cua" },
     { "path": "./packages/experimental/cua-macos" },

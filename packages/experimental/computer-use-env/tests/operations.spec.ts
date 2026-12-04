@@ -1,0 +1,336 @@
+/** `cua` operations over a scripted desktop: AT-SPI replies, xdotool geometry, and input command lines. */
+import { describe, expect, it } from 'vitest'
+import { NativeError } from '@moonweaveai/dsh-cua/native-client'
+import { Request } from '@moonweaveai/dsh-cua/protocol'
+import type { CuaOperation } from '@moonweaveai/dsh-cua/api'
+import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import { AgentOperations, pngSize } from '../src/operations.ts'
+import type { Config } from '../src/config.ts'
+import { pngHeader, type Reply } from './support/fake-world.ts'
+import { createRig, drive, ENVIRONMENT, type Rig } from './support/rig.ts'
+
+const never = new AbortController().signal
+const request = (method: string, params: Record<string, unknown>): CuaOperation => Request.parse({ method, params })
+
+const TREE = {
+  elements: [
+    { index: 0, depth: 0, role: 'application', name: 'Writer', text: null, states: [], actions: [], bounds: [0, 0, 800, 600] },
+    { index: 1, depth: 1, role: 'push button', name: 'Save', text: null, states: ['enabled'], actions: ['click'], bounds: [100, 200, 40, 20] },
+    { index: 2, depth: 1, role: 'text', name: 'Body', text: 'hello', states: ['editable'], actions: [], bounds: null },
+  ],
+  truncated: false,
+}
+
+interface Script {
+  apps: { pid: number; name: string }[]
+  tree: object
+  ok: boolean
+  windows: string
+  geometry: string
+  active: string
+}
+
+function script(): Script {
+  return { apps: [{ pid: 42, name: 'Writer' }], tree: TREE, ok: true, windows: '100\n', geometry: 'WINDOW=100\nX=10\nY=20\nWIDTH=800\nHEIGHT=600\n', active: '100\n' }
+}
+
+function replyFor(state: Script): (argv: readonly string[]) => Reply {
+  return (argv) => {
+    const [program, ...rest] = argv
+    if (program === 'python3') {
+      const command = argv[3]
+      return { stdout: JSON.stringify(command === 'apps' ? { apps: state.apps } : command === 'tree' ? state.tree : { ok: state.ok }) }
+    }
+    if (program === 'xdotool' || program === 'grim') {
+      if (rest[0] === 'search') return { exitCode: state.windows === '' ? 1 : 0, stdout: state.windows }
+      if (rest[0] === 'getwindowgeometry') return { stdout: state.geometry }
+      if (rest[0] === 'getwindowname') return { stdout: 'Doc - Writer\n' }
+      if (rest[0] === 'getactivewindow') return { stdout: state.active }
+    }
+    if (program === 'import' || program === 'grim') return { stdout: pngHeader(800, 600) }
+    return {}
+  }
+}
+
+interface Harness {
+  readonly rig: Rig
+  readonly state: Script
+  readonly ops: AgentOperations
+  run(req: CuaOperation, native?: Record<string, JsonValue>): Promise<JsonValue>
+  commands(): string[]
+}
+
+function harness(overrides: Partial<Config> = {}): Harness {
+  const rig = createRig(overrides)
+  const state = script()
+  rig.hooks.onWorld = (world) => { world.respond = replyFor(state) }
+  const ops = new AgentOperations(rig.config, rig.clock)
+  return {
+    rig, state, ops,
+    run: (req, native = {}) => drive(rig, rig.pool.use(ENVIRONMENT, '/work', never, (desktop, signal) => ops.dispatch(desktop, req, native, signal))),
+    commands: () => rig.worlds.flatMap(world => world.commands()),
+  }
+}
+
+async function select(h: Harness): Promise<string> {
+  const app = await h.run(request('getApp', { selector: 'writer' }))
+  return (app as { appHandle: string }).appHandle
+}
+
+describe('observation', () => {
+  it('lists and finds applications', async () => {
+    const h = harness()
+    expect(await h.run(request('listApps', {}))).toEqual([{ pid: 42, name: 'Writer' }])
+    expect(await h.run(request('findApps', { query: 'WRIT' }))).toEqual([{ id: 'Writer', displayName: 'Writer', path: '/proc/42', isRunning: true, pid: 42 }])
+    expect(await h.run(request('findApps', { query: 'nothing' }))).toEqual([])
+    await h.rig.pool.dispose()
+  })
+
+  it('reports capabilities with X-only methods on an X display', async () => {
+    const x = harness()
+    const capabilities = await x.run(request('getCapabilities', {})) as { methods: string[] }
+    expect(capabilities).toMatchObject({ platform: 'linux', coordinateSpace: 'screenshot-pixels', browser: false })
+    expect(capabilities.methods).toEqual(expect.arrayContaining(['activate', 'show']) as string[])
+    const wayland = harness({ display: 'wayland', displayName: 'wayland-1' })
+    const waylandCapabilities = await wayland.run(request('getCapabilities', {})) as { methods: string[] }
+    expect(waylandCapabilities.methods).not.toContain('activate')
+    await x.rig.pool.dispose()
+    await wayland.rig.pool.dispose()
+  })
+
+  it('selects a running application by name or pid and rejects unknown handles', async () => {
+    const h = harness()
+    expect(await h.run(request('getApp', { selector: 'Writer' }))).toEqual({ appHandle: 'app:1:42', pid: 42, name: 'Writer' })
+    expect(await h.run(request('getApp', { selector: 'rit' }))).toMatchObject({ pid: 42 })
+    expect(await h.run(request('getApp', { selector: '42' }))).toMatchObject({ pid: 42 })
+    await expect(h.run(request('listWindows', { appHandle: 'app:9:42' }))).rejects.toMatchObject({ code: 'STALE_APP' })
+    await expect(h.run(request('listWindows', { appHandle: 'nonsense' }))).rejects.toBeInstanceOf(NativeError)
+    await h.rig.pool.dispose()
+  })
+
+  it('launches an application that is not running and waits for it to appear', async () => {
+    const h = harness()
+    h.state.apps = []
+    const reply = replyFor(h.state)
+    h.rig.hooks.onWorld = (world) => {
+      world.respond = (argv) => {
+        const out = reply(argv)
+        if (argv[0] === 'gtk-launch') h.state.apps = [{ pid: 7, name: 'soffice' }]
+        return out
+      }
+    }
+    expect(await h.run(request('getApp', { selector: 'soffice' }))).toEqual({ appHandle: 'app:1:7', pid: 7, name: 'soffice' })
+    expect(h.commands()).toContain('gtk-launch soffice')
+    await h.rig.pool.dispose()
+  })
+
+  it('gives up when a launched application never appears', async () => {
+    const h = harness()
+    h.state.apps = []
+    await expect(h.run(request('getApp', { selector: 'ghost' }))).rejects.toMatchObject({ code: 'APP_NOT_FOUND' })
+    await h.rig.pool.dispose()
+  })
+
+  it('lists windows from xdotool and skips empty ones', async () => {
+    const h = harness()
+    const handle = await select(h)
+    h.state.windows = '100\nnoise\n'
+    expect(await h.run(request('listWindows', { appHandle: handle }))).toHaveLength(1)
+    h.state.windows = ''
+    expect(await h.run(request('listWindows', { appHandle: handle }))).toEqual([])
+    h.state.windows = '100\nnoise\n'
+    h.state.geometry = 'X=0\nY=0\nWIDTH=0\nHEIGHT=0\n'
+    expect(await h.run(request('listWindows', { appHandle: handle }))).toEqual([])
+    h.state.geometry = 'WINDOW=100\nX=10\nY=20\nWIDTH=800\nHEIGHT=600\n'
+    expect(await h.run(request('listWindows', { appHandle: handle }))).toEqual([{
+      windowId: 100, pid: 42, appName: 'Writer', title: 'Doc - Writer', bounds: { x: 10, y: 20, width: 800, height: 600 }, isOnScreen: true, onCurrentSpace: true,
+    }])
+    await h.rig.pool.dispose()
+  })
+
+  it('reports one full-screen window on Wayland', async () => {
+    const h = harness({ display: 'wayland', displayName: 'wayland-1', width: 640, height: 480 })
+    const handle = await select(h)
+    expect(await h.run(request('listWindows', { appHandle: handle }))).toMatchObject([{ windowId: 1, bounds: { x: 0, y: 0, width: 640, height: 480 } }])
+    await h.rig.pool.dispose()
+  })
+
+  it('reads state as an indented tree with a snapshot id', async () => {
+    const h = harness()
+    const handle = await select(h)
+    const state = await h.run(request('getState', { appHandle: handle })) as Record<string, JsonValue>
+    expect(state).toMatchObject({ appHandle: handle, pid: 42, windowId: null, focusedWindowId: 100, snapshotId: 'snapshot-1', truncated: false })
+    expect(state.tree).toBe('[0] application "Writer"\n  [1] push button "Save"\n  [2] text "Body" = "hello"')
+    const detailed = await h.run(request('getState', { appHandle: handle, details: true })) as { tree: string }
+    expect(detailed.tree).toContain('[1] push button "Save" {enabled} actions: click @100,200,40,20')
+    await h.rig.pool.dispose()
+  })
+
+  it('rejects a window that no longer exists and tolerates an unfocused desktop', async () => {
+    const h = harness()
+    const handle = await select(h)
+    await expect(h.run(request('getState', { appHandle: handle, windowId: 5 }))).rejects.toMatchObject({ code: 'STALE_WINDOW' })
+    h.state.active = 'garbage'
+    expect(await h.run(request('getState', { appHandle: handle }))).toMatchObject({ focusedWindowId: null })
+    await h.rig.pool.dispose()
+  })
+
+  it('does not ask a Wayland desktop for the active window', async () => {
+    const h = harness({ display: 'wayland', displayName: 'wayland-1' })
+    const handle = await select(h)
+    expect(await h.run(request('getState', { appHandle: handle }))).toMatchObject({ focusedWindowId: 1 })
+    expect(h.commands().some(line => line.includes('getactivewindow'))).toBe(false)
+    await h.rig.pool.dispose()
+  })
+
+  it('forgets handles and snapshots after a reset', async () => {
+    const h = harness()
+    const handle = await select(h)
+    await h.run(request('getState', { appHandle: handle }))
+    h.ops.reset()
+    await expect(h.run(request('click', { appHandle: handle, snapshotId: 'snapshot-1', elementIndex: 1 }))).rejects.toMatchObject({ code: 'STALE_SNAPSHOT' })
+    await h.rig.pool.dispose()
+  })
+})
+
+describe('input', () => {
+  const snapshotted = async (h: Harness): Promise<{ appHandle: string; snapshotId: string }> => {
+    const appHandle = await select(h)
+    const state = await h.run(request('getState', { appHandle })) as { snapshotId: string }
+    return { appHandle, snapshotId: state.snapshotId }
+  }
+
+  it('clicks the center of an element', async () => {
+    const h = harness()
+    const target = await snapshotted(h)
+    expect(await h.run(request('click', { ...target, elementIndex: 1, mouseButton: 'right', clickCount: 2 }))).toEqual({ dispatched: true, verified: false })
+    expect(h.commands().at(-1)).toBe('xdotool mousemove 120 210 click --repeat 2 --delay 80 3')
+    await h.rig.pool.dispose()
+  })
+
+  it('refuses elements without bounds and unknown element indices', async () => {
+    const h = harness()
+    const target = await snapshotted(h)
+    await expect(h.run(request('click', { ...target, elementIndex: 2 }))).rejects.toMatchObject({ code: 'ELEMENT_NOT_VISIBLE' })
+    await expect(h.run(request('click', { ...target, elementIndex: 9 }))).rejects.toMatchObject({ code: 'STALE_SNAPSHOT' })
+    await h.rig.pool.dispose()
+  })
+
+  it('offsets window coordinates by the window origin', async () => {
+    const h = harness()
+    const appHandle = await select(h)
+    await h.run(request('click', { appHandle, windowId: 100, x: 30, y: 40 }), { windowId: 100, x: 30, y: 40 })
+    expect(h.commands().at(-1)).toBe('xdotool mousemove 40 60 click --repeat 1 --delay 80 1')
+    await h.run(request('hover', { appHandle, windowId: 100, x: 1, y: 2 }), { windowId: 100, x: 1, y: 2 })
+    expect(h.commands().at(-1)).toBe('xdotool mousemove 11 22')
+    await h.rig.pool.dispose()
+  })
+
+  it('hovers an element with the system pointer', async () => {
+    const h = harness()
+    const target = await snapshotted(h)
+    expect(await h.run(request('hover', { ...target, elementIndex: 1 }))).toMatchObject({ hoverRoute: 'system-pointer', systemPointerMoved: true })
+    await h.rig.pool.dispose()
+  })
+
+  it('scrolls at a window point and drags between two', async () => {
+    const h = harness()
+    const appHandle = await select(h)
+    await h.run(request('scroll', { appHandle, windowId: 100, x: 5, y: 6, deltaLinesX: 0, deltaLinesY: 2 }), { windowId: 100, x: 5, y: 6 })
+    expect(h.commands().slice(-2)).toEqual(['xdotool mousemove 15 26', 'xdotool click --repeat 2 5'])
+    await h.run(request('drag', { appHandle, windowId: 100, fromX: 1, fromY: 2, toX: 3, toY: 4 }), { fromX: 1, fromY: 2, toX: 3, toY: 4 })
+    expect(h.commands().at(-1)).toBe('xdotool mousemove 11 22 mousedown 1 mousemove 13 24 mouseup 1')
+    await h.rig.pool.dispose()
+  })
+
+  it('types, pastes text, and presses keys for the selected application', async () => {
+    const h = harness()
+    const appHandle = await select(h)
+    await h.run(request('typeText', { appHandle, text: 'hello' }))
+    await h.run(request('paste', { appHandle, text: 'pasted' }))
+    await h.run(request('pressKey', { appHandle, key: 's', modifiers: ['control'] }))
+    expect(h.commands().slice(-3)).toEqual(['xdotool type --delay 8 -- hello', 'xdotool type --delay 8 -- pasted', 'xdotool key -- ctrl+s'])
+    await h.rig.pool.dispose()
+  })
+
+  it('refuses HTML paste, selectText, and input for a stale handle', async () => {
+    const h = harness()
+    const appHandle = await select(h)
+    await expect(h.run(request('paste', { appHandle, text: '<b>x</b>', format: 'html' }))).rejects.toMatchObject({ code: 'UNSUPPORTED' })
+    await expect(h.run(request('selectText', { appHandle, snapshotId: 's', elementIndex: 0, text: 'x' }))).rejects.toMatchObject({ code: 'UNSUPPORTED' })
+    await expect(h.run(request('typeText', { appHandle: 'app:7:42', text: 'x' }))).rejects.toMatchObject({ code: 'STALE_APP' })
+    await h.rig.pool.dispose()
+  })
+
+  it('writes values and runs actions through AT-SPI and reports refusals', async () => {
+    const h = harness()
+    const target = await snapshotted(h)
+    expect(await h.run(request('setValue', { ...target, elementIndex: 2, value: 'new' }))).toEqual({ dispatched: true, verified: false })
+    expect(await h.run(request('performSecondaryAction', { ...target, elementIndex: 1, action: 'click' }))).toEqual({ dispatched: true, verified: false })
+    h.state.ok = false
+    await expect(h.run(request('setValue', { ...target, elementIndex: 2, value: 'new' }))).rejects.toMatchObject({ code: 'ACTION_REFUSED' })
+    await expect(h.run(request('performSecondaryAction', { ...target, elementIndex: 1, action: 'nope' }))).rejects.toThrow('the action "nope"')
+    await h.rig.pool.dispose()
+  })
+
+  it('activates and shows windows on an X display only', async () => {
+    const h = harness()
+    const appHandle = await select(h)
+    expect(await h.run(request('activate', { appHandle }))).toEqual({ dispatched: true, verified: false })
+    expect(await h.run(request('show', { appHandle, windowId: 100 }))).toEqual({ dispatched: true, verified: false, windowId: 100, foregroundChanged: null })
+    expect(await h.run(request('show', { appHandle }))).toMatchObject({ windowId: null })
+    expect(h.commands().filter(line => line.startsWith('xdotool windowactivate'))).toHaveLength(3)
+    h.state.windows = ''
+    await expect(h.run(request('activate', { appHandle }))).rejects.toMatchObject({ code: 'STALE_WINDOW' })
+    const wayland = harness({ display: 'wayland', displayName: 'wayland-1' })
+    const waylandHandle = await select(wayland)
+    await expect(wayland.run(request('activate', { appHandle: waylandHandle }))).rejects.toMatchObject({ code: 'UNSUPPORTED' })
+    await h.rig.pool.dispose()
+    await wayland.rig.pool.dispose()
+  })
+
+  it('maps wayland input to ydotool', async () => {
+    const h = harness({ display: 'wayland', displayName: 'wayland-1' })
+    const appHandle = await select(h)
+    await h.run(request('pressKey', { appHandle, key: 'Return' }))
+    expect(h.commands().at(-1)).toBe('ydotool key 28:1 28:0')
+    await h.rig.pool.dispose()
+  })
+})
+
+describe('screenshot', () => {
+  it('captures one window as PNG with its bounds', async () => {
+    const h = harness()
+    const appHandle = await select(h)
+    const shot = await h.run(request('screenshot', { appHandle, windowId: 100 })) as Record<string, JsonValue>
+    expect(shot).toMatchObject({ mimeType: 'image/png', pixelWidth: 800, pixelHeight: 600, windowId: 100, coordinateSpace: 'window-points', bounds: { x: 10, y: 20, width: 800, height: 600 } })
+    expect(Buffer.from(shot.data as string, 'base64').subarray(1, 4).toString()).toBe('PNG')
+    expect(h.commands().at(-1)).toBe('import -window 100 png:-')
+    await h.rig.pool.dispose()
+  })
+
+  it('captures the region of a Wayland output with grim', async () => {
+    const h = harness({ display: 'wayland', displayName: 'wayland-1', width: 640, height: 480 })
+    const appHandle = await select(h)
+    await h.run(request('screenshot', { appHandle, windowId: 1 }))
+    expect(h.commands().at(-1)).toBe('grim -g 0,0 640x480 -')
+    await h.rig.pool.dispose()
+  })
+
+  it('rejects output that is not a PNG', async () => {
+    const h = harness()
+    const appHandle = await select(h)
+    const world = h.rig.worlds[0]
+    if (world === undefined) throw new Error('no world')
+    const reply = replyFor(h.state)
+    world.respond = argv => argv[0] === 'import' ? { stdout: 'not an image at all, definitely not' } : reply(argv)
+    await expect(h.run(request('screenshot', { appHandle, windowId: 100 }))).rejects.toMatchObject({ code: 'COMPUTER_ENV_COMMAND' })
+    await h.rig.pool.dispose()
+  })
+})
+
+describe('pngSize', () => {
+  it('reads the header dimensions', () => {
+    expect(pngSize(pngHeader(3, 4))).toEqual({ width: 3, height: 4 })
+  })
+})

@@ -1,0 +1,321 @@
+/** `cua` operations of one Agent over the environment desktop. @module */
+
+import { Buffer } from 'node:buffer'
+import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import type { Clock } from '@moonweaveai/dsh-util-time'
+import { NativeError } from '@moonweaveai/dsh-cua/native-client'
+import type { CuaOperation } from '@moonweaveai/dsh-cua/api'
+import { sleep } from './commands.ts'
+import { AppsReply, OkReply, TreeReply, ATSPI_SOURCE, renderTree, type Element } from './atspi.ts'
+import type { ResolvedConfig } from './config.ts'
+import type { EnvironmentDesktop } from './desktop.ts'
+import { ComputerEnvironmentError } from './errors.ts'
+import { InputCommands, type Button, type Modifier } from './input.ts'
+
+/** Methods every display stack supports; window activation needs an X display. */
+const METHODS = [
+  'getCapabilities', 'listApps', 'findApps', 'getApp', 'listWindows', 'getState', 'hover', 'click', 'setValue',
+  'performSecondaryAction', 'typeText', 'paste', 'pressKey', 'scroll', 'drag', 'screenshot',
+] as const
+
+type WindowInfo = {
+  readonly windowId: number
+  readonly pid: number
+  readonly appName: string
+  readonly title: string
+  readonly bounds: { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
+  readonly isOnScreen: true
+  readonly onCurrentSpace: true
+}
+
+interface Snapshot {
+  readonly pid: number
+  readonly elements: readonly Element[]
+}
+
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+
+/**
+ * Pixel dimensions of a PNG image.
+ * @param png - encoded image.
+ * @returns width and height from its header.
+ * @throws ComputerEnvironmentError `COMPUTER_ENV_COMMAND` when the bytes are not a PNG.
+ */
+export function pngSize(png: Buffer): { width: number; height: number } {
+  if (png.length < 24 || !png.subarray(0, 8).equals(PNG_SIGNATURE)) {
+    throw new ComputerEnvironmentError('The screenshot command did not produce a PNG image.', 'COMPUTER_ENV_COMMAND')
+  }
+  return { width: png.readUInt32BE(16), height: png.readUInt32BE(20) }
+}
+
+/** One Agent's application selections and accessibility snapshots on the environment desktop. */
+export class AgentOperations {
+  private readonly names = new Map<number, string>()
+  private readonly snapshots = new Map<string, Snapshot>()
+  private sequence = 0
+  private readonly input: InputCommands
+
+  /**
+   * @param config - resolved settings.
+   * @param clock - clock owning launch polling and command timeouts.
+   */
+  constructor(private readonly config: ResolvedConfig, private readonly clock: Clock) {
+    this.input = new InputCommands(config)
+  }
+
+  /** Forget every selection and snapshot, after the display stack restarted or the Agent was rebound. */
+  reset(): void {
+    this.names.clear()
+    this.snapshots.clear()
+  }
+
+  /**
+   * Execute one operation.
+   * @param desktop - running display stack.
+   * @param request - validated model request.
+   * @param native - request parameters after screenshot-pixel coordinates became window points.
+   * @param signal - cancels the operation.
+   * @returns the JSON result; `screenshot` returns the native PNG result.
+   * @throws NativeError for refusals the model can act on, ComputerEnvironmentError for runtime failures.
+   */
+  async dispatch(
+    desktop: EnvironmentDesktop, request: CuaOperation, native: Record<string, JsonValue>, signal: AbortSignal,
+  ): Promise<JsonValue> {
+    const run = new Run(desktop, signal)
+    switch (request.method) {
+      case 'getCapabilities':
+        return { platform: 'linux', permissions: { accessibility: true, screenRecording: true }, sessionLocked: null,
+          methods: [...METHODS, ...this.config.display === 'x11' ? ['activate', 'show'] : []], coordinateSpace: 'screenshot-pixels', browser: false }
+      case 'listApps': return (await this.apps(run)).map(({ pid, name }) => ({ pid, name }))
+      case 'findApps': return this.findApps(run, request.params.query)
+      case 'getApp': return this.getApp(run, request.params.selector)
+      case 'activate': return this.activate(run, request.params.appHandle)
+      case 'show': return { ...await this.activate(run, request.params.appHandle, request.params.windowId), windowId: request.params.windowId ?? null, foregroundChanged: null }
+      case 'listWindows': return this.windows(run, this.pid(run, request.params.appHandle))
+      case 'getState': return this.state(run, request.params.appHandle, request.params.windowId, request.params.details === true)
+      case 'hover': return this.hover(run, request.params, native)
+      case 'click': return this.click(run, request.params, native)
+      case 'setValue': return this.edit(run, request.params.appHandle, request.params.snapshotId, request.params.elementIndex, 'set-value', request.params.value)
+      case 'performSecondaryAction': return this.edit(run, request.params.appHandle, request.params.snapshotId, request.params.elementIndex, 'do-action', request.params.action)
+      case 'selectText': throw new NativeError('UNSUPPORTED', 'selectText is not available on the environment desktop; use setValue or keyboard selection')
+      case 'typeText': return this.dispatched(run, this.input.type(request.params.text), request.params.appHandle)
+      case 'paste':
+        if (request.params.format === 'html') throw new NativeError('UNSUPPORTED', 'HTML paste is not available on the environment desktop; paste text')
+        return this.dispatched(run, this.input.type(request.params.text), request.params.appHandle)
+      case 'pressKey': return this.dispatched(run, this.input.key(request.params.key, request.params.modifiers ?? []), request.params.appHandle)
+      case 'scroll': return this.scroll(run, request.params, native)
+      case 'drag': return this.drag(run, request.params, native)
+      case 'screenshot': return this.screenshot(run, request.params.appHandle, request.params.windowId)
+    }
+  }
+
+  private pid(run: Run, handle: string): number {
+    const match = /^app:(\d+):(\d+)$/u.exec(handle)
+    if (match === null || Number(match[1]) !== run.desktop.generation) {
+      throw new NativeError('STALE_APP', 'The desktop restarted or the handle is unknown; select the application again with getApp')
+    }
+    return Number(match[2])
+  }
+
+  private handle(run: Run, pid: number): string {
+    return `app:${run.desktop.generation}:${pid}`
+  }
+
+  private async python(run: Run, args: readonly string[]): Promise<unknown> {
+    const output = await run.desktop.execChecked([this.config.pythonCommand, '-c', ATSPI_SOURCE, ...args], run.signal)
+    return JSON.parse(output.stdout.toString('utf8'))
+  }
+
+  private async apps(run: Run): Promise<{ pid: number; name: string }[]> {
+    const { apps } = AppsReply.parse(await this.python(run, ['apps']))
+    for (const app of apps) this.names.set(app.pid, app.name)
+    return apps
+  }
+
+  private async findApps(run: Run, query: string): Promise<JsonValue> {
+    const needle = query.toLowerCase()
+    return (await this.apps(run)).filter(app => app.name.toLowerCase().includes(needle)).slice(0, this.config.maxElements)
+      .map(app => ({ id: app.name, displayName: app.name, path: `/proc/${app.pid}`, isRunning: true, pid: app.pid }))
+  }
+
+  private async getApp(run: Run, selector: string): Promise<JsonValue> {
+    const pick = async (): Promise<{ pid: number; name: string } | undefined> => {
+      const apps = await this.apps(run)
+      const needle = selector.toLowerCase()
+      return apps.find(app => String(app.pid) === selector || app.name.toLowerCase() === needle)
+        ?? apps.find(app => app.name.toLowerCase().includes(needle))
+    }
+    let found = await pick()
+    if (found === undefined) {
+      await run.desktop.execChecked([this.config.launchCommand, selector], run.signal)
+      const deadline = this.clock.now().getTime() + this.config.launchTimeoutMs
+      while ((found = await pick()) === undefined) {
+        if (this.clock.now().getTime() >= deadline) {
+          throw new NativeError('APP_NOT_FOUND', `No application matching "${selector}" appeared within ${this.config.launchTimeoutMs} ms`)
+        }
+        await run.pause(this.clock, this.config.pollIntervalMs)
+      }
+    }
+    return { appHandle: this.handle(run, found.pid), pid: found.pid, name: found.name }
+  }
+
+  private async windows(run: Run, pid: number): Promise<WindowInfo[]> {
+    const appName = this.names.get(pid) ?? String(pid)
+    if (this.config.display === 'wayland') {
+      const bounds = { x: 0, y: 0, width: this.config.width, height: this.config.height }
+      return [{ windowId: 1, pid, appName, title: appName, bounds, isOnScreen: true, onCurrentSpace: true }]
+    }
+    const tool = this.config.xdotoolCommand
+    const found = await run.desktop.exec([tool, 'search', '--onlyvisible', '--pid', String(pid)], run.signal)
+    const ids = found.exitCode === 0 ? found.stdout.toString('utf8').split('\n').filter(line => /^\d+$/u.test(line)).map(Number) : []
+    const windows: WindowInfo[] = []
+    for (const windowId of ids) {
+      const bounds = await this.geometry(run, windowId)
+      if (bounds.width <= 0 || bounds.height <= 0) continue
+      const title = await run.desktop.exec([tool, 'getwindowname', String(windowId)], run.signal)
+      windows.push({ windowId, pid, appName, title: title.stdout.toString('utf8').trim(), bounds, isOnScreen: true, onCurrentSpace: true })
+    }
+    return windows
+  }
+
+  private async geometry(run: Run, windowId: number): Promise<WindowInfo['bounds']> {
+    if (this.config.display === 'wayland') return { x: 0, y: 0, width: this.config.width, height: this.config.height }
+    const output = await run.desktop.execChecked([this.config.xdotoolCommand, 'getwindowgeometry', '--shell', String(windowId)], run.signal)
+    const fields = new Map(output.stdout.toString('utf8').split('\n').map(line => line.split('=') as [string, string]))
+    return { x: Number(fields.get('X')), y: Number(fields.get('Y')), width: Number(fields.get('WIDTH')), height: Number(fields.get('HEIGHT')) }
+  }
+
+  private async origin(run: Run, windowId: number): Promise<readonly [number, number]> {
+    const { x, y } = await this.geometry(run, windowId)
+    return [x, y]
+  }
+
+  private async state(run: Run, handle: string, windowId: number | undefined, details: boolean): Promise<JsonValue> {
+    const pid = this.pid(run, handle)
+    const tree = TreeReply.parse(await this.python(run, ['tree', String(pid), String(this.config.maxElements), String(this.config.maxDepth)]))
+    const windows = await this.windows(run, pid)
+    if (windowId !== undefined && !windows.some(window => window.windowId === windowId)) {
+      throw new NativeError('STALE_WINDOW', 'The window no longer exists; list windows again')
+    }
+    const active = this.config.display === 'x11' ? await run.desktop.exec([this.config.xdotoolCommand, 'getactivewindow'], run.signal) : undefined
+    const focused = Number(active?.stdout.toString('utf8').trim() ?? windows[0]?.windowId)
+    const snapshotId = `snapshot-${++this.sequence}`
+    this.snapshots.set(snapshotId, { pid, elements: tree.elements })
+    return {
+      appHandle: handle, pid, windowId: windowId ?? null,
+      focusedWindowId: windows.some(window => window.windowId === focused) ? focused : null,
+      snapshotId, tree: renderTree(tree.elements, details), windows, truncated: tree.truncated,
+    }
+  }
+
+  private element(run: Run, handle: string, snapshotId: string, index: number): Element {
+    const pid = this.pid(run, handle)
+    const snapshot = this.snapshots.get(snapshotId)
+    const element = snapshot?.pid === pid ? snapshot.elements[index] : undefined
+    if (element === undefined) throw new NativeError('STALE_SNAPSHOT', 'Read fresh application state before using element indices')
+    return element
+  }
+
+  private center(element: Element): readonly [number, number] {
+    if (element.bounds === null || element.bounds[2] <= 0 || element.bounds[3] <= 0) {
+      throw new NativeError('ELEMENT_NOT_VISIBLE', 'The element has no on-screen bounds; scroll it into view or use another element')
+    }
+    return [element.bounds[0] + element.bounds[2] / 2, element.bounds[1] + element.bounds[3] / 2]
+  }
+
+  private async point(
+    run: Run, params: { appHandle: string; snapshotId?: string | undefined; elementIndex?: number | undefined },
+    native: Record<string, JsonValue>,
+  ): Promise<readonly [number, number]> {
+    if (params.elementIndex !== undefined) {
+      return this.center(this.element(run, params.appHandle, params.snapshotId as string, params.elementIndex))
+    }
+    this.pid(run, params.appHandle)
+    const [x, y] = await this.origin(run, native.windowId as number)
+    return [x + (native.x as number), y + (native.y as number)]
+  }
+
+  private async sequenceOf(run: Run, commands: readonly (readonly string[])[]): Promise<void> {
+    for (const argv of commands) {
+      await run.desktop.execChecked(argv, run.signal)
+    }
+  }
+
+  private async dispatched(run: Run, commands: readonly (readonly string[])[], handle: string): Promise<JsonValue> {
+    this.pid(run, handle)
+    await this.sequenceOf(run, commands)
+    return { dispatched: true, verified: false }
+  }
+
+  private async scroll(run: Run, params: Extract<CuaOperation, { method: 'scroll' }>['params'], native: Record<string, JsonValue>): Promise<JsonValue> {
+    const [x, y] = await this.point(run, params, native)
+    return this.dispatched(run, this.input.scroll(x, y, params.deltaLinesX, params.deltaLinesY), params.appHandle)
+  }
+
+  private async hover(run: Run, params: Extract<CuaOperation, { method: 'hover' }>['params'], native: Record<string, JsonValue>): Promise<JsonValue> {
+    const [x, y] = await this.point(run, params, native)
+    await this.sequenceOf(run, this.input.hover(x, y))
+    return { dispatched: true, verified: false, hoverRoute: 'system-pointer', systemPointerMoved: true }
+  }
+
+  private async click(run: Run, params: Extract<CuaOperation, { method: 'click' }>['params'], native: Record<string, JsonValue>): Promise<JsonValue> {
+    const [x, y] = await this.point(run, params, native)
+    const button: Button = params.mouseButton ?? 'left'
+    const modifiers: readonly Modifier[] = params.modifiers ?? []
+    await this.sequenceOf(run, this.input.click(x, y, button, params.clickCount ?? 1, modifiers))
+    return { dispatched: true, verified: false }
+  }
+
+  private async drag(run: Run, params: Extract<CuaOperation, { method: 'drag' }>['params'], native: Record<string, JsonValue>): Promise<JsonValue> {
+    this.pid(run, params.appHandle)
+    const [x, y] = await this.origin(run, params.windowId)
+    const from: readonly [number, number] = [x + (native.fromX as number), y + (native.fromY as number)]
+    const to: readonly [number, number] = [x + (native.toX as number), y + (native.toY as number)]
+    await this.sequenceOf(run, this.input.drag(from, to,
+      params.mouseButton ?? 'left', params.modifiers ?? []))
+    return { dispatched: true, verified: false }
+  }
+
+  private async edit(run: Run, handle: string, snapshotId: string, index: number, command: 'set-value' | 'do-action', argument: string): Promise<JsonValue> {
+    const element = this.element(run, handle, snapshotId, index)
+    const { maxElements, maxDepth } = this.config
+    const args = [command, String(this.pid(run, handle)), String(maxElements), String(maxDepth), String(element.index), argument]
+    const reply = OkReply.parse(await this.python(run, args))
+    if (!reply.ok) throw new NativeError('ACTION_REFUSED', `The element refused ${command === 'set-value' ? 'the new value' : `the action "${argument}"`}`)
+    return { dispatched: true, verified: false }
+  }
+
+  private async activate(run: Run, handle: string, windowId?: number): Promise<{ dispatched: true; verified: false }> {
+    if (this.config.display !== 'x11') throw new NativeError('UNSUPPORTED', 'Window activation needs an X display')
+    const target = windowId ?? (await this.windows(run, this.pid(run, handle)))[0]?.windowId
+    if (target === undefined) throw new NativeError('STALE_WINDOW', 'The application has no visible window')
+    await run.desktop.execChecked([this.config.xdotoolCommand, 'windowactivate', '--sync', String(target)], run.signal)
+    return { dispatched: true, verified: false }
+  }
+
+  private async screenshot(run: Run, handle: string, windowId: number): Promise<JsonValue> {
+    this.pid(run, handle)
+    const bounds = await this.geometry(run, windowId)
+    const argv = this.config.display === 'x11'
+      ? [this.config.captureCommand, '-window', String(windowId), 'png:-']
+      : [this.config.grimCommand, '-g', `${bounds.x},${bounds.y} ${bounds.width}x${bounds.height}`, '-']
+    const output = await run.desktop.execChecked(argv, run.signal)
+    const size = pngSize(output.stdout)
+    return { mimeType: 'image/png', data: output.stdout.toString('base64'), pixelWidth: size.width, pixelHeight: size.height, windowId, bounds, coordinateSpace: 'window-points' }
+  }
+}
+
+/** The display, signal, and helpers of one dispatched operation. */
+class Run {
+  constructor(readonly desktop: EnvironmentDesktop, readonly signal: AbortSignal) {}
+
+  /**
+   * Wait on the clock.
+   * @param clock - clock owning the timer.
+   * @param ms - milliseconds to wait.
+   * @returns resolution after the wait; rejects when the operation is cancelled.
+   */
+  pause(clock: Clock, ms: number): Promise<void> {
+    return sleep(clock, ms, this.signal)
+  }
+}
