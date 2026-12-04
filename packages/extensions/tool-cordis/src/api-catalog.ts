@@ -1248,6 +1248,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['BudgetError `BUDGET_INPUT_INVALID` when a count or time is unusable.', 'BudgetError `BUDGET_CLOSED` when the service is stopped.'],
       },
       {
+        signature: 'recordEnvironmentUsage(usage: BudgetEnvironmentUsage): Promise<BudgetEntry | undefined>',
+        description: 'Charge metered environment resources to the owner\'s account. The row carries no provider cost, so it never moves the daily, monthly, or breaker totals. Delayed accounting stays accepted on a closed account.',
+        parameters: [{ name: 'usage', description: 'owner, environment, instant, and resource amounts.' }],
+        returns: 'the row written, or `undefined` when the owner has no account (the share is logged, not recorded).',
+        throws: ['BudgetError `BUDGET_INPUT_INVALID` when an id, instant, or amount is unusable.', 'BudgetError `BUDGET_CLOSED` when the service is stopped.'],
+      },
+      {
         signature: 'drain(): Promise<void>',
         description: 'Wait until usage writes started by session events have settled. Session delivery does not wait for those writes.',
         parameters: [],
@@ -2278,6 +2285,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['EnvironmentError `ENVIRONMENT_INPUT_INVALID` for an unknown image, an unconfigured platform, or a platform the entry lacks.'],
       },
       {
+        signature: 'lazyServicesOf(image: ImageRef): readonly EnvironmentLazyService[]',
+        description: 'List the on-demand services of an image, matched by its multi-architecture or platform reference.',
+        parameters: [{ name: 'image', description: 'digest-pinned image reference of an environment.' }],
+        returns: 'the services in start order; empty for an image outside the catalog or one that declares none.',
+      },
+      {
         signature: 'list(): readonly CatalogEntry[]',
         description: 'List built images.',
         parameters: [],
@@ -2328,11 +2341,18 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the persisted snapshot record.',
       },
       {
+        signature: 'snapshotBeforeAction( id: EnvironmentId, actionClass: SnapshotActionClass, actor: EnvironmentActor, signal?: AbortSignal, ): Promise<EnvironmentSnapshotRecord | undefined>',
+        description: 'Snapshot an environment before an action of a class listed in `snapshotBeforeActions`. Callers that perform such an action (widening, destroying, installing a capability) call this first and stop when it throws.',
+        parameters: [{ name: 'id', description: 'target environment id.' }, { name: 'actionClass', description: 'class of the action about to run.' }, { name: 'actor', description: 'initiating actor.' }, { name: 'signal', description: 'cancels provider snapshot creation.' }],
+        returns: 'the snapshot record, or `undefined` when `actionClass` is not configured.',
+        throws: ['EnvironmentError `ENVIRONMENT_UNSUPPORTED_OPERATION` when the class is configured and the provider cannot snapshot.'],
+      },
+      {
         signature: 'restore( id: EnvironmentId, snapshot: EnvironmentSnapshotId, actor: EnvironmentActor, signal?: AbortSignal, ): Promise<EnvironmentRecord>',
-        description: 'Restore an environment to a previously created snapshot. Serialized with the other lifecycle operations of `id`; fails while the environment has active leases.',
-        parameters: [{ name: 'id', description: 'target environment id.' }, { name: 'snapshot', description: 'snapshot id belonging to `id`.' }, { name: 'actor', description: 'initiating actor.' }, { name: 'signal', description: 'cancels provider restore.' }],
+        description: 'Restore an environment to a previously created snapshot after an `environment/restore-approval` answerer returns `\'allowed-once\'`; the restore is never silent. Serialized with the other lifecycle operations of `id`; fails while the environment has active leases.',
+        parameters: [{ name: 'id', description: 'target environment id.' }, { name: 'snapshot', description: 'snapshot id belonging to `id`.' }, { name: 'actor', description: 'initiating actor.' }, { name: 'signal', description: 'cancels the approval question or the provider restore.' }],
         returns: 'the updated environment record.',
-        throws: ['EnvironmentError `ENVIRONMENT_INVALID_STATE` when the environment has active leases.'],
+        throws: ['EnvironmentError `ENVIRONMENT_INVALID_STATE` when the environment has active leases.', 'EnvironmentError `ENVIRONMENT_RESTORE_NOT_APPROVED` when the outcome is not `\'allowed-once\'`, including no answerer.'],
       },
       {
         signature: 'suspend(id: EnvironmentId, options?: EnvironmentSuspendOptions): Promise<EnvironmentRecord>',
@@ -2394,6 +2414,51 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Read point-in-time resource statistics for an environment from its provider.',
         parameters: [{ name: 'id', description: 'target environment id.' }, { name: 'signal', description: 'cancels stats collection.' }],
         returns: 'resource usage snapshot.',
+      },
+      {
+        signature: 'capacityStatus(): EnvironmentCapacityStatus',
+        description: 'Read host capacity usage against `maxRunningEnvironments` and `maxTotalMemoryMiB`.',
+        parameters: [],
+        returns: 'running count and reserved memory with both limits.',
+      },
+      {
+        signature: 'ensureGui(id: EnvironmentId, signal?: AbortSignal): Promise<EnvironmentGuiStatus>',
+        description: 'Start the on-demand services (display, VNC, Chromium) of the environment\'s image on first use, or report them when already running, and restart their idle timer. Holds one lease on the environment until the services stop.',
+        parameters: [{ name: 'id', description: 'target environment id.' }, { name: 'signal', description: 'cancels waiting, starting, or settling.' }],
+        returns: 'the running services.',
+        throws: ['EnvironmentError `ENVIRONMENT_GUI_UNAVAILABLE` when the image declares no lazy services or no launcher serves the connection.', 'EnvironmentError `ENVIRONMENT_GUI_FAILED` when a service exits before it settles; none keeps running.'],
+      },
+      {
+        signature: 'touchGui(id: EnvironmentId): boolean',
+        description: 'Record GUI activity so the idle timer restarts.',
+        parameters: [{ name: 'id', description: 'target environment id.' }],
+        returns: '`true` when the services were running, `false` when there was nothing to keep alive.',
+      },
+      {
+        signature: 'stopGui(id: EnvironmentId): Promise<void>',
+        description: 'Stop the on-demand services and release their lease. Idempotent.',
+        parameters: [{ name: 'id', description: 'target environment id.' }],
+        returns: 'resolution once every service has exited.',
+      },
+      {
+        signature: 'guiStatus(id: EnvironmentId): EnvironmentGuiStatus',
+        description: 'Read the on-demand service state.',
+        parameters: [{ name: 'id', description: 'target environment id.' }],
+        returns: 'the state; `running: false` when stopped or never started.',
+      },
+      {
+        signature: 'registerLazyServiceSource(source: EnvironmentLazyServiceSource): () => void',
+        description: 'Register the source of lazy-service declarations by image.',
+        parameters: [{ name: 'source', description: 'declaration lookup.' }],
+        returns: 'a disposer; calling it again has no effect.',
+        throws: ['EnvironmentError `ENVIRONMENT_CLOSED` when the service has disposed.'],
+      },
+      {
+        signature: 'registerProcessLauncher(resolver: EnvironmentProcessLauncherResolver): () => void',
+        description: 'Register a resolver that maps a lease connection to its process service.',
+        parameters: [{ name: 'resolver', description: 'returns a launcher for connections it serves, else `undefined`.' }],
+        returns: 'a disposer; calling it again has no effect.',
+        throws: ['EnvironmentError `ENVIRONMENT_CLOSED` when the service has disposed.'],
       },
       {
         signature: 'registerProvider(provider: EnvironmentProvider): () => void',
@@ -11491,6 +11556,22 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [{ name: 'event', description: 'structured egress audit record.' }],
   },
   {
+    name: 'environment/lifecycle',
+    mode: 'emit',
+    signature: '\'environment/lifecycle\'(event: EnvironmentLifecycleEvent): void',
+    summary: 'Emitted after every suspend, resume, destroy, snapshot, restore, restore refusal, and on-demand service start or stop.',
+    description: 'Emitted after every suspend, resume, destroy, snapshot, restore, restore refusal, and on-demand service start or stop. Payloads carry ids and kinds only: never credential values or Host paths. Listener failures are contained.',
+    parameters: [{ name: 'event', description: 'the lifecycle change.' }],
+  },
+  {
+    name: 'environment/restore-approval',
+    mode: 'waterfall',
+    signature: '\'environment/restore-approval\'( request: EnvironmentRestoreApprovalRequest, next: () => Promise<EnvironmentApprovalOutcome>, ): Promise<EnvironmentApprovalOutcome>',
+    summary: 'Ask composed answerers whether a snapshot restore may replace an environment\'s state.',
+    description: 'Ask composed answerers whether a snapshot restore may replace an environment\'s state. Return an outcome to decide or call `next()` to delegate; with no answerer the outcome is `\'unavailable\'` and the restore is refused.',
+    parameters: [{ name: 'request', description: 'restore being asked about.' }, { name: 'next', description: 'delegates to the next answerer.' }],
+  },
+  {
     name: 'feedback/committed',
     mode: 'parallel',
     signature: '\'feedback/committed\'(inspection: SessionInspection): void',
@@ -12676,11 +12757,19 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'BudgetEntry',
-    declaration: 'export interface BudgetEntry {\n    readonly accountId: BudgetAccountId;\n    readonly at: number;\n    readonly tokensIn: number;\n    readonly tokensOut: number;\n    readonly costMicros: number;\n    readonly sessionId: SessionId;\n    readonly reason: BudgetEntryReason;\n}',
+    declaration: 'export interface BudgetEntry {\n    readonly accountId: BudgetAccountId;\n    readonly at: number;\n    readonly tokensIn: number;\n    readonly tokensOut: number;\n    readonly costMicros: number;\n    readonly sessionId?: SessionId | undefined;\n    readonly reason: BudgetEntryReason;\n    readonly environment?: BudgetEnvironmentMeter | undefined;\n}',
   },
   {
     name: 'BudgetEntryReason',
-    declaration: 'export type BudgetEntryReason = \'model-usage\' | \'human-reset\';',
+    declaration: 'export type BudgetEntryReason = \'model-usage\' | \'human-reset\' | \'environment-usage\';',
+  },
+  {
+    name: 'BudgetEnvironmentMeter',
+    declaration: 'export interface BudgetEnvironmentMeter {\n    readonly environmentId: string;\n    readonly cpuSeconds: number;\n    readonly gpuSeconds: number;\n    readonly diskMiB?: number | undefined;\n}',
+  },
+  {
+    name: 'BudgetEnvironmentUsage',
+    declaration: 'export interface BudgetEnvironmentUsage {\n    readonly owner: BudgetOwner;\n    readonly environmentId: string;\n    readonly at: number;\n    readonly cpuSeconds: number;\n    readonly gpuSeconds: number;\n    readonly diskMiB?: number | undefined;\n}',
   },
   {
     name: 'BudgetLimitState',
@@ -12840,7 +12929,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'CatalogEntry',
-    declaration: 'export interface CatalogEntry {\n    readonly name: ImageName;\n    readonly ref: string;\n    readonly version: string;\n    readonly platforms: Readonly<Partial<Record<ImagePlatform, PlatformBuild>>>;\n    readonly recipeDigest: string;\n    readonly buildDate: string;\n}',
+    declaration: 'export interface CatalogEntry {\n    readonly name: ImageName;\n    readonly ref: string;\n    readonly version: string;\n    readonly platforms: Readonly<Partial<Record<ImagePlatform, PlatformBuild>>>;\n    readonly recipeDigest: string;\n    readonly buildDate: string;\n    readonly lazyServices: readonly EnvironmentLazyService[];\n}',
   },
   {
     name: 'CatalogOperation',
@@ -14043,12 +14132,28 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type EnvironmentActor = {\n    readonly kind: \'human\';\n    readonly id: string;\n} | {\n    readonly kind: \'resident\';\n    readonly id: string;\n} | {\n    readonly kind: \'system\';\n    readonly id: string;\n};',
   },
   {
+    name: 'EnvironmentApprovalOutcome',
+    declaration: 'export type EnvironmentApprovalOutcome = \'allowed-once\' | \'rejected\' | \'cancelled\' | \'unavailable\';',
+  },
+  {
+    name: 'EnvironmentCapacityStatus',
+    declaration: 'export interface EnvironmentCapacityStatus {\n    readonly running: number;\n    readonly maxRunning: number;\n    readonly reservedMemoryMiB: number;\n    readonly maxTotalMemoryMiB: number;\n}',
+  },
+  {
     name: 'EnvironmentDestroyOptions',
     declaration: 'export interface EnvironmentDestroyOptions {\n    readonly keepVolumes: boolean;\n}',
   },
   {
     name: 'EnvironmentFilter',
     declaration: 'export interface EnvironmentFilter {\n    readonly owner?: EnvironmentOwner | undefined;\n    readonly ownerKind?: EnvironmentOwner[\'kind\'] | undefined;\n    readonly provider?: EnvironmentProviderKind | undefined;\n    readonly state?: EnvironmentState | readonly EnvironmentState[] | undefined;\n}',
+  },
+  {
+    name: 'EnvironmentGuiStatus',
+    declaration: 'export interface EnvironmentGuiStatus {\n    readonly running: boolean;\n    readonly services: readonly string[];\n    readonly startedAt?: number | undefined;\n    readonly idleStopAt?: number | undefined;\n}',
+  },
+  {
+    name: 'EnvironmentGuiStopReason',
+    declaration: 'export type EnvironmentGuiStopReason = \'idle\' | \'requested\' | \'environment-stopped\' | \'service-exited\' | \'shutdown\';',
   },
   {
     name: 'EnvironmentId',
@@ -14059,12 +14164,20 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type EnvironmentIsolation = \'same-world\' | \'container\' | \'vm\' | \'remote\';',
   },
   {
+    name: 'EnvironmentLazyService',
+    declaration: 'export interface EnvironmentLazyService {\n    readonly name: string;\n    readonly argv: readonly string[];\n    readonly settleMs: number;\n}',
+  },
+  {
+    name: 'EnvironmentLazyServiceSource',
+    declaration: 'export interface EnvironmentLazyServiceSource {\n    lazyServicesOf(image: ImageRef): readonly EnvironmentLazyService[];\n}',
+  },
+  {
     name: 'EnvironmentLease',
     declaration: 'export interface EnvironmentLease {\n    readonly id: EnvironmentLeaseId;\n    readonly environmentId: EnvironmentId;\n    readonly holder: EnvironmentLeaseHolder;\n    readonly acquiredAt: number;\n    readonly record: EnvironmentRecord;\n    readonly connection: RemoteHelperConnection;\n    readonly active: boolean;\n    assertActive(): void;\n    requireConnection(): RemoteHelperConnection;\n    release(): Promise<void>;\n}',
   },
   {
     name: 'EnvironmentLeaseHolder',
-    declaration: 'export interface EnvironmentLeaseHolder {\n    readonly id: string;\n    readonly kind: \'session\' | \'resident\' | \'job\' | \'human\' | \'system\';\n    readonly priority: LeasePriority;\n    readonly ttlMs?: number | undefined;\n}',
+    declaration: 'export interface EnvironmentLeaseHolder {\n    readonly id: string;\n    readonly kind: \'session\' | \'resident\' | \'job\' | \'human\' | \'system\';\n    readonly priority: LeasePriority;\n    readonly ttlMs?: number | undefined;\n    readonly admission?: \'queue\' | \'refuse\' | undefined;\n}',
   },
   {
     name: 'EnvironmentLeaseId',
@@ -14079,8 +14192,36 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type EnvironmentLeaseState = \'active\' | \'released\' | \'expired\';',
   },
   {
+    name: 'EnvironmentLifecycleBase',
+    declaration: 'export interface EnvironmentLifecycleBase {\n    readonly environmentId: EnvironmentId;\n    readonly owner: EnvironmentOwner;\n    readonly at: number;\n}',
+  },
+  {
+    name: 'EnvironmentLifecycleEvent',
+    declaration: 'export type EnvironmentLifecycleEvent = (EnvironmentLifecycleBase & {\n    readonly kind: \'suspended\';\n    readonly reason: \'idle\' | \'requested\';\n}) | (EnvironmentLifecycleBase & {\n    readonly kind: \'resumed\';\n    readonly from: \'suspended\' | \'stopped\';\n}) | (EnvironmentLifecycleBase & {\n    readonly kind: \'destroyed\';\n    readonly reason: \'expired\' | \'requested\';\n    readonly keepVolumes: boolean;\n}) | (EnvironmentLifecycleBase & {\n    readonly kind: \'snapshot-created\';\n    readonly snapshotId: EnvironmentSnapshotId;\n    readonly label: string;\n    readonly beforeAction?: SnapshotActionClass | undefined;\n}) | (EnvironmentLifecycleBase & {\n    readonly kind: \'restored\';\n    readonly snapshotId: EnvironmentSnapshotId;\n    readonly label: string;\n}) | (EnvironmentLifecycleBase & {\n    readonly kind: \'restore-refused\';\n    readonly snapshotId: EnvironmentSnapshotId;\n    readonly outcome: EnvironmentApprovalOutcome;\n}) | (EnvironmentLifecycleBase & {\n    readonly kind: \'gui-started\';\n    readonly services: readonly string[];\n}) | (EnvironmentLifecycleBase & {\n    readonly kind: \'gui-stopped\';\n    readonly reason: EnvironmentGuiStopReason;\n});',
+  },
+  {
     name: 'EnvironmentOwner',
     declaration: 'export type EnvironmentOwner = {\n    readonly kind: \'resident\';\n    readonly id: string;\n} | {\n    readonly kind: \'session\';\n    readonly id: string;\n} | {\n    readonly kind: \'project\';\n    readonly id: string;\n} | {\n    readonly kind: \'human\';\n    readonly id: string;\n};',
+  },
+  {
+    name: 'EnvironmentProcessExit',
+    declaration: 'export interface EnvironmentProcessExit {\n    readonly exitCode: number | null;\n    readonly signal: string | null;\n}',
+  },
+  {
+    name: 'EnvironmentProcessHandle',
+    declaration: 'export interface EnvironmentProcessHandle {\n    readonly done: Promise<EnvironmentProcessExit>;\n    terminate(): void;\n    waitForExit(signal?: AbortSignal): Promise<boolean>;\n}',
+  },
+  {
+    name: 'EnvironmentProcessLauncher',
+    declaration: 'export interface EnvironmentProcessLauncher {\n    spawn(spec: EnvironmentProcessSpec): EnvironmentProcessHandle;\n}',
+  },
+  {
+    name: 'EnvironmentProcessLauncherResolver',
+    declaration: 'export type EnvironmentProcessLauncherResolver = (connection: RemoteHelperConnection) => EnvironmentProcessLauncher | undefined;',
+  },
+  {
+    name: 'EnvironmentProcessSpec',
+    declaration: 'export interface EnvironmentProcessSpec {\n    readonly name: string;\n    readonly argv: readonly string[];\n}',
   },
   {
     name: 'EnvironmentProvider',
@@ -14092,7 +14233,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'EnvironmentRecord',
-    declaration: 'export interface EnvironmentRecord {\n    readonly id: EnvironmentId;\n    readonly owner: EnvironmentOwner;\n    readonly provider: EnvironmentProviderKind;\n    readonly providerInstanceId?: string | undefined;\n    readonly isolation: EnvironmentIsolation;\n    readonly image: ImageRef;\n    readonly volumes: readonly EnvironmentVolumeSpec[];\n    readonly network: EgressPolicyRef;\n    readonly resources: EnvironmentResources;\n    readonly state: EnvironmentState;\n    readonly revision: number;\n    readonly createdAt: number;\n    readonly lastLeaseAt?: number | undefined;\n    readonly idleSuspendMinutes: number;\n    readonly destroyAfterDays: number;\n    readonly guiIdleStopMinutes: number;\n    readonly createdBy: EnvironmentActor;\n    readonly failureReason?: string | undefined;\n    readonly destroyedAt?: number | undefined;\n    readonly destroyedBy?: EnvironmentActor | undefined;\n}',
+    declaration: 'export interface EnvironmentRecord {\n    readonly id: EnvironmentId;\n    readonly owner: EnvironmentOwner;\n    readonly provider: EnvironmentProviderKind;\n    readonly providerInstanceId?: string | undefined;\n    readonly isolation: EnvironmentIsolation;\n    readonly image: ImageRef;\n    readonly volumes: readonly EnvironmentVolumeSpec[];\n    readonly network: EgressPolicyRef;\n    readonly resources: EnvironmentResources;\n    readonly state: EnvironmentState;\n    readonly revision: number;\n    readonly createdAt: number;\n    readonly lastLeaseAt?: number | undefined;\n    readonly suspendedAt?: number | undefined;\n    readonly idleSuspendMinutes: number;\n    readonly destroyAfterDays: number;\n    readonly guiIdleStopMinutes: number;\n    readonly createdBy: EnvironmentActor;\n    readonly failureReason?: string | undefined;\n    readonly destroyedAt?: number | undefined;\n    readonly destroyedBy?: EnvironmentActor | undefined;\n}',
   },
   {
     name: 'EnvironmentRecordPatch',
@@ -14109,6 +14250,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'EnvironmentResources',
     declaration: 'export interface EnvironmentResources {\n    readonly cpus: number;\n    readonly memoryMiB: number;\n    readonly gpus: number;\n}',
+  },
+  {
+    name: 'EnvironmentRestoreApprovalRequest',
+    declaration: 'export interface EnvironmentRestoreApprovalRequest {\n    readonly environmentId: EnvironmentId;\n    readonly owner: EnvironmentOwner;\n    readonly snapshotId: EnvironmentSnapshotId;\n    readonly label: string;\n    readonly actor: EnvironmentActor;\n    readonly signal?: AbortSignal | undefined;\n}',
   },
   {
     name: 'EnvironmentSnapshotId',
@@ -18101,6 +18246,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SkillViewOptions',
     declaration: 'export interface SkillViewOptions extends SkillLookupOptions {\n    readonly scope?: ScopeKey | undefined;\n}',
+  },
+  {
+    name: 'SnapshotActionClass',
+    declaration: 'export type SnapshotActionClass = (typeof SNAPSHOT_ACTION_CLASSES)[number];',
   },
   {
     name: 'SourceHealth',

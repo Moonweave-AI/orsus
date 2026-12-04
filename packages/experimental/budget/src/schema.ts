@@ -14,7 +14,8 @@ import type { BudgetAccount, BudgetEntry, BudgetEntryReason, BudgetOwner } from 
 const count = z.number().int().nonnegative()
 const accountId = z.string().min(1).transform(value => BudgetAccountId(value))
 const sessionId = z.string().min(1).transform(value => SessionId(value))
-const reason: z.ZodType<BudgetEntryReason> = z.enum(['model-usage', 'human-reset'])
+const reason: z.ZodType<BudgetEntryReason> = z.enum(['model-usage', 'human-reset', 'environment-usage'])
+const amount = z.number().nonnegative()
 
 const ownerSchema: z.ZodType<BudgetOwner> = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('resident'), ref: z.string().min(1) }),
@@ -41,8 +42,14 @@ export const budgetEntrySchema: z.ZodType<BudgetEntry> = z.object({
   tokensIn: count,
   tokensOut: count,
   costMicros: count,
-  sessionId,
+  sessionId: sessionId.optional(),
   reason,
+  environment: z.object({
+    environmentId: z.string().min(1),
+    cpuSeconds: amount,
+    gpuSeconds: amount,
+    diskMiB: amount.optional(),
+  }).optional(),
 })
 
 /**
@@ -54,6 +61,17 @@ export const budgetEntrySchema: z.ZodType<BudgetEntry> = z.object({
  */
 export function modelUsageKey(accountId: string, sessionId: string, turn: number): string {
   return `usage\0${accountId}\0${sessionId}\0${turn}`
+}
+
+/**
+ * Storage key for one environment-usage row.
+ * @param accountId - account being charged.
+ * @param environmentId - environment that used the resources.
+ * @param at - sample instant in epoch milliseconds.
+ * @returns the `entries` table key. A second sample of the same environment at the same instant is added to it.
+ */
+export function environmentUsageKey(accountId: string, environmentId: string, at: number): string {
+  return `environment\0${accountId}\0${environmentId}\0${at}`
 }
 
 /**

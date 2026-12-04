@@ -55,6 +55,9 @@ kind: "package-reference"
 | `maxTotalMemoryMiB` | `12288` | 宿主机级所有运行或启动中环境的内存分配总上限（MiB）。 |
 | `leaseWaitSeconds` | `120` | 排队租约等待宿主机容量的最长秒数；超时后以 `ENVIRONMENT_CAPACITY` 失败。 |
 | `guiIdleStopMinutes` | `10` | 环境内惰性显示、VNC 与浏览器栈空闲后自动停止的分钟数。 |
+| `snapshotBeforeActions` | `[]` | 执行前先创建快照的动作类别（`environment-widen`、`environment-destroy`、`egress-widen`、`capability-install`）。快照失败会拒绝该动作。 |
+| `destroyRetryMinutes` | `60` | 自动销毁失败后清扫任务重试前等待的分钟数。 |
+| `metering` | `{ enabled: false, intervalSeconds: 300 }` | 将运行中环境的 CPU 秒数、GPU 秒数与磁盘用量记入 `ctx.budget`；启用但缺少 `ctx.budget` 时加载失败。 |
 | `defaultImage` | 缺省 | 可选的摘要锁定 OCI 镜像引用，由 `resolve()` 为非 `host` 提供方补全；未锁定摘要的标签会在加载时以 `IMAGE_NOT_PINNED` 失败。 |
 | `defaultCpus` | `2` | `resolve()` 补全的默认虚拟 CPU 数。 |
 | `defaultMemoryMiB` | `1024` | `resolve()` 补全的默认内存分配（MiB）。 |
@@ -73,7 +76,11 @@ kind: "package-reference"
 | `provision(spec, owner, actor, signal?)` | 写入 `provisioning` 记录，调用提供方分配实例，并通过比较并交换转换到 `stopped`（创建失败时转入 `failed`）。 |
 | `lease(id, holder, signal?)` | 获取引用计数的 `EnvironmentLease`。首个租约在宿主机容量限制下启动或恢复环境；排队租约按 `work` 优先于 `heartbeat` 调度，超时 `leaseWaitSeconds` 后失败。 |
 | `snapshot(id, label, actor, signal?)` | 通过提供方创建快照并将 `EnvironmentSnapshotRecord` 持久化到 `environment_snapshots`。 |
-| `restore(id, snapshot, actor, signal?)` | 通过提供方将环境恢复到已保存快照并递增 `revision`。 |
+| `restore(id, snapshot, actor, signal?)` | 先请求批准，再通过提供方将环境恢复到已保存快照并递增 `revision`。未得到 `allowed-once` 时以 `ENVIRONMENT_RESTORE_NOT_APPROVED` 失败。 |
+| `snapshotBeforeAction(id, actionClass, actor, signal?)` | 仅当 `actionClass` 在 `snapshotBeforeActions` 中时创建快照，否则返回 `undefined`。 |
+| `capacityStatus()` | 读取运行数量、已预留内存、队列长度与已配置上限。 |
+| `ensureGui(id, signal?)` / `touchGui(id)` / `stopGui(id)` / `guiStatus(id)` | 启动、保活、停止或读取环境的按需显示、VNC 与浏览器服务。 |
+| `registerLazyServiceSource(source)` / `registerProcessLauncher(resolver)` | 注册 `ensureGui` 所需的镜像到服务查询与连接到进程启动器查询；各自返回注销函数。 |
 | `suspend(id, options?)` | 挂起运行中的环境（优先调用 `pause()`，缺省时回退到 `stop()`），释放容量槽位并唤醒排队租约。存在活跃租约时默认拒绝，除非传入 `force: true`。 |
 | `destroy(id, actor, { keepVolumes }, signal?)` | 取消排队等待者、使活跃租约过期、停止并移除提供方实例，并将记录标记为 `destroyed`。 |
 | `updateRecord(id, expectedRevision, patch)` | 基于 `revision` 执行比较并交换以更新可变规格字段；遇到并发修改时抛出 `ENVIRONMENT_CONFLICT`。环境运行期间修改 `image`、`volumes` 或 `resources` 会以 `ENVIRONMENT_INVALID_STATE` 失败；`resources.memoryMiB` 超过 `maxTotalMemoryMiB` 会以 `ENVIRONMENT_CAPACITY` 失败。 |
@@ -93,6 +100,18 @@ kind: "package-reference"
 **租约与容量队列。** 租约按环境引用计数。并发到达的首批租约合并到同一次 `provider.start()` 调用中，不重复占用宿主机容量。最后一个租约释放后启动 `idleSuspendMinutes` 计时器；到期前再次获取租约会取消该计时器。当 `maxRunningEnvironments` 或 `maxTotalMemoryMiB` 饱和时，启动请求进入等待队列，`work` 优先于 `heartbeat`，同优先级按先来先服务排队。单个环境的 `memoryMiB` 超过 `maxTotalMemoryMiB` 时会立即以 `ENVIRONMENT_CAPACITY` 失败。插件卸载时，排队等待者收到 `ENVIRONMENT_CLOSED`，活跃租约过期并关闭连接，在途写入排空后再关闭存储域。
 
 **生命周期串行化。** 同一环境的租约启动、挂起、销毁、快照、恢复与 `updateRecord` 逐个执行。仅当环境运行中或其启动正在进行时才占用容量，因此启动失败或被取消、挂起与销毁都会释放容量。`updateRecord` 在写入前调用提供方可选的 `reconfigure()`，使调度器状态、空闲计时器与提供方规格保持一致；存在活动租约时，`restore()` 以 `ENVIRONMENT_INVALID_STATE` 失败。启动失败会使 `stopped` 或 `suspended` 环境转为 `failed`。
+
+**空闲挂起与销毁。** 服务拥有一个可注入的时钟。无租约的运行中环境在 `idleSuspendMinutes` 后挂起。销毁清扫任务为最早到期的已挂起环境（`suspendedAt`，缺省取 `lastLeaseAt`，再缺省取 `createdAt`，加上 `destroyAfterDays`）布置一个计时器，并拆分为低于 24.8 天计时器上限的步长。配置了 `environment-destroy` 时先创建快照，再保留卷销毁，失败后在 `destroyRetryMinutes` 后重试。销毁服务时清除全部计时器。
+
+**恢复批准。** `restore()` 先校验状态、租约、快照与提供方支持，再在生命周期闸门之外触发瀑布事件 `environment/restore-approval`，因此未答复的提问不会阻塞租约。只有 `allowed-once` 才会继续；`rejected`、`cancelled`、`unavailable`、监听器抛错或无应答以及中止都会以 `ENVIRONMENT_RESTORE_NOT_APPROVED` 拒绝。调用提供方前会在闸门内再次校验。
+
+**按需 GUI。** `ensureGui()` 获取内部系统租约，按镜像声明的顺序（由 `environment-images` 注册）通过为租约连接解析出的启动器启动服务，并等待各服务的 `settleMs`。提前退出会以 `ENVIRONMENT_GUI_FAILED` 使启动失败并结束其余服务。`guiIdleStopMinutes` 内没有 `ensureGui()` 或 `touchGui()` 时，服务按相反顺序停止并释放租约。之后任一服务退出会停止其余服务。没有内置启动器：挂载 remote helper 的插件须注册解析器，否则 `ensureGui()` 以 `ENVIRONMENT_GUI_UNAVAILABLE` 失败。
+
+**配额准入。** `lease()` 默认排队。设置 `admission: 'refuse'` 的持有者会立即以 `ENVIRONMENT_CAPACITY` 失败，其 `capacity` 详情给出受限项（`running-count`、`total-memory`、`single-environment`、`wait-queue` 或 `wait-timeout`）、配置上限与当前用量。
+
+**计量。** 启用 `metering.enabled` 后，每个运行中环境每隔 `intervalSeconds` 以及在挂起或销毁时被采样。CPU 秒数与 GPU 秒数的增量加上当前磁盘用量，通过 `ctx.budget.recordEnvironmentUsage()` 记入所有者的账户（resident 对应 resident，project 对应 project，session 与 human 对应 `global`）。启动后的第一次采样不计费，进程退出时上次采样之后的用量会丢失。
+
+**生命周期事件。** 每次变更都会触发 Cordis 事件 `environment/lifecycle`（`suspended`、`resumed`、`destroyed`、`snapshot-created`、`restored`、`restore-refused`、`gui-started`、`gui-stopped`）。该服务没有 Session，因此由绑定插件将其投射为 Session 事件。监听器抛错会被记录，不会使操作失败。
 
 **连接。** 租约连接为 `{ kind: 'host', providers }` 或 `{ kind: 'remote-helper', transport, connection, close() }`，其中 `connection` 是 `@moonweaveai/dsh-remote-helper` 的 `RemoteHelperConnection`（`ready`、`ptcLaunch`、`request()`、`connectStream()`、`dispose()`）。租约结束后发起的调用以 `ENVIRONMENT_LEASE_EXPIRED` 失败；请通过释放租约结束使用。
 
@@ -126,7 +145,9 @@ kind: "package-reference"
 <a id="known-limitations-and-deferred-work"></a>
 
 - **隔离运行时提供方位于独立包中。** 本包提供 `ctx.environments` 服务与内置 `host` 提供方（`isolation: 'same-world'`）；`ssh` 提供方位于 `environment-ssh`，容器与虚拟机提供方（`environment-docker`、`environment-apple-container`）为独立包；它们均通过 `registerProvider()` 注册。
-- **尚未包含自动销毁清扫任务。** 每条环境记录已校验并持久化 `destroyAfterDays` 与 `guiIdleStopMinutes`；后台销毁清扫与惰性 GUI 停止定时器归属后续生命周期控制工作包。
+- **具体提供方缺少快照。** `environment-docker`、`environment-apple-container` 与 `environment-ssh` 未实现可选的 `snapshot()` 与 `restore()` 提供方操作，因此在测试替身之外这些调用以 `ENVIRONMENT_UNSUPPORTED_OPERATION` 失败。
+- **尚未挂载启动器解析器。** `ensureGui()` 需要已注册的进程启动器解析器，由宿主侧 `remote-helper` 挂载负责。
+- **计量会丢失尾部用量。** 进程在未经过挂起或销毁时停止，上次采样之后的用量不会被记录。
 - **尚未包含 preset 绑定与模型工具。** 智能体 realm 挂载（`environment-binding`）、Session 事件（`environment/bound`、`environment/changed`）与 `environment` 模型工具在后续工作包交付。
 - **`host` 提供方不支持快照。** 对 `host` 环境调用 `snapshot()` 或 `restore()` 会返回 `ENVIRONMENT_UNSUPPORTED_OPERATION`。
 

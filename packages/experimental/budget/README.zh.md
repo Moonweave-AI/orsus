@@ -61,6 +61,7 @@ kind: "package-reference"
 | `reset(id, actor, sessionId, at?)` | 写入 `human-reset` 标记，使更早的花费不再触发熔断。日与月合计仍包含这些花费。`actor` 必须是非空的人类主体，且不会被保存。 |
 | `registerAttribution({ circleOf, projectOf })` | 指出一轮还要由哪个圈子和项目付费。第一个返回非空 ref 的来源生效。 |
 | `recordUsage(usage)` | 记入常驻账户以及已归属的圈子和项目。同一轮会覆盖该轮的行。 |
+| `recordEnvironmentUsage(usage)` | 将一个环境的 CPU 秒数、GPU 秒数与磁盘用量，作为 `environment-usage` 行记入所有者的账户。同一时刻的采样会合并。所有者没有账户时记录日志并返回 `undefined`。 |
 | `entries(id)` | 返回该账户的行，从旧到新。 |
 | `drain()` | 等待由 Session 事件开始的花费写入结束。 |
 
@@ -72,6 +73,8 @@ kind: "package-reference"
 账户在域 `budget_account`。分录在域 `budget_entry`。一次存储事务不能跨域，所以扣费只写分录。花费超过 `breakerRate` 时不更新账户行。`isTripped` 只累加该账户在窗口内、且严格晚于查询时刻之前最近一条 `human-reset` 的 `model-usage` 行。其他账户的行不进入这个合计。
 
 **准入。** 没有开放账户的常驻智能体在以下位置被拒绝：打开线程与使用 Session（`residents.registerAdmissionPrecondition`）、职责投递（`duties.registerLifecycleAdmission`）、每个智能体步骤，以及经过 `llm/stream` 的每个模型请求（包括压缩、标题和评审）。当发起或标记的 Session 是其线程的后代时，该步骤或请求同样归属该常驻智能体；缺少账户时以 `BUDGET_ACCOUNT_REQUIRED` 失败。这也包括已不在线、从 Session 存储读取祖先关系的已存子 Session。限额根据已入账花费判断，花费在 `turn/end` 入账：等于限额的花费仍被准入，正在运行的轮次以及并发轮次可能在下一次检查拒绝之前越过限额。每种拒绝也会自行解除：日限额或月限额在其 UTC 日或月结束时解除，熔断在花费移出其窗口时解除。`reset` 只能提前解除熔断；当花费落在新限额内时，提高章程限额可解除任一拒绝。未知或为 `null` 的配置键使加载失败。无法创建账户的常驻智能体（例如章程限额不可用）保持被拒绝并被报告，其他常驻智能体照常补建。每次启动时，`residentBackfill` 为未归档且缺少账户的常驻智能体创建账户，并保留已有账户（包括已关闭的）。没有条款时插件保持挂载、记录被拒绝的常驻智能体且不创建任何账户。其他 Session 不受影响。
+
+**环境用量。** `environment-usage` 行携带 `environment`（`environmentId`、`cpuSeconds`、`gpuSeconds`、可选的 `diskMiB`），不带 Session。它的成本为零微美元，不计入任何每日限额、每月限额或熔断，因此计量不会拒绝准入。其键由账户、环境与时刻派生。
 
 **章程限额。** 在常驻服务挂载期间，常驻账户执行该常驻智能体当前章程的 `dailyCostLimitUsd`；它只有经人类编辑者批准才能修改，提案在应用之前不改变任何内容。修订一经完成，新值即对每次读取和准入生效，随后插件将其存储，并在下次启动时依据章程重试，因此本插件停机期间的修改在加载时生效。日限额改变时，由旧日限额推导出的月限额或熔断速率（日限额 × `monthlyDays` 与日限额 × `breakerDailyFraction`，没有 `residentBackfill` 时为 30 和 0.5）跟随新日限额。其他取值（例如用 `createAccount` 设置或按其他比例推导的值）存入 `ceilings`，之后的日限额修改绝不让该限额超过它；没有任何操作能提高该上限。日限额一致时，已存限额保持不变。章程会替换用 `createAccount` 设置的不同日限额，即使后者更严格，因此生效限额可能提高。当前章程未指定限额时，每项限额取已存值与最近一个指定了限额的章程修订所推出的值中较低者，因此写入失败的已批准限额在该限额被移除后仍然生效。没有这样的修订时，账户保留现有限额。超出账户可表示范围的值以 `BUDGET_INPUT_INVALID` 拒绝该常驻智能体。分录和重置标记保留，已触发的熔断不会被重置：已入账花费按新限额判断，因此提高限额可立即准入，降低限额可立即拒绝。
 

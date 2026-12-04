@@ -5,7 +5,12 @@
 
 import { HarnessError } from '@moonweaveai/dsh-llm'
 import type { EnvironmentId, EnvironmentLeaseId, EnvironmentSnapshotId, EnvironmentState } from './ids.ts'
-import type { EnvironmentProviderKind, ProviderProbeOutcome } from './types.ts'
+import type {
+  EnvironmentApprovalOutcome,
+  EnvironmentCapacityRefusal,
+  EnvironmentProviderKind,
+  ProviderProbeOutcome,
+} from './types.ts'
 
 /**
  * Stable machine-routable failure codes for the environment subsystem.
@@ -22,6 +27,9 @@ import type { EnvironmentProviderKind, ProviderProbeOutcome } from './types.ts'
  * - `ENVIRONMENT_UNSUPPORTED_OPERATION`: provider does not implement an optional operation (`snapshot` or `restore`).
  * - `ENVIRONMENT_INPUT_INVALID`: caller-supplied request, patch, owner, actor, holder, or volume is invalid.
  * - `ENVIRONMENT_CLOSED`: operation requested after the environment service disposed.
+ * - `ENVIRONMENT_RESTORE_NOT_APPROVED`: no answerer allowed the snapshot restore (`approvalOutcome` names the outcome).
+ * - `ENVIRONMENT_GUI_UNAVAILABLE`: the image declares no lazy services, or no process launcher serves the environment's connection.
+ * - `ENVIRONMENT_GUI_FAILED`: a lazy service exited before it settled, so none keeps running.
  */
 export type EnvironmentErrorCode =
   | 'ENVIRONMENT_PROVIDER_UNAVAILABLE'
@@ -36,6 +44,9 @@ export type EnvironmentErrorCode =
   | 'ENVIRONMENT_UNSUPPORTED_OPERATION'
   | 'ENVIRONMENT_INPUT_INVALID'
   | 'ENVIRONMENT_CLOSED'
+  | 'ENVIRONMENT_RESTORE_NOT_APPROVED'
+  | 'ENVIRONMENT_GUI_UNAVAILABLE'
+  | 'ENVIRONMENT_GUI_FAILED'
 
 /** Structured diagnostic context attached to an {@link EnvironmentError}. */
 export interface EnvironmentErrorOptions extends ErrorOptions {
@@ -55,6 +66,10 @@ export interface EnvironmentErrorOptions extends ErrorOptions {
   readonly actualRevision?: number | undefined
   /** Probe results collected across every candidate provider during `resolve()`. */
   readonly probeResults?: readonly ProviderProbeOutcome[] | undefined
+  /** Host limit detail for `ENVIRONMENT_CAPACITY`. */
+  readonly capacity?: EnvironmentCapacityRefusal | undefined
+  /** Outcome that refused a restore for `ENVIRONMENT_RESTORE_NOT_APPROVED`. */
+  readonly approvalOutcome?: EnvironmentApprovalOutcome | undefined
 }
 
 /** Structured failure raised by `ctx.environments` and environment providers. */
@@ -76,6 +91,10 @@ export class EnvironmentError extends HarnessError {
   readonly actualRevision: number | undefined
   /** Probe outcomes collected during `resolve()`, or `undefined` for other errors. */
   readonly probeResults: readonly ProviderProbeOutcome[] | undefined
+  /** Host limit detail, or `undefined` unless the failure is an `ENVIRONMENT_CAPACITY` refusal. */
+  readonly capacity: EnvironmentCapacityRefusal | undefined
+  /** Outcome that refused a restore, or `undefined` for other errors. */
+  readonly approvalOutcome: EnvironmentApprovalOutcome | undefined
 
   /**
    * @param message - actionable description of what failed.
@@ -93,5 +112,7 @@ export class EnvironmentError extends HarnessError {
     this.expectedRevision = options?.expectedRevision
     this.actualRevision = options?.actualRevision
     this.probeResults = options?.probeResults
+    this.capacity = options?.capacity
+    this.approvalOutcome = options?.approvalOutcome
   }
 }

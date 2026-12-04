@@ -18,10 +18,10 @@ import type { Clock } from '@moonweaveai/dsh-util-time'
 import { BudgetAccountId } from './types.ts'
 import { BudgetError } from './errors.ts'
 import { dailyMicros, DEFAULT_LIMIT_RATIOS, followDailyLimit, limitsFromDaily, limitState, ownerKey } from './ledger.ts'
-import { humanResetKey, modelUsageKey, type budgetAccountDomainSpec, type budgetEntryDomainSpec } from './schema.ts'
+import { environmentUsageKey, humanResetKey, modelUsageKey, type budgetAccountDomainSpec, type budgetEntryDomainSpec } from './schema.ts'
 import type {
   BudgetAccount, BudgetAccountInput, BudgetAttribution, BudgetEntry, BudgetLimitState,
-  BudgetOwner, BudgetService, BudgetUsage, ResidentAccountTerms,
+  BudgetEnvironmentUsage, BudgetOwner, BudgetService, BudgetUsage, ResidentAccountTerms,
 } from './types.ts'
 import { beginTurn, noteRetry, noteSample, turnCharge, type OpenTurn, type UsageTotals } from './usage.ts'
 
@@ -459,6 +459,45 @@ export class BudgetServiceImpl implements BudgetService {
   }
 
   /** @inheritdoc */
+  async recordEnvironmentUsage(usage: BudgetEnvironmentUsage): Promise<BudgetEntry | undefined> {
+    this.assertOpen()
+    requireText(usage.owner.ref, 'owner ref')
+    requireText(usage.environmentId, 'environment id')
+    requireCount(usage.at, 'usage time')
+    requireAmount(usage.cpuSeconds, 'cpuSeconds')
+    requireAmount(usage.gpuSeconds, 'gpuSeconds')
+    if (usage.diskMiB !== undefined) requireAmount(usage.diskMiB, 'diskMiB')
+    const account = this.accountFor(usage.owner)
+    if (account === undefined) {
+      this.log.error(`budget: no ${usage.owner.kind} account for '${usage.owner.ref}'; environment usage of '${usage.environmentId}' was not recorded`)
+      return undefined
+    }
+    const key = environmentUsageKey(account.id, usage.environmentId, usage.at)
+    // Two samples at one instant add up instead of one replacing the other.
+    return await this.entryDomain.transaction((tx) => {
+      const table = tx.table('entries')
+      const earlier = table.get(key)?.environment
+      const diskMiB = usage.diskMiB ?? earlier?.diskMiB
+      const entry: BudgetEntry = {
+        accountId: account.id,
+        at: usage.at,
+        tokensIn: 0,
+        tokensOut: 0,
+        costMicros: 0,
+        reason: 'environment-usage',
+        environment: {
+          environmentId: usage.environmentId,
+          cpuSeconds: usage.cpuSeconds + (earlier?.cpuSeconds ?? 0),
+          gpuSeconds: usage.gpuSeconds + (earlier?.gpuSeconds ?? 0),
+          ...(diskMiB === undefined ? {} : { diskMiB }),
+        },
+      }
+      table.put(key, entry)
+      return entry
+    })
+  }
+
+  /** @inheritdoc */
   registerAttribution(source: BudgetAttribution): () => void {
     this.assertOpen()
     this.sources.push(source)
@@ -642,6 +681,12 @@ function missing(id: BudgetAccountId): BudgetError {
 function requireCount(value: number, label: string): void {
   if (!Number.isSafeInteger(value) || value < 0) {
     throw new BudgetError(`${label} must be a non-negative safe integer`, 'BUDGET_INPUT_INVALID')
+  }
+}
+
+function requireAmount(value: number, label: string): void {
+  if (!Number.isFinite(value) || value < 0) {
+    throw new BudgetError(`${label} must be a non-negative finite number`, 'BUDGET_INPUT_INVALID')
   }
 }
 

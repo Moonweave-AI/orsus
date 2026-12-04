@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { z } from 'zod'
 import { invalid, notPinned, schemaFailure } from './errors.ts'
-import { SHA256_DIGEST } from './recipe.ts'
+import { lazyServiceSchema, SHA256_DIGEST } from './recipe.ts'
 import { IMAGE_NAMES, IMAGE_PLATFORMS, type ImageCatalog, type SbomManifestRow } from './types.ts'
 
 const REF_PATTERN = /^([^\s@]+)@(sha256:[0-9a-f]{64})$/
@@ -27,6 +27,7 @@ const catalogSchema = z.strictObject({
     })),
     recipeDigest: z.string().regex(/^[0-9a-f]{64}$/),
     buildDate: z.iso.datetime(),
+    lazyServices: z.array(lazyServiceSchema).default([]),
   })),
 })
 

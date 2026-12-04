@@ -3,9 +3,10 @@
  * @module @moonweaveai/dsh-experimental-environment-images/service
  */
 
-import { ImageRef } from '@moonweaveai/dsh-experimental-environment'
+import { ImageRef, type EnvironmentLazyServiceSource } from '@moonweaveai/dsh-experimental-environment'
 import { sbomManifest } from './catalog.ts'
 import { invalid } from './errors.ts'
+import type { EnvironmentLazyService } from '@moonweaveai/dsh-experimental-environment/types'
 import type {
   CacheConfig,
   CachePlan,
@@ -29,7 +30,7 @@ export interface ImageServiceSettings {
 }
 
 /** Read-only {@link EnvironmentImageService} over a validated catalog. */
-export class ImageCatalogService implements EnvironmentImageService {
+export class ImageCatalogService implements EnvironmentImageService, EnvironmentLazyServiceSource {
   readonly #catalog: ImageCatalog
   readonly #settings: ImageServiceSettings
 
@@ -63,6 +64,18 @@ export class ImageCatalogService implements EnvironmentImageService {
       platformRef: ImageRef(`${prefix}${repository}@${build.digest}`),
       entry,
     }
+  }
+
+  lazyServicesOf(image: ImageRef): readonly EnvironmentLazyService[] {
+    for (const entry of this.#catalog.images) {
+      const refs = [entry.ref, ...Object.values(entry.platforms).map(build => `${entry.ref.slice(0, entry.ref.indexOf('@'))}@${build.digest}`)]
+      if (refs.some(ref => this.#prefixed(ref) === image)) return entry.lazyServices
+    }
+    return []
+  }
+
+  #prefixed(ref: string): string {
+    return this.#settings.registry === '' ? ref : `${this.#settings.registry}/${ref}`
   }
 
   list(): readonly CatalogEntry[] {

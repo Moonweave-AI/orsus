@@ -142,6 +142,16 @@ reset(id: BudgetAccountId, actor: string, sessionId: SessionId, at?: Date): Prom
 recordUsage(usage: BudgetUsage): Promise<readonly BudgetEntry[]>
 
 /**
+ * Charge metered environment resources to the owner's account. The row carries no provider cost, so it never
+ * moves the daily, monthly, or breaker totals. Delayed accounting stays accepted on a closed account.
+ * @param usage - owner, environment, instant, and resource amounts.
+ * @returns the row written, or `undefined` when the owner has no account (the share is logged, not recorded).
+ * @throws BudgetError `BUDGET_INPUT_INVALID` when an id, instant, or amount is unusable.
+ * @throws BudgetError `BUDGET_CLOSED` when the service is stopped.
+ */
+recordEnvironmentUsage(usage: BudgetEnvironmentUsage): Promise<BudgetEntry | undefined>
+
+/**
  * Wait until usage writes started by session events have settled.
  * Session delivery does not wait for those writes.
  * @returns after the writes settle. A write that failed has already been logged.

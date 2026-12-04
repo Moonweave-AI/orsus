@@ -13,23 +13,33 @@ import type {
   EnvironmentId,
   EnvironmentLeaseId,
   EnvironmentSnapshotId,
+  ImageRef,
+  SnapshotActionClass,
 } from './ids.ts'
 import type {
   EnvironmentActor,
+  EnvironmentApprovalOutcome,
+  EnvironmentCapacityStatus,
   EnvironmentDestroyOptions,
   EnvironmentFilter,
+  EnvironmentGuiStatus,
   EnvironmentIsolation,
+  EnvironmentLazyService,
   EnvironmentLeaseHolder,
   EnvironmentLeaseRecord,
+  EnvironmentLifecycleEvent,
   EnvironmentOwner,
+  EnvironmentProcessLauncher,
   EnvironmentProviderKind,
   EnvironmentRecord,
   EnvironmentRecordPatch,
   EnvironmentRequest,
+  EnvironmentRestoreApprovalRequest,
   EnvironmentSnapshotRecord,
   EnvironmentSpec,
   EnvironmentStats,
   EnvironmentSuspendOptions,
+  EnvironmentUsageSample,
   ProbeResult,
   ProviderCreateResult,
 } from './types.ts'
@@ -193,6 +203,60 @@ export interface EnvironmentLease {
   release(): Promise<void>
 }
 
+/**
+ * Supplies the on-demand services an image declares. `@moonweaveai/dsh-experimental-environment-images` registers
+ * its catalog as one source.
+ */
+export interface EnvironmentLazyServiceSource {
+  /**
+   * List the lazy services of an image.
+   * @param image - digest-pinned reference of the environment's image.
+   * @returns the services in start order; empty when the image declares none or is unknown to this source.
+   */
+  lazyServicesOf(image: ImageRef): readonly EnvironmentLazyService[]
+}
+
+/**
+ * Resolves the process service of a live connection.
+ * @param connection - connection a lease holds.
+ * @returns a launcher for processes inside that environment, or `undefined` when this resolver does not serve the connection.
+ */
+export type EnvironmentProcessLauncherResolver = (connection: RemoteHelperConnection) => EnvironmentProcessLauncher | undefined
+
+/** Receives metered resource usage; `ctx.budget` is the production sink. */
+export interface EnvironmentUsageSink {
+  /**
+   * Record one sample under its owner's account.
+   * @param sample - resources used since the previous sample.
+   * @returns resolution once the sample is stored.
+   */
+  recordEnvironmentUsage(sample: EnvironmentUsageSample): Promise<unknown>
+}
+
+declare module '@moonweaveai/cordis' {
+  interface Events {
+    /**
+     * Emitted after every suspend, resume, destroy, snapshot, restore, restore refusal, and on-demand service
+     * start or stop. Payloads carry ids and kinds only: never credential values or Host paths.
+     * Listener failures are contained.
+     * @param event - the lifecycle change.
+     * @mode emit
+     */
+    'environment/lifecycle'(event: EnvironmentLifecycleEvent): void
+    /**
+     * Ask composed answerers whether a snapshot restore may replace an environment's state. Return an outcome to
+     * decide or call `next()` to delegate; with no answerer the outcome is `'unavailable'` and the restore is refused.
+     * @param request - restore being asked about.
+     * @param next - delegates to the next answerer.
+     * @mode waterfall
+     */
+    'environment/restore-approval'(
+      request: EnvironmentRestoreApprovalRequest,
+      next: () => Promise<EnvironmentApprovalOutcome>,
+    ): Promise<EnvironmentApprovalOutcome>
+  }
+}
+
 /** Service contract mounted on `ctx.environments`. */
 export interface EnvironmentService {
   /**
@@ -245,14 +309,32 @@ export interface EnvironmentService {
     signal?: AbortSignal,
   ): Promise<EnvironmentSnapshotRecord>
   /**
-   * Restore an environment to a previously created snapshot. Serialized with the other lifecycle
+   * Snapshot an environment before an action of a class listed in `snapshotBeforeActions`. Callers that perform
+   * such an action (widening, destroying, installing a capability) call this first and stop when it throws.
+   * @param id - target environment id.
+   * @param actionClass - class of the action about to run.
+   * @param actor - initiating actor.
+   * @param signal - cancels provider snapshot creation.
+   * @returns the snapshot record, or `undefined` when `actionClass` is not configured.
+   * @throws EnvironmentError `ENVIRONMENT_UNSUPPORTED_OPERATION` when the class is configured and the provider cannot snapshot.
+   */
+  snapshotBeforeAction(
+    id: EnvironmentId,
+    actionClass: SnapshotActionClass,
+    actor: EnvironmentActor,
+    signal?: AbortSignal,
+  ): Promise<EnvironmentSnapshotRecord | undefined>
+  /**
+   * Restore an environment to a previously created snapshot after an `environment/restore-approval`
+   * answerer returns `'allowed-once'`; the restore is never silent. Serialized with the other lifecycle
    * operations of `id`; fails while the environment has active leases.
    * @param id - target environment id.
    * @param snapshot - snapshot id belonging to `id`.
    * @param actor - initiating actor.
-   * @param signal - cancels provider restore.
+   * @param signal - cancels the approval question or the provider restore.
    * @returns the updated environment record.
    * @throws EnvironmentError `ENVIRONMENT_INVALID_STATE` when the environment has active leases.
+   * @throws EnvironmentError `ENVIRONMENT_RESTORE_NOT_APPROVED` when the outcome is not `'allowed-once'`, including no answerer.
    */
   restore(
     id: EnvironmentId,
@@ -345,6 +427,54 @@ export interface EnvironmentService {
    * @returns resource usage snapshot.
    */
   stats(id: EnvironmentId, signal?: AbortSignal): Promise<EnvironmentStats>
+  /**
+   * Read host capacity usage against `maxRunningEnvironments` and `maxTotalMemoryMiB`.
+   * @returns running count and reserved memory with both limits.
+   */
+  capacityStatus(): EnvironmentCapacityStatus
+  /**
+   * Start the on-demand services (display, VNC, Chromium) of the environment's image on first use, or
+   * report them when already running, and restart their idle timer. Holds one lease on the environment
+   * until the services stop.
+   * @param id - target environment id.
+   * @param signal - cancels waiting, starting, or settling.
+   * @returns the running services.
+   * @throws EnvironmentError `ENVIRONMENT_GUI_UNAVAILABLE` when the image declares no lazy services or no launcher serves the connection.
+   * @throws EnvironmentError `ENVIRONMENT_GUI_FAILED` when a service exits before it settles; none keeps running.
+   */
+  ensureGui(id: EnvironmentId, signal?: AbortSignal): Promise<EnvironmentGuiStatus>
+  /**
+   * Record GUI activity so the idle timer restarts.
+   * @param id - target environment id.
+   * @returns `true` when the services were running, `false` when there was nothing to keep alive.
+   */
+  touchGui(id: EnvironmentId): boolean
+  /**
+   * Stop the on-demand services and release their lease. Idempotent.
+   * @param id - target environment id.
+   * @returns resolution once every service has exited.
+   */
+  stopGui(id: EnvironmentId): Promise<void>
+  /**
+   * Read the on-demand service state.
+   * @param id - target environment id.
+   * @returns the state; `running: false` when stopped or never started.
+   */
+  guiStatus(id: EnvironmentId): EnvironmentGuiStatus
+  /**
+   * Register the source of lazy-service declarations by image.
+   * @param source - declaration lookup.
+   * @returns a disposer; calling it again has no effect.
+   * @throws EnvironmentError `ENVIRONMENT_CLOSED` when the service has disposed.
+   */
+  registerLazyServiceSource(source: EnvironmentLazyServiceSource): () => void
+  /**
+   * Register a resolver that maps a lease connection to its process service.
+   * @param resolver - returns a launcher for connections it serves, else `undefined`.
+   * @returns a disposer; calling it again has no effect.
+   * @throws EnvironmentError `ENVIRONMENT_CLOSED` when the service has disposed.
+   */
+  registerProcessLauncher(resolver: EnvironmentProcessLauncherResolver): () => void
   /**
    * Register an environment provider under its `kind`.
    * @param provider - provider implementation.

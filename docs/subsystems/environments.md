@@ -69,9 +69,19 @@ The `docker` provider of [`@moonweaveai/dsh-experimental-environment-docker`](..
 - **Live widening, taint, and audit.** Policies persist in the `egress_policy` storage domain (`egress_policies` table, compare-and-swap on `revision`). Approved widenings via `widenPolicy()` apply immediately on the next request; `setTainted(id, true)` switches the environment immediately to the `strict` allow list, closes open connections that the stricter list refuses, and blocks credentialed writes until cleared. Every decision is emitted to `onAudit()` subscribers and `egress/audit` with contained listener failures.
 - **Adversarial coverage.** `environment-egress` tests drive the secret, denied-HTTPS, live-widening, and taint cases (ADV-15 to ADV-18) and fetched-page injection (a page that asks the agent to print environment variables, read credential files, or post data to a new domain) through loopback TCP relays that forward to the real Host sockets, with no container engine. `environment-docker` repeats them inside real containers when an Engine socket and `DSH_ENV_IMAGE` are present; the Apple `container` provider has no egress seam, so it cannot run the egress cases.
 
+## Lifecycle controller, snapshots, on-demand GUI, and metering
+
+1. **Destroy sweeper.** A suspended environment is destroyed with its volumes kept once `suspendedAt` (else `lastLeaseAt`, else `createdAt`) plus `destroyAfterDays` has passed. One timer serves the earliest due environment and is split into steps shorter than the 24.8-day timer limit. A failed destroy is retried after `destroyRetryMinutes`. The service clock owns every timer and disposal clears them.
+2. **Snapshots.** `snapshotBeforeActions` lists the action classes (`environment-widen`, `environment-destroy`, `egress-widen`, `capability-install`) that call `snapshotBeforeAction()` first; the sweeper does so for `environment-destroy`. A failed snapshot refuses the action. `snapshot()` and `restore()` call the optional provider operations of the same names; the test fake implements them and the concrete providers do not yet.
+3. **Approval-gated restore.** `restore()` validates, then emits the waterfall event `environment/restore-approval` outside the lifecycle gate. Only `allowed-once` restores; every other answer, a missing listener, a throwing listener, and an abort fail with `ENVIRONMENT_RESTORE_NOT_APPROVED` and emit `restore-refused`.
+4. **On-demand GUI.** `ensureGui()` starts the services an image declares (`env-gui`: display, VNC, Chromium) in order through a registered process launcher and waits `settleMs` for each. They stop in reverse order after `guiIdleStopMinutes` or when any one exits. A holder lease keeps the environment running meanwhile.
+5. **Quota admission.** A lease holder with `admission: 'refuse'` fails at once with `ENVIRONMENT_CAPACITY` and a typed `capacity` detail naming the limit and current use; `capacityStatus()` reads the same numbers. Four `env-gui` environments at 1536 MiB and six `env-core` environments at 768 MiB fit the default `maxTotalMemoryMiB`.
+6. **Metering.** With `metering.enabled`, `ctx.budget.recordEnvironmentUsage()` receives CPU-second and GPU-second deltas and current disk for each running environment, on a timer and at suspend or destroy. A missing `ctx.budget` fails at load.
+7. **Lifecycle events.** `environment/lifecycle` is emitted for suspend, resume, destroy, snapshot, restore, refused restore, and GUI start and stop. It is not a Session event; a binding plugin projects it.
+
 ## Error codes
 
-All environment lifecycle failures raise `EnvironmentError` (subclass of `HarnessError`) with `ENVIRONMENT_PROVIDER_UNAVAILABLE`, `ENVIRONMENT_CAPACITY`, `ENVIRONMENT_NOT_FOUND`, `ENVIRONMENT_LEASE_EXPIRED`, `IMAGE_NOT_PINNED`, `ENVIRONMENT_CONFLICT`, `ENVIRONMENT_INVALID_STATE`, `ENVIRONMENT_PROVIDER_EXISTS`, `ENVIRONMENT_SNAPSHOT_NOT_FOUND`, `ENVIRONMENT_UNSUPPORTED_OPERATION`, `ENVIRONMENT_INPUT_INVALID`, or `ENVIRONMENT_CLOSED`. Egress and credential gateway refusals raise `EgressError` (subclass of `HarnessError`) with `EGRESS_DENIED`, `CREDENTIAL_NOT_GRANTED`, `EGRESS_POLICY_NOT_FOUND`, `EGRESS_CONFLICT`, `EGRESS_INPUT_INVALID`, `EGRESS_UPSTREAM_ERROR`, or `EGRESS_CLOSED`.
+All environment lifecycle failures raise `EnvironmentError` (subclass of `HarnessError`) with `ENVIRONMENT_PROVIDER_UNAVAILABLE`, `ENVIRONMENT_CAPACITY`, `ENVIRONMENT_NOT_FOUND`, `ENVIRONMENT_LEASE_EXPIRED`, `IMAGE_NOT_PINNED`, `ENVIRONMENT_CONFLICT`, `ENVIRONMENT_INVALID_STATE`, `ENVIRONMENT_PROVIDER_EXISTS`, `ENVIRONMENT_SNAPSHOT_NOT_FOUND`, `ENVIRONMENT_UNSUPPORTED_OPERATION`, `ENVIRONMENT_INPUT_INVALID`, `ENVIRONMENT_RESTORE_NOT_APPROVED`, `ENVIRONMENT_GUI_UNAVAILABLE`, `ENVIRONMENT_GUI_FAILED`, or `ENVIRONMENT_CLOSED`. Egress and credential gateway refusals raise `EgressError` (subclass of `HarnessError`) with `EGRESS_DENIED`, `CREDENTIAL_NOT_GRANTED`, `EGRESS_POLICY_NOT_FOUND`, `EGRESS_CONFLICT`, `EGRESS_INPUT_INVALID`, `EGRESS_UPSTREAM_ERROR`, or `EGRESS_CLOSED`.
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
@@ -225,6 +235,13 @@ Read API over the validated catalog that environment providers consume.
 resolve(name: ImageName, platform?: ImagePlatform): ResolvedImage
 
 /**
+ * List the on-demand services of an image, matched by its multi-architecture or platform reference.
+ * @param image - digest-pinned image reference of an environment.
+ * @returns the services in start order; empty for an image outside the catalog or one that declares none.
+ */
+lazyServicesOf(image: ImageRef): readonly EnvironmentLazyService[]
+
+/**
  * List built images.
  * @returns catalog entries ordered by name.
  */
@@ -296,14 +313,28 @@ lease(id: EnvironmentId, holder: EnvironmentLeaseHolder, signal?: AbortSignal): 
 snapshot( id: EnvironmentId, label: string, actor: EnvironmentActor, signal?: AbortSignal, ): Promise<EnvironmentSnapshotRecord>
 
 /**
- * Restore an environment to a previously created snapshot. Serialized with the other lifecycle
+ * Snapshot an environment before an action of a class listed in `snapshotBeforeActions`. Callers that perform
+ * such an action (widening, destroying, installing a capability) call this first and stop when it throws.
+ * @param id - target environment id.
+ * @param actionClass - class of the action about to run.
+ * @param actor - initiating actor.
+ * @param signal - cancels provider snapshot creation.
+ * @returns the snapshot record, or `undefined` when `actionClass` is not configured.
+ * @throws EnvironmentError `ENVIRONMENT_UNSUPPORTED_OPERATION` when the class is configured and the provider cannot snapshot.
+ */
+snapshotBeforeAction( id: EnvironmentId, actionClass: SnapshotActionClass, actor: EnvironmentActor, signal?: AbortSignal, ): Promise<EnvironmentSnapshotRecord | undefined>
+
+/**
+ * Restore an environment to a previously created snapshot after an `environment/restore-approval`
+ * answerer returns `'allowed-once'`; the restore is never silent. Serialized with the other lifecycle
  * operations of `id`; fails while the environment has active leases.
  * @param id - target environment id.
  * @param snapshot - snapshot id belonging to `id`.
  * @param actor - initiating actor.
- * @param signal - cancels provider restore.
+ * @param signal - cancels the approval question or the provider restore.
  * @returns the updated environment record.
  * @throws EnvironmentError `ENVIRONMENT_INVALID_STATE` when the environment has active leases.
+ * @throws EnvironmentError `ENVIRONMENT_RESTORE_NOT_APPROVED` when the outcome is not `'allowed-once'`, including no answerer.
  */
 restore( id: EnvironmentId, snapshot: EnvironmentSnapshotId, actor: EnvironmentActor, signal?: AbortSignal, ): Promise<EnvironmentRecord>
 
@@ -394,6 +425,61 @@ activeLeaseCount(id: EnvironmentId): number
 stats(id: EnvironmentId, signal?: AbortSignal): Promise<EnvironmentStats>
 
 /**
+ * Read host capacity usage against `maxRunningEnvironments` and `maxTotalMemoryMiB`.
+ * @returns running count and reserved memory with both limits.
+ */
+capacityStatus(): EnvironmentCapacityStatus
+
+/**
+ * Start the on-demand services (display, VNC, Chromium) of the environment's image on first use, or
+ * report them when already running, and restart their idle timer. Holds one lease on the environment
+ * until the services stop.
+ * @param id - target environment id.
+ * @param signal - cancels waiting, starting, or settling.
+ * @returns the running services.
+ * @throws EnvironmentError `ENVIRONMENT_GUI_UNAVAILABLE` when the image declares no lazy services or no launcher serves the connection.
+ * @throws EnvironmentError `ENVIRONMENT_GUI_FAILED` when a service exits before it settles; none keeps running.
+ */
+ensureGui(id: EnvironmentId, signal?: AbortSignal): Promise<EnvironmentGuiStatus>
+
+/**
+ * Record GUI activity so the idle timer restarts.
+ * @param id - target environment id.
+ * @returns `true` when the services were running, `false` when there was nothing to keep alive.
+ */
+touchGui(id: EnvironmentId): boolean
+
+/**
+ * Stop the on-demand services and release their lease. Idempotent.
+ * @param id - target environment id.
+ * @returns resolution once every service has exited.
+ */
+stopGui(id: EnvironmentId): Promise<void>
+
+/**
+ * Read the on-demand service state.
+ * @param id - target environment id.
+ * @returns the state; `running: false` when stopped or never started.
+ */
+guiStatus(id: EnvironmentId): EnvironmentGuiStatus
+
+/**
+ * Register the source of lazy-service declarations by image.
+ * @param source - declaration lookup.
+ * @returns a disposer; calling it again has no effect.
+ * @throws EnvironmentError `ENVIRONMENT_CLOSED` when the service has disposed.
+ */
+registerLazyServiceSource(source: EnvironmentLazyServiceSource): () => void
+
+/**
+ * Register a resolver that maps a lease connection to its process service.
+ * @param resolver - returns a launcher for connections it serves, else `undefined`.
+ * @returns a disposer; calling it again has no effect.
+ * @throws EnvironmentError `ENVIRONMENT_CLOSED` when the service has disposed.
+ */
+registerProcessLauncher(resolver: EnvironmentProcessLauncherResolver): () => void
+
+/**
  * Register an environment provider under its `kind`.
  * @param provider - provider implementation.
  * @returns a disposer that unregisters this provider; calling it again has no effect.
@@ -432,4 +518,46 @@ Emitted after every credential gateway, forward-proxy, DNS, git-credential, poli
 ```
 
 Source: [`packages/experimental/environment-egress/src/types.ts`](../../packages/experimental/environment-egress/src/types.ts)
+
+<a id="environment-events"></a>
+
+### `environment/*` events
+
+<a id="environmentlifecycle--emit"></a>
+
+#### `environment/lifecycle` — emit
+
+Emitted after every suspend, resume, destroy, snapshot, restore, restore refusal, and on-demand service start or stop. Payloads carry ids and kinds only: never credential values or Host paths. Listener failures are contained.
+
+```ts cordis-catalog
+/**
+ * Emitted after every suspend, resume, destroy, snapshot, restore, restore refusal, and on-demand service
+ * start or stop. Payloads carry ids and kinds only: never credential values or Host paths.
+ * Listener failures are contained.
+ * @param event - the lifecycle change.
+ * @mode emit
+ */
+'environment/lifecycle'(event: EnvironmentLifecycleEvent): void
+```
+
+Source: [`packages/experimental/environment/src/host-types.ts`](../../packages/experimental/environment/src/host-types.ts)
+
+<a id="environmentrestore-approval--waterfall"></a>
+
+#### `environment/restore-approval` — waterfall
+
+Ask composed answerers whether a snapshot restore may replace an environment's state. Return an outcome to decide or call `next()` to delegate; with no answerer the outcome is `'unavailable'` and the restore is refused.
+
+```ts cordis-catalog
+/**
+ * Ask composed answerers whether a snapshot restore may replace an environment's state. Return an outcome to
+ * decide or call `next()` to delegate; with no answerer the outcome is `'unavailable'` and the restore is refused.
+ * @param request - restore being asked about.
+ * @param next - delegates to the next answerer.
+ * @mode waterfall
+ */
+'environment/restore-approval'( request: EnvironmentRestoreApprovalRequest, next: () => Promise<EnvironmentApprovalOutcome>, ): Promise<EnvironmentApprovalOutcome>
+```
+
+Source: [`packages/experimental/environment/src/host-types.ts`](../../packages/experimental/environment/src/host-types.ts)
 <!-- END GENERATED cordis-surface -->

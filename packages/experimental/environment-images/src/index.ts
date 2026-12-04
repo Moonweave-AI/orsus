@@ -94,4 +94,8 @@ export function apply(ctx: Context, config: Config): void {
   ctx.effect(function* () {
     yield ctx.provide('environmentImages', service)
   }, 'environment-images.service')
+  // The environment service reads on-demand services from the catalog when it is mounted, in either order.
+  void ctx.inject(['environments'], (scope) => {
+    scope.effect(() => scope.environments.registerLazyServiceSource(service))
+  })
 }
