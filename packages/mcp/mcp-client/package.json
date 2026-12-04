@@ -66,6 +66,7 @@
     "@moonweaveai/dsh-session": "workspace:*",
     "@moonweaveai/dsh-session-projection": "workspace:*",
     "@moonweaveai/dsh-subprocess": "workspace:*",
+    "@moonweaveai/dsh-subprocess-local": "workspace:*",
     "@moonweaveai/dsh-timeout": "workspace:*",
     "@moonweaveai/dsh-tool-jobs": "workspace:*",
     "@moonweaveai/dsh-tools": "workspace:*",

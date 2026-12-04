@@ -23,6 +23,8 @@ interface Scenario {
   readonly views: Map<string, ResidentView>
   /** What the next human approval carries, and whether the stub inbox reports the item approved. */
   readonly human: { scope?: ApprovalScope | undefined; approved: boolean }
+  /** The call descriptions the autonomy gate gave the stub inbox. */
+  readonly described: unknown[]
 }
 
 function granted(permission: PluginPermission): Charter {
@@ -38,6 +40,7 @@ async function scenario(policy: 'ask' | 'never' = 'ask', saveClass: ActionClass 
   const amend = vi.fn()
   const views = new Map<string, ResidentView>()
   const human: Scenario['human'] = { approved: true }
+  const described: unknown[] = []
   const live: { host?: Host } = {}
   const host = await boot({}, [], 'native', async (ctx) => {
     const residents: Pick<ResidentService, 'get' | 'amendCharter'> = {
@@ -61,11 +64,14 @@ async function scenario(policy: 'ask' | 'never' = 'ask', saveClass: ActionClass 
   host.service.registerInbox({
     postDraft: () => Promise.reject(new Error('no drafts here')),
     postReport: () => Promise.resolve(),
-    describeApproval: () => ({
-      approved: () => human.approved,
-      release: () => {},
-      decision: (): AutonomyApprovalDecision => ({ scope: human.scope, by: 'alice', itemId: 'item-7', at: host.clock.now().getTime() }),
-    }),
+    describeApproval: (detail) => {
+      described.push(detail)
+      return {
+        approved: () => human.approved,
+        release: () => {},
+        decision: (): AutonomyApprovalDecision => ({ scope: human.scope, by: 'alice', itemId: 'item-7', at: host.clock.now().getTime() }),
+      }
+    },
   })
   const definition: ToolDefinition = {
     name: 'save', description: 'save', parameters: {},
@@ -76,7 +82,7 @@ async function scenario(policy: 'ask' | 'never' = 'ask', saveClass: ActionClass 
   host.ctx.tools.attestEffect(definition, { plugin: FS, effect: 'write' })
   // An undeclared tool is an outside send, which is sensitive and never takes a session or hour allowance.
   if (saveClass !== undefined) host.service.declare('save', saveClass)
-  return { host, asked, ran, amend, views, human }
+  return { host, asked, ran, amend, views, human, described }
 }
 
 function resident(s: Scenario, permission: PluginPermission, id = 's1'): Agent {
@@ -331,6 +337,103 @@ describe('boundaries of an allowance', () => {
     s.human.scope = undefined
     expect((await s.host.run(agent, 'save')).isError).toBe(false)
     expect(s.asked).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('a sink decision from another provider (taint)', () => {
+  const approve = { policy: 'approve' as const, reason: 'tainted sink', displayReason: { en: 'tainted sink' } }
+
+  it('registers, merges, and withdraws sink gates; a refusal wins over an approval', async () => {
+    const s = await scenario()
+    const service = s.host.service
+    const exec = { callId: 'c', name: 'save' } as never
+    expect(service.sinkAskOf(exec)).toBeUndefined()
+    const stopApprove = service.registerSinkGate(() => approve)
+    const stopQuiet = service.registerSinkGate(() => undefined)
+    expect(service.sinkAskOf(exec)).toEqual(approve)
+    const stopRefuse = service.registerSinkGate(() => ({ policy: 'refuse' }))
+    expect(service.sinkAskOf(exec)).toEqual({ policy: 'refuse' })
+    stopRefuse()
+    stopRefuse()
+    expect(service.sinkAskOf(exec)).toEqual(approve)
+    stopApprove()
+    stopQuiet()
+    expect(service.sinkAskOf(exec)).toBeUndefined()
+    expect(service.sinkApproved(exec)).toBe(false)
+    service.noteSinkApproved(exec)
+    expect(service.sinkApproved(exec)).toBe(true)
+  })
+
+  it('leaves a refused call to the sink provider: no prompt, no allowance, no charter change', async () => {
+    const s = await scenario()
+    const agent = resident(s, 'ask')
+    s.human.scope = 'always'
+    s.host.service.registerSinkGate(() => ({ policy: 'refuse' }))
+    s.host.ctx.on('tools/pre-execute', () => Promise.resolve({ kind: 'deny' as const, reason: 'taint refused' }))
+    const refused = await s.host.run(agent, 'save')
+    expect(textOf(refused)).toContain('taint refused')
+    expect(s.asked).not.toHaveBeenCalled()
+    expect(s.amend).not.toHaveBeenCalled()
+    expect(s.host.ctx.autonomyAllowances.list()).toEqual([])
+  })
+
+  it('asks once with the provider reason, never uses or stores an allowance, and reports the approval', async () => {
+    const s = await scenario()
+    const agent = resident(s, 'ask')
+    // An earlier session allowance would cover the call if the sink decision did not need its own answer.
+    s.human.scope = 'session'
+    expect((await s.host.run(agent, 'save')).isError).toBe(false)
+    expect(s.asked).toHaveBeenCalledTimes(1)
+    s.host.service.registerSinkGate(() => approve)
+    s.human.scope = 'always'
+    expect((await s.host.run(agent, 'save')).isError).toBe(false)
+    expect(s.asked).toHaveBeenCalledTimes(2)
+    expect(s.amend).not.toHaveBeenCalled()
+    expect(s.host.ctx.autonomyAllowances.list().map(allowance => allowance.scope)).toEqual(['session'])
+  })
+
+  it('does not accept an approval no human decided', async () => {
+    const s = await scenario()
+    const agent = resident(s, 'ask')
+    s.human.approved = false
+    s.host.service.registerSinkGate(() => approve)
+    const result = await s.host.run(agent, 'save')
+    expect(result.isError).toBe(true)
+    expect(s.ran).not.toHaveBeenCalled()
+  })
+
+  it('does not take a policy that widened the sandbox while the call waited as the human decision', async () => {
+    const s = await scenario()
+    const agent = resident(s, 'ask')
+    s.human.approved = false
+    s.host.ctx.on('approval/request', () => {
+      agent.session.append('sandbox/mode', { mode: 'danger-full-access' })
+      return Promise.resolve<ApprovalOutcome>('allowed-once')
+    }, { prepend: true })
+    s.host.service.registerSinkGate(() => approve)
+    const result = await s.host.run(agent, 'save')
+    expect(result.isError).toBe(true)
+    expect(s.ran).not.toHaveBeenCalled()
+    expect(s.host.service.sinkApproved({ callId: 'c', name: 'save' } as never)).toBe(false)
+  })
+
+  it('describes a sink call to the inbox as needing a decision of its own, omits pluginId, and marks the approval freshApproval', async () => {
+    const s = await scenario()
+    const agent = resident(s, 'ask')
+    const requests: { capability?: string; pluginId?: string; freshApproval?: boolean }[] = []
+    s.host.ctx.on('approval/request', (request) => {
+      requests.push({
+        ...request.capability === undefined ? {} : { capability: request.capability },
+        ...request.pluginId === undefined ? {} : { pluginId: request.pluginId },
+        ...request.freshApproval === undefined ? {} : { freshApproval: request.freshApproval },
+      })
+      return Promise.resolve<ApprovalOutcome>('allowed-once')
+    }, { prepend: true })
+    s.host.service.registerSinkGate(() => approve)
+    expect((await s.host.run(agent, 'save')).isError).toBe(false)
+    expect(s.described).toEqual([expect.objectContaining({ toolName: 'save', freshApproval: true })])
+    expect(s.described[0]).not.toHaveProperty('pluginId')
+    expect(requests).toEqual([{ freshApproval: true }])
   })
 })
 

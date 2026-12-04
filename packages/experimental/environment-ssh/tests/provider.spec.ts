@@ -281,6 +281,14 @@ describe('ssh environment provider options and configuration', () => {
     expect(ctx.environments.listProviders()).toEqual(['host'])
   })
 
+  it('accepts a GPU offer and rejects a negative, fractional, or oversized one at load', () => {
+    load({ a: { ...GPU_CONFIG, gpus: 4 } })
+    expect(ctx.environments.listProviders()).toEqual(['host', 'ssh'])
+    for (const gpus of [-1, 1.5, 1025]) {
+      expect(() => { createEnvironmentSshPlugin({ links: links.factory }).apply(ctx, { aliases: { b: { ...GPU_CONFIG, gpus } } }) }).toThrow('alias "b": `gpus`')
+    }
+  })
+
   it('accepts a node-script launch with a paired bootstrap', () => {
     load({
       a: {
@@ -445,6 +453,79 @@ describe('SshEnvironmentProvider', () => {
     await expectCode(provider.remove(instanceId, false), 'ENVIRONMENT_CLOSED')
     await expectCode(provider.stats(instanceId), 'ENVIRONMENT_CLOSED')
     await expectCode(provider.start(instanceId), 'ENVIRONMENT_CLOSED')
+  })
+
+  describe('GPU offer', () => {
+    const OFFER: SshAliasConfig = { ...GPU_CONFIG, gpus: 2 }
+    const GPU_SPEC = specFor(GPU_ALIAS, { resources: { cpus: 2, memoryMiB: 1024, gpus: 2 } })
+    let now: number
+
+    function gpuProvider(aliases: Record<string, SshAliasConfig> = { [GPU_ALIAS]: OFFER }): SshEnvironmentProvider {
+      return new SshEnvironmentProvider({ aliases: new Map(Object.entries(aliases)), links: links.factory, platform: 'linux', now: () => now })
+    }
+
+    beforeEach(() => {
+      now = Date.parse('2026-12-03T10:00:00Z')
+    })
+
+    it('refuses an environment that asks for more GPUs than the alias offers, naming the setting to change', async () => {
+      const none = await expectCode(provider.create(GPU_SPEC, id), 'ENVIRONMENT_INPUT_INVALID')
+      expect(none.message).toContain('offers 0 GPU(s) to environments but the environment asks for 2')
+      expect(none.message).toContain(`aliases.${GPU_ALIAS}.gpus`)
+      const some = gpuProvider()
+      await expectCode(some.create(specFor(GPU_ALIAS, { resources: { cpus: 1, memoryMiB: 512, gpus: 3 } }), id), 'ENVIRONMENT_INPUT_INVALID')
+      await expect(some.create(GPU_SPEC, id)).resolves.toMatchObject({ workspacePath: GPU_CONFIG.workspace })
+    })
+
+    it('refuses a reconfiguration beyond the offer and keeps the old resources', async () => {
+      const some = gpuProvider()
+      const instanceId = (await some.create(specFor(GPU_ALIAS), id)).instanceId
+      await expectCode(some.reconfigure(instanceId, specFor(GPU_ALIAS, { resources: { cpus: 1, memoryMiB: 512, gpus: 3 } })), 'ENVIRONMENT_INPUT_INVALID')
+      await some.reconfigure(instanceId, GPU_SPEC)
+      await some.start(instanceId)
+      now += 10_000
+      await expect(some.stats(instanceId)).resolves.toMatchObject({ gpuSeconds: 20 })
+    })
+
+    it('refuses GPUs after the alias was dropped from the configuration', async () => {
+      const dropped = gpuProvider({ other: OFFER })
+      dropped.hydrate('ssh:gpu-box:env_9', EnvironmentId('env_9'), GPU_SPEC, false)
+      await expectCode(dropped.reconfigure('ssh:gpu-box:env_9', GPU_SPEC), 'ENVIRONMENT_INPUT_INVALID')
+    })
+
+    it('keeps the GPU offer out of the settings of the helper link', async () => {
+      const some = gpuProvider()
+      await some.start((await some.create(GPU_SPEC, id)).instanceId)
+      expect(links.configs).toEqual([GPU_CONFIG])
+      expect(links.configs[0]).not.toHaveProperty('gpus')
+    })
+
+    it('reports GPU seconds from the start of the running environment and stops counting at stop', async () => {
+      const some = gpuProvider()
+      const instanceId = (await some.create(GPU_SPEC, id)).instanceId
+      await expect(some.stats(instanceId)).resolves.toEqual({ memoryMiB: 0, cpuSeconds: 0, running: false })
+      await some.start(instanceId)
+      now += 30_000
+      await some.start(instanceId)
+      await expect(some.stats(instanceId)).resolves.toEqual({ memoryMiB: 1024, cpuSeconds: 0, gpuSeconds: 60, running: true })
+      now -= 60_000
+      await expect(some.stats(instanceId)).resolves.toMatchObject({ gpuSeconds: 0 })
+      now += 90_000
+      await some.stop(instanceId)
+      await expect(some.stats(instanceId)).resolves.toEqual({ memoryMiB: 0, cpuSeconds: 0, running: false })
+      await some.start(instanceId)
+      await expect(some.stats(instanceId)).resolves.toMatchObject({ gpuSeconds: 0 })
+    })
+
+    it('counts a hydrated running environment from its hydration and reports nothing for environments without GPUs', async () => {
+      const some = gpuProvider()
+      some.hydrate('ssh:gpu-box:env_9', EnvironmentId('env_9'), GPU_SPEC, true)
+      now += 5000
+      await expect(some.stats('ssh:gpu-box:env_9')).resolves.toMatchObject({ gpuSeconds: 10, running: true })
+      const plain = (await some.create(specFor(GPU_ALIAS), id)).instanceId
+      await some.start(plain)
+      expect(await some.stats(plain)).not.toHaveProperty('gpuSeconds')
+    })
   })
 
   it('adopts a replaced spec for stats while stopped', async () => {

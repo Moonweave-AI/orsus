@@ -10,6 +10,7 @@
     "src/paths.ts",
     "src/types.ts",
     "src/cwd.ts",
+    "src/environment.ts",
     "src/files.ts",
     "src/git.ts",
     "src/proxy.ts"
@@ -17,6 +18,9 @@
   "references": [
     { "path": "../../../vendor/cordis" },
     { "path": "../../client/connection/tsconfig.host.json" },
+    { "path": "../../core/agent" },
+    { "path": "../environment" },
+    { "path": "../../ssh/remote-helper" },
     { "path": "../../core/session" },
     { "path": "../../sandbox/sandbox-policy" },
     { "path": "../../session/session-persistence" },

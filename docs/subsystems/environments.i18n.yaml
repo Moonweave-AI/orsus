@@ -20,12 +20,18 @@
 /agent-environments/docker-compatible-provider:
   en: eda98ea42fddd653
   zh: 0348b65786d5827e
+/agent-environments/gpu-and-remote-compute:
+  en: c4ecf4d6976554f8
+  zh: fbe19c6aa895ccf1
 /agent-environments/credential-gateway-and-sni-dns-egress-proxy:
   en: b97c6585e26890b6
   zh: 8f48fa97f97705b2
 /agent-environments/lifecycle-controller-snapshots-on-demand-gui-and-metering:
-  en: 7b8fec6d0d94570b
-  zh: c6455426b650e1e1
+  en: 9494bd4387de2c68
+  zh: 5ba8611d3dff2a68
+/agent-environments/workbench-files-and-terminal-tabs:
+  en: 73332c890113a61d
+  zh: fdb6d547a75573a3
 /agent-environments/error-codes:
   en: 6ee0dd34ec115cea
   zh: 877f3564384f51c3

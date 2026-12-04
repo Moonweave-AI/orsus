@@ -904,11 +904,26 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Owns per-resident ticks with light context, silent acknowledgement, busy deferral, five agenda classes and the idle budget, and the heartbeat tick log.',
   },
   {
+    key: 'verifiers',
+    pkg: 'verify',
+    title: 'Verifier registry',
+    mode: 'core',
+    note: 'Holds named verifiers that check an artifact in the Session environment and record each verdict as an evidence claim with the verifier set.',
+  },
+  {
     key: 'mcpApps',
     pkg: 'mcp-apps-host',
     title: 'MCP Apps host',
     mode: 'core',
     note: 'Stores MCP App documents and audit events and runs app-requested tool calls and resource reads through the MCP client.',
+  },
+  {
+    key: 'mcpPlacement',
+    pkg: 'mcp-client',
+    title: 'MCP server placement',
+    mode: 'seam',
+    implementations: ['mcp-environment'],
+    note: 'Defines where an MCP server process runs; the mcp-client connection supervisor consumes it and mcp-environment grants the execution world of the Agent\'s bound environment.',
   },
   {
     key: 'media',
@@ -1303,6 +1318,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Refuses resident thread opens and duty delivery while offboarding reconciliation runs, and for residents whose workforce record is rejected, offboarding, or archived. A record that did not finish hiring or probation takes no outside work.',
   },
   {
+    key: 'workforceProbation',
+    pkg: 'experimental-workforce',
+    title: 'Probation runs',
+    mode: 'core',
+    note: 'Runs evaluation work for a probationary resident in a fresh ephemeral environment and destroys the environment, with its volumes, before the run settles. Mounted only when enabled in config.',
+  },
+  {
     key: 'workforceCredentialGrants',
     pkg: 'experimental-workforce',
     title: 'Resident credential grants',
@@ -1359,6 +1381,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     title: 'Resident tool authorization',
     mode: 'core',
     note: 'Classifies resident tool calls, computes the effective autonomy level, turns out-of-level calls into inbox drafts, and rechecks the grant at the tool body.',
+  },
+  {
+    key: 'taint',
+    pkg: 'experimental-taint',
+    title: 'Session taint and sink gate',
+    mode: 'core',
+    note: 'Folds the lowest trust that influenced the model from the Session log, asks or refuses sensitive tool calls while it is untrusted, and switches leased environments to strict egress.',
   },
   {
     key: 'residentToolPolicy',

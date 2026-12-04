@@ -68,10 +68,12 @@ export function InlineApprovalBar({
   const [busyId, setBusyId] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
 
+  const freshApproval = current.toolCall?.freshApproval === true
   const toolName = current.toolCall?.toolName ?? current.capability
-  const pluginId = current.toolCall?.pluginId ?? current.plugin
+  const pluginId = freshApproval ? undefined : (current.toolCall?.pluginId ?? current.plugin)
   const reasonText = current.consequence?.trim() || current.body.trim()
   const isBusy = busyId === current.id
+  const allowMultiUse = current.repeatable && !freshApproval
 
   const allow = async (scope: 'once' | 'session' | 'always'): Promise<void> => {
     if (busyId !== null) return
@@ -83,7 +85,7 @@ export function InlineApprovalBar({
         setFailed(true)
         return
       }
-      if (scope === 'always' && pluginId !== undefined && pluginId !== '' && !pluginId.startsWith('tool:')) {
+      if (!freshApproval && scope === 'always' && pluginId !== undefined && pluginId !== '' && !pluginId.startsWith('tool:')) {
         try {
           await act('setAccess', { agent: current.agent, plugin: pluginId, level: 'write' })
         } catch {
@@ -137,14 +139,16 @@ export function InlineApprovalBar({
         <lab.Button size="xs" v="primary" {...(isBusy ? { s: 'disabled' as const } : {})} onClick={() => { void allow('once') }}>
           {labels.allowOnce}
         </lab.Button>
-        {current.repeatable && (
+        {allowMultiUse && (
           <lab.Button size="xs" v="secondary" {...(isBusy ? { s: 'disabled' as const } : {})} onClick={() => { void allow('session') }}>
             {labels.allowSession}
           </lab.Button>
         )}
-        <lab.Button size="xs" v="secondary" {...(isBusy ? { s: 'disabled' as const } : {})} onClick={() => { void allow('always') }}>
-          {labels.allowAlways}
-        </lab.Button>
+        {!freshApproval && (
+          <lab.Button size="xs" v="secondary" {...(isBusy ? { s: 'disabled' as const } : {})} onClick={() => { void allow('always') }}>
+            {labels.allowAlways}
+          </lab.Button>
+        )}
         <span className={css.spacer} />
         <lab.Button size="xs" v="ghost" {...(isBusy ? { s: 'disabled' as const } : {})} onClick={() => { void deny() }}>
           {labels.reject}

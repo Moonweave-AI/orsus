@@ -64,6 +64,8 @@ export interface ApprovalPresentationRequest {
   readonly pluginId?: string
   /** Capability or tool identifier requested, when supplied. */
   readonly capability?: string
+  /** True when the call requires a fresh human decision and offers no standing grant. */
+  readonly freshApproval?: boolean
   /** Cancellation projected from the Host waterfall. */
   readonly signal?: AbortSignal
 }
@@ -99,6 +101,8 @@ export class PendingApproval {
   readonly pluginId: string | undefined
   /** Capability or tool identifier requested, when supplied. */
   readonly capability: string | undefined
+  /** Whether the call requires a fresh human decision with no standing grant. */
+  readonly freshApproval: boolean
   /** Result returned by the Remote Event listener to the Host waterfall. */
   readonly result: Promise<ApprovalDecision>
 
@@ -124,6 +128,7 @@ export class PendingApproval {
     this.actorName = request.actorName
     this.pluginId = request.pluginId
     this.capability = request.capability
+    this.freshApproval = request.freshApproval === true
     const completion = Promise.withResolvers<ApprovalDecision>()
     this.result = completion.promise
     this.#resolve = completion.resolve

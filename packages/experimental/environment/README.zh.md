@@ -92,7 +92,7 @@ kind: "package-reference"
 
 ### 绑定智能体
 
-`environment-binding` 行（`@moonweaveai/dsh-experimental-environment/binding`）提供 `ctx.environmentBindings`。其 `mode` 为 `own`、`project`、`host`（默认）、`ephemeral` 或 `none`。未显式绑定的智能体在创建时租用一个环境，并记录 `environment/bound`。`host` 共享宿主世界的同一条记录，`project` 按项目共享，`own` 归驻留者（或 Session）所有，`ephemeral` 归 Session 所有。子智能体继承父智能体的环境，fork 保持不变。`/environment` 可显示绑定、绑定为 `own`、`project`、`host` 或 `ephemeral`，或释放绑定；回合进行中发起的变更在下一个回合边界生效并记录 `environment/changed`。驻留者章程声明的绑定不能被该命令修改。该行监听 `dsh-experimental-resident` 的 `resident/charter-attach` 事件，驻留者线程在打开其智能体时发出该事件：该行应用章程的 `environment` 分区、声明认领，并在章程修改后的下一个回合边界重新绑定。本包依赖 `dsh-experimental-resident` 取得分区类型（`CharterEnvironment`）；resident 不依赖本包。
+`environment-binding` 行（`@moonweaveai/dsh-experimental-environment/binding`）提供 `ctx.environmentBindings`。其 `mode` 为 `own`、`project`、`host`（默认）、`ephemeral` 或 `none`。未显式绑定的智能体在创建时租用一个环境，并记录 `environment/bound`。`host` 共享宿主世界的同一条记录，`project` 按项目共享，`own` 归驻留者（或 Session）所有，`ephemeral` 归 Session 所有，并在该 Session 的智能体被释放、重新绑定或销毁时连同其卷一并销毁。子智能体继承父智能体的环境，fork 保持不变。`/environment` 可显示绑定、绑定为 `own`、`project`、`host` 或 `ephemeral`，或释放绑定；回合进行中发起的变更在下一个回合边界生效并记录 `environment/changed`。驻留者章程声明的绑定不能被该命令修改。该行监听 `dsh-experimental-resident` 的 `resident/charter-attach` 事件，驻留者线程在打开其智能体时发出该事件：该行应用章程的 `environment` 分区、声明认领，并在章程修改后的下一个回合边界重新绑定。本包依赖 `dsh-experimental-resident` 取得分区类型（`CharterEnvironment`）；resident 不依赖本包。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
@@ -120,6 +120,8 @@ kind: "package-reference"
 **连接。** 租约连接为 `{ kind: 'host', providers }` 或 `{ kind: 'remote-helper', transport, connection, close() }`，其中 `connection` 是 `@moonweaveai/dsh-remote-helper` 的 `RemoteHelperConnection`（`ready`、`ptcLaunch`、`request()`、`connectStream()`、`dispose()`）。租约结束后发起的调用以 `ENVIRONMENT_LEASE_EXPIRED` 失败；请通过释放租约结束使用。
 
 **校验与恢复。** 卷名匹配 `[A-Za-z0-9][A-Za-z0-9_.-]*`；挂载路径唯一、为绝对路径且已规范化，并避开 `/`、`/opt/cantilune`、`/run/cantilune-helper`、`/run/cantilune-egress` 及其祖先目录（`/opt`、`/run`）。镜像引用为 `name@sha256:<64 位十六进制>` 或 `name@sha512:<128 位十六进制>`。启动时，上次进程遗留的 `provisioning` 记录转为 `failed`，并带有重启原因 `failureReason`。
+
+**临时环境。** `openEphemeral()` 以 `EPHEMERAL_ACTOR` 的身份创建环境并租用，返回的 `end()` 释放租约并销毁环境且不保留卷；启动失败时，先销毁半建好的环境再报告失败。`ephemeral` 绑定模式使用同一身份，并在拥有该环境的智能体结束时销毁环境；继承该绑定的子智能体从不销毁它。销毁失败会被记录，记录保持未销毁状态。环境提供方注册时，服务会销毁当前进程启动前由 `EPHEMERAL_ACTOR` 创建且尚未销毁的每条记录（不保留卷），因此崩溃或无序关闭在下次启动后不会留下任何残留。
 
 <a id="further-exploration"></a>
 ## 延伸阅读
@@ -154,7 +156,7 @@ kind: "package-reference"
 - **计量会丢失尾部用量。** 进程在未经过挂起或销毁时停止，上次采样之后的用量不会被记录。
 - **尚未包含自动销毁清扫任务。** 每条环境记录已校验并持久化 `destroyAfterDays` 与 `guiIdleStopMinutes`；后台销毁清扫与惰性 GUI 停止定时器归属后续生命周期控制工作包。
 - **`environment-binding` 行不负责按智能体挂载提供方。** 该行把租到的连接以 `environment:<agentId>` 注册到 `ctx.remoteHelper`，shell、fs、终端等提供方行由部署组合负责。按智能体隔离这些提供方需要 `agent-preset-registry` 中的隔离组，已计划为后续工作包。
-- **临时环境的销毁归属 Session 结束。** `ephemeral` 模式创建归 Session 所有的环境；Session 结束时销毁它随 Session 生命周期工作包（S1-9）交付，在此之前记录保留。
+- **临时环境在无序关闭后到下次启动才销毁。** 整个上下文同时卸载时，环境服务可能先于正在结束的智能体关闭，此时销毁失败只被记录；残留的环境在下次启动、其提供方注册时被销毁。
 - **设置分区暂无对应的 Host 动作。** 智能体设置分区发送 `setAgentEnvironment`；把它应用到驻留者章程的 Host 处理器不属于本包。
 - **尚无 `environment` 模型工具。** 模型从运行时上下文读取环境事实，并通过 `/environment` 修改。
 - **`host` 提供方不支持快照。** 对 `host` 环境调用 `snapshot()` 或 `restore()` 会返回 `ENVIRONMENT_UNSUPPORTED_OPERATION`。

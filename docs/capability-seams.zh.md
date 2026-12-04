@@ -263,8 +263,12 @@ flowchart LR
   svc_evidence["ctx.evidence<br/>Evidence ledger"]
   pkg_heartbeat["heartbeat"]
   svc_heartbeat["ctx.heartbeat<br/>Resident heartbeat"]
+  pkg_verify["verify"]
+  svc_verifiers["ctx.verifiers<br/>Verifier registry"]
   pkg_mcp_apps_host["mcp-apps-host"]
   svc_mcpApps["ctx.mcpApps<br/>MCP Apps host"]
+  svc_mcpPlacement["ctx.mcpPlacement<br/>MCP server placement"]
+  pkg_mcp_environment["mcp-environment"]
   pkg_media["media"]
   svc_media["ctx.media<br/>Media generation"]
   pkg_environment_egress["environment-egress"]
@@ -395,6 +399,7 @@ flowchart LR
   pkg_experimental_workforce["experimental-workforce"]
   svc_workforce["ctx.workforce<br/>Resident lifecycle"]
   svc_workforceAdmission["ctx.workforceAdmission<br/>Workforce admission"]
+  svc_workforceProbation["ctx.workforceProbation<br/>Probation runs"]
   svc_workforceCredentialGrants["ctx.workforceCredentialGrants<br/>Resident credential grants"]
   svc_residentRevocation["ctx.residentRevocation<br/>Resident access removal"]
   pkg_experimental_automations["experimental-automations"]
@@ -406,6 +411,8 @@ flowchart LR
   svc_autonomyCaps["ctx.autonomyCaps<br/>Autonomy ceiling controls"]
   svc_residentControls["ctx.residentControls<br/>Resident thread controls"]
   svc_autonomy["ctx.autonomy<br/>Resident tool authorization"]
+  pkg_experimental_taint["experimental-taint"]
+  svc_taint["ctx.taint<br/>Session taint and sink gate"]
   svc_residentToolPolicy["ctx.residentToolPolicy<br/>Resident tool policy seat"]
   pkg_lsp["lsp"]
   svc_lsp["ctx.lsp<br/>Language-server navigation seam"]
@@ -521,12 +528,14 @@ flowchart LR
   pkg_experimental_space_peer_auth --> svc_spaceMemberSearch
   pkg_experimental_speech_to_text --> svc_speechToText
   pkg_experimental_speech_to_text_sensevoice --> svc_speechToText
+  pkg_experimental_taint --> svc_taint
   pkg_experimental_translator --> svc_translator
   pkg_experimental_watchdog --> svc_watchdog
   pkg_experimental_workforce --> svc_residentRevocation
   pkg_experimental_workforce --> svc_workforce
   pkg_experimental_workforce --> svc_workforceAdmission
   pkg_experimental_workforce --> svc_workforceCredentialGrants
+  pkg_experimental_workforce --> svc_workforceProbation
   pkg_experimental_workspace_comms --> svc_workspaceComms
   pkg_experimental_workspace_domain --> svc_workspace
   pkg_experimental_workspace_domain --> svc_workspaceDomain
@@ -559,7 +568,9 @@ flowchart LR
   pkg_lsp --> svc_lsp
   pkg_lsp_stdio --> svc_lsp
   pkg_mcp_apps_host --> svc_mcpApps
+  pkg_mcp_client --> svc_mcpPlacement
   pkg_mcp_client --> svc_mcpResources
+  pkg_mcp_environment --> svc_mcpPlacement
   pkg_mcp_resources --> svc_mcpResources
   pkg_media --> svc_media
   pkg_member_preferences --> svc_memberPreferences
@@ -632,6 +643,7 @@ flowchart LR
   pkg_typert_registry --> svc_typert
   pkg_user_approval --> svc_approval
   pkg_user_questions --> svc_userQuestions
+  pkg_verify --> svc_verifiers
   pkg_web --> svc_web
   pkg_web_app --> svc_webApp
   pkg_web_cantilune_api --> svc_web
@@ -936,7 +948,7 @@ flowchart LR
 | `ctx.goals` | `core` | [`goal`](../packages/goal/goal) | - | - | - | 从会话日志折叠带修订版本的目标状态，并将实时延续激活保留在进程本地。 |
 | `ctx.remoteHelper` | `core` | [`remote-helper`](../packages/ssh/remote-helper) | - | [`fs-remote-helper`](../packages/ssh/fs-remote-helper), [`subprocess-remote-helper`](../packages/ssh/subprocess-remote-helper), [`sandbox-remote-helper`](../packages/ssh/sandbox-remote-helper) | - | 拥有辅助程序线路协议、模式校验、TLS-PSK 流认证、产物校验、租期到期、`HelperTransport` seam 及具名连接注册表。 |
 | `ctx.environments` | `seam` | `environment` | `environment-apple-container`, `environment-docker`, `environment-ssh` | - | - | 管理环境记录、租约、容量队列与内置的同一世界 host Provider；environment-apple-container、environment-docker 与 environment-ssh 等隔离及远程 Provider 通过 ctx.environments 注册。 |
-| `ctx.environmentBindings` | `core` | `environment` | - | - | - | 管理 Agent 与常驻智能体到环境的绑定、environment/bound 与 environment/changed 会话事件，以及通过 resident/charter-attach 认领的常驻章程 environment 分区。 |
+| `ctx.environmentBindings` | `core` | `environment` | - | - | - | 管理 Agent 与常驻成员到环境的绑定、environment/bound 与 environment/changed 会话事件，以及通过 resident/charter-attach 认领的常驻章程环境段。 |
 | `ctx.environmentImages` | `core` | `environment-images` | - | - | - | 管理按摘要固定的镜像目录、SBOM 清单与共享缓存方案，供环境 Provider 解析 env-core、env-gui 与 env-gpu。 |
 | `ctx.render` | `core` | `render` | - | - | - | 管理把图表、图形、文档和 PDF 源文件经会话环境的进程 seam 渲染为 PNG 或 SVG 附件；使用方注册环境 world。 |
 | `ctx.channels` | `core` | `channels` | - | - | - | 管理渠道适配器、发送者身份与角色、线程、入站消息的准入，以及需要审批的出站发送。 |
@@ -944,7 +956,9 @@ flowchart LR
 | `ctx.imapCaldavTransports` | `core` | `connectors` | - | - | - | 保存 IMAP 与 CalDAV 连接器账户为每个已配置服务器打开的传输工厂。 |
 | `ctx.evidence` | `core` | `evidence` | - | - | - | 管理内容寻址的主张与来源、约束结果主张的实验运行可复现元组，以及 PROV-O、RO-Crate 1.2、BibTeX 与 CSL JSON 导出。 |
 | `ctx.heartbeat` | `core` | `heartbeat` | - | - | - | 管理每个常驻智能体的 tick（轻量上下文、静默确认、忙碌延后、五类议程与闲置预算）以及 tick 日志。 |
+| `ctx.verifiers` | `core` | `verify` | - | - | - | 持有具名验证器，在会话环境中检查产物，并把每个结论记录为设置了验证器的证据主张。 |
 | `ctx.mcpApps` | `core` | `mcp-apps-host` | - | - | - | 保存 MCP App 文档与审计事件，并通过 MCP 客户端执行应用发起的工具调用和资源读取。 |
+| `ctx.mcpPlacement` | `seam` | [`mcp-client`](../packages/mcp/mcp-client) | `mcp-environment` | - | - | 定义 MCP 服务器进程的运行位置；mcp-client 连接监督器消费它，mcp-environment 授予智能体所绑定环境的执行世界。 |
 | `ctx.media` | `core` | `media` | - | - | - | 管理通过已注册提供方进行的图像与语音生成、编辑和放大，并处理策略、预算与重放。 |
 | `ctx.egress` | `core` | `environment-egress` | - | - | - | 管理宿主机侧反向代理凭据网关、经网关的带凭据 git 远程、无拦截 SNI/DNS 正向代理、出站策略、污染切换与审计流。 |
 | `ctx.ssh` | `core` | [`ssh`](../packages/ssh/ssh) | - | [`fs-remote-helper`](../packages/ssh/fs-remote-helper), [`subprocess-remote-helper`](../packages/ssh/subprocess-remote-helper), [`sandbox-remote-helper`](../packages/ssh/sandbox-remote-helper) | - | 通过 `HelperTransport` 负责一条经过认证的 OpenSSH 连接、已安装辅助程序身份、独立程序流，以及配套远端提供方的断连清理。 |
@@ -993,6 +1007,7 @@ flowchart LR
 | `ctx.org` | `core` | [`experimental-org`](../packages/experimental/org) | - | [`experimental-agent-bus`](../packages/experimental/agent-bus) | - | 把圈子、角色、任命和整合决策分别存在各自的领域中，并把第二轮仍未解决的异议投递到人类收件箱。 |
 | `ctx.workforce` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | [`experimental-resident-profile-controller`](../packages/experimental/resident-profile-controller) | - | 读取已存的常驻成员生命周期记录。没有任何代码写入这些记录。 |
 | `ctx.workforceAdmission` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | 在离职对账运行期间，以及对劳动力记录处于已拒绝、离职中或已归档的常驻成员，拒绝打开常驻成员线程和投递职责。未完成招聘或试用的记录不接受外部工作。 |
+| `ctx.workforceProbation` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | 为试用期常驻成员在全新的临时环境中运行评估工作，并在运行结束前销毁该环境及其卷。仅在配置启用时挂载。 |
 | `ctx.workforceCredentialGrants` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | 按常驻成员记录凭证名称的台账，凭证服务据此放行；离职会撤销这些行。 |
 | `ctx.residentRevocation` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | 封锁、排空并撤销常驻成员的各类访问权限，并在重启后重新封锁未完成的移除。 |
 | `ctx.automations` | `core` | [`experimental-automations`](../packages/experimental/automations) | - | - | - | 保存自动化规则和运行记录，在每个动作之前重新检查授权人，在外部分派之前评估 ctx.autonomy，并在批准后把 a2a-call 的常驻成员作为 A2A 客户端的 actor 传入。 |
@@ -1001,6 +1016,7 @@ flowchart LR
 | `ctx.autonomyCaps` | `core` | [`experimental-autonomy`](../packages/experimental/autonomy) | - | [`experimental-watchdog`](../packages/experimental/watchdog) | - | 保存经所有者确认的自治上限，只会降低常驻 Agent 的等级，直到所有者解除。 |
 | `ctx.residentControls` | `core` | [`experimental-resident`](../packages/experimental/resident) | - | [`experimental-watchdog`](../packages/experimental/watchdog) | - | 持久地冻结和解除常驻线程，并在重启后保留待处理输入。 |
 | `ctx.autonomy` | `core` | [`experimental-autonomy`](../packages/experimental/autonomy) | - | - | - | 对常驻智能体的工具调用分类，计算有效自治级别，把越级调用转为收件箱草稿，并在工具主体处再次检查授权。 |
+| `ctx.taint` | `core` | [`experimental-taint`](../packages/experimental/taint) | - | - | - | 从会话日志折叠出影响过模型的最低信任，在其不可信期间对敏感工具调用要求批准或直接拒绝，并把租用的环境切换为严格出站。 |
 | `ctx.residentToolPolicy` | `core` | [`experimental-resident`](../packages/experimental/resident) | - | [`experimental-autonomy`](../packages/experimental/autonomy) | - | 保存唯一的主体执行时授权委托，在未安装时拒绝已绑定的常驻调用。 |
 | `ctx.lsp` | `seam` | [`lsp`](../packages/lsp/lsp) | [`lsp-stdio`](../packages/lsp/lsp-stdio) | [`tool-lsp`](../packages/lsp/tool-lsp) | - | 提供方注册与选择，加上恰好四种操作的标准化查询执行；该 seam 不提供协议逃生口，后端必须转换为标准化请求和结果。 |
 | `ctx.dynamicCordisRunner` | `core` | [`cordis-host-runner`](../packages/extensions/cordis-host-runner) | - | [`tool-cordis`](../packages/extensions/tool-cordis) | - | 拥有内存定义注册表、Host 半的 vm 沙箱和 request-run 往返流程；浏览器页面通过其 Remote 命名空间在线访问同一服务。 |

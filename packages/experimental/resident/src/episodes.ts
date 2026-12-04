@@ -5,11 +5,11 @@ import { createHash } from 'node:crypto'
 import type { Agent, AgentHandle } from '@moonweaveai/dsh-agent'
 import type { Context } from '@moonweaveai/cordis'
 import { ExtractionId, FactId, MemoryError } from '@moonweaveai/dsh-experimental-memory'
-import type { MemoryExtraction } from '@moonweaveai/dsh-experimental-memory'
+import type { MemoryExtraction, Trust } from '@moonweaveai/dsh-experimental-memory'
 import { createUserMessage } from '@moonweaveai/dsh-llm'
 import type { ContentBlock, LlmCallConfig, MessageId, StreamChunk, UserMessage } from '@moonweaveai/dsh-llm'
-import { SessionId } from '@moonweaveai/dsh-session'
-import type { SessionEvent, SessionSeq } from '@moonweaveai/dsh-session'
+import { pluginRecordOf, SessionId, SessionSeq } from '@moonweaveai/dsh-session'
+import type { SessionEvent } from '@moonweaveai/dsh-session'
 import { SessionFormatUnsupportedError, SessionPersistenceCorruptionError, SessionPersistenceNotFoundError } from '@moonweaveai/dsh-session-persistence'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import type { PreToolDecision } from '@moonweaveai/dsh-tools'
@@ -80,15 +80,114 @@ function replySchema(config: Attempt['limits']) {
   })
 }
 
+/** External ingress prefixes on `duty-trigger` sources that stay untrusted unless explicitly verified. */
+const EXTERNAL_TRIGGER_SOURCE = /^(?:web|webhook|external|email|http|https):/iu
+
+/** Request id prefix of prompts the Host relays on behalf of a recovered child Session. */
+const RELAYED_PROMPT_PREFIX = 'canti-ancestor-recovery:'
+
+/** Start of a quoted chat transcript; the quoted text was written by chat participants and agents. */
+const QUOTED_CHAT_MARKER = '[CHAT CONTEXT]'
+
+/** Session record type the taint plugin writes when a tool result or producer lowered the Session's trust. */
+const TAINT_RECORD = 'plugin:taint/observed'
+
+/**
+ * Classify one admitted message for episode trust folding, matching `taintProjection`:
+ * only a person's own verified input returns `verified` and clears prior Session taint;
+ * scheduled triggers and internal bus envelopes return `internal` and never clear taint;
+ * all other inputs return `untrusted`.
+ */
+function episodeMessageTrust(message: UserMessage): Trust {
+  const source: {
+    readonly kind: string
+    readonly ownerEntry?: unknown
+    readonly principal?: unknown
+    readonly rpcId?: unknown
+    readonly author?: unknown
+    readonly trust?: unknown
+    readonly source?: unknown
+  } = message.source
+  if (source.kind === 'user') {
+    const human = source.ownerEntry === true
+      && source.principal === undefined
+      && typeof source.rpcId === 'string'
+      && !source.rpcId.startsWith(RELAYED_PROMPT_PREFIX)
+      && !textContent(message.content).includes(QUOTED_CHAT_MARKER)
+    return human ? 'verified' : 'untrusted'
+  }
+  if (source.kind === 'chat') {
+    return typeof source.author === 'string' && source.author.startsWith('human:') && source.trust === 'verified'
+      ? 'verified'
+      : 'untrusted'
+  }
+  if (source.kind === 'space-chat' || source.kind === 'work') {
+    return source.trust === 'verified' ? 'verified' : 'untrusted'
+  }
+  if (source.kind === 'duty-trigger') {
+    if (source.trust === 'untrusted') return 'untrusted'
+    if (typeof source.source === 'string' && EXTERNAL_TRIGGER_SOURCE.test(source.source) && source.trust !== 'verified') {
+      return 'untrusted'
+    }
+    return 'internal'
+  }
+  if (source.kind === 'bus_envelope') return source.trust === 'internal' ? 'internal' : 'untrusted'
+  return 'untrusted'
+}
+
+/**
+ * Trust of the turns an episode summarises, computed by folding the Session prefix `0..to` (matching
+ * `taintProjection`) so untrusted turns carry across non-human triggers and front-truncated excerpts.
+ * Only a human-verified message resets Session taint before or within `[from..to]`.
+ * A tool result, a recorded taint observation, any untrusted or unverified message, or a slice with no
+ * trusted input or output makes the episode `untrusted`.
+ * @param events - the Session prefix from seq 0 through the episode's `to` sequence (or the range when starting at 0).
+ * @param from - first sequence number of the summarised slice; defaults to the first event in `events`.
+ * @returns `internal` only when every turn in `[from..to]` ran under trusted inputs with no untrusted content or tool results.
+ */
+export function episodeTrust(
+  events: readonly SessionEvent[],
+  from: SessionSeq = events[0]?.seq ?? SessionSeq(0),
+): Exclude<Trust, 'verified'> {
+  let current: 'none' | Trust = 'none'
+  let sliceUntrusted = false
+  let sliceTrustedInput = false
+  let sliceTrustedOutput = false
+  for (const event of events) {
+    if (event.type === 'tool/result' || pluginRecordOf(event)?.type === TAINT_RECORD) {
+      current = 'untrusted'
+    } else if (event.type === 'user/message' && event.surfaceOp === 'append' && !excludedSources.has(event.data.source.kind)) {
+      const trust = episodeMessageTrust(event.data)
+      if (trust === 'verified') current = 'verified'
+      else if (trust === 'untrusted') current = 'untrusted'
+      else if (current !== 'untrusted') current = 'internal'
+    }
+    if (event.seq < from) continue
+    if (event.type === 'tool/result' || pluginRecordOf(event)?.type === TAINT_RECORD) {
+      sliceUntrusted = true
+    } else if (event.type === 'user/message' && event.surfaceOp === 'append' && !excludedSources.has(event.data.source.kind)) {
+      if (current === 'untrusted') sliceUntrusted = true
+      else sliceTrustedInput = true
+    } else if (event.type === 'assistant/message') {
+      if (current === 'untrusted' || current === 'none') sliceUntrusted = true
+      else sliceTrustedOutput = true
+    }
+  }
+  if (sliceUntrusted) return 'untrusted'
+  return (sliceTrustedInput || sliceTrustedOutput) ? 'internal' : 'untrusted'
+}
+
 /**
  * Reconstruct the exact episode and facts submitted under an extraction job's id.
  * @param job - durable source range and limits recorded before the maintenance turn.
  * @param text - final maintenance response.
+ * @param trust - trust of the summarised turns, from {@link episodeTrust}; stored on the episode so recall reports it.
  * @returns the normalized extraction input, or undefined for malformed or invalid output.
  */
 export function parseExtractionOutput(
   job: Pick<ExtractionJob, 'id' | 'resident' | 'session' | 'from' | 'to' | 'limits'>,
   text: string,
+  trust: Exclude<Trust, 'verified'>,
 ): MemoryExtraction | undefined {
   let input: unknown
   try {
@@ -104,7 +203,7 @@ export function parseExtractionOutput(
   return {
     id: job.id,
     episode: {
-      resident: job.resident, session: job.session, fromSeq: job.from, toSeq: job.to, summary,
+      resident: job.resident, session: job.session, fromSeq: job.from, toSeq: job.to, summary, trust,
       commitments: commitments.map(({ due, ...commitment }) => ({ ...commitment, ...(due === undefined ? {} : { due }) })),
     },
     facts: facts.map(({ supersedes, entity, predicate, ...fact }) => ({
@@ -462,16 +561,17 @@ export class ResidentEpisodes {
   }
 
   private async run(job: Queued | Attempt): Promise<boolean> {
-    let source: readonly SessionEvent[]
+    let prefix: readonly SessionEvent[]
     try {
-      source = await this.read(job.session, job.from, job.to - job.from + 1)
+      prefix = await this.read(job.session, 0, job.to + 1)
     } catch (error: unknown) {
       if (this.abort.signal.aborted || !unreadable(error)) throw error
       await this.fail({ ...job, state: 'failed', code: 'source-unavailable' })
       return true
     }
     this.abort.signal.throwIfAborted()
-    if (source[0]?.seq !== job.from || source.at(-1)?.seq !== job.to) {
+    const source = prefix.slice(job.from)
+    if (prefix[0]?.seq !== 0 || source[0]?.seq !== job.from || source.at(-1)?.seq !== job.to) {
       if (this.service('sessions').get(job.session) !== undefined) {
         this.ctx.logger.warn('Resident episode extraction is waiting for the source Session to flush.', {
           extraction: job.id, session: job.session, end: job.to,
@@ -482,7 +582,7 @@ export class ResidentEpisodes {
       return true
     }
     if (job.state === 'attempted') {
-      await this.finish(job)
+      await this.finish(job, prefix)
       return true
     }
     const prompt = formatExtractionPrompt(source, job)
@@ -528,7 +628,7 @@ export class ResidentEpisodes {
       await agent.whenIdle()
       this.abort.signal.throwIfAborted()
       await this.service('sessions').flush(agent.session)
-      await this.finish(attempt)
+      await this.finish(attempt, prefix)
       return true
     } finally {
       this.allowed.delete(agent)
@@ -537,7 +637,7 @@ export class ResidentEpisodes {
     }
   }
 
-  private async finish(job: Attempt): Promise<void> {
+  private async finish(job: Attempt, prefix: readonly SessionEvent[]): Promise<void> {
     const jobs = this.domain.table('episode_extraction_jobs')
     let output: ReturnType<typeof settledExtractionOutput>
     try {
@@ -550,7 +650,7 @@ export class ResidentEpisodes {
       await this.fail({ ...job, state: 'failed', code: 'unknown-outcome' })
       return
     }
-    const extraction = parseExtractionOutput(job, output.text)
+    const extraction = parseExtractionOutput(job, output.text, episodeTrust(prefix, job.from))
     if (extraction === undefined) {
       await this.fail({ ...job, state: 'failed', code: 'invalid-output', result: output.event })
       return

@@ -107,6 +107,7 @@ function inboxEntity(c: CommsContext, item: HumanInboxItem, principal: string): 
   const agent = item.from.kind === 'agent' ? item.from.resident : idOf(item.from)
   const trigger = item.basis.trigger
   const channelId = channelIdOf(c, item)
+  const freshApproval = item.toolCall?.freshApproval === true
   return entityOf(c, INBOX_KIND, item.id, {
     kind: kindOf(item),
     agent,
@@ -118,8 +119,10 @@ function inboxEntity(c: CommsContext, item: HumanInboxItem, principal: string): 
     unread: item.readBy?.includes(principal) !== true,
     snoozedUntil: inboxSnoozedUntil(item, principal, now),
     later: isInboxDeferred(item, principal, now),
-    repeatable: (item.kind === 'approval' && item.toolCall !== undefined)
-      || (item.kind === 'draft' && (item.toolCall !== undefined || item.title.startsWith('Draft: '))),
+    repeatable: !freshApproval && (
+      (item.kind === 'approval' && item.toolCall !== undefined)
+      || (item.kind === 'draft' && (item.toolCall !== undefined || item.title.startsWith('Draft: ')))
+    ),
     capability: item.toolCall?.toolName,
     decidedBy: decision === undefined ? undefined : idOf(decision.by),
     decidedAt: decision?.at,
@@ -137,13 +140,14 @@ function inboxEntity(c: CommsContext, item: HumanInboxItem, principal: string): 
       toolName: item.toolCall.toolName,
       arguments: item.toolCall.arguments,
       sessionId: item.toolCall.sessionId,
-      pluginId: item.toolCall.pluginId,
+      pluginId: freshApproval ? undefined : item.toolCall.pluginId,
+      freshApproval: freshApproval ? true : undefined,
     }),
     channelId,
     draft: item.draft === undefined ? undefined : plain({ to: item.draft.to, subject: item.draft.subject, body: item.draft.body }),
     basis: item.basis.triage ?? trigger,
     op: opOf(item, agent),
-    plugin: item.toolCall?.pluginId ?? prefixed(trigger, 'connector:'),
+    plugin: freshApproval ? undefined : (item.toolCall?.pluginId ?? prefixed(trigger, 'connector:')),
     task: item.review?.taskId ?? prefixed(trigger, 'task:'),
     project: prefixed(trigger, 'project:'),
     actions: item.actions?.length ?? 0,
@@ -204,8 +208,14 @@ export function registerInbox(c: CommsContext, workspace: WorkspaceDomainService
       plan(input, actor) {
         const item = openItem(c, input.id, actor)
         const scope = input.scope ?? 'once'
-        const supportsScopedAllowance = (item.kind === 'approval' && item.toolCall !== undefined)
+        const freshApproval = item.toolCall?.freshApproval === true
+        if (freshApproval && scope !== 'once') {
+          refuse('inbox.scope-not-offered')
+        }
+        const supportsScopedAllowance = !freshApproval && (
+          (item.kind === 'approval' && item.toolCall !== undefined)
           || (item.kind === 'draft' && (item.toolCall !== undefined || item.title.startsWith('Draft: ')))
+        )
         if ((scope === 'session' || scope === 'hour') && !supportsScopedAllowance) {
           refuse('inbox.scope-not-offered')
         }

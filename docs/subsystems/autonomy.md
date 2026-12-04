@@ -38,6 +38,13 @@ The inbox port (`AutonomyInboxPort`) posts drafts and reports. With the `humanIn
 
 `tools/pre-execute` receives parsed arguments, so the gate decides on what the call will do, not on what the model says about it. Arguments that claim approval have no effect, and the body guard denies a call that reaches the body without its own grant. Symlink escapes, `cd` inside a command, and obfuscated commands are outside lexical path checks. Turn context and untrusted flags are in memory per Host process; a Host producer must call `bindTurn` for duty levels to apply. A process stop between an L3 body and its report loses the report; the Session log still records the call. If a wrapper skips post-execute, a `tools/result` observer posts the report or logs `AUTONOMY_REPORT_FAILED`. Without a verified owner prompt or a producer decision, a turn is untrusted and the effective level is at most 1. Prompt verification is off by default, never applies again to a Session whose log holds unverified input, and is not lowered by tool results.
 
+<a id="taint-and-sinks"></a>
+## Taint and sinks
+
+`ctx.taint` ([package contract](../../packages/experimental/taint/README.md)) keeps, for every Session, the lowest trust that influenced the model since the last human-verified input. It is separate from the resident-only turn trust above: it applies to every Agent and is folded from the Session log (admitted message labels and `plugin:taint/observed` records), so a resumed Session has the same state. Web, browser, MCP, channel, feed, plugin-market, recalled-memory, resident self-summary (`selfSummaryTrust: 'untrusted'`), untrusted-skill, unwritten-file, Space, data/project-graph, job/terminal-output, agent-relayed chat, unstamped work, and unstamped bus input, and the output of delegated work make it `untrusted`; only a person's own verified message clears it, not a scheduled trigger.
+
+While the state is `untrusted`, sink rules and workspace/skill path gates run before any read shortcut; a tool call runs without approval only when no sink rule applies and its tool is attested read-only or named in exact `routineTools` (wildcards are rejected). Every other call — including outbound fetch/search/feed/MCP resource tools, `plugin_manager` `review_update`, out-of-workspace file writes/`working_directory`, skill-definition writes, and `write`/`edit` `sandbox_permissions` widening — enters one of nine sink classes (`external-send`, `external-write`, `egress-widen`, `credential-use`, `capability-install`, `environment-widen`, `memory-write` requesting `verified` trust, `space-write-shared`, or `unclassified-tool`) and applies the configured policy: allow, ask the approval service, or refuse with a typed denial. A classifier `routine` answer never lifts a call that a sink rule or path rule names, and an `ask` from another `tools/pre-execute` listener (for example a PreToolUse hook) is replaced by the taint ask, so a stored allowance cannot answer a tainted sink call. Sink asks register `freshApproval: true` with `ctx.approval.requireFreshApproval` and persist it on inbox items: `ui-approval`, `workspace-comms`, and `InlineApprovalBar` omit `pluginId` and multi-use scopes, `human-inbox.decide` rejects non-`once` scopes, `approveOpenMatching` and `autonomy`'s `disposeAsyncCredits` skip `freshApproval` items, and `ApprovalService.unblockForSession` never auto-allows them on `danger-full-access` or `setPolicy('never')`. Executed tainted shell and `run_code` calls taint `cwd`, `workdir`, workspace root, enclosing Host `trustedFileRoots` roots, and out-of-`cwd` path tokens in `taint_file` keyed per individual filesystem or leased environment id. The decision is made in the executor, so a schema or prompt cannot bypass it. The same state switches the egress of the Session's leased environments to `strict`. Approval outside a foreground turn uses the existing approval path; inbox continuations are not part of this subsystem yet.
+
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
 <a id="cordis-surface"></a>
@@ -82,6 +89,35 @@ registerWriteScope(resolver: WriteScopeResolver): () => void
  * @throws AutonomyInboxConflict when a provider is already registered.
  */
 registerInbox(port: AutonomyInboxPort): () => void
+
+/**
+ * Add a provider that names calls needing a decision for a reason outside the autonomy level, such as untrusted input.
+ * The autonomy gate then asks once with the provider's reason, with the whole call shown and no standing allowance
+ * applied, or defers a refusal to the provider without prompting or changing a charter.
+ * @param gate - returns the decision for a pending call (see {@link SinkAsk}), or undefined when the provider has none.
+ * @returns an idempotent disposer.
+ */
+registerSinkGate(gate: (exec: ToolExecution) => { readonly policy: 'refuse' | 'approve' readonly reason?: string readonly displayReason?: { readonly en: string; readonly [locale: string]: string } } | undefined): () => void
+
+/**
+ * The decision of the registered sink gates for one call.
+ * @param exec - the pending call.
+ * @returns the decision (see {@link SinkAsk}): `refuse` when any gate refuses, else the first `approve`, else undefined.
+ */
+sinkAskOf(exec: ToolExecution): { readonly policy: 'refuse' | 'approve' readonly reason?: string readonly displayReason?: { readonly en: string; readonly [locale: string]: string } } | undefined
+
+/**
+ * Record that a human approved this call through the autonomy gate with its sink reason shown.
+ * @param exec - the approved call.
+ */
+noteSinkApproved(exec: ToolExecution): void
+
+/**
+ * Whether {@link noteSinkApproved} recorded this call, so the sink provider need not ask again.
+ * @param exec - the pending call.
+ * @returns true when a human approved it through the autonomy gate.
+ */
+sinkApproved(exec: ToolExecution): boolean
 
 /**
  * Classify one call in the context of a Session.
@@ -205,7 +241,7 @@ applyTriggerLimits?(session: Session, limits: TriggerLimitInput): boolean
 inbox(): AutonomyInboxPort | undefined
 ```
 
-Types: [ActionClass](resident.md) · [Agent](core.md) · [Charter](resident.md) · [InboxItemId](approval.md) · [ResidentId](resident.md) · [Session](session.md) · [ToolDefinition](tools.md) · [ToolEffect](tools.md)
+Types: [ActionClass](resident.md) · [Agent](core.md) · [Charter](resident.md) · [InboxItemId](approval.md) · [ResidentId](resident.md) · [Session](session.md) · [ToolDefinition](tools.md) · [ToolEffect](tools.md) · [ToolExecution](tools.md)
 
 Source: [`packages/experimental/autonomy/src/types.ts`](../../packages/experimental/autonomy/src/types.ts)
 
@@ -351,6 +387,75 @@ capOf(residentId: ResidentId): AutonomyCapRecord | undefined
 Types: [ApprovalRef](resident.md) · [ResidentId](resident.md)
 
 Source: [`packages/experimental/autonomy/src/caps-types.ts`](../../packages/experimental/autonomy/src/caps-types.ts)
+
+<a id="ctxtaint--taintservice"></a>
+
+### `ctx.taint` — `TaintService`
+
+Per-Session taint state and sink decisions.
+
+```ts cordis-catalog
+/**
+ * Read the taint of a Session.
+ * @param session - the Session.
+ * @returns the lowest trust that influenced the model since the last human-verified input.
+ */
+stateOf(session: Session): TaintState
+
+/**
+ * Whether the Session carries untrusted influence.
+ * @param session - the Session.
+ * @returns true while the level is `untrusted`.
+ */
+isTainted(session: Session): boolean
+
+/**
+ * Report an input a producer labeled. Lowers the level when the label is lower; never raises it.
+ * @param session - the Session the input reached.
+ * @param observation - label, source tool, call id, and rule.
+ * @returns true when the level was lowered.
+ */
+observe(session: Session, observation: TaintObservation): boolean
+
+/**
+ * Read the label that arguments of a call carried when the call was admitted.
+ * @param exec - the execution the call ran under.
+ * @returns the level, or undefined when the call was not seen by the gate.
+ */
+labelOf(exec: ToolExecution): TaintLevel | undefined
+
+/**
+ * Trust an agent-bus producer stamps on an outgoing envelope so the recipient inherits the sender's taint.
+ * @param session - the sending Session.
+ * @returns `untrusted` when the sender carries untrusted influence, otherwise `internal`.
+ */
+envelopeTrust(session: Session): 'internal' | 'untrusted'
+
+/**
+ * Decide whether a call is a sink and what its policy is under the current taint.
+ * @param exec - the pending call.
+ * @returns `pass` when the call is not a sink or the Session is not tainted.
+ */
+verdictOf(exec: ToolExecution): SinkVerdict
+
+/**
+ * Add a sink classifier, asked before configured rules.
+ * @param classifier - the classifier.
+ * @returns a disposer that removes it.
+ */
+registerSinkClassifier(classifier: SinkClassifier): () => void
+
+/**
+ * Add a result labeler, asked before configured rules.
+ * @param labeler - the labeler.
+ * @returns a disposer that removes it.
+ */
+registerResultLabeler(labeler: ResultLabeler): () => void
+```
+
+Types: [Session](session.md) · [ToolExecution](tools.md)
+
+Source: [`packages/experimental/taint/src/types.ts`](../../packages/experimental/taint/src/types.ts)
 
 <a id="autonomy-events"></a>
 

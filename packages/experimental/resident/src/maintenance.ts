@@ -40,12 +40,28 @@ export class ResidentMaintenance {
   }
 
   /**
+   * Read the trust of the durable summary without opening a Session.
+   * An empty summary carries no untrusted content (`internal`); a non-empty summary without a stored trust stamp
+   * fails closed as `untrusted`.
+   * @param id - resident to read.
+   * @returns `internal` when the summary is empty or built only from trusted facts, otherwise `untrusted`.
+   */
+  readSummaryTrust(id: ResidentId): 'internal' | 'untrusted' {
+    this.assertOpen()
+    const row = this.domain.table('residents').get(id)
+    if (row === undefined) throw new ResidentNotFound(id)
+    if (row.selfSummary === undefined || row.selfSummary.trim() === '') return 'internal'
+    return row.selfSummaryTrust ?? 'untrusted'
+  }
+
+  /**
    * Replace a summary after checking the resident and the 200-word limit. Rejection writes nothing.
    * @param id - resident to update.
    * @param summary - plain summary text, at most 200 whitespace-separated words and 8000 characters.
+   * @param trust - trust of the facts that produced the summary; defaults to `untrusted` for non-empty summaries.
    * @returns after the replacement is durable.
    */
-  async writeSummary(id: ResidentId, summary: string): Promise<void> {
+  async writeSummary(id: ResidentId, summary: string, trust: 'internal' | 'untrusted' = 'untrusted'): Promise<void> {
     this.assertOpen()
     const operation = this.domain.transaction((tx) => {
       this.assertOpen()
@@ -53,7 +69,8 @@ export class ResidentMaintenance {
       const row = table.get(id)
       if (row === undefined) throw new ResidentNotFound(id)
       if (row.state === 'archived') throw new ResidentArchived(id, 'write a self-summary')
-      const parsed = residentRecordSchema.safeParse({ ...row, selfSummary: summary })
+      const selfSummaryTrust = summary.trim() === '' ? 'internal' : trust
+      const parsed = residentRecordSchema.safeParse({ ...row, selfSummary: summary, selfSummaryTrust })
       if (!parsed.success) throw new ResidentInputInvalid(parsed.error.issues.map(issue => ({
         path: issue.path.join('.'), message: issue.message,
       })))

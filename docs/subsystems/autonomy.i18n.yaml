@@ -18,5 +18,8 @@
   en: c50997b9bed9dd9d
   zh: 95916651ea9e7f9b
 /autonomy/limits:
-  en: c428366fcce6132b
-  zh: 2d314b6f351f2983
+  en: bdeabb73a35abac8
+  zh: 4e879d098d331446
+/autonomy/taint-and-sinks:
+  en: 124f17b43e81eab6
+  zh: 178c68afe66c4d2a

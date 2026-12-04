@@ -28,6 +28,10 @@ import type { TaskPollConfig } from './tasks.ts'
 import { registerServerContext } from './server-context.ts'
 import { createOAuthProvider, credentialOAuthStore, type McpOAuthOptions } from './oauth.ts'
 import { testMcpServer } from './probe.ts'
+import {
+  DEFAULT_MAX_FORWARDED_CONNECTIONS, DEFAULT_RELAY_COMMAND, DEFAULT_TERMINATE_GRACE_MS, resolvePlacement,
+} from './placement.ts'
+import type { McpPlacementKind } from './placement.ts'
 import type {} from '@moonweaveai/dsh-credentials'
 // Side-effect type import: declaration-merges `ctx.tools` onto Context.
 import type {} from '@moonweaveai/dsh-tools'
@@ -44,6 +48,9 @@ export {
 } from './oauth.ts'
 export type { McpOAuthOptions, McpOAuthRecord, McpOAuthRevocation, McpOAuthStatus, McpOAuthStore } from './oauth.ts'
 export type { ReconnectConfig, ResolvedReconnectPolicy } from './connection.ts'
+export type {
+  McpPlacementKind, McpPlacementProvider, McpPlacementRequest, McpPlacementTarget, ResolvedPlacement,
+} from './placement.ts'
 
 /** Cordis plugin name used by loader diagnostics. */
 export const name = 'mcp-client'
@@ -100,6 +107,13 @@ export interface StdioConfig {
   protocolVersion?: string
   /** Maximum Multi Round-Trip Request rounds per call (default 10). */
   maxInputRounds?: number
+  /**
+   * Where the server runs: `host` (default) starts it on the Host; `environment` starts it inside the environment
+   * bound to the owning Agent, which needs an Agent-scoped instance and a mounted `ctx.mcpPlacement` provider.
+   */
+  placement?: McpPlacementKind
+  /** Milliseconds a server or relay process inside an environment may take to exit before it is terminated (default 2000). */
+  terminateGraceMs?: number
 }
 
 /** Config for connecting to an MCP server over Streamable HTTP (SSE). */
@@ -137,6 +151,17 @@ export interface StreamableHttpConfig {
   protocolVersion?: string
   /** Maximum Multi Round-Trip Request rounds per call (default 10). */
   maxInputRounds?: number
+  /**
+   * Where the server runs: `host` (default) starts it on the Host; `environment` starts it inside the environment
+   * bound to the owning Agent, which needs an Agent-scoped instance and a mounted `ctx.mcpPlacement` provider.
+   */
+  placement?: McpPlacementKind
+  /** Milliseconds a server or relay process inside an environment may take to exit before it is terminated (default 2000). */
+  terminateGraceMs?: number
+  /** Executable inside the environment that runs the port-forward relay; used only with placement `environment` (default `node`). */
+  relayCommand?: string
+  /** Maximum simultaneously open forwarded connections; used only with placement `environment` (default 16). */
+  maxForwardedConnections?: number
 }
 
 /** OAuth sign-in settings of one Streamable HTTP server. */
@@ -196,6 +221,8 @@ export const Config = z.union([
     tasks: Tasks,
     protocolVersion: z.string().default(PINNED_PROTOCOL_VERSION),
     maxInputRounds: z.number().step(1).min(1).max(1000).default(DEFAULT_MAX_INPUT_ROUNDS),
+    placement: z.union([z.const('host'), z.const('environment')]).default('host'),
+    terminateGraceMs: z.number().step(1).min(1).max(MAX_TIMER_DELAY_MS).default(DEFAULT_TERMINATE_GRACE_MS),
   }),
   z.object({
     transport: z.const('streamable-http'),
@@ -216,6 +243,10 @@ export const Config = z.union([
     tasks: Tasks,
     protocolVersion: z.string().default(PINNED_PROTOCOL_VERSION),
     maxInputRounds: z.number().step(1).min(1).max(1000).default(DEFAULT_MAX_INPUT_ROUNDS),
+    placement: z.union([z.const('host'), z.const('environment')]).default('host'),
+    terminateGraceMs: z.number().step(1).min(1).max(MAX_TIMER_DELAY_MS).default(DEFAULT_TERMINATE_GRACE_MS),
+    relayCommand: z.string().default(DEFAULT_RELAY_COMMAND),
+    maxForwardedConnections: z.number().step(1).min(1).default(DEFAULT_MAX_FORWARDED_CONNECTIONS),
   }),
 ]) as z<ConfigInput, Config>
 /* jscpd:ignore-end */
@@ -238,6 +269,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
 
   resolveProtocolPolicy(config, `mcp-client(${config.serverName})`)
   resolveTaskPolicy(config, `mcp-client(${config.serverName})`)
+  resolvePlacement(config, `mcp-client(${config.serverName})`, ctx.get('mcpPlacement') !== undefined, scopeOf(ctx) !== undefined)
 
   // Reserve the namespace next: a duplicate `serverName` fails THIS instance
   // at load with an actionable error and leaves the earlier instance intact.

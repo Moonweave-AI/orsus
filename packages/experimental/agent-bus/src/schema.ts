@@ -86,6 +86,7 @@ export const busEnvelopeSchema: z.ZodType<BusEnvelope> = z.object({
   hop: z.number().int().nonnegative(),
   causedBy: envelopeId.optional(),
   budgetRef: z.string().min(1),
+  trust: z.enum(['internal', 'untrusted']).optional(),
   createdAt: epochMs,
   delivery: envelopeDeliverySchema,
 })

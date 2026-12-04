@@ -1,0 +1,52 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/mcp-environment/README.md
+/:
+  en: c5da953fbfc5bfe6
+  zh: 3b72c75efdcd8dac
+/moonweaveai-dsh-experimental-mcp-environment:
+  en: adf2ef2d89084c65
+  zh: aa729421b58de8a7
+/moonweaveai-dsh-experimental-mcp-environment/summary:
+  en: a44423fe6e004f83
+  zh: 2f52897979adab31
+/moonweaveai-dsh-experimental-mcp-environment/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 681d42329c5b9ef6
+/moonweaveai-dsh-experimental-mcp-environment/use-this-package:
+  en: bbff250eba0f1b89
+  zh: 0a618f05cc88ee2b
+/moonweaveai-dsh-experimental-mcp-environment/use-this-package/when-to-choose-it:
+  en: e56dc9aa351789fd
+  zh: d34aa640738a1da1
+/moonweaveai-dsh-experimental-mcp-environment/use-this-package/minimal-configuration:
+  en: 1f60acc4e6a8465c
+  zh: ddd11cd7e8c8e576
+/moonweaveai-dsh-experimental-mcp-environment/understand-the-implementation:
+  en: 38b2a442a5206aa7
+  zh: 1f4ef1a362c12be8
+/moonweaveai-dsh-experimental-mcp-environment/further-exploration:
+  en: 6fa988f82237c85a
+  zh: e472870477089833
+/moonweaveai-dsh-experimental-mcp-environment/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-dsh-experimental-mcp-environment/model-experience/mcp-environment-placement:
+  en: 4fa9edec7dbc2c8e
+  zh: 81b5279827b8f771
+/moonweaveai-dsh-experimental-mcp-environment/model-experience/mcp-environment-placement/what-the-model-sees:
+  en: 56a3d2909eb96ada
+  zh: 357b03cc006a68e6
+/moonweaveai-dsh-experimental-mcp-environment/model-experience/mcp-environment-placement/token-effect:
+  en: b4de7a7d1902a50c
+  zh: 16153100afc7e017
+/moonweaveai-dsh-experimental-mcp-environment/model-experience/mcp-environment-placement/kv-cache-effect:
+  en: e48acbba3743b10f
+  zh: cef1875e5c09d678
+/moonweaveai-dsh-experimental-mcp-environment/known-limitations-and-deferred-work:
+  en: f0eb765c90a215dc
+  zh: 5024173a6c654d3a
+/moonweaveai-dsh-experimental-mcp-environment/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: 3bb0c20c93f16f98

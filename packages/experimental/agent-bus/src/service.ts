@@ -21,7 +21,8 @@ import { billableTokens } from './tokens.ts'
 import {
   EnvelopeId, ThreadId,
   type AgentBusService, type BusDirectory, type BusDraft, type BusEnvelope, type BusEnvelopeListener,
-  type BusLimits, type BusRef, type BusSessionRef, type BusTarget, type BusThread, type BusThreadActivity, type BusThreadTranscript,
+  type BusEnvelopeTrust, type BusLimits, type BusTrustSource, type BusRef, type BusSessionRef, type BusTarget, type BusThread,
+  type BusThreadActivity, type BusThreadTranscript,
   type BusTrigger, type DeliveryReceipt, type OpenThreadRequest, type SendReceipt,
 } from './types.ts'
 
@@ -44,6 +45,7 @@ type EnvelopeDomain = Domain<typeof busEnvelopeDomainSpec>
 export class AgentBus implements AgentBusService {
   private stopped = false
   private directory: BusDirectory | undefined
+  private readonly trustSources: { readonly trustOf: BusTrustSource }[] = []
   private readonly listeners = new Set<BusEnvelopeListener>()
   private readonly causes = new Map<string, OpenCause>()
   private readonly openTurn = new Map<string, number>()
@@ -79,7 +81,27 @@ export class AgentBus implements AgentBusService {
     this.stopped = true
     this.listeners.clear()
     this.directory = undefined
+    this.trustSources.length = 0
     this.causes.clear()
+  }
+
+  /** @inheritdoc */
+  registerTrustSource(source: BusTrustSource): () => void {
+    const entry = { trustOf: source }
+    this.trustSources.push(entry)
+    return () => {
+      const index = this.trustSources.indexOf(entry)
+      if (index >= 0) this.trustSources.splice(index, 1)
+    }
+  }
+
+  /** The stamp of the first source that knows the sending Session; undefined when none does. */
+  private trustOf(session: SessionId): BusEnvelopeTrust | undefined {
+    for (const { trustOf } of this.trustSources) {
+      const trust = trustOf(session)
+      if (trust !== undefined) return trust
+    }
+    return undefined
   }
 
   /** @inheritdoc */
@@ -218,10 +240,11 @@ export class AgentBus implements AgentBusService {
       await this.freezeOpen(thread.id, 'loop')
       throw new BusError('loop-frozen', 'A repeated recipient in this causal chain froze the thread before the hop limit.')
     }
-    if (hop > this.limits.maxHop) return this.escalate(sender, thread, draft, content, refs, deadline, cause)
+    const trust = origin === undefined ? undefined : this.trustOf(origin)
+    if (hop > this.limits.maxHop) return this.escalate(sender, thread, draft, content, refs, deadline, cause, trust)
     const envelope = this.blankEnvelope({
       thread, sender, to: draft.to, act: draft.act, content, refs, deadline, priority: draft.priority,
-      hop, causedBy: cause?.envelopeId, recipients,
+      hop, causedBy: cause?.envelopeId, recipients, trust,
     })
     await this.commitEnvelope(envelope, recipients)
     return { disposition: 'delivered', envelope: await this.deliver(envelope, recipients), thread: this.requireThread(thread.id) }
@@ -443,6 +466,7 @@ export class AgentBus implements AgentBusService {
     refs: readonly BusRef[],
     deadline: string | undefined,
     cause: BusTrigger | undefined,
+    trust: BusEnvelopeTrust | undefined,
   ): Promise<SendReceipt> {
     const target = await this.escalationTarget(thread)
     const stored = await this.ensureParticipant(thread.id, target)
@@ -462,6 +486,7 @@ export class AgentBus implements AgentBusService {
       hop: this.limits.maxHop + 1,
       causedBy: cause?.envelopeId,
       recipients,
+      trust,
     })
     await this.commitEnvelope(envelope, recipients)
     const delivered = await this.deliver(envelope, recipients)
@@ -500,6 +525,7 @@ export class AgentBus implements AgentBusService {
     hop: number
     causedBy: EnvelopeId | undefined
     recipients: readonly MemberRef[]
+    trust?: BusEnvelopeTrust | undefined
   }): BusEnvelope {
     return {
       id: EnvelopeId(`env-${this.createId()}`),
@@ -514,6 +540,7 @@ export class AgentBus implements AgentBusService {
       hop: input.hop,
       ...(input.causedBy === undefined ? {} : { causedBy: input.causedBy }),
       budgetRef: input.thread.budgetRef,
+      ...input.trust === undefined ? {} : { trust: input.trust },
       createdAt: this.clock.now().getTime(),
       delivery: {
         receipts: input.recipients.map(recipient => ({ recipient, state: 'pending' as const })),

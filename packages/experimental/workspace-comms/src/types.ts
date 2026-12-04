@@ -257,7 +257,13 @@ export interface InboxFields {
   /** Sandbox risk of an approval. */
   readonly risk?: { readonly level: 'low' | 'medium' | 'high'; readonly note: string }
   /** The tool call an approval decides. */
-  readonly toolCall?: { readonly toolName: string; readonly arguments?: string; readonly sessionId: string; readonly pluginId?: string }
+  readonly toolCall?: {
+    readonly toolName: string
+    readonly arguments?: string
+    readonly sessionId: string
+    readonly pluginId?: string
+    readonly freshApproval?: boolean
+  }
   /** Chat channel id associated with this approval when triggered from a `chat:<channelId>` thread. */
   readonly channelId?: string
   /** Drafted message of a draft item. */

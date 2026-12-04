@@ -12,6 +12,10 @@ The workforce subsystem enforces what stored resident lifecycle records allow. `
 
 `WorkforceState` is `requisition`, `rejected`, `assembly`, `probation`, `active`, `improvement`, `dormant`, `offboarding`, or `archived`. The union is closed. No code changes a stored state.
 
+## Probation runs
+
+With `probation.enabled`, `ctx.workforceProbation` runs evaluation work for a candidate whose stored record is in `probation`. `run(resident, work, signal?)` provisions a fresh ephemeral environment owned by the run through `openEphemeral`, leases it, and calls `work` with the run id, the environment record, the lease, and an abort signal. The environment is released and destroyed with its volumes before `run` settles, after a result, a failure, a time-out at `runTimeoutSeconds`, a cancellation, or the plugin unloading. Failures are `ProbationError` with the codes `PROBATION_NOT_ACTIVE`, `PROBATION_CLOSED`, `PROBATION_TIMEOUT`, and `PROBATION_ENVIRONMENT_NOT_DESTROYED`; provider and lease failures pass through as `EnvironmentError`. The [package reference](../../packages/experimental/workforce/README.md#understand-the-implementation) lists the settings. The spawner does not change a stored record.
+
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
 <a id="cordis-surface"></a>
@@ -252,4 +256,31 @@ grantsFor(resident: ResidentId): readonly CredentialGrantRecord[]
 Types: [ApprovalRef](resident.md) · [ResidentId](resident.md)
 
 Source: [`packages/experimental/workforce/src/credential-grants.ts`](../../packages/experimental/workforce/src/credential-grants.ts)
+
+<a id="ctxworkforceprobation--probationspawner"></a>
+
+### `ctx.workforceProbation` — `ProbationSpawner`
+
+Mounted as `ctx.workforceProbation` when `probation.enabled` is true.
+
+```ts cordis-catalog
+/**
+ * Run evaluation work for a candidate in a fresh ephemeral environment. The environment is destroyed without
+ * keeping its volumes before this method settles, whatever the outcome.
+ * @param residentId - candidate whose stored record must be in `probation`.
+ * @param work - evaluation work; it must stop when `run.signal` aborts.
+ * @param signal - cancels the run.
+ * @returns the work's value with the destroyed environment's id.
+ * @throws ProbationError `PROBATION_NOT_ACTIVE` when the candidate is not in `probation`; `PROBATION_CLOSED`
+ *   after disposal; `PROBATION_TIMEOUT` when `runTimeoutSeconds` elapsed; `PROBATION_ENVIRONMENT_NOT_DESTROYED`
+ *   when the environment could not be destroyed, with the work's own failure, when any, in `cause`.
+ * @throws EnvironmentError any `resolve`, `provision`, or `lease` failure.
+ * @throws Error the work's own failure, when the environment was destroyed.
+ */
+run<T>(residentId: ResidentId, work: (run: ProbationRun) => Promise<T>, signal?: AbortSignal): Promise<ProbationRunResult<T>>
+```
+
+Types: [ResidentId](resident.md)
+
+Source: [`packages/experimental/workforce/src/probation.ts`](../../packages/experimental/workforce/src/probation.ts)
 <!-- END GENERATED cordis-surface -->

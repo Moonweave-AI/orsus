@@ -175,6 +175,14 @@ onEnvelope(listener: BusEnvelopeListener): () => void
 registerDirectory(directory: BusDirectory): () => void
 
 /**
+ * Register the producer of envelope trust stamps. Each sent envelope is stamped with the first answer for its
+ * sending Session; an envelope no source answers for carries no stamp and reads as untrusted.
+ * @param source - maps the sending Session to its stamp (see {@link BusTrustSource}).
+ * @returns a disposer that removes the source.
+ */
+registerTrustSource(source: (session: SessionId) => 'internal' | 'untrusted' | undefined): () => void
+
+/**
  * Record one committed session event. The plugin registers this on `session/event`.
  * Token charges apply when the turn's user message source is `bus_envelope`.
  * AgentLoop runtime-context snapshots preserve the reply cause and paying envelope.

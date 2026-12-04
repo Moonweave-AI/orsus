@@ -27,6 +27,7 @@ import type {} from '@moonweaveai/dsh-client-ui-sidebar-right/client'
 import type {} from '@moonweaveai/dsh-client-ui-workspace/client'
 import type { SessionId } from '@moonweaveai/dsh-session/types'
 import { en, NS, zh, type WorkbenchLocaleKey } from './locales.ts'
+import { EnvironmentContext } from './EnvironmentContext.tsx'
 import { OverviewLauncher, type OverviewLauncherInjected } from './OverviewLauncher.tsx'
 import { ReviewTab, ReviewTabTitle, type ReviewTabInjected } from './ReviewTab.tsx'
 import { SideChatConversationPanel, SideChatTab, SideChatTitle, type SideChatInjected } from './SideChatTab.tsx'
@@ -39,7 +40,18 @@ import {
   type WorkspaceFilesInjected,
 } from './WorkspaceFilesTab.tsx'
 
-export { fetchGitDiff, fetchGitStatus, postGitAction, postWorkbenchFile, type WorkbenchFetch } from './api.ts'
+export {
+  fetchEnvironment,
+  fetchEnvironmentList,
+  fetchEnvironmentRead,
+  fetchGitDiff,
+  fetchGitStatus,
+  postGitAction,
+  postWorkbenchFile,
+  type WorkbenchFetch,
+} from './api.ts'
+export { EnvironmentContext, type EnvironmentContextInjected, type EnvironmentContextProps } from './EnvironmentContext.tsx'
+export { useSessionEnvironment, type SessionEnvironmentState } from './environment.ts'
 export { en, NS, zh, type WorkbenchLocaleKey } from './locales.ts'
 export { OverviewLauncher, type OverviewLauncherInjected, type OverviewLauncherProps, type OverviewSubagentEntry } from './OverviewLauncher.tsx'
 export { buildSplitRows, ReviewTab, ReviewTabTitle, type ReviewTabInjected, type ReviewTabProps } from './ReviewTab.tsx'
@@ -70,6 +82,8 @@ export const FILES_TAB_ID = '@moonweaveai/dsh-experimental-client-ui-session-wor
 /** Tab implementation id for parallel Side Question chat. */
 export const SIDE_CHAT_TAB_ID = '@moonweaveai/dsh-experimental-client-ui-session-workbench/side-chat'
 
+/** Tab kind of the Terminal tab that the environment line is drawn above. */
+const TERMINAL_TAB_KIND = 'terminal'
 const CUSTOMIZE_PANEL = 'customize' as MainPanelId
 const EMPTY_JOBS: ObservableSnapshot<JobsSnapshot> = createSnapshotStore<JobsSnapshot>({ rows: {}, observed: {} })
 
@@ -270,6 +284,12 @@ export function apply(ctx: Context): void {
   ctx.effect(() => ctx.slots.inject('workbench.sidechat.conversation', () => ctx.slots.register({
     name: 'workbench.sidechat.conversation',
   }, SideChatConversationPanel)), 'session-workbench: side-chat conversation')
+
+  ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab.context', () => ctx.slots.register({
+    name: 'sidebar.right.pane.tab.context',
+    key: TERMINAL_TAB_KIND,
+    locale: NS,
+  }, EnvironmentContext)), 'session-workbench: terminal environment line')
 
   ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab.title', () => ctx.slots.register({
     name: 'sidebar.right.pane.tab.title',

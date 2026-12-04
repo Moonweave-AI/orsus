@@ -91,12 +91,14 @@ Promotion requires a named product role, documented public behavior and limitati
 | [`environment`](environment/README.md) | Persistent, isolated agent environments, host provider, reference-counted leases, and host capacity limits | `ctx.environments` |
 | [`environment-apple-container`](environment-apple-container/README.md) | Apple container VM-per-container environment provider on macOS 26+ Apple silicon over vsock or exec-stdio | — |
 | [`environment-ssh`](environment-ssh/README.md) | SSH aliases bound as persistent remote environments over the existing SSH helper | — |
+| [`mcp-environment`](mcp-environment/README.md) | Placement provider that runs MCP servers inside the Agent's bound environment and forwards HTTP ports | `ctx.mcpPlacement` |
 | [`environment-docker`](environment-docker/README.md) | Docker-compatible Engine API provider running rootless, non-privileged containers on per-environment internal networks | — |
 | [`environment-egress`](environment-egress/README.md) | Credential reverse-proxy gateway, credentialed git remotes through the gateway, SNI/DNS forward proxy, egress policy, and audit stream for isolated environments | `ctx.egress` |
 | [`environment-images`](environment-images/README.md) | Multi-architecture env-core, env-gui, and env-gpu image recipes, digest-pinned catalog, SBOM manifest, and shared cache plan | `ctx.environmentImages` |
 | [`render`](render/README.md) | Renders mermaid, graphviz, d2, vega-lite, wavedrom, svg, html, latex, pdf-page, excalidraw, matplotlib, and plotly in the Session's environment to PNG or SVG attachments with located syntax errors | `ctx.render` |
 | [`channels`](channels/README.md) | Channel adapters for Telegram and email: signed inbound messages become untrusted duty events, owner replies are routine, and other outbound text waits for approval | `ctx.channels` |
 | [`evidence`](evidence/README.md) | Claim ledger of content-addressed claims and sources, run reproducibility tuples that gate result claims, and PROV-O, RO-Crate 1.2, BibTeX, and CSL JSON exports | `ctx.evidence` |
+| [`verify`](verify/README.md) | Verifier registry whose seven built-in verifiers (executable, rubric, cross-model, formal, data, LaTeX claim consistency, LaTeX compile log) record each verdict as an evidence claim | `ctx.verifiers` |
 | [`media`](media/README.md) | Provider-backed image and speech generation service with `image_generate`, `image_edit` and `speech_synthesize` tools, and a test-only replay provider | `ctx.media` |
 | [`agent-bus`](agent-bus/README.md) | Envelopes, threads, hop and budget limits, and delivery between residents, circles, and humans | `ctx.agentBus` |
 | [`space-chat`](space-chat/README.md) | Chat channels, resident chat delivery, bus projection, and card actions that write back to the bus | `ctx.spaceChat` |
@@ -104,8 +106,9 @@ Promotion requires a named product role, documented public behavior and limitati
 | [`budget`](budget/README.md) | Budget ledger for resident, circle, and project model spend, with a per-account spending-rate breaker | `ctx.budget` |
 | [`human-inbox`](human-inbox/README.md) | Human inbox queue, decision audit, and approval bridge for resident agents | `ctx.humanInbox` |
 | [`autonomy`](autonomy/README.md) | Autonomy matrix enforcement for resident agents: action classes, the pre-execute gate, and out-of-level actions as inbox drafts or approvals | `ctx.autonomy` |
+| [`taint`](taint/README.md) | Per-Session taint state and sink gating: the lowest trust that influenced the model since the last human-verified input, and an approve or refuse decision for sensitive operations | `ctx.taint` |
 | [`org`](org/README.md) | Circles, roles, assignments, and integrative decision records | `ctx.org` |
-| [`workforce`](workforce/README.md) | Resident admission and credential grants over stored lifecycle records, and access revocation | `ctx.workforce` |
+| [`workforce`](workforce/README.md) | Resident admission and credential grants over stored lifecycle records, access revocation, and probation runs in ephemeral environments | `ctx.workforce`, `ctx.workforceProbation` |
 | [`objectives`](objectives/README.md) | Objective tree: objectives with participants and linked projects, and key results whose values follow bound records | `ctx.objectives` |
 | [`automations`](automations/README.md) | Space automation engine: triggers, conditions, and data, agent, and external actions with the authorizer rechecked at dispatch | `ctx.automations` |
 | [`auto-review`](auto-review/README.md) | Explicit Web layer for same-model review before each native or PTC inner tool call | — |

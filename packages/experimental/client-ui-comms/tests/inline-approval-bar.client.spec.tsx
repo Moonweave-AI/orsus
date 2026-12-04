@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { EntityId } from '@moonweaveai/dsh-experimental-workspace-domain/types'
 import type { InboxEntity } from '../src/kinds.ts'
+import { scopesOf } from '../src/inbox/model.ts'
 import { InlineApprovalBar, type InlineApprovalAct, type InlineApprovalLabels } from '../src/shared/InlineApprovalBar.tsx'
 
 afterEach(cleanup)
@@ -122,5 +123,23 @@ describe('InlineApprovalBar', () => {
     renderBar(() => Promise.reject(new Error('offline')))
     fireEvent.click(screen.getByRole('button', { name: 'Reject' }))
     expect(await screen.findByRole('alert')).toBeTruthy()
+  })
+
+  it('hides multi-use scopes and pluginId on freshApproval items and returns only once from scopesOf', async () => {
+    const act = vi.fn<InlineApprovalAct>(() => Promise.resolve({ ok: true }))
+    const fresh = entry({
+      repeatable: true,
+      plugin: 'mcp:crm',
+      toolCall: { toolName: 'mcp__crm__send_email', sessionId: 's1', pluginId: 'mcp:crm', freshApproval: true },
+    })
+    expect(scopesOf(fresh)).toEqual(['once'])
+    expect(scopesOf(entry({ repeatable: true }))).toEqual(['once', 'session', 'hour', 'always'])
+    expect(scopesOf(entry({ repeatable: false }))).toEqual(['once', 'always'])
+    renderBar(act, { current: fresh })
+    expect(screen.queryByRole('button', { name: 'Allow for session' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Always allow' })).toBeNull()
+    expect(screen.queryByText('mcp:crm')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Allow once' }))
+    await waitFor(() => { expect(act).toHaveBeenCalledExactlyOnceWith('allowRequest', { id: 'in-1', scope: 'once' }) })
   })
 })

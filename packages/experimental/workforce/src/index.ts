@@ -6,6 +6,7 @@
 
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
+import type {} from '@moonweaveai/dsh-experimental-environment'
 import type {} from '@moonweaveai/dsh-experimental-resident'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import { WorkforceAdmission } from './admission.ts'
@@ -13,6 +14,9 @@ import { roleTemplateDomainSpec } from './assembly-progress.ts'
 import { openCredentialGrants, type OpenedCredentialGrants } from './credential-access.ts'
 import type { ResidentCredentialGrants } from './credential-grants.ts'
 import { openChecked } from './domain-open.ts'
+import { ProbationConfig, type ProbationConfigInput } from './probation-config.ts'
+import { mountProbation, resolveProbation } from './probation-host.ts'
+import type { ProbationSpawner } from './probation.ts'
 import { WorkforceRecords } from './records.ts'
 import { mountRetiredRequests } from './retired-requests.ts'
 import { mountResidentRevocation } from './revocation-host.ts'
@@ -26,6 +30,8 @@ export * from './schema.ts'
 export * from './assembly-progress.ts'
 export * from './credential-grants.ts'
 export * from './revocation.ts'
+export * from './probation.ts'
+export * from './probation-config.ts'
 export { pendingOffboardings } from './offboarding-pending.ts'
 export { WorkforceAdmission, type WorkforceAdmissionUse } from './admission.ts'
 export { installCredentialAccess, openCredentialGrants, type OpenedCredentialGrants } from './credential-access.ts'
@@ -42,6 +48,8 @@ declare module '@moonweaveai/cordis' {
     workforceCredentialGrants: ResidentCredentialGrants
     /** Access removal, present while duties, resident controls, the bus, the inbox, Space, and Session storage are. */
     residentRevocation: ResidentRevocationService
+    /** Runs candidate evaluation work in a fresh ephemeral environment. Present only when `probation.enabled` is true. */
+    workforceProbation: ProbationSpawner
   }
 }
 
@@ -51,22 +59,35 @@ export const name = 'workforce'
 /** Cordis injected services. */
 export const inject = ['storageDomain', 'residents']
 
-/** Workforce has no settings. */
-export interface Config {}
+/** Deployment configuration of `@moonweaveai/dsh-experimental-workforce`. */
+export interface Config {
+  /** Probation spawner settings. */
+  probation: ProbationConfig
+}
+
+/** Config as written in `cordis.yml`; absent fields receive the defaults of {@link Config}. Keys of removed settings are accepted. */
+export interface ConfigInput {
+  /** Probation spawner settings. */
+  probation?: ProbationConfigInput
+  [removedKey: string]: unknown
+}
 
 /** Loader config validator. Keys of removed settings are accepted and reported at startup. */
-export const Config: z<Config, Config> = z.object({})
+export const Config: z<ConfigInput, Config> = z.object({
+  probation: ProbationConfig.default({}),
+})
 
 /**
  * Start Workforce enforcement.
  * @param ctx - host context.
- * @param config - validated plugin config; every key it still carries is ignored with a warning.
+ * @param config - validated plugin config; keys other than `probation` are ignored with a warning.
  */
-export async function apply(ctx: Context, config: Config = {}): Promise<void> {
-  const ignored = Object.keys(config)
+export async function apply(ctx: Context, config: ConfigInput = {}): Promise<void> {
+  const ignored = Object.keys(config).filter(key => key !== 'probation')
   if (ignored.length > 0) {
     ctx.logger.warn(`workforce: config keys ${ignored.join(', ')} have no effect. Remove them from cordis.yml.`)
   }
+  const probation = resolveProbation(ctx, config.probation)
   const records = await openChecked(ctx, workforceRecordDomainSpec, workforceProbationMigration)
   let progress: Domain<typeof roleTemplateDomainSpec>
   try {
@@ -102,4 +123,5 @@ export async function apply(ctx: Context, config: Config = {}): Promise<void> {
   }, 'workforce.service')
   await mountResidentRevocation(ctx)
   await mountRetiredRequests(ctx)
+  mountProbation(ctx, probation, workforce)
 }

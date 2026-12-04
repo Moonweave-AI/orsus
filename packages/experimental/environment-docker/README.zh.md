@@ -51,7 +51,8 @@ kind: "package-reference"
 | `runtimeClass` | `''` | OCI 运行时，例如 `runsc`（gVisor）或 `kata`；为空时选用 Engine 默认值。Engine 缺少它时探测失败。 |
 | `platform` | `''` | 拉取与创建所用的 `linux/amd64` 或 `linux/arm64`；为空时选用 Engine 自身的平台。 |
 | `pull` | `missing` | `never` 在镜像缺失时失败，而不是拉取。 |
-| `gpuDriver` | `nvidia` | 环境请求 GPU 时使用的设备驱动。 |
+| `gpuDriver` | `nvidia` | 环境请求 GPU 时使用的设备驱动；须为普通驱动名，例如 `nvidia` 或 `cdi`。 |
+| `gpuCapabilities` | `[]` | 在 `gpu` 之外请求的能力，如 `compute`、`utility` 或 `video`；为空则沿用驱动自身的默认值。列出 `gpu` 本身或重复项会在加载时失败。 |
 | `pidsLimit`、`tmpfs`、`tmpfsSizeMiB` | `512`、`['/tmp', '/var/tmp']`、`256` | 进程数上限，以及只读根文件系统之上的可写 tmpfs 挂载。 |
 | `requestTimeoutMs`、`pullTimeoutMs`、`stopTimeoutSeconds` | `30000`、`600000`、`10` | 单次 Engine 请求的期限、单次拉取的期限与停止宽限期。 |
 | `maxFrameBytes`、`maxPending`、`leaseMs` | `4194304`、`32`、`60000` | 辅助程序的帧大小、并发与租约设置。 |
@@ -79,6 +80,8 @@ const connection = lease.connection // { kind: 'remote-helper', transport: 'exec
 ```
 
 `provision()` 拉取缺失的镜像（除非 `pull` 为 `never`），然后创建网络、卷、套接字目录和一个已停止的容器。创建失败会移除已创建的对象；若该清理也失败，错误会说明还剩多少对象，`provider.listOwned()` 会列出它们的名称。
+
+**GPU 透传。** `resources.gpus` 大于零的环境会得到一个 Engine 设备请求 `{ Driver: gpuDriver, Count: gpus, Capabilities: [['gpu', ...gpuCapabilities]] }`，因此 Engine 所在主机需要 NVIDIA Container Toolkit，镜像必须是 `env-gpu` 或其他可运行 CUDA 的镜像。Engine 在容器启动时检查该请求：主机没有这种支持时，`start()` 以 `ENVIRONMENT_PROVIDER_UNAVAILABLE` 失败，消息写明驱动与修复办法，环境变为 `failed`；请求 0 个 GPU 即可不带 GPU 运行。容器运行期间，`stats()` 报告 `gpuSeconds`，即 GPU 数量乘以容器最近一次启动以来的秒数，环境服务将其计为 GPU 时间。在 GPU 环境中启动的任务通过绑定环境的进程在其中运行，并按[环境子系统](../../../docs/subsystems/environments.zh.md#gpu-and-remote-compute)所述跨轮次收取。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
@@ -136,6 +139,7 @@ const connection = lease.connection // { kind: 'remote-helper', transport: 'exec
 <a id="known-limitations-and-deferred-work"></a>
 
 - **辅助程序的数据流需要共享的 Host 目录。** Docker Desktop、OrbStack、Colima 或 Podman machine 的 Engine 运行在虚拟机中，其绑定挂载无法把 Unix 套接字带回 Host，`connect()` 在那里失败；请使用原生 Linux Engine，或在 macOS 上使用 Apple container 提供方。
+- **GPU 透传需要 NVIDIA 硬件才能端到端验证。** 单元测试检查 Engine 请求与拒绝消息；在 GPU 容器中运行 `nvidia-smi -L` 是所有者本机测试（`tests/gpu.e2e.ts` 配合 `DSH_ENV_GPU_IMAGE`）。`gpuSeconds` 统计预留的 GPU 时间，而非利用率。
 - **没有快照。** `snapshot()` 与 `restore()` 以 `ENVIRONMENT_UNSUPPORTED_OPERATION` 失败；容器 commit 会漏掉保存工作成果的卷。
 - **卷只属于一个环境。** 提供方收不到所有者，因此镜像目录的每所有者 `/cache` 卷按环境各建一份，以 `keepVolumes` 保留的卷也不会被之后的环境接管。
 - **丢失的辅助程序会话不会被修复。** 辅助程序崩溃后请求持续失败，直到环境被挂起并重新租用；Engine API 没有 exec 终止操作，因此忽略 stdin EOF 的辅助程序会运行到其容器停止。

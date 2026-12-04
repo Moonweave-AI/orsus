@@ -73,7 +73,7 @@ kind: "package-reference"
 | `evaluate(agent, toolName, input, charter, effect?)` | 返回形成有效级别的各项级别。经证明的 `read` 使用读取类别；经证明的 `write` 永远不使用读取类别。 |
 | `inbox()` | 返回已注册的收件箱端口（如有）。 |
 
-授权额度（`ctx.autonomyAllowances`）是带 `once`、`session`、`hour` 范围的已存授权，存放在 `autonomy_cap` 域（版本 2）的 `autonomy_allowances` 表。闸门在 `describeApproval` 之前先查询它们。携带 `scope` 的人类决定会创建额度，并绑定到人类批准的操作：顶层 `operation` 或 `action` 参数取值与批准时相同的调用，否则仅限参数与批准时相同的调用。敏感调用不接受 `session` 或 `hour` 额度，因此对外发送、给人类发消息、合并与部署、花费、人员变动、shell 命令和终端输入始终逐次批准；该调用本身仍会运行，拒绝会被记录。`always` 则通过常驻智能体章程的比较并交换，以该决定为审批引用，把插件权限从 `ask` 改为 `write`。`Remote` `autonomy-allowance` 供 Space 所有者与管理员列出和撤销额度，过期清扫会结束已到期的 hour 额度。`experimental/client-ui-people` 的智能体档案页展示该列表并提供撤销操作。
+授权额度（`ctx.autonomyAllowances`）是带 `once`、`session`、`hour` 范围的已存授权，存放在 `autonomy_cap` 域（版本 2）的 `autonomy_allowances` 表。闸门在 `describeApproval` 之前先查询它们。携带 `scope` 的人类决定会创建额度，并绑定到人类批准的操作：顶层 `operation` 或 `action` 参数取值与批准时相同的调用，否则仅限参数与批准时相同的调用。敏感调用不接受 `session` 或 `hour` 额度，因此对外发送、给人类发消息、合并与部署、花费、人员变动、shell 命令和终端输入始终逐次批准；该调用本身仍会运行，拒绝会被记录。出口闸门（`registerSinkGate`，由污点包使用）点名的调用只询问一次，附带闸门给出的理由与完整调用，任何额度都不覆盖它，其答复也不存储额度；拒绝策略交由闸门处理，且不改变任何章程。`always` 则通过常驻智能体章程的比较并交换，以该决定为审批引用，把插件权限从 `ask` 改为 `write`。`Remote` `autonomy-allowance` 供 Space 所有者与管理员列出和撤销额度，过期清扫会结束已到期的 hour 额度。`experimental/client-ui-people` 的智能体档案页展示该列表并提供撤销操作。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
@@ -153,7 +153,7 @@ Host 上下文消息不改变信任度。其他任何消息，包括聊天投递
 
 ### 接缝
 
-`tools/pre-execute` 处理草稿和审批。`tools.guardBody()` 检查确切的持久绑定、当前章程、正在运行的轮次权限实际工具定义的效果租约、插件权限和已批准的参数。Session 脱离存储后，或已跟踪轮次的最新已提交事件尚未传到自治观察器时，策略会拒绝工具调用，也不会保存草稿。每项授权最多使用一次。提供方负责其注册，并在定义或授权变化时撤销注册。 当携带不可信输入的轮次发起的外部发送被存为草稿时，插件会发出 `autonomy/untrusted-send-drafted` 事件并附带常驻智能体标识、Session 标识和工具名；看门狗把它记为事件。
+`tools/pre-execute` 处理草稿和审批。`tools.guardBody()` 检查确切的持久绑定、当前章程、正在运行的轮次权限实际工具定义的效果租约、插件权限和已批准的参数。Session 脱离存储后，或已跟踪轮次的最新已提交事件尚未传到自治观察器时，策略会拒绝工具调用，也不会保存草稿。每项授权最多使用一次。提供方负责其注册，并在定义或授权变化时撤销注册。 当携带不可信输入的轮次发起的外部发送被存为草稿时，插件会发出 `autonomy/untrusted-send-drafted` 事件并附带常驻智能体标识、Session 标识和工具名；看门狗把它记为事件。`registerSinkGate` 让污点等提供方点名因级别之外的原因需要决定的调用；`sinkAskOf` 汇总各闸门（拒绝优先），`noteSinkApproved` 与 `sinkApproved` 让提供方得知人类已批准该调用。
 
 <a id="further-exploration"></a>
 ## 延伸阅读

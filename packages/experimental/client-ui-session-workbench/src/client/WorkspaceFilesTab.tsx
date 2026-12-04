@@ -4,7 +4,7 @@
  * @module @moonweaveai/dsh-experimental-client-ui-session-workbench/client/WorkspaceFilesTab
  */
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import {
   ChevronDown,
   ChevronRight,
@@ -21,7 +21,8 @@ import {
 import type { WorkspaceDirectoryListing, WorkspaceFileText } from '@moonweaveai/dsh-api-workspace-files/types'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
 import type { SessionId } from '@moonweaveai/dsh-session/types'
-import { postWorkbenchFile, type WorkbenchFetch } from './api.ts'
+import { fetchEnvironmentList, fetchEnvironmentRead, postWorkbenchFile, type WorkbenchFetch } from './api.ts'
+import { useSessionEnvironment } from './environment.ts'
 import type { NS } from './locales.ts'
 import css from './Workbench.module.css'
 
@@ -96,6 +97,15 @@ export function WorkspaceFilesTab(props: WorkspaceFilesTabProps): ReactNode {
   const [createMode, setCreateMode] = useState<'file' | 'folder' | null>(null)
   const [createPath, setCreatePath] = useState('')
   const [reloadTick, setReloadTick] = useState(0)
+  const environmentState = useSessionEnvironment(sessionId, `${reloadTick}:${tab.visible}`, fetcher)
+  const environment = environmentState.status === 'environment' ? environmentState.environment : undefined
+  // Nothing is listed until the lookup answers, so a bound Session never flashes Host files.
+  const lookupReady = environmentState.status === 'host' || environment !== undefined
+  const lookupError = environmentState.status === 'error' ? (environmentState.message || t('files.error.environment')) : null
+  const worldKey = environment !== undefined ? environment.environmentId : environmentState.status === 'host' ? 'host' : undefined
+  const previousWorld = useRef<string | undefined>(undefined)
+  const canMakeFolders = environment === undefined || environment.capabilities.mkdir
+  const canDelete = environment === undefined || environment.capabilities.delete
 
   const isDirty = selectedPath !== null && draftContent !== savedContent
 
@@ -106,13 +116,33 @@ export function WorkspaceFilesTab(props: WorkspaceFilesTabProps): ReactNode {
     if (next.path !== undefined) setSelectedPath(next.path)
   }, [tab.navigation.revision, tab.navigation.params])
 
+  // Rebinding at a turn boundary swaps the world the tab reads; entries of the old world must not linger.
+  useEffect(() => {
+    if (worldKey === undefined) return
+    if (previousWorld.current !== undefined && previousWorld.current !== worldKey) {
+      setListings({})
+      setSelectedPath(null)
+      setSavedContent('')
+      setDraftContent('')
+    }
+    previousWorld.current = worldKey
+  }, [worldKey])
+
   const loadDirectory = useCallback(async (dirPath: string, signal: AbortSignal): Promise<void> => {
-    const listing = await listDirectory(sessionId, dirPath, signal)
+    let listing: WorkspaceDirectoryListing
+    if (environment === undefined) {
+      listing = await listDirectory(sessionId, dirPath, signal)
+    } else {
+      const response = await fetchEnvironmentList(sessionId, dirPath, signal, fetcher)
+      if (!response.ok) throw new Error(response.error)
+      listing = { path: dirPath === '.' ? '' : dirPath, entries: response.entries, truncated: false }
+    }
     if (signal.aborted) return
     setListings(prev => ({ ...prev, [dirPath]: listing }))
-  }, [listDirectory, sessionId])
+  }, [environment, fetcher, listDirectory, sessionId])
 
   useEffect(() => {
+    if (!lookupReady) return undefined
     const controller = new AbortController()
     setLoadingTree(true)
     setError(null)
@@ -126,15 +156,21 @@ export function WorkspaceFilesTab(props: WorkspaceFilesTabProps): ReactNode {
         if (!controller.signal.aborted) setLoadingTree(false)
       })
     return () => { controller.abort() }
-  }, [expanded, loadDirectory, reloadTick, t])
+  }, [expanded, loadDirectory, lookupReady, reloadTick, t])
 
   useEffect(() => {
-    if (selectedPath === null) return
+    if (selectedPath === null || !lookupReady) return
     const controller = new AbortController()
     setLoadingFile(true)
     setError(null)
     setSavedNotice(false)
-    void readFileText(sessionId, selectedPath, controller.signal)
+    const read = environment === undefined
+      ? readFileText(sessionId, selectedPath, controller.signal)
+      : fetchEnvironmentRead(sessionId, selectedPath, controller.signal, fetcher).then((response) => {
+        if (!response.ok) throw new Error(response.error)
+        return response
+      })
+    void read
       .then((file) => {
         if (controller.signal.aborted) return
         setSavedContent(file.text)
@@ -148,7 +184,7 @@ export function WorkspaceFilesTab(props: WorkspaceFilesTabProps): ReactNode {
         if (!controller.signal.aborted) setLoadingFile(false)
       })
     return () => { controller.abort() }
-  }, [readFileText, sessionId, selectedPath, reloadTick, t])
+  }, [environment, fetcher, lookupReady, readFileText, sessionId, selectedPath, reloadTick, t])
 
   const toggleDir = (dirPath: string): void => {
     setExpanded((prev) => {
@@ -267,7 +303,9 @@ export function WorkspaceFilesTab(props: WorkspaceFilesTabProps): ReactNode {
     <div className={css.tabShell} data-workbench-files="">
       <div className={css.toolbar}>
         <div className={css.toolbarGroup}>
-          <span className={css.branchPill}>{t('files.rootLabel')}</span>
+          <span className={css.branchPill} data-workbench-files-root={environment === undefined ? 'host' : 'environment'}>
+            {environment === undefined ? t('files.rootLabel') : t('files.environmentRoot', { provider: environment.provider, path: environment.workspacePath })}
+          </span>
         </div>
         <div className={css.toolbarGroup}>
           <button
@@ -279,15 +317,17 @@ export function WorkspaceFilesTab(props: WorkspaceFilesTabProps): ReactNode {
           >
             <FilePlus2 size={14} />
           </button>
-          <button
-            type="button"
-            className={css.iconBtn}
-            title={t('files.newFolder')}
-            aria-label={t('files.newFolder')}
-            onClick={() => { setCreateMode('folder'); setCreatePath('') }}
-          >
-            <FolderPlus size={14} />
-          </button>
+          {canMakeFolders && (
+            <button
+              type="button"
+              className={css.iconBtn}
+              title={t('files.newFolder')}
+              aria-label={t('files.newFolder')}
+              onClick={() => { setCreateMode('folder'); setCreatePath('') }}
+            >
+              <FolderPlus size={14} />
+            </button>
+          )}
           <button
             type="button"
             className={css.iconBtn}
@@ -300,7 +340,7 @@ export function WorkspaceFilesTab(props: WorkspaceFilesTabProps): ReactNode {
         </div>
       </div>
 
-      {error !== null && <div className={css.errorBanner} role="alert">{error}</div>}
+      {(error ?? lookupError) !== null && <div className={css.errorBanner} role="alert">{error ?? lookupError}</div>}
 
       <div className={css.filesBody}>
         <div className={css.treePane}>
@@ -392,15 +432,17 @@ export function WorkspaceFilesTab(props: WorkspaceFilesTabProps): ReactNode {
                       <Save size={12} aria-hidden="true" />
                       <span>{saving ? t('files.saving') : t('files.save')}</span>
                     </button>
-                    <button
-                      type="button"
-                      className={css.iconBtn}
-                      title={t('files.delete')}
-                      aria-label={t('files.delete')}
-                      onClick={() => { void handleDelete() }}
-                    >
-                      <Trash2 size={13} />
-                    </button>
+                    {canDelete && (
+                      <button
+                        type="button"
+                        className={css.iconBtn}
+                        title={t('files.delete')}
+                        aria-label={t('files.delete')}
+                        onClick={() => { void handleDelete() }}
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    )}
                   </div>
                 </div>
 

@@ -60,6 +60,14 @@ The `docker` provider of [`@moonweaveai/dsh-experimental-environment-docker`](..
 - **Lifecycle.** `create()` makes the network, volumes, socket directory, and a stopped container, and removes them again when it fails. Stop and idle suspend end the container's processes and keep volumes. `remove()` deletes the container, network, socket directory, and, unless `keepVolumes`, the volumes. Every object is named from the environment id and labeled with the name prefix. `snapshot()` and `restore()` are unsupported.
 - **Connection.** `connect()` verifies the helper digest recorded in the image, opens one exec of the in-image helper per environment, and returns a `remote-helper` connection with transport `exec-stdio`; data streams use a Host directory bind-mounted at `/run/cantilune-helper`.
 
+## GPU and remote compute
+
+GPU work and remote clusters reach an agent through the same environment lease as any other work; no separate execution path exists:
+
+- **Docker GPUs.** An environment with `resources.gpus` greater than zero gets one Engine device request from `gpuDriver`, the GPU count, and `gpuCapabilities` (`{ Driver, Count, Capabilities: [['gpu', ...gpuCapabilities]] }`). The Engine checks it when the container starts; a host without NVIDIA support fails `start()` with `ENVIRONMENT_PROVIDER_UNAVAILABLE` and a message that names the driver and the fix. `stats()` reports `gpuSeconds` as the GPU count times the seconds since the latest start, which metering records as GPU time.
+- **SSH hosts and clusters.** `aliases.<alias>.gpus` is the GPU count a host offers; `create()` and `reconfigure()` refuse a larger `resources.gpus` with `ENVIRONMENT_INPUT_INVALID`. A cluster head node (Ray, Nomad, Slurm) is an ordinary alias, and the agent submits cluster work with the scheduler's own command from a background job, so the scheduler, not this provider, places the GPU work.
+- **Jobs across turns.** A command started in a bound environment registers as a `ctx.jobs` job whose process runs through the environment's `subprocess`. The registry keeps the job and its output after the turn that started it ends, and `job_output` collects it in a later turn. The job lives as long as the environment lease its process runs over: the Agent's binding holds that lease for the Agent's life, and releasing the last lease suspends the environment after `idleSuspendMinutes` and ends the job.
+
 ## Credential gateway and SNI/DNS egress proxy
 
 [`@moonweaveai/dsh-experimental-environment-egress`](../../packages/experimental/environment-egress/README.md) mounts `ctx.egress` (`EgressService`), whose `attach()` has the same request and result fields as the Docker provider's `EgressSeam`; the provider takes it from its plugin option or the mounted service, and no TLS interception or CA is installed inside environments:
@@ -78,6 +86,11 @@ The `docker` provider of [`@moonweaveai/dsh-experimental-environment-docker`](..
 5. **Quota admission.** A lease holder with `admission: 'refuse'` fails at once with `ENVIRONMENT_CAPACITY` and a typed `capacity` detail naming the limit and current use; `capacityStatus()` reads the same numbers. Four `env-gui` environments at 1536 MiB and six `env-core` environments at 768 MiB fit the default `maxTotalMemoryMiB`.
 6. **Metering.** With `metering.enabled`, `ctx.budget.recordEnvironmentUsage()` receives CPU-second and GPU-second deltas and current disk for each running environment, on a timer and at suspend or destroy. A missing `ctx.budget` fails at load.
 7. **Lifecycle events.** `environment/lifecycle` is emitted for suspend, resume, destroy, snapshot, restore, refused restore, and GUI start and stop. It is not a Session event; a binding plugin projects it.
+8. **Ephemeral environments.** A record created by `EPHEMERAL_ACTOR` is ephemeral. `openEphemeral()` provisions and leases one owned by a Session or run, and its `end()` releases the lease and destroys the environment with its volumes. The `ephemeral` binding mode does the same when the owning Agent is released, rebound, or disposed; a subagent that inherited the binding never destroys it. When a provider registers, the service destroys, with their volumes, the ephemeral records of that provider that a previous process left undestroyed, and a failed destroy is logged and retried at the next start.
+
+## Workbench Files and Terminal tabs
+
+The Session workbench ([`@moonweaveai/dsh-experimental-client-ui-session-workbench`](../../packages/experimental/client-ui-session-workbench/README.md)) reads the environment of a Session whose live Agent is bound through `ctx.environmentBindings`. Its Files tab lists, reads and writes UTF-8 files through the helper connection of the bound lease, confined to the environment workspace and capped at 4 MiB; folder creation and deletion are refused because the helper protocol has no such operations. A bound Session whose lease ended fails closed with a refusal and never shows Host files. The Terminal tab keeps using the Agent's `subprocess` provider, so it runs in the environment once the Agent's realm mounts the environment's subprocess provider; a context line above the tab reports which side it runs on.
 
 ## Error codes
 

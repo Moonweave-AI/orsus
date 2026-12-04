@@ -46,6 +46,8 @@ export interface Config {
   pull: PullPolicy
   /** Device driver for GPU requests. */
   gpuDriver: string
+  /** Device capabilities requested next to `gpu` (`compute`, `utility`, `video`, and so on); empty keeps the driver's defaults. */
+  gpuCapabilities: string[]
   /** Maximum processes per container. */
   pidsLimit: number
   /** Writable tmpfs paths over the read-only root. */
@@ -85,6 +87,7 @@ export const Config: z<ConfigInput, Config> = z.object({
   platform: z.union([z.const(''), z.const('linux/amd64'), z.const('linux/arm64')]).default(''),
   pull: z.union([z.const('missing'), z.const('never')]).default('missing'),
   gpuDriver: z.string().default('nvidia'),
+  gpuCapabilities: z.array(z.string()).default([]),
   pidsLimit: z.number().step(1).default(512),
   tmpfs: z.array(z.string()).default(['/tmp', '/var/tmp']),
   tmpfsSizeMiB: z.number().step(1).default(256),
@@ -112,6 +115,7 @@ export const CONFIG_KEYS: readonly string[] = [
   'platform',
   'pull',
   'gpuDriver',
+  'gpuCapabilities',
   'pidsLimit',
   'tmpfs',
   'tmpfsSizeMiB',
@@ -171,6 +175,13 @@ function resolveRelayCommand(value: readonly string[]): readonly string[] {
   return Object.freeze([...value])
 }
 
+function resolveGpuCapabilities(value: readonly string[]): readonly string[] {
+  if (value.some(capability => !TOKEN.test(capability))) fail('`gpuCapabilities` entries must be plain capability names')
+  if (value.includes('gpu')) fail('`gpuCapabilities` must not list `gpu`; every GPU request already carries it')
+  if (new Set(value).size !== value.length) fail('`gpuCapabilities` repeats a capability')
+  return Object.freeze([...value])
+}
+
 function resolveUser(value: string): string {
   if (!USER.test(value)) fail('`user` must be a numeric id or name with an optional `:group`')
   const first = value.split(':')[0]
@@ -193,6 +204,7 @@ export function resolveDockerSpec(config: Config, host: HostFacts): DockerSpec {
   if (!NAME_PREFIX.test(config.namePrefix)) fail('`namePrefix` must be 1 to 32 lowercase letters, digits, `_`, `.`, or `-`, starting with a letter or digit')
   if (config.runtimeClass !== '' && !TOKEN.test(config.runtimeClass)) fail('`runtimeClass` must be a plain runtime name')
   if (!TOKEN.test(config.gpuDriver)) fail('`gpuDriver` must be a plain driver name')
+  const gpuCapabilities = resolveGpuCapabilities(config.gpuCapabilities)
   const tmpfs = config.tmpfs.map(path => inImagePath('tmpfs', path))
   if (new Set(tmpfs).size !== tmpfs.length) fail('`tmpfs` repeats a path')
   const defaultSocketDirName = host.runtimeDir !== undefined || host.uid === undefined
@@ -216,6 +228,7 @@ export function resolveDockerSpec(config: Config, host: HostFacts): DockerSpec {
     platform: config.platform,
     pull: config.pull,
     gpuDriver: config.gpuDriver,
+    gpuCapabilities,
     pidsLimit: integer('pidsLimit', config.pidsLimit, 16, 1_000_000),
     tmpfs,
     tmpfsSizeMiB: integer('tmpfsSizeMiB', config.tmpfsSizeMiB, 1, 65_536),

@@ -261,8 +261,12 @@ flowchart LR
   svc_evidence["ctx.evidence<br/>Evidence ledger"]
   pkg_heartbeat["heartbeat"]
   svc_heartbeat["ctx.heartbeat<br/>Resident heartbeat"]
+  pkg_verify["verify"]
+  svc_verifiers["ctx.verifiers<br/>Verifier registry"]
   pkg_mcp_apps_host["mcp-apps-host"]
   svc_mcpApps["ctx.mcpApps<br/>MCP Apps host"]
+  svc_mcpPlacement["ctx.mcpPlacement<br/>MCP server placement"]
+  pkg_mcp_environment["mcp-environment"]
   pkg_media["media"]
   svc_media["ctx.media<br/>Media generation"]
   pkg_environment_egress["environment-egress"]
@@ -393,6 +397,7 @@ flowchart LR
   pkg_experimental_workforce["experimental-workforce"]
   svc_workforce["ctx.workforce<br/>Resident lifecycle"]
   svc_workforceAdmission["ctx.workforceAdmission<br/>Workforce admission"]
+  svc_workforceProbation["ctx.workforceProbation<br/>Probation runs"]
   svc_workforceCredentialGrants["ctx.workforceCredentialGrants<br/>Resident credential grants"]
   svc_residentRevocation["ctx.residentRevocation<br/>Resident access removal"]
   pkg_experimental_automations["experimental-automations"]
@@ -404,6 +409,8 @@ flowchart LR
   svc_autonomyCaps["ctx.autonomyCaps<br/>Autonomy ceiling controls"]
   svc_residentControls["ctx.residentControls<br/>Resident thread controls"]
   svc_autonomy["ctx.autonomy<br/>Resident tool authorization"]
+  pkg_experimental_taint["experimental-taint"]
+  svc_taint["ctx.taint<br/>Session taint and sink gate"]
   svc_residentToolPolicy["ctx.residentToolPolicy<br/>Resident tool policy seat"]
   pkg_lsp["lsp"]
   svc_lsp["ctx.lsp<br/>Language-server navigation seam"]
@@ -519,12 +526,14 @@ flowchart LR
   pkg_experimental_space_peer_auth --> svc_spaceMemberSearch
   pkg_experimental_speech_to_text --> svc_speechToText
   pkg_experimental_speech_to_text_sensevoice --> svc_speechToText
+  pkg_experimental_taint --> svc_taint
   pkg_experimental_translator --> svc_translator
   pkg_experimental_watchdog --> svc_watchdog
   pkg_experimental_workforce --> svc_residentRevocation
   pkg_experimental_workforce --> svc_workforce
   pkg_experimental_workforce --> svc_workforceAdmission
   pkg_experimental_workforce --> svc_workforceCredentialGrants
+  pkg_experimental_workforce --> svc_workforceProbation
   pkg_experimental_workspace_comms --> svc_workspaceComms
   pkg_experimental_workspace_domain --> svc_workspace
   pkg_experimental_workspace_domain --> svc_workspaceDomain
@@ -557,7 +566,9 @@ flowchart LR
   pkg_lsp --> svc_lsp
   pkg_lsp_stdio --> svc_lsp
   pkg_mcp_apps_host --> svc_mcpApps
+  pkg_mcp_client --> svc_mcpPlacement
   pkg_mcp_client --> svc_mcpResources
+  pkg_mcp_environment --> svc_mcpPlacement
   pkg_mcp_resources --> svc_mcpResources
   pkg_media --> svc_media
   pkg_member_preferences --> svc_memberPreferences
@@ -630,6 +641,7 @@ flowchart LR
   pkg_typert_registry --> svc_typert
   pkg_user_approval --> svc_approval
   pkg_user_questions --> svc_userQuestions
+  pkg_verify --> svc_verifiers
   pkg_web --> svc_web
   pkg_web_app --> svc_webApp
   pkg_web_cantilune_api --> svc_web
@@ -942,7 +954,9 @@ flowchart LR
 | `ctx.imapCaldavTransports` | `core` | `connectors` | - | - | - | Holds the transport factories that the IMAP and CalDAV connector accounts open for each configured server. |
 | `ctx.evidence` | `core` | `evidence` | - | - | - | Owns content-addressed claims and sources, experiment run reproducibility tuples that gate result claims, and the PROV-O, RO-Crate 1.2, BibTeX and CSL JSON exports. |
 | `ctx.heartbeat` | `core` | `heartbeat` | - | - | - | Owns per-resident ticks with light context, silent acknowledgement, busy deferral, five agenda classes and the idle budget, and the heartbeat tick log. |
+| `ctx.verifiers` | `core` | `verify` | - | - | - | Holds named verifiers that check an artifact in the Session environment and record each verdict as an evidence claim with the verifier set. |
 | `ctx.mcpApps` | `core` | `mcp-apps-host` | - | - | - | Stores MCP App documents and audit events and runs app-requested tool calls and resource reads through the MCP client. |
+| `ctx.mcpPlacement` | `seam` | [`mcp-client`](../packages/mcp/mcp-client) | `mcp-environment` | - | - | Defines where an MCP server process runs; the mcp-client connection supervisor consumes it and mcp-environment grants the execution world of the Agent's bound environment. |
 | `ctx.media` | `core` | `media` | - | - | - | Owns image and speech generation, editing and upscaling through registered providers, with policy, budget and replay handling. |
 | `ctx.egress` | `core` | `environment-egress` | - | - | - | Owns the Host-side reverse-proxy credential gateway, credentialed git remotes through the gateway, non-intercepting SNI/DNS forward proxy, egress policies, taint switching and audit stream. |
 | `ctx.ssh` | `core` | [`ssh`](../packages/ssh/ssh) | - | [`fs-remote-helper`](../packages/ssh/fs-remote-helper), [`subprocess-remote-helper`](../packages/ssh/subprocess-remote-helper), [`sandbox-remote-helper`](../packages/ssh/sandbox-remote-helper) | - | Owns one authenticated OpenSSH connection over HelperTransport, installed helper identity, independent program streams and disconnect cleanup for the paired remote providers. |
@@ -991,6 +1005,7 @@ flowchart LR
 | `ctx.org` | `core` | [`experimental-org`](../packages/experimental/org) | - | [`experimental-agent-bus`](../packages/experimental/agent-bus) | - | Stores circles, roles, assignments, and integrative decisions in separate domains, and posts the second unresolved objection round to the human inbox. |
 | `ctx.workforce` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | [`experimental-resident-profile-controller`](../packages/experimental/resident-profile-controller) | - | Reads stored resident lifecycle records. Nothing writes them. |
 | `ctx.workforceAdmission` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | Refuses resident thread opens and duty delivery while offboarding reconciliation runs, and for residents whose workforce record is rejected, offboarding, or archived. A record that did not finish hiring or probation takes no outside work. |
+| `ctx.workforceProbation` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | Runs evaluation work for a probationary resident in a fresh ephemeral environment and destroys the environment, with its volumes, before the run settles. Mounted only when enabled in config. |
 | `ctx.workforceCredentialGrants` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | Ledger of per-resident credential names that the credential service consults; offboarding revokes the rows. |
 | `ctx.residentRevocation` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | Fences, drains, and revokes every kind of resident access, and fences unfinished removals again after a restart. |
 | `ctx.automations` | `core` | [`experimental-automations`](../packages/experimental/automations) | - | - | - | Stores automation rules and runs, rechecks the authorizer before each action, evaluates ctx.autonomy before external dispatch, and passes an a2a-call resident as the A2A client actor after approval. |
@@ -999,6 +1014,7 @@ flowchart LR
 | `ctx.autonomyCaps` | `core` | [`experimental-autonomy`](../packages/experimental/autonomy) | - | [`experimental-watchdog`](../packages/experimental/watchdog) | - | Stores owner-confirmed autonomy ceilings that only lower a resident level until the owner releases them. |
 | `ctx.residentControls` | `core` | [`experimental-resident`](../packages/experimental/resident) | - | [`experimental-watchdog`](../packages/experimental/watchdog) | - | Freezes and releases resident threads durably and keeps pending input across restarts. |
 | `ctx.autonomy` | `core` | [`experimental-autonomy`](../packages/experimental/autonomy) | - | - | - | Classifies resident tool calls, computes the effective autonomy level, turns out-of-level calls into inbox drafts, and rechecks the grant at the tool body. |
+| `ctx.taint` | `core` | [`experimental-taint`](../packages/experimental/taint) | - | - | - | Folds the lowest trust that influenced the model from the Session log, asks or refuses sensitive tool calls while it is untrusted, and switches leased environments to strict egress. |
 | `ctx.residentToolPolicy` | `core` | [`experimental-resident`](../packages/experimental/resident) | - | [`experimental-autonomy`](../packages/experimental/autonomy) | - | Holds the single body-time authorization delegate and denies bound resident calls while none is installed. |
 | `ctx.lsp` | `seam` | [`lsp`](../packages/lsp/lsp) | [`lsp-stdio`](../packages/lsp/lsp-stdio) | [`tool-lsp`](../packages/lsp/tool-lsp) | - | Provider registration and selection plus normalized query execution over exactly four operations; the seam offers no protocol escape hatch, so a backend translates into the normalized request and result. |
 | `ctx.dynamicCordisRunner` | `core` | [`cordis-host-runner`](../packages/extensions/cordis-host-runner) | - | [`tool-cordis`](../packages/extensions/tool-cordis) | - | Owns the in-memory definition registry, the vm sandbox for host halves, and the request-run round trip; browser pages reach the same service over the wire through its remote namespace. |

@@ -29,6 +29,7 @@ MCP 服务器需要主动配置。在目标 Cordis 作用域中，为每台服�
 | 服务器身份、本地进程或 HTTP 端点、凭据和进程环境 | [客户端配置](../../packages/mcp/mcp-client/README.zh.md#use-this-package) |
 | 工具与资源请求超时、启动失败策略和重连 | [客户端配置](../../packages/mcp/mcp-client/README.zh.md#use-this-package) |
 | 资源发现与读取 | 随附 profile 已包含 [MCP 资源服务](../../packages/mcp/mcp-resources/README.zh.md#use-this-package)；该服务没有配置字段 |
+| 在智能体的环境内运行服务器 | 客户端 `placement: environment`，并挂载[放置提供方](../../packages/experimental/mcp-environment/README.zh.md#use-this-package) |
 | 服务器指令大小限制 | 客户端 `maxInstructionBytes`；组合提供[系统提示词装配](system-prompt.zh.md) |
 | 权限决策和受支持的图像输出 | [工具执行](tools.zh.md)和[附件](attachment.zh.md) |
 
@@ -170,6 +171,24 @@ Stores MCP Apps documents from MCP tool results and runs the tool calls an app r
 Types: [McpAppCallRequest](mcp.zh.md#mcp-apps) · [McpAppCallResult](mcp.zh.md#mcp-apps) · [McpAppResourceRequest](mcp.zh.md#mcp-apps) · [McpAppResourceView](mcp.zh.md#mcp-apps)
 
 Source: [`packages/experimental/mcp-apps-host/src/index.ts`](../../packages/experimental/mcp-apps-host/src/index.ts)
+
+<a id="ctxmcpplacement--mcpplacementprovider"></a>
+
+### `ctx.mcpPlacement` — `McpPlacementProvider`
+
+Service Definition of `ctx.mcpPlacement`, implemented by a package that knows environments.
+
+```ts cordis-catalog
+/**
+ * Grant the execution world of the owner's bound environment.
+ * @param request - owner, server name, and cancellation.
+ * @returns the target; the caller closes it exactly once.
+ * @throws when the owner has no usable environment.
+ */
+open(request: McpPlacementRequest): Promise<McpPlacementTarget>
+```
+
+Source: [`packages/mcp/mcp-client/src/placement.ts`](../../packages/mcp/mcp-client/src/placement.ts)
 
 <a id="ctxmcpresources--mcpresourceruntime"></a>
 

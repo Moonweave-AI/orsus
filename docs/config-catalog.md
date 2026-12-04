@@ -1727,7 +1727,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-environment`
 
 - `inject`: `storageDomain`
-- `source`: [`packages/experimental/environment/src/index.ts:59`](../packages/experimental/environment/src/index.ts)
+- `source`: [`packages/experimental/environment/src/index.ts:60`](../packages/experimental/environment/src/index.ts)
 
 ```ts config-catalog
 /** Deployment configuration of `@moonweaveai/dsh-experimental-environment`. */
@@ -1885,6 +1885,8 @@ export interface Config {
   pull: PullPolicy
   /** Device driver for GPU requests. */
   gpuDriver: string
+  /** Device capabilities requested next to `gpu` (`compute`, `utility`, `video`, and so on); empty keeps the driver's defaults. */
+  gpuCapabilities: string[]
   /** Maximum processes per container. */
   pidsLimit: number
   /** Writable tmpfs paths over the read-only root. */
@@ -2103,10 +2105,22 @@ export interface Config {
 }
 
 /**
- * Deployment-owned SSH identity and installed helper for one alias. These are the
- * `@moonweaveai/dsh-ssh` connection fields except `host`, which is the alias itself.
+ * Deployment-owned SSH identity, installed helper, and compute offer for one alias.
  */
-export type SshAliasConfig = Omit<SshConnectionConfig, 'host'>
+export type SshAliasConfig = SshAliasConnectionConfig & {
+  /**
+   * GPUs the remote host offers to the environments bound to this alias; absent means none. An
+   * environment may request at most this many, and the provider refuses a larger request when
+   * the environment is created. The host's GPUs are shared by every environment bound to the alias.
+   */
+  gpus?: number
+}
+
+/**
+ * Connection fields of one alias: the `@moonweaveai/dsh-ssh` connection fields except `host`,
+ * which is the alias itself. This is what a helper link receives.
+ */
+export type SshAliasConnectionConfig = Omit<SshConnectionConfig, 'host'>
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-environment-ssh -->
 
@@ -3047,6 +3061,115 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-speech-to-text-sensevoice -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-taint -->
+<a id="moonweaveaidsh-experimental-taint"></a>
+
+## `@moonweaveai/dsh-experimental-taint`
+
+- `inject`: `tools` · `sessionProjections` · `storageDomain`
+- `source`: [`packages/experimental/taint/src/config.ts:51`](../packages/experimental/taint/src/config.ts)
+
+```ts config-catalog
+/** Deployment settings of the taint gate. Every field is optional; {@link resolveTaintSpec} owns the defaults. */
+export interface Config {
+  /**
+   * Policy per sink class while the turn carries untrusted influence; an absent class takes its default (`approve`,
+   * except `refuse` for `egress-widen` and `environment-widen`).
+   */
+  sinks?: Partial<Record<SinkClass, SinkPolicy>>
+  /**
+   * Rules that make named tools sinks; the default makes shell, terminal, and code tools `external-write` and gates
+   * installs, shared writes, and environment widening.
+   */
+  sinkTools?: SinkToolRule[] | undefined
+  /** Sink class of an MCP tool that no provider attested read-only; `none` disables the rule. Default `external-send`. */
+  mcpSink?: SinkClass | 'none'
+  /** Tool names or `*` patterns whose results are untrusted. */
+  untrustedTools?: string[] | undefined
+  /**
+   * Exact tool names that are routine under taint: they run without a decision unless a sink rule or path check
+   * selects the call first. Wildcards are rejected. A tool is also routine when its provider attested it read-only
+   * (and no sink rule selects it) or a registered classifier answers `routine`; any other tool is an `unclassified-tool` sink.
+   */
+  routineTools?: string[] | undefined
+  /** Tools whose result lists recalled facts with their trust. Default `memory_recall`. */
+  memoryRecallTools?: string[] | undefined
+  /** Tools that read files; the result carries the file's label. */
+  fileReadTools?: string[] | undefined
+  /** Tools that replace a whole file; the file takes the writer's label. */
+  fileWriteTools?: string[] | undefined
+  /** Tools that change part of a file; the file keeps the lower of its old label and the writer's label. */
+  fileEditTools?: string[] | undefined
+  /** Tools that read, replace, or edit a file depending on one argument. */
+  fileCommandRules?: FileCommandRule[] | undefined
+  /** Argument names that hold a file path. Default `file_path` and `path`. */
+  pathArguments?: string[] | undefined
+  /**
+   * Tools that run shell, terminal, or program text; their results are untrusted when the text may read untrusted
+   * files, and a tainted call may write any file under the working directory.
+   */
+  shellTools?: ShellToolRule[] | undefined
+  /** Longest argument JSON, in characters, a human is shown in a taint approval; a longer call is refused. Default 100000. */
+  maxApprovalArgumentChars?: number
+  /**
+   * Absolute Host directories whose files the agent did not write but whose content is `internal`; they never apply
+   * inside an environment.
+   */
+  trustedFileRoots?: string[] | undefined
+  /**
+   * Most `internal` file labels kept in memory; an evicted label reads as unlabeled. `untrusted` labels are never
+   * evicted. Default 10000.
+   */
+  maxTrackedFiles?: number
+  /** Whether a tainted Session switches the egress of its leased environments to `strict`. Default true. */
+  signalEgress?: boolean
+}
+
+/** A sensitive operation class that taint gates. */
+export type SinkClass = (typeof SINK_CLASSES)[number]
+
+/** What a sink call does while the turn carries untrusted influence. */
+export type SinkPolicy = (typeof SINK_POLICIES)[number]
+
+/** One rule that makes a named tool a sink. */
+export interface SinkToolRule {
+  /** Exact registered tool name. */
+  tool: string
+  /** Sink class the call belongs to. */
+  sink: SinkClass
+  /** When set, the rule applies only when this argument equals one of `values`. */
+  argument?: string
+  /** Argument values that select the rule; required with `argument`. */
+  values?: (string | boolean)[]
+}
+
+/** A tool whose `argument` selects one of several operations on a file path. */
+export interface FileCommandRule {
+  /** Exact registered tool name. */
+  tool: string
+  /** Argument that names the operation. */
+  argument: string
+  /** Operations that only read the file. */
+  read: string[]
+  /** Operations that replace the whole file; any other operation edits part of it. */
+  write: string[]
+}
+
+/** A tool that runs text in a shell, terminal, or code runtime, so the files it touches cannot be tracked. */
+export interface ShellToolRule {
+  /** Exact registered tool name. */
+  tool: string
+  /** Argument that holds the command or program text. */
+  argument: string
+  /**
+   * Whether the text is a program that computes paths and opens files by its own means; its result is then always
+   * untrusted. Default false.
+   */
+  dynamic?: boolean
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-taint -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-tool-agent-team -->
 <a id="moonweaveaidsh-experimental-tool-agent-team"></a>
 
@@ -3074,7 +3197,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-tool-memory`
 
 - `inject`: `tools` · `memory` · `residentMemory`
-- `source`: [`packages/experimental/tool-memory/src/index.ts:28`](../packages/experimental/tool-memory/src/index.ts)
+- `source`: [`packages/experimental/tool-memory/src/index.ts:29`](../packages/experimental/tool-memory/src/index.ts)
 
 ```ts config-catalog
 /** Bounds on tool arguments and results. */
@@ -3136,6 +3259,61 @@ export type PaidTranslationProvider = 'cantilune-account' | 'cantilune-official'
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-translator -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-verify -->
+<a id="moonweaveaidsh-experimental-verify"></a>
+
+## `@moonweaveai/dsh-experimental-verify`
+
+- `inject`: `evidence`
+- `source`: [`packages/experimental/verify/src/index.ts:51`](../packages/experimental/verify/src/index.ts)
+
+```ts config-catalog
+/** Deployment configuration of `@moonweaveai/dsh-experimental-verify`. */
+export interface Config {
+  /** Largest file read from the environment, in bytes. */
+  maxFileBytes: number
+  /** Milliseconds before a verification process is terminated. */
+  processTimeoutMs: number
+  /** Milliseconds a terminated process has to exit. */
+  processGraceMs: number
+  /** Bytes of each process output stream retained from the tail. */
+  maxOutputBytes: number
+  /** Longest excerpt recorded on a claim source, in UTF-16 code units. */
+  maxExcerptChars: number
+  /** Most findings one verdict lists. */
+  maxFindings: number
+  /** Most rows the `data` verifier reads. */
+  maxDataRows: number
+  /** Program and arguments that run Lean 4 over standard input; the working directory holds the Lake project with Mathlib. */
+  leanCommand: string[]
+  /** Program and arguments that run Z3 over standard input. */
+  z3Command: string[]
+  /** Program and arguments that run Python with SymPy installed. */
+  pythonCommand: string[]
+  /** Registered subagent provider that runs judges in this process. */
+  subagentProvider: string
+  /** Model provider route of the `rubric` judge; empty with an empty `rubricModel` disables it. */
+  rubricProvider: string
+  /** Model id of the `rubric` judge. */
+  rubricModel: string
+  /** Model provider route of the `cross-model` reviewer; empty with an empty `crossModelModel` disables it. */
+  crossModelProvider: string
+  /** Model id of the `cross-model` reviewer. */
+  crossModelModel: string
+  /** Overfull box size in points above which `latex-compile-log` reports a finding. */
+  overfullBoundPt: number
+  /** LaTeX environments whose literal numbers are headline claims. */
+  headlineEnvironments: string[]
+  /** LaTeX environments whose cells are table values. */
+  tableEnvironments: string[]
+  /** Literals that `latex-claim-consistency` accepts without a macro. */
+  exemptLiterals: string[]
+  /** Whether a generated macro whose claim is unverified passes `latex-claim-consistency`. */
+  allowUnverifiedMacros: boolean
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-verify -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-watchdog -->
 <a id="moonweaveaidsh-experimental-watchdog"></a>
 
@@ -3167,11 +3345,35 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-workforce`
 
 - `inject`: `storageDomain` · `residents`
-- `source`: [`packages/experimental/workforce/src/index.ts:55`](../packages/experimental/workforce/src/index.ts)
+- `refs`: [`EgressPosture`](../packages/experimental/environment/src/index.ts)
+- `source`: [`packages/experimental/workforce/src/index.ts:69`](../packages/experimental/workforce/src/index.ts)
 
 ```ts config-catalog
-/** Workforce has no settings. */
-export interface Config {}
+/** Config as written in `cordis.yml`; absent fields receive the defaults of {@link Config}. Keys of removed settings are accepted. */
+export interface ConfigInput {
+  /** Probation spawner settings. */
+  probation?: ProbationConfigInput
+  [removedKey: string]: unknown
+}
+
+/** Probation settings as written in `cordis.yml`; absent fields receive the defaults of {@link ProbationConfig}. */
+export type ProbationConfigInput = Partial<ProbationConfig>
+
+/** Settings of the probation spawner; `enabled: false` mounts nothing. */
+export interface ProbationConfig {
+  /** Mounts `ctx.workforceProbation`; load fails when `ctx.environments` is absent. */
+  enabled: boolean
+  /** Preference-ordered isolated provider kinds; absent uses the providers of `ctx.environments`. `host` is refused. */
+  providers: string[] | undefined
+  /** Digest-pinned image of the candidate's environment; absent uses the default image of `ctx.environments`. */
+  image: string | undefined
+  /** Network posture of the candidate's environment; `disabled` gives it no network. */
+  network: EgressPosture
+  /** Absolute POSIX path where the candidate's `workspace` volume is mounted. */
+  workspacePath: string
+  /** Seconds one run may last, counted from the start of provisioning; the run is then cancelled. */
+  runTimeoutSeconds: number
+}
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-workforce -->
 
@@ -4189,7 +4391,7 @@ export interface LspLocalServerConfig {
 ## `@moonweaveai/dsh-mcp-client`
 
 - `inject`: `tools`
-- `source`: [`packages/mcp/mcp-client/src/index.ts:158`](../packages/mcp/mcp-client/src/index.ts)
+- `source`: [`packages/mcp/mcp-client/src/index.ts:183`](../packages/mcp/mcp-client/src/index.ts)
 
 ```ts config-catalog
 /** Configuration for one stdio or Streamable HTTP MCP server. */
@@ -4229,6 +4431,13 @@ export interface StdioConfig {
   protocolVersion?: string
   /** Maximum Multi Round-Trip Request rounds per call (default 10). */
   maxInputRounds?: number
+  /**
+   * Where the server runs: `host` (default) starts it on the Host; `environment` starts it inside the environment
+   * bound to the owning Agent, which needs an Agent-scoped instance and a mounted `ctx.mcpPlacement` provider.
+   */
+  placement?: McpPlacementKind
+  /** Milliseconds a server or relay process inside an environment may take to exit before it is terminated (default 2000). */
+  terminateGraceMs?: number
 }
 
 /** Config for connecting to an MCP server over Streamable HTTP (SSE). */
@@ -4266,6 +4475,17 @@ export interface StreamableHttpConfig {
   protocolVersion?: string
   /** Maximum Multi Round-Trip Request rounds per call (default 10). */
   maxInputRounds?: number
+  /**
+   * Where the server runs: `host` (default) starts it on the Host; `environment` starts it inside the environment
+   * bound to the owning Agent, which needs an Agent-scoped instance and a mounted `ctx.mcpPlacement` provider.
+   */
+  placement?: McpPlacementKind
+  /** Milliseconds a server or relay process inside an environment may take to exit before it is terminated (default 2000). */
+  terminateGraceMs?: number
+  /** Executable inside the environment that runs the port-forward relay; used only with placement `environment` (default `node`). */
+  relayCommand?: string
+  /** Maximum simultaneously open forwarded connections; used only with placement `environment` (default 16). */
+  maxForwardedConnections?: number
 }
 
 /** Automatic reconnect policy for one MCP server connection. */
@@ -4295,6 +4515,9 @@ export interface TaskPollConfig {
   /** Foreground wait timeout for mid-task `ask_user_question` input in milliseconds (default 120000). */
   inputTimeoutMs?: number
 }
+
+/** Where a server process runs. */
+export type McpPlacementKind = 'host' | 'environment'
 
 /** OAuth sign-in settings of one Streamable HTTP server. */
 export interface OAuthConfig {
@@ -5182,7 +5405,7 @@ export interface Config {
 
 ## `@moonweaveai/dsh-skill`
 
-- `source`: [`packages/skill/skill/src/index.ts:296`](../packages/skill/skill/src/index.ts)
+- `source`: [`packages/skill/skill/src/index.ts:298`](../packages/skill/skill/src/index.ts)
 
 ```ts config-catalog
 /** Skill registry configuration. */
@@ -6173,7 +6396,7 @@ export interface Config {
 ## `@moonweaveai/dsh-tool-skill`
 
 - `inject`: `agents` · `tools` · `skills` · `workingDirectory`
-- `source`: [`packages/skill/tool-skill/src/index.ts:62`](../packages/skill/tool-skill/src/index.ts)
+- `source`: [`packages/skill/tool-skill/src/index.ts:64`](../packages/skill/tool-skill/src/index.ts)
 
 ```ts config-catalog
 /** Model-facing skill catalog configuration. */
@@ -6434,7 +6657,7 @@ export interface Config {
 
 ## `@moonweaveai/dsh-user-approval`
 
-- `source`: [`packages/interaction/user-approval/src/index.ts:157`](../packages/interaction/user-approval/src/index.ts)
+- `source`: [`packages/interaction/user-approval/src/index.ts:164`](../packages/interaction/user-approval/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config. All optional — `static Config` supplies the defaults. */
@@ -6851,6 +7074,7 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 | `@moonweaveai/dsh-experimental-client-ui-work` | — | [`packages/experimental/client-ui-work/src/index.ts`](../packages/experimental/client-ui-work/src/index.ts) |
 | `@moonweaveai/dsh-experimental-client-workspace-store` | — | [`packages/experimental/client-workspace-store/src/index.ts`](../packages/experimental/client-workspace-store/src/index.ts) |
 | `@moonweaveai/dsh-experimental-computer-use-cua-driver-native` | `computerUse` · `tools` · `systemPrompt` | [`packages/experimental/computer-use-cua-driver-native/src/index.ts`](../packages/experimental/computer-use-cua-driver-native/src/index.ts) |
+| `@moonweaveai/dsh-experimental-mcp-environment` | `agents` · `environments` · `environmentBindings` · `remoteHelper` | [`packages/experimental/mcp-environment/src/index.ts`](../packages/experimental/mcp-environment/src/index.ts) |
 | `@moonweaveai/dsh-experimental-session-inspector` | — | [`packages/experimental/session-inspector/src/index.ts`](../packages/experimental/session-inspector/src/index.ts) |
 | `@moonweaveai/dsh-experimental-tool-agent-bus` | `tools` · `agentBus` · `residentBindings` | [`packages/experimental/tool-agent-bus/src/index.ts`](../packages/experimental/tool-agent-bus/src/index.ts) |
 | `@moonweaveai/dsh-experimental-tool-resident` | `tools` · `residentCharters` | [`packages/experimental/tool-resident/src/index.ts`](../packages/experimental/tool-resident/src/index.ts) |

@@ -69,6 +69,10 @@ kind: "package-reference"
 | `reconnect.initialDelayMs` | `500` | 首次重连延迟；每次连续失败尝试翻倍 |
 | `reconnect.maxDelayMs` | `30,000` | 退避上限；同时是重置尝试预算所需的正常运行时长 |
 | `reconnect.maxAttempts` | `10` | 每次中断内连续失败尝试次数上限，超出后放弃 |
+| `placement` | `host` | `host` 在宿主机上启动服务器；`environment` 通过 `ctx.mcpPlacement` 在绑定给所属智能体的环境内运行服务器 |
+| `terminateGraceMs` | `2,000` | 环境放置：服务器或中继进程在被终止前允许用于退出的毫秒数 |
+| `relayCommand` | `node` | 环境放置、streamable-http：环境内运行端口转发中继的可执行文件 |
+| `maxForwardedConnections` | `16` | 环境放置、streamable-http：同时打开的转发连接数上限 |
 
 生成的[配置目录](../../../docs/config-catalog.zh.md#moonweaveaidsh-mcp-client)是每个受支持字段的穷尽式真源。
 
@@ -95,6 +99,10 @@ kind: "package-reference"
 服务器的工具会在 harness 开始首个轮次之前出现。服务器更改工具列表时，模型的工具集会自动更新；更新失败时，上一组工具继续可用。
 
 服务器连接断开时——例如本地服务器进程崩溃——插件会以从 500 ms 起逐次翻倍、上限 30 s 的延迟自动重连，并刷新工具集；重连进度在日志中可见。中断期间最后已知的工具仍会列出，但对它们的调用会失败，直到服务器恢复。连续失败十次后，该服务器的工具会被移除，重连停止，直到你重载配置或重启 harness；服务器持续连接一段时间后，该计数会重置。设置 `reconnect.enabled: false` 可禁用自动重连——此时工具在断开后仍会列出，但调用失败，直到你重载。编辑配置项会在原地重载服务器连接，未变的名称保持不变。
+
+### 环境内的服务器
+
+在智能体作用域的条目上设置 `placement: environment`，并挂载 `@moonweaveai/dsh-experimental-mcp-environment` 作为提供方，服务器即运行在绑定给其智能体的环境内。stdio 服务器通过环境的子进程运行时启动，只在该环境内可见；`env` 成为环境内的进程环境，不转发宿主机环境。streamable-http 服务器必须已在环境内监听回环地址（`url` 主机为 `127.0.0.1`、`localhost` 或 `[::1]`，协议为 `http`）；每个连接经由在环境内启动的中继进程，因此宿主机上没有任何监听器。条目在没有提供方、没有所属智能体作用域、带有 `oauth` 或 URL 非回环时加载即失败。服务器在其智能体绑定后连接，重新绑定会使其在新环境内重连。`testMcpServer` 将采用此放置的草稿报告为不可测试。
 
 可流式 HTTP 配置项可设置 `oauth`（`redirectUrl`，可选 `scope`、`clientName`、`clientMetadataUrl`），以 OAuth 2.1 与 PKCE 登录；将 `redirectUrl` 设为 `<Host 源>/api/mcp.oauth-callback`，由 Host 自行完成登录；令牌以授权记录保存在 credentials 服务中，不写入配置。将 `clientMetadataUrl` 设为本客户端标识元数据文档的 HTTPS URL，授权服务器支持时以其作为客户端标识；否则 SDK 动态注册。`headers` 与 `env` 的值是 `role('secret')`：配置视图、插件配置页和所有界面只显示是否已设置。Host 可读取每个服务器的状态、手动重连、用 `testMcpServer` 测试草稿配置项、开始或完成登录，并按 RFC 7009 吊销令牌。
 
@@ -222,6 +230,7 @@ SDK 通过旧版通知或现代协议订阅接收工具列表变化。监督器�
 
 这些限制说明你无法用本插件做什么、以及何时需要运维注意。它们是当前包约束，不是与其他 MCP 客户端的对比，也不是任务积压。
 
+- **环境放置需要已绑定的智能体与提供方**——客户端不会启动 HTTP 服务器，不支持 `oauth`，环境须提供 `relayCommand` 可执行文件；见[放置提供方](../../experimental/mcp-environment/README.zh.md)。
 - **资源按需读取**——随附 profile 提供[共享资源服务](../mcp-resources/README.zh.md)；资源订阅与 MCP 提示词模板不受支持。
 - **启动与发现超时继承自 MCP SDK**——插件不暴露单独的连接或发现超时。协商与发现使用 SDK 默认的 60 秒请求超时；发现也使用 SDK 的页数上限。插件卸载先关闭传输以中断待处理的启动请求，再等待清理。
 - **重连处理协商失败与传输关闭**——初始探测失败或 stdio 子进程崩溃都会使用配置的重连预算。HTTP 建立连接后，请求失败使用 SDK 传输的恢复机制，而非重新创建连接。

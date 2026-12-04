@@ -7,9 +7,13 @@
 import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-client-connection'
 import type {} from '@moonweaveai/dsh-subprocess'
+import { handleWorkbenchEnvironment, handleWorkbenchEnvironmentList, handleWorkbenchEnvironmentRead } from './environment.ts'
 import { handleWorkbenchFile } from './files.ts'
 import { handleWorkbenchGitAct, handleWorkbenchGitDiff, handleWorkbenchGitStatus } from './git.ts'
 import {
+  WORKBENCH_ENVIRONMENT_LIST_PATH,
+  WORKBENCH_ENVIRONMENT_PATH,
+  WORKBENCH_ENVIRONMENT_READ_PATH,
   WORKBENCH_FILE_PATH,
   WORKBENCH_GIT_ACT_PATH,
   WORKBENCH_GIT_DIFF_PATH,
@@ -19,6 +23,17 @@ import {
 import { handleWorkbenchProxy } from './proxy.ts'
 
 export { confinePath, PathConfinementError, resolveSessionCwd, type ConfinedPath } from './cwd.ts'
+export {
+  EnvironmentAccessError,
+  EnvironmentWorkspace,
+  executeEnvironmentFileOp,
+  handleWorkbenchEnvironment,
+  handleWorkbenchEnvironmentList,
+  handleWorkbenchEnvironmentRead,
+  MAX_ENVIRONMENT_FILE_BYTES,
+  resolveSessionWorld,
+  type SessionWorld,
+} from './environment.ts'
 export { executeWorkbenchFileOp, handleWorkbenchFile } from './files.ts'
 export {
   buildUntrackedDiff,
@@ -77,4 +92,25 @@ export function apply(ctx: Context): void {
     requestBody: 'buffered',
     fetch: request => handleWorkbenchProxy(request),
   }), 'session-workbench: /api/workbench.proxy')
+
+  ctx.effect(() => ctx.connection.fetch.register({
+    path: WORKBENCH_ENVIRONMENT_PATH,
+    methods: ['GET'],
+    requestBody: 'buffered',
+    fetch: request => Promise.resolve(handleWorkbenchEnvironment(request, ctx)),
+  }), 'session-workbench: /api/workbench.environment')
+
+  ctx.effect(() => ctx.connection.fetch.register({
+    path: WORKBENCH_ENVIRONMENT_LIST_PATH,
+    methods: ['GET'],
+    requestBody: 'buffered',
+    fetch: request => handleWorkbenchEnvironmentList(request, ctx),
+  }), 'session-workbench: /api/workbench.environment.list')
+
+  ctx.effect(() => ctx.connection.fetch.register({
+    path: WORKBENCH_ENVIRONMENT_READ_PATH,
+    methods: ['GET'],
+    requestBody: 'buffered',
+    fetch: request => handleWorkbenchEnvironmentRead(request, ctx),
+  }), 'session-workbench: /api/workbench.environment.read')
 }

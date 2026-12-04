@@ -54,11 +54,15 @@
     "watch": "tsdown --watch"
   },
   "license": "MIT",
+  "dependencies": {
+    "zod": "4.4.3"
+  },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-agent": "workspace:*",
     "@moonweaveai/dsh-api-job-controller": "workspace:*",
     "@moonweaveai/dsh-api-remotes": "workspace:*",
     "@moonweaveai/dsh-api-session-controller": "workspace:*",
@@ -80,6 +84,8 @@
     "@moonweaveai/dsh-client-ui-sidebar-right": "workspace:*",
     "@moonweaveai/dsh-client-ui-slots": "workspace:*",
     "@moonweaveai/dsh-client-ui-workspace": "workspace:*",
+    "@moonweaveai/dsh-experimental-environment": "workspace:*",
+    "@moonweaveai/dsh-remote-helper": "workspace:*",
     "@moonweaveai/dsh-sandbox-policy": "workspace:*",
     "@moonweaveai/dsh-session": "workspace:*",
     "@moonweaveai/dsh-session-persistence": "workspace:*",

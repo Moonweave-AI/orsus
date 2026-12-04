@@ -29,6 +29,7 @@ MCP servers are opt-in. Configure one `@moonweaveai/dsh-mcp-client` entry per se
 | Server identity, local process or HTTP endpoint, credentials, and process environment | [Client configuration](../../packages/mcp/mcp-client/README.md#use-this-package) |
 | Tool and resource request timeout, startup failure policy, and reconnection | [Client configuration](../../packages/mcp/mcp-client/README.md#use-this-package) |
 | Resource discovery and reading | The [MCP resource service](../../packages/mcp/mcp-resources/README.md#use-this-package) is included in shipped profiles; it has no configuration fields |
+| Running a server inside the Agent's environment | Client `placement: environment` with the [placement provider](../../packages/experimental/mcp-environment/README.md#use-this-package) mounted |
 | Server instruction size limit | Client `maxInstructionBytes`; the composition supplies [system-prompt assembly](system-prompt.md) |
 | Permission decisions and supported image output | [Tool execution](tools.md) and [attachments](attachment.md) |
 
@@ -170,6 +171,24 @@ Stores MCP Apps documents from MCP tool results and runs the tool calls an app r
 Types: [McpAppCallRequest](mcp.md#mcp-apps) · [McpAppCallResult](mcp.md#mcp-apps) · [McpAppResourceRequest](mcp.md#mcp-apps) · [McpAppResourceView](mcp.md#mcp-apps)
 
 Source: [`packages/experimental/mcp-apps-host/src/index.ts`](../../packages/experimental/mcp-apps-host/src/index.ts)
+
+<a id="ctxmcpplacement--mcpplacementprovider"></a>
+
+### `ctx.mcpPlacement` — `McpPlacementProvider`
+
+Service Definition of `ctx.mcpPlacement`, implemented by a package that knows environments.
+
+```ts cordis-catalog
+/**
+ * Grant the execution world of the owner's bound environment.
+ * @param request - owner, server name, and cancellation.
+ * @returns the target; the caller closes it exactly once.
+ * @throws when the owner has no usable environment.
+ */
+open(request: McpPlacementRequest): Promise<McpPlacementTarget>
+```
+
+Source: [`packages/mcp/mcp-client/src/placement.ts`](../../packages/mcp/mcp-client/src/placement.ts)
 
 <a id="ctxmcpresources--mcpresourceruntime"></a>
 

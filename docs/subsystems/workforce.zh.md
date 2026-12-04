@@ -12,6 +12,10 @@
 
 `WorkforceState` 取值为 `requisition`、`rejected`、`assembly`、`probation`、`active`、`improvement`、`dormant`、`offboarding` 或 `archived`。该联合类型是封闭的。没有任何代码改变已存状态。
 
+## 试用期运行
+
+启用 `probation.enabled` 后，`ctx.workforceProbation` 为已存记录处于 `probation` 的候选者运行评估工作。`run(resident, work, signal?)` 通过 `openEphemeral` 创建归该运行所有的新临时环境并租用，然后以运行编号、环境记录、租约和中止信号调用 `work`。无论结果、失败、在 `runTimeoutSeconds` 超时、被取消还是插件卸载，环境都会在 `run` 结算之前被释放并连同卷一并销毁。失败为带有 `PROBATION_NOT_ACTIVE`、`PROBATION_CLOSED`、`PROBATION_TIMEOUT` 和 `PROBATION_ENVIRONMENT_NOT_DESTROYED` 之一的 `ProbationError`；提供方和租约失败以 `EnvironmentError` 原样传出。设置项见[包参考](../../packages/experimental/workforce/README.zh.md#understand-the-implementation)。生成器不修改已存记录。
+
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
 <a id="cordis-surface"></a>
@@ -252,4 +256,31 @@ grantsFor(resident: ResidentId): readonly CredentialGrantRecord[]
 Types: [ApprovalRef](resident.zh.md) · [ResidentId](resident.zh.md)
 
 Source: [`packages/experimental/workforce/src/credential-grants.ts`](../../packages/experimental/workforce/src/credential-grants.ts)
+
+<a id="ctxworkforceprobation--probationspawner"></a>
+
+### `ctx.workforceProbation` — `ProbationSpawner`
+
+Mounted as `ctx.workforceProbation` when `probation.enabled` is true.
+
+```ts cordis-catalog
+/**
+ * Run evaluation work for a candidate in a fresh ephemeral environment. The environment is destroyed without
+ * keeping its volumes before this method settles, whatever the outcome.
+ * @param residentId - candidate whose stored record must be in `probation`.
+ * @param work - evaluation work; it must stop when `run.signal` aborts.
+ * @param signal - cancels the run.
+ * @returns the work's value with the destroyed environment's id.
+ * @throws ProbationError `PROBATION_NOT_ACTIVE` when the candidate is not in `probation`; `PROBATION_CLOSED`
+ *   after disposal; `PROBATION_TIMEOUT` when `runTimeoutSeconds` elapsed; `PROBATION_ENVIRONMENT_NOT_DESTROYED`
+ *   when the environment could not be destroyed, with the work's own failure, when any, in `cause`.
+ * @throws EnvironmentError any `resolve`, `provision`, or `lease` failure.
+ * @throws Error the work's own failure, when the environment was destroyed.
+ */
+run<T>(residentId: ResidentId, work: (run: ProbationRun) => Promise<T>, signal?: AbortSignal): Promise<ProbationRunResult<T>>
+```
+
+Types: [ResidentId](resident.zh.md)
+
+Source: [`packages/experimental/workforce/src/probation.ts`](../../packages/experimental/workforce/src/probation.ts)
 <!-- END GENERATED cordis-surface -->

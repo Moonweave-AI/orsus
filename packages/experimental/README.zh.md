@@ -91,12 +91,14 @@ kind: "package-group"
 | [`environment`](environment/README.zh.md) | 持久、隔离的智能体环境、host 提供方、引用计数租约与宿主机容量限制 | `ctx.environments` |
 | [`environment-apple-container`](environment-apple-container/README.zh.md) | 在 Apple 芯片 macOS 26+ 上通过 vsock 或 exec-stdio 运行每容器一虚拟机的 Apple container 环境提供方 | — |
 | [`environment-ssh`](environment-ssh/README.zh.md) | 将 SSH 别名绑定为持久远端环境，复用现有 SSH 辅助程序 | — |
+| [`mcp-environment`](mcp-environment/README.zh.md) | 放置提供方：在智能体绑定的环境内运行 MCP 服务器并转发 HTTP 端口 | `ctx.mcpPlacement` |
 | [`environment-docker`](environment-docker/README.zh.md) | 兼容 Docker Engine API 的提供方，在每个环境独立的内部网络中运行无 root、非特权容器 | — |
 | [`environment-egress`](environment-egress/README.zh.md) | 面向隔离环境的凭据反向代理网关、经网关的带凭据 git 远程、SNI/DNS 正向代理、出站策略与审计流 | `ctx.egress` |
 | [`environment-images`](environment-images/README.zh.md) | env-core、env-gui、env-gpu 多架构镜像配方、按摘要固定的目录、SBOM 清单与共享缓存方案 | `ctx.environmentImages` |
 | [`render`](render/README.zh.md) | 在会话环境内把 mermaid、graphviz、d2、vega-lite、wavedrom、svg、html、latex、pdf-page、excalidraw、matplotlib、plotly 渲染为 PNG 或 SVG 附件，并给出带位置的语法错误 | `ctx.render` |
 | [`channels`](channels/README.zh.md) | Telegram 与电子邮件渠道适配器：带签名的入站消息成为不可信的 duty 事件，对所有者的回复为例行发送，其他出站文本需等待审批 | `ctx.channels` |
 | [`evidence`](evidence/README.zh.md) | 内容寻址的主张与来源账本、约束结果主张的运行可复现元组，以及 PROV-O、RO-Crate 1.2、BibTeX 与 CSL JSON 导出 | `ctx.evidence` |
+| [`verify`](verify/README.zh.md) | 验证器注册表，七个内置验证器（可执行、评分表、跨模型、形式化、数据、LaTeX 主张一致性、LaTeX 编译日志）把每个结论记录为证据主张 | `ctx.verifiers` |
 | [`media`](media/README.zh.md) | 基于提供方的图像与语音生成服务，含 `image_generate`、`image_edit`、`speech_synthesize` 工具和仅供测试的回放提供方 | `ctx.media` |
 | [`agent-bus`](agent-bus/README.zh.md) | 常驻智能体、圈子和人之间的信封、线程、跳数与预算限制，以及投递 | `ctx.agentBus` |
 | [`space-chat`](space-chat/README.zh.md) | 聊天频道、常驻智能体聊天投递、总线投影，以及写回总线的卡片操作 | `ctx.spaceChat` |
@@ -104,8 +106,9 @@ kind: "package-group"
 | [`budget`](budget/README.zh.md) | 常驻智能体、圈子与项目的模型花费账本，以及只作用于本账户的花费速率熔断 | `ctx.budget` |
 | [`human-inbox`](human-inbox/README.zh.md) | 常驻 agent 的人类收件箱队列、决定审计与审批桥接 | `ctx.humanInbox` |
 | [`autonomy`](autonomy/README.zh.md) | 常驻智能体自治矩阵执行：动作类别、pre-execute 闸门，以及越级动作转为收件箱草稿或审批 | `ctx.autonomy` |
+| [`taint`](taint/README.zh.md) | 按会话的污点状态与出口闸门：自上次人工验证输入以来影响过模型的最低信任，以及对敏感操作的批准或拒绝决定 | `ctx.taint` |
 | [`org`](org/README.zh.md) | 圈子、角色、任命与整合决策记录 | `ctx.org` |
-| [`workforce`](workforce/README.zh.md) | 基于已存生命周期记录的常驻成员准入与凭据授权，以及访问撤销 | `ctx.workforce` |
+| [`workforce`](workforce/README.zh.md) | 基于已存生命周期记录的常驻成员准入与凭据授权、访问撤销，以及在临时环境中的试用期运行 | `ctx.workforce`、`ctx.workforceProbation` |
 | [`objectives`](objectives/README.zh.md) | 目标树：带参与者和关联项目的目标，以及取值跟随绑定记录的关键结果 | `ctx.objectives` |
 | [`automations`](automations/README.zh.md) | Space 自动化引擎：触发器、条件，以及数据、智能体和外部动作，分派时重新校验授权人 | `ctx.automations` |
 | [`auto-review`](auto-review/README.zh.md) | 显式 Web 层，在每个原生或 PTC inner 工具调用前使用同一模型审查 | — |

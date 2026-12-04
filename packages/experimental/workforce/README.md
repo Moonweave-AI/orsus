@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This package enforces three rules for residents. A stored lifecycle record that is not finished or has ended refuses outside work. A resident reads a managed credential only through an active grant. Removing a resident's access is replayed after a restart. `ctx.workforce` reads the stored records and writes nothing. The package has no hiring, probation, scorecard, trial, template, or offboarding process.
+This package enforces three rules for residents. A stored lifecycle record that is not finished or has ended refuses outside work. A resident reads a managed credential only through an active grant. Removing a resident's access is replayed after a restart. `ctx.workforce` reads the stored records and writes nothing. When configured, `ctx.workforceProbation` runs a candidate's evaluation work in a fresh ephemeral environment and destroys it afterwards. The package has no hiring, scorecard, trial, template, or offboarding process, and it does not advance a stored record.
 
 ## Table of Contents
 
@@ -35,7 +35,26 @@ Mount it in every composition that mounts residents. It is the owner that refuse
 - name: '@moonweaveai/dsh-experimental-workforce'
 ```
 
-The plugin needs `storageDomain` and `residents` and has no settings. A `config` block with other keys loads; the plugin logs a warning that names them and ignores them.
+The plugin needs `storageDomain` and `residents`. Its only setting is `probation`, which is off by default. A `config` block with other keys loads; the plugin logs a warning that names them and ignores them.
+
+```yaml
+- name: '@moonweaveai/dsh-experimental-environment'
+- name: '@moonweaveai/dsh-experimental-workforce'
+  config:
+    probation:
+      enabled: true
+      providers: ['docker']
+      image: 'registry.example/env-core@sha256:<64 hex digits>'
+```
+
+| `probation` key | Default | Meaning |
+|---|---|---|
+| `enabled` | `false` | Mounts `ctx.workforceProbation`. Load fails when `ctx.environments` is not mounted before Workforce. |
+| `providers` | the providers of `ctx.environments` | Isolated provider kinds in preference order. `host`, an empty list, and repeated kinds fail at load. |
+| `image` | the default image of `ctx.environments` | Digest-pinned image of the candidate's environment. |
+| `network` | `disabled` | Egress posture of the candidate's environment: `disabled`, `strict`, or `balanced`. |
+| `workspacePath` | `/workspace` | Absolute POSIX path where the candidate's `workspace` volume is mounted. |
+| `runTimeoutSeconds` | `3600` | Seconds one run may last, counted from the start of provisioning. |
 
 ### Services
 
@@ -45,6 +64,7 @@ The plugin needs `storageDomain` and `residents` and has no settings. A `config`
 | `ctx.workforceAdmission` | `refusal(resident, use)` for `thread` and `assignment` uses. |
 | `ctx.workforceCredentialGrants` | Issues, checks, and revokes resident credential grants. |
 | `ctx.residentRevocation` | Removes a resident's access. Present only while its owning services are mounted. |
+| `ctx.workforceProbation` | `run(resident, work, signal?)` runs evaluation work in a fresh ephemeral environment. Present only with `probation.enabled` and `ctx.environments`. |
 
 -----
 
@@ -65,6 +85,8 @@ A resident with no record is allowed, except that outside work is refused when a
 
 **Revocation and reconciliation.** `revoke` removes credential grants, bus participation, pending Inbox approvals, charter scopes, Space page grants, and Space membership, in that order. Each step is replayable. At startup, every stored `offboarding` record pauses the resident's duties and restores its admission fence under the stored human approval. Admission refuses every resident until that pass succeeds. A failure, including a record without a human approval, is logged, leaves every resident refused, and leaves `ctx.residentRevocation` unpublished.
 
+**Probation runs.** `run` accepts only a candidate whose stored record is in `probation`; any other state fails with `PROBATION_NOT_ACTIVE` before an environment exists. It resolves the settings into an environment request, provisions an environment owned by the run id through `openEphemeral` of the [environment package](../environment/README.md), leases it, and calls `work` with the run id, the environment record, the lease, and an abort signal. When `work` returns, throws, times out, or is cancelled, the run releases the lease and destroys the environment without keeping its volumes before `run` settles. The signal aborts at `runTimeoutSeconds`, on caller cancellation, and when the plugin unloads; `work` must stop when it aborts. A run that ends past the limit fails with `PROBATION_TIMEOUT`. An environment that cannot be destroyed fails the run with `PROBATION_ENVIRONMENT_NOT_DESTROYED` and the environment id, with the work's own failure in `cause`; the environment service destroys it the next time its provider registers. Unloading the plugin cancels active runs and waits for their environments to be destroyed. The spawner does not run evaluation tasks, score them, or change the stored record.
+
 **Stored data.** Domains `workforce_record` and `role_template` keep their names and versions, and every table stays declared so committed rows are preserved. The package reads the `records`, `assemblies`, and `assembly_progress` tables and does not rewrite them.
 
 **Open requests.** When the Inbox is mounted, the plugin expires open decision requests whose trigger starts with `workforce:`. Stored requisitions are unchanged. If expiry fails, the error is logged; no charter resolver accepts a decision on these requests.
@@ -76,6 +98,7 @@ A resident with no record is allowed, except that outside work is refused when a
 - [Resident](../resident/README.md) owns provisioning, archive, and admission preconditions.
 - [Human inbox](../human-inbox/README.md) expires the retired requests.
 - [Credentials](../../credentials/credentials/README.md) applies the access grant.
+- [Environment](../environment/README.md) provides the ephemeral environments that probation runs use.
 
 <a id="model-experience"></a>
 ## Model Experience
@@ -98,7 +121,9 @@ The package changes no request prefix. A tool result after a refusal is appended
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- No process advances a stored `requisition`, `assembly`, `probation`, or `offboarding` record. Its refusal ends only when the resident is archived, and archive refuses every use.
+- No process advances a stored `requisition`, `assembly`, `probation`, or `offboarding` record. Its refusal ends only when the resident is archived, and archive refuses every use. The probation spawner leaves the record unchanged.
+- No shipped caller runs the probation spawner: nothing in the repository schedules evaluation tasks or decides a verdict.
+- When the whole context unloads at once, the environment service can close before a run destroys its environment. The run then fails with `PROBATION_ENVIRONMENT_NOT_DESTROYED`, and the environment is destroyed at the next start.
 - No shipped caller issues a new credential grant. Existing grants stay enforced and can be revoked.
 - Archiving a half-offboarded resident does not perform its stored handoffs or knowledge draft.
 
