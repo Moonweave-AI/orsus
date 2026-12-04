@@ -572,6 +572,7 @@
     { "path": "./packages/experimental/environment-egress" },
     { "path": "./packages/experimental/taint" },
     { "path": "./packages/experimental/environment-images" },
+    { "path": "./packages/experimental/tool-environment" },
     { "path": "./packages/experimental/render" },
     { "path": "./packages/experimental/channels" },
     { "path": "./packages/experimental/connectors" },

@@ -1,0 +1,3 @@
+- insert:
+    - id: environment-tool-fixture
+      name: './environment-tool.fixture.ts'

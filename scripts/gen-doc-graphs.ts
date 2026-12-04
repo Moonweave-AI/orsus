@@ -852,7 +852,8 @@ const SERVICE_ROLES: ServiceRole[] = [
     pkg: 'environment',
     title: 'Agent environment binding',
     mode: 'core',
-    note: 'Owns binding Agents and residents to environments, the environment/bound and environment/changed Session events, and resident charter environment sections claimed through resident/charter-attach.',
+    consumers: ['experimental-tool-environment'],
+    note: 'Owns binding Agents and residents to environments, the environment/bound and environment/changed Session events, resident charter environment sections claimed through resident/charter-attach, and the maintenance steps (restore, GPU and image changes) that run between an Agent\'s leases.',
   },
   {
     key: 'environmentImages',

@@ -438,6 +438,7 @@
       "@moonweaveai/dsh-experimental-environment-egress": ["./packages/experimental/environment-egress/src"],
       "@moonweaveai/dsh-experimental-taint": ["./packages/experimental/taint/src"],
       "@moonweaveai/dsh-experimental-environment-images": ["./packages/experimental/environment-images/src"],
+      "@moonweaveai/dsh-experimental-tool-environment": ["./packages/experimental/tool-environment/src/index.ts"],
       "@moonweaveai/dsh-experimental-render": ["./packages/experimental/render/src"],
       "@moonweaveai/dsh-experimental-render/types": ["./packages/experimental/render/src/types.ts"],
       "@moonweaveai/dsh-experimental-channels": ["./packages/experimental/channels/src"],

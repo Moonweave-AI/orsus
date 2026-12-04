@@ -1,0 +1,93 @@
+/**
+ * The `environment` model tool family: status, snapshot, approved restore and change requests, and port forwards
+ * for the environment bound to the calling Agent.
+ * @module @moonweaveai/dsh-experimental-tool-environment
+ */
+
+import type { Context } from '@moonweaveai/cordis'
+import type {} from '@moonweaveai/dsh-experimental-environment'
+import type {} from '@moonweaveai/dsh-experimental-environment-egress'
+import type {} from '@moonweaveai/dsh-mcp-client'
+import type { PreToolDecision } from '@moonweaveai/dsh-tools'
+import z from '@moonweaveai/schemastery'
+import { ForwardRegistry } from './forward.ts'
+import {
+  approvalPrompt, createEnvironmentTool, ENVIRONMENT_TOOL_NAME, readArguments, restoreKey,
+} from './tool.ts'
+import { isWidening, resolveRequest } from './request.ts'
+
+export * from './request.ts'
+export { ENVIRONMENT_TOOL_NAME } from './tool.ts'
+
+/** Cordis plugin name. */
+export const name = 'tool-environment'
+
+/** Services that own tool registration, environments, and Agent bindings. */
+export const inject = ['tools', 'environments', 'environmentBindings']
+
+const PLUGIN = '@moonweaveai/dsh-experimental-tool-environment'
+
+/** Deployment configuration of the forward_port action. */
+export interface Config {
+  /** Maximum simultaneous forwards of one Agent. */
+  maxForwards: number
+  /** Maximum simultaneously open connections of one forward. */
+  maxForwardedConnections: number
+  /** Executable inside the environment that runs the relay source. */
+  relayCommand: string
+  /** Milliseconds a relay process may take to exit before it is terminated. */
+  relayGraceMs: number
+}
+
+/** Config fields a deployment may omit. */
+export type ConfigInput = Partial<Config>
+
+/** Validated configuration schema. */
+export const Config: z<ConfigInput, Config> = z.object({
+  maxForwards: z.number().min(1).step(1).default(4),
+  maxForwardedConnections: z.number().min(1).step(1).default(16),
+  relayCommand: z.string().default('node'),
+  relayGraceMs: z.number().min(1).default(2000),
+})
+
+function validate(config: Config): void {
+  if (config.relayCommand.trim() === '') throw new Error('tool-environment: relayCommand must not be empty')
+}
+
+/**
+ * Register the tool, its approval gate, and the restore-approval answerer.
+ * @param ctx - context with the tool registry, environments, and bindings.
+ * @param config - forward tunables.
+ */
+export function apply(ctx: Context, config: Config): void {
+  validate(config)
+  const forwards = new ForwardRegistry(ctx, {
+    maxForwards: config.maxForwards, maxConnections: config.maxForwardedConnections,
+    relayCommand: config.relayCommand, relayGraceMs: config.relayGraceMs,
+  })
+  const approvedRestores = new Set<string>()
+  const tool = createEnvironmentTool(ctx, { forwards, approvedRestores })
+  ctx.tools.register(tool)
+  ctx.tools.attestEffect(tool, { plugin: PLUGIN, effect: 'write' })
+  ctx.on('tools/pre-execute', async (exec, next): Promise<PreToolDecision> => {
+    const decision = await next()
+    if (decision.kind !== 'allow' || exec.name !== ENVIRONMENT_TOOL_NAME || exec.agent === undefined) return decision
+    const args = readArguments(exec.arguments)
+    if (args === undefined) return decision
+    let prompt: string | undefined
+    try {
+      const request = resolveRequest(args)
+      prompt = isWidening(request) ? approvalPrompt(ctx, exec.agent, request) : undefined
+    } catch (error: unknown) {
+      // Invalid arguments reach no effect: the tool body rejects them with the same message.
+      ctx.logger.debug(`environment call not gated: ${String(error)}`)
+      return decision
+    }
+    return prompt === undefined ? decision : { kind: 'ask', reason: prompt, displayReason: { en: prompt } }
+  })
+  ctx.on('environment/restore-approval', async (request, next) => {
+    return approvedRestores.delete(restoreKey(request.environmentId, request.snapshotId)) ? 'allowed-once' : next()
+  })
+  ctx.on('agent/disposed', ({ agent }) => { void forwards.closeAgent(agent) })
+  ctx.effect(function* () { yield () => forwards.closeAll() }, 'tool-environment.forwards')
+}

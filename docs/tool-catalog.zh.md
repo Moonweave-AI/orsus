@@ -53,6 +53,7 @@
 | `@moonweaveai/dsh-experimental-tool-worktree` | `create_worktree` | `ctx.tools`, `ctx.worktrees`, `a calling Agent` | `tool/call`, `Git branch and checkout`, `working-directory/change`, `tool/result` | - | 仅通过显式实验组合加载。在现有写权限下从固定的本地提交创建新分支与检出目录，再改变 Session 工作目录。离开时保留分支与检出目录。 |
 | `@moonweaveai/dsh-experimental-tool-memory` | `memory_recall`, `memory_remember`, `memory_request_forget` | `ctx.tools`, `ctx.memory`, `ctx.residentMemory`, `a calling Agent whose Session a resident owns` | `tool/call`, `memory facts`, `forget requests`, `tool/result` | - | Explicit experimental composition only. The three tools read and write the calling resident's own facts: `memory_remember` stores at the least trusted of the turn's admitted inputs and cited tool results (never above `internal`), cites the model-requested `tool/call` event of the calling Session, and can request human confirmation for `verified` storage; `memory_recall` returns a compiled bundle of facts, episodes, and contradictions and marks the turn untrusted when its `trustFloor` is `untrusted`; `memory_request_forget` records a pending request without invalidating the fact. A Session that no resident owns is refused. |
 | `@moonweaveai/dsh-experimental-tool-resident` | `resident_charter_read` | `ctx.tools`, `ctx.residentCharters`, `a calling Agent whose Session a resident owns` | `tool/call`, `tool/result` | - | 通过显式实验组合加载。读取调用方常驻 Agent 的生效章程。 |
+| `@moonweaveai/dsh-experimental-tool-environment` | `environment` | `ctx.tools`, `ctx.environments`, `ctx.environmentBindings`, `a calling Agent bound to an environment`, `ctx.approval for restore and request_change`, `ctx.egress for widen_network`, `ctx.mcpPlacement for forward_port` | `tool/call`, `environment snapshots`, `environment/changed`, `egress policy`, `tool/result` | - | Explicit experimental composition. `status` and `snapshot` run under ordinary permissions; `restore` and `request_change` are `environment-widen` calls that always ask for approval with an environment change diff before they run. Network widening applies at the next request; restore, GPU and image changes run between leases when the next turn starts. `forward_port` opens a Host loopback listener that relays to a port inside the environment and needs a placement provider. |
 | `@moonweaveai/dsh-experimental-tool-agent-bus` | `bus_list_threads`, `bus_send`, `bus_thread_read` | `ctx.tools`, `ctx.agentBus`, `ctx.residentBindings`, `a calling Agent whose Session a resident owns` | `tool/call`, `bus envelopes`, `user/message`, `tool/result` | - | 通过显式实验组合加载。为调用方常驻智能体发送信封，读取该常驻智能体所在的一条线程，并列出该常驻智能体的线程。模型不提供 hop 或 causedBy。 |
 | `@moonweaveai/dsh-tool-recall` | `history_recall` | `ctx.tools`, `ctx.sessionQuery`, `a calling Agent (exec.agent selects the Session log)` | `tool/call`, `tool/result` | - | - |
 | `@moonweaveai/dsh-experimental-render` | `render` | `ctx.tools`, `ctx.attachments`, `an environment world (`world: realm`, or a provider registered with ctx.render.registerWorld)` | `tool/call`, `workspace files under the render output directory`, `tool/result` | - | 通过显式实验组合加载。渲染只在会话的环境内运行；没有绑定环境时调用以 RENDER_ENVIRONMENT_UNAVAILABLE 失败。 |
@@ -7846,6 +7847,89 @@ todo_write 是会话所有的状态；UI 将最新的 todo/write 事件渲染为
 来源：[`packages/experimental/tool-resident/src/index.ts`](../packages/experimental/tool-resident/src/index.ts)
 
 通过显式实验组合加载。读取调用方常驻 Agent 的生效章程。
+
+<a id="moonweaveaidsh-experimental-tool-environment"></a>
+
+## `@moonweaveai/dsh-experimental-tool-environment`
+
+### `environment`
+
+检查并管理你的工具所运行的环境。动作：
+- status：环境的事实、快照、已转发端口和待处理变更。
+- snapshot：保存环境状态；可选标签。
+- restore：用快照替换环境状态（snapshotId 取自 status）。需要批准；在你的下一轮开始时生效。
+- request_change：change 为 widen_network（domains）、add_gpu（gpus 为期望总数）或 change_image（image 为按摘要固定的引用），并附 reason。需要批准。网络变更在下一次请求时生效；GPU 与镜像变更在你的下一轮开始时重启环境。
+- forward_port：把环境内监听 port 的服务暴露为 Host 浏览器可打开的 URL；close: true 结束转发。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "action": {
+      "type": "string",
+      "description": "What to do: status, snapshot, restore, request_change, or forward_port.",
+      "enum": [
+        "status",
+        "snapshot",
+        "restore",
+        "request_change",
+        "forward_port"
+      ]
+    },
+    "label": {
+      "type": "string",
+      "description": "snapshot: name of the snapshot. Defaults to a timestamped name."
+    },
+    "snapshotId": {
+      "type": "string",
+      "description": "restore: id of a snapshot listed by status."
+    },
+    "change": {
+      "type": "string",
+      "description": "request_change: widen_network, add_gpu, or change_image.",
+      "enum": [
+        "widen_network",
+        "add_gpu",
+        "change_image"
+      ]
+    },
+    "domains": {
+      "type": "array",
+      "description": "request_change widen_network: host names or wildcard patterns to allow.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "gpus": {
+      "type": "integer",
+      "description": "request_change add_gpu: total GPU count wanted."
+    },
+    "image": {
+      "type": "string",
+      "description": "request_change change_image: digest-pinned image reference, name@sha256:<digest>."
+    },
+    "reason": {
+      "type": "string",
+      "description": "request_change: why the change is needed; shown to the person who approves it."
+    },
+    "port": {
+      "type": "integer",
+      "description": "forward_port: TCP port a server listens on inside the environment."
+    },
+    "close": {
+      "type": "boolean",
+      "description": "forward_port: close the forward of this port instead of opening it."
+    }
+  },
+  "required": [
+    "action"
+  ]
+}
+```
+
+来源：[`packages/experimental/tool-environment/src/index.ts`](../packages/experimental/tool-environment/src/index.ts)
+
+仅通过显式实验组合加载。`status` 与 `snapshot` 按普通权限运行；`restore` 与 `request_change` 是 `environment-widen` 调用，运行前总会携带环境变更差异请求批准。网络放宽在下一次请求时生效；恢复、GPU 与镜像变更在下一轮开始时于两次租约之间运行。`forward_port` 打开一个 Host 回环监听，转发到环境内的端口，并需要放置提供者。
 
 <a id="moonweaveaidsh-experimental-tool-agent-bus"></a>
 

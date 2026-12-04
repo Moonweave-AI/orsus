@@ -1839,6 +1839,8 @@ export const TYPE_LINK_EXEMPTIONS: Readonly<Record<string, string>> = {
   EnvironmentBinding: 'environment binding records are owned by packages/experimental/environment/README.md',
   EnvironmentBindingSection: 'environment binding sections are owned by packages/experimental/environment/README.md',
   EnvironmentBindOptions: 'environment bind options are owned by packages/experimental/environment/README.md',
+  EnvironmentMaintenanceStep: 'environment maintenance steps are owned by packages/experimental/environment/README.md',
+  EnvironmentMaintenanceState: 'environment maintenance state is owned by packages/experimental/environment/README.md',
   EnvironmentChangeReason: 'environment change reasons are owned by packages/experimental/environment/README.md',
   EnvironmentBoundData: 'environment binding event payloads are owned by packages/experimental/environment/README.md',
   EnvironmentChangedData: 'environment change event payloads are owned by packages/experimental/environment/README.md',
