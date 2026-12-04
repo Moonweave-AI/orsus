@@ -1,0 +1,61 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/otel-genai/README.md
+/:
+  en: 28ad3e760b3bbabc
+  zh: b5461943b1126c66
+/moonweaveai-dsh-experimental-otel-genai:
+  en: 1d51d18e7afca857
+  zh: 3ad94bdb6808606a
+/moonweaveai-dsh-experimental-otel-genai/summary:
+  en: 5add738260c69cc9
+  zh: a2abb1ccd1ed1765
+/moonweaveai-dsh-experimental-otel-genai/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 9f0336825ccdaacd
+/moonweaveai-dsh-experimental-otel-genai/use-this-package:
+  en: bbff250eba0f1b89
+  zh: 0a618f05cc88ee2b
+/moonweaveai-dsh-experimental-otel-genai/use-this-package/when-to-choose-it:
+  en: ce8ec6a60090eb1c
+  zh: de7a9f0d9eebb1aa
+/moonweaveai-dsh-experimental-otel-genai/use-this-package/minimal-configuration:
+  en: 5617934278817f44
+  zh: f864953b1223841f
+/moonweaveai-dsh-experimental-otel-genai/use-this-package/spans:
+  en: 48336c0ecbbffeb2
+  zh: ba63a5bf4288e32a
+/moonweaveai-dsh-experimental-otel-genai/use-this-package/metrics:
+  en: 8daea942060f9ba4
+  zh: c39f605460146083
+/moonweaveai-dsh-experimental-otel-genai/use-this-package/content-capture:
+  en: b26a11cca7a7cdda
+  zh: 1cc36d331368236a
+/moonweaveai-dsh-experimental-otel-genai/understand-the-implementation:
+  en: dcf678680a89e0ee
+  zh: ad66931a09c0fe27
+/moonweaveai-dsh-experimental-otel-genai/further-exploration:
+  en: 34e860beb791b688
+  zh: bb11456905daeaec
+/moonweaveai-dsh-experimental-otel-genai/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-dsh-experimental-otel-genai/model-experience/opentelemetry-genai-export:
+  en: c96f7f9a10386b56
+  zh: 638a307513fabdfa
+/moonweaveai-dsh-experimental-otel-genai/model-experience/opentelemetry-genai-export/what-the-model-sees:
+  en: 004c7162ec1ff602
+  zh: daaba1e0976fd6c0
+/moonweaveai-dsh-experimental-otel-genai/model-experience/opentelemetry-genai-export/token-effect:
+  en: b4de7a7d1902a50c
+  zh: 16153100afc7e017
+/moonweaveai-dsh-experimental-otel-genai/model-experience/opentelemetry-genai-export/kv-cache-effect:
+  en: 0942a88e8d0f0546
+  zh: a92b788fcc8c3978
+/moonweaveai-dsh-experimental-otel-genai/known-limitations-and-deferred-work:
+  en: 72123eff3087a9bd
+  zh: bc838fc8ecfd8fb8
+/moonweaveai-dsh-experimental-otel-genai/known-limitations-and-deferred-work/dev-note:
+  en: 846318c6b01633fd
+  zh: 261a9ed83dc9a364

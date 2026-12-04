@@ -22,7 +22,7 @@ kind: "package-group"
 
 | 包 | 职责 |
 |---|---|
-| [`otel`](otel/README.zh.md) | 创建独立普通事件通道和受字节上限约束的 Session 日志通道的 Cordis 服务 |
+| [`otel`](otel/README.zh.md) | 创建独立普通事件、受字节上限约束的 Session 日志、span 与指标通道的 Cordis 服务 |
 
 <a id="related-documentation"></a>
 ## 相关文档

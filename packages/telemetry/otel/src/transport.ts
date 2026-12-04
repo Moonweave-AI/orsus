@@ -45,7 +45,21 @@ export function createLogExporterMetrics(url: string): ExporterMetrics<ReadableL
 export function logTransportOptions(
   options: LogExporterOptions,
 ): Parameters<typeof createOtlpHttpExportDelegate>[0] {
-  const shared = mergeOtlpSharedConfigurationWithDefaults(options, getSharedConfigurationFromEnvironment('LOGS'), getSharedConfigurationDefaults())
+  return signalTransportOptions(options, 'LOGS')
+}
+
+/**
+ * Resolve collector-local headers and agents for one OTLP signal with shared SDK timeout and compression defaults.
+ * @param options - explicit endpoint and SDK HTTP settings.
+ * @param signal - OTLP signal whose SDK environment defaults apply.
+ * @returns resolved transport settings without ambient credentials.
+ */
+export function signalTransportOptions(
+  options: LogExporterOptions,
+  signal: 'LOGS' | 'TRACES' | 'METRICS',
+): Parameters<typeof createOtlpHttpExportDelegate>[0] {
+  const shared = mergeOtlpSharedConfigurationWithDefaults(
+    options, getSharedConfigurationFromEnvironment(signal), getSharedConfigurationDefaults())
   return {
     ...shared,
     url: options.url,

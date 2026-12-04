@@ -2,11 +2,11 @@
 
 English | [中文](otel.zh.md)
 
-The [OTel plugin](../../packages/telemetry/otel/README.md) registers `ctx.otel`, a shared factory for independent ordinary-event and Session-log channels. It owns transport and SDK batching implementations. Business consumers inject the service, supply explicit transport/resource/scope options, and own each returned channel's shutdown.
+The [OTel plugin](../../packages/telemetry/otel/README.md) registers `ctx.otel`, a shared factory for independent ordinary-event, Session-log, span, and metric channels. It owns transport and SDK batching implementations. Business consumers inject the service, supply explicit transport/resource/scope options, and own each returned channel's shutdown.
 
 UI feedback reaches the Session feedback services through their existing Remote APIs. Feedback recording authorizes the Session adapter's canonical-prefix capture and redaction before it reports through an OTel channel. Ordinary product consumers submit selected fields through the product adapter. The shared service has no automatic identity or capture policy, and channels never share queues or requests.
 
-The [product adapter](../../packages/host/product-telemetry-otel/README.md) and [Session adapter](../../packages/session/session-telemetry-otel/README.md) retain their deployment configuration and disposal deadlines. Consumers must not reuse a channel after shutdown. Mounting only the OTel service allocates no provider or transport.
+The [product adapter](../../packages/host/product-telemetry-otel/README.md) and [Session adapter](../../packages/session/session-telemetry-otel/README.md) retain their deployment configuration and disposal deadlines. Consumers must not reuse a channel after shutdown. Mounting only the OTel service allocates no provider or transport. The [GenAI plugin](../../packages/experimental/otel-genai/README.md) is a consumer of the span and metric channels: it exports OpenTelemetry GenAI spans from Session events and environment metrics, off by default and without prompt or tool content unless an explicit capture flag is set.
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
@@ -38,6 +38,36 @@ createEventReporter(options: EventLogOptions): EventLogReporter
  * @returns the caller-owned channel, preserving complete accepted events within the request byte ceiling.
  */
 createSessionLogReporter(options: SessionLogOptions): SessionLogReporter
+
+/**
+ * Create an OTLP JSON span exporter that owns no ambient headers or agents.
+ * @param options - explicit traces endpoint and SDK HTTP settings.
+ * @returns the exporter for {@link OTel.createTraceReporter}; the reporter shuts it down.
+ */
+createSpanExporter(options: LogExporterOptions): SpanExporter
+
+/**
+ * Create an independent span channel with count-based batching.
+ * The injected consumer must drain it during its fiber disposal.
+ * @param options - exporter, scope, resource, queue, and diagnostic settings selected by the consumer.
+ * @returns the caller-owned channel; no state is shared with other channels.
+ */
+createTraceReporter(options: TraceReporterOptions): TraceReporter
+
+/**
+ * Create an OTLP JSON metric exporter that owns no ambient headers or agents.
+ * @param options - explicit metrics endpoint and SDK HTTP settings.
+ * @returns the exporter for {@link OTel.createMetricReporter}; the reporter shuts it down.
+ */
+createMetricExporter(options: LogExporterOptions): PushMetricExporter
+
+/**
+ * Create an independent metric channel that collects only when its owner flushes.
+ * The injected consumer must drain it during its fiber disposal.
+ * @param options - exporter, scope, and resource settings selected by the consumer.
+ * @returns the caller-owned channel; no state is shared with other channels.
+ */
+createMetricReporter(options: MetricReporterOptions): MetricReporter
 ```
 
 Source: [`packages/telemetry/otel/src/index.ts`](../../packages/telemetry/otel/src/index.ts)
