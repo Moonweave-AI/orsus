@@ -384,6 +384,10 @@
   "S0-5-fix-1": {
    "branch": "s2/S0/S0-5-fix-1",
    "started": "2026-12-04"
+  },
+  "S0-1-snapshots-fix-2": {
+   "branch": "s2/S0/S0-1-snapshots-fix-2",
+   "started": "2026-12-04"
   }
  },
  "parked": {},
