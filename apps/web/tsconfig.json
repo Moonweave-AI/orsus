@@ -31,6 +31,7 @@
     "tests/space-style-lifecycle.e2e.ts",
     "tests/team-navigation.e2e.ts",
     "tests/org-remotes.e2e.ts",
+    "tests/environment-files.e2e.ts",
     "tests/channel-duty.e2e.ts",
     "tests/channel-attachment.ts",
     "tests/organization-chart.e2e.ts",
