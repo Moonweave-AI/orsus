@@ -82,6 +82,13 @@ describe('resolveExampleLaunch', () => {
     expect(env.DSH_HOME).toBe('/tmp/home')
   })
 
+  it('removes every proxy variable and disables the system proxy fallback', () => {
+    const { env } = resolveExampleLaunch({ srcBin: SRC_BIN, mode: 'lib' })
+    expect(env.HTTPS_PROXY).toBeUndefined()
+    expect(Object.hasOwn(env, 'HTTPS_PROXY')).toBe(true)
+    expect(env.DSH_DISABLE_SYSTEM_PROXY).toBe('1')
+  })
+
   it('lib mode: uses an explicit plain-Node bin when provided', () => {
     const fixture = '/repo/fixture.ts'
     const { args } = resolveExampleLaunch({ srcBin: fixture, libBin: fixture, mode: 'lib' })
