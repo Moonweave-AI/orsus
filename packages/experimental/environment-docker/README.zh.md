@@ -94,6 +94,8 @@ const connection = lease.connection // { kind: 'remote-helper', transport: 'exec
 
 **重启。** 当出站接入点已挂载时，`hydrate()` 在后台为每个姿态不是 `disabled` 的已恢复环境重新接入出站服务；若 `ctx.egress` 尚未挂载（例如 `environment-egress` 仍在异步启动），则不会提前停止运行中的容器，并在 `ctx.egress` 挂载后自动接入（或在 `start()`/`connect()` 时惰性接入，仅在使用时出站确实缺席才以 `ENVIRONMENT_PROVIDER_UNAVAILABLE` 显式失败）。被挂载的目录在 Host 重启后依然存在，因此仍在运行的容器无需重建即可使用新的接入。已停止的容器只在其接入存在之后才启动，因为 Engine 在启动时才解析绑定挂载源。若已挂载的出站服务接入失败，提供方会停止容器并保持停止，`connect()` 以带原因的 `ENVIRONMENT_PROVIDER_UNAVAILABLE` 失败；下一次 `start()`（或恢复中的 `connect()`）会重试接入并恢复 `running`。`stop()`、`reconfigure()`、`remove()` 与 `dispose()` 都会中止并等待进行中的重新接入，并释放落到已移除或已释放实例上的接入。同一进程内 `ctx.egress` 卸载后再次挂载时，提供方会丢弃过期的接入，并把每个姿态不是 `disabled` 的实例重新接入新服务。
 
+**基于 Engine 的出站用例。** `tests/egress-adversarial.e2e.ts` 通过容器内中继，在真实容器中运行密钥、HTTPS 拒绝、即时放宽、污染切换与抓取页面注入用例；Host 名称解析到回环服务器，因此没有流量离开本机。没有 Engine 套接字响应或未设置 `DSH_ENV_IMAGE` 时会跳过，`tests/egress-host.spec.ts` 在没有 Engine 的情况下覆盖其 Host 侧。
+
 **名称与卷。** 容器、网络与卷的名称由环境 id 派生（`<prefix>-<id>`、`<prefix>-net-<id>`、`<prefix>-vol-<id>-<name>`），并带有 `cantilune.prefix` 与 `cantilune.environment` 标签，因此无需保存状态即可移除。卷只属于一个环境；以 `keepVolumes` 保留的卷以该名称留在 Engine 中。
 
 **生命周期。** `start()` 启动容器；`stop()` 与空闲挂起先释放辅助程序会话，再停止容器，这会结束其进程但保留卷。`remove()` 先移除容器，失败则就此停止，然后依次处理网络、未保留的卷与套接字目录，逐项尝试并一并报告所有失败。`reconfigure()` 为替换后的镜像、卷列表或资源重建已停止的容器。`dispose()` 关闭会话、停止容器并释放出站接入；网络、卷与容器保留，持久为运行中的记录会在下一次 `connect()` 时重启其容器。

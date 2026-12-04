@@ -80,8 +80,11 @@ export interface Stack {
   readonly prefix: string
   readonly owner: EnvironmentOwner
   readonly actor: EnvironmentActor
-  /** Provision an environment of the e2e image with one `workspace` volume and posture `disabled`, so it needs no egress service. */
-  provision(): Promise<EnvironmentRecord>
+  /**
+   * Provision an environment of the e2e image with one `workspace` volume.
+   * @param posture - network posture; the default `disabled` needs no egress service.
+   */
+  provision(posture?: 'disabled' | 'strict' | 'balanced'): Promise<EnvironmentRecord>
   /** Stop everything and remove every object under the prefix, even after a failed test. */
   close(): Promise<void>
 }
@@ -89,9 +92,13 @@ export interface Stack {
 /**
  * Mount the environment service and the docker provider over a real Engine.
  * @param target - a ready runtime target.
+ * @param mountEgress - optional step that mounts `ctx.egress` (with Host-side test hooks) before the docker plugin loads.
  * @returns the stack; callers must `close()` it.
  */
-export async function openStack(target: RuntimeTarget): Promise<Stack> {
+export async function openStack(
+  target: RuntimeTarget,
+  mountEgress?: (ctx: Context, socketRoot: string) => Promise<void>,
+): Promise<Stack> {
   const prefix = `dshe2e-${Math.random().toString(36).slice(2, 10)}`
   const root = await mkdtemp('/tmp/dsh-e2e-')
   const ctx = new Context()
@@ -102,6 +109,7 @@ export async function openStack(target: RuntimeTarget): Promise<Stack> {
     defaultMemoryMiB: 512,
     defaultCpus: 1,
   }))
+  await mountEgress?.(ctx, root)
   await ctx.plugin(createEnvironmentDockerPlugin({}), Config({
     socketPath: target.socketPath as string,
     socketRoot: root,
@@ -116,11 +124,11 @@ export async function openStack(target: RuntimeTarget): Promise<Stack> {
     prefix,
     owner,
     actor,
-    provision: async () => {
+    provision: async (posture = 'disabled') => {
       const spec = await ctx.environments.resolve({
         provider: 'docker',
         image: ImageRef(E2E_IMAGE as string),
-        network: { posture: 'disabled' },
+        network: { posture },
         volumes: [{ name: 'workspace', mountPath: '/workspace', readOnly: false }],
       })
       return ctx.environments.provision(spec, owner, actor)

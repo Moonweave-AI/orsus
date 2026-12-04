@@ -202,7 +202,7 @@ describe('docker provider through ctx.environments', () => {
       apply: (egressCtx) => { egressCtx.provide('egress' as string, recording.seam) },
     })
     const fiber = await mountEgress(first)
-    const attach = first.seam.attach
+    const attach = first.seam.attach.bind(first.seam)
     first.seam.attach = async (request, signal) => {
       const attachment = await attach(request, signal)
       return { ...attachment, release: () => { released += 1; return Promise.resolve() } }
