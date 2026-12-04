@@ -240,6 +240,10 @@
   "S4-3": {
    "branch": "s2/S4/S4-3",
    "started": "2026-12-03"
+  },
+  "S1-10-fix-6": {
+   "branch": "s2/S1/S1-10-fix-6",
+   "started": "2026-12-03"
   }
  },
  "parked": {
@@ -579,6 +583,13 @@
     "S8-1",
     "S4-1"
    ]
+  },
+  "S1-10-fix-6": {
+   "title": "egress third review fixes (git env, read-only socket mount, DNS bounds, relay half-close, hydrate races)",
+   "lane": "B",
+   "deps": [
+    "S1-10-fix-5"
+   ]
   }
  },
  "approvedDecisions": {
@@ -817,6 +828,11 @@
    "date": "2026-12-03",
    "event": "S4-7",
    "detail": "built on s2/S4/S4-7 (246 compaction tests, coverage TOTAL 0, keyless snapshot refresh and replay pass); parked behind the scripts/ answer"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S1-10 D12 re-review 2",
+   "detail": "REJECT: 4 blocking (git config env scrubbed, writable socket mount and socketRoot ownership, unbounded DNS framing and relay half-close, hydrate/release races); fix-6 started"
   }
  ]
 }
