@@ -48,6 +48,30 @@ interface SkillProvider {
    * @returns the full skill body, or `undefined` if it is no longer loadable.
    */
   readonly get: (candidate: SkillCandidate, options: SkillLookupOptions) => Promise<SkillDefinition | undefined>
+  /**
+   * Read one bundled file of a listed skill on demand (references, scripts, assets).
+   * @param candidate - the winning candidate originally returned by this provider.
+   * @param relativePath - forward-slash path below the skill directory; the provider rejects any path that leaves it.
+   * @param options - lookup options; `signal` cancels the read.
+   * @returns the file text, or `undefined` when the file is absent or the skill has no directory.
+   */
+  readonly readResource?: (
+    candidate: SkillCandidate, relativePath: string, options: SkillLookupOptions,
+  ) => Promise<string | undefined>
+  /**
+   * List third-party skills waiting for a human review decision.
+   * @param options - lookup options; `cwd` selects workspace-sensitive roots.
+   * @returns skills that are unreviewed or whose bytes changed since their approval.
+   */
+  readonly pendingReviews?: (options: SkillLookupOptions) => Promise<readonly SkillPendingReview[]>
+  /**
+   * Record a human review decision for one third-party skill.
+   * @param decision - the human decision, naming the exact digest that was reviewed.
+   * @param options - lookup options; `cwd` selects workspace-sensitive roots.
+   * @returns the logged record, or `undefined` when this provider owns no such skill.
+   * @throws when the digest differs from the skill's current bytes.
+   */
+  readonly review?: (decision: SkillReviewDecision, options: SkillLookupOptions) => Promise<SkillReviewRecord | undefined>
 }
 ```
 
@@ -73,6 +97,7 @@ The shipped local provider scans roots in rank order:
 | 400 | `user-dsh` | `<dshHome>/skills` |
 | 500 | `user-agents` | `<agentsHome>/skills` |
 | 600 | `bundled` | `Config.bundledSkillDir` when configured |
+| 700 | `third-party` | `Config.thirdPartySkillDirs`; withheld until a human review approves the digest |
 
 The project root is the nearest ancestor containing `.git`; without one, the current cwd is used. When `ctx.fs` is available, the git-root walk probes `.git` through the filesystem service so remote or sandboxed workspaces do not fall back to the host filesystem boundary. The user DSH root skips its `.system` child. The local provider does not synthesize built-in system skills; deployments supply packaged skills through configured bundled roots or dedicated providers.
 
@@ -122,6 +147,14 @@ interface SkillSummary {
   readonly provider: string
   /** Provider-specific base for relative resources. */
   readonly resourceBase?: SkillResourceBase
+  /** License declared by the skill. */
+  readonly license?: string
+  /** Environment requirements declared by the skill. */
+  readonly compatibility?: string
+  /** Tool patterns the skill declares it pre-approves; informational until a consumer enforces them. */
+  readonly allowedTools?: readonly string[]
+  /** Present only for third-party skills; absent means owner-installed. */
+  readonly publication?: SkillPublication
 }
 ```
 
@@ -184,6 +217,16 @@ type SkillRegistration = Omit<SkillDefinition, 'invocation' | 'provider'> & {
   readonly provider?: string
 }
 ```
+
+## Agent Skills conformance
+
+The loader reads the [Agent Skills](https://agentskills.io/specification) frontmatter fields `name`, `description`, `license`, `compatibility`, `metadata`, and `allowed-tools` through `parseSkillSpec`. A name longer than 64 characters or a description longer than 1024 characters invalidates the skill. Other violations drop the optional field with a warning, and a directory name that differs from `name` only warns; third-party roots parse strictly and reject every violation.
+
+Loading is progressive. `list()` returns metadata only. `get()` reads the body on use. `readResource()` reads one bundled file (a reference, script, or asset) on demand, confined to the skill directory, including through symbolic links.
+
+A third-party skill lives under `Config.thirdPartySkillDirs`, declares `metadata.publisher` and `metadata.version`, and gets a `sha256` digest over every file of its directory. It stays invisible to `list()`, `get()`, and `readResource()` until a human calls `ctx.skills.review()` with that exact digest. The decision is appended to the review ledger, logged, and emitted as `skills/reviewed`. A change to any file withholds the skill again, and the check repeats at use time. No model tool reaches `review()`.
+
+The optional `skill_script` tool of `dsh-tool-skill` runs a bundled script through `ctx.mcpPlacement`, in the execution world of the calling Agent's bound environment. A third-party skill never runs in the Host world; an owner-installed skill runs there only when the Agent is Host-bound.
 
 ## Lookup and configuration
 
@@ -334,6 +377,34 @@ async snapshot(options: SkillViewOptions = {}): Promise<SkillCatalogSnapshot>
  * @returns the full skill, including body content, or `undefined`.
  */
 async get(name: string, options: SkillViewOptions = {}): Promise<SkillDefinition | undefined>
+
+/**
+ * Read one bundled file of the winning skill on demand. The body and its references load only here and in
+ * {@link SkillRegistry.get}; discovery never reads them.
+ * @param name - kebab-case skill name.
+ * @param relativePath - forward-slash path below the skill directory.
+ * @param options - view options; `scope`, `cwd`, and `signal` as for {@link SkillRegistry.get}.
+ * @returns the file text, or `undefined` when the skill or file is absent or its provider serves no resources.
+ * @throws when `relativePath` is absolute or leaves the skill directory.
+ */
+async readResource(name: string, relativePath: string, options: SkillViewOptions = {}): Promise<string | undefined>
+
+/**
+ * List third-party skills withheld pending a human review.
+ * @param options - view options; `scope` selects provider layers.
+ * @returns pending reviews from every provider that supports them.
+ */
+async pendingReviews(options: SkillViewOptions = {}): Promise<SkillPendingReview[]>
+
+/**
+ * Record a human review decision, log it, and emit `skills/reviewed`. The decision is the only way a third-party
+ * skill becomes visible; it is not reachable from any model tool.
+ * @param decision - approve or revoke, naming the reviewed digest and the human reviewer.
+ * @param options - view options; `scope` selects provider layers.
+ * @returns the durable record.
+ * @throws when the reviewer is not a human with an id, no provider owns the skill, or the digest is stale.
+ */
+async review(decision: SkillReviewDecision, options: SkillViewOptions = {}): Promise<SkillReviewRecord>
 ```
 
 Source: [`packages/skill/skill/src/index.ts`](../../packages/skill/skill/src/index.ts)
@@ -357,6 +428,24 @@ A skill provider, runtime contribution, or provider-backed catalog may have chan
  * @mode emit
  */
 'skills/change'(): void
+```
+
+Source: [`packages/skill/skill/src/index.ts`](../../packages/skill/skill/src/index.ts)
+
+<a id="skillsreviewed--emit"></a>
+
+#### `skills/reviewed` — emit
+
+A human review decision about a third-party skill was recorded. Audit sinks subscribe; listener failures are contained.
+
+```ts cordis-catalog
+/**
+ * A human review decision about a third-party skill was recorded.
+ * Audit sinks subscribe; listener failures are contained.
+ * @mode emit
+ * @param record - the durable review record.
+ */
+'skills/reviewed'(record: SkillReviewRecord): void
 ```
 
 Source: [`packages/skill/skill/src/index.ts`](../../packages/skill/skill/src/index.ts)

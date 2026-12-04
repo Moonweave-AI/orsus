@@ -52,6 +52,7 @@ Default roots are scanned in this provider's rank order:
 | 300 | `custom` | `Config.customSkillDirs` |
 | 400 | `user-dsh` | `<dshHome>/skills` |
 | 500 | `user-agents` | `<agentsHome>/skills` |
+| 700 | `third-party` | `Config.thirdPartySkillDirs`; invisible until a human approves the directory digest |
 
 The project root is the nearest ancestor containing `.git`; without one, the current cwd is used. The user DSH root skips its `.system` child. `includeDefaultRoots: false` omits the project and user rows plus the `$DSH_BUNDLED_SKILL_DIR` default so an isolated provider sees only its own configured roots; `bundledSkillDir` adds a bundled root at rank 600.
 
@@ -71,6 +72,10 @@ Load the plugin alongside the skill registry; it requires `ctx.skills`.
 | `dshHome` | `$DSH_HOME` or `~/.dsh` | Harness config root; its `skills` subdirectory is scanned |
 | `agentsHome` | `$DSH_AGENTS_HOME` or `~/.agents` | Shared agent config root scanned for compatible skills |
 | `customSkillDirs` | `[]` | Additional local skill roots, after project roots and before user roots |
+| `thirdPartySkillDirs` | `[]` | Third-party skill roots; each skill needs `metadata.publisher` and `metadata.version`, parses strictly, and needs a human review |
+| `reviewLedgerPath` | `<dshHome>/skill-reviews.jsonl` | Append-only JSONL ledger of review decisions |
+| `thirdPartyMaxFiles` | `256` | Most files in a third-party skill directory; larger skills are ignored |
+| `thirdPartyMaxBytes` | `8388608` | Most bytes in a third-party skill directory; larger skills are ignored |
 | `watch` | `true` | Watch local roots and invalidate the provider when the catalog may have changed |
 | `bundledSkillDir` | — | Bundled skill root scanned at rank 600 when configured |
 
@@ -145,6 +150,8 @@ Watcher invalidation can cause the named consumer to append a replacement catalo
 These limits define when the provider is a poor fit or needs special operational care. They are current package constraints, not a task backlog.
 
 - **Discovery is one level deep** — only `<root>/<name>/SKILL.md` and `<root>/<name>.md` are recognized; nested skill trees and package manifests are ignored.
+- **The review ledger is a plain file** — it lives under the Cantilune config root; a Session whose file tools run on the Host can write to it, so run third-party skills for Agents bound to an isolated environment.
+- **Third-party directories cannot contain links** — a symbolic link or special file makes the skill unreviewable and it is ignored with a warning.
 - **Project scope is the nearest `.git` ancestor** — workspaces without that marker fall back to the supplied cwd, with no alternate project-root marker or monorepo subproject selection.
 - **Malformed entries disappear with a warning** — the model catalog receives no per-skill diagnostic and cannot distinguish an absent skill from an invalid one; unexpected I/O failures preserve the last-good catalog instead.
 - **Missing-root observation polls one path segment** — roots absent at startup use `fs.watchFile` at `watchPollIntervalMs` until Chokidar can attach, trading bounded detection latency for reliable creation detection across IDE, Git, and shell workflows.

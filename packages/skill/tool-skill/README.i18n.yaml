@@ -21,11 +21,11 @@
   en: b7d33bd969826ee3
   zh: 4e155a0f14b41541
 /moonweaveai-dsh-tool-skill/use-this-package/mount-and-configure:
-  en: 4ab40c2cc4e3e439
-  zh: d2c93947f9ab33b4
+  en: 39084bef2f2fadb6
+  zh: 06ac9a6d9996ef75
 /moonweaveai-dsh-tool-skill/use-this-package/what-the-model-gets:
-  en: cf02796bd3f8877e
-  zh: 81b93b1eb7f74690
+  en: 10135ba78ad09f95
+  zh: 393c9ace54dcf87d
 /moonweaveai-dsh-tool-skill/use-this-package/observable-success-and-failures:
   en: 813f1a7ab04d283e
   zh: 4adfcffcbb131d54
@@ -77,6 +77,18 @@
 /moonweaveai-dsh-tool-skill/model-experience/tool-schema/kv-cache-effect:
   en: 77f9b9513ed7692d
   zh: 249f6b975a2db718
+/moonweaveai-dsh-tool-skill/model-experience/script-tool-optional:
+  en: b787d70d7f589edd
+  zh: b1cef5e001a675f8
+/moonweaveai-dsh-tool-skill/model-experience/script-tool-optional/what-the-model-sees:
+  en: 316950ae93b5b5b9
+  zh: caa096d44aef4e12
+/moonweaveai-dsh-tool-skill/model-experience/script-tool-optional/token-effect:
+  en: f3d36b273c17dc4f
+  zh: 17ed2421e9066eab
+/moonweaveai-dsh-tool-skill/model-experience/script-tool-optional/kv-cache-effect:
+  en: 2cb8e68e5af3f372
+  zh: e055724275116171
 /moonweaveai-dsh-tool-skill/model-experience/tool-result:
   en: f8ffc2b983f05ffc
   zh: 8573891441963be4
@@ -129,8 +141,8 @@
   en: 127c0139472bfaab
   zh: 805dc2f730c47f40
 /moonweaveai-dsh-tool-skill/known-limitations-and-deferred-work:
-  en: 6017a1dc04618288
-  zh: d613164f0e9258f9
+  en: 23bf5603d41d0a0f
+  zh: 0461fa9feaa31a22
 /moonweaveai-dsh-tool-skill/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

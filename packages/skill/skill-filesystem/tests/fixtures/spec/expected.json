@@ -1,0 +1,13 @@
+{
+  "name-uppercase": "invalid skill name",
+  "name-leading-hyphen": "invalid skill name",
+  "name-consecutive-hyphens": "invalid skill name",
+  "name-too-long": "the limit is 64",
+  "name-directory-mismatch": "must equal its directory name",
+  "description-missing": "non-empty string \"description\"",
+  "description-too-long": "the limit is 1024",
+  "compatibility-too-long": "the limit is 500",
+  "metadata-not-strings": "values must be strings",
+  "allowed-tools-list": "space-delimited string",
+  "license-not-string": "non-empty string"
+}

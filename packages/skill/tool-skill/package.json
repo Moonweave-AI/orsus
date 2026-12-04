@@ -34,7 +34,9 @@
     "@moonweaveai/dsh-skill": "workspace:*",
     "@moonweaveai/dsh-tools": "workspace:*",
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-working-directory": "workspace:*"
+    "@moonweaveai/dsh-working-directory": "workspace:*",
+    "@moonweaveai/dsh-mcp-client": "workspace:*",
+    "@moonweaveai/dsh-subprocess": "workspace:*"
   },
   "dependencies": {
     "@moonweaveai/schemastery": "workspace:~"
@@ -49,6 +51,9 @@
     "@moonweaveai/dsh-skill-filesystem": "workspace:*",
     "@moonweaveai/dsh-tools": "workspace:*",
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-working-directory": "workspace:*"
+    "@moonweaveai/dsh-working-directory": "workspace:*",
+    "@moonweaveai/dsh-mcp-client": "workspace:*",
+    "@moonweaveai/dsh-subprocess": "workspace:*",
+    "@moonweaveai/dsh-subprocess-local": "workspace:*"
   }
 }

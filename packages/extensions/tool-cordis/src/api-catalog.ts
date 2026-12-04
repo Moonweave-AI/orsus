@@ -7352,6 +7352,26 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'name', description: 'kebab-case skill name.' }, { name: 'options', description: 'view options; `scope` selects the viewing agent\'s layers, `cwd` selects workspace-sensitive skills, and `signal` cancels work.' }],
         returns: 'the full skill, including body content, or `undefined`.',
       },
+      {
+        signature: 'async readResource(name: string, relativePath: string, options: SkillViewOptions = {}): Promise<string | undefined>',
+        description: 'Read one bundled file of the winning skill on demand. The body and its references load only here and in SkillRegistry.get; discovery never reads them.',
+        parameters: [{ name: 'name', description: 'kebab-case skill name.' }, { name: 'relativePath', description: 'forward-slash path below the skill directory.' }, { name: 'options', description: 'view options; `scope`, `cwd`, and `signal` as for {@link SkillRegistry.get}.' }],
+        returns: 'the file text, or `undefined` when the skill or file is absent or its provider serves no resources.',
+        throws: ['when `relativePath` is absolute or leaves the skill directory.'],
+      },
+      {
+        signature: 'async pendingReviews(options: SkillViewOptions = {}): Promise<SkillPendingReview[]>',
+        description: 'List third-party skills withheld pending a human review.',
+        parameters: [{ name: 'options', description: 'view options; `scope` selects provider layers.' }],
+        returns: 'pending reviews from every provider that supports them.',
+      },
+      {
+        signature: 'async review(decision: SkillReviewDecision, options: SkillViewOptions = {}): Promise<SkillReviewRecord>',
+        description: 'Record a human review decision, log it, and emit `skills/reviewed`. The decision is the only way a third-party skill becomes visible; it is not reachable from any model tool.',
+        parameters: [{ name: 'decision', description: 'approve or revoke, naming the reviewed digest and the human reviewer.' }, { name: 'options', description: 'view options; `scope` selects provider layers.' }],
+        returns: 'the durable record.',
+        throws: ['when the reviewer is not a human with an id, no provider owns the skill, or the digest is stale.'],
+      },
     ],
   },
   {
@@ -12786,6 +12806,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     summary: 'A skill provider, runtime contribution, or provider-backed catalog may have changed.',
     description: 'A skill provider, runtime contribution, or provider-backed catalog may have changed. This is an unfiltered invalidation notification; consumers refetch the catalog for their own lookup options. Listener failures are contained and cannot veto the registry mutation.',
     parameters: [],
+  },
+  {
+    name: 'skills/reviewed',
+    mode: 'emit',
+    signature: '\'skills/reviewed\'(record: SkillReviewRecord): void',
+    summary: 'A human review decision about a third-party skill was recorded.',
+    description: 'A human review decision about a third-party skill was recorded. Audit sinks subscribe; listener failures are contained.',
+    parameters: [{ name: 'record', description: 'the durable review record.' }],
   },
   {
     name: 'space/changed',
@@ -20240,8 +20268,12 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SkillLookupOptions {\n    readonly cwd?: string | undefined;\n    readonly signal?: AbortSignal | undefined;\n}',
   },
   {
+    name: 'SkillPendingReview',
+    declaration: 'export interface SkillPendingReview {\n    readonly name: string;\n    readonly state: \'unreviewed\' | \'changed\';\n    readonly publication: SkillPublication;\n    readonly provider: string;\n}',
+  },
+  {
     name: 'SkillProvider',
-    declaration: 'export interface SkillProvider {\n    readonly name: string;\n    readonly list: (options: SkillLookupOptions) => Promise<readonly SkillCandidate[] | SkillProviderObservation>;\n    readonly get: (candidate: SkillCandidate, options: SkillLookupOptions) => Promise<SkillDefinition | undefined>;\n}',
+    declaration: 'export interface SkillProvider {\n    readonly name: string;\n    readonly list: (options: SkillLookupOptions) => Promise<readonly SkillCandidate[] | SkillProviderObservation>;\n    readonly get: (candidate: SkillCandidate, options: SkillLookupOptions) => Promise<SkillDefinition | undefined>;\n    readonly readResource?: (candidate: SkillCandidate, relativePath: string, options: SkillLookupOptions) => Promise<string | undefined>;\n    readonly pendingReviews?: (options: SkillLookupOptions) => Promise<readonly SkillPendingReview[]>;\n    readonly review?: (decision: SkillReviewDecision, options: SkillLookupOptions) => Promise<SkillReviewRecord | undefined>;\n}',
   },
   {
     name: 'SkillProviderControl',
@@ -20250,6 +20282,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SkillProviderObservation',
     declaration: 'export interface SkillProviderObservation {\n    readonly candidates: readonly SkillCandidate[];\n    readonly complete: boolean;\n}',
+  },
+  {
+    name: 'SkillPublication',
+    declaration: 'export interface SkillPublication {\n    readonly publisher: string;\n    readonly version: string;\n    readonly digest: string;\n}',
   },
   {
     name: 'SkillRef',
@@ -20264,12 +20300,20 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type SkillResourceBase = {\n    readonly kind: \'directory\';\n    readonly path: string;\n} | {\n    readonly kind: \'url\';\n    readonly url: string;\n} | {\n    readonly kind: \'opaque\';\n    readonly description: string;\n};',
   },
   {
+    name: 'SkillReviewDecision',
+    declaration: 'export interface SkillReviewDecision {\n    readonly action: \'approve\' | \'revoke\';\n    readonly name: string;\n    readonly digest: string;\n    readonly reviewer: {\n        readonly kind: \'human\';\n        readonly id: string;\n    };\n}',
+  },
+  {
+    name: 'SkillReviewRecord',
+    declaration: 'export interface SkillReviewRecord extends SkillReviewDecision {\n    readonly publisher: string;\n    readonly version: string;\n    readonly at: string;\n}',
+  },
+  {
     name: 'SkillSource',
     declaration: 'export type SkillSource = \'project-dsh\' | \'project-agents\' | \'runtime\' | \'user-dsh\' | \'user-agents\' | \'custom\' | \'bundled\' | (string & {});',
   },
   {
     name: 'SkillSummary',
-    declaration: 'export interface SkillSummary {\n    readonly path?: string;\n    readonly name: string;\n    readonly description: string;\n    readonly whenToUse?: string;\n    readonly invocation: SkillInvocationPolicy;\n    readonly source: SkillSource;\n    readonly provider: string;\n    readonly resourceBase?: SkillResourceBase;\n}',
+    declaration: 'export interface SkillSummary {\n    readonly path?: string;\n    readonly name: string;\n    readonly description: string;\n    readonly whenToUse?: string;\n    readonly invocation: SkillInvocationPolicy;\n    readonly source: SkillSource;\n    readonly provider: string;\n    readonly resourceBase?: SkillResourceBase;\n    readonly license?: string;\n    readonly compatibility?: string;\n    readonly allowedTools?: readonly string[];\n    readonly publication?: SkillPublication;\n}',
   },
   {
     name: 'SkillViewOptions',

@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.1-rc.2/skill-frontmatter-limits/guide.md
+/:
+  en: aa86650a4a093d9e
+  zh: 53abd726af14bfc3
+/skill-name-and-description-limits-follow-the-agent-skills-specification:
+  en: ca4b14b270bf44ef
+  zh: 0aeb1e08f5518cb6
+/skill-name-and-description-limits-follow-the-agent-skills-specification/change:
+  en: 754ba18cf405fe42
+  zh: 7199598994248dcb
+/skill-name-and-description-limits-follow-the-agent-skills-specification/migration:
+  en: f655be4b2552d2d1
+  zh: a5842333ee7e42e9
