@@ -12,17 +12,27 @@ export interface MemoryToolLimits {
   readonly maxTextChars: number
   /** Most entities one remembered fact may name. */
   readonly maxEntities: number
+  /** Estimated tokens a recall bundle may use when the call omits `tokenBudget`. */
+  readonly defaultTokenBudget: number
+  /** Most estimated tokens one recall may request. */
+  readonly maxTokenBudget: number
 }
 
 /**
  * Reject limits that no call could satisfy.
  * @param limits - the validated numeric fields.
- * @throws {MemoryToolError} `MEMORY_TOOL_INVALID_CONFIG` when the default recall limit exceeds the maximum.
+ * @throws {MemoryToolError} `MEMORY_TOOL_INVALID_CONFIG` when a default recall limit or token budget exceeds its maximum.
  */
 export function assertConsistentLimits(limits: MemoryToolLimits): void {
   if (limits.defaultRecallLimit > limits.maxRecallLimit) {
     throw new MemoryToolError(
       `memory tools: defaultRecallLimit (${limits.defaultRecallLimit}) exceeds maxRecallLimit (${limits.maxRecallLimit})`,
+      'MEMORY_TOOL_INVALID_CONFIG',
+    )
+  }
+  if (limits.defaultTokenBudget > limits.maxTokenBudget) {
+    throw new MemoryToolError(
+      `memory tools: defaultTokenBudget (${limits.defaultTokenBudget}) exceeds maxTokenBudget (${limits.maxTokenBudget})`,
       'MEMORY_TOOL_INVALID_CONFIG',
     )
   }
@@ -83,7 +93,38 @@ export function checkRecallLimit(value: number | undefined, limits: MemoryToolLi
   return value
 }
 
+/**
+ * Check the recall token budget.
+ * @param value - the model-supplied budget, or undefined for the default.
+ * @param limits - default and maximum budget.
+ * @returns the budget to compile with.
+ * @throws {MemoryToolError} `MEMORY_TOOL_INVALID_ARGUMENT` when `value` is outside 1 to `maxTokenBudget`.
+ */
+export function checkTokenBudget(value: number | undefined, limits: MemoryToolLimits): number {
+  if (value === undefined) return limits.defaultTokenBudget
+  if (value < 1 || value > limits.maxTokenBudget) {
+    throw new MemoryToolError(`tokenBudget must be between 1 and ${limits.maxTokenBudget}, got ${value}`, 'MEMORY_TOOL_INVALID_ARGUMENT')
+  }
+  return value
+}
+
 const DATE_PREFIX = /^\d{4}-\d{2}-\d{2}/u
+
+/**
+ * Parse an instant argument.
+ * @param name - the argument name, for the message.
+ * @param value - an ISO 8601 date or date-time.
+ * @returns the instant.
+ * @throws {MemoryToolError} `MEMORY_TOOL_INVALID_ARGUMENT` when the text is not an ISO 8601 date or date-time.
+ */
+export function parseInstant(name: string, value: string): Date {
+  const text = value.trim()
+  const instant = DATE_PREFIX.test(text) ? new Date(text) : new Date(Number.NaN)
+  if (Number.isNaN(instant.getTime())) {
+    throw new MemoryToolError(`${name} must be an ISO 8601 date or date-time such as 2026-11-08T09:30:00Z, got '${value}'`, 'MEMORY_TOOL_INVALID_ARGUMENT')
+  }
+  return instant
+}
 
 /**
  * Parse the instant a fact became true.
@@ -92,10 +133,5 @@ const DATE_PREFIX = /^\d{4}-\d{2}-\d{2}/u
  * @throws {MemoryToolError} `MEMORY_TOOL_INVALID_ARGUMENT` when the text is not an ISO 8601 date or date-time.
  */
 export function parseValidFrom(value: string): Date {
-  const text = value.trim()
-  const instant = DATE_PREFIX.test(text) ? new Date(text) : new Date(Number.NaN)
-  if (Number.isNaN(instant.getTime())) {
-    throw new MemoryToolError(`validFrom must be an ISO 8601 date or date-time such as 2026-11-08T09:30:00Z, got '${value}'`, 'MEMORY_TOOL_INVALID_ARGUMENT')
-  }
-  return instant
+  return parseInstant('validFrom', value)
 }

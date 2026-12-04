@@ -6,26 +6,49 @@
 
 import { Context, Service } from '@moonweaveai/cordis'
 import type {
+  CompileOptions,
+  CompileQuery,
   ConsolidationReport,
   ConsolidationWindow,
+  MaintenanceReport,
+  MaintenanceRequest,
   MemoryActor,
+  MemoryBundle,
   MemoryEpisode,
   MemoryExtraction,
   MemoryExtractionReceipt,
   MemoryFact,
   MemoryItem,
+  MemoryNotes,
   MemoryPage,
   MemoryPageRequest,
+  MemoryProcedure,
   MemoryWrite,
+  NotesReceipt,
+  NotesWrite,
+  ProcedureOutcome,
+  ProcedureQuery,
+  ProcedureWrite,
   RecallQuery,
 } from './types.ts'
-import type { FactId, ResidentId } from './ids.ts'
+import type { FactId, ProcedureId, ResidentId } from './ids.ts'
 import { MemoryError } from './errors.ts'
 
 export * from './ids.ts'
 export type * from './types.ts'
 export { MemoryError } from './errors.ts'
 export type { MemoryErrorCode, MemoryErrorOptions } from './errors.ts'
+export {
+  comparePreferred,
+  conflictPart,
+  conflictingGroups,
+  describeConflict,
+  estimateTokens,
+  packBundle,
+  resolveCompile,
+  selectEpisodes,
+} from './compile.ts'
+export type { BundleInput } from './compile.ts'
 export {
   TRUST_LEVELS,
   compareListedFacts,
@@ -86,6 +109,13 @@ declare module '@moonweaveai/cordis' {
  * - {@link correctFact} withdraws a currently valid fact of the addressed resident, rejecting missing, foreign,
  *   and inactive facts uniformly.
  * - {@link listCurrent} lists facts that hold now in the order of {@link compareListedFacts}.
+ * - {@link remember} closes a current fact of the same `entity` and `predicate` that states something else, at the new
+ *   fact's `validFrom`, only when the new fact is at least as trusted. Otherwise both stay current and
+ *   {@link compile} reports the conflict.
+ *
+ * The service holds four kinds of memory: facts ({@link remember}, {@link recall}), episodes ({@link recordEpisode}),
+ * procedures ({@link recordProcedure}), and notes ({@link snapshotNotes}). {@link compile} reads facts and episodes;
+ * procedures and notes have their own reads.
  */
 export abstract class MemoryService extends Service {
   constructor(ctx: Context) {
@@ -99,6 +129,22 @@ export abstract class MemoryService extends Service {
    * @throws {MemoryError} `MEMORY_INVALID_REQUEST` for a non-positive `limit` or an invalid `asOf`.
    */
   abstract recall(query: RecallQuery): Promise<readonly MemoryItem[]>
+
+  /**
+   * Compile what the resident knows about a query at one instant into a bundle within a token budget.
+   * @param query - resident, text, optional entities, candidate limit, and minimum trust.
+   * @param options - the instant to evaluate at (default: now) and the token budget.
+   * @returns facts and episodes that fit the budget, the contradictions among the returned facts, and the least
+   * trusted level present. Every member of a returned contradiction is among the facts.
+   * @throws {MemoryError} `MEMORY_INVALID_REQUEST` for a non-positive `limit` or `tokenBudget`, an invalid `asOf`, or a
+   * provider without compiled recall.
+   */
+  compile(query: CompileQuery, options: CompileOptions): Promise<MemoryBundle> {
+    return Promise.reject(new MemoryError(
+      `memory: the provider does not support compiled recall (resident "${query.resident}", budget ${options.tokenBudget})`,
+      'MEMORY_INVALID_REQUEST',
+    ))
+  }
 
   /**
    * Store one fact.
@@ -244,4 +290,91 @@ export abstract class MemoryService extends Service {
     ))
   }
 
+  /**
+   * Store the agent's notes file as it stands. A snapshot identical to the resident's latest one adds no row.
+   * @param notes - the resident, complete file text, and the instant it was read.
+   * @returns the snapshot id and whether a row was added.
+   * @throws {MemoryError} `MEMORY_INVALID_REQUEST` for an invalid date, text over the provider's limit, or a provider
+   * without notes.
+   */
+  snapshotNotes(notes: NotesWrite): Promise<NotesReceipt> {
+    return Promise.reject(new MemoryError(
+      `memory: the provider does not support notes snapshots for resident "${notes.resident}"`,
+      'MEMORY_INVALID_REQUEST',
+    ))
+  }
+
+  /**
+   * Read the notes snapshot that was current at an instant.
+   * @param resident - whose notes.
+   * @param asOf - instant to evaluate; the snapshot with the latest `takenAt` not after it.
+   * @returns the snapshot, or undefined when none was taken by then.
+   * @throws {MemoryError} `MEMORY_INVALID_REQUEST` for an invalid date or a provider without notes.
+   */
+  latestNotes(resident: ResidentId, asOf: Date): Promise<MemoryNotes | undefined> {
+    return Promise.reject(new MemoryError(
+      `memory: the provider does not support notes snapshots (resident "${resident}", as of ${asOf.getTime()})`,
+      'MEMORY_INVALID_REQUEST',
+    ))
+  }
+
+  /**
+   * Remember that a learned skill handles a situation.
+   * @param write - resident, unique name, skill link, and origin.
+   * @returns the id of the stored procedure.
+   * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the resident already has a procedure of that name or the
+   * provider has no procedures.
+   */
+  recordProcedure(write: ProcedureWrite): Promise<ProcedureId> {
+    return Promise.reject(new MemoryError(
+      `memory: the provider does not support procedures for resident "${write.resident}"`,
+      'MEMORY_INVALID_REQUEST',
+    ))
+  }
+
+  /**
+   * Count one use of a procedure's skill.
+   * @param resident - resident that owns the procedure.
+   * @param procedure - the procedure used.
+   * @param outcome - whether the skill did its job.
+   * @param at - when the use ended.
+   * @returns after the count is durable.
+   * @throws {MemoryError} `MEMORY_PROCEDURE_NOT_FOUND` when the procedure is unknown or another resident's;
+   * `MEMORY_INVALID_REQUEST` for an invalid date or a provider without procedures.
+   */
+  recordProcedureOutcome(resident: ResidentId, procedure: ProcedureId, outcome: ProcedureOutcome, at: Date): Promise<void> {
+    return Promise.reject(new MemoryError(
+      `memory: the provider does not support procedures (resident "${resident}", ${procedure} ${outcome} at ${at.getTime()})`,
+      'MEMORY_INVALID_REQUEST',
+    ))
+  }
+
+  /**
+   * List a resident's procedures, most recently used first, then most recently recorded.
+   * @param resident - whose procedures.
+   * @param query - size and optional skill filter.
+   * @returns at most `limit` procedures.
+   * @throws {MemoryError} `MEMORY_INVALID_REQUEST` for a non-positive `limit` or a provider without procedures.
+   */
+  listProcedures(resident: ResidentId, query: ProcedureQuery): Promise<readonly MemoryProcedure[]> {
+    return Promise.reject(new MemoryError(
+      `memory: the provider does not support procedures (resident "${resident}", limit ${query.limit})`,
+      'MEMORY_INVALID_REQUEST',
+    ))
+  }
+
+  /**
+   * Run one idle-time pass: snapshot the notes when given, then consolidate everything since the resident's previous
+   * pass. A scheduler such as a heartbeat calls this; the provider's own nightly job is the fallback when none does.
+   * @param request - resident, window end, and optional notes.
+   * @returns the consolidation report and the notes receipt.
+   * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when `at` does not follow the previous pass or the provider has no
+   * maintenance pass.
+   */
+  maintain(request: MaintenanceRequest): Promise<MaintenanceReport> {
+    return Promise.reject(new MemoryError(
+      `memory: the provider does not support maintenance passes for resident "${request.resident}"`,
+      'MEMORY_INVALID_REQUEST',
+    ))
+  }
 }

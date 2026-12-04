@@ -3714,7 +3714,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
   {
     key: 'memory',
     summary: 'Abstract resident memory service.',
-    description: 'Abstract resident memory service. Subclass, implement the abstract methods, and load the subclass as a plugin; it registers as `ctx.memory` (one provider per context).\n\nFacts carry a validity interval: a fact holds from `validFrom` inclusive until `invalidAt` exclusive. Invalidating a fact sets `invalidAt` and keeps the row, so history stays readable and a wrong fact is withdrawn without erasure. Every fact names the Session event it came from and carries a Trust level.\n\nImplementations must honor these semantics:\n\n- recall evaluates facts at `asOf` (default: now) and never returns a fact with `validFrom > asOf` or `invalidAt <= asOf`. Results are ordered by descending `score`; an `untrusted` fact has its score multiplied by the provider\'s configured weight and carries `untrustedMarker: true`. `minTrust` removes less trusted facts. The helpers resolveRecallQuery, scoreFact, and selectRecall implement these rules.\n- Recall and listing return only the addressed resident\'s facts. Facts never move between residents.\n- remember never alters an existing statement. A write carrying `supersedes` invalidates the named fact at the new fact\'s `validFrom` in the same atomic step.\n- invalidate never deletes. It rejects with a MemoryError and changes nothing when the fact is unknown, already invalidated, addressed by an agent of another resident, or `at` precedes its `validFrom`.\n- correctFact withdraws a currently valid fact of the addressed resident, rejecting missing, foreign, and inactive facts uniformly.\n- listCurrent lists facts that hold now in the order of compareListedFacts.',
+    description: 'Abstract resident memory service. Subclass, implement the abstract methods, and load the subclass as a plugin; it registers as `ctx.memory` (one provider per context).\n\nFacts carry a validity interval: a fact holds from `validFrom` inclusive until `invalidAt` exclusive. Invalidating a fact sets `invalidAt` and keeps the row, so history stays readable and a wrong fact is withdrawn without erasure. Every fact names the Session event it came from and carries a Trust level.\n\nImplementations must honor these semantics:\n\n- recall evaluates facts at `asOf` (default: now) and never returns a fact with `validFrom > asOf` or `invalidAt <= asOf`. Results are ordered by descending `score`; an `untrusted` fact has its score multiplied by the provider\'s configured weight and carries `untrustedMarker: true`. `minTrust` removes less trusted facts. The helpers resolveRecallQuery, scoreFact, and selectRecall implement these rules.\n- Recall and listing return only the addressed resident\'s facts. Facts never move between residents.\n- remember never alters an existing statement. A write carrying `supersedes` invalidates the named fact at the new fact\'s `validFrom` in the same atomic step.\n- invalidate never deletes. It rejects with a MemoryError and changes nothing when the fact is unknown, already invalidated, addressed by an agent of another resident, or `at` precedes its `validFrom`.\n- correctFact withdraws a currently valid fact of the addressed resident, rejecting missing, foreign, and inactive facts uniformly.\n- listCurrent lists facts that hold now in the order of compareListedFacts.\n- remember closes a current fact of the same `entity` and `predicate` that states something else, at the new fact\'s `validFrom`, only when the new fact is at least as trusted. Otherwise both stay current and compile reports the conflict.\n\nThe service holds four kinds of memory: facts (remember, recall), episodes (recordEpisode), procedures (recordProcedure), and notes (snapshotNotes). compile reads facts and episodes; procedures and notes have their own reads.',
     methods: [
       {
         signature: 'abstract recall(query: RecallQuery): Promise<readonly MemoryItem[]>',
@@ -3722,6 +3722,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'query', description: 'resident, text, optional entities, instant, limit, and minimum trust.' }],
         returns: 'at most `limit` items that hold at the resolved `asOf`, best first.',
         throws: ['{MemoryError} `MEMORY_INVALID_REQUEST` for a non-positive `limit` or an invalid `asOf`.'],
+      },
+      {
+        signature: 'compile(query: CompileQuery, options: CompileOptions): Promise<MemoryBundle>',
+        description: 'Compile what the resident knows about a query at one instant into a bundle within a token budget.',
+        parameters: [{ name: 'query', description: 'resident, text, optional entities, candidate limit, and minimum trust.' }, { name: 'options', description: 'the instant to evaluate at (default: now) and the token budget.' }],
+        returns: 'facts and episodes that fit the budget, the contradictions among the returned facts, and the least trusted level present. Every member of a returned contradiction is among the facts.',
+        throws: ['{MemoryError} `MEMORY_INVALID_REQUEST` for a non-positive `limit` or `tokenBudget`, an invalid `asOf`, or a provider without compiled recall.'],
       },
       {
         signature: 'abstract remember(write: MemoryWrite): Promise<FactId>',
@@ -3789,6 +3796,48 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'extraction', description: 'the validated source range, episode and facts.' }],
         returns: 'the original or newly committed receipt.',
         throws: ['{MemoryError} `MEMORY_INVALID_REQUEST` when the provider cannot commit extractions or the key conflicts.'],
+      },
+      {
+        signature: 'snapshotNotes(notes: NotesWrite): Promise<NotesReceipt>',
+        description: 'Store the agent\'s notes file as it stands. A snapshot identical to the resident\'s latest one adds no row.',
+        parameters: [{ name: 'notes', description: 'the resident, complete file text, and the instant it was read.' }],
+        returns: 'the snapshot id and whether a row was added.',
+        throws: ['{MemoryError} `MEMORY_INVALID_REQUEST` for an invalid date, text over the provider\'s limit, or a provider without notes.'],
+      },
+      {
+        signature: 'latestNotes(resident: ResidentId, asOf: Date): Promise<MemoryNotes | undefined>',
+        description: 'Read the notes snapshot that was current at an instant.',
+        parameters: [{ name: 'resident', description: 'whose notes.' }, { name: 'asOf', description: 'instant to evaluate; the snapshot with the latest `takenAt` not after it.' }],
+        returns: 'the snapshot, or undefined when none was taken by then.',
+        throws: ['{MemoryError} `MEMORY_INVALID_REQUEST` for an invalid date or a provider without notes.'],
+      },
+      {
+        signature: 'recordProcedure(write: ProcedureWrite): Promise<ProcedureId>',
+        description: 'Remember that a learned skill handles a situation.',
+        parameters: [{ name: 'write', description: 'resident, unique name, skill link, and origin.' }],
+        returns: 'the id of the stored procedure.',
+        throws: ['{MemoryError} `MEMORY_INVALID_REQUEST` when the resident already has a procedure of that name or the provider has no procedures.'],
+      },
+      {
+        signature: 'recordProcedureOutcome(resident: ResidentId, procedure: ProcedureId, outcome: ProcedureOutcome, at: Date): Promise<void>',
+        description: 'Count one use of a procedure\'s skill.',
+        parameters: [{ name: 'resident', description: 'resident that owns the procedure.' }, { name: 'procedure', description: 'the procedure used.' }, { name: 'outcome', description: 'whether the skill did its job.' }, { name: 'at', description: 'when the use ended.' }],
+        returns: 'after the count is durable.',
+        throws: ['{MemoryError} `MEMORY_PROCEDURE_NOT_FOUND` when the procedure is unknown or another resident\'s; `MEMORY_INVALID_REQUEST` for an invalid date or a provider without procedures.'],
+      },
+      {
+        signature: 'listProcedures(resident: ResidentId, query: ProcedureQuery): Promise<readonly MemoryProcedure[]>',
+        description: 'List a resident\'s procedures, most recently used first, then most recently recorded.',
+        parameters: [{ name: 'resident', description: 'whose procedures.' }, { name: 'query', description: 'size and optional skill filter.' }],
+        returns: 'at most `limit` procedures.',
+        throws: ['{MemoryError} `MEMORY_INVALID_REQUEST` for a non-positive `limit` or a provider without procedures.'],
+      },
+      {
+        signature: 'maintain(request: MaintenanceRequest): Promise<MaintenanceReport>',
+        description: 'Run one idle-time pass: snapshot the notes when given, then consolidate everything since the resident\'s previous pass. A scheduler such as a heartbeat calls this; the provider\'s own nightly job is the fallback when none does.',
+        parameters: [{ name: 'request', description: 'resident, window end, and optional notes.' }],
+        returns: 'the consolidation report and the notes receipt.',
+        throws: ['{MemoryError} `MEMORY_INVALID_REQUEST` when `at` does not follow the previous pass or the provider has no maintenance pass.'],
       },
     ],
   },
@@ -13176,6 +13225,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type CompactionTrigger = \'pressure\' | \'context-overflow\';',
   },
   {
+    name: 'CompileOptions',
+    declaration: 'export interface CompileOptions {\n    readonly asOf?: Date;\n    readonly tokenBudget: number;\n}',
+  },
+  {
+    name: 'CompileQuery',
+    declaration: 'export interface CompileQuery {\n    readonly resident: ResidentId;\n    readonly text: string;\n    readonly entities?: readonly string[];\n    readonly limit: number;\n    readonly minTrust?: Trust;\n    readonly recordUse?: boolean;\n}',
+  },
+  {
     name: 'CompositionRowEnablement',
     declaration: 'export type CompositionRowEnablement = boolean | \'conditional\';',
   },
@@ -14194,6 +14251,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'EpisodeCommitment',
     declaration: 'export interface EpisodeCommitment {\n    readonly to: string;\n    readonly what: string;\n    readonly due?: Date;\n}',
+  },
+  {
+    name: 'EpisodeId',
+    declaration: 'export type EpisodeId = Branded<\'EpisodeId\'>;',
   },
   {
     name: 'EpochHeader',
@@ -15296,8 +15357,8 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface MaimaiNativeConnection {\n    account: string;\n}',
   },
   {
-    name: 'MaintenanceRequest',
-    declaration: 'export interface MaintenanceRequest {\n    readonly owner: Context;\n    readonly model: AgentOptions;\n    readonly signal: AbortSignal;\n    readonly setup: (ctx: Context, agent: Agent) => void;\n}',
+    name: 'MaintenanceReport',
+    declaration: 'export interface MaintenanceReport {\n    readonly resident: ResidentId;\n    readonly consolidation: ConsolidationReport;\n    readonly notes?: NotesReceipt;\n}',
   },
   {
     name: 'ManagedSessionNamespace',
@@ -15504,6 +15565,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type MemoryActor = {\n    readonly kind: \'human\';\n    readonly principal: string;\n} | {\n    readonly kind: \'agent\';\n    readonly resident: ResidentId;\n} | {\n    readonly kind: \'system\';\n    readonly job: MemorySystemJob;\n};',
   },
   {
+    name: 'MemoryBundle',
+    declaration: 'export interface MemoryBundle {\n    readonly facts: readonly MemoryItem[];\n    readonly episodes: readonly MemoryEpisodeItem[];\n    readonly contradictions: readonly MemoryContradiction[];\n    readonly trustFloor: Trust;\n    readonly tokens: number;\n    readonly omitted: number;\n}',
+  },
+  {
     name: 'MemoryConfirmation',
     declaration: 'export interface MemoryConfirmation {\n    readonly residentId: ResidentId;\n    readonly fact: ConfirmableFactId;\n    readonly principal: PrincipalId;\n    readonly itemId: InboxItemId;\n    readonly at: Date;\n}',
   },
@@ -15516,8 +15581,16 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface MemoryConfirmationRequest {\n    readonly residentId: ResidentId;\n    readonly fact: ConfirmableFactId;\n    readonly statement: string;\n    readonly session: SessionId;\n}',
   },
   {
+    name: 'MemoryContradiction',
+    declaration: 'export interface MemoryContradiction {\n    readonly entity: string;\n    readonly predicate: string;\n    readonly preferred: FactId;\n    readonly facts: readonly [\n        FactId,\n        FactId,\n        ...FactId[]\n    ];\n}',
+  },
+  {
     name: 'MemoryEpisode',
-    declaration: 'export interface MemoryEpisode {\n    readonly resident: ResidentId;\n    readonly session: SessionId;\n    readonly fromSeq: number;\n    readonly toSeq: number;\n    readonly summary: string;\n    readonly commitments: readonly EpisodeCommitment[];\n}',
+    declaration: 'export interface MemoryEpisode {\n    readonly resident: ResidentId;\n    readonly session: SessionId;\n    readonly fromSeq: number;\n    readonly toSeq: number;\n    readonly summary: string;\n    readonly commitments: readonly EpisodeCommitment[];\n    readonly trust?: Trust;\n}',
+  },
+  {
+    name: 'MemoryEpisodeItem',
+    declaration: 'export interface MemoryEpisodeItem {\n    readonly id: EpisodeId;\n    readonly session: SessionId;\n    readonly fromSeq: number;\n    readonly toSeq: number;\n    readonly summary: string;\n    readonly trust: Trust;\n    readonly recordedAt: Date;\n    readonly score: number;\n    readonly untrustedMarker: boolean;\n}',
   },
   {
     name: 'MemoryExtraction',
@@ -15536,12 +15609,20 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface MemoryItem extends MemoryFact {\n    readonly score: number;\n    readonly untrustedMarker: boolean;\n}',
   },
   {
+    name: 'MemoryNotes',
+    declaration: 'export interface MemoryNotes {\n    readonly id: NotesSnapshotId;\n    readonly resident: ResidentId;\n    readonly content: string;\n    readonly takenAt: Date;\n    readonly trust: Trust;\n}',
+  },
+  {
     name: 'MemoryPage',
     declaration: 'export interface MemoryPage<T> {\n    readonly items: readonly T[];\n    readonly next?: FactId;\n}',
   },
   {
     name: 'MemoryPageRequest',
     declaration: 'export interface MemoryPageRequest {\n    readonly limit: number;\n    readonly after?: FactId;\n}',
+  },
+  {
+    name: 'MemoryProcedure',
+    declaration: 'export interface MemoryProcedure {\n    readonly id: ProcedureId;\n    readonly resident: ResidentId;\n    readonly name: string;\n    readonly skill: string;\n    readonly description: string;\n    readonly source: MemorySource;\n    readonly trust: Trust;\n    readonly successes: number;\n    readonly failures: number;\n    readonly lastOutcomeAt?: Date;\n    readonly recordedAt: Date;\n}',
   },
   {
     name: 'MemorySource',
@@ -15814,6 +15895,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'NewSystemAlert',
     declaration: 'export interface NewSystemAlert {\n    readonly source: string;\n    readonly incidentId: string;\n    readonly to: readonly PrincipalId[];\n    readonly title: string;\n    readonly body: string;\n    readonly basis?: InboxBasis | undefined;\n    readonly section?: string | undefined;\n    readonly actions?: readonly InboxAction[] | undefined;\n}',
+  },
+  {
+    name: 'NotesReceipt',
+    declaration: 'export interface NotesReceipt {\n    readonly id: NotesSnapshotId;\n    readonly changed: boolean;\n}',
+  },
+  {
+    name: 'NotesSnapshotId',
+    declaration: 'export type NotesSnapshotId = Branded<\'NotesSnapshotId\'>;',
+  },
+  {
+    name: 'NotesWrite',
+    declaration: 'export interface NotesWrite {\n    readonly resident: ResidentId;\n    readonly content: string;\n    readonly takenAt: Date;\n    readonly trust: Exclude<Trust, \'verified\'>;\n}',
   },
   {
     name: 'NotFutureError',
@@ -16246,6 +16339,22 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ProbeResult',
     declaration: 'export interface ProbeResult {\n    readonly available: boolean;\n    readonly isolation: EnvironmentIsolation;\n    readonly runtime?: string | undefined;\n    readonly reason?: string | undefined;\n}',
+  },
+  {
+    name: 'ProcedureId',
+    declaration: 'export type ProcedureId = Branded<\'ProcedureId\'>;',
+  },
+  {
+    name: 'ProcedureOutcome',
+    declaration: 'export type ProcedureOutcome = \'success\' | \'failure\';',
+  },
+  {
+    name: 'ProcedureQuery',
+    declaration: 'export interface ProcedureQuery {\n    readonly limit: number;\n    readonly skill?: string;\n}',
+  },
+  {
+    name: 'ProcedureWrite',
+    declaration: 'export interface ProcedureWrite {\n    readonly resident: ResidentId;\n    readonly name: string;\n    readonly skill: string;\n    readonly description: string;\n    readonly source: MemorySource;\n    readonly trust: Trust;\n}',
   },
   {
     name: 'ProductEvent',

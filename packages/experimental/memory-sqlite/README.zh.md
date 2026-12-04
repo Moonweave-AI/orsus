@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-`memory-sqlite` 用 Harness home 下的一个 SQLite 文件提供 `ctx.memory`。它存储每个 resident 的事实（带有效区间与记录时间）、事实提及的实体以及 episode 摘要；用 FTS5 文本检索、可选的向量相似度与时近性进行召回；并在每晚合并重复事实、衰减未使用的事实。失效的事实仍保留在文件中，因此它退出当前召回，却仍可在更早的任意时刻读取。
+`memory-sqlite` 用 Harness home 下的一个 SQLite 文件提供 `ctx.memory`。它存储每个 resident 的事实（带有效区间与记录时间）、事实提及的实体以及 episode 摘要；用 FTS5 文本检索、可选的向量相似度与时近性进行召回；在 token 预算内编译由事实、episode 与矛盾构成的召回 bundle；并在空闲时段的维护中合并重复事实、衰减未使用的事实，除非有调度方调用 `maintain`，否则每晚执行。失效的事实仍保留在文件中，因此它退出当前召回，却仍可在更早的任意时刻读取。
 
 ## 目录
 
@@ -44,8 +44,11 @@ kind: "package-reference"
 | `path` | `memory/memory.sqlite` | 相对于 Harness home；绝对路径按原样使用；`:memory:` 把数据保存在进程内 |
 | `journalMode` | `wal` | `wal`、`delete`、`truncate` 或 `persist`；后三者适用于没有共享内存的文件系统 |
 | `untrustedRecallWeight` | `0.3` | 应用于 `untrusted` 事实分数的 [0, 1] 因子 |
+| `consolidationMode` | `nightly` | `nightly` 运行 cron 任务；`external` 不启动任务，把整合交给 `maintain` 的调用方 |
 | `consolidationCron` | `0 3 * * *` | 对每个 resident 执行夜间整合的五字段 cron 规则 |
 | `consolidationTimeZone` | `UTC` | 规则求值所用的 IANA 时区 |
+| `charsPerToken` | `4` | `compile` 按预算衡量陈述与摘要时每个估算 token 对应的字符数 |
+| `maxNotesChars` | `65536` | 笔记快照的最大长度（UTF-16 码元）；更长的文本以 `MEMORY_INVALID_REQUEST` 失败 |
 | `candidateLimit` | `200` | 一次召回中文本索引与向量索引各自贡献的候选数 |
 | `recencyHalfLifeDays` | `30` | 召回混合分中时近性项减半所需的年龄 |
 | `aliasSimilarity` | `0.85` | 名称规范化后的最低相似度，同时要求两条不同且仅归属于单个候选实体的陈述 |
@@ -64,6 +67,8 @@ embedder 与替代时钟是构造函数选项而不是配置：子类把 `{ embe
 
 事实自 `valid_from`（含）起成立，至 `invalid_at`（不含）止。`created_at` 记录该行的写入时间。`invalidate` 设置 `invalid_at`、`invalidated_by` 与 `invalid_reason`，从不删除记录，因此以更早的 `asOf` 调用 `recall` 会返回后来被失效的事实，而在 `invalid_at` 当时或之后调用则不会。携带 `supersedes` 的写入会在同一事务中于新的 `validFrom` 使被指明的事实失效；若失败，则不存储任何事实。被指明的事实必须与新事实至少共享一个实体（比较时忽略大小写与首尾空白，不计别名）；否则写入以 `MEMORY_SQLITE_SUPERSEDES_UNRELATED` 失败，并在 `fact` 中指明该事实，且不改变任何内容。共享的[失败 code](../memory/README.zh.md) 同样适用，且每个都使文件保持不变。
 
+带 `entity` 与 `predicate` 的写入还会在其事务内应用按可信度排序的矛盾规则：同一关系下陈述不同的当前较旧事实，在新事实可信度不低于它们时于新的 `validFrom` 结束，操作者为 `system:supersession`，原因为 `contradicted by <id>`。已存在的、更新且可信度不低于新写入的事实，会在其起点处结束一条回溯写入。较新但可信度更低的事实会使两者都保持有效。
+
 ### 召回
 
 候选来自语句上的 FTS5 索引、提及查询实体的事实，以及（启用向量索引时）最近的向量。实体在去除首尾空白并转为小写后精确匹配，也通过 `setEntityAliases` 设置的别名匹配。每个候选的得分为
@@ -72,15 +77,21 @@ embedder 与替代时钟是构造函数选项而不是配置：子类把 `{ embe
 
 再乘以该事实的衰减权重；`text` 是 FTS5 排名除以本次查询的最佳排名，`vector` 是下限为 0 的余弦相似度，`recency` 按 `asOf` 时的年龄每 `recencyHalfLifeDays` 减半。因此精确的实体匹配排在所有仅文本匹配之前。随后共享函数应用 `untrustedRecallWeight`、可信度过滤、`asOf` 可见性规则与排序。召回会把返回的事实标记为已使用，从而推迟它们的衰减。
 
+`compile(query, { asOf?, tokenBudget })` 按上述方式对事实排名但不标记使用，随后对该 resident 在 `asOf` 当时或之前记录的 episode 摘要排名：FTS5 排名除以最佳排名，`untrusted` 的 episode 再乘以 `untrustedRecallWeight`。对每个带元数据的候选事实，它读取同一规范化关系下的所有当前事实，把具有两条及以上不同陈述的报告为矛盾，并用共享的 `packBundle` 把事实、再把 episode 装入预算。启用 `recordUse` 时只标记放得进预算的事实。
+
 文本索引使用 `trigram` 分词器。三个及以上字符的词按子串匹配；含 CJK 字符的文本按每个三字符窗口检索；不足三个字符的词不会进入文本索引。
 
 ### 整合
 
-`consolidate(resident, window)` 在单个事务中提交别名发现、结构化冲突失效、重复折叠和衰减。相似实体名称仅在达到 `aliasSimilarity` 且共享至少两条不同的当前陈述时成为别名，每条陈述必须仅归属于一个候选实体；同时提及两个名称的陈述不能作为身份相同的证据；现有别名和原始实体名称保留。事实同时具备 `entity` 与 `predicate` 元数据，且规范化主体与谓词相同、语句不同时构成冲突：较新的 `validFrom` 优先，其次优先更高可信等级；时间与可信等级均相同的冲突保持未解决，且 `untrusted` 的胜出事实从不使冲突的更可信事实失效，二者都保持当前有效以待人工审阅。未来事实不参与冲突证据。提取提供的 `supersedes` 仍在写入时原子应用。可信等级、规范化语句与实体集合相同的当前重复事实，只要有成员在时间窗内创建就会折叠，并保留最早生效的事实。未使用事实默认在 60 天后衰减，受 `decayFloor` 限制。
+`consolidate(resident, window)` 在单个事务中提交别名发现、结构化冲突失效、重复折叠和衰减。相似实体名称仅在达到 `aliasSimilarity` 且共享至少两条不同的当前陈述时成为别名，每条陈述必须仅归属于一个候选实体；同时提及两个名称的陈述不能作为身份相同的证据；现有别名和原始实体名称保留。写入时规则无法关联的、同时具备 `entity` 与 `predicate` 元数据的事实（例如实体后来才成为别名的事实），在规范化主体与谓词相同、语句不同时构成冲突：较新的 `validFrom` 优先，其次优先更高可信等级；时间与可信等级均相同的冲突保持未解决，且胜出事实从不使更可信的事实失效，二者都保持当前有效，由 `compile` 报告。未来事实不参与冲突证据。提取提供的 `supersedes` 仍在写入时原子应用。可信等级、规范化语句与实体集合相同的当前重复事实，只要有成员在时间窗内创建就会折叠，并保留最早生效的事实。未使用事实默认在 60 天后衰减，受 `decayFloor` 限制。
 
 可选的 `consolidationSummary` 启用记录日志且不能调用工具的维护回合，明确配置 `provider`、`model`、`maxOutputTokens`（默认 512）、`maxInputChars`（24000）和 `maxFacts`（200）。它读取当前事实但不标记为已召回，清除先前维护上下文，并在完整回合刷新持久存储后保存不超过 200 词的非空摘要供 resident 身份使用。无效、中断或失败输出保留原摘要；SQL 整合仍已提交。运行整合时必须具备 resident 维护和 Session 服务；加载时需要 jobs、Session 持久化及 LLM 服务。
 
-每次 `consolidationCron` 触发时，若 `ctx.jobs` 可用，提供者为每个未归档的已注册 resident（未组合注册表时为每个拥有事实的 resident）注册一个无归属且可取消的 `memory-consolidation` 作业。没有 jobs 时，为兼容现有组合直接执行不调用模型的整合；摘要模式必须具备 jobs。失败按 resident 记录，其他 resident 继续执行。释放时先取消并等待工作结束，再关闭 SQLite。每个时间窗从本进程上一次整合开始（重启后为纪元起点）。
+`maintain({ resident, at, notes? })` 在给出 notes 时先生成快照，再从该 resident 已存储的窗口终点（首次维护前为纪元起点）整合到 `at`，并移动窗口终点；失败的维护不移动它，因此下一次维护会重试同一窗口，不晚于窗口终点的 `at` 以 `MEMORY_INVALID_REQUEST` 失败。何时运行由心跳 `maintain` 议程类等调度方决定。设为 `consolidationMode: external` 时提供者不启动任务。
+
+`snapshotNotes` 把笔记文件文本连同时刻与可信等级存入 `notes_snapshots`，最新快照内容与可信等级都相同时不新增行；`latestNotes` 读取某时刻当前的快照。`recordProcedure`、`recordProcedureOutcome` 与 `listProcedures` 维护每个 resident 的 procedure，把名称链接到已学会的技能，并记录成功与失败次数。
+
+在 `nightly` 模式下，每次 `consolidationCron` 触发时，若 `ctx.jobs` 可用，提供者为每个未归档的已注册 resident（未组合注册表时为每个拥有事实的 resident）注册一个无归属且可取消的 `memory-consolidation` 作业。没有 jobs 时，为兼容现有组合直接执行不调用模型的整合；摘要模式必须具备 jobs。失败按 resident 记录，其他 resident 继续执行。释放时先取消并等待工作结束，再关闭 SQLite。每次整合都是一次 `maintain` 调用，从该 resident 已存储的窗口终点开始。
 
 ### 向量索引
 
@@ -103,12 +114,13 @@ embedder 与替代时钟是构造函数选项而不是配置：子类把 `{ embe
 | 表 | 内容 |
 |---|---|
 | `meta`、`schema_migrations` | 已存储的 schema 版本，以及每个已应用步骤的一行记录 |
-| `facts` | `id`、`resident`、`statement`、`valid_from`、`invalid_at`、`source_session`、`source_seq`、`trust`、`created_at`、`invalidated_by`、`invalid_reason`、可空的 `entity` 和 `predicate` 元数据，以及用于衰减的 `recall_weight` 与 `last_used_at` |
+| `facts` | `id`、`resident`、`statement`、`valid_from`、`invalid_at`、`source_session`、`source_seq`、`trust`、`created_at`、`invalidated_by`、`invalid_reason`、可空的 `entity` 和 `predicate` 元数据，以及用于衰减的 `recall_weight` 与 `last_used_at`，并自 schema 版本 4 起增加规范化关系键 `conflict_key`（迁移会为已有行填充） |
 | `fact_entities` | 事实的每个实体一行，按顺序保存，含原文与匹配键 |
 | `entities` | 每个 resident 与实体键一行，别名列表为 JSON |
-| `episodes` | resident、Session 区间、摘要、`created_at`，以及 JSON 形式的承诺 |
+| `episodes` | resident、Session 区间、摘要、`created_at`、JSON 形式的承诺，以及自 schema 版本 4 起的 `trust`（已有行读作 `internal`） |
 | `facts_fts`、`episodes_fts` | 语句与 episode 摘要上的 FTS5 `trigram` 索引 |
 | `fact_vectors` | 按事实与模型路由存储的单位 float32 向量；仅在配置 `embedding` 时创建 |
+| `notes_snapshots`、`procedures`、`maintenance_cursor` | Schema 版本 4：按 resident 与时刻保存的笔记快照、带成功统计的 procedure，以及每个 resident 的维护窗口终点 |
 | `extraction_receipts` | Schema 版本 2 为每个提取标识增加输入摘要和已提交事实标识。回执、片段、事实与替换一起提交。 提取替换要求事实归属同一常驻 Agent，且目标记录的可信等级不高于候选事实。 |
 
 时间为 epoch 毫秒。`facts` 中的记录从不删除，语句从不改写；CHECK 约束保证 `invalid_at` 不早于 `valid_from`。
@@ -158,10 +170,14 @@ embedder 与替代时钟是构造函数选项而不是配置：子类把 `{ embe
 
 - **没有嵌入服务**——harness 没有 embeddings API，因此 `cordis.yml` 行中的 `embedding` 在加载时失败，除非代码通过构造函数提供 `MemoryEmbedder`；仅凭组合文件无法启用向量索引。
 - **向量检索是扫描**——召回在进程内把查询与该 resident 的每个当前向量比较，没有近似索引；在启用 `embedding` 之前写入的事实没有向量，也不会回填。
-- **episode 无法读回**——`recordEpisode` 存储并索引摘要，但 `ctx.memory` 没有 episode 查询。
+- **episode 只能通过 `compile` 读取**——`ctx.memory` 没有列出 episode 或按 id 返回 episode 的查询。
+- **空闲调度与污染标记尚未接通**——目前没有心跳调用 `maintain`，因此 `consolidationMode: external` 要等心跳调度方；在污染服务出现之前，bundle 的 `trustFloor` 通过现有的工具级标记作用于回合。
+- **笔记文件由别处读取**——`snapshotNotes` 接收文本；从 agent 环境读取 `/home/agent/NOTES.md` 属于 `maintain` 的调用方。
+- **尚无检索基准**——LongMemEval-S 基线需要付费模型调用，等待模型开销上限确定。
 - **记录时间只保留给事实**——`created_at` 记录事实的写入时间；失效发生的时间不被存储，查询只选取有效时间。
 - **短词进不了文本索引**——`trigram` 分词器至少需要三个字符，因此两个字符的词只能通过实体匹配找到事实，而词的任意子串都会匹配。
 - **每个文件一个 Host**——SQLite 锁使写入者串行，但持有写锁的另一个进程会使调用立即失败，而不是等待。
+- **写入时的矛盾规则不考虑别名**——只有整合会通过别名关联实体。
 - **取代不考虑别名**——`supersedes` 指明的事实必须与新事实共享一个实体名；通过 `setEntityAliases` 设置的别名不算共享。
 
 -----

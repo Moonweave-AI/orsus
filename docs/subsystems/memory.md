@@ -2,7 +2,7 @@
 
 English | [中文](memory.zh.md)
 
-The experimental memory Service Definition stores what a resident knows as valid-time facts and episode summaries. This page records the shared types and semantics from [`packages/experimental/memory/src/types.ts`](../../packages/experimental/memory/src/types.ts) and [`semantics.ts`](../../packages/experimental/memory/src/semantics.ts); the [Resident agents Agent Note](../../.agents/notes/proposed/architecture/2026-11-08-resident-agents-and-duty-admission.md) owns the decisions. `ctx.memory` is an abstract service: providers store and index, and consumers recall and write.
+The experimental memory Service Definition stores what a resident knows as valid-time facts and episode summaries. This page records the shared types and semantics from [`packages/experimental/memory/src/types.ts`](../../packages/experimental/memory/src/types.ts) and [`semantics.ts`](../../packages/experimental/memory/src/semantics.ts), and [`compile.ts`](../../packages/experimental/memory/src/compile.ts); the [Resident agents Agent Note](../../.agents/notes/proposed/architecture/2026-11-08-resident-agents-and-duty-admission.md) owns the decisions. `ctx.memory` is an abstract service: providers store and index, and consumers recall and write.
 
 ## Identities
 
@@ -25,7 +25,7 @@ A fact holds from `validFrom` inclusive until `invalidAt` exclusive. Every fact 
 type Trust = 'verified' | 'internal' | 'untrusted'
 ```
 
-`recall` multiplies the score of an `untrusted` fact by the provider's configured weight and sets `untrustedMarker`. `minTrust` admits facts at that level or more trusted; omitted, it admits every level. The `memory_remember` tool stores a fact at the least trusted of the turn's admitted inputs and the tool results the call cites, never above `internal`; a recalled `untrusted` fact marks the turn untrusted, which caps its autonomy at L1. `verified` is reached only through `confirmFact`, which replaces a current fact with a `verified` copy after a human approved it.
+`recall` multiplies the score of an `untrusted` fact by the provider's configured weight and sets `untrustedMarker`. `minTrust` admits facts at that level or more trusted; omitted, it admits every level. The `memory_remember` tool stores a fact at the least trusted of the turn's admitted inputs and the tool results the call cites, never above `internal`; a `memory_recall` bundle whose `trustFloor` is `untrusted` marks the turn untrusted, which caps its autonomy at L1. `verified` is reached only through `confirmFact`, which replaces a current fact with a `verified` copy after a human approved it.
 
 ```ts type-equiv
 /** The Session event a fact was derived from; every memory write names one. */
@@ -200,6 +200,11 @@ interface MemoryEpisode {
   readonly toSeq: number
   readonly summary: string
   readonly commitments: readonly EpisodeCommitment[]
+  /**
+   * Trust of the content the summary was derived from. Omitted means `internal`: the resident's own work turns.
+   * A provider stores the level and weights `untrusted` episodes like `untrusted` facts at compile.
+   */
+  readonly trust?: Trust
 }
 ```
 
@@ -231,6 +236,38 @@ interface ConsolidationReport {
 
 An extraction joins one episode, its facts, and an extraction id. A supporting provider commits the batch atomically and returns the fact ids. The same id and input return the same receipt. Reusing an id with different input fails.
 
+## Compiled recall
+
+`compile(query, { asOf?, tokenBudget })` replaces a ranked list with one bundle: the facts and episode summaries that fit a token budget, the contradictions among the returned facts, and the least trusted level present.
+
+| Bundle field | Meaning |
+|---|---|
+| `facts` | `MemoryItem` values in rank order. Every member of a returned contradiction is among them, with score `0` when it was not itself a match. |
+| `episodes` | Episode summaries recorded at or before `asOf`, ranked by text match, `untrusted` ones weighted like `untrusted` facts. |
+| `contradictions` | `MemoryContradiction` values: `entity`, `predicate`, the `preferred` fact id, and the ids of all members. |
+| `trustFloor` | The least trusted level among the returned facts and episodes; `verified` for an empty bundle. A consumer that taints a turn by recalled trust reads this field. |
+| `tokens`, `omitted` | Estimated tokens used, and the number of facts, contradictions, and episodes dropped because they did not fit. |
+
+`resolveCompile` applies the recall defaults and rejects a `tokenBudget` that is not a positive safe integer. A token estimate is `ceil(length / charsPerToken)` of each statement or summary; the provider configures `charsPerToken`. `packBundle` places facts first, each contradiction as one unit with all members, then episodes. A unit that does not fit is dropped whole and later, smaller units are still tried, so `tokens` never exceeds the budget. A fact is never returned without the rest of its contradiction.
+
+`CompileQuery` carries `resident`, `text`, optional `entities`, a candidate `limit` applied to facts and episodes separately, `minTrust`, and `recordUse`; `CompileOptions` carries `asOf` and `tokenBudget`. `MemoryBundle`, `MemoryContradiction`, and `MemoryEpisodeItem` are the result types in [`types.ts`](../../packages/experimental/memory/src/types.ts).
+
+## Contradictions
+
+A fact with both `entity` and `predicate` states one single-valued relationship; the two are compared after Unicode normalization, whitespace collapse, and case folding. A write that states something else about a relationship closes the current older facts of that relationship at its own `validFrom` only when its trust is at least as high as theirs, with the system actor `supersession`. A newer, at-least-as-trusted fact that already exists ends a backdated write where it begins. When the new fact is less trusted, both facts stay current and `compile` reports the conflict.
+
+`preferred` is the most trusted member, then the one valid from the latest instant, then the smaller `FactId`. Consolidation resolves the remaining conflicts, such as those revealed by entity aliases, by the same trust rule. Facts without both fields never conflict, and facts that repeat a statement are duplicates, not contradictions.
+
+## Procedures and notes
+
+`recordProcedure` links a per-resident unique `name` to a learned skill by the skill's `skill` name and stores no skill body. `recordProcedureOutcome` counts a `success` or `failure` with the time it ended, and `listProcedures` returns procedures with their statistics, most recently used first. A `MemoryProcedure` carries its source event and trust like a fact.
+
+`snapshotNotes` stores the text of the agent's notes file (`/home/agent/NOTES.md`) with the instant it was read and a trust level. A snapshot with the same content and trust as the resident's latest adds no row. `latestNotes(resident, asOf)` returns the snapshot taken at or before `asOf`. Notes and procedures are read through these methods, not through `compile`.
+
+## Maintenance
+
+`maintain({ resident, at, notes? })` is one idle-time pass: it snapshots the notes when given, then consolidates every fact and episode created since the resident's previous pass and up to `at`. The provider keeps each resident's window end, so a failed pass is retried over the same window. A scheduler such as the heartbeat `maintain` agenda class calls it within its idle budget. A provider may also run its own nightly job; it is the fallback when no scheduler calls `maintain`.
+
 ## Failures
 
 `MemoryError` carries a stable `code` and, when a fact is addressed, `fact`. Every code leaves stored facts unchanged.
@@ -242,6 +279,7 @@ An extraction joins one episode, its facts, and an extraction id. A supporting p
 | `MEMORY_FACT_NOT_FOUND` | A fact id, including `supersedes` or `after`, is unknown |
 | `MEMORY_FACT_ALREADY_INVALID` | The fact already has an `invalidAt` |
 | `MEMORY_FORBIDDEN` | The actor may not change the fact |
+| `MEMORY_PROCEDURE_NOT_FOUND` | A procedure id is unknown or belongs to another resident |
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
@@ -267,6 +305,9 @@ Implementations must honor these semantics:
 - invalidate never deletes. It rejects with a MemoryError and changes nothing when the fact is unknown, already invalidated, addressed by an agent of another resident, or `at` precedes its `validFrom`.
 - correctFact withdraws a currently valid fact of the addressed resident, rejecting missing, foreign, and inactive facts uniformly.
 - listCurrent lists facts that hold now in the order of compareListedFacts.
+- remember closes a current fact of the same `entity` and `predicate` that states something else, at the new fact's `validFrom`, only when the new fact is at least as trusted. Otherwise both stay current and compile reports the conflict.
+
+The service holds four kinds of memory: facts (remember, recall), episodes (recordEpisode), procedures (recordProcedure), and notes (snapshotNotes). compile reads facts and episodes; procedures and notes have their own reads.
 
 ```ts cordis-catalog
 /**
@@ -276,6 +317,17 @@ Implementations must honor these semantics:
  * @throws {MemoryError} `MEMORY_INVALID_REQUEST` for a non-positive `limit` or an invalid `asOf`.
  */
 abstract recall(query: RecallQuery): Promise<readonly MemoryItem[]>
+
+/**
+ * Compile what the resident knows about a query at one instant into a bundle within a token budget.
+ * @param query - resident, text, optional entities, candidate limit, and minimum trust.
+ * @param options - the instant to evaluate at (default: now) and the token budget.
+ * @returns facts and episodes that fit the budget, the contradictions among the returned facts, and the least
+ * trusted level present. Every member of a returned contradiction is among the facts.
+ * @throws {MemoryError} `MEMORY_INVALID_REQUEST` for a non-positive `limit` or `tokenBudget`, an invalid `asOf`, or a
+ * provider without compiled recall.
+ */
+compile(query: CompileQuery, options: CompileOptions): Promise<MemoryBundle>
 
 /**
  * Store one fact.
@@ -369,6 +421,64 @@ abstract recordEpisode(episode: MemoryEpisode): Promise<void>
  * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the provider cannot commit extractions or the key conflicts.
  */
 commitExtraction(extraction: MemoryExtraction): Promise<MemoryExtractionReceipt>
+
+/**
+ * Store the agent's notes file as it stands. A snapshot identical to the resident's latest one adds no row.
+ * @param notes - the resident, complete file text, and the instant it was read.
+ * @returns the snapshot id and whether a row was added.
+ * @throws {MemoryError} `MEMORY_INVALID_REQUEST` for an invalid date, text over the provider's limit, or a provider
+ * without notes.
+ */
+snapshotNotes(notes: NotesWrite): Promise<NotesReceipt>
+
+/**
+ * Read the notes snapshot that was current at an instant.
+ * @param resident - whose notes.
+ * @param asOf - instant to evaluate; the snapshot with the latest `takenAt` not after it.
+ * @returns the snapshot, or undefined when none was taken by then.
+ * @throws {MemoryError} `MEMORY_INVALID_REQUEST` for an invalid date or a provider without notes.
+ */
+latestNotes(resident: ResidentId, asOf: Date): Promise<MemoryNotes | undefined>
+
+/**
+ * Remember that a learned skill handles a situation.
+ * @param write - resident, unique name, skill link, and origin.
+ * @returns the id of the stored procedure.
+ * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the resident already has a procedure of that name or the
+ * provider has no procedures.
+ */
+recordProcedure(write: ProcedureWrite): Promise<ProcedureId>
+
+/**
+ * Count one use of a procedure's skill.
+ * @param resident - resident that owns the procedure.
+ * @param procedure - the procedure used.
+ * @param outcome - whether the skill did its job.
+ * @param at - when the use ended.
+ * @returns after the count is durable.
+ * @throws {MemoryError} `MEMORY_PROCEDURE_NOT_FOUND` when the procedure is unknown or another resident's;
+ * `MEMORY_INVALID_REQUEST` for an invalid date or a provider without procedures.
+ */
+recordProcedureOutcome(resident: ResidentId, procedure: ProcedureId, outcome: ProcedureOutcome, at: Date): Promise<void>
+
+/**
+ * List a resident's procedures, most recently used first, then most recently recorded.
+ * @param resident - whose procedures.
+ * @param query - size and optional skill filter.
+ * @returns at most `limit` procedures.
+ * @throws {MemoryError} `MEMORY_INVALID_REQUEST` for a non-positive `limit` or a provider without procedures.
+ */
+listProcedures(resident: ResidentId, query: ProcedureQuery): Promise<readonly MemoryProcedure[]>
+
+/**
+ * Run one idle-time pass: snapshot the notes when given, then consolidate everything since the resident's previous
+ * pass. A scheduler such as a heartbeat calls this; the provider's own nightly job is the fallback when none does.
+ * @param request - resident, window end, and optional notes.
+ * @returns the consolidation report and the notes receipt.
+ * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when `at` does not follow the previous pass or the provider has no
+ * maintenance pass.
+ */
+maintain(request: MaintenanceRequest): Promise<MaintenanceReport>
 ```
 
 Types: [ResidentId](resident.md)

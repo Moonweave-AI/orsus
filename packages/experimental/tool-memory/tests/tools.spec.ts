@@ -152,7 +152,12 @@ describe('memory_recall', () => {
     expect(recallValue(result)).toEqual({
       limit: 5,
       count: 2,
-      items: [
+      trustFloor: 'untrusted',
+      tokens: 20,
+      omitted: 0,
+      episodes: [],
+      contradictions: [],
+      facts: [
         {
           id: 'fact-1', statement: 'staging deploys happen on tuesday', entities: ['staging'],
           validFrom: at(1).toISOString(), source: { session: 'older', seq: 4 }, trust: 'verified', untrusted: false, score: 2,
@@ -177,9 +182,9 @@ describe('memory_recall', () => {
       ? undefined
       : { pluginPermissions: { '@moonweaveai/dsh-experimental-tool-memory': permission } }
     fixture.ctx.provide('residents', { get: () => ({ charter: { capabilities } }) } as never)
-    const recall = vi.spyOn(fixture.memory, 'recall')
+    const compile = vi.spyOn(fixture.memory, 'compile')
     await call(fixture.ctx, fixture.agent, 'memory_recall', { query: 'staging' })
-    expect(recall).toHaveBeenCalledWith(expect.objectContaining({ recordUse: recorded }))
+    expect(compile).toHaveBeenCalledWith(expect.objectContaining({ recordUse: recorded }), expect.anything())
   })
 
   it('excludes withdrawn facts and shows a scheduled withdrawal', async () => {
@@ -192,8 +197,34 @@ describe('memory_recall', () => {
     const result = await call(fixture.ctx, fixture.agent, 'memory_recall', { query: 'owner' })
     const value = recallValue(result)
     expect(value.limit).toBe(8)
-    expect(value.items.map(item => item.id)).toEqual([soon])
-    expect(value.items[0]?.invalidAt).toBe(at(30).toISOString())
+    expect(value.facts.map(item => item.id)).toEqual([soon])
+    expect(value.facts[0]?.invalidAt).toBe(at(30).toISOString())
+  })
+
+  it('recalls as of an earlier instant and returns episodes within the token budget', async () => {
+    const fixture = await setup()
+    const source = { session: SessionId('older'), seq: 1 }
+    const old = await fixture.memory.remember({ resident: alice, statement: 'owner is dana', entities: [], validFrom: at(1), source, trust: 'internal' })
+    await fixture.memory.invalidate(old, at(5), 'replaced', { kind: 'human', principal: 'owner' })
+    await fixture.memory.remember({ resident: alice, statement: 'owner is erin', entities: [], validFrom: at(5), source, trust: 'internal' })
+    await fixture.memory.recordEpisode({ resident: alice, session: SessionId('older'), fromSeq: 1, toSeq: 2, summary: 'owner handover discussed', commitments: [] })
+    const past = recallValue(await call(fixture.ctx, fixture.agent, 'memory_recall', { query: 'owner', asOf: at(3).toISOString() }))
+    expect(past.facts.map(item => item.id)).toEqual([old])
+    const tight = recallValue(await call(fixture.ctx, fixture.agent, 'memory_recall', { query: 'owner', tokenBudget: 4 }))
+    expect(tight).toMatchObject({ count: 1, omitted: 1, tokens: 4 })
+    const wide = recallValue(await call(fixture.ctx, fixture.agent, 'memory_recall', { query: 'owner', tokenBudget: 100 }))
+    expect(wide.episodes.map(item => item.summary)).toEqual(['owner handover discussed'])
+  })
+
+  it('reports contradictions with every member among the facts and marks the turn untrusted for an untrusted member', async () => {
+    const fixture = await setup()
+    const source = { session: SessionId('older'), seq: 1 }
+    const verified = await fixture.memory.remember({ resident: alice, statement: 'payout account is 1', entities: [], entity: 'acme', predicate: 'payout', validFrom: at(1), source, trust: 'verified' })
+    const page = await fixture.memory.remember({ resident: alice, statement: 'payout account is 2', entities: [], entity: 'acme', predicate: 'payout', validFrom: at(2), source, trust: 'untrusted' })
+    const value = recallValue(await call(fixture.ctx, fixture.agent, 'memory_recall', { query: 'payout account' }))
+    expect(value.contradictions).toEqual([{ entity: 'acme', predicate: 'payout', preferred: verified, facts: [verified, page] }])
+    expect(value.facts.map(item => item.id).sort()).toEqual([verified, page].sort())
+    expect(value.trustFloor).toBe('untrusted')
   })
 
   it('does not return another resident\'s facts', async () => {
@@ -210,6 +241,9 @@ describe('memory_recall', () => {
     [{ query: '  ' }, 'query must not be empty'],
     [{ query: 'x', limit: 0 }, 'limit must be between 1 and 25, got 0'],
     [{ query: 'x', limit: 26 }, 'limit must be between 1 and 25, got 26'],
+    [{ query: 'x', tokenBudget: 0 }, 'tokenBudget must be between 1 and 8000, got 0'],
+    [{ query: 'x', tokenBudget: 8001 }, 'tokenBudget must be between 1 and 8000, got 8001'],
+    [{ query: 'x', asOf: 'last tuesday' }, 'asOf must be an ISO 8601 date or date-time'],
   ])('rejects invalid arguments %#', async (args, message) => {
     const fixture = await setup()
     const result = await call(fixture.ctx, fixture.agent, 'memory_recall', args)

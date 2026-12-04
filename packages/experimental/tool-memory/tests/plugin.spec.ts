@@ -8,11 +8,15 @@ import { setup, teardown } from './harness.ts'
 afterEach(teardown)
 
 const NAMES = ['memory_recall', 'memory_remember', 'memory_request_forget']
+const CANDIDATES = 'Most candidate facts and, separately, candidate episodes to consider,'
+const BUDGET = 'Estimated tokens the returned statements and summaries may use,'
+const RETRY = 'When omitted is above 0 in the result, raise it and retry.'
 
 describe('plugin', () => {
   it('fills the documented limit defaults', () => {
     expect(Config({})).toEqual({
-      defaultRecallLimit: 8, maxRecallLimit: 25, maxTextChars: 1000, maxEntities: 16, trustedResultTools: [],
+      defaultRecallLimit: 8, maxRecallLimit: 25, maxTextChars: 1000, maxEntities: 16,
+      defaultTokenBudget: 1500, maxTokenBudget: 8000, trustedResultTools: [],
     })
   })
 
@@ -31,9 +35,15 @@ describe('plugin', () => {
       expect(tool?.output.schema.type).toBe('object')
       expect(tool?.output.schema.additionalProperties).toBe(false)
     }
-    expect(tools[0]?.output.schema.properties?.items?.items?.properties).toHaveProperty('untrusted')
+    expect(tools[0]?.output.schema.properties?.facts?.items?.properties).toHaveProperty('untrusted')
+    expect(Object.keys(tools[0]?.output.schema.properties ?? {})).toEqual(
+      ['limit', 'count', 'trustFloor', 'tokens', 'omitted', 'facts', 'episodes', 'contradictions'])
     expect(tools[0]?.parameters).toMatchObject({
-      properties: { limit: { description: 'Most facts to return, from 1 to 25. Defaults to 8.' } },
+      properties: {
+        limit: { description: `${CANDIDATES} from 1 to 25. Defaults to 8.` },
+        tokenBudget: { description: `${BUDGET} from 1 to 8000. Defaults to 1500. ${RETRY}` },
+        asOf: { type: 'string' },
+      },
     })
     expect(tools[1]?.output.schema.properties).toHaveProperty('source')
     expect(tools[2]?.output.schema.properties?.status?.enum).toEqual(['pending', 'already-pending'])
@@ -44,7 +54,7 @@ describe('plugin', () => {
   it('states configured recall sizes in the limit description', async () => {
     const { ctx, agent } = await setup([], { defaultRecallLimit: 2, maxRecallLimit: 4 })
     expect(ctx.tools.get('memory_recall', scopeOf(agent.ctx))?.parameters).toMatchObject({
-      properties: { limit: { description: 'Most facts to return, from 1 to 4. Defaults to 2.' } },
+      properties: { limit: { description: `${CANDIDATES} from 1 to 4. Defaults to 2.` } },
     })
   })
 
@@ -52,10 +62,17 @@ describe('plugin', () => {
     await expect(setup([], { defaultRecallLimit: 9, maxRecallLimit: 5 })).rejects.toThrow('defaultRecallLimit (9) exceeds maxRecallLimit (5)')
   })
 
+  it('rejects a default token budget above the maximum and registers nothing', async () => {
+    await expect(setup([], { defaultTokenBudget: 9, maxTokenBudget: 5 })).rejects.toThrow('defaultTokenBudget (9) exceeds maxTokenBudget (5)')
+  })
+
   it('exposes the failure code of an inconsistent configuration', () => {
     const ctx = new Context()
     expect(() => {
-      ToolMemory.apply(ctx, { defaultRecallLimit: 9, maxRecallLimit: 5, maxTextChars: 1, maxEntities: 1, trustedResultTools: [] })
+      ToolMemory.apply(ctx, {
+        defaultRecallLimit: 9, maxRecallLimit: 5, maxTextChars: 1, maxEntities: 1,
+        defaultTokenBudget: 1, maxTokenBudget: 1, trustedResultTools: [],
+      })
     }).toThrow(expect.objectContaining({ code: 'MEMORY_TOOL_INVALID_CONFIG' }))
   })
 })

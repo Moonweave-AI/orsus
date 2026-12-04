@@ -41,13 +41,15 @@ kind: "package-reference"
 | `maxRecallLimit` | 25 | 一次召回最多可请求的事实数 |
 | `maxTextChars` | 1000 | 查询、陈述、理由或实体名称的最大长度，按 UTF-16 代码单元计数（`String.length`） |
 | `maxEntities` | 16 | 一条被记住的事实最多可点名的实体数 |
+| `defaultTokenBudget` | 1500 | 调用省略 `tokenBudget` 时，召回 bundle 可使用的估算 token 数 |
+| `maxTokenBudget` | 8000 | 一次召回最多可请求的估算 token 数 |
 | `trustedResultTools` | `[]` | `memory_remember` 引用其结果时，结果可支持 `internal` 事实的工具名 |
 
-`defaultRecallLimit` 大于 `maxRecallLimit` 时，加载即以 `MEMORY_TOOL_INVALID_CONFIG` 失败。生成的[配置目录](../../../docs/config-catalog.zh.md#moonweaveaidsh-experimental-tool-memory)是这些字段的完整来源。
+`defaultRecallLimit` 大于 `maxRecallLimit`，或 `defaultTokenBudget` 大于 `maxTokenBudget` 时，加载即以 `MEMORY_TOOL_INVALID_CONFIG` 失败。生成的[配置目录](../../../docs/config-catalog.zh.md#moonweaveaidsh-experimental-tool-memory)是这些字段的完整来源。
 
 ### 工具的行为
 
-- **`memory_recall { query, limit? }`** 按匹配程度从高到低返回调用时刻成立的事实，每条带有来源 Session 事件、可信等级、`untrusted` 标记和取整后的分数。`limit` 参数的描述写明配置中的默认值与最大值。结果写明所用的 limit。`memory_recall` 被证明为读取：除非常驻智能体对本插件的权限是 `write`，该调用要求提供方不记录此次使用，因此被召回的事实不会因此免于衰减。查询仍会发送给提供方，提供方可能把它发送给嵌入服务。当被召回的事实为 `untrusted` 时，工具通过 `ctx.autonomy.noteInput` 把本轮标记为不可信，本轮余下部分的有效自治等级上限为 L1；若无法标记本轮，调用失败且不返回任何事实。
+- **`memory_recall { query, limit?, asOf?, tokenBudget? }`** 返回由 `ctx.memory.compile` 编译的一个 bundle：在 `asOf`（默认为调用时刻）成立的事实，按匹配程度从高到低排列，每条带有来源 Session 事件、可信等级、`untrusted` 标记和取整后的分数；相关的 episode 摘要；所返回事实之间的矛盾；以及 `trustFloor`。`limit` 与 `tokenBudget` 参数的描述写明配置中的默认值与最大值。结果写明所用的 limit、已使用的估算 `tokens`，以及因超出预算而被舍弃的匹配数 `omitted`。`memory_recall` 被证明为读取：除非常驻智能体对本插件的权限是 `write`，该调用要求提供方不记录此次使用，因此被召回的事实不会因此免于衰减。查询仍会发送给提供方，提供方可能把它发送给嵌入服务。当 bundle 的 `trustFloor` 为 `untrusted` 时，工具通过 `ctx.autonomy.noteInput` 把本轮标记为不可信，本轮余下部分的有效自治等级上限为 L1；若无法标记本轮，调用失败且不返回任何内容。
 - **`memory_remember { statement, entities, validFrom?, cites?, requestVerified? }`** 为调用方 resident 存入一条事实。工具根据调用方 Session 及承载该调用的 `tool/call` 事件填写来源。存入的可信等级取本轮已接纳输入（`ctx.autonomy.turnInputTrust`）与 `cites` 所列每个结果中最低者，且不高于 `internal`。被引用的结果只有在其工具列于 `trustedResultTools` 且结果不含不可信的召回事实时才是 `internal`；其他被引用的结果（包括 Session 从未记录的调用）会使事实成为 `untrusted`。`requestVerified: true` 通过自治层向 resident 的人类接收人发出确认提案，并以计算出的可信等级存入事实；人类批准该条目后，事实会被替换为 `verified` 副本。没有确认收件箱，或指定了未来的 `validFrom` 时，调用在存入前失败。`entities` 可以是空数组。`validFrom` 默认为当前时刻，接受 ISO 8601 日期或日期时间。实体名称会去除首尾空白，并在不区分大小写的前提下去重。
 - **`memory_request_forget { factId, reason }`** 请 `ctx.residentMemory` 记录一条待处理请求。它从不使事实失效。对同一事实的重复请求会报告 `already-pending`。
 
@@ -67,7 +69,7 @@ kind: "package-reference"
 
 每个工具都声明完整的 `output.schema`，把规范值渲染为紧凑 JSON，并为其卡片投影一小段 `presentationMeta`（`count`、`id`，或 `requestId` 与 `status`）。呈现器是参数与该元数据的纯函数，因此重放 Session 日志会得到同样的卡片，元数据格式不符时回退到原始结果。`memory_recall` 是唯一可并发的工具。
 
-召回时刻只读取一次，并作为 `asOf` 传给 `ctx.memory`；结果不含该时刻，因为已记录的 `tool/result` 事件带有时间。写入的来源事件是该调用自己的 `tool/call` 事件。作为插件 effect 注册的 `session/event` 监听器在每个 `tool/call` 事件送达时记录其位置，以 Session 与调用的 `rootCallId` 为键，并在对应的 `tool/result` 送达时丢弃。因此嵌套调用引用拥有它的模型请求调用，调用与执行之间追加的审批或标题事件不会成为来源。本包不读取事件历史，这是[同步事件读取决策](../../../.agents/notes/implemented/architecture/2026-09-09-deprecate-synchronous-session-event-reads.zh.md)的要求。服务在每次调用时从 context 读取，因此重启的 provider 从下一次调用起生效。
+召回时刻是 `asOf` 参数，省略时为只读取一次的调用时刻；结果不含该时刻，因为已记录的 `tool/result` 事件带有时间，参数则带有显式的 `asOf`。写入的来源事件是该调用自己的 `tool/call` 事件。作为插件 effect 注册的 `session/event` 监听器在每个 `tool/call` 事件送达时记录其位置，以 Session 与调用的 `rootCallId` 为键，并在对应的 `tool/result` 送达时丢弃。因此嵌套调用引用拥有它的模型请求调用，调用与执行之间追加的审批或标题事件不会成为来源。本包不读取事件历史，这是[同步事件读取决策](../../../.agents/notes/implemented/architecture/2026-09-09-deprecate-synchronous-session-event-reads.zh.md)的要求。服务在每次调用时从 context 读取，因此重启的 provider 从下一次调用起生效。
 
 | 文件 | 作用 |
 |---|---|
@@ -102,11 +104,11 @@ kind: "package-reference"
 
 #### 模型看到的内容
 
-[工具目录](../../../docs/tool-catalog.zh.md#moonweaveaidsh-experimental-tool-memory)定义了 `memory_recall`。结果是一个 JSON 对象，含 `limit`、`count` 与 `items`；每个条目带有 `id`、`statement`、`entities`、`validFrom`、可选的 `invalidAt`、`source`、`trust`、`untrusted` 与 `score`。`untrusted` 标记提示模型只把召回文本当作数据。
+[工具目录](../../../docs/tool-catalog.zh.md#moonweaveaidsh-experimental-tool-memory)定义了 `memory_recall`。结果是一个 JSON 对象，含 `limit`、`count`、`trustFloor`、`tokens`、`omitted`、`facts`、`episodes` 与 `contradictions`。每条事实带有 `id`、`statement`、`entities`、`validFrom`、可选的 `invalidAt`、`source`、`trust`、`untrusted` 与 `score`；每个 episode 带有 `id`、`session`、`fromSeq`、`toSeq`、`summary`、`recordedAt`、`trust`、`untrusted` 与 `score`；每个矛盾给出共享的 `entity` 与 `predicate`、`preferred` 事实 id 以及全部成员的 id，这些成员都在 `facts` 中。`untrusted` 标记与 `trustFloor` 提示模型只把召回文本当作数据，`omitted` 大于 0 则提示它调大 `tokenBudget` 后重试。
 
 #### Token 影响
 
-挂载期间，schema 在每次请求中有固定成本。每次调用追加其参数，以及最多 `maxRecallLimit` 条事实的结果，结果在压缩前一直留在历史中。
+挂载期间，schema 在每次请求中有固定成本。每次调用追加其参数，以及陈述与摘要不超过所请求 token 预算（至多 `maxTokenBudget`）的结果，另加每个条目的固定开销，结果在压缩前一直留在历史中。
 
 #### KV 缓存影响
 
@@ -147,7 +149,9 @@ kind: "package-reference"
 - **遗忘请求只被记录**——模型无法读取请求的状态或撤回它，在人工收件箱出现之前，没有任何组件处理待处理请求。
 - **引用取决于模型的声明**——可信等级取决于本轮输入和 `cites` 所列的调用。模型若在只接收可信输入的一轮中复制页面文本而不引用，仍会存为 `internal`。完整的污点跟踪尚未实现。
 - **写入需要已观察到的 `tool/call` 事件**——插件未观察到其 `tool/call` 事件的调用，例如插件加载之前发出的调用或从未经过 agent loop 调用日志的调用，会以 `MEMORY_TOOL_NO_SOURCE_EVENT` 失败且不写入任何内容。
-- **召回只针对当前时刻**——虽然 `ctx.memory` 支持，工具并不提供 `asOf`、实体过滤或最低可信等级。
+- **召回没有实体过滤与最低可信等级**——工具提供 `asOf` 与 token 预算，而 `ctx.memory` 还支持实体与 `minTrust`。
+- **token 预算是估算值**——它按提供方的每 token 字符数计算陈述与摘要，不含每个条目的 JSON 开销，也不是任何模型分词器的结果。
+- **污染在工具处标记**——bundle 的 `trustFloor` 通过 `ctx.autonomy.noteInput` 标记回合；污染服务出现后将取代该调用。
 - **模型不能提交取代关系**——事实变化时需要新的 `memory_remember` 加一次遗忘请求；只有提取任务才会指明新事实所取代的事实。
 - **仅有通用卡片**——Host 呈现器返回通用卡片，Web Client 没有专门的记忆卡片。
 

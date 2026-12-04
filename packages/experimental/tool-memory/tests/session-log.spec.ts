@@ -47,8 +47,8 @@ describe('memory tools in a recorded turn', () => {
 
     const remembered = rememberValue(results[0]!.data.message)
     const recalled = recallValue(results[1]!.data.message)
-    expect(recalled.items.map(item => item.id)).toEqual([remembered.id])
-    expect(recalled.items[0]?.source).toEqual(remembered.source)
+    expect(recalled.facts.map(item => item.id)).toEqual([remembered.id])
+    expect(recalled.facts[0]?.source).toEqual(remembered.source)
     expect(remembered.source.session).toBe(SessionId('resident-session'))
     expect(events[remembered.source.seq]?.type).toBe('tool/call')
     expect(events[remembered.source.seq]?.data).toMatchObject({ name: 'memory_remember' })
