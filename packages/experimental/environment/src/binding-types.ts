@@ -21,7 +21,11 @@ export const ENVIRONMENT_BINDING_MODES = ['own', 'project', 'host', 'ephemeral']
  */
 export type EnvironmentBindingMode = (typeof ENVIRONMENT_BINDING_MODES)[number]
 
-/** Whether a string names an {@link EnvironmentBindingMode}. */
+/**
+ * Whether a string names an {@link EnvironmentBindingMode}.
+ * @param value - the string to test.
+ * @returns true when `value` is one of the binding modes.
+ */
 export function isEnvironmentBindingMode(value: string): value is EnvironmentBindingMode {
   return (ENVIRONMENT_BINDING_MODES as readonly string[]).includes(value)
 }
