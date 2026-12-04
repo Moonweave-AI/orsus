@@ -79,6 +79,8 @@
 | [verify.md](verify.zh.md) | 校验器注册表：`ctx.verifiers` 注册、记录为证据论断的判定，以及内置校验器 |
 | [bench.md](bench.zh.md) | 基准运行器：`ctx.bench` 上的套件与任务、按运行、任务、模型与包版本存储的结果、成本上限，以及基线回归门槛 |
 | [scholar.md](scholar.zh.md) | 学术检索客户端：`ctx.scholar` 对学术元数据来源的操作、规范化记录、按来源的速率限制、响应缓存，以及发表时间截止 |
+| [intervention.md](intervention.zh.md) | 干预策略：`ctx.intervention` 对常驻智能体主动消息的打分、投递、摘要或丢弃，每日预算与学习得到的阈值 |
+| [user-model.md](user-model.zh.md) | 用户模型：常驻记忆中的 `ctx.userModel` 条目、信任规则、打扰边界查询与注入的上下文 |
 | [storage.md](storage.zh.md) | 存储子系统：后端约定（`StorageBackend`）、`StorageForms`、`DomainSpec`/`Domain`、`domain/changed` |
 | [workspace.md](workspace.zh.md) | 工作区注册表：`Workspace`/`WorkspaceId`、注册与解析、与会话 `cwd` 的关系 |
 | [web-client.md](web-client.zh.md) | 浏览器架构：启动、Remote 通信、配对的 Client model、UI 适配器、Conversation 组装、slot 与重连语义 |
