@@ -22,7 +22,7 @@ import type { ToolApprovalClaim } from '@moonweaveai/dsh-experimental-human-inbo
 import type { TaintSpec } from './config.ts'
 import { EgressSignal, leasedEnvironments } from './egress.ts'
 import { TAINT_DENIAL_NAME, TAINT_SINK_REFUSED, TaintSinkUngated } from './errors.ts'
-import { canonicalPath, FileLabels, foldSegment, HOST_SCOPE, isInsideExistingRoot } from './files.ts'
+import { canonicalPath, FileLabels, foldSegment, HOST_SCOPE, isInsideExistingRoot, resolveHostPath } from './files.ts'
 import { isLower, messageTrust } from './projection.ts'
 import type {
   ResultCall, ResultLabeler, SinkCall, SinkClass, SinkClassifier, SinkPolicy, SinkVerdict, TaintCause, TaintLevel, TaintObservation,
@@ -561,8 +561,13 @@ export class TaintServiceImpl extends Service implements TaintService {
       const separator = where.scopes[0] === HOST_SCOPE ? sep : '/'
       const root = this.workspaceRoot(session)
       const onHost = where.scopes[0] === HOST_SCOPE
-      if (onHost && root !== undefined && isInsideExistingRoot(where.path, skillRootsUnder(root.path))) return 'capability-install'
-      if (isSkillDefinitionPath(where.path)) return 'capability-install'
+      // A write through a dangling link may replace the link itself, so the path as written and its target both count.
+      const named = onHost && where.written !== undefined ? [where.path, where.written] : [where.path]
+      if (onHost && where.complete === false) return 'capability-install'
+      for (const path of named) {
+        if (onHost && root !== undefined && isInsideExistingRoot(path, skillRootsUnder(root.path))) return 'capability-install'
+        if (isSkillDefinitionPath(path)) return 'capability-install'
+      }
       if (root === undefined || !withinPath(where.path, root.path, separator)) return 'external-write'
       return undefined
     }
@@ -793,7 +798,11 @@ export class TaintServiceImpl extends Service implements TaintService {
   private locate(session: Session, value: string, baseOverride?: string): Located {
     const base = baseOverride ?? this.hostCtx.get('workingDirectory')?.get(session) ?? session.header.cwd
     const environments = leasedEnvironments(this.hostCtx, session)
-    if (environments.length === 0) return { scopes: [HOST_SCOPE], path: canonicalPath(resolvePath(base ?? '/', value)) }
+    if (environments.length === 0) {
+      const written = resolvePath(base ?? '/', value)
+      const resolved = resolveHostPath(written)
+      return { scopes: [HOST_SCOPE], path: resolved.path, written, complete: resolved.complete }
+    }
     return { scopes: environments, path: posix.resolve(base ?? '/', value) }
   }
 
@@ -811,6 +820,10 @@ export class TaintServiceImpl extends Service implements TaintService {
 interface Located {
   readonly scopes: readonly string[]
   readonly path: string
+  /** Host path as the call wrote it, before links are resolved. */
+  readonly written?: string
+  /** False when a dangling link chain was too long to resolve, so `path` is not the final target. */
+  readonly complete?: boolean
 }
 
 /** Shell text that builds a path at run time or runs other text, so the files it opens cannot be listed. */

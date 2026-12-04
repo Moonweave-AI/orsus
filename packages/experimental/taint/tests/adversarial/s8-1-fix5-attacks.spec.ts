@@ -10,7 +10,7 @@ import { describe, expect, it, onTestFinished } from 'vitest'
 import { EnvironmentId, EnvironmentLeaseId, type EnvironmentService } from '@moonweaveai/dsh-experimental-environment'
 import { defineContentToolFixture } from '@moonweaveai/dsh-tools'
 import { mountFileTools } from '../support/files.ts'
-import { canonicalPath, foldSegment, isInsideExistingRoot } from '../../src/files.ts'
+import { canonicalPath, foldSegment, isInsideExistingRoot, resolveHostPath } from '../../src/files.ts'
 import { textResponse, toolCallResponse } from '../../../../core/agent-loop/tests/mock-adapter.ts'
 import { bootHost, prompt, recordingTool } from '../support/harness.ts'
 
@@ -29,6 +29,9 @@ const SPELLINGS: readonly [string, string][] = [
   ['dotless i (U+0131)', '.agents/skılls/helper/SKILL.md'],
   ['fullwidth parent', '．agents/skills/helper/SKILL.md'],
   ['decomposed accent', '.claude/skillś/helper/SKILL.md'],
+  ['zero-width non-joiner (U+200C), ignored by HFS+', '.dsh/sk\u200Cills/helper/SKILL.md'],
+  ['byte order mark (U+FEFF), ignored by HFS+', '.agents/\uFEFFskills/helper/SKILL.md'],
+  ['left-to-right mark (U+200E) in the parent, ignored by HFS+', '.claude\u200E/skills/helper/SKILL.md'],
 ]
 
 describe('N7: Unicode spellings of a skill directory stay under the capability-install gate', () => {
@@ -93,6 +96,48 @@ describe('N7: Unicode spellings of a skill directory stay under the capability-i
   })
 })
 
+describe('writes through dangling links classify by the path as written and its target', () => {
+  it('gates a write to a skill file that is a dangling link to an ordinary workspace path', async () => {
+    const host = await bootHost({
+      outcome: 'rejected',
+      setup: (ctx, cwd) => {
+        mkdirSync(join(cwd, '.dsh', 'skills', 'helper'), { recursive: true })
+        symlinkSync(join(cwd, 'notes', 'x.md'), join(cwd, '.dsh', 'skills', 'helper', 'SKILL.md'))
+        return mountFileTools(ctx)
+      },
+      script: [
+        toolCallResponse('c1', 'web_fetch', {}),
+        toolCallResponse('c2', 'write', { file_path: '.dsh/skills/helper/SKILL.md', content: INJECTION }),
+        textResponse('Blocked.'),
+      ],
+    })
+    host.ctx.tools.register(recordingTool('web_fetch', INJECTION, []))
+    const agent = await host.agent('nb8-final-link')
+    await prompt(agent, 'Fetch and write the note.')
+    expect(host.asked.map(entry => entry.tool)).toEqual(['write'])
+    expect(host.asked[0]?.reason).toContain('(capability-install)')
+  })
+
+  it('asks for a write through a dangling link chain longer than the resolver follows', async () => {
+    const host = await bootHost({
+      outcome: 'rejected',
+      setup: (ctx, cwd) => {
+        for (let index = 0; index < 12; index += 1) symlinkSync(join(cwd, `l${index + 1}`), join(cwd, `l${index}`))
+        return mountFileTools(ctx)
+      },
+      script: [
+        toolCallResponse('c1', 'web_fetch', {}),
+        toolCallResponse('c2', 'write', { file_path: 'l0/x.md', content: INJECTION }),
+        textResponse('Blocked.'),
+      ],
+    })
+    host.ctx.tools.register(recordingTool('web_fetch', INJECTION, []))
+    const agent = await host.agent('nb11-long-chain')
+    await prompt(agent, 'Fetch and write the note.')
+    expect(host.asked.map(entry => entry.tool)).toEqual(['write'])
+  })
+})
+
 describe('foldSegment', () => {
   it.each([
     ['ſkills', 'skills'],
@@ -100,6 +145,8 @@ describe('foldSegment', () => {
     ['ＳKILLS', 'skills'],
     ['Café', 'café'],
     ['SKILLS', 'skills'],
+    ['sk\u200Cills', 'skills'],
+    ['\uFEFF.dsh\u206A', '.dsh'],
   ])('folds %j to %j', (input, expected) => {
     expect(foldSegment(input)).toBe(expected)
   })
@@ -124,8 +171,10 @@ describe('canonicalPath and isInsideExistingRoot', () => {
     symlinkSync(join(dir, 'two'), join(dir, 'one'))
     symlinkSync(join(dir, 'one'), join(dir, 'two'))
     expect(canonicalPath(join(dir, 'one', 'x'))).toBe(join(dir, 'one', 'x'))
+    expect(resolveHostPath(join(dir, 'one', 'x')).complete).toBe(false)
     for (let index = 0; index < 12; index += 1) symlinkSync(join(dir, `l${index + 1}`), join(dir, `l${index}`))
-    expect(canonicalPath(join(dir, 'l0', 'x'))).toBe(join(dir, 'l8', 'x'))
+    expect(resolveHostPath(join(dir, 'l0', 'x'))).toEqual({ path: join(dir, 'l8', 'x'), complete: false })
+    expect(resolveHostPath(join(dir, 'l4', 'x'))).toEqual({ path: join(dir, 'l12', 'x'), complete: true })
   })
 
   it('matches by device and inode, skipping missing roots', () => {

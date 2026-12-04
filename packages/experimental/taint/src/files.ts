@@ -32,6 +32,14 @@ export const HOST_SCOPE = 'host'
 /** Most symbolic links followed while resolving a dangling link chain. */
 const MAX_DANGLING_LINKS = 8
 
+/** Result of resolving a Host path for classification. */
+export interface HostPathResolution {
+  /** Canonical path, as {@link canonicalPath} returns it. */
+  readonly path: string
+  /** False when a link cycle, an unreadable component or a dangling chain longer than the resolver follows leaves the target unknown. */
+  readonly complete: boolean
+}
+
 /**
  * The path with every symbolic link of its existing part resolved on the Host, and each existing component in the case
  * the volume stores it (a case-insensitive volume reports the true on-disk case); the missing tail is kept as written.
@@ -41,22 +49,36 @@ const MAX_DANGLING_LINKS = 8
  * @returns the canonical path, so an alias of a file names the same label.
  */
 export function canonicalPath(path: string): string {
+  return resolveHostPath(path).path
+}
+
+/**
+ * {@link canonicalPath} with whether resolution finished; a caller that classifies writes treats an incomplete result as
+ * unknown and asks.
+ * @param path - absolute Host path.
+ * @returns the canonical path and whether every dangling link in it was followed.
+ */
+export function resolveHostPath(path: string): HostPathResolution {
   return canonicalPathFollowing(path, 0)
 }
 
-function canonicalPathFollowing(path: string, links: number): string {
+function canonicalPathFollowing(path: string, links: number): HostPathResolution {
   const tail: string[] = []
   let current = path
   for (;;) {
     try {
-      return join(realpathSync.native(current), ...tail.reverse())
+      return { path: join(realpathSync.native(current), ...tail.reverse()), complete: true }
     } catch (error) {
       // The path or an ancestor does not exist yet; the nearest existing ancestor names the directory it will live in.
-      if (!(error instanceof Error) || !('code' in error) || (error.code !== 'ENOENT' && error.code !== 'ENOTDIR')) return path
+      // Any other failure (a link cycle, a permission error) leaves the target unknown, so the caller asks.
+      if (!(error instanceof Error) || !('code' in error) || (error.code !== 'ENOENT' && error.code !== 'ENOTDIR')) {
+        return { path, complete: false }
+      }
       const target = danglingTarget(current)
       if (target !== undefined) {
-        const base = links >= MAX_DANGLING_LINKS ? current : canonicalPathFollowing(target, links + 1)
-        return join(base, ...tail.reverse())
+        if (links >= MAX_DANGLING_LINKS) return { path: join(current, ...tail.reverse()), complete: false }
+        const base = canonicalPathFollowing(target, links + 1)
+        return { path: join(base.path, ...tail.reverse()), complete: base.complete }
       }
       tail.push(basename(current))
       current = dirname(current)
@@ -74,17 +96,22 @@ function danglingTarget(path: string): string | undefined {
   }
 }
 
+/** Code points that HFS+ and some casefolding volumes drop from names (Unicode Default_Ignorable_Code_Point). */
+const DEFAULT_IGNORABLE = /\p{Default_Ignorable_Code_Point}/gu
+
 /**
- * Folds one path segment so that spellings a supported filesystem treats as one name compare equal: NFKC normalization
- * (HFS+ and APFS compare canonically equivalent forms, NTFS and ext4 casefold compatibility forms such as fullwidth
- * letters), full case folding through `toUpperCase().toLowerCase()` (U+017F and U+212A fold to `s` and `k`, as on APFS
- * and NTFS), and a second normalization. It over-approximates, so a different directory on a stricter filesystem costs
- * only an extra approval.
+ * Folds one path segment so that spellings a supported filesystem treats as one name compare equal: default-ignorable
+ * code points are removed (HFS+ ignores U+200C to U+200F, U+202A to U+202E, U+206A to U+206F and U+FEFF), then NFKC
+ * normalization (HFS+ and APFS compare canonically equivalent forms, NTFS and ext4 casefold compatibility forms such as
+ * fullwidth letters), full case folding through `toUpperCase().toLowerCase()` (U+017F and U+212A fold to `s` and `k`, as
+ * on APFS and NTFS), and a second normalization. It over-approximates, so a different directory on a stricter
+ * filesystem costs only an extra approval.
  * @param segment - one path component.
  * @returns the folded component.
  */
 export function foldSegment(segment: string): string {
-  return segment.normalize('NFKC').toUpperCase().toLowerCase().normalize('NFKC')
+  const folded = segment.replace(DEFAULT_IGNORABLE, '').normalize('NFKC').toUpperCase().toLowerCase().normalize('NFKC')
+  return folded.replace(DEFAULT_IGNORABLE, '')
 }
 
 /**
