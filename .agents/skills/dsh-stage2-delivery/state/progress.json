@@ -695,6 +695,11 @@
    "date": "2026-12-03",
    "event": "S4-1 built; merge held",
    "detail": "adds type-link exemptions in scripts/gen-cordis-catalog.ts and a row in scripts/gen-tool-catalog.ts (same owner question as S1-8); builder resumed for two consumer test updates in autonomy and resident and to account for the memory-tools snapshot refresh"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S1-11 ready to merge on the owner's catalog-exemption answer",
+   "detail": "changed-line coverage 0 after f1e916452; 580 of 581 tests (budget flock addon absent in worktree only); typecheck 5 gates"
   }
  ]
 }
