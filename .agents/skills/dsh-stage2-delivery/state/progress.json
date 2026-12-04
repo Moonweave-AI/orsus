@@ -400,6 +400,10 @@
   "G-S1-fix-3": {
    "branch": "s2/G/G-S1-fix-3",
    "started": "2026-12-04"
+  },
+  "S2-3": {
+   "branch": "s2/S2/S2-3",
+   "started": "2026-12-04"
   }
  },
  "parked": {},
@@ -1248,6 +1252,11 @@
    "date": "2026-12-04",
    "event": "lead error",
    "detail": "Deleted packages/experimental/*/lib while the pre-push typecheck of s2/integration was running; the push failed with TS6305 and nothing reached origin. Rule: never touch build outputs in a worktree while a push, build or typecheck runs there."
+  },
+  {
+   "date": "2026-12-04",
+   "event": "G-S1",
+   "detail": "verification pass: install, build:artifacts, build:check, lint, duplication pass; 78 files / 1054 S1 tests pass with coverage; doc-sync 7 failures: client catalog, persistence formats, subsystem index (bench, evidence, verify, scholar) and verify README Dev Note heading fixed on integration; persistence catalog already current there; CLI help and two doc spec timeouts were load (reran clean)"
   }
  ]
 }
