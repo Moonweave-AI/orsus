@@ -528,7 +528,8 @@ export class SqliteMemory extends MemoryService {
       candidateLimit: this.config.candidateLimit,
     }
     const candidates = this.store.candidates(plan)
-    const maxRank = Math.max(0, ...candidates.map(candidate => candidate.rank))
+    // MIN_VALUE keeps the divisor nonzero when no candidate has a positive rank, so such scores are 0.
+    const maxRank = Math.max(Number.MIN_VALUE, ...candidates.map(candidate => candidate.rank))
     const items = candidates.map(candidate => scoreFact(candidate.fact, blendRelevance({
       rank: candidate.rank,
       maxRank,
@@ -547,10 +548,11 @@ export class SqliteMemory extends MemoryService {
     const trusts = TRUST_LEVELS.filter(level => isTrustAtLeast(level, query.minTrust))
     const facts = await this.search(query, false)
     const candidates = this.store.episodeCandidates(query.resident, asOf, trusts, ftsQuery(query.text), this.config.candidateLimit)
-    const maxRank = Math.max(0, ...candidates.map(candidate => candidate.rank))
+    // MIN_VALUE keeps the divisor nonzero when no candidate has a positive rank, so such scores are 0.
+    const maxRank = Math.max(Number.MIN_VALUE, ...candidates.map(candidate => candidate.rank))
     const scored: MemoryEpisodeItem[] = candidates.map(({ rank, ...episode }) => ({
       ...episode,
-      score: (maxRank === 0 ? 0 : rank / maxRank) * (episode.trust === 'untrusted' ? this.config.untrustedRecallWeight : 1),
+      score: (rank / maxRank) * (episode.trust === 'untrusted' ? this.config.untrustedRecallWeight : 1),
       untrustedMarker: episode.trust === 'untrusted',
     }))
     const keys = [...new Set(facts.flatMap(({ entity, predicate }) =>

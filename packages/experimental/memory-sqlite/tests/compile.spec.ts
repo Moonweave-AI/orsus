@@ -115,6 +115,28 @@ describe('contradictions by trust', () => {
     expect(conflict.contradictions[0]).toMatchObject({ preferred: newer, facts: [newer, later] })
   })
 
+  it('keeps a backdated fact open to the nearest later, at-least-as-trusted start when two later facts exist', async () => {
+    const { memory } = await mount()
+    const early = await memory.remember(write('Account is E', { ...key, validFrom: day(5), trust: 'internal' }))
+    await memory.remember(write('Account is F', { ...key, validFrom: day(7), trust: 'internal' }))
+    const backdated = await memory.remember(write('Account is A', { ...key, validFrom: day(2), trust: 'internal' }))
+    expect((await compileAt(memory, 'account', { asOf: day(3) })).facts.map(item => item.id)).toEqual([backdated])
+    expect((await compileAt(memory, 'account', { asOf: day(6) })).facts.map(item => item.id)).toEqual([early])
+  })
+
+  it('scores a text-matching episode above zero when other episodes do not match', async () => {
+    const { memory } = await mount()
+    const episode = (summary: string, seq: number) =>
+      memory.recordEpisode({ resident: alice, session: SessionId('s1'), fromSeq: seq, toSeq: seq + 1, summary, commitments: [] })
+    await episode('Reviewed the quarterly budget', 1)
+    await episode('Walked the dog', 3)
+    await episode('Fixed the printer', 5)
+    await episode('Renewed the zebra licence', 7)
+    const bundle = await compileAt(memory, 'zebra')
+    expect(bundle.episodes.map(item => item.summary)).toEqual(['Renewed the zebra licence'])
+    expect(bundle.episodes[0]?.score).toBeGreaterThan(0)
+  })
+
   it('does not close facts that repeat a statement, lack metadata, or belong to another resident or relationship', async () => {
     const { memory } = await mount()
     const same = await memory.remember(write('Payout account is 1111', { ...key, validFrom: day(1) }))

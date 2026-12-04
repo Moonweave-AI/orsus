@@ -76,6 +76,7 @@ describe('contradiction grouping', () => {
     expect([newerInternal, olderInternal, verified].sort(comparePreferred).map(f => f.id)).toEqual(['v', 'n', 'o'])
     expect([newerInternal, sameInstantA].sort(comparePreferred).map(f => f.id)).toEqual(['a', 'n'])
     expect(comparePreferred(verified, verified)).toBe(0)
+    expect(comparePreferred(newerInternal, sameInstantA)).toBeGreaterThan(0)
     expect(describeConflict([olderInternal, verified, newerInternal])).toEqual({
       entity: 'Acme', predicate: 'payout account', preferred: 'v', facts: ['v', 'n', 'o'],
     })
@@ -183,6 +184,8 @@ describe('selectEpisodes', () => {
     expect(selectEpisodes(list, 'internal', 10).map(e => e.id)).toEqual(['hi', 'c', 'a', 'b'])
     expect(selectEpisodes(list, 'internal', 2).map(e => e.id)).toEqual(['hi', 'c'])
     expect(selectEpisodes([list[0]!, list[0]!], 'untrusted', 5)).toHaveLength(2)
+    expect(selectEpisodes([list[0]!, list[1]!], 'untrusted', 5).map(e => e.id)).toEqual(['a', 'b'])
+    expect(selectEpisodes([list[1]!, list[0]!], 'untrusted', 5).map(e => e.id)).toEqual(['a', 'b'])
   })
 })
 
