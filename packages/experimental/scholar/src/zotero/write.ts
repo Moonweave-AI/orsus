@@ -193,11 +193,8 @@ export class ApprovedWrites {
   record(callId: string, digest: string): void {
     this.entries.delete(callId)
     this.entries.set(callId, digest)
-    while (this.entries.size > MAX_PENDING_APPROVALS) {
-      for (const oldest of this.entries.keys()) {
-        this.entries.delete(oldest)
-        break
-      }
+    for (const stale of [...this.entries.keys()].slice(0, Math.max(0, this.entries.size - MAX_PENDING_APPROVALS))) {
+      this.entries.delete(stale)
     }
   }
 
