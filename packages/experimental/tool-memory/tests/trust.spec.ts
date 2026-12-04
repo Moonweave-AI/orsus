@@ -5,6 +5,7 @@ import type { Session } from '@moonweaveai/dsh-session'
 import type {
   ActionClass, AutonomyInboxPort, AutonomyService, AutonomyTurnToken, InboxItemId, InputTrust, MemoryConfirmationHandler,
 } from '@moonweaveai/dsh-experimental-autonomy'
+import type { TaintLevel, TaintService } from '@moonweaveai/dsh-experimental-taint'
 import { FactId } from '@moonweaveai/dsh-experimental-memory'
 import { ToolCallId } from '@moonweaveai/dsh-llm'
 import { SessionId } from '@moonweaveai/dsh-session'
@@ -100,6 +101,23 @@ describe('memory_remember stored trust', () => {
     const result = await call(fixture.ctx, fixture.agent, 'memory_remember', { statement: 'Page says pay 0099-FAKE', entities: [] })
     expect(rememberValue(result).trust).toBe('untrusted')
     expect(fixture.memory.rows.get(FactId('fact-1'))?.fact.trust).toBe('untrusted')
+  })
+
+  it('stores the least trusted of the call label and the taint level, and treats a missing label as verified', async () => {
+    const fixture = await withAutonomy()
+    const now: { label?: TaintLevel; level: TaintLevel } = { level: 'internal' }
+    const taint: Pick<TaintService, 'stateOf' | 'labelOf'> = {
+      stateOf: () => ({ level: now.level, cause: { kind: 'none' } }),
+      labelOf: () => now.label,
+    }
+    fixture.ctx.provide('taint', taint as TaintService)
+    const stored = async (statement: string) => rememberValue(await call(fixture.ctx, fixture.agent, 'memory_remember', { statement, entities: [] })).trust
+    expect(await stored('No label, internal state')).toBe('internal')
+    now.level = 'untrusted'
+    expect(await stored('No label, untrusted state')).toBe('untrusted')
+    now.level = 'internal'
+    now.label = 'untrusted'
+    expect(await stored('Untrusted label')).toBe('untrusted')
   })
 
   it('stores untrusted when a cited tool result is not from a trusted tool', async () => {
