@@ -3980,6 +3980,20 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'mcpPlacement',
+    summary: 'Service Definition of `ctx.mcpPlacement`, implemented by a package that knows environments.',
+    description: 'Service Definition of `ctx.mcpPlacement`, implemented by a package that knows environments.',
+    methods: [
+      {
+        signature: 'open(request: McpPlacementRequest): Promise<McpPlacementTarget>',
+        description: 'Grant the execution world of the owner\'s bound environment.',
+        parameters: [{ name: 'request', description: 'owner, server name, and cancellation.' }],
+        returns: 'the target; the caller closes it exactly once.',
+        throws: ['when the owner has no usable environment.'],
+      },
+    ],
+  },
+  {
     key: 'mcpResources',
     summary: 'Scoped resource access plus three tools shared by configured MCP servers.',
     description: 'Scoped resource access plus three tools shared by configured MCP servers.',
@@ -16433,6 +16447,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'McpOAuthStatusView',
     declaration: 'export interface McpOAuthStatusView {\n    readonly signedIn: boolean;\n    readonly scope?: string;\n    readonly expiresAt?: number;\n    readonly refreshable: boolean;\n}',
+  },
+  {
+    name: 'McpPlacementRequest',
+    declaration: 'export interface McpPlacementRequest {\n    readonly owner: object;\n    readonly serverName: string;\n    readonly signal: AbortSignal;\n}',
+  },
+  {
+    name: 'McpPlacementTarget',
+    declaration: 'export interface McpPlacementTarget {\n    readonly subprocess: SubprocessRuntime;\n    readonly workspace: string;\n    readonly closed: Promise<void>;\n    close(): Promise<void>;\n}',
   },
   {
     name: 'McpProber',

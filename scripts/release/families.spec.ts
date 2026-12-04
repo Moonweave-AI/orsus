@@ -104,6 +104,7 @@ describe('release families', () => {
       '@moonweaveai/dsh-experimental-inspector-profile',
       '@moonweaveai/dsh-experimental-inspector',
       '@moonweaveai/dsh-experimental-mcp-apps-host',
+      '@moonweaveai/dsh-experimental-mcp-environment',
       '@moonweaveai/dsh-experimental-media',
       '@moonweaveai/dsh-experimental-memory-sqlite',
       '@moonweaveai/dsh-experimental-memory',

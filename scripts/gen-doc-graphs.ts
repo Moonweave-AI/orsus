@@ -904,6 +904,14 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Stores MCP App documents and audit events and runs app-requested tool calls and resource reads through the MCP client.',
   },
   {
+    key: 'mcpPlacement',
+    pkg: 'mcp-client',
+    title: 'MCP server placement',
+    mode: 'seam',
+    implementations: ['mcp-environment'],
+    note: 'Defines where an MCP server process runs; the mcp-client connection supervisor consumes it and mcp-environment grants the execution world of the Agent\'s bound environment.',
+  },
+  {
     key: 'media',
     pkg: 'media',
     title: 'Media generation',

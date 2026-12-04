@@ -431,6 +431,7 @@
       "@moonweaveai/dsh-experimental-environment/types": ["./packages/experimental/environment/src/types.ts"],
       "@moonweaveai/dsh-experimental-environment-apple-container": ["./packages/experimental/environment-apple-container/src"],
       "@moonweaveai/dsh-experimental-environment-ssh": ["./packages/experimental/environment-ssh/src"],
+      "@moonweaveai/dsh-experimental-mcp-environment": ["./packages/experimental/mcp-environment/src"],
       "@moonweaveai/dsh-experimental-environment-docker": ["./packages/experimental/environment-docker/src"],
       "@moonweaveai/dsh-experimental-environment-egress": ["./packages/experimental/environment-egress/src"],
       "@moonweaveai/dsh-experimental-taint": ["./packages/experimental/taint/src"],

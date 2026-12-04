@@ -22,6 +22,8 @@ import type { McpServerState } from '@moonweaveai/dsh-mcp-resources'
 import type { ServerContext } from './server-context.ts'
 import { MAX_TIMER_DELAY_MS } from '@moonweaveai/dsh-timeout'
 import { createTransport } from './transport.ts'
+import { openEnvironmentTransport, resolvePlacement } from './placement.ts'
+import { scopeOf } from '@moonweaveai/dsh-scope'
 import { renderTaskToolResult, syncTools } from './tools.ts'
 import { installTasks, resolveTaskPolicy, TASKS_EXTENSION, type TaskController } from './tasks.ts'
 import type { ToolBridgeOptions, ToolDisposers } from './tools.ts'
@@ -164,6 +166,8 @@ export function startConnection(
   const label = `mcp-client(${config.serverName})`
   const protocol = resolveProtocolPolicy(config, label)
   const taskPolicy = resolveTaskPolicy(config, label)
+  // `environment` placement opens each generation's transport through `ctx.mcpPlacement`.
+  const placement = resolvePlacement(config, label, ctx.get('mcpPlacement') !== undefined, scopeOf(ctx) !== undefined)
   const incompleteDisposalMessage = `${label}: transport closure could not be confirmed during disposal — server shutdown may be incomplete`
   const opts: ToolBridgeOptions = {
     registrationFailure: 'contain',
@@ -178,6 +182,8 @@ export function startConnection(
     : opts
 
   let disposed = false
+  /** Aborted at disposal so a pending placement request ends with the plugin. */
+  const lifetime = new AbortController()
   const maxInstructionBytes = config.maxInstructionBytes ?? DEFAULT_MAX_INSTRUCTION_BYTES
   let serverInstructions = ''
   /** Current generation: the connecting or connected client; undefined during backoff waits and after final failure. */
@@ -355,7 +361,11 @@ export function startConnection(
     }
     let instructions: string
     try {
-      transport = createTransport(config, authProvider)
+      transport = placement.kind === 'environment'
+        ? await openEnvironmentTransport(
+          ctx.mcpPlacement, { owner: scopeOf(ctx) as object, serverName: config.serverName, signal: lifetime.signal }, config, placement,
+        )
+        : createTransport(config, authProvider)
       await generation.connect(transport)
       if (hasClosed()) {
         attemptSettled = true
@@ -491,6 +501,7 @@ export function startConnection(
     },
     async dispose(): Promise<void> {
       disposed = true
+      lifetime.abort(new Error(`${label}: disposed`))
       serverInstructions = ''
       if (reconnectTimer !== undefined) {
         clearTimeout(reconnectTimer)
