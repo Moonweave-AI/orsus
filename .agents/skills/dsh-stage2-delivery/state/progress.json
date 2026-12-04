@@ -240,12 +240,7 @@
    "merged": "2026-12-03"
   }
  },
- "inProgress": {
-  "S8-1-fix-2": {
-   "branch": "s2/S8/S8-1-fix-2",
-   "started": "2026-12-03"
-  }
- },
+ "inProgress": {},
  "parked": {
   "S0-5": {
    "condition": "owner decision",
@@ -381,6 +376,13 @@
    "recommendation": "allow",
    "branch": "s2/S3/S3-3",
    "note": "snapshot mcp-apps uses a no-op fileUploads stand-in; GIF at gate"
+  },
+  "S8-1-fix-2": {
+   "condition": "waits for S8-1 (scripts/ answer) and its D12 re-review",
+   "evidence": "686 tests, coverage TOTAL 0; typecheck needs the gen-tool-catalog registerTrustSource line",
+   "action": "owner yes on scripts/ lines (same entry as S1-8)",
+   "recommendation": "allow",
+   "branch": "s2/S8/S8-1-fix-2"
   }
  },
  "skipped": {
@@ -933,6 +935,11 @@
    "date": "2026-12-03",
    "event": "S8-3",
    "detail": "merged; env packages 518 tests, gates and typecheck clean; Lead fixed the snapshot composition collision and refreshed web-page-injection keylessly with DSH_DISABLE_SYSTEM_PROXY=1 (this Mac's system proxy otherwise intercepts fixture hosts); Apple container egress and real-engine Docker e2e not run"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S8-1-fix-2",
+   "detail": "built on Antigravity after the Claude subagent hit its usage limit; six packages 686 tests, coverage TOTAL 0; third S8-1 re-review started"
   }
  ]
 }
