@@ -3,6 +3,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { MockAdapter, textResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import {
+  latestSessionModelSelection,
   parseModelRoute,
   primeResidentModelCache,
   resolveResidentCallConfig,
@@ -149,6 +150,20 @@ describe('resilient resident model resolution', () => {
     expect(resolveResidentModel(host.ctx, 'openai/gpt-4o')).toEqual({ provider: 'anthropic', model: 'claude-sonnet-4' })
     expect(await resolveResidentModelAsync(host.ctx, 'openai/gpt-4o')).toEqual({ provider: 'anthropic', model: 'claude-sonnet-4' })
     expect(await resolveResidentCallConfig(host.ctx, { model: '' })).toMatchObject({ provider: 'anthropic', model: 'claude-sonnet-4' })
+    await stopHost(host.ctx)
+  })
+
+  it('carries a non-empty reasoning effort from the latest model/selection and omits an empty one', async () => {
+    const host = await bootHost(await makeDisk())
+    const session = host.ctx.sessions.create()
+    session.append('model/selection', { provider: 'anthropic', model: 'claude-sonnet-4', reasoningEffort: 'high' })
+    expect(latestSessionModelSelection(session)).toEqual({
+      provider: 'anthropic', model: 'claude-sonnet-4', reasoningEffort: 'high',
+    })
+    session.append('model/selection', { provider: 'anthropic', model: 'claude-sonnet-4', reasoningEffort: '' })
+    expect(latestSessionModelSelection(session)).toEqual({ provider: 'anthropic', model: 'claude-sonnet-4' })
+    session.append('model/selection', { provider: 'openai', model: 'gpt-4o-mini' })
+    expect(latestSessionModelSelection(session)).toEqual({ provider: 'openai', model: 'gpt-4o-mini' })
     await stopHost(host.ctx)
   })
 

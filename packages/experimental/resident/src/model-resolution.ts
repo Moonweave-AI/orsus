@@ -40,7 +40,7 @@ export function latestSessionModelSelectionEvent(
   // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
   const events = session.snapshotEvents()
   for (let i = events.length - 1; i >= 0; i--) {
-    const event: { readonly seq?: number; readonly type?: string; readonly data?: unknown } | undefined = events[i]
+    const event: { readonly seq: number; readonly type?: string; readonly data?: unknown } | undefined = events[i]
     if (event?.type !== 'model/selection' || typeof event.data !== 'object' || event.data === null) continue
     const data = event.data as Readonly<Record<string, unknown>>
     const provider = data['provider']
@@ -49,7 +49,7 @@ export function latestSessionModelSelectionEvent(
     if (typeof provider !== 'string' || provider.length === 0) continue
     if (typeof model !== 'string' || model.length === 0) continue
     return {
-      seq: event.seq ?? 0,
+      seq: event.seq,
       selection: {
         provider,
         model,
