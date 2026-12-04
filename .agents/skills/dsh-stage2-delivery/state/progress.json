@@ -237,10 +237,6 @@
    "branch": "s2/S8/S8-1-fix-1",
    "started": "2026-12-03"
   },
-  "S4-3": {
-   "branch": "s2/S4/S4-3",
-   "started": "2026-12-03"
-  },
   "S1-10-fix-6": {
    "branch": "s2/S1/S1-10-fix-6",
    "started": "2026-12-03"
@@ -347,6 +343,14 @@
    "recommendation": "allow",
    "branch": "s2/S4/S4-7",
    "note": "not mounted in shipped profiles; mounting needs a packages/bundle change"
+  },
+  "S4-3": {
+   "condition": "scripts/ registration lines (builder kept out of scripts/)",
+   "evidence": "verify-cordis-catalog and verify-doc-graphs fail: evidence service page, type-link exemptions, doc-graphs entry",
+   "action": "owner yes on scripts/ lines (same entry as S1-8)",
+   "recommendation": "allow",
+   "branch": "s2/S4/S4-3",
+   "note": "package named @moonweaveai/dsh-experimental-evidence; RO-Crate 1.2 checked by in-test profile validator (ro-crate npm is GPL and 1.1 only)"
   }
  },
  "skipped": {
@@ -781,7 +785,7 @@
   {
    "date": "2026-12-03",
    "event": "S1-11 ready to merge on the owner's catalog-exemption answer",
-   "detail": "changed-line coverage 0 after f1e916452; 580 of 581 tests (budget flock addon absent in worktree only); typecheck 5 gates"
+   "detail": "changed-line coverage 0 after its last fix commit; 580 of 581 tests (budget flock addon absent in worktree only); typecheck 5 gates"
   },
   {
    "date": "2026-12-03",
@@ -815,13 +819,13 @@
   },
   {
    "date": "2026-12-03",
-   "event": "S3-1 merged 3a34af102; mcp 235 tests, 5 gates, typecheck clean",
+   "event": "S3-1 merged; mcp 235 tests, 5 gates, typecheck clean",
    "detail": "x"
   },
   {
    "date": "2026-12-03",
    "event": "S1-10-fix-5",
-   "detail": "merged 0a2e3c50d; env packages 494 tests, gates and typecheck clean. Coverage gaps environment-images catalog.ts:42,68 recipe.ts:127 predate fix-5; carried to the S1 gate coverage pass. D12 re-review running."
+   "detail": "merged; env packages 494 tests, gates and typecheck clean. Coverage gaps environment-images catalog.ts:42,68 recipe.ts:127 predate fix-5; carried to the S1 gate coverage pass. D12 re-review running."
   },
   {
    "date": "2026-12-03",
@@ -837,6 +841,11 @@
    "date": "2026-12-03",
    "event": "S1-10 D12 re-review 2",
    "detail": "REJECT: 4 blocking (git config env scrubbed, writable socket mount and socketRoot ownership, unbounded DNS framing and relay half-close, hydrate/release races); fix-6 started"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S4-3",
+   "detail": "built on its branch (81 tests, coverage TOTAL 0); parked behind the scripts/ answer"
   }
  ]
 }
