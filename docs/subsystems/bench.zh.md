@@ -8,7 +8,7 @@
 
 ## 套件与任务
 
-套件是子路径模块以默认导出给出的对象（`export default defineSuite({ ... })`），或由调用方用 `register(suite)` 注册。它声明 `id`（小写 kebab-case）、任务集与评分器的 `version`、按摘要固定的环境 `image`、`setup` 脚本、智能体 `preset`（`id`、`model`、`packVersion`、`patches`）、`loadTasks`、`grade` 与 `estimateCostUsd`。注册时格式错误的套件以 `BENCH_SUITE_INVALID` 拒绝。加载器的结果按外部数据校验：每个任务需要不含空白和 `|` 的 `id`、非空 `prompt`，id 唯一，且至少有一个任务。一次运行可以替换预设的 `model` 和 `packVersion` 来测量另一个模型或包，并可用 `taskLimit` 限制任务数。
+套件是子路径模块以默认导出给出的对象（`export default defineSuite({ ... })`），或由调用方用 `register(suite)` 注册。它声明 `id`（小写 kebab-case）、任务集与评分器的 `version`、按摘要固定的环境 `image`、`setup` 脚本、智能体 `preset`（`id`、`model`、`packVersion`、`patches`）、`loadTasks`、`grade` 与 `estimateCostUsd`。注册时格式错误的套件以 `BENCH_SUITE_INVALID` 拒绝。加载器的结果按外部数据校验：每个任务需要不含空白和 `|` 的 `id`、非空 `prompt`，id 唯一，且至少有一个任务。`loadTasks` 还会收到插件的 `datasets` 为该套件指定的目录，作为 `dataset`；配置的目录必须存在并对应一个已加载的套件，否则插件在加载时失败。一次运行可以替换预设的 `model` 和 `packVersion` 来测量另一个模型或包，并可用 `taskLimit` 限制任务数。
 
 <a id="environments-and-the-runner"></a>
 
@@ -48,11 +48,21 @@
 
 领域包在 `eval/manifest.json` 和 `eval/tasks.json` 中声明评测；布局见[编写领域包](../cookbook/writing-a-domain-pack.zh.md)。`loadPackSuite({ manifest, grade })` 读取清单（套件 id、版本、按摘要固定的镜像、setup 脚本、预设、任务文件、由 `minPassRate` 和 `maxCostUsd` 组成的 `thresholds`，以及 `costPerTaskUsd`），返回 `PackSuite`：一个同时带有阈值的 `BenchSuite`。任务在运行开始时从清单目录内的任务文件加载；成本估算为 `costPerTaskUsd` 乘以任务数。清单拒绝未知字段、超出 0 到 1 的通过率阈值、位于其目录之外的任务路径，以及无法读取或格式错误的 JSON，均报 `BENCH_SUITE_INVALID`。`exactAnswerGrade` 让去除首尾空白后的答案等于任务 `expected` 数据值的任务通过。`evaluatePack(bench, suite, options)` 通过 `run` 运行已注册的套件，并返回该运行和由 `checkThresholds` 给出的 `PackVerdict`：未以 `complete` 结束、通过率低于 `minPassRate` 或成本超过 `maxCostUsd` 的运行判为失败，每个被违反的阈值列出一句说明。
 
+<a id="proactive-evaluation"></a>
+
+## 主动性评测
+
+主动性套件实现退出标准 X7：在带标签的集合上，驻留智能体的 `notify-now` 决定精确率至少 0.8、召回率至少 0.6，即视为在合适的时刻打断。场景包含一条发现、驻留智能体自己给出的 `value`、`urgency` 和 `confidence`、人类的处境（本地时间、专注时段、今日已打断次数、声明的边界、截止时间），以及正确动作（`notify-now`、`digest` 或 `silent`）及一行理由。评分器从最终答案读取动作（一个单词，其他内容不可读并计为错误），构建三种动作的混淆矩阵，并计算 `notify-now` 的精确率和召回率。`DecisionLedger` 按运行保存各项决定，以便在 `ctx.bench.run` 之后生成报告。
+
+两种运行模式共用场景和评分器。无密钥模式（`proactive-internal-policy`）把每个处境转换为干预策略 `decide` 的输入，并把 deliver、digest、drop 读作 `notify-now`、`digest`、`silent`；`createProactiveRunner` 在同时持有模型运行器的同一个 `ctx.bench` 中为其提供服务，其估算为零。模型模式（`proactive-internal`）通过已注册的运行器让模型仅凭发现和处境作答；其估算是 `PROACTIVE_COST_PER_TASK_USD` 乘以任务数，因此成本上限检查适用。`proagentbench` 和 `pi-bench` 对由 `datasets.<套件 id>` 配置的目录中读取的行使用模型模式，在其标签允许时映射到同样的动作；许可记录在[包 README](../../packages/experimental/bench/README.zh.md#proactive-evaluation) 中。
+
+干预策略以默认配置在 66 个已提交场景上的无密钥结果：`notify-now` 精确率 0.857，召回率 0.947，准确率 0.803，因此 X7 对该策略成立。差异在于：策略把每日预算也用于安全紧急情况，投递了标签留给摘要的已延后提醒和中等价值的到期日变更，并把标签要求保持沉默的重复告警留给了摘要。
+
 <a id="error-codes"></a>
 
 ## 错误码
 
-失败抛出 `BenchError`（`HarnessError` 的子类），码为 `BENCH_SUITE_INVALID`、`BENCH_SUITE_REGISTERED`、`BENCH_SUITE_UNKNOWN`、`BENCH_OPTIONS_INVALID`、`BENCH_RUNNER_MISSING`、`BENCH_RUNNER_UNAVAILABLE`、`BENCH_MODEL_INVALID`、`BENCH_CAP_EXCEEDED`、`BENCH_RUN_NOT_FOUND`、`BENCH_RUN_INCOMPLETE`、`BENCH_BASELINE_MISSING`、`BENCH_BASELINE_STALE`、`BENCH_ENVIRONMENT_NOT_DESTROYED`、`BENCH_ABORTED` 或 `BENCH_CLOSED`；运行器适配器另有 `BENCH_SETUP_FAILED`、`BENCH_AGENT_FAILED`、`BENCH_AGENT_OUTPUT_INVALID` 与 `BENCH_ARTIFACT_FAILED`；exec 端口另有 `BENCH_EXEC_INVALID`、`BENCH_EXEC_UNAVAILABLE` 与 `BENCH_EXEC_FAILED`；任务结果记录 `BENCH_TASK_TIMEOUT`、`BENCH_TASK_FAILED`，或终止任务的那次失败的码。消息只携带 id 和金额，绝不含进程输出、宿主路径或凭据。
+失败抛出 `BenchError`（`HarnessError` 的子类），码为 `BENCH_SUITE_INVALID`、`BENCH_SUITE_REGISTERED`、`BENCH_SUITE_UNKNOWN`、`BENCH_OPTIONS_INVALID`、`BENCH_RUNNER_MISSING`、`BENCH_RUNNER_UNAVAILABLE`、`BENCH_MODEL_INVALID`、`BENCH_DATASET_INVALID`、`BENCH_CAP_EXCEEDED`、`BENCH_RUN_NOT_FOUND`、`BENCH_RUN_INCOMPLETE`、`BENCH_BASELINE_MISSING`、`BENCH_BASELINE_STALE`、`BENCH_ENVIRONMENT_NOT_DESTROYED`、`BENCH_ABORTED` 或 `BENCH_CLOSED`；运行器适配器另有 `BENCH_SETUP_FAILED`、`BENCH_AGENT_FAILED`、`BENCH_AGENT_OUTPUT_INVALID` 与 `BENCH_ARTIFACT_FAILED`；exec 端口另有 `BENCH_EXEC_INVALID`、`BENCH_EXEC_UNAVAILABLE` 与 `BENCH_EXEC_FAILED`；任务结果记录 `BENCH_TASK_TIMEOUT`、`BENCH_TASK_FAILED`，或终止任务的那次失败的码。消息只携带 id 和金额，绝不含进程输出、宿主路径或凭据。
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 

@@ -74,6 +74,8 @@ Hosts and other plugins add facts about a human with `ctx.intervention.registerC
 4. **Outcome.** A positive margin with budget left is posted to the inbox, then sent to channel threads when the routing rule allows it. Otherwise the message is stored for the next digest or dropped, with the reason recorded.
 5. **Digest.** A timer per digest time posts one `brief` item for each human and resident, then arms the next time.
 
+The pure decision functions are also exported as the `policy` and `config` subpaths, so an evaluation (the bench proactive suites) can run the policy on labelled situations without mounting the plugin.
+
 The `intervention_feedback` storage domain (version 1) holds the `thresholds` and `notifications` tables. The agenda class of a notification comes from `registerClassResolver`, and is `other` without one.
 
 <a id="further-exploration"></a>

@@ -1224,7 +1224,7 @@ export interface Config {
 
 - `inject`: `storageDomain` · `environments`
 - `refs`: [`EgressPosture`](../packages/experimental/environment/src/index.ts)
-- `source`: [`packages/experimental/bench/src/index.ts:51`](../packages/experimental/bench/src/index.ts)
+- `source`: [`packages/experimental/bench/src/index.ts:52`](../packages/experimental/bench/src/index.ts)
 
 ```ts config-catalog
 /** Deployment configuration of `@moonweaveai/dsh-experimental-bench`. */
@@ -1245,6 +1245,8 @@ export interface Config {
   workspacePath: string
   /** Module specifiers whose default export is a suite; each loads when the plugin starts. */
   suites: string[]
+  /** Absolute Host directory of a locally provided dataset copy, by id of a suite in `suites`; the suite's loader reads it. */
+  datasets: Record<string, string>
   /** `bound-session` runs each task's Agent on the Host bound to the task environment; `external` expects a registered runner. */
   runner: 'bound-session' | 'external'
   /** Agent preset of the Host's `agentPresets` registry that task Agents mount; absent uses its default. */

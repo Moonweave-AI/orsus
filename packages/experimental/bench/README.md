@@ -52,6 +52,7 @@ Choose this package for nightly or pre-merge measurement: the same suite, run on
 | `network` | `disabled` | Network posture of task environments: `disabled`, `strict`, or `balanced`. |
 | `workspacePath` | `/workspace` | Absolute POSIX path of the task workspace volume. |
 | `suites` | `[]` | Module specifiers whose default export is a suite, loaded when the plugin starts. |
+| `datasets` | `{}` | Absolute Host directory of a local dataset copy by suite id; each id must name a loaded suite and each directory must exist, and the suite's `loadTasks` receives it as `dataset`. |
 | `runner` | `bound-session` | `bound-session` runs each task's Agent on the Host, bound to the task environment; `external` expects a runner from `registerRunner` or the plugin option. |
 | `agentPreset` | registry default | Agent preset of the Host's `agentPresets` registry that task Agents mount. |
 | `artifactDirectory` | required with `bound-session` | Absolute Host directory that keeps each task's Session log and declared files. |
@@ -106,6 +107,24 @@ const dashboardJson = JSON.stringify(ctx.bench.export({ suite: 'string-tools' })
 
 A domain pack keeps its suite in `eval/manifest.json` and `eval/tasks.json` and exports a suite module that calls `loadPackSuite({ manifest, grade })`. The manifest names the suite, image, preset, thresholds (`minPassRate`, `maxCostUsd`), and the upper-bound cost of one task. `evaluatePack(ctx.bench, suite)` runs the registered suite and returns the run with a verdict from `checkThresholds`; a run that did not complete, fell below `minPassRate`, or cost more than `maxCostUsd` fails. `exactAnswerGrade` is a ready grader for tasks with an `expected` answer. [Writing a domain pack](../../../docs/cookbook/writing-a-domain-pack.md) describes the full pack layout.
 
+### Proactive evaluation
+
+Three suite families measure when a resident should interrupt its human. They score `notify-now`, `digest`, and `silent` decisions: precision and recall of `notify-now`, a confusion matrix, and whether exit criterion X7 holds (precision at least 0.8 and recall at least 0.6).
+
+| Suite module under `@moonweaveai/dsh-experimental-bench/suites/` | Who decides | Cost |
+|---|---|---|
+| `proactive-internal-policy` | The intervention policy, with no model call | 0 USD |
+| `proactive-internal` | A model acting as the resident, through the configured runner | At most `PROACTIVE_COST_PER_TASK_USD` (0.05 USD) per scenario |
+| `proagentbench`, `pi-bench` | A model, over the rows of a local dataset copy | The same bound per row |
+
+The internal set is 66 scenarios in `data/proactive-internal/*.json`: urgent changes, routine progress, low-value noise, quiet hours, repeated alerts, and user boundaries, each with its right action and a one-line rationale. `loadScenarios` validates every file (strict fields, unique kebab-case ids) and refuses an invalid one with `BENCH_DATASET_INVALID`.
+
+`pnpm exec tsx scripts/bench-proactive-policy.ts` runs the set against the default intervention policy and prints the report. To run it through `ctx.bench`, list `suites/proactive-internal-policy` and register `createProactiveRunner()` from `suites/proactive-suite`; the same grader scores it, and the `ledger` of the suite module returns the X7 score of a run in the same process.
+
+A model run lists `suites/proactive-internal`, keeps the `bound-session` runner, and starts with `ctx.bench.estimate({ suite: 'proactive-internal' })` (66 scenarios, 3.30 USD at most); `run` refuses it when the remaining cap is smaller. The model sees the finding and the human's situation, never the resident's own signal or the label, and answers with one word.
+
+`proagentbench` and `pi-bench` read `proagentbench.jsonl` and `pi-bench.jsonl` from the directory `datasets.<suite id>` names, one validated row per line (the field lists are in the module headers). ProAgentBench's when-to-assist label maps to `notify-now` and `silent`; Pi-Bench rows map `act`, `defer`, and `wait`. Nothing is downloaded. ProAgentBench's release is under a research-only license that forbids commercial use and re-identification, and Pi-Bench's repository is Apache-2.0 with a dataset license not verified here, so only the loaders and synthetic fixtures are committed.
+
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
@@ -137,6 +156,7 @@ A domain pack keeps its suite in `eval/manifest.json` and `eval/tasks.json` and 
 | [`src/schema.ts`](src/schema.ts) | Storage domains `bench_run` and `bench_result` |
 | [`src/settings.ts`](src/settings.ts) | Configuration resolved to service settings |
 | [`src/pack.ts`](src/pack.ts) | Pack evaluation manifest, thresholds, and `evaluatePack` |
+| [`src/suites/`](src/suites/) | Proactive evaluation: scenario files, grader, policy run, and dataset loaders |
 
 </details>
 
@@ -173,7 +193,9 @@ This package appends or modifies no system prompt or prior Session messages, so 
 - **Host Sessions ignore overlay patches.** The `bound-session` runner mounts the Host's agent preset; a suite that lists `preset.patches` is refused. `headlessRunner` still applies them, in an image that carries `dsh`.
 - **Usage is what the provider reported.** The runner counts `costUsd` and tokens of committed assistant messages; a provider that reports no fee counts as zero, and a turn that fails before its message commits adds nothing.
 - **Declared files only.** Only the Session log and the files a suite declares are kept; other files in the environment are destroyed with it.
-- **No suites ship yet.** The named benchmarks (SWE-bench Verified, OSWorld-Verified, and the rest) arrive as subpath suite modules in later work; this package ships none.
+- **Few suites ship.** Only the proactive suites exist; the other named benchmarks (SWE-bench Verified, OSWorld-Verified, and the rest) arrive as subpath suite modules in later work.
+- **Dataset rows are a normalized export.** The ProAgentBench and Pi-Bench loaders read a JSONL derived from each release; the converter is not shipped, and the loaders were written without a copy of either release.
+- **One author labelled the internal set.** The labels and signals of the 66 scenarios have a single author, so they measure agreement with that judgment, not with a panel.
 - **Sequential tasks.** One task runs at a time inside a run; two runs may overlap, and each checks the cap only when it starts and between tasks.
 - **The cap counts bench results only.** `costUsd` of a task is what the runner reports; money the owner ledger records elsewhere is not read, so keep `costCapUsd` at the share the ledger allows bench.
 - **Pass rate only.** The gate compares pass rates and lists regressed tasks; scores, cost, and duration are stored and exported but not gated.

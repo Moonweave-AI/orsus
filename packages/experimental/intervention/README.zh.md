@@ -74,6 +74,8 @@ Host 与其他插件用 `ctx.intervention.registerContext` 添加关于用户的
 4. **结果。** 边际为正且预算有余的消息投入收件箱，路由规则允许时再发送到渠道会话。否则消息存入下一次摘要或被丢弃，并记录原因。
 5. **摘要。** 每个摘要时间有一个定时器，为每位用户与常驻智能体发布一条 `brief` 条目，然后安排下一次。
 
+纯决策函数还以 `policy` 和 `config` 子路径导出，因此评测（bench 的主动性套件）无需挂载插件即可在带标签的处境上运行该策略。
+
 存储域 `intervention_feedback`（版本 1）包含 `thresholds` 与 `notifications` 表。通知的议程类别来自 `registerClassResolver`，没有时为 `other`。
 
 <a id="further-exploration"></a>
