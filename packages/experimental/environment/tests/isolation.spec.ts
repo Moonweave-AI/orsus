@@ -154,7 +154,7 @@ describe('environment binding mounts the Agent tools in the environment', () => 
     await ctx.environmentBindings.bind(agent, { mode: 'own' }, { source: 'command' })
     expect(await call('read', { file_path: '/workspace/note.txt' })).toContain('environment-file-0')
 
-    await ctx.environmentBindings.rebind(agent, { mode: 'project', projectId: 'project-a' }, { source: 'command' }, 'rebound')
+    await ctx.environmentBindings.rebind(agent, { mode: 'project' }, { source: 'command', projectId: 'project-a' }, 'rebound')
     expect(helpers).toHaveLength(2)
     const first = helper(0).requests.length
     expect(await call('read', { file_path: '/workspace/note.txt' })).toContain('environment-file-1')

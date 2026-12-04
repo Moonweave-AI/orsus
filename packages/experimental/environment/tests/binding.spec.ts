@@ -43,8 +43,7 @@ function fakeAgent(id: string, options: { parent?: string; seeded?: boolean; sta
 /** Folds the fake Session's events through the real projection definition. */
 function loggedFolded(session: Session): EnvironmentBindingState {
   let state = environmentBindingProjection.init()
-  type ProjectedEvent = Parameters<typeof environmentBindingProjection.apply>[1]
-  for (const event of session.snapshotEvents()) state = environmentBindingProjection.apply(state, event as ProjectedEvent)
+  for (const event of session.snapshotEvents()) state = environmentBindingProjection.apply(state, event)
   return state
 }
 
@@ -437,7 +436,7 @@ describe('environment binding', () => {
       const lease = ctx.environments.lease.bind(ctx.environments)
       ctx.environments.lease = () => Promise.reject(new Error('lease refused'))
       setStatus('running')
-      await bindings.rebind(agent, { mode: 'project', projectId: 'p1' }, { source: 'command' }, 'command')
+      await bindings.rebind(agent, { mode: 'project' }, { source: 'command', projectId: 'p1' }, 'command')
       await expect(ctx.waterfall('agent/pre-step', { agent, messages: [], turn: 1, step: 1, signal: new AbortController().signal }, () => Promise.resolve({ kind: 'enter', messages: [] }))).rejects.toThrow('lease refused')
       ctx.environments.lease = lease
       expect(events.map(event => event.type)).toEqual(['environment/bound', 'environment/changed'])
@@ -509,7 +508,7 @@ describe('environment binding', () => {
       const [environment] = ctx.environments.list()
       expect(ctx.environments.activeLeaseCount(environment!.id)).toBe(1)
       await Promise.all([
-        bindings.rebind(agent, { mode: 'project', projectId: 'p1' }, { source: 'command' }, 'command'),
+        bindings.rebind(agent, { mode: 'project' }, { source: 'command', projectId: 'p1' }, 'command'),
         bindings.rebind(agent, undefined, { source: 'command' }, 'released'),
       ])
       expect(bindings.current(agent)).toBeUndefined()

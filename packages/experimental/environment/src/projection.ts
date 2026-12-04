@@ -22,7 +22,7 @@ export const environmentBindingProjection = {
   key: 'environmentBinding',
   stateVersion: 1,
   stateSchema: z.object({ current: z.custom<EnvironmentBoundData>(isBound).nullable(), failed: z.boolean() }),
-  init: () => ({ current: null, failed: false }),
+  init: (): EnvironmentBindingState => ({ current: null, failed: false }),
   apply: (state, event) => {
     if (event.type === 'environment/bound') return { current: event.data, failed: false }
     if (event.type === 'environment/changed') return { current: event.data.current ?? null, failed: event.data.reason === 'failed' }

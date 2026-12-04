@@ -1,5 +1,7 @@
 import { SSH_PROTOCOL_VERSION, type RemoteHelperConnection as HelperConnection } from '@moonweaveai/dsh-remote-helper'
 import type { Context } from '@moonweaveai/cordis'
+import type { Session } from '@moonweaveai/dsh-session'
+import type { SessionProjectionStateMap } from '@moonweaveai/dsh-session-projection/types'
 import { expect } from 'vitest'
 import type { z } from 'zod'
 import {
@@ -13,6 +15,7 @@ import {
   type ProviderCreateResult,
   type RemoteHelperConnection,
 } from '../src/index.ts'
+import { environmentBindingProjection } from '../src/projection.ts'
 
 /** Helper connection fake that records `request()` calls and echoes `{ method, params }` through the result schema. */
 export interface FakeHelperConnection extends HelperConnection {
@@ -225,10 +228,11 @@ export function expectSyncEnvError(fn: () => unknown, code: EnvironmentErrorCode
  * @param options - `remoteHelper` false keeps a real `ctx.remoteHelper` in place.
  */
 export function provideBindingServices(ctx: Context, options: { remoteHelper?: boolean } = {}): void {
-  const projections: Partial<Context['sessionProjections']> = {
-    register: () => () => {},
-    stateOf: () => ({ current: null, failed: false }),
+  const stateOf = <K extends keyof SessionProjectionStateMap>(_session: Session, key: K): SessionProjectionStateMap[K] => {
+    if (key !== 'environmentBinding') throw new Error(`provideBindingServices has no ${key} projection`)
+    return environmentBindingProjection.init() as SessionProjectionStateMap[K]
   }
+  const projections: Partial<Context['sessionProjections']> = { register: () => () => {}, stateOf }
   const presets: Partial<Context['agentPresets']> = { composedPreset: () => undefined, overlay: () => Promise.resolve() }
   ctx.provide('sessionProjections', projections as Context['sessionProjections'])
   ctx.provide('agentPresets', presets as Context['agentPresets'])
