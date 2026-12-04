@@ -470,6 +470,18 @@
   "S9-1-fix-1": {
    "branch": "s2/S9/S9-1-fix-1",
    "merged": "2026-12-04"
+  },
+  "S0-1-snapshots-fix-6": {
+   "branch": "s2/S0/S0-1-snapshots-fix-6",
+   "merged": "2026-12-04"
+  },
+  "G-S1-fix-6": {
+   "branch": "s2/G/G-S1-fix-6",
+   "merged": "2026-12-04"
+  },
+  "G-S1-fix-7": {
+   "branch": "s2/G/G-S1-fix-7",
+   "merged": "2026-12-04"
   }
  },
  "inProgress": {
@@ -477,16 +489,12 @@
    "branch": "s2/S2/S2-5",
    "started": "2026-12-04"
   },
-  "S0-1-snapshots-fix-6": {
-   "branch": "s2/S0/S0-1-snapshots-fix-6",
+  "S0-1-snapshots-fix-7": {
+   "branch": "s2/S0/S0-1-snapshots-fix-7",
    "started": "2026-12-04"
   },
-  "G-S1-fix-6": {
-   "branch": "s2/G/G-S1-fix-6",
-   "started": "2026-12-04"
-  },
-  "G-S1-fix-7": {
-   "branch": "s2/G/G-S1-fix-7",
+  "G-S1-fix-8": {
+   "branch": "s2/G/G-S1-fix-8",
    "started": "2026-12-04"
   }
  },
@@ -1083,6 +1091,20 @@
    "lane": "B",
    "deps": [
     "G-S1-fix-5"
+   ]
+  },
+  "S0-1-snapshots-fix-7": {
+   "title": "Delegated child questions reach the live root: tool-ask-user README, re-author subagent-child-question-rejection with an answering UI, Python SDK expected output for inherited approval policy",
+   "lane": "B",
+   "deps": [
+    "S0-1-snapshots-fix-6"
+   ]
+  },
+  "G-S1-fix-8": {
+   "title": "X3 end-to-end path: production process launcher for environment GUI services and a four-resident real-binding isolation probe",
+   "lane": "B",
+   "deps": [
+    "G-S1-fix-6"
    ]
   }
  },
