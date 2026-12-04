@@ -1268,6 +1268,26 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'browserEnvironment',
+    summary: 'Service Definition of `ctx.browserEnvironment`.',
+    description: 'Service Definition of `ctx.browserEnvironment`.',
+    methods: [
+      {
+        signature: 'open(agent: Agent, signal?: AbortSignal): Promise<BrowserEndpoint>',
+        description: 'Open the Agent\'s browser endpoint. The call binds a loopback listener; Chromium starts on first use.',
+        parameters: [{ name: 'agent', description: 'exact live Agent that owns the endpoint.' }, { name: 'signal', description: 'stops this caller waiting; the endpoint stays Agent-owned.' }],
+        returns: 'the endpoint, the same one for every call while the Agent lives.',
+        throws: ['BrowserEnvironmentError `BROWSER_ENV_NOT_BOUND` or `BROWSER_ENV_UNSUPPORTED` when the Agent has no isolated environment.'],
+      },
+      {
+        signature: 'run<R>(agent: Agent, signal: AbortSignal, operation: (endpoint: BrowserEndpoint, signal: AbortSignal) => Promise<R>): Promise<R>',
+        description: 'Run an operation on the Agent\'s endpoint after its earlier operations settle; other Agents proceed independently.',
+        parameters: [{ name: 'agent', description: 'exact live Agent that owns the endpoint.' }, { name: 'signal', description: 'cancels this operation.' }, { name: 'operation', description: 'work that uses the endpoint; it must keep ownership until it settles.' }],
+        returns: 'the operation\'s result.',
+      },
+    ],
+  },
+  {
     key: 'browserUse',
     summary: 'Owns one optional provider registration in the shared browser-use service.',
     description: 'Owns one optional provider registration in the shared browser-use service.',
@@ -13637,6 +13657,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'BrandedNumber',
     declaration: 'export type BrandedNumber<B extends string> = number & {\n    readonly [BRAND]: B;\n};',
+  },
+  {
+    name: 'BrowserEndpoint',
+    declaration: 'export interface BrowserEndpoint {\n    readonly endpoint: string;\n    ready(): Promise<BrowserReady>;\n}',
+  },
+  {
+    name: 'BrowserReady',
+    declaration: 'export interface BrowserReady {\n    readonly environmentId: EnvironmentId;\n    readonly contextId: string;\n}',
   },
   {
     name: 'BrowserUseProviderName',

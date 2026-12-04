@@ -75,6 +75,10 @@
 | [render.md](render.zh.md) | 在会话环境内渲染：`ctx.render` 上的 `RenderRequest`、`RenderResult`、`RenderWorld` 提供者与 `RENDER_*` 错误 |
 | [channels.md](channels.zh.md) | 外部聊天渠道：`ChannelAdapter`、`ctx.channels` 主体、不可信的 duty 事件、对所有者的例行回复、需审批的发送，以及 Telegram 与电子邮件适配器 |
 | [media.md](media.zh.md) | 由提供方支持的图像与语音生成：`ctx.media` 操作、提供方选择、调用顺序、`media_job` 存储域、工具与图库卡片 |
+| [evidence.md](evidence.zh.md) | 证据账本：`ctx.evidence` 与 `evidence` 存储域：论断、来源、论断与来源的关联，以及运行记录 |
+| [verify.md](verify.zh.md) | 校验器注册表：`ctx.verifiers` 注册、记录为证据论断的判定，以及内置校验器 |
+| [bench.md](bench.zh.md) | 基准运行器：`ctx.bench` 上的套件与任务、按运行、任务、模型与包版本存储的结果、成本上限，以及基线回归门槛 |
+| [scholar.md](scholar.zh.md) | 学术检索客户端：`ctx.scholar` 对学术元数据来源的操作、规范化记录、按来源的速率限制、响应缓存，以及发表时间截止 |
 | [storage.md](storage.zh.md) | 存储子系统：后端约定（`StorageBackend`）、`StorageForms`、`DomainSpec`/`Domain`、`domain/changed` |
 | [workspace.md](workspace.zh.md) | 工作区注册表：`Workspace`/`WorkspaceId`、注册与解析、与会话 `cwd` 的关系 |
 | [web-client.md](web-client.zh.md) | 浏览器架构：启动、Remote 通信、配对的 Client model、UI 适配器、Conversation 组装、slot 与重连语义 |

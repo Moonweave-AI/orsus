@@ -374,13 +374,13 @@
   "S4-5": {
    "branch": "s2/S4/S4-5",
    "merged": "2026-12-04"
+  },
+  "S2-1": {
+   "branch": "s2/S2/S2-1",
+   "merged": "2026-12-04"
   }
  },
  "inProgress": {
-  "S2-1": {
-   "branch": "s2/S2/S2-1",
-   "started": "2026-12-04"
-  },
   "S8-2": {
    "branch": "s2/S8/S8-2",
    "started": "2026-12-04"
@@ -395,6 +395,10 @@
   },
   "G-S1-fix-2": {
    "branch": "s2/G/G-S1-fix-2",
+   "started": "2026-12-04"
+  },
+  "G-S1-fix-3": {
+   "branch": "s2/G/G-S1-fix-3",
    "started": "2026-12-04"
   }
  },
@@ -540,6 +544,21 @@
    "severity": "blocking",
    "finding": "environment-docker socket directory is chmod 0777 (S1-10-fix-6) while remote-helper exec-stdio refuses group/world-writable socket directories (S1-3-fix-1): no helper data stream opens in Docker environments; assigned to G-S1-fix-2 item H",
    "review": "review-G-S1-S1-1to6.findings.md"
+  },
+  {
+   "gate": "G-S2",
+   "wp": "S2-1",
+   "item": "Browser MCP servers still run on the Host and attach to the loopback endpoint; in-environment placement needs a browser-use-runtime placement option and an MCP server in the image"
+  },
+  {
+   "gate": "G-int",
+   "wp": "S2-1",
+   "item": "RelaySocket and RELAY_SOURCE duplicate mcp-client relay.ts behind jscpd:ignore; export and share from mcp-client (G-int-fix-2)"
+  },
+  {
+   "gate": "G-S2",
+   "wp": "S2-1",
+   "item": "Unit tests use real timers and fail under load average above 30; move to fake timers (dsh-ci-test-reliability)"
   }
  ],
  "extra": {

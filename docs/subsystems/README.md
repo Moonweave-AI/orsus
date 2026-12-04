@@ -75,6 +75,10 @@ One page per subsystem of the Cantilune: what it is, the data structures it move
 | [render.md](render.md) | rendering in the Session's environment: `RenderRequest`, `RenderResult`, `RenderWorld` providers, and `RENDER_*` errors on `ctx.render` |
 | [channels.md](channels.md) | external chat channels: `ChannelAdapter`, `ctx.channels` principals, untrusted duty events, routine owner replies, approval-gated sends, and the Telegram and email adapters |
 | [media.md](media.md) | provider-backed image and speech generation: `ctx.media` operations, provider selection, call order, the `media_job` domain, tools and the gallery card |
+| [evidence.md](evidence.md) | the evidence ledger: `ctx.evidence` and the `evidence` storage domain: claims, sources, claim-source links, and runs |
+| [verify.md](verify.md) | the verifier registry: `ctx.verifiers` registration, verdicts recorded as evidence claims, and the built-in verifiers |
+| [bench.md](bench.md) | the bench runner: suites and tasks on `ctx.bench`, results per run, task, model and pack version, the cost cap, and the baseline regression gate |
+| [scholar.md](scholar.md) | the scholar client: `ctx.scholar` operations over scholarly metadata sources, normalized records, per-source rate limits, the response cache, and the publication cutoff |
 | [storage.md](storage.md) | the storage subsystem: the backend contract (`StorageBackend`), `StorageForms`, `DomainSpec`/`Domain`, `domain/changed` |
 | [workspace.md](workspace.md) | the workspace registry: `Workspace`/`WorkspaceId`, registration and resolution, the session `cwd` relationship |
 | [web-client.md](web-client.md) | the browser architecture: boot, Remote communication, paired Client models, UI adapters, Conversation assembly, Slots, and reconnect semantics |

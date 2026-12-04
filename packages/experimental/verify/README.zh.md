@@ -160,7 +160,7 @@ const claim = ctx.evidence.getClaim(result.claimId)
 - **路径使用 `/` 分隔符。** 产物路径在所有平台上都必须是带 `/` 分隔符、不含 `..` 段的相对路径；由环境的文件系统负责映射。
 
 <a id="dev-note"></a>
-### 开发笔记
+### 开发备注
 
 <details>
 <summary>维护者的工作背景 — 点击展开</summary>
