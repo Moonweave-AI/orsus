@@ -1,0 +1,10 @@
+version: 1
+scenario: media-comfyui
+profile: headless
+composition: media-comfyui
+recording: authored
+header:
+  class: media-comfyui
+  pin: true
+replay:
+  override: true
