@@ -13,7 +13,7 @@ export interface Reply {
 /** One process the fake world started. */
 export interface Started {
   readonly argv: readonly string[]
-  readonly env: Readonly<Record<string, string>>
+  readonly env: Readonly<Record<string, string | undefined>>
   /** Whether the Host asked the process to terminate. */
   terminated: boolean
   /** Ends a long-running process as a crash would. */

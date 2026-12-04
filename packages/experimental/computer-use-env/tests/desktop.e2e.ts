@@ -13,7 +13,7 @@ import { brandString } from '@moonweaveai/dsh-brand'
 import ComputerUseRegistry from '@moonweaveai/dsh-computer-use'
 import type { SessionId } from '@moonweaveai/dsh-session/types'
 import type { EnvironmentBinding, EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
-import type { ToolDefinition, ToolExecution } from '@moonweaveai/dsh-tools'
+import type { ToolDefinition, ToolRunContext } from '@moonweaveai/dsh-tools'
 import { docker, dockerAvailable, dockerExecRuntime, E2E_LABEL } from '../../browser-use-env/tests/support/docker-exec.ts'
 import { Config, createComputerEnvironmentPlugin } from '../src/index.ts'
 
@@ -51,7 +51,7 @@ describe.skipIf(!dockerAvailable())('environment desktop in a container', () => 
   const count = (name: string): number => Number(inside(`ps -eo stat=,comm= | awk '$1 !~ /^Z/ && $2 == "${name}"' | wc -l`))
   const cua = async (method: string, params: Record<string, unknown> = {}): Promise<unknown> => {
     if (tool === undefined) throw new Error('tool not registered')
-    return await tool.execute({ method, params }, fakeOf<ToolExecution>({ agent, signal: new AbortController().signal }))
+    return await tool.execute({ method, params }, fakeOf<ToolRunContext>({ agent, signal: new AbortController().signal }))
   }
   const stateOf = async (appHandle: string): Promise<{ snapshotId: string; tree: string }> =>
     await cua('getState', { appHandle }) as { snapshotId: string; tree: string }

@@ -8,7 +8,7 @@ import ComputerUseRegistry from '@moonweaveai/dsh-computer-use'
 import { ComputerUseProviderName } from '@moonweaveai/dsh-computer-use/brand'
 import type { SessionId } from '@moonweaveai/dsh-session/types'
 import type { EnvironmentBinding, EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
-import type { ToolDefinition, ToolExecution } from '@moonweaveai/dsh-tools'
+import type { ToolDefinition, ToolRunContext } from '@moonweaveai/dsh-tools'
 import { createFakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
 import * as ComputerEnvironment from '../src/index.ts'
 import { Config, createComputerEnvironmentPlugin } from '../src/index.ts'
@@ -51,7 +51,7 @@ describe('computer-use-env plugin', () => {
 
   function execute(agent: Agent | undefined, args: unknown): Promise<unknown> {
     if (tool === undefined) throw new Error('tool not registered')
-    return Promise.resolve(tool.execute(args, fakeOf<ToolExecution>({ agent, signal: new AbortController().signal })))
+    return Promise.resolve(tool.execute(args, fakeOf<ToolRunContext>({ agent, signal: new AbortController().signal })))
   }
 
   async function mount(config: Partial<Config> = {}, bare = false): Promise<void> {
