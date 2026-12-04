@@ -11,6 +11,7 @@ afterEach(disposeHosts)
 
 const input: SettingsInput = {
   costCapUsd: 1, capWindowHours: 24, regressionTolerance: 0.03, taskTimeoutSeconds: 60, providers: undefined, network: 'disabled', workspacePath: '/workspace', suites: [],
+  runner: 'external', agentPreset: undefined, artifactDirectory: undefined, artifactMaxBytes: 1024, execOutputMaxBytes: 1024, execGraceSeconds: 5,
 }
 
 describe('configuration', () => {
@@ -19,6 +20,7 @@ describe('configuration', () => {
     expect(inject).toEqual(['storageDomain', 'environments'])
     expect(Config({ costCapUsd: 3 })).toEqual({
       costCapUsd: 3, capWindowHours: 24, regressionTolerance: 0.03, taskTimeoutSeconds: 3600, providers: undefined, network: 'disabled', workspacePath: '/workspace', suites: [],
+      runner: 'bound-session', agentPreset: undefined, artifactDirectory: undefined, artifactMaxBytes: 8_388_608, execOutputMaxBytes: 1_048_576, execGraceSeconds: 5,
     })
     // @ts-expect-error costCapUsd is required.
     expect(() => Config({})).toThrow()
@@ -51,11 +53,11 @@ describe('configuration', () => {
     await ctx.fiber.dispose()
   })
 
-  it('mounts from the module with no runner, so a run is refused until a provider registers one', async () => {
+  it('mounts the external runner choice with no runner, so a run is refused until a provider registers one', async () => {
     const ctx = new Context()
     await mountMemoryStorageDomain(ctx)
     ctx.provide('environments', {} as Partial<Context['environments']> as Context['environments'])
-    await ctx.plugin({ name, inject, Config, apply }, { costCapUsd: 1 })
+    await ctx.plugin({ name, inject, Config, apply }, { costCapUsd: 1, runner: 'external' })
     expect(ctx.bench.suites()).toEqual([])
     ctx.bench.register(twoTaskSuite())
     await expect(ctx.bench.run({ suite: 'two-task' })).rejects.toMatchObject({ code: 'BENCH_RUNNER_MISSING' })

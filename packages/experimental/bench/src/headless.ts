@@ -6,6 +6,7 @@
 
 import { z } from 'zod'
 import { BenchError } from './errors.ts'
+import { runSetup } from './setup.ts'
 import type { BenchArtifact, TaskContext, TaskRunner, TaskRunRequest, TaskTranscript, TaskUsage } from './types.ts'
 
 /** Identifies the recorded Session of one finished headless run. */
@@ -72,14 +73,9 @@ function readStream(stdout: string): StreamFacts {
 export function headlessRunner(options: HeadlessRunnerOptions): TaskRunner {
   return {
     async run(request: TaskRunRequest): Promise<TaskTranscript> {
-      const { context, setup } = request
+      const { context } = request
       const { task, preset, workspacePath } = context
-      if (setup !== '') {
-        const prepared = await context.exec({ argv: ['sh', '-c', setup], cwd: workspacePath, timeoutMs: options.stepTimeoutMs })
-        if (prepared.exitCode !== 0 || prepared.timedOut) {
-          throw new BenchError(`The setup script of task ${task.id} failed (exit ${prepared.exitCode ?? 'signal'}).`, 'BENCH_SETUP_FAILED')
-        }
-      }
+      await runSetup(request, options.stepTimeoutMs)
       const [program, ...leading] = options.command
       const patches = preset.patches.flatMap(patch => ['--patch', patch])
       const ran = await context.exec({

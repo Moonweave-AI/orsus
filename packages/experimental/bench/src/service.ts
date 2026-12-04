@@ -56,8 +56,8 @@ export interface BenchServiceOptions {
   readonly settings: BenchSettings
   /** Clock stamping runs, results, baselines, and the cap window. */
   readonly clock: Clock
-  /** Process runner for suite steps; absent makes `TaskContext.exec` fail with `BENCH_EXEC_MISSING`. */
-  readonly exec?: ExecPort | undefined
+  /** Process runner behind `TaskContext.exec`. */
+  readonly exec: ExecPort
   /** Run id minter; defaults to a random UUID. */
   readonly newRunId?: (() => BenchRunId) | undefined
 }
@@ -92,6 +92,10 @@ function checkSuite(suite: BenchSuite): void {
   }
   if (!Array.isArray(preset.patches) || preset.patches.some(patch => !nonEmpty(patch))) {
     throw invalidSuite(label, 'preset.patches must list non-empty strings.')
+  }
+  const declared: unknown = suite.artifacts
+  if (declared !== undefined && (!Array.isArray(declared) || declared.some((path: unknown) => !nonEmpty(path) || String(path).includes('\0')))) {
+    throw invalidSuite(label, 'artifacts must list non-empty paths.')
   }
   for (const method of ['loadTasks', 'grade', 'estimateCostUsd'] as const) {
     if (typeof suite[method] !== 'function') throw invalidSuite(label, `${method} must be a function.`)
@@ -358,6 +362,7 @@ export class BenchServiceImpl implements BenchService {
     if (runner === undefined) throw new BenchError('No task runner is registered.', 'BENCH_RUNNER_MISSING')
     const signal = this.signalOf(options)
     const prepared = await this.prepare(options, signal)
+    runner.check?.(prepared.suite)
     const estimate = this.compare(prepared)
     if (!estimate.withinCap) {
       throw new BenchError(
@@ -471,20 +476,22 @@ export class BenchServiceImpl implements BenchService {
       workspacePath: settings.workspacePath,
       signal: limit.signal,
       exec: (request) => {
-        const { exec } = this.options
-        if (exec === undefined) return Promise.reject(new BenchError('No exec port is configured.', 'BENCH_EXEC_MISSING'))
-        return exec.exec(environment.lease, request, limit.signal)
+        return this.options.exec.exec(environment.lease, request, limit.signal)
       },
     }
     let transcript: TaskTranscript | undefined
     let grade: Grade | undefined
     let failure: unknown
     try {
-      transcript = await runner.run({ context, suite: { id: suite.id, version: suite.version }, setup: suite.setup })
+      transcript = await runner.run({
+        context, suite: { id: suite.id, version: suite.version }, setup: suite.setup, artifacts: suite.artifacts ?? [],
+      })
       grade = await suite.grade({ context, transcript })
     } catch (error: unknown) {
       failure = error
     }
+    // A failed release leaves only a connection name that ending the environment below invalidates with its lease.
+    await this.options.exec.release?.(environment.lease).catch((releaseError: unknown) => { void releaseError })
     const destroyFailure = await environment.end().then(() => undefined, (error: unknown) => ({ error }))
     if (grade !== undefined && transcript !== undefined) {
       return { kind: 'result', result: this.graded(run, task, startedAt, transcript, grade), destroyFailure }

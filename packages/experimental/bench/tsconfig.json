@@ -37,6 +37,36 @@
     },
     {
       "path": "../environment"
+    },
+    {
+      "path": "../../core/agent"
+    },
+    {
+      "path": "../../preset/agent-preset-registry"
+    },
+    {
+      "path": "../../fs/fs"
+    },
+    {
+      "path": "../../ssh/remote-helper"
+    },
+    {
+      "path": "../../core/session"
+    },
+    {
+      "path": "../../session/session-format"
+    },
+    {
+      "path": "../../session-query/session-query"
+    },
+    {
+      "path": "../../subagent/subagent"
+    },
+    {
+      "path": "../../subprocess/subprocess"
+    },
+    {
+      "path": "../../ssh/subprocess-remote-helper"
     }
   ]
 }

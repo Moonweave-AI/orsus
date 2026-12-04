@@ -16,6 +16,12 @@ export interface SettingsInput {
   readonly network: EgressPosture
   readonly workspacePath: string
   readonly suites: readonly string[]
+  readonly runner: 'bound-session' | 'external'
+  readonly agentPreset: string | undefined
+  readonly artifactDirectory: string | undefined
+  readonly artifactMaxBytes: number
+  readonly execOutputMaxBytes: number
+  readonly execGraceSeconds: number
 }
 
 /** Validated settings the service reads. */
@@ -36,6 +42,18 @@ export interface BenchSettings {
   readonly workspacePath: string
   /** Module specifiers of suites loaded when the plugin starts. */
   readonly suites: readonly string[]
+  /** `bound-session` builds the production runner; `external` leaves registration to a provider. */
+  readonly runner: 'bound-session' | 'external'
+  /** Agent preset the production runner mounts, or `undefined` for the registry default. */
+  readonly agentPreset: string | undefined
+  /** Absolute Host directory that keeps Session logs and declared files, or `undefined` with `external`. */
+  readonly artifactDirectory: string | undefined
+  /** Largest declared file kept, in bytes. */
+  readonly artifactMaxBytes: number
+  /** Largest number of bytes kept per output stream of one process. */
+  readonly execOutputMaxBytes: number
+  /** Milliseconds a terminated process has to exit before the helper stops waiting. */
+  readonly execGraceMs: number
 }
 
 const MS_PER_HOUR = 3_600_000
@@ -69,5 +87,11 @@ export function resolveSettings(input: SettingsInput): BenchSettings {
     network: input.network,
     workspacePath,
     suites,
+    runner: input.runner,
+    agentPreset: input.agentPreset,
+    artifactDirectory: input.artifactDirectory,
+    artifactMaxBytes: input.artifactMaxBytes,
+    execOutputMaxBytes: input.execOutputMaxBytes,
+    execGraceMs: input.execGraceSeconds * 1_000,
   }
 }
