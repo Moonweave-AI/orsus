@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-本包对常驻成员执行三条规则。尚未完成或已经结束的已存生命周期记录会拒绝外部工作。常驻成员只能凭有效授权读取受管凭据。撤销常驻成员访问权限的操作会在重启后重放。`ctx.workforce` 读取已存记录，不写入任何内容。本包不包含招聘、试用、评分卡、试验、模板或离职流程。
+本包对常驻成员执行三条规则。尚未完成或已经结束的已存生命周期记录会拒绝外部工作。常驻成员只能凭有效授权读取受管凭据。撤销常驻成员访问权限的操作会在重启后重放。`ctx.workforce` 读取已存记录，不写入任何内容。配置后，`ctx.workforceProbation` 在新的临时环境中运行候选者的评估工作，并在结束后销毁该环境。本包不包含招聘、评分卡、试验、模板或离职流程，也不推进已存记录。
 
 ## 目录
 
@@ -35,7 +35,26 @@ kind: "package-reference"
 - name: '@moonweaveai/dsh-experimental-workforce'
 ```
 
-插件需要 `storageDomain` 和 `residents`，没有任何设置项。带有其他键的 `config` 块仍可加载；插件记录一条列出这些键的警告并忽略它们。
+插件需要 `storageDomain` 和 `residents`。唯一的设置项是默认关闭的 `probation`。带有其他键的 `config` 块仍可加载；插件记录一条列出这些键的警告并忽略它们。
+
+```yaml
+- name: '@moonweaveai/dsh-experimental-environment'
+- name: '@moonweaveai/dsh-experimental-workforce'
+  config:
+    probation:
+      enabled: true
+      providers: ['docker']
+      image: 'registry.example/env-core@sha256:<64 hex digits>'
+```
+
+| `probation` 键 | 默认值 | 含义 |
+|---|---|---|
+| `enabled` | `false` | 挂载 `ctx.workforceProbation`。`ctx.environments` 未在 Workforce 之前挂载时，加载失败。 |
+| `providers` | `ctx.environments` 的提供方 | 按偏好排序的隔离提供方类型。`host`、空列表和重复类型在加载时失败。 |
+| `image` | `ctx.environments` 的默认镜像 | 候选者环境的摘要锁定镜像。 |
+| `network` | `disabled` | 候选者环境的出站姿态：`disabled`、`strict` 或 `balanced`。 |
+| `workspacePath` | `/workspace` | 候选者 `workspace` 卷的挂载位置，必须是绝对 POSIX 路径。 |
+| `runTimeoutSeconds` | `3600` | 一次运行的最长秒数，从开始创建环境起计。 |
 
 ### 服务
 
@@ -45,6 +64,7 @@ kind: "package-reference"
 | `ctx.workforceAdmission` | 对 `thread` 和 `assignment` 两种用途提供 `refusal(resident, use)`。 |
 | `ctx.workforceCredentialGrants` | 签发、检查并撤销常驻成员凭据授权。 |
 | `ctx.residentRevocation` | 撤销常驻成员的访问权限。仅当所依赖的各所有者服务已挂载时存在。 |
+| `ctx.workforceProbation` | `run(resident, work, signal?)` 在新的临时环境中运行评估工作。仅在 `probation.enabled` 且存在 `ctx.environments` 时存在。 |
 
 -----
 
@@ -65,6 +85,8 @@ kind: "package-reference"
 
 **撤销与对账。** `revoke` 依次撤销凭据授权、总线参与、待处理的收件箱审批、章程范围、Space 页面授权和 Space 成员身份。每一步都可重放。启动时，每条已存的 `offboarding` 记录会暂停该常驻成员的职责，并依据已存的人工审批恢复其准入围栏。该过程成功之前，准入拒绝所有常驻成员。任何失败（包括记录缺少人工审批）都会记入日志，使所有常驻成员保持被拒绝，并且不发布 `ctx.residentRevocation`。
 
+**试用期运行。** `run` 只接受已存记录处于 `probation` 的候选者；其他状态在创建环境之前以 `PROBATION_NOT_ACTIVE` 失败。它把设置解析为环境请求，通过[环境包](../environment/README.zh.md)的 `openEphemeral` 创建归运行编号所有的环境并租用，然后以运行编号、环境记录、租约和中止信号调用 `work`。`work` 返回、抛出、超时或被取消时，运行会释放租约并销毁环境（不保留卷），之后 `run` 才结算。信号在 `runTimeoutSeconds` 到期、调用方取消和插件卸载时中止；`work` 必须在其中止时停止。超出时限的运行以 `PROBATION_TIMEOUT` 失败。无法销毁的环境使运行以 `PROBATION_ENVIRONMENT_NOT_DESTROYED` 和环境编号失败，`work` 自身的失败放在 `cause` 中；环境服务会在其提供方下次注册时销毁它。卸载插件会取消活动中的运行，并等待它们的环境销毁完毕。生成器不运行评估任务、不评分，也不修改已存记录。
+
 **已存数据。** 域 `workforce_record` 和 `role_template` 保留原名称和版本，所有表仍保持声明，以便保留已提交的行。本包读取 `records`、`assemblies` 和 `assembly_progress` 表，不改写它们。
 
 **未结请求。** 收件箱挂载后，插件让触发标识以 `workforce:` 开头的未结决策请求过期。已存需求单保持不变。如果过期操作失败，错误会记入日志；没有任何章程解析器接受对这些请求的决定。
@@ -76,6 +98,7 @@ kind: "package-reference"
 - [常驻成员](../resident/README.zh.md)负责配置、归档和准入前置条件。
 - [人工收件箱](../human-inbox/README.zh.md)让已停用的请求过期。
 - [凭据](../../credentials/credentials/README.zh.md)执行访问授权。
+- [环境](../environment/README.zh.md)提供试用期运行所用的临时环境。
 
 <a id="model-experience"></a>
 ## 模型体验
@@ -98,7 +121,9 @@ kind: "package-reference"
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- 没有任何流程推进已存的 `requisition`、`assembly`、`probation` 或 `offboarding` 记录。只有归档常驻成员才能结束该记录带来的拒绝，而归档会拒绝一切用途。
+- 没有任何流程推进已存的 `requisition`、`assembly`、`probation` 或 `offboarding` 记录。只有归档常驻成员才能结束该记录带来的拒绝，而归档会拒绝一切用途。试用期生成器不修改记录。
+- 没有已发布的调用方运行试用期生成器：仓库中没有任何东西调度评估任务或作出结论。
+- 整个上下文同时卸载时，环境服务可能先于运行销毁其环境而关闭。此时运行以 `PROBATION_ENVIRONMENT_NOT_DESTROYED` 失败，环境在下次启动时销毁。
 - 随附代码中没有调用者签发新的凭据授权。已有授权仍然生效，并且可以撤销。
 - 归档一个离职到一半的常驻成员时，不会执行其已存的交接或知识草稿。
 
