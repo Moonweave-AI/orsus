@@ -1,0 +1,6 @@
+# Live-recording patch for the Zotero read composition: the fixture mounts the
+# Zotero connector over a recorded library, so no request leaves the Host.
+
+- insert:
+    - id: zotero-read-fixture
+      name: './zotero-fixture.ts'
