@@ -29389,7 +29389,7 @@
         "packages/experimental/environment/src/binding-types.ts#EnvironmentBindingMode"
       ],
       "sources": [
-        "packages/experimental/environment/src/binding-types.ts:22"
+        "packages/experimental/environment/src/binding-types.ts:23"
       ]
     },
     {
@@ -30721,7 +30721,7 @@
         "packages/experimental/environment/src/binding-types.ts#EnvironmentEgressSummary"
       ],
       "sources": [
-        "packages/experimental/environment/src/binding-types.ts:46"
+        "packages/experimental/environment/src/binding-types.ts:47"
       ]
     },
     {
@@ -31572,7 +31572,7 @@
         "packages/experimental/environment/src/binding-types.ts#EnvironmentBindingSource"
       ],
       "sources": [
-        "packages/experimental/environment/src/binding-types.ts:40"
+        "packages/experimental/environment/src/binding-types.ts:41"
       ]
     },
     {
@@ -31691,7 +31691,7 @@
         "packages/experimental/environment/src/binding-types.ts#EnvironmentBoundData"
       ],
       "sources": [
-        "packages/experimental/environment/src/binding-types.ts:76"
+        "packages/experimental/environment/src/binding-types.ts:77"
       ]
     },
     {
@@ -31709,7 +31709,7 @@
         "packages/experimental/environment/src/binding-types.ts#EnvironmentDisplay"
       ],
       "sources": [
-        "packages/experimental/environment/src/binding-types.ts:43"
+        "packages/experimental/environment/src/binding-types.ts:44"
       ]
     },
     {
@@ -31727,7 +31727,7 @@
         "packages/experimental/environment/src/binding-types.ts#EnvironmentChangeReason"
       ],
       "sources": [
-        "packages/experimental/environment/src/binding-types.ts:86"
+        "packages/experimental/environment/src/binding-types.ts:87"
       ]
     },
     {
@@ -32470,7 +32470,7 @@
         "packages/experimental/environment/src/binding-types.ts#EnvironmentChangedData"
       ],
       "sources": [
-        "packages/experimental/environment/src/binding-types.ts:89"
+        "packages/experimental/environment/src/binding-types.ts:90"
       ]
     },
     {
