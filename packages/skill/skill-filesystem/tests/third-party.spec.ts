@@ -97,9 +97,10 @@ describe('third-party skills', () => {
     const { ctx, root } = await setup()
     await writeThirdParty(root, 'acme-tool')
     await expect(ctx.skills.review(approve('acme-tool', 'sha256:00'))).rejects.toThrow('changed since it was reviewed')
-    const wire: Record<string, unknown> = { action: 'approve', name: 'acme-tool', digest: 'x', reviewer: { kind: 'agent', id: 'a' } }
-    const robot = wire as SkillReviewDecision
-    await expect(ctx.skills.review(robot)).rejects.toThrow('human reviewer')
+    // The type admits only humans; this call models wire input that ignores it.
+    // @ts-expect-error reviewer.kind must be 'human'
+    const robot = ctx.skills.review({ action: 'approve', name: 'acme-tool', digest: 'x', reviewer: { kind: 'agent', id: 'a' } })
+    await expect(robot).rejects.toThrow('human reviewer')
     const anonymous: SkillReviewDecision = { action: 'approve', name: 'acme-tool', digest: 'x', reviewer: { kind: 'human', id: '' } }
     await expect(ctx.skills.review(anonymous)).rejects.toThrow('human reviewer')
     await expect(ctx.skills.review(approve('missing-skill', 'x'))).rejects.toThrow('awaiting review')
