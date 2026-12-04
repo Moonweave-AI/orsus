@@ -9,8 +9,8 @@
 - id: acp
   name: '@moonweaveai/dsh-acp'
   config:
-    provider: cantilune-official
-    model: cantilune-v4-flash
+    provider: deepseek-official
+    model: deepseek-v4-flash
 
 - id: session-persistence-jsonl
   name: '@moonweaveai/dsh-session-persistence-jsonl'
