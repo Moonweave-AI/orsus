@@ -1,0 +1,37 @@
+# Bilingual-pair consistency record for channels.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/subsystems/channels.md
+/external-chat-channels:
+  en: 8ee79feb2c668d82
+  zh: caff57eaf016c246
+/external-chat-channels/records-and-storage-domains:
+  en: a1a496d0bc30afbb
+  zh: 90dc42c2f8059441
+/external-chat-channels/principals-and-trust:
+  en: b1125383db39d2d9
+  zh: 7c923a81eb915168
+/external-chat-channels/inbound-path:
+  en: 03c947bfb55b9d03
+  zh: 7fb97f31d918902a
+/external-chat-channels/outbound-path:
+  en: 198133ef388fe8d1
+  zh: 8b975cf72c9ecea3
+/external-chat-channels/adapters:
+  en: ef0f7d070df7b55d
+  zh: 26313ac8621670e7
+/external-chat-channels/credentials-and-audit:
+  en: f287e2d909d7e713
+  zh: e790f17f29e80fd1
+/external-chat-channels/lifecycle:
+  en: c8e723a50f600f5e
+  zh: f37470676bd2454d
+/external-chat-channels/configuration:
+  en: 19f427f9a8c28c4b
+  zh: fe6bfe009cf9de8a
+/external-chat-channels/error-codes:
+  en: a178a51c255de794
+  zh: ba9b97985f537486
+/external-chat-channels/known-limitations-and-deferred-work:
+  en: f6646fece08bc72b
+  zh: 9a7adde58ab61473

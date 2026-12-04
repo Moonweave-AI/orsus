@@ -72,6 +72,7 @@ One page per subsystem of the Cantilune: what it is, the data structures it move
 | [watchdog.md](watchdog.md) | the restricted monitor control interface: `watchdog.*` methods, incidents, thread freezes and autonomy clamps |
 | [environments.md](environments.md) | persistent and ephemeral agent environments: `EnvironmentProvider`, `ctx.environments` lifecycle, reference-counted leases, snapshots, and host capacity limits |
 | [render.md](render.md) | rendering in the Session's environment: `RenderRequest`, `RenderResult`, `RenderWorld` providers, and `RENDER_*` errors on `ctx.render` |
+| [channels.md](channels.md) | external chat channels: `ChannelAdapter`, `ctx.channels` principals, untrusted duty events, routine owner replies, approval-gated sends, and the Telegram and email adapters |
 | [storage.md](storage.md) | the storage subsystem: the backend contract (`StorageBackend`), `StorageForms`, `DomainSpec`/`Domain`, `domain/changed` |
 | [workspace.md](workspace.md) | the workspace registry: `Workspace`/`WorkspaceId`, registration and resolution, the session `cwd` relationship |
 | [web-client.md](web-client.md) | the browser architecture: boot, Remote communication, paired Client models, UI adapters, Conversation assembly, Slots, and reconnect semantics |

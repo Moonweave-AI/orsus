@@ -1,0 +1,58 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/channels/README.md
+/:
+  en: bd9252d4d2581d1e
+  zh: dc98a2aa6a4f5312
+/moonweaveai-dsh-experimental-channels:
+  en: a86e356df2e4a852
+  zh: 0303dfa63437efe8
+/moonweaveai-dsh-experimental-channels/summary:
+  en: 473781da7ff63722
+  zh: d88136b0d20c2eb7
+/moonweaveai-dsh-experimental-channels/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 9f0336825ccdaacd
+/moonweaveai-dsh-experimental-channels/use-this-package:
+  en: bbff250eba0f1b89
+  zh: 0a618f05cc88ee2b
+/moonweaveai-dsh-experimental-channels/use-this-package/when-to-choose-it:
+  en: 6aeabaab91a00fe5
+  zh: 1e1a1551ef97e46e
+/moonweaveai-dsh-experimental-channels/use-this-package/minimal-configuration:
+  en: dbc266912bedb353
+  zh: 529e09359a0ab7b3
+/moonweaveai-dsh-experimental-channels/use-this-package/providing-the-mail-transport:
+  en: 8116e4c1cee45d0a
+  zh: 1bc912f6439b6eda
+/moonweaveai-dsh-experimental-channels/use-this-package/sending-from-a-tool-or-controller:
+  en: 45bc35761aba9ff5
+  zh: f37821c8162015f7
+/moonweaveai-dsh-experimental-channels/understand-the-implementation:
+  en: 84e1e01126350b02
+  zh: df1a893e50fef2e4
+/moonweaveai-dsh-experimental-channels/further-exploration:
+  en: 90c7dc30e9122a21
+  zh: 3209fbaf08ae82a5
+/moonweaveai-dsh-experimental-channels/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-dsh-experimental-channels/model-experience/inbound-channel-messages:
+  en: 75e1a737daff11c6
+  zh: c1984acbfb932ff7
+/moonweaveai-dsh-experimental-channels/model-experience/inbound-channel-messages/what-the-model-sees:
+  en: 67b89927cade4c71
+  zh: 3d5096454e90f063
+/moonweaveai-dsh-experimental-channels/model-experience/inbound-channel-messages/token-effect:
+  en: 4a504b8f06e9d0dc
+  zh: 9662f8fcef7d90d2
+/moonweaveai-dsh-experimental-channels/model-experience/inbound-channel-messages/kv-cache-effect:
+  en: 2248f3c060be81ec
+  zh: bf7d163583799539
+/moonweaveai-dsh-experimental-channels/known-limitations-and-deferred-work:
+  en: 699de9a9078cd0ea
+  zh: 25b85976f5bcffc5
+/moonweaveai-dsh-experimental-channels/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: 3bb0c20c93f16f98
