@@ -4,6 +4,7 @@ import { PassThrough } from 'node:stream'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import type { SubprocessHandle, SubprocessRuntime, SubprocessSpawnSpec } from '@moonweaveai/dsh-subprocess'
+import * as McpClient from '../src/index.ts'
 import { resolvePlacement } from '../src/placement.ts'
 import { createForwardedFetch, ForwardedHttpTransport, RelayTunnel } from '../src/relay.ts'
 import { SubprocessTransport } from '../src/subprocess-transport.ts'
@@ -148,13 +149,17 @@ const tunnelOptions = (runtime: SubprocessRuntime, maxConnections = 2) => ({
 })
 
 describe('resolvePlacement', () => {
-  const base = { transport: 'streamable-http', serverName: 's', url: 'http://[::1]:8080/mcp', placement: 'environment' } as const
+  const http = (extra: Partial<McpClient.StreamableHttpConfig> = {}): McpClient.StreamableHttpConfig => ({
+    transport: 'streamable-http', serverName: 's', url: 'http://[::1]:8080/mcp', placement: 'environment',
+    headers: {}, toolCallTimeoutMs: 60_000, failOnStartupError: false, ...extra,
+  })
+  const omitPlacement = ({ placement: _placement, ...rest }: McpClient.StreamableHttpConfig): McpClient.StreamableHttpConfig => rest
   it('fills defaults itself and rejects programmatic values the schema would have caught', () => {
-    expect(resolvePlacement(base, 's', true, true)).toEqual({ kind: 'environment', graceMs: 2000 })
-    expect(resolvePlacement({ ...base, placement: undefined }, 's', false, false)).toEqual({ kind: 'host', graceMs: 2000 })
-    expect(() => resolvePlacement({ ...base, terminateGraceMs: 0 }, 's', true, true)).toThrow('terminateGraceMs')
-    expect(() => resolvePlacement({ ...base, maxForwardedConnections: 0 }, 's', true, true)).toThrow('maxForwardedConnections')
-    expect(() => resolvePlacement({ ...base, relayCommand: ' ' }, 's', true, true)).toThrow('relayCommand')
+    expect(resolvePlacement(http(), 's', true, true)).toEqual({ kind: 'environment', graceMs: 2000 })
+    expect(resolvePlacement(omitPlacement(http()), 's', false, false)).toEqual({ kind: 'host', graceMs: 2000 })
+    expect(() => resolvePlacement(http({ terminateGraceMs: 0 }), 's', true, true)).toThrow('terminateGraceMs')
+    expect(() => resolvePlacement(http({ maxForwardedConnections: 0 }), 's', true, true)).toThrow('maxForwardedConnections')
+    expect(() => resolvePlacement(http({ relayCommand: ' ' }), 's', true, true)).toThrow('relayCommand')
   })
 })
 

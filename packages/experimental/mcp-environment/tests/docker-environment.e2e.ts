@@ -23,7 +23,7 @@ import { DockerExecRuntime, docker, dockerAvailable, E2E_LABEL } from './support
 const fixture = fileURLToPath(new URL('../../../mcp/mcp-client/tests/fixtures/placed-server.mjs', import.meta.url))
 const IMAGE = 'node:22-alpine'
 const run = randomUUID().slice(0, 8)
-const owner: Agent = { id: brandString<SessionId>('e2e-agent') }
+const owner = { id: brandString<SessionId>('e2e-agent') } as Agent
 
 describe.skipIf(!dockerAvailable())('MCP servers inside a container environment', () => {
   const name = `cantilune-s1-13-${run}`

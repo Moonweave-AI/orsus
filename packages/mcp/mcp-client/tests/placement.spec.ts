@@ -31,7 +31,7 @@ const stdioConfig = (extra: Partial<McpClient.Config> = {}): McpClient.Config =>
   ...extra,
 } as McpClient.Config)
 
-const owner: Agent = { id: brandString<SessionId>('agent-1') }
+const owner = { id: brandString<SessionId>('agent-1') } as Agent
 
 async function mount(ctx: Context, config: McpClient.Config) {
   const scope = createScope(ctx, owner)

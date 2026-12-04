@@ -81,10 +81,30 @@ export class RelaySocket extends Duplex {
     )
   }
 
+  /**
+   * Socket option the HTTP client sets; a pipe has none, so this is a no-op.
+   * @returns this stream.
+   */
   setNoDelay(): this { return this }
+  /**
+   * Socket option the HTTP client sets; a pipe has none, so this is a no-op.
+   * @returns this stream.
+   */
   setKeepAlive(): this { return this }
+  /**
+   * Socket option the HTTP client sets; a pipe has none, so this is a no-op.
+   * @returns this stream.
+   */
   setTimeout(): this { return this }
+  /**
+   * Socket option the HTTP client sets; a pipe has none, so this is a no-op.
+   * @returns this stream.
+   */
   ref(): this { return this }
+  /**
+   * Socket option the HTTP client sets; a pipe has none, so this is a no-op.
+   * @returns this stream.
+   */
   unref(): this { return this }
 
   override _read(): void {

@@ -25,8 +25,8 @@ function fakeHelper(options: { failAfterReads?: number } = {}): Helper {
   const calls: string[] = []
   const finished = Promise.withResolvers<{ outcome: { exitCode: number; signal: null }; spills: object; collected: object }>()
   void finished.promise.catch(() => {})
-  const hello = Promise.resolve({
-    protocol: SSH_PROTOCOL_VERSION, hash: 'a'.repeat(64), kind: 'executable' as const, platform: 'linux' as const, nodeVersion: 'v22.0.0',
+  const hello: Helper['ready'] = Promise.resolve({
+    protocol: SSH_PROTOCOL_VERSION, hash: 'a'.repeat(64), kind: 'executable', platform: 'linux', nodeVersion: 'v22.0.0',
     executable: '/opt/cantilune/helper', root: '/run/cantilune-helper', workspace: '/workspace',
   })
   let reads = 0
@@ -53,9 +53,14 @@ function fakeHelper(options: { failAfterReads?: number } = {}): Helper {
   }
 }
 
+/** Builds a test double that implements only the members a test reads. */
+function fakeOf<T>(members: { [K in keyof T]?: unknown }): T {
+  return members as T
+}
+
 function agentOf(id: string): Agent {
-  const session = { id: id as SessionId, header: { id, cwd: '/work/project-a', isSeeded: false }, append: () => {}, snapshotEvents: () => [] } as unknown as Session
-  return { id: id as SessionId, session, status: 'idle' } as unknown as Agent
+  const session = fakeOf<Session>({ id, header: { id, cwd: '/work/project-a', isSeeded: false }, append: () => {}, snapshotEvents: () => [] })
+  return fakeOf<Agent>({ id, session, status: 'idle' })
 }
 
 describe('McpEnvironmentPlacement', () => {
@@ -76,10 +81,10 @@ describe('McpEnvironmentPlacement', () => {
       stats: () => Promise.resolve({ memoryMiB: 1, cpuSeconds: 0, diskMiB: 0, gpuSeconds: 0, running: true }),
     }
     ctx.environments.registerProvider(docker)
-    if (options.hostSubprocess === true) ctx.provide('subprocess', { spawn: () => { throw new Error('host runtime') } } as unknown as SubprocessRuntime)
+    if (options.hostSubprocess === true) ctx.provide('subprocess', fakeOf<SubprocessRuntime>({ spawn: () => { throw new Error('host runtime') } }))
     ctx.provide('agents', { get: (id: SessionId) => agents.get(id) } as Context['agents'])
-    ctx.provide('systemPrompt', { getContextOrder: () => 126, context: () => () => {} } as unknown as Context['systemPrompt'])
-    ctx.provide('commands', { register: () => () => {} } as unknown as Context['commands'])
+    ctx.provide('systemPrompt', fakeOf<Context['systemPrompt']>({ getContextOrder: () => 126, context: () => () => {} }))
+    ctx.provide('commands', fakeOf<Context['commands']>({ register: () => () => {} }))
     await ctx.plugin(EnvironmentBindings, EnvironmentBindingConfig({ mode: 'none' }))
     await ctx.plugin(McpEnvironmentPlacement)
   }
