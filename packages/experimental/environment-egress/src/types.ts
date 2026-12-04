@@ -118,6 +118,8 @@ export interface EgressHostFacts {
   readonly runtimeDir: string | undefined
   /** Operating-system temporary directory. */
   readonly tmpDir: string
+  /** Effective POSIX user id of the Host process, or `undefined` on platforms without `process.geteuid`. */
+  readonly uid?: number | undefined
 }
 
 /** Validated deployment settings of `@moonweaveai/dsh-experimental-environment-egress`. */
@@ -140,6 +142,14 @@ export interface EgressSpec {
   readonly containerGatewayPort: number
   /** TTL in seconds of DNS answers returned by the forwarder. */
   readonly dnsTtlSeconds: number
+  /** Maximum byte length of one RFC 1035 DNS message accepted by the DNS stream forwarder. */
+  readonly dnsMaxMessageBytes: number
+  /** Maximum buffered unread or outgoing bytes per DNS forwarder connection. */
+  readonly dnsMaxPendingBytes: number
+  /** Maximum concurrent in-flight DNS queries per connection. */
+  readonly dnsMaxInFlightPerSocket: number
+  /** Maximum concurrent connections accepted by one environment's DNS forwarder. */
+  readonly dnsMaxConnections: number
   /** Domain patterns allowed under `'strict'` posture and during tainted turns. */
   readonly strictAllowDomains: readonly string[]
   /** Additional domain patterns allowed under untainted `'balanced'` posture. */
@@ -488,7 +498,7 @@ export interface EgressService {
    * @param signal - cancels attachment setup before listeners bind.
    * @returns container environment variables, hosts entries, socket directory mount, loopback relays, and quiescent
    * `release()` handle. Listeners are Unix sockets in the environment's socket directory only.
-   * `GIT_CONFIG_*` entries cover only the git remotes granted to the environment when it attaches.
+   * `GIT_CONFIG_PARAMETERS` covers only the git remotes granted to the environment when it attaches.
    * @throws EgressError `EGRESS_INPUT_INVALID` (network name or agent id), `EGRESS_UPSTREAM_ERROR`
    * (a listener could not bind), or `EGRESS_CLOSED`.
    */

@@ -6,7 +6,14 @@
 
 import { afterEach, describe, expect, it } from 'vitest'
 import { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
-import { ResidentId } from '@moonweaveai/dsh-experimental-resident'
+import {
+  Config as ResidentConfig,
+  createResidentPlugin,
+  DutyId,
+  ResidentId,
+  type ApprovalRef,
+  type CharterDraft,
+} from '@moonweaveai/dsh-experimental-resident'
 import {
   bootEgressHarness,
   MemoryCredentials,
@@ -302,5 +309,140 @@ describe('gateway authorization while requests are served', () => {
     await stack.harness.ctx.egress.setPolicy(ENV, { agentId: 'someone-else', posture: 'balanced' })
     expect((await stream.settled).completed).toBe(false)
     expect(revocations(stack)).toEqual(['gateway:deny:svc'])
+  })
+
+  it('drops a bodyless 204 response before writing status or headers when revoked while waiting for the upstream head', async () => {
+    let releaseUpstream!: () => void
+    const upstreamGate = new Promise<void>((resolve) => { releaseUpstream = resolve })
+    let upstreamHit!: () => void
+    const reachedUpstream = new Promise<void>((resolve) => { upstreamHit = resolve })
+    const api = await startLoopbackHttpsUpstream(['api.upstream.test'], (_req, res) => {
+      upstreamHit()
+      void upstreamGate.then(() => {
+        res.writeHead(204, { 'x-leaked-header': 'must-not-reach-client' })
+        res.end()
+      })
+    })
+    cleanups.push(() => api.close())
+    const harness = await bootEgressHarness({
+      secrets: { API_SECRET },
+      upstreamCaPems: [api.cert.certPem],
+      routes: new Map([['api.upstream.test:443', api.port]]),
+      config: {
+        dnsForwarderEnabled: false,
+        upstreamTimeoutMs: 5_000,
+        services: {
+          svc: {
+            upstream: 'https://api.upstream.test/v1',
+            credentialRef: 'API_SECRET',
+            inject: { kind: 'header', name: 'X-Api-Key' },
+            allowedAgents: ['resident:r-1'],
+          },
+        },
+      },
+    })
+    cleanups.push(() => harness.dispose())
+    const world = await mountResidentWorld(harness, ENV, RESIDENT)
+    await grantCredential(world, 'API_SECRET')
+    const attachment = await harness.ctx.egress.attach({ environmentId: ENV, networkName: 'net', policy: { posture: 'balanced' } })
+    cleanups.push(() => attachment.release())
+    const socketPath = harness.ctx.egress.getGatewayAddress(ENV)!.socketPath
+
+    const pending = openGatewayRequest(socketPath, '/svc/head', 'GET', {})
+    pending.req.end()
+    await reachedUpstream
+    // Revoke the grant while the upstream response head has not been written yet (without calling revalidate()).
+    await world.ledger.revokeResident(RESIDENT)
+    releaseUpstream()
+
+    expect(await pending.response).toBeUndefined()
+    expect((await pending.settled).completed).toBe(false)
+    expect(harness.ctx.egress.listAudit({ environmentId: ENV }).some(event => event.action === 'tunnel-revoke')).toBe(true)
+  })
+
+  it('fails closed when resident requires workforce admission and workforce is not mounted', async () => {
+    const api = await startLoopbackHttpsUpstream(['api.upstream.test'], (_req, res) => {
+      res.writeHead(200, { 'content-type': 'text/plain' })
+      res.end('ok')
+    })
+    cleanups.push(() => api.close())
+    const harness = await bootEgressHarness({
+      secrets: { API_SECRET },
+      upstreamCaPems: [api.cert.certPem],
+      routes: new Map([['api.upstream.test:443', api.port]]),
+      config: {
+        dnsForwarderEnabled: false,
+        services: {
+          svc: {
+            upstream: 'https://api.upstream.test/v1',
+            credentialRef: 'API_SECRET',
+            inject: { kind: 'header', name: 'X-Api-Key' },
+            allowedAgents: [`resident:${RESIDENT}`],
+          },
+        },
+      },
+    })
+    cleanups.push(() => harness.dispose())
+    await harness.ctx.plugin(createResidentPlugin({ clock: harness.clock }), ResidentConfig({ requireWorkforceAdmission: true }))
+    harness.ctx.residents.registerCharterResolver({
+      hasPreset: () => true,
+      hasSkill: () => true,
+      hasScope: () => true,
+      hasHuman: () => true,
+      verifyApproval: () => 'accepted',
+    })
+    const charter: CharterDraft = {
+      role: { title: 'Analyst' },
+      purpose: 'Analyze findings.',
+      domains: [{ kind: 'space-page', id: 'page-1' }],
+      accountabilities: ['Report'],
+      duties: [{
+        id: DutyId('duty-1'),
+        kind: 'routine',
+        triggers: [{ kind: 'schedule', config: { cron: '0 9 * * 1' } }],
+        procedure: 'Summarize.',
+        output: 'report-page',
+        autonomy: 1,
+        topicKey: { template: 'digest:{week}' },
+        cooldownMs: 0,
+        maxActivationsPerDay: 1,
+      }],
+      autonomy: {
+        'read': 3, 'write-domain': 2, 'task': 2, 'message-agent': 2, 'message-human': 1,
+        'external-send': 1, 'merge-deploy': 0, 'spend': 0, 'workforce': 0,
+      },
+      budget: { dailyTokenLimit: 100_000 },
+      scopes: [{ scope: { kind: 'space-page', id: 'page-1' }, access: 'write' }],
+      escalation: [{ kind: 'human', principal: 'owner' }],
+      quietHours: [{ cron: '0 22 * * *', durationMinutes: 480, timeZone: 'UTC' }],
+      presetId: 'default',
+      personaPage: { spaceId: 'space-1', pageId: 'persona-1' },
+      kpis: [{ metric: 'reports', target: 1 }],
+    }
+    const approval: ApprovalRef = { kind: 'human', principal: 'owner', at: new Date(1000), requestId: 'req-1' }
+    await harness.ctx.residents.provision({ id: RESIDENT, name: 'Ada', charter }, approval)
+
+    const attachment = await harness.ctx.egress.attach({
+      environmentId: ENV,
+      networkName: 'net',
+      policy: { posture: 'balanced' },
+      agentId: `resident:${RESIDENT}`,
+    })
+    cleanups.push(() => attachment.release())
+    const socketPath = harness.ctx.egress.getGatewayAddress(ENV)!.socketPath
+
+    // Workforce is not mounted -> gateway refuses credentials (fail closed).
+    const refused = await sendGateway(socketPath, '/svc/ping')
+    expect(refused.statusCode).toBe(403)
+    expect(parseErrorPayload(refused.body).error.code).toBe('CREDENTIAL_NOT_GRANTED')
+    expect(refused.body).toContain('Required workforce admission is not available.')
+    expect(api.requests).toHaveLength(0)
+
+    // Once workforce registers its admission owner, the gateway admits the request; removing it fails closed again.
+    const unregisterWorkforce = harness.ctx.residents.registerAdmissionPrecondition({ deny: () => undefined }, 'workforce')
+    expect((await sendGateway(socketPath, '/svc/ping')).statusCode).toBe(200)
+    unregisterWorkforce()
+    expect((await sendGateway(socketPath, '/svc/ping')).statusCode).toBe(403)
+    expect(api.requests).toHaveLength(1)
   })
 })

@@ -87,6 +87,14 @@ describe('DNS wire format', () => {
   })
 })
 
+function frameDnsQuery(id: number, hostname = 'ok.test'): Buffer {
+  const packet = buildDnsQueryPacket(id, hostname)
+  const out = Buffer.alloc(2 + packet.length)
+  out.writeUInt16BE(packet.length, 0)
+  packet.copy(out, 2)
+  return out
+}
+
 describe('DNS forwarder over a Unix socket', () => {
   const cleanups: Array<() => Promise<void>> = []
   afterEach(async () => {
@@ -100,6 +108,10 @@ describe('DNS forwarder over a Unix socket', () => {
       socketPath: join(directory, 'd.sock'),
       idleTimeoutMs: 1000,
       ttlSeconds: 9,
+      maxMessageBytes: 4096,
+      maxPendingBytes: 65_536,
+      maxInFlightPerSocket: 64,
+      maxConnections: 64,
       resolve: async () => ['93.184.216.34'],
       ...overrides,
     })
@@ -122,7 +134,7 @@ describe('DNS forwarder over a Unix socket', () => {
     expect(ok?.readUInt32BE(buildDnsQueryPacket(1, 'ok.test').length + 6)).toBe(9)
     expect((await ask(socketPath, buildDnsQueryPacket(2, 'denied.test')))!.readUInt16BE(2) & 0x000f).toBe(5)
     expect((await ask(socketPath, buildDnsQueryPacket(3, 'broken.test')))!.readUInt16BE(2) & 0x000f).toBe(2)
-    expect((await ask(socketPath, Buffer.from([1, 2, 3])))!.readUInt16BE(2) & 0x000f).toBe(1)
+    expect((await ask(socketPath, Buffer.alloc(12)))!.readUInt16BE(2) & 0x000f).toBe(1)
   })
 
   it('serves several messages per connection, including ones split across writes', async () => {
@@ -207,5 +219,144 @@ describe('DNS forwarder over a Unix socket', () => {
     fail()
     await closing
     expect(await pending).toBeUndefined()
+  })
+
+  it('destroys connections sending frames shorter than the DNS header or larger than maxMessageBytes', async () => {
+    let calls = 0
+    const forwarder = await start({
+      maxMessageBytes: 128,
+      maxPendingBytes: 256,
+      resolve: async () => { calls += 1; return ['93.184.216.34'] },
+    })
+    const { socketPath } = forwarder.endpoint
+
+    // Zero-length flood (like 10 MiB of 0x00) is destroyed on the first 2 bytes without running any resolver work.
+    await new Promise<void>((resolve) => {
+      const sock = netConnect({ path: socketPath })
+      sock.on('error', () => undefined)
+      sock.once('close', () => { resolve() })
+      sock.write(Buffer.alloc(1024, 0))
+    })
+
+    // Frame length below 12 bytes is rejected immediately.
+    await new Promise<void>((resolve) => {
+      const sock = netConnect({ path: socketPath })
+      sock.on('error', () => undefined)
+      sock.once('close', () => { resolve() })
+      sock.write(Buffer.from([0x00, 0x03, 1, 2, 3]))
+    })
+
+    // Frame length above maxMessageBytes (e.g. 0xffff) is rejected on its 2-byte header.
+    await new Promise<void>((resolve) => {
+      const sock = netConnect({ path: socketPath })
+      sock.on('error', () => undefined)
+      sock.once('close', () => { resolve() })
+      sock.write(Buffer.from([0xff, 0xff, 0x01]))
+    })
+    expect(calls).toBe(0)
+  })
+
+  it('destroys connections whose buffered unread bytes exceed maxPendingBytes', async () => {
+    const forwarder = await start({ maxMessageBytes: 128, maxPendingBytes: 130 })
+    await new Promise<void>((resolve) => {
+      const sock = netConnect({ path: forwarder.endpoint.socketPath })
+      sock.on('error', () => undefined)
+      sock.once('close', () => { resolve() })
+      // Declare a 128-byte frame (valid length) but flood > 130 bytes before the frame finishes.
+      const chunk = Buffer.alloc(140, 0x41)
+      chunk.writeUInt16BE(128, 0)
+      sock.write(chunk)
+    })
+  })
+
+  it('caps concurrent connections at maxConnections', async () => {
+    const forwarder = await start({ maxConnections: 1, idleTimeoutMs: 2000 })
+    const first = netConnect({ path: forwarder.endpoint.socketPath })
+    cleanups.push(async () => { first.destroy() })
+    await new Promise<void>((resolve) => { first.once('connect', () => { resolve() }) })
+    await new Promise<void>((resolve) => {
+      const second = netConnect({ path: forwarder.endpoint.socketPath })
+      second.on('error', () => undefined)
+      second.once('close', () => { resolve() })
+    })
+  })
+
+  it('caps in-flight queries per socket and drains queued frames once slots free up', async () => {
+    let active = 0
+    let maxObserved = 0
+    const gates: Array<() => void> = []
+    const forwarder = await start({
+      maxInFlightPerSocket: 2,
+      resolve: async () => {
+        active += 1
+        maxObserved = Math.max(maxObserved, active)
+        await new Promise<void>((resolve) => { gates.push(resolve) })
+        active -= 1
+        return ['93.184.216.34']
+      },
+    })
+    const socket = netConnect({ path: forwarder.endpoint.socketPath })
+    cleanups.push(async () => { socket.destroy() })
+    const replies: number[] = []
+    let incoming = Buffer.alloc(0)
+    socket.on('data', (chunk: Buffer) => {
+      incoming = Buffer.concat([incoming, chunk])
+      while (incoming.length >= 2) {
+        const len = incoming.readUInt16BE(0)
+        if (incoming.length < 2 + len) break
+        replies.push(incoming.readUInt16BE(2))
+        incoming = incoming.subarray(2 + len)
+      }
+    })
+    socket.write(Buffer.concat([frameDnsQuery(1), frameDnsQuery(2), frameDnsQuery(3), frameDnsQuery(4)]))
+    await new Promise<void>((resolve) => { setTimeout(resolve, 40) })
+    expect(maxObserved).toBe(2)
+    expect(gates).toHaveLength(2)
+
+    while (replies.length < 4) {
+      while (gates.length > 0) gates.shift()!()
+      await new Promise<void>((resolve) => { setTimeout(resolve, 20) })
+    }
+    expect(maxObserved).toBe(2)
+    expect(replies.sort()).toEqual([1, 2, 3, 4])
+  })
+
+  it('respects write backpressure and destroys a connection whose outgoing queue exceeds maxPendingBytes', async () => {
+    // 1. Backpressure with pause/drain when a large burst of replies fills the socket send buffer.
+    const answers = Array.from({ length: 100 }, (_, i) => `93.184.216.${(i % 250) + 1}`)
+    const bpForwarder = await start({
+      maxMessageBytes: 512,
+      maxPendingBytes: 4 * 1024 * 1024,
+      maxInFlightPerSocket: 512,
+      resolve: async () => answers,
+    })
+    const bpClient = netConnect({ path: bpForwarder.endpoint.socketPath })
+    cleanups.push(async () => { bpClient.destroy() })
+    bpClient.pause()
+    const batch = Buffer.concat(Array.from({ length: 400 }, (_, i) => frameDnsQuery(i + 1)))
+    bpClient.write(batch)
+    await new Promise<void>((resolve) => { setTimeout(resolve, 100) })
+    let receivedBytes = 0
+    const drained = new Promise<void>((resolve) => {
+      bpClient.on('data', (chunk: Buffer) => {
+        receivedBytes += chunk.length
+        if (receivedBytes >= 400 * 1600) resolve()
+      })
+    })
+    bpClient.resume()
+    await drained
+
+    // 2. Outgoing buffer cap destroys the socket when a single reply exceeds maxPendingBytes.
+    const tightForwarder = await start({
+      maxMessageBytes: 64,
+      maxPendingBytes: 66,
+      resolve: async () => answers,
+    })
+    await new Promise<void>((resolve) => {
+      const sock = netConnect({ path: tightForwarder.endpoint.socketPath })
+      sock.on('error', () => undefined)
+      sock.once('close', () => { resolve() })
+      sock.write(frameDnsQuery(99))
+    })
   })
 })

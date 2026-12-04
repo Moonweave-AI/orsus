@@ -230,7 +230,7 @@ describe('S1-10 adversarial security cases (ADV-15 to ADV-18)', () => {
     const mountSource = attachment.mounts[0]!.source
     const mountEntries = await readdir(mountSource)
     expect(mountEntries.sort()).toEqual(['d.sock', 'g.sock', 'p.sock'])
-    expect(attachment.env.GIT_CONFIG_KEY_0).toMatch(/^url\..+\.insteadOf$/u)
+    expect(attachment.env.GIT_CONFIG_PARAMETERS).toMatch(/^'url\..+\.insteadOf=.+'$/u)
     expect(attachment.env.GIT_CREDENTIAL_HELPER).toBeUndefined()
 
     // 3. A simulated in-environment process inspecting its own env, argv, and mounted files cannot read the secret

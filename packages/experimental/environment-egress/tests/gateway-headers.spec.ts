@@ -101,10 +101,10 @@ describe('gateway headers and git configuration', () => {
     expect(JSON.stringify(stranger.env)).not.toMatch(/github\.com|git\.example\.test|org/u)
 
     const granted = await attach('agent-1')
-    expect(granted.env.GIT_CONFIG_COUNT).toBe('3')
-    expect(granted.env.GIT_CONFIG_VALUE_0).toBe('https://github.com/org/')
-    expect(granted.env.GIT_CONFIG_VALUE_1).toBe('https://github.com/org.git')
-    expect(granted.env.GIT_CONFIG_VALUE_2).toBe('https://git.example.test/')
+    expect(granted.env.GIT_CONFIG_PARAMETERS).toContain("insteadOf=https://github.com/org/'")
+    expect(granted.env.GIT_CONFIG_PARAMETERS).toContain("insteadOf=https://github.com/org.git'")
+    expect(granted.env.GIT_CONFIG_PARAMETERS).toContain("insteadOf=https://git.example.test/'")
+    expect(Object.keys(granted.env).filter(key => key.startsWith('GIT_CONFIG_KEY_'))).toEqual([])
   })
 
   describe.skipIf(spawnSync('git', ['--version']).status !== 0)('with a real git client', () => {

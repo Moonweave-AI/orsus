@@ -93,6 +93,10 @@ describe('socket listener faults', () => {
       socketPath,
       ttlSeconds: 5,
       idleTimeoutMs: 5000,
+      maxMessageBytes: 4096,
+      maxPendingBytes: 65_536,
+      maxInFlightPerSocket: 64,
+      maxConnections: 64,
       resolve: async (hostname) => {
         if (hostname === 'slow.test') await held
         return ['93.184.216.34']
@@ -123,7 +127,16 @@ describe('socket listener faults', () => {
   it('destroys a DNS connection that reports a socket error', async () => {
     const directory = await tempDirectory()
     const socketPath = join(directory, 'd.sock')
-    const forwarder = await startDnsForwarder({ socketPath, ttlSeconds: 5, idleTimeoutMs: 5000, resolve: async () => [] })
+    const forwarder = await startDnsForwarder({
+      socketPath,
+      ttlSeconds: 5,
+      idleTimeoutMs: 5000,
+      maxMessageBytes: 4096,
+      maxPendingBytes: 65_536,
+      maxInFlightPerSocket: 64,
+      maxConnections: 64,
+      resolve: async () => [],
+    })
     cleanups.push(() => forwarder.close())
     const accepted = acceptedSockets()
     const client = netConnect({ path: socketPath })
