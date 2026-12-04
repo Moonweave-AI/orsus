@@ -403,6 +403,8 @@ OpenReview F4 采集历年 TMLR Outstanding Certification 获奖论文，可打�
 <details>
 <summary>实现细节 — 点击展开</summary>
 
+**常驻 agent 的订阅读取器。** `createDutySubscriptionReader({ visible })` 向 duty 的信息源来源开放所有者已启用的订阅：只有来源、流和资源都相同且已启用的订阅，`owns(ref)` 才为 true；`read(ref)` 返回最新快照中的条目，含 URL（发布者未给出时为 `<source>#<id>`）、摘要或节选，以及发布时间（缺失时用快照时间）。这些条目是不可信的发布者内容，由 duty 来源聚类并准入。
+
 主机选择已注册的公共路由，在大小限制内解析 RSS 1.0、RSS 2.0、Atom、JSON Feed 和平台 API 响应。Feed 解析使用 Feedsmith，并解码条目文本和链接中的 XML 实体。路由注册表记录各已支持信息流的端点。对于联邦式服务或拥有多个发布者的协议，内置路由读取选定的实例或发布者。例如，GitHub Releases 默认读取 Node.js 仓库，也可选择其他 GitHub 仓库，Lemmy 读取 lemmy.world 公开实例。配置和采集行为参见[源码](src/index.ts)。
 
 固定路由可以读取多份提供方文档，使用明确的 HTTPS 源允许名单和共享请求预算。每次请求拒绝重定向，并受主机字节上限与截止时间约束。固定请求会遵守提供方的限流等待时间，同一源的信息流读取、搜索和详情请求共享该限制。固定公开 GET 请求可在直连被重置后改用另一地址族重试一次。重试保留原 HTTPS 主机名，仅使用通过验证的公开地址。
