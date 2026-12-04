@@ -10546,6 +10546,9 @@ importers:
       '@moonweaveai/dsh-experimental-budget':
         specifier: workspace:*
         version: link:../budget
+      '@moonweaveai/dsh-experimental-resident':
+        specifier: workspace:*
+        version: link:../resident
       '@moonweaveai/dsh-fs':
         specifier: workspace:*
         version: link:../../fs/fs
@@ -11697,9 +11700,6 @@ importers:
       '@moonweaveai/dsh-credentials':
         specifier: workspace:*
         version: link:../../credentials/credentials
-      '@moonweaveai/dsh-experimental-environment':
-        specifier: workspace:*
-        version: link:../environment
       '@moonweaveai/dsh-experimental-memory':
         specifier: workspace:*
         version: link:../memory

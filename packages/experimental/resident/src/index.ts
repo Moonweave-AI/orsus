@@ -72,6 +72,7 @@ export * from './commitments.ts'
 export * from './commitment-evidence.ts'
 export * from './commitments-promotion.ts'
 export * from './types.ts'
+export type * from './charter-attachment.ts'
 export * from './templates/knowledge.ts'
 
 /** Cordis plugin name. */

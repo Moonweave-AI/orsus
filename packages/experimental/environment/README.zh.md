@@ -92,7 +92,7 @@ kind: "package-reference"
 
 ### 绑定智能体
 
-`environment-binding` 行（`@moonweaveai/dsh-experimental-environment/binding`）提供 `ctx.environmentBindings`。其 `mode` 为 `own`、`project`、`host`（默认）、`ephemeral` 或 `none`。未显式绑定的智能体在创建时租用一个环境，并记录 `environment/bound`。`host` 共享宿主世界的同一条记录，`project` 按项目共享，`own` 归驻留者（或 Session）所有，`ephemeral` 归 Session 所有。子智能体继承父智能体的环境，fork 保持不变。`/environment` 可显示绑定、绑定为 `own`、`project`、`host` 或 `ephemeral`，或释放绑定；回合进行中发起的变更在下一个回合边界生效并记录 `environment/changed`。驻留者章程声明的绑定不能被该命令修改。
+`environment-binding` 行（`@moonweaveai/dsh-experimental-environment/binding`）提供 `ctx.environmentBindings`。其 `mode` 为 `own`、`project`、`host`（默认）、`ephemeral` 或 `none`。未显式绑定的智能体在创建时租用一个环境，并记录 `environment/bound`。`host` 共享宿主世界的同一条记录，`project` 按项目共享，`own` 归驻留者（或 Session）所有，`ephemeral` 归 Session 所有。子智能体继承父智能体的环境，fork 保持不变。`/environment` 可显示绑定、绑定为 `own`、`project`、`host` 或 `ephemeral`，或释放绑定；回合进行中发起的变更在下一个回合边界生效并记录 `environment/changed`。驻留者章程声明的绑定不能被该命令修改。该行监听 `dsh-experimental-resident` 的 `resident/charter-attach` 事件，驻留者线程在打开其智能体时发出该事件：该行应用章程的 `environment` 分区、声明认领，并在章程修改后的下一个回合边界重新绑定。本包依赖 `dsh-experimental-resident` 取得分区类型（`CharterEnvironment`）；resident 不依赖本包。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现

@@ -27,6 +27,7 @@ import { EnvironmentError } from './errors.ts'
 import type { EnvironmentLease } from './host-types.ts'
 import type { EnvironmentRecord, EnvironmentOwner, EnvironmentRequest } from './types.ts'
 import './session-events.ts'
+import { bindResidentEnvironment } from './resident-binding.ts'
 
 declare module '@moonweaveai/cordis' {
   interface Context {
@@ -123,6 +124,11 @@ export class EnvironmentBindings extends Service {
       required: true,
       interpolate: false,
       text: ({ agent }) => agent === undefined ? '' : formatEnvironment(loggedBinding(agent.session)),
+    })
+    ctx.on('resident/charter-attach', async (attachment) => {
+      attachment.claim()
+      await bindResidentEnvironment(this, attachment)
+      return undefined
     })
     ctx.on('agent/created', async ({ agent }) => {
       await this.createdDefault(agent)

@@ -16,7 +16,6 @@ import { installModelSelection, type Agent, type AgentHandle, type AgentOptions,
 // Type-only: `ctx.get('agentDefaultModel')` and `ctx.get('agentPresets')` resolve when composed.
 import type {} from '@moonweaveai/dsh-agent-default-model'
 import type {} from '@moonweaveai/dsh-agent-preset-registry'
-import type {} from '@moonweaveai/dsh-experimental-environment'
 import { SessionId, type Session, type SessionUseAuthority } from '@moonweaveai/dsh-session'
 import type { LlmCallConfig } from '@moonweaveai/dsh-llm'
 import type {} from '@moonweaveai/dsh-skill'
@@ -26,7 +25,7 @@ import { SessionPersistenceNotFoundError } from '@moonweaveai/dsh-session-persis
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import { MAX_CLOCK_DELAY_MS } from '@moonweaveai/dsh-util-time'
 import type { Clock, TimerHandle } from '@moonweaveai/dsh-util-time'
-import { bindResidentEnvironment } from './environment-binding.ts'
+import './charter-attachment.ts'
 import { registerResidentIdentity } from './context.ts'
 import type { ResidentDisplayNameResolver, ResidentIdentityMessageReader, ResidentRoleTitleSource } from './context.ts'
 import { THREAD_FREEZE_CANCEL_REASON } from './controls.ts'
@@ -628,9 +627,17 @@ export class ResidentThreads {
       return result
     }
     await refresh()
-    const removeEnvironmentWatch = await bindResidentEnvironment({
+    const attachmentDisposers: (() => void)[] = []
+    let claimed = false
+    await hostCtx.serial('resident/charter-attach', {
       ctx: hostCtx, agent, residentId, charter, resident: id => this.options.resident(id), attached: () => attached && !this.disposed,
+      claim: () => { claimed = true },
+      onDispose: (dispose) => { attachmentDisposers.push(dispose) },
     })
+    if (!claimed && charter().environment !== undefined) {
+      for (const dispose of attachmentDisposers) dispose()
+      throw new Error(`Resident '${residentId}' charter names an environment, but no plugin handles 'resident/charter-attach' for it.`)
+    }
     let observedCharterModel = this.options.resident(residentId)?.charter.capabilities?.model
     let charterModelOverrodeSeq = -1
     const syncCharterModelEpoch = (): string | undefined => {
@@ -708,7 +715,7 @@ export class ResidentThreads {
     })
     return { dispose() {
       attached = false
-      removeEnvironmentWatch()
+      for (const dispose of attachmentDisposers) dispose()
       removeGuard()
       removeSkills?.()
       removeAssembly()

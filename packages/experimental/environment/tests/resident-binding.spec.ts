@@ -1,35 +1,43 @@
 import { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/dsh-agent'
-import type { EnvironmentBindings, EnvironmentBindingSection } from '@moonweaveai/dsh-experimental-environment'
+import type { Charter, ResidentCharterAttachment, ResidentView } from '@moonweaveai/dsh-experimental-resident'
+import { ResidentId } from '@moonweaveai/dsh-experimental-resident'
 import type {} from '@moonweaveai/dsh-storage-domain'
 import { describe, expect, it, vi } from 'vitest'
-import { bindResidentEnvironment } from '../src/environment-binding.ts'
-import { ResidentId } from '../src/types.ts'
-import type { Charter, ResidentView } from '../src/types.ts'
-import { charterDraft } from './harness.ts'
+import type { EnvironmentBinding } from '../src/binding.ts'
+import type { EnvironmentBindingSection } from '../src/binding-types.ts'
+import { bindResidentEnvironment, type ResidentBindingTarget } from '../src/resident-binding.ts'
 
 const residentId = ResidentId('resident-ada')
 const agent = { id: 'session-1' } as Agent
 
-function setup(initial: EnvironmentBindingSection | undefined, mounted = true) {
+function setup(initial: EnvironmentBindingSection | undefined) {
   const ctx = new Context()
   const calls: string[] = []
   let current: EnvironmentBindingSection | undefined
+  const binding = {} as EnvironmentBinding
   let state: ResidentView['state'] = 'active'
   let section = initial
-  const bindings = {
+  const bindings: ResidentBindingTarget = {
     decline: () => { calls.push('decline') },
-    current: () => current,
+    current: () => current === undefined ? undefined : binding,
     bind: (_agent: Agent, next: EnvironmentBindingSection) => { calls.push(`bind:${next.mode}`); current = next; return Promise.resolve() },
     rebind: (_agent: Agent, next: EnvironmentBindingSection | undefined, _options: unknown, reason: string) => {
       calls.push(`rebind:${next?.mode ?? 'none'}:${reason}`); current = next; return Promise.resolve('applied')
     },
   }
-  if (mounted) ctx.provide('environmentBindings', bindings as EnvironmentBindings)
-  const charter = (): Charter => ({ ...charterDraft(), residentId, revision: 1, environment: section })
+  const charter = (): Charter => ({ residentId, revision: 1, environment: section } as Charter)
   const resident = (): ResidentView => ({ id: residentId, name: 'Ada', state, charterRevision: 1, charter: charter(), createdAt: 0 })
   let attached = true
-  const start = () => bindResidentEnvironment({ ctx, agent, residentId, charter, resident, attached: () => attached })
+  const disposers: (() => void)[] = []
+  const attachment: ResidentCharterAttachment = {
+    ctx, agent, residentId, charter, resident, attached: () => attached, claim: () => undefined,
+    onDispose: (dispose) => { disposers.push(dispose) },
+  }
+  const start = async () => {
+    await bindResidentEnvironment(bindings, attachment)
+    return () => { for (const dispose of disposers) dispose() }
+  }
   const amend = (next: EnvironmentBindingSection | undefined, row: string = residentId) => {
     section = next
     ctx.emit('domain/changed', { domain: 'resident', table: 'residents', key: row, operation: 'put', value: {} })
@@ -48,10 +56,6 @@ describe('bindResidentEnvironment', () => {
     const { calls, start } = setup(undefined)
     await start()
     expect(calls).toEqual(['decline'])
-  })
-
-  it('fails loudly when the charter names an environment and no service is mounted', async () => {
-    await expect(setup({ mode: 'own' }, false).start()).rejects.toThrow('no environmentBindings service')
   })
 
   it('rebinds, releases, and ignores unrelated or archived changes', async () => {

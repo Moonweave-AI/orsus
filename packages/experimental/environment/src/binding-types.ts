@@ -5,8 +5,9 @@
  * @module @moonweaveai/dsh-experimental-environment/binding-types
  */
 
+import type { CharterEnvironment } from '@moonweaveai/dsh-experimental-resident/types'
 import type { EnvironmentId } from './ids.ts'
-import type { EnvironmentIsolation, EnvironmentOwner, EnvironmentRequest } from './types.ts'
+import type { EnvironmentIsolation, EnvironmentOwner } from './types.ts'
 
 /** Binding modes in the order the Agents settings list them. */
 export const ENVIRONMENT_BINDING_MODES = ['own', 'project', 'host', 'ephemeral'] as const
@@ -27,15 +28,9 @@ export function isEnvironmentBindingMode(value: string): value is EnvironmentBin
 
 /**
  * The `environment` section of a resident charter, and the request of a work Session binding.
- * `request` carries overrides for {@link EnvironmentRequest}; fields it omits are filled by `resolve()`.
- * `provider` and `providers` are ignored in `host` mode, which always selects the `host` provider.
+ * The resident package owns the stored layout; `request` is assignable to `EnvironmentRequest`.
  */
-export interface EnvironmentBindingSection {
-  /** How the Agent obtains its environment. */
-  readonly mode: EnvironmentBindingMode
-  /** Request overrides: provider, image, resources, network policy, and lifecycle timers. */
-  readonly request?: EnvironmentRequest | undefined
-}
+export type EnvironmentBindingSection = CharterEnvironment
 
 /** What started a binding; `charter` bindings change only by a charter amendment. */
 export type EnvironmentBindingSource = 'charter' | 'command' | 'default' | 'inherited' | 'fork'

@@ -18,17 +18,22 @@ import { createFakeHelperConnection, createFakeProvider } from './support.ts'
 
 const IMAGE = `cantilune/env-gui@sha256:${'b'.repeat(64)}`
 
+/** Builds a test double that implements only the members a test reads. */
+function fakeOf<T>(members: { [K in keyof T]?: unknown }): T {
+  return members as T
+}
+
 interface LoggedEvent { type: string; data: EnvironmentBoundData | EnvironmentChangedData }
 
 function fakeAgent(id: string, options: { parent?: string; seeded?: boolean; status?: 'idle' | 'running' } = {}): { agent: Agent; events: LoggedEvent[]; setStatus(status: 'idle' | 'running'): void } {
   const events: LoggedEvent[] = []
   let status = options.status ?? 'idle'
-  const session = {
+  const session = fakeOf<Session>({
     id: id as SessionId,
     header: { id, cwd: '/work/project-a', isSeeded: options.seeded ?? false, parentSession: options.parent },
     append: (type: string, data: LoggedEvent['data']) => { events.push({ type, data }) },
     snapshotEvents: () => events,
-  } as Session
+  })
   const agent = { id: id as SessionId, session, get status() { return status } } as Agent
   return { agent, events, setStatus: (next) => { status = next } }
 }
@@ -47,8 +52,8 @@ describe('environment binding', () => {
       connect: () => Promise.resolve({ kind: 'remote-helper', transport: 'exec-stdio', connection: createFakeHelperConnection(), close: () => Promise.resolve() }),
     }).provider)
     ctx.provide('agents', { get: (id: SessionId) => agents.get(id) } as Context['agents'])
-    ctx.provide('systemPrompt', { getContextOrder: () => 126, context: () => () => {} } as Context['systemPrompt'])
-    ctx.provide('commands', { register: (definition: { handler: (input: { agent: Agent; rawInput: string }) => unknown }) => { commands.push(definition); return () => {} } } as Context['commands'])
+    ctx.provide('systemPrompt', fakeOf<Context['systemPrompt']>({ getContextOrder: () => 126, context: () => () => {} }))
+    ctx.provide('commands', fakeOf<Context['commands']>({ register: (definition: { handler: (input: { agent: Agent; rawInput: string }) => unknown }) => { commands.push(definition); return () => {} } }))
     ctx.on('environment/bound', (_id, data) => { emitted.push(`bound:${data.mode}`) })
     ctx.on('environment/changed', (_id, data) => { emitted.push(`changed:${data.reason}`) })
     await ctx.plugin(EnvironmentBindings, EnvironmentBindingConfig(mode))

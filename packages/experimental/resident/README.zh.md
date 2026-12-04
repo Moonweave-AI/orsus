@@ -29,7 +29,7 @@ kind: "package-reference"
 
 `capabilities.pluginPermissions` 为每个所选插件 id 保存 `read`、`ask` 或 `write`：id 是 `plugins` 中的模块名，或对应 `mcpServers` 中名称的 `mcp:<server>`。没有条目的所选 id 为 `read`；`resolvePluginPermissions` 返回完整映射。指向未选 id 的键或其他级别以 `ResidentInputInvalid` 拒绝，含有它们的已存数据会让加载失败。修改该映射即修改受保护字段 `capabilities`。本包保存这些级别，不按工具调用执行它们。
 
-章程的可选 `environment` 分区（`mode` 为 `own`、`project`、`host` 或 `ephemeral`，另有含提供方、镜像、资源、出站与空闲限制的请求）选择常驻 agent 的环境。普通线程在打开 Agent 时绑定并记录 `environment/bound`；修改该分区会在下一个回合边界重新绑定。该字段受保护，变更需要审批。没有该分区的章程不使用 `environment-binding` 的默认绑定。
+章程的可选 `environment` 分区（`mode` 为 `own`、`project`、`host` 或 `ephemeral`，另有含提供方、镜像、资源、出站与空闲限制的请求）选择常驻 agent 的环境。普通线程在打开 Agent 时发出 `resident/charter-attach` 事件（`@mode serial`；监听器收到 Agent、章程与驻留者读取器、`claim()` 与 `onDispose()`）。`dsh-experimental-environment` 的 `environment-binding` 行监听该事件，绑定该分区并记录 `environment/bound`；修改该分区会在下一个回合边界重新绑定。章程含 `environment` 分区而没有监听器调用 `claim()` 时，线程启动失败。分区类型（`CharterEnvironment`）归 resident 所有，resident 不依赖环境包。该字段受保护，变更需要审批。没有该分区的章程不使用 `environment-binding` 的默认绑定。
 
 `capabilities.skills` 是该常驻 agent 可加载的技能列表，空列表不放行任何技能。唯一例外是 `pluginPermissions` 列出 `@moonweaveai/dsh-tool-skill` 的章程：此时空列表放行该 Agent 可见的全部技能。
 

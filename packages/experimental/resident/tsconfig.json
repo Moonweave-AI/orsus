@@ -82,9 +82,6 @@
     },
     {
       "path": "../../util/home-paths"
-    },
-    {
-      "path": "../environment"
     }
   ]
 }

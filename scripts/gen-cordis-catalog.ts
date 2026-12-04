@@ -1746,6 +1746,7 @@ export const TYPE_LINK_EXEMPTIONS: Readonly<Record<string, string>> = {
   WatchdogIncident: 'incident records are owned by packages/experimental/watchdog/README.md',
   WatchdogIncidentId: 'incident identifiers are owned by packages/experimental/watchdog/README.md',
   WatchdogNotificationItem: 'incident alert fields are owned by packages/experimental/watchdog/README.md',
+  ResidentCharterAttachment: 'charter attachment fields are owned by packages/experimental/resident/README.md',
   EnvironmentActor: 'environment audit actor fields are owned by packages/experimental/environment/README.md',
   EnvironmentBinding: 'environment binding records are owned by packages/experimental/environment/README.md',
   EnvironmentBindingSection: 'environment binding sections are owned by packages/experimental/environment/README.md',

@@ -276,6 +276,22 @@ describe('openThread', () => {
     expect(host.ctx.agentPresets.composedPreset(agent.ctx)).toBe('analyst')
   })
 
+  it('offers each thread to charter-attach listeners and fails an environment section nobody claims', async () => {
+    const host = await bootHost(await makeDisk())
+    const withEnvironment = (await host.ctx.residents.provision(
+      provisionRequest('Env', { charter: charterDraft({ environment: { mode: 'own' } }) }), approval,
+    )).id
+    await expect(host.ctx.residents.openThread(withEnvironment, TopicKey('feature/a'))).rejects.toThrow('resident/charter-attach')
+    const seen: string[] = []
+    host.ctx.on('resident/charter-attach', (attachment) => {
+      seen.push(attachment.charter().environment?.mode ?? 'none')
+      attachment.claim()
+      return undefined
+    })
+    await host.ctx.residents.openThread(withEnvironment, TopicKey('feature/b'))
+    expect(seen).toEqual(['own'])
+  })
+
   it('refuses unknown and archived residents without writing', async () => {
     const host = await bootHost(await makeDisk())
     await expect(host.ctx.residents.openThread(ResidentId('nobody'), TopicKey('feature/a'))).rejects.toBeInstanceOf(ResidentNotFound)
