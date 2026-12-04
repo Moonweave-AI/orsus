@@ -59,9 +59,6 @@
     "@moonweaveai/dsh-credentials": {
       "optional": true
     },
-    "@moonweaveai/dsh-experimental-environment": {
-      "optional": true
-    },
     "@moonweaveai/dsh-space": {
       "optional": true
     }
