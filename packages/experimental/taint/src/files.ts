@@ -5,8 +5,8 @@
  * @module @moonweaveai/dsh-experimental-taint/files
  */
 
-import { realpathSync } from 'node:fs'
-import { basename, dirname, join, sep } from 'node:path'
+import { readlinkSync, realpathSync, statSync } from 'node:fs'
+import { basename, dirname, join, resolve, sep } from 'node:path'
 import { z } from 'zod'
 import { defineDomain, domainTable, type Domain } from '@moonweaveai/dsh-storage-domain'
 import type { TaintLevel } from './types.ts'
@@ -29,14 +29,22 @@ export type TaintFileDomain = Domain<typeof taintFileDomainSpec>
 /** Scope of paths on the Host's own filesystem. */
 export const HOST_SCOPE = 'host'
 
+/** Most symbolic links followed while resolving a dangling link chain. */
+const MAX_DANGLING_LINKS = 8
+
 /**
  * The path with every symbolic link of its existing part resolved on the Host, and each existing component in the case
  * the volume stores it (a case-insensitive volume reports the true on-disk case); the missing tail is kept as written.
+ * A dangling symbolic link is followed to its missing target, so a write through it is classified by the path it creates.
  * Call it only for a path the Host filesystem owns: an environment path names a file the Host cannot see.
  * @param path - absolute Host path.
  * @returns the canonical path, so an alias of a file names the same label.
  */
 export function canonicalPath(path: string): string {
+  return canonicalPathFollowing(path, 0)
+}
+
+function canonicalPathFollowing(path: string, links: number): string {
   const tail: string[] = []
   let current = path
   for (;;) {
@@ -44,11 +52,69 @@ export function canonicalPath(path: string): string {
       return join(realpathSync.native(current), ...tail.reverse())
     } catch (error) {
       // The path or an ancestor does not exist yet; the nearest existing ancestor names the directory it will live in.
-      const parent = dirname(current)
       if (!(error instanceof Error) || !('code' in error) || (error.code !== 'ENOENT' && error.code !== 'ENOTDIR')) return path
+      const target = danglingTarget(current)
+      if (target !== undefined) {
+        const base = links >= MAX_DANGLING_LINKS ? current : canonicalPathFollowing(target, links + 1)
+        return join(base, ...tail.reverse())
+      }
       tail.push(basename(current))
-      current = parent
+      current = dirname(current)
     }
+  }
+}
+
+/** Absolute target of `path` when it is a symbolic link, else undefined. */
+function danglingTarget(path: string): string | undefined {
+  try {
+    return resolve(dirname(path), readlinkSync(path))
+  } catch {
+    // `path` is missing or is not a symbolic link; the caller walks to its parent.
+    return undefined
+  }
+}
+
+/**
+ * Folds one path segment so that spellings a supported filesystem treats as one name compare equal: NFKC normalization
+ * (HFS+ and APFS compare canonically equivalent forms, NTFS and ext4 casefold compatibility forms such as fullwidth
+ * letters), full case folding through `toUpperCase().toLowerCase()` (U+017F and U+212A fold to `s` and `k`, as on APFS
+ * and NTFS), and a second normalization. It over-approximates, so a different directory on a stricter filesystem costs
+ * only an extra approval.
+ * @param segment - one path component.
+ * @returns the folded component.
+ */
+export function foldSegment(segment: string): string {
+  return segment.normalize('NFKC').toUpperCase().toLowerCase().normalize('NFKC')
+}
+
+/**
+ * Whether `path`, or an existing ancestor of it, is the same filesystem object (device and inode) as one of `roots`.
+ * The volume resolves every spelling of a name to one object, so this catches a spelling that no folding rule lists.
+ * @param path - absolute Host path; it need not exist.
+ * @param roots - directories to compare with; a missing one is skipped.
+ * @returns whether the path lies inside or equals an existing root.
+ */
+export function isInsideExistingRoot(path: string, roots: readonly string[]): boolean {
+  const identities = new Set<string>()
+  for (const root of roots) {
+    const identity = identityOf(root)
+    if (identity !== undefined) identities.add(identity)
+  }
+  if (identities.size === 0) return false
+  for (let current = path; ; current = dirname(current)) {
+    const identity = identityOf(current)
+    if (identity !== undefined && identities.has(identity)) return true
+    if (dirname(current) === current) return false
+  }
+}
+
+function identityOf(path: string): string | undefined {
+  try {
+    const stats = statSync(path)
+    return `${stats.dev}:${stats.ino}`
+  } catch {
+    // A missing path has no identity to match.
+    return undefined
   }
 }
 

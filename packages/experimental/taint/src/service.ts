@@ -22,7 +22,7 @@ import type { ToolApprovalClaim } from '@moonweaveai/dsh-experimental-human-inbo
 import type { TaintSpec } from './config.ts'
 import { EgressSignal, leasedEnvironments } from './egress.ts'
 import { TAINT_DENIAL_NAME, TAINT_SINK_REFUSED, TaintSinkUngated } from './errors.ts'
-import { canonicalPath, FileLabels, HOST_SCOPE } from './files.ts'
+import { canonicalPath, FileLabels, foldSegment, HOST_SCOPE, isInsideExistingRoot } from './files.ts'
 import { isLower, messageTrust } from './projection.ts'
 import type {
   ResultCall, ResultLabeler, SinkCall, SinkClass, SinkClassifier, SinkPolicy, SinkVerdict, TaintCause, TaintLevel, TaintObservation,
@@ -75,19 +75,25 @@ function withinPath(path: string, directory: string, separator: string): boolean
 }
 
 /**
- * Whether a normalized path targets a workspace or user skill definition directory. Letter case is ignored: on a
- * case-insensitive volume `.AGENTS/SKILLS` is the scanned directory, and a path that does not exist yet keeps its case
- * as written, so the volume cannot be consulted. A case-sensitive volume gains only a harmless extra approval.
+ * Whether a normalized path targets a workspace or user skill definition directory. Segments are compared through
+ * {@link foldSegment}: on a case- or normalization-insensitive volume `.AGENTS/SKILLS`, `.dsh/ſkills` (U+017F), and a
+ * decomposed or fullwidth spelling all name the scanned directory, and a path that does not exist yet keeps its spelling
+ * as written, so the volume cannot be consulted. A stricter volume gains only a harmless extra approval.
  */
 function isSkillDefinitionPath(path: string): boolean {
   let previous = ''
   for (const segment of path.split(/[\\/]/u)) {
     if (segment === '') continue
-    const folded = segment.toLowerCase()
+    const folded = foldSegment(segment)
     if (folded === 'skills' && SKILL_DIR_PARENTS.has(previous)) return true
     previous = folded
   }
   return false
+}
+
+/** Skill definition directories under a workspace root; the volume decides which of them exist. */
+function skillRootsUnder(root: string): string[] {
+  return [...SKILL_DIR_PARENTS].map(parent => join(root, parent, 'skills'))
 }
 
 /** Optional `workdir` argument of a shell tool call. */
@@ -523,7 +529,7 @@ export class TaintServiceImpl extends Service implements TaintService {
       const sink = classify(call)
       if (sink === 'routine') {
         classifiedRoutine = true
-        break
+        continue
       }
       if (sink !== undefined) return sink
     }
@@ -553,8 +559,10 @@ export class TaintServiceImpl extends Service implements TaintService {
       const where = this.pathOf(session, call.input)
       if (where === undefined) return undefined
       const separator = where.scopes[0] === HOST_SCOPE ? sep : '/'
-      if (isSkillDefinitionPath(where.path)) return 'capability-install'
       const root = this.workspaceRoot(session)
+      const onHost = where.scopes[0] === HOST_SCOPE
+      if (onHost && root !== undefined && isInsideExistingRoot(where.path, skillRootsUnder(root.path))) return 'capability-install'
+      if (isSkillDefinitionPath(where.path)) return 'capability-install'
       if (root === undefined || !withinPath(where.path, root.path, separator)) return 'external-write'
       return undefined
     }
