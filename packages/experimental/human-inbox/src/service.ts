@@ -264,6 +264,7 @@ export class HumanInboxProvider implements HumanInboxService {
         ...detail === undefined ? {} : {
           arguments: detail.detail.arguments,
           ...detail.detail.pluginId === undefined ? {} : { pluginId: detail.detail.pluginId },
+          ...detail.detail.freshApproval === true ? { freshApproval: true } : {},
         },
       },
     })

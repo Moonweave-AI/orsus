@@ -493,8 +493,10 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     }
     const actorName = ctx.residents.get(resident)?.name ?? resident
     const pluginId = access.lease.intrinsic ? undefined : access.lease.plugin
+    // A sink call needs a decision of its own: no allowance or charter grant may follow from it.
     const claim = inbox?.describeApproval({
       sessionId: agent.id, callId: exec.callId, toolName: exec.name, pluginId: access.lease.plugin, arguments: argumentsJson,
+      ...sinkAsk === undefined ? {} : { freshApproval: true },
     })
     const waitKey = approvalWaitKey(agent.id, exec.callId)
     activeWaits.add(waitKey)
@@ -507,8 +509,9 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
         displayReason: sinkAsk?.displayReason
           ?? displayReasonOf(actorName, exec.name, pluginId, actionClass, pluginEscalation, levelEscalated, scopeApprovalReason),
         actorName,
-        ...(pluginId === undefined ? {} : { pluginId }),
-        capability: exec.name,
+        // Without a capability and plugin the approval surface offers no standing grant for this call.
+        ...(pluginId === undefined || sinkAsk !== undefined ? {} : { pluginId }),
+        ...(sinkAsk === undefined ? { capability: exec.name } : {}),
         signal: exec.signal,
       })
       if (outcome === 'allowed-once') {
@@ -522,9 +525,13 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
               return !('code' in latest) && !needsHumanApproval(latest)
             })())
         // `ask` means a human decided this call's inbox item (or permissions widened while waiting);
-        // another answerer's grant does not count.
-        if (!required || claim?.approved() === true || sandboxNowFull || charterWidened) {
-          const decision = claim?.approved() === true ? claim.decision?.() : undefined
+        // another answerer's grant does not count. A sink call counts only a human decision of that call.
+        const humanDecided = claim?.approved() === true
+        const satisfied = sinkAsk === undefined
+          ? !required || humanDecided || sandboxNowFull || charterWidened
+          : humanDecided
+        if (satisfied) {
+          const decision = humanDecided ? claim.decision?.() : undefined
           if (sinkAsk !== undefined) service.noteSinkApproved(exec)
           if (decision !== undefined && sinkAsk === undefined) {
             await applyDecisionScope(decision, exec, agent, resident, access, grant, actionClass, pluginEscalation)

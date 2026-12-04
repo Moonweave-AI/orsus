@@ -91,6 +91,8 @@ async function persistApprovalScopeGrant(
   pending: PendingApproval,
   scope: 'session' | 'always',
 ): Promise<void> {
+  // A request without a capability is a call that needed a decision of its own, such as a sink under taint; no grant follows from it.
+  if (pending.capability === undefined) return
   const store = optionalWorkspaceStoreOf(ctx)
   if (store === undefined) return
   try {
@@ -106,7 +108,7 @@ async function persistApprovalScopeGrant(
     if (agentId === undefined) return
     await store.act('grantAllowance', {
       agent: agentId,
-      capability: pending.capability ?? pending.toolName,
+      capability: pending.capability,
       scope,
       ...(scope === 'session' ? { session: pending.sessionId } : {}),
     })

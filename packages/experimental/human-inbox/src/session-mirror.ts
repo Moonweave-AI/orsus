@@ -158,7 +158,7 @@ export function registerSessionMirrors(
       const scope = decision.scope ?? 'once'
       // A call that demanded its own decision stores no allowance for later calls.
       const call = change.item.toolCall
-      const fresh = call !== undefined && inbox.requiresFreshApproval(call.sessionId, call.callId)
+      const fresh = call !== undefined && (call.freshApproval === true || inbox.requiresFreshApproval(call.sessionId, call.callId))
       const outcome: ApprovalOutcome = decision.verdict === 'approved' ? 'allowed-once' : 'rejected'
       const active = activeMirrors.get(change.item.id)
       if (active !== undefined) {

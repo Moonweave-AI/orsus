@@ -58,6 +58,8 @@ function ApprovalFlow({ pending, reason, detail, t, guard, applyScopeGrant }: {
     return () => { active.current = false }
   }, [])
   const stillAnswerable = (): boolean => active.current && pending.answerable
+  // A request without a capability needed a decision of its own: it offers no standing choice.
+  const standing = pending.capability !== undefined
   const answer = (outcome: 'allowed-once' | 'rejected', scope: ApprovalGrantScope = 'once'): void => {
     if (waiting.current || !pending.answerable) return
     waiting.current = true
@@ -153,12 +155,16 @@ function ApprovalFlow({ pending, reason, detail, t, guard, applyScopeGrant }: {
               {t('allowOnce')}
               <span className={css.key} aria-hidden="true">{t('key.commandEnter')}</span>
             </Button>
-            <Button variant="outline" disabled={answered} onClick={() => { answer('allowed-once', 'session') }}>
-              {t('allowSession')}
-            </Button>
-            <Button variant="outline" disabled={answered} onClick={() => { answer('allowed-once', 'always') }}>
-              {t('allowAlways')}
-            </Button>
+            {standing && (
+              <Button variant="outline" disabled={answered} onClick={() => { answer('allowed-once', 'session') }}>
+                {t('allowSession')}
+              </Button>
+            )}
+            {standing && (
+              <Button variant="outline" disabled={answered} onClick={() => { answer('allowed-once', 'always') }}>
+                {t('allowAlways')}
+              </Button>
+            )}
             <span className={css.spacer} />
             <Button variant="outline" className={css.reject} disabled={answered} onClick={() => { answer('rejected', 'once') }}>
               {t('reject')}

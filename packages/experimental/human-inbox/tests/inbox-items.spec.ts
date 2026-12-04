@@ -246,6 +246,36 @@ it('stores an allowance from a decision made while the item is posted, or after 
   expect(await covered('send_mail', 'l4')).toBe('asked')
 })
 
+it('stores no allowance from a decision made after the description of a fresh call was released, because the item records that it needed its own decision', async () => {
+  const { ctx, author } = await boot()
+  organization(ctx, { alice: 'owner' })
+  ctx.on('approval/request', () => new Promise<ApprovalOutcome>(() => {}))
+  const agent = await ctx.agentLoop.create(SessionId('late-fresh'), { provider: 'mock', model: 'mock' })
+  agent.session.append('turn/start', { turn: 1 })
+  const claim = ctx.humanInbox.describeToolApproval({ sessionId: agent.session.id, callId: ToolCallId('x1'), toolName: 'send_mail', arguments: '{}', freshApproval: true })
+  const posted = new Promise<HumanInboxItem>((resolve) => {
+    const stop = ctx.humanInbox.onChange((change) => { if (change.type === 'posted') { stop(); resolve(change.item) } })
+  })
+  void ctx.approval.request({ agent, toolName: 'send_mail', callId: ToolCallId('x1'), reason: 'tainted' })
+  const item = await posted
+  expect(item.toolCall).toMatchObject({ toolName: 'send_mail', freshApproval: true })
+  // The call ended and its description is gone before the person decides.
+  claim.release()
+  expect((ctx.humanInbox as HumanInboxProvider).requiresFreshApproval(agent.session.id, ToolCallId('x1'))).toBe(false)
+  await ctx.humanInbox.decide(item.id, 'approved', alice, undefined, undefined, 'always')
+  const again = ctx.humanInbox.post({
+    kind: 'approval', to: ['alice'], from: author, title: 'Approve send_mail', body: 'next', mirrored: true,
+    toolCall: { sessionId: agent.session.id, toolName: 'send_mail', callId: ToolCallId('x2') },
+  })
+  await again
+  const seen: string[] = []
+  const stop = ctx.humanInbox.onChange((change) => { if (change.type === 'posted') seen.push(change.item.id) })
+  const outcome = ctx.approval.request({ agent, toolName: 'send_mail', callId: ToolCallId('x3'), reason: 'again' })
+  const answered = await Promise.race([outcome, new Promise<string>(resolve => setTimeout(() => { resolve('asked') }, 20))])
+  stop()
+  expect(answered).toBe('asked')
+})
+
 it('honors a decision made while the approval is being posted, and stores an allowance for it only when the call did not demand its own approval', async () => {
   const { ctx } = await boot()
   organization(ctx, { alice: 'owner' })

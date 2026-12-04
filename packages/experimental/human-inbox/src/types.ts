@@ -209,6 +209,8 @@ export interface InboxToolCall {
   readonly pluginId?: string | undefined
   /** Complete JSON text of the call's arguments; absent when the requesting policy did not describe the call. */
   readonly arguments?: string | undefined
+  /** True when the call needed a decision of its own: its approval stores no allowance or charter grant, even when decided late. */
+  readonly freshApproval?: boolean | undefined
 }
 
 /** What a human decided about the item of one described call; the autonomy gate stores the allowance this names. */

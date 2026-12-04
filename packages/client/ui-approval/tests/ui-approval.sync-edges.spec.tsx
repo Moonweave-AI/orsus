@@ -43,7 +43,7 @@ describe('ApprovalPanel submission after the card is gone', () => {
   })
 
   it('does not answer when the card unmounts while the scope grant is persisting', async () => {
-    const pending = new PendingApproval(id('s1'), { toolName: 'write' })
+    const pending = new PendingApproval(id('s1'), { toolName: 'write', capability: 'write' })
     const answer = vi.spyOn(pending, 'answer')
     const gate = Promise.withResolvers<undefined>()
     const view = render(<ApprovalPanel {...panelProps(pending, { applyScopeGrant: () => gate.promise })} />)
@@ -143,6 +143,20 @@ describe('approval session sync edges', () => {
   })
 })
 
+describe('approval of a call that needs a decision of its own', () => {
+  it('offers only the one-time allowance and answers it once when the request has no capability', async () => {
+    const pending = new PendingApproval(id('s1'), { toolName: 'mcp__crm__send_email' })
+    const answer = vi.spyOn(pending, 'answer')
+    const applyScopeGrant = vi.fn(async () => undefined)
+    render(<ApprovalPanel {...panelProps(pending, { applyScopeGrant })} />)
+    expect(screen.queryByRole('button', { name: 'allowSession' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'allowAlways' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'allowOnce' }))
+    await vi.waitFor(() => { expect(answer).toHaveBeenCalledWith('allowed-once') })
+    expect(applyScopeGrant).not.toHaveBeenCalled()
+  })
+})
+
 describe('approval scope grant persistence', () => {
   const pending = (): PendingApproval => new PendingApproval(id('s1'), {
     toolName: 'write',
@@ -185,6 +199,16 @@ describe('approval scope grant persistence', () => {
       scope: 'session',
       session: id('s1'),
     })
+  })
+
+  it('grants nothing for an approval that carries no capability, even when asked for a standing scope', async () => {
+    const bench = await setup({})
+    const act = vi.fn(async () => undefined)
+    bench.ctx.provide('workspaceStore', { all: () => [{ id: 'w1', sessionId: 's1', agent: 'a1' }], act } as never)
+    const sink = new PendingApproval(id('s1'), { toolName: 'mcp__crm__send_email', actorName: 'Scout' })
+    await bench.injected().applyScopeGrant!(sink, 'always')
+    await bench.injected().applyScopeGrant!(sink, 'session')
+    expect(act).not.toHaveBeenCalled()
   })
 
   it('does nothing when no agent matches', async () => {
