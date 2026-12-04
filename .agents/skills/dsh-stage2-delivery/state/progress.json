@@ -370,6 +370,10 @@
   "S0-5-fix-1": {
    "branch": "s2/S0/S0-5-fix-1",
    "merged": "2026-12-04"
+  },
+  "S4-5": {
+   "branch": "s2/S4/S4-5",
+   "merged": "2026-12-04"
   }
  },
  "inProgress": {
@@ -379,10 +383,6 @@
   },
   "S8-2": {
    "branch": "s2/S8/S8-2",
-   "started": "2026-12-04"
-  },
-  "S4-5": {
-   "branch": "s2/S4/S4-5",
    "started": "2026-12-04"
   },
   "S0-1-snapshots-fix-2": {
@@ -1224,6 +1224,11 @@
    "date": "2026-12-04",
    "event": "lead miss",
    "detail": "S1-8b (per-Agent mounting of remote-helper providers) was queued as pending on 2026-12-03 and never scheduled; G-S1 review of S1-8 caught it; scheduled with top priority"
+  },
+  {
+   "date": "2026-12-04",
+   "event": "lead error",
+   "detail": "Deleted packages/experimental/*/lib while the pre-push typecheck of s2/integration was running; the push failed with TS6305 and nothing reached origin. Rule: never touch build outputs in a worktree while a push, build or typecheck runs there."
   }
  ]
 }
