@@ -22,6 +22,7 @@ import { EgressError, toEgressErrorPayload } from './errors.ts'
 import { listenServer } from './gateway.ts'
 import { endToEndHeaders } from './headers.ts'
 import { isNonPublicIpAddress, normalizeHostname } from './policy.ts'
+import { drainRequestBody } from './request-drain.ts'
 import { parseTlsClientHelloSni, type SniParseResult } from './sni.ts'
 import { chmodUnixSocket } from './sockets.ts'
 import type {
@@ -423,11 +424,11 @@ async function handlePlainHttp(state: ProxyState, req: IncomingMessage, res: Ser
   } catch (error: unknown) {
     // `req.url` is client input; an unparsable target is a 400 for the client, not a proxy fault.
     void error
-    writeHttpError(res, 400, new EgressError('HTTP proxy request requires an absolute http:// URL.', 'EGRESS_INPUT_INVALID'))
+    await refuseHttp(state, req, res, 400, new EgressError('HTTP proxy request requires an absolute http:// URL.', 'EGRESS_INPUT_INVALID'))
     return
   }
   if (url.protocol !== 'http:' || url.username !== '' || url.password !== '') {
-    writeHttpError(res, 400, new EgressError('Plain HTTP proxy only forwards credential-free http:// URLs; use CONNECT for HTTPS.', 'EGRESS_INPUT_INVALID'))
+    await refuseHttp(state, req, res, 400, new EgressError('Plain HTTP proxy only forwards credential-free http:// URLs; use CONNECT for HTTPS.', 'EGRESS_INPUT_INVALID'))
     return
   }
 
@@ -436,7 +437,7 @@ async function handlePlainHttp(state: ProxyState, req: IncomingMessage, res: Ser
   const decision = runtime.evaluateDomain(url.hostname, options)
   auditDecision(runtime, 'http-proxy', `${decision.host || url.hostname}:${port}`, method, decision)
   if (!decision.allowed) {
-    writeHttpError(res, 403, deniedError(runtime, decision, url.hostname))
+    await refuseHttp(state, req, res, 403, deniedError(runtime, decision, url.hostname))
     return
   }
 
@@ -444,7 +445,7 @@ async function handlePlainHttp(state: ProxyState, req: IncomingMessage, res: Ser
   const claimedHost = req.headers.host
   if (claimedHost !== undefined && claimedHost.toLowerCase() !== url.host) {
     auditRefusal(runtime, 'http-proxy', `${decision.host}:${port}`, method, decision, 'Host header does not match the request target.')
-    writeHttpError(res, 400, new EgressError('Host header does not match the request target.', 'EGRESS_INPUT_INVALID', { domain: decision.host }))
+    await refuseHttp(state, req, res, 400, new EgressError('Host header does not match the request target.', 'EGRESS_INPUT_INVALID', { domain: decision.host }))
     return
   }
 
@@ -474,7 +475,7 @@ async function forwardPlainHttp(
   try {
     upstream = await dialPublic(state, decision.host, port, () => !req.socket.destroyed)
   } catch (error: unknown) {
-    writeDialFailure(state, res, decision, port, 'http-proxy', method, error)
+    await writeDialFailure(state, req, res, decision, port, 'http-proxy', method, error)
     return
   }
   upstream.setTimeout(runtime.spec.upstreamTimeoutMs)
@@ -509,24 +510,25 @@ async function forwardPlainHttp(
   })
 }
 
-function writeDialFailure(
+async function writeDialFailure(
   state: ProxyState,
+  req: IncomingMessage,
   res: ServerResponse,
   decision: EgressDecision,
   port: number,
   action: 'http-proxy',
   method: string,
   error: unknown,
-): void {
+): Promise<void> {
   const { runtime } = state
   if (error instanceof EgressError && error.code === 'EGRESS_DENIED') {
     auditRefusal(runtime, action, `${decision.host}:${port}`, method, decision, error.message)
-    writeHttpError(res, 403, error)
+    await refuseHttp(state, req, res, 403, error)
     return
   }
   // The client left or the proxy closed while the name resolved; nobody is waiting for a reply.
   if (res.destroyed || res.socket?.destroyed === true) return
-  writeHttpError(res, 502, new EgressError(`Upstream connection to '${decision.host}' failed.`, 'EGRESS_UPSTREAM_ERROR', { domain: decision.host }))
+  await refuseHttp(state, req, res, 502, new EgressError(`Upstream connection to '${decision.host}' failed.`, 'EGRESS_UPSTREAM_ERROR', { domain: decision.host }))
 }
 
 /**
@@ -644,6 +646,24 @@ function writeRawHttpError(socket: Duplex, statusCode: number, error: EgressErro
     body,
   ].join('\r\n')
   socket.end(response)
+}
+
+/**
+ * Answer a request the proxy does not forward. Its body is read within the drain limits before the reply, so closing
+ * the connection afterwards cannot reset it and discard the reply.
+ */
+async function refuseHttp(
+  state: ProxyState,
+  req: IncomingMessage,
+  res: ServerResponse,
+  statusCode: number,
+  error: EgressError,
+): Promise<void> {
+  const { deniedBodyDrainBytes: maxBytes, deniedBodyDrainTimeoutMs: timeoutMs } = state.runtime.spec
+  await drainRequestBody(req, { maxBytes, timeoutMs })
+  // A client that left during the drain is not waiting for the reply.
+  if (res.destroyed) return
+  writeHttpError(res, statusCode, error)
 }
 
 function writeHttpError(res: ServerResponse, statusCode: number, error: EgressError): void {

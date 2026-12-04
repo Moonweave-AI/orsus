@@ -2272,6 +2272,10 @@ export interface Config {
   maxClientHelloBytes: number
   /** Maximum request body bytes accepted by the credential gateway. */
   maxGatewayBodyBytes: number
+  /** Largest request body read after the forward proxy or gateway refuses a request; the connection then closes. */
+  deniedBodyDrainBytes: number
+  /** Deadline in milliseconds for reading the body of a refused request. */
+  deniedBodyDrainTimeoutMs: number
   /** Host-only CA certificates (PEM) trusted when the gateway dials configured HTTPS upstreams, for private enterprise CAs. */
   upstreamCaPems: string[]
   /** Maximum retained in-memory audit events per service instance. */

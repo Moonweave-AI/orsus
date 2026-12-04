@@ -64,6 +64,7 @@ kind: "package-reference"
 | `strictAllowDomains`、`balancedAllowDomains`、`balancedWriteDomains`、`denyDomains` | 包源/学术默认列表、`[]`、`[]` | 经校验的精确或 `*.` 域名列表；显式拒绝规则始终优先于允许列表。 |
 | `balancedAllowGeneralHttpRead`、`allowedPorts` | `true`、`[80, 443]` | 控制未受污染 `balanced` 姿态下的普通 HTTP 读取（`GET`、`HEAD` 与 `OPTIONS`）以及允许的 TCP 目标端口。 |
 | `upstreamTimeoutMs`、`handshakeTimeoutMs`、`maxClientHelloBytes`、`maxGatewayBodyBytes`、`maxAuditEntries` | `30000`、`10000`、`16384`、`16777216`、`10000` | 经校验的超时、解析缓冲区上限、请求体上限与内存审计环形缓冲区容量。 |
+| `deniedBodyDrainBytes`、`deniedBodyDrainTimeoutMs` | `1048576`、`2000` | 发送带类型错误之前读取被拒绝请求体的字节与时间上限；超出任一上限即关闭连接，不再读取其余请求体。 |
 | `upstreamCaPems` | `[]` | 网关上游额外信任的 PEM 证书（例如私有 CA）；系统根证书仍然受信。 |
 | `services`、`gitServices` | `{}` | 已配置的 HTTPS 反向代理服务与 git 远端，均以 `/<name>/…` 提供并带按智能体授权列表。git 远端可设置 `pathPrefix`、`username` 与 `allowWhenTainted`，服务可设置 `allowWriteWhenTainted`。 |
 
@@ -108,7 +109,7 @@ await attachment.release()
 
 **按环境隔离与身份绑定。** `attach()` 为一个 `EnvironmentId` 绑定专属监听器：位于 `<socketRoot>/<sha256(id) 的前 16 位十六进制>/`（定长路径，满足 `sun_path` 限制）的 Unix 套接字 `g.sock`（凭据网关）、`p.sock`（正向代理），启用 DNS 时还有 `d.sock`（DNS 转发器）。`socketRoot` 与按环境目录都经过 `lstat` 校验，确保不是符号链接且归宿主机有效 UID 所有（`socketRoot` 为 `0o700`，环境目录为 `0o711`），每个已绑定套接字在 `chmod 0o666` 前经 `lstat().isSocket()` 校验，目录以 `readOnly: true` 挂载到容器内，因此容器进程可以 `connect()`，即使容器与宿主机 UID 相同，内核也会拒绝 `unlink`、`symlink` 与 `rename`。身份属于套接字，环境无法冒用其他智能体的授权，宿主机上也没有任何监听器绑定 TCP 或 UDP 地址。提供方以只读方式挂载该目录，并按 `attach()` 返回的 `relays` 把中继作为容器的第一个进程启动：它在容器内监听 `127.0.0.1`，在保留半关闭与空闲超时的前提下把 TCP 端口转发到套接字，并把收到的 DNS UDP 数据报按 RFC 1035 的两字节长度前缀封装到 `d.sock`；`d.sock` 强制执行 `dnsMaxMessageBytes`（拒绝短于 12 字节 DNS 头或超过上限的帧）、`dnsMaxPendingBytes`、`dnsMaxInFlightPerSocket`、`dnsMaxConnections` 与写背压。同一环境的并发挂载与释放逐个执行，`AbortSignal` 取消会释放已启动的全部资源。
 
-**凭据网关。** 路由形如 `/<service>/<path>`。每个路径段先做百分号解码，若为 `.`、`..` 或含分隔符、反斜杠、NUL 字节则拒绝。网关丢弃逐跳头、调用方的所有 `Authorization` 头以及被注入的头或查询参数（不区分大小写匹配），每次请求现解析 `credentialRef` 使轮换立即生效，仅在通往上游的 HTTPS 跳上注入密钥，并从上游响应头中遮蔽密钥的原文、百分号编码、表单编码（`+`）、Base64 以及 Basic 头 Base64 形式。请求与响应中的逐跳头和被 `Connection` 点名的头由同一个过滤器移除。超过 `maxGatewayBodyBytes` 的请求体得到带 `Connection: close` 的 `413`。上游请求会被跟踪，客户端离开或网关关闭时即销毁。
+**凭据网关。** 路由形如 `/<service>/<path>`。每个路径段先做百分号解码，若为 `.`、`..` 或含分隔符、反斜杠、NUL 字节则拒绝。网关丢弃逐跳头、调用方的所有 `Authorization` 头以及被注入的头或查询参数（不区分大小写匹配），每次请求现解析 `credentialRef` 使轮换立即生效，仅在通往上游的 HTTPS 跳上注入密钥，并从上游响应头中遮蔽密钥的原文、百分号编码、表单编码（`+`）、Base64 以及 Basic 头 Base64 形式。请求与响应中的逐跳头和被 `Connection` 点名的头由同一个过滤器移除。超过 `maxGatewayBodyBytes` 的请求体得到带 `Connection: close` 的 `413`。转发代理与网关在发送带类型错误之前，先在 `deniedBodyDrainBytes` 与 `deniedBodyDrainTimeoutMs` 内读取被拒绝请求的请求体，因此关闭连接不会触发重置而丢失该回复；超出任一上限则带 `Connection: close` 发送该错误。上游请求会被跟踪，客户端离开或网关关闭时即销毁。
 
 **居民所属环境。** 当环境的所有者是居民（`ctx.environments` 的所有者记录，或以 `resident:` 开头的 `agentId`）时，每个服务与 git 请求都会先通过可选的 `residents`、`residentControls`、`workforceAdmission` 和 `workforceCredentialGrants` 服务检查：该居民存在且未归档、未冻结、未被 `residents.denyAdmission()`（当必需的工作人员或预算准入所有者未挂载时默认拒绝）或工作人员准入拒绝，并且持有该凭据的有效授权，或该凭据列在 workforce 设置 `credentials.residentOpenNames` 中。从未被任何授权提及的名称被拒绝。凭据解析之后、缓冲正文到达之后、写出上游状态与响应头之前，以及流式请求或响应的每个数据块都要通过同一检查。拒绝返回 `403 CREDENTIAL_NOT_GRANTED` 并附不含密钥的审计记录；已打开的流会在响应头写出前或下一个数据块时被销毁并记录 `tunnel-revoke`，因此授权撤销、冻结或离职会立即阻止后续请求并终止在途请求。居民所属环境在缺少 `residents` 或 `workforceCredentialGrants` 服务时被拒绝。
 
