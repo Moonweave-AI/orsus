@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for user-model.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/subsystems/user-model.md
+/user-model:
+  en: 6f1c4c77a91e0f39
+  zh: c3b8304b9d381255
+/user-model/items:
+  en: b6757d0b7cd06f7a
+  zh: fa4698c1b9c81054
+/user-model/trust-and-confirmation:
+  en: 91947ed8126ea307
+  zh: 284aded9f3b8b123
+/user-model/boundary-query:
+  en: ad86c853847f215a
+  zh: 22b2000d1381c6bf
+/user-model/injected-context:
+  en: fb8635f5d25f693e
+  zh: 0cc467c8cb2faae8
+/user-model/errors:
+  en: e7a095f05905c17d
+  zh: 643754e883f9c640

@@ -36,6 +36,18 @@ describe('personalization context', () => {
     expect(message?.type === 'user/message' ? message.data.source : undefined).toEqual({ kind: 'user_model', stage: 'planning', items: receipt.items })
   })
 
+  it('puts the logged text in the next model request and keeps unconfirmed routines out of it', async () => {
+    const { model, agent, adapter } = await setup()
+    await model.setPreference({ resident: alice, key: 'language', value: 'Chinese', statedBy: human, source })
+    await model.inferRoutine({ resident: alice, key: 'run', category: 'exercise', origin: 'activity', description: 'Runs at 06:30', source })
+    const receipt = await model.inject(agent, { resident: alice, stage: 'planning' })
+    await runTurn(agent)
+    const sent = adapter.requests.flatMap(request => request.messages).flatMap(message => message.content)
+      .flatMap(block => block.type === 'text' ? [block.text] : [])
+    expect(sent).toContain(receipt.text)
+    expect(sent.join('\n')).not.toContain('Runs at 06:30')
+  })
+
   it('shows a confirmed routine and keeps owner text inside JSON strings', async () => {
     const { model, agent } = await setup()
     const inferred = await model.inferRoutine({ resident: alice, key: 'run', category: 'exercise', origin: 'activity', description: 'Runs at 06:30', source })

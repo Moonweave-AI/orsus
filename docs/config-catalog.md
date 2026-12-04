@@ -3407,6 +3407,27 @@ export type PaidTranslationProvider = 'cantilune-account' | 'cantilune-official'
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-translator -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-user-model -->
+<a id="moonweaveaidsh-experimental-user-model"></a>
+
+## `@moonweaveai/dsh-experimental-user-model`
+
+- `inject`: `memory`
+- `source`: [`packages/experimental/user-model/src/index.ts:48`](../packages/experimental/user-model/src/index.ts)
+
+```ts config-catalog
+/** Deployment configuration of the user model. */
+export interface Config {
+  /** Longest preference value, routine description, and boundary reason, in characters. */
+  maxTextChars: number
+  /** Facts read per memory page while the model scans a resident's facts. */
+  pageSize: number
+  /** Words or phrases that block an inferred routine, matched whole and ignoring case. */
+  sensitiveTerms: string[]
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-user-model -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-verify -->
 <a id="moonweaveaidsh-experimental-verify"></a>
 

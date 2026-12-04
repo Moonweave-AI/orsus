@@ -145,6 +145,7 @@ describe('release families', () => {
       '@moonweaveai/dsh-tool-terminal',
       '@moonweaveai/dsh-experimental-tool-worktree',
       '@moonweaveai/dsh-experimental-translator',
+      '@moonweaveai/dsh-experimental-user-model',
       '@moonweaveai/dsh-experimental-verify',
       '@moonweaveai/dsh-experimental-voice-input-bundle',
       '@moonweaveai/dsh-experimental-watchdog-profile',

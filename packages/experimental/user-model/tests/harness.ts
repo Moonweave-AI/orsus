@@ -42,6 +42,7 @@ export interface Fixture {
   readonly memory: InMemoryMemory
   readonly agent: Agent
   readonly model: UserModel.UserModelService
+  readonly adapter: MockAdapter
 }
 
 const contexts = new Set<Context>()
@@ -59,9 +60,10 @@ export async function setup(config: UserModel.ConfigInput = {}): Promise<Fixture
   await ctx.plugin(AgentLoop, { agents: [] })
   await ctx.plugin(ConflictRuleMemory)
   await ctx.plugin(UserModel, config)
-  ctx.llm.registerAdapter(['mock'], new MockAdapter([textResponse('ok'), textResponse('ok')]))
+  const adapter = new MockAdapter([textResponse('ok'), textResponse('ok')])
+  ctx.llm.registerAdapter(['mock'], adapter)
   const agent = await ctx.agentLoop.create(SessionId('assistant-session'), { provider: 'mock', model: 'mock' })
-  return { ctx, memory: ctx.memory as InMemoryMemory, agent, model: ctx.userModel }
+  return { ctx, memory: ctx.memory as InMemoryMemory, agent, model: ctx.userModel, adapter }
 }
 
 /** Dispose every context a test mounted. */

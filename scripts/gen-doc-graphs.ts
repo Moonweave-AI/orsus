@@ -919,6 +919,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Owns per-resident ticks with light context, silent acknowledgement, busy deferral, five agenda classes and the idle budget, and the heartbeat tick log.',
   },
   {
+    key: 'userModel',
+    pkg: 'user-model',
+    title: 'User model',
+    mode: 'core',
+    note: 'Owns the owner preferences, confirmable inferred routines and interruption boundaries kept in memory, the boundary query, and the logged personalization context.',
+  },
+  {
     key: 'verifiers',
     pkg: 'verify',
     title: 'Verifier registry',
