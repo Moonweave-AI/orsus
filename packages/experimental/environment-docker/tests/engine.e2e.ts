@@ -58,7 +58,7 @@ for (const target of targets) {
         const entries = await connection.connection.request(
           'fs.list',
           { target: { targetKey: '/workspace', displayPath: '/workspace' } },
-          z.array(z.object({ name: z.string(), type: z.string() }).passthrough()),
+          z.array(z.object({ name: z.string(), type: z.string() }).loose()),
         )
         expect(entries.map(entry => `${entry.name}:${entry.type}`).sort()).toEqual(['note.txt:file', 'sub:directory'])
       } finally {
