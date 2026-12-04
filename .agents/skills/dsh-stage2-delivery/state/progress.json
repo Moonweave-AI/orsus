@@ -342,6 +342,10 @@
   "S6-1": {
    "branch": "s2/S6/S6-1",
    "merged": "2026-12-04"
+  },
+  "S5-1-fix-1": {
+   "branch": "s2/S5/S5-1-fix-1",
+   "merged": "2026-12-04"
   }
  },
  "inProgress": {
@@ -363,10 +367,6 @@
   },
   "G-int-fix-1": {
    "branch": "s2/G/G-int-fix-1",
-   "started": "2026-12-04"
-  },
-  "S5-1-fix-1": {
-   "branch": "s2/S5/S5-1-fix-1",
    "started": "2026-12-04"
   }
  },
@@ -1048,6 +1048,11 @@
    "date": "2026-12-03",
    "event": "S8-1 accepted",
    "detail": "Sixth review ACCEPT after fixes 4-6; known limitations NB9, NB10, NB12 (double pre-existing link), NB13 (incomplete resolution reports capability-install before external-write) recorded for the taint README"
+  },
+  {
+   "date": "2026-12-04",
+   "event": "S5-1-fix-1 merged",
+   "detail": "Authored heartbeat-tick snapshot replays green; snapshot refresh normalizes the resident workspace child cwd to {{cwd}} instead of {{cwd}}/.dsh/workspaces/<space> (refresh-tool defect, owned by the S0-1-snapshots follow-up); macOS replay needs a non-symlinked TMPDIR; build:artifacts reported a client bundle purity error for dsh-attachment in dsh-client-ui-deliverables (to check at the S1 gate)"
   }
  ]
 }
