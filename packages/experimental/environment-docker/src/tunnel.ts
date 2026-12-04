@@ -120,7 +120,7 @@ export class EgressTunnel {
   }
 
   private send(type: number, id: number, payload?: Buffer): void {
-    if (!this.finished) this.options.session.output.write(encodeFrame(type, id, payload))
+    this.options.session.output.write(encodeFrame(type, id, payload))
   }
 
   private onFrame(type: number, id: number, payload: Buffer): void {
@@ -231,7 +231,6 @@ export class EgressTunnel {
 
   /** Send queued socket data within the stream's credit, then END; pause the socket while data waits for credit. */
   private pump(stream: HostStream): void {
-    if (this.streams.get(stream.id) !== stream) return
     while (stream.queue.length > 0 && stream.credit > 0) {
       const head = stream.queue[0] as Buffer
       const size = Math.min(head.length, stream.credit, FRAME_MAX_PAYLOAD_BYTES)

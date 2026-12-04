@@ -1,7 +1,7 @@
 /** Egress tunnel Host side: handshake, streams, half-close, reset, credit, limits, violations, exec loss, and the restart lease. */
 import { PassThrough } from 'node:stream'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { EgressTunnel, EgressTunnelLease, FRAME, FRAME_MAX_PAYLOAD_BYTES, TunnelError, type EgressTunnelLeaseOptions, type EgressTunnelOptions } from '../src/index.ts'
+import { EgressTunnel, EgressTunnelLease, encodeFrame, FRAME, FRAME_MAX_PAYLOAD_BYTES, TunnelError, type EgressTunnelLeaseOptions, type EgressTunnelOptions } from '../src/index.ts'
 import { connectTo, FakeRelay, startService, type Service } from './support/tunnel-rig.ts'
 
 const ROUTE = '/run/cantilune-egress/p.sock'
@@ -186,6 +186,19 @@ describe('EgressTunnel streams', () => {
     expect(relay.of(FRAME.RESET, 3)).toHaveLength(0)
   })
 
+  it('reassembles a frame that arrives in pieces', async () => {
+    const listener = await service(() => undefined)
+    const { relay } = await readyTunnel(listener.path)
+    const open = encodeFrame(FRAME.OPEN, 1, Buffer.alloc(2))
+    relay.sendRaw(open.subarray(0, 4))
+    await new Promise((resolve) => { setTimeout(resolve, 20) })
+    relay.sendRaw(open.subarray(4, 10))
+    await new Promise((resolve) => { setTimeout(resolve, 20) })
+    expect(listener.connections).toHaveLength(0)
+    relay.sendRaw(open.subarray(10))
+    await vi.waitFor(() => { expect(listener.connections).toHaveLength(1) })
+  })
+
   it('ignores frames for streams it no longer knows', async () => {
     const listener = await service(() => undefined)
     const { relay } = await readyTunnel(listener.path)
@@ -224,6 +237,27 @@ describe('EgressTunnel credit', () => {
     relay.window(1, 10)
     await vi.waitFor(() => { expect(relay.data(1).length).toBe(WINDOW + 10) })
     expect(relay.data(1).equals(chunk)).toBe(true)
+  })
+
+  it('splits a chunk over a window smaller than the chunk', async () => {
+    const listener = await service((socket) => { socket.write(Buffer.alloc(25, 3)) })
+    const { relay } = await readyTunnel(listener.path, { windowBytes: 10 })
+    relay.open(1)
+    await vi.waitFor(() => { expect(relay.data(1).length).toBe(10) })
+    relay.window(1, 10)
+    await vi.waitFor(() => { expect(relay.data(1).length).toBe(20) })
+    relay.window(1, 5)
+    await vi.waitFor(() => { expect(relay.data(1).length).toBe(25) })
+  })
+
+  it('sends END once when credit returns after the stream ended', async () => {
+    const listener = await service((socket) => { socket.end('bye') })
+    const { relay } = await readyTunnel(listener.path)
+    relay.open(1)
+    await relay.await(FRAME.END, 1)
+    relay.window(1, 0)
+    await new Promise((resolve) => { setTimeout(resolve, 30) })
+    expect(relay.of(FRAME.END, 1)).toHaveLength(1)
   })
 
   it('delivers the end of the data after the credit returned, even when the socket closed meanwhile', async () => {
@@ -305,6 +339,23 @@ describe('EgressTunnel ending', () => {
     const tunnel = tunnelOver(relay, { connect: () => { throw new Error('unused') } })
     await tunnel.close()
     await expect(tunnel.ready).rejects.toMatchObject({ kind: 'exited' })
+  })
+
+  it('ignores the frames that follow a violation in the same chunk', async () => {
+    const listener = await service(() => undefined)
+    const { relay, tunnel } = await readyTunnel(listener.path)
+    relay.sendRaw(Buffer.concat([encodeFrame(99, 1), encodeFrame(FRAME.OPEN, 1, Buffer.alloc(2))]))
+    await expect(tunnel.ended).resolves.toMatchObject({ kind: 'protocol' })
+    expect(listener.connections).toHaveLength(0)
+  })
+
+  it('tolerates a write error on the exec input', async () => {
+    const listener = await service(() => undefined)
+    const { relay, tunnel } = await readyTunnel(listener.path)
+    relay.session.output.emit('error', new Error('broken pipe'))
+    relay.open(1)
+    await vi.waitFor(() => { expect(listener.connections).toHaveLength(1) })
+    await tunnel.close()
   })
 
   it('does not write once it ended', async () => {
@@ -419,6 +470,30 @@ describe('EgressTunnelLease', () => {
     await lease.close()
     await new Promise((resolve) => { setTimeout(resolve, 250) })
     expect(rig.relays).toHaveLength(1)
+    expect(rig.failures).toEqual([])
+  })
+
+  it('reports nothing when the lease closes while a restart is failing', async () => {
+    let calls = 0
+    let refuse: (reason: Error) => void = () => undefined
+    const rig = script(['ready'], {
+      openExec: () => {
+        if (calls++ === 0) {
+          const relay = new FakeRelay()
+          rig.relays.push(relay)
+          relay.ready()
+          return Promise.resolve(relay.session)
+        }
+        return new Promise((_resolve, reject) => { refuse = reject })
+      },
+    })
+    const lease = await opened(rig)
+    rig.relays[0]?.exit()
+    await vi.waitFor(() => { expect(calls).toBe(2) })
+    const closing = lease.close()
+    refuse(new Error('engine refused'))
+    await closing
+    await new Promise((resolve) => { setTimeout(resolve, 30) })
     expect(rig.failures).toEqual([])
   })
 

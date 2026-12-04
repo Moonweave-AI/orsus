@@ -702,7 +702,7 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
     } catch (error: unknown) {
       if (abort.signal.aborted) throw this.releasedWhileOpening(instance)
       throw new EnvironmentError(
-        `Docker environment instance '${instance.name}' could not start its egress relay: ${error instanceof Error ? error.message : String(error)}`,
+        `Docker environment instance '${instance.name}' could not start its egress relay: ${String(error)}`,
         'ENVIRONMENT_PROVIDER_UNAVAILABLE',
         { environmentId: instance.id, provider: this.kind, cause: error },
       )
@@ -711,11 +711,9 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
 
   /** The relay exec ended and could not be restarted: stop the environment instead of leaving it without egress. */
   private tunnelLost(instance: DockerInstance, error: TunnelError): void {
-    if (this.disposed || instance.removed || !instance.running) return
     instance.egressFailure = error
-    this.halt(instance)
-      // A stop that fails leaves the container as the Engine has it; `egressFailure` already reports the cause to `connect()`.
-      .catch((stopError: unknown) => { void stopError })
+    // A stop that fails leaves the container as the Engine has it; `egressFailure` already reports the cause to `connect()`.
+    void Promise.allSettled([this.halt(instance)])
   }
 
   /** Start the container; an Engine refusal of a GPU environment becomes an error that says how to fix the GPU setup. */
@@ -736,14 +734,16 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
   /** Close handles, cancel pending re-attachment and helper session, then stop the container even when release failed. */
   private async halt(instance: DockerInstance): Promise<void> {
     instance.running = false
+    // Closing the relay first stops its restarts, so a lost relay cannot report into an instance that is already stopping.
+    const tunnel = instance.tunnel
+    instance.tunnel = undefined
+    const tunnelClosed = Promise.allSettled([tunnel?.close()])
     for (const close of [...instance.connections]) close()
     instance.openAbort?.abort(new Error('Docker environment instance was released.'))
     await this.cancelReattach(instance)
     instance.tunnelAbort?.abort(new Error('Docker environment instance was released.'))
     await instance.tunnelOpening?.then(undefined, () => undefined)
-    const tunnel = instance.tunnel
-    instance.tunnel = undefined
-    await tunnel?.close().then(undefined, () => undefined)
+    await tunnelClosed
     // A cancelled or failed open already reported its error to the callers waiting on it.
     if (instance.opening !== undefined) await instance.opening.then(undefined, () => undefined)
     const helper = instance.helper
