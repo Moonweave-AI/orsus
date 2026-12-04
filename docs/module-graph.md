@@ -316,6 +316,7 @@ flowchart TD
     pkg_experimental_render["experimental-render"]
     pkg_experimental_resident["experimental-resident"]
     pkg_experimental_resident_profile_controller["experimental-resident-profile-controller"]
+    pkg_experimental_scholar["experimental-scholar"]
     pkg_experimental_session_inspector["experimental-session-inspector"]
     pkg_experimental_session_search["experimental-session-search"]
     pkg_experimental_session_titles_bundle["experimental-session-titles-bundle"]
@@ -542,6 +543,7 @@ flowchart TD
   pkg_credentials_local --> pkg_credentials
   pkg_credentials_local --> pkg_home_paths
   pkg_credentials_local --> pkg_launch_environment
+  pkg_experimental_mcp_apps_host --> pkg_llm
   pkg_anonymous_user_id --> pkg_brand
   pkg_anonymous_user_id --> pkg_home_paths
   pkg_lsp --> pkg_brand
@@ -572,6 +574,7 @@ flowchart TD
   pkg_hmr --> pkg_app_boot
   pkg_hmr --> pkg_cmdline
   pkg_client_ui_deliverables --> pkg_storage_domain
+  pkg_experimental_client_ui_session_workbench --> pkg_remote_helper
   pkg_experimental_computer_use_cua_driver_mcp --> pkg_computer_use
   pkg_experimental_evidence --> pkg_llm
   pkg_experimental_evidence --> pkg_session
@@ -579,6 +582,8 @@ flowchart TD
   pkg_experimental_memory --> pkg_llm
   pkg_experimental_memory --> pkg_session
   pkg_experimental_memory --> pkg_util_values
+  pkg_experimental_scholar --> pkg_llm
+  pkg_experimental_scholar --> pkg_storage_domain
   pkg_experimental_webworker_runtime --> pkg_client_connection
   pkg_experimental_webworker_runtime --> pkg_client_modules
   pkg_experimental_webworker_runtime --> pkg_host_webserver
@@ -2039,14 +2044,12 @@ flowchart TD
 | [`experimental-client-ui-files`](../packages/experimental/client-ui-files) | `experimental` | — |
 | [`experimental-client-ui-messages`](../packages/experimental/client-ui-messages) | `experimental` | — |
 | [`experimental-client-ui-people`](../packages/experimental/client-ui-people) | `experimental` | — |
-| [`experimental-client-ui-session-workbench`](../packages/experimental/client-ui-session-workbench) | `experimental` | — |
 | [`experimental-client-ui-voice-input`](../packages/experimental/client-ui-voice-input) | `experimental` | — |
 | [`experimental-client-ui-work`](../packages/experimental/client-ui-work) | `experimental` | — |
 | [`experimental-client-workspace-store`](../packages/experimental/client-workspace-store) | `experimental` | — |
 | [`experimental-cot-translation-bundle`](../packages/experimental/cot-translation-bundle) | `experimental` | — |
 | [`experimental-inspector`](../packages/experimental/inspector) | `experimental` | — |
 | [`experimental-inspector-profile`](../packages/experimental/inspector-profile) | `experimental` | — |
-| [`experimental-mcp-apps-host`](../packages/experimental/mcp-apps-host) | `experimental` | — |
 | [`experimental-messages-profile`](../packages/experimental/messages-profile) | `experimental` | — |
 | [`experimental-org-profile`](../packages/experimental/org-profile) | `experimental` | — |
 | [`experimental-org-system-profile`](../packages/experimental/org-system-profile) | `experimental` | — |
@@ -2090,6 +2093,7 @@ flowchart TD
 | [`computer-use`](../packages/computer-use/computer-use) | `computer-use` | [`brand`](../packages/util/brand) |
 | [`authorization`](../packages/credentials/authorization) | `credentials` | [`credentials`](../packages/credentials/credentials), [`llm`](../packages/llm/llm) |
 | [`credentials-local`](../packages/credentials/credentials-local) | `credentials` | [`atomic-write`](../packages/util/atomic-write), [`credentials`](../packages/credentials/credentials), [`home-paths`](../packages/util/home-paths), [`launch-environment`](../packages/util/launch-environment) |
+| [`experimental-mcp-apps-host`](../packages/experimental/mcp-apps-host) | `experimental` | [`llm`](../packages/llm/llm) |
 | [`anonymous-user-id`](../packages/identity/anonymous-user-id) | `identity` | [`brand`](../packages/util/brand), [`home-paths`](../packages/util/home-paths) |
 | [`lsp`](../packages/lsp/lsp) | `lsp` | [`brand`](../packages/util/brand), [`llm`](../packages/llm/llm) |
 | [`remote-helper`](../packages/ssh/remote-helper) | `ssh` | [`brand`](../packages/util/brand), [`util-values`](../packages/util/values) |
@@ -2109,9 +2113,11 @@ flowchart TD
 | [`attachment-local`](../packages/attachment/attachment-local) | `attachment` | [`attachment`](../packages/attachment/attachment), [`home-paths`](../packages/util/home-paths) |
 | [`hmr`](../packages/boot/hmr) | `boot` | [`app-boot`](../packages/boot/app-boot), [`cmdline`](../packages/boot/cmdline) |
 | [`client-ui-deliverables`](../packages/client/ui-deliverables) | `client` | [`storage-domain`](../packages/storage/storage-domain) |
+| [`experimental-client-ui-session-workbench`](../packages/experimental/client-ui-session-workbench) | `experimental` | [`remote-helper`](../packages/ssh/remote-helper) |
 | [`experimental-computer-use-cua-driver-mcp`](../packages/experimental/computer-use-cua-driver-mcp) | `experimental` | [`computer-use`](../packages/computer-use/computer-use) |
 | [`experimental-evidence`](../packages/experimental/evidence) | `experimental` | [`llm`](../packages/llm/llm), [`session`](../packages/core/session), [`storage-domain`](../packages/storage/storage-domain) |
 | [`experimental-memory`](../packages/experimental/memory) | `experimental` | [`llm`](../packages/llm/llm), [`session`](../packages/core/session), [`util-values`](../packages/util/values) |
+| [`experimental-scholar`](../packages/experimental/scholar) | `experimental` | [`llm`](../packages/llm/llm), [`storage-domain`](../packages/storage/storage-domain) |
 | [`experimental-webworker-runtime`](../packages/experimental/webworker-runtime) | `experimental` | [`client-connection`](../packages/client/connection), [`client-modules`](../packages/client/modules), [`host-webserver`](../packages/host/webserver) |
 | [`skill-badge`](../packages/experimental/skill-badge) | `experimental` | [`skill`](../packages/skill/skill) |
 | [`host-directory-picker-auto`](../packages/host/directory-picker-auto) | `host` | [`client-connection`](../packages/client/connection), [`client-ui-directory-picker-browse`](../packages/client/ui-directory-picker-browse), [`client-ui-directory-picker-native`](../packages/client/ui-directory-picker-native), [`host-directory-picker-browse`](../packages/host/directory-picker-browse), [`host-directory-picker-native`](../packages/host/directory-picker-native), [`host-webserver`](../packages/host/webserver) |

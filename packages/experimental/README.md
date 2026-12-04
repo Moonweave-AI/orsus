@@ -98,6 +98,7 @@ Promotion requires a named product role, documented public behavior and limitati
 | [`render`](render/README.md) | Renders mermaid, graphviz, d2, vega-lite, wavedrom, svg, html, latex, pdf-page, excalidraw, matplotlib, and plotly in the Session's environment to PNG or SVG attachments with located syntax errors | `ctx.render` |
 | [`channels`](channels/README.md) | Channel adapters for Telegram and email: signed inbound messages become untrusted duty events, owner replies are routine, and other outbound text waits for approval | `ctx.channels` |
 | [`evidence`](evidence/README.md) | Claim ledger of content-addressed claims and sources, run reproducibility tuples that gate result claims, and PROV-O, RO-Crate 1.2, BibTeX, and CSL JSON exports | `ctx.evidence` |
+| [`scholar`](scholar/README.md) | Polite-pool scholarly client for ten sources with per-source rate limits, a `scholar_cache` response cache, and an MCP stdio server | `ctx.scholar` |
 | [`verify`](verify/README.md) | Verifier registry whose seven built-in verifiers (executable, rubric, cross-model, formal, data, LaTeX claim consistency, LaTeX compile log) record each verdict as an evidence claim | `ctx.verifiers` |
 | [`media`](media/README.md) | Provider-backed image and speech generation service with `image_generate`, `image_edit` and `speech_synthesize` tools, and a test-only replay provider | `ctx.media` |
 | [`agent-bus`](agent-bus/README.md) | Envelopes, threads, hop and budget limits, and delivery between residents, circles, and humans | `ctx.agentBus` |

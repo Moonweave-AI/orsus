@@ -64,7 +64,7 @@ export interface ScholarSearchResult {
 export interface ScholarLookupRequest {
   /** Source to query; `dblp` and `unpaywall` offer no lookup. */
   readonly source: ScholarSource
-  /** Identifier in the form the source documents; see the package README. */
+  /** Identifier in the form the source documents; see the scholar subsystem page. */
   readonly id: string
   /** Refuse a record published after this `YYYY-MM-DD` date or with no date. */
   readonly publishedBefore?: string | undefined

@@ -1,0 +1,31 @@
+# Bilingual-pair consistency record for scholar.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/subsystems/scholar.md
+/scholar-service:
+  en: 54659b108722188d
+  zh: 773fe8e5827ffb32
+/scholar-service/sources-and-operations:
+  en: bc84f98c20481e54
+  zh: 9420654654f05183
+/scholar-service/normalized-record:
+  en: 6645fa41b8141e04
+  zh: 6c955459d252eec0
+/scholar-service/polite-pool-and-rate-limits:
+  en: 2735a02cbce7948f
+  zh: cbbf39432219ac76
+/scholar-service/cache:
+  en: 4c33aa37134c6434
+  zh: fbdc2e39e4fec82b
+/scholar-service/publication-cutoff:
+  en: 0cf3574f400b81c2
+  zh: 6f93ca8440a20e83
+/scholar-service/network-access:
+  en: 23818d4fa96740e4
+  zh: 7978639a2db549b6
+/scholar-service/mcp-server:
+  en: 477683c12ba84791
+  zh: 7cfd87765fdd8db5
+/scholar-service/error-codes:
+  en: 06bafe535363ee16
+  zh: 26f8de608bf265a2

@@ -6206,6 +6206,53 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'scholar',
+    summary: 'The `ctx.scholar` service.',
+    description: 'The `ctx.scholar` service.',
+    methods: [
+      {
+        signature: 'readonly sources: readonly ScholarSource[]',
+        description: 'Sources the configuration enables, in canonical order.',
+        parameters: [],
+      },
+      {
+        signature: 'search(request: ScholarSearchRequest, signal?: AbortSignal): Promise<ScholarSearchResult>',
+        description: 'Search one source.',
+        parameters: [{ name: 'request', description: 'source, query, limit, and optional publication cutoff.' }, { name: 'signal', description: 'aborts waits and the request.' }],
+        returns: 'normalized records.',
+        throws: ['{@link ScholarError} on invalid input, a disabled or unsupporting source, or a failed request.'],
+      },
+      {
+        signature: 'lookup(request: ScholarLookupRequest, signal?: AbortSignal): Promise<ScholarLookupResult>',
+        description: 'Fetch one record by its source-native identifier.',
+        parameters: [{ name: 'request', description: 'source, identifier, and optional publication cutoff.' }, { name: 'signal', description: 'aborts waits and the request.' }],
+        returns: 'the normalized record.',
+        throws: ['{@link ScholarError} with `SCHOLAR_NOT_FOUND` when the source has no such record or the cutoff excludes it.'],
+      },
+      {
+        signature: 'openAccess(request: ScholarOpenAccessRequest, signal?: AbortSignal): Promise<ScholarOpenAccessResult>',
+        description: 'Look up free full-text locations of a DOI through Unpaywall.',
+        parameters: [{ name: 'request', description: 'the DOI.' }, { name: 'signal', description: 'aborts waits and the request.' }],
+        returns: 'the open-access status.',
+        throws: ['{@link ScholarError} when `unpaywall` is disabled or the request fails.'],
+      },
+      {
+        signature: 'dailyPapers(request: ScholarDailyRequest, signal?: AbortSignal): Promise<ScholarSearchResult>',
+        description: 'List the Hugging Face daily papers of one day.',
+        parameters: [{ name: 'request', description: 'optional day and limit.' }, { name: 'signal', description: 'aborts waits and the request.' }],
+        returns: 'normalized records.',
+        throws: ['{@link ScholarError} when `huggingface` is disabled or the request fails.'],
+      },
+      {
+        signature: 'arxivSource(request: ScholarArxivSourceRequest, signal?: AbortSignal): Promise<ScholarArchive>',
+        description: 'Download the source archive of one arXiv paper.',
+        parameters: [{ name: 'request', description: 'the arXiv identifier.' }, { name: 'signal', description: 'aborts waits and the request.' }],
+        returns: 'the archive bytes with their digest.',
+        throws: ['{@link ScholarError} with `SCHOLAR_TOO_LARGE` when the archive exceeds `maxArchiveBytes`.'],
+      },
+    ],
+  },
+  {
     key: 'sessionController',
     summary: 'Host service backing the generated `ctx.remote.session` namespace.',
     description: 'Host service backing the generated `ctx.remote.session` namespace.',
@@ -18740,6 +18787,58 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ScheduleUpdateResult',
     declaration: 'export type ScheduleUpdateResult = {\n    readonly id: ScheduleId;\n    readonly updated: boolean;\n    readonly record: ScheduleRecord;\n} | ScheduleUpdateMiss | ScheduleToolError;',
+  },
+  {
+    name: 'ScholarArchive',
+    declaration: 'export interface ScholarArchive {\n    readonly id: string;\n    readonly bytes: Uint8Array;\n    readonly contentType?: string | undefined;\n    readonly sha256: string;\n}',
+  },
+  {
+    name: 'ScholarArxivSourceRequest',
+    declaration: 'export interface ScholarArxivSourceRequest {\n    readonly id: string;\n}',
+  },
+  {
+    name: 'ScholarDailyRequest',
+    declaration: 'export interface ScholarDailyRequest {\n    readonly date?: string | undefined;\n    readonly limit?: number | undefined;\n}',
+  },
+  {
+    name: 'ScholarLookupRequest',
+    declaration: 'export interface ScholarLookupRequest {\n    readonly source: ScholarSource;\n    readonly id: string;\n    readonly publishedBefore?: string | undefined;\n}',
+  },
+  {
+    name: 'ScholarLookupResult',
+    declaration: 'export interface ScholarLookupResult {\n    readonly source: ScholarSource;\n    readonly paper: ScholarPaper;\n    readonly cached: boolean;\n}',
+  },
+  {
+    name: 'ScholarOpenAccess',
+    declaration: 'export interface ScholarOpenAccess {\n    readonly doi: string;\n    readonly isOpenAccess: boolean;\n    readonly best?: ScholarOpenAccessLocation | undefined;\n    readonly locations: readonly ScholarOpenAccessLocation[];\n}',
+  },
+  {
+    name: 'ScholarOpenAccessLocation',
+    declaration: 'export interface ScholarOpenAccessLocation {\n    readonly url: string;\n    readonly pdfUrl?: string | undefined;\n    readonly license?: string | undefined;\n    readonly version?: string | undefined;\n    readonly hostType?: string | undefined;\n}',
+  },
+  {
+    name: 'ScholarOpenAccessRequest',
+    declaration: 'export interface ScholarOpenAccessRequest {\n    readonly doi: string;\n}',
+  },
+  {
+    name: 'ScholarOpenAccessResult',
+    declaration: 'export interface ScholarOpenAccessResult {\n    readonly openAccess: ScholarOpenAccess;\n    readonly cached: boolean;\n}',
+  },
+  {
+    name: 'ScholarPaper',
+    declaration: 'export interface ScholarPaper {\n    readonly source: ScholarSource;\n    readonly id: string;\n    readonly title: string;\n    readonly authors: readonly string[];\n    readonly publishedAt?: string | undefined;\n    readonly venue?: string | undefined;\n    readonly doi?: string | undefined;\n    readonly arxivId?: string | undefined;\n    readonly pmid?: string | undefined;\n    readonly abstract?: string | undefined;\n    readonly url?: string | undefined;\n    readonly openAccessUrl?: string | undefined;\n    readonly citationCount?: number | undefined;\n}',
+  },
+  {
+    name: 'ScholarSearchRequest',
+    declaration: 'export interface ScholarSearchRequest {\n    readonly source: ScholarSource;\n    readonly query: string;\n    readonly limit?: number | undefined;\n    readonly publishedBefore?: string | undefined;\n}',
+  },
+  {
+    name: 'ScholarSearchResult',
+    declaration: 'export interface ScholarSearchResult {\n    readonly source: ScholarSource;\n    readonly papers: readonly ScholarPaper[];\n    readonly excluded: number;\n    readonly cached: boolean;\n}',
+  },
+  {
+    name: 'ScholarSource',
+    declaration: 'export type ScholarSource = typeof SCHOLAR_SOURCES[number];',
   },
   {
     name: 'Scoped',

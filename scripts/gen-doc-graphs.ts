@@ -897,6 +897,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Owns content-addressed claims and sources, experiment run reproducibility tuples that gate result claims, and the PROV-O, RO-Crate 1.2, BibTeX and CSL JSON exports.',
   },
   {
+    key: 'scholar',
+    pkg: 'scholar',
+    title: 'Scholar service',
+    mode: 'core',
+    note: 'Owns per-source polite-pool request spacing and backoff, the scholar_cache response cache, ten source adapters, and the MCP stdio server.',
+  },
+  {
     key: 'heartbeat',
     pkg: 'heartbeat',
     title: 'Resident heartbeat',

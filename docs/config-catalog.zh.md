@@ -2912,6 +2912,52 @@ export type AutonomySetting = AutonomyVectorName | Readonly<Record<ActionClass, 
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-resident-profile-controller -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-scholar -->
+<a id="moonweaveaidsh-experimental-scholar"></a>
+
+## `@moonweaveai/dsh-experimental-scholar`
+
+- `inject`: `storageDomain`
+- `source`: [`packages/experimental/scholar/src/config.ts:13`](../packages/experimental/scholar/src/config.ts)
+
+```ts config-catalog
+/** Deployment configuration of `@moonweaveai/dsh-experimental-scholar`. */
+export interface Config {
+  /**
+   * Email address the polite pools of OpenAlex, Crossref, NCBI, and Unpaywall ask for. Sent in `mailto` query
+   * parameters and in the `User-Agent` header. Required; there is no default.
+   */
+  contact: string
+  /** Sources the service may query; a request to any other source fails with `SCHOLAR_SOURCE_DISABLED`. */
+  enabledSources: string[]
+  /** Minimum milliseconds between two requests to the same source, keyed by source id; absent sources keep the built-in spacing. */
+  minIntervalMs: Record<string, number>
+  /** Milliseconds before one request is abandoned. */
+  requestTimeoutMs: number
+  /** Largest JSON, Atom, or XML response body, in bytes. */
+  maxResponseBytes: number
+  /** Largest arXiv source archive, in bytes. */
+  maxArchiveBytes: number
+  /** Retries after a 429 or 503 answer before the request fails with `SCHOLAR_RATE_LIMITED`. */
+  maxRetries: number
+  /** Backoff before the first retry when the source sends no `Retry-After`; each retry doubles it. */
+  baseBackoffMs: number
+  /** Longest wait the service accepts, from `Retry-After` or backoff; a longer request fails with `SCHOLAR_RATE_LIMITED`. */
+  maxBackoffMs: number
+  /** Redirects followed per request, each inside the source's hosts. */
+  maxRedirects: number
+  /** Milliseconds a cached result stays fresh; `0` disables the cache. */
+  cacheTtlMs: number
+  /** Most `scholar_cache` rows kept; the oldest rows are evicted first. */
+  cacheMaxEntries: number
+  /** Records returned when a request names no limit. */
+  defaultLimit: number
+  /** Largest limit a request may name. */
+  maxLimit: number
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-scholar -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-space-chat -->
 <a id="moonweaveaidsh-experimental-space-chat"></a>
 
