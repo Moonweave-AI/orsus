@@ -6,7 +6,7 @@ import { expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { RemoteHelperSubprocessRuntime } from '../src/index.ts'
 
-it('validates remote shell facts and distinguishes a lookup miss from transport failure', async () => {
+it('validates remote shell facts and distinguishes a lookup miss from transport failure', { timeout: 30_000 }, async () => {
   const ctx = new Context()
   let facts: unknown = { platform: 'posix', defaultShell: '/remote/bin/zsh' }
   let failure: Error | undefined

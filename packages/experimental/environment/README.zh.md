@@ -39,7 +39,7 @@ kind: "package-reference"
       - docker
     idleSuspendMinutes: 30
     destroyAfterDays: 30
-    maxRunningEnvironments: 8
+    maxRunningEnvironments: 10
     maxTotalMemoryMiB: 12288
     leaseWaitSeconds: 120
     guiIdleStopMinutes: 10
@@ -50,8 +50,8 @@ kind: "package-reference"
 | `providers` | `['apple-container', 'docker']` | 面向隔离请求（常驻智能体）按优先级探测的提供方列表；绝不静默回退到 `host`。 |
 | `sessionProviders` | `['host']` | 当请求指定 `profile: 'session'` 时按优先级探测的提供方列表。 |
 | `idleSuspendMinutes` | `30` | 运行中的环境在活跃租约归零后等待自动空闲挂起的分钟数。 |
-| `destroyAfterDays` | `30` | 空闲环境在具备销毁资格前保留的天数（保留持久卷）。 |
-| `maxRunningEnvironments` | `8` | 宿主机级并发运行或启动中环境的上限数量。 |
+| `destroyAfterDays` | `30` | 已挂起环境在被销毁前保留的天数（保留持久卷）。保持 `stopped` 或 `failed` 的环境不会被清扫。 |
+| `maxRunningEnvironments` | `10` | 宿主机级并发运行或启动中环境的上限数量。默认值可容纳 4 个 `env-gui`（1536 MiB）加 6 个 `env-core`（768 MiB）的组合，该组合也在默认 `maxTotalMemoryMiB` 之内；调低任一上限后该组合会排队。 |
 | `maxTotalMemoryMiB` | `12288` | 宿主机级所有运行或启动中环境的内存分配总上限（MiB）。 |
 | `leaseWaitSeconds` | `120` | 排队租约等待宿主机容量的最长秒数；超时后以 `ENVIRONMENT_CAPACITY` 失败。 |
 | `guiIdleStopMinutes` | `10` | 环境内惰性显示、VNC 与浏览器栈空闲后自动停止的分钟数。 |
@@ -105,7 +105,7 @@ kind: "package-reference"
 
 **生命周期串行化。** 同一环境的租约启动、挂起、销毁、快照、恢复与 `updateRecord` 逐个执行。仅当环境运行中或其启动正在进行时才占用容量，因此启动失败或被取消、挂起与销毁都会释放容量。`updateRecord` 在写入前调用提供方可选的 `reconfigure()`，使调度器状态、空闲计时器与提供方规格保持一致；存在活动租约时，`restore()` 以 `ENVIRONMENT_INVALID_STATE` 失败。启动失败会使 `stopped` 或 `suspended` 环境转为 `failed`。
 
-**空闲挂起与销毁。** 服务拥有一个可注入的时钟。无租约的运行中环境在 `idleSuspendMinutes` 后挂起。销毁清扫任务为最早到期的已挂起环境（`suspendedAt`，缺省取 `lastLeaseAt`，再缺省取 `createdAt`，加上 `destroyAfterDays`）布置一个计时器，并拆分为低于 24.8 天计时器上限的步长。配置了 `environment-destroy` 时先创建快照，再保留卷销毁，失败后在 `destroyRetryMinutes` 后重试。销毁服务时清除全部计时器。
+**空闲挂起与销毁。** 服务拥有一个可注入的时钟。无租约的运行中环境在 `idleSuspendMinutes` 后挂起。销毁清扫任务为最早到期的已挂起环境（`suspendedAt`，缺省取 `lastLeaseAt`，再缺省取 `createdAt`，加上 `destroyAfterDays`）布置一个计时器，并拆分为低于 24.8 天计时器上限的步长。配置了 `environment-destroy` 时先创建快照，再在生命周期闸门内重新确认环境仍处于挂起且已到期（期间获批的租约会使其保持运行），然后保留卷销毁，失败后在 `destroyRetryMinutes` 后重试。销毁服务时清除全部计时器。
 
 **恢复批准。** `restore()` 先校验状态、租约、快照与提供方支持，再在生命周期闸门之外触发瀑布事件 `environment/restore-approval`，因此未答复的提问不会阻塞租约。只有 `allowed-once` 才会继续；`rejected`、`cancelled`、`unavailable`、监听器抛错或无应答以及中止都会以 `ENVIRONMENT_RESTORE_NOT_APPROVED` 拒绝。调用提供方前会在闸门内再次校验。
 
@@ -113,7 +113,7 @@ kind: "package-reference"
 
 **配额准入。** `lease()` 默认排队。设置 `admission: 'refuse'` 的持有者会立即以 `ENVIRONMENT_CAPACITY` 失败，其 `capacity` 详情给出受限项（`running-count`、`total-memory`、`single-environment`、`wait-queue` 或 `wait-timeout`）、配置上限与当前用量。
 
-**计量。** 启用 `metering.enabled` 后，每个运行中环境每隔 `intervalSeconds` 以及在挂起或销毁时被采样。CPU 秒数与 GPU 秒数的增量加上当前磁盘用量，通过 `ctx.budget.recordEnvironmentUsage()` 记入所有者的账户（resident 对应 resident，project 对应 project，session 与 human 对应 `global`）。启动后的第一次采样不计费，进程退出时上次采样之后的用量会丢失。
+**计量。** 启用 `metering.enabled` 后，每个运行中环境每隔 `intervalSeconds` 以及在挂起或销毁时被采样。CPU 秒数与 GPU 秒数的增量加上当前磁盘用量，通过 `ctx.budget.recordEnvironmentUsage()` 记入所有者的账户（resident 对应 resident，project 对应 project；session 与 human 所有者没有对应的账户类型，不计量）。启动后的第一次采样不计费，进程退出时上次采样之后的用量会丢失。
 
 **生命周期事件。** 每次变更都会触发 Cordis 事件 `environment/lifecycle`（`suspended`、`resumed`、`destroyed`、`snapshot-created`、`restored`、`restore-refused`、`gui-started`、`gui-stopped`）。该服务没有 Session，因此由绑定插件将其投射为 Session 事件。监听器抛错会被记录，不会使操作失败。
 

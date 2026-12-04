@@ -1,8 +1,11 @@
 /** The `environment` tool over the real environment service, bindings, and tool registry. */
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { SessionEvent } from '@moonweaveai/dsh-session'
 import type { ToolRunContext } from '@moonweaveai/dsh-tools'
+import { EnvironmentError } from '@moonweaveai/dsh-experimental-environment'
 import { ENVIRONMENT_ACTION_CLASSES, ENVIRONMENT_ACTIONS } from '../src/index.ts'
+import { EnvironmentToolError } from '../src/errors.ts'
 import { boot, fakeAgent, fakeOf, IMAGE, OTHER_IMAGE, provideEgress, type Harness } from './harness.ts'
 
 let harness: Harness | undefined
@@ -99,18 +102,60 @@ describe('environment tool: widening and restarting changes', () => {
 
   it('widens the network at once, syncs the record, and snapshots first when configured', async () => {
     const { h, agent, egress } = await bound()
-    const result = await h.run(agent, { action: 'request_change', change: 'widen_network', domains: ['API.Example.com', 'api.example.com', 'pypi.org'], reason: 'install packages' })
+    h.approve(agent)
+    const result = await h.run(agent, { action: 'request_change', change: 'widen_network', domains: ['API.Example.com', 'api.example.com.', 'pypi.org'], reason: 'install packages' })
     expect(result).toMatchObject({ change: 'widen_network', applied: 'now', allowed: ['api.example.com', 'pypi.org'] })
-    expect(egress?.widenings).toEqual([{ id: result.environmentId, revision: 1, domains: ['api.example.com', 'pypi.org'], approvedBy: 'tool-environment', reason: 'install packages' }])
+    expect(egress?.widenings).toEqual([{
+      id: result.environmentId, revision: 1, domains: ['api.example.com', 'pypi.org'], approvedBy: 'alice',
+      reason: 'install packages (approval approval-call-1)',
+    }])
     expect(h.ctx.environments.get(result.environmentId as never)?.network.allow).toEqual(['api.example.com', 'pypi.org'])
+  })
+
+  it('records the approving principal, or the decision source when no person decided', async () => {
+    const { h, agent } = await bound()
+    const call = { action: 'request_change', change: 'widen_network', domains: ['a.com'], reason: 'r' }
+    h.approve(agent, 'call-human', { by: 'alice', source: 'inbox' })
+    h.approve(agent, 'call-policy', { source: 'policy' })
+    h.approve(agent, 'call-unknown', {})
+    const approvers: string[] = []
+    const record = h.ctx.get('egress')!.widenPolicy.bind(h.ctx.get('egress'))
+    h.ctx.get('egress')!.widenPolicy = (id, revision, widening) => { approvers.push(`${widening.approvedBy.kind}:${widening.approvedBy.id}`); return record(id, revision, widening) }
+    for (const callId of ['call-human', 'call-policy', 'call-unknown']) await h.run(agent, call, undefined, callId)
+    expect(approvers).toEqual(['human:alice', 'system:approval:policy', 'system:approval:unknown'])
+  })
+
+  it('refuses to widen without a recorded approval, a rejected one, or one logged for another call', async () => {
+    const { h, agent, egress } = await bound()
+    const call = { action: 'request_change', change: 'widen_network', domains: ['a.com'], reason: 'r' }
+    await expect(h.run(agent, call)).rejects.toThrow('no approval is recorded')
+    const session = agent.session
+    h.ctx.emit('session/event', session, fakeOf<SessionEvent>({ type: 'approval/asked', data: { id: 'r1', toolName: 'environment', callId: 'call-1' } }))
+    h.ctx.emit('session/event', session, fakeOf<SessionEvent>({ type: 'approval/decided', data: { id: 'r1', outcome: 'rejected' } }))
+    h.ctx.emit('session/event', session, fakeOf<SessionEvent>({ type: 'approval/asked', data: { id: 'r2', toolName: 'bash' } }))
+    h.ctx.emit('session/event', session, fakeOf<SessionEvent>({ type: 'approval/decided', data: { id: 'r2', outcome: 'allowed-once' } }))
+    h.ctx.emit('session/event', session, fakeOf<SessionEvent>({ type: 'turn/start', data: {} }))
+    h.approve(agent, 'other-call')
+    await expect(h.run(agent, call)).rejects.toThrow('no approval is recorded')
+    expect(egress?.widenings).toEqual([])
+  })
+
+  it('consumes the approval of a call when it finishes', async () => {
+    const { h, agent } = await bound()
+    const call = { action: 'request_change', change: 'widen_network', domains: ['a.com'], reason: 'r' }
+    h.approve(agent)
+    await h.run(agent, call)
+    await expect(h.run(agent, call)).rejects.toThrow('no approval is recorded')
   })
 
   it('reports a widening whose record update failed', async () => {
     const { h, agent } = await bound()
-    h.ctx.environments.updateRecord = () => Promise.reject(new Error('conflict'))
-    await expect(h.run(agent, { action: 'request_change', change: 'widen_network', domains: ['a.com'], reason: 'r' })).rejects.toThrow('network is widened, but the environment record was not updated: conflict')
-    h.ctx.environments.updateRecord = vi.fn().mockRejectedValue('plain')
-    await expect(h.run(agent, { action: 'request_change', change: 'widen_network', domains: ['a.com'], reason: 'r' })).rejects.toThrow('plain')
+    h.approve(agent)
+    const warn = vi.spyOn(h.ctx.logger, 'warn')
+    h.ctx.environments.updateRecord = () => Promise.reject(new Error('conflict at /Users/me/state.db'))
+    const failure = await h.run(agent, { action: 'request_change', change: 'widen_network', domains: ['a.com'], reason: 'r' }).catch((error: unknown) => error)
+    expect(failure).toMatchObject({ message: 'The network is widened, but the environment record was not updated; the Host log has the details.' })
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('syncing the widened network'), expect.objectContaining({ message: 'conflict at /Users/me/state.db' }))
   })
 
   it('refuses widening without the egress service, without a policy, and on the Host', async () => {
@@ -178,7 +223,9 @@ describe('environment tool: widening and restarting changes', () => {
     const owned = h.bindings.current(agent)!.data
     const lease = await h.ctx.environments.lease(owned.environmentId, { id: 'keeper', kind: 'job', priority: 'work' })
     await expect(h.run(agent, { action: 'request_change', change: 'add_gpu', gpus: 1, reason: 'r' })).rejects.toThrow('add_gpu failed')
-    expect(await h.run(agent, { action: 'status' })).toMatchObject({ lastChanges: [{ label: 'add_gpu', ok: false, message: expect.stringContaining('active lease') as string }] })
+    expect(await h.run(agent, { action: 'status' })).toMatchObject({
+      lastChanges: [{ label: 'add_gpu', ok: false, message: 'add_gpu failed: The environment is in a state that does not allow this request, for example another lease is active; check status and retry.' }],
+    })
     await lease.release()
   })
 
@@ -220,8 +267,14 @@ describe('environment tool: restore', () => {
     const { agent } = fakeAgent('s1')
     await harness.bind(agent)
     const taken = await harness.run(agent, { action: 'snapshot', label: 'good' })
-    harness.docker.provider.restore = () => Promise.reject(new Error('disk full'))
-    await expect(harness.run(agent, { action: 'restore', snapshotId: taken.snapshotId })).rejects.toThrow('restore good failed: disk full')
+    const warn = vi.spyOn(harness.ctx.logger, 'warn')
+    harness.docker.provider.restore = () => Promise.reject(new Error('disk full at /Users/me/.colima/volumes/data'))
+    const failure = await harness.run(agent, { action: 'restore', snapshotId: taken.snapshotId }).catch((error: unknown) => error)
+    expect(failure).toMatchObject({ message: 'restore good failed: The provider could not complete the request; the Host log has the details.' })
+    expect(warn).toHaveBeenCalledWith('environment tool: restore good failed.', expect.objectContaining({ message: 'disk full at /Users/me/.colima/volumes/data' }))
+    const status = JSON.stringify(await harness.run(agent, { action: 'status' }))
+    expect(status).not.toContain('/Users')
+    expect(status).toContain('restore good failed: The provider could not')
     await expect(harness.run(agent, { action: 'restore', snapshotId: 'missing' })).rejects.toThrow('does not belong')
     const other = fakeAgent('s2')
     await harness.bind(other.agent, 'project')
@@ -232,6 +285,33 @@ describe('environment tool: restore', () => {
     const eph = fakeAgent('s4')
     await harness.bind(eph.agent, 'ephemeral')
     await expect(harness.run(eph.agent, { action: 'restore', snapshotId: 'x' })).rejects.toThrow('ephemeral')
+  })
+})
+
+describe('environment tool: failure text', () => {
+  it('never shows provider text, and maps service failure codes to fixed text', async () => {
+    harness = await boot()
+    const { agent } = fakeAgent('s1')
+    await harness.bind(agent)
+    const warn = vi.spyOn(harness.ctx.logger, 'warn')
+    harness.docker.provider.snapshot = () => Promise.reject(new Error('cannot write /Users/me/.colima/docker.sock'))
+    const failure = await harness.run(agent, { action: 'snapshot', label: 'x' }).catch((error: unknown) => error)
+    expect(failure).toMatchObject({ message: 'environment snapshot failed: The provider could not complete the request; the Host log has the details.' })
+    expect(warn).toHaveBeenCalledWith('environment tool: environment snapshot failed.', expect.any(Error))
+    const failing = vi.spyOn(harness.ctx.environments, 'snapshot').mockRejectedValue(new EnvironmentError('capacity at /var/run', 'ENVIRONMENT_CAPACITY'))
+    const capacity = await harness.run(agent, { action: 'snapshot' }).catch((error: unknown) => error)
+    expect(capacity).toMatchObject({ message: 'environment snapshot failed: The Host has no capacity to start the environment right now; retry later.' })
+    failing.mockRestore()
+  })
+
+  it('keeps its own messages and the abort error of a cancelled call unchanged', async () => {
+    harness = await boot()
+    const { agent } = fakeAgent('s1')
+    await harness.bind(agent)
+    const controller = new AbortController()
+    harness.ctx.environments.snapshot = () => { controller.abort(); return Promise.reject(new Error('aborted at /Users/me')) }
+    await expect(harness.run(agent, { action: 'snapshot' }, controller.signal)).rejects.toThrow('aborted at /Users/me')
+    await expect(harness.run(agent, { action: 'restore', snapshotId: 'missing' })).rejects.toThrow(EnvironmentToolError)
   })
 })
 

@@ -10,6 +10,7 @@ import type { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/dsh-agent'
 import type { McpPlacementTarget } from '@moonweaveai/dsh-mcp-client'
 import { RelayTunnel, type RelaySocket } from '@moonweaveai/dsh-mcp-client/src/relay.ts'
+import { EnvironmentToolError } from './errors.ts'
 
 /** Loopback address every forward listens on; a forward is never reachable from another machine. */
 const LOOPBACK = '127.0.0.1'
@@ -39,10 +40,16 @@ interface LiveForward {
   readonly close: () => Promise<void>
 }
 
-/** Owns every forward of the plugin; disposing the plugin closes them all. */
+/**
+ * Owns every forward of the plugin; disposing the plugin closes them all. A forward holds a placement lease on the
+ * environment, so the tool closes an Agent's forwards before it applies a change that restarts the environment.
+ * The listener binds the loopback address only and accepts any local connection without authentication.
+ */
 export class ForwardRegistry {
   private readonly forwards = new Map<Agent, Map<number, LiveForward>>()
   private readonly opening = new Map<Agent, Set<number>>()
+  private readonly retired = new WeakSet<Agent>()
+  private stopped = false
 
   /**
    * @param ctx - context that supplies the optional `mcpPlacement` provider.
@@ -72,17 +79,24 @@ export class ForwardRegistry {
     if (existing !== undefined) return existing.info
     const placement = this.ctx.get('mcpPlacement')
     if (placement === undefined) {
-      throw new Error('forward_port needs a placement provider; mount @moonweaveai/dsh-experimental-mcp-environment.')
+      throw new EnvironmentToolError('forward_port needs a placement provider; mount @moonweaveai/dsh-experimental-mcp-environment.')
     }
     const pending = this.opening.get(agent) ?? new Set<number>()
     this.opening.set(agent, pending)
-    if (pending.has(port) || (this.forwards.get(agent)?.size ?? 0) + pending.size >= this.settings.maxForwards) {
-      throw new Error(`forward_port is limited to ${this.settings.maxForwards} forwards at a time; close one first.`)
+    if (pending.has(port)) {
+      throw new EnvironmentToolError(`forward_port for port ${port} is already opening; wait for that call to finish.`)
+    }
+    if ((this.forwards.get(agent)?.size ?? 0) + pending.size >= this.settings.maxForwards) {
+      throw new EnvironmentToolError(`forward_port is limited to ${this.settings.maxForwards} forwards at a time; close one first.`)
     }
     pending.add(port)
     try {
       const target = await placement.open({ owner: agent, serverName: `forward:${port}`, signal })
       const live = await this.listen(agent, port, target, signal)
+      if (this.stopped || this.retired.has(agent)) {
+        await live.close()
+        throw new EnvironmentToolError('The forward was closed while it was opening because its Agent or the plugin ended.')
+      }
       const forwards = this.forwards.get(agent) ?? new Map<number, LiveForward>()
       forwards.set(port, live)
       this.forwards.set(agent, forwards)
@@ -106,20 +120,40 @@ export class ForwardRegistry {
   }
 
   /**
-   * Close every forward of an Agent.
-   * @param agent - the Agent.
-   * @returns resolution once every listener, relay, and placement target is released.
+   * Close every forward of an Agent, including one still opening, and refuse later opens for it.
+   * Failures are logged because no caller awaits an Agent's disposal.
+   * @param agent - the disposed Agent.
+   * @returns resolution once every listener, relay, and placement target is released or its failure is logged.
    */
-  async closeAgent(agent: Agent): Promise<void> {
-    await Promise.all([...this.forwards.get(agent)?.values() ?? []].map(live => live.close()))
+  async retire(agent: Agent): Promise<void> {
+    this.retired.add(agent)
+    try {
+      await this.closeAgent(agent)
+    } catch (error: unknown) {
+      this.ctx.logger.warn(`environment tool: closing the forwards of Agent '${agent.id}' failed.`, error)
+    }
   }
 
   /**
-   * Close every forward of every Agent.
+   * Close every forward of an Agent.
+   * @param agent - the Agent.
+   * @returns resolution once every listener, relay, and placement target is released.
+   * @throws AggregateError when any forward could not release everything; every forward is still closed.
+   */
+  async closeAgent(agent: Agent): Promise<void> {
+    const results = await Promise.allSettled([...this.forwards.get(agent)?.values() ?? []].map(live => live.close()))
+    throwFailures(results, `Closing the forwards of Agent '${agent.id}' failed.`)
+  }
+
+  /**
+   * Close every forward of every Agent and refuse later opens.
    * @returns resolution once everything is released.
+   * @throws AggregateError when any forward could not release everything.
    */
   async closeAll(): Promise<void> {
-    await Promise.all([...this.forwards.keys()].map(agent => this.closeAgent(agent)))
+    this.stopped = true
+    const results = await Promise.allSettled([...this.forwards.keys()].map(agent => this.closeAgent(agent)))
+    throwFailures(results, 'Closing the forwards failed.')
   }
 
   private async listen(agent: Agent, port: number, target: McpPlacementTarget, signal: AbortSignal): Promise<LiveForward> {
@@ -140,20 +174,33 @@ export class ForwardRegistry {
       forwards?.delete(port)
       if (forwards?.size === 0) this.forwards.delete(agent)
       for (const client of clients) client.destroy()
-      try {
-        await new Promise<void>((resolve) => { server.close(() => { resolve() }) })
-        await tunnel.close()
-      } finally {
-        await target.close()
+      // Release all three resources even when one release fails.
+      const failures: unknown[] = []
+      for (const release of [() => closeServer(server), () => tunnel.close(), () => target.close()]) {
+        try {
+          await release()
+        } catch (error: unknown) {
+          failures.push(error)
+        }
       }
+      if (failures.length > 0) throw new AggregateError(failures, `Releasing the forward of port ${port} failed.`)
     })()
     try {
       await listening(server, signal)
     } catch (error) {
-      await close()
+      try {
+        await close()
+      } catch (releaseError: unknown) {
+        // The listener failure below is the reported cause; the release failure is logged.
+        this.ctx.logger.warn(`environment tool: releasing the forward of port ${port} failed.`, releaseError)
+      }
       throw error
     }
-    void target.closed.then(close, close)
+    // The placement ended on its own initiative: no caller awaits the close, so a failure is logged.
+    const closeReporting = (): Promise<void> => close().catch((error: unknown) => {
+      this.ctx.logger.warn(`environment tool: releasing the forward of port ${port} failed.`, error)
+    })
+    void target.closed.then(closeReporting, closeReporting)
     const { port: hostPort } = server.address() as AddressInfo
     return { info: { port, url: `http://${LOOPBACK}:${hostPort}` }, close }
   }
@@ -181,6 +228,18 @@ export class ForwardRegistry {
     client.once('close', end)
     relay.once('close', end)
   }
+}
+
+function closeServer(server: Server): Promise<void> {
+  return new Promise<void>((resolve) => { server.close(() => { resolve() }) })
+}
+
+function throwFailures(results: readonly PromiseSettledResult<void>[], message: string): void {
+  const failures: unknown[] = []
+  for (const result of results) {
+    if (result.status === 'rejected') failures.push(result.reason)
+  }
+  if (failures.length > 0) throw new AggregateError(failures, message)
 }
 
 function listening(server: Server, signal: AbortSignal): Promise<void> {

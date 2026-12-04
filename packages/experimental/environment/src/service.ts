@@ -10,7 +10,7 @@ import { randomUUID } from '@moonweaveai/dsh-util-crypto'
 import { MAX_CLOCK_DELAY_MS, type Clock, type TimerHandle } from '@moonweaveai/dsh-util-time'
 import { assertNever, deepFreeze } from '@moonweaveai/dsh-util-values'
 import { abortErrorOf, CapacityScheduler } from './capacity.ts'
-import { DestroySweeper } from './destroy-sweeper.ts'
+import { DestroySweeper, destroyDueAt } from './destroy-sweeper.ts'
 import { EPHEMERAL_ACTOR, isEphemeralRecord } from './ephemeral.ts'
 import { GuiController } from './gui.ts'
 import { EnvironmentMeter } from './metering.ts'
@@ -1174,10 +1174,17 @@ export class EnvironmentServiceImpl implements EnvironmentService {
     const instanceId = this.requireInstanceId(current)
 
     await this.meter?.flush(id)
-    if (provider.pause !== undefined) {
-      await provider.pause(instanceId, options?.signal)
-    } else {
-      await provider.stop(instanceId, options?.signal)
+    try {
+      if (provider.pause !== undefined) {
+        await provider.pause(instanceId, options?.signal)
+      } else {
+        await provider.stop(instanceId, options?.signal)
+      }
+    } catch (error: unknown) {
+      // The environment keeps running: resume metering and idle suspension for it.
+      this.meter?.track(id)
+      this.armIdleIfUnleased(id)
+      throw error
     }
 
     const suspendedAt = this.clock.now().getTime()
@@ -1203,6 +1210,7 @@ export class EnvironmentServiceImpl implements EnvironmentService {
     options: EnvironmentDestroyOptions,
     reason: 'expired' | 'requested',
     signal?: AbortSignal,
+    dueOnly = false,
   ): Promise<EnvironmentRecord> {
     this.assertOpen()
     validateActor(actor)
@@ -1210,7 +1218,13 @@ export class EnvironmentServiceImpl implements EnvironmentService {
     const current = this.requireRecord(id)
     if (current.state === 'destroyed') return current
 
-    // Queued capacity waits are cancelled before the gate, which a waiting lease does not hold.
+    // A sweeper destroy may still be abandoned under the gate, so it leaves timers and waiters alone until then.
+    if (!dueOnly) this.releaseForDestroy(id)
+    return this.gate.run(id, () => this.destroyLocked(id, actor, options, reason, signal, dueOnly))
+  }
+
+  /** Clear the idle timer and cancel queued capacity waits, which a waiting lease does not hold the gate for. */
+  private releaseForDestroy(id: EnvironmentId): void {
     this.clearIdleTimer(id)
     this.capacity.cancelEnvironment(
       id,
@@ -1219,7 +1233,6 @@ export class EnvironmentServiceImpl implements EnvironmentService {
         state: 'destroyed',
       }),
     )
-    return this.gate.run(id, () => this.destroyLocked(id, actor, options, reason, signal))
   }
 
   private async destroyLocked(
@@ -1227,13 +1240,16 @@ export class EnvironmentServiceImpl implements EnvironmentService {
     actor: EnvironmentActor,
     options: EnvironmentDestroyOptions,
     reason: 'expired' | 'requested',
-    signal?: AbortSignal,
+    signal: AbortSignal | undefined,
+    dueOnly: boolean,
   ): Promise<EnvironmentRecord> {
     this.assertOpen()
     const current = this.requireRecord(id)
     if (current.state === 'destroyed') return current
+    // The sweeper chose this environment before waiting for the gate; a lease may have resumed it since.
+    if (dueOnly && (current.state !== 'suspended' || destroyDueAt(current) > this.clock.now().getTime())) return current
 
-    this.clearIdleTimer(id)
+    this.releaseForDestroy(id)
     await this.gui.stop(id, 'environment-stopped')
     await this.expireEnvironmentLeases(id)
     if (current.state === 'running') await this.meter?.flush(id)
@@ -1262,7 +1278,7 @@ export class EnvironmentServiceImpl implements EnvironmentService {
   /** Destroy a suspended environment whose `destroyAfterDays` elapsed, snapshotting first when configured. */
   private async destroyExpired(record: EnvironmentRecord): Promise<void> {
     await this.snapshotBeforeAction(record.id, 'environment-destroy', SYSTEM_ACTOR)
-    await this.runDestroy(record.id, SYSTEM_ACTOR, { keepVolumes: true }, 'expired')
+    await this.runDestroy(record.id, SYSTEM_ACTOR, { keepVolumes: true }, 'expired', undefined, true)
   }
 
   snapshot(

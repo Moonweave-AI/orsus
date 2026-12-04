@@ -8,8 +8,10 @@ import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-experimental-environment'
 import type {} from '@moonweaveai/dsh-experimental-environment-egress'
 import type {} from '@moonweaveai/dsh-mcp-client'
+import type {} from '@moonweaveai/dsh-user-approval'
 import type { PreToolDecision } from '@moonweaveai/dsh-tools'
 import z from '@moonweaveai/schemastery'
+import { ApprovalLedger } from './approver.ts'
 import { ForwardRegistry } from './forward.ts'
 import {
   approvalPrompt, createEnvironmentTool, ENVIRONMENT_TOOL_NAME, readArguments, restoreKey,
@@ -54,6 +56,13 @@ function validate(config: Config): void {
   if (config.relayCommand.trim() === '') throw new Error('tool-environment: relayCommand must not be empty')
 }
 
+/** Keep an earlier listener's ask (for example taint) and append the environment change diff to its texts. */
+function withDiff(ask: Extract<PreToolDecision, { kind: 'ask' }>, diff: string): PreToolDecision {
+  const append = (text: string | undefined): string => text === undefined ? diff : `${text}\n\n${diff}`
+  const localized = Object.fromEntries(Object.entries(ask.displayReason ?? {}).map(([locale, text]) => [locale, append(text)]))
+  return { ...ask, reason: append(ask.reason), displayReason: { ...localized, en: append(ask.displayReason?.en ?? ask.reason) } }
+}
+
 /**
  * Register the tool, its approval gate, and the restore-approval answerer.
  * @param ctx - context with the tool registry, environments, and bindings.
@@ -66,12 +75,13 @@ export function apply(ctx: Context, config: Config): void {
     relayCommand: config.relayCommand, relayGraceMs: config.relayGraceMs,
   })
   const approvedRestores = new Set<string>()
-  const tool = createEnvironmentTool(ctx, { forwards, approvedRestores })
+  const approvals = new ApprovalLedger()
+  const tool = createEnvironmentTool(ctx, { forwards, approvedRestores, approvals })
   ctx.tools.register(tool)
   ctx.tools.attestEffect(tool, { plugin: PLUGIN, effect: 'write' })
   ctx.on('tools/pre-execute', async (exec, next): Promise<PreToolDecision> => {
     const decision = await next()
-    if (decision.kind !== 'allow' || exec.name !== ENVIRONMENT_TOOL_NAME || exec.agent === undefined) return decision
+    if (decision.kind === 'deny' || exec.name !== ENVIRONMENT_TOOL_NAME || exec.agent === undefined) return decision
     const args = readArguments(exec.arguments)
     if (args === undefined) return decision
     let prompt: string | undefined
@@ -83,11 +93,14 @@ export function apply(ctx: Context, config: Config): void {
       ctx.logger.debug(`environment call not gated: ${String(error)}`)
       return decision
     }
-    return prompt === undefined ? decision : { kind: 'ask', reason: prompt, displayReason: { en: prompt } }
+    if (prompt === undefined) return decision
+    return decision.kind === 'ask' ? withDiff(decision, prompt) : { kind: 'ask', reason: prompt, displayReason: { en: prompt } }
   })
   ctx.on('environment/restore-approval', async (request, next) => {
     return approvedRestores.delete(restoreKey(request.environmentId, request.snapshotId)) ? 'allowed-once' : next()
   })
-  ctx.on('agent/disposed', ({ agent }) => { void forwards.closeAgent(agent) })
+  ctx.on('session/event', (_session, event) => { approvals.observe(event) })
+  ctx.on('agent/disposed', ({ agent }) => { void forwards.retire(agent) })
+  ctx.effect(function* () { yield () => { approvals.clear() } }, 'tool-environment.approvals')
   ctx.effect(function* () { yield () => forwards.closeAll() }, 'tool-environment.forwards')
 }

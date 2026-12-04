@@ -6,6 +6,7 @@
 
 import { isDigestPinnedImageRef, type EnvironmentRecord } from '@moonweaveai/dsh-experimental-environment'
 import { assertNever } from '@moonweaveai/dsh-util-values'
+import { EnvironmentToolError } from './errors.ts'
 
 /** Every value of the tool's `action` parameter. */
 export const ENVIRONMENT_ACTIONS = ['status', 'snapshot', 'restore', 'request_change', 'forward_port'] as const
@@ -61,7 +62,7 @@ export type EnvironmentToolRequest =
 
 function requiredText(value: string | undefined, name: string, action: string): string {
   const trimmed = value?.trim() ?? ''
-  if (trimmed === '') throw new Error(`${action} needs a non-empty ${name}.`)
+  if (trimmed === '') throw new EnvironmentToolError(`${action} needs a non-empty ${name}.`)
   return trimmed
 }
 
@@ -69,22 +70,22 @@ function resolveChange(args: EnvironmentToolArguments): EnvironmentChange {
   const reason = requiredText(args.reason, 'reason', 'request_change')
   switch (args.change) {
     case undefined:
-      throw new Error(`request_change needs change: one of ${ENVIRONMENT_CHANGE_KINDS.join(', ')}.`)
+      throw new EnvironmentToolError(`request_change needs change: one of ${ENVIRONMENT_CHANGE_KINDS.join(', ')}.`)
     case 'widen_network': {
-      const domains = [...new Set((args.domains ?? []).map(domain => domain.trim().toLowerCase()))]
+      const domains = [...new Set((args.domains ?? []).map(domain => domain.trim().toLowerCase().replace(/\.+$/u, '')))]
       if (domains.length === 0 || domains.some(domain => domain === '' || /\s/u.test(domain))) {
-        throw new Error('widen_network needs domains: a non-empty list of host names or wildcard patterns without spaces.')
+        throw new EnvironmentToolError('widen_network needs domains: a non-empty list of host names or wildcard patterns without spaces.')
       }
       return { kind: 'widen_network', domains, reason }
     }
     case 'add_gpu': {
       const { gpus } = args
-      if (gpus === undefined || !Number.isInteger(gpus) || gpus < 1) throw new Error('add_gpu needs gpus: the total GPU count wanted, an integer of at least 1.')
+      if (gpus === undefined || !Number.isInteger(gpus) || gpus < 1) throw new EnvironmentToolError('add_gpu needs gpus: the total GPU count wanted, an integer of at least 1.')
       return { kind: 'add_gpu', gpus, reason }
     }
     case 'change_image': {
       const image = requiredText(args.image, 'image', 'change_image')
-      if (!isDigestPinnedImageRef(image)) throw new Error('change_image needs a digest-pinned image such as name@sha256:<64 hex digits>.')
+      if (!isDigestPinnedImageRef(image)) throw new EnvironmentToolError('change_image needs a digest-pinned image such as name@sha256:<64 hex digits>.')
       return { kind: 'change_image', image, reason }
     }
     /* v8 ignore next -- closed EnvironmentChangeKind union; the tool schema validates the enum first. */
@@ -98,7 +99,7 @@ function resolveChange(args: EnvironmentToolArguments): EnvironmentChange {
  * the approval gate and the executor agree on what a call asks for.
  * @param args - arguments as the model supplied them.
  * @returns the tagged request.
- * @throws Error with a model-readable message when a field the action needs is missing or malformed.
+ * @throws EnvironmentToolError with a model-readable message when a field the action needs is missing or malformed.
  */
 export function resolveRequest(args: EnvironmentToolArguments): EnvironmentToolRequest {
   switch (args.action) {
@@ -114,7 +115,7 @@ export function resolveRequest(args: EnvironmentToolArguments): EnvironmentToolR
       return { action: 'request_change', change: resolveChange(args) }
     case 'forward_port': {
       const { port } = args
-      if (port === undefined || !Number.isInteger(port) || port < 1 || port > 65535) throw new Error('forward_port needs port: an integer from 1 to 65535.')
+      if (port === undefined || !Number.isInteger(port) || port < 1 || port > 65535) throw new EnvironmentToolError('forward_port needs port: an integer from 1 to 65535.')
       return { action: 'forward_port', port, close: args.close === true }
     }
     /* v8 ignore next -- closed EnvironmentAction union; the tool schema validates the enum first. */

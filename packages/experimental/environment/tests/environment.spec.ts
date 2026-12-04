@@ -101,7 +101,7 @@ describe('Environment Service (ctx.environments)', () => {
       expect(defaults.sessionProviders).toEqual(['host'])
       expect(defaults.idleSuspendMinutes).toBe(30)
       expect(defaults.destroyAfterDays).toBe(30)
-      expect(defaults.maxRunningEnvironments).toBe(8)
+      expect(defaults.maxRunningEnvironments).toBe(10)
       expect(defaults.maxTotalMemoryMiB).toBe(12288)
       expect(defaults.leaseWaitSeconds).toBe(120)
       expect(defaults.guiIdleStopMinutes).toBe(10)

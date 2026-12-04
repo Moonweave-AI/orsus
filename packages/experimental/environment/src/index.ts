@@ -65,9 +65,9 @@ export interface Config {
   sessionProviders: string[]
   /** Minutes an unleased running environment waits before automatic idle suspend. */
   idleSuspendMinutes: number
-  /** Days an unused environment is kept before destroy eligibility (volumes retained). */
+  /** Days a suspended environment is kept before it is destroyed (volumes retained). */
   destroyAfterDays: number
-  /** Host-wide maximum count of concurrently running environments. */
+  /** Host-wide maximum count of concurrently running environments; the default admits 4 `env-gui` plus 6 `env-core`. */
   maxRunningEnvironments: number
   /** Host-wide maximum aggregate memory in MiB across running environments. */
   maxTotalMemoryMiB: number
@@ -107,7 +107,7 @@ export const Config: z<ConfigInput, Config> = z.object({
   sessionProviders: z.array(z.string().min(1)).default(['host']),
   idleSuspendMinutes: z.number().step(1).min(1).max(MAX_IDLE_SUSPEND_MINUTES).default(30),
   destroyAfterDays: z.number().step(1).min(1).default(30),
-  maxRunningEnvironments: z.number().step(1).min(1).default(8),
+  maxRunningEnvironments: z.number().step(1).min(1).default(10),
   maxTotalMemoryMiB: z.number().step(1).min(1).default(12288),
   leaseWaitSeconds: z.number().step(1).min(1).max(MAX_LEASE_WAIT_SECONDS).default(120),
   guiIdleStopMinutes: z.number().step(1).min(1).max(MAX_IDLE_SUSPEND_MINUTES).default(10),

@@ -165,6 +165,30 @@ describe('environment lifecycle controller', () => {
       expect(ctx.environments.get(env.id)?.state).toBe('destroyed')
     })
 
+    it('keeps an environment running when a lease resumes it during the pre-destroy snapshot', async () => {
+      await mount({ destroyAfterDays: 1, snapshotBeforeActions: ['environment-destroy'] })
+      const snapshotting = Promise.withResolvers<string>()
+      const docker = createFakeProvider({ kind: 'docker', snapshot: () => snapshotting.promise })
+      const env = await provision(docker)
+      await (await ctx.environments.lease(env.id, WORK)).release()
+      await ctx.environments.suspend(env.id)
+
+      await clock.advance(DAY)
+      await settle()
+      expect(docker.calls.snapshot).toHaveLength(1)
+      const leasing = ctx.environments.lease(env.id, WORK)
+      await settle()
+      snapshotting.resolve('snap-late')
+      const lease = await leasing
+      await settle()
+
+      expect(docker.calls.remove).toEqual([])
+      expect(ctx.environments.get(env.id)?.state).toBe('running')
+      expect(ctx.environments.activeLeaseCount(env.id)).toBe(1)
+      await lease.release()
+      await ctx.environments.destroy(env.id, ACTOR, { keepVolumes: true })
+    })
+
     it('snapshots before an expired destroy when environment-destroy is configured, and does not destroy when it cannot', async () => {
       await mount({ destroyAfterDays: 1, destroyRetryMinutes: 10, snapshotBeforeActions: ['environment-destroy'] })
       const docker = createFakeProvider({ kind: 'docker' })
@@ -182,6 +206,27 @@ describe('environment lifecycle controller', () => {
       expect(ctx.environments.get(without.id)?.state).toBe('suspended')
       expect(bare.calls.remove).toEqual([])
       expect(events.some(event => event.kind === 'snapshot-created' && event.beforeAction === 'environment-destroy')).toBe(true)
+    })
+  })
+
+  describe('failed provider suspend', () => {
+    it('keeps the environment running with its idle timer rearmed and its meter tracking', async () => {
+      await mount({ idleSuspendMinutes: 30 })
+      let failures = 1
+      const docker = createFakeProvider({
+        kind: 'docker',
+        pause: () => (failures-- > 0 ? Promise.reject(new Error('docker busy')) : Promise.resolve()),
+      })
+      const env = await provision(docker)
+      await (await ctx.environments.lease(env.id, WORK)).release()
+
+      await clock.advance(30 * 60_000)
+      await settle()
+      expect(ctx.environments.get(env.id)?.state).toBe('running')
+      await clock.advance(30 * 60_000)
+      await settle()
+      expect(docker.calls.pause).toHaveLength(2)
+      expect(ctx.environments.get(env.id)?.state).toBe('suspended')
     })
   })
 
@@ -455,6 +500,28 @@ describe('environment lifecycle controller', () => {
       expect(processes.every(process => process.terminated)).toBe(true)
     })
 
+    it('does not report a start that a stop aborted after the last service settled', async () => {
+      await mount()
+      const env = await guiEnv()
+      const starting = ctx.environments.ensureGui(env.id)
+      const failed = expect(starting).rejects.toThrow()
+      for (const service of SERVICES.slice(0, -1)) {
+        await settle()
+        await clock.advance(service.settleMs)
+      }
+      await settle()
+      const last = clock.advance(SERVICES.at(-1)?.settleMs ?? 0)
+      const stopping = ctx.environments.stopGui(env.id)
+      await last
+      await failed
+      await stopping
+      await settle()
+      expect(kinds()).not.toContain('gui-started')
+      expect(ctx.environments.guiStatus(env.id).running).toBe(false)
+      expect(ctx.environments.activeLeaseCount(env.id)).toBe(0)
+      expect(processes.every(process => process.terminated)).toBe(true)
+    })
+
     it('stops running services on service disposal', async () => {
       await mount()
       const service = ctx.environments
@@ -483,7 +550,7 @@ describe('environment lifecycle controller', () => {
 
   describe('quota admission', () => {
     it('admits four env-gui and six env-core environments inside maxTotalMemoryMiB and refuses the next', async () => {
-      await mount({ maxTotalMemoryMiB: 12288, maxRunningEnvironments: 10, defaultMemoryMiB: 768 })
+      await mount({ defaultMemoryMiB: 768 })
       const docker = createFakeProvider({ kind: 'docker' })
       const guiSpec = { image: ImageRef(DIGEST_GUI), resources: { cpus: 2, memoryMiB: 1536, gpus: 0 } }
       const gui = await Promise.all([1, 2, 3, 4].map(() => provision(docker, guiSpec)))
@@ -576,23 +643,27 @@ describe('environment lifecycle controller', () => {
       await ctx.environments.destroy(env.id, ACTOR, { keepVolumes: true })
     })
 
-    it('charges a counter that restarted, charges global for session owners, and logs a missing account', async () => {
+    it('skips session and human owners without logging, and logs a missing account', async () => {
       const errors = await mountBudget()
       await mount({ metering: { enabled: true, intervalSeconds: 30 } })
-      await budget.createAccount({ id: BudgetAccountId('global-acct'), owner: { kind: 'global', ref: 'sess-1' }, daily: 1, monthly: 1, breakerRate: 1 })
       const docker = createFakeProvider({ kind: 'docker', stats })
       const owned = await provision(docker, {}, { kind: 'session', id: 'sess-1' })
       const orphan = await provision(docker, {}, { kind: 'project', id: 'no-account' })
-      const leases = [await ctx.environments.lease(owned.id, WORK), await ctx.environments.lease(orphan.id, WORK)]
+      const second = await provision(docker, {}, { kind: 'project', id: 'no-account' })
+      const leases = [
+        await ctx.environments.lease(owned.id, WORK),
+        await ctx.environments.lease(orphan.id, WORK),
+        await ctx.environments.lease(second.id, WORK),
+      ]
       await settle()
       counters = { cpu: 20, gpu: 0, disk: 1 }
       await clock.advance(30_000)
       await settle()
 
-      expect(budget.entries(BudgetAccountId('global-acct')).map(entry => entry.environment?.cpuSeconds)).toEqual([20])
-      expect(errors).toEqual([expect.stringContaining("no project account for 'no-account'")])
+      expect(errors).toEqual(Array(2).fill(expect.stringContaining("no project account for 'no-account'")))
       for (const lease of leases) await lease.release()
-      expect(usageOwnerOf({ kind: 'human', id: 'h' })).toEqual({ kind: 'global', ref: 'h' })
+      expect(usageOwnerOf({ kind: 'human', id: 'h' })).toBeUndefined()
+      expect(usageOwnerOf({ kind: 'session', id: 's' })).toBeUndefined()
       expect(usageOwnerOf({ kind: 'project', id: 'p' })).toEqual({ kind: 'project', ref: 'p' })
     })
 

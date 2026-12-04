@@ -437,7 +437,7 @@ export interface EnvironmentRestoreApprovalRequest {
   readonly signal?: AbortSignal | undefined
 }
 
-/** Owner kinds that carry a budget account; session and human owners are charged under `global`. */
+/** Budget account owner that pays for a metered environment; session and human owners are not metered. */
 export interface EnvironmentUsageOwner {
   /** Budget account owner kind. */
   readonly kind: 'resident' | 'project' | 'global'

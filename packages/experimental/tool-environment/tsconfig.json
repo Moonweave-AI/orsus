@@ -34,6 +34,12 @@
     },
     {
       "path": "../environment-egress"
+    },
+    {
+      "path": "../../core/session"
+    },
+    {
+      "path": "../../interaction/user-approval"
     }
   ]
 }

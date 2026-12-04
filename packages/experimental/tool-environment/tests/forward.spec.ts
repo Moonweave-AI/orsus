@@ -1,7 +1,7 @@
 /** Port forwards through a placement target whose subprocess runtime is the local one. */
 
 import { createConnection, createServer, type Server, type Socket } from 'node:net'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Context } from '@moonweaveai/cordis'
 import type { McpPlacementProvider, McpPlacementTarget } from '@moonweaveai/dsh-mcp-client'
 import LocalSubprocessRuntime from '@moonweaveai/dsh-subprocess-local'
@@ -37,22 +37,28 @@ function roundTrip(url: string, text: string): Promise<string> {
 
 interface Placement { readonly opened: string[]; readonly closed: string[]; end: () => void }
 
-async function withPlacement(ctx: Context, options: { failOpen?: boolean; abortAfterOpen?: AbortController } = {}): Promise<Placement> {
+async function withPlacement(
+  ctx: Context, options: { failOpen?: boolean; abortAfterOpen?: AbortController; failClose?: boolean; hold?: Promise<unknown> } = {},
+): Promise<Placement> {
   await ctx.plugin(LocalSubprocessRuntime)
   const opened: string[] = []
   const closed: string[] = []
   let end = (): void => {}
   const ended = new Promise<void>((resolve) => { end = resolve })
   const provider: McpPlacementProvider = {
-    open: (request) => {
+    open: async (request) => {
       opened.push(request.serverName)
-      if (options.failOpen === true) return Promise.reject(new Error('placement refused'))
+      if (options.failOpen === true) throw new Error('placement refused')
+      await options.hold
       const target: McpPlacementTarget = {
         subprocess: ctx.subprocess, workspace: process.cwd(), closed: ended,
-        close: () => { closed.push(request.serverName); return Promise.resolve() },
+        close: () => {
+          closed.push(request.serverName)
+          return options.failClose === true ? Promise.reject(new Error('lease gone at /Users/me/.colima/run.sock')) : Promise.resolve()
+        },
       }
       options.abortAfterOpen?.abort()
-      return Promise.resolve(target)
+      return target
     },
   }
   ctx.provide('mcpPlacement', provider)
@@ -136,7 +142,7 @@ describe('forward_port', () => {
     const refused = await withPlacement(harness.ctx, { failOpen: true })
     const { agent } = fakeAgent('s1')
     await harness.bind(agent)
-    await expect(harness.run(agent, { action: 'forward_port', port: 3000 })).rejects.toThrow('placement refused')
+    await expect(harness.run(agent, { action: 'forward_port', port: 3000 })).rejects.toThrow('environment forward_port failed')
     expect(refused.opened).toHaveLength(1)
     await expect(harness.run(agent, { action: 'forward_port', port: 3000 }, AbortSignal.abort())).rejects.toThrow()
   })
@@ -187,5 +193,134 @@ describe('forward_port', () => {
     await new Promise(resolve => held.once('data', resolve))
     await expect(roundTrip(String(opened.url), 'b')).rejects.toThrow()
     held.destroy()
+  }, 20_000)
+})
+
+describe('forward teardown failures', () => {
+  const unhandled: unknown[] = []
+  const onUnhandled = (reason: unknown): void => { unhandled.push(reason) }
+  beforeEach(() => { unhandled.length = 0; process.on('unhandledRejection', onUnhandled) })
+  afterEach(() => { process.off('unhandledRejection', onUnhandled) })
+
+  it('logs a release failure of an Agent disposal and of an ended placement without an unhandled rejection', async () => {
+    harness = await boot()
+    const warn = vi.spyOn(harness.ctx.logger, 'warn')
+    const placement = await withPlacement(harness.ctx, { failClose: true })
+    const one = fakeAgent('s1')
+    const two = fakeAgent('s2')
+    await harness.bind(one.agent)
+    await harness.bind(two.agent, 'project')
+    const port = await echoServer()
+    await harness.run(one.agent, { action: 'forward_port', port })
+    harness.ctx.emit('agent/disposed', { agent: one.agent })
+    await new Promise(resolve => setTimeout(resolve, 100))
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("forwards of Agent 's1' failed"), expect.any(AggregateError))
+    await harness.run(two.agent, { action: 'forward_port', port })
+    placement.end()
+    await new Promise(resolve => setTimeout(resolve, 100))
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining(`forward of port ${port} failed`), expect.any(AggregateError))
+    expect(placement.closed).toHaveLength(2)
+    expect(unhandled).toEqual([])
+  }, 20_000)
+
+  it('releases the listener and the tunnel when the target release fails, and reports fixed text to the model', async () => {
+    harness = await boot()
+    await withPlacement(harness.ctx, { failClose: true })
+    const { agent } = fakeAgent('s1')
+    await harness.bind(agent)
+    const port = await echoServer()
+    const opened = await harness.run(agent, { action: 'forward_port', port })
+    const failure = await harness.run(agent, { action: 'forward_port', port, close: true }).catch((error: unknown) => error)
+    expect(failure).toMatchObject({ message: 'environment forward_port failed: The provider could not complete the request; the Host log has the details.' })
+    await expect(roundTrip(String(opened.url), 'x')).rejects.toThrow()
+    expect(await harness.run(agent, { action: 'status' })).toMatchObject({ forwards: [] })
+  }, 20_000)
+
+  it('closes every forward at plugin disposal even when one release fails', async () => {
+    harness = await boot()
+    const placement = await withPlacement(harness.ctx, { failClose: true })
+    const { agent } = fakeAgent('s1')
+    await harness.bind(agent)
+    const port = await echoServer()
+    await harness.run(agent, { action: 'forward_port', port })
+    await harness.dispose()
+    harness = undefined
+    expect(placement.closed).toHaveLength(1)
+    expect(unhandled).toEqual([])
+  }, 20_000)
+
+  it('logs a release failure while the open that failed to listen reports the listener error', async () => {
+    harness = await boot()
+    const warn = vi.spyOn(harness.ctx.logger, 'warn')
+    const controller = new AbortController()
+    const placement = await withPlacement(harness.ctx, { failClose: true, abortAfterOpen: controller })
+    const { agent } = fakeAgent('s1')
+    await harness.bind(agent)
+    await expect(harness.run(agent, { action: 'forward_port', port: 3001 }, controller.signal)).rejects.toThrow()
+    expect(placement.closed).toEqual(['forward:3001'])
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('releasing the forward of port 3001 failed'), expect.any(AggregateError))
+  }, 20_000)
+})
+
+describe('forward opens in flight', () => {
+  it('rejects a second open of a port that is opening with its own message', async () => {
+    harness = await boot()
+    const gate = Promise.withResolvers<undefined>()
+    const placement = await withPlacement(harness.ctx, { hold: gate.promise })
+    const { agent } = fakeAgent('s1')
+    await harness.bind(agent)
+    const port = await echoServer()
+    const first = harness.run(agent, { action: 'forward_port', port })
+    await new Promise(resolve => setTimeout(resolve, 20))
+    await expect(harness.run(agent, { action: 'forward_port', port })).rejects.toThrow(`port ${port} is already opening`)
+    gate.resolve(undefined)
+    expect(await first).toMatchObject({ port })
+    expect(placement.opened).toEqual([`forward:${port}`])
+  }, 20_000)
+
+  it('closes a forward whose Agent was disposed or whose plugin stopped while it was opening', async () => {
+    harness = await boot()
+    const gate = Promise.withResolvers<undefined>()
+    const placement = await withPlacement(harness.ctx, { hold: gate.promise })
+    const { agent } = fakeAgent('s1')
+    await harness.bind(agent)
+    const port = await echoServer()
+    const opening = harness.run(agent, { action: 'forward_port', port })
+    await new Promise(resolve => setTimeout(resolve, 20))
+    harness.ctx.emit('agent/disposed', { agent })
+    gate.resolve(undefined)
+    await expect(opening).rejects.toThrow('closed while it was opening')
+    expect(placement.closed).toEqual([`forward:${port}`])
+  }, 20_000)
+
+  it('closes a forward whose plugin stopped while it was opening', async () => {
+    harness = await boot()
+    const gate = Promise.withResolvers<undefined>()
+    const placement = await withPlacement(harness.ctx, { hold: gate.promise })
+    const { agent } = fakeAgent('s1')
+    await harness.bind(agent)
+    const port = await echoServer()
+    const opening = harness.run(agent, { action: 'forward_port', port })
+    opening.catch(() => undefined)
+    await new Promise(resolve => setTimeout(resolve, 20))
+    const stopping = harness.dispose()
+    gate.resolve(undefined)
+    await stopping
+    harness = undefined
+    await expect(opening).rejects.toThrow('closed while it was opening')
+    expect(placement.closed).toEqual([`forward:${port}`])
+  }, 20_000)
+
+  it('closes an Agent forwards before a restart-requiring change so its lease does not block it', async () => {
+    harness = await boot()
+    const placement = await withPlacement(harness.ctx)
+    const { agent } = fakeAgent('s1')
+    await harness.bind(agent)
+    const port = await echoServer()
+    await harness.run(agent, { action: 'forward_port', port })
+    const changed = await harness.run(agent, { action: 'request_change', change: 'add_gpu', gpus: 1, reason: 'train' })
+    expect(changed).toMatchObject({ applied: 'applied' })
+    expect(placement.closed).toEqual([`forward:${port}`])
+    expect(await harness.run(agent, { action: 'status' })).toMatchObject({ forwards: [], resources: { gpus: 1 } })
   }, 20_000)
 })
