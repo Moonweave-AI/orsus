@@ -364,6 +364,10 @@
   "G-int-fix-1": {
    "branch": "s2/G/G-int-fix-1",
    "started": "2026-12-04"
+  },
+  "S5-1-fix-1": {
+   "branch": "s2/S5/S5-1-fix-1",
+   "started": "2026-12-04"
   }
  },
  "parked": {
@@ -674,6 +678,13 @@
    "title": "Integration hygiene: package dependency classification, README summaries, zh anchors, lint, taint known limitations",
    "lane": "B",
    "deps": []
+  },
+  "S5-1-fix-1": {
+   "title": "Authored heartbeat-tick recorded-session snapshot",
+   "lane": "B",
+   "deps": [
+    "S5-1"
+   ]
   }
  },
  "approvedDecisions": {
