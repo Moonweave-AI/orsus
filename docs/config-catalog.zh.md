@@ -2694,43 +2694,61 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-taint`
 
 - `inject`: `tools` · `sessionProjections` · `storageDomain`
-- `source`: [`packages/experimental/taint/src/config.ts:46`](../packages/experimental/taint/src/config.ts)
+- `source`: [`packages/experimental/taint/src/config.ts:51`](../packages/experimental/taint/src/config.ts)
 
 ```ts config-catalog
-/** Deployment settings of the taint gate. */
+/** Deployment settings of the taint gate. Every field is optional; {@link resolveTaintSpec} owns the defaults. */
 export interface Config {
-  /** Policy per sink class while the turn carries untrusted influence; an absent class takes the default of {@link resolveTaintSpec}. */
+  /**
+   * Policy per sink class while the turn carries untrusted influence; an absent class takes its default (`approve`,
+   * except `refuse` for `egress-widen` and `environment-widen`).
+   */
   sinks?: Partial<Record<SinkClass, SinkPolicy>>
-  /** Rules that make named tools sinks. */
-  sinkTools: SinkToolRule[]
-  /** Sink class of an MCP tool that no provider attested read-only; `none` disables the rule. */
-  mcpSink: SinkClass | 'none'
+  /**
+   * Rules that make named tools sinks; the default makes shell, terminal, and code tools `external-write` and gates
+   * installs, shared writes, and environment widening.
+   */
+  sinkTools?: SinkToolRule[] | undefined
+  /** Sink class of an MCP tool that no provider attested read-only; `none` disables the rule. Default `external-send`. */
+  mcpSink?: SinkClass | 'none'
   /** Tool names or `*` patterns whose results are untrusted. */
-  untrustedTools: string[]
-  /** Tools whose result lists recalled facts with their trust. */
-  memoryRecallTools: string[]
+  untrustedTools?: string[] | undefined
+  /**
+   * Tool names or `*` patterns that are routine under taint: they run without a decision. A tool is also routine when
+   * its provider attested it read-only or a registered classifier answers `routine`; any other tool is an `unclassified-tool` sink.
+   */
+  routineTools?: string[] | undefined
+  /** Tools whose result lists recalled facts with their trust. Default `memory_recall`. */
+  memoryRecallTools?: string[] | undefined
   /** Tools that read files; the result carries the file's label. */
-  fileReadTools: string[]
+  fileReadTools?: string[] | undefined
   /** Tools that replace a whole file; the file takes the writer's label. */
-  fileWriteTools: string[]
+  fileWriteTools?: string[] | undefined
   /** Tools that change part of a file; the file keeps the lower of its old label and the writer's label. */
-  fileEditTools: string[]
+  fileEditTools?: string[] | undefined
   /** Tools that read, replace, or edit a file depending on one argument. */
-  fileCommandRules: FileCommandRule[]
-  /** Argument names that hold a file path. */
-  pathArguments: string[]
-  /** Tools that run shell, terminal, or program text; their results are untrusted when the text touches untrusted files. */
-  shellTools: ShellToolRule[]
-  /** Command names or phrases that send data to an outside host when found in shell text; the call is an `external-write` sink. */
-  shellEgressCommands: string[]
-  /** Longest argument JSON, in characters, a human is shown in a taint approval; a longer call is refused. */
-  maxApprovalArgumentChars: number
-  /** Absolute directories whose files the agent did not write but whose content is `internal`. */
-  trustedFileRoots: string[]
-  /** Most `internal` file labels kept in memory; an evicted label reads as unlabeled. `untrusted` labels are never evicted. */
-  maxTrackedFiles: number
-  /** Whether a tainted Session switches the egress of its leased environments to `strict`. */
-  signalEgress: boolean
+  fileCommandRules?: FileCommandRule[] | undefined
+  /** Argument names that hold a file path. Default `file_path` and `path`. */
+  pathArguments?: string[] | undefined
+  /**
+   * Tools that run shell, terminal, or program text; their results are untrusted when the text may read untrusted
+   * files, and a tainted call may write any file under the working directory.
+   */
+  shellTools?: ShellToolRule[] | undefined
+  /** Longest argument JSON, in characters, a human is shown in a taint approval; a longer call is refused. Default 100000. */
+  maxApprovalArgumentChars?: number
+  /**
+   * Absolute Host directories whose files the agent did not write but whose content is `internal`; they never apply
+   * inside an environment.
+   */
+  trustedFileRoots?: string[] | undefined
+  /**
+   * Most `internal` file labels kept in memory; an evicted label reads as unlabeled. `untrusted` labels are never
+   * evicted. Default 10000.
+   */
+  maxTrackedFiles?: number
+  /** Whether a tainted Session switches the egress of its leased environments to `strict`. Default true. */
+  signalEgress?: boolean
 }
 
 /** A sensitive operation class that taint gates. */
@@ -2769,6 +2787,11 @@ export interface ShellToolRule {
   tool: string
   /** Argument that holds the command or program text. */
   argument: string
+  /**
+   * Whether the text is a program that computes paths and opens files by its own means; its result is then always
+   * untrusted. Default false.
+   */
+  dynamic?: boolean
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-taint -->

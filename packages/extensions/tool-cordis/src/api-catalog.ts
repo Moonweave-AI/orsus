@@ -14855,7 +14855,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'InboxToolCall',
-    declaration: 'export interface InboxToolCall {\n    readonly sessionId: SessionId;\n    readonly callId?: ToolCallId | undefined;\n    readonly toolName: string;\n    readonly pluginId?: string | undefined;\n    readonly arguments?: string | undefined;\n}',
+    declaration: 'export interface InboxToolCall {\n    readonly sessionId: SessionId;\n    readonly callId?: ToolCallId | undefined;\n    readonly toolName: string;\n    readonly pluginId?: string | undefined;\n    readonly arguments?: string | undefined;\n    readonly freshApproval?: boolean | undefined;\n}',
   },
   {
     name: 'IncompatiblePlugin',
@@ -18243,7 +18243,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SinkClassifier',
-    declaration: 'export type SinkClassifier = (call: SinkCall) => SinkClass | undefined;',
+    declaration: 'export type SinkClassifier = (call: SinkCall) => SinkClass | \'routine\' | undefined;',
   },
   {
     name: 'SinkPolicy',
