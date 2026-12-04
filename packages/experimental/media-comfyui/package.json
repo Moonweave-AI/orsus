@@ -23,8 +23,8 @@
   },
   "files": [
     "lib/index.js",
-    "lib/types/**/*.d.ts",
-    "templates/*.json"
+    "templates/*.json",
+    "lib/types/**/*.d.ts"
   ],
   "license": "MIT",
   "dependencies": {
