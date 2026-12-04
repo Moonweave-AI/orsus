@@ -13,6 +13,12 @@
               - id: deepseek-flash
                 inputModalities: [text, image]
                 contextWindow: 1000000
+          - id: deepseek-official
+            name: DeepSeek
+            models:
+              - id: deepseek-flash
+                inputModalities: [text, image]
+                contextWindow: 1000000
 
 - id: compaction-basic
   config:

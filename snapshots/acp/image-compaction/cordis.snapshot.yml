@@ -50,6 +50,20 @@
                 # compaction the text-only heuristic would not trigger.
                 contextWindow: 10022
                 imageRequestTokens: 384
+          - id: deepseek-official
+            name: DeepSeek
+            models:
+              - id: deepseek-v4-flash
+                inputModalities: [text]
+              - id: deepseek-v4-pro
+                inputModalities: [text]
+              - id: deepseek-v4-flash-vision-exp
+                inputModalities: [text, image]
+                # Route-priced request images at the provider cap; the small
+                # context window turns that visual pressure into an automatic
+                # compaction the text-only heuristic would not trigger.
+                contextWindow: 10022
+                imageRequestTokens: 384
 
 - id: attachment-local
   name: '@moonweaveai/dsh-attachment-local'
