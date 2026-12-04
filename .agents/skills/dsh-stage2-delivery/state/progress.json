@@ -214,15 +214,15 @@
   "S1-10-fix-4": {
    "branch": "s2/S1/S1-10-fix-4",
    "merged": "2026-12-03"
+  },
+  "S5-7": {
+   "branch": "s2/S5/S5-7",
+   "merged": "2026-12-03"
   }
  },
  "inProgress": {
   "S2-7": {
    "branch": "s2/S2/S2-7",
-   "started": "2026-12-03"
-  },
-  "S5-7": {
-   "branch": "s2/S5/S5-7",
    "started": "2026-12-03"
   },
   "S5-4": {
@@ -723,6 +723,11 @@
    "date": "2026-12-03",
    "event": "S1-10-fix-4 merged",
    "detail": "egress, docker, tool-cordis 312 tests pass; catalogs and graphs pass; fix-5 starts with the in-environment relay decision"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S5-7 merged",
+   "detail": "duty and feed-collector 1762 pass; 6 apple-news native codec specs time out under full-suite load in the sandbox and pass alone (19/19); host wiring gaps: environment fetch seam, embedding function, source registration; DutyFeedError constructor takes a plain string code (review item)"
   }
  ]
 }
