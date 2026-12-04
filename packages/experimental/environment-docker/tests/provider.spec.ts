@@ -649,6 +649,38 @@ describe('GPU environments', () => {
   })
 })
 
+describe('default workspace volume', () => {
+  const DEFAULT = 'cantilune-vol-env_1-workspace-default'
+  const bare = () => specFor({ volumes: [] })
+
+  it('creates a labelled volume when the specification names none, keeps it on suspend, and removes it with the environment', async () => {
+    const instanceId = (await provider.create(bare(), ENV_ID)).instanceId
+    expect(engine.volumes.get(DEFAULT)?.labels).toEqual({ 'cantilune.prefix': 'cantilune', 'cantilune.environment': 'env_1' })
+    expect(engine.containers.get(NAME)?.body.HostConfig).toMatchObject({ Mounts: [{ Type: 'volume', Source: DEFAULT, Target: '/workspace' }, { Type: 'bind' }] })
+    await provider.start(instanceId)
+    await provider.stop(instanceId)
+    expect([...engine.volumes.keys()]).toEqual([DEFAULT])
+    await provider.remove(instanceId, false)
+    expect(engine.volumes.size).toBe(0)
+  })
+
+  it('leaves the root read-only without a volume when disabled, and yields to a specification volume for the path', async () => {
+    const disabled = build({ config: { workspaceVolume: false } })
+    await disabled.create(bare(), ENV_ID)
+    expect(engine.volumes.size).toBe(0)
+    await disabled.remove(NAME, false)
+    await provider.create(specFor(), ENV_ID)
+    expect([...engine.volumes.keys()]).toEqual(['cantilune-vol-env_1-workspace'])
+  })
+
+  it('creates the volume for an environment reconfigured without volumes', async () => {
+    const instanceId = await created()
+    await provider.reconfigure(instanceId, bare())
+    expect([...engine.volumes.keys()].sort()).toEqual(['cantilune-vol-env_1-workspace', DEFAULT])
+    expect(engine.containers.get(NAME)?.body.HostConfig).toMatchObject({ Mounts: [{ Source: DEFAULT, Target: '/workspace' }, { Type: 'bind' }] })
+  })
+})
+
 describe('owner volumes', () => {
   const ownerSpec = () => specFor({ volumes: [
     { name: 'workspace', mountPath: '/workspace', readOnly: false },

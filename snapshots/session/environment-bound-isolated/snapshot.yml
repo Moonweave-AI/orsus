@@ -1,0 +1,10 @@
+version: 1
+scenario: environment-bound-isolated
+profile: headless
+composition: advanced
+recording: authored
+header:
+  class: environment-bound-isolated
+  pin: true
+  systemPromptSource: cordis-inspect-resident
+  toolSchemasSource: cordis-inspect-jsdoc

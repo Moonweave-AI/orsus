@@ -11842,6 +11842,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the canonical absolute directory, committed before fulfillment. A notice failure is warned; the next request still receives the committed directory.',
         throws: ['when the requested path is not an existing directory.'],
       },
+      {
+        signature: 'registerAgentDirectory(provider: (agent: Agent) => string | undefined): () => void',
+        description: 'Name another directory in the model context for Agents whose tools run outside the Host, for example in an isolated environment. The Session record still holds the Host directory.',
+        parameters: [{ name: 'provider', description: 'returns the directory to name for an Agent, or undefined to name the Host directory. The first provider that returns a directory wins.' }],
+        returns: 'the disposer that removes the provider.',
+      },
     ],
   },
   {

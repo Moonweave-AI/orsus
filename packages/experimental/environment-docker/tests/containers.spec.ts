@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
-import { containerBody, environmentIdOf, gpuDeviceRequest, labelsOf, namesOf, volumeLabelsOf, volumeNameOf, type EgressAttachment } from '../src/index.ts'
+import { containerBody, effectiveVolumes, environmentIdOf, gpuDeviceRequest, labelsOf, namesOf, volumeLabelsOf, volumeNameOf, type EgressAttachment } from '../src/index.ts'
 import { dockerSpec, ENV_ID, IMAGE, specFor } from './support/fixtures.ts'
 
 const docker = dockerSpec('/run/docker.sock', '/run/user/1/cantilune-environments')
@@ -39,6 +39,32 @@ describe('container names and labels', () => {
     expect(environmentIdOf('cantilune', 'other-env_1')).toBeUndefined()
     expect(environmentIdOf('cantilune', 'cantilune-')).toBeUndefined()
     expect(namesOf('cantilune', EnvironmentId('env_2')).container).toBe('cantilune-env_2')
+  })
+})
+
+describe('default workspace volume', () => {
+  const none = specFor({ volumes: [] })
+
+  it('adds one environment-scoped volume at the configured path when the specification names none', () => {
+    expect(effectiveVolumes(docker, none)).toEqual([{ name: 'workspace-default', mountPath: '/workspace', readOnly: false }])
+    expect(effectiveVolumes({ ...docker, workspaceVolumePath: '/work' }, none)).toEqual([{ name: 'workspace-default', mountPath: '/work', readOnly: false }])
+    expect(bodyOf({ spec: none }).HostConfig).toMatchObject({
+      ReadonlyRootfs: true,
+      Mounts: [
+        { Type: 'volume', Source: 'cantilune-vol-env_1-workspace-default', Target: '/workspace', ReadOnly: false, VolumeOptions: { Labels: labelsOf('cantilune', ENV_ID) } },
+        { Type: 'bind' },
+      ],
+    })
+  })
+
+  it('is replaced by a specification volume for the same path or with the same name, and omitted when disabled', () => {
+    const explicit = specFor({ volumes: [{ name: 'files', mountPath: '/workspace', readOnly: true }] })
+    expect(effectiveVolumes(docker, explicit)).toBe(explicit.volumes)
+    const renamed = specFor({ volumes: [{ name: 'workspace-default', mountPath: '/data', readOnly: false }] })
+    expect(effectiveVolumes(docker, renamed)).toBe(renamed.volumes)
+    expect(effectiveVolumes({ ...docker, workspaceVolume: false }, none)).toBe(none.volumes)
+    const other = specFor({ volumes: [{ name: 'cache', mountPath: '/cache', readOnly: false }] })
+    expect(effectiveVolumes(docker, other).map(volume => volume.mountPath)).toEqual(['/workspace', '/cache'])
   })
 })
 

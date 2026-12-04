@@ -44,6 +44,14 @@ export interface Config {
   user: string
   /** In-container workspace path. */
   workspacePath: string
+  /**
+   * Mount a named volume of the environment at `workspaceVolumePath` so the workspace is writable over the read-only
+   * root; a request volume for that path replaces it. The volume lives with the environment: kept on suspend,
+   * removed when the environment is destroyed without keeping its volumes.
+   */
+  workspaceVolume: boolean
+  /** In-container mount path of the default workspace volume. */
+  workspaceVolumePath: string
   /** In-image helper path. */
   helperPath: string
   /** In-image helper SHA-256 file path. */
@@ -93,6 +101,8 @@ export const Config: z<ConfigInput, Config> = z.object({
   relayCommand: z.array(z.string()).default(['node', '/opt/cantilune/egress-relay.mjs']),
   user: z.string().default('1000:1000'),
   workspacePath: z.string().default('/workspace'),
+  workspaceVolume: z.boolean().default(true),
+  workspaceVolumePath: z.string().default('/workspace'),
   helperPath: z.string().default('/opt/cantilune/helper'),
   helperIntegrityPath: z.string().default('/opt/cantilune/helper.sha256'),
   rootlessDaemon: z.union([z.const('any'), z.const('require')]).default('any'),
@@ -122,6 +132,8 @@ export const CONFIG_KEYS: readonly string[] = [
   'relayCommand',
   'user',
   'workspacePath',
+  'workspaceVolume',
+  'workspaceVolumePath',
   'helperPath',
   'helperIntegrityPath',
   'rootlessDaemon',
@@ -248,6 +260,8 @@ export function resolveDockerSpec(config: Config, host: HostFacts): DockerSpec {
     relayCommand: resolveRelayCommand(config.relayCommand),
     user: resolveUser(config.user),
     workspacePath: inImagePath('workspacePath', config.workspacePath),
+    workspaceVolume: config.workspaceVolume,
+    workspaceVolumePath: inImagePath('workspaceVolumePath', config.workspaceVolumePath),
     helperPath: imageFilePath('helperPath', config.helperPath),
     helperIntegrityPath: imageFilePath('helperIntegrityPath', config.helperIntegrityPath),
     rootlessDaemon: config.rootlessDaemon,

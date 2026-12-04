@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.1-rc.2/docker-environment-default-workspace-volume/guide.md
+/:
+  en: fc9aea3dc3812dfb
+  zh: db5026a2869f16a5
+/the-docker-environment-provider-mounts-a-default-workspace-volume:
+  en: eeb86ac9b5ddc621
+  zh: ff6b0ec205205043
+/the-docker-environment-provider-mounts-a-default-workspace-volume/change:
+  en: 5310b8a9884daaa8
+  zh: d7648ad5f4bd6d0f
+/the-docker-environment-provider-mounts-a-default-workspace-volume/migration:
+  en: 4050402363319015
+  zh: bac5ee568648f922

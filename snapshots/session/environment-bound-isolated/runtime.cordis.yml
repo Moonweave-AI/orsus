@@ -1,0 +1,3 @@
+- insert:
+    - id: environment-isolated-fixture
+      name: '../../../packages/experimental/environment/tests/isolated-snapshot.fixture.ts'

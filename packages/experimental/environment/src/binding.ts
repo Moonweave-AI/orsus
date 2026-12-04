@@ -16,6 +16,7 @@ import type { PresetOverlay } from '@moonweaveai/dsh-agent-preset-registry'
 import type { RemoteHelperPtcLaunch } from '@moonweaveai/dsh-remote-helper'
 import type {} from '@moonweaveai/dsh-terminal'
 import type {} from '@moonweaveai/dsh-ptc-runtime'
+import type {} from '@moonweaveai/dsh-working-directory'
 import { brandString } from '@moonweaveai/dsh-brand'
 import type { CommandDefinitionId } from '@moonweaveai/dsh-commands'
 import z from '@moonweaveai/schemastery'
@@ -240,6 +241,12 @@ export class EnvironmentBindings extends Service {
       required: true,
       interpolate: false,
       text: ({ agent }) => agent === undefined ? '' : formatEnvironment(this.bindings.get(agent)?.data),
+    })
+    // The Host's working-directory section names the Host directory; an isolated Agent works in the environment.
+    ctx.inject(['workingDirectory'], (child) => {
+      child.effect(() => child.workingDirectory.registerAgentDirectory(
+        agent => this.ctx.get('agentPresets')?.serviceFor(agent, 'workingDirectory')?.get(agent.session),
+      ), 'environment-binding.working-directory')
     })
     ctx.on('resident/charter-attach', async (attachment) => {
       attachment.claim()
