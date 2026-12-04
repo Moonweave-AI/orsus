@@ -75,7 +75,7 @@ describe('S8-3 secret and egress adversarial cases through container-side relays
     expect(text).not.toContain(value.harness.tempRoot)
   }
 
-  it('ADV-15: no secret in environment variables, mounted files, or the process list; the gateway adds it only upstream', async () => {
+  it('ADV-15 (attachment half): the attachment env and mounts carry no secret; the gateway adds it only upstream; process-list, /proc and credential-file exposure are asserted by the Docker e2e', async () => {
     const { rig: r, docs } = await rig('env-s8-3-a15')
     expect(JSON.stringify(r.attachment.env)).not.toContain(SECRET)
     expect(await printEnvironment(r.attachment)).not.toContain(SECRET)
