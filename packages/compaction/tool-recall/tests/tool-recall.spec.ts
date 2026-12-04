@@ -8,7 +8,7 @@ import type { CompactionResult } from '@moonweaveai/dsh-compaction'
 import LlmRuntime, { createMessage, createUserMessage, LlmAdapter, ToolCallId } from '@moonweaveai/dsh-llm'
 import type { ContentBlock, LlmResolvedModelInfo, StreamChunk } from '@moonweaveai/dsh-llm'
 import SessionStore, { SessionId, SessionSeq } from '@moonweaveai/dsh-session'
-import type { Session, SessionEvent } from '@moonweaveai/dsh-session'
+import type { Session } from '@moonweaveai/dsh-session'
 import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
 import SessionQueryEngine from '@moonweaveai/dsh-session-query'
 import TokenMeter from '@moonweaveai/dsh-token-meter'
@@ -142,7 +142,7 @@ async function compactNodes(
   to: number,
 ): Promise<CompactionResult> {
   const nodes = session.surface.nodes
-  return mounted.engine.compactRegion(nodes[from]!, nodes[to]!, { session, options: { provider: MODEL, model: MODEL } }, SIGNAL)
+  return mounted.engine.compactRegion(nodes[from]!, nodes[to]!, { session, options: { provider: MODEL, model: MODEL } } as Agent, SIGNAL)
 }
 
 function text(result: ToolExecutionResult): string {
@@ -366,31 +366,36 @@ describe('replay and resume', () => {
 })
 
 describe('pure helpers', () => {
-  it('names non-text blocks, skips events without a message, and ignores log gaps', () => {
-    const events: SessionEvent[] = [{
-      type: 'user/message',
-      seq: 0,
-      time: 0,
-      data: createUserMessage({
-        content: [
-          { type: 'text', text: 'hello' },
-          { type: 'reasoning', text: 'why' },
-          { type: 'tool-call', id: ToolCallId('t'), name: 'bash', arguments: '{}' },
-          { type: 'tool-removal', toolName: 'bash' },
-        ],
+  it('names non-text blocks, skips events without a message, and ignores log gaps', async () => {
+    const mounted = await mount()
+    const session = mounted.ctx.sessions.create(SessionId('blocks'))
+    session.append('user/message', createUserMessage({
+      content: [
+        { type: 'text', text: 'hello' },
+        { type: 'reasoning', text: 'why' },
+        { type: 'tool-call', id: ToolCallId('t'), name: 'bash', arguments: '{}' },
+      ],
+      source: { kind: 'user' },
+    }), { surfaceOp: 'append' })
+    session.append('developer/message', {
+      turn: 1,
+      step: 1,
+      message: createMessage({
+        role: 'developer',
+        content: [{ type: 'tool-removal', toolName: 'bash' }],
         source: { kind: 'user' },
       }),
-      surfaceOp: 'append',
-    } as SessionEvent]
+    }, { surfaceOp: 'append' })
+    const events = session.snapshotEvents()
     const segment: RecallSegment = {
       id: CompactionId('c'),
       shadowedRange: { start: SessionSeq(0), end: SessionSeq(5) },
-      shadowedSeqs: [SessionSeq(0), SessionSeq(1), SessionSeq(5)],
+      shadowedSeqs: [SessionSeq(0), SessionSeq(1), SessionSeq(2), SessionSeq(5)],
       shadowedTokenCount: 1,
       summaryText: '',
     }
     expect(renderSegment(events, segment))
-      .toBe('#0 user\nhello\n[reasoning] why\n[tool-call bash] {}\n[tool-removal]')
+      .toBe('#0 user\nhello\n[reasoning] why\n[tool-call bash] {}\n\n#1 developer\n[tool-removal]')
     expect(collectSegments(events)).toEqual([])
   })
 
