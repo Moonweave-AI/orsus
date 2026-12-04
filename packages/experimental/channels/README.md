@@ -1,5 +1,5 @@
 ---
-description: "External chat channels for resident agents: signed Telegram and email messages become untrusted duty events, and outbound text follows owner and approval rules."
+description: "External chat channels for resident agents: signed Telegram, email, WeCom WeChat, QQ, Slack, and Discord messages become untrusted duty events, and outbound text follows owner and approval rules."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Provides `ctx.channels`, the registry of channel adapters that connect a resident to outside chat platforms. An adapter verifies the platform signature, maps the sender to a stored principal (`owner`, `member`, `contact`, or `unknown`), and passes the message to duty admission as an untrusted CloudEvent with the `channel` source kind. Outbound text to the verified owner goes out as a routine reply; any other text shows its exact wording to the approval service and is sent only after a one-time grant. Two adapters ship, a Telegram Bot API webhook and an email poller, both off unless configured.
+Provides `ctx.channels`, the registry of channel adapters that connect a resident to outside chat platforms. An adapter verifies the platform signature, maps the sender to a stored principal (`owner`, `member`, `contact`, or `unknown`), and passes the message to duty admission as an untrusted CloudEvent with the `channel` source kind. Outbound text to the verified owner goes out as a routine reply; any other text shows its exact wording to the approval service and is sent only after a one-time grant. Six adapters ship, all off unless configured: a Telegram Bot API webhook, an email poller, and signed webhooks for WeCom WeChat, QQ bot, Slack, and Discord.
 
 ## Table of Contents
 
@@ -27,7 +27,7 @@ Provides `ctx.channels`, the registry of channel adapters that connect a residen
 
 ### When to choose it
 
-Choose this package when a resident should receive messages from, and answer to, people outside the workspace on Telegram or by email. It requires the `storageDomain`, `duties`, `approval`, and `credentials` services, and the Telegram route additionally needs the `webServer` service. Mount `@moonweaveai/dsh-experimental-duty` and `@moonweaveai/dsh-host-webserver` first.
+Choose this package when a resident should receive messages from, and answer to, people outside the workspace on Telegram, by email, or through WeCom WeChat, QQ, Slack, or Discord. It requires the `storageDomain`, `duties`, `approval`, and `credentials` services, and every webhook route additionally needs the `webServer` service. Mount `@moonweaveai/dsh-experimental-duty` and `@moonweaveai/dsh-host-webserver` first.
 
 ### Minimal configuration
 
@@ -55,6 +55,24 @@ Choose this package when a resident should receive messages from, and answer to,
 | `adapters.telegram.apiBaseUrl` | `https://api.telegram.org` | Bot API base URL: `https`, or `http` on a loopback host. |
 | `adapters.telegram.maxBodyBytes` | `262144` | Largest accepted webhook body. |
 | `adapters.telegram.requestTimeoutMs` | `15000` | Milliseconds before a Bot API request is aborted. |
+| `adapters.wecomWechat.enabled` | `false` | Starts the WeCom WeChat adapter and its callback route. |
+| `adapters.wecomWechat.path` | required when enabled | Exact absolute path of the callback route; every enabled webhook adapter needs its own path. |
+| `adapters.wecomWechat.corpIdCredential`, `agentIdCredential`, `secretCredential`, `tokenCredential`, `encodingAesKeyCredential` | required when enabled | Credential references for the corp id, the numeric agent id, the app secret, the callback Token, and the callback EncodingAESKey. |
+| `adapters.wecomWechat.principals` | none | WeCom user ids with the role `owner` or `member`. Only listed members are admitted; any other sender is dropped. |
+| `adapters.qq.enabled` | `false` | Starts the QQ bot adapter and its callback route. |
+| `adapters.qq.path`, `appIdCredential`, `appSecretCredential` | required when enabled | Callback path and the credential references for the bot app id and the bot secret, which derives the signing keys. |
+| `adapters.qq.principals` | none | `{ externalId, role }` entries with QQ user openids. |
+| `adapters.qq.tokenUrl` | `https://bots.qq.com/app/getAppAccessToken` | URL that issues access tokens. |
+| `adapters.slack.enabled` | `false` | Starts the Slack adapter and its events route. |
+| `adapters.slack.path`, `botTokenCredential`, `signingSecretCredential` | required when enabled | Events path and the credential references for the bot token and the signing secret. |
+| `adapters.slack.principals` | none | `{ externalId, role }` entries with Slack member ids. |
+| `adapters.discord.enabled` | `false` | Starts the Discord adapter and its interactions route. |
+| `adapters.discord.path`, `botTokenCredential`, `publicKeyCredential` | required when enabled | Interactions path and the credential references for the bot token and the application public key (64 hex characters). |
+| `adapters.discord.principals` | none | `{ externalId, role }` entries with Discord user ids. |
+| `adapters.discord.acknowledgementText` | `Received.` | Private reply that the interaction answer shows to the user who ran the command. |
+| `adapters.<platform>.apiBaseUrl` | `https://qyapi.weixin.qq.com`, `https://api.sgroup.qq.com`, `https://slack.com`, `https://discord.com/api/v10` | Platform API base URL for `wecomWechat`, `qq`, `slack`, and `discord`: `https`, or `http` on a loopback host. |
+| `adapters.<platform>.maxBodyBytes`, `requestTimeoutMs` | `262144`, `15000` | Largest accepted callback body, and milliseconds before a platform API request is aborted. |
+| `adapters.<platform>.replayWindowSeconds` | `300` | Largest accepted difference in seconds between a signed timestamp and the clock. |
 | `adapters.email.enabled` | `false` | Starts the email adapter and its poll loop. |
 | `adapters.email.address` | required when enabled | Mailbox address; replies are sent from it. |
 | `adapters.email.imap`, `adapters.email.smtp` | required when enabled | `{ host, port, secure, user, passwordCredential }`; `secure` defaults to `true`, and `passwordCredential` is a credential reference. |
@@ -63,7 +81,7 @@ Choose this package when a resident should receive messages from, and answer to,
 | `adapters.email.fetchLimit` | `20` | Largest number of messages per poll. |
 | `adapters.email.requireDkim` | `true` | Refuses a message without a passing DKIM result. |
 
-Defaults are applied only by `resolveChannelsConfig`. Unknown keys, missing required fields on an enabled adapter, malformed credential references or paths, non-numeric Telegram owner ids, non-lowercase mail owners, duplicate principals, and an `apiBaseUrl` that is neither `https` nor loopback `http` fail at load. Enabling email without a mail transport also fails at load.
+Defaults are applied only by `resolveChannelsConfig`. Unknown keys, missing required fields on an enabled adapter, malformed credential references or paths, non-numeric Telegram owner ids, malformed WeCom, QQ, Slack, or Discord sender ids, a WeCom principal that is neither owner nor member, non-lowercase mail owners, duplicate principals, two adapters on one path, and an API URL that is neither `https` nor loopback `http` fail at load. Enabling email without a mail transport also fails at load.
 
 ### Providing the mail transport
 
@@ -106,7 +124,44 @@ An owner thread sends immediately and needs no `agent`. Every other thread requi
 
 **Email.** The poll loop runs on the injected clock and fetches up to `fetchLimit` messages after the persisted cursor. A message without a passing DKIM result is refused when `requireDkim` is set, and the cursor still advances so the same message is not fetched again. Replies reuse the thread subject and `inReplyTo`.
 
-**Teardown.** The service, the poll timer, in-flight sends, and the Telegram route are effects of the plugin. HMR disposal unregisters the adapters, aborts in-flight work, waits for it, removes the route, and releases both storage domains. Audit logs name the adapter and thread, never tokens or message text.
+**WeCom WeChat.** A self-built app callback on one route. `GET` is the URL verification: it checks `msg_signature` (SHA-1 over the sorted Token, timestamp, nonce, and `echostr`) and the replay window, decrypts `echostr`, checks that the receive id equals the corp id, and answers the plain text. `POST` reads only the `Encrypt` field, checks `msg_signature` over it, then the replay window, and only then decrypts (AES-256-CBC, key from the EncodingAESKey, PKCS#7 padding to 32 bytes) and checks the receive id. Text messages for the configured agent from a listed member are admitted; everything else, including any external contact, gets an empty 200. Replies use the app message API: each send fetches an access token from the corp id and app secret, then posts a text to the member (at most 682 characters, which fits the 2048-byte limit). The app secret and the access token travel in request URLs, so transport errors drop their cause.
+
+**QQ bot.** An official QQ Bot webhook. The bot secret, repeated to 32 bytes, is the ed25519 seed. Events need a valid `X-Signature-Ed25519` over the timestamp header plus the raw body and a timestamp inside the replay window. The `op` 13 validation challenge is answered with a signature over `event_ts` and `plain_token`; because that is a signature over caller-chosen text, the challenge is accepted only for a URL-safe `plain_token` and a decimal `event_ts` inside the replay window, so the text can never be a signed event. `C2C_MESSAGE_CREATE` private messages are admitted. Replies are passive: each send fetches an access token, then answers the received message id with an increasing `msg_seq`.
+
+**Slack.** An Events API route. The request needs `X-Slack-Signature` equal to `v0=` plus the HMAC-SHA256 of `v0:{timestamp}:{body}` under the signing secret and a timestamp inside the replay window; the check runs before the body is parsed. `url_verification` answers its challenge. Direct messages (`im`) from people, without a subtype or bot id, are admitted. Replies use `chat.postMessage` with the bot token as a bearer header.
+
+**Discord.** An interactions endpoint. The request needs an ed25519 `X-Signature-Ed25519` over `X-Signature-Timestamp` plus the raw body, verified with the application public key, and a timestamp inside the replay window; failures answer 401 as Discord requires. PING answers PONG. A slash-command invocation with a string option is admitted as a message from the invoking user and acknowledged with a private reply. Replies open a direct-message channel with the user through the bot REST API and post there, so a reply never appears in a shared channel, and `allowed_mentions` is empty.
+
+**Teardown.** The service, the poll timer, in-flight sends, and the webhook routes are effects of the plugin. HMR disposal unregisters the adapters, aborts in-flight work, waits for it, removes the route, and releases both storage domains. Audit logs name the adapter and thread, never tokens or message text.
+
+### Live WeCom reply test
+
+Whether a reply typed in personal WeChat reaches the app callback has not been tested against a real tenant. A WeCom admin can run the test with the procedure below. The offline suites cover signatures, decryption, replay windows, sender mapping, admission, and approval for all four chat adapters against loopback servers with generated keys, plus a local run that plays the WeCom server end to end; no test calls a real platform.
+
+1. Save five credentials in the configuration UI or in `.env`, under the exact names the configuration below references: the corp id (`wecom-corp-id`), the numeric agent id (`wecom-agent-id`), the app secret (`wecom-secret`), the callback Token (`wecom-token`), and the callback EncodingAESKey (`wecom-encoding-aes-key`). The adapter reads them only through `ctx.credentials`.
+2. Enable the adapter in `cordis.yml`; the Host then serves the callback at `/channels/wecom`, and `principals` lists the WeCom user ids that may write to the app.
+
+```yaml
+- name: '@moonweaveai/dsh-experimental-channels'
+  config:
+    adapters:
+      wecomWechat:
+        enabled: true
+        path: /channels/wecom
+        corpIdCredential: wecom-corp-id
+        agentIdCredential: wecom-agent-id
+        secretCredential: wecom-secret
+        tokenCredential: wecom-token
+        encodingAesKeyCredential: wecom-encoding-aes-key
+        principals:
+          - { externalId: zhangsan, role: owner }
+```
+
+3. Call `checkWecomReadiness(config, credentials)` with the resolved adapter settings. It reports missing credential names and malformed formats (Token of 3 to 32 letters and digits, EncodingAESKey of 43 base64 characters that decode to 32 bytes, numeric agent id) and never returns a value.
+4. In the WeCom admin console, create a self-built app, copy its corp id, agent id, and secret, and open its Receive Messages settings to set the callback URL (`https://<public host>/channels/wecom`), the Token, and the EncodingAESKey. WeCom sends the verification request when you save; the adapter answers it only when the Token and key match.
+5. Make the callback URL reachable over HTTPS from the public internet. For replies, check whether the app requires a trusted domain or a trusted IP entry for the Host's outbound address; the admin must confirm this in the app settings.
+6. In the WeChat plugin settings of the WeCom tenant, enable the option that lets members receive and reply to chat messages in the WeChat plugin, and make sure the listed members are in the app's visible range.
+7. Send a message to the app from the member's WeChat, then check that the resident received an untrusted event; ask the resident to reply and confirm the text arrives in WeChat; finally type a reply in WeChat and check whether a callback arrives. Record the outcome (received or not, with the date) under Known Limitations in this README.
 
 <a id="further-exploration"></a>
 ## Further Exploration
@@ -139,7 +194,9 @@ A message appends to the end of the resident thread, so the existing prompt pref
 - **No bundled mail client.** The email adapter consumes a `MailTransport` that the host supplies; an IMAP and SMTP implementation needs a new dependency and is deferred. Enabling email without a transport fails at load.
 - **The owner label does not raise trust.** Duty labels every `channel` event untrusted. Raising an owner message above untrusted needs the duty owner verification and an interface change in `duty`.
 - **No model-facing send tool.** `ctx.channels.send` is a service method; a tool that lets a resident draft a reply is a follow-up.
-- **Two adapters.** Telegram and email only; other platforms register through `registerAdapter`.
+- **WeCom reaches members only, and the reply path is untested.** Delivery of a reply typed in personal WeChat through the WeChat plugin to the app callback is untested against a real tenant; the runbook above is the procedure to test it. Only listed members are admitted, and unofficial WeChat protocols are not used.
+- **Platform scope.** Discord admits slash-command text, not free direct messages, because the interactions endpoint carries no message events. QQ replies are passive: they answer a received message id and expire with it. Slack admits direct messages only. Other platforms register through `registerAdapter`.
+- **No access-token cache.** WeCom and QQ send fetch a fresh access token per message, which suits low send volume.
 - **Private chats and plain text only.** Group chats, edited messages, attachments, and HTML mail bodies are dropped.
 - **No retry queue.** A failed outbound send is reported to the caller and is not queued.
 

@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/subsystems/channels.md
 /external-chat-channels:
-  en: 8c50ffb4807273a1
-  zh: 71d06e2e34d7ea56
+  en: 874059cd04c4dae4
+  zh: 5b14902e60c19717
 /external-chat-channels/records-and-storage-domains:
   en: a1a496d0bc30afbb
   zh: 90dc42c2f8059441
@@ -12,26 +12,26 @@
   en: ab42a2b134c29018
   zh: 06816ee736c6c283
 /external-chat-channels/inbound-path:
-  en: 1b38ff0f382aeb65
-  zh: db7a4d0b64562b8c
+  en: fd386e249329d63d
+  zh: 0dab0422b680b031
 /external-chat-channels/outbound-path:
   en: 5daedd0a14f920c7
   zh: 05edccadbdce171a
 /external-chat-channels/adapters:
-  en: ef0f7d070df7b55d
-  zh: 26313ac8621670e7
+  en: 1dcd6cd355ab3688
+  zh: 09f429106746aa77
 /external-chat-channels/credentials-and-audit:
-  en: f287e2d909d7e713
-  zh: e790f17f29e80fd1
+  en: 65443bc253e6d255
+  zh: 7d1a4dc5140dc0b0
 /external-chat-channels/lifecycle:
-  en: c8e723a50f600f5e
-  zh: f37470676bd2454d
+  en: 2516608186210a60
+  zh: 3c0d4d9f26fbe8ed
 /external-chat-channels/configuration:
-  en: 19f427f9a8c28c4b
-  zh: fe6bfe009cf9de8a
+  en: e7d13b080ad048ec
+  zh: 724dd3b0c9322b6e
 /external-chat-channels/error-codes:
   en: a178a51c255de794
   zh: ba9b97985f537486
 /external-chat-channels/known-limitations-and-deferred-work:
-  en: f6646fece08bc72b
-  zh: 9a7adde58ab61473
+  en: a43610ca96f5ca55
+  zh: 5181e752c27dfb65

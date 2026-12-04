@@ -73,7 +73,7 @@ One page per subsystem of the Cantilune: what it is, the data structures it move
 | [watchdog.md](watchdog.md) | the restricted monitor control interface: `watchdog.*` methods, incidents, thread freezes and autonomy clamps |
 | [environments.md](environments.md) | persistent and ephemeral agent environments: `EnvironmentProvider`, `ctx.environments` lifecycle, reference-counted leases, snapshots, and host capacity limits |
 | [render.md](render.md) | rendering in the Session's environment: `RenderRequest`, `RenderResult`, `RenderWorld` providers, and `RENDER_*` errors on `ctx.render` |
-| [channels.md](channels.md) | external chat channels: `ChannelAdapter`, `ctx.channels` principals, untrusted duty events, routine owner replies, approval-gated sends, and the Telegram and email adapters |
+| [channels.md](channels.md) | external chat channels: `ChannelAdapter`, `ctx.channels` principals, untrusted duty events, routine owner replies, approval-gated sends, and the Telegram, email, WeCom WeChat, QQ, Slack, and Discord adapters |
 | [media.md](media.md) | provider-backed image and speech generation: `ctx.media` operations, provider selection, call order, the `media_job` domain, tools and the gallery card |
 | [evidence.md](evidence.md) | the evidence ledger: `ctx.evidence` and the `evidence` storage domain: claims, sources, claim-source links, and runs |
 | [verify.md](verify.md) | the verifier registry: `ctx.verifiers` registration, verdicts recorded as evidence claims, and the built-in verifiers |
