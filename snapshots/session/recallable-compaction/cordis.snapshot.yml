@@ -1,0 +1,33 @@
+# Keyless context-overflow replay composition with the compacted-history recall tool mounted.
+
+- id: llm-cantilune
+  name: '@moonweaveai/dsh-llm-cantilune-api-key'
+  disabled: true
+
+- id: session-persistence-jsonl
+  name: '@moonweaveai/dsh-session-persistence-jsonl'
+  config:
+    root: !!js dshHomePath('sessions')
+    compression: none
+
+- id: compaction-basic
+  name: '@moonweaveai/dsh-compaction-basic'
+  config:
+    thresholdRatio: 0.99
+    retainTokens: 20
+    maxTokens: 32
+
+- insert:
+    - id: tool-recall
+      name: '@moonweaveai/dsh-tool-recall'
+
+- insert:
+    - id: llm-replay
+      name: '@moonweaveai/dsh-llm-replay'
+      config:
+        providers:
+          - id: cantilune-official
+            name: Cantilune
+            models:
+              - id: cantilune-v4-flash
+                contextWindow: 128000

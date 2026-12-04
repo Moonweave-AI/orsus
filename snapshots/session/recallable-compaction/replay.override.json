@@ -1,0 +1,58 @@
+[
+  {
+    "kind": "chunks",
+    "chunks": [
+      { "type": "block-start", "index": 0, "blockType": "tool-call" },
+      { "type": "tool-call-delta", "index": 0, "id": "call_recall_marker", "name": "bash", "argumentsDelta": "{\"command\":\"printf 'alpha\\n'\",\"description\":\"Emit compaction premise marker\"}" },
+      { "type": "block-end", "index": 0, "block": { "type": "tool-call", "id": "call_recall_marker", "name": "bash", "arguments": "{\"command\":\"printf 'alpha\\n'\",\"description\":\"Emit compaction premise marker\"}" } },
+      { "type": "usage", "usage": { "inputTokens": 24, "outputTokens": 6 } },
+      { "type": "finish", "reason": { "kind": "tool-calls" } }
+    ]
+  },
+  {
+    "kind": "throw",
+    "chunks": [],
+    "message": "snapshot request exceeded the model context window",
+    "code": "CONTEXT_WINDOW_EXCEEDED"
+  },
+  {
+    "kind": "chunks",
+    "chunks": [
+      { "type": "block-start", "index": 0, "blockType": "text" },
+      { "type": "text-delta", "index": 0, "text": "The request established a durable compaction premise." },
+      { "type": "block-end", "index": 0, "block": { "type": "text", "text": "The request established a durable compaction premise." } },
+      { "type": "usage", "usage": { "inputTokens": 20, "outputTokens": 4 } },
+      { "type": "finish", "reason": { "kind": "stop" } }
+    ]
+  },
+  {
+    "kind": "chunks",
+    "chunks": [
+      { "type": "block-start", "index": 0, "blockType": "tool-call" },
+      { "type": "tool-call-delta", "index": 0, "id": "call_recall_list", "name": "history_recall", "argumentsDelta": "{}" },
+      { "type": "block-end", "index": 0, "block": { "type": "tool-call", "id": "call_recall_list", "name": "history_recall", "arguments": "{}" } },
+      { "type": "usage", "usage": { "inputTokens": 20, "outputTokens": 4 } },
+      { "type": "finish", "reason": { "kind": "tool-calls" } }
+    ]
+  },
+  {
+    "kind": "chunks",
+    "chunks": [
+      { "type": "block-start", "index": 0, "blockType": "tool-call" },
+      { "type": "tool-call-delta", "index": 0, "id": "call_recall_read", "name": "history_recall", "argumentsDelta": "{\"id\":\"{{fromRequest:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})  events #}}\"}" },
+      { "type": "block-end", "index": 0, "block": { "type": "tool-call", "id": "call_recall_read", "name": "history_recall", "arguments": "{\"id\":\"{{fromRequest:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})  events #}}\"}" } },
+      { "type": "usage", "usage": { "inputTokens": 20, "outputTokens": 4 } },
+      { "type": "finish", "reason": { "kind": "tool-calls" } }
+    ]
+  },
+  {
+    "kind": "chunks",
+    "chunks": [
+      { "type": "block-start", "index": 0, "blockType": "text" },
+      { "type": "text-delta", "index": 0, "text": "RECALL VERIFIED" },
+      { "type": "block-end", "index": 0, "block": { "type": "text", "text": "RECALL VERIFIED" } },
+      { "type": "usage", "usage": { "inputTokens": 20, "outputTokens": 4 } },
+      { "type": "finish", "reason": { "kind": "stop" } }
+    ]
+  }
+]

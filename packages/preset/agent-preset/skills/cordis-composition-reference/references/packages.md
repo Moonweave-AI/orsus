@@ -127,6 +127,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/dsh-compaction-basic` | yes | Token-meter-driven compaction policy and LLM summarization backend for the Cantilune |
 | `@moonweaveai/dsh-compaction-image-offload` | no | Durable image offload for image-capable routes: replace over-budget request images with placeholders and retry |
 | `@moonweaveai/dsh-compaction-tool-result-pruner` | yes | Replay-safe model-free head/middle/tail pruning for tool-result surface nodes |
+| `@moonweaveai/dsh-tool-recall` | yes | Model-facing recall of exact compacted history segments by stable id |
 
 ## computer-use
 

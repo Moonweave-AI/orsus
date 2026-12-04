@@ -37,6 +37,18 @@ interface ImageOffloadTarget {
 }
 ```
 
+<a id="segment-recall"></a>
+## Segment recall
+
+[`dsh-tool-recall`](../../packages/compaction/tool-recall/README.md) registers the read-only `history_recall` tool, which exposes each committed compaction as a recallable segment. A segment is a `compaction/summary` event followed by the checkpoint `user/message` that carries the same `compactionId`; that `CompactionId` is the segment's stable id and does not change when a later compaction shadows the checkpoint. The tool reads the calling session through `ctx.sessionQuery.observeSession`, so the result is a pure function of the log.
+
+| Call | Result |
+|---|---|
+| no `id` | one entry per segment: id, replaced event range, event count, estimated tokens, and a summary preview |
+| `id` | the original messages in `shadowedSeqs` as a `#<seq> <role>` transcript, at most `pageChars` characters from `offset` |
+
+The recalled text is an ordinary `tool/result`; its persisted `meta` records the segment id, page offset, returned length, and total length, so every recall is logged and replay reproduces it. An id that is not a committed compaction of the calling session fails with `RECALL_UNKNOWN_SEGMENT`; `pageChars`, `maxSegments`, and `previewChars` are validated plugin configuration.
+
 ## `CompactionResult`
 
 What a successful compaction returns to its caller: the bookkeeping-event seqs, safe summary projection, shadowed range and seqs, and estimated token count.

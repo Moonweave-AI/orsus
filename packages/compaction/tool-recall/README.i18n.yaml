@@ -1,0 +1,73 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/compaction/tool-recall/README.md
+/:
+  en: 8b9e049f3231e9ea
+  zh: 94605d0870663c50
+/moonweaveai-dsh-tool-recall:
+  en: 54b262ff8704e418
+  zh: 7aec67d1496836d3
+/moonweaveai-dsh-tool-recall/summary:
+  en: f9e732ddba571f8d
+  zh: 10036a170723be80
+/moonweaveai-dsh-tool-recall/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 09388d293f9be9cb
+/moonweaveai-dsh-tool-recall/use-this-package:
+  en: 820ecf8ece2276cd
+  zh: c18758d5bfa68037
+/moonweaveai-dsh-tool-recall/use-this-package/minimal-configuration:
+  en: 7e32fdf2571d190c
+  zh: 6b455c98d3afa3e0
+/moonweaveai-dsh-tool-recall/use-this-package/configuration:
+  en: c7642da3d941c17e
+  zh: 08165b99b944b3b7
+/moonweaveai-dsh-tool-recall/use-this-package/what-the-model-can-do:
+  en: e6df10ba02f87da5
+  zh: 33ee5606123fe71e
+/moonweaveai-dsh-tool-recall/use-this-package/failures-and-recovery:
+  en: c070f8b5a81a5b40
+  zh: 922980ce22a81674
+/moonweaveai-dsh-tool-recall/understand-the-implementation:
+  en: 34dc98abd53c4745
+  zh: e8092a03a6dbb863
+/moonweaveai-dsh-tool-recall/understand-the-implementation/source-map:
+  en: fbd7c568d4f885f3
+  zh: 063716b16dfa0331
+/moonweaveai-dsh-tool-recall/further-exploration:
+  en: 187b31526dcd0288
+  zh: 58f5b952e81cb896
+/moonweaveai-dsh-tool-recall/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-dsh-tool-recall/model-experience/tool-schema:
+  en: e4c7376d4f29dbd5
+  zh: 6b7a9eaf69c9ea53
+/moonweaveai-dsh-tool-recall/model-experience/tool-schema/what-the-model-sees:
+  en: fc4e3a661a5fbb64
+  zh: be32d4dbeb1482c5
+/moonweaveai-dsh-tool-recall/model-experience/tool-schema/token-effect:
+  en: a05b80e23f58a49b
+  zh: eb88ddf9b571c43e
+/moonweaveai-dsh-tool-recall/model-experience/tool-schema/kv-cache-effect:
+  en: 7d1c23781b529a82
+  zh: 045ccf12608ae352
+/moonweaveai-dsh-tool-recall/model-experience/tool-results:
+  en: beaabb79f229692a
+  zh: 8573891441963be4
+/moonweaveai-dsh-tool-recall/model-experience/tool-results/what-the-model-sees:
+  en: ee682ca057762f53
+  zh: b674cec03d73e4e3
+/moonweaveai-dsh-tool-recall/model-experience/tool-results/token-effect:
+  en: 3dd537842a037429
+  zh: 82d523fd0b0b070b
+/moonweaveai-dsh-tool-recall/model-experience/tool-results/kv-cache-effect:
+  en: e1ea157e5d26a106
+  zh: 3ec92aa19e05092c
+/moonweaveai-dsh-tool-recall/known-limitations-and-deferred-work:
+  en: 48801b81e425ae93
+  zh: fb1b137cf1cb9cb3
+/moonweaveai-dsh-tool-recall/known-limitations-and-deferred-work/dev-note:
+  en: 12b4cd59c7f8662f
+  zh: 60412affab177417
