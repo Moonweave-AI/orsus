@@ -486,19 +486,23 @@
   "S0-1-snapshots-fix-7": {
    "branch": "s2/S0/S0-1-snapshots-fix-7",
    "merged": "2026-12-04"
+  },
+  "S2-5": {
+   "branch": "s2/S2/S2-5",
+   "merged": "2026-12-04"
   }
  },
  "inProgress": {
-  "S2-5": {
-   "branch": "s2/S2/S2-5",
-   "started": "2026-12-04"
-  },
   "G-S1-fix-8": {
    "branch": "s2/G/G-S1-fix-8",
    "started": "2026-12-04"
   },
   "G-S1-fix-9": {
    "branch": "s2/G/G-S1-fix-9",
+   "started": "2026-12-04"
+  },
+  "S5-3": {
+   "branch": "s2/S5/S5-3",
    "started": "2026-12-04"
   }
  },

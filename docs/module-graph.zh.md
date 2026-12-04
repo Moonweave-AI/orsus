@@ -308,6 +308,7 @@ flowchart TD
     pkg_experimental_mcp_apps_host["experimental-mcp-apps-host"]
     pkg_experimental_mcp_environment["experimental-mcp-environment"]
     pkg_experimental_media["experimental-media"]
+    pkg_experimental_media_cloud["experimental-media-cloud"]
     pkg_experimental_media_comfyui["experimental-media-comfyui"]
     pkg_experimental_memory["experimental-memory"]
     pkg_experimental_memory_sqlite["experimental-memory-sqlite"]
@@ -1885,6 +1886,9 @@ flowchart TD
   pkg_experimental_mcp_environment --> pkg_session
   pkg_experimental_mcp_environment --> pkg_subprocess
   pkg_experimental_mcp_environment --> pkg_subprocess_remote_helper
+  pkg_experimental_media_cloud --> pkg_attachment
+  pkg_experimental_media_cloud --> pkg_credentials
+  pkg_experimental_media_cloud --> pkg_experimental_media
   pkg_experimental_media_comfyui --> pkg_experimental_environment
   pkg_experimental_media_comfyui --> pkg_experimental_media
   pkg_experimental_media_comfyui --> pkg_mcp_client
@@ -2442,6 +2446,7 @@ flowchart TD
 | [`experimental-environment-images`](../packages/experimental/environment-images) | `experimental` | [`experimental-environment`](../packages/experimental/environment) |
 | [`experimental-environment-ssh`](../packages/experimental/environment-ssh) | `experimental` | [`experimental-environment`](../packages/experimental/environment), [`ssh`](../packages/ssh/ssh) |
 | [`experimental-mcp-environment`](../packages/experimental/mcp-environment) | `experimental` | [`agent`](../packages/core/agent), [`experimental-environment`](../packages/experimental/environment), [`mcp-client`](../packages/mcp/mcp-client), [`remote-helper`](../packages/ssh/remote-helper), [`session`](../packages/core/session), [`subprocess`](../packages/subprocess/subprocess), [`subprocess-remote-helper`](../packages/ssh/subprocess-remote-helper) |
+| [`experimental-media-cloud`](../packages/experimental/media-cloud) | `experimental` | [`attachment`](../packages/attachment/attachment), [`credentials`](../packages/credentials/credentials), [`experimental-media`](../packages/experimental/media) |
 | [`experimental-media-comfyui`](../packages/experimental/media-comfyui) | `experimental` | [`experimental-environment`](../packages/experimental/environment), [`experimental-media`](../packages/experimental/media), [`mcp-client`](../packages/mcp/mcp-client), [`remote-helper`](../packages/ssh/remote-helper), [`subprocess`](../packages/subprocess/subprocess), [`subprocess-remote-helper`](../packages/ssh/subprocess-remote-helper) |
 | [`experimental-user-model`](../packages/experimental/user-model) | `experimental` | [`agent`](../packages/core/agent), [`experimental-intervention`](../packages/experimental/intervention), [`experimental-memory`](../packages/experimental/memory), [`experimental-resident`](../packages/experimental/resident), [`llm`](../packages/llm/llm), [`session`](../packages/core/session) |
 | [`experimental-workforce`](../packages/experimental/workforce) | `experimental` | [`agent`](../packages/core/agent), [`credentials`](../packages/credentials/credentials), [`experimental-agent-bus`](../packages/experimental/agent-bus), [`experimental-duty`](../packages/experimental/duty), [`experimental-environment`](../packages/experimental/environment), [`experimental-human-inbox`](../packages/experimental/human-inbox), [`experimental-org`](../packages/experimental/org), [`experimental-resident`](../packages/experimental/resident), [`session`](../packages/core/session), [`session-persistence`](../packages/session/session-persistence), [`space`](../packages/workspace/space), [`storage-domain`](../packages/storage/storage-domain) |
