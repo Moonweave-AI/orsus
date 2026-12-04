@@ -4,7 +4,7 @@ English | [中文](mcp.zh.md)
 
 ## Summary
 
-Model Context Protocol (MCP) connects the model to tools supplied by external servers. Each configured server contributes ordinary harness tools with cancellation, permission checks, recorded results, and supported image output. Shared tools discover and read resources when a server is configured in the caller's scope, while server instructions join the logged system prompt. The official SDK negotiates modern or supported legacy protocol revisions. This reference covers the MCP package group's responsibilities, scope, and composition choices; the [client README](../../packages/mcp/mcp-client/README.md) owns server configuration.
+Model Context Protocol (MCP) connects the model to tools supplied by external servers. Each configured server contributes ordinary harness tools with cancellation, permission checks, recorded results, and supported image output. Shared tools discover and read resources when a server is configured in the caller's scope, while server instructions join the logged system prompt. The client is pinned to MCP specification revision 2026-07-28. This reference covers the MCP package group's responsibilities, scope, and composition choices; the [client README](../../packages/mcp/mcp-client/README.md) owns server configuration.
 
 ## Table of Contents
 
@@ -31,7 +31,7 @@ MCP servers are opt-in. Configure one `@moonweaveai/dsh-mcp-client` entry per se
 | Server instruction size limit | Client `maxInstructionBytes`; the composition supplies [system-prompt assembly](system-prompt.md) |
 | Permission decisions and supported image output | [Tool execution](tools.md) and [attachments](attachment.md) |
 
-Protocol negotiation follows the SDK's supported revisions; there is no product setting that forces a protocol revision. The [configuration catalog](../config-catalog.md#moonweaveaidsh-mcp-client) lists accepted client fields and defaults.
+The client pins specification revision 2026-07-28 through the `protocolVersion` field; any other value fails at load, and a server that requires a session handshake is refused. The [configuration catalog](../config-catalog.md#moonweaveaidsh-mcp-client) lists accepted client fields and defaults.
 
 -----
 
@@ -51,7 +51,7 @@ The [native Cua Driver provider](../../packages/experimental/computer-use-cua-dr
 <a id="protocol-and-results"></a>
 ## Protocol and results
 
-Both stdio and Streamable HTTP use the official SDK's negotiation, discovery, protocol validation, and cancellation. Tool-list changes trigger discovery through legacy notifications or a modern subscription. A failed refresh retains the previous tool generation; connection recovery follows the [client lifecycle](../../packages/mcp/mcp-client/README.md#use-this-package).
+Both stdio and Streamable HTTP use the official SDK's per-request version and capability metadata, header routing, cacheable list results, Multi Round-Trip Requests, discovery, protocol validation, and cancellation; no session is initialized. The client depends on neither Roots, Sampling nor Logging, and Client ID Metadata Documents identify it to remote authorization servers. Tool-list changes trigger discovery through notifications or a subscription. A failed refresh retains the previous tool generation; connection recovery follows the [client lifecycle](../../packages/mcp/mcp-client/README.md#use-this-package).
 
 The result adapter retains canonical MCP JSON for programmatic callers and prepares ordinary tool content. Supported images use the attachment system; unsupported rich content produces explicit text diagnostics. The tool registry remains authoritative for policy failures and replaced results. The [tool contracts](tools.md) own recording and final presentation; the [client result reference](../../packages/mcp/mcp-client/README.md#use-this-package) owns MCP-specific projection details.
 
@@ -110,7 +110,7 @@ interface McpResourceProvider {
 <a id="limits"></a>
 ## Limits
 
-MCP prompt templates, human-input elicitation, task-based execution, and resource subscriptions are unsupported. Resource tools require a caller-visible configured server; binary resources remain programmatic data with text descriptions for the model. Servers without a tools capability connect with an empty tool set. Connection and discovery timeouts follow the SDK; the client has no separate settings for them.
+MCP prompt templates, human-input elicitation (requests are declined), and resource subscriptions are unsupported; servers limited to revisions before 2026-07-28 cannot connect. Resource tools require a caller-visible configured server; binary resources remain programmatic data with text descriptions for the model. Servers without a tools capability connect with an empty tool set. Connection and discovery timeouts follow the SDK; the client has no separate settings for them.
 
 -----
 

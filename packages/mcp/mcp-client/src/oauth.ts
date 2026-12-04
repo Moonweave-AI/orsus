@@ -77,6 +77,8 @@ export interface McpOAuthOptions {
   scope?: string
   /** Name shown on the consent screen. */
   clientName?: string
+  /** HTTPS URL of the Client ID Metadata Document; the SDK validates it and uses it as the client identifier where supported. */
+  clientMetadataUrl?: string
   fetchFn?: FetchLike
 }
 
@@ -88,7 +90,12 @@ class StoreOAuthProvider implements OAuthClientProvider {
   /** Authorization URL the SDK asked to redirect to during the current call. */
   authorizationUrl: URL | undefined
 
-  constructor(private readonly options: McpOAuthOptions) {}
+  /** Client ID Metadata Document URL; absent keeps dynamic registration. */
+  readonly clientMetadataUrl?: string
+
+  constructor(private readonly options: McpOAuthOptions) {
+    if (options.clientMetadataUrl !== undefined) this.clientMetadataUrl = options.clientMetadataUrl
+  }
 
   get redirectUrl(): string { return this.options.redirectUrl }
 

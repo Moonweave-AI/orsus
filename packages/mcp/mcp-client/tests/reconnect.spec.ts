@@ -30,6 +30,7 @@ const { mockConnect, mockClose, mockListTools, mockCallTool, mockSetNotification
     connect = mockConnect
     close = mockClose
     getServerCapabilities = () => ({ tools: {} })
+    setRequestHandler = vi.fn()
     getProtocolEra = () => 'legacy'
     getInstructions(): string | undefined { return undefined }
     listResources = async () => ({ resources: [] })
@@ -51,7 +52,7 @@ vi.mock('@modelcontextprotocol/client', async importOriginal => ({
 }))
 
 vi.mock('@modelcontextprotocol/client/stdio', () => ({
-  StdioClientTransport: vi.fn(function () { return { close: () => Promise.resolve() } }),
+  StdioClientTransport: vi.fn(function () { return { close: () => Promise.resolve(), send: () => Promise.resolve() } }),
 }))
 
 // vi.mock is hoisted above static imports, so the modules under test see the

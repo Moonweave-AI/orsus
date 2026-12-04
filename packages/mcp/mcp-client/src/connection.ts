@@ -47,6 +47,37 @@ export const RECONNECT_DEFAULTS: Required<ReconnectConfig> = Object.freeze({
   maxAttempts: 10,
 })
 
+/** The only MCP specification revision this client speaks; a connection never falls back to a session handshake. */
+export const PINNED_PROTOCOL_VERSION = '2026-07-28'
+
+/** Default Multi Round-Trip Request round limit per call. */
+export const DEFAULT_MAX_INPUT_ROUNDS = 10
+
+/** Protocol settings resolved once at plugin load. */
+export interface ResolvedProtocolPolicy {
+  /** Revision every request is pinned to. */
+  readonly protocolVersion: string
+  /** Maximum Multi Round-Trip Request rounds per call. */
+  readonly maxInputRounds: number
+}
+
+/**
+ * The explicit resolve step for protocol settings; programmatic construction may bypass schema defaults and bounds.
+ * @param config - resolved plugin config.
+ * @param path - diagnostic prefix for thrown messages.
+ * @returns the frozen policy.
+ * @throws {Error} when the revision is not the pinned one or a numeric bound is violated.
+ */
+export function resolveProtocolPolicy(config: Config, path: string): ResolvedProtocolPolicy {
+  const protocolVersion = config.protocolVersion ?? PINNED_PROTOCOL_VERSION
+  if (protocolVersion !== PINNED_PROTOCOL_VERSION) {
+    throw new Error(`${path}: protocolVersion must be ${PINNED_PROTOCOL_VERSION}; session-handshake revisions are not supported`)
+  }
+  const maxInputRounds = config.maxInputRounds ?? DEFAULT_MAX_INPUT_ROUNDS
+  if (!Number.isInteger(maxInputRounds) || maxInputRounds < 1) throw new Error(`${path}: maxInputRounds must be a positive integer`)
+  return Object.freeze({ protocolVersion, maxInputRounds })
+}
+
 /** Default UTF-8 byte limit for attributed server instructions. */
 export const DEFAULT_MAX_INSTRUCTION_BYTES = 32_768
 
@@ -131,6 +162,7 @@ export function startConnection(
   ctx: Context, config: Config, policy: ResolvedReconnectPolicy, authProvider?: OAuthClientProvider,
 ): ConnectionHandle {
   const label = `mcp-client(${config.serverName})`
+  const protocol = resolveProtocolPolicy(config, label)
   const incompleteDisposalMessage = `${label}: transport closure could not be confirmed during disposal — server shutdown may be incomplete`
   const opts: ToolBridgeOptions = {
     registrationFailure: 'contain',
@@ -270,8 +302,10 @@ export function startConnection(
     const generation = new Client(
       { name: 'dsh-mcp-client', version: '0.0.1' },
       {
-        capabilities: { extensions: { [TASKS_EXTENSION]: {} } },
-        versionNegotiation: { mode: 'auto' },
+        capabilities: { elicitation: {}, extensions: { [TASKS_EXTENSION]: {} } },
+        versionNegotiation: { mode: { pin: protocol.protocolVersion } },
+        inputRequired: { autoFulfill: true, maxRounds: protocol.maxInputRounds },
+        cachePartition: config.serverName,
         listChanged: {
           tools: {
             autoRefresh: false,
@@ -281,6 +315,8 @@ export function startConnection(
         },
       },
     )
+    // No interactive surface exists: embedded elicitation requests are declined. Roots and sampling have no handler.
+    generation.setRequestHandler('elicitation/create', () => ({ action: 'decline' }))
     const closed: PromiseWithResolvers<void> = Promise.withResolvers()
     let attemptSettled = false
     let closeObserved = false
@@ -329,13 +365,9 @@ export function startConnection(
         if (!await closeGeneration()) ctx.logger.error(incompleteDisposalMessage)
         return
       }
-      if (generation.getProtocolEra() === 'modern') {
-        stopTasks = installTasks(
-          generation, transport, config.taskPollIntervalMs ?? DEFAULT_TASK_POLL_INTERVAL_MS, config.toolCallTimeoutMs,
-          (error) => { ctx.logger.warn(`${label}: task cancellation failed; remote outcome is unknown: ${String(error)}`) })
-      } else {
-        ctx.logger.warn(`${label}: negotiated legacy MCP; session initialization and core Tasks are deprecated in MCP 2026-07-28`)
-      }
+      stopTasks = installTasks(
+        generation, transport, config.taskPollIntervalMs ?? DEFAULT_TASK_POLL_INTERVAL_MS, config.toolCallTimeoutMs,
+        (error) => { ctx.logger.warn(`${label}: task cancellation failed; remote outcome is unknown: ${String(error)}`) })
       const serverText = generation.getInstructions()?.trimEnd() ?? ''
       instructions = serverText ? `### MCP server: ${config.serverName}\n\n${serverText}` : ''
       if (Buffer.byteLength(instructions) > maxInstructionBytes) {
