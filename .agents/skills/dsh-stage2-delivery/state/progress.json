@@ -286,6 +286,42 @@
   "S0-6": {
    "branch": "s2/integration",
    "merged": "2026-12-03"
+  },
+  "S8-1": {
+   "branch": "s2/S8/S8-1",
+   "merged": "2026-12-03"
+  },
+  "S8-1-fix-1": {
+   "branch": "s2/S8/S8-1-fix-1",
+   "merged": "2026-12-03"
+  },
+  "S8-1-fix-2": {
+   "branch": "s2/S8/S8-1-fix-2",
+   "merged": "2026-12-03"
+  },
+  "S8-1-fix-3": {
+   "branch": "s2/S8/S8-1-fix-3",
+   "merged": "2026-12-03"
+  },
+  "S8-1-fix-4": {
+   "branch": "s2/S8/S8-1-fix-4",
+   "merged": "2026-12-03"
+  },
+  "S8-1-fix-5": {
+   "branch": "s2/S8/S8-1-fix-5",
+   "merged": "2026-12-03"
+  },
+  "S8-1-fix-6": {
+   "branch": "s2/S8/S8-1-fix-6",
+   "merged": "2026-12-03"
+  },
+  "S1-14": {
+   "branch": "s2/S1/S1-14",
+   "merged": "2026-12-03"
+  },
+  "S1-15": {
+   "branch": "s2/S1/S1-15",
+   "merged": "2026-12-03"
   }
  },
  "inProgress": {
@@ -297,24 +333,16 @@
    "branch": "s2/S1/S1-13",
    "started": "2026-12-03"
   },
-  "S1-14": {
-   "branch": "s2/S1/S1-14",
-   "started": "2026-12-03"
-  },
-  "S1-15": {
-   "branch": "s2/S1/S1-15",
-   "started": "2026-12-03"
-  },
   "S5-1": {
    "branch": "s2/S5/S5-1",
    "started": "2026-12-03"
   },
-  "S8-1-fix-5": {
-   "branch": "s2/S8/S8-1-fix-5",
-   "started": "2026-12-03"
-  },
   "S6-1": {
    "branch": "s2/S6/S6-1",
+   "started": "2026-12-03"
+  },
+  "S8-1-fix-7": {
+   "branch": "s2/S8/S8-1-fix-7",
    "started": "2026-12-03"
   }
  },
@@ -332,47 +360,6 @@
    "needed": "Choose (a) re-apply replay registration, (b) re-record within D1, or (c) replay alias",
    "recommended": "(a) now, then (b) for Stage 2 scenarios after D1 caps",
    "blocks": []
-  },
-  "S1-7-measurements": {
-   "condition": "unblocked 2026-12-03: Docker (Colima) installed; Lead runs the measurements with a local registry",
-   "evidence": "docker, podman and Apple container are absent on this Mac (2026-12-03); installing software is not authorized; images/build.sh pushes multi-arch images to a registry",
-   "action": "Install a container runtime (D3 Apple container or Docker) and name a registry the images may be pushed to; the Lead then pins the five base digests, runs images/build.sh, regenerates images.json and records startup time and idle memory in the S1-7 README",
-   "recommendation": "Use ghcr.io under the Moonweave-AI organization as the registry, and measure once D3 Apple container is installed",
-   "blocks": []
-  },
-  "S8-1": {
-   "condition": "owner decision (same as S1-8)",
-   "evidence": "built on s2/S8/S8-1, typecheck 0, coverage 0; registration lines in scripts/gen-cordis-catalog.ts and scripts/gen-doc-graphs.ts in commit chore(taint)",
-   "needed": "Owner confirms catalog-generator lines (S1-8, S1-11, S4-1, S8-1)",
-   "recommended": "allow",
-   "blocks": []
-  },
-  "S8-1-fix-1": {
-   "condition": "scripts/ line refused to builder",
-   "evidence": "typecheck: scripts/gen-tool-catalog.ts fake AgentBusService lacks registerTrustSource",
-   "action": "owner yes on scripts/ lines (same entry as S1-8, S8-1)",
-   "recommendation": "allow",
-   "branch": "s2/S8/S8-1-fix-1"
-  },
-  "S8-1-fix-2": {
-   "condition": "waits for S8-1 (scripts/ answer) and its D12 re-review",
-   "evidence": "686 tests, coverage TOTAL 0; typecheck needs the gen-tool-catalog registerTrustSource line",
-   "action": "owner yes on scripts/ lines (same entry as S1-8)",
-   "recommendation": "allow",
-   "branch": "s2/S8/S8-1-fix-2"
-  },
-  "S8-1-fix-3": {
-   "condition": "waits for S8-1 (scripts/ answer) and its D12 re-review",
-   "evidence": "11 packages, 848 tests, coverage TOTAL 0; typecheck needs only the parked gen-tool-catalog line",
-   "action": "owner yes on scripts/ lines",
-   "recommendation": "allow",
-   "branch": "s2/S8/S8-1-fix-3"
-  },
-  "S8-1-fix-4": {
-   "condition": "waits for the fifth D12 re-review",
-   "evidence": "one commit on s2/S8/S8-1-fix-4: N1 prepended gate plus dispatch backstop, N2 case-correct paths, N3 lsp labels, N6 classifier order; 199 taint tests at full coverage, 878 related tests, typecheck 0 with the approved registerTrustSource line",
-   "action": "none from the owner unless the review rejects",
-   "branch": "s2/S8/S8-1-fix-4"
   }
  },
  "skipped": {
@@ -643,10 +630,24 @@
    ]
   },
   "S8-1-fix-5": {
-   "title": "Taint fifth-review fix N7 (Unicode case folding of skill paths)",
+   "title": "Taint fifth review fixes",
    "lane": "B",
    "deps": [
     "S8-1-fix-4"
+   ]
+  },
+  "S8-1-fix-7": {
+   "title": "Taint chain breaks four resident episode extraction tests",
+   "lane": "B",
+   "deps": [
+    "S8-1-fix-6"
+   ]
+  },
+  "S8-1-fix-6": {
+   "title": "Taint default-ignorable folding and incomplete link resolution",
+   "lane": "B",
+   "deps": [
+    "S8-1-fix-5"
    ]
   }
  },
@@ -1006,6 +1007,11 @@
    "date": "2026-12-03",
    "event": "owner-answer",
    "detail": "D1: $200 per month (split recordings 50, trial and drill 40, pack trials 30, benchmarks 80); D9: OpenAI; root .env with keys does not exist yet, so paid runs wait for it"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "S8-1 accepted",
+   "detail": "Sixth review ACCEPT after fixes 4-6; known limitations NB9, NB10, NB12 (double pre-existing link), NB13 (incomplete resolution reports capability-install before external-write) recorded for the taint README"
   }
  ]
 }
