@@ -9129,6 +9129,9 @@ importers:
       '@moonweaveai/dsh-client-test-runtime':
         specifier: workspace:*
         version: link:../../test-support/client-runtime
+      '@moonweaveai/dsh-client-ui-approval':
+        specifier: workspace:*
+        version: link:../../client/ui-approval
       '@moonweaveai/dsh-client-ui-chat':
         specifier: workspace:*
         version: link:../../client/ui-chat

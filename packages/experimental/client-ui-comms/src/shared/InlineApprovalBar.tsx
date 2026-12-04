@@ -5,10 +5,12 @@
  */
 
 import { useState, type ReactNode } from 'react'
+import { ApprovalCardView, approvalCardOf } from '@moonweaveai/dsh-client-ui-approval/client'
 import { lab } from '@moonweaveai/dsh-client-ui-primitives'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import type { InboxEntity } from '../kinds.ts'
 import css from '../messages/ChannelApprovalBar.module.css'
+import type { ApprovalCards } from './approval-cards.ts'
 
 /** Minimal workspace action runner used by {@link InlineApprovalBar}. */
 export type InlineApprovalAct = (
@@ -50,6 +52,8 @@ export interface InlineApprovalBarProps {
   readonly act: InlineApprovalAct
   /** Localized strings rendered in the approval bar. */
   readonly labels: InlineApprovalLabels
+  /** Exact-change cards of sensitive calls; absent, the bar shows the reason alone. */
+  readonly cards?: ApprovalCards | undefined
 }
 
 /**
@@ -64,6 +68,7 @@ export function InlineApprovalBar({
   dataAttr,
   act,
   labels,
+  cards,
 }: InlineApprovalBarProps): ReactNode {
   const [busyId, setBusyId] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
@@ -74,6 +79,8 @@ export function InlineApprovalBar({
   const reasonText = current.consequence?.trim() || current.body.trim()
   const isBusy = busyId === current.id
   const allowMultiUse = current.repeatable && !freshApproval
+  const card = cards === undefined || toolName === undefined ? undefined : approvalCardOf(toolName, current.toolCall?.arguments)
+  const takeover = cards?.onOpenTakeover
 
   const allow = async (scope: 'once' | 'session' | 'always'): Promise<void> => {
     if (busyId !== null) return
@@ -135,6 +142,12 @@ export function InlineApprovalBar({
           <span className={css.more}>{labels.moreCount}</span>
         )}
       </div>
+      {cards !== undefined && card !== undefined && (
+        <div className={css.card}>
+          <ApprovalCardView card={card} t={cards.t}
+            onOpenTakeover={takeover === undefined ? undefined : () => { takeover(current) }} />
+        </div>
+      )}
       <div className={css.actions}>
         <lab.Button size="xs" v="primary" {...(isBusy ? { s: 'disabled' as const } : {})} onClick={() => { void allow('once') }}>
           {labels.allowOnce}

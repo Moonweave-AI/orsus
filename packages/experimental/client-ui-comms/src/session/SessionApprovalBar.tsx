@@ -9,6 +9,7 @@ import type { SessionId } from '@moonweaveai/dsh-session/types'
 import type { KindView, WorkspaceStore } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
 import type { InboxEntity, PersonEntity, SessionEntity } from '../kinds.ts'
 import { isRuntimePermissionItem } from '../inbox/model.ts'
+import type { ApprovalCards } from '../shared/approval-cards.ts'
 import { InlineApprovalBar } from '../shared/InlineApprovalBar.tsx'
 import { BUILTIN_SESSION_AGENT_ID, resolveSessionAgent, type SessionAgentSelectionStore } from './SessionAgentSeat.tsx'
 import type { SessionTranslate } from './translate.ts'
@@ -32,6 +33,8 @@ export interface SessionApprovalBarProps {
   readonly act: SessionApprovalAct
   /** Translator for the `comms-session` namespace. */
   readonly t: SessionTranslate
+  /** Exact-change cards of sensitive calls. */
+  readonly cards?: ApprovalCards | undefined
 }
 
 function matchesSessionWindow(
@@ -66,6 +69,7 @@ export function SessionApprovalBar({
   selection,
   act,
   t,
+  cards,
 }: SessionApprovalBarProps): ReactNode {
   const workSessions = useWorkSessions(view => view.items)
   const people = usePeople(all => all)
@@ -99,6 +103,7 @@ export function SessionApprovalBar({
       pendingCount={pending.length}
       dataAttr="data-session-approval"
       act={act}
+      cards={cards}
       labels={{
         barAria: t('approvalBarAria'),
         needsPermission: t('approvalNeedsPermission', { agent: agentName, title: current.title }),

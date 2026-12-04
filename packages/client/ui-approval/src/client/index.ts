@@ -25,6 +25,12 @@ export type {
   PendingApproval,
 } from './contract/slots.ts'
 export { ApprovalDecisionCard } from './ApprovalPanel.tsx'
+export { ApprovalCardView } from './ApprovalCardView.tsx'
+export type { ApprovalCardTranslate, ApprovalCardViewProps } from './ApprovalCardView.tsx'
+export { approvalCardOf } from './approval-card.ts'
+export type {
+  ApprovalCard, ApprovalCardKind, ApprovalCardLabel, ApprovalCardLine, ApprovalCardRow,
+} from './approval-card.ts'
 export { classifyApproval } from './risk.ts'
 export type { ApprovalAction, ApprovalRisk } from './risk.ts'
 
