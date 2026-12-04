@@ -52,6 +52,7 @@ export function messageTrust(message: UserMessage): TaintLevel {
   if (source.kind === 'bus_envelope') return source.trust === 'internal' ? 'internal' : 'untrusted'
   if (source.kind === 'chat' && typeof source.author === 'string' && source.author.startsWith('agent:')) return 'untrusted'
   if ((source.kind === 'space-chat' || source.kind === 'work') && source.trust !== 'verified') return 'untrusted'
+  if ((source.kind === 'skill-catalog' || source.kind === 'skill-invocation') && source.trust === 'untrusted') return 'untrusted'
   const trust = inputTrustOf(message)
   return trust === 'verified' && !isHumanInput(message) ? 'internal' : trust
 }
@@ -87,7 +88,7 @@ export const UNREADABLE_RECORD = 'unreadable-record'
 export const taintProjection = {
   key: 'taint',
   // Increase whenever `messageTrust` or the record fields change what a stored log folds to.
-  stateVersion: 3,
+  stateVersion: 4,
   stateSchema: z.union([
     z.object({ level: z.literal('verified'), cause: z.null() }),
     z.object({ level: z.enum(['internal', 'untrusted']), cause: causeSchema }),

@@ -40,6 +40,7 @@ describe('resolveTaintSpec', () => {
     ['a path argument with a space', { pathArguments: ['file path'] }, 'pathArguments'],
     ['a tool name with a slash', { fileReadTools: ['a/b'] }, 'fileReadTools'],
     ['a pattern with a bracket', { untrustedTools: ['a[b]'] }, 'untrustedTools'],
+    ['a wildcard in routineTools', { routineTools: ['canti_*_query'] }, 'routineTools'],
     ['a rule with an argument but no values', { sinkTools: [{ tool: 't', sink: 'external-send', argument: 'a' }] }, 'sinkTools[0]'],
     ['a rule with values but no argument', { sinkTools: [{ tool: 't', sink: 'external-send', values: ['x'] }] }, 'sinkTools[0]'],
     ['a rule with a bad tool name', { sinkTools: [{ tool: 'a b', sink: 'external-send' }] }, 'sinkTools[0].tool'],

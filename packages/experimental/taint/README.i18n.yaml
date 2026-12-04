@@ -9,8 +9,8 @@
   en: 0d6c190aec12a254
   zh: 297fc096549c05a6
 /moonweaveai-dsh-experimental-taint/summary:
-  en: 2f5634b18f7ad4cd
-  zh: b19521136b0e3b8e
+  en: d6d0717ddd2cc46c
+  zh: fd883acee1c23564
 /moonweaveai-dsh-experimental-taint/table-of-contents:
   en: 1148488a65cf4379
   zh: 85f9bba5d7b9133e
@@ -18,20 +18,20 @@
   en: bbff250eba0f1b89
   zh: 0a618f05cc88ee2b
 /moonweaveai-dsh-experimental-taint/use-this-package/when-to-choose-it:
-  en: eae46cb319ba1013
-  zh: 8751a5b9fa5fbe77
+  en: 509a372faf19675f
+  zh: c8d6ca42fbace2a0
 /moonweaveai-dsh-experimental-taint/use-this-package/minimal-configuration:
-  en: e77237848140d7bd
-  zh: 7dff516d08004558
+  en: 44b8a5ddfa14d334
+  zh: db08f51d279c8a0c
 /moonweaveai-dsh-experimental-taint/use-this-package/tool-classification-under-taint:
-  en: 863a8de241e3a2d0
-  zh: e9e84d197abc4597
+  en: f61f1891d601f1c3
+  zh: 81ebf670e9f8fd9f
 /moonweaveai-dsh-experimental-taint/use-this-package/reading-the-state-and-extending-the-rules:
   en: d298ec51f2d561ff
   zh: 88f20b9abd51a2a2
 /moonweaveai-dsh-experimental-taint/understand-the-implementation:
-  en: f6ad9a51e760052a
-  zh: f0a3faec2341bf7b
+  en: a321da5ab5972320
+  zh: 5e56bd36df905012
 /moonweaveai-dsh-experimental-taint/further-exploration:
   en: fa2381c86c0a45b2
   zh: a06333b79a552240
@@ -51,8 +51,8 @@
   en: bfb02cf20e04c1a0
   zh: b1b217809e708776
 /moonweaveai-dsh-experimental-taint/known-limitations-and-deferred-work:
-  en: e7f8d053e061dca2
-  zh: 63320401973e93f3
+  en: 298aac56d529ce47
+  zh: 68751e2ffe70e8aa
 /moonweaveai-dsh-experimental-taint/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

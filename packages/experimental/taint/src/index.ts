@@ -59,6 +59,12 @@ function mount(ctx: Context, service: TaintServiceImpl): void {
   ctx.effect(function* () {
     // Cordis runs the yielded disposers in reverse: listeners first, then egress marks; `TaintServiceImpl` and `taint.domain` unwind after.
     yield () => { service.dispose() }
+    yield ctx.on('agent/pre-step', async ({ agent, signal }, next) => {
+      const decision = await next()
+      if (decision.kind === 'reject') return decision
+      const messages = await service.tagSkillMessages(agent, decision.messages, signal)
+      return messages === decision.messages ? decision : { ...decision, messages }
+    }, { prepend: true })
     yield ctx.on('tools/pre-execute', (exec, next) => service.gate(exec, next))
     yield ctx.on('tools/execute', (exec, next) => {
       service.noteDispatched(exec)

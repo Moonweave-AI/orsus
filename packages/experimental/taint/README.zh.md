@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-为每个会话记录自上次人工验证输入以来影响过模型的最低信任，并在该信任为 `untrusted` 时决定工具调用的去向。网页、浏览器、MCP、频道、召回记忆、非自己写入的文件、空间、委派工作、智能体中继聊天、未标记工作运行与不可信总线输入会降低该级别；只有真人自己的已验证消息会将其清除，计划触发绝不会。不可信期间，只有经提供方声明为只读或归类为常规的工具调用才能免审批运行；所有出口及未分类工具都要求新的人工决定或被直接拒绝。当智能体将不可信内容与对外工具混用时，选择本包。
+为每个会话记录自上次人工验证输入以来影响过模型的最低信任，并在该信任为 `untrusted` 时决定工具调用的去向。网页、浏览器、MCP、频道、信息流、召回记忆、常驻智能体自我摘要、不可信技能、非自己写入的文件、空间、委派工作、智能体中继聊天、未标记工作运行与不可信总线输入会降低该级别；只有真人自己的已验证消息会将其清除，计划触发绝不会。不可信期间，出口规则与路径闸门先于任何只读捷径执行，只有经提供方声明为只读或列入精确 `routineTools` 的工具调用才能免审批运行；所有出口及未分类工具都要求新的人工决定或被直接拒绝。当智能体将不可信内容与对外工具混用时，选择本包。
 
 ## 目录
 
@@ -27,7 +27,7 @@ kind: "package-reference"
 
 ### 何时选择
 
-当智能体把不可信输入与能发送、写入、安装、放宽访问或花费资源的工具混用时，选择本包。它要求挂载 `ctx.tools`、`ctx.sessionProjections` 与 `ctx.storageDomain`；已挂载时还会使用 `ctx.egress`、`ctx.environments`、`ctx.residentBindings`、`ctx.workingDirectory`、`ctx.humanInbox`、`ctx.autonomy`、`ctx.agentBus` 与 `ctx.sessions`。闸门适用于宿主机的每个智能体，而不只是常驻智能体。
+当智能体把不可信输入与能发送、写入、安装、放宽访问或花费资源的工具混用时，选择本包。它要求挂载 `ctx.tools`、`ctx.sessionProjections` 与 `ctx.storageDomain`；已挂载时还会使用 `ctx.approval`、`ctx.egress`、`ctx.environments`、`ctx.residentBindings`、`ctx.residentMaintenance`、`ctx.skills`、`ctx.workingDirectory`、`ctx.humanInbox`、`ctx.autonomy`、`ctx.agentBus` 与 `ctx.sessions`。闸门适用于宿主机的每个智能体，而不只是常驻智能体。
 
 ### 最小配置
 
@@ -42,10 +42,10 @@ kind: "package-reference"
 | 字段 | 默认值 | 含义 |
 |---|---|---|
 | `sinks` | 见下文 | 本轮不可信期间每个出口类别的策略：`allow`、`approve` 或 `refuse`。每个省略字段都由 `resolveTaintSpec()` 填入默认值。 |
-| `sinkTools` | `environment`（`request_change`、`restore`）；shell、终端与代码工具（`bash`、`pwsh`、`terminal_send`、`run_code`）为 `external-write`（放宽 `sandbox_permissions` 时为 `environment-widen`）；`capability_request`；`plugin_manager` 变更；共享写入工具；带 `requestVerified` 的 `memory_remember` | 把指定工具定为出口的规则，可按参数值进一步选择。 |
+| `sinkTools` | `environment`（`request_change`、`restore`）；对外抓取/搜索/信息流/MCP 资源工具为 `external-send`；shell、终端与代码工具（`bash`、`pwsh`、`terminal_send`、`run_code`）为 `external-write`（shell 工具、`write` 与 `edit` 放宽 `sandbox_permissions` 时为 `environment-widen`）；`capability_request`；`plugin_manager` 变更（`capability-install`）与 `review_update`（`external-send`）；共享写入工具；带 `requestVerified` 的 `memory_remember` | 把指定工具定为出口的规则，可按参数值进一步选择；先于任何只读捷径检查。 |
 | `mcpSink` | `external-send` | 提供方未声明为只读的 MCP 工具所属的出口类别；`none` 关闭该规则。 |
-| `untrustedTools` | 网页、浏览器、计算机、频道、信息流、消息及 MCP 资源工具；工作流、作业、终端、团队记忆、会话查询、空间与工作区读取工具 | 其结果不可信的工具名或 `*` 模式。 |
-| `routineTools` | 内置的文件、会话本地、只读查询与本地作业/终端/子智能体控制工具，以及 `environment`、`plugin_manager`、`memory_remember` 与 `memory_request_forget` 的非出口动作 | 被污染期间无需决定即可运行的工具名或 `*` 模式；先检查出口规则。 |
+| `untrustedTools` | 网页、浏览器、计算机、频道、信息流、消息、插件市场及 MCP 资源工具；工作流、作业输出、终端读取、团队记忆、会话查询、空间、数据查询、项目图与工作区读取工具 | 其结果不可信的工具名或 `*` 模式。 |
+| `routineTools` | 内置本地文件、会话本地、本地只读查询与本地作业/终端/子智能体控制工具的精确名称，以及 `environment`、`plugin_manager`、`memory_remember` 与 `memory_request_forget` 的非出口动作 | 被污染期间在未命中任何出口或路径规则时无需决定即可运行的精确工具名（不允许 `*` 通配符）。 |
 | `memoryRecallTools`、`fileReadTools`、`fileWriteTools`、`fileEditTools`、`pathArguments` | `memory_recall`；`read`、`read_image`、`grep`、`glob`；`write`；`edit`；`file_path`、`path` | 结果携带召回事实信任或文件标签的工具，以及存放路径的参数名。 |
 | `fileCommandRules` | `str_replace_editor`：`view` 读取，`create` 写入，其他命令为编辑 | 由操作参数决定读取、写入或编辑的工具。 |
 | `shellTools` | `bash`、`pwsh`、`terminal_send`、`run_code`（`dynamic: true`） | 文本参数为 shell、终端或程序文本的工具；被污染时的执行可能写入工作目录下的任意文件，`dynamic: true` 的结果始终不可信。 |
@@ -57,9 +57,9 @@ kind: "package-reference"
 
 ### 污点期间的工具分类
 
-会话处于不可信状态时，工具调用仅在以下情况免审批运行：已注册分类器返回 `'routine'`、提供方通过 `ctx.tools.attestEffect` 声明了 `effect: 'read'`，或工具名匹配 `routineTools`（且未被任何出口规则选中）。其他任何工具——包括加载后注册的新工具、外部子智能体后端以及未分类的空间或编制变更工具——都归类为 `unclassified-tool` 并执行出口策略。
+会话处于不可信状态时，出口规则优先执行：已注册分类器、`sinkTools`，以及工作区越界或技能定义路径闸门（`write`、`edit`、`str_replace_editor` 与 `working_directory` 指向会话工作区之外时归为 `external-write`；写入 `.agents/skills`、`.claude/skills` 或 `.dsh/skills` 时归为 `capability-install`）。任何参数可抵达远程主机的工具——包括 `web_fetch`、`web_search`、`feed_read`、`feed_search`、`canti_feed_read`、`canti_feed_search` 与 MCP 资源工具——在污点期间即使已声明只读，也属于 `external-send` 出口。仅在出口检查通过后，才在以下情况免审批运行：提供方通过 `ctx.tools.attestEffect` 声明了 `effect: 'read'`、分类器返回 `'routine'`，或精确工具名位于 `routineTools`（加载时拒绝通配符）。其他任何工具——包括加载后注册的新工具、外部子智能体后端以及未分类的空间或编制变更工具——都归类为 `unclassified-tool` 并执行出口策略。
 
-`routineTools` 中的内置常规分组覆盖文件工具（`read`、`read_image`、`glob`、`grep`、`lsp`、`write`、`edit`、`str_replace_editor`、`working_directory`）、会话本地工具（`todo_write`、`create_goal`、`get_goal`、`update_goal`、`ask_user_question`、`exit_plan_mode`、`present`、`skill`、`load_workspace_dependencies`）、只读查询与观察工具（`web_fetch`、`web_search`、MCP 资源、`list_agents`、`list_subagent_models`、`job_list`、`job_output`、`schedule_list`、`terminal_list`、`terminal_read`、`cordis_inspect_*`、`resident_charter_read`、`memory_recall`、`query_team_memory`、`session_search`、`session_event_*`、`session_trace`、`bus_list_threads`、`bus_thread_read`、`space_list`、`space_read`、`workspace_get`、`workspace_list`、`workspace_activity`、`canti_*_query`、`canti_agent_observe`、`canti_content_read`、`canti_content_find`、`canti_feed_*`、`feed_list`、`feed_read`、`feed_search`、`feed_sources`、`data_*_query`、`data_object_read`、`data_reference_resolve`、`data_change_observe`、`project_execution_next`、`project_graph_*`、`team_task_get`、`team_task_list`、`stagehand_observe`、`stagehand_extract`、`stagehand_screenshot`、`wait_agent`）、本地作业/终端/子智能体控制（`job_kill`、`interrupt_agent`、`terminal_close`、`terminal_signal`），以及 `environment`、`plugin_manager`、`memory_remember` 与 `memory_request_forget` 的非出口动作。
+`routineTools` 中的内置常规分组仅使用精确名称，覆盖本地文件工具（`read`、`read_image`、`glob`、`grep`、`lsp`、`write`、`edit`、`str_replace_editor`、`working_directory`）、会话本地工具（`todo_write`、`create_goal`、`get_goal`、`update_goal`、`ask_user_question`、`exit_plan_mode`、`present`、`skill`、`load_workspace_dependencies`）、本地只读查询与观察工具（`list_agents`、`list_subagent_models`、`job_list`、`job_output`、`schedule_list`、`terminal_list`、`terminal_read`、`cordis_inspect_list`、`cordis_inspect_query`、`resident_charter_read`、`memory_recall`、`query_team_memory`、`session_search`、`session_event_read`、`session_event_search`、`session_event_trace`、`session_trace`、`bus_list_threads`、`bus_thread_read`、`space_list`、`space_read`、`space_collaborators`、`workspace_get`、`workspace_list`、`workspace_activity`、`canti_space_query`、`canti_team_query`、`canti_project_query`、`canti_task_query`、`canti_agent_observe`、`canti_content_read`、`canti_content_find`、`feed_list`、`feed_sources`、`data_tree_query`、`data_history_query`、`data_object_read`、`data_reference_resolve`、`data_change_observe`、`project_execution_next`、`project_graph_overview`、`project_graph_expand`、`project_graph_path`、`project_graph_inspect`、`project_graph_changes`、`team_task_get`、`team_task_list`、`wait_agent`）、本地作业/终端/子智能体控制（`job_kill`、`interrupt_agent`、`terminal_close`、`terminal_signal`），以及 `environment`、`plugin_manager`、`memory_remember` 与 `memory_request_forget` 的非出口动作。
 
 插件为自有工具分类时，既可通过 `ctx.tools.attestEffect(definition, { plugin, effect: 'read' })` 声明只读工具，也可调用 `ctx.taint.registerSinkClassifier`（对敏感调用返回出口类别，对安全本地调用返回 `'routine'`，其余返回 `undefined` 交由后续分类器）。由于 `ctx.taint` 是 Cordis `Service`，通过 `registerSinkClassifier` 与 `registerResultLabeler` 注册的回调会在调用插件卸载时自动清理。
 
@@ -92,13 +92,13 @@ dispose()
 <details>
 <summary>实现细节——点击展开</summary>
 
-**状态。** `taint` 会话投影折叠日志：已接收的消息把级别降到其输入信任（沿用自治包的 `inputTrustOf`；总线信封除非标记为 `internal`，否则不可信；`agent:` 聊天中继始终不可信；未带 `trust: 'verified'` 的 `space-chat` 或 `work` 消息也不可信），属于真人自己已验证输入的消息将其重置（计划触发为 `internal`，绝不重置），每条 `plugin:taint/observed` 记录把级别降到所记录的信任。记录只含工具名、调用 id 与规则，不含内容，且属于可忽略的插件记录，旧版本读取方会跳过。无法读取的记录按不可信处理，因此日志损坏不会提高信任。恢复或分叉的会话折叠出相同状态。
+**状态。** `taint` 会话投影折叠日志：已接收的消息把级别降到其输入信任（沿用自治包的 `inputTrustOf`；总线信封除非标记为 `internal`，否则不可信；`agent:` 聊天中继始终不可信；未带 `trust: 'verified'` 的 `space-chat` 或 `work` 消息不可信；步前技能检查标为 `trust: 'untrusted'` 的 `skill-catalog` 或 `skill-invocation` 消息也会降低污点），属于真人自己已验证输入的消息将其重置（计划触发为 `internal`，绝不重置），每条 `plugin:taint/observed` 记录把级别降到所记录的信任。对绑定了 `selfSummaryTrust` 为 `untrusted` 的常驻智能体，渲染自我摘要时会降低会话污点（在观测记录提交前先持有失败关闭的内存标记）。记录只含工具名、调用 id 与规则，不含内容，且属于可忽略的插件记录，旧版本读取方会跳过。无法读取的记录按不可信处理，因此日志损坏不会提高信任。恢复或分叉的会话折叠出相同状态。
 
-**标签。** `tools/result` 给每个结果打标签：先是已注册的标注器（总线工具给线程读取打标签），然后依次为 MCP 结果、`untrustedTools` 模式、召回事实与片段（取最低信任，读自 `trustFloor`）、文件读取与 shell 文本。文件标签按文件系统作用域（`host` 或会话租用的环境 id 列表）与规范路径键控；宿主机符号链接解析（`realpathSync`）仅在宿主机路径上执行，绝不在环境路径上执行。智能体写入的文件带写入时的标签（被污染时写入为 `untrusted`，否则为 `internal`）；局部编辑保留较低标签；智能体未写入的文件除非位于宿主机 `trustedFileRoots` 下，否则不可信。不带路径的搜索覆盖工作目录，并取其下最低的标签。`untrusted` 文件与目录树标签存放在 `taint_file` 域中且永不淘汰，重启后仍在；`internal` 标签在内存中，受 `maxTrackedFiles` 限制，被淘汰的按未标记读取。闸门给调用打上其参数所处污点级别的标记（`labelOf`），`memory_remember` 取该级别与当前级别中较低者存储。
+**标签。** `tools/result` 给每个结果打标签：先是已注册的标注器（总线工具给线程读取打标签），然后依次为 MCP 结果、`untrustedTools` 模式、召回事实与片段（取最低信任，读自 `trustFloor`）、按 `FileLabels` 检查所属技能目录的 `skill` 工具结果、文件读取与 shell 文本。文件标签按单个文件系统作用域（`host` 或每个租用环境 id 分别键控，绝不拼接为联合字符串）与规范路径键控；读取取所有活跃作用域中的最低信任，写入与目录树污染标记每个活跃作用域；宿主机符号链接解析（`realpathSync`）仅在宿主机路径上执行，绝不在环境路径上执行。智能体写入的文件带写入时的标签（被污染时写入为 `untrusted`，否则为 `internal`）；局部编辑保留较低标签；智能体未写入的文件除非位于宿主机 `trustedFileRoots` 下，否则不可信。不带路径的搜索覆盖工作目录，并取其下最低的标签。`untrusted` 文件与目录树标签存放在 `taint_file` 域中且永不淘汰，重启后仍在；`internal` 标签在内存中，受 `maxTrackedFiles` 限制，被淘汰的按未标记读取。闸门给调用打上其参数所处污点级别的标记（`labelOf`），`memory_remember` 取该级别与当前级别中较低者存储。
 
-**Shell 与程序。** 污点期间，`bash`、`pwsh`、`terminal_send` 与 `run_code` 均属于 `external-write` 出口（放宽 `sandbox_permissions` 时为 `environment-widen`），因为任意 shell 或程序文本都可能访问网络或外部目标。任何已执行的被污染 shell 或程序调用——即使运行中途报错退出——都会污染工作目录树（`taintTree`），其下文件的后续读取保持不可信，直到干净的整文件写入将其替换；未运行即被拒绝或驳回的调用不会污染目录树。读取方面，点名不可信文件的 shell 文本按读取该文件判断；间接路径（`~`、`$`、反引号、`*`、`?`、`eval`、`source`、`xargs`）无条件标为不可信；`dynamic: true` 运行时（例如 `NodePtcRuntime` 直接开放 `node:fs` 的 `run_code`）的结果始终标为不可信。
+**Shell 与程序。** 污点期间，`bash`、`pwsh`、`terminal_send` 与 `run_code` 均属于 `external-write` 出口（放宽 `sandbox_permissions` 时为 `environment-widen`），因为任意 shell 或程序文本都可能访问网络或外部目标。任何已执行的被污染 shell 或程序调用——即使运行中途报错退出——都会污染工作目录树（`taintTree`）、`args.workdir`（如有）、会话工作区根目录、包含它的宿主机 `trustedFileRoots` 根目录以及指向工作目录外的路径标记（含 `../` 父目录树），后续读取保持不可信，直到干净的整文件写入将其替换；未运行即被拒绝或驳回的调用不会污染这些目录树。读取方面，点名不可信文件（按 `args.workdir ?? cwd` 解析）的 shell 文本按读取该文件判断；间接路径（`~`、`$`、反引号、`*`、`?`、`eval`、`source`、`xargs`）无条件标为不可信；`dynamic: true` 运行时（例如 `NodePtcRuntime` 直接开放 `node:fs` 的 `run_code`）的结果始终标为不可信。
 
-**出口闸门。** `tools/pre-execute` 监听器先对允许与批准路径调用 `next()`，因此更早的拒绝仍然有效。被污染时它对调用分类（先已注册分类器，再 `sinkTools`，再 MCP 声明，再 `effect === 'read'` 或 `routineTools`，否则为 `unclassified-tool`）并应用类别策略：`allow` 继续，`refuse` 返回带类型的拒绝，指明来源工具与安全的下一步，`approve` 返回 `ask` 决定，由审批服务内联应答或经人工收件箱应答器应答。该询问携带 `freshApproval: true`（持久化在收件箱条目上，即使释放声明后的延迟决定也不会存储许可），并在前台审批请求上省略常驻 `capability` 与 `pluginId`，使 `ui-approval` 与收件箱都无法创建常驻许可或章程授权；策略放宽解除阻塞绝不会在无人工决定时满足出口。向收件箱描述审批失败时，调用按失败关闭直接拒绝。参数超过 `maxApprovalArgumentChars` 的调用会被拒绝。决定在执行器中作出，因此工具模式或提示词无法绕过。
+**出口闸门。** `tools/pre-execute` 监听器先对允许与批准路径调用 `next()`，因此更早的拒绝仍然有效。被污染时按顺序分类：已注册分类器、`sinkTools`、工作区越界与技能定义路径规则、MCP 声明，再检查 `effect === 'read'` 或精确 `routineTools`，否则归为 `unclassified-tool`。随后应用类别策略：`allow` 继续，`refuse` 返回带类型的拒绝，指明来源工具与安全的下一步，`approve` 注册 `ctx.approval.requireFreshApproval(sessionId, callId)` 并返回 `ask` 决定，由审批服务内联应答或经人工收件箱应答器应答。`freshApproval: true` 持久化在收件箱条目上，使该调用不受 `ApprovalService.unblockForSession` 影响（`danger-full-access` 与 `setPolicy('never')` 绝不会自动放行），在 `ui-approval`、`workspace-comms` 与 `InlineApprovalBar` 中省略 `pluginId` 并隐藏多轮范围，令 `human-inbox.decide` 拒绝非 `once` 范围，并使该条目跳过 `approveOpenMatching` 与 `autonomy` 的 `disposeAsyncCredits`。向收件箱描述审批失败时，调用按失败关闭直接拒绝。参数超过 `maxApprovalArgumentChars` 的调用会被拒绝。决定在执行器中作出，因此工具模式或提示词无法绕过。
 
 **出站。** 每次状态变化后，以及被污染会话的每次调用与结果之前，对该会话或其绑定常驻智能体的活动租约调用 `egress.setTainted(environmentId, tainted, reason)`，因此污点之后租用的环境同样被标记。加载插件时会按日志重新标记每个被污染的会话。标记按会话跟踪，因此一个会话的已验证输入不会清除仍被另一个会话污染的环境，本包也绝不清除并非自己设置的标记。释放插件或会话会清除其设置的标记。
 
@@ -146,7 +146,7 @@ dispose()
 
 - **批准仅限内联。** 非前台轮次中，`approve` 策略沿用现有审批路径（常驻智能体使用人工收件箱应答器）；在稍后决定后恢复调用的收件箱续接属于 S8-2。
 - **工具参数只做标记而非追踪。** `labelOf` 记录调用所处的污点级别；本包不追踪每个参数字节来自哪个输入。
-- **shell 与程序的文件追踪取保守策略。** 被污染的 shell 与 `run_code` 调用会污染整个工作目录树（需干净的整文件写入才重新标为 `internal`），间接路径标记始终不可信，`dynamic: true` 运行时的结果始终不可信；宿主机无法解析远程或容器环境内的符号链接。
+- **shell 与程序的文件追踪取保守策略。** 被污染的 shell 与 `run_code` 调用会污染工作目录、`workdir`、工作区根目录、包含它的宿主机 `trustedFileRoots` 根目录以及指向工作目录外的路径标记（需干净的整文件写入才重新标为 `internal`），间接路径标记始终不可信，`dynamic: true` 运行时的结果始终不可信；宿主机无法解析远程或容器环境内的符号链接。
 - **被淘汰的 internal 标签按未标记读取。** 超过 `maxTrackedFiles` 后最旧的 `internal` 标签被丢弃，该文件除非位于宿主机 `trustedFileRoots` 下否则按不可信读取；`untrusted` 文件与目录树标签会持久保留。
 - **在运行中的调用内租用的环境从下一次闸门或结果起才被标记。** 环境服务不发出租约事件，因此恰由该调用首次租用并使用的环境，在该调用结束后才被标记为 `strict`。
 - **只有会话控制器会记录所有者提示。** 不经控制器而经 CLI、SDK 或 ACP 进入的提示不是所有者输入，不会清除污点。

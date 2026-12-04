@@ -60,6 +60,12 @@
       "path": "../../storage/storage-domain"
     },
     {
+      "path": "../../interaction/user-approval"
+    },
+    {
+      "path": "../../skill/skill"
+    },
+    {
       "path": "../../api/session-controller/tsconfig.host.json"
     }
   ]

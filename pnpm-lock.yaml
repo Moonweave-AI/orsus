@@ -12146,6 +12146,9 @@ importers:
       '@moonweaveai/dsh-experimental-memory':
         specifier: workspace:*
         version: link:../memory
+      '@moonweaveai/dsh-experimental-memory-sqlite':
+        specifier: workspace:*
+        version: link:../memory-sqlite
       '@moonweaveai/dsh-experimental-resident':
         specifier: workspace:*
         version: link:../resident
@@ -12170,6 +12173,12 @@ importers:
       '@moonweaveai/dsh-session-projection':
         specifier: workspace:*
         version: link:../../session/session-projection
+      '@moonweaveai/dsh-skill':
+        specifier: workspace:*
+        version: link:../../skill/skill
+      '@moonweaveai/dsh-skill-filesystem':
+        specifier: workspace:*
+        version: link:../../skill/skill-filesystem
       '@moonweaveai/dsh-storage-domain':
         specifier: workspace:*
         version: link:../../storage/storage-domain
@@ -12185,12 +12194,21 @@ importers:
       '@moonweaveai/dsh-tool-fs-search':
         specifier: workspace:*
         version: link:../../fs/tool-fs-search
+      '@moonweaveai/dsh-tool-skill':
+        specifier: workspace:*
+        version: link:../../skill/tool-skill
       '@moonweaveai/dsh-tool-str-replace-editor':
         specifier: workspace:*
         version: link:../../fs/tool-str-replace-editor
       '@moonweaveai/dsh-tool-subagent':
         specifier: workspace:*
         version: link:../../subagent/tool-subagent
+      '@moonweaveai/dsh-tool-web':
+        specifier: workspace:*
+        version: link:../../web/tool-web
+      '@moonweaveai/dsh-tool-working-directory':
+        specifier: workspace:*
+        version: link:../../session/tool-working-directory
       '@moonweaveai/dsh-tools':
         specifier: workspace:*
         version: link:../../core/tools

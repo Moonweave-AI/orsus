@@ -5,12 +5,16 @@
  */
 
 import { existsSync } from 'node:fs'
-import { posix, resolve as resolvePath, sep } from 'node:path'
+import { dirname, isAbsolute, join, posix, resolve as resolvePath, sep } from 'node:path'
 import { z } from 'zod'
 import { Service, type Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-session-projection'
+import type {} from '@moonweaveai/dsh-skill'
+import type {} from '@moonweaveai/dsh-user-approval'
 import type {} from '@moonweaveai/dsh-working-directory'
+import type { UserMessage } from '@moonweaveai/dsh-llm'
 import { appendPluginRecord, pluginRecordOf, type Session, type SessionEvent } from '@moonweaveai/dsh-session'
+import type { SkillSummary } from '@moonweaveai/dsh-skill'
 import type { PreToolDecision, ToolExecution, ToolExecutionResult } from '@moonweaveai/dsh-tools'
 import type { Agent } from '@moonweaveai/dsh-agent'
 import type { SinkAsk } from '@moonweaveai/dsh-experimental-autonomy'
@@ -35,6 +39,51 @@ const UNAVAILABLE_STATE: TaintState = Object.freeze({
 
 /** Fields of a memory recall result that taint reads; the recall tool owns the rest. */
 const recallSchema = z.object({ trustFloor: z.enum(['verified', 'internal', 'untrusted']) })
+
+/** Fields of a `skill` tool result that taint reads to resolve its backing file label. */
+const skillResultSchema = z.object({
+  name: z.string(),
+  resourceBase: z.union([
+    z.object({ kind: z.literal('directory'), path: z.string() }),
+    z.object({ kind: z.literal('url'), url: z.string() }),
+    z.object({ kind: z.literal('opaque'), description: z.string() }),
+  ]).optional(),
+})
+
+/** Fields of a `skill-catalog` message source checked on pre-step. */
+const skillCatalogSchema = z.object({
+  kind: z.literal('skill-catalog'),
+  trust: z.enum(['internal', 'untrusted']).optional(),
+  entries: z.array(z.object({ name: z.string() })),
+})
+
+/** Observation tool name recorded when a resident's untrusted self-summary enters a turn. */
+const SELF_SUMMARY_REF = 'resident:self-summary'
+
+/** Skill definition directory pairs gated as `capability-install` under taint. */
+const SKILL_DIR_PARENTS: ReadonlySet<string> = new Set(['.agents', '.claude', '.dsh'])
+
+/** Whether `path` lies inside or equals `directory`. */
+function withinPath(path: string, directory: string, separator: string): boolean {
+  return path === directory || path.startsWith(directory.endsWith(separator) ? directory : `${directory}${separator}`)
+}
+
+/** Whether a normalized path targets a workspace or user skill definition directory. */
+function isSkillDefinitionPath(path: string): boolean {
+  let previous = ''
+  for (const segment of path.split(/[\\/]/u)) {
+    if (segment === '') continue
+    if (segment === 'skills' && SKILL_DIR_PARENTS.has(previous)) return true
+    previous = segment
+  }
+  return false
+}
+
+/** Optional `workdir` argument of a shell tool call. */
+function shellWorkdir(input: unknown): string | undefined {
+  const value = argumentOf(input, 'workdir')
+  return typeof value === 'string' && value.length > 0 ? value : undefined
+}
 
 /** The recall result's `trustFloor`: the least trusted level among the returned facts and episodes. */
 function recalledLevel(value: unknown): TaintLevel {
@@ -67,7 +116,9 @@ export class TaintServiceImpl extends Service implements TaintService {
   private readonly sinkClassifiers: { readonly classify: SinkClassifier }[] = []
   private readonly resultLabelers: { readonly label: ResultLabeler }[] = []
   private readonly claims = new WeakMap<ToolExecution, ToolApprovalClaim>()
+  private readonly freshApprovals = new Map<ToolExecution, () => void>()
   private readonly egress: EgressSignal
+  private disposed = false
 
   /**
    * @param ctx - Host context with `sessionProjections` and `tools`; `egress`, `environments`, `residentBindings`
@@ -209,6 +260,7 @@ export class TaintServiceImpl extends Service implements TaintService {
   async gate(exec: ToolExecution, next: () => Promise<PreToolDecision>): Promise<PreToolDecision> {
     const agent = exec.agent
     if (agent === undefined) return next()
+    this.flushPendingSelfSummaryTaint(agent.session)
     const state = this.stateOf(agent.session)
     this.callLabels.set(exec, state.level)
     // A lease taken since the last event is marked before this call can use it.
@@ -234,6 +286,8 @@ export class TaintServiceImpl extends Service implements TaintService {
       const reason = `Not executed: '${exec.name}' (${decision.sink}) needs a human approval of this call alone, and the approval could not be prepared.`
       return { kind: 'deny', reason, info: { name: TAINT_DENIAL_NAME, code: TAINT_SINK_REFUSED, reason } }
     }
+    const releaseFresh = this.hostCtx.get('approval')?.requireFreshApproval(agent.session.id, exec.callId)
+    if (releaseFresh !== undefined) this.freshApprovals.set(exec, releaseFresh)
     return { kind: 'ask', ...this.askText(exec, decision) }
   }
 
@@ -264,6 +318,8 @@ export class TaintServiceImpl extends Service implements TaintService {
   observeResult(exec: ToolExecution, result: Readonly<ToolExecutionResult>): void {
     this.claims.get(exec)?.release()
     this.claims.delete(exec)
+    this.freshApprovals.get(exec)?.()
+    this.freshApprovals.delete(exec)
     const ran = this.dispatched.has(exec)
     this.dispatched.delete(exec)
     const agent = exec.agent
@@ -285,21 +341,75 @@ export class TaintServiceImpl extends Service implements TaintService {
     if (this.isTainted(agent.session)) this.syncEgress(agent.session)
   }
 
+  /**
+   * Stamp `trust: 'untrusted'` on `skill-catalog` and `skill-invocation` messages injected on pre-step whenever any
+   * backing skill file reads as untrusted under `FileLabels`.
+   * @param agent - the Agent entering the step.
+   * @param messages - admitted messages after skill listeners appended catalogs or invocations.
+   * @param signal - cancellation signal of the step.
+   * @returns the original array when unchanged, otherwise an array with untrusted skill messages stamped.
+   */
+  async tagSkillMessages(agent: Agent, messages: UserMessage[], signal: AbortSignal): Promise<UserMessage[]> {
+    const hasSkill = messages.some((msg) => {
+      const kind: string = msg.source.kind
+      return kind === 'skill-catalog' || kind === 'skill-invocation'
+    })
+    if (!hasSkill) return messages
+    const skills = this.hostCtx.get('skills')
+    if (skills === undefined) return messages
+    const cwd = await this.hostCtx.get('workingDirectory')?.ensure(agent, signal) ?? agent.session.header.cwd
+    const lookup = { cwd, signal, scope: agent }
+    let listed: Map<string, SkillSummary> | undefined
+    let changed = false
+    const next: UserMessage[] = []
+    for (const message of messages) {
+      if (message.source.kind === 'skill-invocation') {
+        if (message.source.trust !== 'untrusted') {
+          const skill = await skills.get(message.source.name, lookup)
+          if (this.isSkillUntrusted(agent.session, skill)) {
+            changed = true
+            next.push({ ...message, source: { ...message.source, trust: 'untrusted' } })
+            continue
+          }
+        }
+        next.push(message)
+        continue
+      }
+      const catalog = skillCatalogSchema.safeParse(message.source)
+      if (catalog.success && catalog.data.trust !== 'untrusted' && catalog.data.entries.length > 0) {
+        listed ??= new Map((await skills.list(lookup)).map(entry => [entry.name, entry]))
+        if (catalog.data.entries.some(entry => this.isSkillUntrusted(agent.session, listed?.get(entry.name)))) {
+          changed = true
+          next.push({ ...message, source: Object.assign({ ...message.source }, { trust: 'untrusted' as const }) })
+          continue
+        }
+      }
+      next.push(message)
+    }
+    return changed ? next : messages
+  }
+
   /** Bring the egress state of every live Session in line with its log; called when the plugin loads. */
   reconcile(): void {
     for (const session of this.hostCtx.get('sessions')?.list() ?? []) this.syncEgress(session)
   }
 
   /**
-   * The `session/event` observer: keeps the egress taint and the in-memory fail-closed marks current.
+   * The `session/event` observer: keeps the egress taint and the in-memory fail-closed marks current, and lowers
+   * taint when a resident turn renders a self-summary consolidated from untrusted facts.
    * @param session - the Session that appended the event.
    * @param event - the committed event.
    */
   observeEvent(session: Session, event: SessionEvent): void {
     if (event.type === 'user/message') {
       if (event.surfaceOp !== 'append') return
-      if (messageTrust(event.data) === 'verified') this.unrecorded.delete(session)
-    } else if (event.type !== 'turn/start' && pluginRecordOf(event)?.type !== TAINT_OBSERVED_TYPE) {
+      if (messageTrust(event.data) === 'verified') {
+        this.unrecorded.delete(session)
+        this.noteUntrustedSelfSummary(session, event.seq)
+      }
+    } else if (event.type === 'turn/start') {
+      if (!this.isTainted(session)) this.noteUntrustedSelfSummary(session, event.seq)
+    } else if (pluginRecordOf(event)?.type !== TAINT_OBSERVED_TYPE) {
       return
     }
     this.syncEgress(session)
@@ -314,9 +424,45 @@ export class TaintServiceImpl extends Service implements TaintService {
     this.egress.update(session, false, 'session ended')
   }
 
-  /** Clear the egress taint this service set; called when the plugin unloads. */
+  /** Clear the egress taint and pending fresh-approval marks this service set; called when the plugin unloads. */
   dispose(): void {
+    this.disposed = true
+    for (const release of this.freshApprovals.values()) release()
+    this.freshApprovals.clear()
     this.egress.clear()
+  }
+
+  /** Whether the Session's bound resident carries a non-empty self-summary distilled from untrusted facts. */
+  private hasUntrustedSelfSummary(session: Session): boolean {
+    const residentId = this.hostCtx.get('residentBindings')?.boundResidentId(session.id)
+    if (residentId === undefined) return false
+    const maintenance = this.hostCtx.get('residentMaintenance')
+    if (maintenance === undefined) return false
+    try {
+      return maintenance.readSummary(residentId).trim() !== '' && maintenance.readSummaryTrust(residentId) === 'untrusted'
+    } catch (_error: unknown) {
+      // Missing, archived, or closed resident storage cannot supply an active self-summary.
+      return false
+    }
+  }
+
+  /** Mark untrusted immediately during a commit callback and schedule the durable observation right after commit. */
+  private noteUntrustedSelfSummary(session: Session, seq: number): void {
+    if (!this.hasUntrustedSelfSummary(session)) return
+    this.unrecorded.set(session, { kind: 'tool-result', ref: SELF_SUMMARY_REF, seq })
+    queueMicrotask(() => { this.recordSelfSummaryTaint(session, seq) })
+  }
+
+  /** Flush any pending self-summary mark into the Session log before making a sink decision. */
+  private flushPendingSelfSummaryTaint(session: Session): void {
+    const pending = this.unrecorded.get(session)
+    if (pending?.ref === SELF_SUMMARY_REF) this.recordSelfSummaryTaint(session, pending.seq)
+  }
+
+  private recordSelfSummaryTaint(session: Session, seq: number): void {
+    if (this.disposed || !this.hasUntrustedSelfSummary(session)) return
+    if (this.unrecorded.get(session)?.ref === SELF_SUMMARY_REF) this.unrecorded.delete(session)
+    this.observe(session, { trust: 'untrusted', tool: SELF_SUMMARY_REF, callId: `self-summary:${String(seq)}`, reason: 'memory' })
   }
 
   private syncEgress(session: Session): void {
@@ -333,8 +479,9 @@ export class TaintServiceImpl extends Service implements TaintService {
 
   /**
    * The sink class of a call, or undefined when the call is classified as needing no decision: a classifier answered
-   * `routine`, the tool is an MCP tool the deployment does not gate, the provider attested it read-only, or its name is
-   * routine. A tool with none of these is an `unclassified-tool` sink, so a tool added later cannot act unasked.
+   * `routine`, the tool is an MCP tool the deployment does not gate, the provider attested it read-only (with no sink
+   * rule or path escape overriding it), or its exact name is routine. Sink rules and path checks run before any read
+   * shortcut, and any tool with none of these is an `unclassified-tool` sink.
    */
   private sinkOf(exec: ToolExecution, agent: Agent): SinkClass | undefined {
     const tool = this.hostCtx.tools.get(exec.name, agent)
@@ -357,11 +504,37 @@ export class TaintServiceImpl extends Service implements TaintService {
         : undefined
       if ((typeof value === 'string' || typeof value === 'boolean') && rule.values.includes(value)) return rule.sink
     }
+    const pathSink = this.pathSinkOf(agent.session, call)
+    if (pathSink !== undefined) return pathSink
     // A tool the agent cannot resolve fails on its own; it runs nothing.
     if (tool === undefined) return undefined
     if (tool.mcpServer !== undefined) return call.effect === 'read' ? undefined : this.spec.mcpSink
-    if (call.effect === 'read' || this.spec.routineTools.some(pattern => pattern.test(exec.name))) return undefined
+    if (call.effect === 'read' || this.spec.routineTools.has(exec.name)) return undefined
     return 'unclassified-tool'
+  }
+
+  /** Sink class for file writes/edits or directory changes that target skill definitions or escape the Session workspace. */
+  private pathSinkOf(session: Session, call: SinkCall): SinkClass | undefined {
+    const operation = this.fileOperation(call)
+    if (operation === 'write' || operation === 'edit') {
+      const where = this.pathOf(session, call.input)
+      if (where === undefined) return undefined
+      const separator = where.scopes[0] === HOST_SCOPE ? sep : '/'
+      if (isSkillDefinitionPath(where.path)) return 'capability-install'
+      const root = this.workspaceRoot(session)
+      if (root === undefined || !withinPath(where.path, root.path, separator)) return 'external-write'
+      return undefined
+    }
+    if (call.toolName === 'working_directory') {
+      const cd = argumentOf(call.input, 'cd')
+      if (typeof cd === 'string' && cd.length > 0) {
+        const target = this.locate(session, cd)
+        const separator = target.scopes[0] === HOST_SCOPE ? sep : '/'
+        const root = this.workspaceRoot(session)
+        if (root === undefined || !withinPath(target.path, root.path, separator)) return 'external-write'
+      }
+    }
+    return undefined
   }
 
   private labelResult(agent: Agent, call: ResultCall): { readonly level: TaintLevel; readonly reason: TaintObservation['reason'] } | undefined {
@@ -372,6 +545,7 @@ export class TaintServiceImpl extends Service implements TaintService {
     if (call.tool?.mcpServer !== undefined) return { level: 'untrusted', reason: 'mcp' }
     if (this.spec.untrustedTools.some(pattern => pattern.test(call.toolName))) return { level: 'untrusted', reason: 'result-rule' }
     if (this.spec.memoryRecallTools.has(call.toolName) && !call.isError) return { level: recalledLevel(call.value), reason: 'memory' }
+    if (call.toolName === 'skill' && !call.isError) return { level: this.skillResultLevel(agent.session, call.value), reason: 'file' }
     if (this.fileOperation(call) === 'read') {
       // A search without a path covers the working directory.
       const where = this.pathOf(agent.session, call.input) ?? this.locate(agent.session, '.')
@@ -379,6 +553,50 @@ export class TaintServiceImpl extends Service implements TaintService {
     }
     if (this.shellTouchesUntrusted(agent.session, call)) return { level: 'untrusted', reason: 'shell' }
     return undefined
+  }
+
+  /** Trust level of a `skill` tool result based on its backing directory or URL resource base. */
+  private skillResultLevel(session: Session, value: unknown): TaintLevel {
+    const parsed = skillResultSchema.safeParse(value)
+    if (!parsed.success) return 'untrusted'
+    const base = parsed.data.resourceBase
+    if (base === undefined || base.kind === 'opaque') return 'internal'
+    if (base.kind === 'url') return 'untrusted'
+    return this.skillDirectoryLevel(session, base.path, parsed.data.name)
+  }
+
+  /** Trust level of a skill backed by a directory path (bundle `SKILL.md` or flat `<name>.md`). */
+  private skillDirectoryLevel(session: Session, directory: string, skillName: string): TaintLevel {
+    const dirLoc = this.locate(session, directory)
+    if (dirLoc.scopes[0] === HOST_SCOPE) {
+      const bundle = this.locate(session, join(directory, 'SKILL.md'))
+      if (existsSync(bundle.path)) {
+        return this.readLevel(bundle) === 'untrusted' || this.hasUntrustedUnder(dirLoc) ? 'untrusted' : 'internal'
+      }
+      const flat = this.locate(session, join(directory, `${skillName}.md`))
+      if (existsSync(flat.path)) return this.readLevel(flat)
+      return this.readLevel(dirLoc)
+    }
+    const bundle = this.locate(session, posix.join(directory, 'SKILL.md'))
+    if (this.readLevel(bundle) === 'internal' && !this.hasUntrustedUnder(dirLoc)) return 'internal'
+    const flat = this.locate(session, posix.join(directory, `${skillName}.md`))
+    if (this.readLevel(flat) === 'internal') return 'internal'
+    return 'untrusted'
+  }
+
+  /** Whether a discovered skill carries untrusted filesystem content. */
+  private isSkillUntrusted(session: Session, skill: SkillSummary | undefined): boolean {
+    if (skill === undefined) return false
+    if (skill.source === 'bundled') {
+      if (skill.path === undefined) return false
+      const loc = this.locate(session, skill.path)
+      return loc.scopes.some(scope => this.files.get(scope, loc.path) === 'untrusted')
+    }
+    if (skill.path !== undefined) return this.readLevel(this.locate(session, skill.path)) === 'untrusted'
+    if (skill.resourceBase?.kind === 'directory') {
+      return this.skillDirectoryLevel(session, skill.resourceBase.path, skill.name) === 'untrusted'
+    }
+    return skill.resourceBase?.kind === 'url'
   }
 
   /** How a call uses a file: by its operation argument when the tool has one, otherwise by tool name. */
@@ -394,12 +612,48 @@ export class TaintServiceImpl extends Service implements TaintService {
     return this.spec.fileEditTools.has(call.toolName) ? 'edit' : undefined
   }
 
+  private taintTree(where: Located): void {
+    for (const scope of where.scopes) this.files.taintTree(scope, where.path)
+  }
+
   private recordWrite(session: Session, call: ResultCall, dispatched: boolean): void {
     const tainted = this.stateOf(session).level === 'untrusted'
     // Shell and program text can write any file it can reach even if it later fails, and its writes cannot be listed.
     if (dispatched && tainted && this.spec.shellTools.has(call.toolName)) {
-      const { scope, path } = this.locate(session, '.')
-      this.files.taintTree(scope, path)
+      const cwdLoc = this.locate(session, '.')
+      this.taintTree(cwdLoc)
+      const workdir = shellWorkdir(call.input)
+      const wdLoc = workdir === undefined ? undefined : this.locate(session, workdir)
+      if (wdLoc !== undefined) this.taintTree(wdLoc)
+      const root = this.workspaceRoot(session)
+      if (root !== undefined) this.taintTree(root)
+      if (cwdLoc.scopes[0] === HOST_SCOPE) {
+        const candidates = [cwdLoc.path, ...(wdLoc === undefined ? [] : [wdLoc.path]), ...(root === undefined ? [] : [root.path])]
+        for (const trustedRoot of this.spec.trustedFileRoots) {
+          const canonicalRoot = canonicalPath(trustedRoot)
+          if (candidates.some(candidate => withinPath(candidate, canonicalRoot, sep))) {
+            this.files.taintTree(HOST_SCOPE, canonicalRoot)
+          }
+        }
+      }
+      const text = this.shellText(call.toolName, call.input)
+      if (text !== undefined) {
+        const base = wdLoc?.path ?? cwdLoc.path
+        const separator = cwdLoc.scopes[0] === HOST_SCOPE ? sep : '/'
+        for (const token of text.split(TOKEN_BREAKS)) {
+          if (token.length === 0 || token.startsWith('-')) continue
+          if (!token.includes('..') && !token.startsWith('/') && !(cwdLoc.scopes[0] === HOST_SCOPE && isAbsolute(token))) continue
+          const target = this.locate(session, token, base)
+          if (!withinPath(target.path, cwdLoc.path, separator)) {
+            for (const scope of target.scopes) {
+              this.files.set(scope, target.path, 'untrusted', true)
+              if (token.includes('..')) {
+                this.files.taintTree(scope, scope === HOST_SCOPE ? dirname(target.path) : posix.dirname(target.path))
+              }
+            }
+          }
+        }
+      }
       return
     }
     if (call.isError) return
@@ -407,20 +661,30 @@ export class TaintServiceImpl extends Service implements TaintService {
     if (operation !== 'write' && operation !== 'edit') return
     const where = this.pathOf(session, call.input)
     if (where === undefined) return
-    this.files.set(where.scope, where.path, tainted ? 'untrusted' : 'internal', operation === 'write')
+    for (const scope of where.scopes) {
+      this.files.set(scope, where.path, tainted ? 'untrusted' : 'internal', operation === 'write')
+    }
   }
 
-  /** The label of a file, or the lowest label under a directory the call searches. */
+  private hasUntrustedUnder(where: Located): boolean {
+    return where.scopes.some(scope => this.files.lowestUnder(scope, where.path) === 'untrusted')
+  }
+
+  /** The lowest label of a file or directory across every filesystem scope the Session holds. */
   private readLevel(where: Located): TaintLevel {
-    const own = this.fileLevel(where)
-    return own === 'untrusted' || this.files.lowestUnder(where.scope, where.path) !== 'untrusted' ? own : 'untrusted'
+    for (const scope of where.scopes) {
+      if (this.fileLevel(scope, where.path) === 'untrusted' || this.files.lowestUnder(scope, where.path) === 'untrusted') {
+        return 'untrusted'
+      }
+    }
+    return 'internal'
   }
 
-  private fileLevel({ scope, path }: Located): TaintLevel {
+  private fileLevel(scope: string, path: string): TaintLevel {
     const written = this.files.get(scope, path)
     if (written !== undefined) return written
     // Content the agent did not write is outside input it vouched for unless the deployment names its Host directory.
-    const trusted = scope === HOST_SCOPE && this.spec.trustedFileRoots.some(root => path === root || path.startsWith(`${root}${sep}`))
+    const trusted = scope === HOST_SCOPE && this.spec.trustedFileRoots.some(root => withinPath(path, canonicalPath(root), sep))
     return trusted ? 'internal' : 'untrusted'
   }
 
@@ -440,9 +704,11 @@ export class TaintServiceImpl extends Service implements TaintService {
     const text = this.shellText(call.toolName, call.input)
     if (text === undefined) return false
     if (this.spec.shellTools.get(call.toolName)?.dynamic === true || INDIRECTION.test(text)) return true
+    const workdir = shellWorkdir(call.input)
+    const base = workdir === undefined ? undefined : this.locate(session, workdir).path
     for (const token of text.split(TOKEN_BREAKS)) {
       if (token.length === 0 || token.startsWith('-')) continue
-      if (this.namesUntrustedFile(this.locate(session, token))) return true
+      if (this.namesUntrustedFile(this.locate(session, token, base))) return true
     }
     return false
   }
@@ -450,21 +716,33 @@ export class TaintServiceImpl extends Service implements TaintService {
   /** Whether a word of shell text names a file or directory that holds untrusted content. */
   private namesUntrustedFile(where: Located): boolean {
     // Only the Host filesystem can be probed here; a path in an environment counts when a label names it.
-    if (where.scope !== HOST_SCOPE) {
-      return this.files.get(where.scope, where.path) === 'untrusted' || this.files.lowestUnder(where.scope, where.path) === 'untrusted'
+    if (where.scopes[0] !== HOST_SCOPE) {
+      return where.scopes.some(scope =>
+        this.files.get(scope, where.path) === 'untrusted' || this.files.lowestUnder(scope, where.path) === 'untrusted')
     }
     return existsSync(where.path) && this.readLevel(where) === 'untrusted'
   }
 
-  /**
-   * The filesystem and canonical path a value names for a Session. A Session that leases environments works inside
-   * them, so its paths belong to the environments, which the Host cannot resolve links in; any other path is a Host path.
-   */
-  private locate(session: Session, value: string): Located {
-    const base = this.hostCtx.get('workingDirectory')?.get(session) ?? session.header.cwd
+  /** The Session's fixed workspace root, or undefined when running on the Host without a workspace directory. */
+  private workspaceRoot(session: Session): Located | undefined {
     const environments = leasedEnvironments(this.hostCtx, session)
-    if (environments.length === 0) return { scope: HOST_SCOPE, path: canonicalPath(resolvePath(base ?? '/', value)) }
-    return { scope: environments.join(','), path: posix.resolve(base ?? '/', value) }
+    const root = session.header.cwd
+    if (environments.length === 0) {
+      return root === undefined ? undefined : { scopes: [HOST_SCOPE], path: canonicalPath(resolvePath(root)) }
+    }
+    return { scopes: environments, path: posix.resolve(root ?? '/') }
+  }
+
+  /**
+   * The filesystem scopes and canonical path a value names for a Session. A Session that leases environments works
+   * inside them, so its paths belong to each leased environment individually (never joined into one composite key),
+   * and the Host cannot resolve links in them; any other path is a Host path.
+   */
+  private locate(session: Session, value: string, baseOverride?: string): Located {
+    const base = baseOverride ?? this.hostCtx.get('workingDirectory')?.get(session) ?? session.header.cwd
+    const environments = leasedEnvironments(this.hostCtx, session)
+    if (environments.length === 0) return { scopes: [HOST_SCOPE], path: canonicalPath(resolvePath(base ?? '/', value)) }
+    return { scopes: environments, path: posix.resolve(base ?? '/', value) }
   }
 
   /** The location a call names, or undefined when it names none. */
@@ -477,9 +755,9 @@ export class TaintServiceImpl extends Service implements TaintService {
   }
 }
 
-/** A path on one filesystem: the Host's own, or that of the environments a Session leases. */
+/** A path on one or more filesystems: the Host's own, or each environment a Session leases. */
 interface Located {
-  readonly scope: string
+  readonly scopes: readonly string[]
   readonly path: string
 }
 

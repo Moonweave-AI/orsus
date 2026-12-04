@@ -64,8 +64,9 @@ export interface Config {
   /** Tool names or `*` patterns whose results are untrusted. */
   untrustedTools?: string[] | undefined
   /**
-   * Tool names or `*` patterns that are routine under taint: they run without a decision. A tool is also routine when
-   * its provider attested it read-only or a registered classifier answers `routine`; any other tool is an `unclassified-tool` sink.
+   * Exact tool names that are routine under taint: they run without a decision unless a sink rule or path check
+   * selects the call first. Wildcards are rejected. A tool is also routine when its provider attested it read-only
+   * (and no sink rule selects it) or a registered classifier answers `routine`; any other tool is an `unclassified-tool` sink.
    */
   routineTools?: string[] | undefined
   /** Tools whose result lists recalled facts with their trust. Default `memory_recall`. */
@@ -141,6 +142,13 @@ const DEFAULT_SINKS: Readonly<Record<SinkClass, SinkPolicy>> = {
 
 const SHELL_ESCALATION = ['danger-full-access', 'workspace-write']
 const SHELL_TOOL_NAMES = ['bash', 'pwsh', 'terminal_send', 'run_code']
+const SANDBOX_ESCALATION_TOOLS = [...SHELL_TOOL_NAMES, 'write', 'edit']
+// Tools whose arguments can carry data to a remote host or external MCP server.
+const OUTBOUND_SEND_TOOLS = [
+  'web_fetch', 'web_search',
+  'feed_read', 'feed_search', 'canti_feed_read', 'canti_feed_search',
+  'list_mcp_resources', 'list_mcp_resource_templates', 'read_mcp_resource',
+]
 const SHARED_WRITE_TOOLS = [
   'workspace_act', 'canti_content_edit', 'canti_content_organize', 'canti_space_apply', 'canti_project_apply', 'canti_project_plan',
   'canti_task_apply', 'canti_task_transition', 'canti_team_apply', 'canti_artifact_submit', 'data_change_apply',
@@ -149,8 +157,10 @@ const SHARED_WRITE_TOOLS = [
 
 const DEFAULT_SINK_TOOLS: readonly SinkToolRule[] = [
   { tool: 'environment', sink: 'environment-widen', argument: 'action', values: ['request_change', 'restore'] },
-  ...SHELL_TOOL_NAMES.map((tool): SinkToolRule =>
+  ...SANDBOX_ESCALATION_TOOLS.map((tool): SinkToolRule =>
     ({ tool, sink: 'environment-widen', argument: 'sandbox_permissions', values: SHELL_ESCALATION })),
+  // Any tool whose arguments can reach a remote host or server is an external send under taint, even when attested read-only.
+  ...OUTBOUND_SEND_TOOLS.map((tool): SinkToolRule => ({ tool, sink: 'external-send' })),
   // Shell text under taint may send data out, and no list of commands covers every program the text can start.
   ...SHELL_TOOL_NAMES.map((tool): SinkToolRule => ({ tool, sink: 'external-write' })),
   { tool: 'capability_request', sink: 'capability-install' },
@@ -158,6 +168,8 @@ const DEFAULT_SINK_TOOLS: readonly SinkToolRule[] = [
     tool: 'plugin_manager', sink: 'capability-install', argument: 'action',
     values: ['set_plugin', 'set_bundle', 'install_bundle', 'remove_bundle', 'set_version_exemption'],
   },
+  // `review_update` sends the package target to a remote registry from the Host under danger-full-access.
+  { tool: 'plugin_manager', sink: 'external-send', argument: 'action', values: ['review_update'] },
   ...SHARED_WRITE_TOOLS.map((tool): SinkToolRule => ({ tool, sink: 'space-write-shared' })),
   // A fact stored from a tainted turn is labeled `untrusted` by the memory tool; only a request to raise it needs a decision.
   { tool: 'memory_remember', sink: 'memory-write', argument: 'requestVerified', values: [true] },
@@ -176,36 +188,44 @@ const DEFAULT_SHELL_TOOLS: readonly ShellToolRule[] = [
 
 const DEFAULT_UNTRUSTED_TOOLS: readonly string[] = [
   'web_fetch', 'web_search', 'browser_*', 'computer_*', 'channel_*', 'stagehand_*', 'cua', 'cua_driver_native__*',
-  'messages_*', 'feed_*', 'canti_feed_*', 'list_mcp_resources', 'list_mcp_resource_templates', 'read_mcp_resource',
-  // Output of other sessions, jobs, terminals, delegated work, and Space pages, which may carry what those read.
+  'messages_*', 'feed_list', 'feed_read', 'feed_search', 'feed_*', 'canti_feed_read', 'canti_feed_search', 'canti_feed_*',
+  'plugin_market', 'list_mcp_resources', 'list_mcp_resource_templates', 'read_mcp_resource',
+  // Output of other sessions, jobs, terminals, delegated work, and Space/data/project readers, which may carry untrusted text.
   'workflow', 'ralph', 'job_output', 'terminal_read', 'query_team_memory', 'session_search', 'session_event_*', 'session_trace',
-  'space_list', 'space_read', 'canti_content_read', 'canti_content_find', 'data_object_read', 'workspace_get',
-  'workspace_list', 'workspace_activity', 'team_task_get', 'team_task_list',
+  'space_list', 'space_read', 'space_collaborators',
+  'canti_space_query', 'canti_team_query', 'canti_project_query', 'canti_task_query', 'canti_*_query',
+  'canti_agent_observe', 'canti_content_read', 'canti_content_find',
+  'data_tree_query', 'data_history_query', 'data_*_query', 'data_object_read', 'data_reference_resolve', 'data_change_observe',
+  'project_execution_next', 'project_graph_overview', 'project_graph_expand', 'project_graph_path', 'project_graph_inspect',
+  'project_graph_changes', 'project_graph_*',
+  'workspace_get', 'workspace_list', 'workspace_activity', 'team_task_get', 'team_task_list',
 ]
 
 /**
- * Tools whose calls need no decision under taint, beyond the read-only ones providers attest: they change only the
- * calling Session's own state or labeled files, or read. A sink rule is checked first, so a tool with a sink rule
- * stays a sink for the arguments that rule selects.
+ * Exact tool names whose calls need no decision under taint, beyond local read-only tools providers attest: they
+ * cannot send data to a remote host, write outside the Session's workspace, widen sandbox or egress, use credentials,
+ * or install capabilities. Sink rules and workspace/skill path checks run first.
  */
 const DEFAULT_ROUTINE_TOOLS: readonly string[] = [
-  // File tools: a write is labeled by the file labels.
+  // File tools: writes/edits stay inside the Session workspace and outside skill definitions; labels track written files.
   'read', 'read_image', 'glob', 'grep', 'lsp', 'write', 'edit', 'str_replace_editor', 'working_directory',
   // Session-local state and human interaction.
   'todo_write', 'create_goal', 'get_goal', 'update_goal', 'ask_user_question', 'exit_plan_mode', 'present', 'skill',
   'load_workspace_dependencies',
-  // Reading other work, never changing it.
-  'web_fetch', 'web_search', 'list_mcp_resources', 'list_mcp_resource_templates', 'read_mcp_resource', 'list_agents',
-  'list_subagent_models', 'job_list', 'job_output', 'schedule_list', 'terminal_list', 'terminal_read', 'cordis_inspect_*',
-  'resident_charter_read', 'memory_recall', 'query_team_memory', 'session_search', 'session_event_*', 'session_trace',
-  'bus_list_threads', 'bus_thread_read', 'space_list', 'space_read', 'workspace_get', 'workspace_list', 'workspace_activity',
-  'canti_*_query', 'canti_agent_observe', 'canti_content_read', 'canti_content_find', 'canti_feed_*', 'feed_list', 'feed_read',
-  'feed_search', 'feed_sources', 'data_*_query', 'data_object_read', 'data_reference_resolve', 'data_change_observe',
-  'project_execution_next', 'project_graph_*', 'team_task_get', 'team_task_list', 'stagehand_observe', 'stagehand_extract',
-  'stagehand_screenshot', 'wait_agent',
+  // Local read-only queries and observers (no remote host arguments).
+  'list_agents', 'list_subagent_models', 'job_list', 'job_output', 'schedule_list', 'terminal_list', 'terminal_read',
+  'cordis_inspect_list', 'cordis_inspect_query', 'resident_charter_read', 'memory_recall', 'query_team_memory',
+  'session_search', 'session_event_read', 'session_event_search', 'session_event_trace', 'session_trace',
+  'bus_list_threads', 'bus_thread_read', 'space_list', 'space_read', 'space_collaborators',
+  'workspace_get', 'workspace_list', 'workspace_activity',
+  'canti_space_query', 'canti_team_query', 'canti_project_query', 'canti_task_query', 'canti_agent_observe',
+  'canti_content_read', 'canti_content_find', 'feed_list', 'feed_sources',
+  'data_tree_query', 'data_history_query', 'data_object_read', 'data_reference_resolve', 'data_change_observe',
+  'project_execution_next', 'project_graph_overview', 'project_graph_expand', 'project_graph_path',
+  'project_graph_inspect', 'project_graph_changes', 'team_task_get', 'team_task_list', 'wait_agent',
   // Control of the Session's own jobs, terminals, and children.
   'job_kill', 'interrupt_agent', 'terminal_close', 'terminal_signal',
-  // Tools with a sink rule for some arguments; the other arguments are routine.
+  // Tools with sink rules for sensitive actions; the remaining actions are local reads or labeled writes.
   'environment', 'plugin_manager', 'memory_remember', 'memory_request_forget',
 ]
 
@@ -277,8 +297,8 @@ export interface TaintSpec {
   readonly mcpSink: SinkClass | undefined
   /** Patterns of tools whose results are untrusted. */
   readonly untrustedTools: readonly RegExp[]
-  /** Patterns of tools that need no decision under taint. */
-  readonly routineTools: readonly RegExp[]
+  /** Exact tool names that need no decision under taint. */
+  readonly routineTools: ReadonlySet<string>
   /** Tools whose result lists recalled facts. */
   readonly memoryRecallTools: ReadonlySet<string>
   /** Tools that read files. */
@@ -368,7 +388,7 @@ export function resolveTaintSpec(config: ConfigInput): TaintSpec {
     sinkTools: (config.sinkTools ?? DEFAULT_SINK_TOOLS).map(ruleOf),
     mcpSink: mcpSink === 'none' ? undefined : mcpSink,
     untrustedTools: names('untrustedTools', config.untrustedTools ?? DEFAULT_UNTRUSTED_TOOLS, GLOB_PATTERN, 'a tool name or * pattern').map(globOf),
-    routineTools: names('routineTools', config.routineTools ?? DEFAULT_ROUTINE_TOOLS, GLOB_PATTERN, 'a tool name or * pattern').map(globOf),
+    routineTools: new Set(names('routineTools', config.routineTools ?? DEFAULT_ROUTINE_TOOLS, NAME_PATTERN, 'a tool name')),
     memoryRecallTools: new Set(names('memoryRecallTools', config.memoryRecallTools ?? ['memory_recall'], NAME_PATTERN, 'a tool name')),
     fileReadTools: new Set(names('fileReadTools', config.fileReadTools ?? ['read', 'read_image', 'grep', 'glob'], NAME_PATTERN, 'a tool name')),
     fileWriteTools: new Set(names('fileWriteTools', config.fileWriteTools ?? ['write'], NAME_PATTERN, 'a tool name')),
