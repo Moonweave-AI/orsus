@@ -533,6 +533,13 @@
    "severity": "blocking",
    "finding": "no Web e2e for Files listing a resident environment /workspace; Lead-raised: an unbound or idle resident Session resolves to the Host world, so the Files tab lists and writes the owner Host checkout",
    "review": "review-G-S1-S1-14.findings.md"
+  },
+  {
+   "gate": "G-S1",
+   "wp": "S1-3/S1-10",
+   "severity": "blocking",
+   "finding": "environment-docker socket directory is chmod 0777 (S1-10-fix-6) while remote-helper exec-stdio refuses group/world-writable socket directories (S1-3-fix-1): no helper data stream opens in Docker environments; assigned to G-S1-fix-2 item H",
+   "review": "review-G-S1-S1-1to6.findings.md"
   }
  ],
  "extra": {
