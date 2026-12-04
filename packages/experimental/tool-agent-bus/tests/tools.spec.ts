@@ -178,6 +178,9 @@ describe('bus tools', () => {
       sinkAskOf: () => undefined,
       noteSinkApproved: unused,
       sinkApproved: () => false,
+      registerActionClass: unused,
+      actionClassPolicy: unused,
+      activationOf: () => undefined,
     }
     harness.ctx.provide('autonomy', autonomy)
     harness.ctx.provide('tools', { register: () => undefined, attestEffect: () => undefined })

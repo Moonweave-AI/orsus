@@ -145,6 +145,17 @@ describe('inbox continuations of unattended activations', () => {
     expect(r.host.calls).toEqual(['environment'])
   })
 
+  it('keeps the class reason when the tool asks without one', async () => {
+    const r = await rig(new MemoryStorageMedia())
+    r.host.ctx.on('tools/pre-execute', async (exec, next) => {
+      const decision = await next()
+      return decision.kind === 'allow' && exec.name === 'environment' ? { kind: 'ask' } : decision
+    })
+    const agent = heartbeatTurn(r.host)
+    expect((await r.host.run(agent, 'environment', CHANGE)).error?.info?.code).toBe('AUTONOMY_SUSPENDED')
+    expect(JSON.stringify(itemsOf(r)[0])).toContain('needs a human decision of its own')
+  })
+
   it('passes a tool refusal through without asking a human', async () => {
     const r = await rig(new MemoryStorageMedia())
     r.host.ctx.on('tools/pre-execute', async (exec, next) => {

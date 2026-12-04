@@ -1030,7 +1030,7 @@ describe('tool continuations', () => {
   const suspension = (overrides: Partial<ToolSuspension['call']> = {}): ToolSuspension => ({
     item: { kind: 'approval', to: ['alice'], from: scout, title: 'Approve environment change', body: 'Raise memory.' },
     activationId: 'act-1',
-    call: { sessionId, toolName: 'environment', arguments: args, callId: brandString<'ToolCallId'>('call-1') as ToolCallId, ...overrides },
+    call: { sessionId, toolName: 'environment', arguments: args, callId: brandString<ToolCallId>('call-1'), ...overrides },
   })
   const query = (): ContinuationQuery => ({ sessionId, toolName: 'environment', argumentsHash: argumentsHashOf(args) })
 

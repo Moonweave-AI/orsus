@@ -19,11 +19,11 @@ const labels: InlineApprovalLabels = {
 }
 const cardT: ApprovalCards['t'] = (key, params) => approvalEn[key].replace(/\{(\w+)\}/g, (_, name: string) => String(params?.[name]))
 
-function entry(toolName: string, args: Record<string, unknown>): InboxEntity {
+function entry(toolName: string, args: Record<string, unknown> | undefined): InboxEntity {
   return {
     id: EntityId('in-1'), rev: 1, kind: 'approval', agent: 'scout', title: `Run ${toolName}`, body: 'Scout asks', status: 'open', at: 1000,
     unread: true, later: false, repeatable: false, dismissed: false, questions: [], actions: 0,
-    toolCall: { sessionId: 'sess', toolName, arguments: JSON.stringify(args), freshApproval: true },
+    ...args === undefined ? {} : { toolCall: { sessionId: 'sess', toolName, arguments: JSON.stringify(args), freshApproval: true } },
   }
 }
 
@@ -58,11 +58,11 @@ describe('approval bar cards', () => {
     bar(entry('read', { path: 'a' }), { t: cardT })
     expect(document.querySelector('[data-approval-card]')).toBeNull()
     cleanup()
-    const noCall: InboxEntity = { ...entry('x', {}), toolCall: undefined, capability: 'bash' }
+    const noCall: InboxEntity = { ...entry('x', undefined), capability: 'bash' }
     bar(noCall, { t: cardT })
     expect(document.querySelector('[data-approval-card]')).toBeNull()
     cleanup()
-    const noTool: InboxEntity = { ...entry('x', {}), toolCall: undefined }
+    const noTool: InboxEntity = entry('x', undefined)
     bar(noTool, { t: cardT })
     expect(document.querySelector('[data-approval-card]')).toBeNull()
   })
