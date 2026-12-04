@@ -256,7 +256,7 @@
   },
   "S0-1-snapshots": {
    "condition": "2 and 6",
-   "evidence": "state/s0-snapshots.md: 202 failures from deepseek-official fixtures; the replay registration fix was reverted by the owner on 2026-11-29",
+   "evidence": "state/s0-snapshots.md: 202 failures from deepseek-official fixtures; the replay registration fix was reverted by the owner on 2026-11-29; 7 ACP snapshot cases (cancel, cancel-tool-calls, escalation-approved, escalation-rejected, fs-escalation-approved, fs-same-mode, image-compaction) also differ by the base's new tool/result effectKind field",
    "needed": "Choose (a) re-apply replay registration, (b) re-record within D1, or (c) replay alias",
    "recommended": "(a) now, then (b) for Stage 2 scenarios after D1 caps",
    "blocks": []
@@ -923,6 +923,11 @@
    "date": "2026-12-03",
    "event": "S3-3",
    "detail": "keyless mcp-apps snapshot refresh and replay pass; parked behind the scripts/ answer"
+  },
+  {
+   "date": "2026-12-03",
+   "event": "snapshot baseline",
+   "detail": "7 ACP snapshot cases fail on s2/integration because tool/result gained effectKind in the org/v7/integration base, not in Stage 2; belongs with the parked S0-1-snapshots re-record"
   }
  ]
 }
